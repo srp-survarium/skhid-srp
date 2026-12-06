@@ -532,10 +532,10 @@ def scenario(data):
     lobby.view(helmet_c)
     lobby.frame()
     dropped, calls = lobby.made()
-    say.append(("a player whose hands are no longer asked for is let go: the shown one stays, nothing spawned or "
-                "taken out, no query left",
+    say.append(("a player whose hands are no longer asked for is kept, not shown: the shown one stays, nothing "
+                "spawned or taken out, no query left, the kept one on a profile of its own",
                 lobby.shown() == first and not {"spawn", "insert", "remove", "finish"} & set(names(calls))
-                and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF and u32(cpu, dropped + 0x6B8) in copies))
+                and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF and lobby.own(dropped) and u32(cpu, dropped + 0xD0) == 1))
     gun_2 = {0: HELMET_C, 7: GUN_2, 8: AMMO}
     lobby.view(gun_2)
     lobby.frame()
@@ -596,6 +596,53 @@ def scenario(data):
     lobby.frame()
     say.append(("the next lobby begins anew: one player asked for, whatever the copies were left as",
                 [q["class"] for q in lobby.queries] == [0x54] and u32(cpu, CHAR + 0xD2B8) == 0))
+    return say
+
+
+def ahead_player(data):
+    """A first weapon the player is near: its player is made ahead, kept unspawned and shown at the
+    click by the game's own on_player_ready."""
+    lobby = Lobby(data)
+    cpu = lobby.cpu
+    say = []
+    kit = {0: HELMET_A, 7: GUN, 8: AMMO}
+    gun_3 = {0: HELMET_A, 7: GUN_3, 8: AMMO}
+    first = lobby.first(kit)
+    lobby.view(kit)
+    lobby.frame()
+    lobby.near([(7, GUN), (7, GUN_3)])
+    lobby.frame()
+    say.append(("a first weapon near that is not the one held: its player is asked for (class 54h), the kit shown "
+                "with it in the hands", [q["class"] for q in lobby.queries] == [0x54]
+                and lobby.worn(lobby.queries[0]["profile"]) == gun_3))
+    kept, calls = lobby.made()
+    say.append(("made, it is kept and not shown: nothing spawned or taken out, on a profile of its own, one "
+                "reference of ours, no query left",
+                lobby.shown() == first and not {"spawn", "insert", "remove", "finish"} & set(names(calls))
+                and lobby.own(kept) and u32(cpu, kept + 0xD0) == 1 and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF
+                and lobby.frame() == [] and not lobby.queries))
+    kept_profile = u32(cpu, kept + 0x6B8)
+    lobby.view(gun_3)
+    calls = lobby.frame()
+    say.append(("the click on that weapon: the kept player is shown in that frame by the game's own "
+                "on_player_ready (the shown one taken out, the kept one spawned and inserted), nothing asked for",
+                lobby.shown() == kept and names(calls)[:2] == ["remove", "finish"]
+                and [c[1] for c in calls if c[0] == "remove"] == [first] and "spawn" in names(calls)
+                and "insert" in names(calls) and not lobby.queries))
+    say.append(("it stays on the profile it was kept on, the kit it was made with; the shown copy is that kit",
+                u32(cpu, kept + 0x6B8) == kept_profile and lobby.worn(kept_profile) == gun_3
+                and lobby.worn(lobby.mirror()) == gun_3))
+    say.append(("the player taken out and the one shown each walk their own pair (unload_to_profile returns)",
+                lobby.unload(first) is None and lobby.unload(kept) is None))
+    lobby.frame()
+    lobby.frame()
+    say.append(("the old weapon, near, is made ahead in its turn", [q["class"] for q in lobby.queries] == [0x54]
+                and lobby.worn(lobby.queries[0]["profile"]) == kit))
+    again, _ = lobby.made()
+    again_profile = u32(cpu, again + 0x6B8)
+    calls = lobby.run(UNLOAD_MENU, 0x21D15C, ebp=MENU, ebx=0)
+    say.append(("the lobby menu's unload lets a kept player go and frees its profile",
+                again in [c[1] for c in calls if c[0] == "release"] and again_profile in lobby.freed))
     return say
 
 
@@ -682,7 +729,7 @@ def main():
     patched, _ = base.build(data, "section", Path(base.default_bin("section")).read_bytes(),
                             None, Path(base.late_join_bin()).read_bytes())
     patched = bytes(patched)
-    results = original(data) + scenario(patched) + crashes(patched) + squad(patched)
+    results = original(data) + scenario(patched) + ahead_player(patched) + crashes(patched) + squad(patched)
     failed = 0
     for what, ok in results:
         print(("ok   " if ok else "FAIL ") + what)

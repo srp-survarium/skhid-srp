@@ -1953,8 +1953,8 @@ package survarium.controls
       // What the exe was last told the player is near.
       private var _nearTold:String = "";
 
-      // The armour pieces the player is near, told to the exe's lobby character, which makes their
-      // looks before a click (docs/notes/lobby-dress.md, "Looks made ahead"): the piece under the
+      // The armour pieces and first weapons the player is near, told to the exe's lobby character,
+      // which makes their looks before a click (docs/notes/lobby-dress.md, "Looks made ahead"): the piece under the
       // pointer, then the tiles in view, then the list shown, in its order; `srp_near_items` with
       // a slot and an item's id for each, at most NEAR of them. Owned pieces only (a bought one
       // has no id for the exe until its answer). Told when it differs from what was told last.
@@ -1975,7 +1975,8 @@ package survarium.controls
             {
                return;
             }
-            for(var slot:int = ProfileSlot.HEAD; slot <= ProfileSlot.FOOT; slot++)
+            // the armour's slots, and the first weapon's (the one the character holds)
+            for(var slot:int = ProfileSlot.HEAD; slot <= ProfileSlot.WEAPON_1; slot++)
             {
                if(LocalPaperDoll.getSlotPair(item.category,slot))
                {

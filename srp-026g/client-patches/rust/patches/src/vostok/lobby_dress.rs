@@ -40,6 +40,8 @@ const ITEMS: usize = 69;
 const EMPTY: u16 = 0xFFFF;
 /// The looks whose skins are kept at most.
 pub const KEEP: usize = 32;
+/// The players made ahead that are kept at most ([`MadePlayer::keep`]).
+pub const PLAYERS: usize = 4;
 /// The pieces the player is near that are remembered at most ([`near`]).
 pub const NEAR: usize = 48;
 
@@ -126,15 +128,15 @@ pub fn viewed(call: &LobbyCall<'_>, face: u8) -> Option<Viewed> {
     Some(Viewed { view, target })
 }
 
-/// A piece the player is near: an armour place ([`DRAWN`]'s, below [`ARMOUR`]) and the item that
-/// would go there.
+/// A piece the player is near: an armour place or the first weapon's ([`DRAWN`]'s, up to
+/// [`ARMOUR`]) and the item that would go there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Near {
     pub place: u8,
     pub worn: Worn,
 }
 
-/// `srp_near_items(slot, item id, slot, item id, ...)`: the armour pieces the player is near
+/// `srp_near_items(slot, item id, slot, item id, ...)`: the armour pieces and first weapons the player is near
 /// (under the pointer first, then the list shown), the nearest first. Pairs past [`NEAR`], other
 /// slots and items the account has no record of are left out. None: not such a call (an odd
 /// count, a slot that is none).
@@ -152,7 +154,7 @@ pub fn near(call: &LobbyCall<'_>) -> Option<[Option<Near>; NEAR]> {
         if slot as usize >= SLOTS {
             return None;
         }
-        let Some(place) = DRAWN.iter().take(ARMOUR).position(|&drawn| u32::from(drawn) == slot) else { continue };
+        let Some(place) = DRAWN.iter().take(ARMOUR + 1).position(|&drawn| u32::from(drawn) == slot) else { continue };
         // SAFETY: the menu of this call, on its thread: its account profile and a record of it.
         let worn = unsafe { menu.account_profile().and_then(|account| record_of(account, id)).and_then(|record| worn_of(record)) };
         let Some(worn) = worn else { continue };
@@ -661,6 +663,48 @@ impl Character<'_> {
         }
     }
 
+    /// The player kept at `place` is shown, the game's own swap: the character's next copy becomes
+    /// the kept player's profile (the game makes it the shown copy), and the game's
+    /// on_player_ready (0x284F20) is called with a result of ours that holds the player: it takes
+    /// the shown player out, lets it go and spawns this one, reading nothing else of the result
+    /// (its first resource, +12Ch, 0x284FB5). Only while the game makes no player.
+    pub fn show_kept(&self, place: usize, kit: Kit) -> Result<(), NotMade> {
+        let (thread, character) = (self.thread, self.character);
+        // SAFETY: the own character's frame, on the lobby's thread. The next copy has no player on
+        // it (every player of ours is on a profile of its own); the kept player was never
+        // spawned and its reference of ours goes to the players we own, which `sweep` lets go
+        // after the game's last.
+        unsafe {
+            if *character.query() != u32::MAX {
+                return Err(NotMade::NoQuery);
+            }
+            let mut kept = AHEAD.get(thread);
+            let own = kept.get_mut(place).and_then(Option::take).ok_or(NotMade::NoLobby)?;
+            AHEAD.set(thread, kept);
+            let next = character.copies().at(usize::from((*character.shown() + 1) % 3));
+            raw::engine_profile_assign(Some(next), Some(own.profile));
+            *character.last_kit_id() = *own.profile.kit_ids().at(kit.index()).id();
+            *character.kit() = kit.0;
+            QUERIED.set(thread, Some(kit));
+            let mut owned = OWN.get(thread);
+            match owned.iter_mut().find(|room| room.is_none()) {
+                Some(room) => *room = Some(own),
+                None => {
+                    // no place to remember it: it is let go instead of shown
+                    let_player_go(own);
+                    return Err(NotMade::NoMemory);
+                }
+            }
+            OWN.set(thread, owned);
+            let mut result = raw::QueriesResultStorage::zeroed();
+            result.handle().set_player(Some(own.player));
+            SHOWING.set(thread, true);
+            raw::engine_lobby_character_on_player_ready(Some(character), Some(result.handle()));
+            SHOWING.set(thread, false);
+        }
+        Ok(())
+    }
+
     /// Asks for a whole player of `target`, the game's own way: setup_profile copies our profile
     /// into the character's next copy and asks for the player (class 54h); on_player_ready comes
     /// with it ([`ready`]). Only while the game makes none ([`Frame::making_player`]).
@@ -904,6 +948,8 @@ pub enum Ready<'c> {
     Cancelled,
     /// A player was made from the copy after the shown one: what it draws (None: not readable).
     Made { lent: bool, shows_player: bool, made: Option<Target>, player: MadePlayer<'c> },
+    /// Our own call with a player made ahead ([`Character::show_kept`]): the game shows it.
+    Kept,
 }
 
 pub fn ready<'c>(ctx: &'c Context<'_>, face: u8) -> Option<Ready<'c>> {
@@ -913,6 +959,9 @@ pub fn ready<'c>(ctx: &'c Context<'_>, face: u8) -> Option<Ready<'c>> {
     // player was made from (setup_profile 0x284BD6).
     unsafe {
         let (_, character) = own_character(site::character(ctx))?;
+        if SHOWING.get(ctx.thread()) {
+            return Some(Ready::Kept);
+        }
         if *character.cancelled() != 0 {
             return Some(Ready::Cancelled);
         }
@@ -940,7 +989,51 @@ struct Own {
 const OWNED: usize = 4;
 static OWN: GameCell<[Option<Own>; OWNED]> = GameCell::new([None; OWNED]);
 
+/// The players made ahead and never spawned: each on a profile of its own, one reference of
+/// each ours, until it is shown ([`Character::show_kept`]) or let go.
+static AHEAD: GameCell<[Option<Own>; PLAYERS]> = GameCell::new([None; PLAYERS]);
+/// Set while [`Character::show_kept`] calls the game's on_player_ready.
+static SHOWING: GameCell<bool> = GameCell::new(false);
+
+/// # Safety
+/// One reference of the player is ours, it was never spawned, and its profile is its own.
+unsafe fn let_player_go(own: Own) {
+    // SAFETY: the caller's: our reference is the last, so the player goes now and nothing reads
+    // its profile after it.
+    unsafe {
+        release_player(own.player);
+        drop(ProfileCopy(own.profile));
+    }
+}
+
 impl MadePlayer<'_> {
+    /// The made player is kept at `place` and not shown: put on a profile of its own, as
+    /// [`MadePlayer::own`] does, with one reference of ours; the caller leaves on_player_ready by
+    /// its `dropped` exit, so the game spawns nothing. What was kept there is let go. False: no
+    /// memory or no such place: the player goes with the query's result.
+    pub fn keep(self, place: usize) -> bool {
+        let (thread, character, player) = (self.thread, self.character, self.player);
+        // SAFETY: the made player is the query's result's (`ready`), not spawned; its query ended
+        // (this is its callback) and no setup_profile waits behind it; its profile is the copy it
+        // was made from until ours replaces it.
+        unsafe {
+            *character.query() = u32::MAX;
+            *character.waiting() = 0;
+            let mut kept = AHEAD.get(thread);
+            let Some(room) = kept.get_mut(place) else { return false };
+            let born = character.copies().at(usize::from((*character.shown() + 1) % 3));
+            let Ok(copy) = ProfileCopy::duplicate(born) else { return false };
+            let profile = ManuallyDrop::new(copy).0;
+            player.set_profile(Some(profile));
+            AtomicU32::from_ptr(player.references()).fetch_add(1, Ordering::AcqRel);
+            if let Some(old) = room.replace(Own { player, profile }) {
+                let_player_go(old);
+            }
+            AHEAD.set(thread, kept);
+        }
+        true
+    }
+
     /// The made player is put on a profile of its own, a copy of the one it was made from: the
     /// pair its inventory is, for its whole life. Out of an upgrade window (`lent` false) a
     /// setup_profile a window left waiting is not made after it. False: no memory; the player
@@ -1042,6 +1135,12 @@ fn forget(thread: &Thread) {
     for skin in kept.into_iter().flatten() {
         // SAFETY: each a reference we held; the lobby's world lives (the callers' sites).
         unsafe { let_go(skin) };
+    }
+    let players = AHEAD.get(thread);
+    AHEAD.set(thread, [None; PLAYERS]);
+    for own in players.into_iter().flatten() {
+        // SAFETY: a player made ahead, never spawned, its one reference ours.
+        unsafe { let_player_go(own) };
     }
     if let Some(cooking) = COOKING.get(thread) {
         COOKING.set(thread, None);

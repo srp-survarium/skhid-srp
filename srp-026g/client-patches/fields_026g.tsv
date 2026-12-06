@@ -2364,6 +2364,7 @@ survarium::image	resources_event	0x1B5A678	u32	the resources thread's event obje
 survarium::player_profile	part_records	0x4608	u8	the 23 slots' part records, a byte a slot (operator= 0x284D3E copies 17h bytes; a cook with the skin variant's +0Dh writes each drawn part's record index; start_decal_edit 0x263780 reads the shown copy's)
 survarium::character_update_frame	character	0x4	ptr<survarium::lobby_character>	lobby_character::update's first argument (0x2849F4)
 vostok::resources::queries_result	player	0x12C	ptr<survarium::player>	the first query's resource, a class 54h player (lobby_character::on_player_ready 0x284FB5)
+vostok::resources::queries_result	size	0x130	size	the bytes of a result on_player_ready reads: up to its first resource (+12Ch, 0x284FB5): a result of ours for a player made ahead is this long (a real one is longer: 2E0h a result)
 survarium::player_profile	item_count	0x1564	u8	the profile's items in use (69 at most: their records at +1568h)
 survarium::player_profile	inventory	0x4634	obj<survarium::item_records>	the lobby account's inventory, after its profile (lobby_client+1EA978h is the account profile's +4634h; relocate_item 0x288DA1); no other profile has it
 survarium::player_profile	kit_ids	0x754	obj<survarium::kit_id>	the first kit's id; kit n's at +754h + n x 704h (setup_profile 0x284B4D, move_item's 0x28A264)
