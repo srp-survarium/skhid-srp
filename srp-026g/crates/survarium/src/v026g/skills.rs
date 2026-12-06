@@ -789,9 +789,23 @@ mod tests {
     type Row = (u16, u8, u32, u8, u8, &'static [u16]);
 
     /// The medical branch as the content builds it (medical-skills.md): rows
-    /// at 0/3/7/12/17, painkiller skills in column 1 and antitoxin skills in
-    /// column 4 of rows 2-4.
+    /// at 0/3/7/12/17, painkiller skills in column 1 of rows 2-4 and antitoxin
+    /// skills in column 4 of rows 1-4 (Second Wind in row 1 and Fleet Foot in
+    /// row 3 since 2026-12-06).
     fn medical_tree() -> SkillsTree {
+        #[rustfmt::skip]
+        let rows: [Row; 15] = [
+            (342, 1, 0, 2, 1, &[]), (302, 2, 0, 3, 1, &[]), (324, 3, 0, 4, 1, &[]),
+            (301, 3, 3, 1, 2, &[]), (311, 3, 3, 2, 2, &[]), (312, 3, 3, 3, 2, &[]), (314, 3, 3, 4, 2, &[]),
+            (303, 2, 7, 1, 3, &[]), (321, 3, 7, 2, 3, &[]), (325, 3, 7, 4, 3, &[]),
+            (323, 4, 12, 1, 4, &[]), (332, 5, 12, 2, 4, &[]), (333, 3, 12, 4, 4, &[]),
+            (334, 1, 17, 2, 5, &[322]), (322, 1, 17, 3, 5, &[334]),
+        ];
+        tree_of(&rows)
+    }
+
+    /// The medical branch before 2026-12-06: Second Wind in row 3, no Fleet Foot.
+    fn medical_tree_before() -> SkillsTree {
         #[rustfmt::skip]
         let rows: [Row; 14] = [
             (342, 1, 0, 2, 1, &[]), (302, 2, 0, 3, 1, &[]),
@@ -800,6 +814,10 @@ mod tests {
             (323, 4, 12, 1, 4, &[]), (332, 5, 12, 2, 4, &[]), (333, 3, 12, 4, 4, &[]),
             (334, 1, 17, 2, 5, &[322]), (322, 1, 17, 3, 5, &[334]),
         ];
+        tree_of(&rows)
+    }
+
+    fn tree_of(rows: &[Row]) -> SkillsTree {
         let mut skills: Vec<Skill> = rows
             .iter()
             .map(
@@ -879,6 +897,71 @@ mod tests {
             tree.settle(100, &[(101, 9), (302, 2)]),
             [(101, 9), (302, 2)]
         );
+    }
+
+    /// 2026-12-06: Second Wind moves from row 3 to row 1, Fleet Foot takes
+    /// row 3's antitoxin place. Moving a skill up only adds to the points above
+    /// every row, so every build the tree before allowed stays as it is: no
+    /// point taken back, no refund, nothing for `settle` to do.
+    #[test]
+    fn second_wind_in_row_one_keeps_every_build_saved_before() {
+        let (before, now) = (medical_tree_before(), medical_tree());
+        // Builds of the tree before: each skill's points drawn from a fixed
+        // sequence (an LCG), kept when that tree allowed them.
+        let mut state: u64 = 0x5EED;
+        let mut next = |most: u8| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) % (u64::from(most) + 1)) as u8
+        };
+        let (mut kept, mut second_wind_deep) = (0, 0);
+        for _ in 0..200_000 {
+            let build: Vec<(u16, u8)> = before
+                .skills
+                .iter()
+                .map(|skill| (skill.id, next(skill.levels_amount)))
+                .filter(|&(_, points)| points > 0)
+                .collect();
+            if before.validate(100, &build).is_err() {
+                continue;
+            }
+            kept += 1;
+            if build.iter().any(|&(id, _)| id == 324) && build.iter().any(|&(id, _)| id == 333) {
+                second_wind_deep += 1;
+            }
+            assert_eq!(now.validate(100, &build), Ok(()), "{build:?}");
+            assert_eq!(now.settle(100, &build), build, "{build:?}");
+        }
+        assert!(kept > 1_000 && second_wind_deep > 100, "{kept} {second_wind_deep}");
+        // The builds the tests above keep, and a full one of before (36 points).
+        #[rustfmt::skip]
+        let full = [
+            (342, 1), (302, 2), (301, 3), (311, 3), (312, 3), (314, 3), (303, 2), (321, 3),
+            (324, 3), (323, 4), (332, 5), (333, 3), (334, 1),
+        ];
+        assert_eq!(before.validate(100, &full), Ok(()));
+        assert_eq!(now.settle(100, &full), full);
+        // Second Wind takes points with nothing above it, and its three open row 2.
+        assert_eq!(now.validate(3, &[(324, 3)]), Ok(()));
+        assert_eq!(now.validate(4, &[(324, 3), (314, 1)]), Ok(()));
+        assert_eq!(
+            before.validate(3, &[(324, 3)]),
+            Err(SkillError::Locked { skill: 324, needs: 7, unlocked: 0 })
+        );
+        // Fleet Foot needs row 3's seven points above it, as Second Wind did.
+        let row_three = [(342, 1), (302, 2), (324, 3), (314, 1), (325, 3)];
+        assert_eq!(now.validate(10, &row_three), Ok(()));
+        assert_eq!(
+            now.validate(9, &[(342, 1), (302, 2), (324, 3), (325, 3)]),
+            Err(SkillError::Locked { skill: 325, needs: 7, unlocked: 3 })
+        );
+        assert_eq!(
+            now.validate(100, &[(342, 1), (302, 2), (325, 4)]),
+            Err(SkillError::TooManyPoints { skill: 325, points: 4, most: 3 })
+        );
+        // A full build now: 39 points.
+        let mut full_now = full.to_vec();
+        full_now.push((325, 3));
+        assert_eq!(now.validate(39, &full_now), Ok(()));
     }
 
     /// A row unlocks the branch points it asks, not rounded down to fives:

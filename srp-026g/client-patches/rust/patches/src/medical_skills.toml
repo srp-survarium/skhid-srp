@@ -27,6 +27,17 @@ handler = "on_movement"
 # Before Oxygen Rush (patch 180, order 2) multiplies the result.
 order = 1
 
+# Fleet Foot: movement speed while an antitoxin is active, in the clips' speed
+# (before movement_speed's floor) and in the step's cap (max_speed).
+[[hook]]
+site = "medical.speed"
+handler = "on_speed"
+
+[[hook]]
+site = "movement.cap"
+handler = "on_movement_cap"
+order = 1
+
 [[hook]]
 site = "medical.hit"
 handler = "on_hit"

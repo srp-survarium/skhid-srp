@@ -15,7 +15,7 @@ package survarium.player
       // The medical skills' ranks a medicine card needs (docs/notes/medical-skills.md): from the
       // packed float 43 Potent Painkiller (bits 0..2) and Fast Bandaging (3..5); from float 45 Numb
       // Legs (0..1), Take Cover (2..3, no longer in the tree), Unflinching (4..6), Concentration
-      // (7..9), Second Wind (10..11) and Sharp Eye (12..13).
+      // (7..9), Second Wind (10..11), Sharp Eye (12..13) and Fleet Foot (14..15).
       private var _painkillerRank:int;
 
       private var _bandagingRank:int;
@@ -31,6 +31,8 @@ package survarium.player
       private var _concentrationRank:int;
 
       private var _sharpEyeRank:int;
+
+      private var _fleetFootRank:int;
 
       // Resistance's rank (skill 502), bits 0..2 of the packed float 40
       // (docs/notes/artefact-skills.md, Transport).
@@ -52,20 +54,20 @@ package survarium.player
          var artefact:Object = packed(values[PlayerModifier.ARTEFACT_RANKS],14);
          if(artefact != null && (int(artefact) & 7) <= 5 && (int(artefact) >> 9 & 7) <= 6) _resistanceRank = int(artefact) & 7;
          // As the exe's medical_skills: float 43 an exact integer below 2^24 and float 45 one below
-         // 2^14, each rank field at most its skill's ranks, otherwise no medical skill at all.
+         // 2^16, each rank field at most its skill's ranks, otherwise no medical skill at all.
          var medical:Object = packed(values[PlayerModifier.MEDICAL_RANKS],24);
-         var comboField:Object = packed(values[PlayerModifier.COMBO_RANKS],14);
+         var comboField:Object = packed(values[PlayerModifier.COMBO_RANKS],16);
          if(medical == null || comboField == null) return;
          var bits:int = int(medical);
          var combo:int = int(comboField);
          // [first bit, width, most ranks]: Potent Painkiller, Fast Bandaging, Metabolism, Medical
          // Training, Adrenalin, Strong Bones, Brothers in Arms; then Numb Legs, Take Cover, Unflinching,
-         // Concentration, Second Wind, Sharp Eye.
+         // Concentration, Second Wind, Sharp Eye, Fleet Foot.
          for each(var field:Array in [[0,3,3],[3,3,2],[6,3,3],[9,3,3],[12,3,3],[17,3,5],[21,3,1]])
          {
             if((bits >> field[0] & (1 << field[1]) - 1) > field[2]) return;
          }
-         for each(field in [[0,2,2],[2,2,2],[4,3,4],[7,3,3],[10,2,3],[12,2,3]])
+         for each(field in [[0,2,2],[2,2,2],[4,3,4],[7,3,3],[10,2,3],[12,2,3],[14,2,3]])
          {
             if((combo >> field[0] & (1 << field[1]) - 1) > field[2]) return;
          }
@@ -77,6 +79,7 @@ package survarium.player
          _unflinchingRank = combo >> 4 & 7;
          _concentrationRank = combo >> 7 & 7;
          _sharpEyeRank = combo >> 12 & 3;
+         _fleetFootRank = combo >> 14 & 3;
       }
 
       // As technical_skills::Skills::parse: a whole number of -LOW..LOW, LOW the product of the first
@@ -168,6 +171,11 @@ package survarium.player
       public function get sharpEyeRank() : int
       {
          return _sharpEyeRank;
+      }
+
+      public function get fleetFootRank() : int
+      {
+         return _fleetFootRank;
       }
 
       public function get resistanceRank() : int
