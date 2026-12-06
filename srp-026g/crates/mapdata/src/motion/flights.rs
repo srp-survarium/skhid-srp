@@ -526,6 +526,7 @@ fn run_up_slow(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32, f
 ///
 /// [builder cuts] With [`exact_cuts`] each length played on this thread is kept and given again for the same settings, keys,
 /// steps and cap, bit for bit (it is played on its own flat world from those alone): [`played_run_up`] asks it for every run-up.
+/// Its queries are of that flat world only, which no memo job's box bounds (`query_bound::WorldBox`): a hit has none to replay.
 pub(crate) fn walk_up_length(s: &Settings, keys: u32, moving: u32, cap: f32) -> Option<f32> {
     use crate::grid::profile;
     if !exact_cuts() {
@@ -583,9 +584,10 @@ fn walk_up_length_played(s: &Settings, keys: u32, moving: u32, cap: f32) -> Opti
 ///
 /// [builder cuts] With [`exact_cuts`] a run-up played on this thread is kept ([`RUN_UPS`]) and given again for the same world,
 /// settings, press point, heading, cap, keys and steps, bit for bit: it is a function of those alone (the body is put, comes to
-/// rest and walks in that world only). A press's world-height neighbours ([`NEIGHBOUR_DY_M`]) are pressed from the press's own
-/// point on its own heading (the height enters the flight, [`Flight::dy`]), and a sprint climb runs up as the sprint jump at its
-/// lead does: their run-ups are the press's.
+/// rest and walks in that world only). It is kept with the box its play's queries of the world covered, given again on each hit
+/// (`query_bound::replay`): a memo job is marked out of its box whether it plays the run-up or takes it. A press's world-height
+/// neighbours ([`NEIGHBOUR_DY_M`]) are pressed from the press's own point on its own heading (the height enters the flight,
+/// [`Flight::dy`]), and a sprint climb runs up as the sprint jump at its lead does: their run-ups are the press's.
 fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32, f32), cap: f32, keys: u32, moving: u32) -> Option<RunUp> {
     use crate::grid::profile;
     let profiled = profile::on();
@@ -599,15 +601,20 @@ fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32,
         moving,
     });
     if let Some(key) = &key
-        && let Some(kept) = RUN_UPS.with(|r| r.borrow().get(key).copied())
+        && let Some((kept, covered)) = RUN_UPS.with(|r| r.borrow().get(key).copied())
     {
         if profiled {
             profile::add(profile::RUN_UP_KEPT, 1, 0);
         }
+        // Its play's queries, for the memo job's box (`query_bound::within`): a job that takes it is marked as one that plays it.
+        crate::controller::query_bound::replay(world.id(), covered);
         return kept;
     }
     let began = profiled.then(std::time::Instant::now);
-    let r = played_run_up_at(world, s, press_at, heading, cap, keys, moving);
+    let (r, covered) = match key {
+        Some(_) => crate::controller::query_bound::recorded(world.id(), || played_run_up_at(world, s, press_at, heading, cap, keys, moving)),
+        None => (played_run_up_at(world, s, press_at, heading, cap, keys, moving), None),
+    };
     if let Some(began) = began {
         let ns = profile::nanos(began);
         profile::add(profile::RUN_UP, 1, ns);
@@ -621,7 +628,7 @@ fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32,
             if kept.len() >= RUN_UPS_MAX {
                 kept.clear();
             }
-            kept.insert(key, r);
+            kept.insert(key, (r, covered));
         });
     }
     r
@@ -670,8 +677,9 @@ struct RunKey {
 const RUN_UPS_MAX: usize = 1 << 13;
 
 thread_local! {
-    /// [builder cuts] The run-ups played on this thread ([`played_run_up`]), whether each came to a run-up.
-    static RUN_UPS: std::cell::RefCell<std::collections::HashMap<RunKey, Option<RunUp>>> =
+    /// [builder cuts] The run-ups played on this thread ([`played_run_up`]), whether each came to a run-up, and the box its play's
+    /// queries of the world covered (`query_bound::recorded`).
+    static RUN_UPS: std::cell::RefCell<std::collections::HashMap<RunKey, (Option<RunUp>, Option<[f32; 4]>)>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
@@ -1012,15 +1020,20 @@ fn climb_flight(world: &Collision, s: &Settings, takeoff: Vec3, way: (f32, f32),
         )
     });
     if let Some(key) = &key
-        && let Some(kept) = CLIMBS.with(|c| c.borrow().get(key).cloned())
+        && let Some((kept, covered)) = CLIMBS.with(|c| c.borrow().get(key).cloned())
     {
         if profiled {
             profile::add(profile::CLIMB_KEPT, 1, 0);
         }
+        // Its flight's queries (its run-up's among them), for the memo job's box, as [`played_run_up`]'s.
+        crate::controller::query_bound::replay(world.id(), covered);
         return kept;
     }
     let began = profiled.then(std::time::Instant::now);
-    let r = climb_flown(world, s, takeoff, way, lead, n, kits);
+    let (r, covered) = match key {
+        Some(_) => crate::controller::query_bound::recorded(world.id(), || climb_flown(world, s, takeoff, way, lead, n, kits)),
+        None => (climb_flown(world, s, takeoff, way, lead, n, kits), None),
+    };
     if let Some(began) = began {
         let ns = profile::nanos(began);
         profile::add(profile::CLIMB, 1, ns);
@@ -1034,7 +1047,7 @@ fn climb_flight(world: &Collision, s: &Settings, takeoff: Vec3, way: (f32, f32),
             if c.len() >= CLIMBS_MAX {
                 c.clear();
             }
-            c.insert(key, r.clone());
+            c.insert(key, (r.clone(), covered));
         });
     }
     r
@@ -1048,8 +1061,9 @@ type ClimbKey = (u64, [u32; 24], [u32; 3], [u32; 7]);
 const CLIMBS_MAX: usize = 1 << 12;
 
 thread_local! {
-    /// [builder cuts] The climbs flown on this thread ([`climb_flight`]).
-    static CLIMBS: std::cell::RefCell<std::collections::HashMap<ClimbKey, Option<Vec<FlightStep>>>> =
+    /// [builder cuts] The climbs flown on this thread ([`climb_flight`]), each with the box its flight's queries of the world
+    /// covered (`query_bound::recorded`).
+    static CLIMBS: std::cell::RefCell<std::collections::HashMap<ClimbKey, (Option<Vec<FlightStep>>, Option<[f32; 4]>)>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
@@ -1470,6 +1484,36 @@ mod tests {
         let variants = sprint_variants().count();
         assert_eq!((l.flights, l.after_fail), (variants, variants - 3), "the full play's counts, cuts on or off");
         assert_eq!(l.flown, if exact_cuts() { 3 } else { variants });
+    }
+
+    /// [#3301 review] A kept run-up or climb whose play queried the world out of a memo job's box marks the later job that takes
+    /// it from the table, as its play marks the job that plays it (`query_bound::within`); a box that holds the play marks neither.
+    #[test]
+    fn a_kept_answer_marks_a_job_out_of_its_box_as_its_play_does() {
+        use crate::controller::query_bound::{within, WorldBox};
+        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
+        let own = neighbourhood()[0];
+        let world = ledge(1.0);
+        let takeoff = Vec3::new(4.5, 0.0, 0.0);
+        // A box round the take-off alone: the run-up starts metres behind it. And one round the whole ledge.
+        let tight = Some(WorldBox { world: world.id(), area: [4.0, -0.5, 5.0, 0.5] });
+        let wide = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
+        let kept = || RUN_UPS.with(|k| k.borrow().len()) + CLIMBS.with(|k| k.borrow().len());
+        for kind in [Kind::Walk, Kind::Sprint, Kind::Climb] {
+            let fly = || neighbour_flights_for(&world, &s, takeoff, (1.0, 0.0), kind, 1.0, own, kits, Ground::Steps(STAY_STEPS));
+            forget_kept();
+            let (played, played_out) = within(tight, &fly);
+            let before = kept();
+            let (taken, taken_out) = within(tight, &fly);
+            if exact_cuts() {
+                assert!(before > 0 && kept() == before, "{kind:?}: the second job takes the kept answers");
+            }
+            assert_eq!(played, taken, "{kind:?}");
+            assert!(played_out.is_some(), "{kind:?}: the play queries out of the tight box");
+            assert!(taken_out.is_some(), "{kind:?}: a job that takes the kept answer is marked as the one that played it");
+            assert_eq!(within(wide, &fly).1, None, "{kind:?}: the wide box holds every query, kept or played");
+        }
     }
 
     /// [body physics S5a fix] A body on the ground at the [`STAY_STEPS`] cut but sliding (a steep ramp under the fall off a 6 m
