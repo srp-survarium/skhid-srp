@@ -253,7 +253,9 @@ match server's bots (`servers/match-server/src/v026g/bots/`) follow it.
   - A faster chambering would leave the bot waiting the old time. The
     chamber state divides its clip's time by max(0, 1 + modifier 21) as
     the reload does with 13 (0x30E58D; `stamina_and_modifiers.md`); the
-    bots would follow it by reading 21 from the kit (no build has 103).
+    bots follow it, reading 21 from the kit's skills and worn items
+    (`guns::Factors::chamber_speed`, since the gloves' chambering roll of
+    2026-12-06); no tier's build has 103.
 - **108 reload (not given).** `guns.rs` times a reload by its clip
   (`Gun::reload_ms`), and the reflex counts rounds from it. A faster
   reload would be mispredicted.

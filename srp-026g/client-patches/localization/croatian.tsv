@@ -3794,6 +3794,7 @@ st_srp_ban_reason_threats	Prijetnje u stvarnom životu.
 st_srp_blast_protection	Šteta od eksplozija
 st_srp_borderless_hint	Prozor igre bez obruba ispunjava cijeli zaslon.\n+ Alt+Tab mijenja prozor bez minimiziranja igre\n- Uključi prikaz preko cijelog zaslona i ponovno pokreni igru
 st_srp_borderless_option	Bez okvira
+st_srp_chamber_speed	Brzina repetiranja
 st_srp_crate_refill_time	Vrijeme nadopune kod sanduka sa streljivom
 st_srp_crosshair_dynamic	Dinamični nišan
 st_srp_crosshair_hidden	Skriveni nišan

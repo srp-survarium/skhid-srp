@@ -3794,6 +3794,7 @@ st_srp_ban_reason_threats	Ameaças na vida real.
 st_srp_blast_protection	Dano de explosões
 st_srp_borderless_hint	A janela do jogo ocupa a tela inteira, sem bordas.\n+ Alt+Tab troca de aplicativo sem minimizar o jogo\n- Ative a tela cheia e reinicie o jogo
 st_srp_borderless_option	Sem bordas
+st_srp_chamber_speed	Velocidade de engatilhar
 st_srp_crate_refill_time	Tempo de reabastecimento na caixa de munição
 st_srp_crosshair_dynamic	Mira dinâmica
 st_srp_crosshair_hidden	Mira oculta
