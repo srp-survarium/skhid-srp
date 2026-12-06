@@ -148,7 +148,12 @@ is bought); the slider may still lower a pocket.
   - a skill taken (`Account::change_skills`): every kit, and every preset (a preset's units are held
     to the stack when it is put on);
   - units bought or won (`Account::stack_grew`): a pocket that carried all the units owned carries
-    the new ones too, up to its size.
+    the new ones too, up to its size;
+  - a modification chosen or upgraded onto gear a kit wears (`Account::change_item`): every kit
+    wearing it, from the layout it had before the change, as if the piece were put on (the ammo bag
+    a body armour rolls, [built-in-bonuses.md](built-in-bonuses.md)). The lobby is sent the account
+    after a choice too: the exe shows a kit's bags, pockets and weight again only with it
+    (`on_profile_changed` 0x222330); `83 46 08` alone changes its copies of the item.
 - **A lowered pocket stays:** fewer units than the pocket holds, with more owned, is the player's
   choice, and nothing raises it. Nothing is stored for it: "full" is read off the kit at each
   change. So two cases count as full where the player lowered the pocket:
@@ -157,8 +162,6 @@ is bought); the slider may still lower a pocket.
   - lowered to 2, the stack then down to those 2 (used, sold), and more bought: the pocket
     carried all that was owned, so it takes the new units.
 - **Not followed** (the kit keeps its counts until the player changes it):
-  - a modification crafted onto gear the kit already wears that makes its pockets or ammo bags
-    larger (no move request, and both layouts are read after the change);
   - ammunition and the presets' pockets after a purchase (`stack_grew` is the kits' pockets').
 - **Ammo** (the owner: "all items scale", "including ammo!"; asked: the player's split is kept):
   the ammunition slots (8, 9, 11, 12, 19..22) share the kit's ammo bags (KitLayout's ammo_bags: the

@@ -1090,3 +1090,66 @@ fn an_item_is_crafted_with_a_donor() {
     assert_same_items(&mut world, alice);
     world.assert_clean();
 }
+
+/// A modification chosen for a piece a kit wears changes the kit, as putting the piece on does:
+/// the ammo bag a body armour rolls (`built-in-bonuses.md`) fills with the kit's ammunition when
+/// its bags were full, and the account goes after the answer, so the lobby shows the kit's bags
+/// again (it counts them only with the account, `on_profile_changed`). Rolled away again, the
+/// ammunition stays (as taking a piece off leaves it) and the account goes too.
+#[test]
+fn an_ammo_bag_chosen_for_worn_armour_sends_the_kit() {
+    use session::v026g::account::KitSlot;
+    use survarium::v026g::item_params::item_params;
+    use survarium::v026g::modifications::RerollChoices;
+    const ARMOUR: u32 = 1001;
+    const AMMO_BAG: u32 = 1050;
+    let rounds = dict("ammo_5.45x39_7n6m");
+    let clip = item_params(rounds).unwrap().clip_size;
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    // A torso with no bags of its own, worn, and the kit's three bags full.
+    let torso = give(&mut world, alice, "ren_torso_5", &[ARMOUR]);
+    let offer = |account: &mut Account, old: u32, new: u32| {
+        account.item_mut(torso).unwrap().reroll.offer = Some((old, RerollChoices::new(&[new]).unwrap()));
+    };
+    world.change(alice, |account| {
+        let ammo = account.add_item(rounds, 1000);
+        account.kits[0].slots[2] = Some(KitSlot { item_id: torso, count: 1 });
+        account.kits[0].slots[8] = Some(KitSlot { item_id: ammo, count: 3 * clip });
+        offer(account, ARMOUR, AMMO_BAG);
+    });
+    let sent_rounds = |decoded: &[Decoded]| {
+        decoded.iter().find_map(|message| match message {
+            Decoded::Account(own) => Some(own.body.kits[0].slots[8].map_or(0, |slot| u32::from(slot.count))),
+            _ => None,
+        })
+    };
+
+    world.ask(alice, ask::choose(torso, ARMOUR, 0));
+    assert_eq!(world.client(alice).ids, [0x83, 0x89, 0x87, 0x8B]);
+    let decoded = world.take(alice);
+    assert!(matches!(
+        decoded[0],
+        Decoded::Permitted(Permitted::ModifierChosen { new_modification: AMMO_BAG, .. })
+    ));
+    assert_eq!(sent_rounds(&decoded), Some(4 * clip));
+    assert_eq!(world.account(alice).kits[0].slots[8].unwrap().count, 4 * clip);
+    assert_same_items(&mut world, alice);
+
+    world.change(alice, |account| offer(account, AMMO_BAG, ARMOUR));
+    world.ask(alice, ask::choose(torso, AMMO_BAG, 0));
+    assert_eq!(world.client(alice).ids, [0x83, 0x89, 0x87, 0x8B]);
+    assert_eq!(sent_rounds(&world.take(alice)), Some(4 * clip));
+
+    // A piece no kit wears: the answer alone, as before.
+    let spare = give(&mut world, alice, "ren_torso_5", &[ARMOUR]);
+    world.change(alice, |account| {
+        account.item_mut(spare).unwrap().reroll.offer =
+            Some((ARMOUR, RerollChoices::new(&[AMMO_BAG]).unwrap()));
+    });
+    world.ask(alice, ask::choose(spare, ARMOUR, 0));
+    assert_eq!(world.client(alice).ids, [0x83]);
+    world.take(alice);
+    assert_same_items(&mut world, alice);
+    world.assert_clean();
+}
