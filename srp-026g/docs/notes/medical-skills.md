@@ -94,7 +94,7 @@ another lvl3 antitoxin skill, which is 3 points +3/+4/+5 speed bonus"; then Shar
   position and pips, the icons' pixels, 325 included) once its stale `pocketUnits` call with three arguments
   (failing on main) is left out; the weapon-details harness passes its medicine lines (Aim time 88/82 %, Movement
   speed 103/104/105 %, green, fitting in every language) and stops later at the reroll window's check, as on main.
-  Not run: a match in the game (the owner's game ran the whole time).
+  Not run: a match in the game (the owner's live game ran through the work, his rel85 test setup was up at the end).
 
 ## Full Recovery and Metabolism (owner decisions, 2026-12-02)
 
