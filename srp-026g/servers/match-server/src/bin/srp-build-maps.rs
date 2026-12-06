@@ -191,7 +191,7 @@ fn relabel(src_grid: &str, names: &Path, old: &Path, dir: &Path, built: &Path, n
         .filter(|hex| hex.len() == 32)
         .and_then(|hex| u128::from_str_radix(hex, 16).ok())
         .ok_or_else(|| format!("<old SRC_GRID> `{src_grid}`: not 32 hex digits"))?;
-    if std::fs::read_dir(built).is_ok_and(|mut entries| entries.next().is_some()) {
+    if maps::FolderAt::of_own(built)? == maps::FolderAt::NotEmpty {
         return Err(format!("{} is not empty: every file there must be this run's", built.display()));
     }
     let data = read_game_data()?;
@@ -263,7 +263,7 @@ fn reuse_dir() -> Result<Option<PathBuf>, String> {
 }
 
 fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
-    if std::fs::read_dir(built).is_ok_and(|mut entries| entries.next().is_some()) {
+    if maps::FolderAt::of(built)? == maps::FolderAt::NotEmpty {
         return Err(format!("{} is not empty: every file there must be this build's", built.display()));
     }
     let data = read_game_data()?;
