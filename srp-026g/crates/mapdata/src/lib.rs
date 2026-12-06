@@ -578,11 +578,13 @@ impl World {
         digest.finish()
     }
 
-    /// [map keys] The key [`Self::map_grid_key`] gave at [`MAP_GRID_KEY_ALGO`] 2, before this change: with `src_grid`, the
-    /// builder's source digest of the build that made the file (its `mapdata::source::SRC_GRID`), and for a body on the game's
-    /// shapes `map_file`, the digest of the whole map file's bytes. Only for the change-over's relabel
-    /// (`srp-build-maps --relabel`): an old name that equals this key for this build's inputs is a file built from the same
-    /// inputs and rules (every `*_ALGO`, the body, the map), so the source digest is all that moved.
+    /// [map keys] 026g-rev86's [`Self::map_grid_key`] (and every release before it at [`MAP_GRID_KEY_ALGO`] 2): with
+    /// `src_grid`, the builder's source digest of the build that made the file (its `mapdata::source::SRC_GRID`), and for a
+    /// body on the game's shapes `map_file`, the digest of the whole map file's bytes. `main` between #3260 and #3295 also
+    /// said `MAP_GRID_KEY_ALGO` 2 but hashed [`MapData::grid_inputs_digest`] in place of `map_file`: not this formula, and
+    /// never released. Only for the relabel (`srp-build-maps --relabel`), which takes `src_grid` only when it is this
+    /// binary's: an old name that equals this key for this build's inputs is then a file built by this code from the same
+    /// inputs and rules (every `*_ALGO`, the body, the map).
     #[allow(clippy::too_many_arguments)]
     pub fn map_grid_key_algo2(
         map: &MapData,
