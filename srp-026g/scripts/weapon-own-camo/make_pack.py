@@ -89,7 +89,7 @@ def rows():
             seen.update((row['id'], row['name']))
             if row['id'] not in skip:
                 out.append(row)
-    if not skip <= {dict_id for dict_id in seen if isinstance(dict_id, int)}:
+    if not set(skip) <= {dict_id for dict_id in seen if isinstance(dict_id, int)}:
         raise ValueError(f'held.tsv names an id camouflages.tsv has not: {sorted(skip)}')
     return sorted(out, key=lambda row: row['id'])
 
