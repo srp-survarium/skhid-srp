@@ -20,9 +20,12 @@ Items 3195-3202 were eight more tiles drawn by this script (Abyssal, Girih Star,
 Crust, Marbled, Oil Slick, Peacock, Python) in camo-atlas@9, which was never released; the owner
 dropped them on 2026-12-03 and their ids stay unused.
 
-Item 3215, Sunflowers (2026-12-06, camo-atlas@11, the owner's ask for a sunflower camouflage of
-our own), is drawn by the same script: each head is two rings of petals round a seed disc whose
-seeds lie on a golden-angle spiral, foreshortened as a head turned away; the backs of turned
-heads are a ring of bracts; the leaves are serrated heart-based outlines with their veins. Its
-heads are of uneven sizes, a fifth to two fifths of the tile across, so that its repeat on a
-weapon does not read as a grid. Nothing was traced or downloaded.
+Item 3215, Sunflowers (2026-12-06, the owner's ask for a sunflower camouflage of our own), is
+drawn by the same script: each head is two rings of petals, each petal with a thin dark edge,
+round a dark seed disc whose seeds lie on a golden-angle spiral, foreshortened as a head turned
+away; the backs of turned heads are a ring of bracts; the leaves are serrated heart-based
+outlines with their veins. The heads are the subject (the owner: "sunflowers can be more
+pronounced"): a quarter to half the tile across, of uneven sizes so that the repeat on a weapon
+does not read as a grid, with a few dark leaves in front of them. camo-atlas@11 had a first,
+leafier version with heads half the size; it was never released. Nothing was traced or
+downloaded.
