@@ -11,7 +11,8 @@
 //!   floors <point> [<radius m>]
 //!   spots
 //!
-//! SRP_GAME_DATA=<server game data db> srp-grid-query <map.mapdata> --built <dir> seed-cache <bench grid cache dir>
+//! SRP_GAME_DATA=<server game data db> srp-grid-query <map.mapdata> --built <dir> \
+//!     seed-cache <bench grid cache dir> <the folder's SRC_GRID> <the folder's SRC_SIGHT> [--full-build] [--cross-source]
 //! ```
 //!
 //! A point is `x,y,z` (the map's frame, at the feet), `#<floor id>` (the floor ids the bots' nav lines print) or a spot of the
@@ -61,6 +62,20 @@
 //!   bench's (`SRP_BOT_TUNING`, `SRP_GAME_DATA`). The built files are read first as the server reads them (key and digest), and
 //!   the cache's files are read back as the bench reads them; a file already in the cache is left when it holds the same
 //!   bytes and is an error otherwise. Nothing is built and nothing in the cache is replaced.
+//!
+//!   A cache file's name carries its builder's source so that the files of another builder are never read
+//!   (`bots::tests::grid_cache`), and a built file does not say which code built it. So the caller states the folder's
+//!   builder: `<the folder's SRC_GRID>` and `<the folder's SRC_SIGHT>`, the 32 hex digits of the tree that built it (its
+//!   `crates/mapdata/built-keys.tsv`, or `mapdata-srchash <its tree>/srp-026g`). They must be this binary's, or nothing is
+//!   seeded (as `srp-build-maps --relabel` refuses): seeded across a builder change, a bench of the new builder would read
+//!   the old builder's grids as its own and an A/B of the change would show no effect. `--cross-source` allows it, **for an
+//!   A/B's base arm only**: the earlier build's grids put under this binary's source on purpose, so that the bench of this
+//!   binary plays on them; both sources are logged, and the cache must not be one that other benches of this builder read.
+//!
+//!   A grid goes under the name of a memo build (`bench-grid-memo-`, which only a bench in its memo's `use` or `verify`
+//!   mode reads) unless the caller states with `--full-build` that the folder's grids are a full build's (every job run:
+//!   the memo off or `write-only`) or proven byte-equal to one: a grid that read a memo never lands under a full build's
+//!   name before its byte proof (`grid_cache::world`), and `release/build-bot-maps` reads a memo by default.
 //!
 //! Where the grid comes from (it is read, never built: a build takes up to hours):
 //! - `--built <dir>`: the server's built folder (`SRP_MAPDATA_BUILT`, `release/build-bot-maps`), the file
@@ -141,13 +156,16 @@ fn main() -> ExitCode {
              [radius] | floors <point> [radius] | spots]"
         );
         eprintln!("       a point is x,y,z, #<floor id>, spawn:<i>, spawner:<i> or container:<id>; with no command, one a line from stdin");
-        eprintln!("       srp-grid-query <map.mapdata> --built <dir> seed-cache <bench grid cache dir>");
+        eprintln!(
+            "       srp-grid-query <map.mapdata> --built <dir> seed-cache <bench grid cache dir> <the folder's SRC_GRID> <the folder's \
+             SRC_SIGHT> [--full-build] [--cross-source]"
+        );
         return ExitCode::from(2);
     };
-    if let [word, cache] = setup.command.as_slice()
+    if let [word, seed @ ..] = setup.command.as_slice()
         && word == "seed-cache"
     {
-        return match seed_cache(&setup, Path::new(cache)) {
+        return match Seed::parse(seed).and_then(|seed| seed_cache(&setup, &seed)) {
             Ok(text) => {
                 print!("{text}");
                 ExitCode::SUCCESS
@@ -398,12 +416,30 @@ enum Seeded {
     There,
 }
 
-/// `bytes` as the cache's file `to`: written through a file of this process's own and a rename, so a reader never sees half
-/// of it; a file already there is left when it holds these bytes and is an error when it holds others (nothing in a cache
-/// is replaced).
+/// `bytes` as the cache's file `to`: written through a file of this process's own (synced, then renamed in, and removed when
+/// either fails), so a reader never sees half of it; a file already there is left when it holds these bytes and is an error
+/// when it holds others (nothing in a cache is replaced). The look and the rename are under the bench's lock of the name
+/// (`<name>.lock`, `grid_cache::Cache::read_or_build`): a bench building that file holds it until its file is in, so this
+/// waits for it and then finds the bench's file.
 fn put_in_cache(bytes: &[u8], to: &Path) -> Result<Seeded, String> {
+    let named = |e: std::io::Error| format!("{}: {e}", to.display());
+    let mut lock_path = to.as_os_str().to_owned();
+    lock_path.push(".lock");
+    let lock_path = PathBuf::from(lock_path);
+    // Another user's lock file opens for reading only (the folder's sticky bit); the lock works on either.
+    let lock = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .or_else(|_| std::fs::File::open(&lock_path))
+        .map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    if lock.try_lock().is_err() {
+        eprintln!("srp-grid-query: {} is held (a bench building that file?): waiting for it", lock_path.display());
+        lock.lock().map_err(|e| format!("{}: {e}", lock_path.display()))?;
+    }
     if to.exists() {
-        let there = std::fs::read(to).map_err(|e| format!("{}: {e}", to.display()))?;
+        let there = std::fs::read(to).map_err(named)?;
         return if there == bytes {
             Ok(Seeded::There)
         } else {
@@ -411,17 +447,107 @@ fn put_in_cache(bytes: &[u8], to: &Path) -> Result<Seeded, String> {
         };
     }
     let own = to.with_extension(format!("seed-{}.tmp", std::process::id()));
-    std::fs::write(&own, bytes).and_then(|()| std::fs::rename(&own, to)).map_err(|e| format!("{}: {e}", to.display()))?;
+    let written = std::fs::File::create(&own)
+        .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
+        .and_then(|()| std::fs::rename(&own, to));
+    if let Err(why) = written {
+        let _ = std::fs::remove_file(&own);
+        return Err(named(why));
+    }
     Ok(Seeded::Written)
+}
+
+/// `dir`, made when missing, as the bench makes its cache (`grid_cache::make_shared_dir`): writable by every user, with the
+/// sticky bit, so the sessions' benches share it.
+fn make_shared_dir(dir: &Path) -> std::io::Result<()> {
+    if dir.is_dir() {
+        return Ok(());
+    }
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o1777))?;
+    }
+    Ok(())
+}
+
+/// `seed-cache`'s words after the command: the cache, what the caller states of the built folder, and what it allows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Seed {
+    cache: PathBuf,
+    /// The source digests of the tree that built the folder's grids and sight trees.
+    src_grid: u128,
+    src_sight: u128,
+    /// `--full-build`: the folder's grids are a full build's, or proven byte-equal to one.
+    full_build: bool,
+    /// `--cross-source`: the folder may be another builder's (an A/B's base arm).
+    cross_source: bool,
+}
+
+/// How a seeded grid is named, and whether it crosses builders.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SeedAs {
+    /// `bench-grid` (a full build's name) or `bench-grid-memo`.
+    grid_named: &'static str,
+    crosses: bool,
+}
+
+impl Seed {
+    fn parse(words: &[String]) -> Result<Self, String> {
+        let [cache, src_grid, src_sight, flags @ ..] = words else {
+            return Err("seed-cache <bench grid cache dir> <the folder's SRC_GRID> <the folder's SRC_SIGHT> [--full-build] [--cross-source]".to_owned());
+        };
+        let source = |what: &str, hex: &String| {
+            Some(hex).filter(|hex| hex.len() == 32).and_then(|hex| u128::from_str_radix(hex, 16).ok()).ok_or_else(|| format!("<the folder's {what}> `{hex}`: not 32 hex digits"))
+        };
+        let mut seed = Self { cache: cache.into(), src_grid: source("SRC_GRID", src_grid)?, src_sight: source("SRC_SIGHT", src_sight)?, full_build: false, cross_source: false };
+        for flag in flags {
+            match flag.as_str() {
+                "--full-build" => seed.full_build = true,
+                "--cross-source" => seed.cross_source = true,
+                other => return Err(format!("seed-cache: {other}: not --full-build or --cross-source")),
+            }
+        }
+        Ok(seed)
+    }
+
+    /// What this binary (of the sources `own_grid` and `own_sight`) does with the folder: refused when the folder is another
+    /// builder's and `--cross-source` was not given; a grid under a full build's name only with `--full-build`.
+    fn seed_as(&self, own_grid: u128, own_sight: u128) -> Result<SeedAs, String> {
+        let crosses = (self.src_grid, self.src_sight) != (own_grid, own_sight);
+        if crosses && !self.cross_source {
+            return Err(format!(
+                "the folder's sources (SRC_GRID {:032x}, SRC_SIGHT {:032x}) are not this binary's ({own_grid:032x}, {own_sight:032x}): another \
+                 builder's files are not seeded as this one's (a bench would read them as its own). Nothing written. Only for an A/B's \
+                 base arm: --cross-source",
+                self.src_grid, self.src_sight
+            ));
+        }
+        Ok(SeedAs { grid_named: if self.full_build { "bench-grid" } else { "bench-grid-memo" }, crosses })
+    }
 }
 
 /// `seed-cache`: the map's built grid and sight tree (`--built`) put in the bench's grid cache `cache` under the bench's names,
 /// the grid with the bench's key in its header; each read first as the server reads it and read back as the bench reads it.
 /// The lines of what was done.
-fn seed_cache(setup: &Setup, cache: &Path) -> Result<String, String> {
+fn seed_cache(setup: &Setup, seed: &Seed) -> Result<String, String> {
     let Folder::Built(built) = &setup.folder else {
         return Err("seed-cache takes the server's built folder: --built <dir>".to_owned());
     };
+    let cache = seed.cache.as_path();
+    let seed_as = seed.seed_as(mapdata::source::SRC_GRID, mapdata::source::SRC_SIGHT)?;
+    if seed_as.crosses {
+        eprintln!(
+            "srp-grid-query: WARNING: --cross-source: the folder's builder (SRC_GRID {:032x}, SRC_SIGHT {:032x}) is not this binary's \
+             ({:032x}, {:032x}); its files go under this binary's sources: an A/B's base arm only, in a cache no other bench of this \
+             builder reads",
+            seed.src_grid,
+            seed.src_sight,
+            mapdata::source::SRC_GRID,
+            mapdata::source::SRC_SIGHT
+        );
+    }
     let data = read_game_data()?;
     let loaded = LoadedTuning::from_env()?;
     let tuning: &Tuning = loaded.tuning();
@@ -443,12 +569,12 @@ fn seed_cache(setup: &Setup, cache: &Path) -> Result<String, String> {
         loaded.data_line()
     );
     let (from_grid, from_sight) = (built.join(mapdata::built::grid_file_name(server_key)), built.join(mapdata::built::sight_file_name(sight_key)));
-    let to_grid = cache.join(format!("bench-grid-{grid_source}-{bench:016x}.bin"));
+    let to_grid = cache.join(format!("{}-{grid_source}-{bench:016x}.bin", seed_as.grid_named));
     let to_sight = cache.join(format!("bench-sight-{sight_source}-{sight_key:016x}.bin"));
     // As the server reads them: a file of another key or one whose bytes do not give its digest is not seeded.
     let floors = WalkGrid::read(&from_grid, server_key, body).map_err(|e| format!("{}: {e}", from_grid.display()))?.len();
     RayTree::read(&from_sight, sight_key).map_err(|e| format!("{}: {e}", from_sight.display()))?;
-    std::fs::create_dir_all(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
+    make_shared_dir(cache).map_err(|e| format!("{}: {e}", cache.display()))?;
     let mut grid = std::fs::read(&from_grid).map_err(|e| format!("{}: {e}", from_grid.display()))?;
     mapdata::built::relabel(&mut grid, mapdata::built::GRID_MAGIC, server_key, bench).map_err(|why| format!("{}: {why}", from_grid.display()))?;
     let grid_done = put_in_cache(&grid, &to_grid)?;
@@ -1242,7 +1368,39 @@ mod tests {
         assert!(why.contains("other bytes"), "{why}");
         assert_eq!(std::fs::read(&to).expect("the file"), seeded, "left as it was");
         let names: Vec<String> = std::fs::read_dir(&dir).expect("the folder").flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect();
-        assert_eq!(names, ["bench-grid-0123456789abcdef-aaaabbbbccccdddd.bin"], "no temporary file left");
+        let mut names = names;
+        names.sort();
+        assert_eq!(
+            names,
+            ["bench-grid-0123456789abcdef-aaaabbbbccccdddd.bin", "bench-grid-0123456789abcdef-aaaabbbbccccdddd.bin.lock"],
+            "the file and its lock (as the bench leaves it); no temporary file"
+        );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// `seed-cache` seeds only what the caller states is this binary's builder's, under a memo build's name unless it is
+    /// stated a full build; another builder's folder only with `--cross-source`.
+    #[test]
+    fn a_seed_is_this_builders_and_a_memo_builds_unless_stated_otherwise() {
+        let (grid, sight) = (0x7483_4a18_767c_ce88_7aec_b3f1_df88_a305u128, 0xc473_f60f_3c87_d49f_0000_0000_0000_0001u128);
+        let words = |more: &[&str]| -> Vec<String> {
+            ["cache", "74834a18767cce887aecb3f1df88a305", "c473f60f3c87d49f0000000000000001"].iter().chain(more).map(|w| (*w).to_owned()).collect()
+        };
+        let seed = Seed::parse(&words(&[])).expect("the folder's sources");
+        assert_eq!(seed, Seed { cache: "cache".into(), src_grid: grid, src_sight: sight, full_build: false, cross_source: false });
+        assert_eq!(seed.seed_as(grid, sight), Ok(SeedAs { grid_named: "bench-grid-memo", crosses: false }));
+        let full = Seed::parse(&words(&["--full-build"])).expect("a full build");
+        assert_eq!(full.seed_as(grid, sight), Ok(SeedAs { grid_named: "bench-grid", crosses: false }));
+        // Another builder's folder (either source): refused, and allowed only when said.
+        for (own_grid, own_sight) in [(grid + 1, sight), (grid, sight + 1)] {
+            let why = full.seed_as(own_grid, own_sight).expect_err("another builder's");
+            assert!(why.contains("Nothing written") && why.contains("--cross-source"), "{why}");
+            let crossing = Seed::parse(&words(&["--cross-source", "--full-build"])).expect("a base arm");
+            assert_eq!(crossing.seed_as(own_grid, own_sight), Ok(SeedAs { grid_named: "bench-grid", crosses: true }));
+        }
+        // The sources are required, whole, and nothing else is taken for a flag.
+        assert!(Seed::parse(&["cache".to_owned()]).is_err());
+        assert!(Seed::parse(&["cache".to_owned(), "74834a18767cce88".to_owned(), "c473f60f3c87d49f".to_owned()]).is_err(), "the short forms");
+        assert!(Seed::parse(&words(&["--force"])).is_err());
     }
 }
