@@ -131,6 +131,7 @@ change. Times are `SKHID_LOBBY_TIMING`'s.
 | another first weapon | one player asked for at the next frame, the players swapped once; nothing made again at the answer | 1205 ms |
 | the attachments window opened and closed (twice) | no player made (the shown copy took the window's kit) | - |
 | a helmet into the empty slot, a pocket change, the attachments window, then the link lost | the lobby menu unloaded (the game back at its sign-in screen), no crash | - |
+| the crash sequence of revision 85, with a second game on the same display: a torso, a helmet into the empty slot, a pocket change, the attachments window, then Play on both | both games in the match (a room of two), no crash | - |
 
 Where a first visit's time goes (the same twelve): the skin's cook reaches the combined model's
 end (`skin made`) 291..964 ms after it was asked for, most of it the new piece's textures; the
@@ -147,9 +148,7 @@ the torso with another ammunition bag was "not the lobby's own character" at the
 player was made and the players swapped 2126 ms after the click, the idle starting over (the
 next torso: 1553 ms, swapped again).
 
-Not run: entering a match (Player vs Bots is off in the lobby movie, and a room needs a second
-game; the lobby menu's unload was reached by a lost link instead), the lobby entered again after
-a match, a kit switch, a face change, a refusal.
+Not run: the lobby entered again after a match, a kit switch, a face change, a refusal.
 
 ## Not built
 
