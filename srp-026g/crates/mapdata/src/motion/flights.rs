@@ -1508,11 +1508,9 @@ mod tests {
         // Each answer as bits: whether there is one, and its speed or its last feet.
         let walk = || run_up(&world, &s, press, (1.0, 0.0), WALK_CAP_MS, false).map(|r| r.speed.to_bits());
         let sprint = || run_up(&world, &s, press, (1.0, 0.0), SPRINT_MS, true).map(|r| r.speed.to_bits());
-        let climb = || {
-            climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits).map(|f| f.last().map(|st| st.feet.y.to_bits()))
-        };
-        let asks: [(&str, &dyn Fn() -> Option<Option<u32>>); 3] =
-            [("walk run-up", &|| walk().map(Some)), ("sprint run-up", &|| sprint().map(Some)), ("climb", &climb)];
+        let climb = || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits).map(|f| f.last().map_or(0, |st| st.feet.y.to_bits()));
+        type Ask<'a> = &'a dyn Fn() -> Option<u32>;
+        let asks: [(&str, Ask); 3] = [("walk run-up", &walk), ("sprint run-up", &sprint), ("climb", &climb)];
         for (name, ask) in asks {
             forget_kept();
             let (played, played_out) = within(tight, ask);
