@@ -8,6 +8,9 @@
 //! its next blocks. A job that calls `parallel` itself gives its place up for that call ([`lend`]) and takes one again after,
 //! so nested calls neither wait for themselves nor run over the budget.
 //!
+//! The budget counts `parallel`'s workers only. Each build's own thread (the passes that run one job at a time, the sight tree,
+//! the tactics) runs beside them, so with N builds at a time up to N more threads run than the budget has places.
+//!
 //! The budget decides when a job runs, never what it answers: `parallel` puts each result at its item's place whatever thread
 //! ran it, so a grid built under a budget is the grid built without one, bit for bit.
 
@@ -56,16 +59,16 @@ impl Budget {
     pub fn running(&self) -> Running<'_> {
         self.take();
         HOLDS.set(HOLDS.get() + 1);
-        Running(Some(self))
+        Running(Some(self), std::marker::PhantomData)
     }
 
     /// This thread's place, when it holds one, given up until the answer is dropped (a job that waits for jobs of its own).
     pub fn lend(&self) -> Lent<'_> {
         if HOLDS.get() == 0 {
-            return Lent(None);
+            return Lent(None, std::marker::PhantomData);
         }
         self.give();
-        Lent(Some(self))
+        Lent(Some(self), std::marker::PhantomData)
     }
 }
 
@@ -74,8 +77,11 @@ thread_local! {
     static HOLDS: Cell<u32> = const { Cell::new(0) };
 }
 
+/// Stays on the thread it was made on: a thread's places are counted on that thread ([`HOLDS`]).
+type OnItsThread = std::marker::PhantomData<*const ()>;
+
 /// A place held ([`Budget::running`]); none without a budget.
-pub struct Running<'a>(Option<&'a Budget>);
+pub struct Running<'a>(Option<&'a Budget>, OnItsThread);
 
 impl Drop for Running<'_> {
     fn drop(&mut self) {
@@ -87,7 +93,7 @@ impl Drop for Running<'_> {
 }
 
 /// A place given up for a while ([`Budget::lend`]): taken again at the drop.
-pub struct Lent<'a>(Option<&'a Budget>);
+pub struct Lent<'a>(Option<&'a Budget>, OnItsThread);
 
 impl Drop for Lent<'_> {
     fn drop(&mut self) {
@@ -101,6 +107,7 @@ static BUDGET: OnceLock<Budget> = OnceLock::new();
 
 /// Gives the process a budget of `threads` running job threads, once: whether this call set it (a later call changes
 /// nothing). For a program that builds several grids at a time; set before its first build.
+#[must_use]
 pub fn set(threads: usize) -> bool {
     BUDGET.set(Budget::new(threads)).is_ok()
 }
@@ -117,12 +124,12 @@ pub(super) fn threads() -> usize {
 
 /// A worker's place for one block of jobs (held until dropped); nothing to hold without a budget.
 pub(super) fn running() -> Running<'static> {
-    BUDGET.get().map_or(Running(None), Budget::running)
+    BUDGET.get().map_or(Running(None, std::marker::PhantomData), Budget::running)
 }
 
 /// The calling thread's place given up while its own `parallel` call runs (taken again at the drop).
 pub(super) fn lend() -> Lent<'static> {
-    BUDGET.get().map_or(Lent(None), Budget::lend)
+    BUDGET.get().map_or(Lent(None, std::marker::PhantomData), Budget::lend)
 }
 
 #[cfg(test)]

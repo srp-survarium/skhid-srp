@@ -305,8 +305,12 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
     let jobs = count(JOBS_ENV, 1)?.min(projects.len());
     if jobs > 1 {
         let threads = count(THREADS_ENV, std::thread::available_parallelism().map_or(4, |n| n.get()))?;
-        mapdata::grid::budget::set(threads);
+        if !mapdata::grid::budget::set(threads) {
+            return Err("the job threads' budget was set already".to_string());
+        }
         eprintln!("srp-build-maps: {jobs} maps at a time ({JOBS_ENV}), their jobs on {threads} threads in all ({THREADS_ENV})");
+    } else if std::env::var_os(THREADS_ENV).is_some() {
+        eprintln!("srp-build-maps: {THREADS_ENV} does nothing with one map at a time ({JOBS_ENV} unset or 1)");
     }
     let grid_memo = GridMemo::from_env()?;
     match &grid_memo {

@@ -1742,8 +1742,9 @@ fn groups_by_shared_name(names: &[[String; 3]]) -> Vec<Vec<usize>> {
 
 /// [maps in parallel] `job` for every project of every group (`groups`: indices under `count`), each group on a store of its
 /// own from `store` and on one thread, its projects in order; `at_once` groups at a time, in `groups`' order. The answers by
-/// project index. After a failure no further group starts and a group's later projects are left; the Err is the failed
-/// project's of the lowest index.
+/// project index. After a failure no further project starts: the builds that run end, every later project is left, and the
+/// Err is the failed project's of the lowest index. A panic in a group's thread stops the others the same way and is the
+/// caller's panic.
 fn each_group<T: Send>(
     store: &impl Fn() -> Arc<Maps>,
     groups: &[Vec<usize>],
@@ -1756,9 +1757,19 @@ fn each_group<T: Send>(
     let answers: Mutex<Vec<Option<Result<T, String>>>> = Mutex::new((0..count).map(|_| None).collect());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let failed = std::sync::atomic::AtomicBool::new(false);
+    /// Sets `failed` when its thread ends by a panic: the other threads start nothing more, and the panic is the scope's.
+    struct StopAtPanic<'a>(&'a std::sync::atomic::AtomicBool);
+    impl Drop for StopAtPanic<'_> {
+        fn drop(&mut self) {
+            if std::thread::panicking() {
+                self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
     std::thread::scope(|scope| {
         for _ in 0..at_once.min(groups.len()) {
             scope.spawn(|| {
+                let _stop = StopAtPanic(&failed);
                 loop {
                     let group = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     if group >= groups.len() || failed.load(std::sync::atomic::Ordering::Relaxed) {
@@ -1766,6 +1777,9 @@ fn each_group<T: Send>(
                     }
                     let Some(maps) = stores[group].lock().unwrap_or_else(|p| p.into_inner()).take() else { continue };
                     for &at in &groups[group] {
+                        if failed.load(std::sync::atomic::Ordering::Relaxed) {
+                            break;
+                        }
                         let answer = job(&maps, at);
                         let stop = answer.is_err();
                         answers.lock().unwrap_or_else(|p| p.into_inner())[at] = Some(answer);

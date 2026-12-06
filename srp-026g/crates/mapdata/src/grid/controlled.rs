@@ -930,7 +930,9 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
                         let _ = super::profile::take();
                     }
                     loop {
-                        // [maps in parallel] A block runs in one of the budget's places (none to wait for without a budget).
+                        // [maps in parallel] A block runs in one of the budget's places (none to wait for without a budget). The
+                        // place is taken before the block (a worker with a place always has the next block; measured against
+                        // taking the block first, which was 2.4-2.6 % slower over 4 maps at a time).
                         let _place = super::budget::running();
                         let first = next.fetch_add(block, std::sync::atomic::Ordering::Relaxed);
                         if first >= items.len() {
