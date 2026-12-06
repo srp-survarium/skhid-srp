@@ -1,32 +1,66 @@
-# Patch 300: an armour piece put on in the lobby shows at once on the character already there
-# (lobby_dress.rs; docs/notes/lobby-dress.md). The sites are sites_026g.tsv's.
+# Patch 300: the lobby's character draws the view: a look change is a skin put on the player
+# already there, a whole player only for other hands (lobby_dress.rs; docs/notes/lobby-dress.md).
+# The sites are sites_026g.tsv's.
 name = "lobby_dress"
 patch = 300
+uses = ["faces"]
 
-# relocate_item before 46 00 leaves: the kit the moves make, given to setup_profile now
+# the lobby movie's srp_shown_kit: the kit its queue shows is the character's target (after
+# patches 207, 276 and 294)
 [[hook]]
-site = "lobby_dress.asked"
-handler = "on_asked"
+site = "lobby.callback"
+handler = "on_shown_kit"
+order = 4
 
-# setup_profile: the server's kit equal to the one shown or made takes its revision
+# setup_profile before it writes anything: the account's kit is the target and makes no player
 [[hook]]
-site = "lobby_dress.compare"
-handler = "on_compare"
+site = "lobby_dress.setup"
+handler = "on_setup"
 
 # setup_profile's query: the kit its player is made with
 [[hook]]
 site = "lobby_dress.query"
 handler = "on_query"
 
-# on_player_ready's start: that kit is the one made
+# on_player_ready's start: the made player on a profile of its own, or let go
 [[hook]]
 site = "lobby_dress.ready"
 handler = "on_ready"
 
-# on_player_ready with a player shown: an armour change goes on that player
+# the character's update: a kept skin put on, a skin or a player asked for
 [[hook]]
-site = "lobby_dress.replacing"
-handler = "on_replacing"
+site = "lobby_dress.frame"
+handler = "on_frame"
+
+# the engine's timed wait: the resources' two threads' turns are short while the character waits
+# for a cook
+[[hook]]
+site = "lobby_dress.timed_wait"
+handler = "on_timed_wait"
+
+# the lobby menu hidden for a match (after patch 81's): the kept skins let go
+[[hook]]
+site = "lobby_menu.deactivate"
+handler = "on_hidden"
+order = 2
+
+# the lobby menu's unload (the game's exit), after its player went: nothing kept
+[[hook]]
+site = "lobby_dress.unload"
+handler = "on_unload"
+
+# a match's first world (after the reports' hooks): with the timing on, the memory the match found
+[[hook]]
+site = "world_load.loaded"
+handler = "on_world_loaded"
+order = 10
+
+# every frame (after the reports' hooks): with the timing on, the textures' slots for 30 s from the
+# lobby's hiding
+[[hook]]
+site = "game.tick"
+handler = "on_game_frame"
+order = 11
 
 # the start: SKHID_LOBBY_TIMING read, the timing's hooks written when it is on (after patch 294's)
 [[hook]]
@@ -36,16 +70,16 @@ order = 4
 
 # the timing, written only when on
 [[hook]]
+site = "lobby_dress.asked"
+handler = "on_asked"
+install = "on_demand"
+
+[[hook]]
 site = "lobby_timing.shown"
 handler = "on_shown"
 install = "on_demand"
 
-[[hook]]
-site = "lobby_timing.update"
-handler = "on_update"
-install = "on_demand"
-
-# the player's cook, timed on the resource threads (only while a lobby query is timed)
+# the cooks, timed on the resource threads (only while a lobby query is timed)
 [[hook]]
 site = "lobby_timing.player_config"
 handler = "on_player_config"
@@ -76,7 +110,15 @@ site = "lobby_timing.skin_done"
 handler = "on_skin_done"
 install = "on_demand"
 
-# the lobby menu's unload: the skins kept for a change back let go
 [[hook]]
-site = "lobby_dress.unload"
-handler = "on_unload"
+site = "lobby_timing.skin_given"
+handler = "on_skin_given"
+install = "on_demand"
+
+
+
+
+[[hook]]
+site = "lobby_timing.translated"
+handler = "on_translated"
+install = "on_demand"

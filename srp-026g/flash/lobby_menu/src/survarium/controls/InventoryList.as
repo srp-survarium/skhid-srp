@@ -25,6 +25,7 @@ package survarium.controls
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.IndexEvent;
    import scaleform.clik.events.ListEvent;
+   import scaleform.clik.interfaces.IListItemRenderer;
    import scaleform.gfx.MouseEventEx;
    import scaleform.gfx.TextFieldEx;
    import survarium.data.ArmourSets;
@@ -956,6 +957,7 @@ package survarium.controls
          var item:ItemData = this.createItem(value.dictId,value.faction_id);
          item.value = value.condition_or_stack;
          this.updateItem(item,value);
+         item.restamp();
          return item;
       }
       
@@ -1153,6 +1155,10 @@ package survarium.controls
          var words:String = item != null ? bonusKey(item) : "";
          // changed by this entry alone: the next whole inventory brings it up to date again
          delete this._entries[itemData.id];
+         if(item != null)
+         {
+            item.restamp();
+         }
          trace("updateInventoryItem::",item,this._ignoreNextAttach,(item) ? item.name : "no_item",itemData.id,itemData.upgrades,"cond::",itemData.condition_or_stack,"modifiers::",itemData.modifiers,"attached::",itemData.is_attached_to,itemData.equipped);
          if(!itemData)
          {
@@ -1393,6 +1399,7 @@ package survarium.controls
                if(!Guesses.same(itemData,this._entries[itemId]))
                {
                   this.updateItem(item,itemData);
+                  item.restamp();
                }
             }
             entries[itemId] = itemData;
@@ -1879,6 +1886,60 @@ package survarium.controls
       {
          itemsTileList.dataProvider.invalidate();
       }
+
+      // The tiles of the inventory's items `ids` drawn again, each alone: what a tile shows of its
+      // item changed (worn or not, a preset's use), the list's members and order did not
+      // (lobby-prediction.md, "A kit change draws what differs"). With `kit` (the kit changed) the
+      // chosen item's card is shown again, as the list's whole drawing shows it: the card compares
+      // the item with the kit.
+      public function redrawItems(ids:Array, kit:Boolean) : void
+      {
+         if(ids.length == 0)
+         {
+            return;
+         }
+         // A list waiting to be drawn whole (a new inventory came with the kit) is drawn now: it
+         // draws these tiles too and shows the chosen item itself.
+         this._chosenShown = false;
+         itemsTileList.validateNow();
+         if(this._chosenShown)
+         {
+            return;
+         }
+         var renderer:IListItemRenderer;
+         for(var i:uint = 0; (renderer = itemsTileList.getRendererAt(i)) != null; i++)
+         {
+            var item:ItemData = Object(renderer).data as ItemData;
+            if(item != null && item.descriptor == ItemPlace.INVENTORY && ids.indexOf(item.itemId) != -1)
+            {
+               renderer.setData(item);
+               renderer.validateNow();
+            }
+         }
+         // Not the list's own word of its chosen item (INDEX_CHANGE, onNewIndex): that also sets
+         // the list's size again, which outside the list's own drawing has it drawn whole.
+         var at:int = itemsTileList.selectedIndex;
+         if(kit && at != -1)
+         {
+            this.showChosen(itemsTileList.dataProvider[at] as ItemData);
+         }
+      }
+
+      // Whether the list showed its chosen item (onNewIndex) since redrawItems asked.
+      private var _chosenShown:Boolean = false;
+
+      // The list's chosen item on the card and its buttons, the paper doll's own choice dropped.
+      private function showChosen(item:ItemData) : void
+      {
+         this._chosenShown = true;
+         if(this.updateItemCard)
+         {
+            trace("clearSelectionByOnNewIndex");
+            (parent["player_profile"].profileItems as ILocalPaperDoll).clearSelection();
+            this.setPrimaryItem(item);
+         }
+         this.itemControlPanel.visible = true;
+      }
       
       protected function newItemOut(e:ListEvent) : void
       {
@@ -1886,6 +1947,60 @@ package survarium.controls
       
       protected function newItemOver(e:ListEvent) : void
       {
+         this.tellNear(e.itemData as ItemData);
+      }
+
+      // What the exe was last told the player is near.
+      private var _nearTold:String = "";
+
+      // The armour pieces the player is near, told to the exe's lobby character, which makes their
+      // looks before a click (docs/notes/lobby-dress.md, "Looks made ahead"): the piece under the
+      // pointer, then the tiles in view, then the list shown, in its order; `srp_near_items` with
+      // a slot and an item's id for each, at most NEAR of them. Owned pieces only (a bought one
+      // has no id for the exe until its answer). Told when it differs from what was told last.
+      private static const NEAR:int = 48;
+
+      private function tellNear(pointed:ItemData = null) : void
+      {
+         var list:DataProvider = itemsTileList.dataProvider as DataProvider;
+         if(list == null)
+         {
+            return;
+         }
+         var call:Array = ["srp_near_items"];
+         var told:Object = {};
+         var near:Function = function(item:ItemData):void
+         {
+            if(item == null || item.descriptor != ItemPlace.INVENTORY || item.isStack || told[item.itemId] || Guesses.guessedId(item.itemId) || call.length > 2 * NEAR)
+            {
+               return;
+            }
+            for(var slot:int = ProfileSlot.HEAD; slot <= ProfileSlot.FOOT; slot++)
+            {
+               if(LocalPaperDoll.getSlotPair(item.category,slot))
+               {
+                  told[item.itemId] = true;
+                  call.push(uint(slot),uint(item.itemId));
+                  return;
+               }
+            }
+         };
+         near(pointed);
+         var renderer:IListItemRenderer;
+         for(var i:uint = 0; (renderer = itemsTileList.getRendererAt(i)) != null; i++)
+         {
+            near(Object(renderer).data as ItemData);
+         }
+         for(var j:uint = 0; j < list.length; j++)
+         {
+            near(list[j] as ItemData);
+         }
+         var text:String = call.join(",");
+         if(text != this._nearTold)
+         {
+            this._nearTold = text;
+            LocalPlayerProfile.exe.apply(null,call);
+         }
       }
       
       protected function onItemPress(e:ListEvent) : void
@@ -1920,17 +2035,9 @@ package survarium.controls
       
       override protected function onNewIndex(e:ListEvent) : void
       {
-         var paperDoll:ILocalPaperDoll;
          if(e.index != -1)
          {
-            paperDoll = parent["player_profile"].profileItems;
-            trace("clearSelectionByOnNewIndex",e.type);
-            if(this.updateItemCard)
-            {
-               paperDoll.clearSelection();
-               this.setPrimaryItem(e.itemData as ItemData);
-            }
-            this.itemControlPanel.visible = true;
+            this.showChosen(e.itemData as ItemData);
             this.onFilterShowed();
             if((this.bundleList.visible) && (e.itemData) && this.bundleList.itemId != (e.itemData as ItemData).dictId)
             {
@@ -4009,6 +4116,7 @@ package survarium.controls
          trace("fillItems::",filteredItems.length);
          itemsTileList.dataProvider = new DataProvider(filteredItems);
          itemsTileList.validateNow();
+         this.tellNear();
       }
       
       protected function ApplyInventoryFilter(categoryes:Array = null, category:uint = SuperCategory.ALL, seller:int = Faction.NONE, options:Object = null) : void
@@ -4154,6 +4262,7 @@ package survarium.controls
             trace("fillItems::",filteredItems.length);
             itemsTileList.dataProvider = new DataProvider(filteredItems);
             itemsTileList.validateNow();
+            this.tellNear();
             return;
          }
          var fullCheck:Boolean = !(categoryes == null || categoryes.length == 0);
@@ -4243,6 +4352,7 @@ package survarium.controls
          trace("fillItems::",filteredItems.length);
          itemsTileList.dataProvider = new DataProvider(filteredItems);
          itemsTileList.validateNow();
+         this.tellNear();
          trace("items:Filled::");
       }
       

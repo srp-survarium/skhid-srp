@@ -4649,6 +4649,12 @@ package
       
       public function set_quest_reward_multiplier(valueReputation:Number, valueMoney:Number) : void
       {
+         // The multipliers come with every account of the server's: the missions are drawn again
+         // (their rewards' amounts) only for another one.
+         if(PlayerInfo.questRewardsMultiplierReputation == valueReputation && PlayerInfo.questRewardsMultiplierMoney == valueMoney)
+         {
+            return;
+         }
          PlayerInfo.questRewardsMultiplierReputation = valueReputation;
          PlayerInfo.questRewardsMultiplierMoney = valueMoney;
          this.questWindow.questsContent.scrollList.dataProvider.invalidate();

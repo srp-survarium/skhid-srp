@@ -1,51 +1,69 @@
-"""Patch 300 in Unicorn: an armour change goes on the lobby's player already shown, whose
-animation (its idle's clip, time and blend) is never touched; anything else is the game's swap.
+"""Patch 300 in Unicorn: the lobby's own character draws the kit the movie shows; a look change is
+a skin put on the player already shown, whose animation is never touched; a whole player is made
+only for other hands; and no profile is written while a living player is on it.
 
-The game's own setup_profile query site and on_player_ready (0x284F20) run in the built exe and in
-the original, the players and their scene calls stubbed where they leave the lobby character:
-- a first player is made and shown as the game does (no player before it);
-- an armour change (the helmet of the shown kit replaced, the weapon the same), with the shown
-  player's animation player and mixing tree in the middle of an idle clip: the built exe keeps
-  that player, every byte of it but its model, material, profile and boots' materials the same
-  (so the clip, its time and its blend weight are those of before), takes the new player's model
-  into the scene (remove, add, its material appended twice) and spawns, inserts and lets go of no
-  player; the original takes the shown player out and spawns the new one (its idle from nothing);
-- a weapon change, a made player let go (cancelled) and a squad panel's character: the game's
-  own way in the built exe too;
-- the kept player stays on the profile it was made from, the pair its inventory is: the game's
-  inventory::unload_to_profile (0x2FD2D0, run for real), which base_player::remove(1) calls on the
-  game's next swap and at the lobby menu's unload, walks the two without reading a missing item.
-  The two crashes of revision 85 (2026-12-05) in their shapes: armour put on a player made without
-  any, then a weapon added; armour put in empty slots of a dressed player, then a pocket change.
+The game's own code runs in the built exe: the lobby movie's call (lobby_menu::scaleform_callback
+0x28C2C0, `srp_shown_kit`), setup_profile (0x284B10) with its profile copies, its creation data and
+its callback, on_player_ready (0x284F20), the start of lobby_character::update (0x2849F0, the
+patch's frame), the lobby menu's unload (0x21D100..) and inventory::unload_to_profile (0x2FD2D0).
+Stubbed: the resources' query (its requests kept, their ends called by the check), the players'
+virtual calls, the scene, the allocator's memory.
+
+- the account's kit makes no player by itself (setup_profile returns before it writes anything);
+  the patch's frame asks for one player, which is shown on a profile of its own;
+- a look the movie shows (another helmet, the same gun): only its skin is asked for (class 55h,
+  from a profile that is no copy of the character's); at the next frame the shown player takes it:
+  every byte of the player but its model the same (its animation player and mixing tree in the
+  middle of an idle clip), the scene calls of player::add_model, its own profile not written, the
+  character's shown copy the new kit with the skin's part records;
+- the look before is kept: changing back is the frame's own wear, nothing asked for;
+- what is not drawn (a medkit in a pocket, the second weapon) asks for nothing and moves nothing;
+  another item that looks the same only has the shown copy name it;
+- two looks asked quickly: the first's skin is kept and never put on, the second's is;
+- another gun: one player asked for, the game's swap; one whose hands are no longer asked for is
+  let go and the shown one stays;
+- every player taken out walks its profile and its inventory together: unload_to_profile, run for
+  real, in the two crashes' shapes of revision 85 (2026-12-05), at the swap and at the lobby's
+  unload; a player's profile is freed only after the player's last reference went;
+- an upgrade window: the game's own way; a window that asks for what is shown makes nothing;
+- the lobby menu's unload lets every kept skin and player go; a squad panel's character and the
+  original exe: the game's swap.
 """
 import os
 from pathlib import Path
 import struct
 import sys
 
-from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_UNMAPPED, UC_PROT_ALL, UcError, x86_const as x
+from unicorn import UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_UNMAPPED, UC_PROT_ALL, UcError, x86_const as x
 
 os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
 from check_fov_026g import RETURN, STACK, base, image
 
-READY, QUERY_SITE = 0x284F20, 0x284CB7
+SETUP, READY, UPDATE, CALLBACK, UNLOAD_MENU = 0x284B10, 0x284F20, 0x2849F0, 0x28C2C0, 0x21D100
 MENU, CHAR, GAME, RENDERER = 0x30000000, 0x30100000, 0x30200000, 0x30400000
 PLAYERS = 0x31000000                 # 0x10000 each
 MODELS, RESULTS, STUBS, TREE = 0x32000000, 0x32100000, 0x32200000, 0x32300000
 INVENTORIES, GEAR = 0x33000000, 0x33100000      # 0x400 an inventory; 0x800 an item
-HEAP = 0x34000000                    # the game allocator's (malloc stubbed): patch 300's own profile
+HEAP = 0x34000000                    # the game allocator's (malloc and free stubbed)
+ACCOUNT, RECORDS, WINDOW, CALL = 0x35000000, 0x35010000, 0x35020000, 0x35030000
 UNLOAD = 0x2FD2D0                    # inventory::unload_to_profile: AL the kit, (inventory, profile)
-PROFILE, KIT, ITEMS, ITEM, SLOTS = 0x4634, 0x704, 0x1568, 0xB4, 0x98
+PROFILE, KIT, ITEMS, ITEM, SLOTS, PARTS = 0x4634, 0x704, 0x1568, 0xB4, 0x98, 0x4608
 VT = STUBS + 0x800                   # the players' vtable
-# stubbed calls: address -> (name, stack bytes popped)
 SPAWN, INSERT, REMOVE, FINISH = STUBS + 0x10, STUBS + 0x20, STUBS + 0x30, STUBS + 0x40
+# stubbed calls: address -> (name, stack bytes popped)
 CALLS = {SPAWN: ("spawn", 0x10), INSERT: ("insert", 4), REMOVE: ("remove", 4), FINISH: ("finish", 0),
          0xE0210: ("release", 0), 0x1F3740: ("effects", 0), 0x21F40: ("scene_remove", 8),
-         0x21CD0: ("scene_add", 0x10), 0x24FE0: ("material", 0x10), 0x2E18E0: ("gun_unload", 0),
-         0xE4F90: ("malloc", 4),
+         0x21CD0: ("scene_add", 0x10), 0x24FE0: ("material", 0x10), 0x25140: ("material_off", 0x10),
+         0x253E0: ("visible", 0x10),
+         0x2E18E0: ("gun_unload", 0), 0xE4F90: ("malloc", 4), 0x1539D0: ("free", 0), 0xE5B60: ("query", 0),
          0x111860: ("log_filter", 0), 0x111ED0: ("log", 0)}   # patch 48's "made in" line: not written
-HELMET_A, HELMET_B, GUN, GUN_2 = 1001, 1002, 2001, 2002
+SCENE = ("scene_remove", "material_off", "scene_add", "material")
+HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL = 1001, 1002, 1003, 2001, 2002, 2003, 2101
 MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT = 1101, 1201, 1301, 1401, 1501, 1601, 3001, 4001
+TWIN_A = 5001                        # another helmet of HELMET_A's kind (an item's kind here: its id % 1000)
+OWNED = (HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL, MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT,
+         TWIN_A)
+KIT_ID = 77
 
 
 def word(cpu, address, value):
@@ -60,15 +78,29 @@ class Lobby:
     def __init__(self, data):
         cpu = self.cpu = image(data)
         for at, size in ((MENU, 0x10000), (CHAR, 0x10000), (GAME, 0x10000), (RENDERER, 0x201000),
-                         (PLAYERS, 0x80000), (MODELS, 0x10000), (RESULTS, 0x10000), (STUBS, 0x1000),
-                         (TREE, 0x1000), (INVENTORIES, 0x10000), (GEAR, 0x100000), (HEAP, 0x100000)):
+                         (PLAYERS, 0x100000), (MODELS, 0x20000), (RESULTS, 0x10000), (STUBS, 0x1000),
+                         (TREE, 0x1000), (INVENTORIES, 0x10000), (GEAR, 0x200000), (HEAP, 0x400000),
+                         (ACCOUNT, 0x10000), (RECORDS, 0x10000), (WINDOW, 0x10000), (CALL, 0x1000)):
             cpu.mem_map(at, size, UC_PROT_ALL)
         word(cpu, 0x870118, STUBS + 0x100)                       # GetCurrentThreadId: 1
         cpu.mem_write(STUBS + 0x100, bytes.fromhex("b801000000c3"))
+        # the patches' log (CreateFileW, WriteFile, CloseHandle): what is written is kept
+        self.logged = b""
+        for slot, stub, code in ((0x870048, STUBS + 0x180, "b807000000c21c00"), (0x870108, STUBS + 0x190, "b801000000c21400"),
+                                 (0x870040, STUBS + 0x1A0, "b801000000c20400")):
+            word(cpu, slot, stub)
+            cpu.mem_write(stub, bytes.fromhex(code))
+        cpu.hook_add(UC_HOOK_CODE, self.write_file, begin=STUBS + 0x190, end=STUBS + 0x190)
+        for slot, stub, value in ((0x870158, STUBS + 0x1C0, 0), (0x870150, STUBS + 0x1E0, 10_000_000)):
+            word(cpu, slot, stub)                                 # QueryPerformanceCounter, -Frequency
+            # mov eax,[esp+4] / mov dword [eax],value / mov dword [eax+4],0 / mov eax,1 / ret 4
+            cpu.mem_write(stub, bytes.fromhex("8b442404c700") + struct.pack("<I", value) + bytes.fromhex("c7400400000000b801000000c20400"))
         for slot, stub in ((0x1C, SPAWN), (0x20, INSERT), (0x24, REMOVE), (0x28, FINISH)):
             word(cpu, VT + slot, stub)
         word(cpu, MENU + 0x694, CHAR)
         word(cpu, MENU + 0x9C, GAME)
+        word(cpu, MENU + 0x6A0, ACCOUNT)
+        word(cpu, MENU + 0xF0 + 0x5B8 + 0x2A24, MENU)             # the flash handler's logic's menu
         word(cpu, MENU + 0x4, 0)                                  # the scene (not reference counted)
         word(cpu, GAME + 0x5360, RENDERER)
         word(cpu, RENDERER + 0x200064, RENDERER + 0x1000)         # the scene renderer (stubbed)
@@ -77,56 +109,147 @@ class Lobby:
         word(cpu, 0x1F1D60C, 1)                                   # the log filtered: patch 48 asks LOG_FILTER
         word(cpu, 0x1F1D9C4, STUBS + 0x900)                       # the game's allocator (its malloc a stub)
         self.heap = HEAP
-        self.mallocs = 0
+        self.live = {}                                            # the allocator's blocks not freed
+        self.freed = []
         self.calls = []
+        self.matrices = []
+        self.queries = []                                         # (class, entry, object, profile, kit)
+        self.players = 0
         cpu.hook_add(UC_HOOK_CODE, self.stub, begin=STUBS, end=STUBS + 0x7FF)
         for at in CALLS:
             if at < STUBS:
                 cpu.hook_add(UC_HOOK_CODE, self.stub, begin=at, end=at)
+        # the account's inventory: a record of each item it owns
+        for n, item in enumerate(OWNED):
+            cpu.mem_write(RECORDS + n * ITEM, struct.pack("<IH", item, item % 1000) + bytes(ITEM - 6))
+        word(cpu, ACCOUNT + PROFILE, RECORDS)
+        word(cpu, ACCOUNT + PROFILE + 4, RECORDS + len(OWNED) * ITEM)
+        self.revision = 5
+
+    def write_file(self, cpu, *_):
+        sp = cpu.reg_read(x.UC_X86_REG_ESP)
+        self.logged += bytes(cpu.mem_read(u32(cpu, sp + 8), u32(cpu, sp + 12)))
 
     def stub(self, cpu, address, size, data):
         if address not in CALLS:
             return
         name, pops = CALLS[address]
         sp = cpu.reg_read(x.UC_X86_REG_ESP)
-        args = struct.unpack("<4I", cpu.mem_read(sp + 4, 16))
-        this = cpu.reg_read(x.UC_X86_REG_ECX)
-        self.calls.append((name, this, cpu.reg_read(x.UC_X86_REG_EAX), cpu.reg_read(x.UC_X86_REG_ESI), args))
+        args = struct.unpack("<5I", cpu.mem_read(sp + 4, 20))
+        this, eax = cpu.reg_read(x.UC_X86_REG_ECX), cpu.reg_read(x.UC_X86_REG_EAX)
+        self.calls.append((name, this, eax, cpu.reg_read(x.UC_X86_REG_ESI), args))
+        if name == "scene_add":                                   # the matrix it is added with, as the command copies it
+            self.matrices.append(struct.unpack("<16f", cpu.mem_read(args[2], 64)))
         if name == "log_filter":
             cpu.reg_write(x.UC_X86_REG_EAX, 0)
         if name == "malloc":
-            size = cpu.reg_read(x.UC_X86_REG_EAX)
             cpu.reg_write(x.UC_X86_REG_EAX, self.heap)
-            self.mallocs += 1
-            self.heap += (size + 0xFFF) & ~0xFFF
+            self.live[self.heap] = eax
+            self.heap += (eax + 0xFFF) & ~0xFFF
+        if name == "free":
+            self.freed.append(eax)
+            self.live.pop(eax, None)
+        if name == "query":
+            # EAX the request {path, class}, the callback (a boost function: its functor's member
+            # and object), the user data (a variant: +8 the profile, +0Ch the kit)
+            request_class = u32(cpu, eax + 4)
+            callback = struct.unpack("<8I", cpu.mem_read(args[0], 32))
+            entry = next(v for v in callback[2:] if base.ARENA_VA <= v < base.ARENA_VA + base.ARENA_LIMIT or v == READY)
+            target = callback[callback.index(entry) + 2]
+            if request_class == 0x55:
+                profile = u32(cpu, u32(cpu, args[2]) + 8)
+            else:                                                 # a player: made from the copy after the shown one
+                profile = target + 0x18 + (cpu.mem_read(target + 0xD2B4, 1)[0] + 1) % 3 * PROFILE
+            self.queries.append({"class": request_class, "entry": entry, "object": target, "profile": profile})
+            cpu.reg_write(x.UC_X86_REG_EAX, 0x100 + len(self.queries))
         ret = u32(cpu, sp)
         cpu.reg_write(x.UC_X86_REG_ESP, sp + 4 + pops)
         cpu.reg_write(x.UC_X86_REG_EIP, ret)
 
-    def copy(self, index, worn):
-        """The character's copy `index` with kit 0 wearing `worn` {slot: item id}."""
-        base_ = CHAR + 0x18 + index * PROFILE
-        self.cpu.mem_write(base_ + SLOTS, b"\xff\xff\x00\x00" * 23)
-        for n, (slot, item) in enumerate(sorted(worn.items())):
-            record = base_ + ITEMS + n * ITEM
-            self.cpu.mem_write(record, struct.pack("<IH", item, item % 1000) + bytes(ITEM - 6))
-            self.cpu.mem_write(base_ + SLOTS + 4 * slot, struct.pack("<HH", n, 1))
-        self.cpu.mem_write(base_ + 0x1564, bytes([len(worn)]))
-        word(self.cpu, base_ + 0x754, 77)                          # kit 0's id
-        word(self.cpu, base_ + 0x45FC, 5 + index)                  # its revision
+    def run(self, start, until, stack=(), **registers):
+        """The game's code from `start` until `until`: every stubbed call made, in order."""
+        cpu, sp = self.cpu, STACK + 0x8000
+        cpu.mem_write(sp, struct.pack(f"<{1 + len(stack)}I", RETURN, *stack))
+        cpu.reg_write(x.UC_X86_REG_ESP, sp)
+        for name, value in registers.items():
+            cpu.reg_write(getattr(x, "UC_X86_REG_" + name.upper()), value)
+        self.calls = []
+        blocks = []
+        trace = cpu.hook_add(UC_HOOK_BLOCK, lambda uc, address, size, data: blocks.append(address))
+        try:
+            cpu.emu_start(start, until, count=4000000)
+        except UcError as error:
+            raise AssertionError(f"{start:#x}: {error} at {cpu.reg_read(x.UC_X86_REG_EIP):#x} after "
+                                 + " ".join(f"{b:#x}" for b in blocks[-12:]) + f"; logged {self.logged!r}") from error
+        finally:
+            cpu.hook_del(trace)
+        if cpu.reg_read(x.UC_X86_REG_EIP) != until:
+            raise AssertionError(f"{start:#x} did not reach {until:#x}")
+        return [c for c in self.calls if c[0] not in ("log_filter", "log", "malloc", "free")]
 
-    def player(self, n, worn=()):
-        """Player n: its vtable, a reference, a model (with its render reference) and material,
-        and its inventory as made from a kit wearing `worn` (slots): an item in each."""
+    def profile(self, at, worn):
+        """A profile at `at` whose kit 0 wears `worn` {slot: item id}, as the server would send it."""
+        cpu = self.cpu
+        inventory = bytes(cpu.mem_read(at + PROFILE, 8))
+        cpu.mem_write(at, bytes(PROFILE))
+        cpu.mem_write(at + PROFILE, inventory)
+        cpu.mem_write(at + 8, b"Tester\0")
+        cpu.mem_write(at + 0x57, b"\x03")
+        for kit in range(3):
+            cpu.mem_write(at + SLOTS + kit * KIT, b"\xff\xff\x00\x00" * 23)
+            word(cpu, at + 0x754 + kit * KIT, KIT_ID + kit)
+        for n, (slot, item) in enumerate(sorted(worn.items())):
+            cpu.mem_write(at + ITEMS + n * ITEM, struct.pack("<IH", item, item % 1000) + bytes(ITEM - 6))
+            cpu.mem_write(at + SLOTS + 4 * slot, struct.pack("<HH", n, 1))
+        cpu.mem_write(at + 0x1564, bytes([len(worn)]))
+        self.revision += 1
+        word(cpu, at + 0x45FC, self.revision)
+
+    def server(self, worn):
+        """The server's account with kit 0 wearing `worn`: the lobby's refresh calls setup_profile."""
+        self.profile(ACCOUNT, worn)
+        return self.setup(ACCOUNT)
+
+    def setup(self, profile, character=CHAR):
+        return self.run(SETUP, RETURN, (character, 0), eax=profile)
+
+    def view(self, worn):
+        """The movie's srp_shown_kit: the kit's id, then a slot and an item id for each item worn."""
+        cpu = self.cpu
+        values = [KIT_ID] + [v for slot, item in sorted(worn.items()) for v in (slot, item)]
+        cpu.mem_write(CALL, b"srp_shown_kit\0")
+        for n, value in enumerate(values):
+            cpu.mem_write(CALL + 0x100 + 24 * n, struct.pack("<IIII", 0, 4, value, 0) + bytes(8))
+        self.run(CALLBACK, RETURN, (0, CALL, CALL + 0x100, len(values)), ecx=MENU + 0xF0)
+        return cpu.reg_read(x.UC_X86_REG_EAX) & 0xFF
+
+    def near(self, pieces):
+        """The movie's srp_near_items: a slot and an item id for each piece the player is near."""
+        cpu = self.cpu
+        values = [v for slot, item in pieces for v in (slot, item)]
+        cpu.mem_write(CALL, b"srp_near_items\0")
+        for n, value in enumerate(values):
+            cpu.mem_write(CALL + 0x100 + 24 * n, struct.pack("<IIII", 0, 4, value, 0) + bytes(8))
+        self.run(CALLBACK, RETURN, (0, CALL, CALL + 0x100, len(values)), ecx=MENU + 0xF0)
+        return cpu.reg_read(x.UC_X86_REG_EAX) & 0xFF
+
+    def frame(self, character=CHAR):
+        """The start of lobby_character::update for `character`: the patch's frame."""
+        return self.run(UPDATE, UPDATE + 8, (character, 0, 0))
+
+    def player(self, worn=()):
+        """A new player: its vtable, a model (with its render reference) and material, and its
+        inventory as made from a kit wearing `worn` (slots): an item in each."""
+        self.players += 1
+        n = self.players
         p = PLAYERS + n * 0x10000
         cpu = self.cpu
         cpu.mem_write(p, bytes(0x10000))
         word(cpu, p, VT)
-        word(cpu, p + 0xD0, 5)
         word(cpu, p + 0xF290, MODELS + n * 0x1000)
+        word(cpu, MODELS + n * 0x1000 + 0xD0, 1)                 # the player's reference of its model
         word(cpu, p + 0xF294, MODELS + n * 0x1000 + 0x800)
         word(cpu, p + 0xF474, MENU)
-        word(cpu, p + 0x6B8, CHAR + 0x18 + n % 3 * PROFILE)
         cpu.mem_write(p + 0x40C, struct.pack("<16f", *range(16)))
         inventory = INVENTORIES + n * 0x400
         cpu.mem_write(inventory, bytes(0x400))
@@ -137,6 +260,32 @@ class Lobby:
             word(cpu, item + 0x25C, item + 0x400)               # its config (zeros)
             word(cpu, inventory + 0x10C + 4 * slot, item)
         return p
+
+    def made(self, character=CHAR):
+        """The player query asked last ends: a player made of its profile's kit, on that profile;
+        on_player_ready with it. (the player, the calls made)"""
+        query = self.queries.pop()
+        assert query["class"] == 0x54 and query["entry"] == READY and query["object"] == character
+        new = self.player(self.worn(query["profile"]))
+        word(self.cpu, new + 0x6B8, query["profile"])
+        result = RESULTS + self.players * 0x400
+        word(self.cpu, result + 0x12C, new)
+        return new, self.run(READY, RETURN, (result,), ecx=character)
+
+    def skinned(self, model, parts=b""):
+        """The skin query asked last ends with `model` (0: none made), its cook having written
+        `parts` into the profile it was made from. (the profile, what it wore, the calls made)"""
+        cpu = self.cpu
+        query = self.queries.pop()
+        assert query["class"] == 0x55
+        cpu.mem_write(query["profile"] + PARTS, parts)
+        worn = self.worn(query["profile"])
+        result = RESULTS + 0x8000
+        cpu.mem_write(result, bytes(0x400))
+        word(cpu, result + 0x38, 1)
+        word(cpu, result + 0x12C, model)
+        calls = self.run(query["entry"], RETURN, (result,), ecx=query["object"])
+        return query["profile"], worn, calls
 
     def unload(self, p):
         """inventory::unload_to_profile as base_player::remove(1) calls it for player p (0x2DA82C):
@@ -179,241 +328,361 @@ class Lobby:
         word(cpu, p + 0xE850, TREE)
         cpu.mem_write(TREE, struct.pack("<IIff", 0x5150, 1, 2.75, 1.0))
 
-    def query(self, kit=0):
-        self.cpu.mem_write(CHAR + 0xD2B5, bytes([kit]))
-        self.cpu.reg_write(x.UC_X86_REG_EBX, CHAR)
-        self.cpu.reg_write(x.UC_X86_REG_EAX, 40)
-        self.cpu.reg_write(x.UC_X86_REG_ESP, STACK + 0x8000)
-        self.cpu.emu_start(QUERY_SITE, QUERY_SITE + 6, count=200000)
-
-    def ready(self, new):
-        result = RESULTS + ((new - PLAYERS) >> 16) * 0x400
-        word(self.cpu, result + 0x12C, new)
-        sp = STACK + 0x8000
-        word(self.cpu, sp, RETURN)
-        word(self.cpu, sp + 4, result)
-        self.cpu.reg_write(x.UC_X86_REG_ESP, sp)
-        self.cpu.reg_write(x.UC_X86_REG_ECX, CHAR)
-        self.calls = []
-        self.cpu.emu_start(READY, RETURN, count=2000000)
-        return [c for c in self.calls if c[0] not in ("release", "log_filter", "log")]
-
     def shown(self):
-        return u32(self.cpu, CHAR + 0xD2B8), self.cpu.mem_read(CHAR + 0xD2B4, 1)[0]
+        return u32(self.cpu, CHAR + 0xD2B8)
+
+    def mirror(self):
+        """The character's shown copy."""
+        return CHAR + 0x18 + self.cpu.mem_read(CHAR + 0xD2B4, 1)[0] * PROFILE
+
+    def own(self, p):
+        """Whether player p is on a profile of its own: no copy of the character's, not the account's."""
+        profile = u32(self.cpu, p + 0x6B8)
+        return profile in self.live and self.live[profile] == PROFILE
+
+    def first(self, worn):
+        """A lobby's first player of the account's kit `worn`, shown and in the middle of its idle."""
+        self.server(worn)
+        player, _ = self.made()
+        self.idle(player)
+        self.frame()
+        return player
 
 
-# the fields patch 300 writes on the kept player: its model, material, profile, boots' materials
-KEPT_FIELDS = ((0x6B8, 4), (0xF290, 8), (0xF2CC, 4))
+def names(calls):
+    return [c[0] for c in calls]
 
 
-def unchanged_but_kept(before, after):
-    def cut(blob):
-        out = bytearray(blob)
-        for at, size in KEPT_FIELDS:
-            out[at:at + size] = bytes(size)
-        return bytes(out)
-    return cut(before) == cut(after)
+def seen(calls):
+    """The set_model_visible calls of `calls`: (the model's reference, the surface id, the views)."""
+    return [c[4][1:4] for c in calls if c[0] == "visible"]
 
 
-def scenario(data, built):
+def scenario(data):
     lobby = Lobby(data)
     cpu = lobby.cpu
     say = []
-    first, kept_new, gun_new = lobby.player(1, (0, 7)), lobby.player(2, (0, 7)), lobby.player(4, (0, 7))
-    # a first player, nothing shown before it: the game's own spawn
-    lobby.copy(1, {0: HELMET_A, 7: GUN})
-    lobby.query()
-    calls = lobby.ready(first)
-    names = [c[0] for c in calls]
-    say.append(("the first player is spawned and inserted", lobby.shown() == (first, 1) and names[:1] == ["spawn"]
-                and "insert" in names))
+    kit = {0: HELMET_A, 7: GUN, 8: AMMO}
+    # the lobby's first player: the game's own setup_profile makes it
+    lobby.server(kit)
+    say.append(("the lobby's first player is asked for by setup_profile itself (class 54h, the game's callback)",
+                [(q["class"], q["entry"]) for q in lobby.queries] == [(0x54, READY)]
+                and lobby.worn(lobby.queries[0]["profile"]) == kit))
+    lobby.frame()
+    lobby.server(kit)
+    say.append(("and no second one while it is made", len(lobby.queries) == 1))
+    first, calls = lobby.made()
+    say.append(("the first player is spawned and inserted, on a profile of its own, the kit it was made with",
+                lobby.shown() == first and names(calls)[:1] == ["spawn"] and "insert" in names(calls)
+                and lobby.own(first) and lobby.worn(u32(cpu, first + 0x6B8)) == kit))
     lobby.idle(first)
-    # an armour change: the helmet replaced, the same gun
-    lobby.copy(2, {0: HELMET_B, 7: GUN})
-    lobby.query()
+    own = u32(cpu, first + 0x6B8)
+    own_bytes = bytes(cpu.mem_read(own, PROFILE))
+    say.append(("a frame with nothing asked does nothing", lobby.frame() == [] and not lobby.queries))
+
+    # what is not drawn: a medkit in a pocket, the second weapon behind the first
+    copies_before = bytes(cpu.mem_read(CHAR + 0x18, 3 * PROFILE))
+    quiet = lobby.server({**kit, 13: MEDKIT, 10: PISTOL})
+    say.append(("with a player shown the account's kit makes none by itself: setup_profile returns before it "
+                "writes anything", quiet == [] and not lobby.queries
+                and bytes(cpu.mem_read(CHAR + 0x18, 3 * PROFILE)) == copies_before))
+    say.append(("a medkit and a second weapon behind the first: nothing asked for, nothing moved",
+                lobby.frame() == [] and not lobby.queries and lobby.shown() == first))
+    lobby.server(kit)
+
+    # the movie shows another helmet: its skin alone, put on at the next frame
+    helmet_b = {0: HELMET_B, 7: GUN, 8: AMMO}
+    handled = lobby.view(helmet_b)
+    say.append(("srp_shown_kit is taken (al 1) and asks for nothing by itself", handled == 1 and not lobby.queries))
+    lobby.frame()
+    copies = range(CHAR + 0x18, CHAR + 0x18 + 3 * PROFILE)
+    say.append(("the frame asks for its skin alone (class 55h), from a profile that is no copy of the character's",
+                [q["class"] for q in lobby.queries] == [0x55] and lobby.queries[0]["profile"] not in copies
+                and lobby.queries[0]["profile"] != ACCOUNT and lobby.worn(lobby.queries[0]["profile"]) == helmet_b))
+    say.append(("the old look stays while it is made: frames move nothing", lobby.frame() == [] and len(lobby.queries) == 1))
+    skin_b = MODELS + 0x10000
+    parts = bytes(range(0x40, 0x40 + 23))
+    cooked, _, calls = lobby.skinned(skin_b, parts)
+    say.append(("the skin's end touches nothing of the scene and lets its profile go",
+                calls == [] and cooked in lobby.freed and u32(cpu, first + 0xF290) == MODELS + 0x1000))
     before = bytes(cpu.mem_read(first, 0x10000))
-    calls = lobby.ready(kept_new)
+    calls = lobby.frame()
     after = bytes(cpu.mem_read(first, 0x10000))
-    names = [c[0] for c in calls]
+    old_model = MODELS + 0x1000
     clip = struct.unpack("<IIff", cpu.mem_read(TREE, 16))
-    if built:
-        old_model, new_model = MODELS + 0x1000, MODELS + 0x2000
-        say.append(("an armour change keeps the shown player: none spawned, inserted or taken out",
-                    lobby.shown() == (first, 2) and not {"spawn", "insert", "remove", "finish"} & set(names)))
-        say.append(("its animation player and mixing tree are as before, byte for byte: the idle's clip, "
-                    "interval, time and weight (0x5150, 1, 2.75 s, 1.0)",
-                    unchanged_but_kept(before, after) and clip == (0x5150, 1, 2.75, 1.0)))
-        say.append(("it wears the new player's model and material, the new player the old ones",
-                    u32(cpu, first + 0xF290) == new_model and u32(cpu, kept_new + 0xF290) == old_model
-                    and u32(cpu, first + 0xF294) == new_model + 0x800
-                    and u32(cpu, kept_new + 0xF294) == old_model + 0x800))
-        scene = [(c[0], c[2] if c[0] != "material" else c[4][1], c[4]) for c in calls
-                 if c[0] in ("scene_remove", "scene_add", "material")]
-        say.append(("the old model leaves the scene, the new one enters at the player's transform, its "
-                    "material appended for both passes",
-                    [s[:2] for s in scene] == [("scene_remove", old_model + 0x108), ("scene_add", new_model + 0x108),
-                                               ("material", new_model + 0x108), ("material", new_model + 0x108)]
-                    and scene[1][2][2] == first + 0x40C and scene[2][2][2] == first + 0xF294
-                    and [s[2][3] for s in scene[2:]] == [0, 1]))
-        profile = u32(cpu, first + 0x6B8)
-        copies = {CHAR + 0x18 + i * PROFILE for i in range(3)}
-        say.append(("no query is left; the kept player is on a profile of its own (no copy of the "
-                    "character's), the kit it was made with",
-                    u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF and profile not in copies
-                    and lobby.worn(profile) == {0: HELMET_A, 7: GUN}))
-    else:
-        say.append(("the original takes the shown player out and spawns the new one (its idle from nothing)",
-                    lobby.shown() == (kept_new, 2) and "remove" in names and "spawn" in names))
-    if not built:
-        return say
-    # a weapon change: the game's own swap
-    lobby.copy(0, {0: HELMET_B, 7: GUN_2})
-    lobby.query()
-    calls = lobby.ready(gun_new)
-    names = [c[0] for c in calls]
-    say.append(("a weapon change is the game's swap: the shown player taken out, the new one spawned",
-                lobby.shown() == (gun_new, 0) and names[:2] == ["remove", "finish"] and "spawn" in names))
-    say.append(("the kept player taken out walks its profile and inventory together (unload_to_profile returns)",
+    say.append(("at the next frame the shown player takes the skin: no player spawned, inserted or taken out",
+                lobby.shown() == first and u32(cpu, first + 0xF290) == skin_b
+                and not {"spawn", "insert", "remove", "finish", "query"} & set(names(calls))))
+    say.append(("every byte of the player but its model is as before: its animation player and mixing tree "
+                "(the idle's clip, interval, time and weight: 0x5150, 1, 2.75 s, 1.0), its material, its profile",
+                before[:0xF290] == after[:0xF290] and before[0xF294:] == after[0xF294:] and clip == (0x5150, 1, 2.75, 1.0)))
+    scene = [(c[0], c[2] if c[0] == "scene_add" or c[0] == "scene_remove" else c[4][1], c[4]) for c in calls if c[0] in SCENE]
+    say.append(("the old model leaves the scene and its material comes off it, the new one enters at the player's "
+                "transform, the material appended for both passes",
+                [s[:2] for s in scene] == [("scene_remove", old_model + 0x108), ("material_off", old_model + 0x108),
+                                           ("material_off", old_model + 0x108), ("scene_add", skin_b + 0x108),
+                                           ("material", skin_b + 0x108), ("material", skin_b + 0x108)]
+                and scene[3][2][2] == first + 0x40C and scene[4][2][2] == first + 0xF294
+                and [s[2][3] for s in scene[4:]] == [0, 1]))
+    say.append(("the player's own profile is not written (the kit it was made with)",
+                u32(cpu, first + 0x6B8) == own and bytes(cpu.mem_read(own, PROFILE)) == own_bytes))
+    mirror = lobby.mirror()
+    say.append(("the character's shown copy is the kit shown, with the skin's part records (the game's upgrade "
+                "windows and decal editor read it)",
+                lobby.worn(mirror) == helmet_b and bytes(cpu.mem_read(mirror + PARTS, 23)) == parts
+                and u32(cpu, CHAR + 4) == KIT_ID))
+    say.append(("its removal walks its profile and inventory together (unload_to_profile returns)", lobby.unload(first) is None))
+
+    # the server's answer is the same kit: nothing; the look before is kept: back at once
+    answer = lobby.server(helmet_b) + lobby.frame()
+    say.append(("the server's answer, the kit already shown: nothing asked for, nothing moved", answer == [] and not lobby.queries))
+    lobby.view(kit)
+    calls = lobby.frame()
+    say.append(("the look before was kept: changing back is the frame's own wear, nothing asked for",
+                not lobby.queries and u32(cpu, first + 0xF290) == old_model and "scene_add" in names(calls)
+                and lobby.worn(lobby.mirror()) == kit))
+
+    # another item that looks the same: nothing made or moved; the shown copy names it
+    twin = {0: TWIN_A, 7: GUN, 8: AMMO}
+    lobby.view(twin)
+    calls = lobby.frame()
+    say.append(("another helmet of the same kind: no skin, no player, nothing of the scene; the shown copy names it",
+                calls == [] and not lobby.queries and u32(cpu, first + 0xF290) == old_model
+                and lobby.worn(lobby.mirror()) == twin and lobby.frame() == []))
+    lobby.view(kit)
+    lobby.frame()
+
+    # two looks asked quickly: the first's skin is never put on
+    helmet_c = {0: HELMET_C, 7: GUN, 8: AMMO}
+    lobby.view({7: GUN, 8: AMMO})
+    lobby.frame()
+    lobby.view(helmet_c)
+    lobby.frame()
+    say.append(("a second look asked while the first's skin is made: that cook is left to end, no other started",
+                len(lobby.queries) == 1 and lobby.worn(lobby.queries[0]["profile"]) == {7: GUN, 8: AMMO}))
+    bare = MODELS + 0x11000
+    lobby.skinned(bare)
+    calls = lobby.frame()
+    say.append(("the first's skin ends: kept, never put on; the second's is asked for",
+                not {"scene_remove", "material", "material_off"} & set(names(calls)) and u32(cpu, first + 0xF290) == old_model
+                and [lobby.worn(q["profile"]) for q in lobby.queries] == [helmet_c]))
+    say.append(("a kept skin that was never drawn waits in the scene unseen: added at the player's transform, "
+                "every surface id hidden from every view (the scene streams its textures meanwhile)",
+                [(c[0], c[2]) for c in calls if c[0] == "scene_add"] == [("scene_add", bare + 0x108)]
+                and lobby.matrices[-1] == tuple(float(i) for i in range(16))
+                and seen(calls) == [(bare + 0x108, surface, 0) for surface in range(16)]))
+    skin_c = MODELS + 0x12000
+    lobby.skinned(skin_c)
+    lobby.frame()
+    say.append(("the second's skin goes on", u32(cpu, first + 0xF290) == skin_c and lobby.worn(lobby.mirror()) == helmet_c))
+    lobby.server(helmet_c)
+
+    # the pieces the player is near: their looks are made ahead, one at a time, and worn at the click
+    handled = lobby.near([(0, HELMET_C), (13, MEDKIT), (0, HELMET_A), (2, TORSO)])
+    say.append(("srp_near_items is taken (al 1) and asks for nothing by itself", handled == 1 and not lobby.queries))
+    lobby.frame()
+    torso = {0: HELMET_C, 2: TORSO, 7: GUN, 8: AMMO}
+    say.append(("the frame asks for the look of the first piece near that is neither shown nor kept (the worn "
+                "helmet's is shown, the first helmet's kept, a medkit is no look): the kit shown with the torso on",
+                [q["class"] for q in lobby.queries] == [0x55] and lobby.worn(lobby.queries[0]["profile"]) == torso))
+    ahead = MODELS + 0x14000
+    lobby.skinned(ahead)
+    calls = lobby.frame()
+    say.append(("its skin is kept and parked unseen; the shown player is not touched, and nothing more is asked "
+                "for (every piece near is shown or kept)",
+                [(c[0], c[2]) for c in calls if c[0] in SCENE] == [("scene_add", ahead + 0x108)]
+                and seen(calls) == [(ahead + 0x108, surface, 0) for surface in range(16)]
+                and u32(cpu, first + 0xF290) == skin_c and not lobby.queries and lobby.frame() == []))
+    lobby.view(torso)
+    calls = lobby.frame()
+    scene = [(c[0], c[2] if c[0] in ("scene_add", "scene_remove") else c[4][1]) for c in calls if c[0] in SCENE]
+    say.append(("the click on it: the parked skin leaves the scene, is seen in every view again and goes on the "
+                "shown player in that frame; nothing is asked for",
+                scene == [("scene_remove", ahead + 0x108), ("scene_remove", skin_c + 0x108),
+                          ("material_off", skin_c + 0x108), ("material_off", skin_c + 0x108),
+                          ("scene_add", ahead + 0x108), ("material", ahead + 0x108), ("material", ahead + 0x108)]
+                and seen(calls) == [(ahead + 0x108, surface, 3) for surface in range(16)]
+                and names(calls).index("visible") > names(calls).index("scene_remove")
+                and u32(cpu, first + 0xF290) == ahead and not lobby.queries and lobby.worn(lobby.mirror()) == torso))
+    lobby.near([])
+    lobby.server(torso)
+    lobby.view(helmet_c)
+    calls = lobby.frame()
+    say.append(("no piece near: nothing made ahead; the look taken off was kept out of the scene (it was drawn: "
+                "its textures are loaded) and goes back on with no command about what is seen",
+                u32(cpu, first + 0xF290) == skin_c and not lobby.queries and seen(calls) == []))
+    lobby.server(helmet_c)
+
+    # a skin that is not made: asked once more, then left
+    lobby.view({0: HELMET_C, 1: MASK, 7: GUN, 8: AMMO})
+    lobby.frame()
+    lobby.skinned(0)
+    lobby.frame()
+    again = len(lobby.queries)
+    lobby.skinned(0)
+    lobby.frame()
+    say.append(("a skin that is not made is asked for once more, then left (the old look stays)",
+                again == 1 and not lobby.queries and u32(cpu, first + 0xF290) == skin_c))
+    lobby.view(helmet_c)
+
+    # another gun: a player; one no longer asked for is let go
+    gun_3 = {0: HELMET_C, 7: GUN_3, 8: AMMO}
+    lobby.view(gun_3)
+    lobby.frame()
+    lobby.view(helmet_c)
+    lobby.frame()
+    dropped, calls = lobby.made()
+    say.append(("a player whose hands are no longer asked for is let go: the shown one stays, nothing spawned or "
+                "taken out, no query left",
+                lobby.shown() == first and not {"spawn", "insert", "remove", "finish"} & set(names(calls))
+                and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF and u32(cpu, dropped + 0x6B8) in copies))
+    gun_2 = {0: HELMET_C, 7: GUN_2, 8: AMMO}
+    lobby.view(gun_2)
+    lobby.frame()
+    lobby.frame()
+    say.append(("another gun in the hands: one player asked for", [q["class"] for q in lobby.queries] == [0x54]))
+    second, calls = lobby.made()
+    say.append(("it is the game's swap: the shown player taken out, the new one spawned on a profile of its own",
+                lobby.shown() == second and names(calls)[:2] == ["remove", "finish"] and "spawn" in names(calls)
+                and lobby.own(second) and lobby.worn(u32(cpu, second + 0x6B8)) == gun_2))
+    say.append(("the player taken out, which wore three other skins since it was made, walks its own pair",
                 [c[1] for c in calls if c[0] == "remove"] == [first] and lobby.unload(first) is None))
-    # an armour change whose made player was let go: nothing shown, nothing kept
-    lobby.idle(gun_new)
-    lobby.copy(1, {0: HELMET_A, 7: GUN_2})
-    lobby.query()
-    cpu.mem_write(CHAR + 0xD2C9, b"\x01")
-    gone = lobby.player(5, (0, 7))
-    calls = lobby.ready(gone)
-    names = [c[0] for c in calls]
-    say.append(("a made player let go: the game's way (the shown one taken out, none spawned, no model moved)",
-                "spawn" not in names and "scene_add" not in names and u32(cpu, gone + 0xF290) == MODELS + 0x5000))
+    say.append(("its profile outlives it: let go only after the player's last reference went",
+                own in lobby.live and u32(cpu, first + 0xD0) == 1))
+    calls = lobby.frame()
+    say.append(("then both go: the player released, its profile freed",
+                [c[1] for c in calls if c[0] == "release"] == [first] and own in lobby.freed))
+
+    # an upgrade window open on the character: the game's own way
+    lobby.idle(second)
+    cpu.mem_write(CHAR + 0xD515, b"\x01")
+    lobby.profile(WINDOW, gun_2)
+    calls = lobby.setup(WINDOW) + lobby.frame()
+    say.append(("an upgrade window asking for what is shown makes nothing (the shown copy takes its kit: the "
+                "game's early return)",
+                not lobby.queries and "scene_add" not in names(calls) and lobby.worn(lobby.mirror()) == gun_2
+                and u32(cpu, lobby.mirror() + 0x45FC) == u32(cpu, WINDOW + 0x45FC)))
+    lobby.profile(WINDOW, {0: HELMET_C, 7: GUN, 8: AMMO})
+    lobby.setup(WINDOW)
+    say.append(("a window's other kit is the game's to make: a player asked for by setup_profile itself",
+                [q["class"] for q in lobby.queries] == [0x54] and lobby.frame() == []))
+    window, calls = lobby.made()
+    say.append(("and swapped in by the game, on a profile of its own; the one taken out walks its pair",
+                lobby.shown() == window and lobby.own(window) and "spawn" in names(calls) and lobby.unload(second) is None))
+    cpu.mem_write(CHAR + 0xD515, b"\x00")
+    lobby.frame()
+    say.append(("the window closed: the kit asked for is made again, one player", [q["class"] for q in lobby.queries] == [0x54]))
+    back, _ = lobby.made()
+    lobby.idle(back)
+
+    # the lobby menu's unload
+    lobby.view({0: HELMET_A, 1: MASK, 7: GUN_2, 8: AMMO})
+    lobby.frame()                                                 # a skin being made when the lobby goes
+    orphan = lobby.queries[0]["profile"]
+    kept = {skin_b, bare, old_model}
+    calls = lobby.run(UNLOAD_MENU, 0x21D15C, ebp=MENU, ebx=0)
+    released = [c[1] for c in calls if c[0] == "release"]
+    say.append(("a skin still parked then is taken out of the scene before it is let go",
+                ("scene_remove", bare + 0x108) in [(c[0], c[2]) for c in calls]
+                and names(calls).index("scene_remove") < [c[1] for c in calls].index(bare)))
+    say.append(("the lobby menu's unload: the game takes the player out, then every kept skin and the player "
+                "of ours are let go, its profile freed",
+                names(calls)[:2] == ["remove", "finish"] and back in released and kept <= set(released)
+                and not any(size == PROFILE and at != orphan for at, size in lobby.live.items())))
+    say.append(("a skin being made then is left to end alone: its profile lives until its end, its skin is let go",
+                orphan in lobby.live and lobby.skinned(MODELS + 0x13000)[0] == orphan and orphan in lobby.freed
+                and u32(cpu, MODELS + 0x13000 + 0xD0) == 0))
+    lobby.server(kit)
+    lobby.frame()
+    say.append(("the next lobby begins anew: one player asked for, whatever the copies were left as",
+                [q["class"] for q in lobby.queries] == [0x54] and u32(cpu, CHAR + 0xD2B8) == 0))
     return say
 
 
-def crash(data, built, made, dressed, then):
+def crash(data, made, dressed, then):
     """Revision 85's crash in its shape: a player made from kit `made`, armour `dressed` put on
-    (the kit it then wears), then the change `then` (no armour change: the game's swap), whose
-    removal of the shown player runs unload_to_profile; and the lobby menu's unload after the
-    armour change alone, the same removal. None when both return, else where it faulted."""
+    (the kit it then shows), then the change `then` (other hands or a pocket), and the lobby
+    menu's unload after the armour change alone: each removal of the shown player runs
+    unload_to_profile. (whether the armour went on the shown player, the fault at the unload,
+    the fault at the swap or what happened instead)"""
     lobby = Lobby(data)
-    first = lobby.player(1, made)
-    lobby.copy(1, made)
-    lobby.query()
-    lobby.ready(first)
-    lobby.idle(first)
-    lobby.copy(2, dressed)
-    lobby.query()
-    shown = lobby.player(2, dressed)
-    lobby.ready(shown)
-    kept, _ = lobby.shown()
-    at_unload = lobby.unload(kept)                   # the lobby menu's unload: remove(1) on it
-    lobby.copy(0, then)
-    lobby.query()
-    calls = lobby.ready(lobby.player(4, then))
+    cpu = lobby.cpu
+    first = lobby.first(made)
+    lobby.view(dressed)
+    lobby.frame()
+    lobby.skinned(MODELS + 0x10000)
+    lobby.frame()
+    kept = lobby.shown() == first and u32(cpu, first + 0xF290) == MODELS + 0x10000
+    at_unload = lobby.unload(first)                  # the lobby menu's unload: remove(1) on it
+    lobby.server(dressed)
+    lobby.view(then)
+    lobby.server(then)
+    lobby.frame()
+    if not lobby.queries:
+        return kept, at_unload, "nothing made" if lobby.shown() == first else "?"
+    _, calls = lobby.made()
     removed = [c[1] for c in calls if c[0] == "remove"]
-    at_swap = lobby.unload(removed[0]) if removed == [kept] else "no removal"
-    return kept == (first if built else shown), at_unload, at_swap
+    return kept, at_unload, lobby.unload(first) if removed == [first] else "no removal"
 
 
 SHAPES = (
     ("armour put on a player made without any, then a weapon added (the attachments window's crash)",
-     {}, {2: TORSO, 4: LEGS, 6: BOOTS}, {2: TORSO, 4: LEGS, 6: BOOTS, 7: GUN}),
+     {}, {2: TORSO, 4: LEGS, 6: BOOTS}, {2: TORSO, 4: LEGS, 6: BOOTS, 7: GUN}, None),
     ("armour put in empty slots of a dressed player, then a medkit in a pocket (the second crash)",
      {2: TORSO, 4: LEGS, 6: BOOTS, 7: GUN, 8: AMMO},
      {0: HELMET_A, 2: TORSO, 3: BACK, 4: LEGS, 5: GLOVES, 6: BOOTS, 7: GUN, 8: AMMO},
-     {0: HELMET_A, 2: TORSO, 3: BACK, 4: LEGS, 5: GLOVES, 6: BOOTS, 7: GUN, 8: AMMO, 13: MEDKIT}),
+     {0: HELMET_A, 2: TORSO, 3: BACK, 4: LEGS, 5: GLOVES, 6: BOOTS, 7: GUN, 8: AMMO, 13: MEDKIT}, "nothing made"),
 )
 
 
-def crashes(data, built):
+def crashes(data):
     out = []
-    for what, made, dressed, then in SHAPES:
-        kept, at_unload, at_swap = crash(data, built, made, dressed, then)
-        out.append((what + (": the armour change keeps the shown player" if built else ": the armour change is the "
-                            "game's swap"), kept))
-        out.append((what + f": the lobby's unload and the next swap take the player out safely "
-                    f"(faults: {at_unload and hex(at_unload)}, {at_swap if isinstance(at_swap, str) else at_swap and hex(at_swap)})",
-                    at_unload is None and at_swap is None))
+    for what, made, dressed, then, swap in SHAPES:
+        kept, at_unload, at_swap = crash(data, made, dressed, then)
+        told = lambda at: hex(at) if isinstance(at, int) else at
+        out.append((what + ": the armour goes on the shown player", kept))
+        out.append((what + f": the lobby's unload and the change after take the player out safely, or make "
+                    f"nothing ({told(at_unload)}, {told(at_swap)})", at_unload is None and at_swap == swap))
     return out
 
 
-def lifetime(data):
-    """Patch 300's profile through kept players and lobbies: made once and never let go (no player
-    can read it after it is freed), each kept player put on it with the kit it was made from, and
-    each one the game takes out (its swap, the lobby menu's unload) walking the pair it was made of."""
-    lobby = Lobby(data)
-    cpu = lobby.cpu
-    say = []
-    a = lobby.player(1, (0, 7))
-    lobby.copy(1, {0: HELMET_A, 7: GUN})
-    lobby.query()
-    lobby.ready(a)
-    lobby.idle(a)
-    lobby.copy(2, {0: HELMET_B, 7: GUN})
-    lobby.query()
-    lobby.ready(lobby.player(2, (0, 7)))
-    pinned = u32(cpu, a + 0x6B8)
-    # kept a second time: the same profile, unchanged (its inventory still that kit's)
-    lobby.copy(0, {0: HELMET_A, 7: GUN})
-    lobby.query()
-    lobby.ready(lobby.player(3, (0, 7)))
-    say.append(("a player kept twice stays on the profile it was first put on, its kit the one it was made with",
-                lobby.shown()[0] == a and u32(cpu, a + 0x6B8) == pinned and lobby.worn(pinned) == {0: HELMET_A, 7: GUN}))
-    # a weapon change: the game's swap takes it out; the next player shown is made from copy 1
-    lobby.copy(1, {0: HELMET_A, 7: GUN_2})
-    lobby.query()
-    b = lobby.player(4, (0, 7))
-    word(cpu, b + 0x6B8, CHAR + 0x18 + PROFILE)
-    calls = lobby.ready(b)
-    say.append(("the game's swap takes the kept player out, walking its pair",
-                [c[1] for c in calls if c[0] == "remove"] == [a] and lobby.unload(a) is None))
-    lobby.idle(b)
-    lobby.copy(2, {0: HELMET_B, 7: GUN_2})
-    lobby.query()
-    lobby.ready(lobby.player(5, (0, 7)))
-    say.append(("the next player kept goes on the same profile, now holding its own kit",
-                lobby.shown()[0] == b and u32(cpu, b + 0x6B8) == pinned
-                and lobby.worn(pinned) == {0: HELMET_A, 7: GUN_2}))
-    # the lobby menu's unload takes it out (remove(1)); a new lobby makes a player, dressed again
-    say.append(("the lobby menu's unload takes the kept player out, walking its pair", lobby.unload(b) is None))
-    word(cpu, CHAR + 0xD2B8, 0)
-    c = lobby.player(6, (2,))
-    lobby.copy(0, {2: TORSO})
-    lobby.query()
-    word(cpu, c + 0x6B8, CHAR + 0x18)
-    lobby.ready(c)
-    lobby.idle(c)
-    lobby.copy(1, {0: HELMET_A, 2: TORSO})
-    lobby.query()
-    lobby.ready(lobby.player(7, (0, 2)))
-    say.append(("after a lobby's unload the next kept player goes on it too, and its removal walks its pair",
-                lobby.shown()[0] == c and u32(cpu, c + 0x6B8) == pinned and lobby.worn(pinned) == {2: TORSO}
-                and lobby.unload(c) is None))
-    say.append(("the profile was made once (one allocation through every keep and lobby)", lobby.mallocs == 1))
-    return say
-
-
 def squad(data):
-    """A squad panel's character: its armour change is the game's swap."""
+    """A squad panel's character: untouched (setup_profile makes its player, the game's swap)."""
     lobby = Lobby(data)
     cpu = lobby.cpu
-    word(cpu, MENU + 0x694, CHAR + 0x8000)                         # the menu's own is another
-    first, new = lobby.player(1), lobby.player(2)
-    lobby.copy(1, {0: HELMET_A, 7: GUN})
-    lobby.query()
-    lobby.ready(first)
-    lobby.idle(first)
-    lobby.copy(2, {0: HELMET_B, 7: GUN})
-    lobby.query()
-    lobby.ready(new)
-    return [("a squad panel's armour change is the game's swap", lobby.shown() == (new, 2))]
+    panel = CHAR
+    word(cpu, MENU + 0x694, CHAR + 0x10)                           # the menu's own is another
+    out = []
+    lobby.profile(WINDOW, {0: HELMET_A, 7: GUN})
+    lobby.setup(WINDOW, panel)
+    out.append(("a squad panel's kit is the game's to make: setup_profile asks for its player",
+                [q["class"] for q in lobby.queries] == [0x54] and lobby.frame(panel) == []))
+    first, _ = lobby.made(panel)
+    lobby.profile(WINDOW, {0: HELMET_B, 7: GUN})
+    lobby.setup(WINDOW, panel)
+    second, calls = lobby.made(panel)
+    out.append(("its armour change is the game's swap, its players on the character's copies",
+                lobby.shown() == second and names(calls)[:2] == ["remove", "finish"] and not lobby.own(second)))
+    return out
+
+
+def original(data):
+    """The original: every kit the server sends makes a player, and the players are swapped."""
+    lobby = Lobby(data)
+    lobby.server({0: HELMET_A, 7: GUN})
+    first, _ = lobby.made()
+    lobby.server({0: HELMET_B, 7: GUN})
+    second, calls = lobby.made()
+    return [("original: an armour change takes the shown player out and spawns a new one (its idle from nothing)",
+             lobby.shown() == second and "remove" in names(calls) and "spawn" in names(calls))]
 
 
 def main():
-    original = Path(sys.argv[1]).read_bytes()
-    patched, _ = base.build(original, "section", Path(base.default_bin("section")).read_bytes(),
+    data = Path(sys.argv[1]).read_bytes()
+    patched, _ = base.build(data, "section", Path(base.default_bin("section")).read_bytes(),
                             None, Path(base.late_join_bin()).read_bytes())
-    results = [("original: " + what, ok) for what, ok in scenario(original, False) + crashes(original, False)]
-    results += scenario(bytes(patched), True) + crashes(bytes(patched), True) + lifetime(bytes(patched))
-    results += squad(bytes(patched))
+    patched = bytes(patched)
+    results = original(data) + scenario(patched) + crashes(patched) + squad(patched)
     failed = 0
     for what, ok in results:
         print(("ok   " if ok else "FAIL ") + what)

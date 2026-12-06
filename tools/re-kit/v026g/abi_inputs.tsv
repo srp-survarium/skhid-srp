@@ -189,10 +189,10 @@ va	name	location	role	basis
 0x000252a0	vostok::render::scene_renderer::set_model_foreground	stack+8	render-model resource reference	inferred
 0x000252a0	vostok::render::scene_renderer::set_model_foreground	stack+12	surface-ID selector forwarded to world callback in EDX	inferred
 0x000252a0	vostok::render::scene_renderer::set_model_foreground	stack+16 (low byte)	foreground Boolean forwarded in CL	inferred
-0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+4	scene_renderer receiver	inferred
-0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+8	render-model resource reference	inferred
-0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+12	surface-ID selector forwarded in EDX	inferred
-0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+16	32-bit visibility value forwarded in ECX	inferred
+0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+4	scene_renderer receiver (the player's calls: 0x1F37F3, 0x243EB9)	observed
+0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+8	the model instance's reference (a player model's +108h), a reference taken for the command	observed
+0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+12	the surface id: a combined skin's surfaces carry their part's (the armour slots 0..6, the head's 7: first person hides 0, 5, 6, 7 at 0x1F37DE..0x1F387C, a scoped aim the mask's 1 at 0x243EA3); world::set_model_visible_by_id 0x118890 writes every surface whose [+38h]+50h is it	observed
+0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+16	the views the surfaces are drawn in, their +44h: 3 every view (a new instance's, assign_original 0x15A3B9), 2 not the main one (first person), 0 none; skeleton_render_model_instance::get_surfaces 0x15A450 tests it against a view's mask when asked to, and gives every surface when not (the streaming's get_all_surfaces 0x159700, set_model_visible_by_id itself)	observed
 0x00025520	vostok::render::scene_renderer::build_lpv_geometry	stack+4	scene_renderer receiver	inferred
 0x00025520	vostok::render::scene_renderer::build_lpv_geometry	stack+8	scene handle reference	inferred
 0x00025660	vostok::render::scene_renderer::set_grass	stack+4	scene_renderer receiver	inferred
@@ -781,9 +781,9 @@ va	name	location	role	basis
 0x001187d0	vostok::render::engine::world::set_model_foreground_by_id	stack+4	render-model resource reference	inferred
 0x001187d0	vostok::render::engine::world::set_model_foreground_by_id	stack+8	surface-ID compared against field+0x50 of object at surface+0x38	inferred
 0x001187d0	vostok::render::engine::world::set_model_foreground_by_id	stack+12 (low byte)	foreground Boolean written to each matching surface+0x63	inferred
-0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+4	render-model resource reference	inferred
-0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+8	surface-ID compared against field+0x50 of object at surface+0x38	inferred
-0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+12	32-bit visibility value written to each matching surface+0x44	inferred
+0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+4	the model instance's reference (one taken for the call, +D0h); its surfaces are asked for unfiltered (vtable+58h with the filter 0 and room for AAh, 0x1188B6..0x1188EA)	observed
+0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+8	the surface id, compared with [[surface+38h]+50h] (0x11890D)	observed
+0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+12	the views, written to each matching surface's +44h (0x118912): 3 every view, 2 not the main one, 0 none	observed
 0x001189c0	vostok::render::engine::world::add_light	stack+4	scene resource reference	inferred
 0x001189c0	vostok::render::engine::world::add_light	stack+8	light ID forwarded in EAX	inferred
 0x001189c0	vostok::render::engine::world::add_light	stack+12	light_props pointer	inferred
@@ -7612,3 +7612,9 @@ va	name	location	role	basis
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+4	the project being made: each result's generic_anomaly_core (the resource less 10h, 0x22EC05) is pushed into its anomalies' vector +1D8h (0x22EC36), a reference held (+0E0h)	observed
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+8	the queries' result: +38h how many, the first resource at +12Ch, 2E0h a result	observed
 0x0031b4b0	survarium::generic_anomaly_core::activate	ECX	the anomaly: when it spawns artefacts (+124h) each container of +140h..+144h is put in the world (usable_object::insert 0x2F8300) and its +65h set; deactivate 0x31B530 takes them out and clears it	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	ECX	the movie (lobby_menu::update_ui: [[[menu+690h]+108h]+4], through its vtable 0x8BE358 +5Ch at 0x220B14)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	entry ESP+4	the seconds since the last advance, a float (update_ui: its milliseconds x 0.001)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	entry ESP+8	the frames it may catch up (update_ui: 0)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	entry ESP+12	whether it captures the frame for the renderer, a byte (update_ui: 1; read at 0x51F1EF)	observed
+0x001c2120	vostok::render::texture_streaming_async_worker::update_wanted_mips	texture+0x110	a streamable texture's instances (148h a texture, the list by +4): the wanted mips are the most any instance asks (0x1C8640 at 0x1C22CC, from the eye's distance to its sphere, its texel factor and the screen's height: no test of what a view sees), 1 with no instance (0x1C2182)	observed
+0x0015a290	vostok::render::skeleton_render_model_instance::assign_original	surface+0x44	a new instance's surfaces are seen in every view: mov dword [eax+44h],3 (0x15A3B9)	observed

@@ -110,6 +110,14 @@ package survarium.data
       // (a modifier's textValue) are not compared.
       public static function same(value:*, before:*) : Boolean
       {
+         // the very same value (most fields are plain numbers that did not change): no walk, and
+         // below no call for it; a whole inventory is compared at every answer of the server's
+         if(value === before)
+         {
+            return true;
+         }
+         var held:*;
+         var was:*;
          if(value is Array)
          {
             var list:Array = before as Array;
@@ -119,7 +127,9 @@ package survarium.data
             }
             for(var i:int = 0; i < list.length; i++)
             {
-               if(!same(value[i],list[i]))
+               held = value[i];
+               was = list[i];
+               if(held !== was && !same(held,was))
                {
                   return false;
                }
@@ -134,7 +144,9 @@ package survarium.data
             }
             for(var key:String in value)
             {
-               if(!same(value[key],before[key]))
+               held = value[key];
+               was = before[key];
+               if(held !== was && !same(held,was))
                {
                   return false;
                }
