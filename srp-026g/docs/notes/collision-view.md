@@ -164,6 +164,10 @@ for the boxes' faces), and **read again every frame**, so they follow what moves
   - **The camera's own player in the first person is not drawn** (his lines would be all around
     the eye): neither body of the player whose capsule's box the eye is in. From outside (a
     replay's third person, the warm-up's orbit camera) he is drawn as anyone.
+  - **While a player moves, his lines and his drawn model stand apart** by a frame or two of his
+    movement (up to about 0.3 m at a sprint): the lines are the bodies as the game's thread has
+    them when the camera is updated, the model what the render thread is drawing. Standing still,
+    or with a replay paused, they are on each other (seen 2026-12-06).
   - A dead player has no body in the world (a corpse is the ragdoll's, not Bullet's): nothing.
   - Not drawn: the short capsule two **enemies** are kept apart by (their feet, 0.76 m; the
     physics world's tick makes it for the test and keeps none), and teams (both drawn alike).
@@ -177,6 +181,8 @@ for the boxes' faces), and **read again every frame**, so they follow what moves
   | orange | holds one still appearing (its spawn time runs; no use takes it yet) |
   | dim yellow | empty |
 
+  - On Vector Laboratory each of the eleven places is one sphere of 0.59 m, and the artefact's
+    model stands in its middle (the only map looked at).
   - Only containers their anomaly has in the world: an anomaly that spawns no artefacts keeps its
     containers out of it, and nothing is drawn for them.
   - Not drawn: Artifact Hunt's own artefact, its spawners and the bases (the mode's own objects,
@@ -188,6 +194,11 @@ for the boxes' faces), and **read again every frame**, so they follow what moves
   appears, dim when empty`.
 - **Cost while on**: a walk of the world's objects (750 to 2500) or of the anomalies' containers
   every frame, and the two rooms' swap.
+- **Seen in a game** (2026-12-06, headless, the branch's exe on the live content, a replay of a
+  live Vector Laboratory match): the players' capsules and hit targets on the followed player and
+  the others, in the first person without his own; the eleven artefact places dim at the match's
+  start, bright yellow with an artefact later, its model in the sphere. Not seen: a place while
+  its artefact appears (orange), a private room's match (the rule is the command's, unchanged).
 
 ## The legend
 
