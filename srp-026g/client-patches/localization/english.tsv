@@ -3794,6 +3794,7 @@ st_srp_ban_reason_threats	Real-life threats.
 st_srp_blast_protection	Explosion damage
 st_srp_borderless_hint	Fills the screen with a borderless window.\n+ Alt+Tab switches apps without minimizing the game\n- Turn on Fullscreen and restart the game to use it
 st_srp_borderless_option	Borderless
+st_srp_chamber_speed	Chambering speed
 st_srp_crate_refill_time	Ammo crate refill time
 st_srp_crosshair_dynamic	Dynamic crosshair
 st_srp_crosshair_hidden	Hidden crosshair

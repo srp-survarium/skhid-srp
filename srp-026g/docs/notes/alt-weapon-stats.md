@@ -60,7 +60,7 @@ every site below (multiplicative indices; the additive list 0x927E08 has none of
 |---|---|---|---|
 | Aim time (133) | 49 `aim_time`: skill 101, gloves 1080..1084 | x max(0, 1 + S) | `instant_aim_start` 0x2E1B88 (PROVEN) |
 | Reload (138) | 13 `reload_speed`: skill 108, gear 1140.. | / max(0, 1 + S) | the reload animation's time scale (length / `reload_time`, ctor 0x30E000) x max(0, 1 + S), 0x30E210; shotgun, pistol, double barrel the same (PROVEN) |
-| Chambering (160) | 21 `chamber_a_round`: skill 103 | / max(0, 1 + S) | time scale length / `chamber_a_round_time` (0x30E2B0) x max(0, 1 + S), 0x30E55B (PROVEN) |
+| Chambering (160) | 21 `chamber_a_round`: skill 103, gloves 1472..1474 | / max(0, 1 + S) | time scale length / `chamber_a_round_time` (0x30E2B0) x max(0, 1 + S), 0x30E55B (PROVEN) |
 | Draw, holster (142, 143) | 22 `change_weapon_speed`: skill 104 | / max(0, 1 + S) | time scale length / `show_time` (`hide_time`), 0x30D850 / 0x30DE20, x max(0, 1 + S) at 0x30DF7B, shared by both (PROVEN) |
 | Kick ranges (146..151) and their variation | 18 `recoil`: gear 1150.. | x max(0, 1 + S) | each axis of a shot, `weapon_recoil_calculator::on_shot` 0x331D95 (PROVEN) |
 | Hip-fire spread (152) | 56 `dispersion_from_hip`: skill 106; 0 `dispersion`: gear 1070.. | x max(0, 1 + S56) x max(0, 1 + S0) | the stance's spread from the hip 0x331776, the whole target 0x3313C1 (PROVEN; weight 1 standing) |
