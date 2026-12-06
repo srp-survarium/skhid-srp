@@ -69,8 +69,8 @@ player), cooldowns and artefact caps keep their rules: the build does not change
 
 ## The lobby
 
-- The skills window gets a row of five build tabs above the branch tabs ("Build 1".."Build 5",
-  each with the points it spends); the selected one is the active loadout's. A click selects it and
+- The skills window gets a row of five build tabs under the points to spend (the word "Build",
+  then 1 to 5, each with the points it spends); the selected one is the active loadout's. A click selects it and
   draws its ranks at once from the presets list (prediction, `lobby-prediction.md`), asks the server
   (`3B` at `SKILL_BUILD_BASE + build`), and the answer settles it; a refusal draws the build in
   effect again. Unconfirmed points of the build left are dropped (Cancel's work) before the switch.
