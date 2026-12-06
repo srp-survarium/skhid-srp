@@ -436,10 +436,10 @@ impl Restoration {
         level
     }
 
+    /// floor(level x kept), in u32 alone (the arena has no 64-bit division).
     fn kept(level: u32, rate: WearRate) -> u32 {
         let (kept, of) = rate.kept_ratio();
-        // Below `level`, so it fits.
-        (u64::from(level) * u64::from(kept) / u64::from(of)) as u32
+        level / of * kept + level % of * kept / of
     }
 
     /// The fewest uses whose level is 0 (at most a few hundred).
@@ -474,18 +474,18 @@ impl Restoration {
         if uses == 0 {
             return wear;
         }
-        let period = u64::from(self.full_ms.get() - self.level(1, rate));
-        let (first, last) = (u64::from(first), u64::from(last));
-        let phase = u64::from(self.level(uses - 1, rate)) % period;
-        let mut at = first + (phase + period - first % period) % period;
-        if at > last {
+        // In u32 alone (the arena has no 64-bit division); past the clock's top is past `last`.
+        let period = self.full_ms.get() - self.level(1, rate);
+        let (phase, past) = (self.level(uses - 1, rate) % period, first % period);
+        let wait = if phase >= past { phase - past } else { phase + (period - past) };
+        let Some(mut at) = first.checked_add(wait).filter(|&at| at <= last) else {
             return wear;
-        }
+        };
         let mut uses = uses - 1;
         while uses != 0 {
-            at += u64::from(self.level(uses - 1, rate) - self.level(uses, rate));
-            if at > last {
-                break;
+            match at.checked_add(self.level(uses - 1, rate) - self.level(uses, rate)) {
+                Some(next) if next <= last => at = next,
+                _ => break,
             }
             uses -= 1;
         }
