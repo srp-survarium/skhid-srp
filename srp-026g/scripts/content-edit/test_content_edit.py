@@ -936,7 +936,8 @@ class OtherTables(unittest.TestCase):
 
     def test_each_built_in_bonus_that_rolls_is_one_of_its_kinds_two_strongest(self):
         """docs/notes/built-in-bonuses.md: a built-in bonus of a kind that rolls is that kind's second-
-        strongest row or its strongest (the strength: the drop weight, rarer is stronger)."""
+        strongest row or its strongest (the strength: the drop weight, rarer is stronger), or a row
+        that does not roll and gives as much or more (two ammo bags, where a roll gives one)."""
         here = Path(ce.__file__).resolve().parent
         _, _, mods = ce.read_stats(str(here / 'modifications.tsv'))
         _, columns, armour = ce.read_stats(str(here / 'armor.tsv'))
@@ -951,7 +952,9 @@ class OtherTables(unittest.TestCase):
             for column in bonuses:
                 kind = cells[column] and mods[cells[column]]['kind']
                 if kind in strongest:
-                    self.assertIn(int(cells[column]), strongest[kind], '%s %s' % (piece, column))
+                    value, least = (float(mods[str(mid)]['value']) for mid in (cells[column], strongest[kind][0]))
+                    if float(mods[cells[column]]['drop_weight'] or 0) > 0 or abs(value) < abs(least):
+                        self.assertIn(int(cells[column]), strongest[kind], '%s %s' % (piece, column))
                     checked += 1
         self.assertGreater(checked, 50)
 

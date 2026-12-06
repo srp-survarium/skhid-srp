@@ -1053,6 +1053,16 @@ survarium::damage_zone_slot	size	0x4	size	a pointer
 survarium::simple_game_project	damage_zones	0x19C	ptr<survarium::damage_zone_slot>	its damage zones' vector (project_cooker_simple::on_damage_zones_loaded 0x22E55F pushes each, a reference held: +0D0h)
 survarium::simple_game_project	damage_zones_end	0x1A0	ptr<survarium::damage_zone_slot>	the vector's end
 survarium::game_world	project	0x1D88	ptr<survarium::simple_game_project>	the loaded project (set_game_project 0x1F83FE, a reference held: its +108h)
+survarium::simple_game_project	anomalies	0x1D8	ptr<survarium::anomaly_slot>	its anomalies' vector (project_cooker_simple::on_anomalies_loaded 0x22EC36 pushes each, a reference held: its +0E0h)
+survarium::simple_game_project	anomalies_end	0x1DC	ptr<survarium::anomaly_slot>	the vector's end
+survarium::anomaly_slot	anomaly	0x0	ptr<survarium::generic_anomaly_core>	one of a project's anomalies: the generic_anomaly_core itself (its constructor 0x31ADF0 puts the resource part at +10h, which the cook hands out, 0x2EA2B6, and on_anomalies_loaded takes 10h back from, 0x22EC05)
+survarium::anomaly_slot	size	0x4	size	a pointer
+survarium::artefact_container_slot	container	0x0	ptr<survarium::artefact_container_core>	one of an anomaly's artefact containers (spawn_artefact 0x31B750, activate 0x31B4F6)
+survarium::artefact_container_slot	size	0x4	size	a pointer
+survarium::artefact_container_core	geometries	0x38	ptr<survarium::collision_geometry_slot>	its usable_object's collision geometries, the shapes a use's ray meets (usable_object::load 0x2F8270 makes the array, insert 0x2F8320 walks it; get_transform 0x2F8440 is the first one's)
+survarium::artefact_container_core	geometry_count	0x3C	u32	how many (usable_object::load 0x2F8257)
+survarium::artefact_container_core	artefact	0x4C	ptr<survarium::artefact>	the artefact it holds, 0 none (the anomaly's spawn puts one in, 0x31C955; transfer_artefact 0x31C8FD takes it out; can_use 0x31C6DC needs one in state 2)
+survarium::artefact_container_core	inserted	0x65	u8	1 while its anomaly has it in the world (generic_anomaly_core::activate 0x31B500 after usable_object::insert, deactivate 0x31B57F after remove); an anomaly that spawns no artefacts (+124h 0) never inserts it
 vostok::physics::ray_hits	begin	0x0	ptr<vostok::physics::ray_result>	a buffer_vector<closest_ray_result> {begin, end, allocator, capacity end} (detect_usable_object's at 0x2D850F..0x2D851F, ray_query appends 0x777DE): the first hit
 vostok::physics::ray_hits	end	0x4	ptr<vostok::physics::ray_result>	past the last hit (the count is (end - begin) / 28h, 0x2D852C)
 vostok::physics::ray_hits	allocator	0x8	ptr<vostok::memory::pthreads3_allocator>	what grows it (0x788C0) and frees it: detect_usable_object gives the multithreaded one (0xA8001C)
@@ -1134,8 +1144,8 @@ survarium::skill_onyx	absorb	0xF18	f32	the most an active takes off a hit: absor
 survarium::damage_cell	value	0x0	f32	a hit's damage or piercing, a float the caller owns (body_part_parameters::hit_by_type's &damage EBX, &piercing ESP+144h)
 survarium::protectors_frame	piercing	0x144	ptr<survarium::damage_cell>	hit_by_type's &piercing argument by the ESP of its protectors' loop (0x32A042 mov edx,[esp+144h], 0x32A058)
 survarium::image	spring_active	0x3118D0	u32	artefact_spring_core::enable_active_effects: +80h of the Spring core vtable 0xA1558C (its constructor 0x31185C writes it)
-survarium::generic_anomaly_core	containers_begin	0x140	u32	its artefact containers' vector begin (spawn_artefact 0x31B70B: (end - begin) / 4 containers); equal to the end: no container, it never spawns an artefact
-survarium::generic_anomaly_core	containers_end	0x144	u32	its artefact containers' vector end (spawn_artefact 0x31B70B)
+survarium::generic_anomaly_core	containers_begin	0x140	ptr<survarium::artefact_container_slot>	its artefact containers' vector begin (spawn_artefact 0x31B70B: (end - begin) / 4 containers); equal to the end: no container, it never spawns an artefact
+survarium::generic_anomaly_core	containers_end	0x144	ptr<survarium::artefact_container_slot>	its artefact containers' vector end (spawn_artefact 0x31B70B)
 survarium::generic_anomaly_core	pool_count	0x1B4	u32	its pool's artefacts (register_artefacts 0x31B8EB, 0x31B97F): the cook makes count of each config artefacts entry, registered in that order
 survarium::keeper_register_frame	anomaly	0x4	ptr<survarium::generic_anomaly_core>	register_artefacts 0x31B8E0's first argument (by the site ESP, the return address at +0): the anomaly whose pool it registers
 survarium::keeper_register_frame	world	0x8	ptr<survarium::core_world>	its second: the core world, whose artefact vector (+18940h) the pool is pushed onto, each id its index then

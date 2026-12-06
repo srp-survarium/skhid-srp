@@ -94,7 +94,7 @@ pub fn register(ctx: &Context<'_>) {
     // and pool count, set by its load.
     let (start, hidden, count) = unsafe {
         let start = world.artefacts_begin().zip(world.artefacts_end()).and_then(|(b, e)| e.index_from(b));
-        (start, read(anomaly.containers_begin()) == read(anomaly.containers_end()), read(anomaly.pool_count()))
+        (start, anomaly.containers_begin() == anomaly.containers_end(), read(anomaly.pool_count()))
     };
     let Some(start) = start else { return };
     POOL.update(ctx.thread(), |pool| {

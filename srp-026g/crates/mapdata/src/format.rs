@@ -157,6 +157,28 @@ impl MapData {
         self.to_bytes_of(VERSION)
     }
 
+    /// [grid-key-inputs] The digest of what a walk grid reads of the map file ([`crate::World::map_grid_key`]): the file's
+    /// bytes ([`Self::to_bytes`]) with the zones (their damage, part names and protection), the anomalies, the artefact cores
+    /// and every face's bullet armor left out. The grid's build reads the walker and the game's shapes (the libraries'
+    /// names, vertices, faces and walker behaviours, the placements, [`crate::bullet`]'s world: `controller::Solids::build`),
+    /// the spawns, the seeds and the play area, whose values its key holds on their own; no code of `grid`, `controller` or
+    /// `motion` reads a zone, an anomaly, a core or a face's armor. So a re-dump that changes only those keeps the grid's
+    /// key; the tactics' key keeps the whole file's digest (they read the zones, the anomalies and the spawns).
+    pub fn grid_inputs_digest(&self) -> u64 {
+        let mut map = MapData {
+            zones: Vec::new(),
+            anomalies: Vec::new(),
+            artefact_cores: Vec::new(),
+            ..self.clone()
+        };
+        for face in map.libraries.iter_mut().flat_map(|library| library.faces.iter_mut()) {
+            face.surface.armor = FaceArmor::Unknown;
+        }
+        let mut digest = crate::digest::Digest::new();
+        digest.bytes(&map.to_bytes());
+        digest.finish()
+    }
+
     /// The file of `version` (the current one, or [`OLDEST`] for a test of the reader).
     fn to_bytes_of(&self, version: u32) -> Vec<u8> {
         let mut w = Writer(Vec::with_capacity(1 << 20));
@@ -1000,6 +1022,58 @@ mod tests {
                 cmask: 20,
             }],
             bullet: Some(sample_bullet()),
+        }
+    }
+
+    /// [grid-key-inputs] A map file that differs only in its zones (damage, part names, protection), anomalies, artefact
+    /// cores or faces' armor keeps the grid's key (and moves the file's whole digest, the tactics' key's); one that differs in
+    /// a shape (a placement, a vertex, a walker behaviour, the game's shapes) moves it.
+    #[test]
+    fn the_grid_key_holds_what_the_grid_reads_of_the_file() {
+        let body = crate::Body { rim_jumps: true, ..crate::Body::default() };
+        let key = |map: &MapData| crate::World::map_grid_key(map, &map.walker_triangles(), crate::CELL, body, crate::OffMeshLinks::Gaps);
+        let file = |map: &MapData| {
+            let mut digest = crate::digest::Digest::new();
+            digest.bytes(&map.to_bytes());
+            digest.finish()
+        };
+        let base = sample();
+        assert!(crate::World::takes_shapes(body) && base.bullet.is_some(), "the key holds the shapes' digest");
+        let mut same: Vec<(&str, MapData)> = Vec::new();
+        let mut zone = base.clone();
+        zone.zones[0].damage_type.push_str("_other");
+        same.push(("a zone's damage type", zone));
+        let mut zone = base.clone();
+        zone.zones[0].name.push_str("_renamed");
+        same.push(("a zone's name", zone));
+        let mut anomaly = base.clone();
+        anomaly.anomalies[0].energy.initial = 2.0;
+        same.push(("an anomaly", anomaly));
+        let mut core = base.clone();
+        core.artefact_cores[0].core.push_str("_other");
+        same.push(("an artefact core", core));
+        let mut armor = base.clone();
+        armor.libraries[0].faces[0].surface.armor = FaceArmor::Material(Armor::new(0.5).unwrap());
+        same.push(("a face's armor", armor));
+        for (what, map) in &same {
+            assert_eq!(key(map), key(&base), "{what}: the grid's key");
+            assert_ne!(file(map), file(&base), "{what}: the file's (the tactics' key's) digest");
+        }
+        let mut moved: Vec<(&str, MapData)> = Vec::new();
+        let mut placement = base.clone();
+        placement.placements[0].position.x += 1.0;
+        moved.push(("a placement", placement));
+        let mut vertex = base.clone();
+        vertex.libraries[0].vertices[1].y += 0.5;
+        moved.push(("a vertex", vertex));
+        let mut walker = base.clone();
+        walker.libraries[0].faces[0].surface.walker = WalkerBehaviour::Walk;
+        moved.push(("a walker behaviour", walker));
+        let mut shapes = base.clone();
+        shapes.bullet = Some(added_unknown(&base).bullet.unwrap());
+        moved.push(("the game's shapes", shapes));
+        for (what, map) in &moved {
+            assert_ne!(key(map), key(&base), "{what}: the grid's key");
         }
     }
 
