@@ -19,9 +19,11 @@ package
    // PlayerRanking.fillPlayers gives them:
    // - the profiles' rename icon at the right end of an owned weapon's name bar, none on armour;
    // - a click on it opens the profiles' rename window (no drag, no item click); Accept shows the
-   //   name at once on the tile, the card and the kit slot, and sends srp_rename_item(id, name);
-   // - srp's answer keeps it; a refusal's answer takes it back; a sign-in's names (a relog) show
-   //   it again; an empty name is the stock name again;
+   //   name at once on the tile, the card (the own name alone) and the kit slot, and sends
+   //   srp_rename_item(id, name);
+   // - srp's answer keeps it; a refusal's answer takes it back, and the lobby's message box says
+   //   why (every dictionary has the text); a sign-in's names (a relog) show it again; an empty
+   //   name is the stock name again;
    // - the search: by the stock name or the own one, every word in either, any order, part of a
    //   word, any script; one name on several weapons lists them together;
    // - another player's information window: the names of the weapons in its kits, by kit and slot.
@@ -40,6 +42,10 @@ package
       private var profile:*;
 
       private var box:*;
+
+      private var card:*;
+
+      private var viewedWindow:*;
 
       private var Names:Object;
 
@@ -170,6 +176,7 @@ package
             Message.initStage(windows);
             Message.registerMessage("rename",C("SrvMessageEnterName"));
             Message.registerMessage("player_info",C("SrvMessagePlayerProfile"));
+            Message.registerMessage("debug",C("survarium.messages.MessageBox"));
             addEventListener(Event.ENTER_FRAME,this.tick);
          }
          catch(err:Error)
@@ -245,7 +252,7 @@ package
                   require(callsOf("srp_rename_item") == "[" + PKP_ID + ",feather]","Accept sends srp_rename_item(id, the trimmed name): " + callsOf("srp_rename_item"));
                   // shown at once, before srp answers: the tile, the card, the kit slot
                   names("at the click",{"11":"feather","12":"AK-74M","13":"Винтовка Мосина","14":"Vest"});
-                  require(cardTitle(PKP_ID) == "feather (PKP Pecheneg)","the card: the own name, then the stock one (\"" + cardTitle(PKP_ID) + "\")");
+                  require(cardTitle(PKP_ID) == "feather","the card: the own name alone (\"" + cardTitle(PKP_ID) + "\")");
                   // srp's answer keeps it
                   require(own(1,[[PKP_ID,"feather"]]),"the answer's page is taken");
                   names("after the answer",{"11":"feather"});
@@ -307,6 +314,43 @@ package
                      trace("ITEMNAMES the window at " + window.getBounds(this));
                   }
                   trace("ITEMNAMES shot viewed");
+                  viewedWindow = window;
+                  wait = 150;
+                  break;
+               case 8:
+                  // the card of a renamed weapon: its own name alone
+                  if(viewedWindow != null)
+                  {
+                     viewedWindow.visible = false;
+                  }
+                  lobby.visible = true;
+                  card = new (C("InventoryItemHint"))();
+                  card.data = inventory.getInventoryItem(PKP_ID);
+                  card.x = 860;
+                  card.y = 40;
+                  addChild(card);
+                  require(card.itemName.textField.text == "feather","the card shows the own name alone (\"" + card.itemName.textField.text + "\")");
+                  trace("ITEMNAMES shot card");
+                  wait = 150;
+                  break;
+               case 9:
+                  // a rename srp refuses: shown at the click, its answer takes it back, then the
+                  // lobby's message box (84 49, as the exe shows it: show_system_message's "debug")
+                  // says why in the player's language
+                  removeChild(card);
+                  Names.rename(AK_ID,"spare");
+                  names("a rename to be refused",{"12":"spare"});
+                  own(1,[[PKP_ID,"feather"],[MOSIN_ID,"quill"]]);
+                  names("the refusal's answer",{"12":"AK-74M"});
+                  for each(var language:String in HarnessText.LANGUAGES)
+                  {
+                     var why:* = HarnessText.DATA[language]["st_srp_weapon_rename_refused"];
+                     require(why != null && String(why).length > 0,language + ": the refusal's text");
+                  }
+                  var text:String = String(HarnessText.DATA["english"]["st_srp_weapon_rename_refused"]);
+                  var refusal:* = C("survarium.controls.Message").showMessage("debug",text,true);
+                  require(refusal != null && refusal.text == text,"the refusal's message box shows its text");
+                  trace("ITEMNAMES shot refused");
                   wait = 150;
                   break;
                default:

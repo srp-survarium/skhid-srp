@@ -4597,6 +4597,7 @@ st_srp_weapon_recoil_heading	Recuo, dispersão e balanço
 st_srp_weapon_reload	Recarga
 st_srp_weapon_reload_empty	Recarga (vazia)
 st_srp_weapon_reload_tactical	Recarga tática
+st_srp_weapon_rename_refused	Só é possível renomear armas do inventário.
 st_srp_weapon_shift_hint	Shift: detalhes · Alt: na partida
 st_srp_weapon_slot_closed	%1$s: sem segunda arma
 st_srp_weapon_spread_growth	Taxa de aumento da dispersão

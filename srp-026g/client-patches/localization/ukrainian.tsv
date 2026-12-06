@@ -4597,6 +4597,7 @@ st_srp_weapon_recoil_heading	Віддача, розкид, гойдання
 st_srp_weapon_reload	Перезарядка
 st_srp_weapon_reload_empty	Перезарядка (порожній)
 st_srp_weapon_reload_tactical	Тактична перезарядка
+st_srp_weapon_rename_refused	Перейменувати можна лише зброю з інвентаря.
 st_srp_weapon_shift_hint	Shift: деталі · Alt: у бою
 st_srp_weapon_slot_closed	%1$s: немає другої зброї
 st_srp_weapon_spread_growth	Темп зростання розкиду

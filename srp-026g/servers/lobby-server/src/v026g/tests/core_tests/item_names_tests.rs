@@ -53,7 +53,8 @@ fn a_rename_is_answered_with_the_names_and_kept_over_a_relog() {
         ]
     );
     // A refusal (no such item, not a weapon) is answered with the names as
-    // they are: the movie takes its guess back.
+    // they are (the movie takes its guess back), then says why in the
+    // lobby's message box (`84 49`).
     let ammo = world
         .account(alice)
         .inventory
@@ -63,9 +64,23 @@ fn a_rename_is_answered_with_the_names_and_kept_over_a_relog() {
         .item_id;
     world.ask(alice, request::rename_item(ammo, "x"));
     world.ask(alice, request::rename_item(9999, "x"));
-    let refused = names_at(&world.take(alice), OWN_NAMES);
+    let decoded = world.take(alice);
+    let refused = names_at(&decoded, OWN_NAMES);
     assert_eq!(refused.len(), 2);
     assert_eq!(refused[0], answers[1]);
+    let boxes: Vec<(u8, &str)> = decoded
+        .iter()
+        .filter_map(|message| match message {
+            Decoded::Denied { op, text } => Some((*op, text.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(boxes, [(0x49, "st_srp_weapon_rename_refused"); 2]);
+    let last_names = decoded
+        .iter()
+        .rposition(|message| matches!(message, Decoded::EloList(rows) if rows[0].1 == OWN_NAMES))
+        .unwrap();
+    assert!(matches!(decoded.last(), Some(Decoded::Denied { .. })) && last_names < decoded.len() - 1);
     assert!(world.account(alice).item_names.get(ammo).is_none());
 
     // A relog: the names come with the sign-in.

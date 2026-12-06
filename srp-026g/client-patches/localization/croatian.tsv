@@ -4597,6 +4597,7 @@ st_srp_weapon_recoil_heading	Trzaj, rasipanje i njihanje
 st_srp_weapon_reload	Napuni oružje
 st_srp_weapon_reload_empty	Punjenje praznog oružja
 st_srp_weapon_reload_tactical	Taktičko punjenje
+st_srp_weapon_rename_refused	Preimenovati se može samo oružje iz inventara.
 st_srp_weapon_shift_hint	Shift: detalji · Alt: u borbi
 st_srp_weapon_slot_closed	%1$s: nema drugog oružja
 st_srp_weapon_spread_growth	Brzina rasta rasipanja

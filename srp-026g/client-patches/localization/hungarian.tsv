@@ -4597,6 +4597,7 @@ st_srp_weapon_recoil_heading	Visszarúgás, szórás, kilengés
 st_srp_weapon_reload	Újratöltés
 st_srp_weapon_reload_empty	Újratöltés (üres)
 st_srp_weapon_reload_tactical	Taktikai újratöltés
+st_srp_weapon_rename_refused	Csak a leltárban lévő fegyverek nevezhetők át.
 st_srp_weapon_shift_hint	Shift: több · Alt: meccsben
 st_srp_weapon_slot_closed	%1$s: nincs második fegyver
 st_srp_weapon_spread_growth	Szórás növekedési sebessége

@@ -93,8 +93,9 @@ pub enum ActionError {
     /// type ([`crate::v026g::account::doubled_pockets`]). The game has no
     /// text of its own for it.
     PocketTaken,
-    /// Only a weapon takes a name of its own ([`rename_item`]).
-    NotAWeapon,
+    /// Only a weapon of the inventory takes a name of its own
+    /// ([`rename_item`]).
+    NotOwnWeapon,
 }
 
 impl ActionError {
@@ -109,7 +110,7 @@ impl ActionError {
             | Self::WrongSlot
             | Self::CoveredSlot
             | Self::PocketTaken => "st_cannot_relocate_item",
-            Self::NotAWeapon => "st_change_name_error",
+            Self::NotOwnWeapon => "st_srp_weapon_rename_refused",
             Self::NotSold | Self::SellerLevel { .. } | Self::BadCount | Self::BadFaction => {
                 "st_cannot_buy_item"
             }
@@ -679,9 +680,9 @@ pub fn rename_kit(account: &mut Account, kit_id: u32, name: &str) -> Result<(), 
 /// ([`super::item_names::given_name`]); an empty name gives it its stock name
 /// again. Whether the name changed.
 pub fn rename_item(account: &mut Account, item_id: u32, name: &str) -> Result<bool, ActionError> {
-    let item = account.item(item_id).ok_or(ActionError::NoSuchItem)?;
-    if !super::items_rules::is_weapon(item.dict_id) {
-        return Err(ActionError::NotAWeapon);
+    let weapon = account.item(item_id).is_some_and(|item| super::items_rules::is_weapon(item.dict_id));
+    if !weapon {
+        return Err(ActionError::NotOwnWeapon);
     }
     Ok(account.item_names.set(item_id, super::item_names::ItemName::parse(name)))
 }
@@ -3074,8 +3075,8 @@ mod tests {
         assert_eq!(account.item_names.get(second).unwrap().as_str(), "перо".repeat(7) + "пер");
         assert_eq!(rename_item(&mut account, first, "   "), Ok(true));
         assert_eq!(account.item_names.get(first), None);
-        assert_eq!(rename_item(&mut account, other, "x"), Err(ActionError::NotAWeapon));
-        assert_eq!(rename_item(&mut account, 9999, "x"), Err(ActionError::NoSuchItem));
+        assert_eq!(rename_item(&mut account, other, "x"), Err(ActionError::NotOwnWeapon));
+        assert_eq!(rename_item(&mut account, 9999, "x"), Err(ActionError::NotOwnWeapon));
         // A weapon gone from the inventory takes its name with it.
         account.inventory.retain(|item| item.item_id != second);
         assert_eq!(names(&account), vec![]);

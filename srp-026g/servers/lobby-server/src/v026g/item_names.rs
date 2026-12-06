@@ -9,6 +9,7 @@ use session::v026g::item_names::ItemNames;
 use session::v026g::rules;
 use survarium::v026g::lobby::AccountBody;
 use survarium::v026g::lobby::item_names::{self, OwnNames};
+use survarium::v026g::lobby::requests::id;
 
 use super::core::{Core, Who};
 
@@ -65,15 +66,19 @@ impl Core<'_> {
     }
 
     /// `46 0C`: names a weapon; answered with the names, done or refused
-    /// (the movie showed the name at the click and takes the answer's).
+    /// (the movie showed the name at the click and takes the answer's). A
+    /// refusal then says why in the lobby's message box (`84 49`, as a
+    /// refused nickname does).
     pub(super) fn rename_item(&mut self, who: &Who, item_id: u32, name: &str) {
         let renamed = rules::rename_item(&mut who.account.locked(), item_id, name);
-        match renamed {
-            Ok(true) => self.accounts.mark_dirty(who.account_id),
-            Ok(false) => {}
-            Err(error) => log::info!("{}: rename of item {item_id} refused: {error}", who.name),
+        if let Ok(true) = renamed {
+            self.accounts.mark_dirty(who.account_id);
         }
         self.sync_item_names(who, OwnNames::Answer);
+        if let Err(error) = renamed {
+            log::info!("{}: rename of item {item_id} refused: {error}", who.name);
+            self.deny(who.addr, id::PROFILE, error.text_key());
+        }
     }
 
     /// The names of the weapons a `93` shows ([`viewed`]), sent to the asker

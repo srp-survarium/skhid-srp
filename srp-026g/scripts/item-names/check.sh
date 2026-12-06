@@ -4,11 +4,12 @@
 # movie's own inventory list, Character panel, rename window and information window, fed as the exe
 # feeds them, and checks: the profiles' rename icon at the right end of an owned weapon's name bar
 # (none on armour); its click opens the rename window (no item click); Accept shows the name at once on
-# the tile, the card and the kit slot and sends srp_rename_item; srp's answer keeps it, a refusal's
-# takes it back, a relog's page shows it again, an empty name is the stock name again; the search by
+# the tile, the card (the own name alone) and the kit slot and sends srp_rename_item; srp's answer keeps
+# it, a refusal's takes it back and the lobby's message box says why (every dictionary has the text),
+# a relog's page shows it again, an empty name is the stock name again; the search by
 # the stock name or the own one (every word, any order, part of a word, any script; one name on
 # several weapons lists them together); another player's information window with its weapons' names.
-# Pictures in the work dir: tiles.png, window.png, tag.png, viewed.png.
+# Pictures in the work dir: tiles.png, window.png, tag.png, viewed.png, card.png, refused.png.
 # The movie is built from the tree with ExternalInterface recorded (weapon-kit's HarnessExternal:
 # Ruffle has none, and the rename window calls it as it opens), over the original
 # tools/checks/movie.sh keeps.
@@ -34,12 +35,13 @@ grep -rlZ "ExternalInterface" "$copy/src" | xargs -0 perl -pi -e 's/^\s*import f
 "${PYTHON:-python3}" "$here/../../../tools/actionscript/flash_tree.py" --tools "$tools" build "$copy" "$original" \
     "$work/lobby_menu.built.swf" >"$work/lobby_menu.build.log" 2>&1 || { cat "$work/lobby_menu.build.log"; exit 1; }
 
-harness_compile "$here/ItemNamesHarness.as" 1280,720
+"${PYTHON:-python3}" "$here/../localization-check/harness_text.py" "$work"
+harness_compile "$here/ItemNamesHarness.as" 1280,720 -source-path+="$work"
 # The native Scaleform placements Ruffle refuses, so the list's named children exist.
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$work/lobby_menu.built.swf" "$work/lobby_menu.swf"
 harness_display 1280x720 imagemagick
 harness_run ItemNamesHarness.log -p low --width 1280 --height 720 ItemNamesHarness.swf
-for shot in tiles window tag viewed; do
+for shot in tiles window tag viewed card refused; do
     wait_for ItemNamesHarness.log "ITEMNAMES shot $shot\\|ITEMNAMES RESULT" || true
     if grep -q "ITEMNAMES shot $shot" "$work/ItemNamesHarness.log"; then
         sleep 1

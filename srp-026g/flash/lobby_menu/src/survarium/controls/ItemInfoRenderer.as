@@ -441,8 +441,7 @@ package survarium.controls
             nameColor = Colors.PREMIUM;
          }
          this.itemName.textField.textColor = nameColor;
-         // a renamed weapon: its own name, then the stock one (item-names.md)
-         this.itemName.fittedText = item.stockName != null && item.stockName != item.name ? item.name + " (" + item.stockName + ")" : item.name;
+         this.itemName.fittedText = item.name;
          this.sellerIcon = Boolean(item.sellerIcon) ? (item.sellerIcon as Icon).clone() : null;
          this.orangeOverlay.visible = false;
          this.itemName.x = this.itemAmmoName.x = Boolean(item.sellerIcon) ? 30 : 10;
