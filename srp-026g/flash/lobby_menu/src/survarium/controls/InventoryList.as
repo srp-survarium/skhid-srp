@@ -1896,6 +1896,14 @@ package survarium.controls
          {
             return;
          }
+         // A list waiting to be drawn whole (a new inventory came with the kit) is drawn now: it
+         // draws these tiles too and tells the chosen item itself.
+         this._chosenTold = false;
+         itemsTileList.validateNow();
+         if(this._chosenTold)
+         {
+            return;
+         }
          var renderer:IListItemRenderer;
          for(var i:uint = 0; (renderer = itemsTileList.getRendererAt(i)) != null; i++)
          {
@@ -1912,6 +1920,9 @@ package survarium.controls
             itemsTileList.dispatchEvent(new ListEvent(ListEvent.INDEX_CHANGE,true,false,at,-1,-1,itemsTileList.getRendererAt(at),itemsTileList.dataProvider[at]));
          }
       }
+
+      // Whether the list told its chosen item (onNewIndex) since redrawItems asked.
+      private var _chosenTold:Boolean = false;
       
       protected function newItemOut(e:ListEvent) : void
       {
@@ -1954,6 +1965,7 @@ package survarium.controls
       override protected function onNewIndex(e:ListEvent) : void
       {
          var paperDoll:ILocalPaperDoll;
+         this._chosenTold = true;
          if(e.index != -1)
          {
             paperDoll = parent["player_profile"].profileItems;
