@@ -4051,3 +4051,6 @@ va	status	ref_021d	name
 0x003678f0	inferred-high	0x00233877	vostok::particle::noise1
 0x003679a0	inferred-high	0x002338bf	vostok::particle::fractalsum1
 0x00367a40	inferred-medium		vostok::particle::fractalsum1_undivided
+0x00022140	inferred-high		vostok::render::scene_renderer::clear_streaming [descriptive]
+0x00153ef0	inferred-high		vostok::render::scene::clear_streaming [descriptive]
+0x001f3670	inferred-high		survarium::player::remove_from_scene [descriptive]
