@@ -876,8 +876,6 @@ package {
    var wear:BitmapData=Object(holder.getChildAt(holder.numChildren-1)).bitmap.bitmapData;
    require(wear===icons.iconData(28) && !wear.getColorBoundsRect(0xFF000000,0,false).isEmpty(),"wear icon on the booster card");
    var rolls:Object=domain.getDefinition("survarium.item.ModificationRolls");
-   var option:Object=rolls.withRange({}, {props:[{prop_id:105,prop_value:"0.02"}]});
-   require(option.name.replace(/<[^>]+>/g,"")=="Movement speed: +1%  +1%  [+2%]  +2%  +3%","movement reroll strengths: "+option.name);
    // A property that does not roll: gold at the most any modification gives it (RollRows: the Freedom
    // suit's energy costs, the stronger sight sway), green below it and for what a piece holds.
    var rows:Array=domain.getDefinition("survarium.data.RollRows").rows,stock:int=rows.length;
@@ -886,6 +884,8 @@ package {
    var styles:String=[rolls.style(less,189,-1),rolls.style(less,125,-.2),rolls.style(less,125,-.1),rolls.style(more,10,2),rolls.style(more,126,.1)].join();
    require(styles=="gold,gold,green,green,green","the most a property that does not roll gets: "+styles);
    rows.length=stock;
+   var option:Object=rolls.withRange({}, {props:[{prop_id:105,prop_value:"0.02"}]});
+   require(option.name.replace(/<[^>]+>/g,"")=="Movement speed: +1%  +1%  [+2%]  +2%  +3%","movement reroll strengths: "+option.name);
   }
   private var heavy:Object;
   private function bearArmsChecks():void {
