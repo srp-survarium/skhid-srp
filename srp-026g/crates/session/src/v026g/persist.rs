@@ -190,6 +190,8 @@ const MIGRATIONS: &[&str] = &[
      UPDATE g26_items SET roll_seed = random() & 4294967295;",
     // 30: several skill builds and each loadout's (`skill_builds`).
     skill_builds::MIGRATION,
+    // 31: the icon a player picks for a skill build (`skill_builds`).
+    skill_builds::ICONS_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.

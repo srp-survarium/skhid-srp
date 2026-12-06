@@ -21,6 +21,10 @@ pub(super) const MIGRATION: &str = "
         build      INTEGER NOT NULL,
         PRIMARY KEY (account_id, preset)
     );
+    ";
+
+/// The schema step that keeps the icon a player picks for a build (none: no row).
+pub(super) const ICONS_MIGRATION: &str = "
     CREATE TABLE g26_skill_build_icons (
         account_id INTEGER NOT NULL REFERENCES g26_accounts(account_id) ON DELETE CASCADE,
         build      INTEGER NOT NULL,
@@ -193,6 +197,7 @@ mod tests {
             )
             .unwrap();
         connection.execute_batch(super::MIGRATION).unwrap();
+        connection.execute_batch(super::ICONS_MIGRATION).unwrap();
         let builds = super::load(&connection, 3).unwrap();
         assert_eq!(builds, crate::v026g::skill_builds::SkillBuilds::single(vec![(101, 3), (201, 2)]));
         for number in 1..=5 {
