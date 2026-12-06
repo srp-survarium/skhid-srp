@@ -132,8 +132,41 @@ fn channel(keys: &[(u32, u32)], t: f64) -> f64 {
 }
 
 /// A clip's root at `frame`: [rise, ahead, side] from the clip's start, m.
-fn root(clip: &ClipKeys, frame: f64) -> [f64; 3] {
+///
+/// [builder cuts 2] With [`prefix_cuts`] a root worked out on this thread is kept and given again for the same clip and frame,
+/// bit for bit: it is a function of the clip's keys and the frame alone ([`channel`]), and the flights ask for the same few
+/// frames at every step (1.5 a step from the press, or from one of the sprint's first air frames).
+fn root(clip: &'static ClipKeys, frame: f64) -> [f64; 3] {
+    if !prefix_cuts() || prefix_off() {
+        return root_of(clip, frame);
+    }
+    let key = (std::ptr::from_ref(clip) as usize, frame.to_bits());
+    if let Some(kept) = ROOTS.with(|r| r.borrow().get(&key).copied()) {
+        return kept;
+    }
+    let root = root_of(clip, frame);
+    ROOTS.with(|r| {
+        let mut r = r.borrow_mut();
+        if r.len() >= ROOTS_MAX {
+            r.clear();
+        }
+        r.insert(key, root);
+    });
+    root
+}
+
+/// [`root`], worked out.
+fn root_of(clip: &ClipKeys, frame: f64) -> [f64; 3] {
     [channel(clip.rise, frame), channel(clip.ahead, frame), channel(clip.side, frame)]
+}
+
+/// [builder cuts 2] The most roots [`ROOTS`] keeps on a thread before it starts again (a build asks for a few hundred).
+const ROOTS_MAX: usize = 1 << 12;
+
+thread_local! {
+    /// [builder cuts 2] The clips' roots worked out on this thread ([`root`]), by the clip's place in the program and the
+    /// frame's bits.
+    static ROOTS: std::cell::RefCell<std::collections::HashMap<(usize, u64), [f64; 3]>> = std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
 /// The jump's clips and their weights for a press.
@@ -818,6 +851,7 @@ fn forget_kept() {
     WALK_UPS.with(|k| k.borrow_mut().clear());
     CLIMBS.with(|k| k.borrow_mut().clear());
     PREFIXES.with(|k| k.borrow_mut().clear());
+    ROOTS.with(|k| k.borrow_mut().clear());
 }
 
 /// [builder cuts] What a run-up is played from ([`played_run_up`]): the world's number in the process, the settings' bits and
@@ -1877,7 +1911,7 @@ mod tests {
     /// 1.350 (right leg) at frame 14.
     #[test]
     fn the_clips_rise_to_their_known_apexes() {
-        let apex = |c: &ClipKeys| (0..=2400).map(|i| root(c, f64::from(i) / 100.0)[0]).fold(f64::MIN, f64::max);
+        let apex = |c: &'static ClipKeys| (0..=2400).map(|i| root(c, f64::from(i) / 100.0)[0]).fold(f64::MIN, f64::max);
         assert!((apex(&jump_clips::ON_SITE) - 0.998).abs() < 5e-4);
         assert!((apex(&jump_clips::ON_SITE_FWD) - 0.998).abs() < 5e-4);
         assert!((apex(&jump_clips::SPRINT_FROM_LEFT_LEG) - 1.282).abs() < 5e-4);
