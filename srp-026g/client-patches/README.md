@@ -8544,7 +8544,10 @@ design `../docs/notes/lobby-view.md`):
   finds its look kept: the skin leaves the scene, is seen in every view again (views 3, a new
   instance's own, assign_original 0x15A3B9) and goes on the shown player in the click's frame,
   its textures loaded. A parked skin is taken out of the scene before it is let go (a match, the
-  unload, a look that makes room). `SKHID_LOBBY_AHEAD` (off, out, full, half, quarter; the
+  unload, a look that makes room). The looks are let go when a match is connected to
+  (`unplayed.connect`, order 2: the lobby is hidden only when the match's load is over), and none
+  is made until the lobby is shown again (`lobby_menu.activated`, order 9) or the match closes
+  (`match_recovery.close`, order 9). `SKHID_LOBBY_AHEAD` (off, out, full, half, quarter; the
   bench's) turns it off, keeps the looks out of the scene, or parks them at a scale (half the
   scale is one mip less).
 - `lobby_dress.query` (0x284CB7): the kit a player is made with. `lobby_dress.ready` (0x284F20;
@@ -8573,8 +8576,8 @@ design `../docs/notes/lobby-view.md`):
   0x202500, `skin_configs` 0x204560, `skin_query` 0x127E50, `skin_parts` 0x1284D0,
   `skin_materials` 0x128C00, `skin_done` 0x129067, `skin_given` 0x205810, `translated` 0x109BD0);
   off, the game's bytes stay there. With it on, each skin made, the lobby's hiding, a match's
-  first world (`world_load.loaded`, order 10) and, for 30 s from the hiding, every frame in which
-  the slots change (`game.tick`, order 11) say the lobby's memory: the looks kept, the
+  first world (`world_load.loaded`, order 10), a match's connect and, for 30 s from it, every
+  frame in which the slots change (`game.tick`, order 11) say the lobby's memory: the looks kept, the
   geometry pools, the streamed textures' slots (each pool's at every eighth skin, and what patch
   182 added to the table), the address space and the arenas.
 

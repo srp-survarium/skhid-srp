@@ -204,8 +204,9 @@ in memory and switching to it once is fast", "depends on how much we can preload
   every view again (views 3) and goes on the shown player at the frame's start, as any kept
   skin. A skin taken off was drawn: it is kept out of the scene, its textures as they are
   (nothing streams a texture no scene holds).
-- **Let go.** The lobby's hiding for a match and its unload take every parked skin out of the
-  scene and let every kept skin go.
+- **Let go.** A match connected to, the lobby's hiding and its unload take every parked skin
+  out of the scene and let every kept skin go; from the connect until the lobby is back no
+  look is made ahead.
 
 ### Measured (headless, 2026-12-06)
 
@@ -273,18 +274,24 @@ character 22.2 ms after the click, a helmet into the empty slot 18.8 ms, a drink
 both: both games in the match, playing, no crash report.
 
 - The lobby is hidden at the end of the match's load, not at its start: the map's geometry was
-  in the vertex pool before the hiding (41 MiB used against 9 in the lobby). So the kept looks
-  are held through the load. At the hiding they are let go: the vertex pool had 1.2 MiB less at
-  the match's first world.
-- Their textures' slots were still taken at the first world, 0.1 s after the hiding (403 MiB
-  before and after). When they are freed was not seen: the timing now says the slots for 30 s
-  after the hiding, and the run made for it did not reach its match (the bench's clicks).
-  **Open**, with what to do: let the looks go when the match's load begins instead of at the
-  hiding, and read the slots after it.
-- The lobby's own scene keeps its textures through a match (the menu is not unloaded): in the
+  in the vertex pool before the hiding (41 MiB used against 9 in the lobby). Letting the looks
+  go at the hiding held them through the load, and their textures' slots were still taken at
+  the match's first world, 0.1 s after it (403 MiB before and after).
+- So the looks are let go when the match is connected to (`unplayed.connect`,
+  network_client::connect_to_match 0x21C07C: the load begins after it), and none is made until
+  the lobby is shown again or the match closes. Measured (two games, the first with 32 looks
+  kept): 402 MiB of slots at the connect, 309 MiB at the first frame after it, 0.26 s later,
+  which is the lobby alone: all 93 MiB back. The lobby was hidden 4.3 s after the connect with
+  no look kept, and the map's textures took their slots after that (to 428 MiB over the next
+  seconds). The other game (7 looks): 352 MiB at the connect, 321 MiB at its first frame after.
+- The lobby's own scene keeps its textures through a match (the menu is not unloaded): in a
   game that kept no look, a request of the match found 18 of the 30 slots of 2048 x 2048 BC3
   held by textures its scene does not stream, and patch 182 made two (10 MiB). That is as it
   was before this patch.
+
+**A kit switch with 32 looks kept**: the other kit's weapon is another, so a player is made
+(696 and 808 ms on the bench, there and back) and the players are swapped, as before; the kept
+looks stay. A face change was not run (the bench's click did not choose a face).
 
 ### The limit: a look is the whole kit
 
