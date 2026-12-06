@@ -320,3 +320,5 @@ vtable	slot	va	class	base	basis
 0x009ffeb8	0x08	0x0026cff0	survarium::lobby_menu	vostok::input::handler	observed: on_mouse_key_action: a button at the lobby's cursor (this-60h, this-5Ch) to the movie, only in game state 0 or 4
 0x009ffeb8	0x0c	0x0026d090	survarium::lobby_menu	vostok::input::handler	observed: on_mouse_move, the login menu's function: the lobby's cursor by the mouse's counts in fullscreen, no other test; reached only when the camera (priority 10) answered 0
 0x009ffeb8	0x10	0x0021e9a0	survarium::lobby_menu	vostok::input::handler	observed: input_priority, 100
+0x009fe5bc	0x0	0x00208870	survarium::chat_handler	vostok::input::handler	observed: on_keyboard_action, which takes every key (AL 1 on every path)
+0x009fe5bc	0x10	0x002080c0	survarium::chat_handler	vostok::input::handler	observed: input_priority, 5 (mov eax,5 / ret, game_options' and the console's too): before the game world's 7

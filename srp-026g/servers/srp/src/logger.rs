@@ -45,8 +45,10 @@ use log::{Level, LevelFilter, Log, Metadata, Record};
 /// system info (client patch 227, one line a player a match, about 0.6
 /// KB): which hardware and Windows builds players run; `perf` the matches'
 /// performance summaries (client patch 286, opt-in, one line a player a
-/// match, about 0.3 KB).
-const SERVERS: [(&str, u64, u32); 11] = [
+/// match, about 0.3 KB); `timeline` the matches' input timelines (client
+/// patch 316, one line a player a match, about 30 to 60 KB a quarter of an
+/// hour): 256 MB, days of them.
+const SERVERS: [(&str, u64, u32); 12] = [
     ("login", 2 << 20, 4),
     ("lobby", 4 << 20, 16),
     ("match", 8 << 20, 32),
@@ -58,6 +60,7 @@ const SERVERS: [(&str, u64, u32); 11] = [
     ("resources", 4 << 20, 16),
     ("system", 4 << 20, 16),
     ("perf", 4 << 20, 16),
+    ("timeline", 16 << 20, 16),
 ];
 
 /// Where the files are: unset for `logs`, empty or `off` for nowhere.
@@ -246,7 +249,7 @@ fn civil_from_days(days: u64) -> (u64, u64, u64) {
 }
 
 /// Which server's log a record belongs to, decided from its target prefix
-/// (client reports have their own files: `memory`, `modules`, `input`, `resources`, `system`, `perf`).
+/// (client reports have their own files: `memory`, `modules`, `input`, `resources`, `system`, `perf`, `timeline`).
 fn server_for_target(target: &str) -> &'static str {
     if target == "memory" {
         "memory"
@@ -260,6 +263,8 @@ fn server_for_target(target: &str) -> &'static str {
         "system"
     } else if target == "perf" {
         "perf"
+    } else if target == "timeline" {
+        "timeline"
     } else if target.starts_with("login_server") {
         "login"
     } else if target.starts_with("lobby_server") || target.starts_with("messaging") {
@@ -335,7 +340,7 @@ mod tests {
 
     #[test]
     fn client_reports_go_to_their_own_files() {
-        for kind in ["memory", "modules", "input", "resources", "system", "perf"] {
+        for kind in ["memory", "modules", "input", "resources", "system", "perf", "timeline"] {
             assert_eq!(server_for_target(kind), kind);
             assert!(SERVERS.iter().any(|&(server, _, _)| server == kind));
         }
