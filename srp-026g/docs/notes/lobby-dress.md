@@ -114,6 +114,26 @@ player is on it.**
 - A skin is made from a profile of ours alone, alive until its query's end, never a copy of the
   character's.
 
+## Not built
+
+- **The idle's time over a weapon change.** A whole new player starts its idle from nothing, as
+  it always did. Read in the code, not tried: the engine can hand a mixing tree from one
+  animation player to another with a time shift. animation_player::serialize_state (0x395A90)
+  clones the tree (clone_tree 0x392420) with its times moved to a base of 1 000 000 000 ms less
+  the tree's own time (+2Ch); deserialize_state (0x395B50) clones such a tree into the player's
+  own buffer at a given time and makes it the player's tree (+E100h of the animation player, the
+  player's +E850h); resolve_links (0x395690) then binds each node's object and drivers to the
+  holder's (the nodes' +8, +10h, +30h are the old player's weapon's until then). A node's times
+  can be shifted (0x3A6CB0, as the player's own clock change does, 0x3916A3..0x3916D2). What is
+  missing: when two players' trees play the same clips (another weapon has its own item clips),
+  and a game to try it in. It would matter most in the attachments window, where every change
+  makes a player of the same weapon.
+- **A closed helmet over a mask.** The movie's guess does not take the mask off (the server and
+  relocate_item do), so the character may show the mask under the helmet until the answer, as the
+  paper doll does. The shared rule of `lobby-view.md`'s stage 4 ends that.
+- **An item bought into a slot** shows on the character at its answer.
+- Looks made ahead, the keep by bytes, the queue in the exe: `lobby-view.md`, stages 3 and 4.
+
 ## The movie's call
 
 `ExternalInterface.call("srp_shown_kit", kit id, slot, item id, slot, item id, ...)`: the kit's id
