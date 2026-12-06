@@ -61,6 +61,17 @@
     "gameplay/db_static_dictionaries"
    ],
    "table": "items_compatibility",
+   "key": "compatibility_326600220",
+   "value": {
+    "first_item": 220,
+    "second_item": 3266
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
    "key": "compatibility_326700303",
    "value": {
     "first_item": 303,
@@ -98,6 +109,17 @@
    "value": {
     "first_item": 80,
     "second_item": 3271
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_327300126",
+   "value": {
+    "first_item": 126,
+    "second_item": 3273
    }
   },
   {
@@ -413,6 +435,17 @@
     "gameplay/db_static_dictionaries"
    ],
    "table": "items_compatibility",
+   "key": "compatibility_330402270",
+   "value": {
+    "first_item": 2270,
+    "second_item": 3304
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
    "key": "compatibility_330502270",
    "value": {
     "first_item": 2270,
@@ -450,6 +483,17 @@
    "value": {
     "first_item": 110,
     "second_item": 3308
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_330902219",
+   "value": {
+    "first_item": 2219,
+    "second_item": 3309
    }
   },
   {
@@ -655,6 +699,17 @@
     "gameplay/db_static_dictionaries"
    ],
    "table": "items_compatibility",
+   "key": "compatibility_332800012",
+   "value": {
+    "first_item": 12,
+    "second_item": 3328
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
    "key": "compatibility_333000016",
    "value": {
     "first_item": 16,
@@ -758,6 +813,28 @@
    "value": {
     "first_item": 2263,
     "second_item": 3339
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_334000019",
+   "value": {
+    "first_item": 19,
+    "second_item": 3340
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_334100305",
+   "value": {
+    "first_item": 305,
+    "second_item": 3341
    }
   },
   {

@@ -120,18 +120,22 @@ generic ones are shown)".
   camouflage masks skip them (a body that is a camouflage takes none). A surface 0.69d0 draws in its
   forward stage alone has no material of ours and is left out (the A-545 "NY 2018" garland's
   lamp glass; the record's `left_out`).
-- **Only the plain gun's parts, painted** (the owner, 2026-12-06: "we can just not ship those for
-  now"). A paint ships when its body is the plain gun's own parts: every surface of its whole and
-  bare bodies the same triangles as one of the plain body's, within 1 mm. 72 of the 86 are; the 14
-  others (`scripts/weapon-own-camo/held.tsv`, each with why) bring a decoration (A-545 "NY 2018"'s
-  garland, the APS's, MP5's, MSBS's, TOZ-122's, Vityaz "NY 2018"'s, VSK-94's), another model of a
-  part (the AK-74N's two camouflaged magazines, the Glock 17 "Legend"'s 33-round magazine and
-  slide, the TOZ-122 "Leather"'s stock, the VSS "Victory"'s bandages), parts the plain gun has not
-  (the AKMSU "Hot Sun"'s fire selector and charging handle) or lack one it has (the Glock 17 "The
-  Hallowed Night"'s fire selector). Their rows, bodies, table records and names stay; held.tsv makes
-  `make_pack.py` make no item of them. The KS-23M "Catbird" and the Mauser "Black Harvest" ship:
-  their bodies leave out the premium items' bundled parts (above). The AK-74N '82 was one of the
-  first six; it is held with the other AK-74N paint since weapon-own-camo@3.
+- **The plain gun's parts, painted, or with a decoration** (the owner, 2026-12-06: "we can just not
+  ship those for now", then of the decorated ones "those we can bring in"). A paint ships when its
+  body is the plain gun's own parts (every surface of its whole and bare bodies the same triangles
+  as one of the plain body's, within 1 mm) or those and a decoration besides: 79 of the 86, the
+  decorated A-545 "NY 2018" (garland), APS "Halloween 2020", MP5 "Bloodlust" (medallions), MSBS
+  "Summer Heat 2021", TOZ-122 "Hunter", Vityaz "NY 2018" (and its decorated handguard) and VSK-94
+  "Summer Heat 2020" among them. A decoration is the body's geometry alone: the item still sets
+  only the weapon's model and modules record, the weapon's stats are its own. The 7 others
+  (`scripts/weapon-own-camo/held.tsv`, each with why) bring another model of a part (the AK-74N's
+  two camouflaged magazines, the Glock 17 "Legend"'s 33-round magazine and slide, the TOZ-122
+  "Leather"'s stock, the VSS "Victory"'s bandages), parts the plain gun has not (the AKMSU "Hot
+  Sun"'s fire selector and charging handle) or lack one it has (the Glock 17 "The Hallowed Night"'s
+  fire selector). Their rows, bodies, table records and names stay; held.tsv makes `make_pack.py`
+  make no item of them. The KS-23M "Catbird" and the Mauser "Black Harvest" ship: their bodies
+  leave out the premium items' bundled parts (above). The AK-74N '82 was one of the first six; it
+  is held with the other AK-74N paint since weapon-own-camo@3.
 - **The bone fix.** Up to weapon-modules@21 every Vityaz body, the plain one too, hung its magazine
   15 cm ahead of the well: 0.69d0 binds the magazine bone there and its own clips take it back,
   while ours leave it at its bind place. The porter seats such a part from the live bone since #3333

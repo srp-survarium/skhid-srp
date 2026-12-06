@@ -1265,10 +1265,12 @@ items	name	base_cost	premium	like	start	form	retired
 3263	camo_own_uzi_hurricane	1	false				
 3264	camo_own_vityaz_winter	1	false				
 3265	camo_own_vss_forest	1	false				
+3266	camo_own_a545_newyear2018	1	false				
 3267	camo_own_a9_91_newyear2019	1	false				
 3268	camo_own_ak_12_halloween_2020	1	false				
 3269	camo_own_ak_74m_victoryday2020	1	false				
 3271	camo_own_akmn_victoryday2019	1	false				
+3273	camo_own_aps_hallowen_2020	1	false				
 3274	camo_own_ash_12_ny16	1	false				
 3275	camo_own_benelli_m4_newyear2018	1	false				
 3276	camo_own_benelli_m4_patrick20	1	false				
@@ -1297,10 +1299,12 @@ items	name	base_cost	premium	like	start	form	retired
 3301	camo_own_m4a1_newyear2017	1	false				
 3302	camo_own_mauser_camo	1	false				
 3303	camo_own_mosin_nagant_victoryday2019	1	false				
+3304	camo_own_mp5a1_hw2017	1	false				
 3305	camo_own_mp5a1_stpatricksday2018	1	false				
 3306	camo_own_mp7_newyear2019	1	false				
 3307	camo_own_mp7_silencer_special	1	false				
 3308	camo_own_mp_153_halloween2018	1	false				
+3309	camo_own_msbs_carbine_summer21	1	false				
 3310	camo_own_pkp_pecheneg_premium	1	false				
 3311	camo_own_pp2000_summer17	1	false				
 3312	camo_own_ppsh_event_09_05_2017	1	false				
@@ -1319,6 +1323,7 @@ items	name	base_cost	premium	like	start	form	retired
 3325	camo_own_svd_snow_20	1	false				
 3326	camo_own_svu_a_newyear2019	1	false				
 3327	camo_own_svu_a_premium	1	false				
+3328	camo_own_toz_122_hw2017	1	false				
 3330	camo_own_toz_34_victoryday2019	1	false				
 3331	camo_own_ump45_halloween2018	1	false				
 3332	camo_own_ump45_ny16	1	false				
@@ -1329,6 +1334,8 @@ items	name	base_cost	premium	like	start	form	retired
 3337	camo_own_vepr_12_legend_0919	1	false				
 3338	camo_own_vepr_12_newyear2021	1	false				
 3339	camo_own_vhs_2_hw2016	1	false				
+3340	camo_own_vityaz_newyear2018	1	false				
+3341	camo_own_vsk_94_summer_heat_2020	1	false				
 3343	camo_own_vz58_event_0917	1	false				
 3344	camo_own_vz58_summer_league_2019	1	false				
 3345	camo_own_winchester_1894_victoryday2019	1	false				
