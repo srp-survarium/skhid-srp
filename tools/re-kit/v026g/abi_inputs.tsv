@@ -7625,3 +7625,5 @@ va	name	location	role	basis
 0x001fdd70	survarium::swf_input_translator::process_keyboard	entry ESP+20	the time in ms	observed
 0x001fded0	survarium::swf_input_translator::get_bind	EAX	the bind map (an stlport map by key)	observed
 0x001fded0	survarium::swf_input_translator::get_bind	entry ESP+4	the key, a DirectInput code	observed
+0x000181e0	message_processor	EBX (wParam's low word) at 0x1827A	WM_ACTIVATE: WA_ACTIVE or WA_CLICKACTIVE (1, 2) runs the engine's activation (vtable +34h) and ShowCursor(FALSE) until the count is below 0 (0x182C0); WA_INACTIVE the deactivation (+38h, +40h) and ShowCursor(TRUE) until it is 0 or more (0x18310)	observed
+0x000184f0	new_window	WNDCLASSEXA at 0x1AFFF90 (RegisterClassExA 0x18624)	style CS_OWNDC (40h), message_processor, hCursor 0 (0x185BC): the game's window has no class cursor, so over it the system's cursor is none whatever ShowCursor's count	observed

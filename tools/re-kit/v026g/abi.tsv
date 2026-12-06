@@ -3274,3 +3274,5 @@ va	name	source	ret_cleanup	result
 0x003b9230	vostok::input::platform::keyboard::translate_text's keypad move	manual	0	none (the key at [ESI] rewritten in place)
 0x001fdd70	survarium::swf_input_translator::process_keyboard	manual	20	AL: 0 when the key has no bind (or its text was asked for and none came), else 1
 0x001fded0	survarium::swf_input_translator::get_bind	manual	4	EAX: the key's dik_to_swf_bind (+4 Flash's key code, +8 a character bind), 0 none
+0x00283d10	survarium::lobby_camera::on_mouse_key_action	manual	12	AL 0 always
+0x003cf7f0	vostok::render::res_render_output::present	manual	4	with +EFh set: GetFullscreenState, then GetForegroundWindow (0x3CF89A) not the window (+E4h) and the swap chain not in the output's mode clears +EFh and ShowWindow(SW_MINIMIZE) (0x3CF8C5); then the swap chain's Present (vtable +20h) with the sync interval at +E8h
