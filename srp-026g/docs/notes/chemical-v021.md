@@ -181,9 +181,22 @@ two round tanks 30 to 35 m away almost white. **0.21d draws the same picture**, 
   - a program left with 0.26g's fog: with rain's fog colour made 11 times stronger in red in the
     base programs, green in the probe programs and blue in the light programs, the far heap rises
     by 70, 62 and 63: all three passes run 0.21's block and add about a third each.
-- **Leaving 0.21d's picture** would be the owner's choice, not a port fix: the passes that only add
-  light could add no fog colour (the fog would still dim them). Tried as overlays of rain's branch:
-  without the light programs' fog colour the far heap is 82 100 108, without the glow's as well
-  64 85 93. The first is a rule for every see-through lit mesh of the 0.21 maps (glass, cobwebs);
-  the glow's base programs also draw alpha-blended glass and particles, whose fog colour belongs
-  to them, so the second needs a way to tell an added pass from a blended one first.
+- **Leaving 0.21d's picture** would be the owner's choice, not a port fix. Two ways were tried as
+  overlays on the live files (headless, the same cameras), neither shipped:
+  - *Every see-through lit surface* (the light programs of the fog pack add no fog colour, in all
+    eighteen 0.21 scenes): the far heap 82 100 108, a third of the way. It reaches the six other
+    such materials of the 0.21 maps (`vehicle/azlk_glasses`, `vehicle/interior_fwd`,
+    `vehicle/vaz_2106_glass` on Rudnya and School, `decals/decal_spider_web_outdoor` on the Fort
+    and Mamayev Kurgan, `props/light/light_emitters_glass_emissive` on Chemical Plant and the
+    Fort, `props/kitchen/bottle_fwd` on School) and whatever players carry that is drawn by the
+    same programs there (mask and helmet glass, scope lenses, item glass, a mine's line: about
+    sixty native materials). Measured in rain: a UAZ's windows at 25 m 39 46 51 -> 36 43 48, a
+    car's at 12 m and the Fort's cobwebs within the difference of two runs.
+  - *The liquid alone*: its material names program families of its own (`srp_pixel_shader`, exe
+    patch 221) for the glow (`forward_base`) and the probe light (`forward_probe_lighting`), each
+    one program, the fog pack's own for this material with the fog colour 0 in Chemical Plant's
+    three scenes; the light pass keeps its fog colour, so the fog is laid on once. The far heap
+    64 85 93 in rain (83 138 157 -> 72 124 136 by day, whose fog is blue); no other material's
+    files differ. A key names one family a stage, so the two passes of the lighting stage cannot
+    both be named; the light pass's family would need a program a shadow quality, and a mask row
+    added for one was not taken (the game stopped with "cannot find shader").
