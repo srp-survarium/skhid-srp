@@ -2888,3 +2888,5 @@ va	status	ref_021d	name
 0x003147a0	reviewed		survarium::vi_spawn_rule_core::vi_spawn_rule_core [descriptive]
 0x00206380	reviewed		survarium::vi_spawn_rule_cook::create_client_rule [descriptive]
 0x002668a0	reviewed		survarium::gather_victory_items_rule_core::release_containers [descriptive]
+0x00317da0	observed		survarium::timelimit_rule_core::timelimit_rule_core
+0x00317ee0	observed		survarium::timelimit_rule_core::on_match_ready

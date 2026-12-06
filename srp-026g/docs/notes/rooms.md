@@ -262,6 +262,13 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     first after it left) has Start beside Leave; the others read "Waiting for the creator to
     start." Start makes the match at once with whoever can play, 1 v 0 too, on the vote's
     winner then: the 4 cards are there and voted for as in any room, Start ends the vote.
+  - **Started alone, it plays at once** (the owner's of 2026-12-06: "awaiting match in 1vs0
+    should not happen at all if possible"): a match made for one place has no 20 s
+    "Awaiting match start" before play (exe patch 310 and the server's copy of the time
+    rule: `modes_maps.md` §10). In every mode; a match of two places or more, bots
+    included, counts down as before. A member who comes later joins the match in play, as
+    into any match in play: its clock and score go on, there is no second start (to begin
+    together with the countdown, Start with everyone in the room).
   - **Its owner arranges the teams** (the owner's of 2026-10-26: "the owner should be able to
     arrange both teams (even 1 vs 10), there should be a button to move the player into any
     team"): the room shows its members in two columns, Team 1 and Team 2. Its owner has a

@@ -92,8 +92,9 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
     assert_eq!(bench.clients[0].snapshots(), [(0, INITIAL_MS)]);
     assert_eq!(bench.game().generation(0), Some(0));
     assert!(bench.until(500, |bench| bench.clients[0].entered() == [0]));
-    // One player of a roster of one: the countdown starts with it.
-    assert_eq!(bench.game().rule_state(), state::COUNTDOWN);
+    // One player of a roster of one: play begins with its entry, no countdown
+    // (`static_info::Start::AtOnce`).
+    assert!(bench.until(500, |bench| bench.game().rule_state() == state::IN_PROCESS));
     settle(&mut bench);
 
     // Alone, its inputs go nowhere and none is turned down.
@@ -104,7 +105,6 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
     assert!(discards(&bench.clients[0]).is_empty());
     assert!(bench.clients[0].relays_of(0).is_empty());
 
-    // 20 s of countdown, then play.
     bench.run_long(20_000);
     assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
     // Worlds are asked for now and then, and the client's own reports
@@ -115,10 +115,10 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
     assert_eq!(standing.map(|standing| standing.winner), Some(DRAW));
     assert!(bench.results.try_recv().is_err());
 
-    // 900 s of play, then the end: the client is told it left.
-    bench.run_long(895_000);
+    // 900 s of play from its entry, then the end: the client is told it left.
+    bench.run_long(870_000);
     assert!(!bench.clients[0].closed);
-    assert!(bench.until(20_000, |bench| bench.clients[0].closed));
+    assert!(bench.until(30_000, |bench| bench.clients[0].closed));
     let result = bench.results.try_recv().expect("the match's result");
     assert_eq!(result.match_id, bench.match_id);
     assert_eq!(result.end, MatchEnd::TimeLimit);
@@ -130,7 +130,7 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
     assert_eq!(result.trusted_by, 1);
     let played = result.played_ms.expect("play began");
     assert!((900_000..903_500).contains(&played), "{played}");
-    assert!(result.duration_ms > 920_000);
+    assert!(result.duration_ms > 900_000);
     assert!(result.trusted_snapshot_ms.unwrap() + 3_000 > result.duration_ms);
     let player = &result.players[0];
     assert_eq!(
@@ -138,7 +138,7 @@ fn a_solo_match_runs_from_the_connect_to_the_time_limit() {
         (0, session_of(0), 100)
     );
     assert!(player.entered && player.present_at_end && !player.left);
-    assert!(player.time_in_match_ms > 900_000);
+    assert!(player.time_in_match_ms >= 900_000);
     assert!(player.statistics.is_some());
     assert!(bench.results.try_recv().is_err(), "one result a match");
 

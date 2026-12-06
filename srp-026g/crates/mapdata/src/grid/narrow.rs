@@ -1135,11 +1135,15 @@ impl WalkGrid {
     ) -> Vec<super::rim::RimPress> {
         let on = memo.mode() != super::memo::Mode::Off;
         let windows = on.then(|| super::memo::Windows::of_floors(self));
-        let window = |r: &PressReq, cells: i64| windows.as_ref().map_or(super::memo::Window::default(), |w| self.press_site_window(w, world, r.a, r.b, cells));
+        // [memo windows in parallel] The requests' windows, made on the machine's threads (`memo::windows_each`).
+        let windows_of = |rs: &[PressReq], cells: i64| {
+            super::memo::windows_each(windows.as_ref(), rs, |w, r| self.press_site_window(w, world, r.a, r.b, cells))
+        };
         let body_cap = jump::WALK_CAP_MS;
         let reach_m = self.flight_reach_at(body_cap);
         let window_cells = self.rim_window_cells(reach_m);
-        let items: Vec<PressScanItem> = reqs.iter().map(|&req| PressScanItem { req, window: window(&req, window_cells) }).collect();
+        let items: Vec<PressScanItem> =
+            reqs.iter().zip(windows_of(reqs, window_cells)).map(|(&req, window)| PressScanItem { req, window }).collect();
         let ctx = PressScanCtx { body_cap, reach_m, window_cells, grid: self, world, s };
         let site = super::memo::Site { id: "press.scan", source: crate::source::site("press.scan") };
         let scans = memo.run(site, self, &ctx, &items, press_scan_key, press_scan_job);
@@ -1160,9 +1164,11 @@ impl WalkGrid {
         let fast_reach_m = self.flight_reach_m();
         let fast_cells = self.rim_window_cells(fast_reach_m);
         let with_fast: Vec<usize> = (0..reqs.len()).filter(|&i| !scans[i].scan.fast.is_empty()).collect();
+        let fast_reqs: Vec<PressReq> = with_fast.iter().map(|&i| reqs[i]).collect();
         let fast_items: Vec<PressFastItem> = with_fast
             .iter()
-            .map(|&i| PressFastItem { req: reqs[i], reqs: scans[i].scan.fast.clone(), window: window(&reqs[i], fast_cells) })
+            .zip(windows_of(&fast_reqs, fast_cells))
+            .map(|(&i, window)| PressFastItem { req: reqs[i], reqs: scans[i].scan.fast.clone(), window })
             .collect();
         let fast_ctx = PressFastCtx { kits, reach_m: fast_reach_m, window_cells: fast_cells, grid: self, world, s };
         let fast_site = super::memo::Site { id: "press.fast", source: crate::source::site("press.fast") };
@@ -1411,16 +1417,21 @@ impl WalkGrid {
         let body_cap = jump::WALK_CAP_MS;
         let reach_m = self.flight_reach_at(body_cap);
         let window_cells = self.rim_window_cells(reach_m);
-        let (at, items): (Vec<usize>, Vec<WindowLeadsItem>) = off
+        let (at, mut items): (Vec<usize>, Vec<WindowLeadsItem>) = off
             .iter()
             .enumerate()
             .filter_map(|(i, l)| {
                 let (kind, lead) = Self::press_kind(l.press)?;
                 let mask = l.share.mask().filter(|m| m.lands(0))?;
-                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| self.press_site_window(w, world, l.from, l.to, window_cells));
+                let window = super::memo::Window::default();
                 Some((i, WindowLeadsItem { link: WindowLeadsLink::of(self, l, kind, lead), bits: mask.bits() & WINDOW_LEAD_BITS, window }))
             })
             .unzip();
+        // [memo windows in parallel] The links' windows, made on the machine's threads.
+        let wins = super::memo::windows_each(windows.as_ref(), &at, |w, &i| self.press_site_window(w, world, off[i].from, off[i].to, window_cells));
+        for (item, window) in items.iter_mut().zip(wins) {
+            item.window = window;
+        }
         let ctx = WindowLeadsCtx { body_cap, reach_m, window_cells, grid: self, world, s };
         let site = super::memo::Site { id: "window.leads", source: crate::source::site("window.leads") };
         let got = memo.run(site, self, &ctx, &items, window_leads_key, window_leads_job);

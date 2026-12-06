@@ -164,14 +164,22 @@ impl LineBuffer {
         &self.vertices[..self.lines]
     }
 
-    fn triangle_vertices(&self) -> &[LineVertex] {
+    pub fn triangle_vertices(&self) -> &[LineVertex] {
         &self.vertices[self.vertices.len() - self.filled..]
     }
 
-    /// The ends of the lines from the `first`th on moved by `line`.
-    pub fn move_lines_from(&mut self, first: usize, line: impl Fn([f32; 3]) -> [f32; 3]) {
-        let from = (2 * first).min(self.lines);
-        self.vertices[from..self.lines].iter_mut().for_each(|v| v.at = line(v.at));
+    /// Where the buffer stands now, for [`LineBuffer::move_since`].
+    pub fn mark(&self) -> Mark {
+        Mark { lines: self.lines, filled: self.filled }
+    }
+
+    /// The line ends and triangle corners pushed since `mark` moved by `point`.
+    pub fn move_since(&mut self, mark: Mark, point: impl Fn([f32; 3]) -> [f32; 3]) {
+        let len = self.vertices.len();
+        let lines = mark.lines.min(self.lines)..self.lines;
+        let filled = len - self.filled..len - mark.filled.min(self.filled);
+        self.vertices[lines].iter_mut().for_each(|v| v.at = point(v.at));
+        self.vertices[filled].iter_mut().for_each(|v| v.at = point(v.at));
     }
 
     /// Each line's ends moved by `line`, each triangle's corners by `fill`.
@@ -190,6 +198,13 @@ impl LineBuffer {
     fn triangle_chunks(&self) -> impl Iterator<Item = (&[LineVertex], &[u16])> {
         self.triangle_vertices().chunks(TRIANGLE_CHUNK).map(|chunk| (chunk, &self.fill_indices[..2 * chunk.len()]))
     }
+}
+
+/// How many line and triangle vertices a buffer held (LineBuffer::mark).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mark {
+    lines: usize,
+    filled: usize,
 }
 
 /// 0..CHUNK; and each triangle i as (3i, 3i+1, 3i+2) then (3i, 3i+2, 3i+1).

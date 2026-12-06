@@ -244,10 +244,10 @@ pub mod query_bound {
     }
 
     /// [builder cuts] `job`, and the box that its queries of the world `world` covered (none: it queried none). A kept answer
-    /// (`motion::flights`' run-ups and climbs, kept on the thread and given again to later jobs) keeps the box and gives it to
-    /// [`replay`] on every hit, so a job that takes the answer from the table is marked out of its box ([`within`]) exactly as
-    /// one that works it out: a box holds a union of boxes if and only if it holds each. One worked out inside another adds its
-    /// queries (and its replays) to the outer one's box too.
+    /// (`motion::flights`' run-ups and climbs, `grid::rim`'s rests, kept on the thread and given again to later jobs) keeps the
+    /// box and gives it to [`replay`] on every hit, so a job that takes the answer from the table is marked out of its box
+    /// ([`within`]) exactly as one that works it out: a box holds a union of boxes if and only if it holds each. One worked out
+    /// inside another adds its queries (and its replays) to the outer one's box too.
     pub fn recorded<R>(world: u64, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
         let depth = std::thread::LocalKey::<Cell<usize>>::get(&SEEN_OPEN);
         assert!(depth < SEEN_DEPTH, "query_bound::recorded nested deeper than {SEEN_DEPTH}");
