@@ -2675,7 +2675,8 @@ mod tests {
     }
 
     /// [memo floor] A re-anchored take-off's flights through the press sites (a request landing as [`WalkGrid::rim_lands_on`]) are
-    /// [`WalkGrid::best_press`]'s at the gap leads, memo off, written and used, with no floor linked and with the top linked.
+    /// [`WalkGrid::best_press`]'s at the gap leads, memo off, written and used, with no floor linked and with the top linked; the
+    /// linked request takes none of the unlinked one's stored results (the linked floors are in the press sites' keys).
     #[test]
     fn a_reanchored_takeoff_through_the_press_sites_is_best_press() {
         use crate::grid::memo::{Memo, Mode};
@@ -2709,6 +2710,14 @@ mod tests {
                 ground: grid.fall_ground(),
                 lands: super::super::narrow::PressLands::RimLanding { linked: linked.clone().into() },
             };
+            if !linked.is_empty() {
+                // The store holds only the unlinked request's results: the linked floors are in the key, so none is taken.
+                let mut memo = Memo::new(Mode::Use, dir.clone(), 31);
+                let got = grid.best_presses_memo(&world, &s, std::slice::from_ref(&req), &mut memo);
+                assert_eq!(format!("{:?}", got[0]), format!("{own:?}"), "linked {linked:?}, use over the unlinked store");
+                assert!(memo.stats.iter().any(|st| st.items > 0), "{:?}", memo.stats);
+                assert!(memo.stats.iter().all(|st| st.hits == 0 && st.misses == st.items), "linked in the key: {:?}", memo.stats);
+            }
             for (mode, what) in [(Mode::Off, "off"), (Mode::WriteOnly, "write-only"), (Mode::Use, "use")] {
                 let mut memo = if mode == Mode::Off { Memo::off() } else { Memo::new(mode, dir.clone(), 31) };
                 let got = grid.best_presses_memo(&world, &s, std::slice::from_ref(&req), &mut memo);
