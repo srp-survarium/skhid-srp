@@ -105,6 +105,11 @@ generic ones are shown)".
   holds already: the AK-74N '82, MP-27M "Spring", Kiparis "Flecktarn", Uzi "Hurricane", Vityaz
   "Winter" and VSS "Forest". A paint 0.69d0 has and the players' files lack needs its body and its
   record in the modules table first (resource-porter's `port-modules`).
+- **Vityaz "Winter" needs #3333** (weapon-modules@22): up to @21 every Vityaz body, the plain one
+  as well, hangs its magazine 15 cm ahead of the well, under the handguard. 0.69d0 binds the
+  magazine bone there and its own clips take it back, while ours leave it at its bind place. The
+  porter now seats such a part from the live bone (resource-porter fix/remodel-bone-rebind). The
+  other five paints are unchanged by it.
 
 ## Decals on shared material pixels
 
