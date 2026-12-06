@@ -901,6 +901,10 @@ pub(super) fn walked_bridge(l: OffLink) -> OffLink {
 ///
 /// [incremental grids] Called on a thread whose build's clock runs ([`super::timing`]), the call is recorded there by its place in
 /// the source (`#[track_caller]`): its items, its jobs' summed and longest seconds, its wall seconds.
+///
+/// [maps in parallel] With a budget for the process ([`super::budget`], a pre-build of several maps at a time) a worker runs each
+/// block in one of the budget's places: the builds share the machine's threads, and no result changes (each is at its item's
+/// place whatever thread ran it, and whenever).
 #[track_caller]
 pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let site = std::panic::Location::caller();
@@ -909,10 +913,13 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
     // [builder profile] The call's number and its jobs' counts, rows and nanoseconds (`SRP_GRID_PROFILE`; reads clocks only).
     let profiled = super::profile::on();
     let call = if profiled { super::profile::next_call() } else { u64::MAX };
-    let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).min(16);
+    // [maps in parallel] The machine's threads, 16 at most; under a process's budget, its places ([`super::budget`]).
+    let threads = super::budget::threads();
     let block = items.len().div_ceil(threads * PARALLEL_BLOCKS).max(1);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let workers_used = threads.min(items.len().div_ceil(block));
+    // [maps in parallel] A job's own call: its thread's place in the budget is its workers' until they end.
+    let _lent = super::budget::lend();
     let done: Vec<WorkerDone<R>> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..workers_used)
             .map(|_| {
@@ -923,6 +930,8 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
                         let _ = super::profile::take();
                     }
                     loop {
+                        // [maps in parallel] A block runs in one of the budget's places (none to wait for without a budget).
+                        let _place = super::budget::running();
                         let first = next.fetch_add(block, std::sync::atomic::Ordering::Relaxed);
                         if first >= items.len() {
                             let counts = if profiled {

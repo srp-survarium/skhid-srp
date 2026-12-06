@@ -517,6 +517,13 @@ impl Maps {
         super::hazards::Marking::of(&Tuning::default().hazard)
     }
 
+    /// [maps in parallel] The bytes of `project`'s map file (0 with none): how long its build takes beside the others'
+    /// ([`prebuild_at_once`] starts the largest first).
+    pub fn map_file_bytes(&self, project: &str) -> u64 {
+        let path = self.dir.as_ref().map(|dir| dir.join(mapdata::format::file_name(project)));
+        path.and_then(|path| path.metadata().ok()).map_or(0, |file| file.len())
+    }
+
     /// Starts building `project`'s map (`level_01/day_4`) unless it is
     /// built, being built or known to be absent.
     pub fn request(&self, project: &str) {
@@ -1649,6 +1656,144 @@ pub fn relabel_checked(maps: &[RelabelMap], from: &Path, into: &Path, store: &Ma
     Ok(done.into_iter().zip(digests).map(|(files, digests)| Relabelled { files, digests }).collect())
 }
 
+/// [maps in parallel] [`prebuild`] with up to `at_once` maps built at a time (1: [`prebuild`] itself, one store for every map).
+///
+/// Each map is built by a store of its own (`store` again: the same keys, the same built folder), so no build waits for
+/// another's turn; projects that share a built file (one geometry: the same grid or sight tree) stay one group on one store,
+/// built one after another, so the second shares or reads the file and two builds never write one name. The groups start
+/// largest map file first (the longest builds, so the pre-build does not end on one long build alone), `at_once` at a time; a
+/// group's store, and its map, is dropped when its group is done. Then the read-back as [`prebuild`]'s, a new store a group, the
+/// same way. The answer is in `projects`' order; on a failure no further group starts, and the first failed project in that order
+/// is the Err.
+///
+/// What is built does not change: a map's files are a function of its map file, the game data and the tuning, whatever runs
+/// beside its build. The builds' job threads share the process's budget when the caller has set one
+/// ([`mapdata::grid::budget`]); without one each build runs its jobs on the machine's threads as if alone.
+pub fn prebuild_at_once(
+    store: impl Fn() -> Arc<Maps>,
+    projects: &[String],
+    limit: std::time::Duration,
+    at_once: usize,
+) -> Result<Vec<Prebuilt>, String> {
+    if at_once <= 1 || projects.len() <= 1 {
+        return prebuild(store, projects, limit);
+    }
+    let digests = |base: &TacticsBase| [base.world.grid.digest(), base.world.sight.digest(), base.digest()];
+    // The groups: projects joined by a shared file name, each group's projects in `projects`' order, the largest group first.
+    let probe = store();
+    let mut names = Vec::with_capacity(projects.len());
+    for project in projects {
+        names.push(probe.built_file_names(project).map_err(|why| format!("{project}: {why}"))?);
+    }
+    let bytes: Vec<u64> = projects.iter().map(|project| probe.map_file_bytes(project)).collect();
+    drop(probe);
+    let mut groups = groups_by_shared_name(&names);
+    groups.sort_by_key(|group| (std::cmp::Reverse(group.iter().map(|&i| bytes[i]).sum::<u64>()), group[0]));
+    let built = each_group(&store, &groups, projects.len(), at_once, |maps, at| {
+        let project = &projects[at];
+        let started = Instant::now();
+        let base = ready(maps, project, limit)?;
+        let made = maps.made(project).ok_or_else(|| format!("{project}: ready with no build"))?;
+        let memo = maps.memo_run(project);
+        Ok(Prebuilt { project: project.clone(), made, seconds: started.elapsed().as_secs_f32(), digests: digests(&base), memo })
+    })?;
+    each_group(&store, &groups, projects.len(), at_once, |maps, at| {
+        let map = &built[at];
+        let base = ready(maps, &map.project, limit)?;
+        let made = maps.made(&map.project).ok_or_else(|| format!("{}: ready with no build", map.project))?;
+        if !made.none_built() {
+            return Err(format!("{}: a restart built it again ({made:?}): its files are not where the server looks", map.project));
+        }
+        if digests(&base) != map.digests {
+            return Err(format!("{}: read back otherwise than built ({:?} vs {:?})", map.project, digests(&base), map.digests));
+        }
+        Ok(())
+    })?;
+    Ok(built)
+}
+
+/// [maps in parallel] The indices of `names` (each project's built file names) in groups: two projects with a file name in
+/// common are in one group, and so are projects joined through a third. Each group's indices rise; the groups are in the order
+/// of their first index.
+fn groups_by_shared_name(names: &[[String; 3]]) -> Vec<Vec<usize>> {
+    let mut group_of: Vec<usize> = (0..names.len()).collect();
+    let mut first_with: HashMap<&str, usize> = HashMap::new();
+    for (at, files) in names.iter().enumerate() {
+        for file in files {
+            let other = *first_with.entry(file.as_str()).or_insert(at);
+            // Joined: every project of the later group moves to the earlier one.
+            let (keep, moved) = (group_of[at].min(group_of[other]), group_of[at].max(group_of[other]));
+            if keep != moved {
+                for group in group_of.iter_mut().filter(|group| **group == moved) {
+                    *group = keep;
+                }
+            }
+        }
+    }
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    for first in 0..names.len() {
+        let members: Vec<usize> = (0..names.len()).filter(|&at| group_of[at] == first).collect();
+        if !members.is_empty() {
+            groups.push(members);
+        }
+    }
+    groups
+}
+
+/// [maps in parallel] `job` for every project of every group (`groups`: indices under `count`), each group on a store of its
+/// own from `store` and on one thread, its projects in order; `at_once` groups at a time, in `groups`' order. The answers by
+/// project index. After a failure no further group starts and a group's later projects are left; the Err is the failed
+/// project's of the lowest index.
+fn each_group<T: Send>(
+    store: &impl Fn() -> Arc<Maps>,
+    groups: &[Vec<usize>],
+    count: usize,
+    at_once: usize,
+    job: impl Fn(&Maps, usize) -> Result<T, String> + Sync,
+) -> Result<Vec<T>, String> {
+    // A store a group, made here (the caller's thread); each is taken by the thread that runs its group and dropped with it.
+    let stores: Vec<Mutex<Option<Arc<Maps>>>> = groups.iter().map(|_| Mutex::new(Some(store()))).collect();
+    let answers: Mutex<Vec<Option<Result<T, String>>>> = Mutex::new((0..count).map(|_| None).collect());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let failed = std::sync::atomic::AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..at_once.min(groups.len()) {
+            scope.spawn(|| {
+                loop {
+                    let group = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if group >= groups.len() || failed.load(std::sync::atomic::Ordering::Relaxed) {
+                        break;
+                    }
+                    let Some(maps) = stores[group].lock().unwrap_or_else(|p| p.into_inner()).take() else { continue };
+                    for &at in &groups[group] {
+                        let answer = job(&maps, at);
+                        let stop = answer.is_err();
+                        answers.lock().unwrap_or_else(|p| p.into_inner())[at] = Some(answer);
+                        if stop {
+                            failed.store(true, std::sync::atomic::Ordering::Relaxed);
+                            break;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let answers = answers.into_inner().unwrap_or_else(|p| p.into_inner());
+    let mut out = Vec::with_capacity(count);
+    let mut left = None;
+    for (at, answer) in answers.into_iter().enumerate() {
+        match answer {
+            Some(Ok(value)) => out.push(value),
+            Some(Err(why)) => return Err(why),
+            None => left = left.or(Some(at)),
+        }
+    }
+    match left {
+        None => Ok(out),
+        Some(at) => Err(format!("project {at} of {count} was not reached and no project failed")),
+    }
+}
+
 /// Bytes a built world holds: the grid, the sight tree and what is left of
 /// the map's meshes (the objectives are a few kB).
 pub fn world_bytes(world: &World) -> usize {
@@ -1953,6 +2098,75 @@ pub(crate) mod tests {
             };
             assert!(fine, "{name} written over");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [maps in parallel] Projects are grouped by a shared built file, also through a third project.
+    #[test]
+    fn projects_that_share_a_built_file_are_one_group() {
+        let names = |rows: &[[&str; 3]]| rows.iter().map(|row| row.map(str::to_owned)).collect::<Vec<_>>();
+        let apart = names(&[["g1", "s1", "t1"], ["g2", "s2", "t2"], ["g3", "s3", "t3"]]);
+        assert_eq!(groups_by_shared_name(&apart), vec![vec![0], vec![1], vec![2]]);
+        // 0 and 2 share a sight tree; 1 and 3 a grid; 4 joins 3 by its sight tree, so 1, 3 and 4 are one group.
+        let shared = names(&[["g1", "s1", "t1"], ["g2", "s2", "t2"], ["g3", "s1", "t3"], ["g2", "s4", "t4"], ["g5", "s4", "t5"], ["g6", "s6", "t6"]]);
+        assert_eq!(groups_by_shared_name(&shared), vec![vec![0, 2], vec![1, 3, 4], vec![5]]);
+        // A later project joins two groups made before it.
+        let joined = names(&[["g1", "s1", "t1"], ["g2", "s2", "t2"], ["g1", "s2", "t3"]]);
+        assert_eq!(groups_by_shared_name(&joined), vec![vec![0, 1, 2]]);
+    }
+
+    /// [maps in parallel] Maps pre-built three at a time are the maps pre-built one at a time: the same files, byte for byte,
+    /// the same digests, in the projects' order; two projects of one geometry (one grid and sight tree) are built on one store,
+    /// the second sharing them; and a project with no map file fails the pre-build by its name.
+    #[test]
+    fn maps_prebuilt_at_once_are_the_maps_prebuilt_one_by_one() {
+        let dir = temp_dir("prebuilt-at-once");
+        let projects: Vec<String> = ["tiny_a/day_4", "tiny_b/day_4", "tiny_c/day_4", "tiny_a/day_2", "tiny_d/day_4"].map(str::to_owned).to_vec();
+        for project in &projects {
+            // Each level its own geometry (a floor of its own size); tiny_a's two weathers the same.
+            let mut map = tiny_map(project);
+            let grow = match project.split('/').next().unwrap() {
+                "tiny_a" => 0.0,
+                "tiny_b" => 1.0,
+                "tiny_c" => 2.0,
+                _ => 3.0,
+            };
+            for library in &mut map.libraries {
+                for v in &mut library.vertices {
+                    v.x *= 1.0 + 0.125 * grow;
+                }
+            }
+            map.write(&dir.join(mapdata::format::file_name(project))).unwrap();
+        }
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let files = |built: &Path| {
+            let mut files: Vec<(String, Vec<u8>)> = std::fs::read_dir(built)
+                .unwrap()
+                .map(|entry| entry.unwrap())
+                .map(|entry| (entry.file_name().into_string().unwrap(), std::fs::read(entry.path()).unwrap()))
+                .collect();
+            files.sort();
+            files
+        };
+        let (one, three) = (dir.join("built-one"), dir.join("built-three"));
+        let store_one = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(one.clone()), &tuning, AtLoad::Build);
+        let store_three = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(three.clone()), &tuning, AtLoad::Build);
+        let by_one = prebuild(store_one, &projects, Duration::from_secs(120)).unwrap();
+        let at_once = prebuild_at_once(store_three, &projects, Duration::from_secs(120), 3).unwrap();
+        assert_eq!(by_one.len(), projects.len());
+        for (a, b) in by_one.iter().zip(&at_once) {
+            assert_eq!((&a.project, a.digests), (&b.project, b.digests));
+        }
+        let (files_one, files_three) = (files(&one), files(&three));
+        assert!(files_one.len() >= 3 * 4, "{} files", files_one.len());
+        assert_eq!(files_one.iter().map(|(name, _)| name).collect::<Vec<_>>(), files_three.iter().map(|(name, _)| name).collect::<Vec<_>>());
+        assert!(files_one == files_three, "the files differ");
+        // A project with no map file: the pre-build fails by its name.
+        let missing: Vec<String> = projects.iter().cloned().chain(["none/day_4".to_owned()]).collect();
+        let four = dir.join("built-missing");
+        let store_missing = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(four.clone()), &tuning, AtLoad::Build);
+        let why = prebuild_at_once(store_missing, &missing, Duration::from_secs(120), 3).unwrap_err();
+        assert!(why.contains("none/day_4"), "{why}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
