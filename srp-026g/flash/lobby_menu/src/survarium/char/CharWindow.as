@@ -1,12 +1,19 @@
 package survarium.char
 {
+   import flash.display.Bitmap;
+   import flash.display.DisplayObject;
+   import flash.display.Graphics;
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
+   import flash.geom.Rectangle;
    import flash.text.TextField;
+   import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormat;
    import flash.utils.Dictionary;
+   import flash.utils.getDefinitionByName;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.ButtonBar;
    import scaleform.clik.controls.StatusIndicator;
@@ -14,14 +21,18 @@ package survarium.char
    import scaleform.clik.data.DataProvider;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.IndexEvent;
+   import scaleform.gfx.MouseEventEx;
    import survarium.Util;
    import survarium.constants.Events;
    import survarium.constants.MoneyType;
+   import survarium.controls.Transient;
    import survarium.controls.UIWindow;
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
    import survarium.interfaces.ISkillRenderer;
    import survarium.constants.PropertyDirection;
+   import survarium.rooms.RoomsLook;
+   import tab_panel.png;
    
    public class CharWindow extends UIWindow
    {
@@ -126,6 +137,51 @@ package survarium.char
       // shown until the pointer leaves that skill; null while none is shown.
       private var _refusal:Object = null;
 
+      // The skill builds' row (skill-loadouts.md): an additional row under the points to spend, five
+      // buttons of the branch tabs' own kind (SkillBranchTabCh, its states and its glow), on their
+      // grid, each showing the icon that names its build (the player's pick, else its most-ranked
+      // skill's) and its number in the corner; its points in the tip. The active loadout's build is
+      // the selected one. A click shows that build at once (SkillBuilds, the presets list's ranks) and
+      // asks srp; its answer settles it. A right click, or a click on the selected one, opens the
+      // picker of the tree's icons. The tree and the column beside it make room for the row. Under it,
+      // the branch tabs' own pane (the window's art, tab_panel.png: a dark plate with its border), as
+      // the window places it under them: 7 px left of the buttons, 4 px above.
+      private static const BUILD_ROW_Y:Number = 140;
+
+      private static const PANE_X:Number = -7;
+
+      private static const PANE_Y:Number = -4;
+
+      private static const BUILD_ROW_GAP:Number = 6;
+
+      // An icon's height in a build's button, and in the picker's cells.
+      private static const BUILD_ICON:Number = 42;
+
+      private static const PICK_CELL:Number = 42;
+
+      private static const PICK_PAD:Number = 10;
+
+      // A skill renderer's art: above its origin, and its height (the tree's rows are drawn from it).
+      private static const RENDERER_TOP:Number = 12;
+
+      private static const RENDERER_H:Number = 128;
+
+      public var buildBar:Sprite;
+
+      private var _buildButtons:Array = [];
+
+      // Each button's icon and number, over it.
+      private var _buildFaces:Array = [];
+
+      private var _buildGlow:MovieClip;
+
+      private var _treeY:Number = 180;
+
+      private var _stepV:Number = 135;
+
+      // The icon picker open for a build: {view, build}; null while none is.
+      private var _picker:Object = null;
+
       public function CharWindow()
       {
          super();
@@ -216,6 +272,7 @@ package survarium.char
             icon:5
          }]);
          addChild(this._skillContainer);
+         this.makeBuildBar();
       }
       
       private function onLocal(value:String) : void
@@ -223,6 +280,423 @@ package survarium.char
          this.btn_reroll.data = {name:value};
          this.btn_set.label = LocalizationData.getName("confirm").toUpperCase();
          this.btn_cancel.label = LocalizationData.getName("cancel").toUpperCase();
+         this.drawBuildTabs();
+      }
+
+      private function makeBuildBar() : void
+      {
+         var Tab:Class = getDefinitionByName("SkillBranchTabCh") as Class;
+         var w:Number = this.skillsTabPage.buttonWidth;
+         this.buildBar = new Sprite();
+         this.buildBar.x = this.skillsTabPage.x;
+         var pane:Bitmap = new Bitmap(new tab_panel.png());
+         pane.name = "buildPane";
+         pane.x = this.skillsTabPage.x + PANE_X;
+         pane.y = BUILD_ROW_Y + PANE_Y;
+         addChild(pane);
+         this.buildBar.y = BUILD_ROW_Y;
+         for(var i:int = 0; i < SkillBuilds.COUNT; i++)
+         {
+            var button:Button = new Tab() as Button;
+            button.name = String(i);
+            button.x = i * w;
+            button.width = w;
+            button.data = {
+               "name":"",
+               "icon":1
+            };
+            button.addEventListener(MouseEvent.CLICK,this.onBuildClick);
+            this.buildBar.addChild(button);
+            this._buildButtons.push(button);
+         }
+         // Over the buttons, not in them: a button is stretched to its width, its children with it.
+         for(i = 0; i < SkillBuilds.COUNT; i++)
+         {
+            var face:Sprite = new Sprite();
+            face.name = "buildFace" + i;
+            face.x = i * w;
+            face.mouseEnabled = false;
+            face.mouseChildren = false;
+            this.buildBar.addChild(face);
+            this._buildFaces.push(face);
+         }
+         addChild(this.buildBar);
+         var Glow:Class = getDefinitionByName("SelectedTabGlow") as Class;
+         this._buildGlow = new Glow() as MovieClip;
+         this._buildGlow.mouseEnabled = false;
+         this._buildGlow.mouseChildren = false;
+         addChild(this._buildGlow);
+         this.makeRoomForBuilds(BUILD_ROW_Y + this.skillsTabPage.height + BUILD_ROW_GAP);
+         SkillBuilds.changed = this.onBuildsChanged;
+         this.drawBuildTabs();
+      }
+
+      // What sits under the points from `top` down: the tree's rows (their step made to fit above the
+      // buttons' band) and the column on the right (the reset button, the branch's progress and its
+      // track: moved down, the track as long as from there to where it ended).
+      private function makeRoomForBuilds(top:Number) : void
+      {
+         var floor:Number = this.btn_set.getBounds(this).y - BUILD_ROW_GAP;
+         this._treeY = top + RENDERER_TOP;
+         this._stepV = Math.min(135,Math.floor((floor - top - RENDERER_H) / 4));
+         this.btn_reroll.y += top - this.btn_reroll.getBounds(this).y;
+         for(var i:int = 0; i < numChildren; i++)
+         {
+            var child:DisplayObject = getChildAt(i);
+            var at:Rectangle = child.getBounds(this);
+            // the progress and its track: the tall pieces at the window's right edge
+            if(at.x > this.btn_reroll.getBounds(this).right && at.height > (floor - top) / 2)
+            {
+               child.scaleY *= (at.bottom - top) / at.height;
+               child.y += top - child.getBounds(this).y;
+            }
+         }
+      }
+
+      private function buildText(size:int, color:uint) : TextField
+      {
+         var format:TextFormat = this.point_available.getTextFormat();
+         var field:TextField = new TextField();
+         field.defaultTextFormat = new TextFormat(format.font,size,color,format.bold);
+         field.embedFonts = this.point_available.embedFonts;
+         field.selectable = false;
+         field.mouseEnabled = false;
+         field.multiline = false;
+         field.wordWrap = false;
+         field.autoSize = TextFieldAutoSize.LEFT;
+         return field;
+      }
+
+      // The buttons as the builds now are: each one's icon and number, the shown one selected with
+      // the branch tabs' glow, the tips.
+      private function drawBuildTabs() : void
+      {
+         if(this.buildBar == null)
+         {
+            return;
+         }
+         var shown:int = SkillBuilds.shown();
+         var w:Number = this.skillsTabPage.buttonWidth;
+         var h:Number = this.skillsTabPage.height;
+         for(var i:int = 0; i < this._buildButtons.length; i++)
+         {
+            var button:Button = this._buildButtons[i];
+            button.enabled = SkillBuilds.known;
+            button.selected = SkillBuilds.known && i == shown;
+            // the branch's icon of the tab's own art gives way to the build's
+            if(button.hasOwnProperty("icon") && button["icon"] != null)
+            {
+               button["icon"].visible = false;
+            }
+            var face:Sprite = this._buildFaces[i];
+            while(face.numChildren > 0)
+            {
+               face.removeChildAt(0);
+            }
+            var lit:Boolean = button.selected;
+            var icon:DisplayObject = SkillBuilds.buildIcon(i,BUILD_ICON);
+            var number:TextField;
+            if(icon != null)
+            {
+               icon.x = w / 2;
+               icon.y = h / 2;
+               icon.alpha = lit ? 1 : 0.7;
+               face.addChild(icon);
+               number = this.buildText(14,lit ? 16777215 : RoomsLook.GREY);
+               number.text = String(i + 1);
+               number.x = 8;
+               number.y = 4;
+            }
+            else
+            {
+               number = this.buildText(22,lit ? 16777215 : RoomsLook.GREY);
+               number.text = String(i + 1);
+               number.x = Math.round((w - number.width) / 2);
+               number.y = Math.round((h - number.height) / 2);
+            }
+            face.addChild(number);
+            var spent:int = SkillBuilds.spent(i);
+            button.data.name = LocalizationData.getName("st_srp_skill_build_tip").split("%1$s").join(String(i + 1)).split("%2$s").join(String(spent));
+         }
+         var at:Button = this._buildButtons[shown];
+         this._buildGlow.visible = SkillBuilds.known;
+         this._buildGlow.width = 214;
+         this._buildGlow.x = this.buildBar.x + at.x - 50;
+         this._buildGlow.y = this.buildBar.y - (this.skillsTabPage.y - this.selectedTabGlow.y);
+      }
+
+      // A build's button: a left click chooses it, or opens its icons on the build shown; a right
+      // click opens its icons.
+      private function onBuildClick(e:MouseEvent) : void
+      {
+         var build:int = int(DisplayObject(e.currentTarget).name);
+         var ex:MouseEventEx = e as MouseEventEx;
+         var right:Boolean = ex != null && ex.buttonIdx == MouseEventEx.RIGHT_BUTTON;
+         if(!SkillBuilds.known)
+         {
+            return;
+         }
+         if(right || build == SkillBuilds.shown())
+         {
+            this.openPicker(build);
+            return;
+         }
+         this.chooseBuild(build);
+      }
+
+      // The tree's icons, a row a branch, under the builds' row: a click names the build by it (the
+      // pick again: none, its most-ranked skill's). A transient (Transient): a press outside or Esc
+      // closes it.
+      public function openPicker(build:int) : void
+      {
+         this.closePicker();
+         var rows:Array = [];
+         for(var id:String in this._skillsPropDict)
+         {
+            var prop:Object = this._skillsPropDict[id];
+            var branch:int = prop.branch == undefined ? int(int(id) / 100) - 1 : int(prop.branch);
+            if(branch < 0)
+            {
+               continue;
+            }
+            while(rows.length <= branch)
+            {
+               rows.push([]);
+            }
+            rows[branch].push(int(id));
+         }
+         var view:Sprite = new Sprite();
+         // As many to a line as the builds' row is wide; a branch starts a line, a long one wraps.
+         var columns:int = Math.floor((SkillBuilds.COUNT * this.skillsTabPage.buttonWidth - 2 * PICK_PAD) / PICK_CELL);
+         var widest:int = 0;
+         var r:int;
+         for(r = 0; r < rows.length; r++)
+         {
+            rows[r].sort(this.treeOrder);
+            widest = Math.max(widest,Math.min(columns,rows[r].length));
+         }
+         var picked:int = SkillBuilds.icon(build);
+         var used:int = 0;
+         var c:int;
+         for(r = 0; r < rows.length; r++)
+         {
+            if(rows[r].length == 0)
+            {
+               continue;
+            }
+            c = 0;
+            for each(var skill:int in rows[r])
+            {
+               if(c == columns)
+               {
+                  c = 0;
+                  used++;
+               }
+               var icon:DisplayObject = SkillBuilds.skillIcon(skill,BUILD_ICON - 6);
+               if(icon == null)
+               {
+                  continue;
+               }
+               var cell:Sprite = new Sprite();
+               cell.name = String(skill);
+               cell.buttonMode = true;
+               cell.mouseChildren = false;
+               cell.x = PICK_PAD + c * PICK_CELL;
+               cell.y = PICK_PAD + used * PICK_CELL;
+               icon.x = icon.y = PICK_CELL / 2;
+               cell.addChild(icon);
+               this.drawPickCell(cell,skill == picked,false);
+               cell.addEventListener(MouseEvent.ROLL_OVER,this.onPickOver);
+               cell.addEventListener(MouseEvent.ROLL_OUT,this.onPickOut);
+               cell.addEventListener(MouseEvent.CLICK,this.onPick);
+               view.addChild(cell);
+               c++;
+            }
+            used++;
+         }
+         var g:Graphics = view.graphics;
+         var vw:Number = PICK_PAD * 2 + widest * PICK_CELL;
+         var vh:Number = PICK_PAD * 2 + used * PICK_CELL;
+         g.beginFill(2039840,0.6);
+         g.drawRect(0,0,vw,vh);
+         g.endFill();
+         g.beginFill(197636,0.97);
+         g.drawRect(1,1,vw - 2,vh - 2);
+         g.endFill();
+         var button:Button = this._buildButtons[build];
+         view.x = Math.max(this.buildBar.x,Math.min(this.buildBar.x + button.x,this.buildBar.x + this.buildBar.width - vw));
+         view.y = this.buildBar.y + this.skillsTabPage.height + 2;
+         addChild(view);
+         this._picker = {
+            "view":view,
+            "build":build
+         };
+         Transient.open(view,button,this.closePicker);
+      }
+
+      // Two skills of a branch as the tree reads (fillSkillsList places them so): row I's left to
+      // right, then row II's, and so on; the lower id of two in one place.
+      private function treeOrder(a:int, b:int) : int
+      {
+         var pa:Object = this._skillsPropDict[a];
+         var pb:Object = this._skillsPropDict[b];
+         var by:int = int(pa.row) - int(pb.row);
+         if(by == 0)
+         {
+            by = int(pa.column) - int(pb.column);
+         }
+         return by != 0 ? by : a - b;
+      }
+
+      private function drawPickCell(cell:Sprite, chosen:Boolean, over:Boolean) : void
+      {
+         var g:Graphics = cell.graphics;
+         g.clear();
+         // Alpha 0 is not hit-tested in Scaleform: 0.01.
+         g.beginFill(16777215,over ? 0.08 : 0.01);
+         g.drawRect(0,0,PICK_CELL,PICK_CELL);
+         g.endFill();
+         if(chosen)
+         {
+            g.beginFill(RoomsLook.GOLD,1);
+            g.drawRect(0,0,PICK_CELL,1);
+            g.drawRect(0,PICK_CELL - 1,PICK_CELL,1);
+            g.drawRect(0,1,1,PICK_CELL - 2);
+            g.drawRect(PICK_CELL - 1,1,1,PICK_CELL - 2);
+            g.endFill();
+         }
+      }
+
+      private function onPickOver(e:MouseEvent) : void
+      {
+         var cell:Sprite = e.currentTarget as Sprite;
+         this.drawPickCell(cell,this._picker != null && int(cell.name) == SkillBuilds.icon(int(this._picker.build)),true);
+      }
+
+      private function onPickOut(e:MouseEvent) : void
+      {
+         var cell:Sprite = e.currentTarget as Sprite;
+         this.drawPickCell(cell,this._picker != null && int(cell.name) == SkillBuilds.icon(int(this._picker.build)),false);
+      }
+
+      private function onPick(e:MouseEvent) : void
+      {
+         if(this._picker == null)
+         {
+            return;
+         }
+         var build:int = int(this._picker.build);
+         var skill:int = int(DisplayObject(e.currentTarget).name);
+         this.closePicker();
+         SkillBuilds.pickIcon(build,skill == SkillBuilds.icon(build) ? 0 : skill);
+         this.drawBuildTabs();
+      }
+
+      // The picker open; null while none is (the harness's).
+      public function get pickerView() : Sprite
+      {
+         return this._picker != null ? this._picker.view : null;
+      }
+
+      public function closePicker() : void
+      {
+         if(this._picker == null)
+         {
+            return;
+         }
+         var view:Sprite = this._picker.view;
+         this._picker = null;
+         Transient.closed(view);
+         if(view.parent != null)
+         {
+            view.parent.removeChild(view);
+         }
+      }
+
+      // A build tab: the points not confirmed are dropped (Cancel's work), the build is drawn at
+      // once from the list's ranks and asked of srp (SkillBuilds.choose).
+      public function chooseBuild(build:int) : void
+      {
+         if(!SkillBuilds.known || build == SkillBuilds.shown())
+         {
+            return;
+         }
+         if(this.btn_cancel.enabled)
+         {
+            this.cancelChanges(null);
+         }
+         var level:int = this.confirmedLevel();
+         if(SkillBuilds.choose(build))
+         {
+            this.showBuildRanks(build,level);
+         }
+         this.drawBuildTabs();
+      }
+
+      // The level: the exe's points to spend and the confirmed ranks (fill_char_info's
+      // points_available is the level less them); -1 before the exe's first skills.
+      private function confirmedLevel() : int
+      {
+         if(this._data == null || this._data.points_available == undefined)
+         {
+            return -1;
+         }
+         var level:int = int(this._data.points_available);
+         for each(var skillData:Object in this._skillsArray)
+         {
+            level += int(skillData.value);
+         }
+         return level;
+      }
+
+      // The window as the exe draws the server's skills, from a build's ranks in srp's list: each
+      // skill's rank, the points to spend, each branch's points (the reset button).
+      private function showBuildRanks(build:int, level:int) : void
+      {
+         var held:Object = SkillBuilds.ranks(build);
+         var spent:int = 0;
+         var branches:Array = [0,0,0,0,0];
+         for each(var skillData:Object in this._skillsArray)
+         {
+            skillData.value = int(held[String(skillData.id)]);
+            skillData.newValue = skillData.value;
+            spent += skillData.value;
+            var prop:Object = this._skillsPropDict[skillData.id];
+            var tab:int = prop == null || prop.branch == undefined ? int(skillData.id / 100) - 1 : int(prop.branch);
+            if(tab >= 0 && tab < branches.length)
+            {
+               branches[tab] += skillData.value;
+            }
+         }
+         for(var i:int = 0; i < this._skillsProgressArray.length; i++)
+         {
+            if(this._skillsProgressArray[i] != null && i < branches.length)
+            {
+               this._skillsProgressArray[i].points = branches[i];
+            }
+         }
+         if(level >= 0)
+         {
+            this._data.points_available = level - spent;
+            this.setPoints(level - spent);
+         }
+         this.fillSkillsList(this._activeSkillBranch);
+         this.btn_set.enabled = false;
+         this.btn_cancel.enabled = false;
+      }
+
+      // srp's list: the tabs again; a refusal or a lost answer draws the active loadout's build.
+      private function onBuildsChanged(redraw:Boolean) : void
+      {
+         if(redraw)
+         {
+            if(this.btn_cancel.enabled)
+            {
+               this.cancelChanges(null);
+            }
+            this.showBuildRanks(SkillBuilds.shown(),this.confirmedLevel());
+         }
+         this.drawBuildTabs();
       }
       
       private function onSkillHideAntiskills(e:Event) : void
@@ -541,6 +1015,7 @@ package survarium.char
             Util.logObject(skillData);
             this._skillsPropDict[skillData.id] = skillData;
             SkillNames.record(skillData.id,skillData.name);
+            SkillBuilds.recordSkill(skillData);
             branchEnabled[skillData.branch] = true;
             this._skillsArray[i] = {
                id:skillData.id,
@@ -565,6 +1040,7 @@ package survarium.char
             this.skillsTabPage.dataProvider.invalidate();
          }
          this.fillSkills(this._skillsArray);
+         this.drawBuildTabs();
       }
       
       public function fillSkillsProgress(value:Array) : void
@@ -661,9 +1137,9 @@ package survarium.char
          this.hideRefusal();
          var _currentSkills:Array = this._skillList[index];
          this._skillContainer.x = 50;
-         this._skillContainer.y = 180;
+         this._skillContainer.y = this._treeY;
          var RENDERER_STEP_H:uint = 120;
-         var RENDERER_STEP_V:uint = 135;
+         var RENDERER_STEP_V:Number = this._stepV;
          var renderer:MovieClip;
          var l:uint = _currentSkills.length;
          trace("fillSkillsList",index);

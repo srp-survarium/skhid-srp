@@ -4492,6 +4492,8 @@ st_srp_side_left	Слева
 st_srp_side_right	Справа
 st_srp_sight_distance_note	+ дальше, - ближе
 st_srp_sight_distance_option	Расстояние до прицела
+st_srp_skill_build	Сборка
+st_srp_skill_build_tip	Сборка %1$s: очков %2$s. Правый клик: её значок
 st_srp_skills	Навыки
 st_srp_speed_label	Скорость
 st_srp_speed_title	Скорость движения: %1$s

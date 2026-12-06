@@ -103,6 +103,45 @@ const SUFFIX: &str = "_modifier";
 /// The most `branch_points` the skills window's walk takes (`SKILL_LEVELS`).
 const MAX_BRANCH_POINTS: u32 = 25;
 
+/// The skill builds an account keeps, one for each loadout at most (`skill-loadouts.md`).
+pub const SKILL_BUILDS: usize = 5;
+
+/// One of an account's [`SKILL_BUILDS`] skill builds: always one that exists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BuildId(u8);
+
+impl BuildId {
+    /// Build 1, every loadout's until it picks another.
+    pub const FIRST: BuildId = BuildId(0);
+
+    /// Every build, build 1 first.
+    pub const ALL: [BuildId; SKILL_BUILDS] = {
+        let mut all = [BuildId(0); SKILL_BUILDS];
+        let mut index = 0;
+        while index < SKILL_BUILDS {
+            all[index] = BuildId(index as u8);
+            index += 1;
+        }
+        all
+    };
+
+    /// Build `number`, 1 to [`SKILL_BUILDS`].
+    pub fn from_number(number: u32) -> Option<BuildId> {
+        let index = usize::try_from(number).ok()?.checked_sub(1)?;
+        (index < SKILL_BUILDS).then_some(BuildId(index as u8))
+    }
+
+    /// Its number, 1 to [`SKILL_BUILDS`].
+    pub fn number(self) -> u8 {
+        self.0 + 1
+    }
+
+    /// Its place, 0 to [`SKILL_BUILDS`] - 1.
+    pub fn index(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
 /// The index of a modifier by its config key (`aim_time_modifier`) or its
 /// bare name.
 pub fn modifier_index(name: &str) -> Option<usize> {
@@ -455,6 +494,19 @@ mod tests {
 
     fn index(name: &str) -> usize {
         modifier_index(name).unwrap()
+    }
+
+    #[test]
+    fn a_build_is_one_of_five_numbered_from_one() {
+        assert_eq!(BuildId::from_number(0), None);
+        assert_eq!(BuildId::from_number(1), Some(BuildId::FIRST));
+        assert_eq!(BuildId::from_number(6), None);
+        assert_eq!(BuildId::from_number(u32::MAX), None);
+        for (index, build) in BuildId::ALL.into_iter().enumerate() {
+            assert_eq!(build.index(), index);
+            assert_eq!(BuildId::from_number(u32::from(build.number())), Some(build));
+        }
+        assert_eq!(BuildId::ALL[4].number(), 5);
     }
 
     #[test]

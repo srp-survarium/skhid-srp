@@ -4492,6 +4492,8 @@ st_srp_side_left	Bal
 st_srp_side_right	Jobb
 st_srp_sight_distance_note	+ távolabb, - közelebb
 st_srp_sight_distance_option	Irányzék távolsága
+st_srp_skill_build	Változat
+st_srp_skill_build_tip	%1$s. változat: %2$s pont. Jobb klikk: az ikonja
 st_srp_skills	Képességek
 st_srp_speed_label	Sebesség
 st_srp_speed_title	Mozgási sebesség: %1$s

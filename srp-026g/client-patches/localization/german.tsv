@@ -4492,6 +4492,8 @@ st_srp_side_left	Links
 st_srp_side_right	Rechts
 st_srp_sight_distance_note	+ weiter weg, - näher
 st_srp_sight_distance_option	Visierabstand
+st_srp_skill_build	Build
+st_srp_skill_build_tip	Build %1$s: %2$s Punkte. Rechtsklick: sein Symbol
 st_srp_skills	Fähigkeiten
 st_srp_speed_label	Tempo
 st_srp_speed_title	Bewegungstempo: %1$s

@@ -1013,7 +1013,7 @@ fn the_match_profile_carries_the_skills_modifiers() {
     assert_eq!((profile.team, profile.squad), (1, 3));
     assert_eq!(
         profile.kits[0].modifiers,
-        survarium::v026g::skills::SkillsTree::shared().modifiers(&account.skills)
+        survarium::v026g::skills::SkillsTree::shared().modifiers(account.skills())
     );
     assert!(profile.kits[0].modifiers.iter().any(|value| *value != 0.0));
     // Only the kit with a weapon is loaded in the match: the second and
