@@ -98,14 +98,30 @@ generic ones are shown)".
 - **Worlds and replays.** Nothing new is written: the weapon's upgrade record (or its kit's value)
   names the camouflage item, as a generic one's. A match computes nothing else (the body is the
   weapon's rig, locators and fits).
-- **The content.** `scripts/weapon-own-camo/camouflages.tsv` (id, name, weapon, body) and its
-  `make_pack.py`: pack `weapon-own-camo` (configs, dictionary rows, icons) and the edit list
-  `weapon-own-camo-1.json` (the pairs); the names in `client-patches/localization`. The first six
-  are the paints of the golden copies retired on 2026-12-04, whose bodies the pack `weapon-modules`
-  holds already: the AK-74N '82, MP-27M "Spring", Kiparis "Flecktarn", Uzi "Hurricane", Vityaz
-  "Winter" and VSS "Forest". A paint 0.69d0 has and the players' files lack needs its body and its
-  record in the modules table first (resource-porter's `port-modules`).
-
+- **The content.** `scripts/weapon-own-camo/camouflages.tsv` (id, name, weapon, body: the 0.69d0
+  item) and its `make_pack.py`: pack `weapon-own-camo` (configs, dictionary rows, icons) and the edit
+  list `weapon-own-camo-1.json` (the pairs); the names in `client-patches/localization`.
+- **Which paints.** Every 0.69d0 paint of a gun 0.26g has whose look is its own (86, 3260-3345):
+  the six of the golden copies retired on 2026-12-04, whose bodies the pack `weapon-modules` had
+  already (AK-74N '82, MP-27M "Spring", Kiparis "Flecktarn", Uzi "Hurricane", Vityaz "Winter", VSS
+  "Forest"), and 80 more since weapon-modules@22. Not: a paint that is the gun's own model (ten), a
+  gun 0.26g has not (the ASVK's, the Barrett's), a paint a live item draws already.
+- **Their bodies.** `scripts/weapon-own-camo/sidecar.py` writes `paints-069d.json`, the sidecar's
+  guns of the paints that are no live gun's body: each on the rig of the gun its weapon is (its
+  skeleton, hand points, factory suppressor, bone map, default optic), with the paint's default
+  modules (its magazine, brake, handguard, a decoration: in the body) and none of a premium item's
+  bundled ones (an optic, a laser, the KS-23M "Catbird"'s long barrel and frame stock, the Mauser's
+  20-round magazine: the weapon keeps its shape). `scripts/weapon-modules/make_pack.sh` lays it over
+  the sidecar and gives port-modules the camouflages (`--paints`): a record of the table for each,
+  keyed by its own dict id, with the weapon's config, clips and released scope pairs, and its
+  weapon's record's fits (`fits_of`) when they are the same set, as they are for all 86. The
+  build's record lists them under `paints`, apart from the live `items` the other scripts read; the
+  camouflage masks skip them (a body that is a camouflage takes none). A surface 0.69d0 draws in its
+  forward stage alone has no material of ours and is left out (the A-545 "NY 2018" garland's
+  lamp glass; the record's `left_out`).
+- **Some paints change a part's shape.** A paint's own parts are 0.69d0's: the Glock 17 "Legend"
+  has its 33-round magazine, a paint's decoration (garlands, medallions, bandages) is part of it.
+  The weapon's numbers do not change.
 ## Decals on shared material pixels
 
 Several distant faces of a weapon can use the same metal texture pixels. On the AK-12 this duplicated the Snufkin decal even with camouflage unequipped. The dual-UV content pack and client patch give each face its own place in a decal bake. The original material coordinates still determine the camouflage's mask and the relief; the pattern itself is projected from the model since @8. The local AK-12 comparison and pack generator are in [Weapon decal coordinates](../../scripts/weapon-decal-uv/README.md).

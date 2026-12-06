@@ -11,16 +11,18 @@ usage: python3 make_pack.py --template <stock camo_new_year.options> --bodies <f
 --bodies    the files of the packs that hold the guns' bodies and their textures (weapon-modules,
             weapons-069): the icons are cut from the paint's own texture.
 --record    the weapon-modules pack's build record (<pack>.modules-069d.json): each gun's body and
-            the gun whose fits it takes.
+            the gun whose fits it takes, and each paint's record (its `paints`).
 
 camouflages.tsv is the source: a row an item. Its `weapon` is the live gun it goes on, its `body`
-the gun of the modules table (gameplay/weapon_modules.srpm) that is that weapon in this paint:
-0.69d0's own model of the paint, with the weapon's fits. The item's modification sets two keys of
-the weapon wearing it, and nothing else is read:
+the 0.69d0 item that is that weapon in this paint, a gun of the weapon-modules pack (its sidecar's,
+or sidecar.py's paints-069d.json): 0.69d0's own model of the paint, with the weapon's fits. The
+table (gameplay/weapon_modules.srpm) has a record for each camouflage, keyed by its own dict id
+(resource-porter's port-modules --paints). The item's modification sets two keys of the weapon
+wearing it, and nothing else is read:
 
     object/model   the body's whole model (drawn with nothing fitted)
-    data/srp_gun   the body's record of the table (its bare model, its own parts in the paint,
-                   the base weapon's fits)
+    data/srp_gun   the camouflage's record of the table (the body's bare model, its own parts in
+                   the paint, the weapon's fits)
 
 so the game draws the weapon as that body, fitted or not, with no bake and no code of its own. The
 pack holds the item configs (0.26g's New Year camouflage with the id, the modification, the name
@@ -50,7 +52,7 @@ import content_edit as ce  # noqa: E402
 import renderer  # noqa: E402
 
 PACK_ID = 'weapon-own-camo'
-VERSION = '1'
+VERSION = '2'
 # The ids are the camouflage atlas's after its own (2800..3259 are its to grow into): the icon's
 # cell follows from the id by the atlas's rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800
@@ -143,11 +145,24 @@ class Bodies:
 
 def swatch(paint, plain):
     """The square of the paint's textures that differs most from the plain gun's, a quarter of the
-    texture's side: where the paint is, as a pattern's tile shows a pattern."""
+    texture's side: where the paint is, as a pattern's tile shows a pattern. A paint that is the
+    plain gun's textures and a part of its own (the TOZ-122 "Hunter"'s decoration): the square of
+    that part's texture that differs most from its own mean colour."""
+    best = window(((texture, plain.get(surface)), surface) for surface, texture in paint.items())
+    if best is None or best[0] < 8:
+        best = window(((texture, texture.mean((0, 1))), surface) for surface, texture in paint.items()
+                      if surface not in plain)
+    if best is None or best[0] < 8:
+        raise ValueError('the paint does not differ from the plain gun')
+    _, surface, x, y, side = best
+    return Image.fromarray(paint[surface][y:y + side, x:x + side].astype(np.uint8)), (surface, x, y, side)
+
+
+def window(pairs):
+    """(score, surface, x, y, side) of the window whose texture differs most from its reference."""
     best = None
-    for surface, texture in paint.items():
-        base = plain.get(surface)
-        if base is None or base.shape != texture.shape:
+    for (texture, base), surface in pairs:
+        if base is None or base.shape not in (texture.shape, (3,)):
             continue
         difference = np.abs(texture - base).sum(2)
         side = texture.shape[0] // 4
@@ -159,10 +174,7 @@ def swatch(paint, plain):
                 score = (table[y + side, x + side] - table[y, x + side] - table[y + side, x] + table[y, x]) / side ** 2
                 if best is None or score > best[0]:
                     best = (score, surface, x, y, side)
-    if best is None or best[0] < 8:
-        raise ValueError('the paint does not differ from the plain gun')
-    _, surface, x, y, side = best
-    return Image.fromarray(paint[surface][y:y + side, x:x + side].astype(np.uint8)), (surface, x, y, side)
+    return best
 
 
 def main():
@@ -181,6 +193,7 @@ def main():
         sys.exit(f'{args.out} is already there')
     donor_of = {live: donor for live, (_, donor) in record['items'].items()}
     dict_of = {live: dict_id for live, (dict_id, _) in record['items'].items()}
+    paints = record.get('paints', {})
 
     circle = Image.new('L', (288, 288))
     ImageDraw.Draw(circle).ellipse((0, 0, 287, 287), fill=255)
@@ -188,11 +201,13 @@ def main():
     ops, entries, pairs, notes = [], [], [], []
     icon_ops = [{'op': 'atlas_icons_add', 'swf': MOVIE, 'symbol': symbol, 'icons': []} for symbol, _ in SHEETS]
     for row in rows():
-        weapon, body = record['guns'][donor_of[row['weapon']]], record['guns'][donor_of[row['body']]]
+        if paints.get(row['name']) != [row['id'], row['body']]:
+            sys.exit(f'{row["name"]}: the table\'s record is {paints.get(row["name"])}, not [{row["id"]}, {row["body"]}]')
+        weapon, body = record['guns'][donor_of[row['weapon']]], record['guns'][row['body']]
         if body['fits_like'] != donor_of[row['weapon']]:
             sys.exit(f'{row["name"]}: {row["body"]} takes the fits of {body["fits_like"]}, not of {row["weapon"]}')
         config = CONFIGS + row['name'] + '.options'
-        data = item_config(template, row, body['model'], dict_of[row['body']])
+        data = item_config(template, row, body['model'], row['id'])
         (args.out / 'files' / config).parent.mkdir(parents=True, exist_ok=True)
         (args.out / 'files' / config).write_bytes(data)
         ops.append({'op': 'add_file', 'path': config})
