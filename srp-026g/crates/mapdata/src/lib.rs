@@ -400,8 +400,10 @@ pub const CLIENT_BODY_ALGO: u32 = 1;
 /// each triangle's bullet armor ([`FaceArmor`]), in the key and in the file.
 pub const SIGHT_ALGO: u32 = 3;
 /// [`World::map_grid_key`]'s own part (the spawns, and the map file when the rim jumps fly on the game's shapes). 2: and
-/// [incremental grids] the grid builder's source ([`source::SRC_GRID`]): a stored grid of another builder is never read.
-pub const MAP_GRID_KEY_ALGO: u32 = 2;
+/// [incremental grids] the grid builder's source ([`source::SRC_GRID`]). 3: [map keys] not the source any more: the key holds
+/// what the build reads and the `*_ALGO` numbers only, so an edit that changes no grid renames no file; a builder change
+/// without its `*_ALGO` bump is caught by the `bot-map-keys` check (`crates/mapdata/built-keys.tsv`), not by a new name.
+pub const MAP_GRID_KEY_ALGO: u32 = 3;
 /// [L36] The game's shapes' sweeps keep, at an equal fraction inside one mesh, the later triangle of the mesh tree's order
 /// (`controller::Contact::replaces`): in [`MapData::map_grid_key`] for every body whose passes take the shapes
 /// ([`MapData::takes_shapes`]). A value of its own. 0002: and between a compound's children the first its child tree offers
@@ -555,13 +557,12 @@ impl World {
     /// (`body.rim_jumps` and a map with them), [grid-key-inputs] the digest of what the grid reads of the map file
     /// ([`MapData::grid_inputs_digest`]): the shapes are built from its objects, placements and library meshes
     /// ([`controller::Collision::build_exe`]), which the walker triangles do not hold. Not the file's whole bytes: a re-dump
-    /// of zones, anomalies, artefact cores or armor alone keeps the key.
+    /// of zones, anomalies, artefact cores or armor alone keeps the key. [map keys] No digest of the builder's source either
+    /// ([`MAP_GRID_KEY_ALGO`] 3): a builder change moves the key through its `*_ALGO` number.
     pub fn map_grid_key(map: &MapData, walker: &[Triangle], cell: f32, body: Body, links: OffMeshLinks) -> u64 {
         let mut digest = digest::Digest::new();
         digest.u64(grid_key_with_links(walker, map.play_area(AREA_MARGIN), cell, body, &map.grid_seeds(), links));
         digest.u32(MAP_GRID_KEY_ALGO);
-        digest.u64((source::SRC_GRID >> 64) as u64);
-        digest.u64(source::SRC_GRID as u64);
         digest.len(map.spawns.len());
         for spawn in &map.spawns {
             for v in [spawn.position.x, spawn.position.y, spawn.position.z] {
@@ -572,6 +573,39 @@ impl World {
         // digest is in the key for every such pass ([`Self::takes_shapes`]; it was for the rim jumps only).
         if Self::takes_shapes(body) && map.bullet.is_some() {
             digest.u64(map.grid_inputs_digest());
+            digest.u32(SHAPES_TIE_ORDER_ALGO);
+        }
+        digest.finish()
+    }
+
+    /// [map keys] The key [`Self::map_grid_key`] gave at [`MAP_GRID_KEY_ALGO`] 2, before this change: with `src_grid`, the
+    /// builder's source digest of the build that made the file (its `mapdata::source::SRC_GRID`), and for a body on the game's
+    /// shapes `map_file`, the digest of the whole map file's bytes. Only for the change-over's relabel
+    /// (`srp-build-maps --relabel`): an old name that equals this key for this build's inputs is a file built from the same
+    /// inputs and rules (every `*_ALGO`, the body, the map), so the source digest is all that moved.
+    #[allow(clippy::too_many_arguments)]
+    pub fn map_grid_key_algo2(
+        map: &MapData,
+        walker: &[Triangle],
+        map_file: u64,
+        cell: f32,
+        body: Body,
+        links: OffMeshLinks,
+        src_grid: u128,
+    ) -> u64 {
+        let mut digest = digest::Digest::new();
+        digest.u64(grid_key_with_links(walker, map.play_area(AREA_MARGIN), cell, body, &map.grid_seeds(), links));
+        digest.u32(2);
+        digest.u64((src_grid >> 64) as u64);
+        digest.u64(src_grid as u64);
+        digest.len(map.spawns.len());
+        for spawn in &map.spawns {
+            for v in [spawn.position.x, spawn.position.y, spawn.position.z] {
+                digest.f32(v);
+            }
+        }
+        if Self::takes_shapes(body) && map.bullet.is_some() {
+            digest.u64(map_file);
             digest.u32(SHAPES_TIE_ORDER_ALGO);
         }
         digest.finish()
