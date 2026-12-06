@@ -1526,6 +1526,45 @@ mod tests {
         }
     }
 
+    /// [#3301 re-review] A climb worked out while its run-up is already kept takes the run-up's box into its own (the hit's
+    /// replay inside `query_bound::recorded`), so a job that later takes the climb from the table is marked for the run-up's
+    /// queries: in a box that holds the climb's own steps but not its run-up, as its play is.
+    #[test]
+    fn a_kept_climb_takes_in_its_kept_run_ups_box() {
+        use crate::controller::query_bound::{within, WorldBox};
+        if !exact_cuts() {
+            return; // nothing is kept: every ask plays (the test above covers the play)
+        }
+        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
+        let own = neighbourhood()[0];
+        let world = ledge(1.0);
+        let takeoff = Vec3::new(4.5, 0.0, 0.0);
+        let press = press_point(takeoff, (1.0, 0.0), 1.0, own);
+        let all = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
+        let union = |a: [f32; 4], b: [f32; 4]| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
+        forget_kept();
+        // The climb's run-up asked as `climb_flown` asks it, so it is kept before the climb is worked out.
+        let flight = Flight { cap: kits.body, dy: 0.0 };
+        within(all, || run_up(&world, &s, press, (1.0, 0.0), flight.sprint_ms(), true)).0.expect("a run-up to the ledge");
+        let run_up_box = RUN_UPS.with(|k| k.borrow().values().filter_map(|(_, b)| *b).reduce(union)).expect("its queries' box");
+        let kept_run_ups = RUN_UPS.with(|k| k.borrow().len());
+        // The climb: worked out now, its run-up a hit.
+        let (played, _) = within(all, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits));
+        assert_eq!(RUN_UPS.with(|k| k.borrow().len()), kept_run_ups, "the climb took its run-up from the table");
+        let climb_box = CLIMBS.with(|k| k.borrow().values().find_map(|(_, b)| *b)).expect("the climb's box");
+        assert_eq!(union(climb_box, run_up_box), climb_box, "the climb's box holds its kept run-up's");
+        // A box from just ahead of where the run-up starts: it holds the climb's steps (from the press point on) and not the run-up.
+        assert!(run_up_box[0] + 0.05 < press.x - 1.0, "the run-up starts behind the press point");
+        let ahead = Some(WorldBox { world: world.id(), area: [run_up_box[0] + 0.05, -100.0, 100.0, 100.0] });
+        let (taken, out) = within(ahead, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits));
+        assert_eq!(played, taken);
+        assert!(out.is_some(), "a job that takes the climb is marked for its run-up's queries");
+        // And a box that holds the run-up too marks nothing.
+        let behind = Some(WorldBox { world: world.id(), area: [run_up_box[0] - 0.05, -100.0, 100.0, 100.0] });
+        assert_eq!(within(behind, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits)).1, None);
+    }
+
     /// [body physics S5a fix] A body on the ground at the [`STAY_STEPS`] cut but sliding (a steep ramp under the fall off a 6 m
     /// edge) is not down: [`Ground::FallOn`] flies it on until it is on the ground and still, below the ramp.
     #[test]
