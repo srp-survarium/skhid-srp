@@ -684,6 +684,8 @@ fn played_run_up_at(world: &Collision, s: &Settings, press_at: Vec3, heading: (f
     let yaw = motion::yaw_of(heading);
     let kin = Kin { level: cap / WALK_CAP_MS, legs_broken: false };
     let pass = Pass { world, settings: s };
+    // [builder profile] The rest phase's steps and the feet at its end (`SRP_GRID_PROFILE`; read by nothing else).
+    let rest_seen = std::cell::Cell::new((0u32, Vec3::ZERO));
     // The body put at `start` and come to rest, then walked up: where it ends and its last step's flat speed.
     let walked = |start: Vec3| -> Option<(ClientBody, f32)> {
         let mut c = body_at(world, WalkStart::Clear, Stance::Standing, Vec3::new(start.x, press_at.y + RUN_UP_DROP_M, start.z));
@@ -693,14 +695,17 @@ fn played_run_up_at(world: &Collision, s: &Settings, press_at: Vec3, heading: (f
         let mut body = ClientBody::of(c, yaw);
         let mut still = 0;
         let mut last = body.feet();
+        let mut steps = 0u32;
         for _ in 0..motion::REST_STEPS_MAX {
             let t = body.tick(&pass, kin, Input { keys: 0, yaw });
+            steps += 1;
             still = if t.on_ground && (t.feet - last).length() < verdict::STILL_M { still + 1 } else { 0 };
             last = t.feet;
             if still >= verdict::STILL_STEPS {
                 break;
             }
         }
+        rest_seen.set((steps, last));
         if still < verdict::STILL_STEPS {
             return None;
         }
@@ -717,11 +722,66 @@ fn played_run_up_at(world: &Collision, s: &Settings, press_at: Vec3, heading: (f
         Some((body, v))
     };
     let back = walk_up_length(s, keys, moving, cap)?;
-    let (body, v) = walked(press_at - way * back)?;
+    let ran = walked(press_at - way * back);
+    let Some((body, v)) = ran else {
+        if crate::grid::profile::on() {
+            profile_run_up(RunUpEnd::NoRest, press_at, moving, rest_seen.get(), None);
+        }
+        return None;
+    };
     let c = *body.controller();
     let f = c.feet();
-    (flat(f - press_at).length() <= 0.1 && (f.y - press_at.y).abs() <= 0.35 && !c.jumping && c.on_ground(s))
-        .then_some(RunUp { body: c, speed: v, played: body, moving })
+    let (across, height, ground) = (flat(f - press_at).length() <= 0.1, (f.y - press_at.y).abs() <= 0.35, !c.jumping && c.on_ground(s));
+    if crate::grid::profile::on() {
+        let end = match (across, height, ground) {
+            (true, true, true) => RunUpEnd::Ok,
+            (false, _, _) => RunUpEnd::OffAcross,
+            (true, false, _) => RunUpEnd::OffHeight,
+            (true, true, false) => RunUpEnd::OffGround,
+        };
+        profile_run_up(end, press_at, moving, rest_seen.get(), Some(f));
+    }
+    (across && height && ground).then_some(RunUp { body: c, speed: v, played: body, moving })
+}
+
+/// [builder profile] How a played run-up ended ([`played_run_up_at`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RunUpEnd {
+    Ok,
+    /// The body put back came to no rest in [`crate::motion::REST_STEPS_MAX`] steps.
+    NoRest,
+    /// It rested and walked up, but ended more than 0.1 m across from the press point …
+    OffAcross,
+    /// … or more than 0.35 m in height from it …
+    OffHeight,
+    /// … or in a jump or off the ground.
+    OffGround,
+}
+
+/// [builder profile] A played run-up's counts by how it ended, and one row in 64 of `runups.tsv` (the end, the walk-up's steps,
+/// the rest phase's steps, the feet at rest and at the end over the press point's height, the end's distance across).
+fn profile_run_up(end: RunUpEnd, press_at: Vec3, moving: u32, (rest_steps, rest_feet): (u32, Vec3), end_feet: Option<Vec3>) {
+    use crate::grid::profile;
+    let (what, name) = match end {
+        RunUpEnd::Ok => (profile::RUN_UP_OK, "ok"),
+        RunUpEnd::NoRest => (profile::RUN_UP_NO_REST, "no_rest"),
+        RunUpEnd::OffAcross => (profile::RUN_UP_OFF_ACROSS, "off_across"),
+        RunUpEnd::OffHeight => (profile::RUN_UP_OFF_HEIGHT, "off_height"),
+        RunUpEnd::OffGround => (profile::RUN_UP_OFF_GROUND, "off_ground"),
+    };
+    profile::add(what, 1, 0);
+    thread_local! {
+        static SEEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+    if SEEN.with(|n| {
+        n.set(n.get() + 1);
+        n.get() % 64 == 0
+    }) {
+        let (dy_end, across) = end_feet.map_or((f32::NAN, f32::NAN), |f| {
+            (f.y - press_at.y, Vec3::new(f.x - press_at.x, 0.0, f.z - press_at.z).length())
+        });
+        profile::row("runups", format!("{name}\t{moving}\t{rest_steps}\t{:.3}\t{dy_end:.3}\t{across:.3}", rest_feet.y - press_at.y));
+    }
 }
 
 /// How a run-up ended ([`run_up`]).

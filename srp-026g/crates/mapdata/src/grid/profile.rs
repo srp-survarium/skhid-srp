@@ -74,7 +74,17 @@ pub const RUN_UP_KEPT: usize = 15;
 pub const WALK_UP_KEPT: usize = 16;
 /// [builder cuts] A climb given again (n only).
 pub const CLIMB_KEPT: usize = 17;
-pub const N: usize = 18;
+/// [run-up bound] Run-ups played (not kept) by how they ended (`motion::flights::played_run_up_at`; n only): at the press point …
+pub const RUN_UP_OK: usize = 18;
+/// … no rest in the rest phase's steps …
+pub const RUN_UP_NO_REST: usize = 19;
+/// … rested and walked up, but more than 0.1 m across from the press point …
+pub const RUN_UP_OFF_ACROSS: usize = 20;
+/// … within it across but more than 0.35 m in height …
+pub const RUN_UP_OFF_HEIGHT: usize = 21;
+/// … at it, but in a jump or off the ground.
+pub const RUN_UP_OFF_GROUND: usize = 22;
+pub const N: usize = 23;
 
 /// The counters' names in the table, in index order.
 pub const NAMES: [&str; N] = [
@@ -96,6 +106,11 @@ pub const NAMES: [&str; N] = [
     "run_up_kept",
     "walk_up_kept",
     "climb_kept",
+    "run_up_ok",
+    "run_up_no_rest",
+    "run_up_off_across",
+    "run_up_off_height",
+    "run_up_off_ground",
 ];
 
 /// Counts and nanoseconds by counter.
@@ -243,6 +258,7 @@ fn header(file: &str) -> &'static str {
         "calls" => "call\tplace\tmemo_site\titems\tthreads\twall_ns",
         "memo" => "call\tsite\tjob\tkey\tout\tbytes",
         "links" => "fx\tfy\tfz\ttx\tty\ttz\tpress\tshare\taim",
+        "runups" => "end\tmoving\trest_steps\trest_dy\tend_dy\tend_across",
         _ => "",
     }
 }
