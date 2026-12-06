@@ -356,11 +356,15 @@ key). Two ways to see it before the long builds:
 
 **The grids' job memo makes a rebuild incremental.** The flying passes of a
 grid's build, its memo sites (`rim.line`, `rim.aimed`, `gap.flown`, `gap.clip`,
-each with a `.fast` twin for the fastest kit, `walk.gait`, `walk.link`;
-`srp-026g/crates/mapdata/src/grid/memo.rs`), keep each job's result on disk
-under a key of all the job reads: the site's own source digest,
-the world (walker triangles, play area, seeds, spawns, and the map file whose
-shapes the passes fly on), the body, the site's context and the item. A rebuild
+each with a `.fast` twin for the fastest kit, `walk.gait`, `walk.link`,
+`press.scan` and `press.fast` for the narrow jumps, the risers and the walk
+gait's presses, `window.leads`; `srp-026g/crates/mapdata/src/grid/memo.rs`),
+keep each job's result on disk under a key of all the job reads: the site's own
+source digest, the map's play area, seeds and spawns, the controller's settings,
+the body fields the site's code names (`mapdata-srchash`'s `SITE_BODY`), the
+site's context, the item, and the item's window: the grid's floors and the
+world's faces and parts in the job's box. A job whose world queries leave its box
+is not stored; it runs in every build (`escaped` in the memo's table). A rebuild
 takes the results whose keys did not move and runs the rest; the files are the
 full build's, byte for byte. `release/build-bot-maps` does this by itself:
 
@@ -380,16 +384,19 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
   `<grid cache>/memo/<world>/` folders are laid out the same: same body and
   map, same world folder name). Another developer's PC starts cold.
 - **What moves every job of a map** (the rebuild is then a full one, memo or
-  not): its walker triangles; the map file (a new `.mapdata`); the grid body,
-  every field but the fastest walk cap (a grid switch or value of the
-  server's tuning). **What moves few:** the fastest walk cap alone (the server
-  data's fastest bot crossing a 1 % step) runs again only the jobs that read
-  it (the `.fast` sites, `walk.gait`); a grid rule change runs only
-  the sites whose source it reaches. The passes outside the memo sites run in
-  every build. Measured on level_08/day_4 (4 cores, a busy PC, 2026-12-05):
-  a full build 4,314 s; after a fastest-cap-only change through the memo
-  (`verify=0.02`) 1,186 s, its files byte-identical to the full build's; with
-  nothing changed 687 s (the passes with no memo site).
+  not): the play area, seeds or spawns; the controller's settings; a body
+  field every site names (the radius, the step, the heights). **What moves
+  few:** the fastest walk cap alone (the server data's fastest bot crossing a
+  1 % step) runs again only the jobs that read it (the `.fast` sites,
+  `walk.gait`); a grid switch only the sites whose code names it; a grid rule
+  change only the sites whose source it reaches; a prop reshaped in place only
+  the jobs whose box holds it. A prop added, removed or moved can also move
+  some far windows' keys (the faces' tree splits at the median, and the order a
+  window offers its faces in is in its key). The passes outside the memo sites
+  run in every build. Measured on level_08/day_4 (4 cores, a busy PC,
+  2026-12-05): a full build 3,634 s; after a fastest-cap-only change through
+  the memo (`verify=0.02`) 695 s, after one grid switch flipped 547 s,
+  each one's files byte-identical to its full build's.
 - **Verify:** the read-back of every built file by a second store stays (step
   3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
   that misses an input): build again with `SRP_GRID_MEMO=off` and report it.

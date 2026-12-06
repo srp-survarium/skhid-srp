@@ -238,13 +238,12 @@ impl MemoInput for super::Body {
             rim_walk_on,
             walk_gait,
             press_rest_centre,
-            // [nav-pocket] Read by no memoized job: both passes fly after the memo's sites, on the built grid's links and pockets.
-            exits_flown: _,
-            jump_window_cut: _,
-            jump_window_taught: _,
-            window_leads_flown: _,
-            drop_landings_flown: _,
-            landing_walk_on: _,
+            exits_flown,
+            jump_window_cut,
+            jump_window_taught,
+            window_leads_flown,
+            drop_landings_flown,
+            landing_walk_on,
         } = *self;
         digest.str(b"step");
         step.feed(digest);
@@ -344,6 +343,142 @@ impl MemoInput for super::Body {
         walk_gait.feed(digest);
         digest.str(b"press_rest_centre");
         press_rest_centre.feed(digest);
+        digest.str(b"exits_flown");
+        exits_flown.feed(digest);
+        digest.str(b"jump_window_cut");
+        jump_window_cut.feed(digest);
+        digest.str(b"jump_window_taught");
+        jump_window_taught.feed(digest);
+        digest.str(b"window_leads_flown");
+        window_leads_flown.feed(digest);
+        digest.str(b"drop_landings_flown");
+        drop_landings_flown.feed(digest);
+        digest.str(b"landing_walk_on");
+        landing_walk_on.feed(digest);
+    }
+}
+
+impl super::Body {
+    /// [incremental grids] The field `name` of the body into a memo key, as the whole-body feed puts it ([`MemoInput`]): its name,
+    /// then its value. The fields a site's key holds are its own (`mapdata-srchash`'s `site_body`: the fields its jobs name).
+    /// Panics on a name the body has no field of.
+    pub(crate) fn feed_field(&self, name: &str, digest: &mut Digest128) {
+        let super::Body {
+            step,
+            stand_height,
+            crouch_height,
+            radius,
+            min_ground_normal_y,
+            max_drop,
+            max_jump,
+            drop_flight_mps,
+            erosion,
+            walk_off_lips,
+            landing_carry,
+            keep_last_resorts,
+            crouch_only_floors,
+            capsule_steps,
+            drop_room,
+            slip_landings,
+            run_ups_after_erosion,
+            steep_walk_base,
+            pocket_exits_walled,
+            press_window,
+            exits_in_reach,
+            gap_no_vaults,
+            ramp_faces,
+            client_controller,
+            drop_room_walk_faces,
+            narrow_doors,
+            drop_check,
+            walk_ceiling_stalls,
+            rim_jumps,
+            fastest_walk_cap,
+            wall_held_tops,
+            drop_lands,
+            gap_flights,
+            rest_floors,
+            held_floors,
+            walk_face_stands,
+            wall_give_back,
+            exe_collision,
+            walk_start_clear,
+            crack_bridges,
+            start_witness,
+            give_back_in_cell,
+            fall_stops_on_solids,
+            walk_every_link,
+            jump_air_steps,
+            share0_drop,
+            rim_walk_on,
+            walk_gait,
+            press_rest_centre,
+            exits_flown,
+            jump_window_cut,
+            jump_window_taught,
+            window_leads_flown,
+            drop_landings_flown,
+            landing_walk_on,
+        } = *self;
+        digest.str(name.as_bytes());
+        match name {
+            "step" => step.feed(digest),
+            "stand_height" => stand_height.feed(digest),
+            "crouch_height" => crouch_height.feed(digest),
+            "radius" => radius.feed(digest),
+            "min_ground_normal_y" => min_ground_normal_y.feed(digest),
+            "max_drop" => max_drop.feed(digest),
+            "max_jump" => max_jump.feed(digest),
+            "drop_flight_mps" => drop_flight_mps.feed(digest),
+            "erosion" => digest.str(format!("{erosion:?}").as_bytes()),
+            "walk_off_lips" => walk_off_lips.feed(digest),
+            "landing_carry" => landing_carry.feed(digest),
+            "keep_last_resorts" => keep_last_resorts.feed(digest),
+            "crouch_only_floors" => crouch_only_floors.feed(digest),
+            "capsule_steps" => capsule_steps.feed(digest),
+            "drop_room" => drop_room.feed(digest),
+            "slip_landings" => slip_landings.feed(digest),
+            "run_ups_after_erosion" => run_ups_after_erosion.feed(digest),
+            "steep_walk_base" => steep_walk_base.feed(digest),
+            "pocket_exits_walled" => pocket_exits_walled.feed(digest),
+            "press_window" => press_window.feed(digest),
+            "exits_in_reach" => exits_in_reach.feed(digest),
+            "gap_no_vaults" => gap_no_vaults.feed(digest),
+            "ramp_faces" => ramp_faces.feed(digest),
+            "client_controller" => client_controller.feed(digest),
+            "drop_room_walk_faces" => drop_room_walk_faces.feed(digest),
+            "narrow_doors" => narrow_doors.feed(digest),
+            "drop_check" => drop_check.feed(digest),
+            "walk_ceiling_stalls" => walk_ceiling_stalls.feed(digest),
+            "rim_jumps" => rim_jumps.feed(digest),
+            "fastest_walk_cap" => fastest_walk_cap.feed(digest),
+            "wall_held_tops" => wall_held_tops.feed(digest),
+            "drop_lands" => drop_lands.feed(digest),
+            "gap_flights" => gap_flights.feed(digest),
+            "rest_floors" => rest_floors.feed(digest),
+            "held_floors" => held_floors.feed(digest),
+            "walk_face_stands" => walk_face_stands.feed(digest),
+            "wall_give_back" => wall_give_back.feed(digest),
+            "exe_collision" => exe_collision.feed(digest),
+            "walk_start_clear" => walk_start_clear.feed(digest),
+            "crack_bridges" => crack_bridges.feed(digest),
+            "start_witness" => start_witness.feed(digest),
+            "give_back_in_cell" => give_back_in_cell.feed(digest),
+            "fall_stops_on_solids" => fall_stops_on_solids.feed(digest),
+            "walk_every_link" => walk_every_link.feed(digest),
+            "jump_air_steps" => jump_air_steps.feed(digest),
+            "share0_drop" => share0_drop.feed(digest),
+            "rim_walk_on" => rim_walk_on.feed(digest),
+            "walk_gait" => walk_gait.feed(digest),
+            "press_rest_centre" => press_rest_centre.feed(digest),
+            "exits_flown" => exits_flown.feed(digest),
+            "jump_window_cut" => jump_window_cut.feed(digest),
+            "jump_window_taught" => jump_window_taught.feed(digest),
+            "window_leads_flown" => window_leads_flown.feed(digest),
+            "drop_landings_flown" => drop_landings_flown.feed(digest),
+            "landing_walk_on" => landing_walk_on.feed(digest),
+            other => panic!("the body has no field `{other}` (mapdata-srchash's site_body)"),
+        }
     }
 }
 
@@ -507,11 +642,34 @@ impl<T: MemoCodec> MemoCodec for Vec<T> {
     }
 }
 
+/// [incremental grids] A memo job's window: the digest of the floors in its box of cells and of the world's faces and parts there
+/// ([`Windows::window`]), and that box grown by [`WORLD_MARGIN_M`] (x0, z0, x1, z1 of the map frame), which its queries of the
+/// world must stay in ([`crate::controller::query_bound`]). The default: the memo off (no window, no box).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Window {
+    pub digest: u128,
+    pub bound: Option<crate::controller::query_bound::WorldBox>,
+}
+
+/// [incremental grids] How far past its box of cells a job's window holds the world, m: the body's capsule (0.38 m) about its
+/// feet, which the windows' reach bounds, the sweeps' pads and the casts' margins, with room.
+pub const WORLD_MARGIN_M: f32 = 1.0;
+
+/// [incremental grids] A memo job's item: the box its queries of the world stay in ([`Window::bound`]), checked as it runs
+/// ([`Memo::run`]).
+pub trait Placed {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox>;
+}
+
 /// The grid state around each cell, summed over boxes in O(1): each cell's state digest ([`Windows::new`]'s `state`, with the
 /// cell's index in it, so a state moved to another cell digests otherwise), added with wrapping into 2-D prefix sums.
 pub struct Windows {
     nx: usize,
     nz: usize,
+    /// [incremental grids] The grid's corner and cell, m: where a box of cells is in the map ([`Self::window`]).
+    x0: f32,
+    z0: f32,
+    cell: f32,
     /// `(nx + 1) * (nz + 1)` sums: `sums[(k + 1) * (nx + 1) + i + 1]` is the sum over cells `0..=i`, `0..=k`.
     sums: Vec<u128>,
 }
@@ -539,7 +697,7 @@ impl Windows {
                 sums[(k + 1) * w + i + 1] = sums[k * w + i + 1].wrapping_add(row);
             }
         }
-        Self { nx, nz, sums }
+        Self { nx, nz, x0: 0.0, z0: 0.0, cell: 1.0, sums }
     }
 
     /// The digest of the cells `i0..=i1`, `k0..=k1`, clamped to the grid (empty: 0), with the box itself in it.
@@ -565,7 +723,7 @@ impl Windows {
     /// [`WalkGrid::can_stand`], [`WalkGrid::own_top`] and [`WalkGrid::position`] read. Links and side tables are not in it: a
     /// site whose job reads them puts them in its item or in windows of its own.
     pub fn of_floors(grid: &WalkGrid) -> Self {
-        Self::new(grid.nx, grid.nz, |cell| {
+        let windows = Self::new(grid.nx, grid.nz, |cell| {
             let floors = grid.start[cell] as usize..grid.start[cell + 1] as usize;
             if floors.is_empty() {
                 return 0;
@@ -578,7 +736,44 @@ impl Windows {
                 d.u32(grid.ceiling[f].to_bits());
             }
             d.finish()
-        })
+        });
+        Self { x0: grid.x0, z0: grid.z0, cell: grid.cell, ..windows }
+    }
+
+    /// [incremental grids] The window of the cells `i0..=i1`, `k0..=k1` ([`Self::of_box`]) with the world's faces and parts in
+    /// them and [`WORLD_MARGIN_M`] about ([`crate::controller::Collision::window_digest`]), and that box.
+    pub fn window(&self, world: &crate::controller::Collision, i0: i64, k0: i64, i1: i64, k1: i64) -> Window {
+        let m = WORLD_MARGIN_M;
+        let bound = [
+            self.x0 + i0 as f32 * self.cell - m,
+            self.z0 + k0 as f32 * self.cell - m,
+            self.x0 + (i1 + 1) as f32 * self.cell + m,
+            self.z0 + (k1 + 1) as f32 * self.cell + m,
+        ];
+        let mut d = Digest128::default();
+        d.u128(self.of_box(i0, k0, i1, k1));
+        d.u128(world.window_digest(bound));
+        Window { digest: d.finish(), bound: Some(crate::controller::query_bound::WorldBox { world: world.id(), area: bound }) }
+    }
+
+    /// [incremental grids] [`Self::window`] of the box of `radius` cells around a cell index.
+    pub fn around_in(&self, world: &crate::controller::Collision, cell: usize, radius: i64) -> Window {
+        let (i, k) = ((cell % self.nx.max(1)) as i64, (cell / self.nx.max(1)) as i64);
+        self.window(world, i - radius, k - radius, i + radius, k + radius)
+    }
+
+    /// [incremental grids] [`Self::window`] of the smallest box holding the boxes of `radius` cells around each of `cells`.
+    pub fn around_all(&self, world: &crate::controller::Collision, cells: impl IntoIterator<Item = usize>, radius: i64) -> Window {
+        let w = self.nx.max(1);
+        let (mut i0, mut k0, mut i1, mut k1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+        for cell in cells {
+            let (i, k) = ((cell % w) as i64, (cell / w) as i64);
+            (i0, k0, i1, k1) = (i0.min(i - radius), k0.min(k - radius), i1.max(i + radius), k1.max(k + radius));
+        }
+        if i0 > i1 {
+            return Window::default();
+        }
+        self.window(world, i0, k0, i1, k1)
     }
 
     /// The box of `radius` cells around a cell index.
@@ -593,6 +788,17 @@ impl Windows {
 pub struct Site {
     pub id: &'static str,
     pub source: u128,
+}
+
+/// Why the memo is off at a site that runs with a memo on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Off {
+    /// The grid has no stable floor names ([`StableIds::of`]).
+    NoStableIds,
+    /// [incremental grids] A table the build fills only when it packs the grid holds something
+    /// ([`WalkGrid::memo_packed_filled`]): a site run on a built grid. Such a table is made from the whole map's geometry, which
+    /// no key holds (each job's window holds only the geometry in its box), so no stored result can be trusted there.
+    PackedFilled(&'static str),
 }
 
 /// One site's counts in a build, for the log.
@@ -612,8 +818,13 @@ pub struct SiteStats {
     /// Entries the site's segments held, and the segments left out (bad end, another version or type).
     pub loaded: usize,
     pub segments_refused: usize,
-    /// Off for this site: no stable floor names ([`StableIds::of`]).
-    pub off: bool,
+    /// Off for this site, and why: its jobs ran, nothing was read or written.
+    pub off: Option<Off>,
+    /// [incremental grids] Its keys hold the whole body, not only the fields its jobs name ([`crate::source::site_body`]).
+    pub whole_body: bool,
+    /// [incremental grids] Jobs run that queried their world out of their window's box ([`crate::controller::query_bound`]): not
+    /// stored, their keys marked, run again by every build.
+    pub escaped: usize,
 }
 
 /// A build's memo: its mode, its folder, the inputs every site reads whole, and each site's counts.
@@ -641,8 +852,8 @@ impl Memo {
     }
 
     /// `job` over `items` on the machine's threads ([`super::controlled::parallel`]), each result taken from the memo where its key
-    /// is there. `key` gives an item's own part of its key (the item in stable form and its window). With [`Mode::Off`], or a
-    /// grid with no stable floor names, `parallel` itself.
+    /// is there. `key` gives an item's own part of its key (the item in stable form and its window). With [`Mode::Off`], a grid
+    /// with no stable floor names, or a grid whose packed tables hold something ([`Off`]), `parallel` itself.
     #[track_caller]
     #[allow(clippy::too_many_arguments)]
     pub fn run<C, T, R>(
@@ -658,15 +869,20 @@ impl Memo {
         C: MemoCtx,
         T: Sync,
         R: MemoCodec + Send + Sync + Default + Clone,
+        T: Placed,
     {
         let mut stats = SiteStats { site: site.id, items: items.len(), ..SiteStats::default() };
-        let ids = match (self.mode, StableIds::of(grid)) {
-            (Mode::Off, _) => None,
-            (_, None) => {
-                stats.off = true;
+        let ids = match (self.mode, grid.memo_packed_filled(), StableIds::of(grid)) {
+            (Mode::Off, _, _) => None,
+            (_, Some(filled_table), _) => {
+                stats.off = Some(Off::PackedFilled(filled_table));
                 None
             }
-            (_, Some(ids)) => Some(ids),
+            (_, None, None) => {
+                stats.off = Some(Off::NoStableIds);
+                None
+            }
+            (_, None, Some(ids)) => Some(ids),
         };
         let Some(ids) = ids else {
             stats.misses = items.len();
@@ -679,6 +895,18 @@ impl Memo {
         head.str(site.id.as_bytes());
         head.u128(site.source);
         head.u128(self.global);
+        // [incremental grids] The body's fields the site's jobs name ([`crate::source::site_body`]), or the whole body where they
+        // read a grid table no window holds (the packed tables are empty here: a filled one turned the memo off above); the fastest
+        // kit's walk cap as the grid body's (a site that flies it has it in its context).
+        let body = super::Body { fastest_walk_cap: crate::controller::jump::WALK_CAP_MS, ..grid.body };
+        head.str(b"body");
+        match crate::source::site_body(site.id) {
+            Some(names) => names.iter().for_each(|name| body.feed_field(name, &mut head)),
+            None => {
+                stats.whole_body = true;
+                body.feed(&mut head);
+            }
+        }
         ctx.feed(&mut head);
         let head = head.finish();
         let keys: Vec<u128> = super::controlled::parallel(items, |item| {
@@ -688,8 +916,21 @@ impl Memo {
             d.finish()
         });
         let stored = if self.mode == Mode::WriteOnly { HashMap::new() } else { self.load(site.id, R::TAG, &mut stats) };
+        // [incremental grids] A job that queried its world out of its window's box read what its key does not hold (the exe's
+        // ground relook casts its ray from a hit point that may lie far from the body, against the whole object hit): its result
+        // is not stored but its key's mark is (an empty entry under `escaped(key)`), and a build that finds the mark runs the job.
+        let escaped = |key: u128| {
+            let mut d = Digest128::default();
+            d.str(b"escaped");
+            d.u128(key);
+            d.finish()
+        };
+        let marked: Vec<bool> = (0..items.len()).map(|at| stored.contains_key(&escaped(keys[at]))).collect();
         // Each item: its stored result, or none (a miss).
         let found: Vec<Option<R>> = super::controlled::parallel(&(0..items.len()).collect::<Vec<_>>(), |&at| {
+            if marked[at] {
+                return None;
+            }
             let bytes = stored.get(&keys[at])?;
             let mut input = Codec::reader(&ids, bytes);
             R::decode(&mut input).filter(|_| input.done())
@@ -701,12 +942,28 @@ impl Memo {
             _ => false,
         };
         let todo: Vec<usize> = (0..items.len()).filter(|&at| found[at].is_none() || verify(keys[at])).collect();
-        let ran: Vec<R> = super::controlled::parallel(&todo, |&at| job(ctx, &items[at]));
+        // [incremental grids] Each job in its window's box: whether a query of its world went out of it.
+        let ran: Vec<(R, Option<[f32; 4]>)> =
+            super::controlled::parallel(&todo, |&at| crate::controller::query_bound::within(items[at].bound(), || job(ctx, &items[at])));
+        if let Some((&at, (_, Some(out)))) = todo.iter().zip(&ran).find(|(_, (_, out))| out.is_some()) {
+            let n = ran.iter().filter(|(_, out)| out.is_some()).count();
+            eprintln!(
+                "memo: site {}: {n} of {} jobs run queried their world out of their window's box, the first item {at} over {out:?} \
+                 (x0, z0, x1, z1) out of {:?}: not stored, run again by every build (SRP_MEMO_BOUND_TRACE=1 prints each query's stack)",
+                site.id,
+                todo.len(),
+                items[at].bound()
+            );
+        }
         let mut out: Vec<R> = Vec::with_capacity(items.len());
         let mut fresh: Vec<(u128, Vec<u8>)> = Vec::new();
         let mut ran = todo.iter().copied().zip(ran).peekable();
         for (at, hit) in found.into_iter().enumerate() {
-            let run = ran.next_if(|(r, _)| *r == at).map(|(_, r)| r);
+            let (run, out_of_box) = match ran.next_if(|(r, _)| *r == at) {
+                Some((_, (run, out))) => (Some(run), out.is_some()),
+                None => (None, false),
+            };
+            stats.escaped += usize::from(out_of_box);
             let encode = |r: &R| {
                 let mut w = Codec::writer(&ids);
                 r.encode(&mut w);
@@ -734,10 +991,14 @@ impl Memo {
                 }
                 (None, Some(run)) => {
                     stats.misses += 1;
-                    if stored_count[at] {
+                    if stored_count[at] && !marked[at] {
                         stats.errors += 1;
                     }
-                    fresh.push((keys[at], encode(&run)));
+                    if !out_of_box {
+                        fresh.push((keys[at], encode(&run)));
+                    } else if !marked[at] {
+                        fresh.push((escaped(keys[at]), Vec::new()));
+                    }
                     out.push(run);
                 }
                 (None, None) => unreachable!("a miss is run"),
@@ -812,7 +1073,7 @@ impl Memo {
             let _ = writeln!(
                 out,
                 "memo {:?} site {:<24} items {:>9} hits {:>9} misses {:>9} verified {:>7} errors {} written {} ({} bytes) loaded {} \
-                 segments refused {}{}",
+                 segments refused {} escaped {}{}{}",
                 self.mode,
                 s.site,
                 s.items,
@@ -824,7 +1085,13 @@ impl Memo {
                 s.bytes,
                 s.loaded,
                 s.segments_refused,
-                if s.off { " OFF (no stable floor names)" } else { "" }
+                s.escaped,
+                match s.off {
+                    None => String::new(),
+                    Some(Off::NoStableIds) => " OFF (no stable floor names)".to_owned(),
+                    Some(Off::PackedFilled(filled_table)) => format!(" OFF (packed table {filled_table} filled: the map's geometry, in no key)"),
+                },
+                if s.whole_body { " WHOLE BODY" } else { "" }
             );
         }
         out

@@ -364,7 +364,7 @@ impl WalkGrid {
     /// [A385 rule (d)] The floor a flight's `steps` up the riser to `b` lands on and stays on: `b` when its landing (as
     /// [`Self::rim_lands_on`]'s, the first step out of the jump on the ground) is over a floor of `b`'s level (within
     /// [`LAND_HEIGHT_M`]) in the feet's own cell, the body on the ground from there to its rest, and at rest on that level.
-    fn riser_lands_on(&self, steps: &[FlightStep], b: NodeId) -> Option<NodeId> {
+    pub(super) fn riser_lands_on(&self, steps: &[FlightStep], b: NodeId) -> Option<NodeId> {
         let level = self.height[b as usize];
         let onto = |feet: Vec3| self.floor_under(feet).filter(|&g| (self.height[g as usize] - level).abs() <= LAND_HEIGHT_M);
         if !steps.iter().any(|f| f.in_jump) {
@@ -1489,28 +1489,9 @@ impl WalkGrid {
         (before.on_ground && last.on_ground && !steps.iter().any(|f| f.in_jump)).then(|| self.floor_under(last.feet)).flatten()
     }
 
-    /// [bot traps, ledge line-up] The press up the low riser `a` -> `b` (way `d`) that [`Self::fly_risers`] would fly for a riser
-    /// ([`Self::best_press`] over the gap leads, landing on the top: [`Self::riser_lands_on`]), for [`super::walk_gait`]; None when no
-    /// press lands.
-    /// [body physics S6c] `reach`: the farthest any step of its flights went from the take-off (the memo window's check).
-    pub(super) fn walk_gait_press(&self, world: &Collision, s: &Settings, a: NodeId, b: NodeId, d: usize, reach: &std::cell::Cell<f32>) -> Option<Riser> {
-        let (di, dk) = DIRS[d];
-        let l = ((di * di + dk * dk) as f32).sqrt();
-        let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
-        let takeoff = self.position(a);
-        let lands = |st: &[FlightStep]| {
-            for f in st {
-                reach.set(reach.get().max(f.feet.distance_xz(takeoff)));
-            }
-            self.riser_lands_on(st, b)
-        };
-        let p = self.best_press(world, s, a, b, (di as f32 / l, dk as f32 / l), &gap_leads(), lands, kits, self.fall_ground());
-        p.made.first().map(|m| Riser::Pressed { press: m.press, share: m.share })
-    }
-
     /// [A385 rule (d)] The risers' presses ([`Riser`]): every Walk link rising [`super::Body::walked_step`] or more, flown over the rim jumps' presses ([`Self::best_press`], landing on the
     /// riser's top, [`Self::riser_lands_on`]) into `wide.riser`, sorted; `stats` counts them.
-    pub(super) fn fly_risers(&self, wide: &mut Wide, world: &Collision, s: &Settings, stats: &mut RimStats) {
+    pub(super) fn fly_risers(&self, wide: &mut Wide, world: &Collision, s: &Settings, stats: &mut RimStats, memo: &mut Memo) {
         let walked = self.body.walked_step();
         let mut todo: Vec<(u32, u32, usize)> = Vec::new();
         for a in 0..self.height.len() {
@@ -1521,13 +1502,21 @@ impl WalkGrid {
                 }
             }
         }
-        let leads = gap_leads();
-        let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
-        let flown = super::controlled::parallel(&todo, |&(a, b, d)| {
-            let (di, dk) = DIRS[d];
-            let l = ((di * di + dk * dk) as f32).sqrt();
-            self.best_press(world, s, a, b, (di as f32 / l, dk as f32 / l), &leads, |st| self.riser_lands_on(st, b), kits, self.fall_ground())
-        });
+        // [incremental grids] [`Self::best_press`] at the gap leads of each riser, through the memo's press sites.
+        let ground = self.fall_ground();
+        let reqs: Vec<super::narrow::PressReq> = todo
+            .iter()
+            .map(|&(a, b, d)| super::narrow::PressReq {
+                a,
+                b,
+                way: rim_way(d),
+                presses: super::narrow::PressSet::GapLeads,
+                aim: Aim::STRAIGHT,
+                ground,
+                lands: super::narrow::PressLands::Riser,
+            })
+            .collect();
+        let flown = self.best_presses_memo(world, s, &reqs, memo);
         stats.risers += todo.len();
         for (&(a, b, _), p) in todo.iter().zip(&flown) {
             stats.flights += p.flights;
@@ -1565,7 +1554,14 @@ pub(super) struct RimLineItem {
     /// [rule A] The height its presses land up from ([`WalkGrid::rim_base`]).
     base: f32,
     linked: Vec<NodeId>,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for RimLineItem {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -1609,8 +1605,15 @@ pub(super) struct RimFastItem {
     d: usize,
     base: f32,
     linked: Vec<NodeId>,
-    window: u128,
+    window: super::memo::Window,
     scans: Vec<(Aim, Vec<FastReq>)>,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for RimFastItem {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -1647,7 +1650,7 @@ fn rim_fast_key(_: &RimFastCtx<'_>, ids: &StableIds, item: &RimFastItem) -> u128
     for &n in &item.linked {
         ids.id(n).feed(&mut d);
     }
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.u64(item.scans.len() as u64);
     for (aim, reqs) in &item.scans {
         d.u32(aim.side_m().to_bits());
@@ -1668,7 +1671,7 @@ pub(super) fn fast_req_feed(r: &FastReq, ids: &StableIds, d: &mut Digest128) {
 }
 
 /// [incremental grids (a)] A press's gait in a key.
-fn kind_feed(kind: Kind, d: &mut Digest128) {
+pub(super) fn kind_feed(kind: Kind, d: &mut Digest128) {
     match kind {
         Kind::Walk => d.u32(0),
         Kind::Slow(steps) => {
@@ -1748,7 +1751,7 @@ fn rim_line_key(_: &RimLineCtx<'_>, ids: &StableIds, item: &RimLineItem) -> u128
     for &n in &item.linked {
         ids.id(n).feed(&mut d);
     }
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1769,7 +1772,7 @@ fn rim_line_job(ctx: &RimLineCtx<'_>, item: &RimLineItem) -> RimLineOut {
 }
 
 /// The unit vector of direction `d` ([`DIRS`]) on the ground, as `fly_rim_todo`'s `way`.
-fn rim_way(d: usize) -> (f32, f32) {
+pub(super) fn rim_way(d: usize) -> (f32, f32) {
     let (di, dk) = DIRS[d];
     let l = ((di * di + dk * dk) as f32).sqrt();
     (di as f32 / l, dk as f32 / l)
@@ -1812,7 +1815,7 @@ impl WalkGrid {
                 if base < self.height[a as usize] {
                     linked.push(a);
                 }
-                let window = windows.as_ref().map_or(0, |w| w.around(self.cell_of[a as usize] as usize, window_cells));
+                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells));
                 RimLineItem { a, b, d, plain, base, linked, window }
             })
             .collect();
@@ -1854,7 +1857,7 @@ impl WalkGrid {
                 d: i.d,
                 base: i.base,
                 linked: i.linked.clone(),
-                window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[i.a as usize] as usize, fast_cells)),
+                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)),
                 scans: vec![(o.scan.aim, o.scan.fast.clone())],
             })
             .collect();
@@ -1885,7 +1888,14 @@ pub(super) struct RimAimedItem {
     /// [rule A] The height its presses land up from ([`WalkGrid::rim_base`]).
     base: f32,
     linked: Vec<NodeId>,
-    window: u128,
+    window: super::memo::Window,
+}
+
+/// [incremental grids] A job's box: its window's.
+impl super::memo::Placed for RimAimedItem {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
+        self.window.bound
+    }
 }
 
 crate::memo_ctx! {
@@ -1934,7 +1944,7 @@ fn rim_aimed_key(_: &RimAimedCtx<'_>, ids: &StableIds, item: &RimAimedItem) -> u
     for &n in &item.linked {
         ids.id(n).feed(&mut d);
     }
-    d.u128(item.window);
+    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1998,7 +2008,7 @@ impl WalkGrid {
                 if base < self.height[a as usize] {
                     linked.push(a);
                 }
-                let window = windows.as_ref().map_or(0, |w| w.around(self.cell_of[a as usize] as usize, window_cells));
+                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells));
                 RimAimedItem { a, b, d, plain, line_under, base, linked, window }
             })
             .collect();
@@ -2045,7 +2055,7 @@ impl WalkGrid {
                 d: i.d,
                 base: i.base,
                 linked: i.linked.clone(),
-                window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[i.a as usize] as usize, fast_cells)),
+                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)),
                 scans: o.aimed.iter().chain(o.held.iter().flatten()).map(|s| (s.aim, s.fast.clone())).collect(),
             })
             .collect();
@@ -2871,6 +2881,60 @@ mod tests {
             let s = of(id);
             assert!(!s.is_empty() && s.iter().all(|s| s.hits == 0 && s.misses == s.items), "{id}: every fast job flown again: {s:?}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [incremental grids] A memo build's keys move with what its jobs read only: written for one body and world, a build with a
+    /// switch no site's jobs name flipped (`keep_last_resorts`) and a build with a post far out of every window grown taller take
+    /// every job from the memo; a face added near the jump misses some. Each is that body's and world's full build, byte for byte and
+    /// every off link's field. Every site keys only the body fields its jobs name: the tables the build packs last are empty at
+    /// each site.
+    #[test]
+    fn a_memo_build_moves_only_with_what_its_jobs_read() {
+        use crate::grid::memo::SiteStats;
+        let top = 1.30;
+        let mut tris = Vec::new();
+        quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
+        quad(&mut tris, Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
+        quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
+        quad(&mut tris, Vec3::new(60.0, 0.0, 0.0), Vec3::new(60.0, 2.0, 0.0), Vec3::new(60.0, 2.0, 6.0), Vec3::new(60.0, 0.0, 6.0));
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let b = Body { jump_window_cut: true, window_leads_flown: true, ..body(true) };
+        let dir = std::env::temp_dir().join(format!("srp-memo-moves-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let build = |tris: &[Triangle], b: Body, memo: &mut Memo| {
+            WalkGrid::build_kept_memo(tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
+        };
+        let same = |tris: &[Triangle], b: Body, what: &str| {
+            let full = build(tris, b, &mut Memo::off());
+            let mut used = Memo::new(Mode::Use, dir.clone(), 23);
+            let g = build(tris, b, &mut used);
+            assert_eq!(g.digest_full(), full.digest_full(), "{what}: the full build");
+            assert_eq!(g.off_links(), full.off_links(), "{what}: the off links in memory, every field");
+            assert!(used.stats.iter().all(|s| !s.whole_body && s.off.is_none()), "{what}: every site keys its own body fields: {:?}", used.stats);
+            used.stats
+        };
+        let misses = |stats: &[SiteStats]| stats.iter().map(|s| s.misses).sum::<usize>();
+        let mut written = Memo::new(Mode::WriteOnly, dir.clone(), 23);
+        build(&tris, b, &mut written);
+        assert!(written.stats.iter().filter(|s| s.items > 0).count() >= 4, "the sites ran: {:?}", written.stats);
+        // A switch no site's jobs name.
+        let flipped = Body { keep_last_resorts: !b.keep_last_resorts, ..b };
+        let st = same(&tris, flipped, "keep_last_resorts flipped");
+        assert_eq!(misses(&st), 0, "keep_last_resorts flipped: every job taken: {st:?}");
+        // A post far out of every window grown taller (the play area ends at x 12; the windows reach under 30 m past it). The
+        // faces' tree splits at the median of its faces' centres, so the windows' faces keep their order: a face added or taken
+        // away moves the faces across the splits, the order a window offers them in, and that is in its key (ties keep the
+        // earlier face).
+        let mut far = tris[..tris.len() - 2].to_vec();
+        quad(&mut far, Vec3::new(60.0, 0.0, 0.0), Vec3::new(60.0, 3.0, 0.0), Vec3::new(60.0, 3.0, 6.0), Vec3::new(60.0, 0.0, 6.0));
+        let st = same(&far, b, "a post far away grown taller");
+        assert_eq!(misses(&st), 0, "a post far away grown taller: every job taken: {st:?}");
+        // A post by the jump's take-off.
+        let mut near = tris.clone();
+        quad(&mut near, Vec3::new(4.4, 0.0, 2.0), Vec3::new(4.4, 2.0, 2.0), Vec3::new(4.4, 2.0, 2.3), Vec3::new(4.4, 0.0, 2.3));
+        let st = same(&near, b, "a face by the jump");
+        assert!(misses(&st) > 0, "a face by the jump: jobs flown again: {st:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
 

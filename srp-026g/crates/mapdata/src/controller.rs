@@ -185,6 +185,8 @@ pub struct Collision {
     faces: Vec<Face>,
     nodes: Vec<Node>,
     sweeps: Sweeps,
+    /// [incremental grids] Each face's digest ([`Self::window_digest`]), made at the first window's.
+    face_digests: std::sync::OnceLock<Vec<u128>>,
     /// [bot CPU] This world's own number in the process (a new one for every world built, [`next_world_id`]): a remembered
     /// sweep is one of this world's only ([`sweep_memo`]). Nothing changes a world once built (no method takes it `&mut`).
     id: u64,
@@ -194,6 +196,75 @@ pub struct Collision {
 fn next_world_id() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// [incremental grids] The box a memo job may query the world in (`grid::memo::Memo::run`), on its thread: the job's window holds
+/// the world's faces and parts in that box ([`Collision::window_digest`]), so a query out of it reads what its key does not hold.
+/// A query of the world checks its box here ([`check`]); the job's runner asks whether one went out ([`within`]). With no job
+/// bounded on the thread, a query reads one thread-local and nothing else.
+pub mod query_bound {
+    // The calls are written by their full paths: a bare method name (`load`, `get`, `set`) reaches every item of that name in
+    // mapdata's source digests (`mapdata-srchash`), and this module is in every memo site's. No atomic either: its type is
+    // imported, so `AtomicUsize::load` reads as this source's and reaches every `load` (`MapData::load`, the whole body).
+    use std::cell::Cell;
+
+    use crate::math::Vec3;
+
+    /// A memo job's box: the world it reads ([`super::Collision::id`]) and its area there, x0, z0, x1, z1 of the map frame. Other
+    /// worlds a job's code queries (a private flat floor's, say: `motion::flights::walk_up_length`) are not the map's and are not
+    /// bounded.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct WorldBox {
+        pub world: u64,
+        pub area: [f32; 4],
+    }
+
+    thread_local! {
+        /// This thread's job's box.
+        static BOUND: Cell<Option<WorldBox>> = const { Cell::new(None) };
+        /// The first query of this thread's job that went out of its box: x0, z0, x1, z1.
+        static OUT: Cell<Option<[f32; 4]>> = const { Cell::new(None) };
+    }
+
+    /// Puts the thread's box back however `within`'s job ends.
+    struct Held(Option<WorldBox>);
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            std::thread::LocalKey::<Cell<Option<WorldBox>>>::set(&BOUND, self.0);
+        }
+    }
+
+    /// `job` with the world's queries on this thread bounded by `bound` (none: unbounded), and the box of its first query out of
+    /// it (none: every query stayed in).
+    pub fn within<R>(bound: Option<WorldBox>, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
+        let Some(bound) = bound else { return (job(), None) };
+        let _held = Held(std::thread::LocalKey::<Cell<Option<WorldBox>>>::replace(&BOUND, Some(bound)));
+        std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&OUT, None);
+        let out = job();
+        (out, std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::replace(&OUT, None))
+    }
+
+    /// A query of the world `world` ([`super::Collision::id`]) over the box `lo..hi` (the map frame): of the thread's job's world
+    /// and out of its box, the job is marked with it (the first; with `SRP_MEMO_BOUND_TRACE` set, its stack is printed).
+    #[inline]
+    pub(crate) fn check(world: u64, lo: Vec3, hi: Vec3) {
+        if let Some(WorldBox { world: bounded, area: b }) = std::thread::LocalKey::<Cell<Option<WorldBox>>>::get(&BOUND)
+            && bounded == world
+            && (lo.x < b[0] || lo.z < b[1] || hi.x > b[2] || hi.z > b[3])
+            && std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::get(&OUT).is_none()
+        {
+            std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&OUT, Some([lo.x, lo.z, hi.x, hi.z]));
+            if std::env::var_os("SRP_MEMO_BOUND_TRACE").is_some() {
+                eprintln!(
+                    "memo: a query over {:?}..{:?} out of the job's box {b:?}:\n{}",
+                    lo,
+                    hi,
+                    std::backtrace::Backtrace::force_capture()
+                );
+            }
+        }
+    }
 }
 
 /// [bot CPU] The walk tick's closest sweeps remembered on this thread ([`tick`]): a sweep asked again with every bit its
@@ -792,7 +863,7 @@ impl Collision {
             let n = faces.len();
             Self::split(&mut faces, 0, n, &mut nodes);
         }
-        Self { faces, nodes, sweeps: Sweeps::Faces(Caster::default()), id: next_world_id() }
+        Self { faces, nodes, sweeps: Sweeps::Faces(Caster::default()), face_digests: std::sync::OnceLock::new(), id: next_world_id() }
     }
 
     /// The same faces, its sweeps against each face by `caster`.
@@ -860,7 +931,13 @@ impl Collision {
     }
 
     /// Calls `each` with the index of every face whose box meets the box `qlo..qhi`.
-    pub fn faces_in(&self, qlo: Vec3, qhi: Vec3, mut each: impl FnMut(usize)) {
+    pub fn faces_in(&self, qlo: Vec3, qhi: Vec3, each: impl FnMut(usize)) {
+        query_bound::check(self.id, qlo, qhi);
+        self.faces_in_unbounded(qlo, qhi, each);
+    }
+
+    /// [`Self::faces_in`] with no check of a memo job's box ([`query_bound`]): the windows' own walk.
+    fn faces_in_unbounded(&self, qlo: Vec3, qhi: Vec3, mut each: impl FnMut(usize)) {
         if self.nodes.is_empty() {
             return;
         }
@@ -965,7 +1042,7 @@ impl Collision {
         let caster = match &self.sweeps {
             Sweeps::Faces(caster) => *caster,
             Sweeps::Solids(solids) => {
-                solids.sweep_within(shape, way, &mut each);
+                solids.sweep_within(self.id, shape, way, &mut each);
                 ties.flush();
                 return;
             }
@@ -1000,10 +1077,41 @@ impl Collision {
     /// [`Self::build_exe`] world) that is done here, by the exe's own arithmetic ([`exe_ray`]). Without one (the placed
     /// triangles know no objects) the ray meets the nearest placed face of any object ([`Self::ray`]).
     pub fn look_ray(&self, object: Option<SolidId>, a: Vec3, b: Vec3) -> Option<Vec3> {
+        query_bound::check(self.id, a.min(b), a.max(b));
         match (&self.sweeps, object) {
             (Sweeps::Solids(solids), Some(SolidId(id))) => solids.look_ray(id, a, b),
             _ => self.ray(a, b).map(|(_, normal)| normal),
         }
+    }
+
+    /// [incremental grids] The digest of what a query inside the box `b` (x0, z0, x1, z1 of the map frame; every height) can
+    /// meet, in the order a query offers it: the faces whose box meets it, in the faces' tree's order ([`Self::faces_in`]), each
+    /// by its corners, normal and walker behaviour; and of a world of the game's objects, its parts there, in its tree's order
+    /// ([`solids::Solids::window_digest`]). A query offers a subset of these in the same order, and the keep rules read that
+    /// order, never an index, so a world changed only out of the box gives the same digest. A memo job's queries stay in its box
+    /// ([`query_bound`]).
+    pub fn window_digest(&self, b: [f32; 4]) -> u128 {
+        let digests = self.face_digests.get_or_init(|| {
+            self.faces
+                .iter()
+                .map(|f| {
+                    let mut d = crate::digest::Digest128::default();
+                    for v in f.v.iter().chain([&f.normal]) {
+                        [v.x, v.y, v.z].iter().for_each(|c| d.u32(c.to_bits()));
+                    }
+                    d.str(format!("{:?}", f.walker).as_bytes());
+                    d.finish()
+                })
+                .collect()
+        });
+        let mut d = crate::digest::Digest128::default();
+        d.str(b"faces");
+        self.faces_in_unbounded(Vec3::new(b[0], f32::MIN, b[1]), Vec3::new(b[2], f32::MAX, b[3]), |f| d.u128(digests[f]));
+        if let Sweeps::Solids(solids) = &self.sweeps {
+            d.str(b"solids");
+            d.u128(solids.window_digest(b));
+        }
+        d.finish()
     }
 
     /// The nearest face a ray from `a` to `b` crosses: the share of the way and the face's normal turned toward `a` (the exe's
