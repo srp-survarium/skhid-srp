@@ -4690,6 +4690,7 @@ st_srp_weapon_recoil_heading	Rekyyli, hajonta ja heilunta
 st_srp_weapon_reload	Lataaminen
 st_srp_weapon_reload_empty	Lataus (tyhjä)
 st_srp_weapon_reload_tactical	Taktinen lataus
+st_srp_weapon_rename_refused	Vain omia aseita voi nimetä uudelleen.
 st_srp_weapon_shift_hint	Shift: lisää · Alt: ottelussa
 st_srp_weapon_slot_closed	%1$s: ei toista asetta
 st_srp_weapon_spread_growth	Hajonnan kasvunopeus

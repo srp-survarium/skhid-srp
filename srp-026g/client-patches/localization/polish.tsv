@@ -4690,6 +4690,7 @@ st_srp_weapon_recoil_heading	Odrzut, rozrzut i kołysanie
 st_srp_weapon_reload	Przeładowanie
 st_srp_weapon_reload_empty	Przeładowanie (pusty)
 st_srp_weapon_reload_tactical	Przeładowanie taktyczne
+st_srp_weapon_rename_refused	Zmienić nazwę można tylko broni z ekwipunku.
 st_srp_weapon_shift_hint	Shift: więcej · Alt: w meczu
 st_srp_weapon_slot_closed	%1$s: brak drugiej broni
 st_srp_weapon_spread_growth	Tempo wzrostu rozrzutu

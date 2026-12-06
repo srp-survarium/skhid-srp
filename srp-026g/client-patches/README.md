@@ -8230,6 +8230,19 @@ Nothing is sent unless the call has exactly one whole-number argument, the item 
 inventory and the lobby connection is up (a line in the patches' log). Nothing a match computes.
 Built, no check yet, not played. The addresses: `../docs/notes/client_patch.md` 3.127.
 
+## A weapon named from the lobby movie (patch 312, unreleased)
+
+An owned weapon's tile has the profiles' rename icon at the right end of its name bar
+(`../docs/notes/item-names.md`); the rename window's Accept calls `srp_rename_item(item, name)`.
+Patch 312 takes that call on patch 207's site, after patches 207, 276 and 294, and sends the lobby
+srp's own request `46 0C <u32 item> <u8 length> <name>`, written as patch 276 writes `46 0B` (one
+sender for both). The server names the weapon and answers with the account's names, which the
+movie shows; the patch changes nothing in the client.
+
+Nothing is sent unless the call has an item id and a string of 63 bytes at most, the item is in the
+account's inventory and the lobby connection is up (a line in the patches' log). Nothing a match
+computes. Built, crate tests; not played. The addresses: `../docs/notes/client_patch.md` 3.136.
+
 ## A buffer's bytes into the geometry pool (patch 277, unreleased)
 
 Every static vertex and index buffer lives in a range of a chunk of the render's geometry pools

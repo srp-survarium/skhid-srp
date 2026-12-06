@@ -4690,6 +4690,7 @@ st_srp_weapon_recoil_heading	Rückstoß, Streuung, Wackeln
 st_srp_weapon_reload	Nachladen
 st_srp_weapon_reload_empty	Nachladen (leer)
 st_srp_weapon_reload_tactical	Taktisches Nachladen
+st_srp_weapon_rename_refused	Nur Waffen aus dem Inventar können umbenannt werden.
 st_srp_weapon_shift_hint	Shift: Details · Alt: im Match
 st_srp_weapon_slot_closed	%1$s: keine zweite Waffe
 st_srp_weapon_spread_growth	Zunahme der Streuung

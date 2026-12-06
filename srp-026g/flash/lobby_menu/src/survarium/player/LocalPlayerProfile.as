@@ -1,6 +1,7 @@
 package survarium.player
 {
    import survarium.constants.QuickSlotSize;
+   import survarium.item.ItemNames;
    import fl.transitions.easing.Strong;
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
@@ -227,6 +228,7 @@ package survarium.player
          relocate_upgrade_item:[0,1],
          srp_set_upgrade_value:[0,1],
          srp_switch_form:[0],
+         srp_rename_item:[0],
          start_decal_edit:[0,1],
          accept_decal_edit:[0,1],
          cancel_decal_edit:[0,1]
@@ -1625,6 +1627,9 @@ package survarium.player
          me._reasonsFallback.addEventListener(TimerEvent.TIMER_COMPLETE,me.onReasonsFallback);
          me._reasonsFallback.start();
          me.askPresets();
+         // the weapons' names (item-names.md): srp sends them at the sign-in, which a movie
+         // started since did not see
+         me.askServer(ItemNames.OWN);
       }
       
       // StatusPanel: Play greyed from its start until the reasons are known.

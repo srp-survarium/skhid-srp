@@ -30,6 +30,7 @@ mod comments;
 mod drop_cards;
 mod extras;
 pub mod history;
+mod item_names;
 mod items;
 mod level_stats;
 mod map_plays;
@@ -192,6 +193,8 @@ const MIGRATIONS: &[&str] = &[
     skill_builds::MIGRATION,
     // 31: the icon a player picks for a skill build (`skill_builds`).
     skill_builds::ICONS_MIGRATION,
+    // 32: the names an account gave its weapons (`item_names`).
+    item_names::MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -692,6 +695,7 @@ impl GameRepository for SqliteGameRepository {
                         presets: [const { None }; super::presets::PRESETS],
                         active_preset: super::presets::FIRST_PRESET,
                         face: Default::default(),
+                        item_names: Default::default(),
                     },
                 ))
             })?;
@@ -712,6 +716,7 @@ impl GameRepository for SqliteGameRepository {
             account.active_preset = presets::load_active(&transaction, account_id)?;
             account.face = faces::load(&transaction, account_id, Faces::shared())?;
             account.skill_builds = skill_builds::load(&transaction, account_id)?;
+            account.item_names = item_names::load(&transaction, account_id)?;
             {
                 let mut statement = transaction.prepare_cached(
                     "SELECT faction, points FROM g26_reputations
@@ -971,6 +976,7 @@ fn write_account(
     presets::save_active(transaction, account_id, account.active_preset)?;
     faces::save(transaction, account_id, account.face)?;
     skill_builds::save(transaction, account_id, &account.skill_builds)?;
+    item_names::save(transaction, account_id, &account.item_names, &account.inventory)?;
     for (seq, &(faction, points)) in account.reputations.iter().enumerate() {
         transaction.execute(
             "INSERT INTO g26_reputations (account_id, seq, faction, points)

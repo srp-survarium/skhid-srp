@@ -6067,3 +6067,29 @@ A live crash of 2026-12-06 (revision 87, Freeze Tag, map 447): the match server 
 - **How often** (live logs, 2026-12-05 21:28 to 2026-12-06 10:45 UTC): one let-go (this one); 74 successful second loads in a match since 2026-11-30 (memory.log), each a minute or more after the leave.
 - **The patch** (the Rust patch `match_objects`, `rust/patches/src/match_objects.rs`, `vostok/match_objects.rs`): two lohooks. At the project step's entry (`match_core.insert`, 0x2D5860, `push ebx / mov ebx,[esp+8]`; [esp+4] the match), the match, its project and the project's count of server objects are kept (one record, the last match made ready). At pvp_match_core::unload's entry (`match_core.unload`, 0x2D57F0, the same bytes): game_world::unload's first step (0x1F8B59), while the match holds its project and before the rules' unload (vtable +38h) and the project's (vtable +14h). When the match is the recorded one, with the same project, the project's server objects are cut back to the kept count (+20h set to the entry after the last own one) and the record is dropped. Whatever any rule added at the match's ready goes at its unload, whichever rule added it, and the project's own objects stay in order. No log line; nothing a match computes changes.
 - **Checked:** `check_match_objects_026g.py` (`tools/check match-objects`, Unicorn): the project step from its entry through on_inserted with the rules' own steps through their vtables (a made-up project config), the unload's entry, on_inserted's own code and a respawn point's insert; a rejoin onto one project with a respawn rule of either class alone (the third group too) and a gather or vi_spawn rule of either class beside one, and a gather rule alone: the original's on_inserted faults at 0x2F4768 (a dead point) or 0x2F8756 (a freed container); the build's keeps the own objects in order with their configs and inserts them and each of the new match's objects once; an unload of a match never made ready or of another match, and a match without a project, change nothing; both sites return with the original's stack and registers.
+### 3.136 A weapon named from the lobby movie: `46 0C` (written 2026-12-06, README patch 312; the rules: `item-names.md`) — read in the code; built, crate tests, the movie in Ruffle; not played
+
+The inventory tile's rename icon opens the profiles' rename window; its Accept calls
+`ExternalInterface.call("srp_rename_item", item, name)` (through `LocalPlayerProfile.itemCall`: a
+guessed id never leaves the movie). The exe makes it srp's lobby request **`46 0C <u32 item> <u8
+length> <name>`**, a sub of the inventory family the stock client never sends (patch 276 took `0B`).
+
+- **Why not the kit rename's own call.** `profile_rename` (0x2A6060) takes the kit's place among the
+  account's kits and sends `49 00` (0x26FD00, `u32 profile id, string name`, lobby_requests.md); it
+  has no item, and a place past the kits reads past them. A sub of `46` beside patch 276's is the
+  one clean channel: the same site, the same sender.
+- **The site** is patch 207's `lobby.callback` (3.111), a lohook chain: 207 (order 1), 276 (2), 294
+  (3), 312 fourth; each takes its own method (EAX 1, the `done` exit) and passes every other call on.
+- **The boundary** (`rename_item.rs`): exactly two arguments, a whole number a u32 holds (as patch
+  207 reads them) and a GFx string (`vostok::ui::string_argument`, the hud's reader) of 63 bytes at
+  most (`WireName`, the client's name limit, a kit's); the item in the account's inventory and the
+  lobby connection up (as patch 276). Else nothing is sent and the patches' refusal log says why.
+- **The write** (`LobbyInventory::send_item_request`, shared with patch 276): new_packet `46`, the
+  sub and the item by the game's u8 and u32 writers, then the name as the lobby reads a string
+  (`u8` length, the bytes: `requests.rs`'s `str`): the length by the u8 writer, the bytes by
+  buffer_writer::w (0x7AC10, `engine_append_packet_bytes`); enqueue.
+- On the wire: `46 0C`, the item id little-endian, the length, the bytes. Nothing of the client
+  changes: the game keeps no name of an item; the lobby movie shows the names srp sends.
+  Nothing a match computes.
+- **Checked:** the patches crate's tests (`WireName`'s limit) and `tools/check patches-crate`'s build
+  of the generated hook; the exe built (`tools/test-build`). No Unicorn check. **Not played.**

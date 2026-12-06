@@ -4690,6 +4690,7 @@ st_srp_weapon_recoil_heading	Zpětný ráz, rozptyl a chvění
 st_srp_weapon_reload	Přebíjení
 st_srp_weapon_reload_empty	Přebití (prázdná)
 st_srp_weapon_reload_tactical	Taktické přebití
+st_srp_weapon_rename_refused	Přejmenovat lze jen zbraně z inventáře.
 st_srp_weapon_shift_hint	Shift: více · Alt: v zápase
 st_srp_weapon_slot_closed	%1$s: žádná druhá zbraň
 st_srp_weapon_spread_growth	Rychlost růstu rozptylu

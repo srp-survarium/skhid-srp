@@ -764,6 +764,11 @@ impl MatchReport {
         ))
     }
 
+    /// The player a row of the screen names.
+    pub fn player_of_row(&self, player_id: u32) -> Option<&PlayerReport> {
+        self.players.iter().find(|player| player.player_id == player_id)
+    }
+
     /// `89` with the money autobuy spent for the account's
     /// player after the match, for the results screen's lists; `None` when
     /// nothing was spent. Send it before the screen (`97`): a client that

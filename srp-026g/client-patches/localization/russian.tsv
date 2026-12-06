@@ -4690,6 +4690,7 @@ st_srp_weapon_recoil_heading	Отдача, разброс, раскачка
 st_srp_weapon_reload	Перезарядка
 st_srp_weapon_reload_empty	Перезарядка (пустой)
 st_srp_weapon_reload_tactical	Тактическая перезарядка
+st_srp_weapon_rename_refused	Переименовать можно только оружие из инвентаря.
 st_srp_weapon_shift_hint	Shift: детали · Alt: в бою
 st_srp_weapon_slot_closed	%1$s: нет второго оружия
 st_srp_weapon_spread_growth	Скорость роста разброса

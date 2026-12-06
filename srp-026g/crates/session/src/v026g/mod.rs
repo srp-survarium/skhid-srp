@@ -37,6 +37,7 @@ pub mod bots;
 pub mod clans;
 pub mod comments;
 pub mod extras;
+pub mod item_names;
 pub mod items_rules;
 pub mod known;
 pub mod level_stats;

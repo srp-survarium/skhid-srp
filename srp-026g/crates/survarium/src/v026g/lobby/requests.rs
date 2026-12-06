@@ -263,6 +263,11 @@ pub enum ClientMessage {
     /// `srp_switch_form(item)` (a client patch): switch the item to its other
     /// form (`docs/notes/visor-switch.md`). No stock client sends it.
     SwitchForm { item_id: u32 },
+    /// `46 0C <item> <str name>`: srp's own, from the lobby movie's
+    /// `srp_rename_item(item, name)` (a client patch): name a weapon
+    /// (`docs/notes/item-names.md`); an empty name is its stock name again.
+    /// No stock client sends it.
+    RenameItem { item_id: u32, name: String },
 
     /// `47 00`: buy `count` steps of an item (a clip of ammo, else one
     /// item) from `faction`.
@@ -747,6 +752,10 @@ fn parse_inventory(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
         }
         0x0A => M::TutorialWeaponChosen,
         0x0B => M::SwitchForm { item_id: r.u32()? },
+        0x0C => M::RenameItem {
+            item_id: r.u32()?,
+            name: r.str()?,
+        },
         sub => return Err(r.unknown_sub(sub)),
     })
 }
