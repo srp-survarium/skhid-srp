@@ -1,23 +1,25 @@
 # Medical skill tree
 
 Source: `scripts/content-edit/medical-skills-1.json`, listed in `release/content.tsv`.
-The third skill tab has 36 points in a full build: fourteen skills, of which
+The third skill tab has 39 points in a full build: fifteen skills, of which
 the two tier-5 unlocks exclude each other. Thresholds count points in earlier
 tiers of this branch: 0, 3, 7, 12 and 17. In rows 2-4 the painkiller's skills
-are in column 1 and the antitoxin's in column 4. The 2026-11-19 changes below
-were released in revision 68 (#2258).
+are in column 1, and the antitoxin's in column 4 of rows 1-4. The 2026-11-19 changes below
+were released in revision 68 (#2258); the 2026-12-06 ones (Second Wind in row 1, Sharp Eye 12/15/18 %,
+Fleet Foot) are not released.
 
 | Tier | Required points | ID | Skill | Per rank / unlock | Maximum |
 |---|---:|---:|---|---|---|
 | 1 | 0 | 342 | Brothers in Arms | Incoming allied damage -50% | One rank |
 | 1 | 0 | 302 | Fast Bandaging | First-aid kit and bandage use time -5% | -10% |
+| 1 | 0 | 324 | Second Wind | +20/+30/+40 stamina as an antitoxin takes effect | +40 |
 | 2 | 3 | 301 | Potent Painkiller | Pain protection +1 point; duration +1.5 s | +3 points; +4.5 s |
 | 2 | 3 | 311 | Metabolism | Regeneration starts 0.5 s sooner | 1.5 s sooner |
 | 2 | 3 | 312 | Medical Training | First-aid kit and bandage healing +8% | +24% |
-| 2 | 3 | 314 | Sharp Eye | Aim time -5/-10/-15% while an antitoxin is active | -15% |
+| 2 | 3 | 314 | Sharp Eye | Aim time -12/-15/-18% while an antitoxin is active | -18% |
 | 3 | 7 | 303 | Numb Legs | Sprint stamina -20% while a painkiller is active | -40% |
 | 3 | 7 | 321 | Adrenalin | Movement +5% below 30 body health | +15% |
-| 3 | 7 | 324 | Second Wind | +20/+30/+40 stamina as an antitoxin takes effect | +40 |
+| 3 | 7 | 325 | Fleet Foot | Movement speed +3/+4/+5% while an antitoxin is active | +5% |
 | 4 | 12 | 323 | Unflinching | Bullets' slow -10% while a painkiller is active | -40% |
 | 4 | 12 | 332 | Strong Bones | Arm and leg maximum health +10% | +50% |
 | 4 | 12 | 333 | Concentration | Reload speed +10/+15/+20% while an antitoxin is active | +20% |
@@ -32,15 +34,67 @@ The four-column layout, from tier 1 down to tier 5 (`R` Full Recovery and `M`
 Additional Medicine, one or the other):
 
 ```text
-| - B F - |    Brothers in Arms, Fast Bandaging
+| - B F W |    Brothers in Arms, Fast Bandaging, Second Wind
 | P M T E |    Potent Painkiller, Metabolism, Medical Training, Sharp Eye
-| N A - W |    Numb Legs, Adrenalin, Second Wind
+| N A - L |    Numb Legs, Adrenalin, Fleet Foot
 | U S - C |    Unflinching, Strong Bones, Concentration
 | - R M - |    Full Recovery XOR Additional Medicine
 ```
 
-Points held: tier 1 = 3 (exactly row 2's), tiers 1-2 = 15, tiers 1-3 = 23, tiers 1-4 = 35; a
-full build 36.
+Points held: tier 1 = 6, tiers 1-2 = 18, tiers 1-3 = 26, tiers 1-4 = 38; a full build 39.
+
+## The antitoxin column of 2026-12-06 (owner decisions)
+
+The owner: "let's move antitoxin second wind to lvl1, sharp eye should get +7% per pop and let's make
+another lvl3 antitoxin skill, which is 3 points +3/+4/+5 speed bonus"; then Sharp Eye "12 / 15 / 18 %".
+
+- **Second Wind** (324) moves to row 1, column 4 (0 points needed); its effect, ranks and transport are
+  unchanged.
+- **Sharp Eye** (314): the aim time -0.12/-0.15/-0.18 added to modifier 49's sum while an antitoxin is
+  active (was -0.05/-0.10/-0.15); three ranks as before. The Alt antitoxin card's "Aim time" line follows.
+- **Fleet Foot** (325, new, row 3 column 4, Second Wind's old place): while an antitoxin is active
+  (set_active's flag, as Sharp Eye and Concentration: from the press, its use time and its 15 s), the
+  movement speed +0.03/+0.04/+0.05 (the value at each rank, as the column's others: rank 2 is +4 %, not
+  +7 %) added to modifier 4's sum S4, as the gear's speed: v x (1 + S4 + bonus). Icon: the antitoxin and a
+  badge of two chevrons (`make_icons.py` `chevrons`). Texts st_srp_medical_325_* in the twelve languages
+  (English "Fleet Foot", Russian "Лёгкий шаг"); the Alt antitoxin card gets a "Movement speed" line
+  (st_srp_medicine_movement_speed). Transport: modifier 45 bits 14-15 (16384.0 a rank).
+- Where the speed is taken (`sprint_state.md`, "Speed"): the clips' rate is `movement_speed` 0x2DBB50's
+  value when the animations are selected, the step's length is capped every step by `max_speed` 0x2DC010
+  at desired x max(0, 1 + S4). Fleet Foot is in both: `medical.speed` (0x2DBC84, where movement_speed's
+  walked and aimed branches join, before the floor of the minimal ratio) adds ratio x bonus, and
+  `movement.cap` (0x2DC068, the site #3316's step-cap commit declares, with the same row) scales the
+  desired speed by (f + bonus) / f, f the kit's max(0, 1 + S4) read through the getter. A speed the kit
+  stopped (S4 at -1 or below) stays stopped. Adrenalin's and Oxygen Rush's factors still multiply the
+  result at the function's end.
+- Its start and end: medkit::set_active runs `medical.duration_start` (0x33D41B) both ways after storing
+  m_active; for an antitoxin of a Fleet Foot holder it now asks for a selection (+33Eh), as patch 94 does
+  at a heal or a wound for Adrenalin, so a state held with the same keys (Shift held) takes the new speed
+  at once, on and off. The natural end is set_active(0) too (medkit::tick 0x33DA3E). With #3316 merged its
+  per-tick comparison sees the same change and finds it in the game's own selection (no second one); without
+  it, these two selections are what make the clips follow, and the cap follows at every step either way.
+- Saved builds: moving a skill up only adds to the points above every row, so every build the tree before
+  allowed stays valid as it is (no refund, nothing for `SkillsTree::settle` to take back; the server test
+  `second_wind_in_row_one_keeps_every_build_saved_before`). Nobody holds Fleet Foot. The kits' modifier
+  blocks are unchanged (Sharp Eye's ranks travel as before). The new account's grant stays valid.
+- A simulation change: the `next` row of `simulation_changes.tsv`.
+- Checked (implemented and tested, not played, not released): patch-crate tests (806; `medical`'s ranks with Fleet
+  Foot's field and its refusal of 65536, Sharp Eye 12/15/18, Fleet Foot's clip and cap rules); i686 Clippy gives no
+  warning in the files changed (its errors on main are in other files); `check_medical_skills_026g.py` `check_fleet_foot`
+  (Unicorn, the exe built here): movement_speed whole from its entry to 0x2DBC91 for walk, aimed, sideways, back,
+  crouch and sprint, and max_speed whole, the real getter of modifier 4 at S4 0, +0.15, -0.1 and -1.5, ranks 0..3,
+  an antitoxin made with the real record layout (the pool's name inline at +0, the amount at +10h, beside the
+  template's six at 0) on and off beside an active painkiller and science medkit: v x (1 + S4 + bonus) and desired
+  x (1 + S4 + bonus) floored as the game's, a stopped speed stopped; set_active's site with an antitoxin, a science
+  medkit and a painkiller, on and off: +33Eh set only for the antitoxin of a holder with a rank; the same outcomes for
+  kits 0 and 2. Sharp Eye's, Second Wind's and the file's other checks pass; its first, `check_pressed_entry`
+  (Medic's Lifebone entry), fails on main too (0.82, want 1.0). `check_movement_bonuses_026g.py`,
+  `check_hooks_026g.py` (28 ok), `check_engine_026g.py` pass. `survarium` skills tests (11) with the new one;
+  CPU Ruffle on the lobby movie built from source: the medical harness passes (every skill at its edit list's
+  position and pips, the icons' pixels, 325 included) once its stale `pocketUnits` call with three arguments
+  (failing on main) is left out; the weapon-details harness passes its medicine lines (Aim time 88/82 %, Movement
+  speed 103/104/105 %, green, fitting in every language) and stops later at the reroll window's check, as on main.
+  Not run: a match in the game (the owner's game ran the whole time).
 
 ## Full Recovery and Metabolism (owner decisions, 2026-12-02)
 
@@ -333,12 +387,12 @@ leaves the player with no medical skill at all.
   16 (Supply Pocket), 17 (Strong Bones, 0..5), 20 (Medic, retained: set by the artefact tree's Cascade) and
   21 (Brothers in Arms, three bits: 0..1 since 2026-11-14, 0..2 before). Ranked
   fields keep three bits; unlocks use one.
-- Slot 45 `can_defuse_traps`, 14 bits: Numb Legs at 0 (2 bits, 1.0 a rank,
+- Slot 45 `can_defuse_traps`, 16 bits (14 before 2026-12-06): Numb Legs at 0 (2 bits, 1.0 a rank,
   0..2), Take Cover at 2 (2 bits, 4.0, 0..2; out of the tree since
   2026-11-19), Unflinching at 4 (3 bits, 16.0, 0..4), Concentration at 7 (3
   bits, 128.0, 0..3 since 2026-11-19, 0..4 before), Second Wind at 10 (2 bits,
-  1024.0, 0..3), Sharp Eye at 12 (2 bits, 4096.0, 0..3). The tree's full set
-  is 15810.
+  1024.0, 0..3), Sharp Eye at 12 (2 bits, 4096.0, 0..3), Fleet Foot at 14 (2 bits, 16384.0, 0..3).
+  The tree's full set is 64962 (15810 before Fleet Foot).
 - Metabolism's field (bit 6) takes 0..4 since 2026-11-19 (0..5 before).
 - The parser refuses fractional, nonfinite, negative or too-large values and
   any rank past its skill's levels. The lobby's `KitModifiers.as` parses the

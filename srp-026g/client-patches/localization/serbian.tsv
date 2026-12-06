@@ -4258,6 +4258,8 @@ st_srp_medical_323_description	Dok analgetik deluje, smanjenje zaustavne moći n
 st_srp_medical_323_name	Nepokolebljiv
 st_srp_medical_324_description	Kada protivotrov počne da deluje, vraćena izdržljivost:
 st_srp_medical_324_name	Drugi dah
+st_srp_medical_325_description	Dok protivotrov deluje, dodatak brzini kretanja:
+st_srp_medical_325_name	Lagan korak
 st_srp_medical_332_description	Dodatak maksimalnom zdravlju ruku i nogu (ne podiže prag bola):
 st_srp_medical_332_name	Jake kosti
 st_srp_medical_333_description	Dok protivotrov deluje, dodatak brzini punjenja:
@@ -4270,6 +4272,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Vreme nišanjenja
 st_srp_medicine_crouched_healing	Lečenje u čučnju
 st_srp_medicine_hit_slow	Usporenje od metaka
+st_srp_medicine_movement_speed	Brzina kretanja
 st_srp_medicine_reload_speed	Brzina punjenja
 st_srp_medicine_sprint_stamina	Izdržljivost za sprint
 st_srp_melee_knockback	Odbacivanje kundakom

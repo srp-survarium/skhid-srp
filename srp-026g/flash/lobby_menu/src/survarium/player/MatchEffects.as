@@ -168,11 +168,14 @@ package survarium.player
          }
          // While an antitoxin is active: Concentration, the reload's speed +10/+15/+20 % added to
          // modifier 13's own (the four reload states' get_weapon_lexeme, medical::reload); Sharp
-         // Eye, the sight's aim time -5/-10/-15 % added to modifier 49's (medical::aim_start / _end).
+         // Eye, the sight's aim time -12/-15/-18 % added to modifier 49's (medical::aim_start /
+         // _end); Fleet Foot, the movement speed +3/+4/+5 % added to modifier 4's (medical::speed,
+         // movement_cap).
          if(antitoxin(item))
          {
             skillLine(lines,"st_srp_medicine_reload_speed",1 + RELOAD_BONUS[_kit.concentrationRank],true);
             skillLine(lines,"st_srp_medicine_aim_time",1 - AIM_BONUS[_kit.sharpEyeRank],false);
+            skillLine(lines,"st_srp_medicine_movement_speed",1 + SPEED_BONUS[_kit.fleetFootRank],true);
          }
          // Take Cover: each heal tick's amount x (1 + 0.1 x rank) while crouched (medkit::tick
          // 0x33D948, after Medical Training's S57), on a medicine that heals.
@@ -306,7 +309,10 @@ package survarium.player
 
       private static const RELOAD_BONUS:Array = [0,0.1,0.15,0.2];
 
-      private static const AIM_BONUS:Array = [0,0.05,0.1,0.15];
+      private static const AIM_BONUS:Array = [0,0.12,0.15,0.18];
+
+      // Fleet Foot's (medical_skills.rs SPEED_BONUS).
+      private static const SPEED_BONUS:Array = [0,0.03,0.04,0.05];
 
       // An antitoxin's card: its infection cure (13) and no other healing above 0, as the exe's
       // medical::antitoxin (a drug that heals the infection pool and nothing else).

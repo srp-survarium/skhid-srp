@@ -4258,6 +4258,8 @@ st_srp_medical_323_description	Поки діє знеболювальне, зм�
 st_srp_medical_323_name	Непохитний
 st_srp_medical_324_description	Коли антитоксин починає діяти, відновлення енергії:
 st_srp_medical_324_name	Друге дихання
+st_srp_medical_325_description	Поки діє антитоксин, бонус до швидкості пересування:
+st_srp_medical_325_name	Легкий крок
 st_srp_medical_332_description	Бонус до максимального здоров'я рук і ніг (больовий поріг не підвищує):
 st_srp_medical_332_name	Міцні кістки
 st_srp_medical_333_description	Поки діє антитоксин, бонус до швидкості перезарядки:
@@ -4270,6 +4272,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Час прицілювання
 st_srp_medicine_crouched_healing	Лікування в присяді
 st_srp_medicine_hit_slow	Сповільнення кулями
+st_srp_medicine_movement_speed	Швидкість руху
 st_srp_medicine_reload_speed	Темп перезарядки
 st_srp_medicine_sprint_stamina	Енергія на спринт
 st_srp_melee_knockback	Відкидання прикладом

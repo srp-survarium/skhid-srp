@@ -4258,6 +4258,8 @@ st_srp_medical_323_description	Dok analgetik djeluje, smanjenje zaustavne moći 
 st_srp_medical_323_name	Nepokolebljiv
 st_srp_medical_324_description	Kad antitoksin počne djelovati, vraćena izdržljivost:
 st_srp_medical_324_name	Drugi dah
+st_srp_medical_325_description	Dok antitoksin djeluje, bonus brzini kretanja:
+st_srp_medical_325_name	Lagani korak
 st_srp_medical_332_description	Bonus najvećem zdravlju ruku i nogu (ne povećava prag boli):
 st_srp_medical_332_name	Čvrste kosti
 st_srp_medical_333_description	Dok antitoksin djeluje, bonus brzini punjenja:
@@ -4270,6 +4272,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Vrijeme ciljanja
 st_srp_medicine_crouched_healing	Liječenje u čučnju
 st_srp_medicine_hit_slow	Usporavanje metcima
+st_srp_medicine_movement_speed	Brzina kretanja
 st_srp_medicine_reload_speed	Brzina punjenja
 st_srp_medicine_sprint_stamina	Izdržljivost pri sprintu
 st_srp_melee_knockback	Odbacivanje u bliskoj borbi
