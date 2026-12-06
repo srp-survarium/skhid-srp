@@ -1915,11 +1915,16 @@ impl WalkGrid {
         let reach_m = self.flight_reach_at(kits.body);
         let window_cells = self.rim_window_cells(reach_m);
         let windows = on.then(|| Windows::of_floors(self));
+        // [memo windows in parallel] Each jump's window, made on the machine's threads.
+        let wins = super::memo::windows_each(windows.as_ref(), todo, |w, &(a, _, _)| {
+            w.around_in(world, self.cell_of[a as usize] as usize, window_cells)
+        });
         let items: Vec<RimLineItem> = todo
             .iter()
             .zip(plain)
             .zip(bases)
-            .map(|((&(a, b, d), &plain), &base)| {
+            .zip(wins)
+            .map(|(((&(a, b, d), &plain), &base), window)| {
                 let mut linked = linked(a);
                 if plain {
                     linked.retain(|&n| n != b);
@@ -1930,7 +1935,6 @@ impl WalkGrid {
                 if base < self.height[a as usize] {
                     linked.push(a);
                 }
-                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells));
                 RimLineItem { a, b, d, plain, base, linked, window }
             })
             .collect();
@@ -1963,16 +1967,21 @@ impl WalkGrid {
         }
         // [incremental grids (a)] The fastest kit's flights the scans left, in the fast site's window.
         let fast_cells = self.rim_window_cells(self.flight_reach_m());
+        // [memo windows in parallel] Each jump's fast window, made on the machine's threads.
+        let fast_wins = super::memo::windows_each(windows.as_ref(), &items, |w, i| {
+            w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)
+        });
         let fast_items: Vec<RimFastItem> = items
             .iter()
             .zip(&out)
-            .map(|(i, o)| RimFastItem {
+            .zip(fast_wins)
+            .map(|((i, o), window)| RimFastItem {
                 a: i.a,
                 b: i.b,
                 d: i.d,
                 base: i.base,
                 linked: i.linked.clone(),
-                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)),
+                window,
                 scans: vec![(o.scan.aim, o.scan.fast.clone())],
             })
             .collect();
@@ -2111,9 +2120,14 @@ impl WalkGrid {
         let reach_m = self.flight_reach_at(kits.body);
         let window_cells = self.rim_window_cells(reach_m);
         let windows = on.then(|| Windows::of_floors(self));
+        // [memo windows in parallel] Each jump's window, made on the machine's threads.
+        let wins = super::memo::windows_each(windows.as_ref(), near, |w, &((a, _, _), ..)| {
+            w.around_in(world, self.cell_of[a as usize] as usize, window_cells)
+        });
         let items: Vec<RimAimedItem> = near
             .iter()
-            .map(|&((a, b, d), plain, line_under, base)| {
+            .zip(wins)
+            .map(|(&((a, b, d), plain, line_under, base), window)| {
                 // [C2 rows 11/12] As in the line's flights: a plain Jump link's own top is no link yet.
                 let mut linked = linked(a);
                 if plain {
@@ -2123,7 +2137,6 @@ impl WalkGrid {
                 if base < self.height[a as usize] {
                     linked.push(a);
                 }
-                let window = windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[a as usize] as usize, window_cells));
                 RimAimedItem { a, b, d, plain, line_under, base, linked, window }
             })
             .collect();
@@ -2161,16 +2174,21 @@ impl WalkGrid {
         }
         // [incremental grids (a)] The fastest kit's flights of every scan, the aimed sweep's then the held one's.
         let fast_cells = self.rim_window_cells(self.flight_reach_m());
+        // [memo windows in parallel] Each jump's fast window, made on the machine's threads.
+        let fast_wins = super::memo::windows_each(windows.as_ref(), &items, |w, i| {
+            w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)
+        });
         let fast_items: Vec<RimFastItem> = items
             .iter()
             .zip(&out)
-            .map(|(i, o)| RimFastItem {
+            .zip(fast_wins)
+            .map(|((i, o), window)| RimFastItem {
                 a: i.a,
                 b: i.b,
                 d: i.d,
                 base: i.base,
                 linked: i.linked.clone(),
-                window: windows.as_ref().map_or(super::memo::Window::default(), |w| w.around_in(world, self.cell_of[i.a as usize] as usize, fast_cells)),
+                window,
                 scans: o.aimed.iter().chain(o.held.iter().flatten()).map(|s| (s.aim, s.fast.clone())).collect(),
             })
             .collect();

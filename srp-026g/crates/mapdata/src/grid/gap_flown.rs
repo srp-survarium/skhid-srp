@@ -352,9 +352,9 @@ impl WalkGrid {
         // [incremental grids (a)] The scans' window: their flights' reach at the body's cap.
         let window_cells = self.gap_window_cells(self.flight_reach_at(kits.body));
         let windows = on.then(|| Windows::of_floors(self));
-        let items: Vec<GapFlownItem> = groups
+        let ends: Vec<Vec<GapEnd>> = groups
             .iter()
-            .map(|r| GapFlownItem::of_ends(ends_of(r)
+            .map(|r| ends_of(r)
                     .into_iter()
                     .map(|(l, d)| GapEnd {
                         a: l.from,
@@ -366,8 +366,9 @@ impl WalkGrid {
                         linked: wide.links[l.from as usize].iter().copied().filter(|&f| f != NONE).collect(),
                         window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[l.from as usize] as usize, window_cells)),
                     })
-                    .collect(), self, windows.as_ref(), world, window_cells))
+                    .collect())
             .collect();
+        let items = GapFlownItem::of_ends(ends, self, windows.as_ref(), world, window_cells);
         let ran: Vec<GapClipOut> = self
             .gap_flow_memo(world, s, ("gap.clip", "gap.clip.fast"), &items, &leads, kits, gap_clip_key, gap_clip_job, gap_clip_flow, memo)
             .into_iter()
@@ -533,12 +534,13 @@ pub(super) struct GapEnd {
 }
 
 impl GapFlownItem {
-    /// [incremental grids] A group's ends and the window of all of them (`radius` cells about each take-off), with the memo on.
-    fn of_ends(ends: Vec<GapEnd>, grid: &WalkGrid, windows: Option<&super::memo::Windows>, world: &Collision, radius: i64) -> Self {
-        let window = windows.map_or(super::memo::Window::default(), |w| {
+    /// [incremental grids] Groups of ends, each with the window of all of them (`radius` cells about each take-off), with the memo
+    /// on. [memo windows in parallel] The windows made on the machine's threads (`memo::windows_each`).
+    fn of_ends(groups: Vec<Vec<GapEnd>>, grid: &WalkGrid, windows: Option<&super::memo::Windows>, world: &Collision, radius: i64) -> Vec<Self> {
+        let wins = super::memo::windows_each(windows, &groups, |w, ends: &Vec<GapEnd>| {
             w.around_all(world, ends.iter().map(|e| grid.cell_of[e.a as usize] as usize), radius)
         });
-        GapFlownItem { ends, window }
+        groups.into_iter().zip(wins).map(|(ends, window)| GapFlownItem { ends, window }).collect()
     }
 }
 
@@ -859,19 +861,22 @@ impl WalkGrid {
         }
         let (fast_reach, fast_cells) = (self.flight_reach_m(), self.gap_window_cells(self.flight_reach_m()));
         let windows = on.then(|| Windows::of_floors(self));
+        // [memo windows in parallel] Each group's fast window, made on the machine's threads.
+        let fast_wins = super::memo::windows_each(windows.as_ref(), items, |w, i| {
+            w.around_all(world, i.ends.iter().map(|e| self.cell_of[e.a as usize] as usize), fast_cells)
+        });
         let fast_items: Vec<GapFastItem> = items
             .iter()
             .zip(&scans)
-            .map(|(i, o)| GapFastItem {
+            .zip(fast_wins)
+            .map(|((i, o), window)| GapFastItem {
                 ends: i
                     .ends
                     .iter()
                     .map(|e| GapEnd { window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[e.a as usize] as usize, fast_cells)), ..e.clone() })
                     .collect(),
                 scans: gap_fast_scans(o),
-                window: windows.as_ref().map_or(super::memo::Window::default(), |w| {
-                    w.around_all(world, i.ends.iter().map(|e| self.cell_of[e.a as usize] as usize), fast_cells)
-                }),
+                window,
             })
             .collect();
         let fctx = GapFastCtx { kits, reach_m: fast_reach, window_cells: fast_cells, grid: self, world, s };
@@ -1063,9 +1068,9 @@ impl WalkGrid {
         // [incremental grids (a)] The scans' window: their flights' reach at the body's cap.
         let window_cells = self.gap_window_cells(self.flight_reach_at(kits.body));
         let windows = on.then(|| Windows::of_floors(self));
-        let items: Vec<GapFlownItem> = groups
+        let ends: Vec<Vec<GapEnd>> = groups
             .iter()
-            .map(|r| GapFlownItem::of_ends(ends_of(r)
+            .map(|r| ends_of(r)
                     .into_iter()
                     .map(|g| GapEnd {
                         a: g.a,
@@ -1077,8 +1082,9 @@ impl WalkGrid {
                         linked: wide.links[g.a as usize].iter().copied().filter(|&f| f != NONE).collect(),
                         window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[g.a as usize] as usize, window_cells)),
                     })
-                    .collect(), self, windows.as_ref(), world, window_cells))
+                    .collect())
             .collect();
+        let items = GapFlownItem::of_ends(ends, self, windows.as_ref(), world, window_cells);
         self.gap_flow_memo(world, s, ("gap.flown", "gap.flown.fast"), &items, leads, kits, gap_flown_key, gap_flown_job, gap_flown_flow, memo)
             .into_iter()
             .map(|(out, reach_m)| GapFlownOut { reach_m, ..out })
