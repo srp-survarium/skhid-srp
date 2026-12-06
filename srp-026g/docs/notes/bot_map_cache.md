@@ -107,9 +107,13 @@ inputs, not its output. So:
   folders inherit the group), and a store makes its folders group-writable (`umask 002`). Stored files are read-only to
   all; any writer can delete them (gc), no one can change them.
 - **What may be written.** `srp-build-maps` stores only what it built and read back (its restart check). Each claim
-  records how it was made (`made=full`, or `made=grid memo <mode>` when the grids' job memo, `SRP_GRID_MEMO`, was on:
-  its files are the full build's byte for byte, and `verify=` runs a share of its hits again), the builder's `SRC_GRID`
-  and `SRC_SIGHT`, the writer and the time.
+  records how it was made, the builder's `SRC_GRID` and `SRC_SIGHT`, the writer and the time. `made` is `full` when
+  every grid job ran: no grid job memo (`SRP_GRID_MEMO`), `write-only`, or `verify=1` (every hit run again and compared),
+  written `full (grid memo <mode>)` for the last two. It is `grid memo <mode>` when the memo's results were taken
+  unchecked (`use`, or `verify=` below 1). By design those are the full build's bytes, but a wrong one would be a
+  well-formed grid under the right key, which no reader's check catches. So such grids stay in the builder's own folder,
+  and reach the shared store only with `SRP_MAP_CACHE_PUSH_MEMO=on` as well (the build prints `stored here only` for
+  each). Sight trees are never built with the memo.
 - **Detection.**
   - A conflict (section 2) is a `CONFLICT` line in the build's log, naming both claims.
   - `srp-map-cache check` fetches and checks every entry of a tier (claims, headers, bytes).
@@ -131,13 +135,16 @@ What `gc` keeps:
    list), and the lists themselves. A release's files are its `release/<sha256>.bin`, its grids' `built/grid-<key>.bin`,
    and of its sight trees' `built/sight-<key>-*.bin` those whose claim has the list's sha256 (any sight builder's copy of
    those bytes). A list released again (`put-release` of bot data that did not change) is stored again under the new
-   time, so it stays among the newest; a list stored twice counts as one release.
+   time, so it stays among the newest; a list stored twice counts as one release. A sight tree claim that cannot be read
+   (the host failed, or its text is no claim) stops gc before it plans anything: it could be a kept release's.
 2. Then by newest use, while the budget holds. Optionally, only what was used within `--max-age-days`.
 
 The first unit over the budget goes, and every unit used before it: nothing older outlives something newer.
 
-Only the cache's own objects are units: the paths of section 2 and their claims. Anything else in the folder (the probe's
-empty folder, a file someone put there) is never deleted.
+Only the cache's own objects are units: the paths of section 2 and their claims, and sight trees an older cache stored
+without their builder's source (`built/sight-<key>.bin`: never fetched or stored again, never kept by a release, so they
+go by age and budget). Anything else in the folder (the probe's empty folder, a file someone put there) is never
+deleted.
 
 "Use" is the time an object was stored, plus the `uses/` lists that writers' runs store (every file a run fetched or
 stored). A read on the host records nothing there: the reader may not own the file, and stored files are read-only. A
@@ -170,6 +177,8 @@ SRP_MAP_CACHE=dir:<folder>,ssh:<host>:<folder>   the same, spelled out (also sha
                                                  an ssh folder is absolute and below /
 SRP_MAP_CACHE_PUSH=on                            upload too (writers only): on or 1; off, 0 or unset reads only;
                                                  any other value stops the run with an error
+SRP_MAP_CACHE_PUSH_MEMO=on                       upload grids of unchecked grid memo results too (section 3): on or
+                                                 1; off by default; needs SRP_MAP_CACHE_PUSH=on, else an error
 SRP_MAP_CACHE_WRITER=<name in claims and use lists>   (default: the host name)
 SRP_MAP_CACHE_SSH=<ssh program>                  (default: ssh)
 SRP_MAP_CACHE_S3_KEYS=<file>                     s3: tiers only: a file holding <key id>:<secret> (handed to curl on
@@ -179,7 +188,8 @@ SRP_MAP_CACHE_CURL=<curl program>                s3: tiers only: a curl with --a
 ```
 
 Unset, nothing is read or written and no server is contacted: a build runs as before. A malformed setting (an unknown
-tier, a bad `SRP_MAP_CACHE_PUSH`, `on` without `HOME`) stops the run before anything is built.
+tier, a bad `SRP_MAP_CACHE_PUSH` or `SRP_MAP_CACHE_PUSH_MEMO`, `on` without `HOME`) stops the run before anything is
+built.
 
 Tiers are read in order. A hit in a later tier is copied into the earlier ones, so a PC's folder fills from the host.
 
