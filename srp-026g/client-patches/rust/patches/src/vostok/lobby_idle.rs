@@ -7,7 +7,9 @@
 //! weapons share one list (the AK family's clips), so the clip playing is very often one the new
 //! weapon has too.
 
+use super::cell::GameCell;
 use super::context::{Context, Reg};
+use super::hook::Thread;
 use super::log::{Piece, line};
 use super::ui::c_string;
 use crate::raw;
@@ -68,31 +70,57 @@ unsafe fn own(character: raw::LobbyCharacter) -> bool {
     unsafe { character.menu().and_then(|menu| menu.character()) == Some(character) }
 }
 
-/// The idle `player` plays: of the animations its tree mixes that pose the player itself (not the
-/// object in its hands, whose item clip plays beside it), the strongest whose interval has a clip.
+/// The idle clip each player's preview state picked last, by the player's and the clip's
+/// addresses (keys): the lobby's three characters and one more.
+static PICKED: GameCell<[Option<(u32, u32)>; 4]> = GameCell::new([None; 4]);
+
+/// A preview state's lexeme is made (`lobby_idle.start`): the clip it picked is its player's idle.
+/// Its mixing tree also plays the held item's own clip, and during a blend the idle before, so
+/// this is how the idle is told among them.
+pub fn lexeme_made(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    // SAFETY: the site's EBX and EDI: the preview state and the lexeme parameters
+    // animation_lexeme_init just filled with the picked clip's intervals (the first holds it).
+    let picked = unsafe {
+        let Some(state) = raw::site::lobby_idle_start::state(ctx) else { return };
+        let Some(player) = state.selector().and_then(|selector| selector.preview_player()) else { return };
+        let Some(parameters) = raw::site::lobby_idle_start::parameters(ctx) else { return };
+        if *parameters.count() == 0 {
+            return;
+        }
+        let Some(clip) = parameters.intervals().and_then(|intervals| intervals.at(0).clip()) else { return };
+        (player.address(), clip.address())
+    };
+    let mut all = PICKED.get(thread);
+    match all.iter().position(|slot| slot.is_some_and(|(player, _)| player == picked.0)) {
+        Some(at) => all[at] = Some(picked),
+        None => {
+            all.rotate_right(1);
+            all[0] = Some(picked);
+        }
+    }
+    PICKED.set(thread, all);
+}
+
+/// The idle `player` plays: the state of its tree that plays the clip its preview state picked
+/// last (`PICKED`).
 ///
 /// # Safety
 /// `player` is alive, its animation tree its own (on the lobby's thread, between ticks).
-unsafe fn playing(player: raw::Player) -> Option<Phase> {
+unsafe fn playing(thread: &Thread, player: raw::Player) -> Option<Phase> {
+    let idle = PICKED.get(thread).into_iter().flatten().find(|(picked, _)| *picked == player.address())?.1;
     // SAFETY: the caller's; the tree holds animation_count consecutive states while it lives, and
     // each state's node its intervals, the state's +5Ch the one it plays (read the same way at
-    // 0x39EE24..0x39EE36); a node's +5Dh is whose bones it poses, 0 the player's.
+    // 0x39EE24..0x39EE36).
     unsafe {
         let tree = player.animation_tree()?;
         let states = tree.animations()?;
-        let mut best: Option<(f32, Phase)> = None;
-        for at in 0..*tree.animation_count() as usize {
+        (0..*tree.animation_count() as usize).find_map(|at| {
             let state = states.at(at);
-            let Some(node) = state.node().filter(|node| *node.object_role() == 0) else { continue };
-            let Some(intervals) = node.intervals() else { continue };
             let interval = *state.interval();
-            let Some(resource) = intervals.at(interval as usize).clip() else { continue };
-            let weight = *state.weight();
-            if best.is_none_or(|(strongest, _)| weight > strongest) {
-                best = Some((weight, Phase { clip: clip(resource), interval, seconds: *state.seconds() }));
-            }
-        }
-        best.map(|(_, phase)| phase)
+            let resource = state.node()?.intervals()?.at(interval as usize).clip()?;
+            (resource.address() == idle).then(|| Phase { clip: clip(resource), interval, seconds: *state.seconds() })
+        })
     }
 }
 
@@ -107,7 +135,7 @@ pub fn replacing(ctx: &Context<'_>) -> Option<Option<Phase>> {
         if *character.cancelled() != 0 {
             return Some(None);
         }
-        Some(character.player().and_then(|player| playing(player)))
+        Some(character.player().and_then(|player| playing(ctx.thread(), player)))
     }
 }
 

@@ -381,8 +381,9 @@ rebuild when the new weapon had it. This is that patch, on patch 300's swaps.
 
 - **What a player plays.** Its tree mixes the body's clip (the weapon's preview list, e.g.
   `weapons/ak/player/stand/3rd_view/on_site/idle_wpn_loby_6`) and the held item's
-  (`weapons/hk_mp7/item/stand/3rd_view/idle`), each posing its own object (a node's +5Dh: 0 the
-  player). The body's is the idle.
+  (`weapons/hk_mp7/item/stand/3rd_view/idle`), and during a blend the idle before; their nodes
+  say nothing of which is which (+5Dh FFh on both). The idle is the clip the preview state picked
+  last, kept at each pick.
 - **The lists.** By file: the AK family (rifles, SMGs, shotguns: `weapons/ak/...` nine files, of
   which the PPSh's `idle_wpn_loby_6` is a copy in its own folder), the TT-33's four
   (`weapons/tt33/...`), the PKP's two. A kit switch or a weapon change inside one family keeps

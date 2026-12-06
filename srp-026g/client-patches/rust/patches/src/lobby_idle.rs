@@ -97,8 +97,10 @@ pub fn on_pick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The picked clip's lexeme: it starts where the old idle was.
+/// A picked clip's lexeme (any preview state's): the clip is its player's idle; the new
+/// player's first starts where the old idle was.
 pub fn on_lexeme(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    engine::lexeme_made(ctx);
     let thread = ctx.thread();
     let Idle::Starting { actor, phase } = IDLE.get(thread) else { return Flow::Continue };
     if let Some(started) = engine::start(ctx, actor, &phase) {
