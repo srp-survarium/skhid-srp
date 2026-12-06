@@ -176,25 +176,31 @@ lobby server's `prediction_tests`, the session rules' tests.
     account.
 
   Measured in the game (a headless client, an account of 268 armour pieces, the Equipment filter
-  open, 24 double clicks that each put on another jacket, pair of gloves or pants; medians of the
-  movie's work a frame, its advance and the calls into it, an idle frame's being 7 to 9 ms):
+  open, the same double clicks before and after: each puts on another jacket, pair of gloves or
+  pants, 20 to 24 of them a run after a first round left out; four runs before, three after;
+  each run's median of the movie's work a frame, its advance and the calls into it, an idle
+  frame's being 7 to 10 ms):
 
   | frame | before | after |
   |---|---|---|
-  | the click's | 50 to 61 ms | 17 ms |
-  | the one after it | 22 to 29 ms | 8 ms |
-  | the answer's | 89 to 107 ms | 18 ms |
-  | the one after it | 20 to 23 ms | 10 ms |
-  | the presets list's | 62 to 74 ms | 12 ms |
+  | the click's | 50 to 61 ms | 17 to 20 ms |
+  | the one after it | 22 to 30 ms | 8 ms |
+  | the answer's | 89 to 107 ms | 17 to 19 ms |
+  | the one after it | 20 to 23 ms | 8 to 12 ms |
+  | the presets list's | 62 to 81 ms | 10 to 12 ms |
   | the one after it | 13 to 15 ms | 7 ms |
-  | above the idle frames', from the click to 1.5 s after | 237 to 263 ms | 50 ms |
+  | above the idle frames', from the click to 1.5 s after | 237 to 289 ms | 50 to 65 ms |
 
-  The click's frame was 38 to 45 ms longer than an idle one and is 12 ms longer; the answer's was
-  59 to 72 ms longer and is 1 ms longer. What the click's frame still holds: the request (the
-  exe's relocate_item and its panel lock), the guess's two tiles and one or two cells, the card
-  and its buttons. `scripts/lobby-prediction/check.sh` holds the rules (a cell that keeps its item
-  is not drawn again, the list not drawn whole, the server's kit as guessed gives the paper doll
-  nothing, a refusal is drawn).
+  The click's frame was 39 to 47 ms longer than an idle one and is 8 to 12 ms longer; the
+  answer's was 62 to 72 ms longer and is 1 to 2 ms longer; the presets list's was 18 to 43 ms
+  longer and is 0 to 3 ms longer. What the click's frame still holds: the request (the exe's
+  relocate_item and its panel lock), the guess's two tiles and one or two cells, the chosen
+  item's card and its buttons, the ammo panel's count of what is owned. The answer's: the
+  comparison of the server's inventory with the one drawn (about 4 ms of `Guesses.same` for this
+  account) and the weight row. The paper doll's and the inventory's panels at a run's end are the
+  same picture before and after, pixel for pixel. `scripts/lobby-prediction/check.sh` holds the
+  rules (a cell that keeps its item is not drawn again, the list not drawn whole, the server's
+  kit as guessed gives the paper doll nothing, a refusal is drawn).
 - **Reset:** every lobby sign-in (a first one or a reconnect) ends with `K1;0`: the movie drops
   every guess (held ones too) and shows the server's state. Nothing is reset by time.
 - **Presets:** the presets list is asked again for the server's kit only, not for a guess.
