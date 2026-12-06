@@ -47,6 +47,7 @@ package survarium.player
    import survarium.item.ModificationRolls;
    import survarium.constants.SuperCategory;
    import survarium.constants.UiSound;
+   import survarium.char.SkillBuilds;
    import survarium.rooms.RoomsLook;
    import survarium.rooms.RoomsWindow;
    
@@ -128,6 +129,12 @@ package survarium.player
       private static const QUICK_KEYS_KIT:int = 7529536;
 
       private static const QUICK_KEYS_ROW:String = "Q;";
+
+      // The active loadout's skill build chosen (+ build, 1 to 5; skill-loadouts.md), and the list's
+      // rows of each build's ranks, `S;<build>;<skill>.<points>,...` (SkillBuilds).
+      private static const SKILL_BUILD_BASE:int = PRESETS_FIRST + 50;
+
+      private static const SKILL_BUILD_ROW:String = "S;";
 
       // What the list's header says of a perk switch it answers: set, refused.
       private static const PERK_SET:int = 3;
@@ -1548,7 +1555,8 @@ package survarium.player
             this._presets.push({
                "known":false,
                "saved":false,
-               "level":-1
+               "level":-1,
+               "build":0
             });
             i++;
          }
@@ -1586,6 +1594,7 @@ package survarium.player
          addEventListener(MouseEvent.MOUSE_DOWN,this.onPanelPress);
          addEventListener(Event.REMOVED_FROM_STAGE,this.onPresetsGone);
          addEventListener(ComponentEvent.HIDE,this.onPresetsGone);
+         SkillBuilds.ask = this.askSkillBuild;
          this.showPresetTitle();
          this._presetsRetry = new Timer(2000,0);
          this._presetsRetry.addEventListener(TimerEvent.TIMER,this.onPresetsRetry);
@@ -1640,10 +1649,10 @@ package survarium.player
          this.askServer(PRESETS_FIRST);
       }
       
-      // "Loadout 2 · Lvl. 15": the name, then the detail.
+      // "Loadout 2 · Lvl. 15": the name, then the level (the list's rows name the skill build too).
       private function presetLabel(i:int) : String
       {
-         var detail:String = this.presetDetail(i);
+         var detail:String = this.presetGear(i);
          return this.presetName(i) + (detail != "" ? " · " + detail : "");
       }
       
@@ -1654,8 +1663,19 @@ package survarium.player
          return LocalizationData.getName("st_srp_loadout_title") + " " + (i + 1);
       }
       
-      // The level, or why there is none ("": not known yet).
+      // The level (or why there is none), then the loadout's skill build ("": not known yet).
       private function presetDetail(i:int) : String
+      {
+         var detail:String = this.presetGear(i);
+         if(detail == "")
+         {
+            return "";
+         }
+         return detail + " · " + LocalizationData.getName("st_srp_skill_build") + " " + (int(this._presets[i].build) + 1);
+      }
+
+      // The level, or why there is none ("": not known yet).
+      private function presetGear(i:int) : String
       {
          var preset:Object = this._presets[i];
          if(!preset.known)
@@ -2100,6 +2120,12 @@ package survarium.player
          this.askPresets();
       }
       
+      // The skills window's build tab (SkillBuilds.choose): the active loadout carries build n.
+      private function askSkillBuild(build:int) : void
+      {
+         this.askServer(SKILL_BUILD_BASE + build + 1);
+      }
+
       // srp's own request at a reserved start of the ranking's (the presets', a mark). Outside the
       // game (Ruffle) the call throws: nothing is sent.
       private function askServer(start:int) : void
@@ -2308,6 +2334,7 @@ package survarium.player
          }
          var uses:Object = {};
          var usesRows:String = "";
+         var buildRows:Array = [];
          var i:int = 1;
          while(i < rows.length)
          {
@@ -2326,6 +2353,12 @@ package survarium.player
                   }
                   k++;
                }
+               i++;
+               continue;
+            }
+            if(name.indexOf(SKILL_BUILD_ROW) == 0)
+            {
+               buildRows.push(name);
                i++;
                continue;
             }
@@ -2350,12 +2383,16 @@ package survarium.player
                this._presets[at] = {
                   "known":true,
                   "saved":f[1] == "1",
-                  "level":int(f[2])
+                  "level":int(f[2]),
+                  "build":(f.length > 3 ? int(f[3]) - 1 : 0)
                };
             }
             i++;
          }
          this._presetUses = uses;
+         // The skills window's builds: the active loadout's, each build's ranks, the answer to a tab.
+         var answered:int = int(head[2]);
+         SkillBuilds.take(SkillBuilds.parseRows(buildRows),int(this._presets[this._presetAt].build),answered,int(head[3]) - 1);
          // The inventory's loadout badges follow (ItemRendererInv): drawn
          // again when the uses changed.
          if(usesRows != this._presetUsesRows)

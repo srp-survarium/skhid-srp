@@ -4487,6 +4487,7 @@ st_srp_side_left	Зліва
 st_srp_side_right	Справа
 st_srp_sight_distance_note	+ далі, - ближче
 st_srp_sight_distance_option	Відстань до прицілу
+st_srp_skill_build	Збірка
 st_srp_skills	Навички
 st_srp_speed_label	Швидкість
 st_srp_speed_title	Швидкість руху: %1$s

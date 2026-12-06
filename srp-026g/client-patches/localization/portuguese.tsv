@@ -4487,6 +4487,7 @@ st_srp_side_left	Esquerda
 st_srp_side_right	Direita
 st_srp_sight_distance_note	+ mais longe, - mais perto
 st_srp_sight_distance_option	Distância da mira
+st_srp_skill_build	Build
 st_srp_skills	Habilidades
 st_srp_speed_label	Velocidade
 st_srp_speed_title	Velocidade: %1$s

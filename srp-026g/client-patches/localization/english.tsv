@@ -4487,6 +4487,7 @@ st_srp_side_left	Left
 st_srp_side_right	Right
 st_srp_sight_distance_note	+ farther, - closer
 st_srp_sight_distance_option	Sight distance
+st_srp_skill_build	Build
 st_srp_skills	Skills
 st_srp_speed_label	Speed
 st_srp_speed_title	Movement speed: %1$s
