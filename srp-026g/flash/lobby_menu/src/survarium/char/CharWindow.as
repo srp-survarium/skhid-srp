@@ -7,6 +7,7 @@ package survarium.char
    import flash.external.ExternalInterface;
    import flash.text.TextField;
    import flash.utils.Dictionary;
+   import flash.utils.getDefinitionByName;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.ButtonBar;
    import scaleform.clik.controls.StatusIndicator;
@@ -122,6 +123,16 @@ package survarium.char
       
       private var newSkills:Array = [];
 
+      // The tree as the exe gave it to the own window (fill_skills_properties, fill_skills_progress),
+      // for another player's (othersWindow); null before it has.
+      private static var _treeProps:Array = null;
+
+      private static var _treeProgress:Array = null;
+
+      // Another player's skills window (othersWindow): set once, before init; nothing spends, takes
+      // back, resets or confirms, and the points shown are those spent.
+      private var _others:Boolean = false;
+
       // A refused take-back's red locks: the skill right-clicked and the skills of rows it holds,
       // shown until the pointer leaves that skill; null while none is shown.
       private var _refusal:Object = null;
@@ -147,13 +158,79 @@ package survarium.char
       {
          _skillClassRenderer = value;
       }
+
+      // The skills window of another player (player_gear.md), drawn as the own one is: the tree the
+      // exe gave the own window, that player's ranks [{id, value}] (PlayerSkills), the points spent
+      // where the own window shows those left, no Confirm, Cancel or reset, and no click spends or
+      // takes back. null before the exe gave the tree, or for ranks that are not of this tree (a
+      // skill it has not, more points than the skill takes): no window rather than a wrong one.
+      public static function othersWindow(ranks:Array) : CharWindow
+      {
+         if(_treeProps == null || ranks == null)
+         {
+            return null;
+         }
+         var props:Object = {};
+         for each(var prop:Object in _treeProps)
+         {
+            props[prop.id] = prop;
+         }
+         var held:Object = {};
+         for each(var rank:Object in ranks)
+         {
+            prop = props[rank.id];
+            if(prop == null || rank.value > uint(prop.max_value))
+            {
+               return null;
+            }
+            held[rank.id] = uint(rank.value);
+         }
+         var values:Array = [];
+         var spent:uint = 0;
+         var branchPoints:Array = [0,0,0,0,0];
+         for each(prop in _treeProps)
+         {
+            var points:uint = uint(held[prop.id]);
+            values.push({
+               id:prop.id,
+               value:points
+            });
+            spent += points;
+            if(prop.branch >= 0 && prop.branch < branchPoints.length)
+            {
+               branchPoints[prop.branch] += points;
+            }
+         }
+         var progress:Array = [];
+         for(var b:int = 0; b < branchPoints.length; b++)
+         {
+            var branch:Object = {};
+            var given:Object = _treeProgress != null ? _treeProgress[b] : null;
+            for(var field:String in given)
+            {
+               branch[field] = given[field];
+            }
+            branch.points = branchPoints[b];
+            progress.push(branch);
+         }
+         var win:CharWindow = new (getDefinitionByName("SrvCharWindow") as Class)();
+         win._others = true;
+         win.registerRenderer(getDefinitionByName("SrvSkillRendererCh") as Class);
+         win.init(null);
+         win.fillSkillsProperties(_treeProps);
+         win.fillSkills(values);
+         win.setPoints(spent);
+         win.fillSkillsProgress(progress);
+         return win;
+      }
       
       public function init(e:Event) : void
       {
          removeEventListener(Event.RENDER,this.init);
          trace("CWinit",this.btn_reroll,this.btn_set,this.btn_reroll,this.btn_cancel,this.skillsTabPage);
          this.btn_reroll.enabled = true;
-         LocalizationData.addTextField(this.point_available,"points_aviable");
+         this.btn_set.visible = this.btn_cancel.visible = this.btn_reroll.visible = !this._others;
+         LocalizationData.addTextField(this.point_available,this._others ? "st_srp_points_spent" : "points_aviable");
          LocalizationData.addTextField(this.label,"abilities");
          LocalizationData.addCallback(this.onLocal,"reroll");
          this.btn_reroll.tooltipRendererName = "SrvProfileTipRenderer";
@@ -305,6 +382,10 @@ package survarium.char
       
       private function onSkillUpdate(e:Event) : void
       {
+         if(this._others)
+         {
+            return;
+         }
          this.btn_set.enabled = true;
          this.btn_cancel.enabled = true;
          var branchPoints:int = (this.getBranchPoints());
@@ -322,6 +403,10 @@ package survarium.char
       // the pointer stays on the skill (the server's rule: SkillsTree::validate).
       private function onSkillTakeBack(e:Event) : void
       {
+         if(this._others)
+         {
+            return;
+         }
          var renderer:MovieClip = e.target as MovieClip;
          var skillData:Object = renderer.data;
          skillData.newValue -= 1;
@@ -395,7 +480,7 @@ package survarium.char
             var renderer:ISkillRenderer = this._skillRenderers[i];
             var rendererData:Object = renderer.data;
             renderer.enabled = rendererData.branch_points <= unlocked;
-            renderer.unlockable = this.points_aviable > 0;
+            renderer.unlockable = !this._others && this.points_aviable > 0;
             renderer.invalidateData();
          }
       }
@@ -532,6 +617,10 @@ package survarium.char
       public function fillSkillsProperties(value:Array) : void
       {
          trace("fillSkillsProperties");
+         if(!this._others)
+         {
+            _treeProps = value;
+         }
          var l:uint = value.length;
          _skillsArray = new Array();
          var branchEnabled:Object = new Object();
@@ -569,6 +658,10 @@ package survarium.char
       
       public function fillSkillsProgress(value:Array) : void
       {
+         if(!this._others)
+         {
+            _treeProgress = value;
+         }
          _skillsProgressArray = value;
          var progressData:Object = this._skillsProgressArray[this._activeSkillBranch];
          if(progressData)
@@ -1021,8 +1114,15 @@ package survarium.char
          }
       }
       
+      // Another player's window has nothing pending, and is no lobby window (MainScene.activeWindow).
       override public function closeWindow(e:Event = null) : void
       {
+         if(this._others)
+         {
+            visible = false;
+            dispatchEvent(new Event(Event.CLOSE));
+            return;
+         }
          super.closeWindow(e);
          if(this.btn_cancel.enabled)
          {

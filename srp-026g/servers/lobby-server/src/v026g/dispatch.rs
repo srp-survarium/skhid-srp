@@ -136,13 +136,22 @@ impl Core<'_> {
                 player_id,
                 match_id,
             } => {
-                let details = self
+                let report = self
                     .results
                     .find(match_id)
-                    .filter(|report| report.player(who.account_id).is_some())
-                    .and_then(|report| report.player_details(player_id));
+                    .filter(|report| report.player(who.account_id).is_some());
+                let (account_id, details) = report.map_or((None, None), |report| {
+                    (report.account_of(player_id), report.player_details(player_id))
+                });
                 match details {
-                    Some(details) => self.send_made(addr, details),
+                    Some(details) => {
+                        // Its skills as they are now, before its kits as the
+                        // match left them (`gear::send_skills_of`).
+                        if let Some(account_id) = account_id {
+                            self.send_skills_of(who, account_id);
+                        }
+                        self.send_made(addr, details);
+                    }
                     // Not from an open results screen: the report of a
                     // screen a client may have open is kept
                     // (`Results`, `SHOWN_FOR_SECONDS`), and the client has

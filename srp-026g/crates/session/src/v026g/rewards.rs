@@ -764,6 +764,16 @@ impl MatchReport {
         ))
     }
 
+    /// The account of the player a row of the screen names; `None` for a
+    /// bot (no account) or no such row.
+    pub fn account_of(&self, player_id: u32) -> Option<u32> {
+        self.players
+            .iter()
+            .find(|player| player.player_id == player_id)
+            .map(|player| player.account_id)
+            .filter(|&account_id| account_id != 0)
+    }
+
     /// `89` with the money autobuy spent for the account's
     /// player after the match, for the results screen's lists; `None` when
     /// nothing was spent. Send it before the screen (`97`): a client that

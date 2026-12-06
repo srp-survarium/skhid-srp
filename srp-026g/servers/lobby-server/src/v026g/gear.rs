@@ -9,6 +9,7 @@
 
 use session::LockExt;
 use session::v026g::wire;
+use survarium::v026g::lobby;
 
 use super::core::{Core, Who};
 
@@ -60,9 +61,9 @@ impl Core<'_> {
         }
     }
 
-    /// `93` with the kits of that account as it is now; nothing for an
-    /// account there is not (the client has no "nothing to show" answer: no
-    /// window opens).
+    /// `93` with the kits of that account as it is now, after its skills
+    /// ([`Self::send_skills_of`]); nothing for an account there is not (the
+    /// client has no "nothing to show" answer: no window opens).
     pub(super) fn send_gear(&mut self, who: &Who, account_id: u32, id: u32) {
         let Some(account) = self.accounts.get(account_id) else {
             log::info!(
@@ -72,6 +73,20 @@ impl Core<'_> {
             return;
         };
         let gear = wire::player_gear(&account.locked(), id);
+        self.send_skills_of(who, account_id);
         self.send_made(who.addr, gear);
+    }
+
+    /// The skill ranks of that account as it is now (`lobby::player_skills`),
+    /// sent right before a `93` of its kits: the window's Skills tab. The
+    /// build in effect, as its own skills window and the site's Skills tab
+    /// show it. Nothing for no such account (a bot of a results screen): its
+    /// window has no Skills tab.
+    pub(super) fn send_skills_of(&mut self, who: &Who, account_id: u32) {
+        let Some(account) = self.accounts.get(account_id) else {
+            return;
+        };
+        let skills = lobby::player_skills(&account.locked().skills);
+        self.send_made(who.addr, skills);
     }
 }
