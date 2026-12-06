@@ -8518,13 +8518,31 @@ design `../docs/notes/lobby-view.md`):
   made): what the target needs is done. The same weapon in the hands (slot 7's, else slot 10's)
   and another look (the armour, slots 0..6, and the account's face): its combined skin alone is
   asked for (class 55h `combined_skin` 0x9FD4D8, user data vtable 0x9FD7F4, its type 0x205BF0)
-  from a profile of ours that lives until the query's end; a skin that ended is kept (four looks)
+  from a profile of ours that lives until the query's end; a skin that ended is kept (32 looks)
   and the kept skin of the target goes on the shown player: its model leaves the scene
   (remove_models_from_scene 0x1F24C0, remove_model_material 0x25140) and the skin enters
   (scene_renderer::add_model 0x21CD0, append_model_material 0x24FE0 for both passes), as
   player::add_model does; the skin taken off is kept in its place. The player, its animation
   player and its weapon are not touched. Another weapon in the hands, or no player: the game's own
   setup_profile is called once with a profile of ours.
+- **Looks made ahead.** `lobby.callback` also takes the movie's `srp_near_items(slot, item id,
+  ...)`: the armour pieces the player is near (the piece under the pointer, the tiles in view,
+  the list shown; `InventoryList.tellNear`). While the target is shown and no cook runs, the
+  frame asks for the skin of the kit shown with the nearest such piece on whose look is neither
+  shown nor kept, and keeps it (a kept place that is free, or holds a look the player is no
+  longer near). A kept skin that was never drawn is **parked**: added to the lobby's scene at
+  the shown player's transform (add_model) with every surface hidden from every view
+  (scene_renderer::set_model_visible 0x253E0 for the surface ids 0..15, views 0: a surface's
+  +44h, which skeleton_render_model_instance::get_surfaces 0x15A450 tests against a view's
+  mask). The scene's texture streaming does not ask what is seen (update_wanted_mips 0x1C2120
+  takes the most any instance of a texture asks by its distance and size, 0x1C8640), so the
+  parked skin's textures are loaded to the size the shown player's have. A click on that piece
+  finds its look kept: the skin leaves the scene, is seen in every view again (views 3, a new
+  instance's own, assign_original 0x15A3B9) and goes on the shown player in the click's frame,
+  its textures loaded. A parked skin is taken out of the scene before it is let go (a match, the
+  unload, a look that makes room). `SKHID_LOBBY_AHEAD` (off, out, full, half, quarter; the
+  bench's) turns it off, keeps the looks out of the scene, or parks them at a scale (half the
+  scale is one mip less).
 - `lobby_dress.query` (0x284CB7): the kit a player is made with. `lobby_dress.ready` (0x284F20;
   `dropped` 0x2850D0, its own `ret 4`): a made player is shown, the game's swap, when the target's
   hands are its and not the shown player's (always for an upgrade window's and for a first
@@ -8550,7 +8568,10 @@ design `../docs/notes/lobby-view.md`):
   the click; `lobby_timing.shown` 0x2850CA; the cooks' stages `lobby_timing.player_config`
   0x202500, `skin_configs` 0x204560, `skin_query` 0x127E50, `skin_parts` 0x1284D0,
   `skin_materials` 0x128C00, `skin_done` 0x129067, `skin_given` 0x205810, `translated` 0x109BD0);
-  off, the game's bytes stay there.
+  off, the game's bytes stay there. With it on, each skin made, the lobby's hiding and a match's
+  first world (`world_load.loaded`, order 10) say the lobby's memory: the looks kept, the
+  geometry pools, the streamed textures' slots (each pool's at every eighth skin, and what patch
+  182 added to the table), the address space and the arenas.
 
 Nothing a match computes. Check: `check_lobby_dress_026g.py` (`lobby-dress`), the crate's tests
 (`patches-crate`).

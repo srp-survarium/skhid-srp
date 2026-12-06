@@ -662,6 +662,23 @@ pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if engine::hidden(ctx) {
         take(thread, Event::Hidden);
     }
+    timing(thread, |t| t.leaving = Some(counter(thread)));
+    Flow::Continue
+}
+
+/// Every frame of the game (the timing's): from the lobby's hiding to the match's first world,
+/// the streamed textures' slots as they change, with the time since the looks were let go.
+pub fn on_game_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    timing(thread, |t| {
+        let Some(left) = t.leaving else { return };
+        let now = textures(thread);
+        if now != t.textures {
+            t.textures = now;
+            timed("the lobby hidden", tenths(thread, counter(thread).wrapping_sub(left)), " ago:");
+            textures_line("after it", now);
+        }
+    });
     Flow::Continue
 }
 
@@ -874,6 +891,7 @@ pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if TIMING.get(thread).is_some() {
         memory_line(thread, "at a match's first world", true);
     }
+    timing(thread, |t| t.leaving = None);
     Flow::Continue
 }
 
@@ -891,6 +909,8 @@ struct Timing {
     made: u32,
     /// The streamed textures' slots as last said.
     textures: Textures,
+    /// The counter at the lobby's hiding for a match, until that match's first world.
+    leaving: Option<u64>,
 }
 
 static TIMING: GameCell<Option<Timing>> = GameCell::new(None);
@@ -926,6 +946,7 @@ impl Timing {
         cooking: None,
         made: 0,
         textures: Textures { bytes: 0, big: [0; 3] },
+        leaving: None,
     };
 
     fn since(thread: &Thread, from: Option<u64>) -> u32 {
@@ -947,7 +968,14 @@ impl Timing {
 
     /// The timing with no change in it: what goes on from one change to the next.
     fn kept(&self) -> Timing {
-        Timing { last_frame: self.last_frame, cooking: self.cooking, made: self.made, textures: self.textures, ..Timing::NEW }
+        Timing {
+            last_frame: self.last_frame,
+            cooking: self.cooking,
+            made: self.made,
+            textures: self.textures,
+            leaving: self.leaving,
+            ..Timing::NEW
+        }
     }
 
     fn asked(&mut self, thread: &Thread, what: &str) {
