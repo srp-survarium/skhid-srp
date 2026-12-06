@@ -156,8 +156,9 @@ package {
   private function run():void {
    var props:Array=[prop(101,0,1,1,5,0),prop(102,0,2,1,5,0),prop(103,0,1,2,3,5),prop(104,0,2,3,3,10),
     prop(105,0,3,4,3,15),prop(106,0,1,5,1,20),prop(201,1,1,1,5,0),prop(209,1,2,1,5,0)];
-   // A branch of fourteen (the medical tree's count): two lines in the picker.
-   for(var m:int=0;m<14;m++) props.push(prop(301+m,2,m%4+1,int(m/4)+1,1,0));
+   // A branch of fourteen (the medical tree's count): two lines in the picker. Its ids run against
+   // the tree's order (the deepest row first, each row right to left), as a real tree's may.
+   for(var m:int=0;m<14;m++) props.push(prop(301+m,2,4-m%4,4-int(m/4),1,0));
    var Window:Class=domain.getDefinition("SrvCharWindow") as Class;
    var Renderer:Class=domain.getDefinition("SrvSkillRendererCh") as Class;
    var Builds:Object=domain.getDefinition("survarium.char.SkillBuilds");
@@ -253,6 +254,20 @@ package {
    check(top>=row.bottom,"the tree under the row: "+top+" "+row.bottom);
    check(bottom<=box(win.btn_set).top,"the tree's fifth row above the buttons: "+bottom+" "+box(win.btn_set).top);
    trace("SKILLBUILDS layout row "+row+" tree "+top+".."+bottom+" reroll "+box(win.btn_reroll)+" progress "+box(win.progressIndicator));
+   // The branch tabs' own pane under the row, as the window's art lays it under the tabs.
+   var pane:DisplayObject=DisplayObjectContainer(win).getChildByName("buildPane");
+   var tabsPane:Rectangle=null;
+   for(var t:int=0;t<win.numChildren;t++) {var art:Object=win.getChildAt(t);if(art is Bitmap && art.width==573 && art.height==64 && art!=pane) tabsPane=box(art);}
+   check(pane is Bitmap && tabsPane!=null,"a pane under the row, the tabs' own art: "+pane+" "+tabsPane);
+   if(pane!=null && tabsPane!=null) {
+    var pb:Rectangle=box(pane);
+    check(pb.width==tabsPane.width && pb.height==tabsPane.height && pb.x==tabsPane.x,"the pane as the tabs': "+pb+" "+tabsPane);
+    check(pb.x-row.x==tabsPane.x-tabs.x && pb.y-row.y==tabsPane.y-tabs.y,"placed under the row as the tabs' under them: "+pb+" "+row);
+    check(win.getChildIndex(pane)<win.getChildIndex(bar),"the pane under the buttons");
+    check(pb.top>=box(win.point_available_value).bottom && pb.top>=box(win.point_available).bottom,"the pane under the points: "+pb.top);
+    check(pb.bottom<=top && pb.bottom<=box(win.btn_reroll).top && pb.bottom<=box(win.progressIndicator).top,"the pane above the tree, the reset button and the progress: "+pb.bottom);
+    trace("SKILLBUILDS layout pane "+pb+" tabs' pane "+tabsPane);
+   }
 
    stage_="a click";
    click(1);
@@ -280,6 +295,17 @@ package {
    for(var i:int=0;i<win.pickerView.numChildren;i++) cells[win.pickerView.getChildAt(i).name]=win.pickerView.getChildAt(i);
    check(cells["101"]!=null && cells["209"]!=null && cells["106"]!=null,"every skill of the tree in the picker");
    check(cells["314"]!=null && win.pickerView.width<=5*win.skillsTabPage.buttonWidth+1,"a long branch wraps within the row: "+win.pickerView.width);
+   // The tree's order: each branch row I left to right, then row II, and so on.
+   var byId:Object={};
+   for each(var q:Object in props) byId[q.id]=q;
+   var order:Array=[];var inOrder:Boolean=true;var prev:Object=null;
+   for(i=0;i<win.pickerView.numChildren;i++) {
+    var pq:Object=byId[int(win.pickerView.getChildAt(i).name)];
+    if(prev!=null && prev.branch==pq.branch && (pq.row<prev.row || pq.row==prev.row && pq.column<=prev.column)) inOrder=false;
+    prev=pq;order.push(pq.id);
+   }
+   check(inOrder && order.indexOf(314)<order.indexOf(301),"the icons in the tree's order (row I left to right, then row II): "+order.join(","));
+   trace("SKILLBUILDS picker order "+order.join(","));
    check(asks.length==2,"no build asked by it");
    cells["104"].dispatchEvent(new MouseEvent(MouseEvent.CLICK));
    check(win.pickerView==null,"closed by the pick");

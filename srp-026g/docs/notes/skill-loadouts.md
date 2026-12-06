@@ -71,10 +71,12 @@ player), cooldowns and artefact caps keep their rules: the build does not change
 
 - **The builds' row** (the owner, 2026-12-06: "there should be additional line" "with buttons in the
   same style"): an additional row under the points to spend, five buttons of the branch tabs' own
-  kind (`SkillBranchTabCh`: their art, states and selected look) on the same 112 px grid. The tree
-  and the column beside it (the reset button, the branch's progress and its track) move down to
-  make room: the tree's row step is fitted so its fifth row stays above Confirm (130 instead of
-  135), the track as long as from there to where it ended. Nothing overlaps; the lobby scales the
+  kind (`SkillBranchTabCh`: their art, states and selected look) on the same 112 px grid, on the
+  branch tabs' own pane (the owner: "they have their own clear pane underneath with borders"; the
+  window's `tab_panel.png`, placed under the row as the window's art places it under the tabs, 7 px
+  left and 4 px above). The tree and the column beside it (the reset button, the branch's progress
+  and its track) move down to make room: the tree's row step is fitted so its fifth row stays above
+  Confirm (129 instead of 135), the track as long as from there to where it ended. Nothing overlaps; the lobby scales the
   window whole (`LobbyMenu.onStageResize`), so the row is the same at every resolution.
 - **A build is named by a skill's icon** (the owner: "maybe users can put smaller version of a skill
   icon", "that is what defines their build"): each button shows the tree's own icon of the skill
@@ -82,6 +84,8 @@ player), cooldowns and artefact caps keep their rules: the build does not change
   lower id); a build with no ranks shows its number. The number is in the button's corner; the
   points it spends are in its tip. A right click on a button, or a click on the selected one,
   opens the picker: every skill of the tree, a line a branch (a long branch wraps within the row),
+  each branch as the tree reads (the owner: "lvl1 from left to right lvl2 .. etc"; by the skills'
+  row, then column, as the tree places them),
   the picked one outlined; a click names the build by it, the same one again is none (back to the
   most-ranked skill's). A transient (`Transient`): a press outside or Esc closes it. The pick is
   kept with the build on the server (`g26_skill_build_icons`; on every PC, after a relog), sent

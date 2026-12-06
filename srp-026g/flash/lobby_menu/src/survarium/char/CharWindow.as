@@ -1,5 +1,6 @@
 package survarium.char
 {
+   import flash.display.Bitmap;
    import flash.display.DisplayObject;
    import flash.display.Graphics;
    import flash.display.MovieClip;
@@ -31,6 +32,7 @@ package survarium.char
    import survarium.interfaces.ISkillRenderer;
    import survarium.constants.PropertyDirection;
    import survarium.rooms.RoomsLook;
+   import tab_panel.png;
    
    public class CharWindow extends UIWindow
    {
@@ -141,8 +143,14 @@ package survarium.char
       // skill's) and its number in the corner; its points in the tip. The active loadout's build is
       // the selected one. A click shows that build at once (SkillBuilds, the presets list's ranks) and
       // asks srp; its answer settles it. A right click, or a click on the selected one, opens the
-      // picker of the tree's icons. The tree and the column beside it make room for the row.
-      private static const BUILD_ROW_Y:Number = 138;
+      // picker of the tree's icons. The tree and the column beside it make room for the row. Under it,
+      // the branch tabs' own pane (the window's art, tab_panel.png: a dark plate with its border), as
+      // the window places it under them: 7 px left of the buttons, 4 px above.
+      private static const BUILD_ROW_Y:Number = 140;
+
+      private static const PANE_X:Number = -7;
+
+      private static const PANE_Y:Number = -4;
 
       private static const BUILD_ROW_GAP:Number = 6;
 
@@ -281,6 +289,11 @@ package survarium.char
          var w:Number = this.skillsTabPage.buttonWidth;
          this.buildBar = new Sprite();
          this.buildBar.x = this.skillsTabPage.x;
+         var pane:Bitmap = new Bitmap(new tab_panel.png());
+         pane.name = "buildPane";
+         pane.x = this.skillsTabPage.x + PANE_X;
+         pane.y = BUILD_ROW_Y + PANE_Y;
+         addChild(pane);
          this.buildBar.y = BUILD_ROW_Y;
          for(var i:int = 0; i < SkillBuilds.COUNT; i++)
          {
@@ -459,7 +472,7 @@ package survarium.char
          var r:int;
          for(r = 0; r < rows.length; r++)
          {
-            rows[r].sort(Array.NUMERIC);
+            rows[r].sort(this.treeOrder);
             widest = Math.max(widest,Math.min(columns,rows[r].length));
          }
          var picked:int = SkillBuilds.icon(build);
@@ -519,6 +532,20 @@ package survarium.char
             "build":build
          };
          Transient.open(view,button,this.closePicker);
+      }
+
+      // Two skills of a branch as the tree reads (fillSkillsList places them so): row I's left to
+      // right, then row II's, and so on; the lower id of two in one place.
+      private function treeOrder(a:int, b:int) : int
+      {
+         var pa:Object = this._skillsPropDict[a];
+         var pb:Object = this._skillsPropDict[b];
+         var by:int = int(pa.row) - int(pb.row);
+         if(by == 0)
+         {
+            by = int(pa.column) - int(pb.column);
+         }
+         return by != 0 ? by : a - b;
       }
 
       private function drawPickCell(cell:Sprite, chosen:Boolean, over:Boolean) : void
