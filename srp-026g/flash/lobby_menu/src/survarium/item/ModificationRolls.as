@@ -102,7 +102,8 @@ package survarium.item
       }
 
       // Whether the value of a bonus reaches the best its property rolls, or, for a property that
-      // does not roll, the most any modification gives it (isMost).
+      // does not roll, the most any modification gives it (isMost). A kind that rolls one value
+      // (ammo bags, +1) has that as its best.
       public static function isBest(propId:uint, value:Number) : Boolean
       {
          var rolls:Array = rollsOf(propId,value);

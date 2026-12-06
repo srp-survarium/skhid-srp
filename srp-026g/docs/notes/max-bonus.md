@@ -23,8 +23,13 @@ Ruffle harness (`scripts/weapon-details/WeaponDetailsHarness.as`, `equipmentBonu
   all three. So the max does not depend on the item, its kind or its level.
 - Types that share a property (weight, aim time, reliability, recoil, reload, anomaly armour) roll
   the same values (three; reliability, which rolls nothing, five).
-- Only bonuses that roll: drop weight above 0, a type some item takes (reliability too, which no
-  longer rolls but items hold). The rest stay green: pockets, slots, ammo bags.
+- A bonus that rolls: drop weight above 0, a type some item takes (reliability too, which no
+  longer rolls but items hold). One that does not roll has the rule further down; item slots,
+  pocket capacity and the artefact container stay green.
+- Ammo bags roll one strength, +1, on body armour (the owner, 2026-12-06;
+  [built-in-bonuses.md](built-in-bonuses.md)): the one it rolls is its max, so an ammo bags line is
+  gold, a rolled +1 and the built-in +1 and +2 of vests, trousers and backpacks alike (the value
+  decides, below). Its range on hover is the one value, `Ammo bags: [+1]`.
 - **A booster's bonuses are gold** (owner 2026-11-06: "new bonuses we added to boosters should be
   golden, not green"): a booster's bonuses are all built-in (its `default_modifications`; its masks
   take no roll and no defect), so each is the most that booster gives. Its stock ones were gold

@@ -51,7 +51,9 @@
 //!   ones the rate of fire, and the same shift makes the defects' masks
 //!   agree]. Types with a `drop_weight` of 0 (pockets, artefact slots, ammo
 //!   bags, the boosters' and premium items' bonuses) are only ever
-//!   `default_modifications`.
+//!   `default_modifications`; in srp's data one ammo bag (1050, type 17)
+//!   rolls on body armour, a single strength (the owner, 2026-12-06;
+//!   `docs/notes/built-in-bonuses.md`).
 //! - An item holds one modification of a type at most [LIKELY: the types
 //!   are the lobby's rows], and three in all (the lobby's rank 3,
 //!   `st_craft_message_modifers_count`).
