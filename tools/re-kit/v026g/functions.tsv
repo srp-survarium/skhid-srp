@@ -2871,3 +2871,6 @@ va	status	ref_021d	name
 0x001611e0	reviewed		stlp_std::sort<stlp_std::pair<float, vostok::render::grass_patch *> *>
 0x00161460	reviewed		stlp_std::priv::__introsort_loop<stlp_std::pair<float, vostok::render::grass_patch *> *>
 0x0029e2c0	observed		survarium::lobby_menu::fill_victory_screen_player
+0x003b9230	reviewed		vostok::input::platform::keyboard::translate_text's keypad move (with NumLock on, a keypad digit's DirectInput code becomes the digit row key's; no 0.21d counterpart)
+0x001fdd70	reviewed	0x0015d1b5	survarium::swf_input_translator::process_keyboard
+0x001fded0	reviewed	0x0015d2f8	survarium::swf_input_translator::get_bind

@@ -420,6 +420,8 @@ survarium::image	keyboard_vtable	0xA25478	u32	vostok::input::platform::keyboard'
 vostok::ui::insert_char_action	key	0x8	u32	the key it types, a DirectInput code (create_char_action 0x34A4F6; execute asks the key's name with it, 0x34B54C)
 vostok::ui::insert_char_action	input	0x14	ptr<vostok::input::input_world>	the input world its text edit's ui world has (create_char_action 0x34A51B, from [[text edit+264h]+4]); execute asks it for the keyboard (vtable+24h, 0x34B538) to read the key's name; 0 for none (0x34B505)
 vostok::ui::insert_char_frame	typed	0x8	u8	the character insert_char_action::execute types (by the site's ESP, ESI and EDI pushed: written at 0x34B4EE, 0x34B4F7, 0x34B5CE; pushed at 0x34B5DA for 0x348000)
+vostok::input::translate_text_frame	key	0x128	u32	the key translate_text is asked for, a DirectInput code (its entry ESP+4; by the site's ESP, EBX EDI ESI pushed: lea esi,[esp+128h] 0x3B9301)
+vostok::input::translate_text_frame	num_lock	0xB4	u8	GetKeyboardState's byte of VK_NUMLOCK (90h; the state at the site's ESP+24h, written at 0x3B92E9): 1 toggled on, 80h held; not 0 is the engine's own NumLock test (0x3B9230: GetKeyState(VK_NUMLOCK), test ax,ax)
 vostok::input::input_world	vtable	0x0	u32	its vtable: INPUT_WORLD_VTABLE (its ctor 0x3B7B3C writes it)
 vostok::input::input_world	keyboard	0x24	ptr<vostok::input::keyboard>	its keyboard (vtable+24h 0x79E40: mov eax,[ecx+24h]; create_devices 0x3B8414)
 survarium::image	input_world_vtable	0xA252D4	u32	vostok::input::input_world's vtable (RTTI; its ctor 0x3B7B3C writes it; +24h 0x79E40 the keyboard)
