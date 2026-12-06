@@ -194,9 +194,10 @@ for this one material ("this one is good", of the liquid fogged once); what ship
   Chemical Plant's three scenes, one program a family (`shaders/masks` lists no define for
   them). Both passes are still dimmed by the fog; the light pass keeps its fog colour, so the
   colour is laid on once (once more where a lamp's light reaches the liquid, as before).
-  - The owner's view from the built content (`release/build-content`, headless): the far heap
-    101 116 123 -> 64 85 93 in rain, 83 138 157 -> 72 124 136 by day (day's fog is blue), the
-    near heap as it was; the evening shot once (below).
+  - The owner's view, headless, from the patch `release/build-content` makes of the manifest (it
+    holds the material and the two programs): the far heap 101 116 123 -> 65 85 93 in rain and
+    61 89 110 -> 45 71 86 in the evening, the near heap as it was. By day, the same three files
+    as an overlay: 83 138 157 -> 72 124 136 (day's fog is blue).
   - Nothing else names the two families, and no other file differs: every other see-through
     surface is drawn as 0.21d draws it.
   - A key names one family a stage, so the lighting stage's two passes cannot both be named, and
