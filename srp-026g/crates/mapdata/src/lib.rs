@@ -578,6 +578,39 @@ impl World {
         digest.finish()
     }
 
+    /// [map keys] The key [`Self::map_grid_key`] gave at [`MAP_GRID_KEY_ALGO`] 2, before this change: with `src_grid`, the
+    /// builder's source digest of the build that made the file (its `mapdata::source::SRC_GRID`), and for a body on the game's
+    /// shapes `map_file`, the digest of the whole map file's bytes. Only for the change-over's relabel
+    /// (`srp-build-maps --relabel`): an old name that equals this key for this build's inputs is a file built from the same
+    /// inputs and rules (every `*_ALGO`, the body, the map), so the source digest is all that moved.
+    #[allow(clippy::too_many_arguments)]
+    pub fn map_grid_key_algo2(
+        map: &MapData,
+        walker: &[Triangle],
+        map_file: u64,
+        cell: f32,
+        body: Body,
+        links: OffMeshLinks,
+        src_grid: u128,
+    ) -> u64 {
+        let mut digest = digest::Digest::new();
+        digest.u64(grid_key_with_links(walker, map.play_area(AREA_MARGIN), cell, body, &map.grid_seeds(), links));
+        digest.u32(2);
+        digest.u64((src_grid >> 64) as u64);
+        digest.u64(src_grid as u64);
+        digest.len(map.spawns.len());
+        for spawn in &map.spawns {
+            for v in [spawn.position.x, spawn.position.y, spawn.position.z] {
+                digest.f32(v);
+            }
+        }
+        if Self::takes_shapes(body) && map.bullet.is_some() {
+            digest.u64(map_file);
+            digest.u32(SHAPES_TIE_ORDER_ALGO);
+        }
+        digest.finish()
+    }
+
     /// [incremental grids PR 5] The job memo's global inputs of [`Self::map_grid_memo`]'s build: what every site's jobs read
     /// whole. The world (the walker triangles, the play area, the cell, the seeds, the spawns, the links' kind; for a build on
     /// the game's shapes, `map_file`, the digest of the map file's bytes, with [`SHAPES_TIE_ORDER_ALGO`] and the source of

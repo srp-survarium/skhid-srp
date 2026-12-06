@@ -469,6 +469,23 @@ impl Maps {
         ])
     }
 
+    /// [map keys] The names [`Self::built_file_names`] gave before the builder's source left the grid key
+    /// ([`World::map_grid_key_algo2`] with `src_grid`, the source digest of the build that made the files): the same inputs,
+    /// tuning and rules as this store's, so a folder named so was built from them.
+    pub fn built_file_names_algo2(&self, project: &str, src_grid: u128) -> Result<[String; 3], String> {
+        let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
+        let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
+        let (body, links) = (self.grid.body(), self.grid.off_mesh_links());
+        let grid_key = World::map_grid_key_algo2(&map, &map.walker_triangles(), map_file, mapdata::CELL, body, links, src_grid);
+        let sight_key = map.bullet_mesh().key();
+        let tactics_key = TacticsBase::key(map_file, grid_key, Self::marking());
+        Ok([
+            mapdata::built::grid_file_name(grid_key),
+            mapdata::built::sight_file_name(sight_key),
+            mapdata::built::tactics_file_name(tactics_key),
+        ])
+    }
+
     /// How `project`'s map was made by the build that made it, once one has.
     pub fn made(&self, project: &str) -> Option<Made> {
         lock(&self.cache).made.get(project).copied()
@@ -1481,6 +1498,39 @@ pub struct RelabelMap {
     pub new: [String; 3],
 }
 
+/// [map keys] The relabel's plan for `projects`: each map's old names from `listing` (the earlier build's `--files`) and its
+/// new ones from `store` (this build's [`Maps::built_file_names`]), refused unless the old names are the ones this build's
+/// inputs give at [`World::map_grid_key_algo2`] with `src_grid` (the earlier build's `mapdata::source::SRC_GRID`):
+/// [`Maps::built_file_names_algo2`]. So the files were built from this build's map files, tuning, data and `*_ALGO` numbers,
+/// and only the source digest left the key; a map's listing row of another map, another tuning, a bumped `*_ALGO` or a
+/// switched body rule is refused before a file is read. The sight tree's name never moves here (its key held no source).
+pub fn relabel_plan(
+    store: &Maps,
+    listing: &std::collections::BTreeMap<String, [String; 3]>,
+    projects: &[String],
+    src_grid: u128,
+) -> Result<Vec<RelabelMap>, String> {
+    let mut plan = Vec::with_capacity(projects.len());
+    for project in projects {
+        let old = listing.get(project).ok_or_else(|| format!("{project}: not in the old listing"))?;
+        let new = store.built_file_names(project).map_err(|why| format!("{project}: {why}"))?;
+        let then = store.built_file_names_algo2(project, src_grid).map_err(|why| format!("{project}: {why}"))?;
+        if *old != then {
+            return Err(format!(
+                "{project}: the old names {} are not the ones this build's inputs give with SRC_GRID {src_grid:032x} ({}): another \
+                 map, tuning or data, an *_ALGO bump, a body rule switched, or another SRC_GRID: nothing relabelled",
+                old.join(" "),
+                then.join(" ")
+            ));
+        }
+        if old[1] != new[1] {
+            return Err(format!("{project}: the sight tree's name moved ({} -> {}): not a relabel's case", old[1], new[1]));
+        }
+        plan.push(RelabelMap { project: project.clone(), old: old.clone(), new });
+    }
+    Ok(plan)
+}
+
 /// [map keys] What [`relabel_checked`] did with one map: each file's outcome and the map's digests as read back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Relabelled {
@@ -1491,8 +1541,8 @@ pub struct Relabelled {
 /// [map keys] `maps`' files in `from` put in `into` under their new names ([`relabel_built`]), nothing written there unless
 /// every file reads back: each map is relabelled into `<into>.relabel-staging` (new, or empty), a server store over it from
 /// `store` (one that builds nothing, [`AtLoad::Refuse`]) reads every map ([`read_back`]: each part by its key and its own
-/// digest, index by index), and only then are the files moved to `into` (new, or empty) and the staging folder removed. A
-/// file whose header holds another key than its old name says, or whose bytes do not give its own stored digest (a damaged file), stops
+/// digest, index by index), and only then does the staging folder become `into` (new, or empty: one rename). A file whose
+/// header holds another key than its old name says, or whose bytes do not give its own stored digest (a damaged file), stops
 /// the run with `into` as it was and the staging folder left for a look. Each map's outcome and digests.
 pub fn relabel_checked(
     maps: &[RelabelMap],
@@ -1502,7 +1552,12 @@ pub fn relabel_checked(
     limit: std::time::Duration,
 ) -> Result<Vec<Relabelled>, String> {
     let empty = |dir: &Path| std::fs::read_dir(dir).map_or(true, |mut entries| entries.next().is_none());
-    if !empty(into) {
+    // `built/` and `built` are one folder: its staging folder is its sibling, never a folder inside it.
+    let into: PathBuf = into.components().collect();
+    if into.file_name().is_none() {
+        return Err(format!("{}: not a folder a relabel can write", into.display()));
+    }
+    if !empty(&into) {
         return Err(format!("{} is not empty: every file there must be this run's", into.display()));
     }
     let staging = PathBuf::from(format!("{}.relabel-staging", into.display()));
@@ -1518,12 +1573,12 @@ pub fn relabel_checked(
     let digests = read_back(&store(staging.clone()), &projects, limit).map_err(|why| {
         format!("{why}: nothing put in {}; the relabelled files are in {} for a look", into.display(), staging.display())
     })?;
-    std::fs::create_dir_all(into).map_err(|e| format!("{}: {e}", into.display()))?;
-    for entry in std::fs::read_dir(&staging).map_err(|e| format!("{}: {e}", staging.display()))? {
-        let entry = entry.map_err(|e| e.to_string())?;
-        std::fs::rename(entry.path(), into.join(entry.file_name())).map_err(|e| format!("{}: {e}", entry.path().display()))?;
+    // `into` is empty or absent (checked above): the staging folder takes its place in one rename, so `into` is never
+    // half filled.
+    if into.exists() {
+        std::fs::remove_dir(&into).map_err(|e| format!("{}: {e}", into.display()))?;
     }
-    std::fs::remove_dir(&staging).map_err(|e| format!("{}: {e}", staging.display()))?;
+    std::fs::rename(&staging, &into).map_err(|e| format!("{} -> {}: {e}", staging.display(), into.display()))?;
     Ok(done.into_iter().zip(digests).map(|(files, digests)| Relabelled { files, digests }).collect())
 }
 
@@ -2656,6 +2711,61 @@ pub(crate) mod tests {
         let why = relabel_checked(std::slice::from_ref(&back), &damaged, &out, reader, Duration::from_secs(10)).unwrap_err();
         assert!(why.contains("nothing put in"), "{why}");
         assert!(std::fs::read_dir(&out).map_or(true, |mut entries| entries.next().is_none()), "nothing in {}", out.display());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [map keys] The change-over's plan (`relabel_plan`) takes a map's old names only when they are the names this build's
+    /// inputs gave with the earlier build's `SRC_GRID` at `MAP_GRID_KEY_ALGO` 2: a folder named so relabels and reads back
+    /// with the first build's digests (into `built/`, trailing slash: one rename, the staging folder its sibling); another
+    /// `SRC_GRID`, another tuning (a grid switch flipped: what a bumped `*_ALGO` or a switched body rule does to the key) or a
+    /// listing row of other names is refused before any file is read.
+    #[test]
+    fn relabel_plan_takes_only_the_names_this_builds_inputs_gave_before() {
+        let dir = temp_dir("relabel-plan");
+        let project = "tiny/day_4";
+        tiny_map(project).write(&dir.join(mapdata::format::file_name(project))).unwrap();
+        let tuning = crate::v026g::bots::tuning::Tuning::default();
+        let first = dir.join("built-1");
+        let store = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(first.clone()), &tuning, AtLoad::Build);
+        let done = prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap();
+        let names_store = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &tuning, AtLoad::Refuse);
+        let names = names_store.built_file_names(project).unwrap();
+        // The earlier build's folder: this build's files under the names its source digest gave.
+        let src_grid = 0x0123_4567_89ab_cdef_fedc_ba98_7654_3210_u128;
+        let then = names_store.built_file_names_algo2(project, src_grid).unwrap();
+        assert_ne!(then[0], names[0], "the grid's name moves");
+        assert_ne!(then[2], names[2], "the tactics' name moves (their key holds the grid's)");
+        assert_eq!(then[1], names[1], "the sight tree's name stays");
+        let old = dir.join("built-old");
+        std::fs::create_dir_all(&old).unwrap();
+        relabel_built(&first, &names, &old, &then).unwrap();
+        let listing = std::collections::BTreeMap::from([(project.to_owned(), then.clone())]);
+        let projects = [project.to_owned()];
+        let plan = relabel_plan(&names_store, &listing, &projects, src_grid).unwrap();
+        let reader = |built: PathBuf| crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(built), &tuning, AtLoad::Refuse);
+        let new = dir.join("built");
+        let checked = relabel_checked(&plan, &old, Path::new(&format!("{}/", new.display())), reader, Duration::from_secs(10));
+        let checked = checked.unwrap();
+        assert_eq!(checked[0].files, [Relabel::Relabelled, Relabel::Same, Relabel::Relabelled]);
+        assert_eq!(checked[0].digests, done[0].digests, "read back with the first build's digests");
+        assert!(!dir.join("built.relabel-staging").exists() && !new.join(".relabel-staging").exists());
+        for name in &names {
+            assert_eq!(std::fs::read(first.join(name)).unwrap(), std::fs::read(new.join(name)).unwrap(), "{name}");
+        }
+        // Another SRC_GRID: refused.
+        let why = relabel_plan(&names_store, &listing, &projects, src_grid ^ 1).unwrap_err();
+        assert!(why.contains("not the ones this build's inputs give"), "{why}");
+        // Another tuning (a grid switch flipped): refused.
+        let mut other = tuning.clone();
+        other.grid.gap_links = !other.grid.gap_links;
+        let other_store = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &other, AtLoad::Refuse);
+        assert_ne!(other_store.built_file_names_algo2(project, src_grid).unwrap()[0], then[0], "the switch is in the key");
+        let why = relabel_plan(&other_store, &listing, &projects, src_grid).unwrap_err();
+        assert!(why.contains("not the ones this build's inputs give"), "{why}");
+        // A row of other names (another map's, a wrong row): refused; a map the listing lacks: refused.
+        let wrong = std::collections::BTreeMap::from([(project.to_owned(), [names[0].clone(), then[1].clone(), then[2].clone()])]);
+        assert!(relabel_plan(&names_store, &wrong, &projects, src_grid).is_err());
+        assert!(relabel_plan(&names_store, &std::collections::BTreeMap::new(), &projects, src_grid).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 }
