@@ -22,9 +22,10 @@
 //!
 //! With `SKHID_LOBBY_TIMING=on` (read once, at the start, where the timing's hooks are then
 //! written; off, the exe keeps the game's bytes there) the lobby's thread's work for its movie is
-//! timed: each call into the movie (root.setup_inventory_data and root.update_inventory_item
-//! always logged, with the time the whole inventory's objects took to build before, any other call
-//! of 1 ms or more), each call of the movie to the exe of 1 ms or more, and each frame's sums: the
+//! timed: each call into the movie (root.setup_inventory_data, with the time the whole inventory's
+//! objects took to build before, root.update_inventory_item, root.fill_player_profile_items and
+//! root.ranking_set_data always logged, any other call of 1 ms or more), each call of the movie to
+//! the exe of 1 ms or more, and each frame's sums: the
 //! movie's advance (a click's handler runs in it, and what the movie draws again), the calls into
 //! it, the exe's work at its calls. A frame's line is written for a click (the movie's mark after
 //! a request it showed at once), a call's line, 5 ms of such work, or 20 ms in all.
@@ -190,6 +191,11 @@ static TIMING: Lock<Timing> = Lock::new(Timing {
 const SETUP: &[u8] = b"root.setup_inventory_data";
 const UPDATE: &[u8] = b"root.update_inventory_item";
 
+/// The calls logged whatever they took: the inventory's two, and the two an answer of the
+/// server's is seen by, the kit given and the ranking's rows (srp's answers come as rows: a
+/// mark's, the presets').
+const ALWAYS: [&[u8]; 4] = [SETUP, UPDATE, b"root.fill_player_profile_items", b"root.ranking_set_data"];
+
 impl Timing {
     /// The time since the last change of scope goes to the innermost scope's own.
     fn charge(&mut self, now: u64) {
@@ -353,7 +359,7 @@ fn left(thread: &Thread, scope: Scope) {
     let Some(open) = closed else { return };
     let took = tenths(thread, now.wrapping_sub(open.start));
     let name = open.name.get(..open.len).unwrap_or(&[]);
-    if open.scope == Scope::Advance || !(name == SETUP || name == UPDATE || took >= 10) {
+    if open.scope == Scope::Advance || !(ALWAYS.contains(&name) || took >= 10) {
         return;
     }
     TIMING.with(thread, |timing| timing.frame.noted = true);

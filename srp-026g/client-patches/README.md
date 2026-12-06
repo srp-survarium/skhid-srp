@@ -8182,8 +8182,10 @@ where only the main thread runs (`vostok::memory_profile::at_start`):
 
 Each lobby-thread call to root.setup_inventory_data or root.update_inventory_item is logged to
 `srp_patches.log` (`srp: lobby timing: <method> <ms> ms in the movie[, its objects built in <ms>
-ms before]`), and so is any other movie call of 1 ms or more, and a call of the movie to the exe of
-1 ms or more (`<method> <ms> ms in the exe (the movie's call)`).
+ms before]`), and so are root.fill_player_profile_items and root.ranking_set_data (an answer of the
+server's is seen by them: the kit given, and srp's rows, a mark's answer and the presets' list),
+any other movie call of 1 ms or more, and a call of the movie to the exe of 1 ms or more
+(`<method> <ms> ms in the exe (the movie's call)`).
 
 A frame's work for the movie is summed by whose code runs, each scope's own time (a call nested in
 another is not counted twice): `srp: lobby timing: movie frame <ms> ms: its advance <ms> ms, calls
