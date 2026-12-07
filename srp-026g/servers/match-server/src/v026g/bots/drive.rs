@@ -1075,15 +1075,19 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     {
         steps.push((from.node, next.node));
     }
-    let Some(&(a, b)) = steps.first() else {
+    if steps.is_empty() {
         return;
+    }
+    // [held link] Every crossing step is told to the match, as every one is shut to this body (`Stuck::held_walk`).
+    let told: Vec<super::dead_links::FailedLink> = if from_crossing {
+        steps
+            .iter()
+            .map(|&(a, b)| super::dead_links::FailedLink { kind: super::dead_links::FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) })
+            .collect()
+    } else {
+        Vec::new()
     };
-    let told = from_crossing.then(|| super::dead_links::FailedLink {
-        kind: super::dead_links::FailedKind::Walk,
-        take_off: grid.position(a),
-        landing: grid.position(b),
-    });
-    let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps, told) else {
+    let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps, &told) else {
         return;
     };
     bot.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
@@ -1223,7 +1227,7 @@ mod held_tests {
             landing: grid.position(b),
         };
         let mut stuck = super::super::stuck::Stuck::default();
-        stuck.held_walk(1_000, feet, &[(a, b)], Some(told));
+        stuck.held_walk(1_000, feet, &[(a, b)], &[told]);
         assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
         assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
         let (p, q) = (grid.position(a), grid.position(b));
