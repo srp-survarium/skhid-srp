@@ -115,12 +115,6 @@ pub const SIBLING_REACH_M: f32 = 5.0;
 /// link's: off the same edge, not round its corner.
 pub const SIBLING_ACROSS_COS: f32 = 0.866;
 
-/// [held link] A walk's sibling ([`FailedKind::Walk`]: a step out of the same take-off floor) heads within 45 degrees of the
-/// shut step's way across, the fan of steps a held body pushes into the face with (`drive::crossing_steps`, `CROSSING_COS`; the
-/// tolerance takes in the lattice's own diagonal). Level_03 day_2's gap on the 0.25 m lattice shift: with its straight step
-/// (-22.1, -2.1) -> (-21.9, -2.1) shut, the route went in by the diagonal (-22.1, -2.1) -> (-21.9, -1.9) and the bot was held there.
-pub const WALK_SIBLING_ACROSS_COS: f32 = std::f32::consts::FRAC_1_SQRT_2 - 1e-3;
-
 /// [ledge siblings] A parallel link's length across is within this of the shut link's, metres: a ledge's links side by side are as
 /// long (the Vector Laboratory ledge's: 0.5 m each, off-mesh links up 1.6 m); the links of other lengths from one edge are other
 /// crossings (the 96-match bench of #2847, Batteries map 3: a gap's 0.71, 2.55 and 3.33 m jumps shut with its 1.41 m one, its
@@ -129,6 +123,30 @@ pub const SIBLING_LENGTH_M: f32 = 0.5;
 
 /// [ledge siblings] The siblings one shut link takes with it, at most (the nearest first).
 pub const SIBLINGS_MAX: usize = 16;
+
+/// [held link] The walks ([`FailedKind::Walk`]) among the match's links at most, half of [`DEAD_LINKS_MAX`]: past it the oldest
+/// walk leaves, so walks never take the room of jumps' and drops' failures (`make_room`).
+pub const DEAD_WALKS_MAX: usize = DEAD_LINKS_MAX / 2;
+
+/// [held link] The human ways the match keeps (two worlds of one life, [`DeadLinks::humans_seen`]), at most: past it the oldest
+/// leaves. A walk a kept way crossed is never shut ([`DeadLinks::learn`]).
+pub const HUMAN_WAYS_MAX: usize = 4_096;
+
+/// [held link] A human way counts when its two worlds are at most this far apart, ms (the crossings' rule, `MAX_DT`).
+pub const HUMAN_WAY_MS: u32 = 1_500;
+
+/// [held link] ... and its speed across at most this, m/s: faster is a respawn or a teleport (the crossings' `MAX_SPEED`).
+pub const HUMAN_WAY_SPEED: f32 = 9.0;
+
+/// [held link] A human way crosses a walk step when it passes the step's middle within this, flat, m: a human walks any line,
+/// and the lattice's steps are 0.25 m apart, so the steps beside the one taken are taken too.
+pub const HUMAN_WAY_M: f32 = 0.3;
+
+/// [held link] ... at the way's height there within this of the middle's, m: worlds 0.25-1 s apart up stairs and ramps.
+pub const HUMAN_WAY_UP_M: f32 = 0.6;
+
+/// [held link] ... heading within 60 degrees of the step (a way that curves between its worlds is a chord of the curve).
+pub const HUMAN_WAY_COS: f32 = 0.5;
 
 /// The active `Failing`/`Shut` links the match keeps, at most: a live `Shut` link is never evicted (links proven `Made` live
 /// in [`DeadLinks::made_first`], capped at [`MADE_FIRST_MAX`]); when full, the oldest stale 1-failure `Failing` link
@@ -229,7 +247,7 @@ struct Carry {
 #[derive(Clone, Debug)]
 struct Link {
     link: FailedLink,
-    /// The places of the bots that failed it, one entry a failure.
+    /// The places of the bots that failed it, one entry a failure; [held link] a walk's, one entry a bot.
     by: Vec<usize>,
     /// [NV3] The earlier matches on the map it was dead in, when it was on the map's list at this match's start: it counts
     /// [`CARRIED_FAILURES`] more.
@@ -269,6 +287,8 @@ pub struct DeadLinks {
     carry: Option<Carry>,
     /// [held link] Each human body's last world ([`Self::humans_seen`]): its place, its life's spawn time, the world's time, its feet.
     humans: Vec<(usize, u32, u32, Vec3)>,
+    /// [held link] The human ways of the match, oldest first, at most [`HUMAN_WAYS_MAX`]: (the earlier world's feet, the later's).
+    human_ways: std::collections::VecDeque<(Vec3, Vec3)>,
 }
 
 /// A link just shut for the match, for the log ([`DeadLinks::learn`]).
@@ -318,9 +338,29 @@ impl DeadLinks {
     }
 
     /// Ensures room for one new entry below [`DEAD_LINKS_MAX`]. When full, evicts the oldest stale 1-failure `Failing`
-    /// entry (`time - last_at >= FAILING_STALE_MS`), else [held link] the oldest 1-failure `Failing` walk however fresh; never
-    /// evicts `Shut`, `Made`, or fresh `Failing` jumps and drops.
+    /// entry (`time - last_at >= FAILING_STALE_MS`), else [held link] the oldest walk (failing before shut); never evicts `Made`,
+    /// or `Shut` and fresh `Failing` jumps and drops.
+    ///
+    /// [held link] A new walk past [`DEAD_WALKS_MAX`] walks first evicts the oldest walk (failing before shut), so the walks never
+    /// hold more than half the list: about 7-10 held spots' shuts filled it, and a full list dropped jumps' and drops' failures.
     fn make_room(&mut self, time: u32, incoming: &FailedLink, why: &str) -> bool {
+        let oldest_walk = |links: &[Link]| {
+            links
+                .iter()
+                .enumerate()
+                .filter(|(_, l)| l.link.kind == FailedKind::Walk)
+                .min_by_key(|(_, l)| (matches!(l.state, LinkState::Shut { .. }), l.last_at))
+                .map(|(i, _)| i)
+        };
+        if incoming.kind == FailedKind::Walk
+            && self.links.iter().filter(|l| l.link.kind == FailedKind::Walk).count() >= DEAD_WALKS_MAX
+            && let Some(i) = oldest_walk(&self.links)
+        {
+            let evicted = self.links.remove(i);
+            self.cap_evictions += 1;
+            log::debug!("dead walks cap ({DEAD_WALKS_MAX}) at {time} ms: evicted {} for {why} {}", ends(&evicted.link), ends(incoming));
+            return true;
+        }
         if self.links.len() < DEAD_LINKS_MAX {
             return true;
         }
@@ -335,16 +375,8 @@ impl DeadLinks {
             })
             .min_by_key(|(_, l)| l.last_at)
             .map(|(i, _)| i)
-            // [held link] Else the oldest walk failed once, however fresh: a held walk tells the match every step it shuts, and
-            // they are relearned at the next hold; a jump's or a drop's failure is not dropped for them.
-            .or_else(|| {
-                self.links
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, l)| l.state == LinkState::Failing && l.by.len() <= 1 && l.link.kind == FailedKind::Walk)
-                    .min_by_key(|(_, l)| l.last_at)
-                    .map(|(i, _)| i)
-            });
+            // [held link] Else the oldest walk: a jump's or a drop's failure is not dropped for walks.
+            .or_else(|| oldest_walk(&self.links));
         if let Some(i) = stale {
             let evicted = self.links.remove(i);
             self.cap_evictions += 1;
@@ -417,9 +449,19 @@ impl DeadLinks {
 
     /// The links bot `place` failed since it last told ([`super::stuck::Stuck::tell_failed_links`]) at `time`: the ones
     /// failed `tuning.after` times now are shut for the match, and returned.
+    ///
+    /// [held link] A walk ([`FailedKind::Walk`]) counts once a bot: `tuning.after` different bots shut it, so one bot never shuts
+    /// a walk for the match (its own give-ups shut it for itself, `Stuck::shut_walk_on_give_up`). A walk a kept human way crossed
+    /// ([`Self::humans_seen`]) is made, never shut: a link humans use is taught, not cut.
     pub fn learn(&mut self, time: u32, place: usize, failed: &[FailedLink], tuning: &DeadLinksTuning) -> Vec<NewlyDead> {
         let mut dead = Vec::new();
         for link in failed {
+            if link.kind == FailedKind::Walk
+                && !self.made_first.iter().any(|(made, _, _)| made.same(link))
+                && self.human_ways.iter().any(|&(before, feet)| human_crossed(link.take_off, link.landing, before, feet))
+            {
+                self.record_made(time, place, *link, true);
+            }
             // A made link is never shut (`unstick.link_made`): keep it in `made_first` instead of occupying `links`.
             if self.made_first.iter().any(|(made, _, _)| made.same(link)) {
                 #[cfg(test)]
@@ -435,8 +477,11 @@ impl DeadLinks {
                 }
                 None => continue,
             };
-            known.by.push(place);
             known.last_at = time;
+            if known.link.kind == FailedKind::Walk && known.by.contains(&place) {
+                continue;
+            }
+            known.by.push(place);
             #[cfg(test)]
             tally::count(tally::TOLD);
             // [NV3] A link dead in earlier matches on the map counts its carried failure, never enough to shut it unfailed here.
@@ -486,14 +531,10 @@ impl DeadLinks {
         #[cfg(test)]
         tally::count(if was_shut.is_some() { tally::OPENED } else { tally::MADE });
         // [ledge siblings] A body up one link of a ledge is the client making that ledge: the links shut with it are opened
-        // and moved to `made_first` too. [held link] Not a walk's sibling: its fan out of the take-off floor takes in steps that go
-        // round the face that held the body (the held link's small world: a body walked the diagonal (9.4, 5.4) -> (9.6, 5.1)
-        // past the doorway's post, which opened the straight step into the post with it); a walk made opens itself alone, and the
-        // walk that shut it opens its fan.
-        let opens_ledge = made.kind != FailedKind::Walk || known.sibling_of.is_none();
+        // and moved to `made_first` too.
         let mut ledge_opened = Vec::new();
         let mut i = 0;
-        while opens_ledge && i < self.links.len() {
+        while i < self.links.len() {
             let other = &self.links[i];
             let of_ledge = other.link.same(&root) || other.sibling_of.is_some_and(|of| of.same(&root));
             if of_ledge && !other.link.same(&made) && matches!(other.state, LinkState::Shut { .. }) {
@@ -508,18 +549,19 @@ impl DeadLinks {
         Some(NewlyMade { link: made, failed_by, was_shut, ledge_opened })
     }
 
-    /// [held link] The worlds of the match's living human bodies (`seen`: place, its life's spawn time, the world's time, feet): a
-    /// walk the match failed or shut ([`FailedKind::Walk`]) that a human's way between two worlds of one life crossed
-    /// (`stuck::walk_crossed`, the test a bot's own body is judged by, `Stuck::walk_passed`) is made for the match, as a bot's body
-    /// across it makes it ([`Self::made`]): a walk humans take is never kept shut, and the bots take it again. Gives the links
-    /// made, with the place that made each, for the log.
+    /// [held link] The worlds of the match's living human bodies (`seen`: place, its life's spawn time, the world's time, its feet
+    /// then, the world's own): the way between two worlds of one life ([`HUMAN_WAY_MS`] apart at most, at most
+    /// [`HUMAN_WAY_SPEED`]) is kept ([`HUMAN_WAYS_MAX`]); a walk the match failed or shut that it crosses ([`human_crossed`]) is
+    /// made for the match, as a bot's body across it makes it ([`Self::made`]), and a walk it crossed is never shut later
+    /// ([`Self::learn`]): a walk humans take is never kept shut, and the bots take it again. Gives the links made, with the place
+    /// that made each, for the log.
     pub fn humans_seen(&mut self, seen: &[(usize, u32, u32, Vec3)]) -> Vec<(usize, NewlyMade)> {
         let mut made = Vec::new();
         for &(place, life, at, feet) in seen {
             let before = match self.humans.iter_mut().find(|h| h.0 == place) {
                 Some(h) if h.1 == life && h.2 == at => continue,
                 Some(h) => {
-                    let before = (h.1 == life).then_some(h.3);
+                    let before = (h.1 == life && at > h.2 && at - h.2 <= HUMAN_WAY_MS).then_some((h.2, h.3));
                     *h = (place, life, at, feet);
                     before
                 }
@@ -528,14 +570,21 @@ impl DeadLinks {
                     None
                 }
             };
-            let Some(before) = before else {
+            let Some((then, before)) = before else {
                 continue;
             };
+            if before.distance_xz(feet) * 1_000.0 > HUMAN_WAY_SPEED * (at - then) as f32 {
+                continue;
+            }
+            if self.human_ways.len() >= HUMAN_WAYS_MAX {
+                self.human_ways.pop_front();
+            }
+            self.human_ways.push_back((before, feet));
             let crossed: Vec<FailedLink> = self
                 .links
                 .iter()
                 .filter(|known| known.link.kind == FailedKind::Walk)
-                .filter(|known| super::stuck::walk_crossed(known.link.take_off, known.link.landing, before, feet))
+                .filter(|known| human_crossed(known.link.take_off, known.link.landing, before, feet))
                 .map(|known| known.link)
                 .collect();
             for link in crossed {
@@ -673,17 +722,45 @@ pub fn ends(link: &FailedLink) -> String {
     format!("{:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1})", link.kind, a.x, a.y, a.z, b.x, b.y, b.z)
 }
 
+/// [held link] Whether a human seen at `before`, then at `feet` (two worlds of one life, [`DeadLinks::humans_seen`]) crossed the
+/// walk step `p` -> `q`: heading within [`HUMAN_WAY_COS`] of it, from at most its middle to its landing along it
+/// (`stuck::WALK_REACHED_M`), passing its middle within [`HUMAN_WAY_M`] flat at a height (the way's, between its two worlds)
+/// within [`HUMAN_WAY_UP_M`] of the middle's. Looser than a bot's own test (`stuck::walk_crossed`): worlds come 0.25-1 s apart, a
+/// human walks any line, up stairs and ramps and round curves.
+pub fn human_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
+    let (sx, sz) = (q.x - p.x, q.z - p.z);
+    let step = sx.hypot(sz);
+    let (mx, mz) = (feet.x - before.x, feet.z - before.z);
+    let way = mx.hypot(mz);
+    if step < 1e-3 || way < 1e-3 || (mx * sx + mz * sz) / (step * way) < HUMAN_WAY_COS {
+        return false;
+    }
+    let along = |at: Vec3| ((at.x - p.x) * sx + (at.z - p.z) * sz) / step;
+    if along(before) > step * 0.5 || along(feet) < step - super::stuck::WALK_REACHED_M {
+        return false;
+    }
+    let middle = (p + q) * 0.5;
+    let t = (((middle.x - before.x) * mx + (middle.z - before.z) * mz) / (way * way)).clamp(0.0, 1.0);
+    let at = before + (feet - before) * t;
+    at.distance_xz(middle) <= HUMAN_WAY_M && (at.y - middle.y).abs() <= HUMAN_WAY_UP_M
+}
+
 /// [ledge siblings] The grid's links parallel to `link` off the same ledge, nearest take-off first, at most [`SIBLINGS_MAX`]:
 /// - `link` is the grid's: the nearest link of `grid` [`FailedLink::same`] as it gives its kind (Jump, GapJump, Drop or
 ///   GapDrop) and its two floors; with none, no siblings;
 /// - the take-off edge: the floors joined to its take-off floor by walk links, within [`TAKE_OFF_UP_M`] up or down and
-///   [`SIBLING_REACH_M`] across of the take-off, each with a sibling link (a run of the ledge's links, not the floor beyond); a
-///   walk's ([`FailedKind::Walk`]): its take-off floor alone;
+///   [`SIBLING_REACH_M`] across of the take-off, each with a sibling link (a run of the ledge's links, not the floor beyond);
+///   [held link] a walk ([`FailedKind::Walk`]) has no siblings;
 /// - a sibling: of that kind, its rise within [`TAKE_OFF_UP_M`] of `link`'s, its way across within [`SIBLING_ACROSS_COS`] of
-///   `link`'s (a walk's within [`WALK_SIBLING_ACROSS_COS`]) and its length across within [`SIBLING_LENGTH_M`], its landing on the landing's floor strip (the floors joined to the landing floor by walk links within
+///   `link`'s and its length across within [`SIBLING_LENGTH_M`], its landing on the landing's floor strip (the floors joined to the landing floor by walk links within
 ///   [`TAKE_OFF_UP_M`] up or down and [`SIBLING_REACH_M`] across), and none [`FailedLink::same`] as `link` or as a sibling kept
 ///   before it.
 pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
+    // [held link] A walk has none: the steps a held body pushes across are each told (`drive::crossing_steps`), and a fan round
+    // the told one took in steps at right angles to the body's way (along the face that held it).
+    if link.kind == FailedKind::Walk {
+        return Vec::new();
+    }
     let wanted = |kind: LinkKind| match link.kind {
         FailedKind::Jump => matches!(kind, LinkKind::Jump | LinkKind::GapJump),
         FailedKind::Drop => matches!(kind, LinkKind::Drop | LinkKind::GapDrop),
@@ -732,17 +809,14 @@ pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
         seen
     };
     let landings = strip(to, bottom, &|_| true);
-    let across_cos = if link.kind == FailedKind::Walk { WALK_SIBLING_ACROSS_COS } else { SIBLING_ACROSS_COS };
     let parallel = |a: NodeId, b: NodeId, k: LinkKind| {
         let (p, q) = (grid.position(a), grid.position(b));
         k == kind
             && ((q.y - p.y) - rise).abs() < TAKE_OFF_UP_M
-            && across(p, q).is_some_and(|(x, z, len)| x * way.0 + z * way.1 >= across_cos && (len - way.2).abs() <= SIBLING_LENGTH_M)
+            && across(p, q).is_some_and(|(x, z, len)| x * way.0 + z * way.1 >= SIBLING_ACROSS_COS && (len - way.2).abs() <= SIBLING_LENGTH_M)
             && landings.contains(&b)
     };
-    // [held fail-fast] A walk's siblings are its own floor's other steps across the face only: a face that holds a body (a prop, a
-    // rock, a wall's corner) may be narrower than a ledge's run, so steps from other floors along it are not known to be held.
-    let edge = if link.kind == FailedKind::Walk { vec![from] } else { strip(from, top, &|a| grid.links(a).any(|(b, k)| parallel(a, b, k))) };
+    let edge = strip(from, top, &|a| grid.links(a).any(|(b, k)| parallel(a, b, k)));
     let mut found: Vec<FailedLink> = edge
         .iter()
         .flat_map(|&a| grid.links(a).filter(move |&(b, k)| parallel(a, b, k)).map(move |(b, _)| at_link(a, b)))
@@ -1107,29 +1181,21 @@ mod tests {
         assert!(links.made(3_000, 5, &walk).is_some());
         assert!(links.shut_walks(&grid).is_empty(), "made: opened");
 
-        // [held link] Its siblings: the other steps up out of its own take-off floor within 45 degrees, the diagonals among them.
-        let siblings = ledge_siblings(&grid, &walk);
-        assert!(!siblings.is_empty(), "the diagonals up the step");
-        for sibling in &siblings {
-            assert_eq!(sibling.take_off, walk.take_off, "out of its own floor only");
-            assert!(sibling.landing.x > 10.0 && (sibling.landing.y - 0.3).abs() < 1e-3, "up the step: {sibling:?}");
-        }
-        assert!(siblings.iter().any(|s| (s.landing.z - walk.landing.z).abs() > 0.1), "a diagonal: {siblings:?}");
-        // [held link] A sibling made opens itself alone; the walk that shut them opens its fan.
-        let mut fan = DeadLinks::default();
-        fan.learn(4_000, 3, &[walk, walk], &tuning);
-        assert_eq!(fan.shut_siblings(4_000, &walk, &grid).len(), siblings.len());
-        let made = fan.made(5_000, 6, &siblings[0]).expect("a shut sibling");
-        assert!(made.ledge_opened.is_empty(), "the walk into the face stays shut: {:?}", made.ledge_opened);
-        assert_eq!(fan.shut_walks(&grid).len(), siblings.len(), "the walk and the other siblings");
-        let made = fan.made(6_000, 6, &walk).expect("the walk itself");
-        assert_eq!(made.ledge_opened.len(), siblings.len() - 1, "its fan opens with it");
-        assert!(fan.shut_walks(&grid).is_empty());
+        // [held link] A walk has no siblings.
+        assert!(ledge_siblings(&grid, &walk).is_empty());
+
+        // [held link] One bot's failures of a walk count once: one bot never shuts it for the match; a second bot does.
+        let mut one = DeadLinks::default();
+        assert!(one.learn(1_000, 3, &[walk, walk], &tuning).is_empty(), "one bot, told twice at once");
+        assert!(one.learn(9_000, 3, &[walk], &tuning).is_empty(), "one bot, told again later");
+        assert!(one.shut_walks(&grid).is_empty());
+        assert_eq!(one.learn(12_000, 4, &[walk], &tuning)[0].by, vec![3, 4], "two bots");
 
         // [held link] A human's body across a shut walk opens it; one that did not cross it, or whose worlds are of two lives,
         // opens nothing.
         let mut links = DeadLinks::default();
-        links.learn(1_000, 3, &[walk, walk], &tuning);
+        links.learn(1_000, 3, &[walk], &tuning);
+        links.learn(1_000, 4, &[walk], &tuning);
         assert_eq!(links.shut_walks(&grid), vec![(a, b)]);
         let (p, q) = (grid.position(a), grid.position(b));
         let (before, after) = (p - Vec3::new(0.6, 0.0, 0.0), q + Vec3::new(0.6, 0.0, 0.0));
@@ -1137,11 +1203,33 @@ mod tests {
         assert!(links.humans_seen(&[(9, 100, 5_000, before + Vec3::new(0.0, 0.0, 1.0))]).is_empty(), "no crossing");
         assert!(links.humans_seen(&[(9, 200, 6_000, after)]).is_empty(), "a new life: not a way between two worlds");
         assert!(links.humans_seen(&[(9, 200, 7_000, before)]).is_empty(), "back down: not its way");
-        let made = links.humans_seen(&[(9, 200, 8_000, after)]);
-        assert_eq!(made.len(), 1, "up across it");
+        assert!(links.humans_seen(&[(9, 200, 9_000, after)]).is_empty(), "worlds 2 s apart: not a way");
+        assert!(links.humans_seen(&[(9, 200, 9_500, before)]).is_empty());
+        let made = links.humans_seen(&[(9, 200, 10_500, after + Vec3::new(0.0, 0.0, 0.2))]);
+        assert_eq!(made.len(), 1, "up across it, 0.1 m off its middle");
         assert_eq!((made[0].0, made[0].1.was_shut), (9, Some(1_000)));
         assert!(links.shut_walks(&grid).is_empty(), "a walk humans take is not kept shut");
-        assert!(links.learn(9_000, 4, &[walk, walk], &tuning).is_empty(), "made: never shut again this match");
+        assert!(links.learn(11_000, 5, &[walk], &tuning).is_empty() && links.learn(11_000, 6, &[walk], &tuning).is_empty(), "made");
+
+        // [held link] A walk a human was seen across before any bot failed it is never shut.
+        let mut taught = DeadLinks::default();
+        taught.humans_seen(&[(9, 100, 1_000, before)]);
+        taught.humans_seen(&[(9, 100, 1_500, after)]);
+        taught.learn(2_000, 3, &[walk], &tuning);
+        assert!(taught.learn(2_000, 4, &[walk], &tuning).is_empty());
+        assert!(taught.shut_walks(&grid).is_empty(), "taught, not cut");
+    }
+
+    /// [held link] A human way crosses a step up stairs (worlds a metre apart, the way rising 0.5 m) and a little off its line;
+    /// not along it, nor short of its landing.
+    #[test]
+    fn a_human_way_crosses_a_step_up_stairs() {
+        let (p, q) = (Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.25, 1.2, 0.0));
+        assert!(human_crossed(p, q, Vec3::new(-0.5, 0.8, 0.2), Vec3::new(0.7, 1.3, 0.0)), "up the stairs, 0.2 m off");
+        assert!(!human_crossed(p, q, Vec3::new(0.12, 1.1, -1.0), Vec3::new(0.14, 1.1, 1.0)), "along the face");
+        assert!(!human_crossed(p, q, Vec3::new(-0.5, 1.0, 0.0), Vec3::new(0.2, 1.1, 0.0)), "short of the landing");
+        assert!(!human_crossed(p, q, Vec3::new(-0.5, 2.5, 0.0), Vec3::new(0.7, 2.6, 0.0)), "a floor above");
+        assert!(!human_crossed(p, q, Vec3::new(0.7, 1.3, 0.0), Vec3::new(-0.5, 0.8, 0.0)), "the other way");
     }
 
     /// [ledge siblings] A sibling a world showed made first stays open when its ledge is shut.
@@ -1162,7 +1250,7 @@ mod tests {
 
     /// Past [`DEAD_LINKS_MAX`] links a fresh entry is not evicted (new ones dropped and counted); once a 1-failure
     /// `Failing` entry is stale (`FAILING_STALE_MS`), it is evicted to make room, while `Shut` and `Made` entries are
-    /// never evicted.
+    /// never evicted ([held link] a walk's `Shut` entry is, for a jump's or a drop's failure or past [`DEAD_WALKS_MAX`]).
     #[test]
     fn the_list_is_bounded() {
         let tuning = DeadLinksTuning::default();
@@ -1183,18 +1271,26 @@ mod tests {
         assert!(links.links.iter().any(|l| l.link.same(&first) && matches!(l.state, LinkState::Shut { .. })), "Shut link must never be evicted");
         assert!(links.links.iter().any(|l| l.link.same(&newer)), "new link kept after evicting stale Failing");
 
-        // [held link] A list full of fresh walks failed once gives way to a jump's failure: the oldest walk leaves.
+        // [held link] The walks hold half the list at most: past it the oldest walk leaves (failing before shut), and a full list
+        // of shut jumps and walks still takes a jump's failure in place of a walk.
         let mut walks = DeadLinks::default();
         let walk = |i: usize| FailedLink { kind: FailedKind::Walk, take_off: Vec3::new(i as f32, 0.0, 0.0), landing: Vec3::new(i as f32 + 0.25, 0.0, 0.0) };
-        for i in 0..DEAD_LINKS_MAX {
+        for i in 0..DEAD_WALKS_MAX {
             walks.learn(1_000 + i as u32, 1, &[walk(i)], &tuning);
+            walks.learn(1_000 + i as u32, 2, &[walk(i)], &tuning);
         }
-        let jump = FailedLink { kind: FailedKind::Jump, take_off: Vec3::new(0.0, 0.0, 50.0), landing: Vec3::new(0.0, 2.0, 51.0) };
-        walks.learn(2_000, 2, &[jump], &tuning);
-        assert_eq!(walks.links.len(), DEAD_LINKS_MAX);
-        assert_eq!(walks.cap_stats(), (1, 0), "evicted, not dropped");
-        assert!(walks.links.iter().any(|l| l.link.same(&jump)));
+        assert_eq!(walks.count(), DEAD_WALKS_MAX, "all shut");
+        walks.learn(5_000, 1, &[walk(1_000)], &tuning);
+        assert_eq!(walks.links.len(), DEAD_WALKS_MAX);
         assert!(!walks.links.iter().any(|l| l.link.same(&walk(0))), "the oldest walk left");
+        let jump = |i: usize| FailedLink { kind: FailedKind::Jump, take_off: Vec3::new(i as f32 * 3.0, 0.0, 50.0), landing: Vec3::new(i as f32 * 3.0, 2.0, 51.0) };
+        for i in 0..DEAD_LINKS_MAX - DEAD_WALKS_MAX {
+            walks.learn(6_000, 1, &[jump(i), jump(i)], &tuning);
+        }
+        assert_eq!(walks.links.len(), DEAD_LINKS_MAX);
+        walks.learn(7_000, 1, &[jump(500)], &tuning);
+        assert!(walks.links.iter().any(|l| l.link.same(&jump(500))), "a jump's failure is kept");
+        assert_eq!(walks.cap_stats().1, 0, "nothing dropped");
     }
 
     /// More than [`DEAD_LINKS_MAX`] distinct made links are kept (up to [`MADE_FIRST_MAX`]), so `[unstick.link_made]`

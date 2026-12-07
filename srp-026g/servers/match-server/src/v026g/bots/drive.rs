@@ -1063,12 +1063,11 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         return;
     }
     let mut steps = crossing_steps(grid, hold.at, next.at);
-    // [held link] The leg's own step first when it is one of them: the walk the planner hands back, so the one the match is told.
+    // [held link] The leg's own step first when it is one of them: the walk the planner hands back.
     if let Some(i) = steps.iter().position(|&step| step == (from.node, next.node)) {
         steps[..=i].rotate_right(1);
     }
-    let from_crossing = !steps.is_empty();
-    if !from_crossing
+    if steps.is_empty()
         && hold.at.distance_xz(from.at) <= 1.0
         && (hold.at.y - from.at.y).abs() <= 0.8
         && grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk)
@@ -1078,16 +1077,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
     if steps.is_empty() {
         return;
     }
-    // [held link] Every crossing step is told to the match, as every one is shut to this body (`Stuck::held_walk`).
-    let told: Vec<super::dead_links::FailedLink> = if from_crossing {
-        steps
-            .iter()
-            .map(|&(a, b)| super::dead_links::FailedLink { kind: super::dead_links::FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) })
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps, &told) else {
+    let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps) else {
         return;
     };
     bot.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
@@ -1221,13 +1211,8 @@ mod held_tests {
         let feet = Vec3::new(9.875, 0.0, 5.125);
         let steps = crossing_steps(&grid, feet, Vec3::new(10.375, 0.3, 5.125));
         let (a, b) = steps[0];
-        let told = super::super::dead_links::FailedLink {
-            kind: super::super::dead_links::FailedKind::Walk,
-            take_off: grid.position(a),
-            landing: grid.position(b),
-        };
         let mut stuck = super::super::stuck::Stuck::default();
-        stuck.held_walk(1_000, feet, &[(a, b)], &[told]);
+        stuck.held_walk(1_000, feet, &[(a, b)]);
         assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
         assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
         let (p, q) = (grid.position(a), grid.position(b));

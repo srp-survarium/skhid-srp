@@ -824,9 +824,14 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
             bot.stuck.share(spots.clone());
         }
-        // [held link] The living humans' bodies, for the walks they cross.
-        let humans: Vec<(usize, u32, u32, Vec3)> =
-            view.places.iter().filter(|p| p.present && p.alive && !p.bot).map(|p| (p.place, p.spawned, p.seen_at, p.feet)).collect();
+        // [held link] The living humans' bodies as their last worlds showed them (the world's feet at its time, not the reckoning),
+        // for the walks they cross.
+        let humans: Vec<(usize, u32, u32, Vec3)> = view
+            .places
+            .iter()
+            .filter(|p| p.present && p.alive && !p.bot)
+            .filter_map(|p| Some((p.place, p.spawned, p.seen_at, p.fix_feet?)))
+            .collect();
         dead_links_poll(&mut self.features.dead_links, &mut self.bots, team, &tactics.world.grid, &tuning, self.level, self.mode, now, &humans, notes);
         let since_theft = state
             .knowledge
@@ -2840,11 +2845,12 @@ pub(super) fn dead_links_poll(
     humans: &[(usize, u32, u32, Vec3)],
     notes: &mut Vec<Note>,
 ) {
-    // [unstick.dead_links] The links its bots failed, for the match: one failed `after` times, whichever bots, is shut
-    // to every search of the team's bots for the rest of the match, and the map's list goes to the log.
+    // [unstick.dead_links] The links its bots failed, for the match: one failed `after` times, whichever bots ([held link] a
+    // walk by `after` different bots), is shut to every search of the team's bots for the rest of the match, and the map's list
+    // goes to the log.
     let dead_tuning = tuning.unstick.dead_links.unwrap_or_default();
-    // [held link] A walk the match failed or shut that a human's body crossed between two worlds is made again
-    // (`DeadLinks::humans_seen`): a walk humans take is never kept shut.
+    // [held link] A walk the match failed or shut that a human's body crossed between two worlds is made again, and one crossed
+    // before is never shut (`DeadLinks::humans_seen`): a walk humans take is never kept shut.
     for (place, newly) in dead.humans_seen(humans) {
         let text = format!(
             "link made on map {level} ({mode:?}): {} by human player {place} after {} failures by players {:?}{}; the map's dead links: {}",

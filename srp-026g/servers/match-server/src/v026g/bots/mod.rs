@@ -3131,6 +3131,11 @@ impl Bots {
                             ),
                         );
                     }
+                    // [held link] Steps it gave up at twice, alone: shut to its searches for the match.
+                    let own = bot.stuck.take_own_failed();
+                    if !own.is_empty() {
+                        bot.note(&mut notes, time, format!("gave up twice at walk steps {own:?}: shut to its own searches for the match"));
+                    }
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
                     bot.arm_step(keys, hop_turn, hold, start, kind);
                     bot.end_play(time, "stuck there again", &mut notes);

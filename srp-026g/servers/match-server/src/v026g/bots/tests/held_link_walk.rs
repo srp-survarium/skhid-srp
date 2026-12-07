@@ -158,8 +158,8 @@ fn doorway_world() -> Arc<World> {
 
 /// [held link] A bot sent through a doorway the walk grid keeps open and the client's body does not get through (the
 /// level_03 day_2 gap at (-21.88, 6.36, -1.75) on the 0.25 m lattice shift: its feet went back and forth 0.5 m short for 180 s)
-/// is held there, its walk failed again and again; the match shuts the doorway's walk for it and the route goes round by the
-/// wall's end.
+/// is held there, its walk failed again and again; its give-ups shut the doorway's steps to its own searches (one bot never shuts
+/// a walk for the match) and the route goes round by the wall's end.
 #[test]
 fn a_walk_the_body_keeps_failing_is_shut_and_the_route_goes_round() {
     let world = doorway_world();
@@ -178,6 +178,7 @@ fn a_walk_the_body_keeps_failing_is_shut_and_the_route_goes_round() {
         eprintln!("{t:6} {text}");
     }
     assert!(w.count("is stuck at") + w.count("held ") > 0, "the body is held at the doorway");
-    assert!(w.first(super::super::dead_links::PREFIX).is_some(), "the doorway's walk is shut for the match");
+    assert!(w.first("gave up twice at walk steps").is_some(), "the doorway's steps are shut to the bot's own searches");
+    assert!(w.first(super::super::dead_links::PREFIX).is_none(), "one bot shuts no walk for the match");
     assert!(w.reached.is_some(), "the route goes round by the wall's end: feet at {:?}", w.feet);
 }
