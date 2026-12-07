@@ -13,8 +13,6 @@ package survarium.player
    import flash.events.MouseEvent;
    import flash.events.TimerEvent;
    import flash.external.*;
-   import flash.geom.ColorTransform;
-   import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFormat;
@@ -357,16 +355,12 @@ package survarium.player
       private static const PRESS_ALPHA:Number = 0.11;
 
       // A row's rename icon (item-names.md): the profiles' own (BtnRenameProfile), as an owned
-      // weapon's tile has it, its pencil (the art's `icon`, inside a larger clear hit square)
-      // RENAME_H high, in one column for every row: RENAME_GAP after the names' column (NAME_W
-      // wide; a longer name is cut with "…"), the pencil centred on the name's text.
-      // The lists' grey (RoomsLook.GREY), light while its row is pointed at. A click on it renames
-      // the loadout, one elsewhere on the row chooses it.
-      private static const NAME_W:Number = 230;
+      // weapon's tile has it, RENAME_GAP after the name, at most RENAME_H high; half seen, whole
+      // while its row is pointed at. A click on it renames the loadout, one elsewhere on the row
+      // chooses it.
+      private static const RENAME_GAP:Number = 10;
 
-      private static const RENAME_GAP:Number = 8;
-
-      private static const RENAME_H:Number = 15;
+      private static const RENAME_H:Number = 21;
       
       // A choice shown before the server's answer, at most this long (ms).
       private static const PRESET_PENDING_MS:int = 5000;
@@ -1945,33 +1939,17 @@ package survarium.player
          icon.addChild(button);
          icon.mouseEnabled = false;
          icon.mouseChildren = false;
-         var pencil:DisplayObject = button is DisplayObjectContainer ? DisplayObjectContainer(button).getChildByName("icon") : null;
-         var shown:DisplayObject = pencil != null ? pencil : button;
-         var bounds:Rectangle = shown.getBounds(icon);
-         button.scaleX = button.scaleY = RENAME_H / bounds.height;
-         bounds = shown.getBounds(icon);
+         var bounds:Rectangle = button.getBounds(icon);
+         if(bounds.height > RENAME_H)
+         {
+            button.scaleX = button.scaleY = RENAME_H / bounds.height;
+            bounds = button.getBounds(icon);
+         }
          button.x -= bounds.left;
          button.y -= bounds.top + bounds.height / 2;
-         icon.x = ROW_PAD + NAME_W + RENAME_GAP;
          icon.y = ROW_H / 2;
+         icon.alpha = 0.5;
          return icon;
-      }
-
-      // The rename icon's look: its art's shape in the lists' grey, light while its row is pointed
-      // at (the art's own colours are a dim grey on the dark list).
-      private static function tintRename(icon:Sprite, over:Boolean) : void
-      {
-         var colour:uint = over ? RoomsLook.LIGHT : RoomsLook.GREY;
-         icon.transform.colorTransform = new ColorTransform(0,0,0,1,colour >> 16 & 255,colour >> 8 & 255,colour & 255,0);
-      }
-
-      // The pencil of the row at `i`'s rename icon, in the row (the harness's).
-      public function presetRenamePencil(i:int) : Rectangle
-      {
-         var icon:Sprite = this.presetRenameIcon(i);
-         var button:DisplayObjectContainer = icon == null ? null : icon.getChildAt(0) as DisplayObjectContainer;
-         var pencil:DisplayObject = button == null ? null : button.getChildByName("icon");
-         return pencil == null ? null : pencil.getBounds(icon.parent);
       }
 
       // The rename icon of the row at `i` (the harness's too).
@@ -1981,18 +1959,11 @@ package survarium.player
          return row == null ? null : row.getChildAt(3) as Sprite;
       }
 
-      // Whether a stage point is on the rename icon of the row at `i`: its pencil and RENAME_GAP
-      // around it, short of the names' column.
+      // Whether a stage point is on the rename icon of the row at `i`.
       private function onPresetRename(i:int, stageX:Number, stageY:Number) : Boolean
       {
-         var pencil:Rectangle = this.presetRenamePencil(i);
-         if(pencil == null)
-         {
-            return false;
-         }
-         pencil.inflate(RENAME_GAP - 1,RENAME_GAP - 1);
-         var at:Point = (this._presetRows[i] as Sprite).globalToLocal(new Point(stageX,stageY));
-         return pencil.contains(at.x,at.y);
+         var icon:Sprite = this.presetRenameIcon(i);
+         return icon != null && icon.hitTestPoint(stageX,stageY,false);
       }
       
       // The level (or why there is none), then the loadout's skill build ("": not known yet).
@@ -2247,9 +2218,8 @@ package survarium.player
             nameField.text = this.presetName(i);
             nameField.textColor = active ? 16777215 : RoomsLook.LIGHT;
             nameField.x = ROW_PAD;
-            nameField.width = NAME_W;
-            RoomsLook.fitName(nameField,this.presetName(i),"");
-            this.presetRenameIcon(i).y = nameField.y + 2 + nameField.textHeight / 2;
+            nameField.width = nameField.textWidth + 8;
+            this.presetRenameIcon(i).x = ROW_PAD + nameField.textWidth + 4 + RENAME_GAP;
             detailField.text = this.presetDetail(i);
             detailField.textColor = active ? RoomsLook.LIGHT : RoomsLook.GREY;
             detailField.width = detailField.textWidth + 8;
@@ -2289,7 +2259,7 @@ package survarium.player
             g.drawRect(0,0,3,ROW_H);
             g.endFill();
          }
-         tintRename(this.presetRenameIcon(i),i == this._presetRowOver);
+         this.presetRenameIcon(i).alpha = i == this._presetRowOver ? 1 : 0.5;
          if(i == this._presetRowDown || i == this._presetRowOver)
          {
             g.beginFill(16777215,i == this._presetRowDown ? PRESS_ALPHA : HOVER_ALPHA);

@@ -618,7 +618,7 @@ package survarium.rooms
         // A name cut to its field by its width in the field's own font and
         // size: as much of it as fits, then "…", then `tail` whole (the room
         // view's "(owner)"); a name the server cut ends with "…" already.
-        public static function fitName(field:TextField, value:String, tail:String):void
+        internal static function fitName(field:TextField, value:String, tail:String):void
         {
             var room:Number = field.width - 4;
             field.text = value + tail;
