@@ -7,6 +7,8 @@
 //! weapons share one list (the AK family's clips), so the clip playing is very often one the new
 //! weapon has too.
 
+use core::sync::atomic::{AtomicU32, Ordering};
+
 use super::cell::GameCell;
 use super::context::{Context, Reg};
 use super::hook::Thread;
@@ -18,23 +20,48 @@ use crate::raw;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Actor(u32);
 
-/// A managed clip by a hash of its name, its file in the archives (a key; the clip may be gone
-/// when it is compared). One file is one clip resource.
+/// A clip by what it is: a 64-bit hash of its resource's bytes and their count (a key; the clip
+/// may be gone when it is compared). The same motion is often in several files: a weapon's own
+/// folder holds a copy of the AK family's clip (`weapons/ppsh/.../idle_wpn_loby_6` and
+/// `weapons/ak/.../idle_wpn_loby_6`), and one list names a clip twice under two spellings
+/// (`idle_wpn_lobby_5`, `idle_wpn_loby_5`); their bytes are the same.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Clip(u64);
+pub struct Clip {
+    hash: u64,
+    count: u32,
+}
 
 const NAME_LIMIT: usize = 200;
 
 /// # Safety
-/// `resource` is a live managed resource.
+/// `resource` is a live managed resource, on the game's thread.
 unsafe fn clip(resource: raw::ManagedResource) -> Clip {
-    // FNV-1a's 64-bit offset basis and prime, of 16-bit parts
+    // FNV-1a's 64-bit offset basis and prime, of 16-bit parts, over the bytes eight at a time
     const OFFSET: u64 = 0xcbf2 << 48 | 0x9ce4 << 32 | 0x8422 << 16 | 0x2325;
     const PRIME: u64 = 1 << 40 | 0x1b3;
-    // SAFETY: the caller's; a registered resource's name is a C string.
-    let name = unsafe { resource.name_entry().and_then(|entry| c_string(entry.name(), NAME_LIMIT)) };
-    let hash = name.map_or(0, |name| name.to_bytes().iter().fold(OFFSET, |hash, &byte| (hash ^ u64::from(byte)).wrapping_mul(PRIME)));
-    Clip(hash)
+    // SAFETY: the caller's. The resource is pinned while its bytes are read, the game's own way
+    // to read one (0x395070): the pinned pointer takes a reference, taken here first, and gives
+    // it back; the bytes stay where they are while it is pinned.
+    unsafe {
+        AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel);
+        let mut pinned = raw::PinnedResourceStorage::zeroed();
+        let pinned = pinned.handle();
+        raw::engine_pin_resource(Some(pinned), Some(resource));
+        let (from, count) = (pinned.bytes(), *pinned.count());
+        let hash = if from.is_null() {
+            0
+        } else {
+            let bytes = core::slice::from_raw_parts(from.cast_const(), count as usize);
+            let words = bytes.chunks_exact(8);
+            let tail = words.remainder().iter().fold(0u64, |word, &byte| word << 8 | u64::from(byte));
+            words
+                .map(|word| u64::from_le_bytes([word[0], word[1], word[2], word[3], word[4], word[5], word[6], word[7]]))
+                .chain(core::iter::once(tail))
+                .fold(OFFSET, |hash, word| (hash ^ word).wrapping_mul(PRIME))
+        };
+        raw::engine_unpin_resource(Some(pinned));
+        Clip { hash, count }
+    }
 }
 
 /// `resource`'s name in the patches' log, after `what`.
@@ -172,6 +199,9 @@ pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Op
             }
         }
         let index = (0..count).find(|&at| clips.at(at).clip().is_some_and(|resource| clip(resource) == phase.clip));
+        if log && let Some(resource) = index.and_then(|at| clips.at(at).clip()) {
+            say("the same clip in the new weapon's list ", resource);
+        }
         Some(match index {
             Some(index) => {
                 ctx.set_reg(Reg::Eax, index as u32);
@@ -211,19 +241,23 @@ pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase) -> Option<bool> {
     }
 }
 
-/// The idle `phase` in the patches' log (its clip's name, when it is still loaded).
+/// The shown player's idle (the clip its preview state picked last), in the patches' log.
 pub fn say_playing(ctx: &Context<'_>) {
+    let thread = ctx.thread();
     // SAFETY: as `replacing`.
     unsafe {
         let Some(character) = raw::site::lobby_idle_replacing::character(ctx).filter(|c| own(*c)) else { return };
         let Some(player) = character.player() else { return };
+        let picked = PICKED.get(thread).into_iter().flatten().find(|(of, _)| *of == player.address());
         let Some(tree) = player.animation_tree() else { return };
         let Some(states) = tree.animations() else { return };
         for at in 0..*tree.animation_count() as usize {
             let state = states.at(at);
             let Some(intervals) = state.node().and_then(|node| node.intervals()) else { continue };
-            if let Some(resource) = intervals.at(*state.interval() as usize).clip() {
-                say("the old player's clip ", resource);
+            if let Some(resource) = intervals.at(*state.interval() as usize).clip()
+                && picked.is_some_and(|(_, idle)| idle == resource.address())
+            {
+                say("the old player's idle ", resource);
             }
         }
     }
@@ -231,7 +265,7 @@ pub fn say_playing(ctx: &Context<'_>) {
 
 #[cfg(test)]
 pub fn test_phase(clip: u32, interval: u32, seconds: f32) -> Phase {
-    Phase { clip: Clip(u64::from(clip)), interval, seconds }
+    Phase { clip: Clip { hash: u64::from(clip), count: 1 }, interval, seconds }
 }
 
 #[cfg(test)]
