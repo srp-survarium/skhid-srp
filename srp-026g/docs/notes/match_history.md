@@ -607,7 +607,7 @@ revision and equipment level are a run's columns, not boards. `fastest`: the run
 the shortest first (ties: the earlier); `kills`: every run, a loss too, the most first (ties: the
 shorter, then the earlier). Each lists a player's (a group's: the same accounts in any order) best
 run once, 20 at most, of the revision and team size asked (all by default; nothing resets at a
-release). Banned players' runs are left out. `revisions` and `team_sizes` are those of all runs.
+release). Banned players' runs are left out. `revisions` are those of all runs; `team_sizes` every size a match against bots can have (the game data's `pvb/sizes`, Play vs Bots' and rooms' with bots) and any other a run was of.
 Read from `MatchHistory::bot_runs` (every bot match with its play, kept until a match is written).
 
 ```json

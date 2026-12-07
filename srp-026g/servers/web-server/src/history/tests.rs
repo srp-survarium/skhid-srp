@@ -1781,7 +1781,12 @@ fn the_bot_runs_are_the_whole_won_runs_by_time_and_all_by_kills() {
     let solo = ask("/api/history/bot-runs");
     assert_eq!(solo["runners"], "solo");
     assert_eq!(solo["revisions"], json!([88, 87, 86]));
-    assert_eq!(solo["team_sizes"], json!([6, 8]));
+    // Every size a match against bots can have, runs or not.
+    let mut sizes = survarium::v026g::lobby::rooms::rules().pvb.sizes.clone();
+    sizes.extend([6, 8]);
+    sizes.sort_unstable();
+    sizes.dedup();
+    assert_eq!(solo["team_sizes"], json!(sizes));
     let map = &solo["maps"][0];
     for key in ["map", "map_key", "map_icon", "mode", "mode_url"] {
         assert!(!map[key].is_null(), "{key}: {map}");

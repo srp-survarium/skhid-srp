@@ -197,7 +197,8 @@ pub(super) fn boards<'a>(
 
 /// The answer: every map the server's bots play (their order: Play vs
 /// Bots'), and any other a kept run was on, each with its two lists (empty:
-/// no run yet); the revisions and the team sizes of all runs, to filter by.
+/// no run yet); the revisions of all runs and every team size a match against
+/// bots can have, to filter by.
 pub(super) fn answer(
     matches: &[BotMatch],
     filter: &Filter,
@@ -238,7 +239,15 @@ pub(super) fn answer(
         .filter_map(|run| run.of.play.conditions.revision)
         .map(|revision| Reverse(revision.get()))
         .collect();
-    let sizes: BTreeSet<u8> = all.iter().map(|run| run.of.play.team_size).collect();
+    // Every size a match against bots can have (Play vs Bots' and a room's with bots: the game
+    // data's `pvb/sizes`), and any other a run was of.
+    let sizes: BTreeSet<u8> = survarium::v026g::lobby::rooms::rules()
+        .pvb
+        .sizes
+        .iter()
+        .copied()
+        .chain(all.iter().map(|run| run.of.play.team_size))
+        .collect();
     json!({
         "runners": filter.runners.name(),
         "revision": filter.revision.map(NonZeroU8::get),
