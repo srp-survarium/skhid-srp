@@ -66,8 +66,10 @@ voice silent and nothing else: the games keep playing.
    mount: "The game's files" below) into `./download` too, and each patch
    at the URL it names. srp takes its game data from it, lists its patches
    at `/patches`, and does not start without it.
-5. `docker compose config` (checks the file and the settings), then
-   `docker compose build srp26`, then `docker compose up -d srp26`.
+5. `servers/web-server/networks/build countries countries.tsv` (the admin
+   pages' country table, which the image copies in; `release.sh` does it
+   itself), `docker compose config` (checks the file and the settings),
+   then `docker compose build srp26`, then `docker compose up -d srp26`.
 6. For HTTPS on the web page, on a host whose port 443 is free: point a
    domain at the host, set `SRP_WEB_DOMAIN` (several names: commas between
    them, the whole in quotes) and `SRP_WEB_TRUST_PROXY=on`,
