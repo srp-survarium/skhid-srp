@@ -1647,6 +1647,18 @@ survarium::weapon	left_fingers	0x20F0	obj<vostok::animation::finger_set>	fingers
 vostok::animation::finger_set	matrices	0x0	f32	fifteen row-vector 4x4: thumb 1..3, index, middle, ring, pinky, each finger locator's offset times the inverse of its parent locator's (parents 0xA6FC08); tick 0x390900 copies them whole into the user's finger bones
 vostok::animation::finger_set	size	0x3C0	size	a set's stride (set_weapon_model 0x390620)
 vostok::animation::fingers_corrector	weapon	-0x20F0	obj<survarium::weapon>	the weapon the corrector is in: weapon_cook::allocate_weapon builds the object in place at weapon+1820h (0x24A7DF), the corrector at its +8D0h (correct_fingers 0x29863F); only a weapon's object has one (vtable 0xA04C34)
+survarium::weapon	hands_object_vtable	0x1820	u32	the vtable of the object weapon_cook::allocate_weapon builds in place at +1820h (0x24A7DF): FINGER_CORRECTION_VTABLE, the only one with a hand IK solver (+200h) and a finger corrector (+8D0h)
+survarium::image	finger_correction_vtable	0xA04C34	u32	portable_interactive_object_with_finger_correction's vtable (RTTI, vtables.tsv): a weapon's object at +1820h, its hand IK solver +200h and finger corrector +8D0h (deserialize 0x2988A0)
+survarium::weapon	hand_ik	0x1A20	obj<vostok::animation::hand_ik>	hand_to_weapon_ik_solver's two hands (the object at +1820h, its solver +200h): 0 left, 1 right (set_target 0x392CE0 indexes them by 33Ch; deserialize 0x393C20 restores both)
+vostok::animation::hand_ik	blend_end	0x320	u32	ms the change to `target` ends (set_target 0x392D66; 0 after the constructor 0x392860)
+vostok::animation::hand_ik	target	0x330	u32	the hand's target: 0..3 the idle, reload, reload pivot and lobby locators, 4 the gun's hand bone, 5 the hand's own place; a clip's left_hand_ik / right_hand_ik knot gives it (on_ik_event 0x392D90: 0..1 5, 2..3 4, 4..5 0, 6..7 1, 8..9 2, 10..11 3); 4 after the constructor
+vostok::animation::hand_ik	previous	0x334	u32	the target before the last change (5 after the constructor)
+vostok::animation::hand_ik	size	0x33C	size	a hand's record: its eight locators (8 x 64h) and the fields above
+survarium::weapon	hand_fingers	0x20F0	obj<vostok::animation::finger_hand>	fingers_to_weapon_corrector's two hands (the object's corrector +8D0h): 0 left, 1 right (set_target 0x390B50 indexes them by 130Ch; deserialize 0x390D20 restores both)
+vostok::animation::finger_hand	blend_end	0x12FC	u32	ms the change to `target` ends (set_target 0x390C00; 0 after the constructor 0x390210)
+vostok::animation::finger_hand	target	0x1304	u32	the finger set: 0..3 idle, reload, reload pivot, lobby, 4 none; a clip's left_hand_corrector / right_hand_corrector knot gives it (on_event 0x390AC0: 0..1 4, 2..3 0, 4..5 1, 6..7 2, 8..9 3); 0 after the constructor
+vostok::animation::finger_hand	previous	0x1308	u32	the set before the last change (4 after the constructor)
+vostok::animation::finger_hand	size	0x130C	size	a hand's record: its four finger sets (4 x 3C0h) and the fields above
 vostok::resources::pinned_resource	resource	0x0	ptr<vostok::resources::managed_resource>	a pinned_ptr_const<u8> (0x3DD990 fills it, 0x3C1020 lets it go): the managed resource it holds a reference of
 vostok::resources::pinned_resource	bytes	0x4	ptr<u8>	the resource's bytes, its node [resource+0D4h] + 34h: they stay where they are while the node's pin count (+2Ch) is not 0 (0x3DDA1E..0x3DDA30)
 vostok::resources::pinned_resource	count	0x8	u32	their count, [resource+5Ch] (0x3DDA4B)

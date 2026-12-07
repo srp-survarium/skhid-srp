@@ -508,7 +508,47 @@ there: text in the AK's file, 3 and 0 in the PPSh's) and the events, which are e
 two other files of the 18 have the same curves. So a clip is its curves' length and 64-bit hash
 (`Clip`, read from the pinned resource as the game reads a clip, 0x395070; the hash only when the
 length is the same): the same motion in any file, and never two motions. The carried idle plays
-the new weapon's own file, so its hands' events are the new weapon's.
+the new weapon's own file, so its hands' events after its start are the new weapon's (those before it:
+below).
+
+### The hands over a carried idle
+
+The owner, 2026-12-07: "if I switch from Dusk to FN SCAR-H the idle animation gets a bit broken".
+Both weapons' preview lists are the AK family's nine files themselves (`wpn_vssk_camo.options`,
+`wpn_scar_h.options`), so the swap carries the clip playing at its time, the new weapon's own
+(the same) file. What it did not carry is where the clip's events had put the hands.
+
+- The hands are the held weapon's state, not the mixing tree's: the object at a weapon's +1820h
+  (portable_interactive_object_with_finger_correction, vtable 0xA04C34) has a hand IK solver
+  (+200h, two hands of 33Ch: the target +330h, the one before +334h, the change's end +320h) and
+  a finger corrector (+8D0h, two hands of 130Ch: +1304h, +1308h, +12FCh). The weapon subscribes to
+  its holder's `left_hand_ik` / `right_hand_ik` (0x295800, callback 0x2959A0 to on_ik_event
+  0x392D90) and the corrector's channels (0x298840 to 0x390AC0); a knot's value picks the target
+  (IK: 10 the lobby locator, 0 the hand's own place, 2 the gun's hand bone; fingers: 8 the lobby
+  set). A world saves and restores them apart from the tree (deserialize 0x2988A0, 0x393C20,
+  0x390D20).
+- The lobby's idles set them at their first frames: the knots of the nine AK files are at frames
+  0 to 12 (`idle_wpn_loby_1`, `_7`, `_loby`: 0; `_2`: 6 and 7; `_3`: 9 to 12; `_5` and
+  `lobby_5`: the right hand at 2 to 9, the left hand let go at 28 to 30 and taken again at 300
+  to 302; `_6`: the left hand let go at 25 and taken at 131; `_8`: taken at 1, let go at 78,
+  taken at 318).
+- A lexeme started inside its clip passes none of the knots before its start (the event iterator
+  skips a knot before the start time, n_ary_tree_animation_event_iterator::
+  get_nearest_animation_interval_event_time in the 0.10b source; a knot at the start itself only
+  for a lexeme started there). So a carried idle left the new weapon's hands as its constructor
+  made them (IK 4, the gun's hand bone, 0x392889; fingers 0, the idle set, 0x390210) until the
+  clip's next knot or its end: up to the rest of a 5 to 15 s clip with the left hand off the
+  lobby locator and the fingers in the idle grip. Weapons whose hand bone lies near their lobby
+  locator show little; a longer gun such as the SCAR-H shows it.
+- Now the carried lexeme's start (`lobby_idle.start`, after player::initialize set and activated
+  the held item, 0x1F25B9..0x1F25E1) gives the new weapon's both hands the old player's targets,
+  read at the swap (`lobby_idle.replacing`): each target, the one before it the same, no change
+  running, as a world's restore writes them. The old player played the same clip to the same time,
+  so its hands are where the clip's knots put them. A cross-fade's lent clip takes them too; the
+  weapon's own clip, picked 0.3 s later from its start, passes its own knots.
+- `SKHID_LOBBY_TIMING=on` says "the new weapon's hands take the old player's: left IK a -> b, ...":
+  a = 4 and fingers 0 is the constructor's (what the swap left before this), b the old player's.
+
 ### Between families: a cross-fade
 
 A swap to or from the TT-33's or the PKP's list has no common clip. The owner: "either cross fade
