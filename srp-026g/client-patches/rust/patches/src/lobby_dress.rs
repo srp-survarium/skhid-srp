@@ -802,8 +802,14 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     }
     let done = match take(thread, Event::Frame(frame)) {
         Some(Action::Wear { place, target }) => Some(match character.wear(place, &target) {
-            Ok(()) => {
-                timing(thread, |t| t.shown(thread, "its skin put on the player shown"));
+            Ok(seen) => {
+                timing(thread, |t| {
+                    t.shown(thread, "its skin put on the player shown");
+                    line(&[
+                        Piece::Text("lobby timing: the renderer last saw that skin at its frame "), Piece::Dec(seen.on),
+                        Piece::Text(", the one taken off at "), Piece::Dec(seen.off),
+                    ]);
+                });
                 Ok(Event::Worn { place, target })
             }
             Err(why) => Err((target, why)),

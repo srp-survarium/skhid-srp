@@ -8524,7 +8524,10 @@ design `../docs/notes/lobby-view.md`):
   (remove_models_from_scene 0x1F24C0, remove_model_material 0x25140) and the skin enters
   (scene_renderer::add_model 0x21CD0, append_model_material 0x24FE0 for both passes), as
   player::add_model does; the skin taken off is kept in its place. The player, its animation
-  player and its weapon are not touched. Another weapon in the hands, or no player: the game's own
+  player and its weapon are not touched. The skin put on counts as seen (its render instance's
+  +110h all ones until the renderer's first look, 0x1B6ABB): player::mt_draw makes no bones for a
+  model the renderer did not see in its last frame (0x247513, 0x24757C), and a kept skin was
+  last seen when it was last worn, so it was drawn a frame or two in the pose it was left in. Another weapon in the hands, or no player: the game's own
   setup_profile is called once with a profile of ours.
 - **Looks made ahead.** `lobby.callback` also takes the movie's `srp_near_items(slot, item id,
   ...)`: the armour pieces the player is near (the piece under the pointer, the tiles in view,

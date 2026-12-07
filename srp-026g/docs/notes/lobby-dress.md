@@ -74,6 +74,22 @@ That prediction is gone. Now:
   passes (0x24FE0), as player::add_model does. The player, its animation player (the idle's clip,
   time and blend), its weapon and its place are not touched; the bones the new model is drawn
   with are the same frame's.
+- **The skin put on counts as seen.** player::mt_draw makes a player's bones only when the
+  renderer saw its model in its last frame: the model's render instance keeps the renderer's
+  frame count of its last draw (+110h, written by stage_visibility for every surface kept in the
+  camera's list, 0x1B6AAE..0x1B6ABB), and a player with an item whose model's is below the count
+  gets no bones and its weapon at its root (0x2474F0..0x247519, 0x24757C..0x24758C, 0x247811). A
+  kept skin was last seen when it was last worn, a parked one never (its surfaces are in no
+  view), so the frame of the swap, and the next when the renderer was a frame behind, drew the
+  new skin in the pose it was left in (a new one: its bind pose, the instance's matrices are 1
+  from 0x15A320) with the weapon at the feet. The owner, 2026-12-07: "switching helmets makes the
+  character jitter a bit", "sometimes switching body sets also adds jitter" (how far the pose
+  left in the skin is from the idle's, and one frame or two). The swap now writes all ones into
+  the new model's +110h: seen until the renderer's first look writes its own count. Read in the
+  code and run in Unicorn; not played yet. **Not changed:** a new player (a weapon change, a kit
+  with another weapon, the stock lobby's every change) has a model never seen and is drawn the
+  same one or two frames without bones. What its mixing tree gives in its first frame (the
+  idle's first pick comes in its spawn or its first tick) was not read: a change of its own.
 - **An upgrade window** open on the character (its +D515h): setup_profile, the players and the
   swap are the game's, as before. A window that asks for what the character shows has the shown
   copy made its kit, so setup_profile's early return makes nothing. When it closes, the target
@@ -498,6 +514,9 @@ the cook's stages on the resource threads with their thread, each cook query tra
 combined model's end to the skin query's end (its class), the skin's callback (ms after it was
 asked for), the skin put on or the players swapped (ms after the click), on_player_ready's own
 time, the longest frame from the click to a second after, and any lobby frame of 50 ms or more.
+After a skin put on: "the renderer last saw that skin at its frame N, the one taken off at M"
+(their +110h as the swap found them; 0 never, 4294967295 put on before and not seen since): N
+below M is a swap the game's draw would have left without bones.
 
 ## Checks
 
@@ -509,7 +528,8 @@ time, the longest frame from the click to a second after, and any lobby frame of
 - `check_lobby_dress_026g.py` (`lobby-dress`, Unicorn): the game's own lobby callback,
   setup_profile, on_player_ready, update's start and the lobby menu's unload run in the built exe
   through those sequences; a skin put on keeps every byte of the shown player but its model (its
-  animation player and mixing tree in the middle of an idle clip); the scene calls; the player's
-  profile not written; the shown copy's kit and part records; and the game's unload_to_profile,
+  animation player and mixing tree in the middle of an idle clip); the scene calls; the skin
+  put on seen (+110h all ones, the one taken off as it was; mt_draw's compare and the renderer's
+  write as read); the player's profile not written; the shown copy's kit and part records; and the game's unload_to_profile,
   run for real over each player taken out, in the two crashes' shapes; a profile freed only
   after its player.

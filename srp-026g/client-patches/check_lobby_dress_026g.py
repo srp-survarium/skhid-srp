@@ -49,6 +49,7 @@ ACCOUNT, RECORDS, WINDOW, CALL = 0x35000000, 0x35010000, 0x35020000, 0x35030000
 UNLOAD = 0x2FD2D0                    # inventory::unload_to_profile: AL the kit, (inventory, profile)
 PROFILE, KIT, ITEMS, ITEM, SLOTS, PARTS = 0x4634, 0x704, 0x1568, 0xB4, 0x98, 0x4608
 VT = STUBS + 0x800                   # the players' vtable
+SEEN = 0x110                         # a render model instance's frame last seen (stage_visibility 0x1B6ABB)
 SPAWN, INSERT, REMOVE, FINISH = STUBS + 0x10, STUBS + 0x20, STUBS + 0x30, STUBS + 0x40
 # stubbed calls: address -> (name, stack bytes popped)
 CALLS = {SPAWN: ("spawn", 0x10), INSERT: ("insert", 4), REMOVE: ("remove", 4), FINISH: ("finish", 0),
@@ -411,10 +412,13 @@ def scenario(data):
     cooked, _, calls = lobby.skinned(skin_b, parts)
     say.append(("the skin's end touches nothing of the scene and lets its profile go",
                 calls == [] and cooked in lobby.freed and u32(cpu, first + 0xF290) == MODELS + 0x1000))
+    old_model = MODELS + 0x1000
+    for model, frame in ((old_model, 5000), (skin_b, 0)):        # their render instances, +110h the renderer's frame
+        word(cpu, model + 0x108, model + 0x400)
+        word(cpu, model + 0x400 + SEEN, frame)
     before = bytes(cpu.mem_read(first, 0x10000))
     calls = lobby.frame()
     after = bytes(cpu.mem_read(first, 0x10000))
-    old_model = MODELS + 0x1000
     clip = struct.unpack("<IIff", cpu.mem_read(TREE, 16))
     say.append(("at the next frame the shown player takes the skin: no player spawned, inserted or taken out",
                 lobby.shown() == first and u32(cpu, first + 0xF290) == skin_b
@@ -430,6 +434,11 @@ def scenario(data):
                                            ("material", skin_b + 0x108), ("material", skin_b + 0x108)]
                 and scene[3][2][2] == first + 0x40C and scene[4][2][2] == first + 0xF294
                 and [s[2][3] for s in scene[4:]] == [0, 1]))
+    say.append(("the skin put on counts as seen until the renderer's first look at it (mt_draw makes its bones in the "
+                "same frame: its cull compares +110h with the frame count, 0x247513); the one taken off as it was",
+                u32(cpu, skin_b + 0x400 + SEEN) == 0xFFFFFFFF and u32(cpu, old_model + 0x400 + SEEN) == 5000
+                and bytes(cpu.mem_read(0x247513, 9)) == bytes.fromhex("39811001 0000 0f92c2")
+                and bytes(cpu.mem_read(0x1B6AB5, 8)) == bytes.fromhex("81c110010000 8739")))
     say.append(("the player's own profile is not written (the kit it was made with)",
                 u32(cpu, first + 0x6B8) == own and bytes(cpu.mem_read(own, PROFILE)) == own_bytes))
     mirror = lobby.mirror()

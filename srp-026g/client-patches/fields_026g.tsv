@@ -310,6 +310,7 @@ survarium::scene_model	render_instance	0x108	obj<vostok::render::scene_model_ref
 survarium::scene_model	skinned	0x108	obj<vostok::render::render_model_instance>	the same reference as update_skeleton takes it (weapon::draw 0x244F4E..0x244F5A: &[weapon+1810h]+108h)
 vostok::render::scene_model_ref	instance	0x0	ptr<vostok::render::model_instance>	the retained render model instance
 vostok::render::model_instance	in_scene	0x10D	u8	renderer add/remove bookkeeping, 0x244EE7
+vostok::render::model_instance	seen	0x110	u32	the renderer's frame count plus one at its last frame that drew a surface of it (stage_visibility::execute_stage 0x1B6AAE..0x1B6ABB: xchg, for each surface kept in the camera's list); player::mt_draw makes no bones for a player with an item whose model's is below the frame count (0x247513, 0x24757C)
 vostok::render::model_instance	foreground	0x114	u8	drawn in the first-person pass, after the world and over it (weapon::set_foreground 0x243D40 for the gun, its optic's two models; weapon::on_show 0x243F63 sets it to [user+0F4E1h] == 0); 0: a world model
 vostok::render::model_instance	movable	0x115	u8	a movable model (weapon::set_movable_static 0x243CB0, 1 at every on_show 0x243F6A); the render reads it only for the shadow cache (0x172C4B: a non-skinned surface of a model not movable goes into the cached shadow maps), not for the motion vectors
 vostok::render::model_instance	static_model	0x0	obj<vostok::static_model_instance>	only for the artefact cooks' and the held flower's models, which are static (native artefact cooks)
