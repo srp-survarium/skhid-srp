@@ -185,11 +185,30 @@ pub struct Collision {
     faces: Vec<Face>,
     nodes: Vec<Node>,
     sweeps: Sweeps,
-    /// [incremental grids] Each face's digest ([`Self::window_digest`]), made at the first window's.
+    /// [incremental grids] Each face's digest ([`Self::face_digests`]), made at the first query's or window's.
     face_digests: std::sync::OnceLock<Vec<u128>>,
+    /// [content order] Each face's place among the faces sorted by digest ([`Self::face_ranks`]), made with the digests.
+    face_ranks: std::sync::OnceLock<Vec<u32>>,
     /// [bot CPU] This world's own number in the process (a new one for every world built, [`next_world_id`]): a remembered
     /// sweep is one of this world's only ([`sweep_memo`]). Nothing changes a world once built (no method takes it `&mut`).
     id: u64,
+}
+
+thread_local! {
+    /// [content order] One query's faces while they are sorted ([`Collision::faces_in`]): the buffer kept between queries.
+    static QUERY_FACES: std::cell::Cell<Vec<usize>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+/// [content order] Each item's place among `digests` sorted (two of one digest by their index): a subset of the items sorted
+/// by it is in the order of its own digests, whatever else the whole holds.
+fn content_ranks(digests: &[u128]) -> Vec<u32> {
+    let mut order: Vec<u32> = (0..digests.len() as u32).collect();
+    order.sort_unstable_by_key(|&i| (digests[i as usize], i));
+    let mut ranks = vec![0u32; digests.len()];
+    for (rank, &i) in order.iter().enumerate() {
+        ranks[i as usize] = rank as u32;
+    }
+    ranks
 }
 
 /// [bot CPU] A number no other [`Collision`] of this process holds.
@@ -921,7 +940,14 @@ impl Collision {
             let n = faces.len();
             Self::split(&mut faces, 0, n, &mut nodes);
         }
-        Self { faces, nodes, sweeps: Sweeps::Faces(Caster::default()), face_digests: std::sync::OnceLock::new(), id: next_world_id() }
+        Self {
+            faces,
+            nodes,
+            sweeps: Sweeps::Faces(Caster::default()),
+            face_digests: std::sync::OnceLock::new(),
+            face_ranks: std::sync::OnceLock::new(),
+            id: next_world_id(),
+        }
     }
 
     /// The same faces, its sweeps against each face by `caster`.
@@ -944,7 +970,10 @@ impl Collision {
         // [srchash oracle] The shapes' code, for the coverage check of the memo's `world` digest (`crate::coverage`).
         crate::coverage::window("world", || {
             let solids = solids::Solids::build(map)?;
-            Some(Self { sweeps: Sweeps::Solids(Box::new(solids)), ..Self::build(&map.walker_triangles()) })
+            let world = Self { sweeps: Sweeps::Solids(Box::new(solids)), ..Self::build(&map.walker_triangles()) };
+            // [content order] Made here, as the parts' is, so that no query of a match's tick is the one that pays for it.
+            let _ = world.face_ranks();
+            Some(world)
         })
     }
 
@@ -973,7 +1002,9 @@ impl Collision {
             Sweeps::Faces(_) => 0,
             Sweeps::Solids(solids) => solids.bytes(),
         };
-        self.faces.capacity() * std::mem::size_of::<Face>() + self.nodes.capacity() * std::mem::size_of::<Node>() + solids
+        let order = self.face_ranks.get().map_or(0, |r| r.capacity() * std::mem::size_of::<u32>())
+            + self.face_digests.get().map_or(0, |d| d.capacity() * std::mem::size_of::<u128>());
+        self.faces.capacity() * std::mem::size_of::<Face>() + self.nodes.capacity() * std::mem::size_of::<Node>() + order + solids
     }
 
     pub fn len(&self) -> usize {
@@ -989,12 +1020,47 @@ impl Collision {
     }
 
     /// Calls `each` with the index of every face whose box meets the box `qlo..qhi`.
-    pub fn faces_in(&self, qlo: Vec3, qhi: Vec3, each: impl FnMut(usize)) {
+    ///
+    /// [content order] In the order of the faces' content ([`Self::face_ranks`]), not the tree's: the questions that keep the
+    /// first face at an equal measure ([`Self::nearest`], [`Self::nearest_to`], [`Self::ray`], a sweep of the placed faces)
+    /// then answer by the faces they meet alone, whatever the tree of the whole world makes of faces far away.
+    pub fn faces_in(&self, qlo: Vec3, qhi: Vec3, mut each: impl FnMut(usize)) {
         query_bound::check(self.id, qlo, qhi);
-        self.faces_in_unbounded(qlo, qhi, each);
+        let mut faces = QUERY_FACES.take();
+        faces.clear();
+        self.faces_in_unbounded(qlo, qhi, |f| faces.push(f));
+        if faces.len() > 1 {
+            let ranks = self.face_ranks();
+            faces.sort_unstable_by_key(|&f| ranks[f]);
+        }
+        faces.iter().for_each(|&f| each(f));
+        QUERY_FACES.set(faces);
     }
 
-    /// [`Self::faces_in`] with no check of a memo job's box ([`query_bound`]): the windows' own walk.
+    /// [incremental grids] Each face's digest: its corners, normal and walker behaviour. No index of this world is in it.
+    fn face_digests(&self) -> &[u128] {
+        self.face_digests.get_or_init(|| {
+            self.faces
+                .iter()
+                .map(|f| {
+                    let mut d = crate::digest::Digest128::default();
+                    for v in f.v.iter().chain([&f.normal]) {
+                        [v.x, v.y, v.z].iter().for_each(|c| d.u32(c.to_bits()));
+                    }
+                    d.str(format!("{:?}", f.walker).as_bytes());
+                    d.finish()
+                })
+                .collect()
+        })
+    }
+
+    /// [content order] Each face's place among this world's faces sorted by digest ([`content_ranks`]).
+    fn face_ranks(&self) -> &[u32] {
+        self.face_ranks.get_or_init(|| content_ranks(self.face_digests()))
+    }
+
+    /// The faces of the box in the tree's order, with no check of a memo job's box ([`query_bound`]): [`Self::faces_in`]'s
+    /// walk and the windows' own.
     fn faces_in_unbounded(&self, qlo: Vec3, qhi: Vec3, mut each: impl FnMut(usize)) {
         if self.nodes.is_empty() {
             return;
@@ -1143,25 +1209,13 @@ impl Collision {
     }
 
     /// [incremental grids] The digest of what a query inside the box `b` (x0, z0, x1, z1 of the map frame; every height) can
-    /// meet, in the order a query offers it: the faces whose box meets it, in the faces' tree's order ([`Self::faces_in`]), each
-    /// by its corners, normal and walker behaviour; and of a world of the game's objects, its parts there, in its tree's order
-    /// ([`solids::Solids::window_digest`]). A query offers a subset of these in the same order, and the keep rules read that
-    /// order, never an index, so a world changed only out of the box gives the same digest. A memo job's queries stay in its box
-    /// ([`query_bound`]).
+    /// meet: the faces whose box meets it, in the faces' tree's order, each by its digest ([`Self::face_digests`]); and of a
+    /// world of the game's objects, its parts there, in its tree's order ([`solids::Solids::window_digest`]). [content order] A
+    /// query offers a subset of these in the order of their content, and the keep rules read that order, never an index, so a
+    /// world changed only out of the box gives the same answers; the trees' order is in this digest still, though no query
+    /// reads it any more. A memo job's queries stay in its box ([`query_bound`]).
     pub fn window_digest(&self, b: [f32; 4]) -> u128 {
-        let digests = self.face_digests.get_or_init(|| {
-            self.faces
-                .iter()
-                .map(|f| {
-                    let mut d = crate::digest::Digest128::default();
-                    for v in f.v.iter().chain([&f.normal]) {
-                        [v.x, v.y, v.z].iter().for_each(|c| d.u32(c.to_bits()));
-                    }
-                    d.str(format!("{:?}", f.walker).as_bytes());
-                    d.finish()
-                })
-                .collect()
-        });
+        let digests = self.face_digests();
         let mut d = crate::digest::Digest128::default();
         d.str(b"faces");
         self.faces_in_unbounded(Vec3::new(b[0], f32::MIN, b[1]), Vec3::new(b[2], f32::MAX, b[3]), |f| d.u128(digests[f]));
@@ -1519,6 +1573,105 @@ mod tests {
 
     fn tri(a: Vec3, b: Vec3, c: Vec3) -> Triangle {
         Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope }
+    }
+
+    /// [content order] The same faces handed over in another order, with more faces far away, answer as the first world does
+    /// every question that keeps the first face at an equal measure: the nearest face to a capsule and to a shape, a ray, a
+    /// sweep of the placed faces, and the faces of a box in their order. The two trees give a box's faces in different
+    /// orders, and for some capsules the first of the equally near faces in one tree's order is not the other's.
+    #[test]
+    fn faces_handed_over_in_another_order_answer_the_same() {
+        // A level floor of squares of two triangles, one half of it a step up: over a shared edge or corner a body is as near
+        // one face as another.
+        let mut triangles: Vec<Triangle> = Vec::new();
+        for i in 0..12 {
+            for k in 0..12 {
+                let p = |dx: f32, dz: f32| Vec3::new(i as f32 + dx, if i >= 6 { 0.5 } else { 0.0 }, k as f32 + dz);
+                triangles.push(tri(p(0.0, 0.0), p(1.0, 1.0), p(1.0, 0.0)));
+                triangles.push(tri(p(0.0, 0.0), p(0.0, 1.0), p(1.0, 1.0)));
+            }
+        }
+        let mut seed = 53u64;
+        let mut roll = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 40) as f32 / (1u64 << 24) as f32
+        };
+        let mut other = triangles.clone();
+        for k in (1..other.len()).rev() {
+            let j = (roll() * (k + 1) as f32) as usize % (k + 1);
+            other.swap(k, j);
+        }
+        for n in 0..500 {
+            let at = Vec3::new(1000.0 + 3.0 * (n % 31) as f32, (n % 7) as f32, 2.0 * (n % 53) as f32);
+            other.insert((7 * n) % other.len(), tri(at, at + Vec3::new(1.0, 0.0, 1.0), at + Vec3::new(1.0, 0.5, 0.0)));
+        }
+        let (a, b) = (Collision::build(&triangles), Collision::build(&other));
+
+        let bits = |v: Vec3| v.to_array().map(f32::to_bits);
+        let content = |world: &Collision, f: usize| world.faces[f].v.map(bits);
+        let (mut turned, mut ties, mut parting) = (0usize, 0usize, 0usize);
+        for round in 0..2000 {
+            let mut at = Vec3::new(0.5 + 11.0 * roll(), 0.6 * roll(), 0.5 + 11.0 * roll());
+            // Two of three over a line between squares (every third of those over a corner).
+            if round % 3 != 2 {
+                at.x = at.x.round();
+                if round % 3 == 0 {
+                    at.z = at.z.round();
+                }
+            }
+            if at.x >= 6.0 {
+                at.y += 0.5;
+            }
+            let capsule = Capsule::standing(at, 1.8, 0.38);
+            let reach = 0.5;
+            let nearest = |world: &Collision| {
+                world.nearest(capsule, reach, |_| true).map(|(gap, on_face, dir, f)| (gap.to_bits(), bits(on_face), bits(dir), content(world, f)))
+            };
+            assert_eq!(nearest(&a), nearest(&b), "the nearest face to {capsule:?}");
+            let sphere = Shape::Sphere { centre: at + Vec3::new(0.0, 0.35, 0.0), radius: 0.3 };
+            let nearest_to =
+                |world: &Collision| world.nearest_to(sphere, reach, |_| true).map(|(gap, on_face, dir)| (gap.to_bits(), bits(on_face), bits(dir)));
+            assert_eq!(nearest_to(&a), nearest_to(&b), "the nearest face to {sphere:?}");
+            let (from, to) = (at + Vec3::new(0.0, 2.0, 0.0), at - Vec3::new(0.0, 2.0, 0.0));
+            let ray = |world: &Collision| world.ray(from, to).map(|(t, normal)| (t.to_bits(), bits(normal)));
+            assert_eq!(ray(&a), ray(&b), "the ray down at {at:?}");
+            let by = Vec3::new(roll() - 0.5, -1.0, roll() - 0.5);
+            let swept = |world: &Collision| {
+                let mut out = Vec::new();
+                world.sweep_each(Shape::Capsule(capsule.moved(Vec3::new(0.0, 0.5, 0.0))), by, |c| out.push((c.t.to_bits(), bits(c.point), bits(c.normal))));
+                out
+            };
+            assert_eq!(swept(&a), swept(&b), "the sweep's contacts in their order: {capsule:?} by {by:?}");
+
+            // The box of `nearest`: its faces in the query's order, then as each tree gives them.
+            let pad = Vec3::new(capsule.radius + reach, capsule.radius + reach, capsule.radius + reach);
+            let (lo, hi) = aabb([capsule.low, capsule.high]);
+            let offered = |world: &Collision| {
+                let mut out = Vec::new();
+                world.faces_in(lo - pad, hi + pad, |f| out.push(content(world, f)));
+                out
+            };
+            assert_eq!(offered(&a), offered(&b), "the faces of the box about {capsule:?}");
+            let by_tree = |world: &Collision| {
+                let mut out = Vec::new();
+                world.faces_in_unbounded(lo - pad, hi + pad, |f| {
+                    let face = &world.faces[f];
+                    out.push((Shape::Capsule(capsule).gap(&face.v, face.normal).0, content(world, f)));
+                });
+                out
+            };
+            let (ta, tb) = (by_tree(&a), by_tree(&b));
+            turned += usize::from(ta.iter().map(|x| x.1).ne(tb.iter().map(|x| x.1)));
+            // The faces at the least gap, and whether the trees' first of them part.
+            let least = ta.iter().map(|x| x.0).fold(f32::INFINITY, f32::min);
+            let first_of = |order: &[(f32, [[u32; 3]; 3])]| order.iter().find(|x| x.0 == least).map(|x| x.1);
+            if least <= reach && ta.iter().filter(|x| x.0 == least).count() > 1 {
+                ties += 1;
+                parting += usize::from(first_of(&ta) != first_of(&tb));
+            }
+        }
+        eprintln!("content order, faces: {turned} boxes with the trees' orders apart, {ties} ties, {parting} the trees part on");
+        assert!(turned > 100 && ties > 50 && parting > 10, "{turned} turned, {ties} ties, {parting} parting");
     }
 
     /// A wall in the plane x = `x`, from z -5 to 5 and y 0 to 3.

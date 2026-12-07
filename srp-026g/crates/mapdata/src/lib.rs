@@ -143,8 +143,10 @@ pub const CELL: f32 = 0.25;
 /// The version of what [`WalkGrid::build`] gives, in [`grid_key`]: raised
 /// with any change to the build that changes a grid (the pinned digest
 /// test in `grid.rs` fails until then), so a stored or shared grid of the
-/// old build is never taken for the new.
-pub const GRID_ALGO: u32 = 15;
+/// old build is never taken for the new. 16: [content order] the walker faces of a box are offered in the order of their
+/// content, not the faces' tree's (`controller::Collision::faces_in`): the nearest-face questions and the rays keep the first
+/// face at an equal measure, so some floors and links of every map change.
+pub const GRID_ALGO: u32 = 16;
 /// The same for the gap links' pass ([`grid::gap`]), in [`grid_key_with_links`]
 /// only when a build makes them ([`OffMeshLinks::Gaps`]): a grid without
 /// them keys, builds and writes as before they were made. 5: [A385] the off-link record carries the share and a sprint link's
@@ -410,8 +412,11 @@ pub const MAP_GRID_KEY_ALGO: u32 = 3;
 /// (from a version 8 map data file). 0003: the ray looks offer a compound's children in its child tree's order too. 0004: and only
 /// the children whose box in the tree the ray crosses (the exe's `btRayAabb2`). 0005: and a sweep, only the children whose box
 /// in the tree meets the cast's volume in the compound's frame (`objectQuerySingle`'s compound branch, `collideTV`). 0006: that
-/// volume from the end's origin as the caller gives it, not rebuilt as the start plus the way.
-pub const SHAPES_TIE_ORDER_ALGO: u32 = 0x5388_0006;
+/// volume from the end's origin as the caller gives it, not rebuilt as the start plus the way. 0007: [content order] a sweep's
+/// parts are offered in the order of their content, not the world's tree's: across objects, and between children with no
+/// place in their compound, the first part offered keeps a tie, and by content that part is a matter of the parts the sweep
+/// meets alone (2,078 of 1,438,927 job results of level_05's build change).
+pub const SHAPES_TIE_ORDER_ALGO: u32 = 0x5388_0007;
 
 /// One map ready for bots: its data, walk grid and sight tree.
 pub struct World {
