@@ -356,6 +356,7 @@ impl Run<'_> {
             step: step::EXTRACT,
             text: DB_NAME,
         });
+        self.session.named_file = true;
         self.session.begin_progress();
         let session = &mut *self.session;
         let mut readers: Vec<&mut dyn Read<Code>> =
