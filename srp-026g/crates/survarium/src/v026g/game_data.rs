@@ -293,7 +293,8 @@ const SRP_TABLES: &[(&str, &str)] = &[
 
 /// The test data's armour sets ([`super::armour_sets::PATH`]): the Zubr UM-4 with a bonus the
 /// stock data has (weight limit 1124, movement speed 1113), the Keeper's and the OZK-18KB's with
-/// their back pieces (the "Wanderer" container, the "UKV-1" cylinder), named by their vests' texts.
+/// their back pieces (the "Wanderer" container, the "UKV-1" cylinder), named by their vests' texts,
+/// the OZK-18KB with a pocket depth of one unit (1170) as the Heavy armour's.
 /// Not the repository's `sets.tsv`: its exoskeletons, ported pieces and srp's modifications are of
 /// later patches, and a retune of it is no change of what the tests hold.
 pub const TEST_SETS: &str = "key\tvalue\n\
@@ -318,7 +319,8 @@ pub const TEST_SETS: &str = "key\tvalue\n\
     ozk_18kb/pieces[2]\tren_back_5\n\
     ozk_18kb/pieces[3]\tren_legs_5\n\
     ozk_18kb/pieces[4]\tren_gloves_5\n\
-    ozk_18kb/pieces[5]\tren_boots_5\n";
+    ozk_18kb/pieces[5]\tren_boots_5\n\
+    ozk_18kb/bonus[0]\t1170\n";
 
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
 /// into the content patch: their price and srp's keys, `srp_like` and

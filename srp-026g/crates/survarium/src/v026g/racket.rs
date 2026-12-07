@@ -9,7 +9,7 @@
 use super::dictionary::Dictionary;
 use super::game_data::{GameData, GameDataError};
 use super::item_params::{self, ItemClass};
-use super::loadouts::{self, AMMO_SLOTS, KitLayout, category};
+use super::loadouts::{AMMO_SLOTS, KitLayout, category};
 use super::match_msgs::static_info::{
     FULL_CONDITION, MatchItem, MatchKit, MatchProfile, Upgrade,
 };
@@ -283,21 +283,14 @@ pub fn arm(profile: &mut MatchProfile, arms: &Arms) {
 }
 
 /// The ammo bags of `kit` (its items' `items`) that its ammunition leaves free: its bags as the
-/// lobby counts them ([`KitLayout`]: its items' modifications, their defaults and their own, and
-/// its skills'), less a clip's bags for every clip its ammo slots hold, the last one begun.
+/// lobby counts them ([`KitLayout::of_match_kit`]: its items' modifications, their defaults and
+/// their own, and its block, its skills' and its set's bonus), less a clip's bags for every clip
+/// its ammo slots hold, the last one begun.
 pub(super) fn free_bags(kit: &MatchKit, items: &[MatchItem]) -> u32 {
     let held = |slot: usize| {
         let (index, count) = kit.slots[slot]?;
         Some((items.get(usize::from(index))?, count))
     };
-    let worn: Vec<(u32, bool)> = (0..kit.slots.len())
-        .filter_map(held)
-        .flat_map(|(item, _)| {
-            loadouts::default_modifications(item.dict_id)
-                .into_iter()
-                .chain(item.modifications.iter().copied())
-        })
-        .collect();
     let taken: u32 = AMMO_SLOTS
         .map(usize::from)
         .into_iter()
@@ -308,10 +301,7 @@ pub(super) fn free_bags(kit: &MatchKit, items: &[MatchItem]) -> u32 {
                 .then(|| u32::from(count).div_ceil(params.clip_size) * params.required_bags)
         })
         .sum();
-    let oxygen_tank = (0..kit.slots.len())
-        .filter_map(held)
-        .any(|(item, _)| loadouts::is_oxygen_tank(item.dict_id));
-    KitLayout::new(&worn, &kit.modifiers, oxygen_tank)
+    KitLayout::of_match_kit(kit, items)
         .ammo_bags()
         .saturating_sub(taken)
 }

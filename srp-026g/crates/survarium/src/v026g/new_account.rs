@@ -12,12 +12,12 @@ use binary_config_parser::tree::ConfigValue;
 
 use super::dictionary::Dictionary;
 use super::game_data;
-use super::loadouts::{self, Loadout, POCKET_SLOTS};
+use super::loadouts::{self, KitLayout, Loadout, POCKET_SLOTS};
 use super::lobby::limits::{KIT_SLOTS, KITS};
 use super::lobby::rooms::PRESET_COUNT;
 use super::modifications::{self, MAX_RANK, Modifications};
 use super::quests::FACTIONS;
-use super::skills::SkillsTree;
+use super::skills::{MODIFIERS, SkillsTree};
 
 /// Its path in the game's files.
 pub const PATH: &str = "gameplay/srp/new_account.options";
@@ -312,12 +312,12 @@ impl NewAccount {
                         continue;
                     }
                 };
-                let own: Vec<(u32, bool)> = preset
-                    .kit(kit)
-                    .flat_map(|(_, name)| self.modifications_of(name))
-                    .map(|id| (id, false))
-                    .collect();
-                let (count, size) = loadouts::pockets_with(&loadout, &own);
+                // Each item with the grant's modifications of it (`from_names` keeps the order).
+                let worn = loadout.items.iter().zip(preset.kit(kit)).map(|(item, (_, name))| {
+                    (item.dict_id, self.modifications_of(name).map(|id| (id, false)))
+                });
+                let layout = KitLayout::of_kit(worn, &[0.0; MODIFIERS]);
+                let (count, size) = (layout.pockets(), layout.pocket_size());
                 for item in loadout
                     .items
                     .iter()

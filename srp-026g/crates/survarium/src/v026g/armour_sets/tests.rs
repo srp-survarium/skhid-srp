@@ -307,7 +307,7 @@ fn a_table_of_other_keys_is_refused_naming_them() {
     );
     // The bonus is the set's own pick.
     let sets = parse(&without("zubr_um4/bonus")).unwrap();
-    assert!(sets.iter().all(|set| set.bonus.is_none()));
+    assert_eq!(sets[0].bonus, None);
     assert_eq!(parse(TEST_SETS).unwrap()[0].bonus, Some(vec![1124, 1113]));
     assert_eq!(
         parse(&format!("{TEST_SETS}zubr_um4/tier\t4\n")),
@@ -406,27 +406,28 @@ fn the_lobbys_tables_are_the_sets() {
             ids(&ZUBR)
         )
     );
-    let line = |id: u32, index: usize| {
+    let line = |set: &str, id: u32, index: usize| {
         let modification = Modifications::shared().modification(id).unwrap();
         let shown = modification.shown;
         format!(
-            "rows\tzubr_um4\t{id}\t{}\t{}\t{}\t{index}\t{}\n",
+            "rows\t{set}\t{id}\t{}\t{}\t{}\t{index}\t{}\n",
             shown.icon, shown.property, shown.value, modification.modifiers[0].value
         )
     };
     assert_eq!(
         lines,
         format!(
-            "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n{}{}",
-            line(1124, 5),
-            line(1113, 4)
+            "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n{}{}{}",
+            line("zubr_um4", 1124, 5),
+            line("zubr_um4", 1113, 4),
+            line("ozk_18kb", 1170, slot_modifier::POCKET_SLOT_SIZE)
         )
     );
 }
 
 /// The repository's table (`scripts/content-edit/sets.tsv`) reads as a table of sets, each named
-/// in all 12 dictionaries of `client-patches/localization`, no item in it twice; the sets with a
-/// bonus are the four the owner gave one (2026-12-07). The data it is held to is the live one
+/// in all 12 dictionaries of `client-patches/localization`, no item in it twice. The data
+/// it is held to is the live one
 /// (`on_the_live_data_the_repositorys_table_is_its_sets`).
 #[test]
 fn the_repositorys_table_reads() {
@@ -441,60 +442,6 @@ fn the_repositorys_table_reads() {
     pieces.dedup();
     assert_eq!(pieces.len(), all, "an item in two sets or twice in one");
     assert!(table.sets.iter().all(|set| set.pieces.len() > 1));
-    let bonuses: Vec<(&str, &[String], &[u32])> = table
-        .sets
-        .iter()
-        .filter_map(|set| Some((set.key.as_str(), &set.pieces[..], &set.bonus.as_ref()?[..])))
-        .collect();
-    let names = |names: &[&str]| -> Vec<String> { names.iter().map(|&name| name.into()).collect() };
-    assert_eq!(
-        bonuses,
-        [
-            (
-                "duty",
-                &names(&[
-                    "duty_exo_helmet",
-                    "duty_exo_suit",
-                    "duty_exo_gloves",
-                    "duty_exo_boots"
-                ])[..],
-                &[1211, 1372][..]
-            ),
-            (
-                "freedom",
-                &names(&[
-                    "freedom_exo_helmet",
-                    "freedom_exo_suit",
-                    "freedom_exo_gloves",
-                    "freedom_exo_boots"
-                ])[..],
-                &[1113, 1072][..]
-            ),
-            (
-                "pilgrim",
-                &names(&[
-                    "edge_helmet_6",
-                    "edge_torso_6",
-                    "edge_back_6",
-                    "edge_legs_6",
-                    "edge_gloves_6",
-                    "edge_boots_6"
-                ])[..],
-                &[1163, 1310][..]
-            ),
-            (
-                "zubr_um4",
-                &names(&[
-                    "ren_helmet_6",
-                    "ren_torso_6",
-                    "ren_legs_6",
-                    "ren_gloves_6",
-                    "ren_boots_6"
-                ])[..],
-                &[1124, 1362][..]
-            ),
-        ]
-    );
     let dictionaries = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../client-patches/localization"

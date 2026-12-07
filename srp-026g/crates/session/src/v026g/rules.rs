@@ -1938,6 +1938,40 @@ mod tests {
         );
     }
 
+    /// A whole set whose bonus is pocket depth (the test data's OZK-18KB, a unit as the Heavy
+    /// armour's) deepens the kit's pockets; a piece taken off takes the unit as a backpack takes
+    /// its own: the pocket comes down to the smaller size, the rest stays owned, and the piece put
+    /// back on fills it again. The lobby's kit view and the block sent count the same.
+    #[test]
+    fn a_piece_off_a_set_takes_its_pocket_depth() {
+        use survarium::v026g::skills::slot_modifier::POCKET_SLOT_SIZE;
+        let mut account = rich_and_known(10_000);
+        let owned = |account: &mut Account, name, value| {
+            let id = account.add_item(dict(name), value);
+            account.item(id).unwrap().clone()
+        };
+        let pieces = [(0, "ren_helmet_5"), (2, "ren_torso_5"), (3, "ren_back_5"), (4, "ren_legs_5"), (5, "ren_gloves_5"), (6, "ren_boots_5")]
+            .map(|(slot, name)| (slot, owned(&mut account, name, FULL_CONDITION)));
+        let gear: Vec<Relocation> = pieces.iter().map(|(slot, item)| relocation(item, INVENTORY_SLOT, *slot, 1)).collect();
+        move_items(&mut account, 1, &gear, NOW).unwrap();
+        let medkit = owned(&mut account, "medkit", 10);
+        move_items(&mut account, 1, &[relocation(&medkit, INVENTORY_SLOT, 13, 5)], NOW).unwrap();
+        let pocket = |account: &Account| account.kits[0].slots[13].unwrap().count;
+        let kit_id = account.kits[0].id;
+        let deep = pocket(&account);
+        assert_eq!(account.kit_layout(kit_id).unwrap().pocket_size(), deep);
+        assert_eq!(account.kit_modifiers(0)[POCKET_SLOT_SIZE], 1.0);
+        let (_, gloves) = &pieces[4];
+        assert_eq!(loadouts::default_modifier(gloves.dict_id, "pocket_slot_size_modifier"), 0.0);
+        move_items(&mut account, 1, &[relocation(gloves, 5, INVENTORY_SLOT, 1)], NOW).unwrap();
+        assert_eq!(pocket(&account), deep - 1);
+        assert_eq!(account.kit_layout(kit_id).unwrap().pocket_size(), deep - 1);
+        assert_eq!(account.kit_modifiers(0)[POCKET_SLOT_SIZE], 0.0);
+        assert_eq!(account.item(medkit.item_id).unwrap().condition_or_stack, 10);
+        move_items(&mut account, 1, &[relocation(gloves, INVENTORY_SLOT, 5, 1)], NOW).unwrap();
+        assert_eq!(pocket(&account), deep);
+    }
+
     /// A pocket follows its size (`docs/notes/one-pocket-a-type.md`): gear or
     /// a skill that makes it larger fills it, full or not, and so do units
     /// bought when it carried all that were owned. With its size as it was, a

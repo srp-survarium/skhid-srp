@@ -37,15 +37,17 @@ pub const PATH: &str = "gameplay/srp/sets.options";
 /// 2026-12-06). The mask is the player's own pick beside any set.
 pub const SLOTS: [u8; 6] = [0, 2, 3, 4, 5, 6];
 
-/// The player modifiers no bonus may change. The first six open or close a kit's slots, pockets
-/// and ammo bags: a kit that takes a piece off would drop what they hold. The others hold a
-/// skill tree's ranks packed as one integer (the artefact tree's 40, the medical tree's 43 and
-/// 45, the technical tree's 47): a sum would read as other ranks.
-const REFUSED: [usize; 10] = [
+/// The player modifiers no bonus may change. The first five open or close a kit's slots, pockets
+/// and ammo bags (a kit that takes a piece off would drop what they hold). Pocket depth is a
+/// bonus: a kit's layout counts it of the gear it is laid out with (`loadouts::KitLayout::of_kit`),
+/// so a piece taken off brings a pocket down to what the smaller one holds, as a backpack taken off
+/// does, and the units stay owned. The others hold a skill tree's ranks packed as one integer (the
+/// artefact tree's 40, the medical tree's 43 and 45, the technical tree's 47): a sum would read as
+/// other ranks.
+const REFUSED: [usize; 9] = [
     slot_modifier::ARTEFACT_SLOTS,
     slot_modifier::POCKET_SLOTS,
     slot_modifier::AMMO_BAGS,
-    slot_modifier::POCKET_SLOT_SIZE,
     slot_modifier::USE_TWO_DOUBLE_HANDED_WEAPONS,
     slot_modifier::DISABLE_SECOND_WEAPON,
     40,

@@ -178,7 +178,7 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
                 .collect();
             let tank = held(BACK).is_some_and(|(descr, _)| loadouts::is_oxygen_tank(descr.dict_id));
             let containers = bot_skills::kit_modifier(&profile_items, &slots, &kit.modifiers, slot_modifier::ARTEFACT_SLOTS);
-            let layout = account.kit_layout(kit.id, &kit.modifiers);
+            let layout = account.kit_layout(kit.id);
             let places = quick_places(
                 layout.as_ref().map_or(0, |layout| layout.pockets()) as usize,
                 containers.round().max(0.0) as usize,

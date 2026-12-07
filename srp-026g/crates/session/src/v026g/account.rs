@@ -22,7 +22,6 @@ pub use survarium::v026g::loadouts::{
 use survarium::v026g::lobby::{FULL_CONDITION, limits};
 use survarium::v026g::modifications::RerollChoices;
 use survarium::v026g::quests::FACTIONS;
-use survarium::v026g::armour_sets::ArmourSets;
 use survarium::v026g::skills::{self, BuildId, SkillsTree};
 
 use super::skill_builds::SkillBuilds;
@@ -890,15 +889,19 @@ impl Account {
     /// Container's in a kit that wears no oxygen tank ([`loadouts::kit_skills`]). The block goes
     /// with the account after every change of a kit, so a tank put on or taken off in the lobby
     /// brings or takes its container at once. A kit that wears a whole armour set carries the
-    /// set's bonus too ([`ArmourSets`], `docs/notes/set-bonuses.md`): added as a skill's values
-    /// are, gone with the first piece taken off.
+    /// set's bonus too ([`loadouts::kit_block`], `docs/notes/set-bonuses.md`): added as a skill's
+    /// values are, gone with the first piece taken off.
     pub fn kit_modifiers(&self, kit_index: usize) -> [f32; skills::MODIFIERS] {
-        let mut modifiers = SkillsTree::shared().modifiers(&self.kit_skills(kit_index));
-        if let Some(kit) = self.kits.get(kit_index) {
-            let worn = kit.slots.iter().flatten().filter_map(|held| self.item(held.item_id));
-            ArmourSets::shared().add_bonus(worn.map(|item| item.dict_id), &mut modifiers);
-        }
-        modifiers
+        let worn = self.kits.get(kit_index).into_iter().flat_map(|kit| worn_ids(&kit.slots));
+        let worn = worn.filter_map(|item_id| self.item(item_id)).map(|item| item.dict_id);
+        loadouts::kit_block(&self.kit_skill_modifiers(kit_index), worn)
+    }
+
+    /// What the skills the kit at `kit_index` carries give it ([`Self::kit_skills`]): its block
+    /// without its set's bonus, which its layout adds of the items it is laid out with
+    /// ([`KitLayout::of_kit`]).
+    fn kit_skill_modifiers(&self, kit_index: usize) -> [f32; skills::MODIFIERS] {
+        SkillsTree::shared().modifiers(&self.kit_skills(kit_index))
     }
 
     /// The skills of [`Self::kit_modifiers`].
@@ -973,14 +976,18 @@ impl Account {
     /// as `before`: a pocket the request left as it was and the gear it
     /// leaves makes larger (a vest with larger pockets put on) fills to it,
     /// as the ammunition fills bags added, as far as the units owned go. A
-    /// pocket the request itself set keeps what it asked for.
+    /// pocket the request itself set keeps what it asked for. Each layout has
+    /// the bonus of the armour set its own gear wears whole: a piece taken off
+    /// takes the set's pocket depth with it as a backpack takes its own (a
+    /// pocket comes down to the units the smaller one holds, the rest stays
+    /// owned), and the last piece put on fills the pocket to it.
     pub fn keep_to_layout_after(
         &self,
         kit_index: usize,
         before: &[Option<KitSlot>; KIT_SLOTS],
         slots: &mut [Option<KitSlot>; KIT_SLOTS],
     ) {
-        let modifiers = self.kit_modifiers(kit_index);
+        let modifiers = self.kit_skill_modifiers(kit_index);
         self.follow_layout(before, &modifiers, slots, &modifiers);
     }
 
@@ -1049,7 +1056,7 @@ impl Account {
         let wearing: Vec<(usize, KitLayout)> = (0..self.kits.len())
             .filter(|&index| self.kits[index].slot_of(item_id).is_some())
             .map(|index| {
-                let layout = self.layout_of(worn_ids(&self.kits[index].slots), &self.kit_modifiers(index));
+                let layout = self.layout_of(worn_ids(&self.kits[index].slots), &self.kit_skill_modifiers(index));
                 (index, layout)
             })
             .collect();
@@ -1057,7 +1064,7 @@ impl Account {
         for (index, layout_before) in wearing {
             let found = self.kits[index].slots;
             let mut slots = found;
-            self.follow_layout_from(&found, &layout_before, &mut slots, &self.kit_modifiers(index));
+            self.follow_layout_from(&found, &layout_before, &mut slots, &self.kit_skill_modifiers(index));
             let kit = &mut self.kits[index];
             kit.slots = slots;
             kit.revision = kit.revision.wrapping_add(1);
@@ -1120,29 +1127,31 @@ impl Account {
         }
     }
 
-    /// The pockets the kit `kit_id` opens with the skills' `modifiers` (none
-    /// for a kit the account lacks).
-    pub fn open_pockets(&self, kit_id: u32, modifiers: &[f32; skills::MODIFIERS]) -> u32 {
-        self.kit_layout(kit_id, modifiers).map_or(0, |layout| layout.pockets())
+    /// The pockets the kit `kit_id` opens (none for a kit the account lacks).
+    pub fn open_pockets(&self, kit_id: u32) -> u32 {
+        self.kit_layout(kit_id).map_or(0, |layout| layout.pockets())
     }
 
-    /// The layout of the kit `kit_id` with the skills' `modifiers` (none for a kit the account
-    /// lacks): what [`Self::open_pockets`] counts, and its pockets' cells.
-    pub fn kit_layout(&self, kit_id: u32, modifiers: &[f32; skills::MODIFIERS]) -> Option<KitLayout> {
-        let kit = self.kits.iter().find(|kit| kit.id == kit_id)?;
-        Some(self.layout_of(kit.slots.iter().flatten().map(|held| held.item_id), modifiers))
+    /// The layout of the kit `kit_id` with the skills it carries and its set's bonus (none for a
+    /// kit the account lacks): what [`Self::open_pockets`] counts, and its pockets' cells.
+    pub fn kit_layout(&self, kit_id: u32) -> Option<KitLayout> {
+        let index = self.kits.iter().position(|kit| kit.id == kit_id)?;
+        Some(self.layout_of(worn_ids(&self.kits[index].slots), &self.kit_skill_modifiers(index)))
     }
 
-    /// The layout of a kit wearing the owned items of `item_ids`, with the
-    /// skills' `modifiers`.
+    /// The layout of a kit wearing the owned items of `item_ids` (their defaults and their own
+    /// modifications, defects too, and the bonus of the set they wear whole), with what the skills
+    /// give, `skills` ([`KitLayout::of_kit`]).
     fn layout_of(
         &self,
         item_ids: impl IntoIterator<Item = u32>,
-        modifiers: &[f32; skills::MODIFIERS],
+        skills: &[f32; skills::MODIFIERS],
     ) -> KitLayout {
-        let item_ids: Vec<u32> = item_ids.into_iter().collect();
-        let oxygen_tank = self.wears_oxygen_tank(item_ids.iter().copied());
-        KitLayout::new(&self.worn_modifications(item_ids), modifiers, oxygen_tank)
+        let worn = item_ids
+            .into_iter()
+            .filter_map(|item_id| self.item(item_id))
+            .map(|item| (item.dict_id, item.modifications.iter().copied()));
+        KitLayout::of_kit(worn, skills)
     }
 
     /// Whether one of the owned items of `item_ids` is an oxygen tank: what Tank Pocket, Tank
@@ -1152,21 +1161,6 @@ impl Account {
             .into_iter()
             .filter_map(|item_id| self.item(item_id))
             .any(|item| loadouts::is_oxygen_tank(item.dict_id))
-    }
-
-    /// The modifications of the owned items of `item_ids`: their defaults
-    /// and their own, defects too (an item's pockets count them all).
-    fn worn_modifications(&self, item_ids: impl IntoIterator<Item = u32>) -> Vec<(u32, bool)> {
-        item_ids
-            .into_iter()
-            .filter_map(|item_id| self.item(item_id))
-            .flat_map(|item| {
-                let own = item.modifications.iter().copied();
-                loadouts::default_modifications(item.dict_id)
-                    .into_iter()
-                    .chain(own)
-            })
-            .collect()
     }
 
     /// Make a loaded account consistent, so that what the lobby sends from

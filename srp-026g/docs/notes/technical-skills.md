@@ -522,7 +522,7 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
 
 - Built, all seventeen, on main of 2026-11-15 (the 2026-11-08 work carried over: main's Concentration
   no longer tags sounds, so `weapon_sound.made` and its fields are this patch's now; main's kit
-  layout holds every kit to its pockets, so `KitLayout::new` takes the worn oxygen tank).
+  layout holds every kit to its pockets, so `KitLayout::of_kit` finds the worn oxygen tank among its items).
 - Checked: clippy and the crates' tests (technical-skills, survarium, srp-validate, session,
   lobby-server, match-server, the patches crate), the generators and the arena link; Unicorn
   `check_technical_skills_026g.py` (the tank skills, Dexterous Hands, Sapper, Rearm, Blast Drill,
