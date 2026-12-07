@@ -127,8 +127,10 @@ pub const SPOT_KEPT_MS: u32 = 45_000;
 /// it (back off, side step, give up), unchanged: a spot the fast tries do not get the body out of gets the old ladder.
 pub const HELD_FAST_TRIES: u32 = 2;
 /// [held fail-fast] A body's way between two worlds passed a shut walk step within this of its middle, flat, m
-/// ([`Stuck::walk_passed`]): a step's length.
-pub const WALK_PASSED_M: f32 = 0.35;
+/// ([`Stuck::walk_passed`]). [held link] Half the lattice's 0.25 m cell and a little: a way along the parallel line one cell over is
+/// another step's. At a step's length (0.35 m) the held link's small world (`tests/held_link_walk.rs`) made the doorway's shut step
+/// (9.4, 5.4) -> (9.6, 5.4) by a way along the line a cell beside it, 0.29 m from its middle, 7 s after the match shut it.
+pub const WALK_PASSED_M: f32 = 0.15;
 /// [held fail-fast] ... with the feet at its floors' heights within this, m: a held step's floors are 0.2-0.6 m apart in height
 /// (the f3 table of dead walk links).
 pub const WALK_PASSED_UP_M: f32 = 0.15;
