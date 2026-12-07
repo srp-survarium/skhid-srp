@@ -724,6 +724,10 @@ impl WalkGrid {
 /// [incremental grids (a)] One press of a top scored on its neighbourhood ([`press_onto`]): its gait and lead, the bits of the
 /// neighbours that land (in [`jump::neighbourhood`]'s order) save the fastest kit's, and the index of the fastest kit's flight
 /// in its [`PressScan::fast`].
+///
+/// [builder cuts 3] Only the best press's bits (and the best walking press's) are whole: a press beaten before it was scored
+/// in full ([`score_bound`]) keeps the bits known when it was beaten, the rest 0. Nothing but the choice of the best reads
+/// them ([`finish_scored`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Scored {
     pub(super) kind: Kind,
@@ -761,6 +765,9 @@ pub(super) struct FastOut {
 /// [incremental grids (a)] What [`WalkGrid::scan_press_with`] flew: step 2's floors and the other tops with their presses
 /// scored on the body's neighbours, the flights at the body's cap, [`RimPress::near`] and [`RimPress::under`] (step 1's, at the
 /// press itself), and the fastest kit's flights it leaves.
+///
+/// [builder cuts 3] A sweep's scan ([`SweepBar`]) scores its first top alone: `made` holds that top only and `others` is
+/// empty, as a sweep reads nothing else ([`aimed_of`], [`held_of`]).
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct PressScan {
     pub(super) aim: Aim,
