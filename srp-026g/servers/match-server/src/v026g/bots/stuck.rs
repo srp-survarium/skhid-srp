@@ -131,13 +131,19 @@ pub const HELD_FAST_TRIES: u32 = 2;
 /// another step's. At a step's length (0.35 m) the held link's small world (`tests/held_link_walk.rs`) made the doorway's shut step
 /// (9.4, 5.4) -> (9.6, 5.4) by a way along the line a cell beside it, 0.29 m from its middle, 7 s after the match shut it.
 pub const WALK_PASSED_M: f32 = 0.15;
+
+/// [held link] A step is crossed only by a way that reaches its landing within this, m: a body held a cell short of a post
+/// reached the middle of the step into it (the small world's doorway: feet at x 9.52, the step 9.4 -> 9.6) and opened it again
+/// each time it backed off, 14 times in 160 s.
+pub const WALK_REACHED_M: f32 = 0.03;
+
 /// [held fail-fast] ... with the feet at its floors' heights within this, m: a held step's floors are 0.2-0.6 m apart in height
 /// (the f3 table of dead walk links).
 pub const WALK_PASSED_UP_M: f32 = 0.15;
 
 /// [held fail-fast] Whether a body seen at `before`, then at `feet` (two worlds of one life) crossed the walk step `p` -> `q`:
 /// forward motion along it ([held link] the way's part along the step, not its length) of at least `(step_len * 0.5).max(0.25)`,
-/// crossing its midpoint plane from the `p`-side to the `q`-side, passing within [`WALK_PASSED_M`] of its middle (flat), `before`
+/// from at most its middle to its landing ([held link] within [`WALK_REACHED_M`]), passing within [`WALK_PASSED_M`] of its middle (flat), `before`
 /// at `p`'s height and `feet` at `q`'s (within [`WALK_PASSED_UP_M`]). For a bot's own steps ([`Stuck::walk_passed`]) and [held
 /// link] for a human's body across a walk the match shut (`DeadLinks::humans_seen`).
 ///
@@ -156,8 +162,7 @@ pub fn walk_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
             let (ux, uz) = (sx / step_len, sz / step_len);
             let proj_before = (before.x - p.x) * ux + (before.z - p.z) * uz;
             let proj_feet = (feet.x - p.x) * ux + (feet.z - p.z) * uz;
-            let mid = step_len * 0.5;
-            proj_before <= mid && proj_feet >= mid
+            proj_before <= step_len * 0.5 && proj_feet >= step_len - WALK_REACHED_M
         }
         && (before.y - p.y).abs() < WALK_PASSED_UP_M
         && (feet.y - q.y).abs() < WALK_PASSED_UP_M
@@ -3670,6 +3675,11 @@ mod tests {
         let mid = (p + q) * 0.5;
         let (side_a, side_b) = (mid + Vec3::new(-0.02, 0.0, 0.33), mid + Vec3::new(0.02, 0.0, 1.2));
         assert_eq!(st.walk_passed(&grid, u32::MAX, side_a, side_b), 0, "a walk along the face");
+
+        // [held link] A body held short of the landing (a post a cell on) crossed the step's middle, not the step.
+        let mut st = make_stuck();
+        let short = p + (q - p) * 0.8;
+        assert_eq!(st.walk_passed(&grid, u32::MAX, p - Vec3::new(1.0, 0.0, 0.0), short), 0, "held short of the landing");
     }
 
     #[test]
