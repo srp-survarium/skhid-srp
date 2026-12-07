@@ -408,9 +408,27 @@ as the lamp (which is why its own split cannot be made), and the neighbours'
 floor below keeps the room from going darker than the rooms beside it. (Until
 the owner's 2026-11-22-07-52-13.png the rest had to be within `SPLIT_ANGLE`
 of the room's colour, which left out `hall(2)`, the stone building's opened
-first-floor room, 14 degrees off: it keeps 0.41 now.) Its evening bake
-carries no lamp (taking the day's lamp out leaves negative light) and its
-own split binds nothing.
+first-floor room, 14 degrees off: it keeps 0.41 now.)
+
+A weather's bake is graded as a whole, its lamps' light too. London (v0.42)'s
+evening bake has the tubes in it as much as the day's: `gerkin(4)`'s cubemap
+shows the lit tube and the corridor walls it lights in all three weathers,
+and the probe is 1.9 times its lamp-free neighbours' light in the evening
+(2.25 by day; `gerkin(1)` and `(2)` beside it). But the evening draws that light as warm as its sunset, so
+its own split found 7 to 30 % of lamp and bound nothing (taking the day's
+lamp out leaves negative light: the evening bake is darker as a whole). The
+owner's 2026-12-07-09-49-39.png (evening_3, at 4.9, 14.1, 0.3, the tower
+corridor's tube broken): the tube's point light went out, `gerkin(4)` kept
+all its baked tube light on the walls. Where a weather's own split finds
+less of the lamp than the day's split did in the probe of that name and
+place, the day's share stands: London (v0.42)'s evening binds the day's 5
+probes (`gerkin(4)` keeps 0.62 by the neighbours' floor, `gerkin(5)` 0.65,
+`hall(2)` 0.65, `hall_2_floor(11)` 0.77, `hall_2_floor(3)` 0.96) and two
+evening fills inside them (`ambient_light(283)` in `gerkin(5)`,
+`ambient_light(196)` in `hall_2_floor(3)`); London (v0.32)'s rain keeps a
+little less in three (`hall_2_floor(11)` 0.43, `gerkin(4)` 0.35, `gerkin(5)`
+0.48, from 0.47, 0.38, 0.54). Nothing else changes: the days, London
+(v0.42)'s rain and London (v0.32)'s evening are as they were.
 
 That room stays brighter than the rain outside with its lamp lit or broken:
 both Londons' rain light it with `ambient_light(14)`, a fill of radius 9 and
