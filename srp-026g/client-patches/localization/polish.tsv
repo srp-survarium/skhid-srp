@@ -4264,6 +4264,7 @@ st_srp_inventory_sell_duplicates_tip_kept	<gold>Złote</gold> przedmioty zawsze 
 st_srp_inventory_sell_duplicates_tip_loadout	Nigdy nie sprzedaje założonych przedmiotów ani tych w zestawach.
 st_srp_inventory_sell_duplicates_tip_sells	Gdy masz <gold>złoty</gold> przedmiot, sprzedaje jego niezłote egzemplarze.
 st_srp_item_props_mps	m/s
+st_srp_item_rename_refused	Zmienić nazwę można tylko przedmiotów z ekwipunku.
 st_srp_key_bindings	Przypisania
 st_srp_key_hold	Trzymaj %s
 st_srp_key_unbound	brak klawisza
@@ -4283,9 +4284,7 @@ st_srp_loadout_block_weapon	Brak broni
 st_srp_loadout_empty	pusty
 st_srp_loadout_refused	Nie udało się wybrać zestawu.
 st_srp_loadout_sell_and	 i 
-st_srp_loadout_sell_item	%1$s
-st_srp_loadout_sell_many	Używany w zestawach %1$s. Sprzedać?
-st_srp_loadout_sell_one	Używany w zestawie %1$s. Sprzedać?
+st_srp_loadout_sell_used	Używany w: %1$s. Sprzedać?
 st_srp_loadout_slot_skill	Miejsce: %1$s
 st_srp_loadout_slot_to_container	Prawy przycisk: pojemnik na artefakt
 st_srp_loadout_slot_to_pocket	Prawy przycisk: kieszeń
@@ -4559,9 +4558,9 @@ st_srp_rooms_none	Brak pokojów. Utwórz lub naciśnij Graj.
 st_srp_rooms_none_no_play	Brak pokojów. Utwórz.
 st_srp_rooms_none_quiet	Brak pokojów.
 st_srp_rooms_nothing	Żadna
-st_srp_rooms_offer_fits	Twój ekwipunek %2$s przekracza maks. poziom %1$s. Zestaw %3$s: poziom %4$s.
-st_srp_rooms_offer_higher	Maks. poziom pokoju %1$s, twój ekwipunek %2$s. Zestaw %3$s: poziom %4$s.
-st_srp_rooms_offer_unfit	Twój zestaw nie nadaje się do gry. Zestaw %1$s: poziom %2$s.
+st_srp_rooms_offer_fits	Twój ekwipunek %2$s przekracza maks. poziom %1$s. %3$s: poziom %4$s.
+st_srp_rooms_offer_higher	Maks. poziom pokoju %1$s, twój ekwipunek %2$s. %3$s: poziom %4$s.
+st_srp_rooms_offer_unfit	Twój zestaw nie nadaje się do gry. %1$s: poziom %2$s.
 st_srp_rooms_open	wolne
 st_srp_rooms_open_slots	wolne: %1$s
 st_srp_rooms_owner_tag	właściciel
@@ -4770,7 +4769,6 @@ st_srp_weapon_recoil_heading	Odrzut, rozrzut i kołysanie
 st_srp_weapon_reload	Przeładowanie
 st_srp_weapon_reload_empty	Przeładowanie (pusty)
 st_srp_weapon_reload_tactical	Przeładowanie taktyczne
-st_srp_weapon_rename_refused	Zmienić nazwę można tylko broni z ekwipunku.
 st_srp_weapon_shift_hint	Shift: więcej · Alt: w meczu
 st_srp_weapon_slot_closed	%1$s: brak drugiej broni
 st_srp_weapon_spread_growth	Tempo wzrostu rozrzutu

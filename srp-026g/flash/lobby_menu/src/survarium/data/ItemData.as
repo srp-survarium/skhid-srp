@@ -97,7 +97,7 @@ package survarium.data
       
       public var name:String;
 
-      // the dictionary's name; `name` is the account's own for a renamed weapon (item-names.md)
+      // the dictionary's name; `name` is the account's own for a renamed item (item-names.md)
       public var stockName:String;
       
       public var itemDescription:String;

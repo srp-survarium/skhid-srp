@@ -61,7 +61,7 @@ package survarium.item
 
       private static const OWNED_SIZE:Number = 18;
 
-      // An owned weapon's rename icon (item-names.md): the profiles' own (BtnRenameProfile, its art
+      // An owned weapon's or armour's rename icon (item-names.md): the profiles' own (BtnRenameProfile, its art
       // and its look: half seen, whole while the tile is pointed at), at the name bar's right end.
       // The tile takes the clicks itself (InventoryItem: its children get no mouse), by renameHit.
       protected var _rename:Sprite;
@@ -280,7 +280,7 @@ package survarium.item
             this.paintedIcon.visible = Boolean(item.upgrades) && item.upgrades.length > 0;
             this.updateScopeBadge(item,true);
             this.updateLoadoutBadge(item.itemId,true,this.textFieldCount,this.textFieldInfo);
-            this.updateRename(item.isWeapon && item.descriptor == ItemPlace.INVENTORY && item.itemId > 0);
+            this.updateRename(ItemNames.renamable(item) && item.descriptor == ItemPlace.INVENTORY && item.itemId > 0);
             // No damage bar or broken icon: items never wear (no repair, the owner 2026-11-08).
             this.damageIndicator.visible = false;
          }

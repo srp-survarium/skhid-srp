@@ -4264,6 +4264,7 @@ st_srp_inventory_sell_duplicates_tip_kept	<gold>Залатыя</gold> прадм
 st_srp_inventory_sell_duplicates_tip_loadout	Не прадае апранутае і тое, што ёсць у камплектах.
 st_srp_inventory_sell_duplicates_tip_sells	Калі ў вас ёсць <gold>залаты</gold> прадмет, прадае яго незалатыя копіі.
 st_srp_item_props_mps	м/с
+st_srp_item_rename_refused	Перайменаваць можна толькі прадметы з інвентару.
 st_srp_key_bindings	Прывязкі
 st_srp_key_hold	Трымаць %s
 st_srp_key_unbound	клавіша не прызначана
@@ -4283,9 +4284,7 @@ st_srp_loadout_block_weapon	Няма зброі
 st_srp_loadout_empty	пусты
 st_srp_loadout_refused	Не ўдалося выбраць камплект.
 st_srp_loadout_sell_and	 і 
-st_srp_loadout_sell_item	%1$s
-st_srp_loadout_sell_many	Выкарыстоўваецца ў камплектах %1$s. Прадаць?
-st_srp_loadout_sell_one	Выкарыстоўваецца ў камплекце %1$s. Прадаць?
+st_srp_loadout_sell_used	Выкарыстоўваецца: %1$s. Прадаць?
 st_srp_loadout_slot_skill	Слот: %1$s
 st_srp_loadout_slot_to_container	Правы клік: кантэйнер для артэфакта
 st_srp_loadout_slot_to_pocket	Правы клік: кішэня
@@ -4559,9 +4558,9 @@ st_srp_rooms_none	Пакояў пакуль няма. Стварыце або н
 st_srp_rooms_none_no_play	Пакояў пакуль няма. Стварыце.
 st_srp_rooms_none_quiet	Пакояў пакуль няма.
 st_srp_rooms_nothing	Ніводнай
-st_srp_rooms_offer_fits	Ваш рыштунак %2$s вышэй за макс. узровень пакоя %1$s. Камплект %3$s: узровень %4$s.
-st_srp_rooms_offer_higher	Макс. узровень пакоя %1$s, ваш рыштунак %2$s. Камплект %3$s: узровень %4$s.
-st_srp_rooms_offer_unfit	Ваш камплект не для бою. Камплект %1$s: узровень %2$s.
+st_srp_rooms_offer_fits	Ваш рыштунак %2$s вышэй за макс. узровень пакоя %1$s. %3$s: узровень %4$s.
+st_srp_rooms_offer_higher	Макс. узровень пакоя %1$s, ваш рыштунак %2$s. %3$s: узровень %4$s.
+st_srp_rooms_offer_unfit	Ваш камплект не для бою. %1$s: узровень %2$s.
 st_srp_rooms_open	вольна
 st_srp_rooms_open_slots	вольна: %1$s
 st_srp_rooms_owner_tag	уладальнік
@@ -4770,7 +4769,6 @@ st_srp_weapon_recoil_heading	Аддача, раскід, гойданне
 st_srp_weapon_reload	Перазарадка
 st_srp_weapon_reload_empty	Перазарадка (пусты)
 st_srp_weapon_reload_tactical	Тактычная перазарадка
-st_srp_weapon_rename_refused	Перайменаваць можна толькі зброю з інвентару.
 st_srp_weapon_shift_hint	Shift: дэталі · Alt: у баі
 st_srp_weapon_slot_closed	%1$s: няма другой зброі
 st_srp_weapon_spread_growth	Хуткасць росту раскіду

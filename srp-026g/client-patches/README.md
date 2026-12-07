@@ -8236,18 +8236,22 @@ Nothing is sent unless the call has exactly one whole-number argument, the item 
 inventory and the lobby connection is up (a line in the patches' log). Nothing a match computes.
 Built, no check yet, not played. The addresses: `../docs/notes/client_patch.md` 3.127.
 
-## A weapon named from the lobby movie (patch 312, unreleased)
+## An item or a loadout named from the lobby movie (patch 312)
 
-An owned weapon's tile has the profiles' rename icon at the right end of its name bar
-(`../docs/notes/item-names.md`); the rename window's Accept calls `srp_rename_item(item, name)`.
-Patch 312 takes that call on patch 207's site, after patches 207, 276 and 294, and sends the lobby
-srp's own request `46 0C <u32 item> <u8 length> <name>`, written as patch 276 writes `46 0B` (one
-sender for both). The server names the weapon and answers with the account's names, which the
-movie shows; the patch changes nothing in the client.
+An owned weapon's or armour's tile has the profiles' rename icon at the right end of its name bar,
+and each row of the loadout list one after its name (`../docs/notes/item-names.md`); the rename
+window's Accept calls `srp_rename_item(item, name)` or `srp_rename_loadout(loadout, name)`. Patch
+312 takes those calls on patch 207's site, after patches 207, 276 and 294, and sends the lobby srp's
+own request `46 0C <u32 item> <u8 length> <name>` or `46 0D <u32 loadout> <u8 length> <name>`,
+written as patch 276 writes `46 0B` (one sender for all three). The server names the item or
+loadout and answers with the account's names, which the movie shows; the patch changes nothing in
+the client.
 
-Nothing is sent unless the call has an item id and a string of 63 bytes at most, the item is in the
-account's inventory and the lobby connection is up (a line in the patches' log). Nothing a match
-computes. Built, crate tests; not played. The addresses: `../docs/notes/client_patch.md` 3.136.
+Nothing is sent unless the call has an item id (an item of the account's inventory) or a loadout
+(1 to 5) and a string of 63 bytes at most, and the lobby connection is up (a line in the patches'
+log). Nothing a match computes. The weapons' rename shipped in revision 88; the armour's and the
+loadouts' (`46 0D`, 2026-12-07) are built, crate tests; not played. The addresses:
+`../docs/notes/client_patch.md` 3.136.
 
 ## A buffer's bytes into the geometry pool (patch 277, unreleased)
 

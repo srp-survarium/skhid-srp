@@ -4264,6 +4264,7 @@ st_srp_inventory_sell_duplicates_tip_kept	<gold>Kultaiset</gold> esineet jääv�
 st_srp_inventory_sell_duplicates_tip_loadout	Ei koskaan myy päälläsi olevia esineitä eikä varustesettien esineitä.
 st_srp_inventory_sell_duplicates_tip_sells	Kun sinulla on <gold>kultainen</gold> esine, myy sen muut kuin kultaiset kappaleet.
 st_srp_item_props_mps	m/s
+st_srp_item_rename_refused	Vain omia esineitä voi nimetä uudelleen.
 st_srp_key_bindings	Näppäimet
 st_srp_key_hold	Pidä %s
 st_srp_key_unbound	ei näppäintä
@@ -4283,9 +4284,7 @@ st_srp_loadout_block_weapon	Ei asetta
 st_srp_loadout_empty	tyhjä
 st_srp_loadout_refused	Varustesetin valinta epäonnistui.
 st_srp_loadout_sell_and	 ja 
-st_srp_loadout_sell_item	Varustesetti %1$s
-st_srp_loadout_sell_many	Käytössä: %1$s. Myydäänkö silti?
-st_srp_loadout_sell_one	Käytössä varustesetissä %1$s. Myydäänkö silti?
+st_srp_loadout_sell_used	Käytössä: %1$s. Myydäänkö silti?
 st_srp_loadout_slot_skill	Paikka: %1$s
 st_srp_loadout_slot_to_container	Oikea napsautus: artefaktisäiliö
 st_srp_loadout_slot_to_pocket	Oikea napsautus: tasku
@@ -4559,9 +4558,9 @@ st_srp_rooms_none	Ei vielä huoneita. Luo uusi tai paina Pelaa.
 st_srp_rooms_none_no_play	Ei vielä huoneita. Luo uusi.
 st_srp_rooms_none_quiet	Ei vielä huoneita.
 st_srp_rooms_nothing	Ei mitään
-st_srp_rooms_offer_fits	Varusteesi %2$s ylittävät huoneen enimmäistason %1$s. Varustesetin %3$s taso on %4$s.
-st_srp_rooms_offer_higher	Huoneen enimmäistaso %1$s, varusteesi %2$s. Varustesetin %3$s taso on %4$s.
-st_srp_rooms_offer_unfit	Varustesettisi ei kelpaa peliin. Varustesetin %1$s taso on %2$s.
+st_srp_rooms_offer_fits	Varusteesi %2$s ylittävät huoneen enimmäistason %1$s. %3$s: taso %4$s.
+st_srp_rooms_offer_higher	Huoneen enimmäistaso %1$s, varusteesi %2$s. %3$s: taso %4$s.
+st_srp_rooms_offer_unfit	Varustesettisi ei kelpaa peliin. %1$s: taso %2$s.
 st_srp_rooms_open	vapaa
 st_srp_rooms_open_slots	%1$s vapaana
 st_srp_rooms_owner_tag	omistaja
@@ -4770,7 +4769,6 @@ st_srp_weapon_recoil_heading	Rekyyli, hajonta ja heilunta
 st_srp_weapon_reload	Lataaminen
 st_srp_weapon_reload_empty	Lataus (tyhjä)
 st_srp_weapon_reload_tactical	Taktinen lataus
-st_srp_weapon_rename_refused	Vain omia aseita voi nimetä uudelleen.
 st_srp_weapon_shift_hint	Shift: lisää · Alt: ottelussa
 st_srp_weapon_slot_closed	%1$s: ei toista asetta
 st_srp_weapon_spread_growth	Hajonnan kasvunopeus
