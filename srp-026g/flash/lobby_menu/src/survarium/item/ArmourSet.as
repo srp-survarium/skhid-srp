@@ -6,7 +6,8 @@ package survarium.item
 
    // An armour set (docs/notes/set-bonuses.md): its pieces worn and, for a set with a bonus, the
    // bonus, which a kit that wears every piece has in its own player modifiers (the server puts it
-   // there). The sets, their pieces (a copy or another form of a piece counts as the piece, in the
+   // there). A piece's slot covered by a worn piece of the set counts as worn (the Keeper's closed
+   // helmet, a form of its helmet, covers the mask's: ArmourSets' `covers`). The sets, their pieces (a copy or another form of a piece counts as the piece, in the
    // piece's slot) and their bonus lines are tables of the game data the movie ships with
    // (ArmourSets, Sets, SetBonusLines: srp-lobby-tables, movie.json `derived`); nothing of a set is
    // kept here.
@@ -42,6 +43,19 @@ package survarium.item
          return null;
       }
 
+      // The slots of a set the item `dictId` covers besides its own (its additional_model_slots):
+      // none for most, the mask's for the Keeper's closed helmet.
+      public static function covers(dictId:uint) : Array
+      {
+         var cells:* = ArmourSets.covers[String(dictId)];
+         var slots:Array = [];
+         for each(var slot:String in cells == null || cells == "" ? [] : String(cells).split(" "))
+         {
+            slots.push(int(slot));
+         }
+         return slots;
+      }
+
       public function get key() : String
       {
          return _key;
@@ -59,7 +73,8 @@ package survarium.item
       }
 
       // Its pieces a kit lacks (`worn`: the kit's items' dictionary ids), in the table's order: a
-      // piece's slot holds no item of the set (one of a set's pieces a slot).
+      // piece's slot holds no item of the set (one of a set's pieces a slot) and no worn piece of
+      // the set covers it.
       public function missing(worn:Array) : Array
       {
          var has:Object = {};
@@ -68,6 +83,10 @@ package survarium.item
             if(ArmourSets.set[String(dictId)] == _key)
             {
                has[ArmourSets.slot[String(dictId)]] = true;
+               for each(var covered:int in covers(uint(dictId)))
+               {
+                  has[String(covered)] = true;
+               }
             }
          }
          var lacks:Array = [];
