@@ -149,6 +149,22 @@
 .stats-table tr.stats-record td { font-weight:700; background:color-mix(in srgb,var(--accent) 7%,transparent) }
 .stats-table tr.stats-record td:first-child { box-shadow:inset 3px 0 var(--accent) }
 .stats-table tr[aria-current] td { background:color-mix(in srgb,var(--accent) 5%,transparent) }
+/* Their tables' columns fixed (the owner, 2026-12-07: a switch of mode moved them): each a share of
+   the table, the players' what the others leave (Team's party takes from it), numbers of one width;
+   a long name or heading wraps in its column. A phone scrolls them, as wide as their content was. */
+.stats-runs-records .stats-table,.stats-runs-board .stats-table { table-layout:fixed; font-variant-numeric:tabular-nums }
+.stats-runs-records .stats-table th,.stats-runs-records .stats-table td,.stats-runs-board .stats-table th,
+.stats-runs-board .stats-table td:not(.stats-runs-value) { white-space:normal; overflow-wrap:break-word }
+.stats-runs-records .stats-table { min-width:36rem }
+.stats-runs-records .stats-runs-map { width:40% }
+.stats-runs-records .stats-runs-record { width:30% }
+.stats-runs-board .stats-table { min-width:40rem }
+.stats-runs-board .stats-runs-rank { width:2.75rem }
+.stats-runs-board .stats-runs-party { width:7.5% }
+.stats-runs-board .stats-runs-value,.stats-runs-board .stats-runs-side,.stats-runs-board .stats-runs-date { width:9.5% }
+.stats-runs-board .stats-runs-size { width:10% }
+.stats-runs-board .stats-runs-revision { width:9% }
+.stats-runs-board .stats-runs-gear { width:12.5% }
 /* A player's kits (the Equipment tab): the lobby's information window's paper doll (lobby_menu.swf)
    at its own sizes and places, in game pixels times one factor, --u: one game pixel, 1px where the
    page is wide enough for the doll's 550, less on a phone (the same for everything). A slot 179x129,

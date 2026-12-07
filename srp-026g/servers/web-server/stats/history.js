@@ -978,10 +978,14 @@
       history.replaceState(null, '', url);
       keepLanguage();
     };
-    const columns = () => [[TEXT.rank, run => n(run.rank + 1)], [state.runners === 'team' ? TEXT.players : TEXT.player, runPlayers, 'l'],
-      [state.list === 'fastest' ? TEXT.time : TEXT.kills, runValue(state.list), 'sorted'], [TEXT.side, runSide],
-      [TEXT.teamSize, run => teamSize(run.team_size)], ...(state.runners === 'team' ? [[TEXT.party, run => n(run.party)]] : []),
-      [TEXT.revision, run => n(run.revision)], [TEXT.equipment, run => n(run.gear_level)], [TEXT.date, run => ended(run.ended_at), 'l']];
+    // Each column its class (its width, style.css); Team's party beside the players, the room it
+    // takes theirs, so that no other column moves.
+    const columns = () => [[TEXT.rank, run => n(run.rank + 1), 'stats-runs-rank'],
+      [state.runners === 'team' ? TEXT.players : TEXT.player, runPlayers, 'l'],
+      ...(state.runners === 'team' ? [[TEXT.party, run => n(run.party), 'stats-runs-party']] : []),
+      [state.list === 'fastest' ? TEXT.time : TEXT.kills, runValue(state.list), 'sorted stats-runs-value'], [TEXT.side, runSide, 'stats-runs-side'],
+      [TEXT.teamSize, run => teamSize(run.team_size), 'stats-runs-size'], [TEXT.revision, run => n(run.revision), 'stats-runs-revision'],
+      [TEXT.equipment, run => n(run.gear_level), 'stats-runs-gear'], [TEXT.date, run => ended(run.ended_at), 'l stats-runs-date']];
     // A record's cell: its number over who made it (their pages and clans, as in the list).
     const record = (map, of) => {
       const run = map[of][0];
@@ -1019,9 +1023,11 @@
         select(TEXT.revision, [[null, TEXT.allRevisions], ...(data ? data.revisions : []).map(revision => [revision, `${TEXT.revision} ${n(revision)}`])], state.revision, value => { state.revision = value; load(); }));
       const runs = chosen ? chosen[state.list].map((run, rank) => ({...run, rank})) : null;
       const board = table(columns(), runs, 10);
+      board.classList.add('stats-runs-board');
       if (runs && runs.length) board.querySelector('tbody tr').classList.add('stats-record');
-      const records = table([[TEXT.map, mapCell, 'l', '', () => mapCell(null)], [TEXT.fastest, map => record(map, 'fastest'), 'l'],
-        [TEXT.mostKills, map => record(map, 'kills'), 'l']], data && ofMode, 8);
+      const records = table([[TEXT.map, mapCell, 'l stats-runs-map', '', () => mapCell(null)],
+        [TEXT.fastest, map => record(map, 'fastest'), 'l stats-runs-record'], [TEXT.mostKills, map => record(map, 'kills'), 'l stats-runs-record']], data && ofMode, 8);
+      records.classList.add('stats-runs-records');
       const list = el('div', {className: 'stats-heading-row'}, mapCell(chosen || null),
         el('div', {className: 'slot-filter stats-runs-list'},
           Object.entries(RUN_LISTS).map(([value, word]) => button(TEXT[word], state.list === value, () => { state.list = value; draw(data); })),
