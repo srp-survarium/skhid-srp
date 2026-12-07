@@ -300,9 +300,9 @@
   // its name (one its owner gave it over the game's), modules and bonuses in the lobby card's
   // colours (gold the best, green, red a loss), its built-in ones first, the rolled ones under a
   // line, as the lobby's card has its two lists; placed where it fits the window
-  // (placeCard). Under the doll, a line a set the kit wears pieces of: its count and, for a set
-  // with a bonus, its lines (grey short of a piece; a whole set's are in the numbers already).
-  // Null for a kit that holds nothing.
+  // (placeCard). Right of the mask, in the room the cells leave in the helmet's row, the bonus of
+  // the armour set the kit wears whole, as the lobby has it: a line a bonus, its glyph and value,
+  // the name under them (in the numbers already). Null for a kit that holds nothing.
   function kitView(kit) {
     const glyph = url => url ? el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${url}')`}) : null;
     const picture = item => item.icon
@@ -352,16 +352,11 @@
     const quick = kit.pockets.map(place => place.item
       ? cell(`q${place.at}`, place.item, place.cells ? segments(place.count, place.cells) : null)
       : cell(`q${place.at}`, null, el('span', {className: 'stats-under'}, place.label ?? '')));
-    const sets = kit.sets.map(set => {
-      const whole = set.worn === set.pieces;
-      const bonuses = set.bonuses.flatMap((bonus, index) => [index ? ', ' : '', el('span', {className: whole ? `tone-${bonus.tone}` : ''},
-        glyph(bonus.icon), `${bonus.name} `, el('b', {}, bonus.value))]);
-      return el('p', {className: whole ? 'kit-set kit-set-whole' : 'kit-set'}, `${TEXT.set}: `, el('strong', {}, set.name), ' ',
-        el('span', {className: 'kit-set-count'}, `${set.worn}/${set.pieces}`), bonuses.length ? [' (', ...bonuses, ')'] : null);
-    });
+    const bonus = kit.set_bonus.length ? el('ul', {className: 'kit-set-bonus'}, kit.set_bonus.map(line =>
+      el('li', {className: `tone-${line.tone}`}, glyph(line.icon), el('b', {}, line.value), el('span', {}, line.name)))) : null;
     if (!kit.weapons.length && !kit.armour.length && !kit.pockets.some(place => place.item) && !kit.ammo.length) return null;
     return el('div', {className: 'kit-view'},
-      el('div', {className: 'kit-doll'}, weapons, armour, quick, kitTotals(kit.totals)), sets,
+      el('div', {className: 'kit-doll'}, weapons, armour, bonus, quick, kitTotals(kit.totals)),
       kit.ammo.length ? [el('h3', {className: 'kit-heading'}, TEXT.ammo), el('div', {className: 'kit-more'}, kit.ammo.map(row => ammo(row, null)))] : null);
   }
   // An item's card, as it opens (its cell hovered, focused or tapped), placed in the window: under

@@ -24,62 +24,10 @@ package survarium.controls
       
       protected var _profiles:Array;
       
-      // The profiles on the stage (the player's own, another player's window): an item's card
-      // finds the kit its item is worn in among them (ArmourSet.kitOf).
-      public static const shown:Array = [];
-      
       public function PlayerProfileBase()
       {
          super();
          addEventListener(Event.RENDER,this.init);
-         addEventListener(Event.ADDED_TO_STAGE,this.onShown);
-         addEventListener(Event.REMOVED_FROM_STAGE,this.onHidden);
-      }
-      
-      private function onShown(event:Event) : void
-      {
-         if(shown.indexOf(this) == -1)
-         {
-            shown.push(this);
-         }
-      }
-      
-      private function onHidden(event:Event) : void
-      {
-         var at:int = shown.indexOf(this);
-         if(at != -1)
-         {
-            shown.splice(at,1);
-         }
-      }
-      
-      // Whether the kit shown wears the item `itemId`.
-      public function wears(itemId:uint) : Boolean
-      {
-         var items:DataProvider = this.profileItems != null ? this.profileItems.dataProvider as DataProvider : null;
-         for(var i:uint = 0; items != null && i < items.length; i++)
-         {
-            if(items[i] != null && items[i].itemId == itemId)
-            {
-               return true;
-            }
-         }
-         return false;
-      }
-      
-      // The dictionary ids of what the kit shown wears, slot by slot as the kit lists them.
-      public function wornDicts() : Array
-      {
-         var items:DataProvider = this.profileItems != null ? this.profileItems.dataProvider as DataProvider : null;
-         var dicts:Array = [];
-         for(var i:uint = 0; items != null && i < items.length; i++)
-         {
-            if(items[i] != null)
-            {
-               dicts.push(uint(items[i].dictId));
-            }
-         }
-         return dicts;
       }
       
       public function get profileId() : int

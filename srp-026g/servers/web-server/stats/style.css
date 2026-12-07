@@ -249,14 +249,16 @@
 .kit-totals dd { margin:calc(2 * var(--u)) 0 0; font:700 calc(14 * var(--u)) var(--data); white-space:nowrap }
 .kit-totals .tone-gain dd { color:var(--tone-gain) }
 .kit-totals .tone-loss dd { color:var(--bad) }
-/* A set the kit wears pieces of, under the numbers: its name, count and bonus lines (grey short of a piece). */
-.kit-set { margin:8px 0 0; color:var(--ink-2) }
-.kit-set + .kit-set { margin-top:2px }
-.kit-set-whole .kit-set-count { color:var(--tone-gain) }
-.kit-set:not(.kit-set-whole) .glyph { opacity:.5 }
-.kit-set strong { color:var(--ink) }
-.kit-set .glyph { display:inline-block; width:16px; height:16px; margin-right:4px; vertical-align:-3px }
-.kit-set b { font:700 .84rem var(--data); white-space:nowrap }
-.kit-set .tone-gain b { color:var(--tone-gain) }
-.kit-set .tone-best b { color:var(--tone-best) }
-.kit-set .tone-loss b { color:var(--bad) }
+/* The bonus of the armour set the kit wears whole, right of the mask in the helmet's row, as the lobby has it:
+   a line a bonus, its glyph and value side by side, the name under them. */
+.kit-doll > .kit-set-bonus { position:absolute; left:calc(463 * var(--u)); top:calc(132 * var(--u)); width:calc(81 * var(--u));
+  height:calc(129 * var(--u)); margin:0; padding:0; list-style:none; display:flex; flex-direction:column; justify-content:center;
+  gap:calc(6 * var(--u)) }
+.kit-set-bonus li { display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:calc(3 * var(--u));
+  font:600 calc(12 * var(--u))/1.2 var(--display) }
+.kit-set-bonus .glyph { width:calc(24 * var(--u)); height:calc(24 * var(--u)) }
+.kit-set-bonus b { font:700 calc(14 * var(--u)) var(--data); white-space:nowrap }
+.kit-set-bonus span:not(.glyph) { grid-column:1 / -1; color:var(--ink-2); overflow-wrap:break-word }
+.kit-set-bonus .tone-gain b { color:var(--tone-gain) }
+.kit-set-bonus .tone-best b { color:var(--tone-best) }
+.kit-set-bonus .tone-loss b { color:var(--bad) }

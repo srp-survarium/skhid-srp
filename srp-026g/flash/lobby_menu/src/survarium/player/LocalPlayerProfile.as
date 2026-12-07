@@ -77,6 +77,8 @@ package survarium.player
       public var ammoContainer:MovieClip;
       
       private var _weightIndicator:WeightIndicator;
+      // The bonus of the armour set the kit wears whole, right of the helmet's row.
+      private var _setBonus:KitSetBonus;
 
       private var _weightC:Number = 0;
       
@@ -932,14 +934,28 @@ package survarium.player
       }
       
       // The weight row with the kit as it is: the weight, the speed and the regeneration, each
-      // with what the kit's items add, and under them the whole armour set the kit wears, if any.
+      // with what the kit's items add, and the bonus of the whole armour set the kit wears, if any.
       // The regeneration needs the kit's own modifiers (the skills).
       private function showWeight() : void
       {
          var kit:KitItems = kitItems();
-         var set:ArmourSet = ArmourSet.whole(this.wornDicts());
          _weightIndicator.update(_weightC,_weightM,_weightEffects == null ? null : _weightEffects.withItems(kit),
-            _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit),set != null ? set.summary : null);
+            _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit));
+         // Right of the mask, to the gloves' right side: the room the cells leave in the helmet's row.
+         if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotMask,profileItems.slotArms.getBounds(this).right,profileItems.slotHead.textFieldLabel);
+         _setBonus.show(ArmourSet.whole(this.wornDicts()));
+      }
+      
+      // The dictionary ids of what the kit wears, slot by slot as the kit lists them.
+      private function wornDicts() : Array
+      {
+         var items:DataProvider = profileItems.dataProvider as DataProvider;
+         var dicts:Array = [];
+         for(var i:uint = 0; items != null && i < items.length; i++)
+         {
+            if(items[i] != null) dicts.push(uint(items[i].dictId));
+         }
+         return dicts;
       }
       
       // What each of the kit's items adds (KitItems): the armour's and the pockets'
@@ -980,14 +996,14 @@ package survarium.player
                kit.weapon = {name:item.name,value:propOf(item,105),category:item.category,killIcon:killIconOf(item)};
          }
          // A whole armour set's bonus: a source of its own in each total it changes, after the
-         // items, named by the set. The kit's own floats hold it (the server's sum), so each
+         // items, "Set bonus". The kit's own floats hold it (the server's sum), so each
          // total takes it out of its float's row (KitItems.fromBlock).
          var set:ArmourSet = ArmourSet.whole(this.wornDicts());
          for each(var line:Object in set != null ? set.lines : [])
          {
             var list:Array = kit.listOf(line.index);
             if(list == null) continue;
-            var source:Object = {name:set.label,value:line.add,category:null,slot:SET_SOURCE,inBlock:true};
+            var source:Object = {name:LocalizationData.getName("st_srp_armour_set_bonus"),value:line.add,category:null,slot:SET_SOURCE,inBlock:true};
             if(line.index == 67) source.index = 67;
             list.push(source);
          }
@@ -1383,6 +1399,7 @@ package survarium.player
       {
          this.playerWeight.textFieldLabel.text = LocalizationData.getName("equipment_weight");
          if(_weightIndicator != null) _weightIndicator.refresh();
+         if(_setBonus != null) _setBonus.show(ArmourSet.whole(this.wornDicts()));
          this.ammoContainer.tx_total_label.text = LocalizationData.getName("equipment_cost");
          this.btnShowAmmo.label = LocalizationData.getName("show_ammo");
          this.showPresetTitle();

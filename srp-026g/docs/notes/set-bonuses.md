@@ -85,23 +85,27 @@ and regeneration boxes, a match, a late join and a resync read the block.
 
 ## What it shows
 
-- **Lobby, an item's card** (`ArmourSet.cardRows`, `ItemInfoRenderer`): a piece of any set, under
-  the item's own lines, "Set: Zubr UM-4  4/5" and, for a set with a bonus, its lines with their
-  icons, grey with dimmed icons until the kit wears the whole set, then as an item's own lines (the
-  count green); with Shift, a "Missing: ..." row a piece the kit lacks. The count is of the kit the
-  item is worn in (the player's own, or another player's in his window), else of the player's kit
-  shown.
-- **Lobby, the kit panel**: one line under the weight row for a kit in a whole set, "Set: Zubr UM-4
-  (Weight limit +3 kg, Slow from bullets -10%)", a set of no bonus its name alone
-  (`WeightIndicator`). The row's numbers have the bonus: the exe gives the kit's own floats, where
-  the server put it. Their tooltips name the set as a source of its own, taken out of the float's
-  row, which is the skill's (`KitItems.fromBlock`: without it the set's +3 kg read as Athlete's).
-  Held Alt, a weapon's card counts it with the kit and the skills, as it reads the same floats.
+The owner, 2026-12-07: "it should just show bonuses to the right of the helmet, that is it". No
+set name, no count of pieces, nothing on a piece's card, nothing for a kit short of a piece or in a
+set of no bonus.
+
+- **Lobby, the kit panel** (`KitSetBonus`, made by `LocalPlayerProfile.showWeight`): for a kit in a
+  whole set with a bonus, its lines in the room the cells leave right of the mask in the helmet's
+  row (between the mask's cell and the gloves' right side, 81 x 129 of the panel's 580 x 902): a line
+  a bonus as an item's card has it, the modifier icon at the card's size and the value in its
+  colour (`ModificatorListRenderer.colour`: green a gain, red a loss) side by side, the property's
+  name under them in the card's white, in the cells' font, wrapped to the room; a block taller than
+  the row (a long language) is narrowed to it. The lobby scales the whole panel with the screen
+  (by width under 1.85:1, else by height), so the room is the same at every resolution.
+- **Lobby, the totals**: the weight, speed and regeneration have the bonus (the exe gives the kit's
+  own floats, where the server put it). Their tooltips name it "Set bonus" (`st_srp_armour_set_bonus`),
+  a source of its own, taken out of the float's row, which is the skill's (`KitItems.fromBlock`:
+  without it the set's +3 kg read as Athlete's). Held Alt, a weapon's card counts it with the kit
+  and the skills, as it reads the same floats.
 - The lobby's sets are tables of the game data the movie ships with (`ArmourSets`, `Sets`,
   `SetBonusLines`: `armour_sets::lobby_armour_sets`, `srp-lobby-tables`, movie.json `derived`).
   `scripts/set-bonuses/check.sh` (tools/check `set-bonuses`) is its Ruffle check.
-- **Site** (`web-server` `kits::set_lines`, `stats/history.js`): under a player's Equipment tab's
-  doll, a line a set the kit wears pieces of, "Set: Zubr UM-4 4/5", and for a set with a bonus its
-  lines (grey short of a piece). The wiki's equipment page has a Sets table of every set
-  (`equipment::sets_html`): its name, its pieces (links to their rows) and its bonus, if any; made
-  of the game data at request time.
+- **Site** (`web-server` `kits::set_bonus`, `stats/history.js`): a player's Equipment tab's doll
+  has the same lines in the same place, for the same kits. The wiki's equipment page has a Sets
+  table of every set (`equipment::sets_html`): its name, its pieces (links to their rows) and its
+  bonus, if any; made of the game data at request time.

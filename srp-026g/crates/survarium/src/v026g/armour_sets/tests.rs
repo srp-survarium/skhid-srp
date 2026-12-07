@@ -372,7 +372,7 @@ fn equip_whole_set_puts_on_the_tables_pieces() {
     }
 }
 
-/// The lobby's other tables of the test data: every set with its name and pieces, a bonus's lines
+/// The lobby's other tables of the test data: every set with its pieces, a bonus's lines
 /// with what the cards print and what each adds, none for the sets of no bonus.
 #[test]
 fn the_lobbys_tables_are_the_sets() {
@@ -402,7 +402,7 @@ fn the_lobbys_tables_are_the_sets() {
     assert_eq!(
         sets,
         format!(
-            "set\tname\tpieces\nzubr_um4\tst_ren_torso_6_name\t{}\nkeeper\tst_edge_torso_5_name\t{keeper}\nozk_18kb\tst_ren_torso_5_name\t{ozk}\n",
+            "set\tpieces\nzubr_um4\t{}\nkeeper\t{keeper}\nozk_18kb\t{ozk}\n",
             ids(&ZUBR)
         )
     );

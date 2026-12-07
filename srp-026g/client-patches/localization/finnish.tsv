@@ -3861,8 +3861,7 @@ st_srp_ammo_scar_ap_desc	Panssarinläpäiseviä 7.62x51-patruunoita FN SCAR-H:ll
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_stats	Ammustilastot
-st_srp_armour_set	Setti: %1$s
-st_srp_armour_set_missing	Puuttuu: %1$s
+st_srp_armour_set_bonus	Settibonus
 st_srp_artefact_501_description	Artefaktin keräämiseen kuluva aika:
 st_srp_artefact_501_name	Nopeat kädet
 st_srp_artefact_502_description	Eristys anomalioita vastaan:

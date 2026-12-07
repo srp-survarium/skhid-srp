@@ -8,7 +8,7 @@ package survarium.player
    // regeneration (props 103 and 104). The totals are summed
    // from these lists. Each entry also has its item's category (items_dict's
    // item_category), for its row's group icon. A whole armour set's bonus is an entry of its own,
-   // named by the set (inBlock: the server sums it into the kit's own floats beside the skills,
+   // "Set bonus" (inBlock: the server sums it into the kit's own floats beside the skills,
    // so the totals take it out of the float's row: fromBlock).
    public final class KitItems
    {

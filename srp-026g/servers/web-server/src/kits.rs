@@ -5,14 +5,14 @@
 //! ([`wire::account_body`], what the game's `93` carries): each kit's name and
 //! level, its weapons with their modules and ammunition, its armour, its
 //! pockets, and each item's bonuses as the lobby's card colours them
-//! ([`modifiers::tone`]), and the armour sets it wears pieces of, each with
-//! its count and bonus ([`ArmourSets`]). Nothing else of the account: no inventory beyond the
+//! ([`modifiers::tone`]), and the bonus of the armour set it wears whole
+//! ([`ArmourSets`]). Nothing else of the account: no inventory beyond the
 //! kits, no money, no item ids.
 
 use serde_json::{Value, json};
 use session::v026g::account::{Account, Item};
 use session::v026g::{items_rules, matchmaking, wire};
-use survarium::v026g::armour_sets::{ArmourSet, ArmourSets, Bonus};
+use survarium::v026g::armour_sets::ArmourSets;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::{ItemDescr, Upgrade};
 use survarium::v026g::match_msgs::static_info::MatchItem;
@@ -211,8 +211,8 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
                 "name": Some(&kit.name).filter(|name| !name.is_empty()),
                 "level": matchmaking::kit_level(account, own),
                 "totals": totals(&profile_items, &slots, &kit.modifiers, lang),
-                // The totals have a whole set's bonus already: it is in the kit's modifiers.
-                "sets": set_lines(&worn, lang),
+                // The totals have it already: it is in the kit's modifiers.
+                "set_bonus": set_bonus(&worn, lang),
                 "weapons": weapons,
                 "armour": armour,
                 "pockets": pockets,
@@ -359,34 +359,17 @@ fn totals(items: &[MatchItem], slots: &[Option<(u16, u16)>], modifiers: &[f32; M
     rows
 }
 
-/// The armour sets a kit wears pieces of (`worn`: its items' `dict_id`s), in
-/// the order of its slots: each its name, its pieces worn of all and its
-/// bonus lines as on its pieces' cards (a built-in line's tone: a set rolls
-/// nothing), none for a set of no bonus.
-fn set_lines(worn: &[u16], lang: Lang) -> Vec<Value> {
-    let mut found: Vec<(&ArmourSet, Vec<u8>)> = Vec::new();
-    for (set, piece) in worn.iter().filter_map(|&dict_id| ArmourSets::shared().piece(dict_id)) {
-        match found.iter_mut().find(|(of, _)| of.key() == set.key()) {
-            Some((_, slots)) if !slots.contains(&piece.slot) => slots.push(piece.slot),
-            Some(_) => {}
-            None => found.push((set, vec![piece.slot])),
-        }
-    }
-    found
+/// The bonus lines of the armour set a kit wears whole (`worn`: its items'
+/// `dict_id`s) as on its pieces' cards (a built-in line's tone: a set rolls
+/// nothing); none for a kit in no whole set or in a set of no bonus.
+fn set_bonus(worn: &[u16], lang: Lang) -> Vec<Value> {
+    let Some((set, bonus)) = ArmourSets::shared().whole(worn.iter().copied()).and_then(|set| Some((set, set.bonus()?))) else {
+        return Vec::new();
+    };
+    let piece = set.pieces()[0].dict_id;
+    modifiers::shown(&bonus.modifications())
         .into_iter()
-        .map(|(set, slots)| {
-            let piece = set.pieces()[0].dict_id;
-            let bonuses: Vec<Value> = modifiers::shown(&set.bonus().map(Bonus::modifications).unwrap_or_default())
-                .into_iter()
-                .map(|(modification, property)| bonus(piece, Origin::BuiltIn, modification, property, lang))
-                .collect();
-            json!({
-                "name": modifiers::text(lang, set.name_key()),
-                "worn": slots.len(),
-                "pieces": set.pieces().len(),
-                "bonuses": bonuses,
-            })
-        })
+        .map(|(modification, property)| self::bonus(piece, Origin::BuiltIn, modification, property, lang))
         .collect()
 }
 
@@ -562,21 +545,24 @@ mod tests {
         assert!(quick_places(6, 1, false, |_| true).iter().all(|&(_, place)| matches!(place, Pocket(Some(_)))));
     }
 
-    /// A kit in a whole set (the test data's Zubr UM-4, `game_data::TEST_SETS`) has the set's line,
-    /// 5/5, its two bonus lines as an item's card prints them, and the bonus in its weight limit;
-    /// with its gloves off (they come with nothing), 4/5 and a lower limit. A piece of a set of no
-    /// bonus (the Keeper's helmet) has a line of its own, 1/6, with no bonus line.
+    /// A kit in a whole set (the test data's Zubr UM-4, `game_data::TEST_SETS`) has the set's two
+    /// bonus lines as an item's card prints them, and the bonus in its weight limit; with its gloves
+    /// off (they come with nothing), no line and a lower limit. A whole set of no bonus (the
+    /// Keeper's) has no line either.
     #[test]
-    fn a_kit_shows_its_sets_and_a_whole_sets_bonus() {
+    fn a_kit_in_a_whole_set_shows_its_bonus() {
         use session::v026g::account::KitSlot;
         use survarium::v026g::lobby::FULL_CONDITION;
         let dictionary = Dictionary::shared();
         let dict_id = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let wear = |account: &mut Account, names: &[(usize, &str)]| {
+            for &(slot, name) in names {
+                let item_id = account.add_item(dict_id(name), FULL_CONDITION);
+                account.kits[0].slots[slot] = Some(KitSlot { item_id, count: 1 });
+            }
+        };
         let mut account = Account::new("Alice");
-        for (slot, name) in [(0, "ren_helmet_6"), (2, "ren_torso_6"), (4, "ren_legs_6"), (5, "ren_gloves_6"), (6, "ren_boots_6")] {
-            let item_id = account.add_item(dict_id(name), FULL_CONDITION);
-            account.kits[0].slots[slot] = Some(KitSlot { item_id, count: 1 });
-        }
+        wear(&mut account, &[(0, "ren_helmet_6"), (2, "ren_torso_6"), (4, "ren_legs_6"), (5, "ren_gloves_6"), (6, "ren_boots_6")]);
         let kit = |account: &Account| kits(account, Lang::En)["kits"][0].clone();
         // The weight row's limit: "<carried> / <limit>".
         let limit = |kit: &Value| -> f32 {
@@ -586,11 +572,7 @@ mod tests {
         };
         let zubr = ArmourSets::shared().piece(dict_id("ren_torso_6")).unwrap().0;
         let whole = kit(&account);
-        assert_eq!(whole["sets"].as_array().unwrap().len(), 1);
-        let set = &whole["sets"][0];
-        assert_eq!(set["name"], modifiers::text(Lang::En, zubr.name_key()));
-        assert_eq!((set["worn"].as_u64(), set["pieces"].as_u64()), (Some(5), Some(5)));
-        let lines: Vec<(&str, &str)> = set["bonuses"]
+        let lines: Vec<(&str, &str)> = whole["set_bonus"]
             .as_array()
             .unwrap()
             .iter()
@@ -607,17 +589,11 @@ mod tests {
         assert!(modifiers::built_in(dict_id("ren_gloves_6")).is_empty());
         account.kits[0].slots[5] = None;
         let short = kit(&account);
-        assert_eq!((short["sets"][0]["worn"].as_u64(), short["sets"][0]["pieces"].as_u64()), (Some(4), Some(5)));
+        assert_eq!(short["set_bonus"], json!([]));
         assert!(limit(&whole) > limit(&short), "{} against {}", limit(&whole), limit(&short));
-        let item_id = account.add_item(dict_id("edge_helmet_5"), FULL_CONDITION);
-        account.kits[0].slots[0] = Some(KitSlot { item_id, count: 1 });
-        let mixed = kit(&account);
-        let keeper = ArmourSets::shared().piece(dict_id("edge_helmet_5")).unwrap().0;
-        let sets = mixed["sets"].as_array().unwrap();
-        assert_eq!(sets.len(), 2);
-        assert_eq!(sets[0]["name"], modifiers::text(Lang::En, keeper.name_key()));
-        assert_eq!((sets[0]["worn"].as_u64(), sets[0]["pieces"].as_u64()), (Some(1), Some(6)));
-        assert_eq!(sets[0]["bonuses"], json!([]));
-        assert_eq!(sets[1]["worn"].as_u64(), Some(3));
+        let keeper = ["edge_helmet_5", "edge_torso_5", "edge_back_5", "edge_legs_5", "edge_gloves_5", "edge_boots_5"];
+        wear(&mut account, &[0, 2, 3, 4, 5, 6].into_iter().zip(keeper).collect::<Vec<_>>());
+        assert!(ArmourSets::shared().whole(keeper.map(dict_id)).is_some_and(|set| set.bonus().is_none()));
+        assert_eq!(kit(&account)["set_bonus"], json!([]));
     }
 }

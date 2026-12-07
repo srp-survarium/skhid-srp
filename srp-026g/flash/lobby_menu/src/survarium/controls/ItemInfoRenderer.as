@@ -13,7 +13,6 @@ package survarium.controls
    import survarium.data.BonusOrder;
    import survarium.item.ItemFactory;
    import survarium.item.ModificationRolls;
-   import survarium.item.ArmourSet;
    import survarium.data.PropertiesDescriptor;
    import survarium.item.ItemDetailsView;
    import survarium.item.WeaponMovement;
@@ -127,8 +126,6 @@ package survarium.controls
       {
          if(_data == null) return "none";
          var rows:String = _details == null ? "none" : MainScene.isShift ? "expanded" : "compact";
-         // A set's piece lists the pieces the kit lacks with Shift (its card has no detail rows).
-         if(_details == null && MainScene.isShift && _data is ItemData && ArmourSet.of(uint(_data.dictId)) != null) rows = "set-expanded";
          return rows + (MainScene.isCtrl ? "-neutral" : "") + (MainScene.isAlt && MatchEffects.covers(_data) ? "-match" : "");
       }
 
@@ -271,15 +268,6 @@ package survarium.controls
          for each(entry in inBonusOrder(builtIn))
          {
             defaultModifiers.push(entry);
-         }
-         // A piece of an armour set: the set under the item's own lines (ArmourSet.cardRows).
-         var set:ArmourSet = ArmourSet.of(uint(_data.dictId));
-         if(set != null)
-         {
-            for each(entry in set.cardRows(ArmourSet.kitOf(_data),MainScene.isShift))
-            {
-               regularModifiers.push(entry);
-            }
          }
       }
 
