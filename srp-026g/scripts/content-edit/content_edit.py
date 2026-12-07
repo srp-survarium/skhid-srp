@@ -1540,7 +1540,8 @@ STATS = {
     'new-account': {'configs': 'gameplay/srp/new_account.options', 'match': set()},
     # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
     # of its own a new item comes with; `form`: the item this one is another form of (its name, the
-    # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item.
+    # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item (`true`, or
+    # the camouflage that is its look, given once).
     # srp reads them from the dictionary.
     'items': {
         'configs': DICTIONARY + '#items_dict[dict_id]',

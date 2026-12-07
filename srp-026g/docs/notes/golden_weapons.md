@@ -15,6 +15,10 @@
 > Kiparis zoom 1.2 (plain 1.1) and a first-view hide clip; Uzi top recoil 0.8-1.0, power 0.5 (plain
 > 1.0-1.2, 0.6); AK-74N aim time 0.35 (plain 0.3); Lancaster's third-view shot clip is its idle one.
 > The Legend has the plain silenced MP7's model and numbers. The other golden copies stay.
+>
+> **And the rest (the owner, 2026-12-06):** the 15 copies kept on 2026-12-04, paint twins of their
+> plain guns, are retired too, each with its look as the plain gun's own camouflage, given once to
+> an owner ([weapon-camo.md](weapon-camo.md), "Twins"). No golden weapon is left in the game.
 
 The owner's rules of 2026-10-21. Code: `survarium::v026g::golden`,
 `session::v026g::items_rules` (`craft`), `Account::add_item`; the

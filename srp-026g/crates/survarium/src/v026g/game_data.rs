@@ -869,15 +869,12 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     else {
         panic!("the dictionary has items_dict")
     };
-    let mut names = Vec::new();
+    let names: Vec<String> = entries
+        .iter()
+        .filter_map(|entry| entry.get("name").and_then(ConfigValue::as_str).map(str::to_owned))
+        .collect();
     for entry in entries {
         let id = entry.get("dict_id").and_then(ConfigValue::as_i32);
-        names.extend(
-            entry
-                .get("name")
-                .and_then(ConfigValue::as_str)
-                .map(str::to_owned),
-        );
         let (Some(row), ConfigValue::Named(keys)) = (id.and_then(|id| rows.get(&id)), entry) else {
             continue;
         };
@@ -892,8 +889,14 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
             let ids = ids.map(ConfigValue::Integer).collect();
             keys.push(("srp_start".into(), ConfigValue::Indexed(ids)));
         }
-        if row[retired] == "true" {
-            keys.push(("srp_retired".into(), ConfigValue::Boolean(true)));
+        // `true`, or the copy's look: a camouflage the test data may lack
+        // (a pack's), then retired as `true`.
+        match row[retired] {
+            "" => {}
+            look if names.iter().any(|name| name == look) => {
+                keys.push(("srp_retired".into(), ConfigValue::String(look.into())));
+            }
+            _ => keys.push(("srp_retired".into(), ConfigValue::Boolean(true))),
         }
     }
     files.insert(path.to_owned(), dictionary.to_bytes().expect("a config"));

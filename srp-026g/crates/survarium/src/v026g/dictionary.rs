@@ -40,9 +40,21 @@ pub struct Item {
     /// has no other.
     pub form_of: Option<u16>,
     /// What an owned one is made at an account's load, for a copy no longer
-    /// in the game (`srp_retired`): its plain item, [`Self::like`]. No shop,
-    /// bundle, drop or reward gives one, and the wiki lists none.
-    pub retired_for: Option<u16>,
+    /// in the game (`srp_retired`). No shop, bundle, drop or reward gives
+    /// one, and the wiki lists none.
+    pub retired_for: Option<Retired>,
+}
+
+/// [srp] A copy no longer in the game (`srp_retired`): what an owned one
+/// becomes at an account's load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Retired {
+    /// Its plain item ([`Item::like`]): an owned copy becomes it.
+    pub plain: u16,
+    /// The copy's look, a camouflage that is the plain item's own
+    /// ([`OwnCamouflages`]): `srp_retired` names it. Its owner gets it once,
+    /// on what became the plain item. `None` (`srp_retired` true): nothing.
+    pub look: Option<u16>,
 }
 
 /// [srp] The camouflages that are one weapon's own (`docs/notes/weapon-camo.md`,
@@ -276,11 +288,14 @@ impl Dictionary {
             };
             let like = name_at("srp_like");
             let form = name_at("srp_form").transpose()?;
+            // `true`, or the name of the camouflage that is the copy's look.
             let retired = match item.get("srp_retired") {
-                None => false,
-                Some(value) => value
-                    .as_bool()
-                    .ok_or_else(|| ConfigError("`srp_retired` is not a boolean".into()))?,
+                None => None,
+                Some(ConfigValue::Boolean(true)) => Some(None),
+                Some(ConfigValue::String(look)) => Some(Some(look.clone())),
+                Some(_) => {
+                    return Err(ConfigError("`srp_retired` is neither true nor a name".into()));
+                }
             };
             let start = item.get("srp_start").map_or(Ok(Vec::new()), |ids| {
                 let ConfigValue::Indexed(ids) = ids else {
@@ -333,14 +348,31 @@ impl Dictionary {
             .iter()
             .map(|(item, (like, _, _))| like.as_deref().map(|name| plain(item, name)).transpose())
             .collect::<Result<Vec<_>, _>>()?;
-        // A retired copy is made its plain item: one with no `srp_like` has none.
+        // A retired copy is made its plain item: one with no `srp_like` has
+        // none. Its look names a camouflage (whose pair with the plain item
+        // is checked once the pairs are read, below).
+        let look = |item: &Item, name: &str| {
+            let mut named = entries.iter().filter(|(other, _)| other.name == name);
+            match (named.next(), named.next()) {
+                (Some((camouflage, _)), None) if camouflage.category == CAMOUFLAGE_CATEGORY => {
+                    Ok(camouflage.dict_id)
+                }
+                _ => Err(ConfigError(format!(
+                    "item {} `{}`: srp_retired `{name}` is not one camouflage",
+                    item.dict_id, item.name
+                ))),
+            }
+        };
         let retired_for = entries
             .iter()
             .zip(&likes)
             .map(|((item, (_, _, retired)), like)| match (retired, like) {
-                (false, _) => Ok(None),
-                (true, Some(plain)) => Ok(Some(*plain)),
-                (true, None) => Err(ConfigError(format!(
+                (None, _) => Ok(None),
+                (Some(named), Some(plain)) => Ok(Some(Retired {
+                    plain: *plain,
+                    look: named.as_deref().map(|name| look(item, name)).transpose()?,
+                })),
+                (Some(_), None) => Err(ConfigError(format!(
                     "item {} `{}`: srp_retired without srp_like: nothing to make an owned one",
                     item.dict_id, item.name
                 ))),
@@ -389,6 +421,18 @@ impl Dictionary {
             .partition(|&(first, second)| known(first) && known(second));
         compatibility.sort_unstable();
         let own_camouflages = OwnCamouflages::derive(&items, &compatibility);
+        // A retired copy's look is its plain item's own camouflage: the one
+        // thing it may be put on.
+        for item in &items {
+            if let Some(Retired { plain, look: Some(look) }) = item.retired_for
+                && !own_camouflages.weapons(look).any(|weapon| weapon == plain)
+            {
+                return Err(ConfigError(format!(
+                    "item {} `{}`: srp_retired names camouflage {look}, which is not item {plain}'s own",
+                    item.dict_id, item.name
+                )));
+            }
+        }
 
         let mut categories = rows(&root, "categories_dict", |category| {
             Ok(Category {

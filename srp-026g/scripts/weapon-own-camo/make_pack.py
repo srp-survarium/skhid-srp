@@ -33,8 +33,8 @@ from the plain gun's texture). ../content-edit/weapon-own-camo-1.json, written b
 with its weapon in items_compatibility: the pair is what makes it that weapon's own, for srp
 (survarium::v026g::dictionary::OwnCamouflages) and for the lobby (UpgradeWindow.ownCamouflages).
 
-A body must take its weapon's fits as they are (the record's fits_like): srp accepts a fit by the
-weapon, the game resolves it by the body's record.
+A body must take its weapon's fits as they are (the record's fits_like, the weapon's own): srp accepts
+a fit by the weapon, the game resolves it by the body's record.
 """
 import argparse
 import csv
@@ -53,7 +53,7 @@ import content_edit as ce  # noqa: E402
 import renderer  # noqa: E402
 
 PACK_ID = 'weapon-own-camo'
-VERSION = '4'
+VERSION = '5'
 # The ids are the camouflage atlas's after its own (2800..3259 are its to grow into): the icon's
 # cell follows from the id by the atlas's rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800
@@ -228,7 +228,8 @@ def main():
         if paints.get(row['name']) != [row['id'], row['body']]:
             sys.exit(f'{row["name"]}: the table\'s record is {paints.get(row["name"])}, not [{row["id"]}, {row["body"]}]')
         weapon, body = record['guns'][donor_of[row['weapon']]], record['guns'][row['body']]
-        if body['fits_like'] != donor_of[row['weapon']]:
+        # The NeoStead 2000 takes the fits of its premium copy, 0.69d0's base gun: the body's.
+        if body['fits_like'] != weapon['fits_like']:
             sys.exit(f'{row["name"]}: {row["body"]} takes the fits of {body["fits_like"]}, not of {row["weapon"]}')
         config = CONFIGS + row['name'] + '.options'
         data = item_config(template, row, body['model'], row['id'])

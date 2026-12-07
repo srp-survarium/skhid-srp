@@ -2191,3 +2191,24 @@ fn a_weapons_camouflage_named_by_its_kit_comes_off_by_its_dict_id() {
     assert_eq!(detach_upgrade(&mut account, rifle, worn), Ok(Detached::Off));
     assert_eq!(account.item(rifle).unwrap().upgrades, [scoped]);
 }
+
+/// A retired copy's look (the owner, 2026-12-06) is given once to an
+/// account, however many copies it had: the two made plain share one, which
+/// stays in the inventory when the gun takes no camouflage (the test data's
+/// guns take none); a second run changes nothing.
+#[test]
+fn a_retired_copys_look_is_given_once() {
+    let mut dictionary = Dictionary::shared().clone();
+    let (copy, plain, look) = (dict("sr3m_premium"), dict("sr3m"), dict("camo_city"));
+    let entry = dictionary.items.iter_mut().find(|item| item.dict_id == copy).unwrap();
+    entry.retired_for = Some(survarium::v026g::dictionary::Retired { plain, look: Some(look) });
+    let mut account = Account::new("Alice");
+    let guns = [account.add_item(copy, FULL_CONDITION), account.add_item(copy, FULL_CONDITION)];
+    let done = retired_items_to_plain_with(&mut account, &dictionary);
+    assert_eq!(done.made.iter().map(|made| made.item_id).collect::<Vec<_>>(), guns);
+    let [given] = &done.looks[..] else { panic!("one look: {:?}", done.looks) };
+    assert_eq!((given.dict_id, given.owned, given.worn_by.as_slice()), (look, false, &[][..]));
+    assert_eq!(account.inventory.iter().filter(|item| item.dict_id == look).count(), 1);
+    assert!(account.inventory.iter().all(|item| item.dict_id != copy));
+    assert_eq!(retired_items_to_plain_with(&mut account, &dictionary), Retirement::default());
+}

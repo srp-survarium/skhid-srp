@@ -145,6 +145,41 @@ generic ones are shown)".
   while ours leave it at its bind place. The porter seats such a part from the live bone since #3333
   (weapon-modules@22, resource-porter fix/remodel-bone-rebind); the 80 paints' bodies of @23 are
   built with it (the Vityaz's paints' magazines in the well, the shotguns' loose shells on their bone).
+## Twins: a premium copy becomes its plain gun
+
+The owner, 2026-12-06 ("part B", his go on the proposal): a kept premium copy that differs from its
+plain gun only by its paint is the plain gun, and its look is that gun's own camouflage.
+
+- **Which.** The 15 copies #3176 kept (violet): AK-12M1, VSK-94 Guardian, SR-3M (premium), UZI
+  "Shadow", Remington 700 "Executioner", Vepr Wanderer, SKS "Arrow Head", AKS-74U Corsair, AKM
+  "Avenger", Vepr-12 Molot, NeoStead 2000 M2, SKS-MF, MP-27M "Thunderbolt", Saiga-12S, AKM '65. Not
+  the VSSK and the SV-1367 Dusk: other built-in bonuses, no paint twins. With the six of 2026-12-04 and
+  the MP7A1 "Legend", no golden weapon is left in the game.
+- **The owned ones.** `items.tsv`'s `retired` names the look (`srp_retired` = the camouflage's name,
+  `dictionary::Retired`); at srp's start each owned copy is made its plain item as on 2026-12-04
+  (`items_rules::retired_items_to_plain`: its id, modifications, the +10 % silver one among them,
+  upgrades, reroll, kit places), and an account that had one gets the look once: its own one, else a
+  new one, put in the camouflage slot of every copy made plain whose slot was empty, else left in the
+  inventory. One camouflage on several guns, as any. Dry run: `cargo run -p session --example
+  retired-items -- <srp.db> <server-game-data.db>`.
+- **Their stats.** The plain gun's: the Vepr-12 Molot's weight 3.5 and spread 0.8 (plain 3.2, 1.0)
+  and the Saiga-12S's weight 3.8 (plain 3.6) go.
+- **The shop.** The copies are sold no more. The SR-3M and the NeoStead 2000, sold only as their
+  copies, are sold in their place, by seller 0 at no rank, at the copies' price (250,000 and 50,000;
+  were 120,000 and 2,500, not sold).
+- **The looks.** 15 camouflages (3346-3360, `camo_own_<copy>`), made as the paints above: the body is
+  the copy's own (a gun of the table already, so no new mesh), the record keyed by the camouflage
+  (weapon-modules@24). They drop and cost as the others. Five bodies have parts of their own, not the
+  plain gun's (AK-12M1 and AKS-74U Corsair: a camouflaged magazine, the AKS-74U's handguard too;
+  AKM "Avenger": a magazine and a pistol grip; Vepr Wanderer: a handguard and a pistol grip; VSK-94
+  Guardian: its suppressor): those the paints of `held.tsv` were held for, shipped here because
+  their owners have them today. Names: the copies' own, the SR-3M's "Pixel" (its copy had the plain
+  name).
+- **Kept.** The copies' dictionary entries, configs, bodies and table records, for old replays and
+  worlds; match history keeps their ids. No match computes anything new.
+- **Not given:** the looks of the six copies retired on 2026-12-04 (it would need a database from
+  before that release).
+
 ## Decals on shared material pixels
 
 Several distant faces of a weapon can use the same metal texture pixels. On the AK-12 this duplicated the Snufkin decal even with camouflage unequipped. The dual-UV content pack and client patch give each face its own place in a decal bake. The original material coordinates still determine the camouflage's mask and the relief; the pattern itself is projected from the model since @8. The local AK-12 comparison and pack generator are in [Weapon decal coordinates](../../scripts/weapon-decal-uv/README.md).
