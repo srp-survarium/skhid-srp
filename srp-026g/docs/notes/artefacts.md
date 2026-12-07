@@ -242,9 +242,8 @@ should mix them just as retail does")
   every game wears the copy alike. (Until patch 229 the mark was on player modifier 37,
   `use_artefact`, which no 0.26g code reads; 37 is unused again.)
 - The card: "Artifact wear per activation -50%" (property 178, made like 108: a percentage, lower
-  is better; `st_srp_artefact_wear` in the twelve languages), icon 28. It uses the 0.26g artefact silhouette from modifier cell 13,
-  with a segmented power bar beneath it. Like the backpedal icon, it uses the stock glyph's
-  alpha mask in white. The bar represents power retained across uses.
+  is better; `st_srp_artefact_wear` in the twelve languages), icon 28: modifier cell 13's own glyph (the stock "Collection time" hand) with a segmented
+  power bar beneath it, in the stock icons' look. The bar represents power retained across uses.
 - The quick slot: phase 6 (90 %) of `set_quick_slot_activity` in place of 5 (80 %); the hud
   computes the percent from the count at the phase's rate (`100% → 90%`).
 - The worn glow: the nearest by 8-bit intensity of the 23 pooled glows (artefact-glow@17 has
@@ -315,7 +314,8 @@ should mix them just as retail does")
 - The card: "Artifact power restored per 15 s +1%" (property 190, made like movement speed's 105: a
   percentage, higher is better, its text "0.01" the modifier's; `st_srp_artefact_restore` in the
   twelve languages), icon 44 of the modifiers atlas
-  (`cells/artefact_restore.png`: the wear icon's artefact and bar, the empty segment an up arrow).
+  (`cells/artefact_restore.png`, in the stock icons' grey look: cell 4's artefact, the ring and core of
+  "Artifact container", inside a circular arrow).
 - Bots: no bot logic reads artefact power or wear (`servers/match-server/src/v026g/bots`); a bot
   test that took the Pilgrim for a regeneration carrier takes bm_back_8.
 - Checked: `check_artefact_skills_026g.py` `check_restore` (Unicorn, the built exe: the modifier
