@@ -233,10 +233,15 @@ package
                   inventory.setupInventoryData([{id:OWNED_RIFLE,dictId:RIFLE,faction_id:0,condition_or_stack:10000,modifiers:[],rarity_level:0,repair_time:0,reroll_time:0,is_attached_to:0}]);
                   break;
                case 1:
-                  // the inventory row's card: the size to match
-                  var r:* = row();
+                  // the inventory row's card (built once the pointer rests: LobbyMenu.CARD_REST): the size to match
                   var List:Class = C("scaleform.clik.events.ListEvent");
+                  var r:* = row();
                   inventory.itemsTileList.dispatchEvent(new List(List.ITEM_ROLL_OVER,false,true,r.index,-1,-1,r,r.data));
+                  wait = 40;
+                  break;
+               case 2:
+                  r = row();
+                  List = C("scaleform.clik.events.ListEvent");
                   var rowCard:Rectangle = shown();
                   expect("the inventory row's card",rowCard != null,size(rowCard));
                   rowCardWidth = rowCard != null ? rowCard.width : 0;
@@ -248,10 +253,10 @@ package
                   window.x = 1000;
                   window.y = 300;
                   break;
-               case 2:
+               case 3:
                   picture(MouseEvent.ROLL_OVER);
                   break;
-               case 3:
+               case 4:
                   var card:Rectangle = shown();
                   expect("the window's card is the inventory's",card != null,size(card));
                   expect("at the inventory row's card's width",card != null && Math.abs(card.width - rowCardWidth) < 1,(card != null ? Math.round(card.width) : 0) + " (the row's " + Math.round(rowCardWidth) + ")");
@@ -265,7 +270,7 @@ package
                   window.x = 20;
                   picture(MouseEvent.ROLL_OVER);
                   break;
-               case 4:
+               case 5:
                   var right:Rectangle = shown();
                   var frameLeft:Rectangle = DisplayObject(window.background).getBounds(stage);
                   expect("no room on the left: right of the window",right != null && right.left >= frameLeft.right - 1 && onScreen(right),size(right) + " | window " + size(frameLeft));
@@ -275,19 +280,19 @@ package
                   window.y = 1100;
                   picture(MouseEvent.ROLL_OVER);
                   break;
-               case 5:
+               case 6:
                   expect("the window low: the card on the screen",onScreen(shown()),size(shown()));
                   // the card past the stage's bottom and its RESIZE, as Shift or Alt change its rows
                   // (ItemInfoRenderer.detailsFrame)
                   lobby.itemHintRenderer.y = 900;
                   lobby.itemHintRenderer.dispatchEvent(new Event(Event.RESIZE));
                   break;
-               case 6:
+               case 7:
                   expect("grown: the card on the screen",onScreen(shown()),size(shown()));
                   // closed under the pointer (Enter, Esc)
                   window.parent.removeChild(window);
                   break;
-               case 7:
+               case 8:
                   expect("the window closed: no card",shown() == null,size(shown()));
                   // an item tip (another player's gear: ToolTip with SrvItemHintRednerer)
                   var tip:* = new (C("SrvItemHintRednerer"))();
@@ -298,7 +303,7 @@ package
                   expect("an item tip at the lobby's scale",Math.abs(drawn - lobbyScale) < 0.01 && Math.abs(drawn - SCALE) < 0.01,drawn.toFixed(3) + " (the cards' " + lobbyScale.toFixed(3) + ")");
                   lobby.tipContainer.removeChild(tip);
                   break;
-               case 8:
+               case 9:
                   // A reroll that offers two (the owner, 2026-12-04: an item that holds all three
                   // of its types has two left with three grades a type; the exe gives the window
                   // the ids that are not -1, 0x29F680): the window opened again, the item's three
@@ -309,7 +314,7 @@ package
                   window.x = 1000;
                   window.y = 300;
                   break;
-               case 9:
+               case 10:
                   domain.getDefinition("survarium.controls.PlayerInfo").genericMoney = 1000;
                   new (C("survarium.data.PropertiesDescriptor"))("properties").setPropertiesDictionary(
                      [{prop_id:1,prop_name:"Damage",modifier_type:1,direction:1}]);
@@ -341,7 +346,7 @@ package
                   expect("reroll sends the selected modifier ID",recorded.reroll_item_modifier[1] === uint(0x80000000 | 2002),String(recorded.reroll_item_modifier[1]));
                   wait = 40;
                   break;
-               case 10:
+               case 11:
                   expect("Change keeps Possible modifiers in place",possibleOrigin().equals(panelOrigin),possibleOrigin() + " from " + panelOrigin);
                   var offers:* = window.modifiersList2;
                   var rows:DisplayObjectContainer = offers.container;
@@ -360,7 +365,7 @@ package
                   trace("MODCARD shot two");
                   wait = 600;
                   break;
-               case 11:
+               case 12:
                   window.modifiersList2.selectedIndex = 1;
                   expect("the second picked: Choose on",window.btnAccept.enabled,String(window.btnAccept.enabled));
                   var External:Object = domain.getDefinition("HarnessExternal");

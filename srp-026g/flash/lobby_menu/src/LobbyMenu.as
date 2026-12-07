@@ -1458,13 +1458,39 @@ package
          return this.craftWindow != null && this.craftWindow.parent != null;
       }
 
+      // How long the pointer rests on a list row before its card is built and fades in.
+      private static const CARD_REST:Number = 0.3;
+
+      // The list row's card waiting for the pointer to rest (null: none waits).
+      private var _cardRest:TweenLite;
+
+      // A list row pointed at: its card once the pointer rests there (buildItemHint; hideItemHint,
+      // the row left, drops it). The card and the one it is compared with take the movie ~40 ms
+      // to build, so built at each row entered, a sweep over the list dropped every frame it
+      // crossed a row; the card was invisible until CARD_REST anyway.
       private function showItemHint(e:ListEvent) : void
       {
-         var secondData:Object;
+         this.dropCardRest();
          if(!e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
          {
             return;
          }
+         this._cardRest = TweenLite.delayedCall(CARD_REST,this.buildItemHint,[e]);
+      }
+
+      private function dropCardRest() : void
+      {
+         if(this._cardRest != null)
+         {
+            this._cardRest.kill();
+            this._cardRest = null;
+         }
+      }
+
+      private function buildItemHint(e:ListEvent) : void
+      {
+         this._cardRest = null;
+         var secondData:Object;
          trace("showItemHint::",e.itemData,e.target,e.currentTarget);
          this.itemHintRenderer.mouseEnabled = this.itemHintRenderer.mouseChildren = false;
          this.itemHintRendererSec.mouseEnabled = this.itemHintRendererSec.mouseChildren = false;
@@ -1527,22 +1553,15 @@ package
          }
          this.itemHintRenderer.data = e.itemData;
          this.itemHintRenderer.alignComparisonHeader(secondData != null ? this.itemHintRendererSec : null);
-         var delay:Number = 0.3;
          var length:Number = 0.2;
          this.itemHintRenderer.alpha = 0;
          TweenLite.killTweensOf(this.itemHintRenderer);
-         TweenLite.to(this.itemHintRenderer,length,{
-            delay:delay,
-            alpha:1
-         });
+         TweenLite.to(this.itemHintRenderer,length,{alpha:1});
          if((this.itemHintRendererSec.parent))
          {
             this.itemHintRendererSec.alpha = 0;
             TweenLite.killTweensOf(this.itemHintRendererSec);
-            TweenLite.to(this.itemHintRendererSec,length,{
-               delay:delay,
-               alpha:1
-            });
+            TweenLite.to(this.itemHintRendererSec,length,{alpha:1});
          }
       }
       
@@ -1639,6 +1658,7 @@ package
       
       private function hideItemHint(e:Event) : void
       {
+         this.dropCardRest();
          if((this._pdTarget))
          {
             this._pdTarget.removeEventListener(Event.RENDER,this.onHintTargetRender);
