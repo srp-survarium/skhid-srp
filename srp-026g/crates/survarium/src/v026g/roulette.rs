@@ -887,8 +887,8 @@ impl Pool {
         &self.bands[band as usize]
     }
 
-    /// `band`'s pool with every band's armour of `levels` in its place (Arms Race's kit of levels
-    /// 5 to 10, across the bands' bounds).
+    /// `band`'s pool with every band's armour of `levels` in its place (Arms Race's kit,
+    /// `arms_race::ARMOUR`, and Pistols' pair, `pistols::ARMOUR`, across the bands' bounds).
     pub(super) fn with_armour(&self, band: Band, levels: std::ops::RangeInclusive<u8>) -> BandPool {
         let mut pool = self.band(band).clone();
         pool.armour = std::array::from_fn(|slot| {
