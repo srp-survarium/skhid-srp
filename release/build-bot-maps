@@ -117,8 +117,13 @@
 # at a time, the largest map files first, their job threads sharing
 # SRP_BUILD_MAPS_THREADS places (unset: the threads the process may run on).
 # The files are the same, byte for byte; each map's seconds are longer, as it
-# shares the machine. A build keeps a map's world and results in memory: count
-# about 1 GB a map at a time (the largest measured: 0.7 GB).
+# shares the machine (up to n times: set SRP_BUILD_MAPS_LIMIT_S, a map's own
+# limit, with n over 1; this script warns when it is unset). A build keeps a
+# map's world and results in memory: 3 maps at a time peaked at 1.9-2.0 GB on
+# 4 threads (about 0.7 GB a map). Every worker thread keeps caches of its own
+# and a build starts as many workers as SRP_BUILD_MAPS_THREADS, so a map's
+# memory grows with the thread count: before picking n on a host, build with
+# the thread count it will use and read the peak (/usr/bin/time -v).
 #
 # <bot-data folder> defaults to $SKHID_BOT_DATA (release.env). Commit
 # release/bot-data.tsv afterwards. On the host the old built files stay beside
@@ -209,6 +214,9 @@ say "the grids' job memo: $memo_mode ($memo_why) in $memo_dir, $(du -sh "$memo_d
 
 new=$(mktemp -d "$maps/built.new.XXXXXX")
 chmod 755 "$new"
+if [[ ${SRP_BUILD_MAPS_JOBS:-1} =~ ^[0-9]+$ ]] && (( ${SRP_BUILD_MAPS_JOBS:-1} > 1 )) && [[ -z ${SRP_BUILD_MAPS_LIMIT_S:-} ]]; then
+    say "WARNING: SRP_BUILD_MAPS_JOBS=$SRP_BUILD_MAPS_JOBS with SRP_BUILD_MAPS_LIMIT_S unset: a map's wall time stretches up to $SRP_BUILD_MAPS_JOBS times, its limit stays 3 h; set SRP_BUILD_MAPS_LIMIT_S (seconds) if a map may need longer"
+fi
 say "building ${#projects[@]} maps into $new (a full build: hours, each map up to SRP_BUILD_MAPS_LIMIT_S, default 3 h) ..."
 SRP_GRID_MEMO=$memo_mode SRP_GRID_MEMO_DIR=$memo_dir SRP_GAME_DATA=$data "$bin" "$maps" "$new" "${projects[@]}" ||
     die "srp-build-maps failed: nothing changed ($new is left for a look)"

@@ -467,8 +467,15 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
 - **Several maps at a time:** `SRP_BUILD_MAPS_JOBS=<n>` (unset or 1: one map
   after another) builds `n` maps at a time, the largest map files first, their
   job threads sharing `SRP_BUILD_MAPS_THREADS` places (unset: the threads the
-  process may run on). The files are the same, byte for byte; count about 1 GB
-  of memory a map at a time.
+  process may run on). The files are the same, byte for byte. Memory: 3 maps at
+  a time peaked at 1.9-2.0 GB on 4 threads (about 0.7 GB a map). That figure is
+  for 4 threads: every worker thread keeps caches of its own, and a build
+  starts as many workers as `SRP_BUILD_MAPS_THREADS`, so a map's memory grows
+  with the thread count. Before picking `n` on a host, build with the thread
+  count it will use and read the peak (`/usr/bin/time -v`, "Maximum resident
+  set size"). Time limit: a map's wall time stretches up to `n` times while
+  `SRP_BUILD_MAPS_LIMIT_S` stays one map's limit (default 3 h): set it with
+  `n` over 1 (`release/build-bot-maps` warns when it is unset).
 - **Verify:** the read-back of every built file by a second store stays (step
   3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
   that misses an input): build again with `SRP_GRID_MEMO=off` and report it.
