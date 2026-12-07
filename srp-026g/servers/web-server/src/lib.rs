@@ -4,7 +4,7 @@
 //! - `/exchange` (`GET`) says that there is no gold: everything is bought
 //!   with silver. The SHOP button of the launchers already in players' hands
 //!   opens it ([`v026g::no_gold`]). Nothing is exchanged on the page.
-//! - `/launcher/â¦` and `/api/client-files` are for the patched game launcher
+//! - `/launcher/…` and `/api/client-files` are for the patched game launcher
 //!   and its updater ([`launcher`]): the page it shows in its window, and
 //!   which archive `/download` hands out now.
 //! - `/torrent` and `/Skhid-get.bat`: the download file's torrent and the
@@ -218,17 +218,17 @@ impl Lang {
     fn native(self) -> &'static str {
         match self {
             Self::En => "English",
-            Self::Uk => "Ð£ÐºÑÐ°ÑÐ½ÑÑÐºÐ°",
-            Self::Ru => "Ð ÑÑÑÐºÐ¸Ð¹",
+            Self::Uk => "Українська",
+            Self::Ru => "Русский",
             Self::De => "Deutsch",
             Self::Pl => "Polski",
             Self::Sr => "Srpski",
-            Self::Cs => "ÄeÅ¡tina",
+            Self::Cs => "Čeština",
             Self::Hu => "Magyar",
             Self::Fi => "Suomi",
-            Self::Be => "ÐÐµÐ»Ð°ÑÑÑÐºÐ°Ñ",
+            Self::Be => "Беларуская",
             Self::Hr => "Hrvatski",
-            Self::Pt => "PortuguÃªs",
+            Self::Pt => "Português",
         }
     }
 
@@ -457,7 +457,7 @@ fn replay_file(replays: &Replays, match_id: u32) -> Option<PathBuf> {
 /// method is `GET` or `HEAD`, the token 32 hex digits, the address parsed.)
 fn replay_log_line(request: &Request, match_id: u32, token: &str) -> String {
     format!(
-        "Replays: {} of match {match_id:#x} for {} (token {}â¦, range {:?})",
+        "Replays: {} of match {match_id:#x} for {} (token {}…, range {:?})",
         request.method,
         request
             .client
@@ -923,7 +923,7 @@ impl Web {
         let match_id = download.match_id;
         let Some(file) = replay_file(replays, match_id) else {
             log::warn!(
-                "Replays: token {}â¦ names match {match_id:#x}, whose replay is not there",
+                "Replays: token {}… names match {match_id:#x}, whose replay is not there",
                 session::v026g::replays::token_tag(token)
             );
             let _ = stream.write_all(REPLAY_NOT_FOUND);
@@ -1684,9 +1684,9 @@ fn other_server_link(lang: Lang, version: &str, url: Option<&str>) -> String {
 /// The page's title: a test server says so (`SRP_TEST_SERVER`).
 fn page_title(lang: Lang, version: &str, test: bool) -> String {
     if test {
-        lang.tf("Skhid Â· Survarium {version} TEST server", &[("version", &version)])
+        lang.tf("Skhid · Survarium {version} TEST server", &[("version", &version)])
     } else {
-        lang.tf("Skhid Â· Survarium {version} community server", &[("version", &version)])
+        lang.tf("Skhid · Survarium {version} community server", &[("version", &version)])
     }
 }
 
@@ -1876,7 +1876,7 @@ fn site_header(
     let home_link = tab("/", &lang.t("Home"));
     let wiki_link = tab(wiki::PATH, &lang.t("Wiki")) + &tab(history::PATH, &lang.t("Stats"));
     let header = format!(
-        "<header><a class=brand href=\"/?lang={code}\">Ð¡Ð¥ÐÐ</a>{badge}\
+        "<header><a class=brand href=\"/?lang={code}\">СХІД</a>{badge}\
          <span class=tag>{}</span>\
          <nav>{home_link}{wiki_link}{other_link}</nav> {languages}</header>",
         page_tag(lang, test),
@@ -1975,19 +1975,19 @@ footer{max-width:46rem;margin:2rem auto;padding:1rem 16px;border-top:1px solid v
 fn faq(lang: Lang) -> String {
     let cases = [
         (
-            lang.t("âGame files removed by antivirus: â¦â"),
+            lang.t("“Game files removed by antivirus: …”"),
             lang.t("Run <code>Skhid-defender-setup.cmd</code>."),
         ),
         (
-            lang.t("âDownload failed: â¦â"),
+            lang.t("“Download failed: …”"),
             lang.t("Start <code>Skhid.bat</code> again. Still failing? Run <code>Skhid-without-updater.bat</code>: it downloads the game and its updates without the launcher, then starts it."),
         ),
         (
-            lang.t("âNo connection: â¦â"),
+            lang.t("“No connection: …”"),
             lang.t("Run <code>Skhid-network-setup.cmd</code>."),
         ),
         (
-            lang.t("âBlocked on this network: â¦â"),
+            lang.t("“Blocked on this network: …”"),
             lang.t("Your provider blocks our server. The launcher has already switched to our relay, a way around the block (<b>Relay: auto</b>, bottom left). Just press <b>Retry</b>."),
         ),
         (
@@ -2129,7 +2129,7 @@ fn home(lang: Lang, stats: Stats) -> String {
     format!(
         "<section class=card><h1>{}</h1><p>{}</p><p>{}</p><p class=note><b>{}</b> {}</p>{stats}</section> <section class=card><h2>{}</h2><ol> {original}<li>{}<div class=dl>{download}{hash}{bootstrap}</div></li> <li>{start}</li> <li>{}</li></ol></section>{faq}",
         lang.t("Skhid"),
-        lang.tf("Skhid (Ukrainian for âeastâ) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.", &[("version", &"0.26g")]),
+        lang.tf("Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.", &[("version", &"0.26g")]),
         lang.t("Project Discord: <a href=\"https://discord.gg/pxywZfaxRQ\">discord.gg/pxywZfaxRQ</a>"),
         lang.t("Early test server."),
         lang.t("It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this."),
@@ -2241,7 +2241,7 @@ fn admin_extras_026g(
         tab("item", lang.t("Give item")),
         tab("items", lang.t("Take items")),
         tab("text", lang.t("Text")),
-        tab("bots", lang.tr("Bots", "ÐÐ¾ÑÐ¸")),
+        tab("bots", lang.tr("Bots", "Боти")),
         tab("mute", lang.t("Mute chat")),
         tab("rename", lang.t("Rename")),
         tab("new", lang.t("New account")),
@@ -3008,14 +3008,14 @@ mod tests {
         // The header offers every other language, each by its own name.
         let (header, _) = site_header(Lang::Pl, false, None, "/");
         assert!(header.contains("<summary>Polski</summary>"));
-        assert!(header.contains("<a href=\"?lang=ru\" lang=ru hreflang=ru>Ð ÑÑÑÐºÐ¸Ð¹</a>"));
+        assert!(header.contains("<a href=\"?lang=ru\" lang=ru hreflang=ru>Русский</a>"));
         assert!(!header.contains("hreflang=pl"));
     }
 
     #[test]
     fn a_test_server_says_so_on_every_page() {
         let plain = page_as(Lang::En, Form::None26, "", false, None).body;
-        assert!(plain.contains("<title>Skhid Â· Survarium 0.26g community server</title>"));
+        assert!(plain.contains("<title>Skhid · Survarium 0.26g community server</title>"));
         assert!(!plain.contains("class=badge>"));
         assert!(!plain.contains("Test server."));
 
@@ -3036,9 +3036,9 @@ mod tests {
             assert!(!test.contains(">Survarium 0.26g</a>"));
         }
         let uk = page_as(Lang::Uk, Form::None26, "", true, None).body;
-        assert!(uk.contains("<span class=badge>Ð¢ÐÐ¡Ð¢</span>"));
-        assert!(uk.contains("<b>Ð¢ÐµÑÑÐ¾Ð²Ð¸Ð¹ ÑÐµÑÐ²ÐµÑ.</b>"));
-        assert!(!uk.contains("Ð¡ÐµÑÐ²ÐµÑ Ð´Ð»Ñ Ð³ÑÐ°Ð²ÑÑÐ²:"));
+        assert!(uk.contains("<span class=badge>ТЕСТ</span>"));
+        assert!(uk.contains("<b>Тестовий сервер.</b>"));
+        assert!(!uk.contains("Сервер для гравців:"));
         // A server that is not one links the other version as before.
         let live = page_as(Lang::En, Form::None26, "", false, url).body;
         assert!(live.contains(" <a href=\"https://skhid.link/?lang=en\">Survarium 0.21d</a>"));
