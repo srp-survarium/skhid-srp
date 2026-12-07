@@ -4,9 +4,9 @@
 //! weapons' second sights (`survarium::v026g::weapon_modules::lobby_second_sights`:
 //! `SecondSights.tsv`), the body's regeneration (`survarium::v026g::damage::lobby_regeneration`:
 //! `Regeneration.tsv`) and the armour sets (`survarium::v026g::armour_sets::lobby_armour_sets`:
-//! `ArmourSets.tsv`), of the game's files as the players' game mounts the archives given (the patches
-//! in ascending n), with the files of `--dir` (`<dir>/gameplay/...`, `<dir>/localization/...`:
-//! what a content build makes) over them. The lobby's build takes them
+//! `ArmourSets.tsv`, `Sets.tsv`, `SetBonusLines.tsv`), of the game's files as the players' game
+//! mounts the archives given (the patches in ascending n), with the files of `--dir`
+//! (`<dir>/gameplay/...`, `<dir>/localization/...`: what a content build makes) over them. The lobby's build takes them
 //! (`flash/lobby_menu/movie.json`, `derived`; `release/build-content`, `tools/test-patch`). Exit
 //! status 1 with the reason when the files do not read.
 
@@ -61,7 +61,7 @@ fn main() {
     let sights = lobby_second_sights(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let regeneration = lobby_regeneration(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let sets = lobby_armour_sets(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
-    let tables = rolls.into_iter().chain([sights, regeneration, sets]);
+    let tables = rolls.into_iter().chain([sights, regeneration]).chain(sets);
     std::fs::create_dir_all(&out).unwrap_or_else(|error| fail(1, &format!("{}: {error}", out.display())));
     for (name, text) in tables {
         let path = out.join(name);

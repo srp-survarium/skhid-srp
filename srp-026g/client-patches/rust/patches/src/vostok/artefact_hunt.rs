@@ -868,10 +868,10 @@ impl<'t> ArtefactScene<'t> {
         // SAFETY: a particle system kept for the process; the live scene.
         unsafe { self.scene.move_particle(particle.0, matrix) }
     }
-    /// `particle` played at `matrix`.
-    pub fn play_at(&self, particle: super::resources::KeptParticle, matrix: &[f32; 16]) {
+    /// `particle` played on `body`: at his transform, its body-shaped emitters on his bones.
+    pub fn play_on(&self, particle: super::resources::KeptParticle, body: &CarrierBody) {
         // SAFETY: as play.
-        unsafe { self.scene.play_particle(particle.0, matrix, super::carry_runtime::Bones::NONE) }
+        unsafe { self.scene.play_particle(particle.0, &body.transform, body.bones) }
     }
     /// The model at `at`, added or moved there.
     pub fn show(&self, model: super::resources::KeptModel, at: [f32; 3]) {
@@ -912,11 +912,28 @@ pub fn marked<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
     Some(Player { this, thread: ctx.thread() })
 }
 
-/// A player's simulated transform (+40Ch) and camera (+44Ch), row-major.
-pub fn transforms(player: &Player<'_>) -> ([f32; 16], [f32; 16]) {
-    // SAFETY: the live player's two 4x4 matrices of f32.
-    unsafe { (floats(player.this.transform()), floats(player.this.eye())) }
+/// A carrier's body this frame: the bones his glow follows, as the effects' presenter plays a
+/// particle effect on a player (play_effect 0x2AC290: his hit model and model), and his simulated
+/// transform (+40Ch, row-major; its origin is his feet).
+#[derive(Clone, Copy)]
+pub struct CarrierBody {
+    bones: super::carry_runtime::Bones,
+    pub transform: [f32; 16],
 }
+impl CarrierBody {
+    pub fn of(player: &Player<'_>) -> Self {
+        // SAFETY: the live player's two attachments and his transform.
+        unsafe { Self { bones: super::carry_runtime::Bones::of(player.this), transform: floats(player.this.transform()) } }
+    }
+    /// Whose bones: a glow played on other bones (another player object of the place) is
+    /// played again on these.
+    pub fn id(&self) -> CarrierId {
+        CarrierId(self.bones)
+    }
+}
+/// The bones a glow follows, as an identity: the play holds them, so no other body has them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct CarrierId(super::carry_runtime::Bones);
 
 /// The carrier's mark: the record's flag set (CL 1, the setnz's) and EAX
 /// the place x 3 (the lea the exit skips).

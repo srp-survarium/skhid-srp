@@ -174,8 +174,7 @@ class Page:
         self.t = self.texts.t
 
     def title(self, w):
-        name = self.texts.game(named(w))
-        return name + (f' {self.t("(premium)")}' if w.get("premium") else "")
+        return self.texts.game(named(w))
 
     def round_name(self, key):
         return self.texts.game(named(self.data["ammo"][key]))
@@ -229,7 +228,7 @@ class Page:
 def english_title(w):
     """A weapon's name in English, the order of the page's lists (each language's reader gets
     them in its own from the page's script)."""
-    return w["name"] + (" (premium)" if w.get("premium") else "")
+    return w["name"]
 
 
 def render_simulators(data, script_url):

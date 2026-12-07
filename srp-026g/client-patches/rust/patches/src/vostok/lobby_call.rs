@@ -17,7 +17,9 @@
 //!
 //! An item's form switched (patch 276) is srp's own request, `46 0B <item>`
 //! ([`LobbyInventory::switch_form`]), and so is a weapon's name (patch 312),
-//! `46 0C <item> <u8 length> <name>` ([`LobbyInventory::rename_item`]), each
+//! `46 0C <item> <u8 length> <name>` ([`LobbyInventory::rename_item`]), and a
+//! loadout's, `46 0D <u32 loadout> <u8 length> <name>`
+//! ([`LobbyInventory::rename_loadout`]), each
 //! written as the game's lobby senders write theirs: on the lobby client's match client (+8), new_packet
 //! (0x37A0E0) with the id, the fields by the game's writers, enqueue
 //! (0x379640).
@@ -42,8 +44,10 @@ const GFX_TYPE: u32 = 0x3F;
 const INVENTORY_REQUEST: u32 = 0x46;
 /// srp's sub of them: an item's form switched (`46 0B <u32 item>`).
 const SWITCH_FORM: u8 = 0x0B;
-/// srp's sub of them: a weapon named (`46 0C <u32 item> <str name>`).
+/// srp's sub of them: an item named (`46 0C <u32 item> <str name>`).
 const RENAME_ITEM: u8 = 0x0C;
+/// srp's sub of them: a loadout named (`46 0D <u32 loadout> <str name>`).
+const RENAME_LOADOUT: u8 = 0x0D;
 
 /// The lobby movie's call to the exe at `lobby.callback`.
 pub struct LobbyCall<'c> {
@@ -168,9 +172,9 @@ pub enum NotGiven {
     OtherRecords,
 }
 
-/// A weapon's name as `46 0C` carries it: the bytes the movie gave (UTF-8,
+/// A name as `46 0C` and `46 0D` carry it: the bytes the movie gave (UTF-8,
 /// made by its rules: `ItemNames.given`), at most [`WireName::LIMIT`]; empty
-/// gives the weapon its stock name again. The lobby trims and cuts it again.
+/// gives the item or loadout its stock name again. The lobby trims and cuts it again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WireName<'a>(&'a [u8]);
 
@@ -191,8 +195,25 @@ impl<'a> WireName<'a> {
     }
 }
 
-/// Why [`LobbyInventory::switch_form`] or [`LobbyInventory::rename_item`] sent
-/// nothing.
+/// A loadout, 1 to [`Loadout::COUNT`] (the lobby's five kit presets), as
+/// `46 0D` names one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Loadout(u8);
+
+impl Loadout {
+    pub const COUNT: u8 = 5;
+
+    pub fn from_number(number: u32) -> Option<Self> {
+        (1..=u32::from(Self::COUNT)).contains(&number).then_some(Self(number as u8))
+    }
+
+    pub fn number(self) -> u8 {
+        self.0
+    }
+}
+
+/// Why [`LobbyInventory::switch_form`], [`LobbyInventory::rename_item`] or
+/// [`LobbyInventory::rename_loadout`] sent nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotSent {
     /// The item is not in the inventory.
@@ -212,7 +233,7 @@ impl LobbyInventory<'_> {
         self.send_item_request(SWITCH_FORM, id, None)
     }
 
-    /// Sends the lobby `46 0C <id> <name>`: weapon `id` named (srp's request;
+    /// Sends the lobby `46 0C <id> <name>`: item `id` named (srp's request;
     /// the lobby answers with the account's names, `item-names.md`), when the
     /// item is in the inventory and the lobby connection is up. Nothing of the
     /// client changes here.
@@ -220,12 +241,25 @@ impl LobbyInventory<'_> {
         self.send_item_request(RENAME_ITEM, id, Some(name))
     }
 
-    /// `46 <sub> <u32 id>`, then the name (`u8` length and its bytes) when
-    /// one is given, on the lobby client's link.
+    /// Sends the lobby `46 0D <loadout> <name>`: loadout `loadout` (1 to 5)
+    /// named (srp's request; the lobby answers with the loadouts' names),
+    /// when the lobby connection is up. Nothing of the client changes here.
+    pub fn rename_loadout(&self, loadout: Loadout, name: &WireName) -> Result<(), NotSent> {
+        self.send_request(RENAME_LOADOUT, u32::from(loadout.number()), Some(name))
+    }
+
+    /// [`LobbyInventory::send_request`] of item `id`, when it is in the
+    /// inventory.
     fn send_item_request(&self, sub: u8, id: u32, name: Option<&WireName>) -> Result<(), NotSent> {
         if self.record(id).is_none() {
             return Err(NotSent::NotOwned);
         }
+        self.send_request(sub, id, name)
+    }
+
+    /// `46 <sub> <u32 id>`, then the name (`u8` length and its bytes) when
+    /// one is given, on the lobby client's link.
+    fn send_request(&self, sub: u8, id: u32, name: Option<&WireName>) -> Result<(), NotSent> {
         // SAFETY: the lobby client, alive on the lobby's thread.
         if !unsafe { lobby::sending(self.client) } {
             return Err(NotSent::NotConnected);

@@ -85,7 +85,9 @@ the stock exe; in the shipped client srp's patches read eight of them: 9 and 10 
 picked weapon (`vostok/pickup.rs`), 40 the artefact tree's packed ranks (`artefact_skills.rs`; the server also writes
 the Keeper's draw into it), 42 the stagger under a Spring's active (`artefacts_026g.asm`, through the getter), 43 and
 45 the medical tree's packed ranks (`medical_skills.rs` `Skills::parse`). 37 and 47 have no reader found (no getter
-call, no direct read at the 144 sites that index a kit's block, nothing in the patches' sources).
+call, no direct read at the 144 sites that index a kit's block, nothing in the patches' sources); since then srp's
+patches read both: 47 the technical tree's packed ranks (`technical-skills`), 37 a whole armour set's srp modifiers
+(patch 229, `set-bonuses.md`).
 
 ## The kit's modifier indices
 

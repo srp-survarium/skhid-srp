@@ -775,9 +775,10 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
     0x25F335..0x25F387) and stop by `remove_particle_system` 0x229D0 (0x25ECC6). `game_world.
     deactivate` (order 3) takes all of it out of the scene.
   - The glow: drawn by each game for itself, never in the simulation (second test, below): the
-    config's `item.carrier_particle` (on the carrier's body, +40Ch, for the others) and
-    `item.carrier_particle_fp` (at his camera, +44Ch, in his own game), both or neither, asked in the
-    assets' query and moved each frame (`update_particle_system_instance` 0x22B30).
+    config's `item.carrier_particle` (for the others) and `item.carrier_particle_fp` (in his own
+    game), both or neither, asked in the assets' query, played on the carrier's body and moved each
+    frame (`update_particle_system_instance` 0x22B30); the body as below ("After the live report
+    (2026-12-07)").
   - The announcer (above): the line for the viewer's team (own or enemy), none without a team or
     for a removal; a running line freed first.
   - The mark: `player_icons.carrier_mark` at 0x1F2D8B (the record's `cmp [edx+178h],0`, 7 bytes):
@@ -802,6 +803,23 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
   (the place dword the game's, the events pointer's upper bytes; it fails with the old handler:
   the carrier kept, then a delivery at his base); the rule's test
   `a_carrier_who_leaves_and_comes_back_comes_back_without_it`.
+- **After the live report (2026-12-07, revision 88):** the owner: "in Artifact Hunt mode the effect
+  of carrying an artefact is on the ground, but should be on the character's body". The cause, as
+  Freeze Tag's first frozen glow (freeze-tag.md, "The frozen glow"): every emitter of
+  `fx/artifacts/human_wood_shine` is body-shaped (an animated domain: `up` on the spine and upper
+  legs, `up_light` on the whole body, `flow` on the front of the chest; pack artefact-hunt@5), and
+  such an emitter takes its points from the bones of the skeleton the play is given. Patch 171
+  played it with two empty attachments (`Bones::NONE`) at the body's matrix (+40Ch, whose
+  translation is his feet, +43Ch), so every emitter started at his feet, and the first-person twin
+  at the camera's matrix (+44Ch) the same way. The stock presenter plays a particle effect on a
+  player at +40Ch with his hit model (+498h) and model (+F290h) as `play_particle_system`'s
+  (0x22660) last two arguments (`particle_game_effect_presenter::play_effect` 0x2AC290:
+  0x2AC291..0x2AC2FB), for the third-person and the first-person presenters alike (artefacts.md:
+  the first-person presenter plays a glow's `_fp` twin on the carrier's own body model). Now both
+  are played so: at his transform with his hit model and model, so the glow follows his bones
+  (moving, crouching), and played again when the place's player object changes (`CarrierId`).
+  Death and leaving drop the artefact, so the glow ends there as before. `check_artefact_hunt_026g.py`
+  case 15 checks the play's two attachments (the spawner's idle and spawn particles: none).
 - **Otherwise than above:**
   - the rule object's layout: tdm's slot 12 (0x267820, it writes +118h) is kept, so the blackboard is
     at +118h, the tick delegate at +120h, the core at +138h, the game at +13Ch (0x140 bytes);

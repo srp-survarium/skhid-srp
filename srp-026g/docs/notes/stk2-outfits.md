@@ -456,4 +456,7 @@ desert).
   byte for byte. Checked on offline renders with the game's bake (front, back, three-quarter
   close-ups of the neck and collar), the owner's picks (2026-11-27).
 - The models' file names are their own already (Decals, above): no bake is shared between sets.
+- No default maps (`<diffuse>_camo`, `_camo_nmap`, `_camo_smap`): the donor has none, and a plain
+  garment is the donor's look. A plain one logs the three as `cook of ... [class 5] failed` and
+  stays as it is (`weapon-camo.md`, "The engine").
 - Not yet seen in a game.

@@ -27,7 +27,6 @@ Gas filter	Газовый фильтр
 Fatal headshot	Смертельное попадание в голову
 flies off	слетает
 About it	О предмете
-premium	премиум
 level	уровень
 Weight	Вес
 Details	Подробнее
@@ -92,7 +91,6 @@ Legal notice	Правовая информация
 Not found.	Не найдено.
 Too many wrong tokens; wait a minute.	Слишком много неверных токенов; подождите минуту.
 Wrong token.	Неверный токен.
-No such user.	Нет такого пользователя.
 New accounts are taken again.	Новые аккаунты снова принимаются.
 New accounts are refused; existing players sign in as before.	Новые аккаунты не принимаются; игроки с аккаунтом входят как раньше.
 Maintenance cancelled.	Технические работы отменены.
@@ -102,13 +100,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	Технические рабо
 for {hours} h	на {hours} ч
 for good	навсегда
 Address {net} banned {how_long}; {kicked} session(s) ended.	Адрес {net} заблокирован {how_long}; завершено сессий: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Нет такого пользователя или адреса. Если это имя у нескольких аккаунтов, укажите имя для входа.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} заблокирован {how_long}; завершено сессий: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 И его адрес {net} (завершено ещё сессий: {more}).
  Its address is not known, so no address was banned.	 Его адрес неизвестен, поэтому адрес не заблокирован.
 Address {net} unbanned.	Адрес {net} разблокирован.
 {net} was not banned (a range is lifted as it was banned).	{net} не был заблокирован (диапазон снимается в том виде, в каком его заблокировали).
-No such user or address.	Нет такого пользователя или адреса.
 {target} unbanned.	{target} разблокирован.
 {target} was not banned.	{target} не был заблокирован.
  Its address {ip} too.	 И его адрес {ip}.
@@ -164,7 +160,6 @@ New accounts are refused for now.	Новые аккаунты сейчас не 
 Take new registrations	Принимать новые регистрации
 Shown once the token is right.	Показываются после верного токена.
 Password	Пароль
-User name	Имя пользователя
 Silver, + or -	Серебро, + или -
 Change	Изменить
 Admin	Администратор
@@ -175,12 +170,9 @@ Unban	Разбан
 Bans	Баны
 Maintenance	Работы
 Signups	Регистрация
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Имя пользователя, адрес или диапазон (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Часы (пусто — навсегда)
-Reason (only admins see it)	Причина (видят только админы)
 Also ban the address it last signed in from	Также заблокировать адрес, с которого он входил последним
 Ban	Заблокировать	button
-User name, or an address or range	Имя пользователя, адрес или диапазон
 Also lift the ban of its last address	Также разблокировать его последний адрес
 Unban	Разблокировать	button
 Refresh	Обновить
@@ -224,8 +216,6 @@ Address	Адрес
 Chat mutes	Отключённые чаты
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 База была занята: srp запишет это в течение нескольких секунд (история ниже появится в следующий раз).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Ошибка: изменение есть только в памяти: база его не приняла ({error}). srp повторит запись; проверьте его журнал.
-No 0.26g account has that id.	Ни у одного аккаунта 0.26g нет такого id.
-More than one account has that character name: type its user name or #id.	Это имя персонажа есть у нескольких аккаунтов: введите имя для входа или #id.
 Silver is a whole number, + or -, or empty.	Серебро — целое число, + или -, либо пусто.
 {0}: silver {1} → {2} ({3}).	{0}: серебро {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Введите серебро, чтобы добавить (+) или забрать (-). Баланс ниже.
@@ -245,7 +235,6 @@ A reason is required: the player is told it.	Нужна причина: её п�
 {name}'s chat muted {0}.	Чат {name} отключён {0}.
 {name}'s chat was not muted.	Чат {name} не был отключён.
 {name}'s chat unmuted.	Чат {name} включён.
-Account: user name or character name	Аккаунт: имя для входа или имя персонажа
 Reason (the player is told it)	Причина (её покажут игроку)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Его строки чата не получает никто ни в одном канале; вместо этого он получает "muted for &lt;причина&gt;" (или "muted until &lt;время&gt; UTC: &lt;причина&gt;"). Для снятия нужен только аккаунт.
 Mute	Отключить чат
@@ -274,7 +263,6 @@ Apply to {0}	Применить к {0}
 Done	Готово
 Preview	Просмотр
 Silver	Серебро
-Account: user name, character name or #id	Аккаунт: имя для входа, имя персонажа или #id
 Reason (required; only admins see it)	Причина (обязательно; видят только админы)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Просмотр показывает баланс до и после; до «Применить» ничего не меняется. Баланс не опускается ниже 0. Открытая игра сразу покажет изменение.
 Preview	Просмотреть	button
@@ -299,7 +287,6 @@ Worn	Надето
 Modifications	Модификации
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Сначала список, затем просмотр того, что будет забрано; до «Применить» ничего не меняется. Надетый предмет снимается со всех комплектов, как при продаже. Открытая игра сразу покажет изменение.
 List / preview	Список / просмотр
-(premium)	(премиум)
 {0} of {1}	{0} из {1}
 Choose an item…	Выберите предмет…
 By item	По предмету
@@ -309,8 +296,6 @@ Comes with	Есть изначально
 Modifiers	Модификаторы
 Weapons	Оружие
 Built into some items	Встроены в некоторые предметы
-No account signs in with that user name (character names are not looked up).	Ни один аккаунт не входит с таким именем (имена персонажей не ищутся).
-Type the user name the player signs in with.	Введите имя, с которым игрок входит в игру.
 Check the account below, then press the reset button.	Проверьте аккаунт ниже, затем нажмите кнопку сброса.
 That user name now means another account: nothing was changed. Check it below.	Это имя теперь означает другой аккаунт: ничего не изменено. Проверьте его ниже.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	Пароль {login} сброшен; завершено сессий: {ended}. Следующий вход, с любым паролем, задаст новый.
@@ -323,17 +308,14 @@ no	нет
 Last sign-in	Последний вход
 Signed in now	Сейчас в игре
 Reset the password of {0}	Сбросить пароль {0}
-User name the player signs in with (not the character name)	Имя, с которым игрок входит (не имя персонажа)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Сбрасывает пароль: следующий вход игрока, с любым паролем, задаёт его как новый (решение владельца, 2026-10-18). Кто войдёт первым, тот его и задаст, поэтому сбрасывайте, когда игрок готов войти. Игра, вошедшая в этот аккаунт, выйдет из него. Регистр не важен.
 Quests	Задания
 Pay by match level	Оплата по уровню матча
-Enter an account ID.	Введите ID аккаунта.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Некорректный ник: минимум 3 символа, не больше 63 байт UTF-8, без пробелов и управляющих символов.
 A reason is required.	Нужна причина.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Этот ник или его кириллический/латинский двойник уже занят.
 No such account ID.	Нет такого ID аккаунта.
 Account #{account_id} renamed: {0} → {1}.	Аккаунт #{account_id} переименован: {0} → {1}.
-Account ID	ID аккаунта
 New nickname	Новый ник
 Reason (admin history only)	Причина (только в истории администратора)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Меняет ник сразу и бесплатно. Логин и прогресс сохраняются. Одинаковые ники и кириллические/латинские двойники запрещены.
@@ -1011,7 +993,8 @@ Decals	Нашивки
 Every camouflage: how to get it.	Все камуфляжи: как их получить.
 Every decal: how to get it.	Все нашивки: как их получить.
 Given to account {0}	Выдаётся аккаунту {0}
-Premium	Премиум
+Sold by every trader	Продают все торговцы
+Pictures	Картинки
 Flags	Флаги
 Coats of arms and emblems	Гербы и эмблемы
 {count} items, each given to the account of the same id	Предметов: {count}; каждый выдаётся аккаунту с тем же ID
@@ -1019,7 +1002,6 @@ Sold by the factions	Продают фракции
 Badges	Значки
 Drops	Выпадают
 Original drops	Выпадают: оригинальные
-Original premium	Премиум: оригинальные
 Weapon paints	Окраски оружия
 Given	Выдаются
 Each faction sells its own for silver.	Каждая фракция продаёт свои за серебро.
@@ -1099,7 +1081,13 @@ Party	Группа
 All sizes	Все размеры
 Equipment level	Уровень экипировки
 Date	Дата
-Records	Рекорды
 No runs yet.	Забегов пока нет.
 Speedruns	Спидраны
+Speedruns · Bot matches	Спидраны · Матчи с ботами
 Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid («восток» по-украински) — сервер сообщества, который возвращает Survarium {version}: вход в игру, отряды и матчи.
+Set	Набор
+Sets	Наборы
+Pieces	Предметы
+Bonus	Бонус
+A kit that wears every piece of a set gets its bonus.	Комплект, в котором надеты все предметы набора, получает его бонус.
+Set bonus (total)	Бонус набора (общий)

@@ -154,7 +154,7 @@ st_aiming_booster_name	Extrakt des Herzgespanns
 st_aiming_speed_correction_perc_name	Geschwindigkeit des Zielens
 st_ak12_description	Description is not ready!!!
 st_ak12_name	AK-12
-st_ak12_premium_description	Russisches Sturmgewehr der neuen Kalaschnikow-Generation. Anfang der 2010er Jahre von Ischmasch entwickelt, mit Schienen für Visiere und Zubehör sowie überarbeitetem Schaft und Bedienelementen. Einzel-, Feuerstoß- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_ak12_premium_description	Russisches Sturmgewehr der neuen Kalaschnikow-Generation. Anfang der 2010er Jahre von Ischmasch entwickelt, mit Schienen für Visiere und Zubehör sowie überarbeitetem Schaft und Bedienelementen. Einzel-, Feuerstoß- und Dauerfeuer.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Die modernisierte Variante von Kalaschnikow mit der Munition 5.45N...39. War auf der Ausrüstung übernommen und hat die gute Reputation unter den Streitkräften verdient. Unterstüzt das einzelne und automatische Regime der Schießerei.
 st_ak74m_name	AK-74M
@@ -164,15 +164,15 @@ st_ak74n_description	Description is not ready!!!
 st_ak74n_name	AK-74N
 st_ak74u_description	Die verkürzte Modifikation des Automaten AK74 unter der Munition 5.45N...39. Dank den Umfängen, wurde von den militärischen Landetruppen, das Innenministerium und den Schutzstrukturen breit verwendet. Unterstützt das einzelne und automatische Regime der Schießerei.
 st_ak74u_name	AKS-74U
-st_ak74u_premium_description	Die verkürzte Modifikation des Automaten AK74 unter der Munition 5.45N...39. Dank den Umfängen, wurde von den militärischen Landetruppen, das Innenministerium und den Schutzstrukturen breit verwendet. Unterstützt das einzelne und automatische Regime der Schießerei. Premium-Version mit einer besonderen Tarnlackierung.
+st_ak74u_premium_description	Die verkürzte Modifikation des Automaten AK74 unter der Munition 5.45N...39. Dank den Umfängen, wurde von den militärischen Landetruppen, das Innenministerium und den Schutzstrukturen breit verwendet. Unterstützt das einzelne und automatische Regime der Schießerei.
 st_ak74u_premium_name	AKS-74U "der Korsar"
 st_ak_zenit_rk2_foregrip_desc	Rückstoß -3%. Zielzeit +1%.
 st_ak_zenit_rk2_foregrip_name	Zenit RK-2 Taktischer Griff
 st_akmn_description	Das automatische Gewehr Kalaschnikow modernisiert für die 7.62×39mm Patrone. Dank der mächtigen Patrone verliert die Aktualität auf die Zeit nicht. Unterstützt das einzelne und automatische Regime der Schießerei.
 st_akmn_name	AKM
-st_akmn_premium_2_description	Das automatische Gewehr Kalaschnikow modernisiert für die 7.62×39mm Patrone. Dank der mächtigen Patrone verliert die Aktualität auf die Zeit nicht. Unterstützt das einzelne und automatische Regime der Schießerei. Premium-Version mit einer besonderen Tarnlackierung.
+st_akmn_premium_2_description	Das automatische Gewehr Kalaschnikow modernisiert für die 7.62×39mm Patrone. Dank der mächtigen Patrone verliert die Aktualität auf die Zeit nicht. Unterstützt das einzelne und automatische Regime der Schießerei.
 st_akmn_premium_2_name	AKM "Rächer"
-st_akmn_premium_description	Das automatische Gewehr Kalaschnikow modernisiert für die 7.62×39mm Patrone. Dank der mächtigen Patrone verliert die Aktualität auf die Zeit nicht. Unterstützt das einzelne und automatische Regime der Schießerei. Premium-Version mit einer besonderen Tarnlackierung.
+st_akmn_premium_description	Das automatische Gewehr Kalaschnikow modernisiert für die 7.62×39mm Patrone. Dank der mächtigen Patrone verliert die Aktualität auf die Zeit nicht. Unterstützt das einzelne und automatische Regime der Schießerei.
 st_akmn_premium_name	AKM '65
 st_all_factions	Alle Verkäufer
 st_all_quests	Alle Aufgaben zeigen
@@ -1138,7 +1138,7 @@ st_character_decals_4_45_name	Flagge von Argentinien
 st_character_decals_4_46_name	Flagge von Australien
 st_character_decals_4_47_name	Finnische Flagge
 st_character_decals_4_48_name	Neuseeländische Flagge
-st_character_decals_4_49_name	Irische Flagge
+st_character_decals_4_49_name	Irische Flagge (gestickt)
 st_character_decals_4_4_name	Flagge von Weißrussland
 st_character_decals_4_50_name	Schottische Flagge
 st_character_decals_4_51_name	Englische Flagge
@@ -2596,10 +2596,10 @@ st_exit_game_confirm_text	Wollen Sie wirklich Spiel verlassen ?
 st_exit_match_confirm_accept	Verlassen
 st_exit_match_confirm_cancel	Abrechnung
 st_exit_match_confirm_text	Wollen Sie das Spiel wirklich verlassen?
-st_exp_reward_match	Bekommende Erfahrung
+st_exp_reward_match	Erhaltene Erfahrung
 st_exp_reward_premium	Premium Bonus
 st_experience	Erfahrung
-st_experience_modifier	Bekommen Erfahrung
+st_experience_modifier	Erhaltene Erfahrung
 st_fabdefence_miki_foregrip_desc	Rückstoß -3%. Zielzeit +1%.
 st_fabdefence_miki_foregrip_name	FAB-Defense MIKI Vordergriff
 st_fabdefence_ptk_foregrip_desc	Rückstoß -3.5%. Zielzeit +1.2%.
@@ -2745,7 +2745,7 @@ st_hk_mp7_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30. Von H
 st_hk_mp7_name	H&K MP7
 st_hk_mp7_silencer_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30, hier in der Version MP7A1 mit Schalldämpfer. Von Heckler & Koch zusammen mit einer eigenen panzerbrechenden Patrone entwickelt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Einzel- und Dauerfeuer.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30, hier in der Version MP7A1 mit Schalldämpfer. Von Heckler & Koch zusammen mit einer eigenen panzerbrechenden Patrone entwickelt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Einzel- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_hk_mp7_silencer_special_description	Deutsche Verteidigungswaffe (PDW), Munition: 4,6x30, hier in der Version MP7A1 mit Schalldämpfer. Von Heckler & Koch zusammen mit einer eigenen panzerbrechenden Patrone entwickelt und bei der Bundeswehr und Spezialeinheiten der Polizei im Einsatz. Einzel- und Dauerfeuer.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legende"
 st_hold_artifact_action	Artefakt halten
 st_hour_short	st.
@@ -2853,7 +2853,7 @@ st_izh27_bundle_descr	<white>Enthält folgende Sachen:\n- Verbessert MP-27M "Lan
 st_izh27_bundle_name	Set MP-27M "Lancaster"
 st_izh27_description	Description is not ready!!!
 st_izh27_name	MP-27M "Lankaster"
-st_izh27_premium_2_description	Russische Bockdoppelflinte, Kaliber 12. Vom Ischewsker Mechanischen Werk unter dem Namen Baikal gebaut, eine der verbreitetsten Jagd- und Sportdoppelflinten. Zwei Läufe mit je einer Patrone. Feuert einen Lauf oder beide zugleich. Premium-Version mit einer besonderen Tarnlackierung.
+st_izh27_premium_2_description	Russische Bockdoppelflinte, Kaliber 12. Vom Ischewsker Mechanischen Werk unter dem Namen Baikal gebaut, eine der verbreitetsten Jagd- und Sportdoppelflinten. Zwei Läufe mit je einer Patrone. Feuert einen Lauf oder beide zugleich.
 st_izh27_premium_2_name	MP-27 "Donnerschlag"
 st_jackhammer_description	Amerikanische automatische Schrotflinte, Munition: 12/70. Ein Bullpup mit Trommel, nur Dauerfeuer.
 st_jackhammer_name	Pancor Jackhammer
@@ -3200,7 +3200,7 @@ st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Zenit DTK-4 Mündungsfeuerdä
 st_my_place	Mein Rating
 st_neostead_description	Südafrikanische Vorderschaftrepetierflinte, Kaliber 12. In den 1990er Jahren von Tony Neophytou in Bullpup-Bauweise konstruiert; sie hat zwei Röhrenmagazine über dem Lauf, und zum Repetieren wird der Vorderschaft nach vorn geschoben. Nur Einzelfeuer.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Südafrikanische Vorderschaftrepetierflinte, Kaliber 12. In den 1990er Jahren von Tony Neophytou in Bullpup-Bauweise konstruiert; sie hat zwei Röhrenmagazine über dem Lauf, und zum Repetieren wird der Vorderschaft nach vorn geschoben. Nur Einzelfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_neostead_premium_description	Südafrikanische Vorderschaftrepetierflinte, Kaliber 12. In den 1990er Jahren von Tony Neophytou in Bullpup-Bauweise konstruiert; sie hat zwei Röhrenmagazine über dem Lauf, und zum Repetieren wird der Vorderschaft nach vorn geschoben. Nur Einzelfeuer.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	neue Objekte im Laden:
 st_new_level_reached	Sie haben einen neuen Level errreicht!
@@ -3447,7 +3447,7 @@ st_reload_speed_name	Nachladung
 st_relocate	Versetzen 
 st_rem700_description	Das amerikanische Ladengewehr mit der Munition 7.62N...51. Hat die Anerkennung wie Sportliche-, Jäger- und Scharfschützengewehr gefunden.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Das amerikanische Ladengewehr mit der Munition 7.62N...51. Hat die Anerkennung wie Sportliche-, Jäger- und Scharfschützengewehr gefunden. Premium-Version mit einer besonderen Tarnlackierung.
+st_rem700_premium_description	Das amerikanische Ladengewehr mit der Munition 7.62N...51. Hat die Anerkennung wie Sportliche-, Jäger- und Scharfschützengewehr gefunden.
 st_rem700_premium_name	Remington 700 "Henker"
 st_rem870_description	Die amerikanischer Flinte mit der Munition 12x70. Oft wurde sie polizeilich und jägerhaft verwendet. Die Jagdversion hat ein Röhrenmagazin.
 st_rem870_name	Remington 870
@@ -3794,9 +3794,9 @@ st_show_squad_list	Truppen Fenster anzeigen
 st_skills_already_rerolled	Fähigkeiten sind schon zurück gesetzt
 st_sks_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Mit einem festen Magazin.
 st_sks_name	SKS
-st_sks_premium_2_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Mit einem festen Magazin. Premium-Version mit einer besonderen Tarnlackierung.
+st_sks_premium_2_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Mit einem festen Magazin.
 st_sks_premium_2_name	SKS "Pfeilspitze"
-st_sks_premium_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Mit einem festen Magazin. Premium-Version mit einer besonderen Tarnlackierung.
+st_sks_premium_description	Der selbstnachladende Karabiner Simonowa mit Patrone 7.62×39mm. Hat auf die Ausrüstung der sowjetischen Armee in 1949 gehandelt, aber war von der automatischen Feuerwaffe verdrängt. Mit einem festen Magazin.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Weiter
 st_slide1_text	Wir begrüssen Sie, Überlebender. Ihnen ist es geglückt, das Ende der Welt zu erleben. Nach den Wochen des Umherwanderns haben Sie endlich geschafft, bis zu den Stellen zu gelangen, die noch nicht dazugekommen sind, vom Wald absorbiert zu werden.
@@ -3861,6 +3861,8 @@ st_srp_ammo_scar_ap_desc	Panzerbrechende Patronen 7,62x51 für das FN SCAR-H.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Flintenkugel
 st_srp_ammo_stats	Munitionswerte
+st_srp_armour_set_bonus	Set-Bonus
+st_srp_armour_set_bonus_total	Set-Bonus (gesamt)
 st_srp_artefact_501_description	Zeit zum Einsammeln eines Artefakts:
 st_srp_artefact_501_name	Flinke Hände
 st_srp_artefact_502_description	Isolierung gegen Anomalien:
@@ -3888,7 +3890,7 @@ st_srp_artefact_541_name	Resonanz
 st_srp_artefact_542_description	Aktivierte Artefakte wirken auch auf lebende Teamkameraden im Umkreis von 6 m. "Sie leuchten, du strahlst"
 st_srp_artefact_542_name	Kaskade
 st_srp_artefact_points	 Punkte
-st_srp_artefact_restore	Wiederhergestellte Artefaktstärke pro 15 s
+st_srp_artefact_restore	Wiederhergestellte Artefaktstärke
 st_srp_artefact_wear	Artefaktverschleiß pro Aktivierung
 st_srp_attach_unfit	Passt nicht zum Mündungsaufsatz oder Griff der Waffe.
 st_srp_attachments	Anbauteile
@@ -3975,7 +3977,7 @@ st_srp_equipment029_edge_legs_0_name	Tierhauthose
 st_srp_equipment029_edge_legs_1_desc	 Hosen gefertigt aus dem widerstandsfähigen Häuten mutierterter Tiere.  Gewährleisten guten Schutz gegen Anomalien  auch von gegen  Pistolenkugeln.
 st_srp_equipment029_edge_legs_1_name	Hose "Hunter"
 st_srp_equipment029_edge_legs_4_desc	Beschreibung noch nicht verfügbar.
-st_srp_equipment029_edge_legs_4_name	"Leshy" Hose
+st_srp_equipment029_edge_legs_4_name	"Leshy MKII" Hose
 st_srp_equipment029_edge_legs_5_special_desc	Beschreibung noch nicht verfügbar.
 st_srp_equipment029_edge_legs_5_special_name	Hose "Keeper Of The Sun"
 st_srp_equipment029_edge_legs_7_desc	Beschreibung noch nicht verfügbar.
@@ -3988,7 +3990,7 @@ st_srp_equipment029_edge_torso_0_name	Tierhautjacke
 st_srp_equipment029_edge_torso_1_desc	Die "Hunter" Jacke ist aus Tierhäuten genähat und mit Schutzamuletten gegen den Zorn der Natur versehen. Das aufgenähte Wolfsfell so Raubtiere abschrecken und Gegnern Angst einflößen. Durch die praktischen Taschen kann man weitere spezielle Ausrüstungsgegenstände mitnehmen.
 st_srp_equipment029_edge_torso_1_name	Jacke "Hunter"
 st_srp_equipment029_edge_torso_4_desc	Beschreibung noch nicht verfügbar.
-st_srp_equipment029_edge_torso_4_name	Schutzweste "Leshy"
+st_srp_equipment029_edge_torso_4_name	Schutzweste "Leshy MKII"
 st_srp_equipment029_edge_torso_5_special_desc	Beschreibung noch nicht verfügbar.
 st_srp_equipment029_edge_torso_5_special_name	Weste "Keeper Of The Sun"
 st_srp_equipment029_edge_torso_7_desc	Beschreibung noch nicht verfügbar.
@@ -4262,6 +4264,7 @@ st_srp_inventory_sell_duplicates_tip_kept	<gold>Goldene</gold> Gegenstände blei
 st_srp_inventory_sell_duplicates_tip_loadout	Ausgerüstete Gegenstände und solche in einem Loadout werden nie verkauft.
 st_srp_inventory_sell_duplicates_tip_sells	Hast du einen <gold>goldenen</gold> Gegenstand, werden seine nicht-goldenen Kopien verkauft.
 st_srp_item_props_mps	m/s
+st_srp_item_rename_refused	Nur Gegenstände aus dem Inventar können umbenannt werden.
 st_srp_key_bindings	Belegung
 st_srp_key_hold	%s halten
 st_srp_key_unbound	nicht belegt
@@ -4281,9 +4284,7 @@ st_srp_loadout_block_weapon	Keine Waffe
 st_srp_loadout_empty	leer
 st_srp_loadout_refused	Das Loadout ließ sich nicht wählen.
 st_srp_loadout_sell_and	 und 
-st_srp_loadout_sell_item	%1$s
-st_srp_loadout_sell_many	Wird in Loadout %1$s genutzt. Trotzdem verkaufen?
-st_srp_loadout_sell_one	Wird in Loadout %1$s genutzt. Trotzdem verkaufen?
+st_srp_loadout_sell_used	Genutzt in: %1$s. Trotzdem verkaufen?
 st_srp_loadout_slot_skill	Platz: %1$s
 st_srp_loadout_slot_to_container	Rechtsklick: Artefaktbehälter
 st_srp_loadout_slot_to_pocket	Rechtsklick: Tasche
@@ -4425,6 +4426,7 @@ st_srp_muzzle_slot	Mündungsaufsatz
 st_srp_no_muzzle_flash	Kein Mündungsfeuer
 st_srp_optics	Optik
 st_srp_options_hud	HUD:
+st_srp_percent_per_second	%/s
 st_srp_perf_readout_option	Leistungsanzeige
 st_srp_pierce_brick	Ziegel, Stahl
 st_srp_pierce_car	Auto
@@ -4556,9 +4558,9 @@ st_srp_rooms_none	Noch keine Räume. Erstelle einen oder drücke Spielen.
 st_srp_rooms_none_no_play	Noch keine Räume. Erstelle einen.
 st_srp_rooms_none_quiet	Noch keine Räume.
 st_srp_rooms_nothing	Keine
-st_srp_rooms_offer_fits	Deine Ausrüstung %2$s liegt über der max. Stufe %1$s. Loadout %3$s: Stufe %4$s.
-st_srp_rooms_offer_higher	Max. Stufe des Raums %1$s, deine Ausrüstung %2$s. Loadout %3$s: Stufe %4$s.
-st_srp_rooms_offer_unfit	Dein Loadout ist nicht spielbar. Loadout %1$s: Stufe %2$s.
+st_srp_rooms_offer_fits	Deine Ausrüstung %2$s liegt über der max. Stufe %1$s. %3$s: Stufe %4$s.
+st_srp_rooms_offer_higher	Max. Stufe des Raums %1$s, deine Ausrüstung %2$s. %3$s: Stufe %4$s.
+st_srp_rooms_offer_unfit	Dein Loadout ist nicht spielbar. %1$s: Stufe %2$s.
 st_srp_rooms_open	frei
 st_srp_rooms_open_slots	%1$s frei
 st_srp_rooms_owner_tag	Besitzer
@@ -4604,6 +4606,51 @@ st_srp_second_sight	Zweitvisier
 st_srp_second_sight_description	Setzt eine zweite Optik an die Seite der Waffe.
 st_srp_second_sight_hint	Eine Optik auf der versetzten Schiene an der Seite der Waffe. Drücken Sie beim Zielen „Visier wechseln“ ({SCOPE_NEXT}), um zu ihr zu wechseln.
 st_srp_second_sight_name	Zweitvisier
+st_srp_set_animal_skin	Tierhaut
+st_srp_set_army	Armee
+st_srp_set_bandit	Räuber
+st_srp_set_biker	Biker
+st_srp_set_bomber	Bomber
+st_srp_set_chemical	Chemikalienschutz
+st_srp_set_combat	Kampf
+st_srp_set_corsair	Corsar
+st_srp_set_duty	Pflicht
+st_srp_set_explorer	Forscher
+st_srp_set_firefighter	Feuerwehr
+st_srp_set_freedom	Freiheit
+st_srp_set_heavy_armour	Schwere Panzerung
+st_srp_set_hunter	Jäger
+st_srp_set_keeper	Hüter
+st_srp_set_leshy	Leshy
+st_srp_set_light_vest	Leichte Schutzweste
+st_srp_set_loner	Einzelgänger
+st_srp_set_marodeur	Marodeur
+st_srp_set_mercenary	Söldner
+st_srp_set_molot_um2	Molot UM-2
+st_srp_set_nomad	Nomade
+st_srp_set_novice	Neuling
+st_srp_set_omicron	Omicron
+st_srp_set_ozk_18kb	OZK-18KB
+st_srp_set_ozk_uv	OZK-UV
+st_srp_set_paratrooper	Fallschirmjäger
+st_srp_set_pathfinder	Pfadfinder
+st_srp_set_pilgrim	Pilger
+st_srp_set_private	Soldat
+st_srp_set_quilted	Wattierte Jacke
+st_srp_set_reinforced	Verstärkt
+st_srp_set_saboteur	Saboteur
+st_srp_set_scout	Späher
+st_srp_set_shturm	Sturm
+st_srp_set_sniper	Scharfschütze
+st_srp_set_snow_20	Schnee-20
+st_srp_set_stalker	Stalker
+st_srp_set_survivor	Überlebender
+st_srp_set_thug	Rowdy
+st_srp_set_veles	Veles
+st_srp_set_viper	Viper
+st_srp_set_warrior	Krieger
+st_srp_set_watchman	Wächter
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Besitz ausblenden
 st_srp_shop_not_owned_hint	Nur Gegenstände zeigen, die du nicht besitzt
 st_srp_side_left	Links
@@ -4722,7 +4769,6 @@ st_srp_weapon_recoil_heading	Rückstoß, Streuung, Wackeln
 st_srp_weapon_reload	Nachladen
 st_srp_weapon_reload_empty	Nachladen (leer)
 st_srp_weapon_reload_tactical	Taktisches Nachladen
-st_srp_weapon_rename_refused	Nur Waffen aus dem Inventar können umbenannt werden.
 st_srp_weapon_shift_hint	Shift: Details · Alt: im Match
 st_srp_weapon_slot_closed	%1$s: keine zweite Waffe
 st_srp_weapon_spread_growth	Zunahme der Streuung
@@ -4776,7 +4822,7 @@ st_start_match_welcome_message_8	Jeder gegen jeden. Wer zuerst %1$s Abschüsse h
 st_statistic_sync_text	Statistik des Spieles wird berechnen
 st_statistics_daily_bonus	Daily bonus
 st_statistics_equipment_bonus	Der Ausruestungs Bonus
-st_statistics_exp	Bekommende Erfahrung
+st_statistics_exp	Erhaltene Erfahrung:
 st_statistics_money	Geld bekommen:
 st_statistics_rating_delta	Veränderung des Ratings  
 st_statistics_score	Gesammelten Punkte:
@@ -4920,7 +4966,7 @@ st_use_two_double_handed_weapons_name	Terminator
 st_using_progress_message	Fortschritt:
 st_uzi_description	Die Maschinengewehr Pistole mit der Munition 9N...19. Ist in 1954 für die Bedürfnisse der israelischen Armee entwickelt worden. Ist einer der Weltweite verbreitete Waffen Art . Unterstützt das einzelne und automatische Regime der Schießerei.
 st_uzi_name	Uzi
-st_uzi_premium_2_description	Die Maschinengewehr Pistole mit der Munition 9N...19. Ist in 1954 für die Bedürfnisse der israelischen Armee entwickelt worden. Ist einer der Weltweite verbreitete Waffen Art . Unterstützt das einzelne und automatische Regime der Schießerei. Premium-Version mit einer besonderen Tarnlackierung.
+st_uzi_premium_2_description	Die Maschinengewehr Pistole mit der Munition 9N...19. Ist in 1954 für die Bedürfnisse der israelischen Armee entwickelt worden. Ist einer der Weltweite verbreitete Waffen Art . Unterstützt das einzelne und automatische Regime der Schießerei.
 st_uzi_premium_2_name	UZI "Schatten"
 st_val_description	Description is not ready!!!
 st_val_name	AS "Wal"
@@ -4928,11 +4974,11 @@ st_valmet_description	Finnisches Sturmgewehr, Munition: 7,62x39. Von Valmet und 
 st_valmet_name	Valmet Rk.62
 st_vepr_12_description	Russische Selbstladeflinte, Kaliber 12. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs gebaut; in den 2000er Jahren für Sportschießen, Jagd und Sicherheitsdienste eingeführt. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Russische Selbstladeflinte, Kaliber 12. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs gebaut; in den 2000er Jahren für Sportschießen, Jagd und Sicherheitsdienste eingeführt. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_vepr_12_premium_description	Russische Selbstladeflinte, Kaliber 12. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-Maschinengewehrs gebaut; in den 2000er Jahren für Sportschießen, Jagd und Sicherheitsdienste eingeführt. Mit einem Kastenmagazin ausgestattet. Nur Einzelfeuer.
 st_vepr_12_premium_name	Wildschwein-12 "Hammer"
 st_vepr_description	Description is not ready!!!
 st_vepr_name	Wildschwein
-st_vepr_premium_description	Russischer Karabiner der Wepr-Familie, Munition: 5,45x39. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-74-Maschinengewehrs gebaut. Einzel- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_vepr_premium_description	Russischer Karabiner der Wepr-Familie, Munition: 5,45x39. Vom Werk Molot in Wjatskije Poljany auf dem verstärkten Gehäuse des RPK-74-Maschinengewehrs gebaut. Einzel- und Dauerfeuer.
 st_vepr_premium_name	Vepr "Der Wanderer"
 st_vhs_2_description	Kroatisches Bullpup-Sturmgewehr, Munition: 5,56x45. Von HS Produkt gebaut, seit den 2010er Jahren bei der kroatischen Armee. Einzel- und Dauerfeuer.
 st_vhs_2_name	VHS-2
@@ -4945,7 +4991,7 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Voice Chat
 st_vsk94_description	Description is not ready!!!
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Russisches Scharfschützengewehr, Munition: 9x39. In den 1990er Jahren vom KBP in Tula auf Grundlage des 9A-91 entwickelt, mit Schalldämpfer und Scharfschützenschaft; für leises Schießen auf kurze und mittlere Entfernung gedacht. Einzel- und Dauerfeuer. Premium-Version mit einer besonderen Tarnlackierung.
+st_vsk94_premium_description	Russisches Scharfschützengewehr, Munition: 9x39. In den 1990er Jahren vom KBP in Tula auf Grundlage des 9A-91 entwickelt, mit Schalldämpfer und Scharfschützenschaft; für leises Schießen auf kurze und mittlere Entfernung gedacht. Einzel- und Dauerfeuer.
 st_vsk94_premium_name	VSK-94 "der Hüter"
 st_vss_bundle_descr	<white>Enthält folgende Sachen:\n- Verbessert VSS "Vintorez" \n- 1000 9x39 SP-5 Patronen.</white>
 st_vss_bundle_name	Set VSS "Vintorez"

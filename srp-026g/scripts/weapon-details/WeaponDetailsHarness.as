@@ -52,9 +52,10 @@ package {
    var tiny:Object=recoilItem(0,.00001,0,.00001,0,.00001);
    require(stat(tiny,148).value=="0…0","rounded recoil range has no negative zero");
    var effects:Object=domain.getDefinition("survarium.player.MatchEffects");
-   require(effects.fixed(100,0)=="100","integer precision preserves significant zeroes");
+   var util:Object=domain.getDefinition("survarium.Util");
+   require(util.fixed(100,0)=="100","integer precision preserves significant zeroes");
    require(effects.change(.2,.196,2)=="0.2 -> 0.196","match effect retains extra precision for small changes");
-   require(effects.fixed(.1234567,6)=="0.123457","match effect rounds at maximum precision");
+   require(util.fixed(.1234567,6)=="0.123457","match effect rounds at maximum precision");
    var symmetric:Object=recoilItem(1.8,2,1.4,1.8,1.4,1.8);
    require(stat(symmetric,146).value=="1.8…2" && stat(symmetric,147).value=="0.058","upward range and uniform standard deviation");
    require(stat(symmetric,148).value=="-0.4…0.4" && stat(symmetric,149).value=="0.163","sideways difference range and independent variance");

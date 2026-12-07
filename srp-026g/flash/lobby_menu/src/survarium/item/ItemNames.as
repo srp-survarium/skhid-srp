@@ -1,50 +1,70 @@
 package survarium.item
 {
    import flash.utils.ByteArray;
+   import survarium.constants.SuperCategory;
    import survarium.data.Guesses;
+   import survarium.data.ItemData;
    import survarium.player.LocalPlayerProfile;
 
-   // The names players give their weapons (docs/notes/item-names.md): the owner's own, shown in
-   // place of the stock name wherever the lobby shows the weapon, and those of the weapons in the
-   // kits of another player's information window.
+   // The names players give their equipment and loadouts (docs/notes/item-names.md): the owner's own,
+   // shown in place of the stock name wherever the lobby shows the item or the loadout, and those of
+   // the items in the kits of another player's information window.
    //
    // srp sends them as ranking rows (`91`) at places of their own: a header row, then a row a name
    // whose place says what it names. A list comes in pages (the header's `<page>;<pages>`) and is
    // taken at its last page.
-   // - OWN, `N1;<kind>;<page>;<pages>`: every name of the account's, each row's place the item's id.
-   //   The kind: 0 after a sign-in (no rename sent before it is answered), 1 the answer to one
-   //   rename (done or refused), 2 the names changed otherwise (a named weapon sold).
-   // - VIEWED, `N2;<page>;<pages>`: the names of the weapons in the kits of the `93` that follows
+   // - OWN, `N1;<kind>;<page>;<pages>`: every item name of the account's, each row's place the
+   //   item's id. The kind: 0 after a sign-in (no rename sent before it is answered), 1 the answer
+   //   to one rename (done or refused), 2 the names changed otherwise (a named item sold).
+   // - VIEWED, `N2;<page>;<pages>`: the names of the items in the kits of the `93` that follows
    //   (it names no item ids), each row's place the kit's index in it and the slot (kit << 8 | slot).
+   // - LOADOUTS, `N3;<kind>;<page>;<pages>`: the account's loadouts' names, each row's place the
+   //   loadout (1 to 5); a loadout without a row is "Loadout N". The kind as OWN's.
    //
    // A rename is shown at the click (lobby-prediction.md): what is shown is srp's names with the
-   // renames it has not answered laid over them, oldest first.
+   // renames it has not answered laid over them, oldest first. Items and loadouts are two such
+   // lists, each answered in its own order.
    public class ItemNames
    {
       public static const OWN:int = 2094000000;
 
       public static const VIEWED:int = OWN + 1;
 
+      public static const LOADOUTS:int = OWN + 2;
+
       // the rules of a kit's name (session::v026g::item_names::given_name): trimmed, 63 bytes of
       // UTF-8 at most
       public static const NAME_BYTES:int = 63;
 
-      // srp's names, by item id
-      private static var _server:Object = {};
+      // the items' names and the loadouts': {server: srp's names by key, pending: the renames srp
+      // has not answered, oldest first, {key, name} (name "" the stock name), pages: the pages of
+      // a list being taken}
+      private static var _items:Object = nameList();
 
-      // the renames srp has not answered, oldest first: {id, name}; name "" the stock name
-      private static var _pending:Array = [];
+      private static var _loadouts:Object = nameList();
 
       // the names of the kits the next `93` shows, by kit << 8 | slot
       private static var _viewed:Object = {};
-
-      // the pages of a list being taken: {names, kind}
-      private static var _ownPages:Object = null;
 
       private static var _viewedPages:Object = null;
 
       // told the ids whose shown name changed: InventoryList.applyNames
       public static var listener:Function = null;
+
+      // told the loadouts (1 to 5) whose shown name changed: LocalPlayerProfile
+      public static var loadoutListener:Function = null;
+
+      private static function nameList() : Object
+      {
+         return {server:{},pending:[],pages:null};
+      }
+
+      // Whether an owned item takes a name of its own: a weapon or a piece of armour, no stack
+      // (session::v026g::item_names::Renamable, by the same categories).
+      public static function renamable(item:ItemData) : Boolean
+      {
+         return item != null && !item.isStack && (item.superCategory == SuperCategory.WEAPONS || item.superCategory == SuperCategory.EQUIPMENT);
+      }
 
       // PlayerRanking.fillPlayers: rows of a names' page (true: taken).
       public static function take(rows:Array) : Boolean
@@ -54,20 +74,18 @@ package survarium.item
             return false;
          }
          var place:Number = Number(rows[0].place);
-         if(place != OWN && place != VIEWED)
+         if(place != OWN && place != VIEWED && place != LOADOUTS)
          {
             return false;
          }
          var head:Array = String(rows[0].nickname).split(";");
          if(place == OWN && head[0] == "N1")
          {
-            _ownPages = page(_ownPages,rows,int(head[2]),int(head[3]));
-            _ownPages.kind = int(head[1]);
-            if(int(head[2]) == int(head[3]) - 1)
-            {
-               commitOwn(_ownPages.names,_ownPages.kind);
-               _ownPages = null;
-            }
+            takeOwn(_items,rows,head,listener);
+         }
+         else if(place == LOADOUTS && head[0] == "N3")
+         {
+            takeOwn(_loadouts,rows,head,loadoutListener);
          }
          else if(place == VIEWED && head[0] == "N2")
          {
@@ -79,6 +97,29 @@ package survarium.item
             }
          }
          return true;
+      }
+
+      // A page of a list of the account's own (`<kind>;<page>;<pages>`), the list committed at its
+      // last page.
+      private static function takeOwn(list:Object, rows:Array, head:Array, told:Function) : void
+      {
+         list.pages = page(list.pages,rows,int(head[2]),int(head[3]));
+         list.pages.kind = int(head[1]);
+         if(int(head[2]) == int(head[3]) - 1)
+         {
+            var before:Object = shownAll(list);
+            list.server = list.pages.names;
+            if(list.pages.kind == 0)
+            {
+               list.pending = [];
+            }
+            else if(list.pages.kind == 1)
+            {
+               list.pending.shift();
+            }
+            list.pages = null;
+            changedFrom(list,before,told);
+         }
       }
 
       // The pages taken so far with one more: its first page starts the list anew.
@@ -95,74 +136,72 @@ package survarium.item
          return pages;
       }
 
-      private static function commitOwn(names:Object, kind:int) : void
+      // The name shown for a key of the list: its custom name, or null for the stock one.
+      private static function shownIn(list:Object, key:int) : String
       {
-         var before:Object = shownAll();
-         _server = names;
-         if(kind == 0)
+         for(var i:int = list.pending.length - 1; i >= 0; i--)
          {
-            _pending = [];
+            if(list.pending[i].key == key)
+            {
+               return list.pending[i].name == "" ? null : list.pending[i].name;
+            }
          }
-         else if(kind == 1)
-         {
-            _pending.shift();
-         }
-         changedFrom(before);
+         var name:* = list.server[String(key)];
+         return name == null || name == "" ? null : String(name);
       }
 
       // The name shown for the account's item: its custom name, or null for the stock one.
       public static function shown(id:int) : String
       {
-         for(var i:int = _pending.length - 1; i >= 0; i--)
-         {
-            if(_pending[i].id == id)
-            {
-               return _pending[i].name == "" ? null : _pending[i].name;
-            }
-         }
-         var name:* = _server[String(id)];
-         return name == null || name == "" ? null : String(name);
+         return shownIn(_items,id);
       }
 
-      // Every item with a custom name shown, by id.
-      private static function shownAll() : Object
+      // The name shown for the account's loadout (1 to 5): its custom name, or null for
+      // "Loadout N".
+      public static function loadoutName(loadout:int) : String
+      {
+         return shownIn(_loadouts,loadout);
+      }
+
+      // Every key of the list with a custom name shown.
+      private static function shownAll(list:Object) : Object
       {
          var all:Object = {};
-         var id:String;
-         for(id in _server)
+         var key:String;
+         for(key in list.server)
          {
-            all[id] = shown(int(id));
+            all[key] = shownIn(list,int(key));
          }
-         for each(var renamed:Object in _pending)
+         for each(var renamed:Object in list.pending)
          {
-            all[String(renamed.id)] = shown(renamed.id);
+            all[String(renamed.key)] = shownIn(list,renamed.key);
          }
          return all;
       }
 
-      // Tells the listener the ids whose shown name is not what it was.
-      private static function changedFrom(before:Object) : void
+      // Tells `told` the keys whose shown name is not what it was.
+      private static function changedFrom(list:Object, before:Object, told:Function) : void
       {
-         var now:Object = shownAll();
-         var ids:Array = [];
-         var id:String;
-         for(id in now)
+         var now:Object = shownAll(list);
+         var keys:Array = [];
+         var key:String;
+         for(key in now)
          {
-            if(now[id] != before[id])
+            if(now[key] != before[key])
             {
-               ids.push(int(id));
+               keys.push(int(key));
             }
          }
-         for(id in before)
+         for(key in before)
          {
-            if(!(id in now) && before[id] != null)
+            if(!(key in now) && before[key] != null)
             {
-               ids.push(int(id));
+               keys.push(int(key));
             }
          }
-         if(ids.length > 0 && listener != null)
+         if(keys.length > 0 && told != null)
          {
-            listener(ids);
+            told(keys);
          }
       }
 
@@ -185,29 +224,44 @@ package survarium.item
          return name;
       }
 
-      // The player renames the account's weapon: shown at once, sent to srp (srp_rename_item, a
+      // The rename laid over srp's names of the list, shown at once.
+      private static function guess(list:Object, key:int, typed:String, told:Function) : Object
+      {
+         var renamed:Object = {key:key,name:given(typed)};
+         var before:Object = shownAll(list);
+         list.pending.push(renamed);
+         changedFrom(list,before,told);
+         return renamed;
+      }
+
+      // The player renames the account's item: shown at once, sent to srp (srp_rename_item, a
       // client patch), whose answer is taken as above. A rename whose item is a buy srp refused
       // (never sent) is taken back.
       public static function rename(id:int, typed:String) : void
       {
-         var renamed:Object = {id:id,name:given(typed)};
-         var before:Object = shownAll();
-         _pending.push(renamed);
-         changedFrom(before);
+         var renamed:Object = guess(_items,id,typed,listener);
          LocalPlayerProfile.itemCallTold(function(step:int):void
          {
             if(step != Guesses.DROP)
             {
                return;
             }
-            var at:int = _pending.indexOf(renamed);
+            var at:int = _items.pending.indexOf(renamed);
             if(at != -1)
             {
-               var was:Object = shownAll();
-               _pending.splice(at,1);
-               changedFrom(was);
+               var was:Object = shownAll(_items);
+               _items.pending.splice(at,1);
+               changedFrom(_items,was,listener);
             }
          },"srp_rename_item",id,renamed.name);
+      }
+
+      // The player renames a loadout (1 to 5): shown at once, sent to srp (srp_rename_loadout, the
+      // same client patch), whose answer (LOADOUTS, kind 1) is taken as above.
+      public static function renameLoadout(loadout:int, typed:String) : void
+      {
+         var renamed:Object = guess(_loadouts,loadout,typed,loadoutListener);
+         LocalPlayerProfile.exe("srp_rename_loadout",loadout,renamed.name);
       }
 
       // The `93`'s kits (fill_victory_screen_player's value: a kit or a list of them) given the
@@ -257,10 +311,9 @@ package survarium.item
       // The harness's: srp's state forgotten, as at the movie's start.
       public static function reset() : void
       {
-         _server = {};
-         _pending = [];
+         _items = nameList();
+         _loadouts = nameList();
          _viewed = {};
-         _ownPages = null;
          _viewedPages = null;
       }
    }

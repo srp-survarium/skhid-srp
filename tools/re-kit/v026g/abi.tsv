@@ -397,7 +397,7 @@ va	name	source	ret_cleanup	result
 0x00126af0	vostok::render::skeleton_model_instance_cook::on_all_subresources_ready	manual	4	
 0x00127700	boost::function_invoker<bind(void(*)(A*,B*),a,b)>::invoke	manual	0	
 0x0012a820	vostok::render::grass_cook::on_layers_loaded	manual	20	none. Runs on the resource thread that finishes the layers' queries (an engine thread: 2 MiB stack since patch 128, 2040 KiB of it usable under Wine). Its stack grows with the grass: alloca(16 x the instances of all layers) at 0x12AC7E, the instances being the sum of each layer's chunk 0x58 bytes / 12 (0x12ABB2; 0.21d the same, shl 4 at 0xE0834), and three alloca(4 x the models) (0x12A848, 0x12A9C0, 0x12AC99); grass_world is then built from it (0x15F800). Experimental Pool's 125,844 instances touch 1972 KiB of its thread's stack (Wine, 2026-11-15); about 130,000 overflow 2 MiB: STACK_OVERFLOW in _chkstk 0x429F47, return address 0x12AC83 (Dark Valley 142,346, Fire Station 147,551)
-0x0012e510	vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded	manual	24	
+0x0012e510	vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded	manual	24	for each result that loaded (0x12E632: [ebx+28h] 0, [ebx+2Ch] not 1), by its user data (+154h, 160h apart): +6 the camouflage layer's texture (sets [esp+17h] and, with a texture, [esp+0Fh]), +7 the _aoac (kept at [esp+1B0h]), else a decal's texture ([esp+0Fh] = it loaded); bakes (0x12EC40) only with [esp+0Fh] and, with a camouflage, the _aoac (0x12E8E9..0x12E903), else finish_query with an error (0x12EB0D): an _aoac alone bakes nothing, so a surface whose default <diffuse>_camo... is missing keeps its texture
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	manual	40	
 0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	manual	24	
 0x00132a90	vostok::render::backend::set_ps_constant	manual	4	
@@ -3304,3 +3304,5 @@ va	name	source	ret_cleanup	result
 0x0010fd80	vostok::resources::device_manager::process_query	manual	8	AL: 1 once the file was opened (the operation's own result is not returned), 0 when open_file failed
 0x0010ff50	vostok::resources::device_manager::do_async_operation	manual		AL: the device gave or took every byte
 0x003dd7c0	vostok::render::read_file_chunk	manual	0	AL: 1 always (the read's count is not checked)
+0x00205ba0	vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]	manual	0	EAX: process-local variant type id of the lobby player request's user data (lobby_character::setup_profile 0x284C45 -> 0x2850F9, its vtable 0xA09F90)
+0x002850e0	survarium::lobby_player_variant::assign [descriptive]	manual	0	

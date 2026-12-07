@@ -189,6 +189,12 @@ package survarium.item
          return item.quickSlotItemSize == QuickSlotSize.WHOLE;
       }
 
+      // The style of a line that rolls nothing (a set's bonus): green a gain, red a loss.
+      public static function plainStyle(description:Object, value:Number) : String
+      {
+         return styleOf(description,value,false);
+      }
+
       private static function styleOf(description:Object, value:Number, best:Boolean) : String
       {
          var good:Boolean = description.direction == PropertyDirection.LOWER_IS_BETTER && value < 0 || description.direction == PropertyDirection.HIGHER_IS_BETTER && value > 0;
@@ -208,7 +214,7 @@ package survarium.item
       private static function signed(description:Object, value:Number) : String
       {
          var add:Boolean = description.modifier_type == ModifierType.ADD;
-         return (value >= 0 ? "+" : "") + Math.round((add ? value : value * 100) * 100) / 100;
+         return (value >= 0 ? "+" : "") + Util.fixed(add ? value : value * 100,2);
       }
 
       private static function postfixOf(description:Object) : String

@@ -1,5 +1,6 @@
 package survarium.player
 {
+   import survarium.Util;
    import survarium.constants.ItemCategory;
    import survarium.constants.PlayerModifier;
    import survarium.constants.ProfileSlot;
@@ -367,7 +368,7 @@ package survarium.player
       // Whether a changed value reads otherwise than the original at the most decimals shown.
       public static function changed(before:Number, after:Number) : Boolean
       {
-         return fixed(before,MAX_DECIMALS) != fixed(after,MAX_DECIMALS);
+         return Util.fixed(before,MAX_DECIMALS) != Util.fixed(after,MAX_DECIMALS);
       }
 
       // "before -> after", each rounded to `decimals`, or to the first decimal at which they
@@ -375,7 +376,7 @@ package survarium.player
       public static function change(before:Number, after:Number, decimals:int) : String
       {
          var digits:int = decimalsFor(before,after,decimals);
-         return fixed(before,digits) + ARROW + fixed(after,digits);
+         return Util.fixed(before,digits) + ARROW + Util.fixed(after,digits);
       }
 
       // Whether a change of a stat is better or worse for the player, by its direction.
@@ -388,19 +389,8 @@ package survarium.player
       public static function decimalsFor(before:Number, after:Number, decimals:int) : int
       {
          var digits:int = decimals;
-         while(digits < MAX_DECIMALS && fixed(before,digits) == fixed(after,digits)) digits++;
+         while(digits < MAX_DECIMALS && Util.fixed(before,digits) == Util.fixed(after,digits)) digits++;
          return digits;
-      }
-
-      // `n` rounded to `digits` decimals, without trailing zeros.
-      public static function fixed(n:Number, digits:int) : String
-      {
-         var scale:Number = Math.pow(10,digits);
-         // Scaleform's Number.toString can expose binary tails even after
-         // rounding. Keep the fixed decimal text when removing trailing zeros.
-         var text:String = (Math.round(n * scale) / scale).toFixed(digits);
-         if(digits > 0) text = text.replace(/0+$/, "").replace(/\.$/, "");
-         return text == "-0" ? "0" : text;
       }
    }
 }

@@ -288,33 +288,71 @@ try {
   assert.equal(await count('.stats-board .stats-table tbody tr'), 23);
   assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), true, 'no older page');
 
-  // The Speedruns page, a tab of its own (the stats have no trace of it): the first bots' map's
-  // fastest wins, the record first in the accent, each time m:ss.s; its lists, mode, Solo / Team and
-  // the three selects on one row; Team adds the party's column; every map's records under it.
+  // The Speedruns page, a tab of its own (the stats have no trace of it): on top the records (the
+  // owner, 2026-12-07), the mode, Solo / Team and the two selects on one row over every map of the
+  // mode with its two records, each holder a link to their page after their clan's; under them the
+  // first bots' map's fastest wins by its own lists and map, the record first in the accent, each
+  // time m:ss.s; Team adds the party's column.
   await navigate('/speedruns?lang=en');
   assert.equal(await evaluate("[...document.querySelectorAll('header nav a')].map(a => a.textContent).slice(0, 4).join()"), 'Home,Wiki,Stats,Speedruns');
   assert.equal(await evaluate("document.querySelector('header nav a[aria-current]').textContent"), 'Speedruns');
-  assert.equal(await text('#stats-title'), 'Speedruns');
+  assert.equal(await text('#stats-title'), 'Speedruns · Bot matches');
   const bots = answered['bot-runs'];
   const shownMap = bots.maps[0];
   assert.ok(shownMap.fastest.length > 0, 'the preview has runs on the first map');
-  const firstTable = selector => evaluate(`JSON.stringify([...document.querySelector('#stats .stats-table').querySelectorAll(${JSON.stringify(selector)})].map(e => e.textContent))`).then(JSON.parse);
-  const choose = label => evaluate(`[...document.querySelectorAll('.stats-runs-choices button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
-  assert.deepEqual(await firstTable('thead th'), ['#', 'Player', 'Time', 'Side', 'Team size', 'Revision', 'Equipment level', 'Date']);
-  assert.equal((await firstTable('tbody tr')).length, shownMap.fastest.length);
-  assert.ok((await firstTable('tbody td.sorted')).every(cell => /^\d+:\d\d\.\d$/.test(cell)), 'm:ss.s');
-  assert.equal(await evaluate("document.querySelector('#stats .stats-table tbody tr').classList.contains('stats-record')"), true);
-  assert.equal(await count('.stats-runs-choices select'), 3, 'map, team size, revision');
+  const listTable = selector => evaluate(`JSON.stringify([...document.querySelectorAll('#stats .stats-table')[1]?.querySelectorAll(${JSON.stringify(selector)}) ?? []].map(e => e.textContent))`).then(JSON.parse);
+  const choose = label => evaluate(`[...document.querySelectorAll('.stats-runs-choices button, .stats-runs-list button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
+  const holders = JSON.parse(await evaluate(`JSON.stringify([...document.querySelector('#stats .stats-table').querySelectorAll('tbody .stats-under')]
+    .filter(s => !s.closest('.stats-map-cell')).map(s => [...s.querySelectorAll('a')].map(a => [...new URL(a.href).searchParams].filter(([key]) => key !== 'lang').map(([key, value]) => '?' + key + '=' + value).join('') + ' ' + a.textContent)))`));
+  assert.deepEqual(holders, bots.maps.filter(map => map.mode === shownMap.mode).flatMap(map => [map.fastest[0], map.kills[0]]).filter(Boolean)
+    .map(run => run.players.flatMap(p => [...(p.clan ? [`?clan=${p.clan.tag} [${p.clan.tag}]`] : []), `?id=${p.id} ${p.name}`])));
+  assert.ok(holders.flat().some(link => link.startsWith('?clan=')), 'the preview has a record holder in a clan');
+  assert.deepEqual(await listTable('thead th'), ['#', 'Player', 'Time', 'Side', 'Team size', 'Revision', 'Equipment level', 'Date']);
+  assert.equal((await listTable('tbody tr')).length, shownMap.fastest.length);
+  assert.ok((await listTable('tbody td.sorted')).every(cell => /^\d+:\d\d\.\d$/.test(cell)), 'm:ss.s');
+  assert.equal(await evaluate("document.querySelectorAll('#stats .stats-table')[1].querySelector('tbody tr').classList.contains('stats-record')"), true);
+  assert.equal(await count('.stats-runs-choices select'), 2, 'team size, revision');
+  assert.equal(await count('.stats-runs-list select'), 1, 'map');
   assert.ok(await evaluate("(c => Math.max(...c) - Math.min(...c) < 8)([...document.querySelectorAll('.stats-runs-choices > button, .stats-runs-choices > select')].map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }))"), 'one row');
   await screenshot('speedruns');
   await choose('Most kills');
   await settled();
-  assert.deepEqual(await firstTable('tbody td.sorted'), shownMap.kills.map(run => String(run.kills)));
+  assert.deepEqual(await listTable('tbody td.sorted'), shownMap.kills.map(run => String(run.kills)));
   await choose('Team');
   await settled();
   assert.equal(new URL(await evaluate('location.href')).searchParams.get('runners'), 'team');
-  assert.ok((await firstTable('thead th')).includes('Party') || await count('#stats .stats-empty') > 0);
+  assert.ok((await listTable('thead th')).includes('Party') || await count('#stats .stats-empty') > 0);
   await screenshot('speedruns-team');
+  // A switch keeps every other choice that still applies, the address all of them (the owner,
+  // 2026-12-07: the mode's switch reset the map): the other mode shows the same map; a reload, the same.
+  const selects = "[document.querySelector('.stats-runs-list select'), ...document.querySelectorAll('.stats-runs-choices select')]";
+  const pick = (at, value) => evaluate(`(s => { s.value = ${JSON.stringify(String(value))}; s.dispatchEvent(new Event('change')); })(${selects}[${at}])`);
+  const school = mode => bots.maps.find(map => map.map_key === 'level_02' && map.mode === mode).map_id;
+  const revision = bots.revisions.at(-1);
+  const kept = {list: 'Most kills', mode: 'Protective device', runners: 'Team'};
+  const keeps = async step => {
+    const shown = JSON.parse(await evaluate(`JSON.stringify({address: Object.fromEntries(new URLSearchParams(location.search)),
+      pressed: [...document.querySelectorAll('.stats-runs-choices button[aria-pressed=true], .stats-runs-list button[aria-pressed=true]')].map(b => b.textContent),
+      chosen: ${selects}.map(s => s.value)})`));
+    assert.deepEqual(shown.pressed, [kept.mode, kept.runners, kept.list], step);
+    assert.deepEqual(shown.chosen, [String(school(kept.mode)), '6', String(revision)], step);
+    assert.deepEqual(shown.address, {...(kept.list === 'Most kills' ? {by: 'kills'} : {}), map: String(school(kept.mode)),
+      ...(kept.runners === 'Team' ? {runners: 'team'} : {}), size: '6', revision: String(revision), lang: 'en'}, step);
+  };
+  for (const [at, value] of [[0, school('Protective device')], [1, 6], [2, revision]]) {
+    await pick(at, value);
+    await settled();
+  }
+  await keeps('the selects');
+  for (const [label, key] of [['Team Deathmatch', 'mode'], ['Solo', 'runners'], ['Fastest win', 'list'], ['Protective device', 'mode'],
+    ['Team', 'runners'], ['Team Deathmatch', 'mode']]) {
+    await choose(label);
+    await settled();
+    kept[key] = label;
+    await keeps(label);
+  }
+  await navigate(`/speedruns${await evaluate('location.search')}`);
+  await keeps('a reload');
   await navigate('/stats');
   assert.equal(await count('.stats-runs-choices'), 0, 'nothing of it on the stats');
 
@@ -769,7 +807,8 @@ try {
   const carded = [...weaponRows.flatMap(row => [row.item, ...row.ammo.map(ammo => ammo.item)]), ...doll.map(row => row.item),
     ...kits[0].pockets.filter(place => place.item).map(place => place.item), ...kits[0].ammo.map(row => row.item)];
   assert.deepEqual(await cells('.kit-card > strong'), carded.map(item => item.custom_name ?? item.name));
-  const bonuses = carded.flatMap(item => item.bonuses);
+  const bonuses = carded.flatMap(item => [...item.bonuses.built_in, ...item.bonuses.rolled]);
+  assert.equal(await count('.kit-card .kit-rolled'), carded.filter(item => item.bonuses.rolled.length).length, 'the rolled bonuses a list of their own');
   assert.deepEqual(await cells('.kit-bonuses b'), bonuses.map(bonus => bonus.value));
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.kit-bonuses li')].map(li => li.className))")), bonuses.map(bonus => `tone-${bonus.tone}`));
   assert.ok(bonuses.some(bonus => bonus.tone === 'best') && bonuses.some(bonus => bonus.tone === 'gain'), 'gold and green');
@@ -783,8 +822,27 @@ try {
   await evaluate("document.querySelector('.kit-cell[tabindex]').focus()");
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-cell[tabindex] > .kit-card')).display"), 'block', 'focus opens a card');
   await screenshot('player-equipment');
+  // A low cell's card opens where the window shows it whole.
+  await evaluate("document.querySelector('.kit-doll .kit-at-feet[tabindex], .kit-doll .kit-at-legs[tabindex], .kit-doll .kit-at-body[tabindex]').focus()");
+  assert.equal(await evaluate("(r => r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= document.documentElement.clientWidth)(document.activeElement.querySelector('.kit-card').getBoundingClientRect())"),
+    true, 'a low card inside the window');
   await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[1].click()");
   assert.equal(await text('.stats-kits .stats-empty'), 'Nothing in this kit.', 'an empty kit');
+  // A kit in a whole set with a bonus (the preview's third: the Zubr UM-4): the lobby's mark left of the helmet,
+  // its card the bonus's lines on hover or a tap; none for a kit in no whole set.
+  assert.equal(kits[0].set_bonus.length, 0, 'no set bonus for the first kit');
+  assert.ok(kits[2].set_bonus.length > 0, 'the whole Zubr\'s bonus');
+  await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[2].click()");
+  assert.equal(await text('.kit-set-mark .kit-card > strong'), 'Set bonus (total)');
+  assert.deepEqual(await cells('.kit-set-mark .kit-bonuses b'), kits[2].set_bonus.map(line => line.value));
+  assert.deepEqual(await cells('.kit-set-mark .kit-bonuses li > span:not(.glyph)'), kits[2].set_bonus.map(line => line.name));
+  assert.equal(await evaluate("(([m, back, head]) => m.left >= back.left && m.right <= head.left && m.top >= head.top - 1 && m.bottom <= head.bottom + 1)(['.kit-set-mark', '.kit-at-back', '.kit-at-head'].map(s => document.querySelector(s).getBoundingClientRect()))"),
+    true, 'the mark left of the helmet, in its row');
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-set-mark .kit-card')).display"), 'none', 'its card closed');
+  assert.equal(await evaluate("(async () => { const r = await fetch(document.querySelector('.kit-set-mark .glyph').style.getPropertyValue('--icon').replace(/^url\\(['\"]?|['\"]?\\)$/g, '')); return r.ok && r.headers.get('content-type'); })()"), 'image/png', 'the mark\'s picture served');
+  await evaluate("document.querySelector('.kit-set-mark').focus()");
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-set-mark .kit-card')).display"), 'block', 'focus opens its card');
+  await screenshot('player-kit-set-bonus');
   // Yasen's games counted none.
   await navigate('/stats?player=Yasen&tab=weapons&lang=en');
   assert.equal(await text('.stats-weapons .stats-empty'), 'No weapons counted yet.');

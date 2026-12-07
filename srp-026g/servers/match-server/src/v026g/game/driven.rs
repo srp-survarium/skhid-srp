@@ -635,10 +635,22 @@ fn kit_speed_bonuses(
             "srp_backpedal_speed_modifier",
         );
     }
+    let set = kit_set_lines(&entry.modifiers);
+    bonuses.crouch_speed += set.get(srp_modifier_kinds::SrpModifier::CrouchSpeed);
+    bonuses.backpedal_speed += set.get(srp_modifier_kinds::SrpModifier::BackpedalSpeed);
     bonuses
 }
 
-/// Active kit's `srp_quiet_steps_modifier` (`#2937`, mods `1412..1414`), clamped `0.0..=0.5`.
+/// The srp modifiers of the whole armour set a kit's block carries (its modifier 37, as srp packed
+/// it for the game: `survarium::v026g::armour_sets`); none for a kit in no whole set.
+fn kit_set_lines(modifiers: &[f32]) -> srp_modifier_kinds::SetLines {
+    modifiers
+        .get(srp_modifier_kinds::SET_MODIFIER)
+        .and_then(|&packed| srp_modifier_kinds::SetLines::parse(packed).ok())
+        .unwrap_or_default()
+}
+
+/// Active kit's `srp_quiet_steps_modifier` (`#2937`, mods `1412..1414`, and a whole set's: the Nomad's), clamped `0.0..=0.5`.
 fn kit_quiet_steps(
     profile: &survarium::v026g::match_msgs::static_info::MatchProfile,
     kit: usize,
@@ -658,7 +670,8 @@ fn kit_quiet_steps(
                 "srp_quiet_steps_modifier",
             )
         })
-        .sum();
+        .sum::<f32>()
+        + kit_set_lines(&entry.modifiers).get(srp_modifier_kinds::SrpModifier::QuietSteps);
     if sum.is_finite() { sum.clamp(0.0, 0.5) } else { 0.0 }
 }
 
@@ -907,6 +920,19 @@ impl Game {
                 .map(|player| (sum(&player.events[event::BULLET_FIRE]), sum(&player.events[event::BULLET_HIT])))
                 .collect();
             walkers.bots.shot_counts(&counts);
+            // [accuracy] The bots' bullets and hits: the same events, patch 165's per-weapon counts and the damage by
+            // inflictor.
+            let weapons = statistics.weapons.as_ref();
+            let accuracy: Vec<crate::v026g::bots::accuracy::PlaceCounts> = statistics
+                .players
+                .iter()
+                .enumerate()
+                .map(|(place, player)| {
+                    let weapons = weapons.and_then(|w| w.get(place)).map(Vec::as_slice);
+                    crate::v026g::bots::accuracy::PlaceCounts::of(player, weapons)
+                })
+                .collect();
+            walkers.bots.accuracy_world(&accuracy, snapshot.time);
         }
         // [Gap 14] Each place's received damage from enemies (statistics `received_damage`, over its kits and inflictors).
         if decoded.statistics.is_none() {

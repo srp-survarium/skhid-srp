@@ -829,6 +829,14 @@ pub fn bot_modifiers(kits: &[&Loadout]) -> [f32; MODIFIERS] {
     BotSkillTier::for_kits(kits).modifiers()
 }
 
+/// The modifier block of a bot's kit `kits[kit]`: its skills ([`bot_modifiers`]) and, when the
+/// kit wears a whole armour set, the set's bonus ([`super::loadouts::kit_block`]), as a player's
+/// kit carries it.
+pub fn bot_kit_modifiers(kits: &[&Loadout], kit: usize) -> [f32; MODIFIERS] {
+    let worn = kits.get(kit).into_iter().flat_map(|kit| kit.items.iter().map(|item| item.dict_id));
+    super::loadouts::kit_block(&bot_modifiers(kits), worn)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -862,6 +870,32 @@ mod tests {
             assert!(plain > 0.0, "{name}");
             assert!((upgraded - plain * (1.0 + value)).abs() < 1e-5, "{name}: {plain} {upgraded}");
         }
+    }
+
+    /// A bot's kit in a whole armour set carries the set's bonus beside its skills, as a player's
+    /// does; its kit of mixed pieces carries the skills alone. The profile a match gets has each
+    /// kit's own block.
+    #[test]
+    fn a_bots_kit_in_a_whole_set_carries_the_sets_bonus() {
+        use crate::v026g::match_msgs::static_info::MatchProfile;
+        use crate::v026g::armour_sets::ArmourSets;
+        let dictionary = Dictionary::shared();
+        let zubr = [(0, "ren_helmet_6"), (2, "ren_torso_6"), (4, "ren_legs_6"), (5, "ren_gloves_6"), (6, "ren_boots_6")];
+        let mut mixed = zubr;
+        mixed[4] = (6, "edge_boots_6");
+        let whole = Loadout::from_names(dictionary, zubr).unwrap();
+        let mixed = Loadout::from_names(dictionary, mixed).unwrap();
+        let kits = [&whole, &mixed];
+        let skills = bot_modifiers(&kits);
+        let mut with_set = skills;
+        let sets = ArmourSets::shared();
+        sets.whole(whole.items.iter().map(|item| item.dict_id)).and_then(|set| set.bonus()).expect("the whole set's bonus").add_to(&mut with_set);
+        assert_ne!(with_set, skills);
+        assert_eq!(bot_kit_modifiers(&kits, 0), with_set);
+        assert_eq!(bot_kit_modifiers(&kits, 1), skills);
+        let profile = MatchProfile::from_loadouts("Bot-1", 0, &kits, skills, dictionary, 1);
+        assert_eq!(profile.kits[0].modifiers, with_set);
+        assert_eq!(profile.kits[1].modifiers, skills);
     }
 
     /// The held weapon's own speed modifier moves a bot's speed level, only

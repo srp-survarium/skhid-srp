@@ -53,7 +53,10 @@
 //!   bags, the boosters' and premium items' bonuses) are only ever
 //!   `default_modifications`; in srp's data one ammo bag (1050, type 17)
 //!   rolls on body armour, a single strength (the owner, 2026-12-06;
-//!   `docs/notes/built-in-bonuses.md`).
+//!   `docs/notes/built-in-bonuses.md`), and the premium items' pay bonuses
+//!   roll, a single strength each (types 35 to 40, the owner, 2026-12-07):
+//!   silver (1230) on guns, experience (1240) and reputation with the
+//!   piece's faction (1250..=1280) on body armour and trousers.
 //! - [srp] An item rolls no type it comes with built in, but a modification
 //!   whose row has `srp_stacks_with_built_in` (the one ammo bag, the owner,
 //!   2026-12-06: "ammo +1 should be rollable on items which have builtin

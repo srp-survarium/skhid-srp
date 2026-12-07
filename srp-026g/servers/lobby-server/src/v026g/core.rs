@@ -759,8 +759,8 @@ impl<'a> Core<'a> {
         // What needs other accounts: the friend and ignore lists, which the
         // client never asks for, friend requests that waited, the squad.
         if let Some(who) = self.who(from) {
-            // The weapons' names: the movie drops its renames not answered.
-            self.sync_item_names(&who, survarium::v026g::lobby::item_names::OwnNames::Reset);
+            // The items' and loadouts' names: the movie drops its renames not answered.
+            self.reset_names(&who);
             self.push_friends(&who);
             self.push_ignored(&who);
             self.waiting_requests(&who);

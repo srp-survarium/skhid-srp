@@ -15,7 +15,7 @@ use session::{LockExt, Role, RoleRefused};
 use survarium::v026g::maps;
 
 use crate::admin_auth::SignedIn;
-use crate::{Lang, Request, Web, ban_end, clock_utc, date_utc, escape, launcher, moderation};
+use crate::{Lang, Request, Unresolved, Web, ban_end, clock_utc, date_utc, escape, launcher, moderation, networks};
 
 /// The most of a log read for a view.
 const WINDOW: u64 = 2 << 20;
@@ -78,6 +78,24 @@ impl Feed {
             Self::SignUps => text.starts_with(SIGNED_UP),
             Self::SignIns => text.starts_with("Sign-in"),
             Self::Game | Self::Actions => true,
+        }
+    }
+
+    /// Whether a line's text is about the account `id` (user name `login`).
+    fn names(self, text: &str, id: u32, login: &str) -> bool {
+        match self {
+            Self::SignUps => text
+                .strip_prefix(SIGNED_UP)
+                .is_some_and(|name| name.trim().to_lowercase() == login.to_lowercase()),
+            Self::SignIns => signed_in_account(text) == Some(id) || text.starts_with(&format!("Sign-in of {login} ")),
+            // The admin log names an account by id, or by its user name quoted.
+            Self::Actions => {
+                text.contains(&format!("{login:?}"))
+                    || [format!("({id})"), format!("account {id}"), format!("account {id:#x}"), format!("#{id} ")]
+                        .iter()
+                        .any(|name| text.contains(name.as_str()))
+            }
+            Self::Game => text.contains(&format!("(account {id})")),
         }
     }
 }
@@ -175,7 +193,7 @@ pub(crate) fn nav(admin: &SignedIn) -> String {
     format!(
         "<div class=admin-nav><nav><a href=\"/admin\">Moderation</a><a href=\"/admin?view=online\">Online</a>{feeds}</nav>\
          <form method=get action=\"/admin\" class=find><input type=hidden name=view value=player>\
-         <input name=who maxlength=99 placeholder=\"Player: id, name or address\" aria-label=Player><button class=quiet>Find</button></form>\
+         <input name=who maxlength=99 placeholder=\"Player: #id, user name, name or address\" aria-label=Player><button class=quiet>Find</button></form>\
          <form method=post action=\"/admin\"><input type=hidden name=do value=sign_out>{}\
          <button class=quiet>Sign out {}</button></form></div>",
         form_token(admin),
@@ -235,21 +253,33 @@ impl Web {
             "player" => self.player(request.lang, admin, &query(request, "who")),
             code => self.feed(Feed::of(code)?, &query(request, "q"), &query(request, "page")),
         };
-        Some(nav(admin) + &body)
+        Some(nav(admin) + &body + networks::CREDIT)
     }
 
-    /// A log, the newest lines first, a page of them, those with `filter`
-    /// in them (any case) only.
+    /// A log, the newest lines first, a page of them. `filter`: the lines of
+    /// the account it names ([`Web::resolve_account`]), else those with it
+    /// in them (any case); several accounts it names are listed instead.
     fn feed(&self, feed: Feed, filter: &str, page: &str) -> String {
         let key = filter.to_lowercase();
         let page = page.parse::<usize>().unwrap_or(1).max(1);
+        let account = match self.resolve_account(filter) {
+            Ok(named) => Some(named),
+            Err(Unresolved::NoMatch) => None,
+            Err(several) => {
+                return self.feed_page(feed, filter, &format!("<p>{}</p>", escape(&several.to_string())), "");
+            }
+        };
         let rows: Vec<(String, String)> = lines(feed)
             .into_iter()
+            .filter(|line| match &account {
+                Some(named) => feed.names(&line.text, named.id, &named.login),
+                None => true,
+            })
             .map(|line| {
                 let text = self.annotated(feed, &line.text);
                 (line.at, text)
             })
-            .filter(|(_, text)| key.is_empty() || text.to_lowercase().contains(&key))
+            .filter(|(_, text)| account.is_some() || key.is_empty() || text.to_lowercase().contains(&key))
             .collect();
         let shown: String = rows
             .iter()
@@ -276,11 +306,17 @@ impl Web {
         } else {
             format!("<div class=scroll><table class=log>{shown}</table></div>")
         };
+        let of = account.map_or_else(String::new, |named| format!("<p>Lines of {}.</p>", escape(&named.to_string())));
+        self.feed_page(feed, filter, &(of + &table), &pages)
+    }
+
+    /// A log's page: its filter, then `body` and its links to more.
+    fn feed_page(&self, feed: Feed, filter: &str, body: &str, pages: &str) -> String {
         format!(
             "<section class=card><h1>{}</h1>\
              <form method=get action=\"/admin\" class=find><input type=hidden name=view value={}>\
-             <input name=q maxlength=99 value=\"{}\" placeholder=\"Name or address\" aria-label=Filter><button class=quiet>Filter</button></form>\
-             {table}<p class=pages>{pages}</p></section>",
+             <input name=q maxlength=99 value=\"{}\" placeholder=\"Account, address or any text\" aria-label=Filter><button class=quiet>Filter</button></form>\
+             {body}<p class=pages>{pages}</p></section>",
             feed.title(),
             feed.code(),
             escape(filter),
@@ -288,8 +324,19 @@ impl Web {
     }
 
     /// A line as the page shows it: a sign-up with its account's last
-    /// address, a sign-in with its account's user name.
+    /// address, a sign-in with its account's user name; an address of a
+    /// known VPN or hosting network with its name (`networks`).
     fn annotated(&self, feed: Feed, text: &str) -> String {
+        let network = match feed {
+            Feed::SignIns => signed_in_from(text).map_or_else(String::new, networks::note),
+            Feed::SignUps | Feed::Game | Feed::Actions => String::new(),
+        };
+        self.with_account(feed, text) + &network
+    }
+
+    /// A sign-up line with its account's last address, a sign-in line with
+    /// its account's user name.
+    fn with_account(&self, feed: Feed, text: &str) -> String {
         let account = match feed {
             Feed::SignUps => text
                 .strip_prefix(SIGNED_UP)
@@ -303,7 +350,7 @@ impl Web {
         let account = account.locked();
         match feed {
             Feed::SignUps => match account.last_ip {
-                Some(ip) => format!("{text} (#{}, last from {ip})", account.id),
+                Some(ip) => format!("{text} (#{}, last from {ip}{})", account.id, networks::note(ip)),
                 None => format!("{text} (#{})", account.id),
             },
             _ => format!("{} {text}", account.login),
@@ -333,14 +380,14 @@ impl Web {
                 let playing = match self.store.matchmaking().seated_match(id) {
                     Some(_) => format!(
                         "in a match {}",
-                        quick(admin, "kick", &[("kick_id", &id.to_string())], "Take out of the match")
+                        quick(admin, "kick", &[("kick_id", &format!("#{id}"))], "Take out of the match")
                     ),
                     None => "lobby".to_owned(),
                 };
                 format!(
-                    "<tr><td>{}</td><td>{}</td><td>{playing}</td></tr>",
+                    "<tr><td class=nowrap>{}</td><td class=nowrap>{}</td><td>{playing}</td></tr>",
                     player_link(id, &login, &character),
-                    last_ip.map_or_else(|| "never seen".to_owned(), |ip| ip.to_string()),
+                    last_ip.map_or_else(|| "never seen".to_owned(), networks::address_html),
                 )
             })
             .collect();
@@ -377,7 +424,7 @@ impl Web {
         let matches = if matches.is_empty() {
             "<p class=empty>None</p>".to_owned()
         } else {
-            format!("<div class=scroll><table><tr><th>Map</th><th>Kind</th><th>Phase</th><th>Players</th><th>Played</th><th>Left</th></tr>{matches}</table></div>")
+            format!("<div class=scroll><table class=nowrap><tr><th>Map</th><th>Kind</th><th>Phase</th><th>Players</th><th>Played</th><th>Left</th></tr>{matches}</table></div>")
         };
         format!(
             "<section class=card><h1>Online</h1>{players}<h2>Matches</h2>{matches}</section>"
@@ -389,26 +436,25 @@ impl Web {
     /// the logs.
     fn player(&self, lang: Lang, admin: &SignedIn, who: &str) -> String {
         let who = who.trim();
-        let by_address = address(who);
-        let id = who
-            .trim_start_matches('#')
-            .parse::<u32>()
-            .ok()
-            .filter(|id| self.store.account(*id).is_some())
-            .or_else(|| self.store.find_account(who));
-        let Some((id, account)) = id.and_then(|id| Some((id, self.store.account(id)?))) else {
-            // An address: the accounts last seen on it.
-            if let Some(ip) = by_address {
+        // An address: the accounts last seen on it.
+        if let Some(ip) = address(who) {
+            return format!(
+                "<section class=card><h1>{}</h1>{}</section>",
+                networks::address_html(ip),
+                self.accounts_on(&[ip], None)
+            );
+        }
+        let found = self
+            .resolve_account(who)
+            .and_then(|named| self.store.account(named.id).map(|account| (named.id, account)).ok_or(Unresolved::NoMatch));
+        let (id, account) = match found {
+            Ok(found) => found,
+            Err(unresolved) => {
                 return format!(
-                    "<section class=card><h1>{}</h1>{}</section>",
-                    escape(&ip.to_string()),
-                    self.accounts_on(&[ip], None)
+                    "<section class=card><h1>Player</h1><p>{}</p></section>",
+                    escape(&unresolved.to_string())
                 );
             }
-            return format!(
-                "<section class=card><h1>Player</h1><p>No account matches {}.</p></section>",
-                escape(who)
-            );
         };
         let (login, last_ip, last_sign_in) = {
             let account = account.locked();
@@ -422,10 +468,7 @@ impl Web {
             .unwrap_or_default();
         let sign_ins: Vec<Line> = lines(Feed::SignIns)
             .into_iter()
-            .filter(|line| {
-                signed_in_account(&line.text) == Some(id)
-                    || line.text.starts_with(&format!("Sign-in of {login} "))
-            })
+            .filter(|line| Feed::SignIns.names(&line.text, id, &login))
             .collect();
         let mut addresses: Vec<IpAddr> = last_ip.into_iter().collect();
         for line in &sign_ins {
@@ -442,7 +485,7 @@ impl Web {
                 escape(&ban_end(lang, &ban)),
                 escape(&ban.reason),
                 escape(ban.told.map_or("from the note", crate::ban_text)),
-                quick(admin, "unban", &[("unban_user", &login)], "Lift the ban")
+                quick(admin, "unban", &[("unban_user", &format!("#{id}"))], "Lift the ban")
             ),
             None => "Not banned".to_owned(),
         };
@@ -451,7 +494,7 @@ impl Web {
                 "Chat muted {} ({}) {}",
                 escape(&ban_end(lang, &ban)),
                 escape(&ban.reason),
-                quick(admin, "mute", &[("mute_user", &login), ("unmute", "1")], "Lift the mute")
+                quick(admin, "mute", &[("unmute_id", &format!("#{id}"))], "Lift the mute")
             ),
             None => "Chat not muted".to_owned(),
         };
@@ -460,8 +503,9 @@ impl Web {
             .filter_map(|ip| self.store.ip_ban(*ip))
             .map(|ban| {
                 format!(
-                    "<br>Address {} banned {}. Note: {}. {}",
+                    "<br>Address {}{} banned {}. Note: {}. {}",
                     ban.net,
+                    escape(&networks::note(ban.net.address)),
                     escape(&ban_end(lang, &ban.ban)),
                     escape(&ban.ban.reason),
                     quick(admin, "unban", &[("unban_user", &ban.net.to_string())], "Lift the ban")
@@ -471,7 +515,7 @@ impl Web {
         let playing = match self.store.matchmaking().seated_match(id) {
             Some(_) => format!(
                 "in a match {}",
-                quick(admin, "kick", &[("kick_id", &id.to_string())], "Take out of the match")
+                quick(admin, "kick", &[("kick_id", &format!("#{id}"))], "Take out of the match")
             ),
             None if self.store.is_online(id) => "in the lobby".to_owned(),
             None => "offline".to_owned(),
@@ -482,33 +526,31 @@ impl Web {
         );
         let reset = format!(
             "<form method=post action=\"/admin\" class=inline>{}<input type=hidden name=tab value=password>\
-             <input type=hidden name=reset_user value=\"{}\"><button class=quiet>Reset password</button></form>",
+             <input type=hidden name=reset_user value=\"#{id}\"><button class=quiet>Reset password</button></form>",
             form_token(admin),
-            escape(&login),
         );
-        // The admin log names an account by id, or by its user name quoted.
-        let quoted = format!("{login:?}");
-        let named = [format!("({id})"), format!("account {id}"), format!("account {id:#x}"), format!("#{id} ")];
         let actions: Vec<Line> = lines(Feed::Actions)
             .into_iter()
-            .filter(|line| line.text.contains(&quoted) || named.iter().any(|name| line.text.contains(name.as_str())))
+            .filter(|line| Feed::Actions.names(&line.text, id, &login))
             .collect();
-        let game = format!("(account {id})");
         let game_lines: Vec<Line> = lines(Feed::Game)
             .into_iter()
-            .filter(|line| line.text.contains(&game))
+            .filter(|line| Feed::Game.names(&line.text, id, &login))
             .collect();
         format!(
             "<section class=card><h1>{} <small>#{id}</small></h1>\
-             <table><tr><th>User name</th><td>{}</td></tr><tr><th>Where</th><td>{playing}</td></tr>\
-             <tr><th>Last sign-in</th><td>{}</td></tr><tr><th>Bans</th><td>{ban}<br>{mute}{address_bans}</td></tr></table>\
+             <table><tr><th class=nowrap>User name</th><td>{}</td></tr><tr><th class=nowrap>Where</th><td>{playing}</td></tr>\
+             <tr><th class=nowrap>Last sign-in</th><td>{}</td></tr><tr><th class=nowrap>Bans</th><td>{ban}<br>{mute}{address_bans}</td></tr></table>\
              <p>{reset}</p>\
              <h2>Addresses</h2>{}<h2>Sign-ins</h2>{}<h2>Admin actions</h2>{}<h2>Game logs</h2>{}</section>",
             escape(if character.is_empty() { &login } else { &character }),
             escape(&login),
             escape(&last),
             self.accounts_on(&addresses, Some(id)),
-            line_table(&sign_ins),
+            line_table(&sign_ins.iter().map(|line| Line {
+                at: line.at.clone(),
+                text: line.text.clone() + &signed_in_from(&line.text).map_or_else(String::new, networks::note),
+            }).collect::<Vec<_>>()),
             line_table(&actions),
             line_table(&game_lines),
         )
@@ -538,7 +580,8 @@ impl Web {
                     .ip_ban(*ip)
                     .map_or_else(String::new, |ban| format!(" <small>banned as {}</small>", ban.net));
                 format!(
-                    "<tr><td>{ip}{banned}</td><td>{}</td></tr>",
+                    "<tr><td class=nowrap>{}{banned}</td><td>{}</td></tr>",
+                    networks::address_html(*ip),
                     if others.is_empty() { "-".to_owned() } else { others.join(", ") }
                 )
             })
@@ -585,20 +628,17 @@ impl Web {
     /// The Online view's button (`tab=kick`, `kick_id`): the account taken
     /// out of the match it plays, logged; the line the page shows.
     pub(crate) fn admin_kick(&self, request: &Request, who: &str) -> String {
-        let Ok(id) = request.field("kick_id").parse::<u32>() else {
-            return String::new();
+        let named = match self.resolve_account(request.field("kick_id")) {
+            Ok(named) => named,
+            Err(unresolved) => return unresolved.to_string(),
         };
-        let login = self
-            .store
-            .account(id)
-            .map(|account| account.locked().login.clone())
-            .unwrap_or_default();
+        let (id, login) = (named.id, &named.login);
         match self.game.matches.remove_player(id) {
             Some(match_id) => {
                 log::warn!(target: "admin", "Admin {who}: took account {login:?} ({id}) out of match {match_id:#x}");
-                format!("{login} is taken out of match {match_id:#x}.")
+                format!("{named} is taken out of match {match_id:#x}.")
             }
-            None => format!("{login} is not in a match being played."),
+            None => format!("{named} is not in a match being played."),
         }
     }
 }
@@ -613,32 +653,29 @@ impl Web {
             ("", target) => (target, Role::Admin),
             (target, _) => (target, Role::Player),
         };
-        let Some(id) = self.store.find_account(target) else {
-            return "No such user.".to_owned();
+        let named = match self.resolve_account(target) {
+            Ok(named) => named,
+            Err(unresolved) => return unresolved.to_string(),
         };
-        let login = self
-            .store
-            .account(id)
-            .map(|account| account.locked().login.clone())
-            .unwrap_or_default();
+        let (id, login) = (named.id, named.login.clone());
         match self.store.set_role(id, role) {
-            Err(RoleRefused::LastAdmin) => format!("{login} is the last admin: make another one first."),
+            Err(RoleRefused::LastAdmin) => format!("{named} is the last admin: make another one first."),
             Err(RoleRefused::NoAccount) => "No such user.".to_owned(),
             Ok(changed) if changed.before == role => match role {
-                Role::Admin => format!("{login} is an admin already."),
-                Role::Player => format!("{login} is not an admin."),
+                Role::Admin => format!("{named} is an admin already."),
+                Role::Player => format!("{named} is not an admin."),
             },
             Ok(changed) => {
                 moderation::log_write(who, "admin role", &changed.written);
                 match role {
                     Role::Admin => {
                         log::warn!(target: "admin", "Admin {who}: made account {login:?} ({id}) an admin");
-                        format!("{login} is an admin now.")
+                        format!("{named} is an admin now.")
                     }
                     Role::Player => {
                         self.admin.end_sessions_of(id);
                         log::warn!(target: "admin", "Admin {who}: account {login:?} ({id}) is no longer an admin");
-                        format!("{login} is no longer an admin.")
+                        format!("{named} is no longer an admin.")
                     }
                 }
             }
@@ -654,15 +691,15 @@ pub(crate) fn admins_panel(admins: &[(u32, String)]) -> String {
         .map(|(id, login)| {
             format!(
                 "<tr><td><a href=\"/admin?view=player&amp;who={id}\">#{id}</a></td><td>{}</td>\
-                 <td><button class=quiet name=admin_off value=\"{}\">Remove</button></td></tr>",
-                escape(login),
+                 <td><button class=quiet name=admin_off value=\"#{id}\">Remove</button></td></tr>",
                 escape(login),
             )
         })
         .collect();
     format!(
         "<div class=\"panel p-admins\"><table><tr><th>Id</th><th>Admin</th><th></th></tr>{rows}</table>\
-         <label for=admin-user>User name</label><input id=admin-user name=admin_user maxlength=99>\
-         <button>Make admin</button></div>"
+         <label for=admin-user>{}</label><input id=admin-user name=admin_user maxlength=99>\
+         <button>Make admin</button></div>",
+        crate::ACCOUNT_FIELD,
     )
 }

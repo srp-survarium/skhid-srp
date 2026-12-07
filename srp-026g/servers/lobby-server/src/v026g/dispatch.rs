@@ -257,6 +257,7 @@ impl Core<'_> {
             M::Craft { a0, a1 } => self.craft(who, a0, a1),
             M::SwitchForm { item_id } => self.switch_form(who, item_id),
             M::RenameItem { item_id, name } => self.rename_item(who, item_id, &name),
+            M::RenameLoadout { loadout, name } => self.rename_loadout(who, loadout, &name),
             // No client runs the tutorial (`session::v026g::tutorial`): its
             // steps are not answered.
             M::TutorialWeaponChosen | M::TutorialStep { .. } | M::SkipTutorial => {
@@ -641,9 +642,9 @@ impl Core<'_> {
             self.send_made(who.addr, lobby::action_answer(lobby::ActionAnswer::Done));
             return;
         }
-        // The movie, started anew, asks for the weapons' names.
+        // The movie, started anew, asks for the items' and loadouts' names.
         if start == lobby::item_names::OWN_NAMES {
-            self.sync_item_names(who, lobby::item_names::OwnNames::Reset);
+            self.reset_names(who);
             return;
         }
         if let Some(pick) = lobby::lobby_pick::LobbyPick::of_start(start) {

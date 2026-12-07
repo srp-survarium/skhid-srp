@@ -1993,7 +1993,7 @@ pub(crate) struct Dressed {
 /// game data with a scope it fits and a camouflage, two rolled bonuses, its
 /// ammunition, a helmet and a jacket, a booster in a pocket.
 pub(crate) fn dress(account: &mut Account) -> Dressed {
-    use session::v026g::account::{KitSlot, Upgrade};
+    use session::v026g::account::{KIT_SLOTS, KitSlot, Upgrade};
     use survarium::v026g::dictionary::Dictionary;
     use survarium::v026g::item_params::{PocketShare, item_params};
     use survarium::v026g::lobby::FULL_CONDITION;
@@ -2061,6 +2061,11 @@ pub(crate) fn dress(account: &mut Account) -> Dressed {
     let booster_id = give(booster, 2);
     let helmet_id = give(dict_id("bm_helmet_1"), 1);
     let torso_id = give(dict_id("bm_torso_4"), 1);
+    // The third kit wears the whole Zubr UM-4 of the tests' sets (`game_data::TEST_SETS`): its bonus.
+    let mut zubr = [None; KIT_SLOTS];
+    for (slot, name) in [(0, "ren_helmet_6"), (2, "ren_torso_6"), (4, "ren_legs_6"), (5, "ren_gloves_6"), (6, "ren_boots_6")] {
+        zubr[slot] = Some(KitSlot { item_id: give(dict_id(name), 1), count: 1 });
+    }
     let item = account.item_mut(gun_id).unwrap();
     item.modifications = vec![(best, false), (gain, false)];
     item.upgrades = vec![
@@ -2088,6 +2093,7 @@ pub(crate) fn dress(account: &mut Account) -> Dressed {
     ] {
         kit.slots[slot] = Some(KitSlot { item_id, count });
     }
+    account.kits[2].slots = zubr;
     Dressed {
         gun,
         scope,
@@ -2133,8 +2139,8 @@ fn a_players_kits_are_what_the_games_information_window_shows() {
         ]
     );
     let table = survarium::v026g::modifications::Modifications::shared();
-    let bonuses = gun["item"]["bonuses"].as_array().unwrap();
-    let rolled = &bonuses[bonuses.len() - 2..];
+    let rolled = gun["item"]["bonuses"]["rolled"].as_array().unwrap();
+    assert_eq!(rolled.len(), 2, "its two rolled bonuses, apart from its built-in ones");
     let value = |id: u32| {
         let shown = table.modification(id).unwrap().shown;
         let property = survarium::v026g::ui_properties::UiProperties::shared()
@@ -2147,7 +2153,7 @@ fn a_players_kits_are_what_the_games_information_window_shows() {
     assert_eq!(rolled[1]["value"], value(dressed.gain));
     assert_eq!(rolled[1]["tone"], "gain");
     assert_eq!(gun["ammo"][0]["count"], 120);
-    // The armour by its slots' names, the booster's bonuses gold.
+    // The armour by its slots' names; the booster's bonuses built in, gold (its own rule).
     let armour: Vec<&str> = kit["armour"]
         .as_array()
         .unwrap()
@@ -2163,13 +2169,10 @@ fn a_players_kits_are_what_the_games_information_window_shows() {
     );
     let booster = &kit["pockets"][0]["item"];
     assert_eq!(booster["id"], dressed.booster);
-    assert!(
-        booster["bonuses"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|bonus| bonus["tone"] == "best" || bonus["tone"] == "loss")
-    );
+    let built_in = booster["bonuses"]["built_in"].as_array().unwrap();
+    assert!(!built_in.is_empty(), "a booster's bonuses are its config's");
+    assert!(built_in.iter().all(|bonus| bonus["tone"] == "best" || bonus["tone"] == "loss"));
+    assert_eq!(booster["bonuses"]["rolled"], json!([]));
     // The two empty kits are there, as in the game.
     assert_eq!(kits[1]["name"], Value::Null);
     assert_eq!(kits[1]["weapons"], json!([]));

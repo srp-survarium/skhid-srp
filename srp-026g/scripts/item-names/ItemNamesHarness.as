@@ -14,10 +14,11 @@ package
    import flash.system.ApplicationDomain;
    import flash.system.LoaderContext;
 
-   // Weapons' names (docs/notes/item-names.md), with the lobby movie's own inventory list, Character
-   // panel, rename window and information window, fed as the exe feeds them, srp's rows given as
-   // PlayerRanking.fillPlayers gives them:
-   // - the profiles' rename icon at the right end of an owned weapon's name bar, none on armour;
+   // Equipment's and loadouts' names (docs/notes/item-names.md), with the lobby movie's own inventory
+   // list, Character panel, rename window and information window, fed as the exe feeds them, srp's
+   // rows given as PlayerRanking.fillPlayers gives them:
+   // - the profiles' rename icon at the right end of an owned weapon's or armour's name bar, none on
+   //   a stack;
    // - a click on it opens the profiles' rename window (no drag, no item click); Accept shows the
    //   name at once on the tile, the card (the own name alone) and the kit slot, and sends
    //   srp_rename_item(id, name);
@@ -26,7 +27,11 @@ package
    //   name is the stock name again;
    // - the search: by the stock name or the own one, every word in either, any order, part of a
    //   word, any script; one name on several weapons lists them together;
-   // - another player's information window: the names of the weapons in its kits, by kit and slot.
+   // - another player's information window: the names of the weapons in its kits, by kit and slot;
+   // - armour renamed from its icon as a weapon is (the tile, the card, the kit slot);
+   // - the loadout list: a rename icon on each row; its click opens the rename window (no choice),
+   //   Accept shows the name at once in the row and the title and sends srp_rename_loadout; srp's
+   //   answer keeps it; the sale's question names it; an empty name is "Loadout N" again.
    // Prints "ITEMNAMES ..." lines and ends with "ITEMNAMES RESULT pass" or "... fail: ...";
    // "ITEMNAMES shot <name>" when a picture is to be taken (check.sh takes it).
    public class ItemNamesHarness extends Sprite
@@ -81,6 +86,14 @@ package
 
       private static const VEST_ID:int = 14;
 
+      private static const AMMO:int = 9205;
+
+      private static const AMMO_ID:int = 15;
+
+      private static const LOADOUTS:int = 2094000002;
+
+      private static const PRESETS_FIRST:int = 2090000000;
+
       private static const OWN:int = 2094000000;
 
       private static const VIEWED:int = 2094000001;
@@ -108,9 +121,9 @@ package
          return domain.getDefinition(name) as Class;
       }
 
-      private static function item(dictId:int, category:int, name:String) : Object
+      private static function item(dictId:int, category:int, name:String, stack:Boolean = false) : Object
       {
-         return {dictId:dictId,category:category,name:name,level:10,sellers:[{faction_id:1}],icon_row:1,icon_column:1,is_stack:false,modifiers:[],item_properties:[],decal_available:0,camo_available:0};
+         return {dictId:dictId,category:category,name:name,level:10,sellers:[{faction_id:1}],icon_row:1,icon_column:1,is_stack:stack,modifiers:[],item_properties:[],decal_available:0,camo_available:0};
       }
 
       private static function owned(id:int, dictId:int) : Object
@@ -133,13 +146,13 @@ package
             domain.getDefinition("survarium.data.LocalizationData").setData({change:"Rename",ok:"OK",cancel:"Cancel",player_info_label:"Player info",close:"Close"});
             at = "the icons";
             var Container:Class = C("survarium.data.IconContainer");
-            for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_big","vouchers","modifiers"])
+            for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_paint","camo_big","vouchers","modifiers"])
             {
                new Container(icons,8,8,new BitmapData(8,8,true,0xff808080),false,1,0,0,false);
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("item-names-check");
-            descriptor.setItemsDictionary([item(PKP,Category.MACHINE_GUNS,"PKP Pecheneg"),item(AK,Category.ASSAULT_RIFLES,"AK-74M"),item(MOSIN,Category.SNIPER_RIFLES,"Винтовка Мосина"),item(VEST,Category.BODY_ARMOR,"Vest")]);
+            descriptor.setItemsDictionary([item(PKP,Category.MACHINE_GUNS,"PKP Pecheneg"),item(AK,Category.ASSAULT_RIFLES,"AK-74M"),item(MOSIN,Category.SNIPER_RIFLES,"Винтовка Мосина"),item(VEST,Category.BODY_ARMOR,"Vest"),item(AMMO,Category.ASSAULT_RIFLE_AMMO,"5.45x39",true)]);
             at = "the lobby";
             lobby = new MovieClip();
             addChild(lobby);
@@ -204,7 +217,7 @@ package
                   inventory.optionControl.checkbox_all_traders.selected = true;
                   inventory.setupShopItems([]);
                   inventory.setupBundleData([]);
-                  profile.fillInventory([owned(PKP_ID,PKP),owned(AK_ID,AK),owned(MOSIN_ID,MOSIN),owned(VEST_ID,VEST)]);
+                  profile.fillInventory([owned(PKP_ID,PKP),owned(AK_ID,AK),owned(MOSIN_ID,MOSIN),owned(VEST_ID,VEST),owned(AMMO_ID,AMMO)]);
                   profile.fillProfileItems({profileId:1,items:[{itemId:PKP_ID,slotId:7,condition_or_stack:1},{itemId:VEST_ID,slotId:2,condition_or_stack:1}]});
                   // the sign-in's names: none yet
                   require(own(0,[]),"the sign-in's page is taken");
@@ -277,7 +290,7 @@ package
                   require(slotName(7) == "feather","the kit slot shows the name (\"" + slotName(7) + "\")");
                   type2("");
                   Names.reset();
-                  profile.fillInventory([owned(PKP_ID,PKP),owned(AK_ID,AK),owned(MOSIN_ID,MOSIN),owned(VEST_ID,VEST)]);
+                  profile.fillInventory([owned(PKP_ID,PKP),owned(AK_ID,AK),owned(MOSIN_ID,MOSIN),owned(VEST_ID,VEST),owned(AMMO_ID,AMMO)]);
                   own(0,[[PKP_ID,"feather"],[MOSIN_ID,"feather"],[AK_ID,"Перо"]]);
                   names("after a relog",{"11":"feather","12":"Перо","13":"feather"});
                   // an empty name: the stock name again (the window's Accept lit for it once named)
@@ -344,14 +357,121 @@ package
                   names("the refusal's answer",{"12":"AK-74M"});
                   for each(var language:String in HarnessText.LANGUAGES)
                   {
-                     var why:* = HarnessText.DATA[language]["st_srp_weapon_rename_refused"];
+                     var why:* = HarnessText.DATA[language]["st_srp_item_rename_refused"];
                      require(why != null && String(why).length > 0,language + ": the refusal's text");
                   }
-                  var text:String = String(HarnessText.DATA["english"]["st_srp_weapon_rename_refused"]);
+                  var text:String = String(HarnessText.DATA["english"]["st_srp_item_rename_refused"]);
                   var refusal:* = C("survarium.controls.Message").showMessage("debug",text,true);
                   require(refusal != null && refusal.text == text,"the refusal's message box shows its text");
                   trace("ITEMNAMES shot refused");
                   wait = 150;
+                  break;
+               case 10:
+                  // armour, from its icon as a weapon: the window, Accept, the name at once
+                  // the refusal's box and the windows before it closed (a window shown while another
+                  // is up waits for it)
+                  for(var w:int = 0; w < 64; w++)
+                  {
+                     try
+                     {
+                        C("survarium.controls.Message").close(w,true);
+                     }
+                     catch(none:Error)
+                     {
+                     }
+                  }
+                  type2("");
+                  clickIcon(tileOf(VEST_ID));
+                  wait = 15;
+                  break;
+               case 11:
+                  box = shown();
+                  require(box != null && box.textInput.defaultText == "Vest","the armour's window, its hint the stock name (\"" + (box == null ? "none" : box.textInput.defaultText) + "\")");
+                  if(box == null)
+                  {
+                     break;
+                  }
+                  type("Lucky vest");
+                  trace("ITEMNAMES shot armour-window");
+                  wait = 150;
+                  break;
+               case 12:
+                  calls.length = 0;
+                  box.btnAccept.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+                  require(callsOf("srp_rename_item") == "[" + VEST_ID + ",Lucky vest]","Accept sends srp_rename_item for the armour: " + callsOf("srp_rename_item"));
+                  names("armour at the click",{"14":"Lucky vest","15":"5.45x39"});
+                  require(cardTitle(VEST_ID) == "Lucky vest","the armour's card: the own name alone (\"" + cardTitle(VEST_ID) + "\")");
+                  own(1,[[PKP_ID,"feather"],[MOSIN_ID,"quill"],[VEST_ID,"Lucky vest"]]);
+                  names("armour answered",{"14":"Lucky vest"});
+                  expectSearch("vest",[VEST_ID]);
+                  expectSearch("lucky",[VEST_ID]);
+                  type2("");
+                  wait = 60;
+                  break;
+               case 13:
+                  // the picture: the tile and the card of the armour named
+                  card = new (C("InventoryItemHint"))();
+                  card.data = inventory.getInventoryItem(VEST_ID);
+                  card.x = 860;
+                  card.y = 40;
+                  addChild(card);
+                  trace("ITEMNAMES shot armour");
+                  wait = 150;
+                  break;
+               case 14:
+                  removeChild(card);
+                  require(slotName(2) == "Lucky vest","the armour's kit slot shows the name (\"" + slotName(2) + "\")");
+                  loadouts();
+                  wait = 15;
+                  break;
+               case 15:
+                  box = shown();
+                  require(box != null && box.textInput.defaultText == "Loadout 3" && box.textInput.text == "","the loadout's window: empty, its hint \"Loadout 3\" (\"" + (box == null ? "none" : box.textInput.defaultText) + "\")");
+                  require(calls.length == 0 && profile.presetRenameIcon(0) == null,"a click on the icon chooses nothing and closes the list (" + calls.join(" ") + ")");
+                  if(box == null)
+                  {
+                     break;
+                  }
+                  type("Snipers");
+                  trace("ITEMNAMES shot loadout-window");
+                  wait = 150;
+                  break;
+               case 16:
+                  box.btnAccept.dispatchEvent(new (C("scaleform.clik.events.ButtonEvent"))("buttonClick"));
+                  require(callsOf("srp_rename_loadout") == "[3,Snipers]","Accept sends srp_rename_loadout(3, the name): " + callsOf("srp_rename_loadout"));
+                  require(Profile.loadoutName(3) == "Snipers","the loadout named at the click (\"" + Profile.loadoutName(3) + "\")");
+                  require(Names.take([{nickname:"N3;1;0;1",place:LOADOUTS},{nickname:"Snipers",place:3}]),"the loadouts' answer is taken");
+                  require(Profile.loadoutName(3) == "Snipers" && Profile.loadoutName(2) == "Loadout 2","the answer keeps it; the others are \"Loadout N\"");
+                  var ask:String = Profile.sellWarning(PKP_ID);
+                  trace("ITEMNAMES the sale asks: " + ask);
+                  require(ask == "Used in Loadout 2 and Snipers. Sell anyway?","the sale's question names the loadout (\"" + ask + "\")");
+                  var list:Sprite = openLoadouts();
+                  // a renamed row's icon follows its own name
+                  for(var each:int = 0; list != null && each < 5; each++)
+                  {
+                     rowIcon(each,list);
+                  }
+                  var row:* = list == null ? null : list.getChildByName("2");
+                  if(row != null)
+                  {
+                     row.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OVER,false));
+                     var nameShown:String = row.getChildAt(0).text;
+                     require(nameShown == "Snipers","the list's row shows the name (\"" + nameShown + "\")");
+                  }
+                  require(String(profile.labelText.text).indexOf("Loadout 2") == 0,"the title names the active loadout (\"" + profile.labelText.text + "\")");
+                  trace("ITEMNAMES shot loadouts");
+                  wait = 150;
+                  break;
+               case 17:
+                  // an empty name: "Loadout 3" again; a sign-in's names (a relog) show srp's
+                  C("survarium.controls.Transient").closeAll();
+                  Names.renameLoadout(3,"");
+                  require(Profile.loadoutName(3) == "Loadout 3","an empty name is the stock one at once");
+                  Names.take([{nickname:"N3;1;0;1",place:LOADOUTS}]);
+                  Names.renameLoadout(2,"Bots");
+                  require(String(profile.labelText.text).indexOf("Bots") == 0,"the title shows the active loadout's new name at once (\"" + profile.labelText.text + "\")");
+                  Names.take([{nickname:"N3;0;0;1",place:LOADOUTS},{nickname:"Snipers",place:3}]);
+                  require(Profile.loadoutName(2) == "Loadout 2" && Profile.loadoutName(3) == "Snipers","a sign-in's names drop the renames not answered");
                   break;
                default:
                   removeEventListener(Event.ENTER_FRAME,this.tick);
@@ -365,6 +485,78 @@ package
          }
       }
 
+      // The loadout list: srp's presets list (loadout 2 active, the PKP in loadouts 2 and 3), the
+      // list opened from the title, a rename icon on each row after its name; a click on row 3's.
+      private function loadouts() : void
+      {
+         // the Character panel alone, beside where the inventory was
+         inventory.visible = false;
+         addChild(profile);
+         profile.x = 600;
+         profile.y = 30;
+         // the lobby's transient layer, over the windows (LobbyMenu's): the list is carried onto it
+         var layer:Sprite = new Sprite();
+         addChild(layer);
+         domain.getDefinition("survarium.controls.Transient").layer = layer;
+         var words:Object = {};
+         for(var k:String in HarnessText.DATA["english"])
+         {
+            words[k] = HarnessText.DATA["english"][k];
+         }
+         words["clan_players_level_label"] = "Lvl.";
+         words["change"] = "Rename";
+         words["ok"] = "OK";
+         words["cancel"] = "Cancel";
+         domain.getDefinition("survarium.data.LocalizationData").setData(words);
+         var rows:Array = [{place:PRESETS_FIRST,nickname:"P2;L;0;0;2;0;-1"}];
+         for each(var preset:String in ["1;1;12;1","2;1;15;2","3;1;9;1","4;0;-1;1","5;0;-1;1"])
+         {
+            rows.push({place:PRESETS_FIRST + rows.length,nickname:preset});
+         }
+         rows.push({place:PRESETS_FIRST + 6,nickname:"U;" + PKP_ID + ":6"});
+         require(Profile.presetsTake(rows),"the presets taken");
+         var list:Sprite = openLoadouts();
+         require(list != null,"the title opens the loadout list");
+         if(list == null)
+         {
+            return;
+         }
+         for(var i:int = 0; i < 5; i++)
+         {
+            rowIcon(i,list);
+         }
+         calls.length = 0;
+         var at:Rectangle = profile.presetRenameIcon(2).getBounds(list.getChildByName("2"));
+         list.getChildByName("2").dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false,at.x + at.width / 2,at.y + at.height / 2));
+      }
+
+      // A row's rename icon: right after its name, before the level, centred in the row.
+      private function rowIcon(i:int, list:Sprite) : void
+      {
+         var row:* = list.getChildByName(String(i));
+         var icon:* = profile.presetRenameIcon(i);
+         var name:* = row.getChildAt(0);
+         var detail:* = row.getChildAt(1);
+         var r:Rectangle = icon == null ? null : icon.getBounds(row);
+         trace("ITEMNAMES loadout " + (i + 1) + " " + name.text + " | " + detail.text + " | icon " + r);
+         require(r != null && r.width >= 8 && r.height >= 8,"row " + (i + 1) + ": its rename icon");
+         if(r != null)
+         {
+            require(r.left >= name.x + name.textWidth + 4 && r.left <= name.x + name.textWidth + 24 && r.right < detail.x,"row " + (i + 1) + ": the icon right after the name, before the level (" + r + ")");
+            require(Math.abs((r.top + r.bottom) / 2 - 18) <= 1.5,"row " + (i + 1) + ": the icon centred in the row (" + r + ")");
+         }
+      }
+
+      // The title pressed: the loadout list open (Transient's top).
+      private function openLoadouts() : Sprite
+      {
+         var Transient:Object = domain.getDefinition("survarium.controls.Transient");
+         Transient.closeAll();
+         profile.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_DOWN,true,false,40,15));
+         trace("ITEMNAMES the list at " + (Transient.top() == null ? "none" : Transient.top().getBounds(this)));
+         return Transient.top() as Sprite;
+      }
+
       // srp's own names page, as PlayerRanking.fillPlayers gives it to ItemNames.take.
       private function own(kind:int, list:Array) : Boolean
       {
@@ -376,15 +568,16 @@ package
          return Names.take(rows);
       }
 
-      // The icon on the weapons' tiles, at the right end of the name bar; none on the armour's.
+      // The icon on the weapons' and armour's tiles, at the right end of the name bar; none on a
+      // stack's.
       private function icons() : void
       {
-         for each(var id:int in [PKP_ID,AK_ID,MOSIN_ID,VEST_ID])
+         for each(var id:int in [PKP_ID,AK_ID,MOSIN_ID,VEST_ID,AMMO_ID])
          {
             var tile:* = tileOf(id);
             var icon:* = tile == null ? null : tile.itemRenderer.renameIcon;
             var shownIcon:Boolean = icon != null && icon.visible;
-            require(shownIcon == (id != VEST_ID),"tile " + id + ": the rename icon " + (shownIcon ? "shown" : "not shown"));
+            require(shownIcon == (id != AMMO_ID),"tile " + id + ": the rename icon " + (shownIcon ? "shown" : "not shown"));
             if(!shownIcon)
             {
                continue;

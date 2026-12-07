@@ -1458,13 +1458,39 @@ package
          return this.craftWindow != null && this.craftWindow.parent != null;
       }
 
+      // How long the pointer rests on a list row before its card is built and fades in.
+      private static const CARD_REST:Number = 0.3;
+
+      // The list row's card waiting for the pointer to rest (null: none waits).
+      private var _cardRest:TweenLite;
+
+      // A list row pointed at: its card once the pointer rests there (buildItemHint; hideItemHint,
+      // the row left, drops it). The card and the one it is compared with take the movie ~40 ms
+      // to build, so built at each row entered, a sweep over the list dropped every frame it
+      // crossed a row; the card was invisible until CARD_REST anyway.
       private function showItemHint(e:ListEvent) : void
       {
-         var secondData:Object;
+         this.dropCardRest();
          if(!e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
          {
             return;
          }
+         this._cardRest = TweenLite.delayedCall(CARD_REST,this.buildItemHint,[e]);
+      }
+
+      private function dropCardRest() : void
+      {
+         if(this._cardRest != null)
+         {
+            this._cardRest.kill();
+            this._cardRest = null;
+         }
+      }
+
+      private function buildItemHint(e:ListEvent) : void
+      {
+         this._cardRest = null;
+         var secondData:Object;
          trace("showItemHint::",e.itemData,e.target,e.currentTarget);
          this.itemHintRenderer.mouseEnabled = this.itemHintRenderer.mouseChildren = false;
          this.itemHintRendererSec.mouseEnabled = this.itemHintRendererSec.mouseChildren = false;
@@ -1527,22 +1553,15 @@ package
          }
          this.itemHintRenderer.data = e.itemData;
          this.itemHintRenderer.alignComparisonHeader(secondData != null ? this.itemHintRendererSec : null);
-         var delay:Number = 0.3;
          var length:Number = 0.2;
          this.itemHintRenderer.alpha = 0;
          TweenLite.killTweensOf(this.itemHintRenderer);
-         TweenLite.to(this.itemHintRenderer,length,{
-            delay:delay,
-            alpha:1
-         });
+         TweenLite.to(this.itemHintRenderer,length,{alpha:1});
          if((this.itemHintRendererSec.parent))
          {
             this.itemHintRendererSec.alpha = 0;
             TweenLite.killTweensOf(this.itemHintRendererSec);
-            TweenLite.to(this.itemHintRendererSec,length,{
-               delay:delay,
-               alpha:1
-            });
+            TweenLite.to(this.itemHintRendererSec,length,{alpha:1});
          }
       }
       
@@ -1639,6 +1658,7 @@ package
       
       private function hideItemHint(e:Event) : void
       {
+         this.dropCardRest();
          if((this._pdTarget))
          {
             this._pdTarget.removeEventListener(Event.RENDER,this.onHintTargetRender);
@@ -2173,7 +2193,6 @@ package
          {
             return;
          }
-         var weapon:Boolean = UpgradeWindow.isWeaponCategory(int(itemData.category));
          // from the shop: the window lists what is owned, as from the inventory (the shop's list
          // has no owned decals or camouflages)
          _upgradeFromShop = this.inventory_list.isShop;
@@ -2185,12 +2204,7 @@ package
          this.inventory_list.mainTabBar.selectedIndex = InventoryTab.INVENTORY;
          this.inventory_list.mainTabBar.enabled = false;
          this.inventory_list.inventoryTabPage.enabled = false;
-         // what fits the window: an armour's decals and camouflages; a weapon's window chooses by the
-         // page it opens on (its scopes, or its camouflages and decals: UpgradeWindow.showPage)
-         if(!weapon)
-         {
-            this.inventory_list.selectCategory([ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
-         }
+         // what fits the window the window lists itself, once it has the item (UpgradeWindow.updateData)
          this.inventory_list.toggleUpgradeMode();
          this.modifierWindow.visible = true;
          this.dragRegion.mouseEnabled = false;
@@ -2622,7 +2636,7 @@ package
             }
             else
             {
-               icons = IconContainer.getInstance("camo");
+               icons = ItemFactory.camouflageIcons(dict_uid);
             }
          }
          else
@@ -3500,7 +3514,7 @@ package
       
       public function fill_victory_screen_player(value:Object) : void
       {
-         // the names of its weapons, sent just before it (item-names.md)
+         // the names of its weapons and armour, sent just before it (item-names.md)
          ItemNames.stampViewed(value);
          // the skills srp sent right before this answer: its player's (null: none)
          var skills:Array = PlayerSkills.claim();
@@ -4570,6 +4584,9 @@ package
       private function parseSpriteSheets() : void
       {
          new IconContainer("camo",72,72,sheet(LobbyMenu_CamoIcons),true);
+         // a weapon's own camouflage in the lists: the middle 140 x 76 of its 140 px cell, the gun
+         // across it, the shape of a tile's picture (156 x 84) (ItemFactory.camouflageIcons)
+         new IconContainer("camo_paint",140,76,sheet(LobbyMenu_CamoIconsBig),true,0,0,64,false,32);
          _ammo_i = new IconContainer("consumables",171,83,sheet(LobbyMenu_AmmoIcons),true,0,0,8,false);
          _ammo_i = new IconContainer("decals",82,82,sheet(LobbyMenu_DecalsIcons),true,0,0,0,false);
          new IconContainer("bundles",171,92,sheet(LobbyMenu_BundleIcons),true,0,0,0,false);

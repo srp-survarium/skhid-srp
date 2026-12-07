@@ -8236,18 +8236,22 @@ Nothing is sent unless the call has exactly one whole-number argument, the item 
 inventory and the lobby connection is up (a line in the patches' log). Nothing a match computes.
 Built, no check yet, not played. The addresses: `../docs/notes/client_patch.md` 3.127.
 
-## A weapon named from the lobby movie (patch 312, unreleased)
+## An item or a loadout named from the lobby movie (patch 312)
 
-An owned weapon's tile has the profiles' rename icon at the right end of its name bar
-(`../docs/notes/item-names.md`); the rename window's Accept calls `srp_rename_item(item, name)`.
-Patch 312 takes that call on patch 207's site, after patches 207, 276 and 294, and sends the lobby
-srp's own request `46 0C <u32 item> <u8 length> <name>`, written as patch 276 writes `46 0B` (one
-sender for both). The server names the weapon and answers with the account's names, which the
-movie shows; the patch changes nothing in the client.
+An owned weapon's or armour's tile has the profiles' rename icon at the right end of its name bar,
+and each row of the loadout list one after its name (`../docs/notes/item-names.md`); the rename
+window's Accept calls `srp_rename_item(item, name)` or `srp_rename_loadout(loadout, name)`. Patch
+312 takes those calls on patch 207's site, after patches 207, 276 and 294, and sends the lobby srp's
+own request `46 0C <u32 item> <u8 length> <name>` or `46 0D <u32 loadout> <u8 length> <name>`,
+written as patch 276 writes `46 0B` (one sender for all three). The server names the item or
+loadout and answers with the account's names, which the movie shows; the patch changes nothing in
+the client.
 
-Nothing is sent unless the call has an item id and a string of 63 bytes at most, the item is in the
-account's inventory and the lobby connection is up (a line in the patches' log). Nothing a match
-computes. Built, crate tests; not played. The addresses: `../docs/notes/client_patch.md` 3.136.
+Nothing is sent unless the call has an item id (an item of the account's inventory) or a loadout
+(1 to 5) and a string of 63 bytes at most, and the lobby connection is up (a line in the patches'
+log). Nothing a match computes. The weapons' rename shipped in revision 88; the armour's and the
+loadouts' (`46 0D`, 2026-12-07) are built, crate tests; not played. The addresses:
+`../docs/notes/client_patch.md` 3.136.
 
 ## A buffer's bytes into the geometry pool (patch 277, unreleased)
 
@@ -8667,7 +8671,11 @@ design `../docs/notes/lobby-view.md`):
   resource, +12Ch). A window's kit asked while a player is made is held (a copy of ours;
   setup_profile leaves by `skipped`, so no call waits behind the query) and shown or made once
   that player is in. Every kept player is let go when the window closes, at a match's connect
-  and at the unload.
+  and at the unload. Out of the window a player ahead (a weapon near, another kit) is not the
+  game's setup_profile but a query of ours of the same request (class 54h, user data vtable
+  0xA09F90, type id 0x205BA0, a profile of ours that becomes the player's, our callback): the
+  character's one query stays free, so a click's player never waits behind one made ahead. Its 20
+  places keep the weapons nearest the pointer (one farther than a new one's makes room).
 - `lobby_dress.query` (0x284CB7): the kit a player is made with. `lobby_dress.ready` (0x284F20;
   `dropped` 0x2850D0, its own `ret 4`): a made player is shown, the game's swap, when the target's
   hands are its and not the shown player's (always for an upgrade window's and for a first
@@ -8681,8 +8689,9 @@ design `../docs/notes/lobby-view.md`):
   start_decal_edit 0x263747 and the upgrade windows read: the kit and the skin's part records,
   +4608h) only while the shown player is not on it. A player's profile is freed after the player's
   last reference went (the patch holds one and looks each frame).
-- `lobby_dress.timed_wait` (0xED210, the engine's timed wait on an event): for 3 s from the start
-  of each cook of the lobby's character the cooker thread's and the resources thread's waits
+- `lobby_dress.timed_wait` (0xED210, the engine's timed wait on an event): while a cook of the
+  lobby's character is in the making (from its start, renewed by each frame of the character
+  that sees a player or a skin made, for 3 s) the cooker thread's and the resources thread's waits
   between their turns (their events 0x1B5A688 and 0x1B5A678; 300 ms at most, and a query queued
   for them does not wake them) are 2 ms: a skin's textures no longer wait for the resources
   thread's next turn. `lobby_menu.deactivate` (order 2): the kept skins are let go for a match.
@@ -8758,6 +8767,16 @@ gets a cross-fade from the old idle:
   the preview state's 0.3 s blend. `lobby_dress.frame` (order 5, after patch 300's, which has
   order 1) sets the player's +33Eh at each update until that pick, so a selection comes whatever
   the inventory says.
+
+**The hands.** A clip's hand events (`left_hand_ik`, `right_hand_ik`, the two correctors) set the
+held weapon's hand IK and finger targets at their knots (the lobby idles' at frames 0 to 12), and a
+lexeme started inside its clip passes none of the knots before its start; the targets are the
+weapon's state (the object at weapon+1820h, vtable 0xA04C34: solver +200h, two hands of 33Ch,
+target +330h; corrector +8D0h, two hands of 130Ch, target +1304h; a world restores them apart
+from the tree, 0x2988A0). So `lobby_idle.start`, when it starts a carried clip, gives the new
+weapon's hands the targets the old player's weapon had at `lobby_idle.replacing` (the one before
+each the same, no change running), as a restore writes them; else they stayed the constructor's
+(IK 4, the gun's hand bone; fingers 0, the idle set) until the clip's next knot or its end.
 
 `SKHID_LOBBY_TIMING=on` says each case in the patches' log, with the clips' names, and every pick
 of the shown player's that nothing carries with how far the idle before was. Nothing a match

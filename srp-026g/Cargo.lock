@@ -525,6 +525,7 @@ dependencies = [
  "serde_json",
  "session",
  "skhid-voice",
+ "srp-modifier-kinds",
  "srp-validate",
  "survarium",
  "technical-skills",
@@ -847,6 +848,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "srp-modifier-kinds"
+version = "0.1.0"
+
+[[package]]
 name = "srp-validate"
 version = "0.1.0"
 dependencies = [
@@ -896,6 +901,7 @@ dependencies = [
  "second-sight",
  "serde",
  "serde_json",
+ "srp-modifier-kinds",
  "srp-validate",
  "technical-skills",
  "udp-transport",

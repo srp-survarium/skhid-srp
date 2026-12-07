@@ -17,7 +17,10 @@ each step, in both exes:
 - the build's kit value is what the items linked into the current kit since its lists were last emptied
   carry (read where patch 228 reads it: a crouch state's speed in base_player::movement_speed, 1 + the
   crouch-walk speed), the original's speed without it: a respawn and a world load count each item once,
-  a kit change counts the new kit's, a destroyed item nothing, an item without srp modifiers nothing.
+  a kit change counts the new kit's, a destroyed item nothing, an item without srp modifiers nothing;
+  and what the kit's whole armour set adds: its block's modifier 37 as srp packs a set's lines
+  (srp-modifier-kinds SetLines; 0 for a kit with a piece of its set off or in no set, a value that is
+  no packing adds nothing, another kit's set is not this kit's). The original ignores modifier 37.
 
 The replay covers the sites the patch hooks. Before it, a census of the original exe (objdump's
 disassembly of .text, the image's dwords) lists every place that links a node into a kit's lists, empties
@@ -155,6 +158,12 @@ def kit_block(kit):
     return PROFILE + 0xF4 + kit * 0x704
 
 
+# srp's packing of a whole set's srp lines into modifier 37 (srp-modifier-kinds' test pins the same):
+# a line is its kind's place + 1 (crouch speed 1, quiet steps 6) above its steps of half a percent.
+SET_CROUCH_5 = float(1 << 8 | 10)                                    # crouch speed +5 %
+SET_CROUCH_5_QUIET_10 = float((1 << 8 | 10) | (6 << 8 | 20) << 12)   # and quiet steps +10 %
+
+
 class Life(Run):
     def __init__(self, data):
         super().__init__(data, (), {})
@@ -215,6 +224,10 @@ class Life(Run):
         """The game's own sum of list 4 in `kit`: the getter's 1 x max(0, 1 + S4)."""
         return self.call(movement.GETTER, (bits(1.0), bits(1.0)), {UC_X86_REG_EAX: kit_block(kit), UC_X86_REG_ESI: MOVEMENT})
 
+    def set_block(self, kit, packed):
+        """What srp put in `kit`'s modifier 37 for the kit's whole set (0: no whole set)."""
+        self.emu.mem_write(kit_block(kit) + 37 * 4, struct.pack("<f", packed))
+
     def crouching(self):
         direction, posture, mode, aimed, _ = CROUCHING
         return self.call(MOVEMENT_SPEED, (self.player, posture, mode, int(aimed)), {UC_X86_REG_EAX: direction}, END)
@@ -226,6 +239,7 @@ class Model:
 
     def __init__(self):
         self.items, self.kit, self.current = {}, {}, 0
+        self.set = {0: 0.0, 1: 0.0}
 
     def made(self, n, crouch, movement_node):
         self.items[n] = (crouch, movement_node)
@@ -310,11 +324,12 @@ def main():
         natives = (stock.native(model.current), build.native(model.current))
         want_native = max(0.0, 1.0 + node)
         _, _, _, aimed, state = CROUCHING
-        want = (expected(state, aimed, {MOVEMENT: node}, False), expected(state, aimed, {MOVEMENT: node, CROUCH: crouch}, True))
+        with_set = crouch + model.set[model.current]
+        want = (expected(state, aimed, {MOVEMENT: node}, False), expected(state, aimed, {MOVEMENT: node, CROUCH: with_set}, True))
         speeds = (stock.crouching(), build.crouching())
         ok = all(abs(n - want_native) < 1e-5 for n in natives) and all(abs(s - w) < 1e-5 for s, w in zip(speeds, want))
         failed += not ok
-        print(f"  {'ok' if ok else 'FAIL'}  {step}: kit {model.current}, crouch +{crouch:.2f}, list 4 {want_native:.2f}"
+        print(f"  {'ok' if ok else 'FAIL'}  {step}: kit {model.current}, crouch +{crouch:.2f} items +{model.set[model.current]:.2f} set, list 4 {want_native:.2f}"
               + ("" if ok else f"\n      natives {natives}, speeds {speeds}, want {want}"))
 
     def made(n, kind, crouch, node=0.0, mark=0.0):
@@ -337,6 +352,10 @@ def main():
     def switch(kit):
         both(lambda life: life.kit(kit))
         model.current = kit
+
+    def whole_set(kit, packed, crouch):
+        both(lambda life: life.set_block(kit, packed))
+        model.set[kit] = crouch
 
     made(1, "armour", 0.12, node=0.05)                        # trousers: crouch +12 %, a movement node
     made(2, "booster", 0.04, mark=1.0)                        # a booster with two srp modifiers
@@ -377,10 +396,25 @@ def main():
     made(1, "armour", 0.08)
     emptied(LOAD); linked(1, 4)
     check("a world load after the trousers were made again")
+    whole_set(0, SET_CROUCH_5, 0.05)
+    check("a whole set: its crouch line (modifier 37) beside the trousers'")
+    whole_set(0, SET_CROUCH_5_QUIET_10, 0.05)
+    check("a whole set of two lines: the crouch line only")
+    emptied(SPAWN); linked(1, 4)
+    check("a respawn in the whole set: the items once, the set once")
+    whole_set(0, 0.0, 0.0)
+    check("a piece of the set off (srp sends 0): the items alone")
+    whole_set(0, 266.5, 0.0)
+    check("a modifier 37 that is no packing adds nothing")
+    whole_set(0, 0.0, 0.0); whole_set(1, SET_CROUCH_5, 0.05)
+    check("kit 1's whole set is not kit 0's")
+    switch(1); emptied(SPAWN); linked(3)
+    check("kit 1 in its whole set: its trousers and its set")
     if failed:
         raise SystemExit(f"patch 229: {failed} failed")
     print("patch 229: a kit's srp modifiers are what the items linked into its lists carry, through spawns, respawns, "
-          "world loads, resets, kit changes, records made and copied and items destroyed; the game's own lists as the original's")
+          "world loads, resets, kit changes, records made and copied and items destroyed, with the kit's whole set's lines; "
+          "the game's own lists as the original's")
 
 
 if __name__ == "__main__":

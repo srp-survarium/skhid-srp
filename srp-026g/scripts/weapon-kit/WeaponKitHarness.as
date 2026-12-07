@@ -24,6 +24,9 @@ package
    // - the kit: decals as their records, the kit's own item in its slot, the camouflage it names
    //   as the inventory's lowest item of that dict id; a kit whose own is the camouflage; armour's
    //   records as they come;
+   // - what the window lists, by items_compatibility: armour's the general camouflages and not the
+   //   rifle's own (after a weapon: the first open is in the frame the inventory is filled, before
+   //   its filters are); the rifle's Appearance its own too;
    // - the preview: a drop on a slot shown at once (the slot's handleDropEvent, the window's
    //   onItemDropped): a decal into the second slot, a camouflage beside the kit's scope;
    // - a double click on an inventory item (InventoryList.onItemDoubleClick, UpgradeWindow.attach):
@@ -81,6 +84,9 @@ package
       private static const GRIP:int = 2659;
 
       private static const CAMO_OTHER:int = 9031;
+
+      // the rifle's own camouflage (a weapon's own: items_compatibility pairs it with the rifle)
+      private static const OWN_CAMO:int = 9032;
 
       // attachments the shop sells and the account never owns: a device the module rifle takes, a grip
       // it does not take
@@ -145,6 +151,8 @@ package
       private static const CAMO_LOW_ID:int = 40;
 
       private static const CAMO_OTHER_ID:int = 60;
+
+      private static const OWN_CAMO_ID:int = 61;
 
       private var loader:Loader = new Loader();
 
@@ -224,13 +232,14 @@ package
             domain.getDefinition("survarium.data.LocalizationData").setData(text("english"));
             at = "the icons";
             var Container:Class = C("survarium.data.IconContainer");
-            for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_big","vouchers","modifiers"])
+            for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_paint","camo_big","vouchers","modifiers"])
             {
                new Container(icons,8,8,new BitmapData(8,8,true,0xff808080),false,1,0,0,false);
             }
             at = "the items";
-            var descriptor:* = new (C("survarium.data.ItemDescriptor"))("weapon-kit-check");
-            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
+            // the game's name: the pairs tell a camouflage by it (UpgradeWindow.isCamouflage)
+            var descriptor:* = new (C("survarium.data.ItemDescriptor"))("InventoryItems");
+            descriptor.setItemsDictionary([item(RIFLE,Category.ASSAULT_RIFLES,"Rifle",2,1),item(STOCK_RIFLE,Category.ASSAULT_RIFLES,"Stock-scoped rifle",2,1),item(ARMOUR,Category.BODY_ARMOR,"Armour",2,1),item(DECAL_A,Category.DECALS,"Decal A",0,0),item(DECAL_B,Category.DECALS,"Decal B",0,0),item(DECAL_C,Category.DECALS,"Decal C",0,0),item(SCOPE,Category.SCOPES,"Scope",0,0),item(CAMO,Category.CAMOUFLAGES,"Camouflage",0,0),item(CAMO_OTHER,Category.CAMOUFLAGES,"Other camouflage",0,0),item(OWN_CAMO,Category.CAMOUFLAGES,"Rifle's own camouflage",0,0),item(MODULE_RIFLE,Category.ASSAULT_RIFLES,"Module rifle",2,1),item(GRIP_RIFLE,Category.ASSAULT_RIFLES,"Grip rifle",2,1),item(DEVICE,Category.SCOPES,"Muzzle device",0,0),item(GRIP,Category.SCOPES,"Grip",0,0),item(WIDE_RIFLE,Category.ASSAULT_RIFLES,"HK416",2,1),item(OPTIC_A,Category.SCOPES,"DeltaPoint",0,0),item(OPTIC_B,Category.SCOPES,"RSA-S",0,0),item(DEVICE_SHOP,Category.SCOPES,"Shop device",0,0),item(GRIP_OTHER,Category.SCOPES,"Other grip",0,0)]);
             // the scopes the rifles take (ItemFactory gives the movie its pairs so)
             Window.addCompatibility(RIFLE,SCOPE);
             Window.addCompatibility(STOCK_RIFLE,SCOPE);
@@ -241,6 +250,7 @@ package
             Window.addCompatibility(GRIP_RIFLE,GRIP);
             Window.addCompatibility(MODULE_RIFLE,DEVICE_SHOP);
             Window.addCompatibility(GRIP_RIFLE,GRIP_OTHER);
+            Window.addCompatibility(RIFLE,OWN_CAMO);
             // the HK416: both optics and the scope as its scope, a device and a grip; the optics as its
             // second sight too (SecondSights)
             for each(var attachment:int in [OPTIC_A,OPTIC_B,SCOPE,DEVICE,GRIP])
@@ -352,7 +362,7 @@ package
                   });
                   inventory.setupShopItems(offers);
                   inventory.setupBundleData([]);
-                  inventory.setupInventoryData([owned(RIFLE_ID,RIFLE),owned(ARMOUR_ID,ARMOUR),owned(STOCK_RIFLE_ID,STOCK_RIFLE),owned(DECAL_A_ID,DECAL_A),owned(DECAL_B_ID,DECAL_B),owned(DECAL_C_ID,DECAL_C),owned(SCOPE_ID,SCOPE),owned(CAMO_HIGH_ID,CAMO),owned(CAMO_LOW_ID,CAMO),owned(CAMO_OTHER_ID,CAMO_OTHER),owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(GRIP_RIFLE_ID,GRIP_RIFLE),owned(DEVICE_ID,DEVICE),owned(GRIP_ID,GRIP),owned(WIDE_RIFLE_ID,WIDE_RIFLE),owned(OPTIC_A_HIGH_ID,OPTIC_A),owned(OPTIC_A_LOW_ID,OPTIC_A),owned(OPTIC_B_ID,OPTIC_B)]);
+                  inventory.setupInventoryData([owned(RIFLE_ID,RIFLE),owned(ARMOUR_ID,ARMOUR),owned(STOCK_RIFLE_ID,STOCK_RIFLE),owned(DECAL_A_ID,DECAL_A),owned(DECAL_B_ID,DECAL_B),owned(DECAL_C_ID,DECAL_C),owned(SCOPE_ID,SCOPE),owned(CAMO_HIGH_ID,CAMO),owned(CAMO_LOW_ID,CAMO),owned(CAMO_OTHER_ID,CAMO_OTHER),owned(OWN_CAMO_ID,OWN_CAMO),owned(MODULE_RIFLE_ID,MODULE_RIFLE),owned(GRIP_RIFLE_ID,GRIP_RIFLE),owned(DEVICE_ID,DEVICE),owned(GRIP_ID,GRIP),owned(WIDE_RIFLE_ID,WIDE_RIFLE),owned(OPTIC_A_HIGH_ID,OPTIC_A),owned(OPTIC_A_LOW_ID,OPTIC_A),owned(OPTIC_B_ID,OPTIC_B)]);
                   require(inventory.getInventoryItemOf(CAMO).itemId == CAMO_LOW_ID,"getInventoryItemOf gives the lowest item of a dict id (" + inventory.getInventoryItemOf(CAMO).itemId + ")");
                   require(inventory.getInventoryItemOf(4242) == null,"getInventoryItemOf gives null for a dict id not owned");
                   // armour first, before any weapon: the movie's window
@@ -373,6 +383,7 @@ package
                   require(window.container.textField.text == WeaponKitText.DATA.english.btn_upgrade_label,"the arrow turns to Appearance (the title says " + window.container.textField.text + ")");
                   require(window.decalSlot.visible && window.decalSlot1.visible && window.decalSlot2.visible && !window.camoSlot.visible,"Appearance shows two decal slots and the camouflage, not the scope");
                   expect("the kit on Appearance",[DECAL_A_ID,DECAL_B_ID,CAMO_LOW_ID,SCOPE_ID]);
+                  expectCamouflages("the rifle's Appearance",[CAMO,CAMO_OTHER,OWN_CAMO]);
                   checkWeaponLayout();
                   // a kit whose own is the camouflage, nothing named
                   open(RIFLE_ID,[kit(CAMO_HIGH_ID,2,0)]);
@@ -384,6 +395,7 @@ package
                   break;
                case 5:
                   checkArmour("armour after a weapon");
+                  expectCamouflages("armour after a weapon",[CAMO,CAMO_OTHER]);
                   // the preview: decal A only, decal B dropped into the second decal slot
                   open(RIFLE_ID,[{id:DECAL_A_ID,param:0}]);
                   break;
@@ -1003,6 +1015,22 @@ package
          require(window.decalSlot.visible && window.decalSlot1.visible && !window.decalSlot2.visible && window.camoSlot.visible,what + ": two decal slots and the camouflage shown");
          expect(what,[DECAL_A_ID,DECAL_B_ID,0,CAMO_HIGH_ID]);
          require(!arrowsShown(),what + ": no page arrows");
+      }
+
+      // The dict ids of the camouflages the list shows.
+      private function expectCamouflages(what:String, dictIds:Array) : void
+      {
+         var dp:* = inventory.itemsTileList.dataProvider;
+         var shown:Array = [];
+         for(var i:int = 0; i < dp.length; i++)
+         {
+            if(int(dp[i].category) == Category.CAMOUFLAGES && shown.indexOf(int(dp[i].dictId)) == -1)
+            {
+               shown.push(int(dp[i].dictId));
+            }
+         }
+         trace("WEAPONKIT " + what + ": the list's camouflages " + shown.join(", "));
+         require(shown.sort().join(",") == dictIds.concat().sort().join(","),what + ": the list's camouflages " + shown.join(", ") + ", not " + dictIds.join(", "));
       }
 
       private function arrowsShown() : Boolean

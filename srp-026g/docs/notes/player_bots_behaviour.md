@@ -1243,6 +1243,19 @@ The median claimant led by 0.22 (the margin is 0.12). The personality is a bot's
 
 The worlds the server already saves (one every ~5 s, `SRP_SNAPSHOT_DIR`) give a first danger map now: `srp-worlds` tables them (positions, statistics, batteries), and a kill is placed where the killer stood in the world after his kill count grew, if he moved under 10 m in those 5 s. Per 8 m cell: time present, kills, kills per minute present (shrunk toward the level's rate), K/D against the level's average. Matches of fewer than 4 players are left out. The tables and maps stay private (game data of real matches).
 
+**The bots' accuracy per match** (`bots/accuracy.rs`, counts only): at the match's end the bot trace gets one record
+`{"t", "accuracy": {...}}` and `srp.log` one line, `bots accuracy (...): at humans <hits>/<bullets> (%), at bots ...`. The unit is
+the game's bullet, the same as the humans' `shots` and `hits` in `g26_match_players` (statistics events 22 and 23; a shotgun's
+every pellet is a bullet, and a pellet that hits an enemy is a hit). The hits are the game's: each trusted world's rise of a bot
+place's events, split by weapon class with patch 165's per-weapon counts, and into hits on humans and on bots by the damage the
+victims' `received_damage` took from that bot since the world before. The game does not say at whom a missed bullet was fired: the
+bot's own presses do (the rounds of its shots by its last press's target, by tick: the trace's `fired` rounds). A world takes the
+presses of its own time and before, which are the presses of the bullets it counts, and they split its bullets into `at_humans` and
+`at_bots`. A rise with no press taken splits by the bot's share so far (`by_share`); one with neither is `unaimed`. Each bot's rows
+are by weapon class and by its skill at the world, in steps of 0.05. Dict id 0 (no weapon known; never a grenade's hit, which event
+23 does not count) is kept apart as `no_weapon`. The record also gives `hits_unknown` (hits with no damage to anyone) and each bot
+place's last events 22/23 beside its counts: counted above them means a rise counted twice.
+
 ## 6. Technical needs
 
 - **Event delay:** events reach the server with the worlds, every ~5 s. In matches with bots: a world every 1 s (~8 KB each).

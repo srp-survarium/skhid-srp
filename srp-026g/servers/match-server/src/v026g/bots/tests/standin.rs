@@ -604,6 +604,10 @@ pub(crate) struct Game {
     pub(crate) hits: u32,
     /// By place: shots, and hits on an enemy.
     pub(crate) shots_hits: Vec<(u32, u32)>,
+    /// [accuracy] By place, the counts a world's statistics would give the bots' accuracy (`accuracy::PlaceCounts`), as the
+    /// stand-in resolves its shots: a bullet each pellet fired, those that landed on an enemy, and the pellets each enemy
+    /// took from each shooter in place of its damage (the weight that splits hits on humans and on bots). No weapon block.
+    pub(crate) accuracy_counts: Vec<crate::v026g::bots::accuracy::PlaceCounts>,
     /// The places that put a battery in at the last step.
     pub(crate) put_in: Vec<Place>,
     /// The team hits of the last step: shooter, victim, the shot's eye
@@ -1048,6 +1052,7 @@ impl Game {
             shots: 0,
             hits: 0,
             shots_hits: vec![(0, 0); teams.len()],
+            accuracy_counts: vec![Default::default(); teams.len()],
             put_in: Vec::new(),
             team_hit_shots: Vec::new(),
             team_hits: 0,
@@ -2282,6 +2287,23 @@ impl Game {
         for strike in boxes.iter().filter(|s| self.bodies[s.body].team != team) {
             landed.on_enemy += 1;
             landed.parts[strike.param.part().index()] += 1;
+        }
+        // [accuracy] The same, as the game's statistics count them.
+        {
+            let enemy_pellets: Vec<(Place, u32)> = disc_strikes
+                .iter()
+                .map(|&(body, _, pellets)| (body, pellets))
+                .chain(boxes.iter().map(|s| (s.body, 1)))
+                .filter(|&(body, _)| self.bodies[body].team != team)
+                .collect();
+            let counts = &mut self.accuracy_counts;
+            counts[shooter].fired += u32::from(landed.fired);
+            counts[shooter].hits += u32::from(landed.on_enemy);
+            for (body, pellets) in enemy_pellets {
+                if let Some(from) = counts[body].received_from.get_mut(shooter) {
+                    *from += pellets as f32;
+                }
+            }
         }
         // The enemy the shot hit: the shooter's target if a bullet landed on it, else the nearest enemy hit.
         let hit = {

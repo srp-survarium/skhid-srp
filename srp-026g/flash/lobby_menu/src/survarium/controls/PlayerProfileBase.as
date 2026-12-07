@@ -119,7 +119,7 @@ package survarium.controls
       {
          trace("PPB:createItem::",item,baseData);
          var itemData:ItemData = baseData.clone();
-         // a weapon's own name (item-names.md: ItemNames.stampViewed, stampOwn)
+         // an item's own name (item-names.md: ItemNames.stampViewed, stampOwn)
          if(item.srpName != null)
          {
             itemData.name = String(item.srpName);

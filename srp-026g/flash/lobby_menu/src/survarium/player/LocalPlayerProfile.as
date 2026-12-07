@@ -13,6 +13,7 @@ package survarium.player
    import flash.events.MouseEvent;
    import flash.events.TimerEvent;
    import flash.external.*;
+   import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFormat;
    import flash.utils.Timer;
@@ -33,6 +34,7 @@ package survarium.player
    import survarium.data.ItemData;
    import survarium.data.Guesses;
    import survarium.item.RerollPreview;
+   import survarium.item.ArmourSet;
    import survarium.data.Relocation;
    import survarium.data.LocalizationData;
    import survarium.interfaces.IAmmoShare;
@@ -76,6 +78,8 @@ package survarium.player
       public var ammoContainer:MovieClip;
       
       private var _weightIndicator:WeightIndicator;
+      // The mark of the armour set the kit wears whole, left of the helmet, its bonus on hover.
+      private var _setBonus:KitSetBonus;
 
       private var _weightC:Number = 0;
       
@@ -351,6 +355,14 @@ package survarium.player
       private static const HOVER_ALPHA:Number = 0.06;
       
       private static const PRESS_ALPHA:Number = 0.11;
+
+      // A row's rename icon (item-names.md): the profiles' own (BtnRenameProfile), as an owned
+      // weapon's tile has it, RENAME_GAP after the name, at most RENAME_H high; half seen, whole
+      // while its row is pointed at. A click on it renames the loadout, one elsewhere on the row
+      // chooses it.
+      private static const RENAME_GAP:Number = 10;
+
+      private static const RENAME_H:Number = 21;
       
       // A choice shown before the server's answer, at most this long (ms).
       private static const PRESET_PENDING_MS:int = 5000;
@@ -463,6 +475,7 @@ package survarium.player
          super();
          me = this;
          _playerPaperDoll = profileItems as ILocalPaperDoll;
+         ItemNames.loadoutListener = this.onLoadoutNames;
       }
       
       override public function get height() : Number
@@ -931,12 +944,28 @@ package survarium.player
       }
       
       // The weight row with the kit as it is: the weight, the speed and the regeneration, each
-      // with what the kit's items add. The regeneration needs the kit's own modifiers (the skills).
+      // with what the kit's items add, and the bonus of the whole armour set the kit wears, if any.
+      // The regeneration needs the kit's own modifiers (the skills).
       private function showWeight() : void
       {
          var kit:KitItems = kitItems();
          _weightIndicator.update(_weightC,_weightM,_weightEffects == null ? null : _weightEffects.withItems(kit),
             _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit));
+         // Left of the helmet, from the cells' left side (the backpack's): the room the cells leave in the helmet's row.
+         if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotBack.getBounds(this).left);
+         _setBonus.show(ArmourSet.whole(this.wornDicts()));
+      }
+      
+      // The dictionary ids of what the kit wears, slot by slot as the kit lists them.
+      private function wornDicts() : Array
+      {
+         var items:DataProvider = profileItems.dataProvider as DataProvider;
+         var dicts:Array = [];
+         for(var i:uint = 0; items != null && i < items.length; i++)
+         {
+            if(items[i] != null) dicts.push(uint(items[i].dictId));
+         }
+         return dicts;
       }
       
       // What each of the kit's items adds (KitItems): the armour's and the pockets'
@@ -945,6 +974,9 @@ package survarium.player
       // 172) from their modifications (built-in, rolled,
       // defects), one entry an item by its displayed name, and the first weapon's own
       // movement parameter (the weapon in hand).
+      // A whole set's place among a total's sources: after every slot's item.
+      private static const SET_SOURCE:int = 1000;
+
       private function kitItems() : KitItems
       {
          var items:DataProvider = profileItems.dataProvider as DataProvider;
@@ -972,6 +1004,18 @@ package survarium.player
             }
             else if(item.slotId == ProfileSlot.WEAPON_1 && propOf(item,105) != 0)
                kit.weapon = {name:item.name,value:propOf(item,105),category:item.category,killIcon:killIconOf(item)};
+         }
+         // A whole armour set's bonus: a source of its own in each total it changes, after the
+         // items, "Set bonus". The kit's own floats hold it (the server's sum), so each
+         // total takes it out of its float's row (KitItems.fromBlock).
+         var set:ArmourSet = ArmourSet.whole(this.wornDicts());
+         for each(var line:Object in set != null ? set.lines : [])
+         {
+            var list:Array = kit.listOf(line.index);
+            if(list == null) continue;
+            var source:Object = {name:LocalizationData.getName("st_srp_armour_set_bonus"),value:line.add,category:null,slot:SET_SOURCE,inBlock:true};
+            if(line.index == 67) source.index = 67;
+            list.push(source);
          }
          // Armour head to boots, then the pockets: the tooltips list them so.
          kit.speed.sortOn("slot",Array.NUMERIC);
@@ -1365,6 +1409,7 @@ package survarium.player
       {
          this.playerWeight.textFieldLabel.text = LocalizationData.getName("equipment_weight");
          if(_weightIndicator != null) _weightIndicator.refresh();
+         if(_setBonus != null) _setBonus.show(ArmourSet.whole(this.wornDicts()));
          this.ammoContainer.tx_total_label.text = LocalizationData.getName("equipment_cost");
          this.btnShowAmmo.label = LocalizationData.getName("show_ammo");
          this.showPresetTitle();
@@ -1672,31 +1717,23 @@ package survarium.player
             return "";
          }
          var mask:int = int(me._presetUses[String(itemId)]);
-         var numbers:Array = [];
+         var items:Array = [];
          var n:int = 1;
          while(n <= PRESET_COUNT)
          {
             if((mask & 1 << n - 1) != 0)
             {
-               numbers.push(n);
+               items.push(loadoutName(n));
             }
             n++;
          }
-         if(numbers.length == 0)
+         if(items.length == 0)
          {
             return "";
          }
-         if(numbers.length == 1)
-         {
-            return LocalizationData.format("st_srp_loadout_sell_one",numbers[0]);
-         }
-         var items:Array = [];
-         for each(var number:int in numbers)
-         {
-            items.push(LocalizationData.format("st_srp_loadout_sell_item",number));
-         }
          var last:String = String(items.pop());
-         return LocalizationData.format("st_srp_loadout_sell_many",items.join(", ") + LocalizationData.getName("st_srp_loadout_sell_and") + last);
+         var used:String = items.length == 0 ? last : items.join(", ") + LocalizationData.getName("st_srp_loadout_sell_and") + last;
+         return LocalizationData.format("st_srp_loadout_sell_used",used);
       }
       
       // The roman numerals of the five loadouts (ItemRendererInv's badge).
@@ -1816,8 +1853,8 @@ package survarium.player
          me._reasonsFallback.addEventListener(TimerEvent.TIMER_COMPLETE,me.onReasonsFallback);
          me._reasonsFallback.start();
          me.askPresets();
-         // the weapons' names (item-names.md): srp sends them at the sign-in, which a movie
-         // started since did not see
+         // the items' and loadouts' names (item-names.md): srp sends them at the sign-in, which a
+         // movie started since did not see
          me.askServer(ItemNames.OWN);
       }
       
@@ -1860,11 +1897,90 @@ package survarium.player
          return this.presetName(i) + (detail != "" ? " · " + detail : "");
       }
       
-      // Players see "Loadout", never "preset" (the owner's of 2026-10-23;
-      // presets.md has the table).
       private function presetName(i:int) : String
       {
-         return LocalizationData.getName("st_srp_loadout_title") + " " + (i + 1);
+         return loadoutName(i + 1);
+      }
+
+      // A loadout's name (1 to 5) wherever the lobby names one: the player's own
+      // (ItemNames.loadoutName, item-names.md), else its stock name.
+      public static function loadoutName(number:int) : String
+      {
+         var own:String = ItemNames.loadoutName(number);
+         return own != null ? own : stockLoadoutName(number);
+      }
+
+      // "Loadout 3": players see "Loadout", never "preset" (the owner's of 2026-10-23;
+      // presets.md has the table).
+      private static function stockLoadoutName(number:int) : String
+      {
+         return LocalizationData.getName("st_srp_loadout_title") + " " + number;
+      }
+
+      // ItemNames.loadoutListener: the title and the open list show the names as they are now.
+      private function onLoadoutNames(loadouts:Array) : void
+      {
+         this.showPresetTitle();
+         if(this._presetList != null)
+         {
+            this.fillPresetRows();
+         }
+      }
+
+      // The profiles' rename window for the loadout at `i`, its name shown at Accept
+      // (ItemNames.renameLoadout). Empty is its stock name again, once it has one of its own.
+      private function renamePreset(i:int) : void
+      {
+         this.closePresetList();
+         var number:int = i + 1;
+         var custom:String = ItemNames.loadoutName(number);
+         Message.showMessage("rename",{
+            windowLabel:LocalizationData.getName("change"),
+            acceptLabel:LocalizationData.getName("ok"),
+            cancelLabel:LocalizationData.getName("cancel"),
+            defaultText:stockLoadoutName(number),
+            currentName:custom == null ? "" : custom,
+            allowEmpty:custom != null,
+            accept:function(text:String):void
+            {
+               ItemNames.renameLoadout(number,text);
+            }
+         });
+      }
+
+      // A row's rename icon, at its left end and middle (fillPresetRows moves it after the name).
+      private function rowRenameIcon() : Sprite
+      {
+         var button:DisplayObject = new BtnRenameProfile();
+         var icon:Sprite = new Sprite();
+         icon.addChild(button);
+         icon.mouseEnabled = false;
+         icon.mouseChildren = false;
+         var bounds:Rectangle = button.getBounds(icon);
+         if(bounds.height > RENAME_H)
+         {
+            button.scaleX = button.scaleY = RENAME_H / bounds.height;
+            bounds = button.getBounds(icon);
+         }
+         button.x -= bounds.left;
+         button.y -= bounds.top + bounds.height / 2;
+         icon.y = ROW_H / 2;
+         icon.alpha = 0.5;
+         return icon;
+      }
+
+      // The rename icon of the row at `i` (the harness's too).
+      public function presetRenameIcon(i:int) : Sprite
+      {
+         var row:Sprite = i >= 0 && i < this._presetRows.length ? this._presetRows[i] as Sprite : null;
+         return row == null ? null : row.getChildAt(3) as Sprite;
+      }
+
+      // Whether a stage point is on the rename icon of the row at `i`.
+      private function onPresetRename(i:int, stageX:Number, stageY:Number) : Boolean
+      {
+         var icon:Sprite = this.presetRenameIcon(i);
+         return icon != null && icon.hitTestPoint(stageX,stageY,false);
       }
       
       // The level (or why there is none), then the loadout's skill build ("": not known yet).
@@ -2022,7 +2138,14 @@ package survarium.player
             var row:DisplayObject = this._presetRows[i] as DisplayObject;
             if(row.hitTestPoint(stageX,stageY,false))
             {
-               this.choosePreset(i);
+               if(this.onPresetRename(i,stageX,stageY))
+               {
+                  this.renamePreset(i);
+               }
+               else
+               {
+                  this.choosePreset(i);
+               }
                return;
             }
             i++;
@@ -2065,6 +2188,7 @@ package survarium.player
             cell.x = TITLE_W - 2 - ROW_PAD - ROW_ICON / 2;
             cell.y = ROW_H / 2;
             row.addChild(cell);
+            row.addChild(this.rowRenameIcon());
             row.addEventListener(MouseEvent.ROLL_OVER,this.onPresetRowOver);
             row.addEventListener(MouseEvent.ROLL_OUT,this.onPresetRowOut);
             row.addEventListener(MouseEvent.MOUSE_DOWN,this.onPresetRowDown);
@@ -2112,6 +2236,7 @@ package survarium.player
             nameField.textColor = active ? 16777215 : RoomsLook.LIGHT;
             nameField.x = ROW_PAD;
             nameField.width = nameField.textWidth + 8;
+            this.presetRenameIcon(i).x = ROW_PAD + nameField.textWidth + 4 + RENAME_GAP;
             detailField.text = this.presetDetail(i);
             detailField.textColor = active ? RoomsLook.LIGHT : RoomsLook.GREY;
             detailField.width = detailField.textWidth + 8;
@@ -2151,6 +2276,7 @@ package survarium.player
             g.drawRect(0,0,3,ROW_H);
             g.endFill();
          }
+         this.presetRenameIcon(i).alpha = i == this._presetRowOver ? 1 : 0.5;
          if(i == this._presetRowDown || i == this._presetRowOver)
          {
             g.beginFill(16777215,i == this._presetRowDown ? PRESS_ALPHA : HOVER_ALPHA);
@@ -2260,7 +2386,13 @@ package survarium.player
       private function onPresetRow(e:MouseEvent) : void
       {
          e.stopPropagation();
-         this.choosePreset(this.presetRowOf(e));
+         var at:int = this.presetRowOf(e);
+         if(this.onPresetRename(at,e.stageX,e.stageY))
+         {
+            this.renamePreset(at);
+            return;
+         }
+         this.choosePreset(at);
       }
       
       // A preset picked: it becomes the active one (its kits put on). The

@@ -27,7 +27,6 @@ Gas filter	Plinski filtar
 Fatal headshot	Smrtonosni pogodak u glavu
 flies off	odleti
 About it	O predmetu
-premium	premium
 level	razina
 Weight	Težina
 Details	Pojedinosti
@@ -92,7 +91,6 @@ Legal notice	Pravne napomene
 Not found.	Nije pronađeno.
 Too many wrong tokens; wait a minute.	Previše pogrešnih tokena; pričekajte minutu.
 Wrong token.	Pogrešan token.
-No such user.	Nema takvog korisnika.
 New accounts are taken again.	Novi računi ponovno se primaju.
 New accounts are refused; existing players sign in as before.	Novi računi se ne primaju; postojeći igrači prijavljuju se kao i prije.
 Maintenance cancelled.	Održavanje je otkazano.
@@ -102,13 +100,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	Održavanje počinje za {minute
 for {hours} h	na {hours} h
 for good	zauvijek
 Address {net} banned {how_long}; {kicked} session(s) ended.	Adresa {net} blokirana {how_long}; završene sesije: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Nema takvog korisnika ni adrese. Za ime koje dijeli više računa unesite korisničko ime kojim se prijavljuje.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} blokiran {how_long}; završene sesije: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 I njegova adresa {net} (još završenih sesija: {more}).
  Its address is not known, so no address was banned.	 Njegova adresa nije poznata, pa nijedna adresa nije blokirana.
 Address {net} unbanned.	Adresa {net} odblokirana.
 {net} was not banned (a range is lifted as it was banned).	{net} nije bila blokirana (raspon se skida onakav kakav je blokiran).
-No such user or address.	Nema takvog korisnika ni adrese.
 {target} unbanned.	{target} odblokiran.
 {target} was not banned.	{target} nije bio blokiran.
  Its address {ip} too.	 I njegova adresa {ip}.
@@ -164,7 +160,6 @@ New accounts are refused for now.	Novi računi zasad se ne primaju.
 Take new registrations	Primaj nove registracije
 Shown once the token is right.	Prikazuje se kad je token ispravan.
 Password	Lozinka
-User name	Korisničko ime
 Silver, + or -	Srebro, + ili -
 Change	Promijeni
 Admin	Administrator
@@ -175,12 +170,9 @@ Unban	Skidanje bana
 Bans	Banovi
 Maintenance	Održavanje
 Signups	Registracije
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Korisničko ime, adresa ili raspon (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Sati (prazno: zauvijek)
-Reason (only admins see it)	Razlog (vide ga samo administratori)
 Also ban the address it last signed in from	Blokiraj i adresu s koje se zadnji put prijavio
 Ban	Blokiraj	button
-User name, or an address or range	Korisničko ime, adresa ili raspon
 Also lift the ban of its last address	Odblokiraj i njegovu zadnju adresu
 Unban	Odblokiraj	button
 Refresh	Osvježi
@@ -224,8 +216,6 @@ Address	Adresa
 Chat mutes	Utišani razgovori
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 Baza podataka bila je zauzeta: srp će to zapisati za nekoliko sekundi (povijest ispod prikazat će se sljedeći put).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Pogreška: promjena je samo u memoriji: baza podataka ju je odbila ({error}). srp ponavlja zapis; provjerite njegov zapisnik.
-No 0.26g account has that id.	Nijedan račun 0.26g nema taj id.
-More than one account has that character name: type its user name or #id.	To ime lika ima više od jednog računa: unesite korisničko ime ili #id.
 Silver is a whole number, + or -, or empty.	Srebro je cijeli broj, + ili -, ili prazno.
 {0}: silver {1} → {2} ({3}).	{0}: srebro {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Unesite srebro za dodavanje (+) ili oduzimanje (-). Stanje je ispod.
@@ -245,7 +235,6 @@ A reason is required: the player is told it.	Razlog je obavezan: igrač će ga v
 {name}'s chat muted {0}.	Razgovor igrača {name} utišan {0}.
 {name}'s chat was not muted.	Razgovor igrača {name} nije bio utišan.
 {name}'s chat unmuted.	Razgovor igrača {name} ponovno je uključen.
-Account: user name or character name	Račun: korisničko ime ili ime lika
 Reason (the player is told it)	Razlog (igrač će ga vidjeti)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Nitko ne prima njegove poruke, ni na jednom kanalu; umjesto toga dobiva natrag "muted for &lt;razlog&gt;" (ili "muted until &lt;vrijeme&gt; UTC: &lt;razlog&gt;"). Za uklanjanje utišavanja dovoljan je račun.
 Mute	Utišaj
@@ -274,7 +263,6 @@ Apply to {0}	Primijeni na {0}
 Done	Gotovo
 Preview	Pregled
 Silver	Srebro
-Account: user name, character name or #id	Račun: korisničko ime, ime lika ili #id
 Reason (required; only admins see it)	Razlog (obavezan; vide ga samo administratori)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Pregled prikazuje stanje prije i poslije; ništa se ne mijenja do „Primijeni”. Stanje nikad ne pada ispod 0. Otvorena igra odmah prikazuje promjenu.
 Preview	Pregledaj	button
@@ -299,7 +287,6 @@ Worn	Nošeno
 Modifications	Modifikacije
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Najprije popis, zatim pregled onoga što se oduzima; ništa se ne mijenja do „Primijeni”. Nošeni predmet skida se sa svih kompleta, kao pri prodaji. Otvorena igra odmah prikazuje promjenu.
 List / preview	Popis / pregled
-(premium)	(premium)
 {0} of {1}	{0} od {1}
 Choose an item…	Odaberite predmet…
 By item	Po predmetu
@@ -309,8 +296,6 @@ Comes with	Ugrađeno
 Modifiers	Modifikatori
 Weapons	Oružje
 Built into some items	Ugrađeni u neke predmete
-No account signs in with that user name (character names are not looked up).	Nijedan račun se ne prijavljuje tim korisničkim imenom (imena likova se ne pretražuju).
-Type the user name the player signs in with.	Unesite korisničko ime kojim se igrač prijavljuje.
 Check the account below, then press the reset button.	Provjerite račun ispod, zatim pritisnite gumb za poništavanje.
 That user name now means another account: nothing was changed. Check it below.	To korisničko ime sada označava drugi račun: ništa nije promijenjeno. Provjerite ga ispod.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	Lozinka računa {login} je obrisana; završene sesije: {ended}. Sljedeća prijava, s bilo kojom lozinkom, postavlja novu.
@@ -323,17 +308,14 @@ no	ne
 Last sign-in	Zadnja prijava
 Signed in now	Sada prijavljen
 Reset the password of {0}	Poništi lozinku računa {0}
-User name the player signs in with (not the character name)	Korisničko ime kojim se igrač prijavljuje (ne ime lika)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Briše lozinku: sljedeća prijava igrača, s bilo kojom lozinkom, postavlja je kao novu (odluka vlasnika, 2026-10-18). Tko se prvi prijavi, taj je postavlja, pa poništite kad je igrač spreman za prijavu. Igra prijavljena tim računom se odjavljuje. Velika i mala slova nisu bitna.
 Quests	Zadatci
 Pay by match level	Plaća po razini borbe
-Enter an account ID.	Unesite ID računa.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Neispravan nadimak: najmanje 3 znaka, najviše 63 bajta UTF-8, bez razmaka i kontrolnih znakova.
 A reason is required.	Razlog je obavezan.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Taj nadimak ili njegov ćirilični/latinični dvojnik već je zauzet.
 No such account ID.	Nema računa s tim ID-om.
 Account #{account_id} renamed: {0} → {1}.	Račun #{account_id} preimenovan: {0} → {1}.
-Account ID	ID računa
 New nickname	Novi nadimak
 Reason (admin history only)	Razlog (samo u administratorskoj povijesti)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Mijenja nadimak odmah i besplatno. Prijava i napredak ostaju isti. Duplikati i ćirilični/latinični dvojnici se odbijaju.
@@ -1011,7 +993,8 @@ Decals	Oznake
 Every camouflage: how to get it.	Svaka kamuflaža: kako se dobiva.
 Every decal: how to get it.	Svaka oznaka: kako se dobiva.
 Given to account {0}	Dodjeljuje se računu {0}
-Premium	Premium
+Sold by every trader	Prodaje svaki trgovac
+Pictures	Slike
 Flags	Zastave
 Coats of arms and emblems	Grbovi i amblemi
 {count} items, each given to the account of the same id	Komada: {count}; svaki se dodjeljuje računu s istim ID-om
@@ -1019,7 +1002,6 @@ Sold by the factions	Prodaju frakcije
 Badges	Značke
 Drops	Dropovi
 Original drops	Originalni dropovi
-Original premium	Originalni premium
 Weapon paints	Boje oružja
 Given	Dodjeljuju se
 Each faction sells its own for silver.	Svaka frakcija prodaje svoje za srebro.
@@ -1099,7 +1081,13 @@ Party	Skupina
 All sizes	Sve veličine
 Equipment level	Razina opreme
 Date	Datum
-Records	Rekordi
 No runs yet.	Još nema utrka.
 Speedruns	Speedrunovi
+Speedruns · Bot matches	Speedrunovi · Mečevi protiv botova
 Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (ukrajinski „istok”) vraća Survarium {version} u život: prijava, odredi i borbe.
+Set	Set
+Sets	Setovi
+Pieces	Dijelovi
+Bonus	Bonus
+A kit that wears every piece of a set gets its bonus.	Komplet koji nosi svaki dio seta dobiva njegov bonus.
+Set bonus (total)	Bonus seta (ukupno)

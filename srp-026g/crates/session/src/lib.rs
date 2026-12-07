@@ -1776,23 +1776,20 @@ impl SessionStore {
         }
     }
 
-    /// The account the admin means by `text`: a user name it signs in with,
-    /// or else the name other players see, if only one account has it.
-    pub fn find_account(&self, text: &str) -> Option<u32> {
-        if let Some(account_id) = self.account_id_by_name(text) {
-            return Some(account_id);
-        }
-        let text = text.trim();
+    /// The accounts an admin may mean by `text`: the one signing in with it
+    /// as its user name, and each whose name other players see is it, in
+    /// any case. The admin page picks among them (`Web::resolve_account`).
+    pub fn accounts_named(&self, text: &str) -> Vec<u32> {
+        let mut found: Vec<u32> = self.account_id_by_name(text).into_iter().collect();
+        let key = text.trim().to_lowercase();
         let accounts: Vec<_> = self.accounts.locked().values().cloned().collect();
-        let mut found = accounts.iter().filter_map(|account| {
+        for account in accounts {
             let account = account.locked();
-            account
-                .name
-                .eq_ignore_ascii_case(text)
-                .then_some(account.id)
-        });
-        let first = found.next()?;
-        found.next().is_none().then_some(first)
+            if account.name.to_lowercase() == key && !found.contains(&account.id) {
+                found.push(account.id);
+            }
+        }
+        found
     }
 
     /// The account signed in from `ip`: banning its address bans that.
@@ -2867,16 +2864,16 @@ mod tests {
     }
 
     #[test]
-    fn the_admin_finds_an_account_by_user_name_or_its_unique_shown_name() {
+    fn the_admin_finds_the_accounts_of_a_user_name_or_a_shown_name() {
         let store = SessionStore::new();
         let a = store.sign_in("Alpha@one.test", b"pw").unwrap();
         // Its shown name is its own (`alpha_2`): `alpha` stays one account's.
         store.sign_in("alpha@two.test", b"pw").unwrap();
         let b = store.sign_in("bravo@x.test", b"pw").unwrap();
-        assert_eq!(store.find_account("ALPHA@one.test"), Some(a));
-        assert_eq!(store.find_account("Bravo"), Some(b));
-        assert_eq!(store.find_account("alpha"), Some(a));
-        assert_eq!(store.find_account("nobody"), None);
+        assert_eq!(store.accounts_named("ALPHA@one.test"), [a]);
+        assert_eq!(store.accounts_named("Bravo"), [b]);
+        assert_eq!(store.accounts_named("alpha"), [a]);
+        assert!(store.accounts_named("nobody").is_empty());
     }
 
     #[test]

@@ -2898,8 +2898,8 @@ impl<'a> Shared<'a> {
                 daily_pay.0 += u32::from(daily.experience);
                 daily_pay.1 += u32::from(daily.reputation);
             }
-            // What the kit's items add (the premium copies of weapons and
-            // armour, `items_rules::kit_bonuses`): the screen's "premium
+            // What the kit's items add (the premium copies' bonuses, given and
+            // rolled, `items_rules::kit_bonuses`): the screen's "premium
             // items" column. [GUESS: the
             // three bytes are the percents.]
             // None in Roulette, Pistols and Arms Race: their kits were not the account's.

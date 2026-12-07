@@ -35,7 +35,7 @@ use crate::vostok::clock::{counter, divide, frequency};
 use weapon_kit::{Logical, Slot};
 
 use crate::vostok::lobby_dress::{
-    self as engine, ARMOUR, Appearance, Frame, KEEP, MODULES, NEAR, Near, NearModules, PLAYERS, PreviewChange, Ready, Records,
+    self as engine, ARMOUR, Appearance, Frame, KEEP, MODULES, NEAR, Near, NearModules, PLAYERS, PlayerAheadEnd, PreviewChange, Ready, Records,
     Setup, Sharp, SkinEnd, Target, ViewKit, Worn,
 };
 use crate::vostok::log::{self, Piece, line};
@@ -106,6 +106,16 @@ enum Cook {
     Skin(Look),
     /// A look made ahead: the target with the piece `near` on.
     Ahead { look: Look, near: Option<Near> },
+}
+
+/// The player query of ours: a player made ahead, beside the character's own query (which a
+/// click's player takes, never waiting for one made ahead).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PlayerAhead {
+    Idle,
+    /// Asked for: the kit it draws, and the weapon near it is made for (None: another kit of the
+    /// account).
+    Making { made: Target, near: Option<Near> },
 }
 
 /// `target` with the piece `near` in its place.
@@ -285,6 +295,8 @@ struct Stage {
     near: [Option<Near>; NEAR],
     /// The players made ahead and kept, never shown: what each would draw.
     players: [Option<Drawn>; PLAYERS],
+    /// The player made ahead now.
+    player_ahead: PlayerAhead,
     /// The account's kits as the server has them: each one not shown is made ahead (a kit switch).
     kits: [Option<Target>; 3],
     /// The upgrade window.
@@ -326,6 +338,11 @@ enum Event {
     /// `near`: the piece near it is made for; None, another kit of the account.
     AheadAsked { look: Look, near: Option<Near> },
     AheadNotMade(Near),
+    /// A player ahead was asked for (by a query of ours): it draws `made`.
+    PlayerAheadAsked { made: Target, near: Option<Near> },
+    /// The player ahead was made (it waits to be kept), or not.
+    PlayerAheadMade,
+    PlayerAheadFailed,
     /// A kit's player could not be asked for ahead: that kit is not made ahead again until the
     /// server sends the kits again.
     KitNotMade(engine::Kit),
@@ -404,6 +421,7 @@ impl Stage {
         stamp: 0,
         near: [None; NEAR],
         players: [None; PLAYERS],
+        player_ahead: PlayerAhead::Idle,
         kits: [None; 3],
         bench: Bench::Closed,
         lobby: Lobby::Open,
@@ -482,7 +500,7 @@ impl Stage {
             let ahead = with(target, near);
             let want = drawn(&ahead);
             if want.hands != shown.hands {
-                (!making_player && self.kept_player(&want).is_none() && self.player_room().is_some())
+                (self.players_quiet(making_player) && self.kept_player(&want).is_none() && self.player_room(&want.hands).is_some())
                     .then_some(Action::CookPlayerAhead { target: ahead, near: Some(*near) })
             } else {
                 (skin_room && want.look != shown.look && self.may_try(&want.look) && self.kept_look(&want.look).is_none())
@@ -497,12 +515,56 @@ impl Stage {
                 (skin_room && want.look != shown.look && self.may_try(&want.look) && self.kept_look(&want.look).is_none())
                     .then_some(Action::CookAhead { target: *kit, near: None })
             } else {
-                (!making_player && self.kept_player(&want).is_none() && self.kit_room().is_some())
+                (self.players_quiet(making_player) && self.kept_player(&want).is_none() && self.kit_room().is_some())
                     .then_some(Action::CookPlayerAhead { target: *kit, near: None })
             }
         };
         let others = self.kits.iter().flatten().filter(|kit| kit.kit != target.kit);
         others.clone().find_map(kit).or_else(|| near.find_map(piece))
+    }
+
+    /// No player is made now, the click's nor one ahead: one ahead may be asked for.
+    fn players_quiet(&self, making_player: bool) -> bool {
+        !making_player && self.player_ahead == PlayerAhead::Idle
+    }
+
+    /// The hands the player made ahead now draws.
+    fn ahead_hands(&self) -> Option<Hands> {
+        match self.player_ahead {
+            PlayerAhead::Making { made, .. } => Some(drawn(&made).hands),
+            PlayerAhead::Idle => None,
+        }
+    }
+
+    /// Where a made player not shown is kept: a place made ahead takes (`kit`: it draws a kit of
+    /// the account), or, when it draws the hands now asked for, any place (it is shown at the
+    /// next frame). None: it is let go.
+    fn keep_made(&self, made: &Target) -> Option<Action> {
+        let Shown::Player(shown) = self.shown else { return None };
+        let made_drawn = drawn(made);
+        if made_drawn == shown {
+            return None;
+        }
+        let free = self.players.iter().position(Option::is_none);
+        if self.bench != Bench::Closed {
+            // the window's players made ahead are kept: one of the lobby's takes a free place
+            return free.map(|place| Action::KeepPlayer { place, made: *made });
+        }
+        let kit = |kept: &Drawn| self.kits.iter().flatten().any(|kit| drawn(kit) == *kept);
+        let room = if kit(&made_drawn) { self.kit_room() } else { self.player_room(&made_drawn.hands) };
+        // the hands now asked for: shown at the next frame, in the place of the farthest weapon
+        // that draws no kit, else any
+        let asked = self.target.is_some_and(|target| drawn(&target).hands == made_drawn.hands);
+        let farthest = || {
+            let places = self.players.iter().enumerate().filter_map(|(place, kept)| kept.map(|kept| (place, kept)));
+            places
+                .filter(|(_, kept)| !kit(kept))
+                .max_by_key(|(_, kept)| self.rank(&kept.hands).unwrap_or(usize::MAX))
+                .map(|(place, _)| place)
+                .or(Some(0))
+        };
+        let place = room.or_else(|| if asked { farthest() } else { None })?;
+        Some(Action::KeepPlayer { place, made: *made })
     }
 
     /// The place of a kept player that draws `want`.
@@ -524,12 +586,30 @@ impl Stage {
         })
     }
 
-    /// The place a player made ahead takes: a free one, else one whose weapon the player is no
-    /// longer near and that draws no kit of the account.
-    fn player_room(&self) -> Option<usize> {
-        let near = |hands: &Hands| self.near.iter().flatten().any(|near| usize::from(near.place) == ARMOUR && hands.0 == Some(near.worn.looks));
+    /// How near the pointer the weapon `hands` holds is: its place in the list of the pieces near
+    /// (None: not near).
+    fn rank(&self, hands: &Hands) -> Option<usize> {
+        self.near.iter().flatten().position(|near| usize::from(near.place) == ARMOUR && hands.0 == Some(near.worn.looks))
+    }
+
+    /// The place the player of the weapon `hands` takes: a free one, else, of those that draw no
+    /// kit of the account, the one whose weapon is farthest from the pointer (no longer near
+    /// first) when it is farther than `hands`'s. So the players kept are those of the weapons
+    /// nearest the pointer, whatever the length of the list.
+    fn player_room(&self, hands: &Hands) -> Option<usize> {
         let kit = |kept: &Drawn| self.kits.iter().flatten().any(|kit| drawn(kit) == *kept);
-        self.players.iter().position(|kept| kept.is_none_or(|kept| !near(&kept.hands) && !kit(&kept)))
+        let far = |rank: Option<usize>| rank.unwrap_or(usize::MAX);
+        let mine = far(self.rank(hands));
+        let free = self.players.iter().position(Option::is_none);
+        free.or_else(|| {
+            let places = self.players.iter().enumerate().filter_map(|(place, kept)| kept.map(|kept| (place, kept)));
+            places
+                .filter(|(_, kept)| !kit(kept))
+                .map(|(place, kept)| (place, far(self.rank(&kept.hands))))
+                .filter(|&(_, rank)| rank > mine)
+                .max_by_key(|&(_, rank)| rank)
+                .map(|(place, _)| place)
+        })
     }
 
     /// The open window, or a new one.
@@ -716,6 +796,8 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
                             let hands = || stage.players.iter().position(|kept| kept.is_some_and(|kept| kept.hands == want.hands));
                             match exact.or_else(hands) {
                                 Some(place) if matches!(stage.shown, Shown::Player(_)) => Some(Action::ShowKept { place, target }),
+                                // the player made ahead now has these hands: shown when it is in
+                                _ if stage.ahead_hands() == Some(want.hands) => None,
                                 _ => stage.may_try(&want.look).then_some(Action::CookPlayer(target)),
                             }
                         }
@@ -821,15 +903,33 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
             } else {
                 // a player not asked for now, other than the shown one: kept, to be shown at a
                 // click on its weapon or a switch to its kit
-                let is_kit = drawn_made.is_some_and(|made| stage.kits.iter().flatten().any(|kit| drawn(kit) == made));
-                let room = if is_kit { stage.kit_room() } else { stage.player_room() };
-                match (made, stage.shown, room) {
-                    (Some(made), Shown::Player(shown), Some(place)) if drawn(&made) != shown => {
-                        Some(Action::KeepPlayer { place, made })
-                    }
-                    _ => Some(Action::Drop),
-                }
+                Some(made.and_then(|made| stage.keep_made(&made)).unwrap_or(Action::Drop))
             }
+        }
+        Event::PlayerAheadAsked { made, near } => {
+            stage.player_ahead = PlayerAhead::Making { made, near };
+            None
+        }
+        Event::PlayerAheadMade => match stage.player_ahead {
+            PlayerAhead::Making { made, .. } => {
+                stage.player_ahead = PlayerAhead::Idle;
+                Some(stage.keep_made(&made).unwrap_or(Action::Drop))
+            }
+            PlayerAhead::Idle => Some(Action::Drop),
+        },
+        Event::PlayerAheadFailed => {
+            match stage.player_ahead {
+                // a weapon whose player cannot be made is no longer made ahead
+                PlayerAhead::Making { near: Some(near), .. } => stage.forget_near(&near),
+                PlayerAhead::Making { made, near: None } => {
+                    for room in stage.kits.iter_mut().filter(|room| room.is_some_and(|room| room.kit == made.kit)) {
+                        *room = None;
+                    }
+                }
+                PlayerAhead::Idle => {}
+            }
+            stage.player_ahead = PlayerAhead::Idle;
+            None
         }
         Event::PlayerKept { place, made } => {
             if let Some(room) = stage.players.get_mut(place) {
@@ -858,6 +958,7 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
         }
         Event::Leaving | Event::Hidden => {
             stage.kept = [None; KEEP];
+            stage.player_ahead = PlayerAhead::Idle;
             stage.players = [None; PLAYERS];
             if let Bench::Open(open) = &mut stage.bench {
                 // the held kit goes with the players (`engine::leaving`)
@@ -1021,7 +1122,7 @@ pub fn on_setup(ctx: &mut Context<'_>) -> Flow<LobbyDressOnSetupExit> {
 pub fn on_query(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if engine::queried(ctx) {
         let thread = ctx.thread();
-        timing(thread, |t| t.asked(thread, "a player asked for"));
+        timing(thread, |t| t.player_asked(thread));
     }
     Flow::Continue
 }
@@ -1053,6 +1154,7 @@ pub fn on_ready(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReadyExit> {
                             t.player_made(thread);
                             memory_line(thread, "at a player kept", true);
                         });
+                        AFTER_MODEL.store(0, Ordering::Release);
                     }
                     return Flow::Exit(LobbyDressOnReadyExit::Dropped);
                 }
@@ -1065,6 +1167,7 @@ pub fn on_ready(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReadyExit> {
                 t.player_made(thread);
                 t.shown(thread, "the players swapped");
             });
+            AFTER_MODEL.store(0, Ordering::Release);
             Flow::Continue
         }
     }
@@ -1086,6 +1189,30 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Some(SkinEnd::Failed) => {
             take(thread, Event::SkinFailed);
             line(&[Piece::Text("lobby dress: a skin was not made")]);
+        }
+        None => {}
+    }
+    match engine::ahead_player_end(thread) {
+        Some(PlayerAheadEnd::Made(tenths)) => {
+            let kept = match take(thread, Event::PlayerAheadMade) {
+                Some(Action::KeepPlayer { place, made }) => {
+                    engine::keep_ahead_player(thread, Some(place));
+                    take(thread, Event::PlayerKept { place, made });
+                    true
+                }
+                _ => {
+                    engine::keep_ahead_player(thread, None);
+                    false
+                }
+            };
+            timing(thread, |_| {
+                timed(if kept { "a player ahead made and kept" } else { "a player ahead made and let go" }, tenths, " after it was asked for");
+                memory_line(thread, "at a player kept", kept);
+            });
+        }
+        Some(PlayerAheadEnd::Failed) => {
+            take(thread, Event::PlayerAheadFailed);
+            line(&[Piece::Text("lobby dress: a player ahead was not made")]);
         }
         None => {}
     }
@@ -1124,8 +1251,11 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
             None
         }
         Some(Action::CookPlayerAhead { target, near }) => {
-            match character.cook_player(&target) {
-                Ok(()) => timing(thread, |t| t.said(if near.is_some() { "a player ahead asked for" } else { "a kit's player ahead asked for" })),
+            match character.cook_player_ahead(&target) {
+                Ok(()) => {
+                    take(thread, Event::PlayerAheadAsked { made: target, near });
+                    timing(thread, |t| t.said(if near.is_some() { "a player ahead asked for" } else { "a kit's player ahead asked for" }));
+                }
                 Err(why) => {
                     take(thread, near.map_or(Event::KitNotMade(target.kit), Event::AheadNotMade));
                     line(&[Piece::Text("lobby dress: not made ahead: "), Piece::Text(reason(why))]);
@@ -1275,10 +1405,13 @@ pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Every frame of the game (the timing's): for 30 s from a match's connect, the streamed
+/// Every frame of the game: a player of ours whose query ended after the lobby let its players go
+/// goes; with the timing, for 30 s from a match's connect, the streamed
 /// textures' slots as they change, with the time since the looks were let go.
 pub fn on_game_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    // a player of ours made after the lobby let its players go (a match, then hidden) goes here
+    engine::sweep_orphans(thread);
     timing(thread, |t| {
         let Some(left) = t.leaving else { return };
         let ago = tenths(thread, counter(thread).wrapping_sub(left));
@@ -1351,10 +1484,14 @@ fn cook_line(ctx: &Context<'_>, what: &str, other: Option<u32>) {
     ]);
 }
 
-/// From the combined model's end to the skin query's end: what the resources' threads do then is
-/// logged (at most this many lines a skin).
+/// From the combined model's end to the skin query's end, and from a player's skin to the
+/// player (its inventory's cooks): what the resources' threads do then is logged (at most this
+/// many lines a skin or a player).
 static AFTER_MODEL: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const AFTER_MODEL_LINES: u32 = 300;
+/// Whether a player of the character is in the making (the game's query, from setup_profile's
+/// asking to on_player_ready).
+static MAKING_PLAYER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 fn after_model(ctx: &Context<'_>, what: &str, other: Option<u32>) {
     let left = AFTER_MODEL.load(Ordering::Acquire);
@@ -1408,7 +1545,9 @@ pub fn on_skin_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_skin_given(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    AFTER_MODEL.store(0, Ordering::Release);
+    // a player's cook goes on with its inventory's: those cooks are said until the player is made
+    let lines = if MAKING_PLAYER.load(Ordering::Acquire) { AFTER_MODEL_LINES } else { 0 };
+    AFTER_MODEL.store(lines, Ordering::Release);
     cook_stage(ctx, "the skin given to its query, which ends");
     Flow::Continue
 }
@@ -1515,6 +1654,9 @@ pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
 struct Timing {
     click: Option<u64>,
     asked: Option<u64>,
+    /// The counter when the player in the making was asked for (a click or a skin asked for
+    /// while it is made is not its start).
+    player: Option<u64>,
     shown: Option<u64>,
     last_frame: Option<u64>,
     longest: u64,
@@ -1555,6 +1697,7 @@ impl Timing {
     const NEW: Timing = Timing {
         click: None,
         asked: None,
+        player: None,
         shown: None,
         last_frame: None,
         longest: 0,
@@ -1585,6 +1728,7 @@ impl Timing {
     fn kept(&self) -> Timing {
         Timing {
             last_frame: self.last_frame,
+            player: self.player,
             cooking: self.cooking,
             made: self.made,
             textures: self.textures,
@@ -1599,6 +1743,13 @@ impl Timing {
         self.cooking = Some(0);
         QUERIED.store(now, Ordering::Release);
         timed(what, Timing::since(thread, self.click), " after the click");
+    }
+
+    /// The game asked for a player (setup_profile's query: a click's, or one made ahead).
+    fn player_asked(&mut self, thread: &Thread) {
+        self.asked(thread, "a player asked for");
+        self.player = self.asked;
+        MAKING_PLAYER.store(true, Ordering::Release);
     }
 
     /// A look ahead asked for: no click.
@@ -1626,7 +1777,8 @@ impl Timing {
     }
 
     fn player_made(&mut self, thread: &Thread) {
-        timed("the player made", Timing::since(thread, self.asked), " after it was asked for");
+        timed("the player made", Timing::since(thread, self.player.take()), " after it was asked for");
+        MAKING_PLAYER.store(false, Ordering::Release);
         if let Some(longest) = self.cooking.take() {
             timed("the longest frame while it was made:", tenths(thread, longest), "");
         }
@@ -2038,12 +2190,11 @@ mod tests {
     fn the_player_of_a_weapon_near_is_made_ahead_kept_and_shown_at_the_click() {
         let a = kit(&[(HELMET, 100), (FIRST, 700)]);
         let gun = kit(&[(HELMET, 100), (FIRST, 710)]);
-        let making = Frame { making_player: true, ..QUIET };
         // the held weapon is near too (the list shows it): nothing to make for it
-        let (stage, actions) = run(showing(&a), &[near(&[(FIRST, 700), (FIRST, 710)]), Event::Frame(QUIET), Event::Frame(making)]);
-        assert_eq!(actions, [Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 1)) }], "one player at a time");
+        let (stage, actions) = run(showing(&a), &[near(&[(FIRST, 700), (FIRST, 710)]), Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 1)) }]);
         // made: not asked for now, so kept and not shown
-        let (stage, actions) = run(stage, &[Event::PlayerMade { lent: false, shows_player: true, made: Some(gun) }]);
+        let (stage, actions) = run(stage, &[Event::PlayerAheadAsked { made: gun, near: Some(the_near(&stage, 1)) }, Event::PlayerAheadMade]);
         assert_eq!(actions, [Action::KeepPlayer { place: 0, made: gun }]);
         let (stage, actions) = run(stage, &[Event::PlayerKept { place: 0, made: gun }, Event::Frame(QUIET), Event::Frame(QUIET)]);
         assert_eq!((stage.shown, actions), (Shown::Player(drawn(&a)), vec![]), "its weapon is kept: nothing more is made");
@@ -2066,6 +2217,108 @@ mod tests {
         assert_eq!(after.shown, Shown::Player(drawn(&a)));
         // a match connected to: the kept players go
         assert_eq!(run(kept, &[Event::Leaving]).0.players, [None; PLAYERS]);
+    }
+
+    #[test]
+    fn a_click_never_waits_for_a_player_made_ahead_of_other_hands() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let gun = kit(&[(HELMET, 100), (FIRST, 710)]);
+        let other = kit(&[(HELMET, 100), (FIRST, 720)]);
+        let (stage, _) = run(showing(&a), &[near(&[(FIRST, 710), (FIRST, 720)]), Event::Frame(QUIET)]);
+        let pointed = the_near(&stage, 0);
+        // the player of the weapon near is made ahead; the click asks for another weapon: its
+        // player is asked for at the next frame, beside the one ahead
+        let (stage, actions) = run(stage, &[
+            Event::PlayerAheadAsked { made: gun, near: Some(pointed) },
+            Event::View { view: view(&other), target: Some(other) },
+            Event::Frame(QUIET),
+        ]);
+        assert_eq!(actions, [Action::CookPlayer(other)]);
+        // the one ahead, made while the click's is made, is kept; the click's is shown
+        let making = Frame { making_player: true, ..QUIET };
+        let (stage, actions) = run(stage, &[Event::Frame(making), Event::PlayerAheadMade]);
+        assert_eq!(actions, [Action::KeepPlayer { place: 0, made: gun }]);
+        let (stage, actions) = run(stage, &[
+            Event::PlayerKept { place: 0, made: gun },
+            Event::PlayerMade { lent: false, shows_player: true, made: Some(other) },
+        ]);
+        assert_eq!((stage.shown, actions), (Shown::Player(drawn(&other)), vec![Action::Swap]));
+        // a click on the weapon whose player is being made ahead waits for it, and shows it
+        let (stage, _) = run(showing(&a), &[near(&[(FIRST, 710)]), Event::PlayerAheadAsked { made: gun, near: Some(pointed) }]);
+        let (stage, actions) = run(stage, &[Event::View { view: view(&gun), target: Some(gun) }, Event::Frame(QUIET)]);
+        assert_eq!(actions, [], "no second player of the same weapon");
+        let (_, actions) = run(stage, &[Event::PlayerAheadMade, Event::PlayerKept { place: 0, made: gun }, Event::Frame(QUIET)]);
+        assert_eq!(actions, [Action::KeepPlayer { place: 0, made: gun }, Action::ShowKept { place: 0, target: gun }]);
+    }
+
+    #[test]
+    fn a_player_ahead_of_hands_now_asked_is_kept_whatever_the_room() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let gun = kit(&[(HELMET, 100), (FIRST, 710)]);
+        let mut players = [None; PLAYERS];
+        for (n, room) in players.iter_mut().enumerate() {
+            *room = Some(drawn(&kit(&[(HELMET, 100), (FIRST, 800 + 10 * n as u32)])));
+        }
+        let mut near_all = Vec::new();
+        for n in 0..PLAYERS as u32 {
+            near_all.push((FIRST, 800 + 10 * n));
+        }
+        let (stage, _) = run(Stage { players, ..showing(&a) }, &[near(&near_all)]);
+        assert_eq!(stage.player_room(&drawn(&gun).hands), None, "every place holds a weapon near");
+        let (_, actions) = run(stage, &[
+            Event::PlayerAheadAsked { made: gun, near: None },
+            Event::View { view: view(&gun), target: Some(gun) },
+            Event::PlayerAheadMade,
+        ]);
+        assert_eq!(actions, [Action::KeepPlayer { place: 19, made: gun }], "the place of the weapon farthest from the pointer");
+        // with the attachments window open: a free place only, the window's players made ahead kept
+        let lent = Stage { bench: Bench::Open(Open::NEW), ..stage };
+        assert_eq!(lent.keep_made(&gun), None);
+    }
+
+    #[test]
+    fn one_player_ahead_at_a_time_and_none_while_the_game_makes_one() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let gun = kit(&[(HELMET, 100), (FIRST, 710)]);
+        let (stage, _) = run(showing(&a), &[near(&[(FIRST, 710), (FIRST, 720)])]);
+        let making = Frame { making_player: true, ..QUIET };
+        assert_eq!(run(stage, &[Event::Frame(making)]).1, [], "not while the game makes the character's player (a click's)");
+        let (_, actions) = run(stage, &[Event::PlayerAheadAsked { made: gun, near: Some(the_near(&stage, 0)) }, Event::Frame(QUIET)]);
+        assert_eq!(actions, [], "one player ahead at a time");
+    }
+
+    #[test]
+    fn the_players_kept_are_those_of_the_weapons_nearest_the_pointer() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let weapon = |n: u32| (FIRST, 800 + 10 * n);
+        let mut players = [None; PLAYERS];
+        for (n, room) in players.iter_mut().enumerate() {
+            *room = Some(drawn(&kit(&[(HELMET, 100), weapon(n as u32)])));
+        }
+        // a list of 30 weapons, the first 20 kept: the 21st has no place
+        let list: Vec<_> = (0..30).map(weapon).collect();
+        let (stage, actions) = run(Stage { players, ..showing(&a) }, &[near(&list), Event::Frame(QUIET)]);
+        assert_eq!(actions, []);
+        // the pointer on the 26th: it is the nearest now, and takes the place of the farthest kept
+        let mut pointed = vec![weapon(25)];
+        pointed.extend(list.iter().copied().filter(|&w| w != weapon(25)));
+        let (stage, actions) = run(stage, &[near(&pointed), Event::Frame(QUIET)]);
+        let gun = kit(&[(HELMET, 100), weapon(25)]);
+        assert_eq!(actions, [Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 0)) }]);
+        assert_eq!(stage.player_room(&drawn(&gun).hands), Some(19), "the 20th weapon of the list, now the farthest kept");
+    }
+
+    #[test]
+    fn a_player_ahead_that_fails_is_not_made_again() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let gun = kit(&[(HELMET, 100), (FIRST, 710)]);
+        let (stage, _) = run(showing(&a), &[near(&[(FIRST, 710)])]);
+        let pointed = the_near(&stage, 0);
+        let (stage, actions) = run(stage, &[Event::PlayerAheadAsked { made: gun, near: Some(pointed) }, Event::PlayerAheadFailed, Event::Frame(QUIET)]);
+        assert_eq!((stage.player_ahead, actions), (PlayerAhead::Idle, vec![]));
+        // a match connected to: the player ahead is forgotten with the kept ones
+        let (stage, _) = run(showing(&a), &[Event::PlayerAheadAsked { made: gun, near: None }, Event::Leaving]);
+        assert_eq!(stage.player_ahead, PlayerAhead::Idle);
     }
 
     #[test]

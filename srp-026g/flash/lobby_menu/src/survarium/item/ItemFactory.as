@@ -234,7 +234,7 @@ package survarium.item
       // made by the build from modifications.tsv), two decimals as the game's own rows (0.20).
       public static function bonusValue(row:Array) : String
       {
-         return Number(ModificationValues.value[String(row[0])]).toFixed(2);
+         return Util.fixed(Number(ModificationValues.value[String(row[0])]),2,true);
       }
       
       // Modification id as the exe gives it to the movie, of BONUS_UI; null for another id.
@@ -293,6 +293,14 @@ package survarium.item
          return !value.isStack && value.descriptor <= ItemPlace.INVENTORY && value.rank < ItemRank.MAX && (value.superCategory == SuperCategory.EQUIPMENT || value.superCategory == SuperCategory.WEAPONS || value.superCategory == SuperCategory.AMMO);
       }
       
+      // A camouflage's icons in the lists: a weapon's own (items_compatibility binds it to its weapon)
+      // the gun across the middle 140 x 76 of its 140 px cell, the shape of a tile's picture; any
+      // other its 72 px disc.
+      public static function camouflageIcons(dictId:int) : IconContainer
+      {
+         return IconContainer.getInstance(UpgradeWindow.isOwnCamouflage(dictId) ? "camo_paint" : "camo");
+      }
+
       public function registerItemDescriptor(link:ItemDescriptor) : void
       {
          _itemDescriptor = link;
@@ -332,7 +340,7 @@ package survarium.item
             }
             else
             {
-               icons = IconContainer.getInstance("camo");
+               icons = camouflageIcons(dictId);
             }
          }
          else
@@ -555,7 +563,7 @@ package survarium.item
                sign = prop.prop_value >= 0 ? "+" : "";
                color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
                propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
-               line = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + (postfix ? postfix : ""),color);
+               line = propDesc.prop_name + ": " + Util.styledChar(sign + Util.fixed(propValue,2) + (postfix ? postfix : ""),color);
                modifier.textValue += line + "\n";
             }
          }
@@ -612,7 +620,7 @@ package survarium.item
                   sign = prop.prop_value >= 0 ? "+" : "";
                   color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
                   propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
-                  line = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + (postfix ? postfix : ""),color);
+                  line = propDesc.prop_name + ": " + Util.styledChar(sign + Util.fixed(propValue,2) + (postfix ? postfix : ""),color);
                   modifiers[i].textValue += line + "\n";
                }
             }
@@ -635,9 +643,8 @@ package survarium.item
                   propDesc.modifier_type = prop.modifier_type;
                }
                propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
-               propValue = Math.round(propValue / 0.01) * 0.01;
                color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
-               totalLine = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + postfix,color);
+               totalLine = propDesc.prop_name + ": " + Util.styledChar(sign + Util.fixed(propValue,2) + postfix,color);
                if(!prop.modifier.textValue)
                {
                   prop.modifier.textValue = totalLine;

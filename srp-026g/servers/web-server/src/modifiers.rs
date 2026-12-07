@@ -351,14 +351,9 @@ pub(crate) fn item_name(lang: Lang, dict_id: u16) -> String {
     let item = Dictionary::shared()
         .item(dict_id)
         .expect("an item of the dictionary");
-    let name = item_params::item_params(dict_id)
+    item_params::item_params(dict_id)
         .and_then(|params| params.name_key)
-        .map_or_else(|| item.name.clone(), |key| text(lang, key));
-    if item.is_premium {
-        format!("{name} {}", lang.t("(premium)"))
-    } else {
-        name
-    }
+        .map_or_else(|| item.name.clone(), |key| text(lang, key))
 }
 
 /// A lobby glyph drawn in the text's colour (a CSS mask), or nothing if the
@@ -545,16 +540,11 @@ pub(crate) fn can_roll(lang: Lang, dict_id: u16) -> Vec<String> {
         .collect()
 }
 
-/// What `dict_id` comes with (its `default_modifications`): each one with
-/// the property the lobby prints for it.
-pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiProperty)> {
-    let Some(params) = item_params::item_params(dict_id) else {
-        return Vec::new();
-    };
+/// The modifications `ids` (an item's built-in ones, a set's bonus), each
+/// with the property the lobby prints for it.
+pub(crate) fn shown(ids: &[u32]) -> Vec<(&'static Modification, &'static UiProperty)> {
     let properties = UiProperties::shared();
-    params
-        .default_modifications
-        .iter()
+    ids.iter()
         .filter_map(|&id| Modifications::shared().modification(id))
         .filter_map(|modification| {
             Some((modification, properties.get(modification.shown.property)?))
@@ -562,15 +552,24 @@ pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiP
         .collect()
 }
 
+/// What `dict_id` comes with (its `default_modifications`): each one with
+/// the property the lobby prints for it.
+pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiProperty)> {
+    item_params::item_params(dict_id).map_or_else(Vec::new, |params| shown(params.default_modifications))
+}
+
 /// What `dict_id` comes with, each its icon, name and strength
 /// (Item slots, +2), in the game's order.
 pub(crate) fn comes_with(lang: Lang, dict_id: u16) -> Vec<(String, String, String)> {
-    if item_params::item_params(dict_id).is_none() {
-        return Vec::new();
-    }
-    built_in(dict_id)
-        .into_iter()
-        .map(|(modification, property)| {
+    lines(lang, &built_in(dict_id))
+}
+
+/// `shown` modifications, each its icon, name and strength, as a bonus line
+/// prints them.
+pub(crate) fn lines(lang: Lang, shown: &[(&Modification, &UiProperty)]) -> Vec<(String, String, String)> {
+    shown
+        .iter()
+        .map(|&(modification, property)| {
             (
                 glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
                 property_name(lang, property),
@@ -736,27 +735,38 @@ fn roll_kinds() -> &'static BTreeMap<u32, Vec<Vec<f32>>> {
     })
 }
 
-/// The lobby's tone of a bonus line of `property` at `value` on an item of
-/// `dict_id`: the site's reading of the movie's `ModificationRolls.styleOn`.
-/// Red for a loss; gold for a booster's bonus (all built in: the most it
-/// gives), for the strongest value its property rolls (what a piece holds:
-/// only the value that rolls), and, for a property that never rolls, for
-/// the most any modification of the game gives it; green otherwise.
-pub(crate) fn tone(dict_id: u16, property: &UiProperty, value: f32) -> Tone {
+/// Where a bonus line of an item comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// Its config's, which every copy has: no roll.
+    BuiltIn,
+    /// A modification it rolled.
+    Rolled,
+}
+
+/// The tone of a bonus line of `property` at `value` on an item of `dict_id`:
+/// the site's reading of the movie's `ModificationRolls.styleOn`, with gold
+/// for rolls (the owner, 2026-12-07: a built-in line is no roll, so never the
+/// best one) and a booster's bonuses (all built in: the most it gives; the
+/// owner's of 2026-11-06). Red for a loss; gold for a rolled line at the
+/// strongest value its property rolls (what a piece holds: only the value that
+/// rolls), and, for a property that never rolls, at the most any modification
+/// of the game gives it; green otherwise.
+pub(crate) fn tone(dict_id: u16, origin: Origin, property: &UiProperty, value: f32) -> Tone {
     let gain = if property.more_is_better {
         value > 0.0
     } else {
         value < 0.0
     };
-    if !gain {
-        return Tone::Loss;
-    }
-    let booster = item_params::item_params(dict_id)
-        .is_some_and(|params| params.pocket_share == item_params::PocketShare::Whole);
-    if booster || is_best(property.id, value) {
-        Tone::Best
-    } else {
-        Tone::Gain
+    let booster = || {
+        item_params::item_params(dict_id)
+            .is_some_and(|params| params.pocket_share == item_params::PocketShare::Whole)
+    };
+    match origin {
+        _ if !gain => Tone::Loss,
+        Origin::Rolled if is_best(property.id, value) => Tone::Best,
+        Origin::BuiltIn if booster() => Tone::Best,
+        Origin::BuiltIn | Origin::Rolled => Tone::Gain,
     }
 }
 
@@ -801,9 +811,12 @@ mod tests {
         let values = &roll_kinds()[&damage.id][0];
         let (weakest, strongest) = (values[0], *values.last().unwrap());
         assert!(weakest.abs() < strongest.abs());
-        assert_eq!(tone(ak, damage, strongest), Tone::Best);
-        assert_eq!(tone(ak, damage, weakest), Tone::Gain);
-        assert_eq!(tone(ak, damage, -strongest), Tone::Loss);
+        assert_eq!(tone(ak, Origin::Rolled, damage, strongest), Tone::Best);
+        assert_eq!(tone(ak, Origin::Rolled, damage, weakest), Tone::Gain);
+        assert_eq!(tone(ak, Origin::Rolled, damage, -strongest), Tone::Loss);
+        // A built-in line is no roll: never gold.
+        assert_eq!(tone(ak, Origin::BuiltIn, damage, strongest), Tone::Gain);
+        assert_eq!(tone(ak, Origin::BuiltIn, damage, -strongest), Tone::Loss);
     }
 
     /// The kind the lobby prints as property `id`.

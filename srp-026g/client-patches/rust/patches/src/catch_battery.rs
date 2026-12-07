@@ -30,7 +30,7 @@ use catch_battery_rule::{
     RawParams, Rule, Tick, Time, View, along,
 };
 
-use crate::vostok::artefact_hunt::{self as hunt, ArtefactScene, HuntWorld, RuleCore, RuleQuery, RuleReader, RuleWriter};
+use crate::vostok::artefact_hunt::{self as hunt, ArtefactScene, CarrierBody, CarrierId, HuntWorld, RuleCore, RuleQuery, RuleReader, RuleWriter};
 use crate::vostok::catch_battery::{self as native, CatchWorld, Cook, CookResults, CtbCook, CtbRule, CtbTickRule, RuleKey};
 use crate::vostok::config::ConfigTable;
 use crate::vostok::log::{self, Piece};
@@ -652,12 +652,15 @@ pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     ASSETS.set(thread, next);
 }
 
-/// The carrier's glow as this game draws it, for each artefact: on whose body, or in the own
-/// first-person view of this game's player.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The carrier's glow as this game draws it, for each artefact: on whose body (the bones it was
+/// played on: his place's player object), and whether as the own first-person view's twin of this game's player. Both are
+/// played on the carrier's body, as the effects' presenters play an artefact's glow on a player
+/// (play_effect 0x2AC290): its emitters are body-shaped, and without his bones they all start at
+/// his feet.
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Glow {
     Off,
-    On { place: Place, first_person: bool },
+    On { first_person: bool, body: CarrierId },
 }
 
 /// What the scene shows of each artefact: where its model and idle particle are (lying), and its
@@ -707,11 +710,15 @@ pub fn on_after_move(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let local = game_world.network_client().and_then(|client| client.local_place());
     let players = world.players();
     let mut target = WorldView { rule: view.rule, ..WorldView::NEW };
+    let mut bodies: [Option<CarrierBody>; MAX_ARTEFACTS] = [None; MAX_ARTEFACTS];
     for (number, artefact) in catch.state.artefacts().iter().enumerate() {
         match *artefact {
             Artefact::Lying { at, .. } => target.lying[number] = Some(at.metres()),
             Artefact::Carried { by } if players.body(by.get()).is_some_and(|body| body.alive) => {
-                target.glow[number] = Glow::On { place: by, first_person: local == Some(by.get()) };
+                let Some(player) = players.player(by.get()) else { continue };
+                let body = CarrierBody::of(&player);
+                target.glow[number] = Glow::On { first_person: local == Some(by.get()), body: body.id() };
+                bodies[number] = Some(body);
             }
             Artefact::Carried { .. } => {}
         }
@@ -743,15 +750,13 @@ pub fn on_after_move(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 scene.play(idle, at);
             }
         }
-        let Glow::On { place, first_person } = target.glow[number] else { continue };
+        let Glow::On { first_person, .. } = target.glow[number] else { continue };
         let Some(particle) = glow_particle(&sets, number, first_person) else { continue };
-        let Some(player) = players.player(place.get()) else { continue };
-        let (body, eye) = hunt::transforms(&player);
-        let at = if first_person { eye } else { body };
+        let Some(body) = bodies[number] else { continue };
         if view.glow[number] == target.glow[number] {
-            scene.move_to(particle, &at);
+            scene.move_to(particle, &body.transform);
         } else {
-            scene.play_at(particle, &at);
+            scene.play_on(particle, &body);
         }
     }
     VIEW.set(thread, target);

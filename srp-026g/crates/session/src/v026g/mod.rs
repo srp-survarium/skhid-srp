@@ -959,7 +959,7 @@ mod tests {
         let rolled = Modifications::shared()
             .modifications
             .iter()
-            .find(|row| row.drop_weight > 0.0 && takes & (1 << row.kind) != 0)
+            .find(|row| row.drop_weight > 0.0 && takes & (1 << row.kind) != 0 && row.id != golden::SILVER_BONUS)
             .unwrap()
             .id;
         let mut account = Account::new("Alice");

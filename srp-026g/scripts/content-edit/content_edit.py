@@ -1472,7 +1472,7 @@ STATS = {
             'sway': default_modification(121),
             'regen_delay': default_modification(129),
             # srp's own modifier srp_artefact_restore (exe patch 229; artefact-restore-1.json): the share
-            # of full power its holder's worn artefacts get back per 15 s (exe patch 109), the Pilgrim container's
+            # of full power its holder's worn artefacts get back per second (exe patch 109), the Pilgrim container's
             'artefact_restore': default_modification(146),
         },
         # a bonus cell of a piece with no built-in list makes its default_modifications (Renaissance
@@ -1538,6 +1538,10 @@ STATS = {
     'shop': {'configs': 'gameplay/srp/shop.options', 'match': set()},
     # srp reads it from its game data (survarium v026g::new_account): a new account's grant.
     'new-account': {'configs': 'gameplay/srp/new_account.options', 'match': set()},
+    # srp reads it from its game data (survarium v026g::armour_sets): the armour sets and their bonuses.
+    # What a whole set adds goes into its kit's modifier block, which a recording carries: no
+    # match column.
+    'sets': {'configs': 'gameplay/srp/sets.options', 'match': set()},
     # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
     # of its own a new item comes with; `form`: the item this one is another form of (its name, the
     # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item (`true`, or

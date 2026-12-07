@@ -43,6 +43,9 @@ pub(crate) const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; 
 const SCRIPT: &[u8] = include_bytes!("../stats/history.js");
 const SCRIPT_PATH: &str = "/stats/history.js";
 const STYLE: &str = include_str!("../stats/style.css");
+/// The armour set's mark on the doll (the lobby's own, `KitSetBonus`): 0.69d0's helmet over its vest.
+const SET_MARK: &[u8] = include_bytes!("../../../flash/lobby_menu/bitmaps/SetBonusMark.png");
+pub(crate) const SET_MARK_PATH: &str = "/stats/set-bonus.png";
 
 /// The page's script's address with its version, so it can be kept for good.
 fn script_url() -> &'static str {
@@ -138,6 +141,8 @@ fn page_text(lang: Lang) -> Value {
         ("weapon", lang.t("Weapon")),
         ("armour", lang.t("Armour")),
         ("kit", lang.t("Kit")),
+        ("setBonusTotal", lang.t("Set bonus (total)")),
+        ("setMark", SET_MARK_PATH.into()),
         ("favourites", lang.t("Favourite equipment")),
         ("accuracyNote", lang.t("1000+ shots")),
         ("averageNote", lang.t("5+ matches")),
@@ -188,7 +193,11 @@ fn page_text(lang: Lang) -> Value {
 }
 
 pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
-    (path == SCRIPT_PATH).then_some(("text/javascript; charset=utf-8", SCRIPT))
+    match path {
+        SCRIPT_PATH => Some(("text/javascript; charset=utf-8", SCRIPT)),
+        SET_MARK_PATH => Some(("image/png", SET_MARK)),
+        _ => None,
+    }
 }
 
 /// The page's frame under `header`, in the wiki's look. Its script fills it,
@@ -243,7 +252,7 @@ fn frame(
 /// The Speedruns page ([`SPEEDRUNS_PATH`], a tab of its own): the bot runs
 /// ([`runs`]), drawn by the stats' script with the stats' words and its own.
 pub(crate) fn speedruns_page(lang: Lang, header: &str) -> Response {
-    let title = lang.t("Speedruns");
+    let title = lang.t("Speedruns · Bot matches");
     let mut text = page_text(lang);
     if let Value::Object(text) = &mut text {
         let words = [
@@ -260,7 +269,6 @@ pub(crate) fn speedruns_page(lang: Lang, header: &str) -> Response {
             ("allSizes", lang.t("All sizes")),
             ("equipment", lang.t("Equipment level")),
             ("date", lang.t("Date")),
-            ("records", lang.t("Records")),
             ("noRuns", lang.t("No runs yet.")),
         ];
         text.extend(words.map(|(name, word)| (name.to_owned(), Value::String(word))));

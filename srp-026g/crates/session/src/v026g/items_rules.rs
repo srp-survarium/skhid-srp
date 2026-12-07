@@ -1232,9 +1232,9 @@ pub fn roll_modifications(account: &mut Account, item_id: u32, rarity: u8, rng: 
     (usize::from(base) + rank(item)).min(MAX_RANK) as u8
 }
 
-/// What the items of the kit at `kit_index` add to a match's pay (the
-/// premium copies of weapons and armour: 10 % silver, 5 % experience, 5 %
-/// reputation with one faction).
+/// What the items of the kit at `kit_index` add to a match's pay: the sum of
+/// their silver, experience and reputation bonuses (the kept premium copies'
+/// given ones and the same rolled), each item once.
 pub fn kit_bonuses(account: &Account, kit_index: usize) -> Bonuses {
     let table = Modifications::shared();
     let mut total = Bonuses::default();

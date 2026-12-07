@@ -57,6 +57,7 @@ mod maps;
 mod moderation;
 mod modes;
 mod modifiers;
+mod networks;
 mod new_account;
 mod password_reset;
 mod patches;
@@ -344,6 +345,8 @@ struct AdminView {
     tab: String,
     /// The bans, as tables (after the token only).
     bans: String,
+    /// The chat mutes in force, as a table (after the token only).
+    mutes: String,
     /// What is planned, as a sentence (after the token only).
     maintenance: String,
     /// Whether new accounts are taken, for the form's buttons.
@@ -459,12 +462,24 @@ impl Tab {
 
 impl PageAuth {
     /// Whether this page has the tab: `/admin` neither gives nor takes
-    /// money or items, nor plans a maintenance, nor makes or removes admins
-    /// (the owner, 2026-12-07): those are the server page's alone.
+    /// money or items, nor changes an account's level, experience or
+    /// reputation, nor sets the bots, nor makes accounts, nor plans a
+    /// maintenance, nor makes or removes admins (the owner, 2026-12-07):
+    /// those are the server page's alone.
     fn has(&self, tab: Tab) -> bool {
         match self {
             Self::Token(_) => true,
-            Self::Session { .. } => !matches!(tab, Tab::Money | Tab::Item | Tab::Items | Tab::Maint | Tab::Admins),
+            Self::Session { .. } => !matches!(
+                tab,
+                Tab::Money
+                    | Tab::Account
+                    | Tab::Item
+                    | Tab::Items
+                    | Tab::Bots
+                    | Tab::New
+                    | Tab::Maint
+                    | Tab::Admins
+            ),
         }
     }
 
@@ -1498,6 +1513,7 @@ impl Web {
             .name()
             .to_owned(),
             bans: bans_table(lang, &self.store, links),
+            mutes: self.mutes_table(lang, links),
             maintenance: maintenance_line(lang, &self.store),
             registrations_open: self.store.registrations_open(),
             admin_text: self.game.lobby.admin_text(),
@@ -1613,16 +1629,19 @@ impl Web {
             );
             return lang.tf("Address {net} banned {how_long}; {kicked} session(s) ended.", &[("net", &net), ("how_long", &how_long), ("kicked", &kicked)]) + &told;
         }
-        let Some(account_id) = self.store.find_account(target) else {
-            return lang.t("No such user or address. A name several accounts share needs the user name they sign in with.");
+        let account = match self.resolve_account(target) {
+            Ok(account) => account,
+            Err(unresolved) => return unresolved.to_string(),
         };
+        let account_id = account.id;
         let kicked = self.store.ban_account(account_id, ban.clone());
         log::warn!(target: "admin",
-            "Admin {peer}: banned account {target:?} ({account_id}) {how_long} ({:?}); \
+            "Admin {peer}: banned account {:?} ({account_id}) {how_long} ({:?}); \
              {kicked} session(s) ended",
+            account.login,
             ban.reason
         );
-        let mut message = lang.tf("{target} banned {how_long}; {kicked} session(s) ended.", &[("target", &target), ("how_long", &how_long), ("kicked", &kicked)]);
+        let mut message = lang.tf("{target} banned {how_long}; {kicked} session(s) ended.", &[("target", &account), ("how_long", &how_long), ("kicked", &kicked)]);
         if request.field("with_ip") == "on" {
             let last_ip = self
                 .store
@@ -1656,14 +1675,16 @@ impl Web {
                 lang.tf("{net} was not banned (a range is lifted as it was banned).", &[("net", &net)])
             };
         }
-        let Some(account_id) = self.store.find_account(target) else {
-            return lang.t("No such user or address.");
+        let account = match self.resolve_account(target) {
+            Ok(account) => account,
+            Err(unresolved) => return unresolved.to_string(),
         };
+        let account_id = account.id;
         let mut message = if self.store.unban_account(account_id) {
-            log::warn!(target: "admin","Admin {peer}: lifted the ban of account {target:?} ({account_id})");
-            lang.tf("{target} unbanned.", &[("target", &target)])
+            log::warn!(target: "admin","Admin {peer}: lifted the ban of account {:?} ({account_id})", account.login);
+            lang.tf("{target} unbanned.", &[("target", &account)])
         } else {
-            lang.tf("{target} was not banned.", &[("target", &target)])
+            lang.tf("{target} was not banned.", &[("target", &account)])
         };
         if request.field("unban_ip") == "on"
             && let Some(ip) = self
@@ -1693,6 +1714,110 @@ impl Web {
         let mut failures = locked(&self.token_failures);
         failures.0 += 1;
         failures.1 = Some(Instant::now());
+    }
+
+    /// The account a form names, every form of both admin pages alike:
+    /// `#178` is the account of that id; `178`, a user name or a name
+    /// players see (the site's or the 0.26g character's, in any case) is
+    /// every account it can mean. One of them is the account; several are
+    /// refused, each listed, never one guessed.
+    pub(crate) fn resolve_account(&self, text: &str) -> Result<Named, Unresolved> {
+        let text = text.trim();
+        // An id no account has is dropped with the rest below.
+        let by_id = |id: &str| id.parse::<u32>().ok();
+        let mut ids: Vec<u32> = match text.strip_prefix('#') {
+            Some(id) => by_id(id).into_iter().collect(),
+            None if text.is_empty() => Vec::new(),
+            None => {
+                let mut ids: Vec<u32> = by_id(text).into_iter().collect();
+                let key = text.to_lowercase();
+                let characters = self.game.accounts.ranking().into_iter();
+                let named = self
+                    .store
+                    .accounts_named(text)
+                    .into_iter()
+                    .chain(characters.filter(|row| row.1.to_lowercase() == key).map(|row| row.0));
+                for id in named {
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+                ids
+            }
+        };
+        ids.sort_unstable();
+        let mut found: Vec<Named> = ids.into_iter().filter_map(|id| self.named(id)).collect();
+        match found.len() {
+            0 => Err(Unresolved::NoMatch),
+            1 => Ok(found.remove(0)),
+            _ => Err(Unresolved::Several(found)),
+        }
+    }
+
+    /// The account of `id` as the page shows it, if there is one.
+    pub(crate) fn named(&self, id: u32) -> Option<Named> {
+        let site = self.store.account(id).map(|account| {
+            let account = account.locked();
+            (account.login.clone(), account.name().to_owned())
+        });
+        let character = self.game.accounts.get(id).map(|account| account.locked().name.clone());
+        if site.is_none() && character.is_none() {
+            return None;
+        }
+        let (login, site_name) = site.unwrap_or_default();
+        let name = [character.unwrap_or_default(), site_name, login.clone()]
+            .into_iter()
+            .find(|name| !name.is_empty())
+            .unwrap_or_default();
+        Some(Named { id, login, name })
+    }
+}
+
+/// The label of each admin form's account field ([`Web::resolve_account`]).
+const ACCOUNT_FIELD: &str = "Account: #id, user name or name";
+
+/// An account a form named ([`Web::resolve_account`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Named {
+    pub(crate) id: u32,
+    /// The user name it signs in with.
+    pub(crate) login: String,
+    /// The name players see: the 0.26g character's, else the site's.
+    pub(crate) name: String,
+}
+
+/// `#178 Fasojib`.
+impl std::fmt::Display for Named {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "#{} {}", self.id, self.name)
+    }
+}
+
+/// Why a form's account was not taken.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Unresolved {
+    /// No account has that id or name.
+    NoMatch,
+    /// Several have: each of them.
+    Several(Vec<Named>),
+}
+
+impl std::fmt::Display for Unresolved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::NoMatch => f.write_str("No account has that id, user name or name."),
+            Self::Several(found) => {
+                f.write_str("Several accounts match, nothing was done:")?;
+                for (at, named) in found.iter().enumerate() {
+                    let sep = if at == 0 { " " } else { ", " };
+                    write!(f, "{sep}{named}")?;
+                    if !named.login.is_empty() && named.login != named.name {
+                        write!(f, " ({})", named.login)?;
+                    }
+                }
+                f.write_str(". Type the #id of the one meant.")
+            }
+        }
     }
 }
 
@@ -2144,7 +2269,7 @@ label.check{display:flex;gap:.5rem;align-items:center;font:inherit;font-size:.85
 .panel{display:none;border:1px solid var(--rule);padding:.2rem 1rem 1rem;background:var(--panel)}\
 #tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-bots:checked~.p-bots,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename,#tab-new:checked~.p-new,#tab-admins:checked~.p-admins{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
 button.quiet{background:0;color:var(--accent);border:1px solid var(--accent)}button.quiet:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}\
-.admin-nav{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;padding-bottom:.8rem;border-bottom:1px solid var(--rule)}.admin-nav nav{flex:1}.admin-nav form,form.inline,form.find{display:inline-flex;gap:.4rem;align-items:center;margin:0}.admin-nav button,form.inline button,form.find button{margin:0;padding:.3rem .8rem}form.find input{width:auto;min-width:14rem}.log td{font:.78rem var(--data)}.log td.at{white-space:nowrap;color:var(--ink-3)}.pages a{margin-right:1rem}.empty{margin:.1rem 0 .6rem;color:var(--ink-3)}.panel h2{margin:1rem 0 .3rem;font-size:1rem}select{width:100%;padding:.5rem .6rem;background:var(--bg);color:inherit;border:1px solid var(--rule);border-radius:2px;font:inherit}table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\
+.admin-nav{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;padding-bottom:.8rem;border-bottom:1px solid var(--rule)}.admin-nav nav{flex:1}.admin-nav form,form.inline,form.find{display:inline-flex;gap:.4rem;align-items:center;margin:0}.admin-nav button,form.inline button,form.find button{margin:0;padding:.3rem .8rem}form.find input{width:auto;min-width:14rem}.log td{font:.78rem var(--data)}.log td.at{white-space:nowrap;color:var(--ink-3)}.nowrap{white-space:nowrap}td.text{word-break:normal;overflow-wrap:break-word}td.wide{min-width:12rem}td>button{margin:0;padding:.3rem .8rem}main>form{min-width:0}.pages a{margin-right:1rem}.empty{margin:.1rem 0 .6rem;color:var(--ink-3)}.panel h2{margin:1rem 0 .3rem;font-size:1rem}select{width:100%;padding:.5rem .6rem;background:var(--bg);color:inherit;border:1px solid var(--rule);border-radius:2px;font:inherit}table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\
 th{font:700 .85rem var(--body);color:var(--ink-3)}\
 footer{max-width:46rem;margin:2rem auto;padding:1rem 16px;border-top:1px solid var(--rule);font-size:.75rem;color:var(--ink-3)}";
 
@@ -2437,36 +2562,35 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
         "{head}\
          <div class=tabs>{}{}{}{}{}{}{extra_tabs}{password_tab}{money_panel}\
          <div class=\"panel p-ban\">\
-         <label for=b>{}</label><input id=b name=ban_user maxlength=99>\
+         <label for=b>{ACCOUNT_FIELD}, or an address or range (1.2.3.4, 1.2.3.0/24)</label><input id=b name=ban_user maxlength=99>\
          <label for=h>{}</label><input id=h name=hours inputmode=numeric placeholder=24>\
          <label for=r>Note (only admins see it)</label><input id=r name=reason maxlength=200>\
          <label for=bt>What the player sees in the game</label><select id=bt name=told>{reasons}</select>\
          <label class=check><input type=checkbox name=with_ip checked> {}</label>\
          <button>{}</button></div>\
          <div class=\"panel p-unban\">\
-         <label for=n>{}</label><input id=n name=unban_user maxlength=99>\
+         <label for=n>{ACCOUNT_FIELD}, or an address or range</label><input id=n name=unban_user maxlength=99>\
          <label class=check><input type=checkbox name=unban_ip> {}</label>\
          <button>{}</button></div>\
          <div class=\"panel p-bans\">{signups}{bans}<button>{}</button></div>\
          <div class=\"panel p-signups\"><p class=note>{signups_state}</p>\
          <small>{}</small><br>\
          <button name=signups value={signups_to}>{signups_button}</button></div>\
-         {maint_panel}{extra_panels}{password_panel}</div></form>",
+         {maint_panel}{extra_panels}{password_panel}</div></form>{}",
         tab("money", lang.t("Money")),
         tab("ban", lang.t("Ban")),
         tab("unban", lang.t("Unban")),
         tab("bans", lang.t("Bans")),
         tab("maint", lang.t("Maintenance")),
         tab("signups", lang.t("Signups")),
-        lang.t("User name, or an address or range (1.2.3.4, 1.2.3.0/24)"),
         lang.t("Hours (empty: for good)"),
         lang.t("Also ban the address it last signed in from"),
         lang.tc("button", "Ban"),
-        lang.t("User name, or an address or range"),
         lang.t("Also lift the ban of its last address"),
         lang.tc("button", "Unban"),
         lang.t("Refresh"),
         lang.t("Existing players keep signing in and playing either way. Registration is open by default; a restart goes back to that (or to SRP_REGISTRATION=closed)."),
+        networks::CREDIT,
     )
 }
 
@@ -2511,7 +2635,7 @@ fn admin_extras_026g(
              <label for=it>{}</label><input id=it name=item maxlength=99>\
              <label for=ic>{}</label><input id=ic name=count inputmode=numeric placeholder=1>\
              <button>{}</button></div>",
-            lang.t("User name"),
+            ACCOUNT_FIELD,
             lang.t("Item: its id in the 0.26g dictionary, or its exact name"),
             lang.t("Count (rounds for ammo; up to 8 of anything else)"),
             lang.t("Give"),
@@ -2524,36 +2648,54 @@ fn admin_extras_026g(
     } else {
         String::new()
     };
+    // Nor changes an account's level, experience or reputation, nor sets
+    // the bots, nor makes accounts.
+    let account_panel = if view.auth.has(Tab::Account) {
+        format!(
+            "<div class=\"panel p-account\">\
+             <label for=au>{}</label><input id=au name=acc_user maxlength=99>\
+             <label for=lv>{}</label><input id=lv name=level inputmode=numeric>\
+             <label for=xp>{}</label><input id=xp name=experience placeholder=+500>\
+             <label for=fa>{}</label><input id=fa name=faction inputmode=numeric>\
+             <label for=rp>{}</label><input id=rp name=reputation placeholder=+100>\
+             <small>{}</small><br><button>{}</button></div>",
+            ACCOUNT_FIELD,
+            lang.tf("Set the level (0 to {0})", &[("0", &session::v026g::account::MAX_LEVEL)]),
+            lang.t("Experience, + or -"),
+            lang.t("Faction (1 to 4)"),
+            lang.t("Reputation with it, + or -"),
+            lang.t("Empty fields change nothing. An open game is sent the account again."),
+            lang.t("Change"),
+        )
+    } else {
+        String::new()
+    };
+    let bots_panel = if view.auth.has(Tab::Bots) {
+        bots::bots_panel(lang, view)
+    } else {
+        String::new()
+    };
     let panels = format!(
-        "<div class=\"panel p-account\">\
-         <label for=au>{}</label><input id=au name=acc_user maxlength=99>\
-         <label for=lv>{}</label><input id=lv name=level inputmode=numeric>\
-         <label for=xp>{}</label><input id=xp name=experience placeholder=+500>\
-         <label for=fa>{}</label><input id=fa name=faction inputmode=numeric>\
-         <label for=rp>{}</label><input id=rp name=reputation placeholder=+100>\
-         <small>{}</small><br><button>{}</button></div>\
-         {item_panel}\
+        "{account_panel}{item_panel}\
          <div class=\"panel p-text\">{standing}\
          <label for=l1>{}</label><input id=l1 name=line1 maxlength={max}>\
          <label for=l2>{}</label><input id=l2 name=line2 maxlength={max}>\
          <small>{}</small><br>\
          <button>{}</button> <button name=clear_text value=1 class=quiet>{}</button></div>{}{}",
-        lang.t("User name"),
-        lang.tf("Set the level (0 to {0})", &[("0", &session::v026g::account::MAX_LEVEL)]),
-        lang.t("Experience, + or -"),
-        lang.t("Faction (1 to 4)"),
-        lang.t("Reputation with it, + or -"),
-        lang.t("Empty fields change nothing. An open game is sent the account again."),
-        lang.t("Change"),
         lang.t("First line"),
         lang.t("Second line"),
         lang.t("Everyone in the lobby sees it, and whoever signs in, until it is cleared or srp restarts."),
         lang.t("Show"),
         lang.t("Clear"),
         items_panel,
-        moderation::mute_panel(lang),
-    ) + &bots::bots_panel(lang, view);
-    let panels = panels + &rename::panel(lang) + &new_account::panel(lang, view);
+        moderation::mute_panel(lang, view),
+    ) + &bots_panel;
+    let new_panel = if view.auth.has(Tab::New) {
+        new_account::panel(lang, view)
+    } else {
+        String::new()
+    };
+    let panels = panels + &rename::panel(lang) + &new_panel;
     let admins = if view.auth.has(Tab::Admins) {
         admin_views::admins_panel(&view.admins)
     } else {
@@ -2622,22 +2764,33 @@ fn ban_end(lang: Lang, ban: &Ban) -> String {
     }
 }
 
-/// The bans in force, as tables: accounts, addresses, chat mutes. `links`:
-/// each account a link to its page (`/admin`'s).
+/// When a ban or a chat mute ends, as a cell under "Until (UTC)": `<date>
+/// <time>`, or `for good`.
+fn ban_end_cell(lang: Lang, ban: &Ban) -> String {
+    match ban.until {
+        Some(at) => format!("{} {}", date_utc(at), clock_utc(at)),
+        None => lang.t("for good"),
+    }
+}
+
+/// The bans in force, as tables: accounts, addresses. `links`: each
+/// account a link to its page (`/admin`'s). Short values keep to one line
+/// (`.nowrap`), texts break between words only (`.text`): the notes take
+/// the width that is left.
 fn bans_table(lang: Lang, store: &SessionStore, links: bool) -> String {
     let (accounts, nets) = store.bans();
     let none = format!("<p class=empty>{}</p>", lang.t("None."));
     // The user name once, and the shown name only when it differs.
     let account = |id: u32, login: &str, name: &str| {
         let shown = if links {
-            format!("<a href=\"{}?view=player&amp;who={id}\">{}</a>", admin_auth::PATH, escape(login))
+            format!("<a href=\"{}?view=player&amp;who={id}\" class=nowrap>{}</a>", admin_auth::PATH, escape(login))
         } else {
-            escape(login)
+            format!("<span class=nowrap>{}</span>", escape(login))
         };
         if name.is_empty() || name.eq_ignore_ascii_case(login) {
             shown
         } else {
-            format!("{shown} <small>{}</small>", escape(name))
+            format!("{shown} <small class=nowrap>{}</small>", escape(name))
         }
     };
     // What the player's game shows: the chosen reason, or for a ban from
@@ -2648,65 +2801,99 @@ fn bans_table(lang: Lang, store: &SessionStore, links: bool) -> String {
         html += &none;
     } else {
         html += &format!(
-            "<table><tr><th>{}</th><th>{}</th><th>Note</th><th>Player sees</th><th>{}</th></tr>",
+            "<div class=scroll><table><tr><th>{}</th><th class=nowrap>{} (UTC)</th><th>Note</th><th>Player sees</th><th>{}</th></tr>",
             lang.t("Account"),
             lang.t("Until"),
             lang.t("Last address"),
         );
         for (id, login, name, ban, ip) in &accounts {
             html += &format!(
-                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                "<tr><td>{}</td><td class=nowrap>{}</td><td class=\"text wide\">{}</td><td class=text>{}</td><td class=nowrap>{}</td></tr>",
                 account(*id, login, name),
-                ban_end(lang, ban),
+                ban_end_cell(lang, ban),
                 escape(&ban.reason),
                 escape(told(ban)),
-                ip.map_or_else(|| "never seen".to_owned(), |ip| ip.to_string()),
+                ip.map_or_else(|| "never seen".to_owned(), networks::address_html),
             );
         }
-        html += "</table>";
+        html += "</table></div>";
     }
     html += &format!("<h2>{}</h2>", lang.t("Addresses"));
     if nets.is_empty() {
         html += &none;
     } else {
         html += &format!(
-            "<table><tr><th>{}</th><th>{}</th><th>Note</th><th>Player sees</th></tr>",
+            "<div class=scroll><table><tr><th>{}</th><th class=nowrap>{} (UTC)</th><th>Note</th><th>Player sees</th></tr>",
             lang.t("Address"),
             lang.t("Until"),
         );
         for ban in &nets {
             html += &format!(
-                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                "<tr><td class=nowrap>{}{}</td><td class=nowrap>{}</td><td class=\"text wide\">{}</td><td class=text>{}</td></tr>",
                 ban.net,
-                ban_end(lang, &ban.ban),
+                networks::mark_html(ban.net.address),
+                ban_end_cell(lang, &ban.ban),
                 escape(&ban.ban.reason),
                 escape(told(&ban.ban)),
             );
         }
-        html += "</table>";
+        html += "</table></div>";
     }
-    let muted = store.chat_bans();
-    html += &format!("<h2>{}</h2>", lang.t("Chat mutes"));
-    if muted.is_empty() {
-        html += &none;
-    } else {
-        html += &format!(
-            "<table><tr><th>{}</th><th>{}</th><th>{}</th></tr>",
+    html
+}
+
+impl Web {
+    /// The chat mutes in force, the soonest to end first (for good last),
+    /// each with who muted it and when (its line in the audit trail) and a
+    /// button that lifts it (`unmute_id`). `links`: each account a link to
+    /// its page (`/admin`'s).
+    fn mutes_table(&self, lang: Lang, links: bool) -> String {
+        let mut muted = self.store.chat_bans();
+        if muted.is_empty() {
+            return format!("<p class=empty>{}</p>", lang.t("None."));
+        }
+        muted.sort_by_key(|(id, _, _, ban)| (ban.until.is_none(), ban.until, *id));
+        let rows: String = muted
+            .iter()
+            .map(|(id, login, name, ban)| {
+                let named = self.named(*id).unwrap_or_else(|| Named { id: *id, login: login.clone(), name: name.clone() });
+                let account = if links {
+                    format!("<a href=\"{}?view=player&amp;who={id}\">{}</a>", admin_auth::PATH, escape(&named.to_string()))
+                } else {
+                    escape(&named.to_string())
+                };
+                // The mute's own line: the newest of the account's mutes.
+                let made = self
+                    .game
+                    .accounts
+                    .admin_actions(*id, moderation::HISTORY, true)
+                    .ok()
+                    .and_then(|actions| actions.into_iter().find(|action| action.kind == "chat_mute" && action.change == "chat muted"));
+                let (by, at) = made.map_or_else(
+                    || ("-".to_owned(), "-".to_owned()),
+                    |action| {
+                        // The admin, without the address it acted from.
+                        let by = action.admin.split(" from ").next().unwrap_or_default().to_owned();
+                        (by, format!("{} {}", date_utc(action.at), clock_utc(action.at)))
+                    },
+                );
+                format!(
+                    "<tr><td class=nowrap>{account}</td><td class=nowrap>{}</td><td class=\"text wide\">{}</td><td class=nowrap>{}</td>\
+                     <td class=nowrap>{at}</td><td class=nowrap><button class=quiet name=unmute_id value=\"#{id}\">{}</button></td></tr>",
+                    ban_end_cell(lang, ban),
+                    escape(&ban.reason),
+                    escape(&by),
+                    lang.t("Unmute"),
+                )
+            })
+            .collect();
+        format!(
+            "<div class=scroll><table><tr><th>{}</th><th class=nowrap>{} (UTC)</th><th>{}</th><th class=nowrap>Muted by</th><th class=nowrap>When (UTC)</th><th></th></tr>{rows}</table></div>",
             lang.t("Account"),
             lang.t("Until"),
             lang.t("Reason"),
-        );
-        for (id, login, name, ban) in &muted {
-            html += &format!(
-                "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
-                account(*id, login, name),
-                ban_end(lang, ban),
-                escape(&ban.reason),
-            );
-        }
-        html += "</table>";
+        )
     }
-    html
 }
 
 /// The wall clock, Unix seconds.
@@ -2822,7 +3009,7 @@ mod tests {
             "t",
         );
         assert!(
-            lifted.body.contains("cheater@x.test unbanned"),
+            lifted.body.contains(&format!("#{id} cheater unbanned")),
             "{}",
             lifted.body
         );
@@ -2961,10 +3148,10 @@ mod tests {
         assert!(password_hash(&web, id).is_some());
         assert!(!web.store.has_ended(session));
 
-        // The character name is not a user name.
+        // The shown name finds it too ([`Web::resolve_account`]).
         let by_name = act(&[("reset_user", "Forgetful")]);
-        assert!(by_name.contains("No account signs in with that user name"));
-        assert!(!by_name.contains("name=reset_id"));
+        assert!(by_name.contains(&format!("name=reset_id value={id}>")), "{by_name}");
+        assert!(act(&[("reset_user", "nobody")]).contains("No account has that id"));
         // A confirm for another account changes nothing.
         let other = web.store.sign_in("other", b"pw").unwrap();
         let mismatch = act(&[
@@ -2980,7 +3167,7 @@ mod tests {
             ("reset_id", &id.to_string()),
         ]);
         assert!(
-            done.contains("The password of forgetful@x.test is cleared; 1 session(s) ended"),
+            done.contains(&format!("The password of #{id} Forgetful is cleared; 1 session(s) ended")),
             "{done}"
         );
         assert!(!done.contains("name=reset_id"));
@@ -3058,7 +3245,7 @@ mod tests {
         );
         assert!(
             page.body
-                .contains("Error: the password of forgetful is cleared"),
+                .contains(&format!("Error: the password of #{id} forgetful is cleared")),
             "{}",
             page.body
         );
@@ -3244,6 +3431,12 @@ mod tests {
         );
         assert!(done.body.contains("refused"), "{}", done.body);
         assert!(!web.store.registrations_open());
+        // The server page's forms alone: neither shown nor taken here.
+        for tab in ["account", "bots", "new"] {
+            assert!(!done.body.contains(&format!("id=tab-{tab}")), "{tab}");
+            let refused = web.route(&with(post("/admin", &[("form_token", &token), ("tab", tab)])), "t");
+            assert!(refused.body.contains("This page has no such form."), "{tab}");
+        }
         let online = web.route(
             &with(Request {
                 target: "/admin?view=online".into(),

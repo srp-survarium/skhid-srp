@@ -27,7 +27,6 @@ Gas filter	Protiplynový filtr
 Fatal headshot	Smrtelný zásah do hlavy
 flies off	odletí
 About it	O předmětu
-premium	prémiový
 level	úroveň
 Weight	Hmotnost
 Details	Podrobnosti
@@ -92,7 +91,6 @@ Legal notice	Právní informace
 Not found.	Nenalezeno.
 Too many wrong tokens; wait a minute.	Příliš mnoho chybných tokenů; počkejte minutu.
 Wrong token.	Chybný token.
-No such user.	Takový uživatel neexistuje.
 New accounts are taken again.	Nové účty se opět přijímají.
 New accounts are refused; existing players sign in as before.	Nové účty se nepřijímají; stávající hráči se přihlašují jako dřív.
 Maintenance cancelled.	Údržba zrušena.
@@ -102,13 +100,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	Údržba začne za {minutes} mi
 for {hours} h	na {hours} h
 for good	natrvalo
 Address {net} banned {how_long}; {kicked} session(s) ended.	Adresa {net} zablokována {how_long}; ukončené relace: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Takový uživatel ani adresa neexistuje. Jméno, které sdílí více účtů, vyžaduje uživatelské jméno, kterým se přihlašuje.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} zablokován {how_long}; ukončené relace: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 I jeho adresa {net} (další ukončené relace: {more}).
  Its address is not known, so no address was banned.	 Jeho adresa není známa, takže žádná adresa nebyla zablokována.
 Address {net} unbanned.	Adresa {net} odblokována.
 {net} was not banned (a range is lifted as it was banned).	{net} nebyla zablokována (rozsah se ruší tak, jak byl zablokován).
-No such user or address.	Takový uživatel ani adresa neexistuje.
 {target} unbanned.	{target} odblokován.
 {target} was not banned.	{target} nebyl zablokován.
  Its address {ip} too.	 I jeho adresa {ip}.
@@ -164,7 +160,6 @@ New accounts are refused for now.	Nové účty se zatím nepřijímají.
 Take new registrations	Přijímat nové registrace
 Shown once the token is right.	Zobrazí se po zadání správného tokenu.
 Password	Heslo
-User name	Uživatelské jméno
 Silver, + or -	Stříbro, + nebo -
 Change	Změnit
 Admin	Administrátor
@@ -175,12 +170,9 @@ Unban	Zrušení banu
 Bans	Bany
 Maintenance	Údržba
 Signups	Registrace
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Uživatelské jméno, nebo adresa či rozsah (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Hodiny (prázdné: natrvalo)
-Reason (only admins see it)	Důvod (vidí ho jen administrátoři)
 Also ban the address it last signed in from	Zablokovat i adresu, ze které se naposledy přihlásil
 Ban	Zablokovat	button
-User name, or an address or range	Uživatelské jméno, nebo adresa či rozsah
 Also lift the ban of its last address	Odblokovat i jeho poslední adresu
 Unban	Odblokovat	button
 Refresh	Obnovit
@@ -224,8 +216,6 @@ Address	Adresa
 Chat mutes	Ztlumené chaty
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 Databáze byla zaneprázdněná: srp ji zapíše během několika sekund (historie níže se zobrazí příště).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Chyba: změna je jen v paměti: databáze ji odmítla ({error}). srp zápis zopakuje; zkontrolujte jeho log.
-No 0.26g account has that id.	Žádný účet 0.26g nemá toto id.
-More than one account has that character name: type its user name or #id.	Toto jméno postavy má více účtů: zadejte uživatelské jméno nebo #id.
 Silver is a whole number, + or -, or empty.	Stříbro je celé číslo, + nebo -, nebo prázdné.
 {0}: silver {1} → {2} ({3}).	{0}: stříbro {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Zadejte stříbro k přidání (+) nebo odebrání (-). Zůstatek je níže.
@@ -245,7 +235,6 @@ A reason is required: the player is told it.	Důvod je povinný: hráč ho uvid�
 {name}'s chat muted {0}.	Chat hráče {name} ztlumen {0}.
 {name}'s chat was not muted.	Chat hráče {name} nebyl ztlumen.
 {name}'s chat unmuted.	Chat hráče {name} obnoven.
-Account: user name or character name	Účet: uživatelské jméno nebo jméno postavy
 Reason (the player is told it)	Důvod (hráč ho uvidí)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Jeho zprávy v chatu nikdo nedostane, na žádném kanálu; místo toho dostane zpět "muted for &lt;důvod&gt;" (nebo "muted until &lt;čas&gt; UTC: &lt;důvod&gt;"). Ke zrušení ztlumení stačí účet.
 Mute	Ztlumit
@@ -274,7 +263,6 @@ Apply to {0}	Použít na {0}
 Done	Hotovo
 Preview	Náhled
 Silver	Stříbro
-Account: user name, character name or #id	Účet: uživatelské jméno, jméno postavy nebo #id
 Reason (required; only admins see it)	Důvod (povinný; vidí ho jen administrátoři)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Náhled ukáže zůstatek před a po; do „Použít“ se nic nemění. Zůstatek nikdy neklesne pod 0. Otevřená hra změnu ukáže hned.
 Preview	Náhled	button
@@ -299,7 +287,6 @@ Worn	Nasazeno
 Modifications	Bonusy
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Nejdřív seznam, pak náhled toho, co se odebere; do „Použít“ se nic nemění. Nasazený předmět se sundá ze všech sad, jako při prodeji. Otevřená hra změnu ukáže hned.
 List / preview	Seznam / náhled
-(premium)	(prémiový)
 {0} of {1}	{0} z {1}
 Choose an item…	Vyberte předmět…
 By item	Podle předmětu
@@ -309,8 +296,6 @@ Comes with	Má vestavěné
 Modifiers	Bonusy
 Weapons	Zbraně
 Built into some items	Vestavěné v některých předmětech
-No account signs in with that user name (character names are not looked up).	Žádný účet se tímto uživatelským jménem nepřihlašuje (jména postav se nehledají).
-Type the user name the player signs in with.	Zadejte uživatelské jméno, kterým se hráč přihlašuje.
 Check the account below, then press the reset button.	Zkontrolujte účet níže a pak stiskněte tlačítko resetu.
 That user name now means another account: nothing was changed. Check it below.	Toto uživatelské jméno teď patří jinému účtu: nic nebylo změněno. Zkontrolujte ho níže.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	Heslo účtu {login} je smazáno; ukončené relace: {ended}. Příští přihlášení s libovolným heslem nastaví nové.
@@ -323,17 +308,14 @@ no	ne
 Last sign-in	Poslední přihlášení
 Signed in now	Teď přihlášen
 Reset the password of {0}	Resetovat heslo účtu {0}
-User name the player signs in with (not the character name)	Uživatelské jméno, kterým se hráč přihlašuje (ne jméno postavy)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Smaže heslo: příští přihlášení hráče s libovolným heslem ho nastaví jako nové (rozhodnutí vlastníka, 2026-10-18). Kdo se přihlásí první, ten ho nastaví, takže resetujte, až bude hráč připraven se přihlásit. Hra přihlášená k účtu bude odhlášena. Na velikosti písmen nezáleží.
 Quests	Úkoly
 Pay by match level	Výplata podle úrovně zápasu
-Enter an account ID.	Zadejte ID účtu.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Neplatná přezdívka: aspoň 3 znaky, nejvýše 63 bajtů UTF-8, bez mezer a řídicích znaků.
 A reason is required.	Důvod je povinný.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Tato přezdívka nebo její dvojník v cyrilici/latince je už obsazená.
 No such account ID.	Účet s tímto ID neexistuje.
 Account #{account_id} renamed: {0} → {1}.	Účet #{account_id} přejmenován: {0} → {1}.
-Account ID	ID účtu
 New nickname	Nová přezdívka
 Reason (admin history only)	Důvod (jen do historie administrátora)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Změní přezdívku hned a zdarma. Přihlašovací jméno a postup zůstanou stejné. Duplicitní jména a dvojníci v cyrilici/latince se odmítají.
@@ -1011,7 +993,8 @@ Decals	Nášivky
 Every camouflage: how to get it.	Každá kamufláž: jak ji získat.
 Every decal: how to get it.	Každá nášivka: jak ji získat.
 Given to account {0}	Dostane ji účet {0}
-Premium	Prémiové
+Sold by every trader	Prodává každý obchodník
+Pictures	Obrázky
 Flags	Vlajky
 Coats of arms and emblems	Znaky a emblémy
 {count} items, each given to the account of the same id	Kusů: {count}; každý dostane účet se stejným ID
@@ -1019,7 +1002,6 @@ Sold by the factions	Prodávají frakce
 Badges	Odznaky
 Drops	Dropy
 Original drops	Dropy: původní
-Original premium	Prémiové: původní
 Weapon paints	Nátěry zbraní
 Given	Přidělované
 Each faction sells its own for silver.	Každá frakce prodává své za stříbro.
@@ -1099,7 +1081,13 @@ Party	Skupina
 All sizes	Všechny velikosti
 Equipment level	Úroveň vybavení
 Date	Datum
-Records	Rekordy
 No runs yet.	Zatím žádné běhy.
 Speedruns	Speedruny
+Speedruns · Bot matches	Speedruny · Zápasy s boty
 Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (ukrajinsky „východ“) vrací Survarium {version} do hry: přihlášení, čety a zápasy.
+Set	Komplet
+Sets	Komplety
+Pieces	Kusy
+Bonus	Bonus
+A kit that wears every piece of a set gets its bonus.	Sada, v níž jsou všechny kusy kompletu, dostane jeho bonus.
+Set bonus (total)	Bonus sady (celkový)

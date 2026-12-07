@@ -341,7 +341,7 @@ items	name	base_cost	premium	like	start	form	retired
 367	pp2000	42000	false				
 368	ammo_9x19p_7n31	35	false				
 369	ammo_6.5x39	70	false				
-370	ammo_12.7x55	75	false				
+370	ammo_12.7x55	113	false				
 371	ammo_12.7x54_pt	125	false				
 372	ammo_12.7x54_vps	150	false				
 390	military_medkit	40	false				

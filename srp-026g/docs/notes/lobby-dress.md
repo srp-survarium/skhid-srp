@@ -181,6 +181,35 @@ is frames: the cook asked for at the next frame, about three frames to the part 
 materials (160 to 240 ms here), five frames after the model, one to put it on. At 50 frames a
 second that is about 250 to 300 ms for a piece never worn (not measured on a fast machine yet).
 
+**To a cook's end, not for 3 s.** The owner, 2026-12-07: "sometimes it takes more than 10
+seconds to switch visually from PPSh to AKM". His log has that switch: the players swapped
+9489.6 ms after the click.
+
+| when (the game's log) | what |
+|---|---|
+| 04:59:37.07 | the swap before; 25 ms later a player ahead is asked for (another weapon near) |
+| 04:59:38.77 | the click (other hands); nothing is asked for: the game makes one player at a time |
+| 04:59:43.88 | the player ahead is made, 6.79 s after it was asked for (its skin was given at 870 ms); the click's player is asked for, 5109.3 ms after the click |
+| 04:59:48.26 | it is made 4380.2 ms later (its skin was given at 62 ms) and shown |
+
+Not a skin's cook (62 ms), not a full pool (none was: 2048 x 1024 BC1 11 of 20, BC3 5 of 20;
+1024 x 512 BC1 45 of 48, grown by 18 of the lobby's own), not a look or a player let go (36 looks
+of 320, 7 players of 20), not the server (the movie's kit asked for it at the click), not patch
+282 (on_player_ready took 0.3 ms). The time is the player's cook after its skin: its inventory's
+items (player_cook::on_config_loaded 0x202500 asks for the skin and the inventory; the player is
+made when both are). Of the players of that run whose making the logs time, the three still in
+the making 3 s after they were asked for took 4.55, 6.79 and 4.38 s (one after another, 04:59:32
+to 04:59:48); the others took 0.15 to 2.1 s. The waits were short for 3 s from a cook's start
+only, so what was left of those three went on at up to 300 ms a turn. They are now short until the cook ends: each frame of the character that sees
+a player or a skin in the making renews the 3 s.
+
+Not known yet: why those players' inventories were not made in their first 3 s (others of the
+same run took 0.1 s after their skin). The timing now says each cook's query translated from a
+player's skin to the player (as it did from the combined model to the skin), and "the player
+made" counts from that player's own asking (a click in between made it say 0.0 ms). The click
+that waits for a player ahead of another weapon is patch 300's own (below, "Weapons and kits made
+ahead"): a player ahead now has a query of its own, beside the character's, and holds no click back.
+
 Before (the commit before this one, #3289's patch 300, the same bench under a heavier load):
 the torso with another ammunition bag was "not the lobby's own character" at the click; a whole
 player was made and the players swapped 2126 ms after the click, the idle starting over (the
@@ -369,8 +398,26 @@ faster?" (a weapon put on built a whole player at the click; a kit switch with a
 
 - **A weapon near.** `srp_near_items` names the first weapons of the list too (slot 7). While the
   game makes no player, the frame asks for the player of "the kit shown with that weapon in the
-  hands", the game's setup_profile with a profile of ours, one at a time. Made, it is kept
-  unspawned on a profile of its own and on_player_ready leaves by `dropped`.
+  hands", one at a time, by **a query of its own** (below). Made, it is kept unspawned on the
+  profile it was made of.
+- **A query of its own.** The player ahead is the request setup_profile makes (class 54h,
+  `default.player`, 0x284BDF..0x284CB7: its user data 30h bytes, vtable 0xA09F90, type id 0x205BA0,
+  the profile, the menu, the character's +D2C0h, the items dictionary, the kit and 1 for the part
+  records), with a profile of ours (`build`, alive until the player goes: the cooks read it on the
+  resource threads, extract_creation_data 0x2058A0 into creation data +9Ch, 0x2025C5, 0x2026CB,
+  0x20284C) and a callback of ours instead of on_player_ready. The callback takes one reference of
+  the player; the next frame keeps it or lets it go (then its last reference is ours: the query's
+  result is gone). Until 2026-12-07 a player ahead was the game's setup_profile on the character's
+  one query, and a click for other hands waited behind it: in the owner's log of that day the
+  click's player was asked for 5109 ms after the click, behind a player ahead made in 6.79 s. Now
+  the character's query is free for the click at once; the player ahead goes on beside it and is
+  kept. A click for the hands the player ahead draws waits for that one and shows it (no second
+  cook of the same weapon). A query of a lobby that let its players go (a match's connect, the
+  unload) ends alone: its player is let go at the next frame or the unload.
+- **Nearest the pointer.** 20 places: a weapon's player takes a free one, else that of the kept
+  weapon farthest from the pointer (in the list told), when it is farther than this one's. Before,
+  a place was taken only from a weapon no longer near, so in a list of more than about 18 weapons
+  one pointed at past them was never made ahead.
 - **The account's other kits.** setup_profile for the account's kit reads all its kits. Each kit
   that is not the one shown is made ahead after the piece nearest the pointer and before the rest
   of the list: a kit with another weapon as a player (it may take the place of a list weapon, not
@@ -379,6 +426,23 @@ faster?" (a weapon put on built a whole player at the click; a kit switch with a
   frame: the next copy becomes its profile and the game's on_player_ready is called with a result
   of ours holding it (it reads only its first resource, +12Ch). A kit with the weapon shown wears
   its kept skin: the player and its idle stay.
+- **A player's skin is not made again for the same look.** player_cook::on_config_loaded
+  (0x202500) asks, in one query (0x202A38), for the skin (class 55h, `combined_skin`) and the
+  inventory (class 41h); the player is made when both are (0x202DD0). The skin is four cooks: 55h
+  (profile_skin_visual_cook), 11h (the skin instance, 0x129340), 16h (its render instance,
+  0x129070) and 17h (skeleton_combined_model_cook, 0x127DD0), and only 17h is reused (its
+  constructor's reuse 1, 0x127DF8): by its name, seven "%d_" of the armour slots' dict ids
+  (0x2051AB, "0_" an empty slot, 0x204A7A). "A combined skin made (not cached)" is a 17h cook that
+  found no living model of that name. A player for a weapon change has the shown look, whose 17h
+  model lives: in a release 88 bench (`private/lobby-hover-bench/runs/r88-m`) such players had no
+  "not cached" line, their skin given at 227 and 952 ms and the player made at 4142 ms. So a
+  weapon change's time is the inventory's cooks, not the skin's (camouflage and decals are baked
+  a skin instance each, 0x129830, cooks 6Ch and 6Bh, never shared). Handing the new player the
+  shown player's skin instance instead was read and left: an instance is one player's
+  (add_models_to_scene 0x1F2300 adds it at that player's transform and appends that player's
+  material, +F294h, for both passes; remove_models_from_scene 0x1F24C0 takes the model out, never
+  the material), so a shared one would keep a pointer into a player let go; and it would save
+  only the instance's cooks.
 - 20 players kept at most (8 at first); the kits are made first, then the pieces near, nearest the pointer first; every kept player is let go at a match's connect and at the unload.
 - **The idle.** A weapon change starts the new weapon's idle from nothing. The idle is the
   weapon's own: its hold clips are the item's (another weapon has its own), so carrying the old
@@ -482,6 +546,18 @@ nothing. An idle with no more than the blend's 0.3 s left is not carried (a lexe
 close to its end would end and be picked again within the tick): the new player picks as the game
 does, where the old idle was about to change.
 
+**A player made ahead, shown at the click.** The owner, 2026-12-07, testing #3395: "not all
+animations are preserved still". In his log every one of 17 swaps was a player made ahead shown
+16 to 27 ms after the click, and after each the carried pick ("the clip playing goes on, 3989 ms
+into its interval") came a pick that nothing carried ("the shown player picks an idle, the one
+before 3989 ms into its 13200 ms"): the first tick's selection, a random clip from its start
+blended in. Patch 300 shows a kept player at the start of an update of the character
+(lobby_dress.frame, order 1, before this patch's hook, order 5), so that update's hook took the
+player's first frame as begun, the next as over, and the tick's selection came after. A player
+put in between an update's start and this patch's hook of it (`on_update`, order 0, marks it) now
+counts its first frame from the next update: the tick's selection is carried. A swap of the
+game's own query (on_player_ready from the query's callback, between updates) is as before.
+
 The timing also says every pick of the shown player's that nothing carries, with how far the idle
 before was and how long its interval is ("the shown player picks an idle, the one before N ms into its M ms": at its end, the game's next;
 far from it, a selection of the game's in the middle of a clip).
@@ -508,7 +584,47 @@ there: text in the AK's file, 3 and 0 in the PPSh's) and the events, which are e
 two other files of the 18 have the same curves. So a clip is its curves' length and 64-bit hash
 (`Clip`, read from the pinned resource as the game reads a clip, 0x395070; the hash only when the
 length is the same): the same motion in any file, and never two motions. The carried idle plays
-the new weapon's own file, so its hands' events are the new weapon's.
+the new weapon's own file, so its hands' events after its start are the new weapon's (those before it:
+below).
+
+### The hands over a carried idle
+
+The owner, 2026-12-07: "if I switch from Dusk to FN SCAR-H the idle animation gets a bit broken".
+Both weapons' preview lists are the AK family's nine files themselves (`wpn_vssk_camo.options`,
+`wpn_scar_h.options`), so the swap carries the clip playing at its time, the new weapon's own
+(the same) file. What it did not carry is where the clip's events had put the hands.
+
+- The hands are the held weapon's state, not the mixing tree's: the object at a weapon's +1820h
+  (portable_interactive_object_with_finger_correction, vtable 0xA04C34) has a hand IK solver
+  (+200h, two hands of 33Ch: the target +330h, the one before +334h, the change's end +320h) and
+  a finger corrector (+8D0h, two hands of 130Ch: +1304h, +1308h, +12FCh). The weapon subscribes to
+  its holder's `left_hand_ik` / `right_hand_ik` (0x295800, callback 0x2959A0 to on_ik_event
+  0x392D90) and the corrector's channels (0x298840 to 0x390AC0); a knot's value picks the target
+  (IK: 10 the lobby locator, 0 the hand's own place, 2 the gun's hand bone; fingers: 8 the lobby
+  set). A world saves and restores them apart from the tree (deserialize 0x2988A0, 0x393C20,
+  0x390D20).
+- The lobby's idles set them at their first frames: the knots of the nine AK files are at frames
+  0 to 12 (`idle_wpn_loby_1`, `_7`, `_loby`: 0; `_2`: 6 and 7; `_3`: 9 to 12; `_5` and
+  `lobby_5`: the right hand at 2 to 9, the left hand let go at 28 to 30 and taken again at 300
+  to 302; `_6`: the left hand let go at 25 and taken at 131; `_8`: taken at 1, let go at 78,
+  taken at 318).
+- A lexeme started inside its clip passes none of the knots before its start (the event iterator
+  skips a knot before the start time, n_ary_tree_animation_event_iterator::
+  get_nearest_animation_interval_event_time in the 0.10b source; a knot at the start itself only
+  for a lexeme started there). So a carried idle left the new weapon's hands as its constructor
+  made them (IK 4, the gun's hand bone, 0x392889; fingers 0, the idle set, 0x390210) until the
+  clip's next knot or its end: up to the rest of a 5 to 15 s clip with the left hand off the
+  lobby locator and the fingers in the idle grip. Weapons whose hand bone lies near their lobby
+  locator show little; a longer gun such as the SCAR-H shows it.
+- Now the carried lexeme's start (`lobby_idle.start`, after player::initialize set and activated
+  the held item, 0x1F25B9..0x1F25E1) gives the new weapon's both hands the old player's targets,
+  read at the swap (`lobby_idle.replacing`): each target, the one before it the same, no change
+  running, as a world's restore writes them. The old player played the same clip to the same time,
+  so its hands are where the clip's knots put them. A cross-fade's lent clip takes them too; the
+  weapon's own clip, picked 0.3 s later from its start, passes its own knots.
+- `SKHID_LOBBY_TIMING=on` says "the new weapon's hands take the old player's: left IK a -> b, ...":
+  a = 4 and fingers 0 is the constructor's (what the swap left before this), b the old player's.
+
 ### Between families: a cross-fade
 
 A swap to or from the TT-33's or the PKP's list has no common clip. The owner: "either cross fade
@@ -585,7 +701,8 @@ left out. No argument: no piece is near.
 `SKHID_LOBBY_TIMING=on` (with patch 294's movie calls): `lobby timing:` lines in
 `srp_patches.log`: the click (relocate_item), a skin or a player asked for (ms after the click),
 the cook's stages on the resource threads with their thread, each cook query translated from the
-combined model's end to the skin query's end (its class), the skin's callback (ms after it was
+combined model's end to the skin query's end and from a player's skin to the player (its class),
+the player made (ms after that player was asked for), the skin's callback (ms after it was
 asked for), the skin put on or the players swapped (ms after the click), on_player_ready's own
 time, the longest frame from the click to a second after, and any lobby frame of 50 ms or more.
 After a skin put on: "the renderer last saw that skin at its frame N, the one taken off at M"

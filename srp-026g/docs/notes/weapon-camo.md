@@ -90,8 +90,16 @@ generic ones are shown)".
   (`set_items_compatibility`, `UpgradeWindow.ownCamouflages`). No table in code.
 - **The lobby.** While an Appearance window is open the inventory lists, of the camouflages, the
   generic ones and that weapon's own (armour's window: the generic ones). The item's card says
-  "Can be installed on: <weapon>". Its icon is a swatch of the paint cut from its texture, a disc
-  and a square as every camouflage's.
+  "Can be installed on: <weapon>". The window chooses its own list once it has the item (armour's
+  too: the lobby chose armour's before, and it listed every weapon's own). Its icon is the weapon in
+  the paint, the site's picture drawn across the camouflage atlas's 140 px cell (weapon-own-camo@11;
+  before, a disc and a square of the paint's texture). In the lobby's lists (inventory, shop,
+  drops, dialogs) a weapon's own camouflage shows the middle 140 x 76 of that cell, the shape of a
+  tile's picture (156 x 84), at its own size; a general one keeps its 72 px disc
+  (`ItemFactory.camouflageIcons`, by the items_compatibility pair: "can't camo just allow for bigger
+  icons too?", general camouflages "should still be circles"). The window's slot shows the whole
+  cell in its 105 px circle (a rifle's muzzle and stock just cut). A wider cell (171 x 83, as a
+  weapon's) would need a new atlas.
 - **The site.** `/wiki/camouflages` lists them as a block of their own, "Weapon paints": each the
   weapon in that paint, drawn as the site's weapon pictures (`scripts/wiki/render_paints.py`), with
   its name and the weapon's (the owner, 2026-12-06: "not camo circles but with weapon prerenders").
@@ -347,6 +355,18 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
   surface's texture as it is. In the normal bake the camouflage's `_nmap` is added to the
   surface's as a detail and kept by the mask (`camouflage_texture_use_flags.y`; without it the
   surface's normal passes through).
+- A part with `camo_available` bakes in every game that draws it, camouflaged or not (the key is
+  its bake flag, `client_patch.md` 3.114), so a plain one asks for its default maps. A missing one
+  logs `cook of 'resources/textures/<diffuse>_camo.dds' [class 5] failed` (and `_camo_nmap`,
+  `_camo_smap`), and that type bakes the part's decals alone, or nothing: on_textures_loaded
+  (0x12E510) bakes only when a camouflage or decal texture loaded (0x12E8FE; the `_aoac` alone is
+  none), so the part stays as it is. A camouflaged part names its camouflage's maps and asks for
+  none of these. Without default maps in revision 88's data: the exoskeleton bodies' and the STK2
+  jackets' and trousers' `torso_diffuse` and `legs_diffuse` (exo-camo, stk2-camo: their donors
+  have none, and their plain look is the donor's), the 16 `_prem` textures of patch 38 and
+  `black_market_anom_07_torso` (no `_camo`), stock 0.26g's own `black_market_05_torso` (none) and
+  `_legs` (no `_camo_nmap`). Default maps would put a cloth tile (the stock ones' twill, leather)
+  over each plain one.
 - [srp] A weapon's bake names the camouflage's colours and `_smap` only (patch 47's fill), and
   a layer it does not name is no layer: the Rust patch `weapon_camo` at the baker's
   `bake.own_camouflage` (0x12E124) sends a weapon's bake (its files are `srpw...`) past the

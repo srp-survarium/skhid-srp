@@ -811,7 +811,7 @@ package survarium.controls
             }
             else
             {
-               icons = IconContainer.getInstance("camo");
+               icons = ItemFactory.camouflageIcons(dictId);
             }
          }
          else
@@ -1028,7 +1028,7 @@ package survarium.controls
                propPrefix = modifierProp.prop_value >= 0 ? "+" : "";
                style = ModificationRolls.style(propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
                propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
-               propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + ((propPostFix) ? propPostFix : ""),style);
+               propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + Util.fixed(propValue,2) + ((propPostFix) ? propPostFix : ""),style);
                modifier.textValue += propHintTx + "\n";
             }
          }
@@ -1084,7 +1084,7 @@ package survarium.controls
                   propPrefix = modifierProp.prop_value >= 0 ? "+" : "";
                   style = ModificationRolls.styleOn(value,propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
                   propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
-                  propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + ((propPostFix) ? propPostFix : ""),style);
+                  propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + Util.fixed(propValue,2) + ((propPostFix) ? propPostFix : ""),style);
                   modifiers[i].textValue += propHintTx + "\n";
                }
             }
@@ -1107,7 +1107,7 @@ package survarium.controls
                }
                propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
                style = ModificationRolls.styleOn(value,propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
-               propHint = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + propPostFix,style);
+               propHint = propDescription.prop_name + ": " + Util.styledChar(propPrefix + Util.fixed(propValue,2) + propPostFix,style);
                if(!modifierProp.modifier.textValue)
                {
                   modifierProp.modifier.textValue = propHint;
@@ -1687,15 +1687,15 @@ package survarium.controls
          return null;
       }
       
-      // An owned item's name as shown: the account's own for a weapon it renamed, else the
-      // dictionary's (item-names.md).
+      // An owned item's name as shown: the account's own for a weapon or armour it renamed, else
+      // the dictionary's (item-names.md).
       private static function ownName(item:ItemData) : String
       {
          if(item.stockName == null)
          {
             return item.name;
          }
-         var custom:String = item.isWeapon ? ItemNames.shown(item.itemId) : null;
+         var custom:String = ItemNames.renamable(item) ? ItemNames.shown(item.itemId) : null;
          return custom != null ? custom : item.stockName;
       }
 
@@ -1735,12 +1735,12 @@ package survarium.controls
          }
       }
 
-      // A tile's rename icon (InventoryItem): the profiles' rename window for the weapon, its name
+      // A tile's rename icon (InventoryItem): the profiles' rename window for the item, its name
       // shown at Accept (ItemNames.rename). Empty is the stock name again, once it has one of its own.
       private function onItemRename(e:Event) : void
       {
          var item:ItemData = e.target is InventoryItem ? (e.target as InventoryItem).data as ItemData : null;
-         if(item == null || !item.isWeapon || item.itemId == 0)
+         if(!ItemNames.renamable(item) || item.itemId == 0)
          {
             return;
          }
@@ -3154,7 +3154,7 @@ package survarium.controls
          {
             return 0;
          }
-         // a renamed weapon by its stock name and its own together, every word in either, any order
+         // a renamed item by its stock name and its own together, every word in either, any order
          // ("pkp feather"; item-names.md): the name players give several weapons is a tag
          var name:String = item.name == null ? "" : String(item.name);
          if(item.stockName != null && item.stockName != item.name)

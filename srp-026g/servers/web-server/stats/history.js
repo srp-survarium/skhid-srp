@@ -298,7 +298,11 @@
   // item's picture and name, a piece in a slot it covers dimmed; a quick place its picture and its
   // cells as the game draws them; an ammunition slot its count. Its card, on hover, focus or a tap:
   // its name (one its owner gave it over the game's), modules and bonuses in the lobby card's
-  // colours (gold the best, green, red a loss). Null for a kit that holds nothing.
+  // colours (gold the best, green, red a loss), its built-in ones first, the rolled ones under a
+  // line, as the lobby's card has its two lists; placed where it fits the window
+  // (placeCard). Left of the helmet, for a kit in a whole armour set with a bonus, the lobby's mark
+  // of it (a helmet over a vest), its card the bonus's lines as an item's card
+  // has them (in the numbers already). Null for a kit that holds nothing.
   function kitView(kit) {
     const glyph = url => url ? el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${url}')`}) : null;
     const picture = item => item.icon
@@ -312,8 +316,8 @@
         item.modules.length ? el('ul', {className: 'kit-modules'}, item.modules.map(module =>
           el('li', {}, module.icon ? el('img', {src: module.icon, alt: '', loading: 'lazy'}) : el('span', {className: 'kit-module-none'}),
             el('span', {}, el('span', {className: 'stats-under'}, module.label), module.name)))) : null,
-        item.bonuses.length ? el('ul', {className: 'kit-bonuses'}, item.bonuses.map(bonus =>
-          el('li', {className: `tone-${bonus.tone}`}, glyph(bonus.icon), el('span', {}, bonus.name), el('b', {}, bonus.value)))) : null);
+        ['built_in', 'rolled'].map(kind => item.bonuses[kind].length ? el('ul', {className: `kit-bonuses kit-${kind.replace('_', '-')}`}, item.bonuses[kind].map(bonus =>
+          el('li', {className: `tone-${bonus.tone}`}, glyph(bonus.icon), el('span', {}, bonus.name), el('b', {}, bonus.value)))) : null));
     };
     const count = value => el('b', {className: 'kit-count'}, `×${n(value)}`);
     // A pocket's cells (the lobby's ItemRendererQSlot): one a unit, at least five; filled for what it
@@ -348,16 +352,44 @@
     const quick = kit.pockets.map(place => place.item
       ? cell(`q${place.at}`, place.item, place.cells ? segments(place.count, place.cells) : null)
       : cell(`q${place.at}`, null, el('span', {className: 'stats-under'}, place.label ?? '')));
+    const bonus = kit.set_bonus.length ? el('div', {className: 'kit-cell kit-set-mark', tabIndex: 0},
+      el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${TEXT.setMark}')`}),
+      el('div', {className: 'kit-card', role: 'tooltip'}, el('strong', {}, TEXT.setBonusTotal),
+        el('ul', {className: 'kit-bonuses'}, kit.set_bonus.map(line =>
+          el('li', {className: `tone-${line.tone}`}, glyph(line.icon), el('span', {}, line.name), el('b', {}, line.value)))))) : null;
     if (!kit.weapons.length && !kit.armour.length && !kit.pockets.some(place => place.item) && !kit.ammo.length) return null;
     return el('div', {className: 'kit-view'},
-      el('div', {className: 'kit-doll'}, weapons, armour, quick, kitTotals(kit.totals)),
+      el('div', {className: 'kit-doll'}, weapons, armour, bonus, quick, kitTotals(kit.totals)),
       kit.ammo.length ? [el('h3', {className: 'kit-heading'}, TEXT.ammo), el('div', {className: 'kit-more'}, kit.ammo.map(row => ammo(row, null)))] : null);
+  }
+  // An item's card, as it opens (its cell hovered, focused or tapped), placed in the window: under
+  // its cell where it fits, else over it (else on the side with more room, scrolled into view), and
+  // moved in from the window's left or right edge.
+  function placeCard(cell) {
+    const card = cell.querySelector(':scope > .kit-card');
+    if (!card) return;
+    card.classList.remove('kit-card-up');
+    card.style.translate = '';
+    const margin = 8, gap = 4;
+    const at = cell.getBoundingClientRect(), height = card.getBoundingClientRect().height;
+    const below = innerHeight - margin - at.bottom - gap, above = at.top - margin - gap;
+    if (height > below && (height <= above || above > below)) card.classList.add('kit-card-up');
+    const box = card.getBoundingClientRect(), width = document.documentElement.clientWidth;
+    const shift = box.left < margin ? margin - box.left : box.right > width - margin ? width - margin - box.right : 0;
+    if (shift) card.style.translate = `${shift}px 0`;
+    if (height > Math.max(below, above)) card.scrollIntoView({block: 'nearest'});
   }
   // A player's kits (player/kits): what the game's "Information about the player" window
   // shows of anyone, a kit at a time (its buttons, «name» and level, as the game's tabs; kitView).
-  // A tap outside a cell closes its card.
+  // A tap outside a cell closes its card; a card opening is placed (placeCard).
   function kitList(id) {
     const box = el('div', {className: 'stats-kits'});
+    const opened = event => {
+      const cell = event.target.closest('.kit-cell[tabindex]');
+      if (cell && !cell.contains(event.relatedTarget)) placeCard(cell);
+    };
+    box.addEventListener('pointerover', opened);
+    box.addEventListener('focusin', opened);
     box.addEventListener('pointerdown', event => {
       if (!event.target.closest('.kit-cell') && box.contains(document.activeElement)) document.activeElement.blur();
     });
@@ -915,11 +947,12 @@
   }
 
   // The Speedruns page (/speedruns, its own tab; bot-runs): matches against the server's bots that
-  // came to their own end with their humans on one side and there all along. One row of choices:
-  // the list (the fastest wins, or the most kills of any run), the mode, Solo / Team, the map, the
-  // team size and the revision (both all by default). Under it the map's list, each player's (a
-  // group's) best run once, the record first; then every map of the mode with both records. The
-  // address keeps the choices (`by`, `map`, `runners`, `size`, `revision`).
+  // came to their own end with their humans on one side and there all along. On top the records:
+  // one row of choices (the mode, Solo / Team, the team size and the revision, both all by
+  // default), then every map of the mode with its two records (a click opens the map's list). Under
+  // them the chosen map's list, by its own choices (the fastest wins or the most kills of any run,
+  // and the map): each player's (a group's) best run once, the record first. The address keeps the
+  // choices (`by`, `map`, `runners`, `size`, `revision`).
   const RUN_LISTS = {fastest: 'fastest', kills: 'mostKills'};
   const runTime = ms => {
     const tenths = Math.floor(ms / 100);
@@ -949,10 +982,10 @@
       [state.list === 'fastest' ? TEXT.time : TEXT.kills, runValue(state.list), 'sorted'], [TEXT.side, runSide],
       [TEXT.teamSize, run => teamSize(run.team_size)], ...(state.runners === 'team' ? [[TEXT.party, run => n(run.party)]] : []),
       [TEXT.revision, run => n(run.revision)], [TEXT.equipment, run => n(run.gear_level)], [TEXT.date, run => ended(run.ended_at), 'l']];
-    // A record's cell: its number over who made it.
+    // A record's cell: its number over who made it (their pages and clans, as in the list).
     const record = (map, of) => {
       const run = map[of][0];
-      return run ? el('span', {}, el('b', {}, runValue(of)(run)), el('small', {className: 'stats-under'}, run.players.map(player => player.name).join(', '))) : '—';
+      return run ? el('span', {}, el('b', {}, runValue(of)(run)), el('small', {className: 'stats-under'}, runPlayers(run))) : '—';
     };
     const button = (label, pressed, choose) => {
       const node = el('button', {type: 'button'}, label);
@@ -967,19 +1000,21 @@
     };
     function draw(data) {
       const modes = data ? [...new Set(data.maps.map(map => map.mode))] : [];
+      // The map asked for stays asked for when a filter's answer lacks it (the first map shown).
       const chosen = data && (data.maps.find(map => map.map_id === state.map) || data.maps[0]);
-      if (chosen) state.map = chosen.map_id;
       remember();
       const mode = chosen && chosen.mode;
       const ofMode = data ? data.maps.filter(map => map.mode === mode) : [];
+      // Another mode: the same map in it, else its first.
+      const inMode = each => {
+        const maps = data.maps.filter(map => map.mode === each);
+        return (chosen.map_key && maps.find(map => map.map_key === chosen.map_key)) || maps[0];
+      };
       const choices = el('div', {className: 'slot-filter stats-runs-choices'},
-        Object.entries(RUN_LISTS).map(([value, word]) => button(TEXT[word], state.list === value, () => { state.list = value; draw(data); })),
-        el('span', {className: 'stats-runs-gap'}),
-        modes.map(each => button(each, each === mode, () => { state.map = data.maps.find(map => map.mode === each).map_id; draw(data); })),
+        modes.map(each => button(each, each === mode, () => { state.map = inMode(each).map_id; draw(data); })),
         el('span', {className: 'stats-runs-gap'}),
         [['solo', TEXT.solo], ['team', TEXT.team]].map(([value, label]) => button(label, state.runners === value, () => { state.runners = value; load(); })),
         el('span', {className: 'stats-runs-gap'}),
-        select(TEXT.map, ofMode.map(map => [map.map_id, name(map.map)]), state.map, value => { state.map = value; draw(data); }),
         select(TEXT.teamSize, [[null, TEXT.allSizes], ...(data ? data.team_sizes : []).map(size => [size, teamSize(size)])], state.size, value => { state.size = value; load(); }),
         select(TEXT.revision, [[null, TEXT.allRevisions], ...(data ? data.revisions : []).map(revision => [revision, `${TEXT.revision} ${n(revision)}`])], state.revision, value => { state.revision = value; load(); }));
       const runs = chosen ? chosen[state.list].map((run, rank) => ({...run, rank})) : null;
@@ -987,16 +1022,24 @@
       if (runs && runs.length) board.querySelector('tbody tr').classList.add('stats-record');
       const records = table([[TEXT.map, mapCell, 'l', '', () => mapCell(null)], [TEXT.fastest, map => record(map, 'fastest'), 'l'],
         [TEXT.mostKills, map => record(map, 'kills'), 'l']], data && ofMode, 8);
+      const list = el('div', {className: 'stats-heading-row'}, mapCell(chosen || null),
+        el('div', {className: 'slot-filter stats-runs-list'},
+          Object.entries(RUN_LISTS).map(([value, word]) => button(TEXT[word], state.list === value, () => { state.list = value; draw(data); })),
+          el('span', {className: 'stats-runs-gap'}),
+          select(TEXT.map, ofMode.map(map => [map.map_id, name(map.map)]), chosen && chosen.map_id, value => { state.map = value; draw(data); })));
       records.querySelectorAll('tbody tr').forEach((row, i) => {
         const map = ofMode[i];
         if (!map) return;
         row.classList.add('stats-open');
-        if (map.map_id === state.map) row.setAttribute('aria-current', 'true');
-        row.addEventListener('click', event => { if (!event.target.closest('a')) { state.map = map.map_id; draw(data); } });
+        if (map === chosen) row.setAttribute('aria-current', 'true');
+        row.addEventListener('click', event => {
+          if (event.target.closest('a')) return;
+          state.map = map.map_id;
+          draw(data);
+          root.querySelector('.stats-runs-list').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+        });
       });
-      root.replaceChildren(choices, el('div', {className: 'stats-heading-row'}, mapCell(chosen || null)),
-        ...(runs && !runs.length ? [notice(TEXT.noRuns)] : [board]),
-        el('h2', {className: 'stats-heading'}, TEXT.records), records);
+      root.replaceChildren(choices, records, list, ...(runs && !runs.length ? [notice(TEXT.noRuns)] : [board]));
     }
     let asking = 0;
     async function load() {
