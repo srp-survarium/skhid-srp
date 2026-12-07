@@ -677,8 +677,12 @@ The owner: "we have team radio voice button, let's add all radio voice button"; 
 list: "usually you just see enemies talking w/red color".
 
 - **The key.** "Talk to all" (`ptt_all`, default I), push-to-talk as the other two: hold to talk,
-  a key or a mouse button, set in Controls (its row after "Talk nearby", in the Bindings window's
-  communication kind). I is the lobby's inventory key and no key of a match's (as O is the
+  a key or a mouse button, set in Controls.
+- **The three keys together** (the owner, of the merge: "make sure it is properly sorted in
+  bindings ui"): side by side by their reach, "Talk nearby" (O), "Talk on team radio" (P), "Talk to
+  all" (I), after the spot and the chat, in the Controls rows (`controls`' order) and so in the
+  Bindings window's communication list, which keeps that order; `st_ptt_action` reads "Talk on team
+  radio" in the 12 dictionaries (it read "Talk on radio"), so the three read as a set. I is the lobby's inventory key and no key of a match's (as O is the
   lobby's options and "Talk nearby"'s); the default changes nothing for a player whose `user.cfg`
   binds I to a match action (both then act).
 - **Who hears it.** Every other player of the match, of both teams, at any distance, alive or
@@ -690,7 +694,7 @@ list: "usually you just see enemies talking w/red color".
     shown only while Tab is held, which holds for a call to all too). So the key works in every
     mode; no mode makes it do nothing.
   - **A free-for-all** (and Catch the Battery, Arms Race: each place a side of its own): everyone
-    is a mate and the radio already reaches the whole match, so "Talk to all" and "Talk on radio"
+    is a mate and the radio already reaches the whole match, so "Talk to all" and "Talk on team radio"
     do the same: the same listeners, heard the same way, drawn the same in the list.
 - **The talking list.** As it was (the owner: "usually you just see enemies talking w/red
   color"; the opponent's pale red speaker of 2026-11-15 is that colour): a teammate on any key

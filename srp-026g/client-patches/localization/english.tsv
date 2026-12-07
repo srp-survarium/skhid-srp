@@ -3375,7 +3375,7 @@ st_profile_selection_warning	20 seconds respawn time when changing profile
 st_profile_warning_weapon	Cannot enter the battle without weapons!
 st_profile_warning_weapon_ammo	Unable to enter the battle, insufficient ammo in your backpack!
 st_profile_warning_weapon_ammo_in_inv	Unable to enter the batle, insufficient ammo in your inventory!
-st_ptt_action	Talk on radio
+st_ptt_action	Talk on team radio
 st_ptt_all_action	Talk to all
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Talk nearby

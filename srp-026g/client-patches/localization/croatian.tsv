@@ -3375,7 +3375,7 @@ st_profile_selection_warning	Pri promjeni profila ponovno pojavljivanje traje 20
 st_profile_warning_weapon	Ne možete ući u borbu bez oružja!
 st_profile_warning_weapon_ammo	Ne možete ući u borbu, nema dovoljno streljiva u ruksaku!
 st_profile_warning_weapon_ammo_in_inv	Ne možete ući u borbu, nema dovoljno streljiva u inventaru!
-st_ptt_action	Govori preko radija
+st_ptt_action	Govori preko timskog radija
 st_ptt_all_action	Govori svima
 st_ptt_button_option	Pritisni za govor
 st_ptt_nearby_action	Govori u blizini

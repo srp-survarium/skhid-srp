@@ -584,7 +584,10 @@ package
         }
 
         // The columns for the sections at most `tall` high: each column's pieces, a heading ({section, top}; none at
-        // a column's top where its rows go on) or a run of rows ({section, top, rows}).
+        // a column's top where its rows go on) or a run of rows ({section, top, rows}). A section that a column
+        // holds whole is never split: it starts the next column when the rest of this one is too short (so the
+        // communication keys, the three voice keys among them, stay together: the owner, 2026-12-07, "make sure
+        // it is properly sorted in bindings ui"); a longer one goes on into the next.
         private static function flow(sections:Array, tall:Number):Array
         {
             var columns:Array = [[]];
@@ -592,7 +595,9 @@ package
             for each (var section:Object in sections)
             {
                 var rows:Array = section.rows;
-                if (y > 0 && y + LIST_HEADING + Math.min(2, rows.length) * LIST_ROW > tall)
+                var whole:Number = LIST_HEADING + rows.length * LIST_ROW;
+                var split:Boolean = whole > tall;
+                if (y > 0 && y + (split ? LIST_HEADING + Math.min(2, rows.length) * LIST_ROW : whole) > tall)
                 {
                     columns.push([]);
                     y = 0;
