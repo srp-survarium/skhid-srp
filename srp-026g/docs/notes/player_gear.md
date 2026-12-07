@@ -39,6 +39,9 @@ should be able to go to rankings and rmb to do the same", "for every single play
 - **Older movies:** never ask. An older server does not answer (no window opens).
 - **Release:** a lobby movie (resources.db patch) and the server; the server first. The Skills
   button adds the dictionaries (`st_srp_points_spent`).
+- **The site** shows the same window's contents on a player's page (the stats page's Equipment
+  tab, `GET /api/history/player/kits`, [match_history.md](match_history.md)): made from the same
+  account body (`wire::account_body`), for a player the site shows (one with a public match).
 
 ## The player's skills
 

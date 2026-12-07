@@ -10,8 +10,8 @@ release makes them again from its own patches. Writes <out>/ anew:
 
 - items/<items_dict name>.webp: the lobby icon of every item of a category
   the shop's equipment and weapon filters name, of every artefact
-  (`gameplay/items/artefacts/`) and of every item a pocket takes (the
-  dictionary's `slots_restrictions` of the pocket slots), as the calculator's build cut it
+  (`gameplay/items/artefacts/`) and of every item a pocket or an ammunition slot takes (the
+  dictionary's `slots_restrictions` of those slots), as the calculator's build cut it
   (assets/tools/build_icons.py, 171x83);
 - mods/<ui_desc.icon>.webp: every 38x38 cell of the `modifiers` atlas
   (character 3279, IconContainer("modifiers", 38, 38, vertical): column-major)
@@ -88,6 +88,9 @@ ARTEFACTS = "gameplay/items/artefacts/"
 # The pockets' profile slots (survarium::v026g::loadouts::POCKET_SLOTS; the wiki's supplies page,
 # src/supplies.rs).
 POCKET_SLOTS = range(13, 19)
+# The ammunition slots: each weapon's two and the four after the pockets (the site's player kits,
+# src/kits.rs).
+AMMO_SLOTS = (8, 9, 11, 12, 19, 20, 21, 22)
 # FilterItemCatRenderer's `itemIcon` (lobby_menu.swf sprite 1125): frame
 # 300 + icon draws a filter's icon. FFDec exports its frames as SVG.
 FILTER_SPRITE = 1125
@@ -336,10 +339,13 @@ def main():
     categories = filters(args.lobby)
     dictionaries = load(args.json, "gameplay__db_static_dictionaries.json")
     dictionary = dictionaries["items_dict"]
-    pockets = {rule["category_id"] for rule in rows(dictionaries["slots_restrictions"])
-               if rule["profile_slot_id"] in POCKET_SLOTS}
+    restrictions = rows(dictionaries["slots_restrictions"])
+    pockets = {rule["category_id"] for rule in restrictions if rule["profile_slot_id"] in POCKET_SLOTS}
     if not pockets:
         raise SystemExit("slots_restrictions: no category for the pocket slots")
+    ammo = {rule["category_id"] for rule in restrictions if rule["profile_slot_id"] in AMMO_SLOTS}
+    if not ammo:
+        raise SystemExit("slots_restrictions: no category for the ammunition slots")
     # The calculator names an icon by its config's file name, or by the
     # dictionary's name where file names clash (assets/tools/build_icons.py).
     stems = {}
@@ -348,6 +354,7 @@ def main():
     missing = []
     for item in sorted(dictionary, key=lambda item: item["name"]):
         if (item["item_category"] not in categories and item["item_category"] not in pockets
+                and item["item_category"] not in ammo
                 and not item["cfg_name"].startswith(ARTEFACTS)):
             continue
         stem = item["cfg_name"].rsplit("/", 1)[-1].removesuffix(".options")

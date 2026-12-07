@@ -669,7 +669,7 @@ try {
 
   // A player's weapons: its other list, what its games counted of each, most kills first.
   await navigate('/stats?player=Sheep&lang=en');
-  assert.deepEqual(await cells('.stats-tabs button'), ['Matches', 'Weapons', 'Skills']);
+  assert.deepEqual(await cells('.stats-tabs button'), ['Matches', 'Weapons', 'Equipment', 'Skills']);
   assert.equal(await text('.stats-tabs button[aria-pressed=true]'), 'Matches');
   await evaluate("[...document.querySelectorAll('.stats-tabs button')].find(b => b.textContent === 'Weapons').click()");
   await settled();
@@ -752,6 +752,40 @@ try {
   await evaluate("document.querySelector('.stats-skills .skill:not(.taken)').click()");
   assert.equal(await count('.stats-skills .skill.taken'), 9);
   assert.equal(await count('.stats-skills .skill-plan'), 0, 'no planner');
+  // The kits: what the game's "Information about the player" window shows (the preview's Sheep
+  // wears a gun with a scope and a camouflage, two rolled bonuses, armour and a booster), a kit at a
+  // time: the paper doll with its quick places, the kit's numbers under it, each item's card.
+  await navigate('/stats?id=1042&tab=equipment&lang=en');
+  const kits = answered['player/kits'].kits;
+  assert.equal(await count('.stats-kits .slot-filter button'), kits.length);
+  assert.equal(await text('.stats-kits .slot-filter button[aria-pressed=true]'), `«${kits[0].name}» · Level ${kits[0].level}`);
+  assert.deepEqual(await cells('.kit-totals dt'), kits[0].totals.map(row => row.label));
+  assert.deepEqual(await cells('.kit-totals dd'), kits[0].totals.map(row => row.value));
+  assert.equal(kits[0].totals.length, 3, 'regeneration, speed and weight');
+  const placed = (rows, places) => places.flatMap(place => rows.filter(row => row.place === place));
+  const weaponRows = placed(kits[0].weapons, ['wpn1', 'wpn2']);
+  const doll = placed(kits[0].armour, ['head', 'mask', 'back', 'body', 'arms', 'legs', 'feet']);
+  assert.equal(doll.length, kits[0].armour.length, 'every piece in a place of the doll');
+  // A weapon's ammunition is beside it, after its cell; a piece is in every slot it covers.
+  const carded = [...weaponRows.flatMap(row => [row.item, ...row.ammo.map(ammo => ammo.item)]), ...doll.map(row => row.item),
+    ...kits[0].pockets.filter(place => place.item).map(place => place.item), ...kits[0].ammo.map(row => row.item)];
+  assert.deepEqual(await cells('.kit-card > strong'), carded.map(item => item.custom_name ?? item.name));
+  const bonuses = carded.flatMap(item => item.bonuses);
+  assert.deepEqual(await cells('.kit-bonuses b'), bonuses.map(bonus => bonus.value));
+  assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.kit-bonuses li')].map(li => li.className))")), bonuses.map(bonus => `tone-${bonus.tone}`));
+  assert.ok(bonuses.some(bonus => bonus.tone === 'best') && bonuses.some(bonus => bonus.tone === 'gain'), 'gold and green');
+  assert.deepEqual(await cells('.kit-modules li > span:last-child'), carded.flatMap(item => item.modules.map(module => module.label + module.name)));
+  assert.equal(await count('.kit-cell:not(.kit-empty)'), carded.length, 'a cell an item, each with its card');
+  assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.kit-cell:not(.kit-empty)')].map(cell => (cell.className.match(/rarity-(\\S+)/) ?? [])[1] ?? null))")),
+    carded.map(item => item.rarity), 'each item its rarity');
+  assert.ok(carded.some(item => item.rarity === 'rank-2'), 'the gun with two rolled bonuses is of rank 2');
+  assert.equal(await count('.kit-doll .kit-empty'), 2 + 7 - weaponRows.length - doll.length + kits[0].pockets.filter(place => !place.item).length, 'empty slots drawn');
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-card')).display"), 'none', 'cards closed');
+  await evaluate("document.querySelector('.kit-cell[tabindex]').focus()");
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-cell[tabindex] > .kit-card')).display"), 'block', 'focus opens a card');
+  await screenshot('player-equipment');
+  await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[1].click()");
+  assert.equal(await text('.stats-kits .stats-empty'), 'Nothing in this kit.', 'an empty kit');
   // Yasen's games counted none.
   await navigate('/stats?player=Yasen&tab=weapons&lang=en');
   assert.equal(await text('.stats-weapons .stats-empty'), 'No weapons counted yet.');
@@ -887,7 +921,7 @@ try {
   await navigate('/stats?player=Sheep&lang=uk');
   assert.equal(await evaluate('document.documentElement.lang'), 'uk');
   assert.equal(await text('.stats-heading'), 'Улюблене спорядження');
-  assert.deepEqual(await cells('.stats-tabs button'), ['Матчі', 'Зброя', 'Навички']);
+  assert.deepEqual(await cells('.stats-tabs button'), ['Матчі', 'Зброя', 'Спорядження', 'Навички']);
   assert.notEqual(await panel('Артефакти'), null);
   assert.equal(await panel('Точність'), aim(answered.player.totals, 'uk'));
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.stats-favourites')).gridTemplateColumns.split(' ').length"), 1, 'the favourites stacked');

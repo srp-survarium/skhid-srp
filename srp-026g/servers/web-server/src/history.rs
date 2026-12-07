@@ -13,7 +13,7 @@
 use serde_json::{Value, json};
 use std::time::Instant;
 
-use session::SessionStore;
+use session::{LockExt, SessionStore};
 use session::v026g::persist::history::{
     Average, ClanKey, ClanLine, ClanRanking, Counters, Gear, ItemTotals, KitCounts, KitLine, MatchHistory, MatchInfo,
     MatchRanking, MatchSummary, MatchesPage, Named, Order, Outcome, PlayerLine, PlayerRanking,
@@ -24,7 +24,7 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps;
 
 use crate::icons::{self, IconSet};
-use crate::{ContentType, Game, Lang, Response, decode, launcher, modifiers, skills, wiki, words};
+use crate::{ContentType, Game, Lang, Response, decode, kits, launcher, modifiers, skills, wiki, words};
 
 /// Where the API is.
 pub(crate) const PREFIX: &str = "/api/history/";
@@ -132,6 +132,10 @@ fn page_text(lang: Lang) -> Value {
         ("accuracy", lang.t("Accuracy")),
         ("weapons", lang.t("Weapons")),
         ("skills", lang.t("Skills")),
+        ("equipment", lang.t("Equipment")),
+        // The lobby's own word.
+        ("ammo", modifiers::text(lang, "st_filter_ammo")),
+        ("emptyKit", lang.t("Nothing in this kit.")),
         ("weapon", lang.t("Weapon")),
         ("armour", lang.t("Armour")),
         ("kit", lang.t("Kit")),
@@ -364,6 +368,9 @@ enum Endpoint {
         account_id: u32,
         limit: usize,
     },
+    /// The kits as the game's "Information about the player" window shows
+    /// them ([`crate::kits`]).
+    PlayerKits(u32),
     PlayerWeapons {
         account_id: u32,
         by: WeaponRanking,
@@ -643,6 +650,7 @@ impl Endpoint {
                 account_id: query.required("id")?,
                 limit: query.limit(FAVOURITES)?,
             },
+            "player/kits" => Self::PlayerKits(query.required("id")?),
             "player/weapons" => Self::PlayerWeapons {
                 account_id: query.required("id")?,
                 by: match query.text("by") {
@@ -735,12 +743,17 @@ pub(crate) fn response(
     let answer = Endpoint::parse(path, query).and_then(|endpoint| {
         let history = game.accounts.history().ok_or(Refusal::NoHistory)?;
         let banned = |account_id: u32| store.account_ban(account_id).is_some();
+        let kits_of = |account_id: u32| {
+            let account = game.accounts.get(account_id)?;
+            Some(kits::kits(&account.locked(), lang))
+        };
         let rooms = game.pools.room_order();
         answer(
             &endpoint,
             history,
             game.replays.as_deref(),
             &banned,
+            &kits_of,
             rooms,
             lang,
             now,
@@ -756,11 +769,14 @@ pub(crate) fn response(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn answer(
     endpoint: &Endpoint,
     history: &MatchHistory,
     replays: Option<&Replays>,
     banned: &dyn Fn(u32) -> bool,
+    // A player's kits now ([`crate::kits`]); `None` for no such account.
+    kits_now: &dyn Fn(u32) -> Option<Value>,
     // The rooms' create window's maps in its order: the Maps board's.
     rooms: &[maps::MapId],
     lang: Lang,
@@ -829,6 +845,12 @@ fn answer(
                 "weapons": list(&favourites.weapons),
                 "armour": list(&favourites.armour),
             })
+        }
+        // Of a player the site shows (one with a public match), as the
+        // game shows anyone's.
+        Endpoint::PlayerKits(account_id) => {
+            history.player(*account_id)?.ok_or(Refusal::NotFound)?;
+            kits_now(*account_id).ok_or(Refusal::NotFound)?
         }
         Endpoint::PlayerWeapons {
             account_id,
