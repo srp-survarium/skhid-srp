@@ -20,11 +20,17 @@ them). The lamp is the same in every weather, and so is the probe (its
 place and box): where a weather's own split cannot be made, the lamp's light
 the day's split found in the probe of that name and place is taken out of
 the weather's, where some of each channel is left (London (v0.42)'s rain:
-a bake without the lamp in it leaves less than nothing; its evening's own
-split binds nothing). What is left need not be the room's colour: the rain's
-sky is as blue as the lamp, which is why its own split cannot be made, and
-the neighbours' floor (neighbour_light) keeps the room from going darker
-than the rooms beside it.
+a bake without the lamp in it leaves less than nothing). What is left need
+not be the room's colour: the rain's sky is as blue as the lamp, which is
+why its own split cannot be made, and the neighbours' floor
+(neighbour_light) keeps the room from going darker than the rooms beside it.
+
+A weather's bake is graded as a whole, the lamp's light in it too: London
+(v0.42)'s evening draws its tubes' light on the corridor walls as warm as
+the sunset, so its own split finds a few per cent of lamp in probes the
+tube lights as much as the day's. Where its own split finds less of the
+lamp than the day's did in the probe of that name and place, the day's
+share stands.
 """
 import math
 import struct
@@ -186,12 +192,12 @@ def neighbour_light(probe, others, light_of):
 
 
 def lamp_probes(probes, lamp_lights, cubemap, day=None):
-    """({lamp: [(probe, keeps)]}, {probe name: (position, the lamp's light in it)}): each diffuse
+    """({lamp: [(probe, keeps)]}, {probe name: (position, the lamp's light in it, its share)}): each diffuse
     probe that holds the light of one lamp alone and whose light is at least LAMP_SHARE that
     lamp's, with the share it keeps once the lamp is broken, and the lamp's light the split
-    found in it. `lamp_lights` is [(lamp, light object)], `cubemap(probe)` a probe's irradiance
-    file, `day` the day project's second result (for a weather's probes its own split cannot
-    tell apart)."""
+    found in it and its share. `lamp_lights` is [(lamp, light object)], `cubemap(probe)` a
+    probe's irradiance file, `day` the day project's second result (for a weather's probes its
+    own split cannot tell apart, or tells less of the lamp in)."""
     diffuse = [p for p in probes if p.get('affect_diffuse', 1)]
     light_of = {id(p): irradiance(cubemap(p)) for p in diffuse}
     free = [p for p in diffuse if not any(holds(p, light['position']) for _, light in lamp_lights)]
@@ -209,11 +215,20 @@ def lamp_probes(probes, lamp_lights, cubemap, day=None):
         light = light_of[id(probe)]
         result = split(light, colour, room)
         if result is not None:
-            lamp_light[probe['full_name']] = (probe['position'], [result[0] * luminance(light) * c for c in colour])
-        elif day and day.get(probe['full_name'], (None,))[0] == probe['position']:
-            left = [a - b for a, b in zip(light, day[probe['full_name']][1])]
-            if min(left) > 0:
-                result = 1 - luminance(left) / luminance(light), min(1.0, max(KEEPS_FLOOR, luminance(left) / luminance(light)))
+            lamp_light[probe['full_name']] = (probe['position'], [result[0] * luminance(light) * c for c in colour],
+                                              result[0])
+        dayside = day.get(probe['full_name']) if day else None
+        if dayside and dayside[0] == probe['position']:
+            if result is None:
+                left = [a - b for a, b in zip(light, dayside[1])]
+                if min(left) > 0:
+                    result = (1 - luminance(left) / luminance(light),
+                              min(1.0, max(KEEPS_FLOOR, luminance(left) / luminance(light))))
+            elif result[0] < dayside[2]:
+                # The weather's bake is graded as a whole (the evening's warm,
+                # the tube in it too): its own split sees less of the lamp than
+                # the day's, which then stands.
+                result = dayside[2], min(1.0, max(KEEPS_FLOOR, 1 - dayside[2]))
         if result is not None and result[0] >= LAMP_SHARE:
             found.setdefault(lamp, []).append((probe, result[1]))
     # A dimmed probe is never darker than the probes around it its lamp

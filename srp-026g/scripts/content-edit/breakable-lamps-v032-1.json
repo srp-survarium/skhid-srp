@@ -5098,7 +5098,7 @@
                 "y": 11.097000122070312,
                 "z": -58.06100082397461,
                 "name": "environment_and_lights/probes/hall_2_floor(11)",
-                "keeps": 0.472
+                "keeps": 0.43
               }
             }
           },
@@ -5188,7 +5188,7 @@
                 "y": 15.609000205993652,
                 "z": -0.20900000631809235,
                 "name": "environment_and_lights/probes/gerkin(4)",
-                "keeps": 0.375
+                "keeps": 0.348
               }
             }
           },
@@ -5299,7 +5299,7 @@
                 "y": 15.913000106811523,
                 "z": -15.085000038146973,
                 "name": "environment_and_lights/probes/gerkin(5)",
-                "keeps": 0.541
+                "keeps": 0.483
               }
             }
           },
@@ -5802,7 +5802,7 @@
                 "y": 11.097000122070312,
                 "z": -58.06100082397461,
                 "name": "environment_and_lights/probes/hall_2_floor(11)",
-                "keeps": 0.472
+                "keeps": 0.43
               }
             }
           },
@@ -5892,7 +5892,7 @@
                 "y": 15.609000205993652,
                 "z": -0.20900000631809235,
                 "name": "environment_and_lights/probes/gerkin(4)",
-                "keeps": 0.375
+                "keeps": 0.348
               }
             }
           },
@@ -6003,7 +6003,7 @@
                 "y": 15.913000106811523,
                 "z": -15.085000038146973,
                 "name": "environment_and_lights/probes/gerkin(5)",
-                "keeps": 0.541
+                "keeps": 0.483
               }
             }
           },
@@ -6445,7 +6445,7 @@
                 "y": 11.097000122070312,
                 "z": -58.06100082397461,
                 "name": "environment_and_lights/probes/hall_2_floor(11)",
-                "keeps": 0.472
+                "keeps": 0.43
               }
             }
           },
@@ -6535,7 +6535,7 @@
                 "y": 15.609000205993652,
                 "z": -0.20900000631809235,
                 "name": "environment_and_lights/probes/gerkin(4)",
-                "keeps": 0.375
+                "keeps": 0.348
               }
             }
           },
@@ -6646,7 +6646,7 @@
                 "y": 15.913000106811523,
                 "z": -15.085000038146973,
                 "name": "environment_and_lights/probes/gerkin(5)",
-                "keeps": 0.541
+                "keeps": 0.483
               }
             }
           },
