@@ -321,7 +321,7 @@ pub fn fetch_whole(
             ticks: win::ticks(),
             done: have,
         });
-        let (result, received) = match get(session, site, &mut mirrors, addresses, path, have, size, label)? {
+        let (result, received) = match get(session, site, &mut mirrors, addresses, path, have, wanted)? {
             Tried::Moved => continue,
             Tried::Answered(result, received) => (result, received),
         };
@@ -424,9 +424,9 @@ fn get(
     addresses: &[Address],
     path: &str,
     from: u64,
-    size: u64,
-    label: &str,
+    wanted: &Wanted,
 ) -> Result<Tried, Option<String>> {
+    let (size, label) = (wanted.size, wanted.label);
     let at = mirrors.at();
     let address = &addresses[at];
     let file = win::File::download(path, from)

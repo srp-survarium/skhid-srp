@@ -1346,6 +1346,29 @@ mod tests {
     }
 
     #[test]
+    fn the_patches_a_base_replaced_go_from_the_lowest_number_up() {
+        // Whatever order the folder gives them in: what is left over the
+        // base at any moment is the end of their row.
+        let list = list(&[(89, b"over the base")]);
+        let (files, mut look) = folder(&[
+            ("resources.db.patch_88", b"x"),
+            ("resources.db.patch_9", b"x"),
+            ("resources.db.patch_89", b"over the base"),
+            ("resources.db.patch_100", b"x"),
+            ("resources.db.patch_12", b"x"),
+        ]);
+        assert_eq!(
+            todo(&list, &files, &[], &mut look).delete,
+            names(&[
+                "resources.db.patch_9",
+                "resources.db.patch_12",
+                "resources.db.patch_88",
+                "resources.db.patch_100",
+            ])
+        );
+    }
+
+    #[test]
     fn what_the_list_has_not_is_deleted() {
         let list = list(&[(14, b"fourteen")]);
         let (files, mut look) = folder(&[
@@ -1366,17 +1389,17 @@ mod tests {
         assert_eq!(
             todo.delete,
             names(&[
-                "resources.db.patch_15",
                 "resources.db.patch_014",
                 "resources.db.patch_0",
                 "Resources.db.Patch_300",
                 "resources.db.patch_14.skhid-part",
+                "resources.db.patch_15",
             ])
         );
         assert_eq!(todo.fetch, []);
         assert_eq!(
             check(&list, &files, &mut look),
-            Err(Problem::Extra("resources.db.patch_15".into()))
+            Err(Problem::Extra("resources.db.patch_014".into()))
         );
         // An empty list: every patch goes.
         let (files, mut look) = folder(&[("resources.db.patch_14", b"fourteen")]);

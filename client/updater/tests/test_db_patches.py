@@ -1313,10 +1313,16 @@ def archive(files):
     return head + b"".join(files[name] for name in names)
 
 
-class BaseTest(PatchTest):
+class BaseTest(WineTest):
     """The base step (exe/src/base.rs): a game of the release before, whose
     resources.db is the game's own with patches 12 and 14 over it, and a
     release that names the base of revision 14 and lists patch 15 over it."""
+
+    make_patches = PatchTest.make_patches
+    patch_name = PatchTest.patch_name
+    patch_files = PatchTest.patch_files
+    assert_patches = PatchTest.assert_patches
+    status = PatchTest.status
 
     def setUp(self):
         super().setUp()
@@ -1470,7 +1476,7 @@ class BaseTest(PatchTest):
         self.assert_patches(self.old)
 
 
-class RealBaseTest(PatchTest):
+class RealBaseTest(WineTest):
     """The base step at full size, when the files are named:
 
         SKHID_TEST_BASE=<the folder release/build-base made> \\
@@ -1485,6 +1491,8 @@ class RealBaseTest(PatchTest):
     the updater must make the base the release recorded, byte for byte,
     of those files. It needs the base's size free; its log's times are the
     step's on this disk."""
+
+    patch_files = PatchTest.patch_files
 
     def test_the_updater_makes_the_base_the_release_recorded_of_a_players_files(self):
         folder = os.environ.get("SKHID_TEST_BASE")
