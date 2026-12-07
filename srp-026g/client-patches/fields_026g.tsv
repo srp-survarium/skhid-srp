@@ -2409,3 +2409,20 @@ survarium::server_object_slot	config	0x0	u32	the entry's first word: its config 
 survarium::server_object_slot	object	0x18	u32	the object's address (on_inserted calls its vtable slot 0)
 survarium::server_object_slot	size	0x20	size	an entry
 survarium::match_step_frame	pvp_match	0x4	ptr<survarium::pvp_match>	the match, pvp_match_core's argument by ESP at the entry of its project step 0x2D5860 and of its unload 0x2D57F0
+survarium::preview_selector_state	selector	0x18	ptr<survarium::locomotion_selector>	its selector, whose player's animation player (+750h) it subscribes to (initialize 0x296B55..0x296B6B)
+survarium::preview_selector_state	clips	0x30	ptr<survarium::preview_clip_entry>	the weapon's preview clips, one managed pointer each, indexed by the pick (selected_animations 0x296D1E)
+survarium::preview_selector_state	count	0x34	u32	their count, the pick's bound (0x296D10)
+survarium::locomotion_selector	preview_player	0x44	ptr<survarium::player>	the player whose animation player (+750h) the preview state subscribes to (0x296B61)
+survarium::preview_clip_entry	clip	0x0	ptr<vostok::resources::managed_resource>	the managed clip (acquired at 0x296D40)
+survarium::preview_clip_entry	size	0x4	size	one pointer
+vostok::animation::animation_state	interval	0x5C	u32	the interval its node plays (the node's intervals indexed by it at 0x39EE24..0x39EE36)
+vostok::animation::animation_state	seconds	0x64	f32	the time into that interval (saved at 0x396439)
+vostok::animation::animation_state	weight	0x68	f32	its blend weight (saved at 0x396468)
+vostok::animation::animation_node	intervals	0x18	ptr<vostok::animation::animation_interval>	its intervals (0x39EE2D; resolve_links walks +48h of them, 14h apart, 0x3958D0)
+vostok::animation::animation_interval	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it plays, a managed resource (0x39EE49)
+vostok::animation::animation_interval	length	0x10	f32	its length in seconds (0x342D64)
+vostok::animation::animation_interval	size	0x14	size	one interval (0x39EE36)
+vostok::animation::lexeme_parameters	intervals	0x1C	ptr<vostok::animation::animation_interval>	the picked clip's intervals, made by animation_lexeme_init (0x2969A0) in the lexeme's buffer
+vostok::animation::lexeme_parameters	count	0x34	u32	their count (0x296A07)
+vostok::animation::lexeme_parameters	start_interval	0x3C	u32	the interval the lexeme starts in (binary_tree_animation_node 0x394CC9)
+vostok::animation::lexeme_parameters	start_seconds	0x40	f32	the time into it it starts at (0x394CCF)

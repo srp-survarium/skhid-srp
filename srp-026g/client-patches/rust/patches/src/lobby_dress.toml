@@ -31,6 +31,7 @@ handler = "on_ready"
 [[hook]]
 site = "lobby_dress.frame"
 handler = "on_frame"
+order = 1
 
 # the engine's timed wait: the resources' two threads' turns are short while the character waits
 # for a cook

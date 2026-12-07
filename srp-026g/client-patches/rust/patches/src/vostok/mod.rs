@@ -270,3 +270,4 @@ pub(crate) mod startup_arenas;
 pub mod item_roll;
 pub mod lobby_inventory;
 pub mod lobby_dress;
+pub mod lobby_idle;

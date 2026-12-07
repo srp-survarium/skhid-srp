@@ -4063,3 +4063,7 @@ va	status	ref_021d	name
 0x00283bb0	inferred-high		survarium::lobby_camera::input_priority
 0x00283d10	inferred-high		survarium::lobby_camera::on_mouse_key_action
 0x003cf7f0	inferred-high		vostok::render::res_render_output::present
+0x00296b30	inferred-high		survarium::player_logic_preview_state::initialize
+0x00296bf0	inferred-high		survarium::player_logic_preview_state::on_animation_interval_end
+0x00296c20	inferred-high		survarium::player_logic_preview_state::random_clip_index [descriptive]
+0x00296d00	inferred-high		survarium::player_logic_preview_state::selected_animations
