@@ -2075,6 +2075,8 @@ pub(crate) fn real_bot_cost() {
                     let staminas = game.staminas_at(world_tick).unwrap_or_default();
                     let mut handling = thread_cpu();
                     bots.received_damage(game.received_at(world_tick));
+                    // [accuracy] The world's counts, as the stand-in resolved its shots so far.
+                    bots.accuracy_world(&game.accuracy_counts);
                     for (place, hurt) in hurts.into_iter().enumerate() {
                         bots.hurt(place, hurt);
                         bots.hit_kind(place, world_tick);
@@ -2535,6 +2537,8 @@ pub(crate) fn real_bot_cost() {
             // ping band (the match-end line; the code before the refresh has none of them).
             eprintln!("  sight polls: {}", bots.poll_report());
             eprintln!("  pockets: {}", bots.pocket_report());
+            // [accuracy] The match-end record (into the trace with `SRP_BENCH_TRACE`) and line, as the server logs it.
+            eprintln!("  {}", bots.accuracy_end(clock));
             // A294: the match-end drift table, as the server logs it.
             for line in bots.drift_report() {
                 eprintln!("  {line}");

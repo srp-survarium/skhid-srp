@@ -3778,6 +3778,10 @@ pub struct Reflex {
     /// for the trace ([`Self::take_fired_notes`]).
     fired_burst: Option<FiredBurst>,
     fired_notes: Vec<serde_json::Value>,
+    /// [accuracy] The target of its last trigger press (by any path), and the rounds its shots fired at each target since
+    /// [`Self::take_rounds_at`]: counts only, nothing decides by them (`accuracy.rs`).
+    fire_target: Option<Place>,
+    rounds_at: super::accuracy::RoundsAt,
     /// [A241] Whether the client sways its aimed automatic shots, as its host says ([`Self::set_client_sway`]).
     client_sway: super::recoil::ClientSway,
     /// The aim's last fresh look found its target behind smoke; the aim sprays at the last point seen now (each
@@ -4459,6 +4463,7 @@ impl Reflex {
         if let Some(open) = &mut self.burst_open {
             open.last = Some(now);
         }
+        self.fire_target = Some(target);
         if !self.tracing {
             return;
         }
@@ -4487,6 +4492,11 @@ impl Reflex {
     /// [TR2] The records of the fired bursts that ended since the last call (with `tracing`).
     pub fn take_fired_notes(&mut self) -> Vec<serde_json::Value> {
         std::mem::take(&mut self.fired_notes)
+    }
+
+    /// [accuracy] The rounds its shots fired at each target since the last call.
+    pub fn take_rounds_at(&mut self) -> super::accuracy::RoundsAt {
+        std::mem::take(&mut self.rounds_at)
     }
 
     /// [measure] [range-fire] The open burst ends: its realised length into the stats.
@@ -5482,6 +5492,10 @@ impl Reflex {
         // [TR2] Its rounds into the fired burst; the burst ends with the trigger up a tick past its last press.
         if let Some(f) = self.fired_burst.as_mut() {
             f.rounds += u32::from(shots);
+        }
+        // [accuracy] And to its last press's target.
+        if let Some(target) = self.fire_target.filter(|_| shots > 0) {
+            self.rounds_at.add(target, u32::from(shots));
         }
         if keys & key::FIRE == 0 && self.fired_burst.is_some_and(|f| now > f.last + 50) {
             self.close_fired();

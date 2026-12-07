@@ -907,6 +907,19 @@ impl Game {
                 .map(|player| (sum(&player.events[event::BULLET_FIRE]), sum(&player.events[event::BULLET_HIT])))
                 .collect();
             walkers.bots.shot_counts(&counts);
+            // [accuracy] The bots' bullets and hits: the same events, patch 165's per-weapon counts and the damage by
+            // inflictor.
+            let weapons = statistics.weapons.as_ref();
+            let accuracy: Vec<crate::v026g::bots::accuracy::PlaceCounts> = statistics
+                .players
+                .iter()
+                .enumerate()
+                .map(|(place, player)| {
+                    let weapons = weapons.and_then(|w| w.get(place)).map(Vec::as_slice);
+                    crate::v026g::bots::accuracy::PlaceCounts::of(player, weapons)
+                })
+                .collect();
+            walkers.bots.accuracy_world(&accuracy);
         }
         // [Gap 14] Each place's received damage from enemies (statistics `received_damage`, over its kits and inflictors).
         if decoded.statistics.is_none() {
