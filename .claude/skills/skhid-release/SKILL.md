@@ -451,11 +451,19 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
   that one map). What the sample buys: a stored result whose key misses
   one of its job's inputs is found only by running the job again
   (`VERIFY FAILED at site ...` stops the map); with `use` such a result
-  ships as it is. The keys are proven complete by the tests and by the
-  identity runs (a memo build equal to the full build, byte for byte, on
-  the maps run), not again on every map of every release. Choose `use` when
-  the memo's keys have not changed since such a proof and time matters;
-  keep `verify=0.02` after a change to the memo or its sites.
+  ships as it is. The sample is not a fresh draw: it is the jobs whose key
+  `% 1,000,000` falls under the share (`Memo::run`), the same jobs every
+  build of the same keys, so builds that repeat it do not widen it. What
+  the identity runs prove (a memo build equal to the full build, byte for
+  byte, on the maps run) is limited to what changed between the build that
+  filled the memo and the build through it: the fastest walk cap in those
+  runs. That a key holds everything else a job reads (a prop moved, a floor
+  or a link edited) rests on the design: each job's window in its key and
+  every query of its world out of the window marked as escaped (run by
+  every build); the tests check it on small worlds. Choose `use` when the
+  memo's keys have not changed since such a proof, the release changes
+  nothing else the jobs read, and time matters; keep `verify=0.02` after a
+  change to the memo or its sites, or to the maps.
 - **Verify:** the read-back of every built file by a second store stays (step
   3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
   that misses an input): build again with `SRP_GRID_MEMO=off` and report it.
