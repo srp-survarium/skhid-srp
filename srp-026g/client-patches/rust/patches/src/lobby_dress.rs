@@ -500,7 +500,7 @@ impl Stage {
             let ahead = with(target, near);
             let want = drawn(&ahead);
             if want.hands != shown.hands {
-                (self.players_quiet(making_player) && self.kept_player(&want).is_none() && self.player_room().is_some())
+                (self.players_quiet(making_player) && self.kept_player(&want).is_none() && self.player_room(&want.hands).is_some())
                     .then_some(Action::CookPlayerAhead { target: ahead, near: Some(*near) })
             } else {
                 (skin_room && want.look != shown.look && self.may_try(&want.look) && self.kept_look(&want.look).is_none())
@@ -546,7 +546,7 @@ impl Stage {
             return None;
         }
         let is_kit = self.kits.iter().flatten().any(|kit| drawn(kit) == made_drawn);
-        let room = if is_kit { self.kit_room() } else { self.player_room() };
+        let room = if is_kit { self.kit_room() } else { self.player_room(&made_drawn.hands) };
         let asked = self.target.is_some_and(|target| drawn(&target).hands == made_drawn.hands);
         let place = room.or_else(|| asked.then_some(0))?;
         Some(Action::KeepPlayer { place, made: *made })
@@ -571,12 +571,30 @@ impl Stage {
         })
     }
 
-    /// The place a player made ahead takes: a free one, else one whose weapon the player is no
-    /// longer near and that draws no kit of the account.
-    fn player_room(&self) -> Option<usize> {
-        let near = |hands: &Hands| self.near.iter().flatten().any(|near| usize::from(near.place) == ARMOUR && hands.0 == Some(near.worn.looks));
+    /// How near the pointer the weapon `hands` holds is: its place in the list of the pieces near
+    /// (None: not near).
+    fn rank(&self, hands: &Hands) -> Option<usize> {
+        self.near.iter().flatten().position(|near| usize::from(near.place) == ARMOUR && hands.0 == Some(near.worn.looks))
+    }
+
+    /// The place the player of the weapon `hands` takes: a free one, else, of those that draw no
+    /// kit of the account, the one whose weapon is farthest from the pointer (no longer near
+    /// first) when it is farther than `hands`'s. So the players kept are those of the weapons
+    /// nearest the pointer, whatever the length of the list.
+    fn player_room(&self, hands: &Hands) -> Option<usize> {
         let kit = |kept: &Drawn| self.kits.iter().flatten().any(|kit| drawn(kit) == *kept);
-        self.players.iter().position(|kept| kept.is_none_or(|kept| !near(&kept.hands) && !kit(&kept)))
+        let far = |rank: Option<usize>| rank.unwrap_or(usize::MAX);
+        let mine = far(self.rank(hands));
+        let free = self.players.iter().position(Option::is_none);
+        free.or_else(|| {
+            let places = self.players.iter().enumerate().filter_map(|(place, kept)| kept.map(|kept| (place, kept)));
+            places
+                .filter(|(_, kept)| !kit(kept))
+                .map(|(place, kept)| (place, far(self.rank(&kept.hands))))
+                .filter(|&(_, rank)| rank > mine)
+                .max_by_key(|&(_, rank)| rank)
+                .map(|(place, _)| place)
+        })
     }
 
     /// The open window, or a new one.
@@ -2228,7 +2246,7 @@ mod tests {
             near_all.push((FIRST, 800 + 10 * n));
         }
         let (stage, _) = run(Stage { players, ..showing(&a) }, &[near(&near_all)]);
-        assert_eq!(stage.player_room(), None, "every place holds a weapon near");
+        assert_eq!(stage.player_room(&drawn(&gun).hands), None, "every place holds a weapon near");
         let (_, actions) = run(stage, &[
             Event::PlayerAheadAsked { made: gun, near: None },
             Event::View { view: view(&gun), target: Some(gun) },
@@ -2246,6 +2264,27 @@ mod tests {
         assert_eq!(run(stage, &[Event::Frame(making)]).1, [], "not while the game makes the character's player (a click's)");
         let (_, actions) = run(stage, &[Event::PlayerAheadAsked { made: gun, near: Some(the_near(&stage, 0)) }, Event::Frame(QUIET)]);
         assert_eq!(actions, [], "one player ahead at a time");
+    }
+
+    #[test]
+    fn the_players_kept_are_those_of_the_weapons_nearest_the_pointer() {
+        let a = kit(&[(HELMET, 100), (FIRST, 700)]);
+        let weapon = |n: u32| (FIRST, 800 + 10 * n);
+        let mut players = [None; PLAYERS];
+        for (n, room) in players.iter_mut().enumerate() {
+            *room = Some(drawn(&kit(&[(HELMET, 100), weapon(n as u32)])));
+        }
+        // a list of 30 weapons, the first 20 kept: the 21st has no place
+        let list: Vec<_> = (0..30).map(weapon).collect();
+        let (stage, actions) = run(Stage { players, ..showing(&a) }, &[near(&list), Event::Frame(QUIET)]);
+        assert_eq!(actions, []);
+        // the pointer on the 26th: it is the nearest now, and takes the place of the farthest kept
+        let mut pointed = vec![weapon(25)];
+        pointed.extend(list.iter().copied().filter(|&w| w != weapon(25)));
+        let (stage, actions) = run(stage, &[near(&pointed), Event::Frame(QUIET)]);
+        let gun = kit(&[(HELMET, 100), weapon(25)]);
+        assert_eq!(actions, [Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 0)) }]);
+        assert_eq!(stage.player_room(&drawn(&gun).hands), Some(19), "the 20th weapon of the list, now the farthest kept");
     }
 
     #[test]
