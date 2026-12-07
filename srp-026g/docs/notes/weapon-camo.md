@@ -162,7 +162,9 @@ generic ones are shown)".
     since 0.69d0's own TOZ model draws the plain gun's material and differs only under the leather.
   - The table records are the same (checked record by record); weapon-modules@29 (over @24) changes
     only those bodies' files (@25 to @28 were builds of it, @27 with the VSS's tape out and the TOZ's
-    leather painted on; none released). The AK-74N "'82"'s body is the
+    leather painted on; none released). @30 drops the 16 render surfaces @27 to @29 kept of the
+    bodies they re-laid, which those bodies' settings no longer list (`vostok-port pack patch`
+    refuses one: release/build-content 88 stopped there); pack_over.py now drops them itself. The AK-74N "'82"'s body is the
     retired premium AK-74N's too, which no account draws (an owned copy becomes the plain item), so
     its `plain` is laid on the sidecar's gun (paints-069d.json's `plain`, make_pack.sh).
 - **The bone fix.** Up to weapon-modules@21 every Vityaz body, the plain one too, hung its magazine
