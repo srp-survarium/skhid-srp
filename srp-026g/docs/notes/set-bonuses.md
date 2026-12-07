@@ -31,7 +31,7 @@ The sets with a bonus:
 | Zubr UM-4 | helmet, vest, pants, gloves, boots | weight limit +3 kg (1124), slow from bullets -10 % (1362) |
 | Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
-| Pilgrim | helmet, vest, container, pants, gloves, boots | energy costs -8 % (1163), artifact recharge time -20 % (1310) |
+| Pilgrim | helmet, vest, container, pants, gloves, boots | artifact container +1 (1040, `artefact_slots_modifier`) |
 | Heavy armour | helmet, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
 | Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
 
@@ -50,13 +50,14 @@ kind.
 - **A bonus is modifications**, the rows items roll or come with (`modifications.tsv`): their text,
   icon and value are the game's own. Each must be a plain add to one of the game's 68 player
   modifiers or to one of srp's own (`srp-modifiers.md`: crouch, backpedal, blast, quiet steps, ...).
-  Refused: a modifier that opens a slot, a pocket or an ammo bag (a kit that takes a piece off
-  would drop what they hold), one that holds a skill tree's packed ranks (40, 43, 45, 47), modifier
+  Refused: a modifier that opens a pocket, an ammo bag or a weapon slot (a kit that takes a piece
+  off would drop what they hold), one that holds a skill tree's packed ranks (40, 43, 45, 47), modifier
   37 (it carries srp's own, below), armour (per item, not in the block), and of srp's own more than
   two lines or a value that is no whole number of half percents from -64 % to +63.5 % (the
   Force Protein's knockback 15, the Artifact-master's mark 1, the Pilgrim container's restoration
   0.0008). Pocket depth is allowed (the owner, 2026-12-07, for the Heavy armour): see "Pocket
-  depth" below.
+  depth" below; an artifact container too (the owner, 2026-12-07, for the Pilgrim: "just give +1
+  container"): see "Artifact container" below.
 - **Size**: a set gets back at most what its bare gloves and boots lack: two lines, each no
   stronger than one roll, of another kind than the rival piece's built-in bonus.
 - srp refuses a table that breaks a rule, naming the row (`ArmourSets::resolve`, run by
@@ -107,6 +108,19 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
   another player's kit by patch 308), and the block it reads is the one the server sends, with the
   set's unit in it; between a move and the server's answer the exe trims by the old block, and the
   server keeps the kit to its own layout (`one-pocket-a-type.md`).
+- **Artifact container** (1040, `artefact_slots_modifier`, modifier 14, the Pilgrim's): the block
+  carries it (`kit_block`, every path above), and the game counts a kit's containers of the block's
+  float plus each worn item's, `apply_kit_parameter` of modifier 14: the lobby's `artifact_slots`
+  (patch 199, `PaperDollBase.handleQuickSlots`, `ProfileSlot.artifactCount`), another player's kit
+  (`fill_victory_screen_player`), the match's `inventory::setup_from_profile` (0x2FD1C3: from the
+  first quick slot with no object, at most to slot 18), the site's doll (`kits.rs`, the body's
+  block) and the bots' (`live_grenades.rs`). So it is one container more in the first place the
+  held pockets leave, as one a worn item gives, and none when the six places are taken
+  (`quick-slots.md`). A piece taken off: the block has none, as when the Pilgrim's own container
+  piece (`edge_back_6`, built-in 1040) or a tank with Tank Container comes off. Nothing goes
+  back: a kit holds nothing in a container outside a match (an artefact is found in one; srp never
+  puts a lobby item in a container, `artefact-skills.md`), the server's layout has no containers
+  (`KitLayout` counts pockets), and in a match a kit's block is fixed by the static info.
 - **Dealt kits** (Roulette, Pistols, Arms Race): the block is the kit's skills and the bonus of the
   set it is dealt whole, never the set the lobby's kit wore (`loadouts::match_kit_skills` takes it
   out before the deal; until 2026-12-07 a dealt kit kept the lobby set's bonus).
@@ -117,7 +131,8 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
 
 ## Checked before the first table (2026-12-07)
 
-- **Pilgrim's artifact recharge time -20 %** (modifier 38: the active's end starts the cooldown at
+- **Pilgrim's artifact recharge time -20 %** (replaced 2026-12-07 by a container, the owner: "recharge
+  -20 % is very strong, energy costs useless") (modifier 38: the active's end starts the cooldown at
   `cooldown_sec` x max(0, 1 + S38), 0x313530). Nothing else changes modifier 38 today: the
   Artifact-master gave -20 % until 2026-11-29 and gives artifact wear and collection time since
   (`artefacts.md`); no artifact skill has it (Quick Hands is collection time, Knowledge of

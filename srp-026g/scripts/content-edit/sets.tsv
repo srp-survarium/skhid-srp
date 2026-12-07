@@ -12,9 +12,11 @@
 #                     a plain add to one of the game's 68 player modifiers or to one of srp's own
 #                     (parameters/srp_*: two at most, each a whole number of half percents from -64 % to
 #                     +63.5 %; the kit's block carries them in modifier 37 for exe patch 229). Not one
-#                     that opens a slot, a pocket or an ammo bag (a kit that takes a piece off would drop
-#                     what they hold); pocket depth is one (a piece taken off brings a pocket down to its
-#                     units, as a backpack taken off does). Not armour
+#                     that opens a pocket, an ammo bag or a weapon slot (a kit that takes a piece off
+#                     would drop what they hold); pocket depth is one (a piece taken off brings a pocket
+#                     down to its units, as a backpack taken off does), an artifact container is one (a
+#                     kit holds nothing in one outside a match: a piece taken off takes it as a
+#                     container's own piece does). Not armour
 # srp refuses a table that breaks any of this, naming the row.
 key	value
 animal_skin/name	st_srp_set_animal_skin
@@ -269,8 +271,7 @@ pilgrim/pieces[2]	edge_back_6
 pilgrim/pieces[3]	edge_legs_6
 pilgrim/pieces[4]	edge_gloves_6
 pilgrim/pieces[5]	edge_boots_6
-pilgrim/bonus[0]	1163
-pilgrim/bonus[1]	1310
+pilgrim/bonus[0]	1040
 zubr_um4/name	st_srp_set_zubr_um4
 zubr_um4/pieces[0]	ren_helmet_6
 zubr_um4/pieces[1]	ren_torso_6
