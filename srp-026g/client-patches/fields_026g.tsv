@@ -2439,3 +2439,18 @@ vostok::animation::lexeme_parameters	intervals	0x1C	ptr<vostok::animation::anima
 vostok::animation::lexeme_parameters	count	0x34	u32	their count (0x296A07)
 vostok::animation::lexeme_parameters	start_interval	0x3C	u32	the interval the lexeme starts in (binary_tree_animation_node 0x394CC9)
 vostok::animation::lexeme_parameters	start_seconds	0x40	f32	the time into it it starts at (0x394CCF)
+survarium::player_variant	vtable	0x0	u32	its vtable, 0xA09F90 (lobby_character::setup_profile's player request's user data, made by 0x2850E0 at 0x284C45)
+survarium::player_variant	profile	0x8	ptr<survarium::player_profile>	the profile the player is made of (setup_profile: the character's copy after the shown one, 0x284C23; the player's creation data +9Ch)
+survarium::player_variant	menu	0x10	ptr<survarium::lobby_menu>	the character's menu, its +D2BCh (0x284BDF)
+survarium::player_variant	context	0x14	u32	the character's +D2C0h, as setup_profile passes it (0x284BE5; the character's constructor's argument, 0x284790)
+survarium::player_variant	dictionary	0x18	ptr<survarium::items_dictionary>	the game's items dictionary, [[character+D2BCh]+9Ch]+53A4h (0x284C11..0x284C39)
+survarium::player_variant	kit	0x1C	u8	the kit's index (0x284C0D)
+survarium::player_variant	part_records	0x1D	u8	1: the skin cook writes each part's record index into the profile's +4608h (0x284C34)
+survarium::player_variant	this	0x28	ptr<survarium::player_variant>	the variant's own address (0x285124): the query copies the user data by it
+survarium::player_variant	type_id	0x2C	u32	its type's variant id, 0x205BA0 (0x2850F9)
+survarium::player_variant	size	0x30	size	30h bytes, as the skin request's
+survarium::lobby_character	context	0xD2C0	u32	its constructor's argument (0x284790), given to every player request (setup_profile 0x284BE5); its +38h virtual is called at the destructor (0x28491D)
+survarium::image	player_request	0xA09F48	u32	the request setup_profile asks a lobby player with (class 54h, 0x284CA2): its result's +12Ch is the player (on_player_ready 0x284FB5)
+survarium::image	player_variant_vtable	0xA09F90	u32	the player request's user data vtable (0x285127)
+survarium::player_profile	local	0x45F0	u8	not 0: the local player's profile; setup_profile writes 0 on the copy it asks a lobby player with (0x284BF5), player creation reads it into its creation data (0x2D6A14)
+survarium::player_profile	lobby_flag	0x45F1	u8	1 on the copy setup_profile asks a lobby player with (0x284BFC); copied with the profile (0x284E70)

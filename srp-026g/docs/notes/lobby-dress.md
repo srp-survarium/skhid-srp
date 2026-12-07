@@ -208,8 +208,7 @@ same run took 0.1 s after their skin). The timing now says each cook's query tra
 player's skin to the player (as it did from the combined model to the skin), and "the player
 made" counts from that player's own asking (a click in between made it say 0.0 ms). The click
 that waits for a player ahead of another weapon is patch 300's own (below, "Weapons and kits made
-ahead"): a player ahead through a query of its own, beside the character's, would not hold a
-click back; not built.
+ahead"): a player ahead now has a query of its own, beside the character's, and holds no click back.
 
 Before (the commit before this one, #3289's patch 300, the same bench under a heavier load):
 the torso with another ammunition bag was "not the lobby's own character" at the click; a whole
@@ -399,8 +398,26 @@ faster?" (a weapon put on built a whole player at the click; a kit switch with a
 
 - **A weapon near.** `srp_near_items` names the first weapons of the list too (slot 7). While the
   game makes no player, the frame asks for the player of "the kit shown with that weapon in the
-  hands", the game's setup_profile with a profile of ours, one at a time. Made, it is kept
-  unspawned on a profile of its own and on_player_ready leaves by `dropped`.
+  hands", one at a time, by **a query of its own** (below). Made, it is kept unspawned on the
+  profile it was made of.
+- **A query of its own.** The player ahead is the request setup_profile makes (class 54h,
+  `default.player`, 0x284BDF..0x284CB7: its user data 30h bytes, vtable 0xA09F90, type id 0x205BA0,
+  the profile, the menu, the character's +D2C0h, the items dictionary, the kit and 1 for the part
+  records), with a profile of ours (`build`, alive until the player goes: the cooks read it on the
+  resource threads, extract_creation_data 0x2058A0 into creation data +9Ch, 0x2025C5, 0x2026CB,
+  0x20284C) and a callback of ours instead of on_player_ready. The callback takes one reference of
+  the player; the next frame keeps it or lets it go (then its last reference is ours: the query's
+  result is gone). Until 2026-12-07 a player ahead was the game's setup_profile on the character's
+  one query, and a click for other hands waited behind it: in the owner's log of that day the
+  click's player was asked for 5109 ms after the click, behind a player ahead made in 6.79 s. Now
+  the character's query is free for the click at once; the player ahead goes on beside it and is
+  kept. A click for the hands the player ahead draws waits for that one and shows it (no second
+  cook of the same weapon). A query of a lobby that let its players go (a match's connect, the
+  unload) ends alone: its player is let go at the next frame or the unload.
+- **Nearest the pointer.** 20 places: a weapon's player takes a free one, else that of the kept
+  weapon farthest from the pointer (in the list told), when it is farther than this one's. Before,
+  a place was taken only from a weapon no longer near, so in a list of more than about 18 weapons
+  one pointed at past them was never made ahead.
 - **The account's other kits.** setup_profile for the account's kit reads all its kits. Each kit
   that is not the one shown is made ahead after the piece nearest the pointer and before the rest
   of the list: a kit with another weapon as a player (it may take the place of a list weapon, not
@@ -409,6 +426,23 @@ faster?" (a weapon put on built a whole player at the click; a kit switch with a
   frame: the next copy becomes its profile and the game's on_player_ready is called with a result
   of ours holding it (it reads only its first resource, +12Ch). A kit with the weapon shown wears
   its kept skin: the player and its idle stay.
+- **A player's skin is not made again for the same look.** player_cook::on_config_loaded
+  (0x202500) asks, in one query (0x202A38), for the skin (class 55h, `combined_skin`) and the
+  inventory (class 41h); the player is made when both are (0x202DD0). The skin is four cooks: 55h
+  (profile_skin_visual_cook), 11h (the skin instance, 0x129340), 16h (its render instance,
+  0x129070) and 17h (skeleton_combined_model_cook, 0x127DD0), and only 17h is reused (its
+  constructor's reuse 1, 0x127DF8): by its name, seven "%d_" of the armour slots' dict ids
+  (0x2051AB, "0_" an empty slot, 0x204A7A). "A combined skin made (not cached)" is a 17h cook that
+  found no living model of that name. A player for a weapon change has the shown look, whose 17h
+  model lives: in a release 88 bench (`private/lobby-hover-bench/runs/r88-m`) such players had no
+  "not cached" line, their skin given at 227 and 952 ms and the player made at 4142 ms. So a
+  weapon change's time is the inventory's cooks, not the skin's (camouflage and decals are baked
+  a skin instance each, 0x129830, cooks 6Ch and 6Bh, never shared). Handing the new player the
+  shown player's skin instance instead was read and left: an instance is one player's
+  (add_models_to_scene 0x1F2300 adds it at that player's transform and appends that player's
+  material, +F294h, for both passes; remove_models_from_scene 0x1F24C0 takes the model out, never
+  the material), so a shared one would keep a pointer into a player let go; and it would save
+  only the instance's cooks.
 - 20 players kept at most (8 at first); the kits are made first, then the pieces near, nearest the pointer first; every kept player is let go at a match's connect and at the unload.
 - **The idle.** A weapon change starts the new weapon's idle from nothing. The idle is the
   weapon's own: its hold clips are the item's (another weapon has its own), so carrying the old

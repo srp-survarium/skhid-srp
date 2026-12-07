@@ -75,7 +75,7 @@ site = "world_load.loaded"
 handler = "on_world_loaded"
 order = 11
 
-# every frame (after the reports' hooks and patch 316's): with the timing on, the textures' slots for 30 s from the
+# every frame (after the reports' hooks and patch 316's): a player ahead orphaned by a match goes; with the timing on, the textures' slots for 30 s from the
 # lobby's hiding
 [[hook]]
 site = "game.tick"

@@ -2895,3 +2895,5 @@ va	status	ref_021d	name
 0x001fded0	reviewed	0x0015d2f8	survarium::swf_input_translator::get_bind
 0x0051f1c0	observed		Scaleform::GFx::MovieImpl::Advance
 0x00511ca0	observed		Scaleform::GFx::MovieImpl::AdvanceFrame
+0x00205ba0	observed		vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]
+0x002850e0	observed		survarium::lobby_player_variant::assign [descriptive]

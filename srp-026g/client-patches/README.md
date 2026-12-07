@@ -8667,7 +8667,11 @@ design `../docs/notes/lobby-view.md`):
   resource, +12Ch). A window's kit asked while a player is made is held (a copy of ours;
   setup_profile leaves by `skipped`, so no call waits behind the query) and shown or made once
   that player is in. Every kept player is let go when the window closes, at a match's connect
-  and at the unload.
+  and at the unload. Out of the window a player ahead (a weapon near, another kit) is not the
+  game's setup_profile but a query of ours of the same request (class 54h, user data vtable
+  0xA09F90, type id 0x205BA0, a profile of ours that becomes the player's, our callback): the
+  character's one query stays free, so a click's player never waits behind one made ahead. Its 20
+  places keep the weapons nearest the pointer (one farther than a new one's makes room).
 - `lobby_dress.query` (0x284CB7): the kit a player is made with. `lobby_dress.ready` (0x284F20;
   `dropped` 0x2850D0, its own `ret 4`): a made player is shown, the game's swap, when the target's
   hands are its and not the shown player's (always for an upgrade window's and for a first
