@@ -322,3 +322,8 @@ vtable	slot	va	class	base	basis
 0x009ffeb8	0x10	0x0021e9a0	survarium::lobby_menu	vostok::input::handler	observed: input_priority, 100
 0x009fe5bc	0x0	0x00208870	survarium::chat_handler	vostok::input::handler	observed: on_keyboard_action, which takes every key (AL 1 on every path)
 0x009fe5bc	0x10	0x002080c0	survarium::chat_handler	vostok::input::handler	observed: input_priority, 5 (mov eax,5 / ret, game_options' and the console's too): before the game world's 7
+0x009de6d4	0x04	0x00040000	vostok::fs_new::windows_hdd_file_system	vostok::fs_new::device_file_system_interface	observed: open; the device manager calls these slots at 0x10FF70, 0x10FF90, 0x10FDDB
+0x009de6d4	0x08	0x00040510	vostok::fs_new::windows_hdd_file_system	vostok::fs_new::device_file_system_interface	observed: close: CloseHandle, skipped for the kept .db handle (this+4); the device manager calls these slots at 0x10FF70, 0x10FF90, 0x10FDDB
+0x009de6d4	0x14	0x000404b0	vostok::fs_new::windows_hdd_file_system	vostok::fs_new::device_file_system_interface	observed: read; the device manager calls these slots at 0x10FF70, 0x10FF90, 0x10FDDB
+0x009de6d4	0x18	0x000401d0	vostok::fs_new::windows_hdd_file_system	vostok::fs_new::device_file_system_interface	observed: seek: SetFilePointerEx with both dwords; the device manager calls these slots at 0x10FF70, 0x10FF90, 0x10FDDB
+0x009de6d4	0x24	0x00040190	vostok::fs_new::windows_hdd_file_system	vostok::fs_new::device_file_system_interface	observed: get_file_size; the device manager calls these slots at 0x10FF70, 0x10FF90, 0x10FDDB

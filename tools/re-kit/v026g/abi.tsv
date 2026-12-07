@@ -3297,3 +3297,10 @@ va	name	source	ret_cleanup	result
 0x00395af0	vostok::animation::animation_player::capture_state	manual	4	EAX = the out pointer
 0x00395b50	vostok::animation::animation_player::deserialize_state	manual	8	none; the animation player's tree (+E100h) is the clone, in its own buffer (+0 or +7000h, +E104h the one in use)
 0x00011450	vostok::intrusive_ptr<managed_resource>::release	manual	0	none; the holder's resource one reference less (+DCh, lock xadd), destroyed (0xE01B0) at the last; the holder keeps its pointer (a caller clears it)
+0x00047100	vostok::vfs::get_file_size<1>	manual	0	EAX: the file's size (u32; a plain archive file's is the u32 at its class start, node-18h)
+0x0004bf10	vostok::vfs::get_file_hash<1>	manual	0	EAX: the node's checksum (a plain archive file's is the u32 at node-8)
+0x0004ba70	vostok::vfs::vfs_iterator::get_file_hash	manual	0	EAX: get_file_hash of the iterator's file node (tail jump to 0x4BF10)
+0x0010fc70	vostok::resources::device_manager::process_read_query	manual	8	AL: the read gave every byte; ends the game (0x113580, string 0x9EA520) when an archive file's CRC is not its node's
+0x0010fd80	vostok::resources::device_manager::process_query	manual	8	AL: 1 once the file was opened (the operation's own result is not returned), 0 when open_file failed
+0x0010ff50	vostok::resources::device_manager::do_async_operation	manual		AL: the device gave or took every byte
+0x003dd7c0	vostok::render::read_file_chunk	manual	0	AL: 1 always (the read's count is not checked)
