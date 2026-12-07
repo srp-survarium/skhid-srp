@@ -184,6 +184,11 @@ TYPE_ALLOWLIST = {
        "Same authored Rudnya day swamp sensor's 0.02; damage_zone_core::hit_objects 0x319AF0 "
        "reads float +1C4h beside max_hit +1C0h (mapdata f32_or), retained in both original weathers"
        for weather in ('rain', 'evening') for mode in (2, 4, 8, 'ah')},
+    # The M4A1's hip-fire spread 0.75 (#3434, weapon-stats.tsv hip_spread): the only config that adds
+    # the key, a fraction where 0.26g's configs have whole numbers.
+    ('gameplay/items/weapons/wpn_m4a1.options', '/dispersion/from_the_hip_multiplier'):
+        'weapon_dispersion_parameters::load 0x330FD0 takes a float (type 2) as it is and an int '
+        'through cvtsi2ss; absent, the 1.0 at 0xA70884',
 }
 
 SIMULATION_CHANGES = 'srp-026g/crates/session/src/v026g/simulation_changes.tsv'

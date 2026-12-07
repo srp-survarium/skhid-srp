@@ -20,15 +20,17 @@ piece only by its look is the piece, and its look a camouflage that goes on that
   own `drop_weight` (0), `base_rarity_level`, name, icon and `srp_premium` (plain id, bonuses); the
   Bandit's jacket "MK II" lacks the plain jacket's four `clothes_affinities` (the lobby's poses).
   Its look is models of its own, `<model>_prem` (the Keeper of the Sun's `_prem_01`) in each of its
-  sleeve lengths (`data`, `data_full`, `data_long`, `data_short` or `data_medium`, and the Leshy
-  MKII's and the Guerrilla jacket's `additional_models[0]`), the plain mesh (byte for byte; the
+  sleeve lengths (`data`, `data_full`, `data_long`, `data_short` or `data_medium`; the Leshy
+  MKII's and the Guerrilla jacket's `additional_models[0]` too, whose records draw only the net and
+  the ghillie, the same mesh and material in the copy's model and the piece's), the plain mesh (byte for byte; the
   Omicron MKII vest's an export of its own, of the same size) with a material whose one difference
   is its diffuse texture (`<texture>_prem`, with its own `_aoac`). Players have them since the packs
   equipment-029 and equipment-046 (patches 38, 39).
 - **The looks.** Pack `armour-own-camo` (`scripts/armour-own-camo`: `camouflages.tsv`,
   `make_pack.py`), 23 camouflages, 3400-3422 (`camo_own_<copy>`; 3400-3459 the armour's own, never
-  another's). Each item's modification sets every `base_model` of its piece's config that the copy
-  holds otherwise to the copy's (type 0 modifiers; a path element an index for `additional_models`):
+  another's). Each item's modification sets each block's `base_model` of its piece's config to the
+  copy's (type 0 modifiers, their paths texts: release/build-content holds new keys to 0.26g's types,
+  and @1's index for `additional_models` was refused; those draw nothing the copy changes):
   the piece draws as the copy, with no bake and no exe change. Its name key is the copy's (the same
   text in every language), its icon the copy's lobby icon across the camouflage atlas's cell (the
   lists show its middle 140 x 76, as a weapon's paint), its site picture the copy's
