@@ -20,6 +20,8 @@ COPY resources/binary-config-examples resources/binary-config-examples
 COPY resources/game-026g resources/game-026g
 # The web server's include_str! of the game's English texts (the admin page).
 COPY client-patches/localization/english.tsv client-patches/localization/english.tsv
+# The web server's include_bytes! of the set bonus mark (history.rs, the Equipment tab's doll).
+COPY flash/lobby_menu/bitmaps/SetBonusMark.png flash/lobby_menu/bitmaps/SetBonusMark.png
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
