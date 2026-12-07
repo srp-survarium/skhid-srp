@@ -5,20 +5,38 @@
 //!
 //! A weapon change or a kit switch shows another player (patch 300: a player made ahead, or one
 //! made at the click), and the stock new player starts its idle from a random clip at its start.
-//! The new player's first pick is now the clip the old player played, started in the same
-//! interval at the same time:
+//! The new player's picks are now the clip the old player played, started in the same interval at
+//! the same time, until its first frame is over:
 //!
-//! - **The same file in the new weapon's list** (the AK family's files: most weapons): the idle
+//! - **The same clip in the new weapon's list** (the AK family's clips: most weapons): the idle
 //!   carries on, nothing to blend.
 //! - **Not in it** (the TT-33's, the PKP's lists): the old clip, held from the swap, is picked
-//!   once all the same, so the new player goes on in the old pose; at the next frame its
-//!   animations are selected again and the weapon's own clip comes in with the game's own blend
-//!   between idles (0.3 s, selected_animations 0x296D00): a cross-fade from the old idle.
+//!   once all the same, so the new player goes on in the old pose; its next selection picks the
+//!   weapon's own clip, which comes in with the game's own blend between idles (0.3 s,
+//!   selected_animations 0x296D00): a cross-fade from the old idle.
+//!
+//! Picks, not one pick: the game selects a new player's animations twice before it is drawn.
+//! player::initialize (0x1F2540, on_player_ready's spawn) selects them (0x1F25EA), and the
+//! player's first tick again: base_player::tick (0x2DAA60) sets need_to_select_animations (+33Eh,
+//! 0x2DAABA) when inventory::update_weight (0x2FC6E0) summed a changed inventory, as a new
+//! player's is, and tick_animations (0x2D8EE0) then selects (0x2D8F42). Each selection is a random
+//! clip from its start, the second blended in over the first: carrying the first alone, the
+//! character went on in the old clip for a frame and then faded to another one's start. That
+//! second selection is also what blends another weapon's own clip in over the old one.
 #![forbid(unsafe_code)]
 
 use crate::vostok::lobby_idle::{self as engine, Actor, Phase, Pick};
 use crate::vostok::log::{Piece, line};
 use crate::vostok::{Context, Flow, GameCell, NoExit, lobby_inventory};
+
+/// How far a new player is into its first frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Frame {
+    /// on_player_ready put it in; no update of the character began since.
+    Swapped,
+    /// An update began: its tick selects the player's animations again.
+    Ticking,
+}
 
 /// Where the character's idle is in a swap.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -27,14 +45,16 @@ enum Idle {
     Quiet,
     /// on_player_ready takes out a player that played this idle.
     Leaving(Phase),
-    /// The new player is in: its first pick is to be this idle's clip.
-    Resume { actor: Actor, phase: Phase },
-    /// It picked that clip (`lent`: the held old one): the lexeme starts at the idle's time.
-    Starting { actor: Actor, phase: Phase, lent: bool },
-    /// It plays the old clip: its animations are selected again at the next frame.
+    /// The new player is in: until its first frame is over, each pick of its is this idle's clip.
+    Resume { actor: Actor, phase: Phase, frame: Frame },
+    /// One of its picks took that clip from its weapon's list: the lexeme starts at the idle's
+    /// time.
+    Starting { actor: Actor, phase: Phase, frame: Frame },
+    /// Its weapon has not the clip and its pick took the held old one: the lexeme starts at the
+    /// idle's time.
+    Lending { actor: Actor, phase: Phase },
+    /// It plays the old clip: its next pick is its weapon's own clip, blended in.
     Bridged(Actor),
-    /// They are: its next pick is its weapon's own clip, blended in.
-    Blending(Actor),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -47,36 +67,44 @@ enum Event {
     Picked { actor: Actor, pick: Pick },
     /// The lexeme of `actor`'s pick is made.
     Started(Actor),
-    /// The character's frame: `actor` asked to select its animations again (false: it is no
-    /// longer the one shown).
-    Selecting { actor: Actor, asked: bool },
+    /// An update of the character begins, with the player it shows.
+    Update(Option<Actor>),
 }
 
 /// The one transition: the state after `event`.
 fn step(idle: Idle, event: Event) -> Idle {
     match (idle, event) {
         (_, Event::Replacing(phase)) => phase.map_or(Idle::Quiet, Idle::Leaving),
-        (Idle::Leaving(phase), Event::Installed(actor)) => Idle::Resume { actor, phase },
+        (Idle::Leaving(phase), Event::Installed(actor)) => Idle::Resume { actor, phase, frame: Frame::Swapped },
         (_, Event::Installed(_)) => Idle::Quiet,
-        (Idle::Resume { actor, phase }, Event::Picked { actor: picked, pick }) if actor == picked => match pick {
-            Pick::Same => Idle::Starting { actor, phase, lent: false },
-            Pick::Lent => Idle::Starting { actor, phase, lent: true },
+        (Idle::Resume { actor, phase, frame }, Event::Picked { actor: picked, pick }) if actor == picked => match pick {
+            Pick::Same => Idle::Starting { actor, phase, frame },
+            Pick::Lent => Idle::Lending { actor, phase },
             Pick::Own => Idle::Quiet,
         },
-        (Idle::Starting { actor, lent, .. }, Event::Started(started)) if actor == started => {
-            if lent { Idle::Bridged(actor) } else { Idle::Quiet }
+        (Idle::Starting { actor, phase, frame }, Event::Started(started)) if actor == started => {
+            Idle::Resume { actor, phase, frame }
         }
-        (Idle::Bridged(actor), Event::Selecting { actor: shown, asked }) if actor == shown => {
-            if asked { Idle::Blending(actor) } else { Idle::Quiet }
+        (Idle::Lending { actor, .. }, Event::Started(started)) if actor == started => Idle::Bridged(actor),
+        // the weapon's own clip, picked over the old one
+        (Idle::Bridged(actor), Event::Picked { actor: picked, .. }) if actor == picked => Idle::Quiet,
+        (idle, Event::Picked { .. } | Event::Started(_)) => idle,
+        // the first update after the swap ticks the new player; the next finds its first frame over
+        (Idle::Resume { actor, phase, frame: Frame::Swapped }, Event::Update(Some(shown))) if actor == shown => {
+            Idle::Resume { actor, phase, frame: Frame::Ticking }
         }
-        (Idle::Blending(actor), Event::Picked { actor: picked, .. }) if actor == picked => Idle::Quiet,
-        (idle, Event::Picked { .. } | Event::Started(_) | Event::Selecting { .. }) => idle,
+        // a player in the old clip waits for its own, as long as it is the one shown
+        (Idle::Bridged(actor), Event::Update(Some(shown))) if actor == shown => Idle::Bridged(actor),
+        (_, Event::Update(_)) => Idle::Quiet,
     }
 }
 
 static IDLE: GameCell<Idle> = GameCell::new(Idle::Quiet);
-/// `SKHID_LOBBY_TIMING=on`: a line for each idle carried or not.
+/// `SKHID_LOBBY_TIMING=on`: a line for each idle carried or not, and for each pick of the shown
+/// player's that nothing carries.
 static TIMED: GameCell<bool> = GameCell::new(false);
+/// The player the lobby's own character showed at its last update (for the timing's lines).
+static SHOWN: GameCell<Option<Actor>> = GameCell::new(None);
 
 fn said(ctx: &Context<'_>, what: &[Piece]) {
     if TIMED.get(ctx.thread()) {
@@ -106,16 +134,35 @@ pub fn on_installed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     if let Some(actor) = engine::installed(ctx) {
         IDLE.set(thread, step(IDLE.get(thread), Event::Installed(actor)));
+        SHOWN.set(thread, Some(actor));
     }
     Flow::Continue
 }
 
-/// A preview state's pick: the new player's first is the old idle's clip, its weapon's or the
-/// held one.
+/// The lobby's own character's update begins: the new player's first frame, or its end. A new
+/// player that plays the old clip selects its animations again at this frame's tick, so its
+/// weapon's own clip blends in (its first tick does by itself; this holds whenever it comes).
+pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    if let Some(shown) = engine::frame(ctx) {
+        let idle = step(IDLE.get(thread), Event::Update(shown));
+        IDLE.set(thread, idle);
+        SHOWN.set(thread, shown);
+        if let Idle::Bridged(actor) = idle {
+            engine::select_again(ctx, actor);
+        }
+    }
+    Flow::Continue
+}
+
+/// A preview state's pick: the new player's, in its first frame, are the old idle's clip, its
+/// weapon's or the held one; a player in the held clip picks its weapon's own.
 pub fn on_pick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    match IDLE.get(ctx.thread()) {
-        Idle::Resume { actor, phase } => {
-            let log = TIMED.get(ctx.thread());
+    let thread = ctx.thread();
+    match IDLE.get(thread) {
+        Idle::Resume { actor, phase, frame } => {
+            // the list is said once a swap
+            let log = TIMED.get(thread) && frame == Frame::Swapped;
             if let Some(pick) = engine::pick(ctx, actor, &phase, log) {
                 let thread = ctx.thread();
                 IDLE.set(thread, step(IDLE.get(thread), Event::Picked { actor, pick }));
@@ -124,32 +171,36 @@ pub fn on_pick(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 }
             }
         }
-        Idle::Blending(actor) => {
-            // only the actor's pick is the blend's: the state says whose
-            let thread = ctx.thread();
-            let next = step(IDLE.get(thread), Event::Picked { actor, pick: Pick::Own });
+        Idle::Bridged(actor) => {
             if engine::picks_for(ctx, actor) {
-                IDLE.set(thread, next);
+                IDLE.set(thread, step(IDLE.get(thread), Event::Picked { actor, pick: Pick::Own }));
                 said(ctx, &[Piece::Text("lobby idle: the new weapon's own clip picked, blended in over the old one")]);
             }
         }
-        _ => {}
+        _ => {
+            if TIMED.get(thread) && let Some(shown) = SHOWN.get(thread) {
+                engine::say_pick(ctx, shown);
+            }
+        }
     }
     Flow::Continue
 }
 
 /// A picked clip's lexeme (any preview state's): a place lent is given back and the clip is its
-/// player's idle; the new player's first starts where the old idle was.
+/// player's idle; the new player's, in its first frame, start where the old idle was.
 pub fn on_lexeme(ctx: &mut Context<'_>) -> Flow<NoExit> {
     engine::lexeme_made(ctx);
     let thread = ctx.thread();
-    let (actor, phase, lent) = match IDLE.get(thread) {
-        Idle::Starting { actor, phase, lent } => (actor, phase, lent),
+    let (actor, phase, how) = match IDLE.get(thread) {
+        Idle::Starting { actor, phase, frame: Frame::Swapped } => (actor, phase, "the clip playing goes on, "),
+        Idle::Starting { actor, phase, frame: Frame::Ticking } => {
+            (actor, phase, "selected again in its first tick, the clip goes on, ")
+        }
+        Idle::Lending { actor, phase } => (actor, phase, "the old clip goes on in the new player, "),
         _ => return Flow::Continue,
     };
     if let Some(started) = engine::start(ctx, actor, &phase) {
         IDLE.set(thread, step(IDLE.get(thread), Event::Started(actor)));
-        let how = if lent { "the old clip goes on in the new player, " } else { "the clip playing goes on, " };
         if started {
             said(ctx, &[
                 Piece::Text("lobby idle: "), Piece::Text(how), Piece::Dec(phase.millis()), Piece::Text(" ms into its interval"),
@@ -161,65 +212,75 @@ pub fn on_lexeme(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// The lobby's own character's frame: a new player that plays the old clip selects its
-/// animations again now, so its weapon's own clip blends in.
-pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
-    let Idle::Bridged(actor) = IDLE.get(thread) else { return Flow::Continue };
-    if let Some(asked) = engine::select_again(ctx, actor) {
-        IDLE.set(thread, step(IDLE.get(thread), Event::Selecting { actor, asked }));
-    }
-    Flow::Continue
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::vostok::lobby_idle::{test_actor, test_phase};
 
-    fn swapped(new: Actor) -> (Idle, Phase) {
-        let old = test_phase(7, 1, 2.5);
-        (step(step(Idle::Quiet, Event::Replacing(Some(old))), Event::Installed(new)), old)
+    fn phase() -> Phase {
+        test_phase(7, 1, 2.5)
+    }
+
+    fn swapped(new: Actor) -> Idle {
+        step(step(Idle::Quiet, Event::Replacing(Some(phase()))), Event::Installed(new))
     }
 
     #[test]
     fn a_swap_resumes_the_clip_when_the_new_weapon_has_it() {
-        let new = test_actor(2);
-        let (idle, old) = swapped(new);
-        assert_eq!(idle, Idle::Resume { actor: new, phase: old });
+        let (old, new) = (phase(), test_actor(2));
+        let idle = swapped(new);
+        assert_eq!(idle, Idle::Resume { actor: new, phase: old, frame: Frame::Swapped });
         // another character's pick changes nothing
         assert_eq!(step(idle, Event::Picked { actor: test_actor(3), pick: Pick::Same }), idle);
-        let idle = step(idle, Event::Picked { actor: new, pick: Pick::Same });
-        assert_eq!(idle, Idle::Starting { actor: new, phase: old, lent: false });
-        assert_eq!(step(idle, Event::Started(new)), Idle::Quiet);
+        let starting = step(idle, Event::Picked { actor: new, pick: Pick::Same });
+        assert_eq!(starting, Idle::Starting { actor: new, phase: old, frame: Frame::Swapped });
+        assert_eq!(step(starting, Event::Started(new)), idle);
     }
 
     #[test]
-    fn another_weapon_goes_on_in_the_old_clip_then_blends_its_own_in() {
-        let new = test_actor(2);
-        let (idle, _) = swapped(new);
-        let idle = step(step(idle, Event::Picked { actor: new, pick: Pick::Lent }), Event::Started(new));
+    fn the_first_ticks_selection_is_the_clip_again_and_the_next_frame_is_the_games() {
+        let (old, new) = (phase(), test_actor(2));
+        let carried = |idle| step(step(idle, Event::Picked { actor: new, pick: Pick::Same }), Event::Started(new));
+        // spawned: the first pick; then the update whose tick selects again: the second
+        let idle = step(carried(swapped(new)), Event::Update(Some(new)));
+        assert_eq!(idle, Idle::Resume { actor: new, phase: old, frame: Frame::Ticking });
+        assert_eq!(carried(idle), idle);
+        // the next update: the first frame is over, the idle is the game's from here
+        let idle = step(idle, Event::Update(Some(new)));
+        assert_eq!(idle, Idle::Quiet);
+        assert_eq!(step(idle, Event::Picked { actor: new, pick: Pick::Same }), Idle::Quiet);
+    }
+
+    #[test]
+    fn another_weapon_goes_on_in_the_old_clip_and_its_next_pick_is_its_own() {
+        let (old, new) = (phase(), test_actor(2));
+        let lending = step(swapped(new), Event::Picked { actor: new, pick: Pick::Lent });
+        assert_eq!(lending, Idle::Lending { actor: new, phase: old });
+        let idle = step(lending, Event::Started(new));
         assert_eq!(idle, Idle::Bridged(new));
-        let idle = step(idle, Event::Selecting { actor: new, asked: true });
-        assert_eq!(idle, Idle::Blending(new));
+        // it waits for that pick while it is shown, whichever update's tick makes it
+        assert_eq!(step(idle, Event::Update(Some(new))), idle);
+        assert_eq!(step(idle, Event::Picked { actor: test_actor(3), pick: Pick::Own }), idle);
         assert_eq!(step(idle, Event::Picked { actor: new, pick: Pick::Own }), Idle::Quiet);
     }
 
     #[test]
-    fn a_player_swapped_out_before_its_blend_asks_nothing() {
+    fn a_swap_that_shows_another_player_or_none_carries_nothing() {
         let new = test_actor(2);
-        let (idle, _) = swapped(new);
-        let idle = step(step(idle, Event::Picked { actor: new, pick: Pick::Lent }), Event::Started(new));
-        assert_eq!(step(idle, Event::Selecting { actor: new, asked: false }), Idle::Quiet);
-        // the next swap starts over
-        assert_eq!(step(idle, Event::Replacing(None)), Idle::Quiet);
+        assert_eq!(step(swapped(new), Event::Update(Some(test_actor(3)))), Idle::Quiet);
+        assert_eq!(step(swapped(new), Event::Update(None)), Idle::Quiet);
+        // a player in the old clip swapped out before its own came
+        let bridged = step(step(swapped(new), Event::Picked { actor: new, pick: Pick::Lent }), Event::Started(new));
+        assert_eq!(step(bridged, Event::Update(Some(test_actor(3)))), Idle::Quiet);
+        assert_eq!(step(bridged, Event::Replacing(None)), Idle::Quiet);
+        // an old idle whose player was never replaced by a made one
+        assert_eq!(step(step(Idle::Quiet, Event::Replacing(Some(phase()))), Event::Update(Some(new))), Idle::Quiet);
     }
 
     #[test]
     fn no_clip_held_picks_as_the_game_does() {
         let new = test_actor(2);
-        let (idle, _) = swapped(new);
-        assert_eq!(step(idle, Event::Picked { actor: new, pick: Pick::Own }), Idle::Quiet);
+        assert_eq!(step(swapped(new), Event::Picked { actor: new, pick: Pick::Own }), Idle::Quiet);
     }
 
     #[test]

@@ -389,40 +389,69 @@ rebuild when the new weapon had it. This is that patch, on patch 300's swaps.
   (`weapons/tt33/...`), the PKP's two. A kit switch or a weapon change inside one family keeps
   the file.
 - **The carry.** on_player_ready before the shown player goes: the body's clip, its interval and
-  the time into it. The new player's first pick (in its spawn or first tick) is that clip when
-  its list has the same file, and its lexeme starts in that interval at that time. The new
-  player's tree is empty then, so the lexeme has its full weight at once: no blend is needed, the
-  pose goes on.
+  the time into it. Until the new player's first frame is over, each pick of its is that clip
+  when its list has it, and its lexeme starts in that interval at that time.
 - **Measured** (headless bench, 2026-12-06, `SKHID_LOBBY_TIMING=on`): six swaps of a run (three
   kit switches, three first weapons dragged). Mosin to PPSh: "the clip playing goes on, 12931 ms
   into its interval" (`ak/.../idle_wpn_loby_1`); the TT-33 to or from an AK-family weapon: the
   new weapon has not the clip and picks as the game does.
 
-### One take in several files
+### Two selections a new player
+
+The owner, 2026-12-07, with the first pick alone carried: "animations are still reset". His log
+(21 swaps between an AKM, a PPSh, a TT-33 and a PKP): every swap carried its clip ("the clip
+playing goes on", 15 times; the cross-fade of the next section, 6), and at each of the 20 swaps
+that followed one, the old player's idle was another clip than the one just carried, as far into
+it as the time since that swap (`idle_wpn_loby_8` carried at 1186 ms; the next swap, about 1.7 s
+later, found `idle_wpn_loby_2` at 1694 ms; `idle_wpn_loby_5` carried at 11182 ms, the next found
+`idle_wpn_loby_7` at 3656 ms). Clips of 5 to 15 s were replaced at once, from their start.
+
+The game selects a new player's animations twice before it is drawn:
+
+- player::initialize (0x1F2540, on_player_ready's vtable+1Ch call) sets the player's logic and
+  selects (0x1F25EA, base_player::select_animations 0x2D9690): the pick the carry took.
+- Its first tick: base_player::tick (0x2DAA60) sets need_to_select_animations (+33Eh, at
+  0x2DAABA) when inventory::update_weight (0x2FC6E0) summed a changed inventory, which a new
+  player's is, and tick_animations (0x2D8EE0) selects again at 0x2D8F42, with the time the first
+  selection had: a random clip from its start, blended in over the first in 0.3 s.
+
+So the carried clip played for no frame and the character faded to another clip's start: the
+reset. Both selections are carried now (every pick of the new player's until the character's
+second update after the swap begins): two lexemes of one clip at one time, whose blend shows
+nothing. An idle with no more than the blend's 0.3 s left is not carried (a lexeme started that
+close to its end would end and be picked again within the tick): the new player picks as the game
+does, where the old idle was about to change.
+
+The timing also says every pick of the shown player's that nothing carries, with how far the idle
+before was and how long its interval is ("the shown player picks an idle, the one before N ms into its M ms": at its end, the game's next;
+far from it, a selection of the game's in the middle of a clip).
+
+### A clip is its curves
 
 The owner, testing: "many weapons reuse the same animation, but it is reset for them too" (a PPSh
-put on in place of an AKM). The weapons' folders keep their own copies of the AK family's clips,
-and the copies are not byte for byte the AK's. Over the 18 lobby idle files of the game (lengths in
-bytes; the share of the bytes they have in common that differ):
+put on in place of an AKM). The weapons' folders keep their own copies of the AK family's clips
+and the copies' files are not the same bytes, so neither the file's name nor a hash of the file
+tells one motion. A `.b-spline` is `u16` bones, `u8` events and a byte; a record of 48h bytes a
+bone and 10h an event; the curves (nine channels a bone, each a `u32` count and that many keys of
+a knot and a value); then the events' data. Over the 18 lobby idle files (all of 70 bones):
 
-| clips | lengths | differing |
-|---|---|---|
-| `ak/idle_wpn_lobby_5`, `ak/idle_wpn_loby_5` | 276356, 276356 | 0.35 % |
-| `ak/idle_wpn_loby_6`, `ppsh/idle_wpn_loby_6` | 189292, 189300 | 1.21 % |
-| `ak/idle_wpn_loby_6`, `mp153/idle_wpn_loby_6` | 189292, 189312 | 1.01 % |
-| `ak/idle_wpn_loby_6`, `rem870/idle_wpn_loby_6` | 189292, 189284 | 1.13 % |
-| the copies among themselves | | 0.26 to 0.41 % |
-| `ak/idle_wpn_loby`, `ak/idle_wpn_loby_3` (the two still clips) | 32924, 32924 | 19.41 % |
-| `ak/idle_wpn_loby_1`, `tt33/idle_wpn_loby_1` (and `_2`, the plain names) | 42780, 42340 | lengths apart |
+| clips | file bytes | file bytes differing | curves |
+|---|---|---|---|
+| `ak/idle_wpn_loby_6` and the `ppsh`, `mp153`, `rem870` copies | 189292, 189300, 189312, 189284 | 2292 against the PPSh's (1.2 %) | the same 184080 bytes: 630 channels, 22695 keys, CRC-32 f206437b |
+| `ak/idle_wpn_lobby_5`, `ak/idle_wpn_loby_5` | 276356 each | 972 (0.35 %) | the same 271144 bytes, 33578 keys, CRC-32 04b51504 |
+| `ak/idle_wpn_loby`, `ak/idle_wpn_loby_3` (the two still clips) | 32924 each | | both 27720 bytes and 3150 keys, other knots (400 and 450 frames) and values |
+| `ak/idle_wpn_loby_1`, `tt33/idle_wpn_loby_1` (one name) | 42780, 42340 | | 37576 and 37136 bytes; of the 3822 keys in channels of one length, 800 differ, by up to 0.999 |
 
-So two clips are one take when their lengths are within 64 bytes and under 2 % of their bytes
-differ (each pinned and read as the game reads a clip, 0x395070). The new player's first pick is
-the old idle's file when its list has it, else a clip of the same take, at the old interval and
-time; only a list with neither cross-fades (below).
-
+What differs between copies: four of every eight bytes of a bone record (what the exporter left
+there: text in the AK's file, 3 and 0 in the PPSh's) and the events, which are each weapon's own
+(`left_hand_corrector`, `right_hand_ik`: 25 to 131 in the AK's file, 62 to 134 in the PPSh's). No
+two other files of the 18 have the same curves. So a clip is its curves' length and 64-bit hash
+(`Clip`, read from the pinned resource as the game reads a clip, 0x395070; the hash only when the
+length is the same): the same motion in any file, and never two motions. The carried idle plays
+the new weapon's own file, so its hands' events are the new weapon's.
 ### Between families: a cross-fade
 
-A swap to or from the TT-33's or the PKP's list has no common file. The owner: "either cross fade
+A swap to or from the TT-33's or the PKP's list has no common clip. The owner: "either cross fade
 or go to a beginning of animation smoothly". The cross-fade is the game's own blend between two
 idles, started from the old one:
 
@@ -433,9 +462,10 @@ idles, started from the old one:
   player stands in the old pose and goes on with it (a clip of the body; the character's skeleton
   is the same whatever it holds). The list's own clip is put back in the same call, before
   anything else reads it, and the held clip goes back once the lexeme holds its own references.
-- At the next frame (`lobby_dress.frame`, after patch 300's) the new player's +33Eh is set:
-  base_player::tick_animations (0x2D8EF1) selects its animations again, the preview state picks
-  its weapon's own clip and blends it in over 0.3 s, as it blends every next idle.
+- The new player's next selection is its first tick's (above): the preview state picks its
+  weapon's own clip and blends it in over 0.3 s, as it blends every next idle. Until that pick,
+  each update of the character (`lobby_dress.frame`, after patch 300's) also sets the player's
+  +33Eh, so base_player::tick_animations (0x2D8EF1) selects whatever the inventory says.
 
 So the new weapon's idle comes in over 0.3 s from the old pose instead of a cut.
 

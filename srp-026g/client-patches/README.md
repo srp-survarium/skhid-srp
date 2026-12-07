@@ -8596,18 +8596,38 @@ a swap"):
 - `lobby_idle.replacing` (0x284F2A, on_player_ready before it takes the shown player out): the
   state of the shown player's tree that plays the clip its preview state picked last (the tree
   also plays the held item's own clip, and during a blend the idle before; both nodes' +5Dh are
-  FFh): its file (a hash of the resource's name), the interval it plays (state +5Ch) and the time
-  into it (+64h).
+  FFh): the clip (the length and a hash of its curves), the interval it plays (state +5Ch) and
+  the time into it (+64h). An idle with no more than a blend's time (0.3 s) left is not carried.
 - `lobby_idle.installed` (0x28504E, the new player in the character's +D2B8h, before its spawn).
-- `lobby_idle.pick` (0x296D1E, the pick's index in EAX): the new player's first pick is that clip
-  when its weapon's list has the same file.
+- `lobby_idle.pick` (0x296D1E, the pick's index in EAX): until the new player's first frame is
+  over, each pick of its is that clip when its weapon's list has it.
 - `lobby_idle.start` (0x296E29, animation_lexeme_init's parameters in EDI): the lexeme starts in
   that interval at that time (+3Ch, +40h, read by binary_tree_animation_node 0x394BB0). At every
   preview state's lexeme the clip it picked (its first interval's) is kept by its player: what
   `lobby_idle.replacing` looks for.
+- `lobby_dress.frame` (order 5, after patch 300's): the character's updates since the swap, which
+  say when the new player's first frame is over.
 
-A weapon whose list has neither that file nor one of the same take (a weapon folder's copy: lengths
-within 64 bytes, under 2 % of the bytes differing; the TT-33's and the PKP's lists against the AK family's)
+**Two selections a new player.** The game selects a new player's animations twice before it is
+drawn: player::initialize (0x1F2540, on_player_ready's vtable+1Ch call) at 0x1F25EA, and its first
+tick, where base_player::tick (0x2DAA60) sets need_to_select_animations (+33Eh, 0x2DAABA) because
+inventory::update_weight (0x2FC6E0) summed a new inventory, and tick_animations (0x2D8EE0) selects
+again at 0x2D8F42 with the same start time. Each is a random clip from its start, the second
+blended in over the first. So both are carried: the two lexemes are the same clip at the same
+time, and their blend shows nothing.
+
+**A clip is its curves.** A `.b-spline` is a header (`u16` bones, `u8` events), a record of 48h
+bytes a bone and 10h an event, the curves (nine channels a bone, each a `u32` count and that many
+keys of a knot and a value) and the events' data. A weapon's own copy of an AK clip
+(`weapons/ppsh/.../idle_wpn_loby_6`, the MP-153's, the Remington's) and the AK list's clip named
+twice (`idle_wpn_lobby_5`, `idle_wpn_loby_5`) have the same curves bit for bit (630 channels;
+22695 and 33578 keys); their files differ in half of each bone record (what the exporter left
+there) and in the events (the hands' correctors and IK, each weapon's own times). Two clips of one
+name in two folders may be two motions (`tt33/idle_wpn_loby_1` and `ak/idle_wpn_loby_1`), and two
+clips of one size and key count too (`ak/idle_wpn_loby` and `ak/idle_wpn_loby_3`). So a clip is
+told by its curves' length and hash, never by its name or its whole bytes.
+
+A weapon whose list has not that clip (the TT-33's and the PKP's lists against the AK family's)
 gets a cross-fade from the old idle:
 
 - `lobby_idle.replacing` holds the old idle's clip (a reference of ours, lock xadd +DCh, given
@@ -8616,11 +8636,13 @@ gets a cross-fade from the old idle:
   pointer, the list's own put back at `lobby_idle.start` in the same call: 0x296D1E..0x296E29 has
   no way out and reads the place only to take the clip, 0x296D33..0x296D51): the new player's
   first lexeme is the old clip at the old time.
-- `lobby_dress.frame` (order 5, after patch 300's, which now has order 1): at the next frame the
-  new player's +33Eh is set, so base_player::tick_animations (0x2D8EF1) selects again and the
-  weapon's own clip comes in with the preview state's 0.3 s blend.
+- Its next selection (its first tick's, above) picks the weapon's own clip, which comes in with
+  the preview state's 0.3 s blend. `lobby_dress.frame` (order 5, after patch 300's, which has
+  order 1) sets the player's +33Eh at each update until that pick, so a selection comes whatever
+  the inventory says.
 
-`SKHID_LOBBY_TIMING=on` says each case in the patches' log, with the clips' names. Nothing a match
+`SKHID_LOBBY_TIMING=on` says each case in the patches' log, with the clips' names, and every pick
+of the shown player's that nothing carries with how far the idle before was. Nothing a match
 computes.
 
 ## The particles' turbulence in Rust (patch 297, unreleased)
