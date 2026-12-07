@@ -435,6 +435,13 @@ pub struct Tactics {
     exit_field: std::sync::Mutex<std::collections::HashMap<Option<i32>, ExitField>>,
     /// [pit carry] The stands' pits this match made and what the ways from them found ([`CarrierPitsKept`]).
     carrier_pits: std::sync::Mutex<CarrierPitsKept>,
+    /// [goal check] [`Self::search_rules_out`]'s sets of regions a plain search lets through from a start, by start floor, clock,
+    /// side and objective, the latest [`OPEN_FROM_KEPT`].
+    open_from: std::sync::Mutex<Vec<(OpenFromKey, Arc<Vec<u64>>)>>,
+    /// [goal check] [`Self::refusal_kept`]'s answers: by start floor, goal floor, bot, clock, side and objective.
+    refusals_kept: std::sync::Mutex<std::collections::HashMap<RefusalKey, bool>>,
+    /// [goal check] [`Self::dry_parts`]' labels, by side and objective.
+    dry_parts: std::sync::Mutex<Vec<(DryPartsKey, DryParts)>>,
     /// The teams' escapes from pockets that worked, and their trapped bots
     /// (`escape.rs`), for the match.
     pub escapes: super::escape::Board,
@@ -682,6 +689,49 @@ pub enum NoGate {
 
 /// [bot traps] [`Tactics::regions_reached`]'s sets kept.
 const REACHED_KEPT: usize = 32;
+
+/// [goal check] [`Tactics::search_rules_out`]'s sets kept: a bot asks about many goals from one floor at one clock (a play's
+/// spots, one think), and a match has 16 bots.
+const OPEN_FROM_KEPT: usize = 64;
+
+/// [goal check] The key of [`Tactics::dry_parts`]: side, objective.
+type DryPartsKey = (Option<i32>, bool);
+
+/// [goal check] [`Tactics::dry_parts`]' labels: per region its part, none for a region no part holds.
+type DryParts = Arc<Vec<Option<u32>>>;
+
+/// [goal check] [`Tactics::refusal_kept`]'s answers kept at most (all clocks).
+const REFUSALS_KEPT: usize = 4_096;
+
+/// [goal check] The key of [`Tactics::refusal_kept`]: start floor, goal floor, bot, clock, side, objective.
+type RefusalKey = (NodeId, NodeId, usize, u32, Option<i32>, bool);
+
+/// [goal check] The key of a set of [`Tactics::search_rules_out`]: start floor, clock, side, objective.
+type OpenFromKey = (NodeId, u32, Option<i32>, bool);
+
+/// [goal check] Which of the checks a plain route search makes before a floor is searched refuses its goal
+/// ([`Tactics::search_rules_out`], `mapdata::regions::Regions::start_route_search_reaching`): it ends "the regions rule it out"
+/// (`path::SearchEnd::Regions`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RuledOut {
+    /// The two floors lie in different pieces of the grid's links.
+    Pieces,
+    /// No floor the search lets through links into the goal: a goal inside a zone, or its floors in round it.
+    Entry,
+    /// No chain of regions the search lets through joins the start's region to the goal's: an island, an allowed goal floor
+    /// that refused regions enclose (inside a zone's ring).
+    Corridor,
+}
+
+impl RuledOut {
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Pieces => "pieces",
+            Self::Entry => "entry",
+            Self::Corridor => "corridor",
+        }
+    }
+}
 
 /// [bot traps] [`Tactics::reach`]'s sets kept (a match's bots stand in a few strongly joined parts of the regions a side).
 const REACHES_KEPT: usize = 64;
@@ -987,6 +1037,28 @@ pub(crate) mod reach_counts {
         COUNTS[what].fetch_add(1, Relaxed);
     }
     pub fn counts() -> [u64; 3] {
+        std::array::from_fn(|k| COUNTS[k].load(Relaxed))
+    }
+}
+
+/// [goal check] The plays' asks of [`Tactics::search_rules_out`] that it refused, by case ([`RuledOut`]), and those of them kept
+/// for a crossing of zones (`Ctx::search_refuses`) (TEST ONLY: the bench's line).
+#[cfg(test)]
+pub(crate) mod goal_check_counts {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    static COUNTS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
+    pub fn count(why: super::RuledOut) {
+        COUNTS[why as usize].fetch_add(1, Relaxed);
+    }
+    pub fn crossing() {
+        COUNTS[3].fetch_add(1, Relaxed);
+    }
+    /// A play left at its new goal by `think` for it.
+    pub fn left() {
+        COUNTS[4].fetch_add(1, Relaxed);
+    }
+    /// Pieces, entry, corridor, kept for a crossing, plays left at their new goal.
+    pub fn counts() -> [u64; 5] {
         std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }
@@ -1858,6 +1930,9 @@ impl Tactics {
             all_match_tried: Default::default(),
             exit_field: Default::default(),
             carrier_pits: Default::default(),
+            open_from: Default::default(),
+            refusals_kept: Default::default(),
+            dry_parts: Default::default(),
             escapes: Default::default(),
             foliage: Default::default(),
             grass: Default::default(),
@@ -3576,6 +3651,196 @@ impl Tactics {
     ) -> bool {
         (self.region_allowed_from(region, time, side, objective, at) && filter.region_open(region))
             || legs.crosses(&self.base.regions, region)
+    }
+
+    /// [goal check] Whether a plain route search ([`Self::start_route`]) from floor `start` to floor `goal` at `time`, with no
+    /// filter of the body's own ([`RouteFilter::open`]), is answered "no way" before a floor is searched, and by which check: the
+    /// checks of `Regions::start_route_search_reaching`, with this search's floor and region tests ([`Self::route_floor_open`],
+    /// [`Self::route_region_open`]: the zones as the body arriving finds them, the spawn rule, the band legs). The plays ask it
+    /// of a goal before they pick it, so a goal the drive's search refuses at once is never picked: the bench's "no way" ticks
+    /// were bots standing at such goals, searched again every 0.5 s and given up for 5 s at a time (`unreachable.rs`).
+    ///
+    /// Exact for the open filter: the regions' search finds a chain of regions exactly when a breadth-first walk over the same
+    /// links and the same region test does (the goal's region let in whatever its test, the start's always). A filter of the
+    /// body's own (its shut landings, its team's traps' floors) only shuts more, so a goal refused here is refused by every search
+    /// the drive makes for a plain route; a crossing of zones is the caller's to allow for (`crossing::wanted`).
+    ///
+    /// The regions let through from a start are kept by start, clock, side and objective: a bot's spots at one think share one walk
+    /// over the regions (a few thousand), and each goal then costs a few bit tests (a goal on a zone margin's band walks again
+    /// with its band leg in).
+    pub fn search_rules_out(&self, start: NodeId, goal: NodeId, time: u32, side: Option<i32>, objective: bool) -> Option<RuledOut> {
+        let grid = &self.world.grid;
+        let n = grid.len();
+        if start as usize >= n || goal as usize >= n || !grid.may_reach(start, goal) {
+            return Some(RuledOut::Pieces);
+        }
+        if start == goal {
+            return None;
+        }
+        let filter = RouteFilter::open();
+        let at = grid.position(start);
+        let legs = self.band_legs(start, goal);
+        if !grid.entered_from(goal, |b| b == start || self.route_floor_open(b, time, side, objective, at, &filter, &legs)) {
+            return Some(RuledOut::Entry);
+        }
+        let regions = &self.base.regions;
+        let (rf, rt) = (regions.of(start), regions.of(goal));
+        if rf == rt {
+            return None;
+        }
+        // Joined over regions no zone marks and the spawn rule lets in: every one passes the region test at any clock, so the
+        // regions' search finds a chain (most goals; no walk over the regions at this clock).
+        let dry = self.dry_parts(side, objective);
+        if let Some(part) = dry[rf as usize]
+            && (dry[rt as usize] == Some(part) || regions.into(rt).iter().any(|&u| dry[u as usize] == Some(part)))
+        {
+            return None;
+        }
+        let has = |set: &[u64], r: u32| set[r as usize / 64] >> (r % 64) & 1 == 1;
+        let joined = if legs.ways[1].as_ref().is_some_and(|way| !way.is_empty()) {
+            // A goal on the band: its leg in opens its regions too, so this walk is its own.
+            let open = self.open_regions_from(rf, |r| self.route_region_open(r, time, side, objective, at, &filter, &legs));
+            has(&open, rt) || regions.into(rt).iter().any(|&u| has(&open, u))
+        } else {
+            let open = self.open_from(start, time, side, objective);
+            has(&open, rt) || regions.into(rt).iter().any(|&u| has(&open, u))
+        };
+        (!joined).then_some(RuledOut::Corridor)
+    }
+
+    /// [goal check] Whether a goal floor `goal` that [`Self::search_rules_out`] refused from floor `start` at `time` is one the
+    /// caller refuses (`refuses`: no crossing of zones is asked for it, `Ctx::search_refuses`), kept by start, goal, bot (`place`:
+    /// the crossing's test reads its body, its health, pools and armour, which hold within one clock), clock, side and objective:
+    /// the plays ask of one goal again and again at one think and at the commander's poll (the bench's level_03 Batteries:
+    /// 287,079 refused asks in one match, each crossing test two floods of the regions). With whether the answer was made now
+    /// (the caller's log line once).
+    pub fn refusal_kept(
+        &self,
+        (start, goal, place): (NodeId, NodeId, usize),
+        (time, side, objective): (u32, Option<i32>, bool),
+        refuses: impl FnOnce() -> bool,
+    ) -> (bool, bool) {
+        let key = (start, goal, place, time, side, objective);
+        if let Some(&kept) = self.refusals_kept.lock().unwrap_or_else(|e| e.into_inner()).get(&key) {
+            return (kept, false);
+        }
+        let answer = refuses();
+        let mut kept = self.refusals_kept.lock().unwrap_or_else(|e| e.into_inner());
+        // One clock's answers are of no use at the next: dropped once there are many.
+        if kept.len() >= REFUSALS_KEPT {
+            kept.clear();
+        }
+        kept.insert(key, answer);
+        (answer, true)
+    }
+
+    /// [goal check] The regions a plain search from floor `start` at `time` lets through with no goal on the band (the start's
+    /// band leg out only), a bit a region ([`Self::search_rules_out`]), kept.
+    fn open_from(&self, start: NodeId, time: u32, side: Option<i32>, objective: bool) -> Arc<Vec<u64>> {
+        let key = (start, time, side, objective);
+        if let Some((_, set)) = self.open_from.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == key) {
+            return set.clone();
+        }
+        let filter = RouteFilter::open();
+        let at = self.world.grid.position(start);
+        let legs = BandLegs { ways: [self.band_way(start, BandEnd::Out), None] };
+        let regions = &self.base.regions;
+        let set = Arc::new(self.open_regions_from(regions.of(start), |r| {
+            self.route_region_open(r, time, side, objective, at, &filter, &legs)
+        }));
+        let mut kept = self.open_from.lock().unwrap_or_else(|e| e.into_inner());
+        if kept.len() >= OPEN_FROM_KEPT {
+            kept.remove(0);
+        }
+        kept.push((key, set.clone()));
+        set
+    }
+
+    /// [goal check] The strongly joined parts of the regions no zone marks and the spawn rule lets in for `side` (bound for their
+    /// base if `objective`), over the regions' links among them: per region its part's label, none for the others. Two
+    /// regions of one part reach each other through regions [`Self::region_allowed_from`] lets through at every clock and from
+    /// every start ([`Self::search_rules_out`]'s shortcut). Made once a match for each side and objective (the zones' baked
+    /// marks and the spawn areas are the map's).
+    fn dry_parts(&self, side: Option<i32>, objective: bool) -> DryParts {
+        let key = (side, objective);
+        if let Some((_, parts)) = self.dry_parts.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|(k, _)| *k == key) {
+            return parts.clone();
+        }
+        let regions = &self.base.regions;
+        let n = regions.len();
+        let dry: Vec<bool> = (0..n as u32)
+            .map(|r| {
+                let middle = regions.middle(r);
+                self.spawn_ok(middle, side, objective) && self.hazards.zone_of(middle).is_none()
+            })
+            .collect();
+        // Kosaraju: the finishing order over the links out, then the parts over the links in, in reverse of it.
+        let mut order = Vec::with_capacity(n);
+        let mut seen = vec![false; n];
+        for root in 0..n as u32 {
+            if !dry[root as usize] || seen[root as usize] {
+                continue;
+            }
+            seen[root as usize] = true;
+            let mut stack = vec![(root, 0usize)];
+            while let Some(&(r, next)) = stack.last() {
+                match regions.out(r).get(next) {
+                    Some(&(v, _)) => {
+                        if let Some(top) = stack.last_mut() {
+                            top.1 += 1;
+                        }
+                        if dry[v as usize] && !seen[v as usize] {
+                            seen[v as usize] = true;
+                            stack.push((v, 0));
+                        }
+                    }
+                    None => {
+                        order.push(r);
+                        stack.pop();
+                    }
+                }
+            }
+        }
+        let mut parts: Vec<Option<u32>> = vec![None; n];
+        let mut label = 0;
+        for &root in order.iter().rev() {
+            if parts[root as usize].is_some() {
+                continue;
+            }
+            parts[root as usize] = Some(label);
+            let mut stack = vec![root];
+            while let Some(r) = stack.pop() {
+                for &u in regions.into(r) {
+                    if dry[u as usize] && parts[u as usize].is_none() {
+                        parts[u as usize] = Some(label);
+                        stack.push(u);
+                    }
+                }
+            }
+            label += 1;
+        }
+        let parts = Arc::new(parts);
+        self.dry_parts.lock().unwrap_or_else(|e| e.into_inner()).push((key, parts.clone()));
+        parts
+    }
+
+    /// [goal check] The regions reached from region `start` over the regions' links through regions `open` lets through (the
+    /// start's always), a bit a region.
+    fn open_regions_from(&self, start: u32, open: impl Fn(u32) -> bool) -> Vec<u64> {
+        let regions = &self.base.regions;
+        let mut seen = vec![0u64; regions.len().div_ceil(64)];
+        let mut queue = vec![start];
+        seen[start as usize / 64] |= 1 << (start % 64);
+        while let Some(r) = queue.pop() {
+            for &(to, _) in regions.out(r) {
+                let (word, bit) = (to as usize / 64, 1u64 << (to % 64));
+                if seen[word] & bit == 0 && open(to) {
+                    seen[word] |= bit;
+                    queue.push(to);
+                }
+            }
+        }
+        seen
     }
 
     /// The way so far of a [`Self::start_route`] search under way
@@ -7008,6 +7273,64 @@ pub(super) mod tests {
         let exit = tactics.zone_exit(on_island, 0).expect("the island is walked off");
         assert!(matches!(exit, ZoneExit::Out { .. }), "{exit:?}");
         assert!((2.0..=8.0).contains(&exit.reach()), "{exit:?}");
+    }
+
+    /// [goal check] The field with a ring of zones round a dry floor 5.6 x 1.6 m at (25, 32) (as
+    /// [`a_way_out_of_zones_never_ends_on_a_dry_island_and_a_body_on_one_walks_off_it`]'s).
+    pub fn ringed_island() -> Arc<World> {
+        field_with(|map| {
+            for (x, z, hx, hz) in [(20.1, 32.0, 1.1, 5.0), (29.9, 32.0, 1.1, 5.0), (25.0, 34.9, 6.0, 1.1), (25.0, 29.1, 6.0, 1.1)] {
+                map.zones.push(box_zone("ring", Vec3::new(x, 0.0, z), Vec3::new(hx, 3.0, hz), 0.1));
+            }
+        })
+    }
+
+    /// [goal check] The bug: a play's goal on the island inside a ring of zones passed the plays' goal check (a walkable
+    /// floor, allowed now, entered from allowed floors) while the drive's search ended at once, "the regions rule it out": no
+    /// chain of allowed regions joins the start's to the goal's (the bench's "corridor" refusals, level_03's island goals).
+    /// A goal deep in the ring's floors is refused by its entry (no floor let through links into it). [`Tactics::search_rules_out`]
+    /// says so before the search, by the same case, and it agrees with the drive's search ([`Tactics::start_route`]) on every
+    /// goal of the field every 1 m: ruled out exactly when the search ends "the regions rule it out".
+    #[test]
+    fn a_goal_the_regions_rule_out_is_known_before_the_search() {
+        let world = ringed_island();
+        let tactics = Tactics::new(world.clone(), 1.0);
+        let grid = &world.grid;
+        let start = grid.locate(Vec3::new(10.0, 0.0, 30.0), 0.3).unwrap();
+        let island = grid.locate(Vec3::new(25.0, 0.0, 32.0), 0.3).unwrap();
+        let in_ring = grid.locate(Vec3::new(20.1, 0.0, 32.0), 0.3).unwrap();
+        let open = grid.locate(Vec3::new(30.0, 0.0, 10.0), 0.3).unwrap();
+        // The plays' old test let the island through: walkable, allowed, entered from allowed floors.
+        assert!(tactics.walkable(island) && tactics.allowed(island, 0, Some(0), false));
+        assert!(grid.entered_from(island, |b| tactics.allowed(b, 0, Some(0), false)));
+        let search = |goal: NodeId| {
+            let _ = path::last_end();
+            let mut iters = usize::MAX;
+            match tactics.start_route(start, goal, 0, Some(0), false, &RouteFilter::open(), &mut iters) {
+                Ok(route) => (route.is_some(), path::last_end()),
+                Err(_) => panic!("an unbounded search ends"),
+            }
+        };
+        assert_eq!(search(island), (false, Some(path::SearchEnd::Regions)));
+        assert_eq!(tactics.search_rules_out(start, island, 0, Some(0), false), Some(RuledOut::Corridor));
+        assert_eq!(search(in_ring), (false, Some(path::SearchEnd::Regions)));
+        assert_eq!(tactics.search_rules_out(start, in_ring, 0, Some(0), false), Some(RuledOut::Entry));
+        assert!(search(open).0);
+        assert_eq!(tactics.search_rules_out(start, open, 0, Some(0), false), None);
+        // Every goal of the field, every metre: the same answer as the search.
+        let mut ruled = 0;
+        for x in 0..80 {
+            for z in 0..40 {
+                let Some(goal) = grid.locate(Vec3::new(x as f32 + 0.5, 0.0, z as f32 + 0.5), 0.3) else {
+                    continue;
+                };
+                let (found, end) = search(goal);
+                let out = tactics.search_rules_out(start, goal, 0, Some(0), false);
+                ruled += usize::from(out.is_some());
+                assert_eq!(out.is_some(), !found && end == Some(path::SearchEnd::Regions), "{:?}: {out:?}, {end:?}", grid.position(goal));
+            }
+        }
+        assert!(ruled >= 20, "the ring and the island: {ruled}");
     }
 
     /// [A395a] Under the capsule's marking a goal on the margin's band, 4 m in over a zone's flat top the client hurts no

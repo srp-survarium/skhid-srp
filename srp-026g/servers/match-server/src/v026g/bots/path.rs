@@ -953,6 +953,7 @@ pub fn plan_start_keeping(
             {
                 let cpu_us = spent(started_cpu);
                 count(&found, _stage, started.elapsed().as_secs_f64() * 1e6, cpu_us, 0, 1);
+                region_refusals::count(grid, from, to, &allowed, &found);
             }
             (Ok(answered_before_search(grid, found, allowed, weight, shut.as_deref())), None)
         }
@@ -1016,7 +1017,11 @@ pub fn plan_start_known(
     known: &Exhausted,
 ) -> Option<Route> {
     match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
-        Err((found, _stage)) => answered_before_search(grid, found, allowed, None, None),
+        Err((found, _stage)) => {
+            #[cfg(test)]
+            region_refusals::count(grid, from, to, &allowed, &found);
+            answered_before_search(grid, found, allowed, None, None)
+        }
         Ok(_) => {
             #[cfg(test)]
             noway_memo::count(noway_memo::HITS, 1);
@@ -1047,6 +1052,39 @@ impl Exhausted {
     /// The floors the search expanded.
     pub fn floors(&self) -> usize {
         self.floors
+    }
+}
+
+/// [goal check] The bench's count of the plain searches ([`plan_start_keeping`], [`plan_start_known`]) the regions answered "no
+/// way" before a floor was searched, by which of `Regions::start_route_search_reaching`'s checks refused: the two floors in
+/// different pieces, no floor let through linking into the goal (entry), no chain of regions let through (corridor; or the
+/// corridor's widening). Test builds; logging only.
+#[cfg(test)]
+pub mod region_refusals {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    use mapdata::{NodeId, Search, WalkGrid};
+
+    static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+    pub fn count(grid: &WalkGrid, from: NodeId, to: NodeId, allowed: &impl Fn(NodeId) -> bool, found: &Search) {
+        if !matches!(found, Search::NoWay) {
+            return;
+        }
+        let n = grid.len();
+        let case = if from as usize >= n || to as usize >= n || !grid.may_reach(from, to) {
+            0
+        } else if from != to && !grid.entered_from(to, |b| b == from || allowed(b)) {
+            1
+        } else {
+            2
+        };
+        COUNTS[case].fetch_add(1, Relaxed);
+    }
+
+    /// Pieces, entry, corridor (or its widening).
+    pub fn counts() -> [u64; 3] {
+        std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }
 
@@ -1342,6 +1380,18 @@ impl SearchEnd {
     /// same search from there ends the same.
     pub fn exhaustive(self) -> bool {
         matches!(self, Self::NoWay | Self::Regions | Self::NoExit)
+    }
+
+    /// [goal check] A word for the bench's rows.
+    #[cfg(test)]
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::Found => "found",
+            Self::NoWay => "no way",
+            Self::Budget => "budget",
+            Self::Regions => "regions",
+            Self::NoExit => "no exit",
+        }
     }
 
     pub fn word(self) -> &'static str {

@@ -272,11 +272,19 @@ fn apply_own_trap_checked(
         }
         traps::OwnTrapRoute::NoRoute => {
             bot.no_way = Some((goal, time + NO_WAY_RETRY_MS));
+            #[cfg(test)]
+            {
+                bot.bench_no_way_why = path::end_since_mark().map_or("no route", |end| end.short());
+            }
             (None, false)
         }
         traps::OwnTrapRoute::Refused { keeps_contact } => {
             let retry_ms = if keeps_contact { traps::REFUSED_HOLD_MS } else { traps::OWN_TRAP_NO_WAY_MS };
             bot.no_way = Some((goal, time + retry_ms));
+            #[cfg(test)]
+            {
+                bot.bench_no_way_why = "own trap";
+            }
             let is_objective = objective
                 || me.carrying.is_some()
                 || bot.assignment.as_ref().is_some_and(|a| {
@@ -3489,6 +3497,10 @@ fn drive_tick_inner(
                             bot.nav_log.push_once(super::nav_log::Kind::Jump, key, time, line);
                             if goal_on_landing {
                                 bot.no_way = Some((at, time + super::stuck::JUMP_SHUT_MS));
+                                #[cfg(test)]
+                                {
+                                    bot.bench_no_way_why = "jump failed";
+                                }
                                 bot.no_way_to.retain(|&(old, until)| time < until && old.distance_xz(at) > REPLAN_MOVED_M);
                                 bot.no_way_to.push((at, time + NO_WAY_KEEP_MS));
                                 let verdict = format!(
@@ -3516,6 +3528,10 @@ fn drive_tick_inner(
                             bot.stuck.refused_jump(time, landing, hold_ms);
                             if goal_is_on_landing(landing, at) {
                                 bot.no_way = Some((at, time + hold_ms));
+                                #[cfg(test)]
+                                {
+                                    bot.bench_no_way_why = "jump refused";
+                                }
                                 log::debug!(
                                     "player {} at {} ms: JumpRefused with goal {:?} on landing {:?}: holding no_way for {} ms",
                                     me.place,
@@ -3531,6 +3547,10 @@ fn drive_tick_inner(
                         {
                             let hold_ms = tuning.think.think_ms.1;
                             bot.no_way = Some((at, time + hold_ms));
+                            #[cfg(test)]
+                            {
+                                bot.bench_no_way_why = "off spin";
+                            }
                             log::debug!(
                                 "player {} at {} ms: repeated immediate RouteEnd::Off at {:?} for goal {:?}: holding no_way for {} ms",
                                 me.place,
@@ -3947,6 +3967,10 @@ fn drive_tick_inner(
                 && goal_is_on_landing(top, at)
             {
                 bot.no_way = Some((at, time + hold_ms));
+                #[cfg(test)]
+                {
+                    bot.bench_no_way_why = "riser refused";
+                }
                 log::debug!(
                     "player {} at {} ms: RiserStep::Refused with goal {:?} on riser top {:?}: holding no_way for {} ms",
                     me.place,
