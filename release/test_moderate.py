@@ -124,6 +124,14 @@ class JoinLineTests(unittest.TestCase):
                 self.assertEqual(found[0], (kind, "198.51.100.9:5000"))
 
 
+class NetworkNoteTests(unittest.TestCase):
+    def test_a_known_network_is_named_and_another_is_not(self):
+        for addr in ("1.1.1.1", "1.1.1.1:5000", "[::ffff:1.1.1.1]:5000"):
+            self.assertEqual(moderate.network_note(addr), " [VPN: Cloudflare WARP]", addr)
+        for addr in ("192.0.2.1:5000", "10.0.0.1", "", None, "not an address"):
+            self.assertEqual(moderate.network_note(addr), "", addr)
+
+
 class ResourcesTests(unittest.TestCase):
     """`moderate resources`: the match server's resources.log lines, the
     differing ones by default (resource_checks.rs writes the lines)."""

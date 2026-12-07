@@ -15,7 +15,7 @@ use session::{LockExt, Role, RoleRefused};
 use survarium::v026g::maps;
 
 use crate::admin_auth::SignedIn;
-use crate::{Lang, Request, Unresolved, Web, ban_end, clock_utc, date_utc, escape, launcher, moderation};
+use crate::{Lang, Request, Unresolved, Web, ban_end, clock_utc, date_utc, escape, launcher, moderation, networks};
 
 /// The most of a log read for a view.
 const WINDOW: u64 = 2 << 20;
@@ -324,8 +324,19 @@ impl Web {
     }
 
     /// A line as the page shows it: a sign-up with its account's last
-    /// address, a sign-in with its account's user name.
+    /// address, a sign-in with its account's user name; an address of a
+    /// known VPN or hosting network with its name (`networks`).
     fn annotated(&self, feed: Feed, text: &str) -> String {
+        let network = match feed {
+            Feed::SignIns => signed_in_from(text).map_or_else(String::new, networks::note),
+            Feed::SignUps | Feed::Game | Feed::Actions => String::new(),
+        };
+        self.with_account(feed, text) + &network
+    }
+
+    /// A sign-up line with its account's last address, a sign-in line with
+    /// its account's user name.
+    fn with_account(&self, feed: Feed, text: &str) -> String {
         let account = match feed {
             Feed::SignUps => text
                 .strip_prefix(SIGNED_UP)
@@ -339,7 +350,7 @@ impl Web {
         let account = account.locked();
         match feed {
             Feed::SignUps => match account.last_ip {
-                Some(ip) => format!("{text} (#{}, last from {ip})", account.id),
+                Some(ip) => format!("{text} (#{}, last from {ip}{})", account.id, networks::note(ip)),
                 None => format!("{text} (#{})", account.id),
             },
             _ => format!("{} {text}", account.login),
@@ -376,7 +387,7 @@ impl Web {
                 format!(
                     "<tr><td class=nowrap>{}</td><td class=nowrap>{}</td><td>{playing}</td></tr>",
                     player_link(id, &login, &character),
-                    last_ip.map_or_else(|| "never seen".to_owned(), |ip| ip.to_string()),
+                    last_ip.map_or_else(|| "never seen".to_owned(), networks::address_html),
                 )
             })
             .collect();
@@ -429,7 +440,7 @@ impl Web {
         if let Some(ip) = address(who) {
             return format!(
                 "<section class=card><h1>{}</h1>{}</section>",
-                escape(&ip.to_string()),
+                networks::address_html(ip),
                 self.accounts_on(&[ip], None)
             );
         }
@@ -492,8 +503,9 @@ impl Web {
             .filter_map(|ip| self.store.ip_ban(*ip))
             .map(|ban| {
                 format!(
-                    "<br>Address {} banned {}. Note: {}. {}",
+                    "<br>Address {}{} banned {}. Note: {}. {}",
                     ban.net,
+                    escape(&networks::note(ban.net.address)),
                     escape(&ban_end(lang, &ban.ban)),
                     escape(&ban.ban.reason),
                     quick(admin, "unban", &[("unban_user", &ban.net.to_string())], "Lift the ban")
@@ -535,7 +547,10 @@ impl Web {
             escape(&login),
             escape(&last),
             self.accounts_on(&addresses, Some(id)),
-            line_table(&sign_ins),
+            line_table(&sign_ins.iter().map(|line| Line {
+                at: line.at.clone(),
+                text: line.text.clone() + &signed_in_from(&line.text).map_or_else(String::new, networks::note),
+            }).collect::<Vec<_>>()),
             line_table(&actions),
             line_table(&game_lines),
         )
@@ -565,7 +580,8 @@ impl Web {
                     .ip_ban(*ip)
                     .map_or_else(String::new, |ban| format!(" <small>banned as {}</small>", ban.net));
                 format!(
-                    "<tr><td class=nowrap>{ip}{banned}</td><td>{}</td></tr>",
+                    "<tr><td class=nowrap>{}{banned}</td><td>{}</td></tr>",
+                    networks::address_html(*ip),
                     if others.is_empty() { "-".to_owned() } else { others.join(", ") }
                 )
             })

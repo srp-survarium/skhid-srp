@@ -81,6 +81,10 @@ Then ask, in this order:
    that benched it (`release/bot-data add`, below); the release ships what the
    list says from `$SKHID_BOT_DATA` and stops when the owner's folder does not
    have it. `release/bot-data check` says so before the dry run.
+   Before a server-code release, refresh the VPN and hosting ranges the
+   admin pages mark addresses with: `srp-026g/servers/web-server/networks/build`
+   (downloads iptoasn.com's public table; no player address is sent), and
+   commit `networks/ranges.tsv` on the release branch if it changed.
 4. **Does a merged PR need a one-off change of the accounts?** Such a change
    is a script, not srp's start: the PR that needs it adds the script,
    and its header says the release it belongs to. Before launch,

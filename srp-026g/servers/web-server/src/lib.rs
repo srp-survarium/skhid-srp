@@ -57,6 +57,7 @@ mod maps;
 mod moderation;
 mod modes;
 mod modifiers;
+mod networks;
 mod new_account;
 mod password_reset;
 mod patches;
@@ -2803,7 +2804,7 @@ fn bans_table(lang: Lang, store: &SessionStore, links: bool) -> String {
                 ban_end_cell(lang, ban),
                 escape(&ban.reason),
                 escape(told(ban)),
-                ip.map_or_else(|| "never seen".to_owned(), |ip| ip.to_string()),
+                ip.map_or_else(|| "never seen".to_owned(), networks::address_html),
             );
         }
         html += "</table></div>";
@@ -2819,8 +2820,9 @@ fn bans_table(lang: Lang, store: &SessionStore, links: bool) -> String {
         );
         for ban in &nets {
             html += &format!(
-                "<tr><td class=nowrap>{}</td><td class=nowrap>{}</td><td class=\"text wide\">{}</td><td class=text>{}</td></tr>",
+                "<tr><td class=nowrap>{}{}</td><td class=nowrap>{}</td><td class=\"text wide\">{}</td><td class=text>{}</td></tr>",
                 ban.net,
+                networks::mark_html(ban.net.address),
                 ban_end_cell(lang, &ban.ban),
                 escape(&ban.ban.reason),
                 escape(told(&ban.ban)),

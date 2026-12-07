@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Makes ranges.tsv: the address ranges of the networks known.tsv lists, from
+# iptoasn.com's ip2asn-combined table (public domain, ~11 MB compressed).
+# Offline at lookup: the server and release/moderate read ranges.tsv only;
+# no address is ever sent anywhere. Run after an edit of known.tsv, and at
+# each release to refresh it; commit what it changes.
+#   networks/build                 downloads the table
+#   networks/build <file.tsv.gz>   uses a table downloaded before
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+source=https://iptoasn.com/data/ip2asn-combined.tsv.gz
+work=$(mktemp -d)
+trap 'rm -r -- "$work"' EXIT
+table=${1:-}
+if [ -z "$table" ]; then
+  table=$work/ip2asn-combined.tsv.gz
+  curl -fsS -o "$table" "$source"
+fi
+{
+  printf '# Made by networks/build from %s on %s: start, end, AS number.\n' "$source" "$(date -u +%Y-%m-%d)"
+  # Each range of a listed AS; next to one of the same AS, one range.
+  gzip -dc "$table" | awk -F'\t' -v OFS='\t' '
+    NR == FNR { if ($0 !~ /^#/ && $1 != "") known[$1] = 1; next }
+    !($3 in known) { if (start != "") print start, end, as; start = ""; next }
+    start != "" && $3 == as { end = $2; next }
+    { if (start != "") print start, end, as; start = $1; end = $2; as = $3 }
+    END { if (start != "") print start, end, as }
+  ' "$here/known.tsv" -
+} > "$work/ranges.tsv"
+mv "$work/ranges.tsv" "$here/ranges.tsv"
+echo "networks/build: $(grep -vc '^#' "$here/ranges.tsv") ranges, $(du -h "$here/ranges.tsv" | cut -f1)"

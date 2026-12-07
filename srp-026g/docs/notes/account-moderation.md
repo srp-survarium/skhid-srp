@@ -50,6 +50,16 @@ The same forms, the same handlers, on two pages:
 - **Tables:** short values (accounts, dates, addresses) keep to one line,
   notes and reasons break between words and take the width left; a table
   wider than a phone scrolls sideways.
+- **VPN and hosting marks** (the owner, 2026-12-07): beside an address of a
+  known VPN or hosting network, its name ("VPN: Mullvad", "hosting:
+  Hetzner"): online, sign-ups, sign-ins, a player's page and addresses,
+  bans, the password check, and `release/moderate who`/`joins`. Offline:
+  `servers/web-server/networks/known.tsv` lists the networks by AS number
+  (each checked against the AS name), `ranges.tsv` holds their address
+  ranges, made by `networks/build` from iptoasn.com's public-domain table
+  (about 860 KB, 23,000 ranges, built into the server; refreshed at each
+  release). Home and mobile networks get no mark; nothing is guessed from
+  other signs.
 - **Chat mutes:** the Mute tab lists those in force, the soonest to end
   first: the account, the end, the reason, who muted it and when (its row
   of the audit trail), an Unmute button (`unmute_id=#<id>`).
