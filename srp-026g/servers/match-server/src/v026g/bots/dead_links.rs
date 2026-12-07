@@ -105,6 +105,12 @@ pub const SIBLING_REACH_M: f32 = 5.0;
 /// link's: off the same edge, not round its corner.
 pub const SIBLING_ACROSS_COS: f32 = 0.866;
 
+/// [held link] A walk's sibling ([`FailedKind::Walk`]: a step out of the same take-off floor) heads within 45 degrees of the
+/// shut step's way across, the fan of steps a held body pushes into the face with (`drive::crossing_steps`, `CROSSING_COS`; the
+/// tolerance takes in the lattice's own diagonal). Level_03 day_2's gap on the 0.25 m lattice shift: with its straight step
+/// (-22.1, -2.1) -> (-21.9, -2.1) shut, the route went in by the diagonal (-22.1, -2.1) -> (-21.9, -1.9) and the bot was held there.
+pub const WALK_SIBLING_ACROSS_COS: f32 = std::f32::consts::FRAC_1_SQRT_2 - 1e-3;
+
 /// [ledge siblings] A parallel link's length across is within this of the shut link's, metres: a ledge's links side by side are as
 /// long (the Vector Laboratory ledge's: 0.5 m each, off-mesh links up 1.6 m); the links of other lengths from one edge are other
 /// crossings (the 96-match bench of #2847, Batteries map 3: a gap's 0.71, 2.55 and 3.33 m jumps shut with its 1.41 m one, its
@@ -649,7 +655,7 @@ pub fn ends(link: &FailedLink) -> String {
 ///   [`SIBLING_REACH_M`] across of the take-off, each with a sibling link (a run of the ledge's links, not the floor beyond); a
 ///   walk's ([`FailedKind::Walk`]): its take-off floor alone;
 /// - a sibling: of that kind, its rise within [`TAKE_OFF_UP_M`] of `link`'s, its way across within [`SIBLING_ACROSS_COS`] of
-///   `link`'s and its length across within [`SIBLING_LENGTH_M`], its landing on the landing's floor strip (the floors joined to the landing floor by walk links within
+///   `link`'s (a walk's within [`WALK_SIBLING_ACROSS_COS`]) and its length across within [`SIBLING_LENGTH_M`], its landing on the landing's floor strip (the floors joined to the landing floor by walk links within
 ///   [`TAKE_OFF_UP_M`] up or down and [`SIBLING_REACH_M`] across), and none [`FailedLink::same`] as `link` or as a sibling kept
 ///   before it.
 pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
@@ -701,11 +707,12 @@ pub fn ledge_siblings(grid: &WalkGrid, link: &FailedLink) -> Vec<FailedLink> {
         seen
     };
     let landings = strip(to, bottom, &|_| true);
+    let across_cos = if link.kind == FailedKind::Walk { WALK_SIBLING_ACROSS_COS } else { SIBLING_ACROSS_COS };
     let parallel = |a: NodeId, b: NodeId, k: LinkKind| {
         let (p, q) = (grid.position(a), grid.position(b));
         k == kind
             && ((q.y - p.y) - rise).abs() < TAKE_OFF_UP_M
-            && across(p, q).is_some_and(|(x, z, len)| x * way.0 + z * way.1 >= SIBLING_ACROSS_COS && (len - way.2).abs() <= SIBLING_LENGTH_M)
+            && across(p, q).is_some_and(|(x, z, len)| x * way.0 + z * way.1 >= across_cos && (len - way.2).abs() <= SIBLING_LENGTH_M)
             && landings.contains(&b)
     };
     // [held fail-fast] A walk's siblings are its own floor's other steps across the face only: a face that holds a body (a prop, a
@@ -1074,6 +1081,15 @@ mod tests {
         assert!(links.list().starts_with("1 [Walk ("), "{}", links.list());
         assert!(links.made(3_000, 5, &walk).is_some());
         assert!(links.shut_walks(&grid).is_empty(), "made: opened");
+
+        // [held link] Its siblings: the other steps up out of its own take-off floor within 45 degrees, the diagonals among them.
+        let siblings = ledge_siblings(&grid, &walk);
+        assert!(!siblings.is_empty(), "the diagonals up the step");
+        for sibling in &siblings {
+            assert_eq!(sibling.take_off, walk.take_off, "out of its own floor only");
+            assert!(sibling.landing.x > 10.0 && (sibling.landing.y - 0.3).abs() < 1e-3, "up the step: {sibling:?}");
+        }
+        assert!(siblings.iter().any(|s| (s.landing.z - walk.landing.z).abs() > 0.1), "a diagonal: {siblings:?}");
 
         // [held link] A human's body across a shut walk opens it; one that did not cross it, or whose worlds are of two lives,
         // opens nothing.
