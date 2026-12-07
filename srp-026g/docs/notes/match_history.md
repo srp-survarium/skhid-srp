@@ -32,8 +32,8 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   they have chosen"): the wiki's skill trees (`/wiki/skills`, the same markup and script) with
   the player's ranks filled, the lobby's locks as that build has them, each branch's points in
   its heading, the tooltip's "Current value" of the ranks taken. Nothing in it can be changed.
-  Anyone sees anyone's. The build is the saved one (`g26_skills`), so a change shows after the
-  server's next save of the account.
+  Anyone sees anyone's. The build is the saved one (`g26_skills`) of the active loadout
+  (`skill-loadouts.md`), so a change shows after the server's next save of the account.
 - A player's (and a clan's) "In matches" panel has Kills/min and Experience/min after K/D (the
   owner, 2026-11-26: "important stuff: kills/minute and experience/minute"). A minute there is
   the player's own time in its counted public matches (`played_ms`, the sum of its stays in each:

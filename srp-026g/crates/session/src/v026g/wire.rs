@@ -181,7 +181,7 @@ pub fn level_and_skills(account: &Account) -> Result<ServerMessage, WireError> {
         account.exp_total.max(start),
         start,
         next,
-        &account.skills,
+        account.skills(),
     )
 }
 

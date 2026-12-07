@@ -4488,6 +4488,8 @@ st_srp_side_left	Vasen
 st_srp_side_right	Oikea
 st_srp_sight_distance_note	+ kauemmas, - lähemmäs
 st_srp_sight_distance_option	Tähtäimen etäisyys
+st_srp_skill_build	Kokoonpano
+st_srp_skill_build_tip	Kokoonpano %1$s: pisteitä %2$s. Oikea napsautus: sen kuvake
 st_srp_skills	Taidot
 st_srp_speed_label	Nopeus
 st_srp_speed_title	Liikkumisnopeus: %1$s

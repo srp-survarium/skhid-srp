@@ -4488,6 +4488,8 @@ st_srp_side_left	Злева
 st_srp_side_right	Справа
 st_srp_sight_distance_note	+ далей, - бліжэй
 st_srp_sight_distance_option	Адлегласць да прыцэла
+st_srp_skill_build	Зборка
+st_srp_skill_build_tip	Зборка %1$s: ачкоў %2$s. Правы клік: яе значок
 st_srp_skills	Навыкі
 st_srp_speed_label	Хуткасць
 st_srp_speed_title	Хуткасць руху: %1$s

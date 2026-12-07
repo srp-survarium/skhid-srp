@@ -4488,6 +4488,8 @@ st_srp_side_left	Vlevo
 st_srp_side_right	Vpravo
 st_srp_sight_distance_note	+ dál, - blíž
 st_srp_sight_distance_option	Vzdálenost mířidel
+st_srp_skill_build	Sestava
+st_srp_skill_build_tip	Sestava %1$s: bodů %2$s. Pravé tlačítko: její ikona
 st_srp_skills	Dovednosti
 st_srp_speed_label	Rychlost
 st_srp_speed_title	Rychlost pohybu: %1$s

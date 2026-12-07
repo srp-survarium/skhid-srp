@@ -598,7 +598,8 @@ pub fn sell(account: &mut Account, item_id: u32, steps: u32) -> Result<Sold, Act
     })
 }
 
-/// `48 00`: the account's whole set of skills. The set must keep the
+/// `48 00`: the whole set of skills of the build in effect (the active loadout's,
+/// `skill-loadouts.md`). The set must keep the
 /// tree's rules ([`SkillsTree::validate`]); it may take points back as
 /// well as spend them: taking back is allowed and free, as a reset is (the
 /// owner, 2026-11-27: a right click in the skills window takes a point back,
@@ -614,13 +615,13 @@ pub fn set_skills(account: &mut Account, skills: &[(u16, u8)]) -> Result<(), Act
         .filter(|&(_, points)| points > 0)
         .collect();
     kept.sort_unstable();
-    if kept != account.skills {
+    if kept != account.skills() {
         account.change_skills(kept, tree);
     }
     Ok(())
 }
 
-/// `48 01`: take back the points of one branch of the tree (`branch` is
+/// `48 01`: take back the points of one branch of the tree, in the build in effect (`branch` is
 /// the skills window's tab: 0 for skills 101.., 1 for 201..), free of
 /// charge (the owner, 2026-11-08). Returns the points freed.
 pub fn reset_skills(account: &mut Account, branch: u8) -> Result<u32, ActionError> {
@@ -641,7 +642,7 @@ fn reset_skills_in_tree(
     }
     let in_branch = |id: u16| id / 100 == u16::from(branch) + 1;
     let freed: u32 = account
-        .skills
+        .skills()
         .iter()
         .filter(|&&(id, _)| in_branch(id))
         .map(|&(_, points)| u32::from(points))
@@ -651,7 +652,7 @@ fn reset_skills_in_tree(
         return Err(ActionError::BadReset);
     }
     let kept = account
-        .skills
+        .skills()
         .iter()
         .copied()
         .filter(|&(id, _)| !in_branch(id))
@@ -1931,7 +1932,7 @@ mod tests {
         use survarium::v026g::skills::slot_modifier;
         let mut account = rich_and_known(10_000);
         // Deep Pockets: a second pocket.
-        account.skills = vec![(113, 1)];
+        *account.skills_mut() = vec![(113, 1)];
         let owned = |account: &mut Account, name, value| {
             let id = account.add_item(dict(name), value);
             account.item(id).unwrap().clone()
@@ -2676,7 +2677,7 @@ mod tests {
         let revisions: Vec<u32> = account.kits.iter().map(|kit| kit.revision).collect();
         set_skills(&mut account, &[(102, 3), (101, 2), (103, 0)]).unwrap();
         // Kept sorted, without the skill with no points.
-        assert_eq!(account.skills, [(101, 2), (102, 3)]);
+        assert_eq!(account.skills(), [(101, 2), (102, 3)]);
         assert_eq!(account.free_skill_points(), u32::from(level) - 5);
         // Every kit carries the new modifiers.
         for (kit, before) in account.kits.iter().zip(&revisions) {
@@ -2694,7 +2695,7 @@ mod tests {
             set_skills(&mut account, &[(101, 6), (102, 3)]),
             Err(ActionError::Skills(SkillError::TooManyPoints { .. }))
         ));
-        assert_eq!(account.skills, [(101, 2), (102, 3)]);
+        assert_eq!(account.skills(), [(101, 2), (102, 3)]);
     }
 
     /// The first branch's skills below `skill`'s row, filled in the
@@ -2734,17 +2735,17 @@ mod tests {
         set_skills(&mut account, &[(101, 2), (102, 3)]).unwrap();
         let revision = account.kits[0].revision;
         set_skills(&mut account, &[(101, 1), (102, 3)]).unwrap();
-        assert_eq!(account.skills, [(101, 1), (102, 3)]);
+        assert_eq!(account.skills(), [(101, 1), (102, 3)]);
         assert_eq!(account.free_skill_points(), u32::from(level) - 4);
         assert_eq!(account.generic_money, 0);
         // The kits carry the new modifiers.
         assert_eq!(account.kits[0].revision, revision + 1);
         set_skills(&mut account, &[(102, 3)]).unwrap();
-        assert_eq!(account.skills, [(102, 3)]);
+        assert_eq!(account.skills(), [(102, 3)]);
         assert_eq!(account.free_skill_points(), u32::from(level) - 3);
         // One taken back and another spent in one set.
         set_skills(&mut account, &[(101, 1), (102, 2)]).unwrap();
-        assert_eq!(account.skills, [(101, 1), (102, 2)]);
+        assert_eq!(account.skills(), [(101, 1), (102, 2)]);
     }
 
     /// A point taken back that leaves a row it opened with points is the
@@ -2769,7 +2770,7 @@ mod tests {
         let without: Vec<_> = lowered.iter().copied().filter(|&(id, _)| id != 113).collect();
         set_skills(&mut account, &set[..set.len() - 1]).unwrap();
         set_skills(&mut account, &without).unwrap();
-        assert!(account.skills.iter().all(|&(id, _)| id != 113));
+        assert!(account.skills().iter().all(|&(id, _)| id != 113));
     }
 
     /// Taking back Deep Pockets' or Terminator's point with `48 00` makes
@@ -2814,9 +2815,9 @@ mod tests {
         medical.id = 301;
         tree.skills.push(medical);
         let mut account = account();
-        account.skills = vec![(101, 2), (301, 3)];
+        *account.skills_mut() = vec![(101, 2), (301, 3)];
         assert_eq!(reset_skills_in_tree(&mut account, 2, &tree), Ok(3));
-        assert_eq!(account.skills, [(101, 2)]);
+        assert_eq!(account.skills(), [(101, 2)]);
         assert_eq!(
             reset_skills_in_tree(&mut account, 3, &tree),
             Err(ActionError::BadReset)
@@ -2832,18 +2833,18 @@ mod tests {
         set_skills(&mut account, &[(101, 2), (102, 3), (201, 1)]).unwrap();
         // The second tab: skills 201 and on.
         assert_eq!(reset_skills(&mut account, 1), Ok(1));
-        assert_eq!(account.skills, [(101, 2), (102, 3)]);
+        assert_eq!(account.skills(), [(101, 2), (102, 3)]);
         // Nothing left in it to reset.
         assert_eq!(reset_skills(&mut account, 1), Err(ActionError::BadReset));
         // The first tab.
         assert_eq!(reset_skills(&mut account, 0), Ok(5));
-        assert!(account.skills.is_empty());
+        assert!(account.skills().is_empty());
         assert_eq!(account.generic_money, 0);
 
         set_skills(&mut account, &[(101, 1)]).unwrap();
         let before = account.clone();
         assert_eq!(reset_skills(&mut account, 2), Err(ActionError::BadReset));
-        assert_eq!(account.skills, before.skills);
+        assert_eq!(account.skills(), before.skills());
     }
 
     /// What a skill opened (a pocket, a second double-handed weapon, an
@@ -2878,7 +2879,7 @@ mod tests {
 
         // Deep Pockets (113): a second pocket, and no second weapon. The
         // torso's own pocket is taken by its defect: its kit keeps one.
-        account.skills = vec![(113, 1)];
+        *account.skills_mut() = vec![(113, 1)];
         put(&mut account, 0, 7, ak, 1);
         put(&mut account, 0, 13, medkit, 1);
         put(&mut account, 0, 14, grenade, 1);
@@ -2911,7 +2912,7 @@ mod tests {
 
         // Terminator (111): two double-handed weapons, one kept beside a
         // one-handed one.
-        account.skills = vec![(111, 1)];
+        *account.skills_mut() = vec![(111, 1)];
         put(&mut account, 0, 10, mosin, 1);
         put(&mut account, 1, 7, ak, 1);
         put(&mut account, 1, 10, pistol, 1);
@@ -2935,7 +2936,7 @@ mod tests {
             (1 << slot_modifier::ADDITIONAL_MEDICINE_BIT) as f32,
         )]];
         tree.skills.push(additional);
-        account.skills = vec![(322, 1)];
+        *account.skills_mut() = vec![(322, 1)];
         put(&mut account, 0, 13, medkit, 2);
         put(&mut account, 1, 13, grenade, 1);
         assert_eq!(reset_skills_in_tree(&mut account, 2, &tree), Ok(1));
@@ -2968,7 +2969,7 @@ mod tests {
 
         // Terminator (111): two rifles; taken back, the second comes off and
         // a move does not put it back.
-        account.skills = vec![(111, 1)];
+        *account.skills_mut() = vec![(111, 1)];
         move_items(&mut account, 1, &rifles, NOW).unwrap();
         assert_eq!(second(&account), Some(mosin.item_id));
         assert_eq!(reset_skills(&mut account, 0), Ok(1));
@@ -2985,11 +2986,11 @@ mod tests {
         assert_eq!(second(&account), None);
 
         // Deep Pockets (113): no second weapon at all, a pistol neither.
-        account.skills = vec![(113, 1)];
+        *account.skills_mut() = vec![(113, 1)];
         let sidearm = relocation(&pistol, INVENTORY_SLOT, 10, 1);
         move_items(&mut account, 1, &[sidearm], NOW).unwrap();
         assert_eq!(second(&account), None);
-        account.skills.clear();
+        account.skills_mut().clear();
         move_items(&mut account, 1, &[sidearm], NOW).unwrap();
         assert_eq!(second(&account), Some(pistol.item_id));
 

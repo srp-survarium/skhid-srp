@@ -59,6 +59,7 @@ pub mod rewards;
 pub mod room_settings;
 pub mod rooms;
 pub mod rules;
+pub mod skill_builds;
 pub mod tutorial;
 pub mod wire;
 
@@ -560,7 +561,8 @@ impl GameAccounts {
             if bots.contains(&account.name.to_ascii_lowercase()) {
                 continue;
             }
-            for &(skill, points) in &account.skills {
+            // The build in effect, the active loadout's (`skill-loadouts.md`).
+            for &(skill, points) in account.skills() {
                 if points > 0 {
                     *takers.entry(skill).or_insert(0) += 1;
                 }
@@ -1265,8 +1267,8 @@ mod tests {
     #[test]
     fn skill_takers_count_accounts_with_points_but_no_bots() {
         let store = GameAccounts::new();
-        store.get_or_create(1, "Alice").locked().skills = vec![(101, 5), (102, 1)];
-        store.get_or_create(2, "Bob").locked().skills = vec![(101, 1), (102, 0)];
+        *store.get_or_create(1, "Alice").locked().skills_mut() = vec![(101, 5), (102, 1)];
+        *store.get_or_create(2, "Bob").locked().skills_mut() = vec![(101, 1), (102, 0)];
         store.get_or_create(3, "Eve");
         let takers = store.skill_takers();
         assert_eq!((takers.of(101), takers.of(102), takers.of(103)), (2, 1, 0));
