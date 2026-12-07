@@ -1,0 +1,2 @@
+# The harness's own (check.sh --derived): no set bonus.
+list	set:String	id:int	icon:int	prop:int	value:String	index:int	add:String
