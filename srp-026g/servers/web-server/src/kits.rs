@@ -17,7 +17,7 @@ use survarium::v026g::match_msgs::static_info::MatchItem;
 use survarium::v026g::modifications::{self, Modifications};
 use survarium::v026g::skills::{MODIFIERS, slot_modifier};
 use survarium::v026g::ui_properties::UiProperties;
-use survarium::v026g::{bot_skills, damage, item_params, loadouts, scopes, weapon_kit};
+use survarium::v026g::{bot_skills, damage, golden, item_params, loadouts, scopes, weapon_kit};
 
 use crate::Lang;
 use crate::cosmetics::{self, Page};
@@ -374,7 +374,46 @@ fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
         "wiki": wiki,
         "modules": modules(dict_id, &descr.upgrades, lang),
         "bonuses": bonuses(descr, lang),
+        "rarity": rarity(descr).word(),
     })
+}
+
+/// The colour the lobby gives an item's name, on its slot and its card
+/// (`ItemRendererFull`, `ItemInfoRenderer`: `Colors.RANK_1..3` by the item's
+/// rank, `Colors.PREMIUM` for a kept premium copy whatever its rank).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Rarity {
+    Plain,
+    Rank(u8),
+    Premium,
+}
+
+impl Rarity {
+    fn word(self) -> Option<&'static str> {
+        match self {
+            Self::Plain => None,
+            Self::Rank(1) => Some("rank-1"),
+            Self::Rank(2) => Some("rank-2"),
+            Self::Rank(_) => Some("rank-3"),
+            Self::Premium => Some("premium"),
+        }
+    }
+}
+
+/// An item's [`Rarity`]: the exe's `rarity_level`, `min(3, base_rarity_level +`
+/// the modifications it rolled (not its defects nor its config's built-ins,
+/// which the item does not carry); `docs/notes/lobby.md` §2.6), or premium for a
+/// golden copy ([`golden::is_golden`]).
+fn rarity(descr: &ItemDescr) -> Rarity {
+    if golden::is_golden(descr.dict_id) {
+        return Rarity::Premium;
+    }
+    let base = item_params::item_params(descr.dict_id).map_or(0, |params| params.base_rarity_level);
+    let rolled = descr.modifications.iter().filter(|held| !held.state).count();
+    match (usize::from(base) + rolled).min(3) {
+        0 => Rarity::Plain,
+        rank => Rarity::Rank(rank as u8),
+    }
 }
 
 /// What is on the item: a weapon's kit (its records unpacked into their

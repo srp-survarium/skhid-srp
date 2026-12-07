@@ -327,7 +327,7 @@
           : i < held ? 'held' : i >= cells.capacity && i < cells.units ? 'blocked' : ''})));
     // A cell of the doll at `place`: an item, or the slot empty with its word.
     const cell = (place, item, ...more) => item
-      ? el('div', {className: `kit-cell kit-at-${place}`, tabIndex: 0}, picture(item), ...more, card(item))
+      ? el('div', {className: `kit-cell kit-at-${place}${item.rarity ? ` rarity-${item.rarity}` : ''}`, tabIndex: 0}, picture(item), ...more, card(item))
       : el('div', {className: `kit-cell kit-empty kit-at-${place}`}, ...more);
     // An ammunition slot (at `place`, beside its weapon, or none: in the row under the doll).
     const ammo = (row, place) => {

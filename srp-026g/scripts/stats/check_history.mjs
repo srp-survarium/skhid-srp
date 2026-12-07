@@ -728,6 +728,9 @@ try {
   assert.ok(bonuses.some(bonus => bonus.tone === 'best') && bonuses.some(bonus => bonus.tone === 'gain'), 'gold and green');
   assert.deepEqual(await cells('.kit-modules li > span:last-child'), carded.flatMap(item => item.modules.map(module => module.label + module.name)));
   assert.equal(await count('.kit-cell:not(.kit-empty)'), carded.length, 'a cell an item, each with its card');
+  assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.kit-cell:not(.kit-empty)')].map(cell => (cell.className.match(/rarity-(\\S+)/) ?? [])[1] ?? null))")),
+    carded.map(item => item.rarity), 'each item its rarity');
+  assert.ok(carded.some(item => item.rarity === 'rank-2'), 'the gun with two rolled bonuses is of rank 2');
   assert.equal(await count('.kit-doll .kit-empty'), 2 + 7 - weaponRows.length - doll.length + kits[0].pockets.filter(place => !place.item).length, 'empty slots drawn');
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-card')).display"), 'none', 'cards closed');
   await evaluate("document.querySelector('.kit-cell[tabindex]').focus()");

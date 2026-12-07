@@ -176,6 +176,15 @@
 .kit-name { position:absolute; left:calc(4 * var(--u)); right:calc(4 * var(--u)); top:calc(100 * var(--u)); text-align:center;
   font:600 calc(12 * var(--u))/1.2 var(--display); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .kit-covered > .kit-picture,.kit-covered > .kit-name { opacity:.4 }
+/* An item's colour as the lobby gives its name, on its slot and its card: its rank (min(3, base
+   rarity + the modifications it rolled): Colors.RANK_1..3) or a kept premium copy's violet; on the
+   site a slot with a name also takes it as its frame. */
+.rarity-rank-1 { --rarity:#5d8fa3 } .rarity-rank-2 { --rarity:#7eaa63 } .rarity-rank-3 { --rarity:#efb503 } .rarity-premium { --rarity:#b48ce0 }
+.kit-cell[class*="rarity-"]:has(> .kit-name) { border-color:var(--rarity); background:color-mix(in srgb,var(--rarity) 9%,var(--panel)) }
+.kit-cell[class*="rarity-"] > .kit-name,.kit-cell[class*="rarity-"] > .kit-card > strong,.kit-cell[class*="rarity-"] > .kit-card > strong a {
+  color:color-mix(in srgb,var(--rarity) 70%,var(--ink)) }
+@media(prefers-color-scheme:dark) { .kit-cell[class*="rarity-"] > .kit-name,.kit-cell[class*="rarity-"] > .kit-card > strong,
+  .kit-cell[class*="rarity-"] > .kit-card > strong a { color:var(--rarity) } }
 .kit-empty { border-style:dashed; background:none; display:flex; align-items:center; justify-content:center; text-align:center;
   font-size:calc(12 * var(--u)); line-height:1.15; color:var(--ink-2) }
 .kit-empty .stats-under { font-size:inherit }
