@@ -1397,7 +1397,7 @@ impl Game {
             walkers.events_seen = self.events.len();
             walkers.world(id);
             if !walkers.absent {
-                let (made, notes) = walkers.bots.poll(bots_clock);
+                let (made, notes) = walkers.bots.poll_lab(bots_clock, self.lab.as_ref());
                 log_notes(id, notes);
                 #[cfg(feature = "client-test")]
                 says.extend(walkers.bots.client_test_says());

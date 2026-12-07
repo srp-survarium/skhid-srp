@@ -10,7 +10,8 @@ weapon_lab.rs`), implemented and host-tested (its pure parts: the values a versi
 the lab's state, the file's looks; `srp-validate`'s read of the world's record). Since
 2026-12-02 it is over main's recoil rule (patch 274) and sets its seven values too. On 2026-12-07
 it was brought over main again (the options' entry is tag 13 and the patch 330, main having
-taken 10 to 12 and 270), the bots were made again over main's (the bots' branch), and the lab
+taken 10 to 12 and 270), the bots were made again over main's (`bots/lab.rs`, "Bots" below; written,
+not compiled), and the lab
 got a host and an exe of its own (`deploy/lab-server/README.md`, "The balance exe" below).
 Nothing is played yet.
 
@@ -232,11 +233,40 @@ state, switched at one tick:
 
 ## Bots
 
-- A bot's fire pace, magazine, reload and draw times and its recoil model come from the
-  match's table: the game data's values with the version in force over them, from the switch
-  tick. Their hits are the games' own, like everyone's.
-- On the server the match's `weapon_lab::Lab` owns them: `in_force_at(t)` is the version and
-  table in force at a tick, a switch its event.
+- A bot's weapons come from the match's table: the game data's weapon rows with the version in
+  force over them, from the switch tick. Their hits are the games' own, like everyone's.
+- **One way in:** the bots make their guns and kicks from weapon rows
+  (`survarium::v026g::weapons::WeaponParams`: `bots::guns::Table`, `bots::recoil::kicks_of`), the
+  game data's in every other match. In a lab match the rows are the game data's with each value
+  the table names put in (`bots::lab::tuned`, one arm for each lab value), and the same code
+  makes the guns and kicks of them (`bots::lab::Weapons::under`, one set per distinct table).
+- **What follows:** every lab value the bots read: the fire rate, the magazine, the reload and
+  its start and end, chambering, the aim, draw and holster times, an iron sight's zoom, the
+  damage and its distances, piercing, stopping, the stamina hit, the spread's seven, and the
+  twenty recoil values (the kick's thirteen and patch 274's seven; a `kick_time` the table
+  names is that time whatever the rate, one it does not name follows the rate in force). The
+  other clip of a two-clip reload keeps its proportion to the first.
+- **What does not:** `melee`, `weight`, `reload_spread`, `shake_time` and the sway's three: the
+  bots read nothing of them (the games apply them to a bot's body like anyone's). `movement`
+  is in the row, but the bots' reckoning of their own pace does not read a weapon's.
+- **Modifications:** a bot's gun with its kit's modifications and factors is made from the
+  table's base values the way it is made from the game data's (`guns::arms_in`). The games keep
+  a built value's proportion to its base; for a modification that adds instead of multiplying
+  the two differ by that addition's share.
+- **At the switch:** a magazine over the new size holds the new size (the ammo carried stays);
+  a trigger held, a reload and a press's wait go on at the new pace (a reload's rest by the
+  ratio of a whole reload from empty), the kick under way by the new rule, its climb so far
+  kept (`Reflex::retune`). Its kits get the new values too, each keeping its rounds left, and a
+  new life keeps the kicks.
+- **Its tick, not the clock:** a bot takes the values in force at each tick it decides
+  (`Lab::in_force_at`). It decides up to two ticks ahead of the match clock, so ticks it decided
+  before the server relayed the switch keep the old values; its ledger of rounds is set right
+  by the next world it reads its gun from.
+- On the server the match's `weapon_lab::Lab` owns the tables; each bot keeps the version its
+  weapons are of (`Bot::follow_lab`). Outside a lab match the bots never call it: their values
+  and code paths are as without the lab.
+- **Memory:** a table's guns are kept for good (a `Gun` is a `&'static`), about 40 KB a
+  distinct table: a lab server's cost, a save being a person's.
 
 ## How to (balancing with it)
 
