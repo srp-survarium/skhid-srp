@@ -1580,7 +1580,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
     GameAccounts::with_repository(Box::new(repository)).unwrap()
 }
 
-/// The preview's matches against the server's bots (the Bot runs board),
+/// The preview's matches against the server's bots (the Speedruns page),
 /// after all the others: 40 on the first of the bots' maps the game data
 /// has (the tests' has none of them: its batteries and Team Deathmatch
 /// maps then), the first four most; solo runs of the first eight players,
@@ -1752,7 +1752,7 @@ fn a_matchs_replay_is_asked_for_by_anyone() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The Bot runs board over the preview's matches against bots, as srp
+/// The Speedruns page's runs over the preview's matches against bots, as srp
 /// writes them: its runs only (not the deserted one, nor the one with a late
 /// joiner), each best once, and its filters.
 #[test]
@@ -1896,4 +1896,16 @@ fn a_match_has_its_maps_picture_as_the_rooms_draw_it() {
         assert!(played["map_icon"].as_str().unwrap().starts_with("/wiki/icons/maps/"));
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Speedruns page is its own: its view and words; the stats page has
+/// neither.
+#[test]
+fn the_speedruns_page_is_apart_from_the_stats() {
+    let runs = speedruns_page(Lang::En, "").body;
+    assert!(runs.contains("data-view=speedruns"));
+    assert!(runs.contains("\"fastest\":\"Fastest win\""));
+    let stats = page(Lang::En, "", "").body;
+    assert!(!stats.contains("data-view"));
+    assert!(!stats.contains("Fastest win"));
 }

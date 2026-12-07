@@ -271,29 +271,35 @@ try {
   assert.equal(await count('.stats-board .stats-table tbody tr'), 23);
   assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), true, 'no older page');
 
-  // The Bot runs board: the first bots' map's fastest wins, the record first in the accent, each
-  // time m:ss.s; its two lists by the keys' buttons; Team adds the party's column; the records of
-  // every map of the mode under it.
-  await navigate('/stats?board=bots&lang=en');
-  assert.deepEqual(await cells('.stats-keys button'), ['Fastest win', 'Most kills']);
+  // The Speedruns page, a tab of its own (the stats have no trace of it): the first bots' map's
+  // fastest wins, the record first in the accent, each time m:ss.s; its lists, mode, Solo / Team and
+  // the three selects on one row; Team adds the party's column; every map's records under it.
+  await navigate('/speedruns?lang=en');
+  assert.equal(await evaluate("[...document.querySelectorAll('header nav a')].map(a => a.textContent).slice(0, 4).join()"), 'Home,Wiki,Stats,Speedruns');
+  assert.equal(await evaluate("document.querySelector('header nav a[aria-current]').textContent"), 'Speedruns');
+  assert.equal(await text('#stats-title'), 'Speedruns');
   const bots = answered['bot-runs'];
   const shownMap = bots.maps[0];
   assert.ok(shownMap.fastest.length > 0, 'the preview has runs on the first map');
-  const firstTable = selector => evaluate(`JSON.stringify([...document.querySelector('.stats-board .stats-table').querySelectorAll(${JSON.stringify(selector)})].map(e => e.textContent))`).then(JSON.parse);
+  const firstTable = selector => evaluate(`JSON.stringify([...document.querySelector('#stats .stats-table').querySelectorAll(${JSON.stringify(selector)})].map(e => e.textContent))`).then(JSON.parse);
+  const choose = label => evaluate(`[...document.querySelectorAll('.stats-runs-choices button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
   assert.deepEqual(await firstTable('thead th'), ['#', 'Player', 'Time', 'Side', 'Team size', 'Revision', 'Equipment level', 'Date']);
   assert.equal((await firstTable('tbody tr')).length, shownMap.fastest.length);
   assert.ok((await firstTable('tbody td.sorted')).every(cell => /^\d+:\d\d\.\d$/.test(cell)), 'm:ss.s');
-  assert.equal(await evaluate("document.querySelector('.stats-board .stats-table tbody tr').classList.contains('stats-record')"), true);
-  assert.equal(await count('.stats-board .stats-filters select'), 3, 'map, team size, revision');
-  await screenshot('boards-bots');
-  await evaluate("[...document.querySelectorAll('.stats-keys button')].find(b => b.textContent === 'Most kills').click()");
+  assert.equal(await evaluate("document.querySelector('#stats .stats-table tbody tr').classList.contains('stats-record')"), true);
+  assert.equal(await count('.stats-runs-choices select'), 3, 'map, team size, revision');
+  assert.ok(await evaluate("(c => Math.max(...c) - Math.min(...c) < 8)([...document.querySelectorAll('.stats-runs-choices > button, .stats-runs-choices > select')].map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }))"), 'one row');
+  await screenshot('speedruns');
+  await choose('Most kills');
   await settled();
   assert.deepEqual(await firstTable('tbody td.sorted'), shownMap.kills.map(run => String(run.kills)));
-  await evaluate("[...document.querySelectorAll('.stats-board .slot-filter button')].find(b => b.textContent === 'Team').click()");
+  await choose('Team');
   await settled();
-  assert.ok(new URL(await evaluate('location.href')).searchParams.get('runners') === 'team');
-  assert.ok((await firstTable('thead th')).includes('Party') || await count('.stats-board .stats-empty') > 0);
-  await screenshot('boards-bots-team');
+  assert.equal(new URL(await evaluate('location.href')).searchParams.get('runners'), 'team');
+  assert.ok((await firstTable('thead th')).includes('Party') || await count('#stats .stats-empty') > 0);
+  await screenshot('speedruns-team');
+  await navigate('/stats');
+  assert.equal(await count('.stats-runs-choices'), 0, 'nothing of it on the stats');
 
   // The Maps board: the counted matches (22 of the 23) by map, in the order of the rooms' create
   // window (every ported version its own map; the preview's window is every playable map, by

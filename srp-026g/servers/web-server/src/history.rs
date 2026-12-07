@@ -34,6 +34,8 @@ pub(crate) const PREFIX: &str = "/api/history/";
 pub(crate) const REPLAY: &str = "/api/history/replay";
 /// The stats page.
 pub(crate) const PATH: &str = "/stats";
+/// The Speedruns page: the bot runs, a tab of its own beside the stats.
+pub(crate) const SPEEDRUNS_PATH: &str = "/speedruns";
 /// The page's policy: the wiki's (`damage::POLICY`), and its script may ask
 /// the site for the history's JSON.
 pub(crate) const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
@@ -165,22 +167,6 @@ fn page_text(lang: Lang) -> Value {
         ("perDay", lang.t("by day")),
         ("perWeek", lang.t("by week")),
         ("mostPlayed", lang.t("Most played maps and modes")),
-        // The Bot runs board.
-        ("bots", lang.t("Bot runs")),
-        ("solo", lang.t("Solo")),
-        ("fastest", lang.t("Fastest win")),
-        ("mostKills", lang.t("Most kills")),
-        ("time", lang.t("Time")),
-        ("side", lang.tc("team", "Side")),
-        ("teamSize", lang.t("Team size")),
-        ("party", lang.t("Party")),
-        ("revision", lang.t("Revision")),
-        ("allRevisions", lang.t("All revisions")),
-        ("allSizes", lang.t("All sizes")),
-        ("equipment", lang.t("Equipment level")),
-        ("date", lang.t("Date")),
-        ("records", lang.t("Records")),
-        ("noRuns", lang.t("No runs yet.")),
     ];
     let mut text: serde_json::Map<String, Value> = words
         .into_iter()
@@ -217,24 +203,77 @@ pub(crate) fn page(lang: Lang, header: &str, query: &str) -> Response {
     } else {
         String::new()
     };
-    let body = format!(
+    let body = frame(lang, PATH, &stats, &lang.t("Public matches"), None, &page_text(lang), &trees);
+    wiki::framed(lang, &stats, &lang.t("Skhid"), header, &body)
+}
+
+/// A page's body in the stats' look, the stats' script filling it: the way
+/// back to `home` (shown on a page under it), `eyebrow` over `title`, the
+/// script's `view` (`None`: the stats), its words, and `more`.
+fn frame(
+    lang: Lang,
+    home: &str,
+    title: &str,
+    eyebrow: &str,
+    view: Option<&str>,
+    text: &Value,
+    more: &str,
+) -> String {
+    format!(
         "<style>{STYLE}</style>\
-         <p class=breadcrumb><a href=\"{PATH}?lang={code}\">{stats}</a><span id=stats-crumb></span></p>\
+         <p class=breadcrumb><a href=\"{home}?lang={code}\">{title}</a><span id=stats-crumb></span></p>\
          <div class=wiki-heading><div><p class=eyebrow id=stats-eyebrow>{eyebrow}</p>\
-         <h1 id=stats-title>{stats}</h1></div></div>\
-         <div id=stats data-locale={locale}><noscript><p class=wiki-intro>{noscript}</p></noscript></div>\
-         <script type=application/json id=stats-text>{text}</script>{trees}\
+         <h1 id=stats-title>{title}</h1></div></div>\
+         <div id=stats data-locale={locale}{view}><noscript><p class=wiki-intro>{noscript}</p></noscript></div>\
+         <script type=application/json id=stats-text>{text}</script>{more}\
          <script src=\"{}\"></script>",
         script_url(),
         // The words' language, for the numbers and dates beside them.
         locale = if words::has(lang) { lang.code() } else { "en" },
+        view = view.map_or_else(String::new, |view| format!(" data-view={view}")),
         // Data, not markup: no `<` of a text ends the element.
-        text = page_text(lang).to_string().replace('<', "\\u003c"),
+        text = text.to_string().replace('<', "\\u003c"),
         code = lang.code(),
-        eyebrow = lang.t("Public matches"),
         noscript = lang.t("The stats need JavaScript."),
+    )
+}
+
+/// The Speedruns page ([`SPEEDRUNS_PATH`], a tab of its own): the bot runs
+/// ([`runs`]), drawn by the stats' script with the stats' words and its own.
+pub(crate) fn speedruns_page(lang: Lang, header: &str) -> Response {
+    let title = lang.t("Speedruns");
+    let mut text = page_text(lang);
+    if let Value::Object(text) = &mut text {
+        let words = [
+            ("speedruns", title.clone()),
+            ("bots", lang.t("Bot runs")),
+            ("solo", lang.t("Solo")),
+            ("fastest", lang.t("Fastest win")),
+            ("mostKills", lang.t("Most kills")),
+            ("time", lang.t("Time")),
+            ("side", lang.tc("team", "Side")),
+            ("teamSize", lang.t("Team size")),
+            ("party", lang.t("Party")),
+            ("revision", lang.t("Revision")),
+            ("allRevisions", lang.t("All revisions")),
+            ("allSizes", lang.t("All sizes")),
+            ("equipment", lang.t("Equipment level")),
+            ("date", lang.t("Date")),
+            ("records", lang.t("Records")),
+            ("noRuns", lang.t("No runs yet.")),
+        ];
+        text.extend(words.map(|(name, word)| (name.to_owned(), Value::String(word))));
+    }
+    let body = frame(
+        lang,
+        SPEEDRUNS_PATH,
+        &title,
+        &lang.t("Bot runs"),
+        Some("speedruns"),
+        &text,
+        "",
     );
-    wiki::framed(lang, &stats, &lang.t("Skhid"), header, &body)
+    wiki::framed(lang, &title, &lang.t("Skhid"), header, &body)
 }
 
 /// A page's length when the request names none.
@@ -359,7 +398,7 @@ enum Endpoint {
     /// The Modes board: by mode, with each mode's trend, and the most
     /// played map + mode pairs.
     Modes(plays::Span),
-    /// The Bot runs board: every bot map's fastest wins and most kills.
+    /// The Speedruns page: every bot map's fastest wins and most kills.
     BotRuns(runs::Filter),
 }
 

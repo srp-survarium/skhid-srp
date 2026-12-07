@@ -805,7 +805,7 @@ impl Web {
             damage::POLICY
         } else if request.path == maps::PATH {
             maps::POLICY
-        } else if request.path == history::PATH {
+        } else if request.path == history::PATH || request.path == history::SPEEDRUNS_PATH {
             history::POLICY
         } else if matches!(
             request.path.as_str(),
@@ -1083,6 +1083,7 @@ impl Web {
             match request.path.as_str() {
                 "/api/stats" => return stats::response(&self.store, game),
                 history::PATH => return stats_page(request.lang, &request.target),
+                history::SPEEDRUNS_PATH => return speedruns_page(request.lang),
                 history::REPLAY
                     if !self.replay_ask_allowed(request.client, Instant::now()) =>
                 {
@@ -1648,6 +1649,15 @@ fn stats_page(lang: Lang, target: &str) -> Response {
     history::page(lang, &format!("{header}{notice}"), query)
 }
 
+/// The Speedruns page under the site's header, a tab of its own.
+fn speedruns_page(lang: Lang) -> Response {
+    let connect = CONNECT.get();
+    let test = connect.is_some_and(|connect| connect.test_server);
+    let other_url = connect.and_then(|connect| connect.other_url.as_deref());
+    let (header, notice) = site_header(lang, test, other_url, history::SPEEDRUNS_PATH);
+    history::speedruns_page(lang, &format!("{header}{notice}"))
+}
+
 fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game) -> Response {
     let connect = CONNECT.get();
     let test = connect.is_some_and(|connect| connect.test_server);
@@ -1760,7 +1770,7 @@ fn site_header(
             String::new(),
         )
     };
-    // The wiki (the calculator and the maps are in it) and the stats.
+    // The wiki (the calculator and the maps are in it), the stats and the speedruns.
     let tab = |path: &str, name: &str| {
         format!(
             "<a href=\"{path}?lang={code}\"{}>{name}</a>",
@@ -1772,7 +1782,9 @@ fn site_header(
         )
     };
     let home_link = tab("/", &lang.t("Home"));
-    let wiki_link = tab(wiki::PATH, &lang.t("Wiki")) + &tab(history::PATH, &lang.t("Stats"));
+    let wiki_link = tab(wiki::PATH, &lang.t("Wiki"))
+        + &tab(history::PATH, &lang.t("Stats"))
+        + &tab(history::SPEEDRUNS_PATH, &lang.t("Speedruns"));
     let header = format!(
         "<header><a class=brand href=\"/?lang={code}\">СХІД</a>{badge}\
          <span class=tag>{}</span>\

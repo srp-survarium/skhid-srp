@@ -1,4 +1,4 @@
-//! The stats page's Bot runs board (`/api/history/bot-runs`): the fastest
+//! The Speedruns page's bot runs (`/speedruns`, `/api/history/bot-runs`): the fastest
 //! wins and the most kills of matches against the server's bots, a board a
 //! map (its id: a level, its weather and its mode) and mode, from the
 //! matches [`MatchHistory::bot_runs`] keeps.
