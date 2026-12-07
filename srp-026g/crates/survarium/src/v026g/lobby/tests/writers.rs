@@ -633,27 +633,25 @@ fn an_action_mark_is_answered_with_one_row_at_its_start() {
     assert!(!(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&ACTION_MARK_START));
 }
 
-/// Another player's skills, before its `93`: the header `G2;<n>;<build>;<icon>` at
+/// Another player's skills, before its `93`: the header `G1;<n>` at
 /// 2 097 600 000 (0x7D06D600), the ranks with points at the next places,
 /// every name within the 63 bytes; no request's start.
 #[test]
 fn a_players_skills_are_a_header_and_rows_of_ranks() {
     assert_bytes(
-        &player_skills(&[(101, 5), (102, 0), (203, 1)], 3, Some(101)).unwrap(),
-        "91 02 'G2;2;3;101' 00D6067D 0000 0000 '101.5,203.1' 01D6067D 0000 0000",
+        &player_skills(&[(101, 5), (102, 0), (203, 1)]).unwrap(),
+        "91 02 'G1;2' 00D6067D 0000 0000 '101.5,203.1' 01D6067D 0000 0000",
     );
     let mut client = Client::signed_in();
     assert_eq!(
-        client.receive(&player_skills(&[], 1, None).unwrap()).unwrap(),
-        Decoded::EloList(vec![("G2;0;1;0".into(), PLAYER_SKILLS_PLACE, 0, 0)])
+        client.receive(&player_skills(&[]).unwrap()).unwrap(),
+        Decoded::EloList(vec![("G1;0".into(), PLAYER_SKILLS_PLACE, 0, 0)])
     );
     let ranks: Vec<(u16, u8)> = (0..60).map(|i| (101 + i, 5)).collect();
-    let Decoded::EloList(rows) =
-        client.receive(&player_skills(&ranks, 5, Some(u16::MAX)).unwrap()).unwrap()
-    else {
+    let Decoded::EloList(rows) = client.receive(&player_skills(&ranks).unwrap()).unwrap() else {
         panic!("not a ranking list");
     };
-    assert_eq!(rows[0].0, "G2;60;5;65535");
+    assert_eq!(rows[0].0, "G1;60");
     let mut back = Vec::new();
     for (i, row) in rows.iter().enumerate() {
         assert_eq!(row.1, PLAYER_SKILLS_PLACE + i as u32);

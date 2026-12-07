@@ -1062,32 +1062,23 @@ pub fn action_answer(answer: ActionAnswer) -> Result<ServerMessage, WireError> {
 /// places. **srp's own** ([`RESERVED_START`]): a `3B` there is not answered.
 pub const PLAYER_SKILLS_PLACE: u32 = 2_097_600_000;
 /// The first field of [`player_skills`]'s header.
-pub const PLAYER_SKILLS_VERSION: &str = "G2";
+pub const PLAYER_SKILLS_VERSION: &str = "G1";
 
 /// `91` sent right before each `93` of a player's kits: that player's skill
-/// ranks, the build they are (1 to 5) and the skill whose icon names it (none:
-/// no ranks), for the Skills tab of the game's "Information about the player"
+/// ranks, for the Skills tab of the game's "Information about the player"
 /// window (`player_gear.md`). A `93` names nobody, so the movie gives these
-/// rows to the next `93` it takes. Header `G2;<n>;<build>;<icon>` at
-/// [`PLAYER_SKILLS_PLACE`], `n` the skills with points, icon 0 none; then rows
+/// rows to the next `93` it takes. Header `G1;<n>` at
+/// [`PLAYER_SKILLS_PLACE`], `n` the skills with points; then rows
 /// `<skill>.<points>,...` at the next places, as many to a row as a name
 /// holds, in `ranks`' order. A movie before it takes them as rows of the
 /// removed "matches now" window and draws nothing.
-pub fn player_skills(
-    ranks: &[(u16, u8)],
-    build: u8,
-    icon: Option<u16>,
-) -> Result<ServerMessage, WireError> {
+pub fn player_skills(ranks: &[(u16, u8)]) -> Result<ServerMessage, WireError> {
     let taken: Vec<String> = ranks
         .iter()
         .filter(|&&(_, points)| points > 0)
         .map(|&(skill, points)| format!("{skill}.{points}"))
         .collect();
-    let mut names = vec![format!(
-        "{PLAYER_SKILLS_VERSION};{};{build};{}",
-        taken.len(),
-        icon.unwrap_or(0)
-    )];
+    let mut names = vec![format!("{PLAYER_SKILLS_VERSION};{}", taken.len())];
     let mut row = String::new();
     for entry in taken {
         if !row.is_empty() && row.len() + 1 + entry.len() > limits::NAME {

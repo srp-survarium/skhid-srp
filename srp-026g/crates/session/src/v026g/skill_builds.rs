@@ -4,7 +4,7 @@
 //! ([`super::account::Account::skills`]); this type keeps the data, the account keeps the kits
 //! held to it.
 
-use survarium::v026g::skills::{BuildId, SKILL_BUILDS, SkillsTree};
+use survarium::v026g::skills::{BuildId, SKILL_BUILDS};
 
 use super::presets::PRESETS;
 
@@ -64,22 +64,6 @@ impl SkillBuilds {
     /// The skill whose icon names `build`; none chosen.
     pub fn icon(&self, build: BuildId) -> Option<u16> {
         self.icons[build.index()]
-    }
-
-    /// The skill whose icon names `build` where it is shown: the player's pick, else its
-    /// most-ranked skill (of two alike the deeper row's, then the lower id), the skills window's
-    /// own rule (`SkillBuilds.iconSkill`); none for a build with no ranks and no pick.
-    pub fn shown_icon(&self, build: BuildId, tree: &SkillsTree) -> Option<u16> {
-        self.icon(build).or_else(|| {
-            let row = |skill: u16| tree.skill(skill).map_or(0, |skill| skill.row);
-            self.build(build)
-                .iter()
-                .filter(|&&(_, points)| points > 0)
-                .max_by(|&&(a, pa), &&(b, pb)| {
-                    pa.cmp(&pb).then(row(a).cmp(&row(b))).then(b.cmp(&a))
-                })
-                .map(|&(skill, _)| skill)
-        })
     }
 
     /// `build` is named by `skill`'s icon from now on (none: its most-ranked skill's): a skill

@@ -18,9 +18,9 @@ package {
  //   skill change nothing and call nothing (HarnessExternal records the exe's calls);
  // - its own close and the button again;
  // - every language's "Points spent" and "Skills" inside their places;
- // - the builds' row read only: the viewed build alone with its icon, nothing taking the mouse, no
- //   picker, no build chosen, no request (SkillBuilds.ask / askIcon recorded), the own window's
- //   SkillBuilds listener left in its place (the window once took it and drew the viewer's builds).
+ // - no builds' row (the viewer's own builds are not another player's): no row, no picker, no build
+ //   chosen, no request (SkillBuilds.ask / askIcon recorded), the own window's SkillBuilds listener
+ //   left in its place (the window once took it and drew the viewer's builds).
  // Traces PSKILLS lines, `PSKILLS shot <name>` when a capture is due, `PSKILLS RESULT pass|fail: ...`.
  public class PlayerSkillsHarness extends Sprite {
   private static const LANGUAGES:Array=["english","ukrainian","russian","german","polish","serbian","czech","hungarian","finnish","belarusian","croatian","portuguese"];
@@ -91,7 +91,7 @@ package {
    var entries:Array=[];
    for(var id:String in RANKS) entries.push(id+"."+RANKS[id]);
    entries.sort();
-   return rows(["G2;"+entries.length+";3;0",entries.slice(0,8).join(","),entries.slice(8).join(",")]);
+   return rows(["G1;"+entries.length,entries.slice(0,8).join(","),entries.slice(8).join(",")]);
   }
   private function spent():int {var n:int=0;for each(var v:int in RANKS) n+=v;return n;}
   private function kits():Array {
@@ -99,7 +99,7 @@ package {
    for(var i:int=0;i<3;i++) out.push({profileId:7000+i,name:"Kit "+(i+1),level:12,state:0,items:[],item_slots:3,artifact_slots:1});
    return out;
   }
-  private function show(skills:Object):Object {
+  private function show(skills:Array):Object {
    return Message.showMessage("player_info",{nickname:"Sheep",profiles:kits(),skills:skills,inventoryList:inventory},true);
   }
   private var inventory:Object;
@@ -147,13 +147,13 @@ package {
      case 7: readOnly();break;
      case 8: say("shot tab");wait=90;break;
      case 9: closing();break;
-     case 10: buildsReadOnly();break;
+     case 10: noBuilds();break;
      case 11: if(languages()) step--;wait=2;break;
      default: finish(failures.length ? "fail: "+failures.join("; ") : "pass");
     }
    } catch(err:Error) {finish("at "+stage_+": "+err+" "+err.getStackTrace());}
   }
-  private var _claimed:Object;
+  private var _claimed:Array;
   private var none:Object;
   private function noSkills():void {
    stage_="no skills";
@@ -161,29 +161,28 @@ package {
    check(none.getChildByName("btnSkills")==null && none.skillsWindow==null,"no Skills button without skills");
    Message.close(none.getMessageId(),true);
   }
-  private function claimed():Object {return _claimed;}
+  private function claimed():Array {return _claimed;}
   private function rowsAndTree():void {
    stage_="rows";
    check(!Skills.take([{place:2090000000,nickname:"G1;0",rating:0,change:0}]),"another range passes by");
-   check(Skills.take(rows(["G2;2;1;0","101.5"])) && Skills.claim()==null,"a count the rows do not have: nothing");
-   check(Skills.take(rows(["G2;1;1;0","101.x"])) && Skills.claim()==null,"a bad entry: nothing");
-   check(Skills.take(rows(["G2;2;1;0","101.5,101.4"])) && Skills.claim()==null,"a skill twice: nothing");
-   check(Skills.take(rows(["G2;1;1;0","101.0"])) && Skills.claim()==null,"no points: nothing");
-   check(Skills.take(rows(["G1;0"])) && Skills.claim()==null,"another version: nothing");
-   check(Skills.take(rows(["G2;0;6;0"])) && Skills.claim()==null,"a build out of 1 to 5: nothing");
-   check(Skills.take(rows(["G2;0;1"])) && Skills.claim()==null,"no icon field: nothing");
-   var empty:Object=Skills.take(rows(["G2;0;2;0"])) ? Skills.claim() : null;
-   check(empty!=null && empty.ranks.length==0 && empty.build==2 && empty.icon==0,"no ranks: an empty list");
+   check(Skills.take(rows(["G1;2","101.5"])) && Skills.claim()==null,"a count the rows do not have: nothing");
+   check(Skills.take(rows(["G1;1","101.x"])) && Skills.claim()==null,"a bad entry: nothing");
+   check(Skills.take(rows(["G1;2","101.5,101.4"])) && Skills.claim()==null,"a skill twice: nothing");
+   check(Skills.take(rows(["G1;1","101.0"])) && Skills.claim()==null,"no points: nothing");
+   check(Skills.take(rows(["G2;0"])) && Skills.claim()==null,"another version: nothing");
+   check(Skills.take(rows(["G1;0"])) && Skills.claim().length==0,"no ranks: an empty list");
    check(Skills.claim()==null,"once");
    check(Skills.take(ranksRows()),"the ranks' rows are taken");
    _claimed=Skills.claim();
-   check(_claimed!=null && _claimed.ranks.length==15 && _claimed.build==3,"the ranks: "+(_claimed?_claimed.ranks.length:"none"));
+   check(_claimed!=null && _claimed.length==15,"the ranks: "+(_claimed?_claimed.length:"none"));
    check(Skills.claim()==null,"given to one `93`");
    stage_="tree";
-   check(Window.othersWindow(_claimed.ranks)==null,"no window before the exe gave the tree");
-   // The own window, as LobbyMenu gives it the tree, and the viewer's own builds as srp's list gives them.
+   check(Window.othersWindow(_claimed)==null,"no window before the exe gave the tree");
+   // The own window, as LobbyMenu gives it the tree.
    var own:Object=new (C("SrvCharWindow"))();own.registerRenderer(C("SrvSkillRendererCh"));own.init(new Event(Event.RENDER));
+   // the viewer's own builds, as srp's list gives them, and the own window listening to them
    check(Builds.changed!=null,"the own window listens to the builds");
+   check(own.buildBar!=null,"the own window has its builds' row");
    Builds.take({ranks:[{"101":2},{"201":1},{},{},{}],icons:[0,0,0,0,0]},0,0,-1);
    own.fillSkillsProperties(props);
    var names:Array=["physical_skills_name","sniper_skills_name","medicial_skills_name","engineering_skills_name","knowledge_skills_name"];
@@ -203,7 +202,7 @@ package {
    check(button!=null && button.y==info.btnAccept.y && button.x+button.width<=info.btnAccept.x,"left of Close, on its row");
    check(getQualifiedClassName(button)==getQualifiedClassName(info.btnAccept),"Close's kind: "+getQualifiedClassName(button));
    viewer=info.skillsWindow;
-   check(viewer!=null && viewer.buildBar!=null && viewer.buildBar.getChildByName("build3")!=null,"its builds' row shows build 3");
+   check(viewer!=null && viewer.buildBar==null && viewer.getChildByName("buildPane")==null,"no builds' row");
    check(viewer!=null && viewer.parent==null,"its skills window, not shown yet");
    say("info window "+int(info.getRect(stage).width)+" x "+int(info.getRect(stage).height));
   }
@@ -286,7 +285,7 @@ package {
    if(langShown.getChildByName("btnSkills")==null && langWaits++<30) return true;
    langWaits=0;
    var name:String=LANGUAGES[lang];
-   var w:Object=Window.othersWindow(_claimed.ranks);
+   var w:Object=Window.othersWindow(_claimed);
    var label:TextField=w.point_available as TextField;
    var want:String=dictionaries[name]["st_srp_points_spent"];
    check(label.text==want,name+": the label '"+label.text+"'");
@@ -304,39 +303,26 @@ package {
    lang++;
    return true;
   }
-  // The read-only window's builds' row: the viewed build (3) alone, at its place, with its icon.
-  private function buildsReadOnly():void {
-   stage_="builds read only";
+  // Another player's window and the viewer's builds: nothing of them there, nothing asked.
+  private function noBuilds():void {
+   stage_="no builds";
    // a listener of the harness's own in the own window's place (Ruffle may init the own window again
-   // at a render, its listener with it): the read-only window must leave it there
+   // at a render, its listener with it): another player's window must leave it there
    ownChanged=function(redraw:Boolean):void {};
    Builds.changed=ownChanged;
-   var w:Object=Window.othersWindow(_claimed.ranks,3,212);
+   var w:Object=Window.othersWindow(_claimed);
    check(Builds.changed==ownChanged,"the own window still listens to the builds");
-   var bar:Object=w.buildBar;
-   check(bar!=null && bar.name=="othersBuildBar","the read-only row");
-   check(bar!=null && !bar.mouseChildren && !bar.mouseEnabled,"nothing in it takes the mouse");
-   var tabs:int=0;
-   for(var i:int=0;bar!=null && i<bar.numChildren;i++) {
-    var c:Object=bar.getChildAt(i);
-    if(c is C("scaleform.clik.controls.Button")) {tabs++;check(c.name=="build3" && c.selected && c.x==2*w.skillsTabPage.buttonWidth,"build 3's tab, selected, at its place: "+c.name+" "+c.x);}
-    var ev:Object=new Ex(MouseEvent.CLICK);ev.buttonIdx=0;c.dispatchEvent(ev);
-    ev=new Ex(MouseEvent.CLICK);ev.buttonIdx=1;c.dispatchEvent(ev);
-   }
-   check(tabs==1,"one tab: "+tabs);
-   var face:Object=bar.getChildByName("buildFace");
-   check(face!=null && face.numChildren==2,"its icon and number");
+   check(w.buildBar==null && w.getChildByName("buildPane")==null,"no builds' row");
    w.openPicker(0);w.openPicker(2);
    check(w.pickerView==null,"no picker");
    w.chooseBuild(1);w.chooseBuild(4);
    check(Builds.shown()==0,"no build chosen: "+Builds.shown());
-   check(asks.length==0,"no request: "+asks.join(", "));
    // srp's list again: the own window's, not this one's
    Builds.take({ranks:[{"101":2},{"201":1},{},{},{}],icons:[0,0,0,0,0]},1,0,-1);
    var s:Object={};
-   for(i=0;i<w.numChildren;i++) {var k:Object=w.getChildAt(i);if(k is DisplayObjectContainer) for(var j:int=0;j<k.numChildren;j++) {var r:Object=k.getChildAt(j);if(r is C("SrvSkillRendererCh") && r.data) s[r.data.id]=r.data.newValue;}}
+   for(var i:int=0;i<w.numChildren;i++) {var k:Object=w.getChildAt(i);if(k is DisplayObjectContainer) for(var j:int=0;j<k.numChildren;j++) {var r:Object=k.getChildAt(j);if(r is C("SrvSkillRendererCh") && r.data) s[r.data.id]=r.data.newValue;}}
    check(s[101]==5,"the viewed ranks stay after a list: 101 has "+s[101]);
-   check(asks.length==0,"no request at all: "+asks.join(", "));
+   check(asks.length==0,"no request: "+asks.join(", "));
   }
   private function finish(result:String):void {
    removeEventListener(Event.ENTER_FRAME,tick);

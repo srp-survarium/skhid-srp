@@ -3499,7 +3499,7 @@ package
       public function fill_victory_screen_player(value:Object) : void
       {
          // the skills srp sent right before this answer: its player's (null: none)
-         var skills:Object = PlayerSkills.claim();
+         var skills:Array = PlayerSkills.claim();
          if(this.takePlayerInfo(value,skills))
          {
             return;
@@ -5227,7 +5227,7 @@ package
       // for a row of the results (they keep it in the screen's data, which
       // no results screen has here). Any other answer is the results
       // screen's, as before.
-      private function takePlayerInfo(value:Object, skills:Object) : Boolean
+      private function takePlayerInfo(value:Object, skills:Array) : Boolean
       {
          // The results screen is showing: a `93` now is its answer. It is
          // modal: no list of ours can be clicked; an ask of ours from

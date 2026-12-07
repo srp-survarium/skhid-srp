@@ -1,16 +1,15 @@
 package survarium.char
 {
    // Another player's skill ranks (player_gear.md): srp sends them as ranking rows right before
-   // each `93` of a player's kits, which names nobody, so they are that `93`'s. Header
-   // `G2;<n>;<build>;<icon>` at PLACE (the build in effect, 1 to 5, and the skill whose icon names
-   // it, 0 none), then `<skill>.<points>,...` at the next places; read here once into
-   // {ranks: [{id, value}], build, icon}, or nothing when any row is not that.
+   // each `93` of a player's kits, which names nobody, so they are that `93`'s. Header `G1;<n>` at
+   // PLACE, then `<skill>.<points>,...` at the next places; read here once into
+   // [{id, value}], or nothing when any row is not that.
    public final class PlayerSkills
    {
       public static const PLACE:Number = 2097600000;
 
       // The ranks of the rows taken last, for the next `93`; null: none came since the last one.
-      private static var _pending:Object = null;
+      private static var _pending:Array = null;
 
       // PlayerRanking.fillPlayers, first: rows at PLACE are the next player's skills (true: taken).
       public static function take(rows:Array) : Boolean
@@ -25,22 +24,17 @@ package survarium.char
 
       // fill_victory_screen_player, first: the ranks sent with this `93` (null: none, a bot of a
       // results screen or an older server: its window has no skills).
-      public static function claim() : Object
+      public static function claim() : Array
       {
-         var skills:Object = _pending;
+         var ranks:Array = _pending;
          _pending = null;
-         return skills;
+         return ranks;
       }
 
-      private static function parse(rows:Array) : Object
+      private static function parse(rows:Array) : Array
       {
          var head:Array = String(rows[0].nickname).split(";");
-         if(head.length != 4 || head[0] != "G2" || !whole(head[1]) || !whole(head[2]) || !whole(head[3]))
-         {
-            return null;
-         }
-         var build:int = int(head[2]);
-         if(build < 1 || build > 5 || uint(head[3]) > 65535)
+         if(head.length != 2 || head[0] != "G1" || !whole(head[1]))
          {
             return null;
          }
@@ -72,11 +66,7 @@ package survarium.char
                });
             }
          }
-         return ranks.length == uint(head[1]) ? {
-            ranks:ranks,
-            build:build,
-            icon:int(head[3])
-         } : null;
+         return ranks.length == uint(head[1]) ? ranks : null;
       }
 
       private static function whole(text:String) : Boolean

@@ -53,36 +53,35 @@ The owner, 2026-12-06: "ppl skills can go into the game" (the site's player page
   the own window shows the points left. Read only: no Confirm, Cancel or reset, and no click spends
   or takes back (the window calls the exe for nothing). Its close button or the Skills button again
   hides it; closing the information window closes both.
+- **No builds' row** (the owner, 2026-12-07: "no need to show skill builds at all when checking
+  other players"): the window has none of the own window's builds' row (`skill-loadouts.md`), its
+  tree where the stock window has it (`CharWindow.makeBuildBar` makes nothing for it). The own
+  builds (`SkillBuilds`) are the viewer's: the window neither reads them nor listens to them. Until
+  2026-12-07 it drew the viewer's builds there and its clicks were the viewer's own (a tab chose the
+  viewer's build, the picker named the viewer's build: both requests act on the asker, as they must
+  for the own window), and it took the own window's `SkillBuilds.changed` (the owner's test: "I can
+  change other player skill icon").
 - **Which build:** the account's skills as they are now (`Account::skills`), the set its own skills
   window gets (`8C`) and the site's Skills tab reads (`g26_skills`): the build in effect. Also for a
   results screen's row (its kits as the match left them, its skills as they are now); a bot's row
   has none, and its window no Skills button.
-- **The builds' row, read only:** the skills window's builds' row (`skill-loadouts.md`) shows that
-  player's build in effect alone, at its place, selected, with its icon (the player's pick, else its
-  most-ranked skill, `SkillBuilds::shown_icon`) and number; nothing in it takes the mouse
-  (`CharWindow.makeOthersBuildBar`). The own builds (`SkillBuilds`) are the viewer's: the window
-  neither reads them nor listens to them. Until 2026-12-07 it drew the viewer's builds there and its
-  clicks were the viewer's own (a tab chose the viewer's build, the picker named the viewer's build:
-  both requests act on the asker, as they must for the own window), and it took the own window's
-  `SkillBuilds.changed` (the owner's test: "I can change other player skill icon").
 - **The wire:** right before each `93` of a player's kits (Rankings, the rooms' lists, the room's
-  window, a results screen's row), srp sends a `91`: the header `G2;<n>;<build>;<icon>` at
-  2 097 600 000 (`lobby::PLAYER_SKILLS_PLACE`; srp's own, a `3B` there is not answered), `n` the
-  skills with points, `build` the build in effect (1 to 5), `icon` the skill whose icon names it
-  (0 none), then `<skill>.<points>,...` at the next places, as many to a row as its 63 bytes hold
+  window, a results screen's row), srp sends a `91`: the header `G1;<n>` at 2 097 600 000
+  (`lobby::PLAYER_SKILLS_PLACE`; srp's own, a `3B` there is not answered), `n` the skills with
+  points, then `<skill>.<points>,...` at the next places, as many to a row as its 63 bytes hold
   (`lobby::player_skills`). A `93` names nobody, so the movie gives the rows to the next `93` it
   takes (`PlayerSkills`, from `PlayerRanking.fillPlayers`, claimed in
   `LobbyMenu.fill_victory_screen_player`; the results screen keeps them with the row's kits).
 - **Read once, at the boundary:** a header of another version, a count the rows do not have, an
-  entry that is not two numbers, 0 points or a skill twice, a build out of 1 to 5 gives nothing; ranks of a skill this
+  entry that is not two numbers, 0 points or a skill twice gives nothing; ranks of a skill this
   tree has not, or more points than the skill takes, give no window (`othersWindow` returns none):
   the button is not shown rather than a wrong tree.
 - **Older movies and servers:** an older movie takes the rows as the removed "matches now" window's
   and draws nothing; an older server sends none, and the window has no Skills button.
 - **Skill loadouts (#3328, which this branch merges):** `Account::skills()` is the active loadout's
   build. The information window shows the account's kits now, which are the active loadout's, so
-  that build is the one sent, with its number and icon (`gear.rs` `send_skills_of`).
+  that build's ranks are the ones sent (`gear.rs` `send_skills_of`).
 - Checks: `cargo:survarium` (`a_players_skills_are_a_header_and_rows_of_ranks`), `cargo:lobby-server`
   (`gear_tests::a_players_skills_come_right_before_its_kits`; a results screen's row in
-  `core_tests`), the Ruffle harness `player-skills` (`scripts/player-skills/`; the builds' row read
-  only: no picker, no build chosen, no request, the own window's listener kept).
+  `core_tests`), the Ruffle harness `player-skills` (`scripts/player-skills/`; no builds' row, no
+  picker, no build chosen, no request, the own window's listener kept).

@@ -499,9 +499,9 @@ The movie also asks at **2 097 500 001** before opening a modification window. T
 sends the item's preview rows before the native window data. The row format, choice
 reconciliation and reconnect handling are in `lobby-prediction.md`.
 
-#### 2.16.9 Another player's skills, on 0x91: srp's own (contract G2, 2026-12-07)
+#### 2.16.9 Another player's skills, on 0x91: srp's own (contract G1, 2026-12-06)
 
-Not asked: right before each `93` of a player's kits the server sends one `91`, the header `G2;<n>;<build>;<icon>` (the build in effect and the skill naming it) at **2 097 600 000** (`PLAYER_SKILLS_PLACE`) and the ranks `<skill>.<points>,...` at the next places, for the information window's Skills button (`player_gear.md`, "The player's skills"). A `3B` at that start gets no answer.
+Not asked: right before each `93` of a player's kits the server sends one `91`, the header `G1;<n>` at **2 097 600 000** (`PLAYER_SKILLS_PLACE`) and the ranks `<skill>.<points>,...` at the next places, for the information window's Skills button (`player_gear.md`, "The player's skills"). A `3B` at that start gets no answer.
 
 ### 2.17 0x94 account services (old 0x36 0F) — PROVEN 0x2714D0 (0.21d 0x19E358)
 `u8 n`, n × 10 bytes {`u8 type`, `u8 skipped`, `u32 a`, `u32 b` (skipped)}. Only type 0 is used: premium = true, hours = a → `root.set_premium_state` 0x227D80 (`st_less_then_hour`, `%d %s` hours/days). **Types 1..4 (faction loyalty bonuses → `set_faction_bonus`) are no longer read: the loyalty display is gone.** The 0.21d 8-entry stack overflow hazard is gone with it.

@@ -737,8 +737,8 @@ package survarium.controls
          return this._data.playersCache[this._lastName];
       }
       
-      // skills: what srp sent with this answer (PlayerSkills), kept with the row's kits.
-      public function setPlayerData(value:Object, skills:Object = null) : void
+      // skills: the ranks srp sent with this answer (PlayerSkills), kept with the row's kits.
+      public function setPlayerData(value:Object, skills:Array = null) : void
       {
          var playerInfo:Object;
          if(value)

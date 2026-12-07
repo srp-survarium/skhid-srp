@@ -74,8 +74,7 @@ package survarium.messages
       // the player's skills fit this tree.
       private function addSkills() : void
       {
-         var skills:Object = _data.skills;
-         this._skills = skills != null ? CharWindow.othersWindow(skills.ranks,int(skills.build),int(skills.icon)) : null;
+         this._skills = CharWindow.othersWindow(_data.skills);
          if(this._skills == null)
          {
             return;

@@ -160,7 +160,7 @@ fn skills_before_gear(decoded: &[Decoded]) -> Option<(Vec<(u16, u8)>, bool)> {
     let Decoded::EloList(rows) = &decoded[at] else {
         unreachable!()
     };
-    let count: usize = rows[0].0.strip_prefix("G2;")?.split(';').next()?.parse().ok()?;
+    let count: usize = rows[0].0.strip_prefix("G1;")?.parse().ok()?;
     let mut ranks = Vec::new();
     for (i, row) in rows.iter().enumerate().skip(1) {
         assert_eq!(row.1, PLAYER_SKILLS_PLACE + i as u32);
@@ -199,13 +199,7 @@ fn a_players_skills_come_right_before_its_kits() {
     };
     assert!(matches!(&own_window, Decoded::Skills { skills, .. } if *skills == own), "{own_window:?}");
     assert_eq!(own.len(), 3);
-    let decoded = world.take(alice);
-    // Build 1, named by its most-ranked skill (101 and 102 alike: the lower id).
-    assert!(
-        decoded.iter().any(|message| matches!(message, Decoded::EloList(rows) if rows[0].0 == "G2;3;1;101")),
-        "{decoded:?}"
-    );
-    assert_eq!(skills_before_gear(&decoded), Some((own, true)));
+    assert_eq!(skills_before_gear(&world.take(alice)), Some((own, true)));
     // Taken back since: the next ask shows it.
     {
         let account = world.accounts.get(900_000).unwrap();

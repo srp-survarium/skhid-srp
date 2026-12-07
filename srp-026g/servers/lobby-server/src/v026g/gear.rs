@@ -10,7 +10,6 @@
 use session::LockExt;
 use session::v026g::wire;
 use survarium::v026g::lobby;
-use survarium::v026g::skills::SkillsTree;
 
 use super::core::{Core, Who};
 
@@ -87,12 +86,7 @@ impl Core<'_> {
         let Some(account) = self.accounts.get(account_id) else {
             return;
         };
-        let skills = {
-            let account = account.locked();
-            let build = account.active_build();
-            let icon = account.skill_builds.shown_icon(build, SkillsTree::shared());
-            lobby::player_skills(account.skills(), build.number(), icon)
-        };
+        let skills = lobby::player_skills(account.locked().skills());
         self.send_made(who.addr, skills);
     }
 }

@@ -143,13 +143,6 @@ package survarium.char
       // back, resets or confirms, and the points shown are those spent.
       private var _others:Boolean = false;
 
-      // Another player's window: the build its loadout carries (1 to 5; 0 unknown, a results
-      // screen's row) and the skill whose icon names it (0: none), shown in the builds' row alone,
-      // nothing there clickable (the own builds, SkillBuilds, are the viewer's).
-      private var _othersBuild:int = 0;
-
-      private var _othersIcon:int = 0;
-
       // A refused take-back's red locks: the skill right-clicked and the skills of rows it holds,
       // shown until the pointer leaves that skill; null while none is shown.
       private var _refusal:Object = null;
@@ -226,8 +219,7 @@ package survarium.char
       // where the own window shows those left, no Confirm, Cancel or reset, and no click spends or
       // takes back. null before the exe gave the tree, or for ranks that are not of this tree (a
       // skill it has not, more points than the skill takes): no window rather than a wrong one.
-      // `build` and `icon`: the build the viewed loadout carries and the skill naming it (PlayerSkills).
-      public static function othersWindow(ranks:Array, build:int = 0, icon:int = 0) : CharWindow
+      public static function othersWindow(ranks:Array) : CharWindow
       {
          if(_treeProps == null || ranks == null)
          {
@@ -278,8 +270,6 @@ package survarium.char
          }
          var win:CharWindow = new (getDefinitionByName("SrvCharWindow") as Class)();
          win._others = true;
-         win._othersBuild = build;
-         win._othersIcon = icon;
          win.registerRenderer(getDefinitionByName("SrvSkillRendererCh") as Class);
          win.init(null);
          win.fillSkillsProperties(_treeProps);
@@ -371,9 +361,11 @@ package survarium.char
 
       private function makeBuildBar() : void
       {
+         // Another player's window has no builds' row (the owner, 2026-12-07: "no need to show skill
+         // builds at all when checking other players"): the tree where the stock window has it, and
+         // the own builds (SkillBuilds, the viewer's) neither read nor listened to.
          if(this._others)
          {
-            this.makeOthersBuildBar();
             return;
          }
          var Tab:Class = getDefinitionByName("SkillBranchTabCh") as Class;
@@ -420,80 +412,6 @@ package survarium.char
          this.makeRoomForBuilds(BUILD_ROW_Y + this.skillsTabPage.height + BUILD_ROW_GAP);
          SkillBuilds.changed = this.onBuildsChanged;
          this.drawBuildTabs();
-      }
-
-      // Another player's builds' row: the build its loadout carries alone, at its place, selected,
-      // with its icon and number; nothing in the row takes the mouse, nothing asks srp or touches the
-      // viewer's own builds (SkillBuilds: not read, not listened to).
-      private function makeOthersBuildBar() : void
-      {
-         var w:Number = this.skillsTabPage.buttonWidth;
-         var h:Number = this.skillsTabPage.height;
-         var pane:Bitmap = new Bitmap(new tab_panel.png());
-         pane.name = "buildPane";
-         pane.x = this.skillsTabPage.x + PANE_X;
-         pane.y = BUILD_ROW_Y + PANE_Y;
-         addChild(pane);
-         this.buildBar = new Sprite();
-         this.buildBar.name = "othersBuildBar";
-         this.buildBar.x = this.skillsTabPage.x;
-         this.buildBar.y = BUILD_ROW_Y;
-         this.buildBar.mouseEnabled = false;
-         this.buildBar.mouseChildren = false;
-         addChild(this.buildBar);
-         this.makeRoomForBuilds(BUILD_ROW_Y + h + BUILD_ROW_GAP);
-         if(this._othersBuild < 1 || this._othersBuild > SkillBuilds.COUNT)
-         {
-            return;
-         }
-         var at:Number = (this._othersBuild - 1) * w;
-         var tab:Button = new (getDefinitionByName("SkillBranchTabCh") as Class)() as Button;
-         tab.name = "build" + this._othersBuild;
-         tab.x = at;
-         tab.width = w;
-         tab.data = {
-            "name":"",
-            "icon":1
-         };
-         tab.selected = true;
-         if(tab.hasOwnProperty("icon") && tab["icon"] != null)
-         {
-            tab["icon"].visible = false;
-         }
-         this.buildBar.addChild(tab);
-         var face:Sprite = new Sprite();
-         face.name = "buildFace";
-         face.x = at;
-         var icon:DisplayObject = this._othersIcon > 0 ? SkillBuilds.skillIcon(this._othersIcon,BUILD_ICON) : null;
-         var number:TextField;
-         if(icon != null)
-         {
-            icon.x = w / 2;
-            icon.y = h / 2;
-            face.addChild(icon);
-            number = this.buildText(14,16777215);
-            number.x = 8;
-            number.y = 4;
-         }
-         else
-         {
-            number = this.buildText(22,16777215);
-         }
-         number.text = String(this._othersBuild);
-         if(icon == null)
-         {
-            number.x = Math.round((w - number.width) / 2);
-            number.y = Math.round((h - number.height) / 2);
-         }
-         face.addChild(number);
-         this.buildBar.addChild(face);
-         var glow:MovieClip = new (getDefinitionByName("SelectedTabGlow") as Class)() as MovieClip;
-         glow.mouseEnabled = false;
-         glow.mouseChildren = false;
-         glow.width = 214;
-         glow.x = this.buildBar.x + at - 50;
-         glow.y = this.buildBar.y - (this.skillsTabPage.y - this.selectedTabGlow.y);
-         addChild(glow);
       }
 
       // What sits under the points from `top` down: the tree's rows (their step made to fit above the
