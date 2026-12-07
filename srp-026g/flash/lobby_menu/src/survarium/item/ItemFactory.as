@@ -293,9 +293,9 @@ package survarium.item
          return !value.isStack && value.descriptor <= ItemPlace.INVENTORY && value.rank < ItemRank.MAX && (value.superCategory == SuperCategory.EQUIPMENT || value.superCategory == SuperCategory.WEAPONS || value.superCategory == SuperCategory.AMMO);
       }
       
-      // A camouflage's icons in the lists: a weapon's own (items_compatibility binds it to its weapon)
-      // the gun across the middle 140 x 76 of its 140 px cell, the shape of a tile's picture; any
-      // other its 72 px disc.
+      // A camouflage's icons in the lists: an item's own (items_compatibility binds it to its weapon or
+      // armour piece) the gun, or the piece in that look, across the middle 140 x 76 of its 140 px
+      // cell, the shape of a tile's picture; any other its 72 px disc.
       public static function camouflageIcons(dictId:int) : IconContainer
       {
          return IconContainer.getInstance(UpgradeWindow.isOwnCamouflage(dictId) ? "camo_paint" : "camo");

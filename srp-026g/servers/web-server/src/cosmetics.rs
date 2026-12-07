@@ -20,7 +20,10 @@
 //! A weapon's own camouflage (one `items_compatibility` pairs with a weapon,
 //! [`OwnCamouflages`](survarium::v026g::dictionary::OwnCamouflages)) is a block of its own: the
 //! weapon in that paint ([`IconSet::Paint`], `render_paints.py`) and the weapon's name (the owner,
-//! 2026-12-06: "their own block with not camo circles but with weapon prerenders").
+//! 2026-12-06: "their own block with not camo circles but with weapon prerenders"). An armour
+//! piece's own (the looks of the premium copies retired on 2026-12-07) is another, as the weapons'
+//! paints: the piece in that look (the copy's lobby icon, `armour-own-camo/make_pack.py`) and its
+//! name.
 //! The page is the shelves alone (the owner, 2026-11-28: no total, no list of the shelves, no
 //! "where it goes" table and no rules).
 
@@ -33,7 +36,7 @@ use session::v026g::number_decals::Number;
 use survarium::v026g::dictionary::{Dictionary, Item};
 use survarium::v026g::drops::{DropTable, Drops};
 use survarium::v026g::item_params::{self, ItemParams};
-use survarium::v026g::{game_data, prices, shop_offers};
+use survarium::v026g::{armour, game_data, prices, shop_offers};
 
 use crate::icons::{self, IconSet};
 use crate::modifiers;
@@ -159,6 +162,8 @@ enum Shelf {
     NewDrop,
     /// A weapon's own camouflage ([`Look::Paint`]), however it is got.
     Own,
+    /// An armour piece's own camouflage ([`Look::Paint`]), however it is got.
+    OwnArmour,
     /// Given to one account each.
     Given,
 }
@@ -223,9 +228,9 @@ fn dropped(item: &Item) -> Shelf {
 enum Look {
     /// The lobby's icon: the atlas's cell its config names, if it names one.
     Icon(Option<Cell>),
-    /// A weapon's own camouflage: the weapon in that paint (its picture by the item's name),
-    /// and the weapon.
-    Paint { weapon: &'static Item },
+    /// An item's own camouflage: the weapon or armour piece in that paint (its picture by the
+    /// item's name), and that item.
+    Paint { host: &'static Item },
 }
 
 impl Look {
@@ -331,14 +336,18 @@ fn all(page: Page) -> &'static [Cosmetic] {
                 if ways.is_empty() {
                     return None;
                 }
-                let look = match dictionary.own_camouflages.weapons(item.dict_id).next() {
-                    Some(weapon) => Look::Paint {
-                        weapon: dictionary.item(weapon)?,
+                let look = match dictionary.own_camouflages.hosts(item.dict_id).next() {
+                    Some(host) => Look::Paint {
+                        host: dictionary.item(host)?,
                     },
                     None => Look::Icon(game_data::shared().file(&item.cfg_name).and_then(Cell::of)),
                 };
-                let shelf = if matches!(look, Look::Paint { .. }) {
-                    Shelf::Own
+                let shelf = if let Look::Paint { host } = look {
+                    if armour::CATEGORIES.contains(&host.category) {
+                        Shelf::OwnArmour
+                    } else {
+                        Shelf::Own
+                    }
                 } else if ways.iter().any(|way| matches!(way, Way::Given(_))) {
                     Shelf::Given
                 } else if kind == prices::SHOP_CAMO {
@@ -455,8 +464,8 @@ fn ways(lang: Lang, cosmetic: &Cosmetic) -> String {
 
 fn card(lang: Lang, page: Page, cosmetic: &Cosmetic) -> String {
     let mut ways = ways(lang, cosmetic);
-    if let Look::Paint { weapon } = cosmetic.look {
-        ways.insert_str(0, &format!("<span>{}</span>", escape(&name(lang, weapon))));
+    if let Look::Paint { host } = cosmetic.look {
+        ways.insert_str(0, &format!("<span>{}</span>", escape(&name(lang, host))));
     }
     let ways = if ways.is_empty() {
         String::new()
@@ -503,11 +512,12 @@ fn shelf_title(lang: Lang, shelf: Shelf) -> String {
         Shelf::Arms => lang.t("Coats of arms and emblems"),
         Shelf::Drop | Shelf::NewDrop => lang.t("Drops"),
         Shelf::Own => lang.t("Weapon paints"),
+        Shelf::OwnArmour => lang.t("Armour looks"),
         Shelf::Given => lang.t("Given"),
     }
 }
 
-/// The line of how a shelf's items are got; the weapons' own camouflages have the drops' when
+/// The line of how a shelf's items are got; the items' own camouflages have the drops' when
 /// each of them drops, else none.
 fn shelf_line(lang: Lang, shelf: Shelf, items: &[&Cosmetic]) -> Option<String> {
     let dropped = |cosmetic: &&Cosmetic| cosmetic.ways.iter().any(|way| matches!(way, Way::Dropped(_)));
@@ -520,10 +530,10 @@ fn shelf_line(lang: Lang, shelf: Shelf, items: &[&Cosmetic]) -> Option<String> {
             lang.t("Sold for silver by every trader.")
         }
         Shelf::Drop | Shelf::NewDrop => lang.t("Found in drops, never one you already have."),
-        Shelf::Own if items.iter().all(dropped) => {
+        Shelf::Own | Shelf::OwnArmour if items.iter().all(dropped) => {
             lang.t("Found in drops, never one you already have.")
         }
-        Shelf::Own => return None,
+        Shelf::Own | Shelf::OwnArmour => return None,
         Shelf::Given => lang.t("Each is given to one account."),
     })
 }
@@ -546,6 +556,7 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
         Shelf::Drop,
         Shelf::NewDrop,
         Shelf::Own,
+        Shelf::OwnArmour,
     ] {
         if let Some(items) = shelves.get_mut(&shelf) {
             items.sort_by_cached_key(|cosmetic| name(lang, cosmetic.item).to_lowercase());
@@ -578,7 +589,7 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
         let line = shelf_line(lang, shelf, items)
             .map(|line| format!("<p class=wiki-note>{}</p>", escape(&line)))
             .unwrap_or_default();
-        let class = if shelf == Shelf::Own {
+        let class = if matches!(shelf, Shelf::Own | Shelf::OwnArmour) {
             "modifiers cosmetics paints"
         } else {
             "modifiers cosmetics"
@@ -839,6 +850,49 @@ mod tests {
         }
     }
 
+    /// Each armour piece's own camouflage of scripts/armour-own-camo has its picture (its copy's
+    /// icon, which `make_pack.py` writes into paints/).
+    #[test]
+    fn every_armour_look_has_its_picture() {
+        let table = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/armour-own-camo/camouflages.tsv");
+        let names: Vec<String> = std::fs::read_to_string(table)
+            .unwrap()
+            .lines()
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .skip(1)
+            .map(|line| line.split('\t').nth(1).unwrap().to_owned())
+            .collect();
+        assert_eq!(names.len(), 23);
+        for name in &names {
+            assert!(icons::url(IconSet::Paint, name).is_some(), "{name}: run armour-own-camo/make_pack.py");
+        }
+    }
+
+    /// An armour piece's own camouflage is shelved apart from the weapons' paints, its card the
+    /// piece's name under its picture.
+    #[test]
+    fn an_armour_look_is_shelved_apart() {
+        let dictionary = Dictionary::shared();
+        let vest = dictionary.item_named("edge_torso_5").unwrap();
+        let look: &'static Item = Box::leak(Box::new(Item {
+            dict_id: 3420,
+            name: "camo_own_edge_torso_5_special".into(),
+            category: 25,
+            ..vest.clone()
+        }));
+        let cosmetic = Cosmetic {
+            item: look,
+            look: Look::Paint { host: vest },
+            ways: vec![Way::Dropped(Table::Match)],
+            shelf: Shelf::OwnArmour,
+        };
+        let card = card(Lang::En, Page::Camouflages, &cosmetic);
+        let picture = icons::url(IconSet::Paint, &look.name).unwrap();
+        assert!(card.contains(&format!("src=\"{}\"", escape(&picture))), "{card}");
+        assert!(card.contains(&format!("<small><span>{}</span></small>", escape(&name(Lang::En, vest)))), "{card}");
+        assert_eq!(shelf_title(Lang::Uk, Shelf::OwnArmour), "Вигляд екіпірування");
+    }
+
     #[test]
     fn a_paint_card_is_its_weapon_in_the_paint() {
         let (shipped, _) = paint_table();
@@ -852,7 +906,7 @@ mod tests {
         }));
         let cosmetic = Cosmetic {
             item: paint,
-            look: Look::Paint { weapon },
+            look: Look::Paint { host: weapon },
             ways: vec![Way::Dropped(Table::Match)],
             shelf: Shelf::Own,
         };

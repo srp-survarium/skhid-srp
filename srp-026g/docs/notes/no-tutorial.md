@@ -41,7 +41,9 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
       then preset 2, the owner's of 2026-11-08: "keeper of the sun + keeper set to all
       starting players + AK-12 in their second loadout", "e2k1 is ak-12, e2k2 is saiga", a
       backpack with an artefact slot, light): each kit the "Keeper" helmet (202), "Keeper"
-      mask (200), the Keeper Of The Sun Vest (977) and Pants (978), Keeper's gloves (201) and
+      mask (200), the Keeper vest (196) and trousers (197) in the Keeper of the Sun's look
+      (its camouflages 3420 and 3421, worn; until 2026-12-07 the Keeper Of The Sun Vest 977
+      and Pants 978, retired that day, premium_armour.md "Looks"), Keeper's gloves (201) and
       boots (198), all level 14, the "Wanderer" container (199, level 14, 4 kg: an artefact
       slot, a pocket and a pocket's unit), and three pockets of two: 2 medkits, a Tornado
       energy drink (a booster fills a pocket alone; "instead of bandages") and 2 antitoxins;
@@ -78,9 +80,9 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
     - the owner's of 2026-11-08 ("-15% weight and +8 armor"): the Keeper helmet and boots
       armour +5 (1004, the strongest; +8 until 2026-12-04) and weight -15 % (1064, the
       strongest weight row); the mask, which rolls no armour: weight -15 % alone; the
-      container weight -15 % and carried weight +3 kg (1124); the Keeper of the Sun pieces
-      come with experience +20 % (1240) and reputation +50 % (1280), so only armour +5
-      (1004) is added; the AK-12 and the Saiga-12 weight -15 % (2064), recoil -10 % (2084)
+      container weight -15 % and carried weight +3 kg (1124); the Keeper vest and trousers
+      experience +20 % (1240), reputation +50 % (1280) and armour +5 (1004), what the Keeper
+      of the Sun pieces held (the first two the ones they came with); the AK-12 and the Saiga-12 weight -15 % (2064), recoil -10 % (2084)
       and aim time -8 % (2074); the respirator 1183;
     - the owner's of 2026-12-05, each the strongest row of its type ("all maxed out"): the
       gloves aim time -8 % (1084), reload speed +15 % (1144) and recoil -10 % (1154) ("their

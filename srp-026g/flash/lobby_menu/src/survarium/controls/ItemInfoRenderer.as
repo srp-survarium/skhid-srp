@@ -345,8 +345,8 @@ package survarium.controls
             }
             return lines.length > 0 ? lines.join("\n") : null;
          }
-         // a weapon's own camouflage says its weapons, as an attachment does (its description is the
-         // camouflages' common one, of vests and trousers)
+         // an item's own camouflage says its weapons or armour piece, as an attachment does (its
+         // description is the camouflages' common one, of vests and trousers)
          var ownCamouflage:Boolean = item.category == ItemCategory.CAMOUFLAGES && UpgradeWindow.isOwnCamouflage(int(item.dictId));
          if(item.category != ItemCategory.SCOPES && !ownCamouflage)
          {

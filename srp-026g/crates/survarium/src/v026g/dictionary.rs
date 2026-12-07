@@ -57,16 +57,17 @@ pub struct Retired {
     pub look: Option<u16>,
 }
 
-/// [srp] The camouflages that are one weapon's own (`docs/notes/weapon-camo.md`,
-/// "A weapon's own camouflage"): each `(camouflage, weapon)` the file's
-/// `items_compatibility` pairs, sorted. A camouflage with a pair goes on its
-/// weapons only; one without is any item's.
+/// [srp] The camouflages that are one item's own: a weapon's
+/// (`docs/notes/weapon-camo.md`, "A weapon's own camouflage") or an armour
+/// piece's (`docs/notes/premium_armour.md`, "Looks"): each `(camouflage,
+/// host)` the file's `items_compatibility` pairs, sorted. A camouflage with
+/// a pair goes on its hosts only; one without is any item's.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OwnCamouflages(Vec<(u16, u16)>);
 
 impl OwnCamouflages {
     /// The pairs of `compatibility` (either order) of a camouflage with a
-    /// weapon, by the items' categories.
+    /// weapon or an armour piece, by the items' categories.
     pub fn derive(items: &[Item], compatibility: &[(u16, u16)]) -> Self {
         let category = |id: u16| {
             items
@@ -74,33 +75,35 @@ impl OwnCamouflages {
                 .ok()
                 .map(|index| items[index].category)
         };
-        let is = |id: u16, wanted: &[u8]| category(id).is_some_and(|category| wanted.contains(&category));
+        let is_host = |id: u16| {
+            category(id).is_some_and(|category| {
+                super::weapon::CATEGORIES.contains(&category) || super::armour::CATEGORIES.contains(&category)
+            })
+        };
         let mut pairs: Vec<(u16, u16)> = compatibility
             .iter()
             .flat_map(|&(a, b)| [(a, b), (b, a)])
-            .filter(|&(camouflage, weapon)| {
-                is(camouflage, &[CAMOUFLAGE_CATEGORY]) && is(weapon, &super::weapon::CATEGORIES)
-            })
+            .filter(|&(camouflage, host)| category(camouflage) == Some(CAMOUFLAGE_CATEGORY) && is_host(host))
             .collect();
         pairs.sort_unstable();
         pairs.dedup();
         Self(pairs)
     }
 
-    /// The weapons the camouflage is the own one of; empty for a camouflage
+    /// The items the camouflage is the own one of; empty for a camouflage
     /// of any item.
-    pub fn weapons(&self, camouflage: u16) -> impl Iterator<Item = u16> + '_ {
+    pub fn hosts(&self, camouflage: u16) -> impl Iterator<Item = u16> + '_ {
         let from = self.0.partition_point(|&(own, _)| own < camouflage);
         self.0[from..]
             .iter()
             .take_while(move |&&(own, _)| own == camouflage)
-            .map(|&(_, weapon)| weapon)
+            .map(|&(_, host)| host)
     }
 
     /// Whether the camouflage goes on the item `host` by the pairs: any
-    /// camouflage without a pair, and a weapon's own on that weapon.
+    /// camouflage without a pair, and an item's own on that item.
     pub fn goes_on(&self, camouflage: u16, host: u16) -> bool {
-        self.weapons(camouflage).next().is_none() || self.0.binary_search(&(camouflage, host)).is_ok()
+        self.hosts(camouflage).next().is_none() || self.0.binary_search(&(camouflage, host)).is_ok()
     }
 }
 
@@ -425,7 +428,7 @@ impl Dictionary {
         // thing it may be put on.
         for item in &items {
             if let Some(Retired { plain, look: Some(look) }) = item.retired_for
-                && !own_camouflages.weapons(look).any(|weapon| weapon == plain)
+                && !own_camouflages.hosts(look).any(|host| host == plain)
             {
                 return Err(ConfigError(format!(
                     "item {} `{}`: srp_retired names camouflage {look}, which is not item {plain}'s own",
@@ -680,7 +683,7 @@ mod tests {
     }
 
     #[test]
-    fn a_weapons_own_camouflage_goes_on_it_alone() {
+    fn an_items_own_camouflage_goes_on_it_alone() {
         let item = |dict_id: u16, category: u8| Item {
             dict_id,
             name: String::new(),
@@ -694,25 +697,40 @@ mod tests {
             form_of: None,
             retired_for: None,
         };
-        // A rifle, its round, a submachine gun, a vest, three camouflages.
-        let (rifle, round, smg, vest, own, shared, generic) = (3, 7, 19, 30, 3300, 3301, 2800);
+        // A rifle, its round, a submachine gun, a vest, trousers, a medkit, four camouflages.
+        let (rifle, round, smg, vest, trousers, medkit) = (3, 7, 19, 30, 31, 40);
+        let (own, shared, vest_own, generic) = (3300, 3301, 3400, 2800);
         let items = [
             item(rifle, 8),
             item(round, 9),
             item(smg, 15),
-            item(vest, 2),
+            item(vest, 3),
+            item(trousers, 5),
+            item(medkit, 11),
             item(generic, CAMOUFLAGE_CATEGORY),
             item(own, CAMOUFLAGE_CATEGORY),
             item(shared, CAMOUFLAGE_CATEGORY),
+            item(vest_own, CAMOUFLAGE_CATEGORY),
         ];
-        // Either order; a pair with no weapon (a round, a vest) makes none.
-        let pairs = [(rifle, round), (rifle, own), (shared, rifle), (smg, shared), (vest, generic), (round, generic)];
+        // Either order; a pair with no weapon or armour piece (a round, a medkit) makes none.
+        let pairs = [
+            (rifle, round),
+            (rifle, own),
+            (shared, rifle),
+            (smg, shared),
+            (vest, vest_own),
+            (round, generic),
+            (medkit, generic),
+        ];
         let camouflages = OwnCamouflages::derive(&items, &pairs);
-        assert_eq!(camouflages.weapons(own).collect::<Vec<_>>(), [rifle]);
-        assert_eq!(camouflages.weapons(shared).collect::<Vec<_>>(), [rifle, smg]);
-        assert_eq!(camouflages.weapons(generic).count(), 0);
+        assert_eq!(camouflages.hosts(own).collect::<Vec<_>>(), [rifle]);
+        assert_eq!(camouflages.hosts(shared).collect::<Vec<_>>(), [rifle, smg]);
+        assert_eq!(camouflages.hosts(vest_own).collect::<Vec<_>>(), [vest]);
+        assert_eq!(camouflages.hosts(generic).count(), 0);
         assert!(camouflages.goes_on(own, rifle) && !camouflages.goes_on(own, smg) && !camouflages.goes_on(own, vest));
         assert!(camouflages.goes_on(shared, rifle) && camouflages.goes_on(shared, smg));
+        assert!(camouflages.goes_on(vest_own, vest) && !camouflages.goes_on(vest_own, trousers));
+        assert!(!camouflages.goes_on(vest_own, rifle));
         assert!(camouflages.goes_on(generic, rifle) && camouflages.goes_on(generic, vest));
         // The stock file pairs no camouflage with anything.
         assert_eq!(OwnCamouflages::derive(&items, &[(rifle, round)]), OwnCamouflages::default());
