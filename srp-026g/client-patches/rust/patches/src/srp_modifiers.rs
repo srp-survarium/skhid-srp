@@ -4,76 +4,17 @@
 //! modification's path, as every bonus), read once when the item is made. They count for the kit
 //! whose lists the game links the item's own nodes into (add_modifiers), until the game empties
 //! that kit's lists: so a kit's value is always what its items give, where and when the game's
-//! own 68 are, and nothing of it is kept in the world.
+//! own 68 are, and nothing of it is kept in the world. A kit that wears a whole armour set with
+//! srp modifiers in its bonus has them too: srp decides the set is whole (as for the set's lines of
+//! the 68) and packs them into the kit's block, which the game has from the match's static info
+//! ([`SetLines`], [`with_set`]).
 #![forbid(unsafe_code)]
-
-use core::ffi::CStr;
 
 use crate::vostok::{Context, Flow, NoExit, collection::BoundedVec, srp_modifiers as hooks};
 
-/// srp's modifiers, additive: a kit's value is the sum of its items' (0 without one).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SrpModifier {
-    /// The trousers' crouch-walk speed (1382-1384): the crouch states' speeds times 1 + it
-    /// (patch 228).
-    CrouchSpeed,
-    /// The trousers' backpedal speed (1392-1394): the backward states' speeds times 1 + it
-    /// (patch 228).
-    BackpedalSpeed,
-    /// The Artifact-master's mark (1350): above 0, its holder's artefacts keep 90 % per
-    /// activation, not 80 % (patch 109).
-    ArtefactWear,
-    /// The Anomalous Force Protein's knockback (1330): a gun-stock kill's ragdoll is pushed
-    /// 1 + it times as hard (patch 76, visual only).
-    MeleeKnockback,
-    /// Body armour's blast protection (1402-1404): a blast's damage to its wearer times 1 + it
-    /// ([`blast_damage`]).
-    BlastDamage,
-    /// The boots' quiet steps (1412-1414): the wearer's steps are heard 1 - it as far, by every
-    /// listener (patch 259).
-    QuietSteps,
-    /// The gloves' rolled change to the duration of a grenade throw (1422-1424).
-    GrenadeThrowTime,
-    /// The backpacks' ammo crate refill time (1452-1454): a crate's time times max(0, 1 + it)
-    /// ([`crate_refill_ms`]).
-    CrateRefillTime,
-    /// The Pilgrim container's restoration (1460): the share of full power its holder's worn
-    /// artefacts get back per second of game time (patch 109, [`crate::artefact_skills::Restoration`]).
-    ArtefactRestore,
-}
-
-impl SrpModifier {
-    pub const ALL: [SrpModifier; 9] = [
-        SrpModifier::CrouchSpeed,
-        SrpModifier::BackpedalSpeed,
-        SrpModifier::ArtefactWear,
-        SrpModifier::MeleeKnockback,
-        SrpModifier::BlastDamage,
-        SrpModifier::QuietSteps,
-        SrpModifier::GrenadeThrowTime,
-        SrpModifier::CrateRefillTime,
-        SrpModifier::ArtefactRestore,
-    ];
-
-    /// Its key in an item config's `parameters` table.
-    pub const fn name(self) -> &'static CStr {
-        match self {
-            SrpModifier::CrouchSpeed => c"srp_crouch_speed_modifier",
-            SrpModifier::BackpedalSpeed => c"srp_backpedal_speed_modifier",
-            SrpModifier::ArtefactWear => c"srp_artefact_wear_modifier",
-            SrpModifier::MeleeKnockback => c"srp_melee_knockback_modifier",
-            SrpModifier::BlastDamage => c"srp_blast_damage_modifier",
-            SrpModifier::QuietSteps => c"srp_quiet_steps_modifier",
-            SrpModifier::GrenadeThrowTime => c"srp_grenade_throw_time_modifier",
-            SrpModifier::CrateRefillTime => c"srp_crate_refill_time_modifier",
-            SrpModifier::ArtefactRestore => c"srp_artefact_restore_modifier",
-        }
-    }
-
-    const fn index(self) -> usize {
-        self as usize
-    }
-}
+/// srp's modifiers and a whole set's lines of them: one definition with srp's servers, which pack a
+/// kit's whole armour set into its block ([`SetLines`], `docs/notes/set-bonuses.md`).
+pub use srp_modifier_kinds::{SetLines, SrpModifier};
 
 /// An item's srp modifiers, as its config gives them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -91,6 +32,13 @@ impl Values {
     fn is_empty(self) -> bool {
         self.0.iter().all(|&value| value == 0.0)
     }
+}
+
+/// A kit's value of `kind`: `items`, what its linked items carry, and then what its whole armour
+/// set adds: `set`, the kit's block's [`srp_modifier_kinds::SET_MODIFIER`] as srp packed it (0 for
+/// a kit in no whole set; srp is its only writer, so a value that is no packing adds nothing).
+pub fn with_set(items: f32, set: f32, kind: SrpModifier) -> f32 {
+    items + SetLines::parse(set).map_or(0.0, |lines| lines.get(kind))
 }
 
 /// A blast's damage to a player whose kit's [`SrpModifier::BlastDamage`] is `sum`: times
@@ -367,6 +315,20 @@ mod tests {
         ]);
         assert_eq!(forward.sum(7, CrouchSpeed).to_bits(), backward.sum(7, CrouchSpeed).to_bits());
         assert_eq!(forward.sum(7, CrouchSpeed), 0.1 + 0.1 + 0.2 + 0.3);
+    }
+
+    #[test]
+    fn a_whole_sets_lines_add_to_the_items() {
+        use srp_modifier_kinds::SetLine;
+        let quiet = SetLine::new(QuietSteps, 0.1).unwrap();
+        let blast = SetLine::new(BlastDamage, -0.15).unwrap();
+        let set = SetLines::Two(quiet, blast).modifier();
+        assert_eq!(with_set(0.12, set, QuietSteps), 0.12 + 0.1);
+        assert_eq!(with_set(-0.1, set, BlastDamage), -0.1 + -0.15);
+        assert_eq!(with_set(0.08, set, CrouchSpeed), 0.08);
+        // No whole set (or one piece off: srp sends 0), and a value that is no packing.
+        assert_eq!(with_set(0.12, 0.0, QuietSteps), 0.12);
+        assert_eq!(with_set(0.12, 0.5, QuietSteps), 0.12);
     }
 
     #[test]

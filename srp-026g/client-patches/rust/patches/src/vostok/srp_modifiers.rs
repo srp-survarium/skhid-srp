@@ -4,7 +4,7 @@
 use super::{Context, Thread, config::ConfigValue, context::Reg, drug::HitType, melee::DealingHit, sync::Lock};
 use crate::{
     raw,
-    srp_modifiers::{Event, SrpModifier, Table, Values, blast_damage, crate_refill_ms},
+    srp_modifiers::{Event, SrpModifier, Table, Values, blast_damage, crate_refill_ms, with_set},
 };
 
 /// An armour piece or a booster, by its address: a row's key between its constructor and its
@@ -37,9 +37,14 @@ fn apply(thread: &Thread, event: Event<ItemKey, KitKey>) {
     TABLE.with(thread, |table| table.apply(event));
 }
 
-/// `player`'s current kit's value of `kind`: what the items linked into its lists carry.
+/// `player`'s current kit's value of `kind`: what the items linked into its lists carry, and what
+/// its whole armour set adds (its block's modifier 37, as the match's static info gave it).
 pub(super) fn of(thread: &Thread, player: raw::Player, kind: SrpModifier) -> f32 {
-    KitKey::current(player).map_or(0.0, |kit| TABLE.with(thread, |table| table.sum(kit, kind)))
+    let Some(modifiers) = super::medical::kit_modifiers(player) else { return 0.0 };
+    let items = TABLE.with(thread, |table| table.sum(KitKey::of(modifiers), kind));
+    // SAFETY: the live player's current kit's modifiers container, its float of modifier 37.
+    let set = unsafe { *modifiers.set_srp_modifiers() };
+    with_set(items, set, kind)
 }
 
 /// An item's srp modifiers: its config's `parameters/<name>`, 0 where it has no such key.

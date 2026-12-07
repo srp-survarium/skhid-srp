@@ -53,8 +53,8 @@ fn the_whole_set_gives_its_bonus_and_one_piece_off_gives_none() {
     assert_eq!((set.key(), set.level()), ("zubr_um4", 15));
     let bonus = set.bonus().unwrap();
     assert_eq!(bonus.modifications(), [1124, 1113]);
-    let indices: Vec<usize> = bonus.lines().iter().map(|line| line.modifier).collect();
-    assert_eq!(indices, [5, 4]);
+    let indices: Vec<Target> = bonus.lines().iter().map(|line| line.target).collect();
+    assert_eq!(indices, [Target::Player(5), Target::Player(4)]);
     let value = |id: u32| Modifications::shared().modification(id).unwrap().modifiers[0].value;
     let carry = skills::modifier_index("max_carried_weight").unwrap();
     let movement = skills::modifier_index("movement_speed").unwrap();
@@ -191,9 +191,10 @@ fn a_suit_that_fills_several_slots_is_one_piece() {
             bonus: Some(Bonus {
                 lines: vec![BonusLine {
                     modification: 1211,
-                    modifier: breath,
+                    target: Target::Player(breath),
                     value: -0.1,
                 }],
+                srp: SetLines::Empty,
             }),
         }],
         members: pieces
@@ -547,4 +548,153 @@ fn on_the_live_data_the_repositorys_table_is_its_sets() {
             set.key()
         );
     }
+}
+
+/// The test data's modifications and srp's own of `rows` (`(id, key, value)`, plain adds as
+/// `modifications.tsv` makes them): the stock data has none of srp's.
+fn with_srp_rows(rows: &[(u32, &str, f32)]) -> Modifications {
+    let mut modifications = Modifications::shared().clone();
+    let like = modifications.modification(1124).unwrap().clone();
+    for &(id, key, value) in rows {
+        let mut row = like.clone();
+        row.id = id;
+        row.modifiers[0].path = format!("parameters/{key}");
+        row.modifiers[0].value = value;
+        modifications.modifications.push(row);
+    }
+    modifications.modifications.sort_by_key(|row| row.id);
+    modifications
+}
+
+/// The repository's rows of srp's own a set's bonus names (`modifications.tsv`).
+const SRP_ROWS: [(u32, &str, f32); 4] = [
+    (1404, "srp_blast_damage_modifier", -0.15),
+    (1412, "srp_quiet_steps_modifier", 0.1),
+    (1330, "srp_melee_knockback_modifier", 15.0),
+    (1384, "srp_crouch_speed_modifier", 0.12),
+];
+
+fn resolved_with(table: &str, modifications: &Modifications) -> Result<ArmourSets, Vec<String>> {
+    ArmourSets::resolve(
+        &SetsTable::parse(&key_value_config(table)).unwrap(),
+        Dictionary::shared(),
+        item_params::all(),
+        modifications,
+        localization::shared(Language::English),
+    )
+}
+
+/// A whole set's lines of srp's own modifiers go into the kit's block packed in modifier 37,
+/// beside its lines of the 68 (added as before), where patch 229 reads them; one piece off, or no
+/// set, leaves 37 at 0 and the 68 as the skills have them.
+#[test]
+fn a_whole_set_carries_srp_modifiers_in_modifier_37() {
+    let modifications = with_srp_rows(&SRP_ROWS);
+    let table = TEST_SETS
+        .replace("zubr_um4/bonus[1]\t1113", "zubr_um4/bonus[1]\t1404\nzubr_um4/bonus[2]\t1412");
+    let sets = resolved_with(&table, &modifications).unwrap();
+    let bonus = sets.whole(worn(&ZUBR)).and_then(ArmourSet::bonus).unwrap();
+    assert_eq!(
+        bonus.lines().iter().map(|line| line.target).collect::<Vec<_>>(),
+        [
+            Target::Player(5),
+            Target::Srp(SrpModifier::BlastDamage),
+            Target::Srp(SrpModifier::QuietSteps)
+        ]
+    );
+    assert_eq!(bonus.modifications(), [1124, 1404, 1412]);
+    let carry = skills::modifier_index("max_carried_weight").unwrap();
+    let mut modifiers = [0.0; MODIFIERS];
+    modifiers[carry] = 5.0;
+    sets.add_bonus(worn(&ZUBR), &mut modifiers);
+    let carried = SetLines::parse(modifiers[SET_MODIFIER]).unwrap();
+    assert_eq!(carried, bonus.srp());
+    assert_eq!(
+        (carried.get(SrpModifier::BlastDamage), carried.get(SrpModifier::QuietSteps)),
+        (-0.15, 0.1)
+    );
+    assert_eq!(modifiers[carry], 5.0 + modifications.modification(1124).unwrap().modifiers[0].value);
+    let mut expected = [0.0; MODIFIERS];
+    expected[carry] = modifiers[carry];
+    expected[SET_MODIFIER] = modifiers[SET_MODIFIER];
+    assert_eq!(modifiers, expected);
+    // One piece off: no line of either kind; no set at all: the same.
+    for kit in [worn(&ZUBR[1..]), worn(&ZUBR[..4]), Vec::new()] {
+        let mut modifiers = [0.0; MODIFIERS];
+        sets.add_bonus(kit, &mut modifiers);
+        assert_eq!(modifiers, [0.0; MODIFIERS]);
+    }
+    // The lobby's line of an srp modifier names modifier 37, which no total shows.
+    assert_eq!(Target::Srp(SrpModifier::QuietSteps).block_index(), 37);
+}
+
+/// srp's own modifiers in a bonus: two lines at most, each a whole number of half percents in
+/// -64 % to +63.5 % (the melee knockback's 15 is not one); modifier 37 itself is no bonus.
+#[test]
+fn a_bonus_of_srp_modifiers_the_block_cannot_carry_is_refused() {
+    let modifications = with_srp_rows(&SRP_ROWS);
+    let edited = |to: &str| {
+        resolved_with(&TEST_SETS.replacen("zubr_um4/bonus[1]\t1113", to, 1), &modifications)
+            .unwrap_err()
+            .join("; ")
+    };
+    assert!(edited("zubr_um4/bonus[1]\t1330").contains(
+        "modification 1330 changes `parameters/srp_melee_knockback_modifier` (type 1)"
+    ));
+    assert!(
+        edited("zubr_um4/bonus[0]\t1404\nzubr_um4/bonus[1]\t1412\nzubr_um4/bonus[2]\t1384")
+            .contains("`zubr_um4`: 3 lines of srp's own modifiers: a kit's block carries 2 at most")
+    );
+    let carrier = with_srp_rows(&[(1999, "use_artefact_modifier", 1.0)]);
+    let wrong = resolved_with(&TEST_SETS.replacen("\t1113", "\t1999", 1), &carrier).unwrap_err();
+    assert!(wrong.join("; ").contains("modification 1999 changes `parameters/use_artefact_modifier`"));
+}
+
+/// No skill of the tree changes modifier 37: a whole set's srp lines are the only thing there.
+#[test]
+fn no_skill_writes_the_sets_modifier() {
+    let tree = skills::SkillsTree::shared();
+    for skill in &tree.skills {
+        let block = tree.modifiers(&[(skill.id, 5)]);
+        assert_eq!(block[SET_MODIFIER], 0.0, "skill {}", skill.id);
+    }
+}
+
+/// A mode that deals a kit other items (Roulette, Pistols, Arms Race: `loadouts::match_kit_skills`
+/// then `loadouts::kit_block` of the dealt items): a lobby kit in a set with srp lines dealt items
+/// of no set has modifier 37 at 0, and a lobby kit of no set dealt the whole set has its lines. A
+/// block made for other items never keeps them: [`ArmourSets::add_bonus`] writes 37 from the items
+/// worn.
+#[test]
+fn a_dealt_kit_carries_the_srp_lines_of_the_set_it_is_dealt_only() {
+    let modifications = with_srp_rows(&SRP_ROWS);
+    let table = TEST_SETS.replace("zubr_um4/bonus[1]\t1113", "zubr_um4/bonus[1]\t1404");
+    let sets = resolved_with(&table, &modifications).unwrap();
+    let zubr = sets.whole(worn(&ZUBR)).and_then(ArmourSet::bonus).unwrap();
+    let other = worn(&["scav_torso_4", "scav_legs_4", "ren_boots_5"]);
+    let carry = skills::modifier_index("max_carried_weight").unwrap();
+    let mut skills = [0.0; MODIFIERS];
+    skills[carry] = 5.0;
+    let block = |worn: &[u16], from: [f32; MODIFIERS]| {
+        let mut block = from;
+        sets.add_bonus(worn.iter().copied(), &mut block);
+        block
+    };
+
+    // The lobby's kit in the whole Zubr, dealt other items.
+    let lobby = block(&worn(&ZUBR), skills);
+    assert_ne!(lobby[SET_MODIFIER], 0.0);
+    let mut taken = lobby;
+    zubr.take_from(&mut taken);
+    assert_eq!(taken, skills);
+    assert_eq!(block(&other, taken), skills);
+    // A block of the set's items made again for other items, nothing taken out first: 37 is not kept.
+    assert_eq!(block(&other, lobby)[SET_MODIFIER], 0.0);
+
+    // The lobby's kit in no set, dealt the whole Zubr.
+    let lobby = block(&other, skills);
+    assert_eq!(lobby, skills);
+    let dealt = block(&worn(&ZUBR), lobby);
+    assert_eq!(SetLines::parse(dealt[SET_MODIFIER]), Ok(zubr.srp()));
+    assert_eq!(zubr.srp().get(SrpModifier::BlastDamage), -0.15);
 }

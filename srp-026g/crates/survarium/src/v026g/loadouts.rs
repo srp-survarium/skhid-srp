@@ -2643,9 +2643,7 @@ pub fn match_kit_skills(kit: &MatchKit, items: &[MatchItem]) -> [f32; skills::MO
         .map(|item| item.dict_id);
     let mut skills = kit.modifiers;
     if let Some(bonus) = ArmourSets::shared().whole(worn).and_then(|set| set.bonus()) {
-        for line in bonus.lines() {
-            skills[line.modifier] -= line.value;
-        }
+        bonus.take_from(&mut skills);
     }
     skills
 }

@@ -2454,3 +2454,4 @@ survarium::image	player_request	0xA09F48	u32	the request setup_profile asks a lo
 survarium::image	player_variant_vtable	0xA09F90	u32	the player request's user data vtable (0x285127)
 survarium::player_profile	local	0x45F0	u8	not 0: the local player's profile; setup_profile writes 0 on the copy it asks a lobby player with (0x284BF5), player creation reads it into its creation data (0x2D6A14)
 survarium::player_profile	lobby_flag	0x45F1	u8	1 on the copy setup_profile asks a lobby player with (0x284BFC); copied with the profile (0x284E70)
+survarium::player_params_modifiers_container	set_srp_modifiers	0x94	f32	modifier 37 use_artefact (no getter call, no direct read: stamina_and_modifiers.md "Not read"; no config sets it): a whole armour set's srp modifiers, packed by srp (srp-modifier-kinds SetLines); patch 229 adds them to the items'. set-bonuses.md

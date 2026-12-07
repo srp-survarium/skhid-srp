@@ -38,8 +38,13 @@ factor in whole thousandths, so the use ends at 3000 x (1 + sum) ms (2850, 2700,
 and the bar fills as fast. Nothing of it is in the world: a late joiner, a resync and a replay seek
 rebuild the kit's value from its linked items as they do the game's own modifiers.
 
-A new kind is a variant and its name; its content a modification row with its path and the key at 0
-in the configs that can carry it.
+A new kind is a variant and its name (`crates/srp-modifier-kinds`, shared with srp's servers: a set's
+bonus names kinds by it); its content a modification row with its path and the key at 0 in the
+configs that can carry it.
+
+A whole armour set's bonus may name srp's modifiers too (`set-bonuses.md`): srp decides the kit wears
+the set whole and packs the lines into the kit's block's modifier 37 (`SetLines`); the getter below
+adds them to the items' sum (`with_set`).
 
 ## The owner and its rule
 
@@ -55,7 +60,7 @@ its constructor) and the kit it counts for, if any. Its events (`Event`, one tra
 
 A kit's value (`vostok::srp_modifiers::of`, the one getter; `world::Player::srp_modifier` for the
 ragdoll) is its linked rows' sum, added from the smallest up so every game adds the same numbers in
-the same order. This mirrors the game's own lists exactly: those are the item's nodes linked into the
+the same order, then its whole set's lines from its block (modifier 37, the static info's). This mirrors the game's own lists exactly: those are the item's nodes linked into the
 kit, reset by the same writers, so a kit's srp value is what its items give wherever and whenever its
 native modifiers are, and nothing of it is in the world (a world load rebuilds both).
 
