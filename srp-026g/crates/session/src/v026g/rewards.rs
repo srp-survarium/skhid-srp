@@ -2069,12 +2069,7 @@ pub fn history_record(
             },
             kits,
             weapons: judged.weapons(player),
-            // Its time in the match is over all its stays, on the match's
-            // clock: as long as play or longer only for a player in it
-            // before play began and never away since.
-            whole: !player.left
-                && player.present_at_end
-                && result.played_ms.is_some_and(|played| player.time_in_match_ms >= played),
+            whole: whole(player, result.played_ms),
         });
     }
     if players.is_empty() {
@@ -2131,34 +2126,50 @@ pub fn history_record(
             },
             team_points: result.team_points,
         },
-        play: play_of(result),
+        play: play_of(result.end, result.played_ms, &result.players),
         players,
         source,
     })
 }
 
-/// A match's [`history::Play`]: none if play never began, nor of a match
-/// that was never reached or made. Its conditions are none known: srp's
-/// settlement sets them (`Shared::history_record`).
-fn play_of(result: &MatchResult) -> Option<history::Play> {
-    let end = match result.end {
+/// A match's [`history::Play`] from its result's end, play time and
+/// players: none if play never began, nor of a match that was never reached
+/// or made. Its conditions are none known: srp's settlement sets them
+/// (`Shared::history_record`). The same for a match made again from its
+/// recording (`srp-history-backfill plays`).
+pub fn play_of(
+    end: MatchEnd,
+    played_ms: Option<u32>,
+    players: &[PlayerResult],
+) -> Option<history::Play> {
+    let end = match end {
         MatchEnd::ModeRule => history::End::ModeRule,
         MatchEnd::TimeLimit => history::End::TimeLimit,
         MatchEnd::Deserted => history::End::Deserted,
         MatchEnd::NoShow | MatchEnd::NotMade => return None,
     };
     let mut places = [0_usize; 2];
-    for player in &result.players {
+    for player in players {
         if let Some(team) = places.get_mut(usize::from(player.team)) {
             *team += 1;
         }
     }
     Some(history::Play {
-        played_ms: result.played_ms?,
+        played_ms: played_ms?,
         end,
         team_size: u8::try_from(places[0].max(places[1])).unwrap_or(u8::MAX),
         conditions: history::Conditions::default(),
     })
+}
+
+/// Whether a player of a match `played_ms` long was in it from play's start
+/// to its end, never away ([`history::PlayerRecord::whole`]): its time in the
+/// match is over all its stays, on the match's clock, so as long as play or
+/// longer only for a player in it before play began and never away since.
+pub fn whole(player: &PlayerResult, played_ms: Option<u32>) -> bool {
+    !player.left
+        && player.present_at_end
+        && played_ms.is_some_and(|played| player.time_in_match_ms >= played)
 }
 
 /// The server's patch revision, `SRP_MIN_PATCH_REVISION` (the release sets

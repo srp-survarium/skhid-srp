@@ -235,9 +235,9 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   places a team had, bots too), `revision` (the server's `SRP_MIN_PATCH_REVISION`, which the release
   sets to its own; NULL on a server of no release) and `gear_level` (the highest equipment level of
   its players, `Results::match_gear`; NULL after a restart). A line's `whole`: in the match from
-  play's start to its end, never away (not left, there at the end, its stays as long as play). None
-  of them is kept of a match of before the migration, nor can be worked out: only matches written
-  from it on have runs.
+  play's start to its end, never away (not left, there at the end, its stays as long as play). A
+  match of before the migration has them only from its recording ("Bot runs of before migration
+  33", below).
 
 ## Matches of before the history
 
@@ -282,6 +282,39 @@ marked `recording`.
   every number equal (score, kills, deaths, every counter, place, seat, presence, outcome, time); 70
   lines without their clan (the 12 matches whose options did not read); 1995 kits with their
   counters equal, 1653 of the 1776 with items the same items; 5 free-for-alls of a twist (left out).
+
+## Bot runs of before migration 33
+
+A match against the bots written before migration 33 is given its play once from its recording (the
+owner, 2026-12-07: "backfill past bot matches ... if not hard"): `srp-history-backfill plays`. A
+recording of a match against the bots is kept for one human (`record.rs`); its result note is the
+match server's result as srp settled it (`game.rs::result_note`; srp copies it field for field,
+`srp::v026g::match_result`), so its play and every line's `whole` are made by srp's own code
+(`rewards::play_of`, `rewards::whole`), nothing estimated. Its revision is that of the srp that made
+it: the last live srp start at or before its header's `began_unix_ms`
+(`scripts/history-backfill/srp_starts.tsv`, from srp's start copies of srp.db). Its `gear_level` stays
+NULL (`Results::match_gear` was never recorded).
+
+- Left out, each counted: no recording kept (the live host keeps the newest 5 GB,
+  `SRP_RECORD_MAX_MB`: on 2026-12-07 the matches made from 3 Dec 16:29 UTC on, 652 of the 4713 bot
+  matches since 20 Nov); a recording that does not read or has no result note (a server stopped
+  mid-match); one that disagrees with srp.db (its duration, or a line's account, team or kills);
+  play never began; made before revision 73's start.
+- Idempotent: it writes only a match still without its play (`played_ms` NULL), so a second run
+  writes nothing. Without `--apply` it only reads (srp running or not) and prints the counts by
+  revision, how many are runs, why the others are left out, and a sample.
+- At the release that ships migration 33 (revision 88), after the swap, on the live host (the image
+  has the tool; `<volume>` is srp26's data volume, `srp26_srp26-data`):
+
+  ```sh
+  docker run --rm -v <volume>:/srv/srp/data --entrypoint srp-history-backfill srp-026g:latest \
+      plays --db /srv/srp/data/srp.db --recordings /srv/srp/data/recordings
+  ```
+
+  shows its numbers; then, with the owner's go for a second short stop (the release skill's one-off
+  step), `docker compose stop srp26`, the same command with `--apply` (it copies srp.db to
+  `backups/srp-<unix>-before-bot-plays.db` first), `docker compose start srp26`. The Speedruns page
+  reads the runs at its start.
 
 ## The API
 

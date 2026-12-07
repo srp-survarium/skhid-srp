@@ -22,9 +22,9 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use session::v026g::match_kind::PaidAs;
-use session::v026g::persist::history::KitItem;
+use session::v026g::persist::history::{KitItem, Play};
 use session::v026g::replays::ReplayId;
-use session::v026g::rewards::{MatchEnd, MatchResult, PlayerResult};
+use session::v026g::rewards::{self, MatchEnd, MatchResult, PlayerResult};
 use survarium::v026g::maps::{MapId, MatchMap, RuleMode};
 use survarium::v026g::match_msgs::snapshot::{
     self, BatteryRecords, EVENTS, KITS, PlayerStatistics,
@@ -45,6 +45,8 @@ pub enum Dropped {
     NoResult,
     /// One player against the server's bots: never served.
     VsBots,
+    /// Not a match against the server's bots (`recorded_play`).
+    NotVsBots,
     /// Its map is not in the game data any more.
     UnknownMap {
         map_id: u16,
@@ -55,6 +57,21 @@ pub enum Dropped {
     Disagrees {
         place: u8,
     },
+}
+
+impl Dropped {
+    /// Why, in a few words.
+    pub fn why(&self) -> &'static str {
+        match self {
+            Self::Unreadable { .. } => "unreadable",
+            Self::NoResult => "no result note",
+            Self::VsBots => "against the server's bots",
+            Self::NotVsBots => "not against the server's bots",
+            Self::UnknownMap { .. } => "map not in the game data",
+            Self::TrustedWorldUnreadable => "trusted world unreadable",
+            Self::Disagrees { .. } => "trusted world disagrees with the scoreboard",
+        }
+    }
 }
 
 /// One place of a match as its trusted world and options had it.
@@ -105,6 +122,122 @@ pub struct ResultNote {
     pub players: Vec<NotePlayer>,
 }
 
+impl NotePlayer {
+    /// The player as the match server's result had it, under `name` with
+    /// `statistics` (none: no trusted world read).
+    fn player_result(&self, name: String, statistics: Option<PlayerStatistics>) -> PlayerResult {
+        PlayerResult {
+            place: self.place,
+            session_id: 0,
+            account_id: self.account_id,
+            name,
+            team: self.team,
+            // The match server's own bots have no account.
+            driven: self.account_id == 0,
+            entered: self.entered,
+            present_at_end: self.present_at_end,
+            left: self.left,
+            time_in_match_ms: self.time_in_match_ms,
+            statistics,
+            pay_statistics: None,
+            score: self.score,
+            kills: self.kills,
+            deaths: self.deaths,
+            longest_killstreak: self.longest_killstreak,
+            kit_changes: 0,
+            supplies: None,
+            // No game of before exe patch 165 counted by weapon.
+            weapons: Vec::new(),
+            held: None,
+            climb: None,
+        }
+    }
+}
+
+impl ResultNote {
+    /// How the match ended (the note writes [`MatchEnd`]'s name).
+    pub fn end(&self) -> MatchEnd {
+        match self.end.as_str() {
+            "ModeRule" => MatchEnd::ModeRule,
+            "TimeLimit" => MatchEnd::TimeLimit,
+            "Deserted" => MatchEnd::Deserted,
+            "NoShow" => MatchEnd::NoShow,
+            _ => MatchEnd::NotMade,
+        }
+    }
+}
+
+/// A match against the server's bots as its recording says it was played
+/// ([`recorded_play`]): its play and each place's presence, made by the code
+/// srp's settlement keeps them with (`rewards::play_of`, `rewards::whole`)
+/// from the same result the match server gave srp (the result note is that
+/// result, `game.rs::record_result`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedPlay {
+    /// When the match was made (Unix ms, the header's): the srp that made it
+    /// tells its revision.
+    pub began_unix_ms: u64,
+    pub duration_ms: u32,
+    /// `None`: play never began, or the match was not made.
+    pub play: Option<Play>,
+    /// By roster place, the server's bots too.
+    pub players: Vec<RecordedPlayer>,
+}
+
+/// A place of a [`RecordedPlay`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordedPlayer {
+    pub place: u8,
+    /// 0: the match server's own bot.
+    pub account_id: u32,
+    pub team: u8,
+    pub kills: u16,
+    /// In the match from play's start to its end, never away.
+    pub whole: bool,
+}
+
+/// Reads a recording of a match against the server's bots ([`RecordedPlay`]);
+/// one of another kind is [`Dropped::NotVsBots`]. Needs no game data.
+pub fn recorded_play(path: &Path) -> Result<RecordedPlay, Dropped> {
+    let Notes { header, result, .. } = notes(path)?;
+    if header["vs_bots"].as_bool() != Some(true) {
+        return Err(Dropped::NotVsBots);
+    }
+    let began_unix_ms = header["began_unix_ms"]
+        .as_u64()
+        .ok_or(Dropped::Unreadable {
+            error: "no began_unix_ms in the header".to_owned(),
+        })?;
+    Ok(RecordedPlay::of(began_unix_ms, &result))
+}
+
+impl RecordedPlay {
+    /// The play of the match made at `began_unix_ms` whose result note is
+    /// `result`.
+    fn of(began_unix_ms: u64, result: &ResultNote) -> Self {
+        let players: Vec<PlayerResult> = result
+            .players
+            .iter()
+            .map(|player| player.player_result(String::new(), None))
+            .collect();
+        Self {
+            began_unix_ms,
+            duration_ms: result.duration_ms,
+            play: rewards::play_of(result.end(), result.played_ms, &players),
+            players: players
+                .iter()
+                .map(|player| RecordedPlayer {
+                    place: player.place,
+                    account_id: player.account_id,
+                    team: player.team,
+                    kills: player.kills,
+                    whole: rewards::whole(player, result.played_ms),
+                })
+                .collect(),
+        }
+    }
+}
+
 /// What a recording says of its match.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MatchFacts {
@@ -153,7 +286,17 @@ pub fn extract(path: &Path) -> Extract {
     }
 }
 
-fn facts(path: &Path, stem: &str) -> Result<MatchFacts, Dropped> {
+/// What a recording's notes say of its match: the header, the result note
+/// and when it was written (ms into the recording), and the name each place
+/// played under (the header's, or a late joiner's).
+struct Notes {
+    header: serde_json::Value,
+    result: ResultNote,
+    result_at: u32,
+    names: BTreeMap<u8, String>,
+}
+
+fn notes(path: &Path) -> Result<Notes, Dropped> {
     let mut header = serde_json::Value::Null;
     let mut result = None;
     let mut result_at = 0u32;
@@ -198,6 +341,21 @@ fn facts(path: &Path, stem: &str) -> Result<MatchFacts, Dropped> {
             error: error.to_string(),
         })
     })?;
+    Ok(Notes {
+        header,
+        result,
+        result_at,
+        names,
+    })
+}
+
+fn facts(path: &Path, stem: &str) -> Result<MatchFacts, Dropped> {
+    let Notes {
+        header,
+        result,
+        result_at,
+        names,
+    } = notes(path)?;
     if header["vs_bots"].as_bool() == Some(true) {
         return Err(Dropped::VsBots);
     }
@@ -351,50 +509,25 @@ impl MatchFacts {
     pub fn result(&self) -> Option<MatchResult> {
         let replay_id = ReplayId::parse(&self.stem)?;
         let map = MatchMap::of(MapId::new(self.map_id))?;
-        let end = match self.result.end.as_str() {
-            "ModeRule" => MatchEnd::ModeRule,
-            "TimeLimit" => MatchEnd::TimeLimit,
-            "Deserted" => MatchEnd::Deserted,
-            "NoShow" => MatchEnd::NoShow,
-            _ => MatchEnd::NotMade,
-        };
+        let end = self.result.end();
         let players = self
             .result
             .players
             .iter()
             .zip(&self.places)
-            .map(|(player, place)| PlayerResult {
-                place: player.place,
-                session_id: 0,
-                account_id: player.account_id,
-                name: place.name.clone(),
-                team: player.team,
-                // The match server's own bots have no account.
-                driven: player.account_id == 0,
-                entered: player.entered,
-                present_at_end: player.present_at_end,
-                left: player.left,
-                time_in_match_ms: player.time_in_match_ms,
-                statistics: place.events.as_ref().map(|events| {
-                    let mut statistics = PlayerStatistics::default();
-                    for (row, read) in statistics.events.iter_mut().zip(events) {
-                        *row = *read;
-                    }
-                    statistics.killstreak = place.killstreak;
-                    statistics.longest_killstreak = place.longest_killstreak;
-                    statistics
-                }),
-                pay_statistics: None,
-                score: player.score,
-                kills: player.kills,
-                deaths: player.deaths,
-                longest_killstreak: player.longest_killstreak,
-                kit_changes: 0,
-                supplies: None,
-                // No game of before exe patch 165 counted by weapon.
-                weapons: Vec::new(),
-                held: None,
-                climb: None,
+            .map(|(player, place)| {
+                player.player_result(
+                    place.name.clone(),
+                    place.events.as_ref().map(|events| {
+                        let mut statistics = PlayerStatistics::default();
+                        for (row, read) in statistics.events.iter_mut().zip(events) {
+                            *row = *read;
+                        }
+                        statistics.killstreak = place.killstreak;
+                        statistics.longest_killstreak = place.longest_killstreak;
+                        statistics
+                    }),
+                )
             })
             .collect();
         Some(MatchResult {
@@ -519,5 +652,87 @@ mod tests {
             disagreement(&statistics(&[(4, 2), (2, 5)]), &players, true),
             Some(0)
         );
+    }
+
+    /// A match made again from its recording keeps the play srp keeps of its
+    /// result: the result note carries all that `play_of` and `whole` read
+    /// (srp takes the match server's result field for field,
+    /// `srp::v026g::match_result`).
+    #[test]
+    fn a_recorded_play_is_the_one_srp_keeps() {
+        use super::super::registry;
+        let played = 600_000;
+        let player =
+            |place: u8, account_id: u32, team: u8, left: bool, present: bool, time: u32| {
+                registry::PlayerResult {
+                    place,
+                    session_id: 0,
+                    account_id,
+                    name: String::new(),
+                    team,
+                    driven: account_id == 0,
+                    entered: true,
+                    present_at_end: present,
+                    left,
+                    time_in_match_ms: time,
+                    statistics: None,
+                    pay_statistics: None,
+                    score: 0,
+                    kills: u16::from(place),
+                    deaths: 0,
+                    longest_killstreak: 0,
+                    kit_changes: 0,
+                    supplies: None,
+                    weapons: Vec::new(),
+                    held: None,
+                    climb: None,
+                }
+            };
+        let result = registry::MatchResult {
+            match_id: 1,
+            replay_id: ReplayId::parse("rec026g_20261206-120000_00000001").expect("a replay id"),
+            map_id: MapId::new(1),
+            mode: survarium::v026g::maps::GameMode::Batteries,
+            twist: None,
+            match_level: 10,
+            end: registry::MatchEnd::ModeRule,
+            winner: Some(0),
+            team_points: [3, 0],
+            round_starts: 0,
+            duration_ms: played + 20_000,
+            played_ms: Some(played),
+            trusted_snapshot_ms: Some(played),
+            trusted_by: 1,
+            players: vec![
+                // In from the start; a late joiner; one who left; one who
+                // left and came back; the server's bots.
+                player(0, 7, 0, false, true, played + 20_000),
+                player(1, 8, 0, false, true, played - 1),
+                player(2, 9, 0, true, false, 1_000),
+                player(3, 11, 0, true, true, played + 20_000),
+                player(4, 0, 1, false, true, played + 20_000),
+                player(5, 0, 1, false, true, played + 20_000),
+                player(6, 0, 1, false, true, played + 20_000),
+            ],
+            kind: session::v026g::match_kind::MatchKind::WithBots(
+                session::v026g::match_kind::BotsFrom::Play,
+            ),
+        };
+        let note: ResultNote = serde_json::from_value(super::super::game::result_note(&result))
+            .expect("a result note");
+        let recorded = RecordedPlay::of(0, &note);
+        assert_eq!(
+            recorded.play,
+            Some(Play {
+                played_ms: played,
+                end: session::v026g::persist::history::End::ModeRule,
+                team_size: 4,
+                conditions: Default::default(),
+            })
+        );
+        let whole: Vec<bool> = recorded.players.iter().map(|player| player.whole).collect();
+        assert_eq!(whole, [true, false, false, false, true, true, true]);
+        let kills: Vec<u16> = recorded.players.iter().map(|player| player.kills).collect();
+        assert_eq!(kills, [0, 1, 2, 3, 4, 5, 6]);
     }
 }

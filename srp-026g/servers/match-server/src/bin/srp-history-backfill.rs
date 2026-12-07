@@ -8,7 +8,14 @@
 //!     [--reports <reports.jsonl>] [--logs <srp log>...] [--bot-names <a,b>]
 //!     [--twists-from <unix>] [--] <facts.jsonl>...
 //! srp-history-backfill migrate --db <copy of srp.db>
+//! srp-history-backfill plays --db <srp.db> --recordings <dir> [--sample <n>] [--apply]
 //! ```
+//!
+//! `plays` gives the matches against the server's bots that srp.db keeps
+//! without their play (written before migration 33) the play srp would have
+//! kept, from their recordings: `played_ms`, `match_end`, `team_size`,
+//! `revision` and each line's `whole` (`docs/notes/match_history.md`, "Bot
+//! runs of before migration 33").
 //!
 //! `migrate` brings a copy of srp.db to this srp's schema, as srp's start
 //! does: what `apply.py`'s dry run needs of a copy of the live file before
@@ -42,8 +49,8 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use match_server::v026g::backfill::{self, Extract, MatchFacts};
-use rusqlite::{Connection, params};
+use match_server::v026g::backfill::{self, Extract, MatchFacts, RecordedPlay};
+use rusqlite::{Connection, OpenFlags, params};
 use session::v026g::persist::history::{self, MatchKind, Paid, Source};
 use session::v026g::persist::{GameRepository, SqliteGameRepository};
 use session::v026g::rewards::{self, HistoryPeople, Judged};
@@ -54,6 +61,7 @@ fn main() -> ExitCode {
     let result = match args.first().map(String::as_str) {
         Some("extract") => extract(&args[1..]),
         Some("bundle") => bundle(&args[1..]),
+        Some("plays") => plays(&args[1..]),
         Some("migrate") => Options::parse(&args[1..], &["db"], &[]).and_then(|options| {
             SqliteGameRepository::open(Path::new(options.one("db")?))
                 .map(|_| ())
@@ -74,7 +82,8 @@ fn usage() -> String {
     "usage: srp-history-backfill extract --data <db> --out <facts.jsonl> <recording>...\n       \
      srp-history-backfill bundle --db <copy> --data <db> --out <bundle.db> [--reports <jsonl>] \
      [--logs <log>...] [--bot-names <a,b>] [--twists-from <unix>] [--] <facts.jsonl>...\n       \
-     srp-history-backfill migrate --db <copy>"
+     srp-history-backfill migrate --db <copy>\n       \
+     srp-history-backfill plays --db <srp.db> --recordings <dir> [--sample <n>] [--apply]"
         .to_owned()
 }
 
@@ -420,17 +429,10 @@ fn bundle(args: &[String]) -> Result<(), String> {
     let mut lines = 0usize;
     for (stem, one) in &readings {
         let Some(facts) = &one.facts else {
-            let why = match &one.dropped {
-                Some(backfill::Dropped::Unreadable { .. }) => "unreadable",
-                Some(backfill::Dropped::NoResult) => "no result note",
-                Some(backfill::Dropped::VsBots) => "against the server's bots",
-                Some(backfill::Dropped::UnknownMap { .. }) => "map not in the game data",
-                Some(backfill::Dropped::TrustedWorldUnreadable) => "trusted world unreadable",
-                Some(backfill::Dropped::Disagrees { .. }) => {
-                    "trusted world disagrees with the scoreboard"
-                }
-                None => "nothing",
-            };
+            let why = one
+                .dropped
+                .as_ref()
+                .map_or("nothing", backfill::Dropped::why);
             *left_out.entry(LeftOut::Dropped(why)).or_default() += 1;
             continue;
         };
@@ -645,4 +647,363 @@ fn write_bundle(connection: &Connection, copy: &str) -> Result<(), String> {
 
 fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
+}
+
+/// The live srp's starts by revision (`scripts/history-backfill/srp_starts.tsv`).
+const SRP_STARTS: &str = include_str!("../../../../scripts/history-backfill/srp_starts.tsv");
+
+/// `(revision, started)` in the order of the file, each later than the last.
+fn srp_starts() -> Result<Vec<(u8, u64)>, String> {
+    let mut starts: Vec<(u8, u64)> = Vec::new();
+    for line in SRP_STARTS
+        .lines()
+        .filter(|line| !line.starts_with('#') && !line.is_empty())
+    {
+        let row = line
+            .split_once('\t')
+            .and_then(|(revision, started)| Some((revision.parse().ok()?, started.parse().ok()?)))
+            .ok_or_else(|| format!("srp_starts.tsv: {line:?} is not <revision>\\t<unix>"))?;
+        if starts
+            .last()
+            .is_some_and(|last| last.0 >= row.0 || last.1 >= row.1)
+        {
+            return Err(format!(
+                "srp_starts.tsv: {line:?} is not after the row before it"
+            ));
+        }
+        starts.push(row);
+    }
+    Ok(starts)
+}
+
+/// The revision of the srp that made a match at `made_ms` (Unix ms).
+fn revision_at(starts: &[(u8, u64)], made_ms: u64) -> Option<u8> {
+    starts
+        .iter()
+        .take_while(|(_, started)| started * 1000 <= made_ms)
+        .last()
+        .map(|(revision, _)| *revision)
+}
+
+/// A line of a match against the bots, as srp.db keeps it.
+struct KeptLine {
+    seat: u8,
+    account_id: u32,
+    team: u8,
+    kills: u64,
+}
+
+/// A match against the bots that srp.db keeps without its play.
+struct Unplayed {
+    id: i64,
+    replay_id: String,
+    duration_ms: u32,
+    lines: Vec<KeptLine>,
+}
+
+/// What `plays` makes of a match.
+enum PlayOf {
+    /// Its play, as srp would have kept it.
+    Filled(Fill),
+    /// Left as it is, and why.
+    Out(String),
+}
+
+struct Fill {
+    play: history::Play,
+    /// By seat, each line's.
+    whole: Vec<(u8, bool)>,
+    /// Whether it is a run of the Speedruns page (`history/runs.rs`): its own
+    /// end, its humans all on one side and all in it the whole time.
+    run: bool,
+}
+
+fn judge(
+    kept: &Unplayed,
+    recorded: Result<RecordedPlay, backfill::Dropped>,
+    starts: &[(u8, u64)],
+) -> PlayOf {
+    let recorded = match recorded {
+        Ok(recorded) => recorded,
+        Err(dropped) => return PlayOf::Out(format!("recording {}", dropped.why())),
+    };
+    // The recording must be that match as srp.db has it.
+    if recorded.duration_ms != kept.duration_ms {
+        return PlayOf::Out("recording disagrees with srp.db (duration)".to_owned());
+    }
+    let mut whole = Vec::new();
+    for line in &kept.lines {
+        let Some(player) = recorded
+            .players
+            .iter()
+            .find(|player| player.place == line.seat)
+        else {
+            return PlayOf::Out("recording disagrees with srp.db (a line's seat)".to_owned());
+        };
+        if player.account_id != line.account_id
+            || player.team != line.team
+            || u64::from(player.kills) != line.kills
+        {
+            return PlayOf::Out("recording disagrees with srp.db (a line)".to_owned());
+        }
+        whole.push((line.seat, player.whole));
+    }
+    let Some(mut play) = recorded.play else {
+        return PlayOf::Out("play never began".to_owned());
+    };
+    let Some(revision) = revision_at(starts, recorded.began_unix_ms) else {
+        return PlayOf::Out("made before the first srp start known".to_owned());
+    };
+    play.conditions = history::Conditions {
+        revision: std::num::NonZeroU8::new(revision),
+        // `Results::match_gear` was srp's alone, never recorded.
+        gear_level: None,
+    };
+    let run = play.end.is_own_end()
+        && !whole.is_empty()
+        && whole.iter().all(|(_, whole)| *whole)
+        && kept
+            .lines
+            .iter()
+            .all(|line| line.team == kept.lines[0].team);
+    PlayOf::Filled(Fill { play, whole, run })
+}
+
+fn plays(args: &[String]) -> Result<(), String> {
+    let apply = args.iter().any(|arg| arg == "--apply");
+    let args: Vec<String> = args
+        .iter()
+        .filter(|arg| *arg != "--apply")
+        .cloned()
+        .collect();
+    let options = Options::parse(&args, &["db", "recordings", "sample"], &[])?;
+    let db = Path::new(options.one("db")?);
+    let recordings = Path::new(options.one("recordings")?);
+    let sample: usize = match options.values.get("sample") {
+        Some(_) => options
+            .one("sample")?
+            .parse()
+            .map_err(|_| "--sample takes a number".to_owned())?,
+        None => 10,
+    };
+    let starts = srp_starts()?;
+    if apply {
+        let backup = backup_of(db)?;
+        println!("srp.db copied to {}", backup.display());
+    }
+    let connection = if apply {
+        Connection::open(db)
+    } else {
+        Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    }
+    .map_err(|error| format!("{}: {error}", db.display()))?;
+    connection
+        .prepare("SELECT played_ms, match_end, team_size, revision FROM g26_matches LIMIT 0")
+        .map_err(|_| {
+            format!(
+                "{}: no play columns (migration 33): run this once srp of the release that ships them has started on it",
+                db.display()
+            )
+        })?;
+    let unplayed = unplayed(&connection)?;
+    // Read where a recording is kept, at once.
+    let paths: Vec<(usize, PathBuf)> = unplayed
+        .iter()
+        .enumerate()
+        .map(|(at, kept)| (at, recordings.join(format!("{}.srprec", kept.replay_id))))
+        .filter(|(_, path)| path.is_file())
+        .collect();
+    let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let chunk = paths.len().div_ceil(threads).max(1);
+    let mut read: HashMap<usize, Result<RecordedPlay, backfill::Dropped>> =
+        std::thread::scope(|scope| {
+            let handles: Vec<_> = paths
+                .chunks(chunk)
+                .map(|part| {
+                    scope.spawn(move || {
+                        part.iter()
+                            .map(|(at, path)| (*at, backfill::recorded_play(path)))
+                            .collect::<Vec<_>>()
+                    })
+                })
+                .collect();
+            handles
+                .into_iter()
+                .flat_map(|handle| handle.join().expect("a reading thread"))
+                .collect()
+        });
+    let judged: Vec<(&Unplayed, PlayOf)> = unplayed
+        .iter()
+        .enumerate()
+        .map(|(at, kept)| {
+            let judged = match read.remove(&at) {
+                Some(recorded) => judge(kept, recorded, &starts),
+                None => PlayOf::Out("no recording".to_owned()),
+            };
+            (kept, judged)
+        })
+        .collect();
+
+    println!(
+        "{} matches against the bots without their play in {}",
+        unplayed.len(),
+        db.display()
+    );
+    let mut out: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut by_revision: BTreeMap<u8, [usize; 2]> = BTreeMap::new();
+    let mut filled = 0usize;
+    for (_, judged) in &judged {
+        match judged {
+            PlayOf::Filled(fill) => {
+                filled += 1;
+                let revision = fill
+                    .play
+                    .conditions
+                    .revision
+                    .map_or(0, std::num::NonZeroU8::get);
+                let counts = by_revision.entry(revision).or_default();
+                counts[0] += 1;
+                counts[1] += usize::from(fill.run);
+            }
+            PlayOf::Out(why) => *out.entry(why.as_str()).or_default() += 1,
+        }
+    }
+    println!("{filled}\tgiven their play (by revision: matches, runs)");
+    for (revision, [matches, runs]) in &by_revision {
+        println!("\trevision {revision}: {matches}, {runs}");
+    }
+    for (why, count) in &out {
+        println!("{count}\tleft out: {why}");
+    }
+    println!(
+        "a sample: replay id, revision, played ms, end, team size, run, each line's seat:whole"
+    );
+    for (kept, judged) in judged
+        .iter()
+        .filter(|(_, judged)| matches!(judged, PlayOf::Filled(_)))
+        .take(sample)
+    {
+        let PlayOf::Filled(fill) = judged else {
+            continue;
+        };
+        let lines: Vec<String> = fill
+            .whole
+            .iter()
+            .map(|(seat, whole)| format!("{seat}:{}", u8::from(*whole)))
+            .collect();
+        println!(
+            "\t{}\t{}\t{}\t{:?}\t{}\t{}\t{}",
+            kept.replay_id,
+            fill.play
+                .conditions
+                .revision
+                .map_or(0, std::num::NonZeroU8::get),
+            fill.play.played_ms,
+            fill.play.end,
+            fill.play.team_size,
+            if fill.run { "run" } else { "-" },
+            lines.join(" ")
+        );
+    }
+    if !apply {
+        println!("dry run: nothing written (--apply writes it)");
+        return Ok(());
+    }
+    let mut connection = connection;
+    let transaction = connection.transaction().map_err(sql)?;
+    let mut written = 0usize;
+    for (kept, judged) in &judged {
+        let PlayOf::Filled(fill) = judged else {
+            continue;
+        };
+        let end = match fill.play.end {
+            history::End::ModeRule => "mode_rule",
+            history::End::TimeLimit => "time_limit",
+            history::End::Deserted => "deserted",
+        };
+        // Only a match still without its play: a second run writes nothing.
+        let changed = transaction
+            .execute(
+                "UPDATE g26_matches SET played_ms = ?2, match_end = ?3, team_size = ?4, revision = ?5
+                 WHERE id = ?1 AND played_ms IS NULL",
+                params![
+                    kept.id,
+                    fill.play.played_ms,
+                    end,
+                    fill.play.team_size,
+                    fill.play.conditions.revision.map(std::num::NonZeroU8::get),
+                ],
+            )
+            .map_err(sql)?;
+        if changed == 0 {
+            continue;
+        }
+        for (seat, whole) in &fill.whole {
+            transaction
+                .execute(
+                    "UPDATE g26_match_players SET whole = ?3 WHERE match_id = ?1 AND seat = ?2",
+                    params![kept.id, seat, whole],
+                )
+                .map_err(sql)?;
+        }
+        written += 1;
+    }
+    transaction.commit().map_err(sql)?;
+    println!("written: {written} matches given their play");
+    Ok(())
+}
+
+/// Every match against the bots that srp.db keeps without its play, with its
+/// lines.
+fn unplayed(connection: &Connection) -> Result<Vec<Unplayed>, String> {
+    let mut matches: Vec<Unplayed> = Vec::new();
+    let mut statement = connection
+        .prepare(
+            "SELECT m.id, m.replay_id, m.duration_ms, p.seat, p.account_id, p.team, p.kills
+             FROM g26_matches m LEFT JOIN g26_match_players p ON p.match_id = m.id
+             WHERE m.kind = 'vs_bots' AND m.played_ms IS NULL
+             ORDER BY m.id, p.seat",
+        )
+        .map_err(sql)?;
+    let mut rows = statement.query([]).map_err(sql)?;
+    while let Some(row) = rows.next().map_err(sql)? {
+        let id: i64 = row.get(0).map_err(sql)?;
+        if matches.last().is_none_or(|last| last.id != id) {
+            matches.push(Unplayed {
+                id,
+                replay_id: row.get(1).map_err(sql)?,
+                duration_ms: row.get(2).map_err(sql)?,
+                lines: Vec::new(),
+            });
+        }
+        if let Some(seat) = row.get::<_, Option<u8>>(3).map_err(sql)? {
+            let line = KeptLine {
+                seat,
+                account_id: row.get(4).map_err(sql)?,
+                team: row.get(5).map_err(sql)?,
+                kills: row.get::<_, i64>(6).map_err(sql)? as u64,
+            };
+            matches.last_mut().expect("pushed above").lines.push(line);
+        }
+    }
+    Ok(matches)
+}
+
+/// Copies srp.db (and its write-ahead log, if any) to
+/// `backups/srp-<unix>-before-bot-plays.db` beside it, srp stopped.
+fn backup_of(db: &Path) -> Result<PathBuf, String> {
+    let dir = db.parent().unwrap_or(Path::new(".")).join("backups");
+    std::fs::create_dir_all(&dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    let unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    let backup = dir.join(format!("srp-{unix}-before-bot-plays.db"));
+    for suffix in ["", "-wal"] {
+        let from = PathBuf::from(format!("{}{suffix}", db.display()));
+        if suffix.is_empty() || from.exists() {
+            let to = PathBuf::from(format!("{}{suffix}", backup.display()));
+            std::fs::copy(&from, &to).map_err(|error| format!("{}: {error}", from.display()))?;
+        }
+    }
+    Ok(backup)
 }
