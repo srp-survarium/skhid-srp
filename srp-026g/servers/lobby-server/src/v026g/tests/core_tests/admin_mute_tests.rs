@@ -44,6 +44,7 @@ fn mute(world: &World, index: usize, until: Option<u64>) {
     let ban = Ban {
         until,
         reason: "spam".to_owned(),
+        told: None,
     };
     assert!(world.store.mute_chat(account_id, ban));
 }

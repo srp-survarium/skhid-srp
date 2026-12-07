@@ -173,7 +173,7 @@ pub(crate) fn nav(admin: &SignedIn) -> String {
         .map(|feed| format!("<a href=\"/admin?view={}\">{}</a>", feed.code(), feed.title()))
         .collect();
     format!(
-        "<div class=admin-nav><nav><a href=\"/admin\">Actions</a><a href=\"/admin?view=online\">Online</a>{feeds}</nav>\
+        "<div class=admin-nav><nav><a href=\"/admin\">Moderation</a><a href=\"/admin?view=online\">Online</a>{feeds}</nav>\
          <form method=get action=\"/admin\" class=find><input type=hidden name=view value=player>\
          <input name=who maxlength=99 placeholder=\"Player: id, name or address\" aria-label=Player><button class=quiet>Find</button></form>\
          <form method=post action=\"/admin\"><input type=hidden name=do value=sign_out>{}\
@@ -272,7 +272,7 @@ impl Web {
             pages += &link(page + 1, "Older &rarr;");
         }
         let table = if shown.is_empty() {
-            format!("<p><small>Nothing in the last {} MiB of {}.</small></p>", WINDOW >> 20, feed.file())
+            "<p class=empty>None</p>".to_owned()
         } else {
             format!("<div class=scroll><table class=log>{shown}</table></div>")
         };
@@ -280,11 +280,10 @@ impl Web {
             "<section class=card><h1>{}</h1>\
              <form method=get action=\"/admin\" class=find><input type=hidden name=view value={}>\
              <input name=q maxlength=99 value=\"{}\" placeholder=\"Name or address\" aria-label=Filter><button class=quiet>Filter</button></form>\
-             <p><small>{} line(s), newest first; page {page}.</small></p>{table}<p class=pages>{pages}</p></section>",
+             {table}<p class=pages>{pages}</p></section>",
             feed.title(),
             feed.code(),
             escape(filter),
-            rows.len(),
         )
     }
 
@@ -339,17 +338,16 @@ impl Web {
                     None => "lobby".to_owned(),
                 };
                 format!(
-                    "<tr><td><a href=\"/admin?view=player&amp;who={id}\">#{id}</a></td><td>{}<br><small>{}</small></td><td>{}</td><td>{playing}</td></tr>",
-                    escape(&character),
-                    escape(&login),
-                    last_ip.map(|ip| ip.to_string()).unwrap_or_default(),
+                    "<tr><td>{}</td><td>{}</td><td>{playing}</td></tr>",
+                    player_link(id, &login, &character),
+                    last_ip.map_or_else(|| "never seen".to_owned(), |ip| ip.to_string()),
                 )
             })
             .collect();
         let players = if rows.is_empty() {
-            "<p><small>Nobody.</small></p>".to_owned()
+            "<p class=empty>Nobody</p>".to_owned()
         } else {
-            format!("<div class=scroll><table><tr><th>Id</th><th>Player</th><th>Address</th><th>Where</th></tr>{rows}</table></div>")
+            format!("<div class=scroll><table><tr><th>Player</th><th>Address</th><th>Where</th></tr>{rows}</table></div>")
         };
         let matches: String = self
             .game
@@ -377,14 +375,12 @@ impl Web {
             })
             .collect();
         let matches = if matches.is_empty() {
-            "<p><small>None.</small></p>".to_owned()
+            "<p class=empty>None</p>".to_owned()
         } else {
             format!("<div class=scroll><table><tr><th>Map</th><th>Kind</th><th>Phase</th><th>Players</th><th>Played</th><th>Left</th></tr>{matches}</table></div>")
         };
         format!(
-            "<section class=card><h1>Online</h1>{players}</section>\
-             <section class=card><h2>Matches</h2>{matches}\
-             <p><small>Taking a player out ends their game's place in the match: Play queues them for another one.</small></p></section>"
+            "<section class=card><h1>Online</h1>{players}<h2>Matches</h2>{matches}</section>"
         )
     }
 
@@ -410,7 +406,7 @@ impl Web {
                 );
             }
             return format!(
-                "<section class=card><h1>Player</h1><p>No account is {}: a user name, a character name only one account has, an id, or an address.</p></section>",
+                "<section class=card><h1>Player</h1><p>No account matches {}.</p></section>",
                 escape(who)
             );
         };
@@ -442,32 +438,33 @@ impl Web {
         let now = crate::unix_now();
         let ban = match self.store.account_ban(id) {
             Some(ban) => format!(
-                "Banned {} ({}) {}",
+                "Banned {}. Note: {}. The player sees: {}. {}",
                 escape(&ban_end(lang, &ban)),
                 escape(&ban.reason),
+                escape(ban.told.map_or("from the note", crate::ban_text)),
                 quick(admin, "unban", &[("unban_user", &login)], "Lift the ban")
             ),
-            None => "not banned".to_owned(),
+            None => "Not banned".to_owned(),
         };
         let mute = match self.store.chat_ban(id).filter(|ban| ban.holds(now)) {
             Some(ban) => format!(
-                "muted {} ({}) {}",
+                "Chat muted {} ({}) {}",
                 escape(&ban_end(lang, &ban)),
                 escape(&ban.reason),
                 quick(admin, "mute", &[("mute_user", &login), ("unmute", "1")], "Lift the mute")
             ),
-            None => "not muted".to_owned(),
+            None => "Chat not muted".to_owned(),
         };
         let address_bans: String = addresses
             .iter()
             .filter_map(|ip| self.store.ip_ban(*ip))
             .map(|ban| {
                 format!(
-                    "<br>Address {} banned {} ({}) {}",
+                    "<br>Address {} banned {}. Note: {}. {}",
                     ban.net,
                     escape(&ban_end(lang, &ban.ban)),
                     escape(&ban.ban.reason),
-                    quick(admin, "unban", &[("unban_user", &ban.net.to_string())], "Lift it")
+                    quick(admin, "unban", &[("unban_user", &ban.net.to_string())], "Lift the ban")
                 )
             })
             .collect();
@@ -480,12 +477,12 @@ impl Web {
             None => "offline".to_owned(),
         };
         let last = last_sign_in.map_or_else(
-            || "not since srp started".to_owned(),
+            || "unknown".to_owned(),
             |at| format!("{} {} UTC", date_utc(at), clock_utc(at)),
         );
         let reset = format!(
             "<form method=post action=\"/admin\" class=inline>{}<input type=hidden name=tab value=password>\
-             <input type=hidden name=reset_user value=\"{}\"><button class=quiet>Reset the password…</button></form>",
+             <input type=hidden name=reset_user value=\"{}\"><button class=quiet>Reset password</button></form>",
             form_token(admin),
             escape(&login),
         );
@@ -503,13 +500,10 @@ impl Web {
             .collect();
         format!(
             "<section class=card><h1>{} <small>#{id}</small></h1>\
-             <table><tr><th>User name</th><td>{}</td></tr><tr><th>Now</th><td>{playing}</td></tr>\
-             <tr><th>Last sign-in</th><td>{}</td></tr><tr><th>Standing</th><td>{ban}<br>{mute}{address_bans}</td></tr></table>\
-             <p>{reset}</p></section>\
-             <section class=card><h2>Addresses</h2>{}</section>\
-             <section class=card><h2>Sign-ins</h2>{}</section>\
-             <section class=card><h2>Admin actions</h2>{}</section>\
-             <section class=card><h2>Game logs</h2>{}</section>",
+             <table><tr><th>User name</th><td>{}</td></tr><tr><th>Where</th><td>{playing}</td></tr>\
+             <tr><th>Last sign-in</th><td>{}</td></tr><tr><th>Bans</th><td>{ban}<br>{mute}{address_bans}</td></tr></table>\
+             <p>{reset}</p>\
+             <h2>Addresses</h2>{}<h2>Sign-ins</h2>{}<h2>Admin actions</h2>{}<h2>Game logs</h2>{}</section>",
             escape(if character.is_empty() { &login } else { &character }),
             escape(&login),
             escape(&last),
@@ -524,7 +518,7 @@ impl Web {
     /// (`except` left out).
     fn accounts_on(&self, addresses: &[IpAddr], except: Option<u32>) -> String {
         if addresses.is_empty() {
-            return "<p><small>None known.</small></p>".to_owned();
+            return "<p class=empty>None</p>".to_owned();
         }
         let rows: String = addresses
             .iter()
@@ -553,10 +547,21 @@ impl Web {
     }
 }
 
+/// A player as one link to their page: the user name, and the character
+/// name when it differs.
+fn player_link(id: u32, login: &str, character: &str) -> String {
+    let link = format!("<a href=\"/admin?view=player&amp;who={id}\">{}</a>", escape(login));
+    if character.is_empty() || character.eq_ignore_ascii_case(login) {
+        link
+    } else {
+        format!("{link} <small>{}</small>", escape(character))
+    }
+}
+
 /// A player's lines of a log, the newest first.
 fn line_table(lines: &[Line]) -> String {
     if lines.is_empty() {
-        return format!("<p><small>None in the last {} MiB of the log.</small></p>", WINDOW >> 20);
+        return "<p class=empty>None</p>".to_owned();
     }
     let rows: String = lines
         .iter()
@@ -609,7 +614,7 @@ impl Web {
             (target, _) => (target, Role::Player),
         };
         let Some(id) = self.store.find_account(target) else {
-            return "No such user. A name several accounts share needs the user name they sign in with.".to_owned();
+            return "No such user.".to_owned();
         };
         let login = self
             .store
@@ -628,7 +633,7 @@ impl Web {
                 match role {
                     Role::Admin => {
                         log::warn!(target: "admin", "Admin {who}: made account {login:?} ({id}) an admin");
-                        format!("{login} is an admin now: they sign in here with their game account.")
+                        format!("{login} is an admin now.")
                     }
                     Role::Player => {
                         self.admin.end_sessions_of(id);
@@ -657,9 +662,7 @@ pub(crate) fn admins_panel(admins: &[(u32, String)]) -> String {
         .collect();
     format!(
         "<div class=\"panel p-admins\"><table><tr><th>Id</th><th>Admin</th><th></th></tr>{rows}</table>\
-         <label for=admin-user>Make an admin: the user name of their game account</label>\
-         <input id=admin-user name=admin_user maxlength=99>\
-         <p><small>An admin signs in here with the user name and password of their game account. \
-         A banned admin cannot; the last admin cannot be removed.</small></p><button>Make an admin</button></div>"
+         <label for=admin-user>User name</label><input id=admin-user name=admin_user maxlength=99>\
+         <button>Make admin</button></div>"
     )
 }

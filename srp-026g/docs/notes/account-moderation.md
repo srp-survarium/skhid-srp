@@ -27,12 +27,22 @@ The same forms, the same handlers, on two pages:
   token. Failed sign-ins: 5 of an address or of a name in a quarter of an
   hour lock it for the rest of it. Its lines in the admin log name the
   account: `Admin <login> (#<id>) from <address>: …`.
-- **Admins:** made one, or a player again, on the Admins tab of either
-  page, or with `release/moderate admin <name> on|off` (the server page).
-  The last admin stays one. The first one: on the server page.
-- **Forms:** the tabs as before, and: a preview of what a banned player is
-  told, sign-ups open/close from the Bans tab too, a new account with an
-  optional password, the Admins tab.
+- **Admins:** made one, or a player again, only on the server page's
+  Admins tab or with `release/moderate admin <name> on|off`. The last admin
+  stays one.
+- **What `/admin` may not do** (the owner, 2026-12-07): give or take money
+  or items, plan a maintenance, make or remove admins. The page decides the
+  forms it has (`PageAuth::has`): it shows none of those tabs, and a form of
+  one sent to it is refused.
+- **Forms:** the tabs as before, and: sign-ups open/close from the Bans tab
+  too, a new account with an optional password, the Admins tab (the server
+  page's).
+- **A ban:** a note only admins see, and what the player sees in the game,
+  chosen of the reasons the patched game shows (`ban_reason::BanReason`,
+  `Ban::told`, schema step 11; default "Decision of the administration.").
+  The note never reaches the player. A ban from before the choice keeps
+  the reason its note's words name. `release/moderate ban --reason NOTE
+  --player-reason <st_srp_ban_reason_* name>`.
 - **`/admin`'s views:** Online (who is on the server, the matches; a player
   in a match can be taken out of it: the match server removes their game
   and gives their place up, as when they leave), Sign-ups, Sign-ins, Game

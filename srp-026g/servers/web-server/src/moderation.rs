@@ -628,7 +628,7 @@ fn mute_ask(unmute: bool, hours: &str, reason: &str, now: u64) -> Result<MuteAsk
     }
     let until = ban_until(hours, now).map_err(|BadHours| MuteRefused::Hours)?;
     let reason = moderation::clean_reason(reason).ok_or(MuteRefused::NoReason)?;
-    Ok(MuteAsk::Mute(Ban { until, reason }))
+    Ok(MuteAsk::Mute(Ban { until, reason, told: None }))
 }
 
 /// The Mute tab's panel.
@@ -1008,6 +1008,7 @@ mod tests {
             Ok(MuteAsk::Mute(Ban {
                 until,
                 reason: reason.to_owned(),
+                told: None,
             }))
         };
         assert_eq!(mute_ask(false, "", " spam ", now), mute(None, "spam"));

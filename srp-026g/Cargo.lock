@@ -770,6 +770,7 @@ name = "session"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "ban-reason",
  "log",
  "password-hash",
  "quick-order",
@@ -1021,9 +1022,9 @@ version = "0.1.0"
 name = "web-server"
 version = "0.1.0"
 dependencies = [
+ "ban-reason",
  "binary-config-parser",
  "log",
- "login-server",
  "openssl",
  "resources-db",
  "serde_json",

@@ -135,7 +135,7 @@ pub(crate) fn panel(lang: Lang, view: &crate::AdminView) -> String {
         )
     };
     let hours = UNCLAIMED_LIMIT.as_secs() / 3600;
-    let note = format!("Makes the account even while sign-ups are closed. With a password (plain ASCII), the player signs in with it. Without one, the player's first sign-in with this user name sets it; unused for {hours} hours, it expires and nobody can sign in to it.");
+    let note = format!("Without a password, it expires unused after {hours} hours.");
     format!(
         "<div class=\"panel p-new\">\
          <label for=new-login>{}</label><input id=new-login name=new_login maxlength=99>\

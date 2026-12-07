@@ -2373,6 +2373,7 @@ mod tests {
         Ban {
             until: None,
             reason: "test".into(),
+            told: None,
         }
     }
 
@@ -2402,6 +2403,7 @@ mod tests {
             Ban {
                 until: Some(1),
                 reason: String::new(),
+                told: None,
             },
         );
         assert_eq!(store.sign_in("cheater", b"pw"), Ok(id));
@@ -2634,6 +2636,7 @@ mod tests {
             Ban {
                 until: Some(1),
                 reason: String::new(),
+                told: None,
             },
         );
         assert_eq!(store.account_ban(id), None);
