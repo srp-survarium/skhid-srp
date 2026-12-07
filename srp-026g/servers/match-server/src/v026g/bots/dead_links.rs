@@ -318,7 +318,8 @@ impl DeadLinks {
     }
 
     /// Ensures room for one new entry below [`DEAD_LINKS_MAX`]. When full, evicts the oldest stale 1-failure `Failing`
-    /// entry (`time - last_at >= FAILING_STALE_MS`); never evicts `Shut`, `Made`, or fresh `Failing` entries.
+    /// entry (`time - last_at >= FAILING_STALE_MS`), else [held link] the oldest 1-failure `Failing` walk however fresh; never
+    /// evicts `Shut`, `Made`, or fresh `Failing` jumps and drops.
     fn make_room(&mut self, time: u32, incoming: &FailedLink, why: &str) -> bool {
         if self.links.len() < DEAD_LINKS_MAX {
             return true;
@@ -333,7 +334,17 @@ impl DeadLinks {
                     && time.saturating_sub(l.last_at) >= FAILING_STALE_MS
             })
             .min_by_key(|(_, l)| l.last_at)
-            .map(|(i, _)| i);
+            .map(|(i, _)| i)
+            // [held link] Else the oldest walk failed once, however fresh: a held walk tells the match every step it shuts, and
+            // they are relearned at the next hold; a jump's or a drop's failure is not dropped for them.
+            .or_else(|| {
+                self.links
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, l)| l.state == LinkState::Failing && l.by.len() <= 1 && l.link.kind == FailedKind::Walk)
+                    .min_by_key(|(_, l)| l.last_at)
+                    .map(|(i, _)| i)
+            });
         if let Some(i) = stale {
             let evicted = self.links.remove(i);
             self.cap_evictions += 1;
@@ -1171,6 +1182,19 @@ mod tests {
         assert_eq!(links.cap_stats(), (1, 5));
         assert!(links.links.iter().any(|l| l.link.same(&first) && matches!(l.state, LinkState::Shut { .. })), "Shut link must never be evicted");
         assert!(links.links.iter().any(|l| l.link.same(&newer)), "new link kept after evicting stale Failing");
+
+        // [held link] A list full of fresh walks failed once gives way to a jump's failure: the oldest walk leaves.
+        let mut walks = DeadLinks::default();
+        let walk = |i: usize| FailedLink { kind: FailedKind::Walk, take_off: Vec3::new(i as f32, 0.0, 0.0), landing: Vec3::new(i as f32 + 0.25, 0.0, 0.0) };
+        for i in 0..DEAD_LINKS_MAX {
+            walks.learn(1_000 + i as u32, 1, &[walk(i)], &tuning);
+        }
+        let jump = FailedLink { kind: FailedKind::Jump, take_off: Vec3::new(0.0, 0.0, 50.0), landing: Vec3::new(0.0, 2.0, 51.0) };
+        walks.learn(2_000, 2, &[jump], &tuning);
+        assert_eq!(walks.links.len(), DEAD_LINKS_MAX);
+        assert_eq!(walks.cap_stats(), (1, 0), "evicted, not dropped");
+        assert!(walks.links.iter().any(|l| l.link.same(&jump)));
+        assert!(!walks.links.iter().any(|l| l.link.same(&walk(0))), "the oldest walk left");
     }
 
     /// More than [`DEAD_LINKS_MAX`] distinct made links are kept (up to [`MADE_FIRST_MAX`]), so `[unstick.link_made]`
