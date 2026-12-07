@@ -8777,7 +8777,10 @@ target +330h; corrector +8D0h, two hands of 130Ch, target +1304h; a world restor
 from the tree, 0x2988A0). So `lobby_idle.start`, when it starts a carried clip, gives the new
 weapon's hands the targets the old player's weapon had at `lobby_idle.replacing` (the one before
 each the same, no change running), as a restore writes them; else they stayed the constructor's
-(IK 4, the gun's hand bone; fingers 0, the idle set) until the clip's next knot or its end.
+(IK 4, the gun's hand bone; fingers 0, the idle set) until the clip's next knot or its end. A
+lent clip (the cross-fade) gives none: the old clip's targets are the old weapon's (the AK
+family's lobby locators), which another family's clips may never set again (the PKP's have no IK
+event; the TT-33's put the left hand at its own place at frame 4 or 5).
 
 `SKHID_LOBBY_TIMING=on` says each case in the patches' log, with the clips' names, and every pick
 of the shown player's that nothing carries with how far the idle before was. Nothing a match

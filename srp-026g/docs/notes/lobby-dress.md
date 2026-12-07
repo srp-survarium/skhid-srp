@@ -620,8 +620,8 @@ Both weapons' preview lists are the AK family's nine files themselves (`wpn_vssk
   the held item, 0x1F25B9..0x1F25E1) gives the new weapon's both hands the old player's targets,
   read at the swap (`lobby_idle.replacing`): each target, the one before it the same, no change
   running, as a world's restore writes them. The old player played the same clip to the same time,
-  so its hands are where the clip's knots put them. A cross-fade's lent clip takes them too; the
-  weapon's own clip, picked 0.3 s later from its start, passes its own knots.
+  so its hands are where the clip's knots put them. A cross-fade's lent clip does not take them
+  (below, "The hands are not lent").
 - `SKHID_LOBBY_TIMING=on` says "the new weapon's hands take the old player's: left IK a -> b, ...":
   a = 4 and fingers 0 is the constructor's (what the swap left before this), b the old player's.
 
@@ -644,6 +644,29 @@ idles, started from the old one:
   +33Eh, so base_player::tick_animations (0x2D8EF1) selects whatever the inventory says.
 
 So the new weapon's idle comes in over 0.3 s from the old pose instead of a cut.
+
+**The hands are not lent.** Until 2026-12-07 the lent clip also gave the new weapon the old
+player's hand targets, as a carried clip does. The owner, playing release 89: switching to the PKP
+from another weapon "sometimes" left it held low and sideways at the hip, the hands off its idle
+pose, and a pistol's left hand "often goes behind the body". The targets are the old clip's
+knots': the AK family's put both hands on the lobby locators (`left_hand_ik` 10, the target 3 of
+on_ik_event 0x392D90, whose table is v/2: 5 the hand's own place, 4 the gun's hand bone, 0 to 3
+the idle, reload, pivot and lobby locators), or the left hand at its own place inside `_5`, `_6`
+and `_8`'s let-go spans. Another family's clips set other targets, or none:
+
+| list (weapons) | `left_hand_ik` | `right_hand_ik` | fingers |
+|---|---|---|---|
+| AK family (nine files) | 10 (or 0 in a let-go span) | 10 | 8 |
+| TT-33 (all pistols): `_loby` | 0 at frame 4 | 0 at frame 4 | 0 |
+| TT-33: `_1`, `_2`, `_4` | 0 at frames 4, 5 | 10 at frames 4, 5 | 0 left, 8 right |
+| PKP (the PKP, the Fort-401): both files | none | none | 0 at frame 0 |
+
+So the PKP, whose clips never send an IK event, kept the AK's lobby locators for as long as it was
+shown (stock leaves its hands on the gun's hand bones, the constructor's 4), and a pistol's left
+hand went to its lobby locator until its own clip's knot at frame 4 or 5 and that knot's 300 ms
+blend. Which targets the old player had (the clip and the time into it) made it "sometimes". Now
+the lent clip leaves the new weapon's hands as constructed, as before patch 282: the new weapon's
+own clip, picked at the next selection from its start, sets its own.
 
 Not done, and why: carrying the old player's whole mixing tree over (capture_state,
 deserialize_state, then resolve_links, below). resolve_links binds a tree's clips again by their

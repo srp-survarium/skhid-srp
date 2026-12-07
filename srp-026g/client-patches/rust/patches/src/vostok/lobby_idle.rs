@@ -388,6 +388,21 @@ pub enum Pick {
     Own,
 }
 
+/// Whose file of the old idle's clip a carried lexeme plays.
+///
+/// The hands' targets are the old weapon's clip knots' (`left_hand_ik`, ...: the lobby's AK clips
+/// put both hands on the lobby locators). They hold for the new weapon only when it plays the same
+/// clip: another weapon's own clips may never set them again (the PKP's two lobby clips have no IK
+/// channel at all, so its hands stay on the gun's hand bones as constructed; the TT-33's put the
+/// left hand at its own place at frames 4 and 5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Carried {
+    /// The new weapon's own file of the clip ([`Pick::Same`]): its knots are the old one's.
+    Own,
+    /// The old clip, lent for one pick ([`Pick::Lent`]): the new weapon's own clip comes next.
+    Lent,
+}
+
 /// The preview state at `lobby_idle.pick`, when it is `actor`'s (None for another's): its pick is
 /// `phase`'s clip, its own or the held one. With `log`, the list's clips' names are said.
 pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Option<Pick> {
@@ -438,9 +453,11 @@ pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Op
 /// when its intervals are that clip's and the time is within the interval with more than a
 /// blend's time left (Some(true)); Some(false) when they are not (the game's start stays). The
 /// held clip goes back either way: the lexeme holds its own references. A clip started inside
-/// itself passes none of its hand knots before that time, so the weapon held takes the hands the
-/// old player's had there ([`Hands`]); with `log`, what they were and what they are.
-pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Option<bool> {
+/// itself passes none of its hand knots before that time, so the new weapon's own file of the
+/// clip ([`Carried::Own`]) takes the hands the old player's had there ([`Hands`]); with `log`,
+/// what they were and what they are. A lent clip ([`Carried::Lent`]) leaves the hands as the new
+/// weapon made them: its own clip, picked next from its start, sets them by its own knots.
+pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase, carried: Carried, log: bool) -> Option<bool> {
     let thread = ctx.thread();
     // SAFETY: the site's EBX and EDI: the preview state, and the lexeme parameters
     // animation_lexeme_init just filled with the picked clip's `count` intervals; nothing has read
@@ -462,7 +479,8 @@ pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Optio
         if started {
             *parameters.start_interval() = phase.interval;
             *parameters.start_seconds() = phase.seconds;
-            if let Some(hands) = phase.hands.as_ref()
+            if carried == Carried::Own
+                && let Some(hands) = phase.hands.as_ref()
                 && let Some(player) = state.selector().and_then(|selector| selector.preview_player())
                 && let Some(before) = give_hands(player, hands)
                 && log
