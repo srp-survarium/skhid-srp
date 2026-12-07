@@ -22,7 +22,7 @@ a modifier whose key the config lacks, so an item that can carry one has the key
 | `QuietSteps` | `srp_quiet_steps_modifier` | boots' roll 1412-1414 | patch 259 (sound): the wearer's step sounds heard 1 - it as far |
 | `GrenadeThrowTime` | `srp_grenade_throw_time_modifier` | gloves' roll 1422-1424 | grenade pin pull and release take 6/8/10% less time |
 | `CrateRefillTime` | `srp_crate_refill_time_modifier` | backpacks' roll 1452-1454 | `technical.resupply_time` (order 1, after Dexterous Hands): an ammo crate's time x max(0, 1 + it) |
-| `ArtefactRestore` | `srp_artefact_restore_modifier` | the Pilgrim container's 1460 | patch 109 at `battery.carrier_tick` (order 9): the share of full power its holder's worn artefacts get back per 15 s (artefacts.md, "Restoration") |
+| `ArtefactRestore` | `srp_artefact_restore_modifier` | the Pilgrim container's 1460 | patch 109 at `battery.carrier_tick` (order 9): the share of full power its holder's worn artefacts get back per second (artefacts.md, "Restoration") |
 
 The grenade state builds the current substate's hands clip at 0x33A6C3. For the pin pull and throw,
 `grenade.throw_scale` sets its playback rate to the reciprocal of the rolled duration factor.

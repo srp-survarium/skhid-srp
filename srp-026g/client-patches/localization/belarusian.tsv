@@ -3890,7 +3890,7 @@ st_srp_artefact_541_name	Рэзананс
 st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. "Яны ззяюць, а ты бліскаеш"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 адз.
-st_srp_artefact_restore	Аднаўленне сілы артэфакта за 15 с
+st_srp_artefact_restore	Аднаўленне сілы артэфакта
 st_srp_artefact_wear	Знос артэфакта за актывацыю
 st_srp_attach_unfit	Не спалучаецца з дульнай прыладай або рукаяццю зброі.
 st_srp_attachments	Абвес
@@ -4427,6 +4427,7 @@ st_srp_muzzle_slot	Дульная прылада
 st_srp_no_muzzle_flash	Без успышкі
 st_srp_optics	Оптыка
 st_srp_options_hud	Інтэрфейс бою:
+st_srp_percent_per_second	%/с
 st_srp_perf_readout_option	Паказчык прадукцыйнасці
 st_srp_pierce_brick	Цэгла, сталь
 st_srp_pierce_car	Аўтамабіль

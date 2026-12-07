@@ -38,7 +38,7 @@ pub enum SrpModifier {
     /// ([`crate_refill_ms`]).
     CrateRefillTime,
     /// The Pilgrim container's restoration (1460): the share of full power its holder's worn
-    /// artefacts get back per 15 s of game time (patch 109, [`crate::artefact_skills::Restoration`]).
+    /// artefacts get back per second of game time (patch 109, [`crate::artefact_skills::Restoration`]).
     ArtefactRestore,
 }
 
