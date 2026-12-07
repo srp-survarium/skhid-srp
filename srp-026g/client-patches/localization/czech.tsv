@@ -4604,6 +4604,10 @@ st_srp_second_sight	Druhá optika
 st_srp_second_sight_description	Nasadí druhou optiku na bok zbraně.
 st_srp_second_sight_hint	Optika na odsazené liště na boku zbraně. Při míření stiskni „Přepnout optiku“ ({SCOPE_NEXT}) a přepneš na ni.
 st_srp_second_sight_name	Druhá optika
+st_srp_set_duty	Povinnost
+st_srp_set_freedom	Svoboda
+st_srp_set_pilgrim	Poutník
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Skrýt vlastněné
 st_srp_shop_not_owned_hint	Zobrazit jen předměty, které nevlastníš
 st_srp_side_left	Vlevo

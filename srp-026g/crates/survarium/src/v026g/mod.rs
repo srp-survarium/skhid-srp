@@ -29,6 +29,7 @@ pub mod racket;
 pub mod retired_rolls;
 pub mod roulette;
 pub mod scopes;
+pub mod set_bonuses;
 pub mod shop_offers;
 pub mod shot_reach;
 pub mod skills;

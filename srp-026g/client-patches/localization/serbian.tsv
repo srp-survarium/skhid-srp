@@ -4604,6 +4604,10 @@ st_srp_second_sight	Drugi nišan
 st_srp_second_sight_description	Postavlja drugi nišan sa strane oružja.
 st_srp_second_sight_hint	Nišan na pomerenoj šini sa strane oružja. Pritisnite „Promeni nišan” ({SCOPE_NEXT}) dok nišanite da pređete na njega.
 st_srp_second_sight_name	Drugi nišan
+st_srp_set_duty	Dužnost
+st_srp_set_freedom	Sloboda
+st_srp_set_pilgrim	Hodočasnik
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Sakrij posedovano
 st_srp_shop_not_owned_hint	Prikaži samo predmete koje nemaš
 st_srp_side_left	Levo

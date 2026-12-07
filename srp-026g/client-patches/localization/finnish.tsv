@@ -4604,6 +4604,10 @@ st_srp_second_sight	Toinen tähtäin
 st_srp_second_sight_description	Asentaa toisen tähtäimen aseen kylkeen.
 st_srp_second_sight_hint	Tähtäin aseen kyljen siirretyllä kiskolla. Paina ”Vaihda tähtäintä” ({SCOPE_NEXT}) tähdätessä vaihtaaksesi siihen.
 st_srp_second_sight_name	Toinen tähtäin
+st_srp_set_duty	Velvollisuus
+st_srp_set_freedom	Vapaus
+st_srp_set_pilgrim	Pyhiinvaeltaja
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Piilota omistetut
 st_srp_shop_not_owned_hint	Näytä vain esineet, joita sinulla ei ole
 st_srp_side_left	Vasen

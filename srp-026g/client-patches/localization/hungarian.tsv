@@ -4604,6 +4604,10 @@ st_srp_second_sight	Második irányzék
 st_srp_second_sight_description	Második irányzékot szerel a fegyver oldalára.
 st_srp_second_sight_hint	Irányzék a fegyver oldalán lévő eltolt sínen. Célzás közben nyomd meg az „Irányzékváltás” ({SCOPE_NEXT}) gombot, hogy átválts rá.
 st_srp_second_sight_name	Második irányzék
+st_srp_set_duty	Szolgálat
+st_srp_set_freedom	Szabadság
+st_srp_set_pilgrim	Zarándok
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Meglévők elrejtése
 st_srp_shop_not_owned_hint	Csak a még nem birtokolt tárgyak mutatása
 st_srp_side_left	Bal

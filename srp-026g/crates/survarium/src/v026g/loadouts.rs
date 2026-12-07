@@ -2573,11 +2573,11 @@ pub fn bot_profile_kit(
     kit: BotPocketKit,
 ) -> MatchProfile {
     let kits = bot_kits_kit(equipment, role, kit);
-    let mut profile = MatchProfile::from_loadouts(
+    let mut profile = MatchProfile::from_loadouts_with(
         &bot_name(n),
         team,
         &kits,
-        super::bot_skills::bot_modifiers(&kits),
+        |kit| super::bot_skills::bot_kit_modifiers(&kits, kit),
         Dictionary::shared(),
         1,
     );

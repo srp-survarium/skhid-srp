@@ -917,11 +917,13 @@ impl Bot {
         self.kits = kits;
         self.kit_rates = self.role.map_or_else(Vec::new, |role| {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
-            let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
             // The kits `kits_of` kept (those with arms), in its order.
             (0..role.kit_roles().len())
                 .filter(|&k| guns::Arms::of_kit(equipment, role, k).is_some())
-                .map(|k| stamina::Rates::of_kit(loadouts[k], &modifiers))
+                .map(|k| {
+                    let modifiers = survarium::v026g::bot_skills::bot_kit_modifiers(&loadouts, k);
+                    stamina::Rates::of_kit(loadouts[k], &modifiers)
+                })
                 .collect()
         });
         self.fall_scale = self.role.map(|role| {

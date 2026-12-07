@@ -4604,6 +4604,10 @@ st_srp_second_sight	Segunda mira
 st_srp_second_sight_description	Coloca uma segunda mira na lateral da arma.
 st_srp_second_sight_hint	Uma mira no trilho deslocado na lateral da arma. Pressione "Trocar mira" ({SCOPE_NEXT}) enquanto mira para alternar para ela.
 st_srp_second_sight_name	Segunda mira
+st_srp_set_duty	Dever
+st_srp_set_freedom	Liberdade
+st_srp_set_pilgrim	Peregrino
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Ocultar adquiridos
 st_srp_shop_not_owned_hint	Mostrar só os itens que você não tem
 st_srp_side_left	Esquerda

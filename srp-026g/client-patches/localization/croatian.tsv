@@ -4604,6 +4604,10 @@ st_srp_second_sight	Drugi ciljnik
 st_srp_second_sight_description	Postavlja drugi ciljnik sa strane oružja.
 st_srp_second_sight_hint	Ciljnik na pomaknutoj šini sa strane oružja. Pritisnite „Promijeni ciljnik” ({SCOPE_NEXT}) dok ciljate da prijeđete na njega.
 st_srp_second_sight_name	Drugi ciljnik
+st_srp_set_duty	Dužnost
+st_srp_set_freedom	Sloboda
+st_srp_set_pilgrim	Hodočasnik
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Sakrij posjedovane
 st_srp_shop_not_owned_hint	Prikaži samo predmete koje ne posjedujete
 st_srp_side_left	Lijevo
