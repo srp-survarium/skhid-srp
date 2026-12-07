@@ -3118,6 +3118,7 @@ impl Bots {
                             by_keys,
                             beside,
                             bot.hurt.last_hit_ms,
+                            self.tracker.body(place).and_then(|body| body.estimate()).map(|at| at.yaw),
                         )
                     {
                         bot.note(

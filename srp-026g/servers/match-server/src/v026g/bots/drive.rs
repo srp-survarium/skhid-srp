@@ -8472,7 +8472,7 @@ mod carrier_tests {
 
         let tuning = Tuning::default();
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None));
+        assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None, None));
         let hard = RouteFilter::open().shutting_walks(bot.stuck.shut_walks(10_000));
         assert!(hard.walks().is_some_and(|w| w.shut_walk_is(a, b)));
 
