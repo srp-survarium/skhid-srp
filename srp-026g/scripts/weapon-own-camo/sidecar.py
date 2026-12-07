@@ -14,6 +14,10 @@ gun its weapon is (items.tsv): its skeleton, bind pose and hand points, its fact
 bone map, iron sights rule and default optic, so the weapon's clips play on it. Its default modules
 (its parts in the paint: a magazine, a brake, a handguard, a decoration) and a premium item's
 bundled parts are in its body; a premium item's bundled attachments are not (nor SHAPED's parts).
+A paint of PLAIN is on the plain gun's parts instead of the other shapes its item brings, each plain
+part in the look of the paint's part it stands for (resource-porter's `plain`); for a paint whose body
+is a gun of remodel-069d.json already (the AK-74N "'82", a retired premium item's), under `plain`
+beside the guns, which make_pack.sh lays on that gun.
 """
 import csv
 import json
@@ -29,6 +33,28 @@ KEPT = ('replaceable_suppressor', 'fixed', 'bone_map', 'aim_069', 'optic')
 # frame stock (the weapon has a pistol grip), the Mauser "Black Harvest"'s holster stock and
 # 20-round magazine (a pistol's clips with a stock at the cheek).
 SHAPED = {'ks_23_camo', 'mauser_camo'}
+# Paints whose item brings parts of other shapes than the plain gun's (the owner, 2026-12-07: "bring
+# them in but without new attachments, just camos and we can repaint original ones if needed"; of the
+# VSS "Victory"'s tape: "they are not modules"): a module of another shape is the plain gun's, in the
+# look of the paint's part it stands for; decoration stays. `model`: the plain gun's model (the TOZ's
+# stock); `swap`: the paint's module -> the plain one; `drop`: the paint's modules the plain gun has
+# none of; `add`: the plain gun's it lacks; `tuck`: the paint's modules over its model that stay, the
+# plain model moved beneath them where it would show through.
+PLAIN = {
+    # the camouflaged 30-round magazines (another model): the plain bakelite one, camouflaged
+    'ak_74n_premium': {'swap': {'ak74n_545x39_30_round_camo_mag': 'ak_545x39_backelite_30_round_default_mag'}},
+    'ak_74n_premium_2': {'swap': {'ak74n_545x39_30_round_camo_st_mag': 'ak_545x39_backelite_30_round_default_mag'}},
+    # 0.69d0's index fire selector and charging handle (modules) beside the plain ones
+    'akmsu_sum19': {'drop': ['akm_armacon_index_fireselector', 'armacon_charging_handle']},
+    # no fire selector
+    'glock_17_hw2017': {'add': ['glock17_fireselector']},
+    # the 33-round magazine and the lightweight slide
+    'glock_17_leagues_08_2017': {'swap': {'glock17_9x19_33_round_mag': 'glock17_9x19_17_round_mag',
+                                          'glock17_lightweight_bolt': 'glock17_polished_bolt'}},
+    # the stock is its model's; the stitched leather over it a decoration made for that stock (the
+    # plain stock's tape would poke through it)
+    'toz_122_premium': {'model': True, 'tuck': ['toz_122_huntersface_decor']},
+}
 
 
 def main():
@@ -48,12 +74,14 @@ def main():
         return (any(k in mid or f'/{k}' in model for k in remodel.KINDS)
                 or bool(slots) and all(any(k in s for k in remodel.SLOT_KINDS) for s in slots))
 
-    guns = {}
+    guns, plain = {}, {}
     with (HERE / 'camouflages.tsv').open(encoding='utf-8', newline='') as stream:
         rows = list(csv.DictReader((line for line in stream if not line.startswith('#')), delimiter='\t'))
     for row in rows:
         paint, host = row['body'], donor_of[row['weapon']]
         if paint in spec['guns']:
+            if paint in PLAIN:
+                plain[paint] = {'item': host, **PLAIN[paint]}
             continue
         if f'weapons.{paint}.object.model' not in D:
             sys.exit(f'{row["name"]}: 0.69d0 has no weapon {paint}')
@@ -74,8 +102,11 @@ def main():
         gun = {'rig': base['rig'], 'separable': dropped + [m for m in defaults if attachment(m) and m not in bake],
                'bake': bake, 'model_path': f'weapons/remodel_069/{paint}/{paint}'}
         gun.update({key: base[key] for key in KEPT if key in base})
+        if paint in PLAIN:
+            gun['plain'] = {'item': host, **PLAIN[paint]}
         guns[paint] = gun
-    out = {'format_version': 1, 'guns': guns}
+    assert PLAIN.keys() <= guns.keys() | plain.keys(), f'PLAIN names no paint: {sorted(PLAIN.keys() - guns.keys() - plain.keys())}'
+    out = {'format_version': 1, 'guns': guns, 'plain': plain}
     (HERE / 'paints-069d.json').write_text(json.dumps(out, indent=1) + '\n')
     print(f'{len(guns)} paints')
 
