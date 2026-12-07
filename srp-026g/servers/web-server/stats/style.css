@@ -139,9 +139,9 @@
 /* A player's kits (the Equipment tab), as the lobby's information window lays one out
    (lobby_menu.swf's paper doll): six half columns (the weapons, helmet and mask half a column in;
    the trousers and boots in the middle, the quick places left and right of them, three rows for
-   their two, small as the game's); the kit's numbers under the boots; an item's card on hover,
-   focus or a tap; a bonus's value in the lobby card's colours: gold the best its property gets,
-   green, red a loss (docs/notes/max-bonus.md). */
+   their two); the kit's numbers under the boots; an item's card on hover, focus or a tap; a bonus's
+   value in the lobby card's colours: gold the best its property gets, green, red a loss
+   (docs/notes/max-bonus.md). */
 .stats-kits { --tone-gain:#4f7a3a; --tone-best:#a8740a }
 @media(prefers-color-scheme:dark) { .stats-kits { --tone-gain:#8bc779; --tone-best:#e6b84a } }
 .stats-kits .slot-filter small { color:inherit; opacity:.75 }
@@ -156,7 +156,8 @@
 .kit-at-q2 { grid-area:6/1/8/3 } .kit-at-q3 { grid-area:6/5/8/7 }
 .kit-at-q4 { grid-area:8/1/10/3 } .kit-at-q5 { grid-area:8/5/10/7 }
 .kit-doll .kit-totals { grid-area:10/1/11/7 }
-/* A cell: the item's picture and name (a pocket's cells under it); an empty slot dashed with its word. */
+.kit-at-q0,.kit-at-q2,.kit-at-q4 { margin-left:15% } .kit-at-q1,.kit-at-q3,.kit-at-q5 { margin-right:15% }
+/* A cell: the item's picture and name, or a pocket's cells; an empty slot dashed with its word. */
 .kit-cell { position:relative; min-width:0; padding:5px 6px; border:1px solid var(--rule); background:var(--panel);
   display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; text-align:center; outline:none }
 .kit-cell[tabindex] { cursor:help }
@@ -166,13 +167,8 @@
 .kit-picture { display:block; width:100%; max-width:112px; aspect-ratio:171/83; height:auto; object-fit:contain }
 .kit-at-legs .kit-picture,.kit-at-feet .kit-picture { max-width:96px }
 .kit-name { max-width:100%; font:600 .74rem/1.2 var(--display); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-/* A quick place: small, beside the trousers and boots, as the game's. */
-.kit-at-q0,.kit-at-q1,.kit-at-q2,.kit-at-q3,.kit-at-q4,.kit-at-q5 { width:64px; min-height:0; padding:3px; align-self:center }
-.kit-at-q0,.kit-at-q2,.kit-at-q4 { justify-self:end } .kit-at-q1,.kit-at-q3,.kit-at-q5 { justify-self:start }
-.kit-empty.kit-at-q0,.kit-empty.kit-at-q1,.kit-empty.kit-at-q2,.kit-empty.kit-at-q3,.kit-empty.kit-at-q4,.kit-empty.kit-at-q5 { height:44px; font-size:.56rem; line-height:1.1; overflow:hidden }
-.kit-empty .stats-under { font-size:inherit }
-.kit-cells { display:flex; gap:1px; width:100% }
-.kit-cells i { flex:1; height:3px; background:color-mix(in srgb,var(--ink) 18%,transparent) }
+.kit-cells { display:flex; gap:2px; width:100%; max-width:96px; margin-top:2px }
+.kit-cells i { flex:1; height:4px; background:color-mix(in srgb,var(--ink) 18%,transparent) }
 .kit-cells i.held { background:var(--ink-2) }
 .kit-cells i.blocked { background:#f18a78 }
 .kit-cells i.bonus { background:var(--tone-gain) }
