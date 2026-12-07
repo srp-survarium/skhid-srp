@@ -249,3 +249,14 @@
 .kit-totals dd { margin:calc(2 * var(--u)) 0 0; font:700 calc(14 * var(--u)) var(--data); white-space:nowrap }
 .kit-totals .tone-gain dd { color:var(--tone-gain) }
 .kit-totals .tone-loss dd { color:var(--bad) }
+/* A set the kit wears pieces of, under the numbers: its name, count and bonus lines (grey short of a piece). */
+.kit-set { margin:8px 0 0; color:var(--ink-2) }
+.kit-set + .kit-set { margin-top:2px }
+.kit-set-whole .kit-set-count { color:var(--tone-gain) }
+.kit-set:not(.kit-set-whole) .glyph { opacity:.5 }
+.kit-set strong { color:var(--ink) }
+.kit-set .glyph { display:inline-block; width:16px; height:16px; margin-right:4px; vertical-align:-3px }
+.kit-set b { font:700 .84rem var(--data); white-space:nowrap }
+.kit-set .tone-gain b { color:var(--tone-gain) }
+.kit-set .tone-best b { color:var(--tone-best) }
+.kit-set .tone-loss b { color:var(--bad) }

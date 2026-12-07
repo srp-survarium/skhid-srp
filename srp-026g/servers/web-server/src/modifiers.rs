@@ -540,16 +540,11 @@ pub(crate) fn can_roll(lang: Lang, dict_id: u16) -> Vec<String> {
         .collect()
 }
 
-/// What `dict_id` comes with (its `default_modifications`): each one with
-/// the property the lobby prints for it.
-pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiProperty)> {
-    let Some(params) = item_params::item_params(dict_id) else {
-        return Vec::new();
-    };
+/// The modifications `ids` (an item's built-in ones, a set's bonus), each
+/// with the property the lobby prints for it.
+pub(crate) fn shown(ids: &[u32]) -> Vec<(&'static Modification, &'static UiProperty)> {
     let properties = UiProperties::shared();
-    params
-        .default_modifications
-        .iter()
+    ids.iter()
         .filter_map(|&id| Modifications::shared().modification(id))
         .filter_map(|modification| {
             Some((modification, properties.get(modification.shown.property)?))
@@ -557,15 +552,24 @@ pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiP
         .collect()
 }
 
+/// What `dict_id` comes with (its `default_modifications`): each one with
+/// the property the lobby prints for it.
+pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiProperty)> {
+    item_params::item_params(dict_id).map_or_else(Vec::new, |params| shown(params.default_modifications))
+}
+
 /// What `dict_id` comes with, each its icon, name and strength
 /// (Item slots, +2), in the game's order.
 pub(crate) fn comes_with(lang: Lang, dict_id: u16) -> Vec<(String, String, String)> {
-    if item_params::item_params(dict_id).is_none() {
-        return Vec::new();
-    }
-    built_in(dict_id)
-        .into_iter()
-        .map(|(modification, property)| {
+    lines(lang, &built_in(dict_id))
+}
+
+/// `shown` modifications, each its icon, name and strength, as a bonus line
+/// prints them.
+pub(crate) fn lines(lang: Lang, shown: &[(&Modification, &UiProperty)]) -> Vec<(String, String, String)> {
+    shown
+        .iter()
+        .map(|&(modification, property)| {
             (
                 glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
                 property_name(lang, property),

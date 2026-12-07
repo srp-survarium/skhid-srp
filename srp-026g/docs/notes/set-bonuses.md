@@ -100,5 +100,8 @@ and regeneration boxes, a match, a late join and a resync read the block.
 - The lobby's sets are tables of the game data the movie ships with (`ArmourSets`, `Sets`,
   `SetBonusLines`: `armour_sets::lobby_armour_sets`, `srp-lobby-tables`, movie.json `derived`).
   `scripts/set-bonuses/check.sh` (tools/check `set-bonuses`) is its Ruffle check.
-- **Site**: the same line on a player's Equipment tab; a Sets table in the wiki, made of the game
-  data.
+- **Site** (`web-server` `kits::set_lines`, `stats/history.js`): under a player's Equipment tab's
+  doll, a line a set the kit wears pieces of, "Set: Zubr UM-4 4/5", and for a set with a bonus its
+  lines (grey short of a piece). The wiki's equipment page has a Sets table of every set
+  (`equipment::sets_html`): its name, its pieces (links to their rows) and its bonus, if any; made
+  of the game data at request time.
