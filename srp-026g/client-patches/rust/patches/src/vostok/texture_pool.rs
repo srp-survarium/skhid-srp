@@ -328,3 +328,51 @@ fn slots(pool: raw::TexturePool) -> impl Iterator<Item = raw::TexturePoolSlot> {
     // SAFETY: below the vector's count.
     (0..count).map(move |i| unsafe { first.expect("counted").at(i) })
 }
+
+/// One pool as it stands: its key's size and format, its slots and how many are taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PoolState {
+    pub level: Level,
+    pub format: u32,
+    pub slots: u32,
+    pub occupied: u32,
+}
+
+/// Every pool of the table as it stands now, told to `pool` (the lobby's timing: what a kept
+/// look's textures take). Read from another thread than the render's, and only read: the map is
+/// made once at the engine's start and never changes, a pool's slots lie in the pool's own room
+/// (a buffer_vector inside it, which never moves) and only grow, and a slot's occupied byte is
+/// one byte. A count read while the render thread takes or frees a slot is off by that slot.
+pub fn each_pool(_: &super::hook::Thread, mut pool: impl FnMut(PoolState)) {
+    // SAFETY: the render's resource manager, alive for the game, and its pools' map (above).
+    let root = unsafe { raw::image::render_resources().manager().and_then(|manager| manager.texture_pools()).and_then(|pools| pools.root()) };
+    // SAFETY: the map's root, a live node or none.
+    unsafe { walk(root, 0, &mut pool) };
+}
+
+/// # Safety
+/// `node` is a live node of the pools' map, or none.
+unsafe fn walk(node: Option<raw::TexturePoolNode>, depth: u32, pool: &mut impl FnMut(PoolState)) {
+    let Some(node) = node else { return };
+    if depth >= 64 {
+        return;
+    }
+    // SAFETY: the caller's node; its pool's slots as `slots` reads them, each byte volatile.
+    unsafe {
+        if let Some(found) = node.pool() {
+            let (mut total, mut occupied) = (0, 0);
+            for slot in slots(found) {
+                total += 1;
+                occupied += u32::from(read(slot.occupied()) != 0);
+            }
+            pool(PoolState {
+                level: Level { width: read(node.width()), height: read(node.height()), mips: read(node.mips()) },
+                format: read(node.format()),
+                slots: total,
+                occupied,
+            });
+        }
+        walk(node.left(), depth + 1, pool);
+        walk(node.right(), depth + 1, pool);
+    }
+}

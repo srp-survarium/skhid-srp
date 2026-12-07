@@ -107,6 +107,12 @@ impl<'c> LobbyCall<'c> {
         unsafe { *self.frame.count() }
     }
 
+    /// The lobby menu the call came to.
+    pub(super) fn menu(&self) -> Option<raw::LobbyMenu> {
+        // SAFETY: the handler's own logic and its menu live as long as the lobby menu, on its thread.
+        unsafe { self.handler.logic().menu() }
+    }
+
     /// The call's one argument, when it has exactly one and it is a whole
     /// number a u32 holds ([`LobbyCall::uint_argument`]).
     pub fn sole_uint_argument(&self) -> Option<u32> {

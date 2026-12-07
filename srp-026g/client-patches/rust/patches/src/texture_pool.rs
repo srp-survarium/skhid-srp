@@ -21,6 +21,8 @@
 
 use crate::vostok::log::{Piece, Piece::*, parts};
 use crate::vostok::texture_pool::{Level, NoSlot, Pool, Want};
+use core::sync::atomic::{AtomicU64, Ordering};
+
 use crate::vostok::{Context, Flow, GameCell, Lock, TexturePoolOnNoSlotExit, Thread};
 
 /// The sizes a request may take instead of `wanted`, largest first: each above `resident`.
@@ -35,11 +37,11 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
     };
     let thread = ctx.thread();
     let want = request.want();
-    let grown = GROWN.get(thread);
+    let grown = GROWN.load(Ordering::Relaxed);
     let more = want.wanted.mips > want.resident.mips;
     let outcome = match slot_bytes(want.wanted, want.format) {
         Some(bytes) if more && grown + bytes <= GROWN_BUDGET && request.grow(want.wanted) => {
-            GROWN.set(thread, grown + bytes);
+            GROWN.store(grown + bytes, Ordering::Relaxed);
             Outcome::Grew
         }
         _ => match smaller_levels(want.resident, want.wanted).find(|&level| request.take(level)) {
@@ -48,7 +50,7 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
         },
     };
     if log_on(thread) {
-        report(thread, &request, want, outcome, GROWN.get(thread));
+        report(thread, &request, want, outcome, GROWN.load(Ordering::Relaxed));
     }
     match outcome {
         Outcome::Grew | Outcome::Took(_) => Flow::Exit(TexturePoolOnNoSlotExit::Next),
@@ -65,8 +67,14 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
 /// as patch 70 keeps of them (KEPT_BYTES).
 const GROWN_BUDGET: u64 = 256 << 20;
 
-/// The bytes the slots made so far take.
-static GROWN: GameCell<u64> = GameCell::new(0);
+/// The bytes the slots made so far take: written by the render thread alone (a request with
+/// no slot), read by the lobby's timing on the game's.
+static GROWN: AtomicU64 = AtomicU64::new(0);
+
+/// The bytes of the slots made for requests so far (the lobby's timing says them).
+pub(crate) fn grown() -> u64 {
+    GROWN.load(Ordering::Relaxed)
+}
 
 /// What a request with no slot of its size got.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,7 +89,7 @@ enum Outcome {
 
 /// A slot's video memory: the BC1 (46h) or BC3 (4Ch) blocks of each of its mips; none for
 /// another format (the table has none).
-fn slot_bytes(level: Level, format: u32) -> Option<u64> {
+pub(crate) fn slot_bytes(level: Level, format: u32) -> Option<u64> {
     let block = match format {
         0x46 => 8,
         0x4C => 16,

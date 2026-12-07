@@ -2030,6 +2030,60 @@ package survarium.controls
       
       protected function newItemOver(e:ListEvent) : void
       {
+         this.tellNear(e.itemData as ItemData);
+      }
+
+      // What the exe was last told the player is near.
+      private var _nearTold:String = "";
+
+      // The armour pieces the player is near, told to the exe's lobby character, which makes their
+      // looks before a click (docs/notes/lobby-dress.md, "Looks made ahead"): the piece under the
+      // pointer, then the tiles in view, then the list shown, in its order; `srp_near_items` with
+      // a slot and an item's id for each, at most NEAR of them. Owned pieces only (a bought one
+      // has no id for the exe until its answer). Told when it differs from what was told last.
+      private static const NEAR:int = 48;
+
+      private function tellNear(pointed:ItemData = null) : void
+      {
+         var list:DataProvider = itemsTileList.dataProvider as DataProvider;
+         if(list == null)
+         {
+            return;
+         }
+         var call:Array = ["srp_near_items"];
+         var told:Object = {};
+         var near:Function = function(item:ItemData):void
+         {
+            if(item == null || item.descriptor != ItemPlace.INVENTORY || item.isStack || told[item.itemId] || Guesses.guessedId(item.itemId) || call.length > 2 * NEAR)
+            {
+               return;
+            }
+            for(var slot:int = ProfileSlot.HEAD; slot <= ProfileSlot.FOOT; slot++)
+            {
+               if(LocalPaperDoll.getSlotPair(item.category,slot))
+               {
+                  told[item.itemId] = true;
+                  call.push(uint(slot),uint(item.itemId));
+                  return;
+               }
+            }
+         };
+         near(pointed);
+         var renderer:IListItemRenderer;
+         for(var i:uint = 0; (renderer = itemsTileList.getRendererAt(i)) != null; i++)
+         {
+            near(Object(renderer).data as ItemData);
+         }
+         for(var j:uint = 0; j < list.length; j++)
+         {
+            near(list[j] as ItemData);
+         }
+         var text:String = call.join(",");
+         if(text != this._nearTold)
+         {
+            this._nearTold = text;
+            LocalPlayerProfile.exe.apply(null,call);
+         }
       }
       
       protected function onItemPress(e:ListEvent) : void
@@ -4152,6 +4206,7 @@ package survarium.controls
          trace("fillItems::",filteredItems.length);
          itemsTileList.dataProvider = new DataProvider(filteredItems);
          itemsTileList.validateNow();
+         this.tellNear();
       }
       
       protected function ApplyInventoryFilter(categoryes:Array = null, category:uint = SuperCategory.ALL, seller:int = Faction.NONE, options:Object = null) : void
@@ -4297,6 +4352,7 @@ package survarium.controls
             trace("fillItems::",filteredItems.length);
             itemsTileList.dataProvider = new DataProvider(filteredItems);
             itemsTileList.validateNow();
+            this.tellNear();
             return;
          }
          var fullCheck:Boolean = !(categoryes == null || categoryes.length == 0);
@@ -4386,6 +4442,7 @@ package survarium.controls
          trace("fillItems::",filteredItems.length);
          itemsTileList.dataProvider = new DataProvider(filteredItems);
          itemsTileList.validateNow();
+         this.tellNear();
          trace("items:Filled::");
       }
       

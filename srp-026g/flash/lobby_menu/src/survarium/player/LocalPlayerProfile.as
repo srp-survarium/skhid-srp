@@ -1256,6 +1256,7 @@ package survarium.player
       // on or taken off drawn again (their worn mark, their loadout mark), no other tile.
       private function drawKit(data:Object) : void
       {
+         this.tellCharacter(data);
          trace("fillProfileItems",data.items.length,"guesses",this._guesses.made);
          var item:ItemData;
          var wornBefore:Object = {};
@@ -1311,6 +1312,21 @@ package survarium.player
          this._playerInventory.redrawItems(changed,true);
       }
       
+      // The kit shown, for the exe's lobby character (patch 300, lobby-dress.md): the kit's id,
+      // then a slot and its item's id for every item worn. The character draws this kit and no
+      // other: the server's with every guess laid over it, as the paper doll shows it. An item
+      // bought by guess has no id for the exe yet (a guessed id never leaves the movie): 0, and
+      // the character waits for its answer.
+      private function tellCharacter(kit:Object) : void
+      {
+         var call:Array = ["srp_shown_kit",uint(kit.profileId)];
+         for each(var item:Object in kit.items)
+         {
+            call.push(uint(item.slotId),Guesses.guessedId(uint(item.itemId)) ? 0 : uint(item.itemId));
+         }
+         exe.apply(null,call);
+      }
+
       // A slot's item for the paper doll: the one given it before while it shows the same, else a
       // new copy of the inventory's.
       override protected function createItem(profileItem:Object, inventoryData:ItemData) : ItemData
