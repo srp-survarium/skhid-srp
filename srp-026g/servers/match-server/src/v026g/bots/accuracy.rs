@@ -436,7 +436,8 @@ impl Accuracy {
         format!(
             "bots accuracy (the game's bullets, a shotgun pellet each): at humans {}/{} ({}), at bots {}/{} ({}); all {}/{} ({}); \
              {} bullets split by the bot's share so far, {} with no press known, {} hits on no known target, {}/{} under no \
-             weapon; counted = the last world's events 22/23 for {} bot places, above them: {}, below them: {}; {} changed              hands (not compared)",
+             weapon; counted = the last world's events 22/23 for {} bot places, above them: {}, below them: {}; \
+             {} changed hands (not compared)",
             t.on_humans,
             t.at_humans,
             pct(t.on_humans, t.at_humans),
