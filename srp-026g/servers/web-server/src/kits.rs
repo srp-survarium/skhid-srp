@@ -14,15 +14,15 @@ use session::v026g::{items_rules, matchmaking, wire};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::{ItemDescr, Upgrade};
 use survarium::v026g::match_msgs::static_info::MatchItem;
-use survarium::v026g::modifications::{self, Modifications};
+use survarium::v026g::modifications::{self, Modification, Modifications};
 use survarium::v026g::skills::{MODIFIERS, slot_modifier};
-use survarium::v026g::ui_properties::UiProperties;
+use survarium::v026g::ui_properties::{UiProperties, UiProperty};
 use survarium::v026g::{bot_skills, damage, golden, item_params, loadouts, scopes, weapon_kit};
 
 use crate::Lang;
 use crate::cosmetics::{self, Page};
 use crate::icons::{self, IconSet};
-use crate::modifiers::{self, Group, Tone};
+use crate::modifiers::{self, Group, Origin, Tone};
 
 /// The armour slots (profile slots 0..=6), the lobby's name of each
 /// (`PaperDollBase._slotLabels`) and its place on the page's paper doll.
@@ -349,7 +349,7 @@ fn totals(items: &[MatchItem], slots: &[Option<(u16, u16)>], modifiers: &[f32; M
 }
 
 /// An item of a kit: its name (and the one its owner gave it), picture,
-/// level, where the wiki has it, its modules and its bonuses.
+/// level, where the wiki has it, its modules and its bonuses (built in, rolled).
 fn item(account: &Account, descr: &ItemDescr, lang: Lang) -> Value {
     let dict_id = descr.dict_id;
     let known = Dictionary::shared().item(dict_id);
@@ -458,11 +458,12 @@ fn modules(dict_id: u16, upgrades: &[Upgrade], lang: Lang) -> Vec<Value> {
         .collect()
 }
 
-/// The item's bonus lines as its lobby card has them: what it comes with
-/// (its config's, which the game adds itself), then what it rolled; each its
-/// glyph, the property's name, its value and its tone. srp rolls no defect
-/// (`items.md` §5): a defect record would have no line here.
-fn bonuses(descr: &ItemDescr, lang: Lang) -> Vec<Value> {
+/// The item's bonus lines as its lobby card has them, in its two lists: what it
+/// comes with (its config's, which the game adds itself) and, under them, what
+/// it rolled; each line its glyph, the property's name, its value and its tone
+/// (gold for a roll or a booster's, never a piece's built-in line: [`modifiers::tone`]).
+/// srp rolls no defect (`items.md` §5): a defect record would have no line here.
+fn bonuses(descr: &ItemDescr, lang: Lang) -> Value {
     let table = Modifications::shared();
     let rolled = descr
         .modifications
@@ -475,19 +476,22 @@ fn bonuses(descr: &ItemDescr, lang: Lang) -> Vec<Value> {
                 UiProperties::shared().get(modification.shown.property)?,
             ))
         });
-    modifiers::built_in(descr.dict_id)
-        .into_iter()
-        .chain(rolled)
-        .map(|(modification, property)| {
-            let value = modification.shown.value;
-            json!({
-                "icon": icons::url(IconSet::Modifier, &modification.shown.icon.to_string()),
-                "name": modifiers::property_name(lang, property),
-                "value": modifiers::strength(lang, property, value),
-                "tone": modifiers::tone(descr.dict_id, property, value).word(),
-            })
+    let line = |origin, (modification, property): (&Modification, &UiProperty)| {
+        let value = modification.shown.value;
+        json!({
+            "icon": icons::url(IconSet::Modifier, &modification.shown.icon.to_string()),
+            "name": modifiers::property_name(lang, property),
+            "value": modifiers::strength(lang, property, value),
+            "tone": modifiers::tone(descr.dict_id, origin, property, value).word(),
         })
-        .collect()
+    };
+    json!({
+        "built_in": modifiers::built_in(descr.dict_id)
+            .into_iter()
+            .map(|held| line(Origin::BuiltIn, held))
+            .collect::<Vec<_>>(),
+        "rolled": rolled.map(|held| line(Origin::Rolled, held)).collect::<Vec<_>>(),
+    })
 }
 
 #[cfg(test)]

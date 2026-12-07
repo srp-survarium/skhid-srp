@@ -189,14 +189,14 @@
   font:600 calc(12 * var(--u))/1.2 var(--display); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .kit-covered > .kit-picture,.kit-covered > .kit-name { opacity:.4 }
 /* An item's colour as the lobby gives its name, on its slot and its card: its rank (min(3, base
-   rarity + the modifications it rolled): Colors.RANK_1..3) or a kept premium copy's violet; on the
-   site a slot with a name also takes it as its frame. */
+   rarity + the modifications it rolled): Colors.RANK_1..3) or a kept premium copy's violet; the
+   name alone, as in the game. Each mixed toward the ink to read at AA (4.5:1) on the panel: on the
+   light one 45 %, on the dark one 90 % (the gold 5.0 and the blue-grey 5.0 the lowest). */
 .rarity-rank-1 { --rarity:#5d8fa3 } .rarity-rank-2 { --rarity:#7eaa63 } .rarity-rank-3 { --rarity:#efb503 } .rarity-premium { --rarity:#b48ce0 }
-.kit-cell[class*="rarity-"]:has(> .kit-name) { border-color:var(--rarity); background:color-mix(in srgb,var(--rarity) 9%,var(--panel)) }
 .kit-cell[class*="rarity-"] > .kit-name,.kit-cell[class*="rarity-"] > .kit-card > strong,.kit-cell[class*="rarity-"] > .kit-card > strong a {
-  color:color-mix(in srgb,var(--rarity) 70%,var(--ink)) }
+  color:color-mix(in srgb,var(--rarity) 45%,var(--ink)) }
 @media(prefers-color-scheme:dark) { .kit-cell[class*="rarity-"] > .kit-name,.kit-cell[class*="rarity-"] > .kit-card > strong,
-  .kit-cell[class*="rarity-"] > .kit-card > strong a { color:var(--rarity) } }
+  .kit-cell[class*="rarity-"] > .kit-card > strong a { color:color-mix(in srgb,var(--rarity) 90%,var(--ink)) } }
 .kit-empty { border-style:dashed; background:none; display:flex; align-items:center; justify-content:center; text-align:center;
   font-size:calc(12 * var(--u)); line-height:1.15; color:var(--ink-2) }
 .kit-empty .stats-under { font-size:inherit }
@@ -227,10 +227,14 @@
 .kit-at-arms .kit-card,.kit-at-q1 .kit-card,.kit-at-q3 .kit-card,.kit-at-q5 .kit-card,.kit-at-wpn2 .kit-card,.kit-at-mask .kit-card,
 .kit-at-wpn2-0 .kit-card,.kit-at-wpn2-1 .kit-card { left:auto; right:0; transform:none }
 .kit-cell:hover > .kit-card,.kit-cell:focus > .kit-card { display:block }
+.kit-card.kit-card-up { top:auto; bottom:calc(100% + 4px) }
 .kit-modules,.kit-bonuses { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:5px }
 .kit-modules li { display:flex; align-items:center; gap:8px }
-.kit-modules img,.kit-module-none { flex:none; width:28px; height:28px; object-fit:contain }
+/* A module's picture: a fitted item's wide lobby icon (171x83), a camouflage's or decal's square cell. */
+.kit-modules img,.kit-module-none { flex:none; width:58px; height:28px; object-fit:contain }
 .kit-bonuses li { display:flex; align-items:center; gap:7px }
+/* The rolled bonuses under the built-in ones, a line between, as the lobby card's two lists. */
+.kit-built-in + .kit-rolled { padding-top:8px; border-top:1px solid var(--rule) }
 .kit-bonuses li > span:not(.glyph) { flex:1; min-width:0; color:var(--ink-2) }
 .kit-bonuses .glyph { width:18px; height:18px }
 .kit-bonuses b { font:700 .84rem var(--data); white-space:nowrap }

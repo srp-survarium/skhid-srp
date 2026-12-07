@@ -298,7 +298,9 @@
   // item's picture and name, a piece in a slot it covers dimmed; a quick place its picture and its
   // cells as the game draws them; an ammunition slot its count. Its card, on hover, focus or a tap:
   // its name (one its owner gave it over the game's), modules and bonuses in the lobby card's
-  // colours (gold the best, green, red a loss). Null for a kit that holds nothing.
+  // colours (gold the best, green, red a loss), its built-in ones first, the rolled ones under a
+  // line, as the lobby's card has its two lists; placed where it fits the window
+  // (placeCard). Null for a kit that holds nothing.
   function kitView(kit) {
     const glyph = url => url ? el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${url}')`}) : null;
     const picture = item => item.icon
@@ -312,8 +314,8 @@
         item.modules.length ? el('ul', {className: 'kit-modules'}, item.modules.map(module =>
           el('li', {}, module.icon ? el('img', {src: module.icon, alt: '', loading: 'lazy'}) : el('span', {className: 'kit-module-none'}),
             el('span', {}, el('span', {className: 'stats-under'}, module.label), module.name)))) : null,
-        item.bonuses.length ? el('ul', {className: 'kit-bonuses'}, item.bonuses.map(bonus =>
-          el('li', {className: `tone-${bonus.tone}`}, glyph(bonus.icon), el('span', {}, bonus.name), el('b', {}, bonus.value)))) : null);
+        ['built_in', 'rolled'].map(kind => item.bonuses[kind].length ? el('ul', {className: `kit-bonuses kit-${kind.replace('_', '-')}`}, item.bonuses[kind].map(bonus =>
+          el('li', {className: `tone-${bonus.tone}`}, glyph(bonus.icon), el('span', {}, bonus.name), el('b', {}, bonus.value)))) : null));
     };
     const count = value => el('b', {className: 'kit-count'}, `×${n(value)}`);
     // A pocket's cells (the lobby's ItemRendererQSlot): one a unit, at least five; filled for what it
@@ -353,11 +355,34 @@
       el('div', {className: 'kit-doll'}, weapons, armour, quick, kitTotals(kit.totals)),
       kit.ammo.length ? [el('h3', {className: 'kit-heading'}, TEXT.ammo), el('div', {className: 'kit-more'}, kit.ammo.map(row => ammo(row, null)))] : null);
   }
+  // An item's card, as it opens (its cell hovered, focused or tapped), placed in the window: under
+  // its cell where it fits, else over it (else on the side with more room, scrolled into view), and
+  // moved in from the window's left or right edge.
+  function placeCard(cell) {
+    const card = cell.querySelector(':scope > .kit-card');
+    if (!card) return;
+    card.classList.remove('kit-card-up');
+    card.style.translate = '';
+    const margin = 8, gap = 4;
+    const at = cell.getBoundingClientRect(), height = card.getBoundingClientRect().height;
+    const below = innerHeight - margin - at.bottom - gap, above = at.top - margin - gap;
+    if (height > below && (height <= above || above > below)) card.classList.add('kit-card-up');
+    const box = card.getBoundingClientRect(), width = document.documentElement.clientWidth;
+    const shift = box.left < margin ? margin - box.left : box.right > width - margin ? width - margin - box.right : 0;
+    if (shift) card.style.translate = `${shift}px 0`;
+    if (height > Math.max(below, above)) card.scrollIntoView({block: 'nearest'});
+  }
   // A player's kits (player/kits): what the game's "Information about the player" window
   // shows of anyone, a kit at a time (its buttons, «name» and level, as the game's tabs; kitView).
-  // A tap outside a cell closes its card.
+  // A tap outside a cell closes its card; a card opening is placed (placeCard).
   function kitList(id) {
     const box = el('div', {className: 'stats-kits'});
+    const opened = event => {
+      const cell = event.target.closest('.kit-cell[tabindex]');
+      if (cell && !cell.contains(event.relatedTarget)) placeCard(cell);
+    };
+    box.addEventListener('pointerover', opened);
+    box.addEventListener('focusin', opened);
     box.addEventListener('pointerdown', event => {
       if (!event.target.closest('.kit-cell') && box.contains(document.activeElement)) document.activeElement.blur();
     });

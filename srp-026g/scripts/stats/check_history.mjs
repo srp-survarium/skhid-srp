@@ -769,7 +769,8 @@ try {
   const carded = [...weaponRows.flatMap(row => [row.item, ...row.ammo.map(ammo => ammo.item)]), ...doll.map(row => row.item),
     ...kits[0].pockets.filter(place => place.item).map(place => place.item), ...kits[0].ammo.map(row => row.item)];
   assert.deepEqual(await cells('.kit-card > strong'), carded.map(item => item.custom_name ?? item.name));
-  const bonuses = carded.flatMap(item => item.bonuses);
+  const bonuses = carded.flatMap(item => [...item.bonuses.built_in, ...item.bonuses.rolled]);
+  assert.equal(await count('.kit-card .kit-rolled'), carded.filter(item => item.bonuses.rolled.length).length, 'the rolled bonuses a list of their own');
   assert.deepEqual(await cells('.kit-bonuses b'), bonuses.map(bonus => bonus.value));
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.kit-bonuses li')].map(li => li.className))")), bonuses.map(bonus => `tone-${bonus.tone}`));
   assert.ok(bonuses.some(bonus => bonus.tone === 'best') && bonuses.some(bonus => bonus.tone === 'gain'), 'gold and green');
@@ -783,6 +784,10 @@ try {
   await evaluate("document.querySelector('.kit-cell[tabindex]').focus()");
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-cell[tabindex] > .kit-card')).display"), 'block', 'focus opens a card');
   await screenshot('player-equipment');
+  // A low cell's card opens where the window shows it whole.
+  await evaluate("document.querySelector('.kit-doll .kit-at-feet[tabindex], .kit-doll .kit-at-legs[tabindex], .kit-doll .kit-at-body[tabindex]').focus()");
+  assert.equal(await evaluate("(r => r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= document.documentElement.clientWidth)(document.activeElement.querySelector('.kit-card').getBoundingClientRect())"),
+    true, 'a low card inside the window');
   await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[1].click()");
   assert.equal(await text('.stats-kits .stats-empty'), 'Nothing in this kit.', 'an empty kit');
   // Yasen's games counted none.
