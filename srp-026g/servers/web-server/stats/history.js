@@ -293,15 +293,15 @@
     return el('dl', {className: 'kit-totals'}, totals.map(row =>
       el('div', {className: row.tone ? `tone-${row.tone}` : '', title: row.detail ?? ''}, el('dt', {}, row.label), el('dd', {}, row.value))));
   }
-  // One kit of player/kits as the lobby's information window lays it out: the paper doll (the
-  // weapons, each with its ammunition; the helmet and the mask; the backpack, the body armour and
-  // the gloves; the trousers and the boots, the six quick places left and right of them: open
-  // pockets, artefact containers, the tank's place) with the kit's numbers under the boots
-  // (kitTotals), then the further ammunition. A cell shows the item's picture and name, a piece in a
-  // slot it covers dimmed; a quick place is small, its picture and its cells as the game draws them;
-  // an ammunition chip its count. Its card, on hover, focus or a tap: its name (one its owner gave
-  // it over the game's), modules and bonuses in the lobby card's colours (gold the best, green, red
-  // a loss). Null for a kit that holds nothing.
+  // One kit of player/kits as the lobby's information window lays it out, at the game's sizes and
+  // places (style.css): the paper doll (the weapons, each with its ammunition beside it; the helmet
+  // and the mask; the backpack, the body armour and the gloves; the trousers and the boots, the six
+  // quick places left and right of them: open pockets, artefact containers, the tank's place) with
+  // the kit's numbers under the boots (kitTotals), then the further ammunition. A cell shows the
+  // item's picture and name, a piece in a slot it covers dimmed; a quick place its picture and its
+  // cells as the game draws them; an ammunition slot its count. Its card, on hover, focus or a tap:
+  // its name (one its owner gave it over the game's), modules and bonuses in the lobby card's
+  // colours (gold the best, green, red a loss). Null for a kit that holds nothing.
   function kitView(kit) {
     const glyph = url => url ? el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${url}')`}) : null;
     const picture = item => item.icon
@@ -329,12 +329,17 @@
     const cell = (place, item, ...more) => item
       ? el('div', {className: `kit-cell kit-at-${place}`, tabIndex: 0}, picture(item), ...more, card(item))
       : el('div', {className: `kit-cell kit-empty kit-at-${place}`}, ...more);
-    const chip = row => el('span', {className: 'kit-chip', tabIndex: 0}, picture(row.item), count(row.count), card(row.item));
+    // An ammunition slot (at `place`, beside its weapon, or none: in the row under the doll).
+    const ammo = (row, place) => {
+      const slot = cell(place ?? 'more', row.item, count(row.count));
+      slot.classList.add('kit-ammo');
+      return slot;
+    };
     const named = item => el('span', {className: 'kit-name'}, title(item));
-    const weapons = ['wpn1', 'wpn2'].map(place => {
+    const weapons = ['wpn1', 'wpn2'].flatMap(place => {
       const row = kit.weapons.find(weapon => weapon.place === place);
-      return row ? cell(place, row.item, named(row.item), row.ammo.length ? el('span', {className: 'kit-chips'}, row.ammo.map(chip)) : null)
-        : cell(place, null);
+      return row ? [cell(place, row.item, named(row.item)), ...row.ammo.map((rounds, index) => ammo(rounds, `${place}-${index}`))]
+        : [cell(place, null)];
     });
     const armour = ['head', 'mask', 'back', 'body', 'arms', 'legs', 'feet'].map(place => {
       const row = kit.armour.find(piece => piece.place === place);
@@ -349,7 +354,7 @@
     if (!kit.weapons.length && !kit.armour.length && !kit.pockets.some(place => place.item) && !kit.ammo.length) return null;
     return el('div', {className: 'kit-view'},
       el('div', {className: 'kit-doll'}, weapons, armour, quick, kitTotals(kit.totals)),
-      kit.ammo.length ? el('div', {className: 'kit-more'}, el('h3', {className: 'kit-heading'}, TEXT.ammo), el('div', {className: 'kit-chips'}, kit.ammo.map(chip))) : null);
+      kit.ammo.length ? [el('h3', {className: 'kit-heading'}, TEXT.ammo), el('div', {className: 'kit-more'}, kit.ammo.map(row => ammo(row, null)))] : null);
   }
   // A player's kits (player/kits): what the game's "Information about the player" window
   // shows of anyone, a kit at a time (its buttons, «name» and level, as the game's tabs; kitView).
@@ -357,7 +362,7 @@
   function kitList(id) {
     const box = el('div', {className: 'stats-kits'});
     box.addEventListener('pointerdown', event => {
-      if (!event.target.closest('.kit-cell, .kit-chip') && box.contains(document.activeElement)) document.activeElement.blur();
+      if (!event.target.closest('.kit-cell') && box.contains(document.activeElement)) document.activeElement.blur();
     });
     function draw(kits, chosen) {
       const buttons = el('div', {className: 'slot-filter', role: 'group'}, kits.map((kit, index) => {

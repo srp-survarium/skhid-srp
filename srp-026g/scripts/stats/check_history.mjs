@@ -718,8 +718,8 @@ try {
   const weaponRows = placed(kits[0].weapons, ['wpn1', 'wpn2']);
   const doll = placed(kits[0].armour, ['head', 'mask', 'back', 'body', 'arms', 'legs', 'feet']);
   assert.equal(doll.length, kits[0].armour.length, 'every piece in a place of the doll');
-  // A weapon's ammunition is in its cell, before its own card; a piece is in every slot it covers.
-  const carded = [...weaponRows.flatMap(row => [...row.ammo.map(ammo => ammo.item), row.item]), ...doll.map(row => row.item),
+  // A weapon's ammunition is beside it, after its cell; a piece is in every slot it covers.
+  const carded = [...weaponRows.flatMap(row => [row.item, ...row.ammo.map(ammo => ammo.item)]), ...doll.map(row => row.item),
     ...kits[0].pockets.filter(place => place.item).map(place => place.item), ...kits[0].ammo.map(row => row.item)];
   assert.deepEqual(await cells('.kit-card > strong'), carded.map(item => item.custom_name ?? item.name));
   const bonuses = carded.flatMap(item => item.bonuses);
@@ -727,7 +727,7 @@ try {
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.kit-bonuses li')].map(li => li.className))")), bonuses.map(bonus => `tone-${bonus.tone}`));
   assert.ok(bonuses.some(bonus => bonus.tone === 'best') && bonuses.some(bonus => bonus.tone === 'gain'), 'gold and green');
   assert.deepEqual(await cells('.kit-modules li > span:last-child'), carded.flatMap(item => item.modules.map(module => module.label + module.name)));
-  assert.equal(await count('.kit-cell:not(.kit-empty)'), weaponRows.length + doll.length + kits[0].pockets.filter(place => place.item).length);
+  assert.equal(await count('.kit-cell:not(.kit-empty)'), carded.length, 'a cell an item, each with its card');
   assert.equal(await count('.kit-doll .kit-empty'), 2 + 7 - weaponRows.length - doll.length + kits[0].pockets.filter(place => !place.item).length, 'empty slots drawn');
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-card')).display"), 'none', 'cards closed');
   await evaluate("document.querySelector('.kit-cell[tabindex]').focus()");
