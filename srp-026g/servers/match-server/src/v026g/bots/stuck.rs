@@ -134,20 +134,22 @@ pub const WALK_PASSED_M: f32 = 0.35;
 pub const WALK_PASSED_UP_M: f32 = 0.15;
 
 /// [held fail-fast] Whether a body seen at `before`, then at `feet` (two worlds of one life) crossed the walk step `p` -> `q`:
-/// forward motion along it of at least `(step_len * 0.5).max(0.25)` crossing its midpoint plane from the `p`-side to the
-/// `q`-side, passing within [`WALK_PASSED_M`] of its middle (flat), `before` at `p`'s height and `feet` at `q`'s (within
-/// [`WALK_PASSED_UP_M`]). [held link] For a bot's own steps ([`Stuck::walk_passed`]) and for any body across a walk the match
-/// shut (`DeadLinks::bodies_seen`).
+/// forward motion along it ([held link] the way's part along the step, not its length) of at least `(step_len * 0.5).max(0.25)`,
+/// crossing its midpoint plane from the `p`-side to the `q`-side, passing within [`WALK_PASSED_M`] of its middle (flat), `before`
+/// at `p`'s height and `feet` at `q`'s (within [`WALK_PASSED_UP_M`]). For a bot's own steps ([`Stuck::walk_passed`]) and [held
+/// link] for a human's body across a walk the match shut (`DeadLinks::humans_seen`).
+///
+/// [held link] With the way's length, a walk along a wall made the steps across it: on the held link's small world
+/// (`tests/held_link_walk.rs`) a way of 0.9 m along the doorway's wall that drifted 4 cm toward it passed within 0.33 m of a shut
+/// step's middle and made it, and the doorway's walk shut for the match was open a second later.
 pub fn walk_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
     let (sx, sz) = (q.x - p.x, q.z - p.z);
     let step_len = sx.hypot(sz);
     let (mx, mz) = (feet.x - before.x, feet.z - before.z);
-    let move_len = mx.hypot(mz);
-    let dot = mx * sx + mz * sz;
+    let along = if step_len > 1e-3 { (mx * sx + mz * sz) / step_len } else { 0.0 };
     let middle = Vec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
     step_len > 1e-3
-        && move_len >= (step_len * 0.5).max(0.25)
-        && dot > 0.0
+        && along >= (step_len * 0.5).max(0.25)
         && {
             let (ux, uz) = (sx / step_len, sz / step_len);
             let proj_before = (before.x - p.x) * ux + (before.z - p.z) * uz;
@@ -3659,6 +3661,12 @@ mod tests {
         st.share_dead_walks(vec![(a, b)], 6_000);
         assert_eq!(st.walk_passed(&grid, 4_900, p, q), 0, "seen before it was shut");
         assert_eq!(st.walk_passed(&grid, 5_000, p, q), 1, "seen since");
+
+        // [held link] A way along the step's face (across its line, a few cm toward it) passing near its middle does not cross it.
+        let mut st = make_stuck();
+        let mid = (p + q) * 0.5;
+        let (side_a, side_b) = (mid + Vec3::new(-0.02, 0.0, 0.33), mid + Vec3::new(0.02, 0.0, 1.2));
+        assert_eq!(st.walk_passed(&grid, u32::MAX, side_a, side_b), 0, "a walk along the face");
     }
 
     #[test]
