@@ -1,6 +1,6 @@
 //! Patch 282's runtime (`patches::lobby_idle`, docs/notes/lobby-dress.md, "The idle over a
 //! swap"): the idle clip the lobby's own character plays when its player is swapped, and the new
-//! player's first pick made that clip, at the same time into it.
+//! player's picks made that clip, at the same time into it, until its first frame is over.
 //!
 //! The lobby plays one random clip of the held weapon's preview list after another
 //! (player_logic_preview_state::selected_animations 0x296D00, each blended in over 0.3 s). Most
@@ -20,47 +20,97 @@ use crate::raw;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Actor(u32);
 
-/// A clip by what it is: a 64-bit hash of its resource's bytes and their count (a key; the clip
-/// may be gone when it is compared). The same motion is often in several files: a weapon's own
-/// folder holds a copy of the AK family's clip (`weapons/ppsh/.../idle_wpn_loby_6` and
-/// `weapons/ak/.../idle_wpn_loby_6`), and one list names a clip twice under two spellings
-/// (`idle_wpn_lobby_5`, `idle_wpn_loby_5`); their bytes are the same.
+/// A clip by the motion in it: the length and a 64-bit hash of its curves, the part of its bytes
+/// that is the motion (a key; the clip may be gone when it is compared). The same motion is in
+/// several files: a weapon's own folder holds a copy of the AK family's clip
+/// (`weapons/ppsh/.../idle_wpn_loby_6` and `weapons/ak/.../idle_wpn_loby_6`), and one list names
+/// a clip twice under two spellings (`idle_wpn_lobby_5`, `idle_wpn_loby_5`). The copies' curves
+/// are the same bytes; the rest of the file is not: half of each bone record is what the exporter
+/// left there, and the events (the hands' correctors and IK, by time) are each weapon's own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Clip {
-    hash: u64,
-    count: u32,
+pub enum Clip {
+    /// Its curves' length in bytes and their hash.
+    Curves { bytes: u32, hash: u64 },
+    /// Its bytes are not a clip's (none is known): the resource itself, by its address.
+    File(u32),
+}
+
+impl Clip {
+    /// The clip of `file`, the bytes of the resource at `address`.
+    fn of(file: &[u8], address: u32) -> Self {
+        match curves(file) {
+            Some(curves) => Clip::Curves { bytes: curves.len() as u32, hash: hash(curves) },
+            None => Clip::File(address),
+        }
+    }
+
+    /// Whether `file`, the bytes of the resource at `address`, is this clip: its curves are
+    /// hashed only when they are as long.
+    fn is(&self, file: &[u8], address: u32) -> bool {
+        match (*self, curves(file)) {
+            (Clip::Curves { bytes, hash: own }, Some(curves)) => curves.len() as u32 == bytes && hash(curves) == own,
+            (Clip::File(own), None) => own == address,
+            _ => false,
+        }
+    }
 }
 
 const NAME_LIMIT: usize = 200;
 
-/// # Safety
-/// `resource` is a live managed resource, on the game's thread.
-unsafe fn clip(resource: raw::ManagedResource) -> Clip {
-    // FNV-1a's 64-bit offset basis and prime, of 16-bit parts, over the bytes eight at a time
+/// The curves of a clip file (`.b-spline`, as the engine's cubic_spline_skeleton_animation takes
+/// it and `resources-db`'s `clips.rs` reads it): `u16` bones, `u8` events, a byte; a record of
+/// 48h bytes a bone and one of 10h an event; then nine channels a bone, each a `u32` count and
+/// that many keys of eight bytes (a knot and a value). What follows them is the events' own
+/// data. None when `file` does not hold all of that.
+fn curves(file: &[u8]) -> Option<&[u8]> {
+    const BONE_RECORD: usize = 0x48;
+    const EVENT_RECORD: usize = 0x10;
+    const CHANNELS: usize = 9;
+    const KEY: usize = 8;
+    let bones = usize::from(u16::from_le_bytes([*file.first()?, *file.get(1)?]));
+    let events = usize::from(*file.get(2)?);
+    let start = 4 + bones * BONE_RECORD + events * EVENT_RECORD;
+    let mut end = start;
+    for _ in 0..bones * CHANNELS {
+        let count = file.get(end..end.checked_add(4)?)?;
+        let keys = u32::from_le_bytes([count[0], count[1], count[2], count[3]]) as usize;
+        end = keys.checked_mul(KEY)?.checked_add(end + 4)?;
+    }
+    file.get(start..end)
+}
+
+/// FNV-1a's 64-bit hash over `bytes`, eight at a time.
+fn hash(bytes: &[u8]) -> u64 {
+    // its offset basis and prime, of 16-bit parts
     const OFFSET: u64 = 0xcbf2 << 48 | 0x9ce4 << 32 | 0x8422 << 16 | 0x2325;
     const PRIME: u64 = 1 << 40 | 0x1b3;
+    let (words, tail) = bytes.as_chunks::<8>();
+    let tail = tail.iter().fold(0u64, |word, &byte| word << 8 | u64::from(byte));
+    words
+        .iter()
+        .map(|word| u64::from_le_bytes(*word))
+        .chain(core::iter::once(tail))
+        .fold(OFFSET, |hash, word| (hash ^ word).wrapping_mul(PRIME))
+}
+
+/// What `read` makes of `resource`'s bytes and its address.
+///
+/// # Safety
+/// `resource` is a live managed resource, on the game's thread.
+unsafe fn read<R>(resource: raw::ManagedResource, read: impl FnOnce(&[u8], u32) -> R) -> R {
     // SAFETY: the caller's. The resource is pinned while its bytes are read, the game's own way
     // to read one (0x395070): the pinned pointer takes a reference, taken here first, and gives
-    // it back; the bytes stay where they are while it is pinned.
+    // it back; the bytes stay where they are while it is pinned, and `read` keeps none.
     unsafe {
         AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel);
         let mut pinned = raw::PinnedResourceStorage::zeroed();
         let pinned = pinned.handle();
         raw::engine_pin_resource(Some(pinned), Some(resource));
         let (from, count) = (pinned.bytes(), *pinned.count());
-        let hash = if from.is_null() {
-            0
-        } else {
-            let bytes = core::slice::from_raw_parts(from.cast_const(), count as usize);
-            let words = bytes.chunks_exact(8);
-            let tail = words.remainder().iter().fold(0u64, |word, &byte| word << 8 | u64::from(byte));
-            words
-                .map(|word| u64::from_le_bytes([word[0], word[1], word[2], word[3], word[4], word[5], word[6], word[7]]))
-                .chain(core::iter::once(tail))
-                .fold(OFFSET, |hash, word| (hash ^ word).wrapping_mul(PRIME))
-        };
+        let file = if from.is_null() { &[][..] } else { core::slice::from_raw_parts(from.cast_const(), count as usize) };
+        let made = read(file, resource.address());
         raw::engine_unpin_resource(Some(pinned));
-        Clip { hash, count }
+        made
     }
 }
 
@@ -83,10 +133,20 @@ pub struct Phase {
     seconds: f32,
 }
 
+/// The game's blend between two idles, in seconds (selected_animations 0x296D68: 0.3).
+const BLEND_SECONDS: f32 = 0.3;
+
 impl Phase {
     /// The time into the interval, in milliseconds (for a log line).
     pub fn millis(&self) -> u32 {
         (self.seconds.max(0.0) * 1000.0) as u32
+    }
+
+    /// Whether an interval `length` seconds long goes on from here: the time is in it with more
+    /// than a blend's time left. An idle that close to its end is about to change by itself, and
+    /// a lexeme started there would end, and be picked again, many times in one tick.
+    fn goes_on(&self, length: f32) -> bool {
+        (0.0..length - BLEND_SECONDS).contains(&self.seconds)
     }
 }
 
@@ -130,7 +190,7 @@ pub fn lexeme_made(ctx: &Context<'_>) {
 }
 
 /// The idle `player` plays: the state of its tree that plays the clip its preview state picked
-/// last (`PICKED`).
+/// last (`PICKED`), when it has more than a blend's time left to play ([`Phase::goes_on`]).
 ///
 /// # Safety
 /// `player` is alive, its animation tree its own (on the lobby's thread, between ticks).
@@ -146,7 +206,12 @@ unsafe fn playing(thread: &Thread, player: raw::Player) -> Option<Phase> {
             let state = states.at(at);
             let interval = *state.interval();
             let resource = state.node()?.intervals()?.at(interval as usize).clip()?;
-            (resource.address() == idle).then(|| Phase { clip: clip(resource), interval, seconds: *state.seconds() })
+            if resource.address() != idle {
+                return None;
+            }
+            let length = *state.node()?.intervals()?.at(interval as usize).length();
+            let phase = Phase { clip: read(resource, Clip::of), interval, seconds: *state.seconds() };
+            phase.goes_on(length).then_some(phase)
         })
     }
 }
@@ -198,7 +263,7 @@ pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Op
                 }
             }
         }
-        let index = (0..count).find(|&at| clips.at(at).clip().is_some_and(|resource| clip(resource) == phase.clip));
+        let index = (0..count).find(|&at| clips.at(at).clip().is_some_and(|resource| read(resource, |file, address| phase.clip.is(file, address))));
         if log && let Some(resource) = index.and_then(|at| clips.at(at).clip()) {
             say("the same clip in the new weapon's list ", resource);
         }
@@ -231,13 +296,57 @@ pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase) -> Option<bool> {
             return Some(false);
         }
         let interval = intervals.at(phase.interval as usize);
-        let same = interval.clip().is_some_and(|resource| clip(resource) == phase.clip);
-        if !same || !(0.0..*interval.length()).contains(&phase.seconds) {
+        let same = interval.clip().is_some_and(|resource| read(resource, |file, address| phase.clip.is(file, address)));
+        if !same || !phase.goes_on(*interval.length()) {
             return Some(false);
         }
         *parameters.start_interval() = phase.interval;
         *parameters.start_seconds() = phase.seconds;
         Some(true)
+    }
+}
+
+/// The lobby's own character's update begins (`lobby_dress.frame`): the player it shows (None:
+/// none). None for another character.
+pub fn frame(ctx: &Context<'_>) -> Option<Option<Actor>> {
+    // SAFETY: the site's ESP+4, the character update runs for, on the lobby's thread.
+    unsafe {
+        let character = raw::site::lobby_dress_frame::frame(ctx)?.character().filter(|c| own(*c))?;
+        Some(character.player().map(|player| Actor(player.address())))
+    }
+}
+
+/// A pick of `actor`'s preview state that nothing carries, in the patches' log: the idle it
+/// played and how far into it (an idle at its end is the game's next; one in its middle is
+/// selected again). Nothing for another player's pick.
+pub fn say_pick(ctx: &Context<'_>, actor: Actor) {
+    let thread = ctx.thread();
+    // SAFETY: the site's EBX, the preview state choosing (as `pick`); its player is alive and its
+    // tree its own while it selects its animations.
+    unsafe {
+        let Some(state) = raw::site::lobby_idle_pick::state(ctx) else { return };
+        let Some(player) = state.selector().and_then(|selector| selector.preview_player()) else { return };
+        if player.address() != actor.0 {
+            return;
+        }
+        let picked = PICKED.get(thread).into_iter().flatten().find(|(of, _)| *of == player.address());
+        let playing = picked.and_then(|(_, idle)| {
+            let tree = player.animation_tree()?;
+            let states = tree.animations()?;
+            (0..*tree.animation_count() as usize).find_map(|at| {
+                let state = states.at(at);
+                let interval = state.node()?.intervals()?.at(*state.interval() as usize);
+                (interval.clip()?.address() == idle).then(|| (*state.seconds(), *interval.length()))
+            })
+        });
+        let millis = |seconds: f32| (seconds.max(0.0) * 1000.0) as u32;
+        match playing {
+            Some((seconds, length)) => line(&[
+                Piece::Text("lobby idle: the shown player picks an idle, the one before "), Piece::Dec(millis(seconds)),
+                Piece::Text(" ms into its "), Piece::Dec(millis(length)), Piece::Text(" ms"),
+            ]),
+            None => line(&[Piece::Text("lobby idle: the shown player picks an idle, none of its playing")]),
+        }
     }
 }
 
@@ -265,10 +374,85 @@ pub fn say_playing(ctx: &Context<'_>) {
 
 #[cfg(test)]
 pub fn test_phase(clip: u32, interval: u32, seconds: f32) -> Phase {
-    Phase { clip: Clip { hash: u64::from(clip), count: 1 }, interval, seconds }
+    Phase { clip: Clip::File(clip), interval, seconds }
 }
 
 #[cfg(test)]
 pub fn test_actor(address: u32) -> Actor {
     Actor(address)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A clip file of `bones` bones and `events` events: `records` fills its bone and event
+    /// records, every channel holds `keys` keys of `key`, and `tail` follows the curves.
+    fn file(bones: u16, events: u8, records: u8, keys: u32, key: u8, tail: &[u8]) -> Vec<u8> {
+        let mut file = bones.to_le_bytes().to_vec();
+        file.extend([events, 0]);
+        file.extend(std::iter::repeat_n(records, usize::from(bones) * 0x48 + usize::from(events) * 0x10));
+        for _ in 0..u32::from(bones) * 9 {
+            file.extend(keys.to_le_bytes());
+            file.extend(std::iter::repeat_n(key, keys as usize * 8));
+        }
+        file.extend(tail);
+        file
+    }
+
+    #[test]
+    fn the_curves_are_the_channels_between_the_records_and_the_events_data() {
+        let clip = file(2, 3, 0xAA, 5, 7, b"left_hand_ik");
+        let start = 4 + 2 * 0x48 + 3 * 0x10;
+        assert_eq!(curves(&clip), Some(&clip[start..clip.len() - 12]));
+        assert_eq!(curves(&clip).map(<[u8]>::len), Some(2 * 9 * (4 + 5 * 8)));
+        // no bone: no curve; a file cut inside a channel, its header or its count: no clip
+        assert_eq!(curves(&file(0, 1, 0, 0, 0, b"x")), Some(&[][..]));
+        assert_eq!(curves(&clip[..clip.len() - 13]), None);
+        assert_eq!(curves(&clip[..start + 2]), None);
+        assert_eq!(curves(&clip[..3]), None);
+        assert_eq!(curves(&[]), None);
+        // a count no file holds
+        let mut huge = clip.clone();
+        huge[start..start + 4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(curves(&huge), None);
+    }
+
+    #[test]
+    fn a_copy_with_other_records_and_events_is_the_same_clip_and_other_curves_are_not() {
+        let ak = file(2, 4, 0x11, 5, 7, b"left_hand_ik\x001");
+        let ppsh = file(2, 4, 0x03, 5, 7, b"right_hand_corrector");
+        let clip = Clip::of(&ak, 0x1000);
+        assert_eq!(clip, Clip::of(&ppsh, 0x2000));
+        assert!(clip.is(&ppsh, 0x2000));
+        // one key's value another: another clip, of the same length
+        let mut other = ak.clone();
+        let last_key = ak.len() - 18;
+        other[last_key] ^= 1;
+        assert!(!clip.is(&other, 0x1000));
+        assert_ne!(clip, Clip::of(&other, 0x1000));
+        // more keys: another clip, told by the length alone
+        assert!(!clip.is(&file(2, 4, 0x11, 6, 7, b""), 0x1000));
+    }
+
+    #[test]
+    fn bytes_that_are_no_clip_are_their_own_resource_alone() {
+        let clip = Clip::of(b"no", 0x1000);
+        assert_eq!(clip, Clip::File(0x1000));
+        assert!(clip.is(b"no", 0x1000));
+        assert!(!clip.is(b"no", 0x2000));
+        assert!(!clip.is(&file(1, 0, 0, 1, 0, b""), 0x1000));
+        assert!(!Clip::of(&file(1, 0, 0, 1, 0, b""), 0x1000).is(b"no", 0x1000));
+    }
+
+    #[test]
+    fn an_idle_goes_on_only_with_more_than_a_blend_left() {
+        let at = |seconds| test_phase(1, 0, seconds);
+        assert!(at(0.0).goes_on(10.0));
+        assert!(at(9.6).goes_on(10.0));
+        assert!(!at(9.8).goes_on(10.0));
+        assert!(!at(10.5).goes_on(10.0));
+        assert!(!at(-0.1).goes_on(10.0));
+        assert!(!at(0.0).goes_on(0.2));
+    }
 }
