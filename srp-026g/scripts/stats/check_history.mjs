@@ -245,6 +245,24 @@ try {
   const firstClan = answered.clans.clans[0];
   assert.equal(await text('.stats-board .stats-table tbody tr td:nth-child(2) a'), `[${firstClan.tag}] ${firstClan.name}`);
   assert.equal(await text('.stats-board .stats-table tbody tr td:nth-child(4)'), String(firstClan.members));
+  // The clans sort by every column of numbers, as the players do; their ratios of 5+ matches.
+  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board thead th button')].map(b => b.textContent).join()"),
+    'Level,Members,Matches,Wins,Win rate,Kills,K/D,Avg score,HS %');
+  for (const [label, by, value, note] of [['Level', 'level', row => row.level, ''], ['Members', 'members', row => row.members, ''],
+    ['Win rate', 'win_rate', row => row.totals.win_rate, '5+ matches'], ['K/D', 'kd', row => row.totals.kd, '5+ matches'],
+    ['Avg score', 'score_avg', row => row.totals.score_avg, '5+ matches'],
+    ['HS %', 'headshot_rate', row => row.totals.headshots / Math.max(row.totals.kills, 1), '5+ matches']]) {
+    await evaluate(`[...document.querySelectorAll('.stats-board thead th button')].find(b => b.textContent === '${label}').click()`);
+    await settled();
+    assert.equal(answered.clans.by, by);
+    assert.equal(await text('.stats-board .stats-table thead th.sorted'), label);
+    assert.equal(await evaluate("new URLSearchParams(location.search).get('by')"), by);
+    assert.equal(await text('.slot-filter .stats-note'), note);
+    assert.equal(await count('.stats-board .stats-table tbody tr'), answered.clans.clans.length);
+    const values = answered.clans.clans.map(value);
+    assert.ok(values.length > 1 && values.every((v, i) => !i || values[i - 1] >= v - 0.006), `${by}: ${values.join()}`);
+  }
+  await screenshot('boards-clans-sorted');
   await evaluate("document.querySelector('[data-board=best]').click()");
   await settled();
   assert.equal(await evaluate("[...document.querySelectorAll('.stats-keys button')].map(b => b.textContent).join()"), 'Day,Hour', 'no week');

@@ -1007,6 +1007,17 @@ fn clans_have_totals_and_members() {
         ["id", "level", "members", "name", "tag", "totals"]
     );
     assert_eq!(clans[0]["totals"]["matches"], 3);
+    for key in ["level", "members", "wins", "kills"] {
+        let by = world.ok(&format!("/api/history/clans?by={key}"));
+        assert_eq!((&by["by"], &by["clans"]), (&json!(key), &list["clans"]));
+    }
+    // Three matches: too few for the ratios' lists, as a player's.
+    for key in ["win_rate", "kd", "score_avg", "headshot_rate"] {
+        let by = world.ok(&format!("/api/history/clans?by={key}"));
+        assert_eq!(by["by"], key);
+        assert!(by["clans"].as_array().unwrap().is_empty(), "{key}");
+    }
+    assert_eq!(world.get("/api/history/clans?by=accuracy").0, "400 Bad Request");
 
     let card = world.ok("/api/history/clan?tag=SKH");
     assert_eq!(keys(&card), ["clan", "members", "totals"]);
@@ -1165,7 +1176,8 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     })
                     .collect(),
                 daily_message: String::new(),
-                experience: 60_000,
+                // Levels 5 to 7, for a list by level.
+                experience: 15_000 * id,
                 money: 0,
             })
             .unwrap();
@@ -1863,6 +1875,38 @@ fn the_previews_history_is_served() {
     let of_modes: Vec<&Value> = maps["maps"].as_array().unwrap().iter().flat_map(|map| map["modes"].as_array().unwrap()).collect();
     assert!(of_modes.iter().any(|mode| mode["sides"].is_null()), "the free-for-all");
     assert!(of_modes.iter().any(|mode| mode["sides"]["draws"] == 1), "the draw");
+    // The clans by each column, most and fewest first.
+    let value = |key: &str, clan: &Value| {
+        let totals = &clan["totals"];
+        match key {
+            "level" | "members" => clan[key].as_f64().unwrap(),
+            "headshot_rate" => {
+                totals["headshots"].as_f64().unwrap() / totals["kills"].as_f64().unwrap().max(1.0)
+            }
+            _ => totals[key].as_f64().unwrap(),
+        }
+    };
+    for key in [
+        "matches", "level", "members", "wins", "win_rate", "kills", "kd", "score_avg", "headshot_rate",
+    ] {
+        for order in ["desc", "asc"] {
+            let list = ask(&format!("/api/history/clans?by={key}&order={order}"));
+            assert_eq!(list["by"], key);
+            let values: Vec<f64> = list["clans"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|clan| value(key, clan))
+                .collect();
+            assert!(values.len() > 1, "{key}: {values:?}");
+            // The answer's ratios are rounded to two places.
+            let sorted = values.windows(2).all(|pair| match order {
+                "desc" => pair[0] >= pair[1] - 0.006,
+                _ => pair[0] <= pair[1] + 0.006,
+            });
+            assert!(sorted, "{key} {order}: {values:?}");
+        }
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
