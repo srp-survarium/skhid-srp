@@ -61,8 +61,11 @@ SCENE = ("scene_remove", "material_off", "scene_add", "material")
 HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL = 1001, 1002, 1003, 2001, 2002, 2003, 2101
 MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT = 1101, 1201, 1301, 1401, 1501, 1601, 3001, 4001
 TWIN_A = 5001                        # another helmet of HELMET_A's kind (an item's kind here: its id % 1000)
+MUZZLE, GRIP = 6007, 6008            # two modules of the window's weapon (dict ids 7, 8: no scopes)
 OWNED = (HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL, MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT,
-         TWIN_A)
+         TWIN_A, MUZZLE, GRIP)
+DICTIONARY = GAME + 0x8000           # the items dictionary (game+53A4h): the modules' entries
+UPGRADES, ROOM = 0x60, 0x6C          # an item record's upgrade vector {begin, end, capacity end}, its own room
 KIT_ID = 77
 
 
@@ -100,6 +103,14 @@ class Lobby:
         word(cpu, MENU + 0x694, CHAR)
         word(cpu, MENU + 0x9C, GAME)
         word(cpu, MENU + 0x6A0, ACCOUNT)
+        word(cpu, GAME + 0x53A4, DICTIONARY)                      # the modules' entries: +0 the dict id, +228h the category
+        word(cpu, DICTIONARY + 0x130, DICTIONARY + 0x200)
+        word(cpu, DICTIONARY + 0x134, 2)
+        for n, module in enumerate((MUZZLE, GRIP)):
+            cpu.mem_write(DICTIONARY + 0x200 + n * 0x3A0, struct.pack("<H", module % 1000))
+            cpu.mem_write(DICTIONARY + 0x200 + n * 0x3A0 + 0x228, b"\x18")
+        for copy in range(3):                                     # the character's copies, constructed
+            self.vectors(CHAR + 0x18 + copy * PROFILE)
         word(cpu, MENU + 0xF0 + 0x5B8 + 0x2A24, MENU)             # the flash handler's logic's menu
         word(cpu, MENU + 0x4, 0)                                  # the scene (not reference counted)
         word(cpu, GAME + 0x5360, RENDERER)
@@ -209,6 +220,45 @@ class Lobby:
         cpu.mem_write(at + 0x1564, bytes([len(items)]))
         self.revision += 1
         word(cpu, at + 0x45FC, self.revision)
+
+    def vectors(self, at):
+        """Each item record of the profile at `at` has its upgrade vector in its own room, empty
+        (as the profile's constructor makes it), unless it holds `records` already."""
+        for n in range(69):
+            record = at + ITEMS + n * ITEM
+            if u32(self.cpu, record + UPGRADES) == 0:
+                self.cpu.mem_write(record + UPGRADES, struct.pack("<3I", record + ROOM, record + ROOM, record + ITEM))
+
+    def upgrades(self, profile, item):
+        """The upgrade records of `item` in `profile`'s table: (id, dict id, value, slot) each."""
+        cpu = self.cpu
+        for n in range(cpu.mem_read(profile + 0x1564, 1)[0]):
+            record = profile + ITEMS + n * ITEM
+            if u32(cpu, record) == item:
+                begin, end = u32(cpu, record + UPGRADES), u32(cpu, record + UPGRADES + 4)
+                return [struct.unpack("<IIQB", cpu.mem_read(at, 17)) for at in range(begin, end, 0x18)]
+        return None
+
+    def set_upgrades(self, profile, item, records):
+        """`item`'s records in `profile` become `records`, in the record's own room."""
+        cpu = self.cpu
+        for n in range(cpu.mem_read(profile + 0x1564, 1)[0]):
+            record = profile + ITEMS + n * ITEM
+            if u32(cpu, record) == item:
+                for k, r in enumerate(records):
+                    cpu.mem_write(record + ROOM + k * 0x18, struct.pack("<IIQB", *r) + bytes(7))
+                cpu.mem_write(record + UPGRADES, struct.pack("<3I", record + ROOM, record + ROOM + 0x18 * len(records),
+                                                             record + ITEM))
+
+    def modules(self, host, modules):
+        """The movie's srp_near_modules: the window's weapon, then a module's id and its slot each."""
+        cpu = self.cpu
+        values = [host] + [v for item, slot in modules for v in (item, slot)]
+        cpu.mem_write(CALL, b"srp_near_modules\0")
+        for n, value in enumerate(values):
+            cpu.mem_write(CALL + 0x100 + 24 * n, struct.pack("<IIII", 0, 4, value, 0) + bytes(8))
+        self.run(CALLBACK, RETURN, (0, CALL, CALL + 0x100, len(values)), ecx=MENU + 0xF0)
+        return cpu.reg_read(x.UC_X86_REG_EAX) & 0xFF
 
     def server(self, worn):
         """The server's account with kit 0 wearing `worn`: the lobby's refresh calls setup_profile."""
@@ -576,7 +626,10 @@ def scenario(data):
                 lobby.shown() == window and lobby.own(window) and "spawn" in names(calls) and lobby.unload(second) is None))
     cpu.mem_write(CHAR + 0xD515, b"\x00")
     lobby.frame()
-    say.append(("the window closed: the kit asked for is made again, one player", [q["class"] for q in lobby.queries] == [0x54]))
+    say.append(("the window closed: at its first frame the players made ahead for it go, nothing asked for",
+                not lobby.queries))
+    lobby.frame()
+    say.append(("then the kit asked for is made again, one player", [q["class"] for q in lobby.queries] == [0x54]))
     back, _ = lobby.made()
     lobby.idle(back)
 
@@ -686,6 +739,61 @@ def kit_switch(data):
     return say
 
 
+def window_modules(data):
+    """The attachments window: the players of its weapon with each module told are made ahead,
+    kept unspawned, and a click on a module shows its player at once (no query); the window's close
+    lets the others go."""
+    lobby = Lobby(data)
+    cpu = lobby.cpu
+    say = []
+    kit = {0: HELMET_A, 7: GUN, 8: AMMO}
+    first = lobby.first(kit)
+    cpu.mem_write(CHAR + 0xD515, b"\x01")
+    lobby.profile(WINDOW, kit)
+    lobby.vectors(WINDOW)
+    lobby.setup(WINDOW)
+    say.append(("the window opens on the weapon held: nothing made (the shown copy takes its kit)", not lobby.queries))
+    lobby.modules(GUN, [(MUZZLE, 4), (GRIP, 5)])
+    lobby.frame()
+    lobby.frame()
+    asked = [lobby.upgrades(q["profile"], GUN) for q in lobby.queries]
+    say.append(("at the second frame one player is asked for: the window's kit, its weapon with the muzzle device "
+                "(the kit record patch 68 packs, the module its own)",
+                [q["class"] for q in lobby.queries] == [0x54] and len(asked[0]) == 1 and asked[0][0][:2] == (MUZZLE, 7)))
+    muzzled_records = asked[0]
+    muzzled, calls = lobby.made()
+    say.append(("made, it is kept and not shown: nothing spawned or taken out, on a profile of its own, no query left",
+                lobby.shown() == first and not {"spawn", "insert", "remove", "finish"} & set(names(calls))
+                and lobby.own(muzzled) and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF))
+    lobby.frame()
+    lobby.frame()
+    asked = [lobby.upgrades(q["profile"], GUN) for q in lobby.queries]
+    say.append(("then the grip's, one at a time", len(asked) == 1 and asked[0][0][:2] == (GRIP, 8)))
+    gripped, _ = lobby.made()
+    lobby.frame()
+    lobby.frame()
+    say.append(("every module made: nothing more asked for", not lobby.queries))
+    # the click on the muzzle device: patch 48's scratch, the weapon's record with it
+    lobby.profile(WINDOW, kit)
+    lobby.vectors(WINDOW)
+    lobby.set_upgrades(WINDOW, GUN, muzzled_records)
+    revision = u32(cpu, WINDOW + 0x45FC)
+    calls = lobby.setup(WINDOW)
+    say.append(("the click: its kept player is shown in setup_profile by the game's on_player_ready (the shown one "
+                "taken out, the kept one spawned), nothing asked for",
+                lobby.shown() == muzzled and [c[1] for c in calls if c[0] == "remove"] == [first]
+                and "spawn" in names(calls) and not lobby.queries))
+    say.append(("the shown copy is the window's kit as asked, its revision patch 48's (its answer then makes nothing)",
+                lobby.upgrades(lobby.mirror(), GUN) == muzzled_records and u32(cpu, lobby.mirror() + 0x45FC) == revision))
+    lobby.setup(WINDOW)
+    say.append(("the server's answer asks for what is shown: nothing made", not lobby.queries))
+    cpu.mem_write(CHAR + 0xD515, b"\x00")
+    calls = lobby.frame()
+    say.append(("the window closed: the player kept for the grip is let go, nothing asked for at that frame",
+                gripped in [c[1] for c in calls if c[0] == "release"] and not lobby.queries))
+    return say
+
+
 def crash(data, made, dressed, then):
     """Revision 85's crash in its shape: a player made from kit `made`, armour `dressed` put on
     (the kit it then shows), then the change `then` (other hands or a pocket), and the lobby
@@ -769,7 +877,8 @@ def main():
     patched, _ = base.build(data, "section", Path(base.default_bin("section")).read_bytes(),
                             None, Path(base.late_join_bin()).read_bytes())
     patched = bytes(patched)
-    results = original(data) + scenario(patched) + ahead_player(patched) + kit_switch(patched) + crashes(patched) + squad(patched)
+    results = (original(data) + scenario(patched) + ahead_player(patched) + kit_switch(patched) + window_modules(patched)
+               + crashes(patched) + squad(patched))
     failed = 0
     for what, ok in results:
         print(("ok   " if ok else "FAIL ") + what)

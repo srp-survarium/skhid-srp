@@ -8641,6 +8641,27 @@ design `../docs/notes/lobby-view.md`):
   (`match_recovery.close`, order 9). `SKHID_LOBBY_AHEAD` (off, out, full, half, quarter; the
   bench's) turns it off, keeps the looks out of the scene, or parks them at a scale (half the
   scale is one mip less).
+- **Players made ahead.** `srp_near_items` names first weapons too (slot 7); the attachments
+  window's list is told as `srp_near_modules(weapon id, module id, slot, ...)` (each module the
+  window's double click would put in a slot, `UpgradeWindow.nearSlot`), read into the change
+  patch 48 queues for that click: the module's id, the dict id its record on the weapon holds (a
+  scope's variant for that weapon, found in the items dictionary as patch 48's record_dict finds
+  it: category +228h, name +4h, `srp_scope_fit`), the slot. While the game makes no player (and,
+  in the window, after a frame that made none: patch 45 draws the window's weapon at the bench
+  only then), the frame asks for the player of the kit shown with the nearest weapon, or the
+  window's kit with the nearest module put on (weapon_kit's `Logical`, as patch 48's apply) or an
+  item taken off, one at a time: the game's setup_profile with a copy of ours (in the window the
+  character's shown copy with the weapon's records written; patch 32's find gives it the kit
+  holding the weapon, patch 48's leaves a profile that is not the account's). Made, such a player
+  is kept unspawned on a profile of its own (12 at most) and on_player_ready leaves by `dropped`.
+  The click (the movie's kit, or setup_profile for the window's kit) shows a kept player that
+  draws it at once: the character's next copy becomes the kit asked (the window's: patch 48's
+  scratch, its revision too, so the server's answer finds it shown), and the game's own
+  on_player_ready is called with a result of ours holding the player (it reads only its first
+  resource, +12Ch). A window's kit asked while a player is made is held (a copy of ours;
+  setup_profile leaves by `skipped`, so no call waits behind the query) and shown or made once
+  that player is in. Every kept player is let go when the window closes, at a match's connect
+  and at the unload.
 - `lobby_dress.query` (0x284CB7): the kit a player is made with. `lobby_dress.ready` (0x284F20;
   `dropped` 0x2850D0, its own `ret 4`): a made player is shown, the game's swap, when the target's
   hands are its and not the shown player's (always for an upgrade window's and for a first
