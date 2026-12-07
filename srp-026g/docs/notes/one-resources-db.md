@@ -77,9 +77,7 @@ the reader takes that:
   `.db` the game opens.
 
 Not established: the device's consumer thread in 0.26g (one thread in 0.10b); peak use of the
-unmanaged arena in a match with the 35.5 MB table (95 MiB of 256 in the lobby today). Found beside
-it, for the board: the mount allocates `table + 1` bytes and reads `table + 256` into them
-(0x431A8, 0x432A7): 255 bytes past the block at every mount, the retail game's too.
+unmanaged arena in a match with the 35.5 MB table (95 MiB of 256 in the lobby today).
 
 The rows are in `tools/re-kit/v026g` (`inferred.tsv`, `abi.tsv`, `abi_inputs.tsv`, `vtables.tsv`).
 
