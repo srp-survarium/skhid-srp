@@ -381,8 +381,9 @@ pub struct Stuck {
     held_spots: Vec<(Vec3, u32, u32)>,
     /// [held fail-fast] The walk steps it was held at, shut to its searches one way ([`WalkShut`], [`Self::held_walk`], [`Self::shut_walk_on_give_up`]).
     walk_shuts: Vec<WalkShut>,
-    /// [held fail-fast] The match's dead walks' steps, as last shared ([`Self::share_dead_walks`]).
-    dead_walks: Vec<(mapdata::NodeId, mapdata::NodeId)>,
+    /// [held fail-fast] The match's dead walks' steps, as last shared ([`Self::share_dead_walks`]), each with [held link] the time it
+    /// was first shared shut.
+    dead_walks: Vec<(mapdata::NodeId, mapdata::NodeId, u32)>,
     /// [bench, team hits] When its walk was last failed fast ([`Self::held_walk`]): the bench's team-hit lines only.
     #[cfg(test)]
     last_fast: Option<u32>,
@@ -423,6 +424,8 @@ enum WalkShutKind {
 struct WalkShut {
     from: mapdata::NodeId,
     to: mapdata::NodeId,
+    /// [held link] Shut since then, unbroken ([`Stuck::walk_passed`] counts only a way seen after it).
+    since: u32,
     until: u32,
     kind: WalkShutKind,
 }
@@ -928,7 +931,7 @@ impl Stuck {
         for &(from, to) in steps {
             match self.walk_shuts.iter_mut().find(|s| (s.from, s.to) == (from, to)) {
                 Some(shut) => shut.until = shut.until.max(time + WALK_SHUT_MS),
-                None => self.walk_shuts.push(WalkShut { from, to, until: time + WALK_SHUT_MS, kind: WalkShutKind::HeldFast }),
+                None => self.walk_shuts.push(WalkShut { from, to, since: time, until: time + WALK_SHUT_MS, kind: WalkShutKind::HeldFast }),
             }
         }
         if let Some(told) = told {
@@ -950,16 +953,18 @@ impl Stuck {
     }
 
     /// [held fail-fast] The match's dead walks' steps (`DeadLinks::shut_walks`; none while its team's `unstick.dead_links` is off):
-    /// every search of this body keeps off them, one way, as off its own ([`Self::shut_walks`]).
-    pub fn share_dead_walks(&mut self, steps: Vec<(mapdata::NodeId, mapdata::NodeId)>) {
-        self.dead_walks = steps;
+    /// every search of this body keeps off them, one way, as off its own ([`Self::shut_walks`]). [held link] `now`: the time they
+    /// are shared, kept for a step from the time it was first shared.
+    pub fn share_dead_walks(&mut self, steps: Vec<(mapdata::NodeId, mapdata::NodeId)>, now: u32) {
+        let since = |a, b| self.dead_walks.iter().find(|&&(x, y, _)| (x, y) == (a, b)).map_or(now, |&(_, _, since)| since);
+        self.dead_walks = steps.into_iter().map(|(a, b)| (a, b, since(a, b))).collect();
     }
 
     /// [held fail-fast] The walk steps every search of this body keeps off at `time`, one way: its own ([`Self::held_walk`],
     /// [`Self::shut_walk_on_give_up`]) and the match's dead walks ([`Self::share_dead_walks`]). None when none is: the search as it was.
     pub fn shut_walks(&self, time: u32) -> Option<std::sync::Arc<mapdata::regions::ShutWalks>> {
         let own = self.walk_shuts.iter().filter(|s| s.until > time).map(|s| (s.from, s.to));
-        let all: Vec<_> = own.chain(self.dead_walks.iter().copied()).collect();
+        let all: Vec<_> = own.chain(self.dead_walks.iter().map(|&(a, b, _)| (a, b))).collect();
         (!all.is_empty()).then(|| std::sync::Arc::new(mapdata::regions::ShutWalks::shut_walks_of(all)))
     }
 
@@ -985,7 +990,7 @@ impl Stuck {
         self.walk_shuts
             .iter()
             .any(|s| s.until > time && s.kind == WalkShutKind::HeldFast)
-            || self.dead_walks.iter().any(|&(a, b)| !is_give_up(a, b))
+            || self.dead_walks.iter().any(|&(a, b, _)| !is_give_up(a, b))
     }
 
     /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (`by_keys`, no close enemy
@@ -1032,6 +1037,7 @@ impl Stuck {
             None => self.walk_shuts.push(WalkShut {
                 from: from.node,
                 to: next.node,
+                since: time,
                 until: time + WALK_SHUT_MS,
                 kind: WalkShutKind::GiveUp,
             }),
@@ -1052,7 +1058,12 @@ impl Stuck {
     /// [`WALK_PASSED_M`] of the step's middle (flat), `before` at its start floor's height and `feet` at its end's (within
     /// [`WALK_PASSED_UP_M`]). Its own shut of each is lifted, and each is told to the match as made ([`Self::tell_made_links`],
     /// `DeadLinks::made`: a dead walk opened, its siblings with it). Gives how many were.
-    pub fn walk_passed(&mut self, grid: &mapdata::WalkGrid, before: Vec3, feet: Vec3) -> usize {
+    ///
+    /// [held link] Only a step shut at or before `before_time` (the earlier world's) counts: the way from a world before the shut
+    /// is the walk up to the hold, and it crosses the steps shut ahead of the reckoned feet, which the world's feet are past by a
+    /// few tenths. The held link's small world (`tests/held_link_walk.rs`): every step the held body shut, told and given up was
+    /// made so within a world, and the doorway was never shut for the match.
+    pub fn walk_passed(&mut self, grid: &mapdata::WalkGrid, before_time: u32, before: Vec3, feet: Vec3) -> usize {
         if self.walk_shuts.is_empty() && self.dead_walks.is_empty() {
             return 0;
         }
@@ -1060,8 +1071,9 @@ impl Stuck {
         let passed: Vec<(mapdata::NodeId, mapdata::NodeId)> = self
             .walk_shuts
             .iter()
+            .filter(|w| w.since <= before_time)
             .map(|w| (w.from, w.to))
-            .chain(self.dead_walks.iter().copied())
+            .chain(self.dead_walks.iter().filter(|&&(_, _, since)| since <= before_time).map(|&(a, b, _)| (a, b)))
             .filter(|&step| crossed(step))
             .collect();
         for &(a, b) in &passed {
@@ -2502,7 +2514,7 @@ mod tests {
         assert_eq!(stuck.held_walk(615_000 + AGAIN_MS + 1, feet, &steps, None), Some(1), "a new run of tries (local-only)");
         assert!(stuck.tell_failed_links().is_empty(), "local-only fallback must not report to DeadLinks");
         // The match's dead walks are shut with its own; a step it shares is told once.
-        stuck.share_dead_walks(vec![(161_582, 160_036)]);
+        stuck.share_dead_walks(vec![(161_582, 160_036)], 0);
         let shut = stuck.shut_walks(615_000 + AGAIN_MS + 2).expect("shut");
         assert!(shut.shut_walk_is(161_582, 160_036) && shut.shut_walk_is(185_159, 183_624));
     }
@@ -3597,27 +3609,27 @@ mod tests {
         let (p, q) = (grid.position(a), grid.position(b));
         let make_stuck = || {
             let mut st = Stuck::default();
-            st.share_dead_walks(vec![(a, b)]);
+            st.share_dead_walks(vec![(a, b)], 0);
             st
         };
 
         // 1. 0.000 m stationary at `p`: must NOT reopen.
         let mut st = make_stuck();
-        assert_eq!(st.walk_passed(&grid, p, p), 0, "stationary must not reopen");
+        assert_eq!(st.walk_passed(&grid, u32::MAX, p, p), 0, "stationary must not reopen");
         assert!(st.tell_made_links().is_empty());
 
         // 2. < 0.25 m jitter around `p`: must NOT reopen.
         let mut st = make_stuck();
-        assert_eq!(st.walk_passed(&grid, p, p + Vec3::new(0.20, 0.0, 0.0)), 0, "< 0.25 m jitter must not reopen");
+        assert_eq!(st.walk_passed(&grid, u32::MAX, p, p + Vec3::new(0.20, 0.0, 0.0)), 0, "< 0.25 m jitter must not reopen");
 
         // 3. Backward motion `q -> p`: must NOT reopen.
         let mut st = make_stuck();
-        assert_eq!(st.walk_passed(&grid, q + Vec3::new(0.5, 0.0, 0.0), p - Vec3::new(0.5, 0.0, 0.0)), 0, "backward motion must not reopen");
+        assert_eq!(st.walk_passed(&grid, u32::MAX, q + Vec3::new(0.5, 0.0, 0.0), p - Vec3::new(0.5, 0.0, 0.0)), 0, "backward motion must not reopen");
 
         // 4. Normal 4.0 m 1-second crossing across the 0.5 m walk step: MUST reopen!
         let mut st = make_stuck();
         assert_eq!(
-            st.walk_passed(&grid, p - Vec3::new(1.0, 0.0, 0.0), p + Vec3::new(3.0, 0.0, 0.0)),
+            st.walk_passed(&grid, u32::MAX, p - Vec3::new(1.0, 0.0, 0.0), p + Vec3::new(3.0, 0.0, 0.0)),
             1,
             "4.0 m 1 s crossing must reopen"
         );
@@ -3625,7 +3637,15 @@ mod tests {
 
         // 5. Slow 0.5 m crossing ending right at `q`: MUST reopen!
         let mut st = make_stuck();
-        assert_eq!(st.walk_passed(&grid, p, q), 1, "slow p -> q crossing must reopen");
+        assert_eq!(st.walk_passed(&grid, u32::MAX, p, q), 1, "slow p -> q crossing must reopen");
+
+        // [held link] A match's dead walk shared at 5,000 ms: a way from a world before then does not reopen it; the time it was
+        // first shared stays when it is shared again.
+        let mut st = Stuck::default();
+        st.share_dead_walks(vec![(a, b)], 5_000);
+        st.share_dead_walks(vec![(a, b)], 6_000);
+        assert_eq!(st.walk_passed(&grid, 4_900, p, q), 0, "seen before it was shut");
+        assert_eq!(st.walk_passed(&grid, 5_000, p, q), 1, "seen since");
     }
 
     #[test]

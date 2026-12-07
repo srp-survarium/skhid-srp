@@ -2636,9 +2636,9 @@ impl Bots {
             // crossed: a walk the client makes, opened (`Stuck::walk_passed`; the match hears it made, `DeadLinks::made`).
             if !new_life
                 && let Some(world) = world.as_deref()
-                && let Some((_, from)) = before
+                && let Some((from_time, from)) = before
             {
-                let passed = bot.stuck.walk_passed(&world.grid, from, feet);
+                let passed = bot.stuck.walk_passed(&world.grid, from_time, from, feet);
                 if passed > 0 {
                     let text = format!(
                         "{}walk passed: the way from {} to {} crossed {passed} walk step(s) shut to it: opened",

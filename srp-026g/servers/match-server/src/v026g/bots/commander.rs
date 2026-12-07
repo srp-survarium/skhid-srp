@@ -2950,7 +2950,7 @@ pub(super) fn dead_links_poll(
     let mut invalidated = 0usize;
     for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
         bot.stuck.share_dead(dead_shut.clone());
-        bot.stuck.share_dead_walks(dead_walks.clone());
+        bot.stuck.share_dead_walks(dead_walks.clone(), now);
         bot.stuck.share_failing_landings(std::sync::Arc::clone(&dead_failing));
         if !newly_shut.is_empty()
             && invalidated < MAX_INVALIDATED_PER_TICK

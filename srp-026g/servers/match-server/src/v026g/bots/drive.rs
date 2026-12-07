@@ -1221,10 +1221,12 @@ mod held_tests {
         };
         let mut stuck = super::super::stuck::Stuck::default();
         stuck.held_walk(1_000, feet, &[(a, b)], Some(told));
-        assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
-        assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
+        assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
+        assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
         let (p, q) = (grid.position(a), grid.position(b));
-        assert_eq!(stuck.walk_passed(&grid, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 1, "across it");
+        // [held link] From a world before the shut (1,000 ms): the walk up to the hold, not a way past the shut step.
+        assert_eq!(stuck.walk_passed(&grid, 900, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 0, "seen before the shut");
+        assert_eq!(stuck.walk_passed(&grid, 1_000, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 1, "across it");
         assert!(stuck.shut_walks(1_500).is_none(), "its shut lifted");
         assert_eq!(stuck.tell_made_links().len(), 1);
     }
