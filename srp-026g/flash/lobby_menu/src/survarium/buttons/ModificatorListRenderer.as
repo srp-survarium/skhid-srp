@@ -23,6 +23,7 @@ package survarium.buttons
       private var labelWidth:Number;
       private var labelScaleX:Number;
       private var labelScaleY:Number;
+      private var labelX:Number;
       
       public function ModificatorListRenderer()
       {
@@ -97,6 +98,7 @@ package survarium.buttons
          labelWidth = textFieldLabel.width;
          labelScaleX = textFieldLabel.scaleX;
          labelScaleY = textFieldLabel.scaleY;
+         labelX = textFieldLabel.x;
          textFieldLabel.wordWrap = false;
          textFieldLabel.autoSize = TextFieldAutoSize.LEFT;
          if(this.lockIcon)
@@ -114,15 +116,19 @@ package survarium.buttons
             // A row can be reused for another bonus. Measure at its authored scale each time.
             textFieldLabel.scaleX = labelScaleX;
             textFieldLabel.text = _data.label;
+            // A heading among the lines (a set's name on a piece's card) starts where their icons do.
+            var room:Number = labelWidth + (_data.heading ? labelX - iconContainer.x : 0);
+            textFieldLabel.x = _data.heading ? iconContainer.x : labelX;
             // Standalone rows in the weight and speed tooltips size their panel to their text.
-            var fit:Number = owner == null ? 1 : Math.min(1,labelWidth / textFieldLabel.width);
+            var fit:Number = owner == null ? 1 : Math.min(1,room / textFieldLabel.width);
             textFieldLabel.scaleX = labelScaleX * fit;
             textFieldLabel.scaleY = labelScaleY * fit;
             content = _data.icon;
             // The reroll window's bonuses show their range on hover: `name` is the tip's text
             // (ModificationRolls.withRange: the reroll window, the craft window's new bonus).
             _tooltipRenderer = _data.rollRange ? SrvProfileTipRendererStyled : null;
-            this.iconContainer.transform.colorTransform = new ColorTransform();
+            // A line that does not count yet (a set's bonus short of a piece) has its icon dimmed.
+            this.iconContainer.transform.colorTransform = _data.dim ? new ColorTransform(1,1,1,0.35) : new ColorTransform();
          }
       }
    }

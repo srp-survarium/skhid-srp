@@ -30,7 +30,7 @@ package survarium.player
       }
       public function withItems(items:KitItems) : StaminaParts
       {
-         return new StaminaParts(_weight,_kit19,_skill67,items.stamina.concat());
+         return new StaminaParts(_weight,_kit19 - KitItems.fromBlock(items.stamina,false),_skill67 - KitItems.fromBlock(items.stamina,true),items.stamina.concat());
       }
       // As the speed's rows: the items (armour head to boots, the pockets), the skills, the weight.
       public function sources() : Array

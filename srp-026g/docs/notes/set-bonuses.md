@@ -85,9 +85,20 @@ and regeneration boxes, a match, a late join and a resync read the block.
 
 ## What it shows
 
-- **Lobby, an item's card**: under the item's own bonuses, "Set: Zubr UM-4 4/5" and the set's bonus
-  lines with their icons, grey until the set is whole; with Shift, the missing pieces.
-- **Lobby, the kit panel**: one line under the totals for a kit in a whole set, its name and
-  bonuses; the totals have the bonus (they read the kit's block).
+- **Lobby, an item's card** (`ArmourSet.cardRows`, `ItemInfoRenderer`): a piece of any set, under
+  the item's own lines, "Set: Zubr UM-4  4/5" and, for a set with a bonus, its lines with their
+  icons, grey with dimmed icons until the kit wears the whole set, then as an item's own lines (the
+  count green); with Shift, a "Missing: ..." row a piece the kit lacks. The count is of the kit the
+  item is worn in (the player's own, or another player's in his window), else of the player's kit
+  shown.
+- **Lobby, the kit panel**: one line under the weight row for a kit in a whole set, "Set: Zubr UM-4
+  (Weight limit +3 kg, Slow from bullets -10%)", a set of no bonus its name alone
+  (`WeightIndicator`). The row's numbers have the bonus: the exe gives the kit's own floats, where
+  the server put it. Their tooltips name the set as a source of its own, taken out of the float's
+  row, which is the skill's (`KitItems.fromBlock`: without it the set's +3 kg read as Athlete's).
+  Held Alt, a weapon's card counts it with the kit and the skills, as it reads the same floats.
+- The lobby's sets are tables of the game data the movie ships with (`ArmourSets`, `Sets`,
+  `SetBonusLines`: `armour_sets::lobby_armour_sets`, `srp-lobby-tables`, movie.json `derived`).
+  `scripts/set-bonuses/check.sh` (tools/check `set-bonuses`) is its Ruffle check.
 - **Site**: the same line on a player's Equipment tab; a Sets table in the wiki, made of the game
   data.
