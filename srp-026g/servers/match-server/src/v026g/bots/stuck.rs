@@ -461,8 +461,10 @@ pub const OWN_FAILS: u8 = 2;
 /// the count again ([`Stuck::shut_walk_on_give_up`]), so two give-ups minutes apart do not shut a step.
 pub const OWN_FAILS_KEPT_MS: u32 = 60_000;
 
-/// [held link] A give-up counts only with the body facing its leg's next point within 60 degrees ([`Stuck::shut_walk_on_give_up`]).
-pub const GIVE_UP_FACING_COS: f32 = 0.5;
+/// [held link] A give-up counts only with the body facing its leg's next point within 90 degrees, its keys pushing toward it
+/// ([`Stuck::shut_walk_on_give_up`]). Within 60 degrees left out the give-ups of a body pushing into the small world's doorway
+/// at 56-72 degrees off its next point, and the route took 177 s to go round instead of 125 s.
+pub const GIVE_UP_FACING_COS: f32 = 0.0;
 
 #[derive(Clone, Copy, Debug)]
 struct WalkShut {
