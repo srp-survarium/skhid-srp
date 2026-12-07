@@ -1278,6 +1278,9 @@ package survarium.player
          this._slotItemsBefore = this._slotItems;
          this._slotItems = {};
          super.fillProfileItems(data);
+         // The cells drawn now, in the call that told the exe's character: a new data provider is
+         // drawn at the movie's next frame, a frame or two after the character changed.
+         (profileItems as UIComponent).validateNow();
          this._slotItemsBefore = {};
          var changed:Array = [];
          var newData:DataProvider = profileItems.dataProvider as DataProvider;
