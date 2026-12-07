@@ -784,11 +784,6 @@ pub const GEAR_BY_ACCOUNT: u32 = 0xFFFF_FF02;
 /// older list (a member came or went since) gets no answer (since
 /// 2026-10-20).
 pub const GEAR_IN_ROOM: u32 = 0xFFFF_FF04;
-/// The `player` of a `3D 00 <player> <loadout>` that asks for loadout 1 to 5 of the player whose
-/// kits the asker was last sent (by any of the asks above; not a results screen's row): the
-/// information window's loadout tabs (`player_gear.md`, "Loadouts"). Answered as they are, with
-/// that loadout's skills ([`player_skills`]) and `93`.
-pub const GEAR_LOADOUT: u32 = 0xFFFF_FF05;
 /// The first field of the row of [`replay_answer`].
 pub const REPLAY_ANSWER_VERSION: &str = "R1";
 
@@ -1069,54 +1064,30 @@ pub const PLAYER_SKILLS_PLACE: u32 = 2_097_600_000;
 /// The first field of [`player_skills`]'s header.
 pub const PLAYER_SKILLS_VERSION: &str = "G2";
 
-/// A loadout the information window offers (`player_gear.md`, "Loadouts"): its number (1 to 5),
-/// the build it carries (1 to 5) and the skill whose icon names that build (none: no ranks).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LoadoutTab {
-    pub loadout: u8,
-    pub build: u8,
-    pub icon: Option<u16>,
-}
-
 /// `91` sent right before each `93` of a player's kits: that player's skill
-/// ranks, for the Skills tab of the game's "Information about the player"
-/// window, and its loadouts, for its loadout tabs (`player_gear.md`). A `93`
-/// names nobody, so the movie gives these rows to the next `93` it takes.
-/// Header `G2;<n>;<shown>;<loadout>.<build>.<icon>,...` at
-/// [`PLAYER_SKILLS_PLACE`]: `n` the skills with points, `shown` the loadout
-/// the `93` shows (0 none: a results screen's row, its kits as the match left
-/// them), then each loadout of `tabs` (icon 0: none). Then rows
+/// ranks, the build they are (1 to 5) and the skill whose icon names it (none:
+/// no ranks), for the Skills tab of the game's "Information about the player"
+/// window (`player_gear.md`). A `93` names nobody, so the movie gives these
+/// rows to the next `93` it takes. Header `G2;<n>;<build>;<icon>` at
+/// [`PLAYER_SKILLS_PLACE`], `n` the skills with points, icon 0 none; then rows
 /// `<skill>.<points>,...` at the next places, as many to a row as a name
 /// holds, in `ranks`' order. A movie before it takes them as rows of the
 /// removed "matches now" window and draws nothing.
 pub fn player_skills(
     ranks: &[(u16, u8)],
-    shown: Option<u8>,
-    tabs: &[LoadoutTab],
+    build: u8,
+    icon: Option<u16>,
 ) -> Result<ServerMessage, WireError> {
     let taken: Vec<String> = ranks
         .iter()
         .filter(|&&(_, points)| points > 0)
         .map(|&(skill, points)| format!("{skill}.{points}"))
         .collect();
-    let tabs: Vec<String> = tabs
-        .iter()
-        .map(|tab| format!("{}.{}.{}", tab.loadout, tab.build, tab.icon.unwrap_or(0)))
-        .collect();
-    let header = format!(
-        "{PLAYER_SKILLS_VERSION};{};{};{}",
+    let mut names = vec![format!(
+        "{PLAYER_SKILLS_VERSION};{};{build};{}",
         taken.len(),
-        shown.unwrap_or(0),
-        tabs.join(",")
-    );
-    if header.len() > limits::NAME {
-        return Err(WireError::TooMany {
-            what: "bytes in the player skills header",
-            count: header.len(),
-            most: limits::NAME,
-        });
-    }
-    let mut names = vec![header];
+        icon.unwrap_or(0)
+    )];
     let mut row = String::new();
     for entry in taken {
         if !row.is_empty() && row.len() + 1 + entry.len() > limits::NAME {

@@ -143,7 +143,6 @@ package
    import survarium.messages.MessageBase;
    import survarium.messages.MessageCraftItem;
    import survarium.messages.MessageCreateChar;
-   import survarium.messages.MessagePlayerInfo;
    import survarium.messages.MessageExit;
    import survarium.messages.MessageNoClose;
    import survarium.messages.MessageQuestInfo;
@@ -202,10 +201,6 @@ package
 
       public static const PLAYER_INFO_BY_ROOM_PLACE:uint = 0xFFFFFF04;
 
-      // A loadout (1 to 5) of the player whose kits we were sent last (lobby::GEAR_LOADOUT): the
-      // information window's loadout tabs; the answer goes to that window (MessagePlayerInfo.showLoadout).
-      public static const PLAYER_INFO_LOADOUT:uint = 0xFFFFFF05;
-
       // The server answers at once or never (no such place or member): an
       // ask with no answer by then is taken as unanswered.
       private static const PLAYER_INFO_WAIT_MS:int = 3000;
@@ -224,9 +219,6 @@ package
       private static var _playerInfoName:String;
 
       private static var _playerInfoAt:int;
-
-      // The ask in flight's `how`: a loadout's answer updates the open window, any other opens one.
-      private static var _playerInfoHow:uint;
 
       // The newest ask made while one was in flight, as [nickname, player,
       // how]: sent when that one is answered (its answer, now stale, is
@@ -1155,11 +1147,6 @@ package
          Message.registerMessage("upgrade_item",SrvMessageRerollItemSkinned);
          Message.registerMessage("daily_reward",SrvMessageDailyReward);
          Message.registerMessage("player_info",SrvMessagePlayerProfile);
-         // its loadout tabs ask as the windows that open it do
-         MessagePlayerInfo.askLoadout = function(nickname:String, loadout:int):void
-         {
-            askPlayerInfo(nickname,uint(loadout),PLAYER_INFO_LOADOUT);
-         };
          this._layers.addChild(this._front_container);
          this._layers.addChild(this._top_container);
          this._layers.addChild(this._top2_container);
@@ -3511,7 +3498,7 @@ package
       
       public function fill_victory_screen_player(value:Object) : void
       {
-         // the skills and loadouts srp sent right before this answer: its player's (null: none)
+         // the skills srp sent right before this answer: its player's (null: none)
          var skills:Object = PlayerSkills.claim();
          if(this.takePlayerInfo(value,skills))
          {
@@ -5211,7 +5198,6 @@ package
          _playerInfoNext = null;
          _playerInfoName = nickname;
          _playerInfoAt = getTimer();
-         _playerInfoHow = how;
          try
          {
             ExternalInterface.call("victory_screen_request_player_data",how,player);
@@ -5274,16 +5260,6 @@ package
             value.name = "";
             value.level = 1;
             value = [value];
-         }
-         if(_playerInfoHow == PLAYER_INFO_LOADOUT)
-         {
-            // A loadout tab's answer: for the window it was asked from, if still open.
-            var open:MessagePlayerInfo = MessagePlayerInfo.open;
-            if(open != null && open.stage != null && open.nickname == nickname)
-            {
-               open.showLoadout(value as Array,skills);
-            }
-            return true;
          }
          try
          {

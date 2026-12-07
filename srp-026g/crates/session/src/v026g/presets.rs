@@ -389,46 +389,6 @@ pub fn uses(account: &Account) -> Vec<(u32, u8)> {
     uses.into_iter().collect()
 }
 
-/// A loadout as another player sees it (`player_gear.md`, "Loadouts"): its number, the build
-/// it carries and the skill whose icon names that build ([`super::skill_builds::SkillBuilds::shown_icon`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LoadoutTab {
-    pub number: u8,
-    pub build: BuildId,
-    pub icon: Option<u16>,
-}
-
-/// The loadouts another player may look at: the active one, and each other one that holds
-/// something; loadout 1 first.
-pub fn tabs(account: &Account) -> Vec<LoadoutTab> {
-    (1..=PRESETS as u8)
-        .filter(|&number| {
-            number == account.active_preset
-                || account.presets[usize::from(number - 1)].is_some()
-        })
-        .map(|number| {
-            let build = account.skill_builds.pick(number);
-            LoadoutTab {
-                number,
-                build,
-                icon: account.skill_builds.shown_icon(build, SkillsTree::shared()),
-            }
-        })
-        .collect()
-}
-
-/// The account as it would be with loadout `number` active, to show another player (its three
-/// kits and its build in effect; nothing kept): the active one, the account as it is; another
-/// one put on a copy ([`choose`]). None: no such loadout, or one of [`tabs`] not.
-pub fn shown(account: &Account, number: u8, now: u64) -> Option<Account> {
-    if !tabs(account).iter().any(|tab| tab.number == number) {
-        return None;
-    }
-    let mut copy = account.clone();
-    choose(&mut copy, number, now).ok()?;
-    Some(copy)
-}
-
 /// Every preset's [`level`], preset 1 first.
 pub fn levels(account: &Account, now: u64) -> [Option<u8>; PRESETS] {
     std::array::from_fn(|index| level(account, index as u8 + 1, now))

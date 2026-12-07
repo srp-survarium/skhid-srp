@@ -117,9 +117,6 @@ pub(super) struct Player<'a> {
     /// its place, which resolves to what the page (or a cached tab of it)
     /// showed there (`gear`). The last `gear::PAGES_KEPT` only.
     pub ranked_shown: Vec<(u32, Vec<u32>)>,
-    /// The account whose kits it was last sent outside a results screen (`gear`): the one a
-    /// loadout tab of its information window asks for (`lobby::GEAR_LOADOUT`).
-    pub gear_shown: Option<u32>,
     /// The online counts the client was last sent, and when (`None`: only
     /// with the sign-in's pushes).
     pub online_sent: (u32, u32, u32),
@@ -707,7 +704,6 @@ impl<'a> Core<'a> {
             item_rolls: None,
             ranked_sent: ranking.len() as u32,
             ranked_shown: Vec::new(),
-            gear_shown: None,
             online_sent: online,
             online_at: None,
             friends_sent: Vec::new(),

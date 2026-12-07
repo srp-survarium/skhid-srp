@@ -37,7 +37,7 @@ for size in 1920x1080 2560x1440; do
     log=PlayerSkillsHarness-$size.log
     harness_display "$size" imagemagick
     harness_run "$log" -p low --width "${size%x*}" --height "${size#*x}" PlayerSkillsHarness.swf
-    for shot in info skills tab loadouts; do
+    for shot in info skills tab; do
         wait_for "$log" "PSKILLS shot $shot" 900 || break
         sleep 1
         DISPLAY=$display import -window root "$work/$shot-$size.png" 2>/dev/null || true

@@ -18,11 +18,9 @@ package {
  //   skill change nothing and call nothing (HarnessExternal records the exe's calls);
  // - its own close and the button again;
  // - every language's "Points spent" and "Skills" inside their places;
- // - the builds' row read only: the viewed loadout's build alone, nothing taking the mouse, no picker,
- //   no build chosen, no request (SkillBuilds.ask / askIcon recorded), the own window's SkillBuilds
- //   listener left as it was (the window once took it and a list drew the viewer's build in it);
- // - the loadout tabs: one a loadout, the shown one selected, a click asks for that loadout
- //   (MessagePlayerInfo.askLoadout recorded), its answer (showLoadout) puts its kits and its build in.
+ // - the builds' row read only: the viewed build alone with its icon, nothing taking the mouse, no
+ //   picker, no build chosen, no request (SkillBuilds.ask / askIcon recorded), the own window's
+ //   SkillBuilds listener left in its place (the window once took it and drew the viewer's builds).
  // Traces PSKILLS lines, `PSKILLS shot <name>` when a capture is due, `PSKILLS RESULT pass|fail: ...`.
  public class PlayerSkillsHarness extends Sprite {
   private static const LANGUAGES:Array=["english","ukrainian","russian","german","polish","serbian","czech","hungarian","finnish","belarusian","croatian","portuguese"];
@@ -33,8 +31,8 @@ package {
   private var stage_:String="";
   private var step:int=0, wait:int=0;
   private var host:Sprite=new Sprite();
-  private var Message:Object, Skills:Object, Window:Object, External:Object, Ex:Class, ButtonEvent:Class, Builds:Object, Info:Object;
-  private var asks:Array=[], loadoutAsks:Array=[], ownChanged:Function;
+  private var Message:Object, Skills:Object, Window:Object, External:Object, Ex:Class, ButtonEvent:Class, Builds:Object;
+  private var asks:Array=[], ownChanged:Function;
   private var info:Object, viewer:Object;
   private var props:Array;
   // The player's ranks: three branches with points, 52 spent.
@@ -93,7 +91,7 @@ package {
    var entries:Array=[];
    for(var id:String in RANKS) entries.push(id+"."+RANKS[id]);
    entries.sort();
-   return rows(["G2;"+entries.length+";2;1.1.101,2.3.0",entries.slice(0,8).join(","),entries.slice(8).join(",")]);
+   return rows(["G2;"+entries.length+";3;0",entries.slice(0,8).join(","),entries.slice(8).join(",")]);
   }
   private function spent():int {var n:int=0;for each(var v:int in RANKS) n+=v;return n;}
   private function kits():Array {
@@ -122,10 +120,8 @@ package {
     Skills=domain.getDefinition("survarium.char.PlayerSkills");
     Window=domain.getDefinition("survarium.char.CharWindow");
     Builds=domain.getDefinition("survarium.char.SkillBuilds");
-    Info=domain.getDefinition("survarium.messages.MessagePlayerInfo");
     Builds.ask=function(build:int):void{asks.push("build "+build);};
     Builds.askIcon=function(build:int,skill:int):void{asks.push("icon "+build+" "+skill);};
-    Info.askLoadout=function(nickname:String,loadout:int):void{loadoutAsks.push(nickname+" "+loadout);};
     Ex=C("scaleform.gfx.MouseEventEx");
     ButtonEvent=C("scaleform.clik.events.ButtonEvent");
     Message=domain.getDefinition("survarium.controls.Message");
@@ -152,12 +148,7 @@ package {
      case 8: say("shot tab");wait=90;break;
      case 9: closing();break;
      case 10: buildsReadOnly();break;
-     case 11: loadouts();wait=40;break;
-     case 12: loadoutShown();break;
-     case 13: say("shot loadouts");wait=90;break;
-     case 14: loadoutAnswer();wait=20;break;
-     case 15: loadoutAnswered();break;
-     case 16: if(languages()) step--;wait=2;break;
+     case 11: if(languages()) step--;wait=2;break;
      default: finish(failures.length ? "fail: "+failures.join("; ") : "pass");
     }
    } catch(err:Error) {finish("at "+stage_+": "+err+" "+err.getStackTrace());}
@@ -174,22 +165,19 @@ package {
   private function rowsAndTree():void {
    stage_="rows";
    check(!Skills.take([{place:2090000000,nickname:"G1;0",rating:0,change:0}]),"another range passes by");
-   check(Skills.take(rows(["G2;2;0;","101.5"])) && Skills.claim()==null,"a count the rows do not have: nothing");
-   check(Skills.take(rows(["G2;1;0;","101.x"])) && Skills.claim()==null,"a bad entry: nothing");
-   check(Skills.take(rows(["G2;2;0;","101.5,101.4"])) && Skills.claim()==null,"a skill twice: nothing");
-   check(Skills.take(rows(["G2;1;0;","101.0"])) && Skills.claim()==null,"no points: nothing");
+   check(Skills.take(rows(["G2;2;1;0","101.5"])) && Skills.claim()==null,"a count the rows do not have: nothing");
+   check(Skills.take(rows(["G2;1;1;0","101.x"])) && Skills.claim()==null,"a bad entry: nothing");
+   check(Skills.take(rows(["G2;2;1;0","101.5,101.4"])) && Skills.claim()==null,"a skill twice: nothing");
+   check(Skills.take(rows(["G2;1;1;0","101.0"])) && Skills.claim()==null,"no points: nothing");
    check(Skills.take(rows(["G1;0"])) && Skills.claim()==null,"another version: nothing");
-   check(Skills.take(rows(["G2;0;3;1.1.0,2.2.0"])) && Skills.claim()==null,"a loadout shown not listed: nothing");
-   check(Skills.take(rows(["G2;0;1;1.1.0,1.2.0"])) && Skills.claim()==null,"a loadout twice: nothing");
-   check(Skills.take(rows(["G2;0;1;1.6.0"])) && Skills.claim()==null,"a build out of range: nothing");
-   check(Skills.take(rows(["G2;0;0;1.1.0"])) && Skills.claim()==null,"loadouts with none shown: nothing");
-   var empty:Object=Skills.take(rows(["G2;0;0;"])) ? Skills.claim() : null;
-   check(empty!=null && empty.ranks.length==0 && empty.shown==0 && empty.loadouts.length==0,"no ranks: an empty list, no loadouts");
+   check(Skills.take(rows(["G2;0;6;0"])) && Skills.claim()==null,"a build out of 1 to 5: nothing");
+   check(Skills.take(rows(["G2;0;1"])) && Skills.claim()==null,"no icon field: nothing");
+   var empty:Object=Skills.take(rows(["G2;0;2;0"])) ? Skills.claim() : null;
+   check(empty!=null && empty.ranks.length==0 && empty.build==2 && empty.icon==0,"no ranks: an empty list");
    check(Skills.claim()==null,"once");
    check(Skills.take(ranksRows()),"the ranks' rows are taken");
    _claimed=Skills.claim();
-   check(_claimed!=null && _claimed.ranks.length==15,"the ranks: "+(_claimed?_claimed.ranks.length:"none"));
-   check(_claimed!=null && _claimed.shown==2 && _claimed.loadouts.length==2 && _claimed.loadouts[0].icon==101 && _claimed.loadouts[1].build==3,"the loadouts");
+   check(_claimed!=null && _claimed.ranks.length==15 && _claimed.build==3,"the ranks: "+(_claimed?_claimed.ranks.length:"none"));
    check(Skills.claim()==null,"given to one `93`");
    stage_="tree";
    check(Window.othersWindow(_claimed.ranks)==null,"no window before the exe gave the tree");
@@ -215,6 +203,7 @@ package {
    check(button!=null && button.y==info.btnAccept.y && button.x+button.width<=info.btnAccept.x,"left of Close, on its row");
    check(getQualifiedClassName(button)==getQualifiedClassName(info.btnAccept),"Close's kind: "+getQualifiedClassName(button));
    viewer=info.skillsWindow;
+   check(viewer!=null && viewer.buildBar!=null && viewer.buildBar.getChildByName("build3")!=null,"its builds' row shows build 3");
    check(viewer!=null && viewer.parent==null,"its skills window, not shown yet");
    say("info window "+int(info.getRect(stage).width)+" x "+int(info.getRect(stage).height));
   }
@@ -315,7 +304,7 @@ package {
    lang++;
    return true;
   }
-  // The read-only window's builds' row: the viewed loadout's build (3) alone, at its place.
+  // The read-only window's builds' row: the viewed build (3) alone, at its place, with its icon.
   private function buildsReadOnly():void {
    stage_="builds read only";
    // a listener of the harness's own in the own window's place (Ruffle may init the own window again
@@ -335,6 +324,8 @@ package {
     ev=new Ex(MouseEvent.CLICK);ev.buttonIdx=1;c.dispatchEvent(ev);
    }
    check(tabs==1,"one tab: "+tabs);
+   var face:Object=bar.getChildByName("buildFace");
+   check(face!=null && face.numChildren==2,"its icon and number");
    w.openPicker(0);w.openPicker(2);
    check(w.pickerView==null,"no picker");
    w.chooseBuild(1);w.chooseBuild(4);
@@ -345,51 +336,7 @@ package {
    var s:Object={};
    for(i=0;i<w.numChildren;i++) {var k:Object=w.getChildAt(i);if(k is DisplayObjectContainer) for(var j:int=0;j<k.numChildren;j++) {var r:Object=k.getChildAt(j);if(r is C("SrvSkillRendererCh") && r.data) s[r.data.id]=r.data.newValue;}}
    check(s[101]==5,"the viewed ranks stay after a list: 101 has "+s[101]);
-   var noBuild:Object=Window.othersWindow(_claimed.ranks);
-   check(noBuild.buildBar.numChildren==0,"no build known (a results screen's row): an empty row");
-  }
-  private var loadoutInfo:Object;
-  private function loadouts():void {
-   stage_="loadouts";
-   loadoutInfo=show(_claimed);
-  }
-  private function loadoutBar():Object {return loadoutInfo.getChildByName("loadoutBar");}
-  private function loadoutShown():void {
-   stage_="loadouts";
-   var bar:Object=loadoutBar();
-   check(bar!=null && bar.numChildren==4,"two tabs with their faces: "+(bar?bar.numChildren:"none"));
-   var one:Object=bar.getChildByName("loadout1"), two:Object=bar.getChildByName("loadout2");
-   check(one!=null && two!=null && !one.selected && two.selected,"loadout 2 shown, selected");
-   check(one!=null && two!=null && two.x-one.x==one.width,"loadout n at place n");
-   var b:Rectangle=bar.getRect(stage), all:Rectangle=loadoutInfo.getRect(stage);
-   check(b.top>=0 && all.bottom<=stage.stageHeight,"the tabs on the screen");
-   say("loadouts "+int(b.x)+","+int(b.y)+" "+int(b.width)+" x "+int(b.height));
-   check(loadoutInfo.skillsWindow.buildBar.getChildByName("build3")!=null,"the skills window shows loadout 2's build 3");
-  }
-  private function loadoutAnswer():void {
-   stage_="loadout answer";
-   loadoutInfo.getChildByName("btnSkills").dispatchEvent(new ButtonEvent(ButtonEvent.CLICK));
-   loadoutBar().getChildByName("loadout2").dispatchEvent(new MouseEvent(MouseEvent.CLICK));
-   check(loadoutAsks.length==0,"the shown one asks nothing");
-   loadoutBar().getChildByName("loadout1").dispatchEvent(new MouseEvent(MouseEvent.CLICK));
-   check(loadoutAsks.join(";")=="Sheep 1","asked for loadout 1: "+loadoutAsks.join(";"));
-   check(asks.length==0,"no build request: "+asks.join(", "));
-   var other:Array=kits();
-   for each(var k:Object in other) k.name="Other "+k.name;
-   check(Skills.take(rows(["G2;2;1;1.1.101,2.3.0","101.5,102.1"])),"loadout 1's rows");
-   loadoutInfo.showLoadout(other,Skills.claim());
-  }
-  private function loadoutAnswered():void {
-   stage_="loadout answered";
-   var bar:Object=loadoutBar();
-   check(bar.getChildByName("loadout1").selected && !bar.getChildByName("loadout2").selected,"loadout 1 selected");
-   check(loadoutInfo.profileSelector.getSelectedProfileData().name=="Other Kit 1","its kits: "+loadoutInfo.profileSelector.getSelectedProfileData().name);
-   var w:Object=loadoutInfo.skillsWindow;
-   check(w!=null && w.parent==loadoutInfo,"its skills window, still shown");
-   check(w!=null && w.buildBar.getChildByName("build1")!=null,"with loadout 1's build 1");
-   check(w!=null && w.point_available_value.text=="6","its points: "+(w?w.point_available_value.text:""));
-   check(asks.length==0,"no build request: "+asks.join(", "));
-   Message.close(loadoutInfo.getMessageId(),true);
+   check(asks.length==0,"no request at all: "+asks.join(", "));
   }
   private function finish(result:String):void {
    removeEventListener(Event.ENTER_FRAME,tick);

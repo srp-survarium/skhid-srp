@@ -3,9 +3,7 @@
 
 use session::v026g::wire;
 use survarium::v026g::lobby::client_model::Client;
-use session::v026g::presets;
-use survarium::v026g::lobby::{GEAR_BY_PLACE, GEAR_LOADOUT, PLAYER_SKILLS_PLACE};
-use survarium::v026g::skills::BuildId;
+use survarium::v026g::lobby::{GEAR_BY_PLACE, PLAYER_SKILLS_PLACE};
 
 use super::*;
 
@@ -201,7 +199,13 @@ fn a_players_skills_come_right_before_its_kits() {
     };
     assert!(matches!(&own_window, Decoded::Skills { skills, .. } if *skills == own), "{own_window:?}");
     assert_eq!(own.len(), 3);
-    assert_eq!(skills_before_gear(&world.take(alice)), Some((own, true)));
+    let decoded = world.take(alice);
+    // Build 1, named by its most-ranked skill (101 and 102 alike: the lower id).
+    assert!(
+        decoded.iter().any(|message| matches!(message, Decoded::EloList(rows) if rows[0].0 == "G2;3;1;101")),
+        "{decoded:?}"
+    );
+    assert_eq!(skills_before_gear(&decoded), Some((own, true)));
     // Taken back since: the next ask shows it.
     {
         let account = world.accounts.get(900_000).unwrap();
@@ -215,65 +219,5 @@ fn a_players_skills_come_right_before_its_kits() {
     // No such place: neither.
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 3));
     assert!(world.take(alice).is_empty());
-    world.assert_clean();
-}
-
-/// The header of the `91` of `lobby::player_skills` among `decoded`.
-fn skills_header(decoded: &[Decoded]) -> Option<String> {
-    decoded.iter().find_map(|message| match message {
-        Decoded::EloList(rows) if rows.first().is_some_and(|row| row.1 == PLAYER_SKILLS_PLACE) => {
-            Some(rows[0].0.clone())
-        }
-        _ => None,
-    })
-}
-
-/// Another player's loadouts (the owner, 2026-12-07: "I don't see different equipments only
-/// kits"): the header names the loadout shown and every loadout offered with its build and icon;
-/// a loadout tab asks for one of the player last shown, answered with its own build's ranks and
-/// its kits, the account itself unchanged; nothing for a loadout not offered, or before any.
-#[test]
-fn a_loadout_tab_shows_that_loadouts_kits_and_build() {
-    let mut world = World::new();
-    ranked_accounts(&world, 1);
-    {
-        let account = world.accounts.get(900_000).unwrap();
-        let mut account = account.locked();
-        account.add_experience(500_000);
-        rules::set_skills(&mut account, &[(101, 5)]).unwrap();
-        presets::choose(&mut account, 2, 0).unwrap();
-        assert!(presets::choose_skill_build(&mut account, BuildId::ALL[1]));
-        rules::set_skills(&mut account, &[(201, 3)]).unwrap();
-    }
-    let alice = world.connect("Alice");
-    world.take(alice);
-    world.ask(alice, request::player_details(GEAR_LOADOUT, 1));
-    assert!(world.take(alice).is_empty(), "no player shown yet");
-    world.ask(alice, request::ranking(0, 10));
-    world.take(alice);
-    world.ask(alice, request::player_details(GEAR_BY_PLACE, 1));
-    let active = world.take(alice);
-    assert_eq!(skills_header(&active).as_deref(), Some("G2;1;2;1.1.101,2.2.201"));
-    assert_eq!(skills_before_gear(&active), Some((vec![(201, 3)], true)));
-    world.ask(alice, request::player_details(GEAR_LOADOUT, 1));
-    let first = world.take(alice);
-    assert_eq!(skills_header(&first).as_deref(), Some("G2;1;1;1.1.101,2.2.201"));
-    assert_eq!(skills_before_gear(&first), Some((vec![(101, 5)], true)));
-    let kits = |decoded: &[Decoded]| {
-        decoded.iter().find_map(|message| match message {
-            Decoded::PlayerDetails { player, .. } => Some(player.kits.clone()),
-            _ => None,
-        })
-    };
-    assert_ne!(kits(&first), kits(&active), "loadout 1 keeps the starting kits, loadout 2 none");
-    {
-        let account = world.accounts.get(900_000).unwrap();
-        let account = account.locked();
-        assert_eq!(account.active_preset, 2);
-        assert_eq!(account.skills(), [(201, 3)]);
-    }
-    world.ask(alice, request::player_details(GEAR_LOADOUT, 3));
-    world.ask(alice, request::player_details(GEAR_LOADOUT, 0));
-    assert!(world.take(alice).is_empty(), "loadouts not offered");
     world.assert_clean();
 }

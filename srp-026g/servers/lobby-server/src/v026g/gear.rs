@@ -8,8 +8,9 @@
 //! are answered alike. Spec: `docs/notes/player_gear.md`.
 
 use session::LockExt;
-use session::v026g::{presets, quests, wire};
+use session::v026g::wire;
 use survarium::v026g::lobby;
+use survarium::v026g::skills::SkillsTree;
 
 use super::core::{Core, Who};
 
@@ -61,31 +62,10 @@ impl Core<'_> {
         }
     }
 
-    /// `93` with the kits of that account as it is now, after its skills and loadouts
-    /// (`lobby::player_skills`); nothing for an account there is not (the client has no "nothing
-    /// to show" answer: no window opens). The account is the one the asker's loadout
-    /// tabs ask for from now on ([`Self::loadout_gear`]).
+    /// `93` with the kits of that account as it is now, after its skills
+    /// ([`Self::send_skills_of`]); nothing for an account there is not (the
+    /// client has no "nothing to show" answer: no window opens).
     pub(super) fn send_gear(&mut self, who: &Who, account_id: u32, id: u32) {
-        if let Some(player) = self.player_mut(who.addr) {
-            player.gear_shown = Some(account_id);
-        }
-        self.send_loadout(who, account_id, None, id);
-    }
-
-    /// `3D 00 <GEAR_LOADOUT> <loadout>`: that loadout of the player whose kits the asker was last
-    /// sent ([`Self::send_gear`]), as its information window shows a loadout. Nothing for none
-    /// sent, or a loadout it does not offer (`presets::tabs`).
-    pub(super) fn loadout_gear(&mut self, who: &Who, loadout: u32) {
-        let shown = self.player(who.addr).and_then(|player| player.gear_shown);
-        match (shown, u8::try_from(loadout)) {
-            (Some(account_id), Ok(loadout)) => self.send_loadout(who, account_id, Some(loadout), 0),
-            _ => log::info!("{} asked for loadout {loadout} of no player shown", who.name),
-        }
-    }
-
-    /// The window's messages for loadout `loadout` (none: the active one) of that account: its
-    /// skills and the loadouts with the one shown, then its `93`.
-    fn send_loadout(&mut self, who: &Who, account_id: u32, loadout: Option<u8>, id: u32) {
         let Some(account) = self.accounts.get(account_id) else {
             log::info!(
                 "{} asked for the kits of account {account_id}: no such account",
@@ -93,43 +73,26 @@ impl Core<'_> {
             );
             return;
         };
-        let messages = {
-            let account = account.locked();
-            let number = loadout.unwrap_or(account.active_preset);
-            let tabs: Vec<lobby::LoadoutTab> = presets::tabs(&account)
-                .iter()
-                .map(|tab| lobby::LoadoutTab {
-                    loadout: tab.number,
-                    build: tab.build.number(),
-                    icon: tab.icon,
-                })
-                .collect();
-            presets::shown(&account, number, quests::now()).map(|shown| {
-                (
-                    lobby::player_skills(shown.skills(), Some(number), &tabs),
-                    wire::player_gear(&shown, id),
-                )
-            })
-        };
-        let Some((skills, gear)) = messages else {
-            log::info!(
-                "{} asked for loadout {loadout:?} of account {account_id}: not offered",
-                who.name
-            );
-            return;
-        };
-        self.send_made(who.addr, skills);
+        let gear = wire::player_gear(&account.locked(), id);
+        self.send_skills_of(who, account_id);
         self.send_made(who.addr, gear);
     }
 
-    /// The skill ranks of that account as it is now (`lobby::player_skills`), sent right before
-    /// a results screen row's `93` (its kits as the match left them, so no loadouts): the
-    /// window's Skills tab. Nothing for no such account (a bot): its window has no Skills tab.
+    /// The skill ranks of that account as it is now (`lobby::player_skills`),
+    /// sent right before a `93` of its kits: the window's Skills tab. The
+    /// build in effect, as its own skills window and the site's Skills tab
+    /// show it. Nothing for no such account (a bot of a results screen): its
+    /// window has no Skills tab.
     pub(super) fn send_skills_of(&mut self, who: &Who, account_id: u32) {
         let Some(account) = self.accounts.get(account_id) else {
             return;
         };
-        let skills = lobby::player_skills(account.locked().skills(), None, &[]);
+        let skills = {
+            let account = account.locked();
+            let build = account.active_build();
+            let icon = account.skill_builds.shown_icon(build, SkillsTree::shared());
+            lobby::player_skills(account.skills(), build.number(), icon)
+        };
         self.send_made(who.addr, skills);
     }
 }
