@@ -415,13 +415,19 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
         assert c.add_entry(result, edit['list'], match, match, edit['values']) is not None
         additions.append(edit)
     # Each lamp probe's stand-in: a copy of it STAND_IN_RISE higher (the client binds a probe by its
-    # place), drawing the lamp-free room's cubemap (`texture` and the project's own `textures` key).
+    # place), drawing the lamp-free room's cubemap (`texture` and the project's own `textures` key). A
+    # box's sides go out by its side width along its floor's axes: it is whole up to the probe's own
+    # sides, where its falloff and the next room's left the level's outdoor probe showing between them,
+    # which the lit lamp drowned (London (v0.32)'s white band between gerkin(4) and gerkin(2)).
     stand_ins = {}
     for own in probes.values():
         for probe, other in own:
             position = [probe['position'][0], f32(probe['position'][1] + STAND_IN_RISE), probe['position'][2]]
             values = {'name': probe['name'] + STAND_IN, 'full_name': probe['full_name'] + STAND_IN,
                       'position': position, 'texture': other['texture']}
+            if probe.get('geometry') == 1:
+                width, (x, y, z) = probe['probe_side_width'], probe['scale']
+                values['scale'] = [f32(x + width), y, f32(z + width)]
             values |= {f'textures/{key}': other['texture'] for key in probe.get('textures', {})}
             match = {'full_name': probe['full_name']}
             edit = {'files': path, 'list': 'client_objects', 'after': match, 'like': match, 'values': values}

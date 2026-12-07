@@ -454,8 +454,19 @@ list adds to the project (`add_entry` after the room's probe): a copy of it
 its radius, whose centre is within its height (its storey: `gerkin(39)`, a
 floor below, overlaps `gerkin(4)` most), the one covering most of it of
 those no brighter than it (breaking a lamp never lights a room), else the
-darkest. A probe in the boxes of two lamps (a room's or a building's), or
-with no lamp-free probe beside it, is left as it is.
+darkest. A box stand-in's sides are its side width (`probe_side_width`)
+farther out along its floor's axes than the probe's, so it is whole up to
+the probe's own sides. Between two room boxes' falloffs the level's outdoor
+probe showed through (0.26g draws the probes largest first, each over the
+rest by its smoothstep alpha): London (v0.32) day_4's white band on the
+corner and the floor between `gerkin(4)` and `gerkin(2)`, where the building
+probe `gerkin_cylinder` is only 0.56 (its 15 m side width) and `global all
+level` 0.12 to 0.20 of the light. The lit lamp drowns it; once the lamp is
+out it was the brightest thing in view (73 against 53 beside it; the
+stand-in grown, 53 against 52). The intact look is the donor's (0.32a4 at
+the owner's pose, lamp lit: alike). A probe in the boxes of two lamps (a
+room's or a building's), or with no lamp-free probe beside it, is left as
+it is.
 
 Until 2026-12-07 a broken lamp's probe stayed drawn with its multipliers
 times `keeps`, its lamp-free share, no darker than the probes beside it,

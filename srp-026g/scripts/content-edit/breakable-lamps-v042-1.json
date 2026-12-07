@@ -20,6 +20,11 @@
           -15.085000038146973
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
         "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178"
       }
     },
@@ -41,6 +46,11 @@
           -0.20900000631809235
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
         "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996"
       }
     },
@@ -62,6 +72,11 @@
           -37.018001556396484
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
         "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296"
       }
     },
@@ -83,6 +98,11 @@
           10.541000366210938
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
         "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895"
       }
     },
@@ -104,6 +124,11 @@
           -58.06100082397461
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247",
+        "scale": [
+          3.618000030517578,
+          2.0429999828338623,
+          6.709000110626221
+        ],
         "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247"
       }
     },
@@ -125,6 +150,11 @@
           -15.085000038146973
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
         "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178"
       }
     },
@@ -146,6 +176,11 @@
           -0.20900000631809235
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
         "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996"
       }
     },
@@ -167,6 +202,11 @@
           -37.018001556396484
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
         "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296"
       }
     },
@@ -188,6 +228,11 @@
           10.541000366210938
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
         "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895"
       }
     },
@@ -209,6 +254,11 @@
           -58.06100082397461
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247",
+        "scale": [
+          3.618000030517578,
+          2.0429999828338623,
+          6.709000110626221
+        ],
         "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247"
       }
     },
@@ -230,6 +280,11 @@
           -15.085000038146973
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
         "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178"
       }
     },
@@ -251,6 +306,11 @@
           -0.20900000631809235
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
         "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996"
       }
     },
@@ -272,6 +332,11 @@
           -37.018001556396484
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
         "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296"
       }
     },
@@ -293,6 +358,11 @@
           10.541000366210938
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
         "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895"
       }
     },
@@ -314,6 +384,11 @@
           -58.06100082397461
         ],
         "texture": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247",
+        "scale": [
+          3.618000030517578,
+          2.0429999828338623,
+          6.709000110626221
+        ],
         "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247"
       }
     },
@@ -335,6 +410,11 @@
           -15.085000038146973
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
         "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178"
       }
     },
@@ -356,6 +436,11 @@
           -0.20900000631809235
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
         "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984"
       }
     },
@@ -377,6 +462,11 @@
           -37.018001556396484
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
         "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801"
       }
     },
@@ -398,6 +488,11 @@
           10.541000366210938
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
         "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284"
       }
     },
@@ -419,6 +514,11 @@
           -58.06100082397461
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
         "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139"
       }
     },
@@ -440,6 +540,11 @@
           -15.085000038146973
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
         "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178"
       }
     },
@@ -461,6 +566,11 @@
           -0.20900000631809235
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
         "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984"
       }
     },
@@ -482,6 +592,11 @@
           -37.018001556396484
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
         "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801"
       }
     },
@@ -503,6 +618,11 @@
           10.541000366210938
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
         "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284"
       }
     },
@@ -524,6 +644,11 @@
           -58.06100082397461
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
         "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139"
       }
     },
@@ -545,6 +670,11 @@
           -15.085000038146973
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
         "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178"
       }
     },
@@ -566,6 +696,11 @@
           -0.20900000631809235
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
         "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984"
       }
     },
@@ -587,6 +722,11 @@
           -37.018001556396484
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
         "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801"
       }
     },
@@ -608,6 +748,11 @@
           10.541000366210938
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
         "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284"
       }
     },
@@ -629,6 +774,11 @@
           -58.06100082397461
         ],
         "texture": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
         "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139"
       }
     },
@@ -650,6 +800,11 @@
           -15.085000038146973
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178",
+        "scale": [
+          5.815000057220459,
+          2.4730000495910645,
+          4.988999843597412
+        ],
         "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178"
       }
     },
@@ -671,6 +826,11 @@
           -0.20900000631809235
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984",
+        "scale": [
+          4.114999771118164,
+          2.2109999656677246,
+          4.988999843597412
+        ],
         "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984"
       }
     },
@@ -692,6 +852,11 @@
           -37.018001556396484
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
         "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346"
       }
     },
@@ -713,6 +878,11 @@
           10.541000366210938
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
         "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451"
       }
     },
@@ -734,6 +904,11 @@
           -58.06100082397461
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
         "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139"
       }
     },
@@ -755,6 +930,11 @@
           -15.085000038146973
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178",
+        "scale": [
+          5.815000057220459,
+          2.4730000495910645,
+          4.988999843597412
+        ],
         "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178"
       }
     },
@@ -776,6 +956,11 @@
           -0.20900000631809235
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984",
+        "scale": [
+          4.114999771118164,
+          2.2109999656677246,
+          4.988999843597412
+        ],
         "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984"
       }
     },
@@ -797,6 +982,11 @@
           -37.018001556396484
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
         "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346"
       }
     },
@@ -818,6 +1008,11 @@
           10.541000366210938
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
         "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451"
       }
     },
@@ -839,6 +1034,11 @@
           -58.06100082397461
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
         "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139"
       }
     },
@@ -860,6 +1060,11 @@
           -15.085000038146973
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178",
+        "scale": [
+          5.815000057220459,
+          2.4730000495910645,
+          4.988999843597412
+        ],
         "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178"
       }
     },
@@ -881,6 +1086,11 @@
           -0.20900000631809235
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984",
+        "scale": [
+          4.114999771118164,
+          2.2109999656677246,
+          4.988999843597412
+        ],
         "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984"
       }
     },
@@ -902,6 +1112,11 @@
           -37.018001556396484
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
         "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346"
       }
     },
@@ -923,6 +1138,11 @@
           10.541000366210938
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
         "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451"
       }
     },
@@ -944,6 +1164,11 @@
           -58.06100082397461
         ],
         "texture": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
         "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139"
       }
     }
