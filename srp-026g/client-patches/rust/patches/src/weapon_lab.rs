@@ -1,5 +1,5 @@
 //! Patch 330: the weapon lab (docs/notes/weapon-lab.md). In a match whose options carry the lab's
-//! entry, `weapon-lab.txt` in the game's folder is a table of weapon values: a save of it goes to
+//! entry, `weapon-lab.txt` beside the game's exe is a table of weapon values: a save of it goes to
 //! the server, which numbers it and announces it to every game; the saver's place then plays the
 //! switch input, and every game's guns take the new version's values at that tick, in every
 //! replay of it. The version in force is a part of the world (after the respawn rule's bytes).
@@ -53,8 +53,8 @@ static UNANSWERED: GameCell<[Option<Serial>; ANSWERS]> = GameCell::new([None; AN
 /// The tables a joiner gets at once (the kept ones and the one under way), with room.
 const ANSWERS: usize = weapon_lab::KEPT + 4;
 
-const FILE: &[u8] = b"..\\..\\..\\weapon-lab.txt\0";
-const CURRENT: &[u8] = b"..\\..\\..\\weapon-lab.current.txt\0";
+const FILE: &[u8] = b"weapon-lab.txt\0";
+const CURRENT: &[u8] = b"weapon-lab.current.txt\0";
 /// The most bytes of the file read (the game data's template is about 120 KB).
 const FILE_ROOM: usize = 1024 * 1024;
 
@@ -66,7 +66,7 @@ fn on(thread: &Thread) -> bool {
     LAB.with(thread, |lab| matches!(lab, Lab::On(_)))
 }
 
-/// srp's block after the options names a lab match: tag 10, one byte 1.
+/// srp's block after the options names a lab match: tag 13, one byte 1.
 fn lab_in(mut rest: Reader<'_>) -> bool {
     if rest.array::<4>() != Some(*b"SRPX") {
         return false;
