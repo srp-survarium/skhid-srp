@@ -226,7 +226,10 @@ fn a_suit_that_fills_several_slots_is_one_piece() {
         members: pieces
             .iter()
             .enumerate()
-            .map(|(piece, &(dict_id, _))| (dict_id, (0, piece)))
+            .map(|(piece, &(dict_id, _))| {
+                let covers = if dict_id == suit { vec![3, 4] } else { Vec::new() };
+                (dict_id, Member { set: 0, piece, covers })
+            })
             .collect(),
     };
     // Slots 3 and 4 hold nothing: the suit covers them.
@@ -237,6 +240,43 @@ fn a_suit_that_fills_several_slots_is_one_piece() {
     assert_eq!(added(set)[breath], -0.1);
     assert!(sets.whole([helmet, suit, gloves]).is_none());
     assert!(sets.whole([suit]).is_none());
+}
+
+/// A piece's slot covered by a worn piece of its set counts as the piece worn: the Keeper's closed
+/// helmet, a form of its helmet, covers the mask's, so the Keeper is whole with the closed helmet
+/// and no mask, as with the open one and the mask (the owner, 2026-12-07). The ids are the live
+/// data's (the test data has no closed helmet).
+#[test]
+fn a_slot_a_worn_piece_covers_counts_as_its_piece_worn() {
+    let (open, closed, mask, vest, boots) = (202, 1820, 1210, 205, 210);
+    let pieces = [(open, 0), (mask, 1), (vest, 2), (boots, 6)];
+    let set = |dict_id: u16| pieces.iter().position(|&(id, _)| id == dict_id).unwrap();
+    let sets = ArmourSets {
+        sets: vec![ArmourSet {
+            key: "keeper".into(),
+            name_key: "st_srp_set_keeper".into(),
+            level: 14,
+            pieces: pieces
+                .iter()
+                .map(|&(dict_id, slot)| Piece { dict_id, slot })
+                .collect(),
+            bonus: None,
+        }],
+        members: [(open, set(open), vec![]), (closed, set(open), vec![1]), (mask, set(mask), vec![]), (vest, set(vest), vec![]), (boots, set(boots), vec![])]
+            .into_iter()
+            .map(|(dict_id, piece, covers)| (dict_id, Member { set: 0, piece, covers }))
+            .collect(),
+    };
+    let keeper = Some("keeper");
+    assert_eq!(sets.whole([open, mask, vest, boots]).map(ArmourSet::key), keeper);
+    assert_eq!(sets.whole([closed, vest, boots]).map(ArmourSet::key), keeper);
+    // The open helmet covers nothing: the mask is missing.
+    assert!(sets.whole([open, vest, boots]).is_none());
+    // The covered slot alone is no set: the other pieces are still needed.
+    assert!(sets.whole([closed, vest]).is_none());
+    assert!(sets.whole([closed]).is_none());
+    // A covering item of no set covers nothing of this one.
+    assert!(sets.whole([open, vest, boots, 1800]).is_none());
 }
 
 /// What cannot be a set is refused, naming the row.
@@ -366,16 +406,19 @@ fn equip_whole_set_puts_on_the_tables_pieces() {
     let [(name, text), ..] = lobby_armour_sets(game_data::shared()).unwrap();
     assert_eq!(name, "ArmourSets.tsv");
     let mut lines = text.lines();
-    assert_eq!(lines.next(), Some("dict_id\tset\tslot"));
+    assert_eq!(lines.next(), Some("dict_id\tset\tslot\tcovers"));
+    let mut covers: BTreeMap<u16, String> = BTreeMap::new();
     let rows: BTreeMap<u16, (String, u8)> = lines
         .map(|row| {
             let cells: Vec<&str> = row.split('\t').collect();
-            (
-                cells[0].parse().unwrap(),
-                (cells[1].to_owned(), cells[2].parse().unwrap()),
-            )
+            let dict_id = cells[0].parse().unwrap();
+            covers.insert(dict_id, cells[3].to_owned());
+            (dict_id, (cells[1].to_owned(), cells[2].parse().unwrap()))
         })
         .collect();
+    // The Zubr's helmet covers the mask's slot, its vest nothing.
+    assert_eq!(covers[&dict("ren_helmet_6")], "1");
+    assert_eq!(covers[&dict("ren_torso_6")], "");
     let slots_of = |set: &str| -> Vec<u8> {
         let mut slots: Vec<u8> = rows
             .values()
@@ -581,9 +624,24 @@ fn on_the_live_data_the_repositorys_table_is_its_sets() {
         );
     }
     // The Heavy armour is whole with its armored mask, in the mask's slot.
-    let mask = dictionary.item_named("eq046_bm_mask_10").unwrap().dict_id;
-    let (set, piece) = sets.piece(mask).unwrap();
+    let id = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+    let (set, piece) = sets.piece(id("eq046_bm_mask_10")).unwrap();
     assert_eq!((set.key(), piece.slot, set.pieces().len()), ("heavy_armour", 1, 7));
+    // The Keeper: whole with its mask under the open helmet, and with the closed helmet, a form
+    // of it that covers the mask's slot, without one.
+    let keeper = sets.sets().iter().find(|set| set.key() == "keeper").unwrap();
+    let mask = id("edge_mask_5");
+    assert!(keeper.pieces().iter().any(|piece| piece.dict_id == mask));
+    let others = || {
+        keeper
+            .pieces()
+            .iter()
+            .map(|piece| piece.dict_id)
+            .filter(move |&dict_id| dict_id != mask && dict_id != id("edge_helmet_5"))
+    };
+    let closed = others().chain([id("edge_helmet_5_closed")]);
+    assert_eq!(sets.whole(closed).map(ArmourSet::key), Some("keeper"));
+    assert!(sets.whole(others().chain([id("edge_helmet_5")])).is_none());
 }
 
 /// The test data's modifications and srp's own of `rows` (`(id, key, value)`, plain adds as

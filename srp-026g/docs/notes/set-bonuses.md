@@ -65,25 +65,68 @@ kind.
 
 ## The mask
 
-The owner, 2026-12-07 (a player's report): "the armored mask should be part of the set": the Heavy
-armour's `eq046_bm_mask_10` (Armored mask, level 15, Black Market) is its seventh piece, and the
-set is whole only with it. The mask had been left out since "Equip whole set" (#3305): the owner's
-ask named helmet, body, legs, arms and boots, so the mask and the back stayed alone; the back
-joined for the Pilgrim's container (#3324), the mask stayed out as "the player's own pick beside
-any set", and the table (#3397) kept that rule. Nothing of the game stood in the way: the mask is an
-armour slot as the others (slot 1, `ProfileSlot.MASK`), "Equip whole set" puts on what the table
-lists in slots 0 to 6 in one `46 00`, and the server, the site's doll and the lobby's mark count
-every worn item.
+The owner, 2026-12-07 (a player's report): "the armored mask should be part of the set", then "let's
+make it proper": every set whose art has a mask lists it, and the set is whole only with it (or with
+a worn piece of the set that covers the mask's slot, below). The mask had been left out since
+"Equip whole set" (#3305): the owner's ask named helmet, body, legs, arms and boots, so the mask and
+the back stayed alone; the back joined for the Pilgrim's container (#3324), the mask stayed out as
+"the player's own pick beside any set", and the table (#3397) kept that rule. Nothing of the game
+stood in the way: the mask is an armour slot as the others (slot 1, `ProfileSlot.MASK`).
 
-A kit that wears the six other pieces and no armored mask loses the bonus with the release that
-ships this: its pockets come down to one unit less depth at load (`repair`, as for a piece taken
-off), the units stay owned.
+**Which mask.** 0.26g's data names no sets (no set or bundle groups armour), so a set's mask is the
+one made with its pieces: the mask's model (`data/base_model` of its config, the live data of rev 88)
+is of the same art as the set's (Survarium's models are named by outfit), at the set's item level;
+the equipment-046 pack's own table (`scripts/equipment-046/items.tsv`, `role`) names the set of its
+four. Names were not used (the "Corsair" mask is the Bandit's art).
 
-A closed helmet covers the mask's slot (its `additional_model_slots`: the Zubr UM-4's, the
-Pilgrim's, the Molot UM-2's, the Marauder's, the exoskeletons', the Keeper's closed form), so
-its set can have no mask: srp refuses the table ("dresses slot 1, as ... does"). The Heavy armoured
-helmet covers nothing. The Keeper's closed helmet is a form of its helmet: a Keeper set with its
-mask could never be whole in the closed form.
+| Set (level) | Mask | Its model, beside the set's |
+|---|---|---|
+| Chemical protection (3) | Amber respirator `scav_resp_1` | `scavengers_02_mask`; the set's `scavengers_02_*` |
+| Hunter (6) | Malachite respirator `edge_resp_1` | `edge_hunter_01_mask`; `edge_hunter_01_*` |
+| Explorer (8) | Gas mask "Smaragd" `edge_resp_3` | `edge_researcher_03_mask`; `edge_researcher_03_*` |
+| Scout (8) | Respirator "Zanaves" `ren_mask_3` | `renesanse_scout_1a_mask`; `renesanse_scout_1a_*` |
+| Shturm (9) | Assault mask `ren_mask_2` | `renesance_combat_head`; `renesance_combat_*` |
+| Stalker (9) | NVD `eq046_edge_mask_6` | `edge_stalker_02_mask`; `edge_stalker_02_*`; equipment-046 "Stalker" |
+| Sniper (11) | Spectrum-M Thermal vision `eq046_renesanse_mask_7` | `renesanse_sniper_07_mask`; `renesanse_sniper_07_*`; equipment-046 "Sniper" |
+| Omicron (12) | Mask "Omicron" `bm_mask_8` | `black_market_anom_07_mask`; `black_market_anom_07_*` |
+| Veles (13) | Veles Mask `eq046_edge_mask_7` | `edge_keeper_07_mask`; `edge_keeper_07_*`; equipment-046 "Veles" |
+| Keeper (14) | "Keeper" mask `edge_mask_5` | `edge_assault_05_mask`; `edge_assault_05_*` |
+| Firefighter (14) | Gas mask "Barrier" `scav_mask_9` | `scavenger_anomaly_06_mask`; `scavenger_anomaly_06_*` |
+| OZK-18KB (14) | "PMK-7S" Gas mask `ren_mask_5` | `renesanse_anom_specnaz_mask`; `renesanse_anom_specnaz_*` |
+| Heavy armour (15) | Armored mask `eq046_bm_mask_10` | `black_market_sturm_10_mask`; `black_market_sturm_10_*`; equipment-046 "Heavy armored" |
+
+No mask for the others:
+
+- **Corsair** (5, `black_market_03_*`): the "Corsair" mask `bm_mask_1` is `black_market_04_mask`, the
+  Bandit's art (`black_market_04_*`), at level 5 where the Bandit set is 3: in no set (a set is of
+  one level).
+- **Army** (6, `renesanse_novice_combat_*`): the Army balaclava `army_026_mask` is a port of STK2's
+  `bandit_01_head_02` (`ported/army_026/mask`, `masks-pack.md`), of no set's art. The Bandit
+  balaclava `bandit_026_mask` (STK2, level 8) is not the Bomber's (`stk2_bandit_026_*`, level 6).
+- **Zubr UM-4, Pilgrim, Molot UM-2, Marodeur, the exoskeletons**: their helmet covers the mask's
+  slot (`additional_model_slots`, the face built into it); srp refuses a mask in such a set
+  ("dresses slot 1, as ... does": no kit wears both).
+- The rest have no mask in their art: the 0.69d masks (`ported/face_069d/*`), the Delta mask and the
+  Protective mask are of no set.
+
+**A covered slot counts as its piece worn.** A set's piece counts as worn when its slot holds it, or
+when a worn piece of the set covers that slot (`ArmourSets::whole`, the lobby's
+`ArmourSet.missing`; the lobby's `ArmourSets` table has each member's `covers`). The Keeper's closed
+helmet (`edge_helmet_5_closed`, a form of its helmet: the visor switch, `visor-switch.md`) covers
+the mask's slot, so the Keeper is whole with the open helmet and the mask, or with the closed helmet
+and none (the game takes the mask off when the visor closes). Any other form of a helmet that covers
+the mask is held so. Only the set's own pieces cover: another item over the slot is no piece.
+
+**"Equip whole set"** puts on, of each other piece, the owned copy (the piece, a copy or another
+form of it) of the highest grade, as the list colours its name: gold (three rolled bonuses), a
+premium copy's violet, two bonuses, one, none (the owner, 2026-12-07: "the gold boots instead of the
+green ones"); of one grade, the one the slot wears, else the one the list shows first. It puts no
+mask on under a picked helmet that covers its slot, and from the mask's own menu it picks no helmet
+that would cover the mask.
+
+A kit that wore a set whole without its mask loses the set's bonus with the release that ships
+this (the Heavy armour's: its pockets come down to one unit less depth at load, `repair`, as for a
+piece taken off; the units stay owned).
 
 ## How a kit gets it
 

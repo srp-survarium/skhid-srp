@@ -47,6 +47,7 @@ package survarium.controls
    import survarium.interfaces.ILocalPaperDoll;
    import survarium.interfaces.ILocalPlayerProfile;
    import survarium.interfaces.IPaperDollSlot;
+   import survarium.item.ArmourSet;
    import survarium.item.InventoryItem;
    import survarium.item.ItemFactory;
    import survarium.item.ItemNames;
@@ -2179,9 +2180,13 @@ package survarium.controls
       // The menu's Equip whole set (the owner, 2026-12-06), for the item the menu was opened on:
       // the moves that put on, in the kit shown, every owned piece of its set (ArmourSets, of the
       // game data: a row a piece, its set and its slot) that its slot does not wear. The item
-      // itself goes into its own slot; a slot that wears a piece of the set keeps it; of several
-      // copies of a piece, the one the list shows first (LIST_ORDER). None when the item is of no
-      // set, or when no piece but the item itself would be put on (that is Equip).
+      // itself goes into its own slot. Of the owned copies of each other piece (itself, its copies
+      // and its other forms), the one of the highest grade (setGrade, the owner, 2026-12-07: "the
+      // gold boots instead of the green ones"); of one grade, the one the slot wears, else the one
+      // the list shows first (LIST_ORDER). A slot a picked piece covers gets nothing (the Keeper's
+      // closed helmet: no mask), and no piece is picked that would cover the item's own slot. None
+      // when the item is of no set, or when no piece but the item itself would be put on (that is
+      // Equip).
       private function setMoves(clicked:ItemData) : Array
       {
          var set:String = ArmourSets.set[String(clicked.dictId)];
@@ -2208,21 +2213,27 @@ package survarium.controls
          }
          pieces.sortOn(LIST_ORDER.concat(["itemId"]),Array.NUMERIC);
          var picked:Object = {};
-         picked[int(ArmourSets.slot[String(clicked.dictId)])] = this._inventoryItemsDict[clicked.itemId];
+         var own:int = int(ArmourSets.slot[String(clicked.dictId)]);
          for each(item in pieces)
          {
             slot = int(ArmourSets.slot[String(item.dictId)]);
-            if(picked[slot] == undefined && worn[slot] == item.itemId)
+            if(slot == own || ArmourSet.covers(item.dictId).indexOf(own) != -1)
+            {
+               continue;
+            }
+            var held:ItemData = picked[slot];
+            if(held == null || setGrade(item) > setGrade(held) || setGrade(item) == setGrade(held) && worn[slot] == item.itemId && worn[slot] != held.itemId)
             {
                picked[slot] = item;
             }
          }
-         for each(item in pieces)
+         picked[own] = this._inventoryItemsDict[clicked.itemId];
+         var covered:Object = {};
+         for each(item in picked)
          {
-            slot = int(ArmourSets.slot[String(item.dictId)]);
-            if(picked[slot] == undefined)
+            for each(var cover:int in ArmourSet.covers(item.dictId))
             {
-               picked[slot] = item;
+               covered[cover] = true;
             }
          }
          var moves:Array = [];
@@ -2230,13 +2241,20 @@ package survarium.controls
          for(slot = ProfileSlot.HEAD; slot <= ProfileSlot.FOOT; slot++)
          {
             item = picked[slot];
-            if(item != null && worn[slot] != item.itemId)
+            if(item != null && !covered[slot] && worn[slot] != item.itemId)
             {
                moves.push(Relocation.move(profile.profileId,item.itemId,item.dictId,ItemPlace.INVENTORY,slot,1));
                others = others || item.itemId != clicked.itemId;
             }
          }
          return others ? moves : [];
+      }
+
+      // An item's grade as the list colours its name (ItemRendererInv): gold (three rolled bonuses)
+      // over a premium copy's violet over two bonuses over one over none.
+      private static function setGrade(item:ItemData) : int
+      {
+         return ItemFactory.isGolden(item.dictId) ? 2 * ItemRank.MAX - 1 : 2 * Math.min(item.rank,ItemRank.MAX);
       }
 
       // One request for the whole set (ILocalPlayerProfile.relocate: one `46 00`, shown at once as

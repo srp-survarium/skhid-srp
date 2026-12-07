@@ -38,8 +38,9 @@ use super::skills::{self, MODIFIERS, slot_modifier};
 pub const PATH: &str = "gameplay/srp/sets.options";
 
 /// The profile slots a set dresses: helmet, mask, torso, back, legs, gloves, boots (the owner,
-/// 2026-12-06; the mask 2026-12-07, the Heavy armour's armored mask). A closed helmet dresses the
-/// mask's slot too, so its set has no mask.
+/// 2026-12-06; the mask 2026-12-07). A closed helmet dresses the mask's slot too, so its set has
+/// no mask; a form of a helmet that covers it (the Keeper's closed one) stands for the set's mask
+/// ([`ArmourSets::whole`]).
 pub const SLOTS: [u8; 7] = [0, 1, 2, 3, 4, 5, 6];
 
 /// The player modifiers no bonus may change. The first four open or close a kit's pockets, ammo
@@ -286,8 +287,21 @@ impl ArmourSet {
 pub struct ArmourSets {
     sets: Vec<ArmourSet>,
     /// Every item that counts as a piece (the piece, its copies and its other forms), by
-    /// `dict_id`: the set's index and the piece's in it.
-    members: BTreeMap<u16, (usize, usize)>,
+    /// `dict_id`.
+    members: BTreeMap<u16, Member>,
+}
+
+/// An item that counts as a piece of a set: the piece itself, a copy or another form of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Member {
+    /// The set's index.
+    set: usize,
+    /// The piece's index in the set.
+    piece: usize,
+    /// The slots of [`SLOTS`] the item covers besides its own (`additional_model_slots`): the
+    /// Keeper's closed helmet, a form of its helmet, the mask's. A piece of its set in a slot it
+    /// covers is worn by it ([`ArmourSets::whole`]).
+    covers: Vec<u8>,
 }
 
 impl ArmourSets {
@@ -428,8 +442,14 @@ impl ArmourSets {
                 let piece = of.pieces.iter().position(|piece| piece.dict_id == plain)?;
                 Some((set, piece))
             });
-            if let Some(at) = of {
-                members.insert(item.dict_id, at);
+            if let Some((set, piece)) = of {
+                let covers = params_of(item.dict_id)
+                    .map_or(&[][..], |row| row.covered_slots)
+                    .iter()
+                    .copied()
+                    .filter(|slot| SLOTS.contains(slot))
+                    .collect();
+                members.insert(item.dict_id, Member { set, piece, covers });
             }
         }
         Ok(Self { sets, members })
@@ -490,26 +510,35 @@ impl ArmourSets {
     /// The set `dict_id` counts for and its piece there ([`ArmourSet::pieces`]): the piece
     /// itself, a copy or another form of it.
     pub fn piece(&self, dict_id: u16) -> Option<(&ArmourSet, Piece)> {
-        let &(set, piece) = self.members.get(&dict_id)?;
-        Some((&self.sets[set], self.sets[set].pieces[piece]))
+        let member = self.members.get(&dict_id)?;
+        let set = &self.sets[member.set];
+        Some((set, set.pieces[member.piece]))
     }
 
     /// The set a kit that wears the items `worn` (their `dict_id`s) wears whole: every piece of
-    /// it, each itself, a copy or another form. No two sets can be whole at once (a slot has one
-    /// item, a piece is of one set).
+    /// it, each itself, a copy or another form, or its slot covered by a worn piece of the set
+    /// (the Keeper's closed helmet, a form of its helmet, covers the mask's: the Keeper is whole
+    /// with it and no mask, as with the open one and the mask). No two sets can be whole at once
+    /// (a slot has one item, a piece is of one set).
     pub fn whole(&self, worn: impl IntoIterator<Item = u16>) -> Option<&ArmourSet> {
-        let mut found: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        // Of each set a worn item counts for: its pieces worn, and the slots they cover.
+        let mut found: BTreeMap<usize, (Vec<usize>, Vec<u8>)> = BTreeMap::new();
         for dict_id in worn {
-            if let Some(&(set, piece)) = self.members.get(&dict_id) {
-                let pieces = found.entry(set).or_default();
-                if !pieces.contains(&piece) {
-                    pieces.push(piece);
-                }
+            if let Some(member) = self.members.get(&dict_id) {
+                let (pieces, covered) = found.entry(member.set).or_default();
+                pieces.push(member.piece);
+                covered.extend_from_slice(&member.covers);
             }
         }
         found
             .into_iter()
-            .find(|(set, pieces)| pieces.len() == self.sets[*set].pieces.len())
+            .find(|(set, (pieces, covered))| {
+                self.sets[*set]
+                    .pieces
+                    .iter()
+                    .enumerate()
+                    .all(|(at, piece)| pieces.contains(&at) || covered.contains(&piece.slot))
+            })
             .map(|(set, _)| &self.sets[set])
     }
 
@@ -604,7 +633,8 @@ pub(super) fn refused(wrong: Vec<String>) -> GameDataError {
 /// `srp-lobby-tables`), each `(file name, tab-separated text)`:
 ///
 /// - `ArmourSets.tsv`: a row an item that counts as a piece of a set ([`ArmourSets::piece`]: the
-///   piece, its copies and its other forms), its set's key and the slot it is worn in;
+///   piece, its copies and its other forms), its set's key, the slot it is worn in and the set's
+///   slots it covers, space-separated (the Keeper's closed helmet the mask's: [`ArmourSets::whole`]);
 /// - `Sets.tsv`: a row a set, in the table's order: its key and its pieces' `dict_id`s;
 /// - `SetBonusLines.tsv`: a row a line of a set's bonus, in the table's order: its modification,
 ///   the line the cards print for one (its icon, property and value, as `RollRows` has them) and
@@ -615,12 +645,15 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
     files: &F,
 ) -> Result<[(&'static str, String); 3], GameDataError> {
     let (sets, modifications) = ArmourSets::of_files(files)?;
-    let mut members = String::from("dict_id\tset\tslot\n");
-    for (&dict_id, &(set, piece)) in &sets.members {
-        let set = &sets.sets[set];
+    let mut members = String::from("dict_id\tset\tslot\tcovers\n");
+    for (&dict_id, member) in &sets.members {
+        let set = &sets.sets[member.set];
+        let covers: Vec<String> = member.covers.iter().map(u8::to_string).collect();
         members.push_str(&format!(
-            "{dict_id}\t{}\t{}\n",
-            set.key, set.pieces[piece].slot
+            "{dict_id}\t{}\t{}\t{}\n",
+            set.key,
+            set.pieces[member.piece].slot,
+            covers.join(" ")
         ));
     }
     let mut names = String::from("set\tpieces\n");

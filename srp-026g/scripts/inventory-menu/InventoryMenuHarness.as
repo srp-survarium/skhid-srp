@@ -33,9 +33,10 @@ package
    // (ArmourSets, here the helmet, the mask, the body armour, a container and the gloves)
    // lists it while another owned piece of the set is not worn; it asks the game for one list of
    // moves: the item the menu was opened on into its own slot (over another copy worn there), each
-   // other slot's piece unless the slot wears one of the set (the set's container over another
-   // backpack worn), and of two copies the one the list shows first. With the set worn no menu
-   // lists it.
+   // other slot's piece (the set's container over another backpack worn), of its copies the one
+   // of the highest grade (a rolled bonus over none), of one grade the one the list shows first;
+   // no mask under a helmet form that covers its slot, and no such helmet with the mask's menu.
+   // With the set worn no menu lists it.
    // Prints "INVMENU ..." lines and ends with "INVMENU RESULT pass" or "INVMENU RESULT fail: ...".
    public class InventoryMenuHarness extends Sprite
    {
@@ -64,6 +65,9 @@ package
 
       // A mask of the set (the Heavy armour's armored mask, eq046_bm_mask_10: the mask's slot).
       private static const MASK:int = 9012;
+
+      // A form of the set's helmet that covers the mask's slot (the Keeper's closed helmet).
+      private static const CLOSED_HELMET:int = 9013;
 
       // What an item costs at the shop (offer), and what it sells for (a quarter: ItemPrice.SELL_DIVISOR).
       private static const COST:int = 100;
@@ -164,7 +168,7 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("inventory-menu-check");
-            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false),item(GLOVES,Category("GLOVES"),"Gloves",false),item(CONTAINER,Category("RIGS"),"Container",false),item(BACKPACK,Category("RIGS"),"Backpack",false),item(MASK,Category("MASKS"),"Mask",false)]);
+            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false),item(GLOVES,Category("GLOVES"),"Gloves",false),item(CONTAINER,Category("RIGS"),"Container",false),item(BACKPACK,Category("RIGS"),"Backpack",false),item(MASK,Category("MASKS"),"Mask",false),item(CLOSED_HELMET,Category("HELMETS"),"Closed helmet",false)]);
             at = "the shop";
             var Shop:Class = C("survarium.controls.GangShop");
             shop = new Shop();
@@ -223,9 +227,9 @@ package
          return {dictId:dictId,faction_id:seller,level:level,cost:COST,condition_or_stack:10000};
       }
 
-      private static function owned(id:int, dictId:int, value:int) : Object
+      private static function owned(id:int, dictId:int, value:int, rank:int = 0) : Object
       {
-         return {id:id,dictId:dictId,faction_id:0,condition_or_stack:value,modifiers:[],rarity_level:0,repair_time:0,reroll_time:0,is_attached_to:0};
+         return {id:id,dictId:dictId,faction_id:0,condition_or_stack:value,modifiers:[],rarity_level:rank,repair_time:0,reroll_time:0,is_attached_to:0};
       }
 
       private function buy(... args) : Boolean
@@ -500,16 +504,20 @@ package
          switch(at)
          {
             case 0:
-               // The set, as the build's table of the game data would have it: the helmet, the
-               // mask, the body armour, the container and the gloves. The inventory has a second
-               // helmet and two pairs of gloves; the kit wears the first helmet and a backpack of no
-               // set, no mask, no body armour and no gloves.
+               // The set, as the build's table of the game data would have it: the helmet (and its
+               // closed form, which covers the mask's slot), the mask, the body armour, the
+               // container and the gloves. The inventory has a second helmet, a second body armour
+               // of one rolled bonus and two pairs of gloves; the kit wears the first helmet and a
+               // backpack of no set, no mask, no body armour and no gloves.
                var sets:Object = domain.getDefinition("survarium.data.ArmourSets");
                for each(var piece:Array in [[HELMET,"HEAD"],[MASK,"MASK"],[ARMOUR,"BODY"],[CONTAINER,"BACK"],[GLOVES,"ARMS"]])
                {
                   sets.set[String(piece[0])] = "harness@1";
                   sets.slot[String(piece[0])] = String(Slot(piece[1]));
                }
+               sets.set[String(CLOSED_HELMET)] = "harness@1";
+               sets.slot[String(CLOSED_HELMET)] = String(Slot("HEAD"));
+               sets.covers[String(CLOSED_HELMET)] = String(Slot("MASK"));
                lobby.player_profile.registerRelocateFunction(function(moves:Array):Boolean
                {
                   moved = moves;
@@ -517,7 +525,7 @@ package
                });
                inventory.toggleShopMode(false);
                inventory.inventoryTabPage.selectedIndex = 0;
-               inventory.setupInventoryData([owned(11,RIFLE,10000),owned(12,MEDKIT,3),owned(13,HELMET,10000),owned(14,ARMOUR,10000),owned(15,AMMO,60),owned(19,HELMET,10000),owned(21,GLOVES,10000),owned(20,GLOVES,10000),owned(22,CONTAINER,10000),owned(23,BACKPACK,10000),owned(24,MASK,10000)]);
+               inventory.setupInventoryData([owned(11,RIFLE,10000),owned(12,MEDKIT,3),owned(13,HELMET,10000),owned(14,ARMOUR,10000),owned(15,AMMO,60),owned(19,HELMET,10000),owned(21,GLOVES,10000),owned(20,GLOVES,10000),owned(22,CONTAINER,10000),owned(23,BACKPACK,10000),owned(24,MASK,10000),owned(25,ARMOUR,10000,1)]);
                lobby.player_profile.paperDoll.setSlotsRestrictions([{slot_id:Slot("HEAD"),category_id:Category("HELMETS")},{slot_id:Slot("MASK"),category_id:Category("MASKS")},{slot_id:Slot("BODY"),category_id:Category("BODY_ARMOR")},{slot_id:Slot("BACK"),category_id:Category("RIGS")},{slot_id:Slot("ARMS"),category_id:Category("GLOVES")},{slot_id:Slot("WEAPON_1"),category_id:Category("ASSAULT_RIFLES")},{slot_id:Slot("WEAPON_1_AMMO_1"),category_id:Category("ASSAULT_RIFLE_AMMO")},{slot_id:Slot("QUICK_1"),category_id:Category("MEDKITS")}]);
                lobby.player_profile.fillProfileItems({profileId:1,items:[{itemId:11,slotId:Slot("WEAPON_1"),condition_or_stack:10000},{itemId:15,slotId:Slot("WEAPON_1_AMMO_1"),condition_or_stack:30},{itemId:13,slotId:Slot("HEAD"),condition_or_stack:10000},{itemId:23,slotId:Slot("BACK"),condition_or_stack:10000},{itemId:12,slotId:Slot("QUICK_1"),condition_or_stack:3}],item_slots:4,artifact_slots:0});
                return true;
@@ -525,9 +533,10 @@ package
                rightClick(row(19));
                return true;
             case 2:
-               // The second helmet over the first, the mask, the body armour, the container over the
-               // backpack, the first pair of gloves.
-               chooseSet("the second helmet's row",[[19,Slot("HEAD")],[24,Slot("MASK")],[14,Slot("BODY")],[22,Slot("BACK")],[20,Slot("ARMS")]]);
+               // The second helmet over the first, the mask, the body armour of a rolled bonus over
+               // the plain one the list shows first, the container over the backpack, the first
+               // pair of gloves (the two of one grade).
+               chooseSet("the second helmet's row",[[19,Slot("HEAD")],[24,Slot("MASK")],[25,Slot("BODY")],[22,Slot("BACK")],[20,Slot("ARMS")]]);
                return true;
             case 3:
                // The guess shows the set worn: nothing more to put on.
@@ -540,9 +549,34 @@ package
             case 5:
                // The other pair alone would change: that is Equip.
                chooseSet("the other gloves' row, the set worn",null);
+               // The helmet owned only in the form that covers the mask's slot, two copies of each
+               // piece (fresh ones: the kit's guess still wears the first), no piece of the set worn.
+               inventory.inventoryTabPage.selectedIndex = 0;
+               inventory.setupInventoryData([owned(11,RIFLE,10000),owned(12,MEDKIT,3),owned(15,AMMO,60),owned(23,BACKPACK,10000)].concat(covering(26),covering(31)));
+               lobby.player_profile.fillProfileItems({profileId:1,items:[{itemId:11,slotId:Slot("WEAPON_1"),condition_or_stack:10000},{itemId:15,slotId:Slot("WEAPON_1_AMMO_1"),condition_or_stack:30},{itemId:23,slotId:Slot("BACK"),condition_or_stack:10000},{itemId:12,slotId:Slot("QUICK_1"),condition_or_stack:3}],item_slots:4,artifact_slots:0});
+               return true;
+            case 6:
+               rightClick(row(30));
+               return true;
+            case 7:
+               // The mask's own menu: the mask goes on, the helmet that would cover it does not.
+               chooseSet("the mask's row, the closed helmet owned",[[30,Slot("MASK")],[27,Slot("BODY")],[29,Slot("BACK")],[28,Slot("ARMS")]]);
+               rightClick(row(32));
+               return true;
+            case 8:
+               // The other body armour's menu, the mask worn: the closed helmet goes on (the game
+               // takes the mask off under it), no other mask.
+               chooseSet("the other body armour's row, the mask worn",[[26,Slot("HEAD")],[32,Slot("BODY")]]);
                return true;
          }
          return false;
+      }
+
+      // The set's closed helmet (`first`), a body armour, gloves, a container and a mask, owned, the
+      // ids from `first` on.
+      private static function covering(first:int) : Array
+      {
+         return [owned(first,CLOSED_HELMET,10000),owned(first + 1,ARMOUR,10000),owned(first + 2,GLOVES,10000),owned(first + 3,CONTAINER,10000),owned(first + 4,MASK,10000)];
       }
 
       // Chooses Equip whole set in the open right-click menu: the game must be asked for the
