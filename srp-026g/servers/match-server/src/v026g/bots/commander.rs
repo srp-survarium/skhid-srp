@@ -2947,6 +2947,8 @@ pub(super) fn dead_links_poll(
     let dead_shut = if tuning.unstick.dead_links.is_some() { dead.shut() } else { Vec::new() };
     // [held fail-fast] The match's dead walks, as steps shut one way.
     let dead_walks = if tuning.unstick.dead_links.is_some() { dead.shut_walks(grid) } else { Vec::new() };
+    // [held link] The walks a body was seen across: no bot keeps one shut for itself.
+    let made_walks = dead.made_walks(grid);
     let dead_failing: std::sync::Arc<[(f32, f32, f32)]> = if tuning.unstick.dead_links.is_some() {
         dead.failing_landings().into()
     } else {
@@ -2957,6 +2959,7 @@ pub(super) fn dead_links_poll(
     for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
         bot.stuck.share_dead(dead_shut.clone());
         bot.stuck.share_dead_walks(dead_walks.clone(), now);
+        bot.stuck.share_made_walks(made_walks.clone());
         bot.stuck.share_failing_landings(std::sync::Arc::clone(&dead_failing));
         if !newly_shut.is_empty()
             && invalidated < MAX_INVALIDATED_PER_TICK

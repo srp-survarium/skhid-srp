@@ -667,6 +667,16 @@ impl DeadLinks {
             .collect()
     }
 
+    /// [held link] The walks a world showed a body across (`made_first`, a bot's or a human's), as steps on `grid`: never shut to a
+    /// bot by its own give-ups (`Stuck::share_made_walks`).
+    pub fn made_walks(&self, grid: &WalkGrid) -> Vec<(NodeId, NodeId)> {
+        self.made_first
+            .iter()
+            .filter(|(made, _, _)| made.kind == FailedKind::Walk)
+            .filter_map(|(made, _, _)| Some((grid.locate(made.take_off, 0.05)?, grid.locate(made.landing, 0.05)?)))
+            .collect()
+    }
+
     /// The links shut for the match, as the log's list: each with when, its kind, its ends and its failures.
     pub fn list(&self) -> String {
         let shut: Vec<String> = self
