@@ -1018,9 +1018,12 @@ pub(super) const HELD_ARRIVED_UP_M: f32 = 0.15;
 /// deg): one that pushes into the face, not one along it.
 pub(super) const CROSSING_COS: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
-/// [held link] A crossing step's landing lies more than this ahead of the held feet along the way to the leg's next point, m: a
-/// step landing under the feet or behind them was crossed already ([`crossing_steps`]).
-pub(super) const CROSSING_AHEAD_M: f32 = 0.01;
+/// [held link] A crossing step's landing lies more than this ahead of the held feet along the way to the leg's next point, m: half
+/// the lattice's 0.25 m cell, past the floor under the feet. A step landing on that floor, or behind the feet, was crossed already
+/// ([`crossing_steps`]): on the held link's small world (`tests/held_link_walk.rs`) feet held at x 9.607 by the doorway's post were
+/// told failed on the step landing at x 9.625 (2 cm ahead) where the step into the post was the next one, and the body's next
+/// walk onto that floor made it again.
+pub(super) const CROSSING_AHEAD_M: f32 = 0.125;
 
 /// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route's walk leg (its next point reached by no jump, no lip's drop under
 /// the feet), the body free to walk (no pocket escape's try, legs not held, no carried jump, the motor not letting go at a walk-off)
