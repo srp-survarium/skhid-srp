@@ -245,28 +245,34 @@ package {
    var row:Rectangle=new Rectangle(bar.x,bar.y,5*step,win.skillsTabPage.height);
    for(var b:int=0;b<5;b++) check(button(b).x==b*step && face(b).x==b*step,"button "+b+" on the branch tabs' grid: "+button(b).x);
    check(bar.x==win.skillsTabPage.x && row.right<=tabs.right+1,"the row as wide as the branch tabs: "+row+" "+tabs);
-   check(row.top>=box(win.point_available).bottom-2,"under the points: "+row.top+" "+box(win.point_available).bottom);
-   check(box(win.btn_reroll).top>=row.bottom,"the reset button under the row: "+box(win.btn_reroll).top);
-   check(box(win.progressIndicator).top>=row.bottom,"the progress under the row: "+box(win.progressIndicator).top);
+   // The row in the branch tabs' place under the title; the tabs under the points, over the tree.
+   check(row.top>=box(win.label).bottom && row.bottom<=box(win.point_available).top+2 && row.bottom<=box(win.point_available_value).top+2,"the row under the title, above the points: "+row);
+   check(tabs.top>=box(win.point_available).bottom-2 && tabs.top>=box(win.point_available_value).bottom-2,"the branch tabs under the points: "+tabs.top+" "+box(win.point_available).bottom);
+   var glow:Rectangle=box(win.selectedTabGlow);
+   check(glow.top<tabs.top && glow.bottom>tabs.bottom,"the branch tabs' glow on them: "+glow+" "+tabs);
+   check(box(win.btn_reroll).top>=tabs.bottom,"the reset button under the tabs: "+box(win.btn_reroll).top);
+   check(box(win.progressIndicator).top>=tabs.bottom,"the progress under the tabs: "+box(win.progressIndicator).top);
    var bottom:Number=0, top:Number=9999;
    win.skillsTabPage.selectedIndex=0;
    for each(var r:Object in renderers()) {bottom=Math.max(bottom,box(r).bottom);top=Math.min(top,box(r).top);}
-   check(top>=row.bottom,"the tree under the row: "+top+" "+row.bottom);
+   check(top>=tabs.bottom,"the tree under the tabs: "+top+" "+tabs.bottom);
    check(bottom<=box(win.btn_set).top,"the tree's fifth row above the buttons: "+bottom+" "+box(win.btn_set).top);
-   trace("SKILLBUILDS layout row "+row+" tree "+top+".."+bottom+" reroll "+box(win.btn_reroll)+" progress "+box(win.progressIndicator));
-   // The branch tabs' own pane under the row, as the window's art lays it under the tabs.
-   var pane:DisplayObject=DisplayObjectContainer(win).getChildByName("buildPane");
-   var tabsPane:Rectangle=null;
-   for(var t:int=0;t<win.numChildren;t++) {var art:Object=win.getChildAt(t);if(art is Bitmap && art.width==573 && art.height==64 && art!=pane) tabsPane=box(art);}
-   check(pane is Bitmap && tabsPane!=null,"a pane under the row, the tabs' own art: "+pane+" "+tabsPane);
-   if(pane!=null && tabsPane!=null) {
+   trace("SKILLBUILDS layout row "+row+" tabs "+tabs+" tree "+top+".."+bottom+" reroll "+box(win.btn_reroll)+" progress "+box(win.progressIndicator));
+   // The window's pane of the tabs' art under the row, and a pane of that art under the tabs, as
+   // the window lays it under them.
+   var pane:DisplayObject=DisplayObjectContainer(win).getChildByName("tabsPane");
+   var rowPane:Rectangle=null;
+   for(var t:int=0;t<win.numChildren;t++) {var art:Object=win.getChildAt(t);if(art is Bitmap && art.width==573 && art.height==64 && art!=pane) rowPane=box(art);}
+   check(pane is Bitmap && rowPane!=null,"a pane under the tabs, the window's own art: "+pane+" "+rowPane);
+   if(pane!=null && rowPane!=null) {
     var pb:Rectangle=box(pane);
-    check(pb.width==tabsPane.width && pb.height==tabsPane.height && pb.x==tabsPane.x,"the pane as the tabs': "+pb+" "+tabsPane);
-    check(pb.x-row.x==tabsPane.x-tabs.x && pb.y-row.y==tabsPane.y-tabs.y,"placed under the row as the tabs' under them: "+pb+" "+row);
-    check(win.getChildIndex(pane)<win.getChildIndex(bar),"the pane under the buttons");
+    check(pb.width==rowPane.width && pb.height==rowPane.height && pb.x==rowPane.x,"the pane as the window's: "+pb+" "+rowPane);
+    check(pb.x-tabs.x==rowPane.x-row.x && pb.y-tabs.y==rowPane.y-row.y,"placed under the tabs as the window's under the row: "+pb+" "+rowPane);
+    check(win.getChildIndex(pane)<win.getChildIndex(win.skillsTabPage),"the pane under the tabs");
     check(pb.top>=box(win.point_available_value).bottom && pb.top>=box(win.point_available).bottom,"the pane under the points: "+pb.top);
     check(pb.bottom<=top && pb.bottom<=box(win.btn_reroll).top && pb.bottom<=box(win.progressIndicator).top,"the pane above the tree, the reset button and the progress: "+pb.bottom);
-    trace("SKILLBUILDS layout pane "+pb+" tabs' pane "+tabsPane);
+    check(rowPane.bottom<=box(win.point_available).top && rowPane.bottom<=box(win.point_available_value).top,"the row's pane above the points: "+rowPane.bottom);
+    trace("SKILLBUILDS layout pane "+pb+" row's pane "+rowPane);
    }
 
    stage_="a click";

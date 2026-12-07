@@ -202,7 +202,7 @@ package {
    check(button!=null && button.y==info.btnAccept.y && button.x+button.width<=info.btnAccept.x,"left of Close, on its row");
    check(getQualifiedClassName(button)==getQualifiedClassName(info.btnAccept),"Close's kind: "+getQualifiedClassName(button));
    viewer=info.skillsWindow;
-   check(viewer!=null && viewer.buildBar==null && viewer.getChildByName("buildPane")==null,"no builds' row");
+   check(viewer!=null && viewer.buildBar==null && viewer.getChildByName("tabsPane")==null,"no builds' row");
    check(viewer!=null && viewer.parent==null,"its skills window, not shown yet");
    say("info window "+int(info.getRect(stage).width)+" x "+int(info.getRect(stage).height));
   }
@@ -312,7 +312,7 @@ package {
    Builds.changed=ownChanged;
    var w:Object=Window.othersWindow(_claimed);
    check(Builds.changed==ownChanged,"the own window still listens to the builds");
-   check(w.buildBar==null && w.getChildByName("buildPane")==null,"no builds' row");
+   check(w.buildBar==null && w.getChildByName("tabsPane")==null,"no builds' row");
    w.openPicker(0);w.openPicker(2);
    check(w.pickerView==null,"no picker");
    w.chooseBuild(1);w.chooseBuild(4);

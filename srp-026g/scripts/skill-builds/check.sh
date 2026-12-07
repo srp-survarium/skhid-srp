@@ -8,9 +8,10 @@
 # click and asked once; the answer kept; a refusal drawing the active loadout's build again; the
 # icon picker (a right click, or a click on the build shown; the icons in the tree's order, row I left
 # to right, then row II) and a pick asked, kept, and the pick again none; points not confirmed dropped
-# by a switch; the `S;` rows parsed; the row on the branch tabs' grid and on their own pane (the
-# window's tab_panel.png, placed as under them), nothing overlapping it (the points, the reset
-# button, the progress, the tree, whose fifth row stays above Confirm); every language's tip; the Character panel's loadout list, each row
+# by a switch; the `S;` rows parsed; the row on the branch tabs' grid in their place under the
+# title, above the points; the tabs under the points on a pane of their own (the window's
+# tab_panel.png, placed as under the row), nothing overlapping them (the points, the reset button,
+# the progress, the tree, whose fifth row stays above Confirm); every language's tip; the Character panel's loadout list, each row
 # its build's icon (the tab's) in a column right of its text, a tab's click and an icon pick shown
 # at once. Run at 1920x1080, 2560x1440 and 3440x1440; at each, row-<size>.png, picker-<size>.png
 # and loadouts-<size>.png into the work dir. Exits 0 when every run says pass.
