@@ -26,13 +26,14 @@
 //! - **The skill band** is the bot's skill at the world (`Bot::skill`, set at each spawn), in steps of 0.05.
 //! - **The check**: at the end, each bot place's counted bullets and hits beside its last world's events 22/23. Counted
 //!   above them means a rise was counted twice (a world rolled back and rose again); below, bullets of the place before
-//!   its first world or of an entry before the bot's.
+//!   its first world or of an entry before the bot's. A place that changed hands (its bot left and a late joiner took it,
+//!   or another team's) is marked and not compared: its counts are the bot's, its last events the last entry's.
 //!
 //! Known limits: the hit split weighs damage, not bullets (a mixed world's hits split by pain); a row's hits can come
 //! from bullets of an earlier world (`hits > fired` in a row at a respawn's skill change); a target's kind is the place's
 //! at the world that takes the press.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, WeaponCounts, event};
@@ -45,18 +46,18 @@ const KEPT_PRESSES: usize = 4_096;
 
 /// A bot's rounds by its presses' targets, each tick's with its time, until a world takes them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct RoundsAt(Vec<(u32, Place, u32)>);
+pub struct RoundsAt(VecDeque<(u32, Place, u32)>);
 
 impl RoundsAt {
     /// `rounds` fired at `time` at `target` (times rise).
     pub fn add(&mut self, time: u32, target: Place, rounds: u32) {
-        match self.0.last_mut() {
+        match self.0.back_mut() {
             Some(last) if last.0 == time && last.1 == target => last.2 = last.2.saturating_add(rounds),
             _ => {
                 if self.0.len() >= KEPT_PRESSES {
-                    self.0.remove(0);
+                    self.0.pop_front();
                 }
-                self.0.push((time, target, rounds));
+                self.0.push_back((time, target, rounds));
             }
         }
     }
@@ -227,6 +228,9 @@ pub struct Accuracy {
     rows: BTreeMap<(Place, &'static str, u32), Row>,
     /// By bot place: its team at its last counted world, and its bullets and hits under dict id 0.
     teams: BTreeMap<Place, u8>,
+    /// Counted bot places that changed hands since (a bot that left gives its place to a late joiner and never comes
+    /// back, `Bots::entered`; or another team's): their counts are several entries', their last events the last one's.
+    changed: BTreeSet<Place>,
     no_weapon: BTreeMap<Place, Tally>,
     /// Bullets split by the bot's share of the match (no press taken with their world).
     by_share: u64,
@@ -250,8 +254,14 @@ impl Accuracy {
         for (shooter, now) in counts.iter().enumerate() {
             let Some(Occupant::Bot(bot)) = who.get(shooter).copied() else {
                 self.share[shooter] = Aimed::default();
+                if self.teams.contains_key(&shooter) {
+                    self.changed.insert(shooter);
+                }
                 continue;
             };
+            if self.teams.get(&shooter).is_some_and(|&team| team != bot.team) {
+                self.changed.insert(shooter);
+            }
             // The first world, or a count that fell: no rise to put to anyone; a new entry's share.
             let Some(prev) = before[shooter].as_ref().filter(|p| now.fired >= p.fired && now.hits >= p.hits) else {
                 self.share[shooter] = bot.aimed;
@@ -389,12 +399,12 @@ impl Accuracy {
             .map(|c| Tally { fired: u64::from(c.fired), hits: u64::from(c.hits) })
     }
 
-    /// The check: bot places whose counts equal their last world's events, and those above or below them
-    /// (`place counted/events` of bullets and hits).
+    /// The check, of the bot places that did not change hands: those whose counts equal their last world's events, and
+    /// those above or below them (`place counted/events` of bullets and hits).
     fn check(&self) -> (usize, Vec<String>, Vec<String>) {
         let (mut equal, mut above, mut below) = (0, Vec::new(), Vec::new());
         for (place, c) in self.counted() {
-            let Some(e) = self.events(place) else {
+            let Some(e) = self.events(place).filter(|_| !self.changed.contains(&place)) else {
                 continue;
             };
             let text = format!("{place}: {}/{} fired, {}/{} hits", c.fired, e.fired, c.hits, e.hits);
@@ -426,7 +436,8 @@ impl Accuracy {
         format!(
             "bots accuracy (the game's bullets, a shotgun pellet each): at humans {}/{} ({}), at bots {}/{} ({}); all {}/{} ({}); \
              {} bullets split by the bot's share so far, {} with no press known, {} hits on no known target, {}/{} under no \
-             weapon; counted = the last world's events 22/23 for {} bot places, above them: {}, below them: {}",
+             weapon; counted = the last world's events 22/23 for {} bot places, above them: {}, below them: {}; \
+             {} changed hands (not compared)",
             t.on_humans,
             t.at_humans,
             pct(t.on_humans, t.at_humans),
@@ -444,6 +455,7 @@ impl Accuracy {
             equal,
             list(&above),
             list(&below),
+            self.changed.len(),
         )
     }
 
@@ -477,6 +489,7 @@ impl Accuracy {
                         "rows": rows,
                         "no_weapon": self.no_weapon.get(&place).copied().map(tally),
                         "events": self.events(place).map(tally),
+                        "changed_hands": self.changed.contains(&place),
                     })
                 })
                 .collect::<Vec<_>>(),
@@ -626,6 +639,24 @@ mod tests {
     #[test]
     fn the_bands_are_steps_of_005() {
         assert_eq!([0.75, 0.79, 0.8, 0.85, 0.9, 1.0, 0.449].map(band), [75, 75, 80, 85, 90, 100, 45]);
+    }
+
+    /// A place that changed hands (its bot left, a late joiner took it) is marked and left out of the check: its counts are
+    /// the bot's, its last events the joiner's.
+    #[test]
+    fn a_place_that_changed_hands_is_not_compared() {
+        let mut acc = Accuracy::default();
+        let z = [0.0; 2];
+        let bot_there = [Occupant::Other, bot(1, 0.5, 2, 0)];
+        let human_there = [Occupant::Other, Occupant::Other];
+        acc.world_with(&[counts(0, 0, &[], &z), counts(0, 0, &[], &z)], &bot_there, class_of);
+        acc.world_with(&[counts(0, 0, &[], &z), counts(10, 2, &[], &z)], &bot_there, class_of);
+        assert_eq!(acc.check(), (1, vec![], vec![]));
+        // The joiner's counts go on from the place's.
+        acc.world_with(&[counts(0, 0, &[], &z), counts(25, 7, &[], &z)], &human_there, class_of);
+        assert_eq!(acc.check(), (0, vec![], vec![]), "not compared");
+        assert!(acc.line().ends_with("; 1 changed hands (not compared)"), "{}", acc.line());
+        assert_eq!(acc.json()["bots"][0]["changed_hands"], true);
     }
 
     /// A world takes the presses of its time and before; the later ones wait for the next.
