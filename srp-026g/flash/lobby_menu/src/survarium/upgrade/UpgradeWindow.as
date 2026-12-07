@@ -955,6 +955,14 @@ package survarium.upgrade
             {
                this.showPage(this._page,resetSlots);
             }
+            else if(resetSlots && Boolean(this._inventory))
+            {
+               // armour's: its decals and camouflages, listed once the window shows this item, so
+               // what does not go on it is left out (listsItem). The lobby chose them before the
+               // window had the item, and armour's list kept every weapon's own camouflage (the
+               // owner, 2026-12-07: "why do I see those at all, if they are not equippable on armour")
+               this._inventory.selectCategory([ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
+            }
          }
          else
          {
@@ -1174,7 +1182,7 @@ package survarium.upgrade
 
       // A weapon's page: its slots, the title between the arrows (none when the weapon has only one
       // page), the hint, and, when `selectFilter`, the inventory's filter on what goes in them, as the
-      // window's opening chooses it (scopes; camouflages and decals, armour's appearance filter).
+      // window's opening chooses it (its scopes, or its camouflages and decals; armour's: updateData).
       protected function showPage(page:int, selectFilter:Boolean) : void
       {
          var attachments:Boolean = page == PAGE_ATTACHMENTS;

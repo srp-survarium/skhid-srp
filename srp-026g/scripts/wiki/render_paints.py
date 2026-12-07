@@ -5,6 +5,7 @@ paint as the site's weapon pictures draw a weapon (servers/web-server/wiki/icons
     python3 -I render_paints.py --bodies <files>[:<files>...] --record <weapon-modules record>
                                 --stock <resources.db> --patches <dir> --dbgrab <dbgrab>
                                 [--list release/patches.tsv] [--jobs <n>] --out <servers/web-server/wiki/icons>
+                                [--lobby <folder>]
     (NumPy and Pillow: nix-shell -p 'python3.withPackages(p: [p.numpy p.pillow])')
 
 The paints are scripts/weapon-own-camo's rows that make an item (camouflages.tsv less held.tsv, its
@@ -22,6 +23,11 @@ body held in its item idle clip, as the game draws a held weapon (a bind pose le
 spare parts where the rig binds them: the A-545's two 20 cm below the gun), and lit at the exposure
 that draws the weapon's own plain body as bright as its picture on the site (items/<weapon>.webp),
 so a paint is as light or dark as it is beside the plain gun.
+
+--lobby writes the same pictures as the lobby's camouflage icons, <name>.<side>.png for each of
+make_pack.py's SHEETS (the camouflage atlases' 72 and 140 px cells; the lobby's lists show the middle
+140 x 76 of the big one): the site's picture drawn anew across the cell, centred, a pistol as much
+smaller as on the site; make_pack.py --icons packs them.
 """
 import argparse
 import json
@@ -274,11 +280,16 @@ def body(bodies, game, model, clip):
     return pose(parts, skin_of, bind, frames)
 
 
-def picture(parts, size, exposure):
+def picture(parts, size, exposure, frame=CANVAS, across=CANVAS[0]):
+    """The site's picture, or the same in another frame (a lobby cell), the site's frame `across`
+    wide: the gun's box and its shadow scaled so, centred."""
+    scale = across / CANVAS[0]
+    size = (round(size[0] * scale), round(size[1] * scale))
     icon = renderer.render(parts, renderer.RIGHT, size, exposure=exposure)
-    canvas = Image.new("RGBA", CANVAS)
-    canvas.paste(icon, ((CANVAS[0] - size[0]) // 2, (CANVAS[1] - 4 - size[1]) // 2))
-    return renderer.with_shadow(canvas)
+    canvas = Image.new("RGBA", frame)
+    canvas.paste(icon, ((frame[0] - size[0]) // 2, (frame[1] - round(4 * scale) - size[1]) // 2))
+    return renderer.with_shadow(canvas, offset=(max(1, round(2 * scale)), max(1, round(3 * scale))),
+                                blur=2.5 * scale)
 
 
 def matched(parts, size, target):
@@ -300,7 +311,9 @@ def draw(job):
     size = (114, 55) if pistol else (171, 73)
     target = renderer.mean_luma(np.asarray(Image.open(reference).convert("RGBA")))
     exposure = matched(body(bodies, game, plain, clip), size, target)
-    return name, exposure, picture(body(bodies, game, paint, clip), size, exposure)
+    parts = body(bodies, game, paint, clip)
+    cells = {side: picture(parts, size, exposure, (side, side), side) for _, side in make_pack.SHEETS}
+    return name, exposure, picture(parts, size, exposure), cells
 
 
 def files_rs(out):
@@ -321,6 +334,7 @@ def main():
     ap.add_argument("--dbgrab", required=True)
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--lobby", type=Path)
     args = ap.parse_args()
     record = json.loads(args.record.read_text())
     donor_of = {live: donor for live, (_, donor) in record["items"].items()}
@@ -355,10 +369,10 @@ def main():
                             missing.add(texture.rsplit("/", 1)[0] + "/")
         grab(args.dbgrab, game, sorted(clips) + sorted(missing), raw)
         out = args.out / "paints"
-        drawn = {}
+        drawn, cells = {}, {}
         with ProcessPoolExecutor(args.jobs) as pool:
-            for name, exposure, image in pool.map(draw, jobs):
-                drawn[name] = image
+            for name, exposure, image, lobby in pool.map(draw, jobs):
+                drawn[name], cells[name] = image, lobby
                 print(f"{name}: exposure {exposure:.2f}", flush=True)
     for old in out.glob("*.webp") if out.is_dir() else []:
         old.unlink()
@@ -367,6 +381,12 @@ def main():
         image.save(out / f"{name}.webp", "WEBP", lossless=True, quality=100, method=6, exact=True)
     files_rs(args.out)
     print(f"{out}: {len(drawn)} pictures")
+    if args.lobby:
+        args.lobby.mkdir(parents=True, exist_ok=True)
+        for name, lobby in sorted(cells.items()):
+            for side, image in lobby.items():
+                image.save(args.lobby / f"{name}.{side}.png")
+        print(f"{args.lobby}: {len(cells)} icons a cell size")
 
 
 if __name__ == "__main__":
