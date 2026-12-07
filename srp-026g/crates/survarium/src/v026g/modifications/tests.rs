@@ -504,9 +504,11 @@ fn a_stacking_modification_rolls_beside_a_built_in_one() {
     assert!(table.fits(trousers, &[], 1050) && rolls(&table, &[]));
     assert!(!table.fits(trousers, &[], 1051));
     assert!(!table.fits(trousers, &[1050], 1050) && !rolls(&table, &[1050]));
-    // The kit's bags add up: the player's 3, the two built in and the one rolled.
-    let worn = [(1051, false), (1050, false)];
-    assert_eq!(KitLayout::new(&worn, &[0.0; MODIFIERS], false).ammo_bags(), 6);
+    // The kit's bags add up: the player's, the built-in ones and the one rolled.
+    let built_in = crate::v026g::loadouts::default_modifier(trousers, "ammo_bags_modifier") as u32;
+    let worn = [(trousers, [(1050, false)])];
+    let bags = KitLayout::of_kit(worn, &[0.0; MODIFIERS]).ammo_bags();
+    assert_eq!(bags, crate::v026g::item_params::player().ammo_bags_count + built_in + 1);
 }
 
 /// The test data with three grades a rolled type, as live has since

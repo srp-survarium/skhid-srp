@@ -10,8 +10,9 @@
 #                     piece is of one set
 #   <set>/bonus[]     optional: what the whole set gives a kit, modifications (modifications.tsv), each
 #                     a plain add to one of the game's 68 player modifiers. Not one that opens a slot, a
-#                     pocket or an ammo bag (a kit that takes a piece off would drop what they hold), not
-#                     armour, not srp's own modifiers (they are read from items)
+#                     pocket or an ammo bag (a kit that takes a piece off would drop what they hold);
+#                     pocket depth is one (a piece taken off brings a pocket down to its units, as a
+#                     backpack taken off does). Not armour, not srp's own modifiers (read from items)
 # srp refuses a table that breaks any of this, naming the row.
 key	value
 animal_skin/name	st_srp_set_animal_skin
@@ -250,6 +251,7 @@ heavy_armour/pieces[2]	eq046_bm_back_10
 heavy_armour/pieces[3]	eq046_blackmarket_legs_10
 heavy_armour/pieces[4]	eq046_blackmarket_gloves_10
 heavy_armour/pieces[5]	eq046_blackmarket_boots_10
+heavy_armour/bonus[0]	1170
 nomad/name	st_srp_set_nomad
 nomad/pieces[0]	scav_helmet_10
 nomad/pieces[1]	scav_torso_10

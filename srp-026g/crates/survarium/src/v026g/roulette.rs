@@ -303,33 +303,25 @@ impl Dealt {
         }
     }
 
-    /// Its slots for a player whose kit has the skills' `modifiers`, as `(dict id, units)`: the
-    /// armour, the main gun in weapon 1's slot (weapon 2's empty, whatever the kit's carry rule:
-    /// one weapon every rule allows), a clip of its ammo for every ammo bag of the kit (a
-    /// shotgun's buckshot the first and every other one, its slugs the rest), the pocket items as
-    /// many as the kit's pockets open, each pocket full.
-    pub(super) fn slots(&self, modifiers: &[f32; MODIFIERS]) -> [Option<(u16, u32)>; PROFILE_SLOTS] {
+    /// Its slots for a player whose kit has the skills' `skills` (no set's bonus: the layout adds
+    /// that of the set it deals whole), as `(dict id, units)`: the armour, the main gun in weapon
+    /// 1's slot (weapon 2's empty, whatever the kit's carry rule: one weapon every rule allows), a
+    /// clip of its ammo for every ammo bag of the kit (a shotgun's buckshot the first and every
+    /// other one, its slugs the rest), the pocket items as many as the kit's pockets open, each
+    /// pocket full.
+    pub(super) fn slots(&self, skills: &[f32; MODIFIERS]) -> [Option<(u16, u32)>; PROFILE_SLOTS] {
         let mut slots = [None; PROFILE_SLOTS];
         for (slot, piece) in self.armour.iter().enumerate() {
             slots[slot] = piece.map(|piece| (piece.piece, 1));
         }
         let (gun_slot, ammo_slots) = MAIN;
         slots[usize::from(gun_slot)] = Some((self.main.gun, 1));
-        let worn: Vec<(u32, bool)> = slots
+        let worn = slots
             .iter()
             .enumerate()
             .filter_map(|(slot, held)| Some((slot, (*held)?.0)))
-            .flat_map(|(slot, dict_id)| {
-                loadouts::default_modifications(dict_id)
-                    .into_iter()
-                    .chain(self.bonuses_at(slot).modifications())
-            })
-            .collect();
-        let oxygen_tank = slots
-            .iter()
-            .flatten()
-            .any(|&(dict_id, _)| loadouts::is_oxygen_tank(dict_id));
-        let layout = KitLayout::new(&worn, modifiers, oxygen_tank);
+            .map(|(slot, dict_id)| (dict_id, self.bonuses_at(slot).modifications()));
+        let layout = KitLayout::of_kit(worn, skills);
         let bags = layout.ammo_bags();
         let ammo: Vec<Ammo> = self.main.ammo().collect();
         let shares = match ammo.len() {
@@ -940,7 +932,9 @@ pub fn arm(profile: &mut MatchProfile, hand: &Hand) {
 
 /// `profile` with the kits `dealt` gives as its own ([`arm`]): kit `n` `dealt(n)`'s, or, where it
 /// gives none, not loaded and empty (`KIT_NOT_LOADED`: no player object, a pick of it changes
-/// nothing; `match.md` §23), its id, name and skills kept.
+/// nothing; `match.md` §23), its id, name and skills kept: its block is its skills' and the bonus
+/// of the set it is dealt whole ([`loadouts::kit_block`]), never that of the set the lobby's kit
+/// wore ([`loadouts::match_kit_skills`]).
 pub(super) fn arm_kits<'a>(profile: &mut MatchProfile, dealt: impl Fn(usize) -> Option<&'a Dealt>) {
     let mut items: Vec<(MatchItem, Attachments)> = Vec::new();
     let mut next_record = RECORD_IDS;
@@ -951,12 +945,15 @@ pub(super) fn arm_kits<'a>(profile: &mut MatchProfile, dealt: impl Fn(usize) -> 
     let dictionary = Dictionary::shared();
     for (n, kit) in profile.kits.iter_mut().enumerate() {
         let name = std::mem::take(&mut kit.name);
+        let skills = loadouts::match_kit_skills(kit, &profile.items);
         let Some(dealt) = dealt(n) else {
-            *kit = MatchKit::new(KIT_NOT_LOADED, kit.id, name, [None; PROFILE_SLOTS], kit.modifiers);
+            *kit = MatchKit::new(KIT_NOT_LOADED, kit.id, name, [None; PROFILE_SLOTS], skills);
             continue;
         };
+        let held = dealt.slots(&skills);
+        let block = loadouts::kit_block(&skills, held.iter().flatten().map(|&(dict_id, _)| dict_id));
         let mut slots = [None; PROFILE_SLOTS];
-        for (slot, held) in dealt.slots(&kit.modifiers).into_iter().enumerate() {
+        for (slot, held) in held.into_iter().enumerate() {
             let Some((dict_id, units)) = held else {
                 continue;
             };
@@ -988,7 +985,7 @@ pub(super) fn arm_kits<'a>(profile: &mut MatchProfile, dealt: impl Fn(usize) -> 
             }
             slots[slot] = Some((at as u16, units));
         }
-        *kit = MatchKit::new(KIT_USABLE, kit.id, name, slots, kit.modifiers);
+        *kit = MatchKit::new(KIT_USABLE, kit.id, name, slots, block);
     }
     profile.items = items.into_iter().map(|(item, _)| item).collect();
 }
@@ -1077,6 +1074,60 @@ pub(super) mod tests {
             let slots = hand.kits()[0].slots(&modifiers);
             assert_eq!((slots[10], slots[11], slots[12]), (None, None, None));
             assert!(slots[7].is_some());
+        }
+    }
+
+    /// A dealt kit carries the bonus of the set it is dealt whole and never that of the set the
+    /// lobby's kit wore (the test data's Zubr UM-4 off, its OZK-18KB's pocket unit on): its block
+    /// is its skills' and its own set's, and its pockets are full to the depth that gives; dealt
+    /// short of a piece, neither. Pistols deal the same way ([`arm_kits`]).
+    #[test]
+    fn a_dealt_kit_carries_its_own_sets_bonus_alone() {
+        use super::super::skills::slot_modifier::POCKET_SLOT_SIZE;
+        const OZK: [(usize, &str); 6] =
+            [(0, "ren_helmet_5"), (2, "ren_torso_5"), (3, "ren_back_5"), (4, "ren_legs_5"), (5, "ren_gloves_5"), (6, "ren_boots_5")];
+        let dictionary = Dictionary::shared();
+        let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let zubr = [(0, "ren_helmet_6"), (2, "ren_torso_6"), (4, "ren_legs_6"), (5, "ren_gloves_6"), (6, "ren_boots_6")];
+        let lobby = loadouts::Loadout::from_names(dictionary, zubr).unwrap();
+        let mut skills = [0.0; MODIFIERS];
+        skills[POCKET_SLOT_SIZE] = 1.0;
+        let carry = super::super::skills::modifier_index("max_carried_weight").unwrap();
+        let dealt_in = |pieces: &[(usize, &str)]| {
+            let mut dealt = Hand::deal(Band::Mid, &mut rolls(7)).kits()[0];
+            dealt.armour = [None; 7];
+            for &(slot, name) in pieces {
+                dealt.armour[slot] = Some(Piece { piece: dict(name), bonuses: Bonuses::default() });
+            }
+            let mut profile = MatchProfile::from_loadouts("p", 0, &[&lobby], skills, dictionary, 1);
+            assert!(profile.kits[0].modifiers[carry] > 0.0, "the lobby's kit is in the Zubr");
+            arm_kits(&mut profile, |_| Some(&dealt));
+            profile
+        };
+        let pocket_units = |profile: &MatchProfile| {
+            let kit = &profile.kits[0];
+            let layout = KitLayout::of_match_kit(kit, &profile.items);
+            let held: Vec<(u16, u16)> = POCKET_SLOTS.iter().filter_map(|&pocket| kit.slots[usize::from(pocket)]).collect();
+            assert!(!held.is_empty());
+            for (at, units) in held {
+                let item = profile.items[usize::from(at)].dict_id;
+                assert_eq!(u32::from(units), layout.pocket_cells(item).capacity, "a pocket of {item} full");
+            }
+            layout.pocket_size()
+        };
+        let whole = dealt_in(&OZK);
+        let mut expected = skills;
+        expected[POCKET_SLOT_SIZE] += 1.0;
+        assert_eq!(whole.kits[0].modifiers, expected);
+        let deep = pocket_units(&whole);
+        for off in 0..OZK.len() {
+            let mut broken = OZK.to_vec();
+            broken.remove(off);
+            let broken = dealt_in(&broken);
+            assert_eq!(broken.kits[0].modifiers, skills, "without {}", OZK[off].1);
+            if loadouts::default_modifier(dict(OZK[off].1), "pocket_slot_size_modifier") == 0.0 {
+                assert_eq!(pocket_units(&broken), deep - 1, "without {}", OZK[off].1);
+            }
         }
     }
 

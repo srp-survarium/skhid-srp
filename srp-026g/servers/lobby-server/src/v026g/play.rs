@@ -393,7 +393,7 @@ pub fn match_profile(account: &Account, team: u8, squad: u8, now: u64) -> MatchP
             let mut slots = kit
                 .slots
                 .map(|slot| slot.map(|slot| (slot.item_index, slot.count)));
-            let open = account.open_pockets(kit.id, &kit.modifiers);
+            let open = account.open_pockets(kit.id);
             let pocket = loadouts::trophy_pocket(&slots, &kit.modifiers, open, |index| {
                 dicts.get(usize::from(index)).copied()
             });

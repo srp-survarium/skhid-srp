@@ -32,6 +32,7 @@ The sets with a bonus:
 | Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
 | Pilgrim | helmet, vest, container, pants, gloves, boots | energy costs -8 % (1163), artifact recharge time -20 % (1310) |
+| Heavy armour | helmet, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`) |
 
 - **Whole set only**, no tiers: a tier at "all but one" would let a kit skip exactly the weak piece.
 - **The pieces** are the set's in the table, the ones "Equip whole set" puts on, of one item
@@ -44,7 +45,8 @@ The sets with a bonus:
   modifiers. Refused: a modifier that opens a slot, a pocket or an ammo bag (a kit that takes a
   piece off would drop what they hold), one that holds a skill tree's packed ranks (40, 43, 45, 47),
   armour (per item, not in the block), and srp's own modifiers (crouch, backpedal, blast, quiet
-  steps: patch 229 reads them from items).
+  steps: patch 229 reads them from items). Pocket depth is allowed (the owner, 2026-12-07, for the
+  Heavy armour): see "Pocket depth" below.
 - **Size**: a set gets back at most what its bare gloves and boots lack: two lines, each no
   stronger than one roll, of another kind than the rival piece's built-in bonus.
 - srp refuses a table that breaks a rule, naming the row (`ArmourSets::resolve`, run by
@@ -65,6 +67,26 @@ and regeneration boxes, a match, a late join and a resync read the block.
   of a kit).
 - **Bots**: a bot's kit in a whole set carries the bonus by the same rule
   (`bot_skills::bot_kit_modifiers`). No bot kit of today's tables is a whole set.
+- **Pocket depth** (1170, the Heavy armour's): one function makes a kit's pockets, slots and ammo
+  bags, `loadouts::KitLayout::of_kit` (its worn items, their modifications, its skills; it adds the
+  set's bonus of those same items, `loadouts::kit_block`), and every caller goes through it: a
+  change of a kit, of its skills or of an item it wears (`Account`), the lobby's view of a kit and
+  the site (`Account::kit_layout`), the new account's presets and the bots' kits
+  (`loadouts::pockets`), and the kits Roulette, Pistols and Arms Race deal. A match kit
+  (`KitLayout::of_match_kit`: Racket's and Cowboy's free bags) reads its block, made by
+  `kit_block` everywhere (the account's, `MatchProfile::from_loadouts`, a dealt kit's). A piece
+  taken off a set is handled as a backpack or a +1 item taken off (`KitLayout::followed`, at the
+  end of every request, `rules::relocate`): each pocket comes down to the units the smaller size
+  holds, the rest stays owned in the stack, and the last piece put back on fills a pocket the
+  request left as it was to the larger size, as far as the units owned go. The lobby shows the
+  same depth: its pocket size is the exe's `apply_kit_parameter` (0x2F7660) of modifier 17, the
+  kit block's float plus each worn item's (`root.set_quick_slot_size`, `PlayerInfo.pocketSize`;
+  another player's kit by patch 308), and the block it reads is the one the server sends, with the
+  set's unit in it; between a move and the server's answer the exe trims by the old block, and the
+  server keeps the kit to its own layout (`one-pocket-a-type.md`).
+- **Dealt kits** (Roulette, Pistols, Arms Race): the block is the kit's skills and the bonus of the
+  set it is dealt whole, never the set the lobby's kit wore (`loadouts::match_kit_skills` takes it
+  out before the deal; until 2026-12-07 a dealt kit kept the lobby set's bonus).
 - **Replays**: a recording holds the static info its match was played with (`replay_watch.md`,
   chunk 1), kit blocks included, so an older recording plays with the blocks of its day. A change
   of the table is no simulation change (`simulation_changes.tsv` has no row for it).

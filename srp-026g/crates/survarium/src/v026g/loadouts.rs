@@ -43,7 +43,8 @@ use binary_config_parser::tree::{ConfigError, ConfigValue};
 use super::bot_skills::BotSkillTier;
 use super::dictionary::{Dictionary, PROFILE_SLOTS};
 use super::item_params;
-use super::match_msgs::static_info::MatchProfile;
+use super::armour_sets::ArmourSets;
+use super::match_msgs::static_info::{MatchItem, MatchKit, MatchProfile};
 use super::skills::{self, modifier_index};
 use weapon_pickup::CarryRule;
 
@@ -2573,11 +2574,11 @@ pub fn bot_profile_kit(
     kit: BotPocketKit,
 ) -> MatchProfile {
     let kits = bot_kits_kit(equipment, role, kit);
-    let mut profile = MatchProfile::from_loadouts_with(
+    let mut profile = MatchProfile::from_loadouts(
         &bot_name(n),
         team,
         &kits,
-        |kit| super::bot_skills::bot_kit_modifiers(&kits, kit),
+        super::bot_skills::bot_modifiers(&kits),
         Dictionary::shared(),
         1,
     );
@@ -2606,17 +2607,47 @@ pub fn default_modifier(dict_id: u16, parameter: &str) -> f32 {
     added_by(&default_modifications(dict_id), parameter)
 }
 
-/// The pockets a loadout opens and how many units each holds, with no
-/// skills ([`KitLayout`]).
+/// The pockets a loadout opens and how many units each holds, with no skills
+/// ([`KitLayout::of_kit`]: its items' defaults, and the bonus of the armour set it wears whole).
 pub fn pockets(loadout: &Loadout) -> (u32, u32) {
-    pockets_with(loadout, &[])
+    let worn = loadout.items.iter().map(|item| (item.dict_id, None));
+    let layout = KitLayout::of_kit(worn, &[0.0; skills::MODIFIERS]);
+    (layout.pockets, layout.pocket_size)
 }
 
-/// [`pockets`], its items having `own` modifications besides their
-/// defaults, `(id, defect)`.
-pub fn pockets_with(loadout: &Loadout, own: &[(u32, bool)]) -> (u32, u32) {
-    let layout = KitLayout::of_loadout(loadout, own);
-    (layout.pockets, layout.pocket_size)
+/// A kit's modifier block, the 68 player modifiers the lobby and a match read of it
+/// (`static_info.md` §3.1): what its skills give, `skills` (`skills::SkillsTree::modifiers` of
+/// those it carries), and the bonus of the armour set the items `worn` (their dict ids) wear whole
+/// ([`ArmourSets::whole`], `docs/notes/set-bonuses.md`). The one sum of the two: the account's
+/// kits, the bots', the kits a mode deals and every [`KitLayout`] are made with it, so a kit's
+/// layout and the block it is sent with count one bonus, of what it wears.
+pub fn kit_block(
+    skills: &[f32; skills::MODIFIERS],
+    worn: impl IntoIterator<Item = u16>,
+) -> [f32; skills::MODIFIERS] {
+    let mut block = *skills;
+    ArmourSets::shared().add_bonus(worn, &mut block);
+    block
+}
+
+/// What the match kit `kit`'s skills give it (its slots indices into the profile's `items`): its
+/// block ([`kit_block`]) with the bonus of the set it wears whole taken out. For a mode that deals
+/// the kit other items (Roulette, Pistols, Arms Race), whose block is then [`kit_block`] of these
+/// skills and the items dealt: the set the lobby's kit wore gives the dealt kit nothing.
+pub fn match_kit_skills(kit: &MatchKit, items: &[MatchItem]) -> [f32; skills::MODIFIERS] {
+    let worn = kit
+        .slots
+        .iter()
+        .flatten()
+        .filter_map(|&(index, _)| items.get(usize::from(index)))
+        .map(|item| item.dict_id);
+    let mut skills = kit.modifiers;
+    if let Some(bonus) = ArmourSets::shared().whole(worn).and_then(|set| set.bonus()) {
+        for line in bonus.lines() {
+            skills[line.modifier] -= line.value;
+        }
+    }
+    skills
 }
 
 /// The modifications an item always has (its config's), as an item's
@@ -2673,7 +2704,7 @@ pub struct PocketCells {
 ///
 /// - Pockets: the player's `pocket_slots_count` and `pocket_slot_size` (1
 ///   and 1, `default.player`) plus what the worn items' modifications (their
-///   defaults and their own, defects too) and the skills add, at most
+///   defaults and their own, defects too), the skills and the set's bonus ([`kit_block`]) add, at most
 ///   [`MAX_POCKETS`] and [`MAX_POCKET_UNITS`]. LIKELY the client's rule: the
 ///   lobby opens the first `item_slots` of slots 13..=18 and empties and
 ///   locks the others (`PaperDollBase.handleQuickSlots`), a pocket takes
@@ -2727,11 +2758,62 @@ impl KitLayout {
         self.pockets
     }
 
-    /// The layout of a kit whose worn items have `modifications`, with the
-    /// skills' `modifiers` ([`skills::SkillsTree::modifiers`]); `oxygen_tank`
-    /// when one of its worn items is one ([`is_oxygen_tank`]: Tank Pocket's
-    /// pocket or Tank Depth's unit, exe patch 180 in the lobby, before the clamp).
-    pub fn new(
+    /// The layout of a kit wearing `worn`, each item's dict id and its own modifications
+    /// `(id, defect)` beside its defaults, which this adds (an owned item's rolls and defects, a
+    /// dealt one's bonuses), with what its skills give, `skills` ([`kit_block`] adds the bonus of
+    /// the armour set `worn` wears whole). The one way to a kit's layout: the account's kits (a
+    /// change of one, of its skills or of an item it wears), the lobby's view of them, the site,
+    /// the kits Roulette, Pistols and Arms Race deal, the bots' and the new account's presets come
+    /// here, a match kit by [`Self::of_match_kit`]. So a piece taken off a set takes its bonus's
+    /// pocket depth with it as any gear takes its own ([`Self::followed`]).
+    pub fn of_kit<M: IntoIterator<Item = (u32, bool)>>(
+        worn: impl IntoIterator<Item = (u16, M)>,
+        skills: &[f32; skills::MODIFIERS],
+    ) -> KitLayout {
+        let mut dict_ids = Vec::new();
+        let mut modifications = Vec::new();
+        for (dict_id, own) in worn {
+            dict_ids.push(dict_id);
+            modifications.extend(default_modifications(dict_id));
+            modifications.extend(own);
+        }
+        let oxygen_tank = dict_ids.iter().any(|&dict_id| is_oxygen_tank(dict_id));
+        KitLayout::of_block(&modifications, &kit_block(skills, dict_ids), oxygen_tank)
+    }
+
+    /// The layout of the match kit `kit`, its slots indices into the profile's `items`: its worn
+    /// items with their modifications, and its block, which has the bonus of the set they wear
+    /// whole (every match kit is made with its [`kit_block`]: the account's, a bot's, a dealt one).
+    pub fn of_match_kit(kit: &MatchKit, items: &[MatchItem]) -> KitLayout {
+        let worn: Vec<&MatchItem> = kit
+            .slots
+            .iter()
+            .flatten()
+            .filter_map(|&(index, _)| items.get(usize::from(index)))
+            .collect();
+        let modifications: Vec<(u32, bool)> = worn
+            .iter()
+            .flat_map(|item| {
+                default_modifications(item.dict_id)
+                    .into_iter()
+                    .chain(item.modifications.iter().copied())
+            })
+            .collect();
+        let oxygen_tank = worn.iter().any(|item| is_oxygen_tank(item.dict_id));
+        KitLayout::of_block(&modifications, &kit.modifiers, oxygen_tank)
+    }
+
+    /// The units each open pocket holds of an item of one unit.
+    pub fn pocket_size(&self) -> u32 {
+        self.pocket_size
+    }
+
+    /// The layout of a kit whose worn items have `modifications` (defaults and own), of the block
+    /// `modifiers` ([`kit_block`]: its skills' and its set's bonus); `oxygen_tank` when one of its
+    /// worn items is one ([`is_oxygen_tank`]: Tank Pocket's pocket or Tank Depth's unit, exe patch
+    /// 180 in the lobby, before the clamp). The lobby's exe sums the same (`apply_kit_parameter`
+    /// 0x2F7660: the block's float, then each worn item's), so it shows what this allows.
+    fn of_block(
         modifications: &[(u32, bool)],
         modifiers: &[f32; skills::MODIFIERS],
         oxygen_tank: bool,
@@ -2774,19 +2856,6 @@ impl KitLayout {
             ),
             technical,
         }
-    }
-
-    /// The layout of a kit wearing `loadout`, its items having `own`
-    /// modifications besides their defaults, `(id, defect)`, with no skills.
-    pub fn of_loadout(loadout: &Loadout, own: &[(u32, bool)]) -> KitLayout {
-        let mut modifications: Vec<(u32, bool)> = loadout
-            .items
-            .iter()
-            .flat_map(|item| default_modifications(item.dict_id))
-            .collect();
-        modifications.extend_from_slice(own);
-        let oxygen_tank = loadout.items.iter().any(|item| is_oxygen_tank(item.dict_id));
-        KitLayout::new(&modifications, &[0.0; skills::MODIFIERS], oxygen_tank)
     }
 
     /// The kit's ammo bags, which its ammunition slots share.
@@ -3140,11 +3209,70 @@ mod tests {
         let none = [0.0; skills::MODIFIERS];
         let mut slots: [Option<(u16, u32)>; 23] = [None; 23];
         slots[pocket] = Some((medicine, 1));
-        let kept = |modifiers, tank| KitLayout::new(&[], modifiers, tank).kept(&slots)[pocket];
+        let kept = |modifiers, tank| KitLayout::of_block(&[], modifiers, tank).kept(&slots)[pocket];
         assert_eq!(kept(&harness, true), Some((medicine, 1)));
         // The skill taken back, or no tank worn: the pocket goes.
         assert_eq!(kept(&none, true), None);
         assert_eq!(kept(&harness, false), None);
+    }
+
+    /// The test data's OZK-18KB, whose bonus is a pocket's unit (1170, as the Heavy armour's):
+    /// its six pieces, by slot.
+    const OZK: [(u8, &str); 6] = [
+        (0, "ren_helmet_5"),
+        (2, "ren_torso_5"),
+        (3, "ren_back_5"),
+        (4, "ren_legs_5"),
+        (5, "ren_gloves_5"),
+        (6, "ren_boots_5"),
+    ];
+
+    /// A kit in a whole set whose bonus is pocket depth has its pockets a unit deeper than its gear
+    /// and skills make them; short of any piece, not: the pocket comes down to the smaller size and
+    /// a pocket of the larger one fills to it again ([`KitLayout::followed`], as for any gear). A
+    /// match kit's layout ([`KitLayout::of_match_kit`], its block the set's) is the same.
+    #[test]
+    fn a_whole_set_deepens_the_pockets_and_a_broken_one_does_not() {
+        use skills::slot_modifier::{POCKET_SLOT_SIZE, POCKET_SLOTS as POCKETS};
+        let dictionary = Dictionary::shared();
+        let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let medkit = dictionary
+            .items
+            .iter()
+            .find(|item| item.category == MEDICINE_CATEGORY && pocket_share(item.dict_id) == item_params::PocketShare::Unit)
+            .unwrap()
+            .dict_id;
+        let mut skills = [0.0; skills::MODIFIERS];
+        skills[POCKETS] = 1.0;
+        let layout = |pieces: &[(u8, &str)]| KitLayout::of_kit(pieces.iter().map(|&(_, name)| (dict(name), None)), &skills);
+        let gear_only = |pieces: &[(u8, &str)]| {
+            let modifications: Vec<(u32, bool)> = pieces.iter().flat_map(|&(_, name)| default_modifications(dict(name))).collect();
+            KitLayout::of_block(&modifications, &skills, false)
+        };
+        let whole = layout(&OZK);
+        assert_eq!(whole.pocket_size(), gear_only(&OZK).pocket_size() + 1);
+        assert!(whole.pocket_size() < MAX_POCKET_UNITS);
+        assert_eq!(whole.pockets(), gear_only(&OZK).pockets());
+        let mut slots: [Option<(u16, u32)>; PROFILE_SLOTS] = [None; PROFILE_SLOTS];
+        slots[usize::from(POCKET_SLOTS[0])] = Some((medkit, whole.pocket_size()));
+        for off in 0..OZK.len() {
+            let mut broken = OZK.to_vec();
+            broken.remove(off);
+            let broken = layout(&broken);
+            assert_eq!(broken, gear_only(&OZK.iter().copied().filter(|&piece| piece != OZK[off]).collect::<Vec<_>>()), "without {}", OZK[off].1);
+            // Off: the pocket holds what the smaller one does, the rest stays owned (the caller's).
+            let off_kept = broken.followed(&whole, &slots);
+            assert_eq!(off_kept[usize::from(POCKET_SLOTS[0])], Some((medkit, broken.pocket_size())));
+            // Back on: a pocket left as it was fills to the larger size.
+            assert_eq!(whole.followed(&broken, &off_kept), slots);
+        }
+        // A match kit of it: its block has the bonus, its layout is the kit's.
+        let loadout = Loadout::from_names(dictionary, OZK).unwrap();
+        let profile = MatchProfile::from_loadouts("p", 0, &[&loadout], skills, dictionary, 1);
+        assert_eq!(profile.kits[0].modifiers[POCKET_SLOT_SIZE], skills[POCKET_SLOT_SIZE] + 1.0);
+        assert_eq!(KitLayout::of_match_kit(&profile.kits[0], &profile.items), whole);
+        assert_eq!(match_kit_skills(&profile.kits[0], &profile.items), skills);
+        assert_eq!(pockets(&loadout).1, whole.pocket_size());
     }
 
     #[test]
@@ -3160,7 +3288,7 @@ mod tests {
             .dict_id;
         let mut slots: [Option<(u16, u32)>; 23] = [None; 23];
         slots[18] = Some((medicine, 1));
-        let worn = KitLayout::new(&[], &six, true);
+        let worn = KitLayout::of_block(&[], &six, true);
         assert_eq!(worn.pockets(), 6);
         assert_eq!(worn.kept(&slots)[18], slots[18]);
     }
@@ -3190,7 +3318,7 @@ mod tests {
             modifiers[skills::slot_modifier::POCKET_SLOTS] = 1.0;
             modifiers[skills::slot_modifier::POCKET_SLOT_SIZE] = size as f32 - 1.0;
             modifiers[technical_skills::MODIFIER] = technical;
-            let kept = KitLayout::new(&[], &modifiers, false).kept(&slots);
+            let kept = KitLayout::of_block(&[], &modifiers, false).kept(&slots);
             (kept[smokes].map(|(_, units)| units), kept[traps].map(|(_, units)| units))
         };
         let (toxic, bear) = (technical_skills::weight(13) as f32, -(technical_skills::LOW as f32));

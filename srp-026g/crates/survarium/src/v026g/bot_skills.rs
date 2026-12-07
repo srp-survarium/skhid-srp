@@ -830,15 +830,11 @@ pub fn bot_modifiers(kits: &[&Loadout]) -> [f32; MODIFIERS] {
 }
 
 /// The modifier block of a bot's kit `kits[kit]`: its skills ([`bot_modifiers`]) and, when the
-/// kit wears a whole armour set, the set's bonus ([`super::armour_sets`]), as a player's kit
-/// carries it (`session::v026g::Account::kit_modifiers`).
+/// kit wears a whole armour set, the set's bonus ([`super::loadouts::kit_block`]), as a player's
+/// kit carries it.
 pub fn bot_kit_modifiers(kits: &[&Loadout], kit: usize) -> [f32; MODIFIERS] {
-    let mut modifiers = bot_modifiers(kits);
-    if let Some(kit) = kits.get(kit) {
-        let worn = kit.items.iter().map(|item| item.dict_id);
-        super::armour_sets::ArmourSets::shared().add_bonus(worn, &mut modifiers);
-    }
-    modifiers
+    let worn = kits.get(kit).into_iter().flat_map(|kit| kit.items.iter().map(|item| item.dict_id));
+    super::loadouts::kit_block(&bot_modifiers(kits), worn)
 }
 
 #[cfg(test)]
@@ -897,8 +893,7 @@ mod tests {
         assert_ne!(with_set, skills);
         assert_eq!(bot_kit_modifiers(&kits, 0), with_set);
         assert_eq!(bot_kit_modifiers(&kits, 1), skills);
-        let block = |kit| bot_kit_modifiers(&kits, kit);
-        let profile = MatchProfile::from_loadouts_with("Bot-1", 0, &kits, block, dictionary, 1);
+        let profile = MatchProfile::from_loadouts("Bot-1", 0, &kits, skills, dictionary, 1);
         assert_eq!(profile.kits[0].modifiers, with_set);
         assert_eq!(profile.kits[1].modifiers, skills);
     }
