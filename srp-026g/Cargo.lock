@@ -65,6 +65,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "arms-race-rule"
+version = "0.1.0"
+
+[[package]]
 name = "arrayref"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -170,6 +174,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "catch-battery-rule"
+version = "0.1.0"
+
+[[package]]
 name = "cc"
 version = "1.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -229,6 +237,13 @@ name = "clap_lex"
 version = "0.7.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b94f61472cee1439c0b966b47e3aca9ae07e45d070759512cd390ea2bebc6675"
+
+[[package]]
+name = "client-body"
+version = "0.1.0"
+dependencies = [
+ "mapdata",
+]
 
 [[package]]
 name = "colorchoice"
@@ -461,15 +476,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7277c9742229dc25243236d578b6471a798c554512c6f6a04365ec2e87c2a3bb"
 
 [[package]]
+name = "map-cache"
+version = "0.1.0"
+dependencies = [
+ "mapdata",
+ "sha2",
+]
+
+[[package]]
 name = "mapdata"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "binary-config-parser",
  "clap",
- "resources-db 0.1.0 (git+https://github.com/srp-survarium/vostok-resources-db?rev=9498aca14014ef74460429f51eb41a6af333522c)",
+ "mapdata-srchash",
+ "resources-db",
  "serde_json",
  "survarium",
+]
+
+[[package]]
+name = "mapdata-srchash"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]
@@ -477,13 +510,16 @@ name = "match-server"
 version = "0.1.0"
 dependencies = [
  "artefact-hunt-rule",
+ "client-body",
  "crc32fast",
  "libc",
  "log",
+ "map-cache",
  "mapdata",
+ "mapdata-srchash",
  "openssl",
  "recoil",
- "resources-db 0.1.0",
+ "resources-db",
  "rusqlite",
  "serde",
  "serde_json",
@@ -672,16 +708,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "resources-db"
-version = "0.1.0"
-source = "git+https://github.com/srp-survarium/vostok-resources-db?rev=9498aca14014ef74460429f51eb41a6af333522c#9498aca14014ef74460429f51eb41a6af333522c"
-dependencies = [
- "bitflags",
- "bytemuck",
- "clap",
-]
-
-[[package]]
 name = "rusqlite"
 version = "0.37.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -826,6 +852,7 @@ version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
+ "catch-battery-rule",
  "quick-order",
  "second-sight",
  "survarium",
@@ -861,12 +888,12 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "binary-config-parser",
+ "catch-battery-rule",
  "encoding_rs",
  "log",
  "lzma-rust2",
  "quick-order",
- "recoil",
- "resources-db 0.1.0",
+ "resources-db",
  "second-sight",
  "serde",
  "serde_json",
@@ -1009,7 +1036,7 @@ dependencies = [
  "binary-config-parser",
  "log",
  "openssl",
- "resources-db 0.1.0",
+ "resources-db",
  "serde_json",
  "session",
  "srp-validate",

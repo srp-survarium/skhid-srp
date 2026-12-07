@@ -504,7 +504,7 @@ Patches:
   registers a cc_bool named as the gameplay options' dead option 4
   (g_private_messages_in_game), which makes that option live and saved in
   user.cfg; add_message's call for a received line (0x26B916) drops a
-  player's line in a match while it is on (channels 3 and 5 to 9);
+  player's line in a match while it is on (channels 3 and 5 to 10, 10 the room's last lines);
 - one key hides the whole interface and shows it again, in a match and in
   the lobby (patch 62, with the late join; docs/notes/hide-ui-key.md): the
   game's action toggle_replay_ui (19h), which only worked in a replay; F11
@@ -583,7 +583,7 @@ Patches:
   (PIERCE_DISTANCE, 0x32F174); its damage falls as before. Walls and
   ricochets lower it as before. A simulation change;
 - every wall costs a bullet something (patch 175, docs/notes/client_patch.md
-  section 3.96): try_pierce's k is 1 - (A / P)^2 (PIERCE_WALLS, 0x32D99E),
+  section 3.96): try_pierce's k is 1 - q^3 (2 - q), q = A / P (PIERCE_WALLS, 0x32D99E),
   not 1 - (1 - clamp((P - A) / A, 0, 1))^2, which was 1 from P = 2A on.
   A = 0 still lets a bullet through whole, P <= A still stops it. A
   simulation change;
@@ -933,7 +933,7 @@ WORLD_UNPACK = (
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.
-REVISION = 79
+REVISION = 87
 # The first revision whose default build takes the lobby's replay link
 # (REPLAY_LINK): the server's replay rule asks for it
 # (session::v026g::replays::MIN_REVISION).
@@ -1464,7 +1464,11 @@ DEATH_CAMERA_EXITS_EXPECTED = sorted([(0xE9, WARMUP_LOOK_VA), (0xE9, WARMUP_LOOK
 # EAX 0 with "Lock vertical sensitivity" ticked (the stock step, h / w 16:9's
 # 0.5625, 0xA2D79C), EAX 1 and XMM1 the vertical sensitivity unticked (its
 # radians a count the yaw's); without the arena the call is skipped, locked.
-DEATH_CAMERA_PITCH = 0x184
+DEATH_CAMERA_PITCH = 0x19C
+# death_look's way to the original while the main menu is shown: warmup_look's
+# .original, the original's first four instructions (WARMUP_LOOK_HOOK's ten
+# bytes' instructions) and the jump back past them.
+WARMUP_LOOK_ORIGINAL = 0x1C
 DEATH_PITCH_ENTRY = "mouse_pitch_on_death_pitch"   # the generated entry of mouse.death_pitch
 
 # The order of the archive reads (patch 33, README; client_patch.md section
@@ -1810,19 +1814,29 @@ PIERCE_DISTANCE = (0x32F174, bytes.fromhex("f30f114f74"), bytes.fromhex("0f1f440
 # section 3.96). try_pierce 0x32D960 gives a wall's k = 1 - (1 - t)^2, t =
 # clamp((P - A) / A, 0, 1): 1 once P >= 2A, so with patch 173 a strong round
 # went through brick and concrete for nothing at any range. PIERCE_WALLS makes
-# it k = 1 - (A / P)^2 in place (0x32D99E..0x32D9CE): xmm0 is 1.0, xmm1 P,
+# it k = 1 - q^3 (2 - q), q = A / P, in place (0x32D99E..0x32D9CE; 1 - q^2 until
+# the owner, 2026-12-02, found walls too punishing: above the square, never above
+# the original): xmm0 is 1.0, xmm1 P,
 # xmm2 A, xmm3 0 and AH the flags of A against 0. A = 0 still jumps to the
-# store with k = 1 (also for P = 0, which would be 0 / 0); P <= A gives k <= 0
-# and the bullet stops as before. Only the site's own branches land in it; no
+# store with k = 1 (also for P = 0, which would be 0 / 0); P <= A (q >= 1, P = 0's
+# q infinite too) gives k = 1 - q <= 0 and the bullet stops as before: the
+# formula would let q >= 2 through. Only the site's own branches land in it; no
 # base relocation under it; xmm1 and xmm2 are dead after it.
 PIERCE_WALLS = (0x32D99E,
                 bytes.fromhex("f6c4447b17f30f5ccaf30f5eca0f2fd972050f28cbeb080f2fc173030f28c8"
                               "0f28d0f30f5cd10f28caf30f59caf30f5cc1"),
-                bytes.fromhex("f6c4447b2c"              # test ah,44h / jnp 0x32D9CF (A = 0: k = 1)
-                              "f30f5ed1"                # divss xmm2,xmm1: A / P
-                              "f30f59d2"                # mulss xmm2,xmm2
-                              "f30f5cc2"                # subss xmm0,xmm2: k = 1 - (A / P)^2
-                              + "0f1f840000000000" * 4))
+                bytes.fromhex(("f6c4447b2c"             # test ah,44h / jnp 0x32D9CF (A = 0: k = 1)
+                               "f30f5ed1"               # divss xmm2,xmm1: q = A / P
+                               "0f2fd0"                 # comiss xmm2,xmm0
+                               "731d"                   # jae stop (q >= 1)
+                               "0f28c8"                 # movaps xmm1,xmm0
+                               "f30f5cca"               # subss xmm1,xmm2: 1 - q
+                               "f30f58c8")              # addss xmm1,xmm0: 2 - q
+                              + "f30f59ca" * 3          # mulss xmm1,xmm2, three times: q^3 (2 - q)
+                              + ("f30f5cc1"             # subss xmm0,xmm1: k = 1 - q^3 (2 - q)
+                                 "eb06"                 # jmp 0x32D9CF
+                                 "f30f5cc2"             # stop: subss xmm0,xmm2: k = 1 - q <= 0
+                                 "6690")))              # nop; 0x32D9CF: the store
 
 # A thrown grenade stays above the ground (patch 105, ../docs/notes/grenade_ccd.md).
 # grenade_core::load 0x303890 gives the grenade (RGD-5 and RDG-M) a capsule of
@@ -2585,7 +2599,7 @@ ARTEFACTS_SIZES = (
 #   look their variables up;
 # - process_incoming_text_message's `call 0x208AD0` (add_message) at
 #   0x26B916: with the option on, in a match, a player's line on a channel
-#   the hud shows (3, 5..9) is dropped (`ret 14h`, add_message's).
+#   the hud shows (3, 5..10) is dropped (`ret 14h`, add_message's).
 # No base relocation is under a site and no branch aims inside one.
 # And a slot (MATCH_KEYS_POLL_SLOT): the game world's input handler's +14h
 # (its vtable 0x9FC588; `ret 4` at 0x75AF0 in the original), which the input
@@ -2977,8 +2991,7 @@ INSTALLS = {
     0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
                       "sets and epilogue at 0x149E08 (ret 4)", None, None),
     # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
-    0x2FD29F: (JUMP, "inventory::setup_from_profile's store of the containers' count: tank_place_containers "
-                     "counts one place fewer with an oxygen tank worn, stores it, back at 0x2FD2A5", None, None),
+    0x2FE82E: (JUMP, "skip the worn tank when pockets and containers use all six quick keys", None, None),
     # patch 256 (the Rust patch quick_keys's code hook, quick_keys_026g.asm)
     0x23B79B: (JUMP, "update_local_player_state's test of the walk's end: quick_keys_walk_end goes on to the "
                      "cell hook at 0x23B7A0, which decides the loop's end", None, None),
@@ -3206,10 +3219,10 @@ INSTALLS[0x3246C0] = (JUMP, "game_state_history_item::construct's last store: th
 # Patch 136 (the Rust patch animation_math, client_patch.md section 3.80): the
 # animation's sines, cosines and atan2 (calls of vostok::math's x87 functions
 # whose results are stored as floats at once) and its knot search.
-for _va, _what in ((0xED30F, "sin x"), (0xED31F, "cos x"), (0xED32F, "sin y"), (0xED33F, "cos y"),
-                   (0xED34F, "sin z"), (0xED35F, "cos z")):
-    INSTALLS[_va] = (CALLEE, f"quaternion::quaternion(float3 angles)'s {_what}: animation_math (Rust `call` hook)",
-                     None, None)
+# Patch 299 (quaternion_angles' code hook, quaternion_angles_026g.asm): quaternion(float3 angles)'s
+# six sines and cosines, patch 136's floats two angles at a time.
+INSTALLS[0xED2E0] = (ENTRY, "quaternion::quaternion(float3 angles): quaternion_half_angles, the game's halves, "
+                            "the six sines and cosines in one pass, the game's combination from 0xED364", None, None)
 INSTALLS[0x742A5] = (CALLEE, "quaternion::quaternion(axis, angle)'s sin: animation_math (Rust `call` hook)", None, None)
 INSTALLS[0x742B5] = (CALLEE, "quaternion::quaternion(axis, angle)'s cos: animation_math (Rust `call` hook)", None, None)
 INSTALLS[0x743B2] = (CALLEE, "get_axis_and_angle's atan2: animation_math (Rust `call` hook)", None, None)
@@ -3225,9 +3238,16 @@ INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
                              "per step", None, None)
 
+# Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
+INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
+                             "animations that reach the bone, found once; the game's join from 0x3B2400", None, None)
+
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
                      None, None)
+# Patch 298 (the Rust patch particle_bounds's code hook, particle_bounds_026g.asm)
+INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
+                            "SSE lanes, then the tick at 0x3606C5", None, None)
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
 INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
                      None, None)
@@ -3494,7 +3514,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x340000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270
+ARENA_LIMIT = 0x340000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -3508,6 +3528,7 @@ ARENA = (
     # its rule's cook and the hud's cache (research_arena's STATE)
     ArenaBlock("research.state", "state", 0x1000, ("research_arena/Cargo.toml",)),
     ArenaBlock("artefacts.code", "code", 0x1000, ("artefacts_026g.asm",)),       # patch 54
+    ArenaBlock("arms_race_animations.code", "code", 0x10, ("arms_race_animations_026g.c",)),
     ArenaBlock("engine.code", "code", 0x1000, ("engine_026g.asm",)),             # the engine-function library
     ArenaBlock("match_keys.code", "code", 0x1000, ("match_keys_026g.asm",)),     # patch 58
     ArenaBlock("match_keys.state", "state", 0x1000, ("match_keys_026g.asm",)),   # its option's variable
@@ -3530,7 +3551,7 @@ ARENA = (
     # patch 125: the TLS callback and the DLL notification Windows calls, and the TLS directory's callback list
     ArenaBlock("module_watch.code", "code", 0x10, ("module_watch_026g.asm",)),
     ArenaBlock("module_watch.data", "data", 0x10, ("module_watch_026g.asm",)),
-    ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm",)),
+    ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
 )
@@ -3545,7 +3566,8 @@ def generate_sources(original=None):
     (a span hook's bytes from `original`, the exe built from, else the one
     SRP_026G_EXE names) and patch 79's language table (localization_026g.py).
     Once a process, before its first link; a file that already holds its bytes
-    is left alone (cargo and rust-analyzer see no change)."""
+    is left alone (cargo and rust-analyzer see no change), another renamed
+    into place whole (tools/check runs builds of one tree at once)."""
     if _GENERATED:
         return
     import engine_026g
@@ -3558,7 +3580,9 @@ def generate_sources(original=None):
         sys.exit(f"the arena's generated sources: {error}")
     for path, content in files.items():
         if not path.is_file() or path.read_bytes() != content:
-            path.write_bytes(content)
+            part = path.with_name(f".{path.name}.{os.getpid()}")
+            part.write_bytes(content)
+            os.replace(part, path)
     _GENERATED.append(True)
 
 
@@ -4424,6 +4448,15 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                      f"patch_026g.py puts them (assembled with -DCAVE={death_va:#x} -DSTATE={death_state:#x} "
                      f"-DLOOK={WARMUP_LOOK_VA:#x} -DLOOK_STATE={look_state:#x} "
                      f"-DDRAG_END={WARMUP_LIMITS_VA + WARMUP_DRAG_END_OFFSET:#x}?)")
+        look_original = warmup_look[WARMUP_LOOK_ORIGINAL:WARMUP_LOOK_ORIGINAL + 15]
+        back = WARMUP_LOOK_HOOK[0] + len(WARMUP_LOOK_HOOK[1])
+        # push ebx / push esi / mov esi,ecx (NASM's 89 CE for the hook's 8B F1) / mov ecx,[esi+4B70h]
+        if look_original[:10] != bytes.fromhex("535689ce8b8e704b0000") or look_original[10] != 0xE9 \
+                or (WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL + 15 + struct.unpack_from("<i", look_original, 11)[0]) & 0xFFFFFFFF != back \
+                or death_camera.count(b"\x0f\x85" + struct.pack(
+                    "<i", WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL - (death_va + death_camera.index(b"\x0f\x85") + 6))) != 1:
+            sys.exit("death_camera_026g.section.bin: its way to the original while the main menu is shown is not "
+                     f"warmup_look's .original (+{WARMUP_LOOK_ORIGINAL:#x}: the original's start, then {back:#x})")
         if FOV_LOD_STATE_OFFSET + FOV_LOD_STATE_SIZE > DEATH_CAMERA_STATE_OFFSET \
                 or DEATH_CAMERA_STATE_OFFSET + DEATH_CAMERA_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the death camera's state is not between the FOV LOD scale's and the page's end")

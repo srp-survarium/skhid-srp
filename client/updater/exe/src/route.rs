@@ -17,7 +17,7 @@ use std::time::Duration;
 
 use relay_client::{Config, Selection};
 use updater_logic::diagnosis::{Diagnosis, Internet, Reach, Via, diagnose};
-use updater_logic::route::{self as routing, CHOICE_FILE, Choice, Event, PLAYED_FILE, Probed, Shown};
+use updater_logic::route::{self as routing, CHOICE_FILE, Choice, Event, PLAYED_FILE, Probed, Shown, SiteRoute};
 use updater_logic::url::Url;
 
 use crate::log::log;
@@ -135,46 +135,72 @@ fn region() -> i32 {
     unsafe { GetUserGeoID(GEOCLASS_NATION) }
 }
 
-/// The probe of PLAY's route, in a thread of its own: what the row shows.
+/// What a check found, as the row shows it.
+fn probed(selection: Selection) -> Probed {
+    match selection {
+        Selection::Direct(_) => Probed::Direct,
+        Selection::Relay(_) => Probed::Relay,
+        Selection::Unreachable => Probed::Neither,
+    }
+}
+
+/// The probe of PLAY's route, in a thread of its own: what the row shows,
+/// and in Automatic the run's route.
 pub fn probe(config: &'static Config) -> mpsc::Receiver<Probed> {
     let (send, receive) = mpsc::channel();
     std::thread::spawn(move || {
-        let probed = match check(config, "route") {
-            Selection::Direct(_) => Probed::Direct,
-            Selection::Relay(_) => Probed::Relay,
-            Selection::Unreachable => Probed::Neither,
-        };
-        let _ = send.send(probed);
+        let _ = send.send(probed(check(config, "route")));
     });
     receive
 }
 
-/// The route of the update's HTTPS: the player's; direct without a relay.
-fn site_route() -> Choice {
+/// `via` as the route of the requests to the site, of the download's relay
+/// (`config`); without one, direct.
+pub fn site_route(config: Option<&Config>, via: Via) -> SiteRoute {
+    match config {
+        Some(config) => SiteRoute::new(via, config.direct.host(), config.relay.host()),
+        None => SiteRoute::Direct,
+    }
+}
+
+/// The run's route where no row decides it (a replay opened from a link):
+/// the player's choice, or in Automatic the check's outcome, run now (a few
+/// seconds) and waited for. Direct without a relay.
+pub fn decide(who: &str) -> SiteRoute {
+    let config = crate::play::config().ok().flatten();
+    let via = match (config, choice().route()) {
+        (None, _) => Via::Direct,
+        (Some(_), Some(via)) => via,
+        (Some(config), None) => probed(check(config, who)).route(),
+    };
+    log!("{who}: route {}", routing::played_word(via));
+    site_route(config, via)
+}
+
+/// What the update's box tells is by the player's choice; direct without a
+/// relay.
+fn site_choice() -> Choice {
     match crate::play::config() {
         Ok(Some(_)) => choice(),
         _ => Choice::Direct,
     }
 }
 
-/// Why the server's site did not give what the update asked (its HTTPS, by
-/// the player's route). `None`: it answers now.
+/// Why the server's site did not give what the update asked: whether its
+/// HTTPS answers directly and through the relay, each asked once.
+/// `None`: it answers now.
 pub fn diagnose_site(server: &Url) -> Option<Diagnosis> {
-    let direct = http::reach(server, Via::Direct).unwrap_or(Reach::Silent);
-    let relayed = http::reach(server, Via::Relay);
+    let config = crate::play::config().ok().flatten();
+    let direct = http::reach(server, &SiteRoute::Direct).unwrap_or(Reach::Silent);
+    let relayed = config.and_then(|config| http::reach(server, &site_route(Some(config), Via::Relay)));
     log!("route: the site answers: direct {direct:?}, through the relay {relayed:?}");
-    told(site_route(), direct, relayed, &server.host)
+    told(site_choice(), direct, relayed, &server.host)
 }
 
-/// Whether the site answers now by the player's route: what a wait for a
+/// Whether the site answers now by the run's `route`: what a wait for a
 /// server that restarts asks.
-pub fn site_answers(server: &Url) -> bool {
-    let up = |via| http::reach(server, via) == Some(Reach::Up);
-    match site_route() {
-        Choice::Direct => up(Via::Direct),
-        Choice::Relay => up(Via::Relay),
-        Choice::Automatic => up(Via::Direct) || up(Via::Relay),
-    }
+pub fn site_answers(server: &Url, route: &SiteRoute) -> bool {
+    http::reach(server, route) == Some(Reach::Up)
 }
 
 /// Why PLAY's probe did not get the game's ports by the player's route
@@ -193,11 +219,11 @@ pub fn diagnose_game(config: &Config, selection: &Selection) -> Diagnosis {
     };
     let direct = match selection {
         Selection::Direct(_) => Reach::Up,
-        _ => of_site(http::reach(&server, Via::Direct)),
+        _ => of_site(http::reach(&server, &SiteRoute::Direct)),
     };
     let relayed = match selection {
         Selection::Relay(_) => Reach::Up,
-        _ => of_site(http::reach(&server, Via::Relay)),
+        _ => of_site(http::reach(&server, &site_route(Some(config), Via::Relay))),
     };
     log!("route: the game answers: direct {direct:?}, through the relay {relayed:?}");
     // `None` (the route answers) is not what the probe just found.

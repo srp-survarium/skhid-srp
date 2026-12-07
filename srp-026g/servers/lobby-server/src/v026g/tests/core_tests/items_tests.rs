@@ -714,6 +714,30 @@ fn a_scope_is_refused_while_the_game_data_has_no_modules_table() {
 }
 
 #[test]
+fn reopening_keeps_the_item_cursor_and_payment_advances_it_once() {
+    use survarium::v026g::{lobby::REROLL_PREVIEW, modifications::ItemRoll};
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    world.change(alice, |account| account.generic_money = 100_000);
+    let rifle = give(&mut world, alice, "ak_74m", &[2000, 2010]);
+    let seed = ItemRoll(world.account(alice).item(rifle).unwrap().roll_seed);
+    world.ask(alice, request::ranking(REROLL_PREVIEW, 1));
+    world.take(alice);
+    for _ in 0..2 {
+        world.ask(alice, ask::open_reroll(rifle));
+        let opened = world.take(alice);
+        let Decoded::EloList(rows) = &opened[0] else { panic!("{opened:?}") };
+        assert!(rows[0].0.starts_with(&format!("W2{rifle:08x}{:08x}", seed.0)));
+    }
+    for _ in 0..2 {
+        world.ask(alice, ask::reroll(rifle, 2010, false));
+        world.take(alice);
+        assert_eq!(world.account(alice).item(rifle).unwrap().roll_seed, seed.next().0);
+    }
+
+}
+
+#[test]
 fn a_modification_is_rerolled_and_chosen() {
     let mut world = World::new();
     let alice = world.connect("Alice");
@@ -798,7 +822,7 @@ fn a_modification_is_rerolled_and_chosen() {
     };
     assert_eq!(
         (item_id, old_modification, new_modification),
-        (rifle, 2000, choices[2])
+        (rifle, 2000, choices.ids()[2])
     );
     // The next change costs the same (the owner's rule of 2026-10-25).
     assert_eq!(rest[..2], [ak_reroll(), 0]);
@@ -809,11 +833,11 @@ fn a_modification_is_rerolled_and_chosen() {
     assert_same_items(&mut world, alice);
     assert_eq!(
         items_rules::own_modifications(world.account(alice).item(rifle).unwrap()),
-        [choices[2], 2010]
+        [choices.ids()[2], 2010]
     );
 
     // Silver again at once: no wait (the owner's rule of 2026-10-22).
-    world.ask(alice, ask::reroll(rifle, choices[2], false));
+    world.ask(alice, ask::reroll(rifle, choices.ids()[2], false));
     let decoded = world.take(alice);
     assert!(matches!(
         decoded[0],
@@ -943,7 +967,7 @@ fn another_modification_is_rerolled_after_the_first() {
     assert!(matches!(
         decoded[0],
         Decoded::Permitted(Permitted::ModifierChosen { new_modification, .. })
-            if new_modification == first[0]
+            if new_modification == first.ids()[0]
     ));
 
     // 2010 now: not refused, at the same price.
@@ -997,12 +1021,12 @@ fn another_modification_is_rerolled_after_the_first() {
     else {
         panic!("{:?}", decoded[0]);
     };
-    assert_eq!((old_modification, new_modification), (2010, second[1]));
+    assert_eq!((old_modification, new_modification), (2010, second.ids()[1]));
     assert_eq!(rest, [ak_reroll(), 0, 0]);
     assert_same_items(&mut world, alice);
     assert_eq!(
         items_rules::own_modifications(world.account(alice).item(rifle).unwrap()),
-        [first[0], second[1]]
+        [first.ids()[0], second.ids()[1]]
     );
     world.ask(alice, ask::open_reroll(rifle));
     assert_eq!(
@@ -1011,7 +1035,7 @@ fn another_modification_is_rerolled_after_the_first() {
             item_id: rifle,
             a: ak_reroll(),
             b: 0,
-            more: Some((second[1], 0))
+            more: Some((second.ids()[1], 0))
         })]
     );
     world.assert_clean();

@@ -9,7 +9,7 @@ package {
   // artefact-skills and technical-skills icons-069.tsv).
   private static const ARTWORK:Object = {301:"MedicalSkill069301",302:"MedicalSkill069302",303:"MedicalSkill069303",
    311:"MedicalSkill069311",312:"MedicalSkill069312",314:"MedicalSkill069314",321:"MedicalSkill069321",
-   322:"MedicalSkill069322",323:"MedicalSkill069323",324:"MedicalSkill069324",331:"MedicalSkill069331",332:"MedicalSkill069332",
+   322:"MedicalSkill069322",323:"MedicalSkill069323",324:"MedicalSkill069324",334:"MedicalSkill069334",332:"MedicalSkill069332",
    333:"MedicalSkill069333",341:"MedicalSkill069341",342:"MedicalSkill069342",
    501:"ArtefactSkill069501",502:"ArtefactSkill069502",512:"ArtefactSkill069512",513:"ArtefactSkill069513",
    521:"ArtefactSkill069521",522:"ArtefactSkill069522",523:"ArtefactSkill069523",531:"ArtefactSkill069531",532:"ArtefactSkill069532",
@@ -96,7 +96,7 @@ package {
    check(Info.pocketUnits(11,size.HALF)==3,"nonmedicine unchanged");
    // Bear Trap's trap and Toxic Smoke's grenade take 1.5 units (technical-skills.md, "Pocket units"):
    // a pocket of 1..5 holds 1,1,2,2,3 of either; without the skills its size.
-   var held:Function=function(category:int):String {var n:Array=[];for(var s:int=1;s<=5;s++) n.push(Info.pocketUnits(category,size.HALF,s));return n.join(",");};
+   var held:Function=function(category:int):String {var n:Array=[];for(var s:int=1;s<=5;s++){Info.pocketSize=s;n.push(Info.pocketUnits(category,size.HALF));}Info.pocketSize=3;return n.join(",");};
    Info.committedSkills([]);
    check(held(11)=="1,2,3,4,5" && held(24)=="1,2,3,4,5","traps and grenades without the skills");
    Info.committedSkills([{id:444,value:1},{id:441,value:1}]);

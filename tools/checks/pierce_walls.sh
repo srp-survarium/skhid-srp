@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 175: every wall costs a bullet something, try_pierce's k = 1 - (A / P)^2 (Unicorn).
+# Patch 175: every wall costs a bullet something, try_pierce's k = 1 - q^3 (2 - q), q = A / P (Unicorn).
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}

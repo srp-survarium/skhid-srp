@@ -5,7 +5,7 @@ owner's rules (2026-12-01); the code and the tests follow this list.
 
 Status: the shared crate `crates/weapon-lab` (values, file, messages, world record) and the
 server are built and tested on the host (`cargo test -p weapon-lab`, the match server's
-`tests/weapon_lab.rs`); the game's side is exe patch 270 (`client-patches/rust/patches/src/
+`tests/weapon_lab.rs`); the game's side is exe patch 330 (`client-patches/rust/patches/src/
 weapon_lab.rs`), implemented and host-tested (its pure parts: the values a version gives a gun,
 the lab's state, the file's looks; `srp-validate`'s read of the world's record). Since
 2026-12-02 it is over main's recoil rule (patch 274) and sets its seven values too; the exe
@@ -196,7 +196,7 @@ state, switched at one tick:
   skill is linked or not as it was until the gun is taken out again.
 - **Skills, gear and boosters** apply on top as they do, at their own sites.
 
-## In the game (patch 270)
+## In the game (patch 330)
 
 - **When guns change:** at the switch's tick (the saver's place tick, `technical.place_tick`,
   every game, every replay of it); at every world's load's end (`keeper.world_loaded`: the

@@ -259,6 +259,38 @@ pub enum Reason {
     /// The statistics' `m_team_points` or `m_winner_team` are not the
     /// rule's scores and leader.
     ArtefactHuntStanding,
+    /// A world of mode 19 checked without the map's Catch the Artifact limits
+    /// (`Context::catch_the_battery`): its rule cannot be read.
+    NoCatchTheBatteryLimits,
+    /// Catch the Artifact's rule bytes are no state of the map's rule (the
+    /// crate's refusal).
+    CatchTheBatteryRule {
+        error: catch_battery_rule::WireError,
+    },
+    /// Artefacts in play out of play, or held time with none in play.
+    CatchTheBatteryStage,
+    /// Held time of a place past the match's.
+    CatchTheBatteryHeldPast {
+        places: usize,
+    },
+    /// An artefact carried by a place past the match's.
+    CatchTheBatteryCarrierPast {
+        places: usize,
+    },
+    /// A lying artefact's clock past the world's time.
+    CatchTheBatteryTime,
+    /// A place held an artefact longer than play has lasted.
+    CatchTheBatteryHeld,
+    /// Arms Race's rule's own bytes refused (`arms_race_rule::Rule::read_back`).
+    ArmsRaceRule {
+        error: crate::arms_race_rule::WireError,
+    },
+    /// A place past the match's has climbed the ladder.
+    ArmsRacePast {
+        places: usize,
+    },
+    /// A place has climbed before play.
+    ArmsRaceStage,
     Batteries {
         found: usize,
         map: usize,
@@ -513,6 +545,21 @@ pub enum Reason {
     UploadRequestForm {
         first: u8,
     },
+    /// A 0xE8's bytes after the world that do not start with
+    /// `carried::MAGIC`.
+    CarriedMagic,
+    /// A carried message of an id a replay is not made of.
+    CarriedMessage {
+        id: u8,
+    },
+    /// Bytes after a carried replay's last message.
+    CarriedTrailing {
+        len: usize,
+    },
+    /// A carried replay in a world that is a game's first.
+    CarriedInFirstWorld,
+    /// A carried 0xEA of the receiving game's own place.
+    CarriedOwnLeave,
 
     // 0xE4's options.
     OptionsTooLarge {
@@ -722,6 +769,26 @@ impl fmt::Display for Reason {
             Reason::ArtefactHuntStanding => f.write_str(
                 "the statistics' team points or winner are not the artifact hunt rule's",
             ),
+            Reason::NoCatchTheBatteryLimits => {
+                f.write_str("a catch the artifact world checked without its map's limits")
+            }
+            Reason::CatchTheBatteryRule { error } => {
+                write!(f, "the catch the artifact rule does not read: {error:?}")
+            }
+            Reason::CatchTheBatteryStage => {
+                f.write_str("the catch the artifact rule's artefacts or held time are not the timelimit's phase's")
+            }
+            Reason::CatchTheBatteryHeldPast { places } => {
+                write!(f, "a catch the artifact held time of a place past the {places} places")
+            }
+            Reason::CatchTheBatteryCarrierPast { places } => {
+                write!(f, "a catch the artifact carrier past the {places} places")
+            }
+            Reason::CatchTheBatteryTime => f.write_str("a catch the artifact clock past the world's time"),
+            Reason::CatchTheBatteryHeld => f.write_str("a catch the artifact held time longer than play"),
+            Reason::ArmsRaceRule { error } => write!(f, "an arms race rule its own reader refuses: {error:?}"),
+            Reason::ArmsRacePast { places } => write!(f, "an arms race rung past the match's {places} places"),
+            Reason::ArmsRaceStage => f.write_str("an arms race rung climbed before play"),
             Reason::Batteries { found, map } => write!(f, "{found} batteries, the map has {map}"),
             Reason::BatteryNotNumber { battery } => {
                 write!(f, "battery {battery}'s position is no number")
@@ -944,6 +1011,13 @@ impl fmt::Display for Reason {
             Reason::UploadRequestForm { first } => {
                 write!(f, "an upload request of form {first:#04x}, not 1")
             }
+            Reason::CarriedMagic => f.write_str("bytes after the world that are no carried replay"),
+            Reason::CarriedMessage { id } => {
+                write!(f, "a carried message {id:#04x}, none a replay is made of")
+            }
+            Reason::CarriedTrailing { len } => write!(f, "{len} bytes after the carried replay"),
+            Reason::CarriedInFirstWorld => f.write_str("a carried replay in a game's first world"),
+            Reason::CarriedOwnLeave => f.write_str("a carried leave of the game's own place"),
             Reason::OptionsTooLarge { len } => {
                 write!(f, "{len} bytes, over the client's 0x578a0")
             }

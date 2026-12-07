@@ -121,7 +121,7 @@ use super::weapon::{Portable, StateData, optional_u8, optional_u32};
 use super::{Block, Context, PLAYER_FIELDS_AT, PLAYER_STATE_CAP};
 use crate::reader::Reader;
 use crate::{Finite, Part, Reason, Refusal};
-use weapon_pickup::{Kit, Place, WeaponSlot};
+use weapon_pickup::{Kit, Place, Recipe, WeaponSlot};
 
 /// The inventory's slots, which bound `slots_begin + A`
 /// (`inventory::deserialize` loop count 0x17, 0x2FE7A9).
@@ -1111,12 +1111,15 @@ impl<'a> PlayerState<'a> {
             let Some(held) = record.held(weapon) else {
                 continue;
             };
-            let recipe = held.pick.recipe;
-            let gun = inventory
-                .kits
-                .get(usize::from(recipe.place.get()))
-                .and_then(|kits| kits.get(usize::from(recipe.kit.get())))
-                .and_then(|items| items.iter().find(|item| item.slot == recipe.slot.slot()));
+            // A drop's gun is its kit's; Arms Race's ladder gun the match's ladder's.
+            let gun = match held.pick.recipe {
+                Recipe::Kit(recipe) => inventory
+                    .kits
+                    .get(usize::from(recipe.place.get()))
+                    .and_then(|kits| kits.get(usize::from(recipe.kit.get())))
+                    .and_then(|items| items.iter().find(|item| item.slot == recipe.slot.slot())),
+                Recipe::Ladder(gun) => inventory.ladder.get(usize::from(gun.get())),
+            };
             let Some(Item {
                 measure,
                 body: Body::Weapon(gun),
@@ -1139,7 +1142,7 @@ impl<'a> PlayerState<'a> {
         }
         self.no_effects()?;
         let kit = self.head.current_kit.get();
-        let registry = Registry::of(place, kit, inventory, &slots, &record, super::battery_records(context));
+        let registry = Registry::of(place, kit, inventory, &slots, &record, super::registry_batteries(context));
         let in_hands = self.in_hands(&registry, &slots)?;
         let owner = Owner {
             place,
@@ -1508,10 +1511,43 @@ pub fn player_tail(block: &Block, context: &Context) -> Result<(), Refusal> {
     }
 }
 
+/// [`player_tail`] keeping what it read, for a reader that has the match's
+/// profiles (the server): each place whose state reads is handed to `keep`
+/// with its state to the inventory header and, with the match's kits, its
+/// items and the rest of the state to its exact end. The same reads and the
+/// same refusals as [`player_tail`]; not for the game's check, whose stack
+/// has no room for the items (it has no kits).
+pub fn player_tail_kept<'a>(
+    block: &Block<'a>,
+    context: &Context,
+    keep: &mut dyn for<'k> FnMut(u8, &PlayerState<'a>, Option<&ItemsAndRest<'a, 'k>>),
+) -> Result<(), Refusal> {
+    let Some(profiles) = context.profiles else {
+        return player_tail(block, context);
+    };
+    // A place with no profile was refused by the head already.
+    let Some(profile) = profiles.get(usize::from(block.place)) else {
+        return Ok(());
+    };
+    let refuse = |(offset, reason): Fault| {
+        Refusal::new(
+            Part::Player(block.place),
+            block.at.saturating_add(offset),
+            reason,
+        )
+    };
+    let state = PlayerState::read(block.state, profile.items, context.artefacts).map_err(refuse)?;
+    own_battery(&state, block.place).map_err(refuse)?;
+    let items = state.items_and_rest(block.place, context).map_err(refuse)?;
+    keep(block.place, &state, items.as_ref());
+    Ok(())
+}
+
 /// The state of a place with a profile of `items` items, to its exact end
 /// when the kits are known; its carried battery is its own.
 fn strict(block: &Block, items: usize, context: &Context) -> Result<(), Fault> {
     let state = PlayerState::read(block.state, items, context.artefacts)?;
+    // [`own_battery`] repeats this rule for [`player_tail_kept`]: a change goes in both.
     if let Some(battery) = state.inventory.carried
         && battery.user.get() != block.place
     {
@@ -1522,6 +1558,18 @@ fn strict(block: &Block, items: usize, context: &Context) -> Result<(), Fault> {
     }
     if context.inventory.is_some() {
         check_items(&state, block.place, context)?;
+    }
+    Ok(())
+}
+
+/// [`strict`]'s rule that a carried battery's user is the place itself, for [`player_tail_kept`] (repeated so that
+/// the game's path stays as it is: the exe's arena links it).
+fn own_battery(state: &PlayerState, place: u8) -> Result<(), Fault> {
+    if let Some(battery) = state.inventory.carried
+        && battery.user.get() != place
+    {
+        let at = battery.at.saturating_add(4);
+        return Err((at, Reason::TailBattery { at }));
     }
     Ok(())
 }
@@ -1605,6 +1653,7 @@ mod tests {
             inventory: None,
             dict_ids: None,
             artefact_hunt: None,
+            catch_the_battery: None,
             weapon_lab: crate::world::WeaponLab::Off,
         }
     }
@@ -2035,11 +2084,13 @@ mod tests {
         let kits: [[&[Item]; crate::KITS]; 1] = [[kit0, &[], &[]]];
         let inventory = Inventory {
             kits: &kits,
+            ladder: &[],
             body_parts: BODY_PARTS,
         };
         let context = Context {
             inventory: Some(&inventory),
             dict_ids: None,
+            catch_the_battery: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
         };
@@ -2057,6 +2108,43 @@ mod tests {
         state[ACTIVE_AT] = id;
         state[ACTIVE_AT + 1] = id;
         state
+    }
+
+    /// Arms Race: a record naming the ladder's gun 3 picked into slot 7 (client patch 85's record,
+    /// kit bits 3) puts the ladder's gun in that slot, under slot 7's reserved id: read with the
+    /// match's ladder, refused in a match with none.
+    #[test]
+    fn a_ladder_pick_is_the_ladders_gun_in_slot_7() {
+        let pick = weapon_pickup::Pick {
+            taken: weapon_pickup::Ms(5_000),
+            recipe: Recipe::Ladder(weapon_pickup::LadderGun::new(3).unwrap()),
+        };
+        let record = weapon_pickup::Record {
+            picks: [Some(weapon_pickup::Held { pick, own: weapon_pickup::Wear::of(1.0) }), None],
+            ..weapon_pickup::Record::EMPTY
+        };
+        let mut state = holding(195);
+        state[2..2 + weapon_pickup::Record::BYTES].copy_from_slice(&record.encode());
+        state.extend(header_item(0, 0, 0)); // armour
+        state.extend(weapon_in_hand(7, 0, 1, &[0x00])); // the ladder's gun, idle in hand
+        state.extend(rest());
+        let own = [item(0, Body::None), item(7, gun(1))];
+        let ladder: [Item; 15] = core::array::from_fn(|_| item(7, gun(1)));
+        let profiles = [profile()];
+        let kits: [[&[Item]; crate::KITS]; 1] = [[&own, &[], &[]]];
+        let check = |ladder: &[Item]| {
+            let inventory = Inventory { kits: &kits, ladder, body_parts: BODY_PARTS };
+            let context = Context {
+                inventory: Some(&inventory),
+                dict_ids: None,
+                catch_the_battery: None,
+                artefact_hunt: None,
+                ..context(Some(&profiles))
+            };
+            player_tail(&block(&state), &context).map_err(|refusal| refusal.reason)
+        };
+        assert_eq!(check(&ladder), Ok(()));
+        assert!(matches!(check(&[]), Err(Reason::PickupRecord)));
     }
 
     #[test]
@@ -2122,10 +2210,12 @@ mod tests {
         let kits: [[&[Item]; crate::KITS]; 1] = [[&items, &[], &[]]];
         let inventory = Inventory {
             kits: &kits,
+            ladder: &[],
             body_parts: BODY_PARTS,
         };
         let context = Context {
             inventory: Some(&inventory),
+            catch_the_battery: None,
             dict_ids: None,
             artefact_hunt: None,
             ..context(Some(&profiles))
@@ -2272,7 +2362,7 @@ mod tests {
             let items = [item(7, gun(2))];
             let profiles = [profile()];
             let kits: [[&[Item]; crate::KITS]; 1] = [[&items, &[], &[]]];
-            let inventory = Inventory { kits: &kits, body_parts: BODY_PARTS };
+            let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS };
             let context = Context {
                 inventory: Some(&inventory),
                 batteries: 1,
@@ -2435,8 +2525,9 @@ mod tests {
         let read = |state: &[u8]| {
             let profiles = [profile()];
             let kits: [[&[Item]; crate::KITS]; 1] = [[&[], &[], &[]]];
-            let inventory = Inventory { kits: &kits, body_parts: BODY_PARTS };
+            let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS };
             let context = Context {
+            catch_the_battery: None,
                 inventory: Some(&inventory),
                 dict_ids: None,
                 artefact_hunt: None,

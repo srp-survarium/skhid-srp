@@ -1,13 +1,9 @@
 //! Patch 252: the oxygen tank switched on at a spawn (the rules:
 //! docs/notes/tank-autostart.md; client_patch.md section 3.119).
 //!
-//! With Settings, Gameplay, "Start oxygen tank on respawn" ticked (`srp_tank_autostart`,
-//! patch 83's settings), the local player's own game presses the quick-use key
-//! of the oxygen tank's quick slot for him at the first input it builds in each
-//! of his lives (process_first_person_mode's end, before the item keys and
-//! patch 78's chord), and holds it until his game shows the tank on: one press,
-//! the key a player has (bit 14 + n of the input). Nothing else: no new bit, no
-//! simulation change; others, bots and replays play the relayed input.
+//! At spawn the local input builder holds a press until the tank comes on.
+//! It uses the numbered quick key when present. A full belt uses the dedicated
+//! back-slot command, shared with the manual oxygen button.
 //!
 //! A life is the player's spawn time (m_inserted_time_in_ms), which every
 //! re-simulation and every loaded world gives again: a rollback or a world
@@ -25,10 +21,17 @@ use crate::vostok::{ActionMask, Context, Flow, GameCell, InputHandler, NoExit, T
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Life(pub u32);
 
+/// A numbered quick key when available, otherwise the direct back-slot command.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TankKey {
+    Quick(QuickSlot),
+    Back,
+}
+
 /// The oxygen tank of the six quick slots, as a press of its key would find it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tank {
-    pub slot: QuickSlot,
+    pub slot: TankKey,
     /// Ready: off with air left (a press switches it on); Busy: on or empty.
     pub readiness: Readiness,
 }
@@ -38,7 +41,7 @@ pub struct Tank {
 pub enum Seen {
     /// No local player alive: dead, none (a spectator), or a replay.
     NoLife,
-    /// The local player alive in `life`, his tank (none in the six quick slots), the setting.
+    /// The local player alive in `life`, his worn tank, the setting.
     Alive { life: Life, tank: Option<Tank>, wanted: bool },
 }
 
@@ -62,7 +65,7 @@ pub enum State {
 }
 
 /// The next state and the quick slot whose key this input holds.
-pub fn step(state: State, event: Event) -> (State, Option<QuickSlot>) {
+pub fn step(state: State, event: Event) -> (State, Option<TankKey>) {
     let Event::Built(seen) = event else { return (State::Waiting, None) };
     match (state, seen) {
         (State::Pressing(life), Seen::NoLife) => (State::Done(life), None),
@@ -82,18 +85,19 @@ pub fn step(state: State, event: Event) -> (State, Option<QuickSlot>) {
 
 static STATE: GameCell<State> = GameCell::new(State::Waiting);
 
-fn drive(thread: &Thread, event: Event) -> Option<QuickSlot> {
+fn drive(thread: &Thread, event: Event) -> Option<TankKey> {
     let (next, press) = step(STATE.get(thread), event);
     STATE.set(thread, next);
     press
 }
 
-/// The first of the six quick slots holding an oxygen pack (the hud's order).
+/// The worn tank and the input that reaches it in this kit.
 fn tank(inventory: &Inventory<'_>) -> Option<Tank> {
-    (0..6).filter_map(QuickSlot::parse).find_map(|slot| match inventory.quick_item(slot)?.class {
-        ItemClass::OxygenTank(readiness) => Some(Tank { slot, readiness }),
-        _ => None,
-    })
+    let readiness = inventory.tank_readiness()?;
+    let slot = (0..6).filter_map(QuickSlot::parse).find(|&slot| {
+        inventory.quick_item(slot).is_some_and(|item| matches!(item.class, ItemClass::OxygenTank(_)))
+    }).map_or(TankKey::Back, TankKey::Quick);
+    Some(Tank { slot, readiness })
 }
 
 fn seen(world: &GameWorld<'_>, thread: &Thread) -> Seen {
@@ -113,8 +117,19 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut handler) = InputHandler::at_builder_end(ctx) else { return Flow::Continue };
     let Some(world) = handler.game_world() else { return Flow::Continue };
     let seen = seen(&world, ctx.thread());
-    if let Some(slot) = drive(ctx.thread(), Event::Built(seen)) {
-        handler.add_actions(ActionMask::quick_use(slot));
+    let automatic = drive(ctx.thread(), Event::Built(seen));
+    let press = automatic.or_else(|| match seen {
+        Seen::Alive { tank: Some(Tank { slot: TankKey::Back, .. }), .. }
+            if handler.action_present(crate::item_hotkeys::ItemKey::OxygenTank.action()) => Some(TankKey::Back),
+        _ => None,
+    });
+    let actions = handler.actions().bits();
+    match press {
+        Some(TankKey::Quick(slot)) if actions & weapon_pickup::CHORD == 0 => handler.add_actions(ActionMask::quick_use(slot)),
+        Some(TankKey::Back) if actions & (weapon_pickup::CHORD | weapon_pickup::QUICK) == 0 => {
+            handler.add_actions(ActionMask::from_bits(weapon_pickup::CHORD));
+        }
+        _ => {}
     }
     Flow::Continue
 }
@@ -129,8 +144,8 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
 mod tests {
     use super::*;
 
-    const BACK: QuickSlot = match QuickSlot::parse(4) {
-        Some(slot) => slot,
+    const BACK: TankKey = match QuickSlot::parse(4) {
+        Some(slot) => TankKey::Quick(slot),
         None => panic!(),
     };
 
@@ -139,7 +154,7 @@ mod tests {
     }
 
     /// The keys a run of events holds, one per event.
-    fn run(events: &[Event]) -> Vec<Option<QuickSlot>> {
+    fn run(events: &[Event]) -> Vec<Option<TankKey>> {
         let mut state = State::Waiting;
         events.iter().map(|&event| {
             let (next, press) = step(state, event);

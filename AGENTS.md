@@ -24,8 +24,8 @@
   recorded on `main` with its hashes and tagged `026g-rev<n>` on the commit it shipped. A revision that
   was not released does not exist; nothing reserves a number in advance.
 - Releases go through `release/release.sh` and the `skhid-release` skill
-  (`.claude/skills/skhid-release/SKILL.md`). Nothing players feel (a maintenance, a restart, the swap)
-  happens without the owner's go at that moment.
+  (`.claude/skills/skhid-release/SKILL.md`). Starting a real run is the owner's go for that release.
+  The script stages and checks the candidate, then runs maintenance, the swap, verification and any required rollback automatically.
 - A PR that changes what a match computes (replays of older games would play out otherwise) adds the
   row `next<TAB><what>` to `srp-026g/crates/session/src/v026g/simulation_changes.tsv`; the release
   that ships it makes `next` its own revision, and replays recorded before it are refused.
@@ -120,6 +120,35 @@ receiving game itself (patch 87), with the same code (`srp-validate`'s typed vie
 - Merging PRs that touch the same code: build and test the combined tree (main with each of them)
   before the second merge. Two PRs that each pass can break main together (#1463).
 
+## Bot safety and release gate
+
+Releases that break or regress Player vs Bots are **BLOCKED**.
+
+- **Bot-impacting change surface**: any change touching:
+  - movement, speeds, stance or physics (`srp-026g/crates/client-body/`, `srp-026g/crates/mapdata/`,
+    speed/crouch/backpedal/aim-move/jump modifiers);
+  - weapons, ammo, damage, recoil, throwables, medicine, traps or sound-hearing;
+  - skills, kits, gear weights, quick slots or loadouts;
+  - wire formats, snapshots or replay trailers;
+  - game modes, maps, anomalies or resupply;
+  - `srp-026g/servers/match-server/src/v026g/bots/` or feature-gated bot test targets
+    (`--features client-test`, `--features jump-test`).
+- **Required gate before merging any bot-impacting change into a release or cutting a release**:
+  1. Run the local bot, physics and mapdata unit and feature checks: the affected `tools/check`
+     rows (`cargo:client-body`, `cargo:mapdata`, `cargo:match-server`, `match-server-features`,
+     `toolchain-enum-tags`, `bot-routes`, `bot-bench`) and `tools/check bot-skills-live` against
+     the release `server-game-data.db`.
+  2. Run a paired 96-pair A/B bench (`srp-026g/scripts/bot-bench/run-ab.sh`) and an uncontended
+     `JOBS=4` 16-map CPU check against the prior tip, and compare against
+     `srp-026g/scripts/bot-bench/baseline.md`: require `verdict: PASS`, no `deaths dry` regression,
+     `zone deaths == 0`, `CPU-OK` (16-map clean mean `<= 50 ms/s`, no new thread-CPU poll spike
+     regression above `30,000 us`), and no stuck-spot regression (`verdict stuck: SPREAD`, no
+     `LOCKOUT` or `LOOP`). If a gameplay, speed or balance change impacts bots, bots must be
+     updated and re-benched to pass before release.
+  3. If `server-game-data.db`, `srp-026g/crates/mapdata/` or any `grid_key` input changed,
+     rebuild all 16 offered bot maps with `release/build-bot-maps` and commit the updated
+     `release/bot-data.tsv` (enforced by `release/release.sh` step 2).
+
 ## Rust changes
 
 - Design for a **pit of success**: the simplest supported use of an API should be correct by
@@ -158,8 +187,8 @@ receiving game itself (patch 87), with the same code (`srp-validate`'s typed vie
   `tools/checks.tsv` with every input it reads; a changed file it reports as `not covered` has no
   check yet (docs need none).
 - Where it has no row yet, use the patch's own self-tests and Unicorn check or the movie's
-  Ruffle harness (`selftest_026g.py` is the `selftest` row, and runs at every release in
-  `release/release.sh`). Shell/docs/page-copy changes do not need game builds, Unicorn or unrelated
+  Ruffle harness (`selftest_026g.py` is the `selftest` row; the release skill specifies when to run
+  it at release time). Shell/docs/page-copy changes do not need game builds, Unicorn or unrelated
   server tests. World save/load changes also need `check_world_roundtrip_026g.py` (the
   `ffa-native` check runs it). Reserve full suites for shared infrastructure changes that affect
   them or release validation.

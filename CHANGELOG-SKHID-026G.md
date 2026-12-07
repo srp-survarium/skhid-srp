@@ -9,6 +9,280 @@ release that made it what it is now.
 
 ---
 
+## 6 Dec, 06:03 — TODO: the owner's words (update required)
+
+<!-- Revision 87 (026g-rev87), released 2026-12-06 06:03 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3296 Bots: live bug-hunt fix waves 1 and 2
+- TODO: #3299 Patch 271: while the cursor is pinned no click reaches another window; the log tells a mouse that stops
+- TODO: #3253 bots tallies: the SMG yardstick follows #3180's 40 m floor
+- TODO: #3254 bots stand-in traps test: the enemy that walks onto the trap is alive
+- TODO: #3241 Bot maps: release rebuilds through the grids' job memo (srp-build-maps SRP_GRID_MEMO)
+- TODO: #3255 Desync capture: a split's sides wait for the reports that decide them
+- TODO: #3300 PvB: keep a match 30 s for its last player who timed out, so it can come back (SRP_PVB_REJOIN_S)
+- TODO: #3294 Bot maps: a shared cache of built files on the 0.26g host over ssh (srp-build-maps, srp-map-cache)
+- TODO: #3303 map-cache: gc stops on an unreadable claim; memo-built grids stay local unless asked; gc evicts old sight names
+- TODO: #3267 Grid memo: sites for the narrow jumps, risers and windows; keys by site body fields and job windows
+- TODO: #3306 Patch 271: capital letters again: the polling thread reads its queue at every poll (the block read removed)
+- TODO: #3260 Bot maps: fixed fastest bot, grid-only reuse in release builds, narrower SRC_GRID and grid key inputs
+- TODO: #3307 0.21 maps: the fill lights of Artifact Hunt and rain/evening Free for All drawn by 0.21's rule
+- TODO: #3289 Patch 300: a kept lobby player stays on the profile it was made from (rev85 lobby crash)
+- TODO: #3305 Lobby: Equip whole set in an armour piece's right-click menu
+- TODO: #3308 Patch 156: collision players and collision artefacts
+- TODO: #3310 Body armour rolls +1 ammo bag
+- TODO: #3313 Lobby: the Freedom suit's energy costs in gold (the most a property that does not roll gets)
+- TODO: #3312 Patch 309: a weapon hidden while aimed leaves nothing in the scene (the floating weapon after a match)
+- TODO: #3295 Bot maps: file keys without code fingerprints, a guard check, and relabel instead of rebuild
+- TODO: #3317 release: the bots' built maps under main's file names (the relabel of #3295)
+- TODO: #3315 The rolled ammo bag stacks with built-in ammo bags
+- TODO: #3318 Bot maps: relabel only grids and sight trees, and only when the old SRC_GRID is this binary's
+
+## 5 Dec, 18:11 — TODO: the owner's words (update required)
+
+<!-- Revision 86 (026g-rev86), released 2026-12-05 18:11 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3293 No gun kick: every weapon's kick times 0
+
+## 5 Dec, 13:44 — TODO: the owner's words (update required)
+
+<!-- Revision 85 (026g-rev85), released 2026-12-05 13:44 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3223 Bot maps: the fastest bot level in 1 % steps; release.sh --no-bot-data names the maps Player vs Bots loses
+- TODO: #3225 Lobby: no guessed item id ever sent to the server (stash map bought from the results screen)
+- TODO: #3222 Artifact Hunt: no 1.9 KB copy of the hunt per apply_modifier (sim thread -0.5 %)
+- TODO: #3220 Patch 137: the streaming records' memory asked for a few records ahead of their update
+- TODO: #3212 Declare the oxygen quick slot hook's second way out
+- TODO: #3213 Sprint to shot: what the delay is (the sprint clip's fade-out, at most 300 ms)
+- TODO: #3221 Patch 291: with TAA the copy_rewrite pass draws straight into the TAA's input (one full-screen copy a frame fewer)
+- TODO: #3215 release.sh: the slow independent parts at the same time
+- TODO: #3227 tuning/mod.rs: the grid step's re-exports one item a line (fixes sorted_use after #3223)
+- TODO: #3211 Performance readout: what limits the frame rate, on the match hud (patch 285)
+- TODO: #3232 Stats boards: a map taken out of the game data is on no board by map
+- TODO: #3230 Arms Race: a rollback takes back the copy its pick had
+- TODO: #3235 Lobby: a whole inventory again rebuilds only what changed (the freeze at Change and at upgrades)
+- TODO: #3226 Lobby card: a place for the Freedom exoskeleton's energy line
+- TODO: #3239 Pickup: a rollback's animation tree bound to the gun in hands
+- TODO: #3242 Patch 294: the lobby movie given what an inventory answer changed, and its calls timed (SKHID_LOBBY_TIMING)
+- TODO: #3252 Arms Race: level 3-5 kit, medkit first, three-part ladder, drawn ammunition; 4x scopes rarer and overloaded kits relieved (Roulette too)
+- TODO: #3263 temporal-aa@4: the same 2xTAA picture at less cost
+- TODO: #3268 Exe patches: the arena's limit 0x320000 -> 0x340000 for patches 286 to 307
+- TODO: #3236 Patch 293: newer instructions where the processor has them, chosen once at the start (frustum test in AVX2 first)
+- TODO: #3237 Patch 134 in AVX2: shader constants compared and copied 32 bytes a step
+- TODO: #3219 Patch 271: the raw mouse a block of GetRawInputBuffer's a frame, no empty peek (a poll's cost no longer grows with the mouse's polling rate)
+- TODO: #3243 Side state: the audit of what patches keep outside the world, its homes, and forced rollbacks in a replay
+- TODO: #3269 Hook tests: a cpu stub for simd_variants() (the self-test since #3236)
+- TODO: #3251 Patch 307: grass culling walks the grass tree only as far as its caller keeps patches (exact, ~0.17 ms/frame)
+- TODO: #3270 Updater: one route a run for every request to the site
+- TODO: #3246 Patch 297: the particles' turbulence update in Rust, the game's floats
+- TODO: #3247 Patch 298: the particle emitter's box grown in SSE lanes, the same floats
+- TODO: #3248 Patch 296: a bone's layers mixed from the animations that reach it, found once (same floats)
+- TODO: #3249 Patch 299: a quaternion's six sines and cosines in one pass, two angles at a time (patch 136's floats)
+- TODO: #3240 Measure performance: a launcher tick, a file a match, a summary to the server (patch 286)
+- TODO: #3271 Chat: each kept line has its place; a match shows only its own, room and general keep 100
+- TODO: #3273 Lobby: a worn oxygen tank keeps its icon in the back slot
+- TODO: #3277 Attachments window: every attachment that fits, the unowned ones as shop tiles, bought into their slot
+- TODO: #3276 New accounts: preset 1 at level 15, preset 2 at 10, preset 3 the MP7; 100k silver
+- TODO: #3278 Information window: another player's pockets drawn with that kit's size and skills (patch 308)
+- TODO: #3274 Lobby: an armour change shows on the character already there, its idle untouched (patch 300)
+- TODO: #3281 New accounts: the grant as before, with the owner's changes on top
+- TODO: #3283 Site build: a --with patch the release already lists with the same bytes is that row
+
+## 4 Dec, 19:00 — TODO: the owner's words (update required)
+
+<!-- Revision 84 (026g-rev84), released 2026-12-04 19:00 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3183 Fix late joins after an Arms Race weapon promotion
+- TODO: #3184 Reduce Pilgrim armor by one point and add 1 kg to the pants
+- TODO: #3185 Keep Possible modifiers in place when pressing Change
+- TODO: #3187 Give the Pilgrim vest one built-in ammo bag
+- TODO: #3186 Apply lobby actions locally and predict item rerolls
+- TODO: #3188 Restore Pilgrim armor and give the Zubr set +2 armor
+- TODO: #3189 Shorten the orange Medikit heal to 2.5 seconds
+- TODO: #3190 Show the oxygen quick slot only when the kit has room
+- TODO: #3191 Enable back armor rolls on all vests and update equipment bonuses
+- TODO: #3192 Give the Duty exoskeleton set +2 armor
+- TODO: #3195 Explain Borderless and Vertical sync in Graphics settings
+- TODO: #3198 Reduce medkit weights and show exact weights on item cards
+- TODO: #3199 Fix the Freedom exoskeleton energy costs label
+- TODO: #3205 Pilgrim pants back to 4 kg, Pilgrim vest 15 kg
+- TODO: #3206 Machine guns: 15 % less recoil
+- TODO: #3207 Veles helmet: aiming time -10 % (was -8 %)
+- TODO: #3208 Keeper helmet: 70 armor; Keeper mask: explosion damage -15 %
+- TODO: #3210 Every gun's kick 30 % smaller
+- TODO: #3209 Aiming 10 % faster on every weapon; aiming-time bonuses 6/7/8 %
+
+## 4 Dec, 13:39 — TODO: the owner's words (update required)
+
+<!-- Revision 83 (026g-rev83), released 2026-12-04 13:39 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3143 fix(bots): isolate thread-local FALLS_CLOSED across concurrent maps
+- TODO: #3144 match-server: poll concurrent bot matches across worker threads
+- TODO: #3145 lobby-server: cap PvB team size via SRP_PVB_MAX_TEAM_SIZE (default 8)
+- TODO: #3146 PvB slot protection: anti-AFK, zero-activity kick, cooldown, reward floor
+- TODO: #3147 Isolate PvP from bot matches via async non-blocking bot workers
+- TODO: #3148 Site: FFA versions by their share, plain first
+- TODO: #3141 Medkits: the orange one heals all of the pain, the yellow one half again
+- TODO: #3140 Calculator: built-in regeneration in the healing section
+- TODO: #3149 Pilgrim vest, container and pants buffs
+- TODO: #3153 Three grades a rolled kind
+- TODO: #3156 Lobby: the Regeneration box shows when healing starts and how long it takes
+- TODO: #3152 Catch the Artifact: the mode notice in each account's first three matches
+- TODO: #3150 Catch the Artifact: always one artefact
+- TODO: #3159 Three grades: the leftovers of five (a test, wiki tests, comments, notes)
+- TODO: #3160 Settings: Names on minimap
+- TODO: #3161 Black Market Medkit: heals 10 % of the arms and legs
+- TODO: #3155 Sell duplicates: what it sells and keeps, in a tip on hover
+- TODO: #3157 Release: checks in parallel, the site and content builds from their caches, the image cache out of /var/tmp, a precheck
+- TODO: #3162 Stats: a public match counts with 2 players; drop the history note
+- TODO: #3158 Freeze Tag: thaw progress falls when nobody thaws, never resets
+- TODO: #3154 Wiki: supplies page (medicines, boosters, grenades and traps)
+- TODO: #3163 Wiki weapons: how many kits hold each weapon
+- TODO: #3166 Quiet steps +12 %; bot-match drop chance defaults to 1
+- TODO: #3167 Changelog: revisions 81 and 82
+- TODO: #3168 Wiki browser check: the Supplies page in the index
+- TODO: #3171 Kill feed: one line a death (patch 281)
+- TODO: #3172 Stats: record 2-5 player matches, recount past ones once
+- TODO: #3174 Reliability removed from the game
+- TODO: #3173 Reroll: offer every choice there is, up to three
+- TODO: #3175 Wiki: a value and its unit stay on one line
+- TODO: #3170 Wiki index: five tiles a row
+- TODO: #3169 Weapon balance audit: tests over the data, a check row
+- TODO: #3176 Premium copies that are their plain item retired; the shop's bundles gone
+- TODO: #3134 Overdose: the first dose loads nothing (notes, re-kit rows); no fix
+- TODO: #3139 FFA: Arms Race (mode 20)
+- TODO: #1615 Starting release.sh authorizes the release
+- TODO: #3177 Give four backpacks distinct supply and recovery bonuses
+- TODO: #3178 Restore the Black Market Medkit’s original limb healing
+- TODO: #3179 Simplify My room and show wider map previews when voting
+- TODO: #3180 bots: fix skill-1.0 aim error inversion, SMG range floor, and 40+m burst tails
+- TODO: #3181 Fix Arms Race promotion, loadouts and widescreen timer
+
+## 3 Dec, 08:29 — Game update 82 (update required)
+
+<!-- Revision 82 (026g-rev82), released 2026-12-03 08:29 UTC. -->
+
+### English
+
+* **FFA: Catch the battery** is now **FFA: Catch the artifact**.
+-# Holding the battery felt too restrictive. The artifact from Artifact Hunt is way less so.
+* Backpacks no longer roll regeneration; a rolled regeneration on your backpacks became **Ammo crate refill time**. New modifiers rollable on backpacks: back armor, ammo crate refill time, backpedal speed, explosion damage.
+* **Rations** start regeneration 1 s sooner (was 2 s) and no longer heal to full.
+* Slight regeneration bonuses nerf.
+* Yellow medkit heals 100% of pain.
+* Green medkit gives the painkiller effect for 10 s after its heal.
+* Fixed the wobble with 2xTAA.
+
+### Українська
+
+* **FFA: Злови батарею** тепер **FFA: Злови артефакт**.
+-# Тримати батарею було надто обмежливо. З артефактом із Полювання на артефакти значно вільніше.
+* Рюкзаки більше не отримують регенерацію; регенерація на ваших рюкзаках стала **Часом поповнення з ящика боєприпасів**. Нові модифікатори, які можуть випасти на рюкзаках: броня спини, час поповнення з ящика боєприпасів, швидкість руху назад, шкода від вибухів.
+* **Сухпайок** запускає регенерацію на 1 с раніше (було 2 с) і більше не лікує повністю.
+* Трохи послаблено бонуси регенерації.
+* Жовта аптечка знімає 100% болю.
+* Зелена аптечка дає ефект знеболювального на 10 с після лікування.
+* Виправлено тремтіння картинки з 2xTAA.
+
+### Русский
+
+* **FFA: Поймай батарею** теперь **FFA: Поймай артефакт**.
+-# Держать батарею было слишком ограничивающе. С артефактом из Охоты за артефактами гораздо свободнее.
+* Рюкзаки больше не получают регенерацию; регенерация на ваших рюкзаках стала **Временем пополнения из ящика боеприпасов**. Новые модификаторы, которые могут выпасть на рюкзаках: броня спины, время пополнения из ящика боеприпасов, скорость движения назад, урон от взрывов.
+* **Сухпаёк** запускает регенерацию на 1 с раньше (было 2 с) и больше не лечит полностью.
+* Немного ослаблены бонусы регенерации.
+* Жёлтая аптечка снимает 100% боли.
+* Зелёная аптечка даёт эффект обезболивающего на 10 с после лечения.
+* Исправлено дрожание картинки с 2xTAA.
+
+## 3 Dec, 00:10 — Game update 81 (update required)
+
+<!-- Revision 81 (026g-rev81), released 2026-12-03 00:10 UTC. -->
+
+### English
+
+* Added new **FFA: Catch the battery** mode. Wins the player who holds the battery in hands the longest.
+* **Full Recovery** skill to replace **Supply Pocket** in medical tree.
+* Fixed multiple resync issues.
+* Fixed multiple freezes.
+* UI/UX improvements to show rollable modifiers.
+* The keeper helmet can close its visor.
+* Tried again to fix the ghosting with 2xTAA.
+* Hitmarkers are not seen through the walls (third attempt)
+* Walls are a bit more easy to penetrate.
+* Faster health regeneration:
+  * it starts 5.5 s after a hit (was 8 s);
+  * the body heals to 50 % in 8 s (was 16.7 s); pain fully in 10 s;
+  * regeneration modifiers on equipment are +12.5–37.5 % (were +5–15 %);
+  * **Metabolism**: 3 points of −0.5 s each (was 4 of −1 s);
+  * a full regeneration build (Metabolism, **Rations**, three +37.5 % items, **Full Recovery**) starts healing 2 s after a hit, heals the body fully in 6.4 s and pain in 4 s.
+
+### Українська
+
+* Додано новий режим **FFA: Злови батарею**. Перемагає гравець, який найдовше тримає батарею в руках.
+* Навичка **Повне відновлення** замінює **Кишеню для припасів** у медичному дереві.
+* Виправлено низку проблем із ресинхронізацією.
+* Виправлено низку фризів.
+* Покращено інтерфейс: тепер видно, які модифікатори можуть випасти.
+* Шолом **"Хранитель"** тепер може опускати забрало.
+* Ще одна спроба виправити шлейфи з 2xTAA.
+* Хітмаркери більше не видно крізь стіни (третя спроба).
+* Стіни трохи легше пробивати.
+* Швидша регенерація здоров'я:
+  * вона починається через 5,5 с після влучання (було 8 с);
+  * тіло відновлюється до 50 % за 8 с (було 16,7 с); біль повністю за 10 с;
+  * модифікатори регенерації на спорядженні +12,5–37,5 % (було +5–15 %);
+  * **Метаболізм**: 3 очки по −0,5 с (було 4 по −1 с);
+  * повна збірка на регенерацію (Метаболізм, **Сухпайок**, три предмети по +37,5 %, **Повне відновлення**) починає лікування через 2 с після влучання, відновлює тіло повністю за 6,4 с, а біль за 4 с.
+
+### Русский
+
+* Добавлен новый режим **FFA: Поймай батарею**. Побеждает игрок, который дольше всех держит батарею в руках.
+* Навык **Полное восстановление** заменяет **Карман для припасов** в медицинском дереве.
+* Исправлен ряд проблем с ресинхронизацией.
+* Исправлен ряд фризов.
+* Улучшен интерфейс: теперь видно, какие модификаторы могут выпасть.
+* Шлем **"Хранитель"** теперь может опускать забрало.
+* Ещё одна попытка исправить шлейфы с 2xTAA.
+* Хитмаркеры больше не видны сквозь стены (третья попытка).
+* Стены стало немного легче пробивать.
+* Более быстрая регенерация здоровья:
+  * она начинается через 5,5 с после попадания (было 8 с);
+  * тело восстанавливается до 50 % за 8 с (было 16,7 с); боль полностью за 10 с;
+  * модификаторы регенерации на снаряжении +12,5–37,5 % (было +5–15 %);
+  * **Метаболизм**: 3 очка по −0,5 с (было 4 по −1 с);
+  * полная сборка на регенерацию (Метаболизм, **Сухпаёк**, три предмета по +37,5 %, **Полное восстановление**) начинает лечение через 2 с после попадания, восстанавливает тело полностью за 6,4 с, а боль за 4 с.
+
+## 2 Dec, 09:44 — Game update 80 (update required)
+
+<!-- Revision 80 (026g-rev80), released 2026-12-02 09:44 UTC. -->
+
+### English
+
+* Recoil doesn't stop climbing after ~8th shot.
+* Fixed multiple animation issues from the previous release.
+* Improved camo on weapons.
+* Fixed multiple bugs causing mouse capture issues.
+* Added new **Borderless** option in settings. This fixes multiple Alt+Tab issues.
+* Added permanent **FFA-only** room.
+
+### Українська
+
+* Віддача більше не перестає зростати після ~8-го пострілу.
+* Виправлено кілька проблем з анімаціями з попереднього релізу.
+* Покращено камуфляж на зброї.
+* Виправлено кілька помилок, що спричиняли проблеми із захопленням миші.
+* Додано нову опцію **Без рамки** в налаштуваннях. Вона виправляє кілька проблем з Alt+Tab.
+* Додано постійну кімнату **FFA-only**.
+
+### Русский
+
+* Отдача больше не перестаёт расти после ~8-го выстрела.
+* Исправлено несколько проблем с анимациями из предыдущего релиза.
+* Улучшен камуфляж на оружии.
+* Исправлено несколько ошибок, вызывавших проблемы с захватом мыши.
+* Добавлена новая опция **Без рамки** в настройках. Она исправляет несколько проблем с Alt+Tab.
+* Добавлена постоянная комната **FFA-only**.
+
 ## 1 Dec, 11:24 — TODO: the owner's words (update required)
 
 <!-- Revision 79 (026g-rev79), released 2026-12-01 11:24 UTC. To be worded for players; what it shipped: -->

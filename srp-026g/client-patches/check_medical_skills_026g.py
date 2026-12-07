@@ -232,18 +232,18 @@ def run(data,padding=0,kit=0):
     for rank in range(8):
         g.ranks(3|(rank<<3))
         close(g.step(0x33d486,6,xmm=1000,ebp=healing,ebx=PLAYER),1000*(1-.05*rank) if rank<=2 else 1000)
-    # Metabolism 4 ranks of 1 s (5 refused: no skill at all).
-    g.ranks((5<<6)|(5<<17)|(3<<12))
+    # Metabolism 3 ranks of 0.5 s (4 refused: no skill at all).
+    g.ranks((4<<6)|(5<<17)|(3<<12))
     g.step(0x2d706f,7,ebp=PLAYER)
     assert all(g.read(pool+0xac)==8000 for pool in g.pools[PLAYER].values())
     g=MedicalGame(data,padding)
     g.emu.mem_write(PLAYER+0x115,bytes([kit]))
     g.emu.mem_write(g.places+0xc,bytes([kit]))
     g.word(g.places+kit*4,PLAYER)
-    g.ranks((4<<6)|(5<<17)|(3<<12))
+    g.ranks((3<<6)|(5<<17)|(3<<12))
     g.step(0x2d706f,7,ebp=PLAYER)
     for name,pool in g.pools[PLAYER].items():
-        assert g.read(pool+0xac)==4000
+        assert g.read(pool+0xac)==6500
         if name.endswith(('hand','leg')):
             close(g.float(pool+0x9c),.75);close(g.float(pool+0xa0),.75)
     # Native respawn reset restores the derived maximum, without compounding.
@@ -543,18 +543,18 @@ def check_regeneration(data,kit=0):
         g.word(container+10*4,bits(-2 if on else 0))
         g.word(node+4,0);g.word(node+0xc,bits(1 if on else 0))
         g.word(container+0x110+9*0x14+4,node);g.emu.mem_write(container+0x120+9*0x14,b'\1')
-    g.ranks(4<<6)
+    g.ranks(3<<6)
     g.step(0x2d706f,7,ebp=PLAYER)
     pools=g.pools[PLAYER]
     for on in [False,True]:
         booster(on)
         for name,rate,limit in [('body',.03,.5),('head',.03,.5),('left_leg',.03,.2),('pain',.1,1),('right_hand',0,0)]:
             pool=pools[name];delay=g.read(pool+0xac)
-            assert delay==4000
+            assert delay==6500
             stack=[0]*12;stack[4]=bits(rate);stack[5]=delay;stack[6]=bits(limit);stack[9]=12345
             g.step(0x32a53f,6,stack=stack,eax=delay,edi=pool)
             regenerates=on and rate>0
-            assert g.emu.reg_read(UC_X86_REG_EAX)==(2000 if regenerates else 4000),name
+            assert g.emu.reg_read(UC_X86_REG_EAX)==(4500 if regenerates else 6500),name
             close(g.float(STACK-0x100+0x18),1 if regenerates else limit)
             assert g.emu.reg_read(UC_X86_REG_EBP)==12345
     # The native regenerates the body from 10 %: to its 50 % without the
@@ -566,7 +566,7 @@ def check_regeneration(data,kit=0):
         g.call(0x32a4b0,(now,now),edi=body)
         close(g.float(body+0xa0),expected)
         close(g.float(body+0xa8),.5)
-    print('Regeneration booster: delay after Metabolism 4 -> 2 s, limit 50 %/20 % -> 100 %, pools without regeneration and kits without it unchanged; native regenerate to full: PASS')
+    print('Regeneration booster: delay after Metabolism 3 -> 2 s less, limit 50 %/20 % -> 100 %, pools without regeneration and kits without it unchanged; native regenerate to full: PASS')
 
 def main():
     original=open(sys.argv[1],'rb').read()

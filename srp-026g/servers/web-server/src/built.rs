@@ -155,7 +155,12 @@ impl Text {
             Self::Word { asked, places } => {
                 let text =
                     words::text(lang, &asked.context, &asked.english).unwrap_or(&asked.english);
-                (filled(text, places), false)
+                let text = filled(text, places);
+                if asked.context == "unit" {
+                    (words::unit(&text), false)
+                } else {
+                    (text, false)
+                }
             }
             Self::Counted { one, other, places } => {
                 let n = places.iter().find(|(name, _)| name == "n").map(|(_, n)| n);

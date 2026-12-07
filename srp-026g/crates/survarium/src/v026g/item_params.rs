@@ -12,7 +12,7 @@ use binary_config_parser::tree::{ConfigError, ConfigValue};
 use srp_validate::world::{Artefact, Chamber, GunState};
 
 use super::dictionary::Dictionary;
-use super::game_data::{GameData, GameDataError};
+use super::game_data::{GameDataError, GameFiles};
 
 /// The most default modifications an item may have. The client keeps them in a `buffer_vector<u32>`
 /// of eight inside the item (the item's constructor 0x2CB310: begin item+0x240, capacity +0x20 bytes,
@@ -60,6 +60,10 @@ pub struct ItemParams {
     pub pellets: u32,
     /// Weapons: the rounds a magazine holds.
     pub magazine_capacity: u32,
+    /// Weapons: a gun-stock hit's reach, metres (`melee.data.distance`, the gun's +578h: the melee bullet's length from the
+    /// eye, `weapon_core_melee_state_base::on_shoot` 0x33AB50; patch 143's battery strike takes the carrier's primary
+    /// gun's, `client-patches/rust/patches/src/vostok/battery.rs` `strike`). 0 without one.
+    pub melee_distance: f32,
     pub double_handed: bool,
     /// Weapons: whether a fire mode is automatic (`parameters.fire_queue_types` holds -1, the whole
     /// magazine while the trigger is held; 1 is single shots, n a burst of n).
@@ -300,6 +304,12 @@ pub struct PlayerLimits {
     pub max_carried_weight: f32,
     /// `player.stamina_params.min_carried_weight`.
     pub min_carried_weight: f32,
+    /// `player.stamina_params.max_carried_weight_movement_speed_modifier`:
+    /// the movement speed lost at the capacity (`bot_skills`).
+    pub max_carried_weight_movement_speed_modifier: f32,
+    /// `player.stamina_params.max_carried_weight_spending_speed_modifier`:
+    /// the stamina spending added at the capacity.
+    pub max_carried_weight_spending_speed_modifier: f32,
     /// `player.ammo_bags_count`.
     pub ammo_bags_count: u32,
     /// `player.pocket_slots_count`.
@@ -318,6 +328,14 @@ impl PlayerLimits {
         Ok(Self {
             max_carried_weight: float(Some(stamina), "max_carried_weight")?,
             min_carried_weight: float(Some(stamina), "min_carried_weight")?,
+            max_carried_weight_movement_speed_modifier: float(
+                Some(stamina),
+                "max_carried_weight_movement_speed_modifier",
+            )?,
+            max_carried_weight_spending_speed_modifier: float(
+                Some(stamina),
+                "max_carried_weight_spending_speed_modifier",
+            )?,
             ammo_bags_count: int(Some(player), "ammo_bags_count")?,
             pocket_slots_count: int(Some(player), "pocket_slots_count")?,
             pocket_slot_size: int(Some(player), "pocket_slot_size")?,
@@ -347,7 +365,10 @@ pub fn all() -> &'static [ItemParams] {
 
 /// One row for each item of `dictionary`, by `dict_id`, from its config in
 /// `data` (`cfg_name`), which each must have.
-pub fn derive(data: &GameData, dictionary: &Dictionary) -> Result<Vec<ItemParams>, GameDataError> {
+pub fn derive<F: GameFiles + ?Sized>(
+    data: &F,
+    dictionary: &Dictionary,
+) -> Result<Vec<ItemParams>, GameDataError> {
     let mut rows = Vec::with_capacity(dictionary.items.len());
     for item in &dictionary.items {
         let path = item.cfg_name.as_str();
@@ -363,10 +384,10 @@ pub fn derive(data: &GameData, dictionary: &Dictionary) -> Result<Vec<ItemParams
         // default bonus and no base rarity, a premium armour piece only its
         // plain piece's default and no base rarity, as their patched configs
         // say (srp refuses other data at start, `golden::check`).
-        if super::golden::is_golden_weapon_name(&item.name) {
+        if super::golden::is_golden_weapon_item(item) {
             row.default_modifications = &[];
             row.base_rarity_level = 0;
-        } else if let Some(bonuses) = super::golden::armour_bonuses(&item.name) {
+        } else if let Some(bonuses) = super::golden::armour_bonuses_of(item) {
             let plain: Vec<u32> = row
                 .default_modifications
                 .iter()
@@ -505,6 +526,7 @@ impl ItemParams {
             clip_weight: float(p, "clip_weight")?,
             required_bags: int(p, "required_bags")?,
             magazine_capacity: int(p, "magazine_capacity")?,
+            melee_distance: float(config.get("melee").and_then(|melee| melee.get("data")), "distance")?,
             pellets: int(config.get("data"), "buck_shot")?,
             double_handed: flag(p, "double_handed")?,
             automatic: p
@@ -676,6 +698,8 @@ mod tests {
         let player = player();
         assert_eq!(player.max_carried_weight, 30.0);
         assert_eq!(player.min_carried_weight, 20.0);
+        assert_eq!(player.max_carried_weight_movement_speed_modifier, -0.2);
+        assert_eq!(player.max_carried_weight_spending_speed_modifier, 1.5);
         assert_eq!(player.ammo_bags_count, 3);
         assert_eq!((player.pocket_slots_count, player.pocket_slot_size), (1, 1));
     }
@@ -699,6 +723,9 @@ mod tests {
         );
         assert_eq!(ak.reliability, 1.0);
         assert_eq!(ak.magazine_capacity, 30);
+        // [patch 143] Every gun's gun-stock hit (and so a carrier's battery strike) reaches 1.7 m.
+        assert_eq!(ak.melee_distance, 1.7);
+        assert!(all().iter().filter(|item| item.gun.is_some()).all(|item| item.melee_distance == 1.7));
         assert!(ak.double_handed);
 
         let ammo = item_params(7).unwrap();

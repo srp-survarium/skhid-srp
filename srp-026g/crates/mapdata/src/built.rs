@@ -65,20 +65,44 @@ pub fn write(
 ) -> Result<(), Error> {
     let temporary = path.with_extension("tmp");
     let result = (|| {
-        let mut out = Out(BufWriter::new(File::create(&temporary)?));
+        let mut out = Out(Sink::File(BufWriter::new(File::create(&temporary)?)));
         out.bytes(magic)?;
         out.u32(VERSION)?;
         out.u64(key)?;
         out.u64(digest)?;
         body(&mut out)?;
         out.bytes(END)?;
-        out.0.into_inner().map_err(|e| e.into_error())?.sync_all()?;
+        let Sink::File(file) = out.0 else { unreachable!("made as a file") };
+        file.into_inner().map_err(|e| e.into_error())?.sync_all()?;
         std::fs::rename(&temporary, path)
     })();
     result.map_err(|e| {
         let _ = std::fs::remove_file(&temporary);
         error(path, e)
     })
+}
+
+/// [map keys] Where a file of [`write`] keeps its key: after the 8-byte magic and the u32 version.
+pub const KEY_AT: usize = 12;
+
+/// [map keys] A file of [`write`] (`bytes`, of `magic` and [`VERSION`], written for `old_key`) as it would be written for
+/// `new_key`: the same bytes but the key's 8 ([`KEY_AT`]). The key is in no digest the file holds, so the file reads back
+/// for `new_key` exactly when it read back for `old_key`. Err, with `bytes` as they were, when they are not such a file.
+pub fn relabel(bytes: &mut [u8], magic: &[u8; 8], old_key: u64, new_key: u64) -> Result<(), String> {
+    let header = |at: usize, len: usize| bytes.get(at..at + len).ok_or("shorter than a built file's header");
+    if header(0, 8)? != magic {
+        return Err("not a built map file of this kind".to_owned());
+    }
+    let version = u32::from_le_bytes(header(8, 4)?.try_into().expect("4 bytes"));
+    if version != VERSION {
+        return Err(format!("format version {version}, not {VERSION}"));
+    }
+    let stored = u64::from_le_bytes(header(KEY_AT, 8)?.try_into().expect("8 bytes"));
+    if stored != old_key {
+        return Err(format!("built for key {stored:016x}, not {old_key:016x}"));
+    }
+    bytes[KEY_AT..KEY_AT + 8].copy_from_slice(&new_key.to_le_bytes());
+    Ok(())
 }
 
 /// Reads a file written by [`write`] for `key`: `body` reads the
@@ -126,11 +150,23 @@ pub fn read<T>(
     Ok(value)
 }
 
-pub struct Out(BufWriter<File>);
+/// Where a structure's bytes go: a file ([`write`]) or a digest of them ([`body_digest`]).
+pub struct Out(Sink);
+
+enum Sink {
+    File(BufWriter<File>),
+    Digest(crate::digest::Digest128),
+}
 
 impl Out {
     pub fn bytes(&mut self, bytes: &[u8]) -> std::io::Result<()> {
-        self.0.write_all(bytes)
+        match &mut self.0 {
+            Sink::File(file) => file.write_all(bytes),
+            Sink::Digest(digest) => {
+                digest.bytes(bytes);
+                Ok(())
+            }
+        }
     }
 
     pub fn u32(&mut self, v: u32) -> std::io::Result<()> {
@@ -156,6 +192,16 @@ impl Out {
     }
 }
 
+/// [incremental grids] The 128-bit digest of the bytes `body` writes: the bytes a file of [`write`] holds between its header and
+/// its end mark, so two structures of one key whose digests are equal are written to byte-equal files (the header's digest is
+/// the structure's own). However `body` cuts its writes, the same bytes give the same digest.
+pub fn body_digest(body: impl FnOnce(&mut Out) -> std::io::Result<()>) -> u128 {
+    let mut out = Out(Sink::Digest(crate::digest::Digest128::default()));
+    body(&mut out).expect("a digest's writes do not fail");
+    let Sink::Digest(digest) = out.0 else { unreachable!("made as a digest") };
+    digest.finish()
+}
+
 pub struct In {
     reader: BufReader<File>,
     /// Bytes the file has left.
@@ -163,6 +209,12 @@ pub struct In {
 }
 
 impl In {
+    /// Whether only the end mark is left: a section written only when it
+    /// holds something ends here when it does not.
+    pub fn ends(&self) -> bool {
+        self.left == END.len() as u64
+    }
+
     fn array<const N: usize>(&mut self) -> Result<[u8; N], String> {
         if self.left < N as u64 {
             return Err("the file ends early".into());

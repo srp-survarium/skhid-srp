@@ -216,6 +216,7 @@ fn guessed_context(mask: u32) -> Context<'static> {
         inventory: None,
         dict_ids: None,
         artefact_hunt: None,
+        catch_the_battery: None,
         weapon_lab: srp_validate::world::WeaponLab::Off,
     }
 }
@@ -734,6 +735,7 @@ mod tests {
         };
         let inventory = Inventory {
             kits: &kits,
+            ladder: &[],
             body_parts: survarium::v026g::item_params::body_parts(),
         };
         let context = Context {

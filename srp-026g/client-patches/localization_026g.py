@@ -58,6 +58,12 @@ KEY_ACTIONS = {'USE': 'kE', 'SCOPE_NEXT': 'kY', 'HIDE_INTERFACE': 'kF9',
                'QUICK_USE_5': 'k7', 'QUICK_USE_6': 'k8'}
 KEY_UNBOUND = 'st_srp_key_unbound'
 KEY_PLACEHOLDER = re.compile(r'\{([^{}]*)\}')
+# A number of the game data in a text (README "Numbers from the game data"), filled in by the content
+# build (build_localization_026g.py): the game never sees one. `{mode/parameters/score}` is the
+# number at that path of every gameplay config naming the text's key; `{st_other_key:path}` of those
+# naming that key; paths joined by `|` must all hold it too. ` %` writes a fraction as a percent
+# (0.05 and -0.05: 5), ` 1-%` a multiplier's change (0.95: 5); the text says which way and has the %.
+VALUE = re.compile(r'\{(?:(st_\w+):)?([a-z]\w*(?:/[\w\[\]]+)+(?:\|[a-z]\w*(?:/[\w\[\]]+)+)*)(?: (%|1-%))?\}')
 ACTION_TABLE = Path(__file__).resolve().parent / 'item_hotkeys_026g.asm'
 
 
@@ -102,6 +108,29 @@ def expand_keys(text, strings, keys=None):
             out.append(text[at])
             at += 1
     return ''.join(out)
+
+
+def fill_values(text, key, numbers):
+    """`text` (of `key`) with each VALUE its number: numbers(key, path) is {config: its number at
+    `path`} of the configs naming `key`. None of them, or two texts of their numbers, stop it."""
+    def written(value, form):
+        # three decimals: a float32's digits (0.05 is 0.0500000007) go
+        value = round(abs(value) * 100 if form == '%' else abs(1 - value) * 100 if form else value, 3)
+        return str(int(value)) if value == int(value) else f'{value:g}'
+
+    def number(match):
+        named, paths, form = match[1] or key, match[2].split('|'), match[3]
+        found = {}
+        for path in paths:
+            for config, value in numbers(named, path).items():
+                found.setdefault(written(value, form), []).append(f'{config} {path}')
+        if not found:
+            raise ValueError(f'{key}: {match[0]}: no gameplay config names {named}')
+        if len(found) > 1:
+            raise ValueError(f'{key}: {match[0]}: the game data says {len(found)} numbers: '
+                             + '; '.join(f'{v} in {", ".join(sorted(at))}' for v, at in found.items()))
+        return next(iter(found))
+    return VALUE.sub(number, text)
 
 
 # These unused directional controls intentionally have no visible label.

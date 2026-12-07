@@ -1,0 +1,164 @@
+The 11 tiles of this folder (ornament/catalog.tsv, items 3203 and 3205-3214) are crops of historic
+ornament: plates of Owen Jones' The Grammar of Ornament and museum photographs of tiles, mosaic,
+wallpaper, textile and print, all as published on Wikimedia Commons as public domain or CC0. Each
+entry lists the object, its maker, the institution, the Commons file page, the licence tag as that
+page gives it, the file downloaded (the original, or the standard rendition Commons served when
+the original was rate-limited) with its SHA-256, and how the tile was made from it.
+
+How they were made: one period of the pattern's lattice (or a whole number of periods), measured on
+the source, is resampled to 768 × 768 by tile.py (one parallelogram cell; bicubic at twice the
+size, then Lanczos; opposite edges joined by a short overlap blend of the given width) or by
+tilefold.py (each pixel taken from the lattice-equivalent point deepest inside the given usable
+rectangles of the source, so a tile can be put together around a title box or past the edge of a
+field: "folded"). "Stretch" is how far the period was scaled out of square to fill the tile. Both
+scripts, run again on the sources listed, give every WebP here pixel for pixel (checked
+2026-12-02 with NumPy 2.4.4, Pillow 12.2.0 and SciPy 1.17.1). Lossless RGB WebP.
+
+Two points are not verified:
+- The CC0 status of the Metropolitan Museum's photographs (mosaic-cubes, the three iznik tiles,
+  peche-goldfish) rests on the Commons {{Cc-zero}} tags and the Met donation note on those pages;
+  the Met's own site blocked automated checks, so its object pages were not read.
+- For the Cooper Hewitt objects (zuber-rosette, moser-astarta, moser-ravens) the public-domain
+  status rests on the Commons {{PD-Art|PD-old-70-1923}} tags; the objects' own Smithsonian Open
+  Access (CC0) flags were not checked (the API was rate-limited).
+
+
+3203  Greek Key  (greek-key.webp)
+  Object:      Greek ornament, Greek No. 1 (plate XV), fig. 15, from Owen Jones, The Grammar of
+               Ornament (first published 1856; this the London: B. Quaritch printing of 1910)
+  Artist:      Owen Jones (died 1874)
+  Institution: National Library of Poland (Polona), the scan of its copy
+  Commons:     https://commons.wikimedia.org/wiki/File:The_grammar_of_ornament_1910_(139551129).jpg
+  Licence:     {{PD-old-auto-expired|deathyear=1874}} (Public domain)
+  Downloaded:  the original, 3926 × 5474 JPEG,
+               SHA-256 1924c7763363ba03ffdc6d88a7f69bcb09183d9b066eb0235ad61907fc7eb49f
+  Made:        tile.py, one period of the meander: the cell spanned by (538.95, -0.5) and
+               (2.8, 539.85) source px from (450, 2972), aspect 0.998, no stretch; 2.5 % edge blend.
+               Three stray light paper flecks inside the dark lines, at about (180, 217),
+               (219, 525) and (20, 730) of the tile, were covered with the line's own print texture
+               from nearby so the meander runs unbroken; nothing else was retouched.
+
+3205  Guilloche  (guilloche.webp)
+  Object:      Greek No. 8 (plate XXII), fig. 22, The Grammar of Ornament (1910 printing)
+  Artist:      Owen Jones (died 1874)
+  Institution: National Library of Poland (Polona)
+  Commons:     https://commons.wikimedia.org/wiki/File:The_grammar_of_ornament_1910_(139551155).jpg
+  Licence:     {{PD-old-auto-expired|deathyear=1874}} (Public domain)
+  Downloaded:  the original, 3926 × 5474 JPEG,
+               SHA-256 a1955c2c829eee01a73f5af88c4b48c227fd145fca4f1cc9b1b7531eb2c86c29
+  Made:        tile.py, a frieze band stacked on itself: 3 periods of 117.95 px (353.85 px) across,
+               one band 355 px tall with its own border line (y 3424-3779) down, from (500, 3424);
+               5 % horizontal blend, none vertical (the wrap falls on the border); aspect 0.997.
+
+3206  Tumbling Tesserae  (mosaic-cubes.webp)
+  Object:      Mosaic floor panel (with the head of Spring), Roman, 2nd century A.D.
+               (the field of cubes above the emblema)
+  Artist:      unknown Roman mosaicists
+  Institution: The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/253565
+  Commons:     https://commons.wikimedia.org/wiki/File:Mosaic_floor_panel_MET_DP140137.jpg
+  Licence:     {{Cc-zero}} (CC0; donated by the Met under its Open Access policy)
+  Downloaded:  the original, 3469 × 3803 JPEG,
+               SHA-256 c88ba7e4718b685fb24f8a397d127105965c110a8d153cc877baf4ce8008d1c1
+  Made:        tilefold.py, 2 × 2 rectangular periods of the centred lattice (275, 277) /
+               (-277.6, 282.3), 1105 × 1119 px from (1950, 352); the field above the emblema is
+               1090 px tall, so about 2 % is folded in from the side fields; aspect 0.988. The
+               tesserae are hand-laid (the period varies by about 1 %); the seams were checked by eye.
+
+3207  Iznik Ogee  (iznik-medallion.webp)
+  Object:      Tile panel, Ottoman, Iznik, second half of the 16th century (LC-17.190.2085)
+  Artist:      unknown Iznik potters
+  Institution: The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/447015
+  Commons:     https://commons.wikimedia.org/wiki/File:Tile_Panel_MET_LC-17_190_2085.jpg
+  Licence:     {{Cc-zero}} (CC0; donated by the Met under its Open Access policy)
+  Downloaded:  the original, 3088 × 3088 JPEG,
+               SHA-256 df9b5b026b0fe74586c9ce0ca579e58fb87b7edfb6723c1d40a973a8ab16b21c
+  Made:        tile.py, one physical tile as one period (720 × 728 px from (1203, 1176)), cut on the
+               grout lines so the wrap reads as a tile joint; 3 % blend; aspect 0.989.
+
+3208  Carnation Garden  (iznik-carnation.webp)
+  Object:      Tile panel, Ottoman, Iznik, early 17th century (LC-17.190.2087)
+  Artist:      unknown Iznik potters
+  Institution: The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/447017
+  Commons:     https://commons.wikimedia.org/wiki/File:Tile_Panel_MET_LC-17_190_2087.jpg
+  Licence:     {{Cc-zero}} (CC0; donated by the Met under its Open Access policy)
+  Downloaded:  the original, 3113 × 2490 JPEG,
+               SHA-256 ab5242e538f60f4928d31f1e88d8396048c0d186ebf0b0c1f1c4868b51434539
+  Made:        tile.py, 2 × 2 physical tiles (1414 × 1386 px from (818, 857)), the rectangular
+               period of the half-drop lattice (1415, 0) / (705, 694), cut on the grout lines;
+               3 % horizontal blend, none vertical; aspect 1.02.
+
+3209  Cobalt Peony  (iznik-peony.webp)
+  Object:      Tile panel, Ottoman, Iznik, second half of the 16th century (LC-17.190.2084)
+  Artist:      unknown Iznik potters
+  Institution: The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/447014
+  Commons:     https://commons.wikimedia.org/wiki/File:Tile_Panel_MET_LC-17_190_2084.jpg
+  Licence:     {{Cc-zero}} (CC0; donated by the Met under its Open Access policy)
+  Downloaded:  the original, 2867 × 2867 JPEG,
+               SHA-256 448f920bad4a6602e7d36b0b883bbc30cb5cdfef695b679f8c269c39e5be4881
+  Made:        tile.py, one physical tile as one period (644 × 624 px from (1121, 1061)), cut on the
+               grout lines; 3 % blend; 3 % stretch to square.
+
+3210  Posy Medallion  (zuber-rosette.webp)
+  Object:      Sidewall, France, 1875-1900 (1981-65-22)
+  Artist:      J. Zuber et Cie (manufacturer; the designer is not named)
+  Institution: Cooper Hewitt, Smithsonian Design Museum,
+               https://collection.cooperhewitt.org/objects/18798283
+  Commons:     https://commons.wikimedia.org/wiki/File:Sidewall_(France),_1875%E2%80%931900_(CH_18798283).jpg
+  Licence:     {{PD-Art|PD-old-70-1923}} (Public domain)
+  Downloaded:  the standard rendition, 1920 px wide, of the 3000 × 3000 original (the original was
+               rate-limited), SHA-256 c80e41c031a4844e6377123f4c2930ad83abcacd47ade2dd00f96136437da238
+  Made:        tile.py, 3 × 2 periods of 233.6 × 377.5 px (701 × 757 px from (500, 300)); 5 % blend;
+               7 % stretch to square.
+
+3211  Nile Spiral  (nile-spiral.webp)
+  Object:      Egyptian No. 7 (plate X), fig. 20, The Grammar of Ornament (1856), a crop of the plate
+               uploaded to the English Wikipedia by Dmharvey
+  Artist:      Owen Jones (died 1874)
+  Institution: none named (a scan of the 1856 plate)
+  Commons:     https://commons.wikimedia.org/wiki/File:Wallpaper_group-p2-3.jpg
+  Licence:     {{PD-old-100}} (Public domain)
+  Downloaded:  the standard rendition, 960 px wide, of the 1085 × 1075 original (the original was
+               rate-limited), SHA-256 27d1cdcdcb12b9e6562dcce347474b8bfa92929b670f0c9776e157f34c299c9e
+  Made:        tile.py, 4 × 2 periods of 189.6 × 373.5 px (757.7 × 745 px from (60, 100)); 8 % blend;
+               aspect 1.017.
+
+3212  Goldfish Star  (peche-goldfish.webp)
+  Object:      Textile sample, Wiener Werkstätte, about 1920 (1984.537.68)
+  Artist:      Dagobert Peche (died 1923)
+  Institution: The Metropolitan Museum of Art, https://www.metmuseum.org/art/collection/search/483725
+  Commons:     https://commons.wikimedia.org/wiki/File:Textile_sample_MET_DP240010.jpg
+  Licence:     {{Cc-zero}} (CC0; donated by the Met under its Open Access policy)
+  Downloaded:  the standard rendition, 3840 px wide, of the 4000 × 2630 original (the original was
+               rate-limited), SHA-256 59a8723c281e360f399e6253569126571ca76c71eee8ed9b87e045fd26fa271e
+  Made:        tile.py, one period of 1518.7 × 1526.3 px from (900, 350) (the swatch holds 2.1 × 1.3
+               periods; the vertical period confirmed by a clear minimum at 1525 px); 6 % blend.
+               The motifs are large: the star about half, a fish about a third of the tile.
+
+3213  Astarta  (moser-astarta.webp)
+  Object:      "Tapete Astarta" (Astarta wallpaper), plate 30 of Die Quelle: Flächenschmuck,
+               Vienna 1901 (1999-41-1-31)
+  Artist:      Koloman Moser (died 1918), the portfolio's author; the Commons page lists the artist
+               as unknown
+  Institution: Cooper Hewitt, Smithsonian Design Museum,
+               https://collection.cooperhewitt.org/objects/18670501
+  Commons:     https://commons.wikimedia.org/wiki/File:Print,_Tapete_Astarta_(Astarta_Wallpaper),_plate_30,_in_Die_Quelle-_Fl%C3%A4chen_Schmuck_(The_Source-_Ornament_for_Flat_Surfaces),_1901_(CH_18670501).jpg
+  Licence:     {{PD-Art|PD-old-70-1923}} (Public domain)
+  Downloaded:  the original, 4096 × 3463 JPEG,
+               SHA-256 8eec1586ae1d8d9bd3e7e5255c77ab919bb72afc6c7c240326f373b4cab38cae
+  Made:        tilefold.py, 2 × 2 rectangular periods of the centred lattice (602.8, 607.5) /
+               (-607.9, 606.7), 2421 × 2428 px from (300, 300), folded around the plate's title box
+               (left out); aspect 0.997.
+
+3214  Thousand Ravens  (moser-ravens.webp)
+  Object:      "Die tausend Raben" endpaper, plate 11 of Die Quelle: Flächenschmuck, Vienna 1901
+               (1999-41-1-12)
+  Artist:      Koloman Moser (died 1918), the portfolio's author; the Commons page lists the artist
+               as unknown
+  Institution: Cooper Hewitt, Smithsonian Design Museum,
+               https://collection.cooperhewitt.org/objects/18670543
+  Commons:     https://commons.wikimedia.org/wiki/File:Print,_Die_Tausend_Raben_Vorsatz_Papier_(A_Thousand_Ravens_Book_End_Paper),_plate_11,_in_Die_Quelle-_Fl%C3%A4chen_Schmuck_(The_Source-_Ornament_for_Flat_Surfaces),_1901_(CH_18670543).jpg
+  Licence:     {{PD-Art|PD-old-70-1923}} (Public domain)
+  Downloaded:  the standard rendition, 3840 px wide, of the 4096 × 3470 original (the original was
+               rate-limited), SHA-256 41b16be2f672287aa0aeb1093f9f949ccb2aa30d68cc496af0e5e45ce4ae61a8
+  Made:        tile.py, one period of 864 × 869 px from (900, 1000), clear of the title box; 5 % blend;
+               aspect 0.994.

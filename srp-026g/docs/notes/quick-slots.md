@@ -42,43 +42,24 @@ One source of truth: what the match does decides; the lobby and the server follo
   or the tank itself when six pockets held items. That container still held an artefact (its
   passive counted) but it was never used, shown or counted by the item keys.
 
-## Six places in all (the owner, 2026-11-29)
+## Six places in the match and lobby
 
-"the idea is to have total 6 slots including oxygen tanks". A kit's quick places are its pockets,
-the worn tank and its containers, six at most, and every one has its key:
+Occupied pockets and artifact containers have first claim on the six quick keys.
+A worn oxygen tank gets a numbered key when their total is below six. The
+match walks the pockets first, then a visible tank, then the allocated
+containers (including empty containers). The kit's custom key assignments
+apply to that walk. Equipping a tank preserves the sixth pocket and its item.
 
-- **Containers:** `min(artefact slots, 6 - pockets holding an item - tank)` in the match (exe patch
-  254: `setup_from_profile`'s count at most 12h - `first` with an oxygen tank in the back slot). The
-  keyless container is gone, and with it its artefact's passive (the nerf).
-- **Pockets:** at most `6 - tank`. srp holds a kit wearing a tank to five pockets (`KitLayout::pockets`):
-  a sixth pocket's item goes back to the storage as any pocket a kit no longer opens (#1558's rule),
-  when the tank goes on and at the first load for stored kits (`repair` → `sync_kits`). The perks'
-  slots keep their places: the last plain pocket is the one closed (`KitPockets`), as a smaller
-  vest would close it. The game still opens six by its gear; srp never fills the sixth, so the tank
-  keeps its key.
-- **The lobby:** the tank takes the sixth place itself (no locked pocket is drawn: the six places
-  are full, and the tank in the last one is the reason).
-- **Live kits** (the rev74 copy of the database, 2026-11-26, read only): 298 of 2 898 kits wear a
-  tank (120 accounts) and 37 preset kits; none holds an item in the sixth pocket, so the load trims
-  nothing. Their held pockets: 17 none, 39 one, 237 two, 3 three, 2 four. A kit loses a container in
-  a match when held pockets + 1 + containers > 6 (two held pockets and four containers, three and
-  three, four and two).
-- A change of what a match computes: `simulation_changes.tsv`'s `next` row.
+The lobby draws the tank and containers in free positions. An icon over an
+empty physical pocket still allows that pocket to receive an item. On a
+sparse belt the number on each icon follows match order even if the occupied
+pocket appears farther right. The back slot always owns the tank.
 
-## The lobby (part 1)
-
-- The kit's quick places, in order: the pockets, **the oxygen tank**, the artefact containers;
-  six places at most.
-- The tank's place: drawn as a quick slot holding the tank (its icon), locked as a container is
-  (no drop, no drag, no click: it is worn on the back, taken off there).
-- The pockets: those the exe gives, five at most with a tank (above). The containers:
-  `min(the kit's artefact slots, 6 - pockets - tank)`.
-- Every lobby count follows: Artifact Container's container comes after the tank, a declined
-  added pocket's red lock before Artifact Container's slot as before, the containers Tank
-  Container (445) and gear add after the tank.
-- `PaperDollBase.handleQuickSlots`, `ProfileSlot`; every doll that draws a kit draws it so.
-- With empty pockets the match can open more containers than the lobby draws (it counts the
-  pockets that hold an item, the lobby the pockets open), as before the tank; each has its key.
+With a full belt the dedicated oxygen binding and respawn autostart use the
+same relayed command (bit 29 with bits 14–19 clear). On its rising edge the
+simulation gives the equipped tank its normal press. The saved previous input
+preserves the edge through a world load. Numbered keys remain available for
+all six other places.
 
 ## Numbers and order (part 2)
 

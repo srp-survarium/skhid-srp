@@ -307,6 +307,17 @@ impl<'a> Datagrams<'a> {
         Ok((payload.len(), peer))
     }
 
+    /// Switches the underlying UDP socket between blocking (with read timeout)
+    /// and non-blocking mode for batched datagram drains.
+    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
+        self.socket.set_nonblocking(nonblocking)
+    }
+
+    /// Updates the read timeout of the underlying UDP socket.
+    pub fn set_read_timeout(&self, timeout: Option<std::time::Duration>) -> io::Result<()> {
+        self.socket.set_read_timeout(timeout)
+    }
+
     /// `bytes` to `peer`, by the route it came by.
     pub fn send_to(&self, bytes: &[u8], peer: Peer) -> io::Result<usize> {
         match peer.route {

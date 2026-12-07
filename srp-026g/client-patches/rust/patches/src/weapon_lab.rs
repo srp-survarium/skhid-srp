@@ -1,4 +1,4 @@
-//! Patch 270: the weapon lab (docs/notes/weapon-lab.md). In a match whose options carry the lab's
+//! Patch 330: the weapon lab (docs/notes/weapon-lab.md). In a match whose options carry the lab's
 //! entry, `weapon-lab.txt` in the game's folder is a table of weapon values: a save of it goes to
 //! the server, which numbers it and announces it to every game; the saver's place then plays the
 //! switch input, and every game's guns take the new version's values at that tick, in every

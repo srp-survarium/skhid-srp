@@ -8,7 +8,9 @@ uses = ["packet_recovery", "weapon_lab"]
 [[hook]]
 site = "world_load.unpacked"
 handler = "on_unpacked"
+order = 2
 
 [[hook]]
 site = "world_load.raw"
 handler = "on_raw"
+order = 2

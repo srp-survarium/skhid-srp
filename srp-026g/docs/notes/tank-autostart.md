@@ -20,7 +20,7 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
   start the player is in the warmup camera, whose mode builds no input; the first input of the
   match's first life is the start's.
 - At the **first input the player's own game builds in a life** (the first moment he controls the
-  new body), with the tick on: if one of the six quick slots holds an oxygen pack (any) that is
+  new body), with the tick on: if the back slot holds an oxygen pack that is
   **off with air left**, the game presses that slot's quick-use key for him. The key is held, input
   after input, until his game shows the tank on, then let go. Never again in that life.
 - **Already on, empty, no tank in the six quick slots, or the tick off at that moment:** nothing for
@@ -34,13 +34,13 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
 
 ## One game decides, every game sees the same
 
-- **An input, nothing else.** Only the player's own input changes: the quick-use bit (14 + n) his
-  key would set. No new bit, no simulation change (no row in `simulation_changes.tsv`); the other
-  games, the server and replays get it as a key press.
+- The local client sends a numbered quick-use press if the tank appears on
+  the belt. With six other places taken it sends bit 29 with no quick bits.
+  Peers and replays use the same rising edge to press the equipped tank.
 - **The path (PROVEN, the exe):**
   - `on_before_processing` 0x241090 clears the handler's mask (+33Ch) each frame;
     `process_first_person_mode` 0x241250 builds it; the patch sets the bit at its end
-    (`input_builder.end` 0x2421B0, before patches 206, 149 and 78's chord: a press as the key's).
+    (`input_builder.end` 0x2421B0, after the item keys and carry chord).
   - `game_world::tick` 0x1F77E0 sends it when it changed (`input_changed` 0x1F64C0):
     `change_local_input` 0x1EEDE0 → `game_world_core::change_input` 0x1FAB50, the path a relayed
     input takes.
@@ -48,7 +48,7 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
     0x1F36D0 → `base_player::apply_new_input` 0x2D86E0 → `process_quick_slots` (0x2D8777) on a
     changed bit → `inventory::action` 0x2FCAA0 → `oxygen_tank::action` 0x33E3A0: a press with air
     left (+26Ch) calls `set_active` 0x33E400 with the opposite of +268h.
-- **No second press on a rollback or a world load (PROVEN):**
+- **The input builder on a rollback or a world load:**
   - The builder never runs in the simulation: its callers are `on_after_processing` 0x2411CE and
     `process_third_person_mode` 0x2421D6/0x2421E3 alone, both of the input handler's frame (its
     vtable 0xA04048). A re-simulation applies the recorded inputs again, the same single edge at the
@@ -63,6 +63,38 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
 - **Bots** are inputs the server makes: untouched. **Replays** (replay_network_client) and
   **spectators** (no local player): nothing.
 
-## Not done
+## Firestation kit rollback, 2026-12-02
 
-- Not played. The check runs the builder in both exes on made-up kits (Unicorn); the tick in Ruffle.
+Revision 80, match `0x81c232`, place 3. The first split was the spawn into kit 1 at
+314650 ms. The two worlds of that tick came from the capture (place 3) and an unchecked
+upload (place 1) whose CRC matched its report. Only place 3’s state differed. Its own
+world had the tank on, 144950 ms of air left and 50 ms spent. The other world had the
+tank off with all 145000 ms left. In the appended carry snapshot both saved action masks
+had bit 16 set only on the owner. The next checked world, 314700 ms, had the tank on with
+50 ms spent. At 317650 ms the owner had it off with 50 ms spent, the checked world on
+with 3000 ms spent. The second split began at 670850 ms after changing back to kit 0.
+The pair at 673850 ms had the same air, use and switch states as the pair at 317650 ms.
+
+A local prediction can run past a spawn and apply the tank key before a rollback restores
+the previous kit. The world reader compares the current and saved kits at 0x2D2A3A.
+It calls the outgoing player’s remove with the comparison result at 0x2D2A68, then
+deserializes the incoming kit. The outgoing kit’s tank is outside the restored state.
+On revision 80 a full removal leaves the active tank in tick list 6. Replaying the
+spawn refills it (0x33E590) and clears the use counter, and the still-linked tank spends
+50 ms immediately. The next shared key press then switches it off. Patch 78 also retains
+the outgoing kit’s recorded actions when the replayed spawn has the same object, kit
+and spawn time.
+
+The fix ends an active tank’s use on full removal, while its holder and registrations
+are live. It calls the game’s set_active(false) to unlink the tick and the tank’s
+influences. A same-kit load uses the native snapshot reader to reconcile the tank.
+The carry patch clears its per-life owner when base_player::initialize starts that
+life again, alongside the game’s own input reset.
+
+`tools/check tank-autostart` exercises the native kit comparison, player removal hook,
+spawn hook, tank refill, action and tick, and reads back the carry snapshot.
+The regression on the tagged rev80 build reproduced the two action masks and the exact
+50 ms of air spent at both comparison points. With the fix the replayed spawn matches a
+fresh spawn and the shared press leaves 142000 ms of air after 60 ticks. This is a
+native fixture. The match captures establish the field values but contain no trace of
+the owner's frame-by-frame rollbacks or key bindings.

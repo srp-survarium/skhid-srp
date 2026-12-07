@@ -9,6 +9,10 @@
 //! - Every drug in use that heals the body (the medkits, the bandages), in
 //!   its use time (it never starts) or its active time (it stops; what it
 //!   healed stays). The unit stays used.
+//! - A medkit that relieves pain after its heal (the Black Market Medkit,
+//!   the owner, 2026-12-03) is not stopped: its heal ends and its relief, the
+//!   painkiller's effect, starts at the hit (`medical_skills::Relief::cut`);
+//!   a bullet in its relief does nothing, as to the painkiller.
 //! - The painkiller heals nothing (its only effect is less pain from
 //!   bullets): it goes on.
 //! - The antitoxin goes on too (the owner, 2026-11-20: "antitoxin shouldn't
@@ -17,7 +21,7 @@
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::drug::{AppliedHit, Effect, HitType};
+use crate::vostok::drug::{AppliedHit, HitType};
 use crate::vostok::{Context, Flow, NoExit};
 
 /// hit_impl once the hit took health (`player.hit_applied`).
@@ -25,8 +29,8 @@ pub fn on_hit_applied(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(hit) = AppliedHit::at_applied(ctx)
         && hit.kind() == HitType::Ranged
     {
-        for drug in hit.drugs_in_use().filter(|drug| drug.effect() == Effect::Heals) {
-            drug.stop(hit.time());
+        for drug in hit.drugs_in_use() {
+            drug.interrupt(hit.time());
         }
     }
     Flow::Continue

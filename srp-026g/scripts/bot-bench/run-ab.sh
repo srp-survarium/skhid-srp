@@ -1,0 +1,279 @@
+#!/usr/bin/env bash
+# Portable local paired A/B runner for Player-vs-Bots (`real_bot_cost`).
+#
+# Usage:
+#   SRP_MAPDATA_DIR=/path/to/mapdata \
+#   SRP_GAME_DATA=/path/to/server-game-data.db \
+#   BIN_A=/path/to/match_server_a \
+#   BIN_B=/path/to/match_server_b \
+#     bash srp-026g/scripts/bot-bench/run-ab.sh
+#
+# Instead of BIN_A / BIN_B, you may pass SRC_A / SRC_B (paths to srp-026g checkouts) and the
+# runner will build each release --lib test binary with cargo. For tuning-only A/B runs, pass
+# BIN_A (or SRC_A) together with SRP_BENCH_TUNING_B (BIN_B defaults to BIN_A).
+#
+# Optional environment variables:
+#   SRP_BOT_ROUTES        override bot-routes.json (unset: <SRP_MAPDATA_DIR>/bot-routes.json)
+#   SRP_BOT_FOLIAGE       override bot-foliage.json (unset: <SRP_MAPDATA_DIR>/bot-foliage.json)
+#   SRP_BOT_GRASS         override bot-grass.json (unset: <SRP_MAPDATA_DIR>/bot-grass.json)
+#   SRP_BENCH_GRID_CACHE  shared folder of cached bench grids (strongly recommended)
+#   SRP_BENCH_TUNING_A    JSON merge patch for Arm A
+#   SRP_BENCH_TUNING_B    JSON merge patch for Arm B
+#   OUT_DIR               output folder (default: ./bot-bench-ab-<UTC stamp>)
+#   JOBS                  parallel workers for A/B (default: 4)
+#   SEEDS                 space-separated seed list (default: "7 8 9 10 11 12")
+#   MODES                 space-separated modes: tdm batt (default: "tdm batt")
+#   MAPS                  space-separated map numbers 1..8 (default: "1 2 3 4 5 6 7 8")
+#   SIDES                 bots per side (default: 8)
+#   EVENTS                set to 1 to save events-<arm>-<cell> JSONL folders
+#   CPU_CHECK             set to 1 to run an uncontended JOBS=4 16-map seed 7 check on Arm B
+#   NICE_LEVEL            nice priority for bench workers (default: 10)
+set -euo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+usage() {
+    sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    exit "${1:-0}"
+}
+
+case "${1:-}" in
+-h | --help) usage 0 ;;
+'') ;;
+*) echo "run-ab.sh: unknown argument '$1' (use --help)" >&2; exit 2 ;;
+esac
+
+die() { echo "run-ab.sh: $*" >&2; exit 1; }
+
+command -v python3 >/dev/null || die "python3 is required"
+command -v xargs >/dev/null || die "xargs is required"
+
+[[ -n ${SRP_MAPDATA_DIR:-} ]] || die "SRP_MAPDATA_DIR is required"
+[[ -d $SRP_MAPDATA_DIR ]] || die "SRP_MAPDATA_DIR is not a directory: $SRP_MAPDATA_DIR"
+[[ -n ${SRP_GAME_DATA:-} ]] || die "SRP_GAME_DATA is required"
+[[ -f $SRP_GAME_DATA ]] || die "SRP_GAME_DATA is not a file: $SRP_GAME_DATA"
+
+SRP_MAPDATA_DIR=$(cd "$SRP_MAPDATA_DIR" && pwd)
+SRP_GAME_DATA=$(cd "$(dirname "$SRP_GAME_DATA")" && pwd)/$(basename "$SRP_GAME_DATA")
+if [[ -n ${SRP_BENCH_GRID_CACHE:-} ]]; then
+    mkdir -p "$SRP_BENCH_GRID_CACHE"
+    SRP_BENCH_GRID_CACHE=$(cd "$SRP_BENCH_GRID_CACHE" && pwd)
+fi
+
+OUT_DIR=${OUT_DIR:-"$PWD/bot-bench-ab-$(date -u +%Y%m%dT%H%M%SZ)"}
+[[ ! -e "$OUT_DIR/RUN-INFO" ]] || die "OUT_DIR already holds a run: $OUT_DIR"
+mkdir -p "$OUT_DIR"
+OUT_DIR=$(cd "$OUT_DIR" && pwd)
+
+JOBS=${JOBS:-4}
+SEEDS=${SEEDS:-"7 8 9 10 11 12"}
+MODES=${MODES:-"tdm batt"}
+MAPS=${MAPS:-"1 2 3 4 5 6 7 8"}
+SIDES=${SIDES:-8}
+EVENTS=${EVENTS:-0}
+CPU_CHECK=${CPU_CHECK:-0}
+NICE_LEVEL=${NICE_LEVEL:-10}
+
+build_test_bin() {
+    local src=$1 out_log=$2 exe
+    [[ -f "$src/Cargo.toml" ]] || die "no Cargo.toml in $src"
+    echo "== Building match-server --lib --release test binary in $src ==" >&2
+    exe=$(
+        cd "$src" &&
+            nice -n "$NICE_LEVEL" cargo test -p match-server --lib --release --locked --no-run --message-format=json 2>"$out_log" |
+            python3 -c '
+import json, sys
+exe = None
+for line in sys.stdin:
+    try:
+        m = json.loads(line)
+    except Exception:
+        continue
+    if m.get("reason") == "compiler-artifact" and m.get("executable") and m.get("profile", {}).get("test"):
+        exe = m.get("executable")
+print(exe or "")
+'
+    )
+    [[ -n $exe && -x $exe ]] || die "failed to build match-server test binary in $src (see $out_log)"
+    printf '%s\n' "$exe"
+}
+
+ABIN=${BIN_A:-}
+BBIN=${BIN_B:-}
+
+if [[ -z $ABIN ]]; then
+    [[ -n ${SRC_A:-} ]] || die "set BIN_A or SRC_A"
+    built_a=$(build_test_bin "$SRC_A" "$OUT_DIR/build-A.log")
+    cp "$built_a" "$OUT_DIR/BIN-A"
+    ABIN="$OUT_DIR/BIN-A"
+fi
+
+if [[ -z $BBIN ]]; then
+    if [[ -n ${SRC_B:-} ]]; then
+        built_b=$(build_test_bin "$SRC_B" "$OUT_DIR/build-B.log")
+        cp "$built_b" "$OUT_DIR/BIN-B"
+        BBIN="$OUT_DIR/BIN-B"
+    elif [[ -n ${SRP_BENCH_TUNING_B:-} || -n ${SRP_BENCH_TUNING_A:-} ]]; then
+        BBIN="$ABIN"
+    else
+        die "set BIN_B or SRC_B (or SRP_BENCH_TUNING_B for a tuning-only A/B)"
+    fi
+fi
+
+[[ -x $ABIN ]] || die "BIN_A is not executable: $ABIN"
+[[ -x $BBIN ]] || die "BIN_B is not executable: $BBIN"
+
+# Run test binaries from a match-server directory if available (otherwise OUT_DIR).
+WORK_A=${SRC_A:+"$SRC_A/servers/match-server"}
+WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
+[[ -n ${WORK_A:-} && -d $WORK_A ]] || WORK_A="$HERE/../../servers/match-server"
+[[ -n ${WORK_B:-} && -d $WORK_B ]] || WORK_B="$HERE/../../servers/match-server"
+[[ -d $WORK_A ]] || WORK_A="$OUT_DIR"
+[[ -d $WORK_B ]] || WORK_B="$OUT_DIR"
+
+{
+    echo "A $ABIN"
+    echo "B $BBIN"
+    echo "mapdata $SRP_MAPDATA_DIR"
+    echo "game_data $SRP_GAME_DATA"
+    [[ -z ${SRP_BOT_ROUTES:-} ]] || echo "routes $SRP_BOT_ROUTES"
+    [[ -z ${SRP_BOT_FOLIAGE:-} ]] || echo "foliage $SRP_BOT_FOLIAGE"
+    [[ -z ${SRP_BOT_GRASS:-} ]] || echo "grass $SRP_BOT_GRASS"
+    [[ -z ${SRP_BENCH_GRID_CACHE:-} ]] || echo "grid_cache $SRP_BENCH_GRID_CACHE"
+    [[ -z ${SRP_BENCH_TUNING_A:-} ]] || echo "tuning_A $SRP_BENCH_TUNING_A"
+    [[ -z ${SRP_BENCH_TUNING_B:-} ]] || echo "tuning_B $SRP_BENCH_TUNING_B"
+    echo "seeds $SEEDS"
+    echo "modes $MODES"
+    echo "maps $MAPS"
+    echo "sides $SIDES"
+    echo "jobs $JOBS"
+    echo "started $(date -u +%FT%TZ)"
+} >"$OUT_DIR/RUN-INFO"
+
+# Save clean copies of caller inputs under non-SRP_* names so worker subshells
+# can scrub ambient SRP_* variables safely before sourcing offered.env.
+export BENCH_PRESET="$HERE/offered.env"
+export BENCH_ABIN="$ABIN"
+export BENCH_BBIN="$BBIN"
+export BENCH_WORK_A="$WORK_A"
+export BENCH_WORK_B="$WORK_B"
+export BENCH_OUT="$OUT_DIR"
+export BENCH_MAPDATA="$SRP_MAPDATA_DIR"
+export BENCH_GAMEDATA="$SRP_GAME_DATA"
+export BENCH_ROUTES="${SRP_BOT_ROUTES:-}"
+export BENCH_FOLIAGE="${SRP_BOT_FOLIAGE:-}"
+export BENCH_GRASS="${SRP_BOT_GRASS:-}"
+export BENCH_GRID_CACHE="${SRP_BENCH_GRID_CACHE:-}"
+export BENCH_TUNING_A="${SRP_BENCH_TUNING_A:-}"
+export BENCH_TUNING_B="${SRP_BENCH_TUNING_B:-}"
+export BENCH_SIDES="$SIDES"
+export BENCH_EVENTS="$EVENTS"
+export BENCH_NICE="$NICE_LEVEL"
+
+# shellcheck disable=SC2016 # variables expand inside each xargs worker subshell
+run_one_worker='
+arm=$1 mode=$2 map=$3 seed=$4
+(
+    set -euo pipefail
+    while IFS= read -r v; do unset "$v"; done < <(compgen -v SRP_ || true)
+    # shellcheck disable=SC1090
+    source "$BENCH_PRESET"
+    idx=4
+    [[ $mode == batt ]] && idx=2
+    export SRP_BENCH_MAPS="$map/$idx"
+    export SRP_BENCH_SIDES="$BENCH_SIDES"
+    export SRP_BENCH_SEED="$seed"
+    export SRP_MAPDATA_DIR="$BENCH_MAPDATA"
+    export SRP_GAME_DATA="$BENCH_GAMEDATA"
+    [[ -z $BENCH_ROUTES ]] || export SRP_BOT_ROUTES="$BENCH_ROUTES"
+    [[ -z $BENCH_FOLIAGE ]] || export SRP_BOT_FOLIAGE="$BENCH_FOLIAGE"
+    [[ -z $BENCH_GRASS ]] || export SRP_BOT_GRASS="$BENCH_GRASS"
+    [[ -z $BENCH_GRID_CACHE ]] || export SRP_BENCH_GRID_CACHE="$BENCH_GRID_CACHE"
+    if [[ $arm == A ]]; then
+        bin=$BENCH_ABIN
+        work=$BENCH_WORK_A
+        [[ -z $BENCH_TUNING_A ]] || export SRP_BENCH_TUNING="$BENCH_TUNING_A"
+    else
+        bin=$BENCH_BBIN
+        work=$BENCH_WORK_B
+        [[ -z $BENCH_TUNING_B ]] || export SRP_BENCH_TUNING="$BENCH_TUNING_B"
+    fi
+    cell="$mode-m$map-s$seed"
+    if [[ $BENCH_EVENTS == 1 ]]; then
+        ev="$BENCH_OUT/events-$arm-$cell"
+        mkdir -p "$ev"
+        export SRP_BENCH_EVENTS="$ev"
+    fi
+    log="$BENCH_OUT/$arm-$cell.log"
+    (cd "$work" && nice -n "$BENCH_NICE" "$bin" --ignored --nocapture --exact v026g::bots::tests::real_bot_cost) >"$log" 2>&1
+    grep -q "test result: ok" "$log"
+) || printf "FAILED %s %s m%s s%s %s\n" "$arm" "$mode" "$map" "$seed" "$(date -u +%T)" >>"$BENCH_OUT/FAILED"
+'
+
+echo "== Launching paired A/B bench (JOBS=$JOBS, OUT_DIR=$OUT_DIR) =="
+{
+    for seed in $SEEDS; do
+        for map in $MAPS; do
+            for mode in $MODES; do
+                for arm in A B; do
+                    printf '%s %s %s %s\n' "$arm" "$mode" "$map" "$seed"
+                done
+            done
+        done
+    done
+} | xargs -P "$JOBS" -L 1 bash -c "$run_one_worker" _
+
+echo "finished_ab $(date -u +%FT%TZ)" >>"$OUT_DIR/RUN-INFO"
+
+built_count=$(grep -rh 'grid cache: grid Built' "$OUT_DIR"/[AB]-*.log 2>/dev/null | wc -l || true)
+echo "== Grid cache built count: $built_count =="
+if [[ -e "$OUT_DIR/FAILED" ]]; then
+    echo "== FAILED MATCHES ==" >&2
+    cat "$OUT_DIR/FAILED" >&2
+else
+    echo "== 0 failed matches =="
+fi
+
+if [[ $CPU_CHECK == 1 ]]; then
+    echo "== Running clean uncontended JOBS=4 16-map CPU check on Arm B (seed 7) =="
+    export BENCH_CPU_OUT="$OUT_DIR/clean-cpu-j4"
+    mkdir -p "$BENCH_CPU_OUT"
+    # shellcheck disable=SC2016 # variables expand inside each xargs worker subshell
+    run_cpu_worker='
+mode=$1 map=$2
+(
+    set -euo pipefail
+    while IFS= read -r v; do unset "$v"; done < <(compgen -v SRP_ || true)
+    # shellcheck disable=SC1090
+    source "$BENCH_PRESET"
+    idx=4
+    [[ $mode == batt ]] && idx=2
+    export SRP_BENCH_MAPS="$map/$idx"
+    export SRP_BENCH_SIDES="$BENCH_SIDES"
+    export SRP_BENCH_SEED=7
+    export SRP_MAPDATA_DIR="$BENCH_MAPDATA"
+    export SRP_GAME_DATA="$BENCH_GAMEDATA"
+    [[ -z $BENCH_ROUTES ]] || export SRP_BOT_ROUTES="$BENCH_ROUTES"
+    [[ -z $BENCH_FOLIAGE ]] || export SRP_BOT_FOLIAGE="$BENCH_FOLIAGE"
+    [[ -z $BENCH_GRASS ]] || export SRP_BOT_GRASS="$BENCH_GRASS"
+    [[ -z $BENCH_GRID_CACHE ]] || export SRP_BENCH_GRID_CACHE="$BENCH_GRID_CACHE"
+    [[ -z $BENCH_TUNING_B ]] || export SRP_BENCH_TUNING="$BENCH_TUNING_B"
+    log="$BENCH_CPU_OUT/$mode-m$map-s7.log"
+    (cd "$BENCH_WORK_B" && nice -n "$BENCH_NICE" "$BENCH_BBIN" --ignored --nocapture --exact v026g::bots::tests::real_bot_cost) >"$log" 2>&1
+    grep -q "test result: ok" "$log"
+) || printf "FAILED cpu %s m%s %s\n" "$mode" "$map" "$(date -u +%T)" >>"$BENCH_CPU_OUT/FAILED"
+'
+    {
+        for map in $MAPS; do
+            for mode in $MODES; do
+                printf '%s %s\n' "$mode" "$map"
+            done
+        done
+    } | xargs -P 4 -L 1 bash -c "$run_cpu_worker" _
+fi
+
+echo "== Scoring results with ab-read.py =="
+python3 "$HERE/ab-read.py" "$OUT_DIR" | tee "$OUT_DIR/ab-read.log"
+echo "done $(date -u +%FT%TZ)" >>"$OUT_DIR/RUN-INFO"
+
+[[ ! -e "$OUT_DIR/FAILED" ]] || exit 1

@@ -337,7 +337,7 @@ fn face_height(t: &mapdata::Triangle, x: f32, z: f32) -> Option<f32> {
     if len == 0.0 || n.1.abs() < 1e-6 {
         return None;
     }
-    if t.walker == WalkerBehaviour::BySlope && n.1.abs() / len < Body::default().min_ground_normal_y
+    if t.walker == WalkerBehaviour::BySlope && n.1.abs() / len < Body::client().min_ground_normal_y
     {
         return None;
     }

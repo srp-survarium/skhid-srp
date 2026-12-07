@@ -27,9 +27,13 @@ package survarium.controls
    import scaleform.clik.events.ListEvent;
    import scaleform.gfx.MouseEventEx;
    import scaleform.gfx.TextFieldEx;
+   import survarium.data.ArmourSets;
+   import survarium.data.BonusOrder;
+   import survarium.data.Guesses;
    import survarium.data.Relocation;
    import survarium.Util;
    import survarium.constants.ItemRank;
+   import survarium.constants.Colors;
    import survarium.constants.Events;
    import survarium.core.Icon;
    import survarium.data.IconContainer;
@@ -82,6 +86,9 @@ package survarium.controls
       private var _shopItems:Array;
       
       private var _inventoryItemsDict:Dictionary;
+
+      // The entry each item was last brought up to date from (setupInventoryData), by item id.
+      private var _entries:Object = {};
       
       private var _dragListener:Function;
       
@@ -228,33 +235,6 @@ package survarium.controls
       // SEARCH_KINDS' words as the search compares them (made once)
       private static var _kindForms:Array;
 
-      // A "+" word names a bonus by the card's text of it (the property's name, in the game's
-      // language) or by these English words, whatever the game's language (owner 2026-11-06: the
-      // words players use): [the property id (gameplay/static_game_parameters ui_properties), its
-      // words: the one players type first, then its English name and others]. Every property a
-      // modification has. The tip lists the first word of each row some item has (listSearchWords;
-      // ties in this order, the most searched first).
-      private static const SEARCH_BONUSES:Array = [
-         [20,"ammo bags pouches ammunition"],[10,"slot item slots device"],
-         [117,"pocket capacity pockets"],[9,"artifact artefact container"],[15,"weight"],
-         [104,"stamina regeneration regen energy"],[102,"aim aiming speed"],[115,"recoil weapon"],
-         [114,"reload speed"],[118,"reload speed"],[6,"armor armour protection"],
-         [103,"regen regeneration health"],[127,"xp experience received exp"],
-         [126,"silver received money"],[105,"movement speed move"],[106,"carry weight limit"],
-         [1,"damage dmg"],[3,"penetration armor armour piercing"],[4,"rpm rate fire firerate"],
-         [2,"spread dispersion accuracy"],[101,"hip dispersion spread accuracy"],
-         [24,"range distance"],[8,"isolation insulation"],[109,"anomaly damage"],
-         [11,"oxygen capacity air"],[12,"healing"],[13,"disinfect"],[17,"pain threshold"],
-         [107,"pain threshold"],[18,"duration"],[19,"activation"],[23,"explosion radius"],
-         [113,"explosion radius"],[112,"device damage"],[108,"collection time"],
-         [110,"use speed"],[111,"success probability chance"],[116,"energy costs stamina"],
-         [119,"chambering time bolt"],[123,"reliability jam"],[124,"respawn time"],
-         [125,"sway sight breath"],[128,"rep scavengers reputation"],
-         [129,"rep black market reputation"],[130,"rep renaissance army reputation"],
-         [131,"rep fringe settlers reputation"],[171,"delay regeneration regen"],
-         [172,"limit regeneration regen"],[173,"recharge artifact artefact time"],
-         [175,"knockback melee stock"]];
-      
       private static const MATCH_WORD:int = 350;
       
       private static const MATCH_PART:int = 300;
@@ -342,8 +322,10 @@ package survarium.controls
 
       private var _ownedAsks:Timer;
 
-      // The inventory's Sell duplicates button (makeSellDuplicates).
+      // The inventory's Sell duplicates button (makeSellDuplicates), and its tip holding it.
       private var _sellDuplicates:SrvButtonSkinned;
+
+      private var _sellTip:ReasonsTip;
 
       // The lobby's inventory list (there is one), for the shop's tiles (owned).
       private static var me:InventoryList;
@@ -399,9 +381,9 @@ package survarium.controls
          {
             this.placeOwnedToggle();
          }
-         if(this._sellDuplicates != null)
+         if(this._sellTip != null)
          {
-            this._sellDuplicates.visible = !value;
+            this._sellTip.visible = !value;
          }
       }
       
@@ -687,7 +669,7 @@ package survarium.controls
       {
          for each(var item:ItemData in this.duplicates())
          {
-            ExternalInterface.call("sell_ok_clicked",item.itemId,1);
+            LocalPlayerProfile.itemCall("sell_ok_clicked",item.itemId,1);
          }
       }
       
@@ -1167,6 +1149,10 @@ package survarium.controls
       public function updateInventoryItem(itemData:Object) : void
       {
          var item:ItemData = this.getInventoryItem(itemData.id);
+         var listed:String = item != null ? listKey(item) : "";
+         var words:String = item != null ? bonusKey(item) : "";
+         // changed by this entry alone: the next whole inventory brings it up to date again
+         delete this._entries[itemData.id];
          trace("updateInventoryItem::",item,this._ignoreNextAttach,(item) ? item.name : "no_item",itemData.id,itemData.upgrades,"cond::",itemData.condition_or_stack,"modifiers::",itemData.modifiers,"attached::",itemData.is_attached_to,itemData.equipped);
          if(!itemData)
          {
@@ -1246,11 +1232,28 @@ package survarium.controls
          this.fillModifiersDescription(item);
          if(mainTabBar.selectedIndex == InventoryTab.INVENTORY)
          {
-            supper = optionControl.getSelectedIndexes();
-            filterOptions = optionControl.getFilterOptions();
-            this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
+            // The list made again only when this item's place in it can differ: what it is sorted
+            // and filtered by changed, or a search, the craft's donors or a list of given items
+            // picks what it shows. Else its tile is drawn again (lobby-prediction.md).
+            if(listKey(item) != listed || this._search != null || this._filterItems != null || this._filterDictId != -1)
+            {
+               supper = optionControl.getSelectedIndexes();
+               filterOptions = optionControl.getFilterOptions();
+               this.ApplyInventoryFilter(supper,inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,filterOptions);
+            }
+            else
+            {
+               itemsTileList.invalidate(InvalidationType.ALL);
+            }
             dispatchEvent(new Event(Event.CHANGE));
          }
+         // the search's words are the inventory's and the shop's: made again when this item's
+         // bonuses are other ones; the duplicates are the inventory's
+         if(bonusKey(item) != words)
+         {
+            this.listSearchWords();
+         }
+         this.updateSellDuplicates();
          var pp:ILocalPlayerProfile = parent["player_profile"];
          var str:String;
          var ammoItems:Array;
@@ -1366,13 +1369,16 @@ package survarium.controls
          }
          _ammoItems = new Array();
          var tempDictionary:Dictionary = new Dictionary(true);
+         var entries:Object = {};
          var foundSold:Boolean = false;
          var l:uint = this._inventoryItems.length;
          for(var i:uint = 0; i < l; i++)
          {
             itemData = this._inventoryItems[i];
             itemId = (itemData.id);
-            created = this._inventoryItemsDict[itemId] != null;
+            // An item whose form was switched (the Keeper's visor, docs/notes/visor-switch.md) keeps
+            // its id under another dict id: it is made anew, as another item would be.
+            created = this._inventoryItemsDict[itemId] != null && int(ItemData(this._inventoryItemsDict[itemId]).dictId) == int(itemData.dictId);
             if(!created)
             {
                item = this.createItemData(itemData);
@@ -1382,8 +1388,14 @@ package survarium.controls
             else
             {
                item = this.getInventoryItem(itemId);
-               this.updateItem(item,itemData);
+               // An item whose entry is the one it was drawn from keeps its texts: a whole
+               // inventory comes after an action that changed one item (or none).
+               if(!Guesses.same(itemData,this._entries[itemId]))
+               {
+                  this.updateItem(item,itemData);
+               }
             }
+            entries[itemId] = itemData;
             item.descriptor = ItemPlace.INVENTORY;
             item.modifierUpgraded = itemData.rerolled_modifier;
             item.value = itemData.condition_or_stack;
@@ -1434,6 +1446,7 @@ package survarium.controls
          }
          _cardItem = null;
          _inventoryItemsDict = tempDictionary;
+         _entries = entries;
          var pp:ILocalPlayerProfile = parent["player_profile"];
          pp.handleUnresolvedItems();
          pp.fillEquippedItems();
@@ -1958,6 +1971,80 @@ package survarium.controls
          }
       }
       
+      // The menu's Equip whole set (the owner, 2026-12-06), for the item the menu was opened on:
+      // the moves that put on, in the kit shown, every owned piece of its set (ArmourSets, of the
+      // game data: a row a piece, its set and its slot) that its slot does not wear. The item
+      // itself goes into its own slot; a slot that wears a piece of the set keeps it; of several
+      // copies of a piece, the one the list shows first (LIST_ORDER). None when the item is of no
+      // set, or when no piece but the item itself would be put on (that is Equip).
+      private function setMoves(clicked:ItemData) : Array
+      {
+         var set:String = ArmourSets.set[String(clicked.dictId)];
+         var profile:ILocalPlayerProfile = parent["player_profile"];
+         if(set == null || profile == null || !this.owns(clicked.itemId))
+         {
+            return [];
+         }
+         var item:ItemData;
+         var slot:int;
+         var worn:Object = {};
+         var kit:DataProvider = profile.paperDoll.dataProvider as DataProvider;
+         for(var i:uint = 0; kit != null && i < kit.length; i++)
+         {
+            worn[kit[i].slotId] = kit[i].itemId;
+         }
+         var pieces:Array = [];
+         for each(item in this._inventoryItems)
+         {
+            if(this._inventoryItemsDict[item.itemId] == item && !item.isStack && ArmourSets.set[String(item.dictId)] == set)
+            {
+               pieces.push(item);
+            }
+         }
+         pieces.sortOn(LIST_ORDER.concat(["itemId"]),Array.NUMERIC);
+         var picked:Object = {};
+         picked[int(ArmourSets.slot[String(clicked.dictId)])] = this._inventoryItemsDict[clicked.itemId];
+         for each(item in pieces)
+         {
+            slot = int(ArmourSets.slot[String(item.dictId)]);
+            if(picked[slot] == undefined && worn[slot] == item.itemId)
+            {
+               picked[slot] = item;
+            }
+         }
+         for each(item in pieces)
+         {
+            slot = int(ArmourSets.slot[String(item.dictId)]);
+            if(picked[slot] == undefined)
+            {
+               picked[slot] = item;
+            }
+         }
+         var moves:Array = [];
+         var others:Boolean = false;
+         for(slot = ProfileSlot.HEAD; slot <= ProfileSlot.FOOT; slot++)
+         {
+            item = picked[slot];
+            if(item != null && worn[slot] != item.itemId)
+            {
+               moves.push(Relocation.move(profile.profileId,item.itemId,item.dictId,ItemPlace.INVENTORY,slot,1));
+               others = others || item.itemId != clicked.itemId;
+            }
+         }
+         return others ? moves : [];
+      }
+
+      // One request for the whole set (ILocalPlayerProfile.relocate: one `46 00`, shown at once as
+      // any put-on); the server fits the pockets and the rounds to the gear it leaves.
+      protected function wearSet(event:Event = null) : void
+      {
+         var moves:Array = this._menuItem == null ? [] : this.setMoves(this._menuItem);
+         if(moves.length != 0)
+         {
+            (parent["player_profile"] as ILocalPlayerProfile).relocate(moves);
+         }
+      }
+
       protected function buyElement(event:Event = null) : void
       {
          var position:Number = itemsTileList.getActualScrollPosition();
@@ -2105,6 +2192,29 @@ package survarium.controls
          dispatchEvent(new Event(Events.CRAFFT_ITEM));
       }
       
+      // The menu entry of an item with another form (ItemCopies' forms): a base item closes, its
+      // form opens; null for any other item.
+      private static function formLabel(dictId:int) : String
+      {
+         if(ItemFactory.isOtherForm(dictId))
+         {
+            return "st_srp_visor_open";
+         }
+         return ItemFactory.hasOtherForm(dictId) ? "st_srp_visor_close" : null;
+      }
+
+      // The menu's Close visor / Open visor: the owned item the menu was opened on, switched to its
+      // other form by the server (srp_switch_form: client patch, lobby request 46 0B).
+      protected function switchForm(event:Event = null) : void
+      {
+         var item:ItemData = this.menuItem();
+         if(item == null)
+         {
+            return;
+         }
+         LocalPlayerProfile.itemCall("srp_switch_form",item.itemId);
+      }
+
       // The menu's Sell: the owned item the menu was opened on (a row of the inventory, a kit's
       // item), as the inventory has it. Not the list's selected row: in the shop the list holds
       // only the shop's entries and a kit item has no row there, so Sell sold nothing (as Buy
@@ -2169,15 +2279,25 @@ package survarium.controls
       // Sell duplicates (sell-duplicates.md; the owner, 2026-11-14: "on the right in Comparing items
       // band", the item row above being for the item selected): the lobby's own button
       // (SrvButtonSkinned), at the right of the compare box's row; in the inventory only; greyed while
-      // there is nothing to sell or the inventory is locked.
+      // there is nothing to sell or the inventory is locked. Its tip holds it (the owner, 2026-12-04:
+      // "when hovering sell duplicates it should tell sell rules"): the pointer over the button, lit
+      // or greyed (ButtonClick keeps the mouse), reaches the tip (MOUSE_OVER bubbles).
       private function makeSellDuplicates() : void
       {
+         _sellTip = new ReasonsTip();
+         this._sellTip.focusable = false;
+         this._sellTip.visible = !this.isShop;
          _sellDuplicates = new SrvButtonSkinned();
-         this._sellDuplicates.visible = !this.isShop;
          this._sellDuplicates.addEventListener(ButtonEvent.CLICK,this.onSellDuplicatesClick);
-         addChild(this._sellDuplicates);
+         this._sellTip.addChild(this._sellDuplicates);
+         addChild(this._sellTip);
+         this._sellTip.validateNow();
+         this._sellTip.tooltipRendererName = "SrvProfileTipRendererStyled";
          this.updateSellDuplicates();
       }
+
+      // The rules duplicates() keeps, in plain words, a line each.
+      private static const SELL_DUPLICATES_TIP:Array = ["st_srp_inventory_sell_duplicates_tip_kept","st_srp_inventory_sell_duplicates_tip_sells","st_srp_inventory_sell_duplicates_tip_loadout","st_srp_inventory_sell_duplicates_tip_fitted"];
 
       // Its text's width and the row's right end, the window's margin as the compare box's from its
       // left; its middle at the compare box's square's (the box without its label; the square sits in
@@ -2189,7 +2309,7 @@ package survarium.controls
          this._sellDuplicates.label = LocalizationData.getName("st_srp_inventory_sell_duplicates");
          this._sellDuplicates.validateNow();
          this._sellDuplicates.width = Math.ceil(this._sellDuplicates.textField.textWidth) + SELL_DUPLICATES_PADDING;
-         this._sellDuplicates.x = Math.round(background.width - compare.x - this._sellDuplicates.width);
+         this._sellTip.x = Math.round(background.width - compare.x - this._sellDuplicates.width);
          var square:Rectangle = null;
          for(var i:int = 0; i < compare.numChildren; i++)
          {
@@ -2201,7 +2321,29 @@ package survarium.controls
          }
          var button:Rectangle = this._sellDuplicates.getBounds(this);
          var middle:Number = square != null ? square.y + square.height / 2 : compare.y + compare.height / 2;
-         this._sellDuplicates.y = Math.round(this._sellDuplicates.y + middle - (button.y + button.height / 2)) - SELL_DUPLICATES_RAISE;
+         this._sellTip.y = Math.round(this._sellTip.y + middle - (button.y + button.height / 2)) - SELL_DUPLICATES_RAISE;
+         this._sellTip.tipData = sellDuplicatesTip(SELL_DUPLICATES_TIP.map(function(key:String, i:int, a:Array):String
+         {
+            return LocalizationData.getName(key);
+         }).join("\n"));
+      }
+
+      // The tip's text without its <gold>...</gold> marks, each marked part in a gold item's name
+      // colour (the owner, 2026-12-04: "make gold text have gold color").
+      public static function sellDuplicatesTip(marked:String) : Object
+      {
+         var parts:Array = marked.split(/<\/?gold>/);
+         var text:String = "";
+         var colours:Array = [];
+         for(var i:int = 0; i < parts.length; i++)
+         {
+            if(i % 2 == 1)
+            {
+               colours.push([text.length,text.length + String(parts[i]).length,Colors.RANK_3]);
+            }
+            text += parts[i];
+         }
+         return {name:text,colours:colours};
       }
 
       // The room left and right of the button's text, together.
@@ -2221,6 +2363,7 @@ package survarium.controls
 
       private function onSellDuplicatesClick(event:ButtonEvent) : void
       {
+         this._sellTip.hideNow();
          this.sellDuplicates();
       }
 
@@ -2919,9 +3062,9 @@ package survarium.controls
 
       // The tip's lists from the list's own items (owner 2026-11-06: "many return nothing and as
       // such should not be mentioned"; "bonuses should be sorted by type"): a word for each bonus
-      // some shop or inventory item has (bonusLines; its SEARCH_BONUSES row's first word, once), by
+      // some shop or inventory item has (bonusLines; its BonusOrder row's first word, once), by
       // the group of the first item group (SuperCategory: the shop's tab order) whose items have
-      // it, in the table's order within a group; and each kind some item is (its SEARCH_KINDS row's
+      // it, in BonusOrder's order within a group; and each kind some item is (its SEARCH_KINDS row's
       // first word), in the table's order. Sets, not counts: an item listed twice (the shop's, once
       // a seller) changes nothing. Made when the items come (setupShopItems, setupInventoryData),
       // not as the player types. A bonus or kind no item has still matches; it is not listed.
@@ -2929,10 +3072,10 @@ package survarium.controls
       {
          var wordOf:Object = {};
          var order:Array = [];
-         for each(var row:Array in SEARCH_BONUSES)
+         for each(var row:Object in BonusOrder.lines)
          {
-            var first:String = String(row[1]).split(" ")[0];
-            wordOf[row[0]] = first;
+            var first:String = bonusWords(row)[0];
+            wordOf[row.prop] = first;
             if(order.indexOf(first) == -1)
             {
                order.push(first);
@@ -3137,8 +3280,17 @@ package survarium.controls
          return ids;
       }
 
+      // A BonusOrder row's English words, small letters: its `words` (the one players type first),
+      // then its name's. A "+" word names a bonus by these, whatever the game's language (owner
+      // 2026-11-06: the words players use), and the tip lists the first; every property a card
+      // shows has a row, so a new one is in the search with no edit here.
+      private static function bonusWords(row:Object) : Array
+      {
+         return String(row.words + " " + row.name).toLowerCase().match(/[a-z]+/g);
+      }
+
       // The bonuses a word names: the properties (by id, a set) whose card name (in the game's
-      // language) or English words (SEARCH_BONUSES) have a word starting with it.
+      // language) or English words (bonusWords) have a word starting with it.
       private static function searchBonuses(word:String) : Object
       {
          var texts:Object = {};
@@ -3147,9 +3299,9 @@ package survarium.controls
          {
             texts[description.prop_id] = description.prop_name != null ? String(description.prop_name) : "";
          }
-         for each(var row:Array in SEARCH_BONUSES)
+         for each(var row:Object in BonusOrder.lines)
          {
-            texts[row[0]] = (texts[row[0]] != null ? texts[row[0]] + " " : "") + row[1];
+            texts[row.prop] = (texts[row.prop] != null ? texts[row.prop] + " " : "") + bonusWords(row).join(" ");
          }
          var ids:Object = {};
          for(var id:String in texts)
@@ -3205,6 +3357,28 @@ package survarium.controls
             }
          }
          return false;
+      }
+
+      // What an item's place in the list is decided by (ApplyInventoryFilter: its order LIST_ORDER,
+      // checkBaseOptions's fields).
+      private static function listKey(item:ItemData) : String
+      {
+         var key:Array = [];
+         for each(var field:String in LIST_ORDER)
+         {
+            key.push(item[field]);
+         }
+         key.push(item.oneHanded,item.descriptor,item.canBuy,item.enabled);
+         return key.join(",");
+      }
+
+      // An item's bonus lines' kinds, which the search's words are made of.
+      private static function bonusKey(item:Object) : String
+      {
+         return bonusLines(item).map(function(prop:Object, i:int, a:Array):String
+         {
+            return String(prop.prop_id);
+         }).sort().join(",");
       }
 
       // An item's bonus lines: its modifications' (rolled, built-in, the defaults), each
@@ -3484,7 +3658,8 @@ package survarium.controls
                }
             }
          }
-         else
+         // the upgrade window open: an attachment's shop entry is bought into its slot there
+         else if(!UpgradeWindow.buyAttachment(item))
          {
             this.buyElement();
          }
@@ -3602,6 +3777,13 @@ package survarium.controls
                         });
                      }
                   }
+                  if(this.setMoves(itemData).length != 0)
+                  {
+                     options.push({
+                        name:LocalizationData.getName("st_srp_wear_set"),
+                        click_function:this.wearSet
+                     });
+                  }
                   // No Fix entry: srp has no repair (the owner, 2026-11-08).
                   rerollable = false;
                   br = false;
@@ -3654,6 +3836,15 @@ package survarium.controls
                      }
                   }
                }
+            }
+            // The other form of an item that has one (the Keeper's visor closed or open,
+            // docs/notes/visor-switch.md); the server answers with the account.
+            if(itemAvailable && owned && formLabel(int(itemData.dictId)) != null)
+            {
+               options.push({
+                  name:LocalizationData.getName(formLabel(int(itemData.dictId))),
+                  click_function:this.switchForm
+               });
             }
             if(ItemFactory.isItemCraftable(itemData) && itemAvailable && owned)
             {
@@ -3740,7 +3931,7 @@ package survarium.controls
       
       protected function sellAll(e:ButtonEvent) : void
       {
-         var dataProvider:DataProvider = itemsTileList.dataProvider as DataProvider;
+         var dataProvider:Array = (itemsTileList.dataProvider as DataProvider).slice();
          var itemsCount:int = (dataProvider.length);
          for(var i:uint = 0; i < itemsCount; i++)
          {
@@ -3748,7 +3939,8 @@ package survarium.controls
             itemData = dataProvider[i] as ItemData;
             if((itemData))
             {
-               ExternalInterface.call("sell_ok_clicked",itemData.itemId,uint(1));
+               // shown at once (lobby-prediction.md): a step of each, a quarter of its cost
+               LocalPlayerProfile.sell(uint(itemData.itemId),1,uint(uint(itemData.cost) / ItemPrice.SELL_DIVISOR),itemData.isStack,uint(itemData.clipSize));
             }
          }
       }
@@ -3823,16 +4015,15 @@ package survarium.controls
       {
          function sortItems(inventory:Array, shop:Array):void
          {
-            if(shopFilter)
+            // the shop's entries; while the upgrade window is open for a weapon, in the inventory
+            // too, those of the attachments that fit it (UpgradeWindow.offersToBuy)
+            shopCount = shop.length;
+            for(i = 0; i < shopCount; ++i)
             {
-               shopCount = shop.length;
-               for(i = 0; i < shopCount; ++i)
+               itemData = shop[i];
+               if((shopFilter || UpgradeWindow.offersToBuy(itemData)) && !inventoryDict[itemData.dictId])
                {
-                  itemData = shop[i];
-                  if(!inventoryDict[itemData.dictId])
-                  {
-                     filteredItems.push(itemData);
-                  }
+                  filteredItems.push(itemData);
                }
             }
             shop.length = 0;
@@ -4179,12 +4370,20 @@ package survarium.controls
          return null;
       }
       
+      // The upgrade window's buy of an attachment's shop entry (UpgradeWindow.buyInto): as the window
+      // menu's Buy; `bought(ids)` after the dialog's OK with the guessed ids of the items it made
+      // (LocalPlayerProfile.bought; null when it guessed none).
+      public function buyForWindow(item:Object, bought:Function) : void
+      {
+         this.buyFromCraftMenu(item,bought);
+      }
+
       // As the item card's Buy: by the dictionary id, at the shop's price,
       // no seller (the exe fills in the first price record's; Faction.ANY
       // had GangShop.getItemSeller read ItemData.seller, which is no field:
       // 0 in the game too). Started in the window: an item owned already is
-      // not asked about (LobbyMenu.try_buy_item).
-      private function buyFromCraftMenu(item:Object) : void
+      // not asked about (LobbyMenu.try_buy_item). `bought`: try_buy_item's onBought.
+      private function buyFromCraftMenu(item:Object, bought:Function = null) : void
       {
          var profile:* = parent != null ? parent["player_profile"] : null;
          if(profile == null)
@@ -4192,7 +4391,7 @@ package survarium.controls
             return;
          }
          var price:int = item.category == ItemCategory.BUNDLE ? int(item.cost) : int(GangShop.getInstance().getItemPrice(item.dictId));
-         GangShop.buyFunction(profile.profileId,item.itemId,item.dictId,item.descriptor,ItemPlace.INVENTORY,1,price,BuyOrigin.UPGRADE,Faction.NONE);
+         GangShop.buyFunction(profile.profileId,item.itemId,item.dictId,item.descriptor,ItemPlace.INVENTORY,1,price,BuyOrigin.UPGRADE,Faction.NONE,null,bought);
       }
    }
 }

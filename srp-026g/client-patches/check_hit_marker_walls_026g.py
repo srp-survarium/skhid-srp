@@ -267,6 +267,7 @@ def main():
             bullet = game.bullet(kind)
             stop, ebp, _ = game.pierce(bullet, material, receiver)
             assert stop == PIERCE_ON and ebp == 2, "check_collision goes on, pierced"
+            game.u32(bullet + 0x5C, game.u32(bullet + 0x5C) + 7)    # change_trajectory's move of its +5Ch (0x32EE7E)
             return game.hit(shooter, bullet, time, fraction, victim)
         return steps
 

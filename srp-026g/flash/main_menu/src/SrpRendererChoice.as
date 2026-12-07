@@ -3,6 +3,7 @@ package
     import flash.display.DisplayObject;
     import flash.display.MovieClip;
     import flash.text.TextField;
+    import scaleform.clik.controls.ToolTip;
     import scaleform.clik.data.DataProvider;
     import scaleform.clik.events.ListEvent;
     import scaleform.clik.utils.Padding;
@@ -92,6 +93,12 @@ package
             list.focusable = true;
         }
 
+        public static function hint(control:ToolTip, text:String):void
+        {
+            control.tooltipRendererName = "SrvProfileTipRenderer";
+            control.tipData = {name: text};
+        }
+
         // A change of the list or of an option, for Settings (pending).
         public function listen(handler:Function):void
         {
@@ -109,7 +116,7 @@ package
             menu.dataProvider = new DataProvider([directx, dxvk]);
             menu.selectedIndex = index;
             note.text = restart;
-            limit.hint(hints[0]);
+            hint(limit.menu, hints[0]);
             vulkan.texts(options, hints.slice(1));
             show();
         }

@@ -105,7 +105,7 @@ use survarium::v026g::lobby::rooms::{
     RoomView,
 };
 use survarium::v026g::lobby::{self, ClientState};
-use survarium::v026g::twist::Played;
+use survarium::v026g::twist::{self, Played};
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
@@ -273,6 +273,33 @@ pub(super) fn by_build(entries: Vec<(maps::Build, PoolEntry)>) -> Vec<PoolEntry>
         .collect()
 }
 
+/// The maps only an open room's card shows, which no create window lists (`offered` 0 in the
+/// pool sent, [`wire::room_pool`]): the Catch the Battery and Arms Race maps of each free-for-all of
+/// `entries` that has them, which its card may draw as it draws a twist (`twist::Played::catch_the_battery`;
+/// the owner, 2026-12-02: "it should be ffa: catch the battery"), and `entries` do not hold. The
+/// movie names and draws every card, room and match by the pool it is sent.
+fn shown_entries(entries: &[PoolEntry]) -> Vec<PoolEntry> {
+    let mut shown: Vec<PoolEntry> = Vec::new();
+    let versions = entries.iter().filter_map(|entry| maps::MatchMap::of(entry.map_id)).flat_map(|map| {
+        [twist::catch_the_battery_map(map), twist::arms_race_map(map)].into_iter().flatten()
+    });
+    for version in versions.collect::<Vec<_>>() {
+        let map = version.map();
+        if entries.iter().chain(&shown).any(|each| each.map_id == map.id) {
+            continue;
+        }
+        shown.push(PoolEntry {
+            map_id: map.id,
+            level: map.level,
+            weather: map.weather,
+            mode: map.mode.lobby_number(),
+            extra: false,
+            bots: false,
+        });
+    }
+    shown
+}
+
 impl Core<'_> {
     /// The maps a pool may hold, in the order their bits name them and the
     /// create window lists them: the match pool (Blackout's maps too, mode
@@ -290,6 +317,7 @@ impl Core<'_> {
             .extra_maps
             .iter()
             .filter(|id| !pool.contains(id));
+        let bot_maps = self.settings.pvb.bot_maps_ready();
         let entries: Vec<(maps::Build, PoolEntry)> = pool
             .iter()
             .map(|id| (*id, false))
@@ -302,7 +330,7 @@ impl Core<'_> {
                     weather: map.weather,
                     mode: map.mode.lobby_number(),
                     extra,
-                    bots: self.settings.pvb.bot_maps.contains(&id),
+                    bots: bot_maps.contains(&id),
                 };
                 Some((map.build, entry))
             })
@@ -516,13 +544,15 @@ impl Core<'_> {
                 self.send_made(who.addr, list);
             }
             RoomRequest::State => self.send_room_state(who, RoomCode::None, now),
-            // Every entry a private room may hold, so none only shown: a map
-            // played with a twist only is a private room's plain free-for-all
-            // (the owner, 2026-11-27: "which is fine for pub lobbies, not for
-            // private ones").
+            // Every entry a private room may hold (a map played with a twist
+            // only is a private room's plain free-for-all: the owner,
+            // 2026-11-27, "which is fine for pub lobbies, not for private
+            // ones"), then the maps only an open room's card shows: the Catch
+            // the Battery maps its free-for-all cards may draw.
             RoomRequest::Pool { page } => {
                 let entries = self.room_entries();
-                self.send_made(who.addr, wire::room_pool(&entries, &[], page));
+                let shown = shown_entries(&entries);
+                self.send_made(who.addr, wire::room_pool(&entries, &shown, page));
             }
             // The movie put up its "Room Chat" tab: the room's last lines,
             // and its new ones from now on (`room_chat`).
@@ -667,14 +697,15 @@ impl Core<'_> {
             RoomRequest::CreateWithBots => {
                 let default = wire::rules().default;
                 let spec = RoomSpec {
-                    size: wire::rules().pvb.default_size,
+                    size: self.settings.pvb.default_size(),
                     max_level: 0,
                     wait: default.wait,
                     min_side: default.min_side,
                 };
+                let cooldown = self.pvb_cooldown_remaining(who.account_id, now);
                 let code = match self
                     .room_fit(who)
-                    .and(if self.settings.pvb.bot_maps.is_empty() {
+                    .and(if self.settings.pvb.bot_maps_ready().is_empty() || cooldown.is_some() {
                         Err(RoomCode::Bad)
                     } else {
                         Ok(())
@@ -694,6 +725,9 @@ impl Core<'_> {
                 };
                 if code != RoomCode::None {
                     log::info!("{}: create a room with bots: refused ({code:?})", who.name);
+                }
+                if let Some(remaining) = cooldown {
+                    self.pvb_send_cooldown_notice(who.addr, remaining);
                 }
                 self.send_room_state(who, code, now);
             }
@@ -945,6 +979,25 @@ impl Core<'_> {
                             (Door::Private { pin: create.pin }, default.size)
                         }
                         wire::PrivateKind::WithBots { size } => {
+                            if !self.settings.pvb.sizes().contains(&size) {
+                                log::info!(
+                                    "{}: create a room with bots in one request: refused (size {size} not offered; allowed {:?})",
+                                    who.name,
+                                    self.settings.pvb.sizes()
+                                );
+                                self.send_room_state(who, RoomCode::Bad, now);
+                                return;
+                            }
+                            if let Some(remaining) = self.pvb_cooldown_remaining(who.account_id, now) {
+                                self.pvb_send_cooldown_notice(who.addr, remaining);
+                                log::info!(
+                                    "{}: create a room with bots in one request: refused (PvB AFK cooldown {} s left)",
+                                    who.name,
+                                    remaining.as_secs()
+                                );
+                                self.send_room_state(who, RoomCode::Bad, now);
+                                return;
+                            }
                             (Door::WithBots { pin: create.pin }, size)
                         }
                     };
@@ -1034,7 +1087,7 @@ impl Core<'_> {
                     },
                     &entries,
                     &default,
-                    &self.settings.pvb.bot_maps,
+                    &self.settings.pvb.bot_maps_ready(),
                     self.settings.rooms.max_rooms,
                     now,
                     &mut |bound| rng.below(bound as u32) as usize,
@@ -1052,7 +1105,7 @@ impl Core<'_> {
                         min_players: 2 * spec.min_side,
                     },
                     pool,
-                    &self.settings.pvb.bot_maps,
+                    &self.settings.pvb.bot_maps_ready(),
                     self.settings.rooms.max_rooms,
                     &mut |bound| rng.below(bound as u32) as usize,
                 )?
@@ -2309,21 +2362,69 @@ impl Core<'_> {
             return;
         }
         // A room with bots plays only while the server's bots may play
-        // one more match (`pvb`: the mode on, under its most at once).
-        if door.kind() == wire::RoomKind::WithBots
-            && (!self.settings.pvb.enabled
-                || self.pvb_running() + self.pvb_held(0, now) >= self.settings.pvb.max_matches)
-        {
-            log::info!("Room {key}: no match now, as many bot matches run as the server allows");
-            self.rooms.not_started(key, now);
-            return;
+        // one more match (`pvb`: the mode on, under its most at once), and
+        // only on an offered PvB map whose bots' built files are still ready.
+        if door.kind() == wire::RoomKind::WithBots {
+            if let Some((member_id, remaining)) = members
+                .iter()
+                .find_map(|&member| {
+                    self.pvb_cooldown_remaining(member, now)
+                        .map(|remaining| (member, remaining))
+                })
+            {
+                log::info!(
+                    "Room {key}: no match with bots now, account {member_id} is on PvB AFK cooldown ({} s left)",
+                    remaining.as_secs()
+                );
+                if let Some(&addr) = self.by_account.get(&member_id) {
+                    self.pvb_send_cooldown_notice(addr, remaining);
+                }
+                self.rooms.not_started(key, now);
+                return;
+            }
+            if !self.settings.pvb.enabled
+                || self.pvb_running() + self.pvb_held(0, now) >= self.settings.pvb.max_matches
+            {
+                log::info!("Room {key}: no match now, as many bot matches run as the server allows");
+                self.rooms.not_started(key, now);
+                return;
+            }
+            let map = played.map();
+            if !super::pvb::MAPS.contains(&map.id) || !super::pvb::bots_play(map.mode) {
+                log::error!(
+                    "Room {key}: refusing to start with bots on unsupported map {} ({}, {:?})",
+                    map.id,
+                    map.project,
+                    map.mode
+                );
+                self.rooms.not_started(key, now);
+                return;
+            }
+            if let Err(why) = self.settings.pvb.map_files.ready(map) {
+                log::error!(
+                    "Room {key}: no match with bots on map {} ({}): its bots' built files are not ready ({why})",
+                    map.id,
+                    map.project
+                );
+                self.rooms.not_started(key, now);
+                return;
+            }
+            if !self.settings.pvb.bot_maps_ready().contains(&map.id) {
+                log::error!(
+                    "Room {key}: refusing to start with bots on map {} ({}): not in bot_maps_ready",
+                    map.id,
+                    map.project
+                );
+                self.rooms.not_started(key, now);
+                return;
+            }
         }
-        // A free-for-all (`docs/notes/ffa.md`) takes the room's members as
-        // a match of two teams does: no most players of its own (the room's
-        // size, 20 at the most). Each plays on his own, squads too: the two
-        // sides made below are only its seating (the match server gives
-        // each place a team of its own and no squad).
-        let free_for_all = played.mode() == maps::GameMode::FreeForAll;
+        // A free-for-all (`docs/notes/ffa.md`) and every mode of each for himself (Catch the
+        // Battery) takes the room's members as a match of two teams does: no most players of its
+        // own (the room's size, 20 at the most). Each plays on his own, squads too: the two
+        // sides made below are only its seating (the match server gives each place a team of
+        // its own and no squad).
+        let free_for_all = played.mode().sides() == maps::Sides::Own;
         let ready: Vec<Ready> = members
             .iter()
             .filter_map(|&account_id| self.room_ready(account_id))

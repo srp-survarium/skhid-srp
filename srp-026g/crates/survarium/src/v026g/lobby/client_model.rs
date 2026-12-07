@@ -29,12 +29,12 @@ use std::num::NonZeroU16;
 use super::super::dictionary::Dictionary;
 use super::super::faces::{Face, Faces};
 use super::super::lzma2;
-use super::super::modifications::Modifications;
+use super::super::modifications::{Modifications, RerollChoices};
 use super::super::prices::PriceItem;
 use super::super::skills::MODIFIERS;
 use super::push::{
     AccountBody, Bought, ClientState, Crafted, FULL_CONDITION, ItemDescr, Kit, KitSlot,
-    Modification, NameRefusal, OwnAccount, QuestRecord, ServicePrices, ShopRecord,
+    Modification, NO_CHOICE, NameRefusal, OwnAccount, QuestRecord, ServicePrices, ShopRecord,
     ShopRecordItem, SpentMoney, Upgrade,
 };
 use super::requests::id as client_id;
@@ -129,7 +129,7 @@ pub enum Permitted {
     },
     RerollResult {
         item_id: u32,
-        choices: [u32; 3],
+        choices: RerollChoices,
         reroll_time: u32,
     },
     ModifierChosen {
@@ -1027,13 +1027,21 @@ impl Client {
                     }
                     7 => {
                         let item_id = r.u32()?;
-                        let choices = [r.u32()?, r.u32()?, r.u32()?];
-                        // Each is looked up as a modification (0x29F717).
-                        for choice in choices {
-                            if !Modifications::shared().is_known(choice, false) {
-                                return Err(ModelError::UnknownModification(choice));
-                            }
+                        // Three places; one of -1 is skipped (0x29F6A9), each
+                        // other looked up as a modification (0x29F717).
+                        let places = [r.u32()?, r.u32()?, r.u32()?];
+                        let offered: Vec<u32> =
+                            places.into_iter().filter(|&id| id != NO_CHOICE).collect();
+                        if let Some(&unknown) = offered
+                            .iter()
+                            .find(|&&id| !Modifications::shared().is_known(id, false))
+                        {
+                            return Err(ModelError::UnknownModification(unknown));
                         }
+                        let choices = RerollChoices::new(&offered).ok_or(ModelError::Bad(
+                            ServerId::Permitted,
+                            "a reroll offers none, or one twice",
+                        ))?;
                         Permitted::RerollResult {
                             item_id,
                             choices,

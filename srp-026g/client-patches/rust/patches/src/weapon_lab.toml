@@ -1,9 +1,9 @@
-# Patch 270: the weapon lab (docs/notes/weapon-lab.md). The logic is weapon_lab.rs, the native
+# Patch 330: the weapon lab (docs/notes/weapon-lab.md). The logic is weapon_lab.rs, the native
 # side vostok/weapon_lab.rs; the values, file, messages and world record are crates/weapon-lab's.
 name = "weapon_lab"
-patch = 270
+patch = 330
 
-# A match's options: on with the lab's entry (srp's block, tag 10)
+# A match's options: on with the lab's entry (srp's block, tag 13)
 [[hook]]
 site = "static_info.options_read"
 handler = "on_static_info"

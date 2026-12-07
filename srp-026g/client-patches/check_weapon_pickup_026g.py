@@ -195,6 +195,8 @@ class Run(hide.Run):
         self.word(CLIENT + 0x1F1C48, OPTIONS_HOLDER)
         self.word(OPTIONS_HOLDER + 0xC + 0x577B0, SEED)
         self.word(MATCH + 0x130, SPATIAL)
+        # The match wrapper's options (+124h), where the ui reads the places (0x23B435).
+        self.word(MATCH + 0x124, OPTIONS_HOLDER + 0xC)
         self.time(0)
 
     def time(self, now):

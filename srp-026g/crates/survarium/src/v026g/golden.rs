@@ -41,6 +41,17 @@ fn is_weapon(item: &Item) -> bool {
     WEAPON_CATEGORIES.contains(&item.category)
 }
 
+/// Whether `item` (of any dictionary) is a golden weapon: a copy (`like`) of a weapon.
+pub fn is_golden_weapon_item(item: &Item) -> bool {
+    item.like.is_some() && is_weapon(item)
+}
+
+/// The bonuses of `item` (of any dictionary) if it is a premium armour piece: a copy (`like`) of
+/// a piece, its `start`.
+pub fn armour_bonuses_of(item: &Item) -> Option<&[u32]> {
+    (item.like.is_some() && !is_weapon(item)).then_some(item.start.as_slice())
+}
+
 fn golden_named(name: &str) -> Option<&'static Item> {
     Dictionary::shared()
         .item_named(name)
@@ -139,9 +150,12 @@ pub fn plain_name(name: &str) -> Option<&'static str> {
         .map(|plain| plain.name.as_str())
 }
 
-/// The item `dict_id` counts as in a craft: a golden item's plain item;
-/// anything else itself.
+/// The item `dict_id` counts as in a craft: a golden item's plain item,
+/// another form's base item (the closed Keeper's open one); anything else
+/// itself.
 pub fn kin(dict_id: u16) -> u16 {
+    let dictionary = Dictionary::shared();
+    let dict_id = dictionary.item(dict_id).and_then(|item| item.form_of).unwrap_or(dict_id);
     golden(dict_id)
         .and_then(|item| item.like)
         .unwrap_or(dict_id)

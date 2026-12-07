@@ -180,6 +180,7 @@ def check(run, updater, x86, started, log, win, survarium):
         assert not script.is_alive() and not problems, problems
         started.unlink(missing_ok=True)
         leftovers(run, updater, x86, started, log, win, expect)
+        site_route(run, updater, x86, log, choice, enabled)
     finally:
         config.unlink(missing_ok=True)
         choice.unlink(missing_ok=True)
@@ -189,6 +190,80 @@ def check(run, updater, x86, started, log, win, survarium):
             s.close()
         for t in threads:
             t.join(timeout=2)
+
+
+def site_route(run, updater, x86, log, choice, enabled):
+    """The update's one route: every request of a run to the site (here
+    https://127.0.0.1, the direct endpoint's host) through the relay's
+    CONNECT service (127.0.0.2:8080) when the run's route is the relay, none
+    when it is direct; in Automatic the run's check decides it before the
+    first request. Nothing listens on 127.0.0.1:443: straight, the site is
+    refused at once; the stand-in relay answers each CONNECT with a 502."""
+    asked = []
+    proxy = socket.socket()
+    proxy.bind(('127.0.0.2', 8080))
+    proxy.listen()
+    proxy.settimeout(.1)
+    stop = threading.Event()
+
+    def serve():
+        while not stop.is_set():
+            try:
+                client, _ = proxy.accept()
+            except (TimeoutError, OSError):
+                continue
+            with client:
+                client.settimeout(2)
+                try:
+                    asked.append(client.recv(4096).decode('latin-1').split('\r\n', 1)[0])
+                    client.sendall(b'HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n')
+                except OSError:
+                    pass
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    url = x86 / 'updater_skhid.url'
+    before = url.read_bytes() if url.exists() else None
+    url.write_text('https://127.0.0.1\r\n')
+
+    def update(word):
+        """One `check quiet` with the route `word`: what it logged. The site
+        never answers, so it fails (no original game to fall back on)."""
+        choice.write_text(word + '\r\n')
+        asked.clear()
+        mark = len(log())
+        run(updater, 'check', 'quiet', expected=1, timeout=CHECKS)
+        return log()[mark:]
+    try:
+        # On: every request to the site through the relay (the check's three
+        # tries of /api/client-files), none straight.
+        assert 'route: the site is asked through the relay (127.0.0.2:8080)' in update('relay')
+        assert asked and all(line == 'CONNECT 127.0.0.1:443 HTTP/1.1' for line in asked), asked
+        # Off: none through it.
+        assert 'route: the site is asked directly' in update('direct')
+        assert asked == [], asked
+        # Auto, the direct route blocked and the relay answering (the player
+        # of 2026-12-05): the run's check is waited for, then the relay for
+        # every request.
+        enabled[0].set()
+        enabled[1].set()
+        enabled[0].clear()
+        said = update('automatic')
+        waited = said.index('route: the site is asked once the route check has decided the route')
+        assert said.index('route: the site is asked through the relay (127.0.0.2:8080)') > waited, said
+        assert asked and all(line == 'CONNECT 127.0.0.1:443 HTTP/1.1' for line in asked), asked
+        # Auto, the direct route answering: straight, none through the relay.
+        enabled[0].set()
+        said = update('automatic')
+        assert 'route: the site is asked directly' in said, said
+        assert asked == [], asked
+    finally:
+        stop.set()
+        thread.join(timeout=2)
+        proxy.close()
+        if before is None:
+            url.unlink(missing_ok=True)
+        else:
+            url.write_bytes(before)
 
 
 def leftovers(run, updater, x86, started, log, win, expect):

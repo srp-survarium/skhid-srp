@@ -1,0 +1,10 @@
+# The start line of srp's modes (Free for all, patch 142; Artifact Hunt, 171;
+# Catch the Artifact, 270; Arms Race, 279): the logic is mode_welcome.rs. The site is patch
+# 88's too (order 0, the music's announcement): the line is shown after it.
+name = "mode_welcome"
+patch = 142
+
+[[hook]]
+site = "game_world_ui.welcome"
+handler = "on_welcome"
+order = 1

@@ -14,6 +14,17 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- An Arms Race client's first snapshot can name a gun held by a prepared kit
+  before the world activates its place. The native load results for the
+  December 4 live match are in the [work log](RUST-CLIENT-WORK.md).
+
+- Arms Race now uses the match's animation registry for precooked ladder weapons. The
+  December 4 [work log](RUST-CLIENT-WORK.md) records the crash reproduction and local tests.
+
+- Freeze Tag now resumes a frozen animation at the thaw tick across rollback
+  and snapshot load. The native lifecycle regression and the recorded split
+  are documented in the December 2 [work log](RUST-CLIENT-WORK.md).
+
 - The 32-bit startup region filler now probes the upper reservation boundary.
   Wine 11.23 played five complete server recordings across two maps with the
   standard pools in a local client build. [Startup memory](notes/startup_memory.md) and the work
@@ -114,6 +125,10 @@ Establish capacity/overflow contracts from the supported native traffic before
 transport cutover. Do not silently discard confirmed inputs on exhaustion.
 Native snapshots initially remain opaque owned resources with paired
 construction/destruction. Their representation is a later replacement.
+
+The optional oxygen quick slot uses the existing inventory walk and input
+snapshot. Native and lobby harness evidence is recorded in the December 4
+work log.
 
 ## Work packages and status
 

@@ -288,6 +288,17 @@ fn relocate_covering(
                 slots[source] = None;
                 taken[source] = Some(owned.item_id);
             } else if taken[source] != Some(owned.item_id) {
+                // A take-off of an item worn nowhere now changes nothing: the
+                // game adds take-offs from its own copy of the kit, the
+                // server's last (covered slots, the pockets over its count,
+                // relocate_item 0x288D60), and the lobby lets the next move
+                // go before the last one's answer (lobby-prediction.md).
+                let worn = slots
+                    .iter()
+                    .any(|slot| slot.is_some_and(|held| held.item_id == owned.item_id));
+                if relocation.target_slot == INVENTORY_SLOT && !worn {
+                    continue;
+                }
                 return Err(ActionError::NotInSlot);
             }
         }
@@ -1298,6 +1309,38 @@ mod tests {
         .unwrap();
         assert!(account.kits[0].slots[7].is_some());
         assert!(account.kits[1].slots[7].is_some());
+    }
+
+    /// A take-off the game builds from its own copy of the kit, older than
+    /// the server's (the lobby lets the next move go before the last one's
+    /// answer, lobby-prediction.md): the pistol taken off already, the same
+    /// take-off again changes nothing, also before a move that goes on. One
+    /// from a slot it is not in while it is worn elsewhere is still refused.
+    #[test]
+    fn a_take_off_of_an_item_worn_nowhere_changes_nothing() {
+        let mut account = account();
+        let pistol = account.inventory[0].clone();
+        let take_off = relocation(&pistol, 7, INVENTORY_SLOT, 1);
+        move_items(&mut account, 1, &[take_off], NOW).unwrap();
+        let after = account.kits[0].clone();
+        move_items(&mut account, 1, &[take_off], NOW).unwrap();
+        assert_eq!(account.kits[0].slots, after.slots);
+        assert_eq!(account.kits[0].revision, after.revision);
+        move_items(
+            &mut account,
+            1,
+            &[take_off, relocation(&pistol, INVENTORY_SLOT, 10, 1)],
+            NOW,
+        )
+        .unwrap();
+        assert_eq!(
+            account.kits[0].slots[10].map(|held| held.item_id),
+            Some(pistol.item_id)
+        );
+        assert_eq!(
+            move_items(&mut account, 1, &[take_off], NOW),
+            Err(ActionError::NotInSlot)
+        );
     }
 
     #[test]

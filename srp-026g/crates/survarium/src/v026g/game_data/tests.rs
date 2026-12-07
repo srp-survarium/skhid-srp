@@ -93,6 +93,7 @@ fn srp_needs_readable_server_game_data() {
     let mut files = opened.files.clone();
     with_srp_tables(&mut files);
     with_pocket_units(&mut files);
+    with_removed_kinds(&mut files);
     with_blackout_maps(&mut files);
     let mut projects = opened.projects.clone();
     with_free_for_all_maps(&mut files, &mut projects);

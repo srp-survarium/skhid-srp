@@ -374,6 +374,7 @@ def mutagen(rng):
     return reduce(colours[np.digitize(value, (.30, .42, .74))])
 
 
+# Items 3185-3190; 3195-3202 were eight more drawn tiles, dropped 2026-12-03 (never released).
 TILES = {
     'moth-hour': (moth_hour, 610),
     'bracken': (bracken, 620),

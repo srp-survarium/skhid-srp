@@ -32,7 +32,7 @@ package survarium.controls
       protected static const RING:Number = 4;
 
       // Room for a neighbour at INSIDE: 1.42 x (RADIUS + RING) + RADIUS + RING < SPACING.
-      protected static const SPACING:Number = 48;
+      public static const SPACING:Number = 48;
 
       // The unit the game's own player is inside: larger, as retail's active
       // highlight (0.27d CapturePointMarker: 34 / 46 against 24 / 46).

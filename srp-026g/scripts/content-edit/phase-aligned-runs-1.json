@@ -143,8 +143,15 @@
   },
   {
    "files": [
-    "animations/single/weapons/ak/player/stand/3rd_view/run/backward*.b-spline",
-    "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward*.b-spline"
+    "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_left.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/run/aimed_backward_right.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/run/backward.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/run/backward_fire.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/run/backward_left_fire.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/run/backward_right_fire.b-spline"
    ],
    "frames": 15,
    "moved": [
@@ -260,8 +267,12 @@
   },
   {
    "files": [
-    "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint*.b-spline",
-    "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint*.b-spline"
+    "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_left.b-spline",
+    "animations/single/weapons/ak/player/stand/3rd_view/sprint/sprint_right.b-spline",
+    "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint.b-spline",
+    "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_left.b-spline",
+    "animations/single/weapons/tt33/player/stand/3rd_view/sprint/sprint_right.b-spline"
    ],
    "frames": 16,
    "moved": [
@@ -341,8 +352,12 @@
   },
   {
    "files": [
-    "animations/single/weapons/ak/player/crouch/3rd_view/backward*.b-spline",
-    "animations/single/weapons/ak/player/crouch/3rd_view/aimed_backward*.b-spline"
+    "animations/single/weapons/ak/player/crouch/3rd_view/aimed_backward.b-spline",
+    "animations/single/weapons/ak/player/crouch/3rd_view/aimed_backward_left.b-spline",
+    "animations/single/weapons/ak/player/crouch/3rd_view/aimed_backward_right.b-spline",
+    "animations/single/weapons/ak/player/crouch/3rd_view/backward.b-spline",
+    "animations/single/weapons/ak/player/crouch/3rd_view/backward_left.b-spline",
+    "animations/single/weapons/ak/player/crouch/3rd_view/backward_right.b-spline"
    ],
    "frames": 13,
    "moved": [

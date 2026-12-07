@@ -28,6 +28,11 @@ fn terms() -> Terms {
         pvb_pay: 0.5,
         kill: pay::KILL,
         finish_silver: 0,
+        pvb_finish_silver: None,
+        pvb_min_actions: 0,
+        pvb_drop_chance: 1.0,
+        pvb_max_reward_level: super::super::pvb::MAX_REWARD_LEVEL,
+        pvb_max_drop_level: super::super::pvb::MAX_DROP_LEVEL,
     }
 }
 
@@ -62,6 +67,8 @@ fn player(place: u8, team: u8, name: &str, statistics: PlayerStatistics) -> Play
         pay_statistics: None,
         supplies: None,
         weapons: Vec::new(),
+        held: None,
+        climb: None,
     }
 }
 
@@ -1517,6 +1524,11 @@ fn a_drop_card_is_taken_once_for_each_finisher_of_a_match_across_a_restart() {
         use_card_of(&results, &store, MATCH, 10, 999, &mut rng),
         Err(DropCardRefusal::NoCard)
     );
+    // An id the lobby guessed for a card it bought (rev84's movie sent one).
+    assert_eq!(
+        use_card_of(&results, &store, MATCH, 10, FIRST_GUESSED_ITEM_ID + 6, &mut rng),
+        Err(DropCardRefusal::GuessedId)
+    );
     assert!(marks(&store, 10).is_empty());
     // Alice's first card is a roll at the match's level; a second is not.
     assert_eq!(
@@ -2076,6 +2088,9 @@ fn a_freeze_tag_round_restart_is_a_life_more_for_the_supplies_used() {
             magazine: None,
             slot: None,
         }],
+        hands_slot: None,
+        carried_weight: None,
+        carrying: None,
     });
     let used = |round_starts: u16| {
         let store = accounts(&players);
@@ -2126,6 +2141,9 @@ fn a_kit_change_before_play_is_a_life_more_for_the_supplies_used() {
             magazine: None,
             slot: None,
         }],
+        hands_slot: None,
+        carried_weight: None,
+        carrying: None,
     });
     let used = |kit_changes: u16| {
         let mut players = players.clone();
@@ -2171,6 +2189,9 @@ fn an_artefact_hunt_round_start_is_a_life_more_for_the_supplies_used() {
             magazine: None,
             slot: None,
         }],
+        hands_slot: None,
+        carried_weight: None,
+        carrying: None,
     });
     let used = |team_points: [u16; 2], round_starts: u16| {
         let store = accounts(&players);
@@ -2223,6 +2244,9 @@ fn the_supplies_used_are_taken_and_autobuy_puts_them_right() {
         kit: 0,
         inventory_read: false,
         items: vec![stack(rounds, 30), stack(medkit, 3)],
+        hands_slot: None,
+        carried_weight: None,
+        carrying: None,
     });
     let prepare = |store: &GameAccounts| {
         let alice = store.get(10).unwrap();
@@ -2425,6 +2449,307 @@ fn a_match_against_bots_pays_half_and_counts_no_quest() {
     assert!(report.players[0].reward.money < plain.money);
     // The screen of the player still comes out.
     assert!(report.screen_for(10).is_some());
+}
+
+/// Alice alone against Bob, one of the server's bots: the match against
+/// bots of [`a_match_against_bots_pays_half_and_counts_no_quest`], ended
+/// by `end` with Alice in it at the end or not.
+fn against_bots(end: MatchEnd, present_at_end: bool) -> MatchResult {
+    let mut players = alice_and_bob();
+    players[1].driven = true;
+    players[1].account_id = 0;
+    players[1].session_id = 0;
+    players[0].present_at_end = present_at_end;
+    players[0].left = !present_at_end;
+    let mut outcome = result(players);
+    outcome.trusted_by = 1;
+    outcome.paid_as = PaidAs::WithBots;
+    outcome.end = end;
+    outcome
+}
+
+/// Alice's account for [`against_bots`]: a faction chosen (so a match
+/// would pay reputation), a drop card in hand.
+fn against_bots_account() -> (GameAccounts, u32) {
+    let store = accounts(&alice_and_bob()[..1]);
+    let alice = store.get(10).unwrap();
+    let mut alice = alice.locked();
+    quests::choose_faction(&mut alice, 1).unwrap();
+    let card = Dictionary::shared().item_named(DROP_CARD).unwrap().dict_id;
+    let cards = alice.add_item(card, 3);
+    drop(alice);
+    (store, cards)
+}
+
+/// A match against bots pays only when it came to its own end (the mode's
+/// rule or the time limit) with its player in it (the owner's of
+/// 2026-10-23): one its player left (the match is over at once, everyone
+/// gone: `Deserted`), stood still in (`SRP_PVB_STALL_S`: `Deserted` with
+/// the player still in) or left before the end pays nothing, takes no
+/// drop card and rolls no drop. One played to its end pays its share.
+#[test]
+fn a_match_against_bots_pays_only_when_played_to_its_end() {
+    let quarter = Terms {
+        pvb_pay: 0.25,
+        ..terms()
+    };
+    // Played to its end, by the time limit or by the mode's rule: paid.
+    for end in [MatchEnd::TimeLimit, MatchEnd::ModeRule] {
+        let (store, _) = against_bots_account();
+        let report = Results::new()
+            .settle(&against_bots(end, true), &store, &quarter, &mut Rng::new(1))
+            .unwrap();
+        let alice = &report.players[0].reward;
+        assert!(!alice.forfeited, "{end:?}");
+        assert_eq!(alice.standing, Standing::Finished);
+        assert!(alice.money > 0 && alice.experience > 0 && alice.reputation > 0);
+        assert!(alice.drop_chance > 0.0);
+    }
+
+    // Over before its end, or without its player at the end.
+    let cases = [
+        // Left: the match is over at once, as one everyone left.
+        (MatchEnd::Deserted, false),
+        // Stood still (or its world lost) with the player in it.
+        (MatchEnd::Deserted, true),
+        // Left, and the end came before the match was let go.
+        (MatchEnd::TimeLimit, false),
+        (MatchEnd::ModeRule, false),
+    ];
+    for (end, present) in cases {
+        let (store, cards) = against_bots_account();
+        let before = account(&store, 10);
+        let results = Results::new();
+        let report = results
+            .settle(&against_bots(end, present), &store, &quarter, &mut Rng::new(1))
+            .unwrap();
+        let case = format!("{end:?}, present {present}");
+        let alice = &report.players[0];
+        let reward = &alice.reward;
+        assert!(reward.forfeited, "{case}");
+        assert_eq!(
+            (
+                reward.experience,
+                reward.money,
+                reward.reputation,
+                reward.quest_money
+            ),
+            (0, 0, 0, 0),
+            "{case}: {reward:?}"
+        );
+        assert!(reward.levels.is_empty() && reward.reputation_levels.is_empty());
+        assert_eq!(reward.level_money, 0);
+        assert_eq!((reward.drop, reward.drop_chance), (None, 0.0), "{case}");
+        assert!(!reward.daily_bonus);
+        assert_eq!(alice.full.dropped, None);
+        assert_eq!(alice.full.drop_chances, [0.0; 4]);
+        assert!(alice.notices.is_empty());
+        // The screen's cells: the counts, and nothing paid for them.
+        for component in &alice.full.components {
+            for &(_, money, experience, reputation) in &component.columns {
+                assert_eq!((money, experience, reputation), (0, 0, 0), "{case}");
+            }
+        }
+        assert!(report.screen_for(10).is_some());
+        let after = account(&store, 10);
+        assert_eq!(after.generic_money, before.generic_money, "{case}");
+        assert_eq!(after.exp_total, before.exp_total, "{case}");
+        assert_eq!(after.reputation(1), before.reputation(1), "{case}");
+        assert_eq!(after.rating, before.rating);
+        // Nor does a drop card turn it into a roll.
+        let mut rng = Rng::new(5);
+        let refused = use_card_of(&results, &store, MATCH, 10, cards, &mut rng);
+        if present {
+            assert_eq!(refused, Err(DropCardRefusal::Forfeited), "{case}");
+        } else {
+            assert_eq!(
+                refused,
+                Err(DropCardRefusal::NotFinished(Standing::Left)),
+                "{case}"
+            );
+        }
+    }
+    assert_eq!(
+        DropCardRefusal::Forfeited.to_string(),
+        "a match against bots not played to its end"
+    );
+}
+
+/// The share is `SRP_PVB_PAY` of a match's silver and experience, cell by
+/// cell: at a quarter, the money rate 100 and the experience rate 4 it
+/// pays what the same match not against bots pays at 25 and 1.
+#[test]
+fn a_match_against_bots_played_to_its_end_pays_its_share() {
+    let (store, _) = against_bots_account();
+    let quarter = Terms {
+        pvb_pay: 0.25,
+        experience_rate: 4,
+        ..terms()
+    };
+    let report = Results::new()
+        .settle(
+            &against_bots(MatchEnd::TimeLimit, true),
+            &store,
+            &quarter,
+            &mut Rng::new(1),
+        )
+        .unwrap();
+    let alice = &report.players[0];
+
+    let (store, _) = against_bots_account();
+    let mut reference = against_bots(MatchEnd::TimeLimit, true);
+    reference.paid_as = PaidAs::Normal;
+    let at_a_quarter = Terms {
+        money_rate: pay::MoneyRate::Flat(25),
+        experience_rate: 1,
+        ..terms()
+    };
+    let reference = Results::new()
+        .settle(&reference, &store, &at_a_quarter, &mut Rng::new(1))
+        .unwrap();
+    let reference = &reference.players[0];
+    assert!(alice.reward.money > 0 && alice.reward.experience > 0);
+    assert_eq!(alice.reward.money, reference.reward.money);
+    assert_eq!(alice.reward.experience, reference.reward.experience);
+    assert_eq!(alice.reward.reputation, reference.reward.reputation);
+    assert_eq!(alice.full.components, reference.full.components);
+    assert!(!alice.reward.forfeited && !reference.reward.forfeited);
+}
+
+/// A match against bots played to its end gives its drop every time,
+/// whatever its pay share, but none to a player whose score is 0 (the
+/// owner's of 2026-12-03). A match of players drops for a score of 0 too.
+#[test]
+fn a_match_against_bots_always_drops_but_for_a_score_of_0() {
+    let quarter = Terms {
+        pvb_pay: 0.25,
+        ..terms()
+    };
+    let settle = |paid_as: PaidAs, scored: bool, seed: u64| {
+        let (store, _) = against_bots_account();
+        let mut outcome = against_bots(MatchEnd::TimeLimit, true);
+        outcome.paid_as = paid_as;
+        if !scored {
+            // Alice did nothing that scores.
+            outcome.players[0] = player(0, 0, "Alice", counters_of(0, &[(event::DEATH, 2)]));
+        }
+        let report = Results::new()
+            .settle(&outcome, &store, &quarter, &mut Rng::new(seed))
+            .unwrap();
+        report.players[0].clone()
+    };
+    for seed in 1..=20 {
+        let alice = settle(PaidAs::WithBots, true, seed);
+        assert!(alice.reward.score > 0);
+        assert!(alice.reward.drop.is_some(), "seed {seed}");
+        assert!(alice.full.dropped.is_some());
+        assert_eq!(alice.full.drop_chances, [1.0, 0.0, 0.0, 0.0]);
+
+        // A score of 0: paid as the match is, and nothing found or shown.
+        let alice = settle(PaidAs::WithBots, false, seed);
+        assert_eq!(alice.reward.score, 0);
+        assert!(!alice.reward.forfeited && alice.reward.money > 0);
+        assert_eq!((alice.reward.drop, alice.reward.drop_chance), (None, 0.0), "seed {seed}");
+        assert_eq!((&alice.full.dropped, alice.full.drop_chances), (&None, [0.0; 4]));
+    }
+    assert!(settle(PaidAs::Normal, false, 1).reward.drop.is_some());
+}
+
+/// The flat silver for staying to the end in a match against bots: its
+/// share (`SRP_PVB_PAY`), 7,500 of the 30,000 at a quarter, in the main
+/// kit's activity cell beside the rows' silver; none in one forfeited
+/// (left, stood still, or left before the end).
+#[test]
+fn a_match_against_bots_pays_its_share_of_the_finishers_silver() {
+    let settle = |end: MatchEnd, present: bool, finish_silver: u32| {
+        let (store, _) = against_bots_account();
+        let quarter = Terms {
+            pvb_pay: 0.25,
+            finish_silver,
+            ..terms()
+        };
+        let report = Results::new()
+            .settle(&against_bots(end, present), &store, &quarter, &mut Rng::new(1))
+            .unwrap();
+        let alice = &report.players[0];
+        (alice.reward.clone(), columns(&alice.full, 2))
+    };
+    let (plain, plain_cell) = settle(MatchEnd::TimeLimit, true, 0);
+    let (paid, paid_cell) = settle(MatchEnd::TimeLimit, true, pay::FINISH_SILVER);
+    assert!(!paid.forfeited && plain.money > 0);
+    assert_eq!(paid.money, plain.money + 7_500);
+    assert_eq!(paid_cell.1, plain_cell.1 + 7_500);
+    assert_eq!(paid.experience, plain.experience);
+    for (end, present) in [
+        (MatchEnd::Deserted, false),
+        (MatchEnd::Deserted, true),
+        (MatchEnd::TimeLimit, false),
+        (MatchEnd::ModeRule, false),
+    ] {
+        let (reward, cell) = settle(end, present, pay::FINISH_SILVER);
+        assert!(reward.forfeited, "{end:?}, present {present}");
+        assert_eq!((reward.money, cell.1), (0, 0), "{end:?}, present {present}");
+    }
+}
+
+/// The rule is for matches against bots only: a match of players that
+/// everyone left pays those who left what their counters made, as
+/// before, and one that ended by its time pays as before.
+#[test]
+fn a_match_of_players_left_early_pays_as_before() {
+    let mut players = alice_and_bob();
+    for player in &mut players {
+        player.present_at_end = false;
+        player.left = true;
+    }
+    let mut outcome = result(players.clone());
+    outcome.end = MatchEnd::Deserted;
+    let store = accounts(&players);
+    let report = Results::new()
+        .settle(&outcome, &store, &terms(), &mut Rng::new(1))
+        .unwrap();
+    for player in &report.players {
+        let reward = &player.reward;
+        assert_eq!(reward.standing, Standing::Left);
+        assert!(!reward.forfeited);
+        assert!(reward.money > 0 && reward.experience > 0, "{reward:?}");
+    }
+
+    let store = accounts(&alice_and_bob());
+    let report = Results::new()
+        .settle(&result(alice_and_bob()), &store, &terms(), &mut Rng::new(1))
+        .unwrap();
+    for player in &report.players {
+        assert!(!player.reward.forfeited);
+        assert!(player.reward.money > 0 && player.reward.experience > 0);
+    }
+}
+
+/// A report kept before the rule has no `forfeited`: it is read as one
+/// that paid.
+#[test]
+fn a_reward_kept_without_the_forfeited_mark_is_not_forfeited() {
+    let (store, _) = against_bots_account();
+    let report = Results::new()
+        .settle(
+            &against_bots(MatchEnd::Deserted, false),
+            &store,
+            &terms(),
+            &mut Rng::new(3),
+        )
+        .unwrap();
+    assert!(report.players[0].reward.forfeited);
+    let mut body = serde_json::to_value(&*report).unwrap();
+    body["players"][0]["reward"]
+        .as_object_mut()
+        .unwrap()
+        .remove("forfeited")
+        .unwrap();
+    let rows = vec![(report_key(MATCH), body.to_string())];
+    let [kept] = &kept_reports(&rows)[..] else {
+        panic!("one report kept");
+    };
+    assert!(!kept.players[0].reward.forfeited);
 }
 
 /// Alice and Bob, and Carol, who came late (two minutes before the end)
@@ -3555,6 +3880,41 @@ fn a_drop_card_on_a_pve_match_rolls_at_the_drop_cap() {
     assert!(pvp_above > 10, "{pvp_above} PvP cards above {top}");
 }
 
+/// A Team Deathmatch kill against the server's bots pays at the terms' own
+/// weight (the owner, 2026-11-05: "no 3x kill weight for PvB"); the same
+/// match of players pays main's tripled kill (`static_info::TDM_KILL_FACTOR`),
+/// and every other mode and event pays as main's weights say.
+#[test]
+fn a_team_deathmatch_against_bots_pays_a_kill_as_before_the_kill_factor() {
+    let terms = terms();
+    let mut pvb = against_bots(MatchEnd::TimeLimit, true);
+    pvb.mode = GameMode::TeamDeathmatch;
+    let mut pvp = pvb.clone();
+    pvp.paid_as = PaidAs::Normal;
+    let kill = event::KILL;
+    assert_eq!(pay_weights(&pvb, &terms)[kill], terms.score_weights[kill]);
+    assert_eq!(
+        pay_weights(&pvp, &terms)[kill],
+        terms.score_weights[kill] * static_info::TDM_KILL_FACTOR
+    );
+    for (event, (bots, players)) in pay_weights(&pvb, &terms).iter().zip(pay_weights(&pvp, &terms)).enumerate() {
+        if event != kill {
+            assert_eq!(*bots, players, "event {event}");
+        }
+    }
+    for mode in [GameMode::Batteries, GameMode::TimedBatteries] {
+        pvb.mode = mode;
+        assert_eq!(pay_weights(&pvb, &terms), static_info::weights_of(mode.rules(), terms.score_weights));
+    }
+}
+
+/// [`solo_columns`] of rows that held no battery, as a free-for-all's.
+fn ffa_columns(rows: &mut Vec<ResultRow>) {
+    let mut ranked: Vec<(ResultRow, HeldMs, Option<Climb>)> = rows.drain(..).map(|row| (row, HeldMs::ZERO, None)).collect();
+    solo_columns(&mut ranked);
+    rows.extend(ranked.into_iter().map(|(row, _, _)| row));
+}
+
 fn ffa_row(player_id: u32, score: u16, kills: u16, deaths: u16) -> ResultRow {
     ResultRow {
         name: format!("p{player_id}"),
@@ -3995,16 +4355,18 @@ fn a_private_room_and_a_match_against_bots_are_kept_by_their_kind() {
 }
 
 #[test]
-fn a_public_match_counts_with_six_players_five_minutes_and_a_trusted_result() {
-    use history::Eligibility::{Counted, FewPlayers, NoResult, Short};
-    let names = ["A", "B", "C", "D", "E", "F"];
-    for (humans, played_ms, trusted_by, eligibility) in [
-        (6, Some(300_000), 2, Counted),
-        (6, Some(299_999), 2, Short),
-        (5, Some(600_000), 2, FewPlayers),
-        (6, Some(600_000), 0, NoResult),
+fn a_public_match_counts_with_two_players_no_bot_five_minutes_and_a_trusted_result() {
+    use history::Eligibility::{Counted, FewPlayers, NoResult, Short, WithBots};
+    let names = ["A", "B", "C", "D"];
+    for (humans, bot, played_ms, trusted_by, eligibility) in [
+        (2, false, Some(300_000), 2, Counted),
+        (1, false, Some(600_000), 1, FewPlayers),
+        (2, true, Some(600_000), 2, WithBots),
+        (3, true, Some(600_000), 2, WithBots),
+        (2, false, Some(299_999), 2, Short),
+        (2, false, Some(600_000), 0, NoResult),
     ] {
-        let players: Vec<PlayerResult> = names[..humans]
+        let mut players: Vec<PlayerResult> = names[..humans + usize::from(bot)]
             .iter()
             .enumerate()
             .map(|(place, name)| {
@@ -4016,6 +4378,9 @@ fn a_public_match_counts_with_six_players_five_minutes_and_a_trusted_result() {
                 )
             })
             .collect();
+        if bot {
+            players.last_mut().unwrap().driven = true;
+        }
         let store = accounts(&players);
         let results = Results::new();
         let mut result = result(players);
@@ -4026,7 +4391,7 @@ fn a_public_match_counts_with_six_players_five_minutes_and_a_trusted_result() {
         assert_eq!(
             record.kind,
             MatchKind::Public(eligibility),
-            "{humans} players, {played_ms:?} ms, trusted by {trusted_by}"
+            "{humans} players, a bot {bot}, {played_ms:?} ms, trusted by {trusted_by}"
         );
         if trusted_by == 0 {
             assert_eq!(record.info.winner, history::Winner::Unknown);
@@ -4288,8 +4653,8 @@ fn the_history_is_written_at_the_next_save() {
     assert_eq!(matches[0].kits.len(), 1);
     assert_eq!(
         history.player(11).unwrap().unwrap().totals.matches,
-        0,
-        "two players: named, counted in no total"
+        1,
+        "two players: counted"
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -4305,7 +4670,7 @@ fn a_free_for_alls_history_keeps_its_winners_by_kills() {
         .settle(&ffa_result(players), &store, &terms(), &mut Rng::new(1))
         .unwrap();
     let record = &history_of(&results)[0];
-    assert_eq!(record.info.winner, history::Winner::MostKills);
+    assert_eq!(record.info.winner, history::Winner::Solo);
     // Each its own side: placed among everyone, by kills (a tie: the roster's order).
     let places: Vec<u8> = record.players.iter().map(|player| player.line.place).collect();
     assert_eq!(places, [3, 1, 4, 2]);
@@ -4318,4 +4683,131 @@ fn a_free_for_alls_history_keeps_its_winners_by_kills() {
         };
         assert_eq!(line.line.outcome, outcome, "{}", line.account_id);
     }
+}
+
+/// An Arms Race match settled (`docs/notes/arms-race.md`): the battery strike's winner alone wins,
+/// whatever the kills; the screen ranks by the climb, then Free for all's order, each row's score
+/// the kills that counted for the ladder, 0 to 31.
+#[test]
+fn an_arms_race_pays_the_win_to_the_battery_strike_and_shows_the_ladder_kills() {
+    use survarium::v026g::arms_race::Climb;
+    let mut players = ffa_players(&[("Carol", 9, 2), ("Bob", 3, 5), ("Dave", 12, 1), ("Alice", 0, 14)]);
+    for (player, climb) in players.iter_mut().zip([
+        Climb::Climbing { progress: 5 },
+        Climb::Won,
+        Climb::Climbing { progress: 30 },
+        Climb::Climbing { progress: 0 },
+    ]) {
+        player.climb = Some(climb);
+    }
+    let store = accounts(&players);
+    let result = MatchResult { mode: GameMode::ArmsRace, ..ffa_result(players.clone()) };
+    let report = Results::new().settle(&result, &store, &terms(), &mut Rng::new(1)).unwrap();
+    let won: Vec<bool> = report.players.iter().map(|player| player.reward.won).collect();
+    assert_eq!(won, [false, true, false, false]);
+    let (stats, bob_won) = ffa_screen_read(&report, players[1].account_id);
+    assert!(bob_won);
+    let mut rows: Vec<(String, u16)> = stats.rows.iter().map(|row| (row.name.clone(), row.score)).collect();
+    // The kills that counted for the ladder (the owner, 2026-12-03: "enough to just show number of
+    // kills"): the strike's winner 31, the battery's holder 30.
+    rows.sort_by_key(|(_, kills)| std::cmp::Reverse(*kills));
+    assert_eq!(rows[..2].iter().map(|(_, kills)| *kills).collect::<Vec<_>>(), [31, 30]);
+    assert_eq!(rows.iter().find(|(name, _)| name == "Carol").map(|(_, kills)| *kills), Some(5));
+    assert_eq!(rows.iter().find(|(name, _)| name == "Alice").map(|(_, kills)| *kills), Some(0));
+    let (_, carol_won) = ffa_screen_read(&report, players[0].account_id);
+    assert!(!carol_won);
+    // At the time limit, the highest climb wins, ties share; nobody who made no ladder kill.
+    let mut players = ffa_players(&[("Carol", 9, 2), ("Bob", 3, 5), ("Dave", 12, 1)]);
+    for (player, progress) in players.iter_mut().zip([7, 7, 4]) {
+        player.climb = Some(Climb::Climbing { progress });
+    }
+    let store = accounts(&players);
+    let result = MatchResult { mode: GameMode::ArmsRace, ..ffa_result(players) };
+    let report = Results::new().settle(&result, &store, &terms(), &mut Rng::new(1)).unwrap();
+    let won: Vec<bool> = report.players.iter().map(|player| player.reward.won).collect();
+    assert_eq!(won, [true, true, false]);
+}
+
+#[test]
+fn pvb_min_actions_soft_floor_finish_silver_and_drop_chance() {
+    let base_terms = Terms {
+        pvb_pay: 0.75,
+        finish_silver: pay::FINISH_SILVER,
+        pvb_finish_silver: Some(20_000),
+        pvb_min_actions: 8,
+        pvb_drop_chance: 1.0,
+        ..terms()
+    };
+
+    let run = |events: &[(usize, u16)], t: &Terms, seed: u64| {
+        let (store, _) = against_bots_account();
+        let mut outcome = against_bots(MatchEnd::TimeLimit, true);
+        outcome.players[0] = player(0, 0, "Alice", counters_of(0, events));
+        let report = Results::new()
+            .settle(&outcome, &store, t, &mut Rng::new(seed))
+            .unwrap();
+        report.players[0].clone()
+    };
+
+    // Below 8 actions (3 kills + 1 assist = 4): keeps row silver/exp (soft floor),
+    // but gets no 20k finish silver and no drop.
+    let low = run(&[(event::KILL, 3), (event::ASSIST, 1)], &base_terms, 1);
+    let low_no_finish = run(
+        &[(event::KILL, 3), (event::ASSIST, 1)],
+        &Terms {
+            pvb_finish_silver: Some(0),
+            pvb_min_actions: 0,
+            ..base_terms.clone()
+        },
+        1,
+    );
+    assert!(!low.reward.forfeited);
+    assert!(low.reward.money > 0 && low.reward.experience > 0);
+    assert_eq!(low.reward.money, low_no_finish.reward.money);
+    assert_eq!((low.reward.drop, low.reward.drop_chance), (None, 0.0));
+    assert_eq!(low.full.drop_chances, [0.0; 4]);
+
+    // Exactly 8 actions via Battery Retrieval (2 kills + 2 assists + 2 batteries = 8):
+    // qualifies for flat 20,000 finish silver and drop.
+    let br_events = [
+        (event::KILL, 2),
+        (event::ASSIST, 2),
+        (event::PUT_VICTORY_ITEM_IN_CONTAINER, 2),
+    ];
+    let qualified = run(&br_events, &base_terms, 1);
+    let qualified_no_finish = run(
+        &br_events,
+        &Terms {
+            pvb_finish_silver: Some(0),
+            ..base_terms.clone()
+        },
+        1,
+    );
+    assert_eq!(qualified.reward.money, qualified_no_finish.reward.money + 20_000);
+    assert!(qualified.reward.drop.is_some());
+    assert_eq!(qualified.full.drop_chances, [1.0, 0.0, 0.0, 0.0]);
+
+    // pvb_drop_chance = 0.75: shows 0.75 on screen and drops on ~75% of seeds (not 0%, not 100%).
+    let at_75 = Terms {
+        pvb_drop_chance: 0.75,
+        ..base_terms.clone()
+    };
+    let mut dropped = 0u32;
+    for seed in 1..=80 {
+        let p = run(&br_events, &at_75, seed);
+        assert!((p.reward.drop_chance - 0.75).abs() < 1e-5);
+        assert!((p.full.drop_chances[0] - 0.75).abs() < 1e-5);
+        if p.reward.drop.is_some() {
+            dropped += 1;
+        }
+    }
+    assert!((40..=75).contains(&dropped), "expected ~60/80 drops at 0.75, got {dropped}");
+
+    // pvb_drop_chance = 0.0: never drops.
+    let at_0 = Terms {
+        pvb_drop_chance: 0.0,
+        ..base_terms
+    };
+    let p = run(&br_events, &at_0, 1);
+    assert_eq!((p.reward.drop, p.reward.drop_chance), (None, 0.0));
 }

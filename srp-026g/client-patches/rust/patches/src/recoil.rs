@@ -8,7 +8,7 @@
 //! (`compensation_delay`, `recoil_limit`, `first_shot_recoil_scale`,
 //! `first_shot_reset_time`, `aimed_recoil_scale`, `crouch_recoil_scale`,
 //! `kick_time`): read once when the weapon is made, kept until it is
-//! destroyed or the weapon lab (patch 270) tunes it ([`tune`]). What a
+//! destroyed or the weapon lab (patch 330) tunes it ([`tune`]). What a
 //! world saves of the recoil is what it was.
 
 #![forbid(unsafe_code)]
