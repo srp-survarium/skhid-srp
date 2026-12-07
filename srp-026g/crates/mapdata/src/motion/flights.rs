@@ -665,9 +665,6 @@ fn jump_steps(
             flying.last_travel = prefix.last_travel;
             steps.clear();
             steps.extend_from_slice(&prefix.steps[..prefix.n as usize]);
-            if crate::grid::profile::on() {
-                crate::grid::profile::add(crate::grid::profile::PREFIX_KEPT, u64::from(prefix.n), 0);
-            }
         };
         let base = steps.len();
         debug_assert_eq!(base, 0, "a flight's steps start at its press");

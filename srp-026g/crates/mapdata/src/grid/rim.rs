@@ -1032,9 +1032,6 @@ fn press_onto(
                 let barred = bar.is_some_and(|bar| place(&highest) <= bar);
                 if (under(&best) || barred) && (l.kind != Kind::Walk || under(&best_walk)) {
                     beaten = true;
-                    if profiled {
-                        super::profile::add(super::profile::SCORE_BOUND_SKIPPED, u64::from(left.count_ones()), 0);
-                    }
                     break;
                 }
             }
