@@ -144,7 +144,7 @@
    row in the accent, the map shown marked among the records. */
 .stats-runs-choices { align-items:center; margin:20px 0 4px }
 .stats-runs-gap { width:8px }
-.stats-runs-choices select { padding:6px 8px; background:var(--panel); color:var(--ink); border:1px solid var(--rule); border-radius:2px; font:400 .85rem var(--body) }
+.stats-runs-choices select { width:auto; padding:6px 8px; background:var(--panel); color:var(--ink); border:1px solid var(--rule); border-radius:2px; font:400 .85rem var(--body) }
 .stats-table tr.stats-record td { font-weight:700; background:color-mix(in srgb,var(--accent) 7%,transparent) }
 .stats-table tr.stats-record td:first-child { box-shadow:inset 3px 0 var(--accent) }
 .stats-table tr[aria-current] td { background:color-mix(in srgb,var(--accent) 5%,transparent) }

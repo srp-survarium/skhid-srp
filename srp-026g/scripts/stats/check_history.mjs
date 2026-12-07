@@ -315,6 +315,35 @@ try {
   assert.equal(new URL(await evaluate('location.href')).searchParams.get('runners'), 'team');
   assert.ok((await firstTable('thead th')).includes('Party') || await count('#stats .stats-empty') > 0);
   await screenshot('speedruns-team');
+  // A switch keeps every other choice that still applies, the address all of them (the owner,
+  // 2026-12-07: the mode's switch reset the map): the other mode shows the same map; a reload, the same.
+  const pick = (at, value) => evaluate(`(s => { s.value = ${JSON.stringify(String(value))}; s.dispatchEvent(new Event('change')); })(document.querySelectorAll('.stats-runs-choices select')[${at}])`);
+  const school = mode => bots.maps.find(map => map.map_key === 'level_02' && map.mode === mode).map_id;
+  const revision = bots.revisions.at(-1);
+  const kept = {list: 'Most kills', mode: 'Protective device', runners: 'Team'};
+  const keeps = async step => {
+    const shown = JSON.parse(await evaluate(`JSON.stringify({address: Object.fromEntries(new URLSearchParams(location.search)),
+      pressed: [...document.querySelectorAll('.stats-runs-choices button[aria-pressed=true]')].map(b => b.textContent),
+      chosen: [...document.querySelectorAll('.stats-runs-choices select')].map(s => s.value)})`));
+    assert.deepEqual(shown.pressed, [kept.list, kept.mode, kept.runners], step);
+    assert.deepEqual(shown.chosen, [String(school(kept.mode)), '6', String(revision)], step);
+    assert.deepEqual(shown.address, {...(kept.list === 'Most kills' ? {by: 'kills'} : {}), map: String(school(kept.mode)),
+      ...(kept.runners === 'Team' ? {runners: 'team'} : {}), size: '6', revision: String(revision), lang: 'en'}, step);
+  };
+  for (const [at, value] of [[0, school('Protective device')], [1, 6], [2, revision]]) {
+    await pick(at, value);
+    await settled();
+  }
+  await keeps('the selects');
+  for (const [label, key] of [['Team Deathmatch', 'mode'], ['Solo', 'runners'], ['Fastest win', 'list'], ['Protective device', 'mode'],
+    ['Team', 'runners'], ['Team Deathmatch', 'mode']]) {
+    await choose(label);
+    await settled();
+    kept[key] = label;
+    await keeps(label);
+  }
+  await navigate(`/speedruns${await evaluate('location.search')}`);
+  await keeps('a reload');
   await navigate('/stats');
   assert.equal(await count('.stats-runs-choices'), 0, 'nothing of it on the stats');
 

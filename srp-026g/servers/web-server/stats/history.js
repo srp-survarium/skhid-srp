@@ -992,19 +992,24 @@
     };
     function draw(data) {
       const modes = data ? [...new Set(data.maps.map(map => map.mode))] : [];
+      // The map asked for stays asked for when a filter's answer lacks it (the first map shown).
       const chosen = data && (data.maps.find(map => map.map_id === state.map) || data.maps[0]);
-      if (chosen) state.map = chosen.map_id;
       remember();
       const mode = chosen && chosen.mode;
       const ofMode = data ? data.maps.filter(map => map.mode === mode) : [];
+      // Another mode: the same map in it, else its first.
+      const inMode = each => {
+        const maps = data.maps.filter(map => map.mode === each);
+        return (chosen.map_key && maps.find(map => map.map_key === chosen.map_key)) || maps[0];
+      };
       const choices = el('div', {className: 'slot-filter stats-runs-choices'},
         Object.entries(RUN_LISTS).map(([value, word]) => button(TEXT[word], state.list === value, () => { state.list = value; draw(data); })),
         el('span', {className: 'stats-runs-gap'}),
-        modes.map(each => button(each, each === mode, () => { state.map = data.maps.find(map => map.mode === each).map_id; draw(data); })),
+        modes.map(each => button(each, each === mode, () => { state.map = inMode(each).map_id; draw(data); })),
         el('span', {className: 'stats-runs-gap'}),
         [['solo', TEXT.solo], ['team', TEXT.team]].map(([value, label]) => button(label, state.runners === value, () => { state.runners = value; load(); })),
         el('span', {className: 'stats-runs-gap'}),
-        select(TEXT.map, ofMode.map(map => [map.map_id, name(map.map)]), state.map, value => { state.map = value; draw(data); }),
+        select(TEXT.map, ofMode.map(map => [map.map_id, name(map.map)]), chosen && chosen.map_id, value => { state.map = value; draw(data); }),
         select(TEXT.teamSize, [[null, TEXT.allSizes], ...(data ? data.team_sizes : []).map(size => [size, teamSize(size)])], state.size, value => { state.size = value; load(); }),
         select(TEXT.revision, [[null, TEXT.allRevisions], ...(data ? data.revisions : []).map(revision => [revision, `${TEXT.revision} ${n(revision)}`])], state.revision, value => { state.revision = value; load(); }));
       const runs = chosen ? chosen[state.list].map((run, rank) => ({...run, rank})) : null;
@@ -1016,7 +1021,7 @@
         const map = ofMode[i];
         if (!map) return;
         row.classList.add('stats-open');
-        if (map.map_id === state.map) row.setAttribute('aria-current', 'true');
+        if (map === chosen) row.setAttribute('aria-current', 'true');
         row.addEventListener('click', event => { if (!event.target.closest('a')) { state.map = map.map_id; draw(data); } });
       });
       root.replaceChildren(choices, el('div', {className: 'stats-heading-row'}, mapCell(chosen || null)),
