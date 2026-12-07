@@ -868,11 +868,6 @@ impl<'t> ArtefactScene<'t> {
         // SAFETY: a particle system kept for the process; the live scene.
         unsafe { self.scene.move_particle(particle.0, matrix) }
     }
-    /// `particle` played at `matrix`.
-    pub fn play_at(&self, particle: super::resources::KeptParticle, matrix: &[f32; 16]) {
-        // SAFETY: as play.
-        unsafe { self.scene.play_particle(particle.0, matrix, super::carry_runtime::Bones::NONE) }
-    }
     /// `particle` played on `body`: at his transform, its body-shaped emitters on his bones.
     pub fn play_on(&self, particle: super::resources::KeptParticle, body: &CarrierBody) {
         // SAFETY: as play.
@@ -939,12 +934,6 @@ impl CarrierBody {
 /// The bones a glow follows, as an identity: the play holds them, so no other body has them.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct CarrierId(super::carry_runtime::Bones);
-
-/// A player's simulated transform (+40Ch) and camera (+44Ch), row-major.
-pub fn transforms(player: &Player<'_>) -> ([f32; 16], [f32; 16]) {
-    // SAFETY: the live player's two 4x4 matrices of f32.
-    unsafe { (floats(player.this.transform()), floats(player.this.eye())) }
-}
 
 /// The carrier's mark: the record's flag set (CL 1, the setnz's) and EAX
 /// the place x 3 (the lea the exit skips).

@@ -25,7 +25,9 @@ Intercepted: the allocator (0xE4F90), GetCurrentThreadId, a buffer's resize
 the movie's Invoke (0x511600), the translator (0x1FF0F0), the rule's items'
 push_back when it grows (0x2F31F0: a bigger room, the value appended with its
 reference, as its fast path does), set_unmanaged_resource (0xF0080) and
-finish_query_impl (0xF0D00), kept with their arguments; and where a hooked
+finish_query_impl (0xF0D00), and the presentation's query (0xE5B60) and
+renderer calls (0x21CD0, 0x21F40, 0x22280, 0x22660, 0x229D0, 0x22B30), kept
+with their arguments; and where a hooked
 function goes on into the game past the site (query_base_resources 0x1EC176,
 the event manager's on_event 0x334AC0, update_minimap_players' compare
 0x23950B, on_deactivate 0x1F9525, update_player_icons 0x23AA16,
@@ -60,6 +62,13 @@ TIME, TIME_STATE = 0x18FC0, 0x18FE4
 # where a hooked function goes on into the game after our site's replay
 QUERY_ON, MINIMAP_ON, MINIMAP_SHOWN, DEACTIVATE_ON, ICONS_ON = 0x1EC176, 0x23950B, 0x23951B, 0x1F9525, 0x23AA16
 INPUT_ON = 0x2D86E6
+AFTER_MOVE_ON = 0x1F7C41                         # game_world::tick after the move, past our site
+# the game's functions the presentation calls: answered here, each call kept
+QUERY_ONE, ADD_MODEL, REMOVE_MODEL, UPDATE_MODEL = 0xE5B60, 0x21CD0, 0x21F40, 0x22280
+PLAY_PARTICLE, REMOVE_PARTICLE, MOVE_PARTICLE = 0x22660, 0x229D0, 0x22B30
+CLEANUPS = {ADD_MODEL: 16, REMOVE_MODEL: 8, UPDATE_MODEL: 16, PLAY_PARTICLE: 28, REMOVE_PARTICLE: 12,
+            MOVE_PARTICLE: 20}
+IN_SCENE = 0x10D                                 # a model instance's in-scene byte
 MANAGER_EVENT = 0x334AC0                         # the battery event manager's on_event (0x2F55E1's call)
 # the gather cook: its results (slot 11 of its vtable), the containers' callback's finish, the game's own
 RESULTS, FINISH_FROM, FINISH_DONE, GATHER_COOK = 0x2F2880, 0x2F3082, 0x2F30F3, 0x2261B9C
@@ -115,8 +124,12 @@ class Run(research.Run):
                                          (0x8701B4, "31c0c20c00"))):
             self.word(iat, files + 0x10 * n)
             emu.mem_write(files + 0x10 * n, bytes.fromhex(code))
-        for address in (QUERY_ON, MANAGER_EVENT, MINIMAP_ON, DEACTIVATE_ON, ICONS_ON, INPUT_ON):
+        for address in (QUERY_ON, MANAGER_EVENT, MINIMAP_ON, DEACTIVATE_ON, ICONS_ON, INPUT_ON, AFTER_MOVE_ON):
             emu.hook_add(UC_HOOK_CODE, self.past, begin=address, end=address)
+        self.drawn, self.queries = [], []
+        for address in (QUERY_ONE, ADD_MODEL, REMOVE_MODEL, UPDATE_MODEL, PLAY_PARTICLE, REMOVE_PARTICLE,
+                        MOVE_PARTICLE):
+            emu.hook_add(UC_HOOK_CODE, self.present, begin=address, end=address)
         for address in (PUSH_BACK, SET_RESOURCE, FINISH_QUERY, TRANSLATE):
             emu.hook_add(UC_HOOK_CODE, self.answer, begin=address, end=address)
         self.kept, self.battery_calls, self.reached, self.gfx = [], [], [], []
@@ -143,6 +156,36 @@ class Run(research.Run):
             self.ret(1, 0x10)
             return
         super().intercept(emu, address, size, user)
+
+    def present(self, emu, address, size, user):
+        """The renderer's and the resources' calls of the presentation: kept, each its own ret."""
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        arg = lambda n: self.read(sp + 4 * n)
+        if address == QUERY_ONE:
+            requests, count = emu.reg_read(UC_X86_REG_EAX), emu.reg_read(UC_X86_REG_ECX)
+            self.queries.append([(self.string(self.read(requests + 8 * i)), self.read(requests + 8 * i + 4))
+                                 for i in range(count)])
+            self.ret(0, 0)
+            return
+        if address in (ADD_MODEL, UPDATE_MODEL):
+            reference = emu.reg_read(UC_X86_REG_EAX)
+            emu.mem_write(self.read(reference) + IN_SCENE, b"\x01")
+            self.drawn.append(("model+", reference))
+        elif address == REMOVE_MODEL:
+            reference = emu.reg_read(UC_X86_REG_EAX)
+            emu.mem_write(self.read(reference) + IN_SCENE, b"\x00")
+            self.drawn.append(("model-", reference))
+        elif address == PLAY_PARTICLE:
+            # the particle, the matrix's translation and the two attachment slots' values: the
+            # animated object and the skeleton model instance
+            at = struct.unpack("<3f", emu.mem_read(arg(4) + 48, 12))
+            self.drawn.append(("particle+", arg(3), at, self.read(arg(6)), self.read(arg(7))))
+        elif address == REMOVE_PARTICLE:
+            self.drawn.append(("particle-", self.read(arg(3))))
+        elif address == MOVE_PARTICLE:
+            at = struct.unpack("<3f", emu.mem_read(arg(4) + 48, 12))
+            self.drawn.append(("particle~", self.read(arg(3)), at))
+        self.ret(0, CLEANUPS[address])
 
     def past(self, emu, address, size, user):
         self.stopped = ("past", address)
@@ -557,6 +600,53 @@ def main():
     check("the Drop key lets the carried artefact go: it lies drop_lift over the ground under him, its clock "
           "the input's time", got["artefacts"][1] == ("lying", dropped(feet), now + 10),
           f"{got['artefacts'][1]} against {feet}")
+
+    # 9b. The carriers' glows, drawn by this game after the move (game_world::tick's site): the
+    # assets asked set by set at the first frames, then place 3's glow played at his transform on
+    # his hit model (+498h) and model (+F290h), as the effects' presenter plays one on a player
+    # (play_effect 0x2AC290): its emitters are body-shaped, and without his bones every one starts
+    # at his feet. The lying artefacts' idle particles on no body.
+    renderer, scene_renderer = run.allocate(0x200100), run.allocate(0x100)
+    run.word(client_game + 0x5360, renderer)
+    run.word(renderer + 0x200064, scene_renderer)
+    hit_model, body_model = 0x0BAD0498, 0x0BADF290
+    run.word(carrier + 0x498, hit_model)
+    run.word(carrier + 0xF290, body_model)
+
+    def frame():
+        run.drawn = []
+        run.span(0x1F7C3C, AFTER_MOVE_ON, {UC_X86_REG_EBX: game_world}, [0] * 8)
+        return run.drawn
+    sets = []
+    run.queries = []
+    frame()
+    for number in range(3):
+        asked = [q for q in run.queries if q[0][1] == 15]      # the item's sets (not the death sound's)
+        count = 4 if number == 0 else 3
+        check(f"the assets' set {number + 1} asked (the model, the idle particle and the glow"
+              + (", the first-person glow too), at the first frame" if number == 0 else "), as the last one came"),
+              [len(q) for q in asked] == [count], str(run.queries))
+        run.queries = []
+        answer = run.allocate(0x12C + count * 0x2E0)
+        run.word(answer + 0x38, count)
+        model, particles = run.allocate(0x200), [run.allocate(0x100) for _ in range(count - 1)]
+        run.word(model + 0x108, run.allocate(0x200))
+        for i, resource in enumerate([model] + particles):
+            run.word(answer + 0x12C + 0x2E0 * i, resource)
+        run.call(SYMBOLS["catch_battery_on_loaded"], args=(answer, 3))
+        sets.append(particles)
+    drawn = frame()
+    carrier_feet = struct.unpack("<3f", run.emu.mem_read(carrier + 0x43C, 12))
+    glows = [d[1:] for d in drawn if d[0] == "particle+" and d[1] == sets[0][1]]
+    idles = [d for d in drawn if d[0] == "particle+" and d[1] in (sets[1][0], sets[2][0])]
+    check("the carrier's glow played at his transform on his hit model and model, so its body-shaped emitters "
+          "follow his bones (each game draws it itself, never in the simulation)",
+          glows == [(sets[0][1], carrier_feet, hit_model, body_model)], str(drawn))
+    check("the lying artefacts' idle particles played on no body", len(idles) == 2
+          and all(d[3:] == (0, 0) for d in idles), str(idles))
+    check("the next frame moves the glow with him, nothing played again",
+          [d[1] for d in frame() if d[0] in ("particle+", "particle~")] == [sets[0][1]])
+
     run.battery_calls, run.notified = [], []
     for _ in range(20):
         now += 500

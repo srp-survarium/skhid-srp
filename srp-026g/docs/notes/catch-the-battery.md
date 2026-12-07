@@ -48,6 +48,14 @@ player but no slowdown is applied".
 - **Names**: "FFA: Catch the Artifact" in the twelve languages; the mode icon drawn from the
   game's artefact (`scripts/kill-feed-icons/make_artefact_icon.py`, variant 1). Kept: the crate's,
   the patch's, `Pick::CatchTheBattery`'s and the configs' names, the site's URL id.
+- **The glow on his bones** (the owner, 2026-12-07: the glow was at the carrier's feet, as Artifact
+  Hunt's; artefact_hunt.md, "After the live report (2026-12-07)"): every emitter of
+  `human_wood_shine` and its twin is body-shaped, and the patch played both with no skeleton
+  (`play_at`, empty attachments), at his transform (+40Ch, his feet) and the camera's (+44Ch).
+  Both are now played as the effects' presenter plays a glow on a player (play_effect 0x2AC290): at
+  his transform on his hit model (+498h) and model (+F290h), and again when the place's player
+  object changes. `ArtefactScene::play_at` and `transforms` are gone: a glow is played only on a
+  `CarrierBody`. `check_catch_battery_026g.py` case 9b checks the play's attachments.
 
 ## Catch the Battery (until revision 81)
 
