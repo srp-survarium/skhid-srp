@@ -371,8 +371,10 @@ impl ArmourSets {
     }
 
     /// The sets of `files` ([`PATH`] held to their dictionary, items, modifications and English
-    /// texts), or why they are none.
-    pub fn of_files<F: GameFiles + ?Sized>(files: &F) -> Result<Self, GameDataError> {
+    /// texts) and the modifications their bonuses are rows of, or why they are none.
+    pub fn of_files<F: GameFiles + ?Sized>(
+        files: &F,
+    ) -> Result<(Self, Modifications), GameDataError> {
         let needed = |path: &str| {
             files
                 .file(path)
@@ -392,7 +394,9 @@ impl ArmourSets {
         let path = Language::English.path();
         let english = Localization::parse(needed(path)?).map_err(|cause| at(path, cause.0))?;
         let table = SetsTable::parse(needed(PATH)?).map_err(GameDataError)?;
-        Self::resolve(&table, &dictionary, &params, &modifications, &english).map_err(refused)
+        let sets = Self::resolve(&table, &dictionary, &params, &modifications, &english)
+            .map_err(refused)?;
+        Ok((sets, modifications))
     }
 
     /// The sets of the game's files ([`game_data::shared`]), read when first used; `srp` reads
@@ -520,22 +524,67 @@ pub(super) fn refused(wrong: Vec<String>) -> GameDataError {
     ))
 }
 
-/// The lobby's `ArmourSets.tsv` of the game's files (`flash/lobby_menu/movie.json`, `derived`;
-/// `srp-lobby-tables`): a row an item that counts as a piece of a set ([`ArmourSets::piece`]: the
-/// piece, its copies and its other forms), its set's key and the slot it is worn in.
+/// The lobby's tables of the sets of the game's files (`flash/lobby_menu/movie.json`, `derived`;
+/// `srp-lobby-tables`), each `(file name, tab-separated text)`:
+///
+/// - `ArmourSets.tsv`: a row an item that counts as a piece of a set ([`ArmourSets::piece`]: the
+///   piece, its copies and its other forms), its set's key and the slot it is worn in;
+/// - `Sets.tsv`: a row a set, in the table's order: its key, its name's text key and its pieces'
+///   `dict_id`s;
+/// - `SetBonusLines.tsv`: a row a line of a set's bonus, in the table's order: its modification,
+///   the line the cards print for one (its icon, property and value, as `RollRows` has them) and
+///   what it adds to the kit's block (the player modifier's index, the value), which the lobby
+///   takes out of the kit's own floats to name the set as their source.
 pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
     files: &F,
-) -> Result<(&'static str, String), GameDataError> {
-    let sets = ArmourSets::of_files(files)?;
-    let mut text = String::from("dict_id\tset\tslot\n");
+) -> Result<[(&'static str, String); 3], GameDataError> {
+    let (sets, modifications) = ArmourSets::of_files(files)?;
+    let mut members = String::from("dict_id\tset\tslot\n");
     for (&dict_id, &(set, piece)) in &sets.members {
         let set = &sets.sets[set];
-        text.push_str(&format!(
+        members.push_str(&format!(
             "{dict_id}\t{}\t{}\n",
             set.key, set.pieces[piece].slot
         ));
     }
-    Ok(("ArmourSets.tsv", text))
+    let mut names = String::from("set\tname\tpieces\n");
+    let mut lines = String::from(
+        "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n",
+    );
+    for set in &sets.sets {
+        let ids: Vec<String> = set
+            .pieces
+            .iter()
+            .map(|piece| piece.dict_id.to_string())
+            .collect();
+        names.push_str(&format!(
+            "{}\t{}\t{}\n",
+            set.key,
+            set.name_key,
+            ids.join(" ")
+        ));
+        for line in set.bonus().map_or(&[][..], Bonus::lines) {
+            let shown = modifications
+                .modification(line.modification)
+                .expect("a bonus line is a modification of the table")
+                .shown;
+            lines.push_str(&format!(
+                "rows\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                set.key,
+                line.modification,
+                shown.icon,
+                shown.property,
+                shown.value,
+                line.modifier,
+                line.value
+            ));
+        }
+    }
+    Ok([
+        ("ArmourSets.tsv", members),
+        ("Sets.tsv", names),
+        ("SetBonusLines.tsv", lines),
+    ])
 }
 
 #[cfg(test)]

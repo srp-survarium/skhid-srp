@@ -35,20 +35,23 @@ package survarium.player
       // Of the kit's own floats (the skills) and its items; null without the game data's body.
       public static function of(kit:KitModifiers, items:KitItems) : RegenerationExplanation
       {
-         var health:RegenerationParts = new RegenerationParts(kit.at(PlayerModifier.HEALTH_REGENERATION_SPEED),0,items.regeneration.concat());
-         var sooner:Number = kit.at(PlayerModifier.REGENERATION_DELAY);
-         var raise:Number = kit.at(PlayerModifier.REGENERATION_LIMIT);
+         // Each float less what a whole set put into it: the set is a source of its own (KitItems).
+         var health:RegenerationParts = new RegenerationParts(kit.at(PlayerModifier.HEALTH_REGENERATION_SPEED) - KitItems.fromBlock(items.regeneration),0,items.regeneration.concat());
+         var delaySkills:Number = kit.at(PlayerModifier.REGENERATION_DELAY) - KitItems.fromBlock(items.regenerationDelay);
+         var limitSkills:Number = kit.at(PlayerModifier.REGENERATION_LIMIT) - KitItems.fromBlock(items.regenerationLimit);
+         var sooner:Number = delaySkills;
+         var raise:Number = limitSkills;
          var delay:Array = items.regenerationDelay.concat();
          var limit:Array = items.regenerationLimit.concat();
          for each(var item:Object in delay) sooner += item.value;
          for each(item in limit) raise += item.value;
          if(kit.metabolismRank > 0) delay.push({name:SpeedParts.skillName(METABOLISM_SKILL),value:-BodyRegeneration.metabolismSeconds(kit.metabolismRank)});
-         if(kit.at(PlayerModifier.REGENERATION_DELAY) != 0) delay.push({name:LocalizationData.getName("st_srp_skills"),value:kit.at(PlayerModifier.REGENERATION_DELAY)});
-         if(kit.at(PlayerModifier.REGENERATION_LIMIT) != 0) limit.push({name:SpeedParts.skillName(LIMIT_SKILL),value:kit.at(PlayerModifier.REGENERATION_LIMIT)});
+         if(delaySkills != 0) delay.push({name:LocalizationData.getName("st_srp_skills"),value:delaySkills});
+         if(limitSkills != 0) limit.push({name:SpeedParts.skillName(LIMIT_SKILL),value:limitSkills});
          var body:BodyRegeneration = BodyRegeneration.of(kit.metabolismRank,health.total,sooner,raise);
          if(body == null) return null;
          return new RegenerationExplanation(body,health,
-            new RegenerationParts(kit.at(PlayerModifier.STAMINA_REGENERATION_SPEED),STAMINA_SKILL,items.staminaRegeneration.concat()),delay,limit);
+            new RegenerationParts(kit.at(PlayerModifier.STAMINA_REGENERATION_SPEED) - KitItems.fromBlock(items.staminaRegeneration),STAMINA_SKILL,items.staminaRegeneration.concat()),delay,limit);
       }
       public function get body() : BodyRegeneration { return _body; }
       public function get stamina() : Number { return _stamina.total; }

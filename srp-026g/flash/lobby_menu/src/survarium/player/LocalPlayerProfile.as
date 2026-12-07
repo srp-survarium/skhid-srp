@@ -33,6 +33,7 @@ package survarium.player
    import survarium.data.ItemData;
    import survarium.data.Guesses;
    import survarium.item.RerollPreview;
+   import survarium.item.ArmourSet;
    import survarium.data.Relocation;
    import survarium.data.LocalizationData;
    import survarium.interfaces.IAmmoShare;
@@ -931,12 +932,14 @@ package survarium.player
       }
       
       // The weight row with the kit as it is: the weight, the speed and the regeneration, each
-      // with what the kit's items add. The regeneration needs the kit's own modifiers (the skills).
+      // with what the kit's items add, and under them the whole armour set the kit wears, if any.
+      // The regeneration needs the kit's own modifiers (the skills).
       private function showWeight() : void
       {
          var kit:KitItems = kitItems();
+         var set:ArmourSet = ArmourSet.whole(this.wornDicts());
          _weightIndicator.update(_weightC,_weightM,_weightEffects == null ? null : _weightEffects.withItems(kit),
-            _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit));
+            _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit),set != null ? set.summary : null);
       }
       
       // What each of the kit's items adds (KitItems): the armour's and the pockets'
@@ -945,6 +948,9 @@ package survarium.player
       // 172) from their modifications (built-in, rolled,
       // defects), one entry an item by its displayed name, and the first weapon's own
       // movement parameter (the weapon in hand).
+      // A whole set's place among a total's sources: after every slot's item.
+      private static const SET_SOURCE:int = 1000;
+
       private function kitItems() : KitItems
       {
          var items:DataProvider = profileItems.dataProvider as DataProvider;
@@ -972,6 +978,18 @@ package survarium.player
             }
             else if(item.slotId == ProfileSlot.WEAPON_1 && propOf(item,105) != 0)
                kit.weapon = {name:item.name,value:propOf(item,105),category:item.category,killIcon:killIconOf(item)};
+         }
+         // A whole armour set's bonus: a source of its own in each total it changes, after the
+         // items, named by the set. The kit's own floats hold it (the server's sum), so each
+         // total takes it out of its float's row (KitItems.fromBlock).
+         var set:ArmourSet = ArmourSet.whole(this.wornDicts());
+         for each(var line:Object in set != null ? set.lines : [])
+         {
+            var list:Array = kit.listOf(line.index);
+            if(list == null) continue;
+            var source:Object = {name:set.label,value:line.add,category:null,slot:SET_SOURCE,inBlock:true};
+            if(line.index == 67) source.index = 67;
+            list.push(source);
          }
          // Armour head to boots, then the pockets: the tooltips list them so.
          kit.speed.sortOn("slot",Array.NUMERIC);

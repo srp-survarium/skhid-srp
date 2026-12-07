@@ -68,7 +68,9 @@ package survarium.player
          panel.addChildAt(_box,panel.getChildIndex(weight));
          _tip.validateNow();
       }
-      private static function copy(field:TextField, like:TextField, text:String, colour:String) : void
+      // `field` with `text` in the format of `like` as the game draws it (font, size, bold), in
+      // `colour` (#rrggbb) when one is given.
+      public static function copy(field:TextField, like:TextField, text:String, colour:String) : void
       {
          field.styleSheet = null;
          field.embedFonts = like.embedFonts;

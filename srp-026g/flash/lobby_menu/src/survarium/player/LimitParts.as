@@ -32,7 +32,7 @@ package survarium.player
       }
       public function withItems(items:KitItems) : LimitParts
       {
-         return new LimitParts(_base,_skills,_packrat,items.limit.concat());
+         return new LimitParts(_base,_skills - KitItems.fromBlock(items.limit),_packrat,items.limit.concat());
       }
       // The limit these add up to (the exe's, beside the weight).
       public function get total() : Number

@@ -330,7 +330,7 @@ fn a_table_of_other_keys_is_refused_naming_them() {
 /// OZK-18KB's go on with them, the Zubr has none; a mask is in no set.
 #[test]
 fn equip_whole_set_puts_on_the_tables_pieces() {
-    let (name, text) = lobby_armour_sets(game_data::shared()).unwrap();
+    let [(name, text), ..] = lobby_armour_sets(game_data::shared()).unwrap();
     assert_eq!(name, "ArmourSets.tsv");
     let mut lines = text.lines();
     assert_eq!(lines.next(), Some("dict_id\tset\tslot"));
@@ -370,6 +370,58 @@ fn equip_whole_set_puts_on_the_tables_pieces() {
             .map(|(set, piece)| (set.key().to_owned(), piece.slot));
         assert_eq!(rows.get(&item.dict_id).cloned(), row, "{}", item.name);
     }
+}
+
+/// The lobby's other tables of the test data: every set with its name and pieces, a bonus's lines
+/// with what the cards print and what each adds, none for the sets of no bonus.
+#[test]
+fn the_lobbys_tables_are_the_sets() {
+    let [_, (sets_name, sets), (lines_name, lines)] =
+        lobby_armour_sets(game_data::shared()).unwrap();
+    assert_eq!((sets_name, lines_name), ("Sets.tsv", "SetBonusLines.tsv"));
+    let ids = |names: &[&str]| -> String {
+        let ids: Vec<String> = worn(names).iter().map(u16::to_string).collect();
+        ids.join(" ")
+    };
+    let keeper = ids(&[
+        "edge_helmet_5",
+        "edge_torso_5",
+        "edge_back_5",
+        "edge_legs_5",
+        "edge_gloves_5",
+        "edge_boots_5",
+    ]);
+    let ozk = ids(&[
+        "ren_helmet_5",
+        "ren_torso_5",
+        "ren_back_5",
+        "ren_legs_5",
+        "ren_gloves_5",
+        "ren_boots_5",
+    ]);
+    assert_eq!(
+        sets,
+        format!(
+            "set\tname\tpieces\nzubr_um4\tst_ren_torso_6_name\t{}\nkeeper\tst_edge_torso_5_name\t{keeper}\nozk_18kb\tst_ren_torso_5_name\t{ozk}\n",
+            ids(&ZUBR)
+        )
+    );
+    let line = |id: u32, index: usize| {
+        let modification = Modifications::shared().modification(id).unwrap();
+        let shown = modification.shown;
+        format!(
+            "rows\tzubr_um4\t{id}\t{}\t{}\t{}\t{index}\t{}\n",
+            shown.icon, shown.property, shown.value, modification.modifiers[0].value
+        )
+    };
+    assert_eq!(
+        lines,
+        format!(
+            "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n{}{}",
+            line(1124, 5),
+            line(1113, 4)
+        )
+    );
 }
 
 /// The repository's table (`scripts/content-edit/sets.tsv`) reads as a table of sets, each named
