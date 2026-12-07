@@ -6,19 +6,20 @@ package {
  import flash.system.*;
  import flash.text.*;
  import flash.utils.*;
- // check.sh's harness: the lobby movie's own item card, profile panel and weight row with a made-up set
+ // check.sh's harness: the lobby movie's own item card, kit panel and weight row with a made-up set
  // (the tables a build takes from the game data, here filled by hand: a check build has none).
  public class SetBonusHarness extends Sprite {
   private static const HELMET:uint=101, VEST:uint=102, PANTS:uint=103, GLOVES:uint=104, BOOTS:uint=105, VEST_COPY:uint=202, OTHER_BOOTS:uint=305, NOMAD_HELMET:uint=401, NOMAD_VEST:uint=402;
   private static const PIECES:Array=[HELMET,VEST,PANTS,GLOVES,BOOTS];
+  private static const WHOLE:Array=[HELMET,VEST_COPY,PANTS,GLOVES,BOOTS];
   private static const NAMES:Object={101:"Zubr helmet",102:"Zubr vest",103:"Zubr pants",104:"Zubr gloves",105:"Zubr boots",202:"Zubr vest (premium)",305:"Old boots",401:"Nomad helmet",402:"Nomad vest"};
   private static const SLOTS:Object={101:0,102:2,103:4,104:5,105:6,202:2,305:6,401:0,402:2};
   private var loader:Loader=new Loader();
   private var domain:ApplicationDomain;
-  private var Scene:Object, Loc:Object, Set:Object, Effects:Object, Provider:Class, Data:Class;
-  private var profile:Object, card:Object, widget:Object;
+  private var Scene:Object, Loc:Object, Set:Object, Effects:Object, Provider:Class, Data:Class, props:Object;
+  private var profile:Object, card:Object;
   private var frame:int=0;
-  // check.sh with SHOTS (-P shots=1): each state held for its picture ("SETBONUS shot <name>").
+  // check.sh with SHOTS (-P shots=1): the whole set held for its picture ("SETBONUS shot whole").
   private function get shots():Boolean {return loaderInfo.parameters.shots=="1";}
   public function SetBonusHarness() {
    stage.align=StageAlign.TOP_LEFT;stage.scaleMode=StageScaleMode.NO_SCALE;
@@ -35,17 +36,43 @@ package {
    d.superCategory=domain.getDefinition("survarium.item.ItemFactory").getCategory(d.category);d.descriptor=100;d.properties=[];d.modifiers=[];d.modifiersDefault=[];
    return d;
   }
-  // The kit shown wears these (dictionary ids), each an item of its own id (1000 + dictId).
-  private function wearing(dictIds:Array):void {
+  // The kit shown wears these (dictionary ids), each an item of its own id (1000 + dictId); the
+  // exe's weight callback after it: the carry limit's float `limit` (Athlete's 2, the set's 3).
+  private function wearing(dictIds:Array,limit:Number):void {
    var items:Array=[];for each(var id:uint in dictIds)items.push(piece(id,1000+id));
    profile.profileItems.dataProvider=new Provider(items);
+   profile.updateWeight(25,30+limit,Effects.parse(0,0,0,.03,0,30,limit,0,0,0));
   }
-  // A card's rows after the item's own: [shown text|..., labels with markup|...].
-  private function lines(c:Object):Array {
-   var list:Object=c.modifiersList,shown:Array=[],labels:Array=[];
+  // The property names the bonus lines print (the game's dictionary in the game).
+  private function names(weight:String,slow:String):void {
+   props.setPropertiesDictionary([{prop_id:106,prop_name:weight,modifier_type:0,postfix:" kg",direction:1,comparable:false},{prop_id:179,prop_name:slow,modifier_type:1,direction:0,comparable:false},
+    {prop_id:105,prop_name:"Movement speed",modifier_type:1,direction:1,comparable:false},{prop_id:6,prop_name:"Armor",direction:1,postfix:"",comparable:true,min_value:0,max_value:100,modifier_type:0}]);
+  }
+  // A card's rows after the item's own, as shown.
+  private function lines(c:Object):String {
+   var list:Object=c.modifiersList,shown:Array=[];
    for(var i:int=0;i<list.container.numChildren;i++)shown.push(list.container.getChildAt(i).textFieldLabel.text.replace(/\s+$/,""));
-   for(i=0;i<list.dataProvider.length;i++)labels.push(list.dataProvider[i].label);
-   return [shown.join("|"),labels.join("|")];
+   return shown.join("|");
+  }
+  // The set's mark left of the helmet: the mark, its tooltip, the tooltip's title and rows.
+  private function bonus():Sprite {return profile.getChildByName("setBonus") as Sprite;}
+  private function tip():Object {return bonus().getChildAt(bonus().numChildren-1);}
+  private function markTip():String {
+   var effects:Object=tip().tipData.effects,all:Array=[effects.title];
+   for each(var row:Object in effects.rows())all.push(plain(row.label+" "+row.value));
+   return all.join("|");
+  }
+  // In the room the cells leave left of the helmet, in the helmet's row, inside the panel.
+  private function inRoom(what:String):void {
+   var box:Rectangle=bonus().getBounds(profile as DisplayObject),doll:Object=profile.profileItems;
+   var head:Rectangle=doll.slotHead.getBounds(profile),back:Rectangle=doll.slotBack.getBounds(profile);
+   require(box.left>=back.left && box.right<head.left && box.top>=head.top-1 && box.bottom<=head.bottom+1,what+": the mark left of the helmet, in its row: "+box+" head "+head+" back "+back);
+  }
+  // The weight's tooltip rows (the tip over the weight widget: its last child's).
+  private function weightRows():String {
+   var w:Object=profile.playerWeight,rows:Array=[];
+   for each(var entry:Object in w.getChildAt(w.numChildren-1).getChildAt(0).tipData.effects.rows())rows.push(entry.heading!=undefined?String(entry.heading):plain(entry.label+(entry.value!=undefined?" "+entry.value:"")));
+   return rows.join("|");
   }
   private function loaded(e:Event):void {
    try {
@@ -57,13 +84,10 @@ package {
     var Members:Object=domain.getDefinition("survarium.data.ArmourSets"),Sets:Object=domain.getDefinition("survarium.data.Sets"),Lines:Object=domain.getDefinition("survarium.data.SetBonusLines");
     for each(var id:uint in PIECES.concat(VEST_COPY)){Members.set[String(id)]="zubr_um4";Members.slot[String(id)]=String(SLOTS[id]);}
     for each(id in [NOMAD_HELMET,NOMAD_VEST]){Members.set[String(id)]="nomad";Members.slot[String(id)]=String(SLOTS[id]);}
-    Sets.name["zubr_um4"]="st_srp_set_zubr_um4";Sets.pieces["zubr_um4"]=PIECES.join(" ");
-    Sets.name["nomad"]="st_srp_set_nomad";Sets.pieces["nomad"]=NOMAD_HELMET+" "+NOMAD_VEST;
+    Sets.pieces["zubr_um4"]=PIECES.join(" ");Sets.pieces["nomad"]=NOMAD_HELMET+" "+NOMAD_VEST;
     Lines.rows.push({set:"zubr_um4",id:1124,icon:12,prop:106,value:"3",index:5,add:"3"},{set:"zubr_um4",id:1362,icon:22,prop:179,value:"-0.10",index:42,add:"-0.1"});
     var Props:Class=domain.getDefinition("survarium.data.PropertiesDescriptor") as Class;
-    var props:Object=new Props("properties");
-    props.setPropertiesDictionary([{prop_id:106,prop_name:"Weight limit",modifier_type:0,postfix:" kg",direction:1,comparable:false},{prop_id:179,prop_name:"Slow from bullets",modifier_type:1,direction:0,comparable:false},
-     {prop_id:105,prop_name:"Movement speed",modifier_type:1,direction:1,comparable:false},{prop_id:6,prop_name:"Armor",direction:1,postfix:"",comparable:true,min_value:0,max_value:100,modifier_type:0}]);
+    props=new Props("properties");names("Weight limit","Slow from bullets");
     domain.getDefinition("survarium.controls.ItemCompare").setPropsDescriptor(props);
     var Container:Class=domain.getDefinition("survarium.data.IconContainer") as Class;
     var Atlas:Class=domain.getDefinition("LobbyMenu_ModifierIcons") as Class;
@@ -77,11 +101,15 @@ package {
     Effects=domain.getDefinition("survarium.player.WeightEffects");
     var Names:Object=domain.getDefinition("survarium.char.SkillNames");Names.record(208,"Rapid");Names.record(209,"Athlete");
     var Profile:Class=domain.getDefinition("SrvLocalPlayerProfile") as Class;
-    profile=new Profile();profile.x=480;profile.y=-470;
+    // The helmet's row and the weight row on the stage.
+    profile=new Profile();profile.x=360;profile.y=-280;
     profile.setAmmoShare(domain.getDefinition("survarium.ammo.AmmoShareLite").getInstance());
     addChild(profile as DisplayObject);stage.invalidate();
+    // The tooltips over everything (the lobby's tip layer).
+    var overlay:Sprite=new Sprite();domain.getDefinition("scaleform.clik.controls.ToolTip").tipContainer=overlay;
     var Hint:Class=domain.getDefinition("InventoryItemHint") as Class;
     card=new Hint();card.x=40;card.y=40;addChild(card as DisplayObject);
+    addChild(overlay);
     addEventListener(Event.ENTER_FRAME,tick);
    } catch(err:Error){finish("setup: "+err+" "+err.getStackTrace());}
   }
@@ -91,111 +119,65 @@ package {
     if(frame==20) {
      tables();
      profile.paperDoll.ammoControl=new (domain.getDefinition("survarium.ammo.AmmoShareControll") as Class)();
-     wearing([HELMET,VEST_COPY,PANTS,GLOVES,OTHER_BOOTS]);
-     Scene.isShift=false;card.data=piece(GLOVES,1000+GLOVES);
+     // Four of five: no mark, the skill's +2 kg alone in the tooltip.
+     wearing([HELMET,VEST_COPY,PANTS,GLOVES,OTHER_BOOTS],2);
+     card.data=piece(GLOVES,1000+GLOVES);
     }
     if(frame==30) {
-     // Four of five: the heading with its count, the lines grey and their icons dim; nothing of the missing piece.
-     var four:Array=lines(card);
-     require(four[0]=="Set: Zubr UM-4  4/5|Weight limit: +3 kg|Slow from bullets: -10%","the card short of a piece: "+four[0]);
-     require(four[1].indexOf("<gray>Weight limit: +3 kg</gray>")>=0 && four[1].indexOf("<gray>Slow from bullets: -10%</gray>")>=0,"its lines grey: "+four[1]);
-     var rows:Object=card.modifiersList.container;
-     require(rows.getChildAt(0).textFieldLabel.x<rows.getChildAt(1).textFieldLabel.x-10,"the heading starts where the lines' icons do");
-     require(rows.getChildAt(1).iconContainer.transform.colorTransform.alphaMultiplier<0.5 && rows.getChildAt(1).iconContainer.numChildren>0,"a line's icon, dimmed");
-     Scene.isShift=true;
+     require(lines(card)=="" && !card.criticalSeparator.visible,"a piece's card has nothing of its set: "+lines(card));
+     require(!bonus().visible,"no mark short of a piece");
+     require(weightRows().indexOf("Set bonus")<0 && weightRows().indexOf("Athlete +2 kg")>=0,"no set bonus row short of a piece: "+weightRows());
+     // The whole set (the vest a premium copy): the mark left of the helmet, its card on hover, "Set bonus" in the weight's tooltip.
+     wearing(WHOLE,5);
+     card.data=piece(BOOTS,1000+BOOTS);
     }
     if(frame==40) {
-     var open:Array=lines(card);
-     require(open[0]=="Set: Zubr UM-4  4/5|Weight limit: +3 kg|Slow from bullets: -10%|Missing: Zubr boots","Shift names the missing piece: "+open[0]);
-     if(shots)trace("SETBONUS shot short");
-    }
-    if(frame==(shots?200:70)) {
-     Scene.isShift=false;
-     // The whole set (the vest a premium copy): the count green, the lines as an item's own, nothing missing with Shift.
-     wearing([HELMET,VEST_COPY,PANTS,GLOVES,BOOTS]);
-     card.data=piece(BOOTS,1000+BOOTS);
-    }
-    if(frame==(shots?210:80)) {
-     var whole:Array=lines(card);
-     require(whole[0]=="Set: Zubr UM-4  5/5|Weight limit: +3 kg|Slow from bullets: -10%","the card of a whole set: "+whole[0]);
-     require(whole[1].indexOf("Weight limit: <green>+3 kg</green>")>=0 && whole[1].indexOf("Slow from bullets: <green>-10%</green>")>=0 && whole[1].indexOf("<green>5/5</green>")>=0,"its lines live: "+whole[1]);
-     require(card.modifiersList.container.getChildAt(1).iconContainer.transform.colorTransform.alphaMultiplier==1,"a live line's icon is not dimmed");
-     Scene.isShift=true;
-    }
-    if(frame==(shots?220:90)) {
-     require(lines(card)[0]=="Set: Zubr UM-4  5/5|Weight limit: +3 kg|Slow from bullets: -10%","a whole set misses nothing: "+lines(card)[0]);
-     Scene.isShift=false;
-     // An item of no set has no such rows.
+     require(lines(card)=="" && !card.criticalSeparator.visible,"a whole set's piece's card has nothing of its set: "+lines(card));
+     require(bonus().visible && bonus().numChildren==2 && bonus().getChildAt(0).width>40,"the mark alone, no word");
+     inRoom("English");
+     require(markTip()=="Set bonus (total)|Weight limit +3 kg|Slow from bullets -10%","the mark's card: "+markTip());
+     var rows:Array=tip().tipData.effects.rows();
+     require(rows[0].icon==12 && rows[0].value=="<green>+3 kg</green>" && rows[1].value=="<green>-10%</green>","its lines: the modifier icon, the value in the bonus colour");
+     require(weightRows().indexOf("Set bonus +3 kg")>=0 && weightRows().indexOf("Athlete +2 kg")>=0,"the weight's tooltip names the set bonus: "+weightRows());
+     // An item of no set: nothing on its card.
      card.data=piece(OTHER_BOOTS,1000+OTHER_BOOTS);
     }
-    if(frame==(shots?230:100)) {
-     require(lines(card)[0]=="","an item of no set: "+lines(card)[0]);
-     kit();
+    if(frame==50) {
+     require(lines(card)=="" && !card.criticalSeparator.visible,"an item of no set: "+lines(card));
+     // A whole set of no bonus: no mark.
+     wearing([NOMAD_HELMET,NOMAD_VEST,PANTS,GLOVES,OTHER_BOOTS],2);
+     require(!bonus().visible && !tip().tipEnabled && weightRows().indexOf("Set bonus")<0,"nothing for a set of no bonus");
      languages();
+     wearing(WHOLE,5);
      card.data=piece(BOOTS,1000+BOOTS);
      if(!shots){finish(null);return;}
+     tip().dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER));
     }
-    if(frame==260)trace("SETBONUS shot whole");
-    if(frame==420)finish(null);
+    if(frame==120)trace("SETBONUS shot whole");
+    if(frame==280)finish(null);
    } catch(err:Error){finish("frame "+frame+": "+err+" "+err.getStackTrace());}
   }
-  // The set's own answers, without a card.
+  // The set's own answers.
   private function tables():void {
    require(Set.of(OTHER_BOOTS)==null && Set.of(VEST_COPY).key=="zubr_um4","an item's set: a copy counts for its piece's");
    var set:Object=Set.of(HELMET);
-   require(set.name=="Zubr UM-4" && set.label=="Set: Zubr UM-4" && set.pieces.join(" ")==PIECES.join(" "),"the set's name and pieces: "+set.label+" "+set.pieces);
+   require(set.pieces.join(" ")==PIECES.join(" "),"the set's pieces: "+set.pieces);
    require(set.missing([HELMET,VEST_COPY,PANTS]).join(" ")==GLOVES+" "+BOOTS && set.missing([]).length==5,"the pieces a kit lacks");
-   require(Set.whole([HELMET,VEST,PANTS,GLOVES,OTHER_BOOTS])==null && Set.whole([HELMET,VEST_COPY,PANTS,GLOVES,BOOTS,999]).key=="zubr_um4" && Set.whole([])==null,"the set a kit wears whole");
+   require(Set.whole([HELMET,VEST,PANTS,GLOVES,OTHER_BOOTS])==null && Set.whole(WHOLE.concat(999)).key=="zubr_um4" && Set.whole([])==null,"the set a kit wears whole");
    var adds:Array=[];for each(var line:Object in set.lines)adds.push(line.index+":"+line.add);
    require(adds.join(" ")=="5:3 42:-0.1","what the bonus adds to a player modifier: "+adds);
-   require(set.summary=="Set: Zubr UM-4 (Weight limit +3 kg, Slow from bullets -10%)","the kit panel's line: "+set.summary);
-   // A set of no bonus: its count and missing pieces, no line of a bonus; the kit's line its name alone.
-   var nomad:Object=Set.of(NOMAD_VEST);
-   require(nomad.key=="nomad" && nomad.lines.length==0 && nomad.summary=="Set: Nomad","a set of no bonus: "+nomad.summary);
-   var rows:Array=[];for each(var row:Object in nomad.cardRows([NOMAD_HELMET,VEST],true))rows.push(plain(row.label));
-   require(rows.join("|")=="Set: Nomad  1/2|Missing: Nomad vest","a set of no bonus on a card: "+rows.join("|"));
-   require(Set.whole([NOMAD_HELMET,NOMAD_VEST,PANTS]).key=="nomad","a set of no bonus worn whole");
+   require(Set.of(NOMAD_VEST).lines.length==0 && Set.whole([NOMAD_HELMET,NOMAD_VEST,PANTS]).key=="nomad","a set of no bonus worn whole");
   }
-  // The weight's tooltip rows (the tip over the weight widget: its last child's).
-  private function weightRows():Array {var w:Object=profile.playerWeight;return w.getChildAt(w.numChildren-1).getChildAt(0).tipData.effects.rows();}
-  // The set line under the weight row: its word's field (the profile's child "set"), and its text while shown.
-  private function setField():TextField {return profile.getChildByName("set")["textFieldLabel"];}
-  private function setLine():String {var holder:DisplayObject=profile.getChildByName("set");return holder.visible?setField().text:null;}
-  private function said(entry:Object):String {return entry.heading!=undefined?String(entry.heading):plain(entry.label+(entry.value!=undefined?" "+entry.value:""));}
-  // The kit's totals: the whole set a source of its own, named, its part out of the float's row (the skill's).
-  private function kit():void {
-   // The exe's floats: the carry limit's 5 (Athlete 2 and the set's 3); the speed's 0.03 (Rapid).
-   profile.updateWeight(25,35,Effects.parse(0,0,0,.03,0,30,5,0,0,0));
-   var whole:Array=[];for each(var row:Object in weightRows())whole.push(said(row));
-   var text:String=whole.join("|");
-   require(text.indexOf("Set: Zubr UM-4 +3 kg")>=0 && text.indexOf("Athlete +2 kg")>=0,"the weight's tooltip names the set: "+text);
-   require(setLine()=="Set: Zubr UM-4 (Weight limit +3 kg, Slow from bullets -10%)","the kit's line: "+setLine());
-   var line:Object=setField(),weight:Object=profile.playerWeight;
-   require(line.parent.y>=weight.y+weight.height-12 && line.numLines==1,"the line under the row, one line: "+line.parent.y+" "+weight.y);
-   // One piece off: the float is the skill's alone (the server's), no set row, no line.
-   wearing([HELMET,VEST_COPY,PANTS,GLOVES,OTHER_BOOTS]);
-   profile.updateWeight(25,32,Effects.parse(0,0,0,.03,0,30,2,0,0,0));
-   var short:Array=[];for each(row in weightRows())short.push(said(row));
-   require(short.join("|").indexOf("Set:")<0 && short.join("|").indexOf("Athlete +2 kg")>=0,"no set row short of a piece: "+short.join("|"));
-   require(setLine()==null,"no line short of a piece: "+setLine());
-   // A whole set of no bonus: its name alone under the row, no set row in the tooltip.
-   wearing([NOMAD_HELMET,NOMAD_VEST,PANTS,GLOVES,OTHER_BOOTS]);
-   profile.updateWeight(25,32,Effects.parse(0,0,0,.03,0,30,2,0,0,0));
-   var plainSet:Array=[];for each(row in weightRows())plainSet.push(said(row));
-   require(plainSet.join("|").indexOf("Set:")<0,"no set row for a set of no bonus: "+plainSet.join("|"));
-   require(setLine()=="Set: Nomad","the kit's line of a set of no bonus: "+setLine());
-   wearing([HELMET,VEST_COPY,PANTS,GLOVES,BOOTS]);
-   profile.updateWeight(25,35,Effects.parse(0,0,0,.03,0,30,5,0,0,0));
-  }
-  // Every language's texts: the heading, a missing piece and the kit's line, no key or placeholder left.
+  // Every language has the weight tooltip's word and the mark's card's title; the mark stays in its room.
   private function languages():void {
    for each(var language:String in HarnessText.LANGUAGES) {
     Loc.setData(texts(language));
-    var set:Object=Set.of(HELMET);
-    var all:Array=[set.summary];
-    for each(var row:Object in set.cardRows([HELMET],true))all.push(plain(row.label));
-    for each(var line:String in all)require(line.indexOf("#")<0 && line.indexOf("%1$s")<0 && line.indexOf("undefined")<0,language+": "+line);
-    require(set.name==HarnessText.DATA[language].st_srp_set_zubr_um4 && all[1].indexOf(set.name)>=0 && all[1].indexOf("1/5")>=0,language+": the heading "+all[1]);
+    var word:String=Loc.getName("st_srp_armour_set_bonus");
+    require(word==HarnessText.DATA[language].st_srp_armour_set_bonus && word.length>0 && word.indexOf("#")<0,language+": "+word);
+    var heading:String=Loc.getName("st_srp_armour_set_bonus_total");
+    require(heading==HarnessText.DATA[language].st_srp_armour_set_bonus_total && heading.length>word.length && heading.indexOf("#")<0,language+": "+heading);
+    wearing(WHOLE,5);
+    inRoom(language);
    }
    Loc.setData(texts("english"));
   }

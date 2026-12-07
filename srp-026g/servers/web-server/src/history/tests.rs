@@ -1993,7 +1993,7 @@ pub(crate) struct Dressed {
 /// game data with a scope it fits and a camouflage, two rolled bonuses, its
 /// ammunition, a helmet and a jacket, a booster in a pocket.
 pub(crate) fn dress(account: &mut Account) -> Dressed {
-    use session::v026g::account::{KitSlot, Upgrade};
+    use session::v026g::account::{KIT_SLOTS, KitSlot, Upgrade};
     use survarium::v026g::dictionary::Dictionary;
     use survarium::v026g::item_params::{PocketShare, item_params};
     use survarium::v026g::lobby::FULL_CONDITION;
@@ -2061,6 +2061,11 @@ pub(crate) fn dress(account: &mut Account) -> Dressed {
     let booster_id = give(booster, 2);
     let helmet_id = give(dict_id("bm_helmet_1"), 1);
     let torso_id = give(dict_id("bm_torso_4"), 1);
+    // The third kit wears the whole Zubr UM-4 of the tests' sets (`game_data::TEST_SETS`): its bonus.
+    let mut zubr = [None; KIT_SLOTS];
+    for (slot, name) in [(0, "ren_helmet_6"), (2, "ren_torso_6"), (4, "ren_legs_6"), (5, "ren_gloves_6"), (6, "ren_boots_6")] {
+        zubr[slot] = Some(KitSlot { item_id: give(dict_id(name), 1), count: 1 });
+    }
     let item = account.item_mut(gun_id).unwrap();
     item.modifications = vec![(best, false), (gain, false)];
     item.upgrades = vec![
@@ -2088,6 +2093,7 @@ pub(crate) fn dress(account: &mut Account) -> Dressed {
     ] {
         kit.slots[slot] = Some(KitSlot { item_id, count });
     }
+    account.kits[2].slots = zubr;
     Dressed {
         gun,
         scope,

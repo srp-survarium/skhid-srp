@@ -529,12 +529,11 @@ pub(super) fn refused(wrong: Vec<String>) -> GameDataError {
 ///
 /// - `ArmourSets.tsv`: a row an item that counts as a piece of a set ([`ArmourSets::piece`]: the
 ///   piece, its copies and its other forms), its set's key and the slot it is worn in;
-/// - `Sets.tsv`: a row a set, in the table's order: its key, its name's text key and its pieces'
-///   `dict_id`s;
+/// - `Sets.tsv`: a row a set, in the table's order: its key and its pieces' `dict_id`s;
 /// - `SetBonusLines.tsv`: a row a line of a set's bonus, in the table's order: its modification,
 ///   the line the cards print for one (its icon, property and value, as `RollRows` has them) and
 ///   what it adds to the kit's block (the player modifier's index, the value), which the lobby
-///   takes out of the kit's own floats to name the set as their source.
+///   takes out of the kit's own floats to name the set's bonus as their source.
 pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
     files: &F,
 ) -> Result<[(&'static str, String); 3], GameDataError> {
@@ -547,7 +546,7 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
             set.key, set.pieces[piece].slot
         ));
     }
-    let mut names = String::from("set\tname\tpieces\n");
+    let mut names = String::from("set\tpieces\n");
     let mut lines = String::from(
         "list\tset:String\tid:int\ticon:int\tprop:int\tvalue:String\tindex:int\tadd:String\n",
     );
@@ -557,12 +556,7 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
             .iter()
             .map(|piece| piece.dict_id.to_string())
             .collect();
-        names.push_str(&format!(
-            "{}\t{}\t{}\n",
-            set.key,
-            set.name_key,
-            ids.join(" ")
-        ));
+        names.push_str(&format!("{}\t{}\n", set.key, ids.join(" ")));
         for line in set.bonus().map_or(&[][..], Bonus::lines) {
             let shown = modifications
                 .modification(line.modification)

@@ -18,7 +18,7 @@
     "survarium/data/SecondSights": {"fits": ["weapon:int", "optic:int", "sides:int"]},
     "survarium/data/Regeneration": ["pool", "delay", "speed", "limit"],
     "survarium/data/ArmourSets": ["dict_id", "set", "slot"],
-    "survarium/data/Sets": ["set", "name", "pieces"],
+    "survarium/data/Sets": ["set", "pieces"],
     "survarium/data/SetBonusLines": {"rows": ["set:String", "id:int", "icon:int", "prop:int", "value:String", "index:int", "add:String"]}
   }
 }

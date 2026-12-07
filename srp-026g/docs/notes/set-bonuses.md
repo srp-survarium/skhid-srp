@@ -85,23 +85,34 @@ and regeneration boxes, a match, a late join and a resync read the block.
 
 ## What it shows
 
-- **Lobby, an item's card** (`ArmourSet.cardRows`, `ItemInfoRenderer`): a piece of any set, under
-  the item's own lines, "Set: Zubr UM-4  4/5" and, for a set with a bonus, its lines with their
-  icons, grey with dimmed icons until the kit wears the whole set, then as an item's own lines (the
-  count green); with Shift, a "Missing: ..." row a piece the kit lacks. The count is of the kit the
-  item is worn in (the player's own, or another player's in his window), else of the player's kit
-  shown.
-- **Lobby, the kit panel**: one line under the weight row for a kit in a whole set, "Set: Zubr UM-4
-  (Weight limit +3 kg, Slow from bullets -10%)", a set of no bonus its name alone
-  (`WeightIndicator`). The row's numbers have the bonus: the exe gives the kit's own floats, where
-  the server put it. Their tooltips name the set as a source of its own, taken out of the float's
-  row, which is the skill's (`KitItems.fromBlock`: without it the set's +3 kg read as Athlete's).
-  Held Alt, a weapon's card counts it with the kit and the skills, as it reads the same floats.
+The owner, 2026-12-07, after a first try that listed the lines right of the mask and another with a
+section on each piece's card: only a small mark of the set left of the helmet, its bonus on hover.
+No set name, no count of pieces, nothing on a piece's card, nothing for a kit short of a piece or
+in a set of no bonus.
+
+- **Lobby, the kit panel** (`KitSetBonus`, made by `LocalPlayerProfile.showWeight`): for a kit in a
+  whole set with a bonus, a mark in the room the cells leave left of the helmet (from the
+  backpack's left side to the helmet's, in the helmet's row): 0.69d0's helmet and body armour
+  slot icons, the helmet over the vest (`bitmaps/SetBonusMark.png`, 0.69d0's
+  `SrvSetItemRenderer` item frames `head` and `torso`), in the modifier icons' colour, alone (the
+  owner's pick of twelve designs: no word under it). Its tooltip is the native card of the weight
+  row's tooltips (`WeightTip`), titled "Set bonus (total)", a line a bonus: the modifier icon, the
+  property's name, the value green a gain, red a loss. The lobby scales the whole panel with the
+  screen (by width under 1.85:1, else by height), so the room is the same at every resolution.
+- **0.69d0** had sets as shop bundles (`st_gear_set_*_name`) with bonuses on the store's page
+  (`st_set_bonus_info`, "These items provide you with the additional bonuses") and, on a piece's
+  card, the set's name, a row of its pieces' slot icons (lit for a piece worn, faint for one not)
+  and the set's modifiers (`WeaponInfoRenderer.fillItemGearSets`). It had no mark on the doll.
+- **Lobby, the totals**: the weight, speed and regeneration have the bonus (the exe gives the kit's
+  own floats, where the server put it). Their tooltips name it "Set bonus" (`st_srp_armour_set_bonus`),
+  a source of its own, taken out of the float's row, which is the skill's (`KitItems.fromBlock`:
+  without it the set's +3 kg read as Athlete's). Held Alt, a weapon's card counts it with the kit
+  and the skills, as it reads the same floats.
 - The lobby's sets are tables of the game data the movie ships with (`ArmourSets`, `Sets`,
   `SetBonusLines`: `armour_sets::lobby_armour_sets`, `srp-lobby-tables`, movie.json `derived`).
   `scripts/set-bonuses/check.sh` (tools/check `set-bonuses`) is its Ruffle check.
-- **Site** (`web-server` `kits::set_lines`, `stats/history.js`): under a player's Equipment tab's
-  doll, a line a set the kit wears pieces of, "Set: Zubr UM-4 4/5", and for a set with a bonus its
-  lines (grey short of a piece). The wiki's equipment page has a Sets table of every set
-  (`equipment::sets_html`): its name, its pieces (links to their rows) and its bonus, if any; made
-  of the game data at request time.
+- **Site** (`web-server` `kits::set_bonus`, `stats/history.js`): a player's Equipment tab's doll
+  has the same mark in the same place (the picture served at `/stats/set-bonus.png`), its card on
+  hover or a tap. The wiki's equipment page has a Sets table of every set (`equipment::sets_html`):
+  its name, its pieces (links to their rows) and its bonus, if any; made of the game data at request
+  time.
