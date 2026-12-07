@@ -3514,7 +3514,7 @@ package
       
       public function fill_victory_screen_player(value:Object) : void
       {
-         // the names of its weapons, sent just before it (item-names.md)
+         // the names of its weapons and armour, sent just before it (item-names.md)
          ItemNames.stampViewed(value);
          // the skills srp sent right before this answer: its player's (null: none)
          var skills:Array = PlayerSkills.claim();

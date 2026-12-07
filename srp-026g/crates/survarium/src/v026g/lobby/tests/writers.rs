@@ -668,7 +668,16 @@ fn item_names_are_a_header_and_a_row_a_name() {
         assert!(VIEWED_NAMES < super::super::lobby_pick::LOBBY_PICK_BASE);
         assert!(OWN_NAMES > super::super::presets::PRESETS_LAST);
     };
+    // The loadouts' names: a header, then a row a loadout named, its place the loadout.
+    let loadouts = loadout_names(OwnNames::Answer, &[(2, "Snipers")]).unwrap();
+    assert_eq!(loadouts.len(), 1);
+    assert_eq!(
+        client.receive(&loadouts[0]).unwrap(),
+        Decoded::EloList(vec![("N3;1;0;1".into(), LOADOUT_NAMES, 0, 0), ("Snipers".into(), 2, 0, 0)])
+    );
     assert!(super::super::presets::preset_request(OWN_NAMES).is_none());
+    assert!(super::super::presets::preset_request(LOADOUT_NAMES).is_none());
+    const { assert!(LOADOUT_NAMES < super::super::lobby_pick::LOBBY_PICK_BASE) };
     assert!(super::super::rooms::room_request(VIEWED_NAMES, 1).is_none());
 }
 

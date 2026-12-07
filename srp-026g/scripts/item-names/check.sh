@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
-# check.sh <srp-026g/flash/lobby_menu> [work dir]: weapons' names (docs/notes/item-names.md) in Ruffle
+# check.sh <srp-026g/flash/lobby_menu> [work dir]: equipment's and loadouts' names (docs/notes/item-names.md) in Ruffle
 # (CPU only: lavapipe on its own virtual X display, never the GPU). ItemNamesHarness.as makes the lobby
 # movie's own inventory list, Character panel, rename window and information window, fed as the exe
-# feeds them, and checks: the profiles' rename icon at the right end of an owned weapon's name bar
-# (none on armour); its click opens the rename window (no item click); Accept shows the name at once on
+# feeds them, and checks: the profiles' rename icon at the right end of an owned weapon's or armour's
+# name bar (none on a stack); its click opens the rename window (no item click); Accept shows the name at once on
 # the tile, the card (the own name alone) and the kit slot and sends srp_rename_item; srp's answer keeps
 # it, a refusal's takes it back and the lobby's message box says why (every dictionary has the text),
 # a relog's page shows it again, an empty name is the stock name again; the search by
 # the stock name or the own one (every word, any order, part of a word, any script; one name on
-# several weapons lists them together); another player's information window with its weapons' names.
-# Pictures in the work dir: tiles.png, window.png, tag.png, viewed.png, card.png, refused.png.
+# several weapons lists them together); another player's information window with its weapons' names;
+# armour renamed as a weapon is; the loadout list's rename icons, the window, srp_rename_loadout, the
+# name at once in the list, the title and the sale's question, an empty name "Loadout N" again.
+# Pictures in the work dir: tiles.png, window.png, tag.png, viewed.png, card.png, refused.png,
+# armour-window.png, armour.png, loadout-window.png, loadouts.png.
 # The movie is built from the tree with ExternalInterface recorded (weapon-kit's HarnessExternal:
 # Ruffle has none, and the rename window calls it as it opens), over the original
 # tools/checks/movie.sh keeps.
@@ -41,10 +44,10 @@ harness_compile "$here/ItemNamesHarness.as" 1280,720 -source-path+="$work"
 "${PYTHON:-python3}" "$here/../medical-cards/ruffle_movie.py" "$work/lobby_menu.built.swf" "$work/lobby_menu.swf"
 harness_display 1280x720 imagemagick
 harness_run ItemNamesHarness.log -p low --width 1280 --height 720 ItemNamesHarness.swf
-for shot in tiles window tag viewed card refused; do
+for shot in tiles window tag viewed card refused armour-window armour loadout-window loadouts; do
     wait_for ItemNamesHarness.log "ITEMNAMES shot $shot\\|ITEMNAMES RESULT" || true
     if grep -q "ITEMNAMES shot $shot" "$work/ItemNamesHarness.log"; then
-        sleep 1
+        sleep 2
         DISPLAY=$display import -window root "$work/$shot.png" 2>/dev/null || true
     fi
 done

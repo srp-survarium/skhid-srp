@@ -59,6 +59,30 @@ pub const QUICK_KEYS: &str = "Q";
 /// The first field of a row of a skill build's ranks.
 pub const SKILL_BUILD: &str = "S";
 
+/// A loadout (a kit preset), 1 to [`PRESET_COUNT`]: what players call one and what its rename
+/// names (`46 0D`, `item-names.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Loadout(u8);
+
+impl Loadout {
+    pub const ALL: [Loadout; PRESET_COUNT as usize] = [Loadout(1), Loadout(2), Loadout(3), Loadout(4), Loadout(5)];
+
+    /// The loadout of a number, 1 to [`PRESET_COUNT`].
+    pub fn from_number(number: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|loadout| u32::from(loadout.0) == number)
+    }
+
+    /// 1 to [`PRESET_COUNT`].
+    pub fn number(self) -> u8 {
+        self.0
+    }
+
+    /// 0 to [`PRESET_COUNT`] - 1.
+    pub fn index(self) -> usize {
+        usize::from(self.0 - 1)
+    }
+}
+
 /// A presets request, by its start.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PresetRequest {

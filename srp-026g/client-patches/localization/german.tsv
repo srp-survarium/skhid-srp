@@ -4264,6 +4264,7 @@ st_srp_inventory_sell_duplicates_tip_kept	<gold>Goldene</gold> Gegenstände blei
 st_srp_inventory_sell_duplicates_tip_loadout	Ausgerüstete Gegenstände und solche in einem Loadout werden nie verkauft.
 st_srp_inventory_sell_duplicates_tip_sells	Hast du einen <gold>goldenen</gold> Gegenstand, werden seine nicht-goldenen Kopien verkauft.
 st_srp_item_props_mps	m/s
+st_srp_item_rename_refused	Nur Gegenstände aus dem Inventar können umbenannt werden.
 st_srp_key_bindings	Belegung
 st_srp_key_hold	%s halten
 st_srp_key_unbound	nicht belegt
@@ -4283,9 +4284,7 @@ st_srp_loadout_block_weapon	Keine Waffe
 st_srp_loadout_empty	leer
 st_srp_loadout_refused	Das Loadout ließ sich nicht wählen.
 st_srp_loadout_sell_and	 und 
-st_srp_loadout_sell_item	%1$s
-st_srp_loadout_sell_many	Wird in Loadout %1$s genutzt. Trotzdem verkaufen?
-st_srp_loadout_sell_one	Wird in Loadout %1$s genutzt. Trotzdem verkaufen?
+st_srp_loadout_sell_used	Genutzt in: %1$s. Trotzdem verkaufen?
 st_srp_loadout_slot_skill	Platz: %1$s
 st_srp_loadout_slot_to_container	Rechtsklick: Artefaktbehälter
 st_srp_loadout_slot_to_pocket	Rechtsklick: Tasche
@@ -4559,9 +4558,9 @@ st_srp_rooms_none	Noch keine Räume. Erstelle einen oder drücke Spielen.
 st_srp_rooms_none_no_play	Noch keine Räume. Erstelle einen.
 st_srp_rooms_none_quiet	Noch keine Räume.
 st_srp_rooms_nothing	Keine
-st_srp_rooms_offer_fits	Deine Ausrüstung %2$s liegt über der max. Stufe %1$s. Loadout %3$s: Stufe %4$s.
-st_srp_rooms_offer_higher	Max. Stufe des Raums %1$s, deine Ausrüstung %2$s. Loadout %3$s: Stufe %4$s.
-st_srp_rooms_offer_unfit	Dein Loadout ist nicht spielbar. Loadout %1$s: Stufe %2$s.
+st_srp_rooms_offer_fits	Deine Ausrüstung %2$s liegt über der max. Stufe %1$s. %3$s: Stufe %4$s.
+st_srp_rooms_offer_higher	Max. Stufe des Raums %1$s, deine Ausrüstung %2$s. %3$s: Stufe %4$s.
+st_srp_rooms_offer_unfit	Dein Loadout ist nicht spielbar. %1$s: Stufe %2$s.
 st_srp_rooms_open	frei
 st_srp_rooms_open_slots	%1$s frei
 st_srp_rooms_owner_tag	Besitzer
@@ -4770,7 +4769,6 @@ st_srp_weapon_recoil_heading	Rückstoß, Streuung, Wackeln
 st_srp_weapon_reload	Nachladen
 st_srp_weapon_reload_empty	Nachladen (leer)
 st_srp_weapon_reload_tactical	Taktisches Nachladen
-st_srp_weapon_rename_refused	Nur Waffen aus dem Inventar können umbenannt werden.
 st_srp_weapon_shift_hint	Shift: Details · Alt: im Match
 st_srp_weapon_slot_closed	%1$s: keine zweite Waffe
 st_srp_weapon_spread_growth	Zunahme der Streuung

@@ -137,16 +137,18 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   | empty | empty | порожній | пустой | leer | pusty |
   | can't play | can't play | не для бою | не для боя | nicht spielbar | nie do gry |
   | refused | The loadout could not be chosen. | Не вдалося обрати комплект. | Не удалось выбрать комплект. | Das Loadout ließ sich nicht wählen. | Nie udało się wybrać zestawu. |
-  | sale, one | Used in Loadout 2. Sell anyway? | Використовується в комплекті 2. Продати? | Используется в комплекте 2. Продать? | Wird in Loadout 2 genutzt. Trotzdem verkaufen? | Używany w zestawie 2. Sprzedać? |
-  | sale, more | Used in Loadout 2 and Loadout 4. Sell anyway? | Використовується в комплектах 2 і 4. Продати? | Используется в комплектах 2 и 4. Продать? | Wird in Loadout 2 und 4 genutzt. Trotzdem verkaufen? | Używany w zestawach 2 i 4. Sprzedać? |
+  | sale | Used in Loadout 2 and Snipers. Sell anyway? | Використовується: Комплект 2 і Snipers. Продати? | Используется: Комплект 2 и Snipers. Продать? | Genutzt in: Loadout 2 und Snipers. Trotzdem verkaufen? | Używany w: Zestaw 2 i Snipers. Sprzedać? |
 
-  The level's word is the kit tabs' own (`clan_players_level_label`, "Lvl."). The join popup's
-  lines (`st_srp_rooms_offer_higher`, `_offer_fits`, `_code_14`) say "Loadout" too. The movie's fonts
+  A loadout renamed (since 2026-12-07, `item-names.md`) is called by its own name wherever the
+  lobby names it: the title, the list, the sale's question, the join popup's lines
+  (`st_srp_rooms_offer_higher`, `_offer_fits`, `_offer_unfit`, which take the name whole). The
+  level's word is the kit tabs' own (`clan_players_level_label`, "Lvl."). `_code_14` says
+  "Loadout" too. The movie's fonts
   (CalibriBold, Calibri Bold) have every glyph of them.
 - **A sale asks first** (the owner's, 2026-10-23: "when selling an item which is equipped in any
   kit of any preset I should get a warning"): selling an item a preset uses, the active one's
   kits or another's (an item it would put on now), the game's own sell dialog shows one more line
-  under the item's name, "Used in Loadout 2 and Loadout 4. Sell anyway?"; Sell sells, Cancel
+  under the item's name, "Used in Loadout 2 and Loadout 4. Sell anyway?" (`st_srp_loadout_sell_used`); Sell sells, Cancel
   sells nothing. An item in no preset sells as before. The list (`lobby.md` 2.16.4) carries the
   items the presets use; the server sells as ever (the question is the client's).
 - **The inventory marks what the loadouts use** (the owner's, 2026-10-23): an owned item (stacks

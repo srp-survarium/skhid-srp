@@ -127,7 +127,8 @@ own timer; `ItemControlPanel` shows `rerollTime / 60` minutes). srp sends
 | `46 08` | u32 item, u32 old modification id, **u32 the place of the choice (0..2, among those offered)**; srp's window sends 3 to keep the old one ([reroll-keep-old.md](reroll-keep-old.md)) | `modifier_choosed(item, index, modifiersList2.selectedIndex)`: the third is an index into those offered, not an id |
 | `46 09` | **u32 item, u32 donor item, bool gold** | `craft_item(slot1.itemId, slot2.itemId, premium)` |
 | `46 0B` | u32 item | srp's own: the lobby movie's `srp_switch_form(item)`, sent by patch 276 (client_patch.md §3.127); the item switched to its other form ([visor-switch.md](visor-switch.md)), answered with the account |
-| `46 0C` | u32 item, string name (u8 length, at most 63 bytes) | srp's own: the lobby movie's `srp_rename_item(item, name)`, sent by patch 312 (client_patch.md §3.134); the weapon named, an empty name its stock one again ([item-names.md](item-names.md)), answered with the account's names (`91` rows, `N1`) |
+| `46 0C` | u32 item, string name (u8 length, at most 63 bytes) | srp's own: the lobby movie's `srp_rename_item(item, name)`, sent by patch 312 (client_patch.md §3.136); the weapon or piece of armour named, an empty name its stock one again ([item-names.md](item-names.md)), answered with the account's names (`91` rows, `N1`) |
+| `46 0D` | u32 loadout (1 to 5), string name (u8 length, at most 63 bytes) | srp's own: the lobby movie's `srp_rename_loadout(loadout, name)`, sent by patch 312; the loadout named, an empty name "Loadout N" again ([item-names.md](item-names.md)), answered with the loadouts' names (`91` rows, `N3`) |
 | `47 03` | u32 item, u8 kind, u32 kit item if kind 2 | as before |
 
 `83 46 <ev>` (0x275520):

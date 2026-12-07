@@ -125,7 +125,7 @@ package survarium.controls
       
       public function fillPlayers(players:Array) : void
       {
-         // The weapons' names (item-names.md).
+         // The items' and loadouts' names (item-names.md).
          if(ItemNames.take(players))
          {
             return;

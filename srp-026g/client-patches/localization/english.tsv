@@ -4264,6 +4264,7 @@ st_srp_inventory_sell_duplicates_tip_kept	<gold>Gold</gold> items are always kep
 st_srp_inventory_sell_duplicates_tip_loadout	Never sells items you have equipped or in a loadout.
 st_srp_inventory_sell_duplicates_tip_sells	Once you have a <gold>gold</gold> item, sells its non-gold copies.
 st_srp_item_props_mps	m/s
+st_srp_item_rename_refused	Only items in your inventory can be renamed.
 st_srp_key_bindings	Bindings
 st_srp_key_hold	Hold %s
 st_srp_key_unbound	unbound
@@ -4283,9 +4284,7 @@ st_srp_loadout_block_weapon	No weapon
 st_srp_loadout_empty	empty
 st_srp_loadout_refused	The loadout could not be chosen.
 st_srp_loadout_sell_and	 and 
-st_srp_loadout_sell_item	Loadout %1$s
-st_srp_loadout_sell_many	Used in %1$s. Sell anyway?
-st_srp_loadout_sell_one	Used in Loadout %1$s. Sell anyway?
+st_srp_loadout_sell_used	Used in %1$s. Sell anyway?
 st_srp_loadout_slot_skill	Slot: %1$s
 st_srp_loadout_slot_to_container	Right-click: artifact container
 st_srp_loadout_slot_to_pocket	Right-click: pocket
@@ -4559,9 +4558,9 @@ st_srp_rooms_none	No rooms yet. Make one, or press Play.
 st_srp_rooms_none_no_play	No rooms yet. Make one.
 st_srp_rooms_none_quiet	No rooms yet.
 st_srp_rooms_nothing	None
-st_srp_rooms_offer_fits	Your gear %2$s is over the room's max level %1$s. Loadout %3$s is level %4$s.
-st_srp_rooms_offer_higher	Room max level %1$s, your gear %2$s. Loadout %3$s is level %4$s.
-st_srp_rooms_offer_unfit	Your loadout can't play. Loadout %1$s is level %2$s.
+st_srp_rooms_offer_fits	Your gear %2$s is over the room's max level %1$s. %3$s is level %4$s.
+st_srp_rooms_offer_higher	Room max level %1$s, your gear %2$s. %3$s is level %4$s.
+st_srp_rooms_offer_unfit	Your loadout can't play. %1$s is level %2$s.
 st_srp_rooms_open	open
 st_srp_rooms_open_slots	%1$s open
 st_srp_rooms_owner_tag	owner
@@ -4770,7 +4769,6 @@ st_srp_weapon_recoil_heading	Recoil, spread and sway
 st_srp_weapon_reload	Reload
 st_srp_weapon_reload_empty	Reload (empty)
 st_srp_weapon_reload_tactical	Tactical reload
-st_srp_weapon_rename_refused	Only weapons in your inventory can be renamed.
 st_srp_weapon_shift_hint	Shift: details · Alt: in a match
 st_srp_weapon_slot_closed	%1$s: no second weapon
 st_srp_weapon_spread_growth	Spread growth rate
