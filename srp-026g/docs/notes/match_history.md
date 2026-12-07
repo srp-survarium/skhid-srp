@@ -539,8 +539,10 @@ players' totals together.
 
 ### `GET /api/history/clans?by=<key>&order=<desc|asc>&limit=<n>`
 
-Registered clans by their totals. `by`: `matches`, `wins`, `kills` (default `matches`); `limit`
-1..50 (default 50).
+Registered clans by their totals. `by`: `matches` (default), `level` (by experience), `members`
+(accepted), `wins`, `kills`, or the ratios `win_rate`, `kd`, `score_avg`, `headshot_rate`, which
+list only the clans with at least 5 counted matches (`SCORE_AVG_MIN_MATCHES`, as the players');
+ties by clan id; `limit` 1..50 (default 50).
 
 ```json
 {"by":"matches",

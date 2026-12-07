@@ -1138,6 +1138,38 @@ pub enum PlayerRanking {
     WallKillRate,
 }
 
+/// A ratio of totals, of those with [`SCORE_AVG_MIN_MATCHES`] or more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Average {
+    ScoreAvg,
+    WinRate,
+    Kd,
+    HeadshotRate,
+}
+
+impl Average {
+    /// Its number, of `g26_player_totals` and `g26_clan_totals` alike.
+    fn number(self) -> &'static str {
+        match self {
+            Self::ScoreAvg => "CAST(t.score AS REAL) / t.matches",
+            Self::WinRate => "CAST(t.wins AS REAL) / t.matches",
+            Self::Kd => "CAST(t.kills AS REAL) / max(t.deaths, 1)",
+            Self::HeadshotRate => "CAST(t.headshots AS REAL) / max(t.kills, 1)",
+        }
+    }
+}
+
+/// What the clans' list sorts by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClanRanking {
+    /// Its level: its experience.
+    Level,
+    /// Its accepted members.
+    Members,
+    Totals(TotalsKey),
+    Average(Average),
+}
+
 /// A registered clan, as a player's tag links it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClanRef {
@@ -2710,23 +2742,32 @@ impl MatchHistory {
         Ok(runs)
     }
 
-    /// The top `limit` registered clans by `by`.
+    /// The top `limit` registered clans by `by` (an average: of those with
+    /// [`SCORE_AVG_MIN_MATCHES`] or more).
     pub fn clans(
         &self,
-        by: TotalsKey,
+        by: ClanRanking,
         order: Order,
         limit: usize,
     ) -> Result<Vec<ClanLine>, PersistError> {
         let connection = self.reader();
+        let (filter, number) = match by {
+            ClanRanking::Level => (String::new(), "c.experience".to_owned()),
+            ClanRanking::Members => (String::new(), "members".to_owned()),
+            ClanRanking::Totals(key) => (String::new(), format!("t.{}", key.column())),
+            ClanRanking::Average(average) => (
+                format!("AND t.matches >= {SCORE_AVG_MIN_MATCHES}"),
+                average.number().to_owned(),
+            ),
+        };
         let mut statement = connection.prepare_cached(&format!(
             "SELECT c.clan_id, c.name, c.tag, c.experience,
                  (SELECT COUNT(*) FROM g26_clan_members cm
-                  WHERE cm.clan_id = c.clan_id AND cm.status = 0),
+                  WHERE cm.clan_id = c.clan_id AND cm.status = 0) AS members,
                  {TOTALS}
              FROM g26_clan_totals t JOIN g26_clans c ON c.clan_id = t.clan_id
-             WHERE c.registered != 0
-             ORDER BY t.{} {}, t.clan_id LIMIT ?1",
-            by.column(),
+             WHERE c.registered != 0 {filter}
+             ORDER BY {number} {}, t.clan_id LIMIT ?1",
             order.sql()
         ))?;
         let rows = statement.query_map([bounded(limit)], clan_line)?;
@@ -2821,24 +2862,12 @@ fn top_query(by: PlayerRanking, order: Order) -> String {
             "CAST(t.hits AS REAL) / t.shots".to_owned(),
             "t.account_id",
         ),
-        PlayerRanking::ScoreAvg => (
-            averaged,
-            "CAST(t.score AS REAL) / t.matches".to_owned(),
-            "t.account_id",
-        ),
-        PlayerRanking::WinRate => (
-            averaged,
-            "CAST(t.wins AS REAL) / t.matches".to_owned(),
-            "t.account_id",
-        ),
-        PlayerRanking::Kd => (
-            averaged,
-            "CAST(t.kills AS REAL) / max(t.deaths, 1)".to_owned(),
-            "t.account_id",
-        ),
+        PlayerRanking::ScoreAvg => (averaged, Average::ScoreAvg.number().to_owned(), "t.account_id"),
+        PlayerRanking::WinRate => (averaged, Average::WinRate.number().to_owned(), "t.account_id"),
+        PlayerRanking::Kd => (averaged, Average::Kd.number().to_owned(), "t.account_id"),
         PlayerRanking::HeadshotRate => (
             averaged,
-            "CAST(t.headshots AS REAL) / max(t.kills, 1)".to_owned(),
+            Average::HeadshotRate.number().to_owned(),
             "t.account_id",
         ),
         PlayerRanking::WallKillRate => (averaged, "wall_kill_rate".to_owned(), "t.account_id"),
@@ -3703,7 +3732,7 @@ mod tests {
         );
         assert!(history.best(0, 10, &everything).unwrap().is_empty());
         assert!(history.player_days(10, 0).unwrap().is_empty());
-        assert!(history.clans(TotalsKey::Matches, Order::Descending, 10).unwrap().is_empty());
+        assert!(history.clans(ClanRanking::Totals(TotalsKey::Matches), Order::Descending, 10).unwrap().is_empty());
         assert_eq!(history.favourites(10, 10).unwrap(), Favourites::default());
         // The next one counts.
         repository.record_match(&record(PUBLIC, 200)).unwrap();
@@ -4297,7 +4326,7 @@ mod tests {
         repository
             .record_match(&record(MatchKind::Private, 200))
             .unwrap();
-        let clans = history.clans(TotalsKey::Matches, Order::Descending, 10).unwrap();
+        let clans = history.clans(ClanRanking::Totals(TotalsKey::Matches), Order::Descending, 10).unwrap();
         assert_eq!(clans.len(), 1);
         assert_eq!(
             (clans[0].tag.as_str(), clans[0].level, clans[0].members),
@@ -4477,7 +4506,7 @@ mod tests {
         );
         // The list of clans and the clan's matches agree with the card.
         assert_eq!(
-            history.clans(TotalsKey::Matches, Order::Descending, 10).unwrap()[0].totals,
+            history.clans(ClanRanking::Totals(TotalsKey::Matches), Order::Descending, 10).unwrap()[0].totals,
             totals
         );
         let listed = history.matches(None, 50, Some(7)).unwrap();

@@ -22,7 +22,7 @@
   const BLANK = '\u00a0';
   const BOARDS = {
     players: ['rating', 'matches', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate', 'wall_kill_rate', 'accuracy'],
-    clans: ['matches', 'wins', 'kills'],
+    clans: ['matches', 'level', 'members', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate'],
     best: ['day', 'hour'],
     latest: [],
     // Their periods (`&period=`, PERIODS), all time first.
@@ -951,11 +951,11 @@
       [TEXT.wallKillRate, row => row.wall_kill_rate === null ? '—' : whole.format(row.wall_kill_rate), '', 'wall_kill_rate'],
       [TEXT.accuracy, row => aim(row.totals), '', 'accuracy']];
     const clanColumns = [[TEXT.rank, (row, i) => n(i + 1)], [TEXT.clan, row => link({clan: row.tag}, `[${row.tag}] ${row.name}`), 'l'],
-      [TEXT.level, row => n(row.level)], [TEXT.members, row => n(row.members)],
+      [TEXT.level, row => n(row.level), '', 'level'], [TEXT.members, row => n(row.members), '', 'members'],
       [TEXT.matches, row => n(row.totals.matches), '', 'matches'], [TEXT.wins, row => n(row.totals.wins), '', 'wins'],
-      [TEXT.winRate, row => rate(row.totals.win_rate)], [TEXT.kills, row => n(row.totals.kills), '', 'kills'],
-      [TEXT.kd, row => kd(row.totals.kd)], [TEXT.scoreAvg, row => n(row.totals.score_avg)],
-      [TEXT.headshotRate, row => headshotRate(row.totals)]];
+      [TEXT.winRate, row => rate(row.totals.win_rate), '', 'win_rate'], [TEXT.kills, row => n(row.totals.kills), '', 'kills'],
+      [TEXT.kd, row => kd(row.totals.kd), '', 'kd'], [TEXT.scoreAvg, row => n(row.totals.score_avg), '', 'score_avg'],
+      [TEXT.headshotRate, row => headshotRate(row.totals), '', 'headshot_rate']];
     const bestColumns = [[TEXT.rank, (row, i) => n(i + 1)], [TEXT.player, row => playerLink(row.player), 'l'],
       [TEXT.score, row => n(row.score), 'sorted'], [TEXT.kills, row => n(row.kills)], [TEXT.deaths, row => n(row.deaths)],
       [TEXT.match, row => link({match: row.match}, `${row.match}`)], [TEXT.ended, row => when(row.ended_at), 'l'],

@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use session::SessionStore;
 use session::v026g::persist::history::{
-    ClanKey, ClanLine, Counters, Gear, ItemTotals, KitCounts, KitLine, MatchHistory, MatchInfo,
+    Average, ClanKey, ClanLine, ClanRanking, Counters, Gear, ItemTotals, KitCounts, KitLine, MatchHistory, MatchInfo,
     MatchRanking, MatchSummary, MatchesPage, Named, Order, Outcome, PlayerLine, PlayerRanking,
     Presence, Totals, TotalsKey, WeaponRanking, WeaponTotals, Winner,
 };
@@ -388,7 +388,7 @@ enum Endpoint {
     },
     AllTime,
     Clans {
-        by: TotalsKey,
+        by: ClanRanking,
         order: Order,
         limit: usize,
     },
@@ -551,6 +551,19 @@ const WEAPON_RANKINGS: [(&str, WeaponRanking); 10] = [
     ("held", WeaponRanking::Held),
 ];
 
+/// What the clans' list sorts by, as `by` names it; the first when it names none.
+const CLAN_RANKINGS: [(&str, ClanRanking); 9] = [
+    ("matches", ClanRanking::Totals(TotalsKey::Matches)),
+    ("level", ClanRanking::Level),
+    ("members", ClanRanking::Members),
+    ("wins", ClanRanking::Totals(TotalsKey::Wins)),
+    ("win_rate", ClanRanking::Average(Average::WinRate)),
+    ("kills", ClanRanking::Totals(TotalsKey::Kills)),
+    ("kd", ClanRanking::Average(Average::Kd)),
+    ("score_avg", ClanRanking::Average(Average::ScoreAvg)),
+    ("headshot_rate", ClanRanking::Average(Average::HeadshotRate)),
+];
+
 /// What a player's matches sort by, as `by` names it.
 const MATCH_RANKINGS: [(&str, MatchRanking); 11] = [
     ("ended", MatchRanking::Ended),
@@ -679,8 +692,14 @@ impl Endpoint {
             "totals" => Self::AllTime,
             "clans" => Self::Clans {
                 by: match query.text("by") {
-                    None => TotalsKey::Matches,
-                    Some(text) => totals_key(text).ok_or(Refusal::BadRequest)?,
+                    None => CLAN_RANKINGS[0].1,
+                    Some(text) => {
+                        CLAN_RANKINGS
+                            .iter()
+                            .find(|(name, _)| *name == text)
+                            .ok_or(Refusal::BadRequest)?
+                            .1
+                    }
                 },
                 order: query.order()?,
                 limit: query.limit(MatchHistory::MAX_ROWS)?,
@@ -980,7 +999,11 @@ fn answer(
                 .iter()
                 .map(clan_line)
                 .collect();
-            json!({ "by": totals_key_name(*by), "order": order_name(*order), "clans": clans })
+            let by = CLAN_RANKINGS
+                .iter()
+                .find(|(_, ranking)| ranking == by)
+                .map(|(name, _)| *name);
+            json!({ "by": by, "order": order_name(*order), "clans": clans })
         }
         Endpoint::Clan(name) => {
             let key = match name {
