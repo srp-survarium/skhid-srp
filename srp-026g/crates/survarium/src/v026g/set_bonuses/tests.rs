@@ -40,6 +40,8 @@ fn the_whole_set_gives_its_bonus_and_one_piece_off_gives_none() {
     let set = sets.whole(worn(&ZUBR)).expect("the whole set");
     assert_eq!(set.key(), "zubr_um4");
     assert_eq!(set.bonus(), [1124, 1113]);
+    let indices: Vec<usize> = set.adds().iter().map(|&(index, _)| index).collect();
+    assert_eq!(indices, [5, 4]);
     let value = |id: u32| Modifications::shared().modification(id).unwrap().modifiers[0].value;
     let carry = skills::modifier_index("max_carried_weight").unwrap();
     let movement = skills::modifier_index("movement_speed").unwrap();
