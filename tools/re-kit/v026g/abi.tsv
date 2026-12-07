@@ -3297,3 +3297,5 @@ va	name	source	ret_cleanup	result
 0x00395af0	vostok::animation::animation_player::capture_state	manual	4	EAX = the out pointer
 0x00395b50	vostok::animation::animation_player::deserialize_state	manual	8	none; the animation player's tree (+E100h) is the clone, in its own buffer (+0 or +7000h, +E104h the one in use)
 0x00011450	vostok::intrusive_ptr<managed_resource>::release	manual	0	none; the holder's resource one reference less (+DCh, lock xadd), destroyed (0xE01B0) at the last; the holder keeps its pointer (a caller clears it)
+0x00205ba0	vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]	manual	0	EAX: process-local variant type id of the lobby player request's user data (lobby_character::setup_profile 0x284C45 -> 0x2850F9, its vtable 0xA09F90)
+0x002850e0	survarium::lobby_player_variant::assign [descriptive]	manual	0	

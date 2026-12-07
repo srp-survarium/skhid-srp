@@ -4,7 +4,8 @@
 //! - Read: the movie's shown kit ([`viewed`]), setup_profile's asked kit ([`setup`]), a frame of
 //!   the character ([`frame`]), a made player ([`ready`]).
 //! - Done: a skin asked for alone ([`Character::cook_skin`], class 55h, from a profile of ours),
-//!   a whole player asked for ([`Character::cook_player`], the game's own setup_profile), a kept
+//!   a whole player asked for ([`Character::cook_player`], the game's own setup_profile, or
+//!   [`Character::cook_player_ahead`], a query of ours beside the character's), a kept
 //!   skin exchanged with the shown player's ([`Character::wear`]), a made player put on a profile
 //!   of its own ([`MadePlayer::own`]) or let go with its query ([`MadePlayer::let_go`]).
 //!
@@ -564,12 +565,13 @@ pub fn frame<'c>(ctx: &'c Context<'_>) -> Option<(Frame, Character<'c>)> {
     unsafe {
         let (menu, character) = own_character(raw::site::lobby_dress_frame::frame(ctx).and_then(|f| f.character()))?;
         sweep(ctx.thread(), character.player());
+        sweep_orphans(ctx.thread());
         let frame = Frame {
             lent: *character.workbench() != 0,
             shows_player: character.player().is_some(),
             making_player: *character.query() != u32::MAX,
         };
-        if frame.making_player || COOKING.get(ctx.thread()).is_some() {
+        if frame.making_player || COOKING.get(ctx.thread()).is_some() || AHEAD_COOK.get(ctx.thread()).is_some() {
             renew_hurry(ctx.thread());
         }
         Some((frame, Character { menu, character, thread: ctx.thread() }))
@@ -923,6 +925,31 @@ impl Character<'_> {
             self.setup_ours(profile.0, target.kit)
         }
     }
+
+    /// Asks for a whole player of `target` to be kept, by a query of ours beside the character's
+    /// (the same request setup_profile makes, 0x284BDF..0x284CB7, from a profile of ours that
+    /// becomes the player's own): the character's query stays free, so a click's player never
+    /// waits for one made ahead. Its end is taken by [`ahead_player_end`]. One at a time.
+    pub fn cook_player_ahead(&self, target: &Target) -> Result<(), NotMade> {
+        let thread = self.thread;
+        if AHEAD_COOK.get(thread).is_some() || AHEAD_ENDED.get(thread).is_some() {
+            return Err(NotMade::NoQuery);
+        }
+        // SAFETY: the menu's account, live on its thread.
+        let profile = unsafe { build(self.menu.account_profile().ok_or(NotMade::NoLobby)?, target) }?;
+        let serial = SERIAL.get(thread).wrapping_add(1).max(1);
+        SERIAL.set(thread, serial);
+        // SAFETY: our profile, alive until the player made of it goes (`ahead_player_shim`, then
+        // the player's own); the own character's menu and words, on the lobby's thread.
+        if unsafe { query_player(self.menu, self.character, profile.0, target.kit, serial) }.is_none() {
+            return Err(NotMade::NoQuery);
+        }
+        let at = super::clock::counter(thread);
+        AHEAD_COOK.set(thread, Some(Cooking { serial, profile: ManuallyDrop::new(profile).0 }));
+        AHEAD_ASKED.set(thread, at);
+        hurry(thread);
+        Ok(())
+    }
 }
 
 /// The player kept at `place` (made ahead, never spawned) is shown, the game's own swap: the
@@ -1030,6 +1057,215 @@ unsafe fn query_skin(profile: raw::PlayerProfile, kit: Kit, serial: u32) -> Opti
         let query = raw::engine_query_resources(q.address() as usize as *const core::ffi::c_void, 1, callback, allocator,
             (&mut user as *mut *mut core::ffi::c_void).cast(), core::ptr::null_mut(), 1);
         (query != u32::MAX).then_some(query)
+    }
+}
+
+/// The class of setup_profile's player request.
+const PLAYER_CLASS: u32 = 0x54;
+
+/// The player request setup_profile makes (0x284BDF..0x284CB7), with `profile` (ours) in place of
+/// the character's next copy and a callback of ours ([`ahead_player_entry`]) in place of
+/// on_player_ready.
+///
+/// # Safety
+/// `menu` and `character` are the lobby menu and its own character, on its thread; `profile`
+/// stays alive and unwritten while the player made of it lives.
+unsafe fn query_player(menu: raw::LobbyMenu, character: raw::LobbyCharacter, profile: raw::PlayerProfile, kit: Kit,
+                       serial: u32) -> Option<u32> {
+    let allocator = super::gun_cook::allocator()?;
+    let mut callback = raw::QueryCallbackStorage::zeroed();
+    let mut variant = raw::PlayerVariantStorage::zeroed();
+    let mut request = raw::ResourceRequestStorage::zeroed();
+    // SAFETY: our rooms, on this stack for the call; the query copies the request, the user data
+    // (by the variant's +28h, as 0x2850E0 makes it) and the callback before it returns; the
+    // character's words read as setup_profile reads them.
+    unsafe {
+        let dictionary = menu.game().and_then(|game| game.dictionary())?;
+        let v = variant.handle();
+        *v.vtable() = raw::image::PLAYER_VARIANT_VTABLE;
+        v.set_profile(Some(profile));
+        v.set_menu(Some(menu));
+        *v.context() = *character.context();
+        v.set_dictionary(Some(dictionary));
+        *v.kit() = kit.0;
+        *v.part_records() = 1;
+        v.set_this(Some(v));
+        *v.type_id() = raw::engine_player_variant_type();
+        let q = request.handle();
+        q.set_path(raw::image::PLAYER_REQUEST as usize as *mut u8);
+        *q.class() = PLAYER_CLASS;
+        let member = ahead_player_entry as unsafe extern "thiscall" fn(u32, u32) as *const core::ffi::c_void;
+        let callback = raw::engine_bind_member_callback(Some(callback.handle()), member, 0, serial, 0);
+        let mut user = v.address() as usize as *mut core::ffi::c_void;
+        let callback = callback.map_or(core::ptr::null_mut(), |c| c.address() as usize as *mut core::ffi::c_void);
+        let query = raw::engine_query_resources(q.address() as usize as *const core::ffi::c_void, 1, callback, allocator,
+            (&mut user as *mut *mut core::ffi::c_void).cast(), core::ptr::null_mut(), 1);
+        (query != u32::MAX).then_some(query)
+    }
+}
+
+/// The player query of ours in the making, and the profile it is made of.
+static AHEAD_COOK: GameCell<Option<Cooking>> = GameCell::new(None);
+/// The counter when it was asked for.
+static AHEAD_ASKED: GameCell<u64> = GameCell::new(0);
+/// How it ended, until the patch's next frame takes it.
+static AHEAD_ENDED: GameCell<Option<PlayerEnd>> = GameCell::new(None);
+/// Players of ours whose query was asked before the lobby let its players go (a match, the
+/// unload): one reference of each ours, let go at the lobby's next frame or its unload, when the
+/// query's result no longer holds one; and the profiles of such queries not ended yet.
+static AHEAD_ORPHANS: GameCell<[Option<Own>; 2]> = GameCell::new([None; 2]);
+static AHEAD_ORPHAN_COOKS: GameCell<[Option<Cooking>; 2]> = GameCell::new([None; 2]);
+
+#[derive(Clone, Copy)]
+enum PlayerEnd {
+    /// Made, `ms` tenths after it was asked for: one reference ours, on its own profile.
+    Made { own: Own, tenths: u32 },
+    Failed,
+}
+
+/// How a player query of ours ended ([`Character::cook_player_ahead`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayerAheadEnd {
+    /// Made, in this many tenths of a ms: [`keep_ahead_player`] takes it.
+    Made(u32),
+    Failed,
+}
+
+/// The member the player query's callback calls (thiscall, as [`skinned_entry`]).
+#[unsafe(naked)]
+unsafe extern "thiscall" fn ahead_player_entry(_object: u32, _result: u32) {
+    core::arch::naked_asm!(
+        "push ebp",
+        "mov ebp, esp",
+        "and esp, -16",
+        "sub esp, 8",
+        "push dword ptr [ebp + 8]",
+        "push ecx",
+        "call {shim}",
+        "leave",
+        "ret 4",
+        shim = sym ahead_player_shim,
+    )
+}
+
+/// A player query of ours ended, run by dispatch_callbacks on the lobby's thread: the player
+/// (one reference taken; the result lets its own go after this) waits for the patch's next
+/// frame. Nothing of the scene is touched; nothing is spawned.
+extern "C" fn ahead_player_shim(serial: u32, result: Option<raw::QueriesResult>) {
+    // SAFETY: only ahead_player_entry calls this, from the boost invoker run by dispatch_callbacks
+    // on the game's thread that queried.
+    let thread = unsafe { Thread::new() };
+    // SAFETY: the result is alive through the callback; its player is the result's, one
+    // reference taken for us here.
+    let player = unsafe {
+        result.filter(|r| *r.count() == 1).and_then(|r| r.player()).inspect(|player| {
+            AtomicU32::from_ptr(player.references()).fetch_add(1, Ordering::AcqRel);
+        })
+    };
+    let mut orphans = AHEAD_ORPHAN_COOKS.get(&thread);
+    if let Some(orphan) = orphans.iter_mut().find(|o| o.is_some_and(|o| o.serial == serial)).and_then(Option::take) {
+        AHEAD_ORPHAN_COOKS.set(&thread, orphans);
+        match player {
+            Some(player) => orphan_player(&thread, Own { player, profile: orphan.profile }),
+            // SAFETY: no player was made of it: the profile is ours alone.
+            None => drop(ProfileCopy(orphan.profile)),
+        }
+        return;
+    }
+    let Some(cooking) = AHEAD_COOK.get(&thread).filter(|c| c.serial == serial) else { return };
+    AHEAD_COOK.set(&thread, None);
+    let end = match player {
+        Some(player) => {
+            let ticks = super::clock::counter(&thread).wrapping_sub(AHEAD_ASKED.get(&thread));
+            let tenths = super::clock::divide(ticks.saturating_mul(10_000), super::clock::frequency(&thread).max(1));
+            PlayerEnd::Made { own: Own { player, profile: cooking.profile }, tenths: u32::try_from(tenths).unwrap_or(u32::MAX) }
+        }
+        None => {
+            // SAFETY: no player was made of it: the profile is ours alone.
+            drop(ProfileCopy(cooking.profile));
+            PlayerEnd::Failed
+        }
+    };
+    AHEAD_ENDED.set(&thread, Some(end));
+}
+
+/// A made player of ours nobody will show: let go when the query's result no longer holds it.
+fn orphan_player(thread: &Thread, own: Own) {
+    let mut orphans = AHEAD_ORPHANS.get(thread);
+    match orphans.iter_mut().find(|room| room.is_none()) {
+        Some(room) => *room = Some(own),
+        None => {
+            // no room: our reference goes now, its profile is left to it (never freed)
+            // SAFETY: our reference, let go once.
+            unsafe { release_player(own.player) };
+            super::log::line(&[super::log::Piece::Text("lobby dress: a player's profile left to it (never freed)")]);
+        }
+    }
+    AHEAD_ORPHANS.set(thread, orphans);
+}
+
+/// The orphaned players of ours go, each when our reference is its last (the query's result
+/// gone), then its profile.
+fn sweep_orphans(thread: &Thread) {
+    let mut orphans = AHEAD_ORPHANS.get(thread);
+    for room in orphans.iter_mut() {
+        let Some(own) = *room else { continue };
+        // SAFETY: our reference keeps the player alive; when it is the only one nothing else can
+        // take another (the player was never spawned), so it goes now, and its profile after it.
+        unsafe {
+            if AtomicU32::from_ptr(own.player.references()).load(Ordering::Acquire) == 1 {
+                let_player_go(own);
+                *room = None;
+            }
+        }
+    }
+    AHEAD_ORPHANS.set(thread, orphans);
+}
+
+/// The last player query of ours' end, when it ended since the last call. A made player stays
+/// with the runtime until [`keep_ahead_player`] takes it.
+pub fn ahead_player_end(thread: &Thread) -> Option<PlayerAheadEnd> {
+    match AHEAD_ENDED.get(thread)? {
+        PlayerEnd::Made { tenths, .. } => Some(PlayerAheadEnd::Made(tenths)),
+        PlayerEnd::Failed => {
+            AHEAD_ENDED.set(thread, None);
+            Some(PlayerAheadEnd::Failed)
+        }
+    }
+}
+
+/// The made player of ours is kept at `place` (what was there is let go), never spawned, to be
+/// shown by [`Character::show_kept`]; without a place it is let go.
+pub fn keep_ahead_player(thread: &Thread, place: Option<usize>) {
+    let Some(PlayerEnd::Made { own, .. }) = AHEAD_ENDED.get(thread) else { return };
+    AHEAD_ENDED.set(thread, None);
+    let mut kept = AHEAD.get(thread);
+    let old = match place.and_then(|place| kept.get_mut(place)) {
+        Some(room) => room.replace(own),
+        None => Some(own),
+    };
+    AHEAD.set(thread, kept);
+    if let Some(old) = old {
+        // SAFETY: a player of ours, never spawned; the query's result that made it is gone (its
+        // callback ran before this frame), so our reference is its last.
+        unsafe { let_player_go(old) };
+    }
+}
+
+/// The player query of ours and a made player not taken are let go (the lobby lets its players
+/// go): the query, left to end alone, leaves its player to [`sweep_orphans`].
+fn forget_ahead_player(thread: &Thread) {
+    keep_ahead_player(thread, None);
+    AHEAD_ENDED.set(thread, None);
+    if let Some(cooking) = AHEAD_COOK.get(thread) {
+        AHEAD_COOK.set(thread, None);
+        let mut orphans = AHEAD_ORPHAN_COOKS.get(thread);
+        match orphans.iter_mut().find(|room| room.is_none()) {
+            Some(room) => *room = Some(cooking),
+            // no room: its profile is never freed (its cook and its player may still read it)
+            None => super::log::line(&[super::log::Piece::Text("lobby dress: a player's profile left (never freed)")]),
+        }
+        AHEAD_ORPHAN_COOKS.set(thread, orphans);
     }
 }
 
@@ -1430,6 +1666,7 @@ fn forget(thread: &Thread) {
         unsafe { let_go(skin) };
     }
     forget_players(thread);
+    forget_ahead_player(thread);
     if let Some(cooking) = COOKING.get(thread) {
         COOKING.set(thread, None);
         let mut orphans = ORPHANS.get(thread);
@@ -1458,6 +1695,7 @@ pub fn hidden(ctx: &Context<'_>) -> bool {
         return false;
     }
     forget(ctx.thread());
+    sweep_orphans(ctx.thread());
     true
 }
 
@@ -1474,6 +1712,7 @@ pub fn unload(ctx: &Context<'_>) -> bool {
         sweep(thread, None);
     }
     forget(thread);
+    sweep_orphans(thread);
     true
 }
 
