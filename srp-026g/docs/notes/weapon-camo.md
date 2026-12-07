@@ -165,11 +165,13 @@ plain gun only by its paint is the plain gun, and its look is that gun's own cam
 - **Their stats.** The plain gun's: the Vepr-12 Molot's weight 3.5 and spread 0.8 (plain 3.2, 1.0)
   and the Saiga-12S's weight 3.8 (plain 3.6) go.
 - **The shop.** The copies are sold no more. The SR-3M and the NeoStead 2000, sold only as their
-  copies, are sold in their place, by seller 0 at no rank, at the copies' price (250,000 and 50,000;
-  were 120,000 and 2,500, not sold).
+  copies, are sold in their place, by seller 0 at no rank, at their own price (120,000 and 2,500;
+  not sold before). Nothing makes up for a copy's higher selling price (the owner: "we just sell plain
+  guns and that's it").
 - **The looks.** 15 camouflages (3346-3360, `camo_own_<copy>`), made as the paints above: the body is
   the copy's own (a gun of the table already, so no new mesh), the record keyed by the camouflage
-  (weapon-modules@24). They drop and cost as the others. Five bodies have parts of their own, not the
+  (weapon-modules@24). They drop and cost as any other camouflage of their kind (drp_camo, weight 160, once while
+  unowned, 1 silver, no shop). Five bodies have parts of their own, not the
   plain gun's (AK-12M1 and AKS-74U Corsair: a camouflaged magazine, the AKS-74U's handguard too;
   AKM "Avenger": a magazine and a pistol grip; Vepr Wanderer: a handguard and a pistol grip; VSK-94
   Guardian: its suppressor): those the paints of `held.tsv` were held for, shipped here because
