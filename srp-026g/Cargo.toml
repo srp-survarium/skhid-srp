@@ -19,6 +19,7 @@ members = [
   "crates/recoil",
   "crates/technical-skills",
   "crates/quick-order",
+  "crates/srp-modifier-kinds",
   "crates/ragdoll",
   "crates/voice-abi",
   "client-voice",

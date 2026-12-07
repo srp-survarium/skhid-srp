@@ -9,9 +9,12 @@
 //! backpack's and the pants'); no two pieces of a set dress one slot, and a set dresses two or
 //! more. A copy or another form of a piece (the dictionary's `srp_like`, `srp_form`) counts as the
 //! piece. A set may carry a bonus: modifications of [`super::modifications`] (their texts, icons
-//! and values are the items' own), each a plain add to one of the 68 player modifiers, which a kit
-//! that wears every piece carries beside its skills' ([`super::skills`]): the lobby, a match, a
-//! late join and a replay read that block, so nothing else of the game knows of sets.
+//! and values are the items' own), each a plain add to one of the 68 player modifiers or to one of
+//! srp's own ([`SrpModifier`]). A kit that wears every piece ([`ArmourSets::whole`], the one rule
+//! of it) carries the bonus in its block beside its skills' ([`super::skills`]): a line of the 68
+//! added to its modifier, srp's own packed into modifier [`SET_MODIFIER`] ([`SetLines`]), where
+//! exe patch 229 adds them to what the worn items carry. The lobby, a match, a late join and a
+//! replay read that block, so nothing else of the game knows of sets.
 //!
 //! The table is read in two steps: [`SetsTable`] is what it says (names), [`ArmourSets`] is that
 //! held to the data ([`ArmourSets::resolve`]), which refuses what cannot be a set, naming the row.
@@ -28,6 +31,7 @@ use super::game_data::{self, GameDataError, GameFiles};
 use super::item_params::{self, ItemParams};
 use super::localization::{Language, Localization};
 use super::modifications::{self, MODIFIER_ADD, Modifications};
+use srp_modifier_kinds::{SET_MODIFIER, SetLine, SetLines, SrpModifier};
 use super::skills::{self, MODIFIERS, slot_modifier};
 
 /// Its path in the game's files.
@@ -167,15 +171,35 @@ pub struct Piece {
 pub struct BonusLine {
     /// Its id in [`super::modifications`].
     pub modification: u32,
-    /// The player modifier's index ([`skills::MODIFIER_NAMES`]).
-    pub modifier: usize,
+    pub target: Target,
     pub value: f32,
+}
+
+/// The modifier a bonus line adds to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// One of the game's 68, by its index ([`skills::MODIFIER_NAMES`]).
+    Player(usize),
+    /// One of srp's own, which the kit's block carries packed in [`SET_MODIFIER`].
+    Srp(SrpModifier),
+}
+
+impl Target {
+    /// The kit block's modifier that holds the line: its own, or [`SET_MODIFIER`] for srp's.
+    pub fn block_index(self) -> usize {
+        match self {
+            Target::Player(index) => index,
+            Target::Srp(_) => SET_MODIFIER,
+        }
+    }
 }
 
 /// What a whole set gives a kit: a line or more, in the table's order.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bonus {
     lines: Vec<BonusLine>,
+    /// Its lines of srp's own modifiers, as the kit's block carries them.
+    srp: SetLines,
 }
 
 impl Bonus {
@@ -188,11 +212,31 @@ impl Bonus {
         self.lines.iter().map(|line| line.modification).collect()
     }
 
-    /// `modifiers` with the bonus: each of its values added, as a skill's is.
+    /// Its lines of srp's own modifiers.
+    pub fn srp(&self) -> SetLines {
+        self.srp
+    }
+
+    /// `modifiers` with the bonus: each value of the 68 added, as a skill's is, and
+    /// [`SET_MODIFIER`] its srp lines, written whole (nothing else writes it: no skill, no config).
     pub fn add_to(&self, modifiers: &mut [f32; MODIFIERS]) {
         for line in &self.lines {
-            modifiers[line.modifier] += line.value;
+            if let Target::Player(index) = line.target {
+                modifiers[index] += line.value;
+            }
         }
+        modifiers[SET_MODIFIER] = self.srp.modifier();
+    }
+
+    /// `modifiers` without the bonus, [`Self::add_to`] undone: each value of the 68 taken out and
+    /// [`SET_MODIFIER`] 0 (a kit a mode deals other items: `loadouts::match_kit_skills`).
+    pub fn take_from(&self, modifiers: &mut [f32; MODIFIERS]) {
+        for line in &self.lines {
+            if let Target::Player(index) = line.target {
+                modifiers[index] -= line.value;
+            }
+        }
+        modifiers[SET_MODIFIER] = 0.0;
     }
 }
 
@@ -340,11 +384,27 @@ impl ArmourSets {
                     dressed.keys().collect::<Vec<_>>()
                 ));
             }
-            let bonus = row.bonus.as_ref().map(|ids| Bonus {
-                lines: ids
+            let bonus = row.bonus.as_ref().map(|ids| {
+                let lines: Vec<BonusLine> = ids
                     .iter()
                     .filter_map(|&id| bonus_line(key, id, ids, modifications, &mut wrong))
-                    .collect(),
+                    .collect();
+                let srp: Vec<SetLine> = lines
+                    .iter()
+                    .filter_map(|line| match line.target {
+                        Target::Srp(kind) => SetLine::new(kind, line.value),
+                        Target::Player(_) => None,
+                    })
+                    .collect();
+                let srp = SetLines::of(&srp).unwrap_or_else(|| {
+                    wrong.push(format!(
+                        "`{key}`: {} lines of srp's own modifiers: a kit's block carries {} at most",
+                        srp.len(),
+                        SetLines::MOST
+                    ));
+                    SetLines::Empty
+                });
+                Bonus { lines, srp }
             });
             sets.push(ArmourSet {
                 key: key.clone(),
@@ -451,7 +511,10 @@ impl ArmourSets {
     }
 
     /// `modifiers` with the bonus of the set `worn` wears whole ([`Self::whole`]), if it has one.
+    /// [`SET_MODIFIER`] is always that set's srp lines, 0 for none: whatever `modifiers` held there
+    /// (a block made for other items) never outlives the items worn.
     pub fn add_bonus(&self, worn: impl IntoIterator<Item = u16>, modifiers: &mut [f32; MODIFIERS]) {
+        modifiers[SET_MODIFIER] = 0.0;
         if let Some(bonus) = self.whole(worn).and_then(ArmourSet::bonus) {
             bonus.add_to(modifiers);
         }
@@ -475,11 +538,10 @@ fn bonus_line(
         wrong.push(format!("`{key}`: modification {id} twice"));
     }
     let line = match modification.modifiers.as_slice() {
-        [modifier] if modifier.kind == MODIFIER_ADD => player_modifier(&modifier.path)
-            .filter(|index| !REFUSED.contains(index))
-            .map(|index| BonusLine {
+        [modifier] if modifier.kind == MODIFIER_ADD => target(&modifier.path, modifier.value)
+            .map(|target| BonusLine {
                 modification: id,
-                modifier: index,
+                target,
                 value: modifier.value,
             }),
         _ => None,
@@ -492,7 +554,8 @@ fn bonus_line(
             .collect();
         wrong.push(format!(
             "`{key}`: modification {id} changes {}: a bonus is a plain add to one of the game's \
-             player modifiers, and none that opens a slot or holds a tree's ranks",
+             player modifiers, none that opens a slot or holds a tree's ranks, or to one of srp's \
+             own by a whole number of half percents from -64 % to +63.5 %",
             changes.join(", ")
         ));
     }
@@ -512,10 +575,18 @@ fn plain<'a>(dictionary: &'a Dictionary, item: &'a Item) -> &'a Item {
         .unwrap_or(item)
 }
 
-/// The player modifier a modification's `path` is the key of (`parameters/<name>_modifier`, one
-/// of [`skills::MODIFIER_NAMES`]): an item's value there is what a kit's block holds.
-fn player_modifier(path: &str) -> Option<usize> {
-    skills::modifier_index(path.strip_prefix("parameters/")?)
+/// The modifier a modification's `path` adds `value` to, if a set's bonus may: a player modifier
+/// (`parameters/<name>_modifier`, one of [`skills::MODIFIER_NAMES`]: an item's value there is what
+/// a kit's block holds) but those [`REFUSED`] and [`SET_MODIFIER`], or one of srp's own
+/// (`parameters/srp_<name>_modifier`) by a value [`SetLines`] carries.
+fn target(path: &str, value: f32) -> Option<Target> {
+    let key = path.strip_prefix("parameters/")?;
+    if let Some(kind) = SrpModifier::from_key(key) {
+        return SetLine::new(kind, value).map(|_| Target::Srp(kind));
+    }
+    skills::modifier_index(key)
+        .filter(|index| !REFUSED.contains(index) && *index != SET_MODIFIER)
+        .map(Target::Player)
 }
 
 /// The error for a table the data refuses.
@@ -535,7 +606,8 @@ pub(super) fn refused(wrong: Vec<String>) -> GameDataError {
 /// - `SetBonusLines.tsv`: a row a line of a set's bonus, in the table's order: its modification,
 ///   the line the cards print for one (its icon, property and value, as `RollRows` has them) and
 ///   what it adds to the kit's block (the player modifier's index, the value), which the lobby
-///   takes out of the kit's own floats to name the set's bonus as their source.
+///   takes out of the kit's own floats to name the set's bonus as their source. A line of srp's
+///   own modifiers has [`SET_MODIFIER`]'s index, which no total of the lobby shows.
 pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
     files: &F,
 ) -> Result<[(&'static str, String); 3], GameDataError> {
@@ -571,7 +643,7 @@ pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
                 shown.icon,
                 shown.property,
                 shown.value,
-                line.modifier,
+                line.target.block_index(),
                 line.value
             ));
         }

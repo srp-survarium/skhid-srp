@@ -32,7 +32,14 @@ The sets with a bonus:
 | Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
 | Pilgrim | helmet, vest, container, pants, gloves, boots | energy costs -8 % (1163), artifact recharge time -20 % (1310) |
-| Heavy armour | helmet, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`) |
+| Heavy armour | helmet, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
+| Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
+
+Heavy armour's blast damage and the Nomad's quiet steps are srp's own modifiers (the owner,
+2026-12-07): the Black Market heavy armoured pieces (`eq046_*_10`) take explosions better, the
+scavengers' `scav_*_10` are a bit quieter. The values are rows the rolls have (vests' and backpacks'
+blast protection 1402-1404, boots' quiet steps 1412-1414); a set's line adds to a roll of the same
+kind.
 
 - **Whole set only**, no tiers: a tier at "all but one" would let a kit skip exactly the weak piece.
 - **The pieces** are the set's in the table, the ones "Equip whole set" puts on, of one item
@@ -42,11 +49,14 @@ The sets with a bonus:
   backpack's and the pants', so its set is four pieces.
 - **A bonus is modifications**, the rows items roll or come with (`modifications.tsv`): their text,
   icon and value are the game's own. Each must be a plain add to one of the game's 68 player
-  modifiers. Refused: a modifier that opens a slot, a pocket or an ammo bag (a kit that takes a
-  piece off would drop what they hold), one that holds a skill tree's packed ranks (40, 43, 45, 47),
-  armour (per item, not in the block), and srp's own modifiers (crouch, backpedal, blast, quiet
-  steps: patch 229 reads them from items). Pocket depth is allowed (the owner, 2026-12-07, for the
-  Heavy armour): see "Pocket depth" below.
+  modifiers or to one of srp's own (`srp-modifiers.md`: crouch, backpedal, blast, quiet steps, ...).
+  Refused: a modifier that opens a slot, a pocket or an ammo bag (a kit that takes a piece off
+  would drop what they hold), one that holds a skill tree's packed ranks (40, 43, 45, 47), modifier
+  37 (it carries srp's own, below), armour (per item, not in the block), and of srp's own more than
+  two lines or a value that is no whole number of half percents from -64 % to +63.5 % (the
+  Force Protein's knockback 15, the Artifact-master's mark 1, the Pilgrim container's restoration
+  0.0008). Pocket depth is allowed (the owner, 2026-12-07, for the Heavy armour): see "Pocket
+  depth" below.
 - **Size**: a set gets back at most what its bare gloves and boots lack: two lines, each no
   stronger than one roll, of another kind than the rival piece's built-in bonus.
 - srp refuses a table that breaks a rule, naming the row (`ArmourSets::resolve`, run by
@@ -57,8 +67,21 @@ The sets with a bonus:
 Each kit carries a block of 68 player modifiers, sent with the account and in a match's static
 info (`static_info.md` §3.1); the game adds each to that modifier's list, where the worn items'
 nodes are too (`stamina_and_modifiers.md`). `Account::kit_modifiers` sums the kit's skills into it
-and, for a kit that wears a whole set, the set's values. No exe change: the lobby's weight, speed
-and regeneration boxes, a match, a late join and a resync read the block.
+and, for a kit that wears a whole set (`ArmourSets::whole`, the one place that decides it), the
+set's values: `Bonus::add_to`. The lobby's weight, speed and regeneration boxes, a match, a late
+join and a resync read the block.
+
+srp's own modifiers have no place among the 68 (patch 229 sums them from the worn items' configs),
+so a set's lines of them ride in the block's modifier 37 (`use_artefact`: no exe code reads it, no
+config or skill sets it): `srp-modifier-kinds` `SetLines` packs at most two lines into one exact
+integer below 2^24, a line 12 bits (its kind's place in `SrpModifier::ALL` + 1, then its value in
+half percents as a signed byte), the first lowest; 0 is no set. Patch 229's one getter
+(`vostok::srp_modifiers::of`, every reader of srp's modifiers: patch 228's crouch and backpedal
+speeds, the blast's cut, patch 259's steps, the grenade and crate times, patch 109's wear and
+restoration, the ragdoll's knockback) adds the current kit's lines to what its linked items carry
+(`srp_modifiers::with_set`). So the exe never decides a set itself and holds no table: it reads
+what srp decided, from the static info, as it reads the set's lines of the 68. The match server's
+bots read the same float for their quiet steps and speeds (`game/driven.rs`).
 
 - The bonus is the kit's, not an item's: it takes none of an item's three rolls or its built-in
   bonuses, cannot be rerolled, and **adds to a roll or a built-in bonus of the same kind** as a
@@ -89,7 +112,8 @@ and regeneration boxes, a match, a late join and a resync read the block.
   out before the deal; until 2026-12-07 a dealt kit kept the lobby set's bonus).
 - **Replays**: a recording holds the static info its match was played with (`replay_watch.md`,
   chunk 1), kit blocks included, so an older recording plays with the blocks of its day. A change
-  of the table is no simulation change (`simulation_changes.tsv` has no row for it).
+  of the table is no simulation change (`simulation_changes.tsv` has no row for it). Patch 229's
+  read of modifier 37 was one (its `next` row, with Heavy armour's and the Nomad's lines).
 
 ## Checked before the first table (2026-12-07)
 
