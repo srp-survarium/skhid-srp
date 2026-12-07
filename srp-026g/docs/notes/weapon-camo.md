@@ -150,8 +150,8 @@ generic ones are shown)".
   `weapons/remodel_069/<paint>/<surface>`. So the magazines are the plain bakelite one in the
   camouflage, the Legend's slide the plain one in the lightweight slide's dark finish (its ports
   painted), the TOZ's stock the plain one in the stitched leather (its tape too). The table records are the same (checked
-  record by record); weapon-modules@26 changes only those bodies' files (@24 is another branch's,
-  @25 a build of this one with the TOZ's leather kept as a decoration, never released). The AK-74N "'82"'s body is
+  record by record); weapon-modules@27 (over @24) changes only those bodies' files (@25 and @26
+  were builds of it over @23, never released). The AK-74N "'82"'s body is
   the retired premium AK-74N's too, which no account draws (an owned copy becomes the plain item),
   so its `plain` is laid on the sidecar's gun (paints-069d.json's `plain`, make_pack.sh).
 - **The bone fix.** Up to weapon-modules@21 every Vityaz body, the plain one too, hung its magazine
