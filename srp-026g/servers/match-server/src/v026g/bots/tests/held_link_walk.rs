@@ -40,6 +40,8 @@ impl Walked {
 /// `Bots::poll` does; it has arrived within `arrive_m` of the goal, flat.
 pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, until: u32, arrive_m: f32) -> Walked {
     let teams = [0u8, 1];
+    // The commander's cadence and its dead links' tuning: the walk's own tuning, both teams'.
+    let commander_tuning = tuning.clone();
     let mut bots = Bots::new(
         0x4e1d,
         survarium::v026g::maps::RuleMode::TeamDeathmatch,
@@ -56,7 +58,7 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
     game.bodies[0].feet = start;
     bots.entered(0, true, 0);
     let (mut clock, mut next_world, mut next_trace, mut next_commander) = (0, 1_000, 0, 0);
-    let commander_ms = bots.match_wide_tuning().think.commander_ms;
+    let commander_ms = commander_tuning.think.commander_ms;
     let mut walked = Walked { reached: None, notes: Vec::new(), feet: start, trace: Vec::new() };
     while clock < until {
         clock += 25;
@@ -78,10 +80,9 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
         // The commander's dead links at its cadence (`commander::dead_links_poll`), without its plays: the bot walks its intent.
         if clock >= next_commander {
             next_commander += commander_ms;
-            let tuning = bots.match_wide_tuning().clone();
             let (level, mode) = (bots.level, bots.mode);
             let grid = &world.grid;
-            super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut bots.bots, 0, grid, &tuning, level, mode, clock, &[], &mut notes);
+            super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut bots.bots, 0, grid, &commander_tuning, level, mode, clock, &[], &mut notes);
         }
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
