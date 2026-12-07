@@ -157,6 +157,27 @@ fn a_later_archive_wins_and_what_no_path_leads_to_is_left_out() {
     assert_eq!(one, compact(vec![db, first, second]).unwrap());
 }
 
+/// The bytes this writer gives are a base's: a player's updater must make
+/// the file a release recorded, of the same archives, for as long as
+/// folders on those archives exist. A change that moves this checksum
+/// makes every such folder download its base instead (17 GB): it goes
+/// only with a new base (`release/build-base`), never alone.
+#[test]
+fn the_bytes_written_are_pinned() {
+    let db = archive(
+        &[("gameplay/a.options", b"stock a"), ("models/gun/mesh", &[7; 5000]), ("startup.cfg", b"")],
+        &["projects/empty"],
+    );
+    let first = archive(&[("gameplay/a.options", b"first a"), ("models/gun_camo/mesh", &[7; 5000])], &[]);
+    let second = archive(&[("gameplay/a.options", b"second a"), ("textures/new.dds", b"added")], &[]);
+    let one = compact(vec![db, first, second]).unwrap();
+    let hex = crate::sha256::to_hex(&crate::sha256::digest(&one));
+    assert_eq!(
+        (one.len(), core::str::from_utf8(&hex).unwrap()),
+        (9109, "65e3a5197109b086064e962ef6b0fe58faf69c9ca4a7a7b68bbcba2d6c6458ed")
+    );
+}
+
 #[test]
 fn equal_files_are_stored_once_and_bytes_are_in_the_order_read() {
     let db = archive(&[("z/late", b"shared bytes"), ("a/early", b"only here")], &[]);

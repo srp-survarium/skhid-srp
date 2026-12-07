@@ -892,8 +892,9 @@ read_base_list() {
         check_row "$BASE_LIST:$n" "$sha" "$size" "$url"
         [[ " $url " == *" $PATCHES_URL/$name "* ]] || die "$BASE_LIST:$n: no URL is $PATCHES_URL/$name (the list of another patches server?)"
         if [[ -z $BASE_ROW ]]; then
-            [[ $name =~ ^resources\.db\.base_([1-9][0-9]{0,2})$ ]] && is_revision "${BASH_REMATCH[1]}" ||
+            if ! [[ $name =~ ^resources\.db\.base_([1-9][0-9]{0,2})$ ]] || ! is_revision "${BASH_REMATCH[1]}"; then
                 die "$BASE_LIST:$n: the first row is the base: resources.db.base_<n>, n the last revision it holds"
+            fi
             BASE_REV=${BASH_REMATCH[1]} BASE_ROW="$name $sha $size $url"
         else
             number=$(patch_number "$name") || die "$BASE_LIST:$n: $name is not resources.db.patch_<n>"
@@ -904,7 +905,9 @@ read_base_list() {
         fi
     done <"$BASE_LIST"
     [[ -n $BASE_ROW ]] || die "$BASE_LIST: no row (no base: no such file)"
-    [[ -n $BASE_DB ]] && ((${#rows[@]})) || die "$BASE_LIST: a base names the db and the patches it is made of"
+    if [[ -z $BASE_DB ]] || ((${#rows[@]} == 0)); then
+        die "$BASE_LIST: a base names the db and the patches it is made of"
+    fi
     BASE_FROM=$(printf '%s\n' "${rows[@]}")
 }
 
