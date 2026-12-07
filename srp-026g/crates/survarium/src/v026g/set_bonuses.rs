@@ -139,7 +139,8 @@ pub struct BonusSet {
     name_key: String,
     pieces: Vec<Piece>,
     bonus: Vec<u32>,
-    /// What the bonus adds to a kit's modifiers, `(index, value)`.
+    /// What each modification of `bonus` adds to a kit's modifiers, `(index, value)`, in its
+    /// order: a bonus changes one player modifier.
     modifiers: Vec<(usize, f32)>,
 }
 
@@ -163,6 +164,12 @@ impl BonusSet {
     /// Its bonus: modifications, in the table's order.
     pub fn bonus(&self) -> &[u32] {
         &self.bonus
+    }
+
+    /// What each modification of [`Self::bonus`] adds to a kit's modifiers, in its order: the
+    /// player modifier's index ([`skills::MODIFIER_NAMES`]) and the value.
+    pub fn adds(&self) -> &[(usize, f32)] {
+        &self.modifiers
     }
 
     /// `modifiers` with the bonus: each of its values added, as a skill's is.
@@ -274,16 +281,25 @@ impl SetBonuses {
                 if row.bonus.iter().filter(|&&other| other == id).count() > 1 {
                     wrong.push(format!("`{key}`: modification {id} twice"));
                 }
-                for modifier in &modification.modifiers {
-                    match player_modifier(&modifier.path) {
-                        Some(index) if modifier.kind == MODIFIER_ADD && !REFUSED.contains(&index) => {
-                            modifiers.push((index, modifier.value));
-                        }
-                        _ => wrong.push(format!(
-                            "`{key}`: modification {id} changes `{}` (type {}): a bonus is a plain add to one of \
-                             the game's player modifiers, and none that opens a slot or holds a tree's ranks",
-                            modifier.path, modifier.kind
-                        )),
+                let added = match modification.modifiers.as_slice() {
+                    [modifier] if modifier.kind == MODIFIER_ADD => {
+                        player_modifier(&modifier.path).filter(|index| !REFUSED.contains(index))
+                    }
+                    _ => None,
+                };
+                match added {
+                    Some(index) => modifiers.push((index, modification.modifiers[0].value)),
+                    None => {
+                        let changes: Vec<String> = modification
+                            .modifiers
+                            .iter()
+                            .map(|modifier| format!("`{}` (type {})", modifier.path, modifier.kind))
+                            .collect();
+                        wrong.push(format!(
+                            "`{key}`: modification {id} changes {}: a bonus is a plain add to one of the game's \
+                             player modifiers, and none that opens a slot or holds a tree's ranks",
+                            changes.join(", ")
+                        ));
                     }
                 }
             }
