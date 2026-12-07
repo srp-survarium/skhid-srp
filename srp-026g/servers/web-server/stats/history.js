@@ -286,38 +286,68 @@
     load();
     return box;
   }
-  // A player's kits (player/kits): what the game's "Information about the player" window
-  // shows of anyone, a kit at a time (its buttons, «name» and level, as the game's tabs). An
-  // item: its picture and name (a name its owner gave it over the game's), level, modules and
-  // bonuses in the lobby card's colours (gold the best, green, red a loss); ammunition and
-  // pocket items with their counts.
-  function kitList(id) {
-    const box = el('div', {className: 'stats-kits'});
+  // A kit's numbers (kit.totals): the lobby's boxes under its paper doll, each its word and its
+  // value as the game prints them, green or red as the game colours it, and on hover what it says
+  // more (the regeneration's delay and limit).
+  function kitTotals(totals) {
+    return el('dl', {className: 'kit-totals'}, totals.map(row =>
+      el('div', {className: row.tone ? `tone-${row.tone}` : '', title: row.detail ?? ''}, el('dt', {}, row.label), el('dd', {}, row.value))));
+  }
+  // One kit of player/kits as the lobby's kit panel lays it out: its numbers (kitTotals); its
+  // armour as the paper doll (the helmet with the mask beside it; the backpack, the body armour
+  // and the gloves; the trousers; the boots), each slot its picture, name and level, its modules
+  // and bonuses on hover or a tap; its weapons beside it, cards with their modules, bonuses and
+  // ammunition; its pockets and further ammunition as slot cells with their counts. Bonuses in the
+  // lobby card's colours (gold the best, green, red a loss); an item's name its owner gave it over
+  // the game's. Null for a kit that holds nothing.
+  function kitView(kit) {
     const glyph = url => url ? el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${url}')`}) : null;
     const picture = (item, size) => item.icon
       ? el('img', {className: `kit-picture kit-picture-${size}`, src: item.icon, alt: '', loading: 'lazy'})
       : el('span', {className: `kit-picture kit-picture-${size}`});
+    const title = item => item.custom_name ?? name(item.name);
     const named = item => {
       const href = item.wiki ? wiki(item.wiki, item.wiki === 'weapons' ? 'wpn_' : '')(item) : null;
-      const title = item.custom_name ?? name(item.name);
-      return [el('strong', {}, href ? el('a', {href}, title) : title),
+      return [el('strong', {}, href ? el('a', {href}, title(item)) : title(item)),
         item.custom_name ? el('small', {className: 'stats-under'}, name(item.name)) : null];
     };
-    const counted = row => el('li', {}, picture(row.item, 'small'),
-      el('span', {className: 'kit-count-name'}, row.item.custom_name ?? name(row.item.name)), el('b', {}, `×${n(row.count)}`));
+    const level = item => item.level === null ? null : el('span', {className: 'stats-under'}, `${TEXT.level} ${n(item.level)}`);
     const bonuses = item => item.bonuses.length ? el('ul', {className: 'kit-bonuses'}, item.bonuses.map(bonus =>
       el('li', {className: `tone-${bonus.tone}`}, glyph(bonus.icon), el('span', {}, bonus.name), el('b', {}, bonus.value)))) : null;
     const modules = item => item.modules.length ? el('ul', {className: 'kit-modules'}, item.modules.map(module =>
       el('li', {}, module.icon ? el('img', {src: module.icon, alt: '', loading: 'lazy'}) : el('span', {className: 'kit-module-none'}),
         el('span', {}, el('span', {className: 'stats-under'}, module.label), module.name)))) : null;
-    const card = (item, label, more, count = null) => el('article', {className: 'kit-item'},
-      el('div', {className: 'kit-item-head'}, picture(item, 'big'), el('div', {className: 'kit-item-name'},
-        label ? el('span', {className: 'stats-under'}, label) : null, ...named(item),
-        count === null ? null : el('b', {}, `×${n(count)}`),
-        item.level === null ? null : el('span', {className: 'stats-under'}, `${TEXT.level} ${n(item.level)}`))),
-      modules(item), bonuses(item), more);
-    const section = (title, children, className = 'kit-items') => children.length
-      ? [el('h3', {className: 'kit-heading'}, title), el('div', {className}, children)] : [];
+    // A slot of the doll or a pocket: what the item has besides its name opens under it on hover or a tap.
+    const slot = (item, label, count, place) => {
+      const more = [modules(item), bonuses(item)].filter(Boolean);
+      return el('article', {className: `kit-slot${place ? ` kit-at-${place}` : ''}`, tabIndex: more.length ? 0 : -1},
+        label ? el('span', {className: 'kit-slot-label stats-under'}, label) : null,
+        el('div', {className: 'kit-slot-picture'}, picture(item, 'slot'), count === null ? null : el('b', {className: 'kit-slot-count'}, `×${n(count)}`)),
+        el('div', {className: 'kit-item-name'}, ...named(item), level(item)),
+        more.length ? el('div', {className: 'kit-pop'}, ...more) : null);
+    };
+    const ammo = rows => rows.length ? el('ul', {className: 'kit-ammo'}, rows.map(row =>
+      el('li', {title: title(row.item)}, picture(row.item, 'small'), el('b', {}, `×${n(row.count)}`), el('span', {}, title(row.item))))) : null;
+    const weapon = row => el('article', {className: 'kit-item'},
+      el('div', {className: 'kit-item-head'}, picture(row.item, 'big'), el('div', {className: 'kit-item-name'}, ...named(row.item), level(row.item))),
+      modules(row.item), bonuses(row.item), ammo(row.ammo));
+    const section = (title, ...children) => el('section', {}, el('h3', {className: 'kit-heading'}, title), ...children);
+    const places = ['head', 'mask', 'back', 'body', 'arms', 'legs', 'feet'];
+    const doll = kit.armour.length ? section(TEXT.armour, el('div', {className: 'kit-doll'}, places.map(place => {
+      const piece = kit.armour.find(row => row.place === place);
+      return piece ? slot(piece.item, piece.label, null, place) : el('div', {className: `kit-slot kit-slot-empty kit-at-${place}`});
+    }))) : null;
+    const weapons = kit.weapons.length ? section(TEXT.weapons, el('div', {className: 'kit-weapons'}, kit.weapons.map(weapon))) : null;
+    const pockets = kit.pockets.length ? section(TEXT.pockets, el('div', {className: 'kit-pockets'}, kit.pockets.map(row => slot(row.item, null, row.count, null)))) : null;
+    const more = kit.ammo.length ? section(TEXT.ammo, ammo(kit.ammo)) : null;
+    if (!doll && !weapons && !pockets && !more) return null;
+    return el('div', {className: 'kit-view'}, kitTotals(kit.totals),
+      el('div', {className: 'kit-board'}, doll, weapons), el('div', {className: 'kit-board kit-board-low'}, pockets, more));
+  }
+  // A player's kits (player/kits): what the game's "Information about the player" window
+  // shows of anyone, a kit at a time (its buttons, «name» and level, as the game's tabs; kitView).
+  function kitList(id) {
+    const box = el('div', {className: 'stats-kits'});
     function draw(kits, chosen) {
       const buttons = el('div', {className: 'slot-filter', role: 'group'}, kits.map((kit, index) => {
         const button = el('button', {type: 'button', ariaPressed: String(index === chosen)},
@@ -325,15 +355,7 @@
         button.addEventListener('click', () => draw(kits, index));
         return button;
       }));
-      const kit = kits[chosen];
-      const parts = [
-        ...section(TEXT.weapons, kit.weapons.map(weapon => card(weapon.item, null,
-          weapon.ammo.length ? el('ul', {className: 'kit-counts'}, weapon.ammo.map(counted)) : null))),
-        ...section(TEXT.armour, kit.armour.map(piece => card(piece.item, piece.label))),
-        ...section(TEXT.pockets, kit.pockets.map(row => card(row.item, null, null, row.count))),
-        ...section(TEXT.ammo, [el('ul', {className: 'kit-counts kit-item'}, kit.ammo.map(counted))].filter(() => kit.ammo.length)),
-      ];
-      box.replaceChildren(buttons, ...(parts.length ? parts : [notice(TEXT.emptyKit)]));
+      box.replaceChildren(buttons, kitView(kits[chosen]) ?? notice(TEXT.emptyKit));
     }
     if (id === null) return box;
     api('player/kits', {id}).then(data => {

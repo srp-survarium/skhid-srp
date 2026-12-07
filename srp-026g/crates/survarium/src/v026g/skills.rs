@@ -97,6 +97,17 @@ pub mod slot_modifier {
     pub const DISABLE_SECOND_WEAPON: usize = 64;
 }
 
+/// Metabolism's (311) rank in a kit's `modifiers`: bits 6..8 of [`slot_modifier::MEDICAL_RANKS`]
+/// (`docs/notes/medical-skills.md`); 0 when the slot holds no exact integer below 2^24, as the client reads it.
+pub fn metabolism_rank(modifiers: &[f32; MODIFIERS]) -> u32 {
+    let packed = modifiers[slot_modifier::MEDICAL_RANKS];
+    if packed.is_finite() && (0.0..16_777_216.0).contains(&packed) && packed == packed.trunc() {
+        (packed as u32 >> 6) & 7
+    } else {
+        0
+    }
+}
+
 /// The suffix every modifier's key has in the configs.
 const SUFFIX: &str = "_modifier";
 

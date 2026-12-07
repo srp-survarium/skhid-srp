@@ -31,7 +31,7 @@
 use super::dictionary::Dictionary;
 use super::item_params;
 use super::loadouts::{Loadout, default_modifier};
-use super::match_msgs::static_info::MatchProfile;
+use super::match_msgs::static_info::{MatchItem, MatchProfile};
 use super::modifications::{Modifications, Modifier};
 use super::skills::{MODIFIERS, SkillError, SkillsTree, modifier_index};
 
@@ -736,19 +736,58 @@ impl KitSpeeds {
 /// [A334] [`KitSpeeds`] of a match profile's `kit`: as [`profile_movement_candidates`], by slot. `None` without that kit.
 pub fn profile_kit_speeds(profile: &MatchProfile, kit: usize) -> Option<KitSpeeds> {
     let entry = profile.kits.get(kit)?;
-    // The kit's items alone: the client's own `w` read from live worlds equals it (fx-review A334c: median 0.000, 94-95 % within
-    // 1.5 kg), with no loaded-round term.
-    let (mut weight, mut capacity_added, mut movement) = (0.0, 0.0, 0.0);
+    Some(kit_speeds(&profile.items, &entry.slots, &entry.modifiers))
+}
+
+/// A kit's slots as a profile has them, `(index into items, count)` by slot, each with its item; an index no item has is
+/// skipped.
+fn kit_items<'a>(
+    items: &'a [MatchItem],
+    slots: &'a [Option<(u16, u16)>],
+) -> impl Iterator<Item = (usize, &'a MatchItem, u16)> + 'a {
+    slots.iter().enumerate().filter_map(|(slot, held)| {
+        let (index, count) = (*held)?;
+        Some((slot, items.get(usize::from(index))?, count))
+    })
+}
+
+/// What a kit weighs and what it carries before its wearer is overburdened (the lobby's weight box, `current / maximum`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KitCarry {
+    /// kg, its items' ([`item_weight`]): the kit's items alone, the client's own `w` read from live worlds equals it
+    /// (fx-review A334c: median 0.000, 94-95 % within 1.5 kg), with no loaded-round term.
+    pub weight: f32,
+    /// kg: `max_carried_weight` with the skills' and the items' carry ([`carry_capacity`]'s rule).
+    pub capacity: f32,
+}
+
+/// [`KitCarry`] of a kit: its `slots` into `items` (a match profile's), worn with `modifiers` (its 68).
+pub fn kit_carry(items: &[MatchItem], slots: &[Option<(u16, u16)>], modifiers: &[f32; MODIFIERS]) -> KitCarry {
+    let (mut weight, mut capacity_added) = (0.0, 0.0);
+    for (_, item, count) in kit_items(items, slots) {
+        weight += item_weight(item.dict_id, u32::from(count), &item.modifications);
+        capacity_added += item_added(item.dict_id, &item.modifications, "max_carried_weight_modifier");
+    }
+    KitCarry { weight, capacity: item_params::player().max_carried_weight + modifiers[MAX_CARRIED_WEIGHT] + capacity_added }
+}
+
+/// `S_i` of a kit, the client's sum of modifier `index` (`apply_modifier` 0x2D5AE0): the kit's float plus what every item's
+/// modifications add to its parameter (`<name>_modifier`, [`item_added`]). A weapon's movement term is not one: it counts
+/// only in hands ([`kit_speeds`]).
+pub fn kit_modifier(items: &[MatchItem], slots: &[Option<(u16, u16)>], modifiers: &[f32; MODIFIERS], index: usize) -> f32 {
+    let parameter = format!("{}_modifier", super::skills::MODIFIER_NAMES[index]);
+    modifiers[index]
+        + kit_items(items, slots)
+            .map(|(_, item, _)| item_added(item.dict_id, &item.modifications, &parameter))
+            .sum::<f32>()
+}
+
+/// [A334] [`KitSpeeds`] of a kit: its `slots` into `items` (a match profile's), worn with `modifiers` (its 68).
+pub fn kit_speeds(items: &[MatchItem], slots: &[Option<(u16, u16)>], modifiers: &[f32; MODIFIERS]) -> KitSpeeds {
+    let carry = kit_carry(items, slots, modifiers);
+    let mut movement = 0.0;
     let mut weapons: Vec<(u8, f32)> = Vec::new();
-    for (slot, &(index, count)) in entry
-        .slots
-        .iter()
-        .enumerate()
-        .filter_map(|(slot, entry)| entry.as_ref().map(|entry| (slot, entry)))
-    {
-        let Some(item) = profile.items.get(usize::from(index)) else {
-            continue;
-        };
+    for (slot, item, _) in kit_items(items, slots) {
         let modified = item_added(item.dict_id, &item.modifications, "movement_speed_modifier");
         if let Some(weapon) = super::weapons::weapon(item.dict_id) {
             // A weapon's speed term, its modifications' included, counts only while it is the hands item (fx-review A334: the node
@@ -757,18 +796,33 @@ pub fn profile_kit_speeds(profile: &MatchProfile, kit: usize) -> Option<KitSpeed
         } else {
             movement += modified;
         }
-        weight += item_weight(item.dict_id, u32::from(count), &item.modifications);
-        capacity_added += item_added(item.dict_id, &item.modifications, "max_carried_weight_modifier");
     }
-    let capacity = item_params::player().max_carried_weight + entry.modifiers[MAX_CARRIED_WEIGHT] + capacity_added;
     // Skill 112 (modifier 62, `move_speed_weapon_penalty`) > 0: a weapon's term at or under 0 is not added (fx-review A334: the
     // same skip in 0x2E2C9C, 0x2E37E4 and 0x2E2E9F).
-    let skips_penalty = entry.modifiers[modifier_index("move_speed_weapon_penalty").expect("a modifier of the 68")] > 0.0;
+    let skips_penalty = modifiers[modifier_index("move_speed_weapon_penalty").expect("a modifier of the 68")] > 0.0;
     let level = |held: f32| {
         let held = if skips_penalty && held <= 0.0 { 0.0 } else { held };
-        movement_level(weight, capacity, &entry.modifiers, movement + held)
+        movement_level(carry.weight, carry.capacity, modifiers, movement + held)
     };
-    Some(KitSpeeds { held: weapons.iter().map(|&(slot, held)| (slot, level(held))).collect(), none: level(0.0) })
+    KitSpeeds { held: weapons.iter().map(|&(slot, held)| (slot, level(held))).collect(), none: level(0.0) }
+}
+
+/// The body's regeneration with a kit: its `slots` into `items`, worn with `modifiers` ([`super::damage::BodyPart::regeneration`]
+/// of the game data's body pool with the kit's sums of modifiers 2, 10 and 9 and Metabolism's rank). `None` where the game
+/// data has no body.
+pub fn kit_regeneration(
+    items: &[MatchItem],
+    slots: &[Option<(u16, u16)>],
+    modifiers: &[f32; MODIFIERS],
+) -> Option<super::damage::Regeneration> {
+    let sum = |name| kit_modifier(items, slots, modifiers, modifier_index(name).expect("a modifier of the 68"));
+    let body = super::damage::human().part("body")?;
+    Some(body.regeneration(
+        super::skills::metabolism_rank(modifiers),
+        sum("health_regeneration_speed"),
+        sum("engineer_success_chance"),
+        sum("engineer_use_time"),
+    ))
 }
 
 /// The modifiers of a bot wearing `kits`: its tier's skills.
