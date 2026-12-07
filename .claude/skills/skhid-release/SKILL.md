@@ -83,8 +83,10 @@ Then ask, in this order:
    have it. `release/bot-data check` says so before the dry run.
    Before a server-code release, refresh the VPN and hosting ranges the
    admin pages mark addresses with: `srp-026g/servers/web-server/networks/build`
-   (downloads iptoasn.com's public table; no player address is sent), and
-   commit `networks/ranges.tsv` on the release branch if it changed.
+   (downloads iptoasn.com's public table and DB-IP's country table; no player
+   address is sent), and commit `networks/ranges.tsv` on the release branch
+   if it changed. The countries are not committed: the image makes its own
+   when it is built (Dockerfile), so the image build needs the internet.
 4. **Does a merged PR need a one-off change of the accounts?** Such a change
    is a script, not srp's start: the PR that needs it adds the script,
    and its header says the release it belongs to. Before launch,

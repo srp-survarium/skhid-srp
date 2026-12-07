@@ -253,7 +253,7 @@ impl Web {
             "player" => self.player(request.lang, admin, &query(request, "who")),
             code => self.feed(Feed::of(code)?, &query(request, "q"), &query(request, "page")),
         };
-        Some(nav(admin) + &body)
+        Some(nav(admin) + &body + networks::CREDIT)
     }
 
     /// A log, the newest lines first, a page of them. `filter`: the lines of

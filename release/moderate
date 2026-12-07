@@ -528,17 +528,56 @@ def _address_key(text):
     return int(ipaddress.IPv6Address("::ffff:%s" % ip)) if ip.version == 4 else int(ip)
 
 
+_countries = None
+
+
+def country_of(ip):
+    """The country of an address (ipaddress), as the admin pages' table
+    writes it ("UA"), or None: networks/countries.tsv, made by `networks/build
+    countries` from DB-IP's free table (IP geolocation by DB-IP, CC BY 4.0);
+    without it, no country (said once)."""
+    global _countries
+    if _countries is None:
+        tables = {4: ([], []), 6: ([], [])}
+        try:
+            with open(os.path.join(NETWORKS, "countries.tsv"), encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("#") or not line.strip():
+                        continue
+                    start, code = line.rstrip("\n").split("\t")
+                    if ":" in start:
+                        starts, codes = tables[6]
+                        starts.append(int(ipaddress.IPv6Address(start)))
+                    else:
+                        starts, codes = tables[4]
+                        a, b, c, d = start.split(".")
+                        starts.append(((int(a) * 256 + int(b)) * 256 + int(c)) * 256 + int(d))
+                    codes.append(None if code == "ZZ" else code)
+        except FileNotFoundError:
+            print("moderate: no countries: srp-026g/servers/web-server/networks/build countries makes them",
+                  file=sys.stderr)
+        _countries = tables
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    starts, codes = _countries[ip.version]
+    at = bisect.bisect_right(starts, int(ip)) - 1
+    return codes[at] if at >= 0 else None
+
+
 def network_note(addr):
-    """` [VPN: Mullvad]` for an address of a known VPN or hosting network,
-    else "": the admin pages' table (srp-026g/servers/web-server/networks,
+    """` [UA]`, or for an address of a known VPN or hosting network
+    ` [VPN: Mullvad, exit in NL]` (the exit's country, not the player's),
+    else "": the admin pages' tables (srp-026g/servers/web-server/networks,
     made by its `build`), read here; offline, nothing is sent anywhere."""
     global _networks
     if not addr:
         return ""
     try:
-        key = _address_key(address(addr))
+        ip = ipaddress.ip_address(address(addr))
     except ValueError:
         return ""
+    key = _address_key(str(ip))
+    country = country_of(ip)
     if _networks is None:
         def rows(name):
             with open(os.path.join(NETWORKS, name), encoding="utf-8") as f:
@@ -548,7 +587,10 @@ def network_note(addr):
         _networks = (ranges, [r[0] for r in ranges])
     ranges, starts = _networks
     at = bisect.bisect_right(starts, key) - 1
-    return " [%s]" % ranges[at][2] if at >= 0 and key <= ranges[at][1] else ""
+    network = ranges[at][2] if at >= 0 and key <= ranges[at][1] else None
+    if network:
+        return " [%s, exit in %s]" % (network, country) if country else " [%s]" % network
+    return " [%s]" % country if country else ""
 
 
 def account_line(acc):
