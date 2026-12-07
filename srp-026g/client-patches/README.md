@@ -8137,6 +8137,11 @@ the paces of its states (`fields_026g.tsv`) and patch 274's recoil tuning (`reco
 version in force is in the world after the respawn rule's bytes, read by `srp-validate`. In any
 other match it reads no file, takes no message and writes nothing into a world. [The weapon lab](../docs/notes/weapon-lab.md)
 
+The lab's own exe, `survarium_balance.exe`, is this build for the lab server (`patch_026g.py --server=
+--sign-in-key= --user-folder=`, `../deploy/lab-server/build-balance-exe`): the login server's public key
+and the game's folder in Documents are values of `vostok/build.rs` the build writes, Skhid's and the
+game's own in every other build (the self-test's check of the default build). Not built yet.
+
 ## Room acoustics (patch 269, unreleased)
 
 The composite cook keeps the room tag on each item. Playback selects the emitter's
