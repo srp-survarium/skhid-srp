@@ -962,9 +962,14 @@ impl Stuck {
     }
 
     /// Shut an active Walk leg locally on `Recovery::GiveUp` when genuinely held by geometry (`by_keys`, no close enemy
-    /// capsule within [`BESIDE_M`], no combat hit within 2 s, and feet near the leg's start floor). Shuts locally on
-    /// `self.walk_shuts` for [`WALK_SHUT_MS`] only — never pushes `FailedKind::Walk` to team-wide `DeadLinks`.
-    /// Returns true when the step was shut.
+    /// capsule within [`BESIDE_M`], no combat hit within 2 s, and feet near the leg's start floor), on `self.walk_shuts` for
+    /// [`WALK_SHUT_MS`]. Returns true when the step was shut.
+    ///
+    /// [held link] With no body at all within [`BESIDE_M`] (a mate's capsule holds a body as an enemy's does) the leg's step is
+    /// also told to the match as a walk it failed (`FailedKind::Walk`, `dead_links.rs`: two failures, whichever bots, shut it for
+    /// the match, and a world showing a body across it makes it again, [`Self::walk_passed`]). Before, a give-up shut it for its own
+    /// body alone, 10 s at a time: on level_03 day_2's gap of the 0.25 m lattice shift (the throwaway gap walk of 2026-12-07) a
+    /// bot gave its leg (-22.1, -2.1) -> (-21.9, -2.1) up 15 times in 180 s and the match heard none of them.
     #[allow(clippy::too_many_arguments)]
     pub fn shut_walk_on_give_up(
         &mut self,
@@ -1003,6 +1008,13 @@ impl Stuck {
                 until: time + WALK_SHUT_MS,
                 kind: WalkShutKind::GiveUp,
             }),
+        }
+        if beside.is_none_or(|b| b.distance_m > BESIDE_M) {
+            self.failed_links.push(super::dead_links::FailedLink {
+                kind: super::dead_links::FailedKind::Walk,
+                take_off: grid.position(from.node),
+                landing: grid.position(next.node),
+            });
         }
         true
     }
@@ -3640,12 +3652,21 @@ mod tests {
         // Not `by_keys`: MUST NOT shut.
         assert!(!st.shut_walk_on_give_up(10_000, &grid, feet, from, next, false, None, None));
 
-        // Genuine geometry `by_keys` give-up with no close enemy and hit quiet >= 2 s: shuts locally only (never DeadLinks).
+        // [held link] A mate's capsule beside: shut for this body, nothing told to the match.
+        let mate_beside = Some(crate::v026g::bots::view::Beside { place: 3, distance_m: 0.85, enemy: false });
+        let mut mate = Stuck::default();
+        assert!(mate.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, mate_beside, None));
+        assert!(mate.tell_failed_links().is_empty(), "a mate beside may be what holds it: not the match's");
+
+        // Genuine geometry `by_keys` give-up with no body beside and hit quiet >= 2 s: shut locally and [held link] told to the
+        // match as the leg's walk failed.
         assert!(st.shut_walk_on_give_up(10_000, &grid, feet, from, next, true, None, Some(7_000)));
         assert!(st.shut_walks(10_000).is_some());
         assert!(st.give_up_shut_walks(10_000).is_some());
         assert!(!st.has_reopenable_walks(10_000), "give-up walk shuts must not be marked reopenable");
-        assert!(st.tell_failed_links().is_empty(), "give-up walk shut must remain local and not poison DeadLinks");
+        let told = st.tell_failed_links();
+        assert_eq!(told.len(), 1);
+        assert_eq!((told[0].kind, told[0].take_off, told[0].landing), (super::super::dead_links::FailedKind::Walk, from.at, next.at));
 
         // A subsequent `held_walk` on the same GiveUp step does NOT downgrade GiveUp to HeldFast.
         assert!(st.held_walk(10_500, feet, &[(a, b)], None).is_some());
