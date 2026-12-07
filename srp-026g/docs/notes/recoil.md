@@ -48,8 +48,8 @@ simulator); the check `client-patches/check_recoil_026g.py`.
   kit modifier. Every weapon's rule, the new keys too, is read from its config in the server's
   game data (`loadouts::bot_gear::weapon_recoil`), so a retune reaches the bots with the release
   that ships it. The aim and the crouch a bot's shot is scaled by are its input's keys. In a
-  weapon lab match a bot's rule is its config's with the table in force over it, its twenty
-  recoil values and the fire rate (`bot_gear::weapon_recoil_over`; `weapon-lab.md`, "Bots").
+  weapon lab match a bot's rule is made of its weapon's row with the table in force over it, its
+  twenty recoil values and the fire rate (`bots::lab::Weapons`; `weapon-lab.md`, "Bots").
 - **The site:** the simulator runs the same rule; a custom gun has a field for each key.
 - **Tuning:** the keys are columns of `scripts/content-edit/weapon-stats.tsv` (`recoil_delay`,
   `kick_time`, `recoil_limit`, `first_shot`, `first_shot_after`, `aimed_recoil`,

@@ -1,7 +1,6 @@
 package survarium.messages
 {
    import flash.display.DisplayObject;
-   import flash.external.ExternalInterface;
    import flash.filters.DropShadowFilter;
    import flash.text.TextField;
    import flash.text.TextFormat;
@@ -148,7 +147,8 @@ package survarium.messages
             _data.count = 1;
          }
          trace("relocate_ok_clicked",_data.id,_data.count,_step,uint(_data.count));
-         ExternalInterface.call("sell_ok_clicked",_data.id,uint(_data.count));
+         // shown at once (lobby-prediction.md)
+         LocalPlayerProfile.sell(uint(_data.id),uint(_data.count),Number(_data.price),Boolean(_data.is_stack),uint(_data.clip_size));
       }
    }
 }

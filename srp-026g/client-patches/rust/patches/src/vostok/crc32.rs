@@ -6,9 +6,8 @@
 //! bytes, [esp+4] how many, `ret 4`; it leaves ECX the new CRC (the count
 //! when it is 0) and EDX past the bytes.
 
-use core::arch::x86::{__cpuid, __m128i, _mm_and_si128, _mm_clmulepi64_si128, _mm_cvtsi32_si128, _mm_cvtsi128_si32,
+use core::arch::x86::{__m128i, _mm_and_si128, _mm_clmulepi64_si128, _mm_cvtsi32_si128, _mm_cvtsi128_si32,
                       _mm_loadu_si128, _mm_set_epi32, _mm_set_epi64x, _mm_srli_si128, _mm_xor_si128};
-use core::sync::atomic::{AtomicU8, Ordering};
 
 use super::context::{Context, Reg};
 use super::world::read;
@@ -135,27 +134,6 @@ fn sliced(mut crc: u32, bytes: &[u8]) -> u32 {
 /// its start and pays its last reductions once.
 const FOLDED_FROM: usize = 128;
 
-/// What CPUID told of the carry-less multiply: UNASKED until the first long
-/// step asks (any thread; two that ask at once store the same answer).
-static FOLDS: AtomicU8 = AtomicU8::new(UNASKED);
-const UNASKED: u8 = 0;
-const NO_FOLD: u8 = 1;
-const FOLD: u8 = 2;
-
-/// Whether the processor multiplies carry-less (PCLMULQDQ, CPUID 1 ECX bit
-/// 1; SSE2, EDX bit 26, which the game itself needs).
-fn folds() -> bool {
-    let known = FOLDS.load(Ordering::Relaxed);
-    if known != UNASKED {
-        return known == FOLD;
-    }
-    // leaf 1 is on every processor the game runs on (it needs SSE2)
-    let leaf = __cpuid(1);
-    let fold = leaf.ecx & 1 << 1 != 0 && leaf.edx & 1 << 26 != 0;
-    FOLDS.store(if fold { FOLD } else { NO_FOLD }, Ordering::Relaxed);
-    fold
-}
-
 /// The CRC-32 step over `bytes` from `crc`, the same value as the game's
 /// byte a step (0x42050: `crc = T[(crc ^ byte) & 0xFF] ^ (crc >> 8)`, no
 /// inversion, the callers do the start and the end) for every input. Long
@@ -163,11 +141,10 @@ fn folds() -> bool {
 /// processor has them (about ten times the sliced speed), else eight bytes
 /// a step through eight tables.
 pub fn update(crc: u32, bytes: &[u8]) -> u32 {
-    if bytes.len() >= FOLDED_FROM && folds() {
-        // SAFETY: folds() saw PCLMULQDQ and SSE2.
-        unsafe { folded(crc, bytes) }
-    } else {
-        sliced(crc, bytes)
+    match super::cpu::features().carryless() {
+        // SAFETY: the proof: CPUID showed PCLMULQDQ and SSE2.
+        Some(_proof) if bytes.len() >= FOLDED_FROM => unsafe { folded(crc, bytes) },
+        _ => sliced(crc, bytes),
     }
 }
 
@@ -272,7 +249,7 @@ mod tests {
     fn every_way_is_the_byte_step() {
         assert_eq!(SLICES[0][1], 0x7707_3096);
         assert_eq!(!update(!0, b"123456789"), 0xCBF4_3926);
-        assert!(folds(), "the test's processor folds (else only the sliced way is tested)");
+        assert!(super::super::cpu::features().carryless().is_some(), "the test's processor folds (else only the sliced way is tested)");
         let bytes = noise(0);
         for len in [0, 1, 7, 8, 9, 15, 16, 17, 63, 64, 65, 127, 128, 129, 143, 144, 191, 192, 255, 256, 257, 1000,
                     4000, 4089] {
@@ -283,7 +260,7 @@ mod tests {
                 assert_eq!(sliced(crc, run), want, "sliced, {len} bytes from {start}");
                 assert_eq!(update(crc, run), want, "update, {len} bytes from {start}");
                 if len >= FOLDED_FROM {
-                    // SAFETY: folds() above.
+                    // SAFETY: carryless() above.
                     assert_eq!(unsafe { folded(crc, run) }, want, "folded, {len} bytes from {start}");
                 }
             }

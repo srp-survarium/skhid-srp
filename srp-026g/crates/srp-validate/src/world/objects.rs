@@ -1855,6 +1855,7 @@ mod tests {
             inventory: None,
             dict_ids: None,
             artefact_hunt: None,
+            catch_the_battery: None,
         }
     }
 
@@ -2427,6 +2428,7 @@ mod tests {
             let kits = [none, none, [pockets, &[], &[]], none];
             let inventory = Inventory {
                 kits: &kits,
+                ladder: &[],
                 body_parts: 1,
             };
             let mut context = context(Some(&LIST));

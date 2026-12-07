@@ -16,13 +16,13 @@ changed, a number never given to another module.
   muzzle devices first. (2601-2635 are the parked muzzle port's, kept for the same modules.)
 Without --write it only says what it would add.
 
-usage: python3 -I ids.py --movie [--check]
+usage: python3 -I ids.py ModuleKinds | AttachmentStats
 
-The lobby movie knows a muzzle device's and a grip's slot by a table made of ids.tsv,
-../../flash/lobby_menu/tables/survarium/data/ModuleKinds.tsv (the class survarium.data.ModuleKinds),
-and what each device and grip changes on its weapon by AttachmentStats.tsv beside it, made of
-../muzzle-devices/devices.tsv and ../weapon-grips/grips.tsv: written at every --write and by
---movie; --movie --check only says whether they are current (exit status 1 if not).
+The lobby movie knows a muzzle device's and a grip's slot by a table made of ids.tsv, the class
+survarium.data.ModuleKinds, and what each device and grip changes on its weapon by AttachmentStats,
+made of ../muzzle-devices/devices.tsv, effect_scale.tsv and ../weapon-grips/grips.tsv: the lobby's
+build makes them with this at every build (flash/lobby_menu/movie.json `made`), which prints the
+table named.
 """
 import sys
 from pathlib import Path
@@ -37,8 +37,6 @@ HEAD = ('# The fitted modules\' dict ids (ids.py; append-only): 0.69d0 module, o
 
 
 TABLE = HERE / 'ids.tsv'
-MOVIE = HERE.parent.parent / 'flash/lobby_menu/tables/survarium/data/ModuleKinds.tsv'
-STATS = MOVIE.with_name('AttachmentStats.tsv')
 DEVICES = HERE.parent / 'muzzle-devices/devices.tsv'
 GRIPS = HERE.parent / 'weapon-grips/grips.tsv'
 EFFECTS = HERE.parent / 'muzzle-devices/effect_scale.tsv'
@@ -66,9 +64,7 @@ def read_rows():
 def movie_table(rows):
     """The lobby's ModuleKinds of ids.tsv's rows: a list a kind the window has a slot for (scopes are
     the shop's own range), a dict id a row."""
-    head = ('# The Attachments window\'s slot of a muzzle device or a grip, by its dict id. Written by\n'
-            '# srp-026g/scripts/weapon-modules/ids.py from ids.tsv: do not edit. The lobby build makes it the\n'
-            '# class survarium.data.ModuleKinds (tools/actionscript/README.md, "Tables").\n'
+    head = ('# The Attachments window\'s slot of a muzzle device or a grip, by its dict id.\n'
             'list\tdict:int\n')
     return head + ''.join(f'{kind}\t{row[1]}\n' for kind in ('muzzle', 'grip') for row in rows if row[2] == kind)
 
@@ -96,9 +92,7 @@ def stats_table():
                 found.append((int(row[0]), key, float(share)))
     head = ('# What a muzzle device or a grip changes on its weapon: a row a stat, its share of the weapon\'s\n'
             '# own value (modifier type 2), the card line and icon of the game\'s weapon roll of that key; a\n'
-            '# line with no stat (prop 0) its icon and its words (label). Written by srp-026g/scripts/\n'
-            '# weapon-modules/ids.py from devices.tsv, effect_scale.tsv and grips.tsv: do not edit. The\n'
-            '# lobby build makes it the class survarium.data.AttachmentStats.\n'
+            '# line with no stat (prop 0) its icon and its words (label).\n'
             'list\tdict:int\tshare:String\tprop:int\ticon:int\twords:int\tlabel:String\n')
     out = []
     for dict_id, key, share in sorted(found, key=lambda f: f[0]):
@@ -112,17 +106,11 @@ def stats_table():
     return head + ''.join(out)
 
 
-def movie(check):
-    for path, text in ((MOVIE, movie_table(read_rows())), (STATS, stats_table())):
-        if not check:
-            path.write_text(text)
-        elif not path.is_file() or path.read_text() != text:
-            sys.exit(f'{path} is not what its sources give: python3 -I {Path(__file__).name} --movie')
-
-
 def main():
-    if sys.argv[1:2] == ['--movie']:
-        return movie('--check' in sys.argv)
+    if sys.argv[1:] == ['ModuleKinds']:
+        return sys.stdout.write(movie_table(read_rows()))
+    if sys.argv[1:] == ['AttachmentStats']:
+        return sys.stdout.write(stats_table())
     plan, live = Path(sys.argv[1]), Path(sys.argv[2])
     table = TABLE
     rows = read_rows()
@@ -158,7 +146,6 @@ def main():
     print(f'{len(rows)} rows, {len(new)} new', file=sys.stderr)
     if '--write' in sys.argv and new:
         table.write_text(HEAD + ''.join('\t'.join(r) + '\n' for r in rows + new))
-        movie(check=False)
 
 
 if __name__ == '__main__':

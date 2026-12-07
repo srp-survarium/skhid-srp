@@ -60,9 +60,11 @@ def key_of(file):
 
 
 def files(prefix):
-    """The configs under `prefix` the dictionary lists."""
+    """The configs under `prefix` the dictionary lists, but a retired copy's (srp_retired: no longer
+    in the game, an owned one is its plain item)."""
     return sorted(f for f in os.listdir(source)
-                  if f.startswith(prefix) and f.endswith(".options.json") and cfg_of(f) in by_cfg)
+                  if f.startswith(prefix) and f.endswith(".options.json") and cfg_of(f) in by_cfg
+                  and not by_cfg[cfg_of(f)].get("srp_retired"))
 
 
 def r(value, digits=6):
@@ -390,20 +392,34 @@ def regeneration_of(m):
 
 every_mod = {m["id"]: m for m in rows(mods_cfg["modifications"])}
 type_of = {i: m["type_mask"].index("1") for i, m in every_mod.items()}
-# The bonus that rolls on equipment: one kind, its grades, and the slots with
-# an item that takes it (a piece carries one bonus of a kind at most).
-rolled = sorted((m for m in every_mod.values() if m.get("drop_weight", 0) > 0 and "speed" in regeneration_of(m)),
-                key=lambda m: regeneration_of(m)["speed"])
-kinds = {m["type_mask"].index("1") for m in rolled}
+# The regeneration bonus of equipment, rolled or built in: one kind (a piece
+# carries one bonus of a kind at most). Each slot with an item that rolls it
+# or has it built in: the grades a piece there can carry (the rolled ones if
+# an item of the slot rolls it, and each built-in one) and the items that have
+# each built in.
+rolled = {m["id"] for m in every_mod.values() if m.get("drop_weight", 0) > 0 and "speed" in regeneration_of(m)}
+built_in = {}
+for key, a in armour.items():
+    for d in a["default_modifications"]:
+        if "speed" in regeneration_of(every_mod.get(d, {})):
+            built_in.setdefault(a["slot"], {}).setdefault(d, []).append(key)
+speed = {i: regeneration_of(every_mod[i])["speed"] for i in rolled.union(*built_in.values())}
+by_speed = lambda ids: [str(i) for i in sorted(ids, key=lambda i: (speed[i], i))]  # noqa: E731
+kinds = {type_of[i] for i in speed}
 if len(kinds) > 1:
-    sys.exit(f"the regeneration bonus rolls as several kinds: {sorted(kinds)}")
+    sys.exit(f"the regeneration bonus comes as several kinds: {sorted(kinds)}")
 gear = None
-if rolled:
+if speed:
     kind = kinds.pop()
-    takes = {a["slot"] for a in armour.values() if a["available_modifications_mask"][kind - 1:kind] == "1"}
-    prop = ui_props.get(rows(rolled[0]["ui_desc"]["props_list"])[0]["prop_id"], {})
-    gear = {"label": prop.get("label"), **{f"label_{c}": prop.get(f"label_{c}") for c in LANGUAGES}, "icon": rolled[0]["ui_desc"].get("icon"),
-            "slots": sorted(takes), "grades": [{"id": str(m["id"]), "value": regeneration_of(m)["speed"]} for m in rolled]}
+    rolls = {a["slot"] for a in armour.values() if rolled and a["available_modifications_mask"][kind - 1:kind] == "1"}
+    first = every_mod[int(by_speed(speed)[0])]
+    prop = ui_props.get(rows(first["ui_desc"]["props_list"])[0]["prop_id"], {})
+    gear = {"label": prop.get("label"), **{f"label_{c}": prop.get(f"label_{c}") for c in LANGUAGES}, "icon": first["ui_desc"].get("icon"),
+            "grades": [{"id": i, "value": speed[int(i)]} for i in by_speed(speed)],
+            "slots": [{"slot": slot, "rolls": slot in rolls,
+                       "grades": by_speed((rolled if slot in rolls else set()) | built_in.get(slot, {}).keys()),
+                       "built_in": {str(d): keys for d, keys in built_in.get(slot, {}).items()}}
+                      for slot in sorted(rolls | built_in.keys())]}
 # A booster's built-in bonuses, while it is in a pocket.
 boosters = {}
 for file in files("gameplay__items__boosters__"):
@@ -419,25 +435,33 @@ for file in files("gameplay__items__boosters__"):
 # The skills the page counts, by their ids in the tree: the medical ones that
 # change recovery (docs/notes/medical-skills.md) and Forest Protection, which
 # changes a hit (docs/notes/artefact-skills.md); rules.js has what each does.
-# Of each: its ranks and
+# A skill whose levels carry the regeneration modifiers (Full Recovery's limit)
+# gets them as a booster does, a rank's worth. Of each: its ranks and
 # what one rank gives, the number the lobby prints for it (" <green>+0.5"),
 # and its tooltip's line for a rank as the lobby writes it: the description,
 # then that number with the postfix.
 SKILLS = {311: "metabolism", 332: "strong_bones", 312: "medical_training", 313: "take_cover", 302: "fast_bandaging",
-          523: "forest_protection"}
+          334: "full_recovery", 523: "forest_protection"}
 skills = {}
 skills_tree = rows(load("gameplay__skills__skills_tree.options.json")["skills_tree"])
 for s in skills_tree:
     if s["id"] in SKILLS:
-        printed = re.sub(r"<[^>]*>", "", s["ui"]["skill_descriptions"][0][0]).strip()
-        step = float(re.search(r"\d+(?:\.\d+)?", printed).group(0))
+        # A one-rank unlock (Full Recovery) prints no number: its one rank is the whole of it.
+        described = s["ui"].get("skill_descriptions")
+        printed = re.sub(r"<[^>]*>", "", described[0][0]).strip() if described else ""
+        step = float(re.search(r"\d+(?:\.\d+)?", printed).group(0)) if described else 1.0
         postfix = s["ui"].get("postfix", "")
+        regeneration = {}
+        for key, value in (rows(s.get("modifiers") or [None])[0] or {}).items():
+            if f"parameters/{key}" in REGENERATION:
+                regeneration[REGENERATION[f"parameters/{key}"]] = r(value)
         skills[SKILLS[s["id"]]] = {
             "id": s["id"], "name": text(s["ui"]["name"]), **texts("name", s["ui"]["name"]), "ranks": s["levels_amount"],
             "step": r(step / 100 if postfix == "st_percent_postfix" else step),
             "description": text(s["ui"]["description"]), **texts("description", s["ui"]["description"]),
             # The postfix as the game has it (" s", "%"): its own space or none.
             "rank": printed + strings.get(postfix, "").rstrip(),
+            **({"regeneration": regeneration} if regeneration else {}),
             **{f"rank_{c}": printed + strings_in[c][postfix].rstrip() if strings_in[c].get(postfix) else None for c in LANGUAGES}}
 recovery = {"gear": gear, "boosters": boosters}
 

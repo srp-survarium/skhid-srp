@@ -1,7 +1,20 @@
-//! A room's own chat (the owner's of 2026-10-20: "each room has its own
-//! chat", "and you should be able to type in one"; `social.md` §9.8,
-//! `rooms.md`).
+//! The chat lines the lobby keeps, by where they were said, and a room's own
+//! chat (the owner's of 2026-10-20: "each room has its own chat", "and you
+//! should be able to type in one"; `social.md` §9.8, `rooms.md`).
 //!
+//! - **Where a line was said** is its [`Place`], set once when the lobby
+//!   takes it (the owner's of 2026-12-05: "properly (structurally)
+//!   associating each message with match id or lobby", "and then you only
+//!   give messages (last n) for this match id", "while for room you post
+//!   both"): the general channel, a room's own chat, or a match's all-chat
+//!   with the room it is the match of, if any. Each view keeps and gives the
+//!   last lines of its place and nothing else: the general chat its last
+//!   [`GENERAL_KEPT`], a room its last
+//!   [`rooms::CHAT_KEPT`](session::v026g::rooms::CHAT_KEPT) said in it and in
+//!   its matches together, in order (gone with the room), a match its last
+//!   [`MATCH_KEPT`] (gone with the match). So a match's chat never shows a
+//!   line of the room's own talk, of an earlier match or of the general
+//!   channel: they are not that match's.
 //! - **The channel** is srp's own, [`channel::ROOM`] (10): the game's
 //!   client sends a line typed in a tab that sends on 10 with channel id 0
 //!   and shows a received one in the tabs that list 10. The tab is srp's
@@ -9,39 +22,106 @@
 //!   player is in a room.
 //! - **Who hears it:** the room's members, each once its movie said its tab
 //!   is up ([`RoomRequest::Chat`](survarium::v026g::lobby::rooms::RoomRequest),
-//!   which also gives it the room's last lines,
-//!   [`rooms::CHAT_KEPT`](session::v026g::rooms::CHAT_KEPT)), and as long as
-//!   it is a member of that room. Not a room's queue. A game that never asks
-//!   (no such tab) is sent nothing.
-//! - **A member in a match** is sent nothing (its game's match chat is its
-//!   own, and is not touched): no line, no last lines. Its movie asks again
-//!   after the match (`SrpRooms.afterMatch`), and its tab shows the room's
-//!   last lines then, those said during the match among them.
+//!   which also gives it the room's view), and as long as it is a member of
+//!   that room. Not a room's queue. A game that never asks (no such tab) is
+//!   sent nothing.
+//! - **A member in a match** is not sent the room's lines as they are said
+//!   (its game's match chat is its own). Its movie asks again after the
+//!   match (`SrpRooms.afterMatch`), and its tab shows the room's view then,
+//!   the match's all-chat among it.
+//! - **A match's chat** (its hud): the hud asks ([`HistoryAsk`],
+//!   `RoomHistory.as`) once its match chat is up (empty: a new match clears
+//!   it), and is given the match's view on [`channel::ROOM`], then "done"; it
+//!   shows them in every match tab. The same at the start, for a late joiner
+//!   and for a rejoiner whose game started anew. Once a hud (its token): a
+//!   retry is answered "done" only. Whatever else a match's hud sends on
+//!   [`channel::ROOM`] (it has no tab that does), or a retry come after its
+//!   match, is no line.
+//! - **The match's all-chat** (the owner's of 2026-11-06: "show history
+//!   across the previous match of messages to all"): a line a player says on
+//!   [`channel::MATCH`] is the match's, and its room's too when the match is
+//!   its room's ([`Said::InMatch`] in the room's chat), so the tab shows it
+//!   after the match. Team lines are not kept. A match against bots started
+//!   from a room's vote is not the room's. Members in the lobby (one who came
+//!   during the match) hear it as it is said.
 //! - **Moderation** is the other channels': the same allowance
-//!   (`social::CHAT_BURST`), an ignored sender's lines not sent (nor in the
-//!   last lines), the game's own length limit and its client's censor.
-//! - **The room's own lines** ("Alice joined the room", "Alice left the
-//!   room"): an account line of id 0 with no name, in English; the movie
-//!   puts them in the player's language. Said on the tick after the change,
-//!   whatever made it (a create, a join, Play, the queue, a switch, a late
-//!   join, a leave, a kick, a match it could not play, its game gone);
-//!   no join for a player alone in its room, nothing for a room that is gone.
-//! - **Kept** with the room only ([`session::v026g::rooms::Room::chat`]): a
-//!   room gone, its chat is gone.
+//!   (`social::CHAT_BURST`), an ignored sender's lines not sent (nor in a
+//!   view), the game's own length limit and its client's censor.
+//! - **Who came and went** is not said (the owner's of 2026-11-06).
 
-use std::collections::HashMap;
 use udp_transport::relay::Peer;
 
-use session::v026g::rooms::ChatLine;
+use session::v026g::rooms::{ChatLine, Said, Stage};
 use survarium::v026g::lobby::{self, ServerMessage, channel, sender};
 
 use super::core::{Core, Who};
 
-/// The room's own lines (the movie knows them by these words).
-const JOINED: &str = "joined the room";
-const LEFT: &str = "left the room";
+/// How many of the general channel's last lines the lobby keeps, for a game
+/// that signs in (the owner's of 2026-12-05: "100 msgs in room (room +
+/// matches) / global").
+pub(super) const GENERAL_KEPT: usize = 100;
 
-fn message(line: &ChatLine, body: &str) -> ServerMessage {
+/// How many of its last all-chat lines a match keeps and gives a hud that
+/// asks: as many as the hud's log shows.
+pub(super) const MATCH_KEPT: usize = 10;
+
+/// Where a line was said: the views that keep and show it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Place {
+    /// The lobby's general channel.
+    General,
+    /// The own chat of the room of this key, in the lobby.
+    Room(u32),
+    /// The all-chat of the match of this id (the queue's), and of the room
+    /// of key `room` when it is that room's match.
+    Match { id: u32, room: Option<u32> },
+}
+
+/// A player's line as the lobby keeps it.
+#[derive(Clone, Debug)]
+pub(super) struct Line {
+    pub from: u32,
+    pub name: String,
+    pub tag: String,
+    pub body: String,
+}
+
+impl Line {
+    /// The line on `channel`, with `body` (the recipient's: muted or not).
+    pub(super) fn message(&self, channel: u8, body: &str) -> ServerMessage {
+        lobby::chat_text(sender::ACCOUNT, self.from, &self.name, &self.tag, channel, body)
+    }
+
+    fn in_room(self, said: Said) -> ChatLine {
+        ChatLine {
+            said,
+            from: self.from,
+            name: self.name,
+            tag: self.tag,
+            body: self.body,
+        }
+    }
+}
+
+/// A HistoryAsk of a match's hud, `#room-chat:<token>` on [`channel::ROOM`]
+/// (`RoomHistory.as`); the token, 1 to 32 hex digits, is the hud's, its
+/// retries share it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct HistoryAsk<'a>(&'a str);
+
+impl<'a> HistoryAsk<'a> {
+    pub(super) fn parse(body: &'a str) -> Option<Self> {
+        let token = body.strip_prefix("#room-chat:")?;
+        (!token.is_empty() && token.len() <= 32 && token.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then_some(Self(token))
+    }
+
+    fn token(self) -> &'a str {
+        self.0
+    }
+}
+
+fn room_message(line: &ChatLine, body: &str) -> ServerMessage {
     lobby::chat_text(
         sender::ACCOUNT,
         line.from,
@@ -68,24 +148,69 @@ impl Core<'_> {
             .collect()
     }
 
-    /// A line in room `key`'s chat: kept, and sent to its members but
-    /// `except` (the sender: its game showed its own line) and those who
-    /// ignore its sender.
-    fn room_line(&mut self, key: u32, line: ChatLine, except: u32) {
-        let from = line.from;
-        self.rooms.say(key, line.clone());
+    /// The key of the room whose match `match_id` is, when `account_id` is
+    /// one of its members playing it; none for another match (one against
+    /// bots, started from a room's vote).
+    fn room_of_match(&self, account_id: u32, match_id: u32) -> Option<u32> {
+        self.rooms
+            .of(account_id)
+            .filter(|room| {
+                matches!(room.stage, Stage::InMatch { match_id: id, .. } if id == match_id)
+                    && room.in_match.contains(&account_id)
+            })
+            .map(|room| room.key)
+    }
+
+    /// `who`'s line with `body`, as kept.
+    pub(super) fn line_of(&self, who: &Who, body: &str) -> Line {
+        Line {
+            from: who.account_id,
+            name: who.name.clone(),
+            tag: self.clan_tag_of(who.account_id),
+            body: body.to_owned(),
+        }
+    }
+
+    /// `who`'s `line`, said at `place`: kept in that place's views, and sent
+    /// to its room's members in the lobby (but the sender, whose game showed
+    /// it, and those who ignore it) when the place is a room's. The general
+    /// channel and a match's all-chat are sent by `social::chat`.
+    pub(super) fn keep_line(&mut self, place: Place, who: &Who, line: Line) {
+        let room = match place {
+            Place::General => {
+                self.general_chat.push_back(line);
+                if self.general_chat.len() > GENERAL_KEPT {
+                    self.general_chat.pop_front();
+                }
+                return;
+            }
+            Place::Room(key) => Some((key, Said::InRoom)),
+            Place::Match { id, room } => {
+                if let Some(running) = self.matches.get_mut(&id) {
+                    running.chat.push_back(line.clone());
+                    if running.chat.len() > MATCH_KEPT {
+                        running.chat.pop_front();
+                    }
+                }
+                room.map(|key| (key, Said::InMatch(id)))
+            }
+        };
+        let Some((key, said)) = room else {
+            return;
+        };
         let mut reached = 0;
         for (addr, account_id) in self.room_listeners(key) {
-            if account_id == except {
+            if account_id == who.account_id {
                 continue;
             }
-            let Some(body) = self.chat_body(account_id, from, &line.body) else {
+            let Some(body) = self.chat_body(account_id, line.from, &line.body) else {
                 continue;
             };
-            self.send(addr, message(&line, body));
+            self.send(addr, line.message(channel::ROOM, body));
             reached += 1;
         }
         log::debug!("Room {key}: a chat line reached {reached} member(s)");
+        self.rooms.say(key, line.in_room(said));
     }
 
     /// `4C` on [`channel::ROOM`]: a member's line, to its room. One in no
@@ -95,19 +220,23 @@ impl Core<'_> {
             log::info!("{}: a room chat line, but in no room", who.name);
             return;
         };
-        let line = ChatLine {
-            from: who.account_id,
-            name: who.name.clone(),
-            tag: self.clan_tag_of(who.account_id),
-            body: body.to_owned(),
-        };
-        self.room_line(key, line, who.account_id);
+        let line = self.line_of(who, body);
+        self.keep_line(Place::Room(key), who, line);
+    }
+
+    /// Where a line of `account_id` on [`channel::MATCH`] in match
+    /// `match_id` was said: that match, and its room when it is the room's.
+    pub(super) fn match_place(&self, account_id: u32, match_id: u32) -> Place {
+        Place::Match {
+            id: match_id,
+            room: self.room_of_match(account_id, match_id),
+        }
     }
 
     /// The movie's tab is up ([`RoomRequest::Chat`]): the member hears its
-    /// room from now on, and gets its last lines (but an ignored sender's).
-    /// Out of a room it hears none; in a match it is given no line (its
-    /// movie asks again after it).
+    /// room from now on, and is given its view (but an ignored sender's
+    /// lines). Out of a room it hears none; in a match it is given no line
+    /// (its movie asks again after it).
     ///
     /// [`RoomRequest::Chat`]: survarium::v026g::lobby::rooms::RoomRequest
     pub(super) fn room_chat_listen(&mut self, who: &Who) {
@@ -119,77 +248,73 @@ impl Core<'_> {
         if player.in_match.is_some() {
             return;
         }
-        let Some(room) = key.and_then(|key| self.rooms.get(key)) else {
-            return;
-        };
-        let lines: Vec<ServerMessage> = room
-            .chat
-            .iter()
-            .filter_map(|line| {
-                self.chat_body(who.account_id, line.from, &line.body)
-                    .map(|body| message(line, body))
+        let lines: Vec<ServerMessage> = key
+            .and_then(|key| self.rooms.get(key))
+            .map(|room| {
+                room.chat
+                    .iter()
+                    .filter_map(|line| {
+                        self.chat_body(who.account_id, line.from, &line.body)
+                            .map(|body| room_message(line, body))
+                    })
+                    .collect()
             })
-            .collect();
+            .unwrap_or_default();
         for line in lines {
             self.send(who.addr, line);
         }
     }
 
-    /// Each tick: who came into a room and who went since the last, said in
-    /// its room; a member that left its room hears it no more.
+    /// The hud's [`HistoryAsk`] from a player in match `match_id`: the
+    /// match's view (but an ignored sender's lines), once a hud (its token: a
+    /// retry gets none, a new hud after its game started anew does); every
+    /// ask is answered "done" after them, from "System", so the hud stops
+    /// asking.
+    pub(super) fn match_history(&mut self, who: &Who, match_id: u32, ask: HistoryAsk<'_>) {
+        let token = ask.token();
+        let lines: Vec<Line> = self
+            .matches
+            .get_mut(&match_id)
+            .filter(|running| running.hud_asks.get(&who.account_id).map(String::as_str) != Some(token))
+            .map(|running| {
+                running.hud_asks.insert(who.account_id, token.to_owned());
+                running.chat.iter().cloned().collect()
+            })
+            .unwrap_or_default();
+        let lines: Vec<ServerMessage> = lines
+            .iter()
+            .filter_map(|line| {
+                self.chat_body(who.account_id, line.from, &line.body)
+                    .map(|body| line.message(channel::ROOM, body))
+            })
+            .collect();
+        log::info!(
+            "{}: its hud asked for its match's lines in match {match_id:#x}: {} given",
+            who.name,
+            lines.len()
+        );
+        for line in lines {
+            self.send(who.addr, line);
+        }
+        let done = format!("#room-chat:{token}:done");
+        self.send(
+            who.addr,
+            lobby::chat_text(sender::ACCOUNT, 0, "System", "", channel::ROOM, &done),
+        );
+    }
+
+    /// Each tick: a member that left its room hears it no more.
     pub(super) fn room_chat_tick(&mut self) {
-        let now: HashMap<u32, u32> = self
-            .rooms
-            .all()
-            .flat_map(|room| room.members.iter().map(move |&member| (member, room.key)))
-            .collect();
-        let before = std::mem::replace(&mut self.room_seen, now.clone());
-        let mut left: Vec<(u32, u32)> = before
-            .iter()
-            .filter(|&(account, key)| now.get(account) != Some(key))
-            .map(|(&account, &key)| (account, key))
-            .collect();
-        let mut came: Vec<(u32, u32)> = now
-            .iter()
-            .filter(|&(account, key)| before.get(account) != Some(key))
-            .map(|(&account, &key)| (account, key))
-            .collect();
-        left.sort_unstable();
-        came.sort_unstable();
         for addr in self.players() {
-            if let Some(player) = self.player_mut(addr)
-                && player.room_chat.is_some()
-                && player.room_chat != now.get(&player.account_id).copied()
-            {
+            let Some(player) = self.player(addr) else {
+                continue;
+            };
+            let left = player
+                .room_chat
+                .is_some_and(|key| self.rooms.key_of(player.account_id) != Some(key));
+            if left && let Some(player) = self.player_mut(addr) {
                 player.room_chat = None;
             }
-        }
-        for (account, key, what) in left
-            .into_iter()
-            .map(|(account, key)| (account, key, LEFT))
-            .chain(
-                came.into_iter()
-                    .map(|(account, key)| (account, key, JOINED)),
-            )
-        {
-            // A room that is gone hears nothing; a player alone in its room
-            // is not told it came.
-            let Some(room) = self.rooms.get(key) else {
-                continue;
-            };
-            if what == JOINED && room.members.len() < 2 {
-                continue;
-            }
-            let Some(name) = self.name_of(account) else {
-                continue;
-            };
-            let line = ChatLine {
-                from: 0,
-                name: String::new(),
-                tag: String::new(),
-                body: format!("{name} {what}"),
-            };
-            self.room_line(key, line, 0);
         }
     }
 }

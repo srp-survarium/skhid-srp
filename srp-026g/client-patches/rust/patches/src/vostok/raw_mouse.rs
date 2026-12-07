@@ -12,7 +12,8 @@
 //! - [`Polled`] (`mouse.poll`): the poll, which takes a [`Sample`] in place
 //!   of the device's state;
 //! - [`Asked`] (`mouse.level`, `mouse.activate`): the two asks for the device;
-//! - [`FocusLost`] (`window.unhandled`): the game's window's WM_KILLFOCUS;
+//! - [`Focus`] (`window.unhandled`): the game's window's WM_KILLFOCUS and
+//!   WM_SETFOCUS;
 //! - [`Inbox`]: a window of the polling thread's own that the mouse's raw
 //!   input is posted to, so that a poll takes every [`Packet`] that has
 //!   come, as a read of the device did (the game's window gets its messages
@@ -30,6 +31,8 @@ use crate::raw;
 
 /// The window loses the keyboard focus (WM_KILLFOCUS).
 pub const FOCUS_LOST: u32 = 0x08;
+/// The window gets the keyboard focus (WM_SETFOCUS).
+pub const FOCUS_GAINED: u32 = 0x07;
 /// Raw input for a window (WM_INPUT).
 const INPUT: u32 = 0xFF;
 
@@ -61,6 +64,11 @@ impl Rect {
     #[cfg(test)]
     pub const fn of(left: i32, top: i32, right: i32, bottom: i32) -> Rect {
         Rect { left, top, right, bottom }
+    }
+
+    /// Its left, top, right and bottom, for the log.
+    pub const fn edges(self) -> [i32; 4] {
+        [self.left, self.top, self.right, self.bottom]
     }
 
     /// The one pixel at (`x`, `y`).
@@ -105,6 +113,11 @@ impl Buttons {
     #[cfg(test)]
     pub const fn of(bits: u8) -> Buttons {
         Buttons(bits)
+    }
+
+    /// One bit a button held.
+    pub const fn bits(self) -> u8 {
+        self.0
     }
 
     /// These with `pressed` held and `released` not.
@@ -203,6 +216,9 @@ pub struct User32 {
     clip: NonNull<c_void>,
     get_clip: NonNull<c_void>,
     metrics: NonNull<c_void>,
+    class_name: NonNull<c_void>,
+    key_state: NonNull<c_void>,
+    registered: NonNull<c_void>,
 }
 
 // SAFETY: addresses of user32's exports, the same for every thread of the
@@ -233,12 +249,16 @@ impl User32 {
             clip: export(c"ClipCursor")?,
             get_clip: export(c"GetClipCursor")?,
             metrics: export(c"GetSystemMetrics")?,
+            class_name: export(c"GetClassNameA")?,
+            key_state: export(c"GetAsyncKeyState")?,
+            registered: export(c"GetRegisteredRawInputDevices")?,
         })
     }
 
-    /// An [`Inbox`] of the calling thread's with the mouse's raw input
-    /// posted to it while a window of the game's process is in front (no
-    /// flags: the mouse's own messages and the cursor stay as they are).
+    /// An [`Inbox`] of the calling thread's, and its window, with the mouse's raw input
+    /// posted to it while a window of the game's process is in front
+    /// ([`Clicks::Shared`]: the mouse's own messages and the cursor stay as
+    /// they are).
     /// SDL's recipe (`WIN_RawInputThread`): a window of the system's class
     /// "Message" under HWND_MESSAGE, the mouse registered for it.
     ///
@@ -246,20 +266,12 @@ impl User32 {
     /// core polls there): that thread's pump takes the messages of every
     /// window of its own (`process_messages` 0x18AC0, PeekMessageA with no
     /// window), the inbox's packets among them, before a poll could.
-    pub fn open(self, thread: &Thread, game: Window) -> Result<ThreadBound<Inbox>, Refused> {
+    pub fn open(self, thread: &Thread, game: Window) -> Result<(ThreadBound<Inbox>, Window), Refused> {
         // SAFETY: GetWindowThreadProcessId with no place for the process:
         // the window's thread, 0 for no window.
         let pump = unsafe { raw::engine_get_window_thread_process_id(self.window_thread, game.handle(), core::ptr::null_mut()) };
         if pump == ThreadId::current(thread).id() {
             return Err(Refused::Pumped);
-        }
-        // RAWINPUTDEVICE: the generic desktop page's mouse, no flags.
-        #[repr(C)]
-        struct Device {
-            page: u16,
-            usage: u16,
-            flags: u32,
-            target: *mut c_void,
         }
         let message_only = -3isize as usize as *mut c_void; // HWND_MESSAGE
         // SAFETY: CreateWindowExA of a system class by its NUL-terminated
@@ -286,22 +298,103 @@ impl User32 {
             // SAFETY: kernel32's import, the calling thread's last error.
             return Err(Refused::Window(unsafe { (raw::engine_get_last_error)() }));
         };
-        let device = Device { page: 1, usage: 2, flags: 0, target: window.handle() };
+        self.register(window, Clicks::Shared).map_err(Refused::Input)?;
+        Ok((ThreadBound::new(thread, Inbox { window, user: self, _thread: PhantomData }), window))
+    }
+
+    /// The mouse's raw input registered for `target`, an inbox's window,
+    /// with the clicks `clicks`: the process's one registration of the
+    /// mouse, replaced whole. Err: the system's error number, the
+    /// registration as it was. From any thread of the process (the
+    /// registration is the process's; a poll takes the packets on the
+    /// inbox's thread).
+    pub fn register(self, target: Window, clicks: Clicks) -> Result<(), u32> {
+        // RAWINPUTDEVICE: the generic desktop page's mouse.
+        #[repr(C)]
+        struct Device {
+            page: u16,
+            usage: u16,
+            flags: u32,
+            target: *mut c_void,
+        }
+        const NO_LEGACY: u32 = 0x30; // RIDEV_NOLEGACY
+        const CAPTURE_MOUSE: u32 = 0x200; // RIDEV_CAPTUREMOUSE
+        let flags = match clicks {
+            Clicks::Shared => 0,
+            Clicks::Alone => NO_LEGACY | CAPTURE_MOUSE,
+        };
+        let device = Device { page: 1, usage: 2, flags, target: target.handle() };
         // SAFETY: RegisterRawInputDevices with one device of ours, read
         // during the call, and its size.
         let registered =
             unsafe { raw::engine_register_raw_input_devices(self.register, (&raw const device).cast(), 1, size_of::<Device>() as u32) };
         if registered == 0 {
-            // SAFETY: as above.
-            return Err(Refused::Input(unsafe { (raw::engine_get_last_error)() }));
+            // SAFETY: kernel32's import, the calling thread's last error.
+            return Err(unsafe { (raw::engine_get_last_error)() });
         }
-        Ok(ThreadBound::new(thread, Inbox { window, user: self, _thread: PhantomData }))
+        Ok(())
     }
 
     /// The window in front, if any.
     pub fn front(self) -> Option<Window> {
         // SAFETY: GetForegroundWindow takes nothing; a handle or null.
         Window::of(unsafe { raw::engine_get_foreground_window(self.foreground) } as usize as u32)
+    }
+
+    /// `window` as the log names it: its class and whose it is.
+    pub fn named(self, window: Window) -> Named {
+        let mut class = [0u8; 48];
+        // SAFETY: GetClassNameA writes at most the room given, NUL included,
+        // and answers the characters written, 0 for a window that is gone.
+        let len = unsafe { raw::engine_get_class_name_a(self.class_name, window.handle(), class.as_mut_ptr().cast(), class.len() as u32) };
+        let mut process = 0u32;
+        // SAFETY: GetWindowThreadProcessId writes the process's id where it
+        // is told; kernel32's import answers this process's.
+        let ours = unsafe {
+            raw::engine_get_window_thread_process_id(self.window_thread, window.handle(), &mut process) != 0
+                && process == (raw::engine_get_current_process_id)()
+        };
+        for byte in &mut class {
+            if !(byte.is_ascii_graphic() || *byte == b' ' || *byte == 0) {
+                *byte = b'?';
+            }
+        }
+        Named { class, len: (len as usize).min(class.len()), ours }
+    }
+
+    /// The mouse's buttons the system holds now (GetAsyncKeyState: the
+    /// physical buttons, whichever the left-handed setting calls the first),
+    /// in raw input's order.
+    pub fn held(self) -> Buttons {
+        // VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2
+        const KEYS: [u32; 5] = [1, 2, 4, 5, 6];
+        let mut held = 0u8;
+        for (button, key) in KEYS.into_iter().enumerate() {
+            // SAFETY: GetAsyncKeyState takes a key's number and answers a
+            // SHORT, its top bit the key held.
+            let state = unsafe { raw::engine_get_async_key_state(self.key_state, key) };
+            held |= ((state >> 15 & 1) as u8) << button;
+        }
+        Buttons(held)
+    }
+
+    /// The window this process's raw input of the mouse is registered for
+    /// now: one registration a process, the last RegisterRawInputDevices'.
+    pub fn target(self) -> Target {
+        // RAWINPUTDEVICE: usUsagePage, usUsage, dwFlags, hwndTarget.
+        let mut devices = [[0u32; 3]; 8];
+        let mut count = devices.len() as u32;
+        // SAFETY: GetRegisteredRawInputDevices writes at most `count`
+        // records of the size given and answers how many, or -1.
+        let found = unsafe { raw::engine_get_registered_raw_input_devices(self.registered, devices.as_mut_ptr().cast(), &mut count, 12) };
+        if found == u32::MAX {
+            return Target::Unknown;
+        }
+        const MOUSE: u32 = 2 << 16 | 1; // usage 2 of page 1
+        match devices.iter().take(found as usize).find(|device| device[0] == MOUSE) {
+            None => Target::Nobody,
+            Some(device) => Window::of(device[2]).map_or(Target::Focus, Target::Window),
+        }
     }
 
     /// The pixel of the screen at the middle of `window`'s client area;
@@ -340,10 +433,11 @@ impl User32 {
     }
 
     /// Keeps the cursor in `rect`, or anywhere (None).
-    pub fn confine(self, rect: Option<Rect>) {
+    /// False when the system refused it.
+    pub fn confine(self, rect: Option<Rect>) -> bool {
         let rect = rect.as_ref().map_or(null(), |rect| (rect as *const Rect).cast());
         // SAFETY: ClipCursor reads the RECT during the call, or takes null.
-        unsafe { raw::engine_clip_cursor(self.clip, rect) };
+        unsafe { raw::engine_clip_cursor(self.clip, rect) != 0 }
     }
 
     /// The mouse's packet of a WM_INPUT; None for another device's.
@@ -370,6 +464,55 @@ impl User32 {
     }
 }
 
+/// Whose the mouse's clicks are while the game's process is in front: how
+/// its raw input is registered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Clicks {
+    /// The system's too (no flags): its messages of the mouse go to the
+    /// window under the cursor, and a click on another window puts that
+    /// window in front.
+    Shared,
+    /// Raw input's alone (RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE): no window
+    /// gets a message of the mouse and no click puts one in front. An
+    /// exclusive DirectInput mouse's own registration (Wine's
+    /// dinput/tests/device8.c reads it back on Windows). The cursor still
+    /// moves, and the system does not see the buttons.
+    Alone,
+}
+
+/// A window for the log.
+#[derive(Clone, Copy)]
+pub struct Named {
+    class: [u8; 48],
+    len: usize,
+    ours: bool,
+}
+
+impl Named {
+    /// Its class's name (a character outside ASCII a `?`); empty for a
+    /// window that is gone.
+    pub fn class(&self) -> &str {
+        core::str::from_utf8(&self.class[..self.len]).unwrap_or("?")
+    }
+
+    /// Whether it is a window of the game's own process.
+    pub fn ours(&self) -> bool {
+        self.ours
+    }
+}
+
+/// Who gets this process's raw input of the mouse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    /// No registration of the mouse: none comes.
+    Nobody,
+    /// The window with the keyboard focus (a registration with no window).
+    Focus,
+    Window(Window),
+    /// The system did not say.
+    Unknown,
+}
+
 /// Why there is no [`Inbox`], with the system's error number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -392,7 +535,17 @@ pub struct Inbox {
 }
 
 impl Inbox {
-    /// Takes every packet of the mouse that has come, the oldest first.
+    /// Takes every packet of the mouse that has come, the oldest first: a
+    /// WM_INPUT at a time off its thread's queue, until the queue has none.
+    ///
+    /// The read of the queue is the point as much as the packets. The
+    /// polling thread owns this window, and Windows brings such a thread's
+    /// key state (GetKeyboardState, which the engine's keyboard hands
+    /// ToUnicodeEx on this thread: `keyboard::translate_text` 0x3B92D0) up to
+    /// date only as the thread reads its queue. A poll that read raw input
+    /// without reading the queue (GetRawInputBuffer after GetQueueStatus:
+    /// revisions 85 and 86) left Shift and Caps Lock as they were when the
+    /// window was made: no capital letter in any text field.
     pub fn take(&self, mut each: impl FnMut(Packet)) {
         const REMOVE: u32 = 1; // PM_REMOVE
         // MSG: hwnd, message, wParam, lParam, time, pt.
@@ -494,7 +647,19 @@ pub enum MatchCursor {
     Shown,
 }
 
-impl MatchCursor {
+/// What the game says of a match's cursor: the three bytes [`MatchCursor`]
+/// is made of, read once (the patches' log names them).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MatchView {
+    /// The game world the active scene (world +D4h).
+    pub active: bool,
+    /// The hud's cursor shown (hud +2DCh).
+    pub hud: bool,
+    /// The main menu shown (+44h).
+    pub menu: bool,
+}
+
+impl MatchView {
     /// The game's now. The one reader of the system's cursor is
     /// `mouse_helper::get_cursor_position` (0x25E4B0, the exe's only call
     /// of GetCursorPos), from the game world's `on_mouse_move` (0x25D0E0).
@@ -504,30 +669,42 @@ impl MatchCursor {
     /// every move while the menu is shown over the world (+44h). Either
     /// counts while the game world is the active scene (+D4h): the lobby's
     /// and the login's cursors move by the mouse's counts (0x26D090).
-    pub fn now(_: &Thread) -> MatchCursor {
+    pub fn now(_: &Thread) -> MatchView {
         let game = raw::image::game();
         // SAFETY: the game is a static object of the image (all 0 before
         // game::game: nothing shown), its world, hud and menu inside it;
         // bytes the game's logic thread writes, the caller's (the mouse's
         // poll and set_exclusive run there).
-        let shown = unsafe {
+        unsafe {
             let world = game.world();
-            *world.active() != 0 && (*world.ui().cursor_shown() != 0 || *game.options().shown() != 0)
-        };
-        if shown { MatchCursor::Shown } else { MatchCursor::Hidden }
+            MatchView { active: *world.active() != 0, hud: *world.ui().cursor_shown() != 0, menu: *game.options().shown() != 0 }
+        }
+    }
+
+    pub fn cursor(self) -> MatchCursor {
+        if self.active && (self.hud || self.menu) { MatchCursor::Shown } else { MatchCursor::Hidden }
     }
 }
 
-/// `window.unhandled` at a WM_KILLFOCUS: the game's window loses the
-/// keyboard, before another window has it.
+/// `window.unhandled` at a change of the game's window's keyboard focus:
+/// WM_KILLFOCUS before another window has the keyboard, WM_SETFOCUS when
+/// the window has it again (message_processor passes both to
+/// DefWindowProcA, its table's 0x18444).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FocusLost;
+pub enum Focus {
+    Lost,
+    Gained,
+}
 
-impl FocusLost {
+impl Focus {
     /// None for another message.
-    pub fn at(ctx: &Context<'_>) -> Option<FocusLost> {
+    pub fn at(ctx: &Context<'_>) -> Option<Focus> {
         // SAFETY: the site is inside message_processor: EDI the message, a value.
-        (unsafe { raw::site::window_unhandled::message(ctx) } == FOCUS_LOST).then_some(FocusLost)
+        match unsafe { raw::site::window_unhandled::message(ctx) } {
+            FOCUS_LOST => Some(Focus::Lost),
+            FOCUS_GAINED => Some(Focus::Gained),
+            _ => None,
+        }
     }
 }
 

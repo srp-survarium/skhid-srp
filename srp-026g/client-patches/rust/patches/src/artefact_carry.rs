@@ -73,9 +73,16 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
     let Some(player) = native::player(ctx, native::PlayerSite::Input) else { return Flow::Continue };
     let Some((now, actions)) = native::incoming(ctx) else { return Flow::Continue };
     let before = machine(&player, ctx);
+    if before.tank_pressed(actions) && player.alive() && let Some(inventory) = player.inventory() {
+        inventory.press_tank(now.0);
+    }
+
     // Artifact Hunt (patch 171) first: its take or delivery has the use key's press.
     let hunt = crate::artefact_hunt::input(&player, now.0, before.use_pressed(actions),
                                            before.pressed(actions, DROP));
+    // Catch the Artifact (patch 270) then: its take has the use key's press too.
+    let catch = crate::catch_battery::input(&player, now.0, before.use_pressed(actions),
+                                            before.pressed(actions, DROP));
     let allowed = player.carry_allowed();
     if !allowed {
         event(&player, ctx, Event::Gone);
@@ -83,7 +90,7 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
     let artefact = QuickSlot::from_actions(actions).filter(|_| allowed)
         .and_then(|slot| player.inventory()?.quick_artefact(slot));
     event(&player, ctx, Event::Input { now, actions, artefact });
-    if hunt == crate::artefact_hunt::Input::Used {
+    if hunt == crate::artefact_hunt::Input::Used || catch == crate::catch_battery::Input::Used {
         consume_use(&player, ctx);
         return Flow::Continue;
     }
@@ -179,6 +186,15 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Initialization cleared native input. Even an identical (object, kit,
+/// spawn time) starts here again when the spawn is replayed.
+pub fn on_spawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(key) = native::player(ctx, native::PlayerSite::Spawn).and_then(|player| player.carry_key()) {
+        OWNERS.with(ctx.thread(), |owners| owners.0[key.index] = None);
+    }
+    Flow::Continue
+}
+
 pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let object = native::constructed(ctx);
     OWNERS.with(ctx.thread(), |owners| {
@@ -253,7 +269,7 @@ pub fn on_hud(ctx: &Context<'_>) {
     // prompt is the one shown. Then patch 180's live enemy grenade (it is about
     // to explode), then patch 78's own targets, then patch 85's gun.
     let local = native::local_player(ctx);
-    if local.as_ref().is_some_and(crate::artefact_hunt::offers) {
+    if local.as_ref().is_some_and(|player| crate::artefact_hunt::offers(player) || crate::catch_battery::offers(player)) {
         crate::weapon_pickup::aim(ctx, None);
         HINT.set(ctx.thread(), None);
         return;

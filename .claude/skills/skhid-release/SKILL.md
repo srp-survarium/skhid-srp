@@ -1,6 +1,6 @@
 ---
 name: skhid-release
-description: Make a release of skhid-srp (the Survarium 0.26g server "Skhid") — a new players' download (exe, launcher, updater, crash reporter), new game content as a resources.db patch, server code, or any mix — with release/release.sh, which prepares and stages everything first (nothing players see), then at the owner's go plans the maintenance at once to start 30 seconds after the last running match ends and swaps it all in at its end, keeps a folder per release on the host and rolls back by itself when the new server does not come up. Covers the questions to ask first, the revision (each release sets it and tags itself), the offered-patch list, the dry run, the test environment, what to watch, rollback, and the step scripts in release/. Use when asked to make, ship, test or roll out a release of skhid-srp.
+description: Prepare, test, resume or ship a Skhid Survarium 0.26g release with release/release.sh. Covers player downloads, game content, server code, maintenance, verification, rollback and the release record.
 ---
 
 # Making a Skhid 0.26g release
@@ -27,7 +27,16 @@ host and refuse while another run holds it.
 
 ## When the owner says "make a release"
 
-Ask, in this order:
+First, in a fresh worktree of `origin/main`: **`release/precheck`** (minutes;
+any time of the day too). It runs at once the checks that stopped release
+82 near its end: `build-content` (the quick content build, from the steps'
+cache), `selftest` (the exe patches' self-test) and `bot-map-keys` (no change
+of the bot maps' builders ships under the old file names); fix what it finds by a PR before the
+long builds. The release's full checks are `tools/check --base
+026g-rev<live>` (four at once, the longest first: about half an hour, most
+of it `world-drift`).
+
+Then ask, in this order:
 
 1. **Does it include new content?** Content is whatever `release/content.tsv`
    (the manifest: base patches, Flash movies, content packs, edit lists; its
@@ -74,7 +83,7 @@ Ask, in this order:
    have it. `release/bot-data check` says so before the dry run.
 4. **Does a merged PR need a one-off change of the accounts?** Such a change
    is a script, not srp's start: the PR that needs it adds the script,
-   and its header says the release it belongs to. Before the go,
+   and its header says the release it belongs to. Before launch,
    run its dry run on the newest copy of srp.db
    (`/srv/skhid-backups/srp-db` on the jump host, copied to the local machine)
    and **show the owner its numbers**. At the release, right after the swap
@@ -163,29 +172,32 @@ match computes (…)` or `replays: no change … is marked`), refuses `next`
 with `--server-code no` (and `--server-code no` when the running server was
 built with `next`: made anew with this release's revision, it would take
 that for it), and notes when the exe's patches changed since the
-last tag with nothing marked: **read that line to the owner**; if the
-change does alter a match, stop and have the row added by a PR first.
+last tag with nothing marked: check what those patches change. If a change
+alters a match, have the row added by a PR before releasing.
 
 The test environment's revision is its own exe's + 1, which can be another
 number than live's next: a patch tried there is named for the test's
 (a copy of the file under that name), then for live's.
 
-Then, first on the test environment, then live:
+For a live release, reuse a completed `build-content <revision> --full`
+from the release inputs. On a handoff, check the build log, patch hash and
+last completed release step before restarting work. The owner's usual live
+run goes straight to the release script, which runs its own preflight:
 
 ```sh
-release/release.sh --test --dry-run [--resources <path>/resources.db.patch_<rev>]
-release/release.sh --test            [--resources ...]   # then play it there
-release/release.sh --dry-run         [--resources ...]
-release/release.sh                   [--resources ...]
+release/release.sh --no-selftest --end-bot-and-private-matches [--resources <path>/resources.db.patch_<rev>]
 ```
 
-Show the owner each dry run's output (every read-only check runs, the
-exe patches' self-test too; every other command is printed; nothing is
-planned or written). Then the same
-without `--dry-run`: after its preflight it prepares and stages
-everything (nothing players see), then waits for **the go**, and the
-go is the owner's to give (below); before the swap it asks one y/N
-(`--yes --i-know` answers it, never the go).
+Use `--dry-run` for a requested rehearsal and `--test` for a test-server
+release. Report any known failures from an earlier run. Starting the real run
+is the owner's go for that release. Before launch, raise an issue only when
+the owner needs to make a decision about the release. Keep routine replay
+cutoffs, revision numbers, file hashes and expected ZIP changes in the log.
+If a check stops the run, report what failed, whether players were affected and
+what must change for a retry.
+Maintenance gives normal matches time to finish. Bot matches and private PIN rooms still running
+at the swap end without results. The script verifies the swap and rolls back
+on a failed check.
 
 ## What is offered: release/patches.tsv
 
@@ -263,7 +275,12 @@ line, or the file, to have a URL downloaded whole again. Within one
 release the URLs are asked once: the URLs release.sh's preflight checked
 are written to its work folder (`urls-checked`), and step 2's
 build-server-db (`--urls-checked`) asks none of them again, only the new
-patch's.
+patch's; and those `upload-patch` and `dropbox-upload` just downloaded whole
+to check them are in the cache already, so build-server-db asks them for
+their first bytes (and `upload-patch` puts the patch it downloaded back into
+the patch cache: no step downloads the new patch again). The preflight asks
+8 rows at a time, beside the patches server's read of every listed file's
+sha256.
 
 ## The bots' data files: release/bot-data.tsv
 
@@ -281,9 +298,9 @@ with its `mapdata/` and `bot-routes/` works as it is).
 
 `release.sh` checks the folder against the list in the preflight (**a missing
 or different file, or `SKHID_BOT_DATA` unset, is a problem: the release stops
-before the go**), compares each file with the volume's own (a read), prints
-what differs in the plan, stages those in the release folder before the
-go (sha256 checked there) and, at the swap, with srp26 stopped, copies
+before maintenance**), compares each file with the volume's own (a read), prints
+what differs in the plan, stages those in the release folder before maintenance
+(sha256 checked there) and, at the swap, with srp26 stopped, copies
 them into the volume (the owner and mode of `srp.db`; an atomic rename; the old
 ones kept in the folder as `old-bot-data/`, `bot-data.log` says `replaced` or
 `created`). A failed check rolls them back with the rest (`rollback.sh`: the
@@ -298,6 +315,48 @@ release/bot-data add --replace <folder> <path>...  # a newly benched file with o
 release/bot-data list
 ```
 
+**The built maps: when a rebuild is needed, what is kept.** A built file is
+named by its key, and the server reads no other name:
+
+- the grid's: the grid rules' `*_ALGO` numbers (not the builder's source: the
+  `bot-map-keys` check fails when `SRC_GRID`, its digest, moves with no
+  `*_ALGO` bump, against `srp-026g/crates/mapdata/built-keys.tsv`), what the grid
+  reads of the map file (`MapData::grid_inputs_digest`: the shapes, not the
+  zones, anomalies, artefact cores or armor), the spawns, the server tuning's
+  grid body, and a **fixed** fastest bot (`GRID_FASTEST_LEVEL` 1.11,
+  `bots/tuning/grid.rs`);
+- the sight tree's: `SIGHT_ALGO`, the map's bullet triangles and armor;
+- the tactics': `TACTICS_ALGO`, the map file, the grid key, the hazard defaults.
+
+**No key reads the server data**, so a content patch moves none (revision 84's
+did, when the grids flew the data's fastest kit). `srp-build-maps` still checks
+that kit (`bot_skills::fastest_bot_movement_level`) against the band 1.00-1.20:
+outside it, its start line and release.sh's step 2 say `WARNING ... fastest bot
+movement level ... OUTSIDE the band`. The files stay right; the grids' fastest
+flight then stands for a speed no bot has, and a new constant is a full rebuild,
+a decision of its own. `SRC_GRID`'s outside part (what the guard compares, and
+the bench cache's names) is the pinned toolchain (the `rust-bin` line of
+`srp-026g/flake.nix`), the workspace's `[workspace.package]` and `[profile*]`
+sections, the `--cfg` flags, and the `Cargo.lock` entries of the crates a
+reached item names (for the grid: none): a lock-file or dev-shell change moves
+no digest.
+
+`release/build-bot-maps` starts from the previous build's grids: each grid name
+this build asks for that `$SKHID_BOT_DATA/mapdata/built` holds is taken (a hard
+link, as `SRP_BUILD_MAPS_REUSE`; set it empty to build every file), read back
+and checked by its digest like any built file; only the missing grids are
+built, and a grid that does not read back is built again with a WARNING. The
+sight trees and tactics are built every time: their keys hold only
+`SIGHT_ALGO`/`TACTICS_ALGO` for their own code, not a digest of it, and they
+take seconds a map. So a tactics-only, sight-only or zone/anomaly/armor-only
+change builds no grid (minutes in all), one map's new shapes that map's grid,
+and a grid rule's `*_ALGO` or the grid body the 16 grids (hours); a code change
+that bumps no `*_ALGO` (re-recorded) renames nothing. Names no
+offered map asks for are not taken and leave the list; the old folder is moved
+aside (`mapdata/built.<UTC stamp>`), never deleted. Its log ends with `reuse:
+<n> grid file(s) taken and read back, <n> built (...), <n> refused and built
+again`.
+
 **Routes caveat:** on `main`, srp reads a routes table only when `SRP_BOT_ROUTES`
 names one (`driven.rs`); there is no default file and it takes format 1 only,
 while `routes-3d.json` is format 2. So `mapdata/bot-routes.json` is put in the
@@ -306,16 +365,112 @@ volume by the release but is **not read** until `feat/bots-tiers-combined` lands
 `.mapdata` files take effect at once.
 
 A new data file (the foliage) is one row; whoever lands its behaviour adds it
-with the PR that benched it. **The maps' built grids and trees** are not
-shipped: `mapdata/built/` is srp's own cache, written by the first match that
-needs a map, keyed by the map file's content and `SIGHT_ALGO`/`GRID_ALGO`
-(`crates/mapdata/src/lib.rs`). srp has no command that builds them before a
-match asks (`bots/maps.rs` `Maps::get`; the build is a test), so the release
-cannot pre-build: the preflight says whether the constants differ between main
-and the live tree, or map files change (then the first match on each map builds
-it again, on the host's one core, 0.3-0.8 s off the match thread on a PC and
-seconds there: watch CPU and RAM at the first matches, the container is capped
-at 1600 MB).
+with the PR that benched it. **The maps' built grids, sight trees and tactics**
+(`mapdata/built/`, srp's cache, keyed by this checkout's grid, sight and tactics
+rules and the map file) ship as rows of the list: `release/build-bot-maps` builds
+every offered map with `srp-build-maps` (a full build: 1-3 h a map on a 32-core
+PC; with the grids' job memo, below, only what changed) and lists its files;
+commit the list. The preflight asks `srp-build-maps --files` for each offered map's three
+file names and **stops the release** when the list lacks one: the server builds
+nothing at load (`SRP_BOT_MAPS_BUILD_AT_LOAD` unset), so a map without its files
+has no Player vs Bots from the swap (revision 84 went out with `--no-bot-data`
+and a moved key: none of the 16 maps was offered). `--no-bot-data` stops too
+when a map would lose its files, unless `--pvb-off-ok`.
+
+### Rebuilding the bots' maps (release/build-bot-maps)
+
+**Is a rebuild needed?** Only when a map's keys moved. A built file is named by
+its key; the key holds the builders' `*_ALGO` numbers (not their source: the
+`bot-map-keys` check fails a builder change that bumps none), the map file, the server tuning's
+grid switches and the bot body, which flies a fixed fastest bot level
+(`GRID_FASTEST_LEVEL`, 1.11: no key reads the server data, so a content patch
+moves none). Two ways to see it before the long builds:
+
+- `tools/check bot-map-keys` (in `release/precheck`): this tree's digests
+  against the live release's tag; it fails when they moved while
+  `release/bot-data.tsv` still lists that release's files.
+- The names themselves, with the server data the release ships:
+  `SRP_GAME_DATA=<server-game-data.db> srp-build-maps --files
+  $SKHID_BOT_DATA/mapdata level_01/day_2 ...` prints each map's grid, sight and
+  tactics file names (and, on stderr, the fastest level and the walk cap the
+  grids fly); a name not among the list's `mapdata/built/` rows needs a build.
+  The preflight runs this check and stops on a missing name.
+
+**The grids' job memo makes a rebuild incremental.** The flying passes of a
+grid's build, its memo sites (`rim.line`, `rim.aimed`, `gap.flown`, `gap.clip`,
+each with a `.fast` twin for the fastest kit, `walk.gait`, `walk.link`,
+`walk.bridge` for the walk check's bridges, `press.scan` and `press.fast` for
+the narrow jumps, the risers, the walk gait's presses and the rim jumps'
+re-anchored crouched take-offs, `window.leads`;
+`srp-026g/crates/mapdata/src/grid/memo.rs`),
+keep each job's result on disk under a key of all the job reads: the site's own
+source digest, the map's play area, seeds and spawns, the controller's settings,
+the body fields the site's code names (`mapdata-srchash`'s `SITE_BODY`), the
+site's context, the item, and the item's window: the grid's floors and the
+world's faces and parts in the job's box. A job whose world queries leave its box
+is not stored; it runs in every build (`escaped` in the memo's table). A rebuild
+takes the results whose keys did not move and runs the rest; the files are the
+full build's, byte for byte. `release/build-bot-maps` does this by itself:
+
+- The memo's folder is `$SKHID_GRID_MEMO_DIR`, else
+  `~/.cache/skhid-release/grid-memo`, outside the checkout, kept from release
+  to release. Nothing removes it; it grows by what each build runs (the
+  bench's memo for 16 maps is about 14 GB). A folder for each world's global
+  inputs is in it.
+- Its mode: `write-only` when the folder is empty (every job runs and is
+  stored: as long as a full build), else `verify=0.02` (the stored results
+  taken, 2 % of them run again and compared). `SRP_GRID_MEMO=off|use|
+  verify=<0..1>|write-only` overrides it. The script says which, and each map
+  prints `<map> memo: H of N jobs taken, M run, V run again and equal, E
+  errors (<folder>)` and a line a site.
+- **The first build on a machine is a full build**: the memo is local. To
+  start warm, copy another machine's folder into it (the bench's
+  `<grid cache>/memo/<world>/` folders are laid out the same: same body and
+  map, same world folder name). Another developer's PC starts cold.
+- **What moves every job of a map** (the rebuild is then a full one, memo or
+  not): the play area, seeds or spawns; the controller's settings; a body
+  field every site names (the radius, the step, the heights). **What moves
+  few:** the fastest walk cap alone (a new `GRID_FASTEST_LEVEL`) runs again
+  only the jobs that read it (the `.fast` sites,
+  `walk.gait`); a grid switch only the sites whose code names it; a grid rule
+  change only the sites whose source it reaches; a prop reshaped in place only
+  the jobs whose box holds it. A prop added, removed or moved can also move
+  some far windows' keys (the faces' tree splits at the median, and the order a
+  window offers its faces in is in its key). The passes outside the memo sites
+  run in every build. Measured on level_08/day_4 (4 cores, a busy PC,
+  2026-12-05): a full build 3,634 s; after a fastest-cap-only change through
+  the memo (`verify=0.02`) 695 s, after one grid switch flipped 547 s,
+  each one's files byte-identical to its full build's.
+- **`use` or `verify=0.02`: the owner's choice per release** (the default
+  stays `verify=0.02`; `SRP_GRID_MEMO=use` before `release/build-bot-maps`
+  skips the sample). The 2 % sample is about 85 s of a map's memo build:
+  level_08/day_4, nothing changed but the escaped jobs, 4 cores (builder
+  profile, 2026-12-06): `verify=0.02` 645 s, of which 55,955 sampled jobs
+  run again beside the 44,180 escaped ones; with `use` the sample is not
+  run. Over 16 maps that is roughly 20-25 min on 4 cores (an estimate from
+  that one map). What the sample buys: a stored result whose key misses
+  one of its job's inputs is found only by running the job again
+  (`VERIFY FAILED at site ...` stops the map); with `use` such a result
+  ships as it is. The sample is not a fresh draw: it is the jobs whose key
+  `% 1,000,000` falls under the share (`Memo::run`), the same jobs every
+  build of the same keys, so builds that repeat it do not widen it. What
+  the identity runs prove (a memo build equal to the full build, byte for
+  byte, on the maps run) is limited to what changed between the build that
+  filled the memo and the build through it: the fastest walk cap in those
+  runs. That a key holds everything else a job reads (a prop moved, a floor
+  or a link edited) rests on the design: each job's window in its key and
+  every query of its world out of the window marked as escaped (run by
+  every build); the tests check it on small worlds. Choose `use` when the
+  memo's keys have not changed since such a proof, the release changes
+  nothing else the jobs read, and time matters; keep `verify=0.02` after a
+  change to the memo or its sites, or to the maps.
+- **Verify:** the read-back of every built file by a second store stays (step
+  3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
+  that misses an input): build again with `SRP_GRID_MEMO=off` and report it.
+  `SRP_GRID_MEMO=verify=1` runs every hit again (a full build's time) as a
+  deep check. The test `a_prebuild_through_the_grid_memo_writes_the_full_builds_files`
+  (`match-server`, `bots::maps`) shows a memo-`use` pre-build's files equal to
+  a memo-off one's, byte for byte.
 
 ## release/release.sh
 
@@ -326,7 +481,7 @@ release/release.sh [--resources <resources.db.patch_<rev>>] [--test]
                    [--now | --end-bot-and-private-matches]
                    [--match-wait <minutes>] [--label <word>] [--ref <branch>]
                    [--no-bot-data] [--no-selftest]
-                   [--dry-run] [--yes --i-know]
+                   [--dry-run]
 ```
 
 **No world check at the release** (the owner, 2026-11-27). The release does
@@ -343,18 +498,17 @@ release's own exe and server, every world it uploads checked. `--worlds
 <folder>` is still taken, for old command lines, and ignored with a WARNING
 in the preflight.
 
-`--no-selftest` skips the exe patches' self-test (steps 1-2), for a **quick fix
-release** only (an urgent fix that cannot wait for it); the default runs it.
+`--no-selftest` skips the exe patches' self-test in steps 1–2. Omit it
+when the owner requests the full release self-test.
 It is said as a WARNING in the preflight, the plan, the step-2 output and the
 summary, and written in the tag's message and the record's commit ("Shipped
 WITHOUT the exe patches' self-test"), so it stays visible which release went
 without it.
 
-After the preflight it **prepares and stages everything before the go**,
+After the preflight it **prepares and stages everything before maintenance**,
 which players don't see (a patch no list offers yet, the release folder,
 the server's image, built on this machine and loaded on the host, which
-compiles nothing: its one core keeps the running matches); then it waits for the owner's go; at
-the go it plans the maintenance at once, to start **30 seconds after the
+compiles nothing: its one core keeps the running matches); then it plans maintenance, to start **30 seconds after the
 last running match ends**, so Play locks and no new match starts, and at
 its end (or as soon as no match has run for 30 s), swaps it all in at once (the downtime is the
 restart). Players wait only for the matches that run, never for a build.
@@ -388,16 +542,24 @@ The order, as it runs:
    listed yet. Live: the website's pages made from the game data (the
    Maps tab, the calculator): when main's `built-from.tsv` names other
    patches than the list (and the `--resources` file), it rebuilds both
-   with `release/build-site` in a worktree of the commit (about 2 min; the
+   with `release/build-site` in a worktree of the commit, **in the
+   background from the start of the preflight** (right after the fetch,
+   beside every other check and step 2's uploads and builds; log `site.log`
+   in the work folder; 9 to 13 min; the
+   same commit, list and patch again: seconds, from build-site's cache,
+   `~/.cache/skhid-release/site/`, each file's sha256 checked; the dry run
+   builds them too, so the real run after it takes them from there; the
    patches cached in `~/.cache/skhid-release/patches/`, FFDec 26.0.0
    downloaded there, dbgrab built there from the commit's `tools/re-kit` (its copy
    kept by the tree hash of `tools/re-kit/common/dbgrab`: built again only when that changes) with the
    unpacker checked out as `tools/vostok-resources-db` in the main checkout,
-   or `$SKHID_DBGRAB`). Nobody rebuilds them by hand before a release. The
-   rebuild comes after the other checks and is skipped when one of them
-   failed. A failed rebuild is a problem like any other: the run stops before the go.
-   The server's source carries the rebuilt pages, so the server code is
-   built (`--server-code no` is refused then, by the dry run too). Last, which server-code
+   or `$SKHID_DBGRAB`). Nobody rebuilds them by hand before a release.
+   It is watched between the steps as the self-test is (below): its result
+   is one line when it ends, and a failed rebuild stops the run when it is
+   seen (in step 2: like any failure there), always before maintenance; a
+   stop for anything else kills it. The server's source carries the
+   rebuilt pages, so the server code is built (`--server-code no` is
+   refused then, by the dry run too), and its image waits for them. Last, which server-code
    files differ, which settings
    main's compose file newly passes that the target's `.env` sets (names
    only: their values take effect at the recreate), and whether main
@@ -424,9 +586,11 @@ The order, as it runs:
    `tools/check` (`tools/checks/selftest.sh`, the same `run_selftest`) runs
    it for a PR that changes its inputs, so a PR that breaks it fails there.
 2. **The lock, then everything prepared and staged**, nothing players
-   see: `upload-patch` (with `--resources`; it adds the row; no server
-   offers the patch before the swap), `build-server-db` (of the list),
-   then `build-zip` (of the commit checked in step 1), `build-torrent` (the
+   see, the independent parts at the same time: `upload-patch` (with
+   `--resources`; the patches server and Dropbox at once; it adds the row;
+   no server offers the patch before the swap), then `build-server-db` (of
+   the list, with that row, in the background) beside `build-zip` (of the
+   commit checked in step 1) and `build-torrent` (the
    torrent of the whole game folder, `skhid-rev<n>.torrent`, signed with the
    release's key, `private/release/torrent-signing.pem`, and put into the ZIP
    as `game/torrent/skhid.torrent`: `srp-026g/docs/notes/torrent-downloads.md`;
@@ -452,8 +616,23 @@ The order, as it runs:
    the one the self-test linked (its `arena sha256` line against
    build-zip's `exe.sha256`; the record keeps that hash beside the exe's),
    else a stop.
-   The local builds run at nice 10. A failure here (a stop too: it kills
-   the self-test still running) stops before the go: the staged files removed, the
+   **What runs at once, and where it is joined.** The site's pages (from
+   the preflight) → the image: the image starts at the first check between
+   the steps once the lock is taken and the pages are taken (at once without
+   a rebuild), beside `upload-patch`, `build-server-db`, `build-zip` and
+   `build-torrent`; `build-server-db` beside `build-zip` → `build-torrent`,
+   joined before the checks of `deploy`; the uploads to the host (the server
+   data, the ZIP, the bots' data, then `src.tar` and `image.tar.zst` once
+   the image is joined) at once, each with its own sha256 check there, all
+   joined before `docker tag` / `docker load`; the self-test and the pages
+   joined last, before maintenance. Each background part's output is a log of
+   its own in the work folder (`site.log`, `selftest.log`, `image.log`,
+   `server_data.log`, `up_*.log`), its result one line in the main log when
+   it ends.
+   The local builds run at nice 10. A failure here (in a background part
+   too: it is seen at the next check between the steps; a stop kills every
+   part still running, and waits until none of its processes is left,
+   before anything is put back) stops before maintenance: the staged files removed, the
    image tag put back, nothing planned, and the new patch's row taken out
    of the list again (no server offered it). The file stays on the patches
    server, unlisted: a run with the same `--resources` takes it as it is
@@ -463,30 +642,18 @@ The order, as it runs:
    **The first release with server code after #1395 proves the image path**
    (owner, 2026-11-06: merged untested on a server, "we will test during
    release"). Until one has, no server has ever loaded an image built here.
-   In that release, before the go, check and tell the owner: step 2 printed
+   In that release, check the staging log for
    `Loaded image: srp-026g:latest`; on the live host
    `docker image inspect -f '{{.Id}} {{.Created}}' srp-026g:latest` is a new
    ID, created minutes ago, and `srp-026g:before-rev<rev>-<stamp>` names
    the running one; after the swap, srp26 runs the new ID (the release's own
    checks) and logs its game data line. Write the outcome into the release
-   record. If the build here or the load fails, the release stops before the
-   go with nothing players feel: report it to the owner; building on the host
+   record. If the build here or the load fails, the release stops before
+   maintenance with nothing players feel: report it to the owner; building on the host
    instead (`docker compose build srp26` over the folder's `src.tar`, unpacked) only on the
    owner's word.
-3. **The go.** Once staged it stops and waits: y at its prompt (n stops),
-   or `touch` the go file it prints
-   (`~/.cache/skhid-release/go-<release folder>`); `--yes` does not give
-   it. **The go is the owner's**: it is their word that players may feel
-   the release from now on, and the maintenance is planned the moment it
-   is given. Ask the owner, and give it only when they say so
-   (`SKHID_RELEASE_GO=1` gives it beforehand, for the tests). Nothing is
-   planned before it; a Ctrl-C there removes the staged files and frees
-   the lock. The y/N before the swap (5.) has a file of its own, named
-   alike (`~/.cache/skhid-release/swap-<release folder>`, its exact path
-   printed with the question): `touch` it to answer y without a terminal.
-   It is removed as that question is asked, so an earlier one is no
-   answer.
-4. **The maintenance, at once after the go**: a POST to the admin page
+3. **Staging complete.** The log records the revision, hashes and ZIP entries. The script proceeds directly to the selected release mode.
+4. **The maintenance, after staging**: a POST to the admin page
    (`tab=maint`, `minutes`) from the jump host, whose address must be in
    the target's `SRP_ADMIN_IPS` (behind Caddy with
    `SRP_WEB_TRUST_PROXY=on`). The admin path and token are read from the
@@ -504,7 +671,7 @@ The order, as it runs:
      page's matches + 1 (30 s, rounded up), when the page gives one for
      every running match (≤ 9 min: 10); else a whole match and 30 s, 16.
      The log says which.
-   - `--minutes <n>`: `<n>`, planned at the same point (right after the go).
+   - `--minutes <n>`: `<n>`, planned at the same point (after staging).
    - `--end-bot-and-private-matches`: the same over the normal matches alone,
      `last_normal_match_ends_in` for `last_match_ends_in` (below).
    - `--no-maintenance` or `--now`: nothing is planned (below).
@@ -515,11 +682,8 @@ The order, as it runs:
    counts a match's whole time limit, and matches often end sooner (by their rules, or
    their players leaving). Else, at the planned time, once the launcher page says the
    server is down and `/api/stats` says `"matches":0` (it waits up to `--match-wait`,
-   default `$SKHID_MATCH_WAIT_MINUTES`, else 15, more): it shows what changes,
-   **y/N** (or its swap file, step 3; no answer in
-   `$SKHID_SWAP_ANSWER_MINUTES`, default 10, is a
-   no), then: notes srp's newest backup of srp.db, stops srp26, keeps the
-   old files in the folder, puts the folder's rollback in, puts the server
+   default `$SKHID_MATCH_WAIT_MINUTES`, else 15, more), the script notes srp's newest backup of srp.db, stops srp26,
+   keeps the old files in the folder, puts the folder's rollback in, puts the server
    data **and the ZIP** in place (hard links renamed over the old files:
    atomic; the ZIP goes in while srp26 is stopped, never after its start:
    see below), sets
@@ -611,21 +775,18 @@ names`, `srp: SRP_MIN_PATCH_REVISION is …`, `srp: cannot load the 0.26g
 accounts: … lacks …` — and runs the folder's rollback at once, then checks
 srp26 is up and `/patches` is as before.
 
-A **stop after the lock and before the swap** (a failure, a no, Ctrl-C,
+A **stop after the lock and before the swap** (a failure or Ctrl-C,
 during the build too) cancels the maintenance when it was planned (only
-after the go), removes the staged files (the folder stays, state
+after staging), removes the staged files (the folder stays, state
 `stopped`, with its release.log) and puts the image tag back: the server
-is as it was. A published patch: after the go it stays with its row
-(the next run goes without `--resources`); before the go its row goes
+is as it was. A published patch: after staging it stays with its row
+(the next run goes without `--resources`); during staging its row goes
 and the file stays on the patches server, unlisted (no player is offered
 it): the next run with the same `--resources` takes it without uploading it
 again, one with other bytes replaces it (never listed, never offered). A stop in the swap before anything moved starts srp26
 again as it was.
 
-`--yes --i-know` (both or neither) answers the y/N before the swap; only
-for a run the owner watches anyway. It never gives the go.
-
-Every wait (the go, the y/N, the wait for the planned time, for
+Every wait (for the planned time or for
 `"matches":0`) answers Ctrl-C within a second or two: its sleeps are
 `sleep & wait`, which a trap interrupts.
 
@@ -634,31 +795,28 @@ Every wait (the go, the y/N, the wait for the planned time, for
 When the owner doesn't want a countdown (a small fix, few players on),
 `--no-maintenance` skips it: no maintenance is planned and the admin page is
 never asked (the preflight doesn't check it, nor `SRP_ADMIN_*` and
-`SRP_WEB_TRUST_PROXY`). Everything is staged before the go as in the
-default; after the go it waits for `"matches":0` on `$TARGET_SITE/api/stats`
+`SRP_WEB_TRUST_PROXY`). After staging, it waits for `"matches":0` on `$TARGET_SITE/api/stats`
 (`--match-wait`, default 120 min here; past it, a clean stop: nothing
-swapped, the staged files removed, state `stopped`), shows what changes and
-asks the y/N (no answer in `$SKHID_SWAP_ANSWER_MINUTES` is a no). Right
-before it stops srp26 it asks `/api/stats` once more: a match begun during
-the question is waited for (within the same limit), and the stop follows a
+swapped, the staged files removed, state `stopped`). Right
+before it stops srp26 it checks `/api/stats` once more: a match begun meanwhile
+is waited for (within the same limit), and the stop follows a
 `"matches":0` by one ssh. The swap, the checks and the rollback are the same.
 
 What players see: those in a running match lose nothing (the swap waits for
 `matches:0`); those in the lobby get a ~30 s "server sync" while srp26 is
 made anew and reconnect by themselves; the launcher shows no countdown.
-The progress lines show the time since the go instead of the time to
+The progress lines show the time since staging instead of the time to
 the planned end. `--minutes` and `--no-maintenance` are refused together.
 
 ### Right now: --now
 
 `--now` means now: **no maintenance is planned and no notice given**.
-Staged before the go as in the default; after the go it swaps at once, **matches running
+After staging it swaps at once, **matches running
 or not**: they end without results. Right before it stops srp26 it says
 how many matches run (`--now: <n> match(es) running: the stop ends them
 now, WITHOUT RESULTS`), and its last lines say how many it ended; both are
-in the folder's release.log. It still needs the go, still asks the y/N
-before the swap, and still rolls back by itself when the new srp doesn't
-come up. `--now --no-maintenance` is the same thing (accepted, with a
+in the folder's release.log. The script
+rolls back automatically if the new srp fails its checks. `--now --no-maintenance` is the same thing (accepted, with a
 note); `--now --minutes` is refused; `--match-wait` is ignored. Use it only
 when the owner asks for it: every player in a match loses that match.
 
@@ -668,8 +826,8 @@ Between the default and `--now` (the owner, 2026-11-22: "only stops bot
 matches and private ones", "but normal ones are fine"): the release waits
 for the **normal matches** alone, those neither against bots (Player vs Bots,
 a PIN room made with bots) nor of a private room (a PIN). One long bot or
-private match no longer holds everyone. Everything else is the default: at
-the go the maintenance is planned 30 s after the last normal match ends
+private match no longer holds everyone. Everything else is the default: after
+staging the maintenance is planned 30 s after the last normal match ends
 (`last_normal_match_ends_in`; or `--minutes`), Play locks, and the swap comes
 once `"normal_matches":0` (sooner once that held 30 s while Play is locked;
 `--match-wait` after the planned time), whatever bot and private matches
@@ -677,7 +835,7 @@ still run. Right before it stops srp26 it says how many matches run and of
 which kinds (`--end-bot-and-private-matches: <n> match(es) running (<b>
 against bots or of private rooms, 0 normal): the stop ends them now, WITHOUT
 RESULTS`); its last lines and the folder's release.log keep the numbers.
-With `--no-maintenance` it waits for `"normal_matches":0` from the go
+With `--no-maintenance` it waits for `"normal_matches":0` from the end of staging
 instead. `--now` with it is refused.
 
 The target's srp must say the normal matches apart: `/api/stats` gives
@@ -685,8 +843,8 @@ The target's srp must say the normal matches apart: `/api/stats` gives
 added them on. A target without them is a preflight problem (the release
 stops before the lock), never a silent wait for every match or for none:
 release it without the option, or with `--now`. So the option works from the
-release after the one that ships that server change. Use it only when the
-owner asks for it: every player in a bot or private match loses that match.
+release after the one that ships that server change. Omit it when the
+owner wants bot and private matches to finish too.
 
 ### The release folder
 
@@ -715,24 +873,25 @@ preflight: look at its `release.log`, finish or roll it back, then write
 ### What to watch
 
 - The preflight: every line `ok`.
-- The self-test's start in the preflight (`the exe patches' self-test of
-  <commit> started in the background`); its result comes when it ends,
-  whatever step runs then (`ok       the exe patches' self-test: all
-  checks passed`, or the stop).
-- Before the go: the builds and the staging (`2. ...`), the self-test's
+- The background parts' starts (`... started in the background`: the
+  self-test and the site's pages in the preflight; the image, the server
+  data and the uploads in step 2); each one's result comes when it ends,
+  whatever step runs then (`ok       the exe patches' self-test (4:51): all
+  checks passed`, `ok       the Maps tab and the calculator: rebuilt ...`,
+  or the stop); `2. waiting for ...` when a step needs one still running.
+- During staging: the builds and the staging (`2. ...`), the self-test's
   result last (`the exe patches' self-test: all checks passed`, after its
-  arena check), then `3. waiting for the go`.
-- After the go: the plan's line at once, with its minutes and where they
+  arena check), then `3. staging complete`.
+- After staging: the plan's line at once, with its minutes and where they
   come from (`/api/stats`, the launcher page, or a whole match), and the
   launcher countdown (none with `--no-maintenance` or `--now`); then `5.
   waiting for the planned time` and the swap.
 - The ZIP's entries against the current ZIP (build-zip's list, shown again
-  at the y/N before the swap and in `changed.txt`): `survarium_skhid.exe`,
+  before maintenance and in `changed.txt`): `survarium_skhid.exe`,
   `updater_skhid.exe` and `bugtrap.dll` always differ (the revision: the
   exe's byte, the other two's version resource, built with
   `SKHID_REVISION=<n>`; players get the new updater at their next launcher
-  start); anything else must be explained by a merged change. Unexplained: answer no (that
-  cancels cleanly).
+  start); anything else must be explained by a merged change. If the release scope is uncertain, review the candidate ZIP with `release/build-zip` before launching the real run. Tell the owner which file is unexplained and which change would be deferred.
 - After the swap: the checks, the srp.db copy on both ends; then a game
   updates, downloads the patches, signs in; an old game is refused. Ask
   before starting any game window (Wine: unset `WAYLAND_DISPLAY`, run the
@@ -791,7 +950,9 @@ shows the command, unless release.sh, already given the go-ahead, runs it):
 | `release/upload-patch [--test] [--dry-run] <file>` | publishes one patch: `.tmp`, sha256 there, `chmod 644`, `mv -n`, GET must be 200 with the sha256, then its row in the list; never replaces one | the patches server, the list |
 | `release/add-mirror [--test] [--first \| --at <n>] [--dry-run] <file> <url>`, `--remove <file> <url>` | another URL of a listed patch or the game's archive, at once: downloaded as the updater does, not a web page, the row's size and sha256, then a row of srp's `mirrors.tsv` (above); a bootstrap file's URL goes into its row of `release/bootstrap.tsv` instead, and the script is made again | the target's `mirrors.tsv` (a bootstrap file: the checkout), the URL cache |
 | `release/build-server-db [--test] [--out <file>]` | `server-game-data.db` from the stock db and the list's patches (local cache checked by size and SHA-256; missing or invalid files downloaded; every primary URL and mirror checked whole once, then by its first bytes; `--urls-checked <file>`: not those release.sh's preflight checked), `srp-game-data build --patch "<file>=<urls>"` | a local file, the patch cache |
-| `release/build-site --tree <checkout> [--with <patch>]` | the Maps tab, the calculator and the skills from the stock db and the list's patches (cached, each sha256 checked), FFDec 26.0.0, dbgrab; each `built-from.tsv` must name exactly those; release.sh runs it in its preflight, by hand it is a local preview (`--tree .`) | the checkout's `servers/web-server/{maps,damage,skills,wiki}/`, the cache |
+| `release/build-site --tree <checkout> [--with <patch>]` | the Maps tab, the calculator and the skills from the stock db and the list's patches (cached, each sha256 checked), FFDec 26.0.0, dbgrab; each `built-from.tsv` must name exactly those; the pages of a clean checkout's commit kept by their inputs (`~/.cache/skhid-release/site/`, the last 4): the same inputs again take them from there; release.sh runs it in the background from the start of its preflight (the dry run too), by hand it is a local preview (`--tree .`) | the checkout's `servers/web-server/{maps,damage,skills,wiki}/`, the cache |
+| `release/precheck` | `tools/check build-content selftest bot-map-keys`, at once: what stopped releases near their end, in minutes | the checks' cache |
+| `release/build-bot-maps [--test] [<bot-data folder>]` | every offered map's grid, sight tree and tactics by `srp-build-maps` with the server data the release ships, through the grids' job memo ("Rebuilding the bots' maps"), read back by a second store; then the list's `mapdata/built/` rows | `<folder>/mapdata/built` (an earlier one moved aside), `release/bot-data.tsv`, the memo's folder |
 | `release/build-zip [--test] [--ref <commit>] [--revision <n>] [--patches <list>] [--work <dir>]` | the players' ZIP from a fresh worktree of origin/main (never this checkout, never `git stash`): `--server`, `--site`, `--revision` (default: the site's exe's + 1; above it), `--required-patches` (every patch of the offered-patch list, or `--patches`'; release.sh passes its list with the new patch: the exe stops at its start without one, patch 49), no resources.db regions; the exe without a server too, both sha256 in `<work>/exe.sha256`; entries against the site's ZIP | a worktree, the ZIP |
 | `release/build-torrent --zip <zip> --out <file> --zip-out <zip> --revision <n> [--public-key] [--test] [--patches <list>]` | the signed torrent of the whole game folder (`srp-026g/docs/notes/torrent-downloads.md`): the original game's files (`$SKHID_GAME`, `$SKHID_STOCK_DB`, each by its pinned sha256), the ZIP's files over them, the list's patches (the patch cache); and the ZIP with it in; prints its info hashes; the same inputs, the same bytes | local files, the patch cache |
 | `release/build-bootstrap [--dry-run] <players' ZIP>` | once for an updater version: the bootstrap's three files (the updater, its `skhid_torrent.dll`, 7zr.exe) published on the patches server at `bootstrap/<sha256>/<name>`, their rows in `release/bootstrap.tsv`, `release/bootstrap.torrent` and `srp-026g/servers/web-server/bootstrap/Skhid-get.bat` (`srp-026g/docs/notes/torrent-downloads.md`, "Bootstrap"); more URLs: `release/add-mirror <name> <url>`, which makes the script again | the patches server, the checkout |

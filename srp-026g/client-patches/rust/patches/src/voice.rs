@@ -504,7 +504,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Some("the microphone is off in the options")
         } else if !dll.focused() {
             Some("the game is not the foreground window")
-        } else if !dll.key_down(key) {
+        } else if !talk_held(thread, dll, key) {
             Some("its key is up (GetAsyncKeyState)")
         } else if channel == Channel::Near && !live.alive {
             // Nobody hears the nearby voice of a player not in the world.
@@ -744,7 +744,7 @@ fn show_test(menu: &Menu<'_>, test: MicTest) -> bool {
     let (mut text, mut numbered) = ([0; 0x200], [0; 0x200]);
     let text = menu.translate(key, &mut text);
     let text = match seconds {
-        Some(seconds) => crate::free_for_all::with_number(text.to_bytes(), u16::from(seconds), &mut numbered),
+        Some(seconds) => crate::mode_welcome::with_number(text.to_bytes(), u16::from(seconds), &mut numbered),
         None => text,
     };
     menu.tell(MIC_TEST_ANSWER, &[text])
@@ -900,6 +900,19 @@ pub fn on_menu_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The talk input is still down. A mouse button while the mouse is raw
+/// input's alone (patch 271's pinned cursor: the system does not see the
+/// buttons then) is asked of raw input; anything else of the system.
+fn talk_held(thread: &Thread, dll: Dll, input: TalkInput) -> bool {
+    if let TalkInput::Button(button) = input
+        && let Some(held) = crate::raw_mouse::held_alone(thread)
+    {
+        // raw input has five buttons: one past them ends only by its release
+        return button.number() >= 5 || held.bits() >> button.number() & 1 != 0;
+    }
+    dll.key_down(input)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -919,7 +932,7 @@ mod tests {
             assert!(!texts[..n].iter().any(|(other, _)| other == key), "{key:?}");
         }
         let mut out = [0; 0x200];
-        assert_eq!(crate::free_for_all::with_number(b"Recording %1$s", 7, &mut out), c"Recording 7");
+        assert_eq!(crate::mode_welcome::with_number(b"Recording %1$s", 7, &mut out), c"Recording 7");
     }
 
     #[test]

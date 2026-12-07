@@ -102,9 +102,9 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::maps::RuleMode;
+use survarium::v026g::maps::{RuleMode, Sides};
 use survarium::v026g::match_msgs::client_model::EVENT_HORIZON_MS;
-use survarium::v026g::match_msgs::players::{self, Supplies};
+use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::rules::{self, TimelimitParams, TimelimitRule, Transition};
 use survarium::v026g::match_msgs::snapshot::{self, Rules, Standing, Statistics, event};
 use survarium::v026g::match_msgs::upload::{Pushed, Reassembler, Upload};
@@ -130,12 +130,18 @@ use super::kill_cap;
 use super::record::{AcceptedWorld, Recorder, Recording};
 use super::registry::{Formed, IdleRemoved, MatchEnd, MatchResult, PlayerResult};
 use super::{LateInputs, Settings};
+use super::world_validation;
 
 mod afk_watch;
 mod desync_capture;
 mod driven;
+#[cfg(test)]
+pub(crate) use driven::world_period;
+#[cfg(test)]
+pub(crate) use driven::Handover;
 mod late_join;
 mod live;
+mod rejoin_window;
 mod start;
 mod lab;
 use desync_capture::{Captures, ReportLags};
@@ -466,6 +472,27 @@ enum Flight {
     Roster(ServerMessage),
 }
 
+/// How a resync's replay (the others' inputs and the roster changes after
+/// its world's time) reaches a game that plays (match.md section 30).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReplayCarrier {
+    /// As messages, after its 0xDB; its world goes once they are acked
+    /// (`send_replay`, the gate of `resync_timed`).
+    Messages,
+    /// Inside its world, after the effects (client patch 278,
+    /// `srp_validate::carried`): the world goes once its 0xDB is in, with
+    /// no round trip for the replay's acks; the game feeds the replay to
+    /// its handlers before the load.
+    World,
+}
+
+/// A resync's world with its replay in it (`Game::carried_world`): the
+/// 0xE8 payload, and how many messages it carries.
+struct Carrying {
+    payload: Vec<u8>,
+    messages: usize,
+}
+
 /// What kind of message a resynced client's world waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum GateKind {
@@ -666,6 +693,200 @@ struct Divergence {
     since: Instant,
 }
 
+/// What the transport tells of the relays a client got since its last
+/// world (`check_in_flight`), and the verdict it leads to. A relay it never
+/// got, or got past its history, leaves it without an input the others have
+/// from that tick on, and that does not heal: the input never comes, or
+/// comes at a tick of the game's own. So a report within
+/// [`MISSED_RECENT_MS`] of such a tick that is not the CRC of more than
+/// half of the games (final: no report still to come can turn it) makes the
+/// game out of step at once, without the settle and confirm waits; it is
+/// resynced once a relay sent after the loss was acked (a world sent into a
+/// line that carries nothing is lost too). A missed relay alone resyncs
+/// nothing: on 2026-12-02 half of the games that missed one never reported
+/// a wrong hash.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RelayMiss {
+    /// Every relay since its last world reached it in time, or it agreed
+    /// with the majority since its verdict.
+    None,
+    /// One did not; none sent since `lost` has been acked yet. `wrong`: its
+    /// first report in `window` against a final majority, if one came.
+    Unheard {
+        lost: Instant,
+        window: MissWindow,
+        wrong: Option<u32>,
+    },
+    /// One did not, and the line has carried a relay since.
+    Heard { window: MissWindow },
+    /// Out of step from `at` (its report then was against a final
+    /// majority), and its line carries: to be resynced.
+    Wrong { at: u32 },
+}
+
+/// The ticks a report may be judged at for a missed relay: from the
+/// earliest missed tick of a run to [`MISSED_RECENT_MS`] past its latest.
+/// A miss after the window starts a new one: the old one's reports came by
+/// then (they come about a way after their tick).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct MissWindow {
+    from: u32,
+    until: u32,
+}
+
+impl MissWindow {
+    fn of(tick: u32) -> Self {
+        Self {
+            from: tick,
+            until: tick + MISSED_RECENT_MS,
+        }
+    }
+
+    fn with(self, tick: u32) -> Self {
+        if tick >= self.until {
+            return Self::of(tick);
+        }
+        Self {
+            from: self.from.min(tick),
+            until: self.until.max(tick + MISSED_RECENT_MS),
+        }
+    }
+
+    fn covers(self, time: u32) -> bool {
+        (self.from..self.until).contains(&time)
+    }
+
+    /// The ticks this window covers and `before` did not.
+    fn added_since(self, before: Option<MissWindow>) -> [std::ops::Range<u32>; 2] {
+        match before {
+            Some(before) if before.until > self.from => [
+                self.from..self.until.min(before.from),
+                self.from.max(before.until)..self.until,
+            ],
+            _ => [self.from..self.until, 0..0],
+        }
+    }
+}
+
+/// What happens to a client's relays and reports, for [`RelayMiss`].
+#[derive(Clone, Copy, Debug)]
+enum RelayEvent {
+    /// A relay, discard or roster change for `tick` dropped unacked at the
+    /// end of its life.
+    Lost { tick: u32, now: Instant },
+    /// A relay for `tick` acked certainly past its history (moved by its
+    /// game); its ack came now, so the line carries.
+    Moved { tick: u32 },
+    /// One acked in time; first sent at `sent`.
+    Delivered { sent: Instant },
+    /// Its report at `time` is against a final majority.
+    WrongReport { time: u32 },
+    /// A report of it past its verdict agrees with the majority
+    /// (`Game::agrees_now`), or it was resynced.
+    Cleared,
+}
+
+impl RelayMiss {
+    fn next(self, event: RelayEvent) -> Self {
+        use RelayEvent::*;
+        use RelayMiss::*;
+        match (self, event) {
+            (Wrong { at }, Lost { .. } | Moved { .. } | Delivered { .. } | WrongReport { .. }) => {
+                Wrong { at }
+            }
+            (_, Cleared) => None,
+            (None, Lost { tick, now }) => Unheard {
+                lost: now,
+                window: MissWindow::of(tick),
+                wrong: Option::None,
+            },
+            (Unheard { window, wrong, .. }, Lost { tick, now }) => Unheard {
+                lost: now,
+                window: window.with(tick),
+                wrong,
+            },
+            (Heard { window }, Lost { tick, now }) => Unheard {
+                lost: now,
+                window: window.with(tick),
+                wrong: Option::None,
+            },
+            (None, Moved { tick }) => Heard {
+                window: MissWindow::of(tick),
+            },
+            (Unheard { window, wrong, .. }, Moved { tick }) => match wrong {
+                Some(at) => Wrong { at },
+                Option::None => Heard {
+                    window: window.with(tick),
+                },
+            },
+            (Heard { window }, Moved { tick }) => Heard {
+                window: window.with(tick),
+            },
+            (
+                Unheard {
+                    lost,
+                    window,
+                    wrong,
+                },
+                Delivered { sent },
+            ) if sent > lost => match wrong {
+                Some(at) => Wrong { at },
+                Option::None => Heard { window },
+            },
+            (state @ (None | Unheard { .. } | Heard { .. }), Delivered { .. }) => state,
+            (
+                Unheard {
+                    lost,
+                    window,
+                    wrong,
+                },
+                WrongReport { time },
+            ) if window.covers(time) => Unheard {
+                lost,
+                window,
+                wrong: Some(wrong.map_or(time, |at| at.min(time))),
+            },
+            (Heard { window }, WrongReport { time }) if window.covers(time) => Wrong { at: time },
+            (state @ (None | Unheard { .. } | Heard { .. }), WrongReport { .. }) => state,
+        }
+    }
+
+    fn window(self) -> Option<MissWindow> {
+        match self {
+            RelayMiss::Unheard { window, .. } | RelayMiss::Heard { window } => Some(window),
+            RelayMiss::None | RelayMiss::Wrong { .. } => None,
+        }
+    }
+
+    fn wrong_at(self) -> Option<u32> {
+        match self {
+            RelayMiss::Wrong { at } => Some(at),
+            _ => None,
+        }
+    }
+}
+
+/// The CRC more than half of `live` games reported, if one is: no report
+/// still to come can turn it.
+fn final_majority(reports: &HashMap<usize, u32>, live: usize) -> Option<u32> {
+    // Boyer-Moore: the only candidate a majority can be.
+    let mut candidate = None;
+    let mut count = 0usize;
+    for crc in reports.values() {
+        match candidate {
+            Some(each) if each == *crc => count += 1,
+            _ if count == 0 => {
+                candidate = Some(*crc);
+                count = 1;
+            }
+            _ => count -= 1,
+        }
+    }
+    let candidate = candidate?;
+    let votes = reports.values().filter(|crc| **crc == candidate).count();
+    (votes * 2 > live).then_some(candidate)
+}
+
 /// Inputs of one client that came too late in a short run.
 struct DiscardRun {
     since: Instant,
@@ -757,6 +978,8 @@ struct Peer {
     /// (patch 211, `srp_validate::messages::EXACT_WORLDS`): the desync
     /// capture asks it for the split's own tick.
     exact_worlds: bool,
+    /// How its resyncs' replays reach it (patch 278, its 0xD8).
+    replay_carrier: ReplayCarrier,
     resources_loaded: bool,
     installed_roster: usize,
     preparing: Option<LoadingProfile>,
@@ -924,6 +1147,7 @@ struct Peer {
     /// Ticks whose relay, discard or roster change it never acked since it
     /// last started from a snapshot: it lacks what the others have.
     missed: VecDeque<u32>,
+    relay_miss: RelayMiss,
     /// Ticks of its own inputs it was told to drop (0xF1) since it last
     /// started from a snapshot, the latest [`MISSED_KEPT`]: a game whose
     /// drop order came past its history keeps an input nobody else has.
@@ -964,6 +1188,8 @@ struct Snapshot {
 struct Candidate {
     from: usize,
     snapshot: Snapshot,
+    /// Each place's state as the upload's check read it.
+    checked: world_validation::Checked,
     since: Instant,
 }
 
@@ -1077,17 +1303,26 @@ pub(crate) struct Game {
     /// Anti-AFK: whether this match removes idle players, decided when it
     /// is made, and each player's time without input ([`afk_watch`]).
     afk: Watch,
+    /// The place held for the last player of a match against bots, who
+    /// timed out ([`rejoin_window`]).
+    rejoin: rejoin_window::Window,
 }
 
 impl Game {
     /// A match whose clients connect to `port`.
     pub fn new(formed: Arc<Formed>, port: u16, settings: Settings, now: Instant) -> Self {
         let players = formed.places.len();
-        let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8));
+        let rule = TimelimitRule::new(TimelimitParams::of(formed.played.map(), players as u8, formed.start()));
         let walkers = driven::Walkers::new(&formed, &settings);
-        // Once for the match: a private room's (a PIN) and one against bots
-        // remove nobody.
-        let afk = Watch::new(settings.anti_afk, formed.kind);
+        // Once for the match: a non-bot private room removes nobody; normal
+        // matches use `anti_afk`, and bot matches use `pvb_anti_afk` +
+        // `pvb_zero_activity`.
+        let afk = Watch::new(
+            settings.anti_afk,
+            settings.pvb_anti_afk,
+            settings.pvb_zero_activity,
+            formed.kind,
+        );
         log_unread_kits(&formed, 0);
         Self {
             id: formed.match_id,
@@ -1137,6 +1372,7 @@ impl Game {
             quits: Vec::new(),
             idle_removed: Vec::new(),
             given_up: vec![false; players],
+            rejoin: rejoin_window::Window::default(),
             stand_ins: Vec::new(),
             recording: None,
             afk,
@@ -1302,6 +1538,13 @@ impl Game {
     pub fn close(&mut self, now: Instant) -> Option<MatchResult> {
         // A desync capture on its way is written with what came.
         self.finish_capture();
+        self.end_rejoin_window("the match was dropped", now);
+        if let Some(walkers) = self.walkers.take() {
+            // Drain server-wide match-end bot counters so a deserted/closed match does not
+            // leak telemetry into the next match, and release Maps::at_once immediately.
+            let _ = walkers.bots.drift_report();
+            log::debug!("Match {:#x}: dropped bot walkers on close", self.id);
+        }
         if self.result_made {
             return self.result.take();
         }
@@ -1393,6 +1636,8 @@ impl Game {
             transport.disconnect(now);
             return;
         }
+        // Its place held since it timed out (`rejoin_window`): back in.
+        let back_in = self.rejoin_returns(index, session_id, now);
         if self.peers[index].is_some() {
             self.leave(index, now);
         }
@@ -1450,6 +1695,7 @@ impl Game {
             next_ping: now,
             patched: false,
             exact_worlds: false,
+            replay_carrier: ReplayCarrier::Messages,
             resources_loaded: false,
             installed_roster: 0,
             preparing: None,
@@ -1525,12 +1771,14 @@ impl Game {
             load_reports: Vec::new(),
             correction_ends: None,
             missed: VecDeque::new(),
+            relay_miss: RelayMiss::None,
             discarded: VecDeque::new(),
             in_flight: VecDeque::new(),
             relays_acked: 0,
             relays_lost: 0,
             farewell: None,
         };
+        peer.entered_early = back_in;
         // One port: the client probes it once and sends everything there.
         send(
             &mut peer,
@@ -1554,6 +1802,13 @@ impl Game {
     pub(super) fn enable_exact_worlds(&mut self, index: usize) {
         if let Some(peer) = self.peers.get_mut(index).and_then(Option::as_mut) {
             peer.exact_worlds = true;
+        }
+    }
+
+    /// The game at `index` takes a resync's replay inside its world.
+    pub(super) fn enable_carried_replay(&mut self, index: usize) {
+        if let Some(peer) = self.peers.get_mut(index).and_then(Option::as_mut) {
+            peer.replay_carrier = ReplayCarrier::World;
         }
     }
 
@@ -1907,6 +2162,22 @@ impl Game {
             self.hashes.entry(time).or_default().insert(index, crc);
             if let Some(peer) = self.peers[index].as_mut() {
                 peer.report_lags.push(clock, time);
+            }
+            // The tick's majority may be final now: the games that missed a
+            // relay shortly before it are judged by it (`RelayMiss`).
+            let missing: Vec<usize> = self.hashes[&time]
+                .keys()
+                .copied()
+                .filter(|each| {
+                    self.peers[*each].as_ref().is_some_and(|peer| {
+                        peer.relay_miss
+                            .window()
+                            .is_some_and(|window| window.covers(time))
+                    })
+                })
+                .collect();
+            for each in missing {
+                self.judge_missed(each, time);
             }
             self.watch_desync(time, now);
             // A tick two clients sent a hash for ends a run of ticks nobody
@@ -2309,6 +2580,19 @@ impl Game {
             } else if peer.stage == Stage::Live
                 && let Some(serial) = send(peer, &message)
             {
+                // [entry clock] A change stamped behind the client's clock (read at the real time, as the client's runs)
+                // reaches its game in its past (live, 2026-11-28: such bots' entries were never acked, the bots never
+                // shown).
+                if let Some(client) = given_clock(&peer.set_times, now.max(Instant::now()))
+                    && at < client
+                {
+                    log::warn!(
+                        "Match {:#x}: player {index}'s {} is stamped at {at} ms, behind player {other}'s clock (about \
+                         {client} ms): it reaches its game in its past",
+                        self.id,
+                        if entered { "entry" } else { "leave" }
+                    );
+                }
                 track(peer, serial, Flight::Roster(message.clone()), at);
             }
         }
@@ -3011,15 +3295,25 @@ impl Game {
     /// A replay lost, or not acked in [`REPLAY_ACK_WAIT`], has the sync
     /// done again, [`REPLAY_REDONE`] times at most; then the world goes
     /// all the same.
+    ///
+    /// A game that takes its replay inside its world
+    /// ([`ReplayCarrier::World`]) is sent no replay and no gate holds its
+    /// world: it goes as soon as a snapshot does, with the others' inputs
+    /// and the roster changes after it carried (`carried_world`), a round
+    /// trip sooner. One the game's buffer cannot hold goes as before.
     fn resync_timed(&mut self, index: usize, time: u32, since: Instant, now: Instant) {
         let clock = self.clock(now);
         let id = self.id;
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
-        let Some((replayed_for, _)) = peer.replayed else {
-            self.send_replay(index, time, now);
-            return;
+        let (replayed_for, carried) = match (peer.replayed, peer.replay_carrier) {
+            (Some((replayed_for, _)), _) => (replayed_for, false),
+            (None, ReplayCarrier::World) => (time, true),
+            (None, ReplayCarrier::Messages) => {
+                self.send_replay(index, time, now);
+                return;
+            }
         };
         // Looked at every RESYNC_GATE_EVERY at most; each look is one O(1)
         // test per entry not acked yet.
@@ -3105,6 +3399,14 @@ impl Game {
             return;
         };
         if let Some(snapshot) = snapshot {
+            if carried {
+                match self.carried_world(index, &snapshot) {
+                    Some(carrying) => self.send_sync_with(index, snapshot, false, Some(carrying), now),
+                    // Over the game's buffer: the replay goes as messages.
+                    None => self.send_replay(index, time, now),
+                }
+                return;
+            }
             // The replay, every roster change and every relay up to the
             // world's time are in the game's lists first: one older than
             // the world that came after it would be moved by the game
@@ -3192,12 +3494,52 @@ impl Game {
     ///
     /// A client resynced while it plays had the inputs and the roster
     /// changes since the snapshot before (`send_replay`), all acked: it
-    /// gets the 0xE5 once more and the world.
+    /// gets the 0xE5 once more and the world. Or they are in its world
+    /// (`carrying`, `carried_world`).
     fn send_sync(&mut self, index: usize, snapshot: Snapshot, entering: bool, now: Instant) {
+        self.send_sync_with(index, snapshot, entering, None, now);
+    }
+
+    /// The others' inputs and the roster changes after `snapshot`, for the
+    /// client at `index` resynced while it plays, carried in its world
+    /// (client patch 278, `srp_validate::carried`): what `send_replay`
+    /// sends it as messages, in tick order. `None` when the state would
+    /// not fit the game's buffer.
+    fn carried_world(&self, index: usize, snapshot: &Snapshot) -> Option<Carrying> {
+        let mut replay: Vec<(u32, ServerMessage)> = self
+            .inputs
+            .iter()
+            .filter(|(at, from, _)| *at > snapshot.time && *from != index)
+            .map(|(at, from, what)| (*at, relay(*from, what)))
+            .collect();
+        replay.extend(self.roster_since(index, snapshot.time));
+        replay.sort_by_key(|(at, _)| *at);
+        let messages: Vec<ServerMessage> = replay.into_iter().map(|(_, message)| message).collect();
+        let generation = self.peers[index].as_ref()?.generation.0;
+        let payload = ServerMessage::carrying_snapshot_payload(
+            generation,
+            snapshot.time,
+            &snapshot.body,
+            &messages,
+        )?;
+        Some(Carrying {
+            payload,
+            messages: messages.len(),
+        })
+    }
+
+    fn send_sync_with(
+        &mut self,
+        index: usize,
+        snapshot: Snapshot,
+        entering: bool,
+        carrying: Option<Carrying>,
+        now: Instant,
+    ) {
         let clock = self.clock(now);
         let resync_from = self.peers[index].as_ref().and_then(|peer| peer.resync_from);
         // A client in a resync has had its replay (`send_replay`), and the
-        // relays since as they came.
+        // relays since as they came; or has it in its world.
         let replay: Vec<ServerMessage> = if resync_from.is_some() {
             Vec::new()
         } else {
@@ -3242,6 +3584,7 @@ impl Game {
             );
         }
         peer.missed.clear();
+        peer.relay_miss = RelayMiss::None;
         peer.discarded.clear();
         peer.in_flight.clear();
         // Its reports up to now are of the world it leaves.
@@ -3267,10 +3610,13 @@ impl Game {
         // What was held for a sync before this one is in the replay.
         peer.held.clear();
         let generation = peer.generation.0;
-        let world = if self.settings.compress_state {
-            ServerMessage::packed_snapshot(generation, snapshot.time, &snapshot.body)
-        } else {
-            ServerMessage::snapshot(generation, snapshot.time, &snapshot.body)
+        let carried = carrying.as_ref().map(|carrying| carrying.messages);
+        let payload = match carrying {
+            Some(carrying) => carrying.payload,
+            None if self.settings.compress_state => {
+                ServerMessage::packed_snapshot(generation, snapshot.time, &snapshot.body).payload()
+            }
+            None => ServerMessage::snapshot(generation, snapshot.time, &snapshot.body).payload(),
         };
         // A game with no world yet stands still until it has one: its
         // first is kept on its way for longer than the client table's
@@ -3299,17 +3645,21 @@ impl Game {
                 }
             }
         }
-        let payload = world.payload();
         // A world a game that plays waits for: its parts lost go again
         // sooner than 0xE8's 500 ms (`RESYNC_WORLD_RESEND_MIN`).
         let resend = resync_from.is_some().then(|| resend_pace(peer));
         let Some(serial) = send_world(peer, &payload, lifetime, resend) else {
             return;
         };
-        let replayed = match (resync_from, peer.replayed) {
-            (Some(since), Some((_, at))) => format!(
+        let replayed = match (resync_from, peer.replayed, carried) {
+            (Some(since), Some((_, at)), _) => format!(
                 "its replay went {} ms after its first 0xE5, the world {} ms after it",
                 at.saturating_duration_since(since).as_millis(),
+                now.saturating_duration_since(since).as_millis()
+            ),
+            (Some(since), None, Some(messages)) => format!(
+                "its world with its replay of {messages} messages in it went {} ms after its \
+                 first 0xE5",
                 now.saturating_duration_since(since).as_millis()
             ),
             _ => format!(
@@ -3653,6 +4003,7 @@ impl Game {
         let late_inputs = self.settings.late_inputs;
         let reach = self.late_relay_reach(index);
         let places = u8::try_from(self.players()).unwrap_or(u8::MAX);
+        let arms_race = self.game_mode() == RuleMode::ArmsRace;
         let kits = self.formed.profiles.get(index).map(|profile| profile.kits.as_slice()).unwrap_or_default();
         let Some(peer) = self.peers[index].as_mut() else {
             return;
@@ -3696,6 +4047,10 @@ impl Game {
         let refused = match srp_validate::messages::input(input.rotation) {
             Err(reason) => Some(reason.to_string()),
             Ok(()) if !weapon_pickup::sane(input.actions, places) => Some("a pickup or corpse shot of no place of the match".into()),
+            // Arms Race has no pickup (`arms-race.md`, "Dropped guns"): its client offers none.
+            Ok(()) if arms_race && weapon_pickup::command(input.actions).is_some() => {
+                Some("a pickup in Arms Race".into())
+            }
             // Client patch 180: a throw-back (Return to Sender) from a player none of whose kits
             // has the skill; the client sends one only from a kit that has it
             // (`technical_skills::throw_back::sane`, its twin).
@@ -3821,7 +4176,7 @@ impl Game {
             }
         }
         peer.placed.push_back((time, relayed_time));
-        self.observe_input(index, relayed_time, &relayed);
+        self.observe_input(index, relayed_time, clock.saturating_sub(time), &relayed);
         let what = Relayed::Input(relayed);
         self.relay_to_others(index, &what, relayed_time, now);
         self.inputs.push((relayed_time, index, what));
@@ -3906,6 +4261,7 @@ impl Game {
         };
         self.relay_to_others(index, &what, relayed_time, now);
         self.inputs.push((relayed_time, index, what));
+        self.observe_profile(index, relayed_time, value);
     }
 
     /// A kit choice of the player at `index`, relayed for `time`: counted
@@ -4019,6 +4375,16 @@ impl Game {
     /// A client's whole world came (its 0xE0 chunks).
     fn uploaded(&mut self, index: usize, upload: Upload, now: Instant) {
         let clock = self.clock(now);
+        // TEST ONLY (`bots/jump_test.rs`): a world the jump test asked for is logged and goes no further.
+        #[cfg(feature = "jump-test")]
+        if self.jump_test_upload(upload.item_time, clock, upload.body.len(), &upload.body) {
+            if let Some(peer) = self.peers[index].as_mut() {
+                peer.asked = None;
+                peer.unanswered_since = None;
+                peer.simulating_at = Some(now);
+            }
+            return;
+        }
         let initial = self.snapshot.is_none() && self.requested_at.is_none();
         let joiner = self.waiting_entry(index);
         let places = self.snapshot_players();
@@ -4062,26 +4428,27 @@ impl Game {
             Some(Wanted::Vote(round)) if !joiner => Some(Judged::Asked(round)),
             _ => None,
         };
-        let roster = super::world_validation::Roster::of(&self.formed);
-        if let Err(refusal) =
-            super::world_validation::check(&snapshot.body, snapshot.time, places, roster)
-        {
-            peer.uploads_refused += 1;
-            if let Some(unlogged) = peer.uploads_log.refuse(now) {
-                log::warn!(
-                    "Match {id:#x}: player {index}'s upload at {} ms ({} bytes) is no world a \
-                     game could load, {refusal}; sent to nobody{}",
-                    snapshot.time,
-                    snapshot.body.len(),
-                    refusal_log::since(unlogged)
-                );
+        let roster = world_validation::Roster::of(&self.formed);
+        let checked = match world_validation::check_kept(&snapshot.body, snapshot.time, places, roster) {
+            Ok(checked) => checked,
+            Err(refusal) => {
+                peer.uploads_refused += 1;
+                if let Some(unlogged) = peer.uploads_log.refuse(now) {
+                    log::warn!(
+                        "Match {id:#x}: player {index}'s upload at {} ms ({} bytes) is no world a \
+                         game could load, {refusal}; sent to nobody{}",
+                        snapshot.time,
+                        snapshot.body.len(),
+                        refusal_log::since(unlogged)
+                    );
+                }
+                self.dump(&snapshot, index, "unloadable");
+                if let Some(judged) = judged {
+                    self.judge_upload(index, judged, Verdict::Refused, snapshot.time, now);
+                }
+                return;
             }
-            self.dump(&snapshot, index, "unloadable");
-            if let Some(judged) = judged {
-                self.judge_upload(index, judged, Verdict::Refused, snapshot.time, now);
-            }
-            return;
-        }
+        };
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
@@ -4121,7 +4488,7 @@ impl Game {
         }
         let time = snapshot.time;
         if initial {
-            let verdict = self.first_snapshot(index, snapshot, now);
+            let verdict = self.first_snapshot(index, snapshot, &checked, now);
             self.judge_upload(index, Judged::Initial, verdict, time, now);
             return;
         }
@@ -4146,6 +4513,7 @@ impl Game {
         self.candidates.push(Candidate {
             from: index,
             snapshot,
+            checked,
             since: now,
         });
         if let Some(judged @ Judged::Asked(_)) = judged {
@@ -4155,7 +4523,13 @@ impl Game {
 
     /// The first upload starts the match, once it passed the world check
     /// and holds nothing an initial world cannot: the verdict.
-    fn first_snapshot(&mut self, index: usize, mut snapshot: Snapshot, now: Instant) -> Verdict {
+    fn first_snapshot(
+        &mut self,
+        index: usize,
+        mut snapshot: Snapshot,
+        checked: &world_validation::Checked,
+        now: Instant,
+    ) -> Verdict {
         if self.settings.check_initial_world
             && let Some(why) = self.not_initial(&snapshot)
         {
@@ -4196,7 +4570,7 @@ impl Game {
         );
         self.rule.on_match_ready(snapshot.time);
         self.dump(&snapshot, index, "initial");
-        self.observe(&snapshot, 1);
+        self.observe(&snapshot, checked, 1);
         self.snapshot = Some(snapshot);
         Verdict::Passed
     }
@@ -4246,11 +4620,11 @@ impl Game {
 
     /// Read a trusted snapshot's statistics and rules: the standing, the
     /// phase, and whether the mode's rule has its end.
-    fn observe(&mut self, snapshot: &Snapshot, vouchers: usize) {
-        // FFA's first terminal trusted world owns the results throughout
-        // the closing delay. Later uploads still serve synchronization,
-        // but cannot replace its standings, statistics or kill streaks.
-        if self.game_mode() == RuleMode::FreeForAll && self.mode_end_at.is_some() {
+    fn observe(&mut self, snapshot: &Snapshot, checked: &world_validation::Checked, vouchers: usize) {
+        // FFA's (and every mode of each for himself's) first terminal trusted world owns the
+        // results throughout the closing delay. Later uploads still serve synchronization, but
+        // cannot replace its standings, statistics or kill streaks.
+        if self.game_mode().sides() == Sides::Own && self.mode_end_at.is_some() {
             return;
         }
         let Some(decoded) = snapshot::decode(
@@ -4274,7 +4648,7 @@ impl Game {
         {
             return;
         }
-        self.observe_driven(snapshot, &decoded);
+        self.observe_driven(snapshot, checked, &decoded);
         let teams: Vec<u8> = self.formed.places.iter().map(|place| place.team).collect();
         let standing = decoded.standing(self.game_mode(), &teams);
         if let Err(why) = self.plausible(&decoded, standing, snapshot.time) {
@@ -4383,6 +4757,21 @@ impl Game {
                         self.formed.played.map().kills_to_win,
                     )
                 }),
+                // Catch the Battery's end is its rule's, derived: a place held a battery for
+                // the goal (`catch_battery_rule::Rule::reached`), the end delay after it.
+                RuleMode::CatchTheBattery => decoded
+                    .rules
+                    .as_ref()
+                    .and_then(|read| read.catch_the_battery.as_ref())
+                    .zip(self.formed.played.map().catch_battery)
+                    .is_some_and(|(rule, params)| rule.reached(params.limits())),
+                // Arms Race's is its rule's: a battery strike won (`arms_race_rule::Outcome::Won`), the end
+                // delay after it; else the time limit.
+                RuleMode::ArmsRace => decoded
+                    .rules
+                    .as_ref()
+                    .and_then(|read| read.arms_race.as_ref())
+                    .is_some_and(|rule| matches!(rule.outcome(), survarium::v026g::arms_race::Outcome::Won(_))),
                 RuleMode::Batteries | RuleMode::TimedBatteries => standing.is_some_and(|standing| {
                     rules::gather_finished(standing.points, self.batteries() as u32)
                 }),
@@ -4408,15 +4797,10 @@ impl Game {
             );
             self.mode_end_at = Some(at);
         }
-        // What each player has left, from its block.
+        // What each player has left, as the world's check read its state.
         let mut supplies = vec![None; self.players()];
-        for block in players::blocks(&snapshot.body).unwrap_or_default() {
-            let place = usize::from(block.place);
-            if let (Some(slot), Some(profile)) =
-                (supplies.get_mut(place), self.formed.profiles.get(place))
-            {
-                *slot = Supplies::read(&block, profile, Dictionary::shared());
-            }
+        for (slot, place) in supplies.iter_mut().zip(&checked.places) {
+            *slot = place.as_ref().map(|place| place.supplies.clone());
         }
         self.state = Some(Observed {
             time: snapshot.time,
@@ -4426,6 +4810,7 @@ impl Game {
             standing,
             supplies,
         });
+        self.observe_stock(snapshot.time);
     }
 
     /// Whether a snapshot's results could have come from real play: no
@@ -4488,6 +4873,14 @@ impl Game {
                     return Err(format!("{home} batteries home after {played} ms"));
                 }
             }
+        }
+        // Catch the Battery's held times: none longer than the match was played, nor than the
+        // target (its rule counts no further).
+        if let (Some(rule), Some(params)) = (
+            decoded.rules.as_ref().and_then(|read| read.catch_the_battery.as_ref()),
+            self.formed.played.map().catch_battery,
+        ) {
+            survarium::v026g::catch_battery::plausible(rule, played, params)?;
         }
         if let Some(statistics) = &decoded.statistics {
             let total = |event: usize| -> u32 {
@@ -4575,7 +4968,7 @@ impl Game {
                     let needed = self.in_match().clamp(1, 2);
                     let vouchers = self.vouchers(candidate.snapshot.time, crc);
                     if vouchers >= needed {
-                        self.observe(&candidate.snapshot, vouchers);
+                        self.observe(&candidate.snapshot, &candidate.checked, vouchers);
                     } else {
                         log::info!(
                             "Match {:#x}: only player {} vouches for the snapshot at {} ms; its \
@@ -4771,7 +5164,8 @@ impl Game {
             .diverged
             .as_ref()
             .map_or(peer.judge_from, |divergence| divergence.last)
-            .max(peer.judge_from);
+            .max(peer.judge_from)
+            .max(peer.relay_miss.wrong_at().unwrap_or(0));
         let live = self.live();
         self.hashes
             .range(after + 1..)
@@ -4786,6 +5180,64 @@ impl Game {
                 Some((time, crc == own))
             })
             .and_then(|(time, agrees)| agrees.then_some(time))
+    }
+
+    /// Step the [`RelayMiss`] of the client at `index`. When its window of
+    /// missed ticks grew, the reports it holds already for the ticks new to
+    /// it are judged (their majority may have come before the loss was
+    /// known); each tick once a window.
+    fn relay_event(&mut self, index: usize, event: RelayEvent) {
+        let Some(peer) = self.peers[index].as_mut() else {
+            return;
+        };
+        let before = peer.relay_miss.window();
+        peer.relay_miss = peer.relay_miss.next(event);
+        let Some(window) = peer.relay_miss.window() else {
+            return;
+        };
+        let added: Vec<u32> = window
+            .added_since(before)
+            .into_iter()
+            .filter(|ticks| ticks.start < ticks.end)
+            .flat_map(|ticks| self.hashes.range(ticks).map(|(time, _)| *time))
+            .collect();
+        for time in added {
+            self.judge_missed(index, time);
+        }
+    }
+
+    /// Whether the report of the client at `index` for `time` is against
+    /// the CRC of more than half of the games in the simulation, for its
+    /// [`RelayMiss`]. Not for a tick the games installed a new place in (they
+    /// differ by it), nor one its world or an agreement since covers.
+    fn judge_missed(&mut self, index: usize, time: u32) {
+        let Some(peer) = self.peers[index].as_ref() else {
+            return;
+        };
+        let after = peer
+            .agreed_at
+            .unwrap_or(0)
+            .max(peer.judge_from)
+            .max(self.hashes_unjudged_until);
+        if peer.stage != Stage::Live
+            || time <= after
+            || !peer
+                .relay_miss
+                .window()
+                .is_some_and(|window| window.covers(time))
+            || self.installing()
+        {
+            return;
+        }
+        let Some(reports) = self.hashes.get(&time) else {
+            return;
+        };
+        let Some(own) = reports.get(&index).copied() else {
+            return;
+        };
+        if final_majority(reports, self.live()).is_some_and(|majority| majority != own) {
+            self.relay_event(index, RelayEvent::WrongReport { time });
+        }
     }
 
     /// A client's report at `time` was wrong (`right` false) or right.
@@ -4880,11 +5332,15 @@ impl Game {
                 peer.as_ref().is_some_and(|peer| {
                     !installing
                         && peer.stage == Stage::Live
-                        && peer.diverged.as_ref().is_some_and(|divergence| {
-                            divergence.last - divergence.first >= timing.divergence_confirm_ms
-                                || now.saturating_duration_since(divergence.since)
-                                    >= timing.divergence_confirm_max
-                        })
+                        // Out of step on a relay it missed (`RelayMiss`): no
+                        // settle and no confirm wait.
+                        && (peer.relay_miss.wrong_at().is_some()
+                            || peer.diverged.as_ref().is_some_and(|divergence| {
+                                divergence.last - divergence.first
+                                    >= timing.divergence_confirm_ms
+                                    || now.saturating_duration_since(divergence.since)
+                                        >= timing.divergence_confirm_max
+                            }))
                 })
             })
             .map(|(index, _)| index)
@@ -4907,7 +5363,13 @@ impl Game {
                         divergence.first,
                         divergence.last
                     );
+                } else if let Some(at) = peer.relay_miss.wrong_at() {
+                    log::info!(
+                        "Match {id:#x}: player {index} disagreed at {at} ms after a relay it \
+                         missed, but its hash at {time} ms matches the majority's; resync skipped"
+                    );
                 }
+                peer.relay_miss = peer.relay_miss.next(RelayEvent::Cleared);
                 peer.agreed_at = Some(time);
                 peer.restores_unagreed = 0;
                 peer.resync_deferred_since = None;
@@ -4963,12 +5425,21 @@ impl Game {
                 }
             }
             peer.resync_deferred_since = None;
-            let wrong = peer.diverged.take().map_or(String::new(), |divergence| {
-                format!(
+            let missed_at = peer.relay_miss.wrong_at();
+            peer.relay_miss = peer.relay_miss.next(RelayEvent::Cleared);
+            let wrong = match (peer.diverged.take(), missed_at) {
+                (Some(divergence), _) => format!(
                     ", wrong from {} to {} ms",
                     divergence.first, divergence.last
-                )
-            });
+                ),
+                (None, Some(at)) => format!(", wrong from {at} ms"),
+                (None, None) => String::new(),
+            };
+            let cause = if missed_at.is_some() {
+                " (a relay it missed)"
+            } else {
+                ""
+            };
             peer.last_resync = Some(now);
             if peer.resynced_at.len() >= RESYNCS_PER_MINUTE {
                 peer.resynced_at.pop_front();
@@ -4977,9 +5448,10 @@ impl Game {
             peer.resyncs += 1;
             peer.restores_unagreed += 1;
             log::warn!(
-                "Match {:#x}: player {index} is out of sync{wrong}; resyncing it",
+                "Match {:#x}: player {index} is out of sync{wrong}{cause}; resyncing it",
                 self.id
             );
+            self.captures.resynced();
             // Its wrong world first, to look at: asked for ahead of its
             // 0xE5, it is the world it played in.
             self.ask_wrong_world(index, now);
@@ -4992,12 +5464,20 @@ impl Game {
     /// The player left: 0xE0, a disconnect, a timeout, or a new connection
     /// for its place. The others see it go.
     fn leave(&mut self, index: usize, now: Instant) {
+        if self.part(index) {
+            self.leave_roster(index, now);
+        }
+    }
+
+    /// The client at `index` is gone (`leave`): whether its player was in
+    /// the others' worlds, and so leaves them by a roster change.
+    fn part(&mut self, index: usize) -> bool {
         let waiting_entry = self.waiting_entry(index);
         let Some(peer) = self.peers[index].as_mut() else {
-            return;
+            return false;
         };
         if peer.stage == Stage::Gone {
-            return;
+            return false;
         }
         // Entered early, or being resynced, it is in the others' world.
         let was_in = !waiting_entry
@@ -5027,16 +5507,24 @@ impl Game {
             input_summary(peer)
         );
         self.lab_heard(index, false);
-        if !was_in {
-            return;
-        }
+        was_in
+    }
+
+    /// The tick at which the player at `index`, gone, leaves the others'
+    /// worlds now: after its own entry, a roster lead ahead.
+    fn leave_tick(&self, index: usize, now: Instant) -> u32 {
         let entered_at = self
             .events
             .iter()
             .rev()
             .find(|(_, who, _)| *who == index)
             .map_or(0, |(at, _, _)| *at);
-        let at = grid_up(self.clock(now).max(entered_at + 1) + ROSTER_LEAD_MS);
+        grid_up(self.clock(now).max(entered_at + 1) + ROSTER_LEAD_MS)
+    }
+
+    /// The player at `index`, gone (`part`), leaves the others' worlds.
+    fn leave_roster(&mut self, index: usize, now: Instant) {
+        let at = self.leave_tick(index, now);
         self.roster_change(Some(index), index, false, at, now);
     }
 
@@ -5180,9 +5668,16 @@ impl Game {
             return;
         }
         let in_flight = std::mem::take(&mut peer.in_flight);
+        // For its `RelayMiss`: the latest first send acked, then each miss.
+        let mut delivered: Option<Instant> = None;
+        let mut misses: Vec<RelayEvent> = Vec::new();
         for each in in_flight {
             if peer.transport.is_lost(each.serial) {
                 peer.relays_lost += 1;
+                misses.push(RelayEvent::Lost {
+                    tick: each.time,
+                    now,
+                });
                 if peer.missed.len() == MISSED_KEPT {
                     peer.missed.pop_front();
                 }
@@ -5223,9 +5718,27 @@ impl Game {
                         each.time
                     );
                 }
+                if moved_for_sure {
+                    misses.push(RelayEvent::Moved { tick: each.time });
+                } else {
+                    delivered = delivered.max(each.sent);
+                }
             } else {
                 peer.in_flight.push_back(each);
             }
+        }
+        misses.dedup_by(|a, b| match (a, b) {
+            (RelayEvent::Lost { tick: later, .. }, RelayEvent::Lost { tick: earlier, .. }) => {
+                later == earlier
+            }
+            _ => false,
+        });
+        let events = delivered
+            .map(|sent| RelayEvent::Delivered { sent })
+            .into_iter()
+            .chain(misses);
+        for event in events {
+            self.relay_event(index, event);
         }
     }
 
@@ -5404,6 +5917,13 @@ impl Game {
                         .and_then(|statistics| statistics.weapons.as_ref()?.get(index))
                         .cloned()
                         .unwrap_or_default(),
+                    held: state
+                        .and_then(|state| state.rules.as_ref()?.catch_the_battery.as_ref())
+                        .map(|rule| rule.held(index)),
+                    climb: state
+                        .and_then(|state| state.rules.as_ref()?.arms_race.as_ref())
+                        .zip(u8::try_from(index).ok().and_then(survarium::v026g::arms_race::Place::new))
+                        .map(|(rule, place)| survarium::v026g::arms_race::Climb::of(rule, place)),
                 }
             })
             .collect();
@@ -5467,6 +5987,13 @@ impl Game {
         if self.finished_at.is_some() {
             return;
         }
+        // Over with a place held (the time limit came while it was): its
+        // player did not come back, and it is as one everyone left.
+        let end = if self.end_rejoin_window("the match ended", now) {
+            MatchEnd::Deserted
+        } else {
+            end
+        };
         let end = self.called_off(end);
         let clock = self.clock(now);
         let present = self.present();
@@ -5489,6 +6016,74 @@ impl Game {
                 .map(|peer| peer.uploads_refused)
                 .sum::<u32>()
         );
+        if let Some(walkers) = self.walkers.take() {
+            log::info!(
+                "Match {:#x}: the bots' polls: {}",
+                self.id,
+                walkers.bots.poll_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' pockets: {}",
+                self.id,
+                walkers.bots.pocket_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' Breaches: {}",
+                self.id,
+                walkers.bots.breach_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' cover Trades: {}",
+                self.id,
+                walkers.bots.cover_trade_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' plays: {}",
+                self.id,
+                walkers.bots.play_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' base protection: {}",
+                self.id,
+                walkers.bots.base_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' guns: {}",
+                self.id,
+                walkers.bots.gun_report()
+            );
+            log::info!(
+                "Match {:#x}: the live grenade list: {}",
+                self.id,
+                walkers.bots.grenade_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' smokes: {}",
+                self.id,
+                walkers.bots.smoke_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' grenade landings: {}",
+                self.id,
+                walkers.bots.landing_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' bursts: {}",
+                self.id,
+                walkers.bots.burst_report()
+            );
+            log::info!(
+                "Match {:#x}: the bots' traps: {}",
+                self.id,
+                walkers.bots.trap_report()
+            );
+            log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
+            // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
+            for line in walkers.bots.drift_report() {
+                log::info!("Match {:#x}: the bots' {line}", self.id);
+            }
+            log::debug!("Match {:#x}: dropped bot walkers on finish", self.id);
+        }
         self.result = Some(result);
         self.result_made = true;
         for (index, peer) in self.peers.iter_mut().enumerate() {
@@ -5521,6 +6116,11 @@ impl Game {
             }
         }
         self.finished_at = Some(now);
+    }
+
+    /// Whether this match runs server-driven map-walking bots (`Walkers`).
+    pub(crate) fn has_walkers(&self) -> bool {
+        self.walkers.is_some()
     }
 
     /// Advance the match, and return the datagrams to send.
@@ -5579,7 +6179,9 @@ impl Game {
             };
             if peer.stage != Stage::Gone && peer.transport.is_gone_after(now, timeout) {
                 log::info!("Match {:#x}: player {index} timed out", self.id);
-                self.leave(index, now);
+                // The last player of a match against bots: its place may be
+                // held for it (`rejoin_window`).
+                self.time_out(index, now);
                 continue;
             }
             let early = peer.entered_early;
@@ -5780,7 +6382,11 @@ impl Game {
                         // Loaded now, the game would have lost the first
                         // inputs after the snapshot from its rings. The
                         // world on its way is of an older generation than
-                        // the next 0xE5, and skipped once that is taken.
+                        // the next 0xE5. A stock game still loads it after
+                        // that 0xE5 if it comes first (the 0xE5 does not
+                        // store its generation, 0x27B570; 0xE8 takes one at
+                        // least as new as the last world, 0x27C006); patch
+                        // 278 skips it (match.md section 30).
                         peer.slow_loads += 1;
                         let why = if clock > load_by {
                             format!(
@@ -5877,6 +6483,7 @@ impl Game {
         }
 
         self.poll_start(now);
+        self.check_rejoin_window(now);
         self.check_end(clock, now);
         self.check_world_lost(now);
         self.check_bots_alone(now);
@@ -5899,6 +6506,8 @@ impl Game {
             self.request_upload(usize::MAX, now, SNAPSHOT_WAIT.min(every));
         }
         self.send_requests(now);
+        #[cfg(feature = "jump-test")]
+        self.jump_test_burst(now);
         if self.inputs.len() > 4096
             && self
                 .inputs
@@ -5955,6 +6564,11 @@ impl Game {
     /// it, or the time limit, as the server's copy of the clients' rule
     /// has it.
     fn check_end(&mut self, clock: u32, now: Instant) {
+        // TEST ONLY: the jump test keeps the match going while tries remain.
+        #[cfg(feature = "jump-test")]
+        if self.jump_test_holds_end() {
+            return;
+        }
         let timing = self.settings.timing.clone();
         if self.finished_at.is_some() || self.clock_start.is_none() {
             return;
@@ -6072,6 +6686,12 @@ impl Game {
         if self.finished_at.is_some() || !(0..self.players()).any(|index| self.is_bot(index)) {
             return;
         }
+        // A place held for its player who timed out has its own end
+        // (`check_rejoin_window`).
+        if self.rejoin.holds() {
+            self.bots_alone_since = None;
+            return;
+        }
         let real = self.peers.iter().enumerate().any(|(index, peer)| {
             !self.is_bot(index) && peer.as_ref().is_some_and(|peer| peer.stage != Stage::Gone)
         });
@@ -6148,7 +6768,9 @@ impl Game {
 
     /// Whether the players were in the match and all left it.
     fn everyone_left(&self, now: Instant) -> bool {
+        // A place held for its player who timed out: not left yet.
         self.empty_since.is_some()
+            && !self.rejoin.holds()
             && self.first_entered.is_some_and(|first| {
                 let all_came = (0..self.players()).all(|index| {
                     self.players_events()
@@ -6164,9 +6786,10 @@ impl Game {
         self.finished_at
             .is_some_and(|at| now.saturating_duration_since(at) >= self.settings.timing.linger)
             || (self.finished_at.is_none() && self.everyone_left(now))
-            || self
-                .empty_since
-                .is_some_and(|since| now.saturating_duration_since(since) >= ABANDONED)
+            || (!self.rejoin.holds()
+                && self
+                    .empty_since
+                    .is_some_and(|since| now.saturating_duration_since(since) >= ABANDONED))
     }
 }
 

@@ -48,8 +48,10 @@
 //!     RESEARCH_WEIGHTS`).
 //! - **30,000 silver for staying to the end** ([`pay::FINISH_SILVER`], the
 //!   owner's of 2026-11-13): flat, to every player who finished a paid
-//!   match, in its main kit's activity cell; no rate, level, share or
-//!   factor touches it, and the floor and the items' bonus do not count it.
+//!   match, in its main kit's activity cell; no rate, level or factor
+//!   touches it, a match against the server's bots pays its share of it
+//!   ([`Terms::pvb_pay`]: 7,500 at a quarter) and a forfeited one none, and
+//!   the floor and the items' bonus do not count it.
 //! - **The rates** (the owner's choices): the three rows' silver times the
 //!   percent of the match's level ([`pay::MONEY_RATES`]: 225 to level 5,
 //!   rising to 330 from level 12; or `SRP_MONEY_RATE` at every level);
@@ -79,13 +81,23 @@
 //!   one of the day's doubled matches.
 //! - **A match against the server's bots** ("Player vs Bots",
 //!   [`MatchResult::paid_as`]; the owner's of 2026-10-16): its rows pay
-//!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default 0.35) of their silver and
-//!   experience, and so does the items' bonus counted from them; reputation, the drop and the pay of a level reached are as
-//!   in any match, but at most at match level 11
+//!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default 0.35) of their silver
+//!   and experience, and so does the items' bonus counted from them and the
+//!   flat silver for staying to the end; reputation, the drop and the pay of
+//!   a level reached are as in any match, but at most at match level 11
 //!   ([`super::pvb::MAX_REWARD_LEVEL`] for the pay,
-//!   [`super::pvb::MAX_DROP_LEVEL`] for the drop). It counts for no quest
-//!   and no daily bonus, and, as every match with a bot of the server's,
-//!   moves no rating and no balance rating.
+//!   [`super::pvb::MAX_DROP_LEVEL`] for the drop), and a player whose score
+//!   is 0 finds no drop (the owner's of 2026-12-03). It
+//!   counts for no quest and no daily bonus, and, as every match with a bot
+//!   of the server's, moves no rating and no balance rating. **It pays only when it came to its own end** (the
+//!   mode's rule or the time limit) with its player in it (the owner's of
+//!   2026-10-23: a match left at once ended at once and paid what was
+//!   made, so leaving was a way to farm). One its player left, lost, or
+//!   stood still in (`SRP_PVB_STALL_S`), or whose world was lost, ends
+//!   `Deserted` and pays nothing: no silver, experience, reputation, drop
+//!   or drop card ([`Reward::forfeited`]). What it used is taken as in any
+//!   match (supplies, autobuy). Its screen shows the match's numbers with
+//!   every cell 0.
 //! - **A room with a PIN's match** ([`MatchResult::paid_as`]; the
 //!   owner's of 2026-10-20): pays nothing to anyone in it, late joiners
 //!   too: no experience, silver, reputation, quest, daily bonus, drop or
@@ -116,11 +128,13 @@
 //! | the player | gets |
 //! |---|---|
 //! | stayed to the end | everything above |
+//! | stayed to the end of a match against bots with a score of 0 | everything above but the drop |
+//! | of a match against bots that did not come to its own end, or that it was not in at the end | nothing paid; what it used is taken ([`Reward::forfeited`]) |
 //! | left early | what its counters earned (kills, help, other score), a loss in the rating whatever its team did, quests; nothing of the activity row's fixed part, no floor, no 30,000 for staying, no daily bonus and no drop |
 //! | never got into the match | nothing; its rating stays (0.21d) |
 //! | left by its own word and came into the match again (a new place) | its latest place's as above; the place it left counts for nothing ([`MatchResult::latest_places`]) |
 //! | any, when play never began (`played_ms` is `None`) | nothing |
-//! | any, when no snapshot was trusted (`trusted_by` 0) | no counters and no winner: the fixed part of a match not won, the 30,000 for staying, a drop; the rating stays (0.21d's unknown result) |
+//! | any, when no snapshot was trusted (`trusted_by` 0) | no counters and no winner: the fixed part of a match not won, the 30,000 for staying, a drop (none against bots: the score is 0); the rating stays (0.21d's unknown result) |
 //! | any, when one client alone vouched (`trusted_by` 1) | in full, as 0.21d paid a match one client was alone in (its numbers passed the match server's checks) |
 //!
 //! A match no client ever reached ([`MatchEnd::NoShow`]) has no report, nor
@@ -151,6 +165,8 @@ use survarium::v026g::lobby::{
     self, AccountBody, BonusColumn, FULL_CONDITION, FullResult, ItemDescr, ResultRow,
     ServerMessage, TitleHolder, WireError, limits,
 };
+use survarium::v026g::catch_battery::{self, HeldMs, SoloRank};
+use survarium::v026g::arms_race::{self, Climb};
 use survarium::v026g::maps::{GameMode, RuleMode};
 use survarium::v026g::match_msgs::snapshot::{EVENTS, HUNDREDTHS, KITS, PlayerStatistics, event};
 use survarium::v026g::match_msgs::static_info::{self, SCORE_WEIGHTS};
@@ -189,9 +205,19 @@ pub fn ffa_top_kills(kills: impl IntoIterator<Item = u16>) -> Option<u16> {
 /// when not.
 fn ffa_screen(stats: &lobby::MatchStats, player_id: u32) -> lobby::MatchStats {
     let top = ffa_top_kills(stats.rows.iter().map(|row| row.kills));
+    solo_screen(stats, player_id, |row| top == Some(row.kills))
+}
+
+/// A mode of each for himself's screen for the player `player_id`, who won when `won` says so of
+/// his row: the winner team his column's then, the other's when not ([`ffa_screen`]).
+fn solo_screen(
+    stats: &lobby::MatchStats,
+    player_id: u32,
+    won: impl Fn(&ResultRow) -> bool,
+) -> lobby::MatchStats {
     let own = stats.rows.iter().find(|row| row.player_id == player_id);
     let winner_team = match own {
-        Some(row) if top == Some(row.kills) => row.team,
+        Some(row) if won(row) => row.team,
         Some(row) => 1 - row.team,
         None => NO_WINNER,
     };
@@ -209,6 +235,13 @@ enum Winners {
     /// A free-for-all: everyone with this many kills, the most
     /// ([`ffa_top_kills`]); `None`: not known, or nobody killed.
     MostKills(Option<u16>),
+    /// Catch the Battery: everyone who held a battery this long, the longest
+    /// ([`catch_battery::top_held`]); `None`: not known, or nobody held one.
+    LongestHeld(Option<HeldMs>),
+    /// Arms Race: everyone who climbed this far, the highest ([`arms_race::top_climb`]: the
+    /// battery strike's winner alone, else the most ladder kills); `None`: not known, or nobody made
+    /// a ladder kill.
+    Ladder(Option<Climb>),
 }
 
 impl Winners {
@@ -217,25 +250,45 @@ impl Winners {
     fn team(self) -> Option<u8> {
         match self {
             Self::Team(team) => team,
-            Self::MostKills(_) => None,
+            Self::MostKills(_) | Self::LongestHeld(_) | Self::Ladder(_) => None,
         }
+    }
+
+    /// Whether its winners are players, each on his own: a mode of each for himself
+    /// ([`survarium::v026g::maps::Sides::Own`]), whose rating and ranking are Free for all's.
+    fn solo(self) -> bool {
+        match self {
+            Self::Team(_) => false,
+            Self::MostKills(_) | Self::LongestHeld(_) | Self::Ladder(_) => true,
+        }
+    }
+
+    /// Whether players won it: a team, or players of a mode of each for himself.
+    fn decided(self) -> bool {
+        matches!(
+            self,
+            Self::Team(Some(0 | 1)) | Self::MostKills(Some(_)) | Self::LongestHeld(Some(_)) | Self::Ladder(Some(_))
+        )
     }
 }
 
-/// A free-for-all's results screen rows (`docs/notes/ffa.md`): one ranking
-/// in the screen's two columns, by kills, which decide the match (then
-/// score, fewer deaths, the roster place), the upper half (the extra one of
-/// an odd count) team 0, the rest team 1: the screen takes no other team.
-fn ffa_columns(rows: &mut [ResultRow]) {
-    rows.sort_by(|a, b| {
-        b.kills
-            .cmp(&a.kills)
-            .then(b.score.cmp(&a.score))
-            .then(a.deaths.cmp(&b.deaths))
-            .then(a.player_id.cmp(&b.player_id))
-    });
+/// A mode of each for himself's results screen rows (`docs/notes/ffa.md`): one ranking in the
+/// screen's two columns, by what decides the match ([`SoloRank::order`]: the held time in Catch
+/// the Battery, then kills, score, fewer deaths, the roster place; a free-for-all's held times
+/// are none, so it ranks by kills), the upper half (the extra one of an odd count) team 0, the
+/// rest team 1: the screen takes no other team. Each row with its held time.
+fn solo_columns(rows: &mut [(ResultRow, HeldMs, Option<Climb>)]) {
+    let rank = |(row, held, climb): &(ResultRow, HeldMs, Option<Climb>)| SoloRank {
+        climb: climb.map_or(0, Climb::key),
+        held: *held,
+        kills: u32::from(row.kills),
+        score: u32::from(row.score),
+        deaths: u32::from(row.deaths),
+        place: row.player_id,
+    };
+    rows.sort_by(|a, b| rank(a).order(&rank(b)));
     let upper = rows.len().div_ceil(2);
-    for (rank, row) in rows.iter_mut().enumerate() {
+    for (rank, (row, _, _)) in rows.iter_mut().enumerate() {
         row.team = u8::from(rank >= upper);
     }
 }
@@ -269,6 +322,14 @@ pub const GENERIC_MONEY: u16 = 214;
 /// The drop card's item name (`use_drop_card`).
 pub const DROP_CARD: &str = "drop_card";
 
+/// The first id the lobby movie gives an item it bought by guess until the
+/// buy's answer names it (`Guesses.FIRST_GUESSED_ID`,
+/// `docs/notes/lobby-prediction.md`): far above any an account's counter
+/// reaches ([`Account::next_item_id`], from 1). A request naming one is the
+/// movie's mistake: it is refused as an item the account does not have, and
+/// logged as such.
+pub const FIRST_GUESSED_ITEM_ID: u32 = 0x7000_0000;
+
 /// The reports kept for players asking again (`41 00`, `3D 00`).
 const KEPT: usize = 64;
 
@@ -289,6 +350,16 @@ pub enum MatchEnd {
     NoShow,
     /// A room's match called off before its countdown.
     NotMade,
+}
+
+impl MatchEnd {
+    /// Whether the match came to its own end by the mode's rules: the
+    /// mode's rule (a score, the batteries, the tickets) or the time limit.
+    /// Not a match everyone left, or whose players stood still or lost its
+    /// world (`Deserted`), nor one never played.
+    pub fn is_own_end(self) -> bool {
+        matches!(self, Self::ModeRule | Self::TimeLimit)
+    }
 }
 
 /// One roster place of a finished match (the match server's
@@ -330,6 +401,12 @@ pub struct PlayerResult {
     /// What it did with each weapon, in the last trusted snapshot (the
     /// match server's `PlayerResult::weapons`); empty: not known.
     pub weapons: Vec<survarium::v026g::match_msgs::snapshot::WeaponCounts>,
+    /// Catch the Battery: its held time in the last trusted snapshot (the match server's
+    /// `PlayerResult::held`); `None`: another mode, or not known.
+    pub held: Option<HeldMs>,
+    /// Arms Race: how far it climbed in the last trusted snapshot (the match server's
+    /// `PlayerResult::climb`); `None`: another mode, or not known.
+    pub climb: Option<Climb>,
 }
 
 /// How a match ended (the match server's `MatchResult`).
@@ -432,6 +509,19 @@ pub struct Terms {
     /// The flat silver a player who stays to the end of a paid match gets
     /// on top of its rows ([`pay::FINISH_SILVER`]; 0, the original's: none).
     pub finish_silver: u32,
+    /// Flat silver paid for finishing a qualifying PvB match (`SRP_PVB_FINISH_SILVER`,
+    /// default 20,000); `None` falls back to `finish_silver * pvb_pay`.
+    pub pvb_finish_silver: Option<u32>,
+    /// Minimum `kills + assists + 2 * batteries` required in PvB for finish silver,
+    /// median floor top-up, and end-of-match drops (`SRP_PVB_MIN_ACTIONS`, default 8; 0 disables).
+    pub pvb_min_actions: u32,
+    /// Probability a qualifying PvB match rolls the end-of-match drop table
+    /// (`SRP_PVB_DROP_CHANCE`, default 1).
+    pub pvb_drop_chance: f64,
+    /// Maximum reward-table level used for PvB (`SRP_PVB_MAX_REWARD_LEVEL`, default 11).
+    pub pvb_max_reward_level: u16,
+    /// Maximum drop-table level used for PvB (`SRP_PVB_MAX_DROP_LEVEL`, default 11).
+    pub pvb_max_drop_level: u16,
 }
 
 impl Terms {
@@ -439,7 +529,10 @@ impl Terms {
     /// `SRP_MONEY_RATE` (default: by the match's level),
     /// `SRP_REPUTATION_RATE` (default 180),
     /// `SRP_BALANCE_RATED_PLAYERS` (default 4), `SRP_PVB_PAY` (default
-    /// 0.5), the weights srp's matches are made with, srp's kill
+    /// 0.35), `SRP_PVB_FINISH_SILVER` (default 20,000), `SRP_PVB_MIN_ACTIONS`
+    /// (default 8), `SRP_PVB_DROP_CHANCE` (default 1),
+    /// `SRP_PVB_MAX_REWARD_LEVEL` / `SRP_PVB_MAX_DROP_LEVEL` (default 11),
+    /// the weights srp's matches are made with, srp's kill
     /// ([`pay::SRP_KILL`]) and the flat silver for staying to the end
     /// ([`pay::FINISH_SILVER`]).
     pub fn at(now: u64) -> Self {
@@ -453,6 +546,11 @@ impl Terms {
             pvb_pay: super::pvb::pay(),
             kill: pay::SRP_KILL,
             finish_silver: pay::FINISH_SILVER,
+            pvb_finish_silver: Some(super::pvb::finish_silver()),
+            pvb_min_actions: super::pvb::min_actions(),
+            pvb_drop_chance: super::pvb::drop_chance(),
+            pvb_max_reward_level: super::pvb::max_reward_level(),
+            pvb_max_drop_level: super::pvb::max_drop_level(),
         }
     }
 }
@@ -530,6 +628,12 @@ pub struct Reward {
     /// What autobuy spent after the match: the lists the
     /// results screen shows.
     pub spent: lobby::SpentMoney,
+    /// A match against the server's bots ([`MatchResult::vs_bots`]) that
+    /// did not come to its own end (the mode's rule or the time limit) with
+    /// the player in it: it paid nothing, and takes no drop card. Absent
+    /// from a report kept before the rule: not forfeited.
+    #[serde(default)]
+    pub forfeited: bool,
 }
 
 impl Reward {
@@ -633,6 +737,14 @@ impl MatchReport {
         if self.stats.game_mode == RuleMode::FreeForAll.number() {
             return Some(lobby::match_stats(
                 &ffa_screen(&self.stats, player.player_id),
+                &player.full,
+            ));
+        }
+        // Catch the Battery's rows do not say who held longest: the player's own settlement does.
+        if self.stats.game_mode == RuleMode::CatchTheBattery.number() || self.stats.game_mode == RuleMode::ArmsRace.number() {
+            let won = player.reward.won;
+            return Some(lobby::match_stats(
+                &solo_screen(&self.stats, player.player_id, |_| won),
                 &player.full,
             ));
         }
@@ -762,6 +874,40 @@ pub(crate) fn drop_stale_upgrades(report: &mut MatchReport) -> usize {
         }
     }
     taken
+}
+
+/// The modifications a kept report's items name that the data no longer rolls
+/// for them, as the account load replaces an owned one
+/// (`survarium::v026g::retired_rolls`): a removed grade or a retired kind
+/// becomes its replacement; one of a removed kind (reliability), which the
+/// load draws by the item, leaves the screen. Returns how many changed.
+pub(crate) fn replace_retired_rolls(report: &mut MatchReport) -> usize {
+    use survarium::v026g::modifications::{self, Modifications};
+    use survarium::v026g::retired_rolls;
+    let table = Modifications::shared();
+    let mut changed = 0;
+    let mut replace = |item: &mut lobby::ItemDescr| {
+        let takes = modifications::item_mods(item.dict_id).map_or(0, |mods| mods.modifications);
+        let before = item.modifications.len();
+        item.modifications
+            .retain(|entry| entry.state || !retired_rolls::of_removed_kind(entry.id));
+        changed += before - item.modifications.len();
+        for entry in item.modifications.iter_mut().filter(|entry| !entry.state) {
+            if let Ok(Some(new)) = retired_rolls::replacement(table, takes, entry.id) {
+                entry.id = new;
+                changed += 1;
+            }
+        }
+    };
+    for player in &mut report.players {
+        if let Some(dropped) = &mut player.full.dropped {
+            replace(dropped);
+        }
+        for item in &mut player.body.items {
+            replace(item);
+        }
+    }
+    changed
 }
 
 /// The reports of a repository's rows that read ([`Results::restored`]
@@ -1045,6 +1191,17 @@ impl Results {
                         );
                         inner.changes.saved.push(match_id);
                     }
+                    let replaced = replace_retired_rolls(&mut report);
+                    if replaced > 0 {
+                        log::info!(
+                            "The kept report of match {match_id:#x} named {replaced} \
+                             modification(s) the game data no longer rolls; replaced as the \
+                             account load replaces them (retired_rolls)"
+                        );
+                        if !inner.changes.saved.contains(&match_id) {
+                            inner.changes.saved.push(match_id);
+                        }
+                    }
                     inner.reports.push_back(Arc::new(report));
                 }
                 Ok(_) => {
@@ -1195,6 +1352,13 @@ impl Results {
         if result.paid_as == PaidAs::PrivateRoom {
             log::info!("Match {:#x}: private room, no rewards", result.match_id);
         }
+        if result.paid_as == PaidAs::WithBots && !result.end.is_own_end() {
+            log::info!(
+                "Match {:#x}: against bots, over before its end ({:?}); no rewards",
+                result.match_id,
+                result.end
+            );
+        }
         let mut shared = Shared::of(result, terms);
         // Test bots (`super::bots`; none unless `SRP_BOT_ACCOUNTS` names
         // them) and the match server's own (in every match against bots):
@@ -1242,9 +1406,12 @@ impl Results {
                     }),
             );
             // Only a player who stayed has a game of its play period; a
-            // private match is nobody's.
-            let game = if standing == Standing::Finished && held[index].is_some()
+            // private match is nobody's, nor is a match against bots that
+            // paid nothing.
+            let game = if standing == Standing::Finished
+                && held[index].is_some()
                 && result.paid_as != PaidAs::PrivateRoom
+                && !shared.forfeits(player)
             {
                 self.inner
                     .locked()
@@ -1449,7 +1616,8 @@ impl Results {
     /// 2026-10-20; the original's screen takes one card too:
     /// `docs/notes/drop_cards.md`). Refused, and nothing changed, for a
     /// match not kept, one the account was not in or left before its end,
-    /// a room with a PIN's match (it gives nothing), one it used a card
+    /// a room with a PIN's match (it gives nothing), a match against bots
+    /// that paid nothing ([`Reward::forfeited`]), one it used a card
     /// for already, an item that is no drop card of the account, or a roll
     /// that gave nothing. Lock the account before calling it; mark it dirty
     /// after.
@@ -1503,18 +1671,20 @@ impl Results {
                 .collect();
             (report, kept)
         };
-        let standing = report
+        let reward = &report
             .player(account_id)
             .filter(|_| account_id != 0)
             .ok_or(DropCardRefusal::NotAPlayer)?
-            .reward
-            .standing;
-        if standing != Standing::Finished {
-            return Err(DropCardRefusal::NotFinished(standing));
+            .reward;
+        if reward.standing != Standing::Finished {
+            return Err(DropCardRefusal::NotFinished(reward.standing));
         }
         match report.paid_as {
             PaidAs::PrivateRoom => return Err(DropCardRefusal::Private),
             PaidAs::Normal | PaidAs::WithBots => {}
+        }
+        if reward.forfeited {
+            return Err(DropCardRefusal::Forfeited);
         }
         if account.drop_cards.contains(&match_id) {
             return Err(DropCardRefusal::Used);
@@ -1546,8 +1716,15 @@ pub enum DropCardRefusal {
     /// A room with a PIN's match: it gives nothing
     /// ([`MatchReport::paid_as`]).
     Private,
+    /// A match against bots that did not come to its own end with the
+    /// player in it: it paid nothing ([`Reward::forfeited`]).
+    Forfeited,
     /// The item is no drop card of the account.
     NoCard,
+    /// The item is none of the account's, and its id one the lobby movie
+    /// gives an item it bought by guess ([`FIRST_GUESSED_ITEM_ID`]): the
+    /// movie sent it before the buy's answer named the item.
+    GuessedId,
     /// The roll gave nothing (`drop_card_drop` always gives: a table the
     /// game data broke). The card is kept.
     NoRoll,
@@ -1563,7 +1740,11 @@ impl std::fmt::Display for DropCardRefusal {
             }
             Self::Used => f.write_str("a card was used for the match already"),
             Self::Private => f.write_str("private match"),
+            Self::Forfeited => f.write_str("a match against bots not played to its end"),
             Self::NoCard => f.write_str("no drop card of the account"),
+            Self::GuessedId => f.write_str(
+                "no drop card of the account: an id the lobby guessed for an item it bought, not the server's",
+            ),
             Self::NoRoll => f.write_str("the drop card table rolled nothing; card kept"),
         }
     }
@@ -1597,8 +1778,27 @@ fn total(events: &[[u16; KITS]; EVENTS], event: usize) -> u32 {
     events[event].iter().map(|&count| u32::from(count)).sum()
 }
 
+/// Mode-independent gameplay participation count for PvB finish bonuses & drops:
+/// `kills + assists + 2 * batteries`.
+fn pvb_actions(events: &[[u16; KITS]; EVENTS]) -> u32 {
+    total(events, event::KILL)
+        .saturating_add(total(events, event::ASSIST))
+        .saturating_add(total(events, event::PUT_VICTORY_ITEM_IN_CONTAINER).saturating_mul(2))
+}
+
 fn clamp_u16(value: u32) -> u16 {
     value.min(u32::from(u16::MAX)) as u16
+}
+
+/// The weights a match pays by: the mode's ([`static_info::weights_of`]), but a match against the server's bots pays a
+/// Team Deathmatch kill at the terms' own weight, without main's [`static_info::TDM_KILL_FACTOR`] (the owner, 2026-11-05:
+/// "no 3x kill weight for PvB", pay as before). The weights the match is sent, its scoreboard's, are not these.
+fn pay_weights(result: &MatchResult, terms: &Terms) -> [f32; EVENTS] {
+    let mut weights = static_info::weights_of(result.mode.rules(), terms.score_weights);
+    if result.paid_as == PaidAs::WithBots && result.mode.rules() == survarium::v026g::maps::RuleMode::TeamDeathmatch {
+        weights[event::KILL] = terms.score_weights[event::KILL];
+    }
+    weights
 }
 
 /// What a match's result says, as its settlement reads it: whether its
@@ -1618,14 +1818,39 @@ impl<'a> Judged<'a> {
         Self {
             result,
             trusted,
-            winners: if result.mode == GameMode::FreeForAll {
-                Winners::MostKills(
+            winners: match result.mode {
+                GameMode::FreeForAll => Winners::MostKills(
                     trusted
                         .then(|| ffa_top_kills(result.players.iter().map(|player| player.kills)))
                         .flatten(),
-                )
-            } else {
-                Winners::Team(result.winner.filter(|&winner| trusted && winner <= DRAW))
+                ),
+                GameMode::CatchTheBattery => Winners::LongestHeld(
+                    trusted
+                        .then(|| {
+                            catch_battery::top_held(
+                                result.players.iter().map(|player| player.held.unwrap_or(HeldMs::ZERO)),
+                            )
+                        })
+                        .flatten(),
+                ),
+                GameMode::ArmsRace => Winners::Ladder(
+                    trusted
+                        .then(|| {
+                            arms_race::top_climb(
+                                result.players.iter().map(|player| player.climb.unwrap_or(Climb::Climbing { progress: 0 })),
+                            )
+                        })
+                        .flatten(),
+                ),
+                GameMode::Batteries
+                | GameMode::TimedBatteries
+                | GameMode::TeamDeathmatch
+                | GameMode::Research
+                | GameMode::FreezeTag
+                | GameMode::Blackout
+                | GameMode::ArtefactHunt => {
+                    Winners::Team(result.winner.filter(|&winner| trusted && winner <= DRAW))
+                }
             },
         }
     }
@@ -1647,6 +1872,8 @@ impl<'a> Judged<'a> {
             && match self.winners {
                 Winners::Team(winner) => player.team < 2 && winner == Some(player.team),
                 Winners::MostKills(top) => top == Some(player.kills),
+                Winners::LongestHeld(top) => top.is_some() && top == player.held,
+                Winners::Ladder(top) => top.is_some_and(|top| player.climb.is_some_and(|climb| climb.key() == top.key())),
             }
     }
 
@@ -1764,11 +1991,15 @@ pub fn history_record(
 ) -> Option<MatchRecord> {
     let result = judged.result;
     let research = result.mode == GameMode::Research;
-    let decided = matches!(
-        judged.winners,
-        Winners::Team(Some(0 | 1)) | Winners::MostKills(Some(_))
-    );
+    // Catch the Battery counts its held-time marks in event 20 (`static_info::CATCH_BATTERY_WEIGHTS`):
+    // no battery is delivered.
+    let delivers = !matches!(result.mode, GameMode::Research | GameMode::CatchTheBattery | GameMode::ArmsRace);
+    let decided = judged.winners.decided();
     let mut players: Vec<history::PlayerRecord> = Vec::new();
+    // By line: its held time (Catch the Battery's), when the numbers can be used.
+    let mut held: Vec<HeldMs> = Vec::new();
+    // And how far it climbed (Arms Race's), when the numbers can be used.
+    let mut climbs: Vec<u8> = Vec::new();
     for (((player, &bot), paid), kits) in result.players.iter().zip(bots).zip(paid).zip(kits) {
         let presence = match judged.standing(player) {
             Standing::Finished => history::Presence::Finished,
@@ -1789,6 +2020,8 @@ pub fn history_record(
         };
         let events = judged.events(player);
         let count = |event| u64::from(total(&events, event));
+        held.push(if judged.trusted { player.held.unwrap_or(HeldMs::ZERO) } else { HeldMs::ZERO });
+        climbs.push(if judged.trusted { player.climb.map_or(0, Climb::key) } else { 0 });
         players.push(history::PlayerRecord {
             account_id: player.account_id,
             clan_id: people.clan_of(player.account_id),
@@ -1809,10 +2042,10 @@ pub fn history_record(
                     melee_kills: count(event::MELEE_KILL),
                     // Research counts its captures where a battery
                     // mode counts a delivery's share (`event`).
-                    batteries: if research {
-                        0
-                    } else {
+                    batteries: if delivers {
                         count(event::PUT_VICTORY_ITEM_IN_CONTAINER)
+                    } else {
+                        0
                     },
                     capture_hundredths: if research {
                         count(event::RESEARCH_CAPTURE)
@@ -1836,15 +2069,16 @@ pub fn history_record(
     if players.is_empty() {
         return None;
     }
-    // The place in its team by score, or among everyone of a
-    // free-for-all by kills, then score; a tie goes to the roster's
-    // order.
-    let free_for_all = matches!(judged.winners, Winners::MostKills(_));
-    let rank = |line: &history::PlayerLine| {
+    // The place in its team by score, or among everyone of a mode of each
+    // for himself by held time (Catch the Battery's; none in a free-for-all),
+    // kills, then score; a tie goes to the roster's order.
+    let free_for_all = judged.winners.solo();
+    let rank = |index: usize| {
+        let line = &players[index].line;
         if free_for_all {
-            (line.kills, line.score)
+            (climbs[index], held[index], line.kills, line.score)
         } else {
-            (line.score, 0)
+            (0, HeldMs::ZERO, line.score, 0)
         }
     };
     let places: Vec<u8> = players
@@ -1853,8 +2087,7 @@ pub fn history_record(
         .map(|(index, me)| {
             let ahead = players.iter().enumerate().filter(|&(other, them)| {
                 (free_for_all || them.line.team == me.line.team)
-                    && (rank(&them.line) > rank(&me.line)
-                        || (rank(&them.line) == rank(&me.line) && other < index))
+                    && (rank(other) > rank(index) || (rank(other) == rank(index) && other < index))
             });
             u8::try_from(ahead.count() + 1).unwrap_or(u8::MAX)
         })
@@ -1883,7 +2116,7 @@ pub fn history_record(
             match_level: result.match_level,
             winner: match judged.winners {
                 Winners::Team(team) => history::Winner::of(team, DRAW),
-                Winners::MostKills(_) => history::Winner::MostKills,
+                Winners::MostKills(_) | Winners::LongestHeld(_) | Winners::Ladder(_) => history::Winner::Solo,
             },
             team_points: result.team_points,
         },
@@ -1941,10 +2174,14 @@ impl<'a> Shared<'a> {
             }
         }
         let reward_level = match result.paid_as {
-            PaidAs::WithBots => result.match_level.min(super::pvb::MAX_REWARD_LEVEL),
+            PaidAs::WithBots => result.match_level.min(terms.pvb_max_reward_level),
             PaidAs::Normal | PaidAs::PrivateRoom => result.match_level,
         };
-        let drop_level = super::pvb::drop_level(result.match_level, result.paid_as);
+        let drop_level = super::pvb::drop_level_with(
+            result.match_level,
+            result.paid_as,
+            terms.pvb_max_drop_level,
+        );
         let multipliers = Dictionary::shared()
             .match_level(usize::from(reward_level))
             .map_or((1.0, 1.0, 1.0), |level| {
@@ -1961,7 +2198,7 @@ impl<'a> Shared<'a> {
             winners,
             batteries,
             stole,
-            weights: static_info::weights_of(result.mode.rules(), terms.score_weights),
+            weights: pay_weights(result, terms),
             reward_level,
             multipliers,
             drop_level,
@@ -2026,6 +2263,27 @@ impl<'a> Shared<'a> {
             result: self.result,
             trusted: self.trusted,
             winners: self.winners,
+        }
+    }
+
+    /// Whether a match against the server's bots pays the player nothing:
+    /// it did not come to its own end ([`MatchEnd::is_own_end`]), or the
+    /// player was not in it at that end (the owner's of 2026-10-23: a
+    /// match left, lost or stood still in is no way to be paid).
+    fn forfeits(&self, player: &PlayerResult) -> bool {
+        self.result.paid_as == PaidAs::WithBots
+            && !(self.result.end.is_own_end() && self.standing(player) == Standing::Finished)
+    }
+
+    /// Whether a player who stayed to the end of the match with `score`
+    /// ([`Reward::score`], the results screen's) finds its drop: always, but
+    /// against the server's bots only with a score above 0 (the owner's of
+    /// 2026-12-03: "if you end up with score 0, you don't get any loot").
+    fn gives_drop(&self, score: u32) -> bool {
+        match self.result.paid_as {
+            PaidAs::Normal => true,
+            PaidAs::WithBots => score > 0,
+            PaidAs::PrivateRoom => false,
         }
     }
 
@@ -2150,10 +2408,10 @@ impl<'a> Shared<'a> {
                     )
             })
             .collect();
-        // FFA: a finished winner earns the normal Elo victory gain against
-        // the other participants' average. Everyone else stays unchanged,
+        // FFA (and every mode of each for himself): a finished winner earns the normal Elo
+        // victory gain against the other participants' average. Everyone else stays unchanged,
         // including leavers. Tied leaders each earn their own victory gain.
-        if matches!(self.winners, Winners::MostKills(_)) {
+        if self.winners.solo() {
             for &index in &rated {
                 let player = &self.result.players[index];
                 if self.standing(player) != Standing::Finished || !self.won(player) {
@@ -2388,7 +2646,9 @@ impl<'a> Shared<'a> {
     /// this is (0: no drop is rolled); `bot` whether the account is a test
     /// bot (no daily bonus). A room with a PIN's match
     /// ([`MatchResult::paid_as`]) gives and takes nothing: only the
-    /// screen's numbers are filled.
+    /// screen's numbers are filled. A match against bots that did not come
+    /// to its own end with the player in it ([`Reward::forfeited`]) gives
+    /// nothing and takes what it used.
     fn settle_player(
         &self,
         account: &mut Account,
@@ -2408,6 +2668,7 @@ impl<'a> Shared<'a> {
             reputation_faction: account.quest_faction,
             rating_before: account.rating,
             rating_after: account.rating,
+            forfeited: self.forfeits(player),
             ..Reward::default()
         };
         full.faction = account.quest_faction;
@@ -2438,7 +2699,7 @@ impl<'a> Shared<'a> {
         // The rating.
         if matches!(
             self.winners,
-            Winners::Team(Some(_)) | Winners::MostKills(Some(_))
+            Winners::Team(Some(_)) | Winners::MostKills(Some(_)) | Winners::LongestHeld(Some(_)) | Winners::Ladder(Some(_))
         ) && !self.unrated
         {
             account.rating_before = account.rating;
@@ -2457,38 +2718,62 @@ impl<'a> Shared<'a> {
             let respawns = total(&events, event::DEATH)
                 .saturating_add(u32::from(player.kit_changes))
                 .saturating_add(u32::from(self.result.round_starts));
-            reward.supplies_used = super::autobuy::used(
-                account,
-                player.supplies.as_ref(),
-                &shots,
-                respawns,
-                self.result.twist,
-            );
+            // An Arms Race's kits held nothing of the account's: the race's one kit and the ladder, nobody's
+            // (`survarium::v026g::arms_race::arm`), as Roulette's and Pistols'.
+            reward.supplies_used = if self.result.mode == GameMode::ArmsRace {
+                Vec::new()
+            } else {
+                super::autobuy::used(account, player.supplies.as_ref(), &shots, respawns, self.result.twist)
+            };
         }
         // The score's lines. A match against the server's bots pays a share
         // of the silver and the experience (`SRP_PVB_PAY`): of every cell,
-        // so of the items' bonus too, which is counted from them.
+        // so of the items' bonus too, which is counted from them. One that
+        // did not come to its own end with the player in it pays nothing at
+        // all, reputation neither: the screen's cells are 0.
         let vs_bots = self.result.paid_as == PaidAs::WithBots;
-        let rate = f64::from(self.terms.experience_rate) * self.pay_share();
-        let reputation_share = f64::from(self.terms.reputation_rate) / 100.0;
-        let cell_money_k = self.money_k();
+        let forfeited = reward.forfeited;
+        let pvb_qualified = !vs_bots
+            || (reward.score > 0
+                && pvb_actions(&self.events(player)) >= self.terms.pvb_min_actions);
+        let pvb_pay = if forfeited { 0.0 } else { self.pay_share() };
+        let rate = f64::from(self.terms.experience_rate) * pvb_pay;
+        let reputation_share = if forfeited {
+            0.0
+        } else {
+            f64::from(self.terms.reputation_rate) / 100.0
+        };
+        let cell_money_k = if forfeited { 0.0 } else { self.money_k() };
         let (money_k, experience_k, reputation_k) = self.multipliers;
         let faction = account.quest_faction;
         let lines = self.lines(player, main);
         // The floor of the match's lowest (`pay::FLOOR_OF_MEDIAN`): what
         // its rows lack of it goes into the main kit's activity cell, so
         // the items' bonus counts it too.
-        let top_up =
-            if standing == Standing::Finished && !bot && reward.score >= pay::FLOOR_MIN_SCORE {
-                self.money_floor
-                    .saturating_sub(self.rows_money(player, main))
+        let top_up = if standing == Standing::Finished
+            && !bot
+            && !forfeited
+            && pvb_qualified
+            && reward.score >= pay::FLOOR_MIN_SCORE
+        {
+            self.money_floor
+                .saturating_sub(self.rows_money(player, main))
+        } else {
+            0
+        };
+        // The flat silver for staying to the end (`pay::FINISH_SILVER`, or
+        // `SRP_PVB_FINISH_SILVER` in PvB): in the same cell, no item's bonus
+        // counts it. Below `SRP_PVB_MIN_ACTIONS` (or score 0) in PvB, withheld
+        // while keeping the player's own kill/assist row earnings.
+        let finish_silver = if standing == Standing::Finished && !bot && !forfeited && pvb_qualified
+        {
+            if vs_bots {
+                self.terms
+                    .pvb_finish_silver
+                    .unwrap_or_else(|| (f64::from(self.terms.finish_silver) * pvb_pay).round() as u32)
             } else {
-                0
-            };
-        // The flat silver for staying to the end (`pay::FINISH_SILVER`):
-        // in the same cell, but no item's bonus counts it.
-        let finish_silver = if standing == Standing::Finished && !bot {
-            self.terms.finish_silver
+                self.terms.finish_silver
+            }
         } else {
             0
         };
@@ -2550,8 +2835,9 @@ impl<'a> Shared<'a> {
             // armour, `items_rules::kit_bonuses`): the screen's "premium
             // items" column. [GUESS: the
             // three bytes are the percents.]
-            // None in Roulette and Pistols: their kits were not the account's.
+            // None in Roulette, Pistols and Arms Race: their kits were not the account's.
             let gear = match self.result.twist {
+                _ if self.result.mode == GameMode::ArmsRace => survarium::v026g::modifications::Bonuses::default(),
                 Some(twist) if !twist.keeps_own_items() => survarium::v026g::modifications::Bonuses::default(),
                 _ => items_rules::kit_bonuses(account, kit),
             };
@@ -2617,24 +2903,45 @@ impl<'a> Shared<'a> {
         // The drop: a drop card's roll (the owner's of 2026-11-04), every
         // time. Its table gives a weapon, an armour piece or a cosmetic,
         // whole; the screen shows its chance, 100 %, as the first part.
-        if standing == Standing::Finished && game > 0 {
-            let table = &Drops::shared().drop_card;
-            reward.drop_chance = table.item_chance();
-            full.drop_chances = [reward.drop_chance, 0.0, 0.0, 0.0];
-            let level = self.drop_level.min(u16::from(u8::MAX)) as u8;
-            let rolled = drops::roll(
-                table,
-                Dictionary::shared(),
-                &account.owned_dict_ids(),
-                level,
-                0,
-                rng,
-            );
-            if let Some(rolled) = rolled {
-                let (dropped, shown) = give_drop(account, &rolled, rng);
-                full.dropped = Some(shown);
-                full.drop_rarity = dropped.rarity;
-                reward.drop = Some(dropped);
+        // A match against the server's bots drops as any other (the owner,
+        // 2026-12-03: "bot match loot is always 100%"; its pay share is of
+        // the silver and experience alone), but nothing for a score of 0
+        // ([`Self::gives_drop`]), and a forfeited one drops nothing.
+        if standing == Standing::Finished
+            && game > 0
+            && !forfeited
+            && pvb_qualified
+            && self.gives_drop(reward.score)
+        {
+            let roll_chance = if vs_bots {
+                self.terms.pvb_drop_chance.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            if roll_chance > 0.0 {
+                let table = &Drops::shared().drop_card;
+                let shown_chance = (f64::from(table.item_chance()) * roll_chance).clamp(0.0, 1.0) as f32;
+                reward.drop_chance = shown_chance;
+                full.drop_chances = [shown_chance, 0.0, 0.0, 0.0];
+                let rolls = roll_chance >= 1.0
+                    || f64::from(rng.below(10_000)) < roll_chance * 10_000.0;
+                if rolls {
+                    let level = self.drop_level.min(u16::from(u8::MAX)) as u8;
+                    let rolled = drops::roll(
+                        table,
+                        Dictionary::shared(),
+                        &account.owned_dict_ids(),
+                        level,
+                        0,
+                        rng,
+                    );
+                    if let Some(rolled) = rolled {
+                        let (dropped, shown) = give_drop(account, &rolled, rng);
+                        full.dropped = Some(shown);
+                        full.drop_rarity = dropped.rarity;
+                        reward.drop = Some(dropped);
+                    }
+                }
             }
         }
         // The supplies used are taken, and autobuy buys
@@ -2696,7 +3003,7 @@ impl<'a> Shared<'a> {
         let shooter = best(&|line| line.accuracy * 0x1_0000 + line.shots.min(0xFFFF));
         let support = best(&|line| line.support);
         let explorer = best(&|line| line.artefacts + line.items);
-        let free_for_all = result.mode == GameMode::FreeForAll;
+        let free_for_all = self.winners.solo();
         let team_size = |team: u8| {
             result
                 .players
@@ -2736,28 +3043,52 @@ impl<'a> Shared<'a> {
             explorer_artefacts: clamp_u16(explorer.map_or(0, |line| line.artefacts)),
             explorer_items: clamp_u16(explorer.map_or(0, |line| line.items)),
             rows: {
-                let mut rows: Vec<ResultRow> = lines
+                let mut rows: Vec<(ResultRow, HeldMs, Option<Climb>)> = lines
                     .iter()
                     .zip(held)
                     // A team past 1 would corrupt the client's stack: a
                     // free-for-all's own teams become its columns.
                     .filter(|(line, _)| free_for_all || line.player.team < 2)
                     .take(limits::RESULT_ROWS)
-                    .map(|(line, held)| ResultRow {
-                        name: line.player.name.clone(),
-                        clan_tag: line.tag.to_owned(),
-                        player_id: player_id(line.player),
-                        score: clamp_u16(line.score),
-                        kills: if self.trusted { line.player.kills } else { 0 },
-                        deaths: if self.trusted { line.player.deaths } else { 0 },
-                        team: line.player.team,
-                        level: held.as_ref().map_or(0, |held| u16::from(held.1)),
+                    .map(|(line, held)| {
+                        let row = ResultRow {
+                            name: line.player.name.clone(),
+                            clan_tag: line.tag.to_owned(),
+                            player_id: player_id(line.player),
+                            score: clamp_u16(line.score),
+                            kills: if self.trusted { line.player.kills } else { 0 },
+                            deaths: if self.trusted { line.player.deaths } else { 0 },
+                            team: line.player.team,
+                            level: held.as_ref().map_or(0, |held| u16::from(held.1)),
+                        };
+                        let battery = line.player.held.filter(|_| self.trusted).unwrap_or(HeldMs::ZERO);
+                        (row, battery, line.player.climb.filter(|_| self.trusted))
                     })
                     .collect();
                 if free_for_all {
-                    ffa_columns(&mut rows);
+                    solo_columns(&mut rows);
                 }
-                rows
+                // Catch the Battery's screen shows the held time in the score column, m:ss (the
+                // lobby movie's `PlayerList.held`; the owner, 2026-12-02: "no need for normal
+                // score, all sorting and all is done like this"): the row's score is the whole
+                // seconds held, once ranked. Its real score stays in pay, rating, history and the
+                // best player's title, which read the lines, never these rows.
+                // Arms Race's shows the kills that counted for the ladder there, 0 to 31 (the owner, 2026-12-03:
+                // "enough to just show number of kills").
+                let catch_battery = result.mode == GameMode::CatchTheBattery;
+                let arms_race = result.mode == GameMode::ArmsRace;
+                rows.into_iter()
+                    .map(|(row, held, climb)| {
+                        if catch_battery {
+                            ResultRow { score: clamp_u16(held.seconds()), ..row }
+                        } else if arms_race {
+                            let kills = climb.unwrap_or(Climb::Climbing { progress: 0 }).key();
+                            ResultRow { score: u16::from(kills), ..row }
+                        } else {
+                            row
+                        }
+                    })
+                    .collect()
             },
         }
     }
@@ -2851,7 +3182,11 @@ fn use_card(
         .item_named(DROP_CARD)
         .ok_or(DropCardRefusal::NoCard)?
         .dict_id;
-    let owned = account.item(card_item_id).ok_or(DropCardRefusal::NoCard)?;
+    let owned = account.item(card_item_id).ok_or(if card_item_id >= FIRST_GUESSED_ITEM_ID {
+        DropCardRefusal::GuessedId
+    } else {
+        DropCardRefusal::NoCard
+    })?;
     if owned.dict_id != card || owned.condition_or_stack == 0 {
         return Err(DropCardRefusal::NoCard);
     }

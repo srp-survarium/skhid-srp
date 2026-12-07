@@ -25,7 +25,7 @@
 //!   its client to connect again, through the match of a player who was in
 //!   one: `away` has the rule.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -109,6 +109,7 @@ pub(super) struct Player<'a> {
     pub squad_serial: Option<u64>,
     /// The silver the client has.
     pub money_sent: u32,
+    pub item_rolls: Option<std::collections::BTreeMap<u32, (u32, u32, bool)>>,
     /// The count of ranked players the client's ranking page has.
     pub ranked_sent: u32,
     /// The ranking pages it was sent, newest last, as (the index of the
@@ -239,11 +240,13 @@ pub(super) struct Core<'a> {
     /// The choices of a match against bots held for the players' Play, by
     /// account, kept a while after they ran out (`pvb`).
     pub pvb_holds: HashMap<u32, super::pvb::Hold>,
+    /// Per-account PvB re-queue cooldown after an AFK/zero-activity kick from a
+    /// bot match: until this instant, solo PvB and private rooms with bots are
+    /// refused (`SRP_PVB_AFK_COOLDOWN_S`).
+    pub pvb_cooldowns: HashMap<u32, Instant>,
     /// The match against bots being made, by the queue's match id: what
     /// it was chosen with (`pvb`, `play::launch`).
     pub pvb_launching: HashMap<u32, super::pvb::Choice>,
-    /// The bots' kits and when they were gathered (`play::Core::bot_kits`).
-    pub bot_kits: Option<(Instant, std::sync::Arc<session::v026g::bot_kits::BotKits>)>,
     /// "Watch replay" (`replay`): the process's replays, if srp gave them.
     pub replays: Option<&'a Replays>,
     /// The rooms (`rooms`).
@@ -257,12 +260,12 @@ pub(super) struct Core<'a> {
     /// When a member who came while its room's match is played goes into
     /// it (`RoomRules::late_join_wait` after it came, or at once on its ask).
     pub room_join_at: HashMap<u32, Instant>,
-    /// Each member's room at the last tick: who came and went is said in
-    /// the room's chat (`room_chat`).
-    pub room_seen: HashMap<u32, u32>,
     /// A member (or one queued) whose game started anew, until its new
     /// game is told the room: by then, or it loses the place (`rooms`).
     pub room_unseen: HashMap<u32, Instant>,
+    /// The general chat's view: its last lines, the oldest first
+    /// (`room_chat::GENERAL_KEPT`).
+    pub general_chat: VecDeque<super::room_chat::Line>,
 }
 
 impl<'a> Core<'a> {
@@ -305,15 +308,15 @@ impl<'a> Core<'a> {
             // which a window still open may name: the keys start at the
             // time.
             pvb_holds: HashMap::new(),
+            pvb_cooldowns: HashMap::new(),
             pvb_launching: HashMap::new(),
-            bot_kits: None,
             replays: None,
             rooms: Default::default(),
             room_launching: HashMap::new(),
             room_codes: HashMap::new(),
             room_join_at: HashMap::new(),
-            room_seen: HashMap::new(),
             room_unseen: HashMap::new(),
+            general_chat: VecDeque::new(),
         }
     }
 
@@ -415,6 +418,7 @@ impl<'a> Core<'a> {
         match push {
             Ok(push) => {
                 self.send_all(who.addr, push);
+                self.sync_item_rolls(who, None);
                 if let Some(player) = self.player_mut(who.addr) {
                     player.money_sent = balance;
                 }
@@ -697,6 +701,7 @@ impl<'a> Core<'a> {
             squad_sent: None,
             squad_serial: None,
             money_sent: balance,
+            item_rolls: None,
             ranked_sent: ranking.len() as u32,
             ranked_shown: Vec::new(),
             online_sent: online,
@@ -742,6 +747,9 @@ impl<'a> Core<'a> {
         if let Some(flush) = lobby::ranking_flush(&top) {
             self.send_made(from, flush);
         }
+        // The movie's guesses wait on marks sent before this link: none
+        // will be answered (`lobby-prediction.md`).
+        self.send_made(from, lobby::action_answer(lobby::ActionAnswer::Reset));
         log::info!("{name} (account {account_id}) signed in to the lobby from {from}");
 
         // What needs other accounts: the friend and ignore lists, which the
@@ -759,6 +767,10 @@ impl<'a> Core<'a> {
         // A match that ended while the account was away: its screen. The
         // sign-in's pushes carried the account as the match left it.
         self.show_results(from, true);
+        // A game started anew: the general chat's view (`social`).
+        if anew {
+            self.general_history(from, account_id);
+        }
         // The operator's text that stands (`Inbox::set_admin_text`).
         if let Some((first, second)) = self.inbox.admin_text() {
             self.send(from, lobby::admin_text(&first, &second));
@@ -1044,7 +1056,8 @@ impl<'a> Core<'a> {
                 match_id,
                 account_id,
                 name,
-            } => self.idle_removed(match_id, account_id, &name),
+                vs_bots,
+            } => self.idle_removed(match_id, account_id, &name, vs_bots, now),
             Notice::AccountChanged { account_id } => {
                 self.refresh_nickname(account_id);
                 let Some(who) = self.who_is(account_id) else {

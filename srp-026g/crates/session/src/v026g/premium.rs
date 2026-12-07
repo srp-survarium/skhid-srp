@@ -9,9 +9,9 @@
 //!   (`pay::MONEY_RATES`, `pay::DEFAULT_EXPERIENCE_RATE`,
 //!   `pay::DEFAULT_REPUTATION_RATE`); nothing sells, gives or shows premium
 //!   time (`docs/notes/premium.md`).
-//! - **The shop's offers** are `survarium::v026g::shop_offers`: the seven
-//!   bundles, each named by its bundle id. Buying one ([`buy_offer`])
-//!   takes its silver; its items go to the inventory.
+//! - **The shop offers no bundle** (the owner, 2026-12-04: "we need to also
+//!   get rid of sellable bundles", `survarium::v026g::shop_offers`): a
+//!   `47 02` is refused; what the bundles held is sold on its own.
 //! - **Premium items one by one** ([`buy_item`], `47 00` for an item of
 //!   `shop_offers::premium_price_list`): paid in silver.
 //! - **No vouchers but the drop card** (the owner, 2026-11-08: "premium
@@ -93,32 +93,6 @@ pub fn settings() -> &'static Settings {
     SHARED.get_or_init(|| Settings::read(|name| std::env::var(name).ok()))
 }
 
-/// Why the premium shop refuses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShopError {
-    /// No offer with that id.
-    NoSuchOffer,
-    NotEnoughMoney,
-}
-
-impl ShopError {
-    /// The game's own text for the refusal.
-    pub fn text_key(&self) -> &'static str {
-        match self {
-            Self::NoSuchOffer => "st_cannot_buy_item",
-            Self::NotEnoughMoney => "st_not_enougth_money",
-        }
-    }
-}
-
-impl std::fmt::Display for ShopError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{self:?} ({})", self.text_key())
-    }
-}
-
-impl std::error::Error for ShopError {}
-
 /// Puts `units` of `dict_id` into the inventory: onto the stack owned, or
 /// as a new item (a new item for each unit of what is no stack). Returns
 /// what `83 47 00` would list for it.
@@ -149,37 +123,6 @@ pub fn grant(account: &mut Account, dict_id: u16, units: u32) -> Vec<Bought> {
             })
             .collect()
     }
-}
-
-/// A purchase of the premium shop: a bundle.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Purchase {
-    /// The silver taken.
-    pub cost: u32,
-    pub bundle_id: u8,
-    /// The bundle's items, as they are in the inventory now.
-    pub items: Vec<Bought>,
-}
-
-/// `47 02`: buy the bundle `offer_id`.
-pub fn buy_offer(account: &mut Account, offer_id: u32) -> Result<Purchase, ShopError> {
-    let dictionary = Dictionary::shared();
-    let bundle = shop_offers::offer(offer_id).ok_or(ShopError::NoSuchOffer)?;
-    let cost = bundle.price(dictionary);
-    if account.generic_money < cost {
-        return Err(ShopError::NotEnoughMoney);
-    }
-    account.generic_money -= cost;
-    let items = bundle
-        .contents(dictionary)
-        .into_iter()
-        .flat_map(|(dict_id, units, _)| grant(account, dict_id, units))
-        .collect();
-    Ok(Purchase {
-        cost,
-        bundle_id: bundle.bundle_id,
-        items,
-    })
 }
 
 /// Whether `dict_id` is a premium item the shop sells one by one.
@@ -231,8 +174,6 @@ pub fn buy_item(
 mod tests {
     use super::*;
     use survarium::v026g::golden;
-    use survarium::v026g::lobby;
-    use survarium::v026g::lobby::client_model::{Client, Decoded};
 
     fn dict(name: &str) -> u16 {
         Dictionary::shared().item_named(name).unwrap().dict_id
@@ -279,110 +220,26 @@ mod tests {
         assert_eq!(bad, Settings::default());
     }
 
+    /// What a bundle held is bought on its own: the SR-3M's golden copy for
+    /// its silver, with its silver bonus (`golden::starting_modifications`);
+    /// a copy no longer in the game is sold neither way.
     #[test]
-    fn every_refusal_has_a_text_of_the_game() {
-        for error in [ShopError::NoSuchOffer, ShopError::NotEnoughMoney] {
-            assert!(error.text_key().starts_with("st_"), "{error}");
-        }
-        assert_eq!(
-            ShopError::NotEnoughMoney.text_key(),
-            "st_not_enougth_money"
-        );
-    }
-
-    #[test]
-    fn the_shop_goes_out_in_a_form_the_client_takes() {
-        let records = shop_offers::records();
-        let message = lobby::shop(&records).unwrap();
-        let mut client = Client::signed_in();
-        let Decoded::Shop(read) = client.receive(&message).unwrap() else {
-            panic!("not the shop");
-        };
-        assert_eq!(read, records);
-        assert_eq!(read.len(), 7);
-        // `95`, 7 records, the stored stream of 7 * 0xD0 bytes.
-        let body = message.body();
-        assert_eq!(body[..4], [7, 0, 0, 0]);
-        let packed = u32::from_le_bytes([body[4], body[5], body[6], body[7]]) as usize;
-        assert_eq!(body.len(), 8 + packed);
-        assert!(packed > 7 * 0xD0);
-    }
-
-    #[test]
-    fn premium_time_is_sold_no_more() {
-        let mut account = rich(1_000_000);
-        let before = account.clone();
-        // A day, three days, a year: the dictionary's premium bundles.
-        for offer in [7, 1, 6] {
-            assert_eq!(buy_offer(&mut account, offer), Err(ShopError::NoSuchOffer));
-        }
-        assert_eq!(buy_offer(&mut account, 99), Err(ShopError::NoSuchOffer));
-        assert_eq!(account, before);
-        // Not the silver for the AK-74N bundle; nothing changes.
-        let mut poor = rich(1_000);
-        assert_eq!(buy_offer(&mut poor, 9), Err(ShopError::NotEnoughMoney));
-        assert_eq!(poor, rich(1_000));
-    }
-
-    #[test]
-    fn a_bundle_gives_its_items() {
+    fn a_premium_item_is_bought_on_its_own_and_a_retired_one_is_not() {
         let mut account = rich(300_000);
-        let before = account.inventory.len();
-        // The AK-74N bundle: the rifle and 2000 rounds for 1500 gold, in
-        // silver.
-        let Purchase {
-            cost,
-            bundle_id,
-            items,
-        } = buy_offer(&mut account, 9).unwrap();
-        assert_eq!(cost, 150_000);
-        assert_eq!(bundle_id, 9);
-        assert_eq!(items.len(), 2);
-        assert_eq!(account.inventory.len(), before + 2);
-        let rifle = account.item(items[0].item_id).unwrap();
-        assert_eq!(rifle.dict_id, dict("ak_74n_premium"));
-        assert_eq!(rifle.condition_or_stack, FULL_CONDITION);
-        // A golden weapon: its silver bonus is its own first modification
-        // (`golden::starting_modifications`).
+        let kit = account.kits[0].id;
+        let bought = buy_item(&mut account, dict("sr3m_premium"), 1, INVENTORY_SLOT, kit, 0).unwrap();
+        assert_eq!(account.generic_money, 50_000);
+        let rifle = account.item(bought[0].item_id).unwrap();
         assert_eq!(rifle.modifications, [(golden::SILVER_BONUS, false)]);
-        let ammo = account.item(items[1].item_id).unwrap().clone();
-        assert_eq!(
-            (ammo.dict_id, ammo.condition_or_stack),
-            (dict("ammo_5.45x39_7n6m"), 2_000)
-        );
-        assert_eq!(account.generic_money, 150_000);
-        // A second one: another rifle, the rounds onto the stack.
-        buy_offer(&mut account, 9).unwrap();
-        assert_eq!(account.inventory.len(), before + 3);
-        assert_eq!(
-            account.item(ammo.item_id).unwrap().condition_or_stack,
-            4_000
-        );
-        // The starter bundle: jacket, pants, the Kiparis and its rounds,
-        // 2000 gold in silver.
-        account.generic_money = 200_000;
-        let items = buy_offer(&mut account, 14).unwrap().items;
-        assert_eq!(items.len(), 4);
-        assert_eq!(account.generic_money, 0);
-        // The Survivor jacket and pants: their premium bonuses are their own
-        // first modifications (`golden::starting_modifications`).
-        for (gave, name) in items
-            .iter()
-            .zip(["scav_torso_4_premium", "scav_legs_4_premium"])
-        {
-            let piece = account.item(gave.item_id).unwrap();
-            assert_eq!(piece.dict_id, dict(name));
+        let before = account.clone();
+        for name in ["vss_premium", "scav_torso_4_premium", "kiparis_premium"] {
+            assert!(!sells(dict(name)), "{name}");
             assert_eq!(
-                piece.modifications,
-                [
-                    (golden::EXPERIENCE_BONUS, false),
-                    (golden::SCAVENGER_REPUTATION_BONUS, false)
-                ]
+                buy_item(&mut account, dict(name), 1, INVENTORY_SLOT, kit, 0),
+                Err(ActionError::NotSold),
+                "{name}"
             );
         }
-        // The account as it is now goes out whole.
-        let mut client = Client::signed_in();
-        let push = super::super::wire::after_change(&account).unwrap();
-        assert!(client.receive_all(&push).is_ok());
+        assert_eq!(account, before);
     }
 }

@@ -23,6 +23,8 @@ from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_C
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP
 
+from check_arms_race_026g import OPTIONS_READ, OPTIONS_READ_PAST, ladder
+from check_blackout_026g import srpx
 import patch_026g as base
 
 RAW_SITE, UNPACKED_SITE = 0x27C0FF, 0x27C0D0
@@ -86,6 +88,7 @@ class Run:
         self.word(HOLDER+0x577BC, 0x81234567)
         self.word(HOLDER+0x578B0, POOL)
         self.word(POOL+0x34, 100)
+        self.has_ladder = False
         self.match_context()
         for slot, stub in ((CREATE_FILE, STUBS), (WRITE_FILE, STUBS + 0x10), (CLOSE_HANDLE, STUBS + 0x20),
                            (0x870118, STUBS + 0x30),  # GetCurrentThreadId, pickup cache's owner
@@ -100,20 +103,40 @@ class Run:
         for address in (self.loaded, EPILOGUE):
             emu.hook_add(UC_HOOK_CODE, self.stop, begin=address, end=address)
 
+    def read_ladder_options(self, enabled):
+        # Give the native options-read hook a ladder, as when a game enters mode 20.
+        options = HOLDER + 0xC
+        self.emu.mem_write(options + 0x577B5, bytes([4]))
+        block = srpx((11, ladder())) if enabled else srpx()
+        self.emu.mem_write(WORLD, block)
+        for i, value in enumerate((WORLD, WORLD, len(block))):
+            self.word(FRAME - 0x2C + 4 * i, value)
+        world = GAME + 0x10000
+        self.word(world, world + 0x8000)
+        self.word(world + 0x14, world + 0x1000)
+        for reg, value in ((UC_X86_REG_ESI, options), (UC_X86_REG_EBP, FRAME),
+                           (UC_X86_REG_EDI, world), (UC_X86_REG_ESP, FRAME - 0x100)):
+            self.emu.reg_write(reg, value)
+        self.emu.emu_start(OPTIONS_READ, OPTIONS_READ_PAST, count=200000)
+        assert self.emu.reg_read(UC_X86_REG_EIP) == OPTIONS_READ_PAST
+
     def match_context(self, mode=4, batteries=0, points=3):
+        if self.has_ladder != (mode == 20):
+            self.read_ladder_options(mode == 20)
+            self.has_ladder = mode == 20
         table, rule, respawn = GAME+0x1a000, GAME+0x1b000, GAME+0x1c000
         self.word(CORE+0x18824, table)
         self.word(CORE+0x18828, table+8)
         self.word(table, rule)
         self.word(table+4, respawn)
-        self.word(rule, {2:0xA06AB4,3:0xA06C04,4:0xA06CBC,5:0xA06A54}[mode])
-        self.word(rule+0x10c, 5 if mode==5 else 0)
+        self.word(rule, {2:0xA06AB4,3:0xA06C04,4:0xA06CBC,5:0xA06A54,20:0}[mode])
+        self.word(rule+0x10c, {5:5,20:7}.get(mode, 0))
         self.word(rule+0x110, table+0x100)
         self.word(rule+0x114, table+0x100+batteries*4)
         self.word(respawn, 0xA06D1C)
-        self.word(respawn+0x194, points)
+        self.word(respawn+0x194, 0 if mode == 20 else points)
         self.word(respawn+0x198, 0)
-        self.word(respawn+0x19c, 0)
+        self.word(respawn+0x19c, points if mode == 20 else 0)
 
     def player_lookup(self, emu, address, size, _):
         # Pickup preparation still runs; this fixture has no loaded players

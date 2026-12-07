@@ -7,6 +7,7 @@ package survarium.messages
    import scaleform.clik.controls.Button;
    import scaleform.clik.events.ButtonEvent;
    import survarium.constants.Events;
+   import survarium.controls.PocketRules;
    import survarium.data.LocalizationData;
    import survarium.interfaces.IPlayerProfile;
    import survarium.player.ProfileSelector;
@@ -51,7 +52,9 @@ package survarium.messages
       private function onProfileSelected(e:Event) : void
       {
          trace("onProfileSelected");
-         this.playerProfile.fillProfileItems(this.profileSelector.getSelectedProfileData());
+         var kit:Object = this.profileSelector.getSelectedProfileData();
+         this.playerProfile.showKitPockets(PocketRules.ofKit(kit));
+         this.playerProfile.fillProfileItems(kit);
       }
    }
 }

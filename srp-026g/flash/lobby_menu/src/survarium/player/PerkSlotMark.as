@@ -14,7 +14,6 @@ package survarium.player
    import scaleform.clik.core.UIComponent;
    import scaleform.gfx.MouseEventEx;
    import survarium.constants.UiSound;
-   import survarium.controls.PlayerInfo;
    import survarium.data.LocalizationData;
    import survarium.rooms.RoomsLook;
 
@@ -233,7 +232,7 @@ package survarium.player
          {
             return LocalizationData.getName("st_srp_artefact_522_name");
          }
-         return LocalizationData.getName(PlayerInfo.supplyPocket ? "st_srp_medical_331_name" : "st_srp_deep_pockets_name");
+         return LocalizationData.getName("st_srp_deep_pockets_name");
       }
 
       // The tip of the slot while empty, and of the red locks: its skill and what a right click

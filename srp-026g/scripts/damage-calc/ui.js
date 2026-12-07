@@ -674,7 +674,7 @@ function drawExplain(target, b, sim) {
   const steps = [
     [T("Bullet"), T("D, P = weapon × ammo, D falling with distance"),
       { in: `${state.dist} ${M}` + (b.pellets > 1 ? " · " + Tf("{n} pellets", { n: b.pellets }) : ""), ...DP(fired.D, fired.P) }],
-    [T("Wall"), T("P ≤ A: the bullet stays in the wall · else D, P × (1 − (A / P)²)"),
+    [T("Wall"), T("P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P"),
       !b.wall ? { in: none, none: true, ...DP(b.D, b.P) } : stopped ? { in: T("stays in the wall") }
         : { in: `${wallName(wallOf()).toLowerCase()}, A ${hp(b.wall.A)}: × ${fx(b.wall.k, 2)}`, ...DP(b.D, b.P) }],
     onyx && [nm(onyx),
@@ -710,9 +710,9 @@ function drawExplain(target, b, sim) {
 // The healing section's picks, each on or off in any mix: the Larkspurs
 // carried (none to four) and each booster as item tiles (each with its card
 // on hover); then, as the lobby's
-// bonus rows, the regeneration bonus of each slot that takes one (a button
-// per grade) and the medical skills (a button per rank). The picked button
-// again clears it.
+// bonus rows, the regeneration bonus of each slot with pieces that roll it or
+// have it built in (a button per grade) and the medical skills (a button per
+// rank). The picked button again clears it.
 const larkspurs = () => clamp(state.larkspur ?? 1, 0, 4);
 function fillHealPick() {
   const rec = DATA.recovery || {}, pick = state.heal = state.heal || {}, host = $("healpick");
@@ -746,12 +746,22 @@ function fillHealPick() {
   if (rec.gear) {
     pick.gear = pick.gear || {};
     const src = DATA.mod_icons && DATA.mod_icons[rec.gear.icon], name = loc(rec.gear, "label");
-    for (const [slot, label] of SLOTS.filter(([slot]) => rec.gear.slots.includes(slot)))
-      panel.append(RULES.stepsRow(src ? el("img", { class: "gico", src, alt: "" }) : el("span", { class: "gico" }), `${name}, ${label.toLowerCase()}`,
-        rec.gear.grades.map(g => [g.id, `+${Math.round(g.value * 100)}%`]), pick.gear, slot, redraw));
+    const text = id => `+${+(rec.gear.grades.find(g => g.id === id).value * 100).toFixed(1)}%`;
+    // A slot's row: the grades a piece there can carry, rolled or built in
+    // ("built in" when none rolls it); its card names the items that have one built in.
+    for (const [slot, label] of SLOTS) {
+      const s = rec.gear.slots.find(x => x.slot === slot); if (!s) continue;
+      const row = `${name}, ${label.toLowerCase()}${s.rolls ? "" : ` (${Tc("regeneration", "built in")})`}`;
+      const items = Object.entries(s.built_in).flatMap(([id, keys]) => [...new Set(keys.map(k => nm(DATA.armour[k])))]
+        .map(item => ({ label: item, value: text(id), good: true })));
+      const card = items.length ? RULES.card(row, items) : null;
+      if (card) card.firstChild.after(el("span", { class: "gtext", text: T("Built into some items") }));
+      panel.append(RULES.stepsRow(src ? el("img", { class: "gico", src, alt: "" }) : el("span", { class: "gico" }), row,
+        s.grades.map(id => [id, text(id)]), pick.gear, slot, redraw, card));
+    }
   }
   pick.skills = pick.skills || {};
-  for (const [key, sign, unit] of [["metabolism", "−", ` ${Tc("unit", "s")}`], ["strong_bones", "+"], ["medical_training", "+"], ["take_cover", "+"], ["fast_bandaging", "−"]]) {
+  for (const [key, sign, unit] of [["metabolism", "−", ` ${Tc("unit", "s")}`], ["strong_bones", "+"], ["medical_training", "+"], ["take_cover", "+"], ["fast_bandaging", "−"], ["full_recovery", "+"]]) {
     const row = RULES.skillRow(key, sign, unit, pick.skills, redraw);
     if (row) panel.append(row);
   }

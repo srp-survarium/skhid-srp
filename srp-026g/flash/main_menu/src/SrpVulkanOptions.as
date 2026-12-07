@@ -46,8 +46,6 @@ package
         // Over the panel's first row and under its last; out of the column on its left and right.
         private static const PADDING:Number = 8;
         private static const MARGIN:Number = 6;
-        // The game's tooltip (SrvProfileTipRenderer, the lobby's bottom buttons'): each option's hint on hover.
-        private static const TIP:String = "SrvProfileTipRenderer";
         // The last row's (a checkbox's) drawn height: its box.
         private static const LAST_ROW:Number = 26;
 
@@ -179,9 +177,7 @@ package
             size();
             for (var i:int = 0; i < NAMES.length && i < hints.length; i++)
             {
-                var control:Object = controls[NAMES[i]];
-                control.tooltipRendererName = TIP;
-                control.tipData = {name: hints[i]};
+                SrpRendererChoice.hint(controls[NAMES[i]], hints[i]);
             }
         }
 

@@ -1,15 +1,15 @@
 //! Patch 83: the Settings' "HUD:" group (docs/notes/hide-hit-markers-scores.md):
-//! four settings of the match hud kept in user.cfg, the hit marker list (All hit
+//! five settings of the match hud kept in user.cfg, the hit marker list (All hit
 //! markers, Kill marker only, Hidden hit markers), "Hide player scores", "Names on
-//! map" and the crosshair list's "Hidden crosshair"; and the
+//! map", "Names on minimap" and the crosshair list's "Hidden crosshair"; and the
 //! Graphics tab's Renderer list and its Vulkan options
 //! (docs/notes/dxvk-option.md), which the next start reads. The hooks are
 //! `hud_options.toml`'s, each a `lohook` after another patch's at the same site:
 //!
 //! - on_configs_loaded before user.cfg (`configs.start`, after patch 79):
-//!   the console variables `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`
+//!   the console variables `srp_hide_scores`, `srp_map_names`, `srp_minimap_names`, `srp_hide_crosshair`
 //!   and `srp_dxvk`, the Graphics tab's `srp_borderless` (patch 275's), and the
-//!   Gameplay tab's `srp_tank_autostart` (patch 252 reads it), saved in user.cfg, off by default, the hit marker list's
+//!   Gameplay tab's `srp_tank_autostart` (patch 252 reads it), the Graphics tab's `srp_perf_readout` (patch 285's), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
 //!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
 //!   and the Vulkan options' `srp_dxvk_low_latency`,
@@ -27,9 +27,9 @@
 //!   the heading, "Hide quests", the crosshair list's three choices,
 //!   "Static minimap");
 //! - each frame's player icons update (`player_icons.update_start`, after
-//!   patch 65): the hud movie is told the four settings
+//!   patch 65): the hud movie is told the five settings
 //!   (`root.srp_hud_options(hit markers, hide scores, hide crosshair,
-//!   map names)`, as numbers: [`HudView::arguments`]),
+//!   map names, minimap names)`, as numbers: [`HudView::arguments`]),
 //!   once for each change of the movie or of a setting;
 //! - the process's start (`memory.allocate_arenas`, the engine's first
 //!   memory set-up, before the VRAM check's Direct3DCreate9 0xE9C3F and the
@@ -137,12 +137,21 @@ pub static HIDE_SCORES: Setting = Setting::new(c"srp_hide_scores", c"st_srp_hide
 /// The Tab map's player names always shown, Alt hiding them (patch 82's Alt
 /// reversed; docs/notes/tab-map-names.md).
 pub static MAP_NAMES: Setting = Setting::new(c"srp_map_names", c"st_srp_map_names_option");
+/// The corner minimap's player names shown, as the Tab map shows them
+/// (docs/notes/tab-map-names.md); Alt does not change them.
+pub static MINIMAP_NAMES: Setting = Setting::new(c"srp_minimap_names", c"st_srp_minimap_names_option");
 /// The crosshair list's third choice, "Hidden crosshair" (Dynamic and Static
 /// are the stock static crosshair setting's two states).
 pub static HIDE_CROSSHAIR: Setting = Setting::new(c"srp_hide_crosshair", c"st_srp_crosshair_hidden");
 /// The Gameplay tab's "Start oxygen tank on respawn": the oxygen tank switched on at each spawn (patch 252,
 /// tank_autostart.rs: the player's own game presses its key).
 pub static TANK_AUTOSTART: Setting = Setting::new(c"srp_tank_autostart", c"st_srp_tank_autostart_option");
+/// The Graphics tab's "Performance readout": the match hud shows patch 285's readout of what limits the frame
+/// rate (perf_readout.rs), at once.
+pub static PERF_READOUT: Setting = Setting::new(c"srp_perf_readout", c"st_srp_perf_readout_option");
+/// The launcher's "Measure performance" (its settings gear's menu writes the line): every match's seconds
+/// to a file in `game\logs` and its summary to the server (patch 286, perf_collect.rs). No Settings row.
+pub static PERF_COLLECT: Setting = Setting::new(c"srp_perf_collect", c"st_srp_perf_collect_option");
 
 /// The Graphics tab's Renderer list, on Vulkan/DXVK: the next process start
 /// reads it from user.cfg itself (before the console exists), and turns it
@@ -256,6 +265,12 @@ pub fn own_frame_limit(thread: &Thread) -> FrameLimit {
         Renderer::Dxvk(_) => FrameLimit::Off,
         _ => FrameLimit::of_word(Some(FRAME_LIMIT_SAVED.get(thread))),
     }
+}
+
+/// The frame rate limit this process holds the frames to: DXVK's of the
+/// start, else patch 255's (the saved one).
+pub fn running_frame_limit(thread: &Thread) -> FrameLimit {
+    VulkanOptions::running(thread).frame_limit
 }
 
 /// The performance overlay (`dxvk.hud`).
@@ -1098,8 +1113,9 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 9] = [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY, &TEAR_FREE,
-                                      &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS];
+pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
+                                       &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS, &PERF_READOUT,
+                                       &PERF_COLLECT];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress
@@ -1109,15 +1125,15 @@ pub static SETTINGS: [&Setting; 9] = [&HIDE_SCORES, &MAP_NAMES, &HIDE_CROSSHAIR,
 /// choice's "Applies after restart."), the Vulkan options' button and its
 /// five options' hints (in the panel's order); then the Controls tab's "Key
 /// bindings" button and window (the main menu's SrpKeysWindow) and the
-/// window's five kinds of action.
-pub const TEXTS: [&CStr; 21] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+/// window's five kinds of action; then the Borderless and Vertical sync hints.
+pub const TEXTS: [&CStr; 23] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
                                 c"st_srp_vulkan_low_latency_hint", c"st_srp_vulkan_tear_free_hint",
                                 c"st_srp_vulkan_dedicated_gpu_hint", c"st_srp_key_bindings",
                                 c"st_srp_keys_movement", c"st_srp_keys_combat", c"st_srp_keys_items",
-                                c"st_srp_keys_talk", c"st_srp_keys_interface"];
+                                c"st_srp_keys_talk", c"st_srp_keys_interface", c"st_srp_borderless_hint", c"st_srp_vsync_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
@@ -1133,13 +1149,14 @@ fn choice(text: &CStr) -> Option<bool> {
     }
 }
 
-/// What the hud is told: the four settings.
+/// What the hud is told: the five settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct HudView {
     pub hit_markers: HitMarkers,
     pub scores_hidden: bool,
     pub crosshair_hidden: bool,
     pub map_names: bool,
+    pub minimap_names: bool,
 }
 
 impl HudView {
@@ -1149,14 +1166,15 @@ impl HudView {
             scores_hidden: HIDE_SCORES.on(thread),
             crosshair_hidden: HIDE_CROSSHAIR.on(thread),
             map_names: MAP_NAMES.on(thread),
+            minimap_names: MINIMAP_NAMES.on(thread),
         }
     }
 
     /// `root.srp_hud_options`' numbers: the hit markers' [`HitMarkers::hud`],
     /// then 1 or 0 for each other setting.
-    pub fn arguments(self) -> [u32; 4] {
+    pub fn arguments(self) -> [u32; 5] {
         [self.hit_markers.hud(), u32::from(self.scores_hidden), u32::from(self.crosshair_hidden),
-         u32::from(self.map_names)]
+         u32::from(self.map_names), u32::from(self.minimap_names)]
     }
 }
 
@@ -1448,6 +1466,7 @@ mod tests {
         assert!(setting(HIT_MARKERS).is_none());
         assert!(core::ptr::eq(setting(c"srp_hide_scores").unwrap(), &HIDE_SCORES));
         assert!(core::ptr::eq(setting(c"srp_map_names").unwrap(), &MAP_NAMES));
+        assert!(core::ptr::eq(setting(c"srp_minimap_names").unwrap(), &MINIMAP_NAMES));
         assert!(core::ptr::eq(setting(c"srp_dxvk").unwrap(), &DXVK));
         assert!(setting(c"srp_language").is_none());
         assert!(setting(c"srp_hide").is_none());
@@ -1763,8 +1782,9 @@ mod tests {
         assert_eq!(of(b"srp_hide_hit_markers \n"), HitMarkers::All);
         assert_eq!(of(b""), HitMarkers::All);
         let view = HudView { hit_markers: HitMarkers::KillOnly, scores_hidden: true, crosshair_hidden: false,
-                             map_names: true };
-        assert_eq!(view.arguments(), [1, 1, 0, 1]);
+                             map_names: true, minimap_names: false };
+        assert_eq!(view.arguments(), [1, 1, 0, 1, 0]);
+        assert_eq!(HudView { minimap_names: true, ..view }.arguments(), [1, 1, 0, 1, 1]);
         assert!(HitMarkers::ALL.iter().map(|c| c.hud()).eq([0, 1, 2]));
     }
 }

@@ -9,6 +9,10 @@
     --base <rev>                compare with <rev> instead of the merge-base with origin/main
     -v                          stream each check's output (default: a log, its tail on failure)
 
+Four checks run at once (one with -v), the longest first (by its last pass), and the checks that
+build the content (tools/checks/build_content.sh among their inputs) one at a time; each prints
+`ran ...` as it ends.
+
 The checks are tools/checks.tsv (its header says the format). A check's key is a sha256 of its row
 (name, inputs, command) and of the content of every file its inputs match in the working tree, so a
 pass is valid wherever the same inputs are: the cache (~/.cache/skhid-checks, $SKHID_CHECKS_CACHE)
@@ -16,6 +20,7 @@ is shared by every worktree, and its entries are safe to delete. Failures are ne
 Exit status: 0 every check passed, 1 a check failed, 2 a usage or manifest error.
 """
 import argparse
+import concurrent.futures
 import fnmatch
 import hashlib
 import json
@@ -31,6 +36,8 @@ import tomllib
 
 TAIL_LINES = 40
 LINE_WIDTH = 240  # a failure's tail: its last lines, each cut to this
+JOBS = 4          # checks at once: most are one Python or one test binary (release 82: 99 checks, 72 min one by one)
+CONTENT_BUILD = 'tools/checks/build_content.sh'   # an input of the checks that build the content: one at a time
 
 
 def git(root, *args):
@@ -410,25 +417,27 @@ def main(argv=None):
             print(f'not covered: {path}')
 
     passes = cache_dir() / 'pass'
-    failed = False
+    todo = []
     for check in manifest.checks:
         if check not in selected:
             if not args.names:
                 print(f'not affected {check.name}')
             continue
         key = check_key(check, tree)
-        record = passes / key
-        if record.exists() and not args.no_cache:
+        if (passes / key).exists() and not args.no_cache:
             print(f'cached pass {check.name} ({key[:12]})')
             continue
-        print(f'running {check.name} ...', flush=True)
-        status, seconds, log, work = run_check(check, key, root, args.verbose)
+        todo.append((check, key))
+
+    failed = False
+    for check, key, (status, seconds, log, work) in run_all(todo, root, args.verbose, passes):
         if status == 0 and check_key(check, Tree(root)) != key:
             print(f'ran pass {check.name} ({seconds:.1f} s; its inputs changed while it ran: not recorded)')
         elif status == 0:
             passes.mkdir(parents=True, exist_ok=True)
-            record.write_text(json.dumps({'check': check.name, 'command': check.command, 'seconds': round(seconds, 1),
-                                          'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'tree': str(root)}) + '\n')
+            (passes / key).write_text(json.dumps({'check': check.name, 'command': check.command,
+                                                  'seconds': round(seconds, 1), 'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
+                                                  'tree': str(root)}) + '\n')
             print(f'ran pass {check.name} ({seconds:.1f} s, {key[:12]})')
         else:
             failed = True
@@ -436,8 +445,53 @@ def main(argv=None):
                 lines = log.read_text(errors='replace').splitlines()
                 for line in lines[-TAIL_LINES:]:
                     print(f'  | {line[:LINE_WIDTH]}' + (' ...' if len(line) > LINE_WIDTH else ''))
-            print(f'ran FAIL {check.name} (exit {status}, {seconds:.1f} s; log {log}, work {work})')
+            print(f'ran FAIL {check.name} (exit {status}, {seconds:.1f} s; log {log}, work {work})', flush=True)
     return 1 if failed else 0
+
+
+def last_seconds(passes):
+    """{check name: how long its newest recorded pass took}."""
+    newest = {}
+    for record in passes.glob('*') if passes.is_dir() else ():
+        try:
+            entry = json.loads(record.read_text())
+            at = record.stat().st_mtime
+        except (OSError, ValueError):
+            continue
+        if entry.get('check') and at > newest.get(entry['check'], (0, 0))[0]:
+            newest[entry['check']] = (at, entry.get('seconds', 0))
+    return {name: seconds for name, (_, seconds) in newest.items()}
+
+
+def run_all(todo, root, verbose, passes):
+    """Runs the checks, JOBS at once (one at a time with -v, whose output streams), the longest
+    first by their last pass (a check never passed counts as the longest), and a content build's
+    checks (CONTENT_BUILD among their inputs: each ~8 GB and every core) one at a time; yields
+    (check, key, run_check's result) as each ends."""
+    seconds = last_seconds(passes)
+    queue = sorted(todo, key=lambda item: -seconds.get(item[0].name, float('inf')))
+    jobs = 1 if verbose else JOBS
+    running = {}
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        while queue or running:
+            content_busy = any(content_build(check) for check, _ in running.values())
+            for item in list(queue):
+                if len(running) >= jobs:
+                    break
+                if content_build(item[0]) and content_busy:
+                    continue
+                queue.remove(item)
+                content_busy = content_busy or content_build(item[0])
+                print(f'running {item[0].name} ...', flush=True)
+                running[pool.submit(run_check, item[0], item[1], root, verbose)] = item
+            done, _ = concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED)
+            for future in done:
+                check, key = running.pop(future)
+                yield check, key, future.result()
+
+
+def content_build(check):
+    return CONTENT_BUILD in check.inputs.words
 
 
 if __name__ == '__main__':

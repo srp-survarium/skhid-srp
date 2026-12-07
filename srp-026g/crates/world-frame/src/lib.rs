@@ -190,8 +190,23 @@ pub struct Frame<'a> {
 }
 
 impl<'a> Frame<'a> {
-    /// `body` (from the mask on) read from the front.
+    /// `body` (from the mask on) read from the front, to its end.
     pub fn parse(body: &'a [u8], places: Places) -> Result<Frame<'a>, Refusal> {
+        let (frame, rest) = Frame::parse_front(body, places)?;
+        match rest.len() {
+            0 => Ok(frame),
+            len => Err(Refusal::Trailing {
+                at: body.len().saturating_sub(len),
+                len,
+            }),
+        }
+    }
+
+    /// The body at the front of `body`, as the game reads it, and the bytes
+    /// after its effects: the game's reader stops there and never looks at
+    /// its end (0x324D80), so a 0xE8 may carry more after the world
+    /// (`srp_validate::carried`).
+    pub fn parse_front(body: &'a [u8], places: Places) -> Result<(Frame<'a>, &'a [u8]), Refusal> {
         if body.len() > MAX_BODY {
             return Err(Refusal::OverBuffer { len: body.len() });
         }
@@ -238,10 +253,7 @@ impl<'a> Frame<'a> {
             let bytes = reader.take(len).ok_or(short(at))?;
             *place = SectionBytes { at, bytes };
         }
-        match reader.rest().len() {
-            0 => Ok(Frame { slots, states, sections }),
-            len => Err(Refusal::Trailing { at: reader.at, len }),
-        }
+        Ok((Frame { slots, states, sections }, reader.rest()))
     }
 
     /// A world as the game's reader has it at the load (0x2D0B70): its time

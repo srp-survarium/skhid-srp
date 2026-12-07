@@ -224,6 +224,18 @@ impl MatchHost for RegistryHost {
     fn reseat(&self, match_id: u32, account_id: u32, session_id: u32) -> bool {
         self.0.reseat(match_id, account_id, session_id).is_some()
     }
+
+    fn rejoin_hold(
+        &self,
+        match_id: u32,
+        place: usize,
+        now: std::time::Instant,
+    ) -> Option<Duration> {
+        self.0
+            .rejoin_hold(match_id)
+            .filter(|hold| usize::from(hold.place) == place)
+            .map(|hold| now.saturating_duration_since(hold.since))
+    }
 }
 
 /// The match server's result as the rewards take it: the same fields.
@@ -273,6 +285,8 @@ pub fn match_result(result: matches::MatchResult) -> rewards::MatchResult {
                 kit_changes: player.kit_changes,
                 supplies: player.supplies,
                 weapons: player.weapons,
+                held: player.held,
+                climb: player.climb,
             })
             .collect(),
     }
@@ -341,6 +355,9 @@ impl matches::ResultsSink for Settler {
             ),
             None => log::info!("Match {match_id:#x}: nobody came; nothing to settle"),
         }
+        // The log's buffered lines to the file now: a server closed with its window has no exit path that flushes it, and
+        // the settle line of the last match of a run was lost so (3 of 16 local matches on 2026-11-18).
+        log::logger().flush();
         // Written before anyone is told: what a player is shown is kept.
         self.accounts.flush();
         for player in &result.players {
@@ -354,13 +371,21 @@ impl matches::ResultsSink for Settler {
         });
     }
 
-    /// A player removed as idle (anti-AFK): the lobby says so in the
-    /// match's chat and the general chat, and the account counts the kick
-    /// toward its daily bans.
+    /// A player removed as idle (anti-AFK or PvB zero-activity): for normal
+    /// PvP, the lobby says so in the match's chat and general chat and the
+    /// account counts the kick toward its daily bans; for bot matches, the
+    /// lobby applies the per-account PvB re-queue cooldown instead of a PvP
+    /// account ban.
     fn idle_removed(&mut self, removed: matches::IdleRemoved) {
-        self.store.record_afk_kick(removed.account_id);
-        self.inbox
-            .idle_removed(removed.match_id, removed.account_id, &removed.name);
+        if !removed.vs_bots {
+            self.store.record_afk_kick(removed.account_id);
+        }
+        self.inbox.idle_removed(
+            removed.match_id,
+            removed.account_id,
+            &removed.name,
+            removed.vs_bots,
+        );
     }
 }
 
@@ -483,6 +508,8 @@ pub struct Stack {
     pub voice_addr: Option<SocketAddr>,
     /// `SRP_MIN_PATCH_REVISION`, which the web page says to the updater.
     pub min_patch_revision: u8,
+    /// The bots' tuning: what each match runs on, which the admin page's Bots section changes.
+    pub bot_tuning: Arc<matches::LiveTuning>,
     /// The lobby's pools (`SRP_MATCH_MAPS`, `SRP_ROOMS_EXTRA_MAPS`), which
     /// the wiki's modes page says the rooms offer.
     pools: web_server::Pools,
@@ -499,12 +526,47 @@ impl Stack {
     pub fn start(
         store: Arc<SessionStore>,
         accounts: Arc<GameAccounts>,
-        options: Options,
+        mut options: Options,
     ) -> io::Result<Self> {
+        // The bots' tuning file, read here: one the server cannot use stops srp here, with the reason, and never
+        // starts the matches on the defaults. Each match takes it again, with the admin page's changes.
+        let bot_tuning = matches::bot_tuning_from_env()?;
+        // [A197] The maps the lobby offers against bots: those whose built files are there at the match server's keys (its
+        // store, its tuning at the start). The match server builds no map at load.
+        // A lobby left `Unchecked` (`Options::local`, the end-to-end tests: no match files) stays so.
+        if options.lobby.pvb.enabled && options.lobby.pvb.map_files != lobby::pvb::MapFiles::Unchecked {
+            let mut projects: Vec<&str> = lobby::pvb::offered_maps().map(|map| map.project).collect();
+            projects.sort_unstable();
+            projects.dedup();
+            let started = std::time::Instant::now();
+            let (dir, files) = matches::bot_map_files(&projects, bot_tuning.at_start());
+            log::info!("srp: the bots' maps' built files of {} maps named in {:.1} s", projects.len(), started.elapsed().as_secs_f32());
+            options.lobby.pvb = options.lobby.pvb.clone().with_built(lobby::pvb::BuiltMaps { dir, files });
+        }
         // Kept in the accounts' repository: a restart forgets neither a
         // results screen not shown yet nor an account's play period.
         let results = Results::attached(&accounts);
         let inbox = Inbox::new();
+        // TEST ONLY: the client tests tell the owner in the game's chat (channel 2, the system's), through the lobby link he
+        // keeps in a match (`docs/notes/client_tests.md`).
+        #[cfg(feature = "client-test")]
+        matches::bots::client_tests::set_say({
+            let inbox = inbox.clone();
+            Box::new(move |account_id, text| {
+                use survarium::v026g::lobby::{channel, chat_text, sender};
+                inbox.push(account_id, vec![chat_text(sender::ACCOUNT, 0, "", "", channel::SYSTEM, text)]);
+            })
+        });
+        // TEST ONLY: the client tests choose the roles of a Player vs Bots match's server bots (`lobby_server::v026g::client_test`).
+        #[cfg(feature = "client-test")]
+        if let Err(error) = lobby_server::v026g::client_test::set_roles_hook(Box::new(|roster| {
+            let Some(map) = survarium::v026g::maps::map_mode(roster.map_id) else {
+                return roster.defaults;
+            };
+            matches::bots::client_tests::bot_roles(map.level, map.mode.rules().number(), roster.per_team, roster.bot_teams, roster.defaults)
+        })) {
+            log::error!("CLIENT_TEST: the roles hook is not set: {error:?}");
+        }
         let stop = Arc::new(AtomicBool::new(false));
         // The lobby (who is a bot when a match is made), the rewards and
         // the ranking read it from the accounts.
@@ -520,11 +582,18 @@ impl Stack {
 
         // A wrong SRP_RELAYS starts nothing (fail closed).
         let relays = options.relays.clone().map_err(io::Error::other)?;
+        // A local test's Arms Race tier (docs/notes/arms-race.md): a wrong value starts nothing.
+        let pool_race_tier =
+            matches::pool_race_tier(std::env::var("SRP_ARMS_RACE_TIER").ok().as_deref())
+                .map_err(io::Error::other)?;
         // The match server first: the registry tells the port it got.
         let match_socket = UdpSocket::bind(&options.match_bind)?;
         let match_addr = match_socket.local_addr()?;
         let registry = Arc::new(
-            MatchRegistry::new(&options.match_public_host, match_addr.port()).with_weapon_lab(options.weapon_lab),
+            MatchRegistry::new(&options.match_public_host, match_addr.port())
+                .with_bot_pockets(bot_tuning.at_start().kit.pockets())
+                .with_pool_race_tier(pool_race_tier)
+                .with_weapon_lab(options.weapon_lab),
         );
         // Voice beside it, on the next port: the games send there.
         let voice_socket = if options.voice {
@@ -608,7 +677,7 @@ impl Stack {
             None => log::info!("Replays are off (SRP_REPLAY_DIR)"),
         }
         {
-            let (registry, store, accounts, results, inbox, stop, replays, relays) = (
+            let (registry, store, accounts, results, inbox, stop, replays, relays, bot_tuning) = (
                 registry.clone(),
                 store.clone(),
                 accounts.clone(),
@@ -617,6 +686,7 @@ impl Stack {
                 stop.clone(),
                 replays.clone(),
                 relays.clone(),
+                bot_tuning.clone(),
             );
             let mut socket = Some(match_socket);
             let flag = stop.clone();
@@ -639,6 +709,7 @@ impl Stack {
                     relays.clone(),
                     &flag,
                     Some(replays.clone()),
+                    bot_tuning.clone(),
                 )
             }));
         }
@@ -713,6 +784,7 @@ impl Stack {
             match_addr,
             voice_addr,
             min_patch_revision: options.lobby.min_patch_revision,
+            bot_tuning,
             pools: web_server::Pools::new(
                 &options.lobby.maps,
                 &options.lobby.rooms.extra_maps,
@@ -738,6 +810,7 @@ impl Stack {
             )),
             min_patch_revision: self.min_patch_revision,
             replays: Some(self.replays.clone()),
+            bots: Some(self.bot_tuning.clone()),
             results: self.results.clone(),
             pools: self.pools.clone(),
         }

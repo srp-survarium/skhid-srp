@@ -150,6 +150,12 @@ fn weapons() -> BTreeMap<u16, WeaponCounts> {
     ])
 }
 
+/// The fixtures' map: the test data's first of the protective device (a map it lacks is on
+/// no board by map).
+fn batteries_map() -> MapId {
+    survarium::v026g::maps::playable_in(GameMode::Batteries).next().unwrap().id
+}
+
 fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
     MatchRecord {
         source: Source::Live,
@@ -161,7 +167,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
         info: MatchInfo {
             ended_at,
             duration_ms: 844_500,
-            map_id: MapId::new(3),
+            map_id: batteries_map(),
             mode: LobbyMode::Plain(GameMode::Batteries),
             match_level: 12,
             winner: Winner::FirstTeam,
@@ -275,6 +281,7 @@ fn world(name: &str) -> World {
         downloads: Arc::new(crate::Downloads::new(Vec::new(), None, None)),
         min_patch_revision: 0,
         replays: None,
+        bots: None,
         results: Arc::new(session::v026g::rewards::Results::new()),
         pools: crate::Pools::every_playable(),
     };
@@ -901,17 +908,10 @@ fn the_days_leaders_and_the_all_time_totals() {
     let all = world.ok("/api/history/totals");
     assert_eq!(
         keys(&all),
-        [
-            "accuracy", "assists", "hits", "kills", "matches", "played_s", "players", "recorded",
-            "shots", "since"
-        ]
+        ["accuracy", "assists", "hits", "kills", "matches", "played_s", "players", "shots"]
     );
     assert_eq!((&all["players"], &all["matches"]), (&json!(2), &json!(3)));
     assert_eq!(all["kills"], 3 * (14 + 6));
-    // Every match is srp's own: the history began with the first, and has
-    // none made again from a recording.
-    assert!(all["since"].as_u64().is_some());
-    assert_eq!(all["recorded"], Value::Null);
 }
 
 /// The Maps and Modes boards add up the counted public matches of their
@@ -938,7 +938,7 @@ fn the_maps_and_modes_boards_are_the_periods_counted_matches() {
         keys(&mode["weathers"][0]),
         ["duration_s", "map_icon", "map_id", "map_key", "matches", "sides", "weather"]
     );
-    assert_eq!(mode["weathers"][0]["map_id"], 3);
+    assert_eq!(mode["weathers"][0]["map_id"], batteries_map().get());
     // The last 24 hours: the two of today.
     assert_eq!(world.ok("/api/history/maps?period=day")["matches"], 2);
     assert_eq!(world.ok("/api/history/maps?period=week")["matches"], 3);
@@ -1194,7 +1194,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
     for i in 0..23u32 {
         let free_for_all = i == 2;
         let winner = match i {
-            2 => Winner::MostKills,
+            2 => Winner::Solo,
             4 => Winner::Draw,
             _ if random(2) == 0 => Winner::FirstTeam,
             _ => Winner::SecondTeam,
@@ -1352,7 +1352,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                 && match winner {
                     Winner::FirstTeam => me.team == 0,
                     Winner::SecondTeam => me.team == 1,
-                    Winner::MostKills => Some(me.kills) == top_kills,
+                    Winner::Solo => Some(me.kills) == top_kills,
                     Winner::Draw | Winner::Unknown => false,
                 };
             player.line.outcome = match winner {
@@ -1384,7 +1384,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     Winner::FirstTeam => [5, 2 + random(3) as u16],
                     Winner::SecondTeam => [1 + random(4) as u16, 5],
                     Winner::Draw => [3, 3],
-                    Winner::MostKills | Winner::Unknown => [0, 0],
+                    Winner::Solo | Winner::Unknown => [0, 0],
                 },
             },
             players,
@@ -1489,7 +1489,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
             (mode, LobbyMode::Plain(mode))
         };
         let winner = if mode == GameMode::FreeForAll {
-            Winner::MostKills
+            Winner::Solo
         } else if i % 9 == 4 {
             Winner::Draw
         } else if random(5) < 3 {
@@ -1507,7 +1507,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                 let won = match winner {
                     Winner::FirstTeam => team == 0,
                     Winner::SecondTeam => team == 1,
-                    Winner::MostKills => seat == 0,
+                    Winner::Solo => seat == 0,
                     Winner::Draw | Winner::Unknown => false,
                 };
                 let (kills, deaths) = (random(20), 1 + random(12));
@@ -1559,7 +1559,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                         Winner::FirstTeam => [5, random(5) as u16],
                         Winner::SecondTeam => [random(5) as u16, 5],
                         Winner::Draw => [3, 3],
-                        Winner::MostKills | Winner::Unknown => [0, 0],
+                        Winner::Solo | Winner::Unknown => [0, 0],
                     },
                 },
                 players,

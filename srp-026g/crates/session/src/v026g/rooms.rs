@@ -110,9 +110,11 @@ const DRAFT_CHUNKS: usize = survarium::v026g::lobby::rooms::CHUNKS as usize;
 const SHORT_KEYS: std::ops::RangeInclusive<u32> = 1000..=9999;
 /// The largest key.
 const KEY_MAX: u32 = 99_999;
-/// The lines a room's chat keeps: what a member's "Room Chat" tab is
-/// given when it comes, and again after its match (`social.md` §9.8).
-pub const CHAT_KEPT: usize = 20;
+/// The lines a room's chat keeps, at most, said in the room and in its
+/// matches together (the owner's of 2026-12-05: "100 msgs in room (room +
+/// matches)"): what a member's "Room Chat" tab is given when it comes, and
+/// again after its match (`social.md` §9.8).
+pub const CHAT_KEPT: usize = 100;
 
 /// What a room is made with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -256,8 +258,8 @@ pub struct Room {
     pub serial: u32,
     /// Who its owner took out: they may not come back.
     pub kicked: HashSet<u32>,
-    /// Its chat's last lines, the oldest first, [`CHAT_KEPT`] at most:
-    /// gone with the room.
+    /// Its chat's last lines, the oldest first, [`CHAT_KEPT`] at most
+    /// ([`Rooms::say`]): gone with the room.
     pub chat: VecDeque<ChatLine>,
     /// A private room's teams as its owner arranged them: each member's
     /// side, 0 or 1 (the owner's of 2026-10-26: "the owner should be able
@@ -272,10 +274,20 @@ pub struct Room {
     pub came_in_match: HashSet<u32>,
 }
 
-/// A line of a room's chat: a member's, or the room's own (a member came
-/// or went), whose sender is account 0 with no name.
+/// Where a line of a room's chat was said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Said {
+    /// In the room's own chat (its "Room Chat" tab).
+    InRoom,
+    /// In the all-chat of its match, the one of this id.
+    InMatch(u32),
+}
+
+/// A line of a room's chat: a member's, said in the room or in its match's
+/// all-chat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatLine {
+    pub said: Said,
     pub from: u32,
     pub name: String,
     pub tag: String,
@@ -640,17 +652,16 @@ impl Rooms {
         self.of_account.get(&account_id).copied()
     }
 
-    /// A line in room `key`'s chat, kept with its last [`CHAT_KEPT`]; none
-    /// for a room that is gone or has nobody in it (its last member's "left"
-    /// is nobody's to read).
+    /// A line in room `key`'s chat, kept with its last [`CHAT_KEPT`] (the
+    /// oldest goes); none for a room that is gone or has nobody in it.
     pub fn say(&mut self, key: u32, line: ChatLine) {
         if let Some(room) = self.rooms.get_mut(&key)
             && !room.members.is_empty()
         {
-            if room.chat.len() >= CHAT_KEPT {
+            room.chat.push_back(line);
+            if room.chat.len() > CHAT_KEPT {
                 room.chat.pop_front();
             }
-            room.chat.push_back(line);
         }
     }
 
@@ -2591,6 +2602,7 @@ mod tests {
         assert_eq!(rooms.enqueue(3, 0, key, now), Ok(1));
         assert!(rooms.public_queue().is_empty());
         let line = ChatLine {
+            said: Said::InRoom,
             from: 1,
             name: "Alice".to_owned(),
             tag: String::new(),
@@ -3408,30 +3420,41 @@ mod tests {
         }
     }
 
-    /// A room's chat keeps its last [`CHAT_KEPT`] lines and goes with it:
-    /// a room made later under the same key starts with none.
+    /// A room's chat keeps the last lines said in it and in its matches,
+    /// together and in order, and goes with it: a room made later under the
+    /// same key starts with none.
     #[test]
     fn a_rooms_chat_keeps_its_last_lines_and_goes_with_the_room() {
         let now = Instant::now();
         let mut rooms = Rooms::default();
         let key = room_of(&mut rooms, 1, 6, None, now);
-        let line = |i: usize| ChatLine {
+        let line = |said: Said, i: usize| ChatLine {
+            said,
             from: 1,
             name: "Alice".to_owned(),
             tag: String::new(),
             body: format!("line {i}"),
         };
-        for i in 0..CHAT_KEPT + 5 {
-            rooms.say(key, line(i));
+        rooms.say(key, line(Said::InRoom, 0));
+        rooms.say(key, line(Said::InMatch(7), 0));
+        rooms.say(key, line(Said::InRoom, 1));
+        let chat = &rooms.get(key).unwrap().chat;
+        assert_eq!(
+            chat.iter().cloned().collect::<Vec<_>>(),
+            [line(Said::InRoom, 0), line(Said::InMatch(7), 0), line(Said::InRoom, 1)]
+        );
+        // A busy match: the oldest lines go, whoever said them where.
+        for i in 0..CHAT_KEPT {
+            rooms.say(key, line(Said::InMatch(8), i));
         }
         let chat = &rooms.get(key).unwrap().chat;
         assert_eq!(chat.len(), CHAT_KEPT);
-        assert_eq!(chat.front(), Some(&line(5)));
-        assert_eq!(chat.back(), Some(&line(CHAT_KEPT + 4)));
+        assert_eq!(chat.front(), Some(&line(Said::InMatch(8), 0)));
+        assert_eq!(chat.back(), Some(&line(Said::InMatch(8), CHAT_KEPT - 1)));
         // Nobody left: the room and its chat are gone; a line for it is
         // dropped.
         rooms.leave(1);
-        rooms.say(key, line(0));
+        rooms.say(key, line(Said::InRoom, 0));
         assert!(rooms.get(key).is_none());
         let again = room_of(&mut rooms, 2, 6, None, now);
         assert!(rooms.get(again).unwrap().chat.is_empty());

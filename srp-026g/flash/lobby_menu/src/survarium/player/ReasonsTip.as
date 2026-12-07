@@ -17,7 +17,8 @@ package survarium.player
    // - tipData.name: its text a line a reason, with the left margin as wide
    //   as the right (the owner's of 2026-10-23: "a bit more padding from the
    //   left"). The stock renderer pads the right by 5 more than its margins
-   //   and takes one line only.
+   //   and takes one line only. tipData.colours ([begin, end, colour] each): parts of it in
+   //   another colour (the Sell duplicates tip's gold name).
    // - tipData.rows ([left, right] each; [left, right, true] a list under the
    //   row before it: its right cell wrapped, LIST_COLOUR, ROW_GAP above it):
    //   two columns, the right one's lines all starting at one x, half a line
@@ -112,6 +113,12 @@ package survarium.player
          field.multiline = true;
          field.wordWrap = false;
          field.text = String(tipData != null ? tipData.name : "");
+         for each(var span:Array in (tipData != null && tipData.colours is Array ? tipData.colours : []))
+         {
+            var format:TextFormat = field.getTextFormat(span[0],span[1]);
+            format.color = span[2];
+            field.setTextFormat(format,span[0],span[1]);
+         }
          var w:Number = Math.ceil(field.textWidth + element.left + element.right + 5);
          var h:Number = Math.ceil(field.textHeight + element.top + element.bottom + 5);
          renderer.width = w;

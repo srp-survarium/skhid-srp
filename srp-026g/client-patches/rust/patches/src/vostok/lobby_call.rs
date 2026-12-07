@@ -14,14 +14,21 @@
 //! upgrade's, so the host is given the records the caller packed (the kit as
 //! the server holds it after the request) and the account's items are copied
 //! again.
+//!
+//! An item's form switched (patch 276) is srp's own request, `46 0B <item>`
+//! ([`LobbyInventory::switch_form`]), written as the game's lobby senders
+//! write theirs: on the lobby client's match client (+8), new_packet
+//! (0x37A0E0) with the id, the fields by the game's writers, enqueue
+//! (0x379640).
 
-use core::ffi::CStr;
+use core::ffi::{CStr, c_void};
 use core::marker::PhantomData;
 
 use weapon_kit::{RECORDS, Record, Wire};
 
 use super::context::Context;
 use super::hook::Thread;
+use super::lobby;
 use super::ui::{GFX_NUMBER, GFX_UINT, TEXT_LIMIT, c_string};
 use super::upgrades::{self, Records};
 use crate::raw;
@@ -30,6 +37,10 @@ use crate::raw;
 const GFX_INT: u32 = 3;
 /// A GFx value's type bits (the rest its managed and display bits).
 const GFX_TYPE: u32 = 0x3F;
+/// The lobby's inventory requests (`46 <sub>`, the lobby's parse_inventory).
+const INVENTORY_REQUEST: u32 = 0x46;
+/// srp's sub of them: an item's form switched (`46 0B <u32 item>`).
+const SWITCH_FORM: u8 = 0x0B;
 
 /// The lobby movie's call to the exe at `lobby.callback`.
 pub struct LobbyCall<'c> {
@@ -81,6 +92,17 @@ impl<'c> LobbyCall<'c> {
         }
     }
 
+    /// The call's one argument, when it has exactly one and it is a whole
+    /// number a u32 holds ([`LobbyCall::uint_argument`]).
+    pub fn sole_uint_argument(&self) -> Option<u32> {
+        // SAFETY: the callback's argument count, alive for the call.
+        let count = unsafe { *self.frame.count() };
+        if count != 1 {
+            return None;
+        }
+        self.uint_argument(0)
+    }
+
     /// The lobby's inventory: the lobby client of the menu's game (its
     /// network client's, as accept_decal_edit reaches it: 0x2639A6..0x2639BD).
     pub fn inventory(&self) -> Option<LobbyInventory<'_>> {
@@ -125,7 +147,53 @@ pub enum NotGiven {
     OtherRecords,
 }
 
+/// Why [`LobbyInventory::switch_form`] sent nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotSwitched {
+    /// The item is not in the inventory.
+    NotOwned,
+    /// The lobby connection is down.
+    NotConnected,
+    /// The match client gave no packet.
+    NoPacket,
+}
+
 impl LobbyInventory<'_> {
+    /// Sends the lobby `46 0B <id>`: item `id`'s form switched (srp's
+    /// request; the lobby answers with the account), when the item is in the
+    /// inventory and the lobby connection is up. Nothing of the client's
+    /// inventory changes here.
+    pub fn switch_form(&self, id: u32) -> Result<(), NotSwitched> {
+        if self.record(id).is_none() {
+            return Err(NotSwitched::NotOwned);
+        }
+        // SAFETY: the lobby client, alive on the lobby's thread.
+        if !unsafe { lobby::sending(self.client) } {
+            return Err(NotSwitched::NotConnected);
+        }
+        let (sub, item) = (SWITCH_FORM, id);
+        // SAFETY: the lobby client's own match client, on the lobby's
+        // thread, its connection up: new_packet begins a packet of the
+        // client's pool with the request's id, as every lobby sender does
+        // (send_apply_decal 0x27095C).
+        let packet = unsafe { raw::engine_new_packet(Some(self.client.transport()), INVENTORY_REQUEST) };
+        let packet = packet.ok_or(NotSwitched::NoPacket)?;
+        // SAFETY: the packet just begun, its writer the one the game's
+        // writers append to (0x1F3DE0, 0x1F48A0: grown, the value's bytes at
+        // its count); the values and the C strings outlive each call.
+        unsafe {
+            let writer = packet.writer();
+            raw::engine_write_u8((&raw const sub).cast::<c_void>(), Some(writer), c"switch_form".as_ptr().cast(), 1,
+                                 c"switch_form".as_ptr().cast(), c"sub".as_ptr().cast());
+            raw::engine_write_u32((&raw const item).cast::<c_void>(), Some(writer), c"switch_form".as_ptr().cast(), 1,
+                                  c"switch_form".as_ptr().cast(), c"item".as_ptr().cast());
+        }
+        // SAFETY: the packet given to the match client it was begun on, which
+        // takes it (send_apply_decal 0x270A0E..0x270A15).
+        unsafe { raw::engine_enqueue(Some(self.client.transport()), Some(packet)) };
+        Ok(())
+    }
+
     /// The record of item `id` (none for 0), as find_item_by_id finds it.
     fn record(&self, id: u32) -> Option<raw::ItemRecord> {
         if id == 0 {

@@ -20,6 +20,8 @@ package survarium.controls
    import survarium.player.LocalPlayerProfile;
    import survarium.rooms.RoomsWindow;
    
+   import survarium.item.RerollPreview;
+
    public class PlayerRanking extends UIWindow
    {
       
@@ -121,6 +123,11 @@ package survarium.controls
       
       public function fillPlayers(players:Array) : void
       {
+         // The answer to a mark of a move shown at once (lobby-prediction.md).
+         if(LocalPlayerProfile.answerTake(players) || RerollPreview.take(players))
+         {
+            return;
+         }
          // The rooms' answers come as ranking rows of their own range.
          if(RoomsWindow.take(players))
          {

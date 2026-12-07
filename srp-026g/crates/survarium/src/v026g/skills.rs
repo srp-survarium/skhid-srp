@@ -362,7 +362,7 @@ impl SkillsTree {
     /// - a skill keeps at most its levels;
     /// - a skill the tree no longer has, in a branch it still has, goes;
     /// - of two exclusive skills that both have points, the higher id stays
-    ///   (Supply Pocket 331 over Additional Medicine 322);
+    ///   (Full Recovery 334 over Additional Medicine 322);
     /// - then a skill whose row its branch no longer unlocks goes, until
     ///   every row is reached (taking one back can lock rows below it).
     ///
@@ -795,10 +795,10 @@ mod tests {
         #[rustfmt::skip]
         let rows: [Row; 14] = [
             (342, 1, 0, 2, 1, &[]), (302, 2, 0, 3, 1, &[]),
-            (301, 3, 3, 1, 2, &[]), (311, 4, 3, 2, 2, &[]), (312, 3, 3, 3, 2, &[]), (314, 3, 3, 4, 2, &[]),
+            (301, 3, 3, 1, 2, &[]), (311, 3, 3, 2, 2, &[]), (312, 3, 3, 3, 2, &[]), (314, 3, 3, 4, 2, &[]),
             (303, 2, 7, 1, 3, &[]), (321, 3, 7, 2, 3, &[]), (324, 3, 7, 4, 3, &[]),
             (323, 4, 12, 1, 4, &[]), (332, 5, 12, 2, 4, &[]), (333, 3, 12, 4, 4, &[]),
-            (331, 1, 17, 2, 5, &[322]), (322, 1, 17, 3, 5, &[331]),
+            (334, 1, 17, 2, 5, &[322]), (322, 1, 17, 3, 5, &[334]),
         ];
         let mut skills: Vec<Skill> = rows
             .iter()
@@ -821,9 +821,9 @@ mod tests {
         SkillsTree { skills }
     }
 
-    /// The tree of 2026-11-19: a build saved before keeps what the new rows
-    /// still reach. Take Cover (313), Metabolism's fifth rank and
-    /// Concentration's fourth come back, and so does Potent Painkiller (row 2
+    /// The tree of 2026-11-19 and 2026-12-02: a build saved before keeps what
+    /// the new rows still reach. Take Cover (313), Supply Pocket (331),
+    /// Metabolism's ranks past three and Concentration's fourth come back, and so does Potent Painkiller (row 2
     /// now) where row 1 no longer holds its 3 points, with what it opened.
     #[test]
     fn a_changed_tree_settles_saved_skills_by_refunding() {
@@ -837,8 +837,8 @@ mod tests {
         let settled = tree.settle(100, &full);
         #[rustfmt::skip]
         let kept = [
-            (301, 3), (302, 2), (303, 2), (311, 4), (312, 3), (321, 3), (323, 4), (331, 1),
-            (332, 5), (342, 1),
+            (301, 3), (302, 2), (303, 2), (311, 3), (312, 3), (321, 3), (323, 4), (332, 5),
+            (342, 1),
         ];
         assert_eq!(settled, kept);
         assert_eq!(tree.validate(100, &settled), Ok(()));
@@ -855,13 +855,25 @@ mod tests {
         assert_eq!(tree.settle(100, &[(301, 3), (311, 5)]), Vec::<(u16, u8)>::new());
         assert_eq!(
             tree.settle(100, &[(301, 3), (302, 2), (342, 1), (311, 5)]),
-            [(301, 3), (302, 2), (342, 1), (311, 4)]
+            [(301, 3), (302, 2), (342, 1), (311, 3)]
         );
         // Take Cover and Medic are gone, their points free again.
         assert_eq!(
             tree.settle(100, &[(342, 1), (302, 2), (313, 2), (341, 1)]),
             [(342, 1), (302, 2)]
         );
+        // Supply Pocket beside Additional Medicine: Supply Pocket goes,
+        // Additional Medicine stays; Full Recovery excludes it as Supply Pocket did.
+        let row_four = [(342, 1), (302, 2), (301, 3), (311, 3), (312, 3), (303, 2), (321, 3), (332, 5)];
+        let mut saved = row_four.to_vec();
+        saved.extend([(331, 1), (322, 1)]);
+        let mut medicine = row_four.to_vec();
+        medicine.push((322, 1));
+        assert_eq!(tree.settle(100, &saved), medicine);
+        assert_eq!(tree.validate(100, &medicine), Ok(()));
+        let mut both = medicine.clone();
+        both.push((334, 1));
+        assert_eq!(tree.validate(100, &both), Err(SkillError::Exclusive(322, 334)));
         // A branch the tree does not have is not this tree's to change.
         assert_eq!(
             tree.settle(100, &[(101, 9), (302, 2)]),
@@ -887,6 +899,6 @@ mod tests {
             })
         );
         // Row 3 (seven) counts rows 1 and 2: 3 + 4.
-        assert_eq!(tree.unlocked_branch_points(3, &[(342, 1), (302, 2), (311, 4)]), 7);
+        assert_eq!(tree.unlocked_branch_points(3, &[(342, 1), (302, 2), (311, 3), (312, 1)]), 7);
     }
 }

@@ -9,6 +9,7 @@ global detail_model_screen, detail_model_distance, detail_grass_screen, detail_g
 global detail_grass_model, detail_grass_distance, detail_commit
 global detail_shadow_cull, detail_shadow_threshold, detail_grass_shadow_lod, detail_grass_shadow_distance
 global detail_preset_compare, detail_preset_address, detail_default_next
+global detail_grass_limit
 section .text
 
 ; Both graphics-tab constructor exits, after all original items were stored.

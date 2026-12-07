@@ -3,7 +3,7 @@ package survarium.messages
    import flash.display.MovieClip;
    import flash.events.Event;
    import flash.events.MouseEvent;
-   import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import flash.utils.getDefinitionByName;
    import scaleform.clik.events.ButtonEvent;
@@ -22,11 +22,15 @@ package survarium.messages
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.item.ItemFactory;
+   import survarium.item.PossibleModifiers;
    import survarium.constants.CraftResult;
    import survarium.constants.ItemRank;
    import survarium.constants.MatchMakingState;
    import survarium.constants.MoneyType;
    
+   import survarium.data.IconContainer;
+   import survarium.item.ModificationRolls;
+   import survarium.item.RerollPreview;
    public class MessageCraftItem extends MessageAccept
    {
       
@@ -159,6 +163,10 @@ package survarium.messages
       
       override protected function cleanUp(event:Event = null) : void
       {
+         if(this._possible)
+         {
+            this._possible.dispose();
+         }
          super.cleanUp();
       }
       
@@ -213,6 +221,14 @@ package survarium.messages
             this.dragItemSlot1.addEventListener(MouseEvent.CLICK,this.onSlotClick);
             this.dragItemSlot2.addEventListener(MouseEvent.CLICK,this.onSlotClick);
             this.dragItemSlot1.dispatchEvent(new Event(Events.DROPED_IN));
+            if(!this._possible)
+            {
+               this._possible = new PossibleModifiers();
+            }
+            this.dragItemSlot1.addEventListener(MouseEvent.ROLL_OVER,this.onPossibleOver);
+            this.dragItemSlot3.addEventListener(MouseEvent.ROLL_OVER,this.onPossibleOver);
+            this.dragItemSlot1.addEventListener(MouseEvent.ROLL_OUT,this.onPossibleOut);
+            this.dragItemSlot3.addEventListener(MouseEvent.ROLL_OUT,this.onPossibleOut);
             this.dragItemSlot3.dragEnabled = false;
             this.dragItemSlot3.visible = false;
             this._price.cost = _regularCost;
@@ -377,8 +393,16 @@ package survarium.messages
       // successfully after combining two items is unnecessary text", "since it is always succesful"): the
       // upgraded item and its new modification, no result text and no panel for one; the modification's
       // row moves up to where the panel began. A refused upgrade (CraftResult.FAILED) closes the window.
+      // Replies may arrive after Continue opened the next craft on this weapon.
+      public function acceptsResult(id:uint) : Boolean
+      {
+         return parent && this.dragItemSlot1.data && (!id || id == this.dragItemSlot1.data.itemId) &&
+            (this.dragItemSlot3.visible || this.wheels.visible);
+      }
+
       public function fillCraftedItem(craftedItem:Object, result:int, newModifier:Object) : void
       {
+         var alreadyShown:Boolean = this.dragItemSlot3.visible;
          this.dragItemSlot3.data = craftedItem;
          this.dragItemSlot3.visible = true;
          this.dragItemSlot1.visible = this.dragItemSlot2.visible = false;
@@ -391,9 +415,12 @@ package survarium.messages
          btnCancel.visible = false;
          btnAccept.x = (width - btnAccept.width) / 2;
          btnAccept.label = LocalizationData.getName("btn_craft_accept");
-         var up:Number = Math.max(0,Math.min(this.labelNewModifier.y,this.newModiferRenderer.y) - this.rerollContainer.y);
-         this.labelNewModifier.y -= up;
-         this.newModiferRenderer.y -= up;
+         var up:Number = alreadyShown ? 341 - this.background.height : Math.max(0,Math.min(this.labelNewModifier.y,this.newModiferRenderer.y) - this.rerollContainer.y);
+         if(!alreadyShown)
+         {
+            this.labelNewModifier.y -= up;
+            this.newModiferRenderer.y -= up;
+         }
          this.background.height = 341 - up;
          this.updateLayout();
          this.lockWindow(false);
@@ -460,13 +487,32 @@ package survarium.messages
          trace("onMessageAccept",this.dragItemSlot1.data,this.dragItemSlot2.data);
          if(this.dragItemSlot1.data && this.dragItemSlot2.data && !this.dragItemSlot3.visible)
          {
-            ExternalInterface.call("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,uint(MoneyType.REGULAR));
-            trace("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId);
-            this.lockWindow(true);
+            var main:ItemData = this.dragItemSlot1.data as ItemData;
+            var offers:Array = RerollPreview.upgrade(main);
+            // the fourth argument tells the exe whether the result is shown at once (patch 294): if not,
+            // its answer (83 46 09) gives the movie the whole inventory, as the stock game does
+            LocalPlayerProfile.itemCall("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,uint(MoneyType.REGULAR),uint(offers ? 1 : 0));
+            if(offers)
+            {
+               var result:ItemData = main.clone();
+               var mod:Object = offers[0];
+               var factory:ItemFactory = new ItemFactory();
+               factory.fillModifierDescription(mod);
+               result.modifiers = main.modifiers ? main.modifiers.concat([mod]) : [mod];
+               result.rank = main.rank + 1;
+               var display:Object = {icon:IconContainer.getInstance("modifiers").getIcon(mod.icon),label:mod.textValue};
+               ModificationRolls.withRange(display,mod);
+               RerollPreview.sent(main.itemId,_regularCost,this.dragItemSlot2.data.itemId,mod);
+               this.fillCraftedItem(result,1,display);
+            }
+            else
+            {
+               this.lockWindow(true);
+            }
             return;
          }
       }
-      
+
       // The result had one button, "Ready", which closed the window. It has
       // two: Exit (Cancel, which the lobby wires to close it, as Ready did)
       // and Continue (the Ready button: the window again, for the same item,
@@ -530,6 +576,30 @@ package survarium.messages
          upgraded.itemId = main.itemId;
          upgraded.upgrades = main.upgrades;
          return upgraded;
+      }
+
+      // What an upgrade can add (PossibleModifiers, docs/notes/possible-bonuses.md), right of the
+      // window while the item being upgraded is hovered, or the upgraded one, the new modification's
+      // kind selected.
+      private var _possible:PossibleModifiers;
+
+      private function onPossibleOver(e:MouseEvent) : void
+      {
+         var slot:MovieClip = e.currentTarget as MovieClip;
+         if(slot == null || slot.data == null)
+         {
+            this._possible.hide();
+            return;
+         }
+         var added:Object = slot == this.dragItemSlot3 && this.newModiferRenderer.visible ? this.newModiferRenderer.data : null;
+         this._possible.item = slot.data;
+         this._possible.select(added && added.props && added.props.length ? added.props[0].prop_id : undefined);
+         this._possible.show(this.background,slot.getBounds(this.background.parent).top);
+      }
+
+      private function onPossibleOut(e:MouseEvent) : void
+      {
+         this._possible.hide();
       }
 
       // The list leaves out the items in the slots, so it shows what is moved (still owned).

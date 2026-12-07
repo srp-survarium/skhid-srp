@@ -4,8 +4,8 @@
 #                           [--minutes <n> | --no-maintenance]
 #                           [--now | --end-bot-and-private-matches]
 #                           [--match-wait <minutes>] [--label <word>]
-#                           [--ref <branch>] [--no-bot-data]
-#                           [--no-selftest] [--dry-run] [--yes --i-know]
+#                           [--ref <branch>] [--no-bot-data [--pvb-off-ok]]
+#                           [--no-selftest] [--dry-run]
 #
 # A whole release of origin/main in one run, and its record. Its revision
 # is the live exe's + 1 (--test: the test exe's + 1; or --revision <n>),
@@ -14,14 +14,15 @@
 # never changes REVISION or the revision table. After the preflight everything
 # is prepared and staged, which players do not see (a published patch no list
 # offers yet, a release folder, an image built here and loaded on the host);
-# then it waits for the go; at the go players get a maintenance countdown
+# launching this command authorizes the release. Once staging and checks
+# finish, players get a maintenance countdown
 # at once, to end 30 seconds after the last running match does (or one of
 # --minutes <n>), so Play locks and no match starts after it, and at its
 # end, once no match runs, it is all swapped in at once and srp is made
-# anew. With --no-maintenance there is no countdown: at the go, swapped
+# anew. With --no-maintenance there is no countdown: after staging, swapped
 # as soon as no match runs (the downtime is the recreate; lobby players
-# reconnect). With --now there is no countdown either, and no wait: at the
-# go, swapped at once, matches running or not (they end without results).
+# reconnect). With --now there is no countdown or match wait: once staged,
+# swapped at once, matches running or not (they end without results).
 # With --end-bot-and-private-matches only the normal matches are waited for
 # (neither against bots nor of a private room): the countdown ends 30 s
 # after the last normal one does, the swap comes once none runs, and the
@@ -46,7 +47,8 @@
 #      and sha256, every URL of it giving that file as the players' updater
 #      fetches it (redirects followed, not a web page, the size and sha256:
 #      downloaded whole once, then checked by its first bytes; the cache is
-#      ~/.cache/skhid-release/patch-urls.checked), none above the release's
+#      ~/.cache/skhid-release/patch-urls.checked; 8 rows at a time, beside
+#      the patches server's read of the files), none above the release's
 #      revision, and patch_12 (the menus) in it from revision 12 on (or the
 #      --resources file); with
 #      --resources, the file is resources.db.patch_<the release's revision>
@@ -56,11 +58,13 @@
 #      with these same bytes: taken as it is, and kept at a stop);
 #      live: the site's pages made from the game data (the Maps tab, the
 #      calculator, the skills): built from other patches than the list (and the
-#      --resources file) on main, they are rebuilt from those, last in the
-#      preflight and only when nothing else failed (release/build-site,
-#      about 2 min, in a worktree of the commit; a failure stops the run),
-#      and the server's source carries them (the server code is then built;
-#      --server-code no is refused, the dry run too);
+#      --resources file) on main, they are rebuilt from those in the
+#      background from the start of the preflight, beside everything else
+#      (release/build-site, 9 to 13 min, in a worktree of the commit; log
+#      site.log; watched between the steps as the self-test below: a failure
+#      stops the run when it is seen, before maintenance), and the server's
+#      source carries them (the server code is then built, its image once
+#      they are; --server-code no is refused, the dry run too);
 #      the bots' data files (release/bot-data.tsv, the benched maps and the
 #      routes table; $SKHID_BOT_DATA, a private folder laid out as the data
 #      volume): each present there with the sha256 and size the list gives
@@ -68,10 +72,9 @@
 #      each compared with the data volume's own (a read): those it lacks or
 #      has otherwise are put in at the swap (step 2 stages them, step 5
 #      puts them in place with srp26 stopped, the old ones kept in the
-#      folder for the rollback); and a warning about the maps' built grids
-#      and trees (mapdata/built, keyed by SIGHT_ALGO and GRID_ALGO): srp has
-#      no build command, a match builds a map it needs, on the host's one
-#      core (--no-bot-data leaves all of it out, said loudly);
+#      folder for the rollback); srp-build-maps built, for the built maps'
+#      check of step 2 (--no-bot-data leaves the files out, said loudly,
+#      and checks the volume's built files instead, below);
 #      which server code differs between main and the target's tree;
 #      whether main changes what a match computes: a `next` row of
 #      srp-026g/crates/session/src/v026g/simulation_changes.tsv, which a PR
@@ -90,11 +93,25 @@
 #      too, waiting for its result at the end of step 2): watched between
 #      the steps from then on, a failed check stops the run when it comes
 #      (the dry run: a problem);
-#   2. takes the release lock, then, nothing players see:
-#      release/upload-patch (with --resources: publishes it and adds its row
-#      to the list; no server offers it before the swap),
+#   2. takes the release lock, then, nothing players see, the independent
+#      parts at the same time (each background part's output in a log of its
+#      own in the work folder, its result one line here when it ends):
+#      release/upload-patch (with --resources: publishes it on the patches
+#      server and Dropbox at once and adds its row to the list; no server
+#      offers it before the swap), then, in the background,
 #      release/build-server-db (of the list; the URLs the preflight checked
-#      are not asked again: --urls-checked), release/build-zip (--ref: the
+#      are not asked again: --urls-checked), beside build-zip and
+#      build-torrent below, joined before the checks; the maps' built grids, sight
+#      trees and tactics (mapdata/built, keyed by this checkout's rules and the
+#      map file; that server data's fastest bot is checked against the grids'
+#      fixed level, a WARNING outside its band, and is in no key): each offered
+#      map's three files, as srp-build-maps --files names them (SRP_GAME_DATA
+#      for that check), must be in the list (release/build-bot-maps builds
+#      and lists them), or the release stops here, before maintenance, as the
+#      server builds nothing at load: a map without them is not offered, and
+#      Player vs Bots is off on it until its files are put in (with
+#      --no-bot-data: the volume's files by those keys, and the release stops
+#      on a map without them unless --pvb-off-ok); release/build-zip (--ref: the
 #      commit checked in step 1; --revision: the release's; --patches: the
 #      list, with the new patch, whose every patch the exe requires at its
 #      start: patch 49), then release/build-torrent over that ZIP's files
@@ -103,25 +120,27 @@
 #      srp-026g/docs/notes/torrent-downloads.md); checks the two
 #      files as release/deploy does (live:
 #      and makes the item tables of the server data, srp-item-tables, so a
-#      tool failing on it stops here, before the go); makes the release
+#      tool failing on it stops here, before maintenance); makes the release
 #      folder $TARGET_DIR/release-rev<rev>-<UTC YYYYMMDD-HHMM>[-<label>] and
 #      stages both in it (sha256 checked there, chmod 644), with
-#      changed.txt; with server code to build: builds its image HERE from
-#      main's source (with the rebuilt pages; rootless podman, lib.sh's
-#      build_image: the host's one core keeps the running matches), uploads
-#      the source and the image (sha256 checked there), tags the running
-#      image (by its ID) srp-026g:before-rev<rev>-<stamp> and docker loads
-#      the new one, which srp-026g:latest then names; last, the self-test's
-#      result, waited for if it still runs (a failed check stops the
-#      release; the exe's arena, `.srpx`, must be the one it linked). A
-#      failure here stops
-#      before the go: the staged files removed, the image tag put back,
-#      nothing planned (a stop also kills the self-test still running);
-#   3. waits for the go: the owner's word that players may feel the release
-#      from now on (y at its prompt, n stops; or touch the go file it names
-#      under ~/.cache/skhid-release/; --yes does not give it;
-#      SKHID_RELEASE_GO=1 gives it beforehand). Nothing is planned before it;
-#   4. at once after the go, plans the maintenance on the admin page, POSTed
+#      changed.txt, and the bots' data, the uploads at the same time; with
+#      server code to build: its image built HERE from main's source (with
+#      the rebuilt pages; rootless podman, lib.sh's build_image: the host's
+#      one core keeps the running matches), in the background from the lock
+#      on, once that source is complete (the pages taken), beside the
+#      upload and the builds above; then the source and the image uploaded
+#      beside the rest (sha256 checked there), the running image tagged (by
+#      its ID) srp-026g:before-rev<rev>-<stamp> and the new one docker
+#      loaded, which srp-026g:latest then names; last, the site's pages and
+#      the self-test's result, waited for if they still run (a failed check
+#      stops the release; the exe's arena, `.srpx`, must be the one it
+#      linked). A failure here (a background part's too, seen at the next
+#      check between the steps) stops before maintenance: every background
+#      part still running killed, and none of its processes left, before
+#      the staged files are removed, the image tag put back, nothing
+#      planned;
+#   3. records the staged changes and proceeds automatically;
+#   4. after staging, plans the maintenance on the admin page, POSTed
 #      from the jump host (its address is in the SRP_ADMIN_IPS of the
 #      target; the token and the page's path go to curl on stdin), and sees
 #      the countdown on $SKHID_SITE/launcher/places/en. Its minutes:
@@ -141,14 +160,12 @@
 #      down and $SKHID_SITE/api/stats says "matches":0 (waiting up to
 #      --match-wait more); sooner, once "matches":0 has held 30 s while
 #      Play is locked (polled every quarter of a minute while it waits for
-#      the planned time): shows what changes, y/N (or touch the swap file
-#      it names beside the go file; no answer in
-#      $SKHID_SWAP_ANSWER_MINUTES, default 10: no), then the swap of
+#      the planned time): automatically performs the swap of
 #      release/deploy. With --no-maintenance: once "matches":0 (waiting up
-#      to --match-wait from the go), y/N, and "matches":0 once
+#      to --match-wait from the end of staging), and "matches":0 once
 #      more right before the stop (else it waits again, within the same
-#      limit). With --now: right after the go, no notice, no wait for
-#      "matches":0, y/N; right before the stop it says how many matches run,
+#      limit). With --now: after staging, no notice, no wait for
+#      "matches":0; right before the stop it says how many matches run,
 #      which the stop ends without results (the log keeps the number). With
 #      --end-bot-and-private-matches: "normal_matches":0 for "matches":0
 #      everywhere above, and right before the stop it says how many matches
@@ -191,11 +208,11 @@
 #   8. live only, after the record: release/publish-dht puts the torrent's
 #      signed item on the public DHT (for updaters that cannot reach the
 #      site; a failure is a warning: every updater that shares puts it again).
-# Stopped before the swap (a failure, a no, Ctrl-C) at any point after the
+# Stopped before the swap (a failure or Ctrl-C) at any point after the
 # lock: the maintenance cancelled when it was planned, the staged files
 # removed (the folder stays, state stopped), the image tag put back; the
 # server is as it was (a published patch stays, with its row in the list:
-# none is ever deleted; before the go no server offered it: its row goes,
+# none is ever deleted; during staging no server offered it: its row goes,
 # the file stays on the patches server, unlisted, which no player is
 # offered: a run with the same --resources takes it as it is, one with
 # other bytes replaces it, never listed and never offered).
@@ -224,14 +241,14 @@
 #   --server-code auto  (default) build when main's srp-026g differs from the
 #                       target's tree; yes: build anyway; no: never
 #   --minutes <n>       a countdown of <n> minutes, 1-10080, instead of the
-#                       one from the matches; planned right after the go too
-#   --no-maintenance    no countdown, the admin page never asked: after the
-#                       go, swapped as soon as $SKHID_SITE/api/stats says
+#                       one from the matches; planned after staging too
+#   --no-maintenance    no countdown, the admin page never asked: once
+#                       staged, swapped as soon as $SKHID_SITE/api/stats says
 #                       "matches":0
-#   --now               no maintenance, no notice, no wait: after the go,
+#   --now               no maintenance, no notice, no wait: after staging,
 #                       swapped at once, even with matches
 #                       running (they end without results; the log says how
-#                       many); still the go, the y/N and the rollback.
+#                       many); automatic rollback still applies.
 #                       --no-maintenance with it is the same; not with
 #                       --minutes
 #   --end-bot-and-private-matches
@@ -248,7 +265,7 @@
 #   --match-wait <min>  how long to wait for "matches":0, then stop (nothing
 #                       swapped): after the planned time (default
 #                       $SKHID_MATCH_WAIT_MINUTES, else 15); with
-#                       --no-maintenance, after the go (default 120);
+#                       --no-maintenance, after staging (default 120);
 #                       ignored with --now
 #   --label <word>      ends the release folder's name
 #   --ref <branch>      with --test only: release that pushed branch instead
@@ -258,7 +275,18 @@
 #                       volume; for a release that must go without them (the
 #                       plan says so). Without it a release stops when
 #                       $SKHID_BOT_DATA is not set, or lacks a listed file, or
-#                       has one of another sha256
+#                       has one of another sha256. Player vs Bots needs each
+#                       offered map's built files by this release's keys
+#                       (its grid, sight and tactics rules and the map
+#                       file), and the server builds none at load: step
+#                       2 checks the volume's by those keys (the .mapdata
+#                       from $SKHID_BOT_DATA, compared with the volume's) and
+#                       stops, before maintenance, naming each map Player vs
+#                       Bots would be off on, or when it cannot check
+#   --pvb-off-ok        with --no-bot-data: releases even so; the maps it
+#                       names have no Player vs Bots from the swap until their
+#                       files are built (release/build-bot-maps) and put in
+#                       (host-bot-data.sh); said in the summary and changed.txt
 #   --worlds <folder>   deprecated, ignored with a warning: the release runs
 #                       no world check any more (above)
 #   --no-selftest       skips the exe patches' self-test (steps 1-2): for a
@@ -268,8 +296,6 @@
 #   --dry-run           runs the read-only checks of step 1 (the self-test
 #                       too, in a worktree removed after it), prints every
 #                       other command; plans no maintenance, writes nothing
-#   --yes --i-know      answer the y/N before the swap yes (both flags or
-#                       neither); never the go
 #
 # Settings: release.env (.claude/skills/skhid-release/release.env.example).
 . "$(dirname "$0")/lib.sh"
@@ -287,8 +313,8 @@ STOCK_SHA=${SKHID_TEST_STOCK_SHA256:-$STOCK_DB_SHA256}
 # The original 0.26g launcher, which the players' one is built from.
 LAUNCHER_SHA=${SKHID_TEST_LAUNCHER_SHA256:-$(sed -n 's/^EXE_SHA256 = "\([0-9a-f]*\)"$/\1/p' "$ROOT/srp-026g/client-patches/launcher/patch_launcher_026g.py")}
 
-ref=main resources='' revision_arg='' test_server=0 server_code=auto minutes='' label='' yes=0 i_know=0
-no_maint=0 match_wait='' now=0 normal_only=0 no_bot_data=0 no_selftest=0 worlds_ignored=''
+ref=main resources='' revision_arg='' test_server=0 server_code=auto minutes='' label=''
+no_maint=0 match_wait='' now=0 normal_only=0 no_bot_data=0 pvb_off_ok=0 no_selftest=0 worlds_ignored=''
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
@@ -301,6 +327,7 @@ while (($#)); do
     --now) now=1; shift ;;
     --end-bot-and-private-matches) normal_only=1; shift ;;
     --no-bot-data) no_bot_data=1; shift ;;
+    --pvb-off-ok) pvb_off_ok=1; shift ;;
     --no-selftest) no_selftest=1; shift ;;
     # Deprecated (2026-11-27): taken, and said in the preflight, not used.
     --worlds) (($# >= 2)) || usage 1; worlds_ignored=$2; shift 2 ;;
@@ -308,13 +335,11 @@ while (($#)); do
     --label) (($# >= 2)) || usage 1; label=$2; shift 2 ;;
     --ref) (($# >= 2)) || usage 1; ref=$2; shift 2 ;;
     --dry-run) DRY_RUN=1; shift ;;
-    --yes) yes=1; shift ;;
-    --i-know) i_know=1; shift ;;
     *) die "unknown argument $1 (--help)" ;;
     esac
 done
-((yes == i_know)) || die "--yes goes with --i-know (both or neither): without a terminal to ask, this restarts the live server"
 [[ $server_code =~ ^(auto|yes|no)$ ]] || die "--server-code is auto, yes or no"
+((!pvb_off_ok || no_bot_data)) || die "--pvb-off-ok goes with --no-bot-data only (without it the release puts the listed bot data in and checks every offered map's files)"
 # Absolute, for the steps that run elsewhere (build-site in a worktree).
 if [[ -n $resources && -e $resources ]]; then resources=$(realpath -s -- "$resources"); fi
 [[ -z $revision_arg ]] || is_revision "$revision_arg" || die "--revision $revision_arg: a revision is a whole number from 1 to 255"
@@ -374,8 +399,6 @@ else
     match_wait=${SKHID_MATCH_WAIT_MINUTES:-15}
     [[ $match_wait =~ ^[0-9]{1,5}$ ]] || die "SKHID_MATCH_WAIT_MINUTES: a whole number"
 fi
-answer_wait=${SKHID_SWAP_ANSWER_MINUTES:-10}
-[[ $answer_wait =~ ^[1-9][0-9]*$ ]] || die "SKHID_SWAP_ANSWER_MINUTES: a whole number from 1"
 # What the image is built of at <commit> (the sources of its Dockerfile's
 # COPY lines, but --from=), the Dockerfile and the compose file: one path of
 # srp-026g a line, those it has.
@@ -400,24 +423,28 @@ log_to "$work/release.log"
 say "working in $work"
 
 # Where the run is: preflight (up to the lock), planned (the lock taken:
-# staging, the go, the countdown; nothing moved: a stop puts things back), swapping (a stop rolls
+# staging, the countdown; nothing moved: a stop puts things back), swapping (a stop rolls
 # back), finished. maint_planned: the maintenance was asked for (a stop
 # cancels it). ENDED: with $ENDING, the matches the stop ended, and
 # ENDED_KINDS of which kinds (--end-bot-and-private-matches).
-phase=preflight start=0 end=0 image_tagged=0 maint_planned=0 go_given=0 ENDED='' ENDED_KINDS=''
+phase=preflight start=0 end=0 image_tagged=0 maint_planned=0 past_staging=0 ENDED='' ENDED_KINDS=''
+# What the preflight finds, read by the background parts from then on.
+build_code=0 site_stale=0
+run_start=$(date +%s)
 
 clock() { date -u -d "@$1" +%H:%M:%S; }
 span() { local s=$1; printf '%d:%02d' $((s / 60)) $((s % 60)); }
-# The clock: to (or past) the planned time; with --no-maintenance the time
-# since the go.
+# The clock: before maintenance, the time since the run started (each step's
+# length in the log); then to (or past) the planned time; with
+# --no-maintenance the time since staging.
 progress() {
     local s
     if ((end == 0 && start != 0)); then
-        say "== [$(clock "$(date +%s)") UTC, $(span $(($(date +%s) - start))) since the go] $*"
+        say "== [$(clock "$(date +%s)") UTC, $(span $(($(date +%s) - start))) since staging] $*"
         return
     fi
     if ((end == 0)); then
-        say "== $*"
+        say "== [$(clock "$(date +%s)") UTC, $(span $(($(date +%s) - run_start))) since the start] $*"
         return
     fi
     s=$((end - $(date +%s)))
@@ -438,15 +465,83 @@ nap() {
     NAP_PID=''
 }
 pause() { nap "$(awk -v m="$MINUTE" -v f="$1" 'BEGIN { print m * f }')"; }
+# The run's background parts: the exe patches' self-test and the site's
+# pages from the preflight on, the server's image and the uploads to the host
+# in step 2. Each runs in a process group of its own (set -m: a stop kills
+# all of it, on_exit's jobs_stop, before anything is put back; a Ctrl-C
+# reaches only this script), its output into $work/<name>.log, its exit
+# status into $work/<name>.status when it ends. JOBS: the running ones, by
+# name (the PID of its group's leader); JOB_WHAT: what each is; JOB_START:
+# when it began. jobs_poll, between the steps: each that ended is taken, its
+# result one line here; job_wait <name>: its result, waited for. A failure
+# stops the run when it is taken, as any failure (a dry run: a problem, said,
+# and it goes on). A part with a function <name>_taken <status> is taken by
+# it (its own line, what it leaves for the steps after).
+declare -A JOBS=() JOB_WHAT=() JOB_START=()
+job_start() { # <name> <what> <command...>
+    local name=$1 what=$2
+    shift 2
+    rm -f "$work/$name.status"
+    set -m
+    {
+        set +e
+        (set -e; "$@")
+        echo "$?" >"$work/$name.status"
+    } </dev/null >"$work/$name.log" 2>&1 &
+    JOBS[$name]=$!
+    set +m
+    JOB_WHAT[$name]=$what JOB_START[$name]=$(date +%s)
+}
+job_span() { span $(($(date +%s) - JOB_START[$1])); }
+job_take() { # <name>
+    local name=$1 status
+    wait "${JOBS[$name]}" 2>/dev/null || true
+    unset 'JOBS[$name]'
+    status=$(cat "$work/$name.status" 2>/dev/null || echo none)
+    if declare -F "${name}_taken" >/dev/null; then
+        "${name}_taken" "$status"
+    elif [[ $status == 0 ]]; then
+        say "  ok       ${JOB_WHAT[$name]} ($(job_span "$name")): $(tail -n 1 "$work/$name.log")"
+    else
+        job_failed "${JOB_WHAT[$name]} failed: $(job_tail "$name")(log: $work/$name.log)"
+    fi
+}
+job_tail() { tail -n 3 "$work/$1.log" | tr '\n' ' '; }
+# A part's failure: a stop (a dry run: a problem).
+job_failed() { # <what went wrong>
+    if ((DRY_RUN)); then problem "$1"; else die "$1"; fi
+}
+jobs_poll() {
+    local name
+    for name in "${!JOBS[@]}"; do
+        if [[ -e $work/$name.status ]]; then job_take "$name"; fi
+    done
+    image_start
+}
+job_wait() { # <name>
+    [[ -n ${JOBS[$1]:-} ]] || return 0
+    [[ -e $work/$1.status ]] || progress "2. waiting for ${JOB_WHAT[$1]} (log: $work/$1.log)"
+    job_take "$1"
+}
+# A stop: every part still running killed, and waited for until nothing of
+# its group is left (a child that outlives its leader: 10 s, then KILL), so
+# none writes on after it.
+jobs_stop() {
+    local pid i
+    for pid in "${JOBS[@]}"; do kill -- "-$pid" 2>/dev/null; done
+    for pid in "${JOBS[@]}"; do
+        wait "$pid" 2>/dev/null
+        for ((i = 0; i < 50; i++)); do kill -0 -- "-$pid" 2>/dev/null || break; sleep 0.2; done
+        kill -KILL -- "-$pid" 2>/dev/null
+    done
+    JOBS=()
+}
+
 # The exe patches' self-test of the commit to build (selftest_026g.py, its
-# Linux part), in the background from the moment the preflight knows that
-# commit, in a worktree of it of its own ($work/selftest-src). SELFTEST:
-# none (not started: --no-selftest, or no commit), running (SELFTEST_PID,
-# the leader of its process group: a stop kills all of it, on_exit),
-# passed, failed. selftest_poll, between the steps: a result that came is
-# taken, and a failure stops the run at once, as any failure (a dry run: a
-# problem, said, and it goes on); selftest_wait: the result, waited for.
-SELFTEST=none SELFTEST_PID=''
+# Linux part), from the moment the preflight knows that commit, in a
+# worktree of it of its own ($work/selftest-src). SELFTEST: none (not
+# started: --no-selftest, or no commit), running, passed, failed.
+SELFTEST=none
 selftest_start() { # <commit>
     local exe=$SKHID_GAME/binaries/x86/survarium.exe
     [[ -f $exe ]] || exe=$SKHID_GAME/game/binaries/x86/survarium.exe
@@ -454,55 +549,102 @@ selftest_start() { # <commit>
         problem "SKHID_GAME: no binaries/x86/survarium.exe in $SKHID_GAME or its game folder (the exe patches' self-test runs on the original)"
         return
     fi
-    # Its own process group (set -m), so a stop kills all of it (on_exit),
-    # and a Ctrl-C reaches only this script. The worktree made there too (a
-    # checkout of the whole tree: seconds the preflight does not wait for).
-    # Its status into a file when it ends (`worktree`: none could be made):
-    # what selftest_poll looks for.
-    set -m
-    {
-        if ! git -C "$REPO" worktree add --quiet --detach "$work/selftest-src" "$1" >"$work/selftest.log" 2>&1; then
-            echo worktree >"$work/selftest.status"
-            exit 0
-        fi
-        status=0
-        run_selftest "$work/selftest-src" "$exe" "$work/selftest.log" "$work/selftest" || status=$?
-        echo "$status" >"$work/selftest.status"
-    } </dev/null &
-    SELFTEST_PID=$! SELFTEST=running
-    set +m
+    job_start selftest "the exe patches' self-test" selftest_run "$1" "$exe"
+    SELFTEST=running
     say "  ...      the exe patches' self-test of ${1:0:7} started in the background (selftest_026g.py, about 5 min; log: $work/selftest.log): watched between the steps, a failure stops the run"
 }
-# Its result (waited for, when it still runs): passed, or a stop (a dry
-# run: a problem).
-selftest_take() {
-    local status why
-    wait "$SELFTEST_PID" 2>/dev/null || true
-    SELFTEST_PID=''
-    status=$(cat "$work/selftest.status" 2>/dev/null || echo none)
+selftest_run() { # <commit> <exe>
+    git -C "$REPO" worktree add --quiet --detach "$work/selftest-src" "$1" || { echo "no worktree of the commit to run it in"; return 1; }
+    run_selftest "$work/selftest-src" "$2" - "$work/selftest"
+}
+selftest_taken() { # <status>
     git -C "$REPO" worktree remove --force "$work/selftest-src" 2>/dev/null || true
     rm -rf "$work/selftest"
-    if [[ $status == 0 ]]; then
+    if [[ $1 == 0 ]]; then
         SELFTEST=passed
-        say "  ok       the exe patches' self-test: $(tail -n 1 "$work/selftest.log")"
+        say "  ok       the exe patches' self-test ($(job_span selftest)): $(tail -n 1 "$work/selftest.log")"
         return
     fi
     SELFTEST=failed
-    if [[ $status == worktree ]]; then
-        why="the exe patches' self-test: no worktree of the commit to run it in: $(tr '\n' ' ' <"$work/selftest.log")"
+    if grep -qE '^  FAIL' "$work/selftest.log"; then
+        job_failed "the exe patches' self-test failed: $(grep -cE '^  FAIL' "$work/selftest.log") check(s), the first: $(grep -m 1 -E '^  FAIL' "$work/selftest.log" | sed 's/^  FAIL  *//') (log: $work/selftest.log)"
     else
-        why="the exe patches' self-test failed: $(grep -cE '^  FAIL' "$work/selftest.log" || true) check(s), the first: $(grep -m 1 -E '^  FAIL' "$work/selftest.log" | sed 's/^  FAIL  *//' || true) (log: $work/selftest.log)"
+        job_failed "the exe patches' self-test did not run: $(job_tail selftest)(log: $work/selftest.log)"
     fi
-    if ((DRY_RUN)); then problem "$why"; else die "$why"; fi
 }
-selftest_poll() {
-    if [[ $SELFTEST == running && -e $work/selftest.status ]]; then selftest_take; fi
+
+# The site's pages made from the game (the Maps tab, the calculator, the
+# skills, the wiki's weapons and icons), rebuilt from exactly the patches the
+# release offers, from the moment the preflight knows them (release/build-site,
+# 9 to 13 min; seconds from its cache), in a worktree of the commit
+# ($work/site). Taken: site_tree, the pages for the server's source and the
+# record; each built-from.tsv must name what /patches will offer (site_want).
+site_tree='' site_want=''
+site_start() {
+    local args=(--tree "$work/site")
+    if [[ -n $resources ]]; then args+=(--with "$resources"); fi
+    job_start site "the rebuild of the Maps tab and the calculator (release/build-site)" site_run "${args[@]}"
+    say "  ...      ${JOB_WHAT[site]} started in the background (9 to 13 min, seconds from its cache; log: $work/site.log): the server's image is built once it is done"
 }
-selftest_wait() {
-    if [[ $SELFTEST == running ]]; then
-        progress "2. waiting for the exe patches' self-test (log: $work/selftest.log)"
-        selftest_take
+site_run() { # <build-site's arguments>
+    git -C "$REPO" worktree add --quiet --detach "$work/site" "$main_commit" || { echo "no worktree of the commit to rebuild them in"; return 1; }
+    "$BUILD_SITE" "$@"
+}
+site_taken() { # <status>
+    local page what dir
+    if [[ $1 != 0 ]]; then
+        job_failed "the Maps tab and the calculator: the rebuild failed (release/build-site; its log: $work/site.log): $(job_tail site)"
+        return
     fi
+    for page in "the Maps tab:maps" "the calculator:damage" "the skills:skills"; do
+        IFS=: read -r what dir <<<"$page"
+        if [[ $(built_from "$work/site/srp-026g/servers/web-server/$dir/built-from.tsv") != "$site_want" ]]; then
+            job_failed "$what, rebuilt: its built-from.tsv does not name the patches this release offers (log: $work/site.log)"
+            return
+        fi
+    done
+    site_tree=$work/site
+    okay "the Maps tab and the calculator: rebuilt from the patches this release offers ($(job_span site)); the server's source carries them, the record commits them"
+}
+
+# The server's image, built here from main's source with the rebuilt pages
+# (lib.sh build_image, podman), once the lock is taken and that source is
+# complete: at the first jobs_poll after the site's pages were taken (at
+# once without a rebuild); src.tar, what goes to the host, made of the same
+# source first. IMAGE_STATE: none (no server code to build, or not yet),
+# building, built.
+IMAGE_STATE=none
+image_start() {
+    local page
+    [[ $phase == planned && $IMAGE_STATE == none ]] && ((build_code && !DRY_RUN)) || return 0
+    if ((site_stale)); then [[ -n $site_tree ]] || return 0; fi
+    if [[ -n $site_tree ]]; then
+        for page in "${SITE_PAGES[@]}"; do
+            rm -rf "$work/src/${page#srp-026g/}"
+            cp -a "$site_tree/$page" "$work/src/${page#srp-026g/}"
+        done
+        tar -cf "$src_tar" -C "$work/src" "${build_paths[@]}"
+    fi
+    job_start image "the server's image of main's source (podman)" build_image "$work/src" "$image"
+    IMAGE_STATE=building
+    say "  ...      ${JOB_WHAT[image]}$([[ -n $site_tree ]] && printf ', with the rebuilt pages,') started in the background (log: $work/image.log)"
+}
+# The server data (release/build-server-db), beside the ZIP and its torrent
+# in step 2: its output in its log, its sha256 here.
+server_data_taken() { # <status>
+    if [[ $1 != 0 ]]; then
+        job_failed "build-server-db failed: $(job_tail server_data)(log: $work/server_data.log)"
+        return
+    fi
+    okay "the server data ($(job_span server_data)): $(grep -m 1 -F "$data: sha256" "$work/server_data.log" || echo "$data")"
+}
+image_taken() { # <status>
+    if [[ $1 != 0 ]]; then
+        job_failed "the server's image did not build: $(job_tail image)(log: $work/image.log)"
+        return
+    fi
+    IMAGE_STATE=built
+    okay "the server's image ($(job_span image)): $(size_of "$image") bytes, sha256 $(sha256_of "$image")"
 }
 
 # The admin page's path and token, from the target's .env, into ADMIN_PATH
@@ -659,70 +801,6 @@ maintenance_minutes() {
     fi
 }
 
-# After the staging (nothing players see): nothing players feel happens
-# without the go, the owner's word that players may feel the release from
-# now on; the maintenance is planned at once after it. y at this prompt (n
-# stops), or the go file (touch it from anywhere: another shell, the
-# release skill). Without a terminal (--yes) only the file.
-# SKHID_RELEASE_GO=1 gives it beforehand (release/test.sh). Ctrl-C stops:
-# nothing was planned; the staged files go, the lock is freed.
-GO_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release
-wait_for_go() {
-    local go="$GO_DIR/go-$REL" answer tty=0
-    if [[ ${SKHID_RELEASE_GO:-} == 1 ]]; then say "go: given beforehand (SKHID_RELEASE_GO=1)"; return; fi
-    mkdir -p "$GO_DIR" && rm -f "$go"
-    progress "3. waiting for the go (staged; players see nothing until it is given; then at once: $1)"
-    say "Go: answer y here, or run: touch $go"
-    if ((!yes)) && { exec 3</dev/tty; } 2>/dev/null; then tty=1; printf "Go? [y/n] " >&2; fi
-    while :; do
-        if [[ -e $go ]]; then rm -f "$go"; say "go: $go"; break; fi
-        if ((tty)); then
-            if read -r -t 2 answer <&3; then
-                case $answer in
-                y | yes) say "go: y"; break ;;
-                n | no) die "stopped: no go (nothing was done)" ;;
-                *) printf "Go? [y/n] " >&2 ;;
-                esac
-            fi
-        else
-            sleep 2 & wait $!
-        fi
-    done
-    if ((tty)); then exec 3<&-; fi
-}
-
-# The y/N before the swap: y or yes at the terminal (else on stdin, as
-# `yes |` gives; anything else is no), or the swap file, touched as the go
-# file is. The file is removed as the wait starts: an earlier one is no
-# answer. No answer in <seconds> is a no.
-swap_answer() {
-    local swap="$GO_DIR/swap-$REL" answer deadline input=1
-    deadline=$(($(date +%s) + $1))
-    mkdir -p "$GO_DIR" && rm -f "$swap"
-    say "Swap: answer y here, or run: touch $swap"
-    if ! { exec 3</dev/tty; } 2>/dev/null; then exec 3<&0; fi
-    printf "Go ahead? [y/N] " >&2
-    while (($(date +%s) < deadline)); do
-        if [[ -e $swap ]]; then rm -f "$swap"; printf '\n' >&2; say "swap: $swap"; exec 3<&-; return 0; fi
-        if ((input)); then
-            if read -r -t 2 answer <&3; then
-                exec 3<&-
-                if [[ $answer == y || $answer == yes ]]; then return 0; fi
-                return 1
-            elif (($? <= 128)); then
-                input=0 # stdin ended: the file only
-            fi
-        else
-            sleep 2 & wait $!
-        fi
-    done
-    exec 3<&-
-    return 1
-}
-
-# At once after the go (everything is staged before it): the maintenance
-# planned on the admin page, seen on the launcher page; the planned time
-# into end.
 plan_maintenance() {
     local answer said state seen='' _
     state=$(maintenance_state)
@@ -757,7 +835,7 @@ wait_no_match() {
 }
 # --no-maintenance: swap_prepare runs it right before it stops srp26, so the
 # stop follows a "$WAITED":0 as closely as it can (a match may have begun
-# during the y/N).
+# between the two checks).
 match_check_before_stop() {
     if ((DRY_RUN)); then
         say "[dry run] GET $TARGET_SITE/api/stats: \"$WAITED\":0 once more right before the stop (else wait for it, within the same limit)"
@@ -1063,7 +1141,7 @@ record_release() {
     git -C "$REPO" worktree remove --force "$wt" 2>/dev/null || true
 }
 
-# A stop before the go: the row upload-patch added goes from the list (no
+# A stop during staging: the row upload-patch added goes from the list (no
 # server offered the patch). The file stays on the patches server, unlisted
 # (no player is offered it): the next run with the same --resources takes it
 # as it is, without uploading it again; one with other bytes replaces it
@@ -1072,7 +1150,7 @@ REPLACE_UNOFFERED=0
 unlist_patch() {
     local name=$1
     if awk -F '\t' -v n="$name" '$1 != n' "$PATCH_LIST" >"$PATCH_LIST.new" && mv "$PATCH_LIST.new" "$PATCH_LIST"; then
-        say "$name: its row is out of $PATCH_LIST again (stopped before the go, never offered)"
+        say "$name: its row is out of $PATCH_LIST again (stopped during staging, never offered)"
     else
         say "$name: its row is NOT out of $PATCH_LIST: take it out by hand before the next run with --resources"
     fi
@@ -1091,12 +1169,11 @@ on_exit() {
     trap '' PIPE
     if [[ -n $LOG_PID ]] && ! kill -0 "$LOG_PID" 2>/dev/null; then exec 1>&8 2>&9; fi
     if [[ -n $NAP_PID ]]; then kill "$NAP_PID" 2>/dev/null; fi
-    # The self-test still running: its whole process group (nix, python
-    # and its workers), before its worktree goes.
-    if [[ -n $SELFTEST_PID ]]; then
-        kill -- "-$SELFTEST_PID" 2>/dev/null
-        wait "$SELFTEST_PID" 2>/dev/null
-    fi
+    # The background parts still running (the self-test, the site's pages,
+    # the image, the uploads to the host): each whole process group, before
+    # their worktrees go and before anything is put back (no upload writes
+    # on into the release folder once its staged files are removed).
+    jobs_stop
     case $phase in
     planned)
         say
@@ -1111,8 +1188,8 @@ on_exit() {
             fi
         fi
         if ((maint_planned)); then cancel_maintenance; fi
-        if [[ -n $resources && -n ${published:-} ]] && ((!go_given)); then
-            # Before the go no server offered it: its row goes; the file
+        if [[ -n $resources && -n ${published:-} ]] && ((!past_staging)); then
+            # During staging no server offered it: its row goes; the file
             # stays, unlisted (unlist_patch).
             unlist_patch "${resources##*/}"
         elif [[ -n $resources && -n ${published:-} ]]; then
@@ -1155,6 +1232,48 @@ ssh_check() { ssh -o BatchMode=yes -o ConnectTimeout=20 "$@" </dev/null >/dev/nu
 free_mb() { df -Pk "$1" | awk 'NR == 2 { print int($4 / 1024) }'; }
 
 progress "1. preflight (nothing players see)"
+# The commit to build, first: its self-test and the site's pages run in the
+# background from here on, beside every check below.
+main_rev='' main_commit='' live_rev=unknown rev='' SERVED_ZIPS=''
+if git -C "$REPO" fetch --quiet origin "$ref:refs/remotes/origin/$ref" 2>"$work/fetch.log"; then
+    main_commit=$(git -C "$REPO" rev-parse "origin/$ref")
+    ((no_selftest)) || selftest_start "$main_commit"
+else
+    problem "git fetch origin $ref failed ($(tr '\n' ' ' <"$work/fetch.log"))"
+fi
+# The site's pages built from the game (the Maps tab, the calculator, the
+# skills, and the wiki's weapons and icons the calculator's build makes): each
+# from exactly the patches the release offers (with --resources, that one
+# too), so neither shows stale data. Built from others on main (a release
+# with new content always is): rebuilt in the background from here on
+# (release/build-site, in a worktree of the commit: site_start), nothing
+# players see; the server's source carries them (so the server code is
+# built; its image waits for them) and the record commits them. A ref
+# without them has nothing to build.
+SITE_PAGES=(srp-026g/servers/web-server/maps srp-026g/servers/web-server/damage srp-026g/servers/web-server/skills
+    srp-026g/servers/web-server/wiki)
+if ((!test_server)) && [[ -n $main_commit ]]; then
+    site_with=''
+    if [[ -n $resources && -f $resources ]]; then site_with=$resources; fi
+    site_want=$(site_wants "$site_with")
+    for page in "the Maps tab:maps" "the calculator:damage" "the skills:skills"; do
+        IFS=: read -r what dir <<<"$page"
+        built=srp-026g/servers/web-server/$dir/built-from.tsv
+        if ! git -C "$REPO" cat-file -e "$main_commit:$built" 2>/dev/null; then
+            say "  note     no $built on $ref: nothing to build"
+        elif [[ $(built_from <(git -C "$REPO" show "$main_commit:$built")) == "$site_want" ]]; then
+            okay "$what: built from the patches this release offers"
+        else
+            say "  note     $what ($built on $ref) was built from other patches than this release offers: the release rebuilds it"
+            site_stale=1
+        fi
+    done
+    if ((site_stale)) && [[ $server_code == no ]]; then
+        problem "the Maps tab and the calculator are rebuilt by this release, and --server-code no builds no server code: the site would go on showing the old ones (leave --server-code out)"
+    elif ((site_stale)); then
+        site_start
+    fi
+fi
 jump_ok=0 target_ok=0 patches_ok=0
 if ssh_check "$SKHID_JUMP" true; then jump_ok=1; okay "ssh to the jump host ($SKHID_JUMP)"; else problem "ssh to the jump host ($SKHID_JUMP) fails (ssh -o BatchMode=yes $SKHID_JUMP true)"; fi
 if [[ -n $TARGET_VIA && $TARGET_VIA != "$SKHID_JUMP" ]]; then
@@ -1208,11 +1327,7 @@ if bin=$(game_data_bin 2>"$work/game-data-build.log"); then okay "srp-game-data:
 # The revision of this release: the target exe's + 1 (or --revision), built
 # so (build-zip --revision); main's REVISION is the last release's, which
 # the record of this one sets (live only).
-main_rev='' main_commit='' live_rev=unknown rev='' SERVED_ZIPS=''
-if git -C "$REPO" fetch --quiet origin "$ref:refs/remotes/origin/$ref" 2>"$work/fetch.log"; then
-    main_commit=$(git -C "$REPO" rev-parse "origin/$ref")
-    # The exe patches' self-test of it from now on, beside the rest.
-    ((no_selftest)) || selftest_start "$main_commit"
+if [[ -n $main_commit ]]; then
     main_rev=$(revision_at "$REPO" "$main_commit")
     # The commit's public key is the one its updater is built with: the
     # signing key must be its pair, or every player refuses the torrent.
@@ -1240,8 +1355,6 @@ if git -C "$REPO" fetch --quiet origin "$ref:refs/remotes/origin/$ref" 2>"$work/
             problem "$BOOTSTRAP_SCRIPT of the commit to build is not what its pins and release/bootstrap.ps1 make: release/build-bootstrap (or add-mirror) again, and commit it"
         fi
     fi
-else
-    problem "git fetch origin $ref failed ($(tr '\n' ' ' <"$work/fetch.log"))"
 fi
 if (fetch_site_zip "$TARGET_SITE" "$work/live.zip") 2>"$work/live-zip.log"; then
     live_rev=$(zip_revision "$work/live.zip" "$work/live.exe")
@@ -1295,50 +1408,89 @@ if ((!test_server)) && [[ -n $rev && -n $main_commit ]]; then
 fi
 
 # The offered patches: the list, each on the patches server and at every
-# URL of its row. Each URL that gives its file is written down
-# (URLS_CHECKED_LOG, lib.sh check_file_urls): step 2's build-server-db
-# does not ask those again (--urls-checked), only the new patch's.
-selftest_poll
+# URL of its row; and the game's archive, at each URL of its row by its
+# first bytes (the 2.9 GB are downloaded whole by release/add-mirror only).
+# Each URL that gives its file is written down (URLS_CHECKED_LOG, lib.sh
+# check_file_urls): step 2's build-server-db does not ask those again
+# (--urls-checked), only the new patch's. All at once (urls_at_once).
+jobs_poll
 URLS_CHECKED=$work/urls-checked URLS_CHECKED_LOG=$work/urls-checked
 : >"$URLS_CHECKED_LOG"
+# Every row's URLs (check_file_urls), 8 rows at a time, and beside them the
+# sizes and sha256 of the listed files on the patches server (every file read
+# there: a minute or more), instead of one after the other: in $work/urls/,
+# the server's answer in `there`, each row's lines in <n>.out and its result
+# in <n>.res (`<status> <URLs giving it> <the problem>`), the game's archive's
+# as row `game`. In a subshell, so that its `wait -n` waits for its own.
+urls_at_once() {
+    rm -rf "$work/urls"
+    mkdir -p "$work/urls"
+    (
+        names=$(cut -d' ' -f1 <<<"$LIST" | tr '\n' ' ')
+        if [[ -n $names ]]; then
+            { on_patches "cd $(q "$PATCHES_DIR") && for f in $names; do if test -f \"\$f\"; then echo \"\$f \$(stat -c %s \"\$f\") \$(sha256sum < \"\$f\" | cut -d' ' -f1)\"; else echo \"\$f missing\"; fi; done" || echo "unreadable"; } >"$work/urls/there" &
+        fi
+        n=0 running=0
+        while read -r row name sha size urls; do
+            [[ -n $name ]] || continue
+            if [[ $row == game ]]; then how=quick needed=''; else n=$((n + 1)) row=$n how='' needed=$PATCHES_URL/$name; fi
+            {
+                if check_file_urls "$name" "$sha" "$size" "$urls" "$work" "$how" "$needed"; then
+                    echo "0 $URLS_GOOD" >"$work/urls/$row.res"
+                else
+                    echo "1 $URLS_GOOD $URL_PROBLEM" >"$work/urls/$row.res"
+                fi
+            } >"$work/urls/$row.out" 2>&1 &
+            running=$((running + 1))
+            if ((running >= 8)); then
+                wait -n || true
+                running=$((running - 1))
+            fi
+        done < <(awk 'NF { print "row " $0 }' <<<"$LIST"; if [[ -n $GAME_ROW ]]; then printf 'game %s\n' "$GAME_ROW"; fi)
+        wait
+    )
+}
 published=''
 listed=$(grep -c . <<<"$LIST" || true)
+if ((patches_ok)); then urls_at_once; fi
 if ((patches_ok && listed)); then
-    names=$(cut -d' ' -f1 <<<"$LIST" | tr '\n' ' ')
-    there=$(on_patches "cd $(q "$PATCHES_DIR") && for f in $names; do if test -f \"\$f\"; then echo \"\$f \$(stat -c %s \"\$f\") \$(sha256sum < \"\$f\" | cut -d' ' -f1)\"; else echo \"\$f missing\"; fi; done" || echo "unreadable")
-    bad=0
-    urls_checked=0
+    there=$(cat "$work/urls/there" 2>/dev/null || echo "unreadable")
+    bad=0 urls_checked=0 n=0
     while read -r name sha size urls; do
         [[ -n $name ]] || continue
+        n=$((n + 1))
         if ! grep -qx "$name $size $sha" <<<"$there"; then
             bad=1
             problem "$PATCH_LIST: $name ($size bytes, sha256 ${sha:0:12}…) is not so on $PATCHES_LABEL: $(grep "^$name " <<<"$there" || echo "$there")"
             continue
         fi
-        if check_file_urls "$name" "$sha" "$size" "$urls" "$work" '' "$PATCHES_URL/$name"; then
-            urls_checked=$((urls_checked + URLS_GOOD))
+        cat "$work/urls/$n.out"
+        read -r status good why <"$work/urls/$n.res" || status=1 good=0 why="not checked (no result; $work/urls/$n.out)"
+        if [[ $status == 0 ]]; then
+            urls_checked=$((urls_checked + good))
         else
             bad=1
-            problem "$PATCH_LIST: $name: $URL_PROBLEM"
+            problem "$PATCH_LIST: $name: $why"
         fi
     done <<<"$LIST"
     ((bad)) || okay "the offered-patch list: $listed patch(es), each on $PATCHES_LABEL with its sha256, and its $urls_checked URL(s) giving it"
 elif ((patches_ok)); then
     okay "the offered-patch list ($PATCH_LIST) is empty"
 fi
-# The game's archive: each URL of its row, by its first bytes (the 2.9 GB
-# are downloaded whole by release/add-mirror only); one that fails is a
-# warning, none that works a problem.
+# The game's archive: one URL that fails is a warning, none that works a
+# problem.
 if ((patches_ok)) && [[ -n $GAME_ROW ]]; then
-    read -r name sha size urls <<<"$GAME_ROW"
-    if check_file_urls "$name" "$sha" "$size" "$urls" "$work" quick; then
-        okay "the game's archive ($name): $URLS_GOOD URL(s) giving it, by its first bytes"
+    read -r name _ <<<"$GAME_ROW"
+    cat "$work/urls/game.out"
+    read -r status good why <"$work/urls/game.res" || status=1 good=0 why="not checked (no result; $work/urls/game.out)"
+    if [[ $status == 0 ]]; then
+        okay "the game's archive ($name): $good URL(s) giving it, by its first bytes"
     else
-        problem "$GAME_LIST: $name: $URL_PROBLEM"
+        problem "$GAME_LIST: $name: $why"
     fi
 fi
 URLS_CHECKED_LOG=''
-selftest_poll
+jobs_poll
 if [[ -n $rev ]] && ((LIST_TOP > rev)); then
     problem "$PATCH_LIST offers resources.db.patch_$LIST_TOP, above this release's revision $rev"
 fi
@@ -1394,38 +1546,6 @@ if [[ -n $rev ]] && ((rev >= MENUS_PATCH)) && [[ -z $(list_row "resources.db.pat
     ${resources##*/} != "resources.db.patch_$MENUS_PATCH" ]]; then
     problem "revision $rev needs resources.db.patch_$MENUS_PATCH (the menus) offered, and $PATCH_LIST has no row of it: release it (--resources) first"
 fi
-# The site's pages built from the game (the Maps tab, the calculator, the
-# skills, and the wiki's weapons and icons the calculator's build makes): each
-# from exactly the patches the release offers (with --resources, that one
-# too), so neither shows stale data. Built from others on main (a release
-# with new content always is): rebuilt below, at the end of the preflight
-# (release/build-site, in a worktree of the commit), nothing players see; the
-# server's source carries them (so the server code is built) and the record
-# commits them. A ref without them has nothing to build.
-SITE_PAGES=(srp-026g/servers/web-server/maps srp-026g/servers/web-server/damage srp-026g/servers/web-server/skills
-    srp-026g/servers/web-server/wiki)
-site_tree='' site_stale=0 want=''
-if ((!test_server)) && [[ -n $main_commit ]]; then
-    site_with=''
-    if [[ -n $resources && -f $resources ]]; then site_with=$resources; fi
-    want=$(site_wants "$site_with")
-    for page in "the Maps tab:maps" "the calculator:damage" "the skills:skills"; do
-        IFS=: read -r what dir <<<"$page"
-        built=srp-026g/servers/web-server/$dir/built-from.tsv
-        if ! git -C "$REPO" cat-file -e "$main_commit:$built" 2>/dev/null; then
-            say "  note     no $built on $ref: nothing to build"
-        elif [[ $(built_from <(git -C "$REPO" show "$main_commit:$built")) == "$want" ]]; then
-            okay "$what: built from the patches this release offers"
-        else
-            say "  note     $what ($built on $ref) was built from other patches than this release offers: the release rebuilds it"
-            site_stale=1
-        fi
-    done
-    if ((site_stale)) && [[ $server_code == no ]]; then
-        problem "the Maps tab and the calculator are rebuilt by this release, and --server-code no builds no server code: the site would go on showing the old ones (leave --server-code out)"
-    fi
-fi
-
 # The target: disk, leftovers, settings, the container, the admin page.
 if ((target_ok)); then
     have=$(on_target "df -Pk $D | awk 'NR == 2 { print int(\$4 / 1024) }'" || echo 0)
@@ -1511,9 +1631,21 @@ fi
 if [[ -n $worlds_ignored ]]; then
     say "  WARNING  --worlds $worlds_ignored: ignored, the release runs no world check any more (the owner, 2026-11-27); worlds are checked at the PR (tools/check world-check and world-drift; a local test match for a change of what games write)"
 fi
+pvb_maps=''
 if ((no_bot_data)); then
     say "  WARNING  --no-bot-data: the bots' data files (release/bot-data.tsv) are neither checked nor put in the volume: the bots run on what the volume holds now"
     bd_line="NOT TOUCHED (--no-bot-data): the bots run on what the volume holds now"
+    # Player vs Bots after the swap: the volume's built files by this
+    # release's keys (step 2, pvb_volume_check), from the offered maps'
+    # .mapdata in $SKHID_BOT_DATA. Without them it cannot be checked.
+    read_bot_data_list
+    if [[ -z $bd_dir ]]; then
+        pvb_maps="SKHID_BOT_DATA is not set in $RELEASE_ENV (the offered maps' .mapdata)"
+    elif [[ ! -d $bd_dir/mapdata ]]; then
+        pvb_maps="$bd_dir/mapdata is not a folder (the offered maps' .mapdata)"
+    elif ((!target_ok)) || [[ -z $RUN_VOLUME_DIR ]]; then
+        pvb_maps="the $TARGET volume is not known (the target's check above)"
+    fi
 else
     read_bot_data_list
     if ((${#BD_PATH[@]} == 0)); then
@@ -1526,6 +1658,11 @@ else
     elif bd_out=$(bot_data_check_folder "$bd_dir"); then
         bd_ok=1
         okay "the bots' data: ${#BD_PATH[@]} file(s) in $bd_dir, each with the sha256 and size of release/bot-data.tsv (what was benched)"
+        has_grass=0
+        for p in "${BD_PATH[@]}"; do [[ $p == mapdata/bot-grass.json ]] && has_grass=1; done
+        if ((!has_grass)); then
+            say "  note     release/bot-data.tsv does not list mapdata/bot-grass.json yet (add with release/bot-data add \$SKHID_BOT_DATA mapdata/bot-grass.json once benched)"
+        fi
     else
         while IFS= read -r line; do problem "the bots' data: $line"; done <<<"$bd_out"
     fi
@@ -1558,30 +1695,48 @@ else
         fi
     fi
 fi
-# The maps' built grids and trees (mapdata/built, srp's own cache, written
-# by whichever match first needs a map): their key has SIGHT_ALGO and
-# GRID_ALGO of crates/mapdata and the map file's content, so a changed
-# algorithm or a replaced map file makes the first match on that map build
-# it again, on the host's one core (0.3-0.8 s off the match thread on a PC;
-# seconds there). srp has no command that builds them (a match asks:
-# bots/maps.rs `Maps::get`), so this release cannot do it before the swap:
-# it says so, and what is likely to rebuild.
-built_note=''
-if ((target_ok)) && [[ -n $main_commit && -n ${RUN_VOLUME_DIR:-} ]]; then
-    algo_main=$(git -C "$REPO" show "$main_commit:srp-026g/crates/mapdata/src/lib.rs" 2>/dev/null | grep -E '^pub const (SIGHT|GRID)_ALGO' | tr -s ' ' || true)
-    algo_live=$(on_target "cd $D && grep -E '^pub const (SIGHT|GRID)_ALGO' crates/mapdata/src/lib.rs 2>/dev/null | tr -s ' '; true" || true)
-    built_n=$(on_target "ls $(q "$RUN_VOLUME_DIR")/mapdata/built 2>/dev/null | wc -l" || echo '?')
-    maps_new=$(for i in "${BD_TODO[@]}"; do [[ ${BD_PATH[i]} == *.mapdata ]] && printf '%s\n' "${BD_PATH[i]}"; done | grep -c . || true)
-    if [[ -z $algo_main || -z $algo_live ]]; then
-        built_note="the built maps (mapdata/built, $built_n file(s) now): the algorithm constants (SIGHT_ALGO, GRID_ALGO) could not be read on main or in the live tree: the first match on each map after the swap may build it (srp has no pre-build command)"
-    elif [[ $algo_main != "$algo_live" ]]; then
-        built_note="WARNING the built maps (mapdata/built, $built_n file(s) now): $(tr '\n' ' ' <<<"$algo_live")on the live tree, $(tr '\n' ' ' <<<"$algo_main")on main: the first match on each map after the swap builds its grid and tree again, on the host's one core (srp has no pre-build command, so none is done here): the first matches per map start late; watch CPU and RAM (the container is capped at 1600 MB)"
-    elif ((maps_new)); then
-        built_note="the built maps (mapdata/built, $built_n file(s) now): the algorithm constants are the live tree's, but $maps_new map file(s) change: those maps are built again by the first match on each (srp has no pre-build command)"
+# The maps' built grids, sight trees and tactics (mapdata/built, srp's own
+# cache, keyed by the grid, sight and tactics rules of this checkout and the
+# map file): every offered map of the bots' data list must have its three
+# files in the list (release/build-bot-maps builds and lists them), or the
+# release stops. The server builds nothing at load (A197, AtLoad::Refuse: a
+# build takes hours on the host's one core): a map without them is not
+# offered, and Player vs Bots is off on it until they are put in (revision
+# 84, 2026-12-04: released with --no-bot-data, a content patch had moved the
+# fastest bot and so every key: 0 of 16 maps offered). With --no-bot-data
+# the volume's own files are checked by those keys instead, and a map
+# without them stops the release unless --pvb-off-ok.
+# Since then the grids fly a fixed fastest bot (GRID_FASTEST_LEVEL) and no
+# key reads the server data. The keys are checked in step 2 all the same,
+# with the server data the release ships ($data, from release/build-server-db),
+# whose fastest bot srp-build-maps checks against that level's band (a
+# WARNING outside it, repeated there), before anything players feel: here
+# srp-build-maps is built.
+built_note='' BUILD_MAPS=''
+if ((no_bot_data)) && [[ -n $pvb_maps ]]; then
+    if ((pvb_off_ok)); then
+        built_note="PLAYER VS BOTS NOT CHECKED (--no-bot-data --pvb-off-ok): $pvb_maps; every offered map whose key this release moves (its grid, sight or tactics rules, the map file) is off from the swap until its files are built (release/build-bot-maps) and put in"
+        say "  WARNING  $built_note"
     else
-        built_note="the built maps (mapdata/built, $built_n file(s) now) keep their keys: the algorithm constants are the live tree's and no map file changes"
+        problem "--no-bot-data: Player vs Bots after the swap cannot be checked: $pvb_maps. The server builds no map at load: every offered map whose key this release moves (its grid, sight or tactics rules, the map file) would have no Player vs Bots from the swap. Set it, or add --pvb-off-ok to release with that"
     fi
-    case $built_note in WARNING*) say "  WARNING  ${built_note#WARNING }" ;; *) say "  note     $built_note" ;; esac
+elif ((no_bot_data)); then
+    if ! BUILD_MAPS=$(build_maps_bin 2>"$work/build-maps-build.log"); then
+        BUILD_MAPS=''
+        problem "the built maps: srp-build-maps did not build (--no-bot-data: the volume's files are checked with it): $(tail -n 3 "$work/build-maps-build.log" | tr '\n' ' ')"
+    else
+        built_note="the built maps: --no-bot-data: the $TARGET volume's checked in step 2 by this release's keys (a map without its files stops the release)"
+        if ((pvb_off_ok)); then built_note="the built maps: --no-bot-data --pvb-off-ok: the $TARGET volume's checked in step 2 by this release's keys (a map without its files: the release goes on, Player vs Bots off there)"; fi
+        okay "srp-build-maps built; $built_note"
+    fi
+elif ((bd_ok)); then
+    if ! BUILD_MAPS=$(build_maps_bin 2>"$work/build-maps-build.log"); then
+        BUILD_MAPS=''
+        problem "the built maps: srp-build-maps did not build: $(tail -n 3 "$work/build-maps-build.log" | tr '\n' ' ')"
+    else
+        built_note="the built maps: checked in step 2 against the server data it builds (every offered map's grid, sight tree and tactics in the list, by this checkout's keys)"
+        okay "srp-build-maps built; $built_note"
+    fi
 fi
 
 # The site.
@@ -1616,40 +1771,6 @@ if ((!test_server)) && ! ITEM_TABLES=$(item_tables_bin 2>"$work/item-tables.log"
     problem "the item tables' tool (srp-item-tables) did not build: $(tail -n 3 "$work/item-tables.log" | tr '\n' ' ')"
 fi
 
-# The site's pages rebuilt (about 2 min), last in the preflight so far, and
-# only when nothing of it failed (the self-test, when it ended, too): a
-# real run with a problem stops anyway.
-selftest_poll
-if ((site_stale)); then
-    build_site=("$BUILD_SITE" --tree "$work/site")
-    if [[ -n $resources ]]; then build_site+=(--with "$resources"); fi
-    if ((DRY_RUN)); then
-        say "  [dry run] would rebuild the Maps tab and the calculator (about 2 min; the patches from ~/.cache/skhid-release/patches/, else downloaded) in a worktree of ${main_commit:0:7}: ${build_site[*]}"
-    elif ((${#problems[@]})); then
-        say "  note     the Maps tab and the calculator: not rebuilt, as the preflight has ${#problems[@]} problem(s) already"
-    else
-        say "  ...      rebuilding the Maps tab and the calculator (release/build-site, about 2 min; its log: $work/build-site.log)"
-        site_start=$(date +%s)
-        if ! git -C "$REPO" worktree add --quiet --detach "$work/site" "$main_commit" 2>"$work/build-site.log"; then
-            problem "the Maps tab and the calculator: no worktree to rebuild them in: $(tr '\n' ' ' <"$work/build-site.log")"
-        elif ! "${build_site[@]}" </dev/null >"$work/build-site.log" 2>&1; then
-            problem "the Maps tab and the calculator: the rebuild failed (release/build-site; its log: $work/build-site.log): $(tail -n 3 "$work/build-site.log" | tr '\n' ' ')"
-        else
-            site_tree=$work/site
-            for page in "the Maps tab:maps" "the calculator:damage" "the skills:skills"; do
-                IFS=: read -r what dir <<<"$page"
-                if [[ $(built_from "$site_tree/srp-026g/servers/web-server/$dir/built-from.tsv") != "$want" ]]; then
-                    problem "$what, rebuilt: its built-from.tsv does not name the patches this release offers"
-                    site_tree=''
-                fi
-            done
-            if [[ -n $site_tree ]]; then
-                okay "the Maps tab and the calculator: rebuilt from the patches this release offers ($(span $(($(date +%s) - site_start)))); the server's source carries them, the record commits them"
-            fi
-        fi
-    fi
-fi
-
 # The server code: main's srp-026g build inputs against the live tree.
 build_code=0 code_report=''
 src_tar=$work/src.tar
@@ -1660,36 +1781,35 @@ if [[ -n $main_commit ]]; then
     elif git -C "$REPO" archive --format=tar -o "$src_tar" "$main_commit:srp-026g" "${build_paths[@]}" 2>"$work/archive.log"; then
         mkdir -p "$work/src"
         tar -xf "$src_tar" -C "$work/src"
-        # The pages rebuilt above in place of main's, in the source too.
-        if [[ -n $site_tree ]]; then
-            for page in "${SITE_PAGES[@]}"; do
-                rm -rf "$work/src/${page#srp-026g/}"
-                cp -a "$site_tree/$page" "$work/src/${page#srp-026g/}"
-            done
-            tar -cf "$src_tar" -C "$work/src" "${build_paths[@]}"
-        fi
+        # The site's pages, when they are rebuilt, go into this source in step
+        # 2 (image_start), before its image is built and src.tar goes up.
         inputs=$(printf '%q ' "${build_paths[@]}")
         list="find $inputs -type f ! -path '*/__pycache__/*' ! -path '*/target/*' -print0 2>/dev/null | LC_ALL=C sort -z | xargs -0 -r sha256sum"
         (cd "$work/src" && bash -c "$list") >"$work/src-main.sha256"
         if ((target_ok)); then
             on_target "cd $D && $list" >"$work/src-live.sha256" || true
-            code_report=$(awk 'NR == FNR { main[$2] = $1; next } { live[$2] = $1 }
-                END {
-                    for (p in main) if (!(p in live)) print "ADDED     " p; else if (main[p] != live[p]) print "CHANGED   " p
-                    for (p in live) if (!(p in main)) print "only live " p
-                }' "$work/src-main.sha256" "$work/src-live.sha256" | LC_ALL=C sort -k2)
-            # The dry run rebuilds nothing: the pages a real run rebuilds
-            # (and its source carries), as changed all the same.
-            if ((site_stale && DRY_RUN)); then
-                for page in "${SITE_PAGES[@]}"; do
-                    code_report+="${code_report:+$'\n'}CHANGED   ${page#srp-026g/}/ (a real run rebuilds it)"
-                done
-                code_report=$(LC_ALL=C sort -k2 <<<"$code_report")
-            fi
-            code_changes=$(grep -cE '^(ADDED|CHANGED)' <<<"$code_report" || true)
+            # The pages rebuilt (site_stale) are not main's: one line for them
+            # all, which always differ from the live ones (built-from.tsv
+            # names other patches).
+            pages=''
+            if ((site_stale)); then pages=$(printf '%s/ ' "${SITE_PAGES[@]#srp-026g/}"); fi
+            code_report=$({
+                awk -v pages="$pages" 'function page(p,  n, i, each) {
+                        n = split(pages, each, " ")
+                        for (i = 1; i <= n; i++) if (index(p, each[i]) == 1) return 1
+                        return 0
+                    }
+                    NR == FNR { if (!page($2)) main[$2] = $1; next } { if (!page($2)) live[$2] = $1 }
+                    END {
+                        for (p in main) if (!(p in live)) print "ADDED     " p; else if (main[p] != live[p]) print "CHANGED   " p
+                        for (p in live) if (!(p in main)) print "only live " p
+                    }' "$work/src-main.sha256" "$work/src-live.sha256"
+                if [[ -n $pages ]]; then printf 'REBUILT   %s(release/build-site, from what /patches will offer)\n' "$pages"; fi
+            } | LC_ALL=C sort -k2)
+            code_changes=$(grep -cE '^(ADDED|CHANGED|REBUILT)' <<<"$code_report" || true)
             if ((code_changes)); then
                 okay "server code: $code_changes file(s) of main differ from the live tree:"
-                grep -E '^(ADDED|CHANGED)' <<<"$code_report" | sed -n '1,30s/^/             /p'
+                grep -E '^(ADDED|CHANGED|REBUILT)' <<<"$code_report" | sed -n '1,30s/^/             /p'
                 ((code_changes <= 30)) || say "             ... ($code_changes in all)"
             else
                 okay "server code: the live tree is main's"
@@ -1747,7 +1867,7 @@ if [[ -n $main_commit ]]; then
     fi
 fi
 
-selftest_poll
+jobs_poll
 if ((${#problems[@]})); then
     say
     say "preflight: ${#problems[@]} problem(s), nothing was done:"
@@ -1757,6 +1877,10 @@ if ((${#problems[@]})); then
     say "dry run: a real run stops here; what it would do after:"
 fi
 release_folder "$rev" "$(date -u +%Y%m%d-%H%M)" "$label"
+# What step 2 makes here (the image from the lock on, in the background).
+data=$work/$DATA_NAME
+zip=$work/zip/$ZIP_NAME
+image=$work/image.tar.zst
 SWAP_SRC=$build_code SWAP_SRC_INPUTS=${inputs:-}
 new_row=''
 if [[ -n $resources && -f $resources ]]; then
@@ -1774,15 +1898,18 @@ if ((${#BD_TODO[@]})); then printf '    %s\n' "${BD_REPORT[@]:-put in as listed}
 if ((no_selftest)); then
     say "  the exe patches' self-test: NOT RUN (--no-selftest)"
 elif [[ $SELFTEST == running ]]; then
-    say "  the exe patches' self-test: running since the preflight, beside the rest; a failure stops the run when it comes, its result before the go"
+    say "  the exe patches' self-test: running since the preflight, beside the rest; a failure stops the run when it comes, its result before maintenance"
 else
     say "  the exe patches' self-test: $SELFTEST (above)"
 fi
 if [[ -n $built_note ]]; then say "  ${built_note#WARNING }"; fi
+if ((build_code)) || [[ -n $resources ]]; then
+    say "  bot gate (AGENTS.md): verify tools/check bot-skills-live + match-server-features + toolchain-enum-tags, 96-pair A/B verdict: PASS (no deaths-dry regression, zone deaths == 0, no stuck lockout), and clean JOBS=4 16-map CPU <= 50 ms/s (srp-026g/scripts/bot-bench/baseline.md)"
+fi
 if [[ -n $site_tree ]]; then
     say "  the Maps tab and the calculator: rebuilt from what /patches will offer (in the server's source; the record commits them)"
 elif ((site_stale)); then
-    say "  the Maps tab and the calculator: a real run rebuilds them in its preflight (before the go) from what /patches will offer"
+    say "  the Maps tab and the calculator: being rebuilt from what /patches will offer, in the background since the preflight; the server's image is built once they are; a failure stops the run when it comes, their result before maintenance"
 fi
 if [[ -n $SIM_NEXT ]]; then
     say "  replays: what a match computes changes ($SIM_NEXT): recordings of games before revision $rev are refused from the swap on"
@@ -1792,26 +1919,17 @@ fi
 scale=""
 ((MINUTE == 60)) || scale=" (a minute here is $MINUTE s)"
 if ((now)); then
-    say "  maintenance: NONE, NO NOTICE (--now)$scale: prepared and staged before the go, then at the go the swap at once, matches running or not (they end without results; it says how many); lobby players get a ~30 s \"server sync\" and reconnect"
+    say "  maintenance: NONE, NO NOTICE (--now)$scale: after staging, the swap at once, matches running or not (they end without results; it says how many); lobby players get a ~30 s \"server sync\" and reconnect"
 elif ((no_maint)); then
-    say "  maintenance: none (--no-maintenance)$scale; prepared and staged before the go, then at the go the swap as soon as $TARGET_SITE/api/stats says \"$WAITED\":0 (up to $match_wait min, --match-wait); lobby players get a ~30 s \"server sync\" and reconnect"
+    say "  maintenance: none (--no-maintenance)$scale; after staging, the swap as soon as $TARGET_SITE/api/stats says \"$WAITED\":0 (up to $match_wait min, --match-wait); lobby players get a ~30 s \"server sync\" and reconnect"
 elif [[ -n $minutes ]]; then
-    say "  maintenance: in $minutes min (--minutes)$scale, planned right after the go; prepared and staged before the go; players see the countdown, Play is locked in its last 30 min; the swap at its end, once \"$WAITED\":0, or sooner once \"$WAITED\":0 has held 30 s while Play is locked"
+    say "  maintenance: in $minutes min (--minutes)$scale, planned after staging; players see the countdown, Play is locked in its last 30 min; the swap at its end, once \"$WAITED\":0, or sooner once \"$WAITED\":0 has held 30 s while Play is locked"
 else
-    say "  maintenance: planned right after the go, to start 30 s after the last running ${WAITED_WORD}match ends$scale; prepared and staged before the go; players see the countdown, Play is locked from then on; the swap at its end, once \"$WAITED\":0, or sooner once \"$WAITED\":0 has held 30 s"
+    say "  maintenance: planned after staging, to start 30 s after the last running ${WAITED_WORD}match ends$scale; players see the countdown, Play is locked from then on; the swap at its end, once \"$WAITED\":0, or sooner once \"$WAITED\":0 has held 30 s"
 fi
 if ((normal_only)); then
     say "  matches: only the normal ones are waited for (--end-bot-and-private-matches); those against bots and of private rooms still running at the stop end WITHOUT RESULTS (it says how many, by kind)"
 fi
-# What comes right after the go.
-if ((now)); then
-    after_go="the swap, NO notice (--now)"
-elif ((no_maint)); then
-    after_go="the swap once no ${WAITED_WORD}match runs (--no-maintenance: no notice)"
-else
-    after_go="the maintenance planned, then the swap at its end"
-fi
-
 # 2. The lock, then everything prepared and staged, which players do not
 # see (a patch no list offers yet, a release folder, an image built here and
 # loaded on the host); a stop from here removes what is staged.
@@ -1819,16 +1937,15 @@ if ((DRY_RUN)); then
     say
     say "[dry run] 2. take the release lock on the jump host ($(lock_path)); then, nothing players see:"
 else
-    selftest_poll
+    jobs_poll
     lock_take
     phase=planned
-    # Its writes change nothing players feel; the go comes before the first
-    # that does (the maintenance, the swap).
+    # The release command authorizes its child scripts' writes.
     export SKHID_RELEASE_GO_AHEAD=1
 fi
 dry=()
 ((DRY_RUN)) && dry=(--dry-run)
-selftest_poll
+jobs_poll
 if [[ -n $resources ]]; then
     progress "2. publishing ${resources##*/} on $PATCHES_LABEL"
     if ((REPLACE_UNOFFERED)); then
@@ -1847,32 +1964,41 @@ if [[ -n $resources ]]; then
         say "${resources##*/} will be offered at: ${new_row#* * * }"
     fi
 fi
-data=$work/$DATA_NAME
-zip=$work/zip/$ZIP_NAME
-image=$work/image.tar.zst
 build_zip=("$BUILD_ZIP" --ref "$main_commit" --revision "$rev" --patches "$PATCH_LIST" --work "$work/zip" "${step_flags[@]}")
 if ((DRY_RUN)); then
-    say "[dry run] 2. build here: release/build-server-db${step_flags[*]:+ ${step_flags[*]}} --urls-checked $URLS_CHECKED --out $data (the URLs the preflight checked are not asked again)"
-    say "[dry run]    and: ${build_zip[*]}"
-    say "[dry run]    and: $BUILD_TORRENT${step_flags[*]:+ ${step_flags[*]}} --patches $PATCH_LIST --zip $zip --out $work/skhid-rev$rev.torrent --zip-out <the ZIP with it> --revision $rev --public-key <the commit's $signing_pub>$(git -C "$REPO" cat-file -e "$main_commit:$BOOTSTRAP_TORRENT" 2>/dev/null && printf ' --bootstrap <the commit'"'"'s %s> --bootstrap-list <its %s>' "$BOOTSTRAP_TORRENT" "$BOOTSTRAP_LIST"), which replaces the ZIP"
-    if ((build_code)); then say "[dry run]    and the server's image of main's source (podman): $image"; fi
+    say "[dry run] 2. build here: release/build-server-db${step_flags[*]:+ ${step_flags[*]}} --urls-checked $URLS_CHECKED --out $data (the URLs the preflight checked are not asked again), in the background"
+    say "[dry run]    beside it: ${build_zip[*]}"
+    say "[dry run]    then: $BUILD_TORRENT${step_flags[*]:+ ${step_flags[*]}} --patches $PATCH_LIST --zip $zip --out $work/skhid-rev$rev.torrent --zip-out <the ZIP with it> --revision $rev --public-key <the commit's $signing_pub>$(git -C "$REPO" cat-file -e "$main_commit:$BOOTSTRAP_TORRENT" 2>/dev/null && printf ' --bootstrap <the commit'"'"'s %s> --bootstrap-list <its %s>' "$BOOTSTRAP_TORRENT" "$BOOTSTRAP_LIST"), which replaces the ZIP"
+    if [[ -n $BUILD_MAPS ]] && ((no_bot_data)); then
+        say "[dry run]    then the built maps with the server data: SRP_GAME_DATA=$data srp-build-maps --files $bd_dir/mapdata <the offered maps whose .mapdata is the volume's>, against the $TARGET volume's mapdata/built (a map without its files: Player vs Bots off there; the release stops$( ((pvb_off_ok)) && printf ' unless --pvb-off-ok, given'))"
+    elif [[ -n $BUILD_MAPS ]]; then
+        say "[dry run]    then the built maps with the server data: SRP_GAME_DATA=$data srp-build-maps --files $bd_dir/mapdata <the offered maps> (a file the list lacks stops the release)"
+    fi
+    if ((build_code)); then say "[dry run]    and from the lock on, in the background once its source is complete$( ((!site_stale)) || printf ' (the rebuilt pages)'): the server's image of main's source (podman): $image"; fi
     if ((no_selftest)); then
         say "[dry run]    WARNING no exe patches' self-test (--no-selftest)"
     fi
-    say "[dry run]    then the checks of release/deploy on both$( ((test_server)) || printf ", the item tables of the server data (srp-item-tables: a failure stops here)"), and the release folder:"
+    say "[dry run]    then the checks of release/deploy on both$( ((test_server)) || printf ", the item tables of the server data (srp-item-tables: a failure stops here)"), and the release folder, its uploads at the same time:"
     stage_begin
     write_on live "cat > $REL_DIR/changed.txt" "$work/changed.txt"
     stage_upload "$data" "$DATA_NAME" "<its sha256>"
     stage_upload "$zip" "$ZIP_NAME" "<its sha256>"
     stage_bot_data "$bd_dir"
+    if ((build_code)); then
+        say "[dry run]    and, the image built:"
+        stage_file "$src_tar"
+        stage_file "$image"
+    fi
 else
-    selftest_poll
-    progress "2. building the server data (release/build-server-db)"
-    "$here/build-server-db" "${step_flags[@]}" --urls-checked "$URLS_CHECKED" --out "$data" </dev/null || die "build-server-db failed"
-    selftest_poll
+    jobs_poll
+    # The server data beside the ZIP and its torrent: each reads the list
+    # alone (with the new patch's row), and the checks after need both.
+    job_start server_data "the server data (release/build-server-db)" \
+        "$here/build-server-db" "${step_flags[@]}" --urls-checked "$URLS_CHECKED" --out "$data"
+    say "  ...      ${JOB_WHAT[server_data]} started in the background, beside the ZIP (log: $work/server_data.log)"
     progress "2. building the ZIP of $(git -C "$REPO" log -1 --format=%h "$main_commit") (release/build-zip)"
     "${build_zip[@]}" </dev/null 2>&1 | tee "$work/build-zip.log" || die "build-zip failed"
-    selftest_poll
+    jobs_poll
     # The torrent of the whole game folder over that ZIP's files (the
     # original game's, the ZIP's, the list's patches), then the ZIP with it
     # in: what players get (srp-026g/docs/notes/torrent-downloads.md).
@@ -1895,7 +2021,37 @@ else
     TORRENT_SHA=$(sed -n 's/^btmh 1220\([0-9a-f]\{64\}\)$/\1/p' "$work/build-torrent.log")
     [[ -n $TORRENT_SHA && -s $torrent && -s $zip.torrent ]] || die "build-torrent made no torrent, or said no info hash ($work/build-torrent.log)"
     mv "$zip.torrent" "$zip"
-    selftest_poll
+    jobs_poll
+    job_wait server_data
+    # The built maps by the keys a server with this data computes (lib.sh
+    # bot_maps_built_check): the server builds none at load, so a map
+    # without its files has no Player vs Bots. With --no-bot-data, the
+    # volume's (pvb_volume_check).
+    if [[ -n $BUILD_MAPS ]] && ((no_bot_data)); then
+        progress "2. Player vs Bots after the swap: the $TARGET volume's built maps, by this data's keys (srp-build-maps --files)"
+        if pvb_out=$(pvb_volume_check "$BUILD_MAPS" "$bd_dir/mapdata" "$data" "$work/build-maps-files.log"); then
+            built_note="the built maps: the $TARGET volume has every offered map's grid, sight tree and tactics by this release's keys (--no-bot-data): Player vs Bots on all of them after the swap"
+            say "$built_note; $(grep -m1 'walk cap' "$work/build-maps-files.log" || true)"
+        else
+            while IFS= read -r line; do say "  PLAYER VS BOTS: $line"; done <<<"$pvb_out"
+            pvb_off=$(grep -c . <<<"$pvb_out" || true)
+            if ((!pvb_off_ok)); then
+                die "--no-bot-data: Player vs Bots would be OFF from the swap on the map(s) above (the server builds no map at load). Build them (release/build-bot-maps), commit release/bot-data.tsv and release without --no-bot-data; or add --pvb-off-ok to release with Player vs Bots off there until their files are put in"
+            fi
+            built_note="PLAYER VS BOTS OFF from the swap (--pvb-off-ok): $pvb_off line(s) above, until the files are built (release/build-bot-maps) and put in (host-bot-data.sh): $(tr '\n' ';' <<<"$pvb_out")"
+            say "WARNING  $built_note"
+        fi
+    elif [[ -n $BUILD_MAPS ]]; then
+        progress "2. the built maps, by this data's keys (srp-build-maps --files)"
+        if built_out=$(bot_maps_built_check "$BUILD_MAPS" "$bd_dir/mapdata" "$data" "$work/build-maps-files.log"); then
+            built_note="the built maps: every offered map's grid, sight tree and tactics are listed (mapdata/built), by this checkout's keys and this server data"
+            say "$built_note; $(grep -m1 'walk cap' "$work/build-maps-files.log" || true)"
+        else
+            while IFS= read -r line; do say "  the built maps: $line"; done <<<"$built_out"
+            die "the built maps: a file is not in the list (above; log $work/build-maps-files.log): run release/build-bot-maps (it builds the offered maps with the server data the release ships and lists their files), commit release/bot-data.tsv, release again"
+        fi
+    fi
+    if [[ -n $BUILD_MAPS ]]; then fastest_band_warning "$work/build-maps-files.log"; fi
     if ((no_selftest)); then say "WARNING the exe patches' self-test: NOT RUN (--no-selftest)"; fi
     planned_offer=$OFFERED
     check_release_files "$zip" "$data" "$rev" "$work"
@@ -1910,13 +2066,6 @@ else
         [[ -z $folder || $sha == "$ZIP_SHA" ]] ||
             die "revision $rev went out before with another ZIP (sha256 ${sha:-unknown}, $folder): its number never names other files: --revision $((rev + 1))"
     done <<<"$SERVED_ZIPS"
-    if ((build_code)); then
-        selftest_poll
-        progress "2. building the server's image here from main's source (podman)"
-        build_image "$work/src" "$image" >"$work/build-image.log" 2>&1 ||
-            die "the server's image did not build: $(tail -n 3 "$work/build-image.log" | tr '\n' ' ')"
-        say "image: $(size_of "$image") bytes, sha256 $(sha256_of "$image")"
-    fi
     # The record's item tables of this data: made once now, so a tool that
     # fails on it stops the release here, not after the swap.
     if ((!test_server)); then
@@ -1928,8 +2077,8 @@ else
     fi
     say "ZIP: $ZIP_SIZE bytes, sha256 $ZIP_SHA, revision $rev; server data: sha256 $DATA_SHA; /patches will offer:"
     say_offered
-    selftest_poll
-    progress "2. staging in the release folder $TARGET_DIR/$REL (not in place yet)"
+    jobs_poll
+    progress "2. staging in the release folder $TARGET_DIR/$REL (not in place yet), its uploads at the same time"
     {
         say "release $REL: origin/$ref $(git -C "$REPO" log -1 --format='%h %s' "$main_commit"), revision $live_rev -> $rev"
         say
@@ -1946,29 +2095,39 @@ else
     } >"$work/changed.txt"
     stage_begin
     write_on live "cat > $REL_DIR/changed.txt" "$work/changed.txt"
-    stage_upload "$data" "$DATA_NAME" "$DATA_SHA"
-    stage_upload "$zip" "$ZIP_NAME" "$ZIP_SHA"
-    stage_bot_data "$bd_dir"
+    # Each upload beside the others (its lines in its own log, its result one
+    # line here), the image's once it is built; every one checked by its
+    # sha256 on the host.
+    uploads=(up_data up_zip)
+    job_start up_data "the upload of $DATA_NAME" stage_upload "$data" "$DATA_NAME" "$DATA_SHA"
+    job_start up_zip "the upload of $ZIP_NAME" stage_upload "$zip" "$ZIP_NAME" "$ZIP_SHA"
+    if ((${#BD_TODO[@]})); then
+        job_start up_bot_data "the upload of the bots' data, ${#BD_TODO[@]} file(s)" stage_bot_data "$bd_dir"
+        uploads+=(up_bot_data)
+    fi
+    if ((build_code)); then
+        job_wait site
+        image_start
+        job_wait image
+        job_start up_src "the upload of the server's source (src.tar)" stage_file "$src_tar"
+        job_start up_image "the upload of the server's image (image.tar.zst)" stage_file "$image"
+        uploads+=(up_src up_image)
+    fi
+    for job in "${uploads[@]}"; do job_wait "$job"; done
 fi
-selftest_poll
+jobs_poll
 if ((build_code)); then
-    progress "2. the server code: main's source and its image to the host, the image loaded"
-    for f in "$src_tar" "$image"; do
-        write_on live "cat > $REL_DIR/${f##*/}" "$f"
-        if ((!DRY_RUN)); then
-            there=$(on_target "sha256sum < $REL_DIR/${f##*/}")
-            [[ ${there%% *} == "$(sha256_of "$f")" ]] || die "$REL/${f##*/} has sha256 ${there%% *} on the host, not the one here"
-        fi
-    done
+    progress "2. the server's image loaded on the host"
     write_on live "cd $REL_DIR && docker tag $(q "$RUN_IMAGE") $BEFORE_TAG"
     ((DRY_RUN)) || image_tagged=1
     write_on live "cd $REL_DIR && zstd -dc image.tar.zst | docker load -q && rm image.tar.zst"
 fi
-# The self-test's result, before the go (waited for, if it still runs): a
-# failed check stops the release here, as any failure of step 2 (the staged
-# files removed, the image tag put back, the new patch's row out of the list
-# again). The dry run reports it (a failure: a problem).
-if ((!no_selftest)); then selftest_wait; fi
+# The site's pages and the self-test, before maintenance (waited for, if
+# they still run): a failure stops the release here, as any failure of step
+# 2 (the staged files removed, the image tag put back, the new patch's row
+# out of the list again). The dry run reports them (a failure: a problem).
+job_wait site
+if ((!no_selftest)); then job_wait selftest; fi
 if ((!DRY_RUN && !no_selftest)); then
     [[ $SELFTEST == passed ]] || die "the exe patches' self-test did not run ($SELFTEST, log: $work/selftest.log)"
     # The arena the self-test ran on is the one the exe ships.
@@ -1981,15 +2140,15 @@ fi
 if [[ -d $work/zip/src ]]; then git -C "$REPO" worktree remove --force "$work/zip/src"; fi
 
 
-# 3. The go, then at once 4. the maintenance.
+# 3. Report the staged changes, then 4. the maintenance.
 if ((DRY_RUN)); then
     if ((!no_selftest)); then
-        say "[dry run]    the exe patches' self-test: $SELFTEST$([[ $SELFTEST == passed ]] && printf ' (%s); a real run checks here, before the go, that its arena is the one build-zip shipped (exe.sha256)' "$(tail -n 1 "$work/selftest.log")")"
+        say "[dry run]    the exe patches' self-test: $SELFTEST$([[ $SELFTEST == passed ]] && printf ' (%s); a real run checks here, before maintenance, that its arena is the one build-zip shipped (exe.sha256)' "$(tail -n 1 "$work/selftest.log")")"
     fi
-    say "[dry run] 3. then wait for the go (y at the prompt, or touch $GO_DIR/go-$REL; --yes does not give it). Then at once: $after_go"
+    say "[dry run] 3. report the staged changes"
     if ((!no_maint)); then
         maintenance_minutes
-        say "[dry run] 4. right after the go: plan the maintenance in $MAINT_MINUTES min (now: $MAINT_WHY), from the jump host:"
+        say "[dry run] 4. after staging: plan the maintenance in $MAINT_MINUTES min (now: $MAINT_WHY), from the jump host:"
         say "  $(plan_command "minutes=$MAINT_MINUTES")"
         say "[dry run] then: $TARGET_SITE/launcher/places/en must say \"Maintenance in $MAINT_MINUTES min\""
     elif ((now)); then
@@ -2000,22 +2159,50 @@ if ((DRY_RUN)); then
 else
     say
     if ((now)); then
-        say "Next, at the go, with NO maintenance and NO notice (--now): the swap at once, after one more y/N:"
+        say "Next, with NO maintenance and NO notice (--now): the swap at once:"
         say "running matches end WITHOUT RESULTS."
     elif ((no_maint)); then
-        say "Next, at the go, with no maintenance: the swap as soon as $TARGET_SITE/api/stats says \"$WAITED\":0"
-        say "(up to $match_wait min), after one more y/N."
+        say "Next, with no maintenance: the swap as soon as $TARGET_SITE/api/stats says \"$WAITED\":0"
+        say "(up to $match_wait min)."
     else
-        say "Next, at the go: the maintenance planned on $TARGET_SITE at once, $(if [[ -n $minutes ]]; then printf 'in %s min (--minutes)' "$minutes"; else printf 'to start 30 s after the last running %smatch ends' "$WAITED_WORD"; fi): Play locks;"
-        say "the swap at its end, once no ${WAITED_WORD}match runs (sooner once none has run for 30 s), after one more y/N. From the plan on, a stop cancels it."
+        say "Next: the maintenance planned on $TARGET_SITE at once, $(if [[ -n $minutes ]]; then printf 'in %s min (--minutes)' "$minutes"; else printf 'to start 30 s after the last running %smatch ends' "$WAITED_WORD"; fi): Play locks;"
+        say "the swap at its end, once no ${WAITED_WORD}match runs (sooner once none has run for 30 s). From the plan on, a stop cancels it."
     fi
-    wait_for_go "$after_go"
-    go_given=1
+    # Show the staged changes before maintenance.
+    say
+    say "On the $TARGET host now:"
+    on_target "cd $D && ls -l download/$ZIP_NAME download/$DATA_NAME 2>&1; sha256sum download/$ZIP_NAME download/$DATA_NAME 2>&1; true" | sed 's/^/  /'
+    say "It becomes:"
+    say "  download/$ZIP_NAME: $ZIP_SIZE bytes, sha256 $ZIP_SHA (revision $live_rev -> $rev)"
+    say "  download/$DATA_NAME: sha256 $DATA_SHA"
+    say "  the ZIP's game/torrent/skhid.torrent: skhid-rev$rev.torrent, info hash (btmh) 1220$TORRENT_SHA"
+    say "  .env: SRP_MIN_PATCH_REVISION $OLD_MIN -> $rev"
+    say "  .env: SRP_RELEASED_EXE_SHA256 -> $EXE_SHA (the ZIP's game exe: no game that reports it is asked for its file)"
+    if ((${#BD_TODO[@]})); then
+        say "  the bots' data in the volume ($RUN_VOLUME_DIR), ${#BD_TODO[@]} file(s) (the old ones kept in $TARGET_DIR/$REL/old-bot-data):"
+        printf '    %s\n' "${BD_REPORT[@]:-put in as listed}"
+    fi
+    say "  /patches: ${OLD_PATCHES:-(no list)} -> $EXPECTED"
+    if ((build_code)); then say "  the image: main's source, built (the running one, $RUN_IMAGE, is tagged $BEFORE_TAG)"; fi
+    say "  the ZIP's entries, against the live ZIP:"
+    grep -E '^  (CHANGED|ADDED|REMOVED) |^updater_skhid.exe' "$work/build-zip.log" | sed 's/^ */    /' || say "    (no entry changed)"
+    say "At the swap: srp26 stopped, the old files kept in the release folder, the server data and the ZIP in place, the revision set,"
+    say "srp26 made anew (every lobby link drops; its start copies srp.db to backups/), checked; srp.db's copy kept."
+    say "A failed check rolls it all back."
+    if ((now)); then
+        say "(--now: every match running at the stop ends WITHOUT RESULTS; how many is said right before it)"
+    elif ((no_maint)); then
+        say "(--no-maintenance: \"$WAITED\":0 once more right before the stop; a ${WAITED_WORD}match begun meanwhile is waited for, within the limit)"
+    fi
+    if ((normal_only)); then
+        say "(--end-bot-and-private-matches: every match against bots or of a private room running at the stop ends WITHOUT RESULTS; how many is said right before it)"
+    fi
+    past_staging=1
     start=$(date +%s)
     if ((no_maint)); then
-        progress "3. the go: swapping next$( ((now)) && printf ' (--now: NO maintenance, NO notice)' || printf ' (--no-maintenance)')"
+        progress "3. staging complete: swapping next$( ((now)) && printf ' (--now: NO maintenance, NO notice)' || printf ' (--no-maintenance)')"
     else
-        progress "3. the go: planning the maintenance now"
+        progress "3. staging complete: planning the maintenance now"
         plan_maintenance
     fi
 fi
@@ -2023,13 +2210,13 @@ fi
 # 5. The swap, at the planned time at the latest, once no match runs
 # (--no-maintenance: no planned time; --now: at once).
 if ((DRY_RUN && now)); then
-    say "[dry run] 5. at the go: the swap at once, NO wait for matches (--now: the running ones end without results), y/N (no answer in $answer_wait min: no) and:"
+    say "[dry run] 5. after staging: the swap at once, NO wait for matches (--now: the running ones end without results), then:"
     SWAP_BEFORE_STOP=count_ended_matches
 elif ((DRY_RUN && no_maint)); then
-    say "[dry run] 5. at the go: wait for \"$WAITED\":0 on $TARGET_SITE/api/stats (up to $match_wait min), then y/N (no answer in $answer_wait min: no) and:"
+    say "[dry run] 5. after staging: wait for \"$WAITED\":0 on $TARGET_SITE/api/stats (up to $match_wait min), then:"
     SWAP_BEFORE_STOP=match_check_before_stop
 elif ((DRY_RUN)); then
-    say "[dry run] 5. at the planned time: the launcher page saying the server is down, and \"$WAITED\":0 on $TARGET_SITE/api/stats (up to $match_wait min more); sooner, polling $TARGET_SITE/api/stats while it waits: once \"$WAITED\":0 has held $LAST_MATCH_MARGIN s while Play is locked (the countdown's last 30 min), the swap at once; then y/N (no answer in $answer_wait min: no) and:"
+    say "[dry run] 5. at the planned time: the launcher page saying the server is down, and \"$WAITED\":0 on $TARGET_SITE/api/stats (up to $match_wait min more); sooner, polling $TARGET_SITE/api/stats while it waits: once \"$WAITED\":0 has held $LAST_MATCH_MARGIN s while Play is locked (the countdown's last 30 min), the swap at once:"
     if ((normal_only)); then SWAP_BEFORE_STOP=count_ended_matches; fi
 elif ((now)); then
     progress "5. --now: the swap at once, NO wait for matches, NO notice was given"
@@ -2082,41 +2269,6 @@ if ((!DRY_RUN)); then
         progress "5. no match is running"
     fi
 
-    # What changes.
-    say
-    say "On the $TARGET host now:"
-    on_target "cd $D && ls -l download/$ZIP_NAME download/$DATA_NAME 2>&1; sha256sum download/$ZIP_NAME download/$DATA_NAME 2>&1; true" | sed 's/^/  /'
-    say "It becomes:"
-    say "  download/$ZIP_NAME: $ZIP_SIZE bytes, sha256 $ZIP_SHA (revision $live_rev -> $rev)"
-    say "  download/$DATA_NAME: sha256 $DATA_SHA"
-    say "  the ZIP's game/torrent/skhid.torrent: skhid-rev$rev.torrent, info hash (btmh) 1220$TORRENT_SHA"
-    say "  .env: SRP_MIN_PATCH_REVISION $OLD_MIN -> $rev"
-    say "  .env: SRP_RELEASED_EXE_SHA256 -> $EXE_SHA (the ZIP's game exe: no game that reports it is asked for its file)"
-    if ((${#BD_TODO[@]})); then
-        say "  the bots' data in the volume ($RUN_VOLUME_DIR), ${#BD_TODO[@]} file(s) (the old ones kept in $TARGET_DIR/$REL/old-bot-data):"
-        printf '    %s\n' "${BD_REPORT[@]:-put in as listed}"
-    fi
-    say "  /patches: ${OLD_PATCHES:-(no list)} -> $EXPECTED"
-    if ((build_code)); then say "  the image: main's source, built (the running one, $RUN_IMAGE, is tagged $BEFORE_TAG)"; fi
-    say "  the ZIP's entries, against the live ZIP:"
-    grep -E '^  (CHANGED|ADDED|REMOVED) |^updater_skhid.exe' "$work/build-zip.log" | sed 's/^ */    /' || say "    (no entry changed)"
-    say "Next: srp26 stopped, the old files kept in the release folder, the server data and the ZIP in place, the revision set,"
-    say "srp26 made anew (every lobby link drops; its start copies srp.db to backups/), checked; srp.db's copy kept."
-    say "A failed check rolls it all back."
-    if ((now)); then
-        say "(--now: every match running at the stop ends WITHOUT RESULTS; how many is said right before it)"
-    elif ((no_maint)); then
-        say "(--no-maintenance: \"$WAITED\":0 once more right before the stop; a ${WAITED_WORD}match begun meanwhile is waited for, within the limit)"
-    fi
-    if ((normal_only)); then
-        say "(--end-bot-and-private-matches: every match against bots or of a private room running at the stop ends WITHOUT RESULTS; how many is said right before it)"
-    fi
-    if ((yes)); then
-        say "(--yes --i-know: going ahead)"
-    else
-        say "(no answer in $answer_wait min is a no)"
-        swap_answer "$((answer_wait * MINUTE))" || die "stopped: not confirmed (nothing was swapped)"
-    fi
     if ((now)); then
         SWAP_BEFORE_STOP=count_ended_matches
     elif ((no_maint)); then

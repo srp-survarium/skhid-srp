@@ -54,8 +54,8 @@ pub const INVENTORY_SLOT: u8 = 100;
 pub const SHOP_SLOT: u8 = 200;
 
 /// The place of `46 08` that srp's reroll window sends for "keep the old
-/// one" (`MessageRerollItem`, `RerollChoice.KEEP_OLD`): none of the three
-/// offered is taken (`docs/notes/reroll-keep-old.md`). The exe sends the
+/// one" (`MessageRerollItem`, `RerollChoice.KEEP_OLD`): the place after the
+/// three a reroll offers at most, none of them taken (`docs/notes/reroll-keep-old.md`). The exe sends the
 /// place as Flash gives it (0x29FF7A).
 pub const KEEP_OLD_MODIFICATION: u32 = 3;
 
@@ -243,8 +243,8 @@ pub enum ClientMessage {
     /// `46 07`: change a modification. Its last byte, the stock window's
     /// "paid in gold", is read and not kept: srp has one payment, silver.
     RerollModifier { item_id: u32, modification_id: u32 },
-    /// `46 08`: take one of the three offered. `new_modification_id` is
-    /// its place among them (0..=2), not an id (`items.md` §3), or
+    /// `46 08`: take one of those offered. `new_modification_id` is
+    /// its place among them (0..=2, fewer places with fewer offered), not an id (`items.md` §3), or
     /// [`KEEP_OLD_MODIFICATION`]: none of them.
     ChooseModifier {
         item_id: u32,
@@ -259,6 +259,10 @@ pub enum ClientMessage {
     /// (0x2A4678) and waits for the inventory (`89`): `tutorial_model`.
     /// (No weapon is chosen yet, whatever the name says.)
     TutorialWeaponChosen,
+    /// `46 0B <item>`: srp's own, from the lobby movie's
+    /// `srp_switch_form(item)` (a client patch): switch the item to its other
+    /// form (`docs/notes/visor-switch.md`). No stock client sends it.
+    SwitchForm { item_id: u32 },
 
     /// `47 00`: buy `count` steps of an item (a clip of ammo, else one
     /// item) from `faction`.
@@ -742,6 +746,7 @@ fn parse_inventory(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
             M::Craft { a0, a1 }
         }
         0x0A => M::TutorialWeaponChosen,
+        0x0B => M::SwitchForm { item_id: r.u32()? },
         sub => return Err(r.unknown_sub(sub)),
     })
 }

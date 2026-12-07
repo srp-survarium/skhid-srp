@@ -1,0 +1,25 @@
+# Patch 286: the launcher's "Measure performance" (perf_collect.rs;
+# docs/notes/perf-readout.md, "Collected"). Each hook returns at once while
+# srp_perf_collect (patch 83's setting, the launcher's line) is off and no
+# match is recorded.
+name = "perf_collect"
+patch = 286
+uses = ["hud_options", "perf_readout"]
+
+# a match's options read, after the other patches' (orders -1 to 9): a match recorded
+[[hook]]
+site = "static_info.options_read"
+handler = "on_static_info"
+order = 10
+
+# every match frame, after patch 285's (order 9): the seconds it measured written down
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 10
+
+# the match closing, its link still there, after the other reports (orders 1 to 7): the summary told
+[[hook]]
+site = "match_recovery.close"
+handler = "on_close"
+order = 8

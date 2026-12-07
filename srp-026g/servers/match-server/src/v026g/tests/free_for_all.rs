@@ -85,13 +85,19 @@ fn sides(registry: &MatchRegistry, match_id: u32) -> (Vec<u8>, Vec<(u8, u8)>) {
     )
 }
 
-/// Every place of a free-for-all, the server's bots too, is on a side of
-/// its own (4 + its place) and in no squad, whatever the lobby seated it
-/// as; its static info builds, and says the kills that win.
+/// Every place of a free-for-all is on a side of its own (4 + its place)
+/// and in no squad, whatever the lobby seated it as; its static info
+/// builds, and says the kills that win. The server's bots play none: a
+/// free-for-all with a place of theirs is refused (`bots::objective::Mode::
+/// of_match`: they know two teams only).
 #[test]
 fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    let ticket = registry.create(seated(5, map_id(), &[3, 4])).unwrap();
+    assert!(matches!(
+        registry.create(seated(5, map_id(), &[3, 4])),
+        Err(crate::v026g::registry::CreateError::Map(_))
+    ));
+    let ticket = registry.create(seated(5, map_id(), &[])).unwrap();
     let (teams, options) = sides(&registry, ticket.match_id);
     assert_eq!(teams, [4, 5, 6, 7, 8]);
     assert_eq!(options, [(4, 0), (5, 0), (6, 0), (7, 0), (8, 0)]);
@@ -102,16 +108,15 @@ fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     assert_eq!(formed.played.mode(), GameMode::FreeForAll);
     assert_eq!(
         formed.places.iter().map(|place| place.driven).collect::<Vec<_>>(),
-        [false, false, false, true, true]
+        [false; 5]
     );
     // srp's entry after the options: tag 3, the kill target.
     assert_eq!(free_for_all().kills_to_win, 30);
     assert!(formed.info.options().ends_with(&srp_entry()));
-    // Its players have their seats; a bot has none.
-    for place in 0..3 {
+    // Its players have their seats.
+    for place in 0..5 {
         assert_eq!(registry.seat(session_of(place)).map(|seat| seat.place), Some(place as u8));
     }
-    assert_eq!(registry.seat(0), None);
 }
 
 /// A match of two teams is made as the lobby seated it: its teams and
@@ -130,22 +135,72 @@ fn a_match_of_two_teams_keeps_the_lobbys_teams_and_squads() {
     }
 }
 
+/// Timed batteries: the server's bots are put in none (`bots::objective::Mode::of_match`), so a match of it with a place
+/// of theirs is refused; one of players only is made, as are batteries and Team Deathmatch with bots above.
+#[test]
+fn a_timed_batteries_match_takes_no_server_bots() {
+    let registry = MatchRegistry::new("127.0.0.1", 1236);
+    let timed = maps::playable_in(GameMode::TimedBatteries).next().expect("a map of timed batteries").id;
+    assert!(matches!(registry.create(seated(5, timed, &[3, 4])), Err(CreateError::Map(id)) if id == timed));
+    let ticket = registry.create(seated(5, timed, &[])).unwrap();
+    assert_eq!(registry.formed(ticket.match_id).unwrap().played.mode(), GameMode::TimedBatteries);
+}
+
+/// The server's bots play only the 16 offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
+/// Batteries and Team Deathmatch, day) in both PvB and private bot rooms: an unoffered
+/// Batteries/TDM map (evening/rain or another level) is refused with server bots and allowed
+/// for players alone.
+#[test]
+fn server_bots_only_play_the_16_supported_pvb_maps() {
+    use session::v026g::match_kind::{BotsFrom, MatchKind};
+    use session::v026g::pvb::MAPS;
+
+    let registry = MatchRegistry::new("127.0.0.1", 1236);
+    let unoffered = maps::playable()
+        .find(|map| {
+            matches!(map.mode, GameMode::Batteries | GameMode::TeamDeathmatch)
+                && !MAPS.contains(&map.id)
+        })
+        .expect("a playable Batteries/TDM map outside pvb::MAPS")
+        .id;
+
+    for kind in [
+        MatchKind::WithBots(BotsFrom::Play),
+        MatchKind::WithBots(BotsFrom::Room),
+    ] {
+        for map_id in [MAP_BATTERIES, MAP_TDM] {
+            let mut ok = seated(5, map_id, &[3, 4]);
+            ok.kind = kind;
+            let ticket = registry.create(ok).expect("supported bot map");
+            registry.end(ticket.match_id);
+        }
+        let mut bad = seated(5, unoffered, &[3, 4]);
+        bad.kind = kind;
+        assert!(
+            matches!(registry.create(bad), Err(CreateError::Map(id)) if id == unoffered),
+            "unoffered map {unoffered} must be refused for {kind:?}"
+        );
+    }
+
+    let ticket = registry.create(seated(5, unoffered, &[])).unwrap();
+    assert_eq!(registry.formed(ticket.match_id).unwrap().played.map().id, unoffered);
+}
+
 /// A free-for-all takes as many players as any match, the server's bots
 /// counted: the game's 20 places, sides 4 to 23; more is no roster.
 #[test]
 fn a_free_for_all_takes_as_many_players_as_any_match() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
     assert_eq!(MAX_PLAYERS, 20);
-    // Three players and eighteen of the server's bots.
-    let bots: Vec<usize> = (3..MAX_PLAYERS + 1).collect();
+    // Twenty-one players (no server bots: they play no free-for-all).
     assert_eq!(
-        registry.create(seated(MAX_PLAYERS + 1, map_id(), &bots)),
+        registry.create(seated(MAX_PLAYERS + 1, map_id(), &[])),
         Err(CreateError::Roster(MAX_PLAYERS + 1))
     );
     // Nothing of a refused match stays.
     assert_eq!(registry.match_count(), 0);
     assert_eq!(registry.seat(session_of(0)), None);
-    let ticket = registry.create(seated(MAX_PLAYERS, map_id(), &bots[..17])).unwrap();
+    let ticket = registry.create(seated(MAX_PLAYERS, map_id(), &[])).unwrap();
     let (teams, _) = sides(&registry, ticket.match_id);
     assert_eq!(teams, (4..24).collect::<Vec<u8>>());
 }
@@ -481,7 +536,7 @@ fn a_cowboy_match_gives_everyone_a_colt_python() {
 /// profiles the clients read are the ones the server keeps.
 #[test]
 fn a_pistols_match_gives_everyone_the_same_two_pistol_kits() {
-    use survarium::v026g::loadouts::bot_gear::category;
+    use survarium::v026g::loadouts::category;
     use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE};
     use survarium::v026g::pistols::{Band, Pair};
     use survarium::v026g::twist::{Armed, Played, Twist};

@@ -203,7 +203,7 @@ def main():
     rows = ce.read_stats(str(HERE.parent / 'scripts/content-edit/medicines.tsv'))[2]
     # Design expectations are independent of TSV values and card calculations.
     full = dict(MAXIMUM, infection=0.0)
-    expected = {'medkit': dict(full, pain=0.4), 'science_medkit': dict(full, pain=0.5, infection=1.0), 'military_medkit': dict(full, body=0.6, head=0.24, pain=0.5), 'blackmarket_medkit': dict.fromkeys(('body', 'pain'), 1.0) | {'head': 0.4}, 'bandages': dict(full, body=0.35, head=0.14, pain=0.35), 'antitoxin': {'infection': 0.5}, 'painkiller': {}}
+    expected = {'medkit': full, 'science_medkit': dict(full, pain=0.5, infection=1.0), 'military_medkit': dict(full, body=0.6, head=0.24, pain=0.5), 'blackmarket_medkit': dict.fromkeys(('body', 'pain'), 1.0) | {'head': 0.4}, 'bandages': dict(full, body=0.35, head=0.14, pain=0.35), 'antitoxin': {'infection': 0.5}, 'painkiller': {}}
     assert set(rows) == set(expected), 'audit every medicine'
     for name, row in rows.items():
         configs = [('table', table_config(row))]
@@ -218,9 +218,10 @@ def main():
                 assert math.isclose(final.get(part, 0), expected[name].get(part, 0), abs_tol=2e-06), (name, source, part, final.get(part, 0), expected[name].get(part, 0))
             active = int(float(row['active_s']) * 1000)
             delay = int(float(row['use_s']) * 1000)
-            midpoint = timeline[(delay + active // 2) // 100 - 1]
+            sample_ms = (delay + active // 2) // 100 * 100
+            midpoint = timeline[sample_ms // 100 - 1]
             for part, rate in rates.items():
-                assert math.isclose(midpoint[part], min(MAXIMUM[part], rate * active / 2000), abs_tol=2e-06), (name, source, 'partial course', part)
+                assert math.isclose(midpoint[part], min(MAXIMUM[part], rate * (sample_ms - delay) / 1000), abs_tol=2e-06), (name, source, 'partial course', part)
             print(f'PASS {name} ({source}): native course totals {final}')
         # Duration changes the rate, not the total course dose.
         longer = dict(row, active_s=str(float(row['active_s']) * 2))

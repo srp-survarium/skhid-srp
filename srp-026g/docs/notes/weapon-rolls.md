@@ -33,6 +33,9 @@ the lobby card shows all three (`flash/lobby_menu`, `WeaponDetails.as`, `ItemCom
   `parameters/chamber_a_round_time`, type 2: already working; unchanged.
 - **Reload (prop 114):** 2040-2044 and the defect 3040: already working, unchanged (checked
   2026-11-01, below).
+- Since 2026-12-04 each of them rolls its three strongest (`three-grades-1.json`): recoil
+  2082-2084 and aim time 2072-2074 -6, -8, -10 %, chambering 2052-2054 and reload 2042-2044 -10,
+  -12, -15 %; an owned weaker one became 2xx2 at the account load (`retired_rolls::REMOVED`).
 - Dispersion, reliability and every other roll: unchanged. Ids, values, card texts and
   `lobby_info` unchanged: owned items keep what they have and now get its effect.
 - A simulation change: the `next` row of `crates/session/src/v026g/simulation_changes.tsv`.
