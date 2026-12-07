@@ -27,6 +27,7 @@
 //! on bodies and statistics, the map once its grid is built; and the
 //! inputs the bots make.
 
+pub mod accuracy;
 pub mod aim_settle;
 pub mod aimpoint;
 pub mod anomalies;
@@ -1389,6 +1390,9 @@ pub struct Bots {
     hit_marked: Vec<bool>,
     /// The match's bullets and hits by shooter: bot teams by skill band, and the humans ([`hit_share`]).
     hit_share: hit_share::HitShare,
+    /// [accuracy] The bots' bullets and hits as the game counts them, by bot, weapon class and skill band, at humans and at
+    /// bots ([`accuracy`]).
+    accuracy: accuracy::Accuracy,
     /// [Gap 14] The last world's received damage from enemies by place ([`Bots::received_damage`]).
     received: Option<Vec<f32>>,
     /// Last, so a search left under way is dropped before it.
@@ -1493,6 +1497,7 @@ impl Bots {
             hit_counts: Vec::new(),
             hit_marked: Vec::new(),
             hit_share: hit_share::HitShare::default(),
+            accuracy: accuracy::Accuracy::default(),
             received: None,
             _search_memory: SearchMemory::hold(),
         }
@@ -2445,6 +2450,43 @@ impl Bots {
                 None => hit_share::Shooter::Human,
             })
         });
+    }
+
+    /// [accuracy] A trusted world's counts by place ([`accuracy::PlaceCounts`]) at its time `world_ms`: each bot's rounds
+    /// pressed up to that time and not taken before, by its targets' kind, and the world's rises go to the match's accuracy
+    /// counts.
+    pub fn accuracy_world(&mut self, counts: &[accuracy::PlaceCounts], world_ms: u32) {
+        let is_bot: Vec<bool> = self.bots.iter().map(Option::is_some).collect();
+        let who: Vec<accuracy::Occupant> = self
+            .bots
+            .iter_mut()
+            .map(|bot| match bot {
+                Some(bot) => {
+                    let mut aimed = accuracy::Aimed::default();
+                    for (target, rounds) in bot.reflex.take_rounds_at(world_ms) {
+                        if is_bot.get(target).copied().unwrap_or(false) {
+                            aimed.bots += rounds;
+                        } else {
+                            aimed.humans += rounds;
+                        }
+                    }
+                    accuracy::Occupant::Bot(accuracy::BotNow {
+                        team: bot.team,
+                        skill: bot.skill,
+                        held: bot.reflex.held_gun().class,
+                        aimed,
+                    })
+                }
+                None => accuracy::Occupant::Other,
+            })
+            .collect();
+        self.accuracy.world(counts, &who);
+    }
+
+    /// [accuracy] The match's end: the accuracy record into the trace (`{"t", "accuracy"}`), and its log line.
+    pub fn accuracy_end(&mut self, now: u32) -> String {
+        self.trace.line(serde_json::json!({ "t": now, "accuracy": self.accuracy.json() }));
+        self.accuracy.line()
     }
 
     /// The match-end line of the hit share by shooter ([`hit_share::HitShare::line`]).

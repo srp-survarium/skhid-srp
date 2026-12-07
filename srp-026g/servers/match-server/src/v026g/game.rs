@@ -6006,7 +6006,7 @@ impl Game {
                 .map(|peer| peer.uploads_refused)
                 .sum::<u32>()
         );
-        if let Some(walkers) = self.walkers.take() {
+        if let Some(mut walkers) = self.walkers.take() {
             log::info!(
                 "Match {:#x}: the bots' polls: {}",
                 self.id,
@@ -6068,6 +6068,7 @@ impl Game {
                 walkers.bots.trap_report()
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
+            log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
             // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
             for line in walkers.bots.drift_report() {
                 log::info!("Match {:#x}: the bots' {line}", self.id);
