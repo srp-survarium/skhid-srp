@@ -368,13 +368,13 @@ impl WalkGrid {
         // "off link 664: mask 0x1eef against Share(None)").
         let keep = |p: super::rim::RimPress, landed: &mut bool, best: &mut Option<Made>| keep_usable(&p, landed, best);
         for &aim in aims {
-            keep(self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, ground), &mut landed, &mut best);
+            keep(self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, ground, None), &mut landed, &mut best);
         }
         if best.is_none() && landed {
             for &aim in aims {
                 for (kind, leads) in &presses {
                     for &lead in leads {
-                        let p = self.best_press_with(world, s, a, b, way, &[(*kind, vec![lead])], aim, lands, kits, ground);
+                        let p = self.best_press_with(world, s, a, b, way, &[(*kind, vec![lead])], aim, lands, kits, ground, None);
                         keep(p, &mut landed, &mut best);
                     }
                 }
@@ -481,7 +481,7 @@ impl WalkGrid {
         let mut out = Vec::new();
         for (kind, leads) in all_presses() {
             for lead in leads {
-                let p = self.best_press_with(world, s, l.from, l.to, l.press_way(a, b), &[(kind, vec![lead])], l.aim, lands, kits, self.fall_ground());
+                let p = self.best_press_with(world, s, l.from, l.to, l.press_way(a, b), &[(kind, vec![lead])], l.aim, lands, kits, self.fall_ground(), None);
                 for m in p.made.iter().chain(&p.others) {
                     out.push((kind, lead, self.position(m.to), m.share.mask().map_or(0, Mask::bits)));
                 }
@@ -577,7 +577,7 @@ impl WalkGrid {
             let len = a.distance_xz(q).max(1e-4);
             let line = ((q.x - a.x) / len, (q.z - a.z) / len);
             let lands = |st: &[FlightStep]| self.drop_rest(st, &|g| self.own_top(t, g));
-            let p = self.best_press_with(world, s, l.from, t, line, &[(kind, vec![lead])], l.aim, lands, kits, self.fall_ground());
+            let p = self.best_press_with(world, s, l.from, t, line, &[(kind, vec![lead])], l.aim, lands, kits, self.fall_ground(), None);
             if let Some(m) = p.made.iter().find(|m| self.own_top(t, m.to) && m.share.mask().is_some_and(|k| k.lands(0))) {
                 return Some(DropVerdict::Moved(OffLink { to: m.to, press: m.press, share: m.share, walk: m.walk, aim: m.aim, way: None, ..*l }));
             }
@@ -668,7 +668,7 @@ impl WalkGrid {
         let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
         let drop = l.kind == LinkKind::GapDrop;
         let lands = |st: &[FlightStep]| self.rest_by(drop, st, &|g| self.own_top(l.to, g));
-        let p = self.best_press_with(world, s, l.from, l.to, way, &super::rim::presses(&gap_leads()), l.aim, lands, kits, self.fall_ground());
+        let p = self.best_press_with(world, s, l.from, l.to, way, &super::rim::presses(&gap_leads()), l.aim, lands, kits, self.fall_ground(), None);
         let now = p.made.iter().chain(&p.others).find(|m| self.own_top(l.to, m.to)).map(PressFound::of);
         Some((rest_off, now))
     }
@@ -1041,7 +1041,8 @@ fn press_scan_job(ctx: &PressScanCtx<'_>, item: &PressScanItem) -> PressScanOut 
         }
         r.lands.rest(grid, r.a, r.b, st)
     };
-    let scan = grid.scan_press_with(ctx.world, ctx.s, r.a, r.b, r.way, &r.presses.list(), r.aim, &lands, ctx.body_cap, r.ground);
+    // [builder cuts 3] No bar: a scan job stands alone (its result is stored by its own key), so no other aim's scan bounds it.
+    let scan = grid.scan_press_with(ctx.world, ctx.s, r.a, r.b, r.way, &r.presses.list(), r.aim, &lands, ctx.body_cap, r.ground, None);
     PressScanOut { scan, reach_m: reach.get() }
 }
 
