@@ -269,7 +269,6 @@ pub(crate) fn speedruns_page(lang: Lang, header: &str) -> Response {
             ("allSizes", lang.t("All sizes")),
             ("equipment", lang.t("Equipment level")),
             ("date", lang.t("Date")),
-            ("records", lang.t("Records")),
             ("noRuns", lang.t("No runs yet.")),
         ];
         text.extend(words.map(|(name, word)| (name.to_owned(), Value::String(word))));
