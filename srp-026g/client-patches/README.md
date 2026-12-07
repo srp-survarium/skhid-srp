@@ -8739,9 +8739,23 @@ name in two folders may be two motions (`tt33/idle_wpn_loby_1` and `ak/idle_wpn_
 clips of one size and key count too (`ak/idle_wpn_loby` and `ak/idle_wpn_loby_3`). So a clip is
 told by its curves' length and hash, never by its name or its whole bytes.
 
-A weapon whose list has not that clip picks as the game does. `SKHID_LOBBY_TIMING=on` says each
-case in the patches' log, with the clips' names, and every pick of the shown player's that nothing
-carries with how far the idle before was. Nothing a match computes.
+A weapon whose list has not that clip (the TT-33's and the PKP's lists against the AK family's)
+gets a cross-fade from the old idle:
+
+- `lobby_idle.replacing` holds the old idle's clip (a reference of ours, lock xadd +DCh, given
+  back with the game's release 0x11450, `engine_managed_release`).
+- `lobby_idle.pick` lends that clip the list's place the game's pick chose (the place's managed
+  pointer, the list's own put back at `lobby_idle.start` in the same call: 0x296D1E..0x296E29 has
+  no way out and reads the place only to take the clip, 0x296D33..0x296D51): the new player's
+  first lexeme is the old clip at the old time.
+- Its next selection (its first tick's, above) picks the weapon's own clip, which comes in with
+  the preview state's 0.3 s blend. `lobby_dress.frame` (order 5, after patch 300's, which has
+  order 1) sets the player's +33Eh at each update until that pick, so a selection comes whatever
+  the inventory says.
+
+`SKHID_LOBBY_TIMING=on` says each case in the patches' log, with the clips' names, and every pick
+of the shown player's that nothing carries with how far the idle before was. Nothing a match
+computes.
 
 ## The particles' turbulence in Rust (patch 297, unreleased)
 

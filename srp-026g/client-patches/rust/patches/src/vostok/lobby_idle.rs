@@ -1,6 +1,7 @@
 //! Patch 282's runtime (`patches::lobby_idle`, docs/notes/lobby-dress.md, "The idle over a
 //! swap"): the idle clip the lobby's own character plays when its player is swapped, and the new
-//! player's picks made that clip, at the same time into it, until its first frame is over.
+//! player's picks made that clip, at the same time into it, until its first frame is over; a
+//! weapon without that clip takes the held old one for a pick, and blends its own in from it.
 //!
 //! The lobby plays one random clip of the held weapon's preview list after another
 //! (player_logic_preview_state::selected_animations 0x296D00, each blended in over 0.3 s). Most
@@ -161,11 +162,13 @@ unsafe fn own(character: raw::LobbyCharacter) -> bool {
 /// addresses (keys): the lobby's three characters and one more.
 static PICKED: GameCell<[Option<(u32, u32)>; 4]> = GameCell::new([None; 4]);
 
-/// A preview state's lexeme is made (`lobby_idle.start`): the clip it picked is its player's idle.
-/// Its mixing tree also plays the held item's own clip, and during a blend the idle before, so
-/// this is how the idle is told among them.
+/// A preview state's lexeme is made (`lobby_idle.start`): a list's place lent at the pick holds
+/// its own clip again, and the clip picked is its player's idle. The player's mixing tree also
+/// plays the held item's own clip, and during a blend the idle before, so this is how the idle
+/// is told among them.
 pub fn lexeme_made(ctx: &Context<'_>) {
     let thread = ctx.thread();
+    give_back(thread);
     // SAFETY: the site's EBX and EDI: the preview state and the lexeme parameters
     // animation_lexeme_init just filled with the picked clip's intervals (the first holds it).
     let picked = unsafe {
@@ -190,11 +193,12 @@ pub fn lexeme_made(ctx: &Context<'_>) {
 }
 
 /// The idle `player` plays: the state of its tree that plays the clip its preview state picked
-/// last (`PICKED`), when it has more than a blend's time left to play ([`Phase::goes_on`]).
+/// last (`PICKED`), when it has more than a blend's time left to play ([`Phase::goes_on`]), and
+/// that clip.
 ///
 /// # Safety
 /// `player` is alive, its animation tree its own (on the lobby's thread, between ticks).
-unsafe fn playing(thread: &Thread, player: raw::Player) -> Option<Phase> {
+unsafe fn playing(thread: &Thread, player: raw::Player) -> Option<(Phase, raw::ManagedResource)> {
     let idle = PICKED.get(thread).into_iter().flatten().find(|(picked, _)| *picked == player.address())?.1;
     // SAFETY: the caller's; the tree holds animation_count consecutive states while it lives, and
     // each state's node its intervals, the state's +5Ch the one it plays (read the same way at
@@ -211,23 +215,59 @@ unsafe fn playing(thread: &Thread, player: raw::Player) -> Option<Phase> {
             }
             let length = *state.node()?.intervals()?.at(interval as usize).length();
             let phase = Phase { clip: read(resource, Clip::of), interval, seconds: *state.seconds() };
-            phase.goes_on(length).then_some(phase)
+            phase.goes_on(length).then_some((phase, resource))
         })
     }
 }
 
+/// The old idle's clip, one reference of it ours, from the swap until the new player's first
+/// lexeme: the clip a cross-fade starts from, when the new weapon has it not.
+static HELD: GameCell<Option<raw::ManagedResource>> = GameCell::new(None);
+
+/// The held clip goes back (the resource goes with our reference when it is the last).
+fn let_go(thread: &Thread) {
+    let Some(resource) = HELD.get(thread) else { return };
+    HELD.set(thread, None);
+    let holder = resource.address();
+    // SAFETY: one reference of the resource is ours (`hold`); the game's own release of a
+    // managed pointer (0x11450), on the game's thread, over a holder of ours it does not clear.
+    unsafe { raw::engine_managed_release((&holder as *const u32).cast_mut().cast()) };
+}
+
+/// `resource` is held (one reference ours) in place of the clip held before.
+///
+/// # Safety
+/// `resource` is a live managed resource.
+unsafe fn hold(thread: &Thread, resource: raw::ManagedResource) {
+    let_go(thread);
+    // SAFETY: the caller's; a reference taken as the game takes one (lock xadd +DCh, 0x296D51).
+    unsafe { AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel) };
+    HELD.set(thread, Some(resource));
+}
+
+/// A preview list's place lent to the held clip for one pick, and the clip it holds.
+static LENT: GameCell<Option<(raw::PreviewClipEntry, Option<raw::ManagedResource>)>> = GameCell::new(None);
+
 /// on_player_ready before the shown player is taken out (`lobby_idle.replacing`), for the lobby's
 /// own character (None for another): the idle its shown player plays, when a made player is to
-/// take its place (None: a cancelled player, no player shown, no idle).
+/// take its place (None: a cancelled player, no player shown, no idle); its clip is held.
 pub fn replacing(ctx: &Context<'_>) -> Option<Option<Phase>> {
+    let thread = ctx.thread();
     // SAFETY: the site's EBX, on_player_ready's character, on the lobby's thread; its shown
-    // player is still in the scene, untouched by this call so far.
+    // player is still in the scene, untouched by this call so far, its clips alive.
     unsafe {
         let character = raw::site::lobby_idle_replacing::character(ctx).filter(|c| own(*c))?;
-        if *character.cancelled() != 0 {
-            return Some(None);
+        let idle = if *character.cancelled() != 0 { None } else { character.player().and_then(|player| playing(thread, player)) };
+        match idle {
+            Some((phase, resource)) => {
+                hold(thread, resource);
+                Some(Some(phase))
+            }
+            None => {
+                let_go(thread);
+                Some(None)
+            }
         }
-        Some(character.player().and_then(|player| playing(ctx.thread(), player)))
     }
 }
 
@@ -241,13 +281,26 @@ pub fn installed(ctx: &Context<'_>) -> Option<Actor> {
     }
 }
 
-/// The preview state at `lobby_idle.pick`, when it is `actor`'s: its pick made `phase`'s clip
-/// when the weapon's list has it (EAX the clip's index; true). False: the list has it not, the
-/// pick stays the game's. With `log`, the list's clips' names are said.
-pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Option<bool> {
+/// How a pick of the new player's was made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pick {
+    /// Its weapon's list has the old idle's clip: picked.
+    Same,
+    /// It has it not: the held old clip is lent the game's pick's place for this pick.
+    Lent,
+    /// It has it not, and no clip is held: the game's pick.
+    Own,
+}
+
+/// The preview state at `lobby_idle.pick`, when it is `actor`'s (None for another's): its pick is
+/// `phase`'s clip, its own or the held one. With `log`, the list's clips' names are said.
+pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Option<Pick> {
+    let thread = ctx.thread();
     // SAFETY: the site's EBX, the preview state choosing; its selector's player is the one whose
     // animation player it subscribed to (initialize 0x296B55); its list holds `count` managed
-    // clips, indexed by the pick (0x296D1E), each alive while the state holds it.
+    // clips, indexed by the pick (0x296D1E), each alive while the state holds it. A place lent is
+    // given back at `lobby_idle.start` in the same call (0x296D1E..0x296E29 has no way out), which
+    // reads it only to take the clip (0x296D33..0x296D51, its own reference).
     unsafe {
         let state = raw::site::lobby_idle_pick::state(ctx)?;
         let player = state.selector()?.preview_player()?;
@@ -263,25 +316,34 @@ pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Op
                 }
             }
         }
-        let index = (0..count).find(|&at| clips.at(at).clip().is_some_and(|resource| read(resource, |file, address| phase.clip.is(file, address))));
-        if log && let Some(resource) = index.and_then(|at| clips.at(at).clip()) {
+        let own = (0..count).find(|&at| clips.at(at).clip().is_some_and(|resource| read(resource, |file, address| phase.clip.is(file, address))));
+        if log && let Some(resource) = own.and_then(|at| clips.at(at).clip()) {
             say("the same clip in the new weapon's list ", resource);
         }
-        Some(match index {
-            Some(index) => {
-                ctx.set_reg(Reg::Eax, index as u32);
-                true
+        if let Some(index) = own {
+            ctx.set_reg(Reg::Eax, index as u32);
+            return Some(Pick::Same);
+        }
+        let index = ctx.reg(Reg::Eax) as usize;
+        match HELD.get(thread) {
+            Some(held) if index < count => {
+                let entry = clips.at(index);
+                LENT.set(thread, Some((entry, entry.clip())));
+                entry.set_clip(Some(held));
+                Some(Pick::Lent)
             }
-            None => false,
-        })
+            _ => Some(Pick::Own),
+        }
     }
 }
 
-/// The lexeme's parameters at `lobby_idle.start`, when the preview state is `actor`'s: the picked
-/// clip starts in `phase`'s interval at its time, when its intervals are that clip's and the
-/// time is within the interval (Some(true)); Some(false) when they are not (the game's start
-/// stays). None: another player's pick.
+/// The lexeme's parameters at `lobby_idle.start`, after [`lexeme_made`], when the preview state
+/// is `actor`'s (None for another's): the picked clip starts in `phase`'s interval at its time,
+/// when its intervals are that clip's and the time is within the interval with more than a
+/// blend's time left (Some(true)); Some(false) when they are not (the game's start stays). The
+/// held clip goes back either way: the lexeme holds its own references.
 pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase) -> Option<bool> {
+    let thread = ctx.thread();
     // SAFETY: the site's EBX and EDI: the preview state, and the lexeme parameters
     // animation_lexeme_init just filled with the picked clip's `count` intervals; nothing has read
     // their start yet (binary_tree_animation_node at 0x296E33).
@@ -291,18 +353,57 @@ pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase) -> Option<bool> {
             return None;
         }
         let parameters = raw::site::lobby_idle_start::parameters(ctx)?;
-        let Some(intervals) = parameters.intervals() else { return Some(false) };
-        if phase.interval >= *parameters.count() {
-            return Some(false);
+        let started = match parameters.intervals() {
+            Some(intervals) if phase.interval < *parameters.count() => {
+                let interval = intervals.at(phase.interval as usize);
+                let same = interval.clip().is_some_and(|resource| read(resource, |file, address| phase.clip.is(file, address)));
+                same && phase.goes_on(*interval.length())
+            }
+            _ => false,
+        };
+        if started {
+            *parameters.start_interval() = phase.interval;
+            *parameters.start_seconds() = phase.seconds;
         }
-        let interval = intervals.at(phase.interval as usize);
-        let same = interval.clip().is_some_and(|resource| read(resource, |file, address| phase.clip.is(file, address)));
-        if !same || !phase.goes_on(*interval.length()) {
-            return Some(false);
+        let_go(thread);
+        Some(started)
+    }
+}
+
+/// A list's place lent at the pick holds its own clip again (at `lobby_idle.start`, in the same
+/// selected_animations call; nothing when none is lent).
+fn give_back(thread: &Thread) {
+    let Some((entry, original)) = LENT.get(thread) else { return };
+    LENT.set(thread, None);
+    // SAFETY: the place was lent in this same call (`pick`); the list holds it and the reference
+    // of the clip it is given back, which it never gave up.
+    unsafe { entry.set_clip(original) };
+}
+
+/// Whether the preview state at `lobby_idle.pick` is `actor`'s.
+pub fn picks_for(ctx: &Context<'_>, actor: Actor) -> bool {
+    // SAFETY: the site's EBX, the preview state choosing; its selector's player (0x296B55).
+    unsafe {
+        raw::site::lobby_idle_pick::state(ctx)
+            .and_then(|state| state.selector())
+            .and_then(|selector| selector.preview_player())
+            .is_some_and(|player| player.address() == actor.0)
+    }
+}
+
+/// The lobby's own character's update begins (`lobby_dress.frame`) and its player is `actor`:
+/// its animations are selected again at this frame's tick (base_player::tick_animations
+/// 0x2D8EF1: +33Eh), so the preview state picks the weapon's own clip and blends it in over
+/// 0.3 s, as it blends every next idle. Nothing when the character or its player is another.
+pub fn select_again(ctx: &Context<'_>, actor: Actor) {
+    // SAFETY: the site's ESP+4, the character update runs for, on the lobby's thread; its player
+    // is alive while it is shown, and the tick that reads +33Eh comes after this hook (update_to
+    // 0x284A73).
+    unsafe {
+        let character = raw::site::lobby_dress_frame::frame(ctx).and_then(|frame| frame.character()).filter(|c| own(*c));
+        if let Some(player) = character.and_then(|character| character.player()).filter(|player| player.address() == actor.0) {
+            *player.need_to_select_animations() = 1;
         }
-        *parameters.start_interval() = phase.interval;
-        *parameters.start_seconds() = phase.seconds;
-        Some(true)
     }
 }
 
