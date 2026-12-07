@@ -1188,7 +1188,7 @@ def test_upgrade_preview(original, image, before):
     state = P.late_join_state_va(late_join) + P.UPGRADE_PREVIEW_STATE_OFFSET
     preview_state = P.late_join_state_va(late_join) + P.WEAPON_PREVIEW_STATE_OFFSET
     code = open(P.upgrade_preview_bin(), "rb").read()
-    listing = ndisasm(code[:code.index(b"srp_scope_fit\0")], code_va)
+    listing = ndisasm(code[:code.index(b"srp\0srp: upgrade preview")], code_va)
     starts = {a for a, _, _ in listing}
     inner = [t for _, _, text in listing if (t := branch_target(text)) is not None
              and code_va <= t < code_va + len(code) and t not in starts]
