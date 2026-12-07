@@ -446,6 +446,11 @@ package
                   trace("ITEMNAMES the sale asks: " + ask);
                   require(ask == "Used in Loadout 2 and Snipers. Sell anyway?","the sale's question names the loadout (\"" + ask + "\")");
                   var list:Sprite = openLoadouts();
+                  // a renamed row's icon follows its own name
+                  for(var each:int = 0; list != null && each < 5; each++)
+                  {
+                     rowIcon(each,list);
+                  }
                   var row:* = list == null ? null : list.getChildByName("2");
                   if(row != null)
                   {
@@ -518,22 +523,28 @@ package
          }
          for(var i:int = 0; i < 5; i++)
          {
-            var row:* = list.getChildByName(String(i));
-            var icon:* = profile.presetRenameIcon(i);
-            var name:* = row.getChildAt(0);
-            var detail:* = row.getChildAt(1);
-            var r:Rectangle = icon == null ? null : icon.getBounds(row);
-            trace("ITEMNAMES loadout " + (i + 1) + " " + name.text + " | " + detail.text + " | icon " + r);
-            require(r != null && r.width >= 8 && r.height >= 8,"row " + (i + 1) + ": its rename icon");
-            if(r != null)
-            {
-               require(r.left >= name.x + name.textWidth + 4 && r.right < detail.x,"row " + (i + 1) + ": the icon between the name and the level (" + r + ")");
-               require(Math.abs((r.top + r.bottom) / 2 - 18) <= 1.5,"row " + (i + 1) + ": the icon centred in the row (" + r + ")");
-            }
+            rowIcon(i,list);
          }
          calls.length = 0;
          var at:Rectangle = profile.presetRenameIcon(2).getBounds(list.getChildByName("2"));
          list.getChildByName("2").dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false,at.x + at.width / 2,at.y + at.height / 2));
+      }
+
+      // A row's rename icon: right after its name, before the level, centred in the row.
+      private function rowIcon(i:int, list:Sprite) : void
+      {
+         var row:* = list.getChildByName(String(i));
+         var icon:* = profile.presetRenameIcon(i);
+         var name:* = row.getChildAt(0);
+         var detail:* = row.getChildAt(1);
+         var r:Rectangle = icon == null ? null : icon.getBounds(row);
+         trace("ITEMNAMES loadout " + (i + 1) + " " + name.text + " | " + detail.text + " | icon " + r);
+         require(r != null && r.width >= 8 && r.height >= 8,"row " + (i + 1) + ": its rename icon");
+         if(r != null)
+         {
+            require(r.left >= name.x + name.textWidth + 4 && r.left <= name.x + name.textWidth + 24 && r.right < detail.x,"row " + (i + 1) + ": the icon right after the name, before the level (" + r + ")");
+            require(Math.abs((r.top + r.bottom) / 2 - 18) <= 1.5,"row " + (i + 1) + ": the icon centred in the row (" + r + ")");
+         }
       }
 
       // The title pressed: the loadout list open (Transient's top).
