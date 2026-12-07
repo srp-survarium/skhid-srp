@@ -9,6 +9,7 @@ resources/*
 !resources/binary-config-examples
 !resources/game-026g
 client-patches
+!client-patches/localization/english.tsv
 database
 *.md
 **/__pycache__
