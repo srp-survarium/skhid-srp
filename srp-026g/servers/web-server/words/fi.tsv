@@ -50,11 +50,9 @@ By set	Sarjan mukaan
 By slot	Paikan mukaan
 Wiki	Wiki
 Equipment	Varusteet
-Equipment reference	Varusteluettelo
 pieces	kpl
 Nothing matches.	Ei osumia.
 Stats	Tilastot
-Public matches	Julkiset ottelut
 The stats need JavaScript.	Tilastot vaativat JavaScriptin.
 Skhid	Skhid
 mode {0}	pelimuoto {0}
@@ -152,7 +150,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Käynnistä <code>Skhid.bat</c
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Varoittaako Windows tuntemattomasta julkaisijasta? Salli suoritus.<br>Linux: <code>bash Skhid.sh launcher</code>, katso <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Varoittaako Windows tuntemattomasta julkaisijasta? Salli suoritus.<br>Linux: <code>bash Skhid.sh</code>, katso <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Suorita <code>play_skhid.bat</code> kansiossa <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (ukrainaa, ”itä”) on yhteisöpalvelin, jolla Survarium {version} -asiakasohjelma voi taas kirjautua, käydä kauppaa, muodostaa ryhmiä ja pelata otteluita.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Projektin Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Varhainen testipalvelin.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Siinä on bugeja, eikä se välttämättä toimi kokonaan. Edistymisesi, esineesi ja tilisi voivat kadota tai nollautua milloin tahansa, ja palvelin voidaan pysäyttää milloin tahansa. Pelaamalla hyväksyt tämän.
@@ -264,7 +261,6 @@ no: it sees the change at its next sign-in	ei: se näkee muutoksen seuraavalla k
 User name	Kirjautumisnimi	sign-in
 Character	Hahmo
 Account id	Tilin id
-ID	ID
 Earlier names	Aiemmat nimet
 until {}	{} asti
 In the game now	Pelissä nyt
@@ -311,11 +307,8 @@ level {0}	taso {0}
 Can roll	Voi saada
 Comes with	Valmiina
 Modifiers	Lisäominaisuudet
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Esine saa enintään kolme lisäominaisuutta, kukin eri lajia. Mitä vahvempi, sitä harvinaisempi.
 Weapons	Aseet
-Strengths from common to rare.	Voimakkuudet yleisestä harvinaiseen.
 Built into some items	Sisäänrakennettu joihinkin esineisiin
-These never roll.	Näitä ei koskaan arvota.
 No account signs in with that user name (character names are not looked up).	Mikään tili ei kirjaudu tällä käyttäjänimellä (hahmojen nimiä ei haeta).
 Type the user name the player signs in with.	Kirjoita käyttäjänimi, jolla pelaaja kirjautuu.
 Check the account below, then press the reset button.	Tarkista tili alla ja paina sitten nollauspainiketta.
@@ -375,12 +368,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Syntypisteet
 Skhid wiki	Skhid-wiki
 Skhid · Survarium {version} community server	Skhid · Survarium {version} -yhteisöpalvelin
 Skhid · Survarium {version} TEST server	Skhid · Survarium {version} -TESTIPALVELIN
-COMMUNITY SERVER FOR SURVARIUM	SURVARIUMIN YHTEISÖPALVELIN
-TEST SERVER FOR SURVARIUM	SURVARIUMIN TESTIPALVELIN
 {text} is not an item id: nothing was changed.	{text} ei ole esineen id: mitään ei muutettu.
-Exp	KP	formula
-Total	Yhteensä	formula
-Experience gives levels, and every level gives one skill point.	Kokemus antaa tasoja, ja jokainen taso antaa yhden taitopisteen.
 Clan	Klaani
 Matches	Ottelut	stats
 Player name	Pelaajan nimi
@@ -444,16 +432,18 @@ Accuracy	Tarkkuus
 Weapon	Ase
 Kit	Varustus
 Favourite equipment	Suosikkivarusteet
+Nothing in this kit.	Tässä varustuksessa ei ole mitään.
 1000+ shots	1000+ laukausta
 5+ matches	5+ ottelua
 HS %	Pääosuma-%
 Avg distance	Keskim. etäisyys
 Through walls	Seinien läpi
-WALLS %	SEINÄT %
+Walls %	Seinät %
 Ricochets	Kimmokkeet
 No weapons counted yet.	Aseita ei ole vielä laskettu.
 No public matches yet.	Julkisia otteluita ei vielä ole.
 No player with public matches named “{}”.	Ei pelaajaa, jolla on julkisia otteluita ja nimi ”{}”.
+No player with the id {} has public matches.	Ei pelaajaa, jolla on tunnus {} ja julkisia otteluita.
 No clan tagged [{}].	Ei klaania tunnuksella [{}].
 No public match {}.	Ei julkista ottelua {}.
 This server keeps no match history.	Tämä palvelin ei säilytä otteluhistoriaa.
@@ -597,14 +587,12 @@ Pistol	Pistooli
 Shotgun	Haulikko
 Assault rifle	Rynnäkkökivääri
 Machine gun	Konekivääri
-Skhid revision {revision}	Skhid, revisio {revision}
 Stat	Arvo
 Better	Parempi
 Worse	Huonompi
 weapons	asetta	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Vertaa aseita tai avaa rivi nähdäksesi vahingon, käsittelyn, tarkkuuden, rekyylin ja tähtäimen heilunnan.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Arvot valitulla patruunalla, aseen vakiopatruuna ensin. Parannuksia ja hahmon bonuksia ei ole huomioitu. Pelin kortti näyttää suurimman vahingon ja suurimman panssarinläpäisyn kaikista aseen patruunoista.
 Find a weapon	Etsi ase
+Values with the chosen round, without upgrades or character bonuses.	Arvot valitulla patruunalla, ilman parannuksia ja hahmon bonuksia.
 Weapon class	Aseluokka
 All classes	Kaikki luokat
 Damage: high to low	Vahinko: suurimmasta pienimpään
@@ -613,7 +601,6 @@ Compare weapons	Aseiden vertailu
 Only differences	Vain erot
 Color better / worse values	Väritä paremmat / huonommat arvot
 Recoil and spread →	Rekyyli ja hajonta →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Valitse kaksi asetta vertailtavaksi. Samat arvot ja neutraalit ominaisuudet säilyttävät tavallisen värinsä.
 No differences in the displayed stats.	Näytetyissä arvoissa ei ole eroja.
 m	m	unit
 kg	kg	unit
@@ -638,7 +625,6 @@ Movement speed modifier	Liikenopeuden kerroin
 Base aim zoom	Tähtäyksen perussuurennus
 Fire modes	Tulimuodot
 Accuracy & spread	Tarkkuus ja hajonta
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Hajonnan arvot ovat pelin omissa yksiköissä. Kasvun ja palautumisen parametrit näytetään ilman parempi/huonompi-arviota.
 Base dispersion	Perushajonta
 Hip-fire spread multiplier	Lonkkatulen hajonnan kerroin
 Spread added per shot	Hajonta laukausta kohden
@@ -900,16 +886,14 @@ Top-down view of	Näkymä ylhäältä:
 Now click the target.	Napsauta nyt kohdetta.
 Click the shooter, then the target.	Napsauta ampujaa, sitten kohdetta.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Oranssi rengas: täysi vahinko {from} m asti; katkoviiva: vähimmäisvahinko {to} m:stä alkaen.
-health shown ×100 (body 100, head 40)	terveys näytetään ×100 (vartalo 100, pää 40)
 Shooter	Ampuja
-fires	ampuu
 Distance to target	Etäisyys kohteeseen
 Wall in front of the target	Seinä kohteen edessä
 Weapon bonuses	Asebonukset
-— — HIT — →	— — OSUMA — →
-takes the hit	ottaa osuman
 Current pain	Nykyinen kipu
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Kipu, joka kohteella on jo aiemmista osumista. Se laskee nollaan nopeudella 10 sekunnissa, kun 8 s on kulunut ilman osumaa.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Sama etäisyys, seinä, ruumiinosa, panssari ja kohteen efektit. Jokainen ase käyttää tätä kohdetta vastaan parasta patruunaansa, ellet valitse "vakiopatruuna". Napsauta riviä valitaksesi sen aseen.
+Spread values use the game's own units.	Hajonnan arvot ovat pelin omissa yksiköissä.
+Pain drains back to none at 10 a second once 8 s pass without a hit.	Kipu laskee nollaan nopeudella 10 sekunnissa, kun 8 s on kulunut ilman osumaa.
 Armour bonuses	Panssaribonukset
 Artefacts, drugs & skills	Artefaktit, lääkkeet ja taidot
 Measure on a map	Mittaa kartalla
@@ -918,7 +902,6 @@ bullet before armour	luoti ennen panssaria
 after this armour	tämän panssarin jälkeen
 Every body part, this shot	Jokainen ruumiinosa, tämä laukaus
 Every weapon against this target	Jokainen ase tätä kohdetta vastaan
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Sama etäisyys, seinä, ruumiinosa, panssari ja kohteen efektit. Jokainen ase käyttää tätä kohdetta vastaan parasta patruunaansa, ellet valitse "vakiopatruuna". Napsauta riviä valitaksesi sen aseen.
 Formula	Kaava
 Healing	Parannus
 Previous shot	Edellinen laukaus
@@ -958,10 +941,10 @@ Next activation	Seuraava aktivointi
 Regeneration limit	Palautumisraja
 Missing health restored	Palautettu puuttuva terveys
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Jokainen aktivointi jättää artefaktille 80% sen voimasta: 100 → 80 → 64 → 51%…, ja 90%, kun sen kantajalla on taskussa {booster}: 100 → 90 → 81 → 73%… Se ei koskaan lopu, ja aktivoinnit pysyvät siinä kappaleessa, kunnes saat uuden.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Jokainen rivi: niin monen 80%:n aktivoinnin jälkeen passiivi nyt ja seuraava aktivointi. Vain näppäimellä aktivoidut kappaleet heikkenevät.
 It still cures injuries on every activation.	Se parantaa yhä vammat jokaisella aktivoinnilla.
 Its skills work at its power: {skills}.	Sen taidot toimivat sen voimalla: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Palautumisraja lisätään kunkin ruumiinosan omaan rajaan, kuitenkin enintään täyteen.
+Only the copies a press fires wear.	Vain näppäimellä aktivoidut kappaleet heikkenevät.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomaliat
@@ -1037,6 +1020,7 @@ Badges	Kunniamerkit
 Drops	Pudotukset
 Original drops	Alkuperäiset pudotukset
 Original premium	Alkuperäiset premium
+Weapon paints	Aseiden maalaukset
 Given	Annetut
 Each faction sells its own for silver.	Kukin ryhmittymä myy omiaan hopealla.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Myydään hopealla: ryhmittymän merkkiä se ryhmittymä nimessä olevasta arvosta alkaen, muita jokainen kauppias.
@@ -1048,7 +1032,6 @@ A user name: 1 to 99 bytes, no control or invisible characters.	Kirjautumisnimi:
 Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Tili #{account_id} luotu: kirjautumisnimi {login}, näkyy nimellä {name}. Ensimmäinen kirjautuminen asettaa salasanan; käyttämättömänä se vanhenee {at} UTC.
 An account signs in with that user name already.	Tällä kirjautumisnimellä on jo tili.
 Create	Luo
-Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Luo tilin, vaikka rekisteröityminen on suljettu. Sillä ei ole salasanaa: pelaajan ensimmäinen kirjautuminen tällä nimellä asettaa sen. Jos kukaan ei kirjaudu {hours} tunnin aikana, se vanhenee eikä siihen voi enää kirjautua.
 New account	Uusi tili
 Not signed in yet	Ei vielä kirjautunut
 Shown name (empty: from the user name)	Näkyvä nimi (tyhjä: kirjautumisnimestä)
@@ -1103,3 +1086,20 @@ Medicine	Lääkkeet
 Boosters	Piristeet
 Grenades and traps	Kranaatit ja ansat
 Other	Muut
+# The stats' Bot runs board.
+Solo	Yksin
+Fastest win	Nopein voitto
+Most kills	Eniten tappoja
+Time	Aika
+Side	Puoli	team
+Team size	Joukkueen koko
+Revision	Revisio
+All revisions	Kaikki revisiot
+Party	Ryhmä
+All sizes	Kaikki koot
+Equipment level	Varustetaso
+Date	Päivä
+Records	Ennätykset
+No runs yet.	Ei vielä juoksuja.
+Speedruns	Speedrunit
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (ukrainaa, ”itä”) tuo Survarium {version} -version takaisin: kirjaudu, muodosta ryhmiä ja pelaa otteluita.

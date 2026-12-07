@@ -92,7 +92,15 @@ With raw input:
 18. the system refusing that registration: one line with its error, flags 0
    kept, not asked again;
 19. every function returns as the original's (ESP, the lock free, EBX ESI EDI
-   EBP kept).
+   EBP kept);
+20. a state line at every change of the keyboard focus, of the clip told or
+   freed, of whose the clicks are, and of the game's bytes with the cursor
+   wanted where it was (the menu over the lobby);
+21. 300 polls with the game in front and no packet: one line with who the
+   mouse's raw input is registered for, the registration made the inbox's
+   again when another window has it; the packets' coming back said;
+22. a button handed the game held the same for 1800 polls: one line a
+   stretch (a release that never came: the lobby's camera takes every move).
 
 Refused (no window made, RegisterRawInputDevices fails, or the game on one
 core, whose polling thread pumps its window's messages and would take the
@@ -170,6 +178,10 @@ ACCESS_DENIED = 5
 NOTE = tuple("srp: raw_mouse: " + start for start in
              ("the cursor ", "the system lost the clip", "the game put the cursor", "no more lines of the cursor",
               "the buttons held", "the mouse's clicks raw input's alone"))
+# the state's lines: every change of the keyboard focus, the clip, whose the clicks are, the game's
+# bytes, a silence of the mouse and a button held long
+STATE = "srp: raw_mouse: state: "
+QUIET, STUCK = 300, 1800                          # the polls before a silence and a button held are said
 ALONE = 0x30 | 0x200                              # RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE
 ALONE_LINE = ("srp: raw_mouse: the mouse's clicks raw input's alone while the cursor is pinned "
               "(no message of the mouse, no click puts a window in front)\r\n")
@@ -215,6 +227,7 @@ class Run:
         self.peeks = 0
         self.calls, self.lines, self.polls = [], [], 0
         self.notes = []                  # the cursor's lines of the log, kept apart from the others
+        self.states = []                 # the state's lines, without their start, kept apart too
         # the process's environment; the buttons the system holds (a packet's
         # presses and releases, as the mouse's own); who the mouse's raw input
         # is registered for
@@ -403,9 +416,11 @@ class Run:
             assert self.emu.reg_read(reg) == value, hex(reg)
         assert self.read(MOUSE + 0x30) == 0, "the mouse's lock released"
         assert not self.reads and not self.acquires, (self.reads, self.acquires)
+        states = [line for line in self.lines if line.startswith(STATE)]
+        self.states += [line[len(STATE):-2] for line in states]
         notes = [line for line in self.lines if line.startswith(NOTE)]
         self.notes += notes
-        return self.emu.reg_read(UC_X86_REG_EAX), self.calls, [line for line in self.lines if line not in notes]
+        return self.emu.reg_read(UC_X86_REG_EAX), self.calls, [line for line in self.lines if line not in notes + states]
 
     def poll(self, **device):
         """One mouse::execute: its calls, its lines, the mouse's state
@@ -796,6 +811,84 @@ def clicks(built):
     print("ok 18. the system refusing that registration: one line with its error, the mouse read as before")
 
 
+def states(built):
+    """Every change of the state in the log, so that a mouse that stops
+    leaves what came before it: the keyboard focus, the clip told and freed,
+    whose the clicks are, the game's bytes; a silence of the mouse with the
+    game in front (and the registration made the inbox's again when another
+    window has it); a button handed the game held long."""
+    middle = "{},{} to {},{}".format(*MIDDLE_RECT)
+    new = Run(built)
+    new.poll()
+    assert new.states == [], new.states
+    new.set_exclusive(1)
+    assert new.states == [f"the cursor kept in {middle}",
+                          "the mouse's clicks raw input's alone (RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE)"], new.states
+    new.states = []
+    new.message(WM_KILLFOCUS)
+    new.message(WM_SETFOCUS)
+    assert new.states == ["the game's window lost the keyboard focus (WM_KILLFOCUS)",
+                          "the mouse's clicks the system's too (flags 0)", "the cursor freed",
+                          "the game's window got the keyboard focus (WM_SETFOCUS)"], new.states
+    new.states = []
+    new.poll()
+    assert new.states == [f"the cursor kept in {middle}",
+                          "the mouse's clicks raw input's alone (RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE)"], new.states
+    new.states = []
+    new.show(active=0, menu=1)                                   # the menu over the lobby: still pinned
+    new.poll()
+    new.poll()
+    assert new.states == ["the game's bytes now world active 0, hud cursor 0, menu 1"], new.states
+    print("ok 20. the log says every change of the keyboard focus, of the clip, of whose the clicks are and of the "
+          "game's bytes")
+
+    new = Run(built)
+    new.poll()
+    new.set_exclusive(1)
+    new.input(0xA01, packet(1, 1))
+    new.poll()
+    new.states = []
+    for _ in range(QUIET - 1):
+        new.poll()
+    assert new.states == [], new.states
+    new.poll()
+    assert new.states == [f"no packet for {QUIET} polls with the game in front; the mouse's raw input is registered "
+                          "for this patch's window"], new.states
+    new.told = []
+    for _ in range(QUIET + 5):
+        new.poll()
+    assert new.told == [] and len(new.states) == 1, "said once a silence; a registration of ours is left"
+    new.input(0xA02, packet(2, 0))
+    new.poll()
+    assert new.states[1:] == [f"packets again after {2 * QUIET + 5} polls with none"], new.states
+    new.states, new.target = [], OWN_WINDOW                      # another module took the mouse's raw input
+    for _ in range(QUIET + 1):
+        new.poll()
+    assert new.states == [f"no packet for {QUIET} polls with the game in front; the mouse's raw input is registered "
+                          "for another window (class DIEmWin, the game's own)",
+                          "the mouse's raw input registered for this patch's window again"], new.states
+    assert new.told == [("register", ALONE)] and new.target == INBOX and new.flags == ALONE, new.told
+    print("ok 21. a silence of the mouse with the game in front is said once, with who its raw input is registered "
+          "for; another window's registration is made the inbox's again; the packets' coming back is said")
+
+    new = Run(built)
+    new.poll()
+    new.set_exclusive(1)
+    new.input(0xA03, packet(buttons=0x4))                        # the right down; its release never comes
+    new.states = []
+    for _ in range(STUCK + 1):                                   # the first poll hands the press
+        new.input(0xA04, packet(1, 0))                           # the mouse moves on: no silence
+        assert new.poll()[2][3] == 0x02
+    assert new.states == [f"the buttons 0x00000002 handed the game held for {STUCK} polls"], new.states
+    new.input(0xA05, packet(buttons=0x8))
+    new.poll()
+    for _ in range(STUCK):
+        new.input(0xA06, packet(1, 0))
+        new.poll()
+    assert len(new.states) == 1, "nothing held: nothing said"
+    print("ok 22. a button handed the game held the same for 1800 polls is said once a stretch")
+
+
 def refused(original, built, line, **without):
     old, new = Run(original, **without), Run(built, **without)
     lost, taken = 0x8007001E, 0
@@ -822,6 +915,7 @@ def main():
     cursor_lines(bytes(built))
     findings(original, bytes(built))
     clicks(bytes(built))
+    states(bytes(built))
     refused(original, bytes(built), "RegisterRawInputDevices refused, error 5", registers=False)
     refused(original, bytes(built), "no window for raw input, error 5", windows=False)
     refused(original, bytes(built), "the game on one core polls on its window's thread", cores=1)

@@ -37,6 +37,9 @@ package survarium.item
       protected var _startTime:uint = 0;
       
       protected var _mouseDown:int = 0;
+
+      // the press began on the name bar's rename icon (item-names.md): no drag, its click renames
+      protected var _renamePress:Boolean = false;
       
       public function InventoryItem()
       {
@@ -175,6 +178,11 @@ package survarium.item
          var mouseIdx:uint = sfEvent == null ? 0 : sfEvent.mouseIdx;
          var btnIdx:uint = sfEvent == null ? MouseEventEx.LEFT_BUTTON : sfEvent.buttonIdx;
          _mouseDown |= 1 << mouseIdx;
+         _renamePress = btnIdx == MouseEventEx.LEFT_BUTTON && this.onRename(event);
+         if(_renamePress)
+         {
+            return;
+         }
          if(enabled)
          {
             this.setState("down");
@@ -208,6 +216,19 @@ package survarium.item
          {
             return;
          }
+         if(_renamePress)
+         {
+            if(event.type == MouseEvent.CLICK)
+            {
+               _renamePress = false;
+               _mouseDown = 0;
+               if(this.onRename(event))
+               {
+                  dispatchEvent(new Event(Events.ITEM_RENAME,true));
+               }
+            }
+            return;
+         }
          var sfEvent:MouseEventEx = event as MouseEventEx;
          var mouseIdx:uint = sfEvent == null ? 0 : sfEvent.mouseIdx;
          var btnIdx:uint = sfEvent == null ? MouseEventEx.LEFT_BUTTON : sfEvent.buttonIdx;
@@ -219,6 +240,13 @@ package survarium.item
          dispatchEvent(sfButtonEvent);
       }
       
+      // Whether the mouse event is on the tile's rename icon (ItemRendererInv.renameHit).
+      protected function onRename(event:MouseEvent) : Boolean
+      {
+         var renderer:ItemRendererInv = this.itemRenderer as ItemRendererInv;
+         return renderer != null && renderer.renameHit(event.stageX,event.stageY);
+      }
+
       protected function updateGlow() : void
       {
          var mask:Sprite;

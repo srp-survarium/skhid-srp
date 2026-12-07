@@ -475,7 +475,7 @@ def check_reload(data,kit=0):
 # Sharp Eye: weapon_core::instant_aim_start / _end from after their first call to
 # just past the site (its replayed movss xmm2), the real getter of modifier 49 between.
 AIMS = [(0x2E1B66, 0x2E1BA7), (0x2E1C07, 0x2E1C48)]
-AIM_BONUS = [0, .05, .10, .15]
+AIM_BONUS = [0, .12, .15, .18]
 
 def check_aim(data,kit=0):
     # The sight's time B (weapon+5F8h), the kit's aim sum S (modifier 49),
@@ -499,7 +499,7 @@ def check_aim(data,kit=0):
                         bonus=AIM_BONUS[rank] if antitoxin and 1+s>0 else 0
                         close(time,base*max(0,max(0,1+s)-bonus))
                         outcome.append((rank,antitoxin,entry,s,base,time))
-    print('Sharp Eye: modifier 49 -5/-10/-15% added to the kit\'s (0, -12%, -90%, -150%) as the sight comes up and goes down, an antitoxin on/off (a painkiller none), never below 0: PASS')
+    print('Sharp Eye: modifier 49 -12/-15/-18% added to the kit\'s (0, -12%, -90%, -150%) as the sight comes up and goes down, an antitoxin on/off (a painkiller none), never below 0: PASS')
     return outcome
 
 # Second Wind: medkit::tick's first tick of the active time, after remove_affects.
@@ -527,6 +527,78 @@ def check_second_wind(data,kit=0):
                 close(g.float(PLAYER+0x6c0),100)
                 outcome.append((rank,kind,current,g.read(PLAYER+0x6c0+0x6c)))
     print('Second Wind: an antitoxin\'s active time begins: +20/+30/+40 energy up to the most; a science medkit, a painkiller, a bandage none: PASS')
+    return outcome
+
+# Fleet Foot: base_player::movement_speed whole, from its entry to the
+# medical.movement site (0x2DBC91), its walked and aimed branches through the
+# medical.speed site (0x2DBC84), and base_player::max_speed whole (its
+# movement.cap site 0x2DC068), the real getter of modifier 4 in both.
+MOVEMENT_SPEED, MOVEMENT_END, MAX_SPEED, SET_ACTIVE_DURATION = 0x2DBB50, 0x2DBC91, 0x2DC010, 0x33D41B
+SPEED_BONUS = [0, .03, .04, .05]
+DESIRED = [0.5 + 0.05 * i for i in range(13)]       # the player's +15Ch: walk 0-5, crouch 6-11, sprint 12
+MINIMAL = [ratio / 4 for ratio in DESIRED]          # +190h
+# (direction, posture, mode, aimed, the state 0x2F0980 picks)
+GAITS = [(6,0,1,0,0),(6,0,1,1,3),(18,0,1,0,1),(24,0,1,0,2),(6,1,1,0,6),(6,0,3,0,12)]
+WALK, SPRINT = (3.5, .875), (5.0, 1.25)             # max_speed's walk_fwd and sprint_fwd (+1E8h..+1F4h)
+
+def f32(value): return struct.unpack('<f',struct.pack('<f',value))[0]
+
+def check_fleet_foot(data,kit=0):
+    # Ranks 0..3 in two bits at 14 beside the column's others at their top; an
+    # antitoxin on/off (an active painkiller and science medkit are none); the
+    # kit's movement sum S4 (0, +15%, -10%, -150%): the clips' ratio v x (1 +
+    # S4 + bonus) and the step's cap desired x (1 + S4 + bonus), each floored
+    # by its minimal as the game's; S4 at -1 or below stops both as before.
+    outcome=[]
+    for rank in range(4):
+        for antitoxin in (False,True):
+            g=MedicalGame(data)
+            g.emu.mem_write(PLAYER+0x115,bytes([kit]))
+            g.combo((rank<<14)|(3<<12)|(3<<10)|(3<<7))
+            g.carried(True,True,3)
+            g.healing(('infection','body'),True,4)
+            g.healing(('infection',),antitoxin)
+            g.emu.mem_write(PLAYER+0x15c,struct.pack('<13f',*DESIRED))
+            g.emu.mem_write(PLAYER+0x190,struct.pack('<13f',*MINIMAL))
+            g.emu.mem_write(PLAYER+0x1e8,struct.pack('<4f',WALK[0],SPRINT[0],WALK[1],SPRINT[1]))
+            g.word(PLAYER+0x128,0)                     # nothing in hands: max_speed's walk pick
+            for s4 in (0,.15,-.1,-1.5):
+                g.ranks(s4,4)
+                factor=max(0,1+s4)
+                bonus=SPEED_BONUS[rank] if antitoxin and factor>0 else 0
+                for direction,posture,mode,aimed,state in GAITS:
+                    esp=STACK-0x100
+                    for i,v in enumerate((STOP,PLAYER,posture,mode,aimed)):g.word(esp+4*i,v)
+                    g.emu.reg_write(UC_X86_REG_ESP,esp);g.emu.reg_write(UC_X86_REG_EAX,direction)
+                    g.emu.emu_start(MOVEMENT_SPEED,MOVEMENT_END,count=2_000_000)
+                    assert g.emu.reg_read(UC_X86_REG_EIP)==MOVEMENT_END
+                    clip=struct.unpack('<f',(g.emu.reg_read(UC_X86_REG_XMM0)&0xffffffff).to_bytes(4,'little'))[0]
+                    v,m=f32(DESIRED[state]),f32(MINIMAL[state])
+                    close(clip,max(m,v*(factor+bonus)))
+                    outcome.append((rank,antitoxin,s4,state,clip))
+                g.call(MAX_SPEED,eax=PLAYER)
+                cap=struct.unpack('<f',(g.emu.reg_read(UC_X86_REG_XMM0)&0xffffffff).to_bytes(4,'little'))[0]
+                close(cap,max(WALK[1],WALK[0]*(factor+bonus)))
+                assert g.emu.reg_read(UC_X86_REG_ESP)==STACK-0x100
+                outcome.append((rank,antitoxin,s4,cap))
+    # medkit::set_active, on and off (m_active stored before the site): a
+    # holder with Fleet Foot asks for a selection of its movement's clips
+    # (+33Eh) for an antitoxin, not for a painkiller or a science medkit, and
+    # one without it for none; the duration as before.
+    for rank in range(4):
+        for kind in ('antitoxin','science','painkiller'):
+            for active in (True,False):
+                g=MedicalGame(data)
+                g.emu.mem_write(PLAYER+0x115,bytes([kit]))
+                g.combo(rank<<14)
+                item={'antitoxin':lambda:g.healing(('infection',),active),
+                      'science':lambda:g.healing(('infection','body'),active),
+                      'painkiller':lambda:g.carried(True,active)}[kind]()
+                g.emu.mem_write(PLAYER+0x33e,b'\0')
+                close(g.step(SET_ACTIVE_DURATION,6,xmm=15000,ebp=item,ebx=PLAYER),15000)
+                assert g.emu.mem_read(PLAYER+0x33e,1)==bytes([int(rank>0 and kind=='antitoxin')]),(rank,kind,active)
+                outcome.append((rank,kind,active))
+    print('Fleet Foot: movement +3/+4/+5% added to the kit\'s modifier 4 (0, +15%, -10%, -150%) in movement_speed (walk, aimed, sideways, back, crouch, sprint) and in max_speed\'s cap, the minimal floors kept, an antitoxin on/off (a painkiller, a science medkit none); an antitoxin turned on or off asks for a selection: PASS')
     return outcome
 
 def check_regeneration(data,kit=0):
@@ -575,6 +647,7 @@ def main():
     assert check_reload(patched)==check_reload(patched,2)
     assert check_second_wind(patched)==check_second_wind(patched,2)
     assert check_aim(patched)==check_aim(patched,2)
+    assert check_fleet_foot(patched)==check_fleet_foot(patched,2)
     check_particle_capacity(patched)
     check_regeneration(patched);check_regeneration(patched,2)
     assert check_combo(patched)==check_combo(patched,2)

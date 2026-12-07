@@ -940,6 +940,9 @@ struct Peer {
     /// The parts of its client reports logged so far (client patch 126,
     /// `Carrier::key`): each once, however often the client resends it.
     reports_heard: BTreeSet<(u8, u8, u8)>,
+    /// Its game's input timeline (client patch 316): gathered, one log
+    /// line once whole, or with what came when the peer goes.
+    timeline: super::client_report::Timeline,
     executable: super::executable::Receiver,
     /// Its game's resource check (`resource_checks`): offered, asked, logged.
     checks: super::resource_checks::Check,
@@ -1446,37 +1449,7 @@ impl Game {
         if self.recording.is_none() {
             return;
         }
-        let players: Vec<serde_json::Value> = result
-            .players
-            .iter()
-            .map(|player| {
-                serde_json::json!({
-                    "place": player.place,
-                    "account_id": player.account_id,
-                    "team": player.team,
-                    "entered": player.entered,
-                    "present_at_end": player.present_at_end,
-                    "left": player.left,
-                    "time_in_match_ms": player.time_in_match_ms,
-                    "score": player.score,
-                    "kills": player.kills,
-                    "deaths": player.deaths,
-                    "longest_killstreak": player.longest_killstreak,
-                })
-            })
-            .collect();
-        let note = serde_json::json!({
-            "note": "result",
-            "end": format!("{:?}", result.end),
-            "winner": result.winner,
-            "team_points": result.team_points,
-            "duration_ms": result.duration_ms,
-            "played_ms": result.played_ms,
-            "trusted_snapshot_ms": result.trusted_snapshot_ms,
-            "trusted_by": result.trusted_by,
-            "players": players,
-        });
-        self.record_note(note, now);
+        self.record_note(result_note(result), now);
     }
 
     fn players(&self) -> usize {
@@ -1524,6 +1497,30 @@ impl Game {
     /// and a game that died sends nothing at all. PROVEN.
     pub fn take_quits(&mut self) -> Vec<(u32, u32)> {
         std::mem::take(&mut self.quits)
+    }
+
+    /// The admin takes the account's game out of the match
+    /// (`MatchRegistry::remove_player`): removed as any game is
+    /// ([`Self::remove`]), and, the match not over, its place given up as when
+    /// it leaves by its own word ([`Self::take_quits`]), so Play queues it
+    /// for another match instead of sending it back.
+    pub fn remove_by_admin(&mut self, account_id: u32, now: Instant) {
+        let Some(index) = self
+            .formed
+            .places
+            .iter()
+            .position(|place| place.account_id == account_id)
+        else {
+            return;
+        };
+        let Some(session_id) = self.peers.get(index).and_then(Option::as_ref).map(|peer| peer.session_id) else {
+            return;
+        };
+        if self.finished_at.is_none() {
+            self.quits.push((session_id, account_id));
+            self.give_up(index);
+        }
+        self.remove(index, Removal::ByAdmin, now);
     }
 
     /// The match is dropped without having ended by itself (everyone left,
@@ -1673,6 +1670,7 @@ impl Game {
             upload_standing: UploadStanding::default(),
             world_receipts: WorldReceipts::default(),
             reports_heard: BTreeSet::new(),
+            timeline: super::client_report::Timeline::default(),
             executable: super::executable::Receiver::default(),
             checks: super::resource_checks::Check::default(),
             code: super::executable::Blocks::default(),
@@ -1851,6 +1849,10 @@ impl Game {
             return true;
         };
         if carrier.match_id != super::registry::static_id(self.id) || !peer.reports_heard.insert(carrier.key()) {
+            return true;
+        }
+        if let srp_validate::report::Body::Timeline(piece) = &carrier.body {
+            peer.timeline.add(piece, &place.name, place.account_id, self.id);
             return true;
         }
         let srp_validate::report::Body::Checks(part) = &carrier.body else {
@@ -7634,6 +7636,41 @@ impl Game {
             .filter(|reports| reports.contains_key(&index))
             .count()
     }
+}
+
+/// The result note of a match's recording (`record.rs`): its result as the
+/// match server gives it to srp, what `backfill` reads back.
+pub(crate) fn result_note(result: &MatchResult) -> serde_json::Value {
+    let players: Vec<serde_json::Value> = result
+        .players
+        .iter()
+        .map(|player| {
+            serde_json::json!({
+                "place": player.place,
+                "account_id": player.account_id,
+                "team": player.team,
+                "entered": player.entered,
+                "present_at_end": player.present_at_end,
+                "left": player.left,
+                "time_in_match_ms": player.time_in_match_ms,
+                "score": player.score,
+                "kills": player.kills,
+                "deaths": player.deaths,
+                "longest_killstreak": player.longest_killstreak,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "note": "result",
+        "end": format!("{:?}", result.end),
+        "winner": result.winner,
+        "team_points": result.team_points,
+        "duration_ms": result.duration_ms,
+        "played_ms": result.played_ms,
+        "trusted_snapshot_ms": result.trusted_snapshot_ms,
+        "trusted_by": result.trusted_by,
+        "players": players,
+    })
 }
 
 #[cfg(test)]

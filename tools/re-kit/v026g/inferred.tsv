@@ -1610,6 +1610,7 @@ va	status	ref_021d	name
 0x0026f8c0	inferred-medium	0x0019d244	survarium::lobby_client::disconnect
 0x0026fab0	inferred-medium		survarium::lobby_client::sign_in_on_message_received
 0x0026fc60	inferred-medium		survarium::lobby_client::find_inventory_item
+0x0026fd00	inferred-medium		survarium::lobby_client::rename_profile [descriptive]
 0x0026fe20	inferred-medium	0x0019d532	survarium::lobby_client::query_info_from_server
 0x0026ff00	inferred-medium	0x0019d672	survarium::lobby_client::query_player_match_stats
 0x00270260	inferred-medium		survarium::lobby_client::process_own_account
@@ -1676,6 +1677,7 @@ va	status	ref_021d	name
 0x002845c0	inferred-high		survarium::lobby_camera::set_target
 0x00284730	inferred-medium		survarium::lobby_character::lobby_character
 0x002849f0	inferred-high		survarium::lobby_character::update
+0x00284aa0	inferred-high		survarium::lobby_character::release_player
 0x00284b10	inferred-medium	0x001a481b	survarium::lobby_character::setup_profile
 0x00284d10	inferred-high		survarium::player_profile::operator=
 0x00284dc0	inferred-high		survarium::player_profile::copy_body
@@ -4038,6 +4040,7 @@ va	status	ref_021d	name
 0x00288bc0	inferred-high		survarium::lobby_menu::buy_ok_clicked
 0x00288c80	inferred-high		survarium::lobby_menu::sell_ok_clicked
 0x002a6010	inferred-high		survarium::lobby_menu::profile_changed
+0x002a6060	inferred-medium		survarium::lobby_menu::profile_rename
 0x00392530	inferred-high		vostok::animation::mixing::n_ary_tree::find_object_holder [descriptive]
 0x0002a0d0	inferred-medium		vostok::render::environment::operator= [descriptive]
 0x001191a0	inferred-medium		vostok::intrusive_ptr<vostok::render::res_texture>::release [descriptive]
@@ -4057,3 +4060,11 @@ va	status	ref_021d	name
 0x002d0550	inferred-high		survarium::game_world_core::clear [descriptive]
 0x002d57f0	inferred-high		survarium::pvp_match_core::unload [descriptive]
 0x0031c930	inferred-medium		survarium::artefact_container_core::set_artefact
+0x00283bb0	inferred-high		survarium::lobby_camera::input_priority
+0x00283d10	inferred-high		survarium::lobby_camera::on_mouse_key_action
+0x003cf7f0	inferred-high		vostok::render::res_render_output::present
+0x00296b30	inferred-high		survarium::player_logic_preview_state::initialize
+0x00296bf0	inferred-high		survarium::player_logic_preview_state::on_animation_interval_end
+0x00296c20	inferred-high		survarium::player_logic_preview_state::random_clip_index [descriptive]
+0x00296d00	inferred-high		survarium::player_logic_preview_state::selected_animations
+0x00011450	inferred-high		vostok::intrusive_ptr<managed_resource>::release

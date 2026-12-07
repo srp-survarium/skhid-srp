@@ -1926,6 +1926,8 @@ A 10v10 bot match of revision 47 stopped every game in it: the dump's thread ass
 - **Checked:** `check_keyboard_layout_026g.py` (Unicorn 2.1.4): both functions whole in both exes, the user32 calls stubbed and the game's own focus check: no layout told, both type with the thread's; a request dropped by both (focus off) is typed with by the patched exe only; a change with the focus on calls ActivateKeyboardLayout and DefWindowProc in both; a focused request reaches DefWindowProc in both; an lParam of 0 keeps the last; results, pops and EBX/ESI/EDI/EBP as the original. `align_probe_026g.py` over it. `cargo test` (the atomic). **Not run:** a game.
 - **The console (2026-11-17)** (PROVEN in the code). Its input is a `ui_text_edit` (console_impl +1Ch, `create_text_edit` 0x346610) whose typing keys are `insert_char_action`s (RTTI, vtable 0xA1DEBC; `create_char_action` 0x34A4C0: EDI the text edit, stack the DIK +8, the character +19h, with Shift +1Ah, named +18h, the input world +14h; 63 of them in `init_internals` 0x34A5E0). `execute` (0x34B4D0, slot 4) takes +19h or +1Ah by the text edit's +2ACh bits 30h; a named key (the letters, `[ ] ; ' \ , . / =`, numpad `*`, `/`) then asks the input world's keyboard (vtable+24h 0x79E40, then +4 `get_dik_name` 0x3B9C00: IDirectInputDevice8 GetProperty DIPROP_KEYNAME, `wcstombs_s` 0x420C5F) for the key's name and, when the text edit's locale (`_create_locale(LC_ALL, "")`, 0x34B526, the user's) calls its first byte a letter (`_isctype_l` 0x103), types that byte lowercased (0x4225A9). It never calls `translate_text`. Wine's dinput names a key with GetKeyNameTextW, which winewayland answers with the key's level-0 keysym name in that layout (`add_xkb_layout`: `xkb_keysym_get_name`): `Cyrillic_tse`, so `c`. The window procedure's request check (0x18365: slot 44h) does not count the console; `game_console::on_activate` 0x1C760 / `on_deactivate` 0x1C7A0 (vtable 0x9DC020 slots 4, 8) set and clear console_impl +264h only. The console's font (`ui_font_arial_21_1024`, `init_font` 0x346270, glyphs 0xAA3598) is Windows-1251, and the text edit holds any byte: `insert_char` (0x348000) stores BL as given (no range test; `cmp` with 20h only in the word breaks 0x3487D5..0x348871), the glyph lookup (0x346200, `movzx eax,byte [eax]`, 12 bytes a glyph) reads it unsigned.
 - **The console's patch** (`vostok::keyboard_layout::{ConsoleKey, ConsoleShown}`, `vostok::console::ConsoleChar`, `engine_key_text` 0x3B92D0 thiscall): lohook `console.char_typed` at 0x34B4DA (`mov eax,[edi+4] / test byte [eax+2ACh],30h`, 10 bytes; EDI the action): with the action's input world and its keyboard the game's (their vtables 0xA252D4, 0xA25478), `translate_text(dik, &wchar)`; a character the font has is written to the frame's [esp+8] and the hook leaves by `typed` (0x34B5D2: delete the selection, insert [esp+8]); else the replayed code, the original path. Lohooks `console.opened` 0x1C77E and `console.closed` 0x1C7D3 (`mov byte [esi+264h],1/0`, 7 bytes) set one atomic; `window.lang_focus` at 0x18365 (`mov eax,[ecx] / mov edx,[eax+44h] / call edx`, 7 bytes) leaves by `focused` (0x18374, DefWindowProc) while it is set, else replays the check. Checked: `check_keyboard_layout_026g.py` cases 6 and 7.
+- **The keypad's digits (2026-12-06)** (PROVEN in the code). A player's report: the private room's PIN takes no keypad digits in the Slovak layout, only after a switch to English. Every Scaleform text field (the lobby's PIN, search, chat and stepper fields, the login, the Settings, the match chat) gets its characters from `swf_input_translator::process_keyboard` (0x1FDD70; called by lobby_menu 0x26CCA9/0x26CDF8/0x26CEED, login_menu 0x28DC98, game_options 0x2016BA, chat_handler 0x20899D): a key whose bind is a character bind (`+8`, the keypad's digits too: DIK 4Fh is Flash's 61h, 0x1FDFA4) asks the keyboard's slot 8 (vtable 0xA25478: translate_text) for its text at 0x1FDDE1 and hands it to the movie (0x2AF700). translate_text calls 0x3B9230 with ESI the key's address (0x3B9301): GetKeyState(VK_NUMLOCK) (the delay-loaded slot 0xAEFF5C) not 0, the key minus 47h through a table (0x3B9298): DIK_NUMPAD7..9 become 8..0Ah, 4..6 5..7, 1..3 2..4, 0 0Bh, the digit row's keys (`-`, `+` and the point stay). That key's text then comes from MapVirtualKeyExA and ToUnicodeEx in the layout: the digit row's own, `+ľščťžýáíé` in the Slovak layout (Czech, French, Belgian alike), which the PIN's `restrict = "0-9"` drops. English and Russian type digits there, so the keypad worked in them. 0.21d's translate_text (0x265484) has no such move (the keypad typed nothing). Nothing else is involved: the game never reads WM_CHAR, and patch 271 (raw mouse) takes only the mouse and two focus messages.
+- **The keypad's patch** (`vostok::keyboard_layout::NumpadDigitKey`): lohook `keyboard.numpad_text` at 0x3B9301 (`lea esi,[esp+128h]`, 7 bytes, after push esi): the frame's key (ESP+128h) a keypad digit and its NumLock byte of GetKeyboardState (ESP+24h+90h, written at 0x3B92E9; not 0 is the engine's own test) not 0: DX the digit and the hook leaves by `typed` (0x3B93B2: the WCHAR written, a pending dead key cleared, 1 returned); else the replayed code. The console's typed keys (`console.char_typed`) ask the same function, so its keypad types digits in every layout too. Not checked by a run: the exe's build only; a Wine run with a Slovak layout (the Wayland driver, whose text follows the HKL) would show it.
 
 ### 3.69 The desktop's moved keys are moved in the game (written 2026-11-05, README patch 110, the next release's revision; the rules: `keyboard_layout.md`) — PROVEN in the code, keyboard::execute run with Unicorn in both exes; not run in a game
 
@@ -2972,11 +2974,11 @@ NASM or NASM_DIR name others than `cc`, `ld` and `nasm`); NASM other than
 in a code block only); a relocation other than R_386_32 and R_386_PC32 (GOT,
 PLT, 16- or 8-bit addresses: the code is not position-independent and the
 exe is never rebased); a symbol no source defines or one defined twice (ld);
-a block with nothing in it; an arena past `ARENA_LIMIT` (0x340000, a
+a block with nothing in it; an arena past `ARENA_LIMIT` (0x370000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
-it to 0x3296EC. `.srpx` is the image's last section, so nothing in the file's
+it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left). `.srpx` is the image's last section, so nothing in the file's
 layout bounds it; the limit itself costs nothing (the section's virtual size,
 and SizeOfImage, are the linked arena's bytes, not the limit), while a larger
 arena costs its own bytes of the address space at the image's end, which the
@@ -4176,10 +4178,11 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
   `game_world.finish` (on_finish_match 0x1F96F0, EAX the world) and `game_world.deactivate`
   (on_deactivate 0x1F9520, ECX the world): push-to-talk let go, `sv_stop`, the hud's list emptied.
 - **Every frame** (`game_world.after_move`): the options, the muted teammates and how each
-  other player is heard on its two channels (voice-chat.md, "Two keys"), a place's whole state in
-  one `sv_hear(place, left, right, radio)`, to the DLL on
+  other player is heard on its three channels (voice-chat.md, "Two keys", "A key to all"), a place's
+  whole state in one `sv_hear(place, left, right, muffle, radio)`, to the DLL on
   a change. Its radio: heard when it is a mate (its team; in a free-for-all anyone), at any
-  distance, alive or dead. Its nearby voice, both alive and nearer than
+  distance, alive or dead; its calls to all, a mate's and an opponent's alike, the same way
+  (`voice_abi::OnRadio`). Its nearby voice, both alive and nearer than
   12 m (`PLAIN_TO_M`): plain, in the world: the engine's own pan of a point sound at the speaker's
   place (`sound_scene::calculate_3d_pan` 0x57D70 through `engine_sound_pan`, with the game world's
   sound scene (+94h: its listener), the sound world's panning table (+0CCh) and a zeroed proxy of
@@ -4198,9 +4201,10 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
   speaker pale red; and the player's own while its microphone is sent).
 - **The keys** (`tab_cursor.key`, before patch 86's): the binder's chat keys (kind 8, as
   chat_handler::on_keyboard_action asks at 0x208887, the binder [game+5344h]) `ptt` (47h, P), the
-  radio's push-to-talk, and `ptt_nearby` (37h, O: the action table's entry 0xA74E10,
+  radio's push-to-talk, `ptt_nearby` (37h, O: the action table's entry 0xA74E10,
   `serialize_player_state`, a debug action of kinds 5 with no console command, renamed and made
-  kind 8 in patch 149's moved action table, its default key kept), the 10 m voice's, down
+  kind 8 in patch 149's moved action table, its default key kept), the 10 m voice's, and
+  `ptt_all` (5Bh, I, kind 8: a row of the moved action table), the radio to all's, down
   and up; the one held first talks, and the 10 m voice's is let go while the player is not alive. **A mouse button** (`game_world.mouse_key`, 0x25CF70: `mov edi,eax / mov eax,[edi] /
   mov edx,[eax]` after on_mouse_key_action's ask of the keyboard, ESI the game world's input
   handler, the keyboard's: its cursor flag +2E0h is the hud's +2DCh; ESP+14h the key, 151h + the
@@ -4208,8 +4212,8 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
   key. The function's first ten bytes are patch 31's jump (WARMUP_KEYS_HOOK), which takes a button
   held from a shown cursor (its held states and release) and comes back at 0x25CF6A otherwise; such
   a release is seen by the poll above. Patch 62's controls have `ptt` in the game group with a key
-  that can be set (the game's row: the chat group, type 0, its key button disabled) and a 43rd
-  row for `ptt_nearby`; muting is the
+  that can be set (the game's row: the chat group, type 0, its key button disabled) and rows of
+  its own for `ptt_nearby` and `ptt_all`; muting is the
   Tab menu's.
 - **The Tab list's player menu** (`hud.callback`, after patch 86's): `srp_voice_menu(place)` is
   answered `root.srp_voice_menu(place, offered, muted)` (another player of either team whose voice
@@ -6050,3 +6054,44 @@ owner alone; the same folder, content and room with the build before and with th
   the tickets the same (150:150, 99:100).
 - The first player alone, its game closed: the match is over 12 s later (`Deserted`, as before);
   its next Start is a new match, at once again.
+
+### 3.135 What a match's rules put in its project leaves it with the match (written 2026-12-06, README patch 311) — PROVEN in the code, in a crash dump and under Unicorn; built, not played
+
+A live crash of 2026-12-06 (revision 87, Freeze Tag, map 447): the match server let a game go that had not installed a late joiner's place in 15 s (`late_join.rs`, "it is let go, to come again with the whole roster"); the game came back to the same match 3.4 s later and crashed 4 s into the load, read of 4 at 0x2F4768.
+
+- **The stack** (PROVEN, the full dump). network_client::on_match_ready (0x27AA20) → pvp_match_core's project step (0x2D5860) → simple_game_project::on_inserted (0x2F8720, the project's vtable +0Ch) → respawn_point_core's insert (0x2F4760, the point's vtable 0xA12D78 slot 0): `mov eax,[esi+28h]` / `mov ebx,[eax+4]` with +28h (the ally zones) null.
+- **Who puts objects in the project** (PROVEN). The project's server objects (+1Ch..+20h, 20h an entry: the config value's 18h bytes, the object at +18h; plain, no destructor) are appended to by simple_game_project::add_server_object (0x22B610) alone, which has nine callers: the project's cook (0x22D2EE, 0x22D821, 0x22D8D5, 0x22E60E, 0x22E84E, 0x22EA9E, 0x22ECB7) once for the project's own objects, and two rule steps at every match. pvp_match_core's project step calls slot 0 of each project rule's +108h vtable (+108h..+10Ch of the match, ECX the rule's +108h part, the project and its config), then on_inserted:
+  - the respawn rule's (0x317040, 0x317104; 0xA06D84 of the client's rule 0xA06D1C, 0xA160EC of player_respawn_rule_core 0xA16084): every point of `server_objects/respawn_points`, inline in the rule (the cooks 0x2C6910, 0x206450: groups at +188h, +18Ch, +190h, counts at +194h..+19Ch, 38h a point). They die with the rule: respawn_point_core's destructor (0x2F4500) frees the zones and clears +28h and +2Ch (the rule's destroy 0x2C6BA0);
+  - gather_victory_items_rule::resolve_links (0x313EA0, 0x313F38; 0xA06B0C of the client's gather rule 0xA06AB4, 0xA15B5C of the core's 0xA15B04, 0xA06C60 of the client's vi_spawn rule 0xA06C04, 0xA15D08 of the core's 0xA15CAC): for every `server_objects/victory_items_containers` entry, its container `[rule+130h][id] + 4` (0 for an empty one). The containers come from the rule's cook (on_containers_loaded 0x2F2F50 fills +130h) and the rule's destruction releases them (0x26677B → 0x2668A0, each container's count +110h lowered, released at 0). The battery modes (Research, Catch the Battery, ...) have such a rule beside a respawn rule.
+  Nothing in the exe takes an entry out (no other writer of +20h), and nothing else calls those two steps' slot (the only caller is 0x2D58C5).
+- **The project outlived its match** (PROVEN in the dump, cause LIKELY). The dump's project holds 40 respawn points, ids 0..19 twice, with the same config entries: the first 20 with null zones and the old match's physics world at +24h, the next 20 the new match's (the new rule's inline group). The project's count was 3. A query for a map whose project is still referenced returns that object; a project is unregistered only when its count reaches 0 (the release 0xE0210, its name registry step 0xE02A0). Who held it for the 3.4 s between game_world::unload (which gives back the world's +1D88h and, by network_client::unload, the match core's) and the new query is not found; the match core's own deletion is deferred (0xE0210 posts it to the creating thread's queue, 0xFB940, or the deleter, 0xFBAC0), and the client was baking camouflage for a minute and more then. The same project's static parts are symmetric (insert_static / remove_static, on_inserted's static collisions), so only the server objects the rules add break a reused project: a respawn point's null zones (this crash), and in a battery mode a container whose rule released it (on_inserted calls its vtable, 0x2F8756: freed memory, or the same container twice when something else still holds it).
+- **A match released without its unload** (not reachable by any path found: CHECKED in the code). game_world::set_match (0x1F9740) gives back the world's old match (+4D4Ch) without pvp_match_core::unload, and network_client::disconnect (0x27B110, the logoff) skips game_world::unload while the time rule's state (+1F1C60h) is 0, as do both of close_current_match's world unloads (0x27A80C, 0x27A947, behind its guard at 0x27A7A4). But such a world stays loaded with its project (+1D88h, set by game_world::set_game_project 0x1F83D0 in on_match_ready itself, before set_match) and its match, and on_match_ready is the completion of game_world::load (its delegate 0x27AA20 built at 0x27B021, the load at 0x27B09E; the replay's the same, 0x218F55): game_world::load always reaches 0x1F9020, which calls game_world::unload (0x1F902B) when the world has a project, and that runs pvp_match_core::unload (0x1F8B59) first. So set_match finds +4D4Ch empty at every on_match_ready that follows a load, and every match made ready is unloaded before the next one is.
+- **How often** (live logs, 2026-12-05 21:28 to 2026-12-06 10:45 UTC): one let-go (this one); 74 successful second loads in a match since 2026-11-30 (memory.log), each a minute or more after the leave.
+- **The patch** (the Rust patch `match_objects`, `rust/patches/src/match_objects.rs`, `vostok/match_objects.rs`): two lohooks. At the project step's entry (`match_core.insert`, 0x2D5860, `push ebx / mov ebx,[esp+8]`; [esp+4] the match), the match, its project and the project's count of server objects are kept (one record, the last match made ready). At pvp_match_core::unload's entry (`match_core.unload`, 0x2D57F0, the same bytes): game_world::unload's first step (0x1F8B59), while the match holds its project and before the rules' unload (vtable +38h) and the project's (vtable +14h). When the match is the recorded one, with the same project, the project's server objects are cut back to the kept count (+20h set to the entry after the last own one) and the record is dropped. Whatever any rule added at the match's ready goes at its unload, whichever rule added it, and the project's own objects stay in order. No log line; nothing a match computes changes.
+- **Checked:** `check_match_objects_026g.py` (`tools/check match-objects`, Unicorn): the project step from its entry through on_inserted with the rules' own steps through their vtables (a made-up project config), the unload's entry, on_inserted's own code and a respawn point's insert; a rejoin onto one project with a respawn rule of either class alone (the third group too) and a gather or vi_spawn rule of either class beside one, and a gather rule alone: the original's on_inserted faults at 0x2F4768 (a dead point) or 0x2F8756 (a freed container); the build's keeps the own objects in order with their configs and inserts them and each of the new match's objects once; an unload of a match never made ready or of another match, and a match without a project, change nothing; both sites return with the original's stack and registers.
+### 3.136 A weapon named from the lobby movie: `46 0C` (written 2026-12-06, README patch 312; the rules: `item-names.md`) — read in the code; built, crate tests, the movie in Ruffle; not played
+
+The inventory tile's rename icon opens the profiles' rename window; its Accept calls
+`ExternalInterface.call("srp_rename_item", item, name)` (through `LocalPlayerProfile.itemCall`: a
+guessed id never leaves the movie). The exe makes it srp's lobby request **`46 0C <u32 item> <u8
+length> <name>`**, a sub of the inventory family the stock client never sends (patch 276 took `0B`).
+
+- **Why not the kit rename's own call.** `profile_rename` (0x2A6060) takes the kit's place among the
+  account's kits and sends `49 00` (0x26FD00, `u32 profile id, string name`, lobby_requests.md); it
+  has no item, and a place past the kits reads past them. A sub of `46` beside patch 276's is the
+  one clean channel: the same site, the same sender.
+- **The site** is patch 207's `lobby.callback` (3.111), a lohook chain: 207 (order 1), 276 (2), 294
+  (3), 312 fourth; each takes its own method (EAX 1, the `done` exit) and passes every other call on.
+- **The boundary** (`rename_item.rs`): exactly two arguments, a whole number a u32 holds (as patch
+  207 reads them) and a GFx string (`vostok::ui::string_argument`, the hud's reader) of 63 bytes at
+  most (`WireName`, the client's name limit, a kit's); the item in the account's inventory and the
+  lobby connection up (as patch 276). Else nothing is sent and the patches' refusal log says why.
+- **The write** (`LobbyInventory::send_item_request`, shared with patch 276): new_packet `46`, the
+  sub and the item by the game's u8 and u32 writers, then the name as the lobby reads a string
+  (`u8` length, the bytes: `requests.rs`'s `str`): the length by the u8 writer, the bytes by
+  buffer_writer::w (0x7AC10, `engine_append_packet_bytes`); enqueue.
+- On the wire: `46 0C`, the item id little-endian, the length, the bytes. Nothing of the client
+  changes: the game keeps no name of an item; the lobby movie shows the names srp sends.
+  Nothing a match computes.
+- **Checked:** the patches crate's tests (`WireName`'s limit) and `tools/check patches-crate`'s build
+  of the generated hook; the exe built (`tools/test-build`). No Unicorn check. **Not played.**

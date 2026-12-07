@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	Balkáni DPM
 st_camo_atlas_balkan_splinter	Balkáni szilánkok
 st_camo_atlas_basalt_shard	Bazaltszilánk
 st_camo_atlas_belarusian_band	Belarusz szalag
+st_camo_atlas_bilibin_firebird	Bilibin tűzmadara
 st_camo_atlas_birch_leaf	Nyírfalevél
 st_camo_atlas_black_ice	Fekete jég
 st_camo_atlas_black_thicket	Fekete bozót
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Parázslevél
 st_camo_atlas_erdl_highland	Hegyvidéki ERDL
 st_camo_atlas_erdl_lowland	Alföldi ERDL
 st_camo_atlas_fab_lizard	FAB gyík
+st_camo_atlas_firebird	Tűzmadár
 st_camo_atlas_fired_clay	Égetett agyag
 st_camo_atlas_folk_cut	Népi papírkivágás
 st_camo_atlas_frogskin	Békabőr
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Giliós
 st_camo_atlas_harbor_tiger	Kikötői tigris
 st_camo_atlas_hazard_pixel	Veszélypixel
 st_camo_atlas_honey_rosette	Mézrozetta
+st_camo_atlas_hutsul_kilim	Huzul kilim
 st_camo_atlas_icelandic_broadbrush	Izlandi ecsetvonás
 st_camo_atlas_icelandic_stone_chip	Izlandi kőzúzalék
 st_camo_atlas_icelandic_watercolor	Izlandi akvarell
@@ -621,6 +624,8 @@ st_camo_atlas_kingfisher	Jégmadár
 st_camo_atlas_kingfisher_cut_paper	Jégmadárkék papírkivágás
 st_camo_atlas_kingfisher_reed_stripe	Jégmadárkék nádcsík
 st_camo_atlas_kingfisher_screenprint	Jégmadárkék szitanyomat
+st_camo_atlas_korchak_clay	Korcsaki agyag
+st_camo_atlas_kurpie_star	Kurpiei csillag
 st_camo_atlas_lagoon_rosette	Lagúnarozetta
 st_camo_atlas_lapis_cloud	Lazúrkék felhő
 st_camo_atlas_lapis_netting	Lazúrkék háló
@@ -657,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Tengeri hullámlegyező
 st_camo_atlas_mauve_static	Mályvaszínű zaj
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
+st_camo_atlas_mokosh	Mokos
 st_camo_atlas_moro	Moro
 st_camo_atlas_mosaic_cubes	Mozaikkockák
 st_camo_atlas_moser_astarta	Astarta
@@ -688,6 +694,7 @@ st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Sivatagi Pantera
 st_camo_atlas_peche_goldfish	Aranyhalcsillag
 st_camo_atlas_persimmon_ink	Datolyaszilva-tinta
+st_camo_atlas_perun_oak	Perun tölgye
 st_camo_atlas_petal_wash	Sziromlavírozás
 st_camo_atlas_pewter_cut_paper	Ónszürke papírkivágás
 st_camo_atlas_pewter_reed_stripe	Ónszürke nádcsík
@@ -732,6 +739,7 @@ st_camo_atlas_shard_winter	Szilánktél
 st_camo_atlas_sienna_wash	Sziéna lavírozás
 st_camo_atlas_signal_grid	Jelzőrács
 st_camo_atlas_silver_rosette	Ezüstrozetta
+st_camo_atlas_sirin_alkonost	Szirin és Alkonoszt
 st_camo_atlas_snow_terrain	Havas terep
 st_camo_atlas_star_ember	Csillagparázs
 st_camo_atlas_star_forest	Csillagerdő
@@ -739,6 +747,12 @@ st_camo_atlas_sundown_pebble	Alkonyi kavics
 st_camo_atlas_sundown_reed_stripe	Alkonyi nádcsík
 st_camo_atlas_sundown_terrazzo	Alkonyi terrazzo
 st_camo_atlas_sundown_wave_fan	Alkonyi hullámlegyező
+st_camo_atlas_sunflowers	Napraforgók
+st_camo_atlas_sunflowers_earth	Napraforgók: Föld
+st_camo_atlas_sunflowers_night	Napraforgók: Éjszaka
+st_camo_atlas_sunflowers_red	Napraforgók: Vörös
+st_camo_atlas_sunflowers_stipple	Napraforgók: Pontozás
+st_camo_atlas_sunflowers_woodcut	Napraforgók: Fametszet
 st_camo_atlas_t_99_winter	T/99 téli
 st_camo_atlas_taz_07	TAZ 07
 st_camo_atlas_taz_83	TAZ 83
@@ -863,6 +877,107 @@ st_camo_khaki_fabric_02_name	Tűző nap
 st_camo_khaki_fabric_03_name	Por
 st_camo_multicam_name	Délibáb
 st_camo_new_year	Újév 2015
+st_camo_own_a545_newyear2018	A-545 "Újév 2018"
+st_camo_own_a9_91_newyear2019	9A-91 "Újév 2019"
+st_camo_own_ak_12_halloween_2020	AK-12 "Halloween 2020"
+st_camo_own_ak_12_premium	AK-12M1
+st_camo_own_ak_74m_victoryday2020	AK-74M "Győzelem"
+st_camo_own_ak_74n_82	AK-74N '82
+st_camo_own_ak_74n_premium_2	AK-74N "Kék hatszög"
+st_camo_own_ak_74u_premium	AKS-74U Corsair
+st_camo_own_akmn_premium	AKM '65
+st_camo_own_akmn_premium_2	AKM "Avenger"
+st_camo_own_akmn_victoryday2019	AKM "Győzelem"
+st_camo_own_akmsu_sum19	AKMSU "Forró nap"
+st_camo_own_aps_hallowen_2020	APS "Halloween 2020"
+st_camo_own_ash_12_ny16	Ash-12 "Újév 2016"
+st_camo_own_benelli_m4_newyear2018	Benelli M4 "Újév 2018"
+st_camo_own_benelli_m4_patrick20	Benelli M4 "Szent Patrik 2020"
+st_camo_own_beretta93r_premium	Beretta 93R "Pixel II"
+st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Orosz szerződés"
+st_camo_own_famas_patrick21	FAMAS "Szent Patrik 2021"
+st_camo_own_famas_premium	FAMAS "Légiós"
+st_camo_own_fn_fnc_hw2016	FN FNC "Halloween 2016"
+st_camo_own_fn_minimi_newyear2017	FN Minimi "Újév 2017"
+st_camo_own_fn_p90_leagues_01_2017	FN P90 "Legenda"
+st_camo_own_fn_p90_patrick20	FN P90 "Szent Patrik 2020"
+st_camo_own_fort_401_newyear2019	Fort-401 "Újév 2019"
+st_camo_own_fort_401_premium	Fort-401 "Erdő"
+st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
+st_camo_own_glock_17_hw2017	Glock 17 "Mindenszentek éjjele"
+st_camo_own_glock_17_hw2017_premium	Glock 17 "Holdfény"
+st_camo_own_glock_17_leagues_08_2017	Glock 17 "Legenda"
+st_camo_own_hk416_stpatricksday2018	H&K 416A5 "Lóhere"
+st_camo_own_izh_27_lancaster_premium_2	MP-27M "Thunderbolt"
+st_camo_own_izh_27_spring	MP-27M "Tavasz"
+st_camo_own_jackhammer_premium	Pancor Jackhammer "Dzsungel"
+st_camo_own_kedr_premium	PP-91 Kedr "Tajga"
+st_camo_own_kiparis_flecktarn	Kiparis "Flecktarn"
+st_camo_own_kiparis_victoryday2020	Kiparis "Győzelem"
+st_camo_own_kriss_vector_stpatricksday2018	KRISS Vector "Lóhere"
+st_camo_own_ks_23_camo	KS-23M "Rigó"
+st_camo_own_ks_23_halloween2021	KS-23M "Halloween 2021"
+st_camo_own_l85a2_premium	L85A2 "Ősz"
+st_camo_own_l85a2_stpatricksday2019	L85A2 "Szent Patrik"
+st_camo_own_m4a1_event_0917	M4A1 "Hi-Tech"
+st_camo_own_m4a1_newyear2017	M4A1 "Újév 2017"
+st_camo_own_mauser_camo	Mauser M.712 "Fekete aratás"
+st_camo_own_mosin_nagant_victoryday2019	Moszin karabély "Győzelem"
+st_camo_own_mp5a1_hw2017	H&K MP5 "Vérszomj"
+st_camo_own_mp5a1_stpatricksday2018	H&K MP5 "Lóhere"
+st_camo_own_mp7_newyear2019	H&K MP7 "Újév 2019"
+st_camo_own_mp7_silencer_special	H&K MP7 "Legenda"
+st_camo_own_mp_153_halloween2018	MP-153 Baikal "Halloween 2018"
+st_camo_own_msbs_carbine_summer21	MSBS Radon "Nyári hőség 2021"
+st_camo_own_neostead	NeoStead 2000 M2
+st_camo_own_pkp_pecheneg_premium	PKP Pecheneg "Pixel"
+st_camo_own_pp2000_summer17	PP-2000 "Díszítés"
+st_camo_own_ppsh_event_09_05_2017	PPSh-41 "Csillag"
+st_camo_own_rem_700_premium	Remington 700 "Executioner"
+st_camo_own_rem_700_summer17	Remington 700 "Korom"
+st_camo_own_rem_870_premium	Remington 870 "Városi"
+st_camo_own_rpd_premium	RPD "Ogonyok"
+st_camo_own_saiga_12_premium	Saiga-12S
+st_camo_own_saiga_12_spring_league_2020	Saiga-12K "Legenda"
+st_camo_own_scar_h_leagues_11_2016	FN SCAR-H "Legenda"
+st_camo_own_scar_h_newyear2021	FN SCAR-H "Újév 2021"
+st_camo_own_sks_premium	SKS-MF
+st_camo_own_sks_premium_2	SKS "Arrow Head"
+st_camo_own_sks_victoryday2020	SKS "Győzelem"
+st_camo_own_socom16_summer17	SOCOM 16 "Láng"
+st_camo_own_spas_12_hw2016	Franchi SPAS-12 "Halloween 2016"
+st_camo_own_spas_12_premium	Franchi SPAS-12 "Hatszög"
+st_camo_own_sr2m_premium	SR-2M Veresk "Sztyepp"
+st_camo_own_sr3m_premium	SR-3M "Pixel"
+st_camo_own_svd_ny16	SVD "Újév 2016"
+st_camo_own_svd_snow_20	SVD "Hó-20"
+st_camo_own_svu_a_newyear2019	SZVU "Újév 2019"
+st_camo_own_svu_a_premium	SZVU "M1"
+st_camo_own_toz_122_hw2017	TOZ-122 "Vadász"
+st_camo_own_toz_122_premium	TOZ-122 "Bőr"
+st_camo_own_toz_34_victoryday2019	TOZ-34 "Győzelem"
+st_camo_own_ump45_halloween2018	H&K UMP45 "Halloween 2018"
+st_camo_own_ump45_ny16	H&K UMP45 "Újév 2016"
+st_camo_own_uzi_hurricane	Uzi "Hurrikán"
+st_camo_own_uzi_premium_2	UZI "Shadow"
+st_camo_own_val_halloween2018	AS Val "Halloween 2018"
+st_camo_own_valmet_newyear2017	Valmet Rk.62 "Újév 2017"
+st_camo_own_valmet_victoryday2020	Valmet Rk.62 "Győzelem"
+st_camo_own_vepr_12_legend_0919	Vepr-12 "Legenda"
+st_camo_own_vepr_12_newyear2021	Vepr-12 "Újév 2021"
+st_camo_own_vepr_12_premium	Vepr-12 Molot
+st_camo_own_vepr_premium	Vepr Wanderer
+st_camo_own_vepr_summer_heat_2020	Vepr "Nyári hőség 2020"
+st_camo_own_vhs_2_hw2016	VHS-2 "Halloween 2016"
+st_camo_own_vityaz_newyear2018	Vityaz "Újév 2018"
+st_camo_own_vityaz_winter	Vityaz "Tél"
+st_camo_own_vsk_94_premium	VSK-94 Guardian
+st_camo_own_vsk_94_summer_heat_2020	VSK-94 "Nyári hőség 2020"
+st_camo_own_vss_forest	VSS "Erdő"
+st_camo_own_vss_victoryday2021	VSS "Győzelem"
+st_camo_own_vz58_event_0917	vz. 58 P "Laboratórium"
+st_camo_own_vz58_summer_league_2019	vz. 58 P "Legenda"
+st_camo_own_winchester_1894_victoryday2019	Winchester 1894 "Győzelem"
 st_camo_quilted_fabric_name	Steppelt szövet
 st_camo_red_leather_name	Légiós
 st_camo_rubber_green_01_name	Kereső
@@ -3289,7 +3404,8 @@ st_profile_selection_warning	Profilváltáskor +20 másodperc újraéledési id�
 st_profile_warning_weapon	A profil nem aktív: nincs fegyver
 st_profile_warning_weapon_ammo	A profil nem aktív: kevés a lőszer a hátizsákban
 st_profile_warning_weapon_ammo_in_inv	A profil nem aktív: kevés a lőszer a raktárban
-st_ptt_action	Beszéd (rádió)
+st_ptt_action	Beszéd (csapatrádió)
+st_ptt_all_action	Beszéd (mindenkinek)
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Beszéd (közelben)
 st_put_item	Lerakás ({USE})
@@ -3772,6 +3888,7 @@ st_srp_artefact_541_name	Rezonancia
 st_srp_artefact_542_description	Az aktivált artefaktumok az élő csapattársakra is hatnak 6 m-en belül. "Ők ragyognak, te tündökölsz"
 st_srp_artefact_542_name	Kaszkád
 st_srp_artefact_points	 pont
+st_srp_artefact_restore	Artefaktum erejének visszatöltése 15 mp-enként
 st_srp_artefact_wear	Artefaktum kopása aktiválásonként
 st_srp_attach_unfit	Nem illik a fegyver csőszájeszközéhez vagy markolatához.
 st_srp_attachments	Szerelékek
@@ -4259,6 +4376,8 @@ st_srp_medical_323_description	Fájdalomcsillapító hatása alatt az ellensége
 st_srp_medical_323_name	Rendíthetetlen
 st_srp_medical_324_description	Amikor az antitoxin hatni kezd, visszanyert állóképesség:
 st_srp_medical_324_name	Második szél
+st_srp_medical_325_description	Antitoxin hatása alatt a mozgási sebesség bónusza:
+st_srp_medical_325_name	Könnyű léptek
 st_srp_medical_332_description	A karok és lábak maximális életerejének bónusza (a fájdalomküszöböt nem növeli):
 st_srp_medical_332_name	Erős csontok
 st_srp_medical_333_description	Antitoxin hatása alatt az újratöltési sebesség bónusza:
@@ -4271,6 +4390,7 @@ st_srp_medical_seconds	 mp
 st_srp_medicine_aim_time	Célzási idő
 st_srp_medicine_crouched_healing	Gyógyulás guggolva
 st_srp_medicine_hit_slow	Lassítás golyóktól
+st_srp_medicine_movement_speed	Mozgási sebesség
 st_srp_medicine_reload_speed	Újratöltési sebesség
 st_srp_medicine_sprint_stamina	Sprint állóképesség
 st_srp_melee_knockback	Tusütés lökőereje
@@ -4315,6 +4435,7 @@ st_srp_pierce_stone	Kő
 st_srp_pierce_tinplate	Bádog
 st_srp_pierce_value	%1$s · %2$s
 st_srp_play_in_squad	Osztagban
+st_srp_points_spent	Elköltött pontok
 st_srp_possible_modifiers	Lehetséges bónuszok
 st_srp_pvb_at_limit	Már elindult a megengedett legtöbb botmeccs, próbáld újra egy perc múlva
 st_srp_pvb_at_limit_count	Már elindult a megengedett legtöbb botmeccs (%1$s/%2$s), próbáld újra egy perc múlva
@@ -4444,6 +4565,7 @@ st_srp_rooms_owner_tag	tulajdonos
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	A PIN 4 számjegyből áll.
 st_srp_rooms_pin_hint	4 számjegy szükséges
+st_srp_rooms_pin_hint_bots	4 számjegy vagy üres: nyitott
 st_srp_rooms_players	Játékosok
 st_srp_rooms_playing	Meccs folyamatban
 st_srp_rooms_pool	Pályakészlet
@@ -4488,6 +4610,8 @@ st_srp_side_left	Bal
 st_srp_side_right	Jobb
 st_srp_sight_distance_note	+ távolabb, - közelebb
 st_srp_sight_distance_option	Irányzék távolsága
+st_srp_skill_build	Változat
+st_srp_skill_build_tip	%1$s. változat: %2$s pont. Jobb klikk: az ikonja
 st_srp_skills	Képességek
 st_srp_speed_label	Sebesség
 st_srp_speed_title	Mozgási sebesség: %1$s
@@ -4598,6 +4722,7 @@ st_srp_weapon_recoil_heading	Visszarúgás, szórás, kilengés
 st_srp_weapon_reload	Újratöltés
 st_srp_weapon_reload_empty	Újratöltés (üres)
 st_srp_weapon_reload_tactical	Taktikai újratöltés
+st_srp_weapon_rename_refused	Csak a leltárban lévő fegyverek nevezhetők át.
 st_srp_weapon_shift_hint	Shift: több · Alt: meccsben
 st_srp_weapon_slot_closed	%1$s: nincs második fegyver
 st_srp_weapon_spread_growth	Szórás növekedési sebessége

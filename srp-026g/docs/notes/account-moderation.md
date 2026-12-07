@@ -7,6 +7,53 @@ The rules the code and the tests follow. Code: `session::v026g::moderation`
 content change, `REVISION` unchanged, no `simulation_changes` row. Needs a
 server release before use.
 
+## The two admin pages (2026-12-07)
+
+The same forms, the same handlers, on two pages:
+
+- **The server page**, `/<SRP_ADMIN_PATH>`, as before: `SRP_ADMIN_TOKEN` in
+  the form, only from `SRP_ADMIN_IPS`, reached through the jump host.
+  Anyone with server access acts there; `release/moderate` and release.sh
+  use it. Its lines in the admin log say `Admin on the server page from
+  <address>: …`.
+- **`/admin`** on the site (nothing links to it), for the game accounts
+  whose role is admin (`session::Role`, the `accounts.role` column, schema
+  step 10). They sign in with their game login and password, checked
+  against its hash as a game's sign-in is. A banned account, or one whose
+  password a game has not set yet, is refused; a ban or the end of the role
+  signs its open sessions out at their next request. A session is a random
+  cookie (`HttpOnly`, `Secure`, `SameSite=Strict`, 12 hours, in memory: a
+  restart signs everyone out), and every form carries the session's form
+  token. Failed sign-ins: 5 of an address or of a name in a quarter of an
+  hour lock it for the rest of it. Its lines in the admin log name the
+  account: `Admin <login> (#<id>) from <address>: …`.
+- **Admins:** made one, or a player again, only on the server page's
+  Admins tab or with `release/moderate admin <name> on|off`. The last admin
+  stays one.
+- **What `/admin` may not do** (the owner, 2026-12-07): give or take money
+  or items, plan a maintenance, make or remove admins. The page decides the
+  forms it has (`PageAuth::has`): it shows none of those tabs, and a form of
+  one sent to it is refused.
+- **Forms:** the tabs as before, and: sign-ups open/close from the Bans tab
+  too, a new account with an optional password, the Admins tab (the server
+  page's).
+- **A ban:** a note only admins see, and what the player sees in the game,
+  chosen of the reasons the patched game shows (`ban_reason::BanReason`,
+  `Ban::told`, schema step 11; default "Decision of the administration.").
+  The note never reaches the player. A ban from before the choice keeps
+  the reason its note's words name. `release/moderate ban --reason NOTE
+  --player-reason <st_srp_ban_reason_* name>`.
+- **`/admin`'s views:** Online (who is on the server, the matches; a player
+  in a match can be taken out of it: the match server removes their game
+  and gives their place up, as when they leave), Sign-ups, Sign-ins, Game
+  logs, Admin log (newest first, 100 a page, a filter), and a player's page
+  (account, ban and mute with buttons to lift them, addresses and the
+  other accounts last seen on them, sign-ins, admin actions, game logs).
+  The logs are srp's own files in `SRP_LOG_DIR`, the last 2 MiB of each.
+- **Admin log:** every action of either page is a line of `logs/admin.log`
+  (target `admin`), kept as srp's other logs are; the audit trail
+  (`g26_admin_actions`) names the admin the same way.
+
 ## Live nickname changes (2026-11-12)
 
 The **Rename** tab takes an exact decimal account ID (optionally prefixed with
@@ -54,8 +101,8 @@ No live deployment or in-game validation is implied by these tests.
   money pain and Fasojib farmed and take this silver out", and "the same
   for Mandalorienc, but he has gold instead". How much was farmed is worked
   out apart (from the logs and the results); these tabs take it out.
-- **Where:** the 0.26g admin page (`/<SRP_ADMIN_PATH>`, `SRP_ADMIN_IPS`, the
-  token in the form), tabs **Money** and **Take items**. The 0.21d page's
+- **Where:** the 0.26g admin pages (the server page `/<SRP_ADMIN_PATH>`,
+  or `/admin` for an admin signed in), tabs **Money** and **Take items**. The 0.21d page's
   Money tab is unchanged (at once, for testing).
 - **The account:** the user name it signs in with (any case), the character
   name if only one account has it, or `#<account id>`. Bare digits are a
@@ -125,7 +172,7 @@ No live deployment or in-game validation is implied by these tests.
   change, the reason, before and after. Rows are only added. The page shows
   the account's latest 8 with every preview. A store kept in memory
   (`SRP_DB=off`) keeps the log only.
-- **Log:** `Admin from <address>: money of <name> ("<login>", account 0x…):
+- **Log** (`admin.log`): `Admin <who>: money of <name> ("<login>", account 0x…):
   silver -480000 (asked -500000); before …, after …; reason "…"`
   and `… items of <name> (…) taken: …`, at info; a write left to the saver
   is a warning, a refused one an error.

@@ -488,8 +488,8 @@ def main():
     s_opt.call(KEYS_FROM_BINDER, [OPTIONS, 1])
     p_opt.call(KEYS_FROM_BINDER, [OPTIONS, 1])
     a_keys, b_keys = s_opt.set_keybind_calls(), p_opt.set_keybind_calls()
-    # patch 149's sixteen and patch 206's scope_next: no key in this binder (BOUND; scope_next's default kY
-    # is the action table's, check_item_hotkeys_026g.py)
+    # patch 149's sixteen, patch 206's scope_next and patch 66's ptt_all: no key in this binder (BOUND;
+    # scope_next's default kY and ptt_all's kI are the action table's, check_item_hotkeys_026g.py)
     unbound = [(action, "", 1) for action, _ in base.CONTROLS_ADDED[5:]]
     added_keys = [(0x19, "kF9", 1), (0x23, "kH", 1), (0x37, "kO", 1), (0x1A, "kF11", 1), (0x1B, "kF12", 1)] + unbound
     report(len(a_keys) == 40 and sorted(b_keys) == sorted(a_keys + added_keys)

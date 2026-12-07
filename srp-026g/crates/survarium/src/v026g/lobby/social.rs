@@ -54,6 +54,10 @@ pub mod channel {
     /// `survarium/rooms/RoomsWindow.as`); the game's own tabs list 10
     /// nowhere in the lobby.
     pub const ROOM: u8 = 10;
+    /// srp's own: [`GENERAL`]'s and [`ROOM`]'s lines given later than they
+    /// were said ([`super::kept_chat_text`]). Only the server speaks on them.
+    pub const GENERAL_KEPT: u8 = 11;
+    pub const ROOM_KEPT: u8 = 12;
 }
 
 /// `client_type` of a chat sender (`social.md` §1.2).
@@ -111,6 +115,54 @@ pub fn chat_text(
     }
     writer.u8(channel).str(body, limits::TEXT);
     writer.done(ServerId::ChatText)
+}
+
+/// The view a kept line is of: the lines the lobby keeps and gives a game
+/// later than they were said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeptView {
+    /// The general channel's last lines, to a game that signs in.
+    General,
+    /// A room's chat's last lines, to a "Room Chat" tab that comes up.
+    Room,
+}
+
+impl KeptView {
+    /// The channel its kept lines go out on.
+    pub const fn channel(self) -> u8 {
+        match self {
+            Self::General => channel::GENERAL_KEPT,
+            Self::Room => channel::ROOM_KEPT,
+        }
+    }
+}
+
+/// `A2`: a player's line of `view` said `age` ago, with the time it was said
+/// (`social.md` §9.6). The game hands its movie a line's channel, sender and
+/// text and nothing else, and the movie stamps a line with its own clock as
+/// it comes, so a view given at once showed one time on every line. A kept
+/// line goes out on its view's own channel with its age before its text,
+/// `<seconds> <text>`: srp's lobby movie (`Chat.got_message`) shows it in the
+/// view's tabs at its clock less the age. A movie without that lists these
+/// channels in no tab and shows nothing. The age's bytes come out of the
+/// body's 255: the chat input's 120 two-byte letters fit, a longer body
+/// loses its last bytes in a view.
+pub fn kept_chat_text(
+    view: KeptView,
+    age: std::time::Duration,
+    sender_id: u32,
+    sender_name: &str,
+    sender_clan_tag: &str,
+    body: &str,
+) -> ServerMessage {
+    chat_text(
+        sender::ACCOUNT,
+        sender_id,
+        sender_name,
+        sender_clan_tag,
+        view.channel(),
+        &format!("{} {body}", age.as_secs()),
+    )
 }
 
 /// The chat line that makes the client ask for a match's results

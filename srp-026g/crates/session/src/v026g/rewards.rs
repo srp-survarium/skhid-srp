@@ -764,6 +764,11 @@ impl MatchReport {
         ))
     }
 
+    /// The player a row of the screen names.
+    pub fn player_of_row(&self, player_id: u32) -> Option<&PlayerReport> {
+        self.players.iter().find(|player| player.player_id == player_id)
+    }
+
     /// `89` with the money autobuy spent for the account's
     /// player after the match, for the results screen's lists; `None` when
     /// nothing was spent. Send it before the screen (`97`): a client that
@@ -1492,7 +1497,7 @@ impl Results {
         }
 
         let stats = shared.match_stats(&held);
-        let record = shared.history_record(&bots, &players, kits, accounts);
+        let record = shared.history_record(&bots, &players, kits, accounts, gear);
         let report = Arc::new(MatchReport {
             match_id: result.match_id,
             end: result.end,
@@ -2064,6 +2069,7 @@ pub fn history_record(
             },
             kits,
             weapons: judged.weapons(player),
+            whole: whole(player, result.played_ms),
         });
     }
     if players.is_empty() {
@@ -2120,8 +2126,61 @@ pub fn history_record(
             },
             team_points: result.team_points,
         },
+        play: play_of(result.end, result.played_ms, &result.players),
         players,
         source,
+    })
+}
+
+/// A match's [`history::Play`] from its result's end, play time and
+/// players: none if play never began, nor of a match that was never reached
+/// or made. Its conditions are none known: srp's settlement sets them
+/// (`Shared::history_record`). The same for a match made again from its
+/// recording (`srp-history-backfill plays`).
+pub fn play_of(
+    end: MatchEnd,
+    played_ms: Option<u32>,
+    players: &[PlayerResult],
+) -> Option<history::Play> {
+    let end = match end {
+        MatchEnd::ModeRule => history::End::ModeRule,
+        MatchEnd::TimeLimit => history::End::TimeLimit,
+        MatchEnd::Deserted => history::End::Deserted,
+        MatchEnd::NoShow | MatchEnd::NotMade => return None,
+    };
+    let mut places = [0_usize; 2];
+    for player in players {
+        if let Some(team) = places.get_mut(usize::from(player.team)) {
+            *team += 1;
+        }
+    }
+    Some(history::Play {
+        played_ms: played_ms?,
+        end,
+        team_size: u8::try_from(places[0].max(places[1])).unwrap_or(u8::MAX),
+        conditions: history::Conditions::default(),
+    })
+}
+
+/// Whether a player of a match `played_ms` long was in it from play's start
+/// to its end, never away ([`history::PlayerRecord::whole`]): its time in the
+/// match is over all its stays, on the match's clock, so as long as play or
+/// longer only for a player in it before play began and never away since.
+pub fn whole(player: &PlayerResult, played_ms: Option<u32>) -> bool {
+    !player.left
+        && player.present_at_end
+        && played_ms.is_some_and(|played| player.time_in_match_ms >= played)
+}
+
+/// The server's patch revision, `SRP_MIN_PATCH_REVISION` (the release sets
+/// it to its own at the swap); `None` unset or 0: a server of no release.
+/// Read once.
+fn server_revision() -> Option<std::num::NonZeroU8> {
+    static REVISION: std::sync::OnceLock<Option<std::num::NonZeroU8>> = std::sync::OnceLock::new();
+    *REVISION.get_or_init(|| {
+        std::env::var("SRP_MIN_PATCH_REVISION")
+            .ok()
+            .and_then(|value| value.trim().parse().ok())
     })
 }
 
@@ -2338,6 +2397,7 @@ impl<'a> Shared<'a> {
         reports: &[PlayerReport],
         kits: Vec<Vec<history::KitLine>>,
         accounts: &GameAccounts,
+        gear_level: Option<u8>,
     ) -> Option<MatchRecord> {
         let paid: Vec<history::Paid> = reports
             .iter()
@@ -2346,7 +2406,7 @@ impl<'a> Shared<'a> {
                 experience: Some(report.reward.played_experience()),
             })
             .collect();
-        history_record(
+        let mut record = history_record(
             &self.judged(),
             bots,
             &paid,
@@ -2354,7 +2414,14 @@ impl<'a> Shared<'a> {
             accounts,
             self.terms.now,
             history::Source::Live,
-        )
+        )?;
+        if let Some(play) = &mut record.play {
+            play.conditions = history::Conditions {
+                revision: server_revision(),
+                gear_level,
+            };
+        }
+        Some(record)
     }
 
     /// A player's counters, if the result's numbers can be used.

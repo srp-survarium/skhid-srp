@@ -608,8 +608,9 @@ package {
    profile.setKitModifiers(kitFloats({43:3,45:74}));d=medicine("painkiller");shows(d,other);
    require(medicineLines(cards[0],d,2).join()==kept(expect("painkiller",painkiller.painkiller.split(",")),medicineLines(cards[0],d,2)),"full combo ranks valid: "+medicineLines(cards[0],d,2).join());
    // Concentration's three bits at 7: rank 4 of 3 is refused (no longer beside Unflinching
-   // alone); every combo skill at its most (2 + 8 + 4 x 16 + 3 x 128 + 3 x 1024 + 3 x 4096) is valid.
-   const FULL:int=2+8+(4<<4)+(3<<7)+(3<<10)+(3<<12);
+   // alone); every combo skill at its most (2 + 8 + 4 x 16 + 3 x 128 + 3 x 1024 + 3 x 4096 + 3 x
+   // 16384) is valid.
+   const FULL:int=2+8+(4<<4)+(3<<7)+(3<<10)+(3<<12)+(3<<14);
    for each(var refused:int in [4<<7,(4<<4)|(4<<7)]) {
     profile.setKitModifiers(kitFloats({43:3,45:refused}));d=medicine("painkiller");shows(d,other);
     require(medicineLines(cards[0],d).join()==released.painkiller,"combo "+refused+" refused");
@@ -617,12 +618,13 @@ package {
    profile.setKitModifiers(kitFloats({43:3,45:FULL}));d=medicine("painkiller");shows(d,other);
    require(medicineLines(cards[0],d,2).join()==kept(expect("painkiller",painkiller.painkiller.split(",")),medicineLines(cards[0],d,2)),"full set valid: "+medicineLines(cards[0],d,2).join());
    // The skills that act while a painkiller or an antitoxin is active or as a medicine heals
-   // (float 45: Numb Legs, Take Cover, Unflinching, Concentration, Sharp Eye; Second Wind has no
+   // (float 45: Numb Legs, Take Cover, Unflinching, Concentration, Sharp Eye, Fleet Foot; Second Wind has no
    // line): lines below the card's own, in % of the game's own, each as medical_skills.rs applies
    // it; none without a rank, none once Alt is let go.
    var E:Object=HarnessText.DATA.english;
    var sprint:String=E.st_srp_medicine_sprint_stamina,slow:String=E.st_srp_medicine_hit_slow;
    var reload:String=E.st_srp_medicine_reload_speed,aim:String=E.st_srp_medicine_aim_time;
+   var speed:String=E.st_srp_medicine_movement_speed;
    var crouched:String=E.st_srp_medicine_crouched_healing;
    // [float 45, the painkiller's lines, the antitoxin's, every other medicine's (each heals)].
    var combos:Array=[
@@ -632,8 +634,9 @@ package {
     [1<<4,[slow+"=100 -> 90%"],[],[]],[3<<4,[slow+"=100 -> 70%"],[],[]],[4<<4,[slow+"=100 -> 60%"],[],[]],
     [1<<7,[],[reload+"=100 -> 110%"],[]],[3<<7,[],[reload+"=100 -> 120%"],[]],
     [3<<10,[],[],[]],
-    [1<<12,[],[aim+"=100 -> 95%"],[]],[3<<12,[],[aim+"=100 -> 85%"],[]],
-    [FULL,[sprint+"=100 -> 60%",slow+"=100 -> 60%"],[reload+"=100 -> 120%",aim+"=100 -> 85%",crouched+"=100 -> 120%"],[crouched+"=100 -> 120%"]]
+    [1<<12,[],[aim+"=100 -> 88%"],[]],[3<<12,[],[aim+"=100 -> 82%"],[]],
+    [1<<14,[],[speed+"=100 -> 103%"],[]],[2<<14,[],[speed+"=100 -> 104%"],[]],[3<<14,[],[speed+"=100 -> 105%"],[]],
+    [FULL,[sprint+"=100 -> 60%",slow+"=100 -> 60%"],[reload+"=100 -> 120%",aim+"=100 -> 82%",speed+"=100 -> 105%",crouched+"=100 -> 120%"],[crouched+"=100 -> 120%"]]
    ];
    for each(var combo:Array in combos){
     profile.setKitModifiers(kitFloats({43:3|2<<3,45:combo[0]}));
@@ -653,7 +656,7 @@ package {
    profile.setKitModifiers(kitFloats({45:FULL}));d=medicine("painkiller");shows(d,other);
    for each(var label:String in [sprint,slow])require(changeColours(nativeField(cards[0],label)).join()==[NEUTRAL,NEUTRAL,GREEN].join(),label+" is green");
    d=medicine("antitoxin");shows(d,other);
-   for each(label in [reload,aim])require(changeColours(nativeField(cards[0],label)).join()==[NEUTRAL,NEUTRAL,GREEN].join(),label+" is green");
+   for each(label in [reload,aim,speed])require(changeColours(nativeField(cards[0],label)).join()==[NEUTRAL,NEUTRAL,GREEN].join(),label+" is green");
    d=medicine("bandages");shows(d,other);
    require(changeColours(nativeField(cards[0],crouched)).join()==[NEUTRAL,NEUTRAL,GREEN].join(),crouched+" is green");
    // Every language's line fits beside its value.

@@ -245,9 +245,10 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
         if !rows.is_empty() {
             let _ = write!(
                 groups,
-                "<section class=\"modifiers supplies\" id={}><h2>{}</h2>{rows}</section>",
+                "<section class=\"modifiers supplies\" id={}><h2>{}</h2>{head}{rows}</section>",
                 kind.anchor(),
-                escape(&kind.title(lang))
+                escape(&kind.title(lang)),
+                head = equipment::catalogue_head("gear-head", &lang.t("Item"), &[]),
             );
         }
     }

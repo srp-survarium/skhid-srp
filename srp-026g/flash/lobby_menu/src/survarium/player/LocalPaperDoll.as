@@ -350,11 +350,20 @@ package survarium.player
       // and how to ask for others (LocalPlayerProfile).
       public function perkSlots(kit:uint, states:Array, ask:Function) : void
       {
+         // The slots are drawn again when a mark's look differs: srp says the marks with every
+         // account, the same ones mostly.
+         var changed:Boolean = false;
          for(var perk:int = 0; perk < this._marks.length; perk++)
          {
-            this._marks[perk].told(kit,int(states[perk]),ask);
+            var mark:PerkSlotMark = this._marks[perk];
+            var before:int = mark.shown;
+            mark.told(kit,int(states[perk]),ask);
+            changed = changed || mark.shown != before;
          }
-         invalidate(InvalidationType.DATA);
+         if(changed)
+         {
+            invalidate(InvalidationType.DATA);
+         }
       }
 
       // A mark's look switched by a click: the slots drawn again (which are open, where it is).
@@ -775,12 +784,20 @@ package survarium.player
          this._ammoControl.addEventListener(Event.CHANGE,this.updateQuickSlots);
       }
       
+      // The pockets' rules the pockets' cells were last told with (PocketRules.key).
+      private var _quickRules:String = "";
+
+      // The ammo panel changed (it is told at every weight, every kit): a pocket's cell is drawn
+      // again when what it shows of it differs, the units owned or the pockets' rules.
       protected function updateQuickSlots(event:Event) : void
       {
          trace("PD:updateQuickSlots");
          var i:int = 1;
          var item:ItemData;
          var inventoryItem:ItemData;
+         var rules:String = PlayerInfo.pockets().key;
+         var ruled:Boolean = rules != this._quickRules;
+         this._quickRules = rules;
          while(i < 7)
          {
             if(_slots[i + 12].data)
@@ -791,11 +808,15 @@ package survarium.player
                // pocket's stack is owned as long as the pocket names it, and a count of 0 showed
                // the pocket as holding more than is owned (the owner's "Storage: -3").
                inventoryItem = this._inventory.getInventoryItem(item.itemId);
-               if(inventoryItem)
+               if(inventoryItem && item.count != inventoryItem.value)
                {
                   item.count = inventoryItem.value;
+                  _slots[i + 12].invalidateData();
                }
-               _slots[i + 12].invalidateData();
+               else if(ruled)
+               {
+                  _slots[i + 12].invalidateData();
+               }
             }
             i++;
          }

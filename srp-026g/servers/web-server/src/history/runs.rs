@@ -1,0 +1,414 @@
+//! The Speedruns page's bot runs (`/speedruns`, `/api/history/bot-runs`): the fastest
+//! wins and the most kills of matches against the server's bots, a board a
+//! map (its id: a level, its weather and its mode) and mode, from the
+//! matches [`MatchHistory::bot_runs`] keeps.
+//!
+//! A run is a match against the server's bots (Play vs Bots, or a room made
+//! with bots) that came to its own end (the mode's rule or the time limit:
+//! not deserted, stalled or stopped), whose humans were all on one side and
+//! all in it from play's start to its end ([`BotRunner::whole`]): one human
+//! is a solo run, two or more a team run. Its time is its play, from the
+//! countdown's end to the end; its kills its humans' together. Fastest win
+//! counts the runs their side won, Most kills every run (a loss too). A
+//! board lists each player's (a team run: each group's) best run once, of
+//! either side, of the revision and team size asked for (all by default).
+//!
+//! [`MatchHistory::bot_runs`]: session::v026g::persist::history::MatchHistory::bot_runs
+
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU8;
+
+use serde_json::{Value, json};
+use session::v026g::persist::history::{BotMatch, KeptMode, Winner};
+use survarium::v026g::maps::{self, MapId};
+use survarium::v026g::twist::LobbyMode;
+
+use super::named;
+use super::plays::{map_fields, mode_fields};
+use crate::Lang;
+
+/// How many runs a board's list has.
+pub(super) const RUNS: usize = 20;
+
+/// Whose runs a board lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Runners {
+    /// One human against the bots.
+    Solo,
+    /// Two or more humans on one side.
+    Team,
+}
+
+impl Runners {
+    pub(super) fn parse(text: Option<&str>) -> Option<Self> {
+        Some(match text {
+            None | Some("solo") => Self::Solo,
+            Some("team") => Self::Team,
+            Some(_) => return None,
+        })
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Solo => "solo",
+            Self::Team => "team",
+        }
+    }
+
+    fn takes(self, humans: usize) -> bool {
+        match self {
+            Self::Solo => humans == 1,
+            Self::Team => humans >= 2,
+        }
+    }
+}
+
+/// The runs a request asks for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Filter {
+    pub(super) runners: Runners,
+    /// `None`: every revision.
+    pub(super) revision: Option<NonZeroU8>,
+    /// Players a side; `None`: every size.
+    pub(super) team_size: Option<u8>,
+}
+
+/// A match that is a run.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Run<'a> {
+    pub(super) of: &'a BotMatch,
+    /// Its humans' side, 0 or 1.
+    pub(super) side: u8,
+    pub(super) won: bool,
+    pub(super) kills: u64,
+}
+
+impl<'a> Run<'a> {
+    /// The run `of` is, if it is one (the module says when).
+    pub(super) fn of(of: &'a BotMatch) -> Option<Self> {
+        if !of.play.end.is_own_end() {
+            return None;
+        }
+        let side = of.humans.first()?.team;
+        if side > 1 || !of.humans.iter().all(|human| human.team == side && human.whole) {
+            return None;
+        }
+        let won = match of.winner {
+            Winner::FirstTeam => side == 0,
+            Winner::SecondTeam => side == 1,
+            Winner::Draw | Winner::Unknown | Winner::Solo => false,
+        };
+        Some(Self {
+            of,
+            side,
+            won,
+            kills: of.humans.iter().map(|human| human.kills).sum(),
+        })
+    }
+
+    fn takes(&self, filter: &Filter) -> bool {
+        filter.runners.takes(self.of.humans.len())
+            && filter
+                .revision
+                .is_none_or(|revision| self.of.play.conditions.revision == Some(revision))
+            && filter
+                .team_size
+                .is_none_or(|size| self.of.play.team_size == size)
+    }
+
+    /// Who ran it, whatever their order.
+    fn group(&self) -> BTreeSet<u32> {
+        self.of
+            .humans
+            .iter()
+            .map(|human| human.player.account_id)
+            .collect()
+    }
+
+    fn json(&self) -> Value {
+        let play = &self.of.play;
+        json!({
+            "players": self.of.humans.iter().map(|human| named(&human.player)).collect::<Vec<_>>(),
+            "time_ms": play.played_ms,
+            "kills": self.kills,
+            "won": self.won,
+            "side": self.side,
+            "team_size": play.team_size,
+            "party": self.of.humans.len(),
+            "revision": play.conditions.revision.map(NonZeroU8::get),
+            "gear_level": play.conditions.gear_level,
+            "ended_at": self.of.ended_at,
+        })
+    }
+}
+
+/// A board: a map id and the mode played on it.
+type Board = (MapId, u8);
+
+/// A board's two lists, each the best first, a group's best run once.
+#[derive(Debug, Default)]
+pub(super) struct Lists<'a> {
+    pub(super) fastest: Vec<Run<'a>>,
+    pub(super) kills: Vec<Run<'a>>,
+}
+
+/// `runs` sorted by `key`, the first (the best) of each group kept, at most
+/// [`RUNS`].
+fn ranked<'a, K: Ord>(mut runs: Vec<Run<'a>>, key: impl Fn(&Run<'a>) -> K) -> Vec<Run<'a>> {
+    runs.sort_by_key(|run| key(run));
+    let mut seen = BTreeSet::new();
+    runs.into_iter()
+        .filter(|run| seen.insert(run.group()))
+        .take(RUNS)
+        .collect()
+}
+
+/// Every board's lists of `matches` that `filter` asks for, of the runs
+/// whose players `keep` keeps (all of them).
+pub(super) fn boards<'a>(
+    matches: &'a [BotMatch],
+    filter: &Filter,
+    keep: &dyn Fn(u32) -> bool,
+) -> BTreeMap<Board, Lists<'a>> {
+    let mut runs: BTreeMap<Board, Vec<Run<'a>>> = BTreeMap::new();
+    for run in matches.iter().filter_map(Run::of) {
+        if run.takes(filter) && run.of.humans.iter().all(|human| keep(human.player.account_id)) {
+            runs.entry((run.of.map_id, run.of.mode.number()))
+                .or_default()
+                .push(run);
+        }
+    }
+    runs.into_iter()
+        .map(|(board, runs)| {
+            let won: Vec<Run> = runs.iter().copied().filter(|run| run.won).collect();
+            let lists = Lists {
+                // Ties: the earlier.
+                fastest: ranked(won, |run| (run.of.play.played_ms, run.of.ended_at)),
+                // Ties: the shorter, then the earlier.
+                kills: ranked(runs, |run| {
+                    (Reverse(run.kills), run.of.play.played_ms, run.of.ended_at)
+                }),
+            };
+            (board, lists)
+        })
+        .collect()
+}
+
+/// The answer: every map the server's bots play (their order: Play vs
+/// Bots'), and any other a kept run was on, each with its two lists (empty:
+/// no run yet); the revisions of all runs and every team size a match against
+/// bots can have, to filter by.
+pub(super) fn answer(
+    matches: &[BotMatch],
+    filter: &Filter,
+    keep: &dyn Fn(u32) -> bool,
+    lang: Lang,
+) -> Value {
+    let mut boards = boards(matches, filter, keep);
+    let mut order: Vec<Board> = session::v026g::pvb::MAPS
+        .iter()
+        .filter_map(|&id| {
+            let map = maps::map_mode(id)?;
+            Some((id, LobbyMode::Plain(map.mode).number()))
+        })
+        .collect();
+    order.extend(boards.keys().filter(|board| !order.contains(board)).copied().collect::<Vec<_>>());
+    let list = |runs: &[Run]| runs.iter().map(Run::json).collect::<Vec<_>>();
+    let maps: Vec<Value> = order
+        .into_iter()
+        .map(|board @ (id, mode)| {
+            let lists = boards.remove(&board).unwrap_or_default();
+            let mut value = json!({
+                "map_id": id.get(),
+                "fastest": list(&lists.fastest),
+                "kills": list(&lists.kills),
+            });
+            let face = maps::map_mode(id).map_or_else(
+                || json!({ "map": null, "map_key": null, "map_icon": null }),
+                |map| map_fields(map, lang),
+            );
+            super::extend(&mut value, face);
+            super::extend(&mut value, mode_fields(KeptMode::of_number(mode), lang));
+            value
+        })
+        .collect();
+    let all: Vec<Run> = matches.iter().filter_map(Run::of).collect();
+    let revisions: BTreeSet<Reverse<u8>> = all
+        .iter()
+        .filter_map(|run| run.of.play.conditions.revision)
+        .map(|revision| Reverse(revision.get()))
+        .collect();
+    // Every size a match against bots can have (Play vs Bots' and a room's with bots: the game
+    // data's `pvb/sizes`), and any other a run was of.
+    let sizes: BTreeSet<u8> = survarium::v026g::lobby::rooms::rules()
+        .pvb
+        .sizes
+        .iter()
+        .copied()
+        .chain(all.iter().map(|run| run.of.play.team_size))
+        .collect();
+    json!({
+        "runners": filter.runners.name(),
+        "revision": filter.revision.map(NonZeroU8::get),
+        "team_size": filter.team_size,
+        "revisions": revisions.into_iter().map(|Reverse(revision)| revision).collect::<Vec<_>>(),
+        "team_sizes": sizes,
+        "maps": maps,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use session::v026g::persist::history::{BotRunner, Conditions, End, Named, Play};
+
+    const MAP: MapId = MapId::new(61);
+
+    fn human(account_id: u32, team: u8, kills: u64) -> BotRunner {
+        BotRunner {
+            player: Named {
+                account_id,
+                name: format!("p{account_id}"),
+                clan: None,
+            },
+            team,
+            kills,
+            whole: true,
+        }
+    }
+
+    /// A match on [`MAP`] team 0 won by its mode's rule in `played_ms`, of
+    /// revision 88, 6 a side.
+    fn played(played_ms: u32, ended_at: u64, humans: Vec<BotRunner>) -> BotMatch {
+        BotMatch {
+            ended_at,
+            map_id: MAP,
+            mode: KeptMode::Known(LobbyMode::Plain(maps::GameMode::Batteries)),
+            winner: Winner::FirstTeam,
+            play: Play {
+                played_ms,
+                end: End::ModeRule,
+                team_size: 6,
+                conditions: Conditions {
+                    revision: NonZeroU8::new(88),
+                    gear_level: Some(12),
+                },
+            },
+            humans,
+        }
+    }
+
+    const SOLO: Filter = Filter {
+        runners: Runners::Solo,
+        revision: None,
+        team_size: None,
+    };
+    const TEAM: Filter = Filter {
+        runners: Runners::Team,
+        ..SOLO
+    };
+
+    fn times(lists: &Lists) -> (Vec<u32>, Vec<u64>) {
+        (
+            lists.fastest.iter().map(|run| run.of.play.played_ms).collect(),
+            lists.kills.iter().map(|run| run.kills).collect(),
+        )
+    }
+
+    fn board<'a>(matches: &'a [BotMatch], filter: &Filter) -> Lists<'a> {
+        boards(matches, filter, &|_| true)
+            .remove(&(MAP, LobbyMode::Plain(maps::GameMode::Batteries).number()))
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_run_is_one_side_of_humans_there_all_along_to_its_own_end() {
+        let solo = played(300_000, 1, vec![human(1, 0, 20)]);
+        assert!(Run::of(&solo).is_some_and(|run| run.won && run.side == 0));
+        // By the time limit: its own end too.
+        let timed = BotMatch {
+            play: Play { end: End::TimeLimit, ..solo.play },
+            ..solo.clone()
+        };
+        assert!(Run::of(&timed).is_some());
+        let deserted = BotMatch {
+            play: Play { end: End::Deserted, ..solo.play },
+            ..solo.clone()
+        };
+        assert!(Run::of(&deserted).is_none(), "deserted or stalled");
+        let late = played(300_000, 1, vec![BotRunner { whole: false, ..human(1, 0, 20) }]);
+        assert!(Run::of(&late).is_none(), "joined late, or was away");
+        let both_sides = played(300_000, 1, vec![human(1, 0, 20), human(2, 1, 3)]);
+        assert!(Run::of(&both_sides).is_none(), "a human on the bots' side");
+        let lost = BotMatch {
+            winner: Winner::SecondTeam,
+            ..solo.clone()
+        };
+        assert!(Run::of(&lost).is_some_and(|run| !run.won));
+        // Team 1's humans won it.
+        let other_side = BotMatch {
+            winner: Winner::SecondTeam,
+            humans: vec![human(1, 1, 9)],
+            ..solo.clone()
+        };
+        assert!(Run::of(&other_side).is_some_and(|run| run.won && run.side == 1));
+        let draw = BotMatch {
+            winner: Winner::Draw,
+            ..solo
+        };
+        assert!(Run::of(&draw).is_some_and(|run| !run.won));
+    }
+
+    #[test]
+    fn a_board_ranks_each_player_best_once_wins_by_time_all_by_kills() {
+        let lost = BotMatch {
+            winner: Winner::SecondTeam,
+            ..played(200_000, 5, vec![human(3, 0, 40)])
+        };
+        let matches = vec![
+            played(400_000, 1, vec![human(1, 0, 30)]),
+            played(300_000, 2, vec![human(1, 0, 10)]),
+            played(350_000, 3, vec![human(2, 0, 30)]),
+            lost,
+            // A team run: on the Team board alone.
+            played(100_000, 4, vec![human(1, 0, 50), human(2, 0, 50)]),
+        ];
+        // Player 1's faster win once; the loss in Most kills alone; equal
+        // kills: the shorter first.
+        assert_eq!(
+            times(&board(&matches, &SOLO)),
+            (vec![300_000, 350_000], vec![40, 30, 30])
+        );
+        let kills = board(&matches, &SOLO).kills;
+        let first: Vec<u32> = kills.iter().map(|run| run.of.humans[0].player.account_id).collect();
+        assert_eq!(first, [3, 2, 1], "player 1's 30 kills in 400 s after player 2's in 350 s");
+        assert_eq!(times(&board(&matches, &TEAM)), (vec![100_000], vec![100]));
+    }
+
+    #[test]
+    fn a_group_counts_once_whatever_its_order_and_the_filters_narrow() {
+        let mut other = played(500_000, 3, vec![human(2, 0, 1), human(1, 0, 1)]);
+        other.play.conditions.revision = NonZeroU8::new(87);
+        other.play.team_size = 8;
+        let matches = vec![
+            played(600_000, 1, vec![human(1, 0, 5), human(2, 0, 5)]),
+            other,
+            played(700_000, 2, vec![human(1, 0, 5), human(3, 0, 5)]),
+        ];
+        assert_eq!(times(&board(&matches, &TEAM)).0, [500_000, 700_000]);
+        let rev88 = Filter {
+            revision: NonZeroU8::new(88),
+            ..TEAM
+        };
+        assert_eq!(times(&board(&matches, &rev88)).0, [600_000, 700_000]);
+        let eight = Filter {
+            team_size: Some(8),
+            ..TEAM
+        };
+        assert_eq!(times(&board(&matches, &eight)).0, [500_000]);
+        // A banned player's runs are on no board.
+        let kept = boards(&matches, &TEAM, &|account_id| account_id != 3);
+        assert_eq!(kept.values().next().map(|lists| lists.fastest.len()), Some(1));
+    }
+}

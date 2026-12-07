@@ -50,11 +50,9 @@ By set	Szett szerint
 By slot	Rekesz szerint
 Wiki	Wiki
 Equipment	Felszerelés
-Equipment reference	Felszereléstár
 pieces	db
 Nothing matches.	Nincs találat.
 Stats	Statisztika
-Public matches	Nyilvános meccsek
 The stats need JavaScript.	A statisztikához JavaScript kell.
 Skhid	Skhid
 mode {0}	mód: {0}
@@ -152,7 +150,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Indítsd el a <code>Skhid.bat<
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	A Windows ismeretlen kiadóra figyelmeztet? Engedd futni.<br>Linux: <code>bash Skhid.sh launcher</code>, lásd <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	A Windows ismeretlen kiadóra figyelmeztet? Engedd futni.<br>Linux: <code>bash Skhid.sh</code>, lásd <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Futtasd a <code>play_skhid.bat</code> fájlt a <code>game\\binaries\\x86</code> mappában.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	A Skhid (ukránul „kelet”) egy közösségi szerver, amelyen a Survarium {version} kliens újra be tud jelentkezni, kereskedni, osztagot alakítani és meccseket játszani.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	A projekt Discordja: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Korai tesztszerver.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Vannak benne hibák, és lehet, hogy nem működik teljesen. Az előrehaladásod, a tárgyaid és a fiókjaid bármikor elveszhetnek vagy visszaállhatnak, és a szerver bármikor leállhat. A játékkal ezt elfogadod.
@@ -264,7 +261,6 @@ no: it sees the change at its next sign-in	nem: a következő bejelentkezéskor 
 User name	Bejelentkezési név	sign-in
 Character	Karakter
 Account id	Fiókazonosító
-ID	ID
 Earlier names	Korábbi nevek
 until {}	eddig: {}
 In the game now	Most játékban
@@ -311,11 +307,8 @@ level {0}	{0}. szint
 Can roll	Kaphat
 Comes with	Alapból
 Modifiers	Bónuszok
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Egy tárgy legfeljebb három bónuszt kaphat, mindegyik más fajtájú. Minél erősebb, annál ritkább.
 Weapons	Fegyverek
-Strengths from common to rare.	Erősségek a gyakoritól a ritkáig.
 Built into some items	Egyes tárgyakba beépítve
-These never roll.	Ezek sosem sorsolódnak.
 No account signs in with that user name (character names are not looked up).	Egyik fiók sem jelentkezik be ezzel a felhasználónévvel (karakterneveket nem keresünk).
 Type the user name the player signs in with.	Írd be a felhasználónevet, amellyel a játékos bejelentkezik.
 Check the account below, then press the reset button.	Ellenőrizd lent a fiókot, majd nyomd meg a visszaállító gombot.
@@ -375,12 +368,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Éledési po
 Skhid wiki	Skhid wiki
 Skhid · Survarium {version} community server	Skhid · Survarium {version} közösségi szerver
 Skhid · Survarium {version} TEST server	Skhid · Survarium {version} TESZTSZERVER
-COMMUNITY SERVER FOR SURVARIUM	KÖZÖSSÉGI SZERVER A SURVARIUMHOZ
-TEST SERVER FOR SURVARIUM	TESZTSZERVER A SURVARIUMHOZ
 {text} is not an item id: nothing was changed.	{text} nem tárgyazonosító: semmi sem változott.
-Exp	TP	formula
-Total	Összesen	formula
-Experience gives levels, and every level gives one skill point.	A tapasztalat szinteket ad, és minden szint egy képességpontot.
 Clan	Klán
 Matches	Meccsek	stats
 Player name	Játékosnév
@@ -444,16 +432,18 @@ Accuracy	Pontosság
 Weapon	Fegyver
 Kit	Felszerelés
 Favourite equipment	Kedvenc felszerelés
+Nothing in this kit.	Ebben a felszerelésben nincs semmi.
 1000+ shots	1000+ lövés
 5+ matches	5+ meccs
 HS %	Fejlövés %
 Avg distance	Átl. távolság
 Through walls	Falon át
-WALLS %	FALAK %
+Walls %	Falak %
 Ricochets	Gellerrel
 No weapons counted yet.	Még nincs számolt fegyver.
 No public matches yet.	Még nincs nyilvános meccs.
 No player with public matches named “{}”.	Nincs „{}” nevű játékos nyilvános meccsekkel.
+No player with the id {} has public matches.	Nincs {} azonosítójú játékos nyilvános meccsekkel.
 No clan tagged [{}].	Nincs [{}] címkéjű klán.
 No public match {}.	Nincs {} számú nyilvános meccs.
 This server keeps no match history.	Ez a szerver nem tárol meccselőzményeket.
@@ -597,14 +587,12 @@ Pistol	Pisztoly
 Shotgun	Sörétes puska
 Assault rifle	Gépkarabély
 Machine gun	Géppuska
-Skhid revision {revision}	Skhid, {revision}. revízió
 Stat	Jellemző
 Better	Jobb
 Worse	Rosszabb
 weapons	fegyver	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Hasonlítsd össze a fegyvereket, vagy nyiss le egy sort: sebzés, kezelhetőség, pontosság, visszarúgás és irányzék kilengése.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Értékek a választott lőszerrel, elsőként a fegyver alap lőszerével. A fejlesztések és a karakterbónuszok nincsenek beleszámítva. A játék kártyája a fegyver összes lőszere közül a legnagyobb sebzést és a legnagyobb páncélátütést mutatja.
 Find a weapon	Fegyver keresése
+Values with the chosen round, without upgrades or character bonuses.	Értékek a választott lőszerrel, fejlesztések és karakterbónuszok nélkül.
 Weapon class	Fegyverosztály
 All classes	Minden osztály
 Damage: high to low	Sebzés: csökkenő
@@ -613,7 +601,6 @@ Compare weapons	Fegyverek összehasonlítása
 Only differences	Csak az eltérések
 Color better / worse values	Jobb / rosszabb értékek színezése
 Recoil and spread →	Visszarúgás és szórás →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Válassz két fegyvert az összehasonlításhoz. Az egyenlő értékek és a semleges tulajdonságok megtartják a szokásos színüket.
 No differences in the displayed stats.	A megjelenített értékekben nincs eltérés.
 m	m	unit
 kg	kg	unit
@@ -638,7 +625,6 @@ Movement speed modifier	Mozgási sebesség módosítója
 Base aim zoom	Alap célzási nagyítás
 Fire modes	Tűzmódok
 Accuracy & spread	Pontosság és szórás
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	A szórásértékek a játék saját egységeiben szerepelnek. A növekedési és visszaállási paraméterek jobb/rosszabb értékelés nélkül jelennek meg.
 Base dispersion	Alapszórás
 Hip-fire spread multiplier	Csípőlövés szórásszorzója
 Spread added per shot	Szórásnövekedés lövésenként
@@ -900,16 +886,14 @@ Top-down view of	Felülnézet:
 Now click the target.	Most kattints a célpontra.
 Click the shooter, then the target.	Kattints a lövészre, aztán a célpontra.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Narancs kör: teljes sebzés {from} m-ig; szaggatott: minimum {to} m-től.
-health shown ×100 (body 100, head 40)	életerő ×100 (test 100, fej 40)
 Shooter	Lövész
-fires	lő
 Distance to target	Távolság a célpontig
 Wall in front of the target	Fal a célpont előtt
 Weapon bonuses	Fegyverbónuszok
-— — HIT — →	— — TALÁLAT — →
-takes the hit	kapja a találatot
 Current pain	Jelenlegi fájdalom
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	A célpont korábbi találatokból már meglévő fájdalma. Másodpercenként 10-zel fogy nullára, ha 8 mp-ig nem éri találat.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ugyanaz a távolság, fal, testrész, páncél és célponthatások. Minden fegyver a célponthoz legjobb lőszerét használja, hacsak nem választod az „alap lőszer” lehetőséget. Kattints egy sorra a fegyver betöltéséhez.
+Spread values use the game's own units.	A szórásértékek a játék saját egységeiben szerepelnek.
+Pain drains back to none at 10 a second once 8 s pass without a hit.	A fájdalom másodpercenként 10-zel fogy nullára, ha 8 mp-ig nem éri találat.
 Armour bonuses	Páncélbónuszok
 Artefacts, drugs & skills	Artefaktumok, szerek és képességek
 Measure on a map	Mérés a pályán
@@ -918,7 +902,6 @@ bullet before armour	golyó a páncél előtt
 after this armour	e páncél után
 Every body part, this shot	Minden testrész, ez a lövés
 Every weapon against this target	Minden fegyver e célpont ellen
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ugyanaz a távolság, fal, testrész, páncél és célponthatások. Minden fegyver a célponthoz legjobb lőszerét használja, hacsak nem választod az „alap lőszer” lehetőséget. Kattints egy sorra a fegyver betöltéséhez.
 Formula	Képlet
 Healing	Gyógyulás
 Previous shot	Előző lövés
@@ -958,10 +941,10 @@ Next activation	Következő aktiválás
 Regeneration limit	Regenerációs határ
 Missing health restored	Visszaadott hiányzó életerő
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Minden aktiválás után az artefaktum megtartja ereje 80%-át: 100 → 80 → 64 → 51%…, és 90%-át, amíg a viselője zsebében ott a(z) {booster}: 100 → 90 → 81 → 73%… Sosem merül ki, és az aktiválások annál a példánynál maradnak, amíg újat nem szerzel.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Minden sor: ennyi, egyenként 80%-os aktiválás után a passzív most és a következő aktiválás. Csak a gombnyomással aktivált példányok gyengülnek.
 It still cures injuries on every activation.	Továbbra is minden aktiváláskor gyógyítja a sérüléseket.
 Its skills work at its power: {skills}.	A képességei az erejével hatnak: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	A regenerációs határ hozzáadódik minden testrész saját határához, de sosem több a teljesnél.
+Only the copies a press fires wear.	Csak a gombnyomással aktivált példányok gyengülnek.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomáliák
@@ -1037,6 +1020,7 @@ Badges	Jelvények
 Drops	Dropok
 Original drops	Eredeti dropok
 Original premium	Eredeti prémium
+Weapon paints	Fegyverfestések
 Given	Kiosztott
 Each faction sells its own for silver.	Minden frakció a sajátjait árulja ezüstért.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Ezüstért árulják: egy frakció jelvényét az a frakció, a nevében szereplő rangtól, a többit minden kereskedő.
@@ -1048,7 +1032,6 @@ A user name: 1 to 99 bytes, no control or invisible characters.	Bejelentkezési 
 Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	A(z) #{account_id} fiók elkészült: bejelentkezési név {login}, megjelenített név {name}. Az első bejelentkezés állítja be a jelszót; ha nem használják, {at} UTC-kor lejár.
 An account signs in with that user name already.	Ezzel a bejelentkezési névvel már van fiók.
 Create	Létrehozás
-Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Akkor is létrehozza a fiókot, ha a regisztráció zárva van. Nincs jelszava: a játékos első bejelentkezése ezzel a névvel állítja be. Ha {hours} óráig senki sem lép be, lejár, és többé senki sem léphet be vele.
 New account	Új fiók
 Not signed in yet	Még nem léptek be
 Shown name (empty: from the user name)	Megjelenített név (üres: a bejelentkezési névből)
@@ -1103,3 +1086,20 @@ Medicine	Gyógyszerek
 Boosters	Serkentők
 Grenades and traps	Gránátok és csapdák
 Other	Egyéb
+# The stats' Bot runs board.
+Solo	Egyéni
+Fastest win	Leggyorsabb győzelem
+Most kills	Legtöbb ölés
+Time	Idő
+Side	Oldal	team
+Team size	Csapatméret
+Revision	Revízió
+All revisions	Minden revízió
+Party	Csoport
+All sizes	Minden méret
+Equipment level	Felszereltségi szint
+Date	Dátum
+Records	Rekordok
+No runs yet.	Még nincs futam.
+Speedruns	Speedrunok
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	A Skhid (ukránul „kelet”) újra játszhatóvá teszi a Survarium {version} verzióját: bejelentkezés, osztagok és meccsek.

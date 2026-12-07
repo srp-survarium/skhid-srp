@@ -58,16 +58,16 @@ impl Web {
             written,
         } = &reset;
         match written {
-            ResetWrite::Written => log::warn!(
-                "Admin from {peer}: reset the password of {login} (account {account_id:#x}); \
+            ResetWrite::Written => log::warn!(target: "admin",
+                "Admin {peer}: reset the password of {login} (account {account_id:#x}); \
                  {sessions_ended} session(s) ended; its next sign-in sets the new one"
             ),
-            ResetWrite::Pending => log::warn!(
-                "Admin from {peer}: reset the password of {login} (account {account_id:#x}); \
+            ResetWrite::Pending => log::warn!(target: "admin",
+                "Admin {peer}: reset the password of {login} (account {account_id:#x}); \
                  {sessions_ended} session(s) ended; the saver writes it (the database was busy)"
             ),
-            ResetWrite::Failed(error) => log::error!(
-                "Admin from {peer}: reset the password of {login} (account {account_id:#x}) \
+            ResetWrite::Failed(error) => log::error!(target: "admin",
+                "Admin {peer}: reset the password of {login} (account {account_id:#x}) \
                  in memory, {sessions_ended} session(s) ended, but it was not written: \
                  {error}; the saver retries"
             ),
@@ -206,7 +206,7 @@ impl Web {
 pub(crate) fn panel(lang: Lang, view: &super::AdminView) -> String {
     let reset = &view.reset;
     let confirm = match &reset.found {
-        Some(found) if !view.token.is_empty() => {
+        Some(found) if view.signed() => {
             let last_sign_in = match found.last_sign_in {
                 Some(at) => format!("{} {} UTC", date_utc(at), clock_utc(at)),
                 None => lang.t("not since srp started"),

@@ -78,6 +78,8 @@ pub struct AccountRecord {
     pub ban: Option<Ban>,
     pub chat_ban: Option<Ban>,
     pub(crate) afk_kicks: Option<crate::afk::DailyKicks>,
+    /// `accounts.role`.
+    pub role: crate::Role,
     pub last_ip: Option<IpAddr>,
 }
 
@@ -101,6 +103,7 @@ impl AccountRecord {
             ban,
             chat_ban,
             afk_kicks,
+            role,
             last_ip,
             // Not kept: only the admin's password reset shows the first,
             // and the second orders sign-ins against resets while srp runs.
@@ -120,6 +123,7 @@ impl AccountRecord {
             ban: ban.clone(),
             chat_ban: chat_ban.clone(),
             afk_kicks: *afk_kicks,
+            role: *role,
             last_ip: *last_ip,
         }
     }
@@ -139,6 +143,7 @@ impl AccountRecord {
             ban: self.ban,
             chat_ban: self.chat_ban,
             afk_kicks: self.afk_kicks,
+            role: self.role,
             last_ip: self.last_ip,
             last_sign_in: None,
             password_epoch: 0,

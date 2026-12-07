@@ -240,7 +240,6 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
   function renderComparison() {
     tableHost.replaceChildren();
     const [{id: a, round: roundA}, {id: b, round: roundB}] = slots.sides();
-    document.querySelector('#compare-empty').hidden = !!(a && b);
     document.querySelector('#compare-same').hidden = true;
     if (!a || !b) return;
     const table = node('table', undefined, 'weapon-comparison');

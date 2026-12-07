@@ -224,7 +224,7 @@ fn a_soldier_goes_into_no_room_on_its_own() {
     refused(&mut world, ROOM_PRESET_BASE + 100_000 + open);
     assert_eq!(world.account(bob).active_preset, preset);
     rows(&mut world, bob, ROOM_PIN_BASE + 4321, 1);
-    let made = rows(&mut world, bob, create_start(spec(6), RoomKind::Private), 1);
+    let made = rows(&mut world, bob, create_start(spec(6), Entry::Pin), 1);
     assert_eq!(code(&made), "17", "{made:?}");
     assert_eq!(room_of(&world, bob), None);
 }

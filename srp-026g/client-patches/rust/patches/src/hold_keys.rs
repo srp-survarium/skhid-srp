@@ -1158,7 +1158,7 @@ mod tests {
         assert_eq!(Tap::of(Action(0x35)), None);
         assert_eq!(Tap::of(Action::NONE), Some(Tap::None));
         assert_eq!(Tap::of(Action(0x27)), Some(Tap::Press(Press::Reload)));
-        for held_down in [0x04, 0x05, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x26, 0x28, 0x2A, 0x23, 0x37, 0x47] {
+        for held_down in [0x04, 0x05, 0x07, 0x0B, 0x0C, 0x0D, 0x0E, 0x26, 0x28, 0x2A, 0x23, 0x37, 0x47, 0x5B] {
             assert_eq!(Tap::of(Action(held_down)), None, "{held_down:#x}");
             assert_eq!(Hold::parse(Action(held_down)), None, "{held_down:#x}");
         }

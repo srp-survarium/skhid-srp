@@ -66,7 +66,6 @@ const Tf = (english, values) => (PAGE_WORDS[""]?.[english] ?? english)
 
   document.title = T("Survarium maps");
   $("title").textContent = T("Maps");
-  $("stamp").textContent = Tf("Skhid revision {revision}", { revision: MAPS.revision });
 
   // A chip group: one pressed.
   function chips(host, items, current, pick) {

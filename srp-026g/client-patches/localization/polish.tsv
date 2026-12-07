@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	Bałkański DPM
 st_camo_atlas_balkan_splinter	Bałkańskie odłamki
 st_camo_atlas_basalt_shard	Bazaltowy odłamek
 st_camo_atlas_belarusian_band	Białoruski szlak
+st_camo_atlas_bilibin_firebird	Żar-ptak Bilibina
 st_camo_atlas_birch_leaf	Brzozowy liść
 st_camo_atlas_black_ice	Gołoledź
 st_camo_atlas_black_thicket	Czarna gęstwina
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Tlący się liść
 st_camo_atlas_erdl_highland	Górski ERDL
 st_camo_atlas_erdl_lowland	Nizinny ERDL
 st_camo_atlas_fab_lizard	Jaszczurka FAB
+st_camo_atlas_firebird	Żar-ptak
 st_camo_atlas_fired_clay	Wypalona glina
 st_camo_atlas_folk_cut	Wycinanka
 st_camo_atlas_frogskin	Żabia skóra
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Gilosz
 st_camo_atlas_harbor_tiger	Portowy tygrys
 st_camo_atlas_hazard_pixel	Ostrzegawczy piksel
 st_camo_atlas_honey_rosette	Miodowe rozety
+st_camo_atlas_hutsul_kilim	Kilim huculski
 st_camo_atlas_icelandic_broadbrush	Islandzki szeroki pędzel
 st_camo_atlas_icelandic_stone_chip	Islandzki kamienny grys
 st_camo_atlas_icelandic_watercolor	Islandzka akwarela
@@ -621,6 +624,8 @@ st_camo_atlas_kingfisher	Zimorodek
 st_camo_atlas_kingfisher_cut_paper	Wycinanka zimorodka
 st_camo_atlas_kingfisher_reed_stripe	Trzcinowy pas zimorodka
 st_camo_atlas_kingfisher_screenprint	Sitodruk zimorodka
+st_camo_atlas_korchak_clay	Glina Korczak
+st_camo_atlas_kurpie_star	Gwiazda kurpiowska
 st_camo_atlas_lagoon_rosette	Lagunowe rozety
 st_camo_atlas_lapis_cloud	Lazurytowa chmura
 st_camo_atlas_lapis_netting	Lazurytowa sieć
@@ -657,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Morski wachlarz fal
 st_camo_atlas_mauve_static	Liliowe zakłócenia
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
+st_camo_atlas_mokosh	Mokosz
 st_camo_atlas_moro	Moro
 st_camo_atlas_mosaic_cubes	Mozaikowe sześciany
 st_camo_atlas_moser_astarta	Astarta
@@ -688,6 +694,7 @@ st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera pustynna
 st_camo_atlas_peche_goldfish	Gwiazda złotych rybek
 st_camo_atlas_persimmon_ink	Persymonowy tusz
+st_camo_atlas_perun_oak	Dąb Peruna
 st_camo_atlas_petal_wash	Płatkowe lawowanie
 st_camo_atlas_pewter_cut_paper	Cynowa wycinanka
 st_camo_atlas_pewter_reed_stripe	Cynowy trzcinowy pas
@@ -732,6 +739,7 @@ st_camo_atlas_shard_winter	Zima odłamków
 st_camo_atlas_sienna_wash	Lawowanie sjeną
 st_camo_atlas_signal_grid	Sygnałowa siatka
 st_camo_atlas_silver_rosette	Srebrne rozety
+st_camo_atlas_sirin_alkonost	Syrin i Alkonost
 st_camo_atlas_snow_terrain	Śnieżny teren
 st_camo_atlas_star_ember	Gwiezdny żar
 st_camo_atlas_star_forest	Gwiezdny las
@@ -739,6 +747,12 @@ st_camo_atlas_sundown_pebble	Otoczak zmierzchu
 st_camo_atlas_sundown_reed_stripe	Trzcinowy pas zmierzchu
 st_camo_atlas_sundown_terrazzo	Lastryko zmierzchu
 st_camo_atlas_sundown_wave_fan	Wachlarz fal zmierzchu
+st_camo_atlas_sunflowers	Słoneczniki
+st_camo_atlas_sunflowers_earth	Słoneczniki: Ziemia
+st_camo_atlas_sunflowers_night	Słoneczniki: Noc
+st_camo_atlas_sunflowers_red	Słoneczniki: Czerwone
+st_camo_atlas_sunflowers_stipple	Słoneczniki: Kropki
+st_camo_atlas_sunflowers_woodcut	Słoneczniki: Drzeworyt
 st_camo_atlas_t_99_winter	T/99 zimowy
 st_camo_atlas_taz_07	TAZ 07
 st_camo_atlas_taz_83	TAZ 83
@@ -863,6 +877,107 @@ st_camo_khaki_fabric_02_name	Gorące słońce
 st_camo_khaki_fabric_03_name	Pył
 st_camo_multicam_name	Miraż
 st_camo_new_year	Nowy Rok 2015
+st_camo_own_a545_newyear2018	A-545 "NR 2018"
+st_camo_own_a9_91_newyear2019	9A-91 "NR 2019"
+st_camo_own_ak_12_halloween_2020	AK-12 "Halloween 2020"
+st_camo_own_ak_12_premium	AK-12M1
+st_camo_own_ak_74m_victoryday2020	AK-74M "Zwycięstwo"
+st_camo_own_ak_74n_82	AK-74N '82
+st_camo_own_ak_74n_premium_2	AK-74N "Niebieski sześciokąt"
+st_camo_own_ak_74u_premium	AKS-74U Korsar
+st_camo_own_akmn_premium	AKM '65
+st_camo_own_akmn_premium_2	AKM "Mściciel"
+st_camo_own_akmn_victoryday2019	AKM "Zwycięstwo"
+st_camo_own_akmsu_sum19	AKMSU "Gorące słońce"
+st_camo_own_aps_hallowen_2020	APS "Halloween 2020"
+st_camo_own_ash_12_ny16	ASh-12 "NR 2016"
+st_camo_own_benelli_m4_newyear2018	Benelli M4 "NR 2018"
+st_camo_own_benelli_m4_patrick20	Benelli M4 "Św. Patryk 2020"
+st_camo_own_beretta93r_premium	Beretta 93R "Piksel II"
+st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Rosyjski Kontrakt"
+st_camo_own_famas_patrick21	FAMAS "Św. Patryk 2021"
+st_camo_own_famas_premium	FAMAS "Legionista"
+st_camo_own_fn_fnc_hw2016	FN FNC "Halloween 2016"
+st_camo_own_fn_minimi_newyear2017	FN Minimi "NR 2017"
+st_camo_own_fn_p90_leagues_01_2017	FN P90 "Legenda"
+st_camo_own_fn_p90_patrick20	FN P90 "Św. Patryk 2020"
+st_camo_own_fort_401_newyear2019	Fort-401 "NR 2019"
+st_camo_own_fort_401_premium	Fort-401 "Las"
+st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
+st_camo_own_glock_17_hw2017	Glock 17 "Noc świętych"
+st_camo_own_glock_17_hw2017_premium	Glock 17 "Światło księżyca"
+st_camo_own_glock_17_leagues_08_2017	Glock 17 "Legenda"
+st_camo_own_hk416_stpatricksday2018	H&K 416A5 "Koniczyna"
+st_camo_own_izh_27_lancaster_premium_2	MP-27 "Błyskawica"
+st_camo_own_izh_27_spring	MP-27M "Wiosna"
+st_camo_own_jackhammer_premium	Pancor Jackhammer "Dżungla"
+st_camo_own_kedr_premium	PP-91 Kedr "Tajga"
+st_camo_own_kiparis_flecktarn	Kiparis "Flecktarn"
+st_camo_own_kiparis_victoryday2020	Kiparis "Zwycięstwo"
+st_camo_own_kriss_vector_stpatricksday2018	KRISS Vector "Koniczyna"
+st_camo_own_ks_23_camo	KS-23M "Turdus"
+st_camo_own_ks_23_halloween2021	KS-23M "Halloween 2021"
+st_camo_own_l85a2_premium	L85A2 "Jesień"
+st_camo_own_l85a2_stpatricksday2019	L85A2 "Św. Patryk"
+st_camo_own_m4a1_event_0917	M4A1 "Hi-Tech"
+st_camo_own_m4a1_newyear2017	M4A1 "NR 2017"
+st_camo_own_mauser_camo	Mauser M.712 "Mroczny Żniwiarz"
+st_camo_own_mosin_nagant_victoryday2019	Karabin Mosin "Zwycięstwo"
+st_camo_own_mp5a1_hw2017	H&K MP5 "Żądza krwi"
+st_camo_own_mp5a1_stpatricksday2018	H&K MP5 "Koniczyna"
+st_camo_own_mp7_newyear2019	H&K MP7 "NR 2019"
+st_camo_own_mp7_silencer_special	H&K MP7 "Legenda"
+st_camo_own_mp_153_halloween2018	MP-153 Bajkał "Halloween 2018"
+st_camo_own_msbs_carbine_summer21	MSBS Radon "Letnie upały 2021"
+st_camo_own_neostead	NeoStead 2000 M2
+st_camo_own_pkp_pecheneg_premium	PKP Pieczenieg "Piksel"
+st_camo_own_pp2000_summer17	PP-2000 "Ornament"
+st_camo_own_ppsh_event_09_05_2017	PPSz-41 "Gwiazda"
+st_camo_own_rem_700_premium	Remington 700 "Oprawca"
+st_camo_own_rem_700_summer17	Remington 700 "Sadza"
+st_camo_own_rem_870_premium	Remington 870 "Urban"
+st_camo_own_rpd_premium	RPD "Błysk"
+st_camo_own_saiga_12_premium	Saiga-12S
+st_camo_own_saiga_12_spring_league_2020	Saiga-12K "Legenda"
+st_camo_own_scar_h_leagues_11_2016	FN SCAR-H "Legenda"
+st_camo_own_scar_h_newyear2021	FN SCAR-H "NR 2021"
+st_camo_own_sks_premium	SKS-MF
+st_camo_own_sks_premium_2	SKS "Grot"
+st_camo_own_sks_victoryday2020	SKS "Zwycięstwo"
+st_camo_own_socom16_summer17	SOCOM 16 "Płomień"
+st_camo_own_spas_12_hw2016	Franchi SPAS-12 "Halloween 2016"
+st_camo_own_spas_12_premium	Franchi SPAS-12 "Sześciokąt"
+st_camo_own_sr2m_premium	SR-2M Wrzos "Step"
+st_camo_own_sr3m_premium	SR-3M "Piksel"
+st_camo_own_svd_ny16	SWD "NR 2016"
+st_camo_own_svd_snow_20	SWD "Śnieg-20"
+st_camo_own_svu_a_newyear2019	SWU "NR 2019"
+st_camo_own_svu_a_premium	SWU "M1"
+st_camo_own_toz_122_hw2017	TOZ-122 "Myśliwy"
+st_camo_own_toz_122_premium	TOZ-122 "Skóra"
+st_camo_own_toz_34_victoryday2019	TOZ-34 "Zwycięstwo"
+st_camo_own_ump45_halloween2018	H&K UMP45 "Halloween 2018"
+st_camo_own_ump45_ny16	H&K UMP45 "NR 2016"
+st_camo_own_uzi_hurricane	Uzi "Huragan"
+st_camo_own_uzi_premium_2	UZI "Cień"
+st_camo_own_val_halloween2018	AS Wał "Halloween 2018"
+st_camo_own_valmet_newyear2017	Valmet Rk.62 "NR 2017"
+st_camo_own_valmet_victoryday2020	Valmet Rk.62 "Zwycięstwo"
+st_camo_own_vepr_12_legend_0919	Vepr-12 "Legenda"
+st_camo_own_vepr_12_newyear2021	Vepr-12 "NR 2021"
+st_camo_own_vepr_12_premium	Wepr-12 Molot
+st_camo_own_vepr_premium	Wepr Skitalec
+st_camo_own_vepr_summer_heat_2020	Wiepr "Letnie upały 2020"
+st_camo_own_vhs_2_hw2016	VHS-2 "Halloween 2016"
+st_camo_own_vityaz_newyear2018	Vityaz "NR 2018"
+st_camo_own_vityaz_winter	Vityaz "Zima"
+st_camo_own_vsk_94_premium	WSK-94 Chranitel
+st_camo_own_vsk_94_summer_heat_2020	WSK-94 "Letnie upały 2020"
+st_camo_own_vss_forest	VSS "Las"
+st_camo_own_vss_victoryday2021	VSS "Zwycięstwo"
+st_camo_own_vz58_event_0917	vz. 58 P "Laboratorium"
+st_camo_own_vz58_summer_league_2019	vz. 58 P "Legenda"
+st_camo_own_winchester_1894_victoryday2019	Winchester 1894 "Zwycięstwo"
 st_camo_quilted_fabric_name	Pikowana tkanina
 st_camo_red_leather_name	Legionista
 st_camo_rubber_green_01_name	Poszukiwacz
@@ -3289,7 +3404,8 @@ st_profile_selection_warning	+20 sekund do czasu odrodzenia przy zmianie profilu
 st_profile_warning_weapon	Profil nieaktywny: brak broni
 st_profile_warning_weapon_ammo	Profil nieaktywny: za mało naboi w plecaku
 st_profile_warning_weapon_ammo_in_inv	Profil nieaktywny: za mało naboi w magazynie
-st_ptt_action	Mów przez radio
+st_ptt_action	Mów przez radio drużyny
+st_ptt_all_action	Mów do wszystkich
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Mów w pobliżu
 st_put_item	Umieść ({USE})
@@ -3772,6 +3888,7 @@ st_srp_artefact_541_name	Rezonans
 st_srp_artefact_542_description	Aktywowane artefakty działają też na żywych sojuszników w promieniu 6 m. "Oni lśnią, ty błyszczysz"
 st_srp_artefact_542_name	Kaskada
 st_srp_artefact_points	 pkt
+st_srp_artefact_restore	Odnowienie mocy artefaktu co 15 s
 st_srp_artefact_wear	Zużycie artefaktu na aktywację
 st_srp_attach_unfit	Nie pasuje do urządzenia wylotowego lub chwytu broni.
 st_srp_attachments	Dodatki
@@ -4259,6 +4376,8 @@ st_srp_medical_323_description	Gdy działa środek przeciwbólowy, zmniejszenie 
 st_srp_medical_323_name	Niewzruszony
 st_srp_medical_324_description	Gdy antytoksyna zaczyna działać, przywrócona energia:
 st_srp_medical_324_name	Drugi oddech
+st_srp_medical_325_description	Gdy działa antytoksyna, premia do prędkości ruchu:
+st_srp_medical_325_name	Lekki krok
 st_srp_medical_332_description	Premia do maksymalnego zdrowia rąk i nóg (nie zwiększa progu bólu):
 st_srp_medical_332_name	Mocne kości
 st_srp_medical_333_description	Gdy działa antytoksyna, premia do szybkości przeładowania:
@@ -4271,6 +4390,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Czas celowania
 st_srp_medicine_crouched_healing	Leczenie w kucki
 st_srp_medicine_hit_slow	Spowolnienie od kul
+st_srp_medicine_movement_speed	Prędkość ruchu
 st_srp_medicine_reload_speed	Przeładowanie
 st_srp_medicine_sprint_stamina	Energia na sprint
 st_srp_melee_knockback	Siła ciosu kolbą
@@ -4315,6 +4435,7 @@ st_srp_pierce_stone	Kamień
 st_srp_pierce_tinplate	Blacha
 st_srp_pierce_value	%1$s · %2$s
 st_srp_play_in_squad	W oddziale
+st_srp_points_spent	Wydane punkty
 st_srp_possible_modifiers	Możliwe modyfikatory
 st_srp_pvb_at_limit	Trwa już maksymalna liczba rozgrywek z botami, spróbuj ponownie za minutę
 st_srp_pvb_at_limit_count	Trwa już maksymalna liczba rozgrywek z botami (%1$s/%2$s), spróbuj ponownie za minutę
@@ -4444,6 +4565,7 @@ st_srp_rooms_owner_tag	właściciel
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN ma 4 cyfry.
 st_srp_rooms_pin_hint	Wymagane 4 cyfry
+st_srp_rooms_pin_hint_bots	4 cyfry lub puste: otwarty
 st_srp_rooms_players	Gracze
 st_srp_rooms_playing	Trwa mecz
 st_srp_rooms_pool	Pula
@@ -4488,6 +4610,8 @@ st_srp_side_left	Lewa
 st_srp_side_right	Prawa
 st_srp_sight_distance_note	+ dalej, - bliżej
 st_srp_sight_distance_option	Odległość celownika
+st_srp_skill_build	Build
+st_srp_skill_build_tip	Build %1$s: punkty %2$s. Prawy przycisk: jego ikona
 st_srp_skills	Umiejętności
 st_srp_speed_label	Szybkość
 st_srp_speed_title	Szybkość ruchu: %1$s
@@ -4598,6 +4722,7 @@ st_srp_weapon_recoil_heading	Odrzut, rozrzut i kołysanie
 st_srp_weapon_reload	Przeładowanie
 st_srp_weapon_reload_empty	Przeładowanie (pusty)
 st_srp_weapon_reload_tactical	Przeładowanie taktyczne
+st_srp_weapon_rename_refused	Zmienić nazwę można tylko broni z ekwipunku.
 st_srp_weapon_shift_hint	Shift: więcej · Alt: w meczu
 st_srp_weapon_slot_closed	%1$s: brak drugiej broni
 st_srp_weapon_spread_growth	Tempo wzrostu rozrzutu

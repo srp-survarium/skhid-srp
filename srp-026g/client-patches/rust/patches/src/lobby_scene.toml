@@ -29,6 +29,7 @@ handler = "on_scenes_ready"
 [[hook]]
 site = "lobby_menu.deactivate"
 handler = "on_deactivate"
+order = 1                           # before patch 300's (lobby_dress.toml)
 
 [[hook]]
 site = "lobby_menu.activate"

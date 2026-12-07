@@ -488,7 +488,7 @@ package survarium.rooms
                 var f:Array = RoomsWire.fields(rows[i]);
                 if (f.length >= 5)
                     rooms.push({"account": Number(f[0]), "key": int(f[1]), "players": int(f[2]), "size": int(f[3]),
-                        "pin": f[4] == "1"});
+                        "kind": f[4] == "1" ? RoomKind.PIN : RoomKind.OPEN});
             }
             answer(rooms);
         }

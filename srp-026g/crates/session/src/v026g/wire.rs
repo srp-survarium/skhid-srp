@@ -163,9 +163,10 @@ pub fn squad_member_account(account: &Account) -> Result<ServerMessage, WireErro
 
 /// `93`: the account's kits as a results screen's row shows them (the
 /// game's "Information about the player" window), from the account as it
-/// is now; `id` goes in the full result the client discards.
-pub fn player_gear(account: &Account, id: u32) -> Result<ServerMessage, WireError> {
-    lobby::player_details(&lobby::FullResult::empty(id), &account_body(account))
+/// is now ([`account_body`]); `id` goes in the full result the client
+/// discards.
+pub fn player_gear(body: &AccountBody, id: u32) -> Result<ServerMessage, WireError> {
+    lobby::player_details(&lobby::FullResult::empty(id), body)
 }
 
 /// `8B`.
@@ -181,7 +182,7 @@ pub fn level_and_skills(account: &Account) -> Result<ServerMessage, WireError> {
         account.exp_total.max(start),
         start,
         next,
-        &account.skills,
+        account.skills(),
     )
 }
 

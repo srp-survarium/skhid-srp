@@ -24,6 +24,7 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
     (`persist/presets.rs`, `NAMES_MIGRATION`) gave every saved preset the kits' names as they
     were then, so nothing players saw changed at that release (the owner's choice); an empty
     preset stays unnamed.
+- **Each preset carries a skill build** (since 2026-12-06, `skill-loadouts.md`): one of the account's five, build 1 until it picks another in the skills window; choosing a preset puts its build in effect before its kits are put on.
 - **The active preset is the kits.** It is kept nowhere else, so every change of a kit (a move,
   the ammo window, a purchase dropped onto a slot, a sale or craft that takes an item, a match's
   ammo, a repair of the kits at load) is the active preset's, with nothing to save and no path
@@ -153,8 +154,9 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   bottom-left corner, above its name: "II", "I IV", a run of three or more joined ("I-V",
   "II-IV V"). Every loadout that uses it, the active one too [choice: the badge says where an
   item is, as the sale's question does; the game's own equipped mark still tells the kits worn].
-  The data is the sale's (the list's U rows); the inventory is drawn again when they change (a
-  list after a move, a choice, a sale). The badge: the stack count's font and size (CalibriBold
+  The data is the sale's (the list's U rows), shown with the kit as the panel shows it: a kit
+  change moves the marks at the click (`lobby-prediction.md`, "The loadout marks follow the kit
+  shown"); the tiles whose mark changed are drawn again. The badge: the stack count's font and size (CalibriBold
   14), the equipped green, on a dark backing so it reads over any icon; it covers neither the
   level (top-left) nor the count (bottom-right) (`ItemRendererBase.updateLoadoutBadge`,
   `LocalPlayerProfile.loadoutMark`). The Upgrade window's item and donor slots show it too, at the

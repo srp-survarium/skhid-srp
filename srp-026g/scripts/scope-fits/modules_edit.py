@@ -64,7 +64,9 @@ def new_pairs(record, ids):
     pairs = set()
     for gun_item, (_, donor) in record['items'].items():
         pairs |= {(gun_item, ids[f['module']][0]) for f in record['guns'][donor]['plan']['fits'] if f['kind'] == 'scope'}
-    pairs |= {(row['gun'], ids[row['module']][0]) for row in record['legacy']}
+    # (A weapon's own camouflage's record, the record's paints, places its weapon's released pairs too:
+    # the pairs are its weapon's.)
+    pairs |= {(row['gun'], ids[row['module']][0]) for row in record['legacy'] if row['gun'] in record['items']}
     by_name = {item: dict_id for item, (dict_id, _) in record['items'].items()}
     return sorted((by_name[weapon], scope) for weapon, scope in pairs - released)
 

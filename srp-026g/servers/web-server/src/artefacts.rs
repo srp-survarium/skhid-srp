@@ -479,9 +479,7 @@ fn wear_section(lang: Lang) -> String {
             }
             body.push_str("</tr>");
         }
-        let mut notes = vec![lang.t(
-            "Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.",
-        )];
+        let mut notes = vec![lang.t("Only the copies a press fires wear.")];
         let limit = lang.t("Regeneration limit");
         if carried.iter().any(|(label, _)| label.starts_with(&limit)) {
             notes.push(

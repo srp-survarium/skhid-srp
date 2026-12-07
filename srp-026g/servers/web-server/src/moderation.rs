@@ -211,10 +211,10 @@ pub(crate) fn log_write(peer: &str, what: &str, written: &ResetWrite) {
     match written {
         ResetWrite::Written => {}
         ResetWrite::Pending => {
-            log::warn!("Admin from {peer}: {what}: the database was busy; the saver writes it")
+            log::warn!(target: "admin","Admin {peer}: {what}: the database was busy; the saver writes it")
         }
-        ResetWrite::Failed(error) => log::error!(
-            "Admin from {peer}: {what}: made in memory but not written: {error}; the saver retries"
+        ResetWrite::Failed(error) => log::error!(target: "admin",
+            "Admin {peer}: {what}: made in memory but not written: {error}; the saver retries"
         ),
     }
 }
@@ -330,8 +330,8 @@ impl Web {
         let message = if applied {
             let reason = reason.as_deref().unwrap_or_default();
             let action = change.action(unix_now(), peer, &card.name, reason);
-            log::info!(
-                "Admin from {peer}: money of {} ({:?}, account {account_id:#x}): {}; before {}, \
+            log::info!(target: "admin",
+                "Admin {peer}: money of {} ({:?}, account {account_id:#x}): {}; before {}, \
                  after {}; reason {reason:?}",
                 card.name,
                 card.login,
@@ -465,8 +465,8 @@ impl Web {
                         &card.name,
                         reason,
                     );
-                    log::info!(
-                        "Admin from {peer}: items of {} ({:?}, account {account_id:#x}) taken: \
+                    log::info!(target: "admin",
+                        "Admin {peer}: items of {} ({:?}, account {account_id:#x}) taken: \
                          {}; before {}; after {}; reason {reason:?}",
                         card.name,
                         card.login,
@@ -587,8 +587,8 @@ impl Web {
             before: state(&before),
             after: state(&after),
         };
-        log::warn!(
-            "Admin from {peer}: {} of {name} ({account_id:#x}): {} -> {}; reason {:?}",
+        log::warn!(target: "admin",
+            "Admin {peer}: {} of {name} ({account_id:#x}): {} -> {}; reason {:?}",
             action.change,
             action.before,
             action.after,
@@ -628,7 +628,7 @@ fn mute_ask(unmute: bool, hours: &str, reason: &str, now: u64) -> Result<MuteAsk
     }
     let until = ban_until(hours, now).map_err(|BadHours| MuteRefused::Hours)?;
     let reason = moderation::clean_reason(reason).ok_or(MuteRefused::NoReason)?;
-    Ok(MuteAsk::Mute(Ban { until, reason }))
+    Ok(MuteAsk::Mute(Ban { until, reason, told: None }))
 }
 
 /// The Mute tab's panel.
@@ -787,7 +787,7 @@ fn history_table(lang: Lang, history: &Result<Vec<AdminAction>, String>) -> Stri
 pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
     let money = &view.money;
     let shown = match &money.shown {
-        Some(shown) if !view.token.is_empty() => {
+        Some(shown) if view.signed() => {
             let change = &shown.change;
             let line = |before: u32, after: u32, made: i64, asked: i64| {
                 let mut text = format!(
@@ -857,7 +857,7 @@ pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
 pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
     let items = &view.items;
     let body = match &items.card {
-        Some(card) if !view.token.is_empty() => {
+        Some(card) if view.signed() => {
             let plan = match &items.plan {
                 Some((plan, token)) => {
                     let lines: String = plan
@@ -1008,6 +1008,7 @@ mod tests {
             Ok(MuteAsk::Mute(Ban {
                 until,
                 reason: reason.to_owned(),
+                told: None,
             }))
         };
         assert_eq!(mute_ask(false, "", " spam ", now), mute(None, "spam"));

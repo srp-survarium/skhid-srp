@@ -1,46 +1,60 @@
 package survarium.constants
 {
-   // What a room is (the server's RoomKind, rooms.rs): the list's `pin` field, read once by
-   // RoomsWire.listKind and RoomsWire.stateKind.
+   // What a room is (the server's RoomKind, rooms.rs): two facts, one bit each, the list's `pin`
+   // field as it is (RoomsWire.listKind) and a room state's head `pin` and `B` row
+   // (RoomsWire.stateKind). Since 2026-12-07 a room with bots has a PIN or none (the owner's:
+   // "allow with bots rooms without pins").
    public class RoomKind
    {
-      
+
       public static const OPEN:int = 0;
-      
-      // A PIN, its members alone: its matches pay nothing.
-      public static const PRIVATE:int = 1;
-      
-      // A PIN, its teams filled with the server's bots: paid as Play vs Bots.
-      public static const WITH_BOTS:int = 2;
-      
+
+      // Joining asks for its PIN.
+      public static const PIN:int = 1;
+
+      // Its teams filled with the server's bots: paid as Play vs Bots.
+      public static const BOTS:int = 2;
+
       public function RoomKind()
       {
          super();
       }
-      
+
       // Joining asks for its PIN.
       public static function hasPin(kind:int) : Boolean
       {
-         switch(kind)
-         {
-            case PRIVATE:
-            case WITH_BOTS:
-               return true;
-            default:
-               return false;
-         }
+         return (kind & PIN) != 0;
       }
-      
-      // Its match's results screen takes a drop card (drop_cards.md): all but a private room's.
+
+      // Its matches have the server's bots.
+      public static function hasBots(kind:int) : Boolean
+      {
+         return (kind & BOTS) != 0;
+      }
+
+      // A private room: its owner starts it and arranges its teams, any equipment, no team size
+      // or max level of its own (a PIN, or bots with or without one).
+      public static function isPrivate(kind:int) : Boolean
+      {
+         return hasPin(kind) || hasBots(kind);
+      }
+
+      // Its match's results screen takes a drop card (drop_cards.md): all but a PIN room of
+      // players alone's.
       public static function takesDropCard(kind:int) : Boolean
       {
-         switch(kind)
-         {
-            case PRIVATE:
-               return false;
-            default:
-               return true;
-         }
+         return hasBots(kind) || !hasPin(kind);
+      }
+
+      // Its marks before its name in the list and on its info line: "BOT", "PIN", or both.
+      public static function marks(kind:int) : Array
+      {
+         var out:Array = [];
+         if (hasBots(kind))
+            out.push("BOT");
+         if (hasPin(kind))
+            out.push("PIN");
+         return out;
       }
    }
 }

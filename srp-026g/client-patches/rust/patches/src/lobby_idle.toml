@@ -1,0 +1,38 @@
+# Patch 282: the lobby's idle goes on over a swap of the character's player when the new weapon
+# has the clip playing (lobby_idle.rs; docs/notes/lobby-dress.md, "The idle over a swap"). The
+# sites are sites_026g.tsv's.
+name = "lobby_idle"
+patch = 282
+
+# the start: SKHID_LOBBY_TIMING read (its lines)
+[[hook]]
+site = "memory.arenas_ready"
+handler = "on_start"
+order = 5
+
+# on_player_ready before it takes the shown player out: its idle
+[[hook]]
+site = "lobby_idle.replacing"
+handler = "on_replacing"
+
+# on_player_ready with the new player in, before its spawn
+[[hook]]
+site = "lobby_idle.installed"
+handler = "on_installed"
+
+# a preview state's pick: the new player's first is the old idle's clip
+[[hook]]
+site = "lobby_idle.pick"
+handler = "on_pick"
+
+# the picked clip's lexeme: it starts at the old idle's time
+[[hook]]
+site = "lobby_idle.start"
+handler = "on_lexeme"
+
+# the lobby's own character's frame (after patch 300's): a new player playing the old clip
+# selects its animations again, its weapon's own clip blended in
+[[hook]]
+site = "lobby_dress.frame"
+handler = "on_frame"
+order = 5

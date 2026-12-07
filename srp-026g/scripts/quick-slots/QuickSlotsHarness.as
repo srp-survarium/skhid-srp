@@ -99,6 +99,8 @@ package {
     profile.paperDoll.ammoControl.registerInventory(inventory);
     doll=profile.paperDoll;
     Profile=domain.getDefinition("survarium.player.LocalPlayerProfile");
+    // the kit and the pieces told to the exe's lobby character (patch 300): Ruffle has no ExternalInterface
+    Profile.exe=function(... call):* { return true; };
     Mark=domain.getDefinition("survarium.player.PerkSlotMark");
     at="the items";
     var Category:Object=C("survarium.constants.ItemCategory");

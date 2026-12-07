@@ -221,9 +221,6 @@ class Page:
         out.append('</div>')
         return "".join(out)
 
-    def stamp(self):
-        return f'<p class="wiki-stamp">{self.texts.tf("Skhid revision {revision}", revision=self.data["revision"])}</p>'
-
     def words(self):
         """The words of the page's script (the server's, by its T() calls)."""
         return f'<script type="application/json" id="page-words">{WORDS}</script>'
@@ -260,7 +257,6 @@ def render_simulators(data, script_url):
                    f'data-search-name="{esc(w["name"])}" data-rounds="{page.texts.attribute_json(rounds)}" data-recoil="{esc(json.dumps(recoil))}">'
                    + (f'<img src="{esc(icon)}" alt="">' if icon else '') + '</div>')
     out.append('</div>')
-    out.append(page.stamp())
     out.append(page.words())
     out.append(f'<script src="{script_url}" defer></script>')
     return "\n".join(out), page.texts
@@ -287,10 +283,9 @@ def render(data, script_url):
     # In English's order: the page's script orders them in the reader's.
     classes = sorted({CLASSES[w["category"]] for w in data["weapons"].values()})
     out = [f'<p class="breadcrumb"><a href="/wiki?lang={LANG}">{t("Wiki")}</a> / {t("Weapons")}</p>',
-           f'<div class="wiki-heading"><div><p class="eyebrow">{t("Equipment reference")}</p><h1>{t("Weapons")}</h1></div>',
+           f'<div class="wiki-heading"><div><h1>{t("Weapons")}</h1></div>',
            f'<span class="catalogue-count" role="status" aria-live="polite" data-count data-label="{t("weapons", "count")}">{len(data["weapons"])} {t("weapons", "count")}</span></div>',
-           f'<p class="wiki-intro">{t("Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.")}</p>',
-           f'<p class="wiki-note">{t("Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.")}</p>',
+           f'<p class="wiki-intro">{t("Values with the chosen round, without upgrades or character bonuses.")}</p>',
            '<div class="catalogue-tools" hidden>',
            f'<label>{t("Find a weapon")}<input type="search" id="weapon-search" placeholder="{t("Search by name…")}" autocomplete="off"></label>',
            f'<label>{t("Weapon class")}<select id="weapon-class"><option value="">{t("All classes")}</option>',
@@ -306,7 +301,6 @@ def render(data, script_url):
     out.append(f'<section class="comparison" id="comparison" hidden aria-labelledby="compare-title"><h2 id="compare-title">{t("Compare weapons")}</h2>')
     out.append(page.slots())
     out.append(f'<div class="compare-options"><label class="check"><input type="checkbox" id="only-differences">{t("Only differences")}</label><label class="check"><input type="checkbox" id="compare-colors" checked>{t("Color better / worse values")}</label><button type="button" id="clear-comparison">{t("Clear", "list")}</button><a id="compare-simulate" href="/wiki/simulators?lang={LANG}">{t("Recoil and spread →")}</a></div>')
-    out.append(f'<p id="compare-empty">{t("Choose two weapons to compare. Equal values and neutral traits keep their normal color.")}</p>')
     out.append(f'<p id="compare-same" hidden>{t("No differences in the displayed stats.")}</p><div id="compare-table"></div></section>')
     out.append(page.round_options())
     out.append('<div id="weapon-list">')
@@ -351,7 +345,6 @@ def render(data, script_url):
         out.append(f'<div class="compare-from-card" hidden><button type="button" data-compare-side="a">{t("Set as weapon A")}</button><button type="button" data-compare-side="b">{t("Set as weapon B")}</button></div>')
         out.append('</div></details>')
     out.append(f'</div><p id="weapons-empty" hidden>{t("No weapons match. Try another name or class.")}</p>')
-    out.append(page.stamp())
     out.append(page.words())
     out.append(f'<script src="{script_url}" defer></script>')
     return "\n".join(out), page.texts

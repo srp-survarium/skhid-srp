@@ -131,7 +131,8 @@ float 43 as above):
 | Sprint stamina (`sprint_stamina`) | a pain protector | Numb Legs: the sprint's stamina x (1 - 0.2 x rank) while it is active (100 -> 60 % at rank 2) |
 | Slow from bullets (`hit_slow`) | a pain protector | Unflinching: the hits' stopping power x (1 - 0.1 x rank) while it is active (100 -> 60 % at rank 4) |
 | Reload speed (`reload_speed`) | an antitoxin | Concentration: reload speed + 0.10/0.15/0.20 while it is active (100 -> 120 % at rank 3; in a match added to the kit's own reload bonuses) |
-| Aim time (`aim_time`) | an antitoxin | Sharp Eye: aim time - 0.05/0.10/0.15 while it is active (100 -> 85 % at rank 3; added to the kit's own) |
+| Aim time (`aim_time`) | an antitoxin | Sharp Eye: aim time - 0.12/0.15/0.18 while it is active (100 -> 82 % at rank 3; added to the kit's own; 0.05/0.10/0.15 before 2026-12-06) |
+| Movement speed (`movement_speed`) | an antitoxin | Fleet Foot: movement speed + 0.03/0.04/0.05 while it is active (100 -> 105 % at rank 3; added to the kit's own) |
 | Healing crouched (`crouched_healing`) | a medicine that heals | Take Cover (out of the tree since 2026-11-19): each heal tick x (1 + 0.1 x rank) while crouched, after Medical Training (100 -> 120 % at rank 2) |
 
 The other medical skills (Metabolism, Adrenalin, Strong Bones, Brothers in Arms, the pockets;

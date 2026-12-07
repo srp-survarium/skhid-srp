@@ -40,6 +40,9 @@ impl super::MatchCounter for Told {
     fn live_matches(&self) -> Vec<super::LiveMatch> {
         self.live.locked().clone()
     }
+    fn remove_player(&self, _account_id: u32) -> Option<u32> {
+        None
+    }
 }
 
 impl LobbyLink for Told {
@@ -275,6 +278,7 @@ fn world_with(accounts: GameAccounts) -> World {
         admin_ips: vec![Net::parse("127.0.0.1").unwrap()],
         trust_proxy: false,
         token_failures: Mutex::new((0, None)),
+        admin: crate::admin_auth::Gate::default(),
         connections: AtomicU32::new(0),
         downloads: AtomicU32::new(0),
         replay_downloads: AtomicU32::new(0),
@@ -339,6 +343,7 @@ fn post(path: &str, form: &[(&str, &str)]) -> Request {
         lang: Lang::En,
         forwarded: String::new(),
         range: String::new(),
+        cookie: String::new(),
         client: Some("127.0.0.1".parse().unwrap()),
         form: form
             .iter()
@@ -449,7 +454,10 @@ fn a_level_under_the_spent_skill_points_is_refused() {
         let account = world.accounts.get(id).unwrap();
         let mut account = account.locked();
         account.exp_total = level_start(5);
-        account.skills = vec![(1, 4)];
+        // Spent in a build no loadout of its own carries yet: it counts all the same.
+        let other = survarium::v026g::skills::BuildId::ALL[3];
+        account.change_build(other, vec![(1, 4)], survarium::v026g::skills::SkillsTree::shared());
+        assert!(account.skills().is_empty());
     }
     let refused = world.admin(&[("tab", "account"), ("acc_user", "skilled"), ("level", "3")]);
     assert!(refused.contains("skill points"), "{refused}");
@@ -637,7 +645,7 @@ fn the_pages_are_the_026g_ones() {
     // The exe has the server and memory built in and its language in Settings.
     assert!(!home.contains("-localization") && !home.contains("-mt_allocator"));
     assert!(!home.contains("-client") && !home.contains("0.21d") && !home.contains("0.21D"));
-    assert!(home.contains("Survarium 0.26g client"));
+    assert!(home.contains("brings Survarium 0.26 back"));
     assert!(!home.contains("/exchange"));
     let admin = world.web.route(&get("/hidden"), "t");
     assert_eq!(admin.status, "200 OK");
