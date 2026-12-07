@@ -1,8 +1,9 @@
 //! Armour sets, for the lobby's "Equip whole set" (the movie's `ArmourSets` and
 //! `InventoryList.setMoves`).
 //!
-//! 0.26g's data names no sets and gives no set bonus: a set is what the pieces' names say, of
-//! one item level (a set never changes a kit's level). Two names say it:
+//! 0.26g's data names no sets: a set is what the pieces' names say, of one item level (a set
+//! never changes a kit's level). The sets with a bonus are a table of srp's
+//! ([`super::set_bonuses`]), held to these. Two names say it:
 //!
 //! - the config's: `gameplay/items/armour/<slot>/<family>_<slot>_<tier>.options`
 //!   (`renesanse_torso_6`, in `torso`); the pieces whose config names are the same without the
@@ -245,7 +246,7 @@ fn set_word(name: &str) -> Option<String> {
 }
 
 /// The piece `item` is a copy or a form of, else itself.
-fn plain<'a>(dictionary: &'a Dictionary, item: &'a Item) -> &'a Item {
+pub(super) fn plain<'a>(dictionary: &'a Dictionary, item: &'a Item) -> &'a Item {
     item.form_of
         .or(item.like)
         .and_then(|dict_id| dictionary.item(dict_id))

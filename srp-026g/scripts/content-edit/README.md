@@ -131,7 +131,10 @@ row are refused there (a cell unifies them).
 A key/value table is read by srp's server from its game data; the client is told what it shows in
 srp's messages, so no copy is kept in code. `rooms.tsv` (`gameplay/srp/rooms.options`): the rooms'
 and Player vs Bots' settings (`RoomRules`); `new-account.tsv` (`gameplay/srp/new_account.options`):
-what a new account is given (`survarium::v026g::new_account`). Each header says each key.
+what a new account is given (`survarium::v026g::new_account`); `sets.tsv`
+(`gameplay/srp/sets.options`): the armour sets with a bonus, each its pieces and the modifications a
+kit wearing them all carries (`survarium::v026g::set_bonuses`, `docs/notes/set-bonuses.md`). Each
+header says each key.
 
 ## weapon-balance-1.json (2026-10-18)
 

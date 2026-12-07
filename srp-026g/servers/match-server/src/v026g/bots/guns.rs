@@ -73,7 +73,7 @@
 //! the weapon's [`Gun::cycle_ms`], so each press is one shot whatever that
 //! answer is.
 
-use survarium::v026g::bot_skills::{bot_modifiers, item_added, wire_mods};
+use survarium::v026g::bot_skills::{bot_kit_modifiers, item_added, wire_mods};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{
     BOT_AMMO_SLOTS, BotEquipment, BotMask, BotRole, BotTier, KitSwitches, Loadout, RusherKit, RusherKits, bot_kits,
@@ -1079,9 +1079,8 @@ impl Arms {
                     for role in BotRole::ALL {
                         let equipment = BotEquipment { tier, rusher, mask: BotMask::Table };
                         let kits = bot_kits(equipment, role);
-                        let modifiers = bot_modifiers(&kits);
-                        for (k, kit) in kits.into_iter().enumerate() {
-                            table.push(((tier, rusher, role, k), arms_of(kit, &modifiers)));
+                        for (k, kit) in kits.iter().enumerate() {
+                            table.push(((tier, rusher, role, k), arms_of(kit, &bot_kit_modifiers(&kits, k))));
                         }
                     }
                 }

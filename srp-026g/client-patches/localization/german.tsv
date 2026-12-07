@@ -4604,6 +4604,10 @@ st_srp_second_sight	Zweitvisier
 st_srp_second_sight_description	Setzt eine zweite Optik an die Seite der Waffe.
 st_srp_second_sight_hint	Eine Optik auf der versetzten Schiene an der Seite der Waffe. Drücken Sie beim Zielen „Visier wechseln“ ({SCOPE_NEXT}), um zu ihr zu wechseln.
 st_srp_second_sight_name	Zweitvisier
+st_srp_set_duty	Pflicht
+st_srp_set_freedom	Freiheit
+st_srp_set_pilgrim	Pilger
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Besitz ausblenden
 st_srp_shop_not_owned_hint	Nur Gegenstände zeigen, die du nicht besitzt
 st_srp_side_left	Links

@@ -1,0 +1,46 @@
+# The armour sets with a bonus (docs/notes/set-bonuses.md), one config: gameplay/srp/sets.options.
+# srp reads it from its game data at start and adds a set's bonus to the modifiers of a kit that
+# wears the whole set (survarium v026g::set_bonuses); the lobby's tables, the site and the wiki are
+# made of the same config. A list is a row per item ([0], [1], ...).
+#   <set>/name        the set's name, a key of client-patches/localization
+#   <set>/pieces[]    its pieces, each an `items_dict` name: all of them worn is the whole set. A
+#                     copy or another form of a piece (items.tsv `like`, `form`) counts as it. They
+#                     are the pieces "Equip whole set" puts on, of one item level; a slot the set
+#                     has no piece for is free, the mask always
+#   <set>/bonus[]     what the whole set gives: modifications (modifications.tsv), each a plain add
+#                     to one of the game's 68 player modifiers. Not one that opens a slot, a pocket
+#                     or an ammo bag (a kit that takes a piece off would drop what they hold), not
+#                     armour, not srp's own modifiers (they are read from items)
+# srp refuses a table that breaks any of this, naming the row.
+key	value
+zubr_um4/name	st_srp_set_zubr_um4
+zubr_um4/pieces[0]	ren_helmet_6
+zubr_um4/pieces[1]	ren_torso_6
+zubr_um4/pieces[2]	ren_legs_6
+zubr_um4/pieces[3]	ren_gloves_6
+zubr_um4/pieces[4]	ren_boots_6
+zubr_um4/bonus[0]	1124
+zubr_um4/bonus[1]	1362
+duty/name	st_srp_set_duty
+duty/pieces[0]	duty_exo_helmet
+duty/pieces[1]	duty_exo_suit
+duty/pieces[2]	duty_exo_gloves
+duty/pieces[3]	duty_exo_boots
+duty/bonus[0]	1211
+duty/bonus[1]	1372
+freedom/name	st_srp_set_freedom
+freedom/pieces[0]	freedom_exo_helmet
+freedom/pieces[1]	freedom_exo_suit
+freedom/pieces[2]	freedom_exo_gloves
+freedom/pieces[3]	freedom_exo_boots
+freedom/bonus[0]	1113
+freedom/bonus[1]	1072
+pilgrim/name	st_srp_set_pilgrim
+pilgrim/pieces[0]	edge_helmet_6
+pilgrim/pieces[1]	edge_torso_6
+pilgrim/pieces[2]	edge_back_6
+pilgrim/pieces[3]	edge_legs_6
+pilgrim/pieces[4]	edge_gloves_6
+pilgrim/pieces[5]	edge_boots_6
+pilgrim/bonus[0]	1163
+pilgrim/bonus[1]	1310

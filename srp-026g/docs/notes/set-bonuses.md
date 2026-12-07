@@ -1,0 +1,76 @@
+# Armour set bonuses
+
+The owner, 2026-12-07: a kit that wears a whole armour set gets a small bonus, so that the bare
+gloves and boots of a set are worn with it. A catch-up for the set's weak pieces, never the
+obvious pick: a good mixed kit stays as strong.
+
+## The table
+
+`scripts/content-edit/sets.tsv` makes one config, `gameplay/srp/sets.options` (its header says each
+key). srp, the lobby's tables, the site and the wiki read that config; nothing of a set is in code.
+
+| Set | Pieces | Bonus (modification) |
+|---|---|---|
+| Zubr UM-4 | helmet, vest, pants, gloves, boots | weight limit +3 kg (1124), slow from bullets -10 % (1362) |
+| Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
+| Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
+| Pilgrim | helmet, vest, container, pants, gloves, boots | energy costs -8 % (1163), artifact recharge time -20 % (1310) |
+
+- **Whole set only**, no tiers: a tier at "all but one" would let a kit skip exactly the weak piece.
+- **The pieces** are the ones "Equip whole set" puts on (`armour_sets`), of one item level, so a
+  set never changes a kit's level. A premium copy or another form of a piece counts as the piece.
+  The mask is never a piece; a slot the set has no piece for is free (the Zubr has no backpack). An
+  exoskeleton's suit is one piece: it is worn in the vest's slot and covers the backpack's and the
+  pants', so its set is four pieces.
+- **A bonus is modifications**, the rows items roll or come with (`modifications.tsv`): their text,
+  icon and value are the game's own. Each must be a plain add to one of the game's 68 player
+  modifiers. Refused: a modifier that opens a slot, a pocket or an ammo bag (a kit that takes a
+  piece off would drop what they hold), one that holds a skill tree's packed ranks (40, 43, 45, 47),
+  armour (per item, not in the block), and srp's own modifiers (crouch, backpedal, blast, quiet
+  steps: patch 229 reads them from items).
+- **Size**: a set gets back at most what its bare gloves and boots lack: two lines, each no
+  stronger than one roll, of another kind than the rival piece's built-in bonus.
+- srp refuses a table that breaks a rule, naming the row (`SetBonuses::resolve`, run by
+  `tables::check`: `srp` at start and `srp-check-game-data` at a build).
+
+## How a kit gets it
+
+Each kit carries a block of 68 player modifiers, sent with the account and in a match's static
+info (`static_info.md` §3.1); the game adds each to that modifier's list, where the worn items'
+nodes are too (`stamina_and_modifiers.md`). `Account::kit_modifiers` sums the kit's skills into it
+and, for a kit that wears a whole set, the set's values. No exe change: the lobby's weight, speed
+and regeneration boxes, a match, a late join and a resync read the block.
+
+- The bonus is the kit's, not an item's: it takes none of an item's three rolls or its built-in
+  bonuses, cannot be rerolled, and **adds to a roll or a built-in bonus of the same kind** as a
+  skill does (a vest's rolled slow from bullets -15 % and the Zubr's -10 %: slowed 25 % less).
+- A piece taken off takes the bonus with it at once (the account goes out again after every change
+  of a kit).
+- **Bots**: a bot's kit in a whole set carries the bonus by the same rule
+  (`bot_skills::bot_kit_modifiers`). No bot kit of today's tables is a whole set.
+- **Replays**: a recording holds the static info its match was played with (`replay_watch.md`,
+  chunk 1), kit blocks included, so an older recording plays with the blocks of its day. A change
+  of the table is no simulation change (`simulation_changes.tsv` has no row for it).
+
+## Checked before the first table (2026-12-07)
+
+- **Pilgrim's artifact recharge time -20 %** (modifier 38: the active's end starts the cooldown at
+  `cooldown_sec` x max(0, 1 + S38), 0x313530). Nothing else changes modifier 38 today: the
+  Artifact-master gave -20 % until 2026-11-29 and gives artifact wear and collection time since
+  (`artefacts.md`); no artifact skill has it (Quick Hands is collection time, Knowledge of
+  Artifacts the active's duration); the Pilgrim container restores power. So the sum is -20 %:
+  Onyx 60 -> 48 s, Spring 40 -> 32 s, Lifebone 45 -> 36 s. The fallback, collection time -20 %
+  (1133), would have been the one that stacks: with Quick Hands (-24 %) and the Artifact-master to
+  under a third of the time.
+- **Duty's movement while aiming** (modifier 20): counted again since revision 77 (patch 228's
+  `movement.aimed`; `built-in-bonuses.md`, "Movement while aiming"). #2958 had held it off for one
+  revision.
+
+## What it shows
+
+- **Lobby, an item's card**: under the item's own bonuses, "Set: Zubr UM-4 4/5" and the set's bonus
+  lines with their icons, grey until the set is whole; with Shift, the missing pieces.
+- **Lobby, the kit panel**: one line under the totals for a kit in a whole set, its name and
+  bonuses; the totals have the bonus (they read the kit's block).
+- **Site**: the same line on a player's Equipment tab; a Sets table in the wiki, made of the game
+  data.

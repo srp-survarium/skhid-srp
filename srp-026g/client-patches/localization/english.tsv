@@ -4604,6 +4604,10 @@ st_srp_second_sight	Second sight
 st_srp_second_sight_description	Puts a second optic on the gun's side.
 st_srp_second_sight_hint	An optic on the offset rail at the gun's side. Press "Switch sight" ({SCOPE_NEXT}) while aiming to switch to it.
 st_srp_second_sight_name	Second sight
+st_srp_set_duty	Duty
+st_srp_set_freedom	Freedom
+st_srp_set_pilgrim	Pilgrim
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Hide owned
 st_srp_shop_not_owned_hint	Show only the items you do not own
 st_srp_side_left	Left

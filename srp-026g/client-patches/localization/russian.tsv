@@ -4604,6 +4604,10 @@ st_srp_second_sight	Второй прицел
 st_srp_second_sight_description	Ставит второй прицел сбоку оружия.
 st_srp_second_sight_hint	Прицел на смещённой планке сбоку оружия. Нажмите «Сменить прицел» ({SCOPE_NEXT}) во время прицеливания, чтобы переключиться на него.
 st_srp_second_sight_name	Второй прицел
+st_srp_set_duty	Долг
+st_srp_set_freedom	Свобода
+st_srp_set_pilgrim	Пилигрим
+st_srp_set_zubr_um4	Зубр УМ-4
 st_srp_shop_not_owned	Скрыть имеющиеся
 st_srp_shop_not_owned_hint	Показывать только то, чего у вас нет
 st_srp_side_left	Слева

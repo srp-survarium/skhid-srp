@@ -290,6 +290,20 @@ const SRP_TABLES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The test data's sets with a bonus ([`super::set_bonuses::PATH`]): the Zubr UM-4 alone, named by
+/// its vest's text, with two bonuses the stock data has (weight limit 1124, movement speed 1113).
+/// Not the repository's `sets.tsv`: its exoskeletons and srp's modifications are of later patches,
+/// and a retune of it is no change of what the tests hold.
+pub const TEST_SETS: &str = "key\tvalue\n\
+    zubr_um4/name\tst_ren_torso_6_name\n\
+    zubr_um4/pieces[0]\tren_helmet_6\n\
+    zubr_um4/pieces[1]\tren_torso_6\n\
+    zubr_um4/pieces[2]\tren_legs_6\n\
+    zubr_um4/pieces[3]\tren_gloves_6\n\
+    zubr_um4/pieces[4]\tren_boots_6\n\
+    zubr_um4/bonus[0]\t1124\n\
+    zubr_um4/bonus[1]\t1113\n";
+
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
 /// into the content patch: their price and srp's keys, `srp_like` and
 /// `srp_start`.
@@ -839,13 +853,14 @@ fn with_pocket_units(files: &mut BTreeMap<String, Vec<u8>>) {
     }
 }
 
-/// `files` with srp's own configs ([`SRP_TABLES`], [`SHOP_TABLE`]) and the
+/// `files` with srp's own configs ([`SRP_TABLES`], [`SHOP_TABLE`], [`TEST_SETS`]) and the
 /// dictionary's entries as [`ITEMS_TABLE`] has them, for the items the
 /// dictionary has.
 fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     for (path, table) in SRP_TABLES {
         files.insert((*path).to_owned(), key_value_config(table));
     }
+    files.insert(super::set_bonuses::PATH.to_owned(), key_value_config(TEST_SETS));
     let mut lines = ITEMS_TABLE
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
