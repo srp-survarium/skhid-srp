@@ -154,7 +154,8 @@ class Run(research.Run):
             self.ret(0, CLEANUPS[address])
         elif address == PLAY_PARTICLE:
             at = struct.unpack("<3f", emu.mem_read(arg(4) + 48, 12))
-            self.drawn.append(("particle+", arg(1), arg(2), arg(3), at))
+            # the two attachment slots' values: the animated object and the skeleton model instance
+            self.drawn.append(("particle+", arg(1), arg(2), arg(3), at, self.read(arg(6)), self.read(arg(7))))
             self.ret(0, CLEANUPS[address])
         elif address == REMOVE_PARTICLE:
             self.drawn.append(("particle-", arg(1), arg(2), self.read(arg(3))))
@@ -402,6 +403,9 @@ def main():
     taker = players[10]
     run.word(taker + 0x10C, 0)                              # no inventory
     run.word(taker + 0x350, 0)                              # no physics world: no level ray
+    hit_model, body_model = 0x0BAD0498, 0x0BADF290          # the bones his glow is played on
+    run.word(taker + 0x498, hit_model)
+    run.word(taker + 0xF290, body_model)
 
     def look(player, eye, forward):
         matrix = [1.0, 0, 0, 0, 0, 1.0, 0, 0, *forward, 0, *eye, 1.0]
@@ -645,7 +649,7 @@ def main():
     # patch 196's death sound (corpse_shot_dark.rs) is asked at the first match step, before it
     death_sound = [("animations/death_animation_021d_m", 257)]
     check("the first frame of a hunt asks the item's model, its idle, spawn and destroy particles and the carrier's "
-          "glow (on his body, at his own camera) in one query", run.queries == [death_sound, item], str(run.queries))
+          "glow (for the others, and its first-person twin for him) in one query", run.queries == [death_sound, item], str(run.queries))
     # the query's callback (the game's: cdecl (queries_result, its word)) with
     # the six results 2E0h apart at +12Ch: a model and five particle systems
     answer = run.allocate(0x12C + 6 * 0x2E0)
@@ -664,8 +668,9 @@ def main():
     added = [d for d in drawn if d[0] == "model+"]
     played = [d for d in drawn if d[0] == "particle+"]
     check("lying at a spawner: the model added to the world's scene at its point, the idle and the spawn particle "
-          "played there (each its reference given)", added == [("model+", scene_renderer, model + 0x108, scene, at)]
-          and [(p[3], p[4]) for p in played] == [(particles[0], at), (particles[1], at)]
+          "played there on no body (each its reference given)",
+          added == [("model+", scene_renderer, model + 0x108, scene, at)]
+          and [p[3:] for p in played] == [(particles[0], at, 0, 0), (particles[1], at, 0, 0)]
           and run.read(particles[0] + 0xD0) == 2, str(drawn))
     check("an unchanged frame draws nothing again", frame() == [])
     look(taker, (at[0] - 1.5, 1.5, 0.0), (0.738, -0.674, 0.0))
@@ -674,11 +679,13 @@ def main():
     drawn = frame()
     feet = tuple(struct.unpack("<3f", run.emu.mem_read(taker + 0x43C, 12)))
     check("taken: the model out of the scene and the idle particle removed, no destroy particle; the carrier's "
-          "glow played on his body (each game draws it itself, never in the simulation)",
+          "glow played at his transform on his hit model and model, so its body-shaped emitters follow his bones "
+          "(each game draws it itself, never in the simulation)",
           decoded(state(run, rule)).get("carrier") == 10
           and ("model-", scene_renderer, model + 0x108, scene) in drawn
           and ("particle-", scene_renderer, scene, particles[0]) in drawn
-          and [d[3:] for d in drawn if d[0] == "particle+"] == [(particles[3], feet)], str(drawn))
+          and [d[3:] for d in drawn if d[0] == "particle+"] == [(particles[3], feet, hit_model, body_model)],
+          str(drawn))
     check("the next frame moves the glow with him", [d[3] for d in frame() if d[0] == "particle~"] == [particles[3]])
     run.emu.mem_write(taker + 0x43C, struct.pack("<3f", 30.0, 0.0, 0.0))
     press(taker, 0, now)

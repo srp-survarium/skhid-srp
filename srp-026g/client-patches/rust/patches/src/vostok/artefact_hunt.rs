@@ -873,6 +873,11 @@ impl<'t> ArtefactScene<'t> {
         // SAFETY: as play.
         unsafe { self.scene.play_particle(particle.0, matrix, super::carry_runtime::Bones::NONE) }
     }
+    /// `particle` played on `body`: at his transform, its body-shaped emitters on his bones.
+    pub fn play_on(&self, particle: super::resources::KeptParticle, body: &CarrierBody) {
+        // SAFETY: as play.
+        unsafe { self.scene.play_particle(particle.0, &body.transform, body.bones) }
+    }
     /// The model at `at`, added or moved there.
     pub fn show(&self, model: super::resources::KeptModel, at: [f32; 3]) {
         // SAFETY: a model kept for the process; the scene the live world's.
@@ -911,6 +916,29 @@ pub fn marked<'t>(ctx: &'t Context<'_>) -> Option<Player<'t>> {
     let this = unsafe { raw::site::player_icons_carrier_mark::player(ctx) }?;
     Some(Player { this, thread: ctx.thread() })
 }
+
+/// A carrier's body this frame: the bones his glow follows, as the effects' presenter plays a
+/// particle effect on a player (play_effect 0x2AC290: his hit model and model), and his simulated
+/// transform (+40Ch, row-major; its origin is his feet).
+#[derive(Clone, Copy)]
+pub struct CarrierBody {
+    bones: super::carry_runtime::Bones,
+    pub transform: [f32; 16],
+}
+impl CarrierBody {
+    pub fn of(player: &Player<'_>) -> Self {
+        // SAFETY: the live player's two attachments and his transform.
+        unsafe { Self { bones: super::carry_runtime::Bones::of(player.this), transform: floats(player.this.transform()) } }
+    }
+    /// Whose bones: a glow played on other bones (another player object of the place) is
+    /// played again on these.
+    pub fn id(&self) -> CarrierId {
+        CarrierId(self.bones)
+    }
+}
+/// The bones a glow follows, as an identity: the play holds them, so no other body has them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct CarrierId(super::carry_runtime::Bones);
 
 /// A player's simulated transform (+40Ch) and camera (+44Ch), row-major.
 pub fn transforms(player: &Player<'_>) -> ([f32; 16], [f32; 16]) {
