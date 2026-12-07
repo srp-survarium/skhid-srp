@@ -147,22 +147,24 @@ package survarium.char
       // shown until the pointer leaves that skill; null while none is shown.
       private var _refusal:Object = null;
 
-      // The skill builds' row (skill-loadouts.md): an additional row under the points to spend, five
-      // buttons of the branch tabs' own kind (SkillBranchTabCh, its states and its glow), on their
-      // grid, each showing the icon that names its build (the player's pick, else its most-ranked
-      // skill's) and its number in the corner; its points in the tip. The active loadout's build is
-      // the selected one. A click shows that build at once (SkillBuilds, the presets list's ranks) and
-      // asks srp; its answer settles it. A right click, or a click on the selected one, opens the
-      // picker of the tree's icons. The tree and the column beside it make room for the row. Under it,
-      // the branch tabs' own pane (the window's art, tab_panel.png: a dark plate with its border), as
-      // the window places it under them: 7 px left of the buttons, 4 px above.
-      private static const BUILD_ROW_Y:Number = 140;
+      // The skill builds' row (skill-loadouts.md): five buttons of the branch tabs' own kind
+      // (SkillBranchTabCh, its states and its glow), on their grid, each showing the icon that names
+      // its build (the player's pick, else its most-ranked skill's) and its number in the corner; its
+      // points in the tip. The active loadout's build is the selected one. A click shows that build at
+      // once (SkillBuilds, the presets list's ranks) and asks srp; its answer settles it. A right
+      // click, or a click on the selected one, opens the picker of the tree's icons. The row takes the
+      // branch tabs' place under the title, on their pane; the tabs and their glow move under the
+      // points to spend, right above the tree they switch (the owner, 2026-12-07: "builds and skill
+      // tree line should be swapped"), on a pane of their own (the window's art, tab_panel.png: a dark
+      // plate with its border), as the window places it under them: 7 px left of the buttons, 4 px
+      // above. The tree and the column beside it make room for the row.
+      private static const TABS_ROW_Y:Number = 140;
 
       private static const PANE_X:Number = -7;
 
       private static const PANE_Y:Number = -4;
 
-      private static const BUILD_ROW_GAP:Number = 6;
+      private static const ROW_GAP:Number = 6;
 
       // An icon's height in a build's button, and in the picker's cells.
       private static const BUILD_ICON:Number = 42;
@@ -372,12 +374,14 @@ package survarium.char
          var w:Number = this.skillsTabPage.buttonWidth;
          this.buildBar = new Sprite();
          this.buildBar.x = this.skillsTabPage.x;
+         this.buildBar.y = this.skillsTabPage.y;
+         this.selectedTabGlow.y += TABS_ROW_Y - this.skillsTabPage.y;
+         this.skillsTabPage.y = TABS_ROW_Y;
          var pane:Bitmap = new Bitmap(new tab_panel.png());
-         pane.name = "buildPane";
+         pane.name = "tabsPane";
          pane.x = this.skillsTabPage.x + PANE_X;
-         pane.y = BUILD_ROW_Y + PANE_Y;
-         addChild(pane);
-         this.buildBar.y = BUILD_ROW_Y;
+         pane.y = TABS_ROW_Y + PANE_Y;
+         addChildAt(pane,getChildIndex(this.skillsTabPage));
          for(var i:int = 0; i < SkillBuilds.COUNT; i++)
          {
             var button:Button = new Tab() as Button;
@@ -409,17 +413,17 @@ package survarium.char
          this._buildGlow.mouseEnabled = false;
          this._buildGlow.mouseChildren = false;
          addChild(this._buildGlow);
-         this.makeRoomForBuilds(BUILD_ROW_Y + this.skillsTabPage.height + BUILD_ROW_GAP);
+         this.makeRoomForBuilds(TABS_ROW_Y + this.skillsTabPage.height + ROW_GAP);
          SkillBuilds.changed = this.onBuildsChanged;
          this.drawBuildTabs();
       }
 
-      // What sits under the points from `top` down: the tree's rows (their step made to fit above the
+      // What sits under the branch tabs from `top` down: the tree's rows (their step made to fit above the
       // buttons' band) and the column on the right (the reset button, the branch's progress and its
       // track: moved down, the track as long as from there to where it ended).
       private function makeRoomForBuilds(top:Number) : void
       {
-         var floor:Number = this.btn_set.getBounds(this).y - BUILD_ROW_GAP;
+         var floor:Number = this.btn_set.getBounds(this).y - ROW_GAP;
          this._treeY = top + RENDERER_TOP;
          this._stepV = Math.min(135,Math.floor((floor - top - RENDERER_H) / 4));
          this.btn_reroll.y += top - this.btn_reroll.getBounds(this).y;

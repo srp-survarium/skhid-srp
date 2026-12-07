@@ -70,12 +70,15 @@ player), cooldowns and artefact caps keep their rules: the build does not change
 ## The lobby
 
 - **The builds' row** (the owner, 2026-12-06: "there should be additional line" "with buttons in the
-  same style"): an additional row under the points to spend, five buttons of the branch tabs' own
-  kind (`SkillBranchTabCh`: their art, states and selected look) on the same 112 px grid, on the
-  branch tabs' own pane (the owner: "they have their own clear pane underneath with borders"; the
-  window's `tab_panel.png`, placed under the row as the window's art places it under the tabs, 7 px
-  left and 4 px above). The tree and the column beside it (the reset button, the branch's progress
-  and its track) move down to make room: the tree's row step is fitted so its fifth row stays above
+  same style"): five buttons of the branch tabs' own kind (`SkillBranchTabCh`: their art, states and
+  selected look) on the same 112 px grid, in the branch tabs' place under the title, on the
+  window's pane there. The branch tabs and their glow move under the points to spend, right above
+  the tree they switch (the owner, 2026-12-07: "builds and skill tree line should be swapped"), on
+  a pane of their own (the owner: "they have their own clear pane underneath with borders"; the
+  window's `tab_panel.png`, placed under the tabs as the window's art places it under the row, 7 px
+  left and 4 px above). The points to spend stay where the window draws their band, between the
+  two rows: they are the build's, whatever branch is open. The tree and the column beside it (the
+  reset button, the branch's progress and its track) move down to make room: the tree's row step is fitted so its fifth row stays above
   Confirm (129 instead of 135), the track as long as from there to where it ended. Nothing overlaps; the lobby scales the
   window whole (`LobbyMenu.onStageResize`), so the row is the same at every resolution.
 - **A build is named by a skill's icon** (the owner: "maybe users can put smaller version of a skill
