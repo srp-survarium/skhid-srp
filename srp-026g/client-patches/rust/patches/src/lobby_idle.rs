@@ -13,7 +13,8 @@
 //! - **Not in it** (the TT-33's, the PKP's lists): the old clip, held from the swap, is picked
 //!   once all the same, so the new player goes on in the old pose; its next selection picks the
 //!   weapon's own clip, which comes in with the game's own blend between idles (0.3 s,
-//!   selected_animations 0x296D00): a cross-fade from the old idle.
+//!   selected_animations 0x296D00): a cross-fade from the old idle. The old weapon's hands are not
+//!   given to it ([`Carried::Lent`]): its own clips set its own, or none (the PKP's).
 //!
 //! Picks, not one pick: the game selects a new player's animations twice before it is drawn.
 //! player::initialize (0x1F2540, on_player_ready's spawn) selects them (0x1F25EA), and the
@@ -29,7 +30,7 @@
 //! tick's selection comes an update later and is carried all the same ([`Frame::Within`]).
 #![forbid(unsafe_code)]
 
-use crate::vostok::lobby_idle::{self as engine, Actor, Phase, Pick};
+use crate::vostok::lobby_idle::{self as engine, Actor, Carried, Phase, Pick};
 use crate::vostok::log::{Piece, line};
 use crate::vostok::{Context, Flow, GameCell, NoExit, lobby_inventory};
 
@@ -216,15 +217,17 @@ pub fn on_pick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_lexeme(ctx: &mut Context<'_>) -> Flow<NoExit> {
     engine::lexeme_made(ctx);
     let thread = ctx.thread();
-    let (actor, phase, how) = match IDLE.get(thread) {
-        Idle::Starting { actor, phase, frame: Frame::Within | Frame::Swapped } => (actor, phase, "the clip playing goes on, "),
-        Idle::Starting { actor, phase, frame: Frame::Ticking } => {
-            (actor, phase, "selected again in its first tick, the clip goes on, ")
+    let (actor, phase, carried, how) = match IDLE.get(thread) {
+        Idle::Starting { actor, phase, frame: Frame::Within | Frame::Swapped } => {
+            (actor, phase, Carried::Own, "the clip playing goes on, ")
         }
-        Idle::Lending { actor, phase } => (actor, phase, "the old clip goes on in the new player, "),
+        Idle::Starting { actor, phase, frame: Frame::Ticking } => {
+            (actor, phase, Carried::Own, "selected again in its first tick, the clip goes on, ")
+        }
+        Idle::Lending { actor, phase } => (actor, phase, Carried::Lent, "the old clip goes on in the new player, "),
         _ => return Flow::Continue,
     };
-    if let Some(started) = engine::start(ctx, actor, &phase, TIMED.get(thread)) {
+    if let Some(started) = engine::start(ctx, actor, &phase, carried, TIMED.get(thread)) {
         IDLE.set(thread, step(IDLE.get(thread), Event::Started(actor)));
         if started {
             said(ctx, &[
