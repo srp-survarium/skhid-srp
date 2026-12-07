@@ -2636,9 +2636,9 @@ impl Bots {
             // crossed: a walk the client makes, opened (`Stuck::walk_passed`; the match hears it made, `DeadLinks::made`).
             if !new_life
                 && let Some(world) = world.as_deref()
-                && let Some((_, from)) = before
+                && let Some((from_time, from)) = before
             {
-                let passed = bot.stuck.walk_passed(&world.grid, from, feet);
+                let passed = bot.stuck.walk_passed(&world.grid, from_time, from, feet);
                 if passed > 0 {
                     let text = format!(
                         "{}walk passed: the way from {} to {} crossed {passed} walk step(s) shut to it: opened",
@@ -3118,6 +3118,7 @@ impl Bots {
                             by_keys,
                             beside,
                             bot.hurt.last_hit_ms,
+                            self.tracker.body(place).and_then(|body| body.estimate()).map(|at| at.yaw),
                         )
                     {
                         bot.note(
@@ -3130,6 +3131,11 @@ impl Bots {
                                 stuck::WALK_SHUT_MS / 1_000
                             ),
                         );
+                    }
+                    // [held link] Steps it gave up at twice, alone: shut to its searches for the match.
+                    let own = bot.stuck.take_own_failed();
+                    if !own.is_empty() {
+                        bot.note(&mut notes, time, format!("gave up twice at walk steps {own:?}: shut to its own searches for the match"));
                     }
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
                     bot.arm_step(keys, hop_turn, hold, start, kind);

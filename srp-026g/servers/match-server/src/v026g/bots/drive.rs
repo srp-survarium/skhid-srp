@@ -1018,6 +1018,13 @@ pub(super) const HELD_ARRIVED_UP_M: f32 = 0.15;
 /// deg): one that pushes into the face, not one along it.
 pub(super) const CROSSING_COS: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
+/// [held link] A crossing step's landing lies more than this ahead of the held feet along the way to the leg's next point, m: half
+/// the lattice's 0.25 m cell, past the floor under the feet. A step landing on that floor, or behind the feet, was crossed already
+/// ([`crossing_steps`]): on the held link's small world (`tests/held_link_walk.rs`) feet held at x 9.607 by the doorway's post were
+/// told failed on the step landing at x 9.625 (2 cm ahead) where the step into the post was the next one, and the body's next
+/// walk onto that floor made it again.
+pub(super) const CROSSING_AHEAD_M: f32 = 0.125;
+
 /// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route's walk leg (its next point reached by no jump, no lip's drop under
 /// the feet), the body free to walk (no pocket escape's try, legs not held, no carried jump, the motor not letting go at a walk-off)
 /// and on no jump's straight line or take-off rest (`Motor::on_jump_line`, `Motor::at_takeoff_rest`: the cast's taps at a take-off
@@ -1056,23 +1063,21 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         return;
     }
     let mut steps = crossing_steps(grid, hold.at, next.at);
-    let from_crossing = !steps.is_empty();
-    if !from_crossing
+    // [held link] The leg's own step first when it is one of them: the walk the planner hands back.
+    if let Some(i) = steps.iter().position(|&step| step == (from.node, next.node)) {
+        steps[..=i].rotate_right(1);
+    }
+    if steps.is_empty()
         && hold.at.distance_xz(from.at) <= 1.0
         && (hold.at.y - from.at.y).abs() <= 0.8
         && grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk)
     {
         steps.push((from.node, next.node));
     }
-    let Some(&(a, b)) = steps.first() else {
+    if steps.is_empty() {
         return;
-    };
-    let told = from_crossing.then(|| super::dead_links::FailedLink {
-        kind: super::dead_links::FailedKind::Walk,
-        take_off: grid.position(a),
-        landing: grid.position(b),
-    });
-    let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps, told) else {
+    }
+    let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps) else {
         return;
     };
     bot.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
@@ -1083,7 +1088,14 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
 
 /// [held fail-fast] The walk steps a body held at `feet` pushes across on its way to `next`: the grid's Walk links out of the floors
 /// under its capsule (within the grid body's radius across and [`super::stuck::LANDING_SHUT_UP_M`] up or down of the feet), each
-/// heading within [`CROSSING_COS`] of the way to `next`; the most aligned with that way first. None when the way has no length.
+/// heading within [`CROSSING_COS`] of the way to `next` and landing ahead of the feet along it (more than [`CROSSING_AHEAD_M`]);
+/// the most aligned with that way first. None when the way has no length.
+///
+/// [held link] A step that lands behind the feet, or under them, is one the body already crossed: the face does not hold it there.
+/// Level_03 day_2's gap on the 0.25 m lattice shift (the throwaway gap walk, 2026-12-07): a body held at (-22.07, 6.31, -2.16) on
+/// its leg (-22.1, -2.1) -> (-21.9, -2.1) was told failed on the step (-22.4, -2.1) -> (-22.1, -2.1) behind it (the most aligned);
+/// 3.5 s later its back-off and return crossed that step, which made it for the match (`Stuck::walk_passed`,
+/// `DeadLinks::made`), and the step that held it was never told.
 pub(super) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -> Vec<(NodeId, NodeId)> {
     let (wx, wz) = (next.x - feet.x, next.z - feet.z);
     let wl = wx.hypot(wz);
@@ -1103,7 +1115,8 @@ pub(super) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -
             let (dx, dz) = (q.x - p.x, q.z - p.z);
             let dl = dx.hypot(dz);
             let cos = (dx * wx + dz * wz) / (dl * wl);
-            (dl > 1e-3 && cos >= CROSSING_COS).then_some((cos, a, b))
+            let ahead = ((q.x - feet.x) * wx + (q.z - feet.z) * wz) / wl;
+            (dl > 1e-3 && cos >= CROSSING_COS && ahead > CROSSING_AHEAD_M).then_some((cos, a, b))
         })
         .collect();
     steps.sort_by(|x, y| y.0.total_cmp(&x.0));
@@ -1181,6 +1194,10 @@ mod held_tests {
         let (p, q) = (grid.position(first.0), grid.position(first.1));
         assert!((q.z - p.z).abs() < 1e-3, "the most aligned first: straight across");
         assert!(crossing_steps(&grid, feet, feet).is_empty(), "no way, no step");
+        // [held link] None lands under the feet or behind them: the steps the body crossed to get there.
+        assert!(steps.iter().all(|&(_, b)| grid.position(b).x > feet.x + CROSSING_AHEAD_M), "{steps:?}");
+        let past = Vec3::new(9.95, 0.0, 5.125);
+        assert!(crossing_steps(&grid, past, next).iter().all(|&(_, b)| grid.position(b).x > past.x), "a body past a floor's centre");
         // The same body heading back west crosses none of them.
         let back = crossing_steps(&grid, feet, Vec3::new(8.0, 0.0, 5.125));
         assert!(back.iter().all(|&(a, b)| grid.position(b).x < grid.position(a).x));
@@ -1194,17 +1211,14 @@ mod held_tests {
         let feet = Vec3::new(9.875, 0.0, 5.125);
         let steps = crossing_steps(&grid, feet, Vec3::new(10.375, 0.3, 5.125));
         let (a, b) = steps[0];
-        let told = super::super::dead_links::FailedLink {
-            kind: super::super::dead_links::FailedKind::Walk,
-            take_off: grid.position(a),
-            landing: grid.position(b),
-        };
         let mut stuck = super::super::stuck::Stuck::default();
-        stuck.held_walk(1_000, feet, &[(a, b)], Some(told));
-        assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
-        assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
+        stuck.held_walk(1_000, feet, &[(a, b)]);
+        assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
+        assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
         let (p, q) = (grid.position(a), grid.position(b));
-        assert_eq!(stuck.walk_passed(&grid, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 1, "across it");
+        // [held link] From a world before the shut (1,000 ms): the walk up to the hold, not a way past the shut step.
+        assert_eq!(stuck.walk_passed(&grid, 900, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 0, "seen before the shut");
+        assert_eq!(stuck.walk_passed(&grid, 1_000, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 1, "across it");
         assert!(stuck.shut_walks(1_500).is_none(), "its shut lifted");
         assert_eq!(stuck.tell_made_links().len(), 1);
     }
@@ -8458,7 +8472,7 @@ mod carrier_tests {
 
         let tuning = Tuning::default();
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None));
+        assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None, None));
         let hard = RouteFilter::open().shutting_walks(bot.stuck.shut_walks(10_000));
         assert!(hard.walks().is_some_and(|w| w.shut_walk_is(a, b)));
 
