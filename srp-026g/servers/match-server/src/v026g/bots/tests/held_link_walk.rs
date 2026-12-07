@@ -3,8 +3,8 @@
 //! match, the match's shut links shared back), not the commander's plays, which would take the bot off its intent. The walks of
 //! `door_walk.rs` run the ticks alone, so nothing a bot fails reaches the match there.
 //!
-//! [`walk_link_survey`] walks the live grids' walk links near the spots bots use with it; [`super::super::dead_links`]'s
-//! small-world test walks a doorway the walk grid keeps open and the client's body does not get through.
+//! `walk_link_survey.rs` walks the live grids' walk links near the spots bots use with it; this file's own test walks a doorway
+//! of a small world that the walk grid keeps open and the client's body does not get through.
 
 use super::*;
 
@@ -129,9 +129,9 @@ fn post(x0: f32, z0: f32, x1: f32, z1: f32) -> Vec<mapdata::Triangle> {
 }
 
 /// The held link's small world: a 60 x 12 m floor (the other side's spawn at x 55, its 20 m spawn area well off the walk), a wall
-/// across it at x = 10 with a doorway from z 5.0 to 6.4 and an opening
-/// past its end (z 10-12). The walk grid is built without the doorway's post (x 9.9-10.1, z 5.45-5.95), the client's walker
-/// with it: the grid walks the doorway, a body does not get through it (0.45 m each side of the post, the body 0.76 m).
+/// across it at x = 10 with a doorway from z 5.0 to 6.4 and an opening past its end (z 10-12). The walk grid is built without the
+/// doorway's post (x 9.9-10.1, z 5.45-5.95), the client's walker with it: the grid walks the doorway, a body does not get through
+/// it (0.45 m each side of the post, the body 0.76 m).
 fn doorway_world() -> Arc<World> {
     use super::super::body::tests::floor;
     let p = |x, z| Vec3::new(x, 0.0, z);
@@ -167,7 +167,8 @@ fn a_walk_the_body_keeps_failing_is_shut_and_the_route_goes_round() {
     let (a, b) = (grid.locate(start, 0.3).unwrap(), grid.locate(goal, 0.3).unwrap());
     let planned = path::plan(grid, a, b).expect("a way").length();
     assert!(planned < 4.5, "the grid's way goes through the doorway: {planned} m");
-    let w = walk(&world, Tuning::default(), grid.position(a), grid.position(b), 90_000, 0.5);
+    // Three minutes, as the level_03 gap's walk.
+    let w = walk(&world, Tuning::default(), grid.position(a), grid.position(b), 180_000, 0.5);
     eprintln!("planned {planned:.2} m; reached {:?}, feet at the end {:?}", w.reached, w.feet);
     for (t, feet) in &w.trace {
         eprintln!("{t:6} feet ({:.2}, {:.2}, {:.2})", feet.x, feet.y, feet.z);
