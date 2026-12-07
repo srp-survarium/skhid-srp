@@ -1041,10 +1041,13 @@ impl Solids {
     /// the order this world's tree gives them ([`Tree::each_in`]): each part's digest ([`Self::leaf_digests`]), and its object
     /// by the order the objects first come in the box (the keep rules read only whether two parts are of one object, never its
     /// index). [content order] A sweep's parts are a subset, offered in their content's order: the tree's order is in this
-    /// digest still, though no sweep reads it any more (it tells more worlds apart than it needs to).
+    /// digest still, though no sweep reads it any more (it tells more worlds apart than it needs to). And each part's object's
+    /// digest ([`Self::object_digests`]): the sweeps' order reads it between two parts of one digest
+    /// ([`Self::content_ranks`]), and it holds every part of the object, those outside the box too. Without it a change to a
+    /// part far from the box could turn two such parts' order over, and with it the kept contact's object, under one digest.
     pub(super) fn window_digest(&self, b: [f32; 4]) -> u128 {
         use crate::digest::Digest128;
-        let leaves = self.leaf_digests();
+        let (leaves, of_objects) = (self.leaf_digests(), self.object_digests());
         let query: Box3 = ([b[0], f32::MIN, -b[3]], [b[2], f32::MAX, -b[1]]);
         let mut objects: Vec<u32> = Vec::new();
         let mut d = Digest128::default();
@@ -1055,6 +1058,7 @@ impl Solids {
                 objects.len() - 1
             });
             d.u128(leaves[i]);
+            d.u128(of_objects[object as usize]);
             d.u64(local as u64);
         });
         d.finish()
@@ -1775,6 +1779,36 @@ mod tests {
         );
         assert!(met > 1000 && turned > 100 && ties > 50 && parting > 10, "{met} met, {turned} turned, {ties} ties, {parting} parting");
         assert!(twins > 50, "{twins} sweeps kept a twins' shared tile");
+    }
+
+    /// [content order] A window's digest holds each of its parts' objects whole: a part of an object far outside the box,
+    /// moved, changes the digest of a box that holds another part of that object (the sweeps' order reads the object's
+    /// digest between two parts of one digest, and that digest holds the far part); an object with no part in the box,
+    /// moved, does not.
+    #[test]
+    fn a_windows_digest_holds_its_parts_objects_whole() {
+        let build = |far_part: f32, far_object: f32| {
+            let mut builder = Builder::default();
+            let on = Surface::Primitive { walker: WalkerBehaviour::BySlope, round: None };
+            let tile = builder.primitive(&block());
+            builder.object();
+            for x in [0.0, far_part] {
+                builder.place_primitive(at(x, 0.5, 0.0), at(x, 0.5, 0.0), tile, on, None);
+            }
+            builder.object();
+            builder.place_primitive(at(far_object, 0.5, 0.0), at(far_object, 0.5, 0.0), tile, on, None);
+            // Three more objects by the box and ten far off: the box's leaf of the tree is then the four parts by the box, with
+            // neither the far object nor the far part in it (a window's digest takes a leaf's parts whole).
+            let near = [2.0, 4.0, 6.0].into_iter();
+            for x in near.chain((0..10).map(|k| 1000.0 + 10.0 * k as f32)) {
+                builder.object();
+                builder.place_primitive(at(x, 0.5, 0.0), at(x, 0.5, 0.0), tile, on, None);
+            }
+            builder.finish()
+        };
+        let digest = |far_part: f32, far_object: f32| build(far_part, far_object).window_digest([-5.0, -5.0, 5.0, 5.0]);
+        assert_eq!(digest(5000.0, 300.0), digest(5000.0, 400.0), "an object clear of the box moved");
+        assert_ne!(digest(5000.0, 300.0), digest(6000.0, 300.0), "a far part of an object in the box moved");
     }
 
     /// [content order] The real maps' parts counted (`Solids::census`): how many parts have the digest of a part of another
