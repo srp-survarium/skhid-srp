@@ -1028,7 +1028,7 @@ package survarium.controls
                propPrefix = modifierProp.prop_value >= 0 ? "+" : "";
                style = ModificationRolls.style(propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
                propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
-               propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + ((propPostFix) ? propPostFix : ""),style);
+               propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + Util.fixed(propValue,2) + ((propPostFix) ? propPostFix : ""),style);
                modifier.textValue += propHintTx + "\n";
             }
          }
@@ -1084,7 +1084,7 @@ package survarium.controls
                   propPrefix = modifierProp.prop_value >= 0 ? "+" : "";
                   style = ModificationRolls.styleOn(value,propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
                   propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
-                  propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + ((propPostFix) ? propPostFix : ""),style);
+                  propHintTx = propDescription.prop_name + ": " + Util.styledChar(propPrefix + Util.fixed(propValue,2) + ((propPostFix) ? propPostFix : ""),style);
                   modifiers[i].textValue += propHintTx + "\n";
                }
             }
@@ -1107,7 +1107,7 @@ package survarium.controls
                }
                propValue = propDescription.modifier_type == ModifierType.ADD ? modifierProp.prop_value : Util.percent(modifierProp.prop_value);
                style = ModificationRolls.styleOn(value,propDescription,modifierProp.prop_id,ModificationRolls.value(modifierProp));
-               propHint = propDescription.prop_name + ": " + Util.styledChar(propPrefix + propValue + propPostFix,style);
+               propHint = propDescription.prop_name + ": " + Util.styledChar(propPrefix + Util.fixed(propValue,2) + propPostFix,style);
                if(!modifierProp.modifier.textValue)
                {
                   modifierProp.modifier.textValue = propHint;

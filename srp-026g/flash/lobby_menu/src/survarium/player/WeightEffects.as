@@ -67,11 +67,7 @@ package survarium.player
       // A part's signed percentage, red when it hurts: the weight rows and the speed's parts.
       public static function signed(value:Number, bad:Boolean) : String
       {
-         // One decimal, without float noise or a displayed negative zero.
-         var magnitude:Number = Math.round(Math.abs(value) * 1000) / 10;
-         // The game's embedded font has the ASCII minus, not U+2212.
-         var text:String = (magnitude == 0 ? "" : value < 0 ? "-" : "+") + LocalizationData.format("st_srp_unit_percent",magnitude.toString());
-         return Util.styledChar(text,bad ? "red" : "white");
+         return Util.styledChar(Util.signedPercent(value),bad ? "red" : "white");
       }
       // Same modifier atlas entries as the game's movement/energy defects
       // (modifications.options: defects 4070 and 4110).

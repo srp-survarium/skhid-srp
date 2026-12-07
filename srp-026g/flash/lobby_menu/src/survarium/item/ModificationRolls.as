@@ -214,7 +214,7 @@ package survarium.item
       private static function signed(description:Object, value:Number) : String
       {
          var add:Boolean = description.modifier_type == ModifierType.ADD;
-         return (value >= 0 ? "+" : "") + Math.round((add ? value : value * 100) * 100) / 100;
+         return (value >= 0 ? "+" : "") + Util.fixed(add ? value : value * 100,2);
       }
 
       private static function postfixOf(description:Object) : String
