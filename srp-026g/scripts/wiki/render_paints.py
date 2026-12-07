@@ -26,9 +26,9 @@ so a paint is as light or dark as it is beside the plain gun.
 
 --lobby writes the same pictures as the lobby's camouflage icons, <name>.<side>.png for each of
 make_pack.py's SHEETS (the camouflage atlases' square cells, 72 and 140): the site's picture drawn
-anew, centred, across what of the cell shows (the 72 px square; the 105 px circle the window's slot
-shows of the 140 px cell, the site's frame inside it), a pistol as much smaller as on the site;
-make_pack.py --icons packs them.
+anew, centred: in the 72 px square the gun's middle filling it (SQUARE_ZOOM), in the 140 px cell
+the whole site frame inside the 105 px circle the window's slot shows of it; a pistol as much
+smaller as on the site; make_pack.py --icons packs them.
 """
 import argparse
 import json
@@ -294,10 +294,18 @@ def picture(parts, size, exposure, frame=CANVAS, across=CANVAS[0]):
                                 blur=2.5 * scale)
 
 
+# A square cell shown whole (the lists' 72 px tiles, which draw an icon at its own size): the site's
+# frame this many times the cell's side wide, so the gun's middle (the receiver and magazine, where
+# the paint shows most) fills the square and its muzzle and stock are cut off; across the square
+# whole, a rifle was 72 px of a tile a weapon's 171 px icon fills (the owner, 2026-12-07: "icon too
+# small").
+SQUARE_ZOOM = 2.0
+
+
 def lobby_width(side, circle):
-    """The width the site's frame takes in a lobby cell: the square's side, or the width whose frame
-    fits inside the circle the cell shows in."""
-    return side if circle is None else math.floor(circle * CANVAS[0] / math.hypot(*CANVAS))
+    """The width the site's frame takes in a lobby cell: SQUARE_ZOOM times a square's side, or the
+    width whose frame fits inside the circle the cell shows in."""
+    return round(side * SQUARE_ZOOM) if circle is None else math.floor(circle * CANVAS[0] / math.hypot(*CANVAS))
 
 
 def matched(parts, size, target):
