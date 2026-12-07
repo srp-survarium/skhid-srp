@@ -21,6 +21,7 @@
 
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params::{covered_slots, shop_unit};
+use survarium::v026g::lobby::presets::Loadout;
 use survarium::v026g::lobby::requests::{INVENTORY_SLOT, Relocation, SHOP_SLOT};
 use survarium::v026g::lobby::{
     Bought, CONDITION_UNIT, FULL_CONDITION, ServicePrices, limits,
@@ -30,6 +31,7 @@ use survarium::v026g::quests::FACTIONS;
 use survarium::v026g::skills::{SkillError, SkillsTree};
 
 use super::account::{Account, KIT_SLOTS, KitSlot, doubled_pockets};
+use super::item_names::{GivenName, Renamable};
 
 /// Most items one purchase of an item that is no stack makes [choice,
 /// 0.21d's].
@@ -93,9 +95,9 @@ pub enum ActionError {
     /// type ([`crate::v026g::account::doubled_pockets`]). The game has no
     /// text of its own for it.
     PocketTaken,
-    /// Only a weapon of the inventory takes a name of its own
-    /// ([`rename_item`]).
-    NotOwnWeapon,
+    /// Only a weapon or a piece of armour of the inventory takes a name of
+    /// its own ([`rename_item`], [`Renamable`]).
+    NotRenamable,
 }
 
 impl ActionError {
@@ -110,7 +112,7 @@ impl ActionError {
             | Self::WrongSlot
             | Self::CoveredSlot
             | Self::PocketTaken => "st_cannot_relocate_item",
-            Self::NotOwnWeapon => "st_srp_weapon_rename_refused",
+            Self::NotRenamable => "st_srp_item_rename_refused",
             Self::NotSold | Self::SellerLevel { .. } | Self::BadCount | Self::BadFaction => {
                 "st_cannot_buy_item"
             }
@@ -677,15 +679,27 @@ pub fn rename_kit(account: &mut Account, kit_id: u32, name: &str) -> Result<(), 
     Ok(())
 }
 
-/// `46 0C`: name a weapon of the inventory, by the rules of a kit's name
+/// `46 0C`: name an item of the inventory of a kind that takes one (a weapon,
+/// a piece of armour: [`Renamable`]), by the rules of a kit's name
 /// ([`super::item_names::given_name`]); an empty name gives it its stock name
 /// again. Whether the name changed.
 pub fn rename_item(account: &mut Account, item_id: u32, name: &str) -> Result<bool, ActionError> {
-    let weapon = account.item(item_id).is_some_and(|item| super::items_rules::is_weapon(item.dict_id));
-    if !weapon {
-        return Err(ActionError::NotOwnWeapon);
+    let dictionary = Dictionary::shared();
+    let renamable = account
+        .item(item_id)
+        .and_then(|item| dictionary.item(item.dict_id))
+        .and_then(Renamable::of)
+        .is_some();
+    if !renamable {
+        return Err(ActionError::NotRenamable);
     }
-    Ok(account.item_names.set(item_id, super::item_names::ItemName::parse(name)))
+    Ok(account.item_names.set(item_id, GivenName::parse(name)))
+}
+
+/// `46 0D`: name a loadout, by the same rules; an empty name gives it its
+/// stock name ("Loadout N", the client's) again. Whether the name changed.
+pub fn rename_loadout(account: &mut Account, loadout: Loadout, name: &str) -> bool {
+    account.loadout_names.set(loadout, GivenName::parse(name))
 }
 
 /// `49 02`: the kit the account plays.
@@ -3053,21 +3067,27 @@ mod tests {
         assert_eq!(account.active_kit, 2);
     }
 
-    /// A weapon takes a kit's name rules; several weapons may share one (a
-    /// tag); an empty name is the stock name again; only weapons are named.
+    /// A weapon or a piece of armour takes a kit's name rules; several items
+    /// may share one (a tag); an empty name is the stock name again; a stack
+    /// takes none.
     #[test]
-    fn weapons_are_named_by_the_rules_of_kits() {
+    fn weapons_and_armour_are_named_by_the_rules_of_kits() {
         let mut account = account();
+        let dictionary = Dictionary::shared();
+        let kind = |item: &super::super::account::Item| dictionary.item(item.dict_id).and_then(Renamable::of);
         let weapons: Vec<u32> = account
             .inventory
             .iter()
-            .filter(|item| super::super::items_rules::is_weapon(item.dict_id))
+            .filter(|item| kind(item) == Some(Renamable::Weapon))
             .map(|item| item.item_id)
             .collect();
-        let other = account
+        let vest = dictionary.items.iter().find(|item| item.category == 3).unwrap().dict_id;
+        let armour = account.add_item(vest, FULL_CONDITION);
+        assert_eq!(kind(account.item(armour).unwrap()), Some(Renamable::BodyArmour));
+        let stack = account
             .inventory
             .iter()
-            .find(|item| !super::super::items_rules::is_weapon(item.dict_id))
+            .find(|item| dictionary.is_stack(item.dict_id))
             .unwrap()
             .item_id;
         assert!(weapons.len() >= 2, "the starter account owns two weapons");
@@ -3075,6 +3095,7 @@ mod tests {
         assert_eq!(rename_item(&mut account, first, "  feather "), Ok(true));
         assert_eq!(rename_item(&mut account, first, "feather"), Ok(false));
         assert_eq!(rename_item(&mut account, second, "feather"), Ok(true));
+        assert_eq!(rename_item(&mut account, armour, "feather"), Ok(true));
         let names = |account: &Account| -> Vec<(u32, String)> {
             account
                 .item_names
@@ -3082,19 +3103,32 @@ mod tests {
                 .map(|(id, name)| (id, name.as_str().to_owned()))
                 .collect()
         };
-        assert_eq!(
-            names(&account),
-            vec![(first, "feather".to_owned()), (second, "feather".to_owned())]
-        );
+        let mut tagged = vec![(first, "feather".to_owned()), (second, "feather".to_owned()), (armour, "feather".to_owned())];
+        tagged.sort();
+        assert_eq!(names(&account), tagged);
         rename_item(&mut account, second, &"перо".repeat(20)).unwrap();
         assert_eq!(account.item_names.get(second).unwrap().as_str(), "перо".repeat(7) + "пер");
         assert_eq!(rename_item(&mut account, first, "   "), Ok(true));
         assert_eq!(account.item_names.get(first), None);
-        assert_eq!(rename_item(&mut account, other, "x"), Err(ActionError::NotOwnWeapon));
-        assert_eq!(rename_item(&mut account, 9999, "x"), Err(ActionError::NotOwnWeapon));
-        // A weapon gone from the inventory takes its name with it.
-        account.inventory.retain(|item| item.item_id != second);
+        assert_eq!(rename_item(&mut account, stack, "x"), Err(ActionError::NotRenamable));
+        assert_eq!(rename_item(&mut account, 9999, "x"), Err(ActionError::NotRenamable));
+        assert_eq!(ActionError::NotRenamable.text_key(), "st_srp_item_rename_refused");
+        // An item gone from the inventory takes its name with it.
+        account.inventory.retain(|item| item.item_id != second && item.item_id != armour);
         assert_eq!(names(&account), vec![]);
+    }
+
+    /// A loadout takes the same rules; an empty name is "Loadout N" again.
+    #[test]
+    fn loadouts_are_named_by_the_rules_of_kits() {
+        let mut account = account();
+        let second = Loadout::from_number(2).unwrap();
+        assert!(rename_loadout(&mut account, second, "  Snipers "));
+        assert!(!rename_loadout(&mut account, second, "Snipers"));
+        assert_eq!(account.loadout_names.get(second).unwrap().as_str(), "Snipers");
+        assert_eq!(account.loadout_names.get(Loadout::from_number(1).unwrap()), None);
+        assert!(rename_loadout(&mut account, second, ""));
+        assert_eq!(account.loadout_names.get(second), None);
     }
 
     /// Each reason a kit can not play comes out as its bit, every one of a

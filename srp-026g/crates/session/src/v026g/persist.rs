@@ -193,11 +193,13 @@ const MIGRATIONS: &[&str] = &[
     skill_builds::MIGRATION,
     // 31: the icon a player picks for a skill build (`skill_builds`).
     skill_builds::ICONS_MIGRATION,
-    // 32: the names an account gave its weapons (`item_names`).
+    // 32: the names an account gave its weapons and armour (`item_names`).
     item_names::MIGRATION,
     // 33: a match's play, end, team size, revision and equipment level, and
     // whether a line was in it all along: the site's bot runs (`history`).
     history::PLAY_MIGRATION,
+    // 34: the names an account gave its loadouts (`item_names`).
+    item_names::LOADOUTS_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -699,6 +701,7 @@ impl GameRepository for SqliteGameRepository {
                         active_preset: super::presets::FIRST_PRESET,
                         face: Default::default(),
                         item_names: Default::default(),
+                        loadout_names: Default::default(),
                     },
                 ))
             })?;
@@ -720,6 +723,7 @@ impl GameRepository for SqliteGameRepository {
             account.face = faces::load(&transaction, account_id, Faces::shared())?;
             account.skill_builds = skill_builds::load(&transaction, account_id)?;
             account.item_names = item_names::load(&transaction, account_id)?;
+            account.loadout_names = item_names::load_loadouts(&transaction, account_id)?;
             {
                 let mut statement = transaction.prepare_cached(
                     "SELECT faction, points FROM g26_reputations
@@ -980,6 +984,7 @@ fn write_account(
     faces::save(transaction, account_id, account.face)?;
     skill_builds::save(transaction, account_id, &account.skill_builds)?;
     item_names::save(transaction, account_id, &account.item_names, &account.inventory)?;
+    item_names::save_loadouts(transaction, account_id, &account.loadout_names)?;
     for (seq, &(faction, points)) in account.reputations.iter().enumerate() {
         transaction.execute(
             "INSERT INTO g26_reputations (account_id, seq, faction, points)

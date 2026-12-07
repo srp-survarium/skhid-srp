@@ -1,10 +1,12 @@
-//! Weapons' names (`item_names`, `docs/notes/item-names.md`): a rename's
-//! answer, the sign-in's names, a weapon sold, and the names of the kits
-//! another player looks at, before its `93`.
+//! Equipment's and loadouts' names (`item_names`, `docs/notes/item-names.md`):
+//! a rename's answer, the sign-in's names, a weapon sold, the names of the
+//! kits another player looks at, before its `93`, and the loadouts'.
 
 use session::v026g::items_rules::is_weapon;
 use survarium::v026g::lobby::GEAR_BY_PLACE;
-use survarium::v026g::lobby::item_names::{OWN_NAMES, VIEWED_NAMES, viewed_place};
+use session::v026g::item_names::Renamable;
+use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::lobby::item_names::{LOADOUT_NAMES, OWN_NAMES, VIEWED_NAMES, viewed_place};
 
 use super::*;
 
@@ -52,14 +54,14 @@ fn a_rename_is_answered_with_the_names_and_kept_over_a_relog() {
             vec![("N1;1;0;1".into(), OWN_NAMES), ("feather".into(), pkp), ("перо".into(), other)],
         ]
     );
-    // A refusal (no such item, not a weapon) is answered with the names as
+    // A refusal (no such item, a stack) is answered with the names as
     // they are (the movie takes its guess back), then says why in the
     // lobby's message box (`84 49`).
     let ammo = world
         .account(alice)
         .inventory
         .iter()
-        .find(|item| !is_weapon(item.dict_id))
+        .find(|item| Dictionary::shared().is_stack(item.dict_id))
         .unwrap()
         .item_id;
     world.ask(alice, request::rename_item(ammo, "x"));
@@ -75,7 +77,7 @@ fn a_rename_is_answered_with_the_names_and_kept_over_a_relog() {
             _ => None,
         })
         .collect();
-    assert_eq!(boxes, [(0x49, "st_srp_weapon_rename_refused"); 2]);
+    assert_eq!(boxes, [(0x49, "st_srp_item_rename_refused"); 2]);
     let last_names = decoded
         .iter()
         .rposition(|message| matches!(message, Decoded::EloList(rows) if rows[0].1 == OWN_NAMES))
@@ -160,4 +162,62 @@ fn another_player_sees_the_names_of_the_weapons_in_the_kits() {
         .unwrap();
     assert!(names < details, "the names come before the kits");
     world.assert_clean();
+}
+
+/// A piece of armour takes a name as a weapon does, and another player sees
+/// it in the kits.
+#[test]
+fn armour_is_named_as_weapons_are() {
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    world.take(alice);
+    let vest_dict = Dictionary::shared()
+        .items
+        .iter()
+        .find(|item| Renamable::of(item) == Some(Renamable::BodyArmour))
+        .unwrap()
+        .dict_id;
+    let vest = world.account(alice).add_item(vest_dict, 1_000_000);
+    world.ask(alice, request::rename_item(vest, "Lucky vest"));
+    let decoded = world.take(alice);
+    assert_eq!(
+        names_at(&decoded, OWN_NAMES),
+        [vec![("N1;1;0;1".into(), OWN_NAMES), ("Lucky vest".into(), vest)]]
+    );
+    assert!(!decoded.iter().any(|message| matches!(message, Decoded::Denied { .. })));
+}
+
+/// A loadout's rename is answered with the loadouts' names, kept over a
+/// relog; an empty name is "Loadout N" again.
+#[test]
+fn a_loadout_rename_is_answered_and_kept_over_a_relog() {
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    // The sign-in: no loadout named, a reset.
+    assert_eq!(names_at(&world.take(alice), LOADOUT_NAMES), [vec![("N3;0;0;1".into(), LOADOUT_NAMES)]]);
+    world.ask(alice, request::rename_loadout(2, " Snipers "));
+    world.ask(alice, request::rename_loadout(5, "Bots"));
+    assert_eq!(
+        names_at(&world.take(alice), LOADOUT_NAMES),
+        [
+            vec![("N3;1;0;1".into(), LOADOUT_NAMES), ("Snipers".into(), 2)],
+            vec![("N3;1;0;1".into(), LOADOUT_NAMES), ("Snipers".into(), 2), ("Bots".into(), 5)],
+        ]
+    );
+    let ids = world.ids[alice];
+    let again = world.connect_session((ids.0, world.new_session(ids.0)));
+    assert_eq!(
+        names_at(&world.take(again), LOADOUT_NAMES),
+        [vec![("N3;0;0;1".into(), LOADOUT_NAMES), ("Snipers".into(), 2), ("Bots".into(), 5)]]
+    );
+    world.ask(again, request::rename_loadout(2, ""));
+    assert_eq!(
+        names_at(&world.take(again), LOADOUT_NAMES),
+        [vec![("N3;1;0;1".into(), LOADOUT_NAMES), ("Bots".into(), 5)]]
+    );
+    // The movie's ask (started anew): both lists, as at a sign-in.
+    world.ask(again, request::ranking(OWN_NAMES, 1));
+    let decoded = world.take(again);
+    assert_eq!(names_at(&decoded, LOADOUT_NAMES), [vec![("N3;0;0;1".into(), LOADOUT_NAMES), ("Bots".into(), 5)]]);
+    assert_eq!(names_at(&decoded, OWN_NAMES).len(), 1);
 }

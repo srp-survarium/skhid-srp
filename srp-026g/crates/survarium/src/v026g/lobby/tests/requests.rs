@@ -241,6 +241,19 @@ fn inventory_actions() {
         }
     );
     assert_eq!(
+        read("46 0D 03000000 07 536E6970657273"),
+        M::RenameLoadout {
+            loadout: super::super::presets::Loadout::from_number(3).unwrap(),
+            name: "Snipers".into()
+        }
+    );
+    for number in [0u8, 6] {
+        assert_eq!(
+            parse(0x46, &[0x0D, number, 0, 0, 0, 1, b'x']),
+            Err(ParseError::NoSuchLoadout(u32::from(number)))
+        );
+    }
+    assert_eq!(
         read("46 07 05000000 1A040000 FF"),
         M::RerollModifier {
             item_id: 5,
@@ -661,10 +674,10 @@ fn what_is_not_a_client_message_is_refused() {
         }
     }
     assert_eq!(
-        parse(0x46, &h("0D")),
+        parse(0x46, &h("0E")),
         Err(ParseError::UnknownSubType {
             id: 0x46,
-            sub: 0x0D
+            sub: 0x0E
         })
     );
     assert_eq!(

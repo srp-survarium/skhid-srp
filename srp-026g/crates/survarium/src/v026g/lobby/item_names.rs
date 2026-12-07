@@ -1,6 +1,7 @@
-//! The names players give their weapons (`docs/notes/item-names.md`): srp's
-//! own wire to its changed lobby movie, ranking rows (`91`) at reserved
-//! places, as the faces and presets are (`faces.rs`, `presets.rs`).
+//! The names players give their equipment and loadouts
+//! (`docs/notes/item-names.md`): srp's own wire to its changed lobby movie,
+//! ranking rows (`91`) at reserved places, as the faces and presets are
+//! (`faces.rs`, `presets.rs`).
 //!
 //! A page is one `91`: a header row at the page's place, then a row a name,
 //! `{name: the custom name, place: what it names}`. The movie routes a `91`
@@ -15,6 +16,9 @@
 //!   in the kits the next `93` shows (sent right before it). The `93` names
 //!   no item ids (`results.md`), so each row's place is the kit's index in
 //!   the `93` and the slot ([`viewed_place`]).
+//! - [`LOADOUT_NAMES`], header `N3;<kind>;<page>;<pages>`: the asker's
+//!   loadouts' names, each row's place the loadout (1 to 5); a loadout
+//!   without a row is "Loadout N" ([`OwnNames`] as the items').
 
 use super::push::{Ranked, elo_rows};
 use super::{ServerMessage, WireError};
@@ -23,10 +27,14 @@ use super::{ServerMessage, WireError};
 pub const OWN_NAMES: u32 = 2_094_000_000;
 /// The place of the header of the names of the kits the next `93` shows.
 pub const VIEWED_NAMES: u32 = OWN_NAMES + 1;
+/// The place of the header of the asker's loadouts' names.
+pub const LOADOUT_NAMES: u32 = OWN_NAMES + 2;
 /// The first field of [`OWN_NAMES`]'s header.
 pub const OWN_VERSION: &str = "N1";
 /// The first field of [`VIEWED_NAMES`]'s header.
 pub const VIEWED_VERSION: &str = "N2";
+/// The first field of [`LOADOUT_NAMES`]'s header.
+pub const LOADOUT_VERSION: &str = "N3";
 /// The place of a name of [`VIEWED_NAMES`]: the kit's index in the `93`
 /// (0 the first) and the slot of the weapon in it.
 pub fn viewed_place(kit: usize, slot: usize) -> u32 {
@@ -42,7 +50,8 @@ pub const NAMES_A_PAGE: usize = u8::MAX as usize - 1;
 pub enum OwnNames {
     /// After a lobby sign-in: no rename sent before it will be answered.
     Reset,
-    /// The answer to one rename (`46 0C`), done or refused.
+    /// The answer to one rename (`46 0C` of its items, `46 0D` of its
+    /// loadouts), done or refused.
     Answer,
     /// The names changed otherwise (an item named went).
     Push,
@@ -99,4 +108,11 @@ pub fn own_names(kind: OwnNames, names: &[(u32, &str)]) -> Result<Vec<ServerMess
 /// [`VIEWED_NAMES`], each by [`viewed_place`].
 pub fn viewed_names(names: &[(u32, &str)]) -> Result<Vec<ServerMessage>, WireError> {
     pages(VIEWED_NAMES, names, |page, count| format!("{VIEWED_VERSION};{page};{count}"))
+}
+
+/// The asker's loadouts' names at [`LOADOUT_NAMES`], each by its loadout's number; one page.
+pub fn loadout_names(kind: OwnNames, names: &[(u32, &str)]) -> Result<Vec<ServerMessage>, WireError> {
+    pages(LOADOUT_NAMES, names, |page, count| {
+        format!("{LOADOUT_VERSION};{};{page};{count}", kind.digit())
+    })
 }
