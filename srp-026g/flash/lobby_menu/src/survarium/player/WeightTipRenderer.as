@@ -122,7 +122,7 @@ package survarium.player
       // The modifier icons' colour, as a tint for a white image: the average of the opaque
       // pixels of the atlas's speed icon (11), the icon the other rows show; read once.
       private static var _tint:ColorTransform;
-      private static function iconTint() : ColorTransform
+      public static function iconTint() : ColorTransform
       {
          if(_tint != null) return _tint;
          var icons:IconContainer = IconContainer.getInstance("modifiers");

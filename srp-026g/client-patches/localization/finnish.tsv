@@ -3862,6 +3862,7 @@ st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_stats	Ammustilastot
 st_srp_armour_set_bonus	Settibonus
+st_srp_armour_set_bonus_total	Settibonus (koko setti)
 st_srp_artefact_501_description	Artefaktin keräämiseen kuluva aika:
 st_srp_artefact_501_name	Nopeat kädet
 st_srp_artefact_502_description	Eristys anomalioita vastaan:

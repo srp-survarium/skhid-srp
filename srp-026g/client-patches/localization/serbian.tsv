@@ -3862,6 +3862,7 @@ st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Kugla
 st_srp_ammo_stats	Osobine municije
 st_srp_armour_set_bonus	Bonus seta
+st_srp_armour_set_bonus_total	Bonus seta (ukupno)
 st_srp_artefact_501_description	Vreme sakupljanja artefakta:
 st_srp_artefact_501_name	Brze ruke
 st_srp_artefact_502_description	Izolacija od anomalija:

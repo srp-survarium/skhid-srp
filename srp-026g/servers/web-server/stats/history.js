@@ -300,9 +300,9 @@
   // its name (one its owner gave it over the game's), modules and bonuses in the lobby card's
   // colours (gold the best, green, red a loss), its built-in ones first, the rolled ones under a
   // line, as the lobby's card has its two lists; placed where it fits the window
-  // (placeCard). Right of the mask, in the room the cells leave in the helmet's row, the bonus of
-  // the armour set the kit wears whole, as the lobby has it: a line a bonus, its glyph and value,
-  // the name under them (in the numbers already). Null for a kit that holds nothing.
+  // (placeCard). Left of the helmet, for a kit in a whole armour set with a bonus, the lobby's mark
+  // of it (a helmet over a vest, "Set bonus" under it), its card the bonus's lines as an item's card
+  // has them (in the numbers already). Null for a kit that holds nothing.
   function kitView(kit) {
     const glyph = url => url ? el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${url}')`}) : null;
     const picture = item => item.icon
@@ -352,8 +352,11 @@
     const quick = kit.pockets.map(place => place.item
       ? cell(`q${place.at}`, place.item, place.cells ? segments(place.count, place.cells) : null)
       : cell(`q${place.at}`, null, el('span', {className: 'stats-under'}, place.label ?? '')));
-    const bonus = kit.set_bonus.length ? el('ul', {className: 'kit-set-bonus'}, kit.set_bonus.map(line =>
-      el('li', {className: `tone-${line.tone}`}, glyph(line.icon), el('b', {}, line.value), el('span', {}, line.name)))) : null;
+    const bonus = kit.set_bonus.length ? el('div', {className: 'kit-cell kit-set-mark', tabIndex: 0},
+      el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${TEXT.setMark}')`}), el('span', {className: 'kit-set-word'}, TEXT.setBonus),
+      el('div', {className: 'kit-card', role: 'tooltip'}, el('strong', {}, TEXT.setBonusTotal),
+        el('ul', {className: 'kit-bonuses'}, kit.set_bonus.map(line =>
+          el('li', {className: `tone-${line.tone}`}, glyph(line.icon), el('span', {}, line.name), el('b', {}, line.value)))))) : null;
     if (!kit.weapons.length && !kit.armour.length && !kit.pockets.some(place => place.item) && !kit.ammo.length) return null;
     return el('div', {className: 'kit-view'},
       el('div', {className: 'kit-doll'}, weapons, armour, bonus, quick, kitTotals(kit.totals)),

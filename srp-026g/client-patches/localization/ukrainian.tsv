@@ -3862,6 +3862,7 @@ st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H
 st_srp_ammo_slug	Куля
 st_srp_ammo_stats	Характеристики набоїв
 st_srp_armour_set_bonus	Бонус набору
+st_srp_armour_set_bonus_total	Бонус набору (загальний)
 st_srp_artefact_501_description	Час збору артефакту:
 st_srp_artefact_501_name	Швидкі руки
 st_srp_artefact_502_description	Ізоляція від аномалій:

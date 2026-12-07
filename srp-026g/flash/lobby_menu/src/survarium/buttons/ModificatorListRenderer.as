@@ -27,29 +27,36 @@ package survarium.buttons
       public function ModificatorListRenderer()
       {
          super();
-         this.textFieldLabel.styleSheet = styles();
-      }
-      
-      // The rows' styles: a line's text white, its value green a gain, red a loss, gold the best
-      // roll (ModificationRolls.style); a new sheet each call, one a row.
-      public static function styles() : StyleSheet
-      {
          var styleSheet:StyleSheet = new StyleSheet();
-         styleSheet.setStyle("current",{color:"#b3ea97"});
-         styleSheet.setStyle("yellow",{color:"#D79342"});
-         styleSheet.setStyle("gray",{color:"#5b6261"});
-         styleSheet.setStyle("small",{color:"#5b6261",size:2,fontSize:2});
-         styleSheet.setStyle("green",{color:"#87A816"});
-         styleSheet.setStyle("gold",{color:"#e9b838"});
-         styleSheet.setStyle("red",{color:"#960F0E"});
-         styleSheet.setStyle("white",{color:"#BCCBCB"});
-         return styleSheet;
-      }
-      
-      // A style's colour (#rrggbb) in the rows' sheet.
-      public static function colour(style:String) : String
-      {
-         return styles().getStyle(style).color;
+         var style:Object;
+         style = new Object();
+         style.color = "#b3ea97";
+         styleSheet.setStyle("current",style);
+         style = new Object();
+         style.color = "#D79342";
+         styleSheet.setStyle("yellow",style);
+         style = new Object();
+         style.color = "#5b6261";
+         styleSheet.setStyle("gray",style);
+         style = new Object();
+         style.color = "#5b6261";
+         style.size = 2;
+         style.fontSize = 2;
+         styleSheet.setStyle("small",style);
+         style = new Object();
+         style.color = "#87A816";
+         styleSheet.setStyle("green",style);
+         // A bonus at the best value it rolls (ModificationRolls.style).
+         style = new Object();
+         style.color = "#e9b838";
+         styleSheet.setStyle("gold",style);
+         style = new Object();
+         style.color = "#960F0E";
+         styleSheet.setStyle("red",style);
+         style = new Object();
+         style.color = "#BCCBCB";
+         styleSheet.setStyle("white",style);
+         this.textFieldLabel.styleSheet = styleSheet;
       }
       
       protected function set content(value:Sprite) : void

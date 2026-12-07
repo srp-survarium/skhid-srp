@@ -77,7 +77,7 @@ package survarium.player
       public var ammoContainer:MovieClip;
       
       private var _weightIndicator:WeightIndicator;
-      // The bonus of the armour set the kit wears whole, right of the helmet's row.
+      // The mark of the armour set the kit wears whole, left of the helmet, its bonus on hover.
       private var _setBonus:KitSetBonus;
 
       private var _weightC:Number = 0;
@@ -941,8 +941,8 @@ package survarium.player
          var kit:KitItems = kitItems();
          _weightIndicator.update(_weightC,_weightM,_weightEffects == null ? null : _weightEffects.withItems(kit),
             _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit));
-         // Right of the mask, to the gloves' right side: the room the cells leave in the helmet's row.
-         if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotMask,profileItems.slotArms.getBounds(this).right,profileItems.slotHead.textFieldLabel);
+         // Left of the helmet, from the cells' left side (the backpack's): the room the cells leave in the helmet's row.
+         if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotBack.getBounds(this).left,profileItems.slotHead.textFieldLabel);
          _setBonus.show(ArmourSet.whole(this.wornDicts()));
       }
       

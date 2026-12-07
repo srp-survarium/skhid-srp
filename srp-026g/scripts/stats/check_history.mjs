@@ -819,15 +819,21 @@ try {
     true, 'a low card inside the window');
   await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[1].click()");
   assert.equal(await text('.stats-kits .stats-empty'), 'Nothing in this kit.', 'an empty kit');
-  // A kit in a whole set with a bonus (the preview's third: the Zubr UM-4): its lines right of the mask in the
-  // helmet's row, as the lobby has them; none for a kit in no whole set.
+  // A kit in a whole set with a bonus (the preview's third: the Zubr UM-4): the lobby's mark left of the helmet,
+  // "Set bonus" under it, its card the bonus's lines on hover or a tap; none for a kit in no whole set.
   assert.equal(kits[0].set_bonus.length, 0, 'no set bonus for the first kit');
   assert.ok(kits[2].set_bonus.length > 0, 'the whole Zubr\'s bonus');
   await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[2].click()");
-  assert.deepEqual(await cells('.kit-set-bonus b'), kits[2].set_bonus.map(line => line.value));
-  assert.deepEqual(await cells('.kit-set-bonus li > span:last-child'), kits[2].set_bonus.map(line => line.name));
-  assert.equal(await evaluate("(([b, mask, arms, head]) => b.left >= mask.right && b.right <= arms.right + 1 && b.top >= head.top - 1 && b.bottom <= head.bottom + 1)(['.kit-set-bonus', '.kit-at-mask', '.kit-at-arms', '.kit-at-head'].map(s => document.querySelector(s).getBoundingClientRect()))"),
-    true, 'the bonus right of the mask, in the helmet\'s row');
+  assert.equal(await text('.kit-set-mark .kit-set-word'), 'Set bonus');
+  assert.equal(await text('.kit-set-mark .kit-card > strong'), 'Set bonus (total)');
+  assert.deepEqual(await cells('.kit-set-mark .kit-bonuses b'), kits[2].set_bonus.map(line => line.value));
+  assert.deepEqual(await cells('.kit-set-mark .kit-bonuses li > span:not(.glyph)'), kits[2].set_bonus.map(line => line.name));
+  assert.equal(await evaluate("(([m, back, head]) => m.left >= back.left && m.right <= head.left && m.top >= head.top - 1 && m.bottom <= head.bottom + 1)(['.kit-set-mark', '.kit-at-back', '.kit-at-head'].map(s => document.querySelector(s).getBoundingClientRect()))"),
+    true, 'the mark left of the helmet, in its row');
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-set-mark .kit-card')).display"), 'none', 'its card closed');
+  assert.equal(await evaluate("(async () => { const r = await fetch(document.querySelector('.kit-set-mark .glyph').style.getPropertyValue('--icon').replace(/^url\\(['\"]?|['\"]?\\)$/g, '')); return r.ok && r.headers.get('content-type'); })()"), 'image/png', 'the mark\'s picture served');
+  await evaluate("document.querySelector('.kit-set-mark').focus()");
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-set-mark .kit-card')).display"), 'block', 'focus opens its card');
   await screenshot('player-kit-set-bonus');
   // Yasen's games counted none.
   await navigate('/stats?player=Yasen&tab=weapons&lang=en');

@@ -3862,6 +3862,7 @@ st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Kulka
 st_srp_ammo_stats	Statistiky střeliva
 st_srp_armour_set_bonus	Bonus sady
+st_srp_armour_set_bonus_total	Bonus sady (celkový)
 st_srp_artefact_501_description	Doba sbírání artefaktu:
 st_srp_artefact_501_name	Rychlé ruce
 st_srp_artefact_502_description	Izolace proti anomáliím:

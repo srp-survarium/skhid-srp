@@ -54,17 +54,20 @@ package {
    for(var i:int=0;i<list.container.numChildren;i++)shown.push(list.container.getChildAt(i).textFieldLabel.text.replace(/\s+$/,""));
    return shown.join("|");
   }
-  // The bonus beside the helmet: its texts while shown (null while hidden), and its box in the panel.
+  // The set's mark left of the helmet: the mark, its word, its tooltip, the tooltip's title and rows.
   private function bonus():Sprite {return profile.getChildByName("setBonus") as Sprite;}
-  private function bonusText():String {
-   var view:Sprite=bonus();if(!view.visible)return null;
-   var all:Array=[];for(var i:int=0;i<view.numChildren;i++)if(view.getChildAt(i) is TextField)all.push(TextField(view.getChildAt(i)).text);
+  private function markWord():TextField {return bonus().getChildByName("word") as TextField;}
+  private function tip():Object {return bonus().getChildAt(bonus().numChildren-1);}
+  private function markTip():String {
+   var effects:Object=tip().tipData.effects,all:Array=[effects.title];
+   for each(var row:Object in effects.rows())all.push(plain(row.label+" "+row.value));
    return all.join("|");
   }
+  // In the room the cells leave left of the helmet, in the helmet's row, inside the panel.
   private function inRoom(what:String):void {
    var box:Rectangle=bonus().getBounds(profile as DisplayObject),doll:Object=profile.profileItems;
-   var head:Rectangle=doll.slotHead.getBounds(profile),mask:Rectangle=doll.slotMask.getBounds(profile),arms:Rectangle=doll.slotArms.getBounds(profile);
-   require(box.left>mask.right && box.right<=arms.right+1 && box.top>=head.top-1 && box.bottom<=head.bottom+1 && box.right<profile.width,what+": the bonus right of the mask, in the helmet's row: "+box+" mask "+mask+" arms "+arms+" head "+head);
+   var head:Rectangle=doll.slotHead.getBounds(profile),back:Rectangle=doll.slotBack.getBounds(profile);
+   require(box.left>=back.left && box.right<head.left && box.top>=head.top-1 && box.bottom<=head.bottom+1,what+": the mark left of the helmet, in its row: "+box+" head "+head+" back "+back);
   }
   // The weight's tooltip rows (the tip over the weight widget: its last child's).
   private function weightRows():String {
@@ -103,8 +106,11 @@ package {
     profile=new Profile();profile.x=360;profile.y=-280;
     profile.setAmmoShare(domain.getDefinition("survarium.ammo.AmmoShareLite").getInstance());
     addChild(profile as DisplayObject);stage.invalidate();
+    // The tooltips over everything (the lobby's tip layer).
+    var overlay:Sprite=new Sprite();domain.getDefinition("scaleform.clik.controls.ToolTip").tipContainer=overlay;
     var Hint:Class=domain.getDefinition("InventoryItemHint") as Class;
     card=new Hint();card.x=40;card.y=40;addChild(card as DisplayObject);
+    addChild(overlay);
     addEventListener(Event.ENTER_FRAME,tick);
    } catch(err:Error){finish("setup: "+err+" "+err.getStackTrace());}
   }
@@ -114,39 +120,42 @@ package {
     if(frame==20) {
      tables();
      profile.paperDoll.ammoControl=new (domain.getDefinition("survarium.ammo.AmmoShareControll") as Class)();
-     // Four of five: nothing of the set anywhere, the skill's +2 kg alone in the tooltip.
+     // Four of five: no mark, the skill's +2 kg alone in the tooltip.
      wearing([HELMET,VEST_COPY,PANTS,GLOVES,OTHER_BOOTS],2);
      card.data=piece(GLOVES,1000+GLOVES);
     }
     if(frame==30) {
-     require(lines(card)=="","a piece's card has nothing of its set: "+lines(card));
-     require(bonusText()==null,"no bonus short of a piece: "+bonusText());
+     require(lines(card)=="" && !card.criticalSeparator.visible,"a piece's card has nothing of its set: "+lines(card));
+     require(!bonus().visible,"no mark short of a piece");
      require(weightRows().indexOf("Set bonus")<0 && weightRows().indexOf("Athlete +2 kg")>=0,"no set bonus row short of a piece: "+weightRows());
-     // The whole set (the vest a premium copy): its lines beside the helmet, "Set bonus" in the tooltip.
+     // The whole set (the vest a premium copy): the mark left of the helmet, its card on hover, "Set bonus" in the weight's tooltip.
      wearing(WHOLE,5);
      card.data=piece(BOOTS,1000+BOOTS);
     }
     if(frame==40) {
-     require(lines(card)=="","a whole set's piece's card has nothing of its set: "+lines(card));
-     require(bonusText()=="+3 kg|Weight limit|-10%|Slow from bullets","the bonus beside the helmet: "+bonusText());
-     var view:Sprite=bonus(),value:TextField=view.getChildAt(1) as TextField;
-     require(view.getChildAt(0).width>20 && value.getTextFormat(0,1).color==0x87A816 && (view.getChildAt(2) as TextField).getTextFormat(0,1).color==0xBCCBCB,"an icon, the value green, the name white, as a card's line");
+     require(lines(card)=="" && !card.criticalSeparator.visible,"a whole set's piece's card has nothing of its set: "+lines(card));
+     require(bonus().visible && markWord().text=="Set bonus","the mark and its word: "+markWord().text);
      inRoom("English");
+     require(markTip()=="Set bonus (total)|Weight limit +3 kg|Slow from bullets -10%","the mark's card: "+markTip());
+     var rows:Array=tip().tipData.effects.rows();
+     require(rows[0].icon==12 && rows[0].value=="<green>+3 kg</green>" && rows[1].value=="<green>-10%</green>","its lines: the modifier icon, the value in the bonus colour");
      require(weightRows().indexOf("Set bonus +3 kg")>=0 && weightRows().indexOf("Athlete +2 kg")>=0,"the weight's tooltip names the set bonus: "+weightRows());
-     // A long language's names: wrapped, narrowed to the room if need be.
-     names("Grenzwert des tragbaren Gewichts","Verlangsamung durch getroffene Kugeln");
-     wearing(WHOLE,5);
-     inRoom("long names");
-     names("Weight limit","Slow from bullets");
-     // A whole set of no bonus: nothing.
+     // An item of no set: nothing on its card.
+     card.data=piece(OTHER_BOOTS,1000+OTHER_BOOTS);
+    }
+    if(frame==50) {
+     require(lines(card)=="" && !card.criticalSeparator.visible,"an item of no set: "+lines(card));
+     // A whole set of no bonus: no mark.
      wearing([NOMAD_HELMET,NOMAD_VEST,PANTS,GLOVES,OTHER_BOOTS],2);
-     require(bonusText()==null && weightRows().indexOf("Set bonus")<0,"nothing for a set of no bonus: "+bonusText());
+     require(!bonus().visible && !tip().tipEnabled && weightRows().indexOf("Set bonus")<0,"nothing for a set of no bonus");
      languages();
      wearing(WHOLE,5);
+     card.data=piece(BOOTS,1000+BOOTS);
      if(!shots){finish(null);return;}
+     tip().dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER));
     }
-    if(frame==70)trace("SETBONUS shot whole");
-    if(frame==230)finish(null);
+    if(frame==120)trace("SETBONUS shot whole");
+    if(frame==280)finish(null);
    } catch(err:Error){finish("frame "+frame+": "+err+" "+err.getStackTrace());}
   }
   // The set's own answers.
@@ -160,12 +169,17 @@ package {
    require(adds.join(" ")=="5:3 42:-0.1","what the bonus adds to a player modifier: "+adds);
    require(Set.of(NOMAD_VEST).lines.length==0 && Set.whole([NOMAD_HELMET,NOMAD_VEST,PANTS]).key=="nomad","a set of no bonus worn whole");
   }
-  // Every language has the tooltip's word.
+  // Every language has the tooltip's word (the mark's too) and the mark's card's title.
   private function languages():void {
    for each(var language:String in HarnessText.LANGUAGES) {
     Loc.setData(texts(language));
     var word:String=Loc.getName("st_srp_armour_set_bonus");
     require(word==HarnessText.DATA[language].st_srp_armour_set_bonus && word.length>0 && word.indexOf("#")<0,language+": "+word);
+    var heading:String=Loc.getName("st_srp_armour_set_bonus_total");
+    require(heading==HarnessText.DATA[language].st_srp_armour_set_bonus_total && heading.length>word.length && heading.indexOf("#")<0,language+": "+heading);
+    wearing(WHOLE,5);
+    require(markWord().text==word,language+": the mark's word "+markWord().text);
+    inRoom(language);
    }
    Loc.setData(texts("english"));
   }

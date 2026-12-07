@@ -85,18 +85,24 @@ and regeneration boxes, a match, a late join and a resync read the block.
 
 ## What it shows
 
-The owner, 2026-12-07: "it should just show bonuses to the right of the helmet, that is it". No
-set name, no count of pieces, nothing on a piece's card, nothing for a kit short of a piece or in a
-set of no bonus.
+The owner, 2026-12-07, after a first try that listed the lines right of the mask and another with a
+section on each piece's card: only a small mark of the set left of the helmet, its bonus on hover.
+No set name, no count of pieces, nothing on a piece's card, nothing for a kit short of a piece or
+in a set of no bonus.
 
 - **Lobby, the kit panel** (`KitSetBonus`, made by `LocalPlayerProfile.showWeight`): for a kit in a
-  whole set with a bonus, its lines in the room the cells leave right of the mask in the helmet's
-  row (between the mask's cell and the gloves' right side, 81 x 129 of the panel's 580 x 902): a line
-  a bonus as an item's card has it, the modifier icon at the card's size and the value in its
-  colour (`ModificatorListRenderer.colour`: green a gain, red a loss) side by side, the property's
-  name under them in the card's white, in the cells' font, wrapped to the room; a block taller than
-  the row (a long language) is narrowed to it. The lobby scales the whole panel with the screen
-  (by width under 1.85:1, else by height), so the room is the same at every resolution.
+  whole set with a bonus, a mark in the room the cells leave left of the helmet (from the
+  backpack's left side to the helmet's, in the helmet's row): 0.69d0's helmet and body armour
+  slot icons, the helmet over the vest (`bitmaps/SetBonusMark.png`, 0.69d0's
+  `SrvSetItemRenderer` item frames `head` and `torso`), in the modifier icons' colour, "Set bonus"
+  under it in the cells' font. Its tooltip is the native card of the weight row's tooltips
+  (`WeightTip`), titled "Set bonus (total)", a line a bonus: the modifier icon, the property's name,
+  the value green a gain, red a loss. The lobby scales the whole panel with the screen (by width
+  under 1.85:1, else by height), so the room is the same at every resolution.
+- **0.69d0** had sets as shop bundles (`st_gear_set_*_name`) with bonuses on the store's page
+  (`st_set_bonus_info`, "These items provide you with the additional bonuses") and, on a piece's
+  card, the set's name, a row of its pieces' slot icons (lit for a piece worn, faint for one not)
+  and the set's modifiers (`WeaponInfoRenderer.fillItemGearSets`). It had no mark on the doll.
 - **Lobby, the totals**: the weight, speed and regeneration have the bonus (the exe gives the kit's
   own floats, where the server put it). Their tooltips name it "Set bonus" (`st_srp_armour_set_bonus`),
   a source of its own, taken out of the float's row, which is the skill's (`KitItems.fromBlock`:
@@ -106,6 +112,7 @@ set of no bonus.
   `SetBonusLines`: `armour_sets::lobby_armour_sets`, `srp-lobby-tables`, movie.json `derived`).
   `scripts/set-bonuses/check.sh` (tools/check `set-bonuses`) is its Ruffle check.
 - **Site** (`web-server` `kits::set_bonus`, `stats/history.js`): a player's Equipment tab's doll
-  has the same lines in the same place, for the same kits. The wiki's equipment page has a Sets
-  table of every set (`equipment::sets_html`): its name, its pieces (links to their rows) and its
-  bonus, if any; made of the game data at request time.
+  has the same mark in the same place (the picture served at `/stats/set-bonus.png`), its card on
+  hover or a tap. The wiki's equipment page has a Sets table of every set (`equipment::sets_html`):
+  its name, its pieces (links to their rows) and its bonus, if any; made of the game data at request
+  time.
