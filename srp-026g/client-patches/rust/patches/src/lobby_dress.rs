@@ -217,10 +217,56 @@ fn changed(target: &Target, host: u32, change: PreviewChange) -> Option<Target> 
     Some(out)
 }
 
+/// A look by a key of all it is made of (each armour piece's kind and upgrade records, the
+/// face): what a kept skin is found by. 64 bits of FNV-1a; two looks of an account that share
+/// one are not to be met.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct LookKey(u64);
+
+impl LookKey {
+    fn of(look: &Look) -> LookKey {
+        // FNV-1a's 64-bit offset basis and prime, made of 16-bit parts
+        const OFFSET: u64 = 0xcbf2 << 48 | 0x9ce4 << 32 | 0x8422 << 16 | 0x2325;
+        const PRIME: u64 = 1 << 40 | 0x1b3;
+        let mut hash = OFFSET;
+        let mut eat = |bytes: &[u8]| {
+            for &byte in bytes {
+                hash = (hash ^ u64::from(byte)).wrapping_mul(PRIME);
+            }
+        };
+        eat(&[look.face]);
+        for piece in &look.armour {
+            match piece {
+                None => eat(&[0]),
+                Some(piece) => {
+                    eat(&[1]);
+                    eat(&piece.dict.to_le_bytes());
+                    let records = piece.upgrades.as_slice();
+                    eat(&[records.len() as u8]);
+                    for record in records {
+                        eat(&record.id.to_le_bytes());
+                        eat(&record.dict.to_le_bytes());
+                        eat(&record.value.to_le_bytes());
+                        eat(&[record.slot]);
+                    }
+                }
+            }
+        }
+        LookKey(hash)
+    }
+}
+
+/// `look` with the armour piece `near` in its place (None: `near` is no armour piece).
+fn look_with(look: &Look, near: &Near) -> Option<Look> {
+    let mut out = *look;
+    *out.armour.get_mut(usize::from(near.place))? = Some(near.worn.looks);
+    Some(out)
+}
+
 /// A look whose skin is kept, and when it was (the oldest makes room).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Kept {
-    look: Look,
+    key: LookKey,
     stamp: u32,
 }
 
@@ -265,7 +311,9 @@ enum Event {
     Modules(NearModules),
     /// A change of the window's kit could not be made ahead.
     ChangeNotMade(usize),
-    /// The pieces the player is near (the movie's `srp_near_items`).
+    /// The pieces the player is near (the tests'; the game's movie writes them into the stage in
+    /// place, `on_shown_kit`: the list is too large for an event).
+    #[cfg(test)]
     Near([Option<Near>; NEAR]),
     /// The character's update begins.
     Frame(Frame),
@@ -374,15 +422,23 @@ impl Stage {
         });
     }
 
-    /// Whether `look` is the target's with one piece the player is near on.
-    fn is_near(&self, target: &Look, look: &Look) -> bool {
-        let mut differs = target.armour.iter().zip(look.armour.iter()).enumerate().filter(|(_, (a, b))| a != b);
-        match (differs.next(), differs.next()) {
-            (Some((place, (_, piece))), None) if target.face == look.face => {
-                self.near.iter().flatten().any(|near| usize::from(near.place) == place && Some(near.worn.looks) == *piece)
+    /// The kept places of the target's looks with each piece near on, the nearest first: the
+    /// order the kept skins are parked in (sharp first nearest the pointer).
+    fn nearest_kept(&self) -> [Option<usize>; NEAR] {
+        let mut order = [None; NEAR];
+        if let Some(target) = self.target {
+            let look = drawn(&target).look;
+            for (room, near) in order.iter_mut().zip(self.near.iter()) {
+                *room = near.and_then(|near| look_with(&look, &near)).and_then(|look| self.kept_look(&look));
             }
-            _ => false,
         }
+        order
+    }
+
+    /// The place of the kept skin of `look`.
+    fn kept_look(&self, look: &Look) -> Option<usize> {
+        let key = LookKey::of(look);
+        self.kept.iter().position(|kept| kept.is_some_and(|kept| kept.key == key))
     }
 
     /// The kept place a new skin takes: a free one, else the oldest look the player is not near,
@@ -391,19 +447,28 @@ impl Stage {
         let free = self.kept.iter().position(Option::is_none);
         let target = self.target.map(|target| drawn(&target).look);
         let age = |kept: &Kept| self.stamp.wrapping_sub(kept.stamp);
-        let kit = |look: &Look| self.kits.iter().flatten().any(|kit| drawn(kit).look == *look);
+        let target_key = target.map(|target| LookKey::of(&target));
+        let kits: [Option<LookKey>; 3] = self.kits.map(|kit| kit.map(|kit| LookKey::of(&drawn(&kit).look)));
+        let kit = |key: LookKey| kits.contains(&Some(key));
+        // the looks of the target with each piece near on, once
+        let mut near_keys = [None; NEAR];
+        if let Some(target) = target {
+            for (room, near) in near_keys.iter_mut().zip(self.near.iter()) {
+                *room = near.and_then(|near| look_with(&target, &near)).map(|look| LookKey::of(&look));
+            }
+        }
         let oldest = |far: bool| {
             let places = self.kept.iter().enumerate().filter_map(|(place, kept)| kept.map(|kept| (place, kept)));
             places
-                .filter(|(_, kept)| !far || !(target.is_some_and(|target| kept.look == target || self.is_near(&target, &kept.look)) || kit(&kept.look)))
+                .filter(|(_, kept)| !far || !(target_key == Some(kept.key) || near_keys.contains(&Some(kept.key)) || kit(kept.key)))
                 .max_by_key(|(_, kept)| age(kept))
                 .map(|(place, _)| place)
         };
         free.or_else(|| oldest(true)).or_else(|| if any { oldest(false) } else { None })
     }
 
-    /// What is made ahead next: the piece nearest the pointer, then the account's other kits,
-    /// then the other pieces near. An armour piece whose look is neither shown nor kept: its skin,
+    /// What is made ahead next: the account's other kits, then the pieces near, nearest the
+    /// pointer first. An armour piece whose look is neither shown nor kept: its skin,
     /// while no skin cook runs and a kept place can take it. A first weapon that is not the one
     /// held, or a kit not shown, whose player is not kept: its player, while the game makes none
     /// and a place can take it.
@@ -412,7 +477,7 @@ impl Stage {
             return None;
         }
         let mut near = self.near.iter().flatten();
-        let first = near.next();
+        let skin_room = self.cook == Cook::Idle && self.room(false).is_some();
         let piece = |near: &Near| {
             let ahead = with(target, near);
             let want = drawn(&ahead);
@@ -420,8 +485,7 @@ impl Stage {
                 (!making_player && self.kept_player(&want).is_none() && self.player_room().is_some())
                     .then_some(Action::CookPlayerAhead { target: ahead, near: Some(*near) })
             } else {
-                let kept = self.kept.iter().flatten().any(|kept| kept.look == want.look);
-                (self.cook == Cook::Idle && want.look != shown.look && self.may_try(&want.look) && !kept && self.room(false).is_some())
+                (skin_room && want.look != shown.look && self.may_try(&want.look) && self.kept_look(&want.look).is_none())
                     .then_some(Action::CookAhead { target: ahead, near: Some(*near) })
             }
         };
@@ -430,8 +494,7 @@ impl Stage {
         let kit = |kit: &Target| {
             let want = drawn(kit);
             if want.hands == shown.hands {
-                let kept = self.kept.iter().flatten().any(|kept| kept.look == want.look);
-                (self.cook == Cook::Idle && want.look != shown.look && self.may_try(&want.look) && !kept && self.room(false).is_some())
+                (skin_room && want.look != shown.look && self.may_try(&want.look) && self.kept_look(&want.look).is_none())
                     .then_some(Action::CookAhead { target: *kit, near: None })
             } else {
                 (!making_player && self.kept_player(&want).is_none() && self.kit_room().is_some())
@@ -439,7 +502,7 @@ impl Stage {
             }
         };
         let others = self.kits.iter().flatten().filter(|kit| kit.kit != target.kit);
-        first.and_then(piece).or_else(|| others.clone().find_map(kit)).or_else(|| near.find_map(piece))
+        others.clone().find_map(kit).or_else(|| near.find_map(piece))
     }
 
     /// The place of a kept player that draws `want`.
@@ -544,7 +607,7 @@ impl Stage {
     fn keep_at(&mut self, place: usize, look: Look) {
         self.stamp = self.stamp.wrapping_add(1);
         if let Some(room) = self.kept.get_mut(place) {
-            *room = Some(Kept { look, stamp: self.stamp });
+            *room = Some(Kept { key: LookKey::of(&look), stamp: self.stamp });
         }
     }
 }
@@ -607,6 +670,7 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
             }
             None
         }
+        #[cfg(test)]
         Event::Near(near) => {
             stage.near = near;
             None
@@ -630,7 +694,7 @@ fn step(stage: &mut Stage, event: Event) -> Option<Action> {
                     let want = drawn(&target);
                     match stage.shown {
                         Shown::Player(shown) if shown.hands == want.hands => {
-                            let kept = stage.kept.iter().position(|kept| kept.is_some_and(|kept| kept.look == want.look));
+                            let kept = stage.kept_look(&want.look);
                             match kept {
                                 _ if shown.look == want.look && stage.copy == Some(named(&target)) => {
                                     stage.ahead(&target, &shown, frame.making_player)
@@ -887,13 +951,12 @@ pub fn on_shown_kit(ctx: &mut Context<'_>) -> Flow<LobbyDressOnShownKitExit> {
                 }
                 None => log::refusal(thread, &[Piece::Text("lobby dress: srp_shown_kit not read (its kit or a slot)")]),
             },
-            NEAR_METHOD => match engine::near(&call) {
-                Some(near) if AHEAD.get(thread) != Ahead::Off => {
-                    take(thread, Event::Near(near));
+            NEAR_METHOD if AHEAD.get(thread) == Ahead::Off => {}
+            NEAR_METHOD => {
+                if !STAGE.with(thread, |stage| engine::near_into(&call, &mut stage.near)) {
+                    log::refusal(thread, &[Piece::Text("lobby dress: srp_near_items not read (a slot)")]);
                 }
-                Some(_) => {}
-                None => log::refusal(thread, &[Piece::Text("lobby dress: srp_near_items not read (a slot)")]),
-            },
+            }
             MODULES_METHOD => match engine::near_modules(&call) {
                 Some(modules) if AHEAD.get(thread) != Ahead::Off => {
                     take(thread, Event::Modules(modules));
@@ -1134,7 +1197,10 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Ahead::Parked(sharp) = AHEAD.get(thread)
         && STAGE.with(thread, |stage| stage.lobby) == Lobby::Open
     {
-        character.park_fresh(sharp);
+        // the lobby's own texture slots may be made for them (let go at a match's connect)
+        crate::texture_pool::set_lobby(crate::texture_pool::Lobby::Grow);
+        let nearest = STAGE.with(thread, |stage| stage.nearest_kept());
+        character.park_fresh(sharp, &nearest);
     }
     timing(thread, |t| t.frame(thread));
     Flow::Continue
@@ -1170,6 +1236,8 @@ pub fn on_match_connect(ctx: &mut Context<'_>) -> Flow<NoExit> {
         memory_line(thread, "at the match's connect", true);
     }
     engine::leaving(thread);
+    // the lobby's texture slots go as their looks' textures leave them
+    crate::texture_pool::set_lobby(crate::texture_pool::Lobby::Release);
     take(thread, Event::Leaving);
     timing(thread, |t| t.leaving = Some(counter(thread)));
     Flow::Continue
@@ -1195,6 +1263,7 @@ pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
         memory_line(thread, "before the lobby is hidden", true);
     }
     if engine::hidden(ctx) {
+        crate::texture_pool::set_lobby(crate::texture_pool::Lobby::Release);
         take(thread, Event::Hidden);
     }
     Flow::Continue
@@ -1405,7 +1474,8 @@ fn memory_line(thread: &Thread, what: &str, whole: bool) {
     });
     line(&[
         Piece::Text("lobby timing: memory "), Piece::Text(what), Piece::Text(": every pool's slots "), Piece::Dec((table >> 10) as u32),
-        Piece::Text(" KiB, of them made for requests "), Piece::Dec((crate::texture_pool::grown() >> 10) as u32), Piece::Text(" KiB"),
+        Piece::Text(" KiB, of them made for requests "), Piece::Dec((crate::texture_pool::grown() >> 10) as u32),
+        Piece::Text(" KiB and the lobby's own "), Piece::Dec((crate::texture_pool::lobby_grown() >> 10) as u32), Piece::Text(" KiB"),
     ]);
     let process = memory::process(thread);
     line(&[
@@ -1914,18 +1984,25 @@ mod tests {
         let mut stage = run(showing(&a), &[near(&helmets)]).0;
         for (n, &(_, id)) in helmets.iter().enumerate() {
             let look = drawn(&kit(&[(HELMET, id), (TORSO, 200), (FIRST, 700)])).look;
-            let (next, actions) = run(stage, &[Event::AheadAsked { look, near: Some(the_near(&stage, n)) }, Event::SkinMade]);
+            let near = stage.near.get(n).copied().flatten();
+            let (next, actions) = run(stage, &[Event::AheadAsked { look, near }, Event::SkinMade]);
             assert_eq!(actions, [Action::Keep(Some(n))]);
             stage = next;
         }
-        // every place holds a look near: one more piece near is not made
-        let more: Vec<(usize, u32)> = helmets.iter().copied().chain([(TORSO, 210)]).collect();
-        let (full, actions) = run(stage, &[near(&more), Event::Frame(QUIET)]);
-        assert_eq!(actions, []);
-        // a look asked for (a click) takes the oldest place all the same
+        // more looks are kept than pieces can be near: the places past the list's hold looks
+        // no longer near, and the oldest of those makes room for one more piece near
+        const { assert!(KEEP > NEAR) };
+        let more: Vec<(usize, u32)> = helmets.iter().copied().take(NEAR - 1).chain([(TORSO, 210)]).collect();
+        let (next, actions) = run(stage, &[near(&more), Event::Frame(QUIET)]);
+        let ahead = kit(&[(HELMET, 100), (TORSO, 210), (FIRST, 700)]);
+        assert_eq!(actions, [Action::CookAhead { target: ahead, near: Some(the_near(&next, NEAR - 1)) }]);
+        let asked = Event::AheadAsked { look: drawn(&ahead).look, near: Some(the_near(&next, NEAR - 1)) };
+        assert_eq!(run(next, &[asked, Event::SkinMade]).1, [Action::Keep(Some(NEAR - 1))]);
+        let full = stage;
+        // a look asked for (a click) takes the oldest place of a look not near
         let click = kit(&[(HELMET, 100), (TORSO, 220), (FIRST, 700)]);
         let (_, actions) = run(full, &[Event::SkinAsked(drawn(&click).look), Event::SkinMade]);
-        assert_eq!(actions, [Action::Keep(Some(0))]);
+        assert_eq!(actions, [Action::Keep(Some(NEAR))]);
         // the list shows other pieces: the looks no longer near make room, the oldest first
         let (stage, actions) = run(full, &[near(&[(TORSO, 210)]), Event::Frame(QUIET)]);
         let ahead = kit(&[(HELMET, 100), (TORSO, 210), (FIRST, 700)]);
@@ -1996,7 +2073,7 @@ mod tests {
             stage = next;
         }
         let first = drawn(&kit(&[(HELMET, 110), (FIRST, 700)])).look;
-        assert!(stage.kept.iter().flatten().all(|kept| kept.look != first));
+        assert!(stage.kept.iter().flatten().all(|kept| kept.key != LookKey::of(&first)));
     }
 
     #[test]
@@ -2007,8 +2084,8 @@ mod tests {
         let mut c = kit(&[(HELMET, 120), (FIRST, 700)]);
         c.kit = Kit::of(2).unwrap();
         let making = Frame { making_player: true, ..QUIET };
-        // the server's kits: the shown one is not made; the pointed weapon first, then the kits: one
-        // with another weapon a player, one with the weapon shown its look's skin (no player)
+        // the server's kits first (the shown one is not made): one with another weapon a player, one
+        // with the weapon shown its look's skin (no player); then the weapon near
         let (stage, actions) = run(showing(&a), &[
             Event::Server { server: a, view: None, kits: [Some(a), Some(b), Some(c)] },
             near(&[(FIRST, 720)]),
@@ -2016,32 +2093,29 @@ mod tests {
             Event::Frame(making),
         ]);
         let gun = with(&a, &the_near(&stage, 0));
-        assert_eq!(actions, [
-            Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 0)) },
-            Action::CookAhead { target: c, near: None },
-        ]);
+        assert_eq!(actions, [Action::CookPlayerAhead { target: b, near: None }, Action::CookAhead { target: c, near: None }]);
         let (stage, actions) = run(stage, &[
             Event::AheadAsked { look: drawn(&c).look, near: None },
             Event::SkinMade,
-            Event::PlayerMade { lent: false, shows_player: true, made: Some(gun) },
-            Event::PlayerKept { place: 0, made: gun },
+            Event::PlayerMade { lent: false, shows_player: true, made: Some(b) },
+            Event::PlayerKept { place: 0, made: b },
             Event::Frame(QUIET),
         ]);
         assert_eq!(actions, [
             Action::Keep(Some(0)),
-            Action::KeepPlayer { place: 0, made: gun },
-            Action::CookPlayerAhead { target: b, near: None },
+            Action::KeepPlayer { place: 0, made: b },
+            Action::CookPlayerAhead { target: gun, near: Some(the_near(&stage, 0)) },
         ]);
         let (stage, actions) = run(stage, &[
-            Event::PlayerMade { lent: false, shows_player: true, made: Some(b) },
-            Event::PlayerKept { place: 1, made: b },
+            Event::PlayerMade { lent: false, shows_player: true, made: Some(gun) },
+            Event::PlayerKept { place: 1, made: gun },
             Event::Frame(QUIET),
         ]);
-        assert_eq!(actions, [Action::KeepPlayer { place: 1, made: b }], "every kit made: nothing more");
+        assert_eq!(actions, [Action::KeepPlayer { place: 1, made: gun }], "every kit and weapon made: nothing more");
         // the switch to kit b: its player shown at the next frame
         let (stage_b, actions) = run(stage, &[Event::View { view: view(&b), target: Some(b) }, Event::Frame(QUIET)]);
-        assert_eq!(actions, [Action::ShowKept { place: 1, target: b }]);
-        assert_eq!(run(stage_b, &[Event::PlayerShown { place: 1 }]).0.shown, Shown::Player(drawn(&b)));
+        assert_eq!(actions, [Action::ShowKept { place: 0, target: b }]);
+        assert_eq!(run(stage_b, &[Event::PlayerShown { place: 0 }]).0.shown, Shown::Player(drawn(&b)));
         // to kit c, the same weapon as shown: its kept skin on the player shown, the idle untouched
         let (_, actions) = run(stage, &[Event::View { view: view(&c), target: Some(c) }, Event::Frame(QUIET)]);
         assert_eq!(actions, [Action::Wear { place: 0, target: c }]);
@@ -2072,8 +2146,14 @@ mod tests {
         NearModules { host, modules }
     }
 
+    /// On a thread with room for its stages: each step's is a value of its own in this one
+    /// function, and a stage holds 320 looks and 256 pieces near.
     #[test]
     fn the_players_of_a_windows_modules_are_made_ahead_kept_and_shown_at_the_click() {
+        std::thread::Builder::new().stack_size(64 << 20).spawn(a_windows_modules).unwrap().join().unwrap();
+    }
+
+    fn a_windows_modules() {
         let a = kit(&[(HELMET, 100), (FIRST, 700)]);
         let lent = Frame { lent: true, ..QUIET };
         let making = Frame { lent: true, making_player: true, ..QUIET };

@@ -8610,7 +8610,7 @@ design `../docs/notes/lobby-view.md`):
   made): what the target needs is done. The same weapon in the hands (slot 7's, else slot 10's)
   and another look (the armour, slots 0..6, and the account's face): its combined skin alone is
   asked for (class 55h `combined_skin` 0x9FD4D8, user data vtable 0x9FD7F4, its type 0x205BF0)
-  from a profile of ours that lives until the query's end; a skin that ended is kept (32 looks)
+  from a profile of ours that lives until the query's end; a skin that ended is kept (320 looks, each by a 64-bit key of what it is made of)
   and the kept skin of the target goes on the shown player: its model leaves the scene
   (remove_models_from_scene 0x1F24C0, remove_model_material 0x25140) and the skin enters
   (scene_renderer::add_model 0x21CD0, append_model_material 0x24FE0 for both passes), as
