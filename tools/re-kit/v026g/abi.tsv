@@ -3271,3 +3271,5 @@ va	name	source	ret_cleanup	result
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	manual	8	none
 0x00317da0	survarium::timelimit_rule_core::timelimit_rule_core	manual	4	EAX: this (ESI); the vtable 0xA06E2C stored at 0x317DB4
 0x00317ee0	survarium::timelimit_rule_core::on_match_ready	manual	4	none
+0x002d7c50	survarium::base_player::animation_resolver	manual	0	EAX: the out resource_ptr, the id's entry's first resource (the ids' vector indexed unchecked): the clip a player's own animation player plays, a set's first-person (<group>_hud) entry
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	manual	4	EAX: the pair at ESI, +0 the resource of EAX's pointer, +4 the resource of the stack pointer's (each handle's count +DCh taken)

@@ -172,6 +172,13 @@ Edits (edits.json):
                                                        byte for byte; a clip that is not in the live
                                                        folder or has no such bone stops it with its
                                                        name. Declare the clips in _inputs
+  "clips_follow": [{"files", "at", "bones", "placed"}]   a check, nothing is written: in every `user_animations`
+                                                       config of the glob `files`, a first-person entry
+                                                       (`<group>_hud[i]`) under `at` must be the body clip
+                                                       of its slot (`<group>[i]`) but for the turns of
+                                                       `bones` and the place of the bone `placed`
+                                                       (clip_follows); none found stops it. Declare the
+                                                       sets and both clips in _inputs
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -2591,6 +2598,32 @@ def scale_bone_motion(source, names, bone, by):
     return out
 
 
+def clip_follows(made, body, names, bones, placed):
+    """Raises unless the clip `made` is its body clip but for the turns of `bones` and the place of the
+    bone `placed`: the same bones, type and event channels, and every other track the body's own,
+    point for point. A made clip of another length is the body clip at that length (a still stance
+    made longer): its knots and its events' knots the body's by the two lengths' ratio.
+
+    The game ticks a player from his first-person clip (its root motion, its events, the eye) and
+    draws and hits other players from the body clip (docs/notes/weapon-handling-069.md): a made
+    first-person clip that parts from its body clip anywhere else moves a player otherwise."""
+    a, b = clip_parse(made), clip_parse(body)
+    if a[0][:CLIP_HEAD.size] != b[0][:CLIP_HEAD.size] or len(names) != CLIP_HEAD.unpack_from(body, 0)[0]:
+        raise ValueError('another header than its body clip')
+    by = clip_end(a[2]) / clip_end(b[2])
+    at = lambda knots: f32([k * by for k in knots])
+    for x, y in zip(a[3], b[3]):
+        if dict(x, knots=None) != dict(y, knots=None) or x['knots'] != at(y['knots']):
+            raise ValueError('the event channel %s is not its body clip\'s' % y['name'])
+    free = set()
+    for bone in bones:
+        i = names.index(bone)
+        free.update(range(9 * i + (0 if bone == placed else 3), 9 * i + 6))
+    for i, ((k, p), (k0, p0)) in enumerate(zip(_spline_tracks(a[2]), _spline_tracks(b[2]))):
+        if i not in free and (p != p0 or k != at(k0)):
+            raise ValueError('track %d of %s is not its body clip\'s' % (i % 9, names[i // 9]))
+
+
 def game_path(name):
     return name.replace('__', '/')
 
@@ -3305,6 +3338,35 @@ def main():
             print('scale %s of %s by %g (%s)' % (entry['bone'], path, entry['by'],
                                                  ', '.join(os.path.basename(c) for c in configs)))
         print('scale_bone_motion: %d clips of %d configs' % (len(users), len({c for v in users.values() for c in v})))
+
+    for entry in edits.get('clips_follow', []):
+        pairs = set()
+        for p in sorted(fnmatch.filter(files, entry['files'])):
+            config = bufs[p] if p in bufs else open(files[p], 'rb').read()
+            for path, kind, value in walk(config):
+                group, _, index = path.strip('/').partition('[')
+                if kind == T_STR and group.endswith('_hud') and value.decode().startswith('resources/' + entry['at']):
+                    body = value_of(config, find(config, group.removesuffix('_hud') + '[' + index))
+                    pairs.add((value.decode().removeprefix('resources/'), body.removeprefix('resources/')))
+        if not pairs:
+            sys.exit('clips_follow: no first-person entry of %s is under %s' % (entry['files'], entry['at']))
+        for made, body in sorted(pairs):
+            read = {}
+            for stem in (made, body):
+                for ext in ('.b-spline', '.bones_names'):
+                    if stem + ext not in files and stem + ext not in clips:
+                        sys.exit('clips_follow: %s is not in the live folder: declare it in _inputs' % (stem + ext))
+                    read[stem + ext] = bytes(clips[stem + ext]) if stem + ext in clips else Path(files[stem + ext]).read_bytes()
+            names = read[body + '.bones_names']
+            if read[made + '.bones_names'] != names:
+                sys.exit('clips_follow: %s and %s name other bones' % (made, body))
+            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
+            try:
+                clip_follows(read[made + '.b-spline'], read[body + '.b-spline'], names, entry['bones'], entry['placed'])
+            except ValueError as why:
+                sys.exit('clips_follow: %s, the first-person clip of %s: %s. Make it again from the body clip '
+                         'as it is now (scripts/weapon-handling-069/make_pack.py, a new pack version)' % (made, body, why))
+        print('clips_follow: %d first-person clips are their body clips but for %d bones' % (len(pairs), len(entry['bones'])))
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

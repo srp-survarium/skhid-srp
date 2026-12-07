@@ -1,0 +1,69 @@
+{
+ "_": "0.69d's first-person weapon handling (pack weapon-handling-069, docs/notes/weapon-handling-069.md): a check, nothing is written. The game ticks every player from the first-person clip of a slot (root motion, events, the eye) and draws and hits other players from its body clip, so each made first-person clip must be its body clip, as every list above leaves it, but for the handling bones (the spine above the hips, the arms, the gun). A list that changes a run, a sprint or the standing idle after the pack was built stops here: build the pack again (scripts/weapon-handling-069/make_pack.py, a new version).",
+ "clips_follow": [
+  {
+   "files": "gameplay/items/weapons/common/*.user_animations",
+   "at": "animations/single/weapons/srp_handling_069/",
+   "bones": [
+    "Weapon",
+    "Spin",
+    "Spin_1",
+    "Chest",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "LeftClavicle",
+    "LeftArm_Roll",
+    "LeftForeArm_Roll",
+    "LeftThumb1",
+    "LeftThumb2",
+    "LeftThumb3",
+    "LeftIndex1",
+    "LeftIndex2",
+    "LeftIndex3",
+    "LeftMiddle1",
+    "LeftMiddle2",
+    "LeftMiddle3",
+    "LeftRing1",
+    "LeftRing2",
+    "LeftRing3",
+    "LeftPinky1",
+    "LeftPinky2",
+    "LeftPinky3",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+    "RightClavicle",
+    "RightArm_Roll",
+    "RightForeArm_Roll",
+    "RightThumb1",
+    "RightThumb2",
+    "RightThumb3",
+    "RightIndex1",
+    "RightIndex2",
+    "RightIndex3",
+    "RightMiddle1",
+    "RightMiddle2",
+    "RightMiddle3",
+    "RightRing1",
+    "RightRing2",
+    "RightRing3",
+    "RightPinky1",
+    "RightPinky2",
+    "RightPinky3"
+   ],
+   "placed": "Weapon"
+  }
+ ],
+ "_inputs": [
+  {
+   "files": "animations/single/weapons/srp_handling_069/*"
+  },
+  {
+   "files": "animations/single/weapons/ak/player/stand/3rd_view/*"
+  },
+  {
+   "files": "animations/single/weapons/tt33/player/stand/3rd_view/sprint/*"
+  }
+ ]
+}
