@@ -145,6 +145,12 @@ pub const HUMAN_WAY_M: f32 = 0.3;
 /// [held link] ... at the way's height there within this of the middle's, m: worlds 0.25-1 s apart up stairs and ramps.
 pub const HUMAN_WAY_UP_M: f32 = 0.6;
 
+/// [human lane] A human way passing a walk step's middle within this, flat, m, is on the step itself; past it (within
+/// [`HUMAN_WAY_M`]) it is in a lane beside it ([`DeadLinks::made_walks`]). Under half the lattice's spacing (`mapdata::CELL`,
+/// 0.25 m), so no way is on the step of two neighbouring lanes at once: at `stuck::WALK_PASSED_M` (0.15 m) a way 0.10-0.15 m off
+/// was on the step into a post and on its neighbour's both.
+pub const HUMAN_ON_STEP_M: f32 = mapdata::CELL * 0.48;
+
 /// [held link] ... heading within 60 degrees of the step (a way that curves between its worlds is a chord of the curve).
 pub const HUMAN_WAY_COS: f32 = 0.5;
 
@@ -289,7 +295,7 @@ pub struct DeadLinks {
     humans: Vec<(usize, u32, u32, Vec3)>,
     /// [held link] The human ways of the match, oldest first, at most [`HUMAN_WAYS_MAX`]: (the earlier world's feet, the later's).
     human_ways: std::collections::VecDeque<(Vec3, Vec3)>,
-    /// [human lane] The walks of `made_first` a human way made from a lane beside them only (past `stuck::WALK_PASSED_M` of the
+    /// [human lane] The walks of `made_first` a human way made from a lane beside them only (past [`HUMAN_ON_STEP_M`] of the
     /// step's middle, within [`HUMAN_WAY_M`]): never shut for the match, but no bot's own shut of them is lifted ([`Self::made_walks`]).
     lane_made: Vec<FailedLink>,
     /// [human lane] [`Self::made_walks`] as last worked out, until `made_first` or `lane_made` changes.
@@ -428,6 +434,8 @@ impl DeadLinks {
         if self.made_first.len() >= MADE_FIRST_MAX {
             let (evicted, at, _) = self.made_first.remove(0);
             self.made_walks_cache = None;
+            // [human lane] An evicted walk is no longer made: nor made from a lane.
+            self.lane_made.retain(|lane| !lane.same(&evicted));
             self.made_first_evictions += 1;
             if self.made_first_evictions == 1 {
                 log::warn!(
@@ -530,6 +538,7 @@ impl DeadLinks {
         if self.lane_made.iter().any(|lane| lane.same(link)) {
             self.lane_made.retain(|lane| !lane.same(link));
             self.made_walks_cache = None;
+            log::info!("dead links: {} made from a lane beside it, crossed by player {place} at {time} ms: no bot keeps it shut", ends(link));
         }
         // [NV3] A link the client makes leaves the map's list, and counts nothing carried in this match.
         if let Some(carry) = &mut self.carry {
@@ -607,15 +616,21 @@ impl DeadLinks {
                 .filter(|known| known.link.kind == FailedKind::Walk)
                 .filter(|known| human_crossed(known.link.take_off, known.link.landing, before, feet))
                 .map(|known| {
-                    let on_step = human_crossed_within(known.link.take_off, known.link.landing, before, feet, super::stuck::WALK_PASSED_M);
+                    let on_step = human_crossed_within(known.link.take_off, known.link.landing, before, feet, HUMAN_ON_STEP_M);
                     (known.link, on_step)
                 })
                 .collect();
             // [human lane] A walk made from a lane beside it before, now crossed on the step itself.
-            let before_lanes = self.lane_made.len();
-            self.lane_made.retain(|lane| !human_crossed_within(lane.take_off, lane.landing, before, feet, super::stuck::WALK_PASSED_M));
-            if self.lane_made.len() != before_lanes {
+            let on_step_now: Vec<FailedLink> = self
+                .lane_made
+                .iter()
+                .filter(|lane| human_crossed_within(lane.take_off, lane.landing, before, feet, HUMAN_ON_STEP_M))
+                .copied()
+                .collect();
+            for lifted in &on_step_now {
+                self.lane_made.retain(|lane| !lane.same(lifted));
                 self.made_walks_cache = None;
+                log::info!("dead links: {} made from a lane beside it, crossed on the step by human player {place} at {at} ms: no bot keeps it shut", ends(lifted));
             }
             for (link, on_step) in crossed {
                 let newly = self.made(at, place, &link);
@@ -716,11 +731,11 @@ impl DeadLinks {
     }
 
     /// [human lane] Whether a kept human way crossed the walk `link` ([`human_crossed`]): none if none did, else whether one did on
-    /// the step itself (within `stuck::WALK_PASSED_M` of its middle) rather than from a lane beside it only.
+    /// the step itself (within [`HUMAN_ON_STEP_M`] of its middle) rather than from a lane beside it only.
     fn human_way_across(&self, link: &FailedLink) -> Option<bool> {
         let mut across = None;
         for &(before, feet) in &self.human_ways {
-            if human_crossed_within(link.take_off, link.landing, before, feet, super::stuck::WALK_PASSED_M) {
+            if human_crossed_within(link.take_off, link.landing, before, feet, HUMAN_ON_STEP_M) {
                 return Some(true);
             }
             if human_crossed(link.take_off, link.landing, before, feet) {
@@ -1327,6 +1342,29 @@ mod tests {
         links.humans_seen(&[(9, 100, 3_000, before)]);
         links.humans_seen(&[(9, 100, 3_500, after)]);
         assert_eq!(links.made_walks(&grid), vec![(a, b)], "a human on the step itself");
+
+        // [human lane] A lane-made walk evicted from the made list (past `MADE_FIRST_MAX`) leaves the lane list with it.
+        let mut full = DeadLinks::default();
+        full.learn(1_000, 3, &[walk], &tuning);
+        full.humans_seen(&[(9, 100, 2_000, before + lane)]);
+        full.humans_seen(&[(9, 100, 2_500, after + lane)]);
+        assert!(full.lane_made.iter().any(|l| l.same(&walk)));
+        for i in 0..MADE_FIRST_MAX {
+            let other = FailedLink { kind: FailedKind::Jump, take_off: Vec3::new(i as f32 * 3.0, 0.0, 80.0), landing: Vec3::new(i as f32 * 3.0, 2.0, 81.0) };
+            full.made(3_000, 5, &other);
+        }
+        assert!(!full.made_first.iter().any(|(m, _, _)| m.same(&walk)), "evicted");
+        assert!(full.lane_made.is_empty(), "and out of the lane list");
+
+        // [human lane] On the step is under half the lattice's spacing: a way 0.13 m off is in the lane, 0.10 m off on the step.
+        for (off, on_step) in [(0.13, false), (0.10, true)] {
+            let lane = Vec3::new(0.0, 0.0, off);
+            let mut near = DeadLinks::default();
+            near.learn(1_000, 3, &[walk], &tuning);
+            near.humans_seen(&[(9, 100, 2_000, before + lane)]);
+            assert_eq!(near.humans_seen(&[(9, 100, 2_500, after + lane)]).len(), 1, "{off} m off: made for the match");
+            assert_eq!(near.made_walks(&grid).contains(&(a, b)), on_step, "{off} m off");
+        }
 
         // A lane way kept before any bot failed the step: never shut, not made for the bots' own shuts; a bot across it makes it.
         let mut taught = DeadLinks::default();
