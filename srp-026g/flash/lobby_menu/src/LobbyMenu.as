@@ -4563,7 +4563,11 @@ package
       
       private function parseSpriteSheets() : void
       {
-         new IconContainer("camo",72,72,sheet(LobbyMenu_CamoIcons),true);
+         // A camouflage's icon in the lists (inventory, shop, drops, dialogs): the middle of its 140 px
+         // cell, 140 x 76, the shape of a tile's picture (156 x 84), drawn there at its own size; the
+         // 72 px discs were half that (the owner, 2026-12-07: "can't camo just allow for bigger icons
+         // too?"). A weapon's own camouflage is the gun across it. The window's slot shows the whole cell.
+         new IconContainer("camo",140,76,sheet(LobbyMenu_CamoIconsBig),true,0,0,64,false,32);
          _ammo_i = new IconContainer("consumables",171,83,sheet(LobbyMenu_AmmoIcons),true,0,0,8,false);
          _ammo_i = new IconContainer("decals",82,82,sheet(LobbyMenu_DecalsIcons),true,0,0,0,false);
          new IconContainer("bundles",171,92,sheet(LobbyMenu_BundleIcons),true,0,0,0,false);

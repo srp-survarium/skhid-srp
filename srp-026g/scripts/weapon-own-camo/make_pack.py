@@ -9,8 +9,7 @@ usage: python3 make_pack.py --template <stock camo_new_year.options> --icons <re
 --template  gameplay/items/upgrades/camouflages/premium/camo_new_year.options of the stock
             resources.db (its sha256 is checked): the item config every camouflage is made of.
 --icons     the lobby icons ../wiki/render_paints.py --lobby draws, <name>.<side>.png for each of
-            SHEETS: the weapon in its paint as the site draws it, centred, across what of the cell
-            shows (the square, or the circle the window's slot shows of the big one).
+            SHEETS: the weapon in its paint as the site draws it, across the cell, centred.
 --record    the weapon-modules pack's build record (<pack>.modules-069d.json): each gun's body and
             the gun whose fits it takes, and each paint's record (its `paints`).
 
@@ -29,9 +28,8 @@ wearing it, and nothing else is read:
 so the game draws the weapon as that body, fitted or not, with no bake and no code of its own. The
 pack holds the item configs (0.26g's New Year camouflage with the id, the modification, the name
 key, the icon cell and the drop of an atlas camouflage: drp_camo, weight 160, 1 silver), the
-dictionary rows and the icons (the camouflage atlases' 72 and 140 px cells, as every camouflage's:
-the weapon in the paint, the site's picture; @10 and before, a disc and a square of the paint's
-texture). ../content-edit/weapon-own-camo-1.json, written beside, pairs each with its weapon in
+dictionary rows and the icons (the camouflage atlas's 140 px cells, as every camouflage's: the weapon
+in the paint, the site's picture; @10 and before, a disc and a square of the paint's texture). ../content-edit/weapon-own-camo-1.json, written beside, pairs each with its weapon in
 items_compatibility: the pair is what makes it that weapon's own, for srp (survarium::v026g::dictionary::OwnCamouflages) and for the lobby (UpgradeWindow.ownCamouflages).
 
 A body must take its weapon's fits as they are (the record's fits_like, the weapon's own): srp accepts
@@ -62,10 +60,10 @@ CONFIGS = 'gameplay/items/upgrades/camouflages/own/'
 TEMPLATE = dict(sha256='6f4c32c193669ffb97c3b1ddaaf0bf260df5dfbb0463033ba46bb238b935c86c', modification=130015,
                 key='st_camo_new_year', icon=(1, 7), texture='character/human/camo/premium/new_year')
 MOVIE = 'flash_movies/lobby_menu.swf'
-# (atlas, its cell's side, what of the cell shows: None the whole square (the lists' tiles), else the
-# diameter of the circle it shows in (the window's camouflage slot: UpgradeSlot's mask at its filled
-# size, UpgradeWindow's setTransitionSize(95, 105); the icon at its own size, centred))
-SHEETS = (('LobbyMenu_CamoIcons', 72, None), ('LobbyMenu_CamoIconsBig', 140, 105))
+# (atlas, its cell's side): the 140 px cells, which the lobby's lists show the middle of (140 x 76,
+# LobbyMenu's "camo") and the window's slot whole; the 72 px ones, which the lobby reads no more,
+# for the site's cut of every camouflage's cell (../wiki/build_icons.py).
+SHEETS = (('LobbyMenu_CamoIcons', 72), ('LobbyMenu_CamoIconsBig', 140))
 EDIT_LIST = HERE.parent / 'content-edit' / 'weapon-own-camo-1.json'
 
 
@@ -166,7 +164,7 @@ def main():
     dict_of = {live: dict_id for live, (dict_id, _) in record['items'].items()}
     paints = record.get('paints', {})
     ops, entries, pairs, notes = [], [], [], []
-    icon_ops = [{'op': 'atlas_icons_add', 'swf': MOVIE, 'symbol': symbol, 'icons': []} for symbol, _, _ in SHEETS]
+    icon_ops = [{'op': 'atlas_icons_add', 'swf': MOVIE, 'symbol': symbol, 'icons': []} for symbol, _ in SHEETS]
     for row in rows():
         if paints.get(row['name']) != [row['id'], row['body']]:
             sys.exit(f'{row["name"]}: the table\'s record is {paints.get(row["name"])}, not [{row["id"]}, {row["body"]}]')
@@ -183,7 +181,7 @@ def main():
                             is_premium=False, is_stack=False, base_cost=PRICE))
         pairs.append((dict_of[row['weapon']], row['id']))
         cell = icon_cell(row['id'])
-        for op, (symbol, size, _) in zip(icon_ops, SHEETS):
+        for op, (symbol, size) in zip(icon_ops, SHEETS):
             icon = Image.open(args.icons / f'{row["name"]}.{size}.png')
             if icon.size != (size, size) or icon.mode != 'RGBA':
                 sys.exit(f'{row["name"]}: {icon.size} {icon.mode} icon, not {size}x{size} RGBA')
