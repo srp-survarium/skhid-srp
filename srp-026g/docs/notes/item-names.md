@@ -24,9 +24,11 @@ The owner, 2026-12-06: "profiles can be renamed, let's make it so owned weapons 
 - An owned weapon's or armour's inventory tile has the profiles' rename icon (`BtnRenameProfile`,
   its art, half seen, whole while the tile is pointed at) at the right end of its name bar. Stacks
   and the shop's tiles have none.
-- Each row of the loadout list (the Character panel's title opens it) has the same icon after the
-  loadout's name, half seen, whole while the row is pointed at. A click on the icon renames; a click
-  elsewhere on the row chooses the loadout, as before.
+- Each row of the loadout list (the Character panel's title opens it) has the same icon's pencil in
+  one column for every row, after the names' column (230 px; a longer name is cut with "…"),
+  centred on the name's text, in the lists' grey and light while the row is pointed at (the owner,
+  2026-12-07: aligned, more visible). A click on the pencil renames; a click elsewhere on the row
+  chooses the loadout, as before.
 - Its click opens the profiles' rename window (`SrvMessageEnterName`): empty, the stock name as its
   hint ("Loadout 3" for a loadout); a name of 3 to 16 characters, as a kit's. An item or loadout
   with a name of its own starts with it, and an empty name gives it its stock name again.

@@ -445,7 +445,15 @@ package
                   var ask:String = Profile.sellWarning(PKP_ID);
                   trace("ITEMNAMES the sale asks: " + ask);
                   require(ask == "Used in Loadout 2 and Snipers. Sell anyway?","the sale's question names the loadout (\"" + ask + "\")");
+                  // a name too long for the column: cut with "…" before the icon
+                  Names.renameLoadout(5,"WWWWWWWWWWWWWWWW");
                   var list:Sprite = openLoadouts();
+                  var long:String = list == null ? "" : Object(list.getChildByName("4")).getChildAt(0).text;
+                  require(long.charAt(long.length - 1) == "…" && long.length < 17,"a long name cut with \"…\" (\"" + long + "\")");
+                  for(var each:int = 0; list != null && each < 5; each++)
+                  {
+                     rowIcons(each,list);
+                  }
                   var row:* = list == null ? null : list.getChildByName("2");
                   if(row != null)
                   {
@@ -465,6 +473,7 @@ package
                   Names.take([{nickname:"N3;1;0;1",place:LOADOUTS}]);
                   Names.renameLoadout(2,"Bots");
                   require(String(profile.labelText.text).indexOf("Bots") == 0,"the title shows the active loadout's new name at once (\"" + profile.labelText.text + "\")");
+                  Names.take([{nickname:"N3;1;0;1",place:LOADOUTS},{nickname:"Snipers",place:3},{nickname:"WWWWWWWWWWWWWWWW",place:5}]);
                   Names.take([{nickname:"N3;0;0;1",place:LOADOUTS},{nickname:"Snipers",place:3}]);
                   require(Profile.loadoutName(2) == "Loadout 2" && Profile.loadoutName(3) == "Snipers","a sign-in's names drop the renames not answered");
                   break;
@@ -527,13 +536,28 @@ package
             require(r != null && r.width >= 8 && r.height >= 8,"row " + (i + 1) + ": its rename icon");
             if(r != null)
             {
-               require(r.left >= name.x + name.textWidth + 4 && r.right < detail.x,"row " + (i + 1) + ": the icon between the name and the level (" + r + ")");
-               require(Math.abs((r.top + r.bottom) / 2 - 18) <= 1.5,"row " + (i + 1) + ": the icon centred in the row (" + r + ")");
+               rowIcons(i,list);
             }
          }
          calls.length = 0;
-         var at:Rectangle = profile.presetRenameIcon(2).getBounds(list.getChildByName("2"));
+         var at:Rectangle = profile.presetRenamePencil(2);
          list.getChildByName("2").dispatchEvent(new MouseEvent(MouseEvent.CLICK,true,false,at.x + at.width / 2,at.y + at.height / 2));
+      }
+
+      // A row's rename pencil: in the one column (row 1's x), after the name's text and before
+      // the level, centred on the name's text.
+      private function rowIcons(i:int, list:Sprite) : void
+      {
+         var row:* = list.getChildByName(String(i));
+         var name:* = row.getChildAt(0);
+         var detail:* = row.getChildAt(1);
+         var r:Rectangle = profile.presetRenamePencil(i);
+         var column:Number = profile.presetRenamePencil(0).left;
+         var text:Number = name.y + 2 + name.textHeight / 2;
+         trace("ITEMNAMES loadout " + (i + 1) + " \"" + name.text + "\" icon " + r + ", text middle " + text);
+         require(Math.abs(r.left - column) < 0.5,"row " + (i + 1) + ": the icon in the column (" + r.left + ", row 1's " + column + ")");
+         require(r.left >= name.x + 2 + name.textWidth + 4 && r.right < detail.x,"row " + (i + 1) + ": the icon between the name and the level (" + r + ")");
+         require(r.height >= 12 && Math.abs((r.top + r.bottom) / 2 - text) <= 1,"row " + (i + 1) + ": the pencil seen, centred on the name's text (" + r + ", " + text + ")");
       }
 
       // The title pressed: the loadout list open (Transient's top).
