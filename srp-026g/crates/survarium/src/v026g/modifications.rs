@@ -643,7 +643,7 @@ pub fn upgrade_slots(host_dict_id: u16, upgrade_dict_id: u16) -> &'static [u8] {
 /// ([`WEAPON_CAMO_SLOT`] of a weapon, [`camo_slot`]), a decal (category 26,
 /// `*_decl`) into the [`DECAL_SLOTS`] of one with `decal_available`. Empty:
 /// it does not go on. [srp] A camouflage `items_compatibility` pairs with
-/// weapons is theirs alone ([`OwnCamouflages`](super::dictionary::OwnCamouflages));
+/// weapons or armour pieces is theirs alone ([`OwnCamouflages`](super::dictionary::OwnCamouflages));
 /// any other goes on any such item.
 ///
 /// An upgrade's record holds the upgrade item's own dict id, so these are

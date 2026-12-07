@@ -59,7 +59,8 @@ release makes them again from its own patches. Writes <out>/ anew:
   row - 1, column-major); one file a cell, so items that share a cell share it (the 1,000 number
   decals' one icon), lossy (`photo`); a named cell with nothing drawn in it stops the build;
 - paints/<items_dict name>.webp: each weapon's own camouflage drawn on its weapon, kept as they
-  are: render_paints.py makes them from the paints' content, not the lobby;
+  are: render_paints.py makes them from the paints' content, not the lobby; each armour piece's
+  own, its retired copy's icon (../armour-own-camo/make_pack.py writes them);
 - files.rs: those files, for the server's include (servers/web-server/src/icons.rs).
 
 The modification and filter icons are light glyphs with a dark drop shadow.

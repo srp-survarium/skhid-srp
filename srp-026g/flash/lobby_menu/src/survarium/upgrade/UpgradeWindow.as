@@ -271,14 +271,14 @@ package survarium.upgrade
          return Boolean(items) && items.categoryOf(dictId) == ItemCategory.CAMOUFLAGES;
       }
 
-      // A camouflage that is some weapons' own (ownCamouflages).
+      // A camouflage that is some weapons' or an armour piece's own (ownCamouflages).
       public static function isOwnCamouflage(dictId:int) : Boolean
       {
          return dictId in ownCamouflages;
       }
 
-      // Whether a camouflage goes on an item by the pairs: any camouflage that is no weapon's own,
-      // and a weapon's own on that weapon.
+      // Whether a camouflage goes on an item by the pairs: any camouflage that is no item's own,
+      // and an item's own (a weapon's, an armour piece's) on that item.
       public static function camouflageGoesOn(itemDictId:int, camouflageDictId:int) : Boolean
       {
          return !(camouflageDictId in ownCamouflages) || (ownCamouflages[camouflageDictId] as Array).indexOf(itemDictId) != -1;

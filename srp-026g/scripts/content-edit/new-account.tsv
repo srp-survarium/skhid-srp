@@ -24,6 +24,10 @@
 #                             the modifications of its own (modifications.options) an item it is
 #                             given has, worn or owned, after those it comes with (items.tsv
 #                             `start`): every such item has them all, at most 3 in all
+#   camouflages/<item>        the camouflage an item it is given wears (one it owns, worn by every
+#                             item of that name it is given): one the item takes, its own look or
+#                             any other; the Keeper vest and trousers wear the Keeper of the Sun's
+#                             (the owner, 2026-12-07: new players get what they got before)
 key	value
 level	15
 skills/101	5
@@ -49,9 +53,9 @@ own/bandages	20
 own/speed_booster	10
 preset_1/kit_1/0	edge_helmet_5
 preset_1/kit_1/1	edge_mask_5
-preset_1/kit_1/2	edge_torso_5_special
+preset_1/kit_1/2	edge_torso_5
 preset_1/kit_1/3	edge_back_5
-preset_1/kit_1/4	edge_legs_5_special
+preset_1/kit_1/4	edge_legs_5
 preset_1/kit_1/5	edge_gloves_5
 preset_1/kit_1/6	edge_boots_5
 preset_1/kit_1/7	ak_12
@@ -61,9 +65,9 @@ preset_1/kit_1/14	speed_booster
 preset_1/kit_1/15	antitoxin
 preset_1/kit_2/0	edge_helmet_5
 preset_1/kit_2/1	edge_mask_5
-preset_1/kit_2/2	edge_torso_5_special
+preset_1/kit_2/2	edge_torso_5
 preset_1/kit_2/3	edge_back_5
-preset_1/kit_2/4	edge_legs_5_special
+preset_1/kit_2/4	edge_legs_5
 preset_1/kit_2/5	edge_gloves_5
 preset_1/kit_2/6	edge_boots_5
 preset_1/kit_2/7	saiga_12
@@ -73,9 +77,9 @@ preset_1/kit_2/14	speed_booster
 preset_1/kit_2/15	antitoxin
 preset_1/kit_3/0	edge_helmet_5
 preset_1/kit_3/1	edge_mask_5
-preset_1/kit_3/2	edge_torso_5_special
+preset_1/kit_3/2	edge_torso_5
 preset_1/kit_3/3	edge_back_5
-preset_1/kit_3/4	edge_legs_5_special
+preset_1/kit_3/4	edge_legs_5
 preset_1/kit_3/5	edge_gloves_5
 preset_1/kit_3/6	edge_boots_5
 preset_1/kit_3/7	mp7
@@ -112,8 +116,12 @@ own_modifications/edge_boots_5[1]	1064
 own_modifications/edge_boots_5[2]	1374
 own_modifications/edge_back_5[0]	1064
 own_modifications/edge_back_5[1]	1124
-own_modifications/edge_torso_5_special[0]	1004
-own_modifications/edge_legs_5_special[0]	1004
+own_modifications/edge_torso_5[0]	1240
+own_modifications/edge_torso_5[1]	1280
+own_modifications/edge_torso_5[2]	1004
+own_modifications/edge_legs_5[0]	1240
+own_modifications/edge_legs_5[1]	1280
+own_modifications/edge_legs_5[2]	1004
 own_modifications/ak_12[0]	2064
 own_modifications/ak_12[1]	2084
 own_modifications/ak_12[2]	2074
@@ -127,3 +135,5 @@ own_modifications/scav_resp_1[0]	1183
 own_modifications/scav_gloves_7[0]	1144
 own_modifications/scav_gloves_7[1]	1154
 own_modifications/eq046_scavenger_boots_7[0]	1374
+camouflages/edge_torso_5	camo_own_edge_torso_5_special
+camouflages/edge_legs_5	camo_own_edge_legs_5_special

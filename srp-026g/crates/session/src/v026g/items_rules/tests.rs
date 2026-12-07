@@ -2212,3 +2212,31 @@ fn a_retired_copys_look_is_given_once() {
     assert!(account.inventory.iter().all(|item| item.dict_id != copy));
     assert_eq!(retired_items_to_plain_with(&mut account, &dictionary), Retirement::default());
 }
+
+/// A retired armour copy's look (the owner, 2026-12-07) goes into the plain
+/// piece's camouflage slot (3, not a weapon's 2) where it is empty; a piece
+/// that wears another camouflage keeps it, and the look stays in the
+/// inventory for it.
+#[test]
+fn a_retired_armour_copys_look_goes_on_the_piece() {
+    let mut dictionary = Dictionary::shared().clone();
+    let (copy, plain, look) = (dict("bm_torso_4_premium"), dict("bm_torso_4"), dict("camo_city"));
+    let entry = dictionary.items.iter_mut().find(|item| item.dict_id == copy).unwrap();
+    entry.retired_for = Some(survarium::v026g::dictionary::Retired { plain, look: Some(look) });
+    let mut account = Account::new("Alice");
+    let bare = account.add_item(copy, FULL_CONDITION);
+    let dressed = account.add_item(copy, FULL_CONDITION);
+    let desert = account.add_item(dict("camo_desert"), FULL_CONDITION);
+    assert!(attach_upgrade(&mut account, dressed, desert, modifications::CAMO_SLOT).is_ok());
+    let done = retired_items_to_plain_with(&mut account, &dictionary);
+    assert_eq!(done.made.iter().map(|made| made.item_id).collect::<Vec<_>>(), [bare, dressed]);
+    let [given] = &done.looks[..] else { panic!("one look: {:?}", done.looks) };
+    assert_eq!((given.dict_id, given.owned, given.worn_by.as_slice()), (look, false, &[bare][..]));
+    let worn = |item: u32| -> Vec<(u32, u8)> {
+        account.item(item).unwrap().upgrades.iter().map(|held| (held.a, held.param)).collect()
+    };
+    assert_eq!(worn(bare), [(u32::from(look), modifications::CAMO_SLOT)]);
+    assert_eq!(worn(dressed), [(u32::from(dict("camo_desert")), modifications::CAMO_SLOT)]);
+    assert!([bare, dressed].iter().all(|&item| account.item(item).unwrap().dict_id == plain));
+    assert_eq!(retired_items_to_plain_with(&mut account, &dictionary), Retirement::default());
+}

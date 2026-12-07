@@ -26,7 +26,7 @@
 //!   comes off every item ([`drop_gone_upgrades`]). Nothing here is of the
 //!   cosmetic's kind: the same holds for any upgrade in any slot.
 //!   [srp] Any camouflage fits any such item, but one `items_compatibility`
-//!   pairs with weapons: that is theirs alone
+//!   pairs with weapons or an armour piece: that is theirs alone
 //!   ([`survarium::v026g::dictionary::OwnCamouflages`]).
 //! - **Scopes** ([`survarium::v026g::scopes`], `docs/notes/weapon_scopes.md`).
 //!   [srp, the owner's rule of 2026-10-17] A scope item is bought once and
@@ -352,18 +352,24 @@ pub fn retired_items_to_plain_with(account: &mut Account, dictionary: &Dictionar
 fn give_look(account: &mut Account, look: u16, hosts: &[u32]) -> LookGiven {
     let owned = account.inventory.iter().find(|item| item.dict_id == look).map(|item| item.item_id);
     let item_id = owned.unwrap_or_else(|| account.add_item(look, FULL_CONDITION));
-    let slot = modifications::WEAPON_CAMO_SLOT;
     let worn_by = hosts
         .iter()
         .copied()
-        .filter(|&host| {
-            let bare = account
-                .item(host)
-                .is_some_and(|item| item.upgrades.iter().all(|held| held.param != slot));
-            bare && attach_upgrade(account, host, item_id, slot).is_ok()
-        })
+        .filter(|&host| wear_camouflage(account, host, item_id))
         .collect();
     LookGiven { item_id, dict_id: look, owned: owned.is_some(), worn_by }
+}
+
+/// Puts the camouflage `camouflage` (an item of the account) on the item
+/// `host` if its camouflage slot (a weapon's or any other item's,
+/// [`modifications::camo_slot`]) is empty: whether it wears it now.
+pub fn wear_camouflage(account: &mut Account, host: u32, camouflage: u32) -> bool {
+    let Some(item) = account.item(host) else {
+        return false;
+    };
+    let slot = modifications::camo_slot(item_params(item.dict_id).map_or("", |params| params.kind));
+    let bare = item.upgrades.iter().all(|held| held.param != slot);
+    bare && attach_upgrade(account, host, camouflage, slot).is_ok()
 }
 
 /// An own modification [`replace_retired_rolls`] replaced.

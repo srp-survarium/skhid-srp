@@ -6,7 +6,8 @@
 # of (srp_form), switched in the lobby (docs/notes/visor-switch.md). retired: a copy no longer in the game
 # (srp_retired; the owner's of 2026-12-04, docs/notes/golden_weapons.md, premium_armour.md): an owned one becomes its `like` item at srp's start, and nothing sells or gives one;
 # `true`, or the name of the `like` item's own camouflage that is the copy's look (the owner's of 2026-12-06,
-# docs/notes/weapon-camo.md, "Twins"): its owner gets it once, on what the copy became. srp reads them
+# docs/notes/weapon-camo.md, "Twins"; of armour 2026-12-07, docs/notes/premium_armour.md, "Looks"): its owner
+# gets it once, on what the copy became. srp reads them
 # from its game data.
 items	name	base_cost	premium	like	start	form	retired
 3	ak_74m	47500	false				
@@ -435,26 +436,26 @@ items	name	base_cost	premium	like	start	form	retired
 892	scav_helmet_3	5900	false				
 893	scav_back_7	35000	false				
 894	scav_gloves_7	13130	false				
-905	scav_torso_6_premium	100000	true	scav_torso_6	1240 1250		
-906	scav_legs_6_premium	75000	true	scav_legs_6	1240 1250		
-907	bm_torso_5_premium	90000	true	bm_torso_5	1240 1260		
-908	bm_legs_5_premium	68000	true	bm_legs_5	1240 1260		
-909	bm_torso_8_premium	170000	true	bm_torso_8	1240 1260		
-910	bm_legs_8_premium	128000	true	bm_legs_8	1240 1260		
-911	ren_torso_8_premium	110000	true	ren_torso_8	1240 1270		
-912	ren_legs_8_premium	82000	true	ren_legs_8	1240 1270		
-913	ren_torso_3_premium	130000	true	ren_torso_3	1240 1270		
-914	ren_legs_3_premium	98000	true	ren_legs_3	1240 1270		
-915	ren_torso_4_premium	170000	true	ren_torso_4	1240 1270		
-916	ren_legs_4_premium	128000	true	ren_legs_4	1240 1270		
-917	edge_torso_1_premium	110000	true	edge_hunter_torso_1	1240 1280		
-918	edge_legs_1_premium	82000	true	edge_hunter_legs_1	1240 1280		
-919	edge_torso_4_premium	170000	true	edge_torso_4	1240 1280		
-920	edge_legs_4_premium	128000	true	edge_legs_4	1240 1280		
-921	edge_torso_7_premium	140000	true	edge_torso_7	1240 1280		
-922	edge_legs_7_premium	105000	true	edge_legs_7	1240 1280		
+905	scav_torso_6_premium	100000	true	scav_torso_6	1240 1250		camo_own_scav_torso_6_premium
+906	scav_legs_6_premium	75000	true	scav_legs_6	1240 1250		camo_own_scav_legs_6_premium
+907	bm_torso_5_premium	90000	true	bm_torso_5	1240 1260		camo_own_bm_torso_5_premium
+908	bm_legs_5_premium	68000	true	bm_legs_5	1240 1260		camo_own_bm_legs_5_premium
+909	bm_torso_8_premium	170000	true	bm_torso_8	1240 1260		camo_own_bm_torso_8_premium
+910	bm_legs_8_premium	128000	true	bm_legs_8	1240 1260		camo_own_bm_legs_8_premium
+911	ren_torso_8_premium	110000	true	ren_torso_8	1240 1270		camo_own_ren_torso_8_premium
+912	ren_legs_8_premium	82000	true	ren_legs_8	1240 1270		camo_own_ren_legs_8_premium
+913	ren_torso_3_premium	130000	true	ren_torso_3	1240 1270		camo_own_ren_torso_3_premium
+914	ren_legs_3_premium	98000	true	ren_legs_3	1240 1270		camo_own_ren_legs_3_premium
+915	ren_torso_4_premium	170000	true	ren_torso_4	1240 1270		camo_own_ren_torso_4_premium
+916	ren_legs_4_premium	128000	true	ren_legs_4	1240 1270		camo_own_ren_legs_4_premium
+917	edge_torso_1_premium	110000	true	edge_hunter_torso_1	1240 1280		camo_own_edge_torso_1_premium
+918	edge_legs_1_premium	82000	true	edge_hunter_legs_1	1240 1280		camo_own_edge_legs_1_premium
+919	edge_torso_4_premium	170000	true	edge_torso_4	1240 1280		camo_own_edge_torso_4_premium
+920	edge_legs_4_premium	128000	true	edge_legs_4	1240 1280		camo_own_edge_legs_4_premium
+921	edge_torso_7_premium	140000	true	edge_torso_7	1240 1280		camo_own_edge_torso_7_premium
+922	edge_legs_7_premium	105000	true	edge_legs_7	1240 1280		camo_own_edge_legs_7_premium
 927	scav_toro_8	73500	false				
-928	scav_toro_8_premium	170000	true	scav_toro_8	1240 1250		
+928	scav_toro_8_premium	170000	true	scav_toro_8	1240 1250		camo_own_scav_toro_8_premium
 929	scav_toro_9	94500	false				
 930	scav_back_8	42970	false				
 931	scav_oxygen_2	47250	false				
@@ -465,7 +466,7 @@ items	name	base_cost	premium	like	start	form	retired
 936	scav_helmet_8	54250	false				
 937	scav_helmet_9	47250	false				
 938	scav_legs_8	36750	false				
-939	scav_legs_8_premium	128000	true	scav_legs_8	1240 1250		
+939	scav_legs_8_premium	128000	true	scav_legs_8	1240 1250		camo_own_scav_legs_8_premium
 940	scav_legs_9	47250	false				
 941	scav_mask_9	23630	false				
 942	bm_torso_9	85500	false				
@@ -479,8 +480,8 @@ items	name	base_cost	premium	like	start	form	retired
 955	scav_legs_10	47500	false				
 956	scav_torso_10	95000	false				
 957	scav_helmet_10	47500	false				
-977	edge_torso_5_special	190000	true	edge_torso_5	1240 1280		
-978	edge_legs_5_special	142000	true	edge_legs_5	1240 1280		
+977	edge_torso_5_special	190000	true	edge_torso_5	1240 1280		camo_own_edge_torso_5_special
+978	edge_legs_5_special	142000	true	edge_legs_5	1240 1280		camo_own_edge_legs_5_special
 988	eq046_renesanse_boots_3	1190	false				
 989	eq046_renesanse_gloves_3	1190	false				
 990	eq046_renesanse_legs_3	4730	false				
@@ -577,7 +578,7 @@ items	name	base_cost	premium	like	start	form	retired
 1860	decals_4_75	30000	true				
 1861	decals_4_74	30000	true				
 1862	camo_steam	30000	true				
-1863	eq046_blackmarket_torso_2_premium	50000	true	bm_torso_4	1240 1260		
+1863	eq046_blackmarket_torso_2_premium	50000	true	bm_torso_4	1240 1260		camo_own_eq046_blackmarket_torso_2_premium
 1864	stk2_bandit_026_torso	20900	false				
 1865	stk2_bandit_026_legs	10450	false				
 1866	stk2_bandit_026_boots	5230	false				
@@ -1377,6 +1378,29 @@ items	name	base_cost	premium	like	start	form	retired
 3358	camo_own_izh_27_lancaster_premium_2	1	false				
 3359	camo_own_saiga_12_premium	1	false				
 3360	camo_own_akmn_premium	1	false				
+3400	camo_own_scav_torso_6_premium	1	false				
+3401	camo_own_scav_legs_6_premium	1	false				
+3402	camo_own_bm_torso_5_premium	1	false				
+3403	camo_own_bm_legs_5_premium	1	false				
+3404	camo_own_bm_torso_8_premium	1	false				
+3405	camo_own_bm_legs_8_premium	1	false				
+3406	camo_own_ren_torso_8_premium	1	false				
+3407	camo_own_ren_legs_8_premium	1	false				
+3408	camo_own_ren_torso_3_premium	1	false				
+3409	camo_own_ren_legs_3_premium	1	false				
+3410	camo_own_ren_torso_4_premium	1	false				
+3411	camo_own_ren_legs_4_premium	1	false				
+3412	camo_own_edge_torso_1_premium	1	false				
+3413	camo_own_edge_legs_1_premium	1	false				
+3414	camo_own_edge_torso_4_premium	1	false				
+3415	camo_own_edge_legs_4_premium	1	false				
+3416	camo_own_edge_torso_7_premium	1	false				
+3417	camo_own_edge_legs_7_premium	1	false				
+3418	camo_own_scav_toro_8_premium	1	false				
+3419	camo_own_scav_legs_8_premium	1	false				
+3420	camo_own_edge_torso_5_special	1	false				
+3421	camo_own_edge_legs_5_special	1	false				
+3422	camo_own_eq046_blackmarket_torso_2_premium	1	false				
 5001	decals_num_0001	0	true				
 5002	decals_num_0002	0	true				
 5003	decals_num_0003	0	true				

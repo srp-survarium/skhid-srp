@@ -84,7 +84,9 @@ generic ones are shown)".
   that does not): srp accepts a fit by the weapon, the game resolves it by the body's record.
 - **Which weapon.** The dictionary's `items_compatibility` pairs the camouflage with its weapon (a
   paint several items share one model of would have a pair each). A camouflage with a pair goes on
-  those weapons only; one without goes on anything, as before. srp reads the pairs
+  those weapons only; one without goes on anything, as before. An armour piece's own (the retired premium armour's
+  looks, 2026-12-07) is paired the same way and goes on that piece alone
+  ([premium_armour.md](premium_armour.md), "Looks"). srp reads the pairs
   (`dictionary::OwnCamouflages`, asked by `modifications::upgrade_slots_with`: the attach, and an
   account's load, which drops a record that does not fit); the lobby gets them from the game
   (`set_items_compatibility`, `UpgradeWindow.ownCamouflages`). No table in code.
