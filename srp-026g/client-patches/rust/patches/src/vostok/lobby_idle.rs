@@ -57,9 +57,9 @@ pub struct Phase {
 }
 
 impl Phase {
-    /// The time into the interval, in tenths of a millisecond (for a log line).
-    pub fn tenths(&self) -> u32 {
-        (self.seconds.max(0.0) * 10_000.0) as u32
+    /// The time into the interval, in milliseconds (for a log line).
+    pub fn millis(&self) -> u32 {
+        (self.seconds.max(0.0) * 1000.0) as u32
     }
 }
 

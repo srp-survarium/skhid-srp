@@ -106,11 +106,9 @@ pub fn on_lexeme(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(started) = engine::start(ctx, actor, &phase) {
         IDLE.set(thread, step(IDLE.get(thread), Event::Started(actor)));
         if TIMED.get(thread) {
-            let t = phase.tenths();
             let said: &[Piece] = if started {
                 &[
-                    Piece::Text("lobby idle: the clip playing goes on, "), Piece::Dec(t / 10_000), Piece::Text("."),
-                    Piece::Dec(t % 10_000 / 10), Piece::Text(" s into its interval"),
+                    Piece::Text("lobby idle: the clip playing goes on, "), Piece::Dec(phase.millis()), Piece::Text(" ms into its interval"),
                 ]
             } else {
                 &[Piece::Text("lobby idle: the clip playing picked, from its start (its interval or time not the new lexeme's)")]

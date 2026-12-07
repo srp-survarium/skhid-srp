@@ -394,7 +394,7 @@ rebuild when the new weapon had it. This is that patch, on patch 300's swaps.
   player's tree is empty then, so the lexeme has its full weight at once: no blend is needed, the
   pose goes on.
 - **Measured** (headless bench, 2026-12-06, `SKHID_LOBBY_TIMING=on`): six swaps of a run (three
-  kit switches, three first weapons dragged). Mosin to PPSh: "the clip playing goes on, 14.317 s
+  kit switches, three first weapons dragged). Mosin to PPSh: "the clip playing goes on, 12931 ms
   into its interval" (`ak/.../idle_wpn_loby_1`); the TT-33 to or from an AK-family weapon: the
   new weapon has not the clip and picks as the game does.
 
