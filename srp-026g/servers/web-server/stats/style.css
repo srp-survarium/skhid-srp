@@ -165,7 +165,9 @@
 .kit-empty { border-style:dashed; background:none; min-height:48px; font-size:.72rem }
 .kit-covered > .kit-picture,.kit-covered > .kit-name { opacity:.4 }
 .kit-picture { display:block; width:100%; max-width:112px; aspect-ratio:171/83; height:auto; object-fit:contain }
-.kit-at-legs .kit-picture,.kit-at-feet .kit-picture { max-width:96px }
+/* The armour as big as the first doll drew it (its slots' 128 px): the picture is the cell's main content. */
+.kit-at-head .kit-picture,.kit-at-mask .kit-picture,.kit-at-back .kit-picture,.kit-at-body .kit-picture,.kit-at-arms .kit-picture,
+.kit-at-legs .kit-picture,.kit-at-feet .kit-picture { max-width:128px }
 .kit-name { max-width:100%; font:600 .74rem/1.2 var(--display); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .kit-cells { display:flex; gap:2px; width:100%; max-width:96px; margin-top:2px }
 .kit-cells i { flex:1; height:4px; background:color-mix(in srgb,var(--ink) 18%,transparent) }
