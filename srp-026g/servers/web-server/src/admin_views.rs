@@ -510,7 +510,7 @@ impl Web {
              <section class=card><h2>Sign-ins</h2>{}</section>\
              <section class=card><h2>Admin actions</h2>{}</section>\
              <section class=card><h2>Game logs</h2>{}</section>",
-            escape(&character),
+            escape(if character.is_empty() { &login } else { &character }),
             escape(&login),
             escape(&last),
             self.accounts_on(&addresses, Some(id)),
