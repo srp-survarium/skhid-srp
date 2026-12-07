@@ -570,7 +570,7 @@ pub fn frame<'c>(ctx: &'c Context<'_>) -> Option<(Frame, Character<'c>)> {
             making_player: *character.query() != u32::MAX,
         };
         if frame.making_player || COOKING.get(ctx.thread()).is_some() {
-            hurried(ctx.thread());
+            renew_hurry(ctx.thread());
         }
         Some((frame, Character { menu, character, thread: ctx.thread() }))
     }
@@ -1490,6 +1490,22 @@ const HURRIED_WAIT: u32 = 2;
 /// s: the lobby's frames renew it, so a cook is hurried to its end, and one whose lobby is gone
 /// (a match's load) goes on at the game's pace.
 const HURRY_SECONDS: u64 = 3;
+/// The longest a cook is hurried from its start, s: a query that never ends (its callback never
+/// called) would otherwise keep the two threads turning every 2 ms for the rest of the lobby. The
+/// longest cook seen was the lobby's first player, about 21 s on a loaded bench.
+const HURRY_LIMIT_SECONDS: u64 = 30;
+/// The counter at the last cook's start.
+static HURRY_FROM: GameCell<u64> = GameCell::new(0);
+
+/// A frame of the character that sees a cook in the making: hurried for the next seconds, unless
+/// the last cook began more than [`HURRY_LIMIT_SECONDS`] ago.
+fn renew_hurry(thread: &Thread) {
+    let now = super::clock::counter(thread);
+    let limit = HURRY_LIMIT_SECONDS * super::clock::frequency(thread);
+    if now.wrapping_sub(HURRY_FROM.get(thread)) < limit {
+        hurried(thread);
+    }
+}
 
 /// A cook of the lobby's character is in the making (its start, and each frame of the character
 /// until its end): for the next seconds the resources' two threads wait 2 ms a turn instead of up
@@ -1507,6 +1523,7 @@ fn hurried(thread: &Thread) {
 /// A cook of the lobby's character begins: the waits are short from now ([`hurried`]), and
 /// both threads are woken.
 fn hurry(thread: &Thread) {
+    HURRY_FROM.set(thread, super::clock::counter(thread));
     hurried(thread);
     // and both threads woken now: one asleep in a 300 ms wait begun before the cook would sleep it
     // out (they are woken by a query of theirs that ends, not by one queued for them)
