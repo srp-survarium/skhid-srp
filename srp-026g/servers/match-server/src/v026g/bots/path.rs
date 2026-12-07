@@ -2899,7 +2899,7 @@ impl Route {
     /// falling down the route's own drop is on it); with none left it is
     /// off the route (infinitely far).
     pub fn progress(&mut self, feet: Vec3) -> (f32, f32) {
-        let (s, off, segment) = self.progress_at(feet);
+        let (s, off, segment) = self.progress_at(feet, true);
         self.segment = segment;
         (s, off)
     }
@@ -2907,11 +2907,18 @@ impl Route {
     /// [`Self::progress`] without advancing the route's segment cursor: avoids cloning the route for
     /// read-only progress checks.
     pub fn progress_readonly(&self, feet: Vec3) -> (f32, f32) {
-        let (s, off, _) = self.progress_at(feet);
+        let (s, off, _) = self.progress_at(feet, true);
         (s, off)
     }
 
-    fn progress_at(&self, feet: Vec3) -> (f32, f32, usize) {
+    /// [sprint link] [`Self::progress_readonly`] that the bench's `past_drop` and `below_walk` rows do not count: a look ahead
+    /// by the drive before the motor's own read, which those rows count (`drive::sprint_link_pace`).
+    pub fn progress_peek(&self, feet: Vec3) -> (f32, f32) {
+        let (s, off, _) = self.progress_at(feet, false);
+        (s, off)
+    }
+
+    fn progress_at(&self, feet: Vec3, _counted: bool) -> (f32, f32, usize) {
         if self.points.len() < 2 {
             return (0.0, self.end().distance_xz(feet), self.segment);
         }
@@ -2931,7 +2938,8 @@ impl Route {
             let s = self.along[segment] + t * length2.sqrt();
             let above = |from: f32| feet.y > self.highest_floor(from, s) + OFF_ROUTE_HEIGHT_M;
             #[cfg(test)]
-            if feet.y >= self.floor_at(s) - self.below_m(segment)
+            if _counted
+                && feet.y >= self.floor_at(s) - self.below_m(segment)
                 && !above(s - FALL_BACK_M)
                 && above(self.fall_back_from(segment, s))
             {
@@ -2953,7 +2961,7 @@ impl Route {
             }
         }
         #[cfg(test)]
-        if best.0.is_infinite() && only_new_rule {
+        if _counted && best.0.is_infinite() && only_new_rule {
             below_walk::count();
         }
         (self.along[best.1] + best.2, best.0, best.1)
@@ -3329,6 +3337,21 @@ impl Route {
     /// Whether waypoint `k` is reached by a sprint jump (the planner's label, [`Leap::SprintLedge`]).
     pub fn sprint_ledge(&self, k: usize) -> bool {
         self.points[k].jump == Some(Leap::SprintLedge)
+    }
+
+    /// [sprint link] The landing of the route's next jump from `s` (metres along it) when it takes off within `within` metres and
+    /// only a sprint gets up it: a sprint ledge, a sprint gap with no walking press (the motor refuses either while the sprint is
+    /// blocked, `Motor::jump_ahead`), or any other jump up more than the client's standing jump ([`mapdata::grid::STANDING_JUMP_M`]:
+    /// the motor's walk-in sprints at it, `Motor::pass`, and a walk-in at the walk's cap does not get up).
+    pub fn sprint_link_within(&self, s: f32, within: f32) -> Option<Vec3> {
+        let (k, before) = self.next_jump(s)?;
+        let sprint = match self.points[k].jump {
+            Some(Leap::SprintLedge) => true,
+            Some(Leap::SprintGap(press)) => press.walk.is_none(),
+            Some(_) => self.points[k].at.y - self.points[k - 1].at.y > mapdata::grid::STANDING_JUMP_M,
+            None => false,
+        };
+        (before <= within && sprint).then_some(self.points[k].at)
     }
 
     /// The landings of the drops the route makes from `s` to `within` metres on (a

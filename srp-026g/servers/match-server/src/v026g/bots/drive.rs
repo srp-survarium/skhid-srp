@@ -176,6 +176,51 @@ fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Optio
     }
 }
 
+/// [sprint link] A play's walk, sneak or crouch is its choice of gait, not the client's: with the route's next jump one only a
+/// sprint gets up within the sprint's line-up and the goal on its landing (`sprint_ahead`: `path::Route::sprint_link_within`,
+/// [`goal_is_on_landing`]), it gives way to a run, so that the run-up and the jump are the sprint's. Kept, [`tick_sprint_block`]
+/// read it as a blocked sprint and the motor refused the link at its take-off every tick (`Walked::JumpRefused`); with the goal
+/// on the landing the drive held "no way" and planned the same route again (the lattice bench's level_03 TDM seed 7: a Cut bot
+/// sneaking the last metres to its spot on a ledge, 129 refusals in a row, 52 s stood). Elsewhere on a route a refused link's
+/// landing is shut and the route planned round it, so the play's pace stands there. Only the play's own pace gives way (the
+/// caller asks it with no reflex legs, no trap reaction, no aim, fire or use): the client's own blocks (aiming, firing, a reload,
+/// a stagger, the bar, a battery) and the tight walk by an own trap are not the play's and stay.
+fn sprint_link_pace(intent: Intent, sprint_ahead: bool) -> Intent {
+    if sprint_ahead && slow_pace(&intent) {
+        Intent { pace: Pace::Run, crouch: false, ..intent }
+    } else {
+        intent
+    }
+}
+
+/// [sprint link] A play's slow pace: a walk, a sneak or a crouch ([`sprint_link_pace`]).
+fn slow_pace(intent: &Intent) -> bool {
+    matches!(intent.pace, Pace::Walk | Pace::Sneak) || intent.crouch
+}
+
+/// [sprint link] The bench's counts of the route-walking ticks at a play's slow pace ([`slow_pace`]) and of those it gave way to
+/// a sprint link ([`sprint_link_pace`]), all plays and Cut's (test builds; logging only).
+#[cfg(test)]
+pub(crate) mod sprint_link_counts {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    /// Slow ticks, of them given way; the same for Cut.
+    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    pub fn count(intent: &super::Intent, ahead: bool, play: Option<super::plays::PlayKind>) {
+        if !super::slow_pace(intent) {
+            return;
+        }
+        let cut = play == Some(super::plays::PlayKind::Cut);
+        COUNTS[0].fetch_add(1, Relaxed);
+        COUNTS[1].fetch_add(u64::from(ahead), Relaxed);
+        COUNTS[2].fetch_add(u64::from(cut), Relaxed);
+        COUNTS[3].fetch_add(u64::from(cut && ahead), Relaxed);
+    }
+    /// Slow ticks, given way; Cut's slow ticks, given way.
+    pub fn counts() -> [u64; 4] {
+        std::array::from_fn(|k| COUNTS[k].load(Relaxed))
+    }
+}
+
 /// Sprint-stripping conditions decided on this tick before the motor runs and applied to
 /// `decision.keys` after it: feeding them into [`motor::Pose::sprint_block`] prevents the
 /// motor from emitting a sprint jump (`key::JUMP | key::SPRINT`) whose `SPRINT` is stripped
@@ -1782,6 +1827,8 @@ fn drive_tick_inner(
     // [trap_react] A noticed trap, shot: the view at its centre, the aim
     // held and the fire key pressed a tick per shot, the legs still.
     let react = if reacts { trap_react::drive(bot, me, view, time, calm, &tuning.traps.react) } else { None };
+    // [sprint link] The legs are the trap reaction's, not the play's (`sprint_link_pace`).
+    let trap_reacting = react.is_some();
     // The legs: the reflex's when it takes them (a push, breaking sight,
     // a re-peek, the weapon's range, in after a grenade), else the play's.
     let mut intent = intent;
@@ -1820,6 +1867,8 @@ fn drive_tick_inner(
     let play = bot.assignment.as_ref().map(|a| a.kind);
     let legs = over.legs.filter(|legs| !using && !held && !Gates::stand_yields(legs, &intent, play));
     let keeps_route = Gates::keeps_route(legs) || trap_legs == traps::TrapLegs::Halt;
+    // [sprint link] The legs are the reflex's, not the play's (`sprint_link_pace`).
+    let reflex_legs = legs.is_some();
     if let Some(legs) = legs {
         intent.go = Go::To {
             at: legs.at,
@@ -3176,6 +3225,24 @@ fn drive_tick_inner(
                 } else {
                     why::NONE
                 };
+            }
+            // [sprint link] The route's next jump one only a sprint gets up, within the sprint's line-up, with the goal on its landing:
+            // the play's slow pace or crouch gives way to it (`sprint_link_pace`).
+            // The play's own pace only: not the reflex's legs nor the trap reaction's, nor while it aims, fires or uses. Read
+            // only and uncounted: the motor advances the route's segment itself, after its own settings (`Route::progress`).
+            if slow_pace(&intent)
+                && !reflex_legs
+                && !trap_reacting
+                && !over.fire
+                && !using
+                && over.keys & key::AIM == 0
+                && let Some((route, goal)) = bot.route.as_ref()
+            {
+                let (s, _) = route.progress_peek(me.feet);
+                let ahead = route.sprint_link_within(s, motor::SPRINT_LINE_UP_FROM_M).is_some_and(|landing| goal_is_on_landing(landing, *goal));
+                #[cfg(test)]
+                sprint_link_counts::count(&intent, ahead, bot.assignment.as_ref().map(|a| a.kind));
+                intent = sprint_link_pace(intent, ahead);
             }
             // The legs are final: a fight or a rush for the sprint lift (`Feel::fight_lift`),
             // and this tick's sprint-stripping keys/stance synced into `pose.sprint_block` before the motor runs.
@@ -7886,6 +7953,43 @@ mod tests {
         assert!(goal_is_on_landing(landing, Vec3::new(10.2, 2.1, 10.0)));
         assert!(!goal_is_on_landing(landing, Vec3::new(15.0, 2.0, 10.0)));
         assert!(!goal_is_on_landing(landing, Vec3::new(10.0, 5.0, 10.0)));
+    }
+
+    /// [sprint link] The bug: a play sneaking (or walking, or crouched) toward a goal whose last leg is a sprint ledge had its own
+    /// pace read as a blocked sprint, and the motor refused the link at its take-off on every tick (the lattice bench's level_03
+    /// TDM seed 7, a Cut bot 52 s at its spot's foot). Within the sprint's line-up of such a link the play's slow pace and
+    /// crouch give way to a run, and nothing blocks the sprint; out of it, or for a link a walk gets up, the play's pace stands.
+    #[test]
+    fn a_plays_slow_pace_gives_way_to_a_sprint_link_ahead() {
+        use super::path::{Leap, Route, Waypoint};
+        let route = |leap: Leap| {
+            let p = |x: f32, y: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump, low: false };
+            Route::new(vec![p(0.0, 0.0, None), p(6.0, 0.0, None), p(7.0, 1.6, Some(leap))])
+        };
+        let ledge = route(Leap::SprintLedge);
+        // A plain ledge 1.6 m up is over the standing jump too: only a sprint gets up it.
+        assert!(route(Leap::Ledge).sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M).is_some());
+        let walked = {
+            let p = |x: f32, y: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump, low: false };
+            Route::new(vec![p(0.0, 0.0, None), p(6.0, 0.0, None), p(7.0, 0.9, Some(Leap::Ledge))])
+        };
+        let sneak = Intent { pace: Pace::Sneak, ..Intent::stay() };
+        let walk = Intent { pace: Pace::Walk, crouch: true, ..Intent::stay() };
+        // The take-off is 6 m along: out of the line-up from the start, in it 2 m on.
+        assert_eq!(ledge.sprint_link_within(0.0, motor::SPRINT_LINE_UP_FROM_M), None);
+        assert_eq!(ledge.sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M), Some(Vec3::new(7.0, 1.6, 0.0)), "its landing");
+        assert_eq!(walked.sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M), None);
+        for intent in [sneak, walk] {
+            assert_eq!(tick_sprint_block(false, false, 0, &intent, false), Some(motor::SprintBlock::Busy), "the bug: the play's pace blocks");
+            let paced = sprint_link_pace(intent, ledge.sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M).is_some());
+            assert!(paced.pace == Pace::Run && !paced.crouch);
+            assert_eq!(tick_sprint_block(false, false, 0, &paced, false), None);
+            // The client's blocks and the tight walk stay.
+            assert_eq!(tick_sprint_block(false, false, key::AIM, &paced, false), Some(motor::SprintBlock::Aiming));
+            assert_eq!(tick_sprint_block(false, false, 0, &paced, true), Some(motor::SprintBlock::Busy));
+            // No sprint link ahead: the play's pace stands.
+            assert_eq!(sprint_link_pace(intent, walked.sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M).is_some()), intent);
+        }
     }
 
     #[test]

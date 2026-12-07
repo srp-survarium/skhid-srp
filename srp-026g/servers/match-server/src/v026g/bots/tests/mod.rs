@@ -108,6 +108,7 @@ mod rest_spots;
 mod roof_spot;
 mod settings;
 mod sight;
+mod sneak_to_sprint_link;
 mod soak;
 mod soaks;
 mod sorted;

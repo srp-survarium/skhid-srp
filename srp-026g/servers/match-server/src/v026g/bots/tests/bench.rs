@@ -2465,6 +2465,11 @@ pub(crate) fn real_bot_cost() {
                 "  goal check: the drive's searches the regions refused: pieces {} entry {} corridor {}; goals the plays' check refused: pieces {} entry {} corridor {}, kept for a crossing {}; plays left at a new goal {}",
                 refusals[0], refusals[1], refusals[2], checks[0], checks[1], checks[2], checks[3], checks[4]
             );
+            let slow = crate::v026g::bots::drive::sprint_link_counts::counts();
+            eprintln!(
+                "  sprint link: route-walking ticks at a play's slow pace (walk, sneak, crouch) {}, given way to a sprint link ahead {}; of them Cut's {}, given way {}",
+                slow[0], slow[1], slow[2], slow[3]
+            );
             let rows: Vec<String> = by_play
                 .iter()
                 .map(|(k, r)| format!("{k} {} {} {} {} {}", r[0], r[1], r[2], r[3], r[4]))
