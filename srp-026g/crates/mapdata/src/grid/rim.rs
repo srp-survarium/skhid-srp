@@ -351,7 +351,7 @@ impl WalkGrid {
     /// (Vector Laboratory's (-23.72, 23.18, -22.0): a jump meant for the floor at 23.49 stops on the one at 23.18 beside it), any
     /// floor up from the take-off (Vector Laboratory's (-45.35, 25.61, 4.93), 0.88 m over the take-off at 24.73: no fixed height).
     /// [rule A] Up from `base`: the take-off's height, or the edge's for a jump from back down a slope ([`Self::rim_base`]).
-    fn rim_lands_on(&self, steps: &[FlightStep], base: f32, linked: &[NodeId]) -> Option<NodeId> {
+    pub(super) fn rim_lands_on(&self, steps: &[FlightStep], base: f32, linked: &[NodeId]) -> Option<NodeId> {
         let up = base + self.body.step;
         let onto = |feet: Vec3| self.floor_under(feet).filter(|&g| self.height[g as usize] > up && !linked.contains(&g));
         if !steps.iter().any(|f| f.in_jump) {
@@ -1520,7 +1520,7 @@ impl WalkGrid {
         for (a, d) in replaced {
             wide.links[a][d] = NONE;
         }
-        self.reanchor_crouched(wide, world, s, first, &leads, kits, &mut stats);
+        self.reanchor_crouched(wide, world, s, first, &leads, &mut stats, memo);
         // Two candidates of one take-off may land on the same floor: one link (the first, by the way's order).
         wide.off.sort_by_key(|l| (l.from, l.to));
         wide.off.dedup_by_key(|l| (l.from, l.to));
@@ -1544,8 +1544,8 @@ impl WalkGrid {
         s: &Settings,
         first: usize,
         leads: &[f32],
-        kits: Kits,
         stats: &mut RimStats,
+        memo: &mut Memo,
     ) {
         let back = leads.last().copied().unwrap_or(gap::GAP_PRESS_MAX_M);
         let crouched: Vec<usize> = (first..wide.off.len()).filter(|&i| !self.can_stand(wide.off[i].from)).collect();
@@ -1557,17 +1557,32 @@ impl WalkGrid {
                 self.standing_behind(l.from, l.to, back).map(|a| (i, a, l.to))
             })
             .collect();
-        let linked = |a: NodeId| {
-            let mut linked: Vec<NodeId> = wide.links[a as usize].iter().copied().filter(|&n| n != NONE).collect();
-            linked.extend(wide.off.iter().filter(|o| o.from == a).map(|o| o.to));
-            linked
-        };
-        let flown = super::controlled::parallel(&jobs, |&(_, a, b)| {
-            let (p, q) = (self.position(a), self.position(b));
-            let len = p.distance_xz(q).max(1e-4);
-            let linked = linked(a);
-            self.best_press(world, s, a, b, ((q.x - p.x) / len, (q.z - p.z) / len), leads, |st| self.rim_lands_on(st, self.height[a as usize], &linked), kits, self.fall_ground())
-        });
+        // [memo floor] [`Self::best_press`] at the gap leads ([`gap_leads`], as `leads`) from each standing floor, through the memo's
+        // press sites: the flights land as [`Self::rim_lands_on`] above the floor's height, on no floor it is linked to (its sides
+        // and its off-mesh links, the pass's own links included), which the request carries.
+        debug_assert_eq!(leads, &gap_leads()[..], "the press sites fly the gap leads");
+        let ground = self.fall_ground();
+        let reqs: Vec<super::narrow::PressReq> = jobs
+            .iter()
+            .map(|&(_, a, b)| {
+                let (p, q) = (self.position(a), self.position(b));
+                let len = p.distance_xz(q).max(1e-4);
+                let mut linked: Vec<NodeId> = wide.links[a as usize].iter().copied().filter(|&n| n != NONE).collect();
+                linked.extend(wide.off.iter().filter(|o| o.from == a).map(|o| o.to));
+                linked.sort_unstable();
+                linked.dedup();
+                super::narrow::PressReq {
+                    a,
+                    b,
+                    way: ((q.x - p.x) / len, (q.z - p.z) / len),
+                    presses: super::narrow::PressSet::GapLeads,
+                    aim: Aim::STRAIGHT,
+                    ground,
+                    lands: super::narrow::PressLands::RimLanding { linked: linked.into() },
+                }
+            })
+            .collect();
+        let flown = self.best_presses_memo(world, s, &reqs, memo);
         let mut moved = 0;
         // [retarget] Only a press onto the link's own landing: this flight's line is the one from the standing floor to it, which
         // is the moved link's own line (no grid way), so a press resting on another floor of the top would be pressed on a line
@@ -2443,7 +2458,7 @@ impl MemoCodec for RimAimedOut {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Body, OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{Body, BuildStats, OffMeshLinks, STANDING_JUMP_M};
     use crate::{Triangle, WalkerBehaviour};
 
     /// [press rest] The choice with the rules judged: the usable press in the middle of a run of three landing leads is taken
@@ -2646,6 +2661,107 @@ mod tests {
         assert!(left <= rim.reanchor_kept, "{left} pressed links from a crouch-only floor, {} kept", rim.reanchor_kept);
         let up = grid.locate(Vec3::new(9.0, top, 3.0), 0.3).is_some_and(|n| grid.reached(n));
         assert!(up, "the top is reached");
+    }
+
+    /// [memo floor] The lip of [`a_rim_jump_from_under_a_lip_is_pressed_from_the_standing_floor_behind`]'s test.
+    fn lip_tris() -> Vec<Triangle> {
+        let (top, lip) = (1.30, 4.5);
+        let mut tris = Vec::new();
+        quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
+        quad(&mut tris, Vec3::new(lip, top, 0.0), Vec3::new(lip, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
+        quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top - 0.1, 0.0), Vec3::new(5.0, top - 0.1, 6.0), Vec3::new(5.0, 0.0, 6.0));
+        quad(&mut tris, Vec3::new(lip, top - 0.1, 0.0), Vec3::new(5.0, top - 0.1, 0.0), Vec3::new(5.0, top - 0.1, 6.0), Vec3::new(lip, top - 0.1, 6.0));
+        tris
+    }
+
+    /// [memo floor] A re-anchored take-off's flights through the press sites (a request landing as [`WalkGrid::rim_lands_on`]) are
+    /// [`WalkGrid::best_press`]'s at the gap leads, memo off, written and used, with no floor linked and with the top linked; the
+    /// linked request takes none of the unlinked one's stored results (the linked floors are in the press sites' keys).
+    #[test]
+    fn a_reanchored_takeoff_through_the_press_sites_is_best_press() {
+        use crate::grid::memo::{Memo, Mode};
+        let b = body(true);
+        let tris = lip_tris();
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps);
+        // The pass runs before the build packs the grid: its tables empty, as a memo site sees them.
+        let grid = grid.memo_unpacked();
+        let (caster, s) = b.controller();
+        let world = Collision::build(&tris).with_caster(caster);
+        let under = grid.locate(Vec3::new(4.85, 0.0, 3.0), 0.3).expect("a floor under the lip");
+        let top = grid.locate(Vec3::new(5.4, 1.30, 3.0), 0.3).expect("a floor on the top");
+        let leads = gap_leads();
+        let a = grid.standing_behind(under, top, leads.last().copied().unwrap_or(gap::GAP_PRESS_MAX_M)).expect("a standing floor behind");
+        let (p, q) = (grid.position(a), grid.position(top));
+        let len = p.distance_xz(q).max(1e-4);
+        let way = ((q.x - p.x) / len, (q.z - p.z) / len);
+        let kits = Kits { body: jump::WALK_CAP_MS, fastest: grid.body.fastest_walk_cap };
+        let dir = std::env::temp_dir().join(format!("srp-memo-reanchor-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for linked in [vec![], vec![top]] {
+            let own = grid.best_press(&world, &s, a, top, way, &leads, |st| grid.rim_lands_on(st, grid.height[a as usize], &linked), kits, grid.fall_ground());
+            assert!(own.flights > 0, "flown");
+            let req = super::super::narrow::PressReq {
+                a,
+                b: top,
+                way,
+                presses: super::super::narrow::PressSet::GapLeads,
+                aim: Aim::STRAIGHT,
+                ground: grid.fall_ground(),
+                lands: super::super::narrow::PressLands::RimLanding { linked: linked.clone().into() },
+            };
+            if !linked.is_empty() {
+                // The store holds only the unlinked request's results: the linked floors are in the key, so none is taken.
+                let mut memo = Memo::new(Mode::Use, dir.clone(), 31);
+                let got = grid.best_presses_memo(&world, &s, std::slice::from_ref(&req), &mut memo);
+                assert_eq!(format!("{:?}", got[0]), format!("{own:?}"), "linked {linked:?}, use over the unlinked store");
+                assert!(memo.stats.iter().any(|st| st.items > 0), "{:?}", memo.stats);
+                assert!(memo.stats.iter().all(|st| st.hits == 0 && st.misses == st.items), "linked in the key: {:?}", memo.stats);
+            }
+            for (mode, what) in [(Mode::Off, "off"), (Mode::WriteOnly, "write-only"), (Mode::Use, "use")] {
+                let mut memo = if mode == Mode::Off { Memo::off() } else { Memo::new(mode, dir.clone(), 31) };
+                let got = grid.best_presses_memo(&world, &s, std::slice::from_ref(&req), &mut memo);
+                assert_eq!(format!("{:?}", got[0]), format!("{own:?}"), "linked {linked:?}, {what}");
+                if mode == Mode::Use {
+                    assert!(memo.stats.iter().all(|st| st.hits == st.items && st.errors == 0), "linked {linked:?}: {:?}", memo.stats);
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// [memo floor] The lip's build through the memo is the full build (the re-anchoring's flights in the press sites), written,
+    /// used and verified.
+    #[test]
+    fn a_lip_build_through_the_memo_is_the_full_build() {
+        use crate::grid::memo::{Memo, Mode, SiteStats};
+        let b = body(true);
+        let tris = lip_tris();
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let dir = std::env::temp_dir().join(format!("srp-memo-lip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo);
+        let (full, full_stats) = build(&mut Memo::off());
+        assert!(full_stats.rim.reanchored > 0, "{:?}", full_stats.rim);
+        let check = |memo: &Memo, (grid, stats): (WalkGrid, BuildStats), what: &str, ok: &dyn Fn(&SiteStats) -> bool| {
+            assert_eq!(grid.digest_full(), full.digest_full(), "{what}");
+            assert_eq!(grid.off_links(), full.off_links(), "{what}: the off links in memory, every field");
+            assert_eq!(stats.rim.reanchored, full_stats.rim.reanchored, "{what}");
+            assert!(memo.stats.iter().any(|s| s.site == "press.scan" && s.items > 0), "{what}: {:?}", memo.stats);
+            for s in &memo.stats {
+                assert!(ok(s), "{what}: {s:?}");
+            }
+        };
+        let mut written = Memo::new(Mode::WriteOnly, dir.clone(), 37);
+        let g = build(&mut written);
+        check(&written, g, "write-only", &|s| s.hits == 0 && s.written == s.items);
+        let mut used = Memo::new(Mode::Use, dir.clone(), 37);
+        let g = build(&mut used);
+        check(&used, g, "use", &|s| s.misses == s.escaped && s.hits + s.misses == s.items && s.errors == 0);
+        let mut verified = Memo::new(Mode::Verify { per_million: 1_000_000 }, dir.clone(), 37);
+        let g = build(&mut verified);
+        check(&verified, g, "verify=1", &|s| s.verified == s.hits && s.errors == 0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// [A385 §4] The share's classes and price: every neighbour lands, no extra try; 7 of 14, one; none, 14 (the largest, kept);

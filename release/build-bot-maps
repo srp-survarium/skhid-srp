@@ -79,6 +79,16 @@
 #     results taken, and 2 % of them run again and compared: one that
 #     differs fails the map, "memo: VERIFY FAILED at site ...": rebuild with
 #     SRP_GRID_MEMO=off and report it, a key misses an input).
+#   - use or verify=0.02 is the owner's choice per release (the default
+#     stays verify=0.02; SRP_GRID_MEMO=use skips the sample): the 2 % sample
+#     is about 85 s of a map's memo build (level_08/day_4, 4 cores; 16 maps
+#     roughly 20-25 min, an estimate). It is the only check at build time
+#     that a stored result's key holds every input of its job, and it is a
+#     fixed subset (key % 1e6), the same jobs every build. The identity runs
+#     prove only what changed between their fill and their build (the
+#     fastest cap); the rest rests on the windows in the keys and the
+#     escaped jobs, checked by tests on small worlds. The skhid-release
+#     skill ("Rebuilding the bots' maps") has the numbers.
 #   - The first build on a machine is a full build: the memo is local. It
 #     can be copied from another machine, a folder per world (the bench's
 #     <grid cache>/memo/ is laid out the same; about 14 GB for 16 maps).

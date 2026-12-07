@@ -282,8 +282,11 @@ impl super::memo::Placed for WalkLinkItem {
 }
 
 /// [body physics S6c] The cells about the take-off's cell a walk check's window holds: the link's floors are its own and its
-/// neighbours' ([`DIRS`] is one cell over), checked as the items are made.
-const WALK_LINK_WINDOW_CELLS: i64 = 1;
+/// neighbours' ([`DIRS`] is one cell over), checked as the items are made. [memo floor] One cell more than they need: a walk's
+/// sweeps reach a few centimetres past its floors' cells and the 1 m margin ([`super::memo::WORLD_MARGIN_M`]), and a job that queries
+/// out of its window is not stored but run by every build (escaped). On level_08/day_4, 89.5 % of walk.link's 43,424 escaped jobs
+/// queried within 0.25 m (a cell) of the one-cell window's box.
+const WALK_LINK_WINDOW_CELLS: i64 = 2;
 
 crate::memo_ctx! {
     /// [body physics S6c] The walk check site's context: the window (hashed), and the grid, the world, the tick's settings and the
@@ -311,6 +314,78 @@ fn walk_link_key(_: &WalkLinkCtx<'_>, ids: &StableIds, item: &WalkLinkItem) -> u
 /// [body physics S6c] The walk check site's job: [`WalkGrid::walk_link_floors`] of the item's floors.
 fn walk_link_job(ctx: &WalkLinkCtx<'_>, item: &WalkLinkItem) -> LinkWalk {
     ctx.grid.walk_link_floors(ctx.world, ctx.s, ctx.start, item.a as usize, item.b as usize, item.before.map(|q| q as usize))
+}
+
+/// [memo floor] A bridge's walk as the memo stores it ([`bridge_walk_job`]).
+impl MemoCodec for BridgeWalk {
+    const TAG: u32 = 0x4252_4401;
+    fn encode(&self, out: &mut Codec<'_>) {
+        out.put_u8(match self {
+            BridgeWalk::Not => 0,
+            BridgeWalk::InLeg => 1,
+            BridgeWalk::InSpare => 2,
+        });
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        match input.u8()? {
+            0 => Some(BridgeWalk::Not),
+            1 => Some(BridgeWalk::InLeg),
+            2 => Some(BridgeWalk::InSpare),
+            _ => None,
+        }
+    }
+}
+
+/// [memo floor] One job of the bridge walk site `walk.bridge` ([`bridge_walk_job`]): a bridge's ends (its floors' feet, as
+/// [`bridge_lines`] walks them) and the window of the cells about both ([`BRIDGE_WINDOW_CELLS`], [`Windows::around_all`]). The job
+/// reads no floor: the world, the tick's settings and the start are the memo's global inputs, and the world in the window is in
+/// its key.
+#[derive(Clone, Debug)]
+pub(super) struct BridgeItem {
+    from: Vec3,
+    to: Vec3,
+    window: super::memo::Window,
+}
+
+/// [memo floor] A job's box: its window's.
+impl super::memo::Placed for BridgeItem {
+    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
+        self.window.bound
+    }
+}
+
+/// [memo floor] The cells about each end of a bridge its window holds: the lines run [`STARTS`]' 0.1 m to each side of the
+/// floors' line and arrive up to 0.9 m past `to` ([`bridge_lines`]), inside a cell and [`super::memo::WORLD_MARGIN_M`]; a walk that
+/// queries past it is escaped (run by every build).
+const BRIDGE_WINDOW_CELLS: i64 = 1;
+
+crate::memo_ctx! {
+    /// [memo floor] The bridge walk site's context: the window (hashed), and the world, the tick's settings and the start (the
+    /// body's, [`Body::walk_start`]), read through the items' windows and the memo's global inputs.
+    pub(super) struct BridgeWalkCtx<'a> {
+        window_cells: i64,
+    } through {
+        world: &'a Collision,
+        s: &'a Settings,
+        start: WalkStart,
+    }
+}
+
+/// [memo floor] The bridge walk site's key of a job: its ends and its window.
+fn bridge_walk_key(_: &BridgeWalkCtx<'_>, _: &StableIds, item: &BridgeItem) -> u128 {
+    let mut d = Digest128::default();
+    for v in [item.from, item.to] {
+        d.u32(v.x.to_bits());
+        d.u32(v.y.to_bits());
+        d.u32(v.z.to_bits());
+    }
+    d.u128(item.window.digest);
+    d.finish()
+}
+
+/// [memo floor] The bridge walk site's job: [`bridge_lines`] of the item's ends.
+fn bridge_walk_job(ctx: &BridgeWalkCtx<'_>, item: &BridgeItem) -> BridgeWalk {
+    bridge_lines(ctx.world, ctx.s, ctx.start, item.from, item.to)
 }
 
 /// [2c] A face no body walks on within this of a floor's capsule makes its links walked ([`Body::walk_every_link`]), m: the
@@ -1115,10 +1190,8 @@ impl WalkGrid {
             .map(|(i, _)| i)
             .collect();
         stats.bridges_tried = bridges.len();
-        let walked = parallel(&bridges, |&i| {
-            let l: &OffLink = &wide.off[i];
-            bridge_lines(world, s, start, self.position(l.from), self.position(l.to))
-        });
+        let ends: Vec<(u32, u32)> = bridges.iter().map(|&i| (wide.off[i].from, wide.off[i].to)).collect();
+        let walked = self.bridge_walks_memo(world, s, start, &ends, memo);
         let old: Vec<(usize, BridgeWalk)> = bridges.iter().zip(walked).filter(|&(_, w)| w.walked()).map(|(&i, w)| (i, w)).collect();
         // Bridges with no link yet: two cells on, a floor within a step, the cell between with no floor near that height (a
         // crack no face covers, a cell holding only a riser), walked by the controller: a walked off-mesh link.
@@ -1126,7 +1199,7 @@ impl WalkGrid {
         let floors: Vec<usize> = (0..self.height.len()).collect();
         let (new, over_drop) = self.bridge_candidates(wide, &floors);
         stats.bridges_tried += new.len();
-        let walked = parallel(&new, |&(a, b)| bridge_lines(world, s, start, self.position(a), self.position(b)));
+        let walked = self.bridge_walks_memo(world, s, start, &new, memo);
         let new: Vec<((u32, u32), BridgeWalk)> = new.iter().zip(walked).filter(|&(_, w)| w.walked()).map(|(&p, w)| (p, w)).collect();
         // Only the bridges in a run at least [`BRIDGE_MIN_RUN`] wide are walked: a narrower one is crossed only by a body
         // inside its columns, which a bot steering at a point ahead of it does not keep to.
@@ -1335,6 +1408,22 @@ impl WalkGrid {
         wide.marked.extend(marked);
         wide.marked.sort_unstable();
         wide.marked.dedup();
+    }
+
+    /// [memo floor] [`bridge_lines`] of each bridge of `ends` (its floors) through the memo's site `walk.bridge`
+    /// ([`bridge_walk_job`]), each result at its bridge's place.
+    fn bridge_walks_memo(&self, world: &Collision, s: &Settings, start: WalkStart, ends: &[(u32, u32)], memo: &mut Memo) -> Vec<BridgeWalk> {
+        let on = memo.mode() != Mode::Off;
+        let windows = on.then(|| Windows::of_floors(self));
+        // [memo windows in parallel] The bridges' windows, made on the machine's threads (`memo::windows_each`).
+        let wins = super::memo::windows_each(windows.as_ref(), ends, |w, &(a, b)| {
+            w.around_all(world, [self.cell_of[a as usize] as usize, self.cell_of[b as usize] as usize], BRIDGE_WINDOW_CELLS)
+        });
+        let items: Vec<BridgeItem> =
+            ends.iter().zip(wins).map(|(&(a, b), window)| BridgeItem { from: self.position(a), to: self.position(b), window }).collect();
+        let ctx = BridgeWalkCtx { window_cells: BRIDGE_WINDOW_CELLS, world, s, start };
+        let site = Site { id: "walk.bridge", source: crate::source::site("walk.bridge") };
+        memo.run(site, self, &ctx, &items, bridge_walk_key, bridge_walk_job)
     }
 
     /// [body physics S6c] The walk checks of `checks` (a floor and a direction each, [`Self::walk_link`]) through the memo's site
@@ -1747,6 +1836,48 @@ mod tests {
         let (added, far) = bridges(1.0);
         assert!(added > 0 && far, "1.0 m: {added} bridges");
         assert_eq!(bridges(2.5).0, 0, "2.5 m is past the walked gap");
+    }
+
+    /// [memo floor] The 1.0 m level gap's build through the memo is the full build: its bridges walked in the site `walk.bridge`,
+    /// written, used (every job taken but the escaped ones) and verified.
+    #[test]
+    fn a_bridged_gap_built_through_the_memo_is_the_full_build() {
+        use crate::grid::memo::{Memo, Mode, SiteStats};
+        let gap = 1.0;
+        let mut tris = Vec::new();
+        floor(&mut tris, 0.0, 0.0, 5.0, 6.0, 0.0);
+        floor(&mut tris, 5.0 + gap, 0.0, 12.0, 6.0, 0.0);
+        floor(&mut tris, 5.0, 0.0, 5.0 + gap, 6.0, -3.0);
+        quad(&mut tris, Vec3::new(5.0, -3.0, 0.0), Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, -3.0, 6.0));
+        let x1 = 5.0 + gap;
+        quad(&mut tris, Vec3::new(x1, -3.0, 0.0), Vec3::new(x1, -3.0, 6.0), Vec3::new(x1, 0.0, 6.0), Vec3::new(x1, 0.0, 0.0));
+        let body = Body { client_controller: true, walk_start_clear: true, crack_bridges: true, exe_collision: true, start_witness: true, ..Body::client() };
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let dir = std::env::temp_dir().join(format!("srp-memo-bridges-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps, memo);
+        let (full, full_stats) = build(&mut Memo::off());
+        assert!(full_stats.controlled.bridges_added > 0, "{:?}", full_stats.controlled);
+        let check = |memo: &Memo, (grid, stats): (WalkGrid, BuildStats), what: &str, ok: &dyn Fn(&SiteStats) -> bool| {
+            assert_eq!(grid.digest_full(), full.digest_full(), "{what}");
+            assert_eq!(grid.off_links(), full.off_links(), "{what}: the off links in memory, every field");
+            assert_eq!(stats.controlled.bridges_added, full_stats.controlled.bridges_added, "{what}");
+            let bridge = memo.stats.iter().filter(|s| s.site == "walk.bridge").map(|s| s.items).sum::<usize>();
+            assert!(bridge > 0, "{what}: the bridges went through walk.bridge: {:?}", memo.stats);
+            for s in &memo.stats {
+                assert!(ok(s), "{what}: {s:?}");
+            }
+        };
+        let mut written = Memo::new(Mode::WriteOnly, dir.clone(), 41);
+        let g = build(&mut written);
+        check(&written, g, "write-only", &|s| s.hits == 0 && s.written == s.items);
+        let mut used = Memo::new(Mode::Use, dir.clone(), 41);
+        let g = build(&mut used);
+        check(&used, g, "use", &|s| s.misses == s.escaped && s.hits + s.misses == s.items && s.errors == 0);
+        let mut verified = Memo::new(Mode::Verify { per_million: 1_000_000 }, dir.clone(), 41);
+        let g = build(&mut verified);
+        check(&verified, g, "verify=1", &|s| s.verified == s.hits && s.errors == 0);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// [A329] A floor beside a 0.785 m ledge (the level_04 day_4 case): its centre 0.12 m from the ledge's face, the walk up
