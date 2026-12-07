@@ -4604,6 +4604,51 @@ st_srp_second_sight	Második irányzék
 st_srp_second_sight_description	Második irányzékot szerel a fegyver oldalára.
 st_srp_second_sight_hint	Irányzék a fegyver oldalán lévő eltolt sínen. Célzás közben nyomd meg az „Irányzékváltás” ({SCOPE_NEXT}) gombot, hogy átválts rá.
 st_srp_second_sight_name	Második irányzék
+st_srp_set_animal_skin	Állatbőr
+st_srp_set_army	Hadsereg
+st_srp_set_bandit	Bandita
+st_srp_set_biker	Motoros
+st_srp_set_bomber	Bomber
+st_srp_set_chemical	Vegyvédelem
+st_srp_set_combat	Harci
+st_srp_set_corsair	Korzár
+st_srp_set_duty	Szolgálat
+st_srp_set_explorer	Felfedező
+st_srp_set_firefighter	Tűzoltó
+st_srp_set_freedom	Szabadság
+st_srp_set_heavy_armour	Nehézpáncél
+st_srp_set_hunter	Vadász
+st_srp_set_keeper	Őrző
+st_srp_set_leshy	Ljesij
+st_srp_set_light_vest	Könnyű golyóálló mellény
+st_srp_set_loner	Magányos farkas
+st_srp_set_marodeur	Marodeur
+st_srp_set_mercenary	Zsoldos
+st_srp_set_molot_um2	Molot UM-2
+st_srp_set_nomad	Nomád
+st_srp_set_novice	Újonc
+st_srp_set_omicron	Omikron
+st_srp_set_ozk_18kb	OZK-18KB
+st_srp_set_ozk_uv	OZK-UV
+st_srp_set_paratrooper	Ejtőernyős
+st_srp_set_pathfinder	Nyomkereső
+st_srp_set_pilgrim	Zarándok
+st_srp_set_private	Közlegény
+st_srp_set_quilted	Steppelt kabát
+st_srp_set_reinforced	Megerősített
+st_srp_set_saboteur	Szabotőr
+st_srp_set_scout	Felderítő
+st_srp_set_shturm	Sturm
+st_srp_set_sniper	Mesterlövész
+st_srp_set_snow_20	Hó-20
+st_srp_set_stalker	Sztalker
+st_srp_set_survivor	Túlélő
+st_srp_set_thug	Verőlegény
+st_srp_set_veles	Veles
+st_srp_set_viper	Vipera
+st_srp_set_warrior	Harcos
+st_srp_set_watchman	Őrszem
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Meglévők elrejtése
 st_srp_shop_not_owned_hint	Csak a még nem birtokolt tárgyak mutatása
 st_srp_side_left	Bal

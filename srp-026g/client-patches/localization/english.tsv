@@ -4604,6 +4604,51 @@ st_srp_second_sight	Second sight
 st_srp_second_sight_description	Puts a second optic on the gun's side.
 st_srp_second_sight_hint	An optic on the offset rail at the gun's side. Press "Switch sight" ({SCOPE_NEXT}) while aiming to switch to it.
 st_srp_second_sight_name	Second sight
+st_srp_set_animal_skin	Animal skin
+st_srp_set_army	Army
+st_srp_set_bandit	Bandit
+st_srp_set_biker	Biker
+st_srp_set_bomber	Bomber
+st_srp_set_chemical	Chemical protection
+st_srp_set_combat	Combat
+st_srp_set_corsair	Corsair
+st_srp_set_duty	Duty
+st_srp_set_explorer	Explorer
+st_srp_set_firefighter	Firefighter
+st_srp_set_freedom	Freedom
+st_srp_set_heavy_armour	Heavy armour
+st_srp_set_hunter	Hunter
+st_srp_set_keeper	Keeper
+st_srp_set_leshy	Leshy
+st_srp_set_light_vest	Light armored vest
+st_srp_set_loner	Loner
+st_srp_set_marodeur	Marodeur
+st_srp_set_mercenary	Mercenary
+st_srp_set_molot_um2	Molot UM-2
+st_srp_set_nomad	Nomad
+st_srp_set_novice	Novice
+st_srp_set_omicron	Omicron
+st_srp_set_ozk_18kb	OZK-18KB
+st_srp_set_ozk_uv	OZK-UV
+st_srp_set_paratrooper	Paratrooper
+st_srp_set_pathfinder	Pathfinder
+st_srp_set_pilgrim	Pilgrim
+st_srp_set_private	Private
+st_srp_set_quilted	Quilted jacket
+st_srp_set_reinforced	Reinforced
+st_srp_set_saboteur	Saboteur
+st_srp_set_scout	Scout
+st_srp_set_shturm	Shturm
+st_srp_set_sniper	Sniper
+st_srp_set_snow_20	Snow-20
+st_srp_set_stalker	Stalker
+st_srp_set_survivor	Survivor
+st_srp_set_thug	Thug
+st_srp_set_veles	Veles
+st_srp_set_viper	Viper
+st_srp_set_warrior	Warrior
+st_srp_set_watchman	Watchman
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Hide owned
 st_srp_shop_not_owned_hint	Show only the items you do not own
 st_srp_side_left	Left

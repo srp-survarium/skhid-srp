@@ -4604,6 +4604,51 @@ st_srp_second_sight	Drugi ciljnik
 st_srp_second_sight_description	Postavlja drugi ciljnik sa strane oružja.
 st_srp_second_sight_hint	Ciljnik na pomaknutoj šini sa strane oružja. Pritisnite „Promijeni ciljnik” ({SCOPE_NEXT}) dok ciljate da prijeđete na njega.
 st_srp_second_sight_name	Drugi ciljnik
+st_srp_set_animal_skin	Životinjska koža
+st_srp_set_army	Vojska
+st_srp_set_bandit	Razbojnik
+st_srp_set_biker	Motociklist
+st_srp_set_bomber	Bomber
+st_srp_set_chemical	Kemijska zaštita
+st_srp_set_combat	Borbeni
+st_srp_set_corsair	Corsair
+st_srp_set_duty	Dužnost
+st_srp_set_explorer	Istraživač
+st_srp_set_firefighter	Vatrogasac
+st_srp_set_freedom	Sloboda
+st_srp_set_heavy_armour	Teški oklop
+st_srp_set_hunter	Lovac
+st_srp_set_keeper	Čuvar
+st_srp_set_leshy	Lešij
+st_srp_set_light_vest	Laki pancirni prsluk
+st_srp_set_loner	Samotnjak
+st_srp_set_marodeur	Marodeur
+st_srp_set_mercenary	Plaćenik
+st_srp_set_molot_um2	Molot UM-2
+st_srp_set_nomad	Nomad
+st_srp_set_novice	Početnik
+st_srp_set_omicron	Omicron
+st_srp_set_ozk_18kb	OZK-18KB
+st_srp_set_ozk_uv	OZK-UV
+st_srp_set_paratrooper	Padobranac
+st_srp_set_pathfinder	Tragač
+st_srp_set_pilgrim	Hodočasnik
+st_srp_set_private	Ročnik
+st_srp_set_quilted	Prošivena jakna
+st_srp_set_reinforced	Ojačani
+st_srp_set_saboteur	Saboter
+st_srp_set_scout	Izviđač
+st_srp_set_shturm	Shturm
+st_srp_set_sniper	Snajperist
+st_srp_set_snow_20	Snow-20
+st_srp_set_stalker	Stalker
+st_srp_set_survivor	Preživjeli
+st_srp_set_thug	Nasilnik
+st_srp_set_veles	Veles
+st_srp_set_viper	Viper
+st_srp_set_warrior	Ratnik
+st_srp_set_watchman	Stražar
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Sakrij posjedovane
 st_srp_shop_not_owned_hint	Prikaži samo predmete koje ne posjedujete
 st_srp_side_left	Lijevo

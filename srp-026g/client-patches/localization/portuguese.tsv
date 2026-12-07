@@ -4604,6 +4604,51 @@ st_srp_second_sight	Segunda mira
 st_srp_second_sight_description	Coloca uma segunda mira na lateral da arma.
 st_srp_second_sight_hint	Uma mira no trilho deslocado na lateral da arma. Pressione "Trocar mira" ({SCOPE_NEXT}) enquanto mira para alternar para ela.
 st_srp_second_sight_name	Segunda mira
+st_srp_set_animal_skin	Pele de Animal
+st_srp_set_army	Exército
+st_srp_set_bandit	Bandido
+st_srp_set_biker	Motoqueiro
+st_srp_set_bomber	Bomber
+st_srp_set_chemical	Proteção química
+st_srp_set_combat	Combate
+st_srp_set_corsair	Corsário
+st_srp_set_duty	Dever
+st_srp_set_explorer	Explorador
+st_srp_set_firefighter	Bombeiro
+st_srp_set_freedom	Liberdade
+st_srp_set_heavy_armour	Blindagem pesada
+st_srp_set_hunter	Caçador
+st_srp_set_keeper	Guardião
+st_srp_set_leshy	Leshy
+st_srp_set_light_vest	Colete Reforçado leve
+st_srp_set_loner	Solitário
+st_srp_set_marodeur	Saqueador
+st_srp_set_mercenary	Mercenário
+st_srp_set_molot_um2	Molot UM-2
+st_srp_set_nomad	Nômade
+st_srp_set_novice	Novato
+st_srp_set_omicron	Omicron
+st_srp_set_ozk_18kb	OZK-18KB
+st_srp_set_ozk_uv	OZK-UV
+st_srp_set_paratrooper	Paraquedista
+st_srp_set_pathfinder	Descobridor
+st_srp_set_pilgrim	Peregrino
+st_srp_set_private	Soldado
+st_srp_set_quilted	Jaqueta Acolchoada
+st_srp_set_reinforced	Reforçado
+st_srp_set_saboteur	Sabotador
+st_srp_set_scout	Batedor
+st_srp_set_shturm	Shturm
+st_srp_set_sniper	Atirador
+st_srp_set_snow_20	Neve-20
+st_srp_set_stalker	Perseguidor
+st_srp_set_survivor	Sobrevivente
+st_srp_set_thug	Brutamontes
+st_srp_set_veles	Veles
+st_srp_set_viper	Viper
+st_srp_set_warrior	Guerreiro
+st_srp_set_watchman	Vigilante
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Ocultar adquiridos
 st_srp_shop_not_owned_hint	Mostrar só os itens que você não tem
 st_srp_side_left	Esquerda

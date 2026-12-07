@@ -4604,6 +4604,51 @@ st_srp_second_sight	Drugi celownik
 st_srp_second_sight_description	Montuje drugi celownik z boku broni.
 st_srp_second_sight_hint	Celownik na odsuniętej szynie z boku broni. Naciśnij „Zmień celownik” ({SCOPE_NEXT}) podczas celowania, aby się na niego przełączyć.
 st_srp_second_sight_name	Drugi celownik
+st_srp_set_animal_skin	Skóry
+st_srp_set_army	Wojsko
+st_srp_set_bandit	Bandyta
+st_srp_set_biker	Motocyklista
+st_srp_set_bomber	Bomberka
+st_srp_set_chemical	Ochrona przeciwchemiczna
+st_srp_set_combat	Bojowy
+st_srp_set_corsair	Korsarz
+st_srp_set_duty	Powinność
+st_srp_set_explorer	Odkrywca
+st_srp_set_firefighter	Strażak
+st_srp_set_freedom	Swoboda
+st_srp_set_heavy_armour	Ciężki pancerz
+st_srp_set_hunter	Myśliwy
+st_srp_set_keeper	Strażnik
+st_srp_set_leshy	Goblin
+st_srp_set_light_vest	Lekka kamizelka kuloodporna
+st_srp_set_loner	Samotnik
+st_srp_set_marodeur	Maruder
+st_srp_set_mercenary	Najemnik
+st_srp_set_molot_um2	Młot UM-2
+st_srp_set_nomad	Tułacz
+st_srp_set_novice	Nowicjusz
+st_srp_set_omicron	Omicron
+st_srp_set_ozk_18kb	OZK-18KB
+st_srp_set_ozk_uv	OZK-UW
+st_srp_set_paratrooper	Desantowiec
+st_srp_set_pathfinder	Tropiciel
+st_srp_set_pilgrim	Pielgrzym
+st_srp_set_private	Szeregowiec
+st_srp_set_quilted	Pikowana kurtka
+st_srp_set_reinforced	Wzmocniony
+st_srp_set_saboteur	Dywersant
+st_srp_set_scout	Zwiadowca
+st_srp_set_shturm	Szturm
+st_srp_set_sniper	Snajper
+st_srp_set_snow_20	Śnieg-20
+st_srp_set_stalker	Stalker
+st_srp_set_survivor	Ocalały
+st_srp_set_thug	Zbir
+st_srp_set_veles	Weles
+st_srp_set_viper	Żmija
+st_srp_set_warrior	Wojownik
+st_srp_set_watchman	Wartownik
+st_srp_set_zubr_um4	Żubr UM-4
 st_srp_shop_not_owned	Ukryj posiadane
 st_srp_shop_not_owned_hint	Pokazuj tylko przedmioty, których nie masz
 st_srp_side_left	Lewa

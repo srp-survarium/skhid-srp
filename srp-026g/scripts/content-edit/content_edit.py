@@ -1538,6 +1538,10 @@ STATS = {
     'shop': {'configs': 'gameplay/srp/shop.options', 'match': set()},
     # srp reads it from its game data (survarium v026g::new_account): a new account's grant.
     'new-account': {'configs': 'gameplay/srp/new_account.options', 'match': set()},
+    # srp reads it from its game data (survarium v026g::armour_sets): the armour sets and their bonuses.
+    # What a whole set adds goes into its kit's modifier block, which a recording carries: no
+    # match column.
+    'sets': {'configs': 'gameplay/srp/sets.options', 'match': set()},
     # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
     # of its own a new item comes with; `form`: the item this one is another form of (its name, the
     # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item (`true`, or

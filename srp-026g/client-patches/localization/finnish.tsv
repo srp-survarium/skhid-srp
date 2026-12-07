@@ -4604,6 +4604,51 @@ st_srp_second_sight	Toinen tähtäin
 st_srp_second_sight_description	Asentaa toisen tähtäimen aseen kylkeen.
 st_srp_second_sight_hint	Tähtäin aseen kyljen siirretyllä kiskolla. Paina ”Vaihda tähtäintä” ({SCOPE_NEXT}) tähdätessä vaihtaaksesi siihen.
 st_srp_second_sight_name	Toinen tähtäin
+st_srp_set_animal_skin	Eläimennahka
+st_srp_set_army	Armeija
+st_srp_set_bandit	Rosvo
+st_srp_set_biker	Motoristi
+st_srp_set_bomber	Bomber
+st_srp_set_chemical	Kemikaalisuoja
+st_srp_set_combat	Taistelu
+st_srp_set_corsair	Korsaari
+st_srp_set_duty	Velvollisuus
+st_srp_set_explorer	Tutkija
+st_srp_set_firefighter	Palomies
+st_srp_set_freedom	Vapaus
+st_srp_set_heavy_armour	Raskas panssari
+st_srp_set_hunter	Metsästäjä
+st_srp_set_keeper	Vartija
+st_srp_set_leshy	Leši
+st_srp_set_light_vest	Kevyt suojaliivi
+st_srp_set_loner	Yksinäinen
+st_srp_set_marodeur	Marodeur
+st_srp_set_mercenary	Palkkasoturi
+st_srp_set_molot_um2	Molot UM-2
+st_srp_set_nomad	Nomadi
+st_srp_set_novice	Tulokas
+st_srp_set_omicron	Omikron
+st_srp_set_ozk_18kb	OZK-18KB
+st_srp_set_ozk_uv	OZK-UV
+st_srp_set_paratrooper	Laskuvarjojääkäri
+st_srp_set_pathfinder	Jäljittäjä
+st_srp_set_pilgrim	Pyhiinvaeltaja
+st_srp_set_private	Sotamies
+st_srp_set_quilted	Tikattu takki
+st_srp_set_reinforced	Vahvistettu
+st_srp_set_saboteur	Sabotööri
+st_srp_set_scout	Tiedustelija
+st_srp_set_shturm	Šturm
+st_srp_set_sniper	Tarkka-ampuja
+st_srp_set_snow_20	Lumi-20
+st_srp_set_stalker	Stalker
+st_srp_set_survivor	Selviytyjä
+st_srp_set_thug	Kovanaama
+st_srp_set_veles	Veles
+st_srp_set_viper	Kyy
+st_srp_set_warrior	Soturi
+st_srp_set_watchman	Vartiomies
+st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Piilota omistetut
 st_srp_shop_not_owned_hint	Näytä vain esineet, joita sinulla ei ole
 st_srp_side_left	Vasen

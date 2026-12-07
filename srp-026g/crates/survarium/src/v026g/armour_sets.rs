@@ -1,282 +1,501 @@
-//! Armour sets, for the lobby's "Equip whole set" (the movie's `ArmourSets` and
-//! `InventoryList.setMoves`).
+//! The armour sets: the game data's table of them ([`PATH`], made by
+//! `scripts/content-edit/sets.tsv`; its header says each key), the one definition of a set. The
+//! lobby's "Equip whole set" (the movie's `ArmourSets`, [`lobby_armour_sets`]), the server and a
+//! set's bonus (`docs/notes/set-bonuses.md`) read it; nothing of a set is in code.
 //!
-//! 0.26g's data names no sets and gives no set bonus: a set is what the pieces' names say, of
-//! one item level (a set never changes a kit's level). Two names say it:
+//! A set is its pieces, an item each, of one item level (a set never changes a kit's level), worn
+//! in the profile slots [`SLOTS`]. A piece dresses the slot it is worn in and those it covers
+//! (`data.additional_model_slots`: an exoskeleton's suit, worn in the vest's, covers the
+//! backpack's and the pants'); no two pieces of a set dress one slot, and a set dresses two or
+//! more. A copy or another form of a piece (the dictionary's `srp_like`, `srp_form`) counts as the
+//! piece. A set may carry a bonus: modifications of [`super::modifications`] (their texts, icons
+//! and values are the items' own), each a plain add to one of the 68 player modifiers, which a kit
+//! that wears every piece carries beside its skills' ([`super::skills`]): the lobby, a match, a
+//! late join and a replay read that block, so nothing else of the game knows of sets.
 //!
-//! - the config's: `gameplay/items/armour/<slot>/<family>_<slot>_<tier>.options`
-//!   (`renesanse_torso_6`, in `torso`); the pieces whose config names are the same without the
-//!   slot's word are of one family (`renesanse_6`, level 15: the Zubr UM-4);
-//! - the shown one (English): its set word, the quoted name or else the first word
-//!   (`"Zubr UM-4" Gloves`, `Watchman backpack`, `Paratrooper's helmet`).
-//!
-//! A family is a set unless the shown names say otherwise (`sets`): families of one level whose
-//! pieces all carry one set word are one set (the Watchman's: `blackmarket_legs_7`,
-//! `eq046_blackmarket_helmet_7`, `blackmarket_gloves_6`), and a piece goes to the set its word
-//! names. A back piece is of the set its shown name says (the Pilgrim's container), else of the
-//! one set of its faction, level and tier, the number its config's name ends in: the "Wanderer"
-//! container (`edge_back_5`) is the Keeper's, the "UKV-1" cylinder (`ren_back_5`) the OZK-18KB's
-//! (`renesanse_torso_5`; the backs' configs shorten the faction's word, `ren`, `bm`, `scav`). A
-//! copy or another form of a piece (the dictionary's `srp_like`, `srp_form`) is that piece's.
+//! The table is read in two steps: [`SetsTable`] is what it says (names), [`ArmourSets`] is that
+//! held to the data ([`ArmourSets::resolve`]), which refuses what cannot be a set, naming the row.
+//! [`super::tables::check`] runs it, so `srp` and `srp-check-game-data` refuse such data, and the
+//! lobby's build (`srp-lobby-tables`) does.
 
-use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
-use super::dictionary::{Dictionary, Item};
-use super::game_data::{GameDataError, GameFiles};
+use binary_config_parser::tree::ConfigValue;
+
+use super::dictionary::{self, Dictionary, Item};
+use super::game_data::{self, GameDataError, GameFiles};
 use super::item_params::{self, ItemParams};
 use super::localization::{Language, Localization};
+use super::modifications::{self, MODIFIER_ADD, Modifications};
+use super::skills::{self, MODIFIERS, slot_modifier};
+
+/// Its path in the game's files.
+pub const PATH: &str = "gameplay/srp/sets.options";
 
 /// The profile slots a set dresses: helmet, torso, back, legs, gloves, boots (the owner,
 /// 2026-12-06). The mask is the player's own pick beside any set.
 pub const SLOTS: [u8; 6] = [0, 2, 3, 4, 5, 6];
 
-/// The back slot: its pieces join a set by their shown names, else by their tier.
-const BACK: u8 = 3;
+/// The player modifiers no bonus may change. The first six open or close a kit's slots, pockets
+/// and ammo bags: a kit that takes a piece off would drop what they hold. The others hold a
+/// skill tree's ranks packed as one integer (the artefact tree's 40, the medical tree's 43 and
+/// 45, the technical tree's 47): a sum would read as other ranks.
+const REFUSED: [usize; 10] = [
+    slot_modifier::ARTEFACT_SLOTS,
+    slot_modifier::POCKET_SLOTS,
+    slot_modifier::AMMO_BAGS,
+    slot_modifier::POCKET_SLOT_SIZE,
+    slot_modifier::USE_TWO_DOUBLE_HANDED_WEAPONS,
+    slot_modifier::DISABLE_SECOND_WEAPON,
+    40,
+    slot_modifier::MEDICAL_RANKS,
+    45,
+    47,
+];
 
-/// A piece of a set.
+/// A set as the table says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Piece {
-    pub dict_id: u16,
-    /// The profile slot it is worn in, one of [`SLOTS`].
-    pub slot: u8,
-    /// Its set's name: the same for the pieces of one set, and no other's.
-    pub set: String,
+pub struct SetRow {
+    /// Its key in the table (`zubr_um4`).
+    pub key: String,
+    /// The localization key of its name.
+    pub name: String,
+    /// Its pieces, each an `items_dict` name.
+    pub pieces: Vec<String>,
+    /// Its bonus, if it has one: modifications' ids, at least one.
+    pub bonus: Option<Vec<u32>>,
 }
 
-/// An armour piece as the sets see it.
-struct Worn {
-    dict_id: u16,
-    slot: u8,
-    level: u8,
-    /// The lobby faction that sells it (0 none).
-    faction: u8,
-    family: String,
-    word: Option<String>,
+/// The table as it is written ([`PATH`]): names, not yet held to the data.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SetsTable {
+    pub sets: Vec<SetRow>,
 }
 
-impl Worn {
-    /// Its tier: the number its family ends in (`ren_5`, `renesanse_5`: 5).
-    fn tier(&self) -> Option<u8> {
-        self.family.rsplit('_').next()?.parse().ok()
+impl SetsTable {
+    /// The table of `config`; a key missing or unknown, or a value that is not of its key, is an
+    /// error naming it.
+    pub fn parse(config: &[u8]) -> Result<Self, String> {
+        let root = ConfigValue::parse(config).map_err(|cause| format!("{PATH}: {}", cause.0))?;
+        let ConfigValue::Named(entries) = &root else {
+            return Err(format!("{PATH}: not a table of sets"));
+        };
+        fn list<'a>(at: &str, value: &'a ConfigValue) -> Result<&'a [ConfigValue], String> {
+            match value {
+                ConfigValue::Indexed(items) if !items.is_empty() => Ok(items),
+                other => Err(format!("{PATH}: `{at}` is {other:?}, not a list")),
+            }
+        }
+        let mut sets = Vec::with_capacity(entries.len());
+        for (key, set) in entries {
+            let ConfigValue::Named(keys) = set else {
+                return Err(format!("{PATH}: `{key}` is {set:?}, not a set"));
+            };
+            if let Some((unknown, _)) = keys
+                .iter()
+                .find(|(name, _)| !["name", "pieces", "bonus"].contains(&name.as_str()))
+            {
+                return Err(format!("{PATH}: `{key}/{unknown}` is no key of a set"));
+            }
+            let name = match set.get("name") {
+                Some(ConfigValue::String(name)) => name.clone(),
+                Some(other) => {
+                    return Err(format!(
+                        "{PATH}: `{key}/name` is {other:?}, not a text's key"
+                    ));
+                }
+                None => return Err(format!("{PATH}: no `{key}/name`")),
+            };
+            let at = format!("{key}/pieces");
+            let pieces = set
+                .get("pieces")
+                .ok_or_else(|| format!("{PATH}: no `{at}`"))
+                .and_then(|pieces| list(&at, pieces))?
+                .iter()
+                .enumerate()
+                .map(|(i, piece)| match piece {
+                    ConfigValue::String(name) => Ok(name.clone()),
+                    other => Err(format!(
+                        "{PATH}: `{key}/pieces[{i}]` is {other:?}, not an item's name"
+                    )),
+                })
+                .collect::<Result<_, _>>()?;
+            let bonus = match set.get("bonus") {
+                None => None,
+                Some(bonus) => Some(
+                    list(&format!("{key}/bonus"), bonus)?
+                        .iter()
+                        .enumerate()
+                        .map(|(i, id)| {
+                            match id {
+                                ConfigValue::Integer(id) => u32::try_from(*id).ok(),
+                                _ => None,
+                            }
+                            .ok_or_else(|| {
+                                format!(
+                                    "{PATH}: `{key}/bonus[{i}]` is {id:?}, not a modification's id"
+                                )
+                            })
+                        })
+                        .collect::<Result<_, _>>()?,
+                ),
+            };
+            sets.push(SetRow {
+                key: key.clone(),
+                name,
+                pieces,
+                bonus,
+            });
+        }
+        Ok(Self { sets })
     }
 }
 
-/// A set's name, the same for its pieces and no other set's.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum SetName {
-    /// The pieces of a set word, of one level.
-    Named { word: String, level: u8 },
-    /// The pieces of a family whose names say no one set.
-    Family { family: String, level: u8 },
+/// A piece of a set: the plain item, and the profile slot it is worn in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Piece {
+    pub dict_id: u16,
+    /// One of [`SLOTS`].
+    pub slot: u8,
 }
 
-impl std::fmt::Display for SetName {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            SetName::Named { word, level } => write!(f, "name:{word}@{level}"),
-            SetName::Family { family, level } => write!(f, "file:{family}@{level}"),
+/// A line of a set's bonus: a modification and what it adds to one player modifier.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BonusLine {
+    /// Its id in [`super::modifications`].
+    pub modification: u32,
+    /// The player modifier's index ([`skills::MODIFIER_NAMES`]).
+    pub modifier: usize,
+    pub value: f32,
+}
+
+/// What a whole set gives a kit: a line or more, in the table's order.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bonus {
+    lines: Vec<BonusLine>,
+}
+
+impl Bonus {
+    pub fn lines(&self) -> &[BonusLine] {
+        &self.lines
+    }
+
+    /// Its modifications' ids, in its order.
+    pub fn modifications(&self) -> Vec<u32> {
+        self.lines.iter().map(|line| line.modification).collect()
+    }
+
+    /// `modifiers` with the bonus: each of its values added, as a skill's is.
+    pub fn add_to(&self, modifiers: &mut [f32; MODIFIERS]) {
+        for line in &self.lines {
+            modifiers[line.modifier] += line.value;
         }
     }
 }
 
-/// A family once the names have taken their pieces: the slots of the pieces left in it, the sets
-/// the others went to.
-#[derive(Default)]
-struct Rest {
-    left: Vec<u8>,
-    went: BTreeSet<SetName>,
+/// A set, held to the game data ([`ArmourSets::resolve`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArmourSet {
+    key: String,
+    name_key: String,
+    level: u8,
+    pieces: Vec<Piece>,
+    bonus: Option<Bonus>,
 }
 
-/// Where a piece is after the names have said what they say.
-enum Placed {
-    In(SetName),
-    /// Left in its family, whose names say no one set.
-    Left,
-    /// A back piece of no set's name, before its tier is looked at.
-    Out,
+impl ArmourSet {
+    /// Its key in the table (`zubr_um4`).
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
+    /// The localization key of its name.
+    pub fn name_key(&self) -> &str {
+        &self.name_key
+    }
+
+    /// The item level of its pieces.
+    pub fn level(&self) -> u8 {
+        self.level
+    }
+
+    /// Its pieces, in the table's order: each worn (itself, a copy or another form of it) is
+    /// the whole set.
+    pub fn pieces(&self) -> &[Piece] {
+        &self.pieces
+    }
+
+    /// What the whole set gives a kit, if anything.
+    pub fn bonus(&self) -> Option<&Bonus> {
+        self.bonus.as_ref()
+    }
 }
 
-/// The pieces of every set that dresses two slots or more, by `dict_id`; `english` the game's
-/// English texts (the shown names).
-pub fn pieces(
-    dictionary: &Dictionary,
-    params: &[ItemParams],
-    english: &Localization,
-) -> Vec<Piece> {
-    let worn: Vec<Worn> = dictionary
-        .items
-        .iter()
-        .filter_map(|item| {
-            let slot = SLOTS
-                .into_iter()
-                .find(|&slot| dictionary.fits(item.dict_id, slot))?;
-            let plain = plain(dictionary, item);
-            let row = params.iter().find(|row| row.dict_id == plain.dict_id)?;
-            Some(Worn {
-                dict_id: item.dict_id,
-                slot,
-                level: row.item_level,
-                faction: row.faction,
-                family: family(plain),
-                word: row
-                    .name_key
-                    .and_then(|key| english.get(key))
-                    .and_then(set_word),
-            })
-        })
-        .collect();
-    let mut pieces: Vec<Piece> = worn
-        .iter()
-        .zip(sets(&worn))
-        .filter_map(|(piece, set)| {
-            Some(Piece {
-                dict_id: piece.dict_id,
-                slot: piece.slot,
-                set: set?.to_string(),
-            })
-        })
-        .collect();
-    pieces.sort_by_key(|piece| piece.dict_id);
-    pieces
+/// The armour sets of the game data.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ArmourSets {
+    sets: Vec<ArmourSet>,
+    /// Every item that counts as a piece (the piece, its copies and its other forms), by
+    /// `dict_id`: the set's index and the piece's in it.
+    members: BTreeMap<u16, (usize, usize)>,
 }
 
-/// The set of each piece of `worn`, if it is of one that dresses two slots or more.
-///
-/// The named sets are the families whose pieces all carry one set word, by word and level. A
-/// piece of another family goes to the named set of its own word if there is one (the
-/// Paratrooper's helmet, of the Army pieces' family). What is left of a family is its own set
-/// while it dresses two slots or more; a lone slot goes where the rest of its family went, if they
-/// went to one set (the "Marauder" helmet with the "Marodeur" pieces). A back piece is of the named
-/// set of its word, else of the one set whose other pieces include one of its faction, level and
-/// tier (the "Wanderer" container with the Keeper's pieces); none when there are two.
-fn sets(worn: &[Worn]) -> Vec<Option<SetName>> {
-    let of_family = |piece: &&Worn| piece.slot != BACK;
-    let mut family_word: BTreeMap<(&str, u8), Option<&str>> = BTreeMap::new();
-    for piece in worn.iter().filter(of_family) {
-        let word = piece.word.as_deref();
-        match family_word.entry((&piece.family, piece.level)) {
-            Entry::Vacant(entry) => {
-                entry.insert(word);
+impl ArmourSets {
+    /// `table` held to the data; else what is wrong with it, a line each. `params` are the
+    /// items' ([`item_params::derive`]), `english` the game's English texts.
+    pub fn resolve(
+        table: &SetsTable,
+        dictionary: &Dictionary,
+        params: &[ItemParams],
+        modifications: &Modifications,
+        english: &Localization,
+    ) -> Result<Self, Vec<String>> {
+        let mut wrong = Vec::new();
+        let params_of = |dict_id: u16| {
+            params
+                .binary_search_by_key(&dict_id, |row| row.dict_id)
+                .ok()
+                .map(|at| &params[at])
+        };
+        let mut sets: Vec<ArmourSet> = Vec::new();
+        for row in &table.sets {
+            let key = &row.key;
+            if english.get(&row.name).is_none() {
+                wrong.push(format!("`{key}/name`: no text `{}`", row.name));
             }
-            Entry::Occupied(mut entry) => {
-                if *entry.get() != word {
-                    entry.insert(None);
+            let mut pieces: Vec<Piece> = Vec::new();
+            // Each slot the set's pieces dress, and the piece that dresses it.
+            let mut dressed: BTreeMap<u8, &str> = BTreeMap::new();
+            let mut levels: Vec<u8> = Vec::new();
+            for name in &row.pieces {
+                let Some(item) = dictionary.item_named(name) else {
+                    wrong.push(format!("`{key}`: no item `{name}`"));
+                    continue;
+                };
+                if !is_plain(item) {
+                    wrong.push(format!(
+                        "`{key}`: `{name}` is a copy or a form of another item: name that one"
+                    ));
+                    continue;
+                }
+                let Some(slot) = SLOTS
+                    .into_iter()
+                    .find(|&slot| dictionary.fits(item.dict_id, slot))
+                else {
+                    wrong.push(format!("`{key}`: `{name}` is worn in no slot of a set"));
+                    continue;
+                };
+                let Some(row) = params_of(item.dict_id) else {
+                    wrong.push(format!("`{key}`: `{name}` has no parameters"));
+                    continue;
+                };
+                if let Some(other) = sets
+                    .iter()
+                    .find(|set| set.pieces.iter().any(|piece| piece.dict_id == item.dict_id))
+                {
+                    wrong.push(format!(
+                        "`{key}`: `{name}` is a piece of `{}` too",
+                        other.key
+                    ));
+                }
+                let covered = row
+                    .covered_slots
+                    .iter()
+                    .copied()
+                    .filter(|slot| SLOTS.contains(slot));
+                for dresses in std::iter::once(slot).chain(covered) {
+                    if let Some(other) = dressed.insert(dresses, name) {
+                        wrong.push(format!(
+                            "`{key}`: `{name}` dresses slot {dresses}, as `{other}` does: no kit \
+                             wears both"
+                        ));
+                    }
+                }
+                levels.push(row.item_level);
+                pieces.push(Piece {
+                    dict_id: item.dict_id,
+                    slot,
+                });
+            }
+            if pieces.len() != row.pieces.len() {
+                continue;
+            }
+            levels.sort_unstable();
+            levels.dedup();
+            let level = match levels[..] {
+                [level] => level,
+                _ => {
+                    wrong.push(format!(
+                        "`{key}`: its pieces are of item levels {levels:?}, not of one"
+                    ));
+                    continue;
+                }
+            };
+            if dressed.len() < 2 {
+                wrong.push(format!(
+                    "`{key}` dresses the slots {:?}: a set dresses two or more",
+                    dressed.keys().collect::<Vec<_>>()
+                ));
+            }
+            let bonus = row.bonus.as_ref().map(|ids| Bonus {
+                lines: ids
+                    .iter()
+                    .filter_map(|&id| bonus_line(key, id, ids, modifications, &mut wrong))
+                    .collect(),
+            });
+            sets.push(ArmourSet {
+                key: key.clone(),
+                name_key: row.name.clone(),
+                level,
+                pieces,
+                bonus,
+            });
+        }
+        if !wrong.is_empty() {
+            wrong.dedup();
+            return Err(wrong);
+        }
+        let mut members = BTreeMap::new();
+        for item in &dictionary.items {
+            let plain = plain(dictionary, item).dict_id;
+            let of = sets.iter().enumerate().find_map(|(set, of)| {
+                let piece = of.pieces.iter().position(|piece| piece.dict_id == plain)?;
+                Some((set, piece))
+            });
+            if let Some(at) = of {
+                members.insert(item.dict_id, at);
+            }
+        }
+        Ok(Self { sets, members })
+    }
+
+    /// The sets of `files` ([`PATH`] held to their dictionary, items, modifications and English
+    /// texts), or why they are none.
+    pub fn of_files<F: GameFiles + ?Sized>(files: &F) -> Result<Self, GameDataError> {
+        let needed = |path: &str| {
+            files
+                .file(path)
+                .ok_or_else(|| GameDataError(format!("no {path}")))
+        };
+        let at = |path: &str, cause: String| GameDataError(format!("{path}: {cause}"));
+        let dictionary = Dictionary::parse(needed(dictionary::PATH)?)
+            .map_err(|cause| at(dictionary::PATH, cause.0))?;
+        let params = item_params::derive(files, &dictionary)?;
+        let path = modifications::MODIFICATIONS_PATH;
+        let modifications = Modifications::parse(
+            needed(path)?,
+            needed(modifications::CRAFT_PATH)?,
+            needed(modifications::REROLL_PATH)?,
+        )
+        .map_err(|cause| at(path, cause.0))?;
+        let path = Language::English.path();
+        let english = Localization::parse(needed(path)?).map_err(|cause| at(path, cause.0))?;
+        let table = SetsTable::parse(needed(PATH)?).map_err(GameDataError)?;
+        Self::resolve(&table, &dictionary, &params, &modifications, &english).map_err(refused)
+    }
+
+    /// The sets of the game's files ([`game_data::shared`]), read when first used; `srp` reads
+    /// and checks them at start ([`super::tables::check`]).
+    pub fn shared() -> &'static Self {
+        static SHARED: OnceLock<ArmourSets> = OnceLock::new();
+        SHARED.get_or_init(|| {
+            let table =
+                SetsTable::parse(game_data::file(PATH)).unwrap_or_else(|why| panic!("{why}"));
+            Self::resolve(
+                &table,
+                Dictionary::shared(),
+                item_params::all(),
+                Modifications::shared(),
+                super::localization::shared(Language::English),
+            )
+            .unwrap_or_else(|wrong| panic!("{}", refused(wrong)))
+        })
+    }
+
+    /// The sets, in the config's order.
+    pub fn sets(&self) -> &[ArmourSet] {
+        &self.sets
+    }
+
+    /// The set `dict_id` counts for and its piece there ([`ArmourSet::pieces`]): the piece
+    /// itself, a copy or another form of it.
+    pub fn piece(&self, dict_id: u16) -> Option<(&ArmourSet, Piece)> {
+        let &(set, piece) = self.members.get(&dict_id)?;
+        Some((&self.sets[set], self.sets[set].pieces[piece]))
+    }
+
+    /// The set a kit that wears the items `worn` (their `dict_id`s) wears whole: every piece of
+    /// it, each itself, a copy or another form. No two sets can be whole at once (a slot has one
+    /// item, a piece is of one set).
+    pub fn whole(&self, worn: impl IntoIterator<Item = u16>) -> Option<&ArmourSet> {
+        let mut found: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for dict_id in worn {
+            if let Some(&(set, piece)) = self.members.get(&dict_id) {
+                let pieces = found.entry(set).or_default();
+                if !pieces.contains(&piece) {
+                    pieces.push(piece);
                 }
             }
         }
+        found
+            .into_iter()
+            .find(|(set, pieces)| pieces.len() == self.sets[*set].pieces.len())
+            .map(|(set, _)| &self.sets[set])
     }
-    let named: BTreeSet<(&str, u8)> = family_word
-        .iter()
-        .filter_map(|(&(_, level), &word)| Some((word?, level)))
-        .collect();
-    let named_set = |piece: &Worn| {
-        let word = piece.word.as_deref()?;
-        named
-            .contains(&(word, piece.level))
-            .then(|| SetName::Named {
-                word: word.to_owned(),
-                level: piece.level,
-            })
-    };
-    let mut placed: Vec<Placed> = worn
-        .iter()
-        .map(|piece| {
-            if piece.slot == BACK {
-                return named_set(piece).map_or(Placed::Out, Placed::In);
-            }
-            match family_word[&(piece.family.as_str(), piece.level)] {
-                Some(word) => Placed::In(SetName::Named {
-                    word: word.to_owned(),
-                    level: piece.level,
-                }),
-                None => named_set(piece).map_or(Placed::Left, Placed::In),
-            }
-        })
-        .collect();
-    let mut families: BTreeMap<(&str, u8), Rest> = BTreeMap::new();
-    for (piece, at) in worn
-        .iter()
-        .zip(&placed)
-        .filter(|(piece, _)| of_family(piece))
-    {
-        let rest = families.entry((&piece.family, piece.level)).or_default();
-        match at {
-            Placed::Left if !rest.left.contains(&piece.slot) => rest.left.push(piece.slot),
-            Placed::In(set) => {
-                rest.went.insert(set.clone());
-            }
-            _ => {}
+
+    /// `modifiers` with the bonus of the set `worn` wears whole ([`Self::whole`]), if it has one.
+    pub fn add_bonus(&self, worn: impl IntoIterator<Item = u16>, modifiers: &mut [f32; MODIFIERS]) {
+        if let Some(bonus) = self.whole(worn).and_then(ArmourSet::bonus) {
+            bonus.add_to(modifiers);
         }
     }
-    for (piece, at) in worn.iter().zip(&mut placed) {
-        if !matches!(at, Placed::Left) {
-            continue;
-        }
-        let Rest { left, went } = &families[&(piece.family.as_str(), piece.level)];
-        *at = Placed::In(match (left.len(), went.iter().next()) {
-            (1, Some(set)) if went.len() == 1 => set.clone(),
-            _ => SetName::Family {
-                family: piece.family.clone(),
-                level: piece.level,
-            },
-        });
-    }
-    let mut slots: BTreeMap<&SetName, BTreeSet<u8>> = BTreeMap::new();
-    for (piece, at) in worn.iter().zip(&placed) {
-        if let Placed::In(set) = at {
-            slots.entry(set).or_default().insert(piece.slot);
-        }
-    }
-    let dressing: BTreeSet<SetName> = slots
-        .into_iter()
-        .filter(|(_, slots)| slots.len() > 1)
-        .map(|(set, _)| set.clone())
-        .collect();
-    let tier = |piece: &Worn| Some((piece.faction, piece.level, piece.tier()?));
-    let mut of_tier: BTreeMap<(u8, u8, u8), BTreeSet<&SetName>> = BTreeMap::new();
-    for (piece, at) in worn
-        .iter()
-        .zip(&placed)
-        .filter(|(piece, _)| of_family(piece))
-    {
-        if let (Some(key), Placed::In(set)) = (tier(piece), at)
-            && let Some(set) = dressing.get(set)
-        {
-            of_tier.entry(key).or_default().insert(set);
-        }
-    }
-    for (piece, at) in worn.iter().zip(&mut placed) {
-        if let Placed::Out = at
-            && let Some(sets) = tier(piece).and_then(|key| of_tier.get(&key))
-            && let [&set] = Vec::from_iter(sets)[..]
-        {
-            *at = Placed::In(set.clone());
-        }
-    }
-    placed
-        .into_iter()
-        .map(|at| match at {
-            Placed::In(set) if dressing.contains(&set) => Some(set),
-            _ => None,
-        })
-        .collect()
 }
 
-/// A shown name's set word: the quoted name (`"Pilgrim" container`: `pilgrim`), else the first
-/// word without its `'s` (`Novice's hood`: `novice`), in lower case.
-fn set_word(name: &str) -> Option<String> {
-    let mut quotes = name.split('"');
-    let quoted = match (quotes.next(), quotes.next(), quotes.next()) {
-        (Some(_), Some(quoted), Some(_)) => Some(quoted),
+/// The line of the modification `id` in the bonus `ids` of the set `key`; else `None`, and what
+/// is wrong with it into `wrong`.
+fn bonus_line(
+    key: &str,
+    id: u32,
+    ids: &[u32],
+    modifications: &Modifications,
+    wrong: &mut Vec<String>,
+) -> Option<BonusLine> {
+    let Some(modification) = modifications.modification(id) else {
+        wrong.push(format!("`{key}`: no modification {id}"));
+        return None;
+    };
+    if ids.iter().filter(|&&other| other == id).count() > 1 {
+        wrong.push(format!("`{key}`: modification {id} twice"));
+    }
+    let line = match modification.modifiers.as_slice() {
+        [modifier] if modifier.kind == MODIFIER_ADD => player_modifier(&modifier.path)
+            .filter(|index| !REFUSED.contains(index))
+            .map(|index| BonusLine {
+                modification: id,
+                modifier: index,
+                value: modifier.value,
+            }),
         _ => None,
     };
-    let word = quoted
-        .or_else(|| name.split_whitespace().next())?
-        .trim()
-        .to_lowercase();
-    let word = word.strip_suffix("'s").unwrap_or(&word);
-    (!word.is_empty()).then(|| word.to_owned())
+    if line.is_none() {
+        let changes: Vec<String> = modification
+            .modifiers
+            .iter()
+            .map(|modifier| format!("`{}` (type {})", modifier.path, modifier.kind))
+            .collect();
+        wrong.push(format!(
+            "`{key}`: modification {id} changes {}: a bonus is a plain add to one of the game's \
+             player modifiers, and none that opens a slot or holds a tree's ranks",
+            changes.join(", ")
+        ));
+    }
+    line
+}
+
+/// Whether `item` is no copy and no other form of another item.
+fn is_plain(item: &Item) -> bool {
+    item.like.is_none() && item.form_of.is_none()
 }
 
 /// The piece `item` is a copy or a form of, else itself.
@@ -287,297 +506,37 @@ fn plain<'a>(dictionary: &'a Dictionary, item: &'a Item) -> &'a Item {
         .unwrap_or(item)
 }
 
-/// A piece's config name without its folder's word: `renesanse_6` of
-/// `.../torso/renesanse_torso_6.options`; the whole name when the word is not in it
-/// (`duty_exo_026`, the same in every folder).
-fn family(item: &Item) -> String {
-    let mut path = item.cfg_name.rsplit('/');
-    let name = path.next().unwrap_or_default();
-    let name = name.strip_suffix(".options").unwrap_or(name);
-    let folder = path.next().unwrap_or_default();
-    let mut words: Vec<&str> = name.split('_').collect();
-    if let Some(at) = words.iter().position(|&word| word == folder) {
-        words.remove(at);
-    }
-    words.join("_")
+/// The player modifier a modification's `path` is the key of (`parameters/<name>_modifier`, one
+/// of [`skills::MODIFIER_NAMES`]): an item's value there is what a kit's block holds.
+fn player_modifier(path: &str) -> Option<usize> {
+    skills::modifier_index(path.strip_prefix("parameters/")?)
+}
+
+/// The error for a table the data refuses.
+pub(super) fn refused(wrong: Vec<String>) -> GameDataError {
+    GameDataError(format!(
+        "{PATH}: {}. Change scripts/content-edit/sets.tsv",
+        wrong.join("; ")
+    ))
 }
 
 /// The lobby's `ArmourSets.tsv` of the game's files (`flash/lobby_menu/movie.json`, `derived`;
-/// `srp-lobby-tables`): a row a piece ([`pieces`]), its set and the slot it is worn in.
+/// `srp-lobby-tables`): a row an item that counts as a piece of a set ([`ArmourSets::piece`]: the
+/// piece, its copies and its other forms), its set's key and the slot it is worn in.
 pub fn lobby_armour_sets<F: GameFiles + ?Sized>(
     files: &F,
 ) -> Result<(&'static str, String), GameDataError> {
-    let path = super::dictionary::PATH;
-    let file = files
-        .file(path)
-        .ok_or_else(|| GameDataError(format!("no {path}")))?;
-    let dictionary =
-        Dictionary::parse(file).map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
-    let params = item_params::derive(files, &dictionary)?;
-    let path = Language::English.path();
-    let file = files
-        .file(path)
-        .ok_or_else(|| GameDataError(format!("no {path}")))?;
-    let english =
-        Localization::parse(file).map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
+    let sets = ArmourSets::of_files(files)?;
     let mut text = String::from("dict_id\tset\tslot\n");
-    for piece in pieces(&dictionary, &params, &english) {
+    for (&dict_id, &(set, piece)) in &sets.members {
+        let set = &sets.sets[set];
         text.push_str(&format!(
-            "{}\t{}\t{}\n",
-            piece.dict_id, piece.set, piece.slot
+            "{dict_id}\t{}\t{}\n",
+            set.key, set.pieces[piece].slot
         ));
     }
     Ok(("ArmourSets.tsv", text))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::v026g::localization;
-
-    fn set_of(name: &str) -> Option<(String, u8)> {
-        let dictionary = Dictionary::shared();
-        let dict_id = dictionary.item_named(name).unwrap().dict_id;
-        let english = localization::shared(Language::English);
-        pieces(dictionary, item_params::all(), english)
-            .into_iter()
-            .find(|piece| piece.dict_id == dict_id)
-            .map(|piece| (piece.set, piece.slot))
-    }
-
-    /// The pieces `names`, all of one set, in these slots.
-    fn one_set(names: &[&str], slots: &[u8]) {
-        let (set, _) = set_of(names[0]).unwrap();
-        let worn: Vec<u8> = names
-            .iter()
-            .map(|name| {
-                let (of, slot) = set_of(name).unwrap_or_else(|| panic!("{name}: of no set"));
-                assert_eq!(of, set, "{name}");
-                slot
-            })
-            .collect();
-        assert_eq!(worn, slots, "{set}");
-    }
-
-    /// The Zubr UM-4 is one set of five slots (it has no back of its own); a piece of another
-    /// name or level is not in it.
-    #[test]
-    fn a_set_is_the_pieces_of_one_name_and_level() {
-        let zubr = [
-            "ren_helmet_6",
-            "ren_torso_6",
-            "ren_legs_6",
-            "ren_gloves_6",
-            "ren_boots_6",
-        ];
-        one_set(&zubr, &[0, 2, 4, 5, 6]);
-        let (set, _) = set_of(zubr[0]).unwrap();
-        // the next tier down is another set
-        assert_ne!(set_of("ren_torso_5").unwrap().0, set);
-        // the Assault gloves are named as the Army pieces, three levels up
-        assert_ne!(
-            set_of("ren_gloves_1").map(|(set, _)| set),
-            set_of("ren_torso_1").map(|(set, _)| set)
-        );
-    }
-
-    /// A back piece is of the set its shown name says (the owner, 2026-12-06: the Pilgrim's
-    /// container), else of the one set of its faction, level and tier (the owner, 2026-12-07:
-    /// "Equip whole set still doesn't equip backpacks"), though its name and its config's family
-    /// differ: the Keeper's "Wanderer" container, the OZK-18KB's "UKV-1" cylinder (`ren_back_5`
-    /// beside `renesanse_torso_5`).
-    #[test]
-    fn a_back_piece_is_of_its_name_else_of_its_tier() {
-        one_set(
-            &[
-                "edge_helmet_6",
-                "edge_torso_6",
-                "edge_back_6",
-                "edge_legs_6",
-                "edge_gloves_6",
-                "edge_boots_6",
-            ],
-            &SLOTS,
-        );
-        for (back, beside) in [
-            ("edge_back_5", "edge_torso_5"),
-            ("edge_hunter_back_1", "edge_hunter_torso_1"),
-            ("edge_back_3", "edge_torso_3"),
-            ("scav_back_1", "scav_torso_1"),
-            ("ren_back_5", "ren_torso_5"),
-            ("ren_back_3", "ren_torso_3"),
-        ] {
-            assert_eq!(
-                set_of(back).map(|(set, _)| set),
-                set_of(beside).map(|(set, _)| set),
-                "{back}"
-            );
-        }
-        // of another level than the pieces of its tier: the Army's are level 6, this level 14
-        assert_eq!(set_of("ren_back_1"), None);
-        assert_eq!(set_of("scav_oxygen_1"), None);
-    }
-
-    /// Sets of the players' patches (rev88), as their names and tiers say them: the Watchman's of
-    /// three families and a backpack; the Paratrooper's helmet out of the Army pieces' family,
-    /// which stays a set; the "Marauder" helmet, alone in its family, with the "Marodeur" pieces;
-    /// the "Wanderer" container, by its tier, with the Keeper's pieces.
-    #[test]
-    fn the_names_join_families_and_a_back_piece() {
-        let worn = |dict_id: u16, slot: u8, level: u8, family: &str, word: &str| Worn {
-            dict_id,
-            slot,
-            level,
-            faction: 1,
-            family: family.to_owned(),
-            word: Some(word.to_owned()),
-        };
-        let pieces = [
-            worn(1, 0, 9, "eq046_blackmarket_7", "watchman"),
-            worn(2, 2, 9, "blackmarket_7", "watchman"),
-            worn(3, 3, 9, "bm_6", "watchman"),
-            worn(4, 4, 9, "blackmarket_7", "watchman"),
-            worn(5, 5, 9, "blackmarket_6", "watchman"),
-            worn(6, 6, 9, "eq046_blackmarket_7", "watchman"),
-            worn(10, 0, 6, "renesanse_1", "paratrooper"),
-            worn(11, 2, 6, "renesanse_1", "military"),
-            worn(12, 4, 6, "renesanse_1", "army"),
-            worn(13, 6, 6, "renesanse_1", "army"),
-            worn(14, 2, 6, "renesanse_8", "paratrooper"),
-            worn(15, 3, 6, "ren_8", "paratrooper"),
-            worn(16, 4, 6, "renesanse_8", "paratrooper"),
-            worn(20, 0, 4, "blackmarket_5", "marauder"),
-            worn(21, 2, 4, "blackmarket_5", "marodeur"),
-            worn(22, 4, 4, "blackmarket_5", "marodeur"),
-            worn(23, 5, 4, "eq046_blackmarket_5", "marodeur"),
-            worn(30, 2, 14, "edge_5", "keeper"),
-            worn(31, 3, 14, "edge_5", "wanderer"),
-            worn(32, 4, 14, "edge_5", "keeper"),
-        ];
-        let named = |word: &str, level| {
-            Some(SetName::Named {
-                word: word.to_owned(),
-                level,
-            })
-        };
-        let army = Some(SetName::Family {
-            family: "renesanse_1".to_owned(),
-            level: 6,
-        });
-        let watchman = named("watchman", 9);
-        let paratrooper = named("paratrooper", 6);
-        let marodeur = named("marodeur", 4);
-        let keeper = named("keeper", 14);
-        assert_eq!(
-            sets(&pieces),
-            [
-                vec![watchman; 6],
-                vec![paratrooper.clone(), army.clone(), army.clone(), army],
-                vec![paratrooper; 3],
-                vec![marodeur; 4],
-                vec![keeper; 3],
-            ]
-            .concat()
-        );
-    }
-
-    /// The level-15 sets as rev88's data has them (`docs/data/equipment.tsv`): the Pilgrim's
-    /// container is its own; the Zubr UM-4 has no back (the Renaissance's are of levels 6 to 14);
-    /// an exoskeleton's suit covers the back and the legs (`additional_model_slots`), so the Duty's
-    /// and the Freedom's sets are four pieces and no back of their faction joins them; the
-    /// "Backpack for ammo" (`eq046_bm_back_10`) goes with the Heavy armored pieces of its tier.
-    #[test]
-    fn the_level_15_sets_and_their_backs() {
-        let worn = |dict_id: u16, slot: u8, faction: u8, family: &str, word: &str| Worn {
-            dict_id,
-            slot,
-            level: 15,
-            faction,
-            family: family.to_owned(),
-            word: Some(word.to_owned()),
-        };
-        let (renaissance, black_market, fringe) = (3, 2, 4);
-        let mut pieces = Vec::new();
-        for (dict_id, slot) in [(317, 0), (316, 2), (318, 4), (320, 5), (319, 6)] {
-            pieces.push(worn(dict_id, slot, renaissance, "renesanse_6", "zubr um-4"));
-        }
-        for (dict_id, slot) in [(1800, 0), (1805, 2), (1803, 5), (1804, 6)] {
-            pieces.push(worn(dict_id, slot, renaissance, "duty_exo_026", "duty"));
-        }
-        for (dict_id, slot) in [(1808, 0), (1807, 2), (1809, 5), (1811, 6)] {
-            pieces.push(worn(dict_id, slot, fringe, "freedom_exo_026", "freedom"));
-        }
-        for (dict_id, slot) in [(314, 0), (310, 2), (311, 3), (312, 4), (313, 5), (315, 6)] {
-            pieces.push(worn(dict_id, slot, fringe, "edge_6", "pilgrim"));
-        }
-        pieces.push(worn(1009, 0, black_market, "eq046_blackmarket_10", "heavy"));
-        pieces.push(worn(1011, 2, black_market, "eq046_blackmarket_10", "heavy"));
-        pieces.push(worn(
-            1008,
-            5,
-            black_market,
-            "eq046_blackmarket_10",
-            "armored",
-        ));
-        pieces.push(worn(1006, 3, black_market, "eq046_bm_10", "backpack"));
-        let sets = sets(&pieces);
-        let set_of = |dict_id: u16| {
-            sets[pieces
-                .iter()
-                .position(|piece| piece.dict_id == dict_id)
-                .unwrap()]
-            .clone()
-        };
-        let slots_of = |set: Option<SetName>| -> Vec<u8> {
-            pieces
-                .iter()
-                .zip(&sets)
-                .filter(|(_, of)| **of == set)
-                .map(|(piece, _)| piece.slot)
-                .collect()
-        };
-        assert_eq!(slots_of(set_of(317)), [0, 2, 4, 5, 6], "zubr");
-        assert_eq!(slots_of(set_of(1800)), [0, 2, 5, 6], "duty");
-        assert_eq!(slots_of(set_of(1808)), [0, 2, 5, 6], "freedom");
-        assert_eq!(slots_of(set_of(314)), SLOTS, "pilgrim");
-        assert_eq!(slots_of(set_of(1006)), [0, 2, 5, 3], "heavy armored");
-        assert_eq!(set_of(1006), set_of(1009));
-    }
-
-    #[test]
-    fn a_set_word_is_the_quoted_name_or_the_first_word() {
-        for (name, word) in [
-            ("\"Pilgrim\" container", Some("pilgrim")),
-            ("\"Zubr UM-4\" Gloves ", Some("zubr um-4")),
-            ("Bulletproof vest \"Keeper\"", Some("keeper")),
-            ("Watchman backpack", Some("watchman")),
-            ("Paratrooper's helmet", Some("paratrooper")),
-            ("Hunter's jacket  ", Some("hunter")),
-            ("", None),
-        ] {
-            assert_eq!(set_word(name).as_deref(), word, "{name}");
-        }
-    }
-
-    /// A mask is in no set, nor is a backpack of no set, nor a piece alone under its name.
-    #[test]
-    fn only_the_six_slots_and_only_sets_of_two() {
-        for name in ["ren_mask_5", "ren_back_1", "scav_oxygen_1", "tt_33"] {
-            assert_eq!(set_of(name), None, "{name}");
-        }
-        let (name, text) = lobby_armour_sets(super::super::game_data::shared()).unwrap();
-        assert_eq!(name, "ArmourSets.tsv");
-        assert_eq!(text.lines().next(), Some("dict_id\tset\tslot"));
-        let mut sets: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for row in text.lines().skip(1) {
-            let cells: Vec<&str> = row.split('\t').collect();
-            sets.entry(cells[1]).or_default().push(cells[2]);
-        }
-        assert!(!sets.is_empty());
-        for (set, mut slots) in sets {
-            slots.sort_unstable();
-            slots.dedup();
-            assert!(slots.len() > 1, "{set}");
-        }
-    }
-}
+mod tests;

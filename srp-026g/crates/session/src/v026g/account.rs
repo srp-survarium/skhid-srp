@@ -22,6 +22,7 @@ pub use survarium::v026g::loadouts::{
 use survarium::v026g::lobby::{FULL_CONDITION, limits};
 use survarium::v026g::modifications::RerollChoices;
 use survarium::v026g::quests::FACTIONS;
+use survarium::v026g::armour_sets::ArmourSets;
 use survarium::v026g::skills::{self, BuildId, SkillsTree};
 
 use super::skill_builds::SkillBuilds;
@@ -888,9 +889,16 @@ impl Account {
     /// block): every skill's, but those of the perks it declines ([`KitPerks`]) and Tank
     /// Container's in a kit that wears no oxygen tank ([`loadouts::kit_skills`]). The block goes
     /// with the account after every change of a kit, so a tank put on or taken off in the lobby
-    /// brings or takes its container at once.
+    /// brings or takes its container at once. A kit that wears a whole armour set carries the
+    /// set's bonus too ([`ArmourSets`], `docs/notes/set-bonuses.md`): added as a skill's values
+    /// are, gone with the first piece taken off.
     pub fn kit_modifiers(&self, kit_index: usize) -> [f32; skills::MODIFIERS] {
-        SkillsTree::shared().modifiers(&self.kit_skills(kit_index))
+        let mut modifiers = SkillsTree::shared().modifiers(&self.kit_skills(kit_index));
+        if let Some(kit) = self.kits.get(kit_index) {
+            let worn = kit.slots.iter().flatten().filter_map(|held| self.item(held.item_id));
+            ArmourSets::shared().add_bonus(worn.map(|item| item.dict_id), &mut modifiers);
+        }
+        modifiers
     }
 
     /// The skills of [`Self::kit_modifiers`].
@@ -1952,6 +1960,47 @@ mod tests {
         // Taken off: the container goes with it; nothing of the kit's slots moves.
         account.kits[0].slots[3] = None;
         assert_eq!(account.kit_skills(0), []);
+    }
+
+    /// A kit that wears a whole armour set carries the set's bonus in its block beside its
+    /// skills' (the test data's Zubr UM-4, `game_data::TEST_SETS`); short of a piece, and a kit
+    /// beside it, the skills alone. A mask is no piece.
+    #[test]
+    fn a_kit_in_a_whole_set_carries_the_sets_bonus() {
+        use survarium::v026g::armour_sets::ArmourSets;
+        let dictionary = Dictionary::shared();
+        let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let mut account = Account::new("Alice");
+        *account.skills_mut() = vec![(209, 2)];
+        let skills = SkillsTree::shared().modifiers(account.skills());
+        assert_eq!(account.kit_modifiers(0), skills);
+        let pieces = [(0, "ren_helmet_6"), (2, "ren_torso_6"), (4, "ren_legs_6"), (5, "ren_gloves_6"), (6, "ren_boots_6")];
+        for (slot, name) in pieces {
+            // Short of its last piece the kit has no bonus.
+            assert_eq!(account.kit_modifiers(0), skills, "before {name}");
+            let item_id = account.add_item(dict(name), FULL_CONDITION);
+            account.kits[0].slots[slot] = Some(KitSlot { item_id, count: 1 });
+        }
+        let set = ArmourSets::shared().sets().iter().find(|set| set.key() == "zubr_um4").unwrap();
+        let mut with_set = skills;
+        set.bonus().unwrap().add_to(&mut with_set);
+        let carry = skills::modifier_index("max_carried_weight").unwrap();
+        // Athlete's two ranks and the set's weight limit add up.
+        assert!(with_set[carry] > skills[carry] && skills[carry] > 0.0);
+        assert_eq!(account.kit_modifiers(0), with_set);
+        // The kit beside it wears nothing of the set.
+        assert_eq!(account.kit_modifiers(1), skills);
+        // The block the lobby and a match get is the kit's.
+        let body = crate::v026g::wire::account_body(&account);
+        assert_eq!(body.kits[0].modifiers, with_set);
+        assert_eq!(body.kits[1].modifiers, skills);
+        // A mask is no piece: on, the set is whole as before.
+        let mask = account.add_item(dict("ren_mask_5"), FULL_CONDITION);
+        account.kits[0].slots[1] = Some(KitSlot { item_id: mask, count: 1 });
+        assert_eq!(account.kit_modifiers(0), with_set);
+        // The boots off: the bonus goes with them.
+        account.kits[0].slots[6] = None;
+        assert_eq!(account.kit_modifiers(0), skills);
     }
 
     /// The skill refunded: every kit and preset kit has the container again, so the skill
