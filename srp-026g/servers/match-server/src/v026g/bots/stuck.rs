@@ -3738,13 +3738,18 @@ mod tests {
         let mut st = make_stuck();
         assert_eq!(st.walk_passed(&grid, u32::MAX, p, q), 1, "slow p -> q crossing must reopen");
 
-        // [held link] A match's dead walk shared at 5,000 ms: a way from a world before then does not reopen it; the time it was
-        // first shared stays when it is shared again.
+        // [held link] A match's dead walk shared at 5,000 ms that this body failed itself (a fast fail at 5,500 ms): a way from a
+        // world before the sharing does not reopen it; the time it was first shared stays when it is shared again. One it never
+        // failed (a mate's crossing straddling the sharing) is reopened by any way across.
         let mut st = Stuck::default();
+        st.held_walk(5_500, p, &[(a, b)]);
         st.share_dead_walks(vec![(a, b)], 5_000);
         st.share_dead_walks(vec![(a, b)], 6_000);
         assert_eq!(st.walk_passed(&grid, 4_900, p, q), 0, "seen before it was shut");
         assert_eq!(st.walk_passed(&grid, 5_000, p, q), 1, "seen since");
+        let mut mate = Stuck::default();
+        mate.share_dead_walks(vec![(a, b)], 5_000);
+        assert_eq!(mate.walk_passed(&grid, 4_900, p, q), 1, "never failed by this body: any way across");
 
         // [held link] A way along the step's face (across its line, a few cm toward it) passing near its middle does not cross it.
         let mut st = make_stuck();
