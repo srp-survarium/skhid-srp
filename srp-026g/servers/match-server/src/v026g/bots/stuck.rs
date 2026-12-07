@@ -1037,17 +1037,24 @@ impl Stuck {
             return false;
         }
         let alone = beside.is_none_or(|b| b.distance_m > BESIDE_M);
+        // [held link] A give-up at a spot the ladder holds hopeless (its catch now the [`HOPELESS_TIMES`]th or later there, the
+        // note's "hopeless (Ladder)") tells each step as both of the failures that shut it (`unstick.dead_links.after`): the
+        // body was held there by its keys, alone and unhit, five times. The held link's small world: one failure per give-up
+        // at 5 s a give-up, and a doorway five rows wide, took 160 s to shut.
+        let tells = if self.hopeless_here(time, feet) { 2 } else { 1 };
         if !grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk) {
             // [held link] A pulled leg (its next point floors on): no step of its own to shut here. The walk steps the held body
             // pushes across toward it (`drive::crossing_steps`, as the held fail-fast takes them) are told to the match only; the
             // match's shut of them is opened again by a last-resort search, a give-up's own shut never is.
             if alone {
                 let crossing = super::drive::crossing_steps(grid, feet, next.at);
-                self.failed_links.extend(crossing.into_iter().map(|(a, b)| super::dead_links::FailedLink {
-                    kind: super::dead_links::FailedKind::Walk,
-                    take_off: grid.position(a),
-                    landing: grid.position(b),
-                }));
+                for _ in 0..tells {
+                    self.failed_links.extend(crossing.iter().map(|&(a, b)| super::dead_links::FailedLink {
+                        kind: super::dead_links::FailedKind::Walk,
+                        take_off: grid.position(a),
+                        landing: grid.position(b),
+                    }));
+                }
             }
             return false;
         }
@@ -1066,18 +1073,27 @@ impl Stuck {
             }),
         }
         if alone {
-            self.failed_links.push(super::dead_links::FailedLink {
+            let told = super::dead_links::FailedLink {
                 kind: super::dead_links::FailedKind::Walk,
                 take_off: grid.position(from.node),
                 landing: grid.position(next.node),
-            });
+            };
+            self.failed_links.extend(std::iter::repeat_n(told, tells));
         }
         true
     }
 
+    /// [held link] Whether the catch at `time` at `feet` is the [`HOPELESS_TIMES`]th or a later one at its spot
+    /// ([`Self::hopeless_note`]'s count).
+    fn hopeless_here(&self, time: u32, feet: Vec3) -> bool {
+        self.spots
+            .iter()
+            .any(|spot| spot.last == time && near(spot.at, feet) && spot.counted().is_some_and(|(_, times)| times >= HOPELESS_TIMES))
+    }
+
     /// [held fail-fast] Two worlds of one life showed this body at `before`, then at `feet`: a walk step shut to it (its own or the
     /// match's) that the way between them crossed is a walk the client makes. Crossed: forward motion along `p -> q` of at least
-    /// `(step_len * 0.5).max(0.25)` crossing the step's midpoint plane from the `p`-side to the `q`-side, passing within
+    /// `(step_len * 0.5).max(0.25)` from at most the step's middle to its landing ([held link] within [`WALK_REACHED_M`]), passing within
     /// [`WALK_PASSED_M`] of the step's middle (flat), `before` at its start floor's height and `feet` at its end's (within
     /// [`WALK_PASSED_UP_M`]). Its own shut of each is lifted, and each is told to the match as made ([`Self::tell_made_links`],
     /// `DeadLinks::made`: a dead walk opened, its siblings with it). Gives how many were.
@@ -3749,6 +3765,27 @@ mod tests {
         let told = pulled.tell_failed_links();
         assert!(!told.is_empty());
         assert!(told.iter().all(|t| t.landing.x > feet.x && (t.take_off - feet).length() <= grid.body().radius + 1e-3), "{told:?}");
+
+        // [held link] A give-up at a spot the ladder holds hopeless (its fifth catch there) tells the leg's step as both failures.
+        let rule = UnstickTuning::default();
+        let mut hopeless = Stuck::default();
+        let mut time = 100_000;
+        for _ in 0..HOPELESS_TIMES {
+            assert_eq!(walk_in(&mut hopeless, time, feet, &rule), None);
+            time += 1_600;
+            assert!(walk_in(&mut hopeless, time, feet, &rule).is_some(), "caught at {time}");
+            hopeless.reset();
+            time += 3_000;
+        }
+        let caught = time - 3_000;
+        assert!(hopeless.hopeless_note(caught, feet).contains("hopeless (Ladder)"), "the fifth catch");
+        assert!(hopeless.shut_walk_on_give_up(caught, &grid, feet, from, next, true, None, None));
+        let told = hopeless.tell_failed_links();
+        assert_eq!(told.len(), 2, "told as both failures: {told:?}");
+        assert!(told.iter().all(|t| (t.take_off, t.landing) == (from.at, next.at)));
+        let mut links = super::super::dead_links::DeadLinks::default();
+        let dead_tuning = super::super::tuning::DeadLinksTuning::default();
+        assert_eq!(links.learn(caught, 0, &told, &dead_tuning).len(), 1, "shut for the match at once");
     }
 
     /// Vector Laboratory b5 (`608bc6fb`): an earlier `Unmarked` stuck catch (`873400`) followed later by a
