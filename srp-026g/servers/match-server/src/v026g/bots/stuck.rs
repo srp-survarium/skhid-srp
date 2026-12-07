@@ -154,8 +154,8 @@ pub const WALK_PASSED_UP_M: f32 = 0.15;
 /// forward motion along it ([held link] the way's part along the step, not its length) of at least `(step_len * 0.5).max(0.25)`,
 /// from at most its middle to its landing ([held link] within [`WALK_REACHED_M`], passing it within [`WALK_LANDING_M`] or ending
 /// [`WALK_BEYOND_M`] past it), passing within [`WALK_PASSED_M`] of its middle (flat), `before`
-/// at `p`'s height and `feet` at `q`'s (within [`WALK_PASSED_UP_M`]). For a bot's own steps ([`Stuck::walk_passed`]) and [held
-/// link] for a human's body across a walk the match shut (`DeadLinks::humans_seen`).
+/// at `p`'s height and `feet` at `q`'s (within [`WALK_PASSED_UP_M`]). For a bot's own steps ([`Stuck::walk_passed`]); [held link] a
+/// human's way has its own, looser test (`dead_links::human_crossed`).
 ///
 /// [held link] With the way's length, a walk along a wall made the steps across it: on the held link's small world
 /// (`tests/held_link_walk.rs`) a way of 0.9 m along the doorway's wall that drifted 4 cm toward it passed within 0.33 m of a shut
