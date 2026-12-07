@@ -14,7 +14,7 @@ use survarium::v026g::drops::Rng;
 use survarium::v026g::lobby::client_model::{Decoded, FriendshipPush, Permitted};
 use survarium::v026g::lobby::requests::ClientMessage;
 use survarium::v026g::lobby::requests::INVENTORY_SLOT;
-use survarium::v026g::lobby::{ClientState, FULL_CONDITION, NameRefusal, channel};
+use survarium::v026g::lobby::{ClientState, FULL_CONDITION, KeptView, NameRefusal, channel};
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::late_join::PATCH_REVISION;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, event};
@@ -503,6 +503,29 @@ fn known_to_every_seller(account: &mut Account) {
     for faction in 1..=4 {
         account.add_reputation(faction, 40_000);
     }
+}
+
+/// The kept lines of `view` among `decoded` (`lobby::kept_chat_text`): (the
+/// age in seconds, sender, text).
+fn kept_lines(decoded: &[Decoded], view: KeptView) -> Vec<(u64, String, String)> {
+    decoded
+        .iter()
+        .filter_map(|message| match message {
+            Decoded::ChatText {
+                sender_type: 5,
+                sender_name,
+                sender_clan_tag: Some(_),
+                channel,
+                body,
+                ..
+            } if *channel == view.channel() => {
+                let (age, text) = body.split_once(' ').expect("a kept line's age, then its text");
+                let age = age.parse().expect("a kept line's age in seconds");
+                Some((age, sender_name.clone(), text.to_owned()))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// A shop record the account can buy now: a stack or not.

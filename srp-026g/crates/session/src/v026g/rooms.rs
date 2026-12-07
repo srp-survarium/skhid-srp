@@ -301,6 +301,8 @@ pub enum Said {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatLine {
     pub said: Said,
+    /// When it was said.
+    pub at: Instant,
     pub from: u32,
     pub name: String,
     pub tag: String,
@@ -2623,6 +2625,7 @@ mod tests {
         assert!(rooms.public_queue().is_empty());
         let line = ChatLine {
             said: Said::InRoom,
+            at: now,
             from: 1,
             name: "Alice".to_owned(),
             tag: String::new(),
@@ -3450,6 +3453,7 @@ mod tests {
         let key = room_of(&mut rooms, 1, 6, None, now);
         let line = |said: Said, i: usize| ChatLine {
             said,
+            at: now,
             from: 1,
             name: "Alice".to_owned(),
             tag: String::new(),
