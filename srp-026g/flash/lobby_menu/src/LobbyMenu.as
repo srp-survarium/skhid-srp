@@ -2173,7 +2173,6 @@ package
          {
             return;
          }
-         var weapon:Boolean = UpgradeWindow.isWeaponCategory(int(itemData.category));
          // from the shop: the window lists what is owned, as from the inventory (the shop's list
          // has no owned decals or camouflages)
          _upgradeFromShop = this.inventory_list.isShop;
@@ -2185,12 +2184,7 @@ package
          this.inventory_list.mainTabBar.selectedIndex = InventoryTab.INVENTORY;
          this.inventory_list.mainTabBar.enabled = false;
          this.inventory_list.inventoryTabPage.enabled = false;
-         // what fits the window: an armour's decals and camouflages; a weapon's window chooses by the
-         // page it opens on (its scopes, or its camouflages and decals: UpgradeWindow.showPage)
-         if(!weapon)
-         {
-            this.inventory_list.selectCategory([ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
-         }
+         // what fits the window the window lists itself, once it has the item (UpgradeWindow.updateData)
          this.inventory_list.toggleUpgradeMode();
          this.modifierWindow.visible = true;
          this.dragRegion.mouseEnabled = false;

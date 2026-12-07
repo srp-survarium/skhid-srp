@@ -2,14 +2,15 @@
 """make_pack.py: the content pack of the weapons' own camouflages (docs/notes/weapon-camo.md, "A
 weapon's own camouflage") and the edit list of their pairs.
 
-usage: python3 make_pack.py --template <stock camo_new_year.options> --bodies <files folder>[:<more>...]
+usage: python3 make_pack.py --template <stock camo_new_year.options> --icons <render_paints.py --lobby folder>
                             --record <weapon-modules build record> --out <packs folder>/weapon-own-camo-<version>
-       (Pillow and NumPy: nix-shell -p 'python3.withPackages(p: [p.numpy p.pillow])')
+       (Pillow: nix-shell -p 'python3.withPackages(p: [p.numpy p.pillow])')
 
 --template  gameplay/items/upgrades/camouflages/premium/camo_new_year.options of the stock
             resources.db (its sha256 is checked): the item config every camouflage is made of.
---bodies    the files of the packs that hold the guns' bodies and their textures (weapon-modules,
-            weapons-069): the icons are cut from the paint's own texture.
+--icons     the lobby icons ../wiki/render_paints.py --lobby draws, <name>.<side>.png for each of
+            SHEETS: the weapon in its paint as the site draws it, centred, across what of the cell
+            shows (the square, or the circle the window's slot shows of the big one).
 --record    the weapon-modules pack's build record (<pack>.modules-069d.json): each gun's body and
             the gun whose fits it takes, and each paint's record (its `paints`).
 
@@ -28,10 +29,10 @@ wearing it, and nothing else is read:
 so the game draws the weapon as that body, fitted or not, with no bake and no code of its own. The
 pack holds the item configs (0.26g's New Year camouflage with the id, the modification, the name
 key, the icon cell and the drop of an atlas camouflage: drp_camo, weight 160, 1 silver), the
-dictionary rows and the icons (a 72 px disc and a 140 px square of the paint where it differs most
-from the plain gun's texture). ../content-edit/weapon-own-camo-1.json, written beside, pairs each
-with its weapon in items_compatibility: the pair is what makes it that weapon's own, for srp
-(survarium::v026g::dictionary::OwnCamouflages) and for the lobby (UpgradeWindow.ownCamouflages).
+dictionary rows and the icons (the camouflage atlases' 72 and 140 px cells, as every camouflage's:
+the weapon in the paint, the site's picture; @10 and before, a disc and a square of the paint's
+texture). ../content-edit/weapon-own-camo-1.json, written beside, pairs each with its weapon in
+items_compatibility: the pair is what makes it that weapon's own, for srp (survarium::v026g::dictionary::OwnCamouflages) and for the lobby (UpgradeWindow.ownCamouflages).
 
 A body must take its weapon's fits as they are (the record's fits_like, the weapon's own): srp accepts
 a fit by the weapon, the game resolves it by the body's record.
@@ -43,17 +44,14 @@ import json
 import sys
 from pathlib import Path
 
-import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'content-edit'))
-sys.path.insert(0, str(HERE.parent / 'weapon-icons'))
 import content_edit as ce  # noqa: E402
-import renderer  # noqa: E402
 
 PACK_ID = 'weapon-own-camo'
-VERSION = '10'
+VERSION = '11'
 # The ids are the camouflage atlas's after its own (2800..3259 are its to grow into): the icon's
 # cell follows from the id by the atlas's rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800
@@ -64,7 +62,10 @@ CONFIGS = 'gameplay/items/upgrades/camouflages/own/'
 TEMPLATE = dict(sha256='6f4c32c193669ffb97c3b1ddaaf0bf260df5dfbb0463033ba46bb238b935c86c', modification=130015,
                 key='st_camo_new_year', icon=(1, 7), texture='character/human/camo/premium/new_year')
 MOVIE = 'flash_movies/lobby_menu.swf'
-SHEETS = (('LobbyMenu_CamoIcons', 72), ('LobbyMenu_CamoIconsBig', 140))
+# (atlas, its cell's side, what of the cell shows: None the whole square (the lists' tiles), else the
+# diameter of the circle it shows in (the window's camouflage slot: UpgradeSlot's mask at its filled
+# size, UpgradeWindow's setTransitionSize(95, 105); the icon at its own size, centred))
+SHEETS = (('LobbyMenu_CamoIcons', 72, None), ('LobbyMenu_CamoIconsBig', 140, 105))
 EDIT_LIST = HERE.parent / 'content-edit' / 'weapon-own-camo-1.json'
 
 
@@ -135,6 +136,9 @@ def item_config(template, row, model, gun):
 
 
 class Bodies:
+    """The files of the packs that hold the guns' bodies (weapon-modules, weapons-069), the first
+    root's first (../wiki/render_paints.py's)."""
+
     def __init__(self, roots):
         self.roots = [Path(root) for root in roots]
 
@@ -144,67 +148,11 @@ class Bodies:
                 return root / relative
         raise FileNotFoundError(relative)
 
-    def textures(self, model):
-        """{surface: its diffuse texture, RGB} of a body's first level of detail."""
-        settings = renderer.config_strings(self.file(f'models/{model}.skinned_model/settings').read_bytes())
-        out = {}
-        for key, surface in settings.items():
-            if not key.startswith('lod_hierrarchy.LOD0.surfaces.'):
-                continue
-            material = renderer.config_strings(self.file(
-                f'material_instances/{settings[f"material_settings.{surface}.material_name"]}.material').read_bytes())
-            name = material['material.g_stage.effect.texture_diffuse.value']
-            out[surface] = np.asarray(Image.open(self.file(f'textures/{name}.dds')).convert('RGB'), float)
-        return out
-
-
-def swatch(paint, plain):
-    """The square of the paint's textures that differs most from the plain gun's, a quarter of the
-    texture's side: where the paint is, as a pattern's tile shows a pattern. A paint that is the
-    plain gun's textures and a part of its own (the TOZ-122 "Hunter"'s decoration): the square of
-    that part's texture that differs most from its own mean colour."""
-    best = window(((texture, plain.get(surface)), surface) for surface, texture in paint.items())
-    if best is None:
-        best = window(((texture, texture.mean((0, 1))), surface) for surface, texture in paint.items()
-                      if surface not in plain)
-    if best is None:
-        raise ValueError('the paint does not differ from the plain gun')
-    _, surface, x, y, side = best
-    return Image.fromarray(paint[surface][y:y + side, x:x + side].astype(np.uint8)), (surface, x, y, side)
-
-
-def window(pairs):
-    """(score, surface, x, y, side) of the window whose texture differs most from its reference and
-    is most a pattern: its mean difference times std / (std + 16), std its colours' spread, so a
-    flat or black patch that differs (a stock painted black) loses to the paint's pattern. None
-    when no window differs by 8 on the mean."""
-    best = None
-    for (texture, base), surface in pairs:
-        if base is None or base.shape not in (texture.shape, (3,)):
-            continue
-        difference = np.abs(texture - base).sum(2)
-        grey = texture.sum(2)
-        side = texture.shape[0] // 4
-        step = side // 4
-        # Each window's means, by summed tables.
-        tables = [np.pad(a.cumsum(0).cumsum(1), ((1, 0), (1, 0))) for a in (difference, grey, grey * grey)]
-        for y in range(0, texture.shape[0] - side + 1, step):
-            for x in range(0, texture.shape[1] - side + 1, step):
-                diff, mean, square = ((t[y + side, x + side] - t[y, x + side] - t[y + side, x] + t[y, x]) / side ** 2
-                                      for t in tables)
-                if diff < 8:
-                    continue
-                spread = max(square - mean * mean, 0) ** 0.5
-                score = diff * spread / (spread + 16)
-                if best is None or score > best[0]:
-                    best = (score, surface, x, y, side)
-    return best
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--template', required=True, type=Path)
-    parser.add_argument('--bodies', required=True)
+    parser.add_argument('--icons', required=True, type=Path)
     parser.add_argument('--record', required=True, type=Path)
     parser.add_argument('--out', required=True, type=Path)
     args = parser.parse_args()
@@ -212,18 +160,13 @@ def main():
     if hashlib.sha256(template).hexdigest() != TEMPLATE['sha256']:
         sys.exit(f'{args.template} is not the stock camo_new_year.options')
     record = json.loads(args.record.read_text())
-    bodies = Bodies(args.bodies.split(':'))
     if args.out.exists():
         sys.exit(f'{args.out} is already there')
     donor_of = {live: donor for live, (_, donor) in record['items'].items()}
     dict_of = {live: dict_id for live, (dict_id, _) in record['items'].items()}
     paints = record.get('paints', {})
-
-    circle = Image.new('L', (288, 288))
-    ImageDraw.Draw(circle).ellipse((0, 0, 287, 287), fill=255)
-    circle = circle.resize((72, 72), Image.Resampling.LANCZOS)
     ops, entries, pairs, notes = [], [], [], []
-    icon_ops = [{'op': 'atlas_icons_add', 'swf': MOVIE, 'symbol': symbol, 'icons': []} for symbol, _ in SHEETS]
+    icon_ops = [{'op': 'atlas_icons_add', 'swf': MOVIE, 'symbol': symbol, 'icons': []} for symbol, _, _ in SHEETS]
     for row in rows():
         if paints.get(row['name']) != [row['id'], row['body']]:
             sys.exit(f'{row["name"]}: the table\'s record is {paints.get(row["name"])}, not [{row["id"]}, {row["body"]}]')
@@ -239,17 +182,16 @@ def main():
         entries.append(dict(dict_id=row['id'], name=row['name'], cfg_name=config, item_category=25,
                             is_premium=False, is_stack=False, base_cost=PRICE))
         pairs.append((dict_of[row['weapon']], row['id']))
-        tile, where = swatch(bodies.textures(body['model']), bodies.textures(weapon['model']))
         cell = icon_cell(row['id'])
-        for op, (symbol, size) in zip(icon_ops, SHEETS):
-            icon = tile.resize((size, size), Image.Resampling.LANCZOS)
-            if size == 72:
-                icon.putalpha(circle)
+        for op, (symbol, size, _) in zip(icon_ops, SHEETS):
+            icon = Image.open(args.icons / f'{row["name"]}.{size}.png')
+            if icon.size != (size, size) or icon.mode != 'RGBA':
+                sys.exit(f'{row["name"]}: {icon.size} {icon.mode} icon, not {size}x{size} RGBA')
             source = f'icons/{symbol}/r{cell[0]:02}c{cell[1]:02}.png'
             (args.out / source).parent.mkdir(parents=True, exist_ok=True)
             icon.save(args.out / source)
             op['icons'].append({'row': cell[0], 'col': cell[1], 'source': source})
-        notes.append(f'{row["name"]}: {row["weapon"]} as {row["body"]} ({body["model"]}); icon {where}')
+        notes.append(f'{row["name"]}: {row["weapon"]} as {row["body"]} ({body["model"]})')
     ops.append({'op': 'dictionary_add', 'table': 'items_dict', 'entries': entries})
     ops.extend(icon_ops)
     manifest = dict(format_version=1, id=PACK_ID, version=VERSION, target_build='0.26g',

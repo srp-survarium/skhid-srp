@@ -90,8 +90,11 @@ generic ones are shown)".
   (`set_items_compatibility`, `UpgradeWindow.ownCamouflages`). No table in code.
 - **The lobby.** While an Appearance window is open the inventory lists, of the camouflages, the
   generic ones and that weapon's own (armour's window: the generic ones). The item's card says
-  "Can be installed on: <weapon>". Its icon is a swatch of the paint cut from its texture, a disc
-  and a square as every camouflage's.
+  "Can be installed on: <weapon>". The window chooses its own list once it has the item (armour's
+  too: the lobby chose armour's before, and it listed every weapon's own). Its icon is the weapon in
+  the paint, the site's picture drawn at the camouflage atlases' square cells (72 px in the lists,
+  140 in the window's slot), the gun across, centred, a pistol as much smaller (weapon-own-camo@11;
+  before, a disc and a square of the paint's texture).
 - **The site.** `/wiki/camouflages` lists them as a block of their own, "Weapon paints": each the
   weapon in that paint, drawn as the site's weapon pictures (`scripts/wiki/render_paints.py`), with
   its name and the weapon's (the owner, 2026-12-06: "not camo circles but with weapon prerenders").
