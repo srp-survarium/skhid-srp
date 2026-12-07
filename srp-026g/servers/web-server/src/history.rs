@@ -165,6 +165,22 @@ fn page_text(lang: Lang) -> Value {
         ("perDay", lang.t("by day")),
         ("perWeek", lang.t("by week")),
         ("mostPlayed", lang.t("Most played maps and modes")),
+        // The Bot runs board.
+        ("bots", lang.t("Bot runs")),
+        ("solo", lang.t("Solo")),
+        ("fastest", lang.t("Fastest win")),
+        ("mostKills", lang.t("Most kills")),
+        ("time", lang.t("Time")),
+        ("side", lang.tc("team", "Side")),
+        ("teamSize", lang.t("Team size")),
+        ("party", lang.t("Party")),
+        ("revision", lang.t("Revision")),
+        ("allRevisions", lang.t("All revisions")),
+        ("allSizes", lang.t("All sizes")),
+        ("equipment", lang.t("Equipment level")),
+        ("date", lang.t("Date")),
+        ("records", lang.t("Records")),
+        ("noRuns", lang.t("No runs yet.")),
     ];
     let mut text: serde_json::Map<String, Value> = words
         .into_iter()
@@ -343,6 +359,8 @@ enum Endpoint {
     /// The Modes board: by mode, with each mode's trend, and the most
     /// played map + mode pairs.
     Modes(plays::Span),
+    /// The Bot runs board: every bot map's fastest wins and most kills.
+    BotRuns(runs::Filter),
 }
 
 /// Why a request is not answered.
@@ -637,6 +655,11 @@ impl Endpoint {
             },
             "maps" => Self::Maps(query.span()?),
             "modes" => Self::Modes(query.span()?),
+            "bot-runs" => Self::BotRuns(runs::Filter {
+                runners: runs::Runners::parse(query.text("runners")).ok_or(Refusal::BadRequest)?,
+                revision: query.number("revision")?,
+                team_size: query.number("team_size")?,
+            }),
             _ => return Err(Refusal::NotFound),
         })
     }
@@ -967,6 +990,12 @@ fn answer(
             lang,
             &plays::Atlas::shared(),
         ),
+        Endpoint::BotRuns(filter) => runs::answer(
+            &history.bot_runs()?,
+            filter,
+            &|account_id| !banned(account_id),
+            lang,
+        ),
     })
 }
 
@@ -1232,6 +1261,7 @@ fn clan_line(clan: &ClanLine) -> Value {
 }
 
 mod plays;
+mod runs;
 
 #[cfg(test)]
 pub(crate) mod tests;

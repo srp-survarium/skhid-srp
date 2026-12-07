@@ -271,6 +271,30 @@ try {
   assert.equal(await count('.stats-board .stats-table tbody tr'), 23);
   assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), true, 'no older page');
 
+  // The Bot runs board: the first bots' map's fastest wins, the record first in the accent, each
+  // time m:ss.s; its two lists by the keys' buttons; Team adds the party's column; the records of
+  // every map of the mode under it.
+  await navigate('/stats?board=bots&lang=en');
+  assert.deepEqual(await cells('.stats-keys button'), ['Fastest win', 'Most kills']);
+  const bots = answered['bot-runs'];
+  const shownMap = bots.maps[0];
+  assert.ok(shownMap.fastest.length > 0, 'the preview has runs on the first map');
+  const firstTable = selector => evaluate(`JSON.stringify([...document.querySelector('.stats-board .stats-table').querySelectorAll(${JSON.stringify(selector)})].map(e => e.textContent))`).then(JSON.parse);
+  assert.deepEqual(await firstTable('thead th'), ['#', 'Player', 'Time', 'Side', 'Team size', 'Revision', 'Equipment level', 'Date']);
+  assert.equal((await firstTable('tbody tr')).length, shownMap.fastest.length);
+  assert.ok((await firstTable('tbody td.sorted')).every(cell => /^\d+:\d\d\.\d$/.test(cell)), 'm:ss.s');
+  assert.equal(await evaluate("document.querySelector('.stats-board .stats-table tbody tr').classList.contains('stats-record')"), true);
+  assert.equal(await count('.stats-board .stats-filters select'), 3, 'map, team size, revision');
+  await screenshot('boards-bots');
+  await evaluate("[...document.querySelectorAll('.stats-keys button')].find(b => b.textContent === 'Most kills').click()");
+  await settled();
+  assert.deepEqual(await firstTable('tbody td.sorted'), shownMap.kills.map(run => String(run.kills)));
+  await evaluate("[...document.querySelectorAll('.stats-board .slot-filter button')].find(b => b.textContent === 'Team').click()");
+  await settled();
+  assert.ok(new URL(await evaluate('location.href')).searchParams.get('runners') === 'team');
+  assert.ok((await firstTable('thead th')).includes('Party') || await count('.stats-board .stats-empty') > 0);
+  await screenshot('boards-bots-team');
+
   // The Maps board: the counted matches (22 of the 23) by map, in the order of the rooms' create
   // window (every ported version its own map; the preview's window is every playable map, by
   // id: the stock levels in their order), each with its matches in a column; under each its

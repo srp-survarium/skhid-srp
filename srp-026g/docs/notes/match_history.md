@@ -12,7 +12,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   `servers/web-server/stats/history.js` fills from the API when it is viewed.
 - The address says what it shows: `?id=<account>` (a player: its matches, or with `&tab=weapons`
   its weapons, with `&tab=skills` its skills), `?match=<number>`, `?clan=<tag>`, else the
-  leaderboards (`?board=players|clans|best|latest&by=<key>`), under the day's leaders (five
+  leaderboards (`?board=players|clans|best|latest|maps|modes|bots&by=<key>`), under the day's leaders (five
   lists of five: kills, assists, score, wins, hours; they open up to 20 or 50 each by the buttons
   at their heading, `&leaders=20|50`, the owner, 2026-11-20) and the all-time totals. Each view is drawn once empty in
   its final shape, then with its data, so nothing moves while it loads; match lists grow by
@@ -113,7 +113,9 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 
 - The stats are part of our own site (skhid.link), not the old survarium.pro stack.
 - Every finished match is kept in `srp.db`, private rooms and matches against bots too; only public
-  matches are ever served, counted in totals, or shown in a list.
+  matches are ever served, counted in totals, or shown in a list. The one exception is the Bot runs
+  board (the owner, 2026-12-07: a speedrun leaderboard of the matches played with bots): its runs
+  of matches against bots, Play vs Bots' and rooms made with bots (below).
 - The server's bots (account 0) and test bots (`SRP_BOT_ACCOUNTS`) are never kept.
 - Never served: login names, addresses, bans or their reasons, the hidden matchmaking rating
   (`g26_balance`). "Rating" is the visible one players see in the lobby.
@@ -227,6 +229,15 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 - Each match says where it comes from (`source`, migration 27): `live`, written by srp at its end,
   or `recording`, made again later from its recording (below). A line keeps its match's end
   (`ended_at`) for the order of a player's and a clan's matches.
+- A match's play (migration 33, `history::Play`; the Bot runs board's): `played_ms`, from the
+  countdown's end to the match's end (the match server's `played_ms`; `duration_ms` counts the
+  warm-up), `match_end` (`mode_rule`, `time_limit` or `deserted`), `team_size` (the most roster
+  places a team had, bots too), `revision` (the server's `SRP_MIN_PATCH_REVISION`, which the release
+  sets to its own; NULL on a server of no release) and `gear_level` (the highest equipment level of
+  its players, `Results::match_gear`; NULL after a restart). A line's `whole`: in the match from
+  play's start to its end, never away (not left, there at the end, its stays as long as play). None
+  of them is kept of a match of before the migration, nor can be worked out: only matches written
+  from it on have runs.
 
 ## Matches of before the history
 
@@ -580,6 +591,32 @@ each step of `steps` (each step's start, Unix seconds; `step`: `hour` for a day,
 {"period":"week","matches":60,"step":"day","steps":[1793059200,…],
  "modes":[{"mode":"Team Deathmatch","mode_url":"…","rules":4,"rank":1,"matches":24,"share":0.4,"duration_s":840,"trend":[2,5,3,4,3,4,3]}],
  "pairs":[{"map":"Rudnya","map_key":"level_01","map_icon":"…","mode":"Team Deathmatch","mode_url":"…","rules":4,"matches":9,"share":0.15}]}
+```
+
+### `GET /api/history/bot-runs?runners=<solo|team>&revision=<n>&team_size=<n>`
+
+The Bot runs board (`history/runs.rs`; `?board=bots&by=fastest|kills` on the page, with `&map=`,
+`&runners=team`, `&size=`, `&revision=`). A run is a match against the server's bots (`vs_bots`:
+Play vs Bots, or a room made with bots) with its play kept, that came to its own end
+(`mode_rule` or `time_limit`; not deserted or stalled; a server stop settles nothing), whose
+humans were all on one side and all `whole`: one human a solo run, two or more a team run. Its
+time is `played_ms`; its kills its humans' together. A board is a map id and mode, every map the
+bots play (`pvb::MAPS`, their order) and any other a run was on; side, team size, party,
+revision and equipment level are a run's columns, not boards. `fastest`: the runs their side won,
+the shortest first (ties: the earlier); `kills`: every run, a loss too, the most first (ties: the
+shorter, then the earlier). Each lists a player's (a group's: the same accounts in any order) best
+run once, 20 at most, of the revision and team size asked (all by default; nothing resets at a
+release). Banned players' runs are left out. `revisions` and `team_sizes` are those of all runs.
+Read from `MatchHistory::bot_runs` (every bot match with its play, kept until a match is written).
+
+```json
+{"runners":"solo","revision":null,"team_size":null,"revisions":[88,87],"team_sizes":[6,8],
+ "maps":[{"map_id":61,"map":"Rudnya","map_key":"level_01","map_icon":"…","mode":"Protective device",
+          "mode_url":"…","rules":2,
+          "fastest":[{"players":[{"id":1042,"name":"Sheep","clan":null}],"time_ms":312400,"kills":31,
+                      "won":true,"side":0,"team_size":6,"party":1,"revision":88,"gear_level":12,
+                      "ended_at":1793500000}],
+          "kills":[…]}]}
 ```
 
 ### `GET /api/history/clan?id=<clan>` or `?tag=<tag>`

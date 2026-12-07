@@ -159,6 +159,7 @@ fn batteries_map() -> MapId {
 fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
     MatchRecord {
         source: Source::Live,
+        play: None,
         replay_id: ReplayId::new(
             0x1234,
             std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at),
@@ -183,6 +184,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
                     &[(0, "bm_helmet_1"), (2, "bm_torso_4"), (7, "ak_74u")],
                 )],
                 weapons: weapons(),
+                whole: false,
             },
             PlayerRecord {
                 account_id: bob,
@@ -200,6 +202,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
                 },
                 kits: vec![kit(1, &[(7, "uzi")])],
                 weapons: BTreeMap::new(),
+                whole: false,
             },
         ],
     }
@@ -1045,6 +1048,7 @@ fn nothing_private_is_ever_in_an_answer() {
         "/api/history/best".to_owned(),
         "/api/history/clan?id=7".to_owned(),
         "/api/history/top".to_owned(),
+        "/api/history/bot-runs".to_owned(),
     ] {
         let body = world.ok(&target).to_string();
         for secret in [
@@ -1328,6 +1332,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     },
                     kits,
                     weapons,
+                    whole: false,
                 }
             })
             .collect();
@@ -1364,6 +1369,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         let ended_at = now - u64::from(22 - i) * 5_400;
         let record = MatchRecord {
             source: Source::Live,
+            play: None,
             replay_id: ReplayId::new(
                 0x5E1A_0000 + i,
                 std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at - 900),
@@ -1452,6 +1458,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     },
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
+                    whole: false,
                 }
             })
             .collect();
@@ -1459,6 +1466,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         repository
             .record_match(&MatchRecord {
                 source: Source::Live,
+                play: None,
                 replay_id: ReplayId::new(
                     0x5E1B_0000 + i,
                     std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at - 900),
@@ -1534,6 +1542,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     },
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
+                    whole: false,
                 }
             })
             .collect();
@@ -1543,6 +1552,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         repository
             .record_match(&MatchRecord {
                 source: Source::Live,
+                play: None,
                 replay_id: ReplayId::new(
                     0x5E1C_0000 + i,
                     std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at - 900),
@@ -1566,7 +1576,103 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
             })
             .unwrap();
     }
+    preview_bot_runs(&mut repository, FIRST, now, &mut random);
     GameAccounts::with_repository(Box::new(repository)).unwrap()
+}
+
+/// The preview's matches against the server's bots (the Bot runs board),
+/// after all the others: 40 on the first of the bots' maps the game data
+/// has (the tests' has none of them: its batteries and Team Deathmatch
+/// maps then), the first four most; solo runs of the first eight players,
+/// every sixth a team run of two or three, every seventh on team 1 (a room
+/// with bots), 6 or 8 a side, of revisions 86 to 88; every ninth lost, one
+/// deserted and one with a late joiner (no runs).
+fn preview_bot_runs(
+    repository: &mut SqliteGameRepository,
+    first: u32,
+    now: u64,
+    random: &mut dyn FnMut(u64) -> u64,
+) {
+    use session::v026g::persist::history::{Conditions, End, Play};
+    let mut maps: Vec<(MapId, GameMode)> = session::v026g::pvb::MAPS
+        .iter()
+        .filter_map(|&id| survarium::v026g::maps::map_mode(id).map(|map| (id, map.mode)))
+        .collect();
+    if maps.is_empty() {
+        maps = survarium::v026g::maps::playable()
+            .filter(|map| matches!(map.mode, GameMode::Batteries | GameMode::TeamDeathmatch))
+            .map(|map| (map.id, map.mode))
+            .collect();
+    }
+    for i in 0..40u32 {
+        let (map_id, mode) = maps[if i % 3 == 0 { i as usize } else { i as usize % 4 } % maps.len()];
+        let party = match i % 6 {
+            5 => 2 + (i % 2) as usize,
+            _ => 1,
+        };
+        let side = u8::from(i % 7 == 6);
+        let won = i % 9 != 4;
+        let humans: Vec<PlayerRecord> = (0..party)
+            .map(|nth| {
+                let k = (i as usize + nth * 3) % 8;
+                let kills = 8 + random(40);
+                PlayerRecord {
+                    account_id: first + k as u32,
+                    clan_id: None,
+                    line: PlayerLine {
+                        team: side,
+                        place: nth as u8 + 1,
+                        seat: nth as u8,
+                        presence: Presence::Finished,
+                        outcome: if won { Outcome::Won } else { Outcome::Lost },
+                        rating: None,
+                        score: 25 * kills,
+                        kills,
+                        deaths: random(10),
+                        counters: Counters::default(),
+                        played_ms: 0,
+                        experience: None,
+                    },
+                    kits: Vec::new(),
+                    weapons: BTreeMap::new(),
+                    // The 31st joined late.
+                    whole: !(i == 30 && nth == 0),
+                }
+            })
+            .collect();
+        let played_ms = 190_000 + 1_000 * random(600) as u32 + 100 * random(10) as u32;
+        let ended_at = now - DAY * u64::from(40 - i) / 3;
+        repository
+            .record_match(&MatchRecord {
+                source: Source::Live,
+                play: Some(Play {
+                    played_ms,
+                    // The 21st was deserted.
+                    end: if i == 20 { End::Deserted } else if i % 11 == 3 { End::TimeLimit } else { End::ModeRule },
+                    team_size: if i % 4 == 1 { 8 } else { 6 },
+                    conditions: Conditions {
+                        revision: std::num::NonZeroU8::new(86 + (i * 3 / 40) as u8),
+                        gear_level: Some(5 + (i % 11) as u8),
+                    },
+                }),
+                replay_id: ReplayId::new(
+                    0x5E1D_0000 + i,
+                    std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at - 900),
+                ),
+                kind: MatchKind::VsBots,
+                info: MatchInfo {
+                    ended_at,
+                    duration_ms: played_ms + 30_000,
+                    map_id,
+                    mode: LobbyMode::Plain(mode),
+                    match_level: 12,
+                    winner: if won == (side == 0) { Winner::FirstTeam } else { Winner::SecondTeam },
+                    team_points: [0, 0],
+                },
+                players: humans,
+            })
+            .unwrap();
+    }
 }
 
 /// The preview's team modes, in turn (those the game data has maps of: the
@@ -1643,6 +1749,73 @@ fn a_matchs_replay_is_asked_for_by_anyone() {
     // A server without replays: none offered, and the ask says so.
     assert_eq!(ask("/api/history/match?id=23", None).unwrap()["replay"], false);
     assert_eq!(ask("/api/history/replay?id=23", None).unwrap(), json!({ "status": "off" }));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Bot runs board over the preview's matches against bots, as srp
+/// writes them: its runs only (not the deserted one, nor the one with a late
+/// joiner), each best once, and its filters.
+#[test]
+fn the_bot_runs_are_the_whole_won_runs_by_time_and_all_by_kills() {
+    let dir = std::env::temp_dir().join(format!(
+        "srp-web-history-bot-runs-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let accounts = preview(&dir, NOW, 0);
+    let history = accounts.history().unwrap();
+    let ask = |target: &str| {
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        let endpoint = Endpoint::parse(path, query).unwrap();
+        answer(&endpoint, history, None, &|_| false, &[], Lang::En, NOW).unwrap()
+    };
+    let runs = |answer: &Value, list: &str| -> Vec<Value> {
+        answer["maps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|map| map[list].as_array().unwrap().clone())
+            .collect()
+    };
+    let solo = ask("/api/history/bot-runs");
+    assert_eq!(solo["runners"], "solo");
+    assert_eq!(solo["revisions"], json!([88, 87, 86]));
+    assert_eq!(solo["team_sizes"], json!([6, 8]));
+    let map = &solo["maps"][0];
+    for key in ["map", "map_key", "map_icon", "mode", "mode_url"] {
+        assert!(!map[key].is_null(), "{key}: {map}");
+    }
+    let fastest = runs(&solo, "fastest");
+    let kills = runs(&solo, "kills");
+    assert!(!fastest.is_empty() && kills.len() >= fastest.len(), "losses count for kills too");
+    assert!(fastest.iter().all(|run| run["won"] == true && run["party"] == 1));
+    let run = &fastest[0];
+    assert_eq!(
+        keys(run),
+        ["ended_at", "gear_level", "kills", "party", "players", "revision", "side", "team_size", "time_ms", "won"]
+    );
+    // None of the deserted 21st (ended 20 thirds of a day ago) nor the 31st's late joiner.
+    let ended: Vec<u64> = kills.iter().map(|run| run["ended_at"].as_u64().unwrap()).collect();
+    for nth in [20, 30] {
+        assert!(!ended.contains(&(NOW - DAY * (40 - nth) / 3)), "{nth}");
+    }
+    // A board's list: each player once, the fastest first.
+    for map in solo["maps"].as_array().unwrap() {
+        let list = map["fastest"].as_array().unwrap();
+        let ids: Vec<&Value> = list.iter().map(|run| &run["players"][0]["id"]).collect();
+        let unique: std::collections::BTreeSet<String> = ids.iter().map(|id| id.to_string()).collect();
+        assert_eq!(unique.len(), ids.len());
+        assert!(list.windows(2).all(|pair| pair[0]["time_ms"].as_u64() <= pair[1]["time_ms"].as_u64()));
+    }
+    let team = ask("/api/history/bot-runs?runners=team");
+    assert!(runs(&team, "kills").iter().all(|run| run["party"].as_u64().unwrap() >= 2));
+    assert!(!runs(&team, "kills").is_empty());
+    let narrowed = ask("/api/history/bot-runs?revision=88&team_size=8");
+    assert!(runs(&narrowed, "kills").iter().all(|run| run["revision"] == 88 && run["team_size"] == 8));
+    for bad in ["runners=duo", "revision=0", "team_size=x"] {
+        assert!(Endpoint::parse("/api/history/bot-runs", bad).is_err(), "{bad}");
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 

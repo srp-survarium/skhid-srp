@@ -27,7 +27,11 @@
     // Their periods (`&period=`, PERIODS), all time first.
     maps: ['all', 'month', 'week', 'day'],
     modes: ['all', 'month', 'week', 'day'],
+    // Its two lists (BOT_LISTS).
+    bots: ['fastest', 'kills'],
   };
+  // The Bot runs board's lists: their words, and how a run's number reads in each.
+  const BOT_LISTS = {fastest: 'fastest', kills: 'mostKills'};
   // The boards whose keys are periods of the matches, said by `&period=` (all time: none).
   const BY_PERIOD = ['maps', 'modes'];
   // What a list by a key leaves out, said beside the boards.
@@ -823,6 +827,109 @@
     return [modes, note, el('h2', {className: 'stats-heading'}, TEXT.mostPlayed), pairs];
   }
 
+  // The Bot runs board (bot-runs): matches against the server's bots that came to their own end
+  // with their humans on one side and there all along. A board a bots' map, picked by its mode
+  // (buttons) and in the filters (the map, the team size and the revision; all by default); the
+  // runners alone or two and more (Solo / Team); its list (`key`: the fastest wins, or the most kills
+  // of any run), each player's (a group's) best run once, the record first. Under it, every map of
+  // the mode's records of both lists. What the address keeps: `&map=`, `&runners=team`, `&size=`,
+  // `&revision=`.
+  const runTime = ms => {
+    const tenths = Math.floor(ms / 100);
+    return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths % 600 / 10)).padStart(2, '0')}${numbers.format(0.5).charAt(1)}${tenths % 10}`;
+  };
+  const runPlayers = run => el('span', {}, run.players.flatMap((player, i) => [i ? ', ' : '', playerLink(player)]));
+  const runSide = run => el('span', {className: `stats-side stats-team${run.side}`}, `${TEXT.team} ${run.side + 1}`);
+  const teamSize = size => `${size}v${size}`;
+  const runValue = list => list === 'fastest' ? run => runTime(run.time_ms) : run => n(run.kills);
+  function botsBoard(list, body, keep) {
+    const state = {
+      map: Number(asked('map')) || null, runners: asked('runners') === 'team' ? 'team' : 'solo',
+      size: Number(asked('size')) || null, revision: Number(asked('revision')) || null,
+    };
+    const cache = botsBoard.cache || (botsBoard.cache = new Map());
+    const ask = () => ({runners: state.runners, ...(state.size ? {team_size: state.size} : {}), ...(state.revision ? {revision: state.revision} : {})});
+    const remember = () => {
+      const url = new URL(location.href);
+      for (const [name, value] of [['map', state.map], ['runners', state.runners === 'team' ? 'team' : null], ['size', state.size], ['revision', state.revision]]) {
+        if (value) url.searchParams.set(name, value); else url.searchParams.delete(name);
+      }
+      history.replaceState(null, '', url);
+      keepLanguage();
+    };
+    const columns = () => [[TEXT.rank, run => n(run.rank + 1)], [state.runners === 'team' ? TEXT.players : TEXT.player, runPlayers, 'l'],
+      [list === 'fastest' ? TEXT.time : TEXT.kills, runValue(list), 'sorted'], [TEXT.side, runSide],
+      [TEXT.teamSize, run => teamSize(run.team_size)], ...(state.runners === 'team' ? [[TEXT.party, run => n(run.party)]] : []),
+      [TEXT.revision, run => n(run.revision)], [TEXT.equipment, run => n(run.gear_level)], [TEXT.date, run => ended(run.ended_at), 'l']];
+    // A record's cell: its number over who made it.
+    const record = (map, of) => {
+      const run = map[of][0];
+      return run ? el('span', {}, el('b', {}, runValue(of)(run)), el('small', {className: 'stats-under'}, run.players.map(player => player.name).join(', '))) : '—';
+    };
+    function draw(data) {
+      if (!keep()) return;
+      const modes = data ? [...new Set(data.maps.map(map => map.mode))] : [];
+      const chosen = data && (data.maps.find(map => map.map_id === state.map) || data.maps[0]);
+      if (chosen) state.map = chosen.map_id;
+      remember();
+      const mode = chosen && chosen.mode;
+      const button = (label, pressed, choose) => {
+        const node = el('button', {type: 'button'}, label);
+        node.setAttribute('aria-pressed', String(pressed));
+        node.addEventListener('click', choose);
+        return node;
+      };
+      const switches = el('div', {className: 'slot-filter'},
+        modes.map(each => button(each, each === mode, () => { state.map = data.maps.find(map => map.mode === each).map_id; draw(data); })),
+        el('span', {className: 'stats-gap'}),
+        [['solo', TEXT.solo], ['team', TEXT.team]].map(([value, label]) => button(label, state.runners === value, () => { state.runners = value; load(); })));
+      const select = (label, options, value, choose) => {
+        const node = el('select', {}, options.map(([key, text]) => el('option', {value: key ?? '', selected: (key ?? null) === value}, text)));
+        node.addEventListener('change', () => choose(node.value === '' ? null : Number(node.value)));
+        return el('label', {}, label, node);
+      };
+      const filters = el('div', {className: 'catalogue-tools stats-filters'},
+        select(TEXT.map, data ? data.maps.filter(map => map.mode === mode).map(map => [map.map_id, name(map.map)]) : [], state.map, value => { state.map = value; draw(data); }),
+        select(TEXT.teamSize, [[null, TEXT.allSizes], ...(data ? data.team_sizes : []).map(size => [size, teamSize(size)])], state.size, value => { state.size = value; load(); }),
+        select(TEXT.revision, [[null, TEXT.allRevisions], ...(data ? data.revisions : []).map(revision => [revision, n(revision)])], state.revision, value => { state.revision = value; load(); }));
+      const runs = chosen ? chosen[list].map((run, rank) => ({...run, rank})) : null;
+      const board = table(columns(), runs, 10);
+      if (runs && runs.length) board.querySelector('tbody tr').classList.add('stats-record');
+      const records = table([[TEXT.map, mapCell, 'l', '', () => mapCell(null)], [TEXT.fastest, map => record(map, 'fastest'), 'l'],
+        [TEXT.mostKills, map => record(map, 'kills'), 'l']], data && data.maps.filter(map => map.mode === mode), 8, '',
+        null);
+      if (data) records.querySelectorAll('tbody tr').forEach((row, i) => {
+        const map = data.maps.filter(each => each.mode === mode)[i];
+        row.classList.add('stats-open');
+        if (map.map_id === state.map) row.setAttribute('aria-current', 'true');
+        row.addEventListener('click', event => { if (!event.target.closest('a')) { state.map = map.map_id; draw(data); } });
+      });
+      body.replaceChildren(switches, filters,
+        el('div', {className: 'stats-heading-row'}, chosen ? mapCell(chosen) : mapCell(null)),
+        ...(runs && !runs.length ? [notice(TEXT.noRuns)] : [board]),
+        el('h2', {className: 'stats-heading'}, TEXT.records), records);
+    }
+    let asking = 0;
+    async function load() {
+      const mine = ++asking;
+      const params = ask();
+      const id = new URLSearchParams(params).toString();
+      if (cache.has(id)) return draw(cache.get(id));
+      draw(null);
+      let data;
+      try {
+        data = await api('bot-runs', params);
+      } catch (error) {
+        if (keep() && mine === asking) body.replaceChildren(notice(String(error)));
+        return;
+      }
+      if (!data) data = {maps: [], revisions: [], team_sizes: []};
+      cache.set(id, data);
+      if (mine === asking) draw(data);
+    }
+    load();
+  }
+
   function boardsView() {
     heading(TEXT.stats, document.getElementById('stats-eyebrow').textContent, '');
     let board = BOARDS[asked('board')] ? asked('board') : 'players';
@@ -865,9 +972,10 @@
       // row of their own; a list of players or clans sorts by its columns' headings.
       const periodic = BY_PERIOD.includes(board);
       note.textContent = KEY_NOTE[key] ? TEXT[KEY_NOTE[key]] : '';
-      keys.hidden = board !== 'best' && !periodic;
-      keys.replaceChildren(...(board === 'best' || periodic ? BOARDS[board] : []).map(value => {
-        const button = el('button', {type: 'button'}, TEXT[periodic ? PERIODS[value] : value]);
+      const listed = board === 'best' || board === 'bots' || periodic;
+      keys.hidden = !listed;
+      keys.replaceChildren(...(listed ? BOARDS[board] : []).map(value => {
+        const button = el('button', {type: 'button'}, TEXT[periodic ? PERIODS[value] : board === 'bots' ? BOT_LISTS[value] : value]);
         button.setAttribute('aria-pressed', String(value === key));
         button.addEventListener('click', () => { key = value; draw(); });
         return button;
@@ -877,8 +985,13 @@
       if (key && !periodic) url.searchParams.set('by', key); else url.searchParams.delete('by');
       if (periodic && key !== BOARDS[board][0]) url.searchParams.set('period', key); else url.searchParams.delete('period');
       if (up) url.searchParams.set('order', 'asc'); else url.searchParams.delete('order');
+      if (board !== 'bots') for (const name of ['map', 'runners', 'size', 'revision']) url.searchParams.delete(name);
       history.replaceState(null, '', url);
       keepLanguage();
+      if (board === 'bots') {
+        body.dataset.board = board;
+        return botsBoard(key, body, () => drawing === shown);
+      }
       if (periodic) {
         const view = board === 'maps' ? mapsBoard : modesBoard;
         // A period asked anew: the board as it was until the new one is here.

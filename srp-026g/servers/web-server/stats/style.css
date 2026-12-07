@@ -136,3 +136,11 @@
  .stats-maps-table tr.stats-weather td:first-child { padding-left:14px }
  .stats-table tr.stats-version-row td.stats-mode-cell { padding-left:12px }
 }
+/* The Bot runs board: its mode and Solo / Team buttons apart on one row, its filters the wiki's
+   (catalogue-tools), the record the first row in the accent, the map shown marked among the records. */
+.stats-gap { flex:1 }
+.stats-filters { margin:0 0 4px }
+.stats-table tr.stats-record td { font-weight:700; background:color-mix(in srgb,var(--accent) 7%,transparent) }
+.stats-table tr.stats-record td:first-child { box-shadow:inset 3px 0 var(--accent) }
+.stats-table tr[aria-current] td { background:color-mix(in srgb,var(--accent) 5%,transparent) }
+@media(max-width:700px) { .stats-gap { flex-basis:100%; height:0 } }
