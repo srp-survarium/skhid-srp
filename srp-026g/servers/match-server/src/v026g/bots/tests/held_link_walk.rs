@@ -162,7 +162,11 @@ fn a_walk_the_body_keeps_failing_is_shut_and_the_route_goes_round() {
     let planned = path::plan(grid, a, b).expect("a way").length();
     assert!(planned < 4.5, "the grid's way goes through the doorway: {planned} m");
     let w = walk(&world, Tuning::default(), grid.position(a), grid.position(b), 90_000, 0.5);
-    for (t, text) in w.notes.iter().filter(|(_, text)| text.contains("stuck") || text.contains("dead link") || text.contains("held ")) {
+    eprintln!("planned {planned:.2} m; reached {:?}, feet at the end {:?}", w.reached, w.feet);
+    for (t, feet) in &w.trace {
+        eprintln!("{t:6} feet ({:.2}, {:.2}, {:.2})", feet.x, feet.y, feet.z);
+    }
+    for (t, text) in &w.notes {
         eprintln!("{t:6} {text}");
     }
     assert!(w.count("is stuck at") + w.count("held ") > 0, "the body is held at the doorway");
