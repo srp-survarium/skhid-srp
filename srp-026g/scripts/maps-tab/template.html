@@ -5,28 +5,24 @@
 <title>Survarium Maps</title>
 <style>
 /*__FONT__*/
-/* The damage calculator's look: field-manual paper, the HUD's dark ground for the map. */
+/* The site's look (servers/web-server/src/lib.rs STYLE): the game's lobby colours, one theme, the
+   HUD's dark ground for the map; the teams in the game's own and enemy colours (its Research units; the red a little lighter). */
 :root {
-  --bg: #e9e6dc; --panel: #f5f3ec; --ink: #1f2420; --ink-2: #4d544c; --ink-3: #7b8277; --rule: #c9c5b6;
-  --accent: #b4501f; --hud-bg: #24272a; --hud-ink: #bccbcb;
-  --team0: #3b82f6; --team1: #e5484d; --team-x: #9aa0a6; --battery: #f2c94c; --charger: #d946ef; --link: #f2c94c;
-  --font-display: "PT Sans Narrow", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --bg: #101418; --panel: #1a2128; --ink: #e6e6e6; --ink-2: #b3b3b3; --ink-3: #939392; --rule: #2e3a44;
+  --accent: #e7a300; --hud-bg: #24272a; --hud-ink: #bccbcb;
+  --team0: #3d9ae8; --team1: #ef5a50; --team-x: #9aa0a6; --battery: #f2c94c; --charger: #d946ef; --link: #f2c94c;
+  --font-display: "Carlito", Calibri, "PT Sans", sans-serif;
   --font-body: "PT Sans", "Segoe UI", Roboto, sans-serif;
-  --font-data: "PT Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-data: var(--font-body);
+  color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #171a17; --panel: #1f231f; --ink: #e6e4da; --ink-2: #b4b6a8; --ink-3: #868a7e; --rule: #353a33;
-  --accent: #e07a43; color-scheme: dark } }
-:root[data-theme="dark"] {
-  --bg: #171a17; --panel: #1f231f; --ink: #e6e4da; --ink-2: #b4b6a8; --ink-3: #868a7e; --rule: #353a33;
-  --accent: #e07a43; color-scheme: dark }
 * { box-sizing: border-box }
-body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); margin: 0;
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); font-variant-numeric: tabular-nums; margin: 0;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 48px }
 .wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 14px }
 h1 { font: 700 2.1rem/1.05 var(--font-display); margin: 0; letter-spacing: .01em }
 header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between;
-  border-bottom: 2px solid var(--ink); padding-bottom: 12px }
+  border-bottom: 1px solid var(--rule); padding-bottom: 12px }
 .stamp { font: .78rem var(--font-data); color: var(--ink-3) }
 .lbl { font: 700 .74rem var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin-right: 4px }
 .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }

@@ -43,8 +43,9 @@
  .stats-find { grid-template-columns:1fr 1fr }
  .stats-find label:first-child,.stats-find button { grid-column:1 / -1 }
 }
-/* A match's two teams, in the Maps page's colours (maps-tab/template.html; a test holds them together). */
-#stats { --team0: #3b82f6; --team1: #e5484d }
+/* A match's two teams, in the game's own and enemy colours (its Research units; the red
+   a little lighter, for text on the panels), as the Maps page (maps-tab/template.html; a test holds them together). */
+#stats { --team0: #3d9ae8; --team1: #ef5a50 }
 .stats-team { padding-left:10px; border-left:4px solid var(--team) }
 .stats-team + .table-scroll .stats-table { border-top:2px solid var(--team) }
 .stats-team0 { --team:var(--team0) }

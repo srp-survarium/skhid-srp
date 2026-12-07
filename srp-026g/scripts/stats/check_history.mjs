@@ -395,8 +395,8 @@ try {
   const parts = JSON.parse(await evaluate(`JSON.stringify([...[...document.querySelectorAll('.stats-map-row .stats-sides-cell')][${firstBar}]
     .querySelectorAll('.stats-bar-part')].map(p => [getComputedStyle(p).backgroundColor, getComputedStyle(p).opacity, Math.round(p.getBoundingClientRect().width / p.parentNode.getBoundingClientRect().width * 1000) / 1000]))`));
   const fared = atlas.maps[firstBar].sides;
-  assert.deepEqual(parts[0].slice(0, 2), ['rgb(59, 130, 246)', '0.6']);
-  assert.deepEqual(parts[parts.length - 1].slice(0, 2), ['rgb(229, 72, 77)', '0.6']);
+  assert.deepEqual(parts[0].slice(0, 2), ['rgb(61, 154, 232)', '0.6']);
+  assert.deepEqual(parts[parts.length - 1].slice(0, 2), ['rgb(239, 90, 80)', '0.6']);
   assert.ok(Math.abs(parts[0][2] - fared.win_rates[0]) < 0.01 && Math.abs(parts[parts.length - 1][2] - fared.win_rates[1]) < 0.01, JSON.stringify(parts));
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.stats-bar')).height"), '6px', 'a thin bar');
   const draws = await evaluate("JSON.stringify([...document.querySelectorAll('.stats-bar-part.stats-draw')].map(p => getComputedStyle(p).opacity))");
@@ -801,9 +801,9 @@ try {
   await screenshot('match');
   // The teams in the Maps page's colours; the map leads to it there, in the match's mode.
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.stats-team')].map(h => getComputedStyle(h).borderLeftColor))")),
-    ['rgb(59, 130, 246)', 'rgb(229, 72, 77)']);
+    ['rgb(61, 154, 232)', 'rgb(239, 90, 80)']);
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.stats-panels .stats-side')].map(s => getComputedStyle(s).color))")),
-    [answered.match.match.winner === 0 ? 'rgb(59, 130, 246)' : 'rgb(229, 72, 77)', 'rgb(59, 130, 246)', 'rgb(229, 72, 77)'], 'the winner and the points in the teams\' colours');
+    [answered.match.match.winner === 0 ? 'rgb(61, 154, 232)' : 'rgb(239, 90, 80)', 'rgb(61, 154, 232)', 'rgb(239, 90, 80)'], 'the winner and the points in the teams\' colours');
   const played = answered.match.match;
   assert.equal(await evaluate("(i => new URL(i.src).pathname + new URL(i.src).search)(document.querySelector('.stats-panels img.stats-map'))"), played.map_icon, 'the match with its map\'s picture');
   assert.deepEqual(await unstretched(), [], 'the match\'s picture not stretched');

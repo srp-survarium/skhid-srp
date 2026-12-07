@@ -7,58 +7,48 @@
 /*__FONT__*/
 /*__HUD__*/
 /* Layout: a range card. Shooter and target face each other across a ruler; the
-   hit is traced underneath like a ballistics log, stage by stage. */
+   hit is traced underneath like a ballistics log, stage by stage. The site's look:
+   the game's lobby colours (servers/web-server/src/lib.rs STYLE), one theme. */
 :root {
-  --bg: #e9e6dc;          /* field-manual paper */
-  --panel: #f5f3ec;
-  --ink: #1f2420;
-  --ink-2: #4d544c;
-  --ink-3: #7b8277;
-  --rule: #c9c5b6;
-  --accent: #b4501f;      /* range-flag orange */
-  --accent-ink: #fff8f0;
-  --olive: #5a6b3a;
-  --good: #3f6d3a;
-  --warn: #a8741a;
-  --bad: #a3322a;
-  --pool-body: #7a5a2e;
-  --pool-pain: #b4501f;
-  --pool-head: #3d5f7a;
-  --pool-limb: #6b6b4a;
-  --doll: #d5d1c3;
-  --doll-hi: #b4501f;
-  --doll-cover: #9aa58a;
+  --bg: #101418;
+  --panel: #1a2128;
+  --ink: #e6e6e6;
+  --ink-2: #b3b3b3;
+  --ink-3: #939392;
+  --rule: #2e3a44;
+  --accent: #e7a300;      /* the launcher's amber */
+  --accent-ink: #101418;
+  --olive: #9fb27a;
+  --good: #8bc779;
+  --warn: #d9a441;
+  --bad: #e8604c;
+  --pool-body: #c49a5c;
+  --pool-pain: #e07a43;
+  --pool-head: #7fa7c6;
+  --pool-limb: #a9a97c;
+  --doll: #26323c;
+  --doll-hi: #e7a300;
+  --doll-cover: #59654c;
   --hud-sel: #ffffff;
-  --font-display: "PT Sans Narrow", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-display: "Carlito", Calibri, "PT Sans", sans-serif;
   --font-body: "PT Sans", "Segoe UI", Roboto, sans-serif;
-  --font-data: "PT Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+  --font-data: var(--font-body);
+  color-scheme: dark;
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
-  --bg: #171a17; --panel: #1f231f; --ink: #e6e4da; --ink-2: #b4b6a8; --ink-3: #868a7e;
-  --rule: #353a33; --accent: #e07a43; --accent-ink: #1a0f08; --olive: #9fb27a;
-  --good: #7fb36f; --warn: #d9a441; --bad: #e0675c;
-  --pool-body: #c49a5c; --pool-pain: #e07a43; --pool-head: #7fa7c6; --pool-limb: #a9a97c;
-  --doll: #343a33; --doll-hi: #e07a43; --doll-cover: #59654c; color-scheme: dark } }
-:root[data-theme="dark"] {
-  --bg: #171a17; --panel: #1f231f; --ink: #e6e4da; --ink-2: #b4b6a8; --ink-3: #868a7e;
-  --rule: #353a33; --accent: #e07a43; --accent-ink: #1a0f08; --olive: #9fb27a;
-  --good: #7fb36f; --warn: #d9a441; --bad: #e0675c;
-  --pool-body: #c49a5c; --pool-pain: #e07a43; --pool-head: #7fa7c6; --pool-limb: #a9a97c;
-  --doll: #343a33; --doll-hi: #e07a43; --doll-cover: #59654c; color-scheme: dark }
 
 * { box-sizing: border-box }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body);
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body); font-variant-numeric: tabular-nums;
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 20px 48px }
 .wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 22px }
 h1, h2, h3 { font-family: var(--font-display); font-weight: 700; text-wrap: balance; margin: 0; letter-spacing: .01em }
 h1 { font-size: 2.1rem; line-height: 1.05 }
-h2 { font-size: 1.35rem; text-transform: uppercase; letter-spacing: .06em }
-h3 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .07em; color: var(--ink-2) }
+h2 { font-size: 1.35rem }
+h3 { font-size: 1.05rem; color: var(--ink-2) }
 .lede { color: var(--ink-2); max-width: 70ch; margin: 6px 0 0 }
 .num, td.n, .mono { font-family: var(--font-data); font-variant-numeric: tabular-nums }
 header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between;
-  border-bottom: 2px solid var(--ink); padding-bottom: 12px }
+  border-bottom: 1px solid var(--rule); padding-bottom: 12px }
 .stamp { font-family: var(--font-data); font-size: .78rem; color: var(--ink-3); text-align: right }
 
 .duel { display: grid; grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr); gap: 0;
@@ -145,7 +135,7 @@ h3.sub { margin: 0 0 8px; font: 700 .78rem var(--font-display); letter-spacing: 
 .armour { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
 .slot { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--rule); background: var(--bg); min-width: 0; position: relative }
 .slot.hit { border-color: var(--accent) }
-.slot.miss { opacity: .8 }
+.slot.miss { opacity: .9 }
 .slot.taken { opacity: .6; background: transparent; border-style: dashed }
 .slot .aim { display: grid; gap: 4px; cursor: pointer; margin: -8px -8px 0; padding: 8px 8px 0 }
 .slot .aim:hover .art img { transform: scale(1.06) }

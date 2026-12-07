@@ -72,7 +72,7 @@
   // colour by the icon's own lightness, measured by the build, solid, with
   // the HUD's dark outline. Others keep their colours and get the outline.
   // `solo`: a spawn of a mode without teams.
-  const TEAM = { t0: "#3b82f6", t1: "#e5484d", tx: "#9aa0a6", solo: "#f2c94c" };
+  const TEAM = { t0: "#3d9ae8", t1: "#ef5a50", tx: "#9aa0a6", solo: "#f2c94c" };
   const defs = svgEl("svg", { width: 0, height: 0, "aria-hidden": "true", style: "position:absolute" }, svgEl("defs"));
   document.body.append(defs);
   // A crisp one-pixel dark edge round the icon (no blur), after its paint.
