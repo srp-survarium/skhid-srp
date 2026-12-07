@@ -1499,6 +1499,30 @@ impl Game {
         std::mem::take(&mut self.quits)
     }
 
+    /// The admin takes the account's game out of the match
+    /// (`MatchRegistry::remove_player`): removed as any game is
+    /// ([`Self::remove`]), and, the match not over, its place given up as when
+    /// it leaves by its own word ([`Self::take_quits`]), so Play queues it
+    /// for another match instead of sending it back.
+    pub fn remove_by_admin(&mut self, account_id: u32, now: Instant) {
+        let Some(index) = self
+            .formed
+            .places
+            .iter()
+            .position(|place| place.account_id == account_id)
+        else {
+            return;
+        };
+        let Some(session_id) = self.peers.get(index).and_then(Option::as_ref).map(|peer| peer.session_id) else {
+            return;
+        };
+        if self.finished_at.is_none() {
+            self.quits.push((session_id, account_id));
+            self.give_up(index);
+        }
+        self.remove(index, Removal::ByAdmin, now);
+    }
+
     /// The match is dropped without having ended by itself (everyone left,
     /// or nobody came): its result, unless it gave one already.
     pub fn close(&mut self, now: Instant) -> Option<MatchResult> {

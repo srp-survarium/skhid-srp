@@ -676,7 +676,8 @@ fn afk_migration_preserves_existing_accounts_and_starts_without_kicks() {
     connection
         .execute_batch(
             "DROP INDEX accounts_unique_nickname; DROP TABLE afk_kicks;
-             ALTER TABLE accounts DROP COLUMN unclaimed_until; PRAGMA user_version = 6;",
+             ALTER TABLE accounts DROP COLUMN unclaimed_until; ALTER TABLE accounts DROP COLUMN role;
+             PRAGMA user_version = 6;",
         )
         .unwrap();
     drop(connection);

@@ -1023,6 +1023,7 @@ version = "0.1.0"
 dependencies = [
  "binary-config-parser",
  "log",
+ "login-server",
  "openssl",
  "resources-db",
  "serde_json",

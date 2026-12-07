@@ -649,6 +649,9 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
             if let Some(formed) = ctx.registry.formed(game.id) {
                 game.sync_roster(formed, now);
             }
+            for account_id in ctx.registry.take_removals(game.id) {
+                game.remove_by_admin(account_id, now);
+            }
             let Some(out) = poll_game_mut(game, now) else {
                 panicked.push(game.id);
                 continue;
@@ -1278,6 +1281,9 @@ impl Server {
         for game in self.games.values_mut() {
             if let Some(formed) = self.registry.formed(game.id) {
                 game.sync_roster(formed, now);
+            }
+            for account_id in self.registry.take_removals(game.id) {
+                game.remove_by_admin(account_id, now);
             }
             let Some(out) = poll_game_mut(game, now) else {
                 panicked.push(game.id);

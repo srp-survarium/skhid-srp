@@ -42,6 +42,9 @@ impl MatchCounter for Nothing {
     fn live_matches(&self) -> Vec<LiveMatch> {
         Vec::new()
     }
+    fn remove_player(&self, _account_id: u32) -> Option<u32> {
+        None
+    }
 }
 
 struct World {

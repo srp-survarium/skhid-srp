@@ -47,8 +47,8 @@ impl Web {
             before: renamed.previous.clone(),
             after: nickname.as_str().to_owned(),
         };
-        log::warn!(
-            "Admin from {peer}: renamed account {account_id}: {:?} -> {:?}; reason {:?}",
+        log::warn!(target: "admin",
+            "Admin {peer}: renamed account {account_id}: {:?} -> {:?}; reason {:?}",
             action.before,
             action.after,
             action.reason,

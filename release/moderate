@@ -18,6 +18,7 @@
   release/moderate reset-password <name>                            its next sign-in sets the new one
   release/moderate rename <account-id> <new-name> --reason R         live, free; use the exact ID, e.g. 777
   release/moderate add-account <login> [--name <shown name>] --reason R   its first sign-in sets the password; unused 24 h, it expires
+  release/moderate admin <name> on|off                             who may use /admin (their game login); never the last admin off
   release/moderate give <name> <item name | id> [count]
   release/moderate money <name> --silver=+N|-N --reason R             silver only: gold is gone
 
@@ -1029,6 +1030,18 @@ def rename(args):
         sys.exit(2)
 
 
+def admin_role(args):
+    """Makes an account an admin of /admin (on) or a player again (off):
+    they sign in there with their game account. The page refuses to take
+    the last admin away."""
+    login = named(args.target)["login"]
+    if args.state == "on":
+        fields, done = [("tab", "admins"), ("admin_user", login)], r" is an admin (now|already)"
+    else:
+        fields, done = [("tab", "admins"), ("admin_off", login)], r" is (no longer|not) an admin"
+    answered(args, admin(args, fields, "admin"), done)
+
+
 def add_account(args):
     """An account made by the admin, while sign-ups are closed too: its first
     sign-in with `login` sets the password; unused for 24 hours, nobody can
@@ -1147,6 +1160,10 @@ def main():
     p.add_argument("--name", default="", help="the shown name (default: from the login, as a registration makes it)")
     p.add_argument("--reason", required=True, help="kept in the account's history")
     p.set_defaults(run=add_account)
+    p = change("admin", "make an account an admin of /admin, or a player again")
+    p.add_argument("target", help="user or character name")
+    p.add_argument("state", choices=("on", "off"))
+    p.set_defaults(run=admin_role)
     p = change("signups", "close or open the registration of new accounts")
     p.add_argument("state", nargs="?", choices=("open", "closed"))
     p.set_defaults(run=signups)

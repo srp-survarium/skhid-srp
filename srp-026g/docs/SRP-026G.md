@@ -320,6 +320,7 @@ name belongs to whoever registers it first, as any name does.
 | `SRP_ADMIN_TOKEN` | unset | The admin page is off without it … |
 | `SRP_ADMIN_PATH` | unset | … and without this: it is served at `/<SRP_ADMIN_PATH>` (a long random name) |
 | `SRP_ADMIN_IPS` | `127.0.0.1,::1` | Addresses or ranges that may open it; anyone else gets the plain 404 |
+| (none) | | `/admin`: the same forms for game accounts whose role is admin (`release/moderate admin <name> on`), signed in with their game login (`docs/notes/account-moderation.md`, "The two admin pages") |
 | `SRP_WEB_TRUST_PROXY` | off | `on`: the client is the last `X-Forwarded-For` entry (a reverse proxy in front) |
 | `SRP_DOWNLOAD_FILE` | unset | A file handed out at `/download` (5 at a time, resumable) |
 | `SRP_DOWNLOAD_URL` | unset | Or a `https://` link for the download button |

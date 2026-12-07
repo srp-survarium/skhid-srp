@@ -40,6 +40,9 @@ impl super::MatchCounter for Told {
     fn live_matches(&self) -> Vec<super::LiveMatch> {
         self.live.locked().clone()
     }
+    fn remove_player(&self, _account_id: u32) -> Option<u32> {
+        None
+    }
 }
 
 impl LobbyLink for Told {
@@ -275,6 +278,7 @@ fn world_with(accounts: GameAccounts) -> World {
         admin_ips: vec![Net::parse("127.0.0.1").unwrap()],
         trust_proxy: false,
         token_failures: Mutex::new((0, None)),
+        admin: crate::admin_auth::Gate::default(),
         connections: AtomicU32::new(0),
         downloads: AtomicU32::new(0),
         replay_downloads: AtomicU32::new(0),
@@ -339,6 +343,7 @@ fn post(path: &str, form: &[(&str, &str)]) -> Request {
         lang: Lang::En,
         forwarded: String::new(),
         range: String::new(),
+        cookie: String::new(),
         client: Some("127.0.0.1".parse().unwrap()),
         form: form
             .iter()
