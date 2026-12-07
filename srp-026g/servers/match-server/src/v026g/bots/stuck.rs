@@ -137,13 +137,23 @@ pub const WALK_PASSED_M: f32 = 0.15;
 /// each time it backed off, 14 times in 160 s.
 pub const WALK_REACHED_M: f32 = 0.03;
 
+/// [held link] ... and that passes its landing within this, flat, m, unless it ends [`WALK_BEYOND_M`] past it along the step: a body
+/// walking along the doorway's face passed the middle of the diagonal step into the post and ended past its landing along it,
+/// 0.12 m to the landing's side (feet at x 9.48, the landing at 9.6).
+pub const WALK_LANDING_M: f32 = 0.1;
+
+/// [held link] ... a way that ends this far past the landing along the step crossed it however near it passed, m (worlds a second
+/// apart give the chord of a curved way).
+pub const WALK_BEYOND_M: f32 = 0.25;
+
 /// [held fail-fast] ... with the feet at its floors' heights within this, m: a held step's floors are 0.2-0.6 m apart in height
 /// (the f3 table of dead walk links).
 pub const WALK_PASSED_UP_M: f32 = 0.15;
 
 /// [held fail-fast] Whether a body seen at `before`, then at `feet` (two worlds of one life) crossed the walk step `p` -> `q`:
 /// forward motion along it ([held link] the way's part along the step, not its length) of at least `(step_len * 0.5).max(0.25)`,
-/// from at most its middle to its landing ([held link] within [`WALK_REACHED_M`]), passing within [`WALK_PASSED_M`] of its middle (flat), `before`
+/// from at most its middle to its landing ([held link] within [`WALK_REACHED_M`], passing it within [`WALK_LANDING_M`] or ending
+/// [`WALK_BEYOND_M`] past it), passing within [`WALK_PASSED_M`] of its middle (flat), `before`
 /// at `p`'s height and `feet` at `q`'s (within [`WALK_PASSED_UP_M`]). For a bot's own steps ([`Stuck::walk_passed`]) and [held
 /// link] for a human's body across a walk the match shut (`DeadLinks::humans_seen`).
 ///
@@ -162,7 +172,9 @@ pub fn walk_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
             let (ux, uz) = (sx / step_len, sz / step_len);
             let proj_before = (before.x - p.x) * ux + (before.z - p.z) * uz;
             let proj_feet = (feet.x - p.x) * ux + (feet.z - p.z) * uz;
-            proj_before <= step_len * 0.5 && proj_feet >= step_len - WALK_REACHED_M
+            proj_before <= step_len * 0.5
+                && proj_feet >= step_len - WALK_REACHED_M
+                && (proj_feet >= step_len + WALK_BEYOND_M || flat_to_segment(q, before, feet) <= WALK_LANDING_M)
         }
         && (before.y - p.y).abs() < WALK_PASSED_UP_M
         && (feet.y - q.y).abs() < WALK_PASSED_UP_M
@@ -3744,6 +3756,10 @@ mod tests {
         let mut st = make_stuck();
         let short = p + (q - p) * 0.8;
         assert_eq!(st.walk_passed(&grid, u32::MAX, p - Vec3::new(1.0, 0.0, 0.0), short), 0, "held short of the landing");
+        // [held link] Nor a way that ends just past the landing along the step but 0.12 m to its side.
+        let mut st = make_stuck();
+        let side = Vec3::new(0.0, 0.0, 0.12);
+        assert_eq!(st.walk_passed(&grid, u32::MAX, p - Vec3::new(0.3, 0.0, 0.0) + side, q + Vec3::new(0.05, 0.0, 0.0) + side), 0, "beside the landing");
     }
 
     #[test]
