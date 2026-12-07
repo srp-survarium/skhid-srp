@@ -1590,17 +1590,6 @@ fn page_title(lang: Lang, version: &str, test: bool) -> String {
     }
 }
 
-/// The line beside the name in the header: what the site is, no more (the
-/// owner, 2026-11-20: the name, the version and "unofficial" there are
-/// unnecessary; the footer says the last).
-fn page_tag(lang: Lang, test: bool) -> String {
-    if test {
-        lang.t("TEST SERVER FOR SURVARIUM")
-    } else {
-        lang.t("COMMUNITY SERVER FOR SURVARIUM")
-    }
-}
-
 /// What a test server puts at the top of every page: what it is, and where
 /// the players' server is (`SRP_OTHER_SERVER_URL`, when set).
 fn test_server_notice(lang: Lang, players_url: Option<&str>) -> String {
@@ -1786,11 +1775,10 @@ fn site_header(
     let wiki_link = tab(wiki::PATH, &lang.t("Wiki"))
         + &tab(history::PATH, &lang.t("Stats"))
         + &tab(history::SPEEDRUNS_PATH, &lang.t("Speedruns"));
+    // The name and the tabs, no line about the site: the page and its footer say it.
     let header = format!(
         "<header><a class=brand href=\"/?lang={code}\">СХІД</a>{badge}\
-         <span class=tag>{}</span>\
-         <nav>{home_link}{wiki_link}{other_link}</nav> {languages}</header>",
-        page_tag(lang, test),
+         <nav>{home_link}{wiki_link}{other_link}</nav> {languages}</header>"
     );
     (header, test_notice)
 }
@@ -1842,8 +1830,8 @@ const STYLE: &str = ":root{--bg:#e9e6dc;--panel:#f5f3ec;--ink:#1f2420;--ink-2:#4
 @media (prefers-color-scheme:dark){:root{--bg:#171a17;--panel:#1f231f;--ink:#e6e4da;--ink-2:#b4b6a8;--ink-3:#868a7e;--rule:#353a33;--accent:#e07a43;--accent-ink:#1a0f08;--bad:#e0675c;--code:#151815;color-scheme:dark}}\
 *{box-sizing:border-box}body{font:15px/1.55 var(--body);background:var(--bg);color:var(--ink);margin:0;min-height:100vh}\
 header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.4rem;padding:.75rem 16px;background:var(--bg);border-bottom:2px solid var(--ink)}\
-.brand{font:700 1.5rem var(--display);letter-spacing:.24em;color:var(--accent);text-decoration:none}.tag{font:.72rem var(--data);color:var(--ink-3);flex:1;min-width:12rem}\
-nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}nav a{font:700 .85rem var(--display);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-2);text-decoration:none;padding:0 .8rem;line-height:1.1}\
+.brand{font:700 1.5rem var(--display);letter-spacing:.24em;color:var(--accent);text-decoration:none}\
+nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}@media(min-width:700px){nav{flex:1;justify-content:flex-end}}nav a{font:700 .85rem var(--display);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-2);text-decoration:none;padding:0 .8rem;line-height:1.1}\
 nav a+a{border-left:2px solid var(--ink-3)}nav a:first-child{padding-left:0}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--accent)}\
 .stats-opener{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline}.stats-opener:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.stats-opener[aria-expanded=true]::after,[open]>summary.stats-opener::after{content:' \\25B4'}.stats-opener[aria-expanded=false]::after,details:not([open])>summary.stats-opener::after{content:' \\25BE'}\
 .lang{position:relative;font:.8rem var(--body)}.lang summary{list-style:none;cursor:pointer;color:var(--ink-2);border:1px solid var(--rule);background:var(--bg);padding:.15rem .7rem;border-radius:999px}.lang summary::-webkit-details-marker{display:none}.lang summary::after{content:'';display:inline-block;width:.36em;height:.36em;margin:0 0 .2em .55em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.lang[open] summary::after{margin-bottom:0;transform:rotate(-135deg)}.lang summary:hover,.lang[open] summary{border-color:var(--ink-3);color:var(--ink)}.lang div{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:grid;min-width:9.5rem;background:var(--bg);border:1px solid var(--ink-3);padding:.25rem 0}.lang div a{color:var(--ink-2);text-decoration:none;padding:.3rem .8rem}.lang div a:hover{color:var(--ink);background:var(--rule)}\
@@ -1856,8 +1844,8 @@ ol{padding-left:1.3rem;margin:0}.rules{padding-left:1.1rem;margin:0}.opts{font-s
 pre,code{background:var(--code);border:1px solid var(--rule);border-radius:2px;color:var(--ink);font:.85rem var(--data)}pre{padding:.6rem .8rem;margin:.4rem 0;white-space:pre-wrap;word-break:break-all}code{padding:.05rem .3rem;word-break:break-all}\
 .dl{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;margin:.6rem 0}.dl .button{margin:0}.hash{display:block;max-width:100%;font-size:.78rem;padding:.35rem .5rem}\
 .card .note{margin:.2rem 0 0}.stats{display:flex;gap:2rem;padding-top:10px;border-top:1px solid var(--rule)}.stats div{display:flex;flex-direction:column}\
-.stats b{font:400 1.9rem/1.1 var(--data);color:var(--accent)}.stats span{font:700 .72rem var(--display);color:var(--ink-3);text-transform:uppercase;letter-spacing:.1em}\
-label{display:block;margin:.9rem 0 .25rem;font:700 .74rem var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}\
+.stats b{font:400 1.9rem/1.1 var(--data);color:var(--accent)}.stats span{font:700 .85rem var(--body);color:var(--ink-3)}\
+label{display:block;margin:.9rem 0 .25rem;font:700 .9rem var(--body);color:var(--ink-3)}\
 input{width:100%;padding:.5rem .6rem;background:var(--bg);color:inherit;border:1px solid var(--rule);border-radius:2px;font:inherit}\
 input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}\
 button,.button{display:inline-block;margin-top:1rem;padding:.6rem 1.4rem;background:var(--accent);color:var(--accent-ink);border:0;border-radius:2px;font:700 .9rem var(--display);text-transform:uppercase;letter-spacing:.1em;text-decoration:none;cursor:pointer}\
@@ -1871,7 +1859,7 @@ label.check{display:flex;gap:.5rem;align-items:center;font:inherit;font-size:.85
 #tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-bots:checked~.p-bots,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename,#tab-new:checked~.p-new{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
 button.quiet{background:0;color:var(--accent);border:1px solid var(--accent)}button.quiet:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}\
 table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\
-th{font:700 .72rem var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}\
+th{font:700 .85rem var(--body);color:var(--ink-3)}\
 footer{max-width:46rem;margin:2rem auto;padding:1rem 16px;border-top:1px solid var(--rule);font-size:.75rem;color:var(--ink-3)}";
 
 /// The home page's "if something goes wrong", after the steps, for a
@@ -2038,7 +2026,7 @@ fn home(lang: Lang, stats: Stats) -> String {
     format!(
         "<section class=card><h1>{}</h1><p>{}</p><p>{}</p><p class=note><b>{}</b> {}</p>{stats}</section> <section class=card><h2>{}</h2><ol> {original}<li>{}<div class=dl>{download}{hash}{bootstrap}</div></li> <li>{start}</li> <li>{}</li></ol></section>{faq}",
         lang.t("Skhid"),
-        lang.tf("Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.", &[("version", &"0.26g")]),
+        lang.tf("Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.", &[("version", &"0.26")]),
         lang.t("Project Discord: <a href=\"https://discord.gg/pxywZfaxRQ\">discord.gg/pxywZfaxRQ</a>"),
         lang.t("Early test server."),
         lang.t("It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this."),
@@ -2877,7 +2865,6 @@ mod tests {
             let test = page_as(Lang::En, form, "", true, url).body;
             assert!(test.contains(" TEST server</title>"), "{test}");
             assert!(test.contains("<span class=badge>TEST</span>"));
-            assert!(test.contains("TEST SERVER FOR SURVARIUM<"));
             assert!(test.contains("<b>Test server.</b>"));
             assert!(test.contains("accounts and progress here can be reset"));
             // The other server is the players', named in the notice and

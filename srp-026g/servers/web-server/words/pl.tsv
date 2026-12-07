@@ -50,11 +50,9 @@ By set	Według kompletu
 By slot	Według slotu
 Wiki	Wiki
 Equipment	Wyposażenie
-Equipment reference	Spis wyposażenia
 pieces	przedmiotów
 Nothing matches.	Nic nie znaleziono.
 Stats	Statystyki
-Public matches	Mecze publiczne
 The stats need JavaScript.	Statystyki wymagają JavaScriptu.
 Skhid	Skhid
 mode {0}	tryb {0}
@@ -152,7 +150,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Uruchom <code>Skhid.bat</code>
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows ostrzega przed nieznanym wydawcą? Zezwól na uruchomienie.<br>Linux: <code>bash Skhid.sh launcher</code>, zobacz <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows ostrzega przed nieznanym wydawcą? Zezwól na uruchomienie.<br>Linux: <code>bash Skhid.sh</code>, zobacz <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Uruchom <code>play_skhid.bat</code> w folderze <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (po ukraińsku „wschód”) to serwer społeczności, na którym klient Survarium {version} znów może się logować, handlować, tworzyć brygady i grać mecze.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord projektu: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Wczesny serwer testowy.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Zawiera błędy i może nie działać w pełni. Twoje postępy, przedmioty i konta mogą zostać utracone lub zresetowane w każdej chwili, a serwer może zostać zatrzymany w każdej chwili. Grając, akceptujesz to.
@@ -264,7 +261,6 @@ no: it sees the change at its next sign-in	nie: zobaczy zmianę przy następnym 
 User name	Login	sign-in
 Character	Postać
 Account id	Id konta
-ID	ID
 Earlier names	Wcześniejsze nazwy
 until {}	do {}
 In the game now	Teraz w grze
@@ -311,11 +307,8 @@ level {0}	poziom {0}
 Can roll	Może wylosować
 Comes with	Wbudowane
 Modifiers	Modyfikatory
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Przedmiot losuje do trzech modyfikatorów, każdy innego rodzaju. Im silniejszy, tym rzadszy.
 Weapons	Broń
-Strengths from common to rare.	Siła od pospolitej do rzadkiej.
 Built into some items	Wbudowane w niektóre przedmioty
-These never roll.	Tych nie da się wylosować.
 No account signs in with that user name (character names are not looked up).	Żadne konto nie loguje się tą nazwą użytkownika (nazwy postaci nie są wyszukiwane).
 Type the user name the player signs in with.	Wpisz nazwę użytkownika, którą gracz się loguje.
 Check the account below, then press the reset button.	Sprawdź konto poniżej, a potem naciśnij przycisk resetu.
@@ -375,12 +368,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Punkty odrod
 Skhid wiki	Wiki Skhid
 Skhid · Survarium {version} community server	Skhid · serwer społeczności Survarium {version}
 Skhid · Survarium {version} TEST server	Skhid · TESTOWY serwer Survarium {version}
-COMMUNITY SERVER FOR SURVARIUM	SERWER SPOŁECZNOŚCI SURVARIUM
-TEST SERVER FOR SURVARIUM	SERWER TESTOWY SURVARIUM
 {text} is not an item id: nothing was changed.	{text} to nie id przedmiotu: nic nie zmieniono.
-Exp	Dośw.	formula
-Total	Razem	formula
-Experience gives levels, and every level gives one skill point.	Doświadczenie daje poziomy, a każdy poziom daje jeden punkt umiejętności.
 Clan	Klan
 Matches	Mecze	stats
 Player name	Nazwa gracza
@@ -450,11 +438,12 @@ Nothing in this kit.	W tym zestawie nic nie ma.
 HS %	W głowę %
 Avg distance	Śr. odległość
 Through walls	Przez ściany
-WALLS %	ŚCIANY %
+Walls %	Ściany %
 Ricochets	Rykoszetem
 No weapons counted yet.	Nie policzono jeszcze żadnej broni.
 No public matches yet.	Nie ma jeszcze meczów publicznych.
 No player with public matches named “{}”.	Nie ma gracza z meczami publicznymi o nazwie „{}”.
+No player with the id {} has public matches.	Nie ma gracza o identyfikatorze {} z meczami publicznymi.
 No clan tagged [{}].	Nie ma klanu [{}].
 No public match {}.	Nie ma meczu publicznego {}.
 This server keeps no match history.	Ten serwer nie przechowuje historii meczów.
@@ -598,14 +587,12 @@ Pistol	Pistolet
 Shotgun	Strzelba
 Assault rifle	Karabin szturmowy
 Machine gun	Karabin maszynowy
-Skhid revision {revision}	Skhid, rewizja {revision}
 Stat	Parametr
 Better	Lepiej
 Worse	Gorzej
 weapons	szt. broni	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Porównaj broń lub rozwiń wiersz: obrażenia, obsługa, celność, odrzut i kołysanie celownika.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Wartości z wybranym nabojem, najpierw ze standardowym dla broni. Bez ulepszeń i bonusów postaci. Karta w grze pokazuje najwyższe obrażenia i najwyższą penetrację spośród wszystkich nabojów broni.
 Find a weapon	Znajdź broń
+Values with the chosen round, without upgrades or character bonuses.	Wartości z wybranym nabojem, bez ulepszeń i bonusów postaci.
 Weapon class	Klasa broni
 All classes	Wszystkie klasy
 Damage: high to low	Obrażenia: malejąco
@@ -614,7 +601,6 @@ Compare weapons	Porównanie broni
 Only differences	Tylko różnice
 Color better / worse values	Koloruj lepsze / gorsze wartości
 Recoil and spread →	Odrzut i rozrzut →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Wybierz dwie sztuki broni do porównania. Równe wartości i neutralne cechy mają zwykły kolor.
 No differences in the displayed stats.	Brak różnic w wyświetlanych parametrach.
 m	m	unit
 kg	kg	unit
@@ -639,7 +625,6 @@ Movement speed modifier	Modyfikator szybkości ruchu
 Base aim zoom	Bazowe przybliżenie
 Fire modes	Tryby ognia
 Accuracy & spread	Celność i rozrzut
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Wartości rozrzutu podano w jednostkach gry. Parametry wzrostu i odzyskania pokazano bez oceny „lepiej/gorzej”.
 Base dispersion	Rozrzut bazowy
 Hip-fire spread multiplier	Mnożnik rozrzutu z biodra
 Spread added per shot	Rozrzut na strzał
@@ -901,16 +886,14 @@ Top-down view of	Widok z góry:
 Now click the target.	Teraz kliknij cel.
 Click the shooter, then the target.	Kliknij strzelca, potem cel.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Pomarańczowy okrąg: pełne obrażenia do {from} m; przerywany: minimum od {to} m.
-health shown ×100 (body 100, head 40)	zdrowie ×100 (ciało 100, głowa 40)
 Shooter	Strzelec
-fires	strzela
 Distance to target	Odległość do celu
 Wall in front of the target	Ściana przed celem
 Weapon bonuses	Bonusy broni
-— — HIT — →	— — TRAFIENIE — →
-takes the hit	przyjmuje trafienie
 Current pain	Obecny ból
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Ból, który cel już ma po wcześniejszych trafieniach. Spada do zera o 10 na sekundę, gdy minie 8 s bez trafienia.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ta sama odległość, ściana, część ciała, pancerz i efekty celu. Każda broń używa najlepszego naboju na ten cel, chyba że wybierzesz „standardowy nabój”. Kliknij wiersz, by wczytać tę broń.
+Spread values use the game's own units.	Wartości rozrzutu podano w jednostkach gry.
+Pain drains back to none at 10 a second once 8 s pass without a hit.	Ból spada do zera o 10 na sekundę, gdy minie 8 s bez trafienia.
 Armour bonuses	Bonusy pancerza
 Artefacts, drugs & skills	Artefakty, preparaty i umiejętności
 Measure on a map	Zmierz na mapie
@@ -919,7 +902,6 @@ bullet before armour	pocisk przed pancerzem
 after this armour	po tym pancerzu
 Every body part, this shot	Każda część ciała, ten strzał
 Every weapon against this target	Każda broń przeciw temu celowi
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ta sama odległość, ściana, część ciała, pancerz i efekty celu. Każda broń używa najlepszego naboju na ten cel, chyba że wybierzesz „standardowy nabój”. Kliknij wiersz, by wczytać tę broń.
 Formula	Formuła
 Healing	Leczenie
 Previous shot	Poprzedni strzał
@@ -959,10 +941,10 @@ Next activation	Następna aktywacja
 Regeneration limit	Limit regeneracji
 Missing health restored	Przywrócone brakujące zdrowie
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Każda aktywacja zostawia artefaktowi 80% siły: 100 → 80 → 64 → 51%…, a 90%, gdy jego posiadacz ma w kieszeni {booster}: 100 → 90 → 81 → 73%… Nigdy się nie wyczerpuje, a aktywacje zostają przy tej kopii, dopóki nie zdobędziesz nowej.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Każdy wiersz: po tylu aktywacjach po 80% — pasyw teraz i następna aktywacja. Słabną tylko kopie aktywowane klawiszem.
 It still cures injuries on every activation.	Nadal leczy urazy przy każdej aktywacji.
 Its skills work at its power: {skills}.	Jego umiejętności działają z jego siłą: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Limit regeneracji dodaje się do własnego limitu każdej części ciała, nigdy ponad pełny.
+Only the copies a press fires wear.	Słabną tylko kopie aktywowane klawiszem.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomalie
@@ -1106,19 +1088,19 @@ Boosters	Stymulanty
 Grenades and traps	Granaty i pułapki
 Other	Inne
 # The stats' Bot runs board.
-Bot runs	Biegi z botami
 Solo	Solo
 Fastest win	Najszybsza wygrana
 Most kills	Najwięcej zabójstw
 Time	Czas
 Side	Strona	team
 Team size	Wielkość drużyny
-Party	Grupa
 Revision	Rewizja
 All revisions	Wszystkie rewizje
+Party	Grupa
 All sizes	Wszystkie rozmiary
 Equipment level	Poziom wyposażenia
 Date	Data
 Records	Rekordy
 No runs yet.	Brak biegów.
 Speedruns	Speedruny
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (po ukraińsku „wschód”) przywraca Survarium {version} do życia: logowanie, brygady i mecze.

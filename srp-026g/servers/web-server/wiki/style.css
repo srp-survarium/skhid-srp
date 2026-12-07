@@ -3,12 +3,11 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .breadcrumb a { color: var(--ink-2); text-decoration: none }
 .wiki-heading { display:flex; align-items:end; justify-content:space-between; gap:16px; border-bottom:2px solid var(--ink); padding-bottom:16px }
 .wiki-heading h1 { font-size:2.6rem; letter-spacing:.015em; line-height:1 }
-.eyebrow { font:700 .7rem var(--display); color:var(--ink-3); text-transform:uppercase; letter-spacing:.18em; margin:0 0 8px }
 .catalogue-count { font:.8rem var(--data); color:var(--ink-3); white-space:nowrap }
 .wiki-intro { margin:18px 0 6px; color:var(--ink-2) }
 .wiki-note { margin:0 0 22px; color:var(--ink-3); font-size:.85rem }
 .catalogue-tools { display:grid; grid-template-columns:2fr 1fr 1fr; gap:16px; padding:16px; border:1px solid var(--rule); background:var(--panel); margin-bottom:18px }
-.catalogue-tools label { margin:0; font-size:.7rem }
+.catalogue-tools label { margin:0 }
 .catalogue-tools input,.catalogue-tools select { display:block; width:100%; margin-top:7px; padding:9px 10px; border:1px solid var(--rule); background:var(--bg); color:var(--ink); font:400 .9rem var(--body); text-transform:none; letter-spacing:normal; border-radius:2px }
 .catalogue-tools :focus-visible,summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
 .weapon { margin:0 0 8px; border:1px solid var(--rule); background:var(--panel); scroll-margin-top:20px }
@@ -27,7 +26,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
    a value wraps in its column (a shotgun's "20 × 10 Schrotkugeln"), never between a number and its
    unit beside it (a no-break space, as src/modifiers.rs with_unit) nor inside the unit. */
 .quick-stats { margin:0; display:grid; grid-template-columns:minmax(0,2.1fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,.9fr); gap:12px }
-.quick-stats dt { font:700 .66rem var(--display); text-transform:uppercase; color:var(--ink-3); letter-spacing:.06em; margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.quick-stats dt { font:700 .82rem var(--body); color:var(--ink-3); margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .quick-stats dd { margin:0; font:.95rem var(--data); overflow-wrap:break-word }
 .quick-stats small { font:.62rem var(--body); white-space:nowrap }
 .expand-label { color:var(--accent); font-size:.75rem; text-align:right }
@@ -40,7 +39,6 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .weapon-details dt { color:var(--ink-2); font-size:.85rem }
 .weapon-details dd { margin:0; text-align:right; font:.85rem var(--data) }
 .weapon-details dd small { font:.75rem var(--body) }
-.wiki-stamp { margin:28px 0; font:.75rem var(--data); color:var(--ink-3) }
 /* The index (src/wiki.rs): a tile a section, its picture in a box of one size with its name on a
    strip along the bottom, its line under them. */
 .wiki-sections { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); grid-auto-rows:1fr; gap:16px; margin:24px 0 }
@@ -85,7 +83,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .wpick-search:focus-visible { outline:none }
 .wpick-btn:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
 .wpick-list { max-height: min(440px,50vh); overflow-y:auto; padding-bottom:4px; overscroll-behavior:contain }
-.wpick-group { font:700 .72rem var(--display); letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); padding:9px 10px 3px }
+.wpick-group { font:700 .85rem var(--body); color:var(--ink-3); padding:9px 10px 3px }
 .wpick-opt { display:flex; align-items:center; gap:10px; padding:2px 10px; cursor:pointer }
 .wpick-opt .n { flex:1; min-width:0 }
 .wpick-opt small { font:.75rem var(--data); color:var(--ink-3); white-space:nowrap }
@@ -224,7 +222,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .sim-parts { width:100%; table-layout:fixed; margin:12px 0 0; border:1px solid var(--rule); background:var(--bg) }
 .sim-parts caption { text-align:left; font:700 .8rem var(--display); margin-bottom:8px; text-transform:uppercase; letter-spacing:.06em }
 .sim-parts th,.sim-parts td { padding:6px 8px; font:.8rem var(--data); text-align:right; hyphens:auto }
-.sim-parts thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3) }
+.sim-parts thead th { font:700 .82rem var(--body); color:var(--ink-3) }
 .sim-parts tbody th { width:34%; text-align:left; font:.8rem var(--body); color:var(--accent); text-transform:none; letter-spacing:normal }
 .sim-parts tbody .series-1 th { color:#3684bd }
 .weapon-simulate { grid-column:1 / -1; margin:0 }
@@ -249,7 +247,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .item-head strong { display:block; font:700 1.3rem var(--display) }
 .item-head span { color:var(--ink-3); font-size:.85rem }
 .item-head .group .glyph { width:40px; height:18px }
-.item-card h3 { font-size:.85rem; margin:16px 0 6px; color:var(--ink-3); text-transform:uppercase; letter-spacing:.08em }
+.item-card h3 { font-size:.95rem; margin:16px 0 6px; color:var(--ink-3) }
 .item-kinds { list-style:none; margin:0; padding:0 }
 .item-kinds>li { display:grid; grid-template-columns:minmax(180px,1fr) 2fr; gap:6px 16px; align-items:center; margin:0; padding:6px 0; border-bottom:1px solid var(--rule) }
 .item-kinds .kind { display:flex; align-items:center; gap:8px; color:var(--ink); text-decoration:none; font-weight:700 }
@@ -319,7 +317,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .table-scroll { overflow-x:auto }
 .protection { border-collapse:collapse; font:.82rem var(--data); width:100% }
 .protection th,.protection td { padding:5px 8px; border-bottom:1px solid var(--rule); text-align:right; white-space:nowrap }
-.protection thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3) }
+.protection thead th { font:700 .82rem var(--body); color:var(--ink-3) }
 .protection tbody th { text-align:left; font:400 .82rem var(--body); color:var(--ink-2) }
 /* What a piece comes with (item slots, pockets), in its row under its name. */
 .gear-bonuses { list-style:none; margin:2px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:.8rem; color:var(--ink-2) }
@@ -339,7 +337,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 @media(max-width:900px) { .weapon-row>.supply-stats { grid-column:1 / -1; grid-row:2 } }
 @media(max-width:560px) { .weapon-row>.supply-stats { columns:1 } }
 .gear-modifiers { grid-column:1 / -1 }
-.gear-modifiers h3 { font-size:.85rem; margin:8px 0 6px; color:var(--ink-3); text-transform:uppercase; letter-spacing:.08em }
+.gear-modifiers h3 { font-size:.95rem; margin:8px 0 6px; color:var(--ink-3) }
 /* Quests (src/quests.rs): laid out as the modifiers, a section a faction and a row a goal;
    the match levels a wrapping grid of cells. */
 .quests>h2 { display:flex; align-items:center; gap:10px }
@@ -362,7 +360,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .mode-icon { width:44px; height:44px; object-fit:contain; flex:none }
 .mode-rooms { margin:0 0 10px; font:700 .72rem var(--display); text-transform:uppercase; letter-spacing:.08em; color:var(--accent) }
 .mode-body { display:block }
-.mode-body h3,.mode-versions { font-size:.85rem; margin:0 0 6px; color:var(--ink-3); text-transform:uppercase; letter-spacing:.08em }
+.mode-body h3,.mode-versions { font-size:.95rem; margin:0 0 6px; color:var(--ink-3) }
 .mode-versions { margin-top:22px }
 .mode-rules { margin:0; padding-left:1.1em; color:var(--ink-2) }
 .mode-rules li { margin:0 0 4px }
@@ -412,7 +410,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .skill-plan-sum { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 20px; font:.95rem var(--body); color:var(--ink-2) }
 .skill-plan-sum b { font:700 1.35rem var(--data); color:var(--accent) }
 .skill-plan-sum [data-plan="play"] { font:.95rem var(--data) }
-.skill-plan button,.skill-steps button { background:var(--panel); color:var(--accent); border:1px solid var(--rule); font:700 .875rem var(--body); padding:6px 14px; cursor:pointer }
+.skill-plan button,.skill-steps button { background:var(--panel); color:var(--accent); border:1px solid var(--rule); font:700 .875rem var(--body); padding:6px 14px; margin:0; cursor:pointer }
 .skill-plan button:disabled,.skill-steps button:disabled { color:var(--ink-3); cursor:default }
 .skill-plan-hint { margin-left:auto; font-size:.8rem; color:var(--ink-3) }
 @media(hover:hover) { .skill:hover .skill-over { display:block } }
@@ -446,8 +444,6 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .levels-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; align-items:start }
 @media(max-width:960px) { .levels-body { grid-template-columns:minmax(0,1fr) } }
 .levels-text p { margin:0 0 12px; color:var(--ink-2) }
-.levels-text p.levels-formula { font:1rem var(--data); color:var(--ink); background:var(--code); border-left:3px solid var(--accent); padding:8px 12px; overflow-x:auto }
-.levels-formula span { white-space:nowrap }
 .levels-graph { margin:0 }
 .levels-graph svg { display:block; width:100%; height:auto; overflow:visible }
 .levels-graph .grid { stroke:var(--rule); stroke-width:1 }
@@ -463,7 +459,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 /* Artefacts (src/artefacts.rs): a row an artefact, its effects a list a cell. */
 .artefact-table { border-collapse:collapse; width:100%; font:.85rem var(--body) }
 .artefact-table th,.artefact-table td { padding:8px 10px; border-bottom:1px solid var(--rule); text-align:left; vertical-align:top }
-.artefact-table thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3); white-space:nowrap }
+.artefact-table thead th { font:700 .82rem var(--body); color:var(--ink-3); white-space:nowrap }
 .artefact-table tbody th { font:700 1rem var(--display); white-space:nowrap }
 .artefact-table tbody th img { display:block; width:86px; height:42px; object-fit:contain; margin-bottom:4px }
 .artefact-table ul { list-style:none; margin:0; padding:0 }

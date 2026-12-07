@@ -589,13 +589,12 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
         .collect();
     format!(
         "<p class=breadcrumb><a href=\"/wiki?lang={code}\">{wiki}</a> / {title}</p>\
-         <div class=wiki-heading><div><p class=eyebrow>{eyebrow}</p><h1>{title}</h1></div>\
+         <div class=wiki-heading><div><h1>{title}</h1></div>\
          <span class=catalogue-count role=status aria-live=polite data-count data-label=\"{pieces}\">{count} {pieces}</span></div>\
          {slots}{tools}<ul id=gear-sets hidden>{set_list}</ul>\
          <div id=gear-list>{list}</div><p id=gear-empty hidden>{empty}</p><script src=\"{script}\"></script>",
         wiki = lang.t("Wiki"),
         title = lang.t("Equipment"),
-        eyebrow = lang.t("Equipment reference"),
         pieces = lang.t("pieces"),
         count = rows.len(),
         empty = lang.t("Nothing matches."),

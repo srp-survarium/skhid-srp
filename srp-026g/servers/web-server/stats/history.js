@@ -80,10 +80,9 @@
       link({id: player.id}, player.name));
   }
 
-  // A heading's look: the page's title, the line over it, the breadcrumb's last part.
-  function heading(title, eyebrow, crumb) {
+  // A heading's look: the page's title and the breadcrumb's last part.
+  function heading(title, crumb) {
     document.getElementById('stats-title').textContent = title;
-    document.getElementById('stats-eyebrow').textContent = eyebrow;
     document.getElementById('stats-crumb').textContent = crumb ? ` / ${crumb}` : '';
     // The way back to the leaderboards, where there is one to go.
     document.querySelector('.breadcrumb').hidden = !crumb;
@@ -513,9 +512,9 @@
   }
   // A player, by its account's id or by a name (`key`: {id} or {name}).
   async function playerView(key) {
-    heading(key.name ?? TEXT.player, TEXT.player, TEXT.player);
+    heading(key.name ?? TEXT.player, TEXT.player);
     const head = (card, days) => panels(
-      [TEXT.overall, [[TEXT.id, card ? String(card.player.id) : null], [TEXT.formerNames, card ? formerNames(card.names) : null], [TEXT.level, card ? n(card.level) : null], [TEXT.experience, card ? n(card.experience) : null],
+      [TEXT.overall, [[TEXT.formerNames, card ? formerNames(card.names) : null], [TEXT.level, card ? n(card.level) : null], [TEXT.experience, card ? n(card.experience) : null],
         [TEXT.rating, card ? n(card.rating) : null],
         [TEXT.clan, card ? (card.player.clan ? link({clan: card.player.clan.tag}, `[${card.player.clan.tag}]`) : '—') : null], ...record(card && card.totals)]],
       [TEXT.inMatches, combat(card && card.totals)],
@@ -575,8 +574,8 @@
     show();
     // A player without a public match is not found, as an unknown name.
     card = await api('player', key);
-    if (!card) return root.replaceChildren(notice(say(TEXT.noPlayer, key.name ?? key.id)), finder());
-    heading(card.player.name, TEXT.player, TEXT.player);
+    if (!card) return root.replaceChildren(notice(key.name === undefined ? say(TEXT.noPlayerId, key.id) : say(TEXT.noPlayer, key.name)), finder());
+    heading(card.player.name, TEXT.player);
     // The address is the id's from here: the name can change.
     const url = new URL(location.href);
     url.searchParams.delete('player');
@@ -643,7 +642,7 @@
     return box;
   }
   async function matchView(id) {
-    heading(`${TEXT.match} ${id}`, TEXT.match, `${TEXT.match} ${id}`);
+    heading(`${TEXT.match} ${id}`, `${TEXT.match} ${id}`);
     const of = (label, key, cell = row => n(row[key]), value = row => row[key]) => [label, cell, '', key, null, value];
     const columns = [of(TEXT.place, 'place'), [TEXT.player, playerKit, 'l', '', twoLines],
       of(TEXT.score, 'score'), of(TEXT.kills, 'kills'), of(TEXT.deaths, 'deaths'), of(TEXT.kd, 'kd', row => kd(row.kd)),
@@ -679,7 +678,7 @@
   }
 
   async function clanView(tag) {
-    heading(`[${tag}]`, TEXT.clan, TEXT.clan);
+    heading(`[${tag}]`, TEXT.clan);
     const memberColumns = [[TEXT.player, row => [playerLink(row.player), row.commander ? el('small', {}, ` · ${TEXT.commander}`) : null], 'l'],
       [TEXT.level, row => n(row.level)], [TEXT.rating, row => n(row.rating)], [TEXT.matches, row => n(row.totals.matches)],
       [TEXT.winRate, row => row.totals.matches ? rate(row.totals.win_rate) : '—'], [TEXT.kd, row => kd(row.totals.kd)],
@@ -694,7 +693,7 @@
     root.replaceChildren(head(null), el('h2', {className: 'stats-heading'}, TEXT.members), table(memberColumns, null, 8));
     const data = await api('clan', {tag});
     if (!data) return root.replaceChildren(notice(say(TEXT.noClan, tag)), finder());
-    heading(`[${data.clan.tag}] ${data.clan.name}`, TEXT.clan, TEXT.clan);
+    heading(`[${data.clan.tag}] ${data.clan.name}`, TEXT.clan);
     root.replaceChildren(head(data), el('h2', {className: 'stats-heading'}, TEXT.members), table(memberColumns, data.members, 0, '', openPlayer),
       el('h2', {className: 'stats-heading'}, TEXT.matches),
       paged(matchColumns, before => api('matches', {clan: data.clan.id, limit: PAGE, ...(before ? {before} : {})}), TEXT.noMatches, openMatch));
@@ -934,7 +933,7 @@
   const teamSize = size => `${size}v${size}`;
   const runValue = list => list === 'fastest' ? run => runTime(run.time_ms) : run => n(run.kills);
   function speedrunsView() {
-    heading(TEXT.speedruns, TEXT.bots, '');
+    heading(TEXT.speedruns, '');
     const state = {
       list: RUN_LISTS[asked('by')] ? asked('by') : 'fastest', map: Number(asked('map')) || null,
       runners: asked('runners') === 'team' ? 'team' : 'solo', size: Number(asked('size')) || null, revision: Number(asked('revision')) || null,
@@ -1024,7 +1023,7 @@
   }
 
   function boardsView() {
-    heading(TEXT.stats, document.getElementById('stats-eyebrow').textContent, '');
+    heading(TEXT.stats, '');
     let board = BOARDS[asked('board')] ? asked('board') : 'players';
     let key = BOARDS[board].includes(asked(BY_PERIOD.includes(board) ? 'period' : 'by')) ? asked(BY_PERIOD.includes(board) ? 'period' : 'by') : BOARDS[board][0];
     // Smallest first: a second click on the sorted heading, and back.

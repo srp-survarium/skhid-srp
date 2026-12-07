@@ -11,7 +11,7 @@
 .stats-skills .skill:not(.locked) { cursor:default }
 .stats-table { border-collapse:collapse; width:100%; font:.82rem var(--data); background:var(--panel); border:1px solid var(--rule) }
 .stats-table th,.stats-table td { padding:6px; border-bottom:1px solid var(--rule); text-align:right; white-space:nowrap; vertical-align:middle }
-.stats-table thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3) }
+.stats-table thead th { font:700 .82rem var(--body); color:var(--ink-3) }
 .stats-table .l { text-align:left; font-family:var(--body) }
 .stats-table .sorted { color:var(--accent) }
 /* A heading that sorts: the heading's own look, the sorted one marked. */
@@ -64,10 +64,13 @@
 .stats-leaders .stats-table th:last-child { width:3.75rem }
 .stats-leaders .stats-table td.l { overflow:hidden; text-overflow:ellipsis }
 .stats-leaders .stats-over { display:inline-block; margin-left:-10rem }
-/* Everything added up: one row, each number as wide as the next. */
+/* Everything added up: one row, each number as wide as the next; a heading wraps in its column
+   (a phone's are narrow) rather than run into the next. */
 .stats-all { margin-bottom:22px }
 .stats-all .stats-table { table-layout:fixed }
+.stats-all .stats-table thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; white-space:normal; overflow-wrap:anywhere; vertical-align:bottom }
 .stats-all .stats-table td { font-size:1rem; padding:10px 6px }
+@media(max-width:700px) { .stats-all .stats-table th,.stats-all .stats-table td { padding:6px 3px } .stats-all .stats-table td { font-size:.9rem } }
 /* A match's map: the rooms' picture of it beside its name and mode. */
 .stats-map-cell { display:flex; align-items:center; gap:10px }
 .stats-item-cell { display:flex; align-items:center; gap:10px }

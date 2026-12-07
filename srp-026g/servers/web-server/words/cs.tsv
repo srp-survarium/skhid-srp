@@ -50,11 +50,9 @@ By set	Podle kompletu
 By slot	Podle slotu
 Wiki	Wiki
 Equipment	Vybavení
-Equipment reference	Přehled vybavení
 pieces	kusů
 Nothing matches.	Nic neodpovídá.
 Stats	Statistiky
-Public matches	Veřejné zápasy
 The stats need JavaScript.	Statistiky potřebují JavaScript.
 Skhid	Skhid
 mode {0}	režim {0}
@@ -152,7 +150,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Spusťte <code>Skhid.bat</code
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows varuje před neznámým vydavatelem? Povolte spuštění.<br>Linux: <code>bash Skhid.sh launcher</code>, viz <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows varuje před neznámým vydavatelem? Povolte spuštění.<br>Linux: <code>bash Skhid.sh</code>, viz <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Spusťte <code>play_skhid.bat</code> ve složce <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (ukrajinsky „východ“) je komunitní server, na kterém se klient Survarium {version} může znovu přihlašovat, obchodovat, tvořit čety a hrát zápasy.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord projektu: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Raný testovací server.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Obsahuje chyby a nemusí plně fungovat. Váš postup, předměty a účty mohou být kdykoli ztraceny nebo resetovány a server může být kdykoli zastaven. Hraním s tím souhlasíte.
@@ -264,7 +261,6 @@ no: it sees the change at its next sign-in	ne: změnu uvidí při příštím p�
 User name	Přihlašovací jméno	sign-in
 Character	Postava
 Account id	Id účtu
-ID	ID
 Earlier names	Dřívější jména
 until {}	do {}
 In the game now	Teď ve hře
@@ -311,11 +307,8 @@ level {0}	úroveň {0}
 Can roll	Může padnout
 Comes with	Má vestavěné
 Modifiers	Bonusy
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Předmět dostane až tři bonusy, každý jiného druhu. Čím silnější, tím vzácnější.
 Weapons	Zbraně
-Strengths from common to rare.	Síla od běžné po vzácnou.
 Built into some items	Vestavěné v některých předmětech
-These never roll.	Tyto nikdy nepadnou.
 No account signs in with that user name (character names are not looked up).	Žádný účet se tímto uživatelským jménem nepřihlašuje (jména postav se nehledají).
 Type the user name the player signs in with.	Zadejte uživatelské jméno, kterým se hráč přihlašuje.
 Check the account below, then press the reset button.	Zkontrolujte účet níže a pak stiskněte tlačítko resetu.
@@ -375,12 +368,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Místa oživ
 Skhid wiki	Wiki Skhid
 Skhid · Survarium {version} community server	Skhid · komunitní server Survarium {version}
 Skhid · Survarium {version} TEST server	Skhid · TESTOVACÍ server Survarium {version}
-COMMUNITY SERVER FOR SURVARIUM	KOMUNITNÍ SERVER PRO SURVARIUM
-TEST SERVER FOR SURVARIUM	TESTOVACÍ SERVER PRO SURVARIUM
 {text} is not an item id: nothing was changed.	{text} není id předmětu: nic nebylo změněno.
-Exp	Zkuš.	formula
-Total	Celkem	formula
-Experience gives levels, and every level gives one skill point.	Zkušenosti dávají úrovně a každá úroveň dává jeden bod dovedností.
 Clan	Klan
 Matches	Zápasy	stats
 Player name	Jméno hráče
@@ -450,11 +438,12 @@ Nothing in this kit.	V této sadě nic není.
 HS %	Do hlavy %
 Avg distance	Prům. vzdálenost
 Through walls	Skrz zdi
-WALLS %	ZDI %
+Walls %	Zdi %
 Ricochets	Odrazem
 No weapons counted yet.	Zatím nejsou spočítány žádné zbraně.
 No public matches yet.	Zatím žádné veřejné zápasy.
 No player with public matches named “{}”.	Žádný hráč s veřejnými zápasy jménem „{}“ není.
+No player with the id {} has public matches.	Žádný hráč s ID {} nemá veřejné zápasy.
 No clan tagged [{}].	Žádný klan s tagem [{}] není.
 No public match {}.	Veřejný zápas {} neexistuje.
 This server keeps no match history.	Tento server neuchovává historii zápasů.
@@ -598,14 +587,12 @@ Pistol	Pistole
 Shotgun	Brokovnice
 Assault rifle	Útočná puška
 Machine gun	Kulomet
-Skhid revision {revision}	Skhid, revize {revision}
 Stat	Parametr
 Better	Lepší
 Worse	Horší
 weapons	zbraní	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Porovnávejte zbraně nebo rozbalte řádek pro poškození, ovladatelnost, přesnost, zpětný ráz a chvění mířidel.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Hodnoty se zvoleným nábojem, nejdřív se standardním nábojem zbraně. Vylepšení a bonusy postavy nejsou započteny. Karta ve hře ukazuje nejvyšší poškození a nejvyšší průbojnost ze všech nábojů zbraně.
 Find a weapon	Najít zbraň
+Values with the chosen round, without upgrades or character bonuses.	Hodnoty se zvoleným nábojem, bez vylepšení a bonusů postavy.
 Weapon class	Třída zbraně
 All classes	Všechny třídy
 Damage: high to low	Poškození: od nejvyššího
@@ -614,7 +601,6 @@ Compare weapons	Porovnání zbraní
 Only differences	Jen rozdíly
 Color better / worse values	Barevně odlišit lepší / horší hodnoty
 Recoil and spread →	Zpětný ráz a rozptyl →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Vyberte dvě zbraně k porovnání. Stejné hodnoty a neutrální vlastnosti si ponechají běžnou barvu.
 No differences in the displayed stats.	Zobrazené parametry se neliší.
 m	m	unit
 kg	kg	unit
@@ -639,7 +625,6 @@ Movement speed modifier	Modifikátor rychlosti pohybu
 Base aim zoom	Základní zvětšení
 Fire modes	Režimy střelby
 Accuracy & spread	Přesnost a rozptyl
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Hodnoty rozptylu jsou v herních jednotkách. Parametry růstu a obnovy jsou uvedeny bez hodnocení lepší/horší.
 Base dispersion	Základní rozptyl
 Hip-fire spread multiplier	Násobitel rozptylu od boku
 Spread added per shot	Rozptyl za výstřel
@@ -901,16 +886,14 @@ Top-down view of	Pohled shora:
 Now click the target.	Teď klikněte na cíl.
 Click the shooter, then the target.	Klikněte na střelce, pak na cíl.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Oranžový kruh: plné poškození do {from} m; čárkovaný: minimum od {to} m.
-health shown ×100 (body 100, head 40)	zdraví zobrazeno ×100 (tělo 100, hlava 40)
 Shooter	Střelec
-fires	střílí
 Distance to target	Vzdálenost k cíli
 Wall in front of the target	Zeď před cílem
 Weapon bonuses	Bonusy zbraně
-— — HIT — →	— — ZÁSAH — →
-takes the hit	dostává zásah
 Current pain	Aktuální bolest
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Bolest, kterou cíl už má z dřívějších zásahů. Klesá na nulu rychlostí 10 za sekundu, když 8 s nedostane zásah.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Stejná vzdálenost, zeď, část těla, ochrana a efekty cíle. Každá zbraň použije svůj nejlepší náboj pro tento cíl, pokud nezvolíte „standardní náboj“. Kliknutím na řádek zbraň načtete.
+Spread values use the game's own units.	Hodnoty rozptylu jsou v herních jednotkách.
+Pain drains back to none at 10 a second once 8 s pass without a hit.	Bolest klesá na nulu rychlostí 10 za sekundu, když 8 s nedostane zásah.
 Armour bonuses	Bonusy ochrany
 Artefacts, drugs & skills	Artefakty, léky a dovednosti
 Measure on a map	Změřit na mapě
@@ -919,7 +902,6 @@ bullet before armour	kulka před ochranou
 after this armour	po této ochraně
 Every body part, this shot	Každá část těla, tento výstřel
 Every weapon against this target	Všechny zbraně proti tomuto cíli
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Stejná vzdálenost, zeď, část těla, ochrana a efekty cíle. Každá zbraň použije svůj nejlepší náboj pro tento cíl, pokud nezvolíte „standardní náboj“. Kliknutím na řádek zbraň načtete.
 Formula	Vzorec
 Healing	Léčení
 Previous shot	Předchozí výstřel
@@ -959,10 +941,10 @@ Next activation	Další aktivace
 Regeneration limit	Mez regenerace
 Missing health restored	Obnovené chybějící zdraví
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Každá aktivace nechá artefaktu 80% síly: 100 → 80 → 64 → 51%…, a 90%, když má jeho držitel v kapse {booster}: 100 → 90 → 81 → 73%… Nikdy se nevyčerpá a aktivace zůstávají u té kopie, dokud nezískáte novou.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Každý řádek: po tolika aktivacích po 80% — pasiv teď a další aktivace. Slábnou jen kopie, které klávesa aktivuje.
 It still cures injuries on every activation.	Dál léčí zranění při každé aktivaci.
 Its skills work at its power: {skills}.	Jeho dovednosti působí jeho silou: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Mez regenerace se přičítá k vlastní mezi každé části těla, nikdy nad plnou.
+Only the copies a press fires wear.	Slábnou jen kopie, které klávesa aktivuje.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomálie
@@ -1106,19 +1088,19 @@ Boosters	Stimulanty
 Grenades and traps	Granáty a pasti
 Other	Ostatní
 # The stats' Bot runs board.
-Bot runs	Běhy proti botům
 Solo	Sólo
 Fastest win	Nejrychlejší výhra
 Most kills	Nejvíc zabití
 Time	Čas
 Side	Strana	team
 Team size	Velikost týmu
-Party	Skupina
 Revision	Revize
 All revisions	Všechny revize
+Party	Skupina
 All sizes	Všechny velikosti
 Equipment level	Úroveň vybavení
 Date	Datum
 Records	Rekordy
 No runs yet.	Zatím žádné běhy.
 Speedruns	Speedruny
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (ukrajinsky „východ“) vrací Survarium {version} do hry: přihlášení, čety a zápasy.

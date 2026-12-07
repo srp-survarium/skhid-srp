@@ -171,14 +171,10 @@ const BOTTOM: f64 = 262.0;
 /// The graph's experience lines, apart.
 const STEP: u32 = 250_000;
 
-/// The levels section: what a level gives, how much experience it takes
-/// as two formulas (a level from the one before, the total), a
-/// table of some levels (with the matches and hours each is at what a match
-/// is now) and a graph of the total.
+/// The levels section: a table of the experience some levels take (with the
+/// matches and hours each is at what a match is now) and a graph of the total.
 fn levels(lang: Lang, per_match: Option<PerMatch>) -> String {
     let (first, step) = (cost(1), cost(2) - cost(1));
-    // The formulas' names: a level's own experience, and the total to it.
-    let (exp, total) = (lang.tc("formula", "Exp"), lang.tc("formula", "Total"));
     let lines = level_start(MAX_LEVEL).div_ceil(STEP);
     let y_max = f64::from(lines * STEP);
     let x = |level: u8| LEFT + (RIGHT - LEFT) * f64::from(level) / f64::from(MAX_LEVEL);
@@ -188,7 +184,6 @@ fn levels(lang: Lang, per_match: Option<PerMatch>) -> String {
         t if t >= 1_000_000 => format!("{}M", f64::from(t) / 1e6),
         t => format!("{}k", t / 1000),
     };
-    let rule = lang.t("Experience gives levels, and every level gives one skill point.");
     // For the skills' planner (skills.js): the formula, the last level and what a match is now.
     let play = per_match.map_or(String::new(), |per_match| {
         format!(
@@ -200,17 +195,9 @@ fn levels(lang: Lang, per_match: Option<PerMatch>) -> String {
     let _ = write!(
         out,
         "<section class=levels data-first={first} data-step={step} data-max={MAX_LEVEL}{play}><h2>{}</h2><div class=levels-body><div class=levels-text>\
-         <p>{rule}</p>\
-         <p class=levels-formula>{exp}<sub>L</sub> <span>= {exp}<sub>L−1</sub> + {}, \
-         {exp}<sub>1</sub> = {}</span></p>\
-         <p class=levels-formula>{total}<sub>L</sub> <span>= {} × L + {} × L × (L − 1)</span></p>\
          <div class=table-scroll><table class=protection><thead><tr><th>{}</th><th>{}</th>\
          <th>{}</th>{}</tr></thead><tbody>",
         lang.t("Levels"),
-        thousands(lang, step),
-        thousands(lang, first),
-        thousands(lang, first),
-        thousands(lang, step / 2),
         lang.t("Level"),
         lang.t("This level"),
         lang.t("Total"),

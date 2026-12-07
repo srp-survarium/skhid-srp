@@ -6,17 +6,11 @@
 "word": "Weapons"
 },
 {
-"word": "Equipment reference"
-},
-{
 "word": "weapons",
 "context": "count"
 },
 {
-"word": "Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway."
-},
-{
-"word": "Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds."
+"word": "Values with the chosen round, without upgrades or character bonuses."
 },
 {
 "word": "Find a weapon"
@@ -1624,9 +1618,6 @@
 "word": "Recoil and spread →"
 },
 {
-"word": "Choose two weapons to compare. Equal values and neutral traits keep their normal color."
-},
-{
 "word": "No differences in the displayed stats."
 },
 {
@@ -2336,7 +2327,7 @@
 "word": "Accuracy & spread"
 },
 {
-"word": "Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating."
+"word": "Spread values use the game's own units."
 },
 {
 "word": "Base dispersion"
@@ -2430,11 +2421,5 @@
 },
 {
 "word": "No weapons match. Try another name or class."
-},
-{
-"word": "Skhid revision {revision}",
-"places": {
-"revision": "87"
-}
 }
 ]

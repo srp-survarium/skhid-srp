@@ -1909,6 +1909,16 @@ fn the_previews_history_is_served() {
             assert!(sorted, "{key} {order}: {values:?}");
         }
     }
+    // The item the game data no longer has (GONE, in some kits) is nobody's favourite.
+    for player in ask("/api/history/top")["players"].as_array().unwrap() {
+        let id = &player["player"]["id"];
+        let favourites = ask(&format!("/api/history/player/equipment?id={id}"));
+        let weapons = favourites["weapons"].as_array().unwrap();
+        assert!(
+            weapons.iter().all(|item| item["name"].is_string()),
+            "{favourites}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
