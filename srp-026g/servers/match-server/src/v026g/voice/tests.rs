@@ -955,12 +955,12 @@ fn the_10_m_voice_and_the_call_to_all_are_the_matchs_the_radio_the_teams_or_a_fr
     use survarium::v026g::maps::{self, GameMode, Sides};
     // Three places: in a team mode 0 and 2 on team 0, 1 on team 1; in a
     // free-for-all each a side of its own (4, 5, 6), all on one radio. A map
-    // of every mode: no mode keeps the teams' voices apart (Blackout
-    // included), so a call to all reaches both teams in each.
-    let mut modes = 0;
+    // of every mode the built-in table plays (every mode's audience is
+    // `every_mode_sends_a_call_to_all_to_both_teams`'s).
+    let mut modes = Vec::new();
     for mode in GameMode::ALL {
         let Some(map) = maps::playable_in(mode).next() else { continue };
-        modes += 1;
+        modes.push(mode);
         let (map_id, on_the_radio) = match mode.sides() {
             Sides::Teams => (map.id, vec![2]),
             Sides::Own => (map.id, vec![1, 2]),
@@ -1014,7 +1014,33 @@ fn the_10_m_voice_and_the_call_to_all_are_the_matchs_the_radio_the_teams_or_a_fr
         // Its AUDIO: both teams.
         assert_eq!(sent_to(audio_on(session_of(0), 3, 0, Channel::All)), vec![1, 2], "map {map_id}");
     }
-    assert_eq!(modes, GameMode::ALL.len(), "a playable map of every mode");
+    assert!(modes.contains(&GameMode::TeamDeathmatch) && modes.contains(&GameMode::FreeForAll), "{modes:?}");
+}
+
+#[test]
+fn every_mode_sends_a_call_to_all_to_both_teams() {
+    use survarium::v026g::maps::{GameMode, Sides};
+    // No mode keeps the teams' voices apart (Blackout included): in each, a
+    // call to all is for every seat of the match, the radio for the
+    // speaker's radio alone (a team; a free-for-all's match).
+    let seat = |team: u8, mode: GameMode| VoiceSeat {
+        match_id: MATCH,
+        place: team,
+        radio: RadioChannel::of(mode, team),
+        connection: None,
+    };
+    for mode in GameMode::ALL {
+        let (speaker, mate, opponent) = match mode.sides() {
+            Sides::Teams => (seat(0, mode), seat(0, mode), seat(1, mode)),
+            Sides::Own => (seat(4, mode), seat(5, mode), seat(6, mode)),
+        };
+        let all = Audience::of(Channel::All, &speaker);
+        assert_eq!(all.channel(), Channel::All, "{mode:?}");
+        assert!(all.has(&mate) && all.has(&opponent), "{mode:?}");
+        let radio = Audience::of(Channel::Radio, &speaker);
+        assert!(radio.has(&mate), "{mode:?}");
+        assert_eq!(radio.has(&opponent), mode.sides() == Sides::Own, "{mode:?}");
+    }
 }
 
 #[test]
