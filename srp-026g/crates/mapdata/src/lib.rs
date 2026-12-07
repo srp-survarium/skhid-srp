@@ -99,6 +99,7 @@ pub fn free_search_memory() {
     grid::free_scratches();
     grid::controlled::free_pull_walks();
     regions::free_marks();
+    controller::free_query_buffers();
     trim_freed_memory();
 }
 
@@ -121,7 +122,7 @@ pub fn trim_freed_memory() {
 /// The bytes of the arrays this thread keeps between its searches
 /// ([`free_search_memory`]).
 pub fn search_memory_bytes() -> usize {
-    grid::scratch_bytes() + grid::controlled::pull_walks_bytes() + regions::marks_bytes()
+    grid::scratch_bytes() + grid::controlled::pull_walks_bytes() + regions::marks_bytes() + controller::query_buffers_bytes()
 }
 pub use math::{PhysicsPoint, Rotation, Transform, Vec3};
 pub use project::{
@@ -415,7 +416,8 @@ pub const MAP_GRID_KEY_ALGO: u32 = 3;
 /// volume from the end's origin as the caller gives it, not rebuilt as the start plus the way. 0007: [content order] a sweep's
 /// parts are offered in the order of their content, not the world's tree's: across objects, and between children with no
 /// place in their compound, the first part offered keeps a tie, and by content that part is a matter of the parts the sweep
-/// meets alone (2,078 of 1,438,927 job results of level_05's build change).
+/// meets alone; and a compound's child is offered only where its own world box meets the swept box. With the faces' order
+/// ([`GRID_ALGO`] 16), 2,078 of 1,438,927 job results of level_05's build change.
 pub const SHAPES_TIE_ORDER_ALGO: u32 = 0x5388_0007;
 
 /// One map ready for bots: its data, walk grid and sight tree.

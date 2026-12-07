@@ -262,13 +262,28 @@ pub(super) struct Solids {
     /// the first sweep or window of a world put together by hand.
     leaf_digests: std::sync::OnceLock<Vec<u128>>,
     mesh_digests: std::sync::OnceLock<Vec<u128>>,
-    /// [content order] Each leaf's place among the leaves sorted by digest ([`Self::content_ranks`]), made with the digests.
+    /// [content order] Each object's digest ([`Self::object_digests`]), made with the leaves'.
+    object_digests: std::sync::OnceLock<Vec<u128>>,
+    /// [content order] Each leaf's place among the leaves sorted by content ([`Self::content_ranks`]), made with the digests.
     content_ranks: std::sync::OnceLock<Vec<u32>>,
 }
 
 thread_local! {
     /// [content order] One sweep's parts while they are sorted ([`Solids::sweep_within`]): the buffer kept between sweeps.
     static SWEEP_PARTS: std::cell::Cell<Vec<usize>> = const { std::cell::Cell::new(Vec::new()) };
+}
+
+/// [content order] Gives back this thread's [`SWEEP_PARTS`] buffer (`crate::free_search_memory`).
+pub(super) fn free_sweep_parts() {
+    SWEEP_PARTS.set(Vec::new());
+}
+
+/// [content order] The bytes of this thread's [`SWEEP_PARTS`] buffer.
+pub(super) fn sweep_parts_bytes() -> usize {
+    let parts = SWEEP_PARTS.take();
+    let bytes = parts.capacity() * std::mem::size_of::<usize>();
+    SWEEP_PARTS.set(parts);
+    bytes
 }
 
 /// The box of a box of half sides `half` about `centre` (in a part's frame) under `transform`.
@@ -773,6 +788,7 @@ impl Solids {
             + self.boxes.capacity() * std::mem::size_of::<Box3>()
             + self.content_ranks.get().map_or(0, |r| r.capacity() * std::mem::size_of::<u32>())
             + self.leaf_digests.get().map_or(0, |d| d.capacity() * std::mem::size_of::<u128>())
+            + self.object_digests.get().map_or(0, |d| d.capacity() * std::mem::size_of::<u128>())
             + self.tree.bytes()
             + self.meshes.iter().map(|m| m.triangles.capacity() * std::mem::size_of::<MeshTriangle>() + m.tree.bytes()).sum::<usize>()
             + self.primitives.len() * std::mem::size_of::<Primitive>()
@@ -789,7 +805,8 @@ impl Solids {
     /// [content order] The parts are offered in the order of their content ([`Self::content_ranks`]), not the world's tree's:
     /// across objects, and between children with no place in their compound, the first part offered keeps a tie
     /// ([`Contact::replaces`]), and the tree's order is a matter of the whole world (an object moved or added far away turns
-    /// it over). By content the order of the parts a sweep meets is a matter of those parts alone.
+    /// it over). By content the order of the parts a sweep meets is a matter of those parts alone. So is the set of them: a
+    /// part is offered only where its own box in the world meets the swept box, whatever parts share its leaf of the tree.
     pub(super) fn sweep_within(&self, world: u64, shape: Shape, way: Way, mut each: impl FnMut(Contact) -> Bound) {
         let mut bound = Bound::ALL;
         let by = way.by(shape);
@@ -819,9 +836,17 @@ impl Solids {
         }
         let mut visit = |i: usize| {
             let leaf = &self.leaves[i];
+            // The world's tree hands over every part of a leaf whose bounds meet the swept box: this part's own box may not.
+            let in_box = overlaps(&self.boxes[i], &swept);
             // [L36] A compound's child tree offers a child only where its box in the tree meets the cast's volume in the
             // compound's frame (`collideTV` 0xA58F0 from `objectQuerySingle`'s compound branch); a part with no such box, as
             // before, where its world box meets the swept box.
+            //
+            // [content order] And a child, too, only where its own world box meets the swept box. A child whose box in its
+            // compound's tree meets the volume and whose world box is clear of the swept box used to be cast when a
+            // neighbour in its leaf of the world's tree reached the swept box, and not otherwise: a matter of the tree's
+            // shape, so of the whole world. Its cast is a miss either way: both boxes hold their shape with a millimetre to
+            // spare ([`BOX_PAD_M`], the swept box's tolerance), and the cast reports a hit only within 0.001 m ([`CLEAR_M`]).
             let offered = match leaf.tree_box {
                 Some(tree_box) => {
                     let volume = match volumes.iter().find(|(o, _)| *o == leaf.object) {
@@ -833,12 +858,12 @@ impl Solids {
                         }
                     };
                     let now = tree_meets(&tree_box, &volume);
-                    if now != overlaps(&self.boxes[i], &swept) {
+                    if now != in_box {
                         super::count_cull_parting(now);
                     }
-                    now
+                    now && in_box
                 }
-                None => overlaps(&self.boxes[i], &swept),
+                None => in_box,
             };
             if !offered {
                 return;
@@ -951,11 +976,56 @@ impl Solids {
         })
     }
 
-    /// [content order] Each part's place among this world's parts sorted by digest ([`Self::leaf_digests`]); two parts of one
-    /// digest (the same shape placed twice at one spot) by their index. A sweep's parts sorted by it are in the order of their
-    /// digests, whatever else the world holds.
+    /// [content order] Each object's digest: its transform and its parts' digests in the object's own order. Two parts of one
+    /// digest in two objects that differ elsewhere (two compounds at one place with one child the same) are told apart by it:
+    /// a contact carries its object, which the tie rule ([`super::Place::wins_tie`]) and the ray looks read.
+    fn object_digests(&self) -> &[u128] {
+        use crate::digest::Digest128;
+        self.object_digests.get_or_init(|| {
+            let leaves = self.leaf_digests();
+            self.objects
+                .iter()
+                .zip(&self.object_transforms)
+                .map(|(range, transform)| {
+                    let mut d = Digest128::default();
+                    d.str(format!("{transform:?}").as_bytes());
+                    for i in range.clone() {
+                        d.u128(leaves[i as usize]);
+                    }
+                    d.finish()
+                })
+                .collect()
+        })
+    }
+
+    /// [content order] Each part's place among this world's parts sorted by its digest ([`Self::leaf_digests`]), then its
+    /// object's ([`Self::object_digests`]), then its index: only two parts alike in every byte, in objects alike in every
+    /// byte, are left to their indices (the same object placed twice at one spot), and nothing tells those apart. A sweep's
+    /// parts sorted by it are in the order of their content, whatever else the world holds.
     fn content_ranks(&self) -> &[u32] {
-        self.content_ranks.get_or_init(|| super::content_ranks(self.leaf_digests()))
+        self.content_ranks.get_or_init(|| {
+            let (leaves, objects) = (self.leaf_digests(), self.object_digests());
+            let mut order: Vec<u32> = (0..leaves.len() as u32).collect();
+            order.sort_unstable_by_key(|&i| (leaves[i as usize], objects[self.leaves[i as usize].object as usize], i));
+            let mut ranks = vec![0u32; leaves.len()];
+            for (rank, &i) in order.iter().enumerate() {
+                ranks[i as usize] = rank as u32;
+            }
+            ranks
+        })
+    }
+
+    /// [content order] How many of this world's parts have the digest of a part of another object, the two objects' digests
+    /// different: the parts whose place in the order their object's digest decides ([`Self::content_ranks`]). With the count
+    /// of parts, of parts with a box in their compound's tree, and of objects.
+    pub(super) fn census(&self) -> (usize, usize, usize, usize) {
+        let (leaves, objects) = (self.leaf_digests(), self.object_digests());
+        let mut by_digest: HashMap<u128, Vec<u128>> = HashMap::new();
+        for (i, leaf) in self.leaves.iter().enumerate() {
+            by_digest.entry(leaves[i]).or_default().push(objects[leaf.object as usize]);
+        }
+        let told_by_object = by_digest.values().filter(|of| of.iter().any(|o| *o != of[0])).map(Vec::len).sum();
+        (self.leaves.len(), self.leaves.iter().filter(|l| l.tree_box.is_some()).count(), self.objects.len(), told_by_object)
     }
 }
 
@@ -1521,18 +1591,22 @@ mod tests {
     }
 
     /// [content order] A world put together in another order, with more objects far away, answers every sweep as the first
-    /// does: the same contacts in the same order, each on the same part by its content, and the same closest one. The two
-    /// worlds' trees give a sweep's parts in different orders, and sweeps tie across objects where the first tied part of one
-    /// tree's order is not the other's: by the trees' order the two worlds would answer differently.
+    /// does: the same contacts in the same order, each on the same part of the same object by their content, and the same
+    /// closest one. The two worlds' trees give a sweep's parts in different orders, and sweeps tie across objects where the
+    /// first tied part of one tree's order is not the other's: by the trees' order the two worlds would answer differently.
+    /// Among the objects are pairs that differ and share one part to the byte, put in the two worlds in opposite orders: the
+    /// shared part's two contacts always tie, and the one kept is of the same object in both worlds.
     #[test]
     fn a_world_put_together_in_another_order_answers_the_same() {
         // A floor of box tiles with level tops, a slab of two triangles on most of them (the slabs of two tiles share an
-        // edge), objects of two tiles each beside it, and two tiles placed twice.
+        // edge), objects of two tiles each beside it, two tiles placed twice, and twins: two objects with one tile at the
+        // same spot and their other tile on opposite sides of it.
         #[derive(Clone, Copy)]
         enum Piece {
             Tile(f32, f32),
             Pair(f32, f32),
             Slab(f32, f32),
+            Twin(f32, f32, f32),
         }
         let mut pieces: Vec<Piece> = Vec::new();
         for i in 0..6 {
@@ -1550,6 +1624,12 @@ mod tests {
             }
         }
         pieces.extend([Piece::Tile(0.0, 0.0), Piece::Tile(4.0, 6.0)]);
+        for i in 0..3 {
+            for k in 0..2 {
+                let (x, z) = (24.0 + 6.0 * i as f32, 2.0 * k as f32);
+                pieces.extend([Piece::Twin(x, z, 2.0), Piece::Twin(x, z, -2.0)]);
+            }
+        }
         let quad = || {
             let p = |x: f32, z: f32| [x, 0.0, z];
             let t = |a, b, c| MeshTriangle::new([a, b, c], WalkerBehaviour::Walk).expect("finite corners");
@@ -1578,6 +1658,11 @@ mod tests {
                         }
                     }
                     Piece::Slab(x, z) => builder.place_mesh(at(x, 1.0, -z), at(x, 1.0, -z), slab, None),
+                    Piece::Twin(x, z, side) => {
+                        for x in [x, x + side] {
+                            builder.place_primitive(at(x, 0.5, -z), at(x, 0.5, -z), tile, on, None);
+                        }
+                    }
                 }
             }
             world(builder.finish())
@@ -1589,16 +1674,51 @@ mod tests {
             let j = (dice.roll() * (k + 1) as f32) as usize % (k + 1);
             second.swap(k, j);
         }
+        // The twins' places settled, whatever the shuffle made of them: every other pair in the opposite order in the second
+        // world, the rest in the first world's.
+        let twins_from = pieces.len() - 12;
+        for pair in 0..6 {
+            let place = |n: usize| second.iter().position(|&m| m == n).expect("a piece");
+            let (p, q) = (place(twins_from + 2 * pair), place(twins_from + 2 * pair + 1));
+            if (p < q) == (pair % 2 == 0) {
+                second.swap(p, q);
+            }
+        }
         let (a, b) = (build(&first, 0, false), build(&second, 23, true));
 
-        // A contact by its numbers and its part's content: no index of its world.
-        let key = |world: &Collision, c: &Contact| {
-            let part = solids_of(world).leaf_digests()[c.part.expect("a part") as usize];
-            (c.t.to_bits(), c.point.to_array().map(f32::to_bits), c.normal.to_array().map(f32::to_bits), c.on, c.rank, c.child, part)
+        // The twins' shared tiles: parts of one digest in objects of two, and in how many of them the two worlds hold the
+        // two objects in opposite orders (by the index alone the kept contact's object would differ there).
+        let shared = |world: &Collision| {
+            let solids = solids_of(world);
+            let mut of: HashMap<u128, Vec<u128>> = HashMap::new();
+            for (i, leaf) in solids.leaves.iter().enumerate() {
+                of.entry(solids.leaf_digests()[i]).or_default().push(solids.object_digests()[leaf.object as usize]);
+            }
+            of.retain(|_, objects| objects.iter().any(|o| *o != objects[0]));
+            of
         };
-        let (mut met, mut turned, mut ties, mut parting) = (0usize, 0usize, 0usize, 0usize);
-        for round in 0..3000 {
+        let (shared_a, shared_b) = (shared(&a), shared(&b));
+        let opposite = shared_a.iter().filter(|(part, objects)| shared_b[*part] != **objects).count();
+        assert_eq!((shared_a.len(), solids_of(&a).census().3), (6, 12), "six shared tiles, each of two objects");
+        assert_eq!(opposite, 3, "the shared tiles in opposite orders");
+
+        // A contact by its numbers and its part's and its object's content: no index of its world. The object by its parts
+        // in no order (their digests' sum): the second world holds the two-tile objects' parts the other way round.
+        let key = |world: &Collision, c: &Contact| {
+            let solids = solids_of(world);
+            let part = c.part.expect("a part") as usize;
+            let of = solids.objects[solids.leaves[part].object as usize].clone();
+            let object = of.fold(0u128, |sum, i| sum.wrapping_add(solids.leaf_digests()[i as usize]));
+            let part = solids.leaf_digests()[part];
+            (c.t.to_bits(), c.point.to_array().map(f32::to_bits), c.normal.to_array().map(f32::to_bits), c.on, c.rank, c.child, part, object)
+        };
+        let (mut met, mut turned, mut ties, mut parting, mut twins) = (0usize, 0usize, 0usize, 0usize, 0usize);
+        for round in 0..4000 {
             let mut centre = Vec3::new(dice.within(-1.0, 19.0), dice.within(1.0, 3.0), dice.within(-1.0, 11.0));
+            // Every fourth over the twins.
+            if round % 4 == 3 {
+                centre = Vec3::new(dice.within(21.0, 39.0), dice.within(1.0, 3.0), dice.within(-1.0, 3.0));
+            }
             // Every third over a seam between two tiles, every second low enough to start in the floor (contacts at 0).
             if round % 3 == 0 {
                 centre.x = (2 * (round % 5) + 1) as f32;
@@ -1621,8 +1741,10 @@ mod tests {
             let (ca, cb) = (offered(&a), offered(&b));
             assert_eq!(ca, cb, "the contacts in their order: {shape:?} to {to:?}");
             let closest = |world: &Collision| world.sweep_closest_to(shape, to, |_| true).map(|c| key(world, &c));
-            assert_eq!(closest(&a), closest(&b), "the closest: {shape:?} to {to:?}");
+            let kept = closest(&a);
+            assert_eq!(kept, closest(&b), "the closest: {shape:?} to {to:?}");
             met += usize::from(!ca.is_empty());
+            twins += usize::from(kept.is_some_and(|k| shared_a.contains_key(&k.6)));
 
             // The sweep's parts as each world's tree gives them (the box of `sweep_within`).
             let (lo0, hi0) = shape.aabb();
@@ -1648,7 +1770,43 @@ mod tests {
                 parting += usize::from(first_of(&ta) != first_of(&tb));
             }
         }
-        eprintln!("content order, solids: {met} sweeps met a part, {turned} with the trees' orders apart, {ties} ties, {parting} the trees part on");
+        eprintln!(
+            "content order, solids: {met} sweeps met a part, {turned} with the trees' orders apart, {ties} ties, {parting} the trees part on; {twins} kept a twins' shared tile (3 of the 6 in opposite orders)"
+        );
         assert!(met > 1000 && turned > 100 && ties > 50 && parting > 10, "{met} met, {turned} turned, {ties} ties, {parting} parting");
+        assert!(twins > 50, "{twins} sweeps kept a twins' shared tile");
+    }
+
+    /// [content order] The real maps' parts counted (`Solids::census`): how many parts have the digest of a part of another
+    /// object while the two objects differ, so that their place in the sweeps' order is their object's digest's to decide.
+    /// Where the count is 0, the order by part digest and index alone is the same order. `SRP_MAPDATA_DIR`: every
+    /// `.mapdata` file there.
+    #[test]
+    #[ignore = "needs SRP_MAPDATA_DIR (the map files with their shapes)"]
+    fn real_maps_parts_census() {
+        let Some(dir) = std::env::var_os("SRP_MAPDATA_DIR").map(std::path::PathBuf::from) else {
+            eprintln!("skipping: SRP_MAPDATA_DIR is not set");
+            return;
+        };
+        let mut files: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|e| e == "mapdata")).collect();
+        files.sort();
+        assert!(!files.is_empty(), "no map in {}", dir.display());
+        for file in files {
+            let map = crate::MapData::from_bytes(&std::fs::read(&file).unwrap()).unwrap();
+            let Some(world) = Collision::build_exe(&map) else {
+                eprintln!("census {}: no shapes", file.display());
+                continue;
+            };
+            let solids = solids_of(&world);
+            let (parts, in_compounds, objects, told_by_object) = solids.census();
+            // The order with and without the objects' digests: the parts whose rank the object's digest moves.
+            let by_part_alone = crate::controller::content_ranks(solids.leaf_digests());
+            let moved = by_part_alone.iter().zip(solids.content_ranks()).filter(|(x, y)| x != y).count();
+            eprintln!(
+                "census {}: {parts} parts ({in_compounds} with a box in their compound's tree) of {objects} objects; {told_by_object} parts told apart by their object's digest; {moved} ranks moved by it",
+                file.file_name().unwrap().to_string_lossy()
+            );
+            assert!(moved <= told_by_object, "only parts of one digest in differing objects can move");
+        }
     }
 }

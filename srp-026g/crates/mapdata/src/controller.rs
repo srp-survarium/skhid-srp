@@ -199,6 +199,21 @@ thread_local! {
     static QUERY_FACES: std::cell::Cell<Vec<usize>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
+/// [content order] Gives back the buffers this thread's queries keep ([`QUERY_FACES`], the sweeps' parts):
+/// `crate::free_search_memory`.
+pub(crate) fn free_query_buffers() {
+    QUERY_FACES.set(Vec::new());
+    solids::free_sweep_parts();
+}
+
+/// [content order] The bytes of the buffers this thread's queries keep ([`free_query_buffers`]).
+pub(crate) fn query_buffers_bytes() -> usize {
+    let faces = QUERY_FACES.take();
+    let bytes = faces.capacity() * std::mem::size_of::<usize>();
+    QUERY_FACES.set(faces);
+    bytes + solids::sweep_parts_bytes()
+}
+
 /// [content order] Each item's place among `digests` sorted (two of one digest by their index): a subset of the items sorted
 /// by it is in the order of its own digests, whatever else the whole holds.
 fn content_ranks(digests: &[u128]) -> Vec<u32> {
@@ -1057,6 +1072,15 @@ impl Collision {
     /// [content order] Each face's place among this world's faces sorted by digest ([`content_ranks`]).
     fn face_ranks(&self) -> &[u32] {
         self.face_ranks.get_or_init(|| content_ranks(self.face_digests()))
+    }
+
+    /// [content order] Of a world of the game's objects: its parts, its parts with a box in their compound's tree, its
+    /// objects, and the parts whose place in the sweeps' order their object's digest decides (`Solids::census`).
+    pub fn parts_census(&self) -> Option<(usize, usize, usize, usize)> {
+        match &self.sweeps {
+            Sweeps::Faces(_) => None,
+            Sweeps::Solids(solids) => Some(solids.census()),
+        }
     }
 
     /// The faces of the box in the tree's order, with no check of a memo job's box ([`query_bound`]): [`Self::faces_in`]'s
