@@ -130,14 +130,14 @@ try {
   await settled();
   assert.equal(answered.top.order, 'desc');
   assert.equal(await evaluate("new URLSearchParams(location.search).has('order')"), false);
-  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board thead th button')].map(b => b.textContent).join()"), 'Rating,Matches,Wins,Win rate,Kills,K/D,Avg score,HS %,WALLS %,Accuracy');
+  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board thead th button')].map(b => b.textContent).join()"), 'Rating,Matches,Wins,Win rate,Kills,K/D,Avg score,HS %,Walls %,Accuracy');
   assert.deepEqual(await cells('.stats-board tbody td:nth-child(11)'), answered.top.players.map(
     row => row.wall_kill_rate === null ? '—' : `${Math.round(100 * row.wall_kill_rate)}%`));
   const board = await cells('.stats-board thead th');
   assert.ok(!['Level', 'Score', 'Headshots', 'Batteries', 'Artefacts'].some(label => board.includes(label)), board.join());
   for (const [label, by, value] of [['Win rate', 'win_rate', row => row.totals.win_rate], ['K/D', 'kd', row => row.totals.kd],
     ['HS %', 'headshot_rate', row => row.totals.headshots / Math.max(row.totals.kills, 1)],
-    ['WALLS %', 'wall_kill_rate', row => row.wall_kill_rate ?? -1]]) {
+    ['Walls %', 'wall_kill_rate', row => row.wall_kill_rate ?? -1]]) {
     await evaluate(`[...document.querySelectorAll('.stats-board thead th button')].find(b => b.textContent === '${label}').click()`);
     await settled();
     assert.equal(answered.top.by, by);
@@ -571,7 +571,7 @@ try {
 
   // A player: nothing moves while it loads; 15 matches, then 8 older.
   await navigate('/stats?player=Sheep&lang=en', 'interactive');
-  assert.equal(await count('.stats-panels dd'), 29, 'the panels are drawn before their data');
+  assert.equal(await count('.stats-panels dd'), 28, 'the panels are drawn before their data');
   assert.equal(await count('.stats-favourites .stats-table tbody tr'), 10, 'five empty rows of each favourite');
   const loading = [await top(0), await listsTop()];
   await settled();
@@ -579,7 +579,7 @@ try {
   assert.equal(await text('#stats-title'), 'Sheep');
   assert.equal(await evaluate("[...document.querySelectorAll('.stats-panels dt')].find(e => e.textContent === 'Clan').nextSibling.textContent"), '[SKH]');
   assert.equal(await count('.stats-paged .stats-table tbody tr'), 15);
-  assert.equal(await panel('ID'), String(answered.player.player.id), 'the account\'s id');
+  assert.equal(await evaluate("[...document.querySelectorAll('.stats-panels dt')].some(e => e.textContent === 'ID')"), false, 'no row of the account\'s id');
   const left = answered.player.names.map(former => former.name);
   assert.deepEqual([...left].sort(), ['Baran', 'Yahnia'], 'the names it left (the preview leaves both in one second)');
   assert.equal(await panel('Earlier names'), left.join(', '));
@@ -612,7 +612,7 @@ try {
     [...favourite.weapons.map(item => item.name ?? '—'), ...Array(5 - favourite.weapons.length).fill('\u00a0')]);
   assert.deepEqual(await cells('.stats-favourites .table-scroll:last-child tbody td:nth-child(2)'),
     [...favourite.armour.map(item => String(item.matches)), ...Array(5 - favourite.armour.length).fill('\u00a0')]);
-  assert.ok(favourite.weapons.some(item => item.name === null), 'an item gone from the game data');
+  assert.ok(favourite.weapons.every(item => item.name !== null), 'an item gone from the game data is left out');
   // A favourite leads to its card in the wiki: by its name's link, or a click anywhere on its row.
   const known = favourite.weapons.find(item => item.key), piece = favourite.armour[0];
   assert.deepEqual(await evaluate("[...document.querySelectorAll('.stats-favourites a')].map(a => a.pathname + a.hash).join()"),
@@ -680,7 +680,7 @@ try {
   const guns = answered['player/weapons'].weapons;
   assert.ok(guns.length >= 2 && guns.every((gun, i) => !i || guns[i - 1].kills >= gun.kills), 'most kills first');
   assert.deepEqual(await cells('.stats-weapons thead th'),
-    ['Weapon', 'Kills', 'K/D', 'Kills/min', 'HS %', 'Accuracy', 'Avg distance', 'Through walls', 'WALLS %', 'Ricochets', 'Hours played']);
+    ['Weapon', 'Kills', 'K/D', 'Kills/min', 'HS %', 'Accuracy', 'Avg distance', 'Through walls', 'Walls %', 'Ricochets', 'Hours played']);
   assert.equal(await text('.stats-weapons thead th.sorted'), 'Kills');
   assert.deepEqual(await cells('.stats-weapons tbody td.l'), guns.map(gun => gun.name ?? '—'));
   assert.deepEqual(await cells('.stats-weapons tbody td:nth-child(2)'), guns.map(gun => String(gun.kills)));
@@ -703,7 +703,7 @@ try {
   // A click on a heading sorts by its column, the largest first.
   for (const [label, by, value] of [['K/D', 'kd', gun => gun.kd], ['Kills/min', 'kills_per_minute', gun => gun.kills_per_minute ?? -1], ['HS %', 'headshot_rate', gun => gun.kills ? gun.headshots / gun.kills : -1],
     ['Accuracy', 'accuracy', gun => gun.shots ? gun.hits / gun.shots : -1], ['Avg distance', 'kill_distance', gun => gun.kill_distance_m ?? -1],
-    ['Through walls', 'wall_kills', gun => gun.wall_kills], ['WALLS %', 'wall_kill_rate', gun => gun.kills ? gun.wall_kills / gun.kills : -1],
+    ['Through walls', 'wall_kills', gun => gun.wall_kills], ['Walls %', 'wall_kill_rate', gun => gun.kills ? gun.wall_kills / gun.kills : -1],
     ['Ricochets', 'ricochet_kills', gun => gun.ricochet_kills],
     ['Hours played', 'held', gun => gun.held_s], ['Kills', 'kills', gun => gun.kills]]) {
     await evaluate(`[...document.querySelectorAll('.stats-weapons thead th button')].find(b => b.textContent === '${label}').click()`);
@@ -800,6 +800,9 @@ try {
   await navigate('/stats?player=Nobody&lang=en');
   assert.equal(await text('.stats-empty'), 'No player with public matches named “Nobody”.');
   assert.equal(await count('.stats-find'), 1, 'the search stays');
+  // An id nobody has is said as an id, not as a name.
+  await navigate('/stats?id=99999&lang=en');
+  assert.equal(await text('.stats-empty'), 'No player with the id 99999 has public matches.');
   await screenshot('player-not-found');
 
   // A match, an unknown one.
@@ -929,7 +932,7 @@ try {
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'mobile page fits');
   await navigate('/stats?player=Sheep&tab=weapons&lang=uk');
   assert.deepEqual(await cells('.stats-weapons thead th'),
-    ['Зброя', 'Вбивства', 'В/С', 'Вбивств/хв', 'У голову %', 'Точність', 'Сер. відстань', 'Крізь стіни', 'СТІНИ %', 'Рикошетом', 'Годин у грі']);
+    ['Зброя', 'Вбивства', 'В/С', 'Вбивств/хв', 'У голову %', 'Точність', 'Сер. відстань', 'Крізь стіни', 'Стіни %', 'Рикошетом', 'Годин у грі']);
   assert.equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'the weapons fit a phone');
   await screenshot('player-weapons-uk-phone');
   await screenshot('player-mobile-uk');

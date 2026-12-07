@@ -78,7 +78,6 @@ fn page_text(lang: Lang) -> Value {
         ("day", lang.t("Day")),
         // A sign, no word.
         ("rank", "#".to_owned()),
-        ("id", lang.t("ID")),
         ("formerNames", lang.t("Earlier names")),
         ("until", lang.t("until {}")),
         ("level", lang.t("Level")),
@@ -145,11 +144,12 @@ fn page_text(lang: Lang) -> Value {
         ("headshotRate", lang.t("HS %")),
         ("avgDistance", lang.t("Avg distance")),
         ("wallKills", lang.t("Through walls")),
-        ("wallKillRate", lang.t("WALLS %")),
+        ("wallKillRate", lang.t("Walls %")),
         ("ricochetKills", lang.t("Ricochets")),
         ("noWeapons", lang.t("No weapons counted yet.")),
         ("noMatches", lang.t("No public matches yet.")),
         ("noPlayer", lang.t("No player with public matches named “{}”.")),
+        ("noPlayerId", lang.t("No player with the id {} has public matches.")),
         ("noClan", lang.t("No clan tagged [{}].")),
         ("noMatch", lang.t("No public match {}.")),
         ("noHistory", lang.t("This server keeps no match history.")),
@@ -207,18 +207,17 @@ pub(crate) fn page(lang: Lang, header: &str, query: &str) -> Response {
     } else {
         String::new()
     };
-    let body = frame(lang, PATH, &stats, &lang.t("Public matches"), None, &page_text(lang), &trees);
+    let body = frame(lang, PATH, &stats, None, &page_text(lang), &trees);
     wiki::framed(lang, &stats, &lang.t("Skhid"), header, &body)
 }
 
 /// A page's body in the stats' look, the stats' script filling it: the way
-/// back to `home` (shown on a page under it), `eyebrow` over `title`, the
+/// back to `home` (shown on a page under it), `title`, the
 /// script's `view` (`None`: the stats), its words, and `more`.
 fn frame(
     lang: Lang,
     home: &str,
     title: &str,
-    eyebrow: &str,
     view: Option<&str>,
     text: &Value,
     more: &str,
@@ -226,8 +225,7 @@ fn frame(
     format!(
         "<style>{STYLE}</style>\
          <p class=breadcrumb><a href=\"{home}?lang={code}\">{title}</a><span id=stats-crumb></span></p>\
-         <div class=wiki-heading><div><p class=eyebrow id=stats-eyebrow>{eyebrow}</p>\
-         <h1 id=stats-title>{title}</h1></div></div>\
+         <div class=wiki-heading><div><h1 id=stats-title>{title}</h1></div></div>\
          <div id=stats data-locale={locale}{view}><noscript><p class=wiki-intro>{noscript}</p></noscript></div>\
          <script type=application/json id=stats-text>{text}</script>{more}\
          <script src=\"{}\"></script>",
@@ -250,7 +248,6 @@ pub(crate) fn speedruns_page(lang: Lang, header: &str) -> Response {
     if let Value::Object(text) = &mut text {
         let words = [
             ("speedruns", title.clone()),
-            ("bots", lang.t("Bot runs")),
             ("solo", lang.t("Solo")),
             ("fastest", lang.t("Fastest win")),
             ("mostKills", lang.t("Most kills")),
@@ -272,7 +269,6 @@ pub(crate) fn speedruns_page(lang: Lang, header: &str) -> Response {
         lang,
         SPEEDRUNS_PATH,
         &title,
-        &lang.t("Bot runs"),
         Some("speedruns"),
         &text,
         "",
@@ -830,10 +826,15 @@ fn answer(
             })
         }
         Endpoint::PlayerEquipment { account_id, limit } => {
-            let favourites = history.favourites(*account_id, *limit)?;
+            // An item the game data no longer has (a retired copy, still in older matches'
+            // kits) has no name to show: left out, the next one in its place.
+            let favourites = history.favourites(*account_id, MatchHistory::MAX_ROWS)?;
+            let dictionary = Dictionary::shared();
             let list = |items: &[ItemTotals]| -> Vec<Value> {
                 items
                     .iter()
+                    .filter(|item| dictionary.item(item.dict_id).is_some())
+                    .take(*limit)
                     .map(|item| {
                         let mut value = item_ref(item.dict_id, lang);
                         extend(&mut value, json!({ "matches": item.matches }));

@@ -639,43 +639,37 @@ fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
 /// modifiers if one is chosen.
 pub(crate) fn body(lang: Lang, item: Option<u16>) -> String {
     let code = lang.code();
-    let section = |title: String, note: String, wanted: &dyn Fn(&Kind) -> bool| {
+    let section = |title: String, wanted: &dyn Fn(&Kind) -> bool| {
         let rows: Vec<String> = kinds()
             .iter()
             .filter(|kind| wanted(kind))
             .map(|kind| kind_html(lang, kind))
             .collect();
         format!(
-            "<section class=modifiers><h2>{}</h2><p class=wiki-note>{}</p>{}</section>",
+            "<section class=modifiers><h2>{}</h2>{}</section>",
             escape(&title),
-            escape(&note),
             rows.concat()
         )
     };
     format!(
         "<p class=breadcrumb><a href=\"/wiki?lang={code}\">{}</a> / {}</p>\
-         <div class=wiki-heading><div><p class=eyebrow>{}</p><h1>{}</h1></div></div>\
-         <p class=wiki-intro>{}</p>{}{}{}{}\
+         <div class=wiki-heading><div><h1>{}</h1></div></div>\
+         {}{}{}{}\
          <script type=application/json id=page-words>{}</script><script src=\"{}\"></script>",
         lang.t("Wiki"),
         lang.t("Modifiers"),
-        lang.t("Equipment reference"),
         lang.t("Modifiers"),
-        lang.t("An item rolls up to three modifiers, each of a different kind. The stronger, the rarer."),
         item_html(lang, item),
         section(
             lang.t("Weapons"),
-            lang.t("Strengths from common to rare."),
             &|kind| kind.source == Source::Rolled && kind.for_weapons(),
         ),
         section(
             lang.t("Equipment"),
-            lang.t("Strengths from common to rare."),
             &|kind| kind.source == Source::Rolled && !kind.for_weapons(),
         ),
         section(
             lang.t("Built into some items"),
-            lang.t("These never roll."),
             &|kind| kind.source == Source::BuiltIn,
         ),
         SCRIPT.words(lang),

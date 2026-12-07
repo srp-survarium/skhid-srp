@@ -50,11 +50,9 @@ By set	Po setu
 By slot	Po mestu
 Wiki	Viki
 Equipment	Oprema
-Equipment reference	Pregled opreme
 pieces	predmeta
 Nothing matches.	Ništa ne odgovara.
 Stats	Statistika
-Public matches	Javni mečevi
 The stats need JavaScript.	Statistici je potreban JavaScript.
 Skhid	Skhid
 mode {0}	režim {0}
@@ -152,7 +150,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Pokrenite <code>Skhid.bat</cod
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows upozorava na nepoznatog izdavača? Dozvolite pokretanje.<br>Linux: <code>bash Skhid.sh launcher</code>, pogledajte <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows upozorava na nepoznatog izdavača? Dozvolite pokretanje.<br>Linux: <code>bash Skhid.sh</code>, pogledajte <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Pokrenite <code>play_skhid.bat</code> u folderu <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (ukrajinski „istok“) je server zajednice na kom klijent Survarium {version} ponovo može da se prijavi, trguje, okuplja odrede i igra mečeve.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord projekta: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Rani test server.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Ima grešaka i možda neće raditi u potpunosti. Vaš napredak, predmeti i nalozi mogu biti izgubljeni ili resetovani u bilo kom trenutku, a server može biti zaustavljen u bilo kom trenutku. Igranjem to prihvatate.
@@ -264,7 +261,6 @@ no: it sees the change at its next sign-in	ne: izmenu će videti pri sledećoj p
 User name	Ime za prijavu	sign-in
 Character	Lik
 Account id	Id naloga
-ID	ID
 Earlier names	Ranija imena
 until {}	do {}
 In the game now	Sada u igri
@@ -311,11 +307,8 @@ level {0}	nivo {0}
 Can roll	Može dobiti
 Comes with	Ugrađeno
 Modifiers	Modifikatori
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Predmet dobija do tri modifikatora, svaki druge vrste. Što jači, to ređi.
 Weapons	Oružje
-Strengths from common to rare.	Jačine od uobičajene do retke.
 Built into some items	Ugrađeni u neke predmete
-These never roll.	Ovi se nikad ne dobijaju nasumično.
 No account signs in with that user name (character names are not looked up).	Nijedan nalog se ne prijavljuje tim korisničkim imenom (imena likova se ne pretražuju).
 Type the user name the player signs in with.	Unesite korisničko ime kojim se igrač prijavljuje.
 Check the account below, then press the reset button.	Proverite nalog ispod, zatim pritisnite dugme za resetovanje.
@@ -375,12 +368,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Mesta pojavl
 Skhid wiki	Skhid viki
 Skhid · Survarium {version} community server	Skhid · server zajednice za Survarium {version}
 Skhid · Survarium {version} TEST server	Skhid · TEST server za Survarium {version}
-COMMUNITY SERVER FOR SURVARIUM	SERVER ZAJEDNICE ZA SURVARIUM
-TEST SERVER FOR SURVARIUM	TEST SERVER ZA SURVARIUM
 {text} is not an item id: nothing was changed.	{text} nije id predmeta: ništa nije promenjeno.
-Exp	Isk.	formula
-Total	Ukupno	formula
-Experience gives levels, and every level gives one skill point.	Iskustvo donosi nivoe, a svaki nivo donosi jedan poen veština.
 Clan	Klan
 Matches	Mečevi	stats
 Player name	Ime igrača
@@ -450,11 +438,12 @@ Nothing in this kit.	U ovom kompletu nema ničega.
 HS %	U glavu %
 Avg distance	Prosečna udaljenost
 Through walls	Kroz zidove
-WALLS %	ZIDOVI %
+Walls %	Zidovi %
 Ricochets	Rikošetom
 No weapons counted yet.	Još nije prebrojano nijedno oružje.
 No public matches yet.	Još nema javnih mečeva.
 No player with public matches named “{}”.	Nema igrača sa javnim mečevima po imenu „{}“.
+No player with the id {} has public matches.	Nema igrača sa ID-jem {} koji ima javne mečeve.
 No clan tagged [{}].	Nema klana sa oznakom [{}].
 No public match {}.	Nema javnog meča {}.
 This server keeps no match history.	Ovaj server ne čuva istoriju mečeva.
@@ -598,14 +587,12 @@ Pistol	Pištolj
 Shotgun	Sačmarica
 Assault rifle	Jurišna puška
 Machine gun	Mitraljez
-Skhid revision {revision}	Skhid, revizija {revision}
 Stat	Osobina
 Better	Bolje
 Worse	Lošije
 weapons	kom. oružja	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Uporedite oružje ili otvorite red za štetu, rukovanje, preciznost, trzaj i ljuljanje nišana.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Vrednosti sa izabranim metkom, prvo sa standardnim za to oružje. Modifikacije i bonusi lika nisu uračunati. Kartica u igri prikazuje najveću štetu i najveću probojnost među svim mecima oružja.
 Find a weapon	Pronađi oružje
+Values with the chosen round, without upgrades or character bonuses.	Vrednosti sa izabranim metkom, bez modifikacija i bonusa lika.
 Weapon class	Klasa oružja
 All classes	Sve klase
 Damage: high to low	Šteta: od najveće
@@ -614,7 +601,6 @@ Compare weapons	Poređenje oružja
 Only differences	Samo razlike
 Color better / worse values	Označi bolje / lošije vrednosti
 Recoil and spread →	Trzaj i rasipanje →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Izaberite dva oružja za poređenje. Jednake vrednosti i neutralne osobine zadržavaju uobičajenu boju.
 No differences in the displayed stats.	Nema razlika u prikazanim osobinama.
 m	m	unit
 kg	kg	unit
@@ -639,7 +625,6 @@ Movement speed modifier	Modifikator brzine kretanja
 Base aim zoom	Osnovno uvećanje
 Fire modes	Režimi paljbe
 Accuracy & spread	Preciznost i rasipanje
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Vrednosti rasipanja su u jedinicama same igre. Parametri rasta i oporavka prikazani su bez ocene „bolje/lošije“.
 Base dispersion	Osnovno rasipanje
 Hip-fire spread multiplier	Množilac rasipanja sa boka
 Spread added per shot	Rasipanje po hicu
@@ -901,16 +886,14 @@ Top-down view of	Pogled odozgo:
 Now click the target.	Sada kliknite metu.
 Click the shooter, then the target.	Kliknite strelca, zatim metu.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Narandžasti krug: puna šteta do {from} m; isprekidani: minimum od {to} m.
-health shown ×100 (body 100, head 40)	zdravlje prikazano ×100 (trup 100, glava 40)
 Shooter	Strelac
-fires	puca
 Distance to target	Udaljenost do mete
 Wall in front of the target	Zid ispred mete
 Weapon bonuses	Bonusi oružja
-— — HIT — →	— — POGODAK — →
-takes the hit	prima pogodak
 Current pain	Trenutni bol
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Bol koji meta već ima od ranijih pogodaka. Opada do nule za 10 u sekundi kada prođe 8 s bez pogotka.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ista udaljenost, zid, deo tela, oklop i efekti na meti. Svako oružje koristi najbolju municiju za ovu metu, osim ako ne izaberete „standardna municija“. Kliknite red da učitate to oružje.
+Spread values use the game's own units.	Vrednosti rasipanja su u jedinicama same igre.
+Pain drains back to none at 10 a second once 8 s pass without a hit.	Bol opada do nule za 10 u sekundi kada prođe 8 s bez pogotka.
 Armour bonuses	Bonusi oklopa
 Artefacts, drugs & skills	Artefakti, preparati i veštine
 Measure on a map	Izmeri na mapi
@@ -919,7 +902,6 @@ bullet before armour	metak pre oklopa
 after this armour	posle ovog oklopa
 Every body part, this shot	Svi delovi tela, ovaj hitac
 Every weapon against this target	Svako oružje protiv ove mete
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ista udaljenost, zid, deo tela, oklop i efekti na meti. Svako oružje koristi najbolju municiju za ovu metu, osim ako ne izaberete „standardna municija“. Kliknite red da učitate to oružje.
 Formula	Formula
 Healing	Lečenje
 Previous shot	Prethodni hitac
@@ -959,10 +941,10 @@ Next activation	Sledeća aktivacija
 Regeneration limit	Granica regeneracije
 Missing health restored	Vraćeno izgubljeno zdravlje
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Svaka aktivacija ostavlja artefaktu 80% snage: 100 → 80 → 64 → 51%…, a 90% dok njegov nosilac ima {booster} u džepu: 100 → 90 → 81 → 73%… Nikad se ne istroši, a aktivacije ostaju uz tu kopiju dok ne dobiješ novu.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Svaki red: posle toliko aktivacija po 80% — pasiv sada i sledeća aktivacija. Slabe samo kopije koje taster aktivira.
 It still cures injuries on every activation.	I dalje leči povrede pri svakoj aktivaciji.
 Its skills work at its power: {skills}.	Njegove veštine deluju njegovom snagom: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Granica regeneracije dodaje se sopstvenoj granici svakog dela tela, nikad preko punog.
+Only the copies a press fires wear.	Slabe samo kopije koje taster aktivira.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomalije
@@ -1106,19 +1088,19 @@ Boosters	Stimulansi
 Grenades and traps	Granate i zamke
 Other	Ostalo
 # The stats' Bot runs board.
-Bot runs	Trke protiv botova
 Solo	Solo
 Fastest win	Najbrža pobeda
 Most kills	Najviše ubistava
 Time	Vreme
 Side	Strana	team
 Team size	Veličina tima
-Party	Grupa
 Revision	Revizija
 All revisions	Sve revizije
+Party	Grupa
 All sizes	Sve veličine
 Equipment level	Nivo opreme
 Date	Datum
 Records	Rekordi
 No runs yet.	Još nema trka.
 Speedruns	Spidranovi
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (ukrajinski „istok“) vraća Survarium {version}: prijava, odredi i mečevi.
