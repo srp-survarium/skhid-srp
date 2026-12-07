@@ -289,6 +289,11 @@ pub struct DeadLinks {
     humans: Vec<(usize, u32, u32, Vec3)>,
     /// [held link] The human ways of the match, oldest first, at most [`HUMAN_WAYS_MAX`]: (the earlier world's feet, the later's).
     human_ways: std::collections::VecDeque<(Vec3, Vec3)>,
+    /// [human lane] The walks of `made_first` a human way made from a lane beside them only (past `stuck::WALK_PASSED_M` of the
+    /// step's middle, within [`HUMAN_WAY_M`]): never shut for the match, but no bot's own shut of them is lifted ([`Self::made_walks`]).
+    lane_made: Vec<FailedLink>,
+    /// [human lane] [`Self::made_walks`] as last worked out, until `made_first` or `lane_made` changes.
+    made_walks_cache: Option<Vec<(NodeId, NodeId)>>,
 }
 
 /// A link just shut for the match, for the log ([`DeadLinks::learn`]).
@@ -422,6 +427,7 @@ impl DeadLinks {
         }
         if self.made_first.len() >= MADE_FIRST_MAX {
             let (evicted, at, _) = self.made_first.remove(0);
+            self.made_walks_cache = None;
             self.made_first_evictions += 1;
             if self.made_first_evictions == 1 {
                 log::warn!(
@@ -451,6 +457,7 @@ impl DeadLinks {
             );
         }
         self.made_first.push((link, time, place));
+        self.made_walks_cache = None;
     }
 
     /// The links bot `place` failed since it last told ([`super::stuck::Stuck::tell_failed_links`]) at `time`: the ones
@@ -464,9 +471,12 @@ impl DeadLinks {
         for link in failed {
             if link.kind == FailedKind::Walk
                 && !self.made_first.iter().any(|(made, _, _)| made.same(link))
-                && self.human_ways.iter().any(|&(before, feet)| human_crossed(link.take_off, link.landing, before, feet))
+                && let Some(on_step) = self.human_way_across(link)
             {
                 self.record_made(time, place, *link, true);
+                if !on_step {
+                    self.lane_made.push(*link);
+                }
             }
             // A made link is never shut (`unstick.link_made`): keep it in `made_first` instead of occupying `links`.
             if self.made_first.iter().any(|(made, _, _)| made.same(link)) {
@@ -516,6 +526,11 @@ impl DeadLinks {
     /// returned for the log. A link the match never heard failed is kept in [`Self::made_first`] and gives none, as one already
     /// made.
     pub fn made(&mut self, time: u32, place: usize, link: &FailedLink) -> Option<NewlyMade> {
+        // [human lane] Made on the step itself: not by a lane beside it only.
+        if self.lane_made.iter().any(|lane| lane.same(link)) {
+            self.lane_made.retain(|lane| !lane.same(link));
+            self.made_walks_cache = None;
+        }
         // [NV3] A link the client makes leaves the map's list, and counts nothing carried in this match.
         if let Some(carry) = &mut self.carry {
             carry.known.retain(|known| !known.link.same(link));
@@ -586,15 +601,29 @@ impl DeadLinks {
                 self.human_ways.pop_front();
             }
             self.human_ways.push_back((before, feet));
-            let crossed: Vec<FailedLink> = self
+            let crossed: Vec<(FailedLink, bool)> = self
                 .links
                 .iter()
                 .filter(|known| known.link.kind == FailedKind::Walk)
                 .filter(|known| human_crossed(known.link.take_off, known.link.landing, before, feet))
-                .map(|known| known.link)
+                .map(|known| {
+                    let on_step = human_crossed_within(known.link.take_off, known.link.landing, before, feet, super::stuck::WALK_PASSED_M);
+                    (known.link, on_step)
+                })
                 .collect();
-            for link in crossed {
-                if let Some(newly) = self.made(at, place, &link) {
+            // [human lane] A walk made from a lane beside it before, now crossed on the step itself.
+            let before_lanes = self.lane_made.len();
+            self.lane_made.retain(|lane| !human_crossed_within(lane.take_off, lane.landing, before, feet, super::stuck::WALK_PASSED_M));
+            if self.lane_made.len() != before_lanes {
+                self.made_walks_cache = None;
+            }
+            for (link, on_step) in crossed {
+                let newly = self.made(at, place, &link);
+                if !on_step {
+                    self.lane_made.push(link);
+                    self.made_walks_cache = None;
+                }
+                if let Some(newly) = newly {
                     made.push((place, newly));
                 }
             }
@@ -668,13 +697,37 @@ impl DeadLinks {
     }
 
     /// [held link] The walks a world showed a body across (`made_first`, a bot's or a human's), as steps on `grid`: never shut to a
-    /// bot by its own give-ups (`Stuck::share_made_walks`).
-    pub fn made_walks(&self, grid: &WalkGrid) -> Vec<(NodeId, NodeId)> {
-        self.made_first
+    /// bot by its own give-ups (`Stuck::share_made_walks`). [human lane] Not those a human way made from a lane beside them only
+    /// (`lane_made`): a human walking past a post 0.25 m off the step into it, the next lattice line, is no proof the step itself
+    /// is walked, and lifting every bot's own shut of it put the bots there back on the 10 s give-up loop. Kept until `made_first`
+    /// or `lane_made` changes (the commander asks every poll).
+    pub fn made_walks(&mut self, grid: &WalkGrid) -> Vec<(NodeId, NodeId)> {
+        if let Some(cached) = &self.made_walks_cache {
+            return cached.clone();
+        }
+        let walks: Vec<(NodeId, NodeId)> = self
+            .made_first
             .iter()
-            .filter(|(made, _, _)| made.kind == FailedKind::Walk)
+            .filter(|(made, _, _)| made.kind == FailedKind::Walk && !self.lane_made.iter().any(|lane| lane.same(made)))
             .filter_map(|(made, _, _)| Some((grid.locate(made.take_off, 0.05)?, grid.locate(made.landing, 0.05)?)))
-            .collect()
+            .collect();
+        self.made_walks_cache = Some(walks.clone());
+        walks
+    }
+
+    /// [human lane] Whether a kept human way crossed the walk `link` ([`human_crossed`]): none if none did, else whether one did on
+    /// the step itself (within `stuck::WALK_PASSED_M` of its middle) rather than from a lane beside it only.
+    fn human_way_across(&self, link: &FailedLink) -> Option<bool> {
+        let mut across = None;
+        for &(before, feet) in &self.human_ways {
+            if human_crossed_within(link.take_off, link.landing, before, feet, super::stuck::WALK_PASSED_M) {
+                return Some(true);
+            }
+            if human_crossed(link.take_off, link.landing, before, feet) {
+                across = Some(false);
+            }
+        }
+        across
     }
 
     /// The links shut for the match, as the log's list: each with when, its kind, its ends and its failures.
@@ -744,6 +797,11 @@ pub fn ends(link: &FailedLink) -> String {
 /// within [`HUMAN_WAY_UP_M`] of the middle's. Looser than a bot's own test (`stuck::walk_crossed`): worlds come 0.25-1 s apart, a
 /// human walks any line, up stairs and ramps and round curves.
 pub fn human_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
+    human_crossed_within(p, q, before, feet, HUMAN_WAY_M)
+}
+
+/// [human lane] [`human_crossed`] with the way passing the step's middle within `within_m` flat.
+pub fn human_crossed_within(p: Vec3, q: Vec3, before: Vec3, feet: Vec3, within_m: f32) -> bool {
     let (sx, sz) = (q.x - p.x, q.z - p.z);
     let step = sx.hypot(sz);
     let (mx, mz) = (feet.x - before.x, feet.z - before.z);
@@ -758,7 +816,7 @@ pub fn human_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
     let middle = (p + q) * 0.5;
     let t = (((middle.x - before.x) * mx + (middle.z - before.z) * mz) / (way * way)).clamp(0.0, 1.0);
     let at = before + (feet - before) * t;
-    at.distance_xz(middle) <= HUMAN_WAY_M && (at.y - middle.y).abs() <= HUMAN_WAY_UP_M
+    at.distance_xz(middle) <= within_m && (at.y - middle.y).abs() <= HUMAN_WAY_UP_M
 }
 
 /// [ledge siblings] The grid's links parallel to `link` off the same ledge, nearest take-off first, at most [`SIBLINGS_MAX`]:
@@ -1238,6 +1296,47 @@ mod tests {
         taught.learn(2_000, 3, &[walk], &tuning);
         assert!(taught.learn(2_000, 4, &[walk], &tuning).is_empty());
         assert!(taught.shut_walks(&grid).is_empty(), "taught, not cut");
+    }
+
+    /// [human lane] A human way 0.25 m beside a walk step (the next lattice line, past a post) keeps the step from being shut for
+    /// the match but lifts no bot's own shut of it ([`DeadLinks::made_walks`]); a way on the step itself does, and so does a bot's.
+    #[test]
+    fn a_human_in_the_lane_beside_a_step_does_not_open_it_for_the_bots() {
+        use crate::v026g::bots::body::tests::floor;
+        let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
+        tris.extend(floor(10.0, 0.0, 20.0, 10.0, 0.3));
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 20.0, 10.0], 0.25, mapdata::Body::client());
+        let (a, b) = grid
+            .floors_in([9.5, 4.5, 10.0, 5.5])
+            .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
+            .find(|&(a, b, k)| k == LinkKind::Walk && grid.position(b).x > 10.0 && grid.position(a).x < 10.0 && (grid.position(b).z - grid.position(a).z).abs() < 1e-3)
+            .map(|(a, b, _)| (a, b))
+            .expect("a straight walk up the step");
+        let walk = FailedLink { kind: FailedKind::Walk, take_off: grid.position(a), landing: grid.position(b) };
+        let tuning = DeadLinksTuning::default();
+        let (p, q) = (grid.position(a), grid.position(b));
+        let (before, after) = (p - Vec3::new(0.6, 0.0, 0.0), q + Vec3::new(0.6, 0.0, 0.0));
+        let lane = Vec3::new(0.0, 0.0, 0.25);
+
+        let mut links = DeadLinks::default();
+        links.learn(1_000, 3, &[walk], &tuning);
+        assert!(links.humans_seen(&[(9, 100, 2_000, before + lane)]).is_empty());
+        assert_eq!(links.humans_seen(&[(9, 100, 2_500, after + lane)]).len(), 1, "made for the match from the lane");
+        assert!(links.learn(3_000, 4, &[walk], &tuning).is_empty(), "never shut for the match");
+        assert!(links.made_walks(&grid).is_empty(), "no bot's own shut lifted");
+        links.humans_seen(&[(9, 100, 3_000, before)]);
+        links.humans_seen(&[(9, 100, 3_500, after)]);
+        assert_eq!(links.made_walks(&grid), vec![(a, b)], "a human on the step itself");
+
+        // A lane way kept before any bot failed the step: never shut, not made for the bots' own shuts; a bot across it makes it.
+        let mut taught = DeadLinks::default();
+        taught.humans_seen(&[(9, 100, 1_000, before + lane)]);
+        taught.humans_seen(&[(9, 100, 1_500, after + lane)]);
+        taught.learn(2_000, 3, &[walk], &tuning);
+        assert!(taught.learn(2_000, 4, &[walk], &tuning).is_empty(), "taught, not cut");
+        assert!(taught.made_walks(&grid).is_empty());
+        taught.made(3_000, 5, &walk);
+        assert_eq!(taught.made_walks(&grid), vec![(a, b)], "a bot across it");
     }
 
     /// [held link] A human way crosses a step up stairs (worlds a metre apart, the way rising 0.5 m) and a little off its line;
