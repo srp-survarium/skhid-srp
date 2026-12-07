@@ -1470,5 +1470,64 @@ class BaseTest(PatchTest):
         self.assert_patches(self.old)
 
 
+class RealBaseTest(PatchTest):
+    """The base step at full size, when the files are named:
+
+        SKHID_TEST_BASE=<the folder release/build-base made> \\
+        SKHID_TEST_STOCK_DB=<the stock resources.db> \\
+        SKHID_TEST_PATCH_DIR=<the patches: ~/.cache/skhid-release/patches> \\
+        TMPDIR=<a folder on the same disk as those files> \\
+            python tests/test_db_patches.py -v RealBaseTest
+
+    A folder as a player of the release before has it (the stock db and
+    every patch the base is made of, hard links: no bytes copied), the real
+    updater, and a server that names the base and gives no address of it:
+    the updater must make the base the release recorded, byte for byte,
+    of those files. It needs the base's size free; its log's times are the
+    step's on this disk."""
+
+    def test_the_updater_makes_the_base_the_release_recorded_of_a_players_files(self):
+        folder = os.environ.get("SKHID_TEST_BASE")
+        if not folder:
+            self.skipTest("SKHID_TEST_BASE names no folder of release/build-base")
+        stock = os.environ["SKHID_TEST_STOCK_DB"]
+        cache = os.environ.get("SKHID_TEST_PATCH_DIR") or os.path.expanduser("~/.cache/skhid-release/patches")
+        with open(os.path.join(folder, "base.tsv")) as file:
+            rows = [line.rstrip("\n").split("\t") for line in file if line.strip() and not line.startswith("#")]
+        (name, base_sha, base_size, _), (_, _, db_size), patches = rows[0], rows[1], rows[2:]
+        revision = int(name.rsplit("_", 1)[1])
+        os.remove(self.path("game/resources.db"))
+        os.link(stock, self.path("game/resources.db"))
+        for patch, *_ in patches:
+            os.link(os.path.join(cache, patch), self.path(f"game/{patch}"))
+        url = self.site.url
+        listed = {patch.split(".")[-1]: (sha, int(size)) for patch, sha, size, _ in patches}
+        lines = ["skhid-base 1", f"revision {revision}", f"from {db_size}",
+                 json.dumps({"sha256": base_sha, "size": int(base_size), "urls": [f"{url}/store/no-such-base"]}),
+                 json.dumps({key: {"sha256": sha, "urls": [f"{url}/store/no-such-{key}"]} for key, (sha, _) in listed.items()}),
+                 json.dumps({key: {"sha256": sha, "size": size} for key, (sha, size) in listed.items()})]
+        self.write(f"{X86}/updater_skhid.base", ("\n".join(lines) + "\n").encode())
+        self.site.base = revision
+        self.offer(self.bundle())
+        started = time.time()
+        command, env = windows([self.exe(), "check", "quiet", "direct"])
+        code = subprocess.run(command, cwd=self.x86, env=env, timeout=4 * 3600,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        log = self.log()
+        print("\n".join(line for line in log.splitlines() if "base: " in line or " hashed in " in line))
+        print(f"the whole run: {time.time() - started:.0f} s")
+        self.assertEqual(code, 0, log)
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], [])
+        import hashlib
+        digest = hashlib.sha256()
+        with open(self.path("game/resources.db"), "rb") as file:
+            for piece in iter(lambda: file.read(1 << 20), b""):
+                digest.update(piece)
+        self.assertEqual(digest.hexdigest(), base_sha)
+        self.assertEqual(os.path.getsize(self.path("game/resources.db")), int(base_size))
+        self.assertEqual(self.patch_files(), {})
+        self.assertEqual(self.run_ready(), 0, self.log())
+
+
 if __name__ == "__main__":
     unittest.main()
