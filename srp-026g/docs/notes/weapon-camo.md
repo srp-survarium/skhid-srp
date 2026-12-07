@@ -347,6 +347,18 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
   surface's texture as it is. In the normal bake the camouflage's `_nmap` is added to the
   surface's as a detail and kept by the mask (`camouflage_texture_use_flags.y`; without it the
   surface's normal passes through).
+- A part with `camo_available` bakes in every game that draws it, camouflaged or not (the key is
+  its bake flag, `client_patch.md` 3.114), so a plain one asks for its default maps. A missing one
+  logs `cook of 'resources/textures/<diffuse>_camo.dds' [class 5] failed` (and `_camo_nmap`,
+  `_camo_smap`), and that type bakes the part's decals alone, or nothing: on_textures_loaded
+  (0x12E510) bakes only when a camouflage or decal texture loaded (0x12E8FE; the `_aoac` alone is
+  none), so the part stays as it is. A camouflaged part names its camouflage's maps and asks for
+  none of these. Without default maps in revision 88's data: the exoskeleton bodies' and the STK2
+  jackets' and trousers' `torso_diffuse` and `legs_diffuse` (exo-camo, stk2-camo: their donors
+  have none, and their plain look is the donor's), the 16 `_prem` textures of patch 38 and
+  `black_market_anom_07_torso` (no `_camo`), stock 0.26g's own `black_market_05_torso` (none) and
+  `_legs` (no `_camo_nmap`). Default maps would put a cloth tile (the stock ones' twill, leather)
+  over each plain one.
 - [srp] A weapon's bake names the camouflage's colours and `_smap` only (patch 47's fill), and
   a layer it does not name is no layer: the Rust patch `weapon_camo` at the baker's
   `bake.own_camouflage` (0x12E124) sends a weapon's bake (its files are `srpw...`) past the
