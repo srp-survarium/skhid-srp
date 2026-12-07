@@ -569,6 +569,9 @@ pub fn frame<'c>(ctx: &'c Context<'_>) -> Option<(Frame, Character<'c>)> {
             shows_player: character.player().is_some(),
             making_player: *character.query() != u32::MAX,
         };
+        if frame.making_player || COOKING.get(ctx.thread()).is_some() {
+            hurried(ctx.thread());
+        }
         Some((frame, Character { menu, character, thread: ctx.thread() }))
     }
 }
@@ -1483,18 +1486,28 @@ pub fn shown_character(ctx: &Context<'_>) -> bool {
 static HURRY_UNTIL: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 /// A hurried wait, ms.
 const HURRIED_WAIT: u32 = 2;
-/// How long one cook keeps the waits short, s (a cook that takes longer goes on at the game's pace).
+/// How long the waits stay short after the last frame of the lobby that saw a cook in the making,
+/// s: the lobby's frames renew it, so a cook is hurried to its end, and one whose lobby is gone
+/// (a match's load) goes on at the game's pace.
 const HURRY_SECONDS: u64 = 3;
 
-/// A cook of the lobby's character begins: for the next seconds the resources' two threads wait
-/// 2 ms a turn instead of up to 300. The cooker thread (engine_world::cooker_thread 0x1BEA0) and
-/// the resources thread (0x1BD58..0x1BE35) each sleep on an event between their ticks, and are
-/// woken only when a query they asked for ends (on_query_finished 0xF893C..0xF895B), not when
-/// one is queued for them: a texture (class 5) the baker asks for waits for the resources thread's
-/// next turn, up to 300 ms, twice or more a skin.
-fn hurry(thread: &Thread) {
+/// A cook of the lobby's character is in the making (its start, and each frame of the character
+/// until its end): for the next seconds the resources' two threads wait 2 ms a turn instead of up
+/// to 300. The cooker thread (engine_world::cooker_thread 0x1BEA0) and the resources thread
+/// (0x1BD58..0x1BE35) each sleep on an event between their ticks, and are woken only when a
+/// query they asked for ends (on_query_finished 0xF893C..0xF895B), not when one is queued for
+/// them: a texture (class 5) the baker asks for waits for the resources thread's next turn, up
+/// to 300 ms, twice or more a skin; a player's cook (its skin, then its inventory's items) has
+/// more such turns, and one still made 3 s after its start went on at 300 ms a turn.
+fn hurried(thread: &Thread) {
     let until = super::clock::counter(thread).wrapping_add(HURRY_SECONDS * super::clock::frequency(thread));
     HURRY_UNTIL.store(until.max(1), Ordering::Release);
+}
+
+/// A cook of the lobby's character begins: the waits are short from now ([`hurried`]), and
+/// both threads are woken.
+fn hurry(thread: &Thread) {
+    hurried(thread);
     // and both threads woken now: one asleep in a 300 ms wait begun before the cook would sleep it
     // out (they are woken by a query of theirs that ends, not by one queued for them)
     for event in [raw::image::COOKER_EVENT, raw::image::RESOURCES_EVENT] {
