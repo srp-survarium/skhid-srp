@@ -475,10 +475,14 @@ impl DeadLinks {
         #[cfg(test)]
         tally::count(if was_shut.is_some() { tally::OPENED } else { tally::MADE });
         // [ledge siblings] A body up one link of a ledge is the client making that ledge: the links shut with it are opened
-        // and moved to `made_first` too.
+        // and moved to `made_first` too. [held link] Not a walk's sibling: its fan out of the take-off floor takes in steps that go
+        // round the face that held the body (the held link's small world: a body walked the diagonal (9.4, 5.4) -> (9.6, 5.1)
+        // past the doorway's post, which opened the straight step into the post with it); a walk made opens itself alone, and the
+        // walk that shut it opens its fan.
+        let opens_ledge = made.kind != FailedKind::Walk || known.sibling_of.is_none();
         let mut ledge_opened = Vec::new();
         let mut i = 0;
-        while i < self.links.len() {
+        while opens_ledge && i < self.links.len() {
             let other = &self.links[i];
             let of_ledge = other.link.same(&root) || other.sibling_of.is_some_and(|of| of.same(&root));
             if of_ledge && !other.link.same(&made) && matches!(other.state, LinkState::Shut { .. }) {
@@ -1100,6 +1104,16 @@ mod tests {
             assert!(sibling.landing.x > 10.0 && (sibling.landing.y - 0.3).abs() < 1e-3, "up the step: {sibling:?}");
         }
         assert!(siblings.iter().any(|s| (s.landing.z - walk.landing.z).abs() > 0.1), "a diagonal: {siblings:?}");
+        // [held link] A sibling made opens itself alone; the walk that shut them opens its fan.
+        let mut fan = DeadLinks::default();
+        fan.learn(4_000, 3, &[walk, walk], &tuning);
+        assert_eq!(fan.shut_siblings(4_000, &walk, &grid).len(), siblings.len());
+        let made = fan.made(5_000, 6, &siblings[0]).expect("a shut sibling");
+        assert!(made.ledge_opened.is_empty(), "the walk into the face stays shut: {:?}", made.ledge_opened);
+        assert_eq!(fan.shut_walks(&grid).len(), siblings.len(), "the walk and the other siblings");
+        let made = fan.made(6_000, 6, &walk).expect("the walk itself");
+        assert_eq!(made.ledge_opened.len(), siblings.len() - 1, "its fan opens with it");
+        assert!(fan.shut_walks(&grid).is_empty());
 
         // [held link] A human's body across a shut walk opens it; one that did not cross it, or whose worlds are of two lives,
         // opens nothing.
