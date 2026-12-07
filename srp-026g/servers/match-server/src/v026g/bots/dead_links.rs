@@ -358,6 +358,8 @@ impl DeadLinks {
         {
             let evicted = self.links.remove(i);
             self.cap_evictions += 1;
+            #[cfg(test)]
+            tally::count(tally::CAP_EVICTIONS);
             log::debug!("dead walks cap ({DEAD_WALKS_MAX}) at {time} ms: evicted {} for {why} {}", ends(&evicted.link), ends(incoming));
             return true;
         }
@@ -380,6 +382,8 @@ impl DeadLinks {
         if let Some(i) = stale {
             let evicted = self.links.remove(i);
             self.cap_evictions += 1;
+            #[cfg(test)]
+            tally::count(tally::CAP_EVICTIONS);
             log::debug!(
                 "dead links cap ({DEAD_LINKS_MAX}) at {time} ms: evicted stale 1-failure {} (last at {} ms) for {why} {} (evictions {})",
                 ends(&evicted.link),
@@ -390,6 +394,8 @@ impl DeadLinks {
             true
         } else {
             self.cap_drops += 1;
+            #[cfg(test)]
+            tally::count(tally::CAP_DROPS);
             if self.cap_drops == 1 {
                 let shut = self.links.iter().filter(|l| matches!(l.state, LinkState::Shut { .. })).count();
                 let failing = self.links.len() - shut;
@@ -850,14 +856,18 @@ pub mod tally {
     pub const PROOF_SPENT: usize = 5;
     /// [ledge siblings] A parallel link shut with a link shut for the match (`DeadLinks::shut_siblings`).
     pub const SIBLINGS: usize = 6;
+    /// [held link] An entry evicted at the list's cap ([`super::DEAD_LINKS_MAX`], [`super::DEAD_WALKS_MAX`]).
+    pub const CAP_EVICTIONS: usize = 7;
+    /// [held link] A failure dropped at the full list.
+    pub const CAP_DROPS: usize = 8;
 
-    static COUNTS: [AtomicU64; 7] = [const { AtomicU64::new(0) }; 7];
+    static COUNTS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
     pub fn count(kind: usize) {
         COUNTS[kind].fetch_add(1, Ordering::Relaxed);
     }
 
-    pub fn counts() -> [u64; 7] {
+    pub fn counts() -> [u64; 9] {
         std::array::from_fn(|k| COUNTS[k].load(Ordering::Relaxed))
     }
 }
