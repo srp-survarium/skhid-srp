@@ -136,62 +136,59 @@
  .stats-maps-table tr.stats-weather td:first-child { padding-left:14px }
  .stats-table tr.stats-version-row td.stats-mode-cell { padding-left:12px }
 }
-/* A player's kits (the Equipment tab), as the lobby's kit panel lays one out: its numbers, the armour
-   as the paper doll beside the weapons, the pockets and the ammunition as slot cells; one column on a
-   phone; a bonus's value in the lobby card's colours: gold the best its property gets, green, red a
-   loss (docs/notes/max-bonus.md). */
+/* A player's kits (the Equipment tab), as the lobby's information window lays one out: the paper
+   doll in six half columns (the game's: weapons, helmet and mask half a column in; the trousers and
+   boots in the middle with the quick places left and right of them, three rows of them for two of
+   theirs), the kit's numbers under the boots; an item's card on hover, focus or a tap; a bonus's
+   value in the lobby card's colours: gold the best its property gets, green, red a loss
+   (docs/notes/max-bonus.md). */
 .stats-kits { --tone-gain:#4f7a3a; --tone-best:#a8740a }
 @media(prefers-color-scheme:dark) { .stats-kits { --tone-gain:#8bc779; --tone-best:#e6b84a } }
 .stats-kits .slot-filter small { color:inherit; opacity:.75 }
 .stats-kits li { margin:0 }
-.kit-heading { margin:22px 0 10px; font-size:.9rem }
-/* The kit's numbers: the lobby's boxes, a row that wraps. */
-.kit-totals { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin:18px 0 0 }
-.kit-totals div { padding:8px 12px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
-.kit-totals dt { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2) }
-.kit-totals dd { margin:2px 0 0; font:700 1.05rem var(--data); white-space:nowrap }
-.kit-totals .tone-gain dd { color:var(--tone-gain) }
-.kit-totals .tone-loss dd { color:var(--bad) }
-/* The doll beside the weapons; the pockets beside the further ammunition; one column on a phone. */
-.kit-board { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:0 24px; align-items:start }
-.kit-board-low { grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) }
-@media(max-width:860px) { .kit-board,.kit-board-low { grid-template-columns:minmax(0,1fr) } }
-.kit-doll { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px;
-  grid-template-areas:". head mask" "back body arms" ". legs ." ". feet ." }
-.kit-at-head { grid-area:head } .kit-at-mask { grid-area:mask } .kit-at-back { grid-area:back } .kit-at-body { grid-area:body }
-.kit-at-arms { grid-area:arms } .kit-at-legs { grid-area:legs } .kit-at-feet { grid-area:feet }
-.kit-pockets { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(30%,120px),1fr)); gap:8px }
-/* A slot: its picture, count, name and level; its modules and bonuses open under it on hover or a tap. */
-.kit-slot { position:relative; margin:0; padding:8px; border:1px solid var(--rule); background:var(--panel); min-width:0;
-  display:flex; flex-direction:column; gap:4px; text-align:center; outline:none }
-.kit-slot-empty { border-style:dashed; background:none; min-height:90px }
-.kit-slot[tabindex="0"] { cursor:help }
-.kit-slot[tabindex="0"]:hover,.kit-slot:focus-within { border-color:var(--accent) }
-.kit-slot-label { font-size:.7rem }
-.kit-slot-picture { position:relative }
-.kit-picture-slot { width:100%; max-width:128px; aspect-ratio:171/83; height:auto; margin:0 auto }
-.kit-slot-count { position:absolute; right:0; bottom:0; font:700 .8rem var(--data); background:var(--panel); padding:0 3px }
-.kit-slot .kit-item-name { align-items:center }
-.kit-slot .kit-item-name strong { font-size:.86rem }
-.kit-pop { display:none; position:absolute; z-index:5; top:calc(100% + 4px); left:0; width:max(100%,min(290px,86vw)); padding:10px 12px;
-  border:1px solid var(--accent); background:var(--panel); text-align:left; box-shadow:0 4px 14px rgb(0 0 0 / .18) }
-.kit-pop > :first-child { margin-top:0 }
-.kit-at-body .kit-pop,.kit-at-head .kit-pop,.kit-at-legs .kit-pop,.kit-at-feet .kit-pop { left:50%; transform:translateX(-50%) }
-.kit-at-mask .kit-pop,.kit-at-arms .kit-pop { left:auto; right:0 }
-.kit-slot[tabindex="0"]:hover .kit-pop,.kit-slot:focus-within .kit-pop { display:block }
-.kit-weapons { display:grid; gap:8px }
-.kit-item { margin:0; padding:12px 14px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
-.kit-item-head { display:flex; align-items:center; gap:12px }
-.kit-item-name { display:flex; flex-direction:column; gap:2px; min-width:0 }
-.kit-item-name strong { font:700 1rem/1.2 var(--display); overflow-wrap:anywhere }
-.kit-item-name a { color:var(--accent); text-decoration:none }
-.kit-item-name a:hover { text-decoration:underline }
-.kit-picture { flex:none; display:block; object-fit:contain }
-.kit-picture-big { width:96px; height:48px }
-.kit-picture-small { width:56px; height:27px }
-.kit-modules,.kit-bonuses { list-style:none; margin:10px 0 0; padding:0; display:grid; gap:5px; font-size:.84rem }
+.kit-heading { margin:16px 0 8px; font-size:.9rem }
+.kit-doll { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; max-width:600px; margin-top:14px }
+.kit-at-wpn1 { grid-area:1/2/2/4 } .kit-at-wpn2 { grid-area:1/4/2/6 }
+.kit-at-head { grid-area:2/2/3/4 } .kit-at-mask { grid-area:2/4/3/6 }
+.kit-at-back { grid-area:3/1/4/3 } .kit-at-body { grid-area:3/3/4/5 } .kit-at-arms { grid-area:3/5/4/7 }
+.kit-at-legs { grid-area:4/3/7/5 } .kit-at-feet { grid-area:7/3/10/5 }
+.kit-at-q0 { grid-area:4/1/6/3 } .kit-at-q1 { grid-area:4/5/6/7 }
+.kit-at-q2 { grid-area:6/1/8/3 } .kit-at-q3 { grid-area:6/5/8/7 }
+.kit-at-q4 { grid-area:8/1/10/3 } .kit-at-q5 { grid-area:8/5/10/7 }
+.kit-doll .kit-totals { grid-area:10/1/11/7 }
+.kit-at-q0,.kit-at-q2,.kit-at-q4 { margin-left:15% } .kit-at-q1,.kit-at-q3,.kit-at-q5 { margin-right:15% }
+/* A cell: the item's picture, its name or count; an empty slot dashed with its word. */
+.kit-cell { position:relative; min-width:0; padding:5px 6px; border:1px solid var(--rule); background:var(--panel);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; text-align:center; outline:none }
+.kit-cell[tabindex] { cursor:help }
+.kit-cell[tabindex]:hover,.kit-cell:focus-within { border-color:var(--accent) }
+.kit-empty { border-style:dashed; background:none; min-height:48px; font-size:.72rem }
+.kit-picture { display:block; width:100%; max-width:112px; aspect-ratio:171/83; height:auto; object-fit:contain }
+.kit-at-legs .kit-picture,.kit-at-feet .kit-picture { max-width:96px }
+.kit-name { max-width:100%; font:600 .74rem/1.2 var(--display); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.kit-count { font:700 .78rem var(--data) }
+.kit-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:4px }
+.kit-chip { position:relative; display:inline-flex; align-items:center; gap:4px; padding:1px 5px 1px 2px; border:1px solid var(--rule);
+  outline:none; cursor:help }
+.kit-chip:hover,.kit-chip:focus { border-color:var(--accent) }
+.kit-chip .kit-picture { width:40px; max-width:40px }
+.kit-more .kit-chips { justify-content:flex-start; max-width:600px }
+.kit-more .kit-chip { background:var(--panel); padding:3px 7px 3px 3px }
+.kit-more .kit-chip .kit-picture { width:56px; max-width:56px }
+/* The card: the item's name, modules and bonuses, opened over the page. */
+.kit-card { display:none; position:absolute; z-index:5; top:calc(100% + 4px); left:50%; transform:translateX(-50%);
+  width:min(280px,88vw); padding:10px 12px; border:1px solid var(--accent); background:var(--panel); text-align:left;
+  box-shadow:0 4px 14px rgb(0 0 0 / .18); cursor:auto; font-size:.84rem }
+.kit-card > strong { display:block; font:700 .95rem/1.2 var(--display) }
+.kit-card a { color:var(--accent); text-decoration:none }
+.kit-card a:hover { text-decoration:underline }
+.kit-at-back .kit-card,.kit-at-q0 .kit-card,.kit-at-q2 .kit-card,.kit-at-q4 .kit-card,.kit-at-wpn1 .kit-card { left:0; transform:none }
+.kit-at-arms .kit-card,.kit-at-q1 .kit-card,.kit-at-q3 .kit-card,.kit-at-q5 .kit-card,.kit-at-wpn2 .kit-card,.kit-at-mask .kit-card { left:auto; right:0; transform:none }
+.kit-cell:hover:not(:has(.kit-chip:hover)) > .kit-card,.kit-cell:focus > .kit-card,.kit-chip:hover > .kit-card,.kit-chip:focus > .kit-card { display:block }
+.kit-chip .kit-card { left:0; transform:none }
+.kit-modules,.kit-bonuses { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:5px }
 .kit-modules li { display:flex; align-items:center; gap:8px }
-.kit-modules img,.kit-module-none { flex:none; width:32px; height:32px; object-fit:contain }
+.kit-modules img,.kit-module-none { flex:none; width:28px; height:28px; object-fit:contain }
 .kit-bonuses li { display:flex; align-items:center; gap:7px }
 .kit-bonuses li > span:not(.glyph) { flex:1; min-width:0; color:var(--ink-2) }
 .kit-bonuses .glyph { width:18px; height:18px }
@@ -199,11 +196,11 @@
 .kit-bonuses .tone-gain { color:var(--tone-gain) }
 .kit-bonuses .tone-best { color:var(--tone-best) }
 .kit-bonuses .tone-loss { color:var(--bad) }
-/* Ammunition: cells of its picture, count and name. */
-.kit-ammo { list-style:none; margin:10px 0 0; padding:0; display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr)); gap:6px }
-.kit-ammo li { display:grid; grid-template-columns:auto 1fr; grid-template-rows:auto auto; column-gap:8px; align-items:center;
-  padding:5px 8px; border:1px solid var(--rule); background:var(--panel); min-width:0; font-size:.8rem }
-.kit-ammo .kit-picture { grid-row:span 2 }
-.kit-ammo b { font:700 .84rem var(--data) }
-.kit-ammo span { color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.kit-item .kit-ammo li { background:none }
+/* The kit's numbers: the lobby's boxes under the boots. */
+.kit-totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:4px 0 0 }
+.kit-totals div { padding:5px 8px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
+.kit-totals dt { font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2) }
+.kit-totals dd { margin:1px 0 0; font:700 .92rem var(--data); white-space:nowrap }
+.kit-totals .tone-gain dd { color:var(--tone-gain) }
+.kit-totals .tone-loss dd { color:var(--bad) }
+@media(max-width:480px) { .kit-totals dd { font-size:.8rem } .kit-totals div { padding:4px 5px } }

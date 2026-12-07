@@ -15,9 +15,9 @@ use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::{ItemDescr, Upgrade};
 use survarium::v026g::match_msgs::static_info::MatchItem;
 use survarium::v026g::modifications::{self, Modifications};
-use survarium::v026g::skills::{self, MODIFIERS};
+use survarium::v026g::skills::{MODIFIERS, slot_modifier};
 use survarium::v026g::ui_properties::UiProperties;
-use survarium::v026g::{bot_skills, damage, item_params, scopes, weapon_kit};
+use survarium::v026g::{bot_skills, damage, item_params, loadouts, scopes, weapon_kit};
 
 use crate::Lang;
 use crate::cosmetics::{self, Page};
@@ -39,6 +39,8 @@ const ARMOUR: [(usize, &str, &str); 7] = [
 const WEAPONS: [(usize, [usize; 2]); 2] = [(7, [8, 9]), (10, [11, 12])];
 /// The weapon the lobby's speed box counts in hands: the first.
 const FIRST_WEAPON: u8 = 7;
+/// The backpack's slot, where an oxygen tank is worn.
+const BACK: usize = 3;
 /// The pockets (drugs, boosters, traps, grenades, artefacts).
 const POCKETS: [u8; 6] = survarium::v026g::loadouts::POCKET_SLOTS;
 /// The four ammunition slots after the pockets.
@@ -131,10 +133,11 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
             };
             let weapons: Vec<Value> = WEAPONS
                 .iter()
-                .filter_map(|&(slot, ammo)| {
+                .zip(["wpn1", "wpn2"])
+                .filter_map(|(&(slot, ammo), place)| {
                     let (descr, _) = held(slot)?;
                     let ammo: Vec<Value> = ammo.iter().filter_map(|&slot| stack(slot)).collect();
-                    Some(json!({ "item": item(account, descr, lang), "ammo": ammo }))
+                    Some(json!({ "place": place, "item": item(account, descr, lang), "ammo": ammo }))
                 })
                 .collect();
             let armour: Vec<Value> = ARMOUR
@@ -148,12 +151,32 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
                     }))
                 })
                 .collect();
-            let pockets: Vec<Value> = POCKETS
-                .iter()
-                .filter_map(|&slot| stack(usize::from(slot)))
-                .collect();
             let ammo: Vec<Value> = MORE_AMMO.iter().filter_map(|&slot| stack(slot)).collect();
             let slots = kit.slots.map(|held| held.map(|held| (held.item_index, held.count)));
+            let pocket_slot = |place: usize| usize::from(POCKETS[place]);
+            let tank = held(BACK).is_some_and(|(descr, _)| loadouts::is_oxygen_tank(descr.dict_id));
+            let containers = bot_skills::kit_modifier(&profile_items, &slots, &kit.modifiers, slot_modifier::ARTEFACT_SLOTS);
+            let places = quick_places(
+                account.open_pockets(kit.id, &kit.modifiers) as usize,
+                containers.round().max(0.0) as usize,
+                tank,
+                |place| held(pocket_slot(place)).is_some(),
+            );
+            let pockets: Vec<Value> = places
+                .into_iter()
+                .map(|(at, place)| match place {
+                    QuickPlace::Pocket(Some(place)) => {
+                        let (descr, count) = held(pocket_slot(place)).expect("a held pocket");
+                        json!({ "at": at, "kind": "pocket", "item": item(account, descr, lang), "count": count })
+                    }
+                    QuickPlace::Pocket(None) => json!({ "at": at, "kind": "empty", "label": modifiers::text(lang, "st_filter_items") }),
+                    QuickPlace::Container => json!({ "at": at, "kind": "container", "label": container_label(lang) }),
+                    QuickPlace::Tank => {
+                        let (descr, _) = held(BACK).expect("a worn tank");
+                        json!({ "at": at, "kind": "tank", "item": item(account, descr, lang) })
+                    }
+                })
+                .collect();
             json!({
                 // Empty: the page names it by its place, as the game does.
                 "name": Some(&kit.name).filter(|name| !name.is_empty()),
@@ -167,6 +190,55 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
         })
         .collect();
     json!({ "kits": kits })
+}
+
+/// What one of the kit's six quick places shows in the lobby's paper doll
+/// (`PaperDollBase.handleQuickSlots`, the information window's).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum QuickPlace {
+    /// An open pocket and what it holds, if anything (profile slot 13 + its place).
+    Pocket(Option<usize>),
+    /// An artefact container (found in a match, so empty in a kit).
+    Container,
+    /// The worn oxygen tank's place (its quick key).
+    Tank,
+}
+
+/// The kit's quick places as the lobby's information window draws them, by
+/// place (0 to 5; the doll has them left and right of the trousers and the
+/// boots, odd ones on the right): the first `pockets` are open pockets, each
+/// where its item was put; then the containers (`containers`, as many as the
+/// places the held pockets leave) and the worn tank's place, in the last free
+/// places of the ones shown. `held(place)` says whether pocket `place` holds an
+/// item; `tank` whether the kit wears an oxygen tank. The rest are not drawn.
+fn quick_places(pockets: usize, containers: usize, tank: bool, held: impl Fn(usize) -> bool) -> Vec<(usize, QuickPlace)> {
+    const PLACES: usize = POCKETS.len();
+    let pockets = pockets.min(PLACES);
+    let empty: Vec<usize> = (0..PLACES).filter(|&place| place >= pockets || !held(place)).collect();
+    let taken = PLACES - empty.len();
+    let containers = containers.min(PLACES - taken);
+    let tank = tank && empty.len() > containers;
+    let extras = containers + usize::from(tank);
+    let shown = PLACES.min(pockets + extras);
+    let free = shown.saturating_sub(taken + extras);
+    let mut places: Vec<(usize, QuickPlace)> = (0..pockets).map(|place| (place, QuickPlace::Pocket(held(place).then_some(place)))).collect();
+    for (n, &place) in empty.iter().skip(free).take(extras).enumerate() {
+        places.retain(|&(at, _)| at != place);
+        places.push((place, if tank && n == 0 { QuickPlace::Tank } else { QuickPlace::Container }));
+    }
+    places.sort_by_key(|&(place, _)| place);
+    places
+}
+
+/// The game's word for an artefact container: the name of the bonus that adds one
+/// (`artefact_slots_modifier`'s card line).
+fn container_label(lang: Lang) -> Option<String> {
+    Modifications::shared()
+        .modifications
+        .iter()
+        .find(|row| row.modifiers.iter().any(|modifier| modifier.path == "parameters/artefact_slots_modifier"))
+        .and_then(|row| UiProperties::shared().get(row.shown.property))
+        .map(|property| modifiers::property_name(lang, property))
 }
 
 /// The account body's items as a match profile has them, for the kit's numbers
@@ -208,10 +280,9 @@ fn total(label: String, value: String, tone: Option<Tone>, detail: Option<String
 /// their modifications and the skills the kit carries (`modifiers`, the body's
 /// 68): the regeneration (when the body starts to heal after a hit, how long
 /// it takes to its limit), the movement speed with the first weapon in hands,
-/// the weight against what the kit carries, and the stamina's regeneration (the
-/// regeneration box's last section). Each from the server's own rule of it:
-/// [`bot_skills::kit_regeneration`], [`bot_skills::kit_speeds`],
-/// [`bot_skills::kit_carry`], [`bot_skills::kit_modifier`].
+/// and the weight against what the kit carries. Each from the server's own rule
+/// of it: [`bot_skills::kit_regeneration`], [`bot_skills::kit_speeds`],
+/// [`bot_skills::kit_carry`].
 fn totals(items: &[MatchItem], slots: &[Option<(u16, u16)>], modifiers: &[f32; MODIFIERS], lang: Lang) -> Vec<Value> {
     let seconds = |value: f32| filled(lang, "st_srp_unit_seconds", &format!("{value:.1}"));
     let percent = |factor: f32| filled(lang, "st_srp_unit_percent", &format!("{:.0}", factor * 100.0));
@@ -252,14 +323,6 @@ fn totals(items: &[MatchItem], slots: &[Option<(u16, u16)>], modifiers: &[f32; M
         modifiers::text(lang, "st_equipment_weight"),
         format!("{:.2} / {}", carry.weight, modifiers::number(carry.capacity)),
         heavy,
-        None,
-    ));
-    let stamina_index = skills::modifier_index("stamina_regeneration_speed").expect("a modifier of the 68");
-    let stamina = (1.0 + bot_skills::kit_modifier(items, slots, modifiers, stamina_index)).max(0.0);
-    rows.push(total(
-        modifiers::text(lang, "st_srp_regeneration_stamina"),
-        percent(stamina),
-        against_base(stamina),
         None,
     ));
     rows
@@ -366,4 +429,27 @@ fn bonuses(descr: &ItemDescr, lang: Lang) -> Vec<Value> {
             })
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use QuickPlace::{Container, Pocket, Tank};
+
+    /// As the lobby's information window: open pockets first, each where its item was put; the
+    /// containers and the tank's place in the last free places shown.
+    #[test]
+    fn the_quick_places_are_the_lobbys() {
+        // Three open pockets, none held, a container: the window of a new kit.
+        assert_eq!(quick_places(3, 1, false, |_| false), [(0, Pocket(None)), (1, Pocket(None)), (2, Pocket(None)), (3, Container)]);
+        // Pockets 0 and 2 held of four; two containers and a tank: six places at most, the extras in
+        // the last three free ones, an open pocket's among them.
+        assert_eq!(
+            quick_places(4, 2, true, |place| place == 0 || place == 2),
+            [(0, Pocket(Some(0))), (1, Pocket(None)), (2, Pocket(Some(2))), (3, Tank), (4, Container), (5, Container)]
+        );
+        // Every place held: no room for a container.
+        assert_eq!(quick_places(6, 1, false, |_| true).len(), 6);
+        assert!(quick_places(6, 1, false, |_| true).iter().all(|&(_, place)| matches!(place, Pocket(Some(_)))));
+    }
 }

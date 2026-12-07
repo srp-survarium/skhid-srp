@@ -706,23 +706,32 @@ try {
   assert.equal(await count('.stats-skills .skill-plan'), 0, 'no planner');
   // The kits: what the game's "Information about the player" window shows (the preview's Sheep
   // wears a gun with a scope and a camouflage, two rolled bonuses, armour and a booster), a kit at a
-  // time: its numbers, the armour as the paper doll, the weapons, the pockets.
+  // time: the paper doll with its quick places, the kit's numbers under it, each item's card.
   await navigate('/stats?id=1042&tab=equipment&lang=en');
   const kits = answered['player/kits'].kits;
   assert.equal(await count('.stats-kits .slot-filter button'), kits.length);
   assert.equal(await text('.stats-kits .slot-filter button[aria-pressed=true]'), `«${kits[0].name}» · Level ${kits[0].level}`);
   assert.deepEqual(await cells('.kit-totals dt'), kits[0].totals.map(row => row.label));
   assert.deepEqual(await cells('.kit-totals dd'), kits[0].totals.map(row => row.value));
-  const doll = ['head', 'mask', 'back', 'body', 'arms', 'legs', 'feet'].flatMap(place => kits[0].armour.filter(row => row.place === place));
+  assert.equal(kits[0].totals.length, 3, 'regeneration, speed and weight');
+  const placed = (rows, places) => places.flatMap(place => rows.filter(row => row.place === place));
+  const weaponRows = placed(kits[0].weapons, ['wpn1', 'wpn2']);
+  const doll = placed(kits[0].armour, ['head', 'mask', 'back', 'body', 'arms', 'legs', 'feet']);
   assert.equal(doll.length, kits[0].armour.length, 'every piece in a place of the doll');
-  const worn = [...doll, ...kits[0].weapons, ...kits[0].pockets].map(row => row.item);
-  assert.deepEqual(await cells('.kit-view strong'), worn.map(item => item.name));
-  const bonuses = worn.flatMap(item => item.bonuses);
+  // A weapon's ammunition is in its cell, before its own card.
+  const carded = [...weaponRows.flatMap(row => [...row.ammo.map(ammo => ammo.item), row.item]), ...doll.map(row => row.item),
+    ...kits[0].pockets.filter(place => place.item).map(place => place.item), ...kits[0].ammo.map(row => row.item)];
+  assert.deepEqual(await cells('.kit-card > strong'), carded.map(item => item.custom_name ?? item.name));
+  const bonuses = carded.flatMap(item => item.bonuses);
   assert.deepEqual(await cells('.kit-bonuses b'), bonuses.map(bonus => bonus.value));
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.kit-bonuses li')].map(li => li.className))")), bonuses.map(bonus => `tone-${bonus.tone}`));
   assert.ok(bonuses.some(bonus => bonus.tone === 'best') && bonuses.some(bonus => bonus.tone === 'gain'), 'gold and green');
-  assert.deepEqual(await cells('.kit-modules li > span:last-child'), worn.flatMap(item => item.modules.map(module => module.label + module.name)));
-  assert.equal(await count('.kit-item, .kit-slot:not(.kit-slot-empty)'), worn.length);
+  assert.deepEqual(await cells('.kit-modules li > span:last-child'), carded.flatMap(item => item.modules.map(module => module.label + module.name)));
+  assert.equal(await count('.kit-cell:not(.kit-empty)'), weaponRows.length + doll.length + kits[0].pockets.filter(place => place.item).length);
+  assert.equal(await count('.kit-doll .kit-empty'), 2 + 7 - weaponRows.length - doll.length + kits[0].pockets.filter(place => !place.item).length, 'empty slots drawn');
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-card')).display"), 'none', 'cards closed');
+  await evaluate("document.querySelector('.kit-cell[tabindex]').focus()");
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-cell[tabindex] > .kit-card')).display"), 'block', 'focus opens a card');
   await screenshot('player-equipment');
   await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[1].click()");
   assert.equal(await text('.stats-kits .stats-empty'), 'Nothing in this kit.', 'an empty kit');

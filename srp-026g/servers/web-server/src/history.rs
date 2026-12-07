@@ -131,7 +131,6 @@ fn page_text(lang: Lang) -> Value {
         ("weapons", lang.t("Weapons")),
         ("skills", lang.t("Skills")),
         ("equipment", lang.t("Equipment")),
-        ("pockets", lang.t("Pockets")),
         // The lobby's own word.
         ("ammo", modifiers::text(lang, "st_filter_ammo")),
         ("emptyKit", lang.t("Nothing in this kit.")),
