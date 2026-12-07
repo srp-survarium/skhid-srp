@@ -942,7 +942,7 @@ package survarium.player
          _weightIndicator.update(_weightC,_weightM,_weightEffects == null ? null : _weightEffects.withItems(kit),
             _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit));
          // Left of the helmet, from the cells' left side (the backpack's): the room the cells leave in the helmet's row.
-         if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotBack.getBounds(this).left,profileItems.slotHead.textFieldLabel);
+         if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotBack.getBounds(this).left);
          _setBonus.show(ArmourSet.whole(this.wornDicts()));
       }
       

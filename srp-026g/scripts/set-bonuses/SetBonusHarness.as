@@ -54,9 +54,8 @@ package {
    for(var i:int=0;i<list.container.numChildren;i++)shown.push(list.container.getChildAt(i).textFieldLabel.text.replace(/\s+$/,""));
    return shown.join("|");
   }
-  // The set's mark left of the helmet: the mark, its word, its tooltip, the tooltip's title and rows.
+  // The set's mark left of the helmet: the mark, its tooltip, the tooltip's title and rows.
   private function bonus():Sprite {return profile.getChildByName("setBonus") as Sprite;}
-  private function markWord():TextField {return bonus().getChildByName("word") as TextField;}
   private function tip():Object {return bonus().getChildAt(bonus().numChildren-1);}
   private function markTip():String {
    var effects:Object=tip().tipData.effects,all:Array=[effects.title];
@@ -134,7 +133,7 @@ package {
     }
     if(frame==40) {
      require(lines(card)=="" && !card.criticalSeparator.visible,"a whole set's piece's card has nothing of its set: "+lines(card));
-     require(bonus().visible && markWord().text=="Set bonus","the mark and its word: "+markWord().text);
+     require(bonus().visible && bonus().numChildren==2 && bonus().getChildAt(0).width>40,"the mark alone, no word");
      inRoom("English");
      require(markTip()=="Set bonus (total)|Weight limit +3 kg|Slow from bullets -10%","the mark's card: "+markTip());
      var rows:Array=tip().tipData.effects.rows();
@@ -169,7 +168,7 @@ package {
    require(adds.join(" ")=="5:3 42:-0.1","what the bonus adds to a player modifier: "+adds);
    require(Set.of(NOMAD_VEST).lines.length==0 && Set.whole([NOMAD_HELMET,NOMAD_VEST,PANTS]).key=="nomad","a set of no bonus worn whole");
   }
-  // Every language has the tooltip's word (the mark's too) and the mark's card's title.
+  // Every language has the weight tooltip's word and the mark's card's title; the mark stays in its room.
   private function languages():void {
    for each(var language:String in HarnessText.LANGUAGES) {
     Loc.setData(texts(language));
@@ -178,7 +177,6 @@ package {
     var heading:String=Loc.getName("st_srp_armour_set_bonus_total");
     require(heading==HarnessText.DATA[language].st_srp_armour_set_bonus_total && heading.length>word.length && heading.indexOf("#")<0,language+": "+heading);
     wearing(WHOLE,5);
-    require(markWord().text==word,language+": the mark's word "+markWord().text);
     inRoom(language);
    }
    Loc.setData(texts("english"));

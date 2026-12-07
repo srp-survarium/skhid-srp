@@ -249,11 +249,10 @@
 .kit-totals dd { margin:calc(2 * var(--u)) 0 0; font:700 calc(14 * var(--u)) var(--data); white-space:nowrap }
 .kit-totals .tone-gain dd { color:var(--tone-gain) }
 .kit-totals .tone-loss dd { color:var(--bad) }
-/* The mark of the armour set the kit wears whole, left of the helmet, as the lobby has it: a helmet over a vest and
-   "Set bonus" under it; its card the bonus's lines. */
+/* The mark of the armour set the kit wears whole, left of the helmet, as the lobby has it: a helmet over a vest;
+   its card the bonus's lines. */
 .kit-doll > .kit-set-mark { left:calc(7 * var(--u)); top:calc(132 * var(--u)); width:calc(82 * var(--u)); border:0; background:none;
-  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:calc(4 * var(--u)) }
+  display:flex; align-items:center; justify-content:center }
 .kit-set-mark:hover,.kit-set-mark:focus-within { outline:1px solid var(--accent) }
-.kit-set-mark > .glyph { width:calc(48 * var(--u)); height:calc(48 * var(--u)); color:var(--ink-2) }
-.kit-set-word { font:600 calc(12 * var(--u))/1.2 var(--display); color:var(--ink-2); text-align:center }
+.kit-set-mark > .glyph { width:calc(56 * var(--u)); height:calc(56 * var(--u)); color:var(--ink-2) }
 .kit-set-mark .kit-card { left:0; transform:none }

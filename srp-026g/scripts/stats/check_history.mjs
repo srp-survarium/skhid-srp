@@ -820,11 +820,10 @@ try {
   await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[1].click()");
   assert.equal(await text('.stats-kits .stats-empty'), 'Nothing in this kit.', 'an empty kit');
   // A kit in a whole set with a bonus (the preview's third: the Zubr UM-4): the lobby's mark left of the helmet,
-  // "Set bonus" under it, its card the bonus's lines on hover or a tap; none for a kit in no whole set.
+  // its card the bonus's lines on hover or a tap; none for a kit in no whole set.
   assert.equal(kits[0].set_bonus.length, 0, 'no set bonus for the first kit');
   assert.ok(kits[2].set_bonus.length > 0, 'the whole Zubr\'s bonus');
   await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[2].click()");
-  assert.equal(await text('.kit-set-mark .kit-set-word'), 'Set bonus');
   assert.equal(await text('.kit-set-mark .kit-card > strong'), 'Set bonus (total)');
   assert.deepEqual(await cells('.kit-set-mark .kit-bonuses b'), kits[2].set_bonus.map(line => line.value));
   assert.deepEqual(await cells('.kit-set-mark .kit-bonuses li > span:not(.glyph)'), kits[2].set_bonus.map(line => line.name));

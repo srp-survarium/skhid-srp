@@ -301,7 +301,7 @@
   // colours (gold the best, green, red a loss), its built-in ones first, the rolled ones under a
   // line, as the lobby's card has its two lists; placed where it fits the window
   // (placeCard). Left of the helmet, for a kit in a whole armour set with a bonus, the lobby's mark
-  // of it (a helmet over a vest, "Set bonus" under it), its card the bonus's lines as an item's card
+  // of it (a helmet over a vest), its card the bonus's lines as an item's card
   // has them (in the numbers already). Null for a kit that holds nothing.
   function kitView(kit) {
     const glyph = url => url ? el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${url}')`}) : null;
@@ -353,7 +353,7 @@
       ? cell(`q${place.at}`, place.item, place.cells ? segments(place.count, place.cells) : null)
       : cell(`q${place.at}`, null, el('span', {className: 'stats-under'}, place.label ?? '')));
     const bonus = kit.set_bonus.length ? el('div', {className: 'kit-cell kit-set-mark', tabIndex: 0},
-      el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${TEXT.setMark}')`}), el('span', {className: 'kit-set-word'}, TEXT.setBonus),
+      el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${TEXT.setMark}')`}),
       el('div', {className: 'kit-card', role: 'tooltip'}, el('strong', {}, TEXT.setBonusTotal),
         el('ul', {className: 'kit-bonuses'}, kit.set_bonus.map(line =>
           el('li', {className: `tone-${line.tone}`}, glyph(line.icon), el('span', {}, line.name), el('b', {}, line.value)))))) : null;

@@ -141,7 +141,6 @@ fn page_text(lang: Lang) -> Value {
         ("weapon", lang.t("Weapon")),
         ("armour", lang.t("Armour")),
         ("kit", lang.t("Kit")),
-        ("setBonus", lang.t("Set bonus")),
         ("setBonusTotal", lang.t("Set bonus (total)")),
         ("setMark", SET_MARK_PATH.into()),
         ("favourites", lang.t("Favourite equipment")),

@@ -94,11 +94,11 @@ in a set of no bonus.
   whole set with a bonus, a mark in the room the cells leave left of the helmet (from the
   backpack's left side to the helmet's, in the helmet's row): 0.69d0's helmet and body armour
   slot icons, the helmet over the vest (`bitmaps/SetBonusMark.png`, 0.69d0's
-  `SrvSetItemRenderer` item frames `head` and `torso`), in the modifier icons' colour, "Set bonus"
-  under it in the cells' font. Its tooltip is the native card of the weight row's tooltips
-  (`WeightTip`), titled "Set bonus (total)", a line a bonus: the modifier icon, the property's name,
-  the value green a gain, red a loss. The lobby scales the whole panel with the screen (by width
-  under 1.85:1, else by height), so the room is the same at every resolution.
+  `SrvSetItemRenderer` item frames `head` and `torso`), in the modifier icons' colour, alone (the
+  owner's pick of twelve designs: no word under it). Its tooltip is the native card of the weight
+  row's tooltips (`WeightTip`), titled "Set bonus (total)", a line a bonus: the modifier icon, the
+  property's name, the value green a gain, red a loss. The lobby scales the whole panel with the
+  screen (by width under 1.85:1, else by height), so the room is the same at every resolution.
 - **0.69d0** had sets as shop bundles (`st_gear_set_*_name`) with bonuses on the store's page
   (`st_set_bonus_info`, "These items provide you with the additional bonuses") and, on a piece's
   card, the set's name, a row of its pieces' slot icons (lit for a piece worn, faint for one not)
