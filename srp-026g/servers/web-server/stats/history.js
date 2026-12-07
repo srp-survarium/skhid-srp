@@ -947,11 +947,12 @@
   }
 
   // The Speedruns page (/speedruns, its own tab; bot-runs): matches against the server's bots that
-  // came to their own end with their humans on one side and there all along. One row of choices:
-  // the list (the fastest wins, or the most kills of any run), the mode, Solo / Team, the map, the
-  // team size and the revision (both all by default). Under it the map's list, each player's (a
-  // group's) best run once, the record first; then every map of the mode with both records. The
-  // address keeps the choices (`by`, `map`, `runners`, `size`, `revision`).
+  // came to their own end with their humans on one side and there all along. On top the records:
+  // one row of choices (the mode, Solo / Team, the team size and the revision, both all by
+  // default), then every map of the mode with its two records (a click opens the map's list). Under
+  // them the chosen map's list, by its own choices (the fastest wins or the most kills of any run,
+  // and the map): each player's (a group's) best run once, the record first. The address keeps the
+  // choices (`by`, `map`, `runners`, `size`, `revision`).
   const RUN_LISTS = {fastest: 'fastest', kills: 'mostKills'};
   const runTime = ms => {
     const tenths = Math.floor(ms / 100);
@@ -981,10 +982,10 @@
       [state.list === 'fastest' ? TEXT.time : TEXT.kills, runValue(state.list), 'sorted'], [TEXT.side, runSide],
       [TEXT.teamSize, run => teamSize(run.team_size)], ...(state.runners === 'team' ? [[TEXT.party, run => n(run.party)]] : []),
       [TEXT.revision, run => n(run.revision)], [TEXT.equipment, run => n(run.gear_level)], [TEXT.date, run => ended(run.ended_at), 'l']];
-    // A record's cell: its number over who made it.
+    // A record's cell: its number over who made it (their pages and clans, as in the list).
     const record = (map, of) => {
       const run = map[of][0];
-      return run ? el('span', {}, el('b', {}, runValue(of)(run)), el('small', {className: 'stats-under'}, run.players.map(player => player.name).join(', '))) : '—';
+      return run ? el('span', {}, el('b', {}, runValue(of)(run)), el('small', {className: 'stats-under'}, runPlayers(run))) : '—';
     };
     const button = (label, pressed, choose) => {
       const node = el('button', {type: 'button'}, label);
@@ -1010,13 +1011,10 @@
         return (chosen.map_key && maps.find(map => map.map_key === chosen.map_key)) || maps[0];
       };
       const choices = el('div', {className: 'slot-filter stats-runs-choices'},
-        Object.entries(RUN_LISTS).map(([value, word]) => button(TEXT[word], state.list === value, () => { state.list = value; draw(data); })),
-        el('span', {className: 'stats-runs-gap'}),
         modes.map(each => button(each, each === mode, () => { state.map = inMode(each).map_id; draw(data); })),
         el('span', {className: 'stats-runs-gap'}),
         [['solo', TEXT.solo], ['team', TEXT.team]].map(([value, label]) => button(label, state.runners === value, () => { state.runners = value; load(); })),
         el('span', {className: 'stats-runs-gap'}),
-        select(TEXT.map, ofMode.map(map => [map.map_id, name(map.map)]), chosen && chosen.map_id, value => { state.map = value; draw(data); }),
         select(TEXT.teamSize, [[null, TEXT.allSizes], ...(data ? data.team_sizes : []).map(size => [size, teamSize(size)])], state.size, value => { state.size = value; load(); }),
         select(TEXT.revision, [[null, TEXT.allRevisions], ...(data ? data.revisions : []).map(revision => [revision, `${TEXT.revision} ${n(revision)}`])], state.revision, value => { state.revision = value; load(); }));
       const runs = chosen ? chosen[state.list].map((run, rank) => ({...run, rank})) : null;
@@ -1024,16 +1022,24 @@
       if (runs && runs.length) board.querySelector('tbody tr').classList.add('stats-record');
       const records = table([[TEXT.map, mapCell, 'l', '', () => mapCell(null)], [TEXT.fastest, map => record(map, 'fastest'), 'l'],
         [TEXT.mostKills, map => record(map, 'kills'), 'l']], data && ofMode, 8);
+      const list = el('div', {className: 'stats-heading-row'}, mapCell(chosen || null),
+        el('div', {className: 'slot-filter stats-runs-list'},
+          Object.entries(RUN_LISTS).map(([value, word]) => button(TEXT[word], state.list === value, () => { state.list = value; draw(data); })),
+          el('span', {className: 'stats-runs-gap'}),
+          select(TEXT.map, ofMode.map(map => [map.map_id, name(map.map)]), chosen && chosen.map_id, value => { state.map = value; draw(data); })));
       records.querySelectorAll('tbody tr').forEach((row, i) => {
         const map = ofMode[i];
         if (!map) return;
         row.classList.add('stats-open');
         if (map === chosen) row.setAttribute('aria-current', 'true');
-        row.addEventListener('click', event => { if (!event.target.closest('a')) { state.map = map.map_id; draw(data); } });
+        row.addEventListener('click', event => {
+          if (event.target.closest('a')) return;
+          state.map = map.map_id;
+          draw(data);
+          root.querySelector('.stats-runs-list').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+        });
       });
-      root.replaceChildren(choices, el('div', {className: 'stats-heading-row'}, mapCell(chosen || null)),
-        ...(runs && !runs.length ? [notice(TEXT.noRuns)] : [board]),
-        el('h2', {className: 'stats-heading'}, TEXT.records), records);
+      root.replaceChildren(choices, records, list, ...(runs && !runs.length ? [notice(TEXT.noRuns)] : [board]));
     }
     let asking = 0;
     async function load() {

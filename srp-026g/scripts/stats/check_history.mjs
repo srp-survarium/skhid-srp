@@ -288,9 +288,11 @@ try {
   assert.equal(await count('.stats-board .stats-table tbody tr'), 23);
   assert.equal(await evaluate("document.querySelector('.stats-paged > button').hidden"), true, 'no older page');
 
-  // The Speedruns page, a tab of its own (the stats have no trace of it): the first bots' map's
-  // fastest wins, the record first in the accent, each time m:ss.s; its lists, mode, Solo / Team and
-  // the three selects on one row; Team adds the party's column; every map's records under it.
+  // The Speedruns page, a tab of its own (the stats have no trace of it): on top the records (the
+  // owner, 2026-12-07), the mode, Solo / Team and the two selects on one row over every map of the
+  // mode with its two records, each holder a link to their page after their clan's; under them the
+  // first bots' map's fastest wins by its own lists and map, the record first in the accent, each
+  // time m:ss.s; Team adds the party's column.
   await navigate('/speedruns?lang=en');
   assert.equal(await evaluate("[...document.querySelectorAll('header nav a')].map(a => a.textContent).slice(0, 4).join()"), 'Home,Wiki,Stats,Speedruns');
   assert.equal(await evaluate("document.querySelector('header nav a[aria-current]').textContent"), 'Speedruns');
@@ -298,34 +300,41 @@ try {
   const bots = answered['bot-runs'];
   const shownMap = bots.maps[0];
   assert.ok(shownMap.fastest.length > 0, 'the preview has runs on the first map');
-  const firstTable = selector => evaluate(`JSON.stringify([...document.querySelector('#stats .stats-table').querySelectorAll(${JSON.stringify(selector)})].map(e => e.textContent))`).then(JSON.parse);
-  const choose = label => evaluate(`[...document.querySelectorAll('.stats-runs-choices button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
-  assert.deepEqual(await firstTable('thead th'), ['#', 'Player', 'Time', 'Side', 'Team size', 'Revision', 'Equipment level', 'Date']);
-  assert.equal((await firstTable('tbody tr')).length, shownMap.fastest.length);
-  assert.ok((await firstTable('tbody td.sorted')).every(cell => /^\d+:\d\d\.\d$/.test(cell)), 'm:ss.s');
-  assert.equal(await evaluate("document.querySelector('#stats .stats-table tbody tr').classList.contains('stats-record')"), true);
-  assert.equal(await count('.stats-runs-choices select'), 3, 'map, team size, revision');
+  const listTable = selector => evaluate(`JSON.stringify([...document.querySelectorAll('#stats .stats-table')[1]?.querySelectorAll(${JSON.stringify(selector)}) ?? []].map(e => e.textContent))`).then(JSON.parse);
+  const choose = label => evaluate(`[...document.querySelectorAll('.stats-runs-choices button, .stats-runs-list button')].find(b => b.textContent === ${JSON.stringify(label)}).click()`);
+  const holders = JSON.parse(await evaluate(`JSON.stringify([...document.querySelector('#stats .stats-table').querySelectorAll('tbody .stats-under')]
+    .filter(s => !s.closest('.stats-map-cell')).map(s => [...s.querySelectorAll('a')].map(a => [...new URL(a.href).searchParams].filter(([key]) => key !== 'lang').map(([key, value]) => '?' + key + '=' + value).join('') + ' ' + a.textContent)))`));
+  assert.deepEqual(holders, bots.maps.filter(map => map.mode === shownMap.mode).flatMap(map => [map.fastest[0], map.kills[0]]).filter(Boolean)
+    .map(run => run.players.flatMap(p => [...(p.clan ? [`?clan=${p.clan.tag} [${p.clan.tag}]`] : []), `?id=${p.id} ${p.name}`])));
+  assert.ok(holders.flat().some(link => link.startsWith('?clan=')), 'the preview has a record holder in a clan');
+  assert.deepEqual(await listTable('thead th'), ['#', 'Player', 'Time', 'Side', 'Team size', 'Revision', 'Equipment level', 'Date']);
+  assert.equal((await listTable('tbody tr')).length, shownMap.fastest.length);
+  assert.ok((await listTable('tbody td.sorted')).every(cell => /^\d+:\d\d\.\d$/.test(cell)), 'm:ss.s');
+  assert.equal(await evaluate("document.querySelectorAll('#stats .stats-table')[1].querySelector('tbody tr').classList.contains('stats-record')"), true);
+  assert.equal(await count('.stats-runs-choices select'), 2, 'team size, revision');
+  assert.equal(await count('.stats-runs-list select'), 1, 'map');
   assert.ok(await evaluate("(c => Math.max(...c) - Math.min(...c) < 8)([...document.querySelectorAll('.stats-runs-choices > button, .stats-runs-choices > select')].map(e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }))"), 'one row');
   await screenshot('speedruns');
   await choose('Most kills');
   await settled();
-  assert.deepEqual(await firstTable('tbody td.sorted'), shownMap.kills.map(run => String(run.kills)));
+  assert.deepEqual(await listTable('tbody td.sorted'), shownMap.kills.map(run => String(run.kills)));
   await choose('Team');
   await settled();
   assert.equal(new URL(await evaluate('location.href')).searchParams.get('runners'), 'team');
-  assert.ok((await firstTable('thead th')).includes('Party') || await count('#stats .stats-empty') > 0);
+  assert.ok((await listTable('thead th')).includes('Party') || await count('#stats .stats-empty') > 0);
   await screenshot('speedruns-team');
   // A switch keeps every other choice that still applies, the address all of them (the owner,
   // 2026-12-07: the mode's switch reset the map): the other mode shows the same map; a reload, the same.
-  const pick = (at, value) => evaluate(`(s => { s.value = ${JSON.stringify(String(value))}; s.dispatchEvent(new Event('change')); })(document.querySelectorAll('.stats-runs-choices select')[${at}])`);
+  const selects = "[document.querySelector('.stats-runs-list select'), ...document.querySelectorAll('.stats-runs-choices select')]";
+  const pick = (at, value) => evaluate(`(s => { s.value = ${JSON.stringify(String(value))}; s.dispatchEvent(new Event('change')); })(${selects}[${at}])`);
   const school = mode => bots.maps.find(map => map.map_key === 'level_02' && map.mode === mode).map_id;
   const revision = bots.revisions.at(-1);
   const kept = {list: 'Most kills', mode: 'Protective device', runners: 'Team'};
   const keeps = async step => {
     const shown = JSON.parse(await evaluate(`JSON.stringify({address: Object.fromEntries(new URLSearchParams(location.search)),
-      pressed: [...document.querySelectorAll('.stats-runs-choices button[aria-pressed=true]')].map(b => b.textContent),
-      chosen: [...document.querySelectorAll('.stats-runs-choices select')].map(s => s.value)})`));
-    assert.deepEqual(shown.pressed, [kept.list, kept.mode, kept.runners], step);
+      pressed: [...document.querySelectorAll('.stats-runs-choices button[aria-pressed=true], .stats-runs-list button[aria-pressed=true]')].map(b => b.textContent),
+      chosen: ${selects}.map(s => s.value)})`));
+    assert.deepEqual(shown.pressed, [kept.mode, kept.runners, kept.list], step);
     assert.deepEqual(shown.chosen, [String(school(kept.mode)), '6', String(revision)], step);
     assert.deepEqual(shown.address, {...(kept.list === 'Most kills' ? {by: 'kills'} : {}), map: String(school(kept.mode)),
       ...(kept.runners === 'Team' ? {runners: 'team'} : {}), size: '6', revision: String(revision), lang: 'en'}, step);
