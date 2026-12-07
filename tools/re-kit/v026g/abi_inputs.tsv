@@ -7616,3 +7616,11 @@ va	name	location	role	basis
 0x00317da0	survarium::timelimit_rule_core::timelimit_rule_core	entry ESP+4	its arguments' block: [+0] the match options (N read at 0x317E0C), [+0Ch] the mode config's root (0x317E18, the lookups 0xF6B10 of mode, parameters and each key)	observed
 0x00317ee0	survarium::timelimit_rule_core::on_match_ready	ECX	the rule: state +148h := 1 (the core's copy +18FE4h too), start +12Ch and +130h := the time	observed
 0x00317ee0	survarium::timelimit_rule_core::on_match_ready	entry ESP+4	the time, ms	observed
+0x002d7c50	survarium::base_player::animation_resolver	entry ESP+4	the out resource_ptr	observed
+0x002d7c50	survarium::base_player::animation_resolver	entry ESP+8	the registry (0x2247D00, bound at 0x2D7E6E by set_resolvers 0x2D7DB0 as the player's animation player's clip resolver)	observed
+0x002d7c50	survarium::base_player::animation_resolver	entry ESP+0Ch	the id (u16)	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	EAX	pointer to the first resource_ptr (the first-person clip)	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	entry ESP+4	pointer to the second resource_ptr (the body clip)	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	ESI	the pair to make	observed
+0x002defa0	survarium::user_animations::sprint_clip_pair	pair order at 0x2DF01D..0x2DF026	first the set's +468h handle (the first-person block +108h..+598h: sprint_hud), second its +8F8h handle (the body block +598h..+A28h: sprint); each block holds stand, aimed_stand, crouch, aimed_crouch (54 each), sprint (6), jump (60), stand_hit (8) and the death list (+590h, +A20h), queried _hud first by the set's loader (0x2CF11A..0x2CF293)	observed
+0x002da5b0	survarium::base_player::recompute_damage_collision_bones	resolver at 0x2DA6D4..0x2DA6EA	binds game_world::animation_resolver (0x1F18B0, a pair's second resource) on the registry 0x2247D00: the hit model's bones come from the body clips for every player, never from a first-person clip	observed

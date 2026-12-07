@@ -194,6 +194,7 @@ given), LIKELY or GUESS.
 | [tab-list-left-places.md](tab-list-left-places.md) | The Tab list shows the places in the match (patches 39, 43) |
 | [vegetation-runtime.md](vegetation-runtime.md) | Runtime vegetation |
 | [../DEPLOY.md](../DEPLOY.md) | The Docker files for the 0.26g server beside the live 0.21d one (ports table), certificates, the players' overlay |
+| [weapon-handling-069.md](weapon-handling-069.md) | 0.69d0's first-person weapon handling (the owner, 2026-12-07): the standing idle (200 frames, the gun breathing), the runs and the sprints of the rifles' and pistols' sets as first-person clips of their own (pack weapon-handling-069), each 0.26g's body clip byte for byte but for the spine above the hips, the arms and the gun, which are in the view as 0.69d0's first-person clip has them; how 0.26g plays a clip pair (the tick on the first-person clip, the draw and the hit shapes on the body clip, read in the exe); the build's check (clips_follow); what is not ported (third person, the still eye, crouch, aim, jumps) |
 
 The client patch is in `srp-026g/client-patches/`. The data dumps
 are in `tools/re-kit/v026g/data/`.
