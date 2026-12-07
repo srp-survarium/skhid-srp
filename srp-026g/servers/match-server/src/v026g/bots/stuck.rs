@@ -1024,8 +1024,21 @@ impl Stuck {
             || next.at.y <= feet.y - mapdata::grid::LIP_DROP_M
             || feet.distance_xz(from.at) > LEG_NEAR_FLAT_M
             || (feet.y - from.at.y).abs() > LEG_NEAR_UP_M
-            || !grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk)
         {
+            return false;
+        }
+        let alone = beside.is_none_or(|b| b.distance_m > BESIDE_M);
+        if !grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk) {
+            // [held link] A pulled leg (its next point floors on): no step of its own to shut here. The walk step the held body
+            // pushes across toward it (`drive::crossing_steps`, as the held fail-fast takes it) is told to the match only; the match's
+            // shut of it is opened again by a last-resort search, a give-up's own shut never is.
+            if alone && let Some(&(a, b)) = super::drive::crossing_steps(grid, feet, next.at).first() {
+                self.failed_links.push(super::dead_links::FailedLink {
+                    kind: super::dead_links::FailedKind::Walk,
+                    take_off: grid.position(a),
+                    landing: grid.position(b),
+                });
+            }
             return false;
         }
         self.walk_shuts.retain(|s| s.until > time);
@@ -1042,7 +1055,7 @@ impl Stuck {
                 kind: WalkShutKind::GiveUp,
             }),
         }
-        if beside.is_none_or(|b| b.distance_m > BESIDE_M) {
+        if alone {
             self.failed_links.push(super::dead_links::FailedLink {
                 kind: super::dead_links::FailedKind::Walk,
                 take_off: grid.position(from.node),
@@ -3704,6 +3717,17 @@ mod tests {
         assert!(st.held_walk(10_500, feet, &[other], None).is_some());
         assert!(st.has_reopenable_walks(10_500));
         assert!(st.give_up_shut_walks(10_500).is_some());
+
+        // [held link] A pulled leg (its next point 2 m on, no grid link of its own): nothing shut for this body, the step it pushes
+        // across toward the next point told to the match.
+        let far_node = grid.locate(from.at + Vec3::new(2.0, 0.0, 0.0), 0.3).expect("a floor 2 m east");
+        let far = crate::v026g::bots::path::Waypoint { at: grid.position(far_node), node: far_node, jump: None, low: false };
+        let mut pulled = Stuck::default();
+        assert!(!pulled.shut_walk_on_give_up(20_000, &grid, feet, from, far, true, None, None), "no step of its own to shut");
+        assert!(pulled.shut_walks(20_000).is_none());
+        let told = pulled.tell_failed_links();
+        assert_eq!(told.len(), 1);
+        assert!(told[0].landing.x > feet.x && (told[0].take_off - feet).length() <= grid.body().radius + 1e-3, "{told:?}");
     }
 
     /// Vector Laboratory b5 (`608bc6fb`): an earlier `Unmarked` stuck catch (`873400`) followed later by a
