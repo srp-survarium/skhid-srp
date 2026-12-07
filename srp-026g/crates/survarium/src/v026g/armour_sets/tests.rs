@@ -698,3 +698,26 @@ fn a_dealt_kit_carries_the_srp_lines_of_the_set_it_is_dealt_only() {
     assert_eq!(SetLines::parse(dealt[SET_MODIFIER]), Ok(zubr.srp()));
     assert_eq!(zubr.srp().get(SrpModifier::BlastDamage), -0.15);
 }
+
+/// An artefact container is a bonus (the owner, 2026-12-07, the Pilgrim's: "just give +1
+/// container"): the whole set adds one to modifier 14 of the block, which the lobby and the match
+/// open as a container more; one piece off, the block has none (nothing to give back: a kit holds
+/// nothing in a container outside a match). A pocket and an ammo bag stay refused.
+#[test]
+fn an_artefact_container_is_a_bonus_of_the_whole_set_only() {
+    let sets = resolved(&TEST_SETS.replace("zubr_um4/bonus[1]\t1113", "zubr_um4/bonus[1]\t1040")).unwrap();
+    let mut whole = [0.0; MODIFIERS];
+    sets.add_bonus(worn(&ZUBR), &mut whole);
+    assert_eq!(whole[slot_modifier::ARTEFACT_SLOTS], 1.0);
+    for off in 0..ZUBR.len() {
+        let mut kit = worn(&ZUBR);
+        kit.remove(off);
+        let mut broken = [0.0; MODIFIERS];
+        sets.add_bonus(kit, &mut broken);
+        assert_eq!(broken[slot_modifier::ARTEFACT_SLOTS], 0.0, "without {}", ZUBR[off]);
+    }
+    for refused in [1030, 1050] {
+        let table = TEST_SETS.replace("zubr_um4/bonus[1]\t1113", &format!("zubr_um4/bonus[1]\t{refused}"));
+        assert!(resolved(&table).is_err(), "{refused}");
+    }
+}
