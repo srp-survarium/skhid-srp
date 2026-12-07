@@ -695,7 +695,7 @@
    "plain": {
     "item": "toz_122",
     "model": true,
-    "cover": [
+    "tuck": [
      "toz_122_huntersface_decor"
     ]
    }
@@ -822,11 +822,7 @@
    "bone_map": {
     "magazin3": "magazin2"
    },
-   "optic": true,
-   "plain": {
-    "item": "vss",
-    "model": true
-   }
+   "optic": true
   },
   "vz58_event_0917": {
    "rig": {

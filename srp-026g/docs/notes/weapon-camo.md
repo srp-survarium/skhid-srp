@@ -128,32 +128,43 @@ generic ones are shown)".
   ship those for now", then of the decorated ones "those we can bring in"). All 86 ship, each body
   the plain gun's own parts (every surface of its whole and bare bodies the same triangles as one of
   the plain body's, within 1 mm) or those and a decoration besides: the A-545 "NY 2018" (garland),
-  APS "Halloween 2020", MP5 "Bloodlust" (medallions), MSBS "Summer Heat 2021", TOZ-122 "Hunter", Vityaz "NY 2018" (and its decorated handguard) and VSK-94 "Summer Heat 2020". A
+  APS "Halloween 2020", MP5 "Bloodlust" (medallions), MSBS "Summer Heat 2021", TOZ-122 "Hunter" and
+  "Leather" (its leather; the plain stock beneath it moved under it where it would show), VSS
+  "Victory" (tape), Vityaz "NY 2018" (and its decorated handguard) and VSK-94 "Summer Heat 2020". A
   decoration is the body's geometry alone: the item still sets only the weapon's model and modules
   record, the weapon's stats are its own. The KS-23M "Catbird" and the Mauser "Black Harvest" leave
   out the premium items' bundled parts (above).
 - **A paint on the plain gun's parts** (the owner, 2026-12-07, of the seven held for their parts
   until weapon-own-camo@5: "bring them in but without new attachments, just camos and we can
-  repaint original ones if needed"). Their 0.69d0 items bring parts of other shapes: the AK-74N
-  "'82" and "Blue Hexagon"'s camouflaged magazines, the Glock 17 "Legend"'s 33-round magazine and
-  lightweight slide, the TOZ-122 "Leather"'s stock (its model's) and the stitched leather over it
-  (a module made for that stock, through which the plain stock's tape pokes), the AKMSU "Hot
-  Sun"'s index fire selector and charging handle besides the plain ones, the VSS "Victory"'s
-  bandages (a surface of its model); the Glock 17 "The Hallowed Night" lacks the fire selector.
-  `scripts/weapon-own-camo/sidecar.py`'s PLAIN puts each on the plain gun's parts (resource-porter's
-  `plain`, applied to the paint's item in 0.69d0's game.options once: a module swapped for the
-  plain one, dropped or added, or the plain model; a covering module left out), and each plain
-  part that is no surface of the paint takes the look of the paint's part it stands for: its
-  albedo, metalness and smoothness carried onto the plain part's UVs from the nearest point of the
-  paint's part (a triangle facing the same way first; a covering's within 15 mm of it before the
-  rest), the normal map the plain part's own, a material of its own at
-  `weapons/remodel_069/<paint>/<surface>`. So the magazines are the plain bakelite one in the
-  camouflage, the Legend's slide the plain one in the lightweight slide's dark finish (its ports
-  painted), the TOZ's stock the plain one in the stitched leather (its tape too). The table records are the same (checked
-  record by record); weapon-modules@27 (over @24) changes only those bodies' files (@25 and @26
-  were builds of it over @23, never released). The AK-74N "'82"'s body is
-  the retired premium AK-74N's too, which no account draws (an owned copy becomes the plain item),
-  so its `plain` is laid on the sidecar's gun (paints-069d.json's `plain`, make_pack.sh).
+  repaint original ones if needed"; of the VSS "Victory"'s tape: "they are not modules"). The rule:
+  a part that is another module of 0.69d0's is the plain gun's; decoration stays.
+  - Plain parts: the AK-74N "'82" and "Blue Hexagon"'s camouflaged magazines (the plain bakelite
+    one), the Glock 17 "Legend"'s 33-round magazine and lightweight slide (the plain ones), the
+    AKMSU "Hot Sun"'s index fire selector and charging handle (0.69d0's `akm_armacon_index_
+    fireselector` and `armacon_charging_handle`, modules beside the plain ones: left out), the
+    Glock 17 "The Hallowed Night"'s missing fire selector (the plain one added), the TOZ-122
+    "Leather"'s stock (its model's: the plain model).
+  - Decoration that stays: the VSS "Victory"'s tape (a surface of its model) and the TOZ-122
+    "Leather"'s stitched leather (`toz_122_huntersface_decor`, a decoration made for its own
+    stock). The plain stock's vertices that would show through the leather (its tape, its sides
+    where it is wider) are moved 0.8 mm beneath it (`tuck`), those where 0.69d0's own stock is
+    under it alone: the rail and the trigger guard beside it stay.
+  - `scripts/weapon-own-camo/sidecar.py`'s PLAIN puts each on the plain gun's parts
+    (resource-porter's `plain`, applied to the paint's item in 0.69d0's game.options once: a module
+    swapped for the plain one, dropped or added, the plain model, a decoration the plain model is
+    tucked beneath). Each plain part that is no surface of the paint takes the look of the paint's
+    part it stands for: its albedo, metalness and smoothness carried onto the plain part's UVs from
+    the nearest point of the paint's part (a triangle facing the same way first), the normal map the
+    plain part's own, a material of its own at `weapons/remodel_069/<paint>/<surface>`. So the
+    magazines are the plain bakelite one in the camouflage, the Legend's slide the plain one in the
+    lightweight slide's dark finish (its ports painted).
+  - A plain part whose stand-in paint surfaces draw its own material keeps it: the TOZ's plain stock,
+    since 0.69d0's own TOZ model draws the plain gun's material and differs only under the leather.
+  - The table records are the same (checked record by record); weapon-modules@29 (over @24) changes
+    only those bodies' files (@25 to @28 were builds of it, @27 with the VSS's tape out and the TOZ's
+    leather painted on; none released). The AK-74N "'82"'s body is the
+    retired premium AK-74N's too, which no account draws (an owned copy becomes the plain item), so
+    its `plain` is laid on the sidecar's gun (paints-069d.json's `plain`, make_pack.sh).
 - **The bone fix.** Up to weapon-modules@21 every Vityaz body, the plain one too, hung its magazine
   15 cm ahead of the well: 0.69d0 binds the magazine bone there and its own clips take it back,
   while ours leave it at its bind place. The porter seats such a part from the live bone since #3333
