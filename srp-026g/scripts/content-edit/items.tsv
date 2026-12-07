@@ -286,7 +286,7 @@ items	name	base_cost	premium	like	start	form	retired
 306	ak_74n	150000	true				
 307	val	76000	false				
 308	vss	112000	false				
-309	sr3m	250000	false				
+309	sr3m	120000	false				
 310	edge_torso_6	95000	false				
 311	edge_back_6	47500	false				
 312	edge_legs_6	47500	false				
@@ -761,7 +761,7 @@ items	name	base_cost	premium	like	start	form	retired
 2227	saiga_12	75000	false				
 2228	saiga_12_premium	200000	true	saiga_12	1230		camo_own_saiga_12_premium
 2229	pkp_pecheneg	125000	false				
-2230	neostead_2	50000	false				
+2230	neostead_2	2500	false				
 2231	neostead	50000	true	neostead_2	1230		camo_own_neostead
 2241	akmn_premium	100000	true	akmn	1230		camo_own_akmn_premium
 2242	akmn_premium_2	100000	true	akmn	1230		camo_own_akmn_premium_2
