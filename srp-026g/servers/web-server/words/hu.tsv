@@ -27,7 +27,6 @@ Gas filter	Gázszűrő
 Fatal headshot	Halálos fejlövés
 flies off	lerepül
 About it	Leírás
-premium	prémium
 level	szint
 Weight	Súly
 Details	Részletek
@@ -288,7 +287,6 @@ Worn	Viselt
 Modifications	Módosítások
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Előbb a lista, aztán az elvett dolgok előnézete; az Alkalmazásig semmi sem változik. A viselt tárgy minden felszerelésről lekerül, mint eladáskor. A nyitott játék azonnal mutatja a változást.
 List / preview	Lista / előnézet
-(premium)	(prémium)
 {0} of {1}	{0} / {1}
 Choose an item…	Válassz tárgyat…
 By item	Tárgy szerint
@@ -995,7 +993,8 @@ Decals	Matricák
 Every camouflage: how to get it.	Minden álcaminta: hogyan szerezheted meg.
 Every decal: how to get it.	Minden matrica: hogyan szerezheted meg.
 Given to account {0}	A(z) {0} azonosítójú fiók kapja
-Premium	Prémium
+Sold by every trader	Minden kereskedő árulja
+Pictures	Képek
 Flags	Zászlók
 Coats of arms and emblems	Címerek és emblémák
 {count} items, each given to the account of the same id	{count} darab, mindegyiket az azonos azonosítójú fiók kapja
@@ -1003,7 +1002,6 @@ Sold by the factions	A frakciók árulják
 Badges	Jelvények
 Drops	Dropok
 Original drops	Eredeti dropok
-Original premium	Eredeti prémium
 Weapon paints	Fegyverfestések
 Given	Kiosztott
 Each faction sells its own for silver.	Minden frakció a sajátjait árulja ezüstért.

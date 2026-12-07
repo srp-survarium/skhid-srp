@@ -27,7 +27,6 @@ Gas filter	Kaasusuodatin
 Fatal headshot	Kuolettava pääosuma
 flies off	lentää pois
 About it	Tietoa
-premium	premium
 level	taso
 Weight	Paino
 Details	Lisätiedot
@@ -288,7 +287,6 @@ Worn	Päällä
 Modifications	Muokkaukset
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Ensin lista, sitten esikatselu otettavista; mikään ei muutu ennen Käytä-painiketta. Päällä oleva esine poistetaan jokaisesta varustuksesta, kuten myytäessä. Avoin peli näyttää muutoksen heti.
 List / preview	Lista / esikatselu
-(premium)	(premium)
 {0} of {1}	{0}/{1}
 Choose an item…	Valitse esine…
 By item	Esineen mukaan
@@ -995,7 +993,8 @@ Decals	Merkit
 Every camouflage: how to get it.	Jokainen maastokuvio: miten sen saa.
 Every decal: how to get it.	Jokainen merkki: miten sen saa.
 Given to account {0}	Annetaan tilille {0}
-Premium	Premium
+Sold by every trader	Jokaisen kauppiaan myymät
+Pictures	Kuvat
 Flags	Liput
 Coats of arms and emblems	Vaakunat ja tunnukset
 {count} items, each given to the account of the same id	{count} kpl, kukin annetaan tilille, jolla on sama tunnus
@@ -1003,7 +1002,6 @@ Sold by the factions	Ryhmittymien myymät
 Badges	Kunniamerkit
 Drops	Pudotukset
 Original drops	Alkuperäiset pudotukset
-Original premium	Alkuperäiset premium
 Weapon paints	Aseiden maalaukset
 Given	Annetut
 Each faction sells its own for silver.	Kukin ryhmittymä myy omiaan hopealla.

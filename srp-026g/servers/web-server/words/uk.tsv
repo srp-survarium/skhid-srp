@@ -27,7 +27,6 @@ Gas filter	Фільтр газу
 Fatal headshot	Смертельне влучання в голову
 flies off	злітає
 About it	Про предмет
-premium	преміум
 level	рівень
 Weight	Вага
 Details	Докладніше
@@ -288,7 +287,6 @@ Worn	Вдягнено
 Modifications	Модифікації
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Спершу список, потім перегляд того, що буде забрано; нічого не змінюється до «Застосувати». Вдягнений предмет знімається з усіх комплектів, як при продажу. Відкрита гра одразу покаже зміну.
 List / preview	Список / перегляд
-(premium)	(преміум)
 {0} of {1}	{0} з {1}
 Choose an item…	Виберіть предмет…
 By item	За предметом
@@ -995,7 +993,8 @@ Decals	Нашивки
 Every camouflage: how to get it.	Усі камуфляжі: як їх отримати.
 Every decal: how to get it.	Усі нашивки: як їх отримати.
 Given to account {0}	Видається акаунту {0}
-Premium	Преміум
+Sold by every trader	Продають усі торговці
+Pictures	Картинки
 Flags	Прапори
 Coats of arms and emblems	Герби та емблеми
 {count} items, each given to the account of the same id	Предметів: {count}; кожен видається акаунту з тим самим ID
@@ -1003,7 +1002,6 @@ Sold by the factions	Продають фракції
 Badges	Значки
 Drops	Випадають
 Original drops	Випадають: оригінальні
-Original premium	Преміум: оригінальні
 Weapon paints	Фарбування зброї
 Given	Видаються
 Each faction sells its own for silver.	Кожна фракція продає свої за срібло.

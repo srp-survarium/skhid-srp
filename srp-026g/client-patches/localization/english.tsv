@@ -154,7 +154,7 @@ st_aiming_booster_name	Motherwort extract
 st_aiming_speed_correction_perc_name	Aiming speed
 st_ak12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_ak12_name	AK-12
-st_ak12_premium_description	Russian assault rifle of the new Kalashnikov generation. Developed by Izhmash in the early 2010s, with rails for sights and accessories and a reworked stock and controls. Supports single, burst and automatic fire. Premium version in a special camouflage finish.
+st_ak12_premium_description	Russian assault rifle of the new Kalashnikov generation. Developed by Izhmash in the early 2010s, with rails for sights and accessories and a reworked stock and controls. Supports single, burst and automatic fire.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	A modern version of Kalashnikov submachine gun, ammo: 5,45x39. Was adopted and gained good reputation among the armed forces. Supports single and burst shooting.
 st_ak74m_name	AK-74M
@@ -164,15 +164,15 @@ st_ak74n_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_ak74n_name	AK-74N
 st_ak74u_description	A shortened version of AK74 submachine gun, ammo: 5.45х39. Thanks to its size, it was used by marines, MIA and security organizations. Supports single and burst shooting. 
 st_ak74u_name	AKS-74U
-st_ak74u_premium_description	A shortened version of AK74 submachine gun, ammo: 5.45x39. Thanks to its size, it was used by marines, MIA and security organizations. Supports single and burst shooting. Premium version in a special camouflage finish.
+st_ak74u_premium_description	A shortened version of AK74 submachine gun, ammo: 5.45x39. Thanks to its size, it was used by marines, MIA and security organizations. Supports single and burst shooting.
 st_ak74u_premium_name	AKS-74U Corsair
 st_ak_zenit_rk2_foregrip_desc	Recoil -3%. Aim time +1%.
 st_ak_zenit_rk2_foregrip_name	Zenit RK-2 tactical grip
 st_akmn_description	Kalshnikov assault rifle modified to use 7.62x39mm ammunition. Its power and reliability make it a weapon that is still useful today. Supports single shot and automatic fire modes.
 st_akmn_name	AKM
-st_akmn_premium_2_description	Kalshnikov assault rifle modified to use 7.62x39mm ammunition. Its power and reliability make it a weapon that is still useful today. Supports single shot and automatic fire modes. Premium version in a special camouflage finish.
+st_akmn_premium_2_description	Kalshnikov assault rifle modified to use 7.62x39mm ammunition. Its power and reliability make it a weapon that is still useful today. Supports single shot and automatic fire modes.
 st_akmn_premium_2_name	AKM "Avenger"
-st_akmn_premium_description	Kalshnikov assault rifle modified to use 7.62x39mm ammunition. Its power and reliability make it a weapon that is still useful today. Supports single shot and automatic fire modes. Premium version in a special camouflage finish.
+st_akmn_premium_description	Kalshnikov assault rifle modified to use 7.62x39mm ammunition. Its power and reliability make it a weapon that is still useful today. Supports single shot and automatic fire modes.
 st_akmn_premium_name	AKM '65
 st_all_factions	All traders
 st_all_quests	Show all quests
@@ -1220,7 +1220,7 @@ st_character_decals_5_42_name	Coat of arms of Bosnia and Herzegovina
 st_character_decals_5_43_name	Coat of arms of Kosovo
 st_character_decals_5_4_name	Coat of arms of Belarus
 st_character_decals_5_5_name	Coat of arms of Kazakhstan
-st_character_decals_5_6_name	Coat of arms of Lithuania
+st_character_decals_5_6_name	Coat of arms of Latvia
 st_character_decals_5_7_name	Coat of arms of Lithuania
 st_character_decals_5_8_name	Coat of arms of Estonia
 st_character_decals_5_9_name	Coat of arms of Moldova
@@ -2745,7 +2745,7 @@ st_hk_mp7_description	German personal defence weapon, ammo: 4.6x30. Developed by
 st_hk_mp7_name	H&K MP7
 st_hk_mp7_silencer_description	German personal defence weapon, ammo: 4.6x30, here in the MP7A1 version with a sound suppressor. Developed by Heckler & Koch together with its own armour-piercing cartridge and used by the Bundeswehr and police special units. Supports single and automatic fire.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	German personal defence weapon, ammo: 4.6x30, here in the MP7A1 version with a sound suppressor. Developed by Heckler & Koch together with its own armour-piercing cartridge and used by the Bundeswehr and police special units. Supports single and automatic fire. Premium version in a special camouflage finish.
+st_hk_mp7_silencer_special_description	German personal defence weapon, ammo: 4.6x30, here in the MP7A1 version with a sound suppressor. Developed by Heckler & Koch together with its own armour-piercing cartridge and used by the Bundeswehr and police special units. Supports single and automatic fire.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
 st_hold_artifact_action	Hold artifact
 st_hour_short	h.
@@ -2853,7 +2853,7 @@ st_izh27_bundle_descr	<white>Contains the following items:\n- Improved MP-27M "L
 st_izh27_bundle_name	MP-27M "Lancaster" bundle
 st_izh27_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_izh27_name	MP-27M Lancaster
-st_izh27_premium_2_description	Russian over-and-under shotgun, 12 gauge. Made by the Izhevsk Mechanical Plant under the Baikal name, one of the most widespread hunting and sporting double-barrel guns. Two barrels, one shot each. Fires one barrel at a time or both at once. Premium version in a special camouflage finish.
+st_izh27_premium_2_description	Russian over-and-under shotgun, 12 gauge. Made by the Izhevsk Mechanical Plant under the Baikal name, one of the most widespread hunting and sporting double-barrel guns. Two barrels, one shot each. Fires one barrel at a time or both at once.
 st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	American automatic shotgun, ammo: 12/70. A bullpup with a rotary cylinder; fully automatic only.
 st_jackhammer_name	Pancor Jackhammer
@@ -3200,7 +3200,7 @@ st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Zenit DTK-4 flash hider, M30x
 st_my_place	My rank
 st_neostead_description	South African pump-action shotgun, 12 gauge. Designed in the 1990s by Tony Neophytou in the bullpup layout; it has two tube magazines above the barrel, and the slide is pushed forward to work the action. Single shots only.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	South African pump-action shotgun, 12 gauge. Designed in the 1990s by Tony Neophytou in the bullpup layout; it has two tube magazines above the barrel, and the slide is pushed forward to work the action. Single shots only. Premium version in a special camouflage finish.
+st_neostead_premium_description	South African pump-action shotgun, 12 gauge. Designed in the 1990s by Tony Neophytou in the bullpup layout; it has two tube magazines above the barrel, and the slide is pushed forward to work the action. Single shots only.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	X new items in the shop:
 st_new_level_reached	You reached a new level!
@@ -3447,7 +3447,7 @@ st_reload_speed_name	Reload
 st_relocate	Relocate
 st_rem700_description	An American rifle, ammo: 7.62х51. Got recognition as a sports, hunting and sniper rifle.
 st_rem700_name	Remington 700
-st_rem700_premium_description	An American rifle, ammo: 7.62x51. Got recognition as a sports, hunting and sniper rifle. Premium version in a special camouflage finish.
+st_rem700_premium_description	An American rifle, ammo: 7.62x51. Got recognition as a sports, hunting and sniper rifle.
 st_rem700_premium_name	Remington 700 "Executioner"
 st_rem870_description	An American pump-action rifle, ammo: 12x70. Was widely used as a police firearm or that of a hunter. The hunting version has an underbarrel tube magazine. 
 st_rem870_name	Remington 870
@@ -3794,9 +3794,9 @@ st_show_squad_list	Show squad window
 st_skills_already_rerolled	Skills already reset
 st_sks_description	Semi-automatic Simonov carbine, chambered for 7.62x39 ammunition. Was adopted by Soviet army in 1949, but later superseded by automatic rifles. Equipped with a non-removable magazine.
 st_sks_name	SKS
-st_sks_premium_2_description	Semi-automatic Simonov carbine, chambered for 7.62x39 ammunition. Was adopted by Soviet army in 1949, but later superseded by automatic rifles. Equipped with a non-removable magazine. Premium version in a special camouflage finish.
+st_sks_premium_2_description	Semi-automatic Simonov carbine, chambered for 7.62x39 ammunition. Was adopted by Soviet army in 1949, but later superseded by automatic rifles. Equipped with a non-removable magazine.
 st_sks_premium_2_name	SKS "Arrow Head"
-st_sks_premium_description	Semi-automatic Simonov carbine, chambered for 7.62x39 ammunition. Was adopted by Soviet army in 1949, but later superseded by automatic rifles. Equipped with a non-removable magazine. Premium version in a special camouflage finish.
+st_sks_premium_description	Semi-automatic Simonov carbine, chambered for 7.62x39 ammunition. Was adopted by Soviet army in 1949, but later superseded by automatic rifles. Equipped with a non-removable magazine.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Next
 st_slide1_text	Hello, Survivor. You were lucky to survive the end of the world. After weeks of wandering, you finally managed to get to places that have not yet been absorbed by the Forest.
@@ -3975,7 +3975,7 @@ st_srp_equipment029_edge_legs_0_name	Animal skin pants
 st_srp_equipment029_edge_legs_1_desc	Pants made of thick mutant hides provide good protection against both anomalies and small calibre bullets.
 st_srp_equipment029_edge_legs_1_name	Hunter's pants
 st_srp_equipment029_edge_legs_4_desc	Description not available yet.
-st_srp_equipment029_edge_legs_4_name	"Leshy" pants
+st_srp_equipment029_edge_legs_4_name	"Leshy MKII" pants
 st_srp_equipment029_edge_legs_5_special_desc	Description not available yet.
 st_srp_equipment029_edge_legs_5_special_name	Keeper Of The Sun Pants
 st_srp_equipment029_edge_legs_7_desc	Description not available yet.
@@ -3988,7 +3988,7 @@ st_srp_equipment029_edge_torso_0_name	Animal skin vest
 st_srp_equipment029_edge_torso_1_desc	Hunter's jacket made of hide and enriched with protective amulets against the wrath of nature. Wolf's skin scares the predators away and fills the enemy with terror. Handy pouch provides room for items.
 st_srp_equipment029_edge_torso_1_name	Hunter's jacket  
 st_srp_equipment029_edge_torso_4_desc	Description not available yet.
-st_srp_equipment029_edge_torso_4_name	"Leshy" vest
+st_srp_equipment029_edge_torso_4_name	"Leshy MKII" vest
 st_srp_equipment029_edge_torso_5_special_desc	Description not available yet.
 st_srp_equipment029_edge_torso_5_special_name	Keeper Of The Sun Vest
 st_srp_equipment029_edge_torso_7_desc	Description not available yet.
@@ -4920,7 +4920,7 @@ st_use_two_double_handed_weapons_name	Terminator
 st_using_progress_message	Progress:
 st_uzi_description	Submachine gun, ammo: 9х19. Designed in 1954 for the needs of the Israeli army. It has become one of the most popular weapons in the world. Supports single and burst shooting.
 st_uzi_name	Uzi
-st_uzi_premium_2_description	Submachine gun, ammo: 9x19. Designed in 1954 for the needs of the Israeli army. It has become one of the most popular weapons in the world. Supports single and burst shooting. Premium version in a special camouflage finish.
+st_uzi_premium_2_description	Submachine gun, ammo: 9x19. Designed in 1954 for the needs of the Israeli army. It has become one of the most popular weapons in the world. Supports single and burst shooting.
 st_uzi_premium_2_name	UZI "Shadow"
 st_val_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_val_name	AS "Val"
@@ -4928,11 +4928,11 @@ st_valmet_description	Finnish assault rifle, ammo: 7.62x39. Built on the Kalashn
 st_valmet_name	Valmet Rk.62
 st_vepr_12_description	Russian self-loading shotgun, 12 gauge. Made by the Molot plant in Vyatskiye Polyany on the reinforced RPK machine gun receiver; introduced in the 2000s for sport shooting, hunting and security services. Equipped with a box magazine. Single shots only.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Russian self-loading shotgun, 12 gauge. Made by the Molot plant in Vyatskiye Polyany on the reinforced RPK machine gun receiver; introduced in the 2000s for sport shooting, hunting and security services. Equipped with a box magazine. Single shots only. Premium version in a special camouflage finish.
+st_vepr_12_premium_description	Russian self-loading shotgun, 12 gauge. Made by the Molot plant in Vyatskiye Polyany on the reinforced RPK machine gun receiver; introduced in the 2000s for sport shooting, hunting and security services. Equipped with a box magazine. Single shots only.
 st_vepr_12_premium_name	Vepr-12 Molot
 st_vepr_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_vepr_name	Vepr
-st_vepr_premium_description	Russian carbine of the Vepr family, ammo: 5.45x39. Made by the Molot plant in Vyatskiye Polyany on the reinforced receiver of the RPK-74 machine gun. Supports single and automatic fire. Premium version in a special camouflage finish.
+st_vepr_premium_description	Russian carbine of the Vepr family, ammo: 5.45x39. Made by the Molot plant in Vyatskiye Polyany on the reinforced receiver of the RPK-74 machine gun. Supports single and automatic fire.
 st_vepr_premium_name	Vepr Wanderer
 st_vhs_2_description	Croatian bullpup assault rifle, ammo: 5.56x45. Made by HS Produkt, in Croatian service since the 2010s. Single and automatic fire.
 st_vhs_2_name	VHS-2
@@ -4945,7 +4945,7 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Voice chat
 st_vsk94_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Russian sniper rifle, ammo: 9x39. Developed by the KBP bureau in Tula in the 1990s on the basis of the 9A-91, with a sound suppressor and a sniper stock; meant for quiet shooting at short and medium range. Supports single and automatic fire. Premium version in a special camouflage finish.
+st_vsk94_premium_description	Russian sniper rifle, ammo: 9x39. Developed by the KBP bureau in Tula in the 1990s on the basis of the 9A-91, with a sound suppressor and a sniper stock; meant for quiet shooting at short and medium range. Supports single and automatic fire.
 st_vsk94_premium_name	VSK-94 Guardian
 st_vss_bundle_descr	<white>Contains the following items:\n- Improved VSS "Vintorez".\n- 1000 rounds of 9x39 SP-5 ammo.</white>\n
 st_vss_bundle_name	VSS "Vintorez" bundle

@@ -27,7 +27,6 @@ Gas filter	Filtro de gás
 Fatal headshot	Tiro na cabeça fatal
 flies off	sai voando
 About it	Sobre o item
-premium	premium
 level	nível
 Weight	Peso
 Details	Detalhes
@@ -288,7 +287,6 @@ Worn	Equipado
 Modifications	Modificações
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Primeiro a lista, depois a prévia do que será retirado; nada muda até Aplicar. Um item equipado é tirado de todos os kits, como ao vender. Um jogo aberto mostra a mudança na hora.
 List / preview	Lista / prévia
-(premium)	(premium)
 {0} of {1}	{0} de {1}
 Choose an item…	Escolha um item…
 By item	Por item
@@ -995,7 +993,8 @@ Decals	Decalques
 Every camouflage: how to get it.	Cada camuflagem: como obtê-la.
 Every decal: how to get it.	Cada decalque: como obtê-lo.
 Given to account {0}	Dado à conta {0}
-Premium	Premium
+Sold by every trader	Vendidas por todo comerciante
+Pictures	Imagens
 Flags	Bandeiras
 Coats of arms and emblems	Brasões e emblemas
 {count} items, each given to the account of the same id	{count} itens, cada um dado à conta de mesmo ID
@@ -1003,7 +1002,6 @@ Sold by the factions	Vendidas pelas facções
 Badges	Insígnias
 Drops	Drops
 Original drops	Drops originais
-Original premium	Premium originais
 Weapon paints	Pinturas de armas
 Given	Concedidos
 Each faction sells its own for silver.	Cada facção vende as suas por prata.

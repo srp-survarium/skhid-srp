@@ -154,7 +154,7 @@ st_aiming_booster_name	Ekstrakt srčenice
 st_aiming_speed_correction_perc_name	Brzina ciljanja
 st_ak12_description	Opis još nije dostupan.
 st_ak12_name	AK-12
-st_ak12_premium_description	Ruska jurišna puška nove generacije Kalašnjikova. Razvio ju je Ižmaš početkom 2010-ih, sa šinama za ciljnike i dodatke te preuređenim kundakom i kontrolama. Omogućuje pojedinačnu, rafalnu i automatsku paljbu. Premium inačica s posebnim maskirnim uzorkom.
+st_ak12_premium_description	Ruska jurišna puška nove generacije Kalašnjikova. Razvio ju je Ižmaš početkom 2010-ih, sa šinama za ciljnike i dodatke te preuređenim kundakom i kontrolama. Omogućuje pojedinačnu, rafalnu i automatsku paljbu.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Moderna inačica puške Kalašnjikov, streljivo: 5,45x39. Uvedena je u naoružanje i stekla dobar ugled u oružanim snagama. Omogućuje pojedinačnu i rafalnu paljbu.
 st_ak74m_name	AK-74M
@@ -164,15 +164,15 @@ st_ak74n_description	Opis još nije dostupan.
 st_ak74n_name	AK-74N
 st_ak74u_description	Skraćena inačica puške AK74, streljivo: 5.45x39. Zbog svojih dimenzija koristili su je marinci, Ministarstvo unutarnjih poslova i sigurnosne službe. Omogućuje pojedinačnu i rafalnu paljbu. 
 st_ak74u_name	AKS-74U
-st_ak74u_premium_description	Skraćena inačica puške AK74, streljivo: 5.45x39. Zbog svojih dimenzija koristili su je marinci, Ministarstvo unutarnjih poslova i sigurnosne službe. Omogućuje pojedinačnu i rafalnu paljbu. Premium inačica s posebnim maskirnim uzorkom.
+st_ak74u_premium_description	Skraćena inačica puške AK74, streljivo: 5.45x39. Zbog svojih dimenzija koristili su je marinci, Ministarstvo unutarnjih poslova i sigurnosne službe. Omogućuje pojedinačnu i rafalnu paljbu.
 st_ak74u_premium_name	AKS-74U Corsair
 st_ak_zenit_rk2_foregrip_desc	Trzaj -3%. Vrijeme ciljanja +1%.
 st_ak_zenit_rk2_foregrip_name	Taktički rukohvat Zenit RK-2
 st_akmn_description	Jurišna puška Kalašnjikov prilagođena streljivu 7.62x39 mm. Snaga i pouzdanost čine je korisnim oružjem i danas. Omogućuje pojedinačnu i automatsku paljbu.
 st_akmn_name	AKM
-st_akmn_premium_2_description	Jurišna puška Kalašnjikov prilagođena streljivu 7.62x39 mm. Snaga i pouzdanost čine je korisnim oružjem i danas. Omogućuje pojedinačnu i automatsku paljbu. Premium inačica s posebnim maskirnim uzorkom.
+st_akmn_premium_2_description	Jurišna puška Kalašnjikov prilagođena streljivu 7.62x39 mm. Snaga i pouzdanost čine je korisnim oružjem i danas. Omogućuje pojedinačnu i automatsku paljbu.
 st_akmn_premium_2_name	AKM "Avenger"
-st_akmn_premium_description	Jurišna puška Kalašnjikov prilagođena streljivu 7.62x39 mm. Snaga i pouzdanost čine je korisnim oružjem i danas. Omogućuje pojedinačnu i automatsku paljbu. Premium inačica s posebnim maskirnim uzorkom.
+st_akmn_premium_description	Jurišna puška Kalašnjikov prilagođena streljivu 7.62x39 mm. Snaga i pouzdanost čine je korisnim oružjem i danas. Omogućuje pojedinačnu i automatsku paljbu.
 st_akmn_premium_name	AKM '65
 st_all_factions	Svi trgovci
 st_all_quests	Prikaži sve zadatke
@@ -1220,7 +1220,7 @@ st_character_decals_5_42_name	Grb Bosne i Hercegovine
 st_character_decals_5_43_name	Grb Kosova
 st_character_decals_5_4_name	Grb Bjelorusije
 st_character_decals_5_5_name	Grb Kazahstana
-st_character_decals_5_6_name	Grb Litve
+st_character_decals_5_6_name	Grb Latvije
 st_character_decals_5_7_name	Grb Litve
 st_character_decals_5_8_name	Grb Estonije
 st_character_decals_5_9_name	Grb Moldavije
@@ -2745,7 +2745,7 @@ st_hk_mp7_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30. Hec
 st_hk_mp7_name	H&K MP7
 st_hk_mp7_silencer_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30, u inačici MP7A1 s prigušivačem. Heckler & Koch razvio ga je zajedno s vlastitim probojnim streljivom. Koriste ga Bundeswehr i specijalne policijske jedinice. Pojedinačna i automatska paljba.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30, u inačici MP7A1 s prigušivačem. Heckler & Koch razvio ga je zajedno s vlastitim probojnim streljivom. Koriste ga Bundeswehr i specijalne policijske jedinice. Pojedinačna i automatska paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_hk_mp7_silencer_special_description	Njemačko oružje za osobnu obranu, streljivo: 4.6x30, u inačici MP7A1 s prigušivačem. Heckler & Koch razvio ga je zajedno s vlastitim probojnim streljivom. Koriste ga Bundeswehr i specijalne policijske jedinice. Pojedinačna i automatska paljba.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
 st_hold_artifact_action	Zadrži artefakt
 st_hour_short	h
@@ -2853,7 +2853,7 @@ st_izh27_bundle_descr	<white>Sadrži sljedeće predmete:\n- Poboljšani MP-27M �
 st_izh27_bundle_name	Paket MP-27M „Lancaster”
 st_izh27_description	Opis još nije dostupan.
 st_izh27_name	MP-27M Lancaster
-st_izh27_premium_2_description	Ruska dvocijevna sačmarica kalibra 12 s okomito položenim cijevima. Iževska mehanička tvornica proizvodi je pod imenom Baikal; jedna je od najraširenijih lovačkih i sportskih dvocijevki. Svaka cijev prima jedan metak. Puca iz jedne cijevi ili obje istodobno. Premium inačica s posebnim maskirnim uzorkom.
+st_izh27_premium_2_description	Ruska dvocijevna sačmarica kalibra 12 s okomito položenim cijevima. Iževska mehanička tvornica proizvodi je pod imenom Baikal; jedna je od najraširenijih lovačkih i sportskih dvocijevki. Svaka cijev prima jedan metak. Puca iz jedne cijevi ili obje istodobno.
 st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	Američka automatska sačmarica, streljivo: 12/70. Bullpup s rotirajućim bubnjem; samo automatska paljba.
 st_jackhammer_name	Pancor Jackhammer
@@ -3200,7 +3200,7 @@ st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Skrivač plamena Zenit DTK-4,
 st_my_place	Moj čin
 st_neostead_description	Južnoafrička repetirajuća sačmarica kalibra 12. Tony Neophytou konstruirao ju je 1990-ih u bullpup rasporedu. Ima dva cjevasta spremnika iznad cijevi, a repetiranje se izvodi pomicanjem prednjeg rukohvata naprijed. Samo pojedinačna paljba.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Južnoafrička repetirajuća sačmarica kalibra 12. Tony Neophytou konstruirao ju je 1990-ih u bullpup rasporedu. Ima dva cjevasta spremnika iznad cijevi, a repetiranje se izvodi pomicanjem prednjeg rukohvata naprijed. Samo pojedinačna paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_neostead_premium_description	Južnoafrička repetirajuća sačmarica kalibra 12. Tony Neophytou konstruirao ju je 1990-ih u bullpup rasporedu. Ima dva cjevasta spremnika iznad cijevi, a repetiranje se izvodi pomicanjem prednjeg rukohvata naprijed. Samo pojedinačna paljba.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	X novih predmeta u trgovini:
 st_new_level_reached	Dosegnuli ste novu razinu!
@@ -3447,7 +3447,7 @@ st_reload_speed_name	Napuni oružje
 st_relocate	Premjesti
 st_rem700_description	Američka puška, streljivo: 7.62x51. Stekla je ugled kao sportska, lovačka i snajperska puška.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Američka puška, streljivo: 7.62x51. Stekla je ugled kao sportska, lovačka i snajperska puška. Premium inačica s posebnim maskirnim uzorkom.
+st_rem700_premium_description	Američka puška, streljivo: 7.62x51. Stekla je ugled kao sportska, lovačka i snajperska puška.
 st_rem700_premium_name	Remington 700 "Executioner"
 st_rem870_description	Američka repetirajuća sačmarica, streljivo: 12x70. Široko se koristila kao policijsko i lovačko oružje. Lovačka inačica ima cjevasti spremnik ispod cijevi. 
 st_rem870_name	Remington 870
@@ -3794,9 +3794,9 @@ st_show_squad_list	Prikaži prozor odreda
 st_skills_already_rerolled	Vještine su već poništene
 st_sks_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik.
 st_sks_name	SKS
-st_sks_premium_2_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik. Premium inačica s posebnim maskirnim uzorkom.
+st_sks_premium_2_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik.
 st_sks_premium_2_name	SKS "Arrow Head"
-st_sks_premium_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik. Premium inačica s posebnim maskirnim uzorkom.
+st_sks_premium_description	Poluautomatski karabin Simonov za streljivo 7.62x39. Sovjetska vojska uvela ga je 1949., ali kasnije su ga zamijenile automatske puške. Ima neodvojivi spremnik.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Dalje
 st_slide1_text	Pozdrav, preživjeli. Imali ste sreće preživjeti kraj svijeta. Nakon tjedana lutanja napokon ste stigli do mjesta koja Šuma još nije progutala.
@@ -3975,7 +3975,7 @@ st_srp_equipment029_edge_legs_0_name	Hlače od životinjske kože
 st_srp_equipment029_edge_legs_1_desc	Hlače od debele kože mutanata dobro štite od anomalija i metaka malog kalibra.
 st_srp_equipment029_edge_legs_1_name	Lovačke hlače
 st_srp_equipment029_edge_legs_4_desc	Opis još nije dostupan.
-st_srp_equipment029_edge_legs_4_name	Hlače „Lešij”
+st_srp_equipment029_edge_legs_4_name	Hlače „Lešij MKII”
 st_srp_equipment029_edge_legs_5_special_desc	Opis još nije dostupan.
 st_srp_equipment029_edge_legs_5_special_name	Hlače Čuvara Sunca
 st_srp_equipment029_edge_legs_7_desc	Opis još nije dostupan.
@@ -3988,7 +3988,7 @@ st_srp_equipment029_edge_torso_0_name	Prsluk od životinjske kože
 st_srp_equipment029_edge_torso_1_desc	Lovačka jakna od kože, ukrašena amajlijama koje štite od gnjeva prirode. Vučja koža tjera grabežljivce i ulijeva strah neprijatelju. Praktična torbica pruža prostor za predmete.
 st_srp_equipment029_edge_torso_1_name	Lovačka jakna  
 st_srp_equipment029_edge_torso_4_desc	Opis još nije dostupan.
-st_srp_equipment029_edge_torso_4_name	Prsluk „Lešij”
+st_srp_equipment029_edge_torso_4_name	Prsluk „Lešij MKII”
 st_srp_equipment029_edge_torso_5_special_desc	Opis još nije dostupan.
 st_srp_equipment029_edge_torso_5_special_name	Prsluk Čuvara Sunca
 st_srp_equipment029_edge_torso_7_desc	Opis još nije dostupan.
@@ -4920,7 +4920,7 @@ st_use_two_double_handed_weapons_name	Terminator
 st_using_progress_message	Napredak:
 st_uzi_description	Kratka strojnica, streljivo: 9x19. Konstruirana 1954. za potrebe izraelske vojske. Postala je jedno od najpopularnijih oružja na svijetu. Omogućuje pojedinačnu i rafalnu paljbu.
 st_uzi_name	Uzi
-st_uzi_premium_2_description	Kratka strojnica, streljivo: 9x19. Konstruirana 1954. za potrebe izraelske vojske. Postala je jedno od najpopularnijih oružja na svijetu. Omogućuje pojedinačnu i rafalnu paljbu. Premium inačica s posebnim maskirnim uzorkom.
+st_uzi_premium_2_description	Kratka strojnica, streljivo: 9x19. Konstruirana 1954. za potrebe izraelske vojske. Postala je jedno od najpopularnijih oružja na svijetu. Omogućuje pojedinačnu i rafalnu paljbu.
 st_uzi_premium_2_name	UZI "Shadow"
 st_val_description	Opis još nije dostupan.
 st_val_name	AS "Val"
@@ -4928,11 +4928,11 @@ st_valmet_description	Finska jurišna puška, streljivo: 7.62x39. Valmet i Sako 
 st_valmet_name	Valmet Rk.62
 st_vepr_12_description	Ruska poluautomatska sačmarica kalibra 12. Tvornica Molot u Vjatskim Poljanama izrađuje je na ojačanom sanduku strojnice RPK. Uvedena 2000-ih za sportsko streljaštvo, lov i zaštitarske službe. Kutijasti spremnik. Samo pojedinačna paljba.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Ruska poluautomatska sačmarica kalibra 12. Tvornica Molot u Vjatskim Poljanama izrađuje je na ojačanom sanduku strojnice RPK. Uvedena 2000-ih za sportsko streljaštvo, lov i zaštitarske službe. Kutijasti spremnik. Samo pojedinačna paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_vepr_12_premium_description	Ruska poluautomatska sačmarica kalibra 12. Tvornica Molot u Vjatskim Poljanama izrađuje je na ojačanom sanduku strojnice RPK. Uvedena 2000-ih za sportsko streljaštvo, lov i zaštitarske službe. Kutijasti spremnik. Samo pojedinačna paljba.
 st_vepr_12_premium_name	Vepr-12 Molot
 st_vepr_description	Opis još nije dostupan.
 st_vepr_name	Vepr
-st_vepr_premium_description	Ruski karabin obitelji Vepr, streljivo: 5.45x39. Tvornica Molot u Vjatskim Poljanama izrađuje ga na ojačanom sanduku strojnice RPK-74. Pojedinačna i automatska paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_vepr_premium_description	Ruski karabin obitelji Vepr, streljivo: 5.45x39. Tvornica Molot u Vjatskim Poljanama izrađuje ga na ojačanom sanduku strojnice RPK-74. Pojedinačna i automatska paljba.
 st_vepr_premium_name	Vepr Wanderer
 st_vhs_2_description	Hrvatska jurišna puška bullpup rasporeda, streljivo: 5.56x45. Proizvodi je HS Produkt, a u hrvatskoj je službi od 2010-ih. Pojedinačna i automatska paljba.
 st_vhs_2_name	VHS-2
@@ -4945,7 +4945,7 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Glasovni razgovor
 st_vsk94_description	Opis još nije dostupan.
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Ruska snajperska puška, streljivo: 9x39. Ured KBP u Tuli razvio ju je 1990-ih na temelju 9A-91, s prigušivačem i snajperskim kundakom za tiho pucanje na kratkim i srednjim udaljenostima. Pojedinačna i automatska paljba. Premium inačica s posebnim maskirnim uzorkom.
+st_vsk94_premium_description	Ruska snajperska puška, streljivo: 9x39. Ured KBP u Tuli razvio ju je 1990-ih na temelju 9A-91, s prigušivačem i snajperskim kundakom za tiho pucanje na kratkim i srednjim udaljenostima. Pojedinačna i automatska paljba.
 st_vsk94_premium_name	VSK-94 Guardian
 st_vss_bundle_descr	<white>Sadrži sljedeće predmete:\n- Poboljšani VSS „Vintorez”.\n- 1000 metaka 9x39 SP-5.</white>\n
 st_vss_bundle_name	Paket VSS „Vintorez”

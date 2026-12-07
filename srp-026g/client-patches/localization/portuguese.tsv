@@ -154,7 +154,7 @@ st_aiming_booster_name	Extrato de Leonurus
 st_aiming_speed_correction_perc_name	Tempo de mira
 st_ak12_description	Descrição ainda não disponível.
 st_ak12_name	AK-12
-st_ak12_premium_description	Rifle de assalto russo da nova geração Kalashnikov. Desenvolvido pela Izhmash no início dos anos 2010, com trilhos para miras e acessórios, coronha e controles reformulados. Possui modo de disparo único, rajada e automático. Versão premium com camuflagem especial.
+st_ak12_premium_description	Rifle de assalto russo da nova geração Kalashnikov. Desenvolvido pela Izhmash no início dos anos 2010, com trilhos para miras e acessórios, coronha e controles reformulados. Possui modo de disparo único, rajada e automático.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Uma versão moderna da submetralhadora Kalashnikov. Ganhou uma boa reputação entre as forças armadas. Possui modo de disparo único e rajada. Munição: 5,45x39
 st_ak74m_name	AK-74M
@@ -164,15 +164,15 @@ st_ak74n_description	Descrição ainda não disponível.
 st_ak74n_name	AK-74N
 st_ak74u_description	Uma versão menor da AK74. Graças ao seu tamanho ela foi utilizada por fuzileiros navais, MIA e organizações de segurança. Possui modo de disparo único e rajada. Munição 5.45x39.
 st_ak74u_name	AKS-74U
-st_ak74u_premium_description	Versão encurtada da AK74, munição: 5.45x39. Graças ao tamanho, foi muito usada por paraquedistas, pela polícia e por empresas de segurança. Possui modo de disparo único e automático. Versão premium com camuflagem especial.
+st_ak74u_premium_description	Versão encurtada da AK74, munição: 5.45x39. Graças ao tamanho, foi muito usada por paraquedistas, pela polícia e por empresas de segurança. Possui modo de disparo único e automático.
 st_ak74u_premium_name	AKS-74U "Corsário"
 st_ak_zenit_rk2_foregrip_desc	Recuo -3%. Tempo de mira +1%.
 st_ak_zenit_rk2_foregrip_name	Empunhadura tática "Zenit" RK-2
 st_akmn_description	Rifle de assalto Kalashnikov modificado para munição 7.62x39mm. Sua potência e confiabilidade fazem dele uma arma útil até hoje. Possui modo de disparo único e automático.
 st_akmn_name	AKM
-st_akmn_premium_2_description	Rifle de assalto Kalashnikov modificado para munição 7.62x39mm. Sua potência e confiabilidade fazem dele uma arma útil até hoje. Possui modo de disparo único e automático. Versão premium com camuflagem especial.
+st_akmn_premium_2_description	Rifle de assalto Kalashnikov modificado para munição 7.62x39mm. Sua potência e confiabilidade fazem dele uma arma útil até hoje. Possui modo de disparo único e automático.
 st_akmn_premium_2_name	AKM "Vingador"
-st_akmn_premium_description	Rifle de assalto Kalashnikov modificado para munição 7.62x39mm. Sua potência e confiabilidade fazem dele uma arma útil até hoje. Possui modo de disparo único e automático. Versão premium com camuflagem especial.
+st_akmn_premium_description	Rifle de assalto Kalashnikov modificado para munição 7.62x39mm. Sua potência e confiabilidade fazem dele uma arma útil até hoje. Possui modo de disparo único e automático.
 st_akmn_premium_name	AKM '65
 st_all_factions	Todos comerciantes
 st_all_quests	Mostrar todas a missões
@@ -2745,7 +2745,7 @@ st_hk_mp7_description	Arma de defesa pessoal alemã, munição: 4.6x30. Desenvol
 st_hk_mp7_name	H&K MP7
 st_hk_mp7_silencer_description	Arma de defesa pessoal alemã, munição: 4.6x30, aqui na versão MP7A1 com supressor. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho perfurante e usada pela Bundeswehr e por unidades especiais da polícia. Possui modo de disparo único e automático.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Arma de defesa pessoal alemã, munição: 4.6x30, aqui na versão MP7A1 com supressor. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho perfurante e usada pela Bundeswehr e por unidades especiais da polícia. Possui modo de disparo único e automático. Versão premium com camuflagem especial.
+st_hk_mp7_silencer_special_description	Arma de defesa pessoal alemã, munição: 4.6x30, aqui na versão MP7A1 com supressor. Desenvolvida pela Heckler & Koch junto com seu próprio cartucho perfurante e usada pela Bundeswehr e por unidades especiais da polícia. Possui modo de disparo único e automático.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Lenda"
 st_hold_artifact_action	Segurar artefato
 st_hour_short	h.
@@ -2853,7 +2853,7 @@ st_izh27_bundle_descr	<white>Contém os seguintes itens:\n- MP-27M "Lancaster" m
 st_izh27_bundle_name	Pacote MP-27m "Lancaster"
 st_izh27_description	Descrição ainda não disponível.
 st_izh27_name	MP-27M Lancaster
-st_izh27_premium_2_description	Escopeta russa de canos sobrepostos, calibre 12. Fabricada pela Fábrica Mecânica de Izhevsk sob a marca Baikal, é uma das espingardas de dois canos de caça e tiro esportivo mais difundidas. Dois canos, um tiro cada. Dispara um cano por vez ou os dois de uma vez. Versão premium com camuflagem especial.
+st_izh27_premium_2_description	Escopeta russa de canos sobrepostos, calibre 12. Fabricada pela Fábrica Mecânica de Izhevsk sob a marca Baikal, é uma das espingardas de dois canos de caça e tiro esportivo mais difundidas. Dois canos, um tiro cada. Dispara um cano por vez ou os dois de uma vez.
 st_izh27_premium_2_name	MP-27M "Raio"
 st_jackhammer_description	Escopeta automática americana, munição: 12/70. Bullpup com tambor rotativo; dispara apenas no automático.
 st_jackhammer_name	Pancor Jackhammer
@@ -3200,7 +3200,7 @@ st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Quebra-chamas Zenit DTK-4, M3
 st_my_place	Meu Rank
 st_neostead_description	Escopeta pump sul-africana, calibre 12. Projetada nos anos 1990 por Tony Neophytou no formato bullpup; tem dois tubos de munição acima do cano, e a telha é empurrada para a frente para acionar o mecanismo. Apenas disparo único.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Escopeta pump sul-africana, calibre 12. Projetada nos anos 1990 por Tony Neophytou no formato bullpup; tem dois tubos de munição acima do cano, e a telha é empurrada para a frente para acionar o mecanismo. Apenas disparo único. Versão premium com camuflagem especial.
+st_neostead_premium_description	Escopeta pump sul-africana, calibre 12. Projetada nos anos 1990 por Tony Neophytou no formato bullpup; tem dois tubos de munição acima do cano, e a telha é empurrada para a frente para acionar o mecanismo. Apenas disparo único.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	X novos itens na loja:
 st_new_level_reached	Você atingiu um novo nível!
@@ -3447,7 +3447,7 @@ st_reload_speed_name	Recarga
 st_relocate	Realocar
 st_rem700_description	Rifle americano, munição: 7.62x51. Ganhou fama como rifle esportivo, de caça e de precisão.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Rifle americano, munição: 7.62x51. Ganhou fama como rifle esportivo, de caça e de precisão. Versão premium com camuflagem especial.
+st_rem700_premium_description	Rifle americano, munição: 7.62x51. Ganhou fama como rifle esportivo, de caça e de precisão.
 st_rem700_premium_name	Remingtom 700 "Executor"
 st_rem870_description	Escopeta ação de bomba Americana. Foi muito utilizada por policiais e caçadores. As modificações para caça incluem um tubo de munição. Munição: 12x70
 st_rem870_name	Remington 870
@@ -3794,9 +3794,9 @@ st_show_squad_list	Mostrar janela do esquadrão
 st_skills_already_rerolled	Habilidades já redefinadas
 st_sks_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo.
 st_sks_name	SKS
-st_sks_premium_2_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo. Versão premium com camuflagem especial.
+st_sks_premium_2_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo.
 st_sks_premium_2_name	SKS "Arrow Head"
-st_sks_premium_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo. Versão premium com camuflagem especial.
+st_sks_premium_description	Carabina semiautomática Simonov, calibre 7.62x39. Adotada pelo exército soviético em 1949, mas depois substituída por fuzis automáticos. Equipada com carregador fixo.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Próximo
 st_slide1_text	Olá, Sobrevivente. Você teve sorte de sobreviver ao fim do mundo. Após semanas vagando, você finalmente conseguiu chegar a lugares que ainda não foram absorvidos pela Floresta.
@@ -3975,7 +3975,7 @@ st_srp_equipment029_edge_legs_0_name	Calças de Pele de Animal
 st_srp_equipment029_edge_legs_1_desc	Calças de couro grosso de mutantes oferecem boa proteção contra anomalias e balas de pequeno calibre.
 st_srp_equipment029_edge_legs_1_name	Calças de Caçador
 st_srp_equipment029_edge_legs_4_desc	Descrição ainda não disponível.
-st_srp_equipment029_edge_legs_4_name	Calças "Leshy"
+st_srp_equipment029_edge_legs_4_name	Calças "Leshy MKII"
 st_srp_equipment029_edge_legs_5_special_desc	Descrição ainda não disponível.
 st_srp_equipment029_edge_legs_5_special_name	Calças do Guardião do Sol
 st_srp_equipment029_edge_legs_7_desc	Descrição ainda não disponível.
@@ -3988,7 +3988,7 @@ st_srp_equipment029_edge_torso_0_name	Colete de Pele de Animal
 st_srp_equipment029_edge_torso_1_desc	Jaqueta de caçador feita de couro e reforçada com amuletos protetores contra a fúria da natureza. A pele de lobo afasta predadores e enche o inimigo de terror. Uma bolsa prática oferece espaço para itens.
 st_srp_equipment029_edge_torso_1_name	Jaqueta de Caçador  
 st_srp_equipment029_edge_torso_4_desc	Descrição ainda não disponível.
-st_srp_equipment029_edge_torso_4_name	Colete "Leshy"
+st_srp_equipment029_edge_torso_4_name	Colete "Leshy MKII"
 st_srp_equipment029_edge_torso_5_special_desc	Descrição ainda não disponível.
 st_srp_equipment029_edge_torso_5_special_name	Colete do Guardião do Sol
 st_srp_equipment029_edge_torso_7_desc	Descrição ainda não disponível.
@@ -4920,7 +4920,7 @@ st_use_two_double_handed_weapons_name	Exterminador
 st_using_progress_message	Progresso:
 st_uzi_description	Submetralhadora, munição: 9x19. Projetada em 1954 para as necessidades do exército israelense. Tornou-se uma das armas mais populares do mundo. Possui modo de disparo único e rajada.
 st_uzi_name	Uzi
-st_uzi_premium_2_description	Submetralhadora, munição: 9x19. Projetada em 1954 para as necessidades do exército israelense. Tornou-se uma das armas mais populares do mundo. Possui modo de disparo único e rajada. Versão Premium com camuflagem especial.
+st_uzi_premium_2_description	Submetralhadora, munição: 9x19. Projetada em 1954 para as necessidades do exército israelense. Tornou-se uma das armas mais populares do mundo. Possui modo de disparo único e rajada.
 st_uzi_premium_2_name	UZI "Sombra"
 st_val_description	Descrição ainda não disponível.
 st_val_name	AS "Val"
@@ -4928,11 +4928,11 @@ st_valmet_description	Rifle de assalto finlandês, munição: 7.62x39. Baseado n
 st_valmet_name	Valmet Rk.62
 st_vepr_12_description	Escopeta semiautomática russa, calibre 12. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK; lançada nos anos 2000 para tiro esportivo, caça e serviços de segurança. Apenas disparo único.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Escopeta semiautomática russa, calibre 12. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK; lançada nos anos 2000 para tiro esportivo, caça e serviços de segurança. Apenas disparo único. Versão Premium com camuflagem especial.
+st_vepr_12_premium_description	Escopeta semiautomática russa, calibre 12. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK; lançada nos anos 2000 para tiro esportivo, caça e serviços de segurança. Apenas disparo único.
 st_vepr_12_premium_name	Vepr-12 "Molot"
 st_vepr_description	Descrição ainda não disponível.
 st_vepr_name	Vepr
-st_vepr_premium_description	Carabina russa da família Vepr, munição: 5.45x39. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK-74. Possui modo de disparo único e automático. Versão Premium com camuflagem especial.
+st_vepr_premium_description	Carabina russa da família Vepr, munição: 5.45x39. Fabricada pela usina Molot em Vyatskiye Polyany sobre a caixa reforçada da metralhadora RPK-74. Possui modo de disparo único e automático.
 st_vepr_premium_name	Vepr "Andarilho"
 st_vhs_2_description	Rifle de assalto bullpup croata, munição: 5.56x45. Fabricado pela HS Produkt, em serviço na Croácia desde os anos 2010. Disparo único e automático.
 st_vhs_2_name	VHS-2
@@ -4945,7 +4945,7 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Chat de voz
 st_vsk94_description	Descrição ainda não disponível.
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Rifle de precisão russo, munição: 9x39. Desenvolvido pelo escritório KBP de Tula nos anos 1990 com base no 9A-91, com silenciador e coronha de precisão; feito para tiros silenciosos a curta e média distância. Possui modo de disparo único e automático. Versão Premium com camuflagem especial.
+st_vsk94_premium_description	Rifle de precisão russo, munição: 9x39. Desenvolvido pelo escritório KBP de Tula nos anos 1990 com base no 9A-91, com silenciador e coronha de precisão; feito para tiros silenciosos a curta e média distância. Possui modo de disparo único e automático.
 st_vsk94_premium_name	VSK-94 "Guardião"
 st_vss_bundle_descr	<white>Contém os seguintes itens:\n- VSS "Vintorez" melhorado.\n- 1000 balas de munição 9x39 SP-5.</white>\n
 st_vss_bundle_name	Pacote VSS "Vintorez"

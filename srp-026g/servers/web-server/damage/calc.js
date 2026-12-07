@@ -677,12 +677,11 @@ function weaponGroups() {
   return CLASSES.map(([label, types]) => [label, Object.entries(DATA.weapons).filter(([, w]) => types.includes(w.type))
     .sort((a, b) => (a[1].item_level || 0) - (b[1].item_level || 0) || nm(a[1]).localeCompare(nm(b[1])))]);
 }
-const premium = w => w.premium ? " " + T("(premium)") : "";
 function fillWeapons() {
   const s = $("weapon"); s.innerHTML = "";
   for (const [label, items] of weaponGroups()) {
     const g = el("optgroup", { label });
-    items.forEach(([k, w]) => g.append(el("option", { value: k, text: nm(w) + premium(w) })));
+    items.forEach(([k, w]) => g.append(el("option", { value: k, text: nm(w) })));
     s.append(g);
   }
   s.value = state.weapon;
@@ -781,11 +780,11 @@ function makePicker(name, select, groups, searchable) {
 let weaponPicker = null, ammoPicker = null, ammoPickerFor = null;
 function buildWeaponPicker() {
   weaponPicker = makePicker("wpick", $("weapon"), weaponGroups().map(([label, items]) =>
-    [label, items.map(([k, w]) => [k, nm(w) + premium(w), Tf("lvl {n}", { n: w.item_level || 0 }), w.name])]), true);
+    [label, items.map(([k, w]) => [k, nm(w), Tf("lvl {n}", { n: w.item_level || 0 }), w.name])]), true);
 }
 function paintWeaponPicker() {
   const w = DATA.weapons[state.weapon];
-  if (weaponPicker && w) weaponPicker.paint(state.weapon, nm(w) + premium(w));
+  if (weaponPicker && w) weaponPicker.paint(state.weapon, nm(w));
 }
 function fillAmmo() {
   const s = $("ammo");
@@ -845,7 +844,7 @@ const NONE = T("— none —");
 const slotPickers = {};
 function paintSlotPicker(slot) {
   const key = state.armour[slot] || "";
-  slotPickers[slot].paint(key, key ? nm(DATA.armour[key]) + premium(DATA.armour[key]) : NONE);
+  slotPickers[slot].paint(key, key ? nm(DATA.armour[key]) : NONE);
 }
 function fillArmour() {
   const box = $("armour"); box.innerHTML = "";
@@ -853,7 +852,7 @@ function fillArmour() {
     const items = slotItems(slot);
     const sel = el("select", { id: "slot-" + slot, "aria-label": label, hidden: "" });
     sel.append(el("option", { value: "", text: NONE }));
-    for (const [k, a] of items) sel.append(el("option", { value: k, text: nm(a) + premium(a) }));
+    for (const [k, a] of items) sel.append(el("option", { value: k, text: nm(a) }));
     sel.value = state.armour[slot] || "";
     const pick = el("div", { class: "wpick", id: "spick-" + slot });
     sel.addEventListener("change", () => { state.armour[slot] = sel.value; update(); });
@@ -864,7 +863,7 @@ function fillArmour() {
     aim.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); aimAtSlot(slot); } });
     box.append(el("div", { class: "slot", id: "slot-card-" + slot }, aim, sel, pick));
     slotPickers[slot] = makePicker("spick-" + slot, sel, [[null, [["", NONE, ""],
-      ...items.map(([k, a]) => [k, nm(a) + premium(a), Tf("lvl {n}", { n: a.item_level || 0 }), a.name])]]], true);
+      ...items.map(([k, a]) => [k, nm(a), Tf("lvl {n}", { n: a.item_level || 0 }), a.name])]]], true);
     $("spick-" + slot + "-btn").setAttribute("aria-label", label);
   }
 }

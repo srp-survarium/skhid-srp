@@ -27,7 +27,6 @@ Gas filter	Plinski filtar
 Fatal headshot	Smrtonosni pogodak u glavu
 flies off	odleti
 About it	O predmetu
-premium	premium
 level	razina
 Weight	Težina
 Details	Pojedinosti
@@ -288,7 +287,6 @@ Worn	Nošeno
 Modifications	Modifikacije
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Najprije popis, zatim pregled onoga što se oduzima; ništa se ne mijenja do „Primijeni”. Nošeni predmet skida se sa svih kompleta, kao pri prodaji. Otvorena igra odmah prikazuje promjenu.
 List / preview	Popis / pregled
-(premium)	(premium)
 {0} of {1}	{0} od {1}
 Choose an item…	Odaberite predmet…
 By item	Po predmetu
@@ -995,7 +993,8 @@ Decals	Oznake
 Every camouflage: how to get it.	Svaka kamuflaža: kako se dobiva.
 Every decal: how to get it.	Svaka oznaka: kako se dobiva.
 Given to account {0}	Dodjeljuje se računu {0}
-Premium	Premium
+Sold by every trader	Prodaje svaki trgovac
+Pictures	Slike
 Flags	Zastave
 Coats of arms and emblems	Grbovi i amblemi
 {count} items, each given to the account of the same id	Komada: {count}; svaki se dodjeljuje računu s istim ID-om
@@ -1003,7 +1002,6 @@ Sold by the factions	Prodaju frakcije
 Badges	Značke
 Drops	Dropovi
 Original drops	Originalni dropovi
-Original premium	Originalni premium
 Weapon paints	Boje oružja
 Given	Dodjeljuju se
 Each faction sells its own for silver.	Svaka frakcija prodaje svoje za srebro.

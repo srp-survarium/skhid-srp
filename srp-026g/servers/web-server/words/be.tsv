@@ -27,7 +27,6 @@ Gas filter	Газавы фільтр
 Fatal headshot	Смяротнае трапленне ў галаву
 flies off	зляцае
 About it	Пра прадмет
-premium	прэміум
 level	узровень
 Weight	Вага
 Details	Падрабязней
@@ -288,7 +287,6 @@ Worn	Надзета
 Modifications	Мадыфікацыі
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Спачатку спіс, потым прагляд таго, што будзе забрана; да «Прымяніць» нічога не мяняецца. Надзеты прадмет здымаецца з усіх камплектаў, як пры продажы. Адкрытая гульня адразу пакажа змену.
 List / preview	Спіс / прагляд
-(premium)	(прэміум)
 {0} of {1}	{0} з {1}
 Choose an item…	Выберыце прадмет…
 By item	Па прадмеце
@@ -995,7 +993,8 @@ Decals	Нашыўкі
 Every camouflage: how to get it.	Усе камуфляжы: як іх атрымаць.
 Every decal: how to get it.	Усе нашыўкі: як іх атрымаць.
 Given to account {0}	Выдаецца акаўнту {0}
-Premium	Прэміум
+Sold by every trader	Прадаюць усе гандляры
+Pictures	Карцінкі
 Flags	Сцягі
 Coats of arms and emblems	Гербы і эмблемы
 {count} items, each given to the account of the same id	Прадметаў: {count}; кожны выдаецца акаўнту з тым жа ID
@@ -1003,7 +1002,6 @@ Sold by the factions	Прадаюць фракцыі
 Badges	Значкі
 Drops	Выпадаюць
 Original drops	Выпадаюць: арыгінальныя
-Original premium	Прэміум: арыгінальныя
 Weapon paints	Афарбоўкі зброі
 Given	Выдаюцца
 Each faction sells its own for silver.	Кожная фракцыя прадае свае за срэбра.

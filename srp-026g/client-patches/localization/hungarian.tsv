@@ -154,7 +154,7 @@ st_aiming_booster_name	Gyöngyajak-kivonat
 st_aiming_speed_correction_perc_name	Célzási sebesség
 st_ak12_description	A leírás még nem érhető el.
 st_ak12_name	AK-12
-st_ak12_premium_description	Új generációs orosz Kalasnyikov gépkarabély. Az Izsmas fejlesztése a 2010-es évek elejéről, szereléksínekkel, áttervezett tussal és kezelőszervekkel. Egyes lövés, rövid és folyamatos sorozat. Prémium változat különleges álcafestéssel.
+st_ak12_premium_description	Új generációs orosz Kalasnyikov gépkarabély. Az Izsmas fejlesztése a 2010-es évek elejéről, szereléksínekkel, áttervezett tussal és kezelőszervekkel. Egyes lövés, rövid és folyamatos sorozat.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	A Kalasnyikov korszerű változata, 5,45x39 lőszerrel. Rendszeresítése után jó hírnévre tett szert a hadseregben. Egyes és sorozatlövésre képes.
 st_ak74m_name	AK-74M
@@ -164,15 +164,15 @@ st_ak74n_description	A leírás még nem érhető el.
 st_ak74n_name	AK-74N
 st_ak74u_description	Az AK74 rövidített változata, 5.45x39 lőszerrel. Kis mérete miatt széles körben használták az ejtőernyősök, a belügyminisztérium és biztonsági szolgálatok. Egyes és sorozatlövésre képes. 
 st_ak74u_name	AKS-74U
-st_ak74u_premium_description	Az AK74 rövidített változata, 5.45x39 lőszerrel. Kis mérete miatt széles körben használták az ejtőernyősök, a belügyminisztérium és biztonsági szolgálatok. Egyes és sorozatlövésre képes. Prémium változat különleges álcafestéssel.
+st_ak74u_premium_description	Az AK74 rövidített változata, 5.45x39 lőszerrel. Kis mérete miatt széles körben használták az ejtőernyősök, a belügyminisztérium és biztonsági szolgálatok. Egyes és sorozatlövésre képes.
 st_ak74u_premium_name	AKS-74U Corsair
 st_ak_zenit_rk2_foregrip_desc	Visszarúgás -3%. Célzási idő +1%.
 st_ak_zenit_rk2_foregrip_name	Zenit RK-2 taktikai markolat
 st_akmn_description	7.62x39 mm-es lőszerhez módosított Kalasnyikov gépkarabély. Ereje és megbízhatósága ma is hasznos fegyverré teszi. Egyes és sorozatlövésre képes.
 st_akmn_name	AKM
-st_akmn_premium_2_description	7.62x39 mm-es lőszerhez módosított Kalasnyikov gépkarabély. Ereje és megbízhatósága ma is hasznos fegyverré teszi. Egyes és sorozatlövésre képes. Prémium változat különleges álcafestéssel.
+st_akmn_premium_2_description	7.62x39 mm-es lőszerhez módosított Kalasnyikov gépkarabély. Ereje és megbízhatósága ma is hasznos fegyverré teszi. Egyes és sorozatlövésre képes.
 st_akmn_premium_2_name	AKM "Avenger"
-st_akmn_premium_description	7.62x39 mm-es lőszerhez módosított Kalasnyikov gépkarabély. Ereje és megbízhatósága ma is hasznos fegyverré teszi. Egyes és sorozatlövésre képes. Prémium változat különleges álcafestéssel.
+st_akmn_premium_description	7.62x39 mm-es lőszerhez módosított Kalasnyikov gépkarabély. Ereje és megbízhatósága ma is hasznos fegyverré teszi. Egyes és sorozatlövésre képes.
 st_akmn_premium_name	AKM '65
 st_all_factions	Összes kereskedő
 st_all_quests	Összes feladat mutatása
@@ -2745,7 +2745,7 @@ st_hk_mp7_description	Német önvédelmi fegyver, 4.6x30 lőszerrel. A Heckler &
 st_hk_mp7_name	H&K MP7
 st_hk_mp7_silencer_description	Német önvédelmi fegyver, 4.6x30 lőszerrel, hangtompítós MP7A1 változatban. A Heckler & Koch saját páncéltörő lőszerével együtt fejlesztette. A Bundeswehr és rendőrségi különleges egységek használják. Egyes és sorozatlövés.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Német önvédelmi fegyver, 4.6x30 lőszerrel, hangtompítós MP7A1 változatban. A Heckler & Koch saját páncéltörő lőszerével együtt fejlesztette. A Bundeswehr és rendőrségi különleges egységek használják. Egyes és sorozatlövés. Prémium változat különleges álcafestéssel.
+st_hk_mp7_silencer_special_description	Német önvédelmi fegyver, 4.6x30 lőszerrel, hangtompítós MP7A1 változatban. A Heckler & Koch saját páncéltörő lőszerével együtt fejlesztette. A Bundeswehr és rendőrségi különleges egységek használják. Egyes és sorozatlövés.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
 st_hold_artifact_action	Artefaktum tartása
 st_hour_short	óra
@@ -2853,7 +2853,7 @@ st_izh27_bundle_descr	<white>Tartalma:\n- Továbbfejlesztett MP-27M Lancaster.\n
 st_izh27_bundle_name	MP-27M Lancaster csomag
 st_izh27_description	A leírás még nem érhető el.
 st_izh27_name	MP-27M Lancaster
-st_izh27_premium_2_description	Orosz bock sörétes puska, 12-es kaliberrel. Az izsevszki gépgyár Baikal néven gyártja, az egyik legelterjedtebb vadász- és sportduplapuska. Két cső, csövenként egy lövés. Külön vagy egyszerre is elsüthetők. Prémium változat különleges álcafestéssel.
+st_izh27_premium_2_description	Orosz bock sörétes puska, 12-es kaliberrel. Az izsevszki gépgyár Baikal néven gyártja, az egyik legelterjedtebb vadász- és sportduplapuska. Két cső, csövenként egy lövés. Külön vagy egyszerre is elsüthetők.
 st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	Amerikai automata sörétes puska, lőszer: 12/70. Bullpup dobtárral, csak sorozatot lő.
 st_jackhammer_name	Pancor Jackhammer
@@ -3200,7 +3200,7 @@ st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Zenit DTK-4 lángrejtő, M30x
 st_my_place	Saját helyezés
 st_neostead_description	Dél-afrikai pumpás sörétes puska, 12-es kaliberrel. Tony Neophytou tervezte az 1990-es években, bullpup elrendezéssel. Két csőtár a cső felett, az előagy előretolásával tölthető újra. Csak egyes lövés.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Dél-afrikai pumpás sörétes puska, 12-es kaliberrel. Tony Neophytou tervezte az 1990-es években, bullpup elrendezéssel. Két csőtár a cső felett, az előagy előretolásával tölthető újra. Csak egyes lövés. Prémium változat különleges álcafestéssel.
+st_neostead_premium_description	Dél-afrikai pumpás sörétes puska, 12-es kaliberrel. Tony Neophytou tervezte az 1990-es években, bullpup elrendezéssel. Két csőtár a cső felett, az előagy előretolásával tölthető újra. Csak egyes lövés.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	új tárgy a boltban:
 st_new_level_reached	Új szintet értél el!
@@ -3447,7 +3447,7 @@ st_reload_speed_name	Újratöltés
 st_relocate	Áthelyezés
 st_rem700_description	Amerikai puska, 7.62x51 lőszerrel. Sport-, vadász- és mesterlövészfegyverként is elismert.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Amerikai puska, 7.62x51 lőszerrel. Sport-, vadász- és mesterlövészfegyverként is elismert. Prémium változat különleges álcafestéssel.
+st_rem700_premium_description	Amerikai puska, 7.62x51 lőszerrel. Sport-, vadász- és mesterlövészfegyverként is elismert.
 st_rem700_premium_name	Remington 700 "Executioner"
 st_rem870_description	Amerikai pumpás sörétes puska, 12x70 lőszerrel. Rendőrségi és vadászfegyverként is elterjedt. A vadászváltozatnak cső alatti csőtára van. 
 st_rem870_name	Remington 870
@@ -3794,9 +3794,9 @@ st_show_squad_list	Osztagablak mutatása
 st_skills_already_rerolled	A képességek már vissza vannak állítva
 st_sks_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített tárral.
 st_sks_name	SKS
-st_sks_premium_2_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített tár. Prémium változat különleges álcafestéssel.
+st_sks_premium_2_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített tár.
 st_sks_premium_2_name	SKS "Arrow Head"
-st_sks_premium_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített tár. Prémium változat különleges álcafestéssel.
+st_sks_premium_description	Öntöltő Szimonov-karabély, 7.62x39 lőszerrel. A szovjet hadsereg 1949-ben rendszeresítette, később automata puskák váltották fel. Rögzített tár.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Következő
 st_slide1_text	Üdv, túlélő! Szerencséd volt, hogy túlélted a világ végét. Hetekig tartó bolyongás után végre olyan helyre értél, amelyet még nem nyelt el az Erdő.
@@ -3975,7 +3975,7 @@ st_srp_equipment029_edge_legs_0_name	Állatbőr nadrág
 st_srp_equipment029_edge_legs_1_desc	Vastag mutánsbőrből készült nadrág, amely jól véd az anomáliáktól és a kis kaliberű lövedékektől.
 st_srp_equipment029_edge_legs_1_name	Vadásznadrág
 st_srp_equipment029_edge_legs_4_desc	A leírás még nem érhető el.
-st_srp_equipment029_edge_legs_4_name	Ljesij nadrág
+st_srp_equipment029_edge_legs_4_name	Ljesij MKII nadrág
 st_srp_equipment029_edge_legs_5_special_desc	A leírás még nem érhető el.
 st_srp_equipment029_edge_legs_5_special_name	A Nap Őrzője nadrág
 st_srp_equipment029_edge_legs_7_desc	A leírás még nem érhető el.
@@ -3988,7 +3988,7 @@ st_srp_equipment029_edge_torso_0_name	Állatbőr mellény
 st_srp_equipment029_edge_torso_1_desc	Bőr vadászkabát védőamulettekkel a természet haragja ellen. A farkasbőr elriasztja a ragadozókat és félelmet kelt az ellenségben. Praktikus táskájában különleges felszerelést is vihetsz.
 st_srp_equipment029_edge_torso_1_name	Vadászkabát  
 st_srp_equipment029_edge_torso_4_desc	A leírás még nem érhető el.
-st_srp_equipment029_edge_torso_4_name	Ljesij mellény
+st_srp_equipment029_edge_torso_4_name	Ljesij MKII mellény
 st_srp_equipment029_edge_torso_5_special_desc	A leírás még nem érhető el.
 st_srp_equipment029_edge_torso_5_special_name	A Nap Őrzője mellény
 st_srp_equipment029_edge_torso_7_desc	A leírás még nem érhető el.
@@ -4920,7 +4920,7 @@ st_use_two_double_handed_weapons_name	Terminátor
 st_using_progress_message	Haladás:
 st_uzi_description	Géppisztoly, 9x19 lőszerrel. 1954-ben tervezték az izraeli hadseregnek. A világ egyik legnépszerűbb fegyvere lett. Egyes és sorozatlövésre képes.
 st_uzi_name	Uzi
-st_uzi_premium_2_description	Géppisztoly, 9x19 lőszerrel. 1954-ben tervezték az izraeli hadseregnek. A világ egyik legnépszerűbb fegyvere lett. Egyes és sorozatlövésre képes. Prémium változat különleges álcafestéssel.
+st_uzi_premium_2_description	Géppisztoly, 9x19 lőszerrel. 1954-ben tervezték az izraeli hadseregnek. A világ egyik legnépszerűbb fegyvere lett. Egyes és sorozatlövésre képes.
 st_uzi_premium_2_name	UZI "Shadow"
 st_val_description	A leírás még nem érhető el.
 st_val_name	AS "Val"
@@ -4928,11 +4928,11 @@ st_valmet_description	Finn gépkarabély, 7.62x39 lőszerrel. A Valmet és Sako 
 st_valmet_name	Valmet Rk.62
 st_vepr_12_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. A vjatszkije poljani Molot gyár az RPK megerősített tokjára építi. A 2000-es években vezették be sportlövészetre, vadászatra és biztonsági szolgálatoknak. Szekrénytár, csak egyes lövés.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. A vjatszkije poljani Molot gyár az RPK megerősített tokjára építi. A 2000-es években vezették be sportlövészetre, vadászatra és biztonsági szolgálatoknak. Csak egyes lövés. Prémium változat különleges álcafestéssel.
+st_vepr_12_premium_description	Orosz öntöltő sörétes puska, 12-es kaliberrel. A vjatszkije poljani Molot gyár az RPK megerősített tokjára építi. A 2000-es években vezették be sportlövészetre, vadászatra és biztonsági szolgálatoknak. Csak egyes lövés.
 st_vepr_12_premium_name	Vepr-12 Molot
 st_vepr_description	A leírás még nem érhető el.
 st_vepr_name	Vepr
-st_vepr_premium_description	Orosz Vepr-karabély, 5.45x39 lőszerrel. A vjatszkije poljani Molot gyár az RPK-74 megerősített tokjára építi. Egyes és sorozatlövés. Prémium változat különleges álcafestéssel.
+st_vepr_premium_description	Orosz Vepr-karabély, 5.45x39 lőszerrel. A vjatszkije poljani Molot gyár az RPK-74 megerősített tokjára építi. Egyes és sorozatlövés.
 st_vepr_premium_name	Vepr Wanderer
 st_vhs_2_description	Horvát bullpup gépkarabély, 5.56x45 lőszerrel. A HS Produkt gyártja, a horvát hadsereg a 2010-es évek óta használja. Egyes és sorozatlövés.
 st_vhs_2_name	VHS-2
@@ -4945,7 +4945,7 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Hangchat
 st_vsk94_description	A leírás még nem érhető el.
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Orosz mesterlövészpuska, 9x39 lőszerrel. A tulai KBP az 1990-es években fejlesztette a 9A-91-ből, hangtompítóval és mesterlövésztussal, halk közeli és középtávú lövésekhez. Egyes és sorozatlövés. Prémium változat különleges álcafestéssel.
+st_vsk94_premium_description	Orosz mesterlövészpuska, 9x39 lőszerrel. A tulai KBP az 1990-es években fejlesztette a 9A-91-ből, hangtompítóval és mesterlövésztussal, halk közeli és középtávú lövésekhez. Egyes és sorozatlövés.
 st_vsk94_premium_name	VSK-94 Guardian
 st_vss_bundle_descr	<white>Tartalma:\n- Továbbfejlesztett VSS "Vintorez".\n- 1000 darab 9x39 SP-5 lőszer.</white>\n
 st_vss_bundle_name	VSS "Vintorez" csomag
