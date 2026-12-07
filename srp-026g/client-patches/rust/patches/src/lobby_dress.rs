@@ -545,10 +545,25 @@ impl Stage {
         if made_drawn == shown {
             return None;
         }
-        let is_kit = self.kits.iter().flatten().any(|kit| drawn(kit) == made_drawn);
-        let room = if is_kit { self.kit_room() } else { self.player_room(&made_drawn.hands) };
+        let free = self.players.iter().position(Option::is_none);
+        if self.bench != Bench::Closed {
+            // the window's players made ahead are kept: one of the lobby's takes a free place
+            return free.map(|place| Action::KeepPlayer { place, made: *made });
+        }
+        let kit = |kept: &Drawn| self.kits.iter().flatten().any(|kit| drawn(kit) == *kept);
+        let room = if kit(&made_drawn) { self.kit_room() } else { self.player_room(&made_drawn.hands) };
+        // the hands now asked for: shown at the next frame, in the place of the farthest weapon
+        // that draws no kit, else any
         let asked = self.target.is_some_and(|target| drawn(&target).hands == made_drawn.hands);
-        let place = room.or_else(|| asked.then_some(0))?;
+        let farthest = || {
+            let places = self.players.iter().enumerate().filter_map(|(place, kept)| kept.map(|kept| (place, kept)));
+            places
+                .filter(|(_, kept)| !kit(kept))
+                .max_by_key(|(_, kept)| self.rank(&kept.hands).unwrap_or(usize::MAX))
+                .map(|(place, _)| place)
+                .or(Some(0))
+        };
+        let place = room.or_else(|| if asked { farthest() } else { None })?;
         Some(Action::KeepPlayer { place, made: *made })
     }
 
@@ -1390,10 +1405,13 @@ pub fn on_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Every frame of the game (the timing's): for 30 s from a match's connect, the streamed
+/// Every frame of the game: a player of ours whose query ended after the lobby let its players go
+/// goes; with the timing, for 30 s from a match's connect, the streamed
 /// textures' slots as they change, with the time since the looks were let go.
 pub fn on_game_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    // a player of ours made after the lobby let its players go (a match, then hidden) goes here
+    engine::sweep_orphans(thread);
     timing(thread, |t| {
         let Some(left) = t.leaving else { return };
         let ago = tenths(thread, counter(thread).wrapping_sub(left));
@@ -2252,7 +2270,10 @@ mod tests {
             Event::View { view: view(&gun), target: Some(gun) },
             Event::PlayerAheadMade,
         ]);
-        assert_eq!(actions, [Action::KeepPlayer { place: 0, made: gun }]);
+        assert_eq!(actions, [Action::KeepPlayer { place: 19, made: gun }], "the place of the weapon farthest from the pointer");
+        // with the attachments window open: a free place only, the window's players made ahead kept
+        let lent = Stage { bench: Bench::Open(Open::NEW), ..stage };
+        assert_eq!(lent.keep_made(&gun), None);
     }
 
     #[test]

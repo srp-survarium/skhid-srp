@@ -1025,8 +1025,7 @@ pub fn forget_players(thread: &Thread) {
     let players = AHEAD.get(thread);
     AHEAD.set(thread, [None; PLAYERS]);
     for own in players.into_iter().flatten() {
-        // SAFETY: a player made ahead, never spawned, its one reference ours.
-        unsafe { let_player_go(own) };
+        let_go_or_orphan(thread, own);
     }
 }
 
@@ -1081,6 +1080,10 @@ unsafe fn query_player(menu: raw::LobbyMenu, character: raw::LobbyCharacter, pro
     // character's words read as setup_profile reads them.
     unsafe {
         let dictionary = menu.game().and_then(|game| game.dictionary())?;
+        // as setup_profile marks the copy it asks with (0x284BF5, 0x284BFC): not the local
+        // player's (player creation reads it, 0x2D6A14)
+        *profile.local() = 0;
+        *profile.lobby_flag() = 1;
         let v = variant.handle();
         *v.vtable() = raw::image::PLAYER_VARIANT_VTABLE;
         v.set_profile(Some(profile));
@@ -1095,9 +1098,10 @@ unsafe fn query_player(menu: raw::LobbyMenu, character: raw::LobbyCharacter, pro
         q.set_path(raw::image::PLAYER_REQUEST as usize as *mut u8);
         *q.class() = PLAYER_CLASS;
         let member = ahead_player_entry as unsafe extern "thiscall" fn(u32, u32) as *const core::ffi::c_void;
-        let callback = raw::engine_bind_member_callback(Some(callback.handle()), member, 0, serial, 0);
+        // no callback, no end: then no query
+        let callback = raw::engine_bind_member_callback(Some(callback.handle()), member, 0, serial, 0)?;
         let mut user = v.address() as usize as *mut core::ffi::c_void;
-        let callback = callback.map_or(core::ptr::null_mut(), |c| c.address() as usize as *mut core::ffi::c_void);
+        let callback = callback.address() as usize as *mut core::ffi::c_void;
         let query = raw::engine_query_resources(q.address() as usize as *const core::ffi::c_void, 1, callback, allocator,
             (&mut user as *mut *mut core::ffi::c_void).cast(), core::ptr::null_mut(), 1);
         (query != u32::MAX).then_some(query)
@@ -1204,9 +1208,24 @@ fn orphan_player(thread: &Thread, own: Own) {
     AHEAD_ORPHANS.set(thread, orphans);
 }
 
+/// A never-spawned player of ours goes now when our reference is its last (the query's result
+/// that made it gone), else at the next [`sweep_orphans`]: its profile is never freed while the
+/// player lives.
+fn let_go_or_orphan(thread: &Thread, own: Own) {
+    // SAFETY: our reference keeps the player alive; its count read only.
+    let last = unsafe { AtomicU32::from_ptr(own.player.references()).load(Ordering::Acquire) } == 1;
+    if last {
+        // SAFETY: our reference is the last and the player was never spawned: it goes now, and
+        // its profile after it.
+        unsafe { let_player_go(own) };
+    } else {
+        orphan_player(thread, own);
+    }
+}
+
 /// The orphaned players of ours go, each when our reference is its last (the query's result
 /// gone), then its profile.
-fn sweep_orphans(thread: &Thread) {
+pub fn sweep_orphans(thread: &Thread) {
     let mut orphans = AHEAD_ORPHANS.get(thread);
     for room in orphans.iter_mut() {
         let Some(own) = *room else { continue };
@@ -1246,9 +1265,7 @@ pub fn keep_ahead_player(thread: &Thread, place: Option<usize>) {
     };
     AHEAD.set(thread, kept);
     if let Some(old) = old {
-        // SAFETY: a player of ours, never spawned; the query's result that made it is gone (its
-        // callback ran before this frame), so our reference is its last.
-        unsafe { let_player_go(old) };
+        let_go_or_orphan(thread, old);
     }
 }
 
