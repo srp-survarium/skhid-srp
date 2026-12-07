@@ -28,10 +28,10 @@ class RenameTests(unittest.TestCase):
             with self.assertRaises(argparse.ArgumentTypeError):
                 moderate.rename_id(text)
 
-    def test_cli_dry_run_uses_no_ssh_and_exposes_no_password(self):
+    def test_cli_dry_run_uses_no_ssh_and_exposes_no_token(self):
         out = io.StringIO()
         with patch.dict(os.environ, {"SKHID_SITE": "https://example.invalid", "SKHID_JUMP": "root@jump.invalid",
-                                     "SKHID_ADMIN_NAME": "secret-name", "SKHID_ADMIN_PASSWORD": "secret-password"}), \
+                                     "SRP_ADMIN_TOKEN": "secret-token", "SRP_ADMIN_PATH": "secret-path"}), \
                 patch.object(moderate.sys, "argv", ["moderate", "rename", "#777", "Mamoru_777",
                                                    "--reason", "duplicate name", "--dry-run"]), \
                 patch.object(moderate.subprocess, "run") as run, \
@@ -40,8 +40,8 @@ class RenameTests(unittest.TestCase):
         run.assert_not_called()
         self.assertIn("rename_id=777", out.getvalue())
         self.assertIn("rename_name=Mamoru_777", out.getvalue())
-        self.assertNotIn("secret-password", out.getvalue())
-        self.assertNotIn("secret-name", out.getvalue())
+        self.assertNotIn("secret-token", out.getvalue())
+        self.assertNotIn("secret-path", out.getvalue())
 
     def test_rename_posts_exact_id_and_unicode_using_existing_transport(self):
         args = self.args(nickname="Мамору_777")

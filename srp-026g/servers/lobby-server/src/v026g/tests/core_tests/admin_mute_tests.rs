@@ -109,7 +109,7 @@ fn a_muted_player_reaches_nobody_in_the_lobby_and_is_told_on_each_channel() {
     // The room keeps none of them: Bob's tab, asked again, has no "hello"
     // past the ones before the mute.
     world.ask(bob, request::ranking(ROOM_CHAT, 1));
-    let kept = lines(world.take(bob));
+    let kept = kept_lines(&world.take(bob), KeptView::Room);
     assert_eq!(
         kept.iter()
             .filter(|(_, _, body)| body == "muted for spam")

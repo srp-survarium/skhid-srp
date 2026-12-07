@@ -10,6 +10,8 @@
 //! which is brought to this srp's schema and read there. Each account then
 //! goes through the start's other steps on the item (`replace_retired_rolls`
 //! and the repairs), and what those would take off a made item is printed.
+//! Per copy: its items and accounts, and its look (a retired copy's own
+//! camouflage) given and put on.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -42,8 +44,11 @@ fn main() -> ExitCode {
     let dictionary = Dictionary::shared();
     let name = |dict_id: u16| dictionary.item(dict_id).map_or("?", |item| item.name.as_str());
     let (mut players, mut items, mut both, mut kept_kits, mut again, mut refused) = (0, 0, 0, 0, 0, 0);
-    let mut by_item: BTreeMap<(u16, u16), (usize, usize)> = BTreeMap::new();
-    let mut taken_off: BTreeMap<&'static str, usize> = BTreeMap::new();
+    let (mut replaced_rolls, mut lost_upgrades) = (0, 0);
+    // By (copy, plain): items, accounts, items with modifications or upgrades.
+    let mut by_item: BTreeMap<(u16, u16), (usize, usize, usize)> = BTreeMap::new();
+    // By look: accounts given it, given anew, items it went on, accounts it went on none of.
+    let mut by_look: BTreeMap<u16, (usize, usize, usize, usize)> = BTreeMap::new();
     for (account_id, mut account) in accounts {
         let plain_owned: Vec<u16> = account.inventory.iter().map(|item| item.dict_id).collect();
         let worn: Vec<u32> = account
@@ -51,22 +56,36 @@ fn main() -> ExitCode {
             .iter()
             .flat_map(|kit| kit.slots.iter().flatten().map(|slot| slot.item_id))
             .collect();
-        let made = items_rules::retired_items_to_plain(&mut account);
-        if made.is_empty() {
+        let retirement = items_rules::retired_items_to_plain(&mut account);
+        if retirement.is_empty() {
             continue;
+        }
+        let made = &retirement.made;
+        for look in &retirement.looks {
+            let entry = by_look.entry(look.dict_id).or_default();
+            entry.0 += 1;
+            entry.1 += usize::from(!look.owned);
+            entry.2 += look.worn_by.len();
+            entry.3 += usize::from(look.worn_by.is_empty());
+        }
+        let mut copies: Vec<(u16, u16)> = made.iter().map(|change| (change.old, change.new)).collect();
+        copies.sort_unstable();
+        copies.dedup();
+        for copy in copies {
+            by_item.entry(copy).or_default().1 += 1;
         }
         players += 1;
         items += made.len();
         if !items_rules::retired_items_to_plain(&mut account).is_empty() {
             again += 1;
         }
-        for change in &made {
+        for change in made {
             let modded = account
                 .item(change.item_id)
                 .is_some_and(|item| !item.modifications.is_empty() || !item.upgrades.is_empty());
             let entry = by_item.entry((change.old, change.new)).or_default();
             entry.0 += 1;
-            entry.1 += usize::from(modded);
+            entry.2 += usize::from(modded);
             if plain_owned.contains(&change.new) {
                 both += 1;
             }
@@ -75,10 +94,18 @@ fn main() -> ExitCode {
             }
         }
         let before = account.clone();
-        if let Err((item_id, why)) = items_rules::replace_retired_rolls(&mut account) {
-            refused += 1;
-            println!("REFUSED account {account_id} item {item_id}: {why}");
-            continue;
+        match items_rules::replace_retired_rolls(&mut account) {
+            Err((item_id, why)) => {
+                refused += 1;
+                println!("REFUSED account {account_id} item {item_id}: {why}");
+                continue;
+            }
+            Ok(replaced) => {
+                for change in replaced.iter().filter(|change| made.iter().any(|made| made.item_id == change.item_id)) {
+                    println!("account {account_id}: item {}: modification {} -> {:?}", change.item_id, change.old, change.new);
+                    replaced_rolls += 1;
+                }
+            }
         }
         account.uncover_kits();
         account.merge_pockets();
@@ -86,10 +113,10 @@ fn main() -> ExitCode {
         for (host, record, why) in items_rules::upgrades_taken_off(&before, &account) {
             if made.iter().any(|change| change.item_id == host) {
                 println!("account {account_id}: item {host}: upgrade dict {} taken off: {why}", record.a);
-                *taken_off.entry(why).or_default() += 1;
+                lost_upgrades += 1;
             }
         }
-        for change in &made {
+        for change in made {
             let worn_after = account
                 .kits
                 .iter()
@@ -99,14 +126,28 @@ fn main() -> ExitCode {
             }
         }
     }
-    for ((old, new), (count, modded)) in &by_item {
-        println!("{count:4}  {} ({old}) -> {} ({new}); {modded} with modifications or upgrades", name(*old), name(*new));
+    let cost = |dict_id: u16| dictionary.item(dict_id).map_or(0, |item| i64::from(item.base_cost));
+    let look_of = |dict_id: u16| dictionary.item(dict_id).and_then(|item| item.retired_for).and_then(|retired| retired.look);
+    println!("items\taccounts\tmodded\tcopy\tplain\tsell value each (copy -> plain)\tlook\tlook given (new)\tput on items\taccounts with it on none");
+    for ((old, new), (count, accounts, modded)) in &by_item {
+        let look = look_of(*old);
+        let (given, fresh, worn, none) = look.and_then(|look| by_look.get(&look)).copied().unwrap_or_default();
+        println!(
+            "{count}\t{accounts}\t{modded}\t{} ({old})\t{} ({new})\t{} -> {}\t{}\t{given} ({fresh})\t{worn}\t{none}",
+            name(*old),
+            name(*new),
+            cost(*old) / 4,
+            cost(*new) / 4,
+            look.map_or("-".to_owned(), |look| format!("{} ({look})", name(look))),
+        );
     }
     println!(
         "{items} item(s) of {players} player(s) made plain; {both} of an account that owned the \
-         plain item too; {kept_kits} in a kit; {} upgrade(s) taken off; {again} account(s) changed \
-         by a second run; {refused} account(s) refused",
-        taken_off.values().sum::<usize>()
+         plain item too; {kept_kits} in a kit; {lost_upgrades} upgrade(s) taken off; \
+         {replaced_rolls} modification(s) replaced; {} look(s) given, {} put on; {again} account(s) \
+         changed by a second run; {refused} account(s) refused",
+        by_look.values().map(|look| look.0).sum::<usize>(),
+        by_look.values().map(|look| look.2).sum::<usize>(),
     );
     if refused > 0 || again > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }

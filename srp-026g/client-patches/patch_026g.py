@@ -529,10 +529,11 @@ Patches:
   (0x27A1B0) on the match port + 1 and stopped at on_finish_match (0x1F96F0)
   and on_deactivate (0x1F9520); every frame (game_world.after_move) the
   options, mutes, how each player is heard and the hud's list of who talks;
-  two push-to-talk keys from the game world's keys (tab_cursor.key): the
-  radio's (ptt, 47h, P: the team's, in a free-for-all everyone's) and the
+  three push-to-talk keys from the game world's keys (tab_cursor.key): the
+  radio's (ptt, 47h, P: the team's, in a free-for-all everyone's), the
   10 m voice's (ptt_nearby, O: the action table's entry 37h renamed, kind
-  8; everyone near hears it);
+  8; everyone near hears it) and the radio to all's (ptt_all, I: a row of
+  the moved action table, 5Bh, kind 8; both teams hear it);
   "Mute voice" in the Tab list's player menu (hud.callback, after patch
   86's); the options' "Test microphone" (the DLL records 10 s and plays
   them back, in a match or not): the Settings' srp_mic_test
@@ -2712,15 +2713,16 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
                   (0x57, "st_use_oxygen_tank_action"),
                   (0x58, "st_use_next_artefact_action"),
                   (0x59, "st_use_next_medkit_action"),
-                  (0x5A, "st_srp_scope_next_action"))     # patch 206's second sight switch, default Y
+                  (0x5A, "st_srp_scope_next_action"),     # patch 206's second sight switch, default Y
+                  (0x5B, "st_ptt_all_action"))            # patch 66's push-to-talk of the radio to all, default I
 
 # A key per item type uses it (patch 149, README; client_patch.md section
 # 3.105; the rules: ../docs/notes/item-hotkeys.md). The game's action table (60
 # rows of 20 bytes at 0xA74AF0: name, id, kinds, toggle, default key's name)
 # ends where the key names' table begins (0xA74FA0), so its rows are moved:
 # `actions` (item_hotkeys_026g.asm, the arena's block item_hotkeys.data) is the
-# game's 60, sixteen more (ids 4Ah..59h, ITEM_HOTKEYS_BINDER below) and patch 206's scope_next (5Ah,
-# default Y). The four functions of the key binder that read the table by its
+# game's 60, sixteen more (ids 4Ah..59h, ITEM_HOTKEYS_BINDER below), patch 206's scope_next (5Ah,
+# default Y) and patch 66's ptt_all (5Bh, kind 8, default I). The four functions of the key binder that read the table by its
 # address read `actions`: (site, its bytes, where in them the address is, the
 # row's field it names); the binder's construction compares its pointer with
 # the table's end (ITEM_HOTKEYS_TABLE_END), the other three count its bytes,
@@ -2733,7 +2735,7 @@ CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_a
 # is under a count.
 ITEM_HOTKEYS_TABLE = 0xA74AF0
 ITEM_HOTKEYS_GAME_ROWS = 60
-ITEM_HOTKEYS_ROWS = 77
+ITEM_HOTKEYS_ROWS = 78
 ITEM_HOTKEYS_TABLE_REFS = (
     (0x20755B, bytes.fromhex("b8f04aa700"), 1, 0x0),           # the binder's construction: mov eax,table
     (0x2078AB, bytes.fromhex("8b83004ba700"), 2, 0x10),        # set_default_controls: mov eax,[ebx+table+10h]
@@ -2826,7 +2828,9 @@ HIDE_UI_BACKS = (0x25CEDB, 0x25CF0D, 0x26CCAE, 0x26CDD2)
 # sites in voice.toml, in the shared patches blocks (ARENA below), with
 # skhid_voice.dll beside the exe (srp-026g/client-voice). Two push-to-talk
 # keys (the owner, 2026-11-16: "two voice buttons one for 10m one for
-# radio"). The radio's is the game's own ptt (47h, kind 8: only the chat
+# radio"), and a third (2026-12-07: "let's add all radio voice button"):
+# ptt_all, a row of the moved action table (5Bh, kind 8, default I), the radio
+# to all, both teams. The radio's is the game's own ptt (47h, kind 8: only the chat
 # handler and this patch ask kind 8, default P). The 10 m voice's is the
 # action table's entry 0xA74E10, serialize_player_state (37h, kinds 5, kO; a
 # debug action whose console command does not exist), which becomes
@@ -3514,7 +3518,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x340000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307
+ARENA_LIMIT = 0x370000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307, 0x340000 until patch 300's looks made ahead, 0x360000 until the lobby stack of revision 88 (99.7 % of it)
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

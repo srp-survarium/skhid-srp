@@ -147,13 +147,12 @@ pub(crate) fn page(lang: Lang, header: &str) -> Response {
 /// The site's header as the calculator and the maps show it: the site
 /// stylesheet's rules for it (`crate::STYLE`), under `.site`, so neither
 /// page's rules reach the other's, in the page's own tokens (both pages
-/// name them so). The calculator's own `.tag` is undone for the header's line.
+/// name them so).
 pub(crate) const HEADER_STYLE: &str = ".site{font:15px/1.55 var(--font-body);color:var(--ink);\
 margin:-20px calc(-1*max(16px,env(safe-area-inset-right,0px))) 22px calc(-1*max(16px,env(safe-area-inset-left,0px)))}\
 .site header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.4rem;padding:.75rem max(16px,env(safe-area-inset-left,0px));background:var(--bg);border-bottom:2px solid var(--ink)}\
 .site .brand{font:700 1.5rem var(--font-display);letter-spacing:.24em;color:var(--accent);text-decoration:none}\
-.site .tag{display:block;font:400 .72rem/1.55 var(--font-data);letter-spacing:0;text-transform:none;border:0;padding:0;border-radius:0;background:none;color:var(--ink-3);flex:1;min-width:12rem}\
-.site nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}\
+.site nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}@media(min-width:700px){.site nav{flex:1;justify-content:flex-end}}\
 .site nav a{font:700 .85rem var(--font-display);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-2);text-decoration:none;padding:0 .8rem;line-height:1.1}\
 .site nav a+a{border-left:2px solid var(--ink-3)}.site nav a:first-child{padding-left:0}\
 .site nav a:hover{color:var(--ink)}.site nav a[aria-current]{color:var(--accent)}\

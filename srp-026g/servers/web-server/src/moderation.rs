@@ -787,7 +787,7 @@ fn history_table(lang: Lang, history: &Result<Vec<AdminAction>, String>) -> Stri
 pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
     let money = &view.money;
     let shown = match &money.shown {
-        Some(shown) => {
+        Some(shown) if view.signed() => {
             let change = &shown.change;
             let line = |before: u32, after: u32, made: i64, asked: i64| {
                 let mut text = format!(
@@ -857,7 +857,7 @@ pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
 pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
     let items = &view.items;
     let body = match &items.card {
-        Some(card) => {
+        Some(card) if view.signed() => {
             let plan = match &items.plan {
                 Some((plan, token)) => {
                     let lines: String = plan

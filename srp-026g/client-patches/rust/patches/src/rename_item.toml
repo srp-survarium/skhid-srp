@@ -1,0 +1,13 @@
+# Patch 312: the lobby movie's srp_rename_item(item, name) becomes srp's lobby
+# request 46 0C <u32 item> <str name>, a weapon named (rename_item.rs;
+# client_patch.md 3.136, docs/notes/item-names.md). The site is
+# lobby_menu::scaleform_callback's start (sites_026g.tsv), after patches 207,
+# 276 and 294 (orders 1 to 3); every other call of the lobby movie goes on to
+# the game.
+name = "rename_item"
+patch = 312
+
+[[hook]]
+site = "lobby.callback"
+handler = "on_lobby_call"
+order = 4

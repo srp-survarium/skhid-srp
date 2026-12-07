@@ -5,8 +5,11 @@
 # The content pack weapon-modules@<version> into $SKHID_PACKS_DIR (docs/notes/attachments.md,
 # docs/notes/remodel-069.md): every gun of ../remodel-069/remodel-069d.json on 0.69d0's model in two
 # bodies (whole and bare), 0.69d0's modules as static models, the modules table
-# (gameplay/weapon_modules.srpm) and the bodies' camouflage masks. Prints the pack.json's sha256 for
-# release/content.tsv.
+# (gameplay/weapon_modules.srpm) and the bodies' camouflage masks; and the weapons' own camouflages'
+# bodies (../weapon-own-camo/paints-069d.json, laid over the sidecar, its `plain` on the sidecar's
+# guns a paint is the body of), a record each in the table
+# keyed by the camouflage item (../weapon-own-camo/camouflages.tsv; docs/notes/weapon-camo.md).
+# Prints the pack.json's sha256 for release/content.tsv.
 #   1. 0.69d0's weapon models, materials and textures (all of them: which modules a gun takes is what
 #      the build works out) as one archive with gameplay/game.options; kept in the work folder
 #      (donor.db) and made once;
@@ -65,8 +68,18 @@ if [[ ! -f $work/donor.db ]]; then
     "$porter/target/release/examples/pack-donor-tree" "$work/tree/overlay" "$work/donor.db" >/dev/null
     rm -r "$work/tree"
 fi
-"$port" port-modules --id "$id" --donor-spec "$here/../remodel-069/remodel-069d.json" \
-    --items "$here/../remodel-069/items.tsv" --ids "$here/ids.tsv" "${only[@]}" \
+mkdir -p "$work/spec"
+python3 -I -c 'import json, sys
+spec, paints = (json.load(open(f)) for f in sys.argv[1:3])
+assert not spec["guns"].keys() & paints["guns"].keys(), "a paint is a live gun already"
+spec["guns"].update(paints["guns"])
+for gun, plain in paints.get("plain", {}).items():
+    spec["guns"][gun]["plain"] = plain
+json.dump(spec, open(sys.argv[3], "w"), indent=1)' "$here/../remodel-069/remodel-069d.json" \
+    "$here/../weapon-own-camo/paints-069d.json" "$work/spec/remodel-069d.json"
+"$port" port-modules --id "$id" --donor-spec "$work/spec/remodel-069d.json" \
+    --items "$here/../remodel-069/items.tsv" --paints "$here/../weapon-own-camo/camouflages.tsv" \
+    --ids "$here/ids.tsv" "${only[@]}" \
     --released "$here/../scope-fits/released-pairs.tsv" --donor "$work/donor.db" \
     --target-db "$SKHID_STOCK_DB" "${layers[@]}" ${SKHID_RENDERS:+--renders "$SKHID_RENDERS"} --output "$work/bundle" \
     | tee "$work/port-modules.log"

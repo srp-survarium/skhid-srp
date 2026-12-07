@@ -1,0 +1,864 @@
+{
+ "format_version": 1,
+ "guns": {
+  "a545_newyear2018": {
+   "rig": {
+    "live": "models/weapons/a_545/a_545.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "a545_m24x15_ny18_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/a545_newyear2018/a545_newyear2018"
+  },
+  "a9_91_newyear2019": {
+   "rig": {
+    "live": "models/weapons/a9_91/a9_91.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/a9_91_newyear2019/a9_91_newyear2019",
+   "replaceable_suppressor": "vsk_94_suppressor",
+   "fixed": [
+    [
+     "vsk_94_suppressor",
+     "m24x15_muzzle"
+    ]
+   ]
+  },
+  "ak_12_halloween_2020": {
+   "rig": {
+    "live": "models/weapons/ak_12/ak_12.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "ak_12_m14x1l_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/ak_12_halloween_2020/ak_12_halloween_2020"
+  },
+  "ak_74m_victoryday2020": {
+   "rig": {
+    "live": "models/weapons/ak74m/ak74m.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "ak74_m24x15_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/ak_74m_victoryday2020/ak_74m_victoryday2020"
+  },
+  "ak_74n_premium_2": {
+   "rig": {
+    "live": "models/weapons/ak74n/ak_74n.skinned_model"
+   },
+   "separable": [
+    "acog_ta01_4x32_scope",
+    "zenit_dtk3_m24x15_muzzlebrake",
+    "fabdefence_ptk_foregrip"
+   ],
+   "bake": [
+    "ak74_m24x15_camo_st_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/ak_74n_premium_2/ak_74n_premium_2",
+   "plain": {
+    "item": "ak_74n",
+    "swap": {
+     "ak74n_545x39_30_round_camo_st_mag": "ak_545x39_backelite_30_round_default_mag"
+    }
+   }
+  },
+  "akmn_victoryday2019": {
+   "rig": {
+    "live": "models/weapons/akmn/akmn.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "akm_m14x1l_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/akmn_victoryday2019/akmn_victoryday2019"
+  },
+  "akmsu_sum19": {
+   "rig": {
+    "live": "models/weapons/assault/akmsu/akmsu.skinned_model"
+   },
+   "separable": [
+    "akmsu_m24x15_muzzlebrake",
+    "ncstar_4_collimator"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/akmsu_sum19/akmsu_sum19",
+   "plain": {
+    "item": "akmsu",
+    "drop": [
+     "akm_armacon_index_fireselector",
+     "armacon_charging_handle"
+    ]
+   }
+  },
+  "aps_hallowen_2020": {
+   "rig": {
+    "live": "models/weapons/aps/aps.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/aps_hallowen_2020/aps_hallowen_2020"
+  },
+  "ash_12_ny16": {
+   "rig": {
+    "live": "models/weapons/ash_12/ash_12.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "ash12_m24x15_newyear16_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/ash_12_ny16/ash_12_ny16"
+  },
+  "benelli_m4_newyear2018": {
+   "rig": {
+    "live": "models/weapons/benelli_m4/benelli_m4.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/benelli_m4_newyear2018/benelli_m4_newyear2018"
+  },
+  "benelli_m4_patrick20": {
+   "rig": {
+    "live": "models/weapons/benelli_m4/benelli_m4.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/benelli_m4_patrick20/benelli_m4_patrick20"
+  },
+  "beretta93r_premium": {
+   "rig": {
+    "live": "models/weapons/pistols/beretta_93r.skinned_model"
+   },
+   "separable": [
+    "lasermax_uni_lasersight",
+    "ncstar_4_collimator"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/beretta93r_premium/beretta93r_premium"
+  },
+  "colt_m1911_daily_bonus": {
+   "rig": {
+    "live": "models/weapons/pistols/colt_m1911/colt_m1911.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/colt_m1911_daily_bonus/colt_m1911_daily_bonus"
+  },
+  "famas_patrick21": {
+   "rig": {
+    "live": "models/weapons/assault/famas/famas.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "famas_default_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/famas_patrick21/famas_patrick21"
+  },
+  "famas_premium": {
+   "rig": {
+    "live": "models/weapons/assault/famas/famas.skinned_model"
+   },
+   "separable": [
+    "diamondhead_tbrake_i05x28_muzzlebrake",
+    "ncstar_4_collimator",
+    "troy_modular_foregrip"
+   ],
+   "bake": [
+    "famas_default_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/famas_premium/famas_premium"
+  },
+  "fn_fnc_hw2016": {
+   "rig": {
+    "live": "models/weapons/fn_fnc/fn_fnc.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "fnfnc_i05x28_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/fn_fnc_hw2016/fn_fnc_hw2016"
+  },
+  "fn_minimi_newyear2017": {
+   "rig": {
+    "live": "models/weapons/fn_minimi/fn_minimi.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "fn_m249minimi_i05x28_newyear2017_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/fn_minimi_newyear2017/fn_minimi_newyear2017"
+  },
+  "fn_p90_leagues_01_2017": {
+   "rig": {
+    "live": "models/weapons/fn_p90/fn_p90.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "fnp90_m12x1l_leagues_012017_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/fn_p90_leagues_01_2017/fn_p90_leagues_01_2017",
+   "optic": true
+  },
+  "fn_p90_patrick20": {
+   "rig": {
+    "live": "models/weapons/fn_p90/fn_p90.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "fnp90_m12x1l_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/fn_p90_patrick20/fn_p90_patrick20",
+   "optic": true
+  },
+  "fort_401_newyear2019": {
+   "rig": {
+    "live": "models/weapons/lmg/fort_401/fort_401.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "fort401_newyear2019_i05x28_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/fort_401_newyear2019/fort_401_newyear2019"
+  },
+  "fort_401_premium": {
+   "rig": {
+    "live": "models/weapons/lmg/fort_401/fort_401.skinned_model"
+   },
+   "separable": [
+    "diamondhead_tbrake_i05x28_muzzlebrake",
+    "ncstar_4_collimator",
+    "gandp_ris_foregrip"
+   ],
+   "bake": [
+    "fort401_i05x28_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/fort_401_premium/fort_401_premium"
+  },
+  "g3a3_premium": {
+   "rig": {
+    "live": "models/weapons/dmr/g3a3/g3a3.skinned_model"
+   },
+   "separable": [
+    "manticorearms_nightbrake_i06x24_firearrestor",
+    "magpul_afg1_foregrip",
+    "acog_ta01_4x32_scope"
+   ],
+   "bake": [
+    "g3a3_default_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/g3a3_premium/g3a3_premium"
+  },
+  "glock_17_hw2017": {
+   "rig": {
+    "live": "models/weapons/pistols/glock_17/glock_17.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/glock_17_hw2017/glock_17_hw2017",
+   "plain": {
+    "item": "glock_17",
+    "add": [
+     "glock17_fireselector"
+    ]
+   }
+  },
+  "glock_17_hw2017_premium": {
+   "rig": {
+    "live": "models/weapons/pistols/glock_17/glock_17.skinned_model"
+   },
+   "separable": [
+    "ncstar_4_collimator",
+    "gemtech_gm9_i05x28_suppressor"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/glock_17_hw2017_premium/glock_17_hw2017_premium"
+  },
+  "glock_17_leagues_08_2017": {
+   "rig": {
+    "live": "models/weapons/pistols/glock_17/glock_17.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/glock_17_leagues_08_2017/glock_17_leagues_08_2017",
+   "plain": {
+    "item": "glock_17",
+    "swap": {
+     "glock17_9x19_33_round_mag": "glock17_9x19_17_round_mag",
+     "glock17_lightweight_bolt": "glock17_polished_bolt"
+    }
+   }
+  },
+  "hk416_stpatricksday2018": {
+   "rig": {
+    "live": "models/weapons/hk416_a5/hk416_a5.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "hk416a5_i05x28_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/hk416_stpatricksday2018/hk416_stpatricksday2018",
+   "optic": true
+  },
+  "jackhammer_premium": {
+   "rig": {
+    "live": "models/weapons/shotguns/jackhammer/jackhammer.skinned_model"
+   },
+   "separable": [
+    "eotech_552_collimator",
+    "gandp_ris_foregrip",
+    "steiner_dbald2_lasersight"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/jackhammer_premium/jackhammer_premium"
+  },
+  "kedr_premium": {
+   "rig": {
+    "live": "models/weapons/pp9_klin/pp9_klin.skinned_model"
+   },
+   "separable": [
+    "aek919k_m12x1l_muzzlebrake",
+    "leupold_dppro_collimator"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/kedr_premium/kedr_premium"
+  },
+  "kiparis_victoryday2020": {
+   "rig": {
+    "live": "models/weapons/kiparis.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/kiparis_victoryday2020/kiparis_victoryday2020"
+  },
+  "kriss_vector_stpatricksday2018": {
+   "rig": {
+    "live": "models/weapons/kriss_vector/kriss_vector.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/kriss_vector_stpatricksday2018/kriss_vector_stpatricksday2018",
+   "replaceable_suppressor": "defiance_hps4gsk_m16x1l_suppressor",
+   "fixed": [
+    [
+     "defiance_hps4gsk_m16x1l_suppressor",
+     "m16x1l_muzzle"
+    ]
+   ],
+   "optic": true
+  },
+  "ks_23_camo": {
+   "rig": {
+    "live": "models/weapons/shotguns/ks_23/ks_23.skinned_model"
+   },
+   "separable": [
+    "ncstar_4_collimator",
+    "ks_23_long_barrel",
+    "ks_23_frame_buttstock"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/ks_23_camo/ks_23_camo"
+  },
+  "ks_23_halloween2021": {
+   "rig": {
+    "live": "models/weapons/shotguns/ks_23/ks_23.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/ks_23_halloween2021/ks_23_halloween2021"
+  },
+  "l85a2_premium": {
+   "rig": {
+    "live": "models/weapons/assault/enfield_l85a2/enfield_l85a2.skinned_model"
+   },
+   "separable": [
+    "walther_competition2_collimator",
+    "lantac_dragon_i05x28_muzzlebrake",
+    "utg_ls268_lasersight"
+   ],
+   "bake": [
+    "enfieldl85a2_i05x28_camo_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/l85a2_premium/l85a2_premium"
+  },
+  "l85a2_stpatricksday2019": {
+   "rig": {
+    "live": "models/weapons/assault/enfield_l85a2/enfield_l85a2.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "enfieldl85a2_i05x28_stpatricksday2019_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/l85a2_stpatricksday2019/l85a2_stpatricksday2019"
+  },
+  "m4a1_event_0917": {
+   "rig": {
+    "live": "models/weapons/m4a1/m4a1.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "m4a1_i05x28_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/m4a1_event_0917/m4a1_event_0917"
+  },
+  "m4a1_newyear2017": {
+   "rig": {
+    "live": "models/weapons/m4a1/m4a1.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "m4a1_i05x28_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/m4a1_newyear2017/m4a1_newyear2017"
+  },
+  "mauser_camo": {
+   "rig": {
+    "live": "models/weapons/pistols/mauser_m712/mauser.skinned_model"
+   },
+   "separable": [
+    "mauser_m712_buttstock",
+    "mauser_m712_20round_mag"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/mauser_camo/mauser_camo"
+  },
+  "mosin_nagant_victoryday2019": {
+   "rig": {
+    "live": "models/weapons/mosin_nagant/mosin_nagant.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/mosin_nagant_victoryday2019/mosin_nagant_victoryday2019"
+  },
+  "mp5a1_hw2017": {
+   "rig": {
+    "live": "models/weapons/smg/mp5a1/mp5a1.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/mp5a1_hw2017/mp5a1_hw2017"
+  },
+  "mp5a1_stpatricksday2018": {
+   "rig": {
+    "live": "models/weapons/smg/mp5a1/mp5a1.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/mp5a1_stpatricksday2018/mp5a1_stpatricksday2018"
+  },
+  "mp7_newyear2019": {
+   "rig": {
+    "live": "models/weapons/hk_mp7/hk_mp7.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "hkmp7_newyear2019_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/mp7_newyear2019/mp7_newyear2019"
+  },
+  "mp7_silencer_special": {
+   "rig": {
+    "live": "models/weapons/hk_mp7/hk_mp7.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "hkmp7_camo_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/mp7_silencer_special/mp7_silencer_special"
+  },
+  "mp_153_halloween2018": {
+   "rig": {
+    "live": "models/weapons/mp153/mp153.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/mp_153_halloween2018/mp_153_halloween2018"
+  },
+  "msbs_carbine_summer21": {
+   "rig": {
+    "live": "models/weapons/msbs/msbs_carbine.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "msbsradon_i05x28_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/msbs_carbine_summer21/msbs_carbine_summer21",
+   "optic": true
+  },
+  "pkp_pecheneg_premium": {
+   "rig": {
+    "live": "models/weapons/pkp_pecheneg/pkp_pecheneg.skinned_model"
+   },
+   "separable": [
+    "lasermax_uni_lasersight",
+    "ekp8cobra_collimator"
+   ],
+   "bake": [
+    "pkp_pecheneg_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/pkp_pecheneg_premium/pkp_pecheneg_premium"
+  },
+  "pp2000_summer17": {
+   "rig": {
+    "live": "models/weapons/pp2000/pp2000.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "pp2000_summer17_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/pp2000_summer17/pp2000_summer17"
+  },
+  "ppsh_event_09_05_2017": {
+   "rig": {
+    "live": "models/weapons/smg/ppsh/ppsh.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/ppsh_event_09_05_2017/ppsh_event_09_05_2017"
+  },
+  "rem_700_summer17": {
+   "rig": {
+    "live": "models/weapons/rem_700.skinned_model"
+   },
+   "separable": [
+    "leupold_3_7x4x8_summer17_scope"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/rem_700_summer17/rem_700_summer17",
+   "optic": true
+  },
+  "rem_870_premium": {
+   "rig": {
+    "live": "models/weapons/rem_870.skinned_model"
+   },
+   "separable": [
+    "ncstar_4_collimator",
+    "custom_01_duckbill",
+    "lasermax_uni_lasersight"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/rem_870_premium/rem_870_premium"
+  },
+  "rpd_premium": {
+   "rig": {
+    "live": "models/weapons/rpd/rpd.skinned_model"
+   },
+   "separable": [
+    "ekp8cobra_collimator",
+    "zenit_dtk3_m24x15_muzzlebrake"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/rpd_premium/rpd_premium"
+  },
+  "saiga_12_spring_league_2020": {
+   "rig": {
+    "live": "models/weapons/saiga_12s/saiga_12s.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "saiga12s_m22x075_barrelnut"
+   ],
+   "model_path": "weapons/remodel_069/saiga_12_spring_league_2020/saiga_12_spring_league_2020"
+  },
+  "scar_h_leagues_11_2016": {
+   "rig": {
+    "live": "models/weapons/scar_h/scar_h.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "scarh_i05x28_leagues112017_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/scar_h_leagues_11_2016/scar_h_leagues_11_2016"
+  },
+  "scar_h_newyear2021": {
+   "rig": {
+    "live": "models/weapons/scar_h/scar_h.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "scarh_i05x28_newyear2021_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/scar_h_newyear2021/scar_h_newyear2021"
+  },
+  "sks_victoryday2020": {
+   "rig": {
+    "live": "models/weapons/sks.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/sks_victoryday2020/sks_victoryday2020"
+  },
+  "socom16_summer17": {
+   "rig": {
+    "live": "models/weapons/socom16/socom16.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "socom16_i06x24_summer17_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/socom16_summer17/socom16_summer17"
+  },
+  "spas_12_hw2016": {
+   "rig": {
+    "live": "models/weapons/spas_12/spas_12.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/spas_12_hw2016/spas_12_hw2016"
+  },
+  "spas_12_premium": {
+   "rig": {
+    "live": "models/weapons/spas_12/spas_12.skinned_model"
+   },
+   "separable": [
+    "walther_competition2_collimator",
+    "custom_01_duckbill"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/spas_12_premium/spas_12_premium"
+  },
+  "sr2m_premium": {
+   "rig": {
+    "live": "models/weapons/sr2m/sr2m.skinned_model"
+   },
+   "separable": [
+    "pbs1_m14x1l_suppressor",
+    "ncstar_4_collimator",
+    "lasermax_uni_lasersight"
+   ],
+   "bake": [
+    "sr2m_m14x1l_barrelnut"
+   ],
+   "model_path": "weapons/remodel_069/sr2m_premium/sr2m_premium"
+  },
+  "svd_ny16": {
+   "rig": {
+    "live": "models/weapons/svd_riffle/svd.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "svd_m14x1l_ny16_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/svd_ny16/svd_ny16",
+   "optic": true
+  },
+  "svd_snow_20": {
+   "rig": {
+    "live": "models/weapons/svd_riffle/svd.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "svd_m14x1l_ny16_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/svd_snow_20/svd_snow_20",
+   "optic": true
+  },
+  "svu_a_newyear2019": {
+   "rig": {
+    "live": "models/weapons/sniper/svu_a/svu_a.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/svu_a_newyear2019/svu_a_newyear2019"
+  },
+  "svu_a_premium": {
+   "rig": {
+    "live": "models/weapons/sniper/svu_a/svu_a.skinned_model"
+   },
+   "separable": [
+    "docter_red_dot_sight_collimator",
+    "lasermax_uni_lasersight"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/svu_a_premium/svu_a_premium"
+  },
+  "toz_122_hw2017": {
+   "rig": {
+    "live": "models/weapons/toz_122.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/toz_122_hw2017/toz_122_hw2017"
+  },
+  "toz_122_premium": {
+   "rig": {
+    "live": "models/weapons/toz_122.skinned_model"
+   },
+   "separable": [
+    "leupold_mk4_x35x10_scope",
+    "pbs1_m14x1l_suppressor"
+   ],
+   "bake": [],
+   "model_path": "weapons/remodel_069/toz_122_premium/toz_122_premium",
+   "plain": {
+    "item": "toz_122",
+    "model": true,
+    "tuck": [
+     "toz_122_huntersface_decor"
+    ]
+   }
+  },
+  "toz_34_victoryday2019": {
+   "rig": {
+    "live": "models/weapons/toz34/toz_34.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/toz_34_victoryday2019/toz_34_victoryday2019"
+  },
+  "ump45_halloween2018": {
+   "rig": {
+    "live": "models/weapons/ump_45/ump_45.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/ump45_halloween2018/ump45_halloween2018"
+  },
+  "ump45_ny16": {
+   "rig": {
+    "live": "models/weapons/ump_45/ump_45.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/ump45_ny16/ump45_ny16"
+  },
+  "val_halloween2018": {
+   "rig": {
+    "live": "models/weapons/val/val.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/val_halloween2018/val_halloween2018"
+  },
+  "valmet_newyear2017": {
+   "rig": {
+    "live": "models/weapons/valmet_rk62/valmet_rk62.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "valmet_rk62_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/valmet_newyear2017/valmet_newyear2017"
+  },
+  "valmet_victoryday2020": {
+   "rig": {
+    "live": "models/weapons/valmet_rk62/valmet_rk62.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "valmet_rk62_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/valmet_victoryday2020/valmet_victoryday2020"
+  },
+  "vepr_summer_heat_2020": {
+   "rig": {
+    "live": "models/weapons/vepr.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "vepr_m24x15_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/vepr_summer_heat_2020/vepr_summer_heat_2020"
+  },
+  "vepr_12_legend_0919": {
+   "rig": {
+    "live": "models/weapons/vepr_12/vepr_12_short.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "vepr12_m12x075_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/vepr_12_legend_0919/vepr_12_legend_0919"
+  },
+  "vepr_12_newyear2021": {
+   "rig": {
+    "live": "models/weapons/vepr_12/vepr_12_short.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "vepr12_m12x075_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/vepr_12_newyear2021/vepr_12_newyear2021"
+  },
+  "vhs_2_hw2016": {
+   "rig": {
+    "live": "models/weapons/vhs_2/vhs_2.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "vhs2_i05x28_hw2016_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/vhs_2_hw2016/vhs_2_hw2016"
+  },
+  "vityaz_newyear2018": {
+   "rig": {
+    "live": "models/weapons/vityaz/vityaz.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "pp_1901_vityaz_newyear2018_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/vityaz_newyear2018/vityaz_newyear2018"
+  },
+  "vsk_94_summer_heat_2020": {
+   "rig": {
+    "live": "models/weapons/vsk_94/vsk_94.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/vsk_94_summer_heat_2020/vsk_94_summer_heat_2020",
+   "replaceable_suppressor": "vsk_94_suppressor",
+   "optic": true
+  },
+  "vss_victoryday2021": {
+   "rig": {
+    "live": "models/weapons/vss/vss.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/vss_victoryday2021/vss_victoryday2021",
+   "bone_map": {
+    "magazin3": "magazin2"
+   },
+   "optic": true
+  },
+  "vz58_event_0917": {
+   "rig": {
+    "live": "models/weapons/vz58/vz58.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "vz58_m14x1l_event_0917_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/vz58_event_0917/vz58_event_0917"
+  },
+  "vz58_summer_league_2019": {
+   "rig": {
+    "live": "models/weapons/vz58/vz58.skinned_model"
+   },
+   "separable": [],
+   "bake": [
+    "vz58_m14x1l_muzzlebrake"
+   ],
+   "model_path": "weapons/remodel_069/vz58_summer_league_2019/vz58_summer_league_2019"
+  },
+  "winchester_1894_victoryday2019": {
+   "rig": {
+    "live": "models/weapons/winchester_1894.skinned_model"
+   },
+   "separable": [],
+   "bake": [],
+   "model_path": "weapons/remodel_069/winchester_1894_victoryday2019/winchester_1894_victoryday2019"
+  }
+ },
+ "plain": {
+  "ak_74n_premium": {
+   "item": "ak_74n",
+   "swap": {
+    "ak74n_545x39_30_round_camo_mag": "ak_545x39_backelite_30_round_default_mag"
+   }
+  }
+ }
+}

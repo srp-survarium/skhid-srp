@@ -62,7 +62,7 @@ static int expect(unsigned char type, unsigned char *buf, int cap, DWORD ms)
     while ((int)(until - GetTickCount()) > 0) {
         int len = sizeof client;
         int got = recvfrom(server, (char *)buf, cap, 0, (struct sockaddr *)&client, &len);
-        if (got >= 3 && buf[0] == 0x56 && buf[1] == 2 && buf[2] == type)
+        if (got >= 3 && buf[0] == 0x56 && buf[1] == 3 && buf[2] == type)
             return got;
     }
     return -1;
@@ -159,7 +159,7 @@ int main(int argc, char **argv)
           "every export resolves");
     if (failures)
         return 1;
-    CHECK(sv_version() == 8, "sv_version is 8");
+    CHECK(sv_version() == 9, "sv_version is 9");
     sv_stop(); /* not started: nothing */
     CHECK(sv_talking() == 0 && sv_slot() == -1, "idle state");
 
@@ -224,7 +224,7 @@ int main(int argc, char **argv)
           "HELLO: session, hears, no mutes");
 
     {
-        unsigned char welcome[] = {0x56, 2, 0x81, 5};
+        unsigned char welcome[] = {0x56, 3, 0x81, 5};
         int i;
         reply(welcome, sizeof welcome);
         for (i = 0; i < 50 && sv_slot() != 5; i++)
@@ -233,7 +233,7 @@ int main(int argc, char **argv)
     }
 
     {
-        unsigned char roster[] = {0x56, 2, 0x90, 2, 2, 0x11, 0, 0, 0, 5, 0x22, 0, 0, 0};
+        unsigned char roster[] = {0x56, 3, 0x90, 2, 2, 0x11, 0, 0, 0, 5, 0x22, 0, 0, 0};
         reply(roster, sizeof roster);
         for (int i = 0; i < 50 && sv_voice_id(2) != 0x11; i++) Sleep(10);
         CHECK(sv_voice_id(2) == 0x11 && sv_voice_id(5) == 0x22, "ROSTER: stable account ids");
@@ -246,9 +246,9 @@ int main(int argc, char **argv)
     /* A teammate (slot 2) talks on its nearby voice (the channel byte after the
      * utt: 0): START and an AUDIO of two (garbage) frames. */
     {
-        unsigned char start[] = {0x56, 2, 0x82, 2, 7, 0, 0, 0, 0, 0, 0};
-        unsigned char audio[] = {0x56, 2, 0x83, 2, 7, 0, 0, 0, 0, 2, 3, 0x08, 1, 2, 3, 0x08, 1, 2};
-        unsigned char muted[] = {0x56, 2, 0x82, 3, 9, 0, 0, 0, 0, 0, 0};
+        unsigned char start[] = {0x56, 3, 0x82, 2, 7, 0, 0, 0, 0, 0, 0};
+        unsigned char audio[] = {0x56, 3, 0x83, 2, 7, 0, 0, 0, 0, 2, 3, 0x08, 1, 2, 3, 0x08, 1, 2};
+        unsigned char muted[] = {0x56, 3, 0x82, 3, 9, 0, 0, 0, 0, 0, 0};
         int i;
         reply(muted, sizeof muted);
         reply(start, sizeof start);
@@ -262,8 +262,8 @@ int main(int argc, char **argv)
     /* A new account reuses slot 2: its low first utterance id must not be
      * rejected by the old account's closed/open utterance history. */
     {
-        unsigned char roster[] = {0x56, 2, 0x90, 2, 2, 0x12, 0, 0, 0, 5, 0x22, 0, 0, 0};
-        unsigned char start[] = {0x56, 2, 0x82, 2, 1, 0, 1, 0, 0, 0, 0};   /* on the radio */
+        unsigned char roster[] = {0x56, 3, 0x90, 2, 2, 0x12, 0, 0, 0, 5, 0x22, 0, 0, 0};
+        unsigned char start[] = {0x56, 3, 0x82, 2, 1, 0, 1, 0, 0, 0, 0};   /* on the radio */
         reply(roster, sizeof roster);
         for (int i = 0; i < 50 && (sv_voice_id(2) != 0x12 || (sv_talking() & (1u << 2))); i++) Sleep(10);
         CHECK(sv_voice_id(2) == 0x12 && !(sv_talking() & (1u << 2)), "changed roster clears old speaker");
@@ -276,13 +276,28 @@ int main(int argc, char **argv)
     sv_hear(2, 0.9f, 0.2f, 0.0f, 0);   /* its nearby voice only, to the left (an opponent near) */
     for (int i = 0; i < 50 && (sv_talking() & (1u << 2)); i++) Sleep(10);
     CHECK(!(sv_talking() & (1u << 2)), "a radio utterance of a slot whose radio is not heard is not listed");
-    sv_hear(2, 0.0f, 0.0f, 0.0f, 1);   /* its radio only (a mate far away) */
+    sv_hear(2, 0.0f, 0.0f, 0.0f, 1);   /* its calls to all only (an opponent far away) */
+    Sleep(100);
+    CHECK(!(sv_talking() & (1u << 2)), "nor while only its calls to all are");
+    sv_hear(2, 0.0f, 0.0f, 0.0f, 2);   /* its radio and its calls to all (a mate far away) */
     for (int i = 0; i < 50 && !(sv_talking() & (1u << 2)); i++) Sleep(10);
     CHECK(sv_talking() & (1u << 2), "and is while its radio is heard");
-    sv_hear(4, 0.1f, 0.1f, 1.0f, 1);   /* both channels (a mate near, behind a wall: muffled) */
+    /* Slot 2, an opponent far away, calls all: heard while its calls to all are. */
+    {
+        unsigned char start[] = {0x56, 3, 0x82, 2, 2, 0, 2, 0, 0, 0, 0};   /* to all */
+        sv_hear(2, 0.0f, 0.0f, 0.0f, 0);
+        reply(start, sizeof start);
+        Sleep(100);
+        CHECK(!(sv_talking() & (1u << 2)), "a call to all of a slot heard on no radio is not listed");
+        sv_hear(2, 0.0f, 0.0f, 0.0f, 1);
+        for (int i = 0; i < 50 && !(sv_talking() & (1u << 2)); i++) Sleep(10);
+        CHECK(sv_talking() & (1u << 2), "and is while its calls to all are heard");
+    }
+    sv_hear(4, 0.1f, 0.1f, 1.0f, 2);   /* every channel (a mate near, behind a wall: muffled) */
     sv_hear(99, 1.0f, 1.0f, 0.0f, 0);  /* past the 20: nothing */
-    /* The two keys: 2 the radio's, 1 the nearby voice's; the START says which. */
-    for (int key = 2; key >= 1; key--) {
+    /* The three keys: 3 the call to all's, 2 the radio's, 1 the nearby voice's;
+     * the START says which. */
+    for (int key = 3; key >= 1; key--) {
         sv_ptt(key);
         Sleep(100);
         got = expect(0x02, buf, sizeof buf, 300);
@@ -322,7 +337,7 @@ int main(int argc, char **argv)
     got = expect(0x01, buf, sizeof buf, 1000);
     CHECK(got == 12 && buf[3] == 0x02, "HELLO of the new session");
     {
-        unsigned char welcome[] = {0x56, 2, 0x81, 5};
+        unsigned char welcome[] = {0x56, 3, 0x81, 5};
         reply(welcome, sizeof welcome);
     }
     Sleep(200);

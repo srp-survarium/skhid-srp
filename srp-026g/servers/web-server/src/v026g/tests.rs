@@ -140,15 +140,17 @@ fn admin_rename_refuses_bad_auth_names_ids_and_lookalikes() {
     ] {
         let response = world.web.route(
             &post(
-                "/admin",
+                "/hidden",
                 &[
                     ("tab", "rename"),
                     ("rename_id", &target),
                     ("rename_name", name),
                     ("rename_reason", reason),
-                    ("admin_name", "admin"), ("admin_password", token),
+                    ("token", token),
                 ],
-            ));
+            ),
+            "t",
+        );
         assert!(!response.body.contains(" renamed: "));
         assert_eq!(
             world.web.store.account(id).unwrap().locked().name(),
@@ -157,17 +159,17 @@ fn admin_rename_refuses_bad_auth_names_ids_and_lookalikes() {
     }
     assert!(world.told.changed.locked().is_empty());
     let mut request = post(
-        "/admin",
+        "/hidden",
         &[
             ("tab", "rename"),
             ("rename_id", &id.to_string()),
             ("rename_name", "Alisa"),
             ("rename_reason", "repair"),
-            ("admin_name", "admin"), ("admin_password", "tok"),
+            ("token", "tok"),
         ],
     );
     request.client = Some("192.0.2.10".parse().unwrap());
-    assert_eq!(world.web.route(&request).status, "404 Not Found");
+    assert_eq!(world.web.route(&request, "t").status, "404 Not Found");
     assert_eq!(
         world.web.store.account(id).unwrap().locked().name(),
         "Alice"
@@ -217,7 +219,7 @@ fn the_admin_makes_an_account_while_sign_ups_are_closed_and_audits_it() {
     assert!(actions[0].after.starts_with("newcomer@mail.example, unclaimed until "));
 
     // Refused: a taken user name, a bad one, a taken shown name, no reason,
-    // a wrong password. Nothing made, nothing audited.
+    // a wrong token. Nothing made, nothing audited.
     for (login, name, reason, answer) in [
         ("EXISTING", "", "x", "An account signs in with that user name already."),
         ("", "", "x", "A user name: 1 to 99 bytes"),
@@ -231,9 +233,11 @@ fn the_admin_makes_an_account_while_sign_ups_are_closed_and_audits_it() {
     }
     let wrong = world.web.route(
         &post(
-            "/admin",
-            &[("tab", "new"), ("new_login", "fresh"), ("new_reason", "x"), ("admin_name", "admin"), ("admin_password", "bad")],
-        ));
+            "/hidden",
+            &[("tab", "new"), ("new_login", "fresh"), ("new_reason", "x"), ("token", "bad")],
+        ),
+        "t",
+    );
     assert!(!wrong.body.contains(" made: "));
     assert_eq!(world.web.store.account_id_by_name("fresh"), None);
     assert_eq!(repository.all_admin_actions().len(), 1);
@@ -269,9 +273,12 @@ fn world_with(accounts: GameAccounts) -> World {
     let told = Arc::new(Told::default());
     let web = Web {
         store: Arc::new(SessionStore::new()),
-        admin: crate::admin_auth::Gate::default(),
+        token: Some("tok".into()),
+        admin_path: Some("/hidden".into()),
         admin_ips: vec![Net::parse("127.0.0.1").unwrap()],
         trust_proxy: false,
+        token_failures: Mutex::new((0, None)),
+        admin: crate::admin_auth::Gate::default(),
         connections: AtomicU32::new(0),
         downloads: AtomicU32::new(0),
         replay_downloads: AtomicU32::new(0),
@@ -290,7 +297,6 @@ fn world_with(accounts: GameAccounts) -> World {
             pools: crate::Pools::every_playable(),
         },
     };
-    crate::admin_auth::make_admin(&web.store, "admin", "tok");
     World {
         web,
         accounts,
@@ -323,9 +329,9 @@ impl World {
     }
 
     fn admin(&self, fields: &[(&str, &str)]) -> String {
-        let mut all = vec![("admin_name", "admin"), ("admin_password", "tok")];
+        let mut all = vec![("token", "tok")];
         all.extend_from_slice(fields);
-        self.web.route(&post("/admin", &all)).body
+        self.web.route(&post("/hidden", &all), "t").body
     }
 }
 
@@ -362,10 +368,12 @@ fn the_admin_changes_money_and_the_account() {
     let silver = world.balance(id);
     let refused = world.web.route(
         &post(
-            "/admin",
-            &[("admin_name", "admin"), ("admin_password", "bad"), ("user", "tester"), ("silver", "+9")],
-        ));
-    assert!(refused.body.contains("Wrong name or password"));
+            "/hidden",
+            &[("token", "bad"), ("user", "tester"), ("silver", "+9")],
+        ),
+        "t",
+    );
+    assert!(refused.body.contains("Wrong token"));
     assert_eq!(world.balance(id), silver);
 
     // Money is moderation's: a preview, then the confirm (`moderation`).
@@ -446,7 +454,10 @@ fn a_level_under_the_spent_skill_points_is_refused() {
         let account = world.accounts.get(id).unwrap();
         let mut account = account.locked();
         account.exp_total = level_start(5);
-        account.skills = vec![(1, 4)];
+        // Spent in a build no loadout of its own carries yet: it counts all the same.
+        let other = survarium::v026g::skills::BuildId::ALL[3];
+        account.change_build(other, vec![(1, 4)], survarium::v026g::skills::SkillsTree::shared());
+        assert!(account.skills().is_empty());
     }
     let refused = world.admin(&[("tab", "account"), ("acc_user", "skilled"), ("level", "3")]);
     assert!(refused.contains("skill points"), "{refused}");
@@ -578,10 +589,12 @@ fn the_admin_sets_and_clears_the_text_for_everyone() {
     // Without the token nothing is set.
     let refused = world.web.route(
         &post(
-            "/admin",
-            &[("admin_name", "admin"), ("admin_password", "bad"), ("tab", "text"), ("line1", "x")],
-        ));
-    assert!(refused.body.contains("Wrong name or password"));
+            "/hidden",
+            &[("token", "bad"), ("tab", "text"), ("line1", "x")],
+        ),
+        "t",
+    );
+    assert!(refused.body.contains("Wrong token"));
     assert_eq!(world.told.admin_text(), None);
 }
 
@@ -628,38 +641,37 @@ fn bans_maintenance_and_registration_are_the_stores() {
 #[test]
 fn the_pages_are_the_026g_ones() {
     let world = world();
-    let home = world.web.route(&get("/")).body;
+    let home = world.web.route(&get("/"), "t").body;
     // The exe has the server and memory built in and its language in Settings.
     assert!(!home.contains("-localization") && !home.contains("-mt_allocator"));
     assert!(!home.contains("-client") && !home.contains("0.21d") && !home.contains("0.21D"));
-    assert!(home.contains("Survarium 0.26g client"));
+    assert!(home.contains("brings Survarium 0.26 back"));
     assert!(!home.contains("/exchange"));
-    let admin = world.web.route(&post(
-        "/admin",
-        &[("admin_name", "admin"), ("admin_password", "tok"), ("tab", "bans")],
-    ));
+    let admin = world.web.route(&get("/hidden"), "t");
     assert_eq!(admin.status, "200 OK");
     for tab in [
         "money", "ban", "unban", "bans", "maint", "signups", "account", "item", "items", "text",
     ] {
         assert!(admin.body.contains(&format!("id=tab-{tab}")), "{tab}");
     }
-    let missing = world.web.route(&get("/nothing"));
+    let missing = world.web.route(&get("/nothing"), "t");
     assert_eq!(missing.status, "404 Not Found");
     assert!(missing.body.contains("Survarium 0.26g community server</title>"));
-    let mut elsewhere = get("/admin");
+    let mut elsewhere = get("/hidden");
     elsewhere.client = "203.0.113.5".parse().ok();
-    assert_eq!(world.web.route(&elsewhere).status, "404 Not Found");
+    assert_eq!(world.web.route(&elsewhere, "t").status, "404 Not Found");
 }
 
 #[test]
 fn public_stats_count_players_rooms_and_hosted_matches() {
-    let world = world();
-    // The endpoint is public: no sign-in. The admin page's admin is one registered account.
-    let stats = || world.web.route(&get("/api/stats"));
+    let mut world = world();
+    // The endpoint is public even with the admin disabled.
+    world.web.token = None;
+    world.web.admin_path = None;
+    let stats = || world.web.route(&get("/api/stats"), "t");
     assert_eq!(
         stats().body,
-        r#"{"online":0,"registered":1,"matches":0,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
+        r#"{"online":0,"registered":0,"matches":0,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
     );
     let account = world.player("player-a", "test-password");
     let session = world.web.store.create_session(account);
@@ -669,7 +681,7 @@ fn public_stats_count_players_rooms_and_hosted_matches() {
     // Multiple connections for one account count once.
     assert_eq!(
         stats().body,
-        r#"{"online":1,"registered":2,"matches":0,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
+        r#"{"online":1,"registered":1,"matches":0,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
     );
     // The rooms as the lobby last counted them.
     world.web.store.set_room_counts(session::RoomCounts {
@@ -686,17 +698,17 @@ fn public_stats_count_players_rooms_and_hosted_matches() {
     assert_eq!(response.content_type.as_str(), "application/json");
     assert_eq!(
         response.body,
-        r#"{"online":1,"registered":2,"matches":2,"rooms":2,"in_rooms":3,"queued":1,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
+        r#"{"online":1,"registered":1,"matches":2,"rooms":2,"in_rooms":3,"queued":1,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
     );
     assert_eq!(world.web.store.match_count(), 0); // Use the host, not formed rosters.
     drop(hold);
     drop(second_hold);
     assert_eq!(
         stats().body,
-        r#"{"online":0,"registered":2,"matches":2,"rooms":2,"in_rooms":3,"queued":1,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
+        r#"{"online":0,"registered":1,"matches":2,"rooms":2,"in_rooms":3,"queued":1,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
     );
     assert_eq!(
-        world.web.route(&post("/api/stats", &[])).status,
+        world.web.route(&post("/api/stats", &[]), "t").status,
         "404 Not Found"
     );
 }
@@ -705,7 +717,7 @@ fn public_stats_count_players_rooms_and_hosted_matches() {
 fn public_stats_say_when_the_last_match_ends_at_the_latest() {
     use std::time::Duration;
     let world = world();
-    let stats = || world.web.route(&get("/api/stats")).body;
+    let stats = || world.web.route(&get("/api/stats"), "t").body;
     let live = |phase, time_left: Option<Duration>| crate::LiveMatch {
         map_id: survarium::v026g::maps::MapId::new(117),
         kind: crate::LiveKind::Normal,
@@ -731,7 +743,7 @@ fn public_stats_say_when_the_last_match_ends_at_the_latest() {
     ];
     assert_eq!(
         stats(),
-        r#"{"online":0,"registered":1,"matches":3,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":300,"normal_matches":3,"last_normal_match_ends_in":300}"#
+        r#"{"online":0,"registered":0,"matches":3,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":300,"normal_matches":3,"last_normal_match_ends_in":300}"#
     );
     // One that has its result is about to go; one still loading has its
     // whole wait, countdown and match time ahead (5 + 20 + 900 s).
@@ -756,7 +768,7 @@ fn public_stats_say_when_the_last_match_ends_at_the_latest() {
     *world.told.live.locked() = vec![live(crate::LivePhase::Over, None)];
     assert_eq!(
         stats(),
-        r#"{"online":0,"registered":1,"matches":3,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":0,"normal_matches":1,"last_normal_match_ends_in":0}"#
+        r#"{"online":0,"registered":0,"matches":3,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":0,"normal_matches":1,"last_normal_match_ends_in":0}"#
     );
 }
 
@@ -768,7 +780,7 @@ fn public_stats_say_the_normal_matches_apart() {
     use session::v026g::match_kind::BotsFrom;
     use std::time::Duration;
     let world = world();
-    let stats = || world.web.route(&get("/api/stats")).body;
+    let stats = || world.web.route(&get("/api/stats"), "t").body;
     let live = |kind, phase, left| crate::LiveMatch {
         map_id: survarium::v026g::maps::MapId::new(117),
         kind,
@@ -831,7 +843,7 @@ fn public_stats_http_has_json_headers_and_ignores_language() {
     assert!(headers.contains(&format!("\r\nContent-Length: {}\r\n", body.len())));
     assert_eq!(
         body,
-        r#"{"online":0,"registered":1,"matches":0,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
+        r#"{"online":0,"registered":0,"matches":0,"rooms":0,"in_rooms":0,"queued":0,"last_match_ends_in":0,"normal_matches":0,"last_normal_match_ends_in":0}"#
     );
 }
 
@@ -976,7 +988,7 @@ fn the_patches_are_listed_for_the_updater_as_json() {
     // None: an empty list, which the updater takes (a 404 would keep PLAY
     // off for everyone).
     let empty = world();
-    assert_eq!(empty.web.route(&get("/patches")).body, "{}");
+    assert_eq!(empty.web.route(&get("/patches"), "t").body, "{}");
     let (head, body) = patches_over_http(empty.web, b"GET /patches HTTP/1.1\r\nHost: x\r\n\r\n");
     assert!(head.starts_with("HTTP/1.0 200 OK\r\n"), "{head}");
     assert!(
@@ -988,8 +1000,10 @@ fn the_patches_are_listed_for_the_updater_as_json() {
 
     // Those of the game data, in its order, each with its sha256 and its
     // URLs in their order (`urls` always, one or several). Public: no
-    // sign-in, any language.
+    // token, no admin page, any language.
     let mut world = world();
+    world.web.token = None;
+    world.web.admin_path = None;
     world.web.game.downloads = Arc::new(crate::Downloads::new(
         vec![
             offered(
@@ -1012,9 +1026,9 @@ fn the_patches_are_listed_for_the_updater_as_json() {
         "a".repeat(64),
         "0".repeat(64)
     );
-    assert_eq!(world.web.route(&get("/patches")).body, expected);
+    assert_eq!(world.web.route(&get("/patches"), "t").body, expected);
     assert_eq!(
-        world.web.route(&post("/patches", &[])).status,
+        world.web.route(&post("/patches", &[]), "t").status,
         "404 Not Found"
     );
     let (head, body) = patches_over_http(world.web, b"GET /patches?lang=uk HTTP/1.0\r\n\r\n");
@@ -1033,8 +1047,10 @@ fn the_patches_are_listed_for_the_updater_as_json() {
 #[test]
 fn the_patches_sizes_are_offered_apart_from_the_list() {
     let empty = world();
-    assert_eq!(empty.web.route(&get("/patch-sizes")).body, "{}");
+    assert_eq!(empty.web.route(&get("/patch-sizes"), "t").body, "{}");
     let mut world = world();
+    world.web.token = None;
+    world.web.admin_path = None;
     let mut big = offered(14, 'a', &["http://203.0.113.5/p14"]);
     big.size = 3_700_000_000;
     let mut small = offered(16, '0', &["https://files.example/p16"]);
@@ -1046,14 +1062,14 @@ fn the_patches_sizes_are_offered_apart_from_the_list() {
         "a".repeat(64),
         "0".repeat(64)
     );
-    let sizes = world.web.route(&get("/patch-sizes"));
+    let sizes = world.web.route(&get("/patch-sizes"), "t");
     assert_eq!((sizes.status, sizes.body.as_str()), ("200 OK", expected.as_str()));
     // The list is as before: no size in it.
-    let list = world.web.route(&get("/patches")).body;
+    let list = world.web.route(&get("/patches"), "t").body;
     assert!(!list.contains("size"), "{list}");
     assert!(list.contains("\"patch_14\":{\"sha256\":"), "{list}");
     assert_eq!(
-        world.web.route(&post("/patch-sizes", &[])).status,
+        world.web.route(&post("/patch-sizes", &[]), "t").status,
         "404 Not Found"
     );
     let (head, body) = patches_over_http(world.web, b"GET /patch-sizes HTTP/1.0\r\n\r\n");
@@ -1070,7 +1086,7 @@ fn the_patches_sizes_are_offered_apart_from_the_list() {
 #[test]
 fn the_games_archive_is_offered_apart_from_the_patches() {
     let mut world = world();
-    assert_eq!(world.web.route(&get("/game")).status, "404 Not Found");
+    assert_eq!(world.web.route(&get("/game"), "t").status, "404 Not Found");
     let archive = crate::OfferedPatch {
         name: "survarium-026g.7z".into(),
         sha256: "7".repeat(64),
@@ -1085,7 +1101,7 @@ fn the_games_archive_is_offered_apart_from_the_patches() {
         Some(archive),
         None,
     ));
-    let game = world.web.route(&get("/game"));
+    let game = world.web.route(&get("/game"), "t");
     assert_eq!(game.status, "200 OK");
     assert_eq!(
         game.body,
@@ -1097,7 +1113,7 @@ fn the_games_archive_is_offered_apart_from_the_patches() {
     );
     // Not among the patches: every member there is one.
     assert_eq!(
-        world.web.route(&get("/patches")).body,
+        world.web.route(&get("/patches"), "t").body,
         format!(
             "{{\"patch_14\":{{\"sha256\":\"{}\",\"urls\":[\"http://203.0.113.5/p14\"]}}}}",
             "a".repeat(64)
@@ -1130,11 +1146,11 @@ fn a_patch_list_string_is_always_escaped() {
 #[test]
 fn the_damage_calculator_is_a_026g_page_under_the_sites_header() {
     let world = world();
-    let home = world.web.route(&get("/")).body;
+    let home = world.web.route(&get("/"), "t").body;
     assert!(home.contains(
         "<nav><a href=\"/?lang=en\" aria-current=page>Home</a><a href=\"/wiki?lang=en\">Wiki</a>"
     ));
-    let page = world.web.route(&get(crate::damage::PATH));
+    let page = world.web.route(&get(crate::damage::PATH), "t");
     assert_eq!(page.status, "200 OK");
     assert!(
         page.body
@@ -1158,7 +1174,7 @@ fn the_damage_calculator_is_a_026g_page_under_the_sites_header() {
     assert!(!page.body.contains("<script>") && !page.body.contains("https://"));
     let mut uk = get(crate::damage::PATH);
     uk.lang = Lang::Uk;
-    let uk = world.web.route(&uk).body;
+    let uk = world.web.route(&uk, "t").body;
     assert!(uk.starts_with("<!doctype html>\n<html lang=\"uk\">\n"));
     assert!(uk.contains(" aria-current=page>Вікі</a>"));
     assert!(uk.contains(
@@ -1180,7 +1196,7 @@ fn every_file_the_calculator_names_is_served_to_be_kept() {
             .filter(|path| !path.contains(['"', ' ', '<', '\n']))
             .collect()
     }
-    let page = world.web.route(&get(crate::damage::PATH)).body;
+    let page = world.web.route(&get(crate::damage::PATH), "t").body;
     let mut wanted = named(&page);
     let (script_type, script) = crate::damage::file("/damage/calc.js").unwrap();
     assert_eq!(script_type, "text/javascript; charset=utf-8");
@@ -1258,7 +1274,7 @@ fn every_file_the_calculator_names_is_served_to_be_kept() {
 #[test]
 fn the_maps_are_a_026g_page_under_the_sites_header() {
     let world = world();
-    let page = world.web.route(&get(crate::maps::PATH));
+    let page = world.web.route(&get(crate::maps::PATH), "t");
     assert_eq!(page.status, "200 OK");
     assert!(
         page.body
@@ -1276,7 +1292,7 @@ fn the_maps_are_a_026g_page_under_the_sites_header() {
     assert!(!page.body.contains("<script>") && !page.body.contains("https://"));
     let mut uk = get(crate::maps::PATH);
     uk.lang = Lang::Uk;
-    let uk = world.web.route(&uk).body;
+    let uk = world.web.route(&uk, "t").body;
     assert!(uk.starts_with("<!doctype html>\n<html lang=\"uk\">\n"));
     assert!(uk.contains(" aria-current=page>Вікі</a>"));
 }
@@ -1301,7 +1317,7 @@ fn wiki_routes_use_the_sites_navigation_and_language() {
         for lang in [Lang::En, Lang::Uk] {
             let mut request = get(path);
             request.lang = lang;
-            let response = world.web.route(&request);
+            let response = world.web.route(&request, "t");
             assert_eq!(response.status, "200 OK");
             assert!(
                 response
@@ -1319,7 +1335,7 @@ fn wiki_routes_use_the_sites_navigation_and_language() {
     for lang in Lang::ALL {
         let mut request = get("/wiki");
         request.lang = lang;
-        let index = world.web.route(&request).body;
+        let index = world.web.route(&request, "t").body;
         let tiles: Vec<&str> = index.split("<a class=wiki-link href=\"").skip(1).collect();
         let order: Vec<&str> = tiles
             .iter()
@@ -1381,7 +1397,7 @@ fn wiki_routes_use_the_sites_navigation_and_language() {
         }
     }
     assert_eq!(
-        world.web.route(&get("/wiki/unknown")).status,
+        world.web.route(&get("/wiki/unknown"), "t").status,
         "404 Not Found"
     );
 }
@@ -1394,7 +1410,7 @@ fn the_stats_page_is_a_tab_of_its_own() {
     for lang in [Lang::En, Lang::Uk] {
         let mut request = get("/stats");
         request.lang = lang;
-        let page = world.web.route(&request);
+        let page = world.web.route(&request, "t");
         assert_eq!(page.status, "200 OK");
         let code = lang.code();
         assert!(page.body.contains(&format!("<html lang=\"{code}\">")));
@@ -1412,9 +1428,9 @@ fn the_stats_page_is_a_tab_of_its_own() {
         assert!(crate::history::file(script).is_some_and(|(_, bytes)| !bytes.is_empty()));
     }
     for path in ["/", "/wiki", "/wiki/weapons"] {
-        assert!(world.web.route(&get(path)).body.contains("href=\"/stats?lang=en\">Stats</a>"), "{path}");
+        assert!(world.web.route(&get(path), "t").body.contains("href=\"/stats?lang=en\">Stats</a>"), "{path}");
     }
-    assert!(!world.web.route(&get("/wiki")).body.contains("wiki-link href=\"/stats"));
+    assert!(!world.web.route(&get("/wiki"), "t").body.contains("wiki-link href=\"/stats"));
     assert!(crate::history::POLICY.contains("connect-src 'self'"));
 }
 
@@ -1514,7 +1530,7 @@ fn every_file_the_maps_name_is_served() {
             .collect()
     }
     let world = world();
-    let page = world.web.route(&get(crate::maps::PATH)).body;
+    let page = world.web.route(&get(crate::maps::PATH), "t").body;
     let mut wanted = named(&page);
     let (script_type, script) = crate::maps::file("/maps/maps.js").unwrap();
     assert_eq!(script_type, "text/javascript; charset=utf-8");
@@ -1735,21 +1751,21 @@ fn moderation_needs_the_token_the_address_and_a_known_account() {
     let before = world.balance(id);
     let asked = [("user", "tester"), ("silver", "-5"), ("money_reason", "x")];
     let plan = hidden(&world.admin(&asked), "money_plan");
-    let mut fields = vec![("admin_name", "admin"), ("admin_password", "bad")];
+    let mut fields = vec![("token", "bad")];
     fields.extend(confirmed(&asked, "money_plan", &plan));
-    let refused = world.web.route(&post("/admin", &fields));
-    assert!(refused.body.contains("Wrong name or password"));
+    let refused = world.web.route(&post("/hidden", &fields), "t");
+    assert!(refused.body.contains("Wrong token"));
     assert!(!refused.body.contains("money_plan"));
-    let mut fields = vec![("admin_name", "admin"), ("admin_password", "tok")];
+    let mut fields = vec![("token", "tok")];
     fields.extend(confirmed(&asked, "money_plan", &plan));
-    let mut elsewhere = post("/admin", &fields);
+    let mut elsewhere = post("/hidden", &fields);
     elsewhere.client = "203.0.113.5".parse().ok();
-    assert_eq!(world.web.route(&elsewhere).status, "404 Not Found");
+    assert_eq!(world.web.route(&elsewhere, "t").status, "404 Not Found");
     // Items alike.
     let item = world.accounts.get(id).unwrap().locked().inventory[0].item_id;
     let take = item.to_string();
     let mut fields = vec![
-        ("admin_name", "admin"), ("admin_password", "bad"),
+        ("token", "bad"),
         ("tab", "items"),
         ("items_user", "tester"),
         ("take", &take),
@@ -1759,14 +1775,14 @@ fn moderation_needs_the_token_the_address_and_a_known_account() {
     assert!(
         world
             .web
-            .route(&post("/admin", &fields))
+            .route(&post("/hidden", &fields), "t")
             .body
-            .contains("Wrong name or password")
+            .contains("Wrong token")
     );
-    fields[1] = ("admin_password", "tok");
-    let mut elsewhere = post("/admin", &fields);
+    fields[0] = ("token", "tok");
+    let mut elsewhere = post("/hidden", &fields);
     elsewhere.client = "203.0.113.5".parse().ok();
-    assert_eq!(world.web.route(&elsewhere).status, "404 Not Found");
+    assert_eq!(world.web.route(&elsewhere, "t").status, "404 Not Found");
     assert_eq!(world.balance(id), before);
     assert!(
         world
@@ -2407,9 +2423,9 @@ fn the_bots_tab_previews_a_save_sets_it_on_apply_and_resets_after_a_confirm() {
     assert!(off.contains("The bots' tuning is not on this server."), "{off}");
     let desk = Arc::new(Desk::new());
     world.web.game.bots = Some(desk.clone());
-    // Before a sign-in: the sign-in, and nothing of the desk.
-    let page = world.web.route(&get("/admin")).body;
-    assert!(page.contains("name=admin_password") && !page.contains("id=tab-bots"));
+    // Before the token: the tab, and nothing of the desk.
+    let page = world.web.route(&get("/hidden"), "t").body;
+    assert!(page.contains("id=tab-bots") && page.contains("Shown once the token is right."));
     assert!(!page.contains("skill.step"));
     // The tab: each group, a field for a settable knob only, the defaults, the limits, the resets.
     let shown = world.admin(&[("tab", "bots")]);
@@ -2539,10 +2555,12 @@ fn the_bots_tab_previews_a_save_sets_it_on_apply_and_resets_after_a_confirm() {
     let before = desk.asked.locked().len();
     let wrong = world.web.route(
         &post(
-            "/admin",
-            &[("admin_name", "admin"), ("admin_password", "bad"), ("tab", "bots"), ("bots_do", "confirm:all")],
-        ));
-    assert!(wrong.body.contains("Wrong name or password"));
+            "/hidden",
+            &[("token", "bad"), ("tab", "bots"), ("bots_do", "confirm:all")],
+        ),
+        "t",
+    );
+    assert!(wrong.body.contains("Wrong token"));
     assert_eq!(desk.asked.locked().len(), before);
 }
 

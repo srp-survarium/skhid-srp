@@ -162,6 +162,7 @@ fn batteries_map() -> MapId {
 fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
     MatchRecord {
         source: Source::Live,
+        play: None,
         replay_id: ReplayId::new(
             0x1234,
             std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at),
@@ -186,6 +187,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
                     &[(0, "bm_helmet_1"), (2, "bm_torso_4"), (7, "ak_74u")],
                 )],
                 weapons: weapons(),
+                whole: false,
             },
             PlayerRecord {
                 account_id: bob,
@@ -203,6 +205,7 @@ fn record(kind: MatchKind, ended_at: u64, alice: u32, bob: u32) -> MatchRecord {
                 },
                 kits: vec![kit(1, &[(7, "uzi")])],
                 weapons: BTreeMap::new(),
+                whole: false,
             },
         ],
     }
@@ -1007,6 +1010,17 @@ fn clans_have_totals_and_members() {
         ["id", "level", "members", "name", "tag", "totals"]
     );
     assert_eq!(clans[0]["totals"]["matches"], 3);
+    for key in ["level", "members", "wins", "kills"] {
+        let by = world.ok(&format!("/api/history/clans?by={key}"));
+        assert_eq!((&by["by"], &by["clans"]), (&json!(key), &list["clans"]));
+    }
+    // Three matches: too few for the ratios' lists, as a player's.
+    for key in ["win_rate", "kd", "score_avg", "headshot_rate"] {
+        let by = world.ok(&format!("/api/history/clans?by={key}"));
+        assert_eq!(by["by"], key);
+        assert!(by["clans"].as_array().unwrap().is_empty(), "{key}");
+    }
+    assert_eq!(world.get("/api/history/clans?by=accuracy").0, "400 Bad Request");
 
     let card = world.ok("/api/history/clan?tag=SKH");
     assert_eq!(keys(&card), ["clan", "members", "totals"]);
@@ -1048,6 +1062,7 @@ fn nothing_private_is_ever_in_an_answer() {
         "/api/history/best".to_owned(),
         "/api/history/clan?id=7".to_owned(),
         "/api/history/top".to_owned(),
+        "/api/history/bot-runs".to_owned(),
     ] {
         let body = world.ok(&target).to_string();
         for secret in [
@@ -1128,9 +1143,11 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         }
         // Sheep's build, for its Skills tab.
         if name == "Sheep" {
-            account.skills = vec![
+            *account.skills_mut() = vec![
                 (101, 5), (102, 3), (103, 3), (104, 2), (105, 3), (109, 1), (201, 3), (204, 3), (209, 2),
             ];
+            // And a kit, for its Equipment tab.
+            dress(&mut account);
         }
         repository.save(FIRST + u32::from(index), &account).unwrap();
     }
@@ -1164,7 +1181,8 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     })
                     .collect(),
                 daily_message: String::new(),
-                experience: 60_000,
+                // Levels 5 to 7, for a list by level.
+                experience: 15_000 * id,
                 money: 0,
             })
             .unwrap();
@@ -1331,6 +1349,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     },
                     kits,
                     weapons,
+                    whole: false,
                 }
             })
             .collect();
@@ -1367,6 +1386,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         let ended_at = now - u64::from(22 - i) * 5_400;
         let record = MatchRecord {
             source: Source::Live,
+            play: None,
             replay_id: ReplayId::new(
                 0x5E1A_0000 + i,
                 std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at - 900),
@@ -1455,6 +1475,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     },
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
+                    whole: false,
                 }
             })
             .collect();
@@ -1462,6 +1483,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         repository
             .record_match(&MatchRecord {
                 source: Source::Live,
+                play: None,
                 replay_id: ReplayId::new(
                     0x5E1B_0000 + i,
                     std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at - 900),
@@ -1537,6 +1559,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                     },
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
+                    whole: false,
                 }
             })
             .collect();
@@ -1546,6 +1569,7 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         repository
             .record_match(&MatchRecord {
                 source: Source::Live,
+                play: None,
                 replay_id: ReplayId::new(
                     0x5E1C_0000 + i,
                     std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at - 900),
@@ -1569,7 +1593,103 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
             })
             .unwrap();
     }
+    preview_bot_runs(&mut repository, FIRST, now, &mut random);
     GameAccounts::with_repository(Box::new(repository)).unwrap()
+}
+
+/// The preview's matches against the server's bots (the Speedruns page),
+/// after all the others: 40 on the first of the bots' maps the game data
+/// has (the tests' has none of them: its batteries and Team Deathmatch
+/// maps then), the first four most; solo runs of the first eight players,
+/// every sixth a team run of two or three, every seventh on team 1 (a room
+/// with bots), 6 or 8 a side, of revisions 86 to 88; every ninth lost, one
+/// deserted and one with a late joiner (no runs).
+fn preview_bot_runs(
+    repository: &mut SqliteGameRepository,
+    first: u32,
+    now: u64,
+    random: &mut dyn FnMut(u64) -> u64,
+) {
+    use session::v026g::persist::history::{Conditions, End, Play};
+    let mut maps: Vec<(MapId, GameMode)> = session::v026g::pvb::MAPS
+        .iter()
+        .filter_map(|&id| survarium::v026g::maps::map_mode(id).map(|map| (id, map.mode)))
+        .collect();
+    if maps.is_empty() {
+        maps = survarium::v026g::maps::playable()
+            .filter(|map| matches!(map.mode, GameMode::Batteries | GameMode::TeamDeathmatch))
+            .map(|map| (map.id, map.mode))
+            .collect();
+    }
+    for i in 0..40u32 {
+        let (map_id, mode) = maps[if i % 3 == 0 { i as usize } else { i as usize % 4 } % maps.len()];
+        let party = match i % 6 {
+            5 => 2 + (i % 2) as usize,
+            _ => 1,
+        };
+        let side = u8::from(i % 7 == 6);
+        let won = i % 9 != 4;
+        let humans: Vec<PlayerRecord> = (0..party)
+            .map(|nth| {
+                let k = (i as usize + nth * 3) % 8;
+                let kills = 8 + random(40);
+                PlayerRecord {
+                    account_id: first + k as u32,
+                    clan_id: None,
+                    line: PlayerLine {
+                        team: side,
+                        place: nth as u8 + 1,
+                        seat: nth as u8,
+                        presence: Presence::Finished,
+                        outcome: if won { Outcome::Won } else { Outcome::Lost },
+                        rating: None,
+                        score: 25 * kills,
+                        kills,
+                        deaths: random(10),
+                        counters: Counters::default(),
+                        played_ms: 0,
+                        experience: None,
+                    },
+                    kits: Vec::new(),
+                    weapons: BTreeMap::new(),
+                    // The 31st joined late.
+                    whole: !(i == 30 && nth == 0),
+                }
+            })
+            .collect();
+        let played_ms = 190_000 + 1_000 * random(600) as u32 + 100 * random(10) as u32;
+        let ended_at = now - DAY * u64::from(40 - i) / 3;
+        repository
+            .record_match(&MatchRecord {
+                source: Source::Live,
+                play: Some(Play {
+                    played_ms,
+                    // The 21st was deserted.
+                    end: if i == 20 { End::Deserted } else if i % 11 == 3 { End::TimeLimit } else { End::ModeRule },
+                    team_size: if i % 4 == 1 { 8 } else { 6 },
+                    conditions: Conditions {
+                        revision: std::num::NonZeroU8::new(86 + (i * 3 / 40) as u8),
+                        gear_level: Some(5 + (i % 11) as u8),
+                    },
+                }),
+                replay_id: ReplayId::new(
+                    0x5E1D_0000 + i,
+                    std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at - 900),
+                ),
+                kind: MatchKind::VsBots,
+                info: MatchInfo {
+                    ended_at,
+                    duration_ms: played_ms + 30_000,
+                    map_id,
+                    mode: LobbyMode::Plain(mode),
+                    match_level: 12,
+                    winner: if won == (side == 0) { Winner::FirstTeam } else { Winner::SecondTeam },
+                    team_points: [0, 0],
+                },
+                players: humans,
+            })
+            .unwrap();
+    }
 }
 
 /// The preview's team modes, in turn (those the game data has maps of: the
@@ -1628,7 +1748,7 @@ fn a_matchs_replay_is_asked_for_by_anyone() {
     let ask = |target: &str, replays: Option<&Replays>| {
         let (path, query) = target.split_once('?').unwrap();
         let endpoint = Endpoint::parse(path, query).unwrap();
-        answer(&endpoint, accounts.history().unwrap(), replays, &|_| false, &[], Lang::En, NOW)
+        answer(&endpoint, accounts.history().unwrap(), replays, &|_| false, &|_| None, &[], Lang::En, NOW)
     };
     let ok = |target: &str| ask(target, Some(&replays)).unwrap();
     assert_eq!(ok("/api/history/match?id=23")["replay"], true);
@@ -1649,6 +1769,78 @@ fn a_matchs_replay_is_asked_for_by_anyone() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The Speedruns page's runs over the preview's matches against bots, as srp
+/// writes them: its runs only (not the deserted one, nor the one with a late
+/// joiner), each best once, and its filters.
+#[test]
+fn the_bot_runs_are_the_whole_won_runs_by_time_and_all_by_kills() {
+    let dir = std::env::temp_dir().join(format!(
+        "srp-web-history-bot-runs-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    let accounts = preview(&dir, NOW, 0);
+    let history = accounts.history().unwrap();
+    let ask = |target: &str| {
+        let (path, query) = target.split_once('?').unwrap_or((target, ""));
+        let endpoint = Endpoint::parse(path, query).unwrap();
+        answer(&endpoint, history, None, &|_| false, &|_| None, &[], Lang::En, NOW).unwrap()
+    };
+    let runs = |answer: &Value, list: &str| -> Vec<Value> {
+        answer["maps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|map| map[list].as_array().unwrap().clone())
+            .collect()
+    };
+    let solo = ask("/api/history/bot-runs");
+    assert_eq!(solo["runners"], "solo");
+    assert_eq!(solo["revisions"], json!([88, 87, 86]));
+    // Every size a match against bots can have, runs or not.
+    let mut sizes = survarium::v026g::lobby::rooms::rules().pvb.sizes.clone();
+    sizes.extend([6, 8]);
+    sizes.sort_unstable();
+    sizes.dedup();
+    assert_eq!(solo["team_sizes"], json!(sizes));
+    let map = &solo["maps"][0];
+    for key in ["map", "map_key", "map_icon", "mode", "mode_url"] {
+        assert!(!map[key].is_null(), "{key}: {map}");
+    }
+    let fastest = runs(&solo, "fastest");
+    let kills = runs(&solo, "kills");
+    assert!(!fastest.is_empty() && kills.len() >= fastest.len(), "losses count for kills too");
+    assert!(fastest.iter().all(|run| run["won"] == true && run["party"] == 1));
+    let run = &fastest[0];
+    assert_eq!(
+        keys(run),
+        ["ended_at", "gear_level", "kills", "party", "players", "revision", "side", "team_size", "time_ms", "won"]
+    );
+    // None of the deserted 21st (ended 20 thirds of a day ago) nor the 31st's late joiner.
+    let ended: Vec<u64> = kills.iter().map(|run| run["ended_at"].as_u64().unwrap()).collect();
+    for nth in [20, 30] {
+        assert!(!ended.contains(&(NOW - DAY * (40 - nth) / 3)), "{nth}");
+    }
+    // A board's list: each player once, the fastest first.
+    for map in solo["maps"].as_array().unwrap() {
+        let list = map["fastest"].as_array().unwrap();
+        let ids: Vec<&Value> = list.iter().map(|run| &run["players"][0]["id"]).collect();
+        let unique: std::collections::BTreeSet<String> = ids.iter().map(|id| id.to_string()).collect();
+        assert_eq!(unique.len(), ids.len());
+        assert!(list.windows(2).all(|pair| pair[0]["time_ms"].as_u64() <= pair[1]["time_ms"].as_u64()));
+    }
+    let team = ask("/api/history/bot-runs?runners=team");
+    assert!(runs(&team, "kills").iter().all(|run| run["party"].as_u64().unwrap() >= 2));
+    assert!(!runs(&team, "kills").is_empty());
+    let narrowed = ask("/api/history/bot-runs?revision=88&team_size=8");
+    assert!(runs(&narrowed, "kills").iter().all(|run| run["revision"] == 88 && run["team_size"] == 8));
+    for bad in ["runners=duo", "revision=0", "team_size=x"] {
+        assert!(Endpoint::parse("/api/history/bot-runs", bad).is_err(), "{bad}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The preview's history is one the API serves whole.
 #[test]
 fn the_previews_history_is_served() {
@@ -1663,7 +1855,7 @@ fn the_previews_history_is_served() {
     let ask = |target: &str| {
         let (path, query) = target.split_once('?').unwrap_or((target, ""));
         let endpoint = Endpoint::parse(path, query).unwrap();
-        answer(&endpoint, history, None, &|_| false, &[], Lang::En, NOW).unwrap()
+        answer(&endpoint, history, None, &|_| false, &|_| None, &[], Lang::En, NOW).unwrap()
     };
     assert_eq!(ask("/api/history/top")["players"].as_array().unwrap().len(), 12);
     assert_eq!(ask("/api/history/matches?limit=50")["matches"].as_array().unwrap().len(), 23);
@@ -1688,6 +1880,48 @@ fn the_previews_history_is_served() {
     let of_modes: Vec<&Value> = maps["maps"].as_array().unwrap().iter().flat_map(|map| map["modes"].as_array().unwrap()).collect();
     assert!(of_modes.iter().any(|mode| mode["sides"].is_null()), "the free-for-all");
     assert!(of_modes.iter().any(|mode| mode["sides"]["draws"] == 1), "the draw");
+    // The clans by each column, most and fewest first.
+    let value = |key: &str, clan: &Value| {
+        let totals = &clan["totals"];
+        match key {
+            "level" | "members" => clan[key].as_f64().unwrap(),
+            "headshot_rate" => {
+                totals["headshots"].as_f64().unwrap() / totals["kills"].as_f64().unwrap().max(1.0)
+            }
+            _ => totals[key].as_f64().unwrap(),
+        }
+    };
+    for key in [
+        "matches", "level", "members", "wins", "win_rate", "kills", "kd", "score_avg", "headshot_rate",
+    ] {
+        for order in ["desc", "asc"] {
+            let list = ask(&format!("/api/history/clans?by={key}&order={order}"));
+            assert_eq!(list["by"], key);
+            let values: Vec<f64> = list["clans"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|clan| value(key, clan))
+                .collect();
+            assert!(values.len() > 1, "{key}: {values:?}");
+            // The answer's ratios are rounded to two places.
+            let sorted = values.windows(2).all(|pair| match order {
+                "desc" => pair[0] >= pair[1] - 0.006,
+                _ => pair[0] <= pair[1] + 0.006,
+            });
+            assert!(sorted, "{key} {order}: {values:?}");
+        }
+    }
+    // The item the game data no longer has (GONE, in some kits) is nobody's favourite.
+    for player in ask("/api/history/top")["players"].as_array().unwrap() {
+        let id = &player["player"]["id"];
+        let favourites = ask(&format!("/api/history/player/equipment?id={id}"));
+        let weapons = favourites["weapons"].as_array().unwrap();
+        assert!(
+            weapons.iter().all(|item| item["name"].is_string()),
+            "{favourites}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1721,9 +1955,253 @@ fn a_match_has_its_maps_picture_as_the_rooms_draw_it() {
     let _ = std::fs::remove_dir_all(&dir);
     let accounts = preview(&dir, NOW, 0);
     let endpoint = Endpoint::parse("/api/history/matches", "limit=50").unwrap();
-    let answer = answer(&endpoint, accounts.history().unwrap(), None, &|_| false, &[], Lang::En, NOW).unwrap();
+    let answer = answer(&endpoint, accounts.history().unwrap(), None, &|_| false, &|_| None, &[], Lang::En, NOW).unwrap();
     for played in answer["matches"].as_array().unwrap() {
         assert!(played["map_icon"].as_str().unwrap().starts_with("/wiki/icons/maps/"));
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The Speedruns page is its own: its view and words; the stats page has
+/// neither.
+#[test]
+fn the_speedruns_page_is_apart_from_the_stats() {
+    let runs = speedruns_page(Lang::En, "").body;
+    assert!(runs.contains("data-view=speedruns"));
+    assert!(runs.contains("\"fastest\":\"Fastest win\""));
+    let stats = page(Lang::En, "", "").body;
+    assert!(!stats.contains("data-view"));
+    assert!(!stats.contains("Fastest win"));
+}
+
+/// What [`dress`] put on an account.
+pub(crate) struct Dressed {
+    gun: u16,
+    scope: u16,
+    camo: u16,
+    booster: u16,
+    /// The gun's two rolled bonuses: one kind's strongest, another's weakest.
+    best: u32,
+    gain: u32,
+}
+
+/// A kit as players make them, in the account's first place: a gun of the
+/// game data with a scope it fits and a camouflage, two rolled bonuses, its
+/// ammunition, a helmet and a jacket, a booster in a pocket.
+pub(crate) fn dress(account: &mut Account) -> Dressed {
+    use session::v026g::account::{KitSlot, Upgrade};
+    use survarium::v026g::dictionary::Dictionary;
+    use survarium::v026g::item_params::{PocketShare, item_params};
+    use survarium::v026g::lobby::FULL_CONDITION;
+    use survarium::v026g::modifications::{self, Modifications};
+    use survarium::v026g::{scopes, weapon_modules::Modules};
+
+    let dictionary = Dictionary::shared();
+    let live = |dict_id: u16| {
+        dictionary
+            .item(dict_id)
+            .is_some_and(|item| item.retired_for.is_none())
+    };
+    let first = |wanted: &dyn Fn(u16) -> bool| {
+        dictionary
+            .items
+            .iter()
+            .map(|item| item.dict_id)
+            .find(|&dict_id| live(dict_id) && item_params(dict_id).is_some() && wanted(dict_id))
+            .unwrap()
+    };
+    // A scope the game data fits to a gun (the tests' archive has no modules
+    // table: an AK-74M and a scope).
+    let (gun, scope) = scopes::pairs(dictionary, Modules::shared())
+        .into_iter()
+        .find(|&(gun, scope)| live(gun) && live(scope))
+        .unwrap_or_else(|| {
+            (
+                dict_id("ak_74m"),
+                first(&|dict_id| dictionary.item(dict_id).unwrap().category == scopes::SCOPE_CATEGORY),
+            )
+        });
+    let camo = first(&|dict_id| dictionary.item(dict_id).unwrap().category == 25);
+    let ammo = first(&|dict_id| dictionary.is_stack(dict_id) && dictionary.fits(dict_id, 8));
+    let booster = first(&|dict_id| {
+        dictionary.fits(dict_id, 13)
+            && item_params(dict_id).unwrap().pocket_share == PocketShare::Whole
+            && !item_params(dict_id).unwrap().default_modifications.is_empty()
+    });
+    // Two kinds the gun rolls, each its rows weakest first.
+    let mut kinds: BTreeMap<u8, Vec<&modifications::Modification>> = BTreeMap::new();
+    for row in Modifications::shared().candidates(gun, &[]) {
+        kinds.entry(row.kind).or_default().push(row);
+    }
+    let mut kinds: Vec<Vec<&modifications::Modification>> = kinds
+        .into_values()
+        .filter(|rows| rows.len() > 1)
+        .collect();
+    for rows in &mut kinds {
+        rows.sort_by(|a, b| a.shown.value.abs().total_cmp(&b.shown.value.abs()));
+    }
+    let best = kinds[0].last().unwrap().id;
+    let gain = kinds[1][0].id;
+
+    let mut give = |dict_id: u16, units: u32| {
+        if dictionary.is_stack(dict_id) {
+            account.add_to_stack(dict_id, units)
+        } else {
+            account.add_item(dict_id, FULL_CONDITION)
+        }
+    };
+    let gun_id = give(gun, 1);
+    let scope_id = give(scope, 1);
+    let camo_id = give(camo, 1);
+    let ammo_id = give(ammo, 300);
+    let booster_id = give(booster, 2);
+    let helmet_id = give(dict_id("bm_helmet_1"), 1);
+    let torso_id = give(dict_id("bm_torso_4"), 1);
+    let item = account.item_mut(gun_id).unwrap();
+    item.modifications = vec![(best, false), (gain, false)];
+    item.upgrades = vec![
+        Upgrade {
+            id: scope_id,
+            a: u32::from(scope),
+            value: 0,
+            param: scopes::SCOPE_SLOT,
+        },
+        Upgrade {
+            id: camo_id,
+            a: u32::from(camo),
+            value: 0,
+            param: modifications::WEAPON_CAMO_SLOT,
+        },
+    ];
+    let kit = &mut account.kits[0];
+    kit.name = "Night raid".to_owned();
+    for (slot, item_id, count) in [
+        (0, helmet_id, 1),
+        (2, torso_id, 1),
+        (7, gun_id, 1),
+        (8, ammo_id, 120),
+        (13, booster_id, 1),
+    ] {
+        kit.slots[slot] = Some(KitSlot { item_id, count });
+    }
+    Dressed {
+        gun,
+        scope,
+        camo,
+        booster,
+        best,
+        gain,
+    }
+}
+
+#[test]
+fn a_players_kits_are_what_the_games_information_window_shows() {
+    use session::v026g::{matchmaking, wire};
+    let world = world("kits");
+    let account = world.game.accounts.get(world.alice).unwrap();
+    let dressed = dress(&mut account.locked());
+    let body = world.ok(&format!("/api/history/player/kits?id={}", world.alice));
+    let kits = body["kits"].as_array().unwrap();
+    assert_eq!(kits.len(), 3);
+    let kit = &kits[0];
+    assert_eq!(kit["name"], "Night raid");
+    let locked = account.locked().clone();
+    assert_eq!(kit["level"], matchmaking::kit_level(&locked, &locked.kits[0]));
+    // The gun: its modules unpacked from the game's records, its bonuses in
+    // the lobby's colours, its rounds.
+    let gun = &kit["weapons"][0];
+    assert_eq!(gun["item"]["id"], dressed.gun);
+    assert_eq!(gun["item"]["wiki"], "weapons");
+    assert_eq!(gun["item"]["custom_name"], Value::Null);
+    let modules: Vec<(&str, &str)> = gun["item"]["modules"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|module| (module["label"].as_str().unwrap(), module["name"].as_str().unwrap()))
+        .collect();
+    let scope_name = modifiers::item_name(Lang::En, dressed.scope);
+    let camo_name = modifiers::item_name(Lang::En, dressed.camo);
+    assert_eq!(
+        modules,
+        [
+            (modifiers::text(Lang::En, "st_srp_scope_slot").as_str(), scope_name.as_str()),
+            (modifiers::text(Lang::En, "st_filter_camo").as_str(), camo_name.as_str()),
+        ]
+    );
+    let table = survarium::v026g::modifications::Modifications::shared();
+    let bonuses = gun["item"]["bonuses"].as_array().unwrap();
+    let rolled = &bonuses[bonuses.len() - 2..];
+    let value = |id: u32| {
+        let shown = table.modification(id).unwrap().shown;
+        let property = survarium::v026g::ui_properties::UiProperties::shared()
+            .get(shown.property)
+            .unwrap();
+        modifiers::strength(Lang::En, property, shown.value)
+    };
+    assert_eq!(rolled[0]["value"], value(dressed.best));
+    assert_eq!(rolled[0]["tone"], "best");
+    assert_eq!(rolled[1]["value"], value(dressed.gain));
+    assert_eq!(rolled[1]["tone"], "gain");
+    assert_eq!(gun["ammo"][0]["count"], 120);
+    // The armour by its slots' names, the booster's bonuses gold.
+    let armour: Vec<&str> = kit["armour"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|piece| piece["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        armour,
+        [
+            modifiers::text(Lang::En, "st_filter_helmet"),
+            modifiers::text(Lang::En, "st_filter_body_armor")
+        ]
+    );
+    let booster = &kit["pockets"][0]["item"];
+    assert_eq!(booster["id"], dressed.booster);
+    assert!(
+        booster["bonuses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|bonus| bonus["tone"] == "best" || bonus["tone"] == "loss")
+    );
+    // The two empty kits are there, as in the game.
+    assert_eq!(kits[1]["name"], Value::Null);
+    assert_eq!(kits[1]["weapons"], json!([]));
+    // Every item the game's window gets (its `93`) is on the page, nothing else.
+    let mut sent: Vec<u64> = wire::account_body(&locked)
+        .items
+        .iter()
+        .map(|item| u64::from(item.dict_id))
+        .collect();
+    let mut shown: Vec<u64> = Vec::new();
+    for kit in kits {
+        let items = kit["weapons"].as_array().unwrap().iter().flat_map(|weapon| {
+            std::iter::once(&weapon["item"])
+                .chain(weapon["ammo"].as_array().unwrap().iter().map(|row| &row["item"]))
+        });
+        // A quick place holds an item, or is empty or a container; the tank's shows the backpack's,
+        // a covered slot the piece that covers it.
+        let rest = ["armour", "pockets", "ammo"].into_iter().flat_map(|list| {
+            kit[list]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|row| row["kind"] != "tank" && row["covered"] != true)
+                .filter_map(|row| row.get("item"))
+        });
+        shown.extend(items.chain(rest).map(|item| item["id"].as_u64().unwrap()));
+    }
+    sent.sort_unstable();
+    shown.sort_unstable();
+    assert_eq!(shown, sent);
+    assert!(!body.to_string().contains("item_id"));
+    // Only a player the site shows: Carol has no public match.
+    assert_eq!(
+        world.get(&format!("/api/history/player/kits?id={}", world.carol)).0,
+        "404 Not Found"
+    );
+    assert_eq!(world.get("/api/history/player/kits?id=999999").0, "404 Not Found");
+    assert_eq!(world.get("/api/history/player/kits").0, "400 Bad Request");
 }

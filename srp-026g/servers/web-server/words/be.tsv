@@ -50,11 +50,9 @@ By set	Па наборы
 By slot	Па слоце
 Wiki	Вікі
 Equipment	Экіпіроўка
-Equipment reference	Даведнік экіпіроўкі
 pieces	прадметаў
 Nothing matches.	Нічога не знойдзена.
 Stats	Статыстыка
-Public matches	Публічныя матчы
 The stats need JavaScript.	Для статыстыкі патрэбны JavaScript.
 Skhid	Skhid
 mode {0}	рэжым {0}
@@ -92,6 +90,8 @@ Matches now	Матчы цяпер
 Skhid &middot; Survarium <i>0.26g</i> community server	Skhid &middot; сервер супольнасці Survarium <i>0.26g</i>
 Legal notice	Прававая інфармацыя
 Not found.	Не знойдзена.
+Too many wrong tokens; wait a minute.	Занадта шмат няправільных токенаў; пачакайце хвіліну.
+Wrong token.	Няправільны токен.
 No such user.	Няма такога карыстальніка.
 New accounts are taken again.	Новыя акаўнты зноў прымаюцца.
 New accounts are refused; existing players sign in as before.	Новыя акаўнты не прымаюцца; гульцы з акаўнтам уваходзяць як раней.
@@ -150,7 +150,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Запусціце <code>Skhid
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows папярэджвае пра невядомага выдаўца? Дазвольце запуск.<br>Linux: <code>bash Skhid.sh launcher</code>, гл. <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows папярэджвае пра невядомага выдаўца? Дазвольце запуск.<br>Linux: <code>bash Skhid.sh</code>, гл. <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Запусціце <code>play_skhid.bat</code> у тэчцы <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid («усход» па-ўкраінску) — сервер супольнасці, на якім кліент Survarium {version} зноў можа ўваходзіць, гандляваць, збіраць атрады і гуляць матчы.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord праекта: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Ранні тэставы сервер.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Магчымыя памылкі і збоі. Ваш прагрэс, прадметы і акаўнты могуць знікнуць або быць скінуты ў любы момант, а сервер могуць спыніць у любы момант. Гуляючы, вы з гэтым згаджаецеся.
@@ -163,10 +162,13 @@ New accounts are taken.	Новыя акаўнты прымаюцца.
 Stop new registrations	Спыніць новыя рэгістрацыі
 New accounts are refused for now.	Новыя акаўнты цяпер не прымаюцца.
 Take new registrations	Прымаць новыя рэгістрацыі
+Shown once the token is right.	Паказваюцца пасля правільнага токена.
 Password	Пароль
 User name	Імя карыстальніка
 Silver, + or -	Срэбра, + або -
 Change	Змяніць
+Admin	Адміністратар
+Token	Токен
 Money	Грошы
 Ban	Бан
 Unban	Разбан
@@ -175,6 +177,7 @@ Maintenance	Работы
 Signups	Рэгістрацыя
 User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Імя карыстальніка, адрас або дыяпазон (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Гадзіны (пуста — назаўсёды)
+Reason (only admins see it)	Прычына (бачаць толькі адміны)
 Also ban the address it last signed in from	Таксама заблакаваць адрас, з якога ён уваходзіў апошнім
 Ban	Заблакаваць	button
 User name, or an address or range	Імя карыстальніка, адрас або дыяпазон
@@ -258,7 +261,6 @@ no: it sees the change at its next sign-in	не: убачыць змену пр�
 User name	Імя для ўваходу	sign-in
 Character	Персанаж
 Account id	Id акаўнта
-ID	ID
 Earlier names	Ранейшыя імёны
 until {}	да {}
 In the game now	Цяпер у гульні
@@ -305,11 +307,8 @@ level {0}	узровень {0}
 Can roll	Можа выпасці
 Comes with	Ёсць адразу
 Modifiers	Мадыфікатары
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	На прадмет выпадае да трох мадыфікатараў, кожны свайго віду. Чым мацнейшы, тым радзей.
 Weapons	Зброя
-Strengths from common to rare.	Сіла ад звычайнай да рэдкай.
 Built into some items	Убудаваныя ў некаторыя прадметы
-These never roll.	Гэтыя ніколі не выпадаюць.
 No account signs in with that user name (character names are not looked up).	Ніводны акаўнт не ўваходзіць з такім імем (імёны персанажаў не шукаюцца).
 Type the user name the player signs in with.	Увядзіце імя, з якім гулец уваходзіць у гульню.
 Check the account below, then press the reset button.	Праверце акаўнт ніжэй, потым націсніце кнопку скіду.
@@ -369,12 +368,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Пункты
 Skhid wiki	Вікі Skhid
 Skhid · Survarium {version} community server	Skhid · сервер супольнасці Survarium {version}
 Skhid · Survarium {version} TEST server	Skhid · ТЭСТАВЫ сервер Survarium {version}
-COMMUNITY SERVER FOR SURVARIUM	СЕРВЕР СУПОЛЬНАСЦІ SURVARIUM
-TEST SERVER FOR SURVARIUM	ТЭСТАВЫ СЕРВЕР SURVARIUM
 {text} is not an item id: nothing was changed.	{text} — не id прадмета: нічога не зменена.
-Exp	Досвед	formula
-Total	Усяго	formula
-Experience gives levels, and every level gives one skill point.	Досвед дае ўзроўні, а кожны ўзровень — адно ачко навыкаў.
 Clan	Клан
 Matches	Матчы	stats
 Player name	Імя гульца
@@ -438,16 +432,18 @@ Accuracy	Дакладнасць
 Weapon	Зброя
 Kit	Камплект
 Favourite equipment	Любімая экіпіроўка
+Nothing in this kit.	У гэтым камплекце нічога няма.
 1000+ shots	1000+ стрэлаў
 5+ matches	5+ матчаў
 HS %	У галаву %
 Avg distance	Сяр. дыстанцыя
 Through walls	Праз сцены
-WALLS %	СЦЕНЫ %
+Walls %	Сцены %
 Ricochets	Рыкашэтам
 No weapons counted yet.	Зброя яшчэ не падлічана.
 No public matches yet.	Публічных матчаў яшчэ няма.
 No player with public matches named “{}”.	Гульца з публічнымі матчамі па імені «{}» няма.
+No player with the id {} has public matches.	Гульца з ідэнтыфікатарам {} і публічнымі матчамі няма.
 No clan tagged [{}].	Клана [{}] няма.
 No public match {}.	Публічнага матчу {} няма.
 This server keeps no match history.	Гэты сервер не захоўвае гісторыю матчаў.
@@ -591,14 +587,12 @@ Pistol	Пісталет
 Shotgun	Драбавік
 Assault rifle	Штурмавая вінтоўка
 Machine gun	Кулямёт
-Skhid revision {revision}	Skhid, рэвізія {revision}
 Stat	Характарыстыка
 Better	Лепш
 Worse	Горш
 weapons	адз. зброі	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Параўноўвайце зброю або разгортвайце радок, каб убачыць шкоду, кіравальнасць, дакладнасць, аддачу і разгойдванне прыцэла.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Значэнні з выбраным патронам, спачатку са стандартным для зброі. Мадыфікацыі і бонусы персанажа не ўлічаны. Картка ў гульні паказвае найбольшую шкоду і найбольшую бранябойнасць сярод усіх патронаў зброі.
 Find a weapon	Знайсці зброю
+Values with the chosen round, without upgrades or character bonuses.	Значэнні з выбраным патронам, без мадыфікацый і бонусаў персанажа.
 Weapon class	Клас зброі
 All classes	Усе класы
 Damage: high to low	Шкода: па змяншэнні
@@ -607,7 +601,6 @@ Compare weapons	Параўнанне зброі
 Only differences	Толькі адрозненні
 Color better / worse values	Вылучаць лепшыя / горшыя значэнні
 Recoil and spread →	Аддача і раскід →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Выберыце дзве адзінкі зброі для параўнання. Аднолькавыя значэнні і нейтральныя ўласцівасці захоўваюць звычайны колер.
 No differences in the displayed stats.	Адрозненняў у паказаных характарыстыках няма.
 m	м	unit
 kg	кг	unit
@@ -632,7 +625,6 @@ Movement speed modifier	Мадыфікатар хуткасці перамяшч
 Base aim zoom	Базавае павелічэнне прыцэла
 Fire modes	Рэжымы стральбы
 Accuracy & spread	Дакладнасць і раскід
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Значэнні раскіду падаюцца ў адзінках гульні. Параметры росту і аднаўлення паказаны без ацэнкі «лепш/горш».
 Base dispersion	Базавы раскід
 Hip-fire spread multiplier	Множнік раскіду ад сцягна
 Spread added per shot	Раскід ад стрэлу
@@ -894,16 +886,14 @@ Top-down view of	Выгляд зверху:
 Now click the target.	Цяпер націсніце на мэту.
 Click the shooter, then the target.	Націсніце на стралка, потым на мэту.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Аранжавае кола: поўная шкода да {from} м; пункцірнае: мінімум ад {to} м.
-health shown ×100 (body 100, head 40)	здароўе ×100 (цела 100, галава 40)
 Shooter	Стралок
-fires	страляе
 Distance to target	Дыстанцыя да мэты
 Wall in front of the target	Сцяна перад мэтай
 Weapon bonuses	Бонусы зброі
-— — HIT — →	— — ТРАПЛЕННЕ — →
-takes the hit	атрымлівае трапленне
 Current pain	Бягучы боль
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Боль, які мэта ўжо мае ад ранейшых трапленняў. Спадае да нуля па 10 за секунду, калі 8 с няма трапленняў.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Тая ж дыстанцыя, сцяна, частка цела, браня і эфекты мэты. Кожная зброя бярэ свой лепшы патрон для гэтай мэты, калі не выбраны «стандартны патрон». Націсніце на радок, каб выбраць гэту зброю.
+Spread values use the game's own units.	Значэнні раскіду падаюцца ў адзінках гульні.
+Pain drains back to none at 10 a second once 8 s pass without a hit.	Боль спадае да нуля па 10 за секунду, калі 8 с няма трапленняў.
 Armour bonuses	Бонусы брані
 Artefacts, drugs & skills	Артэфакты, прэпараты і навыкі
 Measure on a map	Вымераць на карце
@@ -912,7 +902,6 @@ bullet before armour	куля да брані
 after this armour	пасля гэтай брані
 Every body part, this shot	Кожная частка цела, гэты стрэл
 Every weapon against this target	Уся зброя супраць гэтай мэты
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Тая ж дыстанцыя, сцяна, частка цела, браня і эфекты мэты. Кожная зброя бярэ свой лепшы патрон для гэтай мэты, калі не выбраны «стандартны патрон». Націсніце на радок, каб выбраць гэту зброю.
 Formula	Формула
 Healing	Лячэнне
 Previous shot	Папярэдні стрэл
@@ -952,10 +941,10 @@ Next activation	Наступная актывацыя
 Regeneration limit	Мяжа рэгенерацыі
 Missing health restored	Аднаўленне страчанага здароўя
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Кожная актывацыя пакідае артэфакту 80% сілы: 100 → 80 → 64 → 51%…, і 90%, пакуль у кішэні яго ўладальніка {booster}: 100 → 90 → 81 → 73%… Ён не вычэрпваецца, а актывацыі застаюцца з гэтай копіяй, пакуль вы не атрымаеце новую.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Кожны радок: пасля столькіх актывацый па 80% — пасіў цяпер і наступная актывацыя. Слабеюць толькі копіі, якія актывавала клавіша.
 It still cures injuries on every activation.	Ён па-ранейшаму лечыць траўмы пры кожнай актывацыі.
 Its skills work at its power: {skills}.	Яго навыкі дзейнічаюць з яго сілай: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Мяжа рэгенерацыі дадаецца да ўласнай мяжы кожнай часткі цела, але не вышэй за поўную.
+Only the copies a press fires wear.	Слабеюць толькі копіі, якія актывавала клавіша.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Анамаліі
@@ -1031,6 +1020,7 @@ Badges	Значкі
 Drops	Выпадаюць
 Original drops	Выпадаюць: арыгінальныя
 Original premium	Прэміум: арыгінальныя
+Weapon paints	Афарбоўкі зброі
 Given	Выдаюцца
 Each faction sells its own for silver.	Кожная фракцыя прадае свае за срэбра.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Прадаюцца за срэбра: значок фракцыі прадае гэтая фракцыя са звання, якое ён называе, астатнія — усе гандляры.
@@ -1096,3 +1086,20 @@ Medicine	Медыкаменты
 Boosters	Стымулятары
 Grenades and traps	Гранаты і капканы
 Other	Іншае
+# The stats' Bot runs board.
+Solo	Сола
+Fastest win	Найхутчэйшая перамога
+Most kills	Найбольш забойстваў
+Time	Час
+Side	Бок	team
+Team size	Памер каманды
+Revision	Рэвізія
+All revisions	Усе рэвізіі
+Party	Група
+All sizes	Усе памеры
+Equipment level	Узровень экіпіроўкі
+Date	Дата
+Records	Рэкорды
+No runs yet.	Забегаў пакуль няма.
+Speedruns	Спідраны
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid («усход» па-ўкраінску) — сервер супольнасці, які вяртае Survarium {version}: уваход у гульню, атрады і матчы.

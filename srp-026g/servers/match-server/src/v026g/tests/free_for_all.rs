@@ -152,7 +152,7 @@ fn a_timed_batteries_match_takes_no_server_bots() {
 /// for players alone.
 #[test]
 fn server_bots_only_play_the_16_supported_pvb_maps() {
-    use session::v026g::match_kind::{BotsFrom, MatchKind};
+    use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
     use session::v026g::pvb::MAPS;
 
     let registry = MatchRegistry::new("127.0.0.1", 1236);
@@ -166,7 +166,7 @@ fn server_bots_only_play_the_16_supported_pvb_maps() {
 
     for kind in [
         MatchKind::WithBots(BotsFrom::Play),
-        MatchKind::WithBots(BotsFrom::Room),
+        MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
     ] {
         for map_id in [MAP_BATTERIES, MAP_TDM] {
             let mut ok = seated(5, map_id, &[3, 4]);

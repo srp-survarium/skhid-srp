@@ -68,8 +68,8 @@ package survarium.rooms
             // A private room has no size or max level of its own (the owner's
             // of 2026-10-26).
             var info:String = win.say("st_srp_rooms_level") + " " + String(room.level)
-                + (RoomKind.hasPin(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max) + "  ·  " + room.size + " v " + room.size)
-                + (room.kind == RoomKind.WITH_BOTS ? "  ·  BOT" : room.kind == RoomKind.PRIVATE ? "  ·  PIN" : "");
+                + (RoomKind.isPrivate(room.kind) ? "" : "  ·  " + win.say("st_srp_rooms_max") + " " + win.levelText(room.max) + "  ·  " + room.size + " v " + room.size)
+                + [""].concat(RoomKind.marks(room.kind)).join("  ·  ");
             look.text(look._content, info, 16, 50, look._w - 32, 15, RoomsLook.GREY);
             // The banner: the phase and its time.
             var band:Shape = new Shape();
@@ -91,7 +91,7 @@ package survarium.rooms
             // has (RoomsWire.CARDS: four since the owner's of 2026-11-26).
             var cw:int = int((look._w - 32 - (RoomsWire.CARDS - 1) * CARD_GAP) / RoomsWire.CARDS);
             // A private room's teams take a line more under the cards.
-            var ch:int = Math.min(190, int((look._h - y) * 0.48)) - (RoomKind.hasPin(room.kind) && room.teams != null ? TEAM_HEAD : 0);
+            var ch:int = Math.min(190, int((look._h - y) * 0.48)) - (RoomKind.isPrivate(room.kind) && room.teams != null ? TEAM_HEAD : 0);
             var pictureH:int = ch - 58;
             for (var i:int = 0; i < room.cards.length; i++)
             {
@@ -172,7 +172,7 @@ package survarium.rooms
             look.text(look._content, win.say("st_srp_rooms_players").toUpperCase(), 28, y + 10, 140, 15, RoomsLook.LIGHT);
             // A private room: its owner's two teams (the owner's of
             // 2026-10-26); an open room: one list, the sides drawn at the start.
-            var arranged:Boolean = RoomKind.hasPin(room.kind) && room.teams != null;
+            var arranged:Boolean = RoomKind.isPrivate(room.kind) && room.teams != null;
             var roster:String = room.members.length + " / " + room.size * 2;
             if (arranged)
             {
@@ -310,7 +310,7 @@ package survarium.rooms
                 nameX = mx + 52;
             }
             // The buttons at the row's right end: the move, then the kick.
-            var buttons:int = (move != null ? 1 : 0) + (room.owner && RoomKind.hasPin(room.kind) && !member.me ? 1 : 0);
+            var buttons:int = (move != null ? 1 : 0) + (room.owner && RoomKind.isPrivate(room.kind) && !member.me ? 1 : 0);
             // A long name cut to its place, the owner's tag kept whole.
             // Away (its game gone for now): grey until it is back, or out
             // of the room after about 90 s (`memberColour`).
@@ -321,12 +321,12 @@ package survarium.rooms
             // The creator is named only in a private room: a public room (made from Play) has no owner
             // (the owner, 2026-11-15: "we should also remove from public lobbies ... the (owner) tag",
             // "since there are no room owners right now").
-            RoomsLook.fitName(nameField, member.name, member.owner && RoomKind.hasPin(room.kind) ? "  (" + win.say("st_srp_rooms_owner_tag") + ")" : "");
+            RoomsLook.fitName(nameField, member.name, member.owner && RoomKind.isPrivate(room.kind) ? "  (" + win.say("st_srp_rooms_owner_tag") + ")" : "");
             look.squadIcon(inner, nameField, member.squad, member.squad == RoomsLook.ourSquad(room.members), 16);
             var bx:Number = mx + colW - 44;
             // A private room's teams: small buttons inside the row (its rows
             // are lower than the game's button).
-            if (RoomKind.hasPin(room.kind) && room.teams != null)
+            if (RoomKind.isPrivate(room.kind) && room.teams != null)
             {
                 var ch:int = Math.min(22, rowH - 4);
                 var cy:Number = my + int((rowH - ch) / 2);
@@ -341,7 +341,7 @@ package survarium.rooms
             }
             var by:Number = my + int((rowH - 28) / 2);
             // Only a private room (a PIN) turns a member out.
-            if (room.owner && RoomKind.hasPin(room.kind) && !member.me)
+            if (room.owner && RoomKind.isPrivate(room.kind) && !member.me)
                 look.button(inner, "×", bx, by, 30, onKick, m, 28);
         }
 
@@ -399,7 +399,7 @@ package survarium.rooms
         internal function startsByOwner():Boolean
         {
             var room:Object = win._room;
-            return room != null && RoomKind.hasPin(room.kind) && room.owner && room.phase == RoomPhase.WAITING;
+            return room != null && RoomKind.isPrivate(room.kind) && room.owner && room.phase == RoomPhase.WAITING;
         }
 
         private function myFit():int
@@ -462,7 +462,7 @@ package survarium.rooms
                     : why != "" ? why
                     : unfit != "" ? unfit : win.say("st_srp_rooms_late_hint");
             }
-            else if (RoomKind.hasPin(win._room.kind))
+            else if (RoomKind.isPrivate(win._room.kind))
             {
                 // A private room: its owner's Start, nobody's count.
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();

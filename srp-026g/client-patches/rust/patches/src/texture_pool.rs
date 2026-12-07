@@ -20,8 +20,10 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::log::{Piece, Piece::*, parts};
-use crate::vostok::texture_pool::{Level, NoSlot, Pool, Want};
-use crate::vostok::{Context, Flow, GameCell, Lock, TexturePoolOnNoSlotExit, Thread};
+use crate::vostok::texture_pool::{Batch, Level, NoSlot, Pool, PoolRef, Want};
+use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+
+use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, TexturePoolOnNoSlotExit, Thread};
 
 /// The sizes a request may take instead of `wanted`, largest first: each above `resident`.
 fn smaller_levels(resident: Level, wanted: Level) -> impl Iterator<Item = Level> {
@@ -35,11 +37,22 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
     };
     let thread = ctx.thread();
     let want = request.want();
-    let grown = GROWN.get(thread);
+    let grown = GROWN.load(Ordering::Relaxed);
     let more = want.wanted.mips > want.resident.mips;
+    let lobby = lobby_mode();
     let outcome = match slot_bytes(want.wanted, want.format) {
+        // the lobby's own slots, let go at a match's connect
+        Some(bytes) if more && lobby == Lobby::Grow && lobby_grown() + bytes <= LOBBY_BUDGET && request.grow(want.wanted) => {
+            note_lobby_slot(thread, request.pool_ref(want.wanted), bytes);
+            Outcome::Grew
+        }
+        // the lobby's slots are being let go: nothing grows meanwhile (they must stay the last)
+        Some(_) if lobby == Lobby::Release => match smaller_levels(want.resident, want.wanted).find(|&level| request.take(level)) {
+            Some(level) => Outcome::Took(level),
+            None => Outcome::Stays,
+        },
         Some(bytes) if more && grown + bytes <= GROWN_BUDGET && request.grow(want.wanted) => {
-            GROWN.set(thread, grown + bytes);
+            GROWN.store(grown + bytes, Ordering::Relaxed);
             Outcome::Grew
         }
         _ => match smaller_levels(want.resident, want.wanted).find(|&level| request.take(level)) {
@@ -48,7 +61,7 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
         },
     };
     if log_on(thread) {
-        report(thread, &request, want, outcome, GROWN.get(thread));
+        report(thread, &request, want, outcome, GROWN.load(Ordering::Relaxed));
     }
     match outcome {
         Outcome::Grew | Outcome::Took(_) => Flow::Exit(TexturePoolOnNoSlotExit::Next),
@@ -65,8 +78,109 @@ pub fn on_no_slot(ctx: &mut Context<'_>) -> Flow<TexturePoolOnNoSlotExit> {
 /// as patch 70 keeps of them (KEPT_BYTES).
 const GROWN_BUDGET: u64 = 256 << 20;
 
-/// The bytes the slots made so far take.
-static GROWN: GameCell<u64> = GameCell::new(0);
+/// The bytes the slots made so far take: written by the render thread alone (a request with
+/// no slot), read by the lobby's timing on the game's.
+static GROWN: AtomicU64 = AtomicU64::new(0);
+
+/// The bytes of the slots made for requests so far (the lobby's timing says them).
+pub(crate) fn grown() -> u64 {
+    GROWN.load(Ordering::Relaxed)
+}
+
+/// The slots the lobby may add for the looks it keeps (its own, not [`GROWN_BUDGET`]'s): they
+/// are let go when a match is connected to, slots and video memory both.
+const LOBBY_BUDGET: u64 = 192 << 20;
+
+/// What the lobby's slots do now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lobby {
+    /// None is made (a match, or no lobby yet).
+    Off,
+    /// The lobby is shown: a request with no slot of its size may get one of the lobby's.
+    Grow,
+    /// A match was connected to: each of the lobby's slots goes at a batch when it is free; none
+    /// is made meanwhile.
+    Release,
+}
+
+static LOBBY: AtomicU8 = AtomicU8::new(0);
+/// The bytes of the lobby's slots alive.
+static LOBBY_GROWN: AtomicU64 = AtomicU64::new(0);
+
+/// The lobby's slots of each pool: the pool, how many, the bytes of one.
+type LobbySlots = [Option<(PoolRef, u32, u64)>; 32];
+static LOBBY_SLOTS: Lock<LobbySlots> = Lock::new([None; 32]);
+
+fn lobby_mode() -> Lobby {
+    match LOBBY.load(Ordering::Acquire) {
+        1 => Lobby::Grow,
+        2 => Lobby::Release,
+        _ => Lobby::Off,
+    }
+}
+
+/// The lobby is shown (`Grow`) or a match was connected to (`Release`): lobby_dress's. A release
+/// asked while nothing is the lobby's is none.
+pub fn set_lobby(mode: Lobby) {
+    let value = match mode {
+        Lobby::Grow => 1,
+        Lobby::Release if lobby_grown() > 0 => 2,
+        Lobby::Release | Lobby::Off => 0,
+    };
+    LOBBY.store(value, Ordering::Release);
+}
+
+/// The bytes of the lobby's slots alive (the lobby's timing says them).
+pub(crate) fn lobby_grown() -> u64 {
+    LOBBY_GROWN.load(Ordering::Relaxed)
+}
+
+/// Whether the lobby may still add slots for a look: while it is shown, a look's worth of its
+/// budget left (a parked look takes up to 7 MiB of slots, lobby-dress.md).
+pub fn lobby_room() -> bool {
+    lobby_mode() == Lobby::Grow && lobby_grown() + (8 << 20) <= LOBBY_BUDGET
+}
+
+fn note_lobby_slot(thread: &Thread, pool: Option<PoolRef>, bytes: u64) {
+    LOBBY_GROWN.fetch_add(bytes, Ordering::Relaxed);
+    let Some(pool) = pool else { return };
+    LOBBY_SLOTS.with(thread, |slots| {
+        if let Some(entry) = slots.iter_mut().flatten().find(|entry| entry.0 == pool) {
+            entry.1 += 1;
+        } else if let Some(room) = slots.iter_mut().find(|room| room.is_none()) {
+            *room = Some((pool, 1, bytes));
+        }
+    });
+}
+
+/// process_streaming before a batch is given slots (`streaming.batch`): while the lobby's slots
+/// are let go, each that is the last of its pool and free goes; when none is left, none is
+/// made until the lobby is shown again.
+pub fn on_batch(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if lobby_mode() != Lobby::Release {
+        return Flow::Continue;
+    }
+    let Some(batch) = Batch::at_site(ctx) else { return Flow::Continue };
+    let thread = ctx.thread();
+    let left = LOBBY_SLOTS.with(thread, |slots| {
+        for room in slots.iter_mut() {
+            let Some((pool, count, bytes)) = room.as_mut() else { continue };
+            while *count > 0 && batch.pop_free(*pool) {
+                *count -= 1;
+                LOBBY_GROWN.fetch_sub(*bytes, Ordering::Relaxed);
+            }
+            if *count == 0 {
+                *room = None;
+            }
+        }
+        slots.iter().flatten().count()
+    });
+    if left == 0 {
+        LOBBY_GROWN.store(0, Ordering::Relaxed);
+        let _ = LOBBY.compare_exchange(2, 0, Ordering::AcqRel, Ordering::Acquire);
+    }
+    Flow::Continue
+}
 
 /// What a request with no slot of its size got.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -81,7 +195,7 @@ enum Outcome {
 
 /// A slot's video memory: the BC1 (46h) or BC3 (4Ch) blocks of each of its mips; none for
 /// another format (the table has none).
-fn slot_bytes(level: Level, format: u32) -> Option<u64> {
+pub(crate) fn slot_bytes(level: Level, format: u32) -> Option<u64> {
     let block = match format {
         0x46 => 8,
         0x4C => 16,

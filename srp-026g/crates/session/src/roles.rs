@@ -114,16 +114,4 @@ impl SessionStore {
         let written = self.write_now(account_id, &[]);
         Ok(RoleChanged { before, written })
     }
-
-    /// The first admin, while there is none: the account of `user_name`
-    /// (srp's `SRP_FIRST_ADMIN`, read at start). Once an admin exists it
-    /// changes nothing. `Some` with the account made an admin.
-    pub fn grant_first_admin(&self, user_name: &str) -> Option<(u32, ResetWrite)> {
-        if !self.admins().is_empty() {
-            return None;
-        }
-        let account_id = self.account_id_by_name(user_name)?;
-        let changed = self.set_role(account_id, Role::Admin).ok()?;
-        Some((account_id, changed.written))
-    }
 }

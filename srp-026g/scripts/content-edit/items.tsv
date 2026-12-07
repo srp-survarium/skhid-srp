@@ -4,7 +4,9 @@
 # a copy has its plain item's level and defaults and no base rarity. start: the modifications of its
 # own a new item comes with (srp_start), never one of its defaults. form: the item this one is another form
 # of (srp_form), switched in the lobby (docs/notes/visor-switch.md). retired: a copy no longer in the game
-# (srp_retired; the owner's of 2026-12-04, docs/notes/golden_weapons.md, premium_armour.md): an owned one becomes its `like` item at srp's start, and nothing sells or gives one. srp reads them
+# (srp_retired; the owner's of 2026-12-04, docs/notes/golden_weapons.md, premium_armour.md): an owned one becomes its `like` item at srp's start, and nothing sells or gives one;
+# `true`, or the name of the `like` item's own camouflage that is the copy's look (the owner's of 2026-12-06,
+# docs/notes/weapon-camo.md, "Twins"): its owner gets it once, on what the copy became. srp reads them
 # from its game data.
 items	name	base_cost	premium	like	start	form	retired
 3	ak_74m	47500	false				
@@ -311,7 +313,7 @@ items	name	base_cost	premium	like	start	form	retired
 333	uzi_premium	50000	true	uzi	1230		true
 334	vityaz_premium	100000	true	vityaz	1230		true
 335	vss_premium	250000	true	vss	1230		true
-336	sr3m_premium	250000	true	sr3m	1230		
+336	sr3m_premium	250000	true	sr3m	1230		camo_own_sr3m_premium
 337	izh_27_lancaster_premium	50000	true	izh_27_lancaster	1230		true
 338	ak_74n_premium	120000	true	ak_74n	1230		true
 339	weight_booster	1500	false				
@@ -755,24 +757,24 @@ items	name	base_cost	premium	like	start	form	retired
 2223	kriss_vector	113400	false				
 2224	fn_p90	113400	false				
 2225	vepr_12	75000	false				
-2226	vepr_12_premium	200000	true	vepr_12	1230		
+2226	vepr_12_premium	200000	true	vepr_12	1230		camo_own_vepr_12_premium
 2227	saiga_12	75000	false				
-2228	saiga_12_premium	200000	true	saiga_12	1230		
+2228	saiga_12_premium	200000	true	saiga_12	1230		camo_own_saiga_12_premium
 2229	pkp_pecheneg	125000	false				
 2230	neostead_2	2500	false				
-2231	neostead	50000	true	neostead_2	1230		
-2241	akmn_premium	100000	true	akmn	1230		
-2242	akmn_premium_2	100000	true	akmn	1230		
-2243	ak_74u_premium	100000	true	ak_74u	1230		
-2244	vepr_premium	200000	true	vepr	1230		
-2245	ak_12_premium	250000	true	ak_12	1230		
-2246	sks_premium	100000	true	sks	1230		
-2247	sks_premium_2	100000	true	sks	1230		
-2248	vsk_94_premium	250000	true	vsk_94	1230		
-2249	rem_700_premium	100000	true	rem_700	1230		
+2231	neostead	50000	true	neostead_2	1230		camo_own_neostead
+2241	akmn_premium	100000	true	akmn	1230		camo_own_akmn_premium
+2242	akmn_premium_2	100000	true	akmn	1230		camo_own_akmn_premium_2
+2243	ak_74u_premium	100000	true	ak_74u	1230		camo_own_ak_74u_premium
+2244	vepr_premium	200000	true	vepr	1230		camo_own_vepr_premium
+2245	ak_12_premium	250000	true	ak_12	1230		camo_own_ak_12_premium
+2246	sks_premium	100000	true	sks	1230		camo_own_sks_premium
+2247	sks_premium_2	100000	true	sks	1230		camo_own_sks_premium_2
+2248	vsk_94_premium	250000	true	vsk_94	1230		camo_own_vsk_94_premium
+2249	rem_700_premium	100000	true	rem_700	1230		camo_own_rem_700_premium
 2250	vssk_camo	165000	false				
-2251	izh_27_lancaster_premium_2	50000	true	izh_27_lancaster	1230		
-2252	uzi_premium_2	50000	true	uzi	1230		
+2251	izh_27_lancaster_premium_2	50000	true	izh_27_lancaster	1230		camo_own_izh_27_lancaster_premium_2
+2252	uzi_premium_2	50000	true	uzi	1230		camo_own_uzi_premium_2
 2253	ammo_23mm_r	10	false				
 2254	ammo_7.62x51_20	225	false				
 2261	ots14	80000	false				
@@ -1260,6 +1262,121 @@ items	name	base_cost	premium	like	start	form	retired
 3212	camo_atlas_peche_goldfish	1	false				
 3213	camo_atlas_moser_astarta	1	false				
 3214	camo_atlas_moser_ravens	1	false				
+3215	camo_atlas_sunflowers	1	false				
+3216	camo_atlas_sunflowers_earth	1	false				
+3217	camo_atlas_sunflowers_woodcut	1	false				
+3218	camo_atlas_sunflowers_stipple	1	false				
+3219	camo_atlas_sunflowers_night	1	false				
+3220	camo_atlas_sunflowers_red	1	false				
+3221	camo_atlas_korchak_clay	1	false				
+3222	camo_atlas_hutsul_kilim	1	false				
+3223	camo_atlas_firebird	1	false				
+3224	camo_atlas_sirin_alkonost	1	false				
+3225	camo_atlas_perun_oak	1	false				
+3226	camo_atlas_mokosh	1	false				
+3227	camo_atlas_bilibin_firebird	1	false				
+3228	camo_atlas_kurpie_star	1	false				
+3260	camo_own_ak_74n_82	1	false				
+3261	camo_own_izh_27_spring	1	false				
+3262	camo_own_kiparis_flecktarn	1	false				
+3263	camo_own_uzi_hurricane	1	false				
+3264	camo_own_vityaz_winter	1	false				
+3265	camo_own_vss_forest	1	false				
+3266	camo_own_a545_newyear2018	1	false				
+3267	camo_own_a9_91_newyear2019	1	false				
+3268	camo_own_ak_12_halloween_2020	1	false				
+3269	camo_own_ak_74m_victoryday2020	1	false				
+3270	camo_own_ak_74n_premium_2	1	false				
+3271	camo_own_akmn_victoryday2019	1	false				
+3272	camo_own_akmsu_sum19	1	false				
+3273	camo_own_aps_hallowen_2020	1	false				
+3274	camo_own_ash_12_ny16	1	false				
+3275	camo_own_benelli_m4_newyear2018	1	false				
+3276	camo_own_benelli_m4_patrick20	1	false				
+3277	camo_own_beretta93r_premium	1	false				
+3278	camo_own_colt_m1911_daily_bonus	1	false				
+3279	camo_own_famas_patrick21	1	false				
+3280	camo_own_famas_premium	1	false				
+3281	camo_own_fn_fnc_hw2016	1	false				
+3282	camo_own_fn_minimi_newyear2017	1	false				
+3283	camo_own_fn_p90_leagues_01_2017	1	false				
+3284	camo_own_fn_p90_patrick20	1	false				
+3285	camo_own_fort_401_newyear2019	1	false				
+3286	camo_own_fort_401_premium	1	false				
+3287	camo_own_g3a3_premium	1	false				
+3288	camo_own_glock_17_hw2017	1	false				
+3289	camo_own_glock_17_hw2017_premium	1	false				
+3290	camo_own_glock_17_leagues_08_2017	1	false				
+3291	camo_own_hk416_stpatricksday2018	1	false				
+3292	camo_own_jackhammer_premium	1	false				
+3293	camo_own_kedr_premium	1	false				
+3294	camo_own_kiparis_victoryday2020	1	false				
+3295	camo_own_kriss_vector_stpatricksday2018	1	false				
+3296	camo_own_ks_23_camo	1	false				
+3297	camo_own_ks_23_halloween2021	1	false				
+3298	camo_own_l85a2_premium	1	false				
+3299	camo_own_l85a2_stpatricksday2019	1	false				
+3300	camo_own_m4a1_event_0917	1	false				
+3301	camo_own_m4a1_newyear2017	1	false				
+3302	camo_own_mauser_camo	1	false				
+3303	camo_own_mosin_nagant_victoryday2019	1	false				
+3304	camo_own_mp5a1_hw2017	1	false				
+3305	camo_own_mp5a1_stpatricksday2018	1	false				
+3306	camo_own_mp7_newyear2019	1	false				
+3307	camo_own_mp7_silencer_special	1	false				
+3308	camo_own_mp_153_halloween2018	1	false				
+3309	camo_own_msbs_carbine_summer21	1	false				
+3310	camo_own_pkp_pecheneg_premium	1	false				
+3311	camo_own_pp2000_summer17	1	false				
+3312	camo_own_ppsh_event_09_05_2017	1	false				
+3313	camo_own_rem_700_summer17	1	false				
+3314	camo_own_rem_870_premium	1	false				
+3315	camo_own_rpd_premium	1	false				
+3316	camo_own_saiga_12_spring_league_2020	1	false				
+3317	camo_own_scar_h_leagues_11_2016	1	false				
+3318	camo_own_scar_h_newyear2021	1	false				
+3319	camo_own_sks_victoryday2020	1	false				
+3320	camo_own_socom16_summer17	1	false				
+3321	camo_own_spas_12_hw2016	1	false				
+3322	camo_own_spas_12_premium	1	false				
+3323	camo_own_sr2m_premium	1	false				
+3324	camo_own_svd_ny16	1	false				
+3325	camo_own_svd_snow_20	1	false				
+3326	camo_own_svu_a_newyear2019	1	false				
+3327	camo_own_svu_a_premium	1	false				
+3328	camo_own_toz_122_hw2017	1	false				
+3329	camo_own_toz_122_premium	1	false				
+3330	camo_own_toz_34_victoryday2019	1	false				
+3331	camo_own_ump45_halloween2018	1	false				
+3332	camo_own_ump45_ny16	1	false				
+3333	camo_own_val_halloween2018	1	false				
+3334	camo_own_valmet_newyear2017	1	false				
+3335	camo_own_valmet_victoryday2020	1	false				
+3336	camo_own_vepr_summer_heat_2020	1	false				
+3337	camo_own_vepr_12_legend_0919	1	false				
+3338	camo_own_vepr_12_newyear2021	1	false				
+3339	camo_own_vhs_2_hw2016	1	false				
+3340	camo_own_vityaz_newyear2018	1	false				
+3341	camo_own_vsk_94_summer_heat_2020	1	false				
+3342	camo_own_vss_victoryday2021	1	false				
+3343	camo_own_vz58_event_0917	1	false				
+3344	camo_own_vz58_summer_league_2019	1	false				
+3345	camo_own_winchester_1894_victoryday2019	1	false				
+3346	camo_own_ak_12_premium	1	false				
+3347	camo_own_vsk_94_premium	1	false				
+3348	camo_own_sr3m_premium	1	false				
+3349	camo_own_uzi_premium_2	1	false				
+3350	camo_own_rem_700_premium	1	false				
+3351	camo_own_vepr_premium	1	false				
+3352	camo_own_sks_premium_2	1	false				
+3353	camo_own_ak_74u_premium	1	false				
+3354	camo_own_akmn_premium_2	1	false				
+3355	camo_own_vepr_12_premium	1	false				
+3356	camo_own_neostead	1	false				
+3357	camo_own_sks_premium	1	false				
+3358	camo_own_izh_27_lancaster_premium_2	1	false				
+3359	camo_own_saiga_12_premium	1	false				
+3360	camo_own_akmn_premium	1	false				
 5001	decals_num_0001	0	true				
 5002	decals_num_0002	0	true				
 5003	decals_num_0003	0	true				

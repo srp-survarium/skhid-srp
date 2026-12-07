@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	Balkánský DPM
 st_camo_atlas_balkan_splinter	Balkánské střepy
 st_camo_atlas_basalt_shard	Čedičový střep
 st_camo_atlas_belarusian_band	Běloruský pás
+st_camo_atlas_bilibin_firebird	Bilibinův Pták Ohnivák
 st_camo_atlas_birch_leaf	Březový list
 st_camo_atlas_black_ice	Náledí
 st_camo_atlas_black_thicket	Černá houština
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Doutnající list
 st_camo_atlas_erdl_highland	Horský ERDL
 st_camo_atlas_erdl_lowland	Nížinný ERDL
 st_camo_atlas_fab_lizard	Ještěrka FAB
+st_camo_atlas_firebird	Pták Ohnivák
 st_camo_atlas_fired_clay	Pálená hlína
 st_camo_atlas_folk_cut	Lidový výstřižek
 st_camo_atlas_frogskin	Žabí kůže
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Gilioš
 st_camo_atlas_harbor_tiger	Přístavní tygr
 st_camo_atlas_hazard_pixel	Výstražné pixely
 st_camo_atlas_honey_rosette	Medové rozety
+st_camo_atlas_hutsul_kilim	Huculský kilim
 st_camo_atlas_icelandic_broadbrush	Islandský široký štětec
 st_camo_atlas_icelandic_stone_chip	Islandská kamenná drť
 st_camo_atlas_icelandic_watercolor	Islandský akvarel
@@ -621,6 +624,8 @@ st_camo_atlas_kingfisher	Ledňáček
 st_camo_atlas_kingfisher_cut_paper	Vystřihovánka ledňáčka
 st_camo_atlas_kingfisher_reed_stripe	Rákosový pruh ledňáčka
 st_camo_atlas_kingfisher_screenprint	Sítotisk ledňáčka
+st_camo_atlas_korchak_clay	Hlína Korčak
+st_camo_atlas_kurpie_star	Kurpiovská hvězda
 st_camo_atlas_lagoon_rosette	Lagunové rozety
 st_camo_atlas_lapis_cloud	Lazuritový mrak
 st_camo_atlas_lapis_netting	Lazuritová síť
@@ -657,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Mořský vějíř vln
 st_camo_atlas_mauve_static	Lila šum
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
+st_camo_atlas_mokosh	Mokoš
 st_camo_atlas_moro	Moro
 st_camo_atlas_mosaic_cubes	Mozaikové kostky
 st_camo_atlas_moser_astarta	Astarta
@@ -688,6 +694,7 @@ st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pouštní Pantera
 st_camo_atlas_peche_goldfish	Hvězda zlatých rybek
 st_camo_atlas_persimmon_ink	Tomelová tuš
+st_camo_atlas_perun_oak	Perunův dub
 st_camo_atlas_petal_wash	Okvětní lavírka
 st_camo_atlas_pewter_cut_paper	Cínová vystřihovánka
 st_camo_atlas_pewter_reed_stripe	Cínový rákosový pruh
@@ -732,6 +739,7 @@ st_camo_atlas_shard_winter	Střepinová zima
 st_camo_atlas_sienna_wash	Sienová lavírka
 st_camo_atlas_signal_grid	Signální mřížka
 st_camo_atlas_silver_rosette	Stříbrné rozety
+st_camo_atlas_sirin_alkonost	Sirin a Alkonost
 st_camo_atlas_snow_terrain	Sněžný terén
 st_camo_atlas_star_ember	Hvězdný žár
 st_camo_atlas_star_forest	Hvězdný les
@@ -739,6 +747,12 @@ st_camo_atlas_sundown_pebble	Oblázek soumraku
 st_camo_atlas_sundown_reed_stripe	Rákosový pruh soumraku
 st_camo_atlas_sundown_terrazzo	Teraco soumraku
 st_camo_atlas_sundown_wave_fan	Vějíř vln soumraku
+st_camo_atlas_sunflowers	Slunečnice
+st_camo_atlas_sunflowers_earth	Slunečnice: Země
+st_camo_atlas_sunflowers_night	Slunečnice: Noc
+st_camo_atlas_sunflowers_red	Slunečnice: Červené
+st_camo_atlas_sunflowers_stipple	Slunečnice: Tečkování
+st_camo_atlas_sunflowers_woodcut	Slunečnice: Dřevoryt
 st_camo_atlas_t_99_winter	T/99 zimní
 st_camo_atlas_taz_07	TAZ 07
 st_camo_atlas_taz_83	TAZ 83
@@ -863,6 +877,107 @@ st_camo_khaki_fabric_02_name	Žhavé slunce
 st_camo_khaki_fabric_03_name	Prach
 st_camo_multicam_name	Přelud
 st_camo_new_year	Nový rok 2015
+st_camo_own_a545_newyear2018	A-545 "Nový rok 2018"
+st_camo_own_a9_91_newyear2019	9A-91 "Nový rok 2019"
+st_camo_own_ak_12_halloween_2020	AK-12 "Halloween 2020"
+st_camo_own_ak_12_premium	AK-12M1
+st_camo_own_ak_74m_victoryday2020	AK-74M "Vítězství"
+st_camo_own_ak_74n_82	AK-74N '82
+st_camo_own_ak_74n_premium_2	AK-74N "Modrý hexagon"
+st_camo_own_ak_74u_premium	AKS-74U Corsair
+st_camo_own_akmn_premium	AKM '65
+st_camo_own_akmn_premium_2	AKM "Avenger"
+st_camo_own_akmn_victoryday2019	AKM "Vítězství"
+st_camo_own_akmsu_sum19	AKMSU "Žhavé slunce"
+st_camo_own_aps_hallowen_2020	APS "Halloween 2020"
+st_camo_own_ash_12_ny16	Ash-12 "Nový rok 2016"
+st_camo_own_benelli_m4_newyear2018	Benelli M4 "Nový rok 2018"
+st_camo_own_benelli_m4_patrick20	Benelli M4 "Sv. Patrik 2020"
+st_camo_own_beretta93r_premium	Beretta 93R "Pixel II"
+st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Ruská zakázka"
+st_camo_own_famas_patrick21	FAMAS "Sv. Patrik 2021"
+st_camo_own_famas_premium	FAMAS "Legionář"
+st_camo_own_fn_fnc_hw2016	FN FNC "Halloween 2016"
+st_camo_own_fn_minimi_newyear2017	FN Minimi "Nový rok 2017"
+st_camo_own_fn_p90_leagues_01_2017	FN P90 "Legenda"
+st_camo_own_fn_p90_patrick20	FN P90 "Sv. Patrik 2020"
+st_camo_own_fort_401_newyear2019	Fort-401 "Nový rok 2019"
+st_camo_own_fort_401_premium	Fort-401 "Les"
+st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
+st_camo_own_glock_17_hw2017	Glock 17 "Noc svatých"
+st_camo_own_glock_17_hw2017_premium	Glock 17 "Měsíční svit"
+st_camo_own_glock_17_leagues_08_2017	Glock 17 "Legenda"
+st_camo_own_hk416_stpatricksday2018	H&K 416A5 "Trojlístek"
+st_camo_own_izh_27_lancaster_premium_2	MP-27M "Thunderbolt"
+st_camo_own_izh_27_spring	MP-27M "Jaro"
+st_camo_own_jackhammer_premium	Pancor Jackhammer "Džungle"
+st_camo_own_kedr_premium	PP-91 Kedr "Tajga"
+st_camo_own_kiparis_flecktarn	Kiparis "Flecktarn"
+st_camo_own_kiparis_victoryday2020	Kiparis "Vítězství"
+st_camo_own_kriss_vector_stpatricksday2018	KRISS Vector "Trojlístek"
+st_camo_own_ks_23_camo	KS-23M "Drozd"
+st_camo_own_ks_23_halloween2021	KS-23M "Halloween 2021"
+st_camo_own_l85a2_premium	L85A2 "Podzim"
+st_camo_own_l85a2_stpatricksday2019	L85A2 "Sv. Patrik"
+st_camo_own_m4a1_event_0917	M4A1 "Hi-Tech"
+st_camo_own_m4a1_newyear2017	M4A1 "Nový rok 2017"
+st_camo_own_mauser_camo	Mauser M.712 "Černá žeň"
+st_camo_own_mosin_nagant_victoryday2019	Karabina Mosin "Vítězství"
+st_camo_own_mp5a1_hw2017	H&K MP5 "Krvežíznivost"
+st_camo_own_mp5a1_stpatricksday2018	H&K MP5 "Trojlístek"
+st_camo_own_mp7_newyear2019	H&K MP7 "Nový rok 2019"
+st_camo_own_mp7_silencer_special	H&K MP7 "Legenda"
+st_camo_own_mp_153_halloween2018	MP-153 Baikal "Halloween 2018"
+st_camo_own_msbs_carbine_summer21	MSBS Radon "Letní vedro 2021"
+st_camo_own_neostead	NeoStead 2000 M2
+st_camo_own_pkp_pecheneg_premium	PKP Pecheneg "Pixel"
+st_camo_own_pp2000_summer17	PP-2000 "Ornament"
+st_camo_own_ppsh_event_09_05_2017	PPSh-41 "Hvězda"
+st_camo_own_rem_700_premium	Remington 700 "Executioner"
+st_camo_own_rem_700_summer17	Remington 700 "Saze"
+st_camo_own_rem_870_premium	Remington 870 "Urban"
+st_camo_own_rpd_premium	RPD "Ogoňok"
+st_camo_own_saiga_12_premium	Saiga-12S
+st_camo_own_saiga_12_spring_league_2020	Saiga-12K "Legenda"
+st_camo_own_scar_h_leagues_11_2016	FN SCAR-H "Legenda"
+st_camo_own_scar_h_newyear2021	FN SCAR-H "Nový rok 2021"
+st_camo_own_sks_premium	SKS-MF
+st_camo_own_sks_premium_2	SKS "Arrow Head"
+st_camo_own_sks_victoryday2020	SKS "Vítězství"
+st_camo_own_socom16_summer17	SOCOM 16 "Plamen"
+st_camo_own_spas_12_hw2016	Franchi SPAS-12 "Halloween 2016"
+st_camo_own_spas_12_premium	Franchi SPAS-12 "Hexagon"
+st_camo_own_sr2m_premium	SR-2M Veresk "Step"
+st_camo_own_sr3m_premium	SR-3M "Pixel"
+st_camo_own_svd_ny16	SVD "Nový rok 2016"
+st_camo_own_svd_snow_20	SVD "Sníh-20"
+st_camo_own_svu_a_newyear2019	SVU "Nový rok 2019"
+st_camo_own_svu_a_premium	SVU "M1"
+st_camo_own_toz_122_hw2017	TOZ-122 "Lovec"
+st_camo_own_toz_122_premium	TOZ-122 "Kůže"
+st_camo_own_toz_34_victoryday2019	TOZ-34 "Vítězství"
+st_camo_own_ump45_halloween2018	H&K UMP45 "Halloween 2018"
+st_camo_own_ump45_ny16	H&K UMP45 "Nový rok 2016"
+st_camo_own_uzi_hurricane	Uzi "Hurikán"
+st_camo_own_uzi_premium_2	UZI "Shadow"
+st_camo_own_val_halloween2018	AS Val "Halloween 2018"
+st_camo_own_valmet_newyear2017	Valmet Rk.62 "Nový rok 2017"
+st_camo_own_valmet_victoryday2020	Valmet Rk.62 "Vítězství"
+st_camo_own_vepr_12_legend_0919	Vepr-12 "Legenda"
+st_camo_own_vepr_12_newyear2021	Vepr-12 "Nový rok 2021"
+st_camo_own_vepr_12_premium	Vepr-12 Molot
+st_camo_own_vepr_premium	Vepr Wanderer
+st_camo_own_vepr_summer_heat_2020	Vepr "Letní vedro 2020"
+st_camo_own_vhs_2_hw2016	VHS-2 "Halloween 2016"
+st_camo_own_vityaz_newyear2018	Vityaz "Nový rok 2018"
+st_camo_own_vityaz_winter	Vityaz "Zima"
+st_camo_own_vsk_94_premium	VSK-94 Guardian
+st_camo_own_vsk_94_summer_heat_2020	VSK-94 "Letní vedro 2020"
+st_camo_own_vss_forest	VSS "Les"
+st_camo_own_vss_victoryday2021	VSS "Vítězství"
+st_camo_own_vz58_event_0917	vz. 58 P "Laboratoř"
+st_camo_own_vz58_summer_league_2019	vz. 58 P "Legenda"
+st_camo_own_winchester_1894_victoryday2019	Winchester 1894 "Vítězství"
 st_camo_quilted_fabric_name	Prošívaná látka
 st_camo_red_leather_name	Legionář
 st_camo_rubber_green_01_name	Hledač
@@ -3289,7 +3404,8 @@ st_profile_selection_warning	Změna profilu prodlouží oživení o 20 sekund
 st_profile_warning_weapon	Profil není aktivní: chybí zbraň
 st_profile_warning_weapon_ammo	Profil není aktivní: v batohu není dost munice
 st_profile_warning_weapon_ammo_in_inv	Profil není aktivní: ve skladu není dost munice
-st_ptt_action	Mluvit vysílačkou
+st_ptt_action	Mluvit vysílačkou týmu
+st_ptt_all_action	Mluvit ke všem
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Mluvit nablízko
 st_put_item	Položit ({USE})
@@ -3772,6 +3888,7 @@ st_srp_artefact_541_name	Rezonance
 st_srp_artefact_542_description	Aktivované artefakty působí i na živé spoluhráče do 6 m. "Oni září, ty zazáříš"
 st_srp_artefact_542_name	Kaskáda
 st_srp_artefact_points	 bodů
+st_srp_artefact_restore	Obnova síly artefaktu za 15 s
 st_srp_artefact_wear	Opotřebení artefaktu za aktivaci
 st_srp_attach_unfit	Nejde dohromady s úsťovým zařízením nebo rukojetí zbraně.
 st_srp_attachments	Příslušenství
@@ -4259,6 +4376,8 @@ st_srp_medical_323_description	Během účinku analgetika snížení zastavovac�
 st_srp_medical_323_name	Neochvějný
 st_srp_medical_324_description	Když antitoxin začne účinkovat, obnovená výdrž:
 st_srp_medical_324_name	Druhý dech
+st_srp_medical_325_description	Během účinku antitoxinu bonus k rychlosti pohybu:
+st_srp_medical_325_name	Lehký krok
 st_srp_medical_332_description	Bonus k maximálnímu zdraví paží a nohou (nezvyšuje práh bolesti):
 st_srp_medical_332_name	Pevné kosti
 st_srp_medical_333_description	Během účinku antitoxinu bonus k rychlosti přebíjení:
@@ -4271,6 +4390,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Doba míření
 st_srp_medicine_crouched_healing	Léčení v přikrčení
 st_srp_medicine_hit_slow	Zpomalení od střel
+st_srp_medicine_movement_speed	Rychlost pohybu
 st_srp_medicine_reload_speed	Rychlost přebíjení
 st_srp_medicine_sprint_stamina	Výdrž na sprint
 st_srp_melee_knockback	Odhození pažbou
@@ -4315,6 +4435,7 @@ st_srp_pierce_stone	Kámen
 st_srp_pierce_tinplate	Plech
 st_srp_pierce_value	%1$s · %2$s
 st_srp_play_in_squad	V četě
+st_srp_points_spent	Utracené body
 st_srp_possible_modifiers	Možné bonusy
 st_srp_pvb_at_limit	Už běží maximální počet zápasů s boty, zkus to za minutu
 st_srp_pvb_at_limit_count	Už běží maximální počet zápasů s boty (%1$s/%2$s), zkus to za minutu
@@ -4444,6 +4565,7 @@ st_srp_rooms_owner_tag	vlastník
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN má 4 číslice.
 st_srp_rooms_pin_hint	Musí mít 4 číslice
+st_srp_rooms_pin_hint_bots	4 číslice nebo nic: otevřená
 st_srp_rooms_players	Hráči
 st_srp_rooms_playing	Probíhá zápas
 st_srp_rooms_pool	Výběr map
@@ -4488,6 +4610,8 @@ st_srp_side_left	Vlevo
 st_srp_side_right	Vpravo
 st_srp_sight_distance_note	+ dál, - blíž
 st_srp_sight_distance_option	Vzdálenost mířidel
+st_srp_skill_build	Sestava
+st_srp_skill_build_tip	Sestava %1$s: bodů %2$s. Pravé tlačítko: její ikona
 st_srp_skills	Dovednosti
 st_srp_speed_label	Rychlost
 st_srp_speed_title	Rychlost pohybu: %1$s
@@ -4598,6 +4722,7 @@ st_srp_weapon_recoil_heading	Zpětný ráz, rozptyl a chvění
 st_srp_weapon_reload	Přebíjení
 st_srp_weapon_reload_empty	Přebití (prázdná)
 st_srp_weapon_reload_tactical	Taktické přebití
+st_srp_weapon_rename_refused	Přejmenovat lze jen zbraně z inventáře.
 st_srp_weapon_shift_hint	Shift: více · Alt: v zápase
 st_srp_weapon_slot_closed	%1$s: žádná druhá zbraň
 st_srp_weapon_spread_growth	Rychlost růstu rozptylu

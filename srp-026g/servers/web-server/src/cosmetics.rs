@@ -17,6 +17,10 @@
 //!
 //! The icon is the lobby's: the cell `ui_desc.icon` ([row, column], from 1) of the camouflage or
 //! decal atlas, as `build_icons.py` cuts them ([`IconSet::Camouflage`], [`IconSet::Decal`]).
+//! A weapon's own camouflage (one `items_compatibility` pairs with a weapon,
+//! [`OwnCamouflages`](survarium::v026g::dictionary::OwnCamouflages)) is a block of its own: the
+//! weapon in that paint ([`IconSet::Paint`], `render_paints.py`) and the weapon's name (the owner,
+//! 2026-12-06: "their own block with not camo circles but with weapon prerenders").
 //! The page is the shelves alone (the owner, 2026-11-28: no total, no list of the shelves, no
 //! "where it goes" table and no rules).
 
@@ -153,6 +157,8 @@ enum Shelf {
     Drop,
     /// A drop camouflage Skhid added ([`dropped`]).
     NewDrop,
+    /// A weapon's own camouflage ([`Look::Paint`]), however it is got.
+    Own,
     /// Given to one account each.
     Given,
 }
@@ -212,11 +218,31 @@ fn dropped(item: &Item) -> Shelf {
     }
 }
 
+/// What a card shows of an item.
+#[derive(Clone, Copy, Debug)]
+enum Look {
+    /// The lobby's icon: the atlas's cell its config names, if it names one.
+    Icon(Option<Cell>),
+    /// A weapon's own camouflage: the weapon in that paint (its picture by the item's name),
+    /// and the weapon.
+    Paint { weapon: &'static Item },
+}
+
+impl Look {
+    /// The atlas cell of an icon.
+    const fn cell(self) -> Option<Cell> {
+        match self {
+            Self::Icon(cell) => cell,
+            Self::Paint { .. } => None,
+        }
+    }
+}
+
 /// A camouflage or decal.
 #[derive(Debug)]
 struct Cosmetic {
     item: &'static Item,
-    cell: Option<Cell>,
+    look: Look,
     ways: Vec<Way>,
     shelf: Shelf,
 }
@@ -305,7 +331,15 @@ fn all(page: Page) -> &'static [Cosmetic] {
                 if ways.is_empty() {
                     return None;
                 }
-                let shelf = if ways.iter().any(|way| matches!(way, Way::Given(_))) {
+                let look = match dictionary.own_camouflages.weapons(item.dict_id).next() {
+                    Some(weapon) => Look::Paint {
+                        weapon: dictionary.item(weapon)?,
+                    },
+                    None => Look::Icon(game_data::shared().file(&item.cfg_name).and_then(Cell::of)),
+                };
+                let shelf = if matches!(look, Look::Paint { .. }) {
+                    Shelf::Own
+                } else if ways.iter().any(|way| matches!(way, Way::Given(_))) {
                     Shelf::Given
                 } else if kind == prices::SHOP_CAMO {
                     Shelf::Faction
@@ -326,7 +360,7 @@ fn all(page: Page) -> &'static [Cosmetic] {
                 };
                 Some(Cosmetic {
                     item,
-                    cell: game_data::shared().file(&item.cfg_name).and_then(Cell::of),
+                    look,
                     ways,
                     shelf,
                 })
@@ -348,20 +382,28 @@ pub(crate) fn icon_of(page: Page, name: &str) -> Option<String> {
     let cosmetic = all(page)
         .iter()
         .find(|cosmetic| cosmetic.item.name == name)?;
-    icons::url(page.icons(), &cosmetic.cell?.key())
+    icons::url(page.icons(), &cosmetic.look.cell()?.key())
 }
 
-fn picture(page: Page, cell: Option<Cell>) -> String {
-    cell.and_then(|cell| icons::url(page.icons(), &cell.key()))
-        .map_or_else(
-            || "<span class=cosmetic-none></span>".to_owned(),
-            |url| {
-                format!(
-                    "<img src=\"{}\" alt=\"\" width=72 height=72 loading=lazy decoding=async>",
-                    escape(&url)
-                )
-            },
-        )
+fn picture(page: Page, item: &Item, look: Look) -> String {
+    let (url, width, height) = match look {
+        Look::Icon(cell) => (
+            cell.and_then(|cell| icons::url(page.icons(), &cell.key())),
+            72,
+            72,
+        ),
+        // The size of the site's weapon pictures (items/), which it is drawn as.
+        Look::Paint { .. } => (icons::url(IconSet::Paint, &item.name), 171, 83),
+    };
+    url.map_or_else(
+        || "<span class=cosmetic-none></span>".to_owned(),
+        |url| {
+            format!(
+                "<img src=\"{}\" alt=\"\" width={width} height={height} loading=lazy decoding=async>",
+                escape(&url)
+            )
+        },
+    )
 }
 
 /// A seller's name and, with a rank, its rank's.
@@ -412,7 +454,10 @@ fn ways(lang: Lang, cosmetic: &Cosmetic) -> String {
 }
 
 fn card(lang: Lang, page: Page, cosmetic: &Cosmetic) -> String {
-    let ways = ways(lang, cosmetic);
+    let mut ways = ways(lang, cosmetic);
+    if let Look::Paint { weapon } = cosmetic.look {
+        ways.insert_str(0, &format!("<span>{}</span>", escape(&name(lang, weapon))));
+    }
     let ways = if ways.is_empty() {
         String::new()
     } else {
@@ -421,7 +466,7 @@ fn card(lang: Lang, page: Page, cosmetic: &Cosmetic) -> String {
     format!(
         "<li class=cosmetic id=\"i{}\">{}<b>{}</b>{ways}</li>",
         cosmetic.item.dict_id,
-        picture(page, cosmetic.cell),
+        picture(page, cosmetic.item, cosmetic.look),
         escape(&name(lang, cosmetic.item)),
     )
 }
@@ -438,7 +483,7 @@ fn given_card(lang: Lang, page: Page, cosmetics: &[&Cosmetic]) -> String {
     format!(
         "<li class=\"cosmetic cosmetic-series\" id=\"i{}\">{}<b>{} – {}</b><small><span>{}</span></small></li>",
         first.item.dict_id,
-        picture(page, first.cell),
+        picture(page, first.item, first.look),
         escape(&name(lang, first.item)),
         escape(&name(lang, last.item)),
         escape(&lang.tf(
@@ -456,12 +501,16 @@ fn shelf_title(lang: Lang, shelf: Shelf) -> String {
         Shelf::Flags => lang.t("Flags"),
         Shelf::Arms => lang.t("Coats of arms and emblems"),
         Shelf::Drop | Shelf::NewDrop => lang.t("Drops"),
+        Shelf::Own => lang.t("Weapon paints"),
         Shelf::Given => lang.t("Given"),
     }
 }
 
-fn shelf_line(lang: Lang, shelf: Shelf) -> String {
-    match shelf {
+/// The line of how a shelf's items are got; the weapons' own camouflages have the drops' when
+/// each of them drops, else none.
+fn shelf_line(lang: Lang, shelf: Shelf, items: &[&Cosmetic]) -> Option<String> {
+    let dropped = |cosmetic: &&Cosmetic| cosmetic.ways.iter().any(|way| matches!(way, Way::Dropped(_)));
+    Some(match shelf {
         Shelf::Faction => lang.t("Each faction sells its own for silver."),
         Shelf::Badge => lang.t(
             "Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.",
@@ -470,8 +519,12 @@ fn shelf_line(lang: Lang, shelf: Shelf) -> String {
             lang.t("Sold for silver by every trader.")
         }
         Shelf::Drop | Shelf::NewDrop => lang.t("Found in drops, never one you already have."),
+        Shelf::Own if items.iter().all(dropped) => {
+            lang.t("Found in drops, never one you already have.")
+        }
+        Shelf::Own => return None,
         Shelf::Given => lang.t("Each is given to one account."),
-    }
+    })
 }
 
 /// The page's body in `lang`.
@@ -491,6 +544,7 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
         Shelf::Arms,
         Shelf::Drop,
         Shelf::NewDrop,
+        Shelf::Own,
     ] {
         if let Some(items) = shelves.get_mut(&shelf) {
             items.sort_by_cached_key(|cosmetic| name(lang, cosmetic.item).to_lowercase());
@@ -512,7 +566,7 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
         let cards: String = if shelf == Shelf::Given {
             let mut by_icon: BTreeMap<Option<Cell>, Vec<&Cosmetic>> = BTreeMap::new();
             for &cosmetic in items {
-                by_icon.entry(cosmetic.cell).or_default().push(cosmetic);
+                by_icon.entry(cosmetic.look.cell()).or_default().push(cosmetic);
             }
             by_icon
                 .values()
@@ -524,13 +578,20 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
                 .map(|cosmetic| card(lang, page, cosmetic))
                 .collect()
         };
+        let line = shelf_line(lang, shelf, items)
+            .map(|line| format!("<p class=wiki-note>{}</p>", escape(&line)))
+            .unwrap_or_default();
+        let class = if shelf == Shelf::Own {
+            "modifiers cosmetics paints"
+        } else {
+            "modifiers cosmetics"
+        };
         let _ = write!(
             sections,
-            "<section class=\"modifiers cosmetics\" id={anchor}><h2>{} <small>{}</small></h2>\
-             <p class=wiki-note>{}</p><ul class=cosmetic-grid>{cards}</ul></section>",
+            "<section class=\"{class}\" id={anchor}><h2>{} <small>{}</small></h2>\
+             {line}<ul class=cosmetic-grid>{cards}</ul></section>",
             escape(&title),
             thousands(lang, items.len() as u32),
-            escape(&shelf_line(lang, shelf)),
         );
     }
 
@@ -556,14 +617,22 @@ mod tests {
             let all = all(page);
             assert!(!all.is_empty(), "{page:?}");
             for cosmetic in all {
-                let cell = cosmetic
-                    .cell
-                    .unwrap_or_else(|| panic!("{}: no ui_desc.icon", cosmetic.item.name));
-                assert!(
-                    icons::url(page.icons(), &cell.key()).is_some(),
-                    "{}: no icon of cell {cell:?}",
-                    cosmetic.item.name
-                );
+                match cosmetic.look {
+                    Look::Icon(cell) => {
+                        let cell =
+                            cell.unwrap_or_else(|| panic!("{}: no ui_desc.icon", cosmetic.item.name));
+                        assert!(
+                            icons::url(page.icons(), &cell.key()).is_some(),
+                            "{}: no icon of cell {cell:?}",
+                            cosmetic.item.name
+                        );
+                    }
+                    Look::Paint { .. } => assert!(
+                        icons::url(IconSet::Paint, &cosmetic.item.name).is_some(),
+                        "{}: no picture (render_paints.py)",
+                        cosmetic.item.name
+                    ),
+                }
                 for lang in Lang::ALL {
                     let name = name(lang, cosmetic.item);
                     assert!(
@@ -736,7 +805,71 @@ mod tests {
             .iter()
             .find(|cosmetic| cosmetic.item.name == "decals_3_4")
             .unwrap();
-        assert_eq!(decal.cell, Some(Cell { row: 3, column: 4 }));
-        assert_eq!(decal.cell.unwrap().key(), "3_4");
+        assert_eq!(decal.look.cell(), Some(Cell { row: 3, column: 4 }));
+        assert_eq!(decal.look.cell().unwrap().key(), "3_4");
+    }
+
+    /// The names of scripts/weapon-own-camo's camouflages: those that make an item (its
+    /// `make_pack.py`), and those held.tsv holds.
+    fn paint_table() -> (Vec<String>, Vec<String>) {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../scripts/weapon-own-camo/");
+        let rows = |file: &str| -> Vec<Vec<String>> {
+            std::fs::read_to_string(format!("{folder}{file}"))
+                .unwrap()
+                .lines()
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                .map(|line| line.split('\t').map(str::to_owned).collect())
+                .collect()
+        };
+        let held: Vec<String> = rows("held.tsv").into_iter().map(|row| row[0].clone()).collect();
+        let (mut shipped, mut kept) = (Vec::new(), Vec::new());
+        for row in rows("camouflages.tsv").into_iter().skip(1) {
+            let list = if held.contains(&row[0]) { &mut kept } else { &mut shipped };
+            list.push(row[1].clone());
+        }
+        (shipped, kept)
+    }
+
+    #[test]
+    fn every_paint_that_ships_has_its_picture_and_a_held_one_none() {
+        let (shipped, held) = paint_table();
+        assert!(!shipped.is_empty());
+        for name in &shipped {
+            assert!(icons::url(IconSet::Paint, name).is_some(), "{name}: run render_paints.py");
+        }
+        for name in &held {
+            assert!(icons::url(IconSet::Paint, name).is_none(), "{name} is held");
+        }
+    }
+
+    #[test]
+    fn a_paint_card_is_its_weapon_in_the_paint() {
+        let (shipped, _) = paint_table();
+        let dictionary = Dictionary::shared();
+        let weapon = dictionary.item_named("ak_74m").unwrap();
+        let paint: &'static Item = Box::leak(Box::new(Item {
+            dict_id: 3269,
+            name: shipped[0].clone(),
+            category: 25,
+            ..weapon.clone()
+        }));
+        let cosmetic = Cosmetic {
+            item: paint,
+            look: Look::Paint { weapon },
+            ways: vec![Way::Dropped(Table::Match)],
+            shelf: Shelf::Own,
+        };
+        let card = card(Lang::En, Page::Camouflages, &cosmetic);
+        let picture = icons::url(IconSet::Paint, &paint.name).unwrap();
+        assert!(card.contains(&format!("src=\"{}\"", escape(&picture))), "{card}");
+        assert!(card.contains("width=171 height=83"), "{card}");
+        assert!(
+            card.contains(&format!("<small><span>{}</span></small>", escape(&name(Lang::En, weapon)))),
+            "{card}"
+        );
+        assert_eq!(
+            shelf_line(Lang::En, Shelf::Own, &[&cosmetic]).as_deref(),
+            Some("Found in drops, never one you already have.")
+        );
     }
 }

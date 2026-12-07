@@ -19,6 +19,12 @@ handler = "on_change"
 site = "keyboard.text_layout"
 handler = "on_text"
 
+# keyboard::translate_text before it moves a keypad digit to the digit row:
+# with NumLock on, a keypad digit types its digit in every layout.
+[[hook]]
+site = "keyboard.numpad_text"
+handler = "on_numpad_text"
+
 # message_processor's call of the text-focus check for a request: the
 # console counts as a text input.
 [[hook]]

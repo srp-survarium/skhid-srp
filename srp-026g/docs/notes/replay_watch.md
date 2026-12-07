@@ -79,7 +79,8 @@ The second-largest (10 MB, 10 places) peaks at 57 MiB (233 MiB before), in 1.3 s
 | `/api/stats` (0.26g) | GET | counts from the store and the registry | no file |
 | `/launcher…`, `/launcher/places/<lang>` (0.26g) | GET | the board and counts; the skin is compiled in (`include_bytes!`) | no file; the language is read from the path, nothing else |
 | `/`, `/exchange` | GET | the store's counts (`/exchange` only says the exchange is in the game now) | pages; no file |
-| `/admin` | GET, POST | accounts, bans, maintenance, the views (an admin signed in with their game account; from `SRP_ADMIN_IPS` only, when set) | no file; with the page off or from another address, the plain "not found" |
+| `/<SRP_ADMIN_PATH>` | GET, POST | accounts, bans, maintenance (with `SRP_ADMIN_TOKEN`, from `SRP_ADMIN_IPS` only) | no file; any other address gets the plain "not found" |
+| `/admin` | GET, POST | the same forms and its views, for a game account whose role is admin, signed in (a session cookie) | no file; the views read srp's own logs (`SRP_LOG_DIR`) |
 | anything else | any | nothing | "not found" page |
 
 Recordings, sidecars, `srp.db`, logs, `.env`, certificates and mode files are opened by no route. The test `web_server::replay_tests::no_other_route_reaches_a_private_file` sends every route with 17 hostile tails (`..`, `%2e%2e`, `%2f`, `%5c`, `\`, `//`, NUL, `?file=`, the token, the sidecar's and the recording's names) by GET, HEAD and POST over a socket, with such files planted beside the replay, and finds none of them in any answer.

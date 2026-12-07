@@ -96,9 +96,12 @@ fn planted(name: &str) -> Planted {
 fn web(replays: Option<Arc<Replays>>) -> Web {
     Web {
         store: Arc::new(SessionStore::new()),
-        admin: crate::admin_auth::Gate::default(),
+        token: Some("tok".into()),
+        admin_path: Some("/hidden".into()),
         admin_ips: vec![Net::parse("127.0.0.1").unwrap()],
         trust_proxy: false,
+        token_failures: Mutex::new((0, None)),
+        admin: crate::admin_auth::Gate::default(),
         connections: AtomicU32::new(0),
         downloads: AtomicU32::new(0),
         replay_downloads: AtomicU32::new(0),
@@ -542,7 +545,7 @@ fn no_other_route_reaches_a_private_file() {
         "/launcher".to_owned(),
         "/launcher/places/en".to_owned(),
         "/exchange".to_owned(),
-        "/admin".to_owned(),
+        "/hidden".to_owned(),
     ];
     let id = format!("{MATCH:08x}");
     let tails = [

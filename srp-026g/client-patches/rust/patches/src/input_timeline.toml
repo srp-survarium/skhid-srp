@@ -1,0 +1,50 @@
+# Patch 316: a match's input timeline, for diagnostics (input_timeline.rs,
+# vostok/match_input.rs; docs/notes/match-input-timeline.md): each key and
+# mouse button pressed and let go in a match with its match time, and a
+# second at a time the mouse's movement and the view's turn, sent to the
+# server a piece at a time (client report kind 7).
+name = "input_timeline"
+patch = 316
+
+# the connection's first world, after the other patches' (orders 1 to 9): the recording starts
+[[hook]]
+site = "world_load.loaded"
+handler = "on_loaded"
+order = 10
+
+# every frame, after the other patches' (orders 1 to 10): pieces made go out as the pool has room
+[[hook]]
+site = "game.tick"
+handler = "on_frame"
+order = 11
+
+# the match over, after patch 66's and patch 160's (orders 0, 1): the last piece
+[[hook]]
+site = "game_world.finish"
+handler = "on_finish"
+order = 2
+
+# the match closing on the game (left early, the link lost), after the other reports (orders 1 to 8)
+[[hook]]
+site = "match_recovery.close"
+handler = "on_close"
+order = 9
+
+# every poll of the mouse that read it (patch 271's too), after patch 202's line (order 0)
+[[hook]]
+site = "mouse.read"
+handler = "on_mouse"
+order = 1
+
+# every key the game world is given, before the others (orders 0 to 2: patch 86 may take one):
+# nothing reaches it while the chat, the console or the menu has the keyboard
+[[hook]]
+site = "tab_cursor.key"
+handler = "on_key"
+order = -1
+
+# the frame's input built, after the other patches' (orders -3 to 3): its turn
+[[hook]]
+site = "input_builder.end"
+handler = "on_turn"
+order = 4

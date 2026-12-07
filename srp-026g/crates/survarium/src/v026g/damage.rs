@@ -299,6 +299,49 @@ pub struct BodyPart {
     pub regeneration_threshold: f32,
 }
 
+/// A pool's regeneration with a kit ([`BodyPart::regeneration`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Regeneration {
+    /// Seconds after a hit before it starts.
+    pub delay_s: f32,
+    /// The share of the pool's maximum it stops at.
+    pub limit: f32,
+    /// The share of the pool's maximum it gains a second; 0: it does not regenerate.
+    pub rate: f32,
+}
+
+impl Regeneration {
+    /// Seconds from empty to the limit; `None` for a pool that does not regenerate.
+    pub fn heal_s(&self) -> Option<f32> {
+        (self.rate > 0.0).then(|| self.limit / self.rate)
+    }
+}
+
+/// Metabolism's milliseconds off the delay a rank (`medical_skills.rs` `Skills::regeneration_delay_ms`, the exe's code).
+const METABOLISM_MS: u32 = 500;
+/// The most seconds a kit takes off the delay that exe patch 94 applies (`medical_skills.rs` `Regeneration::parse`).
+const MOST_SOONER_S: f32 = 60.0;
+
+impl BodyPart {
+    /// Its regeneration as a match runs it with a kit (`docs/notes/regeneration-box.md`, the lobby's
+    /// `BodyRegeneration`): the delay in whole milliseconds (`body_part::body_part` 0x329F34) less Metabolism's
+    /// `metabolism_rank` x 500 ms, the rate x `max(0, 1 + rate)` (`body_part::regenerate` 0x32A4B0); then, for a pool that
+    /// regenerates, exe patch 94's kit seconds `sooner` off the delay (0 to -60) and `max(0, 1 + raise) - 1` onto the limit
+    /// (not below 0, up to 1), both or neither. `rate`, `sooner` and `raise` are the kit's sums of modifiers 2, 10 and 9.
+    pub fn regeneration(&self, metabolism_rank: u32, rate: f32, sooner: f32, raise: f32) -> Regeneration {
+        let speed = self.regeneration_speed * (1.0 + rate).max(0.0);
+        let mut ms = ((self.regeneration_timeout * 1000.0).floor() as u32).saturating_sub(metabolism_rank * METABOLISM_MS);
+        let mut limit = self.regeneration_threshold;
+        let raised = (1.0 + raise).max(0.0) - 1.0;
+        let regenerates = speed > 0.0;
+        if regenerates && (-MOST_SOONER_S..=0.0).contains(&sooner) && raised.is_finite() && raised >= 0.0 {
+            ms = ms.saturating_sub((-sooner * 1000.0 + 0.5) as u32);
+            limit = limit.max((limit + raised).min(1.0));
+        }
+        Regeneration { delay_s: ms as f32 / 1000.0, limit, rate: speed }
+    }
+}
+
 /// The human body.
 #[derive(Clone, Debug, PartialEq)]
 pub struct BodyParams {
@@ -706,6 +749,34 @@ mod tests {
 
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
+    }
+
+    /// `regeneration-box.md`'s worked kit: a body of 5.5 s, 0.0625 a second to half heals after 5.5 s
+    /// in 8.0 s with nothing; with x2.2 the rate, Metabolism 3, the Rations' -1 s and Full Recovery
+    /// after 3.0 s to full in 7.3 s.
+    #[test]
+    fn a_kit_regenerates_as_the_lobbys_box_counts_it() {
+        let body = BodyPart {
+            name: "body".into(),
+            health: 1.0,
+            lethal: true,
+            hit_box: false,
+            feeds: Vec::new(),
+            routes: Vec::new(),
+            armor: 0.0,
+            regeneration_timeout: 5.5,
+            regeneration_speed: 0.0625,
+            regeneration_threshold: 0.5,
+        };
+        let none = body.regeneration(0, 0.0, 0.0, 0.0);
+        assert!(near(none.delay_s, 5.5) && near(none.limit, 0.5) && near(none.heal_s().unwrap(), 8.0));
+        let full = body.regeneration(3, 1.2, -1.0, 1.0);
+        assert!(near(full.delay_s, 3.0) && near(full.limit, 1.0), "{full:?}");
+        assert!((full.heal_s().unwrap() - 7.27).abs() < 0.01, "{full:?}");
+        // A pool that does not regenerate keeps its delay and limit and never heals.
+        let stopped = body.regeneration(0, -1.0, -1.0, 1.0);
+        assert_eq!(stopped.heal_s(), None);
+        assert!(near(stopped.delay_s, 5.5) && near(stopped.limit, 0.5));
     }
 
     /// The lobby's `Regeneration.tsv` reads back as the body's and the pain's own numbers.

@@ -21,8 +21,9 @@ COPY resources/game-026g resources/game-026g
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p srp \
- && cp target/release/srp /srp
+    cargo build --release --locked -p srp -p match-server --bin srp --bin srp-history-backfill \
+ && cp target/release/srp /srp \
+ && cp target/release/srp-history-backfill /srp-history-backfill
 
 FROM debian:bookworm-slim
 RUN apt-get update \
@@ -33,6 +34,9 @@ RUN apt-get update \
  && chown srp /srv/srp/data
 WORKDIR /srv/srp
 COPY --from=build /srp /usr/local/bin/srp
+# The history's one-offs on the data volume (`srp-history-backfill plays`,
+# docs/notes/match_history.md): run with --entrypoint, srp stopped.
+COPY --from=build /srp-history-backfill /usr/local/bin/srp-history-backfill
 
 USER srp
 # The ports the client is told are the ports srp binds (the login answer

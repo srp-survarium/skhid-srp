@@ -399,10 +399,8 @@ moves none). Two ways to see it before the long builds:
 **The grids' job memo makes a rebuild incremental.** The flying passes of a
 grid's build, its memo sites (`rim.line`, `rim.aimed`, `gap.flown`, `gap.clip`,
 each with a `.fast` twin for the fastest kit, `walk.gait`, `walk.link`,
-`walk.bridge` for the walk check's bridges, `press.scan` and `press.fast` for
-the narrow jumps, the risers, the walk gait's presses and the rim jumps'
-re-anchored crouched take-offs, `window.leads`;
-`srp-026g/crates/mapdata/src/grid/memo.rs`),
+`press.scan` and `press.fast` for the narrow jumps, the risers and the walk
+gait's presses, `window.leads`; `srp-026g/crates/mapdata/src/grid/memo.rs`),
 keep each job's result on disk under a key of all the job reads: the site's own
 source digest, the map's play area, seeds and spawns, the controller's settings,
 the body fields the site's code names (`mapdata-srchash`'s `SITE_BODY`), the
@@ -441,29 +439,6 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
   2026-12-05): a full build 3,634 s; after a fastest-cap-only change through
   the memo (`verify=0.02`) 695 s, after one grid switch flipped 547 s,
   each one's files byte-identical to its full build's.
-- **`use` or `verify=0.02`: the owner's choice per release** (the default
-  stays `verify=0.02`; `SRP_GRID_MEMO=use` before `release/build-bot-maps`
-  skips the sample). The 2 % sample is about 85 s of a map's memo build:
-  level_08/day_4, nothing changed but the escaped jobs, 4 cores (builder
-  profile, 2026-12-06): `verify=0.02` 645 s, of which 55,955 sampled jobs
-  run again beside the 44,180 escaped ones; with `use` the sample is not
-  run. Over 16 maps that is roughly 20-25 min on 4 cores (an estimate from
-  that one map). What the sample buys: a stored result whose key misses
-  one of its job's inputs is found only by running the job again
-  (`VERIFY FAILED at site ...` stops the map); with `use` such a result
-  ships as it is. The sample is not a fresh draw: it is the jobs whose key
-  `% 1,000,000` falls under the share (`Memo::run`), the same jobs every
-  build of the same keys, so builds that repeat it do not widen it. What
-  the identity runs prove (a memo build equal to the full build, byte for
-  byte, on the maps run) is limited to what changed between the build that
-  filled the memo and the build through it: the fastest walk cap in those
-  runs. That a key holds everything else a job reads (a prop moved, a floor
-  or a link edited) rests on the design: each job's window in its key and
-  every query of its world out of the window marked as escaped (run by
-  every build); the tests check it on small worlds. Choose `use` when the
-  memo's keys have not changed since such a proof, the release changes
-  nothing else the jobs read, and time matters; keep `verify=0.02` after a
-  change to the memo or its sites, or to the maps.
 - **Verify:** the read-back of every built file by a second store stays (step
   3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
   that misses an input): build again with `SRP_GRID_MEMO=off` and report it.
@@ -654,12 +629,11 @@ The order, as it runs:
    owner's word.
 3. **Staging complete.** The log records the revision, hashes and ZIP entries. The script proceeds directly to the selected release mode.
 4. **The maintenance, after staging**: a POST to the admin page
-   (`/admin`, `tab=maint`, `minutes`) from the jump host, as the admin
-   `SKHID_ADMIN_NAME` of release.env (the game login of an admin of the target; the
-   jump host must be in the target's `SRP_ADMIN_IPS` when that is set, behind
-   Caddy with `SRP_WEB_TRUST_PROXY=on`). The password
-   (`SKHID_ADMIN_PASSWORD`) is handed to curl as its config on stdin: never
-   printed, in no command line. It checks the countdown on the
+   (`tab=maint`, `minutes`) from the jump host, whose address must be in
+   the target's `SRP_ADMIN_IPS` (behind Caddy with
+   `SRP_WEB_TRUST_PROXY=on`). The admin path and token are read from the
+   target's `.env` into variables and handed to curl as its config on
+   stdin: never printed, in no command line. It checks the countdown on the
    launcher page and prints the planned time. The minutes (the admin page
    takes whole minutes, 1 to 10080):
    - `ceil((last_match_ends_in + 30) / 60)`, at least 1, where

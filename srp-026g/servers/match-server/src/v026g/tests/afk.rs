@@ -198,11 +198,11 @@ fn a_bot_is_never_removed() {
 
 #[test]
 fn pvb_solo_and_bot_room_remove_afk_at_130s_even_with_one_human() {
-    use session::v026g::match_kind::BotsFrom;
+    use session::v026g::match_kind::{BotsFrom, Entry};
 
     for kind in [
         MatchKind::WithBots(BotsFrom::Play),
-        MatchKind::WithBots(BotsFrom::Room),
+        MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
     ] {
         let mut s = setup(4, MAP_BATTERIES);
         s.kind = kind;

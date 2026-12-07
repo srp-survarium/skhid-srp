@@ -294,18 +294,35 @@ fn config_items<'a>(dictionary: &'a Dictionary, row: &str) -> impl Iterator<Item
         .filter(move |item| item.cfg_name == config)
 }
 
-/// The weapons page's body in `lang`: each weapon's picture with how many kits of the players'
-/// active presets hold it (`wearers`, a golden copy on its own row) on its corner, as the
-/// equipment's ([`equipment::in_kits`]).
+/// The weapons page's body in `lang`: its table's header row, each weapon's picture with how many
+/// kits of the players' active presets hold it (`wearers`, a golden copy on its own row) under it,
+/// as the equipment's ([`equipment::in_kits`], [`equipment::catalogue_head`]).
 pub(crate) fn weapons(lang: Lang, wearers: &Wearers) -> String {
     const ROW: &str = "<details class=\"weapon\" id=\"";
     const PICTURE: &str = "<summary>\n";
     const TITLE: &str = "\n<span class=\"weapon-title\">";
+    const LIST: &str = "<div id=\"weapon-list\">";
     let page = WEAPONS_PAGE.page(lang);
     let dictionary = Dictionary::shared();
     let mut rows = page.split(ROW);
     let mut out = String::with_capacity(page.len() + page.len() / 64);
-    out.push_str(rows.next().unwrap_or_default());
+    // The table's header row over the list (the page's own words).
+    let head = equipment::catalogue_head(
+        "",
+        &lang.t("Weapon"),
+        &[
+            lang.t("Damage"),
+            lang.t("Fire rate"),
+            lang.t("Magazine"),
+            lang.t("Weight"),
+        ],
+    );
+    out.push_str(
+        &rows
+            .next()
+            .unwrap_or_default()
+            .replacen(LIST, &(head + LIST), 1),
+    );
     for row in rows {
         let kits = config_items(dictionary, row)
             .map(|item| wearers.of(item.dict_id))

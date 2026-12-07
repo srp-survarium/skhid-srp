@@ -2654,6 +2654,18 @@ const MEDICINE_CATEGORY: u8 = 10;
 const FIRST_WEAPON_SLOT: usize = 7;
 const SECOND_WEAPON_SLOT: u8 = 10;
 
+/// An open pocket of a kit with an item in it ([`KitLayout::pocket_cells`]): the lobby draws
+/// its `units` cells (at least five), those past `capacity` red (what the item's share leaves
+/// unused), the last green with Additional Medicine's unit (`bonus`); none for an item that fills
+/// the whole pocket (`whole`, a booster).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PocketCells {
+    pub units: u32,
+    pub capacity: u32,
+    pub bonus: bool,
+    pub whole: bool,
+}
+
 /// What a kit's worn items and its skills open of its slots, the lobby's
 /// rules for them, which the server holds every kit to ([`KitLayout::kept`]:
 /// a skill or gear taken off takes back what it opened, and no later request
@@ -2681,8 +2693,8 @@ const SECOND_WEAPON_SLOT: u8 = 10;
 ///   16) add, the lobby's `PlayerInfo.ammoBags`
 ///   (process_default_relocate_item 0x288E4B..0x288E65). LIKELY, as the
 ///   pockets: the same sum. The ammunition slots share them, a clip taking
-///   its item's `required_bags`; the layout only spreads ammunition over
-///   bags added ([`KitLayout::followed`]), it takes none off.
+///   its item's `required_bags`; the layout fills bags added with the
+///   ammunition and brings it down to bags taken away ([`KitLayout::followed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KitLayout {
     /// The pockets opened by gear and skills.
@@ -2692,6 +2704,16 @@ pub struct KitLayout {
     extra_medicine: bool,
     carry: CarryRule,
     technical: technical_skills::Skills,
+}
+
+/// What a kit holds, `held` of a capacity (a pocket's units of its item, the ammo bags) that was
+/// `before` and is `now`: all of it when it grew (gear, a roll or a skill made it larger, a part the
+/// player left free too), at most it otherwise, so with the capacity as it was a count the player
+/// lowered stays. The one rule for pockets and ammunition (the owner, 2026-12-06: "it shouldn't
+/// just trim, it should also grow", the pockets "yes same"); the units owned are the caller's to
+/// hold it to (nothing is bought).
+fn followed_capacity<T: Ord>(held: T, before: T, now: T) -> T {
+    if now > before { now } else { held.min(now) }
 }
 
 /// Whether `dict_id` is an oxygen tank: what Tank Pocket and Tank Depth need worn.
@@ -2774,8 +2796,9 @@ impl KitLayout {
 
     /// `slots` (each slot's dict id and units) as a kit of this layout holds
     /// them: a pocket at most what it holds of its item, nothing in a pocket
-    /// it does not open, no second weapon its carry rule forbids. A slot comes
-    /// back with the units it keeps, or empty.
+    /// it does not open, no second weapon its carry rule forbids, no more
+    /// ammunition than its ammo bags take. A slot comes back with the units it
+    /// keeps, or empty.
     pub fn kept<const SLOTS: usize>(
         &self,
         slots: &[Option<(u16, u32)>; SLOTS],
@@ -2783,12 +2806,12 @@ impl KitLayout {
         self.followed(self, slots)
     }
 
-    /// [`Self::kept`] for a kit whose layout was `before`: a full pocket
-    /// stays full. A pocket holding all `before` let it hold of its item
-    /// holds all this layout does (gear or a skill made the pocket larger);
-    /// one the player keeps below that keeps its units. Ammunition that took
-    /// every ammo bag of `before` is spread over the bags of this layout
-    /// ([`Self::spread_ammo`]). The units owned are the caller's to hold it to.
+    /// [`Self::kept`] for a kit whose layout was `before`: a pocket and the
+    /// ammo bags follow their capacity ([`followed_capacity`]). A pocket this
+    /// layout makes larger for its item fills to it (gear, a roll or a skill),
+    /// as the ammunition fills the bags it adds ([`Self::spread_ammo`]); both
+    /// come down to a smaller one; with the capacity as it was, what the
+    /// player set stays. The units owned are the caller's to hold it to.
     pub fn followed<const SLOTS: usize>(
         &self,
         before: &KitLayout,
@@ -2801,13 +2824,12 @@ impl KitLayout {
             .map(|(dict_id, _)| dict_id);
         let mut kept = std::array::from_fn(|slot| {
             let (dict_id, units) = slots[slot]?;
-            let was_full = before
-                .pocket_units(slot as u8, dict_id)
-                .is_some_and(|limit| limit > 0 && units >= limit);
             let kept = match self.limit(slot as u8, dict_id, first_weapon) {
                 None => units,
-                Some(limit) if was_full => limit,
-                Some(limit) => units.min(limit),
+                Some(limit) => {
+                    let limit_before = before.pocket_units(slot as u8, dict_id).unwrap_or(limit);
+                    followed_capacity(units, limit_before, limit)
+                }
             };
             (kept > 0).then_some((dict_id, kept))
         });
@@ -2815,12 +2837,11 @@ impl KitLayout {
         kept
     }
 
-    /// Full ammo bags stay full: when this layout has more ammo bags than
-    /// `before` and the ammunition of `slots` took all of those, each
-    /// ammunition slot's bags grow in proportion (the player's split between
-    /// them is kept), in whole clips; the bags the rounding leaves go to the
-    /// slots that lost most by it. Ammunition that left bags free is the
-    /// player's choice and stays; no slot's rounds are lowered.
+    /// The kit's ammunition held to this layout's ammo bags as a pocket is to its size
+    /// ([`followed_capacity`], the bags its slots take together): more bags than `before` are all
+    /// filled, fewer are not exceeded. The bags each ammunition slot takes grow or shrink in
+    /// proportion (the player's split between them is kept), in whole clips; the bags the rounding
+    /// leaves go to the slots that lost most by it, and a slot left with none is emptied.
     fn spread_ammo<const SLOTS: usize>(
         &self,
         before: &KitLayout,
@@ -2831,9 +2852,6 @@ impl KitLayout {
             clip: u64,
             required: u64,
             bags: u64,
-        }
-        if self.ammo_bags <= before.ammo_bags {
-            return;
         }
         let mut held: Vec<Held> = AMMO_SLOTS
             .iter()
@@ -2852,10 +2870,11 @@ impl KitLayout {
             })
             .collect();
         let used: u64 = held.iter().map(|held| held.bags).sum();
-        if used < u64::from(before.ammo_bags).max(1) {
+        let bags = followed_capacity(used, u64::from(before.ammo_bags), u64::from(self.ammo_bags));
+        if used == 0 || bags == used {
             return;
         }
-        let bags = u64::from(self.ammo_bags);
+        let over = used > bags;
         let share = |held: &Held| held.bags * bags / used / held.required * held.required;
         let mut free = bags.saturating_sub(held.iter().map(share).sum());
         // Most lost by the rounding first.
@@ -2871,8 +2890,12 @@ impl KitLayout {
         }
         for (held, share) in held.iter().zip(shares) {
             let spread = u32::try_from(share / held.required * held.clip).unwrap_or(u32::MAX);
-            if let Some((_, rounds)) = slots[held.slot].as_mut() {
-                *rounds = (*rounds).max(spread);
+            let slot = &mut slots[held.slot];
+            if let Some((_, rounds)) = slot.as_mut() {
+                *rounds = if over { (*rounds).min(spread) } else { (*rounds).max(spread) };
+                if *rounds == 0 {
+                    *slot = None;
+                }
             }
         }
     }
@@ -2884,11 +2907,19 @@ impl KitLayout {
         if pocket as u32 >= self.pockets() {
             return Some(0);
         }
+        Some(self.pocket_cells(dict_id).capacity)
+    }
+
+    /// What an open pocket of this kit holding `dict_id` is made of (the lobby's quick slot
+    /// cells, `ItemRendererQSlot`).
+    pub fn pocket_cells(&self, dict_id: u16) -> PocketCells {
         let medicine = Dictionary::shared()
             .item(dict_id)
             .is_some_and(|item| item.category == MEDICINE_CATEGORY);
-        let size = self.pocket_size + u32::from(self.extra_medicine && medicine);
-        Some(self.share(dict_id).units_in(size.min(MAX_POCKET_UNITS)))
+        let bonus = self.extra_medicine && medicine;
+        let units = (self.pocket_size + u32::from(bonus)).min(MAX_POCKET_UNITS);
+        let share = self.share(dict_id);
+        PocketCells { units, capacity: share.units_in(units), bonus, whole: share == item_params::PocketShare::Whole }
     }
 
     /// What one unit of `dict_id` takes of a pocket of this kit: the item's own share, or one and

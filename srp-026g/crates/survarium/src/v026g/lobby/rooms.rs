@@ -361,10 +361,9 @@ pub enum RoomRequest {
         chunk: u8,
         bits: u32,
     },
-    /// `kind` [`RoomKind::Private`] when joining asks for a PIN: the one the creator gave with
-    /// its PIN request just before ([`ROOM_PIN_BASE`]); else [`RoomKind::Open`] (a room with bots
-    /// is [`Self::CreateWithBots`]).
-    Create { spec: RoomSpec, kind: RoomKind },
+    /// `entry` [`Entry::Pin`] when joining asks for a PIN: the one the creator gave with its PIN
+    /// request just before ([`ROOM_PIN_BASE`]) (a room with bots is [`Self::CreateWithBots`]).
+    Create { spec: RoomSpec, entry: Entry },
     /// [`ROOM_CREATE_BOTS`].
     CreateWithBots,
 }
@@ -374,8 +373,8 @@ pub enum RoomRequest {
 /// the create in one request, [`RoomCreate`], sent one code, RoomsWire.CREATE_PIN: a private room
 /// has no size, level, wait or minimum of its own). A room has no level of its own to make: the
 /// server works it out from its players. A room with bots has a request of its own
-/// ([`ROOM_CREATE_BOTS`]): `kind` is PIN or not.
-pub fn create_start(spec: RoomSpec, kind: RoomKind) -> u32 {
+/// ([`ROOM_CREATE_BOTS`]).
+pub fn create_start(spec: RoomSpec, entry: Entry) -> u32 {
     let rules = rules();
     let wait = rules
         .waits
@@ -390,7 +389,11 @@ pub fn create_start(spec: RoomSpec, kind: RoomKind) -> u32 {
             .clamp(*rules.min_sides.start(), *rules.min_sides.end())
             - rules.min_sides.start(),
     );
-    let code = (((size * 16 + max_level) * 10 + wait) * 2 + u32::from(kind.has_pin())) * 3 + min_side;
+    let pin = match entry {
+        Entry::Open => 0,
+        Entry::Pin => 1,
+    };
+    let code = (((size * 16 + max_level) * 10 + wait) * 2 + pin) * 3 + min_side;
     ROOM_CREATE_BASE + code
 }
 
@@ -501,7 +504,7 @@ pub fn room_request(start: u32, count: u8) -> Option<RoomRequest> {
             let code = start - ROOM_CREATE_BASE;
             let min_side = rules.min_sides.start() + (code % 3) as u8;
             let code = code / 3;
-            let kind = if code % 2 == 1 { RoomKind::Private } else { RoomKind::Open };
+            let entry = if code % 2 == 1 { Entry::Pin } else { Entry::Open };
             let rest = code / 2;
             let wait = rules.waits.get((rest % 10) as usize).copied()?;
             let max_level = rest / 10 % 16;
@@ -516,7 +519,7 @@ pub fn room_request(start: u32, count: u8) -> Option<RoomRequest> {
                     wait,
                     min_side,
                 },
-                kind,
+                entry,
             }
         }
         _ => return None,
@@ -531,15 +534,17 @@ pub const CREATE_TEXT: &str = "S1C;";
 /// experience for something which should be a single very fast request"): the game's player
 /// search, `4E 06` (Flash `find_players`, which sends the movie's text as it is, 3 bytes or
 /// more, `lobby.md` §2.16.3), whose text is `S1C;<door>;<pool>`, with bots
-/// `S1C;<door>;<pool>;<size>`. `door` is `P` (players) or `B` (with bots) and the 4-digit PIN;
-/// `pool` the entries chosen, in hex: character `k` the entries `4k` to `4k + 3`, entry `4k + b`
+/// `S1C;<door>;<pool>;<size>`. `door` is `P` (players) or `B` (with bots) and the 4-digit PIN,
+/// or nothing after it for a room without one (since 2026-12-07 a room with bots may have none;
+/// the server refuses a room of players alone without one, [`RoomCode::PublicCreate`]); `pool` the entries chosen, in hex: character `k` the entries `4k` to `4k + 3`, entry `4k + b`
 /// in by bit `b`, [`POOL_BITS`] / 4 characters at most; `size` a team's players and bots
 /// together, one of [`PvbRules::sizes`] (the room refuses any other).
 /// Before it the movie sent the PIN, the pool in bits requests and the create one after
 /// another, each on the game's 500 ms lobby tick (4 to 8 s for 219 entries).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoomCreate {
-    pub pin: u16,
+    /// Its PIN; none: anyone joins it from the list.
+    pub pin: Option<u16>,
     pub kind: PrivateKind,
     pub pool: PoolPick,
 }
@@ -607,10 +612,13 @@ impl RoomCreate {
             }
             _ => return None,
         };
-        let pin = door.get(1..)?;
-        if pin.len() != 4 || !pin.bytes().all(|byte| byte.is_ascii_digit()) {
-            return None;
-        }
+        let pin = match door.get(1..)? {
+            "" => None,
+            pin if pin.len() == 4 && pin.bytes().all(|byte| byte.is_ascii_digit()) => {
+                Some(pin.parse().ok()?)
+            }
+            _ => return None,
+        };
         if pool.is_empty() || pool.len() > POOL_BITS / 4 {
             return None;
         }
@@ -624,7 +632,7 @@ impl RoomCreate {
             }
         }
         Some(Self {
-            pin: pin.parse().ok()?,
+            pin,
             kind,
             pool: pick,
         })
@@ -645,7 +653,8 @@ impl RoomCreate {
                 char::from_digit(nibble, 16).unwrap_or('0')
             })
             .collect();
-        format!("{CREATE_TEXT}{door}{:04};{pool}{size}", self.pin)
+        let pin = self.pin.map_or(String::new(), |pin| format!("{pin:04}"));
+        format!("{CREATE_TEXT}{door}{pin};{pool}{size}")
     }
 }
 
@@ -740,25 +749,57 @@ pub struct RoomRow {
     pub name: String,
 }
 
-/// What a room is: the `pin` field of its row in [`room_list`], and in [`room_state`] its
-/// head's `pin` (0 or 1) and the `B` row of a room with bots.
-#[repr(u8)]
+/// What a room is, two facts apart (the owner's of 2026-12-07: "allow with bots rooms without
+/// pins"): whether joining asks for a PIN, and whether bots fill its matches. The `pin` field
+/// of its row in [`room_list`] ([`Self::number`]); in [`room_state`] its head's `pin` (0 or 1)
+/// and the `B` row of a room with bots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RoomKind {
-    Open = 0,
-    /// Its PIN.
-    Private = 1,
-    /// Its PIN, a room with bots (since 2026-11-05: the list says "BOT").
-    WithBots = 2,
+pub struct RoomKind {
+    pub entry: Entry,
+    pub players: Players,
+}
+
+/// Whether joining a room asks for its PIN.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Entry {
+    Open,
+    Pin,
+}
+
+/// Who plays a room's matches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Players {
+    /// Its members alone.
+    Humans,
+    /// Its members, each team filled with the server's bots (since 2026-11-05: the list says
+    /// "BOT").
+    WithBots,
 }
 
 impl RoomKind {
+    /// An open room of players: Play's and the lobby's own.
+    pub const OPEN: Self = Self {
+        entry: Entry::Open,
+        players: Players::Humans,
+    };
+
     /// Joining asks for its PIN.
     pub fn has_pin(self) -> bool {
-        match self {
-            RoomKind::Open => false,
-            RoomKind::Private | RoomKind::WithBots => true,
-        }
+        self.entry == Entry::Pin
+    }
+
+    /// The list row's `pin` field: bit 0 a PIN, bit 1 bots (0 open, 1 a PIN, 2 bots without a
+    /// PIN, 3 bots and a PIN; until 2026-12-07 a room with bots always had a PIN, sent as 2).
+    pub fn number(self) -> u8 {
+        let pin = match self.entry {
+            Entry::Open => 0,
+            Entry::Pin => 1,
+        };
+        let bots = match self.players {
+            Players::Humans => 0,
+            Players::WithBots => 2,
+        };
+        pin | bots
     }
 }
 
@@ -1027,7 +1068,7 @@ fn rows_at(start: u32, names: Vec<String>) -> Result<ServerMessage, WireError> {
 /// - row 0, the header, always there, `place = ROOMS_LIST`: `S1;L;<total>;
 ///   <my key>`, `my key` the asker's room's (0: none);
 /// - row `i` from 1, `place = ROOMS_LIST + i`, a room: `<key>;<level>;<max level>;
-///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>` (`pin`: [`RoomKind`]).
+///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>` (`pin`: [`RoomKind::number`]).
 ///
 /// At most `count − 1` rooms and [`LIST_ROWS`]; `total` counts them all.
 pub fn room_list(
@@ -1049,7 +1090,7 @@ pub fn room_list(
             room.phase as u8,
             room.secs,
             room.map_id.map_or(0, MapId::get),
-            room.kind as u8,
+            room.kind.number(),
             row_name(&room.name)
         )
     }));
@@ -1141,9 +1182,9 @@ pub fn room_state(
             .collect();
         names.push(format!("A;{sides}"));
     }
-    match room.kind {
-        RoomKind::WithBots => names.push("B".to_owned()),
-        RoomKind::Open | RoomKind::Private => {}
+    match room.kind.players {
+        Players::WithBots => names.push("B".to_owned()),
+        Players::Humans => {}
     }
     if room.members.iter().any(|member| member.squad.is_some()) {
         let marks: String = room
@@ -1441,7 +1482,7 @@ mod tests {
             .filter(|index| index % 3 != 0)
             .fold(PoolPick::default(), PoolPick::with);
         let create = RoomCreate {
-            pin: 42,
+            pin: Some(42),
             kind: PrivateKind::WithBots { size: 10 },
             pool,
         };
@@ -1455,10 +1496,23 @@ mod tests {
         assert_eq!(
             RoomCreate::parse("S1C;P9999;1"),
             Some(Ok(RoomCreate {
-                pin: 9999,
+                pin: Some(9999),
                 kind: PrivateKind::Players,
                 pool: PoolPick::default().with(0),
             }))
+        );
+        // A room with bots without a PIN (the owner's of 2026-12-07), and back.
+        let open_bots = RoomCreate {
+            pin: None,
+            kind: PrivateKind::WithBots { size: 8 },
+            pool: PoolPick::default().with(0).with(5),
+        };
+        assert_eq!(open_bots.text(), "S1C;B;12;8");
+        assert_eq!(RoomCreate::parse("S1C;B;12;8"), Some(Ok(open_bots)));
+        // Read as it is: the server refuses a room of players alone without one.
+        assert_eq!(
+            RoomCreate::parse("S1C;P;1").map(|create| create.map(|create| create.pin)),
+            Some(Ok(None))
         );
         assert_eq!(
             RoomCreate::parse("S1C;P0000;8F")
@@ -1645,7 +1699,7 @@ mod tests {
         for size in rules.sizes.clone() {
             for max_level in [0, 5, rules.level_most] {
                 for wait in rules.waits.iter().copied() {
-                    for kind in [RoomKind::Open, RoomKind::Private] {
+                    for entry in [Entry::Open, Entry::Pin] {
                         for min_side in rules.min_sides.clone() {
                             let spec = RoomSpec {
                                 size,
@@ -1653,9 +1707,9 @@ mod tests {
                                 wait,
                                 min_side,
                             };
-                            let start = create_start(spec, kind);
+                            let start = create_start(spec, entry);
                             assert!(start <= ROOMS_LAST);
-                            let request = RoomRequest::Create { spec, kind };
+                            let request = RoomRequest::Create { spec, entry };
                             assert_eq!(room_request(start, 1), Some(request));
                         }
                     }
@@ -1671,7 +1725,7 @@ mod tests {
             min_side: 1,
         };
         assert_eq!(
-            create_start(spec, RoomKind::Private),
+            create_start(spec, Entry::Pin),
             ROOM_CREATE_BASE + ((2 * 16 * 10 + 3) * 2 + 1) * 3
         );
     }

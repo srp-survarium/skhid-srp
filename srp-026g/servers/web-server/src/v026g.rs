@@ -167,21 +167,14 @@ fn level_start(level: u8) -> u32 {
     }
 }
 
+/// The most points any skill build spends (`skill-loadouts.md`): each is spent from the level.
 fn spent_skill_points(account: &Account) -> u32 {
-    account
-        .skills
-        .iter()
-        .map(|&(_, points)| u32::from(points))
-        .sum()
+    account.skill_builds.most_spent()
 }
 
 impl Web {
-    pub(crate) fn route_026g(&self, request: &Request) -> Response {
+    pub(crate) fn route_026g(&self, request: &Request, peer: &str) -> Response {
         let lang = request.lang;
-        // (`serve` answers the admin page itself, with its headers.)
-        if let Some(gate) = self.admin_gate(request) {
-            return self.admin_page(gate, request).response;
-        }
         match (request.method.as_str(), request.path.as_str()) {
             ("GET", "/") => page(
                 lang,
@@ -196,6 +189,12 @@ impl Web {
                 "",
             ),
             ("GET", "/exchange") => page(lang, Form::InTheGame26(launcher_code(request)), ""),
+            ("GET", path) if self.is_admin_page(path, request) => {
+                page(lang, Form::Admin(Box::default()), "")
+            }
+            ("POST", path) if self.is_admin_page(path, request) => self.admin(request, peer),
+            // (`serve` answers `/admin` itself, with its header lines.)
+            ("GET" | "POST", super::admin_auth::PATH) => self.admin_page(request).response,
             _ => Response {
                 status: "404 Not Found",
                 content_type: super::ContentType::Html,
@@ -332,7 +331,7 @@ impl Web {
             return lang.t("No such item in the 0.26g dictionary (give its id or its exact name).");
         };
         // A copy no longer in the game: its plain item, as an owned one is made at load.
-        let item = item.retired_for.and_then(|plain| dictionary.item(plain)).unwrap_or(item);
+        let item = item.retired_for.and_then(|retired| dictionary.item(retired.plain)).unwrap_or(item);
         let most = if item.is_stack {
             MAX_GIVEN_UNITS
         } else {

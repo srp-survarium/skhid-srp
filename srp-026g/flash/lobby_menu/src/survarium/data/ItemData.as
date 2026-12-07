@@ -96,6 +96,9 @@ package survarium.data
       public var fromBundle:Boolean = false;
       
       public var name:String;
+
+      // the dictionary's name; `name` is the account's own for a renamed weapon (item-names.md)
+      public var stockName:String;
       
       public var itemDescription:String;
       
@@ -134,10 +137,23 @@ package survarium.data
       public var messIcon:Icon;
       
       public var sellerIcon:Icon;
-      
+
+      // Which drawing of the item this is (lobby-prediction.md, "A kit change draws what differs"):
+      // the inventory gives an item a new stamp when it makes it and when its entry changed, and a
+      // copy has its original's. What shows an item (a paper doll cell) draws it again only for
+      // another stamp.
+      public var stamp:uint;
+
+      private static var _stamps:uint = 0;
+
       public function ItemData()
       {
          super();
+      }
+
+      public function restamp() : void
+      {
+         this.stamp = ++_stamps;
       }
       
       public function set upgrades(value:Array) : void
@@ -171,8 +187,10 @@ package survarium.data
          {
             itemData.sellerIcon = origin.sellerIcon.clone();
          }
+         itemData.stamp = origin.stamp;
          itemData.name = origin.name;
          itemData.decalItem = origin.decalItem;
+         itemData.stockName = origin.stockName;
          itemData.camoItem = origin.camoItem;
          itemData.upgrades = origin.upgrades;
          itemData.ammoText = origin.ammoText;

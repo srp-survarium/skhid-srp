@@ -85,7 +85,9 @@ class Test(unittest.TestCase):
             for model in ('muzzlebrakes/ak74_m24x15_muzzlebrake.model', 'forends_handguards/ak74_plastic_forend.model',
                           'assault/ak74.model'):
                 os.makedirs(os.path.join(d, 'overlay', w.MODULES, model))
-            json.dump({'guns': {'ak_74m': {'model': 'weapons/a', 'bare': 'weapons/a_bare'}}},
+            json.dump({'guns': {'ak_74m': {'model': 'weapons/a', 'bare': 'weapons/a_bare'},
+                                'ak_74m_paint': {'model': 'weapons/p', 'bare': 'weapons/p_bare'}},
+                       'items': {'ak_74m': [1, 'ak_74m']}, 'paints': {'camo_own_ak_74m_paint': [2, 'ak_74m_paint']}},
                       open(os.path.join(d, 'modules-069d.json'), 'w'))
             bundle = w.Bundle(d, None)
             self.assertEqual(bundle.guns, [('weapons/a', 'weapons/a_bare')])

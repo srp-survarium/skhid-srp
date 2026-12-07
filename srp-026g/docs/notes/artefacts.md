@@ -242,9 +242,8 @@ should mix them just as retail does")
   every game wears the copy alike. (Until patch 229 the mark was on player modifier 37,
   `use_artefact`, which no 0.26g code reads; 37 is unused again.)
 - The card: "Artifact wear per activation -50%" (property 178, made like 108: a percentage, lower
-  is better; `st_srp_artefact_wear` in the twelve languages), icon 28. It uses the 0.26g artefact silhouette from modifier cell 13,
-  with a segmented power bar beneath it. Like the backpedal icon, it uses the stock glyph's
-  alpha mask in white. The bar represents power retained across uses.
+  is better; `st_srp_artefact_wear` in the twelve languages), icon 28: modifier cell 13's own glyph (the stock "Collection time" hand) with a segmented
+  power bar beneath it, in the stock icons' look. The bar represents power retained across uses.
 - The quick slot: phase 6 (90 %) of `set_quick_slot_activity` in place of 5 (80 %); the hud
   computes the percent from the count at the phase's rate (`100% → 90%`).
 - The worn glow: the nearest by 8-bit intensity of the 23 pooled glows (artefact-glow@17 has
@@ -255,6 +254,76 @@ should mix them just as retail does")
   time"; the active's end 0x313530 starts the cooldown at `cooldown_sec` x 1000 x max(0, 1 + S38)).
   Its row, edit list, the config's key and property stay; `boosters.tsv` no longer gives it, so
   no item has it.
+
+## Restoration: the Pilgrim container (the owner, 2026-12-06: "instead of giving regen it should give artifact restoration"; "1% per 20 seconds?", then on #3327 "let's have it every 15s")
+
+- The owner chose worn power coming back over time (like health regeneration) over a shorter
+  cooldown. The Pilgrim container (`back/edge_back_6`, level 15) loses its built-in regeneration
+  1094 (+30 %; the row stays, the Rations and others keep theirs) and gets built-in 1460:
+  `parameters/srp_artefact_restore_modifier` 0.01 (srp's own modifier, exe patch 229, additive;
+  `artefact-restore-1.json`, type 55 of its own, drop weight 0, the container's key at 0;
+  `armor.tsv` column `artefact_restore`).
+- The rate (the owner, 2026-12-06: "1% per 20 seconds?", then "every 15s"), one value: 1460's value
+  in `modifications.tsv`, the share of full power a copy gets back per 15 s of game time. At 0.01 a
+  copy climbs from no power to full in 1500 s (25 min).
+- No artefact has a number of uses: each use keeps 80 % of the power (90 % at the Artifact-master's)
+  and the quick slot shows kept^uses. So "1 %" is of full power, the same for every kind, and a use
+  comes back when that power is made up: the step from `n` spent to `n - 1` takes 1500 s x
+  (kept^(n-1) - kept^n), at 80 % 300 s x 0.8^(n-1):
+
+  | spent (power) | step back | full again from there |
+  |---|---|---|
+  | 1 (80 %) | 300 s | 300 s |
+  | 2 (64 %) | 240 s | 540 s |
+  | 3 (51.2 %) | 192 s | 732 s |
+  | 4 (41 %) | 154 s | 886 s |
+  | 5 (32.8 %) | 123 s | 1009 s |
+  | 10 (10.7 %) | 40 s | 1339 s |
+
+  At the Artifact-master's 90 %: 150, 135, 121.5, 109, 98 s ... (one spent full in 150 s, three in
+  407 s, ten in 977 s). Each step is whole: the slot reads 80 % until the 300 s are made up, then
+  100 %.
+- What is stored: nothing new. A copy's level is the time the line takes from no power to its power
+  (1 500 000 ms x kept^uses, each step rounded down to the ms, `Restoration::level`); the use from
+  `n` to `n - 1` comes back at the instants t of a player's tick time (EDI at `battery.carrier_tick`
+  0x2DAAD3, the tick (now - EBP, now]) with t mod P = level(n - 1) mod P, P the longest step (300 s;
+  150 s at 90 %). After one comes back the next follows by exactly its step (the instants are built
+  so), and every use spent below a ms of the line comes back at once. So a tick split anywhere, a
+  prediction rolled back and simulated again, a late join or a replay seek give back the same, and
+  the world keeps only the use count. The cost of keeping no time: the first use back after a use
+  (or after the copy was active, or the kit without the container) comes 0 to P later, on average
+  half, whatever the step; from then on the steps are exact. However much is spent, a copy is full
+  within 1500 s plus that first wait.
+- What it means in play: one use (80 %) is back within 300 s (150 s on average); two (64 %) within
+  540 s; used once a fight, a copy is back to full between most fights. Used on every cooldown (Onyx
+  60 s, Lifebone 45 s, Spring 40 s) a copy still wears: near full the restoration makes up one use in
+  300 s.
+- Whose: the copy's holder's current kit, as the wear rate (`crate::artefact_skills::Restoration`,
+  `vostok::artefact_skills::restore`): a living holder whose kit has the modifier; every combat copy
+  of its containers in its passive (state 3, its cooldown included) with uses spent, the fifth of a
+  kind too, at its holder's wear rate. A copy passed on keeps its count; its new holder's kit decides from then.
+  A copy in no inventory, an active one (it keeps the power it fires with) and a dead holder's are
+  skipped at that instant (no catching up).
+- The Artifact-master: his rate's steps (above), the power 0.9^uses. A copy passed between a holder
+  with and one without the booster keeps its count and takes the other's steps. Resonance and
+  Cascade read the source copy's count, so a shared copy is restored with its holder's.
+- What the player sees: the quick slot shows the power from the count at each update; a lower count
+  is drawn at once (the "100% -> 80%" switch only follows a use, `QuickSlots.as`). The movement of a
+  restored Spring changes at the holder's next selection of animations, which the restoration asks
+  for that tick (+33Eh), as Resonance does. Onyx and Lifebone read their power where they apply it.
+- The card: "Artifact power restored per 15 s +1%" (property 190, made like movement speed's 105: a
+  percentage, higher is better, its text "0.01" the modifier's; `st_srp_artefact_restore` in the
+  twelve languages), icon 44 of the modifiers atlas
+  (`cells/artefact_restore.png`, in the stock icons' grey look: cell 4's artefact, the ring and core of
+  "Artifact container", inside a circular arrow).
+- Bots: no bot logic reads artefact power or wear (`servers/match-server/src/v026g/bots`); a bot
+  test that took the Pilgrim for a regeneration carrier takes bm_back_8.
+- Checked: `check_artefact_skills_026g.py` `check_restore` (Unicorn, the built exe: the modifier
+  given by an armour piece made at armor::armor and linked by add_modifiers; the player's tick from
+  the site to tick_animations: 64 % back to 80 % at a multiple of 300 s and full 300 s later, 51.2 %
+  to 64 % 60 s past one and 80 % 240 s later over uneven ticks, 2 % twice as fast, the Master's 150 s
+  steps), the patches crate's tests (the levels, the exact steps, any split of the ticks, a deep
+  count, the clock's wrap). A `next` row in simulation_changes.tsv.
 
 ## Texts
 

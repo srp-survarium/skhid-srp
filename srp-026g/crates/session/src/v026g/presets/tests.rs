@@ -745,7 +745,10 @@ fn the_items_the_presets_use_are_listed_for_the_sale_question() {
     let mut account = alice();
     let pistol = account.kits[0].slots[7].unwrap().item_id;
     let rounds = account.kits[0].slots[8].unwrap().item_id;
-    assert_eq!(uses(&account), [(pistol, 1), (rounds, 1)]);
+    let used = |account: &Account| -> Vec<(u32, u8)> { uses(account).iter().map(|used| (used.item_id, used.presets)).collect() };
+    assert_eq!(used(&account), [(pistol, 1), (rounds, 1)]);
+    // the first kit holds the pistol
+    assert!(uses(&account).iter().any(|used| used.item_id == pistol && used.kits & 1 == 1));
     // Preset 3 the starter plus the rifle kit, active; preset 1 left as
     // the starter.
     account.presets[2] = snapshot(&account);
@@ -755,13 +758,15 @@ fn the_items_the_presets_use_are_listed_for_the_sale_question() {
     let rifle_rounds = owned_id(&account, "ammo_7.62x54r_old");
     let mut expected = vec![(pistol, 5), (rounds, 5), (rifle, 4), (rifle_rounds, 4)];
     expected.sort();
-    assert_eq!(uses(&account), expected);
+    assert_eq!(used(&account), expected);
+    // an item a kit holds has the active preset's bit, and no other item has a kit
+    assert!(uses(&account).iter().all(|used| (used.kits != 0) == (used.presets & 4 != 0)));
     // The pistol sold: in no preset.
     rules::sell(&mut account, pistol, 1).unwrap();
-    assert!(!uses(&account).iter().any(|(item, _)| *item == pistol));
+    assert!(!uses(&account).iter().any(|used| used.item_id == pistol));
     // An empty preset uses nothing.
     choose(&mut account, 2, NOW).unwrap();
-    assert!(uses(&account).iter().all(|(_, presets)| presets & 2 == 0));
+    assert!(uses(&account).iter().all(|used| used.presets & 2 == 0 && used.kits == 0));
 }
 
 /// A preset is its kits, the perks' slots too (the owner's pick, 2026-11-22): each preset's kit
@@ -772,7 +777,7 @@ fn each_presets_kit_keeps_its_perk_slots() {
     let pocket = KitPerks::ALL_TAKEN.with(SlotPerk::ArtifactContainer, PerkSlot::Declined);
     let weapon = KitPerks::ALL_TAKEN.with(SlotPerk::WeaponPocket, PerkSlot::Declined);
     let mut account = alice();
-    account.skills = vec![(ARTIFACT_CONTAINER, 1), (DEEP_POCKETS, 1)];
+    *account.skills_mut() = vec![(ARTIFACT_CONTAINER, 1), (DEEP_POCKETS, 1)];
     account.kits[0].perks = pocket;
     let revision = account.kits[0].revision;
 
@@ -841,4 +846,80 @@ fn a_preset_of_only_a_name_is_kept() {
     // Its name taken back: nothing is left of it.
     rules::rename_kit(&mut account, kit_2, "").unwrap();
     assert_eq!(snapshot(&account), None);
+}
+
+/// Each loadout carries its own skill build (`skill-loadouts.md`): the build in effect, and so
+/// the kits' modifier blocks (the match's only source of skills), are the active loadout's.
+#[test]
+fn each_loadout_carries_its_own_skill_build() {
+    use survarium::v026g::skills::{BuildId, modifier_index};
+    let aim = modifier_index("aim_time").unwrap();
+    let carry = modifier_index("max_carried_weight").unwrap();
+    let mut account = alice();
+    account.exp_total = 1_000_000;
+    rules::set_skills(&mut account, &[(101, 5)]).unwrap();
+    let aiming = account.kit_modifiers(0);
+    assert!((aiming[aim] + 0.10).abs() < 1e-6);
+    // Loadout 2 carries build 1 too, until it picks another.
+    choose(&mut account, 2, NOW).unwrap();
+    assert_eq!(account.active_build(), BuildId::FIRST);
+    assert_eq!(account.skills(), [(101, 5)]);
+    let revision = account.kits[0].revision;
+    assert!(choose_skill_build(&mut account, BuildId::ALL[1]));
+    assert!(!choose_skill_build(&mut account, BuildId::ALL[1]));
+    assert_ne!(account.kits[0].revision, revision);
+    assert!(account.skills().is_empty());
+    assert_eq!(account.free_skill_points(), u32::from(account.level()));
+    assert_eq!(account.kit_modifiers(0), [0.0; survarium::v026g::skills::MODIFIERS]);
+    // Spent on its own: build 2 may spend every point build 1 spends.
+    let level = account.level();
+    rules::set_skills(&mut account, &[(201, 5), (209, 5)]).unwrap();
+    assert_eq!(account.skill_builds.build(BuildId::FIRST), [(101, 5)]);
+    assert_eq!(account.free_skill_points(), u32::from(level) - 10);
+    let packing = account.kit_modifiers(1);
+    assert_eq!(packing[carry], 10.0);
+    assert_eq!(packing[aim], 0.0);
+    // Choosing a loadout puts its build in effect with its kits.
+    choose(&mut account, 1, NOW).unwrap();
+    assert_eq!(account.skills(), [(101, 5)]);
+    assert_eq!(account.kit_modifiers(0), aiming);
+    choose(&mut account, 2, NOW).unwrap();
+    assert_eq!(account.skills(), [(201, 5), (209, 5)]);
+    assert_eq!(account.kit_modifiers(1)[carry], 10.0);
+    // A reset frees the build in effect only.
+    rules::reset_skills(&mut account, 1).unwrap();
+    assert!(account.skills().is_empty());
+    assert_eq!(account.skill_builds.build(BuildId::FIRST), [(101, 5)]);
+}
+
+/// Another build put in effect holds the kits to it as a change of skills does: a perk's slot the
+/// new build lacks is taken again; the loadouts that keep their build keep their choices.
+#[test]
+fn a_build_chosen_holds_the_kits_to_its_layout() {
+    use crate::v026g::account::{ARTIFACT_CONTAINER, DEEP_POCKETS, KitPerks, PerkSlot, SlotPerk};
+    use survarium::v026g::skills::{BuildId, SkillsTree};
+    let tree = SkillsTree::shared();
+    let pocket = KitPerks::ALL_TAKEN.with(SlotPerk::ArtifactContainer, PerkSlot::Declined);
+    let mut account = alice();
+    account.change_skills(vec![(ARTIFACT_CONTAINER, 1), (DEEP_POCKETS, 1)], tree);
+    account.kits[0].perks = pocket;
+    // Loadout 2 keeps build 1 and the declined container in its first kit.
+    choose(&mut account, 2, NOW).unwrap();
+    account.kits[0].perks = pocket;
+    choose(&mut account, 1, NOW).unwrap();
+    assert_eq!(account.kits[0].perks, pocket);
+    // Loadout 1 takes build 2, which has no perk: its kit's slot is the container's again.
+    assert!(choose_skill_build(&mut account, BuildId::ALL[1]));
+    assert!(!account.has_perk(SlotPerk::ArtifactContainer));
+    assert_eq!(account.kits[0].perks, KitPerks::ALL_TAKEN);
+    assert_eq!(account.presets[1].as_ref().map(|preset| preset.perks[0]), Some(pocket));
+    // Build 1 taken back while loadout 2 carries it: its saved kit follows; build 2 does not.
+    choose(&mut account, 2, NOW).unwrap();
+    assert_eq!(account.kits[0].perks, pocket);
+    choose(&mut account, 3, NOW).unwrap();
+    assert_eq!(account.active_build(), BuildId::FIRST);
+    account.change_skills(vec![(DEEP_POCKETS, 1)], tree);
+    assert_eq!(account.presets[1].as_ref().map(|preset| preset.perks[0]), Some(KitPerks::ALL_TAKEN));
+    assert_eq!(account.skill_builds.pick(1), BuildId::ALL[1]);
+    assert!(account.skill_builds.build(BuildId::ALL[1]).is_empty());
 }

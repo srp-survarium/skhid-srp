@@ -1,6 +1,6 @@
 //! Medical skill decisions. Two unused profile modifiers transport exact
 //! integers: 43 the tree's original ranks, 45 the combo skills' (Numb Legs,
-//! Take Cover, Unflinching, Concentration, Second Wind). Two more, 9 and 10, are summed
+//! Take Cover, Unflinching, Concentration, Second Wind, Sharp Eye, Fleet Foot). Two more, 9 and 10, are summed
 //! from the kit's items like any modifier: their regeneration (the
 //! Regeneration booster). No new world state or snapshot side table.
 #![forbid(unsafe_code)]
@@ -333,22 +333,29 @@ const BONES: Field = Field::new(17, 3, 5);
 const MEDIC: Field = Field::new(20, 1, 1);
 const BROTHERS: Field = Field::new(21, 3, 1);
 /// Modifier 45: Numb Legs and Take Cover two bits each, Unflinching and
-/// Concentration three each, Second Wind and Sharp Eye two; every combination
-/// below 16384. Take Cover left the tree (2026-11-19, to be rethought): its
-/// field stays decoded.
+/// Concentration three each, Second Wind, Sharp Eye and Fleet Foot two; every
+/// combination below 65536. Take Cover left the tree (2026-11-19, to be
+/// rethought): its field stays decoded.
 const NUMB_LEGS: Field = Field::new(0, 2, 2);
 const TAKE_COVER: Field = Field::new(2, 2, 2);
 const UNFLINCHING: Field = Field::new(4, 3, 4);
 const CONCENTRATION: Field = Field::new(7, 3, 3);
 const SECOND_WIND: Field = Field::new(10, 2, 3);
 const SHARP_EYE: Field = Field::new(12, 2, 3);
+const FLEET_FOOT: Field = Field::new(14, 2, 3);
+/// Modifier 45's width.
+const COMBO_BITS: u32 = 16;
 
 /// Concentration: reload speed added while an antitoxin is active, by rank.
 const RELOAD_BONUS: [f32; 4] = [0.0, 0.10, 0.15, 0.20];
 /// Second Wind: energy given as an antitoxin's active time begins, by rank.
 const ENERGY: [f32; 4] = [0.0, 20.0, 30.0, 40.0];
-/// Sharp Eye: aim time taken off while an antitoxin is active, by rank.
-const AIM_BONUS: [f32; 4] = [0.0, 0.05, 0.10, 0.15];
+/// Sharp Eye: aim time taken off while an antitoxin is active, by rank (the
+/// owner, 2026-12-06: 12/15/18 %; 5/10/15 % before).
+const AIM_BONUS: [f32; 4] = [0.0, 0.12, 0.15, 0.18];
+/// Fleet Foot: movement speed added while an antitoxin is active, by rank (the
+/// owner, 2026-12-06: "+3/+4/+5 speed bonus").
+const SPEED_BONUS: [f32; 4] = [0.0, 0.03, 0.04, 0.05];
 
 /// A packed modifier: an exact integer of `bits` bits, nothing else.
 fn packed(value: f32, bits: u32) -> Option<u32> {
@@ -375,13 +382,14 @@ pub struct Skills {
     concentration: u8,
     second_wind: u8,
     sharp_eye: u8,
+    fleet_foot: u8,
 }
 
 impl Skills {
     /// Modifiers 43 and 45 of the kit; None when either is not a valid set.
     pub fn parse(medical: f32, combo: f32) -> Option<Self> {
         let medical = packed(medical, 24)?;
-        let combo = packed(combo, 14)?;
+        let combo = packed(combo, COMBO_BITS)?;
         Some(Self {
             painkiller: PAINKILLER.rank(medical)?,
             bandaging: BANDAGING.rank(medical)?,
@@ -398,6 +406,7 @@ impl Skills {
             concentration: CONCENTRATION.rank(combo)?,
             second_wind: SECOND_WIND.rank(combo)?,
             sharp_eye: SHARP_EYE.rank(combo)?,
+            fleet_foot: FLEET_FOOT.rank(combo)?,
         })
     }
 
@@ -500,6 +509,39 @@ impl Skills {
         }
     }
 
+    /// Fleet Foot: whether a change of `antitoxin` changes how fast the player
+    /// moves (a selection of the movement's clips is asked then).
+    pub fn has_fleet_foot(self) -> bool {
+        self.fleet_foot != 0
+    }
+
+    /// Fleet Foot's points of movement speed now: added to modifier 4's sum S
+    /// (movement_speed), as the gear's are, while an antitoxin is active.
+    fn speed_bonus(self, antitoxin: Antitoxin) -> f32 {
+        match antitoxin {
+            Antitoxin::Active => SPEED_BONUS[usize::from(self.fleet_foot)],
+            Antitoxin::Inactive => 0.0,
+        }
+    }
+
+    /// Fleet Foot in base_player::movement_speed (the clips' speed): the game
+    /// gave `modified` = `ratio` x max(0, 1 + S) (S4, and S20 aimed), before its
+    /// floor; the bonus adds to S: `ratio` x (1 + S + bonus). A speed the kit
+    /// stopped (0) stays.
+    pub fn movement_ratio(self, modified: f32, ratio: f32, antitoxin: Antitoxin) -> f32 {
+        let bonus = self.speed_bonus(antitoxin);
+        if bonus > 0.0 && modified > 0.0 && ratio > 0.0 { modified + ratio * bonus } else { modified }
+    }
+
+    /// Fleet Foot in base_player::max_speed (the step's cap, `desired` x
+    /// max(0, 1 + S4)): the desired speed scaled so that the game's multiply
+    /// gives `desired` x (`factor` + bonus), `factor` its max(0, 1 + S4). A
+    /// factor not above 0 stays.
+    pub fn cap_desired(self, desired: f32, factor: f32, antitoxin: Antitoxin) -> f32 {
+        let bonus = self.speed_bonus(antitoxin);
+        if bonus > 0.0 && factor > 0.0 { desired / factor * (factor + bonus) } else { desired }
+    }
+
     /// Second Wind: the stamina once an antitoxin's active time begins,
     /// `current` raised by the rank's energy, never past `maximum` (nor lowered).
     pub fn second_wind(self, current: f32, maximum: f32) -> f32 {
@@ -546,6 +588,16 @@ pub fn on_wound(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 pub fn on_movement(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::movement(ctx);
+    Flow::Continue
+}
+/// Fleet Foot in movement_speed, where its two branches join before the floor.
+pub fn on_speed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::speed(ctx);
+    Flow::Continue
+}
+/// Fleet Foot in max_speed, the step's cap, before its modifier 4.
+pub fn on_movement_cap(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::movement_cap(ctx);
     Flow::Continue
 }
 pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -659,7 +711,7 @@ mod tests {
         }
         // (shift, most, width) of modifier 45's fields; past the most is no
         // set, Unflinching's 5..7 and Concentration's 4..7 (its old fourth rank) too.
-        for (shift, most, width) in [(0, 2, 2), (2, 2, 2), (4, 4, 3), (7, 3, 3), (10, 3, 2), (12, 3, 2)] {
+        for (shift, most, width) in [(0, 2, 2), (2, 2, 2), (4, 4, 3), (7, 3, 3), (10, 3, 2), (12, 3, 2), (14, 3, 2)] {
             for rank in 0..=most {
                 assert!(Skills::parse(0.0, (rank << shift) as f32).is_some());
             }
@@ -670,16 +722,17 @@ mod tests {
         for invalid in [-1.0, 0.5, f32::NAN, f32::INFINITY, 16_777_216.0] {
             assert!(Skills::parse(invalid, 0.0).is_none());
         }
-        for invalid in [-1.0, 0.5, f32::NAN, f32::INFINITY, 16384.0] {
+        for invalid in [-1.0, 0.5, f32::NAN, f32::INFINITY, 65536.0] {
             assert!(Skills::parse(0.0, invalid).is_none());
         }
         let ranks = medical(&[(3, 0), (2, 3), (3, 6), (3, 9), (3, 12), (1, 15), (5, 17), (1, 21)]);
         // The tree's full set: Numb Legs 2, Unflinching 4, Concentration 3,
-        // Second Wind 3 and Sharp Eye 3, 2 + 4 x 16 + 3 x 128 + 3 x 1024 + 3 x 4096.
-        let full = Skills::parse(ranks, 15810.0).unwrap();
+        // Second Wind 3, Sharp Eye 3 and Fleet Foot 3, 2 + 4 x 16 + 3 x 128 +
+        // 3 x 1024 + 3 x 4096 + 3 x 16384.
+        let full = Skills::parse(ranks, 64962.0).unwrap();
         assert_eq!(
-            (full.numb_legs, full.take_cover, full.unflinching, full.concentration, full.second_wind, full.sharp_eye),
-            (2, 0, 4, 3, 3, 3)
+            (full.numb_legs, full.take_cover, full.unflinching, full.concentration, full.second_wind, full.sharp_eye, full.fleet_foot),
+            (2, 0, 4, 3, 3, 3, 3)
         );
         assert!(!full.is_medic());
     }
@@ -782,10 +835,10 @@ mod tests {
     #[test]
     fn sharp_eye_takes_off_the_aim_time_while_an_antitoxin_is_active() {
         // Aim time B 0.4 s; S 0 and S -0.12 (Accuracy 3): the game's
-        // B x (1 + S), then -0.05/-0.10/-0.15 added to S.
+        // B x (1 + S), then -0.12/-0.15/-0.18 added to S.
         for s in [0.0, -0.12] {
             let factor = 1.0 + s;
-            for (rank, bonus) in [(0, 0.0), (1, 0.05), (2, 0.10), (3, 0.15)] {
+            for (rank, bonus) in [(0, 0.0), (1, 0.12), (2, 0.15), (3, 0.18)] {
                 let skills = Skills { sharp_eye: rank, ..Skills::default() };
                 let want = 0.4 * (factor - bonus);
                 assert!((skills.aim_time(0.4 * factor, factor, Antitoxin::Active) - want).abs() < 1e-6, "{s} {rank}");
@@ -795,11 +848,40 @@ mod tests {
         let top = Skills { sharp_eye: 3, ..Skills::default() };
         // Never below an instant aim; none or a stopped one stays.
         assert_eq!(top.aim_time(0.04, 0.1, Antitoxin::Active), 0.0);
+        assert!((top.aim_time(0.4, 1.0, Antitoxin::Active) - 0.328).abs() < 1e-6);
         assert_eq!(top.aim_time(0.0, 1.0, Antitoxin::Active), 0.0);
         assert_eq!(top.aim_time(0.0, 0.0, Antitoxin::Active), 0.0);
         // Concentration is no Sharp Eye.
         let concentration = Skills { concentration: 3, ..Skills::default() };
         assert_eq!(concentration.aim_time(0.4, 1.0, Antitoxin::Active), 0.4);
+    }
+    #[test]
+    fn fleet_foot_adds_to_the_movement_bonuses_while_an_antitoxin_is_active() {
+        // A state's ratio 1.2; S 0, S -0.1 (the weight) and S +0.15 (gear):
+        // the game's ratio x (1 + S), then +0.03/+0.04/+0.05 added to S.
+        for s in [0.0f32, -0.1, 0.15] {
+            let factor = 1.0 + s;
+            for (rank, bonus) in [(0u8, 0.0f32), (1, 0.03), (2, 0.04), (3, 0.05)] {
+                let skills = Skills { fleet_foot: rank, ..Skills::default() };
+                assert_eq!(skills.has_fleet_foot(), rank > 0);
+                let want = 1.2 * (factor + bonus);
+                let clip = skills.movement_ratio(1.2 * factor, 1.2, Antitoxin::Active);
+                assert!((clip - want).abs() < 1e-6, "{s} {rank}");
+                assert_eq!(skills.movement_ratio(1.2 * factor, 1.2, Antitoxin::Inactive), 1.2 * factor);
+                // The cap: desired 3.5, which the game multiplies by the factor.
+                let cap = skills.cap_desired(3.5, factor, Antitoxin::Active) * factor;
+                assert!((cap - 3.5 * (factor + bonus)).abs() < 1e-5, "{s} {rank}");
+                assert_eq!(skills.cap_desired(3.5, factor, Antitoxin::Inactive), 3.5);
+            }
+        }
+        let top = Skills { fleet_foot: 3, ..Skills::default() };
+        // A speed the kit stopped (S -1 or below) stays stopped.
+        assert_eq!(top.movement_ratio(0.0, 1.2, Antitoxin::Active), 0.0);
+        assert_eq!(top.cap_desired(3.5, 0.0, Antitoxin::Active), 3.5);
+        // Sharp Eye is no Fleet Foot.
+        let sharp = Skills { sharp_eye: 3, ..Skills::default() };
+        assert_eq!(sharp.movement_ratio(1.2, 1.2, Antitoxin::Active), 1.2);
+        assert!(!sharp.has_fleet_foot());
     }
     #[test]
     fn second_wind_gives_its_energy_up_to_the_maximum() {

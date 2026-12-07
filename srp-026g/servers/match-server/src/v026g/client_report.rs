@@ -5,12 +5,14 @@
 //! (`servers/srp/src/logger.rs`): `memory` for the memory reports, read by
 //! `release/moderate memory`, `modules` for the module reports, read by
 //! `release/moderate modules`, `system` for the system info (which hardware
-//! and Windows builds players run, for performance work). Only logged:
+//! and Windows builds players run, for performance work), `timeline` for the
+//! matches' input timelines (client patch 316, one line a connection). Only logged:
 //! nothing a player sees, nothing in the db.
 
 use srp_validate::memory::{self, Entry, Usage};
 use srp_validate::modules;
 use srp_validate::report::{Body, Carrier};
+use srp_validate::timeline::{Last, Piece};
 
 /// The log target of the memory reports (`logs/memory.log`).
 pub const MEMORY: &str = "memory";
@@ -34,7 +36,135 @@ pub fn log(carrier: &Carrier, name: &str, account: u32, match_id: u32) {
         Body::Perf(summary) => log::info!(target: PERF, "{}", perf_line(&summary, name, account, match_id)),
         // Compared, not logged as they come: `resource_checks`.
         Body::Checks(_) => {}
+        // Gathered a connection at a time: `Timeline`.
+        Body::Timeline(_) => {}
     }
+}
+
+/// The log target of the matches' input timelines (`logs/timeline.log`;
+/// client patch 316).
+pub const TIMELINE: &str = "timeline";
+
+/// Who a connection's timeline is of, for its line.
+struct Who {
+    name: String,
+    account: u32,
+    match_id: u32,
+}
+
+/// The pieces of a connection's timeline heard so far, each as its line's
+/// text, by number.
+struct Pieces {
+    who: Who,
+    texts: std::collections::BTreeMap<u8, String>,
+    /// The last piece's number and how the timeline ended, once heard.
+    last: Option<(u8, Last)>,
+}
+
+impl Pieces {
+    /// Every piece up to the last one is in.
+    fn complete(&self) -> bool {
+        self.last.is_some_and(|(last, _)| (0..=last).all(|n| self.texts.contains_key(&n)))
+    }
+
+    fn line(&self) -> String {
+        let how = self.last.map_or("unfinished", |(_, last)| last.word());
+        let top = self.last.map_or_else(|| self.texts.keys().next_back().copied().unwrap_or(0), |(last, _)| last);
+        let missing: Vec<String> = (0..=top).filter(|n| !self.texts.contains_key(n)).map(|n| n.to_string()).collect();
+        let missing = if missing.is_empty() { String::new() } else { format!(", missing {}", missing.join(",")) };
+        let seconds: Vec<&str> = self.texts.values().map(String::as_str).filter(|text| !text.is_empty()).collect();
+        let Who { name, account, match_id } = &self.who;
+        format!("{name} (account {account}), match {match_id:#x}, {how}, pieces {}{missing}: {}", self.texts.len(), seconds.join(" | "))
+    }
+}
+
+/// A connection's input timeline (client patch 316,
+/// `srp_validate::timeline`): its pieces gathered as they come, written as
+/// one line of `logs/timeline.log` once the last piece and every piece
+/// before it are in, or, when the connection's peer goes first (its match
+/// over, its place taken again), with what came (`unfinished` without the
+/// last piece, `missing` the numbers not heard). One line a connection, so
+/// it can be laid beside the match's replay by the match's id.
+#[derive(Default)]
+pub struct Timeline(Gathered);
+
+#[derive(Default)]
+enum Gathered {
+    #[default]
+    Unheard,
+    Gathering(Pieces),
+    Written,
+}
+
+impl Timeline {
+    /// One piece, heard once (`Carrier::key`), of the player `name`
+    /// (account `account`) in match `match_id`.
+    pub fn add(&mut self, piece: &Piece, name: &str, account: u32, match_id: u32) {
+        let mut pieces = match std::mem::take(&mut self.0) {
+            Gathered::Unheard => Pieces {
+                who: Who { name: name.to_string(), account, match_id },
+                texts: std::collections::BTreeMap::new(),
+                last: None,
+            },
+            Gathered::Gathering(pieces) => pieces,
+            Gathered::Written => {
+                self.0 = Gathered::Written;
+                return;
+            }
+        };
+        pieces.texts.insert(piece.index(), piece_text(piece));
+        if let Some(last) = piece.last() {
+            pieces.last = Some((piece.index(), last));
+        }
+        self.0 = if pieces.complete() {
+            log::info!(target: TIMELINE, "{}", pieces.line());
+            Gathered::Written
+        } else {
+            Gathered::Gathering(pieces)
+        };
+    }
+}
+
+impl Drop for Timeline {
+    fn drop(&mut self) {
+        if let Gathered::Gathering(pieces) = &self.0 {
+            log::info!(target: TIMELINE, "{}", pieces.line());
+        }
+    }
+}
+
+/// A piece's seconds as its line shows them, ` | ` between two:
+/// `<second> m <x>,<y> t <yaw>,<pitch> <event> ...`, `m` and `t` only when
+/// not 0, an event `k<code>` (a key's DirectInput code, hex) or `b<n>` (a
+/// mouse button), `+` pressed or `-` let go, then its milliseconds into the
+/// second.
+fn piece_text(piece: &Piece) -> String {
+    use srp_validate::timeline::{Edge, Input};
+    let seconds: Vec<String> = piece
+        .seconds()
+        .map(|(second, events)| {
+            let mut text = second.at.get().to_string();
+            if second.mouse_x != 0 || second.mouse_y != 0 {
+                text += &format!(" m {},{}", second.mouse_x, second.mouse_y);
+            }
+            if second.yaw.get() != 0.0 || second.pitch.get() != 0.0 {
+                text += &format!(" t {},{}", second.yaw.get(), second.pitch.get());
+            }
+            for event in events {
+                let input = match event.input {
+                    Input::Key(key) => format!("k{key:02x}"),
+                    Input::Button(button) => format!("b{}", button.number()),
+                };
+                let edge = match event.edge {
+                    Edge::Press => '+',
+                    Edge::Release => '-',
+                };
+                text += &format!(" {input}{edge}{}", event.at.ms());
+            }
+            text
+        })
+        .collect();
+    seconds.join(" | ")
 }
 
 /// A memory part's line: `<name> (account <id>), match <id>, <moment>,
@@ -407,5 +537,68 @@ mod tests {
         );
         let bare = Summary::new(Values { resolution: None, preset: None, renderer: Renderer::Vulkan, ..values }).unwrap();
         assert!(perf_line(&bare, "Ivan", 7, 1).contains("vulkan resolution unknown, preset unknown"));
+    }
+
+    /// The pieces a recorder makes of `seconds` seconds, each with a key's
+    /// press and release, a mouse move and a turn, ended `how`.
+    fn pieces(seconds: u32, how: Last) -> Vec<Piece> {
+        use srp_validate::timeline::{Button, Edge, Input, MatchTime, Recorder, Sample};
+        let mut out = Vec::new();
+        let mut recorder = Recorder::new();
+        for s in 0..seconds {
+            let at = |ms: u32| MatchTime::from_ms(60_000 + s * 1000 + ms);
+            for (ms, sample) in [
+                (5, Sample::Event(Input::Key(0x11), Edge::Press)),
+                (10, Sample::Mouse { x: 12, y: -3 }),
+                (10, Sample::Turn { yaw: -0.5, pitch: 0.25 }),
+                (250, Sample::Event(Input::Button(Button::new(0).unwrap()), Edge::Press)),
+                (480, Sample::Event(Input::Key(0x11), Edge::Release)),
+            ] {
+                recorder.add(at(ms), sample, &mut |piece| out.push(piece));
+            }
+        }
+        recorder.end(how, &mut |piece| out.push(piece));
+        out
+    }
+
+    #[test]
+    fn a_timeline_is_one_line_once_all_its_pieces_are_in() {
+        let all = pieces(60, Last::Finished);
+        assert!(all.len() > 2);
+        assert_eq!(
+            piece_text(&all[0]).split(" | ").next().unwrap(),
+            "60 m 12,-3 t -0.5,0.25 k11+5 b0+250 k11-480"
+        );
+        // out of order, the last piece before one of the others
+        let mut timeline = Timeline::default();
+        let (last, rest) = all.split_last().unwrap();
+        timeline.add(last, "Ivan", 7, 0x8000_0001);
+        for piece in rest.iter().rev() {
+            assert!(matches!(timeline.0, Gathered::Gathering(_)));
+            timeline.add(piece, "Ivan", 7, 0x8000_0001);
+        }
+        assert!(matches!(timeline.0, Gathered::Written));
+        timeline.add(&all[0], "Ivan", 7, 0x8000_0001);
+        assert!(matches!(timeline.0, Gathered::Written), "one line a connection");
+    }
+
+    #[test]
+    fn a_timeline_cut_short_says_what_it_lacks() {
+        let all = pieces(60, Last::Closed);
+        let mut timeline = Timeline::default();
+        timeline.add(&all[1], "Ivan", 7, 0x8000_0001);
+        let Gathered::Gathering(gathered) = &timeline.0 else { panic!() };
+        let line = gathered.line();
+        assert!(line.starts_with("Ivan (account 7), match 0x80000001, unfinished, pieces 1, missing 0: "), "{line}");
+        timeline.add(all.last().unwrap(), "Ivan", 7, 0x8000_0001);
+        let Gathered::Gathering(gathered) = &timeline.0 else { panic!() };
+        let missing: Vec<String> = (0..all.len() - 1).filter(|&n| n != 1).map(|n| n.to_string()).collect();
+        assert!(gathered.line().starts_with(&format!("Ivan (account 7), match 0x80000001, closed, pieces 2, missing {}: ", missing.join(","))));
+        // a match with nothing recorded: its one empty piece
+        let mut quiet = Timeline::default();
+        let empty = pieces(0, Last::Finished);
+        assert_eq!(empty.len(), 1);
+        quiet.add(&empty[0], "Ivan", 7, 1);
+        assert!(matches!(quiet.0, Gathered::Written));
     }
 }

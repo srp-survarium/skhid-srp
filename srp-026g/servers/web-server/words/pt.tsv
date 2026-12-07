@@ -50,11 +50,9 @@ By set	Por conjunto
 By slot	Por slot
 Wiki	Wiki
 Equipment	Equipamento
-Equipment reference	Guia de equipamentos
 pieces	itens
 Nothing matches.	Nada encontrado.
 Stats	Estatísticas
-Public matches	Partidas públicas
 The stats need JavaScript.	As estatísticas precisam de JavaScript.
 Skhid	Skhid
 mode {0}	modo {0}
@@ -92,6 +90,8 @@ Matches now	Partidas agora
 Skhid &middot; Survarium <i>0.26g</i> community server	Skhid &middot; servidor comunitário de Survarium <i>0.26g</i>
 Legal notice	Aviso legal
 Not found.	Não encontrado.
+Too many wrong tokens; wait a minute.	Tokens errados demais; aguarde um minuto.
+Wrong token.	Token errado.
 No such user.	Usuário não encontrado.
 New accounts are taken again.	Novas contas voltaram a ser aceitas.
 New accounts are refused; existing players sign in as before.	Novas contas são recusadas; jogadores existentes entram normalmente.
@@ -150,7 +150,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Execute o <code>Skhid.bat</cod
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	O Windows avisa sobre um editor desconhecido? Deixe executar.<br>Linux: <code>bash Skhid.sh launcher</code>, veja <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	O Windows avisa sobre um editor desconhecido? Deixe executar.<br>Linux: <code>bash Skhid.sh</code>, veja <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Execute o <code>play_skhid.bat</code> em <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (“leste” em ucraniano) é um servidor comunitário que permite ao cliente Survarium {version} entrar, negociar, formar esquadrões e jogar partidas de novo.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord do projeto: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Servidor em teste inicial.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Ele tem bugs e pode não funcionar por completo. Seu progresso, itens e contas podem ser perdidos ou zerados a qualquer momento, e o servidor pode ser desligado a qualquer momento. Ao jogar, você aceita isso.
@@ -163,10 +162,13 @@ New accounts are taken.	Novas contas são aceitas.
 Stop new registrations	Suspender novos cadastros
 New accounts are refused for now.	Novas contas estão sendo recusadas por enquanto.
 Take new registrations	Aceitar novos cadastros
+Shown once the token is right.	Aparece quando o token estiver certo.
 Password	Senha
 User name	Nome de usuário
 Silver, + or -	Prata, + ou -
 Change	Alterar
+Admin	Admin
+Token	Token
 Money	Dinheiro
 Ban	Banimento
 Unban	Desbanimento
@@ -175,6 +177,7 @@ Maintenance	Manutenção
 Signups	Cadastros
 User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Nome de usuário, ou um endereço ou faixa (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Horas (vazio: permanente)
+Reason (only admins see it)	Motivo (só admins veem)
 Also ban the address it last signed in from	Banir também o último endereço de login
 Ban	Banir	button
 User name, or an address or range	Nome de usuário, ou um endereço ou faixa
@@ -258,7 +261,6 @@ no: it sees the change at its next sign-in	não: verá a mudança no próximo lo
 User name	Nome de usuário	sign-in
 Character	Personagem
 Account id	Id da conta
-ID	ID
 Earlier names	Nomes anteriores
 until {}	até {}
 In the game now	No jogo agora
@@ -305,11 +307,8 @@ level {0}	nível {0}
 Can roll	Pode receber
 Comes with	Vem com
 Modifiers	Modificadores
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Um item recebe até três modificadores, cada um de um tipo diferente. Quanto mais forte, mais raro.
 Weapons	Armas
-Strengths from common to rare.	Intensidades, do comum ao raro.
 Built into some items	Embutidos em alguns itens
-These never roll.	Estes nunca são sorteados.
 No account signs in with that user name (character names are not looked up).	Nenhuma conta entra com esse nome de usuário (nomes de personagem não são buscados).
 Type the user name the player signs in with.	Digite o nome de usuário com que o jogador entra.
 Check the account below, then press the reset button.	Confira a conta abaixo e clique no botão de redefinir.
@@ -369,12 +368,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Pontos de re
 Skhid wiki	Wiki do Skhid
 Skhid · Survarium {version} community server	Skhid · servidor comunitário de Survarium {version}
 Skhid · Survarium {version} TEST server	Skhid · servidor de TESTE de Survarium {version}
-COMMUNITY SERVER FOR SURVARIUM	SERVIDOR COMUNITÁRIO DE SURVARIUM
-TEST SERVER FOR SURVARIUM	SERVIDOR DE TESTE DE SURVARIUM
 {text} is not an item id: nothing was changed.	{text} não é um id de item: nada foi alterado.
-Exp	Exp	formula
-Total	Total	formula
-Experience gives levels, and every level gives one skill point.	A experiência dá níveis, e cada nível dá um ponto de habilidade.
 Clan	Clã
 Matches	Partidas	stats
 Player name	Nome do jogador
@@ -438,16 +432,18 @@ Accuracy	Precisão
 Weapon	Arma
 Kit	Kit
 Favourite equipment	Equipamento favorito
+Nothing in this kit.	Nada neste kit.
 1000+ shots	1000+ tiros
 5+ matches	5+ partidas
 HS %	HS %
 Avg distance	Distância média
 Through walls	Através de paredes
-WALLS %	PAREDES %
+Walls %	Paredes %
 Ricochets	Ricochetes
 No weapons counted yet.	Nenhuma arma contabilizada ainda.
 No public matches yet.	Nenhuma partida pública ainda.
 No player with public matches named “{}”.	Nenhum jogador com partidas públicas chamado “{}”.
+No player with the id {} has public matches.	Nenhum jogador com o ID {} tem partidas públicas.
 No clan tagged [{}].	Nenhum clã com a tag [{}].
 No public match {}.	A partida pública {} não existe.
 This server keeps no match history.	Este servidor não guarda histórico de partidas.
@@ -591,14 +587,12 @@ Pistol	Pistola
 Shotgun	Escopeta
 Assault rifle	Rifle de assalto
 Machine gun	Metralhadora
-Skhid revision {revision}	Skhid, revisão {revision}
 Stat	Atributo
 Better	Melhor
 Worse	Pior
 weapons	armas	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Compare armas ou expanda uma linha para ver dano, manuseio, precisão, recuo e balanço da mira.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Valores com a munição escolhida, começando pela padrão da arma. Modificações e bônus do personagem não são considerados. O card do jogo mostra o maior dano e a maior penetração entre todas as munições da arma.
 Find a weapon	Encontrar arma
+Values with the chosen round, without upgrades or character bonuses.	Valores com a munição escolhida, sem modificações nem bônus do personagem.
 Weapon class	Classe da arma
 All classes	Todas as classes
 Damage: high to low	Dano: do maior ao menor
@@ -607,7 +601,6 @@ Compare weapons	Comparar armas
 Only differences	Só as diferenças
 Color better / worse values	Colorir valores melhores / piores
 Recoil and spread →	Recuo e dispersão →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Escolha duas armas para comparar. Valores iguais e características neutras mantêm a cor normal.
 No differences in the displayed stats.	Nenhuma diferença nos atributos exibidos.
 m	m	unit
 kg	kg	unit
@@ -632,7 +625,6 @@ Movement speed modifier	Modificador de velocidade de movimento
 Base aim zoom	Zoom base da mira
 Fire modes	Modos de disparo
 Accuracy & spread	Precisão e dispersão
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Os valores de dispersão usam as unidades do próprio jogo. Os parâmetros de aumento e recuperação aparecem sem avaliação de melhor/pior.
 Base dispersion	Dispersão base
 Hip-fire spread multiplier	Multiplicador da dispersão da cintura
 Spread added per shot	Dispersão por tiro
@@ -894,16 +886,14 @@ Top-down view of	Vista de cima de
 Now click the target.	Agora clique no alvo.
 Click the shooter, then the target.	Clique no atirador, depois no alvo.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Anel laranja: dano total até {from} m; tracejado: mínimo a partir de {to} m.
-health shown ×100 (body 100, head 40)	vida mostrada ×100 (corpo 100, cabeça 40)
 Shooter	Atirador
-fires	dispara
 Distance to target	Distância até o alvo
 Wall in front of the target	Parede na frente do alvo
 Weapon bonuses	Bônus da arma
-— — HIT — →	— — ACERTO — →
-takes the hit	recebe o acerto
 Current pain	Dor atual
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Dor que o alvo já tem de acertos anteriores. Ela cai até zero, 10 por segundo, depois de 8 s sem acertos.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Mesma distância, parede, parte do corpo, armadura e efeitos no alvo. Cada arma usa a melhor munição para este alvo, a menos que você escolha "munição padrão". Clique numa linha para carregar essa arma.
+Spread values use the game's own units.	Os valores de dispersão usam as unidades do próprio jogo.
+Pain drains back to none at 10 a second once 8 s pass without a hit.	A dor cai até zero, 10 por segundo, depois de 8 s sem acertos.
 Armour bonuses	Bônus da armadura
 Artefacts, drugs & skills	Artefatos, medicamentos e habilidades
 Measure on a map	Medir no mapa
@@ -912,7 +902,6 @@ bullet before armour	bala antes da armadura
 after this armour	após esta armadura
 Every body part, this shot	Cada parte do corpo, este tiro
 Every weapon against this target	Todas as armas contra este alvo
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Mesma distância, parede, parte do corpo, armadura e efeitos no alvo. Cada arma usa a melhor munição para este alvo, a menos que você escolha "munição padrão". Clique numa linha para carregar essa arma.
 Formula	Fórmula
 Healing	Cura
 Previous shot	Tiro anterior
@@ -952,10 +941,10 @@ Next activation	Próxima ativação
 Regeneration limit	Limite de regeneração
 Missing health restored	Vida perdida restaurada
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Cada ativação deixa ao artefato 80% da sua força: 100 → 80 → 64 → 51%…, e 90% enquanto quem o leva tem o {booster} num bolso: 100 → 90 → 81 → 73%… Nunca se esgota, e as ativações ficam com essa cópia até você conseguir uma nova.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Cada linha: após tantas ativações de 80% cada, o passivo agora e a próxima ativação. Só enfraquecem as cópias que uma tecla ativa.
 It still cures injuries on every activation.	Continua curando ferimentos a cada ativação.
 Its skills work at its power: {skills}.	As suas habilidades agem com a sua força: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	O limite de regeneração soma-se ao limite próprio de cada parte do corpo, nunca acima do total.
+Only the copies a press fires wear.	Só enfraquecem as cópias que uma tecla ativa.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomalias
@@ -1031,6 +1020,7 @@ Badges	Insígnias
 Drops	Drops
 Original drops	Drops originais
 Original premium	Premium originais
+Weapon paints	Pinturas de armas
 Given	Concedidos
 Each faction sells its own for silver.	Cada facção vende as suas por prata.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Vendidas por prata: a insígnia de uma facção por essa facção a partir da patente que ela nomeia, as outras por todo comerciante.
@@ -1096,3 +1086,20 @@ Medicine	Medicamentos
 Boosters	Estimulantes
 Grenades and traps	Granadas e armadilhas
 Other	Outros
+# The stats' Bot runs board.
+Solo	Solo
+Fastest win	Vitória mais rápida
+Most kills	Mais eliminações
+Time	Tempo
+Side	Lado	team
+Team size	Tamanho do time
+Revision	Revisão
+All revisions	Todas as revisões
+Party	Grupo
+All sizes	Todos os tamanhos
+Equipment level	Nível de equipamento
+Date	Data
+Records	Recordes
+No runs yet.	Nenhuma corrida ainda.
+Speedruns	Speedruns
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (“leste” em ucraniano) traz o Survarium {version} de volta: entre, forme esquadrões e jogue partidas.

@@ -70,6 +70,8 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
     talking list take every player (in Blackout the list still only on Tab). Since 2026-11-16
     there are two keys (voice-chat.md, "Two keys"): the radio's reaches every player of a
     free-for-all at any distance (`registry::RadioChannel::Match`), the nearby voice's those near (12 m since 2026-11-16).
+    Since 2026-12-07 a third, "Talk to all" (voice-chat.md, "A key to all"), does here what the
+    radio's does: the whole match at any distance.
   - **No team chat** (the owner, 2026-11-12: "i'd rather it didn't have team chat"); the chat
     goes by these sides, never by the seating:
     - The HUD offers no team tab ("The player's screens", below).

@@ -29,7 +29,7 @@ use survarium::v026g::prices;
 use survarium::v026g::quests::FACTIONS;
 use survarium::v026g::skills::{SkillError, SkillsTree};
 
-use super::account::{Account, KIT_SLOTS, KitSlot, cap_name, doubled_pockets};
+use super::account::{Account, KIT_SLOTS, KitSlot, doubled_pockets};
 
 /// Most items one purchase of an item that is no stack makes [choice,
 /// 0.21d's].
@@ -93,6 +93,9 @@ pub enum ActionError {
     /// type ([`crate::v026g::account::doubled_pockets`]). The game has no
     /// text of its own for it.
     PocketTaken,
+    /// Only a weapon of the inventory takes a name of its own
+    /// ([`rename_item`]).
+    NotOwnWeapon,
 }
 
 impl ActionError {
@@ -107,6 +110,7 @@ impl ActionError {
             | Self::WrongSlot
             | Self::CoveredSlot
             | Self::PocketTaken => "st_cannot_relocate_item",
+            Self::NotOwnWeapon => "st_srp_weapon_rename_refused",
             Self::NotSold | Self::SellerLevel { .. } | Self::BadCount | Self::BadFaction => {
                 "st_cannot_buy_item"
             }
@@ -357,8 +361,8 @@ fn relocate_covering(
     // left out, not refused: the exe's own trim when such gear comes off
     // (`process_default_relocate_item` 0x289B04) asks for `min(units, pocket
     // size)`, which knows no RGD-5 taking two units, and a lobby whose skills
-    // changed may ask for what they opened. A full pocket the request did not
-    // set stays full when the gear it leaves makes the pocket larger.
+    // changed may ask for what they opened. A pocket the request did not set
+    // fills when the gear it leaves makes the pocket larger.
     account.keep_to_layout_after(kit_index, &before, &mut slots);
     // One pocket an item type, judged on what the whole request leaves: the
     // ammo window empties every pocket first and fills them again, and two
@@ -598,7 +602,8 @@ pub fn sell(account: &mut Account, item_id: u32, steps: u32) -> Result<Sold, Act
     })
 }
 
-/// `48 00`: the account's whole set of skills. The set must keep the
+/// `48 00`: the whole set of skills of the build in effect (the active loadout's,
+/// `skill-loadouts.md`). The set must keep the
 /// tree's rules ([`SkillsTree::validate`]); it may take points back as
 /// well as spend them: taking back is allowed and free, as a reset is (the
 /// owner, 2026-11-27: a right click in the skills window takes a point back,
@@ -614,13 +619,13 @@ pub fn set_skills(account: &mut Account, skills: &[(u16, u8)]) -> Result<(), Act
         .filter(|&(_, points)| points > 0)
         .collect();
     kept.sort_unstable();
-    if kept != account.skills {
+    if kept != account.skills() {
         account.change_skills(kept, tree);
     }
     Ok(())
 }
 
-/// `48 01`: take back the points of one branch of the tree (`branch` is
+/// `48 01`: take back the points of one branch of the tree, in the build in effect (`branch` is
 /// the skills window's tab: 0 for skills 101.., 1 for 201..), free of
 /// charge (the owner, 2026-11-08). Returns the points freed.
 pub fn reset_skills(account: &mut Account, branch: u8) -> Result<u32, ActionError> {
@@ -641,7 +646,7 @@ fn reset_skills_in_tree(
     }
     let in_branch = |id: u16| id / 100 == u16::from(branch) + 1;
     let freed: u32 = account
-        .skills
+        .skills()
         .iter()
         .filter(|&&(id, _)| in_branch(id))
         .map(|&(_, points)| u32::from(points))
@@ -651,7 +656,7 @@ fn reset_skills_in_tree(
         return Err(ActionError::BadReset);
     }
     let kept = account
-        .skills
+        .skills()
         .iter()
         .copied()
         .filter(|&(id, _)| !in_branch(id))
@@ -663,13 +668,24 @@ fn reset_skills_in_tree(
 /// `49 00`: name a kit; an empty name gives it the client's own again.
 pub fn rename_kit(account: &mut Account, kit_id: u32, name: &str) -> Result<(), ActionError> {
     let index = account.kit_index(kit_id).ok_or(ActionError::NoSuchKit)?;
-    let name = cap_name(name.trim());
+    let name = super::item_names::given_name(name);
     let kit = &mut account.kits[index];
     if kit.name != name {
         kit.name = name;
         kit.revision = kit.revision.wrapping_add(1);
     }
     Ok(())
+}
+
+/// `46 0C`: name a weapon of the inventory, by the rules of a kit's name
+/// ([`super::item_names::given_name`]); an empty name gives it its stock name
+/// again. Whether the name changed.
+pub fn rename_item(account: &mut Account, item_id: u32, name: &str) -> Result<bool, ActionError> {
+    let weapon = account.item(item_id).is_some_and(|item| super::items_rules::is_weapon(item.dict_id));
+    if !weapon {
+        return Err(ActionError::NotOwnWeapon);
+    }
+    Ok(account.item_names.set(item_id, super::item_names::ItemName::parse(name)))
 }
 
 /// `49 02`: the kit the account plays.
@@ -1922,16 +1938,16 @@ mod tests {
         );
     }
 
-    /// A full pocket stays full (`docs/notes/one-pocket-a-type.md`): gear or
-    /// a skill that makes it larger fills it, and so do units bought when it
-    /// carried all that were owned. A pocket the player holds below its size
-    /// keeps its units.
+    /// A pocket follows its size (`docs/notes/one-pocket-a-type.md`): gear or
+    /// a skill that makes it larger fills it, full or not, and so do units
+    /// bought when it carried all that were owned. With its size as it was, a
+    /// pocket the player holds below it keeps its units.
     #[test]
     fn a_full_pocket_follows_its_size() {
         use survarium::v026g::skills::slot_modifier;
         let mut account = rich_and_known(10_000);
         // Deep Pockets: a second pocket.
-        account.skills = vec![(113, 1)];
+        *account.skills_mut() = vec![(113, 1)];
         let owned = |account: &mut Account, name, value| {
             let id = account.add_item(dict(name), value);
             account.item(id).unwrap().clone()
@@ -1955,18 +1971,29 @@ mod tests {
         let small = pocket(&account, 13);
         assert!((2..5).contains(&small));
 
-        // The torso on: the full pocket is filled, the other is as it was.
+        // The torso on: the pockets fill to their new size.
         let revision = account.kits[0].revision;
         moved(&mut account, &[relocation(&torso, INVENTORY_SLOT, 2, 1)]);
         let large = pocket(&account, 13);
         assert!(large > small);
-        assert_eq!(pocket(&account, 14), 1);
+        assert!(pocket(&account, 14) >= 1);
         assert_eq!(account.kits[0].revision, revision + 1);
         // Off and on again: full both times.
         moved(&mut account, &[relocation(&torso, 2, INVENTORY_SLOT, 1)]);
         assert_eq!(pocket(&account, 13), small);
         moved(&mut account, &[relocation(&torso, INVENTORY_SLOT, 2, 1)]);
         assert_eq!(pocket(&account, 13), large);
+        // Held below its size, then made larger: filled all the same.
+        moved(&mut account, &[relocation(&torso, 2, INVENTORY_SLOT, 1)]);
+        moved(&mut account, &[relocation(&medkit, 13, 13, small - 1)]);
+        assert_eq!(pocket(&account, 13), small - 1);
+        moved(&mut account, &[relocation(&torso, INVENTORY_SLOT, 2, 1)]);
+        assert_eq!(pocket(&account, 13), large);
+        // Lowered with its size as it was: it stays, whatever else changes.
+        moved(&mut account, &[relocation(&medkit, 13, 13, large - 1)]);
+        let smoke_units = pocket(&account, 14);
+        moved(&mut account, &[relocation(&smoke, 14, 14, smoke_units)]);
+        assert_eq!(pocket(&account, 13), large - 1);
         // A request that sets the pocket itself gets what it asks for.
         moved(&mut account, &[relocation(&torso, 2, INVENTORY_SLOT, 1)]);
         moved(
@@ -1988,9 +2015,11 @@ mod tests {
             (1 << slot_modifier::ADDITIONAL_MEDICINE_BIT) as f32,
         )]];
         tree.skills.push(additional);
+        let smoke_units = pocket(&account, 14);
         account.change_skills(vec![(113, 1), (322, 1)], &tree);
         assert_eq!(pocket(&account, 13), (large + 1).min(5));
-        assert_eq!(pocket(&account, 14), 1);
+        // Not a medicine: its size and units as they were.
+        assert_eq!(pocket(&account, 14), smoke_units);
 
         // Fewer owned than the pocket holds: it carries them all, and the
         // ones bought after.
@@ -2012,9 +2041,9 @@ mod tests {
         assert!(pocket(&account, 13) > 1);
     }
 
-    /// Full ammo bags stay full: gear that adds bags spreads the kit's
-    /// ammunition over them, each slot's share in proportion; ammunition that
-    /// left a bag free stays as the player set it.
+    /// A kit's ammunition fills its ammo bags, as a pocket its size: gear that
+    /// adds bags spreads the kit's ammunition over all of them, each slot's
+    /// share in proportion, and taken off brings it down to the bags left.
     #[test]
     fn full_ammo_bags_follow_their_count() {
         use survarium::v026g::item_params::{item_params, player};
@@ -2049,7 +2078,7 @@ mod tests {
         let (mut account, torso) = kit(3 * clip, 0, 1000);
         on(&mut account, &torso);
         assert_eq!(held(&account), [5 * clip, 0]);
-        // Off again: the server takes no ammunition off (the lobby's to do).
+        // Off again: back to the three bags, as a pocket to its size.
         move_items(
             &mut account,
             1,
@@ -2057,17 +2086,18 @@ mod tests {
             NOW,
         )
         .unwrap();
-        assert_eq!(held(&account), [5 * clip, 0]);
+        assert_eq!(held(&account), [3 * clip, 0]);
 
         // Two bags and one: three and two, the split kept.
         let (mut account, torso) = kit(2 * clip, clip, 1000);
         on(&mut account, &torso);
         assert_eq!(held(&account), [3 * clip, 2 * clip]);
 
-        // A bag left free: as the player set it.
+        // A bag left free: the five filled all the same, half each, the
+        // bag the rounding leaves to the first.
         let (mut account, torso) = kit(clip, clip, 1000);
         on(&mut account, &torso);
-        assert_eq!(held(&account), [clip, clip]);
+        assert_eq!(held(&account), [3 * clip, 2 * clip]);
 
         // Not more than owned, and nothing is bought.
         let (mut account, torso) = kit(3 * clip, 0, 4 * clip);
@@ -2627,7 +2657,7 @@ mod tests {
         assert_eq!(account.generic_money, money + sold.money);
         assert!(account.item(torso.item_id).is_none());
         // Off both kits, the rest as taking it off leaves it (the helmet on,
-        // the ammunition as it was: the server takes none off, the lobby's to do).
+        // the ammunition down to the bags left).
         for (kit, off) in account.kits.iter().zip(&taken_off.kits).take(2) {
             assert_eq!(kit.slots[2], None);
             assert_eq!(kit.slots, off.slots);
@@ -2676,7 +2706,7 @@ mod tests {
         let revisions: Vec<u32> = account.kits.iter().map(|kit| kit.revision).collect();
         set_skills(&mut account, &[(102, 3), (101, 2), (103, 0)]).unwrap();
         // Kept sorted, without the skill with no points.
-        assert_eq!(account.skills, [(101, 2), (102, 3)]);
+        assert_eq!(account.skills(), [(101, 2), (102, 3)]);
         assert_eq!(account.free_skill_points(), u32::from(level) - 5);
         // Every kit carries the new modifiers.
         for (kit, before) in account.kits.iter().zip(&revisions) {
@@ -2694,7 +2724,7 @@ mod tests {
             set_skills(&mut account, &[(101, 6), (102, 3)]),
             Err(ActionError::Skills(SkillError::TooManyPoints { .. }))
         ));
-        assert_eq!(account.skills, [(101, 2), (102, 3)]);
+        assert_eq!(account.skills(), [(101, 2), (102, 3)]);
     }
 
     /// The first branch's skills below `skill`'s row, filled in the
@@ -2734,17 +2764,17 @@ mod tests {
         set_skills(&mut account, &[(101, 2), (102, 3)]).unwrap();
         let revision = account.kits[0].revision;
         set_skills(&mut account, &[(101, 1), (102, 3)]).unwrap();
-        assert_eq!(account.skills, [(101, 1), (102, 3)]);
+        assert_eq!(account.skills(), [(101, 1), (102, 3)]);
         assert_eq!(account.free_skill_points(), u32::from(level) - 4);
         assert_eq!(account.generic_money, 0);
         // The kits carry the new modifiers.
         assert_eq!(account.kits[0].revision, revision + 1);
         set_skills(&mut account, &[(102, 3)]).unwrap();
-        assert_eq!(account.skills, [(102, 3)]);
+        assert_eq!(account.skills(), [(102, 3)]);
         assert_eq!(account.free_skill_points(), u32::from(level) - 3);
         // One taken back and another spent in one set.
         set_skills(&mut account, &[(101, 1), (102, 2)]).unwrap();
-        assert_eq!(account.skills, [(101, 1), (102, 2)]);
+        assert_eq!(account.skills(), [(101, 1), (102, 2)]);
     }
 
     /// A point taken back that leaves a row it opened with points is the
@@ -2769,7 +2799,7 @@ mod tests {
         let without: Vec<_> = lowered.iter().copied().filter(|&(id, _)| id != 113).collect();
         set_skills(&mut account, &set[..set.len() - 1]).unwrap();
         set_skills(&mut account, &without).unwrap();
-        assert!(account.skills.iter().all(|&(id, _)| id != 113));
+        assert!(account.skills().iter().all(|&(id, _)| id != 113));
     }
 
     /// Taking back Deep Pockets' or Terminator's point with `48 00` makes
@@ -2814,9 +2844,9 @@ mod tests {
         medical.id = 301;
         tree.skills.push(medical);
         let mut account = account();
-        account.skills = vec![(101, 2), (301, 3)];
+        *account.skills_mut() = vec![(101, 2), (301, 3)];
         assert_eq!(reset_skills_in_tree(&mut account, 2, &tree), Ok(3));
-        assert_eq!(account.skills, [(101, 2)]);
+        assert_eq!(account.skills(), [(101, 2)]);
         assert_eq!(
             reset_skills_in_tree(&mut account, 3, &tree),
             Err(ActionError::BadReset)
@@ -2832,18 +2862,18 @@ mod tests {
         set_skills(&mut account, &[(101, 2), (102, 3), (201, 1)]).unwrap();
         // The second tab: skills 201 and on.
         assert_eq!(reset_skills(&mut account, 1), Ok(1));
-        assert_eq!(account.skills, [(101, 2), (102, 3)]);
+        assert_eq!(account.skills(), [(101, 2), (102, 3)]);
         // Nothing left in it to reset.
         assert_eq!(reset_skills(&mut account, 1), Err(ActionError::BadReset));
         // The first tab.
         assert_eq!(reset_skills(&mut account, 0), Ok(5));
-        assert!(account.skills.is_empty());
+        assert!(account.skills().is_empty());
         assert_eq!(account.generic_money, 0);
 
         set_skills(&mut account, &[(101, 1)]).unwrap();
         let before = account.clone();
         assert_eq!(reset_skills(&mut account, 2), Err(ActionError::BadReset));
-        assert_eq!(account.skills, before.skills);
+        assert_eq!(account.skills(), before.skills());
     }
 
     /// What a skill opened (a pocket, a second double-handed weapon, an
@@ -2878,7 +2908,7 @@ mod tests {
 
         // Deep Pockets (113): a second pocket, and no second weapon. The
         // torso's own pocket is taken by its defect: its kit keeps one.
-        account.skills = vec![(113, 1)];
+        *account.skills_mut() = vec![(113, 1)];
         put(&mut account, 0, 7, ak, 1);
         put(&mut account, 0, 13, medkit, 1);
         put(&mut account, 0, 14, grenade, 1);
@@ -2911,7 +2941,7 @@ mod tests {
 
         // Terminator (111): two double-handed weapons, one kept beside a
         // one-handed one.
-        account.skills = vec![(111, 1)];
+        *account.skills_mut() = vec![(111, 1)];
         put(&mut account, 0, 10, mosin, 1);
         put(&mut account, 1, 7, ak, 1);
         put(&mut account, 1, 10, pistol, 1);
@@ -2935,7 +2965,7 @@ mod tests {
             (1 << slot_modifier::ADDITIONAL_MEDICINE_BIT) as f32,
         )]];
         tree.skills.push(additional);
-        account.skills = vec![(322, 1)];
+        *account.skills_mut() = vec![(322, 1)];
         put(&mut account, 0, 13, medkit, 2);
         put(&mut account, 1, 13, grenade, 1);
         assert_eq!(reset_skills_in_tree(&mut account, 2, &tree), Ok(1));
@@ -2968,7 +2998,7 @@ mod tests {
 
         // Terminator (111): two rifles; taken back, the second comes off and
         // a move does not put it back.
-        account.skills = vec![(111, 1)];
+        *account.skills_mut() = vec![(111, 1)];
         move_items(&mut account, 1, &rifles, NOW).unwrap();
         assert_eq!(second(&account), Some(mosin.item_id));
         assert_eq!(reset_skills(&mut account, 0), Ok(1));
@@ -2985,11 +3015,11 @@ mod tests {
         assert_eq!(second(&account), None);
 
         // Deep Pockets (113): no second weapon at all, a pistol neither.
-        account.skills = vec![(113, 1)];
+        *account.skills_mut() = vec![(113, 1)];
         let sidearm = relocation(&pistol, INVENTORY_SLOT, 10, 1);
         move_items(&mut account, 1, &[sidearm], NOW).unwrap();
         assert_eq!(second(&account), None);
-        account.skills.clear();
+        account.skills_mut().clear();
         move_items(&mut account, 1, &[sidearm], NOW).unwrap();
         assert_eq!(second(&account), Some(pistol.item_id));
 
@@ -3021,6 +3051,50 @@ mod tests {
         );
         set_active_kit(&mut account, 2, NOW).unwrap();
         assert_eq!(account.active_kit, 2);
+    }
+
+    /// A weapon takes a kit's name rules; several weapons may share one (a
+    /// tag); an empty name is the stock name again; only weapons are named.
+    #[test]
+    fn weapons_are_named_by_the_rules_of_kits() {
+        let mut account = account();
+        let weapons: Vec<u32> = account
+            .inventory
+            .iter()
+            .filter(|item| super::super::items_rules::is_weapon(item.dict_id))
+            .map(|item| item.item_id)
+            .collect();
+        let other = account
+            .inventory
+            .iter()
+            .find(|item| !super::super::items_rules::is_weapon(item.dict_id))
+            .unwrap()
+            .item_id;
+        assert!(weapons.len() >= 2, "the starter account owns two weapons");
+        let (first, second) = (weapons[0], weapons[1]);
+        assert_eq!(rename_item(&mut account, first, "  feather "), Ok(true));
+        assert_eq!(rename_item(&mut account, first, "feather"), Ok(false));
+        assert_eq!(rename_item(&mut account, second, "feather"), Ok(true));
+        let names = |account: &Account| -> Vec<(u32, String)> {
+            account
+                .item_names
+                .owned(&account.inventory)
+                .map(|(id, name)| (id, name.as_str().to_owned()))
+                .collect()
+        };
+        assert_eq!(
+            names(&account),
+            vec![(first, "feather".to_owned()), (second, "feather".to_owned())]
+        );
+        rename_item(&mut account, second, &"перо".repeat(20)).unwrap();
+        assert_eq!(account.item_names.get(second).unwrap().as_str(), "перо".repeat(7) + "пер");
+        assert_eq!(rename_item(&mut account, first, "   "), Ok(true));
+        assert_eq!(account.item_names.get(first), None);
+        assert_eq!(rename_item(&mut account, other, "x"), Err(ActionError::NotOwnWeapon));
+        assert_eq!(rename_item(&mut account, 9999, "x"), Err(ActionError::NotOwnWeapon));
+        // A weapon gone from the inventory takes its name with it.
+        account.inventory.retain(|item| item.item_id != second);
+        assert_eq!(names(&account), vec![]);
     }
 
     /// Each reason a kit can not play comes out as its bit, every one of a

@@ -14,12 +14,14 @@ package survarium.controls
    import scaleform.clik.data.DataProvider;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.gfx.MouseEventEx;
+   import survarium.char.PlayerSkills;
    import survarium.data.LocalizationData;
    import survarium.face.FaceChoice;
    import survarium.gsearch.MatchMakingSettings;
    import survarium.player.LocalPlayerProfile;
    import survarium.rooms.RoomsWindow;
    
+   import survarium.item.ItemNames;
    import survarium.item.RerollPreview;
 
    public class PlayerRanking extends UIWindow
@@ -123,8 +125,18 @@ package survarium.controls
       
       public function fillPlayers(players:Array) : void
       {
+         // The weapons' names (item-names.md).
+         if(ItemNames.take(players))
+         {
+            return;
+         }
          // The answer to a mark of a move shown at once (lobby-prediction.md).
          if(LocalPlayerProfile.answerTake(players) || RerollPreview.take(players))
+         {
+            return;
+         }
+         // Another player's skills, before its kits (`93`, LobbyMenu.fill_victory_screen_player).
+         if(PlayerSkills.take(players))
          {
             return;
          }

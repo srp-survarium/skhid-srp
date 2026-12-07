@@ -9,15 +9,15 @@ lobby's `Core::chat` (`servers/lobby-server/src/v026g/social.rs`), the page's Mu
 - **Who:** the admin, on the 0.26g admin page, tab **Mute chat**: the account (user name or
   character name), hours (empty or 0: for good; at most ten years, as a ban), and a reason. The
   reason is required: the player is told it.
-- **From a script: one POST, no confirm step,** as a ban (`release/moderate mute`). Form fields:
-  `admin_name`, `admin_password`, `tab=mute`, `mute_user` (user or character name), `mute_hours`
-  (empty for good), `mute_reason`; to lift it, `tab=mute`, `mute_user`, `unmute=1`. From the owner's
-  machine through the jump host, with release.env loaded as in `password-reset.md`:
+- **From a script: one POST, no confirm step,** as a ban. Form fields: `token`, `tab=mute`,
+  `mute_user` (user or character name), `mute_hours` (empty for good), `mute_reason`; to lift it,
+  `token`, `tab=mute`, `mute_user`, `unmute=1`. From the owner's machine through the jump host,
+  with `admin`/`path`/`token` read as in `password-reset.md`:
 
   ```bash
   name='Player'; hours=24; reason='spam'    # no " or \ in them
-  printf 'url = "%s/admin"\ndata-urlencode = "admin_name=%s"\ndata-urlencode = "admin_password=%s"\ndata = "tab=mute"\ndata-urlencode = "mute_user=%s"\ndata-urlencode = "mute_hours=%s"\ndata-urlencode = "mute_reason=%s"\n' \
-      "${SKHID_SITE%/}" "$SKHID_ADMIN_NAME" "$SKHID_ADMIN_PASSWORD" "$name" "$hours" "$reason" |
+  printf 'url = "%s/%s"\ndata-urlencode = "token=%s"\ndata = "tab=mute"\ndata-urlencode = "mute_user=%s"\ndata-urlencode = "mute_hours=%s"\ndata-urlencode = "mute_reason=%s"\n' \
+      "${SKHID_SITE%/}" "${path#/}" "$token" "$name" "$hours" "$reason" |
       ssh "$SKHID_JUMP" "curl -sS --max-time 30 -K -" | grep -o "<p class=note>[^<]*"
   ```
 

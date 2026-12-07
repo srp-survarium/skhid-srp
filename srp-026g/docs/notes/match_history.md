@@ -11,8 +11,9 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   not part of wiki"), in the wiki's look: a frame the web server gives, which
   `servers/web-server/stats/history.js` fills from the API when it is viewed.
 - The address says what it shows: `?id=<account>` (a player: its matches, or with `&tab=weapons`
-  its weapons, with `&tab=skills` its skills), `?match=<number>`, `?clan=<tag>`, else the
-  leaderboards (`?board=players|clans|best|latest&by=<key>`), under the day's leaders (five
+  its weapons, with `&tab=equipment` its kits as the game's player information window shows
+  them, with `&tab=skills` its skills), `?match=<number>`, `?clan=<tag>`, else the
+  leaderboards (`?board=players|clans|best|latest|maps|modes&by=<key>`), under the day's leaders (five
   lists of five: kills, assists, score, wins, hours; they open up to 20 or 50 each by the buttons
   at their heading, `&leaders=20|50`, the owner, 2026-11-20) and the all-time totals. Each view is drawn once empty in
   its final shape, then with its data, so nothing moves while it loads; match lists grow by
@@ -32,8 +33,8 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   they have chosen"): the wiki's skill trees (`/wiki/skills`, the same markup and script) with
   the player's ranks filled, the lobby's locks as that build has them, each branch's points in
   its heading, the tooltip's "Current value" of the ranks taken. Nothing in it can be changed.
-  Anyone sees anyone's. The build is the saved one (`g26_skills`), so a change shows after the
-  server's next save of the account.
+  Anyone sees anyone's. The build is the saved one (`g26_skills`) of the active loadout
+  (`skill-loadouts.md`), so a change shows after the server's next save of the account.
 - A player's (and a clan's) "In matches" panel has Kills/min and Experience/min after K/D (the
   owner, 2026-11-26: "important stuff: kills/minute and experience/minute"). A minute there is
   the player's own time in its counted public matches (`played_ms`, the sum of its stays in each:
@@ -113,7 +114,9 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 
 - The stats are part of our own site (skhid.link), not the old survarium.pro stack.
 - Every finished match is kept in `srp.db`, private rooms and matches against bots too; only public
-  matches are ever served, counted in totals, or shown in a list.
+  matches are ever served, counted in totals, or shown in a list. The one exception is the Speedruns
+  page (the owner, 2026-12-07: a speedrun leaderboard of the matches played with bots): its runs
+  of matches against bots, Play vs Bots' and rooms made with bots (below).
 - The server's bots (account 0) and test bots (`SRP_BOT_ACCOUNTS`) are never kept.
 - Never served: login names, addresses, bans or their reasons, the hidden matchmaking rating
   (`g26_balance`). "Rating" is the visible one players see in the lobby.
@@ -227,6 +230,15 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 - Each match says where it comes from (`source`, migration 27): `live`, written by srp at its end,
   or `recording`, made again later from its recording (below). A line keeps its match's end
   (`ended_at`) for the order of a player's and a clan's matches.
+- A match's play (migration 33, `history::Play`; the Speedruns page's): `played_ms`, from the
+  countdown's end to the match's end (the match server's `played_ms`; `duration_ms` counts the
+  warm-up), `match_end` (`mode_rule`, `time_limit` or `deserted`), `team_size` (the most roster
+  places a team had, bots too), `revision` (the server's `SRP_MIN_PATCH_REVISION`, which the release
+  sets to its own; NULL on a server of no release) and `gear_level` (the highest equipment level of
+  its players, `Results::match_gear`; NULL after a restart). A line's `whole`: in the match from
+  play's start to its end, never away (not left, there at the end, its stays as long as play). A
+  match of before the migration has them only from its recording ("Bot runs of before migration
+  33", below).
 
 ## Matches of before the history
 
@@ -271,6 +283,39 @@ marked `recording`.
   every number equal (score, kills, deaths, every counter, place, seat, presence, outcome, time); 70
   lines without their clan (the 12 matches whose options did not read); 1995 kits with their
   counters equal, 1653 of the 1776 with items the same items; 5 free-for-alls of a twist (left out).
+
+## Bot runs of before migration 33
+
+A match against the bots written before migration 33 is given its play once from its recording (the
+owner, 2026-12-07: "backfill past bot matches ... if not hard"): `srp-history-backfill plays`. A
+recording of a match against the bots is kept for one human (`record.rs`); its result note is the
+match server's result as srp settled it (`game.rs::result_note`; srp copies it field for field,
+`srp::v026g::match_result`), so its play and every line's `whole` are made by srp's own code
+(`rewards::play_of`, `rewards::whole`), nothing estimated. Its revision is that of the srp that made
+it: the last live srp start at or before its header's `began_unix_ms`
+(`scripts/history-backfill/srp_starts.tsv`, from srp's start copies of srp.db). Its `gear_level` stays
+NULL (`Results::match_gear` was never recorded).
+
+- Left out, each counted: no recording kept (the live host keeps the newest 5 GB,
+  `SRP_RECORD_MAX_MB`: on 2026-12-07 the matches made from 3 Dec 16:29 UTC on, 652 of the 4713 bot
+  matches since 20 Nov); a recording that does not read or has no result note (a server stopped
+  mid-match); one that disagrees with srp.db (its duration, or a line's account, team or kills);
+  play never began; made before revision 73's start.
+- Idempotent: it writes only a match still without its play (`played_ms` NULL), so a second run
+  writes nothing. Without `--apply` it only reads (srp running or not) and prints the counts by
+  revision, how many are runs, why the others are left out, and a sample.
+- At the release that ships migration 33 (revision 88), after the swap, on the live host (the image
+  has the tool; `<volume>` is srp26's data volume, `srp26_srp26-data`):
+
+  ```sh
+  docker run --rm -v <volume>:/srv/srp/data --entrypoint srp-history-backfill srp-026g:latest \
+      plays --db /srv/srp/data/srp.db --recordings /srv/srp/data/recordings
+  ```
+
+  shows its numbers; then, with the owner's go for a second short stop (the release skill's one-off
+  step), `docker compose stop srp26`, the same command with `--apply` (it copies srp.db to
+  `backups/srp-<unix>-before-bot-plays.db` first), `docker compose start srp26`. The Speedruns page
+  reads the runs at its start.
 
 ## The API
 
@@ -384,6 +429,34 @@ both lists empty, as an unknown one.
 ```json
 {"weapons":[{"id":155,"name":"AK-74M","matches":40}],
  "armour":[{"id":301,"name":"Helmet","matches":52}]}
+```
+
+### `GET /api/history/player/kits?id=<id>`
+
+A player's kits now: what the lobby's "Information about the player" window shows of anyone
+([player_gear.md](player_gear.md)), from the same source, the account made into the lobby's
+account body (`wire::account_body`, the game's `93`); the page's Equipment tab
+(`web-server/src/kits.rs`). Only for a player the site shows (one with a public match; 404
+otherwise). Each kit: `name` (`null`: the page names it by its place), `level` (the game's
+equipment level, `matchmaking::kit_level`), `weapons` (each with its `ammo`), `armour` (each
+with its slot's `label`, the lobby's word), `pockets` and `ammo` (the four slots after the
+pockets; each with its `count`). An item: `id`, `key`, `name` and `icon` as in
+`player/equipment`; `custom_name`, the name its owner gave it (always `null` until the
+account keeps one; `kits.rs` `custom_name` is where it is read); `level` (`null` for none);
+`wiki` (`weapons`, `equipment` or `null`); `modules` (a weapon's kit unpacked from the game's
+records, any item's camouflage and decals: `label`, `name`, `icon`); `bonuses` (what it comes
+with, then what it rolled: `icon`, `name`, `value` as the lobby prints them, and `tone`,
+`best` gold, `gain` green or `loss` red, by the lobby's rule, [max-bonus.md](max-bonus.md);
+the site's reading of it is `modifiers::tone`). Nothing else of the account: no other
+inventory, no item ids.
+
+```json
+{"kits":[{"name":"Night raid","level":10,
+  "weapons":[{"item":{"id":3,"key":"ak_74m","name":"AK-74M","custom_name":null,"icon":"…","level":10,"wiki":"weapons",
+     "modules":[{"label":"Optics","name":"PSO-1 optical sight, x4","icon":null}],
+     "bonuses":[{"icon":"…","name":"Damage","value":"+5%","tone":"best"}]},
+   "ammo":[{"item":{…},"count":120}]}],
+  "armour":[{"label":"Helmet","item":{…}}],"pockets":[{"item":{…},"count":1}],"ammo":[]}]}
 ```
 
 ### `GET /api/history/player/weapons?id=<id>&by=<key>&order=<desc|asc>&limit=<n>`
@@ -528,8 +601,10 @@ players' totals together.
 
 ### `GET /api/history/clans?by=<key>&order=<desc|asc>&limit=<n>`
 
-Registered clans by their totals. `by`: `matches`, `wins`, `kills` (default `matches`); `limit`
-1..50 (default 50).
+Registered clans by their totals. `by`: `matches` (default), `level` (by experience), `members`
+(accepted), `wins`, `kills`, or the ratios `win_rate`, `kd`, `score_avg`, `headshot_rate`, which
+list only the clans with at least 5 counted matches (`SCORE_AVG_MIN_MATCHES`, as the players');
+ties by clan id; `limit` 1..50 (default 50).
 
 ```json
 {"by":"matches",
@@ -580,6 +655,33 @@ each step of `steps` (each step's start, Unix seconds; `step`: `hour` for a day,
 {"period":"week","matches":60,"step":"day","steps":[1793059200,…],
  "modes":[{"mode":"Team Deathmatch","mode_url":"…","rules":4,"rank":1,"matches":24,"share":0.4,"duration_s":840,"trend":[2,5,3,4,3,4,3]}],
  "pairs":[{"map":"Rudnya","map_key":"level_01","map_icon":"…","mode":"Team Deathmatch","mode_url":"…","rules":4,"matches":9,"share":0.15}]}
+```
+
+### `GET /api/history/bot-runs?runners=<solo|team>&revision=<n>&team_size=<n>`
+
+The Speedruns page (`/speedruns`, a tab of the site's own beside Stats, the owner, 2026-12-07: off the
+stats page; `history/runs.rs`, drawn by the stats' script; its address keeps `by=kills`, `map=`,
+`runners=team`, `size=`, `revision=`). A run is a match against the server's bots (`vs_bots`:
+Play vs Bots, or a room made with bots) with its play kept, that came to its own end
+(`mode_rule` or `time_limit`; not deserted or stalled; a server stop settles nothing), whose
+humans were all on one side and all `whole`: one human a solo run, two or more a team run. Its
+time is `played_ms`; its kills its humans' together. A board is a map id and mode, every map the
+bots play (`pvb::MAPS`, their order) and any other a run was on; side, team size, party,
+revision and equipment level are a run's columns, not boards. `fastest`: the runs their side won,
+the shortest first (ties: the earlier); `kills`: every run, a loss too, the most first (ties: the
+shorter, then the earlier). Each lists a player's (a group's: the same accounts in any order) best
+run once, 20 at most, of the revision and team size asked (all by default; nothing resets at a
+release). Banned players' runs are left out. `revisions` are those of all runs; `team_sizes` every size a match against bots can have (the game data's `pvb/sizes`, Play vs Bots' and rooms' with bots) and any other a run was of.
+Read from `MatchHistory::bot_runs` (every bot match with its play, kept until a match is written).
+
+```json
+{"runners":"solo","revision":null,"team_size":null,"revisions":[88,87],"team_sizes":[6,8],
+ "maps":[{"map_id":61,"map":"Rudnya","map_key":"level_01","map_icon":"…","mode":"Protective device",
+          "mode_url":"…","rules":2,
+          "fastest":[{"players":[{"id":1042,"name":"Sheep","clan":null}],"time_ms":312400,"kills":31,
+                      "won":true,"side":0,"team_size":6,"party":1,"revision":88,"gear_level":12,
+                      "ended_at":1793500000}],
+          "kills":[…]}]}
 ```
 
 ### `GET /api/history/clan?id=<clan>` or `?tag=<tag>`

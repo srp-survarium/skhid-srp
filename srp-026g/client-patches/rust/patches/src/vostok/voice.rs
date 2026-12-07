@@ -244,11 +244,13 @@ pub enum TalkInput {
 
 /// The channel a chat-kind action talks on: `ptt` (47h, P) the radio,
 /// `ptt_nearby` (37h, O) the nearby voice (the owner, 2026-11-16: "two voice
-/// buttons one for 10m one for radio").
+/// buttons one for 10m one for radio"), `ptt_all` (5Bh, I) the radio to all
+/// (2026-12-07: "let's add all radio voice button").
 fn channel_of(action: Action) -> Option<Channel> {
     match action {
         Action::PTT => Some(Channel::Radio),
         Action::PTT_NEARBY => Some(Channel::Near),
+        Action::PTT_ALL => Some(Channel::All),
         _ => None,
     }
 }
@@ -264,7 +266,7 @@ pub enum TalkKey {
 }
 
 impl TalkKey {
-    /// The event when the key is bound to one of the two (a held key's
+    /// The event when the key is bound to one of the three (a held key's
     /// repeats are none).
     pub fn of(key: &GameWorldKey<'_, '_>) -> Option<TalkKey> {
         let channel = channel_of(key.chat_action()?)?;
@@ -276,7 +278,7 @@ impl TalkKey {
         }
     }
 
-    /// The event when the button is bound to one of the two.
+    /// The event when the button is bound to one of the three.
     pub fn of_button(button: &GameWorldButton<'_>) -> Option<TalkKey> {
         let channel = channel_of(button.chat_action()?)?;
         let input = TalkInput::Button(button.button());
@@ -353,7 +355,7 @@ impl Polled {
     }
 }
 
-pub use voice_abi::{Channel, Ears, Heard, MicTest, Muffle};
+pub use voice_abi::{Channel, Ears, Heard, MicTest, Muffle, OnRadio};
 
 /// How every place is heard (what the DLL is told: one `sv_hear` a place).
 #[derive(Clone, Copy, Debug, PartialEq)]

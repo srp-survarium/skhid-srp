@@ -93,7 +93,7 @@ Players start the game with `-server=<SRP_PUBLIC_HOST>:<login port>`
 | `SRP26_DOWNLOAD_DIR` | The folder with the download (default `./download`) |
 | `SRP_GAME_DATA` | The server's game data (default `/srv/srp/download/server-game-data.db`: `./download/server-game-data.db` on the host) |
 | `SRP26_CPUS`, `SRP26_MEMORY` | The container's limits (1 CPU, 512 MB) |
-| `SRP_FIRST_ADMIN`, `SRP_ADMIN_IPS`, `SRP_WEB_TRUST_PROXY`, `SRP_WEB_DOMAIN` | The admin page (`/admin`) and the web page: an admin signs in with their game account, marked admin (`release/moderate admin <name> on`; the first one: the login in `SRP_FIRST_ADMIN`, at srp's start, while there is no admin); with `SRP_ADMIN_IPS` set only those addresses see the page |
+| `SRP_ADMIN_TOKEN`, `SRP_ADMIN_PATH`, `SRP_ADMIN_IPS`, `SRP_WEB_TRUST_PROXY`, `SRP_WEB_DOMAIN` | The admin page and the web page, as for 0.21d: the admin page is on only with a token and a path, for the listed addresses only |
 | `SRP_DOWNLOAD_FILE`, `SRP_DOWNLOAD_URL`, `SRP_DOWNLOAD_SHA256`, `SRP_GAME_URL`, `SRP_OTHER_SERVER_URL`, `SRP_TEST_SERVER` | The home page's download, where the original game is had, the link to another server of ours, and `on` for a test server: every page then says that it is one and names the other server as the players' |
 
 **Only the settings named under `environment:` in the compose file reach the

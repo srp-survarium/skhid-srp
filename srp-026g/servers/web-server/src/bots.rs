@@ -263,6 +263,13 @@ impl Web {
 /// The Bots tab's panel.
 pub(crate) fn bots_panel(lang: Lang, view: &AdminView) -> String {
     let body = match &view.bots.desk {
+        _ if !view.signed() => format!(
+            "<p><small>{}</small></p>",
+            lang.tr(
+                "Shown once the token is right.",
+                "Показуються після правильного токена."
+            )
+        ),
         None => format!(
             "<p><small>{}</small></p><button>{}</button>",
             lang.tr(

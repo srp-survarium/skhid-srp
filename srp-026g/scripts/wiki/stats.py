@@ -115,7 +115,7 @@ def sections(weapon, ammo, texts):
              "text": ", ".join(modes) or "—", "direction": "neutral"},
         ]},
         {"id": "spread", "title": t("Accuracy & spread"),
-         "note": t("Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating."), "rows": [
+         "note": t("Spread values use the game's own units."), "rows": [
             stat("dispersion.base_dispersion", "Base dispersion", "lower"),
             stat("hip_multiplier", "Hip-fire spread multiplier", "lower", "×", values=[hip]),
             stat("dispersion.one_shoot_dispersion_amount", "Spread added per shot", "lower"),
