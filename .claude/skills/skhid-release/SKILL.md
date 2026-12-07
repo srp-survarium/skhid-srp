@@ -654,11 +654,12 @@ The order, as it runs:
    owner's word.
 3. **Staging complete.** The log records the revision, hashes and ZIP entries. The script proceeds directly to the selected release mode.
 4. **The maintenance, after staging**: a POST to the admin page
-   (`tab=maint`, `minutes`) from the jump host, whose address must be in
-   the target's `SRP_ADMIN_IPS` (behind Caddy with
-   `SRP_WEB_TRUST_PROXY=on`). The admin path and token are read from the
-   target's `.env` into variables and handed to curl as its config on
-   stdin: never printed, in no command line. It checks the countdown on the
+   (`/admin`, `tab=maint`, `minutes`) from the jump host, as the admin
+   `SKHID_ADMIN_NAME` of release.env (the game login of an admin of the target; the
+   jump host must be in the target's `SRP_ADMIN_IPS` when that is set, behind
+   Caddy with `SRP_WEB_TRUST_PROXY=on`). The password
+   (`SKHID_ADMIN_PASSWORD`) is handed to curl as its config on stdin: never
+   printed, in no command line. It checks the countdown on the
    launcher page and prints the planned time. The minutes (the admin page
    takes whole minutes, 1 to 10080):
    - `ceil((last_match_ends_in + 30) / 60)`, at least 1, where

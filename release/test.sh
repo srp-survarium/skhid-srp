@@ -429,9 +429,8 @@ for _ in $(seq 50); do [[ -s $T/mirror.port ]] && break; sleep 0.1; done
 M=http://127.0.0.1:$(cat "$T/mirror.port")
 # The site: its files, and as srp does, the launcher's places (the
 # maintenance countdown of $T/state/maint), the admin page at
-# /$(cat $T/state/admin-path) (its maintenance tab; the token of
-# $T/state/admin-token; the answer holds the token, as the real page's
-# does; every request of it, GET or POST, is a line of
+# /admin (its maintenance tab; the admin $T/state/admin-name with the
+# password of $T/state/admin-password; every request of it, GET or POST, is a line of
 # $T/state/admin-seen.log; a plan is a line of $T/state/admin-staged.log,
 # saying whether a release folder was staged then), /api/stats saying a
 # match runs for the first $T/state/busy asks, or (with $T/state/matches)
@@ -513,23 +512,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if read("client-files-min") is not None:
                 least = "min-revision " + read("client-files-min") + "\n"
             return self.answer(200, f"skhid-client-files 1\nsha256 {hashlib.sha256(data).hexdigest()}\nsize {len(data)}\n{least}")
-        if self.path == "/" + read("admin-path", "-"):
+        if self.path == "/admin":
             open(os.path.join(state, "admin-seen.log"), "a").write("GET\n")
             return self.answer(200, "<form>the admin page</form>")
         return super().do_GET()
     def do_POST(self):
-        open(os.path.join(state, "admin-seen.log"), "a").write(f"POST {self.path}\n")
-        if self.path != "/" + read("admin-path", "-"):
+        if self.path != "/admin":
+            open(os.path.join(state, "admin-seen.log"), "a").write(f"POST {self.path}\n")
             return self.answer(404, "Not found.")
         length = int(self.headers.get("Content-Length", 0))
         form = urllib.parse.parse_qs(self.rfile.read(length).decode())
         field = lambda name: form.get(name, [""])[0]
+        open(os.path.join(state, "admin-seen.log"), "a").write(f"POST {field('tab')}\n")
         log = open(os.path.join(state, "admin.log"), "a")
-        token = read("admin-token")
-        if field("token") != token:
-            log.write("wrong token\n")
-            return self.answer(200, "Wrong token.")
-        page = f'<input type=hidden name=token value="{token}">'
+        if (field("admin_name"), field("admin_password")) != (read("admin-name"), read("admin-password")):
+            log.write("wrong password\n")
+            return self.answer(403, "<p class=note>Wrong name or password.</p>")
+        page = "<div class=admin-nav></div>"
         if field("tab") != "maint":
             return self.answer(200, page)
         if field("cancel"):
@@ -1414,16 +1413,15 @@ check "build-bot-maps: SRP_GRID_MEMO as given" test "$(memo_line)" = "SRP_GRID_M
 export SKHID_TEST_REPO=$T/repo SKHID_TEST_BUILD_ZIP=$T/build-zip SKHID_TEST_BUILD_TORRENT=$T/build-torrent SKHID_TEST_PUBLISH_DHT=$T/publish-dht SKHID_TEST_BUILD_SITE=$T/build-site XDG_CACHE_HOME=$T/cache TMPDIR=$T/tmp
 SKHID_TEST_STOCK_SHA256=$(sha256sum <"$T/resources.db" | cut -d' ' -f1)
 export SKHID_TEST_STOCK_SHA256
-token=tok3n-$RANDOM$RANDOM$RANDOM
-admin_path=hidden-$RANDOM$RANDOM
-printf '%s\n' "$token" >"$T/state/admin-token"
-printf '%s\n' "$admin_path" >"$T/state/admin-path"
+password=pa55-$RANDOM$RANDOM$RANDOM
+printf 'owner\n' >"$T/state/admin-name"
+printf '%s\n' "$password" >"$T/state/admin-password"
+printf 'SKHID_ADMIN_NAME=owner\nSKHID_ADMIN_PASSWORD=%s\n' "$password" >>"$T/release.env"
 cp "$T/work/r11.zip" "$T/live/download/Survarium-0.26g-srp-files.zip"
 # The first release with server data: there is none on the live host yet,
 # nor /patches.
 rm "$T/live/download/server-game-data.db" "$T/site/patches"
-printf 'SRP_ADMIN_PATH=%s\nSRP_ADMIN_TOKEN="%s"\nSRP_WEB_TRUST_PROXY=on\nSRP_MIN_PATCH_REVISION=11\nSRP_DAILY_BONUS=5\nOTHER=1\n' \
-    "$admin_path" "$token" >"$T/live/.env"
+printf 'SRP_WEB_TRUST_PROXY=on\nSRP_MIN_PATCH_REVISION=11\nSRP_DAILY_BONUS=5\nOTHER=1\n' >"$T/live/.env"
 ln -sf "$T/live/download/Survarium-0.26g-srp-files.zip" "$T/site/download"
 echo '{"online":0,"registered":3,"matches":0,"queued":0}' >"$T/site/api/stats"
 touch "$T/state/admin.log"
@@ -2078,7 +2076,7 @@ check "release --dry-run: no row is added" test "$(rows "$T/patches.tsv")" = "re
 check "release --dry-run: plans no maintenance" test ! -s "$T/state/admin.log"
 check "release --dry-run: runs no docker but reads" bash -c "! grep -qE '^docker (compose .* (up|stop|start|build) |tag |run |rmi )' $T/log"
 check "release --dry-run: takes no lock" test ! -e "$T/lock"
-check "release --dry-run: shows the POST, not its secrets" has "$out" "POST http://127.0.0.1:$site_port/<SRP_ADMIN_PATH> token=<SRP_ADMIN_TOKEN> tab=maint minutes=2"
+check "release --dry-run: shows the POST, not its secrets" has "$out" "POST http://127.0.0.1:$site_port/admin admin_name=<SKHID_ADMIN_NAME> admin_password=<SKHID_ADMIN_PASSWORD> tab=maint minutes=2"
 check "release --dry-run: shows what /patches will offer" has "$out" "  patch_14 [0-9a-f]* $P/resources.db.patch_14"
 check "release --dry-run: shows the swap and the restart" has "$out" "docker compose up -d --no-deps --force-recreate srp26"
 check "release --dry-run: shows the image built here and loaded" bash -c "grep -q \"server's image of main's source\" <<<\"\$1\" && grep -q 'docker load' <<<\"\$1\"" _ "$out"
@@ -2611,7 +2609,7 @@ echo 0 >"$T/state/ends-in"
 run --dry-run || true
 check "release: no match running: 1 min" bash -c "grep -q 'in 1 min (now: /api/stats: no match runs (last_match_ends_in 0), then 30 s' <<<\"\$1\"" _ "$(plan_line)"
 check "release --dry-run: ... shows the POST" has "$out" "tab=maint minutes=1 "
-check "release --dry-run: ... asks the admin page nothing but the preflight's GET" test "$(sort -u "$T/state/admin-seen.log")" = GET
+check "release --dry-run: ... asks the admin page nothing but the preflight's sign-in" test "$(sort -u "$T/state/admin-seen.log")" = "POST bans"
 rm "$T/state/ends-in"
 run --dry-run || true
 check "release: an srp without last_match_ends_in, \"matches\":0: 1 min, and it says why" bash -c "grep -q 'in 1 min (now: /api/stats has no last_match_ends_in (an srp from before it); \"matches\":0' <<<\"\$1\"" _ "$(plan_line)"
@@ -2662,7 +2660,7 @@ touch "$T/build-zip-fails"
 run --label stop || true
 rm "$T/build-zip-fails"
 check "release: a stop before maintenance (build-zip failed)" has "$out" "STOPPED before the swap"
-check "release: ... the admin page: the preflight's GET only" test "$(tr '\n' ' ' <"$T/state/admin-seen.log" | sed 's/ $//')" = "GET"
+check "release: ... the admin page: the preflight's sign-in only" test "$(tr '\n' ' ' <"$T/state/admin-seen.log" | sed 's/ $//')" = "POST bans"
 check "release: ... nothing planned, nothing cancelled" test -z "$(admin_log)" -a ! -e "$T/state/maint"
 check "release: ... leaves the live files as they were" test "$(tree)" = "$before"
 check "release: ... frees the lock" test ! -e "$T/lock"
@@ -2788,7 +2786,7 @@ check "release: ... the staging, then the plan, then the swap" in_order "$out" \
     '2. building the ZIP' '2. staging in the release folder' '^On the live host now:$' '3. staging complete' \
     '4. planning the maintenance in 6 min' '4. maintenance planned' '5. the swap'
 check "release: ... planned once everything was staged (the admin page saw the staged folder)" test "$(cat "$T/state/admin-staged.log")" = "plan 6 staged"
-check "release: ... the admin page: the preflight's GET, then the plan" test "$(tr '\n' ' ' <"$T/state/admin-seen.log" | sed 's/ POST [^ ]*/ POST/; s/ $//')" = "GET POST"
+check "release: ... the admin page: the preflight's sign-in, then the plan" test "$(tr '\n' ' ' <"$T/state/admin-seen.log" | sed 's/ $//')" = "POST bans POST maint"
 check "release: ... says Play is locked, and that everything is staged" has "$out" 'the launcher says "Maintenance in 6 min"; Play is locked; everything is staged'
 check "release: ... then releases" cmp -s "$T/work/r16.zip" "$T/live/download/Survarium-0.26g-srp-files.zip"
 check "release: ... SRP_MIN_PATCH_REVISION=16" grep -qx "SRP_MIN_PATCH_REVISION=16" "$T/live/.env"
@@ -2915,11 +2913,10 @@ check "release: runs no world check in any run: srp-world-check never called" te
 check "release: ... and reads no match recording off the host" bash -c "! grep -q recordings $T/args"
 
 # No secret in any output or command line.
-check "release: the admin token is in no output" bash -c "! grep -qF -- '$token' $T/outputs"
-check "release: the admin path is in no output" bash -c "! grep -qF -- '$admin_path' $T/outputs"
-check "release: ... nor in a folder's release.log" bash -c "! grep -qF -e '$token' -e '$admin_path' $T/live/release-rev*/release.log"
+check "release: the admin password is in no output" bash -c "! grep -qF -- '$password' $T/outputs"
+check "release: ... nor in a folder's release.log" bash -c "! grep -qF -e '$password' $T/live/release-rev*/release.log"
 check "release: no setting's value is printed" bash -c "! grep -qF 'SRP_DAILY_BONUS=5' $T/outputs"
-check "release: neither is in a command line of ssh, curl or docker" bash -c "! grep -qF -e '$token' -e '$admin_path' $T/args $T/log"
+check "release: nor in a command line of ssh, curl or docker" bash -c "! grep -qF -e '$password' $T/args $T/log"
 check "release: the admin page was asked through curl's stdin, on the jump host" grep -q "^ssh jump curl .* -K -$" "$T/args"
 check "release: no other container was ever run" bash -c "! grep -q '^docker run' $T/log"
 

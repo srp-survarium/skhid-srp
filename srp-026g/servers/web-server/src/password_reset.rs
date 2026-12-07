@@ -6,21 +6,19 @@
 //! - The page's Password tab: the user name the player signs in with (not
 //!   the character name), then a confirm step showing the account it
 //!   matched, then the reset.
-//! - A script's reset: `tab=reset_password&login=<user name>` with the
-//!   token, as release.sh sends its maintenance (curl from the owner's
-//!   server, whose address is in `SRP_ADMIN_IPS`). No confirm step; one line
-//!   of text back: `ok <login> <account id>` (200), `no such login` (404),
-//!   `no login` (400), `wrong token` (403), `locked: too many wrong tokens`
-//!   (429), `pending <login> <account id>` (202: cleared, the saver writes it
-//!   within seconds), `error: …` (500: cleared in memory, not written). An
-//!   address not in the list, or a page without a token, gets the plain "not
-//!   found" as for every admin request.
+//! - A script's reset: `tab=reset_password&login=<user name>` with an
+//!   admin's `admin_name` and `admin_password` (`release/moderate`). No
+//!   confirm step; one line of text back: `ok <login> <account id>` (200),
+//!   `no such login` (404), `no login` (400), `not signed in` (403),
+//!   `locked: too many failed sign-ins` (429), `pending <login> <account id>`
+//!   (202: cleared, the saver writes it within seconds), `error: …` (500:
+//!   cleared in memory, not written).
 
 use std::net::IpAddr;
 
 use session::{LockExt, PasswordReset, ResetWrite};
 
-use super::{ContentType, Lang, Request, Response, TokenRefused, Web, clock_utc, date_utc, escape};
+use super::{ContentType, Lang, Request, Response, Web, clock_utc, date_utc, escape};
 
 /// The tab a script names for the reset without the confirm step.
 pub(crate) const DIRECT_TAB: &str = "reset_password";
@@ -58,16 +56,16 @@ impl Web {
             written,
         } = &reset;
         match written {
-            ResetWrite::Written => log::warn!(
-                "Admin from {peer}: reset the password of {login} (account {account_id:#x}); \
+            ResetWrite::Written => log::warn!(target: "admin",
+                "Admin {peer}: reset the password of {login} (account {account_id:#x}); \
                  {sessions_ended} session(s) ended; its next sign-in sets the new one"
             ),
-            ResetWrite::Pending => log::warn!(
-                "Admin from {peer}: reset the password of {login} (account {account_id:#x}); \
+            ResetWrite::Pending => log::warn!(target: "admin",
+                "Admin {peer}: reset the password of {login} (account {account_id:#x}); \
                  {sessions_ended} session(s) ended; the saver writes it (the database was busy)"
             ),
-            ResetWrite::Failed(error) => log::error!(
-                "Admin from {peer}: reset the password of {login} (account {account_id:#x}) \
+            ResetWrite::Failed(error) => log::error!(target: "admin",
+                "Admin {peer}: reset the password of {login} (account {account_id:#x}) \
                  in memory, {sessions_ended} session(s) ended, but it was not written: \
                  {error}; the saver retries"
             ),
@@ -164,16 +162,6 @@ impl Web {
             content_type: ContentType::Text,
             body: body + "\n",
         };
-        match self.check_token(request, peer) {
-            Ok(()) => {}
-            Err(TokenRefused::Locked) => {
-                return answer(
-                    "429 Too Many Requests",
-                    "locked: too many wrong tokens".into(),
-                );
-            }
-            Err(TokenRefused::Wrong) => return answer("403 Forbidden", "wrong token".into()),
-        }
         let typed = request.field("login");
         if typed.is_empty() {
             return answer("400 Bad Request", "no login".into());
@@ -206,7 +194,7 @@ impl Web {
 pub(crate) fn panel(lang: Lang, view: &super::AdminView) -> String {
     let reset = &view.reset;
     let confirm = match &reset.found {
-        Some(found) if !view.token.is_empty() => {
+        Some(found) => {
             let last_sign_in = match found.last_sign_in {
                 Some(at) => format!("{} {} UTC", date_utc(at), clock_utc(at)),
                 None => lang.t("not since srp started"),

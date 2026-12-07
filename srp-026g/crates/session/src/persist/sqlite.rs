@@ -201,6 +201,9 @@ pub(super) const MIGRATIONS: &[&str] = &[
     // 9: an account the admin made that nobody signed in to yet: the Unix
     // second its first sign-in must come before (password_hash is NULL).
     "ALTER TABLE accounts ADD COLUMN unclaimed_until INTEGER;",
+    // 10: who may use the admin page (`roles`): every account a player until
+    // made an admin.
+    "ALTER TABLE accounts ADD COLUMN role TEXT NOT NULL DEFAULT 'player' CHECK (role IN ('player', 'admin'));",
 ];
 
 /// The child tables of an account, children of children first.
@@ -418,7 +421,7 @@ impl AccountRepository for SqliteRepository {
                         premium_money, premium_until, rating, rating_before,
                         next_item_id, next_quest_instance, active_profile,
                         banned, banned_until, ban_reason, last_ip,
-                        chat_ban_reason, chat_ban_until, unclaimed_until
+                        chat_ban_reason, chat_ban_until, unclaimed_until, role
                  FROM accounts ORDER BY id",
             )?;
             let rows = statement.query_map([], |row| {
@@ -463,6 +466,9 @@ impl AccountRepository for SqliteRepository {
                         .and_then(|ip| ip.parse().ok()),
                     chat_ban: chat_ban(row.get(17)?, row.get(18)?),
                     afk_kicks: None,
+                    role: crate::Role::of_column(&row.get::<_, String>(20)?).ok_or_else(|| {
+                        rusqlite::Error::InvalidColumnType(20, "role".into(), rusqlite::types::Type::Text)
+                    })?,
                 })
             })?;
             for row in rows {
@@ -817,6 +823,7 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
         ban,
         chat_ban,
         afk_kicks,
+        role,
         last_ip,
     } = record;
     let GameAccount {
@@ -841,9 +848,9 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
                                premium_money, premium_until, rating, rating_before,
                                next_item_id, next_quest_instance, active_profile,
                                banned, banned_until, ban_reason, last_ip,
-                               chat_ban_reason, chat_ban_until, unclaimed_until)
+                               chat_ban_reason, chat_ban_until, unclaimed_until, role)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                 ?14, ?15, ?16, ?17, ?18, ?19, ?20)
+                 ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
          ON CONFLICT (id) DO UPDATE SET
              login = excluded.login, password_hash = excluded.password_hash,
              name = excluded.name, game_name = excluded.game_name,
@@ -856,7 +863,8 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
              ban_reason = excluded.ban_reason, last_ip = excluded.last_ip,
              chat_ban_reason = excluded.chat_ban_reason,
              chat_ban_until = excluded.chat_ban_until,
-             unclaimed_until = excluded.unclaimed_until",
+             unclaimed_until = excluded.unclaimed_until,
+             role = excluded.role",
         params![
             id,
             login,
@@ -886,6 +894,7 @@ fn write_account(transaction: &Transaction, record: &AccountRecord) -> Result<()
                 Password::Unclaimed { until } => Some((*until).min(i64::MAX as u64) as i64),
                 Password::Hash(_) | Password::Unset => None,
             },
+            role.column(),
         ],
     )?;
     for table in CHILD_TABLES {

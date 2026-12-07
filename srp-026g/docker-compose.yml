@@ -44,14 +44,13 @@ services:
       # Authenticated regional relays: WireGuard peer IPv4=public IPv4 pairs.
       # The host firewall MUST reject these source IPs outside the tunnel.
       - SRP_RELAYS=${SRP_RELAYS:-}
-      # The admin page: on only with a token AND a path (a long random
-      # name, served at /<SRP_ADMIN_PATH>), for these addresses only. On the
-      # host itself Docker shows the bridge gateway, not 127.0.0.1; behind a
-      # proxy set SRP_WEB_TRUST_PROXY=on and your own public IP here.
+      # The admin page, at /admin: its admins are game accounts marked so
+      # (release/moderate admin; the first: SRP_FIRST_ADMIN, while there is
+      # none). SRP_ADMIN_IPS, if set, the only addresses that may open it. On the host itself Docker shows the bridge gateway,
+      # not 127.0.0.1; behind a proxy set SRP_WEB_TRUST_PROXY=on.
       - SRP_SIGN_IN_KEY=${SRP_SIGN_IN_KEY:?set SRP_SIGN_IN_KEY to the login server's secret key of the sign-in cipher (docs/notes/sign-in-cipher.md)}
-      - SRP_ADMIN_TOKEN=${SRP_ADMIN_TOKEN:-}
-      - SRP_ADMIN_PATH=${SRP_ADMIN_PATH:-}
-      - SRP_ADMIN_IPS=${SRP_ADMIN_IPS:-127.0.0.1}
+      - SRP_FIRST_ADMIN=${SRP_FIRST_ADMIN:-}
+      - SRP_ADMIN_IPS=${SRP_ADMIN_IPS:-}
       - SRP_WEB_TRUST_PROXY=${SRP_WEB_TRUST_PROXY:-off}
       # The home page's download: the zip srp hands out itself at /download
       # (5 at a time), read-only from ./download (SRP26_DOWNLOAD_DIR), or a

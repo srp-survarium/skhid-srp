@@ -317,9 +317,8 @@ name belongs to whoever registers it first, as any name does.
 |---|---|---|
 | `SRP_WEB_BIND` | `127.0.0.1` | Never the shared bind host: the page carries passwords over plain HTTP |
 | `SRP_WEB_PORT` | `8088` | |
-| `SRP_ADMIN_TOKEN` | unset | The admin page is off without it … |
-| `SRP_ADMIN_PATH` | unset | … and without this: it is served at `/<SRP_ADMIN_PATH>` (a long random name) |
-| `SRP_ADMIN_IPS` | `127.0.0.1,::1` | Addresses or ranges that may open it; anyone else gets the plain 404 |
+| `SRP_FIRST_ADMIN` | unset | The game login made the first admin of the admin page (`/admin`) at start, while no account is one (later ones: `release/moderate admin <name> on`) |
+| `SRP_ADMIN_IPS` | unset | Addresses or ranges that may open the admin page; anyone else gets the plain 404. Unset: any address (the sign-in guards it) |
 | `SRP_WEB_TRUST_PROXY` | off | `on`: the client is the last `X-Forwarded-For` entry (a reverse proxy in front) |
 | `SRP_DOWNLOAD_FILE` | unset | A file handed out at `/download` (5 at a time, resumable) |
 | `SRP_DOWNLOAD_URL` | unset | Or a `https://` link for the download button |

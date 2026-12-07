@@ -18,6 +18,7 @@
   release/moderate reset-password <name>                            its next sign-in sets the new one
   release/moderate rename <account-id> <new-name> --reason R         live, free; use the exact ID, e.g. 777
   release/moderate add-account <login> [--name <shown name>] --reason R   its first sign-in sets the password; unused 24 h, it expires
+  release/moderate admin <name> on|off                             who may use the admin page (their game login); never the last admin off
   release/moderate give <name> <item name | id> [count]
   release/moderate money <name> --silver=+N|-N --reason R             silver only: gold is gone
 
@@ -32,24 +33,20 @@ Reads (registrations, joins, who, bans, modules, memory, resources) run a small 
 opened read-only, and only the last --log-mb MB of logs/srp.log (registrations) and
 logs/login.log (sign-ins), logs/modules.log* (modules), logs/memory.log* (memory), logs/resources.log* (resources), read by seek, under nice/ionice.
 The live host is small: keep
---follow at 30 s or more. Changes go through the admin page, POSTed by curl on the jump host
-(the address in SRP_ADMIN_IPS); curl reads the URL and the form from stdin, so neither the token
-nor the secret path is in any command line, and neither is ever printed.
+--follow at 30 s or more. Changes go through the admin page (/admin), POSTed by curl on the jump
+host with an admin's name and password; curl reads the URL and the form from stdin, so the
+password is in no command line, and it is never printed.
 
 Environment (nothing else is read):
-  SKHID_JUMP        ssh target of the jump host, e.g. root@2.28.121.133
-  SKHID_LIVE        ssh target of the live host as the jump host reaches it, e.g. root@64.176.67.220
-  SKHID_SITE        the site, e.g. https://skhid.link                     (changes only)
-  SRP_ADMIN_PATH    the admin page's secret path                          (changes only)
-  SRP_ADMIN_TOKEN   the admin page's token                                (changes only)
-  SKHID_LIVE_DATA   optional: srp's data folder on the live host
-                    (default /var/lib/docker/volumes/srp26_srp26-data/_data)
-The first three are in private/release/release.env. The admin path and token: the live
-container's environment is the truth (the .env values once gave a 404). In bash:
-  . private/release/release.env; export SKHID_JUMP SKHID_LIVE SKHID_SITE
-  export SRP_ADMIN_PATH="$(ssh "$SKHID_JUMP" "ssh $SKHID_LIVE docker exec srp26-srp26-1 printenv SRP_ADMIN_PATH")"
-  export SRP_ADMIN_TOKEN="$(ssh "$SKHID_JUMP" "ssh $SKHID_LIVE docker exec srp26-srp26-1 printenv SRP_ADMIN_TOKEN")"
-In fish: set -x SRP_ADMIN_TOKEN (ssh $SKHID_JUMP "ssh $SKHID_LIVE docker exec srp26-srp26-1 printenv SRP_ADMIN_TOKEN")
+  SKHID_JUMP            ssh target of the jump host, e.g. root@2.28.121.133
+  SKHID_LIVE            ssh target of the live host as the jump host reaches it, e.g. root@64.176.67.220
+  SKHID_SITE            the site, e.g. https://skhid.link                 (changes only)
+  SKHID_ADMIN_NAME      the game login of an admin of the live server    (changes only)
+  SKHID_ADMIN_PASSWORD  its game password                                (changes only)
+  SKHID_LIVE_DATA       optional: srp's data folder on the live host
+                        (default /var/lib/docker/volumes/srp26_srp26-data/_data)
+All of them can be in private/release/release.env. In bash:
+  . private/release/release.env; export SKHID_JUMP SKHID_LIVE SKHID_SITE SKHID_ADMIN_NAME SKHID_ADMIN_PASSWORD
 
 What is not recorded: an account's creation time (only the "Registered new account" log line,
 so older ones than the log read have none); where a successful sign-in came from, in logs
@@ -860,22 +857,23 @@ def quoted(value):
 
 
 def admin(args, fields, what, direct=False):
-    """POSTs `fields` (name, value) to the admin page from the jump host;
-    the page's answer line. `direct`: a script's request, answered by one
-    line of text, not the page. --dry-run: shows the request, sends nothing."""
+    """POSTs `fields` (name, value) to the admin page (/admin) from the jump
+    host, with the admin's name and password (SKHID_ADMIN_NAME,
+    SKHID_ADMIN_PASSWORD); the page's answer line. `direct`: a script's
+    request, answered by one line of text, not the page. --dry-run: shows
+    the request, sends nothing."""
     site = need("SKHID_SITE").rstrip("/")
     fields = list(fields) + [("lang", "en")]
     if args.dry_run:
         shown = " ".join("%s=%s" % (k, json.dumps(v, ensure_ascii=False) if " " in v or not v else v) for k, v in fields)
-        line = "dry run: POST %s/<SRP_ADMIN_PATH> token=<SRP_ADMIN_TOKEN> %s (curl on %s, the form on stdin)" % (
+        line = "dry run: POST %s/admin admin_name=<SKHID_ADMIN_NAME> admin_password=<SKHID_ADMIN_PASSWORD> %s (curl on %s, the form on stdin)" % (
             site, shown, host("SKHID_JUMP"))
         emit(args, {"dry_run": True, "fields": dict(fields), "what": what}, line)
         return None
-    path = need("SRP_ADMIN_PATH").strip("/")
-    token = need("SRP_ADMIN_TOKEN")
-    if not re.fullmatch(r"[A-Za-z0-9._~/-]+", path):
-        sys.exit("moderate: SRP_ADMIN_PATH has characters this script does not send (not shown)")
-    config = ['url = "%s/%s"' % (quoted(site), path), 'data-urlencode = "token=%s"' % quoted(token)]
+    name = need("SKHID_ADMIN_NAME")
+    password = need("SKHID_ADMIN_PASSWORD")
+    config = ['url = "%s/admin"' % quoted(site), 'data-urlencode = "admin_name=%s"' % quoted(name),
+              'data-urlencode = "admin_password=%s"' % quoted(password)]
     config += ['data-urlencode = "%s=%s"' % (k, quoted(v)) for k, v in fields]
     done = subprocess.run(
         ssh_jump("curl -sS --max-time 30 -w '\\n%{http_code}' -K -"),
@@ -886,18 +884,21 @@ def admin(args, fields, what, direct=False):
     body, _, status = done.stdout.rpartition("\n")
     if direct:
         # One line of text (password_reset.rs); "pending" (202) is done too.
-        said = body.strip()[:300] if status.strip() in ("200", "202", "404", "400") else ""
+        said = body.strip()[:300] if status.strip() in ("200", "202", "404", "400", "403", "429") else ""
         if done.returncode != 0 or status.strip() not in ("200", "202"):
             sys.exit("moderate: the admin page answered HTTP %s %s %s" % (
                 status.strip() or "none", said, done.stderr.strip()[-500:]))
         return {"what": what, "answer": said}
-    # The page puts the token back in its form: the body is never printed.
+    if status.strip() in ("403", "429"):
+        note = re.search(r"<p class=note>(.*?)</p>", body, re.S)
+        sys.exit("moderate: the admin page refused the sign-in (HTTP %s): %s" % (
+            status.strip(), html.unescape(note.group(1)) if note else "no answer"))
     if done.returncode != 0 or status.strip() != "200":
         sys.exit(
-            "moderate: the admin page answered HTTP %s (404: wrong SRP_ADMIN_PATH or the jump host not in "
-            "SRP_ADMIN_IPS) %s" % (status.strip() or "none", done.stderr.strip()[-500:])
+            "moderate: the admin page answered HTTP %s (404: the jump host is not in SRP_ADMIN_IPS) %s" % (status.strip() or "none", done.stderr.strip()[-500:])
         )
-    head = body.split("<main>", 1)[-1].split("<h1>", 1)[0]
+    # The answer line is before the page's own links.
+    head = body.split("<main>", 1)[-1].split("<div class=admin-nav>", 1)[0]
     note = re.search(r"<p class=note>(.*?)</p>", head, re.S)
     said = html.unescape(note.group(1)) if note else ""
     signups = re.search(r'p-signups"><p class=note>(.*?)</p>', body, re.S)
@@ -907,8 +908,6 @@ def admin(args, fields, what, direct=False):
     plan = re.search(r"name=money_plan value=([^\s>]+)", body)
     if plan:
         row["plan"] = plan.group(1)
-    if said in ("Wrong token.",) or said.startswith("Too many wrong tokens"):
-        sys.exit("moderate: the admin page said: %s" % said)
     return row
 
 
@@ -1029,6 +1028,18 @@ def rename(args):
         sys.exit(2)
 
 
+def admin_role(args):
+    """Makes an account an admin of the admin page (on) or a player again
+    (off): they sign in there with their game account. The page refuses to
+    take the last admin away."""
+    login = named(args.target)["login"]
+    if args.state == "on":
+        fields, done = [("tab", "admins"), ("admin_user", login)], r" is an admin (now|already)"
+    else:
+        fields, done = [("tab", "admins"), ("admin_off", login)], r" is (no longer|not) an admin"
+    answered(args, admin(args, fields, "admin"), done)
+
+
 def add_account(args):
     """An account made by the admin, while sign-ups are closed too: its first
     sign-in with `login` sets the password; unused for 24 hours, nobody can
@@ -1147,6 +1158,10 @@ def main():
     p.add_argument("--name", default="", help="the shown name (default: from the login, as a registration makes it)")
     p.add_argument("--reason", required=True, help="kept in the account's history")
     p.set_defaults(run=add_account)
+    p = change("admin", "make an account an admin of the admin page, or a player again")
+    p.add_argument("target", help="user or character name")
+    p.add_argument("state", choices=("on", "off"))
+    p.set_defaults(run=admin_role)
     p = change("signups", "close or open the registration of new accounts")
     p.add_argument("state", nargs="?", choices=("open", "closed"))
     p.set_defaults(run=signups)

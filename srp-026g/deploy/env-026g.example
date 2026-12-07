@@ -21,17 +21,19 @@ SRP26_VOICE_PORT=2237
 # The web page, on 127.0.0.1 of the host (the 0.21d page has 8088).
 SRP26_WEB_PORT=8098
 
-# The admin page: off unless both are set. The path is a long random name.
-SRP_ADMIN_TOKEN=
-SRP_ADMIN_PATH=
-# Who may open it. Through an SSH tunnel the page sees Docker's bridge
-# gateway (for example 172.19.0.1): list that address.
-SRP_ADMIN_IPS=127.0.0.1
+# The admin page, at /admin (no link to it on the site). Its admins are game
+# accounts marked admin; they sign in with their game login and password.
+# The first admin, while there is none: the game login named here, at srp's
+# start (later ones: release/moderate admin <name> on).
+SRP_FIRST_ADMIN=
+# Optional: only these addresses or ranges may open it (empty: any). Through
+# an SSH tunnel the page sees Docker's bridge gateway (for example 172.19.0.1).
+SRP_ADMIN_IPS=
 SRP_WEB_TRUST_PROXY=off
 
 # The web page's public name, for HTTPS (the caddy26 service, profile
 # `tls`, on a host whose port 443 is free). With it set SRP_WEB_TRUST_PROXY
-# to on and put your own public IP in SRP_ADMIN_IPS.
+# to on (and, to limit the admin page, your own public IP in SRP_ADMIN_IPS).
 # SRP_WEB_DOMAIN=example.org
 # Several names: commas between them, the whole in quotes.
 # SRP_WEB_DOMAIN="example.org, www.example.org"

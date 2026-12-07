@@ -92,8 +92,6 @@ Matches now	Partidas agora
 Skhid &middot; Survarium <i>0.26g</i> community server	Skhid &middot; servidor comunitário de Survarium <i>0.26g</i>
 Legal notice	Aviso legal
 Not found.	Não encontrado.
-Too many wrong tokens; wait a minute.	Tokens errados demais; aguarde um minuto.
-Wrong token.	Token errado.
 No such user.	Usuário não encontrado.
 New accounts are taken again.	Novas contas voltaram a ser aceitas.
 New accounts are refused; existing players sign in as before.	Novas contas são recusadas; jogadores existentes entram normalmente.
@@ -165,13 +163,10 @@ New accounts are taken.	Novas contas são aceitas.
 Stop new registrations	Suspender novos cadastros
 New accounts are refused for now.	Novas contas estão sendo recusadas por enquanto.
 Take new registrations	Aceitar novos cadastros
-Shown once the token is right.	Aparece quando o token estiver certo.
 Password	Senha
 User name	Nome de usuário
 Silver, + or -	Prata, + ou -
 Change	Alterar
-Admin	Admin
-Token	Token
 Money	Dinheiro
 Ban	Banimento
 Unban	Desbanimento
@@ -180,7 +175,6 @@ Maintenance	Manutenção
 Signups	Cadastros
 User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Nome de usuário, ou um endereço ou faixa (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Horas (vazio: permanente)
-Reason (only admins see it)	Motivo (só admins veem)
 Also ban the address it last signed in from	Banir também o último endereço de login
 Ban	Banir	button
 User name, or an address or range	Nome de usuário, ou um endereço ou faixa
@@ -1048,7 +1042,6 @@ A user name: 1 to 99 bytes, no control or invisible characters.	Nome de usuário
 Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Conta #{account_id} criada: nome de usuário {login}, mostrada como {name}. O primeiro login define a senha; sem uso, ela expira em {at} UTC.
 An account signs in with that user name already.	Já existe uma conta com esse nome de usuário.
 Create	Criar
-Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Cria a conta mesmo com os cadastros fechados. Ela não tem senha: o primeiro login do jogador com esse nome de usuário a define. Sem uso por {hours} horas, ela expira e ninguém mais entra nela.
 New account	Nova conta
 Not signed in yet	Ainda não entraram
 Shown name (empty: from the user name)	Nome mostrado (vazio: do nome de usuário)

@@ -141,8 +141,8 @@
 #      planned;
 #   3. records the staged changes and proceeds automatically;
 #   4. after staging, plans the maintenance on the admin page, POSTed
-#      from the jump host (its address is in the SRP_ADMIN_IPS of the
-#      target; the token and the page's path go to curl on stdin), and sees
+#      from the jump host as the admin SKHID_ADMIN_NAME (its password
+#      SKHID_ADMIN_PASSWORD goes to curl on stdin), and sees
 #      the countdown on $SKHID_SITE/launcher/places/en. Its minutes:
 #      ceil((last_match_ends_in + 30) / 60), at least 1 (the admin page
 #      takes whole minutes, 1-10080), where last_match_ends_in is what
@@ -647,41 +647,26 @@ image_taken() { # <status>
     okay "the server's image ($(job_span image)): $(size_of "$image") bytes, sha256 $(sha256_of "$image")"
 }
 
-# The admin page's path and token, from the target's .env, into ADMIN_PATH
-# and ADMIN_TOKEN; never printed. The command shown in `ps` is a grep.
+# The admin page's name and password (SKHID_ADMIN_NAME, SKHID_ADMIN_PASSWORD,
+# from release.env: the game account of an admin of the target) into ADMIN_NAME and
+# ADMIN_PASSWORD; never printed.
 read_admin() {
-    local lines line name value
-    lines=$(on_target "cd $D && grep -E '^SRP_ADMIN_(PATH|TOKEN)=' .env" || true)
-    ADMIN_PATH='' ADMIN_TOKEN=''
-    while IFS= read -r line; do
-        [[ -n $line ]] || continue
-        name=${line%%=*} value=${line#*=}
-        value=${value%$'\r'}
-        value=${value#"${value%%[![:space:]]*}"}
-        value=${value%"${value##*[![:space:]]}"}
-        if ((${#value} >= 2)) && [[ $value == \"*\" || $value == \'*\' ]]; then value=${value:1:-1}; fi
-        case $name in
-        SRP_ADMIN_PATH) [[ -z $ADMIN_PATH ]] || die "SRP_ADMIN_PATH is in the .env more than once"; ADMIN_PATH=$value ;;
-        SRP_ADMIN_TOKEN) [[ -z $ADMIN_TOKEN ]] || die "SRP_ADMIN_TOKEN is in the .env more than once"; ADMIN_TOKEN=$value ;;
-        esac
-    done <<<"$lines"
-    ADMIN_PATH=${ADMIN_PATH#/} ADMIN_PATH=${ADMIN_PATH%/}
-    [[ -n $ADMIN_PATH && -n $ADMIN_TOKEN ]] || return 1
-    [[ $ADMIN_PATH =~ ^[A-Za-z0-9._~/-]+$ ]] || die "SRP_ADMIN_PATH in the .env has characters this script does not send (not shown)"
-    [[ $ADMIN_TOKEN != *[\"\\]* ]] || die "SRP_ADMIN_TOKEN in the .env has a quote or a backslash (not shown)"
+    ADMIN_NAME=${SKHID_ADMIN_NAME:-} ADMIN_PASSWORD=${SKHID_ADMIN_PASSWORD:-}
+    [[ -n $ADMIN_NAME && -n $ADMIN_PASSWORD ]] || return 1
+    [[ $ADMIN_NAME$ADMIN_PASSWORD != *[\"\\]* ]] || die "SKHID_ADMIN_NAME or SKHID_ADMIN_PASSWORD has a quote or a backslash (not shown)"
 }
 
-# The admin page, asked from the jump host (the address in SRP_ADMIN_IPS):
-# curl there reads its URL (the secret path) and the form (the token, then
-# <name=value>...) from a config on stdin, so neither is in a command line.
-# No fields: a GET. Prints the answer's body, then its HTTP status on a line
-# of its own. The body holds the token: never print it.
+# The admin page (/admin), asked from the jump host: curl there reads its URL
+# and the form (the admin's name and password, then <name=value>...) from a
+# config on stdin, so the password is in no command line. No fields: a GET.
+# Prints the answer's body, then its HTTP status on a line of its own.
 admin_request() {
     local field
     {
-        printf 'url = "%s/%s"\n' "$TARGET_SITE" "$ADMIN_PATH"
+        printf 'url = "%s/admin"\n' "$TARGET_SITE"
         if (($#)); then
-            printf 'data-urlencode = "token=%s"\n' "$ADMIN_TOKEN"
+            printf 'data-urlencode = "admin_name=%s"\n' "$ADMIN_NAME"
+            printf 'data-urlencode = "admin_password=%s"\n' "$ADMIN_PASSWORD"
             for field; do printf 'data = "%s"\n' "$field"; done
         fi
     } | ssh "$SKHID_JUMP" "curl -sS --max-time 30 -w '\n%{http_code}' -K -"
@@ -694,13 +679,13 @@ admin_said() {
     *"Maintenance starts in"*) say planned ;;
     *"Maintenance cancelled."*) say cancelled ;;
     *"No maintenance was planned."*) say none ;;
-    *"Wrong token."*) say "wrong token" ;;
-    *"Too many wrong tokens"*) say "locked: too many wrong tokens" ;;
+    *"Wrong name or password."*) say "wrong admin name or password" ;;
+    *"Too many failed sign-ins"*) say "locked: too many failed sign-ins" ;;
     *) say "HTTP $status, no answer of the maintenance tab" ;;
     esac
 }
 plan_command() {
-    say "POST $TARGET_SITE/<SRP_ADMIN_PATH> token=<SRP_ADMIN_TOKEN> tab=maint $1 (ssh $SKHID_JUMP curl -K - < the form)"
+    say "POST $TARGET_SITE/admin admin_name=<SKHID_ADMIN_NAME> admin_password=<SKHID_ADMIN_PASSWORD> tab=maint $1 (ssh $SKHID_JUMP curl -K - < the form)"
 }
 
 cancel_maintenance() {
@@ -1608,14 +1593,14 @@ if ((target_ok)); then
             problem "SRP_WEB_TRUST_PROXY is not on in the $TARGET .env: the admin page would see Caddy's address, not the jump host's"
         fi
         if read_admin; then
-            answer=$(admin_request) || answer=000
-            if [[ ${answer##*$'\n'} == 200 ]]; then
-                okay "the admin page answers the jump host"
-            else
-                problem "the admin page does not answer the jump host (HTTP ${answer##*$'\n'}): its address must be in SRP_ADMIN_IPS"
-            fi
+            answer=$(admin_request tab=bans lang=en) || answer=000
+            case ${answer##*$'\n'} in
+            200) okay "the admin page takes SKHID_ADMIN_NAME's sign-in from the jump host" ;;
+            403 | 429) problem "the admin page refuses SKHID_ADMIN_NAME and SKHID_ADMIN_PASSWORD ($(admin_said "$answer")): they must be the game login and password of an admin of the $TARGET (release/moderate admin <name> on)" ;;
+            *) problem "the admin page does not answer the jump host (HTTP ${answer##*$'\n'}): the jump host's address must be in SRP_ADMIN_IPS if that is set" ;;
+            esac
         else
-            problem "SRP_ADMIN_PATH and SRP_ADMIN_TOKEN are not both set in the $TARGET .env (the admin page is off)"
+            problem "SKHID_ADMIN_NAME and SKHID_ADMIN_PASSWORD are not both set in release.env (the admin page plans the maintenance)"
         fi
     fi
 fi

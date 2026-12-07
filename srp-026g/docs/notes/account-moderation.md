@@ -7,6 +7,42 @@ The rules the code and the tests follow. Code: `session::v026g::moderation`
 content change, `REVISION` unchanged, no `simulation_changes` row. Needs a
 server release before use.
 
+## The admin page (2026-12-07)
+
+- **Where:** `/admin` on the site; nothing links to it. With
+  `SRP_ADMIN_IPS` set, only those addresses see it; anyone else gets the
+  plain "not found".
+- **Who:** game accounts whose role is admin (`session::Role`, the
+  `accounts.role` column, schema step 10). Made one, or a player again, on
+  the page's Admins tab or with `release/moderate admin <name> on|off`;
+  the last admin stays one. The first admin, while there is none: the game
+  login in `SRP_FIRST_ADMIN`, at srp's start (it changes nothing once an
+  admin exists).
+- **Sign-in:** the game account's user name and password, checked against
+  its hash as a game's sign-in is. A banned account, or one whose password a
+  game has not set yet, is refused; a ban or the end of the role signs its
+  open sessions out at their next request. A session is a random cookie
+  (`HttpOnly`, `Secure`, `SameSite=Strict`, 12 hours, in memory: a restart
+  signs everyone out), and every form of the page carries the session's
+  form token. Failed sign-ins: 5 of an address or of a name in a quarter of
+  an hour lock it for the rest of it. Sign out from any view. A script
+  (`release/moderate`, release.sh's maintenance) sends `admin_name` and
+  `admin_password` with each form instead, and opens no session.
+- **Forms:** the tabs as before (money, ban with a preview of what the
+  player is told, unban, bans with sign-ups open/close, maintenance,
+  account, items, text, bots, chat mute, rename, new account with an
+  optional password, password reset, admins).
+- **Views:** Online (who is on the server, the matches; a player in a match
+  can be taken out of it: the match server removes their game and gives
+  their place up, as when they leave), Sign-ups, Sign-ins, Game logs, Admin
+  log (newest first, 100 a page, a filter), and a player's page (account,
+  ban and mute with buttons to lift them, addresses and the other accounts
+  last seen on them, sign-ins, admin actions, game logs). The logs are
+  srp's own files in `SRP_LOG_DIR`, the last 2 MiB of each.
+- **Admin log:** every action is a line of `logs/admin.log` (target
+  `admin`), `Admin <login> (#<id>) from <address>: …`, kept as srp's other logs
+  are; the audit trail (`g26_admin_actions`) names the admin the same way.
+
 ## Live nickname changes (2026-11-12)
 
 The **Rename** tab takes an exact decimal account ID (optionally prefixed with
@@ -54,8 +90,8 @@ No live deployment or in-game validation is implied by these tests.
   money pain and Fasojib farmed and take this silver out", and "the same
   for Mandalorienc, but he has gold instead". How much was farmed is worked
   out apart (from the logs and the results); these tabs take it out.
-- **Where:** the 0.26g admin page (`/<SRP_ADMIN_PATH>`, `SRP_ADMIN_IPS`, the
-  token in the form), tabs **Money** and **Take items**. The 0.21d page's
+- **Where:** the 0.26g admin page (`/admin`, an admin signed
+  in), tabs **Money** and **Take items**. The 0.21d page's
   Money tab is unchanged (at once, for testing).
 - **The account:** the user name it signs in with (any case), the character
   name if only one account has it, or `#<account id>`. Bare digits are a
@@ -125,7 +161,7 @@ No live deployment or in-game validation is implied by these tests.
   change, the reason, before and after. Rows are only added. The page shows
   the account's latest 8 with every preview. A store kept in memory
   (`SRP_DB=off`) keeps the log only.
-- **Log:** `Admin from <address>: money of <name> ("<login>", account 0x…):
+- **Log** (`admin.log`): `Admin <name> from <address>: money of <name> ("<login>", account 0x…):
   silver -480000 (asked -500000); before …, after …; reason "…"`
   and `… items of <name> (…) taken: …`, at info; a write left to the saver
   is a warning, a refused one an error.

@@ -92,8 +92,6 @@ Matches now	Meccsek most
 Skhid &middot; Survarium <i>0.26g</i> community server	Skhid &middot; Survarium <i>0.26g</i> közösségi szerver
 Legal notice	Jogi nyilatkozat
 Not found.	Nem található.
-Too many wrong tokens; wait a minute.	Túl sok hibás token; várj egy percet.
-Wrong token.	Hibás token.
 No such user.	Nincs ilyen felhasználó.
 New accounts are taken again.	Új fiókokat ismét elfogadunk.
 New accounts are refused; existing players sign in as before.	Új fiókokat nem fogadunk el; a meglévő játékosok ugyanúgy bejelentkeznek.
@@ -165,13 +163,10 @@ New accounts are taken.	Új fiókokat elfogadunk.
 Stop new registrations	Új regisztrációk leállítása
 New accounts are refused for now.	Új fiókokat egyelőre nem fogadunk el.
 Take new registrations	Új regisztrációk fogadása
-Shown once the token is right.	A helyes token után látható.
 Password	Jelszó
 User name	Felhasználónév
 Silver, + or -	Ezüst, + vagy -
 Change	Módosítás
-Admin	Admin
-Token	Token
 Money	Pénz
 Ban	Kitiltás
 Unban	Tiltás feloldása
@@ -180,7 +175,6 @@ Maintenance	Karbantartás
 Signups	Regisztráció
 User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Felhasználónév, vagy cím vagy tartomány (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Órák (üres: végleg)
-Reason (only admins see it)	Indok (csak adminok látják)
 Also ban the address it last signed in from	A legutóbbi bejelentkezés címének kitiltása is
 Ban	Kitiltás	button
 User name, or an address or range	Felhasználónév, vagy cím vagy tartomány
@@ -1048,7 +1042,6 @@ A user name: 1 to 99 bytes, no control or invisible characters.	Bejelentkezési 
 Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	A(z) #{account_id} fiók elkészült: bejelentkezési név {login}, megjelenített név {name}. Az első bejelentkezés állítja be a jelszót; ha nem használják, {at} UTC-kor lejár.
 An account signs in with that user name already.	Ezzel a bejelentkezési névvel már van fiók.
 Create	Létrehozás
-Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Akkor is létrehozza a fiókot, ha a regisztráció zárva van. Nincs jelszava: a játékos első bejelentkezése ezzel a névvel állítja be. Ha {hours} óráig senki sem lép be, lejár, és többé senki sem léphet be vele.
 New account	Új fiók
 Not signed in yet	Még nem léptek be
 Shown name (empty: from the user name)	Megjelenített név (üres: a bejelentkezési névből)

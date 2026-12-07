@@ -163,7 +163,8 @@ const BAN_WORDS: &[(BanReason, &[&str])] = &[
 ];
 
 /// The reason a banned player is told: the first whose word the admin's has.
-fn ban_reason(reason: &str) -> BanReason {
+/// The admin page shows it before a ban.
+pub fn ban_reason(reason: &str) -> BanReason {
     let reason = reason.to_lowercase();
     BAN_WORDS
         .iter()

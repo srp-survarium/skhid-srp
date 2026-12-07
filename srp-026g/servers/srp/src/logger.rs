@@ -45,8 +45,9 @@ use log::{Level, LevelFilter, Log, Metadata, Record};
 /// system info (client patch 227, one line a player a match, about 0.6
 /// KB): which hardware and Windows builds players run; `perf` the matches'
 /// performance summaries (client patch 286, opt-in, one line a player a
-/// match, about 0.3 KB).
-const SERVERS: [(&str, u64, u32); 11] = [
+/// match, about 0.3 KB); `admin` what the admins did on the admin page
+/// (the web server's target `admin`), which the page's action log shows.
+const SERVERS: [(&str, u64, u32); 12] = [
     ("login", 2 << 20, 4),
     ("lobby", 4 << 20, 16),
     ("match", 8 << 20, 32),
@@ -58,6 +59,7 @@ const SERVERS: [(&str, u64, u32); 11] = [
     ("resources", 4 << 20, 16),
     ("system", 4 << 20, 16),
     ("perf", 4 << 20, 16),
+    ("admin", 1 << 20, 16),
 ];
 
 /// Where the files are: unset for `logs`, empty or `off` for nowhere.
@@ -246,9 +248,12 @@ fn civil_from_days(days: u64) -> (u64, u64, u64) {
 }
 
 /// Which server's log a record belongs to, decided from its target prefix
-/// (client reports have their own files: `memory`, `modules`, `input`, `resources`, `system`, `perf`).
+/// (client reports have their own files: `memory`, `modules`, `input`, `resources`, `system`, `perf`;
+/// the admin page's actions `admin`).
 fn server_for_target(target: &str) -> &'static str {
-    if target == "memory" {
+    if target == "admin" {
+        "admin"
+    } else if target == "memory" {
         "memory"
     } else if target == "input" {
         "input"

@@ -25,8 +25,8 @@ use survarium::v026g::lobby::FULL_CONDITION;
 use survarium::v026g::lobby::client_model::Decoded;
 
 const SOON: Duration = Duration::from_secs(10);
-const TOKEN: &str = "test-admin-token";
-const ADMIN: &str = "/hidden-admin";
+const PASSWORD: &str = "test-admin-password";
+const ADMIN: &str = "/admin";
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!(
@@ -62,10 +62,11 @@ fn start(name: &str) -> (Stack, SocketAddr) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a free port");
     let web = listener.local_addr().unwrap();
     let (store, game) = (stack.store.clone(), stack.web_game());
+    // The admin page's admin: a game account made one.
+    let admin = store.sign_in("admin", &sha1_hex(PASSWORD.as_bytes())).expect("the admin's account");
+    store.set_role(admin, session::Role::Admin).expect("an admin");
     std::thread::spawn(move || {
         let admin = web_server::Admin {
-            token: Some(TOKEN.to_owned()),
-            path: Some(ADMIN.to_owned()),
             ips: vec![session::Net::parse("127.0.0.1").unwrap()],
             trust_proxy: false,
         };
@@ -106,7 +107,7 @@ fn post(web: SocketAddr, path: &str, form: &[(&str, &str)]) -> String {
 }
 
 fn admin(web: SocketAddr, form: &[(&str, &str)]) -> String {
-    let mut all = vec![("token", TOKEN)];
+    let mut all = vec![("admin_name", "admin"), ("admin_password", PASSWORD)];
     all.extend_from_slice(form);
     post(web, ADMIN, &all)
 }
@@ -555,7 +556,8 @@ fn a_password_reset_signs_the_game_out_and_the_next_sign_in_sets_it() {
         web,
         ADMIN,
         &[
-            ("token", "wrong"),
+            ("admin_name", "admin"),
+            ("admin_password", "wrong"),
             ("tab", "reset_password"),
             ("login", "webforgetful"),
         ],

@@ -64,11 +64,12 @@ no exe or content change, `REVISION` unchanged, no `simulation_changes` row.
      script gets `500 error: …`: the password is cleared and the sessions
      ended in memory all the same, and the saver retries the write; check
      the log.
-- **Who:** the admin only: the admin page's token, path and address list
-  (`SRP_ADMIN_TOKEN`, `SRP_ADMIN_PATH`, `SRP_ADMIN_IPS`), the same as every
-  admin action. The token travels in the form, never in a cookie, so there
-  is nothing to forge across sites. Wrong tokens count towards the same
-  lockout (5 in a row: a minute).
+- **Who:** the admin only: an admin (a game account marked so) signed in to the admin
+  page (`/admin`), or a script sending an admin's `admin_name` and
+  `admin_password` with its form, the same as every admin action. A
+  signed-in browser's forms carry its session's form token. Failed
+  sign-ins count towards the same lockout (5 of an address or a name in a
+  quarter of an hour).
 - **Match:** by the user name the player signs in with (`accounts.login`),
   trimmed, in any case, like the table's `COLLATE NOCASE`. Never by the
   character name.
@@ -83,7 +84,8 @@ no exe or content change, `REVISION` unchanged, no `simulation_changes` row.
   changed. The last sign-in is kept in memory only (no schema change):
   after a restart it reads "not since srp started" until the next sign-in.
 - **A script (one POST, no confirm step):** `tab=reset_password` and
-  `login=<user name>` with the token, as release.sh sends its maintenance.
+  `login=<user name>` with `admin_name` and `admin_password`, as release.sh
+  sends its maintenance.
   One line of text back:
 
   | Answer | HTTP |
@@ -92,43 +94,37 @@ no exe or content change, `REVISION` unchanged, no `simulation_changes` row.
   | `pending <login> <account id>` (cleared; the saver writes it) | 202 |
   | `no such login` | 404 |
   | `no login` | 400 |
-  | `wrong token` (none or wrong) | 403 |
-  | `locked: too many wrong tokens` | 429 |
+  | `not signed in` (no or a wrong name or password) | 403 |
+  | `locked: too many failed sign-ins` | 429 |
   | `error: <login> <id> cleared in memory, not written: …` | 500 |
 
-  An address not in `SRP_ADMIN_IPS`, or a page without a token, gets the
-  plain "not found" page (404), as for every admin request.
-- **Log:** `Admin from <address>: reset the password of <login> (account
+  An address not in `SRP_ADMIN_IPS` (when set), gets the plain "not found" page (404), as every admin
+  request.
+- **Log** (`admin.log`): `Admin <login> (#<id>) from <address>: reset the password of <login> (account
   0x…); N session(s) ended; its next sign-in sets the new one` (a warning);
   a refused write is an error line saying it was cleared in memory only. A
   sign-in refused for a reset during it: `Sign-in of <login> refused: its
   password was reset meanwhile` (or a plain wrong password, when the reset
-  came during the check). No password, hash or token is written anywhere.
+  came during the check). No password or hash is written anywhere.
 
 ## From the owner's machine, through the jump host
 
-As release.sh asks the admin page (`admin_request`): the path and token come
-from the live `.env`, curl runs on the jump host (its address is in the live
-`SRP_ADMIN_IPS`, and `SRP_WEB_TRUST_PROXY` is on) and reads its URL and form
-from a config on stdin, so neither the token nor the secret path is in a
-command line or printed. Run in bash in the main checkout:
+`release/moderate reset-password <name>` does it (it reads
+`SKHID_ADMIN_NAME` and `SKHID_ADMIN_PASSWORD` from release.env). By hand, as
+release.sh asks the admin page (`admin_request`): curl runs on the jump host
+and reads its URL and form from a config on stdin, so the password is in no
+command line and never printed. Run in bash in the main checkout:
 
 ```bash
-. private/release/release.env    # SKHID_JUMP, SKHID_LIVE, SKHID_LIVE_DIR, SKHID_SITE
+. private/release/release.env    # SKHID_JUMP, SKHID_SITE, SKHID_ADMIN_NAME, SKHID_ADMIN_PASSWORD
 login='player@example.org'       # the user name the player signs in with (no " or \)
-admin=$(ssh "$SKHID_JUMP" "ssh $SKHID_LIVE \"grep -E '^SRP_ADMIN_(PATH|TOKEN)=' $SKHID_LIVE_DIR/.env\"")
-path=$(sed -n 's/^SRP_ADMIN_PATH=//p' <<<"$admin")
-token=$(sed -n 's/^SRP_ADMIN_TOKEN=//p' <<<"$admin")
-printf 'url = "%s/%s"\ndata-urlencode = "token=%s"\ndata = "tab=reset_password"\ndata-urlencode = "login=%s"\n' \
-    "${SKHID_SITE%/}" "${path#/}" "$token" "$login" |
+printf 'url = "%s/admin"\ndata-urlencode = "admin_name=%s"\ndata-urlencode = "admin_password=%s"\ndata = "tab=reset_password"\ndata-urlencode = "login=%s"\n' \
+    "${SKHID_SITE%/}" "$SKHID_ADMIN_NAME" "$SKHID_ADMIN_PASSWORD" "$login" |
     ssh "$SKHID_JUMP" "curl -sS --max-time 30 -w '%{http_code}\n' -K -"
-unset admin path token
 ```
 
 It prints the answer and then the HTTP status, e.g. `ok player@example.org
-42` and `200`. (If the `.env` quotes its values, take the quotes off, as
-release.sh's `read_admin` does.) Tell the player to sign in now with the
-password they want.
+42` and `200`. Tell the player to sign in now with the password they want.
 
 ## An account made by the admin
 
