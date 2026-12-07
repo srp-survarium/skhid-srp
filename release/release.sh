@@ -1827,6 +1827,16 @@ if [[ -n $main_commit ]]; then
         problem "git archive of main's srp-026g failed: $(cat "$work/archive.log")"
     fi
 fi
+# The admin pages' country table (DB-IP's, too big to commit), when main's
+# Dockerfile takes it: fetched now, into the image's source, so a release
+# never stops late on it and the image build stays offline.
+if ((build_code)) && grep -q '^COPY countries.tsv ' "$work/src/Dockerfile"; then
+    if bash "$work/src/servers/web-server/networks/build" countries "$work/src/countries.tsv" >"$work/countries.log" 2>&1; then
+        okay "the admin pages' countries: $(tail -n 1 "$work/countries.log")"
+    else
+        problem "the admin pages' country table (DB-IP) was not fetched: $(tail -n 2 "$work/countries.log" | tr '\n' ' ')"
+    fi
+fi
 
 # Replays: a change of what a match computes (a `next` row of the list,
 # which a PR adds) makes this release's revision the oldest whose

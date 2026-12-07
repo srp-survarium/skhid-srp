@@ -67,7 +67,8 @@ The same forms, the same handlers, on two pages:
   pages: "IP geolocation by DB-IP"), an IP-to-country table (iptoasn's
   country is the network owner's). `networks/build countries` makes
   `networks/countries.tsv` (about 12 MB, 711,000 ranges; not committed):
-  the image makes its own when it is built (`SRP_COUNTRIES`); a local
+  `release.sh` fetches the image's in its preflight and the Dockerfile
+  copies it in (`SRP_COUNTRIES`); a local
   server and `release/moderate` read the one in the folder. Without it no
   country is shown, and the server logs why. The names on hover are
   `networks/country-names.tsv` (English, committed).
