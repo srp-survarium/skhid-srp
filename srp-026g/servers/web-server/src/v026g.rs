@@ -328,7 +328,7 @@ impl Web {
             return lang.t("No such item in the 0.26g dictionary (give its id or its exact name).");
         };
         // A copy no longer in the game: its plain item, as an owned one is made at load.
-        let item = item.retired_for.and_then(|plain| dictionary.item(plain)).unwrap_or(item);
+        let item = item.retired_for.and_then(|retired| dictionary.item(retired.plain)).unwrap_or(item);
         let most = if item.is_stack {
             MAX_GIVEN_UNITS
         } else {

@@ -124,7 +124,7 @@ use survarium::v026g::drops::Rng;
 use survarium::v026g::golden;
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::lobby::requests::KEEP_OLD_MODIFICATION;
-use survarium::v026g::lobby::{Crafted, limits};
+use survarium::v026g::lobby::{Crafted, FULL_CONDITION, limits};
 use survarium::v026g::modifications::{self, Bonuses, MAX_RANK, Modifications, RerollChoices};
 use survarium::v026g::retired_rolls;
 use survarium::v026g::scopes::{SCOPE_CATEGORY, SCOPE_SLOT};
@@ -264,26 +264,69 @@ pub struct MadePlain {
     pub new: u16,
 }
 
+/// A retired copy's look [`retired_items_to_plain`] gave an account: the
+/// camouflage item (one it owned already, or a new one) and the items it
+/// put it on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LookGiven {
+    pub item_id: u32,
+    pub dict_id: u16,
+    /// The account owned it already: none was added.
+    pub owned: bool,
+    /// The items made plain that wear it now: those whose camouflage slot
+    /// was empty. None: it is in the inventory.
+    pub worn_by: Vec<u32>,
+}
+
+/// What [`retired_items_to_plain`] did to an account.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Retirement {
+    pub made: Vec<MadePlain>,
+    pub looks: Vec<LookGiven>,
+}
+
+impl Retirement {
+    pub fn is_empty(&self) -> bool {
+        self.made.is_empty()
+    }
+}
+
 /// Makes each owned item of a copy no longer in the game its plain item
 /// (`survarium`'s `Item::retired_for`, the data's `srp_retired`; the
-/// owner, 2026-12-04): the item keeps its id, its modifications (a copy's
-/// bonuses among them), its upgrades (camouflage, decals, modules), its
-/// reroll and its kits' slots, which hold item ids; a preset's slot, which
-/// holds the dict id too, takes the plain one. An account that owned the
-/// copy and its plain item has two of the plain item. Run at each load,
+/// owner, 2026-12-04 and 2026-12-06): the item keeps its id, its
+/// modifications (a copy's bonuses among them), its upgrades (camouflage,
+/// decals, modules), its reroll and its kits' slots, which hold item ids; a
+/// preset's slot, which holds the dict id too, takes the plain one. An
+/// account that owned the copy and its plain item has two of the plain item.
+/// A copy with a look (the plain item's own camouflage that looks as the
+/// copy did) gives it once: the account's own one, else a new one, put on
+/// each item it made plain whose camouflage slot is empty
+/// ([`attach_upgrade`]), else left in the inventory. Run at each load,
 /// before the other migrations and the repairs
 /// (`GameAccounts::with_repository`), which take off what the plain item
 /// does not fit. A plain item is never retired (the dictionary refuses a
-/// `srp_like` that names a copy), so a second run changes nothing. Returns
-/// each item it changed.
-pub fn retired_items_to_plain(account: &mut Account) -> Vec<MadePlain> {
-    let dictionary = Dictionary::shared();
-    let plain = |dict_id: u16| dictionary.item(dict_id).and_then(|item| item.retired_for);
+/// `srp_like` that names a copy), so a second run changes nothing.
+pub fn retired_items_to_plain(account: &mut Account) -> Retirement {
+    retired_items_to_plain_with(account, Dictionary::shared())
+}
+
+/// [`retired_items_to_plain`] by `dictionary`.
+pub fn retired_items_to_plain_with(account: &mut Account, dictionary: &Dictionary) -> Retirement {
+    let retired = |dict_id: u16| dictionary.item(dict_id).and_then(|item| item.retired_for);
     let mut made = Vec::new();
+    // Each look, with the items made plain that bring it, in order.
+    let mut looks: Vec<(u16, Vec<u32>)> = Vec::new();
     for item in &mut account.inventory {
-        if let Some(new) = plain(item.dict_id) {
-            made.push(MadePlain { item_id: item.item_id, old: item.dict_id, new });
-            item.dict_id = new;
+        let Some(retirement) = retired(item.dict_id) else {
+            continue;
+        };
+        made.push(MadePlain { item_id: item.item_id, old: item.dict_id, new: retirement.plain });
+        item.dict_id = retirement.plain;
+        if let Some(look) = retirement.look {
+            match looks.iter_mut().find(|(given, _)| *given == look) {
+                Some((_, hosts)) => hosts.push(item.item_id),
+                None => looks.push((look, vec![item.item_id])),
+            }
         }
     }
     let slots = account
@@ -292,11 +335,35 @@ pub fn retired_items_to_plain(account: &mut Account) -> Vec<MadePlain> {
         .flatten()
         .flat_map(|preset| preset.kits.iter_mut().flatten().flatten());
     for slot in slots {
-        if let Some(new) = plain(slot.dict_id) {
-            slot.dict_id = new;
+        if let Some(retirement) = retired(slot.dict_id) {
+            slot.dict_id = retirement.plain;
         }
     }
-    made
+    let looks = looks
+        .into_iter()
+        .map(|(look, hosts)| give_look(account, look, &hosts))
+        .collect();
+    Retirement { made, looks }
+}
+
+/// Gives `account` the camouflage `look` (its own one, else a new one) and
+/// puts it on each of `hosts` whose camouflage slot is empty: one
+/// camouflage on any number of items, as any cosmetic.
+fn give_look(account: &mut Account, look: u16, hosts: &[u32]) -> LookGiven {
+    let owned = account.inventory.iter().find(|item| item.dict_id == look).map(|item| item.item_id);
+    let item_id = owned.unwrap_or_else(|| account.add_item(look, FULL_CONDITION));
+    let slot = modifications::WEAPON_CAMO_SLOT;
+    let worn_by = hosts
+        .iter()
+        .copied()
+        .filter(|&host| {
+            let bare = account
+                .item(host)
+                .is_some_and(|item| item.upgrades.iter().all(|held| held.param != slot));
+            bare && attach_upgrade(account, host, item_id, slot).is_ok()
+        })
+        .collect();
+    LookGiven { item_id, dict_id: look, owned: owned.is_some(), worn_by }
 }
 
 /// An own modification [`replace_retired_rolls`] replaced.

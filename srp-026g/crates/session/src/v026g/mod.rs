@@ -220,17 +220,28 @@ impl GameAccounts {
             let kept = account.clone();
             // A copy no longer in the game: its plain item, before the rules
             // below judge the item (`items_rules::retired_items_to_plain`).
-            let made_plain = items_rules::retired_items_to_plain(&mut account);
-            if !made_plain.is_empty() {
-                let list: Vec<String> = made_plain
+            let retirement = items_rules::retired_items_to_plain(&mut account);
+            if !retirement.is_empty() {
+                let list: Vec<String> = retirement
+                    .made
                     .iter()
                     .map(|made| format!("item {} {}->{}", made.item_id, made.old, made.new))
                     .collect();
                 log::info!(
                     "0.26g account {account_id}: {} item(s) of a retired copy made their plain \
                      item: {}",
-                    made_plain.len(),
+                    retirement.made.len(),
                     list.join(", ")
+                );
+            }
+            for look in &retirement.looks {
+                log::info!(
+                    "0.26g account {account_id}: a retired copy's look, camouflage {} (item {}{}), \
+                     on item(s) {:?}",
+                    look.dict_id,
+                    look.item_id,
+                    if look.owned { ", owned" } else { ", given" },
+                    look.worn_by
                 );
             }
             // Saved up to release 68: a scope's record held a variant's dict
