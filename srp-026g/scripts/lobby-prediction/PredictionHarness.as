@@ -866,16 +866,17 @@ package
          return told.join(",");
       }
 
-      // The armour pieces of the list shown are told to the exe's lobby character, which makes
-      // their looks before a click (docs/notes/lobby-dress.md, "Looks made ahead"): a slot and an
-      // item's id each; no weapon and no stack; the same pieces are not told twice.
+      // The armour pieces and the first weapons of the list shown are told to the exe's lobby
+      // character, which makes their looks and players before a click (docs/notes/lobby-dress.md,
+      // "Looks made ahead", "Weapons and kits made ahead"): a slot and an item's id each; no
+      // stack; the same pieces are not told twice.
       private function nearItems() : void
       {
          answer("K1;0");
          profile.fillInventory([owned(500,RIFLE),owned(501,HELMET),owned(502,HELMET),owned(503,ROUNDS,90)]);
          profile.fillProfileItems(kit([[500,Slot.WEAPON_1]]));
          inventory.filterItems(null);
-         require(near() == Slot.HEAD + ":501," + Slot.HEAD + ":502","the list's armour pieces are told to the exe's character, each with its slot (" + near() + ")");
+         require(near() == Slot.HEAD + ":501," + Slot.HEAD + ":502," + Slot.WEAPON_1 + ":500","the list's armour pieces and first weapons are told to the exe's character, each with its slot (" + near() + ")");
          var told:int = nears.length;
          inventory.filterItems(null);
          require(nears.length == told,"the same pieces are not told again (" + (nears.length - told) + ")");

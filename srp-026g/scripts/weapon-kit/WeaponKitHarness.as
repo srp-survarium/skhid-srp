@@ -800,7 +800,12 @@ package
 
       private function expectCalls(what:String, calls:Array) : void
       {
-         var made:Array = external().calls as Array;
+         // the modules the list tells the exe's lobby character ahead of a click (patch 300's
+         // srp_near_modules) are no click's call
+         var made:Array = (external().calls as Array).filter(function(call:String, ... rest):Boolean
+         {
+            return call.indexOf("srp_near_modules ") != 0;
+         });
          trace("WEAPONKIT " + what + ": the exe was called " + made.join("; "));
          require(made.join("; ") == calls.join("; "),what + ": the calls " + made.join("; ") + ", not " + calls.join("; "));
       }
