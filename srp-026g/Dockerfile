@@ -18,6 +18,8 @@ COPY servers servers
 COPY scripts scripts
 COPY resources/binary-config-examples resources/binary-config-examples
 COPY resources/game-026g resources/game-026g
+# The web server's include_str! of the game's English texts (the admin page).
+COPY client-patches/localization/english.tsv client-patches/localization/english.tsv
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
