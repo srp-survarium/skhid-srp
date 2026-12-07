@@ -36,10 +36,14 @@
 ; the player's input handler's 4), no toggle, no default key: a player binds
 ; them in Options, Controls (patch 62's `controls`, hide_ui_026g.asm).
 ; Then patch 206's scope_next (5Ah, kinds 5, default Y): the second sight's
-; switch, bit 30 of the input (rust/patches/src/second_sights.rs).
+; switch, bit 30 of the input (rust/patches/src/second_sights.rs). Then patch
+; 66's ptt_all (5Bh, kind 8 as the other two push-to-talk keys, default I):
+; the radio to all, both teams (../docs/notes/voice-chat.md, "A key to all").
+; I is the lobby's inventory (kind 2) and no match key's, as O is the lobby's
+; options and ptt_nearby's.
 BITS 32
-global actions                     ; the action table, 77 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
-extern hide_interface_action, screenshot_action, screenshot_no_ui_action, ptt_nearby_action   ; hide_ui_026g.asm
+global actions                     ; the action table, 78 rows (patch_026g.py's ITEM_HOTKEYS_TABLE_REFS)
+extern hide_interface_action, screenshot_action, screenshot_no_ui_action, ptt_nearby_action, ptt_all_action   ; hide_ui_026g.asm
 
 ; A row: its name, id, kinds, toggle and default key's name (0: none).
 %macro ACTION 5
@@ -130,6 +134,9 @@ actions:                           ; the game's 60 rows (0xA74AF0), in their ord
                                    ; default Y: 0.69d0's T is chat here (3Fh, kinds 5), and a default would
                                    ; unbind it (bind_key 0x207DC0); Y is no kinds-5 row's
     ACTION scope_next, 0x5A, 5, 0, 0x9FDCC8   ; scope_next, kY
+                                   ; patch 66's push-to-talk of the radio to all (docs/notes/voice-chat.md), kind 8,
+                                   ; default I (the game's string of the lobby's inventory row, 0x9FDD30)
+    ACTION ptt_all_action, 0x5B, 8, 0, 0x9FDD30   ; ptt_all, kI
 
 ; Their names: what user.cfg's `bind <action> <key>` names.
 use_onyx:

@@ -244,9 +244,10 @@ distance's: "Two keys", below. The rest of this section is as it was designed an
 
 ## The wire (voice port)
 
-Little-endian. Every datagram starts with `56 02 <type>`: the magic, the version (2 since
-2026-11-16: an utterance has a channel; 1 had none), then the type. `ch` is the utterance's
-channel: 0 the 10 m voice, 1 the radio; another byte is malformed.
+Little-endian. Every datagram starts with `56 03 <type>`: the magic, the version (3 since
+2026-12-07: the radio to all; 2 since 2026-11-16: an utterance has a channel; 1 had none), then
+the type. `ch` is the utterance's channel: 0 the 10 m voice, 1 the radio, 2 the radio to all
+("A key to all"); another byte is malformed.
 **A receiver ignores a type it does not know.** That is the rule that lets later types
 (subtitles, translated audio) come without breaking older games.
 
@@ -669,6 +670,56 @@ and the listener's distance chose: plain under 10 m, the radio from it.
 - **Not done.** The hud's list does not say which key a speaker holds (the radio's sound does).
   The Controls list shows "Talk nearby" at its end, after "Hold artifact", not under "Talk on
   radio" (the rows the patches add come after the game's 40).
+
+## A key to all (the owner, 2026-12-07; built, not played)
+
+The owner: "we have team radio voice button, let's add all radio voice button"; of the talking
+list: "usually you just see enemies talking w/red color".
+
+- **The key.** "Talk to all" (`ptt_all`, default I), push-to-talk as the other two: hold to talk,
+  a key or a mouse button, set in Controls (its row after "Talk nearby", in the Bindings window's
+  communication kind). I is the lobby's inventory key and no key of a match's (as O is the
+  lobby's options and "Talk nearby"'s); the default changes nothing for a player whose `user.cfg`
+  binds I to a match action (both then act).
+- **Who hears it.** Every other player of the match, of both teams, at any distance, alive or
+  dead, spectators too: through the radio (its filter, its static, its squelch at both ends), as
+  the team radio is heard. The speaker may be dead. The nearby voice and the team radio are as
+  they were: the nearby voice for everyone alive within 12 m, the team radio for the team.
+  - **Every mode.** No mode keeps the teams' voices apart: the nearby voice has reached opponents
+    in all of them since 2026-11-15, Blackout included (its only voice rule is the talking list's,
+    shown only while Tab is held, which holds for a call to all too). So the key works in every
+    mode; no mode makes it do nothing.
+  - **A free-for-all** (and Catch the Battery, Arms Race: each place a side of its own): everyone
+    is a mate and the radio already reaches the whole match, so "Talk to all" and "Talk on radio"
+    do the same: the same listeners, heard the same way, drawn the same in the list.
+- **The talking list.** As it was (the owner: "usually you just see enemies talking w/red
+  color"; the opponent's pale red speaker of 2026-11-15 is that colour): a teammate on any key
+  blue, an opponent pale red, whether it is near or calls all; the player's own name, blue, while
+  its microphone is sent, whichever key. No mark of the key.
+- **Mutes.** The Tab menu's voice mute is by voice id, for every channel: a muted player's calls to
+  all are neither sent by the relay (its HELLO's mask) nor played.
+- **The wire.** Version 3: the channel byte of START and AUDIO may be 2, the radio to all (3 and
+  up malformed). A game of version 2 is dropped by the relay as another version, whole (its HELLO
+  is not welcomed, it is sent nothing): it has no voice, as before the release that brings this;
+  a game of version 3 drops the relay's datagrams of version 2. The exe, the DLL and the server
+  ship together.
+- **The relay** (`voice::Audience::All`): a call to all to every listener of the speaker's match,
+  both teams, with a HELLO in the last 6 s, that hears and does not mute the speaker (as the 10 m
+  voice's audience; the game plays it otherwise). The utterance keeps the channel of its START. So
+  the other team's games are sent a call to all as they are sent the 10 m voice: what a team says
+  on the team radio still never leaves the team.
+- **The game** (patch 66): `ptt_all` is a row of the moved action table (5Bh, kind 8, default I,
+  `item_hotkeys_026g.asm`; the binder holds 60h bindings since patch 149, so the id needs no room)
+  and a Controls row (`hide_ui_026g.asm`, `CONTROLS_ADDED`); `Channel::All` is held by it. The
+  radio of each place is now one of three (`voice_abi::OnRadio`): `Silent` (the local player's own
+  place, a place of nobody, everyone before the match's first frame), `ToAll` (an opponent: its
+  calls to all) and `TeamAndAll` (a mate: its team radio and its calls to all), told in the same
+  `sv_hear` (its last word 0, 1 or 2). The talking list asks nothing new: `sv_talking` is the places
+  heard talking on any channel, and each is drawn by its side.
+- **The DLL**: an utterance on the radio to all plays as the team radio's (`Channel::on_radio`),
+  when the place's radio says it is heard; the squelch that ends a radio utterance is by the
+  channel of the utterance that ended, heard as that channel is.
+- **Versions.** Voice ABI 9 (`sv_ptt`'s word 3, `sv_hear`'s last word), wire version 3.
 
 ## Steadier sound (the owner, 2026-11-16; built, not heard in a game)
 

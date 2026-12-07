@@ -3819,14 +3819,17 @@ without it, or of another version (unloaded), voice is off.
 - `tab_cursor.key` (before patch 86's) and `game_world.mouse_key` (0x25CF70, on_mouse_key_action
   past its keyboard ask and patch 31's jump: ESI the handler, ESP+14h the button's key, +18h its
   kind, 0 press, 1 release, 2 held): the binder's chat keys (kind 8), down and up, on a
-  key or a mouse button, are the two push-to-talk keys (the owner, 2026-11-16: "two voice buttons
-  one for 10m one for radio"): 47h, `ptt` (P), the radio's (the team's; in a free-for-all
-  everyone's), and 37h, `ptt_nearby` (O), the 10 m voice's (everyone near hears it). 37h is the
+  key or a mouse button, are the three push-to-talk keys (the owner, 2026-11-16: "two voice buttons
+  one for 10m one for radio"; 2026-12-07: "let's add all radio voice button"): 47h, `ptt` (P), the
+  radio's (the team's; in a free-for-all everyone's), 37h, `ptt_nearby` (O), the 10 m voice's
+  (everyone near hears it), and 5Bh, `ptt_all` (I), the radio to all's (both teams, at any
+  distance; a row of patch 149's moved action table, kind 8; ../docs/notes/voice-chat.md, "A key
+  to all"). 37h is the
   action table's entry 0xA74E10, `serialize_player_state` (kinds 5, a debug action whose console
   command does not exist), renamed and made kind 8, its default key kept (its row in patch 149's
   moved action table, `item_hotkeys_026g.asm`). Their
-  Controls rows are the game group's and can be set (patch 62's `controls`: `ptt`'s moved, a 43rd
-  for `ptt_nearby`);
+  Controls rows are the game group's and can be set (patch 62's `controls`: `ptt`'s moved, rows of
+  its own for `ptt_nearby` and `ptt_all`);
 - `hud.callback` (after patch 86's): the Tab list's player menu asks `srp_voice_menu(place)`
   (answered `root.srp_voice_menu(place, offered, muted)`) and sends `srp_voice_mute(place,
   "1"|"0")` (answered `root.srp_voice_mute(place, done)`): "Mute voice" / "Unmute voice" after the
@@ -3876,7 +3879,7 @@ the oldest go first), read once a match: a record that is not 8 hex digits, or a
 out and logged.
 
 **Texts** in `localization/*.tsv`: `st_hide_spam_option` ("Disable voice chat"), `st_ptt_action`
-("Talk on radio"), `st_ptt_nearby_action` ("Talk nearby"), `st_srp_hud_voice_*` (the Tab menu's entries and lines), `st_srp_mic_test*` (the
+("Talk on radio"), `st_ptt_nearby_action` ("Talk nearby"), `st_ptt_all_action` ("Talk to all"), `st_srp_hud_voice_*` (the Tab menu's entries and lines), `st_srp_mic_test*` (the
 microphone test's button), `st_srp_microphone*` (the Microphone list).
 
 Checked: `selftest_026g.py` check 66 (the sites in the original, the eleven hooks in the build, the

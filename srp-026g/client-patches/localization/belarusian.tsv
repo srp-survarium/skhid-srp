@@ -3376,6 +3376,7 @@ st_profile_warning_weapon	Профіль неактыўны: няма зброі
 st_profile_warning_weapon_ammo	Профіль неактыўны: недастаткова патронаў у заплечніку
 st_profile_warning_weapon_ammo_in_inv	Профіль неактыўны: недастаткова патронаў на складзе
 st_ptt_action	Гаварыць па рацыі
+st_ptt_all_action	Гаварыць усім
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Гаварыць побач
 st_put_item	Пакласці ({USE})
