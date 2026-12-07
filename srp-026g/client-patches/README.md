@@ -8681,8 +8681,9 @@ design `../docs/notes/lobby-view.md`):
   start_decal_edit 0x263747 and the upgrade windows read: the kit and the skin's part records,
   +4608h) only while the shown player is not on it. A player's profile is freed after the player's
   last reference went (the patch holds one and looks each frame).
-- `lobby_dress.timed_wait` (0xED210, the engine's timed wait on an event): for 3 s from the start
-  of each cook of the lobby's character the cooker thread's and the resources thread's waits
+- `lobby_dress.timed_wait` (0xED210, the engine's timed wait on an event): while a cook of the
+  lobby's character is in the making (from its start, renewed by each frame of the character
+  that sees a player or a skin made, for 3 s) the cooker thread's and the resources thread's waits
   between their turns (their events 0x1B5A688 and 0x1B5A678; 300 ms at most, and a query queued
   for them does not wake them) are 2 ms: a skin's textures no longer wait for the resources
   thread's next turn. `lobby_menu.deactivate` (order 2): the kept skins are let go for a match.

@@ -1021,7 +1021,7 @@ pub fn on_setup(ctx: &mut Context<'_>) -> Flow<LobbyDressOnSetupExit> {
 pub fn on_query(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if engine::queried(ctx) {
         let thread = ctx.thread();
-        timing(thread, |t| t.asked(thread, "a player asked for"));
+        timing(thread, |t| t.player_asked(thread));
     }
     Flow::Continue
 }
@@ -1053,6 +1053,7 @@ pub fn on_ready(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReadyExit> {
                             t.player_made(thread);
                             memory_line(thread, "at a player kept", true);
                         });
+                        AFTER_MODEL.store(0, Ordering::Release);
                     }
                     return Flow::Exit(LobbyDressOnReadyExit::Dropped);
                 }
@@ -1065,6 +1066,7 @@ pub fn on_ready(ctx: &mut Context<'_>) -> Flow<LobbyDressOnReadyExit> {
                 t.player_made(thread);
                 t.shown(thread, "the players swapped");
             });
+            AFTER_MODEL.store(0, Ordering::Release);
             Flow::Continue
         }
     }
@@ -1351,10 +1353,14 @@ fn cook_line(ctx: &Context<'_>, what: &str, other: Option<u32>) {
     ]);
 }
 
-/// From the combined model's end to the skin query's end: what the resources' threads do then is
-/// logged (at most this many lines a skin).
+/// From the combined model's end to the skin query's end, and from a player's skin to the
+/// player (its inventory's cooks): what the resources' threads do then is logged (at most this
+/// many lines a skin or a player).
 static AFTER_MODEL: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const AFTER_MODEL_LINES: u32 = 300;
+/// Whether a player of the character is in the making (the game's query, from setup_profile's
+/// asking to on_player_ready).
+static MAKING_PLAYER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 fn after_model(ctx: &Context<'_>, what: &str, other: Option<u32>) {
     let left = AFTER_MODEL.load(Ordering::Acquire);
@@ -1408,7 +1414,9 @@ pub fn on_skin_done(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_skin_given(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    AFTER_MODEL.store(0, Ordering::Release);
+    // a player's cook goes on with its inventory's: those cooks are said until the player is made
+    let lines = if MAKING_PLAYER.load(Ordering::Acquire) { AFTER_MODEL_LINES } else { 0 };
+    AFTER_MODEL.store(lines, Ordering::Release);
     cook_stage(ctx, "the skin given to its query, which ends");
     Flow::Continue
 }
@@ -1515,6 +1523,9 @@ pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
 struct Timing {
     click: Option<u64>,
     asked: Option<u64>,
+    /// The counter when the player in the making was asked for (a click or a skin asked for
+    /// while it is made is not its start).
+    player: Option<u64>,
     shown: Option<u64>,
     last_frame: Option<u64>,
     longest: u64,
@@ -1555,6 +1566,7 @@ impl Timing {
     const NEW: Timing = Timing {
         click: None,
         asked: None,
+        player: None,
         shown: None,
         last_frame: None,
         longest: 0,
@@ -1585,6 +1597,7 @@ impl Timing {
     fn kept(&self) -> Timing {
         Timing {
             last_frame: self.last_frame,
+            player: self.player,
             cooking: self.cooking,
             made: self.made,
             textures: self.textures,
@@ -1599,6 +1612,13 @@ impl Timing {
         self.cooking = Some(0);
         QUERIED.store(now, Ordering::Release);
         timed(what, Timing::since(thread, self.click), " after the click");
+    }
+
+    /// The game asked for a player (setup_profile's query: a click's, or one made ahead).
+    fn player_asked(&mut self, thread: &Thread) {
+        self.asked(thread, "a player asked for");
+        self.player = self.asked;
+        MAKING_PLAYER.store(true, Ordering::Release);
     }
 
     /// A look ahead asked for: no click.
@@ -1626,7 +1646,8 @@ impl Timing {
     }
 
     fn player_made(&mut self, thread: &Thread) {
-        timed("the player made", Timing::since(thread, self.asked), " after it was asked for");
+        timed("the player made", Timing::since(thread, self.player.take()), " after it was asked for");
+        MAKING_PLAYER.store(false, Ordering::Release);
         if let Some(longest) = self.cooking.take() {
             timed("the longest frame while it was made:", tenths(thread, longest), "");
         }

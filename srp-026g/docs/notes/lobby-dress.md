@@ -181,6 +181,36 @@ is frames: the cook asked for at the next frame, about three frames to the part 
 materials (160 to 240 ms here), five frames after the model, one to put it on. At 50 frames a
 second that is about 250 to 300 ms for a piece never worn (not measured on a fast machine yet).
 
+**To a cook's end, not for 3 s.** The owner, 2026-12-07: "sometimes it takes more than 10
+seconds to switch visually from PPSh to AKM". His log has that switch: the players swapped
+9489.6 ms after the click.
+
+| when (the game's log) | what |
+|---|---|
+| 04:59:37.07 | the swap before; 25 ms later a player ahead is asked for (another weapon near) |
+| 04:59:38.77 | the click (other hands); nothing is asked for: the game makes one player at a time |
+| 04:59:43.88 | the player ahead is made, 6.79 s after it was asked for (its skin was given at 870 ms); the click's player is asked for, 5109.3 ms after the click |
+| 04:59:48.26 | it is made 4380.2 ms later (its skin was given at 62 ms) and shown |
+
+Not a skin's cook (62 ms), not a full pool (none was: 2048 x 1024 BC1 11 of 20, BC3 5 of 20;
+1024 x 512 BC1 45 of 48, grown by 18 of the lobby's own), not a look or a player let go (36 looks
+of 320, 7 players of 20), not the server (the movie's kit asked for it at the click), not patch
+282 (on_player_ready took 0.3 ms). The time is the player's cook after its skin: its inventory's
+items (player_cook::on_config_loaded 0x202500 asks for the skin and the inventory; the player is
+made when both are). Of the players of that run whose making the logs time, the three still in
+the making 3 s after they were asked for took 4.55, 6.79 and 4.38 s (one after another, 04:59:32
+to 04:59:48); the others took 0.15 to 2.1 s. The waits were short for 3 s from a cook's start
+only, so what was left of those three went on at up to 300 ms a turn. They are now short until the cook ends: each frame of the character that sees
+a player or a skin in the making renews the 3 s.
+
+Not known yet: why those players' inventories were not made in their first 3 s (others of the
+same run took 0.1 s after their skin). The timing now says each cook's query translated from a
+player's skin to the player (as it did from the combined model to the skin), and "the player
+made" counts from that player's own asking (a click in between made it say 0.0 ms). The click
+that waits for a player ahead of another weapon is patch 300's own (below, "Weapons and kits made
+ahead"): a player ahead through a query of its own, beside the character's, would not hold a
+click back; not built.
+
 Before (the commit before this one, #3289's patch 300, the same bench under a heavier load):
 the torso with another ammunition bag was "not the lobby's own character" at the click; a whole
 player was made and the players swapped 2126 ms after the click, the idle starting over (the
@@ -625,7 +655,8 @@ left out. No argument: no piece is near.
 `SKHID_LOBBY_TIMING=on` (with patch 294's movie calls): `lobby timing:` lines in
 `srp_patches.log`: the click (relocate_item), a skin or a player asked for (ms after the click),
 the cook's stages on the resource threads with their thread, each cook query translated from the
-combined model's end to the skin query's end (its class), the skin's callback (ms after it was
+combined model's end to the skin query's end and from a player's skin to the player (its class),
+the player made (ms after that player was asked for), the skin's callback (ms after it was
 asked for), the skin put on or the players swapped (ms after the click), on_player_ready's own
 time, the longest frame from the click to a second after, and any lobby frame of 50 ms or more.
 After a skin put on: "the renderer last saw that skin at its frame N, the one taken off at M"
