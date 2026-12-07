@@ -57,6 +57,7 @@ package
    import survarium.ammo.AmmoShareLite;
    import survarium.buttons.TabToggleButton;
    import survarium.char.CharWindow;
+   import survarium.char.PlayerSkills;
    import survarium.chat.LobbyChat;
    import survarium.clan.ClanWindow;
    import survarium.clan.TournamentWindow;
@@ -128,6 +129,7 @@ package
    import survarium.interfaces.IPlayerProfile;
    import survarium.item.InventoryItem;
    import survarium.item.ItemFactory;
+   import survarium.item.ItemNames;
    import survarium.item.ModificationRolls;
    import survarium.item.RerollPreview;
    import survarium.item.PossibleModifiers;
@@ -1303,6 +1305,7 @@ package
             data[i].items = i == 0 ? this._profileItems.items : [];
          }
          playerInfo.profiles = data;
+         ItemNames.stampOwn(data);
          trace("showLocalPlayer",this._playerProfiles);
          playerInfo.nickname = PlayerInfo.nickname;
          this.show_player_info(playerInfo);
@@ -3497,11 +3500,15 @@ package
       
       public function fill_victory_screen_player(value:Object) : void
       {
-         if(this.takePlayerInfo(value))
+         // the names of its weapons, sent just before it (item-names.md)
+         ItemNames.stampViewed(value);
+         // the skills srp sent right before this answer: its player's (null: none)
+         var skills:Array = PlayerSkills.claim();
+         if(this.takePlayerInfo(value,skills))
          {
             return;
          }
-         this.victory_screen.setPlayerData(value);
+         this.victory_screen.setPlayerData(value,skills);
       }
       
       public function show_victory_screen() : void
@@ -4649,6 +4656,12 @@ package
       
       public function set_quest_reward_multiplier(valueReputation:Number, valueMoney:Number) : void
       {
+         // The multipliers come with every account of the server's: the missions are drawn again
+         // (their rewards' amounts) only for another one.
+         if(PlayerInfo.questRewardsMultiplierReputation == valueReputation && PlayerInfo.questRewardsMultiplierMoney == valueMoney)
+         {
+            return;
+         }
          PlayerInfo.questRewardsMultiplierReputation = valueReputation;
          PlayerInfo.questRewardsMultiplierMoney = valueMoney;
          this.questWindow.questsContent.scrollList.dataProvider.invalidate();
@@ -5224,7 +5237,7 @@ package
       // for a row of the results (they keep it in the screen's data, which
       // no results screen has here). Any other answer is the results
       // screen's, as before.
-      private function takePlayerInfo(value:Object) : Boolean
+      private function takePlayerInfo(value:Object, skills:Array) : Boolean
       {
          // The results screen is showing: a `93` now is its answer. It is
          // modal: no list of ours can be clicked; an ask of ours from
@@ -5262,7 +5275,8 @@ package
          {
             this.show_player_info({
                nickname:nickname,
-               profiles:value
+               profiles:value,
+               skills:skills
             });
          }
          catch(e:Error)

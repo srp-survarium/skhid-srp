@@ -279,7 +279,7 @@ pub(super) fn weather_name(lang: Lang, weather: u8) -> Option<String> {
 /// A mode as the boards name it: as the rooms do, its section of the
 /// wiki's Modes page and its rules' number (the Maps page's mode); a mode
 /// srp no longer knows by its number, with neither.
-fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
+pub(super) fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
     match mode {
         KeptMode::Known(mode) => json!({
             "mode": launcher::lobby_mode_name(lang, mode),
@@ -387,7 +387,7 @@ fn by_matches<K: Ord + Copy>(tallies: &BTreeMap<K, Tally>) -> Vec<(K, Tally)> {
 }
 
 /// A map's name and pictures' fields.
-fn map_fields(face: &MapMode, lang: Lang) -> Value {
+pub(super) fn map_fields(face: &MapMode, lang: Lang) -> Value {
     json!({
         "map": launcher::map_name(lang, face),
         "map_key": map_key(face),

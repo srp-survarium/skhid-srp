@@ -46,6 +46,10 @@ pub trait MatchCounter: Send + Sync {
     fn active_matches(&self) -> usize;
     /// Each of them as it is now, the oldest first.
     fn live_matches(&self) -> Vec<LiveMatch>;
+    /// The admin takes the account out of the match it plays (the match
+    /// server removes its game and gives its place up): the match, or `None`
+    /// if the account has no seat in one.
+    fn remove_player(&self, account_id: u32) -> Option<u32>;
 }
 
 /// How far a match is: the lobby's list of the matches has the same, and
@@ -163,12 +167,9 @@ fn level_start(level: u8) -> u32 {
     }
 }
 
+/// The most points any skill build spends (`skill-loadouts.md`): each is spent from the level.
 fn spent_skill_points(account: &Account) -> u32 {
-    account
-        .skills
-        .iter()
-        .map(|&(_, points)| u32::from(points))
-        .sum()
+    account.skill_builds.most_spent()
 }
 
 impl Web {
@@ -192,6 +193,8 @@ impl Web {
                 page(lang, Form::Admin(Box::default()), "")
             }
             ("POST", path) if self.is_admin_page(path, request) => self.admin(request, peer),
+            // (`serve` answers `/admin` itself, with its header lines.)
+            ("GET" | "POST", super::admin_auth::PATH) => self.admin_page(request).response,
             _ => Response {
                 status: "404 Not Found",
                 content_type: super::ContentType::Html,
@@ -296,8 +299,8 @@ impl Web {
         };
         self.changed_026g(game, account_id);
         let (level_now, exp_now, reputation_now) = summary;
-        log::info!(
-            "Admin from {peer}: {user:?} experience {experience:+}, level {level:?}, reputation \
+        log::info!(target: "admin",
+            "Admin {peer}: {user:?} experience {experience:+}, level {level:?}, reputation \
              {reputation:+} with {faction:?} (now level {level_now}, {exp_now} experience)"
         );
         let mut message = lang.tf("{user}: level {level_now} ({exp_now} experience).", &[("user", &user), ("level_now", &level_now), ("exp_now", &exp_now)]);
@@ -328,7 +331,7 @@ impl Web {
             return lang.t("No such item in the 0.26g dictionary (give its id or its exact name).");
         };
         // A copy no longer in the game: its plain item, as an owned one is made at load.
-        let item = item.retired_for.and_then(|plain| dictionary.item(plain)).unwrap_or(item);
+        let item = item.retired_for.and_then(|retired| dictionary.item(retired.plain)).unwrap_or(item);
         let most = if item.is_stack {
             MAX_GIVEN_UNITS
         } else {
@@ -371,8 +374,8 @@ impl Web {
             account.sync_kits();
         }
         self.changed_026g(game, account_id);
-        log::info!(
-            "Admin from {peer}: {user:?} given {count} of item {} ({})",
+        log::info!(target: "admin",
+            "Admin {peer}: {user:?} given {count} of item {} ({})",
             item.dict_id,
             item.name
         );
@@ -385,7 +388,7 @@ impl Web {
         let game = &self.game;
         if !request.field("clear_text").is_empty() {
             game.lobby.clear_admin_text();
-            log::warn!("Admin from {peer}: cleared the text for all players");
+            log::warn!(target: "admin","Admin {peer}: cleared the text for all players");
             return lang.t("The text is cleared.");
         }
         let (first, second) = (request.field("line1"), request.field("line2"));
@@ -397,7 +400,7 @@ impl Web {
             return lang.tf("Each line is at most {MAX_TEXT_LEN} bytes (a Cyrillic letter is 2) with no control characters.", &[("MAX_TEXT_LEN", &MAX_TEXT_LEN)]);
         }
         game.lobby.set_admin_text(first, second);
-        log::warn!("Admin from {peer}: text for all players: {first:?} / {second:?}");
+        log::warn!(target: "admin","Admin {peer}: text for all players: {first:?} / {second:?}");
         lang.t("The text is shown to everyone in the lobby, and to who signs in, until cleared.")
     }
 }

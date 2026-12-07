@@ -162,13 +162,20 @@ const BAN_WORDS: &[(BanReason, &[&str])] = &[
     (BanReason::BadLanguage,      &["language", "swear", "profan", "obscen"]),
 ];
 
-/// The reason a banned player is told: the first whose word the admin's has.
+/// The reason a ban made before the admin chose one tells its player: the
+/// first whose word its note has.
 fn ban_reason(reason: &str) -> BanReason {
     let reason = reason.to_lowercase();
     BAN_WORDS
         .iter()
         .find(|(_, words)| words.iter().any(|word| reason.contains(word)))
         .map_or(BanReason::Administration, |(told, _)| *told)
+}
+
+/// What a banned player is told: the reason the admin chose, or for a ban
+/// from before the choice, the one its note's words name.
+fn told(ban: &session::Ban) -> BanReason {
+    ban.told.unwrap_or_else(|| ban_reason(&ban.reason))
 }
 
 /// The game's own reason closest to srp's: what a game without patch 116
@@ -687,7 +694,7 @@ fn refusal(store: &SessionStore, user_name: &UserName, error: SignInError) -> Ve
 /// u32::MAX; crates/ban-reason). The game reads byte 0 alone; patch 116
 /// shows srp's reason and the end instead of the game's reason.
 fn ban_answer(ban: &session::Ban, now: u64) -> Vec<u8> {
-    let reason = ban_reason(&ban.reason);
+    let reason = told(ban);
     let end = match ban.until {
         None => BanEnd::Never,
         Some(until) => BanEnd::In(u32::try_from(until.saturating_sub(now)).unwrap_or(u32::MAX)),
@@ -779,7 +786,7 @@ fn handle_sign_in(
             "Sign-in of {user_name} from banned address {peer} ({}) refused",
             ban.net
         );
-        let _ = stream.write_all(&[ban_code(ban_reason(&ban.ban.reason))]);
+        let _ = stream.write_all(&[ban_code(told(&ban.ban))]);
         return;
     }
     if let Err(error) = stream.write_all(&[VALID_USER_NAME]) {
@@ -1426,6 +1433,7 @@ mod tests {
         let ban = |reason: &str| session::Ban {
             until: None,
             reason: reason.into(),
+            told: None,
         };
         store.ban_account(id, ban("<aimbot>"));
         assert!(store.has_ended(session));
@@ -1463,6 +1471,7 @@ mod tests {
             session::Ban {
                 until: Some(unix_now() + 1800),
                 reason: String::new(),
+                told: None,
             },
         );
         let (_, reply) = sign_in(addr, b"cheater", &typed(b"test-password-1"));

@@ -279,15 +279,23 @@ pub mod sprint_recoil;
 pub mod recoil;
 // patch 309: a weapon hidden while aimed leaves nothing in the scene
 pub mod weapon_hide;
+// patch 311: what a match's rules put in its project leaves it with the match
+pub mod match_objects;
 // patch 275: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
 pub mod borderless;
 // patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched
 pub mod switch_form;
+// patch 312: the lobby movie's srp_rename_item is srp's 46 0C, a weapon named
+pub mod rename_item;
 pub mod item_roll;
 pub mod lobby_inventory;
 // patch 300: an armour piece put on in the lobby shows at once on the character already there
 pub mod lobby_dress;
+// patch 282: the lobby's idle goes on over a swap of the character's player when the new weapon has the clip
+pub mod lobby_idle;
 // patch 285: the performance readout: what limits the frame rate, on the match hud (Settings, "Performance readout")
 pub mod perf_readout;
 // patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server
 pub mod perf_collect;
+// patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
+pub mod input_timeline;

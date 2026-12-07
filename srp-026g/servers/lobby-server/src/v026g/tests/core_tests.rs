@@ -14,7 +14,7 @@ use survarium::v026g::drops::Rng;
 use survarium::v026g::lobby::client_model::{Decoded, FriendshipPush, Permitted};
 use survarium::v026g::lobby::requests::ClientMessage;
 use survarium::v026g::lobby::requests::INVENTORY_SLOT;
-use survarium::v026g::lobby::{ClientState, FULL_CONDITION, NameRefusal, channel};
+use survarium::v026g::lobby::{ClientState, FULL_CONDITION, KeptView, NameRefusal, channel};
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::late_join::PATCH_REVISION;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, event};
@@ -372,8 +372,8 @@ fn a_sign_in_is_answered_with_the_whole_account_in_the_clients_order() {
     let client = world.client(alice);
     assert!(client.model.is_signed_in());
     // 0x80 first; then the ordered pushes in the order of `lobby.md` §3,
-    // the inventory before the account; the two `91`s are the ranking's
-    // flush and the lobby actions' reset. The lists and the squad (which the
+    // the inventory before the account; the three `91`s are the ranking's
+    // flush, the lobby actions' reset and the weapons' names (`item_names`). The lists and the squad (which the
     // client never asks for) follow; 0x9F and 0xA1 are not ordered against
     // the rest.
     assert_eq!(client.ids[0], 0x80);
@@ -387,7 +387,7 @@ fn a_sign_in_is_answered_with_the_whole_account_in_the_clients_order() {
         ordered,
         [
             0x8F, 0x90, 0x8B, 0x96, 0x8E, 0x8D, 0x94, 0x8A, 0x8E, 0x95, 0x89, 0x87, 0x8C, 0x92,
-            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0x91, 0xA3, 0xA3, 0x99
+            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0x91, 0x91, 0xA3, 0xA3, 0x99
         ]
     );
     assert!(client.ids.contains(&0xA1));
@@ -503,6 +503,29 @@ fn known_to_every_seller(account: &mut Account) {
     for faction in 1..=4 {
         account.add_reputation(faction, 40_000);
     }
+}
+
+/// The kept lines of `view` among `decoded` (`lobby::kept_chat_text`): (the
+/// age in seconds, sender, text).
+fn kept_lines(decoded: &[Decoded], view: KeptView) -> Vec<(u64, String, String)> {
+    decoded
+        .iter()
+        .filter_map(|message| match message {
+            Decoded::ChatText {
+                sender_type: 5,
+                sender_name,
+                sender_clan_tag: Some(_),
+                channel,
+                body,
+                ..
+            } if *channel == view.channel() => {
+                let (age, text) = body.split_once(' ').expect("a kept line's age, then its text");
+                let age = age.parse().expect("a kept line's age in seconds");
+                Some((age, sender_name.clone(), text.to_owned()))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// A shop record the account can buy now: a stack or not.
@@ -1013,7 +1036,7 @@ fn the_match_profile_carries_the_skills_modifiers() {
     assert_eq!((profile.team, profile.squad), (1, 3));
     assert_eq!(
         profile.kits[0].modifiers,
-        survarium::v026g::skills::SkillsTree::shared().modifiers(&account.skills)
+        survarium::v026g::skills::SkillsTree::shared().modifiers(account.skills())
     );
     assert!(profile.kits[0].modifiers.iter().any(|value| *value != 0.0));
     // Only the kit with a weapon is loaded in the match: the second and
@@ -2032,6 +2055,7 @@ fn a_session_ended_elsewhere_signs_its_client_out() {
         session::Ban {
             until: None,
             reason: "test".to_owned(),
+            told: None,
         },
     );
     world.advance(Duration::from_secs(3));
@@ -2540,17 +2564,23 @@ fn a_finished_match_pays_its_players_and_shows_them_the_results() {
     assert!(screens(&world.take(bob)).is_empty());
 
     // `41 00 <match>`: the screen again. `3D 00 <player> <match>`: the
-    // kits of a row.
+    // kits of a row, after the skills its account has now.
     world.ask(alice, request::match_stats(match_id));
     let decoded = world.take(alice);
     assert_eq!(screens(&decoded), [(match_id, 1, 2)]);
+    world.change(bob, |account| {
+        account.add_experience(50_000);
+        rules::set_skills(account, &[(101, 1)]).unwrap();
+    });
     world.ask(alice, request::player_details(2, match_id));
     let decoded = world.take(alice);
     assert!(
         matches!(
             &decoded[..],
-            [Decoded::PlayerDetails { player, .. }]
-                if player.name == "Bob" && player.kits.len() == 3
+            [Decoded::EloList(names), Decoded::EloList(skills), Decoded::PlayerDetails { player, .. }]
+                if names[0].0 == "N2;0;1"
+                    && skills.iter().map(|row| row.0.as_str()).eq(["G1;1", "101.1"])
+                    && player.name == "Bob" && player.kits.len() == 3
         ),
         "{decoded:?}"
     );
@@ -2885,6 +2915,7 @@ mod comments_tests;
 mod faces_tests;
 mod feedback_tests;
 mod gear_tests;
+mod item_names_tests;
 mod items_tests;
 mod mode_notice_tests;
 mod patch_check_tests;

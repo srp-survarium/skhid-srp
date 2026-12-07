@@ -11,7 +11,9 @@ use crate::vostok::{
     side::{PlayerRecords, Slot},
 };
 
-use srp_validate::world::SharedSpringMovement;
+use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
+
+use crate::vostok::types::GameTime;
 
 /// A hit's type (the hit +1Ch; 0.26g's seven, `blunt` gone): 4..7 are the anomalous ones
 /// (table 0x92075C), against which armour is the card's isolation.
@@ -389,6 +391,108 @@ impl LifeboneRegeneration {
     }
 }
 
+/// Worn power coming back (the Pilgrim container, `SrpModifier::ArtefactRestore`; the owner,
+/// 2026-12-06: "1% per 20 seconds?", then "every 15s"): a resting copy's power, kept^uses of full
+/// (the quick slot's percent), climbs back at the kit's share of full power per 15 s of game time,
+/// a whole use at a time. Its level is the time a line rising at that speed takes from no power to its power
+/// (`full_ms` x kept^uses), and a use comes back when the line reaches the next level up.
+///
+/// The world keeps only the count, so the instants are a function of game time: the use from `u`
+/// to `u - 1` comes back at the t with t mod P = level(u - 1) mod P, P the longest step (level(0) -
+/// level(1), the first use's). After one comes back, the next follows by the levels' difference
+/// exactly; only the first after a use or a pause (an active copy, no kit) waits 0 to P. A tick split
+/// anywhere, a rollback and re-simulation, a late join or a replay seek give back the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Restoration {
+    full_ms: core::num::NonZeroU32,
+}
+
+impl Restoration {
+    /// A kit's restoration of `share` of full power per 15 s (its items' summed modifier); none at
+    /// or below 0.
+    pub fn per_15_s(share: f32) -> Option<Self> {
+        if share.is_nan() || share <= 0.0 {
+            return None;
+        }
+        // The time from no power to full in whole ms, to the nearest (no `round` in no_std; `as`
+        // saturates: a share too small for u32 ms takes the longest, one too large a ms).
+        let ms = (15_000.0 / share + 0.5) as u32;
+        Some(Self { full_ms: core::num::NonZeroU32::new(ms).unwrap_or(core::num::NonZeroU32::MIN) })
+    }
+
+    pub fn full_ms(self) -> u32 {
+        self.full_ms.get()
+    }
+
+    /// A copy's level at `uses`: full x kept^uses ms, each step rounded down, 0 once below a ms.
+    pub fn level(self, uses: u16, rate: WearRate) -> u32 {
+        let mut level = self.full_ms.get();
+        for _ in 0..uses {
+            if level == 0 {
+                break;
+            }
+            level = Self::kept(level, rate);
+        }
+        level
+    }
+
+    /// floor(level x kept), in u32 alone (the arena has no 64-bit division).
+    fn kept(level: u32, rate: WearRate) -> u32 {
+        let (kept, of) = rate.kept_ratio();
+        level / of * kept + level % of * kept / of
+    }
+
+    /// The fewest uses whose level is 0 (at most a few hundred).
+    fn empty(self, rate: WearRate) -> u16 {
+        let (mut level, mut uses) = (self.full_ms.get(), 0);
+        while level != 0 {
+            level = Self::kept(level, rate);
+            uses += 1;
+        }
+        uses
+    }
+
+    /// A resting copy's wear after the tick of `elapsed` ms that ends at `now`, at its holder's
+    /// `rate`: the uses that come back at the instants in (now - elapsed, now].
+    pub fn restored(self, wear: ArtefactWear, rate: WearRate, now: GameTime, elapsed: u32) -> ArtefactWear {
+        if elapsed == 0 {
+            return wear;
+        }
+        let first = now.0.wrapping_sub(elapsed).wrapping_add(1);
+        if first <= now.0 {
+            self.restored_in(wear, rate, first, now.0)
+        } else {
+            // The clock wrapped in the tick: up to its top, then from zero.
+            self.restored_in(self.restored_in(wear, rate, first, u32::MAX), rate, 0, now.0)
+        }
+    }
+
+    /// The uses that come back at the instants in first..=last.
+    fn restored_in(self, wear: ArtefactWear, rate: WearRate, first: u32, last: u32) -> ArtefactWear {
+        // Every count past the first at level 0 comes back at the same instant as that one.
+        let uses = wear.uses().min(self.empty(rate) + 1);
+        if uses == 0 {
+            return wear;
+        }
+        // In u32 alone (the arena has no 64-bit division); past the clock's top is past `last`.
+        let period = self.full_ms.get() - self.level(1, rate);
+        let (phase, past) = (self.level(uses - 1, rate) % period, first % period);
+        let wait = if phase >= past { phase - past } else { phase + (period - past) };
+        let Some(mut at) = first.checked_add(wait).filter(|&at| at <= last) else {
+            return wear;
+        };
+        let mut uses = uses - 1;
+        while uses != 0 {
+            match at.checked_add(self.level(uses - 1, rate) - self.level(uses, rate)) {
+                Some(next) if next <= last => at = next,
+                _ => break,
+            }
+            uses -= 1;
+        }
+        ArtefactWear::new(uses)
+    }
+}
+
 /// The kit list a Spring's movement nodes are in: movement_speed (0x2DBB50) reads it when the
 /// player's animations are selected (select_animations 0x2D9690), not every tick.
 pub const MOVEMENT_LIST: u32 = 4;
@@ -584,9 +688,97 @@ pub fn on_fatal_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The Pilgrim container's restoration at each player's tick ([`Restoration`]).
+pub fn on_restore_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::restore(ctx);
+    Flow::Continue
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_restoration_brings_power_back_at_its_share_per_15_s() {
+        use WearRate::{Master, Standard};
+        let one = Restoration::per_15_s(0.01).unwrap();
+        assert_eq!(one.full_ms(), 1_500_000);
+        assert_eq!(Restoration::per_15_s(0.02).unwrap().full_ms(), 750_000);
+        for none in [0.0, -1.0, f32::NAN, f32::NEG_INFINITY] {
+            assert_eq!(Restoration::per_15_s(none), None, "{none}");
+        }
+        assert_eq!(Restoration::per_15_s(f32::INFINITY).unwrap().full_ms(), 1);
+        assert_eq!(Restoration::per_15_s(1e-9).unwrap().full_ms(), u32::MAX);
+        // A level is the time from no power to the copy's: 1500 s x kept^uses.
+        let levels = |rate| (0..5).map(|uses| one.level(uses, rate)).collect::<std::vec::Vec<_>>();
+        assert_eq!(levels(Standard), [1_500_000, 1_200_000, 960_000, 768_000, 614_400]);
+        assert_eq!(levels(Master), [1_500_000, 1_350_000, 1_215_000, 1_093_500, 984_150]);
+        // Each tick's uses back, ending at `now`.
+        let tick = |rate, uses: u16, now: u32, elapsed| one.restored(ArtefactWear::new(uses), rate, GameTime(now), elapsed).uses();
+        // One use spent: back at the multiples of 300 s (the step from 80 % to full), 150 s at the
+        // Master's (90 %).
+        assert_eq!((tick(Standard, 1, 299_950, 50), tick(Standard, 1, 300_000, 50), tick(Standard, 1, 300_050, 50)), (1, 0, 1));
+        assert_eq!((tick(Master, 1, 149_999, 50), tick(Master, 1, 150_049, 50)), (1, 0));
+        assert_eq!(tick(Standard, 1, 300_000, 0), 1);
+        assert_eq!(tick(Standard, 0, 300_000, 50), 0);
+        // Three spent: the first back when the line reaches 64 % (60 s past a multiple of 300 s), the
+        // next 240 s later (64 % to 80 %), the last 300 s after that.
+        let mut uses = 3;
+        let mut changes = std::vec::Vec::new();
+        for now in (1_050..=1_200_000).step_by(50) {
+            let next = tick(Standard, uses, now, 50);
+            if next != uses {
+                changes.push((now, next));
+            }
+            uses = next;
+        }
+        assert_eq!(changes, [(60_000, 2), (300_000, 1), (600_000, 0)]);
+        // Any split of the same time gives back the same: 50 ms ticks, uneven ones, one long one.
+        let run = |rate, uses, steps: &[u32]| {
+            let mut now = 1_000u32;
+            steps.iter().fold(uses, |uses, &step| {
+                now += step;
+                tick(rate, uses, now, step)
+            })
+        };
+        for total in [59_000, 60_000, 300_000, 1_000_000, 1_700_000] {
+            let even = std::vec![50; total as usize / 50];
+            let mut uneven = std::vec::Vec::new();
+            let mut left = total;
+            for step in [33, 17, 50, 1, 49, 7, 4_000].iter().cycle() {
+                if left == 0 {
+                    break;
+                }
+                let step = (*step).min(left);
+                uneven.push(step);
+                left -= step;
+            }
+            for rate in [Standard, Master] {
+                for uses in [1, 2, 7, 40, 500] {
+                    let all = [run(rate, uses, &even), run(rate, uses, &uneven), run(rate, uses, &[total])];
+                    assert!(all.iter().all(|&left| left == all[0]), "{total} {rate:?} {uses}: {all:?}");
+                }
+            }
+        }
+        // However many are spent, it is full within 1500 s and the first step (P: 300 s).
+        for rate in [Standard, Master] {
+            for uses in [1, 5, 66, 67, 1_000, u16::MAX] {
+                assert_eq!(tick(rate, uses, 1_800_000, 1_800_000), 0, "{rate:?} {uses}");
+            }
+        }
+        // Spent without end: the uses below a ms of the line all come back at once, at the first
+        // multiple of 300 s; the next one by the step above them.
+        let empty = one.empty(Standard);
+        assert_eq!((one.level(empty - 1, Standard) > 0, one.level(empty, Standard)), (true, 0));
+        assert_eq!(tick(Standard, 1_000, 299_999, 299_999), 1_000);
+        assert_eq!(tick(Standard, 1_000, 300_000, 300_000), empty);
+        // The clock's wrap: a tick over it gives back what the two ticks either side do.
+        for (uses, now, elapsed) in [(1, 10, 20), (5, 300_000, 900_000), (60, 5, 2_000_000)] {
+            let first = elapsed - now - 1;
+            let split = tick(Standard, tick(Standard, uses, u32::MAX, first), now, now + 1);
+            assert_eq!(tick(Standard, uses, now, elapsed), split, "{uses} {now} {elapsed}");
+        }
+    }
 
     #[test]
     fn parses_the_packed_ranks_only_exactly() {

@@ -33,13 +33,13 @@ body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body)
 h1 { font: 700 2.1rem/1.05 var(--font-display); margin: 0; letter-spacing: .01em }
 header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between;
   border-bottom: 2px solid var(--ink); padding-bottom: 12px }
-.stamp { font: .78rem var(--font-data); color: var(--ink-3) }
-.lbl { font: 700 .74rem var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin-right: 4px }
+.lbl { font: 700 .9rem var(--font-body); color: var(--ink-3); margin-right: 4px }
 .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
-.chip { font: .85rem var(--font-body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink-2);
-  padding: 4px 11px; border-radius: 999px; cursor: pointer }
-.chip:hover { border-color: var(--ink-3); color: var(--ink) }
-.chip[aria-pressed=true] { background: var(--ink); color: var(--panel); border-color: var(--ink) }
+/* The site's one tab style (its .slot-filter buttons, servers/web-server/wiki/style.css). */
+.chip { font: 700 .85rem var(--font-body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink-2);
+  padding: 4px 10px; border-radius: 2px; cursor: pointer }
+.chip:hover { color: var(--ink) }
+.chip[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
 .sep { width: 1px; align-self: stretch; background: var(--rule); margin: 0 6px }
 @media (max-width: 700px) { .sep { flex-basis: 100%; height: 0; width: auto; margin: 0 } }
 .layer { display: inline-flex; align-items: center; gap: 7px; font: .85rem var(--font-body); color: var(--ink-2);
@@ -77,7 +77,7 @@ svg.focus .anom:not(.on), svg.focus .art:not(.on) { opacity: .25 }
 </style>
 <!--SITE-HEADER-->
 <div class="wrap">
-  <header class="top"><h1 id="title">Maps</h1><div class="stamp" id="stamp"></div></header>
+  <header class="top"><h1 id="title">Maps</h1></header>
   <div class="bar" id="maps" role="group"></div>
   <div class="bar"><span id="modes" class="bar" role="group"></span><span class="sep"></span><span id="views" class="bar" role="group"></span></div>
   <div class="bar" id="layers" role="group"></div>
@@ -91,4 +91,4 @@ svg.focus .anom:not(.on), svg.focus .art:not(.on) { opacity: .25 }
   <p class="note" id="anote"></p>
 </div>
 <script type="application/json" id="page-words">⟦words⟧</script>
-<script src="/maps/maps.js?v=832ed530daf6"></script>
+<script src="/maps/maps.js?v=ee01377a4287"></script>

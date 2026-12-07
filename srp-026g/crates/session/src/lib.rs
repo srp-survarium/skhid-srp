@@ -40,6 +40,8 @@ mod matchmaking;
 pub mod matchmaking_policy;
 pub mod password;
 pub mod persist;
+mod roles;
+pub use roles::{Role, RoleChanged, RoleRefused};
 mod squads;
 pub mod utc;
 // The 0.26g account model, beside the 0.21d one (`resources/notes/v026g/`).
@@ -234,6 +236,8 @@ pub struct Account {
     pub chat_ban: Option<Ban>,
     /// Daily AFK removals; mutated only by `record_afk_kick`.
     pub(crate) afk_kicks: Option<afk::DailyKicks>,
+    /// Whether it may use the admin page ([`roles`]).
+    pub role: Role,
     /// Where it last signed in from: what banning its address bans.
     pub last_ip: Option<IpAddr>,
     /// When it last signed in (Unix seconds), since srp started: not kept,
@@ -321,6 +325,7 @@ impl Account {
             ban: None,
             chat_ban: None,
             afk_kicks: None,
+            role: Role::Player,
             last_ip: None,
             last_sign_in: None,
             password_epoch: 0,
@@ -1056,6 +1061,23 @@ impl SessionStore {
         })
     }
 
+    /// The admin gives the account it has just made ([`Self::create_account`])
+    /// its password: what the client sends for it
+    /// ([`Self::sign_in_with_digest_from`]), so nobody else can claim it.
+    /// Written at once. `false` if the account is unknown or has a password
+    /// already.
+    pub fn set_first_password(&self, account_id: u32, password: &[u8]) -> bool {
+        let Some(account) = self.account(account_id) else {
+            return false;
+        };
+        let (epoch, unclaimed) = {
+            let account = account.locked();
+            let unclaimed = matches!(account.password, Password::Unclaimed { .. });
+            (account.password_epoch, unclaimed)
+        };
+        unclaimed && self.adopt_password(&account, password, epoch)
+    }
+
     /// The accounts the admin made that nobody signed in to yet: id, user
     /// name, shown name and deadline, by id. Those past their deadline sign
     /// in no more.
@@ -1664,6 +1686,38 @@ impl SessionStore {
             .map(|(_, session)| session.account_id)
             .collect();
         accounts.len()
+    }
+
+    /// The accounts on the server, as [`Self::players_present`] counts
+    /// them, by id.
+    pub fn present_accounts(&self) -> Vec<u32> {
+        let busy = self.matchmaking.busy_sessions();
+        let accounts: std::collections::BTreeSet<u32> = self
+            .sessions
+            .locked()
+            .iter()
+            .filter(|(session_id, session)| {
+                !session.ended && (session.connections > 0 || busy.contains(session_id))
+            })
+            .map(|(_, session)| session.account_id)
+            .collect();
+        accounts.into_iter().collect()
+    }
+
+    /// The accounts whose last sign-in came from `ip`, by id: id and user
+    /// name.
+    pub fn accounts_last_from(&self, ip: IpAddr) -> Vec<(u32, String)> {
+        let ip = ip.to_canonical();
+        let accounts: Vec<_> = self.accounts.locked().values().cloned().collect();
+        let mut found: Vec<(u32, String)> = accounts
+            .iter()
+            .filter_map(|account| {
+                let account = account.locked();
+                (account.last_ip == Some(ip)).then(|| (account.id, account.login.clone()))
+            })
+            .collect();
+        found.sort_unstable();
+        found
     }
 
     /// Whether the account has a lobby or chat connection open.
@@ -2319,6 +2373,7 @@ mod tests {
         Ban {
             until: None,
             reason: "test".into(),
+            told: None,
         }
     }
 
@@ -2348,6 +2403,7 @@ mod tests {
             Ban {
                 until: Some(1),
                 reason: String::new(),
+                told: None,
             },
         );
         assert_eq!(store.sign_in("cheater", b"pw"), Ok(id));
@@ -2580,6 +2636,7 @@ mod tests {
             Ban {
                 until: Some(1),
                 reason: String::new(),
+                told: None,
             },
         );
         assert_eq!(store.account_ban(id), None);

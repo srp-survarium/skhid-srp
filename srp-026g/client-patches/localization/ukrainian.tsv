@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	Балканський DPM
 st_camo_atlas_balkan_splinter	Балканські уламки
 st_camo_atlas_basalt_shard	Базальтовий уламок
 st_camo_atlas_belarusian_band	Білоруський орнамент
+st_camo_atlas_bilibin_firebird	Жар-птиця Білібіна
 st_camo_atlas_birch_leaf	Березовий лист
 st_camo_atlas_black_ice	Ожеледь
 st_camo_atlas_black_thicket	Чорна хаща
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Жаристий лист
 st_camo_atlas_erdl_highland	Гірський ERDL
 st_camo_atlas_erdl_lowland	Рівнинний ERDL
 st_camo_atlas_fab_lizard	Ящірка FAB
+st_camo_atlas_firebird	Жар-птиця
 st_camo_atlas_fired_clay	Обпалена глина
 st_camo_atlas_folk_cut	Витинанка
 st_camo_atlas_frogskin	Жаб'яча шкіра
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Гільош
 st_camo_atlas_harbor_tiger	Портовий тигр
 st_camo_atlas_hazard_pixel	Піксель небезпеки
 st_camo_atlas_honey_rosette	Медові розетки
+st_camo_atlas_hutsul_kilim	Гуцульський килим
 st_camo_atlas_icelandic_broadbrush	Ісландський широкий мазок
 st_camo_atlas_icelandic_stone_chip	Ісландська кам'яна крихта
 st_camo_atlas_icelandic_watercolor	Ісландська акварель
@@ -621,6 +624,8 @@ st_camo_atlas_kingfisher	Рибалочка
 st_camo_atlas_kingfisher_cut_paper	Аплікація рибалочки
 st_camo_atlas_kingfisher_reed_stripe	Очеретяна смуга рибалочки
 st_camo_atlas_kingfisher_screenprint	Шовкографія рибалочки
+st_camo_atlas_korchak_clay	Корчацька глина
+st_camo_atlas_kurpie_star	Курпівська зірка
 st_camo_atlas_lagoon_rosette	Розетки лагуни
 st_camo_atlas_lapis_cloud	Лазуритова хмара
 st_camo_atlas_lapis_netting	Лазуритова сіть
@@ -657,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Морське віяло хвиль
 st_camo_atlas_mauve_static	Бузкові завади
 st_camo_atlas_mm_14	ММ-14
 st_camo_atlas_mm_25	ММ-25
+st_camo_atlas_mokosh	Мокош
 st_camo_atlas_moro	Моро
 st_camo_atlas_mosaic_cubes	Мозаїчні куби
 st_camo_atlas_moser_astarta	Астарта
@@ -688,6 +694,7 @@ st_camo_atlas_pantera	Пантера
 st_camo_atlas_pantera_desert	Пантера пустельна
 st_camo_atlas_peche_goldfish	Зірка золотих рибок
 st_camo_atlas_persimmon_ink	Хурмова туш
+st_camo_atlas_perun_oak	Перунів дуб
 st_camo_atlas_petal_wash	Пелюсткова заливка
 st_camo_atlas_pewter_cut_paper	Олов'яна аплікація
 st_camo_atlas_pewter_reed_stripe	Олов'яна очеретяна смуга
@@ -732,6 +739,7 @@ st_camo_atlas_shard_winter	Уламкова зима
 st_camo_atlas_sienna_wash	Заливка сієною
 st_camo_atlas_signal_grid	Сигнальна сітка
 st_camo_atlas_silver_rosette	Срібні розетки
+st_camo_atlas_sirin_alkonost	Сирин і Алконост
 st_camo_atlas_snow_terrain	Снігова місцевість
 st_camo_atlas_star_ember	Зоряний жар
 st_camo_atlas_star_forest	Зоряний ліс
@@ -739,6 +747,12 @@ st_camo_atlas_sundown_pebble	Призахідна галька
 st_camo_atlas_sundown_reed_stripe	Призахідна очеретяна смуга
 st_camo_atlas_sundown_terrazzo	Призахідне тераццо
 st_camo_atlas_sundown_wave_fan	Призахідне віяло хвиль
+st_camo_atlas_sunflowers	Соняшники
+st_camo_atlas_sunflowers_earth	Соняшники: Земля
+st_camo_atlas_sunflowers_night	Соняшники: Ніч
+st_camo_atlas_sunflowers_red	Соняшники: Червоні
+st_camo_atlas_sunflowers_stipple	Соняшники: Пунктир
+st_camo_atlas_sunflowers_woodcut	Соняшники: Гравюра
 st_camo_atlas_t_99_winter	T/99 зимовий
 st_camo_atlas_taz_07	TAZ 07
 st_camo_atlas_taz_83	TAZ 83
@@ -863,6 +877,107 @@ st_camo_khaki_fabric_02_name	Палюче сонце
 st_camo_khaki_fabric_03_name	Пил
 st_camo_multicam_name	Міраж
 st_camo_new_year	Новий рік 2015
+st_camo_own_a545_newyear2018	А-545 "НР 2018"
+st_camo_own_a9_91_newyear2019	9А-91 "НР 2019"
+st_camo_own_ak_12_halloween_2020	АК-12 "Геловін 2020"
+st_camo_own_ak_12_premium	АК-12М1
+st_camo_own_ak_74m_victoryday2020	АК-74М "Перемога"
+st_camo_own_ak_74n_82	АК-74Н '82
+st_camo_own_ak_74n_premium_2	АК-74Н "Синій хексагон"
+st_camo_own_ak_74u_premium	АКС-74У "Корсар"
+st_camo_own_akmn_premium	АКМ зраз. 65р.
+st_camo_own_akmn_premium_2	АКМ "Месник"
+st_camo_own_akmn_victoryday2019	АКМ "Перемога"
+st_camo_own_akmsu_sum19	АКМСУ "Палюче сонце"
+st_camo_own_aps_hallowen_2020	АПС "Геловін 2020"
+st_camo_own_ash_12_ny16	АШ-12 "НР 2016"
+st_camo_own_benelli_m4_newyear2018	Benelli M4 "НР 2018"
+st_camo_own_benelli_m4_patrick20	Benelli M4 "Святий Патрик 2020"
+st_camo_own_beretta93r_premium	Beretta 93R "Піксель II"
+st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Російське замовлення"
+st_camo_own_famas_patrick21	FAMAS "Святий Патрик 2021"
+st_camo_own_famas_premium	FAMAS "Легіонер"
+st_camo_own_fn_fnc_hw2016	FN FNC "Геловін 2016"
+st_camo_own_fn_minimi_newyear2017	FN Minimi "НР 2017"
+st_camo_own_fn_p90_leagues_01_2017	FN P90 "Легенда"
+st_camo_own_fn_p90_patrick20	FN P90 "Святий Патрик 2020"
+st_camo_own_fort_401_newyear2019	Форт-401 "НР 2019"
+st_camo_own_fort_401_premium	Форт-401 "Ліс"
+st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
+st_camo_own_glock_17_hw2017	Glock 17 "Ніч святих"
+st_camo_own_glock_17_hw2017_premium	Glock 17 "Місячне сяйво"
+st_camo_own_glock_17_leagues_08_2017	Glock 17 "Легенда"
+st_camo_own_hk416_stpatricksday2018	H&K 416А5 "Трилисник"
+st_camo_own_izh_27_lancaster_premium_2	МР-27М "Громобій"
+st_camo_own_izh_27_spring	MP-27M "Весна"
+st_camo_own_jackhammer_premium	Pancor Jackhammer "Джунглі"
+st_camo_own_kedr_premium	ПП-91 Кедр "Тайга"
+st_camo_own_kiparis_flecktarn	Кипарис "Флектарн"
+st_camo_own_kiparis_victoryday2020	Кипарис "Перемога"
+st_camo_own_kriss_vector_stpatricksday2018	KRISS Vector "Трилисник"
+st_camo_own_ks_23_camo	КС-23М "Дрізд"
+st_camo_own_ks_23_halloween2021	КС-23М "Геловін 2021"
+st_camo_own_l85a2_premium	L85A2 "Осінь"
+st_camo_own_l85a2_stpatricksday2019	L85A2 "Святий Патрик"
+st_camo_own_m4a1_event_0917	М4А1 "Hi-Tech"
+st_camo_own_m4a1_newyear2017	М4А1 "НР 2017"
+st_camo_own_mauser_camo	Маузер M.712 "Чорні жнива"
+st_camo_own_mosin_nagant_victoryday2019	Карабін Мосіна "Перемога"
+st_camo_own_mp5a1_hw2017	H&K MP5 "Жага крові"
+st_camo_own_mp5a1_stpatricksday2018	H&K MP5 "Трилисник"
+st_camo_own_mp7_newyear2019	H&K MP7 "НР 2019"
+st_camo_own_mp7_silencer_special	H&K MP7 "Легенда"
+st_camo_own_mp_153_halloween2018	МР-153 Байкал "Геловін 2018"
+st_camo_own_msbs_carbine_summer21	MSBS Radon "Літня спека 2021"
+st_camo_own_neostead	NeoStead 2000 М2
+st_camo_own_pkp_pecheneg_premium	ПКП Печеніг "Піксель"
+st_camo_own_pp2000_summer17	ПП-2000 "Орнамент"
+st_camo_own_ppsh_event_09_05_2017	ППШ-41 "Зірка"
+st_camo_own_rem_700_premium	Remington 700 "Кат"
+st_camo_own_rem_700_summer17	Remington 700 "Сажа"
+st_camo_own_rem_870_premium	Remington 870 "Урбан"
+st_camo_own_rpd_premium	РПД "Вогник"
+st_camo_own_saiga_12_premium	Сайга-12С
+st_camo_own_saiga_12_spring_league_2020	Сайга-12К "Легенда"
+st_camo_own_scar_h_leagues_11_2016	FN SCAR-H "Легенда"
+st_camo_own_scar_h_newyear2021	FN SCAR-H "НР 2021"
+st_camo_own_sks_premium	СКС-МФ
+st_camo_own_sks_premium_2	СКС "Стріла"
+st_camo_own_sks_victoryday2020	СКС "Перемога"
+st_camo_own_socom16_summer17	SOCOM 16 "Полум'я"
+st_camo_own_spas_12_hw2016	Franchi SPAS-12 "Геловін 2016"
+st_camo_own_spas_12_premium	Franchi SPAS-12 "Хексагон"
+st_camo_own_sr2m_premium	СР-2М Верес "Степ"
+st_camo_own_sr3m_premium	СР-3М "Піксель"
+st_camo_own_svd_ny16	СВД "НР 2016"
+st_camo_own_svd_snow_20	СВД "Сніг-20"
+st_camo_own_svu_a_newyear2019	СВУ "НР 2019"
+st_camo_own_svu_a_premium	СВУ "М1"
+st_camo_own_toz_122_hw2017	ТОЗ-122 "Мисливець"
+st_camo_own_toz_122_premium	ТОЗ-122 "Шкіра"
+st_camo_own_toz_34_victoryday2019	ТОЗ-34 "Перемога"
+st_camo_own_ump45_halloween2018	H&K UMP45 "Геловін 2018"
+st_camo_own_ump45_ny16	H&K UMP45 "НР 2016"
+st_camo_own_uzi_hurricane	Узі "Ураган"
+st_camo_own_uzi_premium_2	УЗІ "Тінь"
+st_camo_own_val_halloween2018	АС Вал "Геловін 2018"
+st_camo_own_valmet_newyear2017	Valmet Rk.62 "НР 2017"
+st_camo_own_valmet_victoryday2020	Valmet Rk.62 "Перемога"
+st_camo_own_vepr_12_legend_0919	Вепр-12 "Легенда"
+st_camo_own_vepr_12_newyear2021	Вепр-12 "НР 2021"
+st_camo_own_vepr_12_premium	Вепр-12 "Молот"
+st_camo_own_vepr_premium	Вепр "Блукач"
+st_camo_own_vepr_summer_heat_2020	Вепр "Літня спека 2020"
+st_camo_own_vhs_2_hw2016	VHS-2 "Геловін 2016"
+st_camo_own_vityaz_newyear2018	Витязь "НР 2018"
+st_camo_own_vityaz_winter	Витязь "Зима"
+st_camo_own_vsk_94_premium	ВСК-94 "Хранитель"
+st_camo_own_vsk_94_summer_heat_2020	ВСК-94 "Літня спека 2020"
+st_camo_own_vss_forest	ВСС "Ліс"
+st_camo_own_vss_victoryday2021	ВСС "Перемога"
+st_camo_own_vz58_event_0917	vz. 58 P "Лабораторія"
+st_camo_own_vz58_summer_league_2019	vz. 58 P "Легенда"
+st_camo_own_winchester_1894_victoryday2019	Winchester 1894 "Перемога"
 st_camo_quilted_fabric_name	Стьобана тканина
 st_camo_red_leather_name	Легіонер
 st_camo_rubber_green_01_name	Шукач
@@ -3289,7 +3404,8 @@ st_profile_selection_warning	+20 секунд до часу відродженн
 st_profile_warning_weapon	Профіль неактивний: немає зброї
 st_profile_warning_weapon_ammo	Профіль не активний: недостатньо набоїв у рюкзаку
 st_profile_warning_weapon_ammo_in_inv	Профіль не активний: недостатньо набоїв у сховищі
-st_ptt_action	Говорити по рації
+st_ptt_action	Говорити по рації команди
+st_ptt_all_action	Говорити всім
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Говорити поруч
 st_put_item	Покласти ({USE})
@@ -3772,6 +3888,7 @@ st_srp_artefact_541_name	Резонанс
 st_srp_artefact_542_description	Активовані артефакти діють і на живих союзників у радіусі 6 м. "Вони сяють, а ти виблискуєш"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 од.
+st_srp_artefact_restore	Відновлення сили артефакту за 15 с
 st_srp_artefact_wear	Знос артефакту за активацію
 st_srp_attach_unfit	Не поєднується з дульним пристроєм або рукояткою зброї.
 st_srp_attachments	Обвіс
@@ -4259,6 +4376,8 @@ st_srp_medical_323_description	Поки діє знеболювальне, зм�
 st_srp_medical_323_name	Непохитний
 st_srp_medical_324_description	Коли антитоксин починає діяти, відновлення енергії:
 st_srp_medical_324_name	Друге дихання
+st_srp_medical_325_description	Поки діє антитоксин, бонус до швидкості пересування:
+st_srp_medical_325_name	Легкий крок
 st_srp_medical_332_description	Бонус до максимального здоров'я рук і ніг (больовий поріг не підвищує):
 st_srp_medical_332_name	Міцні кістки
 st_srp_medical_333_description	Поки діє антитоксин, бонус до швидкості перезарядки:
@@ -4271,6 +4390,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Час прицілювання
 st_srp_medicine_crouched_healing	Лікування в присяді
 st_srp_medicine_hit_slow	Сповільнення кулями
+st_srp_medicine_movement_speed	Швидкість руху
 st_srp_medicine_reload_speed	Темп перезарядки
 st_srp_medicine_sprint_stamina	Енергія на спринт
 st_srp_melee_knockback	Відкидання прикладом
@@ -4315,6 +4435,7 @@ st_srp_pierce_stone	Камінь
 st_srp_pierce_tinplate	Бляха
 st_srp_pierce_value	%1$s · %2$s
 st_srp_play_in_squad	У загоні
+st_srp_points_spent	Балів витрачено
 st_srp_possible_modifiers	Можливі модифікатори
 st_srp_pvb_at_limit	Уже йде найбільше матчів з ботами одночасно, спробуйте за хвилину
 st_srp_pvb_at_limit_count	Уже йде найбільше матчів з ботами одночасно (%1$s/%2$s), спробуйте за хвилину
@@ -4444,6 +4565,7 @@ st_srp_rooms_owner_tag	власник
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN — це 4 цифри.
 st_srp_rooms_pin_hint	Потрібні 4 цифри
+st_srp_rooms_pin_hint_bots	4 цифри чи пусто: відкрита
 st_srp_rooms_players	Гравці
 st_srp_rooms_playing	Триває матч
 st_srp_rooms_pool	Пул
@@ -4488,6 +4610,8 @@ st_srp_side_left	Зліва
 st_srp_side_right	Справа
 st_srp_sight_distance_note	+ далі, - ближче
 st_srp_sight_distance_option	Відстань до прицілу
+st_srp_skill_build	Збірка
+st_srp_skill_build_tip	Збірка %1$s: очок %2$s. Правий клік: її значок
 st_srp_skills	Навички
 st_srp_speed_label	Швидкість
 st_srp_speed_title	Швидкість руху: %1$s
@@ -4598,6 +4722,7 @@ st_srp_weapon_recoil_heading	Віддача, розкид, гойдання
 st_srp_weapon_reload	Перезарядка
 st_srp_weapon_reload_empty	Перезарядка (порожній)
 st_srp_weapon_reload_tactical	Тактична перезарядка
+st_srp_weapon_rename_refused	Перейменувати можна лише зброю з інвентаря.
 st_srp_weapon_shift_hint	Shift: деталі · Alt: у бою
 st_srp_weapon_slot_closed	%1$s: немає другої зброї
 st_srp_weapon_spread_growth	Темп зростання розкиду

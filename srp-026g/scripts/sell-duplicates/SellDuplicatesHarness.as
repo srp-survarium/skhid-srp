@@ -133,6 +133,8 @@ package
             addChild(lobby);
             domain.getDefinition("survarium.controls.SrvContextMenu").registerStage(stage,lobby);
             var profile:* = new (C("SrvLocalPlayerProfile"))();
+            // the kit and the pieces told to the exe's lobby character (patch 300): Ruffle has no ExternalInterface
+            domain.getDefinition("survarium.player.LocalPlayerProfile").exe = function(... call):* { return true; };
             profile.setAmmoShare(domain.getDefinition("survarium.ammo.AmmoShareLite").getInstance());
             lobby.player_profile = profile;
             lobby.addChild(profile);

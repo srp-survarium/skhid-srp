@@ -55,8 +55,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - No Free for All map in the match pool (`SRP_MATCH_MODES`, `SRP_MATCH_MAPS`): no such room.
   - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
     frees no room's place: with the most rooms there, its only member makes no other.
-- **Making one:** players may create private rooms only, with a required 4-digit
-  PIN and a chosen map/mode pool. No team-size, minimum, max-level or countdown
+- **Making one:** players may create private rooms only, with a 4-digit PIN (required
+  for a room of players alone, optional with bots: "With bots", below) and a chosen map/mode pool. No team-size, minimum, max-level or countdown
   controls. The server refuses a public CREATE request (code 16), including from
   older movies, without changing the player's current room or queue.
   - **One request** (the owner's of 2026-11-20: "a single very fast request"): Create sends
@@ -105,13 +105,13 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     parked).
   - **A PIN: the collision view** (the owner's of 2026-11-28: "collision fill only works in
     private lobbies", then the line view too): every match of a room with a PIN, with bots or
-    without, tells its games so (the static info's private room entry, `MatchKind::pin_room`), and
+    without (a room with bots and no PIN does not), tells its games so (the static info's private room entry, `MatchKind::pin_room`), and
     only there (and in replays) does the console's `collision` draw anything (`collision-view.md`).
 - **Play:** follows the bracket and scaling rules above, with no old search screen.
   A room's running match is joined through the existing late-join flow. A player
   with a seat in a match goes back to it.
 - **Members:** stay in their room from match to match until they press Leave, the owner
-  kicks them (only in a room with a PIN; they may not come back), the room is disbanded,
+  kicks them (only in a private room; they may not come back), the room is disbanded,
   or their game is gone for good.
 - **However they came in, members are alike** (the owner's of 2026-10-31: who came by Play
   stays in the room after the match, "like we did at the beginning", "then there is a single
@@ -253,7 +253,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     quest, wear); its players see the results screen's spinner until they close it.
 - **A private room is started by its owner** (the owner's of 2026-10-26: "in private lobbies
   it should be possible to start the game 1vs0"; then no "from N v N", no countdown, no team
-  size). Private is a room with a PIN.
+  size). Private is a room with a PIN, or one with bots (with a PIN or without, since
+  2026-12-07).
   - No team size and no players to start: it takes the most a match has, 20 (10 v 10, every
     map and mode). The create window hides Team size, Players to start, Max level and Time
     to start once a PIN is typed (their values kept for the next open room) and says
@@ -322,9 +323,20 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       match server refuses them, nor Blackout, which Play vs Bots never offered) on a map with a
       bots' map file in `SRP_MAPDATA_DIR`, and only with Player vs Bots on (`SRP_PVB`). The
       server keeps only those maps of the pool sent; none of them: refused (code 8).
+    - **A PIN or none** (the owner's of 2026-12-07: "allow with bots rooms without pins"): two
+      facts apart on the server (`rooms::Door::Private { pin, players }`) and on the wire
+      (`RoomKind { entry, players }`). Turned on, "With bots" leaves the PIN field optional, its
+      hint "4 digits or empty: open"; empty, Create makes a room anyone joins from the list with
+      no PIN, its Join as an open room's (a friend's menu, its queue too). Still a private room:
+      its owner starts it, arranges its teams and may kick; no max level.
     - The room shows no bots: its list, teams, moves and Start are a private room's. The list
-      and its info line say "BOT" where a PIN room's say "PIN" (the owner's of 2026-11-05:
-      "PIN * should be replaced with BOT *").
+      and its info line say "BOT" for one without a PIN, "BOT · PIN" for one with (the owner's
+      of 2026-12-07: "BOT * PIN or just BOT"), where a PIN room's say "PIN" (the owner's of
+      2026-11-05: "PIN * should be replaced with BOT *").
+    - **The list's order** (the owner's of 2026-12-06 and 2026-12-07: "properly sorted BOT comes
+      first, so others could join in when there is free space"): open level-15 rooms, open
+      level-10 rooms, FFA-only, other open rooms, BOT, BOT · PIN, PIN; within each, by key
+      (`ListGroup`).
     - Its team size is its maker's (the owner's of 2026-11-29: "they cannot choose to play
       10vs10"; 8 v 8 for all of them from 2026-11-05): turned on, "With bots" shows a box a
       size under it, the sizes Play vs Bots offers (`pvb/sizes`: 6 v 6, 8 v 8, 10 v 10), its
@@ -337,6 +349,10 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       late joiner: a newcomer waits in the room, told the match is full (`J;-1;4`), and takes a
       bot's place at the next Start. No bot leaves a match being played (a match's 20 places
       are never used twice).
+      - Not yet: a newcomer taking a bot's place in the match being played (a bot giving its
+        place up, the newcomer in a new one, built once and removed in c04baf3d0). It fits as
+        many as the 20 places leave: 8 in 6 v 6, 4 in 8 v 8, none in 10 v 10 (the exe's 20
+        profiles); the bot would vanish from the Tab list.
     - Its matches count towards `SRP_PVB_MAX_MATCHES` with Play vs Bots'; at that many (or the
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots (the owner's of 2026-11-05: "this should still give bot
@@ -489,7 +505,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     out. A switch shows the new room's chat.
   - A newcomer's tab gets the room's last 100 lines, said in the room and in its matches
     together, in order (the owner's of 2026-12-05: "100 msgs in room (room + matches)";
-    kept with the room; nothing outlives it).
+    kept with the room; nothing outlives it), each with the time it was said (`social.md`
+    §9.6).
   - Who joined or left is not said (the owner's of 2026-11-06).
   - In a match the tab is sent no line as it is said (the match chat is its own); after it,
     the tab is given the room's last lines again, what was said during the match among them.

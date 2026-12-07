@@ -25,17 +25,23 @@
 //!   "not found" as for a page that does not exist. It also resets a
 //!   forgotten password, on its Password tab or by a script's one POST
 //!   ([`password_reset`]).
+//! - `/admin` (no link to it anywhere) is the same forms for the accounts
+//!   whose role is admin ([`admin_auth`]: a sign-in with their game account,
+//!   then a session), with views of their own ([`admin_views`]: who is
+//!   online, srp's logs, one player's page).
 //!
 //! It listens on `SRP_WEB_BIND:SRP_WEB_PORT`, by default 127.0.0.1:8088: the
 //! page is plain HTTP, so a public host puts HTTPS in front of it (the
-//! compose file's Caddy) instead of opening the port. Every request carries
-//! its own credentials, so there are no cookies and nothing to forge across
-//! sites.
+//! compose file's Caddy) instead of opening the port. The server page's
+//! requests carry their own credentials (no cookie); `/admin`'s session
+//! cookie is `SameSite=Strict`, and its forms carry the session's token.
 //!
 //! It is the 0.26g game's page ([`run_026g`], [`v026g`]: the 0.26g
 //! accounts, the lobby told of every change), as `srp` starts it. The 0.21d
 //! page is in `srp-021d/servers/web-server`.
 
+mod admin_auth;
+mod admin_views;
 mod bots;
 mod artefacts;
 mod built;
@@ -43,6 +49,7 @@ mod cosmetics;
 mod damage;
 mod equipment;
 mod history;
+mod kits;
 mod icons;
 pub mod item_tables;
 mod launcher;
@@ -79,6 +86,7 @@ use std::time::{Duration, Instant};
 
 use session::utc::{clock as clock_utc, date as date_utc};
 use session::v026g::replays::{Refused, Replays};
+use ban_reason::BanReason;
 use session::{Ban, LockExt, Net, SessionStore};
 use survarium::v026g::localization::Language;
 
@@ -301,6 +309,10 @@ struct Stats {
 enum Form {
     Home(Stats),
     Admin(Box<AdminView>),
+    /// `/admin`'s sign-in.
+    AdminSignIn,
+    /// A view of `/admin` (`admin_views`), made.
+    AdminPage(String),
     /// "Not found".
     None26,
     /// `/exchange`: no gold, in the launcher's language
@@ -308,12 +320,26 @@ enum Form {
     InTheGame26(&'static str),
 }
 
+/// Whose the forms are.
+enum PageAuth {
+    /// The server page (`/<SRP_ADMIN_PATH>`): the token, once it was right
+    /// (the form keeps it, so each action needs it only once); empty before.
+    Token(String),
+    /// `/admin`: a signed-in admin's links (`admin_views::nav`) and the
+    /// session's form token, which every form sends back.
+    Session { nav: String, form_token: String },
+}
+
+impl Default for PageAuth {
+    fn default() -> Self {
+        Self::Token(String::new())
+    }
+}
+
 /// The admin page as shown: before the token (all empty), or after it.
 #[derive(Default)]
 struct AdminView {
-    /// The token, once it was right: the form keeps it, so each action
-    /// needs it only once.
-    token: String,
+    auth: PageAuth,
     /// The tab to show.
     tab: String,
     /// The bans, as tables (after the token only).
@@ -335,6 +361,126 @@ struct AdminView {
     /// The accounts the admin made that nobody signed in to yet (after the
     /// token only): id, user name, shown name, deadline.
     unclaimed: Vec<(u32, String, String, u64)>,
+    /// The admins: id, user name.
+    admins: Vec<(u32, String)>,
+}
+
+impl AdminView {
+    /// Whether the forms are an admin's: the right token, or a session.
+    fn signed(&self) -> bool {
+        match &self.auth {
+            PageAuth::Token(token) => !token.is_empty(),
+            PageAuth::Session { .. } => true,
+        }
+    }
+}
+
+/// `/admin`'s answer: the response, and the header lines it adds (a
+/// session's cookie and the way back to the page).
+struct AdminAnswer {
+    response: Response,
+    head: String,
+}
+
+impl AdminAnswer {
+    fn plain(response: Response) -> Self {
+        Self {
+            response,
+            head: String::new(),
+        }
+    }
+
+    /// Back to the page (`303`), the session cookie set or cleared.
+    fn back(cookie: &str) -> Self {
+        Self {
+            response: Response {
+                status: "303 See Other",
+                content_type: ContentType::Html,
+                body: String::new(),
+            },
+            head: format!("Location: {}\r\nSet-Cookie: {cookie}\r\n", admin_auth::PATH),
+        }
+    }
+}
+
+/// A tab of the forms: what a form asks to be done. `Kick` is `/admin`'s
+/// Online button, not a tab of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Money,
+    Ban,
+    Unban,
+    Bans,
+    Maint,
+    Signups,
+    Password,
+    Account,
+    Item,
+    Items,
+    Text,
+    Bots,
+    Mute,
+    Rename,
+    New,
+    Admins,
+    Kick,
+}
+
+impl Tab {
+    const ALL: [Self; 17] = [
+        Self::Money, Self::Ban, Self::Unban, Self::Bans, Self::Maint, Self::Signups,
+        Self::Password, Self::Account, Self::Item, Self::Items, Self::Text, Self::Bots,
+        Self::Mute, Self::Rename, Self::New, Self::Admins, Self::Kick,
+    ];
+
+    /// Its name in the form (`tab`).
+    fn name(self) -> &'static str {
+        match self {
+            Self::Money => "money",
+            Self::Ban => "ban",
+            Self::Unban => "unban",
+            Self::Bans => "bans",
+            Self::Maint => "maint",
+            Self::Signups => "signups",
+            Self::Password => "password",
+            Self::Account => "account",
+            Self::Item => "item",
+            Self::Items => "items",
+            Self::Text => "text",
+            Self::Bots => "bots",
+            Self::Mute => "mute",
+            Self::Rename => "rename",
+            Self::New => "new",
+            Self::Admins => "admins",
+            Self::Kick => "kick",
+        }
+    }
+}
+
+impl PageAuth {
+    /// Whether this page has the tab: `/admin` neither gives nor takes
+    /// money or items, nor plans a maintenance, nor makes or removes admins
+    /// (the owner, 2026-12-07): those are the server page's alone.
+    fn has(&self, tab: Tab) -> bool {
+        match self {
+            Self::Token(_) => true,
+            Self::Session { .. } => !matches!(tab, Tab::Money | Tab::Item | Tab::Items | Tab::Maint | Tab::Admins),
+        }
+    }
+
+    /// The tab a request names, of those this page has: its first one when
+    /// it names none, `None` for one the page does not have.
+    fn tab(&self, request: &Request) -> Option<Tab> {
+        let name = request.field("tab");
+        let tab = match Tab::ALL.into_iter().find(|tab| tab.name() == name) {
+            Some(tab) => tab,
+            None => match self {
+                Self::Token(_) => Tab::Money,
+                Self::Session { .. } => Tab::Bans,
+            },
+        };
+        self.has(tab).then_some(tab)
+    }
 }
 
 /// Why the admin token was not taken.
@@ -500,6 +646,8 @@ struct Web {
     /// the one a reverse proxy added), for a proxy in front.
     trust_proxy: bool,
     token_failures: Mutex<(u32, Option<Instant>)>,
+    /// `/admin`'s sessions and failed sign-ins.
+    admin: admin_auth::Gate,
     connections: AtomicU32,
     downloads: AtomicU32,
     /// Downloads of `/replays/` files now: slots of their own.
@@ -612,6 +760,7 @@ pub fn serve_on(
         admin_ips: admin.ips,
         trust_proxy: admin.trust_proxy,
         token_failures: Mutex::new((0, None)),
+        admin: admin_auth::Gate::default(),
         connections: AtomicU32::new(0),
         downloads: AtomicU32::new(0),
         replay_downloads: AtomicU32::new(0),
@@ -651,6 +800,8 @@ struct Request {
     forwarded: String,
     /// `Range`, as sent.
     range: String,
+    /// `Cookie`, as sent (`/admin`'s session).
+    cookie: String,
     /// Who is asking: the connection's address (see `Web::trust_proxy`).
     client: Option<IpAddr>,
     form: Vec<(String, String)>,
@@ -798,14 +949,20 @@ impl Web {
             let _ = stream.shutdown(Shutdown::Write);
             return;
         }
-        let response = self.route(&request, &peer);
+        // `/admin` adds its own header lines (its session's cookie).
+        let (response, admin_head) = if request.path == admin_auth::PATH {
+            let answer = self.admin_page(&request);
+            (answer.response, answer.head)
+        } else {
+            (self.route(&request, &peer), String::new())
+        };
         let policy = if launcher::serves(&request.path) {
             launcher::policy()
         } else if request.path == damage::PATH {
             damage::POLICY
         } else if request.path == maps::PATH {
             maps::POLICY
-        } else if request.path == history::PATH {
+        } else if request.path == history::PATH || request.path == history::SPEEDRUNS_PATH {
             history::POLICY
         } else if matches!(
             request.path.as_str(),
@@ -831,7 +988,7 @@ impl Web {
              Content-Length: {}\r\nCache-Control: no-store\r\n\
              X-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\n\
              Referrer-Policy: no-referrer\r\n\
-             Content-Security-Policy: {policy}\r\nConnection: close\r\n\r\n",
+             Content-Security-Policy: {policy}\r\n{admin_head}Connection: close\r\n\r\n",
             response.status,
             response.content_type.as_str(),
             response.body.len()
@@ -1083,6 +1240,7 @@ impl Web {
             match request.path.as_str() {
                 "/api/stats" => return stats::response(&self.store, game),
                 history::PATH => return stats_page(request.lang, &request.target),
+                history::SPEEDRUNS_PATH => return speedruns_page(request.lang),
                 history::REPLAY
                     if !self.replay_ask_allowed(request.client, Instant::now()) =>
                 {
@@ -1157,6 +1315,8 @@ impl Web {
                 .is_some_and(|ip| self.admin_ips.iter().any(|net| net.contains(ip)))
     }
 
+    /// The server page (`/<SRP_ADMIN_PATH>`): the token, then a form's
+    /// action. Its admin log lines say it was the server page.
     fn admin(&self, request: &Request, peer: &str) -> Response {
         // A script's reset (curl from the owner's server): a line of text
         // back, not the page.
@@ -1164,16 +1324,9 @@ impl Web {
             return self.admin_reset_direct(request, peer);
         }
         let lang = request.lang;
-        // The tab the form was on says what to do: Enter in any field
-        // submits the form, whichever button that presses.
-        let tab = match request.field("tab") {
-            tab @ ("money" | "ban" | "unban" | "bans" | "maint" | "signups" | "password"
-            | "account" | "item" | "items" | "text" | "bots" | "mute" | "rename" | "new") => tab,
-            _ => "money",
-        };
         let refused = |message: String| {
             let view = AdminView {
-                tab: tab.to_owned(),
+                tab: Tab::Money.name().to_owned(),
                 ..AdminView::default()
             };
             page(lang, Form::Admin(Box::new(view)), &message)
@@ -1187,58 +1340,163 @@ impl Web {
                 return refused(lang.t("Wrong token."));
             }
         }
-        let given = request.field("token");
+        let auth = PageAuth::Token(request.field("token").to_owned());
+        self.admin_act(request, &format!("on the server page from {peer}"), auth)
+    }
+
+    /// `/admin`: the sign-in and sign-out, then for a signed-in admin (a
+    /// session and, for a form, its token; or a script's name and password)
+    /// a view or a form's action. Nothing is looked up or changed for
+    /// anyone else. Its admin log lines name the admin's account.
+    fn admin_page(&self, request: &Request) -> AdminAnswer {
+        let gate = &self.admin;
+        let lang = request.lang;
+        let now = Instant::now();
+        let client = request
+            .client
+            .map_or_else(|| "?".to_owned(), |ip| ip.to_string());
+        let post = request.method == "POST";
+        let name = request.field("admin_name");
+        let password = request.field("admin_password");
+        let refused = |refused: admin_auth::Refused| {
+            let (status, text) = match refused {
+                admin_auth::Refused::NotSignedIn if !post => ("200 OK", ""),
+                admin_auth::Refused::NotSignedIn => ("403 Forbidden", "Sign in first."),
+                admin_auth::Refused::Wrong => ("403 Forbidden", "Wrong name or password."),
+                admin_auth::Refused::Locked => (
+                    "429 Too Many Requests",
+                    "Too many failed sign-ins; wait a quarter of an hour.",
+                ),
+            };
+            let mut response = page(lang, Form::AdminSignIn, text);
+            response.status = status;
+            AdminAnswer::plain(response)
+        };
+        if post && request.field("do") == "sign_in" {
+            return match gate.sign_in(&self.store, name, password, request.client, now) {
+                Ok((admin, cookie)) => {
+                    log::warn!(target: "admin", "Admin {} (#{}) signed in from {client}", admin.login, admin.account_id);
+                    AdminAnswer::back(&cookie)
+                }
+                Err(why) => {
+                    log::warn!("Admin sign-in from {client} refused");
+                    refused(why)
+                }
+            };
+        }
+        let admin = if post && !name.is_empty() {
+            gate.script(&self.store, name, password, request.client, now)
+        } else {
+            match gate.session(&self.store, &request.cookie, now) {
+                Some(admin)
+                    if !post || same(request.field("form_token").as_bytes(), admin.form_token.as_bytes()) =>
+                {
+                    Ok(admin)
+                }
+                _ => Err(admin_auth::Refused::NotSignedIn),
+            }
+        };
+        let admin = match admin {
+            Ok(admin) => admin,
+            Err(why) => return refused(why),
+        };
+        if post && request.field("do") == "sign_out" {
+            log::warn!(target: "admin", "Admin {} (#{}) signed out from {client}", admin.login, admin.account_id);
+            return AdminAnswer::back(&gate.sign_out(&request.cookie));
+        }
+        let auth = PageAuth::Session {
+            nav: admin_views::nav(&admin),
+            form_token: admin.form_token.clone(),
+        };
+        if !post {
+            if let Some(body) = self.admin_view_page(request, &admin) {
+                return AdminAnswer::plain(page(lang, Form::AdminPage(body), ""));
+            }
+            let view = self.admin_view(auth.tab(request).unwrap_or(Tab::Bans), lang, auth);
+            return AdminAnswer::plain(page(lang, Form::Admin(Box::new(view)), ""));
+        }
+        let who = format!("{} (#{}) from {client}", admin.login, admin.account_id);
+        AdminAnswer::plain(self.admin_act(request, &who, auth))
+    }
+
+    /// A form of either admin page, done: the page back on the form's tab
+    /// with what was done. `who` names the admin in the admin log.
+    fn admin_act(&self, request: &Request, who: &str, auth: PageAuth) -> Response {
+        // The tab the form was on says what to do: Enter in any field
+        // submits the form, whichever button that presses.
+        let Some(tab) = auth.tab(request) else {
+            let view = self.admin_view(Tab::Bans, request.lang, auth);
+            return page(request.lang, Form::Admin(Box::new(view)), "This page has no such form.");
+        };
         let mut reset = password_reset::ResetView::default();
         let mut money = moderation::MoneyView::default();
         let mut items = moderation::ItemsView::default();
         let mut bots = bots::BotsView::default();
-        let message = match tab {
-            "password" => {
-                let (message, view) = self.admin_reset_password(request, peer);
+        // Sign-ups open or close from the Bans tab too.
+        let mut message = self.admin_signups(request, who);
+        message += &match tab {
+            Tab::Password => {
+                let (message, view) = self.admin_reset_password(request, who);
                 reset = view;
                 message
             }
-            "items" => {
-                let (message, view) = self.admin_take_items(request, peer);
+            Tab::Items => {
+                let (message, view) = self.admin_take_items(request, who);
                 items = view;
                 message
             }
-            "ban" => self.admin_ban(request, peer),
-            "unban" => self.admin_unban(request, peer),
-            "bans" => String::new(),
-            "maint" => self.admin_maintenance(request, peer),
-            "signups" => self.admin_signups(request, peer),
-            "account" => self.admin_account_026g(request, peer),
-            "item" => self.admin_item_026g(request, peer),
-            "text" => self.admin_text_026g(request, peer),
-            "bots" => {
-                let (message, view) = self.admin_bots(request, peer);
+            Tab::Ban => self.admin_ban(request, who),
+            Tab::Unban => self.admin_unban(request, who),
+            Tab::Bans | Tab::Signups => String::new(),
+            Tab::Maint => self.admin_maintenance(request, who),
+            Tab::Account => self.admin_account_026g(request, who),
+            Tab::Item => self.admin_item_026g(request, who),
+            Tab::Text => self.admin_text_026g(request, who),
+            Tab::Bots => {
+                let (message, view) = self.admin_bots(request, who);
                 bots = view;
                 message
             }
-            "mute" => self.admin_chat_mute(request, peer),
-            "rename" => self.admin_rename(request, peer),
-            "new" => self.admin_new_account(request, peer),
-            _ => {
-                let (message, view) = self.admin_moderate_money(request, peer);
+            Tab::Mute => self.admin_chat_mute(request, who),
+            Tab::Rename => self.admin_rename(request, who),
+            Tab::New => self.admin_new_account(request, who),
+            Tab::Admins => self.admin_roles(request, who),
+            Tab::Kick => self.admin_kick(request, who),
+            Tab::Money => {
+                let (message, view) = self.admin_moderate_money(request, who);
                 money = view;
                 message
             }
         };
         let view = AdminView {
-            token: given.to_owned(),
-            tab: tab.to_owned(),
-            bans: bans_table(lang, &self.store),
-            maintenance: maintenance_line(lang, &self.store),
-            registrations_open: self.store.registrations_open(),
-            admin_text: self.game.lobby.admin_text(),
             reset,
             money,
             items,
             bots,
-            unclaimed: self.store.unclaimed_accounts(),
+            ..self.admin_view(tab, request.lang, auth)
         };
-        page(lang, Form::Admin(Box::new(view)), &message)
+        page(request.lang, Form::Admin(Box::new(view)), &message)
+    }
+
+    /// The forms as they stand, on `tab` (the Online button's on Bans).
+    fn admin_view(&self, tab: Tab, lang: Lang, auth: PageAuth) -> AdminView {
+        let links = matches!(auth, PageAuth::Session { .. });
+        AdminView {
+            auth,
+            tab: match tab {
+                Tab::Kick => Tab::Bans,
+                tab => tab,
+            }
+            .name()
+            .to_owned(),
+            bans: bans_table(lang, &self.store, links),
+            maintenance: maintenance_line(lang, &self.store),
+            registrations_open: self.store.registrations_open(),
+            admin_text: self.game.lobby.admin_text(),
+            unclaimed: self.store.unclaimed_accounts(),
+            admins: self.store.admins(),
+            ..AdminView::default()
+        }
     }
 
     /// The admin token of `request`, checked: a wrong one counts towards
@@ -1267,8 +1525,8 @@ impl Web {
             _ => return String::new(),
         };
         self.store.set_registrations_open(open);
-        log::warn!(
-            "Admin from {peer}: registration of new accounts {}",
+        log::warn!(target: "admin",
+            "Admin {peer}: registration of new accounts {}",
             if open { "opened" } else { "closed" }
         );
         if open {
@@ -1288,7 +1546,7 @@ impl Web {
             let was = self.store.maintenance_at().is_some();
             self.store.set_maintenance(None);
             if was {
-                log::warn!("Admin from {peer}: cancelled the maintenance");
+                log::warn!(target: "admin","Admin {peer}: cancelled the maintenance");
             }
             return if was {
                 lang.t("Maintenance cancelled.")
@@ -1306,7 +1564,7 @@ impl Web {
         };
         let at = unix_now() + minutes * 60;
         self.store.set_maintenance(Some(at));
-        log::warn!("Admin from {peer}: maintenance planned in {minutes} min");
+        log::warn!(target: "admin","Admin {peer}: maintenance planned in {minutes} min");
         lang.tf("Maintenance starts in {minutes} min, at {0} UTC.", &[("minutes", &minutes), ("0", &clock_utc(at))])
     }
 
@@ -1320,26 +1578,39 @@ impl Web {
             return BadHours::text(lang);
         };
         let reason: String = request.field("reason").trim().chars().take(200).collect();
-        let ban = Ban { until, reason };
+        // What the player's game shows: one of the reasons it has.
+        // By its id (the form's) or its key's name (`release/moderate`).
+        let chosen = match request.field("told") {
+            "" => Some(BanReason::Administration),
+            text => BanReason::ALL.into_iter().find(|reason| {
+                reason.id().to_string() == text
+                    || reason.key().to_str().ok().and_then(|key| key.strip_prefix("st_srp_ban_reason_")) == Some(text)
+            }),
+        };
+        let Some(chosen) = chosen else {
+            return "No such reason for the player.".to_owned();
+        };
+        let told = format!(" The player sees: \"You are banned. {}\"", ban_text(chosen));
+        let ban = Ban { until, reason, told: Some(chosen) };
         let how_long = match until {
             Some(_) => lang.tf("for {hours} h", &[("hours", &hours)]),
             None => lang.t("for good"),
         };
         if let Some(net) = Net::parse(target) {
             let kicked = self.store.ban_net(net, ban.clone());
-            log::warn!(
-                "Admin from {peer}: banned address {net} {how_long} ({:?}); \
+            log::warn!(target: "admin",
+                "Admin {peer}: banned address {net} {how_long} ({:?}); \
                  {kicked} session(s) ended",
                 ban.reason
             );
-            return lang.tf("Address {net} banned {how_long}; {kicked} session(s) ended.", &[("net", &net), ("how_long", &how_long), ("kicked", &kicked)]);
+            return lang.tf("Address {net} banned {how_long}; {kicked} session(s) ended.", &[("net", &net), ("how_long", &how_long), ("kicked", &kicked)]) + &told;
         }
         let Some(account_id) = self.store.find_account(target) else {
             return lang.t("No such user or address. A name several accounts share needs the user name they sign in with.");
         };
         let kicked = self.store.ban_account(account_id, ban.clone());
-        log::warn!(
-            "Admin from {peer}: banned account {target:?} ({account_id}) {how_long} ({:?}); \
+        log::warn!(target: "admin",
+            "Admin {peer}: banned account {target:?} ({account_id}) {how_long} ({:?}); \
              {kicked} session(s) ended",
             ban.reason
         );
@@ -1353,8 +1624,8 @@ impl Web {
                 Some(ip) => {
                     let net = Net::single(ip);
                     let more = self.store.ban_net(net, ban);
-                    log::warn!(
-                        "Admin from {peer}: banned address {net} too; {more} more session(s) ended"
+                    log::warn!(target: "admin",
+                        "Admin {peer}: banned address {net} too; {more} more session(s) ended"
                     );
                     message += &lang.tf(" Its address {net} too ({more} more session(s) ended).", &[("net", &net), ("more", &more)]);
                 }
@@ -1363,7 +1634,7 @@ impl Web {
                 }
             }
         }
-        message
+        message + &told
     }
 
     fn admin_unban(&self, request: &Request, peer: &str) -> String {
@@ -1371,7 +1642,7 @@ impl Web {
         let target = request.field("unban_user").trim();
         if let Some(net) = Net::parse(target) {
             return if self.store.unban_net(net) {
-                log::warn!("Admin from {peer}: lifted the ban of address {net}");
+                log::warn!(target: "admin","Admin {peer}: lifted the ban of address {net}");
                 lang.tf("Address {net} unbanned.", &[("net", &net)])
             } else {
                 lang.tf("{net} was not banned (a range is lifted as it was banned).", &[("net", &net)])
@@ -1381,7 +1652,7 @@ impl Web {
             return lang.t("No such user or address.");
         };
         let mut message = if self.store.unban_account(account_id) {
-            log::warn!("Admin from {peer}: lifted the ban of account {target:?} ({account_id})");
+            log::warn!(target: "admin","Admin {peer}: lifted the ban of account {target:?} ({account_id})");
             lang.tf("{target} unbanned.", &[("target", &target)])
         } else {
             lang.tf("{target} was not banned.", &[("target", &target)])
@@ -1393,7 +1664,7 @@ impl Web {
                 .and_then(|account| account.locked().last_ip)
             && self.store.unban_net(Net::single(ip))
         {
-            log::warn!("Admin from {peer}: lifted the ban of address {ip}");
+            log::warn!(target: "admin","Admin {peer}: lifted the ban of address {ip}");
             message += &lang.tf(" Its address {ip} too.", &[("ip", &ip)]);
         }
         message
@@ -1481,6 +1752,12 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
         .find(|(name, _)| name.eq_ignore_ascii_case("range"))
         .map_or("", |(_, value)| value.trim())
         .to_owned();
+    let cookie = head
+        .split("\r\n")
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.eq_ignore_ascii_case("cookie"))
+        .map_or("", |(_, value)| value.trim())
+        .to_owned();
     let length: usize = lines
         .filter_map(|line| line.split_once(':'))
         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
@@ -1516,6 +1793,7 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
         lang: Lang::pick(&chosen, &accept),
         forwarded,
         range,
+        cookie,
         client: None,
         form,
     })
@@ -1588,17 +1866,6 @@ fn page_title(lang: Lang, version: &str, test: bool) -> String {
     }
 }
 
-/// The line beside the name in the header: what the site is, no more (the
-/// owner, 2026-11-20: the name, the version and "unofficial" there are
-/// unnecessary; the footer says the last).
-fn page_tag(lang: Lang, test: bool) -> String {
-    if test {
-        lang.t("TEST SERVER FOR SURVARIUM")
-    } else {
-        lang.t("COMMUNITY SERVER FOR SURVARIUM")
-    }
-}
-
 /// What a test server puts at the top of every page: what it is, and where
 /// the players' server is (`SRP_OTHER_SERVER_URL`, when set).
 fn test_server_notice(lang: Lang, players_url: Option<&str>) -> String {
@@ -1646,6 +1913,15 @@ fn stats_page(lang: Lang, target: &str) -> Response {
     let (header, notice) = site_header(lang, test, other_url, history::PATH);
     let query = target.split_once('?').map_or("", |(_, query)| query);
     history::page(lang, &format!("{header}{notice}"), query)
+}
+
+/// The Speedruns page under the site's header, a tab of its own.
+fn speedruns_page(lang: Lang) -> Response {
+    let connect = CONNECT.get();
+    let test = connect.is_some_and(|connect| connect.test_server);
+    let other_url = connect.and_then(|connect| connect.other_url.as_deref());
+    let (header, notice) = site_header(lang, test, other_url, history::SPEEDRUNS_PATH);
+    history::speedruns_page(lang, &format!("{header}{notice}"))
 }
 
 fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game) -> Response {
@@ -1760,7 +2036,7 @@ fn site_header(
             String::new(),
         )
     };
-    // The wiki (the calculator and the maps are in it) and the stats.
+    // The wiki (the calculator and the maps are in it), the stats and the speedruns.
     let tab = |path: &str, name: &str| {
         format!(
             "<a href=\"{path}?lang={code}\"{}>{name}</a>",
@@ -1772,12 +2048,13 @@ fn site_header(
         )
     };
     let home_link = tab("/", &lang.t("Home"));
-    let wiki_link = tab(wiki::PATH, &lang.t("Wiki")) + &tab(history::PATH, &lang.t("Stats"));
+    let wiki_link = tab(wiki::PATH, &lang.t("Wiki"))
+        + &tab(history::PATH, &lang.t("Stats"))
+        + &tab(history::SPEEDRUNS_PATH, &lang.t("Speedruns"));
+    // The name and the tabs, no line about the site: the page and its footer say it.
     let header = format!(
         "<header><a class=brand href=\"/?lang={code}\">СХІД</a>{badge}\
-         <span class=tag>{}</span>\
-         <nav>{home_link}{wiki_link}{other_link}</nav> {languages}</header>",
-        page_tag(lang, test),
+         <nav>{home_link}{wiki_link}{other_link}</nav> {languages}</header>"
     );
     (header, test_notice)
 }
@@ -1799,6 +2076,8 @@ fn page_as(lang: Lang, form: Form, message: &str, test: bool, other_url: Option<
     let body = match form {
         Form::InTheGame26(code) => v026g::no_gold(code),
         Form::Admin(view) => admin_form(lang, &view),
+        Form::AdminSignIn => admin_views::sign_in(),
+        Form::AdminPage(body) => body,
         Form::Home(stats) => home(lang, stats),
         Form::None26 => String::new(),
     };
@@ -1829,8 +2108,8 @@ const STYLE: &str = ":root{--bg:#e9e6dc;--panel:#f5f3ec;--ink:#1f2420;--ink-2:#4
 @media (prefers-color-scheme:dark){:root{--bg:#171a17;--panel:#1f231f;--ink:#e6e4da;--ink-2:#b4b6a8;--ink-3:#868a7e;--rule:#353a33;--accent:#e07a43;--accent-ink:#1a0f08;--bad:#e0675c;--code:#151815;color-scheme:dark}}\
 *{box-sizing:border-box}body{font:15px/1.55 var(--body);background:var(--bg);color:var(--ink);margin:0;min-height:100vh}\
 header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.4rem;padding:.75rem 16px;background:var(--bg);border-bottom:2px solid var(--ink)}\
-.brand{font:700 1.5rem var(--display);letter-spacing:.24em;color:var(--accent);text-decoration:none}.tag{font:.72rem var(--data);color:var(--ink-3);flex:1;min-width:12rem}\
-nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}nav a{font:700 .85rem var(--display);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-2);text-decoration:none;padding:0 .8rem;line-height:1.1}\
+.brand{font:700 1.5rem var(--display);letter-spacing:.24em;color:var(--accent);text-decoration:none}\
+nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}@media(min-width:700px){nav{flex:1;justify-content:flex-end}}nav a{font:700 .85rem var(--display);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-2);text-decoration:none;padding:0 .8rem;line-height:1.1}\
 nav a+a{border-left:2px solid var(--ink-3)}nav a:first-child{padding-left:0}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--accent)}\
 .stats-opener{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline}.stats-opener:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.stats-opener[aria-expanded=true]::after,[open]>summary.stats-opener::after{content:' \\25B4'}.stats-opener[aria-expanded=false]::after,details:not([open])>summary.stats-opener::after{content:' \\25BE'}\
 .lang{position:relative;font:.8rem var(--body)}.lang summary{list-style:none;cursor:pointer;color:var(--ink-2);border:1px solid var(--rule);background:var(--bg);padding:.15rem .7rem;border-radius:999px}.lang summary::-webkit-details-marker{display:none}.lang summary::after{content:'';display:inline-block;width:.36em;height:.36em;margin:0 0 .2em .55em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.lang[open] summary::after{margin-bottom:0;transform:rotate(-135deg)}.lang summary:hover,.lang[open] summary{border-color:var(--ink-3);color:var(--ink)}.lang div{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:grid;min-width:9.5rem;background:var(--bg);border:1px solid var(--ink-3);padding:.25rem 0}.lang div a{color:var(--ink-2);text-decoration:none;padding:.3rem .8rem}.lang div a:hover{color:var(--ink);background:var(--rule)}\
@@ -1843,8 +2122,8 @@ ol{padding-left:1.3rem;margin:0}.rules{padding-left:1.1rem;margin:0}.opts{font-s
 pre,code{background:var(--code);border:1px solid var(--rule);border-radius:2px;color:var(--ink);font:.85rem var(--data)}pre{padding:.6rem .8rem;margin:.4rem 0;white-space:pre-wrap;word-break:break-all}code{padding:.05rem .3rem;word-break:break-all}\
 .dl{display:flex;flex-direction:column;align-items:flex-start;gap:.5rem;margin:.6rem 0}.dl .button{margin:0}.hash{display:block;max-width:100%;font-size:.78rem;padding:.35rem .5rem}\
 .card .note{margin:.2rem 0 0}.stats{display:flex;gap:2rem;padding-top:10px;border-top:1px solid var(--rule)}.stats div{display:flex;flex-direction:column}\
-.stats b{font:400 1.9rem/1.1 var(--data);color:var(--accent)}.stats span{font:700 .72rem var(--display);color:var(--ink-3);text-transform:uppercase;letter-spacing:.1em}\
-label{display:block;margin:.9rem 0 .25rem;font:700 .74rem var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}\
+.stats b{font:400 1.9rem/1.1 var(--data);color:var(--accent)}.stats span{font:700 .85rem var(--body);color:var(--ink-3)}\
+label{display:block;margin:.9rem 0 .25rem;font:700 .9rem var(--body);color:var(--ink-3)}\
 input{width:100%;padding:.5rem .6rem;background:var(--bg);color:inherit;border:1px solid var(--rule);border-radius:2px;font:inherit}\
 input:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 30%,transparent)}\
 button,.button{display:inline-block;margin-top:1rem;padding:.6rem 1.4rem;background:var(--accent);color:var(--accent-ink);border:0;border-radius:2px;font:700 .9rem var(--display);text-transform:uppercase;letter-spacing:.1em;text-decoration:none;cursor:pointer}\
@@ -1852,13 +2131,13 @@ button:hover,.button:hover{filter:brightness(1.08)}.note{background:var(--bg);bo
 .note.test{border-left-color:var(--bad)}.badge{background:#d64531;color:#fff;font:700 .75rem system-ui,sans-serif;letter-spacing:.14em;padding:.2rem .55rem;border-radius:2px}small{color:var(--ink-3)}\
 label.check{display:flex;gap:.5rem;align-items:center;font:inherit;font-size:.85rem;letter-spacing:0;text-transform:none;color:var(--ink-2)}label.check input{width:auto}\
 .tabs{margin-top:1.2rem}.tabs>input{position:absolute;opacity:0;pointer-events:none}\
-.tabs>label{display:inline-block;margin:0 .25rem 0 0;padding:.45rem .9rem;border:1px solid var(--rule);border-bottom:0;border-radius:2px 2px 0 0;cursor:pointer;color:var(--ink-2);background:var(--bg)}\
-.tabs>input:checked+label{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}\
-.panel{display:none;border:1px solid var(--rule);border-top:2px solid var(--accent);padding:.2rem 1rem 1rem;background:var(--panel)}\
-#tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-bots:checked~.p-bots,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename,#tab-new:checked~.p-new{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
+.tabs>label{display:inline-block;margin:0 .25rem .5rem 0;padding:6px 12px;border:1px solid var(--rule);border-radius:2px;cursor:pointer;color:var(--ink-2);background:var(--panel);font:700 .85rem var(--body)}\
+.tabs>input:checked+label{color:var(--accent);border-color:var(--accent)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}\
+.panel{display:none;border:1px solid var(--rule);padding:.2rem 1rem 1rem;background:var(--panel)}\
+#tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-bots:checked~.p-bots,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename,#tab-new:checked~.p-new,#tab-admins:checked~.p-admins{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
 button.quiet{background:0;color:var(--accent);border:1px solid var(--accent)}button.quiet:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}\
-table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\
-th{font:700 .72rem var(--display);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}\
+.admin-nav{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;padding-bottom:.8rem;border-bottom:1px solid var(--rule)}.admin-nav nav{flex:1}.admin-nav form,form.inline,form.find{display:inline-flex;gap:.4rem;align-items:center;margin:0}.admin-nav button,form.inline button,form.find button{margin:0;padding:.3rem .8rem}form.find input{width:auto;min-width:14rem}.log td{font:.78rem var(--data)}.log td.at{white-space:nowrap;color:var(--ink-3)}.pages a{margin-right:1rem}.empty{margin:.1rem 0 .6rem;color:var(--ink-3)}.panel h2{margin:1rem 0 .3rem;font-size:1rem}select{width:100%;padding:.5rem .6rem;background:var(--bg);color:inherit;border:1px solid var(--rule);border-radius:2px;font:inherit}table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\
+th{font:700 .85rem var(--body);color:var(--ink-3)}\
 footer{max-width:46rem;margin:2rem auto;padding:1rem 16px;border-top:1px solid var(--rule);font-size:.75rem;color:var(--ink-3)}";
 
 /// The home page's "if something goes wrong", after the steps, for a
@@ -2025,7 +2304,7 @@ fn home(lang: Lang, stats: Stats) -> String {
     format!(
         "<section class=card><h1>{}</h1><p>{}</p><p>{}</p><p class=note><b>{}</b> {}</p>{stats}</section> <section class=card><h2>{}</h2><ol> {original}<li>{}<div class=dl>{download}{hash}{bootstrap}</div></li> <li>{start}</li> <li>{}</li></ol></section>{faq}",
         lang.t("Skhid"),
-        lang.tf("Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.", &[("version", &"0.26g")]),
+        lang.tf("Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.", &[("version", &"0.26")]),
         lang.t("Project Discord: <a href=\"https://discord.gg/pxywZfaxRQ\">discord.gg/pxywZfaxRQ</a>"),
         lang.t("Early test server."),
         lang.t("It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this."),
@@ -2046,7 +2325,16 @@ fn home(lang: Lang, stats: Stats) -> String {
 /// tab is open, and the page comes back on that tab.
 fn admin_form(lang: Lang, view: &AdminView) -> String {
     let code = lang.code();
+    // The tabs the page has (`PageAuth::has`).
+    let has = |name: &str| {
+        Tab::ALL
+            .into_iter()
+            .any(|tab| tab.name() == name && view.auth.has(tab))
+    };
     let tab = |name: &str, title: String| {
+        if !has(name) {
+            return String::new();
+        }
         let open = view.tab == name || (view.tab.is_empty() && name == "money");
         format!(
             "<input type=radio name=tab value={name} id=tab-{name}{}><label for=tab-{name}>{title}</label>",
@@ -2066,12 +2354,12 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
             lang.t("Take new registrations"),
         )
     };
-    let maintenance = if view.token.is_empty() {
+    let maintenance = if !view.signed() {
         String::new()
     } else {
         view.maintenance.clone()
     };
-    let bans = if view.token.is_empty() {
+    let bans = if !view.signed() {
         format!(
             "<p><small>{}</small></p>",
             lang.t("Shown once the token is right.")
@@ -2083,34 +2371,79 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
     let password_tab = tab("password", lang.t("Password"));
     let password_panel = password_reset::panel(lang, view);
     // The money is moderation's: a reason, a preview, a confirm.
-    let money_panel = moderation::money_panel(lang, view);
+    let money_panel = if has("money") {
+        moderation::money_panel(lang, view)
+    } else {
+        String::new()
+    };
+    // The server page asks for its token; `/admin` has its links, and its
+    // forms carry the session's token.
+    let head = match &view.auth {
+        PageAuth::Token(token) => format!(
+            "<h1>{}</h1><form method=post action=\"\" autocomplete=off>\
+             <input type=hidden name=lang value={code}>\
+             <label for=t>{}</label><input id=t name=token type=password required value=\"{}\">",
+            lang.t("Admin"),
+            lang.t("Token"),
+            escape(token),
+        ),
+        PageAuth::Session { nav, form_token } => format!(
+            "{nav}<form method=post action=\"{}\" autocomplete=off>\
+             <input type=hidden name=lang value={code}>\
+             <input type=hidden name=form_token value=\"{}\">",
+            admin_auth::PATH,
+            escape(form_token),
+        ),
+    };
+    // Sign-ups open or close from the Bans tab too.
+    let signups = format!(
+        "<p class=note>{signups_state}</p><button name=signups value={signups_to} class=quiet>{signups_button}</button>"
+    );
+    // The reasons the game can show a banned player, its own texts.
+    let reasons: String = BanReason::ALL
+        .into_iter()
+        .map(|reason| {
+            format!(
+                "<option value={}{}>{}</option>",
+                reason.id(),
+                if reason == BanReason::Administration { " selected" } else { "" },
+                escape(ban_text(reason)),
+            )
+        })
+        .collect();
+    let maint_panel = if has("maint") {
+        format!(
+            "<div class=\"panel p-maint\">{maintenance}\
+             <label for=m>{}</label><input id=m name=minutes inputmode=numeric placeholder=30>\
+             <small>{}</small><br>\
+             <button>{}</button> <button name=cancel value=1 class=quiet>{}</button></div>",
+            lang.t("Starts in (minutes)"),
+            lang.t("Players see the minutes left from 60 on, cannot press Play from 30, and the game closes at 0. Restarting srp cancels it."),
+            lang.t("Plan"),
+            lang.t("Cancel"),
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "<h1>{}</h1><form method=post action=\"\" autocomplete=off>\
-         <input type=hidden name=lang value={code}>\
-         <label for=t>{}</label><input id=t name=token type=password required value=\"{}\">\
+        "{head}\
          <div class=tabs>{}{}{}{}{}{}{extra_tabs}{password_tab}{money_panel}\
          <div class=\"panel p-ban\">\
          <label for=b>{}</label><input id=b name=ban_user maxlength=99>\
          <label for=h>{}</label><input id=h name=hours inputmode=numeric placeholder=24>\
-         <label for=r>{}</label><input id=r name=reason maxlength=200>\
+         <label for=r>Note (only admins see it)</label><input id=r name=reason maxlength=200>\
+         <label for=bt>What the player sees in the game</label><select id=bt name=told>{reasons}</select>\
          <label class=check><input type=checkbox name=with_ip checked> {}</label>\
          <button>{}</button></div>\
          <div class=\"panel p-unban\">\
          <label for=n>{}</label><input id=n name=unban_user maxlength=99>\
          <label class=check><input type=checkbox name=unban_ip> {}</label>\
          <button>{}</button></div>\
-         <div class=\"panel p-bans\">{bans}<button>{}</button></div>\
+         <div class=\"panel p-bans\">{signups}{bans}<button>{}</button></div>\
          <div class=\"panel p-signups\"><p class=note>{signups_state}</p>\
          <small>{}</small><br>\
          <button name=signups value={signups_to}>{signups_button}</button></div>\
-         <div class=\"panel p-maint\">{maintenance}\
-         <label for=m>{}</label><input id=m name=minutes inputmode=numeric placeholder=30>\
-         <small>{}</small><br>\
-         <button>{}</button> <button name=cancel value=1 class=quiet>{}</button></div>\
-         {extra_panels}{password_panel}</div></form>",
-        lang.t("Admin"),
-        lang.t("Token"),
-        escape(&view.token),
+         {maint_panel}{extra_panels}{password_panel}</div></form>",
         tab("money", lang.t("Money")),
         tab("ban", lang.t("Ban")),
         tab("unban", lang.t("Unban")),
@@ -2119,7 +2452,6 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
         tab("signups", lang.t("Signups")),
         lang.t("User name, or an address or range (1.2.3.4, 1.2.3.0/24)"),
         lang.t("Hours (empty: for good)"),
-        lang.t("Reason (only admins see it)"),
         lang.t("Also ban the address it last signed in from"),
         lang.tc("button", "Ban"),
         lang.t("User name, or an address or range"),
@@ -2127,10 +2459,6 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
         lang.tc("button", "Unban"),
         lang.t("Refresh"),
         lang.t("Existing players keep signing in and playing either way. Registration is open by default; a restart goes back to that (or to SRP_REGISTRATION=closed)."),
-        lang.t("Starts in (minutes)"),
-        lang.t("Players see the minutes left from 60 on, cannot press Play from 30, and the game closes at 0. Restarting srp cancels it."),
-        lang.t("Plan"),
-        lang.t("Cancel"),
     )
 }
 
@@ -2142,7 +2470,7 @@ fn admin_extras_026g(
     tab: &dyn Fn(&str, String) -> String,
 ) -> (String, String) {
     let tabs = format!(
-        "{}{}{}{}{}{}{}{}",
+        "{}{}{}{}{}{}{}{}{}",
         tab("account", lang.t("Account")),
         tab("item", lang.t("Give item")),
         tab("items", lang.t("Take items")),
@@ -2151,6 +2479,7 @@ fn admin_extras_026g(
         tab("mute", lang.t("Mute chat")),
         tab("rename", lang.t("Rename")),
         tab("new", lang.t("New account")),
+        tab("admins", "Admins".to_owned()),
     );
     let standing = match &view.admin_text {
         Some((first, second)) => format!(
@@ -2159,13 +2488,34 @@ fn admin_extras_026g(
             escape(first),
             escape(second)
         ),
-        None if view.token.is_empty() => String::new(),
+        None if !view.signed() => String::new(),
         None => format!(
             "<p><small>{}</small></p>",
             lang.t("No text is shown.")
         ),
     };
     let max = v026g::MAX_TEXT_LEN;
+    // `/admin` neither gives nor takes items (`PageAuth::has`).
+    let item_panel = if view.auth.has(Tab::Item) {
+        format!(
+            "<div class=\"panel p-item\">\
+             <label for=iu>{}</label><input id=iu name=item_user maxlength=99>\
+             <label for=it>{}</label><input id=it name=item maxlength=99>\
+             <label for=ic>{}</label><input id=ic name=count inputmode=numeric placeholder=1>\
+             <button>{}</button></div>",
+            lang.t("User name"),
+            lang.t("Item: its id in the 0.26g dictionary, or its exact name"),
+            lang.t("Count (rounds for ammo; up to 8 of anything else)"),
+            lang.t("Give"),
+        )
+    } else {
+        String::new()
+    };
+    let items_panel = if view.auth.has(Tab::Items) {
+        moderation::items_panel(lang, view)
+    } else {
+        String::new()
+    };
     let panels = format!(
         "<div class=\"panel p-account\">\
          <label for=au>{}</label><input id=au name=acc_user maxlength=99>\
@@ -2174,11 +2524,7 @@ fn admin_extras_026g(
          <label for=fa>{}</label><input id=fa name=faction inputmode=numeric>\
          <label for=rp>{}</label><input id=rp name=reputation placeholder=+100>\
          <small>{}</small><br><button>{}</button></div>\
-         <div class=\"panel p-item\">\
-         <label for=iu>{}</label><input id=iu name=item_user maxlength=99>\
-         <label for=it>{}</label><input id=it name=item maxlength=99>\
-         <label for=ic>{}</label><input id=ic name=count inputmode=numeric placeholder=1>\
-         <button>{}</button></div>\
+         {item_panel}\
          <div class=\"panel p-text\">{standing}\
          <label for=l1>{}</label><input id=l1 name=line1 maxlength={max}>\
          <label for=l2>{}</label><input id=l2 name=line2 maxlength={max}>\
@@ -2191,19 +2537,21 @@ fn admin_extras_026g(
         lang.t("Reputation with it, + or -"),
         lang.t("Empty fields change nothing. An open game is sent the account again."),
         lang.t("Change"),
-        lang.t("User name"),
-        lang.t("Item: its id in the 0.26g dictionary, or its exact name"),
-        lang.t("Count (rounds for ammo; up to 8 of anything else)"),
-        lang.t("Give"),
         lang.t("First line"),
         lang.t("Second line"),
         lang.t("Everyone in the lobby sees it, and whoever signs in, until it is cleared or srp restarts."),
         lang.t("Show"),
         lang.t("Clear"),
-        moderation::items_panel(lang, view),
+        items_panel,
         moderation::mute_panel(lang),
     ) + &bots::bots_panel(lang, view);
-    (tabs, panels + &rename::panel(lang) + &new_account::panel(lang, view))
+    let panels = panels + &rename::panel(lang) + &new_account::panel(lang, view);
+    let admins = if view.auth.has(Tab::Admins) {
+        admin_views::admins_panel(&view.admins)
+    } else {
+        String::new()
+    };
+    (tabs, panels + &admins)
 }
 
 /// What is planned, as a line for the admin and the home page.
@@ -2245,6 +2593,16 @@ fn ban_until(hours: &str, now: u64) -> Result<Option<u64>, BadHours> {
     }
 }
 
+/// The game's English text of a ban's reason (`st_srp_ban_reason_*`).
+fn ban_text(reason: BanReason) -> &'static str {
+    const ENGLISH: &str = include_str!("../../../client-patches/localization/english.tsv");
+    let key = reason.key().to_str().unwrap_or_default();
+    ENGLISH
+        .lines()
+        .find_map(|line| line.strip_prefix(key)?.strip_prefix('\t'))
+        .unwrap_or(key)
+}
+
 /// When a ban or a chat mute ends: `until <date> <time> UTC`, or `for good`.
 fn ban_end(lang: Lang, ban: &Ban) -> String {
     match ban.until {
@@ -2256,29 +2614,45 @@ fn ban_end(lang: Lang, ban: &Ban) -> String {
     }
 }
 
-/// The bans in force, as tables: accounts, addresses, chat mutes.
-fn bans_table(lang: Lang, store: &SessionStore) -> String {
+/// The bans in force, as tables: accounts, addresses, chat mutes. `links`:
+/// each account a link to its page (`/admin`'s).
+fn bans_table(lang: Lang, store: &SessionStore, links: bool) -> String {
     let (accounts, nets) = store.bans();
-    let none = format!("<p><small>{}</small></p>", lang.t("None."));
+    let none = format!("<p class=empty>{}</p>", lang.t("None."));
+    // The user name once, and the shown name only when it differs.
+    let account = |id: u32, login: &str, name: &str| {
+        let shown = if links {
+            format!("<a href=\"{}?view=player&amp;who={id}\">{}</a>", admin_auth::PATH, escape(login))
+        } else {
+            escape(login)
+        };
+        if name.is_empty() || name.eq_ignore_ascii_case(login) {
+            shown
+        } else {
+            format!("{shown} <small>{}</small>", escape(name))
+        }
+    };
+    // What the player's game shows: the chosen reason, or for a ban from
+    // before the choice, what its note's words name.
+    let told = |ban: &Ban| ban.told.map_or("from the note", ban_text);
     let mut html = format!("<h2>{}</h2>", lang.t("Accounts"));
     if accounts.is_empty() {
         html += &none;
     } else {
         html += &format!(
-            "<table><tr><th>{}</th><th>{}</th><th>{}</th><th>{}</th></tr>",
+            "<table><tr><th>{}</th><th>{}</th><th>Note</th><th>Player sees</th><th>{}</th></tr>",
             lang.t("Account"),
             lang.t("Until"),
-            lang.t("Reason"),
             lang.t("Last address"),
         );
-        for (_, login, name, ban, ip) in &accounts {
+        for (id, login, name, ban, ip) in &accounts {
             html += &format!(
-                "<tr><td>{}<br><small>{}</small></td><td>{}</td><td>{}</td><td>{}</td></tr>",
-                escape(name),
-                escape(login),
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                account(*id, login, name),
                 ban_end(lang, ban),
                 escape(&ban.reason),
-                ip.map(|ip| ip.to_string()).unwrap_or_default(),
+                escape(told(ban)),
+                ip.map_or_else(|| "never seen".to_owned(), |ip| ip.to_string()),
             );
         }
         html += "</table>";
@@ -2288,17 +2662,17 @@ fn bans_table(lang: Lang, store: &SessionStore) -> String {
         html += &none;
     } else {
         html += &format!(
-            "<table><tr><th>{}</th><th>{}</th><th>{}</th></tr>",
+            "<table><tr><th>{}</th><th>{}</th><th>Note</th><th>Player sees</th></tr>",
             lang.t("Address"),
             lang.t("Until"),
-            lang.t("Reason"),
         );
         for ban in &nets {
             html += &format!(
-                "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+                "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
                 ban.net,
                 ban_end(lang, &ban.ban),
                 escape(&ban.ban.reason),
+                escape(told(&ban.ban)),
             );
         }
         html += "</table>";
@@ -2314,11 +2688,10 @@ fn bans_table(lang: Lang, store: &SessionStore) -> String {
             lang.t("Until"),
             lang.t("Reason"),
         );
-        for (_, login, name, ban) in &muted {
+        for (id, login, name, ban) in &muted {
             html += &format!(
-                "<tr><td>{}<br><small>{}</small></td><td>{}</td><td>{}</td></tr>",
-                escape(name),
-                escape(login),
+                "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+                account(*id, login, name),
                 ban_end(lang, ban),
                 escape(&ban.reason),
             );
@@ -2356,6 +2729,7 @@ mod tests {
             ],
             trust_proxy: false,
             token_failures: Mutex::new((0, None)),
+            admin: crate::admin_auth::Gate::default(),
             connections: AtomicU32::new(0),
             downloads: AtomicU32::new(0),
                 replay_downloads: AtomicU32::new(0),
@@ -2374,6 +2748,7 @@ mod tests {
             lang: Lang::En,
             forwarded: String::new(),
             range: String::new(),
+            cookie: String::new(),
             client: Some("127.0.0.1".parse().unwrap()),
             form: form
                 .iter()
@@ -2467,11 +2842,13 @@ mod tests {
         let timed = Ban {
             until: Some(1_792_326_840),
             reason: String::new(),
+            told: None,
         };
         assert_eq!(ban_end(Lang::En, &timed), "until 2026-10-18 12:34 UTC");
         let for_good = Ban {
             until: None,
             reason: String::new(),
+            told: None,
         };
         assert_eq!(ban_end(Lang::En, &for_good), "for good");
     }
@@ -2785,6 +3162,7 @@ mod tests {
                     lang: Lang::En,
                     forwarded: String::new(),
                     range: String::new(),
+                    cookie: String::new(),
                     client: client.parse().ok(),
                     form: Vec::new(),
                 },
@@ -2814,6 +3192,98 @@ mod tests {
     }
 
     #[test]
+    fn admin_signs_in_with_its_game_account_and_its_forms_carry_the_session_token() {
+        let web = web(Some("tok"));
+        let id = admin_auth::make_admin(&web.store, "boss", "pw");
+        // Signed out: the sign-in, and a form changes nothing.
+        let page = web.route(&get("/admin"), "t").body;
+        assert!(page.contains("name=admin_password") && !page.contains("id=tab-ban"));
+        let refused = web.route(&post("/admin", &[("tab", "signups"), ("signups", "closed")]), "t");
+        assert_eq!(refused.status, "403 Forbidden");
+        assert!(web.store.registrations_open());
+        // The sign-in: back to the page with the cookie.
+        let wrong = web.admin_page(&post("/admin", &[("do", "sign_in"), ("admin_name", "boss"), ("admin_password", "bad")]));
+        assert!(wrong.head.is_empty() && wrong.response.body.contains("Wrong name or password"));
+        let signed = web.admin_page(&post("/admin", &[("do", "sign_in"), ("admin_name", "boss"), ("admin_password", "pw")]));
+        assert_eq!(signed.response.status, "303 See Other");
+        assert!(signed.head.contains("HttpOnly; Secure; SameSite=Strict"), "{}", signed.head);
+        let cookie = signed
+            .head
+            .split("Set-Cookie: ")
+            .nth(1)
+            .and_then(|rest| rest.split(';').next())
+            .unwrap()
+            .to_owned();
+        let with = |request: Request| Request {
+            cookie: cookie.clone(),
+            ..request
+        };
+        let page = web.route(&with(get("/admin")), "t").body;
+        let token = page
+            .split("name=form_token value=\"")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .unwrap()
+            .to_owned();
+        assert_eq!(token.len(), 64);
+        // A form without the session's token (another site's) does nothing.
+        let forged = web.route(&with(post("/admin", &[("tab", "signups"), ("signups", "closed")])), "t");
+        assert_eq!(forged.status, "403 Forbidden");
+        assert!(web.store.registrations_open());
+        let done = web.route(
+            &with(post("/admin", &[("form_token", &token), ("tab", "signups"), ("signups", "closed")])),
+            "t",
+        );
+        assert!(done.body.contains("refused"), "{}", done.body);
+        assert!(!web.store.registrations_open());
+        let online = web.route(
+            &with(Request {
+                target: "/admin?view=online".into(),
+                ..get("/admin")
+            }),
+            "t",
+        );
+        assert!(online.body.contains("<h1>Online</h1>"), "{}", online.body);
+        // Banned: its session is over.
+        web.store.ban_account(id, Ban { until: None, reason: String::new(), told: None });
+        assert!(web.route(&with(get("/admin")), "t").body.contains("name=admin_password"));
+        web.store.unban_account(id);
+        // Signed out: the cookie is no longer a session.
+        let signed = web.admin_page(&post("/admin", &[("do", "sign_in"), ("admin_name", "boss"), ("admin_password", "pw")]));
+        let cookie = signed.head.split("Set-Cookie: ").nth(1).and_then(|rest| rest.split(';').next()).unwrap().to_owned();
+        let out = web.admin_page(&Request {
+            cookie: cookie.clone(),
+            ..post("/admin", &[("do", "sign_out"), ("admin_name", "boss"), ("admin_password", "pw")])
+        });
+        assert!(out.head.contains("Max-Age=0"));
+        let after = Request {
+            cookie,
+            ..get("/admin")
+        };
+        assert!(web.route(&after, "t").body.contains("name=admin_password"));
+    }
+
+    #[test]
+    fn the_server_page_makes_admins_and_keeps_the_last_one() {
+        let web = web(Some("tok"));
+        let id = web.store.sign_in("player", admin_auth::client_digest("pw").as_bytes()).unwrap();
+        let script = [("admin_name", "player"), ("admin_password", "pw"), ("tab", "bans")];
+        // Not an admin yet: refused on `/admin`.
+        assert_eq!(web.route(&post("/admin", &script), "t").status, "403 Forbidden");
+        let made = web.route(&post("/hidden", &[("token", "tok"), ("tab", "admins"), ("admin_user", "player")]), "t");
+        assert!(made.body.contains("player is an admin now"), "{}", made.body);
+        assert!(web.store.is_admin(id));
+        assert_eq!(web.route(&post("/admin", &script), "t").status, "200 OK");
+        // The last admin stays one.
+        let last = web.route(&post("/hidden", &[("token", "tok"), ("tab", "admins"), ("admin_off", "player")]), "t");
+        assert!(last.body.contains("is the last admin"), "{}", last.body);
+        assert!(web.store.is_admin(id));
+        // Banned: not let in.
+        web.store.ban_account(id, Ban { until: None, reason: String::new(), told: None });
+        assert_eq!(web.route(&post("/admin", &script), "t").status, "403 Forbidden");
+    }
+
+    #[test]
     fn the_admin_page_does_not_exist_without_a_token() {
         let web = web(None);
         let request = Request {
@@ -2823,6 +3293,7 @@ mod tests {
             lang: Lang::En,
             forwarded: String::new(),
             range: String::new(),
+            cookie: String::new(),
             client: Some("127.0.0.1".parse().unwrap()),
             form: Vec::new(),
         };
@@ -2864,7 +3335,6 @@ mod tests {
             let test = page_as(Lang::En, form, "", true, url).body;
             assert!(test.contains(" TEST server</title>"), "{test}");
             assert!(test.contains("<span class=badge>TEST</span>"));
-            assert!(test.contains("TEST SERVER FOR SURVARIUM<"));
             assert!(test.contains("<b>Test server.</b>"));
             assert!(test.contains("accounts and progress here can be reset"));
             // The other server is the players', named in the notice and
@@ -3030,6 +3500,7 @@ mod tests {
                         lang: Lang::En,
                         forwarded: String::new(),
                         range: String::new(),
+                        cookie: String::new(),
                         client: None,
                         form: Vec::new(),
                     },

@@ -15,6 +15,13 @@
 //!   [`MATCH_KEPT`] (gone with the match). So a match's chat never shows a
 //!   line of the room's own talk, of an earlier match or of the general
 //!   channel: they are not that match's.
+//! - **When a line was said** is kept with it ([`Line::at`]). A view given
+//!   later than its lines were said (the general channel's to a game that
+//!   signs in, a room's to a tab that comes up) is given as kept lines
+//!   ([`lobby::kept_chat_text`]): each shows the time it was said, not the
+//!   time the view came (the owner's of 2026-12-07: "general chat timings
+//!   are wrong"). A match's view for its hud is plain lines: a match's chat
+//!   shows no times.
 //! - **The channel** is srp's own, [`channel::ROOM`] (10): the game's
 //!   client sends a line typed in a tab that sends on 10 with channel id 0
 //!   and shows a received one in the tabs that list 10. The tab is srp's
@@ -49,10 +56,12 @@
 //!   view), the game's own length limit and its client's censor.
 //! - **Who came and went** is not said (the owner's of 2026-11-06).
 
+use std::time::Instant;
+
 use udp_transport::relay::Peer;
 
 use session::v026g::rooms::{ChatLine, Said, Stage};
-use survarium::v026g::lobby::{self, ServerMessage, channel, sender};
+use survarium::v026g::lobby::{self, KeptView, ServerMessage, channel, sender};
 
 use super::core::{Core, Who};
 
@@ -84,17 +93,34 @@ pub(super) struct Line {
     pub name: String,
     pub tag: String,
     pub body: String,
+    /// When it was said.
+    pub at: Instant,
 }
 
 impl Line {
-    /// The line on `channel`, with `body` (the recipient's: muted or not).
+    /// The line on `channel`, with `body` (the recipient's: muted or not),
+    /// as one said now: the game shows it with the time it comes.
     pub(super) fn message(&self, channel: u8, body: &str) -> ServerMessage {
         lobby::chat_text(sender::ACCOUNT, self.from, &self.name, &self.tag, channel, body)
+    }
+
+    /// The line in the general channel's view given at `now`, with `body`:
+    /// shown with the time it was said.
+    pub(super) fn general_kept(&self, body: &str, now: Instant) -> ServerMessage {
+        lobby::kept_chat_text(
+            KeptView::General,
+            now.saturating_duration_since(self.at),
+            self.from,
+            &self.name,
+            &self.tag,
+            body,
+        )
     }
 
     fn in_room(self, said: Said) -> ChatLine {
         ChatLine {
             said,
+            at: self.at,
             from: self.from,
             name: self.name,
             tag: self.tag,
@@ -121,13 +147,15 @@ impl<'a> HistoryAsk<'a> {
     }
 }
 
-fn room_message(line: &ChatLine, body: &str) -> ServerMessage {
-    lobby::chat_text(
-        sender::ACCOUNT,
+/// `line` in its room's view given at `now`, with `body`: shown with the
+/// time it was said.
+fn room_kept(line: &ChatLine, body: &str, now: Instant) -> ServerMessage {
+    lobby::kept_chat_text(
+        KeptView::Room,
+        now.saturating_duration_since(line.at),
         line.from,
         &line.name,
         &line.tag,
-        channel::ROOM,
         body,
     )
 }
@@ -161,13 +189,14 @@ impl Core<'_> {
             .map(|room| room.key)
     }
 
-    /// `who`'s line with `body`, as kept.
-    pub(super) fn line_of(&self, who: &Who, body: &str) -> Line {
+    /// `who`'s line with `body`, said at `now`, as kept.
+    pub(super) fn line_of(&self, who: &Who, body: &str, now: Instant) -> Line {
         Line {
             from: who.account_id,
             name: who.name.clone(),
             tag: self.clan_tag_of(who.account_id),
             body: body.to_owned(),
+            at: now,
         }
     }
 
@@ -215,12 +244,12 @@ impl Core<'_> {
 
     /// `4C` on [`channel::ROOM`]: a member's line, to its room. One in no
     /// room reaches nobody.
-    pub(super) fn room_say(&mut self, who: &Who, body: &str) {
+    pub(super) fn room_say(&mut self, who: &Who, body: &str, now: Instant) {
         let Some(key) = self.rooms.key_of(who.account_id) else {
             log::info!("{}: a room chat line, but in no room", who.name);
             return;
         };
-        let line = self.line_of(who, body);
+        let line = self.line_of(who, body, now);
         self.keep_line(Place::Room(key), who, line);
     }
 
@@ -235,11 +264,11 @@ impl Core<'_> {
 
     /// The movie's tab is up ([`RoomRequest::Chat`]): the member hears its
     /// room from now on, and is given its view (but an ignored sender's
-    /// lines). Out of a room it hears none; in a match it is given no line
-    /// (its movie asks again after it).
+    /// lines), each line with the time it was said. Out of a room it hears
+    /// none; in a match it is given no line (its movie asks again after it).
     ///
     /// [`RoomRequest::Chat`]: survarium::v026g::lobby::rooms::RoomRequest
-    pub(super) fn room_chat_listen(&mut self, who: &Who) {
+    pub(super) fn room_chat_listen(&mut self, who: &Who, now: Instant) {
         let key = self.rooms.key_of(who.account_id);
         let Some(player) = self.player_mut(who.addr) else {
             return;
@@ -255,7 +284,7 @@ impl Core<'_> {
                     .iter()
                     .filter_map(|line| {
                         self.chat_body(who.account_id, line.from, &line.body)
-                            .map(|body| room_message(line, body))
+                            .map(|body| room_kept(line, body, now))
                     })
                     .collect()
             })

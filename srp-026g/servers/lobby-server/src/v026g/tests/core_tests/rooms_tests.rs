@@ -9,7 +9,7 @@ use session::v026g::{matchmaking, quests};
 use survarium::v026g::lobby::rooms::{
     CARDS, ROOM_FORM, ROOM_FRIENDS, ROOM_JOIN_BASE, ROOM_JOIN_MATCH, ROOM_LEAVE, ROOM_MEMBERS_BASE,
     ROOM_PIN_BASE, ROOM_PLAY, ROOM_POOL_BASE, ROOM_QUEUE_BASE, ROOM_START, ROOM_STATE,
-    ROOM_UNQUEUE, ROOM_VOTE_BASE, ROOMS_LIST, RoomKind, RoomSpec, bits_start, create_start,
+    ROOM_UNQUEUE, ROOM_VOTE_BASE, ROOMS_LIST, Entry, RoomSpec, bits_start, create_start,
     kick_start, move_start,
 };
 
@@ -121,7 +121,7 @@ pub(super) fn create(world: &mut World, index: usize, spec: RoomSpec, pin: Optio
             ["S1;K;1"]
         );
     }
-    let kind = if pin.is_some() { RoomKind::Private } else { RoomKind::Open };
+    let kind = if pin.is_some() { Entry::Pin } else { Entry::Open };
     let state = rows(world, index, create_start(spec, kind), 1);
     let header = header(&state);
     assert_eq!(header[1], "R", "{state:?}");
@@ -623,7 +623,7 @@ fn a_pin_closes_a_room_and_a_kick_keeps_its_member_out() {
         rows(
             &mut world,
             alice,
-            create_start(spec(8), RoomKind::Private),
+            create_start(spec(8), Entry::Pin),
             1
         ),
         ["S1;N;8;0;0"]
@@ -706,7 +706,7 @@ fn a_max_level_keeps_higher_equipment_out() {
                     max_level: 4,
                     ..spec(8)
                 },
-                RoomKind::Open,
+                Entry::Open,
             ),
             1
         ),
@@ -2461,12 +2461,12 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
     }
     // Paid as against bots (the owner's of 2026-11-05), not as a PIN room
     // without bots; still a PIN room's (the collision view).
-    use session::v026g::match_kind::{BotsFrom, MatchKind};
-    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Room));
+    use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
+    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Room(Entry::Pin)));
     assert!(setup.kind.vs_bots() && setup.kind.pin_room());
     let list = rows(&mut world, alice, ROOMS_LIST, 10);
     let row = list.iter().find(|row| row.starts_with(&format!("{key};"))).unwrap();
-    assert_eq!(row.split(';').nth(8), Some("2"), "BOT in the list: {row}");
+    assert_eq!(row.split(';').nth(8), Some("3"), "BOT · PIN in the list: {row}");
     // Its result pays as a match against bots: experience and silver, no rating.
     world.end_match(ticket, 0);
     world.advance(Duration::from_secs(2));
@@ -3020,7 +3020,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     rows(&mut world, alice, bits_start(0, 0b1), 1);
     let picked = [1, 2, entries.len() - 1];
     let create = RoomCreate {
-        pin: 42,
+        pin: Some(42),
         kind: PrivateKind::Players,
         pool: picked.iter().fold(PoolPick::default(), |pool, &index| pool.with(index)),
     };
@@ -3034,7 +3034,10 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     assert_eq!(room.pool, picked.map(|index| entries[index].map_id));
     assert_eq!(
         room.spec.door,
-        session::v026g::rooms::Door::Private { pin: 42 }
+        session::v026g::rooms::Door::Private {
+            pin: Some(42),
+            players: survarium::v026g::lobby::rooms::Players::Humans,
+        }
     );
     assert_eq!(form(&mut world, alice).0[5], "0042");
     // Its PIN opens it, another does not.
@@ -3058,7 +3061,7 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
     let carol = world.connect("Carol");
     let pool = (0..entries.len()).fold(PoolPick::default(), PoolPick::with);
     let with_bots = RoomCreate {
-        pin: 7,
+        pin: Some(7),
         kind: PrivateKind::WithBots { size: 10 },
         pool,
     };
@@ -3088,6 +3091,85 @@ fn a_private_room_is_made_by_one_request_with_its_pin_and_pool() {
         ..with_bots
     };
     assert_eq!(create_in_one(&mut world, dave, &seven.text()), [["S1;N;8;0;0"]]);
+}
+
+/// The owner's of 2026-12-07 ("allow with bots rooms without pins", "BOT * PIN or just BOT
+/// (properly sorted BOT comes first) so others could join in when there is free space"): a room
+/// with bots made without a PIN is joined from the list with none, is still its owner's to start,
+/// and lists as `pin` 2 before the rooms with bots and a PIN (3) and the PIN rooms (1); a room
+/// of players alone without a PIN is refused as a public create (code 16).
+#[test]
+fn a_room_with_bots_without_a_pin_is_joined_from_the_list() {
+    use survarium::v026g::lobby::rooms::{PoolPick, PrivateKind, RoomCreate};
+
+    let mut world = World::new();
+    let entries = world.core.room_entries();
+    let bot_maps: Vec<MapId> = entries
+        .iter()
+        .filter(|entry| crate::v026g::pvb::MAPS.contains(&entry.map_id))
+        .map(|entry| entry.map_id)
+        .collect();
+    world.core.settings.pvb.enabled = true;
+    world.core.settings.pvb.bot_maps = bot_maps;
+    let pool = (0..entries.len()).fold(PoolPick::default(), PoolPick::with);
+    let make = |world: &mut World, index: usize, pin: Option<u16>, kind: PrivateKind| {
+        let create = RoomCreate { pin, kind, pool };
+        let answers = create_in_one(world, index, &create.text());
+        header(&answers[0])
+    };
+    let alice = world.connect("Alice");
+    assert_eq!(
+        make(&mut world, alice, None, PrivateKind::Players),
+        ["S1", "N", "16", "0", "0"]
+    );
+    let pin_room: u32 = make(&mut world, alice, Some(1), PrivateKind::Players)[KEY]
+        .parse()
+        .unwrap();
+    let bob = world.connect("Bob");
+    let bots_pin = make(&mut world, bob, Some(2), PrivateKind::WithBots { size: 8 });
+    let bots_pin: u32 = bots_pin[KEY].parse().unwrap();
+    let carol = world.connect("Carol");
+    let open = make(&mut world, carol, None, PrivateKind::WithBots { size: 8 });
+    // Its state: no PIN in its head, its `B` row, its owner's teams (`A`).
+    assert_eq!(open[13], "0", "{open:?}");
+    let open: u32 = open[KEY].parse().unwrap();
+    let state = rows(&mut world, carol, ROOM_STATE, 32);
+    assert!(state.iter().any(|row| row == "B"), "{state:?}");
+    assert!(state.iter().any(|row| row.starts_with("A;")), "{state:?}");
+    assert!(world.core.rooms.get(open).unwrap().with_bots());
+
+    // The list: BOT, then BOT · PIN, then PIN.
+    let dave = world.connect("Dave");
+    let list = rows(&mut world, dave, ROOMS_LIST, 32);
+    let kinds: Vec<(u32, String)> = list[1..]
+        .iter()
+        .map(|row| {
+            let fields: Vec<&str> = row.split(';').collect();
+            (fields[0].parse().unwrap(), fields[8].to_owned())
+        })
+        .filter(|(key, _)| [pin_room, bots_pin, open].contains(key))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            (open, "2".to_owned()),
+            (bots_pin, "3".to_owned()),
+            (pin_room, "1".to_owned())
+        ]
+    );
+
+    // Dave joins the open one with no PIN; the one with a PIN still asks for it.
+    assert_eq!(
+        rows(&mut world, dave, ROOM_JOIN_BASE + bots_pin, 1),
+        ["S1;N;3;0;0"]
+    );
+    assert_eq!(header(&rows(&mut world, dave, ROOM_JOIN_BASE + open, 1))[1], "R");
+    assert_eq!(world.core.rooms.key_of(world.ids[dave].0), Some(open));
+    // Only its owner starts it; its match is paid as against bots and is no PIN room's.
+    assert!(sent_to_match(&press_start(&mut world, dave)).is_none());
+    sent_to_match(&press_start(&mut world, carol)).expect("a match");
+    let setup = world.host.made.locked().last().unwrap().1.clone();
+    assert!(setup.kind.vs_bots() && !setup.kind.pin_room(), "{:?}", setup.kind);
 }
 
 /// Private rooms with bots are strictly restricted to the 16 supported PvB maps
@@ -3157,7 +3239,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     // Only unsupported maps/modes: refused with code 8 (Bad), no room created.
     for bad_id in [unoffered_bat_or_tdm, blackout, ffa, timed] {
         let create = RoomCreate {
-            pin: 1111,
+            pin: Some(1111),
             kind: PrivateKind::WithBots { size: 8 },
             pool: PoolPick::default().with(index_of(bad_id)),
         };
@@ -3176,7 +3258,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     // Mixed pool (supported Batteries + TDM + unsupported maps): only the
     // supported Batteries and TDM maps survive into the room's pool.
     let mixed = RoomCreate {
-        pin: 2222,
+        pin: Some(2222),
         kind: PrivateKind::WithBots { size: 8 },
         pool: [bat_id, tdm_id, unoffered_bat_or_tdm, blackout, ffa, timed]
             .into_iter()
@@ -3224,13 +3306,15 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     std::fs::remove_dir_all(&dir).unwrap();
 }
 
-/// A create in one request without a PIN, or not well formed, is refused with the state (code 8)
-/// and changes nothing: no room made, the asker's room kept; it is never a search.
+/// A create in one request not well formed is refused with the state (code 8), one of players
+/// alone without a PIN as a public one (code 16), and changes nothing: no room made, the asker's
+/// room kept; it is never a search.
 #[test]
 fn a_create_in_one_request_without_a_pin_or_malformed_is_refused() {
     let mut world = World::new();
     let alice = world.connect("Alice");
-    for text in ["S1C;P;6", "S1C;-;6", "S1C;P1234;", "S1C;P1234;xyz", "S1C;Q1234;6"] {
+    assert_eq!(create_in_one(&mut world, alice, "S1C;P;6"), [["S1;N;16;0;0"]]);
+    for text in ["S1C;-;6", "S1C;P1234;", "S1C;P1234;xyz", "S1C;Q1234;6"] {
         assert_eq!(create_in_one(&mut world, alice, text), [["S1;N;8;0;0"]], "{text}");
     }
     assert_eq!(world.core.rooms.len(), 0);

@@ -5,7 +5,9 @@
 //! rooms draw it (the lobby's table `MapRenders.tsv` names it: the rooms and
 //! the site read the one table), each mode's loading-screen icon, and the
 //! wiki index's tile pictures the other sets have too small, and each cell of
-//! the camouflage and decal atlases an item names. Built per release with the calculator
+//! the camouflage and decal atlases an item names, and each weapon's own camouflage drawn on its
+//! weapon (`render_paints.py`, from the paint's content: kept as they are by the release's
+//! build). Built per release with the calculator
 //! (`srp-026g/scripts/damage-calc/build_site.py`, through
 //! `srp-026g/scripts/wiki/build_icons.py`) into `../wiki/icons/`; every file
 //! is part of the binary, `../wiki/icons/files.rs` lists them. The
@@ -44,6 +46,9 @@ pub(crate) enum IconSet {
     Camouflage,
     /// By the cell of the decal atlas, as [`Self::Camouflage`].
     Decal,
+    /// By a weapon's own camouflage's `items_dict` name: the weapon in that paint, drawn as the
+    /// site's weapon pictures (`srp-026g/scripts/wiki/render_paints.py`, not the lobby's).
+    Paint,
 }
 
 impl IconSet {
@@ -59,6 +64,7 @@ impl IconSet {
             Self::Tile => "tiles",
             Self::Camouflage => "camos",
             Self::Decal => "decals",
+            Self::Paint => "paints",
         }
     }
 }

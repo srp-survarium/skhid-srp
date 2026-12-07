@@ -59,12 +59,13 @@
 ; artefact (23h, default H, its default key in the moved action table's row,
 ; item_hotkeys_026g.asm), st_hold_artifact_action, patch 66's
 ; ptt_nearby (37h, default O, kind 8: its row in that table), the 10 m voice's
-; push-to-talk, st_ptt_nearby_action, patch 152's
+; push-to-talk, st_ptt_nearby_action, and ptt_all (5Bh, default I, kind 8),
+; the radio to all's, st_ptt_all_action, patch 152's
 ; screenshot (1Ah, default F11) and screenshot_no_ui (1Bh, default F12),
 ; st_screenshot_action and st_screenshot_no_ui_action, and patch 149's
 ; sixteen (use_onyx .. use_next_medkit, no default key,
 ; labelled st_use_<item>_action); patch_026g.py points the six functions at
-; it and makes their counts 3Eh (patch 206's scope_next too). The rows stand in the order the options list
+; it and makes their counts 3Fh (patch 206's scope_next too). The rows stand in the order the options list
 ; them: the movie (Settings.as) puts each row in its group's list (game, lobby,
 ; chat) in the table's order, and nothing takes a row by its place (the movie,
 ; root.set_keybind and the six functions name a row by its action, user.cfg
@@ -82,9 +83,10 @@
 BITS 32
 %include "engine_026g.inc"
 global hide_ui_match, hide_ui_lobby, hide_ui_reset
-global controls                    ; the options' controls, 62 rows (patch_026g.py's HIDE_UI_TABLE_REFS)
+global controls                    ; the options' controls, 63 rows (patch_026g.py's HIDE_UI_TABLE_REFS)
 global controls_end                ; their end (the Rust hud_options' key bindings read the rows)
 global ptt_nearby_action           ; the action table's row 37h's name (item_hotkeys_026g.asm's `actions`)
+global ptt_all_action              ; and its row 5Bh's
 global hide_interface_action, screenshot_action, screenshot_no_ui_action   ; the rows 19h, 1Ah and 1Bh's
 section .text
 
@@ -103,6 +105,7 @@ section .text
 %define TOGGLE_UI 0x19             ; toggle_replay_ui
 %define HOLD_ARTIFACT 0x23         ; artefact: unused by the game; patch 78 holds it with a quick-use key
 %define PTT_NEARBY 0x37            ; serialize_player_state renamed by patch 66 (VOICE_ACTION), a chat key
+%define PTT_ALL 0x5B               ; patch 66's push-to-talk of the radio to all, a chat key
 %define SCREENSHOT 0x1A            ; torch and night_vision: unread by the game; patch 152's two keys
 %define SCREENSHOT_NO_UI 0x1B
 %define MATCH_KINDS 1              ; the kind the game world asks (0x25CD5F)
@@ -320,6 +323,9 @@ hold_artifact_label:
 ptt_nearby_label:
     db "st_ptt_nearby_action", 0
 
+ptt_all_label:
+    db "st_ptt_all_action", 0
+
 screenshot_label:
     db "st_screenshot_action", 0
 
@@ -453,12 +459,15 @@ controls:                          ; the rows in the order the options list them
     CONTROL 0x56, use_trap_label, 2, 1   ; st_use_trap_action
     CONTROL 0x57, use_oxygen_tank_label, 2, 1   ; st_use_oxygen_tank_action
 
-    ; communication: the spot, the chat, the radio and the 10 m voice
+    ; communication: the spot, the chat, then the three voice keys side by side by their reach (the owner,
+    ; 2026-12-07: "make sure it is properly sorted in bindings ui"): the 10 m voice, the team radio, the radio to all
     CONTROL 0x22, 0x9FCAE8, 2, 1   ; st_spot_action
     CONTROL 0x3F, 0x9FC9E0, 2, 1   ; st_start_chat_action
-    CONTROL 0x47, 0x9FC900, 2, 1   ; st_ptt_action: the game's row is group 1 (chat), type 0 (its key button
-                                   ; disabled, BindKeyRender.as); patch 66's push-to-talk is a game key, rebindable
     CONTROL PTT_NEARBY, ptt_nearby_label, 2, 1   ; st_ptt_nearby_action (O): patch 66's 10 m voice
+    CONTROL 0x47, 0x9FC900, 2, 1   ; st_ptt_action ("Talk on team radio", P): the game's row is group 1 (chat), type 0
+                                   ; (its key button disabled, BindKeyRender.as); patch 66's push-to-talk is a game
+                                   ; key, rebindable
+    CONTROL PTT_ALL, ptt_all_label, 2, 1   ; st_ptt_all_action (I): patch 66's radio to all
 
     ; the interface and screenshots
     CONTROL TOGGLE_UI, hide_interface_label, 2, 1   ; st_hide_interface_action (F9)
@@ -477,6 +486,8 @@ controls_end:
 
 ptt_nearby_action:                 ; in data: the action table (item_hotkeys_026g.asm) points at it
     db "ptt_nearby", 0
+ptt_all_action:
+    db "ptt_all", 0
 hide_interface_action:
     db "hide_interface", 0
 screenshot_action:

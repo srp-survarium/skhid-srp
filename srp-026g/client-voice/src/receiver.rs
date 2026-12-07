@@ -4,14 +4,14 @@ use crate::{
     sounds::{SQUELCH_IN, SQUELCH_OUT},
     wire::Message,
 };
-pub use voice_abi::{Channel, Ears, Heard, Muffle};
+pub use voice_abi::{Channel, Ears, Heard, Muffle, OnRadio};
 const RING: usize = 32;
 /// A frame of the mix: each sample's left and right, as WinMM's 16-bit
 /// stereo takes them.
 pub type Stereo = [[i16; 2]; FRAME];
 /// What a speaker's frame is mixed by: its nearby voice in each ear (the
-/// game's sound engine's gains for a sound at its place) or its radio, in
-/// both ears alike, by the channel of its utterance.
+/// game's sound engine's gains for a sound at its place) or its radio (the
+/// team's or to all), in both ears alike, by the channel of its utterance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Gains {
     plain: [f32; 2],
@@ -23,7 +23,9 @@ impl Gains {
     fn of(heard: Heard, channel: Channel) -> Self {
         match channel {
             Channel::Near => Self { plain: heard.near.get(), radio: 0. },
-            Channel::Radio => Self { plain: [0., 0.], radio: f32::from(u8::from(heard.radio)) },
+            Channel::Radio | Channel::All => {
+                Self { plain: [0., 0.], radio: f32::from(u8::from(heard.hears(channel))) }
+            }
         }
     }
 }
@@ -51,9 +53,9 @@ fn wall() -> Biquad {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Hearing([Heard; SLOTS]);
 impl Hearing {
-    /// Every slot heard on both channels: its nearby voice as decoded in both
-    /// ears, its radio on.
-    pub const UNITY: Self = Self([Heard { near: Ears::UNITY, muffle: Muffle::NONE, radio: true }; SLOTS]);
+    /// Every slot heard on every channel: its nearby voice as decoded in both
+    /// ears, its radio and its calls to all on.
+    pub const UNITY: Self = Self([Heard { near: Ears::UNITY, muffle: Muffle::NONE, radio: OnRadio::TeamAndAll }; SLOTS]);
     /// A slot past the 20 changes nothing.
     pub fn set(&mut self, slot: usize, heard: Heard) {
         if let Some(place) = self.0.get_mut(slot) {
@@ -413,8 +415,9 @@ struct Speaker {
     radio: Radio,
     heard: Option<u32>,
     effect: Option<Effect>,
-    /// A radio utterance that played has closed, its squelch not yet begun.
-    closing_effect: bool,
+    /// The channel of a radio utterance (the team's or to all) that played
+    /// and has closed, its squelch not yet begun.
+    closing_effect: Option<Channel>,
     /// What its voice's level is, learnt over its utterances.
     leveller: Leveller,
     limiter: Limiter,
@@ -440,7 +443,7 @@ impl Speaker {
             radio: Radio::new(0),
             heard: None,
             effect: None,
-            closing_effect: false,
+            closing_effect: None,
             leveller: Leveller::NEW,
             limiter: Limiter::UNITY,
             channel: Channel::Near,
@@ -489,7 +492,8 @@ impl Speaker {
         if let State::Open(u) = &self.state {
             // By the channel of the utterance that closes: a new one's takes
             // its place only after (`take`).
-            self.closing_effect = self.channel == Channel::Radio && !matches!(u.phase, Phase::Buffering);
+            self.closing_effect =
+                (self.channel.on_radio() && !matches!(u.phase, Phase::Buffering)).then_some(self.channel);
             let last = u.id;
             self.state = State::Closed(Some(last));
             stats.closed += 1;
@@ -518,18 +522,17 @@ impl Speaker {
         u.ring[index as usize % RING] = Some((index, bytes.to_vec()));
         u.top = u.top.max(index + 1);
     }
-    /// The squelch at the end of a radio utterance that closed, when the
-    /// slot's radio is heard.
-    fn finish_effect(&mut self, radio_heard: bool, stats: &mut Stats) {
-        if self.closing_effect {
-            self.closing_effect = false;
-            if radio_heard {
-                self.effect = Some(Effect {
-                    samples: SQUELCH_OUT,
-                    at: 0,
-                });
-                stats.squelch_out += 1;
-            }
+    /// The squelch at the end of a radio utterance that closed, when it is
+    /// heard of the slot (`heard`).
+    fn finish_effect(&mut self, heard: Heard, stats: &mut Stats) {
+        if let Some(channel) = self.closing_effect.take()
+            && heard.hears(channel)
+        {
+            self.effect = Some(Effect {
+                samples: SQUELCH_OUT,
+                at: 0,
+            });
+            stats.squelch_out += 1;
         }
     }
     fn play(&mut self, now: u32, far: bool, stats: &mut Stats) -> Option<[f32; FRAME]> {
@@ -668,7 +671,7 @@ impl Core {
             s.limiter = Limiter::UNITY;
             s.heard = None;
             s.effect = None;
-            s.closing_effect = false;
+            s.closing_effect = None;
         }
     }
     /// A roster identity changed: its new occupant has an independent
@@ -684,7 +687,7 @@ impl Core {
         s.limiter = Limiter::UNITY;
         s.heard = None;
         s.effect = None;
-        s.closing_effect = false;
+        s.closing_effect = None;
     }
     pub fn mute(&mut self, mask: u32) {
         self.muted = mask;
@@ -693,7 +696,7 @@ impl Core {
                 s.close(&mut self.stats);
                 s.heard = None;
                 s.effect = None;
-                s.closing_effect = false;
+                s.closing_effect = None;
             }
         }
     }
@@ -761,7 +764,7 @@ impl Core {
             // static and squelch.
             let mut own = [[0f32; 2]; FRAME];
             let mut sounds = false;
-            s.finish_effect(heard.radio, &mut self.stats);
+            s.finish_effect(heard, &mut self.stats);
             if let Some(pcm) = s.play(now, far, &mut self.stats) {
                 sounds = true;
                 let ramp = |from: f32, to: f32, i: usize| from + (to - from) * (i + 1) as f32 / FRAME as f32;
@@ -799,7 +802,7 @@ impl Core {
                     }
                 }
             }
-            s.finish_effect(heard.radio, &mut self.stats);
+            s.finish_effect(heard, &mut self.stats);
             // The squelch is the radio's: centred.
             if let Some(fx) = &mut s.effect {
                 sounds = true;

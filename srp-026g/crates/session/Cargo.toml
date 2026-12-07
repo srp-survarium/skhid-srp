@@ -7,6 +7,8 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+# What a banned player is told (`bans::Told`).
+ban-reason = { workspace = true }
 survarium = { workspace = true }
 quick-order = { path = "../quick-order" }
 argon2 = { workspace = true }

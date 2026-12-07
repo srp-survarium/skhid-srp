@@ -310,6 +310,7 @@ survarium::scene_model	render_instance	0x108	obj<vostok::render::scene_model_ref
 survarium::scene_model	skinned	0x108	obj<vostok::render::render_model_instance>	the same reference as update_skeleton takes it (weapon::draw 0x244F4E..0x244F5A: &[weapon+1810h]+108h)
 vostok::render::scene_model_ref	instance	0x0	ptr<vostok::render::model_instance>	the retained render model instance
 vostok::render::model_instance	in_scene	0x10D	u8	renderer add/remove bookkeeping, 0x244EE7
+vostok::render::model_instance	seen	0x110	u32	the renderer's frame count plus one at its last frame that drew a surface of it (stage_visibility::execute_stage 0x1B6AAE..0x1B6ABB: xchg, for each surface kept in the camera's list); player::mt_draw makes no bones for a player with an item whose model's is below the frame count (0x247513, 0x24757C)
 vostok::render::model_instance	foreground	0x114	u8	drawn in the first-person pass, after the world and over it (weapon::set_foreground 0x243D40 for the gun, its optic's two models; weapon::on_show 0x243F63 sets it to [user+0F4E1h] == 0); 0: a world model
 vostok::render::model_instance	movable	0x115	u8	a movable model (weapon::set_movable_static 0x243CB0, 1 at every on_show 0x243F6A); the render reads it only for the shadow cache (0x172C4B: a non-skinned surface of a model not movable goes into the cached shadow maps), not for the motion vectors
 vostok::render::model_instance	static_model	0x0	obj<vostok::static_model_instance>	only for the artefact cooks' and the held flower's models, which are static (native artefact cooks)
@@ -420,6 +421,8 @@ survarium::image	keyboard_vtable	0xA25478	u32	vostok::input::platform::keyboard'
 vostok::ui::insert_char_action	key	0x8	u32	the key it types, a DirectInput code (create_char_action 0x34A4F6; execute asks the key's name with it, 0x34B54C)
 vostok::ui::insert_char_action	input	0x14	ptr<vostok::input::input_world>	the input world its text edit's ui world has (create_char_action 0x34A51B, from [[text edit+264h]+4]); execute asks it for the keyboard (vtable+24h, 0x34B538) to read the key's name; 0 for none (0x34B505)
 vostok::ui::insert_char_frame	typed	0x8	u8	the character insert_char_action::execute types (by the site's ESP, ESI and EDI pushed: written at 0x34B4EE, 0x34B4F7, 0x34B5CE; pushed at 0x34B5DA for 0x348000)
+vostok::input::translate_text_frame	key	0x128	u32	the key translate_text is asked for, a DirectInput code (its entry ESP+4; by the site's ESP, EBX EDI ESI pushed: lea esi,[esp+128h] 0x3B9301)
+vostok::input::translate_text_frame	num_lock	0xB4	u8	GetKeyboardState's byte of VK_NUMLOCK (90h; the state at the site's ESP+24h, written at 0x3B92E9): 1 toggled on, 80h held; not 0 is the engine's own NumLock test (0x3B9230: GetKeyState(VK_NUMLOCK), test ax,ax)
 vostok::input::input_world	vtable	0x0	u32	its vtable: INPUT_WORLD_VTABLE (its ctor 0x3B7B3C writes it)
 vostok::input::input_world	keyboard	0x24	ptr<vostok::input::keyboard>	its keyboard (vtable+24h 0x79E40: mov eax,[ecx+24h]; create_devices 0x3B8414)
 survarium::image	input_world_vtable	0xA252D4	u32	vostok::input::input_world's vtable (RTTI; its ctor 0x3B7B3C writes it; +24h 0x79E40 the keyboard)
@@ -978,14 +981,14 @@ survarium::match_rule	batteries_end	0x114	ptr<u8>	end of the gather/vi_spawn bat
 survarium::match_rule	respawn0	0x194	u32	respawn rule group 0 count (0x316F49..0x316FB6)
 survarium::match_rule	respawn1	0x198	u32	respawn rule group 1 count
 survarium::match_rule	respawn2	0x19C	u32	respawn rule group 2 count
-survarium::image	gather_rule_vtable	0xA06AB4	u32	gather_victory_items_rule_core vtable
-survarium::image	gather_client_rule_vtable	0xA15B04	u32	client gather rule vtable
-survarium::image	vi_spawn_rule_vtable	0xA06C04	u32	vi_spawn_rule_core vtable
-survarium::image	vi_spawn_client_rule_vtable	0xA15CAC	u32	client vi_spawn rule vtable
-survarium::image	tdm_rule_vtable	0xA06CBC	u32	tdm_rule_core vtable
-survarium::image	tdm_client_rule_vtable	0xA15DA4	u32	client tdm rule vtable
-survarium::image	respawn_rule_vtable	0xA06D1C	u32	respawn_rule_core vtable
-survarium::image	respawn_client_rule_vtable	0xA16084	u32	client respawn rule vtable
+survarium::image	gather_rule_vtable	0xA15B04	u32	gather_victory_items_rule_core's vtable (its constructor 0x313970 writes it at 0x313983, 0xA15B5C at +108h)
+survarium::image	gather_client_rule_vtable	0xA06AB4	u32	the client's gather rule's vtable (its cook 0x206310 writes it at 0x206349, 0xA06B0C at +108h)
+survarium::image	vi_spawn_rule_vtable	0xA15CAC	u32	vi_spawn_rule_core's vtable (its constructor 0x3147A0 writes it at 0x3147B8, 0xA15D08 at +108h)
+survarium::image	vi_spawn_client_rule_vtable	0xA06C04	u32	the client's vi_spawn rule's vtable (its cook 0x206380 writes it at 0x2063BB, 0xA06C60 at +108h)
+survarium::image	tdm_rule_vtable	0xA15DA4	u32	tdm_rule_core's vtable (written at 0x316001)
+survarium::image	tdm_client_rule_vtable	0xA06CBC	u32	the client's tdm rule's vtable (its cook writes it at 0x206429)
+survarium::image	respawn_rule_vtable	0xA16084	u32	player_respawn_rule_core's vtable (its constructor 0x316EC0 writes it at 0x316ECB, 0xA160EC at +108h); the respawn rule cook 0x2C6910 makes one
+survarium::image	respawn_client_rule_vtable	0xA06D1C	u32	the client's respawn rule's vtable (its cook 0x206450 writes it over the core's at 0x2064E7, 0xA06D84 at +108h)
 survarium::network_client	match_connection_state	0x1F1C64	u32	2 is the live match transport, checked by late_join send_prepared
 survarium::network_client	world_generation	0x1F1C68	u8	process_dynamic_match_info 0x27C040 stores the accepted envelope generation before load
 survarium::match_options_holder	match_seed	0x577BC	u32	match_client options seed, checked by late_join send_prepared
@@ -1669,6 +1672,8 @@ survarium::weapon_cook_frame	requests_count	-0xC	u32	the requests it will push (
 survarium::weapon_cook_frame	cook	-0x1C	ptr<survarium::weapon_cook>	the cook itself (ECX kept at 0x24A926; its game read at 0x24AA4F)
 survarium::weapon_cook	game	0x24	ptr<survarium::game>	the game (on_weapon_config_loaded 0x24AA4F: [cook+24h]+53A4h the items dictionary the scope's dict id is looked up in)
 survarium::item_entry	cfg_path	0x118	ptr<u8>	its config's path, a C string (the weapon cook asks a scope item's config by it, class 4Dh: 0x24AA67)
+survarium::item_entry	name	0x4	ptr<u8>	its name, a C string (buffer_string's text; upgrade_preview_026g.asm's record_dict compares a srp_scope_fit's names with it)
+survarium::item_entry	category	0x228	u8	its item category, 22 the scopes (upgrade_preview_026g.asm's record_dict: a scope's record holds the variant made for the weapon)
 survarium::weapon_ready_body_frame	scope_taken	0x24	u32	on_weapon_subresources_ready's body by its ESP after its four pushes (0x24AD13): the scope object the cook's setter 0x245BC0 fills (its out argument, lea esi,[esp+24h] at 0x24AD96), cleared at 0x24AD17
 survarium::weapon_ready_body_frame	cook	0x30	ptr<survarium::weapon_cook>	the cook, ECX kept there at 0x24AD13
 survarium::shared_statistics	options	0x31C8	ptr<survarium::match_options>	the match's options, set by the handler's start_match (0x26D954: handler+31D0h): a place's team at +45ECh + place x 45FCh (on_player_killed 0x2F4EE7, on_player_damaged 0x2F5464)
@@ -1946,6 +1951,9 @@ vostok::render::texture_pool_slot	name	0x4	ptr<u8>	that texture's name, its +98h
 vostok::render::texture_pool_slot	occupied	0x18	u8	a texture lives in it (the take 0x3D3271 sets it; the release 0x3D3550 clears it)
 vostok::render::texture_pool_slot	reserved	0x19	u8	promised to a request of this batch (process_streaming 0x1543C0; cleared for every slot before each batch, 0x3D3510); the take after the load wants it
 vostok::render::texture_pool_slot	size	0x1C	size	one slot (0x15424C)
+vostok::render::texture_pool_slot	resource	0x8	ptr<d3d11::hw_resource>	the slot's own ID3D11Texture2D, made with it (add_texture) and released with its pool (0x3D31D1, vtable+8); the release of a texture finds its slot by it (0x3D3570)
+vostok::render::texture_pool_slot	view	0xC	ptr<d3d11::hw_resource>	the slot's first view of it, released with the pool (0x3D31E2)
+vostok::render::texture_pool_slot	view2	0x10	ptr<d3d11::hw_resource>	the slot's second view of it, released with the pool (0x3D31F3)
 vostok::render::environment_probe	occluded	0x384	u8	the hi-Z occlusion's last answer (the constructor clears it, 0x1C2F6A; get_results_and_prepare_bounds_env_probes stores it, 0x1B81E3; the filter 0x1B9376 and its find_if 0x1B98C0 drop an occluded probe while the option is on; gather_statistics counts it)
 vostok::render::ambient_light	occluded	0xA4	u8	the hi-Z occlusion's last answer (get_results_and_prepare_bounds_ambient_lights stores it, 0x1B8043; the filter 0x1B9151 and its find_if 0x1B94C0 drop an occluded light while the option is on; gather_statistics counts it)
 vostok::render::light	occluded	0x270	u8	the hi-Z occlusion's last answer (get_results_and_prepare_bounds_lights stores it, 0x1B7C2B; stage_lights::execute 0x1934F0, render_forward_lighting 0x1932C0 and debug_render 0x195AA1 skip an occluded light while the option is on, unless it waits for a refresh; gather_statistics counts it)
@@ -2161,6 +2169,9 @@ survarium::movement_speed_frame	minimal	0x8	f32	base_player::movement_speed by E
 survarium::movement_speed_frame	posture	0xC	u32	its second argument: 0 standing, else crouched (0x2F0980 picks the crouch_* states for it; ignored for the mode 3)
 survarium::movement_speed_frame	mode	0x10	u32	its third: 3 the sprint (0x2F0980 returns sprint_fwd whatever the posture); overwritten at 0x2DBB9A with the desired ratio
 survarium::movement_speed_frame	aimed	0x14	f32	while aiming, from 0x2DBC35: apply_modifiers 0x2D5BC0 with {4, 1}, {20, 1} on the desired ratio (its fourth argument, the aim byte, before)
+survarium::movement_speed_frame	ratio	0x10	f32	its third argument's slot from 0x2DBB9A on: the desired speed ratio (0x2F0980 on the player +15Ch), which the modifiers multiply
+survarium::max_speed_frame	desired	0x4	f32	base_player::max_speed by ESP after its push esi (0x2DC013): the desired speed, walk_fwd's (player +1E8h, stored at 0x2DC025) or sprint_fwd's (+1ECh, 0x2DC054)
+survarium::max_speed_frame	minimal	0x8	f32	its minimal speed, walk_fwd's (+1F0h, 0x2DC033) or sprint_fwd's (+1F4h, 0x2DC062); the cap is the larger of desired x max(0, 1 + S4) and this
 vostok::render::scene_view	ao_saturation	0x288	f32	the environment's ao_saturation (environment +170h, load_environment_properties_impl 0x34EDC1; an integer in the config is read as a float): ao_parameters.x of the SSAO pass (stage_ambient_occlusion::execute 0x17DA57); the exponent of 0.26g's programs (2x at quality 1, 3x at 2 and 3), 4x of patch 240's
 vostok::render::scene_view	ao_radius	0x28C	f32	the environment's ao_radius (environment +174h, 0x34EDF3): ao_parameters.y of the SSAO pass (0x17DA4F); 0.26g's programs scale their screen-space kernel by it, patch 240's draws its radius in metres; below 0 a map keeps 0.26g's programs (patch 240), which get its magnitude
 vostok::render::ao_parameters_frame	radius	0x30	f32	[esp+30h] at 0x17DA8B (stage_ambient_occlusion::execute, after the push of the float4's address at 0x17DA78): ao_parameters.y, the scene view's ao_radius (+28Ch) as the pass sends it
@@ -2337,7 +2348,6 @@ survarium::player_deserialize_frame	resolves	0x18	u8	base_player::deserialize's 
 vostok::animation::animation_node	weight_driver_method	0xC	u32	the method half of its weight driver (+8h its object): what the held object's vtable +8Ch gives for its role (the weapon's 0x2E4300: role 1 its core's user +278h->+4Ch and 0x2FBF90, 2 the gun and 0x2E3840, 3 the gun and 0x2E3900, 4 and up a part of its core, +278h + 18h x role, and 0x340BC0; index = role - 1)
 vostok::animation::animation_node	time_driver_method	0x14	u32	the method half of its time driver (+10h its object): what the held object's vtable +90h gives (the weapon's 0x2E4380: the gun and 0x2E39B0)
 survarium::item	animated	0xD	u8	not 0 while tick_animations sets its object transform in its user's tree each tick (cmp byte [edi+0Dh],0 at 0x2D9034, the write 0x2D904A)
-survarium::equip_moves_frame	account	0x18	ptr<survarium::player_profile>	relocate_item's copy of the lobby menu's account profile (+6A0h, 0x288DC1), at lobby_dress.asked
 survarium::equip_moves_frame	first	0x40	ptr<survarium::equip_move>	relocate_item's moves (16 bytes each), what move_item sends (0x28A25F, 0x28A26B)
 survarium::equip_moves_frame	end	0x44	ptr<survarium::equip_move>	past its last move (0x28A221)
 survarium::equip_move	item	0x0	u32	the item id (lobby_client 0x26E3A0 writes the move: id, dict id, source, target, count)
@@ -2355,9 +2365,17 @@ survarium::lobby_character	query	0xD2C4	u32	the player's query, FFFFFFFFh none (
 survarium::lobby_character	waiting	0xD2C8	u8	a setup_profile waits for the query, its profile in the copy after the one being made (0x284BB2; on_player_ready calls it again at 0x2850C5)
 survarium::lobby_character	cancelled	0xD2C9	u8	the player let go while one was being made: on_player_ready shows nothing (0x284F7F; release_player 0x284AFC)
 survarium::lobby_character	workbench	0xD515	u8	an upgrade window is open on this character (patch 32's UPGRADE_MODE)
-survarium::player_ready_frame	result	0x8	ptr<vostok::resources::queries_result>	on_player_ready's argument, the query's result ([ebp+8], 0x284FB2)
+survarium::player_ready_entry_frame	result	0x4	ptr<vostok::resources::queries_result>	on_player_ready's argument at its entry (by ESP, before its frame: the return address, then the query's result)
+survarium::setup_profile_frame	kit	0xC	u8	setup_profile's second stack argument by its frame ([ebp+0Ch], 0x284B28): the kit asked
+vostok::resources::translated_query	save	0xE0	u32	its generated resource to save, 0 none (finish_translated_query 0x109BDF)
+vostok::resources::translated_query	class	0x84	u32	its resource class, the cook's (finish_query_impl 0xF0E42 finds the cook by it)
+vostok::threading::timed_wait_frame	timeout	0x4	u32	the timed wait's timeout in ms, its one stack argument at its entry (0xED212: mov ebp,[esp+0Ch] after two pushes)
+survarium::image	cooker_event	0x1B5A688	u32	the cooker thread's event object (its handle the first word): engine_world::cooker_thread waits on it 300 ms a turn (0x1BEA5); on_query_finished sets it for a query that thread asked for (0xF8941)
+survarium::image	resources_event	0x1B5A678	u32	the resources thread's event object: its loop waits on it what is left of 300 ms a turn (0x1BE2B); set for a query it asked for (0xF8954) and for a generated resource to save (0x109C01)
+survarium::player_profile	part_records	0x4608	u8	the 23 slots' part records, a byte a slot (operator= 0x284D3E copies 17h bytes; a cook with the skin variant's +0Dh writes each drawn part's record index; start_decal_edit 0x263780 reads the shown copy's)
 survarium::character_update_frame	character	0x4	ptr<survarium::lobby_character>	lobby_character::update's first argument (0x2849F4)
 vostok::resources::queries_result	player	0x12C	ptr<survarium::player>	the first query's resource, a class 54h player (lobby_character::on_player_ready 0x284FB5)
+vostok::resources::queries_result	size	0x130	size	the bytes of a result on_player_ready reads: up to its first resource (+12Ch, 0x284FB5): a result of ours for a player made ahead is this long (a real one is longer: 2E0h a result)
 survarium::player_profile	item_count	0x1564	u8	the profile's items in use (69 at most: their records at +1568h)
 survarium::player_profile	inventory	0x4634	obj<survarium::item_records>	the lobby account's inventory, after its profile (lobby_client+1EA978h is the account profile's +4634h; relocate_item 0x288DA1); no other profile has it
 survarium::player_profile	kit_ids	0x754	obj<survarium::kit_id>	the first kit's id; kit n's at +754h + n x 704h (setup_profile 0x284B4D, move_item's 0x28A264)
@@ -2384,3 +2402,28 @@ survarium::victory_player_frame	kit_index	0x13	u8	lobby_menu::fill_victory_scree
 survarium::victory_player_frame	kit	0x3C	obj<scaleform::gfx_value>	the kit's object root.fill_victory_screen_player gets in its array (made at 0x29E332; item_slots set at 0x29E5C1, artifact_slots at 0x29E67D)
 survarium::victory_player_frame	profile	0x39C	ptr<survarium::player_profile>	the player's profile, its second argument (deserialize_static 0x1F1070's, the 93 answer's account)
 survarium::lobby_menu	pocket_slot_size	0x311D	u8	the player's config's pocket_slot_size (0x22114D), apply_kit_parameter's base for modifier 11h (on_profile_changed 0x222A72)
+survarium::game	text_inputs	0x586C	u32	the text inputs that have the keyboard: chat_handler::focus adds 1 when the chat is opened and takes it off when it closes (lock xadd, 0x209BF8 / 0x209C10); game::game, switch_to_lobby and switch_to_login set it to 1 (the login's and the lobby's fields), switch_to_game_world to 0 (0x1ED1D8); is_text_input_focused (0x1EE7C0, game slot 44h) reads it
+survarium::pvp_match	project	0x128	ptr<survarium::simple_game_project>	the match's project, a reference held (the destructor gives it back, 0x2D579A); the same object as the world's (+1D88h) and, while a reference is anywhere, the next match's on its map
+survarium::simple_game_project	server_objects	0x1C	ptr<survarium::server_object_slot>	its server objects (a vector of 20h entries), given to on_inserted 0x2F8720; simple_game_project::add_server_object 0x22B610 appends: the project's cook its own once (0x22D2EE..0x22ECB7), and at every match ready the respawn rule's project step 0x317040 each respawn point and the gather and vi_spawn rules' 0x313EA0 each victory-items container; nothing of the game removes one
+survarium::simple_game_project	server_objects_end	0x20	ptr<survarium::server_object_slot>	their end (the capacity's end +24h)
+survarium::server_object_slot	config	0x0	u32	the entry's first word: its config value, 18h bytes (+0..+17h), what on_inserted gives the object
+survarium::server_object_slot	object	0x18	u32	the object's address (on_inserted calls its vtable slot 0)
+survarium::server_object_slot	size	0x20	size	an entry
+survarium::match_step_frame	pvp_match	0x4	ptr<survarium::pvp_match>	the match, pvp_match_core's argument by ESP at the entry of its project step 0x2D5860 and of its unload 0x2D57F0
+survarium::preview_selector_state	selector	0x18	ptr<survarium::locomotion_selector>	its selector, whose player's animation player (+750h) it subscribes to (initialize 0x296B55..0x296B6B)
+survarium::preview_selector_state	clips	0x30	ptr<survarium::preview_clip_entry>	the weapon's preview clips, one managed pointer each, indexed by the pick (selected_animations 0x296D1E)
+survarium::preview_selector_state	count	0x34	u32	their count, the pick's bound (0x296D10)
+survarium::locomotion_selector	preview_player	0x44	ptr<survarium::player>	the player whose animation player (+750h) the preview state subscribes to (0x296B61)
+survarium::preview_clip_entry	clip	0x0	ptr<vostok::resources::managed_resource>	the managed clip (acquired at 0x296D40)
+survarium::preview_clip_entry	size	0x4	size	one pointer
+vostok::animation::animation_state	interval	0x5C	u32	the interval its node plays (the node's intervals indexed by it at 0x39EE24..0x39EE36)
+vostok::animation::animation_state	seconds	0x64	f32	the time into that interval (saved at 0x396439)
+vostok::animation::animation_state	weight	0x68	f32	its blend weight (saved at 0x396468)
+vostok::animation::animation_node	intervals	0x18	ptr<vostok::animation::animation_interval>	its intervals (0x39EE2D; resolve_links walks +48h of them, 14h apart, 0x3958D0)
+vostok::animation::animation_interval	clip	0x0	ptr<vostok::resources::managed_resource>	the clip it plays, a managed resource (0x39EE49)
+vostok::animation::animation_interval	length	0x10	f32	its length in seconds (0x342D64)
+vostok::animation::animation_interval	size	0x14	size	one interval (0x39EE36)
+vostok::animation::lexeme_parameters	intervals	0x1C	ptr<vostok::animation::animation_interval>	the picked clip's intervals, made by animation_lexeme_init (0x2969A0) in the lexeme's buffer
+vostok::animation::lexeme_parameters	count	0x34	u32	their count (0x296A07)
+vostok::animation::lexeme_parameters	start_interval	0x3C	u32	the interval the lexeme starts in (binary_tree_animation_node 0x394CC9)
+vostok::animation::lexeme_parameters	start_seconds	0x40	f32	the time into it it starts at (0x394CCF)

@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	Balkanin DPM
 st_camo_atlas_balkan_splinter	Balkanin sirpaleet
 st_camo_atlas_basalt_shard	Basalttisirpale
 st_camo_atlas_belarusian_band	Valkovenäläinen koristenauha
+st_camo_atlas_bilibin_firebird	Bilibinin tulilintu
 st_camo_atlas_birch_leaf	Koivunlehti
 st_camo_atlas_black_ice	Mustajää
 st_camo_atlas_black_thicket	Musta tiheikkö
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Hiilloslehti
 st_camo_atlas_erdl_highland	ERDL-ylänkö
 st_camo_atlas_erdl_lowland	ERDL-alanko
 st_camo_atlas_fab_lizard	FAB-lisko
+st_camo_atlas_firebird	Tulilintu
 st_camo_atlas_fired_clay	Poltettu savi
 st_camo_atlas_folk_cut	Paperileikkaus
 st_camo_atlas_frogskin	Sammakonnahka
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Guilloche-kuvio
 st_camo_atlas_harbor_tiger	Satamatiikeri
 st_camo_atlas_hazard_pixel	Varoituspikseli
 st_camo_atlas_honey_rosette	Hunajaruusuke
+st_camo_atlas_hutsul_kilim	Hutsulikelim
 st_camo_atlas_icelandic_broadbrush	Islannin sivellinveto
 st_camo_atlas_icelandic_stone_chip	Islannin kivensiru
 st_camo_atlas_icelandic_watercolor	Islannin vesiväri
@@ -621,6 +624,8 @@ st_camo_atlas_kingfisher	Kuningaskalastaja
 st_camo_atlas_kingfisher_cut_paper	Kuningaskalastajan paperileikkaus
 st_camo_atlas_kingfisher_reed_stripe	Kuningaskalastajan kaislaraita
 st_camo_atlas_kingfisher_screenprint	Kuningaskalastajan silkkipaino
+st_camo_atlas_korchak_clay	Kortšakin savi
+st_camo_atlas_kurpie_star	Kurpien tähti
 st_camo_atlas_lagoon_rosette	Laguuniruusuke
 st_camo_atlas_lapis_cloud	Lapispilvi
 st_camo_atlas_lapis_netting	Lapisverkko
@@ -657,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Meriaaltoviuhka
 st_camo_atlas_mauve_static	Malvakohina
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
+st_camo_atlas_mokosh	Mokoš
 st_camo_atlas_moro	Moro
 st_camo_atlas_mosaic_cubes	Mosaiikkikuutiot
 st_camo_atlas_moser_astarta	Astarta
@@ -688,6 +694,7 @@ st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Aavikko-Pantera
 st_camo_atlas_peche_goldfish	Kultakalatähti
 st_camo_atlas_persimmon_ink	Kakimuste
+st_camo_atlas_perun_oak	Perunin tammi
 st_camo_atlas_petal_wash	Terälehtilaveeraus
 st_camo_atlas_pewter_cut_paper	Tinapaperileikkaus
 st_camo_atlas_pewter_reed_stripe	Tinakaislaraita
@@ -732,6 +739,7 @@ st_camo_atlas_shard_winter	Sirpaletalvi
 st_camo_atlas_sienna_wash	Sienalaveeraus
 st_camo_atlas_signal_grid	Signaaliruudukko
 st_camo_atlas_silver_rosette	Hopearuusuke
+st_camo_atlas_sirin_alkonost	Sirin ja Alkonost
 st_camo_atlas_snow_terrain	Lumimaasto
 st_camo_atlas_star_ember	Tähtihiillos
 st_camo_atlas_star_forest	Tähtimetsä
@@ -739,6 +747,12 @@ st_camo_atlas_sundown_pebble	Iltaruskopikkukivi
 st_camo_atlas_sundown_reed_stripe	Iltaruskokaislaraita
 st_camo_atlas_sundown_terrazzo	Iltaruskoterrazzo
 st_camo_atlas_sundown_wave_fan	Iltaruskoaaltoviuhka
+st_camo_atlas_sunflowers	Auringonkukat
+st_camo_atlas_sunflowers_earth	Auringonkukat: Maa
+st_camo_atlas_sunflowers_night	Auringonkukat: Yö
+st_camo_atlas_sunflowers_red	Auringonkukat: Punaiset
+st_camo_atlas_sunflowers_stipple	Auringonkukat: Pisteet
+st_camo_atlas_sunflowers_woodcut	Auringonkukat: Puupiirros
 st_camo_atlas_t_99_winter	T/99 talvi
 st_camo_atlas_taz_07	TAZ 07
 st_camo_atlas_taz_83	TAZ 83
@@ -863,6 +877,107 @@ st_camo_khaki_fabric_02_name	Polttava aurinko
 st_camo_khaki_fabric_03_name	Pöly
 st_camo_multicam_name	Kangastus
 st_camo_new_year	Uusivuosi 2015
+st_camo_own_a545_newyear2018	A-545 "Uusivuosi 2018"
+st_camo_own_a9_91_newyear2019	9A-91 "Uusivuosi 2019"
+st_camo_own_ak_12_halloween_2020	AK-12 "Halloween 2020"
+st_camo_own_ak_12_premium	AK-12M1
+st_camo_own_ak_74m_victoryday2020	AK-74M "Voitto"
+st_camo_own_ak_74n_82	AK-74N '82
+st_camo_own_ak_74n_premium_2	AK-74N "Sininen kuusikulmio"
+st_camo_own_ak_74u_premium	AKS-74U Corsair
+st_camo_own_akmn_premium	AKM '65
+st_camo_own_akmn_premium_2	AKM "Avenger"
+st_camo_own_akmn_victoryday2019	AKM "Voitto"
+st_camo_own_akmsu_sum19	AKMSU "Kuuma aurinko"
+st_camo_own_aps_hallowen_2020	APS "Halloween 2020"
+st_camo_own_ash_12_ny16	Ash-12 "Uusivuosi 2016"
+st_camo_own_benelli_m4_newyear2018	Benelli M4 "Uusivuosi 2018"
+st_camo_own_benelli_m4_patrick20	Benelli M4 "Pyhä Patrick 2020"
+st_camo_own_beretta93r_premium	Beretta 93R "Pikseli II"
+st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Venäläinen sopimus"
+st_camo_own_famas_patrick21	FAMAS "Pyhä Patrick 2021"
+st_camo_own_famas_premium	FAMAS "Legioonalainen"
+st_camo_own_fn_fnc_hw2016	FN FNC "Halloween 2016"
+st_camo_own_fn_minimi_newyear2017	FN Minimi "Uusivuosi 2017"
+st_camo_own_fn_p90_leagues_01_2017	FN P90 "Legenda"
+st_camo_own_fn_p90_patrick20	FN P90 "Pyhä Patrick 2020"
+st_camo_own_fort_401_newyear2019	Fort-401 "Uusivuosi 2019"
+st_camo_own_fort_401_premium	Fort-401 "Metsä"
+st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
+st_camo_own_glock_17_hw2017	Glock 17 "Pyhäinpäivän yö"
+st_camo_own_glock_17_hw2017_premium	Glock 17 "Kuunvalo"
+st_camo_own_glock_17_leagues_08_2017	Glock 17 "Legenda"
+st_camo_own_hk416_stpatricksday2018	H&K 416A5 "Apila"
+st_camo_own_izh_27_lancaster_premium_2	MP-27M "Thunderbolt"
+st_camo_own_izh_27_spring	MP-27M "Kevät"
+st_camo_own_jackhammer_premium	Pancor Jackhammer "Viidakko"
+st_camo_own_kedr_premium	PP-91 Kedr "Taiga"
+st_camo_own_kiparis_flecktarn	Kiparis "Flecktarn"
+st_camo_own_kiparis_victoryday2020	Kiparis "Voitto"
+st_camo_own_kriss_vector_stpatricksday2018	KRISS Vector "Apila"
+st_camo_own_ks_23_camo	KS-23M "Rastas"
+st_camo_own_ks_23_halloween2021	KS-23M "Halloween 2021"
+st_camo_own_l85a2_premium	L85A2 "Syksy"
+st_camo_own_l85a2_stpatricksday2019	L85A2 "Pyhä Patrick"
+st_camo_own_m4a1_event_0917	M4A1 "Hi-Tech"
+st_camo_own_m4a1_newyear2017	M4A1 "Uusivuosi 2017"
+st_camo_own_mauser_camo	Mauser M.712 "Musta sato"
+st_camo_own_mosin_nagant_victoryday2019	Mosin-karbiini "Voitto"
+st_camo_own_mp5a1_hw2017	H&K MP5 "Verenhimo"
+st_camo_own_mp5a1_stpatricksday2018	H&K MP5 "Apila"
+st_camo_own_mp7_newyear2019	H&K MP7 "Uusivuosi 2019"
+st_camo_own_mp7_silencer_special	H&K MP7 "Legenda"
+st_camo_own_mp_153_halloween2018	MP-153 Baikal "Halloween 2018"
+st_camo_own_msbs_carbine_summer21	MSBS Radon "Kesähelle 2021"
+st_camo_own_neostead	NeoStead 2000 M2
+st_camo_own_pkp_pecheneg_premium	PKP Pecheneg "Pikseli"
+st_camo_own_pp2000_summer17	PP-2000 "Ornamentti"
+st_camo_own_ppsh_event_09_05_2017	PPSh-41 "Tähti"
+st_camo_own_rem_700_premium	Remington 700 "Executioner"
+st_camo_own_rem_700_summer17	Remington 700 "Noki"
+st_camo_own_rem_870_premium	Remington 870 "Urbaani"
+st_camo_own_rpd_premium	RPD "Ogonjok"
+st_camo_own_saiga_12_premium	Saiga-12S
+st_camo_own_saiga_12_spring_league_2020	Saiga-12K "Legenda"
+st_camo_own_scar_h_leagues_11_2016	FN SCAR-H "Legenda"
+st_camo_own_scar_h_newyear2021	FN SCAR-H "Uusivuosi 2021"
+st_camo_own_sks_premium	SKS-MF
+st_camo_own_sks_premium_2	SKS "Arrow Head"
+st_camo_own_sks_victoryday2020	SKS "Voitto"
+st_camo_own_socom16_summer17	SOCOM 16 "Liekki"
+st_camo_own_spas_12_hw2016	Franchi SPAS-12 "Halloween 2016"
+st_camo_own_spas_12_premium	Franchi SPAS-12 "Kuusikulmio"
+st_camo_own_sr2m_premium	SR-2M Veresk "Aro"
+st_camo_own_sr3m_premium	SR-3M "Pikseli"
+st_camo_own_svd_ny16	SVD "Uusivuosi 2016"
+st_camo_own_svd_snow_20	SVD "Lumi-20"
+st_camo_own_svu_a_newyear2019	SVU "Uusivuosi 2019"
+st_camo_own_svu_a_premium	SVU "M1"
+st_camo_own_toz_122_hw2017	TOZ-122 "Metsästäjä"
+st_camo_own_toz_122_premium	TOZ-122 "Nahka"
+st_camo_own_toz_34_victoryday2019	TOZ-34 "Voitto"
+st_camo_own_ump45_halloween2018	H&K UMP45 "Halloween 2018"
+st_camo_own_ump45_ny16	H&K UMP45 "Uusivuosi 2016"
+st_camo_own_uzi_hurricane	Uzi "Hurrikaani"
+st_camo_own_uzi_premium_2	UZI "Shadow"
+st_camo_own_val_halloween2018	AS Val "Halloween 2018"
+st_camo_own_valmet_newyear2017	Valmet Rk.62 "Uusivuosi 2017"
+st_camo_own_valmet_victoryday2020	Valmet Rk.62 "Voitto"
+st_camo_own_vepr_12_legend_0919	Vepr-12 "Legenda"
+st_camo_own_vepr_12_newyear2021	Vepr-12 "Uusivuosi 2021"
+st_camo_own_vepr_12_premium	Vepr-12 Molot
+st_camo_own_vepr_premium	Vepr Wanderer
+st_camo_own_vepr_summer_heat_2020	Vepr "Kesähelle 2020"
+st_camo_own_vhs_2_hw2016	VHS-2 "Halloween 2016"
+st_camo_own_vityaz_newyear2018	Vityaz "Uusivuosi 2018"
+st_camo_own_vityaz_winter	Vityaz "Talvi"
+st_camo_own_vsk_94_premium	VSK-94 Guardian
+st_camo_own_vsk_94_summer_heat_2020	VSK-94 "Kesähelle 2020"
+st_camo_own_vss_forest	VSS "Metsä"
+st_camo_own_vss_victoryday2021	VSS "Voitto"
+st_camo_own_vz58_event_0917	vz. 58 P "Laboratorio"
+st_camo_own_vz58_summer_league_2019	vz. 58 P "Legenda"
+st_camo_own_winchester_1894_victoryday2019	Winchester 1894 "Voitto"
 st_camo_quilted_fabric_name	Tikattu kangas
 st_camo_red_leather_name	Legioonalainen
 st_camo_rubber_green_01_name	Etsijä
@@ -3289,7 +3404,8 @@ st_profile_selection_warning	Profiilin vaihto asettaa 20 sekunnin uudelleensynty
 st_profile_warning_weapon	Et voi mennä taisteluun ilman asetta!
 st_profile_warning_weapon_ammo	Et voi mennä taisteluun, repussa on liian vähän ammuksia!
 st_profile_warning_weapon_ammo_in_inv	Et voi mennä taisteluun, tavaroissasi on liian vähän ammuksia!
-st_ptt_action	Puhu radioon
+st_ptt_action	Puhu tiimin radioon
+st_ptt_all_action	Puhu kaikille
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Puhu lähelle
 st_put_item	Aseta ({USE})
@@ -3772,6 +3888,7 @@ st_srp_artefact_541_name	Resonanssi
 st_srp_artefact_542_description	Aktivoidut artefaktit vaikuttavat myös eläviin joukkuetovereihin 6 m:n säteellä. "He hehkuvat, sinä loistat"
 st_srp_artefact_542_name	Kaskadi
 st_srp_artefact_points	 pistettä
+st_srp_artefact_restore	Artefaktin voiman palautus 15 s välein
 st_srp_artefact_wear	Artefaktin kuluminen aktivointia kohden
 st_srp_attach_unfit	Ei sovi aseen piipun suulaitteen tai kahvan kanssa.
 st_srp_attachments	Lisävarusteet
@@ -4259,6 +4376,8 @@ st_srp_medical_323_description	Kipulääkkeen vaikuttaessa vihollisen osumien py
 st_srp_medical_323_name	Horjumaton
 st_srp_medical_324_description	Vastamyrkyn alkaessa vaikuttaa palautuva kestävyys:
 st_srp_medical_324_name	Toinen tuuli
+st_srp_medical_325_description	Vastamyrkyn vaikuttaessa liikkumisnopeuden lisäys:
+st_srp_medical_325_name	Kevyt askel
 st_srp_medical_332_description	Lisäys käsien ja jalkojen enimmäisterveyteen (ei nosta kipukynnystä):
 st_srp_medical_332_name	Vahvat luut
 st_srp_medical_333_description	Vastamyrkyn vaikuttaessa latausnopeuden lisäys:
@@ -4271,6 +4390,7 @@ st_srp_medical_seconds	 s
 st_srp_medicine_aim_time	Tähtäysaika
 st_srp_medicine_crouched_healing	Parannus kyykyssä
 st_srp_medicine_hit_slow	Hidastus luodeista
+st_srp_medicine_movement_speed	Liikkumisnopeus
 st_srp_medicine_reload_speed	Latausnopeus
 st_srp_medicine_sprint_stamina	Sprintin kestävyys
 st_srp_melee_knockback	Perälyönnin työntö
@@ -4315,6 +4435,7 @@ st_srp_pierce_stone	Kivi
 st_srp_pierce_tinplate	Pelti
 st_srp_pierce_value	%1$s · %2$s
 st_srp_play_in_squad	Ryhmässä
+st_srp_points_spent	Käytetyt pisteet
 st_srp_possible_modifiers	Mahdolliset lisäominaisuudet
 st_srp_pvb_at_limit	Bottiotteluita on jo enimmäismäärä käynnissä, yritä uudelleen minuutin kuluttua
 st_srp_pvb_at_limit_count	Bottiotteluita on jo enimmäismäärä käynnissä (%1$s/%2$s), yritä uudelleen minuutin kuluttua
@@ -4444,6 +4565,7 @@ st_srp_rooms_owner_tag	omistaja
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN-koodissa on 4 numeroa.
 st_srp_rooms_pin_hint	Tarvitaan 4 numeroa
+st_srp_rooms_pin_hint_bots	4 numeroa tai tyhjä: avoin
 st_srp_rooms_players	Pelaajat
 st_srp_rooms_playing	Ottelu käynnissä
 st_srp_rooms_pool	Karttavalikoima
@@ -4488,6 +4610,8 @@ st_srp_side_left	Vasen
 st_srp_side_right	Oikea
 st_srp_sight_distance_note	+ kauemmas, - lähemmäs
 st_srp_sight_distance_option	Tähtäimen etäisyys
+st_srp_skill_build	Kokoonpano
+st_srp_skill_build_tip	Kokoonpano %1$s: pisteitä %2$s. Oikea napsautus: sen kuvake
 st_srp_skills	Taidot
 st_srp_speed_label	Nopeus
 st_srp_speed_title	Liikkumisnopeus: %1$s
@@ -4598,6 +4722,7 @@ st_srp_weapon_recoil_heading	Rekyyli, hajonta ja heilunta
 st_srp_weapon_reload	Lataaminen
 st_srp_weapon_reload_empty	Lataus (tyhjä)
 st_srp_weapon_reload_tactical	Taktinen lataus
+st_srp_weapon_rename_refused	Vain omia aseita voi nimetä uudelleen.
 st_srp_weapon_shift_hint	Shift: lisää · Alt: ottelussa
 st_srp_weapon_slot_closed	%1$s: ei toista asetta
 st_srp_weapon_spread_growth	Hajonnan kasvunopeus

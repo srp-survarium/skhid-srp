@@ -234,6 +234,13 @@ fn inventory_actions() {
     assert_eq!(read("46 06 05000000"), M::OpenReroll { item_id: 5 });
     assert_eq!(read("46 0B 05000000"), M::SwitchForm { item_id: 5 });
     assert_eq!(
+        read("46 0C 05000000 06 D0BFD0B5D180"),
+        M::RenameItem {
+            item_id: 5,
+            name: "пер".into()
+        }
+    );
+    assert_eq!(
         read("46 07 05000000 1A040000 FF"),
         M::RerollModifier {
             item_id: 5,
@@ -609,7 +616,7 @@ fn chat_messages() {
     assert_eq!(
         read("4E 06 'S1C;P0042;5'"),
         M::RoomCreate(Ok(RoomCreate {
-            pin: 42,
+            pin: Some(42),
             kind: PrivateKind::Players,
             pool: PoolPick::default().with(0).with(2),
         }))
@@ -654,10 +661,10 @@ fn what_is_not_a_client_message_is_refused() {
         }
     }
     assert_eq!(
-        parse(0x46, &h("0C")),
+        parse(0x46, &h("0D")),
         Err(ParseError::UnknownSubType {
             id: 0x46,
-            sub: 0x0C
+            sub: 0x0D
         })
     );
     assert_eq!(

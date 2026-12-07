@@ -25,6 +25,7 @@ package survarium.controls
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.IndexEvent;
    import scaleform.clik.events.ListEvent;
+   import scaleform.clik.interfaces.IListItemRenderer;
    import scaleform.gfx.MouseEventEx;
    import scaleform.gfx.TextFieldEx;
    import survarium.data.ArmourSets;
@@ -46,7 +47,9 @@ package survarium.controls
    import survarium.interfaces.ILocalPaperDoll;
    import survarium.interfaces.ILocalPlayerProfile;
    import survarium.interfaces.IPaperDollSlot;
+   import survarium.item.InventoryItem;
    import survarium.item.ItemFactory;
+   import survarium.item.ItemNames;
    import survarium.item.WeaponMovement;
    import survarium.item.ModificationRolls;
    import survarium.messages.MessageCraftItem;
@@ -246,6 +249,10 @@ package survarium.controls
       private static const MATCH_TYPO:int = 150;
       
       private static const MATCH_TYPO_EACH:int = 25;
+
+      // A word typed that is a whole word of the name, not its start only, over the start's match
+      // (item-names.md: "feather" before "featherweight"; less than the steps between the matches).
+      private static const MATCH_WHOLE:int = 25;
       
       // The search compares small letters without accents, and Cyrillic in Latin letters (so that
       // "ak" finds АК-74М and a Ukrainian name finds its Russian spelling); every other letter and
@@ -335,6 +342,8 @@ package survarium.controls
          super();
          me = this;
          addEventListener(Event.ADDED_TO_STAGE,this.listenSearchKey);
+         ItemNames.listener = this.applyNames;
+         itemsTileList.addEventListener(Events.ITEM_RENAME,this.onItemRename);
          itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OVER,this.newItemOver);
          itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OUT,this.newItemOut);
          itemsTileList.addEventListener(ListEvent.ITEM_CLICK,this.onItemPress);
@@ -832,6 +841,7 @@ package survarium.controls
          item_data.isStack = descrData.is_stack;
          item_data.oneHanded = !descrData.double_handed;
          item_data.name = descrData.name;
+         item_data.stockName = descrData.name;
          item_data.dictId = dictId;
          if(descrData.modifiers == undefined)
          {
@@ -956,6 +966,7 @@ package survarium.controls
          var item:ItemData = this.createItem(value.dictId,value.faction_id);
          item.value = value.condition_or_stack;
          this.updateItem(item,value);
+         item.restamp();
          return item;
       }
       
@@ -1153,6 +1164,10 @@ package survarium.controls
          var words:String = item != null ? bonusKey(item) : "";
          // changed by this entry alone: the next whole inventory brings it up to date again
          delete this._entries[itemData.id];
+         if(item != null)
+         {
+            item.restamp();
+         }
          trace("updateInventoryItem::",item,this._ignoreNextAttach,(item) ? item.name : "no_item",itemData.id,itemData.upgrades,"cond::",itemData.condition_or_stack,"modifiers::",itemData.modifiers,"attached::",itemData.is_attached_to,itemData.equipped);
          if(!itemData)
          {
@@ -1393,6 +1408,7 @@ package survarium.controls
                if(!Guesses.same(itemData,this._entries[itemId]))
                {
                   this.updateItem(item,itemData);
+                  item.restamp();
                }
             }
             entries[itemId] = itemData;
@@ -1417,6 +1433,7 @@ package survarium.controls
                item.equipped = itemData.equipped;
             }
             item.upgrades = itemData.upgrades;
+            item.name = ownName(item);
             this._inventoryItems[i] = item;
             trace("ItemCreated::",item.itemId);
             if((this._cardItem))
@@ -1670,6 +1687,79 @@ package survarium.controls
          return null;
       }
       
+      // An owned item's name as shown: the account's own for a weapon it renamed, else the
+      // dictionary's (item-names.md).
+      private static function ownName(item:ItemData) : String
+      {
+         if(item.stockName == null)
+         {
+            return item.name;
+         }
+         var custom:String = item.isWeapon ? ItemNames.shown(item.itemId) : null;
+         return custom != null ? custom : item.stockName;
+      }
+
+      // ItemNames.listener: the items whose shown name changed take it, in the list, the kits and
+      // the search.
+      public function applyNames(ids:Array) : void
+      {
+         var renamed:Array = [];
+         for each(var id:int in ids)
+         {
+            var item:ItemData = this._inventoryItemsDict[id] as ItemData;
+            if(item != null && item.name != ownName(item))
+            {
+               item.name = ownName(item);
+               renamed.push(id);
+            }
+         }
+         if(renamed.length == 0)
+         {
+            return;
+         }
+         if(mainTabBar.selectedIndex == InventoryTab.INVENTORY && (this._search != null || this._filterItems != null || this._filterDictId != -1))
+         {
+            this.ApplyInventoryFilter(optionControl.getSelectedIndexes(),inventoryTabPage.selectedIndex,sellersTabPage.dataProvider[sellersTabPage.selectedIndex].faction_id,optionControl.getFilterOptions());
+         }
+         else
+         {
+            itemsTileList.invalidate(InvalidationType.ALL);
+         }
+         var pp:ILocalPlayerProfile = parent == null ? null : parent["player_profile"] as ILocalPlayerProfile;
+         for each(id in renamed)
+         {
+            if(pp != null)
+            {
+               pp.refillItem(id);
+            }
+         }
+      }
+
+      // A tile's rename icon (InventoryItem): the profiles' rename window for the weapon, its name
+      // shown at Accept (ItemNames.rename). Empty is the stock name again, once it has one of its own.
+      private function onItemRename(e:Event) : void
+      {
+         var item:ItemData = e.target is InventoryItem ? (e.target as InventoryItem).data as ItemData : null;
+         if(item == null || !item.isWeapon || item.itemId == 0)
+         {
+            return;
+         }
+         var id:int = item.itemId;
+         var custom:String = ItemNames.shown(id);
+         Message.showMessage("rename",{
+            windowLabel:LocalizationData.getName("change"),
+            acceptLabel:LocalizationData.getName("ok"),
+            cancelLabel:LocalizationData.getName("cancel"),
+            defaultText:item.stockName,
+            currentName:custom == null ? "" : custom,
+            allowEmpty:custom != null,
+            accept:function(text:String):void
+            {
+               ItemNames.rename(id,text);
+            }
+         });
+      }
+
       public function getInventoryItem(itemId:uint) : ItemData
       {
          if(this._inventoryItemsDict[itemId] == null)
@@ -1879,6 +1969,60 @@ package survarium.controls
       {
          itemsTileList.dataProvider.invalidate();
       }
+
+      // The tiles of the inventory's items `ids` drawn again, each alone: what a tile shows of its
+      // item changed (worn or not, a preset's use), the list's members and order did not
+      // (lobby-prediction.md, "A kit change draws what differs"). With `kit` (the kit changed) the
+      // chosen item's card is shown again, as the list's whole drawing shows it: the card compares
+      // the item with the kit.
+      public function redrawItems(ids:Array, kit:Boolean) : void
+      {
+         if(ids.length == 0)
+         {
+            return;
+         }
+         // A list waiting to be drawn whole (a new inventory came with the kit) is drawn now: it
+         // draws these tiles too and shows the chosen item itself.
+         this._chosenShown = false;
+         itemsTileList.validateNow();
+         if(this._chosenShown)
+         {
+            return;
+         }
+         var renderer:IListItemRenderer;
+         for(var i:uint = 0; (renderer = itemsTileList.getRendererAt(i)) != null; i++)
+         {
+            var item:ItemData = Object(renderer).data as ItemData;
+            if(item != null && item.descriptor == ItemPlace.INVENTORY && ids.indexOf(item.itemId) != -1)
+            {
+               renderer.setData(item);
+               renderer.validateNow();
+            }
+         }
+         // Not the list's own word of its chosen item (INDEX_CHANGE, onNewIndex): that also sets
+         // the list's size again, which outside the list's own drawing has it drawn whole.
+         var at:int = itemsTileList.selectedIndex;
+         if(kit && at != -1)
+         {
+            this.showChosen(itemsTileList.dataProvider[at] as ItemData);
+         }
+      }
+
+      // Whether the list showed its chosen item (onNewIndex) since redrawItems asked.
+      private var _chosenShown:Boolean = false;
+
+      // The list's chosen item on the card and its buttons, the paper doll's own choice dropped.
+      private function showChosen(item:ItemData) : void
+      {
+         this._chosenShown = true;
+         if(this.updateItemCard)
+         {
+            trace("clearSelectionByOnNewIndex");
+            (parent["player_profile"].profileItems as ILocalPaperDoll).clearSelection();
+            this.setPrimaryItem(item);
+         }
+         this.itemControlPanel.visible = true;
+      }
       
       protected function newItemOut(e:ListEvent) : void
       {
@@ -1886,6 +2030,75 @@ package survarium.controls
       
       protected function newItemOver(e:ListEvent) : void
       {
+         this.tellNear(e.itemData as ItemData);
+      }
+
+      // What the exe was last told the player is near.
+      private var _nearTold:String = "";
+
+      // The armour pieces and first weapons the player is near, told to the exe's lobby character,
+      // which makes their looks before a click (docs/notes/lobby-dress.md, "Looks made ahead"): the piece under the
+      // pointer, then the tiles in view, then the list shown, in its order; `srp_near_items` with
+      // a slot and an item's id for each, at most NEAR of them. Owned pieces only (a bought one
+      // has no id for the exe until its answer). Told when it differs from what was told last.
+      private static const NEAR:int = 256;
+
+      // While the attachments window is open for a weapon the modules it would put on it are told
+      // instead: `srp_near_modules` with the weapon's item id, then each module's id and the window's
+      // slot a double click puts it in, in the same order (UpgradeWindow.nearSlot).
+      private function tellNear(pointed:ItemData = null) : void
+      {
+         var list:DataProvider = itemsTileList.dataProvider as DataProvider;
+         if(list == null)
+         {
+            return;
+         }
+         var weapon:uint = UpgradeWindow.openWeapon();
+         var call:Array = weapon != 0 ? ["srp_near_modules",weapon] : ["srp_near_items"];
+         var told:Object = {};
+         var near:Function = function(item:ItemData):void
+         {
+            if(item == null || item.descriptor != ItemPlace.INVENTORY || item.isStack || told[item.itemId] || Guesses.guessedId(item.itemId) || call.length > 2 * NEAR)
+            {
+               return;
+            }
+            if(weapon != 0)
+            {
+               var into:int = UpgradeWindow.nearSlot(item);
+               if(into >= 0)
+               {
+                  told[item.itemId] = true;
+                  call.push(uint(item.itemId),uint(into));
+               }
+               return;
+            }
+            // the armour's slots, and the first weapon's (the one the character holds)
+            for(var slot:int = ProfileSlot.HEAD; slot <= ProfileSlot.WEAPON_1; slot++)
+            {
+               if(LocalPaperDoll.getSlotPair(item.category,slot))
+               {
+                  told[item.itemId] = true;
+                  call.push(uint(slot),uint(item.itemId));
+                  return;
+               }
+            }
+         };
+         near(pointed);
+         var renderer:IListItemRenderer;
+         for(var i:uint = 0; (renderer = itemsTileList.getRendererAt(i)) != null; i++)
+         {
+            near(Object(renderer).data as ItemData);
+         }
+         for(var j:uint = 0; j < list.length; j++)
+         {
+            near(list[j] as ItemData);
+         }
+         var text:String = call.join(",");
+         if(text != this._nearTold)
+         {
+            this._nearTold = text;
+            LocalPlayerProfile.exe.apply(null,call);
+         }
       }
       
       protected function onItemPress(e:ListEvent) : void
@@ -1920,17 +2133,9 @@ package survarium.controls
       
       override protected function onNewIndex(e:ListEvent) : void
       {
-         var paperDoll:ILocalPaperDoll;
          if(e.index != -1)
          {
-            paperDoll = parent["player_profile"].profileItems;
-            trace("clearSelectionByOnNewIndex",e.type);
-            if(this.updateItemCard)
-            {
-               paperDoll.clearSelection();
-               this.setPrimaryItem(e.itemData as ItemData);
-            }
-            this.itemControlPanel.visible = true;
+            this.showChosen(e.itemData as ItemData);
             this.onFilterShowed();
             if((this.bundleList.visible) && (e.itemData) && this.bundleList.itemId != (e.itemData as ItemData).dictId)
             {
@@ -2949,7 +3154,14 @@ package survarium.controls
          {
             return 0;
          }
-         var best:int = this.nameScore(item.name == null ? "" : String(item.name));
+         // a renamed weapon by its stock name and its own together, every word in either, any order
+         // ("pkp feather"; item-names.md): the name players give several weapons is a tag
+         var name:String = item.name == null ? "" : String(item.name);
+         if(item.stockName != null && item.stockName != item.name)
+         {
+            name = item.stockName + " " + name;
+         }
+         var best:int = this.nameScore(name);
          var loose:Boolean = _searchLoose;
          // a scope, muzzle device or grip is found by the name of a gun it fits too (the owner,
          // 2026-11-22: "vikhr ... I should see all attachments that fit that weapon")
@@ -3463,20 +3675,20 @@ package survarium.controls
       private static function wordScore(word:String, letters:String, starts:Array) : int
       {
          var at:int = letters.indexOf(word);
-         if(at == 0)
+         if(at != -1)
          {
-            return MATCH_START;
-         }
-         if(at > 0)
-         {
+            // the best of its places: a word's start (the name's own the best), a whole word more
+            var best:int = MATCH_PART;
             for(; at != -1; at = letters.indexOf(word,at + 1))
             {
                if(starts.indexOf(at) != -1)
                {
-                  return MATCH_WORD;
+                  var end:int = at + word.length;
+                  var whole:Boolean = end == letters.length || starts.indexOf(end) != -1;
+                  best = Math.max(best,(at == 0 ? MATCH_START : MATCH_WORD) + (whole ? MATCH_WHOLE : 0));
                }
             }
-            return MATCH_PART;
+            return best;
          }
          if(word.length >= SEARCH_SPREAD)
          {
@@ -4009,6 +4221,7 @@ package survarium.controls
          trace("fillItems::",filteredItems.length);
          itemsTileList.dataProvider = new DataProvider(filteredItems);
          itemsTileList.validateNow();
+         this.tellNear();
       }
       
       protected function ApplyInventoryFilter(categoryes:Array = null, category:uint = SuperCategory.ALL, seller:int = Faction.NONE, options:Object = null) : void
@@ -4154,6 +4367,7 @@ package survarium.controls
             trace("fillItems::",filteredItems.length);
             itemsTileList.dataProvider = new DataProvider(filteredItems);
             itemsTileList.validateNow();
+            this.tellNear();
             return;
          }
          var fullCheck:Boolean = !(categoryes == null || categoryes.length == 0);
@@ -4243,6 +4457,7 @@ package survarium.controls
          trace("fillItems::",filteredItems.length);
          itemsTileList.dataProvider = new DataProvider(filteredItems);
          itemsTileList.validateNow();
+         this.tellNear();
          trace("items:Filled::");
       }
       

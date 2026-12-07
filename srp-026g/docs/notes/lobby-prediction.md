@@ -140,6 +140,86 @@ lobby server's `prediction_tests`, the session rules' tests.
   draws nothing again. `SKHID_LOBBY_TIMING=on` logs each lobby movie call's time in
   `srp_patches.log`: the whole inventory's build and its movie handler, one item's, and any other
   call of 1 ms or more.
+- **A kit change draws what differs** (the owner, 2026-12-06: no jolt at a click on equipment and
+  none when the server's answer comes). Every kit change cost three long frames whatever changed:
+  the click's, the answer's and, a moment later, the presets list's. The exe's timing
+  (`SKHID_LOBBY_TIMING=on`, `client-patches/README.md`, patch 294) now times the movie's own
+  advance, and showed where they went: the paper doll drew every cell again two or three times a
+  frame (a pocket's cell with its slider costs most: 14 to 18 of them a frame), the inventory's
+  list drew every tile, and the answer, though it held what the guess had shown, did both again,
+  with the kit tabs, the missions and the ammo panel. Now:
+  - **Cells by key.** The profile gives the paper doll a slot's item as the same object while the
+    item shows the same (`LocalPlayerProfile.createItem`: its `ItemData.stamp`, a stack's count,
+    its lock; the inventory gives an item a new stamp when it makes it and when its entry
+    changed). `PaperDollBase.draw` draws a cell again only for another object, another lock or,
+    for a pocket, other pockets' rules, and when the slot is no longer as it drew it (a drop shown
+    before its request, a drag). The quick places' labels, keys and the tank's picture are set
+    once a draw and only when they differ; a slot told the state it has draws nothing
+    (`ItemDragSlot.setState`). The cells are drawn in the call that draws the kit, the one that
+    tells the exe's character (`drawKit`), not at the movie's next frame: the owner (2026-12-06)
+    saw the armour on the character before the slot showed it.
+  - **Tiles by key.** A kit change no longer tells the list to draw itself whole: the tiles of the
+    items put on or taken off are drawn (`InventoryList.redrawItems`), and the chosen item's card.
+    The presets list's answer draws the tiles whose loadout badge changed.
+  - **An equal kit draws nothing.** A kit is drawn only when what it shows differs from the kit
+    drawn (`kitContent`: its fields, the pockets' rules, each item's slot, a stack's count, a
+    lock), whether a guess or the server gives it. The server's kit as the guess showed it gives
+    the paper doll nothing; the presets are still asked for it. The same holds for what else
+    comes with every account of the server's: the kit tabs (`ProfileSelector.setupProfiles`), the
+    perk marks, the missions (`set_quest_reward_multiplier`), a pocket's count told by the ammo
+    panel.
+  - **The ammo panel when it is seen.** Closed, it is told at every kit change and every weight
+    and seen by nobody: its rows are made from its last word when it is opened, and before
+    anything asks it for one (`AmmoShareLite.fresh`: a pocket's swap on the paper doll, its
+    request).
+  - The mark's answer still comes as a ranking row, which `PlayerRanking.fillPlayers` gives the
+    profile before anything of the ranking's: with nothing to draw it costs the comparison of the
+    server's inventory with the one drawn (`Guesses.same`), a few milliseconds for a large
+    account.
+
+  Measured in the game (a headless client, an account of 268 armour pieces, the Equipment filter
+  open, the same double clicks before and after: each puts on another jacket, pair of gloves or
+  pants, 20 to 24 of them a run after a first round left out; four runs before, three after;
+  each run's median of the movie's work a frame, its advance and the calls into it, an idle
+  frame's being 7 to 10 ms):
+
+  | frame | before | after |
+  |---|---|---|
+  | the click's | 50 to 61 ms | 17 to 20 ms |
+  | the one after it | 22 to 30 ms | 8 ms |
+  | the answer's | 89 to 107 ms | 17 to 19 ms |
+  | the one after it | 20 to 23 ms | 8 to 12 ms |
+  | the presets list's | 62 to 81 ms | 10 to 12 ms |
+  | the one after it | 13 to 15 ms | 7 ms |
+  | above the idle frames', from the click to 1.5 s after | 237 to 289 ms | 50 to 65 ms |
+
+  The click's frame was 39 to 47 ms longer than an idle one and is 8 to 12 ms longer; the
+  answer's was 62 to 72 ms longer and is 1 to 2 ms longer; the presets list's was 18 to 43 ms
+  longer and is 0 to 3 ms longer. What the click's frame still holds: the request (the exe's
+  relocate_item and its panel lock), the guess's two tiles and one or two cells, the chosen
+  item's card and its buttons, the ammo panel's count of what is owned. The answer's: the
+  comparison of the server's inventory with the one drawn (about 4 ms of `Guesses.same` for this
+  account) and the weight row. The paper doll's and the inventory's panels at a run's end are the
+  same picture before and after, pixel for pixel. `scripts/lobby-prediction/check.sh` holds the
+  rules (a cell that keeps its item is not drawn again, the list not drawn whole, the server's
+  kit as guessed gives the paper doll nothing, a refusal is drawn).
+- **The loadout marks follow the kit shown** (the owner, 2026-12-06: "roman literals don't swap
+  with the equipment swap and wait for server"). The roman numerals on an inventory tile (and on
+  a craft window's slot) name the loadouts that use the item. They were the presets list's word
+  alone (`U` rows), which comes after the answer: an item put on got its numeral, and the one
+  taken off lost it, a moment after the kit showed the change. The rule is the server's
+  (`session`'s `presets::uses`): the active loadout uses what a kit of the account holds, another
+  loadout what it would put on. The movie has only the shown kit's items, and an item one kit
+  lets go may be in another, so the list now also says which kits hold each item (the entry's
+  bits 5 to 7, `lobby.md` 2.16.4). `LocalPlayerProfile.showUses` makes what is shown: the
+  server's list, the shown kit's bit of each item taken from the kit as it is shown (a guess on
+  it too), the active loadout's bit set while any kit holds the item; the other kits and the
+  other loadouts are the server's. So the marks change at the click with the cell, the answer
+  and the list that say the same draw nothing, and a refusal puts them back with the kit. The
+  sale's question and Sell duplicates read the same. The movie has no other roman numeral
+  (`Util.getRomanNumeral` has no caller; the kit tabs' level is a number the exe gives with the
+  account, `setup_player_profiles`, and still comes with the answer). A list without the kits (a
+  server before them, or no kit holding anything) is shown as the server said it.
 - **Reset:** every lobby sign-in (a first one or a reconnect) ends with `K1;0`: the movie drops
   every guess (held ones too) and shows the server's state. Nothing is reset by time.
 - **Presets:** the presets list is asked again for the server's kit only, not for a guess.

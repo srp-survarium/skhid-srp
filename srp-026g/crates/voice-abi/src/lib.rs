@@ -2,7 +2,7 @@
 //! version before constructing `Api`; a missing or incompatible DLL disables voice.
 #![no_std]
 use core::ffi::{CStr, c_char};
-pub const ABI_VERSION: u8 = 8;
+pub const ABI_VERSION: u8 = 9;
 pub type Version = unsafe extern "C" fn() -> i32;
 pub type Start = unsafe extern "C" fn(*const c_char, u32, u32) -> i32;
 pub type Stop = unsafe extern "C" fn();
@@ -13,7 +13,8 @@ pub type Ptt = unsafe extern "C" fn(i32);
 pub type Settings = unsafe extern "C" fn(f32, i32);
 /// How a place is heard, all of it in one call ([`Heard::call`]): the place,
 /// its nearby voice's gain in the left and in the right ear, how muffled that
-/// voice is (0..1), and whether its radio is heard (not 0).
+/// voice is (0..1), and which of its radio calls are heard (an [`OnRadio`]'s
+/// word).
 pub type Hear = unsafe extern "C" fn(i32, f32, f32, f32, i32);
 pub type Mute = unsafe extern "C" fn(u32);
 pub type Talking = unsafe extern "C" fn() -> u32;
@@ -170,8 +171,10 @@ impl Ears {
         self.0
     }
 }
-/// Which of the two push-to-talk keys an utterance is spoken with (the owner,
-/// 2026-11-16: "two voice buttons one for 10m one for radio").
+/// Which of the three push-to-talk keys an utterance is spoken with (the
+/// owner, 2026-11-16: "two voice buttons one for 10m one for radio";
+/// 2026-12-07: "we have team radio voice button, let's add all radio voice
+/// button").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel {
     /// The nearby voice: everyone near the speaker hears it, opponents too.
@@ -179,6 +182,9 @@ pub enum Channel {
     /// The radio: the speaker's team at any distance (in a free-for-all,
     /// everyone).
     Radio,
+    /// The radio to all: every player of the match, of both teams, at any
+    /// distance.
+    All,
 }
 impl Channel {
     /// The channel's byte on the voice wire.
@@ -186,13 +192,23 @@ impl Channel {
         match self {
             Channel::Near => 0,
             Channel::Radio => 1,
+            Channel::All => 2,
         }
     }
     pub const fn of_byte(byte: u8) -> Option<Channel> {
         match byte {
             0 => Some(Channel::Near),
             1 => Some(Channel::Radio),
+            2 => Some(Channel::All),
             _ => None,
+        }
+    }
+    /// Whether it is heard through the radio (its filter, static and
+    /// squelch), not in the world.
+    pub const fn on_radio(self) -> bool {
+        match self {
+            Channel::Near => false,
+            Channel::Radio | Channel::All => true,
         }
     }
     /// [`Ptt`]'s word for the key held: 0 none, else the channel's byte and 1.
@@ -205,8 +221,7 @@ impl Channel {
     /// The key a [`Ptt`] word says is held; a word `ptt` does not make: none.
     pub const fn of_ptt(word: i32) -> Option<Channel> {
         match word {
-            1 => Some(Channel::Near),
-            2 => Some(Channel::Radio),
+            1..=3 => Channel::of_byte((word - 1) as u8),
             _ => None,
         }
     }
@@ -229,7 +244,37 @@ impl Muffle {
         self.0
     }
 }
-/// How a place is heard, on each of its two channels.
+/// Which of a place's radio calls are heard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnRadio {
+    /// None: the local player's own place, a place of nobody, everyone before
+    /// the match's first frame.
+    Silent,
+    /// Its calls to all only: an opponent's.
+    ToAll,
+    /// Its team radio and its calls to all: a mate's (a teammate; in a
+    /// free-for-all, anyone).
+    TeamAndAll,
+}
+impl OnRadio {
+    /// [`Hear`]'s word for it.
+    pub const fn word(self) -> i32 {
+        match self {
+            OnRadio::Silent => 0,
+            OnRadio::ToAll => 1,
+            OnRadio::TeamAndAll => 2,
+        }
+    }
+    /// What a [`Hear`] word says; one `word` does not make: silent.
+    pub const fn of_word(word: i32) -> OnRadio {
+        match word {
+            1 => OnRadio::ToAll,
+            2 => OnRadio::TeamAndAll,
+            _ => OnRadio::Silent,
+        }
+    }
+}
+/// How a place is heard, on each of its three channels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Heard {
     /// Its nearby voice, in the world: from its side and by its distance;
@@ -237,25 +282,27 @@ pub struct Heard {
     pub near: Ears,
     /// How muffled that voice is.
     pub muffle: Muffle,
-    /// Whether its radio is heard: a mate's is, an opponent's never.
-    pub radio: bool,
+    /// Which of its radio calls are heard: a mate's team radio and calls to
+    /// all, an opponent's calls to all.
+    pub radio: OnRadio,
 }
 impl Heard {
-    /// Not heard on either channel.
-    pub const SILENT: Heard = Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: false };
+    /// Not heard on any channel.
+    pub const SILENT: Heard = Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: OnRadio::Silent };
     /// [`Hear`]'s arguments after the place.
     pub fn call(self) -> (f32, f32, f32, i32) {
-        (self.near.0[0], self.near.0[1], self.muffle.0, i32::from(self.radio))
+        (self.near.0[0], self.near.0[1], self.muffle.0, self.radio.word())
     }
     /// What [`Hear`]'s arguments say.
     pub fn of_call(left: f32, right: f32, muffle: f32, radio: i32) -> Heard {
-        Heard { near: Ears::new(left, right), muffle: Muffle::new(muffle), radio: radio != 0 }
+        Heard { near: Ears::new(left, right), muffle: Muffle::new(muffle), radio: OnRadio::of_word(radio) }
     }
     /// Whether an utterance on `channel` is heard at all.
     pub fn hears(self, channel: Channel) -> bool {
         match channel {
             Channel::Near => self.near != Ears::SILENT,
-            Channel::Radio => self.radio,
+            Channel::Radio => self.radio == OnRadio::TeamAndAll,
+            Channel::All => self.radio != OnRadio::Silent,
         }
     }
 }
@@ -369,15 +416,23 @@ mod tests {
     fn a_place_is_heard_as_its_one_call_says() {
         let ears = Ears::new(0.25, 1.5);
         for near in [ears, Ears::SILENT] {
-            for (muffle, radio) in [(Muffle::NONE, false), (Muffle::new(0.4), true), (Muffle::WHOLE, false)] {
+            for (muffle, radio) in [(Muffle::NONE, OnRadio::Silent), (Muffle::new(0.4), OnRadio::TeamAndAll),
+                                    (Muffle::WHOLE, OnRadio::ToAll)] {
                 let heard = Heard { near, muffle, radio };
                 let (left, right, dull, word) = heard.call();
                 assert_eq!(Heard::of_call(left, right, dull, word), heard);
                 assert_eq!(heard.hears(Channel::Near), near != Ears::SILENT);
-                assert_eq!(heard.hears(Channel::Radio), radio);
+                assert_eq!(heard.hears(Channel::Radio), radio == OnRadio::TeamAndAll);
+                assert_eq!(heard.hears(Channel::All), radio != OnRadio::Silent);
             }
         }
-        assert_eq!(Heard::of_call(0.0, 0.0, 0.0, 7), Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: true });
+        // An opponent's calls to all are heard, its team radio never.
+        let opponent = Heard::of_call(0.0, 0.0, 0.0, 1);
+        assert_eq!(opponent, Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: OnRadio::ToAll });
+        assert!(opponent.hears(Channel::All) && !opponent.hears(Channel::Radio));
+        for word in [3, 7, -1] {
+            assert_eq!(Heard::of_call(0.0, 0.0, 0.0, word), Heard::SILENT, "{word}");
+        }
         assert_eq!(Ears::new(f32::NAN, 9.0).get(), [0.0, Ears::MOST]);
         assert_eq!(Ears::new(-1.0, f32::INFINITY).get(), [0.0, Ears::MOST]);
         assert_eq!(Heard::of_call(f32::NAN, f32::NAN, f32::NAN, 0), Heard::SILENT);
@@ -385,14 +440,16 @@ mod tests {
     }
     #[test]
     fn a_channel_reads_back_from_its_byte_and_its_ptt_word() {
-        for channel in [Channel::Near, Channel::Radio] {
+        for channel in [Channel::Near, Channel::Radio, Channel::All] {
             assert_eq!(Channel::of_byte(channel.byte()), Some(channel));
             assert_eq!(Channel::of_ptt(Channel::ptt(Some(channel))), Some(channel));
         }
         assert_eq!(Channel::ptt(None), 0);
-        for word in [0, 3, -1] {
+        assert_eq!(Channel::ptt(Some(Channel::All)), 3);
+        for word in [0, 4, -1] {
             assert_eq!(Channel::of_ptt(word), None);
         }
-        assert_eq!(Channel::of_byte(2), None);
+        assert_eq!(Channel::of_byte(3), None);
+        assert!(!Channel::Near.on_radio() && Channel::Radio.on_radio() && Channel::All.on_radio());
     }
 }

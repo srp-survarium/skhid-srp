@@ -339,6 +339,110 @@ pub(super) const BACKFILL_MIGRATION: &str = "
     CREATE INDEX g26_matches_by_source ON g26_matches (source, ended_at) WHERE kind = 'public';
     ";
 
+/// The schema step that keeps what the site's bot runs need
+/// ([`MatchHistory::bot_runs`]): a match's [`Play`] and whether each line was
+/// in it from play's start to its end ([`PlayerRecord::whole`]). New columns
+/// only, NULL in a match of before: nothing kept says them (`duration_ms`
+/// counts the warm-up, a line's `played_ms` its own stays), so only the
+/// matches written from this step on have runs.
+pub(super) const PLAY_MIGRATION: &str = "
+    -- From the countdown's end to the match's end; NULL: play never began,
+    -- or a match of before.
+    ALTER TABLE g26_matches ADD COLUMN played_ms INTEGER;
+    ALTER TABLE g26_matches ADD COLUMN match_end TEXT
+        CHECK (match_end IN ('mode_rule', 'time_limit', 'deserted'));
+    -- The most roster places a team had, bots too.
+    ALTER TABLE g26_matches ADD COLUMN team_size INTEGER;
+    -- The server's patch revision then; NULL: a server of no release.
+    ALTER TABLE g26_matches ADD COLUMN revision INTEGER;
+    -- The highest equipment level of its players; NULL: not known.
+    ALTER TABLE g26_matches ADD COLUMN gear_level INTEGER;
+    ALTER TABLE g26_match_players ADD COLUMN whole INTEGER CHECK (whole IN (0, 1));
+    CREATE INDEX g26_matches_bot_runs ON g26_matches (id)
+        WHERE kind = 'vs_bots' AND played_ms IS NOT NULL;
+    ";
+
+/// How a played match came to its end (the match server's `MatchEnd` of a
+/// match that was made and reached).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum End {
+    /// The mode's own rule: a team brought every battery home, or ran out
+    /// of tickets.
+    ModeRule,
+    TimeLimit,
+    /// Everyone left, or its only player stalled.
+    Deserted,
+}
+
+impl End {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::ModeRule => "mode_rule",
+            Self::TimeLimit => "time_limit",
+            Self::Deserted => "deserted",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "mode_rule" => Self::ModeRule,
+            "time_limit" => Self::TimeLimit,
+            "deserted" => Self::Deserted,
+            _ => return None,
+        })
+    }
+
+    /// Whether the match came to its own end by its rules.
+    pub fn is_own_end(self) -> bool {
+        matches!(self, Self::ModeRule | Self::TimeLimit)
+    }
+}
+
+/// A match's play ([`PLAY_MIGRATION`]): none of a match that never began, nor
+/// of one written before the step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Play {
+    /// From the countdown's end to the match's end.
+    pub played_ms: u32,
+    pub end: End,
+    /// The most roster places a team had, the server's bots too: a match
+    /// against bots is that many a side.
+    pub team_size: u8,
+    pub conditions: Conditions,
+}
+
+/// What a match was played under, as srp knew it then.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Conditions {
+    /// The server's patch revision (`SRP_MIN_PATCH_REVISION`, which the
+    /// release sets to its own); `None`: a server of no release.
+    pub revision: Option<std::num::NonZeroU8>,
+    /// The highest equipment level of its players (`Results::match_gear`);
+    /// `None`: not known (a restart in between).
+    pub gear_level: Option<u8>,
+}
+
+/// A human of a match against the server's bots ([`MatchHistory::bot_runs`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BotRunner {
+    pub player: Named,
+    pub team: u8,
+    pub kills: u64,
+    /// In the match from play's start to its end, never away.
+    pub whole: bool,
+}
+
+/// A match against the server's bots with its [`Play`] kept, and its humans.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BotMatch {
+    pub ended_at: u64,
+    pub map_id: MapId,
+    pub mode: KeptMode,
+    pub winner: Winner,
+    pub play: Play,
+    pub humans: Vec<BotRunner>,
+}
+
 /// Where a match of the history comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -903,6 +1007,9 @@ pub struct PlayerRecord {
     /// What it did with each weapon, by items_dict id (0: no weapon known);
     /// empty when its games counted none.
     pub weapons: BTreeMap<u16, WeaponCounts>,
+    /// In the match from play's start to its end without a break; kept
+    /// with the match's [`Play`] only.
+    pub whole: bool,
 }
 
 /// What a match was, whoever played it.
@@ -926,6 +1033,8 @@ pub struct MatchRecord {
     pub replay_id: ReplayId,
     pub kind: MatchKind,
     pub info: MatchInfo,
+    /// `None`: play never began.
+    pub play: Option<Play>,
     pub players: Vec<PlayerRecord>,
     pub source: Source,
 }
@@ -1027,6 +1136,38 @@ pub enum PlayerRanking {
     HeadshotRate,
     /// Through-wall kills among kills with recorded weapon stats.
     WallKillRate,
+}
+
+/// A ratio of totals, of those with [`SCORE_AVG_MIN_MATCHES`] or more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Average {
+    ScoreAvg,
+    WinRate,
+    Kd,
+    HeadshotRate,
+}
+
+impl Average {
+    /// Its number, of `g26_player_totals` and `g26_clan_totals` alike.
+    fn number(self) -> &'static str {
+        match self {
+            Self::ScoreAvg => "CAST(t.score AS REAL) / t.matches",
+            Self::WinRate => "CAST(t.wins AS REAL) / t.matches",
+            Self::Kd => "CAST(t.kills AS REAL) / max(t.deaths, 1)",
+            Self::HeadshotRate => "CAST(t.headshots AS REAL) / max(t.kills, 1)",
+        }
+    }
+}
+
+/// What the clans' list sorts by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClanRanking {
+    /// Its level: its experience.
+    Level,
+    /// Its accepted members.
+    Members,
+    Totals(TotalsKey),
+    Average(Average),
 }
 
 /// A registered clan, as a player's tag links it.
@@ -1207,6 +1348,13 @@ struct KeptPlays {
     plays: std::sync::Arc<Plays>,
 }
 
+/// The bot runs' matches read ([`MatchHistory::bot_runs`]), with the newest
+/// match the history had then: they hold until another match is written.
+struct KeptBotRuns {
+    newest: Option<u64>,
+    matches: std::sync::Arc<Vec<BotMatch>>,
+}
+
 /// A registered clan with its totals.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClanLine {
@@ -1269,8 +1417,9 @@ pub(super) fn record(
     transaction.execute(
         "INSERT INTO g26_matches (game_match_id, replay_id, ended_at, duration_ms, map_id,
              game_mode, match_level, kind, eligibility, winner, team0_points, team1_points,
-             source)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+             source, played_ms, match_end, team_size, revision, gear_level)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+             ?18)",
         params![
             record.replay_id.match_id(),
             record.replay_id.as_str(),
@@ -1285,6 +1434,11 @@ pub(super) fn record(
             info.team_points[0],
             info.team_points[1],
             record.source.as_str(),
+            record.play.map(|play| play.played_ms),
+            record.play.map(|play| play.end.as_str()),
+            record.play.map(|play| play.team_size),
+            record.play.and_then(|play| play.conditions.revision).map(|revision| revision.get()),
+            record.play.and_then(|play| play.conditions.gear_level),
         ],
     )?;
     let match_id = transaction.last_insert_rowid();
@@ -1296,9 +1450,9 @@ pub(super) fn record(
             "INSERT INTO g26_match_players (match_id, account_id, clan_id, team, place, presence,
                  rating, score, kills, deaths, assists, headshots, grenade_kills, melee_kills,
                  batteries, captures, artefacts, shots, hits, seat, outcome, played_ms, experience,
-                 ended_at)
+                 ended_at, whole)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
+                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
             params![
                 match_id,
                 player.account_id,
@@ -1324,6 +1478,7 @@ pub(super) fn record(
                 line.played_ms,
                 line.experience,
                 ended_at,
+                record.play.map(|_| player.whole),
             ],
         )?;
         record_kits(&transaction, match_id, player)?;
@@ -1493,7 +1648,7 @@ fn players_of(
         }
     }
     let mut statement = transaction.prepare_cached(&format!(
-        "SELECT p.account_id, p.clan_id, {LINE} FROM g26_match_players p
+        "SELECT p.account_id, p.clan_id, p.whole, {LINE} FROM g26_match_players p
          WHERE p.match_id = ?1 ORDER BY p.seat"
     ))?;
     let players = statement
@@ -1502,9 +1657,10 @@ fn players_of(
             Ok(PlayerRecord {
                 account_id,
                 clan_id: row.get(1)?,
-                line: line_at(row, 2)?,
+                line: line_at(row, 3)?,
                 kits: kits.remove(&account_id).unwrap_or_default(),
                 weapons: weapons.remove(&account_id).unwrap_or_default(),
+                whole: row.get::<_, Option<bool>>(2)?.unwrap_or(false),
             })
         })?
         .collect::<rusqlite::Result<_>>()?;
@@ -1967,6 +2123,8 @@ pub struct MatchHistory {
     /// The maps and modes views' sums ([`Self::plays`]) by window, each
     /// kept until a match is written.
     plays: Mutex<BTreeMap<PlayWindow, KeptPlays>>,
+    /// The bot runs' matches ([`Self::bot_runs`]).
+    bot_runs: Mutex<Option<KeptBotRuns>>,
 }
 
 impl MatchHistory {
@@ -1998,6 +2156,7 @@ impl MatchHistory {
             connections,
             next: AtomicUsize::new(0),
             plays: Mutex::new(BTreeMap::new()),
+            bot_runs: Mutex::new(None),
         })
     }
 
@@ -2080,8 +2239,16 @@ impl MatchHistory {
         let connection = self.reader();
         let skills = connection
             .prepare_cached(
+                // The build in effect: the active loadout's (`skill-loadouts.md`; no row:
+                // loadout 1, build 1).
                 "SELECT skill_id, points FROM g26_skills
-                 WHERE account_id = ?1 AND points > 0 ORDER BY seq",
+                 WHERE account_id = ?1 AND points > 0 AND build = COALESCE((
+                     SELECT b.build FROM g26_preset_builds b
+                     WHERE b.account_id = ?1 AND b.preset = COALESCE((
+                         SELECT a.preset - 1 FROM g26_preset_active a WHERE a.account_id = ?1
+                     ), 0)
+                 ), 0)
+                 ORDER BY seq",
             )?
             .query_map([account_id], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
@@ -2503,23 +2670,104 @@ impl MatchHistory {
         Ok(plays)
     }
 
-    /// The top `limit` registered clans by `by`.
+    /// Every match against the server's bots with its [`Play`] kept, with its
+    /// humans, the oldest first: the site's bot runs are chosen from them
+    /// (`web-server` `history::runs`). Read once (the matches by
+    /// `g26_matches_bot_runs`, each one's lines by the primary key) and kept
+    /// until a match is written, as [`Self::plays`].
+    pub fn bot_runs(&self) -> Result<std::sync::Arc<Vec<BotMatch>>, PersistError> {
+        let connection = self.reader();
+        let newest: Option<u64> = connection
+            .query_row("SELECT MAX(id) FROM g26_matches", [], |row| row.get::<_, Option<i64>>(0))?
+            .map(|id| id as u64);
+        if let Some(kept) = &*self.bot_runs.locked()
+            && kept.newest == newest
+        {
+            return Ok(kept.matches.clone());
+        }
+        let mut statement = connection.prepare_cached(&format!(
+            "SELECT m.id, m.ended_at, m.map_id, m.game_mode, m.winner, m.played_ms, m.match_end,
+                 m.team_size, m.revision, m.gear_level, p.team, p.kills, p.whole, {NAMED}
+             FROM g26_matches m CROSS JOIN g26_match_players p ON p.match_id = m.id
+             JOIN g26_accounts a ON a.account_id = p.account_id
+             {CLAN_JOIN}
+             WHERE m.kind = 'vs_bots' AND m.played_ms IS NOT NULL
+             ORDER BY m.id, p.seat"
+        ))?;
+        let mut rows = statement.query([])?;
+        let mut matches: Vec<(i64, BotMatch)> = Vec::new();
+        while let Some(row) = rows.next()? {
+            let id: i64 = row.get(0)?;
+            let runner = BotRunner {
+                team: row.get(10)?,
+                kills: u64_at(row, 11)?,
+                whole: row.get::<_, Option<bool>>(12)?.unwrap_or(false),
+                player: named_at(row, 13)?,
+            };
+            if let Some((last, kept)) = matches.last_mut()
+                && *last == id
+            {
+                kept.humans.push(runner);
+                continue;
+            }
+            let winner: String = row.get(4)?;
+            let end: String = row.get(6)?;
+            matches.push((
+                id,
+                BotMatch {
+                    ended_at: u64_at(row, 1)?,
+                    map_id: MapId::new(row.get(2)?),
+                    mode: KeptMode::of_number(row.get(3)?),
+                    winner: Winner::parse(&winner).ok_or_else(|| bad("winner", &winner))?,
+                    play: Play {
+                        played_ms: row.get(5)?,
+                        end: End::parse(&end).ok_or_else(|| bad("match_end", &end))?,
+                        team_size: row.get(7)?,
+                        conditions: Conditions {
+                            revision: row
+                                .get::<_, Option<u8>>(8)?
+                                .and_then(std::num::NonZeroU8::new),
+                            gear_level: row.get(9)?,
+                        },
+                    },
+                    humans: vec![runner],
+                },
+            ));
+        }
+        let runs = std::sync::Arc::new(matches.into_iter().map(|(_, kept)| kept).collect());
+        *self.bot_runs.locked() = Some(KeptBotRuns {
+            newest,
+            matches: std::sync::Arc::clone(&runs),
+        });
+        Ok(runs)
+    }
+
+    /// The top `limit` registered clans by `by` (an average: of those with
+    /// [`SCORE_AVG_MIN_MATCHES`] or more).
     pub fn clans(
         &self,
-        by: TotalsKey,
+        by: ClanRanking,
         order: Order,
         limit: usize,
     ) -> Result<Vec<ClanLine>, PersistError> {
         let connection = self.reader();
+        let (filter, number) = match by {
+            ClanRanking::Level => (String::new(), "c.experience".to_owned()),
+            ClanRanking::Members => (String::new(), "members".to_owned()),
+            ClanRanking::Totals(key) => (String::new(), format!("t.{}", key.column())),
+            ClanRanking::Average(average) => (
+                format!("AND t.matches >= {SCORE_AVG_MIN_MATCHES}"),
+                average.number().to_owned(),
+            ),
+        };
         let mut statement = connection.prepare_cached(&format!(
             "SELECT c.clan_id, c.name, c.tag, c.experience,
                  (SELECT COUNT(*) FROM g26_clan_members cm
-                  WHERE cm.clan_id = c.clan_id AND cm.status = 0),
+                  WHERE cm.clan_id = c.clan_id AND cm.status = 0) AS members,
                  {TOTALS}
              FROM g26_clan_totals t JOIN g26_clans c ON c.clan_id = t.clan_id
-             WHERE c.registered != 0
-             ORDER BY t.{} {}, t.clan_id LIMIT ?1",
-            by.column(),
+             WHERE c.registered != 0 {filter}
+             ORDER BY {number} {}, t.clan_id LIMIT ?1",
             order.sql()
         ))?;
         let rows = statement.query_map([bounded(limit)], clan_line)?;
@@ -2614,24 +2862,12 @@ fn top_query(by: PlayerRanking, order: Order) -> String {
             "CAST(t.hits AS REAL) / t.shots".to_owned(),
             "t.account_id",
         ),
-        PlayerRanking::ScoreAvg => (
-            averaged,
-            "CAST(t.score AS REAL) / t.matches".to_owned(),
-            "t.account_id",
-        ),
-        PlayerRanking::WinRate => (
-            averaged,
-            "CAST(t.wins AS REAL) / t.matches".to_owned(),
-            "t.account_id",
-        ),
-        PlayerRanking::Kd => (
-            averaged,
-            "CAST(t.kills AS REAL) / max(t.deaths, 1)".to_owned(),
-            "t.account_id",
-        ),
+        PlayerRanking::ScoreAvg => (averaged, Average::ScoreAvg.number().to_owned(), "t.account_id"),
+        PlayerRanking::WinRate => (averaged, Average::WinRate.number().to_owned(), "t.account_id"),
+        PlayerRanking::Kd => (averaged, Average::Kd.number().to_owned(), "t.account_id"),
         PlayerRanking::HeadshotRate => (
             averaged,
-            "CAST(t.headshots AS REAL) / max(t.kills, 1)".to_owned(),
+            Average::HeadshotRate.number().to_owned(),
             "t.account_id",
         ),
         PlayerRanking::WallKillRate => (averaged, "wall_kill_rate".to_owned(), "t.account_id"),
@@ -2855,6 +3091,7 @@ mod tests {
         static MATCHES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
         MatchRecord {
             source: Source::Live,
+            play: None,
             replay_id: ReplayId::new(
                 MATCHES.fetch_add(1, Ordering::Relaxed),
                 std::time::UNIX_EPOCH + std::time::Duration::from_secs(ended_at),
@@ -2879,6 +3116,7 @@ mod tests {
                         kit(2, 4, &[(7, PISTOL)]),
                     ],
                     weapons: weapons(10, 80),
+                    whole: false,
                 },
                 PlayerRecord {
                     account_id: 11,
@@ -2886,6 +3124,7 @@ mod tests {
                     line: line(1, 1, 100, 6, 14),
                     kits: vec![kit(1, 6, &[(7, AK)])],
                     weapons: BTreeMap::new(),
+                    whole: false,
                 },
             ],
         }
@@ -2896,7 +3135,7 @@ mod tests {
         let mut repository = SqliteGameRepository::open(&dir.db()).unwrap();
         let mut alice = Account::new("Alice");
         alice.rating = 150;
-        alice.skills = vec![(103, 2), (101, 5)];
+        *alice.skills_mut() = vec![(103, 2), (101, 5)];
         repository.save(10, &alice).unwrap();
         repository.save(11, &Account::new("Bob")).unwrap();
         repository
@@ -3493,7 +3732,7 @@ mod tests {
         );
         assert!(history.best(0, 10, &everything).unwrap().is_empty());
         assert!(history.player_days(10, 0).unwrap().is_empty());
-        assert!(history.clans(TotalsKey::Matches, Order::Descending, 10).unwrap().is_empty());
+        assert!(history.clans(ClanRanking::Totals(TotalsKey::Matches), Order::Descending, 10).unwrap().is_empty());
         assert_eq!(history.favourites(10, 10).unwrap(), Favourites::default());
         // The next one counts.
         repository.record_match(&record(PUBLIC, 200)).unwrap();
@@ -3578,6 +3817,7 @@ mod tests {
                     line: line(0, 1, 1000 + u64::from(account_id), 50, 0),
                     kits: Vec::new(),
                     weapons: BTreeMap::new(),
+                    whole: false,
                 }
             })
             .collect();
@@ -3625,6 +3865,7 @@ mod tests {
             repository
                 .record_match(&MatchRecord {
                     source: Source::Live,
+                    play: None,
                     replay_id: record(PUBLIC, 100).replay_id,
                     ..played.clone()
                 })
@@ -3678,6 +3919,18 @@ mod tests {
         );
         assert_eq!(card.rating, 150);
         assert_eq!(card.skills, [(103, 2), (101, 5)]);
+        // The build of the active loadout (`skill-loadouts.md`): loadout 3, carrying build 2.
+        let mut alice = Account::new("Alice");
+        alice.rating = 150;
+        *alice.skills_mut() = vec![(103, 2), (101, 5)];
+        crate::v026g::presets::choose(&mut alice, 3, 0).unwrap();
+        crate::v026g::presets::choose_skill_build(&mut alice, survarium::v026g::skills::BuildId::ALL[1]);
+        *alice.skills_mut() = vec![(201, 4)];
+        repository.save(10, &alice).unwrap();
+        assert_eq!(history.player(10).unwrap().unwrap().skills, [(201, 4)]);
+        crate::v026g::presets::choose(&mut alice, 1, 0).unwrap();
+        repository.save(10, &alice).unwrap();
+        assert_eq!(history.player(10).unwrap().unwrap().skills, [(103, 2), (101, 5)]);
         assert_eq!(
             card.totals,
             Totals {
@@ -4073,7 +4326,7 @@ mod tests {
         repository
             .record_match(&record(MatchKind::Private, 200))
             .unwrap();
-        let clans = history.clans(TotalsKey::Matches, Order::Descending, 10).unwrap();
+        let clans = history.clans(ClanRanking::Totals(TotalsKey::Matches), Order::Descending, 10).unwrap();
         assert_eq!(clans.len(), 1);
         assert_eq!(
             (clans[0].tag.as_str(), clans[0].level, clans[0].members),
@@ -4157,6 +4410,7 @@ mod tests {
             line,
             kits: Vec::new(),
             weapons: BTreeMap::new(),
+            whole: false,
         };
         let with = |winner, players: Vec<PlayerRecord>| {
             let mut played = record(PUBLIC, 100);
@@ -4170,6 +4424,7 @@ mod tests {
             line: line(team, 1, 100, 6, 14),
             kits: Vec::new(),
             weapons: BTreeMap::new(),
+            whole: false,
         };
         for played in [
             // Three members on the winning team: one match, one win.
@@ -4213,6 +4468,7 @@ mod tests {
             // Not public: never counted.
             MatchRecord {
                 source: Source::Live,
+                play: None,
                 kind: MatchKind::Private,
                 ..with(Winner::FirstTeam, vec![of_clan(10, line(0, 1, 999, 99, 0))])
             },
@@ -4250,7 +4506,7 @@ mod tests {
         );
         // The list of clans and the clan's matches agree with the card.
         assert_eq!(
-            history.clans(TotalsKey::Matches, Order::Descending, 10).unwrap()[0].totals,
+            history.clans(ClanRanking::Totals(TotalsKey::Matches), Order::Descending, 10).unwrap()[0].totals,
             totals
         );
         let listed = history.matches(None, 50, Some(7)).unwrap();

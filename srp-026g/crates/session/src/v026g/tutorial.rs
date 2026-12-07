@@ -198,7 +198,8 @@ pub fn signup_grant_with(account: &mut Account, starter_kit: bool) {
         // The levels below it pay nothing. Before the kits: they carry the
         // skills' modifiers.
         account.exp_total = start_experience();
-        account.skills = grant.skills.clone();
+        // Build 1, every loadout's (`skill-loadouts.md`).
+        account.skill_builds = super::skill_builds::SkillBuilds::single(grant.skills.clone());
     }
     for dict_id in starter_ammo(dictionary) {
         let owned = account

@@ -189,10 +189,10 @@ va	name	location	role	basis
 0x000252a0	vostok::render::scene_renderer::set_model_foreground	stack+8	render-model resource reference	inferred
 0x000252a0	vostok::render::scene_renderer::set_model_foreground	stack+12	surface-ID selector forwarded to world callback in EDX	inferred
 0x000252a0	vostok::render::scene_renderer::set_model_foreground	stack+16 (low byte)	foreground Boolean forwarded in CL	inferred
-0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+4	scene_renderer receiver	inferred
-0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+8	render-model resource reference	inferred
-0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+12	surface-ID selector forwarded in EDX	inferred
-0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+16	32-bit visibility value forwarded in ECX	inferred
+0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+4	scene_renderer receiver (the player's calls: 0x1F37F3, 0x243EB9)	observed
+0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+8	the model instance's reference (a player model's +108h), a reference taken for the command	observed
+0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+12	the surface id: a combined skin's surfaces carry their part's (the armour slots 0..6, the head's 7: first person hides 0, 5, 6, 7 at 0x1F37DE..0x1F387C, a scoped aim the mask's 1 at 0x243EA3); world::set_model_visible_by_id 0x118890 writes every surface whose [+38h]+50h is it	observed
+0x000253e0	vostok::render::scene_renderer::set_model_visible	stack+16	the views the surfaces are drawn in, their +44h: 3 every view (a new instance's, assign_original 0x15A3B9), 2 not the main one (first person), 0 none; skeleton_render_model_instance::get_surfaces 0x15A450 tests it against a view's mask when asked to, and gives every surface when not (the streaming's get_all_surfaces 0x159700, set_model_visible_by_id itself)	observed
 0x00025520	vostok::render::scene_renderer::build_lpv_geometry	stack+4	scene_renderer receiver	inferred
 0x00025520	vostok::render::scene_renderer::build_lpv_geometry	stack+8	scene handle reference	inferred
 0x00025660	vostok::render::scene_renderer::set_grass	stack+4	scene_renderer receiver	inferred
@@ -781,9 +781,9 @@ va	name	location	role	basis
 0x001187d0	vostok::render::engine::world::set_model_foreground_by_id	stack+4	render-model resource reference	inferred
 0x001187d0	vostok::render::engine::world::set_model_foreground_by_id	stack+8	surface-ID compared against field+0x50 of object at surface+0x38	inferred
 0x001187d0	vostok::render::engine::world::set_model_foreground_by_id	stack+12 (low byte)	foreground Boolean written to each matching surface+0x63	inferred
-0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+4	render-model resource reference	inferred
-0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+8	surface-ID compared against field+0x50 of object at surface+0x38	inferred
-0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+12	32-bit visibility value written to each matching surface+0x44	inferred
+0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+4	the model instance's reference (one taken for the call, +D0h); its surfaces are asked for unfiltered (vtable+58h with the filter 0 and room for AAh, 0x1188B6..0x1188EA)	observed
+0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+8	the surface id, compared with [[surface+38h]+50h] (0x11890D)	observed
+0x00118890	vostok::render::engine::world::set_model_visible_by_id	stack+12	the views, written to each matching surface's +44h (0x118912): 3 every view, 2 not the main one, 0 none	observed
 0x001189c0	vostok::render::engine::world::add_light	stack+4	scene resource reference	inferred
 0x001189c0	vostok::render::engine::world::add_light	stack+8	light ID forwarded in EAX	inferred
 0x001189c0	vostok::render::engine::world::add_light	stack+12	light_props pointer	inferred
@@ -1887,6 +1887,7 @@ va	name	location	role	basis
 0x001b6910	vostok::render::stage_visibility::`scalar deleting destructor'	entry ESP+4 low byte, bit0	conditional object deallocation flag	observed
 0x001b69f0	vostok::render::stage_visibility::debug_render	ECX	receiver with forwarded fields4,14,18,20	observed
 0x001b6a10	vostok::render::stage_visibility::execute_stage	EAX	receiver copied to ESI	observed
+0x001b6a10	vostok::render::stage_visibility::execute_stage	dword [[surface+3Ch]+110h] at 0x1B6ABB	each surface of the camera's list (scene view +44A0h..+44A4h; with the options' +12Dh on, not one whose +61h is set) has its model instance's +110h exchanged with the frame count plus one ([[ESI+8]+1D8h]+28h, inc at 0x1B6AB4): what player::mt_draw's cull reads	observed
 0x001b6f60	vostok::render::stage_visibility::filter_and_sort_particles	entry ESP+4	stage_visibility owner	observed
 0x001b6f60	vostok::render::stage_visibility::filter_and_sort_particles	entry ESP+8 low byte	nonzero bypasses initial occlusion/enable filtering; sorting or material partition still occurs	observed
 0x001b7210	vostok::render::stage_visibility::filter_and_sort_ambient_lights	EAX	stage_visibility owner	observed
@@ -2560,6 +2561,7 @@ va	name	location	role	basis
 0x00245250		ECX		auto
 0x002474a0	survarium::player::mt_draw	ECX	the player	observed
 0x002474a0	survarium::player::mt_draw	byte [EBX+0F4E2h] at 0x24757C	the player's model not seen the last frame (0x247519, setb); `je 0x247592` draws, then `cmp dword [ebx+12Ch],0 / jne 0x247811` culls; EAX = [player+F290h] live into 0x247592	observed
+0x002474a0	survarium::player::mt_draw	dword [[[EBX+0F290h]+108h]+110h] at 0x247513	the model's render instance's frame last seen, compared with the render world's frame count ([[[[EBX+0F478h]+534Ch]+164h]]+28h, 0x2474F0..0x24750A): below it, +F4E2h is 1 (setb 0x247519)	observed
 0x002474a0	survarium::player::mt_draw	byte [EBP-1] at 0x247576	the world's own player (0x2474E0..0x2474EC): its model and held item are drawn (jne 0x247592) whatever +F4E2h says; the not-seen cull applies to the other players only; only model +10Dh 0 (out of the scene, 0x247569) takes the culled path for it	observed
 0x00248ad0	survarium::step_manager::on_step	ECX	step_manager (+4 the game world)	observed
 0x00248ad0	survarium::step_manager::on_step	EAX	foot position (float3*; the ground ray starts 1 m above it, 2 m long)	observed
@@ -5419,6 +5421,7 @@ va	name	location	role	basis
 0x0031c6b0	survarium::artefact_container_core::can_use	ECX	the container (entry ESP+4 the user, a pointer to the player): usable only while the container's artefact [ECX+4Ch] is in state 2 ([+280h]) and the user's inventory [player+10Ch] has an artefact slot ([+16Ch] > 0) and [+178h] = 0 (0x31C6EC..0x31C70B); a free slot is not asked: a full inventory may take one	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+4	the player (+115h kit, +6B8h profile, +15Ch and +190h the two speed tables read by 0x2F0980)	observed
 0x002dbb50	survarium::base_player::movement_speed	stack+10h	byte flag: also apply modifiers 4 and 20 through apply_modifiers 0x2D5BC0 and take the lower speed	observed
+0x002dc010	survarium::base_player::max_speed	EAX	the player (mov esi,eax at 0x2DC014; ESI holds it to 0x2DC087, where it becomes the modifier index 4): +128h the held item (its vtable +50h is_sprinting), +1E8h..+1F4h walk_fwd's and sprint_fwd's desired and minimal, +115h the kit, +6B8h the profile	observed
 0x002e2a30	survarium::weapon_core::initialize	EDI	the weapon; at 0x2E2C26..0x2E2C9C its movement node (+610h, value +61Ch) is added to the kit container (0x2D5A90) unless modifier 62 (Bear Arms, additive, apply_modifier 0x2D5AE0 with B 0) is above 0 and the value is not	observed
 0x00339630	survarium::bullet_manager::explode	ESI	the splash: grenade_set_core +278h (0x30A350) or a booby trap's (0x3055F0) 40h bytes: +28h splash_radius, +2Ch splash_min_damage, +30h splash_max_damage, +34h splash_pierce	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+4	the bullet manager (game_world_core +18F58h; +98h its physics world)	observed
@@ -5948,7 +5951,7 @@ va	name	location	role	basis
 0x000181e0	message_processor	entry ESP+4..ESP+10h	hwnd, message, wParam, lParam (stdcall, ret 10h); inside, with EBX ESI EDI pushed, lParam at ESP+1Ch	observed
 0x000181e0	message_processor	ESP+1Ch at 0x1835F	WM_INPUTLANGCHANGEREQUEST's HKL: passed to DefWindowProc (0x18377) only when survarium::game slot 44h (0x1EE7C0) says a text input is focused, else dropped (return 0, 0x18272); patch 107's site window.lang_request	observed
 0x000181e0	message_processor	ESP+1Ch at 0x183E3	WM_INPUTLANGCHANGE's HKL: ActivateKeyboardLayout(hkl, KLF_SETFORPROCESS) at 0x183FE when a text input is focused, then DefWindowProc; patch 107's site window.lang_change	observed
-0x001ee7c0	survarium::game::is_text_input_focused	ECX	the game (its slot 44h, called through engine_world+2D0h at 0x18359 and 0x183DD); +586Ch set to 1 by game::game 0x1E935D, switch_to_lobby 0x1ED256 and switch_to_login 0x1ED2E6, 0 by game::unload 0x1ED1D8, +1/-1 by chat_handler::focus 0x209BF8/0x209C10	observed
+0x001ee7c0	survarium::game::is_text_input_focused	ECX	the game (its slot 44h, called through engine_world+2D0h at 0x18359 and 0x183DD); +586Ch set to 1 by game::game 0x1E935D, switch_to_lobby 0x1ED256 and switch_to_login 0x1ED2E6, 0 by game::switch_to_game_world 0x1ED1D8 (a match's start), +1/-1 by chat_handler::focus 0x209BF8/0x209C10	observed
 0x00332810	survarium::body_part_parameters::apply_hit_modifiers	EAX	the hit (its type +1Ch, its owner +20h)	observed
 0x00332810	survarium::body_part_parameters::apply_hit_modifiers	EDI	&damage (f32, in place)	observed
 0x00332810	survarium::body_part_parameters::apply_hit_modifiers	stack+4	the pool's model +3B8h (its player at [[it]]+3B0h)	observed
@@ -7612,7 +7615,53 @@ va	name	location	role	basis
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+4	the project being made: each result's generic_anomaly_core (the resource less 10h, 0x22EC05) is pushed into its anomalies' vector +1D8h (0x22EC36), a reference held (+0E0h)	observed
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	entry ESP+8	the queries' result: +38h how many, the first resource at +12Ch, 2E0h a result	observed
 0x0031b4b0	survarium::generic_anomaly_core::activate	ECX	the anomaly: when it spawns artefacts (+124h) each container of +140h..+144h is put in the world (usable_object::insert 0x2F8300) and its +65h set; deactivate 0x31B530 takes them out and clears it	observed
+0x002f4760	survarium::respawn_point_core::on_inserted [descriptive]	ECX	the point (zones +28h, +2Ch; null after its destructor: read of 4 at 0x2F4768)	observed
+0x002f4760	survarium::respawn_point_core::on_inserted [descriptive]	entry ESP+4	the project, then the config value's 18h bytes	observed
+0x0022b610	survarium::simple_game_project::add_server_object [descriptive]	ECX	the project	observed
+0x0022b610	survarium::simple_game_project::add_server_object [descriptive]	EAX	the object	observed
+0x0022b610	survarium::simple_game_project::add_server_object [descriptive]	entry ESP+4	the config value, 18h bytes	observed
+0x002d5860	survarium::pvp_match_core::insert_into_project [descriptive]	entry ESP+4	the match (network_client::on_match_ready 0x27AB76, the replay's 0x219113)	observed
+0x002d57f0	survarium::pvp_match_core::unload [descriptive]	entry ESP+4	the match (game_world::unload 0x1F8B59, the world's +4D4Ch)	observed
+0x00317040	survarium::player_respawn_rule_base::add_points_to_project [descriptive]	ECX	the rule's +108h part (its groups at ECX+80h)	observed
+0x00317040	survarium::player_respawn_rule_base::add_points_to_project [descriptive]	entry ESP+4	the project, then its config value (18h bytes)	observed
+0x00313ea0	survarium::gather_victory_items_rule::resolve_links	ECX	the rule's +108h part (its containers' array at ECX+28h, the rule's +130h)	observed
+0x00313ea0	survarium::gather_victory_items_rule::resolve_links	entry ESP+4	the project, then its config value (18h bytes)	observed
+0x002668a0	survarium::gather_victory_items_rule_core::release_containers [descriptive]	entry ESP+4	the containers' end (0x266776)	observed
+0x002668a0	survarium::gather_victory_items_rule_core::release_containers [descriptive]	entry ESP+8	their begin (0x266774)	observed
+0x001f9740	survarium::game_world::set_match	EAX	the game world (its match +4D4Ch replaced; the old one's reference given back, 0xE0210 at 0, with no pvp_match_core::unload)	observed
+0x001f9740	survarium::game_world::set_match	ECX	a holder of the new match (its count raised)	observed
 0x00317da0	survarium::timelimit_rule_core::timelimit_rule_core	ESI	the rule: game_match_rule_base 0x313900 of type 2, then +134h the entered mask 0, +148h the state 0, +14Ch N (the options' +577B5h, 0x317E0C), and of the mode config's mode.parameters +138h match_time x 1000 (0x317E4A), +13Ch wait_time x 60000 (0x317E67), +140h countdown_time x 1000 (mov [esi+140h],ecx at 0x317E92), +144h wait_player_percent (0x317EB2, 0x317EC9)	observed
 0x00317da0	survarium::timelimit_rule_core::timelimit_rule_core	entry ESP+4	its arguments' block: [+0] the match options (N read at 0x317E0C), [+0Ch] the mode config's root (0x317E18, the lookups 0xF6B10 of mode, parameters and each key)	observed
 0x00317ee0	survarium::timelimit_rule_core::on_match_ready	ECX	the rule: state +148h := 1 (the core's copy +18FE4h too), start +12Ch and +130h := the time	observed
 0x00317ee0	survarium::timelimit_rule_core::on_match_ready	entry ESP+4	the time, ms	observed
+0x003b9230	vostok::input::platform::keyboard::translate_text's keypad move	ESI	the key's address (translate_text's entry ESP+4): GetKeyState(VK_NUMLOCK) (slot 0xAEFF5C) not 0 and the key 47h..52h moves DIK_NUMPAD7..9 to 8..0Ah, 4..6 to 5..7, 1..3 to 2..4, 0 to 0Bh (the table at 0x3B9298); 4Ah, 4Eh and every other key unchanged	observed
+0x001fdd70	survarium::swf_input_translator::process_keyboard	ECX	the input world (its vtable+24h the keyboard: the text from its slot 8, translate_text, at 0x1FDDE1)	observed
+0x001fdd70	survarium::swf_input_translator::process_keyboard	entry ESP+4	the translator's bind map (get_bind 0x1FDED0)	observed
+0x001fdd70	survarium::swf_input_translator::process_keyboard	entry ESP+8	the key, a DirectInput code	observed
+0x001fdd70	survarium::swf_input_translator::process_keyboard	entry ESP+12	the kind: 1 down (the key event, then a character bind's text), 2 up, 3 held (repeats every 100 ms after 500 ms)	observed
+0x001fdd70	survarium::swf_input_translator::process_keyboard	entry ESP+16	the receiver handed to the key and text events (0x2AF680, 0x2AF700; its +14h the time a held key repeats from)	observed
+0x001fdd70	survarium::swf_input_translator::process_keyboard	entry ESP+20	the time in ms	observed
+0x001fded0	survarium::swf_input_translator::get_bind	EAX	the bind map (an stlport map by key)	observed
+0x001fded0	survarium::swf_input_translator::get_bind	entry ESP+4	the key, a DirectInput code	observed
+0x000181e0	message_processor	EBX (wParam's low word) at 0x1827A	WM_ACTIVATE: WA_ACTIVE or WA_CLICKACTIVE (1, 2) runs the engine's activation (vtable +34h) and ShowCursor(FALSE) until the count is below 0 (0x182C0); WA_INACTIVE the deactivation (+38h, +40h) and ShowCursor(TRUE) until it is 0 or more (0x18310)	observed
+0x000184f0	new_window	WNDCLASSEXA at 0x1AFFF90 (RegisterClassExA 0x18624)	style CS_OWNDC (40h), message_processor, hCursor 0 (0x185BC): the game's window has no class cursor, so over it the system's cursor is none whatever ShowCursor's count	observed
+0x00209b30	survarium::chat_handler::focus	at 0x209BB9..0x209C10	+0Ch the chat open (the argument, kept 0x209BBC); open: the handler added to the input world (the game's vtable +38h, its +10h add_handler, 0x209BC3..0x209BE2) and game+586Ch +1 (lock xadd 0x209BF8); closed: removed (+14h) and game+586Ch -1 (0x209C10)	observed
+0x001ed170	survarium::game::switch_to_game_world	at 0x1ED1D2	game+586Ch (the text inputs that have the keyboard) set to 0 (xchg 0x1ED1D8) after the game world became the active scene: a match starts with no text input	observed
+0x00241250	survarium::player_input_handler::process_first_person_mode	at 0x2421B0	the epilogue (the early exit 0x241284 comes here too): EBX the handler, its turn +338h the frame's (on_before_processing set 0 at 0x241107, on_mouse_move adds the yaw at 0x240374 and the pitch at 0x2403D1, the turn keys at 0x24142A..0x24151F); patch 316 reads it here (input_builder.end)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	ECX	the movie (lobby_menu::update_ui: [[[menu+690h]+108h]+4], through its vtable 0x8BE358 +5Ch at 0x220B14)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	entry ESP+4	the seconds since the last advance, a float (update_ui: its milliseconds x 0.001)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	entry ESP+8	the frames it may catch up (update_ui: 0)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	entry ESP+12	whether it captures the frame for the renderer, a byte (update_ui: 1; read at 0x51F1EF)	observed
+0x001c2120	vostok::render::texture_streaming_async_worker::update_wanted_mips	texture+0x110	a streamable texture's instances (148h a texture, the list by +4): the wanted mips are the most any instance asks (0x1C8640 at 0x1C22CC, from the eye's distance to its sphere, its texel factor and the screen's height: no test of what a view sees), 1 with no instance (0x1C2182)	observed
+0x0015a290	vostok::render::skeleton_render_model_instance::assign_original	surface+0x44	a new instance's surfaces are seen in every view: mov dword [eax+44h],3 (0x15A3B9)	observed
+0x00284f20	survarium::lobby_character::on_player_ready	ECX	the lobby_character (EBX in the body): its shown player +D2B8h is taken out (remove(1), vtable+24h, +28h) and let go, +D2C4h set to -1, the shown copy's index +D2B4h advanced, the result's player spawned (vtable+1Ch at the character's place +8, yaw +14h; +20h)	observed
+0x00284f20	survarium::lobby_character::on_player_ready	entry ESP+4	the query's result: only its first resource is read, the made player ([result+12Ch], 0x284FB5), a reference taken for +D2B8h	observed
+0x00395af0	vostok::animation::animation_player::capture_state	EAX	the animation player (player+750h): its tree (+E100h) is cloned by serialize_state 0x395A90 (base_player::serialize 0x2DB226)	observed
+0x00395af0	vostok::animation::animation_player::capture_state	EDX	a clone context: +14h points to a linear allocator {+0 0, +4 the buffer, +8 its size 7000h, +0Ch 0}, +10h a byte FFh, the rest 0 (0x2DB1F8..0x2DB221)	observed
+0x00395af0	vostok::animation::animation_player::capture_state	entry ESP+4	the out pointer: the clone, a reference taken, its times moved to a base of 1 000 000 000 ms less the tree's own (+2Ch); let go with 0x39ED10 at its last reference	observed
+0x00395b50	vostok::animation::animation_player::deserialize_state	entry ESP+4	a pointer to the state tree (capture_state's out); clone_tree 0x392420 reads it	observed
+0x00395b50	vostok::animation::animation_player::deserialize_state	entry ESP+8	the time the state's base maps to (base_player::deserialize passes the player's +324h); its slot is clone_tree's out, the clone let go at the end	observed
+0x00011450	vostok::intrusive_ptr<managed_resource>::release	ECX	the holder, a pointer to the managed resource pointer (0 none): its reference count (+DCh) one less, the resource destroyed at the last (0x11456..0x11472; the preview pick's clip at 0x296D63)	observed
+0x002daa60	survarium::base_player::tick	at 0x2DAA96..0x2DAABA	inventory::update_weight (0x2FC6E0, ESI the inventory +10Ch) returned 1: player_stamina::update_weight_modifiers and need_to_select_animations +33Eh := 1, so tick_animations (0x2DAADB) selects again at 0x2D8F42; a new player's inventory is changed, so its first tick selects its animations a second time (the lobby's idle: client-patches README, patch 282)	observed
+0x001f2540	survarium::player::initialize	at 0x1F25A4..0x1F25EA	after base_player::initialize (0x2DAC00), with no pending object (+12Ch 0): the logic of +F47Ch becomes pending and held (+12Ch, +128h), its vtable+10h(player), +14h, +18h(1), then select_animations (0x2D9690) with the player's time +324h: a new player's first selection (lobby_character::on_player_ready calls it through vtable+1Ch at 0x285077)	observed
+0x00296bf0	survarium::player_logic_preview_state::on_animation_interval_end	ECX, entry ESP+4	the preview state and the animation player's event: when the event's +0 is the state's +1Ch and its +4 the clip the state picked last (+38h), the event's +24h := 1 (the idle's interval ended: select again), else 0; ret 4	observed

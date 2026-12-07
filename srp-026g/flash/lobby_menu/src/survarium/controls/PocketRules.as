@@ -30,6 +30,12 @@ package survarium.controls
          this._heavyTraps = heavyTraps;
       }
 
+      // The rules as a text: the same for the same pockets (a pocket's cell is drawn from them).
+      public function get key() : String
+      {
+         return this._size + (this._additionalMedicine ? "m" : "") + (this._heavyGrenades ? "g" : "") + (this._heavyTraps ? "t" : "");
+      }
+
       // A kit's value in the information window (exe patch 308, lobby_menu::fill_victory_screen_player):
       // `pocket_size` and the three skills, the kit's own as the game works them out for its own.
       public static function ofKit(kit:Object) : PocketRules

@@ -4293,6 +4293,14 @@ fn a_settled_match_is_kept_for_the_history_without_its_bots() {
         ],
         "no bot, nobody who never came in; by roster place"
     );
+    // Its play, for the site's bot runs: team 1 had Bob, Dan and the bot.
+    let play = record.play.expect("play began");
+    assert_eq!(
+        (play.played_ms, play.end, play.team_size, play.conditions.gear_level),
+        (600_000, history::End::ModeRule, 3, None)
+    );
+    let whole: Vec<bool> = record.players.iter().map(|player| player.whole).collect();
+    assert_eq!(whole, [true, true, false], "Carol left");
     let alice = &record.players[0].line;
     assert_eq!(
         (alice.team, alice.place, alice.presence),

@@ -17,6 +17,8 @@ package survarium.interfaces
       function dropSlot(manual:Boolean = true) : void;
       
       function reset() : void;
+
+      function isTemponary() : Boolean;
       
       function get highlighted() : Boolean;
       

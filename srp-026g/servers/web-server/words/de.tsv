@@ -50,11 +50,9 @@ By set	Nach Set
 By slot	Nach Slot
 Wiki	Wiki
 Equipment	Ausrüstung
-Equipment reference	Ausrüstungsübersicht
 pieces	Teile
 Nothing matches.	Keine Treffer.
 Stats	Statistik
-Public matches	Öffentliche Matches
 The stats need JavaScript.	Die Statistik braucht JavaScript.
 Skhid	Skhid
 mode {0}	Modus {0}
@@ -152,7 +150,6 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Starte <code>Skhid.bat</code> 
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows warnt vor einem unbekannten Herausgeber? Lass es trotzdem laufen.<br>Linux: <code>bash Skhid.sh launcher</code>, siehe <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows warnt vor einem unbekannten Herausgeber? Lass es trotzdem laufen.<br>Linux: <code>bash Skhid.sh</code>, siehe <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Starte <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (ukrainisch für „Osten“) ist ein Community-Server, auf dem sich der Client von Survarium {version} wieder anmelden, handeln, Trupps bilden und Matches spielen kann.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord des Projekts: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
 Early test server.	Früher Testserver.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Er hat Fehler und funktioniert vielleicht nicht vollständig. Dein Fortschritt, deine Gegenstände und Konten können jederzeit verloren gehen oder zurückgesetzt werden, und der Server kann jederzeit abgeschaltet werden. Mit dem Spielen akzeptierst du das.
@@ -264,7 +261,6 @@ no: it sees the change at its next sign-in	nein: Es sieht die Änderung bei der 
 User name	Anmeldename	sign-in
 Character	Charakter
 Account id	Konto-ID
-ID	ID
 Earlier names	Frühere Namen
 until {}	bis {}
 In the game now	Gerade im Spiel
@@ -311,11 +307,8 @@ level {0}	Stufe {0}
 Can roll	Kann erhalten
 Comes with	Ab Werk
 Modifiers	Modifikatoren
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Ein Gegenstand erhält bis zu drei Modifikatoren, jeder von anderer Art. Je stärker, desto seltener.
 Weapons	Waffen
-Strengths from common to rare.	Stärken von häufig bis selten.
 Built into some items	In manche Gegenstände eingebaut
-These never roll.	Diese werden nie zufällig vergeben.
 No account signs in with that user name (character names are not looked up).	Kein Konto meldet sich mit diesem Benutzernamen an (Charakternamen werden nicht gesucht).
 Type the user name the player signs in with.	Gib den Benutzernamen ein, mit dem sich der Spieler anmeldet.
 Check the account below, then press the reset button.	Prüfe das Konto unten und drück dann den Knopf zum Zurücksetzen.
@@ -375,12 +368,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Spawns, Batt
 Skhid wiki	Skhid-Wiki
 Skhid · Survarium {version} community server	Skhid · Community-Server für Survarium {version}
 Skhid · Survarium {version} TEST server	Skhid · TESTSERVER für Survarium {version}
-COMMUNITY SERVER FOR SURVARIUM	COMMUNITY-SERVER FÜR SURVARIUM
-TEST SERVER FOR SURVARIUM	TESTSERVER FÜR SURVARIUM
 {text} is not an item id: nothing was changed.	{text} ist keine Gegenstands-ID: Nichts wurde geändert.
-Exp	EP	formula
-Total	Gesamt	formula
-Experience gives levels, and every level gives one skill point.	Erfahrung bringt Stufen, und jede Stufe bringt einen Fähigkeitspunkt.
 Clan	Klan
 Matches	Matches	stats
 Player name	Spielername
@@ -444,16 +432,18 @@ Accuracy	Genauigkeit
 Weapon	Waffe
 Kit	Kit
 Favourite equipment	Lieblingsausrüstung
+Nothing in this kit.	In diesem Kit ist nichts.
 1000+ shots	1000+ Schüsse
 5+ matches	5+ Matches
 HS %	Kopfschuss %
 Avg distance	Ø Entfernung
 Through walls	Durch Wände
-WALLS %	WÄNDE %
+Walls %	Wände %
 Ricochets	Abpraller
 No weapons counted yet.	Noch keine Waffen gezählt.
 No public matches yet.	Noch keine öffentlichen Matches.
 No player with public matches named “{}”.	Kein Spieler mit öffentlichen Matches namens „{}“.
+No player with the id {} has public matches.	Kein Spieler mit der ID {} hat öffentliche Matches.
 No clan tagged [{}].	Kein Klan mit dem Tag [{}].
 No public match {}.	Kein öffentliches Match {}.
 This server keeps no match history.	Dieser Server speichert keinen Matchverlauf.
@@ -597,14 +587,12 @@ Pistol	Pistole
 Shotgun	Schrotflinte
 Assault rifle	Sturmgewehr
 Machine gun	Maschinengewehr
-Skhid revision {revision}	Skhid, Revision {revision}
 Stat	Wert
 Better	Besser
 Worse	Schlechter
 weapons	Waffen	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Vergleiche Waffen oder klappe eine Zeile auf für Schaden, Handhabung, Genauigkeit, Rückstoß und Zielverwackeln.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Werte mit der gewählten Patrone, zuerst mit der Standardpatrone der Waffe. Upgrades und Charakterboni sind nicht enthalten. Die Karte im Spiel zeigt den höchsten Schaden und den höchsten Rüstungsdurchschlag aller Patronen der Waffe.
 Find a weapon	Waffe finden
+Values with the chosen round, without upgrades or character bonuses.	Werte mit der gewählten Patrone, ohne Upgrades und Charakterboni.
 Weapon class	Waffenklasse
 All classes	Alle Klassen
 Damage: high to low	Schaden: absteigend
@@ -613,7 +601,6 @@ Compare weapons	Waffen vergleichen
 Only differences	Nur Unterschiede
 Color better / worse values	Bessere / schlechtere Werte einfärben
 Recoil and spread →	Rückstoß und Streuung →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Wähle zwei Waffen zum Vergleich. Gleiche Werte und neutrale Eigenschaften behalten ihre normale Farbe.
 No differences in the displayed stats.	Keine Unterschiede bei den angezeigten Werten.
 m	m	unit
 kg	kg	unit
@@ -638,7 +625,6 @@ Movement speed modifier	Modifikator der Bewegungsgeschwindigkeit
 Base aim zoom	Basis-Zielzoom
 Fire modes	Feuermodi
 Accuracy & spread	Genauigkeit und Streuung
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Streuungswerte sind in den Einheiten des Spiels. Parameter für Zunahme und Erholung werden ohne Wertung besser/schlechter gezeigt.
 Base dispersion	Basisstreuung
 Hip-fire spread multiplier	Multiplikator der Hüftfeuer-Streuung
 Spread added per shot	Streuung pro Schuss
@@ -900,16 +886,14 @@ Top-down view of	Draufsicht:
 Now click the target.	Klicke jetzt auf das Ziel.
 Click the shooter, then the target.	Klicke auf den Schützen, dann auf das Ziel.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Orangefarbener Ring: voller Schaden bis {from} m; gestrichelt: Minimum ab {to} m.
-health shown ×100 (body 100, head 40)	Gesundheit ×100 angezeigt (Körper 100, Kopf 40)
 Shooter	Schütze
-fires	schießt
 Distance to target	Entfernung zum Ziel
 Wall in front of the target	Wand vor dem Ziel
 Weapon bonuses	Waffenboni
-— — HIT — →	— — TREFFER — →
-takes the hit	wird getroffen
 Current pain	Aktueller Schmerz
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Schmerz, den das Ziel schon von früheren Treffern hat. Er sinkt um 10 pro Sekunde auf null, sobald 8 s ohne Treffer vergangen sind.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Gleiche Entfernung, Wand, Körperteil, Rüstung und Zieleffekte. Jede Waffe nutzt ihre beste Patrone für dieses Ziel, außer du wählst „Standardpatrone“. Klicke auf eine Zeile, um diese Waffe zu laden.
+Spread values use the game's own units.	Streuungswerte sind in den Einheiten des Spiels.
+Pain drains back to none at 10 a second once 8 s pass without a hit.	Schmerz sinkt um 10 pro Sekunde auf null, sobald 8 s ohne Treffer vergangen sind.
 Armour bonuses	Rüstungsboni
 Artefacts, drugs & skills	Artefakte, Präparate und Fähigkeiten
 Measure on a map	Auf einer Karte messen
@@ -918,7 +902,6 @@ bullet before armour	Kugel vor der Rüstung
 after this armour	nach dieser Rüstung
 Every body part, this shot	Jedes Körperteil, dieser Schuss
 Every weapon against this target	Jede Waffe gegen dieses Ziel
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Gleiche Entfernung, Wand, Körperteil, Rüstung und Zieleffekte. Jede Waffe nutzt ihre beste Patrone für dieses Ziel, außer du wählst „Standardpatrone“. Klicke auf eine Zeile, um diese Waffe zu laden.
 Formula	Formel
 Healing	Heilung
 Previous shot	Vorheriger Schuss
@@ -958,10 +941,10 @@ Next activation	Nächste Aktivierung
 Regeneration limit	Regenerationsgrenze
 Missing health restored	Wiederhergestellte fehlende Gesundheit
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Jede Aktivierung lässt einem Artefakt 80% seiner Stärke: 100 → 80 → 64 → 51%…, und 90%, solange sein Träger den {booster} in einer Tasche hat: 100 → 90 → 81 → 73%… Es verbraucht sich nie, und die Aktivierungen bleiben bei dieser Kopie, bis du eine neue bekommst.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Jede Zeile: nach so vielen Aktivierungen zu je 80% das Passiv jetzt und die nächste Aktivierung. Nur Kopien, die ein Tastendruck aktiviert, werden schwächer.
 It still cures injuries on every activation.	Er heilt weiterhin bei jeder Aktivierung Verletzungen.
 Its skills work at its power: {skills}.	Seine Fertigkeiten wirken mit seiner Stärke: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Die Regenerationsgrenze kommt zur eigenen Grenze jedes Körperteils hinzu, nie über voll hinaus.
+Only the copies a press fires wear.	Nur Kopien, die ein Tastendruck aktiviert, werden schwächer.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomalien
@@ -1037,6 +1020,7 @@ Badges	Abzeichen
 Drops	Drops
 Original drops	Originale Drops
 Original premium	Originales Premium
+Weapon paints	Waffenlackierungen
 Given	Vergeben
 Each faction sells its own for silver.	Jede Fraktion verkauft ihre eigenen für Silber.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Für Silber verkauft: das Abzeichen einer Fraktion von dieser Fraktion ab dem Rang, den es nennt, die übrigen von jedem Händler.
@@ -1048,7 +1032,6 @@ A user name: 1 to 99 bytes, no control or invisible characters.	Ein Anmeldename:
 Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Konto #{account_id} angelegt: Anmeldename {login}, angezeigt als {name}. Die erste Anmeldung legt das Passwort fest; ungenutzt verfällt es am {at} UTC.
 An account signs in with that user name already.	Mit diesem Anmeldenamen meldet sich schon ein Konto an.
 Create	Anlegen
-Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Legt das Konto auch bei geschlossener Registrierung an. Es hat kein Passwort: die erste Anmeldung des Spielers mit diesem Anmeldenamen legt es fest. Bleibt es {hours} Stunden ungenutzt, verfällt es und niemand kann sich mehr damit anmelden.
 New account	Neues Konto
 Not signed in yet	Noch nicht angemeldet
 Shown name (empty: from the user name)	Angezeigter Name (leer: aus dem Anmeldenamen)
@@ -1103,3 +1086,20 @@ Medicine	Medikamente
 Boosters	Booster
 Grenades and traps	Granaten und Fallen
 Other	Sonstiges
+# The stats' Bot runs board.
+Solo	Solo
+Fastest win	Schnellster Sieg
+Most kills	Meiste Kills
+Time	Zeit
+Side	Seite	team
+Team size	Teamgröße
+Revision	Revision
+All revisions	Alle Revisionen
+Party	Gruppe
+All sizes	Alle Größen
+Equipment level	Ausrüstungsstufe
+Date	Datum
+Records	Rekorde
+No runs yet.	Noch keine Läufe.
+Speedruns	Speedruns
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (ukrainisch für „Osten“) holt Survarium {version} zurück: anmelden, Trupps bilden und Matches spielen.

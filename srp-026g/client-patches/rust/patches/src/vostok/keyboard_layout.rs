@@ -20,6 +20,9 @@
 //! (`swf_input_translator::process_keyboard`, 0x1FDDE1: the input world's
 //! keyboard, translate_text). [`ConsoleShown`] tells the window procedure
 //! the console is open, a text input as the chat is.
+//!
+//! [`NumpadDigitKey`] is a keypad digit translate_text is asked for with
+//! NumLock on: it types its digit, not the digit row's text in the layout.
 
 use core::marker::PhantomData;
 use core::num::NonZeroU32;
@@ -118,6 +121,66 @@ impl<'c, 'm> TextLayout<'c, 'm> {
     /// the replayed `mov edi,eax` hands MapVirtualKeyExA and ToUnicodeEx).
     pub fn type_with(self, hkl: Hkl) {
         self.ctx.set_reg(Reg::Eax, hkl.raw());
+    }
+}
+
+/// A digit key of the numeric keypad (DIK_NUMPAD0..DIK_NUMPAD9): its digit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct NumpadDigit(u8);
+
+impl NumpadDigit {
+    /// The keypad digit a DirectInput code is, none for any other key.
+    fn of(key: u32) -> Option<NumpadDigit> {
+        let digit = match key {
+            0x52 => 0,
+            0x4F => 1,
+            0x50 => 2,
+            0x51 => 3,
+            0x4B => 4,
+            0x4C => 5,
+            0x4D => 6,
+            0x47 => 7,
+            0x48 => 8,
+            0x49 => 9,
+            _ => return None,
+        };
+        Some(NumpadDigit(digit))
+    }
+
+    /// The character it types in every Windows layout, a WCHAR.
+    fn text(self) -> u16 {
+        u16::from(b'0' + self.0)
+    }
+}
+
+/// A keypad digit `keyboard::translate_text` (0x3B92D0) is asked for with
+/// NumLock on (`keyboard.numpad_text`, 0x3B9301). The engine moves it to the
+/// digit row's key (0x3B9230) and types that key's text in the layout: a
+/// letter where the digit row types letters without Shift (Slovak ľ š č ...).
+pub struct NumpadDigitKey<'c, 'm> {
+    ctx: &'c mut Context<'m>,
+    digit: NumpadDigit,
+}
+
+impl<'c, 'm> NumpadDigitKey<'c, 'm> {
+    /// None for any other key, or with NumLock off (the engine's own test:
+    /// NumLock's state byte not 0, toggled on or held).
+    pub fn at(ctx: &'c mut Context<'m>) -> Option<NumpadDigitKey<'c, 'm>> {
+        // SAFETY: the context is this site's, inside translate_text on the
+        // calling thread with EBX, EDI and ESI pushed: the site's ESP is its
+        // frame, the key its argument and the state GetKeyboardState wrote;
+        // each a value, read once.
+        let (key, num_lock) = unsafe {
+            let frame = raw::site::keyboard_numpad_text::frame(ctx)?;
+            (*frame.key(), *frame.num_lock())
+        };
+        let digit = NumpadDigit::of(key)?;
+        (num_lock != 0).then_some(NumpadDigitKey { ctx, digit })
+    }
+
+    /// Type the digit (DX, which the site's `typed` exit writes as the text).
+    pub fn type_digit(self) {
+        self.ctx.set_reg(Reg::Edx, u32::from(self.digit.text()));
     }
 }
 
