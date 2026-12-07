@@ -8,8 +8,11 @@ server are built and tested on the host (`cargo test -p weapon-lab`, the match s
 `tests/weapon_lab.rs`); the game's side is exe patch 330 (`client-patches/rust/patches/src/
 weapon_lab.rs`), implemented and host-tested (its pure parts: the values a version gives a gun,
 the lab's state, the file's looks; `srp-validate`'s read of the world's record). Since
-2026-12-02 it is over main's recoil rule (patch 274) and sets its seven values too; the exe
-builds. Nothing is played yet.
+2026-12-02 it is over main's recoil rule (patch 274) and sets its seven values too. On 2026-12-07
+it was brought over main again (the options' entry is tag 13 and the patch 330, main having
+taken 10 to 12 and 270), the bots were made again over main's (the bots' branch), and the lab
+got a host and an exe of its own (`deploy/lab-server/README.md`, "The balance exe" below).
+Nothing is played yet.
 
 ## The owner's rules
 
@@ -22,8 +25,10 @@ builds. Nothing is played yet.
 - **What can change:** every weapon characteristic (the list below), fire rate, magazine size
   and the timings included.
 - **Loadable:** a file of values put in place is taken up like a save.
-- **Where:** the test server only (`test.skhid.link`, its own accounts). It deploys `main`, so
-  the lab is on `main` and does nothing unless a server switches it on.
+- **Where:** a lab server of its own (the owner, 2026-12-07: his own host, not a Skhid one),
+  its own accounts. The lab is on `main` and does nothing unless a server switches it on.
+- **How a player gets there:** one file, `survarium_balance.exe`, copied into the Skhid game
+  and double-clicked (the owner, 2026-12-07).
 
 ## Switch
 
@@ -31,14 +36,15 @@ builds. Nothing is played yet.
   bots too. Off (the default, and the live server): no lab message is taken or sent, and a
   match's options, worlds and bots are exactly as without this feature.
 - **Game:** no switch of its own. The lab is on for a match whose options carry the lab entry
-  (srp's block after the match options, the next free tag). In any other match the patch
+  (srp's block after the match options, tag 13). In any other match the patch
   reads no file, takes no lab message and writes nothing into a world.
 - **A lab match** is not recorded as a replay (it would play out with the wrong values). Pay,
-  statistics and history are the test server's own and stay as they are.
+  statistics and history are the lab server's own and stay as they are.
 
 ## The file
 
-- **Where:** `weapon-lab.txt` in the game's folder (where `screenshots` is).
+- **Where:** `weapon-lab.txt` beside the game's exe (`game\binaries\x86`, the folder the game
+  is started in).
 - **Made by the game** at the first lab match when it is missing: every weapon of the game
   data with every value below, as the game data has them. The game never writes it again.
 - **Format:** plain text; a weapon's section, then `name = value` lines; `#` starts a comment.
@@ -231,6 +237,67 @@ state, switched at one tick:
   tick. Their hits are the games' own, like everyone's.
 - On the server the match's `weapon_lab::Lab` owns them: `in_force_at(t)` is the version and
   table in force at a tick, a switch its event.
+
+## How to (balancing with it)
+
+1. Everyone copies `survarium_balance.exe` into `game\binaries\x86` of their Skhid folder,
+   starts it and signs in with a name of their choice (`deploy/lab-server/README.md`).
+2. Make or enter a room (bots can fill it) and start the match. A moment after the first match
+   loads, `weapon-lab.txt` is beside the exe: every weapon with every value, as the game has
+   them now.
+3. Open it in any text editor (the game can stay open: Alt+Tab), change numbers, save. About a
+   second later every game in the match has them, the bots too; the console (`~`) says who
+   saved, the version and how many values differ. A line the game cannot read changes nothing
+   and the console says which line and why.
+4. The last save wins: your file is the whole state, so start from the others' values when
+   someone else saved last: copy `weapon-lab.current.txt` (beside it, what is in force now, only
+   the changed values) over `weapon-lab.txt`. A file with no values in it is the game's own
+   values again; a deleted file is made anew, whole, at the next match. The file as it stands
+   when a match begins is not taken: save it once in the match.
+5. What a save does not change, and what does it later: "What a switch does in a game" below
+   (a reload or a draw under way takes the new pace at its next clip; a gun's modifications keep
+   their proportion).
+6. Keep a session: send `weapon-lab.current.txt` to whoever makes the retune.
+
+## A session as a retune
+
+`weapon-lab.current.txt` names only what differs from the game data, under the columns of
+`scripts/content-edit/weapon-stats.tsv`, the table the game data's weapon values are made of.
+
+```
+python3 -I srp-026g/scripts/content-edit/weapon_lab_retune.py weapon-lab.current.txt            # what differs
+python3 -I srp-026g/scripts/content-edit/weapon_lab_retune.py weapon-lab.current.txt --write    # into the table
+```
+
+The first prints each value with the table's (`wpn_ak_74m rpm 650 -> 700`); `--write` puts the
+numbers into the table's cells and changes nothing else, so `git diff` of the table is the
+proposed retune, reviewed and released as any other change of it. A value the table leaves empty
+is compared with the game's default for it. Run on a copy of the table and one sample file
+(2026-12-07); not yet on a file a game wrote.
+
+## The balance exe
+
+`survarium_balance.exe` is the game's exe built for the lab server
+(`deploy/lab-server/build-balance-exe`, three options of `patch_026g.py`): the lab server's
+login address inside (`--server=`), its login server's public key (`--sign-in-key=`,
+`SRP_SIGN_IN_KEY` of `vostok/build.rs`, Skhid's in every other build), and a user folder of its
+own, `Documents\survarium_balance` (`--user-folder=`).
+
+- **Why a folder of its own:** the game keeps the account it last signed in with, its settings
+  and its logs in `Documents\survarium`. A second exe signing in elsewhere would put the lab's
+  account where Skhid's exe reads its own. With its own folder it never reads or writes
+  Skhid's, at the price of settings that start anew (a copy of `user.cfg` carries them over).
+- **How:** `engine_world::get_user_data_directory` (0x18BD0) makes the folder's path once: the
+  Documents folder (SHGetFolderPathA, lower-cased), a backslash and the product's name, which it
+  asks 0xE4390 for (`call` at 0x18C61, a C string in EAX, "survarium"). The build makes that call
+  `mov eax,<SRP_USER_FOLDER>`, a text of the arena's. Everything that asks for the user folder
+  asks that function (the mount of `user_data`: `user.cfg`, the log, `crashes`,
+  `streamed_textures`; the patches' `engine_user_data_directory`). The players' build has the
+  call as it was (the self-test's check of the default build).
+- **Unverified:** the three options are written and their Python parses; no exe was built with
+  them and none was started. The first start has to show: the folder made in Documents, the
+  sign-in at a server with a key of its own, and a Skhid exe beside it unchanged in what it
+  reads.
 
 ## Offline lab (the branch of 2026-11-17)
 

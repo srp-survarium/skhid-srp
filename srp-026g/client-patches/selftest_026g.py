@@ -1095,6 +1095,13 @@ def test_rust_code(original, image, before):
     check(image.read(trace, 4) == P.DIAGNOSTICS_OFF,
           f"the build's diagnostics are off (SRP_DIAGNOSTICS at {trace:#x} \"OFF\": only --ragdoll-trace makes it "
           "1, a local build)")
+    key, folder = sym["SRP_SIGN_IN_KEY"], sym["SRP_USER_FOLDER"]
+    site, call = P.USER_FOLDER_CALL
+    check(image.read(key, 32) == P.SIGN_IN_KEY_SKHID and image.read(folder, P.USER_FOLDER_ROOM) == P.USER_FOLDER_STOCK
+          and image.read(site, len(call)) == call,
+          f"the build is Skhid's own: it signs in with Skhid's key (SRP_SIGN_IN_KEY at {key:#x}), and its user folder "
+          f"is the game's (SRP_USER_FOLDER at {folder:#x} \"survarium\", get_user_data_directory's call at {site:#x} "
+          "as it was): only --sign-in-key and --user-folder make another, a build for another server")
 
 
 def test_clock_factor(original, image, before):
