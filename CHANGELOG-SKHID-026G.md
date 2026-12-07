@@ -9,6 +9,27 @@ release that made it what it is now.
 
 ---
 
+## 7 Dec, 08:28 — TODO: the owner's words (update required)
+
+<!-- Revision 88 (026g-rev88), released 2026-12-07 08:28 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3309 Chemical Plant v0.21: the anomaly's liquid keeps its colour at a distance in rain
+- TODO: #3319 Bot maps: a relabel or a build refuses a built dir or staging path that is not a folder
+- TODO: #3301 mapdata: grid builder profile (SRP_GRID_PROFILE) and four exact flight cuts (-15 % build time, identical grids)
+- TODO: #3325 Item menu: Equip instead of Apply
+- TODO: #3324 Equip whole set: sets as the shown names say them; the set's back piece by name
+- TODO: #3343 mapdata: kept rests replay their queries' box on a hit (memo marks)
+- TODO: #3321 mapdata: memo sites' item windows made in parallel (memo floor -45 %)
+- TODO: #3345 srp-grid-query seed-cache: a release's built grids put in a bench grid cache
+- TODO: #3341 Patch 156: collision fill fills round shapes (artefact places, players' hit shapes)
+- TODO: #3314 A match made for one place plays at once: no 20 s wait alone (patch 310)
+- TODO: #3335 Gloves: chambering speed, a rolled kind (+8/+9/+10 %)
+- TODO: #3351 survarium: clippy -D warnings clean (write_srp_block's arguments, two clones in a damage test)
+- TODO: #3357 memo floor: walk.link a cell wider, rim re-anchoring through the press sites, walk.bridge memo site
+- TODO: #3363 srp-build-maps: several maps at a time on one job-thread budget (SRP_BUILD_MAPS_JOBS)
+- TODO: #3382 Release 88: release/rev88 into main
+- TODO: #3384 Server image: carry the English texts the web server includes
+
 ## 6 Dec, 06:03 — TODO: the owner's words (update required)
 
 <!-- Revision 87 (026g-rev87), released 2026-12-06 06:03 UTC. To be worded for players; what it shipped: -->

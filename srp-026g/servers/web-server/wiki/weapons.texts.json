@@ -138,25 +138,6 @@
 },
 {
 "game": {
-"en": "AK-12M1",
-"uk": "АК-12М1",
-"ru": "АК-12М1",
-"de": "AK-12M1",
-"pl": "AK-12M1",
-"sr": "AK-12M1",
-"cs": "AK-12M1",
-"hu": "AK-12M1",
-"fi": "AK-12M1",
-"be": "АК-12М1",
-"hr": "AK-12M1",
-"pt": "AK-12M1"
-}
-},
-{
-"word": "(premium)"
-},
-{
-"game": {
 "en": "AK-74M",
 "uk": "АК-74М",
 "ru": "АК-74М",
@@ -205,38 +186,6 @@
 },
 {
 "game": {
-"en": "AKM \"Avenger\"",
-"uk": "АКМ \"Месник\"",
-"ru": "АКМ \"Мститель\"",
-"de": "AKM \"Rächer\"",
-"pl": "AKM \"Mściciel\"",
-"sr": "AKM \"Avenger\"",
-"cs": "AKM \"Avenger\"",
-"hu": "AKM \"Avenger\"",
-"fi": "AKM \"Avenger\"",
-"be": "АКМ \"Мсцівец\"",
-"hr": "AKM \"Avenger\"",
-"pt": "AKM \"Vingador\""
-}
-},
-{
-"game": {
-"en": "AKM '65",
-"uk": "АКМ зраз. 65р.",
-"ru": "АКМ обр. 65г.",
-"de": "AKM '65",
-"pl": "AKM '65",
-"sr": "AKM '65",
-"cs": "AKM '65",
-"hu": "AKM '65",
-"fi": "AKM '65",
-"be": "АКМ узор. 65 г.",
-"hr": "AKM '65",
-"pt": "AKM '65"
-}
-},
-{
-"game": {
 "en": "AKMSU",
 "uk": "АКМСУ",
 "ru": "АКМСУ",
@@ -265,22 +214,6 @@
 "be": "АКС-74У",
 "hr": "AKS-74U",
 "pt": "AKS-74U"
-}
-},
-{
-"game": {
-"en": "AKS-74U Corsair",
-"uk": "АКС-74У \"Корсар\"",
-"ru": "АКС-74У \"Корсар\"",
-"de": "AKS-74U \"der Korsar\"",
-"pl": "AKS-74U Korsar",
-"sr": "AKS-74U Corsair",
-"cs": "AKS-74U Corsair",
-"hu": "AKS-74U Corsair",
-"fi": "AKS-74U Corsair",
-"be": "АКС-74У \"Карсар\"",
-"hr": "AKS-74U Corsair",
-"pt": "AKS-74U \"Corsário\""
 }
 },
 {
@@ -733,22 +666,6 @@
 },
 {
 "game": {
-"en": "MP-27M \"Thunderbolt\"",
-"uk": "МР-27М \"Громобій\"",
-"ru": "МР-27М \"Громобой\"",
-"de": "MP-27 \"Donnerschlag\"",
-"pl": "MP-27 \"Błyskawica\"",
-"sr": "MP-27M \"Thunderbolt\"",
-"cs": "MP-27M \"Thunderbolt\"",
-"hu": "MP-27M \"Thunderbolt\"",
-"fi": "MP-27M \"Thunderbolt\"",
-"be": "МР-27М \"Грамабой\"",
-"hr": "MP-27M \"Thunderbolt\"",
-"pt": "MP-27M \"Raio\""
-}
-},
-{
-"game": {
 "en": "MP-27M Lancaster",
 "uk": "MP-27M \"Ланкастер\"",
 "ru": "МР-27М \"Ланкастер\"",
@@ -841,22 +758,6 @@
 "be": "NeoStead 2000",
 "hr": "NeoStead 2000",
 "pt": "NeoStead 2000"
-}
-},
-{
-"game": {
-"en": "NeoStead 2000 M2",
-"uk": "NeoStead 2000 М2",
-"ru": "NeoStead 2000 М2",
-"de": "NeoStead 2000 M2",
-"pl": "NeoStead 2000 M2",
-"sr": "NeoStead 2000 M2",
-"cs": "NeoStead 2000 M2",
-"hu": "NeoStead 2000 M2",
-"fi": "NeoStead 2000 M2",
-"be": "NeoStead 2000 М2",
-"hr": "NeoStead 2000 M2",
-"pt": "NeoStead 2000 M2"
 }
 },
 {
@@ -1069,22 +970,6 @@
 },
 {
 "game": {
-"en": "Remington 700 \"Executioner\"",
-"uk": "Remington 700 \"Кат\"",
-"ru": "Remington 700 \"Палач\"",
-"de": "Remington 700 \"Henker\"",
-"pl": "Remington 700 \"Oprawca\"",
-"sr": "Remington 700 \"Executioner\"",
-"cs": "Remington 700 \"Executioner\"",
-"hu": "Remington 700 \"Executioner\"",
-"fi": "Remington 700 \"Executioner\"",
-"be": "Remington 700 \"Кат\"",
-"hr": "Remington 700 \"Executioner\"",
-"pt": "Remingtom 700 \"Executor\""
-}
-},
-{
-"game": {
 "en": "Remington 870",
 "uk": "Remington 870",
 "ru": "Remington 870",
@@ -1113,38 +998,6 @@
 "be": "СКС",
 "hr": "SKS",
 "pt": "SKS"
-}
-},
-{
-"game": {
-"en": "SKS \"Arrow Head\"",
-"uk": "СКС \"Стріла\"",
-"ru": "СКС \"Стрела\"",
-"de": "SKS \"Pfeilspitze\"",
-"pl": "SKS \"Grot\"",
-"sr": "SKS \"Arrow Head\"",
-"cs": "SKS \"Arrow Head\"",
-"hu": "SKS \"Arrow Head\"",
-"fi": "SKS \"Arrow Head\"",
-"be": "СКС \"Страла\"",
-"hr": "SKS \"Arrow Head\"",
-"pt": "SKS \"Arrow Head\""
-}
-},
-{
-"game": {
-"en": "SKS-MF",
-"uk": "СКС-МФ",
-"ru": "СКС-МФ",
-"de": "SKS-MF",
-"pl": "SKS-MF",
-"sr": "SKS-MF",
-"cs": "SKS-MF",
-"hu": "SKS-MF",
-"fi": "SKS-MF",
-"be": "СКС-МФ",
-"hr": "SKS-MF",
-"pt": "SKS-MF"
 }
 },
 {
@@ -1293,22 +1146,6 @@
 },
 {
 "game": {
-"en": "Saiga-12S",
-"uk": "Сайга-12С",
-"ru": "Сайга-12С",
-"de": "Saiga-12S",
-"pl": "Saiga-12S",
-"sr": "Saiga-12S",
-"cs": "Saiga-12S",
-"hu": "Saiga-12S",
-"fi": "Saiga-12S",
-"be": "Сайга-12С",
-"hr": "Saiga-12S",
-"pt": "Saiga-12S"
-}
-},
-{
-"game": {
 "en": "TOZ-122",
 "uk": "ТОЗ-122",
 "ru": "ТОЗ-122",
@@ -1373,22 +1210,6 @@
 },
 {
 "game": {
-"en": "UZI \"Shadow\"",
-"uk": "УЗІ \"Тінь\"",
-"ru": "УЗИ \"Тень\"",
-"de": "UZI \"Schatten\"",
-"pl": "UZI \"Cień\"",
-"sr": "UZI \"Shadow\"",
-"cs": "UZI \"Shadow\"",
-"hu": "UZI \"Shadow\"",
-"fi": "UZI \"Shadow\"",
-"be": "УЗІ \"Цень\"",
-"hr": "UZI \"Shadow\"",
-"pt": "UZI \"Sombra\""
-}
-},
-{
-"game": {
 "en": "Uzi",
 "uk": "Узі",
 "ru": "Узи",
@@ -1433,22 +1254,6 @@
 "be": "ВСК-94",
 "hr": "VSK-94",
 "pt": "VSK-94"
-}
-},
-{
-"game": {
-"en": "VSK-94 Guardian",
-"uk": "ВСК-94 \"Хранитель\"",
-"ru": "ВСК-94 \"Хранитель\"",
-"de": "VSK-94 \"der Hüter\"",
-"pl": "WSK-94 Chranitel",
-"sr": "VSK-94 Guardian",
-"cs": "VSK-94 Guardian",
-"hu": "VSK-94 Guardian",
-"fi": "VSK-94 Guardian",
-"be": "ВСК-94 \"Захавальнік\"",
-"hr": "VSK-94 Guardian",
-"pt": "VSK-94 \"Guardião\""
 }
 },
 {
@@ -1517,22 +1322,6 @@
 },
 {
 "game": {
-"en": "Vepr Wanderer",
-"uk": "Вепр \"Блукач\"",
-"ru": "Вепр \"Скиталец\"",
-"de": "Vepr \"Der Wanderer\"",
-"pl": "Wepr Skitalec",
-"sr": "Vepr Wanderer",
-"cs": "Vepr Wanderer",
-"hu": "Vepr Wanderer",
-"fi": "Vepr Wanderer",
-"be": "Вепр \"Вандроўнік\"",
-"hr": "Vepr Wanderer",
-"pt": "Vepr \"Andarilho\""
-}
-},
-{
-"game": {
 "en": "Vepr-12",
 "uk": "Вепр-12",
 "ru": "Вепрь-12",
@@ -1545,22 +1334,6 @@
 "be": "Вепр-12",
 "hr": "Vepr-12",
 "pt": "Vepr-12"
-}
-},
-{
-"game": {
-"en": "Vepr-12 Molot",
-"uk": "Вепр-12 \"Молот\"",
-"ru": "Вепрь-12 \"Молот\"",
-"de": "Wildschwein-12 \"Hammer\"",
-"pl": "Wepr-12 Molot",
-"sr": "Vepr-12 Molot",
-"cs": "Vepr-12 Molot",
-"hu": "Vepr-12 Molot",
-"fi": "Vepr-12 Molot",
-"be": "Вепр-12 \"Молат\"",
-"hr": "Vepr-12 Molot",
-"pt": "Vepr-12 \"Molot\""
 }
 },
 {
