@@ -25,6 +25,9 @@ package
    // (SrvItemHintRednerer, another player's gear) is drawn at the lobby's scale too, not twice.
    // Then a reroll that offers two (the owner, 2026-12-04): two rows, in the window, apart, and
    // Choose sends the one picked ("MODCARD shot two": check.sh takes two.png).
+   // Then Possible modifiers of the owner's body armour (2026-12-07, "sort them by type"): its rows
+   // a group at a time (BonusGroup), the cards' order within one, a gap between groups and none
+   // within one ("MODCARD shot groups": check.sh takes groups.png).
    // The root's own setup (LobbyMenu.init) stops outside the game at the stage it is not on yet,
    // after its messages' layer and the cards' listeners; its resize (onStageResize, the stage's
    // listener it never adds) is given here as it scales the layers.
@@ -34,6 +37,34 @@ package
       private static const RIFLE:int = 9301;
 
       private static const OWNED_RIFLE:int = 7;
+
+      // The owner's body armour (2026-12-07): [prop, name, modifier type (0 add, 1 percent),
+      // direction (1 higher is better), postfix, values], in the cards' order (BonusOrder).
+      private static const GROUPED:Array = [
+         [20,"Ammo bags",0,1,"","1"],
+         [106,"Weight limit",0,1,"kg","1 2 3"],
+         [105,"Movement speed",1,1,"","0.01 0.02 0.03"],
+         [116,"Energy costs",1,0,"","-0.06 -0.08 -0.1"],
+         [104,"Stamina regeneration",1,1,"","0.06 0.08 0.1"],
+         [103,"Regeneration",1,1,"","0.2 0.25 0.3"],
+         [179,"Slow from bullets",1,0,"","-0.1 -0.12 -0.15"],
+         [183,"Explosion damage",1,0,"","-0.1 -0.12 -0.15"],
+         [186,"Back armor",0,1,"","1 2 3"],
+         [127,"Experience received",1,1,"","0.2"],
+         [130,"\"The Renaissance Army\" reputation",1,1,"","0.5"],
+         [15,"Weight",1,0,"","-0.1 -0.12 -0.15"],
+         [6,"Armor",0,1,"","3 4 5"],
+         [8,"Isolation",0,1,"","15 20 25"]];
+
+      // The window's modifiers: three, as his (movement speed, slow from bullets, armor).
+      private static const HELD:Array = [
+         held(3001,"Movement speed +3%",105,0.03),held(3002,"Slow from bullets -15%",179,-0.15),held(3003,"Armor +5",6,5)];
+
+      // Its rows by type (BonusGroup): ammo bags; armor; speed; regen; weight; boosters.
+      private static const BY_TYPE:Array = [20, 183,186,6,8, 105,179, 116,104,103, 106,15, 127,130];
+
+      // The first row of each group but the first.
+      private static const GROUP_STARTS:Array = [183,105,116,106,127];
 
       // 2560 x 1440 against the 1920 x 1080 design
       private static const SCALE:Number = 1440 / 1080;
@@ -173,11 +204,16 @@ package
 
       private function possibleOrigin() : Point
       {
+         return possiblePanel().localToGlobal(new Point());
+      }
+
+      private function possiblePanel() : DisplayObjectContainer
+      {
          var panelType:Class = C("survarium.item.PossibleModifiers");
          for(var i:int = 0; i < cards.numChildren; i++)
          {
             var panel:DisplayObject = cards.getChildAt(i);
-            if(panel is panelType && panel.visible && panel.alpha > 0) return panel.localToGlobal(new Point());
+            if(panel is panelType && panel.visible && panel.alpha > 0) return DisplayObjectContainer(panel);
          }
          throw new Error("Possible modifiers panel is missing");
       }
@@ -385,6 +421,70 @@ package
                   expect("Cancel keeps Possible modifiers in place",window.rerollContainer.visible && possibleOrigin().equals(panelOrigin),possibleOrigin() + " from " + panelOrigin);
                   window.parent.removeChild(window);
                   break;
+               case 13:
+                  // Possible modifiers a group at a time (the owner 2026-12-07, "sort them by type"):
+                  // the body armour of his screenshot, its kinds given in the cards' order
+                  // (BonusOrder), opened in the window.
+                  new (C("survarium.data.PropertiesDescriptor"))("properties").setPropertiesDictionary(GROUPED.map(
+                     function(p:Array, i:int, a:Array):Object
+                     {
+                        return {prop_id:p[0],prop_name:p[1],modifier_type:p[2],direction:p[3],postfix:p[4]};
+                     }).concat([{prop_id:1,prop_name:"Damage",modifier_type:1,direction:1}]));
+                  var groupKinds:Object = domain.getDefinition("survarium.data.RollKinds");
+                  var cell:Array = [];
+                  for(var g:int = 0; g < GROUPED.length; g++)
+                  {
+                     groupKinds.prop[String(100 + g)] = String(GROUPED[g][0]);
+                     groupKinds.icon[String(100 + g)] = "0";
+                     groupKinds.values[String(100 + g)] = GROUPED[g][5];
+                     cell.push(100 + g);
+                  }
+                  domain.getDefinition("survarium.data.ItemRolls").kinds[String(RIFLE)] = cell.join(" ");
+                  var armour:* = row().data.clone();
+                  armour.itemId = row().data.itemId;
+                  window = domain.getDefinition("survarium.controls.Message").showMessage("upgrade_item",armour,true);
+                  window.x = 600;
+                  window.y = 200;
+                  break;
+               case 14:
+                  window.updateModifiers({regular_cost:200,premium_cost:0,reroll_time:0,modifiers:HELD});
+                  wait = 40;
+                  break;
+               case 15:
+                  var panel:DisplayObjectContainer = possiblePanel();
+                  var Renderer:Class = C("SrvModifierLabeledRendererSlectable");
+                  var shownRows:Array = [];
+                  for(var c:int = 0; c < panel.numChildren; c++)
+                  {
+                     if(panel.getChildAt(c) is Renderer) shownRows.push(panel.getChildAt(c));
+                  }
+                  shownRows.sortOn("y",Array.NUMERIC);
+                  var props:Array = [];
+                  var gaps:Array = [];
+                  for(c = 0; c < shownRows.length; c++)
+                  {
+                     props.push(shownRows[c].data.propId);
+                     if(c > 0) gaps.push(Math.round(shownRows[c].y - shownRows[c - 1].y - shownRows[c - 1].getRect(shownRows[c - 1]).height));
+                  }
+                  expect("Possible modifiers a group at a time, the cards' order within one",props.join(" ") == BY_TYPE.join(" "),props.join(" "));
+                  var bounds:Array = [];
+                  for(c = 1; c < BY_TYPE.length; c++)
+                  {
+                     if(GROUP_STARTS.indexOf(BY_TYPE[c]) >= 0) bounds.push(c - 1);
+                  }
+                  var apart:Boolean = gaps.length == BY_TYPE.length - 1;
+                  for(c = 0; c < gaps.length; c++)
+                  {
+                     apart = apart && (bounds.indexOf(c) >= 0 ? gaps[c] >= 4 : gaps[c] <= 1);
+                  }
+                  expect("a gap between groups, none within one",apart,gaps.join(" "));
+                  trace("MODCARD panel " + size(DisplayObject(panel).getBounds(stage)));
+                  trace("MODCARD shot groups");
+                  wait = 600;
+                  break;
+               case 16:
+                  window.parent.removeChild(window);
+                  break;
                default:
                   removeEventListener(Event.ENTER_FRAME,this.tick);
                   finish(failures.length == 0 ? "pass" : "fail: " + failures.join("; "));
@@ -422,6 +522,14 @@ package
             offers[1].id == 1062 && offers[1].props[0].prop_value == -0.1 &&
             offers[2].id == 1003 && offers[2].props[0].prop_value == 4,String(offers));
          weights.splice(count);
+      }
+
+      // One the item holds, of property `prop` at `value`.
+      private static function held(id:int, text:String, prop:int, value:Number) : Object
+      {
+         var held:Object = modifier(id,text);
+         held.props = [{prop_id:prop,prop_value:value}];
+         return held;
       }
 
       // A modification as the exe gives the window one (0x229FD0): its id, icon and line.
