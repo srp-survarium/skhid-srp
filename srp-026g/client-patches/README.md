@@ -3879,7 +3879,7 @@ the oldest go first), read once a match: a record that is not 8 hex digits, or a
 out and logged.
 
 **Texts** in `localization/*.tsv`: `st_hide_spam_option` ("Disable voice chat"), `st_ptt_action`
-("Talk on radio"), `st_ptt_nearby_action` ("Talk nearby"), `st_ptt_all_action` ("Talk to all"), `st_srp_hud_voice_*` (the Tab menu's entries and lines), `st_srp_mic_test*` (the
+("Talk on team radio"), `st_ptt_nearby_action` ("Talk nearby"), `st_ptt_all_action` ("Talk to all"), `st_srp_hud_voice_*` (the Tab menu's entries and lines), `st_srp_mic_test*` (the
 microphone test's button), `st_srp_microphone*` (the Microphone list).
 
 Checked: `selftest_026g.py` check 66 (the sites in the original, the eleven hooks in the build, the

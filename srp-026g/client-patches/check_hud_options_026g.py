@@ -723,11 +723,14 @@ def key_bindings(stock, ours, expect):
     menu = language.GAME + 0x57F4
     waiting = lambda: (ours.read(menu + 0x3C), ours.read(menu + 0x30))
     invokes, count = ours.callback("srp_keys")
+    # the three voice keys side by side by their reach: Talk nearby (37h), Talk on team radio (47h), Talk to all (5Bh)
+    actions = [int(row.split("\t")[1]) for row in rows]
+    voice = actions.index(0x37) if 0x37 in actions else -1
     expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
-           and len(rows) == 63,
+           and len(rows) == 63 and voice >= 0 and actions[voice:voice + 3] == [0x37, 0x47, 0x5B],
            f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
-           f"{len(rows)} rows, their keys none yet, the hold rows' texts and the {len(holds)} holds, none bound, "
-           "one string")
+           f"{len(rows)} rows (the voice keys together: {[hex(a) for a in actions[voice:voice + 3]]}), their keys "
+           f"none yet, the hold rows' texts and the {len(holds)} holds, none bound, one string")
     for argument, state, why in (("4 57", (0, 0), "a key wait running (the menu's +3Ch not 48h)"),
                                  ("4 57", (0x48, 0), "no scene for the menu's cursor movie"),
                                  ("4 1", (0x48, 0x31313131), "Esc's code"),

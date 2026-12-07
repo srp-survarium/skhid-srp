@@ -459,12 +459,14 @@ controls:                          ; the rows in the order the options list them
     CONTROL 0x56, use_trap_label, 2, 1   ; st_use_trap_action
     CONTROL 0x57, use_oxygen_tank_label, 2, 1   ; st_use_oxygen_tank_action
 
-    ; communication: the spot, the chat, the radio, the 10 m voice and the radio to all
+    ; communication: the spot, the chat, then the three voice keys side by side by their reach (the owner,
+    ; 2026-12-07: "make sure it is properly sorted in bindings ui"): the 10 m voice, the team radio, the radio to all
     CONTROL 0x22, 0x9FCAE8, 2, 1   ; st_spot_action
     CONTROL 0x3F, 0x9FC9E0, 2, 1   ; st_start_chat_action
-    CONTROL 0x47, 0x9FC900, 2, 1   ; st_ptt_action: the game's row is group 1 (chat), type 0 (its key button
-                                   ; disabled, BindKeyRender.as); patch 66's push-to-talk is a game key, rebindable
     CONTROL PTT_NEARBY, ptt_nearby_label, 2, 1   ; st_ptt_nearby_action (O): patch 66's 10 m voice
+    CONTROL 0x47, 0x9FC900, 2, 1   ; st_ptt_action ("Talk on team radio", P): the game's row is group 1 (chat), type 0
+                                   ; (its key button disabled, BindKeyRender.as); patch 66's push-to-talk is a game
+                                   ; key, rebindable
     CONTROL PTT_ALL, ptt_all_label, 2, 1   ; st_ptt_all_action (I): patch 66's radio to all
 
     ; the interface and screenshots

@@ -3397,7 +3397,7 @@ st_profile_selection_warning	+20 секунд времени возрожден�
 st_profile_warning_weapon	Профиль не активен: нет оружия
 st_profile_warning_weapon_ammo	Профиль не активен: недостаточно патронов в рюкзаке
 st_profile_warning_weapon_ammo_in_inv	Профиль не активен: недостаточно патронов на складе
-st_ptt_action	Говорить по рации
+st_ptt_action	Говорить по рации команды
 st_ptt_all_action	Говорить всем
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Говорить рядом

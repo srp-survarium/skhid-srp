@@ -3397,7 +3397,7 @@ st_profile_selection_warning	Změna profilu prodlouží oživení o 20 sekund
 st_profile_warning_weapon	Profil není aktivní: chybí zbraň
 st_profile_warning_weapon_ammo	Profil není aktivní: v batohu není dost munice
 st_profile_warning_weapon_ammo_in_inv	Profil není aktivní: ve skladu není dost munice
-st_ptt_action	Mluvit vysílačkou
+st_ptt_action	Mluvit vysílačkou týmu
 st_ptt_all_action	Mluvit ke všem
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Mluvit nablízko

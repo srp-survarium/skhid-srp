@@ -3397,7 +3397,7 @@ st_profile_selection_warning	20 segundo de Reaparecimento pela mudança de Perfi
 st_profile_warning_weapon	Não é possível entrar na partida sem armas!
 st_profile_warning_weapon_ammo	Não é possível entrar na partida, munição insuficiente!
 st_profile_warning_weapon_ammo_in_inv	Não é possível entrar na partida, munição insuficiente!
-st_ptt_action	Falar no rádio
+st_ptt_action	Falar no rádio da equipe
 st_ptt_all_action	Falar para todos
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Falar por proximidade
