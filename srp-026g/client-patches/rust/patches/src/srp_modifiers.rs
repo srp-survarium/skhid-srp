@@ -14,10 +14,10 @@ use crate::vostok::{Context, Flow, NoExit, collection::BoundedVec, srp_modifiers
 /// srp's modifiers, additive: a kit's value is the sum of its items' (0 without one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SrpModifier {
-    /// The trousers' crouch-walk speed (1380-1384): the crouch states' speeds times 1 + it
+    /// The trousers' crouch-walk speed (1382-1384): the crouch states' speeds times 1 + it
     /// (patch 228).
     CrouchSpeed,
-    /// The trousers' backpedal speed (1390-1394): the backward states' speeds times 1 + it
+    /// The trousers' backpedal speed (1392-1394): the backward states' speeds times 1 + it
     /// (patch 228).
     BackpedalSpeed,
     /// The Artifact-master's mark (1350): above 0, its holder's artefacts keep 90 % per
@@ -26,18 +26,21 @@ pub enum SrpModifier {
     /// The Anomalous Force Protein's knockback (1330): a gun-stock kill's ragdoll is pushed
     /// 1 + it times as hard (patch 76, visual only).
     MeleeKnockback,
-    /// Body armour's blast protection (1400-1404): a blast's damage to its wearer times 1 + it
+    /// Body armour's blast protection (1402-1404): a blast's damage to its wearer times 1 + it
     /// ([`blast_damage`]).
     BlastDamage,
-    /// The boots' quiet steps (1410-1414): the wearer's steps are heard 1 - it as far, by every
+    /// The boots' quiet steps (1412-1414): the wearer's steps are heard 1 - it as far, by every
     /// listener (patch 259).
     QuietSteps,
-    /// The gloves' rolled change to the duration of a grenade throw (1420-1424).
+    /// The gloves' rolled change to the duration of a grenade throw (1422-1424).
     GrenadeThrowTime,
+    /// The backpacks' ammo crate refill time (1452-1454): a crate's time times max(0, 1 + it)
+    /// ([`crate_refill_ms`]).
+    CrateRefillTime,
 }
 
 impl SrpModifier {
-    pub const ALL: [SrpModifier; 7] = [
+    pub const ALL: [SrpModifier; 8] = [
         SrpModifier::CrouchSpeed,
         SrpModifier::BackpedalSpeed,
         SrpModifier::ArtefactWear,
@@ -45,6 +48,7 @@ impl SrpModifier {
         SrpModifier::BlastDamage,
         SrpModifier::QuietSteps,
         SrpModifier::GrenadeThrowTime,
+        SrpModifier::CrateRefillTime,
     ];
 
     /// Its key in an item config's `parameters` table.
@@ -57,6 +61,7 @@ impl SrpModifier {
             SrpModifier::BlastDamage => c"srp_blast_damage_modifier",
             SrpModifier::QuietSteps => c"srp_quiet_steps_modifier",
             SrpModifier::GrenadeThrowTime => c"srp_grenade_throw_time_modifier",
+            SrpModifier::CrateRefillTime => c"srp_crate_refill_time_modifier",
         }
     }
 
@@ -88,6 +93,24 @@ impl Values {
 /// stops one; this is the only cut.
 pub fn blast_damage(damage: f32, sum: f32) -> f32 {
     damage * (1.0 + sum).max(0.0)
+}
+
+/// The ms passed at an ammo crate (update_use's EAX, compared with the crate's
+/// `resupply_time_in_ms` and divided by it for the bar) for a kit whose
+/// [`SrpModifier::CrateRefillTime`] is `sum`: they count as elapsed / max(0, 1 + sum), so the crate
+/// takes its time times max(0, 1 + sum). Whole numbers, the same in every game; at 0 or below the
+/// use ends at once.
+pub fn crate_refill_ms(elapsed: u32, sum: f32) -> u32 {
+    // The factor in whole thousandths, to the nearest (no `round` in no_std; `as` saturates below
+    // 0): the grades are whole thousandths, so -0.2 is 800 and 3 s are 2400 ms, not 2401.
+    // u32 only: a u64 division needs __udivdi3, which the arena does not link. A hold of over 71
+    // minutes saturates, and so ends the use.
+    let thousandths = ((1.0 + sum) * 1000.0 + 0.5) as u32;
+    match thousandths {
+        1000 => elapsed,
+        0 => u32::MAX,
+        factor => elapsed.checked_mul(1000).map_or(u32::MAX, |ms| ms / factor),
+    }
 }
 
 /// What the game does to an item's nodes and a kit's lists, as the hooks see it.
@@ -239,6 +262,13 @@ pub fn on_grenade_throw(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// An ammo crate's use: the ms passed count faster for a backpack's refill time (after Dexterous
+/// Hands, order 0).
+pub fn on_crate_refill(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    hooks::crate_refill(ctx);
+    Flow::Continue
+}
+
 /// A negative duration roll shortens the clip by playing it at the reciprocal rate.
 pub fn grenade_playback_rate(time_modifier: f32) -> f32 {
     1.0 / (1.0 + time_modifier)
@@ -257,7 +287,7 @@ mod tests {
             ArtefactWear => wear,
             MeleeKnockback => knockback,
             BlastDamage => 0.0,
-            QuietSteps | GrenadeThrowTime => 0.0,
+            QuietSteps | GrenadeThrowTime | CrateRefillTime => 0.0,
         })
     }
 
@@ -342,6 +372,16 @@ mod tests {
     }
 
     #[test]
+    fn a_backpack_shortens_the_three_second_crate() {
+        // The first ms of a use that counts as the crate's 3000, at each grade.
+        let done = |sum: f32| (0..=3_000).find(|&ms| crate_refill_ms(ms, sum) >= 3_000).unwrap();
+        assert_eq!([-0.05, -0.1, -0.15, -0.2, -0.25, 0.0].map(done), [2_850, 2_700, 2_550, 2_400, 2_250, 3_000]);
+        assert_eq!(crate_refill_ms(u32::MAX, -0.25), u32::MAX);
+        assert_eq!(crate_refill_ms(3_000, 0.0), 3_000);
+        assert_eq!(crate_refill_ms(1, -1.0), u32::MAX);
+    }
+
+    #[test]
     fn the_names_are_the_configs_keys() {
         let names = SrpModifier::ALL.map(|kind| kind.name().to_str().unwrap());
         assert_eq!(
@@ -354,17 +394,19 @@ mod tests {
                 "srp_blast_damage_modifier",
                 "srp_quiet_steps_modifier",
                 "srp_grenade_throw_time_modifier",
+                "srp_crate_refill_time_modifier",
             ]
         );
         let table = include_str!("../../../../scripts/content-edit/modifications.tsv");
         for (ids, name) in [
-            (1380..=1384, names[0]),
-            (1390..=1394, names[1]),
+            (1382..=1384, names[0]),
+            (1392..=1394, names[1]),
             (1350..=1350, names[2]),
             (1330..=1330, names[3]),
-            (1400..=1404, names[4]),
-            (1410..=1414, names[5]),
-            (1420..=1424, names[6]),
+            (1402..=1404, names[4]),
+            (1412..=1414, names[5]),
+            (1422..=1424, names[6]),
+            (1452..=1454, names[7]),
         ] {
             for id in ids {
                 let row = table.lines().find(|line| line.starts_with(&format!("{id}\t"))).unwrap();

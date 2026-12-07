@@ -22,7 +22,8 @@
 //! byte (patch 154), tag 5 the players' faces (`face-choice.md`), tag 6
 //! Freeze Tag (patch 160), tag 7 each place's mode notice (patch 214,
 //! `mode_introductions.md`), tag 8 a private room's match (patch 156,
-//! the collision view: `collision-view.md`); tag 1 is kept for team damage (#370).
+//! the collision view: `collision-view.md`), tag 12 a match that plays from
+//! its first entry (patch 310, [`Start`]); tag 1 is kept for team damage (#370).
 //!
 //! The client checks nothing of this: a string, a kit or an item too many
 //! writes over its memory, an item the dictionary lacks crashes it later.
@@ -176,6 +177,19 @@ pub const ARTEFACT_HUNT_WEIGHTS: [(usize, f32); 2] = [
     (event::BRING_VICTORY_ITEM, 50.0),
 ];
 
+/// What Catch the Battery (mode 19) weighs otherwise (`catch-the-battery.md`, "Score"): its rule
+/// counts event 20 (by ones) each time a place's held time crosses a mark of 10 s
+/// (`catch_battery_rule::MARK_MS`), [`CATCH_BATTERY_MARK`] each, 60 for a whole win's 12; and the
+/// game's carrier kill (event 10, counted when a battery's carrier is killed) weighs nothing: a
+/// kill of the carrier is a kill, Free for all's 10.
+pub const CATCH_BATTERY_WEIGHTS: [(usize, f32); 2] = [
+    (event::PUT_VICTORY_ITEM_IN_CONTAINER, CATCH_BATTERY_MARK),
+    (event::CARRIER_KILL, 0.0),
+];
+
+/// What a mark of 10 s held (event 20) scores in Catch the Battery.
+pub const CATCH_BATTERY_MARK: f32 = 5.0;
+
 /// What Freeze Tag (mode 12) weighs otherwise: a thaw (event 14, counted
 /// for each fighting teammate within reach of the body thawed) scores as a
 /// kill (the owner, 2026-11-21: "kill rn is fine").
@@ -186,7 +200,8 @@ pub const FREEZE_TAG_WEIGHTS: [(usize, f32); 1] = [(event::THAW, SCORE_WEIGHTS[e
 pub const TDM_KILL_FACTOR: f32 = 3.0;
 
 /// The weights of a match of `game_mode`: `weights`, with Research's own
-/// in mode 5, Freeze Tag's in mode 12, Artifact Hunt's in mode 13 and a Team Deathmatch kill
+/// in mode 5, Freeze Tag's in mode 12, Artifact Hunt's in mode 13, Catch the Battery's in mode 19
+/// and a Team Deathmatch kill
 /// [`TDM_KILL_FACTOR`] times its weight in mode 4. The other modes play
 /// with `weights` as they are.
 pub fn weights_of(game_mode: maps::RuleMode, weights: [f32; SCORE_EVENTS]) -> [f32; SCORE_EVENTS] {
@@ -195,6 +210,7 @@ pub fn weights_of(game_mode: maps::RuleMode, weights: [f32; SCORE_EVENTS]) -> [f
         maps::RuleMode::Research => &RESEARCH_WEIGHTS,
         maps::RuleMode::ArtefactHunt => &ARTEFACT_HUNT_WEIGHTS,
         maps::RuleMode::FreezeTag => &FREEZE_TAG_WEIGHTS,
+        maps::RuleMode::CatchTheBattery => &CATCH_BATTERY_WEIGHTS,
         _ => &[],
     };
     for &(event, weight) in own {
@@ -438,7 +454,10 @@ impl MatchProfile {
     /// A player with a usable kit for each of `loadouts` (ids 1 on, at
     /// most [`MAX_KITS`]), each with items of its own (no item is in two
     /// kits, so each kit's ammo is its own), whole and with no
-    /// modifications; the items' ids count up from `first_instance_id`.
+    /// modifications; the items' ids count up from `first_instance_id`. A
+    /// stack's item holds its `stored` units (`amount_in_storage`: the
+    /// client refills the slot from it at each spawn, 0x2FCB70), at least
+    /// the slot's.
     pub fn from_loadouts(
         name: &str,
         team: u8,
@@ -461,7 +480,12 @@ impl MatchProfile {
                 items.push(MatchItem {
                     instance_id: first_instance_id.wrapping_add(items.len() as u32),
                     dict_id: item.dict_id,
-                    condition_or_stack: if is_stack { item.count } else { FULL_CONDITION },
+                    condition_or_stack: if is_stack {
+                        item.stored.max(item.count)
+                    } else {
+                        FULL_CONDITION
+                    },
+                    modifications: item.mods.iter().map(|&id| (id, false)).collect(),
                     ..MatchItem::default()
                 });
             }
@@ -672,8 +696,39 @@ pub struct MatchOptions {
     /// Whose room the match is: a room's with a PIN carries srp's private
     /// room entry (tag 8; exe patch 156: the collision view).
     pub privacy: Privacy,
+    /// An Arms Race match's ladder (`arms-race.md`): Some exactly on a map of
+    /// [`maps::GameMode::ArmsRace`], whose options carry it as srp's entry [`SRPX_ARMS_RACE`]; the
+    /// match server draws it at the match's creation ([`super::super::arms_race::draw`]).
+    pub ladder: Option<super::super::arms_race::Ladder>,
+    /// When its play begins: a match made for one place carries srp's entry
+    /// [`SRPX_START_AT_ONCE`] (exe patch 310).
+    pub start: Start,
     /// A weapon lab match carries srp's lab entry ([`SRPX_WEAPON_LAB`]).
     pub weapon_lab: WeaponLab,
+}
+
+/// When a match's play begins, as its games are told: decided once, when the
+/// match is made, and the same in every static info of it (a late joiner's
+/// too, and a replay's), whatever its roster has grown to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Start {
+    /// After the mode's countdown (`countdown_time`, 20 s), which gives the
+    /// others the time to load in. No entry.
+    #[default]
+    Countdown,
+    /// With the first entry: a match made for one place has nobody to wait
+    /// for (the owner, 2026-12-06: "awaiting match in 1vs0 should not happen
+    /// at all"). The entry [`SRPX_START_AT_ONCE`]: the games' time rule and
+    /// the server's copy count down 0 s ([`super::rules::TimelimitParams::of`]).
+    AtOnce,
+}
+
+impl Start {
+    /// Of a match made with `places` roster places: at once for one place,
+    /// the only one whose player waits for nobody.
+    pub fn of_roster(places: usize) -> Self {
+        if places == 1 { Self::AtOnce } else { Self::Countdown }
+    }
 }
 
 /// Whose room a match is, as its games are told (`collision-view.md`).
@@ -733,6 +788,16 @@ pub const SRPX_PRIVATE_ROOM: u8 = 8;
 /// each of its three kits' [`Order`] ([`Order::nibbles`], a kit it lacks the default), the pockets
 /// the match's. Sent only when an order is not the default; none: every kit the game's own order.
 pub const SRPX_QUICK_KEYS: u8 = 9;
+/// The entry of a Catch the Battery map's options ([`maps::GameMode::CatchTheBattery`]): one byte
+/// of 1, which puts the free-for-all exe patch in its state of own sides without a kill target (its
+/// spawns, spawn history and voice for all; `catch-the-battery.md`, "Free for all's part").
+pub const SRPX_CATCH_BATTERY: u8 = 10;
+/// The entry of an Arms Race map's options ([`maps::GameMode::ArmsRace`]): its ladder,
+/// `{11, 91, arms_race_rule::Ladder::bytes}` (exe patch 279 and srp-validate read it).
+pub const SRPX_ARMS_RACE: u8 = super::super::arms_race::Ladder::TAG;
+/// The entry of a match that plays from its first entry ([`Start::AtOnce`]), its one byte 1: exe
+/// patch 310 builds the time rule with a countdown of 0 s; none: the mode's countdown.
+pub const SRPX_START_AT_ONCE: u8 = 12;
 /// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
 pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 /// The weapon lab entry ([`WeaponLab::On`]): one byte, 1 (`weapon_lab::wire::OPTIONS_ENTRY`).
@@ -1005,7 +1070,7 @@ pub(super) fn profile_bytes(
     check_sent(player, profile, dictionary)?;
     let mut bytes = Vec::new();
     write_profile(profile, dictionary, &mut bytes);
-    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, WeaponLab::Off, &mut bytes);
+    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, Start::Countdown, WeaponLab::Off, &mut bytes);
     Ok(bytes)
 }
 
@@ -1018,8 +1083,15 @@ pub(super) fn parse_profile(
 ) -> Result<MatchProfile, StaticInfoError> {
     let mut reader = Reader { bytes };
     let mut profile = read_profile(&mut reader, player, dictionary)?;
-    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy, weapon_lab } = read_srp_block(&mut reader, 1)?;
-    if wide.is_some() || mode != SrpBlock::Plain || notices.is_some() || quick_keys.is_some() || privacy != Privacy::Public || weapon_lab != WeaponLab::Off {
+    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy, start, weapon_lab } = read_srp_block(&mut reader, 1)?;
+    if wide.is_some()
+        || mode != SrpBlock::Plain
+        || notices.is_some()
+        || quick_keys.is_some()
+        || privacy != Privacy::Public
+        || start != Start::Countdown
+        || weapon_lab != WeaponLab::Off
+    {
         return Err(StaticInfoError::SrpBlock);
     }
     if let Some([face]) = faces.as_deref() {
@@ -1069,7 +1141,8 @@ pub fn options_bytes(
         .notice()
         .map(|_| options.players.iter().map(|profile| profile.notice).collect());
     let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
-    write_srp_block(Some(map_id), SrpBlock::of(options.map), &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.weapon_lab, &mut out);
+    let block = SrpBlock::of(options.map, options.ladder).ok_or(StaticInfoError::SrpBlock)?;
+    write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.start, options.weapon_lab, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
     }
@@ -1304,7 +1377,11 @@ pub fn parse_options(
         *weight = reader.f32()?;
     }
     let squads = reader.take(MAX_PLAYERS)?;
-    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy, weapon_lab } = read_srp_block(&mut reader, roster)?;
+    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy, start, weapon_lab } = read_srp_block(&mut reader, roster)?;
+    let ladder = match block {
+        SrpBlock::ArmsRace(ladder) => Some(ladder),
+        _ => None,
+    };
     if !reader.bytes.is_empty() {
         return Err(StaticInfoError::Trailing(reader.bytes.len()));
     }
@@ -1321,7 +1398,7 @@ pub fn parse_options(
     // another mode, none on a Blackout map, another kill target than a
     // free-for-all's): no map and mode the client plays.
     let map = maps::MatchMap::of(map_id)
-        .filter(|&map| SrpBlock::of(map) == block)
+        .filter(|&map| SrpBlock::of(map, ladder) == Some(block))
         .ok_or(StaticInfoError::Map(map_id))?;
     // The notices: in every match of a mode with a notice, in no other.
     if notices.is_some() != map.mode().notice().is_some() {
@@ -1356,6 +1433,8 @@ pub fn parse_options(
         match_level,
         score_weights,
         privacy,
+        ladder,
+        start,
         weapon_lab,
     })
 }
@@ -1375,6 +1454,8 @@ struct SrpEntries {
     quick_keys: Option<Vec<[Order; MAX_KITS]>>,
     /// A private room's match when the entry is there ([`SRPX_PRIVATE_ROOM`]).
     privacy: Privacy,
+    /// At once when the entry is there ([`SRPX_START_AT_ONCE`]).
+    start: Start,
     /// A weapon lab match when the entry is there ([`SRPX_WEAPON_LAB`]).
     weapon_lab: WeaponLab,
 }
@@ -1389,13 +1470,13 @@ struct SrpEntries {
 /// is read with.
 fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, StaticInfoError> {
     if reader.bytes.is_empty() {
-        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, weapon_lab: WeaponLab::Off });
+        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown, weapon_lab: WeaponLab::Off });
     }
     if reader.take(4).map_err(|_| StaticInfoError::SrpBlock)? != SRPX_MAGIC {
         return Err(StaticInfoError::SrpBlock);
     }
     let (mut wide, mut block, mut faces, mut notices, mut privacy) = (None, None, None, None, None);
-    let (mut quick_keys, mut weapon_lab) = (None, None);
+    let (mut quick_keys, mut start, mut weapon_lab) = (None, None, None);
     while !reader.bytes.is_empty() {
         let tag = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
         let len = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
@@ -1409,6 +1490,9 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
             }
             (SRPX_BLACKOUT, [1]) => block.replace(SrpBlock::Blackout).is_none(),
             (SRPX_FREEZE_TAG, [1]) => block.replace(SrpBlock::FreezeTag).is_none(),
+            (SRPX_CATCH_BATTERY, [1]) => block.replace(SrpBlock::CatchTheBattery).is_none(),
+            (SRPX_ARMS_RACE, entry) => super::super::arms_race::Ladder::parse(entry)
+                .is_ok_and(|ladder| block.replace(SrpBlock::ArmsRace(ladder)).is_none()),
             (SRPX_FREE_FOR_ALL, &[low, high]) if (low, high) != (0, 0) => block
                 .replace(SrpBlock::FreeForAll {
                     kills_to_win: u16::from_le_bytes([low, high]),
@@ -1424,6 +1508,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
                 read.is_some_and(|read| notices.replace(read).is_none())
             }
             (SRPX_PRIVATE_ROOM, [1]) => privacy.replace(Privacy::PrivateRoom).is_none(),
+            (SRPX_START_AT_ONCE, [1]) => start.replace(Start::AtOnce).is_none(),
             (SRPX_WEAPON_LAB, [1]) => weapon_lab.replace(WeaponLab::On).is_none(),
             (SRPX_QUICK_KEYS, entry) if entry.len() == roster * QUICK_KEYS_PLACE => {
                 let read: Option<Vec<[Order; MAX_KITS]>> = entry
@@ -1447,20 +1532,21 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
         }
     }
     // A block of no entries: never sent.
-    if (wide, block, privacy, weapon_lab) == (None, None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
+    if (wide, block, privacy, start, weapon_lab) == (None, None, None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
         return Err(StaticInfoError::SrpBlock);
     }
-    let privacy = privacy.unwrap_or(Privacy::Public);
+    let (privacy, start) = (privacy.unwrap_or(Privacy::Public), start.unwrap_or(Start::Countdown));
     let weapon_lab = weapon_lab.unwrap_or(WeaponLab::Off);
-    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy, weapon_lab })
+    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy, start, weapon_lab })
 }
 
 /// srp's block after the options, or after a late joiner's profile (no
 /// map, no mode, the faces of its one place, no notices): the whole map id
 /// when it is over a byte, then the mode's entry, then the places' `faces`
 /// when one is not 0, then the places' `notices` when the mode has a notice
-/// (every place's, 0 or 1), then a private room's entry; nothing when it has
-/// none of them.
+/// (every place's, 0 or 1), then a private room's entry, then the entry of a
+/// match that plays at once; nothing when it has none of them.
+#[allow(clippy::too_many_arguments)]
 fn write_srp_block(
     map_id: Option<MapId>,
     block: SrpBlock,
@@ -1468,6 +1554,7 @@ fn write_srp_block(
     notices: Option<&[Notice]>,
     quick_keys: Option<&[[Order; MAX_KITS]]>,
     privacy: Privacy,
+    start: Start,
     weapon_lab: WeaponLab,
     out: &mut Vec<u8>,
 ) {
@@ -1480,6 +1567,11 @@ fn write_srp_block(
         SrpBlock::Plain => {}
         SrpBlock::Blackout => entries.extend([SRPX_BLACKOUT, 1, 1]),
         SrpBlock::FreezeTag => entries.extend([SRPX_FREEZE_TAG, 1, 1]),
+        SrpBlock::CatchTheBattery => entries.extend([SRPX_CATCH_BATTERY, 1, 1]),
+        SrpBlock::ArmsRace(ladder) => {
+            entries.extend([SRPX_ARMS_RACE, super::super::arms_race::Ladder::LEN as u8]);
+            entries.extend(ladder.bytes());
+        }
         SrpBlock::FreeForAll { kills_to_win } => {
             entries.extend([SRPX_FREE_FOR_ALL, 2]);
             entries.extend(kills_to_win.to_le_bytes());
@@ -1500,6 +1592,10 @@ fn write_srp_block(
     match privacy {
         Privacy::Public => {}
         Privacy::PrivateRoom => entries.extend([SRPX_PRIVATE_ROOM, 1, 1]),
+    }
+    match start {
+        Start::Countdown => {}
+        Start::AtOnce => entries.extend([SRPX_START_AT_ONCE, 1, 1]),
     }
     match weapon_lab {
         WeaponLab::Off => {}
@@ -1523,38 +1619,48 @@ enum SrpBlock {
     Blackout,
     /// [`SRPX_FREE_FOR_ALL`].
     FreeForAll { kills_to_win: u16 },
+    /// [`SRPX_CATCH_BATTERY`].
+    CatchTheBattery,
+    /// [`SRPX_ARMS_RACE`] with the ladder.
+    ArmsRace(super::super::arms_race::Ladder),
 }
 
 impl SrpBlock {
-    /// The block of a match on `map`.
-    fn of(map: maps::MatchMap) -> Self {
-        match map.mode() {
+    /// The block of a match on `map` with `ladder`; none when the ladder is not the map's (one
+    /// exactly on an Arms Race map).
+    fn of(map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>) -> Option<Self> {
+        if ladder.is_some() != (map.mode() == maps::GameMode::ArmsRace) {
+            return None;
+        }
+        Some(match map.mode() {
             maps::GameMode::Blackout => Self::Blackout,
             maps::GameMode::FreezeTag => Self::FreezeTag,
             maps::GameMode::FreeForAll => Self::FreeForAll {
                 kills_to_win: u16::try_from(map.map().kills_to_win).unwrap_or(u16::MAX),
             },
+            maps::GameMode::CatchTheBattery => Self::CatchTheBattery,
+            maps::GameMode::ArmsRace => Self::ArmsRace(ladder?),
             maps::GameMode::Batteries
             | maps::GameMode::TimedBatteries
             | maps::GameMode::TeamDeathmatch
             | maps::GameMode::Research
             | maps::GameMode::ArtefactHunt => Self::Plain,
-        }
+        })
     }
 }
 
 /// A place's team as its match's mode has it: one of the two teams, or in a
-/// free-for-all the place's own side ([`maps::free_for_all_team`]). With no
-/// mode known (a profile read alone), either.
+/// mode of each for himself ([`maps::Sides::Own`]) the place's own side
+/// ([`maps::free_for_all_team`]). With no mode known (a profile read alone), either.
 fn check_team(
     player: usize,
     team: u8,
     mode: Option<maps::GameMode>,
 ) -> Result<(), StaticInfoError> {
     let own = team == maps::free_for_all_team(player);
-    let fits = match mode {
-        Some(maps::GameMode::FreeForAll) => own,
-        Some(_) => team <= 1,
+    let fits = match mode.map(maps::GameMode::sides) {
+        Some(maps::Sides::Own) => own,
+        Some(maps::Sides::Teams) => team <= 1,
         None => team <= 1 || own,
     };
     if fits {
@@ -1646,6 +1752,8 @@ mod tests {
             match_level: 3,
             score_weights: SCORE_WEIGHTS,
             privacy: Privacy::Public,
+            ladder: None,
+            start: Start::Countdown,
             weapon_lab: WeaponLab::Off,
         }
     }
@@ -1675,7 +1783,7 @@ mod tests {
         assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
     }
 
-    /// A weapon lab match: its entry (tag 10) last, read back; twice, of another value, or in a
+    /// A weapon lab match: its entry (tag 13) last, read back; twice, of another value, or in a
     /// late joiner's profile: refused.
     #[test]
     fn a_weapon_lab_matchs_options_end_with_its_entry_and_read_back() {
@@ -1683,14 +1791,14 @@ mod tests {
         let without = options_bytes(&plain, dictionary()).unwrap();
         let lab = MatchOptions { weapon_lab: WeaponLab::On, privacy: Privacy::PrivateRoom, ..plain.clone() };
         let bytes = options_bytes(&lab, dictionary()).unwrap();
-        assert_eq!(bytes[without.len()..], b"SRPX\x08\x01\x01\x0A\x01\x01"[..]);
+        assert_eq!(bytes[without.len()..], b"SRPX\x08\x01\x01\x0D\x01\x01"[..]);
         assert_eq!(parse_options(&bytes, dictionary()), Ok(lab));
-        for bad in [&b"SRPX\x0A\x01\x00"[..], b"SRPX\x0A\x01\x01\x0A\x01\x01", b"SRPX\x0A\x02\x01\x01"] {
+        for bad in [&b"SRPX\x0D\x01\x00"[..], b"SRPX\x0D\x01\x01\x0D\x01\x01", b"SRPX\x0D\x02\x01\x01"] {
             assert_eq!(parse_options(&[&without[..], bad].concat(), dictionary()), Err(StaticInfoError::SrpBlock), "{bad:?}");
         }
         let mut profile = Vec::new();
         write_profile(&alice(), dictionary(), &mut profile);
-        profile.extend(b"SRPX\x0A\x01\x01");
+        profile.extend(b"SRPX\x0D\x01\x01");
         assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
     }
 
@@ -1706,9 +1814,9 @@ mod tests {
     fn freeze_tag_options_have_a_versioned_mode_entry() {
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, WeaponLab::Off, &mut block);
+        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, Start::Countdown, WeaponLab::Off, &mut block);
         assert_eq!(block, b"SRPX\x06\x01\x01");
-        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, weapon_lab: WeaponLab::Off }));
+        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown, weapon_lab: WeaponLab::Off }));
         for bytes in [b"SRPX\x06\x01\x00".as_slice(), b"SRPX\x06\x01", b"SRPX\x06\x02\x01\x01", b"SRPX\x06\x01\x01\x02\x01\x01"] {
             assert_eq!(read(bytes), Err(StaticInfoError::SrpBlock), "{bytes:?}");
         }
@@ -1858,16 +1966,16 @@ mod tests {
         let wide = MapId::new(300);
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, WeaponLab::Off, &mut block);
+        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, WeaponLab::Off, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01");
-        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, weapon_lab: WeaponLab::Off });
+        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown, weapon_lab: WeaponLab::Off });
         assert_eq!(read(&block), entries(SrpBlock::Plain));
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, WeaponLab::Off, &mut block);
+        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, Start::Countdown, WeaponLab::Off, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01\x03\x02\x1e\x00");
         assert_eq!(read(&block), entries(SrpBlock::FreeForAll { kills_to_win: 30 }));
         let mut block = Vec::new();
-        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, WeaponLab::Off, &mut block);
+        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, WeaponLab::Off, &mut block);
         assert!(block.is_empty());
         // The entry of an id of a byte, twice, short, or a block of none:
         // refused.

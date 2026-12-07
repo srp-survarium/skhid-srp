@@ -66,8 +66,11 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   - Maps: one table, its columns fixed (what opens moves none), a row a map, the maps in the order
     of the rooms' create window (the owner, 2026-11-26: "sorted in the same order they are sorted
     in room creation"; `maps::in_room_order` over the lobby's pool and experimental maps, the one
-    rule the lobby's room list uses), the maps it does not list after it by build and level, a
-    map gone from the game data last. A map is its level (`match_making_params.map_id`, as the
+    rule the lobby's room list uses), the maps it does not list after it by build and level. A map the game data no
+    longer has (taken out of the game: Training Camp's Team Deathmatch 212 and Freeze Tag 450 at
+    revision 76) is on neither board by map, nor in the Maps board's total (the owner, 2026-12-05:
+    "i'd rather it didn't display them at all"; `plays::Atlas::on_maps`); a mode's matches, share
+    and trend on the Modes board are still all of its matches. A map is its level (`match_making_params.map_id`, as the
     create window has it): every ported version its own map, "Rudnya (v0.69)" apart from Rudnya
     (the owner: "those are separate maps with separate balancing"; the rooms' vote still takes a
     map's versions as one, `maps::Place`). A map's row is its team matches, the free-for-alls
@@ -137,9 +140,14 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   `vs_bots`), the winner (`team0`, `team1`, `draw`, `unknown`, or `most_kills` for a free-for-all,
   which no team wins) and the two teams' points.
 - A public match's eligibility, set when it is written (`history::Eligibility`): `counted`, or why
-  not: `with_bots` (a bot played; it moved no rating either), `few_players` (fewer than 6 accounts
-  in it, leavers and late joiners counted: `SRP_RECORD_MIN_PLAYERS`' default and a default room's
-  smallest match; of the 35 public matches in the live reports of 2026-11-11 one had fewer),
+  not: `with_bots` (a bot played; it moved no rating either), `few_players` (fewer than 2 accounts
+  in it, leavers and late joiners counted; the owner, 2026-12-04: "count all matches with at least 2
+  ppl, just not bot matches"; it was 6 until then. The `few_players` matches of 2 to 5 accounts
+  written before are counted again once, at srp's first start with it, `g26_meta`
+  `few_players_recounted` (`history::recount_few_players`): neither the play time without the
+  warm-up nor whether a snapshot was trusted is kept, so the longer of the match's length and its
+  longest line must be 5 minutes or more, and a line must have a score, kill or death; a match
+  that falls short stays `few_players`. Counted, it is added to the totals as a new one is),
   `short` (under 5 minutes of play, the warm-up left out), `no_result` (no snapshot of it was
   trusted: it has no winner and no numbers, and the rewards paid for none). Every public match is
   served; only counted ones go into totals, favourites, days, top lists and best scores. A player
@@ -223,7 +231,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
 ## Matches of before the history
 
 The history began with revision 68 (2026-11-20 16:57 UTC). The matches of before it that a kept
-recording gives (`*.srprec`, `SRP_RECORD_DIR`: every match of six players or more) are made again
+recording gives (`*.srprec`, `SRP_RECORD_DIR`: every match of six players or more then; of two or more since 2026-12-04) are made again
 from it, the owner's go of 2026-11-27 ("can we collect older stats too?"), and added to srp.db once,
 marked `recording`.
 
@@ -511,16 +519,11 @@ accounts left out. A day's lines are read (its matches by their end, each one's 
 ### `GET /api/history/totals`
 
 Everything counted, added up: the players with a counted match, the counted matches, and those
-players' totals together. `since`: when the history began (the end of the first public match srp
-wrote, Unix seconds; `null` before one); `recorded`: the public matches of before it made again from
-their recordings and the first one's end (`null` with none). The page says both under All time
-("History since 20 Nov 2026, plus 1,007 earlier matches made again from their recordings, from 14
-Oct 2026 on; the matches of before 20 Nov 2026 are not all there").
+players' totals together.
 
 ```json
 {"players":812,"matches":5120,"kills":415000,"assists":96000,"shots":21400000,"hits":5560000,
- "accuracy":0.26,"played_s":41000000,"since":1795194723,
- "recorded":{"matches":1007,"since":1791976000}}
+ "accuracy":0.26,"played_s":41000000}
 ```
 
 ### `GET /api/history/clans?by=<key>&order=<desc|asc>&limit=<n>`
@@ -549,7 +552,8 @@ its weathers. `duration_s`: the matches' average length. `sides`: how the team m
 team 1's and team 2's, as `team_points` (`win_rates`, `draw_rate`: shares of them, three
 decimals; `unknown`: a match no trusted snapshot told the end of); `null` for a free-for-all.
 `map_key` of a mode: its first weather's. `weather`: the rooms' word, `null` without one. A mode
-srp no longer knows: `"Mode N"`, its `mode_url` and `rules` `null`.
+srp no longer knows: `"Mode N"`, its `mode_url` and `rules` `null`. A map the game data no longer
+has: left out, its matches in no row and not in `matches`.
 
 ```json
 {"period":"all","matches":120,
@@ -569,7 +573,8 @@ The counted public matches of the period by mode (every free-for-all one, its va
 window's order, each with its popularity's `rank` (1: the most played; ties: that order), its
 `share` of them all (three decimals), average length and `trend`: its matches in
 each step of `steps` (each step's start, Unix seconds; `step`: `hour` for a day, `day` for 7 or
-30 days, `week` for all time, the last 26). `pairs`: the ten most played map + mode pairs.
+30 days, `week` for all time, the last 26). `pairs`: the ten most played map + mode pairs, of maps the game data has (a mode's `matches`,
+`share` and `trend` count its matches on a map it no longer has too).
 
 ```json
 {"period":"week","matches":60,"step":"day","steps":[1793059200,…],

@@ -5,6 +5,7 @@ use std::num::NonZeroU16;
 use super::super::*;
 use super::{assert_bytes, bytes, h};
 use crate::v026g::lobby::client_model::{Client, Decoded};
+use crate::v026g::modifications::RerollChoices;
 use crate::v026g::prices::PriceItem;
 use crate::v026g::skills::MODIFIERS;
 use crate::v026g::dictionary::MapId;
@@ -607,6 +608,31 @@ fn a_replay_poll_is_answered_with_one_row_at_the_replay_start() {
     assert_eq!(rows[0].0, longest);
 }
 
+/// The lobby actions' answer (`lobby-prediction.md`): one row at the mark's
+/// start (2 097 500 000 is 0x7D054F60), `K1;0` a reset, `K1;1` a mark done;
+/// the start is no other reserved request's.
+#[test]
+fn an_action_mark_is_answered_with_one_row_at_its_start() {
+    assert_bytes(
+        &action_answer(ActionAnswer::Done).unwrap(),
+        "91 01 'K1;1' 604F057D 0000 0000",
+    );
+    let mut client = Client::signed_in();
+    assert_eq!(
+        client.receive(&action_answer(ActionAnswer::Reset).unwrap()).unwrap(),
+        Decoded::EloList(vec![("K1;0".into(), ACTION_MARK_START, 0, 0)])
+    );
+    const { assert!(ACTION_MARK_START > RESERVED_START) };
+    const {
+        assert!(ACTION_MARK_START > super::super::faces::FACES_LAST);
+        assert!(REROLL_PREVIEW + 9 < super::super::presets::QUICK_KEYS_BASE);
+    };
+    assert!(LobbyPick::of_start(ACTION_MARK_START).is_none());
+    assert!(super::super::presets::preset_request(ACTION_MARK_START).is_none());
+    assert!(super::super::rooms::room_request(ACTION_MARK_START, 1).is_none());
+    assert!(!(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&ACTION_MARK_START));
+}
+
 /// "Player vs Bots": the status (`B1` and a row a map, from 2 050 000 000)
 /// and a choice's answer (`B2`, at the start it was asked with), as the
 /// client reads them; every name within the 63 bytes, every start above
@@ -823,8 +849,13 @@ fn inventory_action_answers() {
         "83 46 06 01000000 02000000 03000000 01 04000000 05000000",
     );
     assert_bytes(
-        &permitted_reroll_result(1, [2, 3, 4], 5),
+        &permitted_reroll_result(1, RerollChoices::new(&[2, 3, 4]).unwrap(), 5),
         "83 46 07 01000000 02000000 03000000 04000000 05000000",
+    );
+    // Fewer than three: -1 in the places left, which the client skips.
+    assert_bytes(
+        &permitted_reroll_result(1, RerollChoices::new(&[2, 3]).unwrap(), 5),
+        "83 46 07 01000000 02000000 03000000 FFFFFFFF 05000000",
     );
     assert_bytes(
         &permitted_modifier_chosen(1, 2, 3, [4, 5, 6]),
@@ -1603,22 +1634,44 @@ fn the_account_says_autobuy_is_on() {
 
 #[test]
 fn a_shop_record_is_laid_out_as_the_client_reads_it() {
-    use crate::v026g::shop_offers;
-    let records = shop_offers::records();
+    // A bundle as srp offered them until 2026-12-04 (the shop offers none
+    // now, `shop_offers`): the AK-74N's (9), kind 1, 1500 gold in silver
+    // (money type 0), two items: the rifle (dict 338, 1) and its ammo
+    // (dict 7, 2000), each an item of the inventory (0 at +0x20 of the
+    // item).
+    let item = |dict_id: u32, amount: u32| ShopRecordItem {
+        dict_id,
+        amount,
+        ..ShopRecordItem::default()
+    };
+    let records = vec![
+        ShopRecord {
+            id: 8,
+            ui_key: 8,
+            kind: 1,
+            value: 200_000,
+            items: vec![item(352, 1), item(354, 1), item(333, 1), item(7, 2_000)],
+            money_type: 0,
+        },
+        ShopRecord {
+            id: 9,
+            ui_key: 9,
+            kind: 1,
+            value: 150_000,
+            items: vec![item(338, 1), item(7, 2_000)],
+            money_type: 0,
+        },
+    ];
     let message = shop(&records).unwrap();
     let body = message.body();
     assert_eq!(message.id_byte(), 0x95);
-    assert_eq!(body[..4], 7_u32.to_le_bytes());
+    assert_eq!(body[..4], 2_u32.to_le_bytes());
     let unpacked = crate::v026g::lzma2::unstore(&body[8..]).unwrap();
-    assert_eq!(unpacked.len(), 7 * 0xD0);
+    assert_eq!(unpacked.len(), 2 * 0xD0);
     let u32_at = |record: usize, offset: usize| {
         let at = record * 0xD0 + offset;
         u32::from_le_bytes(unpacked[at..at + 4].try_into().unwrap())
     };
-    // The second: the AK-74N bundle (9), kind 1, 1500 gold in silver
-    // (money type 0), two items: the rifle (dict 338, 1) and its ammo
-    // (dict 7, 2000), each an item of the inventory (0 at +0x20 of the
-    // item).
     assert_eq!(
         [
             u32_at(1, 0x00),

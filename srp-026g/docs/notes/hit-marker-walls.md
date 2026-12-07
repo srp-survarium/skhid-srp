@@ -53,7 +53,9 @@ leaves)", "red ones are still shown when killed"; then "Through a wall, kill sho
   - `bullet.pierced` (0x32D88A, check_collision once try_pierce let the bullet through): a round
     (ranged ammo) through a surface whose material's armor (its +4Ch, read from the game as
     try_pierce reads it) is not 0 is noted by its key
-    (its id and fire time, +4 and +5Ch, which a reloaded world gives it again), the last 128;
+    (its id, +4: the manager's count of bullets fired, which a reloaded world gives it again),
+    the last 128. Not its +5Ch, m_born_time_in_ms: change_trajectory moves that on at every
+    pierce (0x32EE7E), so the hit on the body behind the wall had another;
   - `damage_collector.hit` (0x1F3D76, generate_hit_event's store into the collector): the
     shooter's mark, by place: a clear hit pending its draw, or walled (the collector, the victim
     and time it shows) when the bullet was noted and no clear hit is pending;
@@ -73,6 +75,13 @@ leaves)", "red ones are still shown when killed"; then "Through a wall, kill sho
   after it did the same. A world load re-simulates every hit after its time, and another player's
   late input brings one, so a target hit in the open and then through his cover showed it. The
   Unicorn check's re-simulation cases show the marker with the revision 75 code.
+- **Before 2026-12-02** (the owner, playing rev80: a player standing behind cover and shot at
+  always showed the marker) the key was the id and +5Ch. The pierce is noted before
+  process_front_face_piercing's change_trajectory moves +5Ch on, so no hit through a wall ever
+  matched its note and every hit was clear. Seen in a replay of a live rev80 match (School,
+  Research) with a log of the hooks: bullet 42 noted at the wall with 78522, its earlier hits
+  78437 and 78514; 118 of the 129 hits clear, and most of the 11 walled ones followed a clear
+  one still pending, so they showed it too.
 - **Limits:**
   - a hit's mark follows the bullet only from the moment this game ran the pierce: a world
     received with the bullet already through the wall (a late join, a resync in its flight) shows

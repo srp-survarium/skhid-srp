@@ -36,7 +36,7 @@ def main():
                           names={lang: table[key] for lang, table in catalogs.items()}))
         art[filename] = (HERE / 'art' / filename).read_bytes()
 
-    cloth.build(args.out, None, art, stock, items, 'initial-d-uma-decals', '1',
+    cloth.build(args.out, None, art, stock, items, 'initial-d-uma-decals', '2',
                 'Initial D (2679), Gold Ship (2680) and Agnes Tachyon (2681), cloth decals '
                 '(scripts/initial-d-uma-decals)',
                 ['Pictures and sources: srp-026g/scripts/initial-d-uma-decals/README.md'])

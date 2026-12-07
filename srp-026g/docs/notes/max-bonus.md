@@ -4,39 +4,63 @@ The rules the code follows. The owner, 2026-10-22: "if you get the max value for
 be golden instead of green; so +5% damage is golden; +4% is green". In the same change: the upgrade
 and reroll windows show it too, and in the reroll window a bonus shows its range on hover. Later the
 same day: "silver received +10% should be golden too (as well as other premium bonuses), since they
-are highest level achievable".
+are highest level achievable". 2026-12-06: "+100% energy on freedom exoskeleton should be gold in ui".
 
 Code, in `flash/lobby_menu/src` ([lobby-source.md](lobby-source.md)):
-`survarium/item/ModificationRolls` (the table, `style`, `isPremium`, `rangeTip`), the bonus lines of
+`survarium/item/ModificationRolls` (`isBest`, `isMost`, `style`, `rangeTip`), the bonus lines of
 `ItemFactory`, `InventoryList` and `ItemCard`, `MessageRerollItem` and `ModificatorListRenderer` (the
-hover). The check:
-`survarium::v026g::modifications::tests::the_lobby_knows_the_values_each_bonus_rolls` and
-`the_premium_bonuses_are_the_most_their_property_gives`.
+hover); the values, `RollKinds` and `RollRows`, made at the build. The check: the item cards'
+Ruffle harness (`scripts/weapon-details/WeaponDetailsHarness.as`, `equipmentBonusChecks`).
 
 ## What "max" is
 
-- Each bonus type rolls five strengths, ids `xxx0`..`xxx4`, drop weights 10, 8, 6.4, 5.12, 4.096
-  ([items.md](items.md) §1). **The max is the strongest, `xxx4`.** For example, damage (2000..2004)
-  +1..+5 %, so +5 % is gold; armour (1000..1004) +2, +3, +4, +5, +8, so +8 is gold.
+- Each bonus type rolls three strengths (the owner, 2026-12-04; five, `xxx0`..`xxx4` at 10, 8, 6.4,
+  5.12, 4.096, until then): its three highest distinct values, ids kept, drop weights 10, 8, 6.4
+  (`scripts/content-edit/three-grades-1.json`; [items.md](items.md) §1). **The max is the strongest,
+  `xxx4`.** For example, damage (2002..2004) +3..+5 %, so +5 % is gold; armour (1001, 1003, 1004)
+  +3, +4, +5, so +5 is gold.
 - An item's mask picks the types it takes, never the strengths: any item that takes a type rolls
-  all five. So the max does not depend on the item, its kind or its level.
+  all three. So the max does not depend on the item, its kind or its level.
 - Types that share a property (weight, aim time, reliability, recoil, reload, anomaly armour) roll
-  the same five values.
-- Only bonuses that roll: drop weight above 0, a type some item takes. The rest stay green:
-  pockets, slots, ammo bags.
+  the same values (three; reliability, which rolls nothing, five).
+- A bonus that rolls: drop weight above 0, a type some item takes (reliability too, which no
+  longer rolls but items hold). One that does not roll has the rule further down.
+- **What a piece holds is gold only at the value that rolls** (`ModificationRolls.HOLDING`: ammo
+  bags, item slots, pocket capacity, the artefact container; properties 20, 10, 117, 9). The
+  owner, 2026-12-06: "ammo bags +2 should still be green", "gold ones are +1 which are rollable".
+  - Ammo bags roll one strength, +1, on body armour ([built-in-bonuses.md](built-in-bonuses.md)):
+    **a +1 line is gold, rolled or built-in alike** (the value decides, below); **a +2 line is
+    green**: only built-in, the piece's own size, beyond what rolls. Its range on hover is the one
+    value, `Ammo bags: [+1]`.
+  - Item slots, pocket capacity and the artefact container roll nothing: green at any size.
+  - A sum line of ammo bags (an item tooltip's sum of a property) follows the same rule by its
+    value: +1 gold, +2 or more green, so a piece with a built-in +1 and a rolled +1 has two gold
+    lines and a green sum.
 - **A booster's bonuses are gold** (owner 2026-11-06: "new bonuses we added to boosters should be
   golden, not green"): a booster's bonuses are all built-in (its `default_modifications`; its masks
   take no roll and no defect), so each is the most that booster gives. Its stock ones were gold
   already by their value (the regeneration +15 %, the search time -25 %: the strongest of their
   types); now also those of a property that does not roll: the aim sway -20 % (1210), the respawn
-  -20 % (1220), the delay after a hit -2 s and the limit +100 % (1290, 1300), the artefact cooldown
+  -20 % (1220), the delay after a hit -1 s and the limit +100 % (1290, 1300), the artefact cooldown
   -20 % (1310), the knockback (1330), and any built-in a booster gets later. The movie knows a
   booster as the item that fills a whole pocket (`fills_whole_pocket`, `QuickSlotSize.WHOLE`), as
   `PlayerInfo.pocketUnits` does; the rule is `ModificationRolls.styleOn`, which the item card's
   lines and sums use (`InventoryList.fillModifiersDescription`; Alt shows those lines).
-- **The premium bonuses are gold too** (owner 2026-10-22): the golden weapons' +10 % silver (1230),
-  the premium armour's +20 % experience (1240) and +50 % reputation (1250 Scavengers, 1260 Black
-  Market, 1270, 1280; +5 % each in 0.26g, the owner's of 2026-11-08). They never roll ([premium_armour.md](premium_armour.md)), and nothing gives more.
+- **A property that does not roll: the max is the most any modification of the game gives it**
+  ("highest level achievable"; `ModificationRolls.isMost`, over `RollRows`, every modification of
+  the game data). Gold by it:
+  - the premium bonuses (owner 2026-10-22): the golden weapons' +10 % silver (1230), the premium
+    armour's +20 % experience (1240) and +50 % reputation (1250 Scavengers, 1260 Black Market,
+    1270, 1280; +5 % each in 0.26g, the owner's of 2026-11-08), which never roll
+    ([premium_armour.md](premium_armour.md));
+  - the Freedom suit's energy costs -100 % (1165, owner 2026-12-06; property 189, its own, beside
+    the rolled energy costs' 116);
+  - the sight sway -20 % (1210) of the two torsos that come with it (`eq046_renesanse_torso_7`,
+    `eq069_snow_20_torso_7`), as on the aiming booster, and of the tank skills' line at -20 %.
+
+  Green below it: the sight sway -10 % (1211, `eq046_edge_mask_6`), the delay after a hit -0.5 s
+  (1291, `bm_back_8`; the booster's 1290 gives -1 s). Never by this rule: what a piece holds
+  (above).
 - The value decides, not where the bonus came from: a default modification at the max is gold too.
 
 ## Where it shows
@@ -52,8 +76,9 @@ hover). The check:
 
 ## The reroll window's range
 
-- Hovering a bonus in the reroll window (the item's bonuses or the three offered) shows its five
-  values on one line, weakest first: `Damage: +1%  +2%  [+3%]  +4%  +5%`.
+- Hovering a bonus in the reroll window (the item's bonuses or the three offered) shows its three
+  values on one line, weakest first: `Damage: +3%  [+4%]  +5%` (five until 2026-12-04; a
+  reliability bonus still shows its five).
 - The others grey, the current value white and in brackets; no gold in the tip (owner
   2026-10-22: a gold max there confused). The brackets mark it without relying on colour; plain
   ASCII, as the lobby's font lacks symbols.
@@ -64,18 +89,17 @@ hover). The check:
 
 - The movie gets no modification id: the exe hands it `{state, icon, props:[{prop_id,
   prop_value}]}` (0x229A40), and adding a field means an exe patch.
-- So the movie keeps a table by `prop_id`: the values each property rolls, weakest first
-  (`ModificationRolls.ROLLS`).
-- The Rust test builds the same table from the server's game data and fails when they differ,
-  printing the table to paste. A content patch that changes the modifications fails it until the
-  table follows.
-- srp's own kinds count too: the test reads the rows the live edit lists add (release/content.tsv's
-  `edit` rows, their `append_entry` to `modifications.options`; the armour kinds 179-184, slow from
-  bullets to quiet steps). Until 2026-11-29 it read the stock archive alone, so those six were never
-  in `ROLLS` and their best rolls and built-ins showed green (the owner: "new bonuses we added don't
-  have gold colors").
-- The premium bonuses are not in `ROLLS` (they do not roll): the movie knows them by
-  `ItemFactory.BONUS_UI`, the rows the shop already shows them by, held to the data by
-  `golden::tests::the_lobby_shows_the_bonuses_of_the_data`. A bonus with one of those properties at
-  that value or more is gold (`ModificationRolls.isPremium`). The second test fails when a
-  modification gives one of those properties more, or rolls it.
+- So the movie reads the values by `prop_id`: `RollKinds` (a kind: its property, its values as
+  the cards print them, weakest first), which `srp-lobby-tables` makes of the game data at every
+  lobby build (`movie.json` `derived`; [possible-bonuses.md](possible-bonuses.md)). A new kind, a
+  removed one or a retune needs no lobby edit. Kinds that share a property roll the same values;
+  were they to differ, a bonus reads the kind that has its value.
+- The card's value is compared with the cards' values, not with modifications.tsv's: an edit
+  rounds a retuned card's text to its old decimals (`content_edit.py` `shown_value`), which made a
+  top grade miss before (closed #3118).
+- A build without the tables (the checks' `tools/checks/movie.sh`) has them empty: nothing is gold
+  but a booster's bonuses, and no range shows.
+- A property that does not roll is not in `RollKinds`: its most is read from `RollRows` (every
+  modification: its property and value as the cards print them), the same build's table. A
+  stronger modification of the property, or one that starts to roll, moves the gold with no lobby
+  edit.

@@ -311,8 +311,9 @@ pub fn sign_in_push(account: &Account, info: &SignInInfo) -> Result<Vec<ServerMe
         reputations(account)?,
     ];
     if info.need_shop_items {
-        // The bundles (`shop_offers`).
-        push.push(lobby::shop(&shop_offers::records())?);
+        // The premium shop: no offer (`shop_offers`), an empty list for the
+        // window the client fills from it.
+        push.push(lobby::shop(&[])?);
     }
     push.extend([
         inventory(account)?,

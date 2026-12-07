@@ -331,10 +331,15 @@ const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTOR
 /// # Safety
 /// `player` is alive, on this thread.
 pub(in crate::vostok) unsafe fn held_battery(player: raw::Player) -> Option<raw::VictoryItemCore> {
-    unsafe {
-        let item = player.held_item()?;
-        BATTERIES.contains(&read(item.vtable())).then(|| item.battery())
-    }
+    unsafe { battery_item(player.held_item()?) }
+}
+
+/// `item` as a battery, none when it is anything else.
+///
+/// # Safety
+/// `item` is a live item, on this thread.
+pub(in crate::vostok) unsafe fn battery_item(item: raw::Item) -> Option<raw::VictoryItemCore> {
+    unsafe { BATTERIES.contains(&read(item.vtable())).then(|| item.battery()) }
 }
 
 /// A player as a value kept between hooks: its address, compared, never
@@ -366,6 +371,12 @@ pub struct ItemId(u32);
 impl ItemId {
     pub(in crate::vostok) fn of(item: raw::Item) -> ItemId {
         ItemId(item.address())
+    }
+
+    /// An object an engine field names by its address (an animation
+    /// tree's): compared, never read through.
+    pub(in crate::vostok) fn named(address: u32) -> ItemId {
+        ItemId(address)
     }
 
     /// Its address, for the log.
@@ -901,20 +912,51 @@ impl<'t> DamageZone<'t> {
 
     /// Each of its geometries' shapes where its ghost stands (in the world or
     /// not), Bullet's frame.
-    pub fn for_each_shape(&self, mut visit: impl FnMut(Pose, Shape<'t>)) {
+    pub fn for_each_shape(&self, visit: impl FnMut(Pose, Shape<'t>)) {
         // SAFETY: the zone's geometries, their ghosts and Bullet objects,
         // made with the project and kept until it is let go.
         unsafe {
-            let Some(first) = self.this.geometries() else { return };
-            for i in 0..read(self.this.geometry_count()) as usize {
-                let Some(object) = first.at(i).geometry().and_then(|g| g.ghost()).and_then(|g| g.object()) else {
-                    continue;
-                };
-                if let Some(shape) = object.shape() {
-                    visit(super::shape::pose(object.transform()), Shape::of(shape, self.thread));
-                }
+            let count = read(self.this.geometry_count()) as usize;
+            for_each_geometry_shape(self.this.geometries(), count, self.thread, visit);
+        }
+    }
+}
+
+/// Each of `count` collision geometries' shapes where its ghost stands (in
+/// the world or not), Bullet's frame.
+///
+/// # Safety
+/// `first` starts `count` geometry slots of a live object of the loaded
+/// project, on the thread that steps the world.
+unsafe fn for_each_geometry_shape<'t>(first: Option<raw::CollisionGeometrySlot>, count: usize, thread: &'t Thread,
+                                      mut visit: impl FnMut(Pose, Shape<'t>)) {
+    let Some(first) = first else { return };
+    for i in 0..count {
+        // SAFETY: the caller's: a slot of the run, its geometry's ghost and
+        // Bullet object, made with the project and kept until it is let go.
+        unsafe {
+            let Some(object) = first.at(i).geometry().and_then(|g| g.ghost()).and_then(|g| g.object()) else {
+                continue;
+            };
+            if let Some(shape) = object.shape() {
+                visit(super::shape::pose(object.transform()), Shape::of(shape, thread));
             }
         }
+    }
+}
+
+/// The project the engine world's game has loaded, none in the lobby (no
+/// match in its world).
+///
+/// # Safety
+/// On the thread that steps the world, outside its step.
+unsafe fn loaded_project() -> Option<raw::SimpleGameProject> {
+    // SAFETY: as loaded_map: the engine world's game and its world, and the
+    // project it holds a reference to.
+    unsafe {
+        let world = raw::image::engine_world().world()?.game()?.world();
+        world.pvp_match()?;
+        world.project()
     }
 }
 
@@ -922,20 +964,82 @@ impl<'t> DamageZone<'t> {
 /// in the lobby (no match in its world). Read on the thread that steps the
 /// world, outside its step (as for_each_object).
 pub fn for_each_damage_zone<'t>(thread: &'t Thread, mut visit: impl FnMut(DamageZone<'t>)) {
-    // SAFETY: as loaded_map: the engine world's game and its world; the
-    // project it holds a reference to and its zones' vector, each zone held.
+    // SAFETY: the loaded project and its zones' vector, each zone held.
     unsafe {
-        let Some(game) = raw::image::engine_world().world().and_then(|w| w.game()) else { return };
-        let world = game.world();
-        if world.pvp_match().is_none() {
-            return;
-        }
-        let Some(project) = world.project() else { return };
+        let Some(project) = loaded_project() else { return };
         let (Some(first), Some(end)) = (project.damage_zones(), project.damage_zones_end()) else { return };
         let Some(count) = end.index_from(first) else { return };
         for i in 0..count {
             if let Some(this) = first.at(i).zone() {
                 visit(DamageZone { this, thread });
+            }
+        }
+    }
+}
+
+/// What one of an anomaly's artefact places holds, as a use sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaceState {
+    /// No artefact.
+    Empty,
+    /// An artefact still appearing: its state 1 (artefact_base::on_spawned
+    /// 0x313522) while its spawn time runs out (tick 0x313238); no use
+    /// takes it yet.
+    Appearing,
+    /// An artefact a use takes: its state 2 (artefact_container_core::
+    /// can_use 0x31C6EC).
+    Ready,
+}
+
+/// One of the loaded project's anomalies' artefact containers: a place an
+/// artefact spawns at and is taken from (an artefact has no body of its
+/// own: a use's ray meets the container's shapes).
+#[derive(Clone, Copy)]
+pub struct ArtefactPlace<'t> {
+    this: raw::ArtefactContainerCore,
+    thread: &'t Thread,
+}
+
+impl<'t> ArtefactPlace<'t> {
+    pub fn state(&self) -> PlaceState {
+        // SAFETY: the container, alive with its anomaly (the project's); the
+        // artefact it holds, a reference of the container's (0x31C94A).
+        match unsafe { self.this.artefact().map(|artefact| read(artefact.state())) } {
+            Some(1) => PlaceState::Appearing,
+            Some(2) => PlaceState::Ready,
+            _ => PlaceState::Empty,
+        }
+    }
+
+    /// Each of its use geometries' shapes where its ghost stands, Bullet's frame.
+    pub fn for_each_shape(&self, visit: impl FnMut(Pose, Shape<'t>)) {
+        // SAFETY: the container's geometries (usable_object::load's array),
+        // their ghosts and Bullet objects, made with the project.
+        unsafe {
+            let count = read(self.this.geometry_count()) as usize;
+            for_each_geometry_shape(self.this.geometries(), count, self.thread, visit);
+        }
+    }
+}
+
+/// Each artefact container the loaded project's anomalies have in the world
+/// (an anomaly that spawns no artefacts keeps its containers out of it, and
+/// no use reaches them), none in the lobby. Read on the thread that steps
+/// the world, outside its step (as for_each_object).
+pub fn for_each_artefact_place<'t>(thread: &'t Thread, mut visit: impl FnMut(ArtefactPlace<'t>)) {
+    // SAFETY: the loaded project, its anomalies' vector (each anomaly held)
+    // and each anomaly's containers' vector, made by its load.
+    unsafe {
+        let Some(project) = loaded_project() else { return };
+        let (Some(first), Some(end)) = (project.anomalies(), project.anomalies_end()) else { return };
+        for i in 0..end.index_from(first).unwrap_or(0) {
+            let Some(anomaly) = first.at(i).anomaly() else { continue };
+            let (Some(first), Some(end)) = (anomaly.containers_begin(), anomaly.containers_end()) else { continue };
+            for k in 0..end.index_from(first).unwrap_or(0) {
+                match first.at(k).container() {
+                    Some(this) if read(this.inserted()) != 0 => visit(ArtefactPlace { this, thread }),
+                    _ => {}
+                }
             }
         }
     }

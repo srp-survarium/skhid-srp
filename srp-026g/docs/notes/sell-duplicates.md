@@ -17,5 +17,12 @@ The owner's rules of 2026-11-14. Code: the lobby movie, `InventoryList.duplicate
   gear. The whole inventory, not only the selected item.
 - **Never sold:** a copy with all its modifications (different rolls suit different play); a copy a
   loadout uses; a worn cosmetic, an item wearing a cosmetic or a scope; stacks; ammo.
-- **Release:** the lobby movie and two dictionary keys (`st_srp_inventory_sell_duplicates*`): a
+- **Its tip** (the owner, 2026-12-04: "when hovering sell duplicates it should tell sell rules", "in
+  plain human terms"): what is sold and kept in four short lines (`st_srp_inventory_sell_duplicates_tip_*`),
+  over the button lit or greyed (a `ReasonsTip` holds the button; `ButtonClick` keeps the mouse when
+  greyed). "A gold item", the word gold in gold ("just that gold text should be of gold color"):
+  each language marks its word `<gold>...</gold>` (the dictionaries' own tag; the check keeps it in every language), drawn in a
+  gold item's name colour (`Colors.RANK_3`). Left out: stacks and ammo (no gold copy), a worn cosmetic or scope
+  itself, the price (the owner: "not about the button"). Check: `scripts/sell-duplicates/check.sh` (a real pointer, every language).
+- **Release:** the lobby movie and its dictionary keys (`st_srp_inventory_sell_duplicates*`): a
   resources.db patch. No server change.

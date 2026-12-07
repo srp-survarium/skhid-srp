@@ -15,6 +15,10 @@ import math
 import struct
 
 MAGIC, END, VERSION = b'SRPMAPD\0', b'END\0', 2
+# The versions load() reads (crates/mapdata format.rs: 3 the artefact cores, 4 the zones' part names,
+# 5 an armor a library face, 6 the Bullet shapes after the placements, 7 the zones' protection and a
+# byte before the shapes, 8 the compounds' placement byte): what follows the placements is not read.
+VERSIONS = range(VERSION, 9)
 BY_SLOPE, WALK, DONT_WALK = 0, 1, 2
 MIN_GROUND_NORMAL_Y = 0.5
 HEIGHT, RADIUS, STEP = 1.8, 0.38, 0.6
@@ -45,6 +49,15 @@ class Reader:
     def shapes(self):
         self.skip(61 * self.u32())
 
+    def zone_shapes(self):
+        """[(kind 0 sphere 1 box 2 cylinder, centre, rows i j k, half)]."""
+        out = []
+        for _ in range(self.u32()):
+            kind = self.take('B')[0]
+            values = self.take('15f')
+            out.append((kind, values[0:3], (values[3:6], values[6:9], values[9:12]), values[12:15]))
+        return out
+
 
 def load(path):
     """{project, spawns [(position, rotation, team, priority, point_id, layer)], libraries
@@ -54,10 +67,12 @@ def load(path):
     if data[:8] != MAGIC or data[-4:] != END:
         raise ValueError(f'{path}: not a map data file')
     r.skip(8)
-    if r.u32() != VERSION:
-        raise ValueError(f'{path}: not map data version {VERSION}: write it again with mapdata-dump')
-    out = {'project': r.text()}
-    r.skip(24)
+    version = r.u32()
+    if version not in VERSIONS:
+        raise ValueError(f'{path}: not map data version {VERSION} to {VERSIONS[-1]}: write it again with mapdata-dump')
+    out = {'project': r.text(), 'version': version}
+    values = r.take('6f')
+    out['levelmap'] = (values[0:3], values[3:6])
     out['spawns'] = []
     for _ in range(r.u32()):
         values = r.take('6f3i')
@@ -65,19 +80,23 @@ def load(path):
     for _ in range(r.u32()):            # containers
         r.skip(20)
         r.shapes()
-    for _ in range(r.u32()):            # battery spawners
-        r.skip(24)
-        r.text()
+    out['battery_spawners'] = []
+    for _ in range(r.u32()):            # battery spawners: the spawner's position, its item's
+        values = r.take('6f')
+        out['battery_spawners'].append((values[0:3], values[3:6], r.text()))
     r.skip(12 * r.u32())                # stations
-    for _ in range(r.u32()):            # zones
-        r.skip(1)
-        r.text()
+    out['zones'] = []
+    for _ in range(r.u32()):            # zones: (kind, name, damage (max_hit, interval_ms) or None, shapes)
+        kind = r.take('B')[0]
+        name = r.text()
         r.skip(16)
         r.text()
+        damage = None
         if r.take('B')[0]:
-            r.skip(14)
+            max_hit, _, interval_ms, _, _ = r.take('2fI2B')
+            damage = (max_hit, interval_ms)
             r.skip(8 * r.u32())
-        r.shapes()
+        out['zones'].append((kind, name, damage, r.zone_shapes()))
     for _ in range(r.u32()):            # anomalies
         r.text()
         r.skip(12)
@@ -90,6 +109,21 @@ def load(path):
                 r.skip(3 + 16)
                 for _ in range(r.u32()):
                     r.text()
+    if version >= 3:
+        for _ in range(r.u32()):        # artefact cores
+            r.text()
+            r.skip(8 * r.u32())
+            for _ in range(r.u32()):
+                r.text()
+                r.skip(8)
+    if version >= 4:
+        for _ in range(r.u32()):        # each zone's part names
+            for _ in range(r.u32()):
+                r.text()
+    if version >= 7:
+        for _ in range(r.u32()):        # each zone's protection
+            if r.take('B')[0]:
+                r.skip(8)
     out['libraries'] = []
     for _ in range(r.u32()):
         name = r.text()
@@ -102,12 +136,14 @@ def load(path):
         r.skip(12 * count)
         walker = data[r.at:r.at + count]
         r.skip(count)
+        if version >= 5:
+            r.skip(4 * count)           # each face's armor
         out['libraries'].append((name, vertices, triangles, walker))
     out['placements'] = []
     for _ in range(r.u32()):
         values = r.take('I6f2H')
         out['placements'].append((values[0], values[1:4], values[4:7], values[7], values[8]))
-    if data[r.at:] != END:
+    if version < 6 and data[r.at:] != END:
         raise ValueError(f'{path}: {len(data) - r.at} bytes after the placements')
     return out
 

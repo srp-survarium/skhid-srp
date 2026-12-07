@@ -490,7 +490,7 @@ package
          trace("ITEMSEARCH tip kind words (" + kinds.length + "): " + rows[6][1]);
          // the bonuses the items have, by type (owner 2026-11-06): the gear's (the rigs' ammo and
          // pocket, the hood's slot and armor, the vest's artifact), then the weapons' (the Mosin's
-         // aim, the AK's recoil), each group in SEARCH_BONUSES' order; the vest's armour is a
+         // aim, the AK's recoil), each group in BonusOrder's order; the vest's armour is a
          // defect, the rig's +2 kg and the Mosin's movement -5 % penalties, and no item has xp or
          // use: not listed, still matched
          require(rows[1][1] == "+ammo +slot +pocket +artifact +armor +aim +recoil","the tip lists the items' bonuses by type: " + rows[1][1]);

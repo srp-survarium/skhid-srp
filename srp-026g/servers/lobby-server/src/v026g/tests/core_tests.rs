@@ -372,7 +372,8 @@ fn a_sign_in_is_answered_with_the_whole_account_in_the_clients_order() {
     let client = world.client(alice);
     assert!(client.model.is_signed_in());
     // 0x80 first; then the ordered pushes in the order of `lobby.md` §3,
-    // the inventory before the account. The lists and the squad (which the
+    // the inventory before the account; the two `91`s are the ranking's
+    // flush and the lobby actions' reset. The lists and the squad (which the
     // client never asks for) follow; 0x9F and 0xA1 are not ordered against
     // the rest.
     assert_eq!(client.ids[0], 0x80);
@@ -386,7 +387,7 @@ fn a_sign_in_is_answered_with_the_whole_account_in_the_clients_order() {
         ordered,
         [
             0x8F, 0x90, 0x8B, 0x96, 0x8E, 0x8D, 0x94, 0x8A, 0x8E, 0x95, 0x89, 0x87, 0x8C, 0x92,
-            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0xA3, 0xA3, 0x99
+            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0x91, 0xA3, 0xA3, 0x99
         ]
     );
     assert!(client.ids.contains(&0xA1));
@@ -1414,7 +1415,7 @@ fn a_player_removed_as_idle_is_named_in_the_match_and_the_general_chat() {
 
     world
         .inbox
-        .idle_removed(match_id, world.ids[alice].0, "Alice");
+        .idle_removed(match_id, world.ids[alice].0, "Alice", false);
     world.settle();
     assert_eq!(
         lines(world.take(bob)),
@@ -2323,6 +2324,8 @@ impl World {
                     pay_statistics: None,
                     supplies: None,
                     weapons: Vec::new(),
+                    held: None,
+                    climb: None,
                 }
             })
             .collect();
@@ -2397,6 +2400,8 @@ impl World {
                 pay_statistics: None,
                 supplies: None,
                 weapons: Vec::new(),
+                held: None,
+                climb: None,
             })
             .collect();
         let result = MatchResult {
@@ -2883,6 +2888,7 @@ mod gear_tests;
 mod items_tests;
 mod mode_notice_tests;
 mod patch_check_tests;
+mod prediction_tests;
 mod presets_tests;
 mod pvb_tests;
 mod reconnect_tests;
@@ -2907,7 +2913,7 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     let decoded = world.take(alice);
-    // The shop: its bundles.
+    // The shop: no offer.
     let records = decoded
         .iter()
         .find_map(|message| match message {
@@ -2915,7 +2921,7 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
             _ => None,
         })
         .expect("the shop");
-    assert_eq!(records, shop_offers::records());
+    assert!(records.is_empty(), "the shop offers no bundle");
     // The price list has the premium items too.
     let prices_sent = decoded
         .iter()
@@ -3028,14 +3034,14 @@ fn the_third_kit_is_filled_and_played() {
 }
 
 #[test]
-fn premium_time_is_sold_no_more() {
+fn neither_premium_time_nor_a_bundle_is_sold() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     world.take(alice);
     world.change(alice, |account| account.generic_money = 1_000_000);
-    // A day (offer 7), a year (6), and no such offer: refused, nothing
-    // taken.
-    for offer in [7, 6, 99] {
+    // A day (offer 7), a year (6), the item bundles (8..=14) and no such
+    // offer: refused, nothing taken.
+    for offer in [7, 6, 8, 9, 14, 99] {
         world.ask(alice, request::buy_offer(offer, 0));
         assert_eq!(
             denial(&world.take(alice), 0x47).as_deref(),

@@ -20,6 +20,7 @@ use updater_logic::{
     patches::{self as list, Address, Download},
     pipe::{ToLauncher, state, step},
     problem::{Fault, Miss},
+    route::SiteRoute,
     url::Url,
 };
 
@@ -147,10 +148,10 @@ fn built_in() -> Option<Download> {
 /// Where the archive is, in the order its addresses are tried: the
 /// server's `GET /game` when it offers the pinned archive (a server that
 /// answers always wins), else the addresses built in.
-fn addresses(session: &mut Session, server: Option<&Url>) -> Result<Vec<Address>, Option<String>> {
+fn addresses(session: &mut Session, server: Option<&Url>, site: &SiteRoute) -> Result<Vec<Address>, Option<String>> {
     let mut why = String::from("the update server cannot be reached.");
     if let Some(server) = server {
-        why = match http::get(server, "/game", 64 * 1024, &mut |_, _| session.pump()) {
+        why = match http::get(site, server, "/game", 64 * 1024, &mut |_, _| session.pump()) {
             Ok(body) => match list::parse_game(&body) {
                 Ok(offered) if game::ARCHIVE.matches(offered.size, offered.sha256) => {
                     log!(
@@ -218,6 +219,7 @@ fn check(
 /// way. One line of the log a try, a failure and a decision of speed.
 fn fetch(
     session: &mut Session,
+    site: &SiteRoute,
     addresses: &[Address],
     path: &str,
     pin: Pin,
@@ -263,7 +265,7 @@ fn fetch(
             ticks: win::ticks(),
             done: have,
         });
-        let (result, received) = match get(session, &mut mirrors, addresses, path, have, pin)? {
+        let (result, received) = match get(session, site, &mut mirrors, addresses, path, have, pin)? {
             Tried::Moved => continue,
             Tried::Answered(result, received) => (result, received),
         };
@@ -353,6 +355,7 @@ enum Tried {
 /// stay for the next run).
 fn get(
     session: &mut Session,
+    site: &SiteRoute,
     mirrors: &mut Mirrors,
     addresses: &[Address],
     path: &str,
@@ -366,6 +369,7 @@ fn get(
     let mut moved = false;
     let saved = http::get_file_into(
         &file,
+        site,
         &address.url,
         from,
         pin.size,
@@ -507,11 +511,12 @@ fn by_torrent(session: &mut Session, layout: &Layout) -> Result<Option<bool>, Op
 ///
 /// `server`: the update server, when it answered this run (HTTPS, as with
 /// torrent off); else the torrent first, then the archive's addresses built
-/// into this updater.
+/// into this updater. `site`: the run's route to the update server.
 pub fn ensure(
     session: &mut Session,
     layout: &Layout,
     server: Option<&Url>,
+    site: &SiteRoute,
 ) -> Result<bool, Option<String>> {
     if present(layout) {
         return Ok(false);
@@ -557,8 +562,8 @@ pub fn ensure(
             "The game installation needs {needed} bytes of free space; this disk has {free}."
         )));
     }
-    let addresses = addresses(session, server)?;
-    let archive = fetch(session, &addresses, &archive_path, game::ARCHIVE)?;
+    let addresses = addresses(session, server, site)?;
+    let archive = fetch(session, site, &addresses, &archive_path, game::ARCHIVE)?;
     let stage = win::staging_dir(&layout.game_dir)
         .map_err(|code| io_error("create an extraction folder", code))?;
     let result = (|| {

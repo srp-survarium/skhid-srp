@@ -29,6 +29,7 @@ fn removal_events_from_different_matches_apply_account_bans() {
             match_id: kick,
             account_id,
             name: "idle".into(),
+            vs_bots: false,
         });
         let seconds = match kick {
             3 => Some(1800),
@@ -47,5 +48,27 @@ fn removal_events_from_different_matches_apply_account_bans() {
             assert!(store.account_ban(account_id).is_none());
         }
         assert_eq!(store.sign_in("other", b"pw"), Ok(other_id));
+    }
+}
+
+#[test]
+fn pvb_kicks_do_not_apply_account_login_bans() {
+    let store = Arc::new(SessionStore::new());
+    let account_id = store.sign_in("pvb_idle", b"pw").unwrap();
+    let mut settler = Settler::new(
+        store.clone(),
+        Arc::new(GameAccounts::new()),
+        Arc::new(Results::new()),
+        Inbox::new(),
+    );
+    for kick in 1..=6 {
+        settler.idle_removed(IdleRemoved {
+            match_id: kick,
+            account_id,
+            name: "pvb_idle".into(),
+            vs_bots: true,
+        });
+        assert!(store.account_ban(account_id).is_none());
+        assert_eq!(store.sign_in("pvb_idle", b"pw"), Ok(account_id));
     }
 }

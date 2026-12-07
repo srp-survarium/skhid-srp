@@ -21,9 +21,9 @@ package survarium.modes
    // update (draw) and the time since it came (tick, every frame): nothing kept of earlier ones.
    public class ArtefactHuntRow extends TopRow
    {
-      protected static const RADIUS:Number = 14;
+      protected static const RADIUS:Number = ArtefactHuntLook.RADIUS;
 
-      protected static const RING:Number = 4;
+      protected static const RING:Number = ArtefactHuntLook.RING;
 
       // The game's own carry: larger, as Research's unit the player is inside.
       public static const OWN_CARRY:Number = ResearchUnits.INSIDE;
@@ -121,17 +121,9 @@ package survarium.modes
          var held:Boolean = s.artefact == ArtefactHuntState.HELD;
          g.clear();
          this._pip.scaleX = this._pip.scaleY = s.viewerCarries ? OWN_CARRY : 1;
-         g.beginFill(0,0.45);
-         g.drawCircle(0,0,RADIUS + RING);
-         g.endFill();
-         g.beginFill(held ? ArtefactHuntLook.teamColour(s.carrierTeam,s) : ArtefactHuntLook.NOBODY,
-            s.artefact == ArtefactHuntState.NOWHERE ? 0.5 : 0.9);
-         g.drawCircle(0,0,RADIUS);
-         g.endFill();
-         if(s.artefact == ArtefactHuntState.LYING && s.phaseWhole > 0)
-         {
-            ResearchUnits.drawRing(g,RADIUS,RING,s.phaseLeftAt(now) / s.phaseWhole,ArtefactHuntLook.GLOW);
-         }
+         ArtefactHuntLook.drawPip(g,held ? ArtefactHuntLook.teamColour(s.carrierTeam,s) : ArtefactHuntLook.NOBODY,
+            s.artefact == ArtefactHuntState.NOWHERE ? 0.5 : 0.9,
+            s.artefact == ArtefactHuntState.LYING && s.phaseWhole > 0 ? s.phaseLeftAt(now) / s.phaseWhole : 0);
          ArtefactHuntLook.drawOrb(g,RADIUS * 0.62,s.artefact != ArtefactHuntState.NOWHERE);
       }
 

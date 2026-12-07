@@ -14,7 +14,7 @@ functions' addresses, the arena's block engine.code).
 The library's functions are engine_026g.tsv's rows (in any order: each is a
 global symbol of its own, which the link resolves for every caller):
 
-    symbol     the C name (engine_...)
+    symbol     the C name (engine_... for a game function, the linked symbol for arena C)
     va         the real function's VA (0.26g never rebases)
     arguments  per C parameter, in order, LOCATION:word: where the real
                function takes it (EAX ECX EDX EBX ESI EDI EBP, or ESP+n, n =
@@ -43,7 +43,8 @@ global symbol of its own, which the link resolves for every caller):
                address a GetProcAddress gives at run time: va and arguments
                "-", stdcall as its prototype says; the `raw` layer's
                `<symbol>(function, ...)` calls it at that address; nothing in
-               the arena or the C and NASM files)
+               the arena or the C and NASM files), or "arena" (a C function of the
+               patch, linked by name with its cdecl prototype; va and arguments "-").
 
 fields_026g.tsv is the game's objects' fields Rust reads and writes (kind,
 field, offset, type, about): each kind a handle `raw::<Kind>` (a
@@ -104,7 +105,7 @@ FIELDS = HERE / "fields_026g.tsv"
 SITES = HERE / "sites_026g.tsv"
 HEADER, INCLUDE, ASM, RUST = (HERE / f"engine_026g{suffix}" for suffix in (".h", ".inc", ".asm", ".rs"))
 RAW = HERE / "raw_026g.rs"
-CALLS = ("thunk", "stdcall", "cdecl", "thiscall", "import", "virtual", "com", "dynamic")
+CALLS = ("thunk", "stdcall", "cdecl", "thiscall", "import", "virtual", "com", "dynamic", "arena")
 THUNKED = ("thunk", "virtual", "com")           # the calls made through a cdecl thunk of the library
 # a COM method's va: the interface (d3d11.h's name, ID3D11DeviceContext) + its slot
 COM = re.compile(r"(I[A-Za-z0-9]+)\+(0x[0-9A-Fa-f]+|[0-9][0-9A-Fa-f]*h)")
@@ -289,6 +290,12 @@ def function(row, abi=None, inputs=None, vtables=None):
                               "rows (each must take its arguments where the others do and pop what they pop)")
             out = out or one
         return dict(out, va=None, call="virtual", name=f"{base}+{slot:#x}", virtual=(base, slot, found))
+    if call == "arena":
+        if row["va"] != "-" or row["arguments"] != "-" or name != row["symbol"]:
+            raise Refused(f"{name}: an arena function is linked by its C name and prototype")
+        return {"symbol": name, "va": None, "args": [f"ESP+{4 * i + 4}" for i in range(len(params))],
+                "params": params, "ret": ret, "cleanup": 0, "result": None if return_kind(ret) is None else "EAX",
+                "name": name, "prototype": row["prototype"].strip(), "call": call, "vostok": vostok}
     if call == "dynamic":
         if row["va"].strip() != "-" or row["arguments"].strip() != "-":
             raise Refused(f"{name}: a dynamic function's va and arguments are \"-\" (stdcall, its prototype's)")
@@ -523,6 +530,8 @@ def raw_type(kind, tags, prefix=""):
 
 
 def describe(f):
+    if f["call"] == "arena":
+        return "a C function linked in the arena"
     if f["call"] == "dynamic":
         return "a function at the address GetProcAddress gives (stdcall)"
     if f["call"] == "import":
@@ -584,7 +593,7 @@ def thunk(f):
 def asm_text(fs):
     """`fs`: every row; a thunk for each called through one, the address of
     each other (a direct function's VA, an import's IAT slot)."""
-    fs = [f for f in fs if f["call"] != "dynamic"]
+    fs = [f for f in fs if f["call"] not in ("dynamic", "arena")]
     thunks = [f for f in fs if f["call"] in THUNKED]
     lines = [f"; The engine-function library ({GENERATED}).",
              "; A thunk per function, each a global symbol: cdecl in, the engine's",
@@ -677,7 +686,7 @@ def rust_functions(fs, tags=()):
         ret = "" if return_kind(f["ret"]) is None else f" -> {raw_type(f['ret'], tags)}"
         return params, ret
     for abi in ("C", "stdcall", "cdecl", "thiscall"):
-        group = [f for f in fs if {"thunk": "C", "virtual": "C", "com": "C"}.get(f["call"], f["call"]) == abi]
+        group = [f for f in fs if {"thunk": "C", "virtual": "C", "com": "C", "arena": "C"}.get(f["call"], f["call"]) == abi]
         if group:
             lines += ["", "#[allow(dead_code)]", f'unsafe extern "{abi}" {{']
             for f in group:

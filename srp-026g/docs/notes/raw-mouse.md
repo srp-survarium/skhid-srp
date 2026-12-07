@@ -69,10 +69,29 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
 - **Where the packets come.** The first of the mouse's three hooks makes a window of its own
   thread's that only gets messages (the system's class "Message" under HWND_MESSAGE) and asks
   Windows for the mouse's raw input for it (RegisterRawInputDevices: usage page 1, usage 2, no
-  flags), once: SDL's recipe for Windows (`WIN_RawInputThread`). A poll takes every WM_INPUT of
-  that window off its thread's queue (PeekMessageW, GetRawInputData, DefWindowProcA), so it has
-  all that came up to the poll, as the device's state had. Packets sent to the game's own window
-  would wait for the main thread's next frame: up to a frame late, and stalled with it.
+  flags): SDL's recipe for Windows (`WIN_RawInputThread`). The window is made once; the
+  registration is told again with other flags while the cursor is pinned ("The mouse alone"
+  below). A poll takes every report that
+  came for that window off its thread's queue, so it has all that came up to the poll, as the
+  device's state had. Packets sent to the game's own window would wait for the main thread's next
+  frame: up to a frame late, and stalled with it.
+- **How a poll takes them.** A WM_INPUT at a time off the polling thread's queue, until it has
+  none: PeekMessageW for the inbox's WM_INPUT, GetRawInputData, DefWindowProcA (which frees the
+  message's data). Every poll makes at least the one PeekMessageW that finds nothing.
+  - **That read of the queue must stay.** The polling thread owns the inbox, and the engine's
+    text input runs on it: `keyboard::translate_text` (0x3B92D0) hands ToUnicodeEx the key state
+    of GetKeyboardState (0x3B92E9), the calling thread's, and asks GetKeyState(VK_NUMLOCK) after
+    it (0x3B9235). On Windows that state follows the keyboard only as the thread reads its
+    queue. Revisions 85 and 86 took the packets with GetRawInputBuffer behind a GetQueueStatus
+    test and never read the queue: Shift and Caps Lock stayed as they were when the window was
+    made, and no capital letter could be typed in the login, the password or the chat (reported
+    from revision 85 on; revisions 80 to 84, which read the queue every poll as now, had no such
+    report; Wine brings the state up to date at GetKeyState itself, so it never showed here).
+    The stock game's polling thread owned no window.
+  - The block read was for mice of 1000 to 8000 Hz (a WM_INPUT costs three calls into the
+    system, 80 reports in a frame of 10 ms at 8000 Hz). It is gone, with its two record
+    layouts and its fallback: one way to read, the one that ran on Windows. A block read
+    could come back only together with a read of the queue every poll.
 - **What the game gets** is what DirectInput gave it: the mouse's own counts (no pointer
   acceleration), the wheel at 120 a notch, the buttons in DirectInput's order (left, right,
   middle, fourth, fifth; DirectInput's sixth to eighth do not exist in raw input). A pointer that
@@ -82,8 +101,9 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   - One state says where it is wanted while the game is in front (`Wanted`):
     - **Pinned** to the middle pixel of the window's client area (ClipCursor to it): the
       exclusive level (a match; the login and the lobby in fullscreen) with no cursor of a
-      match's own. No click lands outside the game, and the cursor never rests at a screen edge
-      (an auto-hidden taskbar, a desktop's hot corner, an overlay over the client area).
+      match's own. The cursor never rests at a screen edge (an auto-hidden taskbar, a desktop's
+      hot corner), and while it is pinned the mouse is raw input's alone, so no click lands on
+      any window ("The mouse alone" below).
     - **Confined** to the client area: the exclusive level while a match draws a cursor where
       the system's is (`MatchCursor`): the game world the active scene (+D4h) and the hud's
       cursor shown (+2DCh: the kits, patch 86's Tab list, the replay controls) or the main menu
@@ -115,12 +135,57 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
     front changes (an Alt-Tab), and WM_KILLFOCUS frees ours before another window has the
     keyboard (the Start menu's opening, which keeps clips). A clip told in a poll during which
     another window came in front is taken back at once.
+  - The buttons are let go at WM_KILLFOCUS and at WM_SETFOCUS (message_processor passes both
+    to DefWindowProcA, its table's 0x18444), as the device's state began anew at each Acquire:
+    a focus can leave and come back with no other window in front that a poll would see
+    (another Wayland window under Wine's Wayland driver: no "another window in front" line).
+    Whether Wine's Wayland driver sends either message for a keyboard focus that another
+    Wayland window took is not known.
   - Windows cuts a clip to its screen (a window partly off it), and a scaled screen (the game does
     not scale itself) rounds it: the patch keeps what the system made of its clip (GetClipCursor
     right after ClipCursor) when it is what ClipCursor could make of it (not empty, inside the
-    rectangle asked give or take 8 pixels an edge), else it asks again at the next poll (a
-    refused or at once replaced clip). The system's clip is the patch's while it is that within
-    two pixels an edge; another clip is another program's and is left alone.
+    rectangle asked give or take 8 pixels an edge), else it asks again at the next poll (an at
+    once replaced clip). A ClipCursor that fails leaves the system's clip and the patch's state
+    as they were: pinned to confined refused is asked again (the pin is not taken for the
+    client area's), confined to pinned refused keeps the client area's clip ours, still freed
+    later. The system's clip is the patch's while it is that within two pixels an edge; another
+    clip is another program's and is left alone.
+- **The mouse alone.** With the registration's flags 0 the system goes on making its own
+  messages of the mouse, and a click goes to the window under the cursor: the pinned pixel.
+  A window of another program over that pixel takes the click and, unless it refuses to be
+  activated, the foreground with it; the game is then behind, gets no raw input and hands the
+  game none until the player brings it in front again. A crosshair overlay program is such a
+  window: topmost, at the screen's middle, and where its mark is drawn not always
+  click-through. The stock game had no such click: its exclusive DirectInput mouse is raw input
+  registered with RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE (Wine's `dinput/tests/device8.c` reads
+  that registration back on Windows after an exclusive Acquire), no legacy message of the
+  mouse to any window and no click that activates one.
+  - So, as part of the cursor's state (`Cursor::Kept`'s `clicks`): once the pin is told and
+    the system holds it, the mouse is registered again for the same window with those two
+    flags (`Clicks::Alone`), and with flags 0 again (`Clicks::Shared`) before the cursor is
+    confined or freed, at the game's window's WM_KILLFOCUS (on the main thread: the
+    registration is the process's), at a poll with another window in front (a message box of
+    the game's own needs the mouse) and around a clip the system lost. Confined and free, the
+    pointer is the system's cursor and needs its messages; the engine's window procedure has no
+    case for a mouse message, WM_SETCURSOR or WM_MOUSEACTIVATE (its table at 0x184AC: 2, 6, 10h,
+    24h; 50h, 51h, 112h, 308h, 30Dh), so playing loses nothing with them. A click on the game
+    after an Alt-Tab is made with another program in front, when the flags are 0 again.
+  - It is asked for only with no button of the mouse held, by raw input's count and by the
+    system's (GetAsyncKeyState): without its messages the system does not see a button's
+    release, and would hold it pressed (SDL's warning at `SDL_HINT_WINDOWS_RAW_MOUSE_NOLEGACY`).
+    Until then the pin alone holds, as before; once had, it is kept while the cursor is pinned.
+  - The cursor still moves without the messages (Wine's `rawinput_tests`, RIDEV_NOLEGACY: the
+    cursor 5 to the right), so the pin stays.
+  - The system does not see the buttons of a mouse registered so (Wine's server leaves the
+    key state alone; not read on Windows here): the log's comparison of the system's buttons
+    with raw input's rests while the mouse is alone, and the voice chat's talk key on a mouse
+    button, which ends a talk when GetAsyncKeyState says the button is up, asks raw input
+    instead while the mouse is alone (`raw_mouse::held_alone`, `voice::talk_held`).
+  - The system refusing that registration: `raw_mouse: RegisterRawInputDevices refused the mouse
+    without the system's messages, error <n>: a click can reach the window under the pinned
+    cursor`, once; the flags stay 0 for the run and the mouse is read as before.
+  - Not covered: a click while a match's own cursor is shown (confined, flags 0) lands on a
+    window over the cursor as before. The Esc menu's pointer starts at the middle.
 - **Another window in front:** raw input stops by itself for another program's window (no input
   sink); the poll takes what comes, hands the game nothing and lets go of the buttons (their
   release goes to the other window).
@@ -135,10 +200,85 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   stays DirectInput's there, with a line saying so.
 - **The log** (`srp_patches.<date>.log`), for a report of a mouse that does nothing:
   - `raw_mouse: the mouse is read from raw input`, once a run, at the mouse's first hook;
-  - `raw_mouse: the game in front` and `raw_mouse: another window in front: no mouse input, <n>
-    packets so far`, each time which it is changes (a start has the launcher in front first);
+  - `raw_mouse: the game in front` and `raw_mouse: another window in front (class <its class>,
+    another program's | the game's own): no mouse input, <n> packets so far` (or `no window in
+    front: ...`), each time which it is changes (a start has the launcher in front first). The
+    class tells an Alt-Tab from a window that took a click or the foreground by itself;
+  - `raw_mouse: the mouse's clicks raw input's alone while the cursor is pinned (no message of
+    the mouse, no click puts a window in front)`, once a run, at the first pin the system gave
+    the mouse alone for; or the refusal's line above;
   - `raw_mouse: the first packet of the mouse`, once a run. The game in front with no such line:
     raw input does not come (another module of the process registered the mouse for itself).
+  - `raw_mouse: the system holds the mouse's buttons 0x000000<bits> and raw input has reported
+    0x000000<bits>: <n> packets so far, the last <m> polls ago; the mouse's raw input is
+    registered for this patch's window | another window (class ...) | the window with the
+    keyboard focus | no window: none comes`: with the game in front, the buttons the system holds
+    (GetAsyncKeyState, the physical ones) were the ones raw input has reported, and then were
+    not for three polls in a row. One line a stretch, at most 20 a run with the two below.
+    DirectInput read the buttons' state; raw input tells each press and release once, so this
+    line is a press or a release that did not come: with packets still coming, one lost report;
+    with none for many polls, the mouse's raw input stopped, and the line's end says whether
+    another module of the process took the registration (a process has one window a device
+    kind, the last RegisterRawInputDevices'). Nothing is said until the two were the same once
+    since the game came in front, a focus message or a level change (a click that brought the
+    game in front was the other window's; the buttons are let go on purpose at the other two);
+  - `raw_mouse: the system took the cursor's clip and holds another rectangle: <l>,<t> to
+    <r>,<b>`: ClipCursor succeeded and GetClipCursor right after is not what it could make of
+    the rectangle (said once a rectangle; the clip is asked again every poll and never held as
+    ours, so it is not freed by the patch either);
+  - the lines of where the cursor is wanted and of a clip told again, at most 40 a run (then
+    `raw_mouse: no more lines of the cursor this run`), and the lines of the buttons with a
+    match's cursor shown and of the game putting the cursor, at most 40 a run of their own (a
+    line a click: they used up the first kind's in a minute of menus while the two shared 40), so
+    that a flicker cannot flood the log:
+    - `raw_mouse: the cursor free (the non-exclusive level)`, `... pinned at the middle (world
+      active <0|1>, hud cursor <0|1>, menu <0|1>)` and `... confined to the window (...)`, each
+      time where it is wanted with the game in front changes, with the three bytes of the game
+      that made it;
+    - `raw_mouse: the system lost the clip: told again`: a poll found the system without the
+      clip it holds as ours (Windows or Wine dropped it);
+    - `raw_mouse: the buttons held with a match's cursor shown 0x000000<bits>`: the buttons a
+      poll hands the game, at each change while the cursor is confined (bit 0 the left, 1 the
+      right, 2 the middle, 3 and 4 the fourth and fifth): a click, a drag of the camera, or a
+      button held that is not;
+    - `raw_mouse: the game put the cursor at <x>,<y>`: mouse_helper::set_cursor_position
+      (0x29A680, the exe's one SetCursorPos; hook `cursor.set`, after patch 275's mapping): the
+      centring of `show_cursor` when the hud's cursor comes, the end of a drag of the warmup or
+      death camera (patches 31 and 46, `drag_end`: back where the drag began), the lobby
+      camera's. With the pinned and confined lines it tells a pointer flung by the patch's pin
+      from one put back by the game.
+- **The engine's own device, for a player whose mouse stops** (`SKHID_MOUSE=directinput` in the
+  game's environment, read at the mouse's first hook; a line says so): the mouse is left to the
+  engine's DirectInput device, the game's before revision 80, with its refusals.
+- **The report of 2026-12-05** (the mouse stops at times, clicks too, for some players; said
+  to be older than revision 85 and worse since it). The players it happens to are said to run
+  crosshair overlay programs, which fits a click at the pinned pixel taken by another window
+  ("The mouse alone"); no log shows it yet, and the line that names the window in front is
+  there to show it (`another window in front (class ..., another program's)` right after a
+  click, in a match). What is known besides:
+  - no log of a player it happens to; the logs at hand (revisions 84 and 85, five reports) all
+    have the first packet;
+  - the window and the registration are SDL 3's (`SDL_windowsrawinput.c`), and Wine's tests,
+    which pass on Windows, have this very set-up delivered (`rawinput_tests`' "same-process
+    foreground": a target window on another thread than the foreground window's gets
+    RIM_INPUT);
+  - "worse since revision 85" may be that revision's read, which never read the polling
+    thread's queue ("How a poll takes them"): a thread that owns a window and does not read
+    its queue is one Windows holds to be not responding. Not shown for the mouse;
+  - where this patch is not SDL's or the stock game's: its buttons are built from presses and
+    releases where
+    DirectInput read their state (a lost report is a dead or a stuck button until its next
+    press and release: at set_exclusive and on_activate with a button held, at a focus
+    message, past the queue's 10,000 messages while the logic thread loads); an exclusive
+    DirectInput mouse lets no click reach a window (Wine's dinput, written after the native
+    one, registers it with RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE:
+    `input_thread_update_device_list`) where this patch's clicks, like SDL's by default, land
+    on whatever window is at the pinned pixel, and a window that takes one takes the
+    foreground; the log named neither that window nor a game in front that raw input does not
+    reach.
+  - So the cause is not proven, and the lines above are there to tell: the class of the
+    window in front, the system's buttons against raw input's with who holds the registration,
+    a clip the system made something else of.
 - **Not changed:** the keyboard (DirectInput, non-exclusive, never refused this way), the
   gamepad, the sensitivity and pitch options (patch 112), the cursor's hiding.
 - **Proven** in the code and under Unicorn (`check_raw_mouse_026g.py`: the poll, set_exclusive,
@@ -157,7 +297,12 @@ The rules that the code and the check follow. Code: the Rust patch `raw_mouse`
   Wine 11.8 (Wayland driver, fullscreen) by the owner on 2026-12-02: the login, the lobby, a match
   and switching windows as before; main's of that day (the pixel's clip) in a match, borderless,
   where the Esc menu's and the Tab list's cursor stood at the centre.
-  **The pinned and confined cursor is not played, and none was run on Windows.** Not known
+  **The pinned and confined cursor is not played, the mouse alone is not played either (Wine
+  takes RIDEV_NOLEGACY and only notes RIDEV_CAPTUREMOUSE as unhandled), and none was run on
+  Windows.** Not known on Windows: that the registration with the two flags is taken for a
+  window of another thread than the one in front (dinput8's own window is one), that a
+  low-level mouse hook still sees a mouse registered so, and what GetAsyncKeyState says of
+  its buttons. Not known
   either: what Wine's Wayland driver does with a client-sized clip and a hidden cursor (whether
   the aim's raw motion goes on at its edges; the confined cursor is only the menus', not the
   aim's).

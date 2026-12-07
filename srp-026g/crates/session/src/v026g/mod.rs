@@ -32,7 +32,7 @@ pub mod account;
 pub mod autobuy;
 pub mod balance;
 pub mod bonus;
-pub mod bot_kits;
+pub mod bot_desk;
 pub mod bots;
 pub mod clans;
 pub mod comments;
@@ -119,6 +119,13 @@ impl Wearers {
     /// How many kits of the players' active presets hold an item of `dict_id`.
     pub fn of(&self, dict_id: u16) -> u32 {
         self.0.get(&dict_id).copied().unwrap_or(0)
+    }
+}
+
+/// Counts by `dict_id`, as [`GameAccounts::wearers`] makes them (a page's tests).
+impl FromIterator<(u16, u32)> for Wearers {
+    fn from_iter<I: IntoIterator<Item = (u16, u32)>>(counts: I) -> Self {
+        Self(counts.into_iter().collect())
     }
 }
 
@@ -211,14 +218,52 @@ impl GameAccounts {
         let mut dirty = HashSet::new();
         for (account_id, mut account) in loaded {
             let kept = account.clone();
+            // A copy no longer in the game: its plain item, before the rules
+            // below judge the item (`items_rules::retired_items_to_plain`).
+            let made_plain = items_rules::retired_items_to_plain(&mut account);
+            if !made_plain.is_empty() {
+                let list: Vec<String> = made_plain
+                    .iter()
+                    .map(|made| format!("item {} {}->{}", made.item_id, made.old, made.new))
+                    .collect();
+                log::info!(
+                    "0.26g account {account_id}: {} item(s) of a retired copy made their plain \
+                     item: {}",
+                    made_plain.len(),
+                    list.join(", ")
+                );
+            }
             // Saved up to release 68: a scope's record held a variant's dict
             // id. Each takes its scope's own, before the repairs judge it.
             let rewritten = items_rules::scope_records_to_own_ids(&mut account);
-            let migrated = (rewritten > 0).then(|| {
+            if rewritten > 0 {
                 log::info!(
                     "0.26g account {account_id}: {rewritten} scope record(s) now hold their \
                      scope's own dict id (the scope variants are retired)"
                 );
+            }
+            // A removed grade: its kept row; a rolled modification of a type
+            // its item no longer rolls: the same grade of its replacement; one
+            // of a removed kind (reliability): another kind (`retired_rolls`).
+            let replaced = items_rules::replace_retired_rolls(&mut account).map_err(|(item_id, why)| {
+                PersistError::BadRow(account_id, format!("item {item_id}: {why}"))
+            })?;
+            if !replaced.is_empty() {
+                let list: Vec<String> =
+                    replaced.iter().map(|change| match change.new {
+                        Some(new) => format!("item {} {}->{new}", change.item_id, change.old),
+                        None => format!("item {} {} taken off (no kind left)", change.item_id, change.old),
+                    }).collect();
+                log::info!(
+                    "0.26g account {account_id}: {} rolled modification(s) their item no longer \
+                     rolls replaced: {}",
+                    replaced.len(),
+                    list.join(", ")
+                );
+            }
+            // A waiting offer drawn again changes the account without an own
+            // modification replaced: any change is written.
+            let migrated = (account != kept).then(|| {
                 dirty.insert(account_id);
                 account.clone()
             });
@@ -288,7 +333,18 @@ impl GameAccounts {
     /// `SRP_DATA_DIR`, or in memory with `SRP_DB=off`.
     pub fn from_env() -> Result<Self, PersistError> {
         match SqliteGameRepository::from_env()? {
-            Some(repository) => Self::with_repository(Box::new(repository)),
+            Some(mut repository) => {
+                if let Some(recount) = repository.recount_few_players_once()? {
+                    log::info!(
+                        "Match history: the public matches of 2 to 5 accounts written before \
+                         2 were enough are counted again, once: {} counted, {} left out (under \
+                         5 minutes, or no numbers)",
+                        recount.counted,
+                        recount.left
+                    );
+                }
+                Self::with_repository(Box::new(repository))
+            }
             None => Ok(Self::new()),
         }
     }
@@ -540,28 +596,6 @@ impl GameAccounts {
         }
         Wearers(wearers)
     }
-
-    /// The server's bots' kits of every level from the accounts' kits and
-    /// presets ([`bot_kits`]); test bots ([`bots`]) are not counted. Locks
-    /// each account in turn: call it with none locked.
-    pub fn bot_kits(&self, now: u64) -> bot_kits::BotKits {
-        let accounts: Vec<(u32, Arc<Mutex<Account>>)> = self
-            .accounts
-            .locked()
-            .iter()
-            .map(|(&id, account)| (id, account.clone()))
-            .collect();
-        let bots = self.bots.locked().clone();
-        let mut gathering = bot_kits::Gathering::default();
-        for (id, account) in accounts {
-            let account = account.locked();
-            if !bots.contains(&account.name.to_ascii_lowercase()) {
-                gathering.add(id, &account, now);
-            }
-        }
-        gathering.finish()
-    }
-
     /// The account changed: it is written on the next pass. Never waits on
     /// an account, so it may be called with one locked.
     pub fn mark_dirty(&self, account_id: u32) {
@@ -888,6 +922,93 @@ mod tests {
         assert_eq!(repository.get(5).unwrap().active_kit, 1);
     }
 
+    /// The owner, 2026-12-04: a copy no longer in the game is its plain item
+    /// after the load, with its id, its modifications (the copy's bonuses and
+    /// a rolled one), its camouflage (on the jacket: the test data's guns
+    /// take none), its kit's place and a preset's slot;
+    /// one owned beside its plain item makes two of it. The account is
+    /// written again, and a second load changes nothing.
+    #[test]
+    fn a_retired_copy_is_its_plain_item_after_the_load() {
+        use survarium::v026g::dictionary::Dictionary;
+        use survarium::v026g::golden;
+        use survarium::v026g::lobby::FULL_CONDITION;
+        use survarium::v026g::modifications::{self, Modifications};
+
+        let dictionary = Dictionary::shared();
+        let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let slot_of = |dict_id: u16| {
+            (0..account::KIT_SLOTS).find(|&slot| dictionary.fits(dict_id, slot as u8)).unwrap()
+        };
+        let (vss, jacket) = (dict("vss"), dict("bm_torso_4"));
+        let takes = modifications::item_mods(vss).unwrap().modifications;
+        let rolled = Modifications::shared()
+            .modifications
+            .iter()
+            .find(|row| row.drop_weight > 0.0 && takes & (1 << row.kind) != 0)
+            .unwrap()
+            .id;
+        let mut account = Account::new("Alice");
+        let plain = account.add_item(vss, FULL_CONDITION);
+        let copy = account.add_item(dict("vss_premium"), FULL_CONDITION);
+        let camo = account.add_item(dict("camo_city"), FULL_CONDITION);
+        let camouflage = account::Upgrade {
+            id: camo,
+            a: dict("camo_city").into(),
+            value: 0,
+            param: modifications::CAMO_SLOT,
+        };
+        {
+            let item = account.item_mut(copy).unwrap();
+            assert_eq!(item.modifications, [(golden::SILVER_BONUS, false)]);
+            item.modifications.push((rolled, false));
+        }
+        let piece = account.add_item(dict("bm_torso_4_premium"), FULL_CONDITION);
+        account.item_mut(piece).unwrap().upgrades = vec![camouflage];
+        let bonuses = account.item(piece).unwrap().modifications.clone();
+        assert_eq!(bonuses.len(), 2);
+        let (gun_slot, piece_slot) = (slot_of(vss), slot_of(jacket));
+        account.kits[0].slots[gun_slot] = Some(KitSlot { item_id: copy, count: 1 });
+        account.kits[0].slots[piece_slot] = Some(KitSlot { item_id: piece, count: 1 });
+        let mut preset = presets::Preset::EMPTY;
+        preset.kits[0][gun_slot] = Some(presets::PresetSlot {
+            item_id: copy,
+            dict_id: dict("vss_premium"),
+            count: 1,
+        });
+        account.presets[1] = Some(preset);
+        let mut repository = MemoryGameRepository::default();
+        repository.save(5, &account).unwrap();
+
+        let store = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        let loaded = store.get(5).unwrap().locked().clone();
+        let gun = loaded.item(copy).unwrap();
+        assert_eq!(gun.dict_id, vss);
+        assert_eq!(gun.modifications, [(golden::SILVER_BONUS, false), (rolled, false)]);
+        assert_eq!(loaded.item(plain).unwrap().dict_id, vss);
+        assert_eq!(loaded.inventory.iter().filter(|item| item.dict_id == vss).count(), 2);
+        let jacket_now = loaded.item(piece).unwrap();
+        assert_eq!((jacket_now.dict_id, &jacket_now.modifications), (jacket, &bonuses));
+        assert_eq!(jacket_now.upgrades, [camouflage]);
+        assert_eq!(loaded.kits[0].slots[gun_slot], Some(KitSlot { item_id: copy, count: 1 }));
+        assert_eq!(loaded.kits[0].slots[piece_slot], Some(KitSlot { item_id: piece, count: 1 }));
+        let kept = loaded.presets[1].as_ref().unwrap().kits[0][gun_slot].unwrap();
+        assert_eq!((kept.item_id, kept.dict_id), (copy, vss));
+        assert!(
+            loaded
+                .inventory
+                .iter()
+                .all(|item| dictionary.item(item.dict_id).unwrap().retired_for.is_none())
+        );
+        assert!(store.is_dirty(5));
+        assert_eq!(store.flush(), 1);
+
+        // Loaded again: nothing to change, nothing written.
+        let again = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        assert_eq!(*again.get(5).unwrap().locked(), loaded);
+        assert!(!again.is_dirty(5));
+    }
+
     /// An item of `cfg_name`'s config, owned by `account`, worn in `slot`
     /// of its first kit as a kit saved before the covered-slots rule.
     fn worn(account: &mut Account, cfg_name: &str, slot: usize) -> u32 {
@@ -1059,6 +1180,39 @@ mod tests {
         assert!(GameAccounts::with_repository(Box::new(repository)).is_ok());
     }
 
+    /// An own modification the data lacks because the load replaces it
+    /// (`survarium::v026g::retired_rolls`: reliability, a removed kind) is no
+    /// data missing: the load replaces it and writes the account again.
+    #[test]
+    fn a_reliability_bonus_is_replaced_at_the_load_and_written() {
+        use survarium::v026g::dictionary::Dictionary;
+        use survarium::v026g::lobby::FULL_CONDITION;
+        use survarium::v026g::retired_rolls;
+
+        let mut repository = MemoryGameRepository::default();
+        let mut alice = Account::new("Alice");
+        let rifle = alice.add_item(
+            Dictionary::shared().item_named("ak_74m").unwrap().dict_id,
+            FULL_CONDITION,
+        );
+        alice.item_mut(rifle).unwrap().modifications = vec![(2000, false), (2093, false)];
+        alice.item_mut(rifle).unwrap().reroll.modification = 2093;
+        repository.save(5, &alice).unwrap();
+        let saves = repository.saves();
+
+        let store = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        let loaded = store.get(5).unwrap().locked().clone();
+        let own = items_rules::own_modifications(loaded.item(rifle).unwrap());
+        assert_eq!(own.len(), 2);
+        assert_eq!(own[0], 2000);
+        assert!(!retired_rolls::of_removed_kind(own[1]));
+        assert_eq!(loaded.item(rifle).unwrap().reroll.modification, own[1]);
+        assert!(store.is_dirty(5));
+        assert_eq!(store.flush(), 1);
+        assert_eq!(repository.saves(), saves + 1);
+        assert_eq!(repository.get(5).unwrap(), loaded);
+    }
+
     #[test]
     fn the_ranking_is_by_rating() {
         let store = GameAccounts::new();
@@ -1138,6 +1292,7 @@ mod tests {
                         modifications: Vec::new(),
                         upgrades: Vec::new(),
                         reroll: Default::default(),
+                        roll_seed: 17,
                     });
                     kit.slots[slot] = Some(KitSlot { item_id, count: 1 });
                 }

@@ -2,7 +2,8 @@
 
 An item's built-in bonuses are its `default_modifications`: the client adds them from the
 config, the server counts them as held (a piece never rolls a kind it comes with,
-`Modifications::candidates`).
+`Modifications::candidates`; the one exception is a modification whose row says it stacks with a
+built-in one, the ammo bag below).
 
 The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once `built-in-bonuses-1.json`):
 
@@ -11,12 +12,16 @@ The owner's rule (2026-10-29; the bonus cells of content-edit `armor.tsv`, once 
 - Each built-in bonus of a kind that rolls (a row of it has a drop weight and changes more than
   wear) is raised to that kind's second-strongest strength (the rows by drop weight, commonest
   first): e.g. movement +2 % (rank four of +1/+1/+2/+2/+3 %), energy costs -8 %, regeneration +12 %, weight limit +4 kg, armour +5.
+  Since 2026-12-04 a kind rolls three strengths (`three-grades-1.json`, [max-bonus.md](max-bonus.md)),
+  so the second-strongest is the middle one, the same rows (`xxx3`): movement +2 % (of +1/+2/+3 %),
+  energy costs -8 %, regeneration +25 %, weight limit +2 kg, armour +4.
   It only raises: a stronger one keeps its value (Pilgrim's regeneration +15 %, Nomad's movement
   +5 % and aiming -10 %).
 - Why: a built-in +1 % lost to any roll's +5 %, and a kind the piece comes with cannot roll, so
   nobody wore those pieces.
-- Kinds that never roll (item slots, ammo bags, artefact container, pocket size and capacity,
-  boosters) and wear-only ones (reliability) stay.
+- Kinds that never roll (item slots, artefact container, pocket size and capacity, boosters) stay.
+  So do ammo bags, which roll one strength, +1 (below): a built-in +1 is that row, a built-in +2
+  (1051, which does not roll) gives more.
 - Held in `scripts/content-edit/armor.tsv` (a bonus cell is the modification's id); the content-edit
   test `test_each_built_in_bonus_that_rolls_is_one_of_its_kinds_two_strongest` checks every cell
   against `modifications.tsv`, so a new item's cell must follow it.
@@ -49,25 +54,72 @@ regeneration), the gun (accuracy, aim, reload, recoil), the rest.
 
 The owner, 2026-11-29: three new kinds on armour (and a fourth, the trousers' backpedal speed,
 below), each rolled only on its slot, five strengths at the stock kinds' drop weights (10, 8, 6.4,
-5.12, 4.096), each with its own icon (cells 22-25 of the lobby's modifiers atlas,
+5.12, 4.096; three since 2026-12-04, the table's last three ids at 10, 8, 6.4, `three-grades-1.json`;
+`xxx1`, `xxx3`, `xxx4` for back armour, whose values repeat), each with its own icon (cells 22-25 of the lobby's modifiers atlas,
 `flash/lobby_menu/cells.tsv`). Content-edit `armour-bonuses-1.json` adds the rows,
 their card properties and each piece's key at 0 (the item cook skips a modifier whose key the config
 lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls them.
 
-| Slot | Kind (type) | Ids | Strengths | Player modifier | Card |
+| Slot | Kind (type) | Ids (since 2026-12-04) | Strengths | Player modifier | Card |
 |---|---|---|---|---|---|
-| Body armour | Slow from bullets (45) | 1360-1364 | -5, -8, -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
-| Boots | Movement while aiming (46) | 1370-1374 | +2, +3, +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
-| Trousers | Crouch-walk speed (47) | 1380-1384 | +4, +6, +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
-| Trousers | Backpedal speed (48) | 1390-1394 | +4, +6, +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
-| Body armour | Explosion damage (49) | 1400-1404 | -5, -8, -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
-| Boots | Quiet steps (50) | 1410-1414 | 5, 7.5, 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
+| Body armour | Slow from bullets (45) | 1362-1364 | -10, -12, -15 % | 42 `artefact_synergy` | 179 `st_srp_hit_slow` |
+| Boots | Movement while aiming (46) | 1372-1374 | +4, +5, +6 % | 20 `movement_speed_when_aiming` | 180 `st_srp_aim_movement` |
+| Trousers | Crouch-walk speed (47) | 1382-1384 | +8, +10, +12 % | srp's `srp_crouch_speed` (patch 229) | 181 `st_srp_crouch_speed` |
+| Trousers, backpacks | Backpedal speed (48) | 1392-1394 | +8, +10, +12 % | srp's `srp_backpedal_speed` (patch 229) | 182 `st_srp_backpedal_speed` |
+| Body armour, backpacks | Explosion damage (49) | 1402-1404 | -10, -12, -15 % | srp's `srp_blast_damage` (patch 229) | 183 `st_srp_blast_protection` |
+| Boots | Quiet steps (50) | 1412-1414 | 10, 12.5, 15 % | srp's `srp_quiet_steps` (patch 229) | 184 `st_srp_quiet_steps` |
+| Vest, backpack | Back armour (52) | 1431, 1433, 1434 | +1, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
+| Backpacks | Ammo crate refill time (54) | 1452-1454 | -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
+| Gloves | Chambering speed (53) | 1472-1474 | +8, +9, +10 % | 21 `chamber_a_round` (no exe change) | 191 `st_srp_chamber_speed` |
 
+- **Chambering speed on gloves** (the owner, 2026-12-06: "Chambering time reduction gloves!"):
+  `gloves-chambering-1.json`, every pair of `armor.tsv`'s 35 gloves (masks to 53 characters). The
+  game's own modifier 21 (skill 103's), which the chamber state already reads: its clip plays at
+  length / `chamber_a_round_time` x max(0, 1 + S21) (0x30E55B) and the next shot waits for its end,
+  so a bolt or pump weapon's chambering takes `chamber_a_round_time` / (1 + S): -7.4, -8.3,
+  -9.1 % at the three strengths (the Mosin's 1.8 s: 1.667, 1.651, 1.636 s). The card says the
+  speed, as the gloves' reload speed does (property 191 like 114; the line is S itself, so
+  `modifications.tsv`'s one ratio of text to value holds and the Alt card's chambering reads it,
+  `PlayerModifier.BY_ARMOUR_PROPERTY`); the stock chambering icon 37 (the weapons' chambering
+  rolls'). The bots follow it (`bots::guns::Factors::chamber_speed`), though no bot kit rolls it.
+
+- **Ammo bags on body armour** (the owner, 2026-12-06: "body should allow rolling +1 ammo"): the
+  game's own type 17, which never rolled (drop weight 0). `modifications.tsv` gives 1050 (+1) the
+  drop weight 6.4, a kind's strongest row's, and it is the kind's only row that rolls (1051, +2,
+  stays built-in only): a body armour of 12 kinds rolls it 2.3 % of the time, an ordinary kind 8.9 %
+  (6.4 of 6.4 + 24.4 x 11); 7.5 % of the pieces upgraded three times hold it. Every body armour's
+  mask takes the type (the stock masks did); the trousers' (57) and the backpacks' (19) stock masks
+  took it too, and `armor.tsv` takes it out of them, so only body armour rolls it. The lobby counts
+  a kit's bags over each worn item's built-in and own modifications
+  alike (add_item_kit_parameters 0x2F7470, the row's `lobby_info/ammo_bags`), and so does the server
+  (`KitLayout`); a match reads no bags, only the kit's ammunition. A bag rolled onto a piece a kit
+  wears is filled by the player in the ammo window ([one-pocket-a-type.md](one-pocket-a-type.md),
+  "Not followed").
+- **It stacks with a built-in one** (the owner, 2026-12-06: "ammo +1 should be rollable on items
+  which have builtin ammo"): the 26 body armours that come with ammo bags (21 with +1, 5 with +2,
+  both exoskeletons among them) roll the +1 too (2.3 % of a roll on the 16 of 12 kinds, up to 3.2 %
+  on the Freedom exoskeleton's 9), and hold it beside their own: +1 and +1, or +2 and +1, three
+  bags more than the player's three. The rule is the row's, not an id
+  in code: `modifications.tsv`'s column `stacks` writes `srp_stacks_with_built_in` into the row
+  (srp's key; the game does not read it), and srp rolls such a modification onto an item that
+  comes with one of its type (`Modification::stacks_with_built_in`, `Places::has`); every other
+  kind stays out of a piece that has it built in, and among an item's own modifications there is
+  still one of a type. The rows of a kind that roll all stack or none does (the lobby's tables are
+  by kind; `lobby_rolls` refuses a kind that mixes). The rolled one is the item's own: the eight
+  built-ins an item holds at most ([exo-suits.md](exo-suits.md)) are not involved. On the card
+  ([max-bonus.md](max-bonus.md)): the rolled +1 gold, a built-in +1 gold, a built-in +2 green, the
+  tooltip's sum (+2 or +3) green. Trousers and backpacks do not roll it, with or without bags of
+  their own (16 pairs of trousers and five backpacks come with some).
 - **Who rolls them.** Every body armour, pair of boots and pair of trousers of `armor.tsv` (61, 40, 57):
   all of a slot rolled the same kinds before, the Duty and Freedom exoskeletons' pieces included, so
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
   masks end `100001` (45 and 49), the boots' `000001`, the trousers' `0000001`. Types 42 to 44 are others' (44 the
   Artifact-master's mark, 42 and 43 #2129's).
+- **Backpacks** (the owner, 2026-12-03): the 18 backpacks that rolled regeneration (type 21) roll
+  backpedal speed and explosion damage in its place (masks ending `0000000011`, each pack's key at 0
+  in both edit lists); the five oxygen tanks and the Duty exoskeleton's back never rolled
+  regeneration and roll neither. Each sums with the trousers' or the vest's roll (srp modifiers are
+  the kit's sum): at most +24 % and -30 %.
 - **How an armour piece's modifier reaches the kit.** The cooked config's 68 `_modifier` floats become a
   node each (armor::armor 0x33EAA0, all 0x44 indices) that armor::add_modifiers (0x33F3A0) links into
   the kit's list of that index (kit +204h + index x 14h), where the getter (0x2D5AE0) sums them with
@@ -114,8 +166,28 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   boots rolls it (the mask's character 49), and armor.tsv's `quiet_steps` column holds a built-in one
   (no item has it yet). Patch 259 plays the wearer's step sounds 1 / (1 - q) times as far from each
   game's listener, so they are heard 1 - q as far (`footsteps.md`, "Quiet steps").
-- **Not done:** the lobby's `ModificationRolls.ROLLS` has no row for 179-184 (its test reads the stock
-  archive), so their strongest roll shows green, not gold, and the reroll window shows no range.
+- **Back armour** (the owner, 2026-12-03: backpacks lose their regeneration roll and get small kinds
+  of their own). All vests can also roll the three grades, including premium variants and both exoskeletons. Content-edit `back-armour-1.json`, icon cell 29 (a pack with a shield on it); the
+  stock armour roll's strengths and drop weights, on the back hit box's bullet armour only. A backpack
+  had no `hit_params`, so each of the 18 that rolled regeneration (not the oxygen tanks, not the Duty
+  exoskeleton's pack) gets `hit_params/back/hit_types/ranged/armor` 0 (armor.tsv's `back` column 0) and
+  rolls type 52 (its mask's character 51). The client sums a box's armour over every worn item
+  (`armor::on_holder_assigned`, armour-params.md), so the roll adds to the vest's back. A hit on `back`
+  is cut by its armour in `hit_by_type` (0x32A058..0x32A0AC, the damage written in place) and
+  `apply_damage` (0x33FA80) routes that cut damage, x1 to `body` and x1 to `pain`, through
+  `hit_by_type` of each pool with piercing 0; the pools have no armour (`human_hit_params` and no item),
+  so the pain needs no key of its own: a pain armour would cut the pain of every hit, wherever it lands.
+  Example: AK-74M with 7N6M (D 0.5, P 0.3) on the back of a level-15 vest of 0.85: 0.5 x (1 - 0.55) =
+  0.225 to the body and to the pain; with +3, 0.5 x (1 - 0.58) = 0.21 (still 5 back hits to empty a pool).
+- **Ammo crate refill time** (the owner, 2026-12-03: "refill time in ammo crates", deliberately
+  weak). Edit list `crate-refill-time-1.json` (the rows, card property 188, the key at 0), icon cell
+  30 (a crate with a cartridge and a stopwatch). The 18 backpacks that roll regeneration roll it
+  (mask character 53; not the oxygen tanks, not the Duty exoskeleton's); none has it built in (no
+  armor.tsv column). The crate's 3 s (`resupply_time_in_ms`) times 1 + the kit's sum
+  (`srp-modifiers.md`). The bots hold the use key 3.2 s whatever they wear (a hold past the end
+  starts nothing).
+- The lobby's gold for the strongest roll and the reroll window's range come from the built data
+  (`RollKinds`, [max-bonus.md](max-bonus.md)): these kinds have them like any other.
 - Checked: `tools/check movement-bonuses` and `srp-modifiers` (Unicorn, both exes), the content edit over rev 75's
   configs. Not played. The backpedal speed: not checked yet (none run, the owner's word: at the
   release), not played.

@@ -4,6 +4,7 @@
 use std::num::NonZeroU16;
 
 use super::super::client_model::{Client, Decoded, FriendshipPush, ModelError, Permitted};
+use crate::v026g::modifications::RerollChoices;
 use super::super::*;
 use super::h;
 
@@ -640,17 +641,23 @@ fn item_actions_change_the_inventory() {
         client.receive(&permitted_reroll_window(9, 200, 1, None)),
         Err(ModelError::NotInInventory(9))
     );
-    // The three choices are looked up; the item's timer is set.
+    // The choices are looked up; the item's timer is set.
+    let offer = |ids: &[u32]| RerollChoices::new(ids).unwrap();
     assert_eq!(
-        client.receive(&permitted_reroll_result(1, [2020, 2030, 7], 60)),
+        client.receive(&permitted_reroll_result(1, offer(&[2020, 2030, 7]), 60)),
         Err(ModelError::UnknownModification(7))
     );
     assert_eq!(
-        client.receive(&permitted_reroll_result(1, [2020, 2030, 3000], 60)),
+        client.receive(&permitted_reroll_result(1, offer(&[2020, 3000]), 60)),
         Err(ModelError::UnknownModification(3000))
     );
+    // Two offered: the place left is skipped, not looked up.
+    assert!(matches!(
+        client.receive(&permitted_reroll_result(1, offer(&[2020, 2030]), 60)),
+        Ok(Decoded::Permitted(Permitted::RerollResult { choices, .. })) if choices.ids() == [2020, 2030]
+    ));
     client
-        .receive(&permitted_reroll_result(1, [2020, 2030, 2040], 21_600))
+        .receive(&permitted_reroll_result(1, offer(&[2020, 2030, 2040]), 21_600))
         .unwrap();
     assert_eq!(client.inventory()[0].reroll_time, 21_600);
     // The chosen one replaces the old one where it was.

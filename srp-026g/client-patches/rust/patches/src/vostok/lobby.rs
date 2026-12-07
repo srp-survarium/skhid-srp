@@ -104,6 +104,19 @@ impl MuteChoice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotConnected;
 
+/// `client`'s lobby connection is up: a lobby sender would send now.
+///
+/// # Safety
+/// `client` is a live lobby client, read on its thread.
+pub(super) unsafe fn sending(client: raw::LobbyClient) -> bool {
+    // SAFETY: the lobby client's connection slot and connection, read as
+    // every messaging sender reads them first (0x28C1B6..0x28C1D6).
+    unsafe {
+        client.link().and_then(|link| link.connection())
+            .is_some_and(|connection| SENDING.contains(&*connection.state()))
+    }
+}
+
 /// The lobby of a match's network client.
 pub struct Lobby<'t> {
     client: raw::NetworkClient,
@@ -139,12 +152,9 @@ impl<'t> Lobby<'t> {
 
     /// The lobby connection is up: a messaging sender would send now.
     fn connected(&self) -> bool {
-        // SAFETY: the lobby client's connection slot and connection, read as
-        // every messaging sender reads them first (0x28C1B6..0x28C1D6).
-        unsafe {
-            self.client.lobby().link().and_then(|link| link.connection())
-                .is_some_and(|connection| SENDING.contains(&*connection.state()))
-        }
+        // SAFETY: the lobby client inside the network client (0x219960),
+        // alive on the hook's thread.
+        unsafe { sending(self.client.lobby()) }
     }
 
     /// `name` is on the friend list the lobby pushed (by the name, ignoring

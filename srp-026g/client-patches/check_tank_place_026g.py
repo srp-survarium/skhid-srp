@@ -1,19 +1,5 @@
 #!/usr/bin/env python3
-"""Run patch 254 (the Rust patch `tank_place`, tank_place_026g.asm) beside the original.
-
-    python check_tank_place_026g.py <original survarium.exe>
-
-Requires Python `unicorn`. The exe's sections are loaded as they are, the original's and the default
-build's, and each runs inventory::setup_from_profile's end (0x2FD293..0x2FD2AB: the containers' count
-stored, then their range's pointer) on a made-up inventory, for every first quick slot with no item
-(0Dh..12h), every count min(artefact slots, 13h - first) and the back slot empty, a backpack
-(armor's vtable 0xA1C944) or an oxygen tank (0xA1C874):
-
-- the count stored (+16Ch): the original's; with the tank, at most 12h - first (the six quick places
-  are the pockets that hold an item, the tank and the containers; docs/notes/quick-slots.md);
-- the range's pointer (+168h) the original's, and every register but EAX and the stack as the
-  original leaves them.
-"""
+"""Check the real inventory setup and quick-key walk for every pocket/container split."""
 import os
 import struct
 import sys
@@ -25,9 +11,11 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, U
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
 import patch_026g as base
+import check_item_hotkeys_026g as hotkeys
+import check_hide_ui_026g as hide
 
 START, END = 0x2FD293, 0x2FD2AB             # movzx ecx,[esp+1Ch] .. xorps after the stores
-SITES = {0x2FD29F: "tank_place_containers"}
+SITES = {0x2FE82E: "tank_place_count_item"}
 TANK, ARMOR = 0xA1C874, 0xA1C944             # oxygen_tank's vtable (ctor 0x33E029), armor's (0x33EAC9)
 INVENTORY, ITEM, STACK = 0x30000000, 0x30010000, 0x37000000
 REGS = (UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP,
@@ -76,19 +64,47 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     failed = cases = 0
     for back, name in ((None, "nothing"), (ARMOR, "a backpack"), (TANK, "an oxygen tank")):
-        for first in range(0x0D, 0x13):
+        for first in range(0x0D, 0x14):
             for count in range(0, 0x13 - first + 1):
                 cases += 1
                 s_count, s_pointer, s_regs = stock.run(back, first, count)
                 b_count, b_pointer, b_regs = patched.run(back, first, count)
-                want = min(count, 0x12 - first) if back == TANK else count
+                want = count
                 if s_count != count or b_count != want or b_pointer != s_pointer or b_regs != s_regs:
                     failed += 1
                     print(f"  FAIL  {name}, first {first:#x}, count {count}: the original {s_count}, the build "
                           f"{b_count} ({want} wanted), pointer {b_pointer:#x}/{s_pointer:#x}, registers "
                           f"{'the same' if b_regs == s_regs else 'differ'}")
-    print(f"  {'ok' if not failed else 'FAIL'}  {cases} cases: the count the original's without a tank, at most "
-          f"12h - first with one; the pointer and the registers the original's")
+    print(f"{cases} setups preserve stock container counts, range pointers and registers")
+    game = hotkeys.Game(bytes(built))
+    for pockets in range(7):
+        for containers in range(7 - pockets):
+            fixed = {13 + i: 66 for i in range(pockets)}
+            fixed[3] = (9, TANK)
+            game.kit(fixed, [None] * containers)
+            expected = list(range(13, 13 + pockets))
+            if pockets + containers < 6:
+                expected.append(3)
+            first = (hotkeys.CONTAINERS - hotkeys.INVENTORY - 0x10c) // 4
+            expected.extend(range(first, first + containers))
+            expected.extend([23] * (6 - len(expected)))
+            for key, slot in enumerate(expected):
+                sp = hide.STACK + 0x8000
+                game.word(sp, hide.SENTINEL)
+                game.word(sp + 4, hotkeys.INVENTORY)
+                game.word(sp + 8, key)
+                regs, _ = game.run(0x2fe7f0, (hide.SENTINEL,), sp, hide.GAME)
+                assert regs[UC_X86_REG_EAX] == slot, (pockets, containers, key, regs[UC_X86_REG_EAX], slot)
+    # Passive boosters have kind zero. They occupy physical pocket space but
+    # never receive a quick-use key of their own.
+    game.kit({**{i: 66 for i in range(13, 19)}, 3: (9, TANK)}, [])
+    game.word(hotkeys.ITEMS + 0x24c, 0)
+    game.word(sp, hide.SENTINEL)
+    game.word(sp + 4, hotkeys.INVENTORY)
+    game.word(sp + 8, 5)
+    regs, _ = game.run(0x2fe7f0, (hide.SENTINEL,), sp, hide.GAME)
+    assert regs[UC_X86_REG_EAX] == 23, "full kit with a passive booster must hide the tank"
+    print("All 28 pocket/container splits return the expected six quick keys")
     if failed:
         sys.exit(f"{failed} case(s) failed")
     print("all cases passed")

@@ -10,9 +10,16 @@ three). No artifact rescue in this version (owner, 2026-11-17).
   zoom around that body. Thaw restores the previous first/third-person mode.
 - A living teammate within 2 metres (the owner, 2026-11-21: "closer a bit";
   it was 3), with a clear static-world ray between
-  their bodies, thaws them after 4 continuous seconds (the owner, 2026-11-22;
-  it was 3). Losing that proximity
-  resets progress. Extra teammates do not accelerate it.
+  their bodies, thaws them after 4 seconds (the owner, 2026-11-22;
+  it was 3). Extra teammates do not accelerate it. While nobody thaws him
+  (the last one out of reach or sight, frozen or gone, or his place left),
+  the progress falls at the rate it rises, down to 0, and a teammate back
+  beside him thaws him from where it is (the owner, 2026-12-04: "when you
+  get out of the unfreeze zone the progress shouldn't restart, it should
+  start going down with the same speed"; it reset to 0). The fall is the
+  record's progress, every step, so every game, a late joiner and a replay
+  compute the same. The frozen player's bar shows it falling; a rescuer
+  sees the bar only within reach, so not the fall.
 - Thaw restores health in place and clears input. It preserves equipment
   and ammunition. Frozen teammates cannot thaw each other.
 - A thaw is credited as a kill (the owner, 2026-11-21: "kill rn is fine"):
@@ -299,7 +306,7 @@ and requests animation selection. The line-of-sight test uses the existing
 physics ray (group 24h, mask 2), chest to chest.
 
 `tools/check freeze-native` exercises installed hooks and round scheduling
-under Unicorn. Shared-rule tests cover continuous thaw, wall/enemy refusal,
+under Unicorn. Shared-rule tests cover the thaw, its fall with nobody thawing, wall/enemy refusal,
 disconnects, draws, 3–0 and 3–2 finishes, codec rejection, rollback during
 intermission and the schedule of each phase. Server tests cover map rules,
 mode registration and the native rule envelope. `tools/check` also selects
@@ -506,8 +513,7 @@ first build's four strengths swapped a quarter at a time: "it just disappears a
 few times without becoming smaller"). One system plays; every frame its
 instance's matrix is the body's with its axes scaled by 1 - 0.85 x progress /
 the thaw time (`THAW_MS`, 4 s) about a point 0.9 m over the feet, so 15 % at
-the thaw, and full again if
-the progress resets. Swapping systems blinked: `remove_particle_system_instance`
+the thaw, and growing back as the progress falls. Swapping systems blinked: `remove_particle_system_instance`
 (0x229D0) drops an instance's particles at once and the next starts empty.
 What a scaled matrix does (0.10b source, `particle_emitter_instance`,
 `v_particle_sprite`/`particle_vertex_input.h`; 0.26g forwards the matrix
@@ -682,3 +688,56 @@ reported three unlisted weapon codec sites (`252B48`, `310224`, `33A51B`).
 An uninstalled local test build of that date is in this worktree's
 `private/freeze-tag/` (base a08445576, content `patch_64`): stale since the
 merge of main on 2026-11-21. A local match needs a new build.
+
+## Thaw after rollback (December 2, 2026)
+
+In match `0x1c3e7172` place 5's frozen animation was byte-identical in the
+294650 and 299650 ms uploads. At 299650 the rescue had accumulated 3450 of
+4000 ms. By 300250 both exact captures had place 5 fighting. Across the two
+worlds only that player's animation and the four bytes of horizontal speed
+differed (1.2848529 vs 2.463458). Four clients were resynced from that tick.
+
+The held tick skips the animation. Snapshot capture (0x395A90) expresses the
+tree's clocks relative to its actual time. Restore (0x395B50, called at
+0x2DB7EE) anchors the same pose to the loaded player's time. A client that
+loaded during the freeze therefore had a newer animation clock than one that
+played straight through. On the first tick after thaw they could advance a
+different amount from the same pose.
+
+At thaw the client moves the tree's clock and its nodes' clocks to the thaw
+time using the native operation in `skip_time_if_needed` (0x3916B9..0x3916D2).
+It preserves pose, event offsets and transitions without evaluating an elapsed
+freeze as movement. The headless `freeze-native` check exercises the thaw
+hook with two equivalent frozen poses at different clock origins and checks
+the resulting tree and active event times.
+
+Offscreen playback used the match's 299650 ms upload and recorded inputs.
+A read-only trace of player 5 in otherwise identical builds showed the rescue
+completed at 300200. With inputs on time, both builds produced the majority
+world's speed `0x3fa4760f` at 300250. Presenting player 4's 300200 input at
+300330 made the native client roll back across the thaw. The old build then
+produced `0x401da94c`, exactly the divergent live world's speed. The fixed
+build kept `0x3fa4760f`. Rewinding from 300050 and 299850 gave two more
+speeds on the old build and the same majority value each time on the fix.
+The injected delivery time exercises the receiver's rollback. In the actual
+recording, the server saw the first acknowledgment of player 4's 300200 input
+at 300273 from the majority representative and at 300330 from the divergent
+representative. The exact time their games applied the input is unknown.
+
+Earlier in this match, player 3 thawed at 112100 and the server resynced
+that player from 112200. Playing the 109600 upload and rolling back across
+this thaw also changed the old client's speed at 112200 (from `0x3eeadeaf`
+to `0x3e6844ac`). The patched client retained `0x3eeadeaf`. No pair of
+live worlds was captured at 112200 to compare with these values.
+
+The recording's clock-start note puts the two compared clients' acknowledgments
+of the 300250 input 72 and 186 ms after its timestamp. The earlier estimate
+used scheduled roster changes and was 318 ms high. At 231550 a separate split
+affected player 10. Its saved world still held player 6's previous input
+rotation (40522 at 231500, 0 at 231550). All eight copies carrying both
+players' changed aim went unacknowledged. The server observed player 10
+acknowledging sequence 112 throughout the rollback window. Its first
+advancing acknowledgment arrived 1024 ms after the input timestamp. At
+302800 player 10 had a similar gap. The first acknowledgment of any copy of
+player 9's input arrived at 303884, 1084 ms after its timestamp. That tick
+has no pair of live worlds to identify which input first differed.

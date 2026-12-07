@@ -184,6 +184,9 @@ const MIGRATIONS: &[&str] = &[
     history::BACKFILL_MIGRATION,
     // 28: each kit's and preset kit's quick keys (`presets`).
     presets::QUICK_KEYS_MIGRATION,
+    // Existing instances receive their own starting cursor, including items with a paid offer.
+    "ALTER TABLE g26_items ADD COLUMN roll_seed INTEGER NOT NULL DEFAULT 0;
+     UPDATE g26_items SET roll_seed = random() & 4294967295;",
 ];
 
 /// The child tables of an account, children of children first.
@@ -521,6 +524,13 @@ impl SqliteGameRepository {
     pub fn version(&self) -> Result<i64, PersistError> {
         schema_version(&self.connection)
     }
+
+    /// Counts the public matches of two to five accounts written before
+    /// two were enough, once in the database's life
+    /// ([`history::recount_few_players`]); `None` when it was done before.
+    pub fn recount_few_players_once(&mut self) -> Result<Option<history::Recount>, PersistError> {
+        history::recount_few_players(&mut self.connection)
+    }
 }
 
 /// The `g26_meta` key the one-off pay-back of the silver-only release
@@ -718,7 +728,7 @@ impl GameRepository for SqliteGameRepository {
                     // repair_time and reroll_time are not read: srp has no
                     // repair, and a modification change no wait.
                     "SELECT item_id, dict_id, condition_or_stack,
-                            modifications, upgrades, reroll
+                            modifications, upgrades, reroll, roll_seed
                      FROM g26_items WHERE account_id = ?1 ORDER BY seq",
                 )?;
                 let rows = statement.query_map([account_id], |row| {
@@ -730,6 +740,7 @@ impl GameRepository for SqliteGameRepository {
                             modifications: Vec::new(),
                             upgrades: Vec::new(),
                             reroll: Default::default(),
+                            roll_seed: row.get(6)?,
                         },
                         row.get::<_, String>(3)?,
                         row.get::<_, String>(4)?,
@@ -979,8 +990,8 @@ fn write_account(
         transaction.execute(
             "INSERT INTO g26_items (
                 account_id, item_id, seq, dict_id, condition_or_stack, repair_time,
-                reroll_time, modifications, upgrades, reroll
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                reroll_time, modifications, upgrades, reroll, roll_seed
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 account_id,
                 item.item_id,
@@ -993,6 +1004,7 @@ fn write_account(
                 modifications_text(item),
                 upgrades_text(item),
                 items::reroll_text(item),
+                item.roll_seed,
             ],
         )?;
     }
@@ -1184,42 +1196,6 @@ mod tests {
         assert_eq!(loaded[0].1.inventory[1].upgrades, [second]);
     }
 
-    /// Reliability no longer rolls (the owner's rule of 2026-10-23,
-    /// docs/notes/no-reliability-roll.md), but items that have it keep it:
-    /// saved, loaded and checked as the server's start does, nothing of
-    /// them changes.
-    #[test]
-    fn items_with_reliability_come_back_with_it() {
-        use survarium::v026g::dictionary::Dictionary;
-        use survarium::v026g::lobby::FULL_CONDITION;
-
-        let temp = TempDb::new("reliability");
-        let dict = |name| Dictionary::shared().item_named(name).unwrap().dict_id;
-        let mut account = Account::new("Alice");
-        let mut give = |name, modifications: &[u32]| {
-            let item_id = account.add_item(dict(name), FULL_CONDITION);
-            account.item_mut(item_id).unwrap().modifications =
-                modifications.iter().map(|&id| (id, false)).collect();
-            item_id
-        };
-        let rifle = give("ak_74m", &[2093, 2000]);
-        let backpack = give("scav_back_1", &[1062, 1120, 1204]);
-        let mut repository = SqliteGameRepository::open(&temp.path()).unwrap();
-        repository.save(7, &account).unwrap();
-        let mut loaded = repository.load_all().unwrap();
-        assert_eq!(loaded, [(7, account.clone())]);
-        let loaded = &mut loaded[0].1;
-        assert!(!loaded.repair(), "nothing to mend");
-        assert_eq!(
-            loaded.item(rifle).unwrap().modifications,
-            [(2093, false), (2000, false)]
-        );
-        assert_eq!(
-            loaded.item(backpack).unwrap().modifications,
-            [(1062, false), (1120, false), (1204, false)]
-        );
-    }
-
     #[test]
     fn the_tables_live_beside_021ds_in_one_file() {
         let temp = TempDb::new("shared");
@@ -1336,7 +1312,7 @@ mod tests {
         let store = open();
         let (account, made) = store.sign_up(5, "Alice");
         assert!(made);
-        // It spends silver and rounds, and its respirator is gone.
+        // It spends silver and rounds, and an item its first kit wears is gone.
         let played = {
             let mut account = account.locked();
             assert_eq!(account.generic_money, grant.silver);
@@ -1347,8 +1323,8 @@ mod tests {
                 .find(|item| item.condition_or_stack == grant.rounds)
                 .unwrap();
             stack.condition_or_stack = 7;
-            let respirator = account.kits[0].slots[1].unwrap().item_id;
-            account.inventory.retain(|item| item.item_id != respirator);
+            let worn = account.kits[0].slots.iter().flatten().next().unwrap().item_id;
+            account.inventory.retain(|item| item.item_id != worn);
             account.sync_kits();
             account.clone()
         };

@@ -14,7 +14,7 @@
 use crate::hud_options::{FrameLimit, own_frame_limit};
 use crate::vostok::clock::{SleepKind, Sleeper, counter, divide, frequency};
 use crate::vostok::log::{Piece::*, line};
-use crate::vostok::{Context, Flow, GameCell, NoExit};
+use crate::vostok::{Context, Flow, GameCell, NoExit, Thread};
 
 /// Where the Presents are on the limit's schedule, in the performance
 /// counter's ticks.
@@ -52,6 +52,16 @@ struct Limiter {
     told: FrameLimit,
 }
 
+/// The ticks the limiter has waited in all (patch 285's readout tells its
+/// wait from the render thread's work by it).
+static WAITED: GameCell<u64> = GameCell::new(0);
+
+/// The performance counter's ticks the limit has held the Presents back, in
+/// all, on the render thread.
+pub fn waited(thread: &Thread) -> u64 {
+    WAITED.get(thread)
+}
+
 static LIMITER: GameCell<Limiter> =
     GameCell::new(Limiter { pacing: Pacing::Free, sleeper: Sleeper::UNMADE, told: FrameLimit::Off });
 
@@ -81,7 +91,9 @@ pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
     limiter.pacing = pacing;
     LIMITER.set(thread, limiter);
     if let Some(due) = wait {
+        let before = counter(thread);
         limiter.sleeper.sleep_until(thread, due, ticks);
+        WAITED.set(thread, WAITED.get(thread).wrapping_add(counter(thread).saturating_sub(before)));
         LIMITER.update(thread, |l| Limiter { sleeper: limiter.sleeper, ..l });
     }
     Flow::Continue

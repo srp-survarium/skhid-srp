@@ -112,6 +112,10 @@ impl UploadRequest {
 /// world receipts' 0x02 ([`crate::recovery::CONNECT_CAPABILITY`]).
 pub const EXACT_WORLDS: u8 = 0x04;
 
+/// The bit of 0xD8's debug byte by which a game says it takes a resync's
+/// replay inside its world (patch 278, [`crate::carried`]).
+pub const CARRIED_REPLAY: u8 = 0x08;
+
 /// Bit 30 of an input's actions: the second sight's switch key
 /// (`scope_next`, client patch 206), on its press only. With bit 29 (client
 /// patches 78 and 85's command marker) and bit 31 (the native per-input flag)
@@ -481,8 +485,9 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
     // 154: the whole id, the options' byte its low byte), for the roster's
     // faces when one is not face 0 (the faces patch), for a Freeze Tag match
     // (patch 160), for the places' mode notices (patch 214), for a
-    // private room's match (patch 156: the collision view) and for the
-    // kits' quick keys (patch 256).
+    // private room's match (patch 156: the collision view), for the
+    // kits' quick keys (patch 256) and for a match that plays from its first
+    // entry (patch 310).
     // Keep this in sync with static_info::read_srp_block on the server.
     let mut wide = None;
     if !reader.is_done() {
@@ -495,17 +500,19 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // Entries `{tag, len, bytes}`, each tag once: the whole map id's
         // `{4, 2, id}` (over a byte, its low byte the options' byte),
         // Blackout's `{2, 1, 1}`, Freeze Tag's `{6, 1, 1}` or a
-        // free-for-all's `{3, 2, kills to win}` (a u16, never 0), which only
-        // a roster of own sides has, the faces' `{5, roster, a face a place}`
+        // free-for-all's `{3, 2, kills to win}` (a u16, never 0) or Catch the
+        // Battery's `{10, 1, 1}` or Arms Race's `{11, 91, the ladder}`, one of which a roster of own sides has, the faces' `{5, roster, a face a place}`
         // (not every one face 0; a face the game's data does not list is
-        // drawn as face 0), and after Blackout's or Freeze Tag's entry the
-        // notices' `{7, roster, 0 or 1 a place}`, and a private room's
+        // drawn as face 0), and after Blackout's, Freeze Tag's or Catch the
+        // Battery's entry the notices' `{7, roster, 0 or 1 a place}`, and a private room's
         // match's `{8, 1, 1}` (patch 156's collision view; any mode), and
         // the quick keys' `{9, 9 x roster, three kits' orders a place}`
-        // (`quick_order::Order::of_nibbles` each, not every one the default), and a
-        // weapon lab match's `{10, 1, 1}` (`weapon_lab::wire::OPTIONS_ENTRY`).
+        // (`quick_order::Order::of_nibbles` each, not every one the default),
+        // and `{12, 1, 1}` of a match that plays from its first entry (patch
+        // 310: the time rule's countdown 0 s; any mode, any roster). A weapon lab match's
+        // `{13, 1, 1}` (`weapon_lab::wire::OPTIONS_ENTRY`; any mode).
         let (mut mode, mut faces, mut notices, mut private) = (false, false, false, false);
-        let (mut quick, mut lab) = (false, false);
+        let (mut quick, mut at_once, mut lab) = (false, false, false);
         // The mode's entry is one of a mode with a notice.
         let mut noticed = false;
         while !reader.is_done() {
@@ -528,6 +535,24 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                 [3, 2, low, high, ..] => {
                     own_sides && (*low, *high) != (0, 0) && !core::mem::replace(&mut mode, true)
                 }
+                // Catch the Battery's: own sides, no kill target.
+                [10, 1, 1, ..] => {
+                    noticed = true;
+                    own_sides && !core::mem::replace(&mut mode, true)
+                }
+                // Arms Race's: own sides, no kill target, the ladder (`arms_race_rule::Ladder`),
+                // each gun and ammunition one the dictionary has.
+                [11, len, entry @ ..] if usize::from(*len) == crate::arms_race_rule::Ladder::LEN => {
+                    own_sides
+                        && entry.get(..usize::from(*len)).is_some_and(|entry| {
+                            crate::arms_race_rule::Ladder::parse(entry).is_ok_and(|ladder| {
+                                ladder.guns().all(|(_, rung)| {
+                                    dictionary.item(rung.gun) == Some(false) && dictionary.item(rung.ammo) == Some(true)
+                                })
+                            })
+                        })
+                        && !core::mem::replace(&mut mode, true)
+                }
                 [5, len, entry @ ..] if *len == roster => {
                     entry
                         .get(..usize::from(roster))
@@ -535,6 +560,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                         && !core::mem::replace(&mut faces, true)
                 }
                 [8, 1, 1, ..] => !core::mem::replace(&mut private, true),
+                [12, 1, 1, ..] => !core::mem::replace(&mut at_once, true),
                 [weapon_lab::wire::OPTIONS_TAG, 1, 1, ..] => !core::mem::replace(&mut lab, true),
                 [9, len, entry @ ..] if usize::from(*len) == QUICK_KEYS_PLACE * usize::from(roster) => {
                     entry.get(..usize::from(*len)).is_some_and(|entry| {
@@ -553,7 +579,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
             let [_tag, len] = reader.array().map_err(short)?;
             reader.skip(usize::from(len)).map_err(short)?;
         }
-        if !mode && (own_sides || (wide.is_none() && !faces && !private && !quick && !lab)) {
+        if !mode && (own_sides || (wide.is_none() && !faces && !private && !quick && !at_once && !lab)) {
             return Err(trailing(&reader));
         }
     } else if own_sides {

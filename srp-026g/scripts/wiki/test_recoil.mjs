@@ -121,9 +121,12 @@ console.log('PASS: native recoil reference, cancellation, recovery, magazine/sin
 if (process.argv[2]) {
   const source=fs.readFileSync(process.argv[2], 'utf8');
   const data=JSON.parse(source.match(/^const DATA = (.+);$/m)[1]);
-  // The weapon's Dispersion row: five strengths on the base, every weapon's.
+  // The weapon's Dispersion row: its strengths on the base, every weapon's: the three strongest
+  // (2022..2024) since the three grades of 2026-12-04, five in data built before.
   const rolls=data.simulators.mods.filter(m=>m.kind==='mod'&&m.weapon?.spread!==undefined);
-  assert.deepEqual(rolls.map(m=>[m.id,m.weapon]).sort(),[['2020',{spread:-.02}],['2021',{spread:-.04}],['2022',{spread:-.06}],['2023',{spread:-.08}],['2024',{spread:-.1}]],'the Dispersion modifications, on the base spread');
+  const three=[['2022',{spread:-.06}],['2023',{spread:-.08}],['2024',{spread:-.1}]];
+  const got=rolls.map(m=>[m.id,m.weapon]).sort();
+  assert.ok([JSON.stringify(three),JSON.stringify([['2020',{spread:-.02}],['2021',{spread:-.04}],...three])].includes(JSON.stringify(got)),`the Dispersion modifications, on the base spread: ${JSON.stringify(got)}`);
   for (const m of rolls) assert.deepEqual(m.weapons,Object.keys(data.weapons).sort(),`${m.id}: every weapon rolls it`);
   for (const [id,weapon] of Object.entries(data.weapons)) {
     const parsed=WeaponRecoil.parse({rpm:weapon.rounds_per_minute,magazine:weapon.magazine_capacity,...weapon.recoil});

@@ -79,20 +79,25 @@ package survarium.menu
       protected var _language:SrpLanguage;
       
       // The gameplay tab's "HUD:" group: the checkboxes the exe keeps in user.cfg
-      // (patch 83: "Hide player scores", "Names on map"), with the stock
+      // (patch 83: "Hide player scores", "Names on map", "Names on minimap"), with the stock
       // quest progress and minimap controls under them (layoutGameplay). A
       // toggle is a change of the tab as the Language pick is, saved by Apply.
       protected var _hudGroup:SrpCheckGroup;
       
-      private static const HUD_OPTIONS:Array = ["srp_hide_scores","srp_map_names"];
+      private static const HUD_OPTIONS:Array = ["srp_hide_scores","srp_map_names","srp_minimap_names"];
 
       // The gameplay tab's "Start oxygen tank on respawn" (exe patch 252, docs/notes/tank-autostart.md), the left
       // column's last row, under Language (layoutGameplay): kept in user.cfg as the HUD group's checkboxes are
       // (patch 83), a toggle a change of the tab saved by Apply.
       protected var _tankAutostart:SrpCheckOption;
 
-      // The HUD group's option that goes with the map's controls, over Static minimap (layoutGameplay).
-      private static const MAP_OPTION:String = "srp_map_names";
+      // The Graphics tab's "Performance readout" (exe patch 285, docs/notes/perf-readout.md), a row of the right
+      // column under its last quality row (placePerfReadout): kept in user.cfg as the HUD group's checkboxes are
+      // (patch 83), a toggle a change of the tab saved by Apply; the exe shows it at once.
+      protected var _perfReadout:SrpCheckOption;
+
+      // The HUD group's options that go with the map's controls, in order over Static minimap (layoutGameplay).
+      private static const MAP_OPTIONS:Array = ["srp_map_names","srp_minimap_names"];
       
       // The gameplay tab's spacing, read from its own groups (the timeline's) the first
       // time it is laid out (layoutGameplay); null until then.
@@ -336,6 +341,10 @@ package survarium.menu
          {
             this._tankAutostart.answer(values.slice(1,3));
          }
+         if(values.length > 0 && values[0] == this._perfReadout.name)
+         {
+            this._perfReadout.answer(values.slice(1,3));
+         }
          var option:SrpCheckOption = values.length > 0 ? this.checkNamed(values[0]) : null;
          if(option != null)
          {
@@ -398,7 +407,7 @@ package survarium.menu
       // The HUD group's own texts (root.srp_hud_texts): the heading, "Hide quests", the crosshair
       // list's three choices, "Static minimap"; then the Renderer list's two choices, its note, and
       // the Vulkan options' button and its five options' hints; then the Key bindings button's text
-      // and its window's five kinds of action (SrpKeysWindow).
+      // and its window's five kinds of action (SrpKeysWindow), then the two Graphics checkbox hints.
       public function setHudTexts(values:Array) : void
       {
          if(values.length >= 15)
@@ -410,6 +419,11 @@ package survarium.menu
          if(values.length >= 21)
          {
             this._keysWindow.texts(values[15],values.slice(16,21));
+         }
+         if(values.length >= 23 && this.settings_content.currentFrame == SrpVideoTab.VIDEO_FRAME)
+         {
+            SrpRendererChoice.hint(this._renderer.borderless.box,values[21]);
+            SrpRendererChoice.hint(this.settings_content._vsync,values[22]);
          }
       }
       
@@ -753,6 +767,7 @@ package survarium.menu
          this._element_map[3] = ["_total_volume","_game_volume","_sound_volume","_sound_сhat","_use_mik","_mic_sens","_ptt"];
          this._hudGroup = new SrpCheckGroup(this.settings_content,this.settings_content.s_friends,HUD_OPTIONS);
          this._tankAutostart = new SrpCheckOption(this.settings_content,"srp_tank_autostart",0,0);
+         this._perfReadout = new SrpCheckOption(this.settings_content,"srp_perf_readout",0,0,SrpVideoTab.VIDEO_FRAME);
          for each(var option:SrpCheckOption in this.checkOptions())
          {
             this._changed[option.box] = 0;
@@ -822,6 +837,7 @@ package survarium.menu
       {
          this._hudGroup.place();
          this._tankAutostart.place();
+         this._perfReadout.place();
          this._mouse.place();
          this._fov.place();
          this._holdTime.place();
@@ -968,6 +984,7 @@ package survarium.menu
          }
          SrpVideoTab.finish(this,this._renderer);
          SrpDistanceDetail.finish(this);
+         this.placePerfReadout();
          // the HUD group, after the tab's settings are bound (their labels set); the crosshair list
          // over the hit marker list under it, so it opens over it
          this._hitMarkers.place();
@@ -1193,18 +1210,22 @@ package survarium.menu
          tank.y = this._language.menu.y + 2 * space.step;
          // the right column: the HUD group, each row a step under the last (a list under a checkbox
          // as the minimap's is), a list one further right as the timeline has them; the map's rows
-         // (Names on map, Static minimap, the minimap position list) last
+         // (Names on map, Names on minimap, Static minimap, the minimap position list) last
          this._hudGroup.layout(c.s_friends,space.rightHeading,space.top);
          var rows:Array = [this._crosshair.menu,this._hitMarkers.menu];
          for each(var option:SrpCheckOption in this._hudGroup.options)
          {
-            if(option.name != MAP_OPTION)
+            if(MAP_OPTIONS.indexOf(option.name) < 0)
             {
                rows.push(option.box);
             }
          }
-         rows.push(c._setter_static_show_quests,this._hudGroup.option(MAP_OPTION).box,c._setter_static_minimap,
-            c._setter_static_minimap_position);
+         rows.push(c._setter_static_show_quests);
+         for each(var mapOption:String in MAP_OPTIONS)
+         {
+            rows.push(this._hudGroup.option(mapOption).box);
+         }
+         rows.push(c._setter_static_minimap,c._setter_static_minimap_position);
          var y:Number = space.top + space.rightFirst;
          for(var i:int = 0; i < rows.length; i++)
          {
@@ -1220,10 +1241,12 @@ package survarium.menu
          // then the field of view, a group of its own: its label a heading as the others (their
          // look), at the column's headings' x the tab's gap under the minimap list, the slider under it
          this._fov.layout(c.s_friends,space.rightHeading,c._setter_static_minimap_position.y + space.gap);
-         // then the weapon view's button (the tab's standard one) under the field of view's slider, at the
-         // right controls' x; its window's labels in the headings' look, as the field of view's
+         // then the weapon view's button (the tab's standard one) centred between the field of view's slider and the
+         // window's bottom (the HUD rows above leave no room for a gap), at the right controls' x; its window's labels
+         // in the headings' look, as the field of view's
          var fovBottom:Number = this._fov.slider.getBounds(c).bottom;
-         this._weaponView.layout(c.s_friends,space.rightControl,fovBottom + space.gap / 2);
+         var windowBottom:Number = c.bottomContainer.getBounds(c).bottom;
+         this._weaponView.layout(c.s_friends,space.rightControl,(fovBottom + windowBottom - this._weaponView.button.height) / 2);
          c.s_cross.visible = c._setter_static_cross.visible = false;
          c.s_quest_propgress.visible = c._slider_quest_alpha.visible = false;
          c.bottomContainer.visible = false;
@@ -1356,17 +1379,37 @@ package survarium.menu
          this._keysWindow.layout(c.button_default_controls,c._slider_mouse_sens.x,LEFT_COLUMN_END,buttonsTop + BUTTONS_GAP);
       }
       
-      // The gameplay tab's exe-kept checkboxes: the HUD group's, then the tank's.
+      // The exe-kept checkboxes: the gameplay tab's HUD group's and the tank's, the Graphics tab's
+      // performance readout.
       protected function checkOptions() : Array
       {
-         return this._hudGroup.options.concat([this._tankAutostart]);
+         return this._hudGroup.options.concat([this._tankAutostart,this._perfReadout]);
       }
 
       // The checkbox of the exe's setting `name`, or null.
       protected function checkNamed(name:String) : SrpCheckOption
       {
-         var option:SrpCheckOption = this._hudGroup.option(name);
-         return option != null || name != this._tankAutostart.name ? option : this._tankAutostart;
+         for each(var option:SrpCheckOption in this.checkOptions())
+         {
+            if(option.name == name)
+            {
+               return option;
+            }
+         }
+         return null;
+      }
+
+      // The performance readout's checkbox a quality row's step under the right column's last row (the
+      // distance detail, SrpDistanceDetail), its box at the rows' left edge.
+      protected function placePerfReadout() : void
+      {
+         var last:DisplayObject = this.settings_content["_distance_detail"] as DisplayObject;
+         if(last == null || this.settings_content.currentFrame != SrpVideoTab.VIDEO_FRAME)
+         {
+            return;
+         }
+         this._perfReadout.box.x = last.x;
+         this._perfReadout.box.y = last.y + SrpDistanceDetail.ROW_STEP;
       }
 
       // The option of the gameplay tab whose checkbox `control` is, or null.

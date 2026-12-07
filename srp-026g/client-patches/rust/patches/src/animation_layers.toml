@@ -1,0 +1,12 @@
+# Patch 296: a bone's layers mixed from the animations that reach it, found
+# once a bone, the same floats (animation_layers_026g.asm). Only the
+# decisions: the site and the code.
+name = "animation_layers"
+patch = 296
+
+# computed_local_bone_matrix 0x3B23A0, up to its join of the layers: every bone of every pose
+[[hook]]
+site = "bone.local_matrix"
+source = "animation_layers_026g.asm"
+symbol = "animation_layers_local_bone_matrix"
+limit = 1024

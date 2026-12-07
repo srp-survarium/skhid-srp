@@ -20,7 +20,7 @@
 #   and the grip's slots one under the other, the kit's device and grip in them, a double click on
 #   each into its own slot, a grip lit up only on the grip's slot, a refused pair's slot emptied at
 #   the account's update; a weapon that takes grips alone: its grip slot at the top;
-# - the second sight (SecondSights; the HK416's rows): a wide kit's optic in its slot under the
+# - the second sight (SecondSights, of derived/: the HK416's rows): a wide kit's optic in its slot under the
 #   scope's (the scope's own optic's dict id: the other item of it), its side's Left/Right toggle
 #   under its square, the four slots and the toggle inside the window; a press of a side sends
 #   srp_set_upgrade_value(host, optic, side) and shows it at once, the account's update the side the
@@ -54,7 +54,7 @@ ln -s "$(readlink -f "$tree/../../scripts")" "$work/repo/srp-026g/scripts"
 cp "$here/HarnessExternal.as" "$copy/src/HarnessExternal.as"
 grep -rlZ "ExternalInterface" "$copy/src" | xargs -0 perl -pi -e 's/^\s*import flash\.external\.ExternalInterface;\n//; s/\bExternalInterface\./HarnessExternal./g'
 "${PYTHON:-python3}" "$here/../../../tools/actionscript/flash_tree.py" --tools "$tools" build "$copy" "$original" \
-    "$work/lobby_menu.built.swf" >"$work/lobby_menu.build.log" 2>&1 || { cat "$work/lobby_menu.build.log"; exit 1; }
+    "$work/lobby_menu.built.swf" --derived "$here/derived" >"$work/lobby_menu.build.log" 2>&1 || { cat "$work/lobby_menu.build.log"; exit 1; }
 lobby=$work/lobby_menu.built.swf
 
 # The window's texts in each language as the exe gives them (set_localization_data): the movie's

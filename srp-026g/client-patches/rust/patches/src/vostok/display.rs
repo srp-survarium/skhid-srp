@@ -306,11 +306,11 @@ fn primary() -> Option<Rect> {
 
 /// IID_IDXGIVkMonitorInfo, c06a236f-5be3-448a-8943-89c611c0c2c1: an
 /// interface DXVK's DXGI factory answers and Windows' does not.
-const DXVK_MONITOR_INFO: [u8; 16] = [0x6F, 0x23, 0x6A, 0xC0, 0xE3, 0x5B, 0x8A, 0x44, 0x89, 0x43, 0x89, 0xC6, 0x11, 0xC0, 0xC2, 0xC1];
+pub(super) const DXVK_MONITOR_INFO: [u8; 16] = [0x6F, 0x23, 0x6A, 0xC0, 0xE3, 0x5B, 0x8A, 0x44, 0x89, 0x43, 0x89, 0xC6, 0x11, 0xC0, 0xC2, 0xC1];
 
 /// Whether a COM object answers QueryInterface for `iid` (the interface let
 /// go of again).
-fn answers(object: NonNull<c_void>, iid: &[u8; 16]) -> bool {
+pub(super) fn answers(object: NonNull<c_void>, iid: &[u8; 16]) -> bool {
     // SAFETY: IUnknown::QueryInterface (the vtable's first entry, stdcall) of
     // a live COM object; an interface it answers is ours to release (the
     // third entry of that interface's vtable).

@@ -11,6 +11,7 @@ package survarium.messages
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.IndexEvent;
    import survarium.constants.Colors;
+   import survarium.player.LocalPlayerProfile;
    import survarium.controls.InventoryList;
    import survarium.controls.Message;
    import survarium.controls.PlayerInfo;
@@ -401,9 +402,16 @@ package survarium.messages
          if(_data.onYes)
          {
             _data.onYes(_data);
-            _data.onYes = null;
-            _data.icon = null;
          }
+         // the buy is sent: shown at once (lobby-prediction.md), then told to its caller
+         var ids:Array = LocalPlayerProfile.bought(_data);
+         if(_data.onBought is Function)
+         {
+            _data.onBought(ids);
+         }
+         _data.onBought = null;
+         _data.onYes = null;
+         _data.icon = null;
       }
    }
 }

@@ -28,7 +28,7 @@ pub const SAVE_MAGIC: [u8; 8] = [255, 255, 255, 255, 255, 255, 5, 0];
 pub const MAGIC: [u8; 4] = [255, b'W', b'L', 1];
 /// srp's options entry of a lab match (the block after the options,
 /// `static_info::SRPX_MAGIC`): this tag, one byte, 1.
-pub const OPTIONS_TAG: u8 = 10;
+pub const OPTIONS_TAG: u8 = 13;
 pub const OPTIONS_ENTRY: [u8; 3] = [OPTIONS_TAG, 1, 1];
 /// The profile input of the saver's place that switches every game to the
 /// next version at its tick (`technical_skills::dead_mans_switch::ProfileInput`).

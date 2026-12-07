@@ -182,10 +182,10 @@ impl Game {
         }
         let minimum = usize::from(minimum);
         // A player a side, except in a match of one's minimum (a private
-        // room's 1 v 0): one side may be empty there. A free-for-all has no
+        // room's 1 v 0): one side may be empty there. A mode of each for himself has no
         // two sides to fill: each place is a side of its own
         // (`maps::free_for_all_team`), all counted as one here.
-        let both_sides = minimum > 1 && self.game_mode() != RuleMode::FreeForAll;
+        let both_sides = minimum > 1 && self.game_mode().sides() == Sides::Teams;
         let (now_in, could) = (humans_in[0] + humans_in[1], humans_able[0] + humans_able[1]);
         if could < minimum || (both_sides && humans_able.contains(&0)) {
             log::warn!(

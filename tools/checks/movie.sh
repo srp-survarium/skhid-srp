@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # movie.sh <movie> <out.swf>: this checkout's movie (srp-026g/flash/<movie>, flash_tree.py build)
-# over the original its movie.json names. The original is kept by its sha256 in
+# over the original its movie.json names. An optional third argument builds a harness copy of the tree.
+# The original is kept by its sha256 in
 # ~/.cache/skhid-checks/originals; the first time it is taken out of its patch in the release cache
 # ($SKHID_PATCHES, default ~/.cache/skhid-release/patches; release/build-content fills it), or of
 # the stock resources.db ($SKHID_STOCK_DB, else the main checkout's private/release/release.env
@@ -45,4 +46,4 @@ for donor in $("${PYTHON:-python3}" "$root/tools/actionscript/flash_tree.py" don
     kept "$donor"
 done
 "${PYTHON:-python3}" "$root/tools/actionscript/flash_tree.py" --tools "$tools" --originals "$cache" \
-    build "$root/srp-026g/flash/$1" "$cache/$(field "$1" movie_sha256).swf" "$2"
+    build "${3:-$root/srp-026g/flash/$1}" "$cache/$(field "$1" movie_sha256).swf" "$2"

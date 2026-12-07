@@ -9,6 +9,7 @@ package survarium.ammo
    import scaleform.clik.core.UIComponent;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.SliderEvent;
+   import survarium.data.Guesses;
    import survarium.data.Relocation;
    import survarium.controls.PlayerInfo;
    import survarium.controls.ScrollContent;
@@ -807,7 +808,8 @@ package survarium.ammo
          var move:Object;
          if(slotItem)
          {
-            itemId = slotItem.itemId == -1 ? 0 : slotItem.itemId;
+            // a stack bought by guess has no id of the server's yet: 0, the stack of its dict id
+            itemId = slotItem.itemId == -1 || Guesses.guessedId(slotItem.itemId) ? 0 : slotItem.itemId;
             profileId = this._profileID;
             dictId = slotItem.dictId;
             targetSlotId = slotItem.slotId;
@@ -837,7 +839,7 @@ package survarium.ammo
          var inventoryCount:uint;
          if(ammo)
          {
-            itemId = ammo.itemId == -1 ? 0 : (ammo.itemId);
+            itemId = ammo.itemId == -1 || Guesses.guessedId(uint(ammo.itemId)) ? 0 : (ammo.itemId);
             profileId = this._profileID;
             dictId = (ammo.dictId);
             targetSlotId = element.index;

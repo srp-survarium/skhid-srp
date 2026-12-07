@@ -85,17 +85,20 @@ Edits (edits.json):
                     a new key of the named table in each file, in its place by name CRC: a bool,
                     an int, a float (a number with a point), a text, a vector (a list of 2-4
                     numbers: a float2..float4, as a position), or an object (a named table of
-                    those); a file that has the key already is refused
-  "remove_item":    [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
+                    those); a file that has the key already is refused. With "vectors": true, a
+                    list of any other kind is an indexed table (of tables, say), as append_entry's.
+                    "copy_of": {"file", "path"} in place of "value": that config's value, as the
+                    rows above leave it, whole (its tables and types); declare the file in _inputs
+  "remove_item":   [{"file", "path", "value"}]        the one item equal to `value` of an indexed table of
                                                        numbers (an item's `default_modifications`) or of
                                                        strings (a weapon's `death` animations); the
                                                        later items move down in place, the count drops by 1
   "promote_rolled_defaults": [{"categories", "from_top"}]
                     every item of those `items_dict` categories: each of its `default_modifications`
-                    of a kind that rolls (a row of the kind with a drop weight that changes more than
-                    wear, as the server's Modification::rolls) weaker than that kind's `from_top`-th
-                    strongest row (1 the rarest: the rows by drop weight, commonest first, as the
-                    server and the wiki order them) becomes it; a stronger one stays (it only raises);
+                    of a kind that rolls (a row of the kind with a drop weight, as the server's
+                    Modification::rolls) weaker than that kind's `from_top`-th strongest row (1
+                    the rarest: the rows by drop weight, commonest first, as the server and the
+                    wiki order them) becomes it; a stronger one stays (it only raises);
                     kinds that never roll stay; applied as `set` edits, before them
   "append_item":    [{"file", "path", "value"}]        `value` after the items of the indexed table of
                                                        numbers or strings `path` (an item's
@@ -109,6 +112,8 @@ Edits (edits.json):
   "localization":   "relative/path/to/tsv/folder"
                     compile every registered language from its complete TSV dictionary;
                     preserve all source keys, check formats and the native text buffer limit;
+                    fill in the texts' numbers of the game data from the gameplay configs
+                    (localization_026g.VALUE);
                     map each of srp's own texts (st_srp_*) to itself in the UI mapping of the
                     movies that read them (localization_026g.FLASH_MOVIES: each movie its
                     prefix's), after their rows.
@@ -158,6 +163,15 @@ Edits (edits.json):
                                                        and the frame of the clip's own it is kept at,
                                                        [file, channel, carried to, kept at], exactly as the
                                                        tool gives them (a changed base fails)
+  "scale_bone_motion": [{"files", "clips", "bone", "by"}]
+                                                       every clip that a config of the glob `files` lists
+                                                       at `clips` (`states/fire/animations`; a config
+                                                       without it is not read): `bone`'s translation and
+                                                       rotation `by` times as far from the clip's first
+                                                       frame (scale_bone_motion), that frame and all else
+                                                       byte for byte; a clip that is not in the live
+                                                       folder or has no such bone stops it with its
+                                                       name. Declare the clips in _inputs
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -615,6 +629,19 @@ def value_record(buf, name_off, key, value):
     return REC.pack(append(buf, text + b'\0'), name_off, crc, T_STR, len(text) + 1)
 
 
+def subtree(buf, off):
+    """The value at `off` as value_record takes it: an indexed table a dict of its items by index, a
+    named one by name, a native vector a list, every number and text its type kept."""
+    d, _, _, t, cnt = rec(buf, off)
+    if t == T_INDEXED:
+        return {i: subtree(buf, c) for i, c in enumerate(children(buf, off))} if cnt else EmptyList()
+    if t == T_NAMED:
+        return {name_at(buf, rec(buf, c)[1]).decode(): subtree(buf, c) for c in children(buf, off)}
+    if t == T_BOOL:
+        return bool(d & 1)
+    return value_of(buf, off)
+
+
 def add_value(buf, table, key, value):
     """A new key of the named table `table` ('' the root), in its place by name CRC."""
     insert_value(buf, find(buf, table) if table else 0, key, value)
@@ -734,8 +761,6 @@ def append_item(buf, path, value):
 
 DICTIONARY = 'gameplay/db_static_dictionaries'
 MODIFICATIONS = 'gameplay/items/modifications/modifications.options'
-# What a "reliability" modification changes, and nothing else (the server's WEAR_PARAMETERS).
-WEAR = {'parameters/degrade_per_match', 'parameters/degrade_per_use', 'parameters/degrade_per_death'}
 
 
 def rolled_strengths(mods):
@@ -744,10 +769,8 @@ def rolled_strengths(mods):
     rows = {}
     for i, _ in enumerate(children(mods, find(mods, 'modifications'))):
         at = 'modifications[%d]' % i
-        paths = ['/'.join(items_of(mods, '%s/modifiers[%d]/path' % (at, j)))
-                 for j in range(len(children(mods, find(mods, at + '/modifiers'))))]
         weight = value_of(mods, find(mods, at + '/drop_weight'))
-        if weight > 0 and not (paths and all(p in WEAR for p in paths)):
+        if weight > 0:
             kind = value_of(mods, find(mods, at + '/type_mask')).index('1')
             rows.setdefault(kind, []).append((-weight, value_of(mods, find(mods, at + '/id'))))
     return {kind: [i for _, i in sorted(r)] for kind, r in rows.items()}
@@ -798,12 +821,15 @@ def single(v):
 def pierce_kept(pierce, armor):
     """What a wall of material `armor` leaves of a bullet of piercing `pierce` (its damage, speed and
     piercing are all multiplied by it; 0 or less stops it), as survarium::bullet::try_pierce 0x32D960
-    computes it with exe patch 175, in single precision: 1 - (A / P)^2, 1 when A is 0. No thickness
+    computes it with exe patch 175, in single precision: 1 - q^3 (2 - q), q = A / P, 1 when A is 0. No thickness
     and no angle: every wall of the material alike. Asked only of a bullet the wall lets through."""
     if armor == 0:
         return 1.0
     q = single(armor / pierce)
-    return single(1 - single(q * q))
+    if q >= 1:
+        return single(1 - q)
+    t = single(single(1 - q) + 1)
+    return single(1 - single(single(single(t * q) * q) * q))
 
 
 def pierce_lines(read, paths, spec):
@@ -995,7 +1021,6 @@ BODY = ('body', 'back', 'front', 'head', 'brain', 'face', 'right_leg', 'left_leg
 MODIFIER_KINDS = {
     'damage_distance': ['parameters/min_damage_distance', 'parameters/max_damage_distance'],
     'recoil': ['recoil/%s_%s_recoil' % (m, side) for side in ('left', 'right', 'top') for m in ('max', 'min')],
-    'reliability': ['parameters/degrade_per_use', 'parameters/degrade_per_death', 'parameters/degrade_per_match'],
     'armor': ['hit_params/%s/hit_types/%s/armor' % (p, t) for p in BODY + ('pain',)
               for t in ('ranged', 'explosive', 'slash', 'blunt')],
     'ano_armor': ['hit_params/%s/hit_types/%s/armor' % (p, t) for p, types in
@@ -1205,7 +1230,7 @@ def medicine_card(buf):
         return value_of(buf, found[0][1]) if found else None
     active = number('data/activity_time_sec')
     out = {18: '%.1f' % active, 19: '%.1f' % number('data/activation_delay_sec'),
-           15: weight_text(number('parameters/weight'))}
+           15: number_text(number('parameters/weight'))}
     for prop, column in ((135, 'limbs'), (136, 'body'), (137, 'pain')):
         amount = number(STATS['medicines']['columns'][column])
         if amount is not None:
@@ -1272,11 +1297,11 @@ STATS = {
             'reload_bonus': default_modification(204), 'chamber_bonus': default_modification(205),
             'weight_bonus': default_modification(206), 'aim_bonus': default_modification(207),
             'recoil_bonus': default_modification(208),
-            'reliability_bonus': default_modification(209),
+            'mods': 'parameters/available_modifications_mask',
         },
         # a bonus cell of a gun with no built-in list makes its default_modifications
         'add': {'reload_empty', 'silver_bonus', 'damage_bonus', 'spread_bonus', 'rpm_bonus', 'reload_bonus',
-                'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus', 'reliability_bonus',
+                'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus',
                 'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot', 'first_shot_after', 'aimed_recoil',
                 'crouch_recoil'},
         'match': {'damage', 'pierce', 'rpm', 'magazine', 'reload', 'reload_empty', 'reload_start', 'reload_end', 'chamber',
@@ -1287,7 +1312,7 @@ STATS = {
                   'shake_max', 'shake_time', 'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot',
                   'first_shot_after', 'aimed_recoil', 'crouch_recoil', 'sway_h', 'sway_v', 'sway_period', 'melee', 'damage_bonus',
                   'spread_bonus', 'rpm_bonus', 'reload_bonus', 'chamber_bonus', 'weight_bonus', 'aim_bonus',
-                  'recoil_bonus', 'reliability_bonus'},
+                  'recoil_bonus'},
         'cards': weapon_card,
     },
     'ammo': {
@@ -1381,8 +1406,11 @@ STATS = {
     },
     'modifications': {
         'configs': 'gameplay/items/modifications/modifications.options#modifications[id]',
+        # stacks: `true` for a modification a roll gives beside a built-in one of its type (srp's
+        # Modification::stacks_with_built_in; srp's own key, written into a row without it)
         'columns': {'kind': Derived('modifiers', modifier_kind, set_modifier_kind), 'value': shown_value(),
-                    'op': 'modifiers[*]/type', 'drop_weight': 'drop_weight'},
+                    'op': 'modifiers[*]/type', 'drop_weight': 'drop_weight', 'stacks': 'srp_stacks_with_built_in'},
+        'add': {'stacks'},
         'match': {'kind', 'value', 'op'},
     },
     'defects': {
@@ -1442,17 +1470,18 @@ STATS = {
             'rep_bm': default_modification(126),
             # scope sway (breath vibration), the NVD's alone among the gear (the aiming booster has 1210)
             'sway': default_modification(121),
+            'regen_delay': default_modification(129),
         },
         # a bonus cell of a piece with no built-in list makes its default_modifications (Renaissance
         # 12 boots, stock without one, move while aiming), as a gun's does
         'add': {'ammo_bags', 'pockets', 'slot_size', 'artefact_slots', 'max_weight', 'movement', 'aim_move',
                 'crouch', 'backpedal', 'quiet_steps', 'stamina_spend', 'stamina_regen', 'health_regen', 'hit_slow',
                 'blast', 'accuracy', 'aim', 'reload_speed', 'recoil', 'artefact_search', 'experience', 'rep_scav',
-                'rep_bm', 'sway'},
+                'rep_bm', 'sway', 'regen_delay'},
         'match': {'armor', 'ano', 'arms', 'back', 'weight', 'oxygen_s', 'pockets', 'artefact_slots', 'ammo_bags',
                   'accuracy', 'aim', 'max_weight', 'health_regen', 'stamina_regen', 'movement', 'artefact_search',
                   'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway', 'aim_move', 'crouch',
-                  'backpedal', 'quiet_steps', 'hit_slow', 'blast'},
+                  'backpedal', 'quiet_steps', 'hit_slow', 'blast', 'regen_delay'},
         'cards': armour_card,
     },
     'medicines': {
@@ -1507,12 +1536,14 @@ STATS = {
     # srp reads it from its game data (survarium v026g::new_account): a new account's grant.
     'new-account': {'configs': 'gameplay/srp/new_account.options', 'match': set()},
     # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
-    # of its own a new item comes with. srp reads both from the dictionary.
+    # of its own a new item comes with; `form`: the item this one is another form of (its name, the
+    # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item.
+    # srp reads them from the dictionary.
     'items': {
         'configs': DICTIONARY + '#items_dict[dict_id]',
         'columns': {'name': 'name', 'base_cost': 'base_cost', 'premium': 'is_premium', 'like': 'srp_like',
-                    'start': id_list('srp_start')},
-        'add': {'like'},
+                    'start': id_list('srp_start'), 'form': 'srp_form', 'retired': 'srp_retired'},
+        'add': {'like', 'form', 'retired'},
         'match': set(),
     },
 }
@@ -1651,12 +1682,20 @@ def cell_text(buf, off):
 
 
 NUMBER = re.compile(r'-?\d+(\.\d+)?(e-?\d+)?')
+# A 0/1 mask (`available_modifications_mask`, 40 to 54 characters) is text: as a float its low
+# characters are lost, and two masks one character apart would read the same.
+MASK = re.compile(r'[01]{20,}')
 
 
 def same_cell(cell, have):
     if cell == have or not (NUMBER.fullmatch(cell) and NUMBER.fullmatch(have)):
         return cell == have
-    return struct.pack('<f', float(cell)) == struct.pack('<f', float(have))
+    if MASK.fullmatch(cell) or MASK.fullmatch(have):
+        return False
+    try:
+        return struct.pack('<f', float(cell)) == struct.pack('<f', float(have))
+    except OverflowError:  # digits past a float's range: a 0/1 mask (54 characters), text
+        return False
 
 
 def write_cell(buf, off, cell):
@@ -2519,6 +2558,39 @@ def rotate_clip(source, names, frames):
     return bytes(out), moved, worst
 
 
+def scale_bone_motion(source, names, bone, by):
+    """A clip whose `bone` moves `by` times as far from where the clip starts it: the six control point
+    lists of its translation and rotation each scaled about their first point (a B-spline is a weighted
+    sum of its points, the weights adding to one, so the whole curve's departure from its start is
+    scaled). Each must start clamped (its first four knots one frame), so that the start's pose is the
+    first point alone, kept bit for bit; the knots, the unused last point, the scale channels, every
+    other bone, the header and the event channels stay byte for byte."""
+    start, heads, tracks, channels, pads = clip_parse(source)
+    if clip_bytes(start, heads, tracks, channels, pads) != source:
+        raise ValueError('the clip does not read back byte for byte')
+    if len(names) != CLIP_HEAD.unpack_from(source, 0)[0] or names.count(bone) != 1:
+        raise ValueError('%d bone names for %d bones, %d named %s'
+                         % (len(names), CLIP_HEAD.unpack_from(source, 0)[0], names.count(bone), bone))
+    if not math.isfinite(by) or by < 0:
+        raise ValueError('invalid motion scale %r' % by)
+    track_list = _spline_tracks(tracks)
+    first = 9 * names.index(bone)
+    for i in range(first, first + 6):
+        knots, points = track_list[i]
+        if len(knots) < 5 or knots[:4] != [knots[0]] * 4:
+            raise ValueError('%s channel %d does not start clamped: %s' % (bone, i - first, knots[:5]))
+        p0 = points[0]
+        track_list[i] = (knots, [p0] + f32([p0 + by * (p - p0) for p in points[1:-1]]) + points[-1:])
+    out = bytes(clip_bytes(start, heads, _spline_bytes(track_list), channels, pads))
+    s2, h2, t2, c2, pads2 = clip_parse(out)  # read back: only those points differ
+    old, new = _spline_tracks(tracks), _spline_tracks(t2)
+    if (s2, h2, c2, pads2) != (start, heads, channels, pads) or len(t2) != len(tracks) or any(
+            k != k2 or (p != p2 and not (first <= i < first + 6 and p[0] == p2[0] and p[-1] == p2[-1]))
+            for i, ((k, p), (k2, p2)) in enumerate(zip(old, new))):
+        raise ValueError('the scaled clip reads back otherwise')
+    return out
+
+
 def game_path(name):
     return name.replace('__', '/')
 
@@ -2728,6 +2800,39 @@ def require_headwear_bind(config, paths):
         raise ValueError('character bind is not extended by append_headwear_bind: ' + reference)
 
 
+def config_numbers(files):
+    """numbers(key, path) for the texts' numbers of the game data (localization_026g.VALUE): {config:
+    its number at `path`} of each gameplay config of `files` holding the text `key` (the live folder
+    of a localization list has every one: build_content.py edit_paths)."""
+    configs = sorted((p, f) for p, f in files.items() if p.startswith('gameplay/') and p.endswith('.options'))
+    naming = {}
+
+    def named(key):
+        if key not in naming:
+            raw = key.encode()
+            naming[key] = {}
+            for p, f in configs:
+                data = open(f, 'rb').read()
+                if raw + b'\0' in data:
+                    b = bytearray(data)
+                    if any(t == T_STR and v == raw for _, t, v in walk(b)):
+                        naming[key][p] = b
+        return naming[key]
+
+    def numbers(key, path):
+        out = {}
+        for p, b in named(key).items():
+            try:
+                off = find(b, path)
+            except (KeyError, AssertionError):
+                raise ValueError('%s names %s and has no %s' % (p, key, path))
+            if rec(b, off)[3] not in (T_INT, T_FLOAT):
+                raise ValueError('%s %s: not a number' % (p, path))
+            out[p] = value_of(b, off)
+        return out
+    return numbers
+
+
 def main():
     if sys.argv[1:2] == ['--dump-stats']:
         return dump_stats(*sys.argv[2:4])
@@ -2886,7 +2991,7 @@ def main():
                         bufs[target] = bytearray(open(files[source], 'rb').read())
         sources = {language: bytes(buf(f'localization/{language}/localization'))
                    for language in languages}
-        compiled = compile_catalog(directory, sources)
+        compiled = compile_catalog(directory, sources, config_numbers(files))
         mapping = 'localization/flash_movies_localizations.options'
         if mapping in files:
             config, errors = read_config(bytes(buf(mapping)))
@@ -2986,8 +3091,20 @@ def main():
         grown.setdefault(e['file'], {}).setdefault('/' + e['table'], 0)
         grown[e['file']]['/' + e['table']] += 1
     for e in edits.get('add_value', []):
+        # "vectors": the value as append_entry's (a list an indexed table, a list of 2 to 4
+        # numbers a native vector): a table holding a list of tables. "copy_of": another
+        # config's value, as the rows above leave it.
+        if 'copy_of' in e:
+            # read, not edited: the source is no file of this list's output unless an edit changes it
+            q = e['copy_of']['file']
+            if q not in bufs and q not in files:
+                sys.exit('%s: not in the live folder' % q)
+            source = bufs[q] if q in bufs else bytearray(open(files[q], 'rb').read())
+            value = subtree(source, find(source, e['copy_of']['path']))
+        else:
+            value = as_table(e['value'], vectors=True) if e.get('vectors') else e['value']
         for p in e['files']:
-            add_value(buf(p), e['table'], e['key'], e['value'])
+            add_value(buf(p), e['table'], e['key'], value)
             table = '/' + e['table'] if e['table'] else ''
             added.setdefault(p, []).append('%s/%s' % (table, e['key']))
             grown.setdefault(p, {}).setdefault(table, 0)
@@ -3157,6 +3274,37 @@ def main():
             print(f'rotate {path} by {entry["frames"]} frames: knots moved {knots}, loop seam {seam:.2g}')
         if moved != entry.get('moved', []):
             sys.exit('rotate_clip: %s moved %s, the list says %s' % (entry['files'], moved, entry.get('moved', [])))
+
+    for entry in edits.get('scale_bone_motion', []):
+        users = {}  # clip: the configs that list it
+        for p in sorted(fnmatch.filter(files, entry['files'])):
+            config = bufs[p] if p in bufs else open(files[p], 'rb').read()
+            try:
+                listed = children(config, find(config, entry['clips']))
+            except KeyError:
+                continue
+            if not listed:
+                sys.exit('scale_bone_motion: %s has no clip at %s' % (p, entry['clips']))
+            for off in listed:
+                users.setdefault(value_of(config, off).removeprefix('resources/'), []).append(p)
+        if not users:
+            sys.exit('scale_bone_motion: no config of %s lists clips at %s' % (entry['files'], entry['clips']))
+        for stem, configs in sorted(users.items()):
+            path, names_path = stem + '.b-spline', stem + '.bones_names'
+            if path not in files or names_path not in files:
+                sys.exit('scale_bone_motion: %s (of %s) is not in the live folder: declare it in _inputs'
+                         % (path, configs[0]))
+            if path in clips or path in bufs:
+                sys.exit('scale_bone_motion: %s is edited otherwise in this list' % path)
+            names = Path(files[names_path]).read_bytes()
+            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
+            try:
+                clips[path] = scale_bone_motion(Path(files[path]).read_bytes(), names, entry['bone'], entry['by'])
+            except ValueError as why:
+                sys.exit('scale_bone_motion: %s (of %s): %s' % (path, configs[0], why))
+            print('scale %s of %s by %g (%s)' % (entry['bone'], path, entry['by'],
+                                                 ', '.join(os.path.basename(c) for c in configs)))
+        print('scale_bone_motion: %d clips of %d configs' % (len(users), len({c for v in users.values() for c in v})))
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

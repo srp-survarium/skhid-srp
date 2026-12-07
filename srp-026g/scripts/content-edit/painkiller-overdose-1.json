@@ -1,0 +1,15 @@
+{
+ "_about": "The overdose (the owner, 2026-12-03: the painkiller and the Black Market Medkit's painkiller effect at once, \"just every single second both are active +20 intoxication damage\", \"in the same way anomalies make damage (though it cannot be reduced)\"; docs/notes/medicines.md): the painkiller's data/srp_overdose, the infection pool's loss a second of the overlap (0.2: 20 of its 100), read by exe patch 94.",
+ "add_value": [
+  {
+   "files": [
+    "gameplay/items/drugs/painkiller.options"
+   ],
+   "table": "data",
+   "key": "srp_overdose",
+   "value": {
+    "toxic_per_sec": 0.2
+   }
+  }
+ ]
+}

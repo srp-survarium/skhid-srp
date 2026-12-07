@@ -43,6 +43,8 @@ pub mod vostok;
 pub mod ragdoll;
 pub mod blackout;
 pub mod artefact_hunt;
+pub mod arms_race;
+pub mod catch_battery;
 pub mod round_countdown;
 mod artefact_carry;
 pub mod suicide_key;
@@ -74,6 +76,8 @@ pub mod hold_keys;
 pub mod hit_marker_walls;
 // patch 191: a kill made in a re-simulation keeps its kill marker
 pub mod kill_cross;
+// patch 281: one kill feed line a death
+pub mod kill_feed_once;
 // patch 169: the forward effects draw as 0.44a5's
 pub mod forward_effects;
 // patch 183: the g-buffer's parallax constants as 0.44a5 sets them
@@ -88,6 +92,8 @@ pub mod scaleform_temp_target;
 pub mod capture;
 pub mod map_names;
 pub mod world_check;
+// patch 278: a resync's world carries its replay
+pub mod world_replay;
 pub mod weapon_kit;
 pub mod music;
 pub mod room_acoustics;
@@ -113,6 +119,10 @@ pub mod step_ground;
 // patch 210: the sync log (SKHID_SYNC_LOG)
 pub mod sync_log;
 pub mod exact_world;
+// patch 292: forced rollbacks in a replay (SKHID_FORCED_ROLLBACK)
+pub mod forced_rollback;
+// patch 295: the count of world loads the homes of side state read (vostok::side)
+pub mod side_state;
 
 pub mod weapon_pickup;
 
@@ -148,6 +158,7 @@ pub mod deserialize_guards;
 pub mod effect_presenters;
 pub mod scaleform_staging;
 pub mod effect_ready;
+pub mod pool_upload;
 pub mod particle_room;
 
 pub mod message_check;
@@ -165,6 +176,8 @@ pub mod ban_time;
 pub mod sign_in_cipher;
 pub mod controller_position;
 pub mod tick_parts;
+pub mod player_kit;
+pub mod start_at_once;
 pub mod profile_kit;
 pub mod use_prompt;
 pub mod use_scan;
@@ -186,6 +199,12 @@ pub mod shadow_cache_kept;
 pub mod god_rays_once;
 // patch 224: the sky's forward stage copies the scene only when it draws something
 pub mod forward_sky_copy;
+// patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
+pub mod taa_input_direct;
+// patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
+pub mod simd_dispatch;
+// patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)
+pub mod particle_turbulence;
 // patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
 pub mod movement_bonuses;
 // patch 229: srp's own player modifiers beside the game's 68, counted for a kit as its items' are
@@ -213,6 +232,8 @@ pub mod quiet_log;
 
 pub mod replay_file;
 pub mod free_for_all;
+// patches 142, 171 and 270: the start line of srp's modes
+pub mod mode_welcome;
 pub mod freeze_tag;
 // patch 214: a mode's notice only in each account's first three matches of it
 pub mod mode_notice;
@@ -238,6 +259,7 @@ pub mod geometry_share;
 // patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
 pub mod attachments;
 pub mod model_culling;
+pub mod grass_culling;
 // patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
 pub mod tank_autostart;
 // patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
@@ -255,5 +277,17 @@ pub mod shell_reload_aim;
 pub mod sprint_recoil;
 // patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
 pub mod recoil;
+// patch 309: a weapon hidden while aimed leaves nothing in the scene
+pub mod weapon_hide;
 // patch 275: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
 pub mod borderless;
+// patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched
+pub mod switch_form;
+pub mod item_roll;
+pub mod lobby_inventory;
+// patch 300: an armour piece put on in the lobby shows at once on the character already there
+pub mod lobby_dress;
+// patch 285: the performance readout: what limits the frame rate, on the match hud (Settings, "Performance readout")
+pub mod perf_readout;
+// patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server
+pub mod perf_collect;

@@ -15,3 +15,7 @@ chose the names and palettes. No catalog row has a source_url: nothing was trace
 and none recreates an issued pattern, another game's camouflage or a brand.
 
 No licence has been stated for these tiles. The project owner has to set one.
+
+Items 3195-3202 were eight more tiles drawn by this script (Abyssal, Girih Star, Koi Pond, Lava
+Crust, Marbled, Oil Slick, Peacock, Python) in camo-atlas@9, which was never released; the owner
+dropped them on 2026-12-03 and their ids stay unused.

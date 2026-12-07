@@ -7,14 +7,14 @@ package survarium.player
    // drain is player_stamina::sprint 0x329A70: the base drain through
    // apply_modifier 0x2D5AE0 index 19 (stamina_spending_speed: the weight's node,
    // +1.5 x q, the items' energy-cost modifications, the kit's float) then index 67
-   // (stamina_spending_speed_skill: the skill tree's, -2 % a rank), both
+   // (stamina_spending_speed_skill: Endurance and the Freedom suit), both
    // multiplicative: (1 + S19) x (1 + S67), each at least 0.
    public final class StaminaParts
    {
       private var _weight:Number;
       private var _kit19:Number;
       private var _skill67:Number;
-      // {name, value, category}: each item's energy-cost modifications (prop 116).
+      // {name, value, category}: energy-cost contributions (prop 116 on index 19, prop 189 on index 67).
       private var _items:Array;
       public function StaminaParts(weight:Number, kit19:Number, skill67:Number, items:Array)
       {
@@ -32,14 +32,6 @@ package survarium.player
       {
          return new StaminaParts(_weight,_kit19,_skill67,items.stamina.concat());
       }
-      // Each source of index 19 and of index 67, named: the weight, each item, the skills.
-      private function sources19() : Array
-      {
-         var result:Array = _items.concat();
-         if(_weight != 0) result.push({name:LocalizationData.getName("equipment_weight"),value:_weight});
-         if(_kit19 != 0) result.push({name:LocalizationData.getName("st_srp_skills"),value:_kit19});
-         return result;
-      }
       // As the speed's rows: the items (armour head to boots, the pockets), the skills, the weight.
       public function sources() : Array
       {
@@ -52,9 +44,14 @@ package survarium.player
       // The use as a fraction of the base drain.
       public function get total() : Number
       {
-         var s19:Number = 0;
-         for each(var source:Object in sources19()) s19 += source.value;
-         return Math.max(0,1 + s19) * Math.max(0,1 + _skill67);
+         var s19:Number = _kit19 + _weight;
+         var s67:Number = _skill67;
+         for each(var source:Object in _items)
+         {
+            if(source.index == 67) s67 += source.value;
+            else s19 += source.value;
+         }
+         return Math.max(0,1 + s19) * Math.max(0,1 + s67);
       }
       private function get percent() : Number { return Math.round(total * 100); }
       // Its section's heading: "Sprint stamina use: 125%", the total red above the base

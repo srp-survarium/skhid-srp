@@ -434,10 +434,11 @@ package survarium.controls
          {
             nameColor = Colors.LIGHT_GRAY;
          }
-         // Skhid: a golden item's name is gold, whatever its rank (golden_weapons.md, premium_armour.md)
+         // Skhid: a premium copy's name is its own colour, whatever its rank; gold is three rolled
+         // bonuses (golden_weapons.md, premium_armour.md)
          if(ItemFactory.isGolden(item.dictId))
          {
-            nameColor = Colors.GOLD;
+            nameColor = Colors.PREMIUM;
          }
          this.itemName.textField.textColor = nameColor;
          this.itemName.fittedText = item.name;

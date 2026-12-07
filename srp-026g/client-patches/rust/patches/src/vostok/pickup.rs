@@ -274,6 +274,15 @@ pub enum Mode<'a> {
     /// weapon_core::deserialize reads the hands' block only for a gun with a
     /// user (0x2E35B1).
     Load,
+    /// Arms Race's spawn (`arms_race.spawn_gun`: base_player::initialize after
+    /// setup_from_profile, before it takes slot 7's gun in hand, 0x2DADC6): no
+    /// weapon call of ours, nothing in hands yet. The gun gets a spawned kit
+    /// gun's state (a fresh life's fields, unworn, its magazine loaded by its
+    /// own initialize from its stack, which holds the weapon slot's bags in
+    /// its rounds); the spawn then takes it in hand (inventory::action,
+    /// set_user, initialize, activate) and seeds it (weapon_random_hook) as
+    /// the kit's own gun.
+    Spawn,
 }
 
 /// A pickup site's player.
@@ -451,6 +460,26 @@ unsafe fn cooked_gun(inventory: raw::Inventory, slot: WeaponSlot) -> Option<(raw
     }
 }
 
+/// Publish a cooked ladder weapon's clip pairs in this match before an animation can use them.
+pub fn register_ladder_clips(player: &Player<'_>, cook: CookId) -> Result<u32, Refusal> {
+    let inventory = gun_cook::inventory(player.thread, cook).ok_or(Refusal::NoCookedGun)?;
+    // SAFETY: this live player's match owns the registry. The cook holds a reference to the
+    // inventory, and cooked_gun checks the slot's active interface is the native weapon.
+    let (registry, gun) = unsafe {
+        let registry = player.this.game_world().and_then(|w| w.pvp_match()).and_then(|p| p.animations())
+            .ok_or(Refusal::NoPlayerState)?;
+        let (_, gun) = cooked_gun(inventory, WeaponSlot::First).ok_or(Refusal::NoCookedGun)?;
+        (registry, gun)
+    };
+    // SAFETY: the same receiver and registry as the stock kit registration at 0x2D814D.
+    unsafe { raw::engine_weapon_register_animations(Some(gun), Some(registry)) };
+    // SAFETY: the game's thread, between uses of the registry. The late-join finalizer sorts
+    // only the new entries and retains every ID already referenced by a live or saved tree.
+    unsafe { raw::arms_race_append_animations(Some(registry)) };
+    // SAFETY: this registry's live contiguous vector of 32-bit entry pointers.
+    Ok(unsafe { (read(registry.ids_end()) - read(registry.ids_begin())) / 4 })
+}
+
 /// The client weapons in a just made cooked inventory's weapon slots 7 and
 /// 10: each the copy's own gun for as long as the copy lives (an install
 /// parks the picker's own gun in its place only until its restore).
@@ -588,6 +617,15 @@ pub fn install(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponS
     gun_cook::hide(player.thread, cook);
     let (registered, replacing) = match mode {
         Mode::Load => return place(player, own, cook, slot, id, mode).map_err(Failure::Refused),
+        Mode::Spawn => {
+            // SAFETY: the live player's held and pending objects, compared only.
+            if unsafe { player.this.held_item().is_some() || player.this.pending_item().is_some() } {
+                return Err(Failure::Refused(Refusal::NotInHands));
+            }
+            let installed = place(player, own, cook, slot, id, mode).map_err(Failure::Refused)?;
+            spawned(player, &installed);
+            return Ok(installed);
+        }
         Mode::Switch(_, r) => (r, None),
         Mode::Replace(_, old, r) => (r, Some(old)),
     };
@@ -677,7 +715,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
         let held = p.held_item();
         let registered = match mode {
             Mode::Switch(_, r) | Mode::Replace(_, _, r) => Some(r),
-            Mode::Load => None,
+            Mode::Load | Mode::Spawn => None,
         };
         if let Some(r) = registered {
             let (_, gun) = cooked_gun(cooked, slot).ok_or(Refusal::NoCookedGun)?;
@@ -822,7 +860,7 @@ fn place(player: &Player<'_>, own: WeaponSlot, cook: CookId, slot: WeaponSlot, i
                 grant(w, Ammo::grant(capacity, loaded, chamber));
                 raw::engine_weapon_activate(Some(gun), 1);
             }
-            Mode::Load => {}
+            Mode::Load | Mode::Spawn => {}
         }
         Ok(Installed { cook, own, slot, own_gun: ItemId::of(own_gun), own_wear: Wear::of(read(own_item.condition())),
                        gun: ItemId::of(gun), moved, saved, cooked: cooked_binding, id })
@@ -1374,23 +1412,7 @@ unsafe fn borrowed_stacks(player: &Player<'_>, installed: &Installed) -> Crate {
         if ItemId::of(gun) != installed.gun || own_gun.map(ItemId::of) != Some(installed.own_gun) {
             return out;
         }
-        // The weapon slot's bags: its own gun's ammunition in the kit (the
-        // own stack of each bound slot: parked where a borrowed one is).
-        let words = profile.kit_slots().at(usize::from(kit)).slots();
-        let own_binding = own_gun.and_then(|g| binding(g.weapon()));
-        for (room, &slot) in out.own.iter_mut().zip(own_binding.iter().flat_map(|b| &b.indices[..usize::from(b.count)])) {
-            let Some(slot) = AMMO.into_iter().find(|&a| u32::from(a) == slot) else { continue };
-            let word = words.at(usize::from(slot));
-            let rounds = read(word.allowance());
-            if read(word.item()) == NO_ITEM || rounds == 0 {
-                continue;
-            }
-            let stack = match installed.moved.iter().flatten().find(|m| m.to == slot) {
-                Some(m) => cooked.slots().at(usize::from(m.from)).item().filter(|&i| Some(ItemId::of(i)) == m.displaced),
-                None => inventory.slots().at(usize::from(slot)).item(),
-            };
-            *room = stack.and_then(|s| ammo_kind(s)).map(|ammo| OwnAmmo { slot, rounds, ammo });
-        }
+        out.own = own_ammo(profile, kit, inventory, cooked, own_gun, installed);
         let bags = out.own.iter().flatten().filter_map(|o| o.ammo.bags.map(|b| b.bags(o.rounds))).sum();
         let w = gun.weapon();
         let retained = w.retained_ammo();
@@ -1409,6 +1431,80 @@ unsafe fn borrowed_stacks(player: &Player<'_>, installed: &Installed) -> Crate {
         }
     }
     out
+}
+
+/// The weapon slot's own ammunition in the kit (`kit` of `profile`): for
+/// each slot the own gun binds, the kit's allowance there and its stack's
+/// kind (the own stack, parked in the cooked inventory where a borrowed one
+/// is). Its bags are the weapon slot's.
+///
+/// # Safety
+/// `inventory` and `cooked` are live, `own_gun` the parked own gun of `installed`.
+unsafe fn own_ammo(profile: raw::PlayerProfile, kit: u8, inventory: raw::Inventory, cooked: raw::Inventory,
+                   own_gun: Option<raw::Item>, installed: &Installed) -> [Option<OwnAmmo>; MOVES] {
+    let mut own = [None; MOVES];
+    unsafe {
+        let words = profile.kit_slots().at(usize::from(kit)).slots();
+        let own_binding = own_gun.and_then(|g| binding(g.weapon()));
+        for (room, &slot) in own.iter_mut().zip(own_binding.iter().flat_map(|b| &b.indices[..usize::from(b.count)])) {
+            let Some(slot) = AMMO.into_iter().find(|&a| u32::from(a) == slot) else { continue };
+            let word = words.at(usize::from(slot));
+            let rounds = read(word.allowance());
+            if read(word.item()) == NO_ITEM || rounds == 0 {
+                continue;
+            }
+            let stack = match installed.moved.iter().flatten().find(|m| m.to == slot) {
+                Some(m) => cooked.slots().at(usize::from(m.from)).item().filter(|&i| Some(ItemId::of(i)) == m.displaced),
+                None => inventory.slots().at(usize::from(slot)).item(),
+            };
+            *room = stack.and_then(|s| ammo_kind(s)).map(|ammo| OwnAmmo { slot, rounds, ammo });
+        }
+    }
+    own
+}
+
+/// [`Mode::Spawn`]'s state of the gun `installed` just placed, before the
+/// spawn takes it in hand: a fresh life's fields ([`new_life`]), unworn, its
+/// magazine loaded by its own initialize (+5F4h, as setup_from_profile marks
+/// a kit's guns, 0x2FCBEC) from its loaded stack, which holds the weapon
+/// slot's bags in its rounds ([`weapon_pickup::crate_refill`] of an empty
+/// stack: what the crate fills it to, the magazine inside). The rest of its
+/// stacks hold none. Every count is synced (the kit, the configs): the same
+/// in every game.
+fn spawned(player: &Player<'_>, installed: &Installed) {
+    let Some(cooked) = gun_cook::inventory(player.thread, installed.cook) else { return };
+    // SAFETY: the live player at its spawn, its inventory and profile; the
+    // made cooked inventory; the gun and stacks compared with what the
+    // install placed before they are written.
+    unsafe {
+        let p = player.this;
+        let (Some(inventory), Some(profile)) = (p.inventory(), p.profile()) else { return };
+        let kit = read(p.kit());
+        let Some(item) = inventory.slots().at(usize::from(installed.own.slot())).item() else { return };
+        let gun = item.active_object();
+        if ItemId::of(gun) != installed.gun || kit >= 3 {
+            return;
+        }
+        let w = gun.weapon();
+        new_life(w);
+        *item.condition() = 1.0;
+        *w.load_on_initialize() = 1;
+        let own_gun = cooked.slots().at(usize::from(installed.slot.slot())).item().map(|i| i.active_object());
+        let bags: u32 = own_ammo(profile, kit, inventory, cooked, own_gun, installed).iter().flatten()
+            .filter_map(|o| o.ammo.bags.map(|b| b.bags(o.rounds))).sum();
+        // The selected stack (the install binds it first) is the one the
+        // initialize loads from (+5ACh's entry +5B1h, 0x2E2AA3).
+        for (k, m) in installed.moved.iter().enumerate() {
+            let Some(m) = m else { continue };
+            let Some(stack) = inventory.slots().at(usize::from(m.to)).item().filter(|&s| ItemId::of(s) == m.item)
+            else { continue };
+            *stack.count() = match (k, ammo_kind(stack).and_then(|a| a.bags)) {
+                (0, Some(b)) => weapon_pickup::crate_refill(bags, b, 0, (0, false)).target,
+                _ => 0,
+            };
+        }
+        *inventory.weight_dirty() = 1;
+    }
 }
 
 /// A stack of an inventory slot: its ammunition's dictionary id (none: no
@@ -1939,5 +2035,179 @@ mod tests {
         let mut broken = identity;
         broken[13] = f32::INFINITY;
         assert!(GunPose::at(identity, model).is_some() && GunPose::at(broken, model).is_none());
+    }
+}
+
+/// A player's animation tree as `pickup.animation_restored` finds it
+/// (base_player::deserialize after deserialize_state 0x2DB7EE and the held
+/// object's read 0x2DB654, before activate 0x2DB80D): restored from this
+/// game's own history, whose tree keeps the object addresses capture_state
+/// (0x395AF0) cloned at that time. The game binds a world's tree itself
+/// (resolve_links 0x2DB882: the player for role 0, else the held object)
+/// and never this one: the hands' objects are the history's, which a copy
+/// installed by a loaded record may not be (`docs/notes/weapon_pickup.md`,
+/// "The hands' animation tree").
+pub struct RestoredTree<'t> {
+    tree: raw::NAryTree,
+    held: Option<raw::Item>,
+    player: Player<'t>,
+}
+
+/// The object in a restored player's hands, a client weapon or weapon core
+/// (its vtable one of [`DRIVEN`]): the only object [`RestoredTree::rebind`]
+/// binds the tree to.
+#[derive(Clone, Copy)]
+pub struct HeldObject(raw::Item);
+
+impl HeldObject {
+    pub fn id(self) -> ItemId {
+        ItemId::of(self.0)
+    }
+}
+
+/// What a restored tree has of the hands, against the held object.
+pub enum TreeHands {
+    /// The held object is one of its holders, or nothing is held and it
+    /// names nothing for the hands.
+    Bound,
+    /// Nothing is held (the reader's id resolved to none: a refused
+    /// reinstall) while the tree names `names` for the hands. The per-tick
+    /// write of the hands' transform skips a null held object (0x2D9030).
+    EmptyHands { names: ItemId },
+    /// `held` is none of its holders and it has holders of the hands'
+    /// role, naming `names` (None: 0): [`RestoredTree::rebind`] binds them.
+    Unbound { held: HeldObject, names: Option<ItemId> },
+    /// `held` (a client weapon or weapon core) is none of its holders and
+    /// it has no holder of the hands' role to bind. `animated`: the held
+    /// object's +0Dh, while set the hands' transform is written past the
+    /// holders each tick (0x2D9034).
+    NoHandsHolder { held: HeldObject, animated: bool },
+    /// `held` is none of its holders and of no class whose drivers the tree
+    /// can be bound to (only guns' copies change under a registry id): left
+    /// as restored.
+    HeldNotWeapon { held: ItemId, names: Option<ItemId> },
+}
+
+/// The held objects whose classes have the drivers a restored hands tree
+/// binds (vtable +8Ch weight_driver 0x2E4300, +90h time_driver 0x2E4380):
+/// the exe's only vtables holding the two (its .rdata at 0xA04200 and
+/// 0xA11120), the client weapon and the weapon core. Another class's +8Ch
+/// and +90h are not those getters (the battery's +90h is an int3).
+const DRIVEN: [u32; 2] = [raw::image::WEAPON_VTABLE, raw::image::WEAPON_CORE_VTABLE];
+
+/// The game's role of a tree's own player (a holder's +84h, a node's
+/// +5Dh); every other role is the held object's (base_player's resolver
+/// 0x2D7D90).
+const PLAYER_ROLE: u8 = 0;
+/// A node's driver role for none (resolve_links skips it, 0x395801).
+const NO_DRIVER: u8 = 0xFF;
+
+/// The tree of a player loaded from this game's own history (None: a world
+/// read from the network, which resolve_links binds; or no tree).
+pub fn restored_tree<'t>(ctx: &'t Context<'_>) -> Option<RestoredTree<'t>> {
+    // SAFETY: the site's typed registers: base_player::deserialize's live
+    // player (EBX) and frame (EBP), its fifth argument read once.
+    unsafe {
+        let player = Player::of(ctx, raw::site::pickup_animation_restored::player(ctx))?;
+        let frame = raw::site::pickup_animation_restored::frame(ctx)?;
+        if read(frame.resolves()) != 0 {
+            return None;
+        }
+        let tree = player.this.animation_tree()?;
+        Some(RestoredTree { tree, held: player.this.held_item(), player })
+    }
+}
+
+impl<'t> RestoredTree<'t> {
+    pub fn player(&self) -> &Player<'t> {
+        &self.player
+    }
+
+    /// The objects of its holders of the hands' role, in order.
+    fn hands_holders(&self) -> impl Iterator<Item = u32> + '_ {
+        // SAFETY: the live tree's holders and their count.
+        let (holders, count) = unsafe { (self.tree.objects(), read(self.tree.object_count()) as usize) };
+        (0..count).filter_map(move |i| {
+            // SAFETY: holder i of the live tree's `count`.
+            let holder = unsafe { holders?.at(i) };
+            // SAFETY: its role and object fields.
+            unsafe { (read(holder.role()) != PLAYER_ROLE).then(|| read(holder.object())) }
+        })
+    }
+
+    /// The tree's hands against the held object.
+    pub fn hands(&self) -> TreeHands {
+        let names = self.hands_holders().find(|&o| o != 0).map(ItemId::named);
+        let Some(held) = self.held else {
+            return names.map_or(TreeHands::Bound, |names| TreeHands::EmptyHands { names });
+        };
+        if self.hands_holders().any(|o| o == held.address()) {
+            return TreeHands::Bound;
+        }
+        // SAFETY: the live held object's vtable and its +0Dh byte.
+        let (vtable, animated) = unsafe { (read(held.vtable()), read(held.animated()) != 0) };
+        if !DRIVEN.contains(&vtable) {
+            return TreeHands::HeldNotWeapon { held: ItemId::of(held), names };
+        }
+        if self.hands_holders().next().is_none() {
+            return TreeHands::NoHandsHolder { held: HeldObject(held), animated };
+        }
+        TreeHands::Unbound { held: HeldObject(held), names }
+    }
+
+    /// Binds the tree's hands to `held` as resolve_links binds a world's
+    /// (0x3956E0..0x3958B4), its clips, thresholds and times untouched: each
+    /// holder of the hands' role (+80h) and each node posing the hands
+    /// (+30h) to `held`, each node's weight and time driver (+8h/+0Ch,
+    /// +10h/+14h) to what the held object's vtable +8Ch and +90h give for
+    /// its role (none for role 0, untouched for FFh), as base_player's
+    /// resolvers 0x2D7D00 and 0x2D7D40 call them. Pointers only, no saved
+    /// field: every game's simulation is the same. The fields written.
+    pub fn rebind(&self, held: HeldObject) -> u32 {
+        let to = held.0.address();
+        let mut written = 0;
+        // SAFETY: the live tree's holders and its null-terminated node list
+        // (no link changed); the held object live, its two virtuals filling
+        // a pair each (thiscall, ret 8).
+        unsafe {
+            if let Some(holders) = self.tree.objects() {
+                for i in 0..read(self.tree.object_count()) as usize {
+                    let holder = holders.at(i);
+                    if read(holder.role()) != PLAYER_ROLE {
+                        holder.object().write(to);
+                        written += 1;
+                    }
+                }
+            }
+            let mut next = self.tree.first_animation();
+            while let Some(node) = next {
+                if read(node.object_role()) != PLAYER_ROLE {
+                    node.animated_object().write(to);
+                    written += 1;
+                }
+                let weight = read(node.weight_driver_role());
+                if weight != NO_DRIVER {
+                    let mut pair = [0u32; 2];
+                    if weight != PLAYER_ROLE {
+                        raw::engine_item_weight_driver(Some(held.0), pair.as_mut_ptr(), u32::from(weight - 1));
+                    }
+                    node.weight_driver_object().write(pair[0]);
+                    node.weight_driver_method().write(pair[1]);
+                    written += 1;
+                }
+                let time = read(node.time_driver_role());
+                if time != NO_DRIVER {
+                    let mut pair = [0u32; 2];
+                    if time != PLAYER_ROLE {
+                        raw::engine_item_time_driver(Some(held.0), pair.as_mut_ptr(), u32::from(time - 1));
+                    }
+                    node.time_driver_object().write(pair[0]);
+                    node.time_driver_method().write(pair[1]);
+                    written += 1;
+                }
+                next = node.next_animation();
+            }
+        }
+        written
     }
 }

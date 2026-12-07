@@ -39,8 +39,11 @@ use std::sync::OnceLock;
 use binary_config_parser::tree::ConfigValue;
 use resources_db::checked::{CHECKED, Checked};
 use resources_db::Archive;
+use resources_db::overlay::Overlay;
 pub use resources_db::server::Provenance;
-use resources_db::server::{GAMEPLAY, LOCALIZATIONS, PROJECT_MARKER, PROJECTS};
+use resources_db::server::{
+    CLIP_LENGTHS, ClipLengths, GAMEPLAY, LOCALIZATIONS, PROJECT_MARKER, PROJECTS,
+};
 
 /// The server's game data (`srp-game-data build`).
 pub const GAME_DATA_ENV: &str = "SRP_GAME_DATA";
@@ -87,6 +90,11 @@ pub struct GameData {
     /// each its `client_project` cut to its `server_objects` and the client
     /// objects a world saves ([`resources_db::server::objects_of`]).
     projects: BTreeMap<String, Vec<u8>>,
+    /// The length of every animation clip, if the data was made with them
+    /// (`srp-game-data build` since the reload shares were read from the
+    /// clips); older data has none, and what needs a length goes by its
+    /// constant.
+    clip_lengths: Option<ClipLengths>,
     /// The files a match asks the players' games to hash
     /// ([`resources_db::checked`]); none in data made before it had them.
     checked: Checked,
@@ -123,6 +131,13 @@ impl GameData {
         for (project, path) in project_paths {
             projects.insert(project, read(archive, &path)?);
         }
+        let clip_lengths = if archive.files_under("").any(|(path, _)| path == CLIP_LENGTHS) {
+            let text = String::from_utf8(read(archive, CLIP_LENGTHS)?)
+                .map_err(|_| error(format!("{CLIP_LENGTHS}: not UTF-8 text")))?;
+            Some(ClipLengths::parse(&text).map_err(|cause| error(cause.to_string()))?)
+        } else {
+            None
+        };
         let checked = match archive.read(CHECKED).map_err(|cause| error(cause.to_string()))? {
             Some(text) => Checked::parse(&String::from_utf8_lossy(&text))
                 .map_err(|cause| error(cause.to_string()))?,
@@ -133,6 +148,7 @@ impl GameData {
             provenance: data.provenance,
             files,
             projects,
+            clip_lengths,
             checked,
         })
     }
@@ -147,6 +163,7 @@ impl GameData {
             Self::from_archive(&mut archive, TEST_ORIGIN.into()).expect("the test archive reads");
         with_srp_tables(&mut data.files);
         with_pocket_units(&mut data.files);
+        with_removed_kinds(&mut data.files);
         with_blackout_maps(&mut data.files);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_twists_only_map(&mut data.files);
@@ -172,6 +189,11 @@ impl GameData {
     /// The bytes of the file at `path`, if the archive has it.
     pub fn file(&self, path: &str) -> Option<&[u8]> {
         self.files.get(path).map(Vec::as_slice)
+    }
+
+    /// The length of every animation clip, if the data has them.
+    pub fn clip_lengths(&self) -> Option<&ClipLengths> {
+        self.clip_lengths.as_ref()
     }
 
     /// Whether the archive has the project `project` (a game mode's
@@ -203,6 +225,7 @@ impl GameData {
             provenance: self.provenance.clone(),
             files: self.files.clone(),
             projects: self.projects.clone(),
+            clip_lengths: self.clip_lengths.clone(),
             checked: self.checked.clone(),
         };
         for (path, bytes) in files {
@@ -215,6 +238,13 @@ impl GameData {
             };
         }
         data
+    }
+
+    /// This data with the clip lengths `clips` (a test's).
+    #[cfg(any(test, feature = "fixtures"))]
+    pub fn with_clip_lengths(mut self, clips: ClipLengths) -> Self {
+        self.clip_lengths = Some(clips);
+        self
     }
 
     /// How many files there are: of `gameplay/`, and the localizations.
@@ -705,6 +735,69 @@ fn with_faces(files: &mut BTreeMap<String, Vec<u8>>) {
     files.insert(path.to_owned(), config.to_bytes().expect("a config"));
 }
 
+/// `files` without the kinds the live data no longer has
+/// ([`super::retired_rolls::REMOVED_KINDS`]), as the content patch makes
+/// them (`no-reliability-1.json`, the masks of `armor.tsv` and
+/// `weapon-stats.tsv`): no row of `modifications.options` of such a kind,
+/// and no item config's `available_modifications_mask` takes one (its
+/// character `kind - 1` is 0).
+fn with_removed_kinds(files: &mut BTreeMap<String, Vec<u8>>) {
+    use super::retired_rolls::REMOVED_KINDS;
+    let path = super::modifications::MODIFICATIONS_PATH;
+    let mut config = ConfigValue::parse(&files[path]).expect("the modifications parse");
+    let ConfigValue::Named(sections) = &mut config else {
+        panic!("{path} is a named table")
+    };
+    let Some((_, ConfigValue::Indexed(rows))) =
+        sections.iter_mut().find(|(name, _)| name == "modifications")
+    else {
+        panic!("{path} has modifications")
+    };
+    rows.retain(|row| {
+        let id = row.get("id").and_then(ConfigValue::as_i32).expect("an id");
+        !REMOVED_KINDS
+            .iter()
+            .any(|(_, ids)| u32::try_from(id).is_ok_and(|id| ids.contains(&id)))
+    });
+    files.insert(path.to_owned(), config.to_bytes().expect("a config"));
+
+    let items: Vec<String> = files
+        .keys()
+        .filter(|path| path.starts_with("gameplay/items/") && path.ends_with(".options"))
+        .cloned()
+        .collect();
+    for path in items {
+        let Ok(mut config) = ConfigValue::parse(&files[&path]) else {
+            continue;
+        };
+        let ConfigValue::Named(sections) = &mut config else {
+            continue;
+        };
+        let Some((_, ConfigValue::Named(parameters))) =
+            sections.iter_mut().find(|(name, _)| name == "parameters")
+        else {
+            continue;
+        };
+        let Some((_, ConfigValue::String(mask))) = parameters
+            .iter_mut()
+            .find(|(name, _)| name == "available_modifications_mask")
+        else {
+            continue;
+        };
+        let mut bytes = mask.clone().into_bytes();
+        for &(kind, _) in REMOVED_KINDS {
+            if let Some(character) = bytes.get_mut(usize::from(kind) - 1) {
+                *character = b'0';
+            }
+        }
+        let cleared = String::from_utf8(bytes).expect("a mask");
+        if cleared != *mask {
+            *mask = cleared;
+            files.insert(path, config.to_bytes().expect("a config"));
+        }
+    }
+}
+
 /// How many faces [`with_faces`] gives the test data.
 pub const TEST_FACES: usize = 3;
 
@@ -758,7 +851,8 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
     let head: Vec<&str> = lines.next().expect("a header").split('\t').collect();
     let column = |name| head.iter().position(|c| *c == name).expect(name);
-    let (cost, like, start) = (column("base_cost"), column("like"), column("start"));
+    let (cost, like, start, retired) =
+        (column("base_cost"), column("like"), column("start"), column("retired"));
     let rows: BTreeMap<i32, Vec<&str>> = lines
         .map(|line| {
             let cells: Vec<&str> = line.split('\t').collect();
@@ -797,6 +891,9 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
             let ids = row[start].split(' ').map(|id| id.parse().expect("an id"));
             let ids = ids.map(ConfigValue::Integer).collect();
             keys.push(("srp_start".into(), ConfigValue::Indexed(ids)));
+        }
+        if row[retired] == "true" {
+            keys.push(("srp_retired".into(), ConfigValue::Boolean(true)));
         }
     }
     files.insert(path.to_owned(), dictionary.to_bytes().expect("a config"));
@@ -947,11 +1044,13 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     super::tables::check(data)?;
     super::new_account::check_data(data)?;
     super::golden::check(data)?;
+    super::retired_rolls::check(data)?;
     super::keeper::check(data)?;
     super::racket::check(data)?;
     super::cowboy::check(data)?;
     super::roulette::check(data)?;
     super::pistols::check(data)?;
+    super::arms_race::check(data)?;
     log::info!(
         "game data: {} ({} gameplay and text files, {} projects; made of {}; {} patch(es) offered at \
          /patches)",
@@ -967,8 +1066,113 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     Ok(data)
 }
 
+/// What a table is derived from: the game's files by path. The server's
+/// game data ([`GameData`]), or the files of a build before any is made
+/// ([`LaidFiles`]).
+pub trait GameFiles {
+    fn file(&self, path: &str) -> Option<&[u8]>;
+}
+
+impl GameFiles for GameData {
+    fn file(&self, path: &str) -> Option<&[u8]> {
+        GameData::file(self, path)
+    }
+}
+
+/// The `gameplay/` files and the localizations as the players' game sees them
+/// through archives laid over one another (`resources.db`, then its patches in
+/// ascending n), and last the files of a folder (`<folder>/gameplay/...`,
+/// `<folder>/localization/...`: what a content build makes before it packs them). What the lobby's tables are derived
+/// from when the lobby is built ([`super::modifications::lobby_rolls`]); no
+/// server data, so no provenance.
+pub struct LaidFiles {
+    files: BTreeMap<String, Vec<u8>>,
+}
+
+impl LaidFiles {
+    /// `archives` the game mounts, in order, then `folder`'s files.
+    pub fn read(archives: &[PathBuf], folder: Option<&Path>) -> Result<Self, GameDataError> {
+        let mut opened = Vec::new();
+        let mut names = Vec::new();
+        for path in archives {
+            let file = std::fs::File::open(path)
+                .map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+            opened.push(
+                Archive::new(file).map_err(|cause| error(format!("{}: {cause}", path.display())))?,
+            );
+            names.push(path.display().to_string());
+        }
+        let mut overlay =
+            Overlay::new(opened, &names).map_err(|cause| error(cause.to_string()))?;
+        let paths: Vec<String> = overlay
+            .files_under(GAMEPLAY)
+            .map(|(path, _, _)| path.to_owned())
+            .collect();
+        let mut files = BTreeMap::new();
+        for path in paths {
+            let bytes = overlay
+                .read(&path)
+                .map_err(|cause| error(format!("{path}: {cause}")))?
+                .ok_or_else(|| error(format!("{path}: not read")))?;
+            files.insert(path, bytes);
+        }
+        // the shown names (the armour sets: `super::armour_sets`)
+        for path in LOCALIZATIONS {
+            if let Some(bytes) = overlay
+                .read(path)
+                .map_err(|cause| error(format!("{path}: {cause}")))?
+            {
+                files.insert(path.to_owned(), bytes);
+            }
+        }
+        if let Some(folder) = folder {
+            add_folder(&mut files, folder, &folder.join(GAMEPLAY.trim_end_matches('/')))?;
+            add_folder(&mut files, folder, &folder.join("localization"))?;
+        }
+        Ok(Self { files })
+    }
+}
+
+/// Every file under `at` into `files`, by its path from `root`.
+fn add_folder(
+    files: &mut BTreeMap<String, Vec<u8>>,
+    root: &Path,
+    at: &Path,
+) -> Result<(), GameDataError> {
+    let Ok(entries) = std::fs::read_dir(at) else {
+        return Ok(());
+    };
+    for entry in entries {
+        let path = entry
+            .map_err(|cause| error(format!("{}: {cause}", at.display())))?
+            .path();
+        if path.is_dir() {
+            add_folder(files, root, &path)?;
+        } else {
+            let bytes = std::fs::read(&path)
+                .map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+            let name = path
+                .strip_prefix(root)
+                .ok()
+                .and_then(Path::to_str)
+                .ok_or_else(|| error(format!("{}: not a path of the archive", path.display())))?;
+            files.insert(name.replace('\\', "/"), bytes);
+        }
+    }
+    Ok(())
+}
+
+impl GameFiles for LaidFiles {
+    fn file(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
+    }
+}
+
 /// A config of the game's files, parsed.
-pub fn config(data: &GameData, path: &str) -> Result<Option<ConfigValue>, GameDataError> {
+pub fn config<F: GameFiles + ?Sized>(
+    data: &F,
+    path: &str,
+) -> Result<Option<ConfigValue>, GameDataError> {
     data.file(path)
         .map(|bytes| {
             ConfigValue::parse(bytes).map_err(|cause| error(format!("{path}: {}", cause.0)))

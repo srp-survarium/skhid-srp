@@ -55,12 +55,12 @@ class Game(hud.Run):
 
     kit, push, build = hk.Game.kit, hk.Game.push, hk.Game.build
 
-    def life(self, spawned, alive=True, tank=None, replay=False):
+    def life(self, spawned, alive=True, tank=None, replay=False, containers=0):
         """The local player in the life `spawned`; `tank` (on, air ms) the back's oxygen pack, None none."""
         fixed = {13: BANDAGES}
         if tank is not None:
             fixed[3] = (TANK_ID, hk.OXYGEN_VTABLE, {TANK: ("B", tank[0]), AMOUNT: ("I", tank[1])})
-        self.kit(fixed, [])
+        self.kit(fixed, [None] * containers)
         self.emu.mem_write(hk.PLAYER + ALIVE, bytes([alive]))
         self.word(hk.PLAYER + SPAWNED, spawned)
         if replay:
@@ -78,6 +78,99 @@ class Game(hud.Run):
         regs, esp = self.run(DEACTIVATE, (DEACTIVATE + 5, hide.SENTINEL), sp, {**hide.GAME, UC_X86_REG_ECX: hk.GW})
         # its 5 bytes, push ebx / push esi / push edi / mov edi,ecx, done after the chain
         return self.stopped == DEACTIVATE + 5 and esp == sp - 12 and regs[UC_X86_REG_EDI] == hk.GW
+
+
+def kit_rollback(data):
+    """Replay the kit lifecycle from match 0x81c232 on one retained kit object."""
+    from check_artefact_carry_026g import Run, STACK, STOP
+
+    game = Run(data)
+    env_missing = game.block(16)   # GetEnvironmentVariableA: diagnostics disabled
+    game.emu.mem_write(env_missing, bytes.fromhex("31 c0 c2 0c 00"))
+    game.word(0x8701B4, env_missing)
+    player, inventory = game.players[0], game.inventories[0]
+    # The current kit is 1. The native world loader compares it with the
+    # incoming kit, then calls this player's real +24h virtual remove.
+    game.word(player, 0x9FB35C)
+    game.word(game.roster + 4, player)
+    game.emu.mem_write(game.roster + 0x0C, b"\x01")
+    game.emu.mem_write(player + 0x115, b"\x01")
+    tank = game.block(0x300)
+    game.word(inventory + 0x10C + 3 * 4, tank)
+    game.word(tank, hk.OXYGEN_VTABLE)
+    game.word(tank + 0x248, game.world)
+    game.word(tank + 0x250, inventory)
+    # The native tick obtains the living player from the inventory holder.
+    holder_vtable = game.block(16)
+    get_player = game.block(8)
+    game.emu.mem_write(get_player, b"\xb8" + struct.pack("<I", player) + b"\xc3")
+    game.word(holder_vtable + 12, get_player)
+    game.word(player + 0x108, holder_vtable)
+    game.word(inventory + 0x174, player + 0x108)
+    game.word(tank + 0x270, 145_000)
+    game.word(player + SPAWNED, 314_650)
+    tick_list = game.world + 0x188A0
+
+    def tank_state():
+        return (game.emu.mem_read(tank + TANK, 1)[0], game.read(tank + AMOUNT),
+                tuple(game.read(tick_list + i) for i in (0, 4, 8)))
+
+    def carry_bytes():
+        game.saved.clear()
+        game.site(0x2DB47E, [0x2DB483], ebx=player, edi=game.snapshot, ebp=STACK)
+        return bytes(game.saved[:32])
+
+    def spawn():
+        # base_player::initialize has assigned the same spawn time and zeroed
+        # native actions again. Then setup_from_profile calls the tank's refill.
+        game.word(player + 0x330, 0)
+        game.site(0x2DACD7, [0x2DACDE], esi=player)
+        game.site(0x33E590, [STOP], ecx=tank)
+
+    def press():
+        game.input(player, 314_700, 1 << 16)
+        game.site(0x33E3A0, [STOP], (1, 314_700), ecx=tank)
+
+    def load_kit(kit):
+        game.word(STACK - 0x100 + 0x7C, 0)  # place already in the world
+        game.site(0x2D2A3A, [0x2DA796], ebx=kit, edi=game.roster, ecx=0)
+
+    def tick(now):
+        if game.read(tick_list + 4):
+            assert game.read(tick_list + 4) == tank + 0x274
+            game.site(0x33E5D0, [STOP], (50, now, 0), ecx=tank)
+
+    spawn()
+    tick(314_650)
+    fresh = tank_state(), carry_bytes()
+    assert fresh[0] == (0, 145_000, (0, 0, 0))
+    press()
+    active = tank_state(), carry_bytes()
+    assert active[0] == (1, 145_000, (1, tank + 0x274, tank + 0x274))
+    assert struct.unpack_from('<II', active[1], 5) == (1 << 16, 1 << 16)
+    # A same-kit load keeps its registrations for the native reader.
+    load_kit(1)
+    assert (tank_state(), carry_bytes()) == active
+    # A rollback to a different kit passes unload=1 to the outgoing player.
+    load_kit(0)
+    spawn()
+    tick(314_650)
+    replayed = tank_state(), carry_bytes()
+    press()
+    for now in range(314_700, 317_651, 50):
+        tick(now)
+    after = tank_state()
+    used = struct.unpack('<H', game.emu.mem_read(tank + 0x292, 2))[0]
+    assert (replayed, after, used) == (fresh, (1, 142_000, active[0][2]), 3000), (replayed, after, used)
+    game.emu.mem_write(player + ALIVE, b"\x01")
+    game.input(player, 318000, 1 << 29)
+    assert tank_state()[0] == 0, "direct press turns the active tank off"
+    game.input(player, 318050, 1 << 29)
+    assert tank_state()[0] == 0, "holding the dedicated button toggled twice"
+    game.input(player, 318100, 0)
+    game.input(player, 318150, 1 << 29)
+    assert tank_state()[0] == 1, "pressing the dedicated button again turns the tank on"
+    print("ok: Firestation kit rollback, replayed spawn and next tank press match a fresh kit")
 
 
 def registered(run):
@@ -159,6 +252,17 @@ def main():
     report(ran, f"on_deactivate's chain ran to past its hook, its own first instructions done (stopped at {ours.stopped or 0:#x})")
     builds([("the next match, the same spawn time: the quick key down", (1000, {"tank": (0, 30000)}), None, [], press)])
 
+    # One held item plus five containers: the tank has no numbered key.
+    setting(0)
+    builds([("hidden, dedicated key", (51000, {"tank": (0, 30000), "containers": 5}), None,
+             [(hk.OXYGEN_KEY, hk.DOWN)], nothing | 1 << 29),
+            ("hidden, dedicated key held", None, None, [(hk.OXYGEN_KEY, hk.HOLD)], nothing | 1 << 29),
+            ("hidden, dedicated key released", None, None, [], nothing),
+            ("full, quick key one still uses the pocket", None, None, [(hk.QUICK_USE, hk.DOWN)], nothing | 1 << 14)])
+    setting(1)
+    builds([("hidden, start at spawn", (52000, {"tank": (0, 30000), "containers": 5}), None, [], nothing | 1 << 29),
+            ("hidden, on after spawn", None, (1, 29950), [], nothing)])
+    kit_rollback(built)
     print("FAIL" if failed else "pass")
     sys.exit(1 if failed else 0)
 

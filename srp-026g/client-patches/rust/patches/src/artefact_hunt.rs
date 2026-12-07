@@ -15,7 +15,7 @@
 //! - the carrier: his two modifiers (patch 109's getter sites), no sprint;
 //!   his dot on the minimaps for both teams; the artefact's mark on his
 //!   marker (which only his teammates see);
-//! - the hud: `root.artefact_hunt_update`, the messages, the welcome.
+//! - the hud: `root.artefact_hunt_update`, the messages (the welcome: `mode_welcome`).
 //!
 //! Every game computes the same: what the simulation's hooks read is the
 //! world's (the rule's state, the places, the eye, the level) and the map's
@@ -48,6 +48,7 @@ use crate::vostok::{
     OrigTdmRuleFillHud, OrigTdmRuleLeft, OrigTdmRuleOnEvent, OrigTdmRuleSerialize, OrigTdmRuleSetCore,
     Thread,
 };
+use crate::mode_welcome::Welcome;
 
 /// A resource path or name of the config, kept as a C string (the config
 /// may go before a query is asked).
@@ -128,9 +129,16 @@ struct Hunt {
 static COOK: Cook = Cook::new();
 static HUNT: Lock<Option<Hunt>> = Lock::new(None);
 
+/// What `f` reads of the hunt playing in `world`, in its lock: none of
+/// the hunt (its texts are kilobytes) is copied for it, nor when no hunt
+/// plays there, which every apply_modifier of every other mode asks.
+fn hunt_ref<R>(thread: &Thread, world: WorldKey, f: impl FnOnce(&Hunt) -> Option<R>) -> Option<R> {
+    HUNT.with(thread, |hunt| hunt.as_ref().filter(|hunt| hunt.world == Some(world)).and_then(f))
+}
+
 /// The state of the hunt playing in `world`.
 fn hunt_in(thread: &Thread, world: WorldKey) -> Option<Hunt> {
-    HUNT.with(thread, |hunt| *hunt).filter(|hunt| hunt.world == Some(world))
+    hunt_ref(thread, world, |hunt| Some(*hunt))
 }
 
 /// The parameters of the match being played, for patch 87's check of a
@@ -716,18 +724,18 @@ fn decision(thread: &Thread, what: Decision, place: Place, key: u32, now: Time) 
 /// The carrier of the match being played and his kit's modifiers.
 fn carrier_term(term: &ModifierTerm<'_, '_>) -> Option<f32> {
     let world = HuntWorld::of_match(term.thread())?;
-    let hunt = hunt_in(term.thread(), world.key())?;
-    let carrier = hunt.state.carrier()?;
+    let (carrier, movement, regeneration) =
+        hunt_ref(term.thread(), world.key(), |hunt| Some((hunt.state.carrier()?, hunt.item.movement, hunt.item.regeneration)))?;
     if world.modifiers(carrier.get())? != term.modifiers() {
         return None;
     }
     let term = match term.index() {
-        MOVEMENT_LIST => Some(hunt.item.movement),
-        REGENERATION_LIST => Some(hunt.item.regeneration),
+        MOVEMENT_LIST => Some(movement),
+        REGENERATION_LIST => Some(regeneration),
         _ => None,
     };
     if term.is_some() {
-        carrier_line(&world, carrier, if term == Some(hunt.item.movement) { "movement term" } else { "regeneration term" });
+        carrier_line(&world, carrier, if term == Some(movement) { "movement term" } else { "regeneration term" });
     }
     term
 }
@@ -754,8 +762,7 @@ pub fn shared_modifiers(ctx: &mut Context<'_>) {
 /// Whether `player` is the carrier of the hunt in his world.
 fn carries(player: &Player<'_>) -> bool {
     let Some(world) = HuntWorld::of_player(player) else { return false };
-    hunt_in(player.thread(), world.key())
-        .and_then(|hunt| hunt.state.carrier())
+    hunt_ref(player.thread(), world.key(), |hunt| hunt.state.carrier())
         .is_some_and(|carrier| carrier.get() == player.hunt_place())
 }
 
@@ -1052,15 +1059,10 @@ pub fn on_initialize_match(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// update_ui's mark of the welcome message: mode 13's text.
-pub fn on_welcome(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let thread = ctx.thread();
+/// The start line of a match of this mode (`mode_welcome`).
+pub fn welcome(thread: &Thread) -> Option<Welcome> {
     let hunting = HuntWorld::of_match(thread).is_some_and(|world| hunt_in(thread, world.key()).is_some());
-    if hunting && let Some(ui) = GameWorldUi::at_welcome(ctx) && let Some(movie) = ui.hud_movie() {
-        let mut text = [0; 0x200];
-        movie.show_message(ui.translate(c"st_start_match_welcome_message_13", &mut text), 6000);
-    }
-    Flow::Continue
+    hunting.then_some(Welcome::ArtefactHunt)
 }
 
 // ---- the artefact in the world, the glow, the announcer, the mark ------------

@@ -3,6 +3,131 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-04 — Optional oxygen quick slot
+
+The native inventory walk gives occupied pockets and containers priority over
+the tank. Ruffle exercised six items, five plus a container, a free sixth
+pocket and a sparse kit. Unicorn checked all 28 pocket/container splits,
+the hidden tank's dedicated input and respawn autostart, and one native
+toggle per press. Tested in harnesses. No manual match or release.
+
+## 2026-12-04 — Async lobby and per-item modifier draws
+
+The lobby predicts supported equipment moves, purchases, sales, paid rerolls
+and donor upgrades. Ordered server replies confirm the changes or restore the
+authoritative inventory. Each item persists its draw cursor. Patch 283 passes
+the actual modifier ID through the movie callbacks, including after an upgrade.
+
+Local play exposed item 91 sending modifier zero after a donor upgrade. With
+the corrected row writer, the native test carried modifier 1001 through both
+callbacks. Replaying item 91 against the local game data produced offers 1024,
+1062 and 1003, charged 200 silver and installed the selected 1062. Ruffle
+exercised two rolls before acknowledgement. No player release.
+
+## 2026-12-04 — Joining an ongoing Arms Race on v83
+
+In live match `0x49693e6a`, two late arrivals entered from worlds at 11400 and
+34000 ms. The next twelve reserved places timed out. All 722 recorded uploads
+passed the server's world check. The first failed join received a world at
+133400 ms with ladder gun 3 already in use.
+
+Before the first world loads, the core has prepared kit players and an empty
+active-place mask. Weapon cooking already uses the prepared kit in this state.
+Animation registration now gets the same donor. Previously it asked only for
+an active player, which made it exit before deserialize could set the mask.
+
+The native network-load harness used the snapshot bodies from this recording
+with prepared kit players, an empty active mask and stubbed weapon cooks.
+The shipped exe reached deserialize at 34000 ms and exited before it at 133400
+and 183150 ms. The corrected exe reached deserialize on all 15 late-join
+snapshot offers, including the retry and the final world at 837100 ms.
+The Arms Race native suite passed all 44 cases, including preparation with
+an empty active-place mask followed by loading the held gun. A full multiplayer join on the
+corrected client and a release are outstanding.
+
+## 2026-12-04 — Arms Race promotion
+
+Both local clients promoted place 0 at 39600 ms in match 0x70e4afcb. Both crashed in
+the renderer after the SVU-A was installed at 40700 ms. Replaying the recording on the
+playtest executable reproduced the failure. The corrected client registered all 15 guns'
+animations (372 IDs for this ladder) and rendered the switch. The native regression separately
+covers a body kill, a headshot, the next kill with the replacement, respawn and restoration
+of an advanced gun and a pending switch. These are local results. No release has run.
+
+## 2026-12-02 — Freeze Tag thaw after rollback
+
+The two exact 300250 ms worlds from match `0x1c3e7172` differ only in place
+5's movement speed and animation. The preceding upload shows a rescue 550 ms
+from completion. The native snapshot restore resets the animation's clock
+origin, whereas playing through the freeze leaves it at the last animation
+tick. The thaw now shifts the clock and node timers together before play
+resumes. [Capture and native paths](notes/freeze-tag.md#thaw-after-rollback-december-2-2026).
+
+The headless `freeze-native` regression failed on the parent with clock and
+event times `[50, 20, 19]` and `[3950, 3920, 3919]` for equivalent poses.
+The patched executable produced `[4000, 3970, 3969]` on both paths and passed
+the native Freeze Tag suite. Offscreen replays from two recorded worlds
+confirmed the thaw at 300200. Rewinding across it reproduced both live speed
+values bit for bit on the old build. The fixed build kept the majority speed
+at all three rollback depths. The pending simulation boundary includes the thaw.
+
+The replay converter now takes its offset from the server's clock-start note.
+All six sampled recordings converted again with corrected offsets. Their
+first-key-frame-only replay files matched the previous files byte for byte.
+In this match the correction was 318 ms. The two compared clients acknowledged
+the input 72 and 186 ms after its timestamp. At 231550 the divergent
+client kept a previous aim input and acknowledged none of eight copies of
+the new input before its rollback window closed. The dense-input splits in
+other modes remain open.
+
+The earlier rescue at 112100 also diverged under rollback in the old
+client at the reported resync tick, 112200. The fixed client retained its
+original speed. There is no pair of live worlds for a bit comparison there.
+Player 10's later split at 302800 coincided with a second acknowledgment
+gap over one second.
+
+The final tree passed 90 of 97 selected repository checks, including the
+six affected server/session crates, `freeze-native` and `world-drift`.
+The seven existing failures were `world-check` (4134 refused, 175 unchecked),
+`patches-crate` (Clippy in hold_keys.rs), `selftest`, `ffa-native`,
+`quick-slot-activity`, `key-prompts` and `hold-keys`. Tested in native
+regressions and offscreen recorded encounters. A fresh multiplayer
+playtest and live release are outstanding.
+
+## 2026-12-02 — Firestation tank resync on a replayed kit change
+
+Match `0x81c232` resynced place 3 at 314650 and 670850 ms. The two
+314650 ms uploads have CRCs `7d65b4b3` (owner) and `b7cfa199` (peer).
+The [tank investigation](notes/tank-autostart.md#firestation-kit-rollback-2026-12-02)
+records the same-tick comparisons and the native world reader’s path through
+kit removal and reinitialization. Dumps and the local test executables are in
+`private/resync-20261202-81c232/` in the main checkout.
+
+Implemented full-kit tank deactivation and per-spawn carry initialization.
+The native regression reproduces the owner’s tank on with 144950 ms of air
+on the spawn tick and off after the shared press on the tagged rev80 build
+(arena SHA256 `9f261849f988addcf56c653a4945d49cc6189128153cee818a9e4e469bfdc03f`).
+The fixed build matches a fresh kit at spawn and has the tank on with 142000 ms
+left after 60 ticks. The default `check_world_roundtrip_026g.py` fixtures
+passed in 113 seconds. All ten match dumps passed the same round trip with
+Firestation’s free-for-all rule context in 236 seconds. The private evidence
+folder includes the fixture and log. The tank and modifier native checks and
+742 patch crate tests passed (three ignored). Clippy reported the existing
+`manual_is_multiple_of` diagnostic in `hold_keys.rs:96`. The standalone
+weapon pickup HUD and carry fixtures failed at the same assertions or emulator
+reads on the tagged build and the fixed build. The full
+server corpus check returned 43408 passed, 4134 refused and 175 unchecked,
+with a byte-identical report on a separate tree without this fix (SHA256
+`579226ecd07eaed8df5d59edbfde4db877b15eda7e9860b050d7553e8cd7eef9`).
+The client and host validators agreed on all 26106 worlds in `world-drift`
+and their mutated copies (20 chunks).
+Of 96 affected repository checks, 88 passed. Alongside `world-check` and
+`patches-crate` above, six executable checks failed. Running `selftest`,
+`ffa-native`, `freeze-native`, `quick-slot-activity`, `key-prompts` and
+`hold-keys` on parent `a4274bb29` reproduced the same failures.
+The changed simulation has a pending replay boundary.
+The fixed build awaits a played match and release.
+
 ## 2026-12-01 — the body on its turn axis, the planted step removed
 
 After revision 79 went live the owner and MASLENOK666 reported legs that do
