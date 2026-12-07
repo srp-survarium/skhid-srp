@@ -195,7 +195,7 @@ impl Web {
             Action::Confirm(reset) => match desk.reset(reset.group(), peer) {
                 Ok(made) if made.is_empty() => lang.tr("Nothing to reset.", "Нічого скидати."),
                 Ok(made) => {
-                    log::info!("Admin from {peer}: the bots' tuning reset ({})", reset.key());
+                    log::info!(target: "admin","Admin {peer}: the bots' tuning reset ({})", reset.key());
                     format!(
                         "{} {}",
                         lang.tr("Reset, from the next match:", "Скинуто, з наступного матчу:"),
@@ -239,7 +239,7 @@ impl Web {
                             lang.tr("Nothing changed: the values were so already.", "Нічого не змінено: значення вже такі.")
                         }
                         Ok(made) => {
-                            log::info!("Admin from {peer}: the bots' tuning changed ({} knobs)", made.len());
+                            log::info!(target: "admin","Admin {peer}: the bots' tuning changed ({} knobs)", made.len());
                             format!(
                                 "{} {}",
                                 lang.tr("Saved, from the next match:", "Збережено, з наступного матчу:"),
@@ -263,7 +263,7 @@ impl Web {
 /// The Bots tab's panel.
 pub(crate) fn bots_panel(lang: Lang, view: &AdminView) -> String {
     let body = match &view.bots.desk {
-        _ if view.token.is_empty() => format!(
+        _ if !view.signed() => format!(
             "<p><small>{}</small></p>",
             lang.tr(
                 "Shown once the token is right.",

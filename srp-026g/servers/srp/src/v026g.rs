@@ -116,6 +116,10 @@ impl web_server::MatchCounter for RegistryHost {
         self.0.match_count()
     }
 
+    fn remove_player(&self, account_id: u32) -> Option<u32> {
+        self.0.remove_player(account_id)
+    }
+
     fn live_matches(&self) -> Vec<web_server::LiveMatch> {
         self.0
             .live_matches(std::time::Instant::now())
