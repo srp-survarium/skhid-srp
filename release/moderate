@@ -10,7 +10,7 @@
   release/moderate modules [--account A] [--at-most 3] [--log-mb 16]   DLLs and other code in games (patch 125), rarest first
   release/moderate memory [--account A] [--log-mb 16]              games' memory headroom (patch 126), tightest arena first
   release/moderate resources [--log-file PATH] [--account A] [--all] [--log-mb 16]   differing game files
-  release/moderate ban <name | address | range> <hours | forever> [--reason R] [--with-ip] [--tell]
+  release/moderate ban <name | address | range> <hours | forever> [--reason NOTE] [--player-reason KIND] [--with-ip]
   release/moderate unban <name | address | range> [--with-ip]
   release/moderate mute <name> <hours | forever> --reason R         the player is told the reason
   release/moderate unmute <name>
@@ -83,26 +83,6 @@ REQUEST = globals().get("REQUEST")
 COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
 DEFAULT_DATA ="/var/lib/docker/volumes/srp26_srp26-data/_data"
-
-# The words the login server takes a ban's reason by (BAN_WORDS in
-# srp-026g/servers/login-server/src/v026g.rs), with the text the player sees
-# (st_srp_ban_reason_*, English). The first row with a word wins; none: the
-# default, "Decision of the administration."
-BAN_WORDS = [
-    ("Harassing or team-killing players who don't farm.", ["farm"]),
-    ("Cheats or other prohibited software.", ["cheat", "hack", "aimbot", "wallhack", "exploit"]),
-    ("Killing teammates.", ["teamkill", "team kill", "team-kill"]),
-    ("Selling or trying to sell an account.", ["trading", "account sale", "selling"]),
-    ("Real-life threats.", ["threat", "treating", "real life", "reallife"]),
-    ("Spreading false information.", ["incorrect", "false info", "misinform"]),
-    ("Racism or Nazism.", ["racism", "fascism", "faschism", "nazi"]),
-    ("Political discussion.", ["politic"]),
-    ("Advertising.", ["advert"]),
-    ("Spam or flooding.", ["flood", "spam"]),
-    ("An unacceptable name.", ["nickname", "nick name", "user name", "username"]),
-    ("Insults or provocation.", ["insult", "abus", "harass"]),
-    ("Obscene language.", ["language", "swear", "profan", "obscen"]),
-]
 
 
 # ---- on the live host: read-only ------------------------------------------
@@ -922,19 +902,12 @@ def duration(text):
 
 
 def ban(args):
+    """The note stays the admins'; the player's game shows the reason
+    --player-reason names (one of st_srp_ban_reason_*, the page refuses
+    another), and the page's answer says its text."""
     hours = duration(args.hours)
-    told = [label for label, words in BAN_WORDS if any(w in args.reason.lower() for w in words)]
-    if told and not args.tell:
-        sys.exit(
-            "moderate: the game would tell the player \"%s\" (the reason has a word the login server maps). "
-            "Reword it, or --tell to send it so." % told[0]
-        )
-    print(
-        'moderate: the player sees "You are banned. %s" and when it ends' % (
-            told[0] if told else "Decision of the administration."),
-        file=sys.stderr,
-    )
-    fields = [("tab", "ban"), ("ban_user", account_or_address(args.target)), ("hours", hours), ("reason", args.reason)]
+    fields = [("tab", "ban"), ("ban_user", account_or_address(args.target)), ("hours", hours), ("reason", args.reason),
+              ("told", args.player_reason)]
     if args.with_ip:
         fields.append(("with_ip", "on"))
     answered(args, admin(args, fields, "ban"), r" banned (for good|for \d+ h)")
@@ -1134,9 +1107,10 @@ def main():
     p = change("ban", "ban an account (user or character name) or an address/range")
     p.add_argument("target")
     p.add_argument("hours", help="hours, or forever")
-    p.add_argument("--reason", default="", help="kept with the ban; see the warning about words")
+    p.add_argument("--reason", default="", help="the note: only admins see it")
+    p.add_argument("--player-reason", default="administration",
+                   help="what the player's game shows: a st_srp_ban_reason_* name, e.g. administration, flood, insults")
     p.add_argument("--with-ip", action="store_true", help="also ban the address it last signed in from")
-    p.add_argument("--tell", action="store_true", help="send a reason the game turns into a ban message")
     p.set_defaults(run=ban)
     p = change("unban", "lift a ban")
     p.add_argument("target")

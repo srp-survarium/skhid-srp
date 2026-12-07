@@ -18,8 +18,8 @@ resources-db = { workspace = true }
 serde_json = { workspace = true }
 # Freeze Tag's rule (`srp_validate::world::freeze`), for the wiki's modes.
 srp-validate = { workspace = true }
-# What a banned player is told for a reason (`login_server::v026g::ban_reason`), for the admin page.
-login-server = { path = "../login-server" }
+# The reasons a banned player can be told (`ban_reason::BanReason`), for the admin pages.
+ban-reason = { workspace = true }
 
 session = { workspace = true }
 survarium = { workspace = true }

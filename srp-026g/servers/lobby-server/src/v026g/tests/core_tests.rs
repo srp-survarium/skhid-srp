@@ -2055,6 +2055,7 @@ fn a_session_ended_elsewhere_signs_its_client_out() {
         session::Ban {
             until: None,
             reason: "test".to_owned(),
+            told: None,
         },
     );
     world.advance(Duration::from_secs(3));

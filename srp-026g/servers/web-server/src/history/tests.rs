@@ -865,6 +865,7 @@ fn the_top_lists_leave_out_the_banned() {
         Ban {
             until: None,
             reason: "secret reason".to_owned(),
+            told: None,
         },
     );
     let by_kills = world.ok("/api/history/top?by=kills");
@@ -905,6 +906,7 @@ fn the_days_leaders_and_the_all_time_totals() {
         Ban {
             until: None,
             reason: "secret reason".to_owned(),
+            told: None,
         },
     );
     let kills = &world.ok("/api/history/today")["leaders"]["kills"];
@@ -988,6 +990,7 @@ fn the_best_scores_leave_out_the_banned() {
         Ban {
             until: None,
             reason: "secret reason".to_owned(),
+            told: None,
         },
     );
     let day = world.ok("/api/history/best");
@@ -1051,6 +1054,7 @@ fn nothing_private_is_ever_in_an_answer() {
         Ban {
             until: None,
             reason: "secret reason".to_owned(),
+            told: None,
         },
     );
     for target in [

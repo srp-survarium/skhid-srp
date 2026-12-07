@@ -5780,9 +5780,11 @@ back already, and its OK or Cancel at the next opening still works. Checked by
 A banned account's sign-in said "You are banned. " and one of the game's 14 reasons, never for how
 long, and the reasons could not say what srp bans for (pressing the players who don't farm). srp
 now has its own reasons (`../crates/ban-reason`: the list, each a dictionary key
-`st_srp_ban_reason_<name>` in every language, and the answer's bytes). The login server takes one
-from the admin's free text by its words (`BAN_WORDS` in `../servers/login-server/src/v026g.rs`;
-`farm` first, none: "Decision of the administration.") and answers a banned account with the game's
+`st_srp_ban_reason_<name>` in every language, and the answer's bytes). The admin chooses it with
+the ban (`Ban::told`, the admin pages' "What the player sees in the game", `release/moderate ban
+--player-reason`; default "Decision of the administration."); the admin's note never reaches the
+player. A ban from before the choice keeps the reason its note's words name (`BAN_WORDS` in
+`../servers/login-server/src/v026g.rs`). The login server answers a banned account with the game's
 closest code, then the reason's id and, for a ban that ends, its seconds left (u32 LE), in the same
 TLS write. The game reads that answer with one read of at most 52h bytes and dispatches on byte 0
 alone (0x37FB47), so a game without the patch shows its own reason as before. A banned address is
