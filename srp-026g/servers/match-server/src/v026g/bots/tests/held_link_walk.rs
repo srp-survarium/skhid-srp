@@ -128,19 +128,20 @@ fn post(x0: f32, z0: f32, x1: f32, z1: f32) -> Vec<mapdata::Triangle> {
     [(p(x0, z0), p(x1, z0)), (p(x1, z0), p(x1, z1)), (p(x1, z1), p(x0, z1)), (p(x0, z1), p(x0, z0))].iter().flat_map(|&(a, b)| face(a, b)).collect()
 }
 
-/// The held link's small world: a 20 x 12 m floor, a wall across it at x = 10 with a doorway from z 5.0 to 6.4 and an opening
+/// The held link's small world: a 60 x 12 m floor (the other side's spawn at x 55, its 20 m spawn area well off the walk), a wall
+/// across it at x = 10 with a doorway from z 5.0 to 6.4 and an opening
 /// past its end (z 10-12). The walk grid is built without the doorway's post (x 9.9-10.1, z 5.45-5.95), the client's walker
 /// with it: the grid walks the doorway, a body does not get through it (0.45 m each side of the post, the body 0.76 m).
 fn doorway_world() -> Arc<World> {
     use super::super::body::tests::floor;
     let p = |x, z| Vec3::new(x, 0.0, z);
-    let mut triangles: Vec<mapdata::Triangle> = floor(0.0, 0.0, 20.0, 12.0, 0.0).to_vec();
+    let mut triangles: Vec<mapdata::Triangle> = floor(0.0, 0.0, 60.0, 12.0, 0.0).to_vec();
     triangles.extend(face(p(10.0, 0.0), p(10.0, 5.0)));
     triangles.extend(face(p(10.0, 6.4), p(10.0, 10.0)));
     let mut walker = triangles.clone();
     walker.extend(post(9.9, 5.45, 10.1, 5.95));
     let body = mapdata::Body { exe_collision: true, start_witness: true, ..mapdata::Body::client() };
-    let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 12.0], 0.25, body).with_client_walker(&walker);
+    let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 60.0, 12.0], 0.25, body).with_client_walker(&walker);
     let spawn = |team: i32, x: f32, z: f32| mapdata::Spawn {
         position: Vec3::new(x, 0.0, z),
         rotation: Vec3::ZERO,
@@ -149,7 +150,7 @@ fn doorway_world() -> Arc<World> {
         point_id: 0,
         layer: "default".into(),
     };
-    let map = mapdata::MapData { spawns: vec![spawn(0, 2.0, 2.0), spawn(1, 18.0, 2.0)], ..mapdata::MapData::default() };
+    let map = mapdata::MapData { spawns: vec![spawn(0, 2.0, 2.0), spawn(1, 55.0, 6.0)], ..mapdata::MapData::default() };
     let sight = mapdata::RayTree::build(&walker);
     Arc::new(World::assemble(map, grid.into(), sight.into()))
 }
