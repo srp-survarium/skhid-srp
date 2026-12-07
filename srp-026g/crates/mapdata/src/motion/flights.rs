@@ -589,13 +589,16 @@ struct PrefixKey {
     stage: Stage,
 }
 
-/// [builder cuts 2] A flight at the end of a kept prefix: the body, the last step's travel and the steps flown.
+/// [builder cuts 2] A flight at the end of a kept prefix: the body, the last step's travel, the steps flown, and the box
+/// that their queries of the world covered (`query_bound::recorded`; a sprint's prefix to its take-off holds its press
+/// step's too).
 #[derive(Clone, Copy)]
 struct Prefix {
     body: Controller,
     last_travel: f32,
     steps: [FlightStep; SPRINT_TAKEOFF_N as usize],
     n: u32,
+    covered: Option<[f32; 4]>,
 }
 
 /// [builder cuts 2] The most prefixes [`PREFIXES`] keeps on a thread before it starts again.
@@ -613,7 +616,9 @@ thread_local! {
 /// this thread and given again, bit for bit: they are a function of the body at the press, the press's speed, the leg (a
 /// sprint's steps 1-5; its press step reads no leg), the heading, the cap, the settings and the world ([`PrefixKey`]). A
 /// sprint's variants share them (three first air frames a leg; both legs the press step), and a world-height neighbour of a
-/// press ([`NEIGHBOUR_DY_M`]) shares its press's.
+/// press ([`NEIGHBOUR_DY_M`]) shares its press's. A prefix is kept with the box its steps' queries of the world covered, and a
+/// hit asks that box again (`query_bound::replay`), as a kept run-up does ([`run_up`]): a memo job is marked out of its box
+/// whether it flies the prefix or takes it.
 #[allow(clippy::too_many_arguments)]
 fn jump_steps(
     world: &Collision,
@@ -640,8 +645,9 @@ fn jump_steps(
             stage,
         };
         let kept = |key: &PrefixKey| PREFIXES.with(|p| p.borrow().get(key).copied());
-        let keep = |key: PrefixKey, c: &Controller, flying: &Flying, steps: &[FlightStep]| {
-            let mut prefix = Prefix { body: *c, last_travel: flying.last_travel, steps: [steps[0]; SPRINT_TAKEOFF_N as usize], n: flying.n };
+        let keep = |key: PrefixKey, c: &Controller, flying: &Flying, steps: &[FlightStep], covered: Option<[f32; 4]>| {
+            let mut prefix =
+                Prefix { body: *c, last_travel: flying.last_travel, steps: [steps[0]; SPRINT_TAKEOFF_N as usize], n: flying.n, covered };
             prefix.steps[..steps.len()].copy_from_slice(steps);
             PREFIXES.with(|p| {
                 let mut p = p.borrow_mut();
@@ -652,6 +658,8 @@ fn jump_steps(
             });
         };
         let take = |prefix: Prefix, c: &mut Controller, flying: &mut Flying, steps: &mut Vec<FlightStep>| {
+            // Its steps' queries, for the memo job's box (`query_bound::within`): a job that takes it is marked as one that flies it.
+            crate::controller::query_bound::replay(world.id(), prefix.covered);
             *c = prefix.body;
             flying.n = prefix.n;
             flying.last_travel = prefix.last_travel;
@@ -670,19 +678,30 @@ fn jump_steps(
         if let Some(prefix) = kept(&to_takeoff) {
             take(prefix, c, &mut flying, steps);
         } else {
+            // The two boxes' union: a box holds it if and only if it holds each (`query_bound::recorded`).
+            let both = |a: Option<[f32; 4]>, b: Option<[f32; 4]>| match (a, b) {
+                (Some(a), Some(b)) => Some([a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]),
+                (a, b) => a.or(b),
+            };
+            let mut covered = None;
             if matches!(press, Press::Sprint { .. }) {
                 let pressed = key(Stage::SprintPress);
                 if let Some(prefix) = kept(&pressed) {
+                    covered = prefix.covered;
                     take(prefix, c, &mut flying, steps);
                 } else {
-                    steps.push(flying.step(world, s, c, heading, air));
-                    keep(pressed, c, &flying, &steps[base..]);
+                    let (step, seen) = crate::controller::query_bound::recorded(world.id(), || flying.step(world, s, c, heading, air));
+                    steps.push(step);
+                    covered = seen;
+                    keep(pressed, c, &flying, &steps[base..], covered);
                 }
             }
-            while flying.n < press.takeoff_n() {
-                steps.push(flying.step(world, s, c, heading, air));
-            }
-            keep(to_takeoff, c, &flying, &steps[base..]);
+            let ((), seen) = crate::controller::query_bound::recorded(world.id(), || {
+                while flying.n < press.takeoff_n() {
+                    steps.push(flying.step(world, s, c, heading, air));
+                }
+            });
+            keep(to_takeoff, c, &flying, &steps[base..], both(covered, seen));
         }
     }
     while !flying.landed() {
@@ -1756,6 +1775,37 @@ mod tests {
         // And a box that holds the run-up too marks nothing.
         let behind = Some(WorldBox { world: world.id(), area: [run_up_box[0] - 0.05, -100.0, 100.0, 100.0] });
         assert_eq!(within(behind, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits)).1, None);
+    }
+
+    /// [builder cuts 2] A kept prefix's queries mark the job that takes it from the table, as flying it marks the job that flies
+    /// it (`query_bound::within`): in a box that ends short of the prefix's far edge, the first query out of the box is the
+    /// prefix's own box, asked again whole.
+    #[test]
+    fn a_kept_prefix_marks_the_job_that_takes_it() {
+        use crate::controller::query_bound::{within, WorldBox};
+        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
+        let own = neighbourhood()[0];
+        let world = ledge(1.0);
+        let takeoff = Vec3::new(4.5, 0.0, 0.0);
+        let fly = || neighbour_flights_for(&world, &s, takeoff, (1.0, 0.0), Kind::Walk, 1.0, own, kits, Ground::Steps(STAY_STEPS));
+        let all = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
+        forget_kept();
+        PREFIX_OFF.set(false);
+        let (flown, out) = within(all, fly);
+        assert!(flown.is_some() && out.is_none(), "a flight, all of it in the box");
+        let boxes: Vec<[f32; 4]> = PREFIXES.with(|p| p.borrow().values().filter_map(|prefix| prefix.covered).collect());
+        let kept = PREFIXES.with(|p| p.borrow().len());
+        assert!(kept > 0 && boxes.len() == kept, "every kept prefix has its queries' box: {} of {kept}", boxes.len());
+        // A box that ends just short of every prefix's far edge: the run-ups before them are inside, the prefixes are not.
+        let edge = boxes.iter().map(|b| b[2]).fold(f32::MAX, f32::min);
+        let short = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, edge - 0.05, 100.0] });
+        let (taken, out) = within(short, fly);
+        assert_eq!(PREFIXES.with(|p| p.borrow().len()), kept, "the flights took their prefixes from the table");
+        assert_eq!(taken, flown);
+        assert!(out.is_some_and(|out| boxes.contains(&out)), "the first query out of the box is a kept prefix's box: {out:?} of {boxes:?}");
+        // And a box that holds the whole flight marks nothing.
+        assert_eq!(within(all, fly).1, None);
     }
 
     /// [builder cuts 2] A flight from a kept prefix is the flight played whole, bit for bit: every gait, lead, neighbour and
