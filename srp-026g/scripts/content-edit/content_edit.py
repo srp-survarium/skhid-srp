@@ -1303,7 +1303,7 @@ STATS = {
         'add': {'reload_empty', 'silver_bonus', 'damage_bonus', 'spread_bonus', 'rpm_bonus', 'reload_bonus',
                 'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus',
                 'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot', 'first_shot_after', 'aimed_recoil',
-                'crouch_recoil'},
+                'crouch_recoil', 'hip_spread'},
         'match': {'damage', 'pierce', 'rpm', 'magazine', 'reload', 'reload_empty', 'reload_start', 'reload_end', 'chamber',
                   'aim_time', 'show_time', 'hide_time', 'weight', 'movement', 'stopping', 'stamina_damage',
                   'near_m', 'far_m', 'far_damage', 'spread', 'shot_spread', 'max_spread', 'spread_growth',
