@@ -732,6 +732,63 @@ mod tests {
         }
     }
 
+    /// A match's drop as the live table rolls it (`camouflage-drop-rates-1.json` laid over the
+    /// drop card's): camouflages and decals 30 % of the drops together, 18 and 12 (the owner,
+    /// 2026-12-07), for a player who has none of them.
+    #[test]
+    fn camouflages_and_decals_are_three_drops_in_ten() {
+        use serde_json::Value;
+        let edits: Value = serde_json::from_str(include_str!(
+            "../../../../scripts/content-edit/camouflage-drop-rates-1.json"
+        ))
+        .unwrap();
+        let list = |edit: &str| edits[edit].as_array().unwrap().clone();
+        let number = |value: &Value| u32::try_from(value.as_u64().unwrap()).unwrap();
+        // `drop_card_drop/item_category_probabilities[<n>]/...`: the group n.
+        let group = |path: &Value| -> usize {
+            let rest = path.as_str().unwrap();
+            let rest = rest.strip_prefix("drop_card_drop/item_category_probabilities[").unwrap();
+            rest.split_once(']').unwrap().0.parse().unwrap()
+        };
+        let mut table = Drops::shared().drop_card.clone();
+        for set in list("set") {
+            let held = &mut table.categories[group(&set["path"])].weight;
+            assert_eq!(*held, number(&set["from"]), "a stale `from`");
+            *held = number(&set["to"]);
+        }
+        for remove in list("remove_item") {
+            let gone = number(&remove["value"]);
+            table.categories[group(&remove["path"])]
+                .categories
+                .retain(|&category| u32::from(category) != gone);
+        }
+        for append in list("append_entry") {
+            let value = &append["value"];
+            let categories = value["categories"].as_array().unwrap();
+            table.categories.push(CategoryGroup {
+                weight: number(&value["drop_weight"]),
+                categories: categories.iter().map(|c| number(c) as u8).collect(),
+            });
+        }
+
+        let dictionary = Dictionary::shared();
+        let mut rng = Rng::new(13);
+        let rolls = 20_000;
+        let mut counts = [0u32; 2];
+        for _ in 0..rolls {
+            let drop = roll(&table, dictionary, &[], 10, 0, &mut rng).unwrap();
+            let category = dictionary.item(drop.dict_id).unwrap().category;
+            if let Some(at) = COSMETIC_CATEGORIES.iter().position(|&c| c == category) {
+                counts[at] += 1;
+            }
+        }
+        let share = |count: u32| f64::from(count) / f64::from(rolls);
+        let [camouflages, decals] = counts.map(share);
+        assert!((camouflages + decals - 0.30).abs() < 0.015, "{counts:?}");
+        assert!((camouflages - 0.18).abs() < 0.012, "{counts:?}");
+        assert!((decals - 0.12).abs() < 0.012, "{counts:?}");
+    }
+
     #[test]
     fn ammo_would_drop_in_whole_clips() {
         // No table of 0.26g has an ammo category, but the count rule holds
