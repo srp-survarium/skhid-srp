@@ -1052,10 +1052,7 @@ impl Game {
             shots: 0,
             hits: 0,
             shots_hits: vec![(0, 0); teams.len()],
-            accuracy_counts: vec![
-                crate::v026g::bots::accuracy::PlaceCounts { received_from: vec![0.0; teams.len()], ..Default::default() };
-                teams.len()
-            ],
+            accuracy_counts: vec![Default::default(); teams.len()],
             put_in: Vec::new(),
             team_hit_shots: Vec::new(),
             team_hits: 0,
@@ -2303,7 +2300,9 @@ impl Game {
             counts[shooter].fired += u32::from(landed.fired);
             counts[shooter].hits += u32::from(landed.on_enemy);
             for (body, pellets) in enemy_pellets {
-                counts[body].received_from[shooter] += pellets as f32;
+                if let Some(from) = counts[body].received_from.get_mut(shooter) {
+                    *from += pellets as f32;
+                }
             }
         }
         // The enemy the shot hit: the shooter's target if a bullet landed on it, else the nearest enemy hit.

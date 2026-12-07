@@ -919,7 +919,7 @@ impl Game {
                     crate::v026g::bots::accuracy::PlaceCounts::of(player, weapons)
                 })
                 .collect();
-            walkers.bots.accuracy_world(&accuracy);
+            walkers.bots.accuracy_world(&accuracy, snapshot.time);
         }
         // [Gap 14] Each place's received damage from enemies (statistics `received_damage`, over its kits and inflictors).
         if decoded.statistics.is_none() {

@@ -2452,9 +2452,10 @@ impl Bots {
         });
     }
 
-    /// [accuracy] A trusted world's counts by place ([`accuracy::PlaceCounts`]): each bot's rounds pressed since the world
-    /// before, by its targets' kind, and the world's rises go to the match's accuracy counts.
-    pub fn accuracy_world(&mut self, counts: &[accuracy::PlaceCounts]) {
+    /// [accuracy] A trusted world's counts by place ([`accuracy::PlaceCounts`]) at its time `world_ms`: each bot's rounds
+    /// pressed up to that time and not taken before, by its targets' kind, and the world's rises go to the match's accuracy
+    /// counts.
+    pub fn accuracy_world(&mut self, counts: &[accuracy::PlaceCounts], world_ms: u32) {
         let is_bot: Vec<bool> = self.bots.iter().map(Option::is_some).collect();
         let who: Vec<accuracy::Occupant> = self
             .bots
@@ -2462,7 +2463,7 @@ impl Bots {
             .map(|bot| match bot {
                 Some(bot) => {
                     let mut aimed = accuracy::Aimed::default();
-                    for (target, rounds) in bot.reflex.take_rounds_at().by_target() {
+                    for (target, rounds) in bot.reflex.take_rounds_at(world_ms) {
                         if is_bot.get(target).copied().unwrap_or(false) {
                             aimed.bots += rounds;
                         } else {

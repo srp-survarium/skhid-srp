@@ -3778,8 +3778,8 @@ pub struct Reflex {
     /// for the trace ([`Self::take_fired_notes`]).
     fired_burst: Option<FiredBurst>,
     fired_notes: Vec<serde_json::Value>,
-    /// [accuracy] The target of its last trigger press (by any path), and the rounds its shots fired at each target since
-    /// [`Self::take_rounds_at`]: counts only, nothing decides by them (`accuracy.rs`).
+    /// [accuracy] The target of its last trigger press (by any path), and the rounds its shots fired at each target, by
+    /// tick, until [`Self::take_rounds_at`]: counts only, nothing decides by them (`accuracy.rs`).
     fire_target: Option<Place>,
     rounds_at: super::accuracy::RoundsAt,
     /// [A241] Whether the client sways its aimed automatic shots, as its host says ([`Self::set_client_sway`]).
@@ -4494,9 +4494,9 @@ impl Reflex {
         std::mem::take(&mut self.fired_notes)
     }
 
-    /// [accuracy] The rounds its shots fired at each target since the last call.
-    pub fn take_rounds_at(&mut self) -> super::accuracy::RoundsAt {
-        std::mem::take(&mut self.rounds_at)
+    /// [accuracy] The rounds its shots fired at each target at `until` and before, not taken yet.
+    pub fn take_rounds_at(&mut self, until: u32) -> Vec<(Place, u32)> {
+        self.rounds_at.take_until(until)
     }
 
     /// [measure] [range-fire] The open burst ends: its realised length into the stats.
@@ -5495,7 +5495,7 @@ impl Reflex {
         }
         // [accuracy] And to its last press's target.
         if let Some(target) = self.fire_target.filter(|_| shots > 0) {
-            self.rounds_at.add(target, u32::from(shots));
+            self.rounds_at.add(now, target, u32::from(shots));
         }
         if keys & key::FIRE == 0 && self.fired_burst.is_some_and(|f| now > f.last + 50) {
             self.close_fired();
@@ -11294,9 +11294,11 @@ mod tests {
         reflex.new_life(&me);
         me.spawned = 9_000;
         reflex.new_life(&me);
-        let taken: Vec<_> = reflex.take_rounds_at().by_target().collect();
-        assert_eq!(taken, [(3, rounds[0]), (5, rounds[1])]);
-        assert_eq!(reflex.take_rounds_at().by_target().count(), 0, "taken once");
+        let first: u32 = reflex.take_rounds_at(1_050).iter().filter(|t| t.0 == 3).map(|t| t.1).sum();
+        assert_eq!(first, rounds[0], "the presses up to 1050 ms: all at 3");
+        let rest: u32 = reflex.take_rounds_at(u32::MAX).iter().filter(|t| t.0 == 5).map(|t| t.1).sum();
+        assert_eq!(rest, rounds[1], "then those at 5");
+        assert!(reflex.take_rounds_at(u32::MAX).is_empty(), "taken once");
     }
 
     /// [range-fire] The check refuses points out of order, a falling decile, a zero decile and an empty list; the all-off

@@ -2076,7 +2076,7 @@ pub(crate) fn real_bot_cost() {
                     let mut handling = thread_cpu();
                     bots.received_damage(game.received_at(world_tick));
                     // [accuracy] The world's counts, as the stand-in resolved its shots so far.
-                    bots.accuracy_world(&game.accuracy_counts);
+                    bots.accuracy_world(&game.accuracy_counts, clock);
                     for (place, hurt) in hurts.into_iter().enumerate() {
                         bots.hurt(place, hurt);
                         bots.hit_kind(place, world_tick);
