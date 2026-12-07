@@ -22,6 +22,7 @@ its pipe, the tests' stand-in program does (tests/fake_exe). Nothing
 outside the temporary folders is touched; no game file is needed.
 """
 
+import ctypes
 import json
 import os
 import random
@@ -39,7 +40,6 @@ WINDOWS = sys.platform == "win32"
 if not WINDOWS:
     # test_updater.py's harness, without its Windows-only parts (the
     # launcher's pipe): its site and its archive.
-    import ctypes
     sys.modules.setdefault("_winapi", types.ModuleType("_winapi"))
     ctypes.WinDLL = lambda *args, **kwargs: types.SimpleNamespace(
         CreateMutexW=types.SimpleNamespace(), CloseHandle=types.SimpleNamespace())
@@ -1400,6 +1400,115 @@ class BaseTest(WineTest):
         self.assert_on_the_base()
         self.assertEqual(sorted(path for path in self.site.requests if path.startswith("/store/")),
                          ["/store/old_14", "/store/patch_15"])
+
+    # --- too little room on the game's drive ---------------------------
+    # The game folder on a drive of its own: a tmpfs in a mount namespace
+    # of this user's (unshare -rm), the test run again in it (a Wine prefix
+    # of its own there), where `free` bytes are left once the folder is in.
+
+    MARGIN = 1 << 30  # base::MARGIN
+
+    def on_a_small_drive(self, free):
+        """True in the namespace, the drive made; False outside, once the
+        run in it has passed."""
+        name = f"{type(self).__name__}.{self._testMethodName}"
+        if os.environ.get("SKHID_TEST_SMALL_DRIVE") == name:
+            game = self.path("game")
+            stash = os.path.join(self.root, "stash")
+            shutil.move(game, stash)
+            os.makedirs(game)
+            subprocess.run(["mount", "-t", "tmpfs", "-o", "size=8g", "tmpfs", game], check=True)
+            shutil.copytree(stash, game, dirs_exist_ok=True)
+            self.resize(free)
+            return True
+        if WINDOWS or not shutil.which("unshare"):
+            self.skipTest("a drive of its own size: unshare -rm (Linux)")
+        inside = subprocess.run(["unshare", "-rm", sys.executable, os.path.abspath(__file__), name],
+                                env=dict(os.environ, SKHID_TEST_SMALL_DRIVE=name), cwd=HERE,
+                                capture_output=True, text=True, timeout=1200)
+        self.assertEqual(inside.returncode, 0, inside.stdout + inside.stderr)
+        self.assertIn("OK", inside.stderr)
+        return False
+
+    def resize(self, free):
+        """The game's drive made to have `free` bytes free."""
+        game = self.path("game")
+        stat = os.statvfs(game)
+        used = (stat.f_blocks - stat.f_bfree) * stat.f_frsize
+        # mount(2) itself: mount(8) would pass the mount's uid back, which
+        # this namespace does not map.
+        libc = ctypes.CDLL(None, use_errno=True)
+        ms_remount = 32
+        if libc.mount(b"tmpfs", game.encode(), b"tmpfs", ms_remount, f"size={used + free}".encode()) != 0:
+            raise OSError(ctypes.get_errno(), f"remount {game}")
+        self.assertLess(abs(shutil.disk_usage(game).free - free), 4096)
+
+    def run_answered(self, answers):
+        """`check direct` (its boxes, answered in turn by `answers`); its
+        exit code."""
+        if not self.site.archive:
+            self.offer(self.bundle())
+        command, env = windows([self.exe(), "check", "direct"])
+        env = dict(env or os.environ, SKHID_TEST_BOXES=answers)
+        return subprocess.run(command, cwd=self.x86, env=env, timeout=300,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+    def old_files(self):
+        return {name: self.read(name) for name in ["game/resources.db", *map(self.patch_name, self.old)]}
+
+    def test_too_little_room_to_make_it_asks_deletes_nothing_on_cancel_and_makes_it_once_freed(self):
+        if not self.on_a_small_drive(len(self.base) + self.MARGIN - 100_000):
+            return
+        old = self.old_files()
+        self.assertEqual(self.run_answered("cancel"), 1, self.log())
+        self.assertEqual(self.old_files(), old)
+        log = self.log()
+        self.assertIn("base: too little room to make it", log)
+        self.assertIn("deleting the old resources makes room for its download", log)
+        # The box (in the game's language) names the drive, the room to
+        # free (0.1 GB), and the download instead, once.
+        boxes = [line for line in log.splitlines() if "by SKHID_TEST_BOXES: " in line]
+        self.assertEqual(len(boxes), 1, log)
+        self.assertRegex(boxes[0], r" Z:.* 0[.,]1 .*game\\resources\.db")
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], [])
+        # The player frees the space: made here, nothing large downloaded.
+        self.resize(len(self.base) + self.MARGIN + (1 << 20))
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assert_on_the_base()
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], ["/store/patch_15"])
+        self.assertIn("base: made here of resources.db and 2 patch(es)", self.log())
+
+    def test_too_little_room_to_make_it_deletes_the_old_resources_and_downloads_it_when_chosen(self):
+        if not self.on_a_small_drive(len(self.base) + self.MARGIN - 100_000):
+            return
+        # Tried again with nothing freed: asked again; then the download.
+        self.assertEqual(self.run_answered("tryagain,continue"), 0, self.log())
+        self.assert_on_the_base()
+        self.assertEqual(sorted(path for path in self.site.requests if path.startswith("/store/")),
+                         ["/store/base", "/store/patch_15"])
+        log = self.log()
+        self.assertLess(log.index("base: the player tries again"),
+                        log.index("base: the player chooses the download"))
+        self.assertLess(log.index("base: deleted resources.db ("), log.index("base: deleted resources.db.patch_12"))
+        self.assertLess(log.index("base: deleted resources.db.patch_14"), log.index("skhid-base  ok"))
+        self.assertNotIn("made here", log)
+
+    def test_with_too_little_room_even_once_the_old_resources_go_the_player_frees_it(self):
+        # Two patches not here, a drive too full for the download with the
+        # rest gone: no download offered, nothing deleted.
+        if not self.on_a_small_drive(len(self.base) + self.MARGIN - (1 << 20)):
+            return
+        for n in self.old:
+            os.remove(self.path(self.patch_name(n)))
+        self.resize(len(self.base) + self.MARGIN - (1 << 20))
+        self.assertEqual(self.run_answered("continue"), 1, self.log())
+        self.assertTrue(self.exists("game/resources.db"))
+        log = self.log()
+        self.assertIn("deleting the old resources would not make room either", log)
+        boxes = [line for line in log.splitlines() if "by SKHID_TEST_BOXES: " in line]
+        self.assertEqual(len(boxes), 1, log)
+        self.assertNotIn("resources.db", boxes[0])
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], [])
 
     def test_a_new_folder_downloads_the_base(self):
         os.remove(self.path("game/resources.db"))

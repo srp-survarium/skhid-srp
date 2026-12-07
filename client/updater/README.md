@@ -981,11 +981,30 @@ patches over the base (patch 49), which a folder gets only after its db is
 the base: a game started by hand before that stops at its start, "Cannot
 open resources.db.patch_<n> ... run the Skhid launcher again".
 
-**The disk.** Making or downloading the base needs its size free (and 64
-MB), beside the files that are there: 17.3 GB for the base of revision 87's
-files. After it the original db and the old patches are gone: 10.8 GB less
-than before in that example. Not enough: "Not enough free disk space ...:
-N MB needed, M MB free", PLAY off, nothing changed.
+**The disk.** Making the base needs its size, the patches still to
+download and 1 GB free beside the files that are there (17.3 GB and more
+for the base of revision 87's files); downloading it, its size less what its
+part holds, and 1 GB (`base::room`). After it the original db and the old
+patches are gone: 10.8 GB less than before in that example. With too little,
+before anything is fetched or made, the player is asked in a box of the
+updater's own, in the game's language, with the drive and the numbers:
+
+- when deleting the old resources (`resources.db` and every patch in the
+  folder) makes room for the download: "free X GB on drive D: and try
+  again, or continue: the old resources (Z GB) are deleted and Y GB
+  downloaded instead" (Windows' Cancel, Try Again, Continue). A player of
+  the release before always has that room once they go (28.1 GB of old
+  files for a 17.3 GB base); one who skipped releases or whose deletion
+  broke off may not;
+- else "free X GB on drive D:, then try again" (Retry, Cancel).
+
+Try Again looks at the drive again. Continue deletes the db first (not
+while a game holds it), then the patches lowest first, and downloads the
+base; the game has no resources until that download is done, and a
+download broken off goes on at the next start (the db is missing: the
+base is downloaded, from the part's bytes). Cancel: PLAY off, nothing
+deleted. Nothing is deleted without Continue; `check quiet` asks nothing
+and stops with the words.
 
 **The time.** The archives are read once each, from their start to their
 end (the base keeps its files in that order), the part is written forwards,

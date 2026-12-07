@@ -892,10 +892,11 @@ read_base_list() {
         check_row "$BASE_LIST:$n" "$sha" "$size" "$url"
         [[ " $url " == *" $PATCHES_URL/$name "* ]] || die "$BASE_LIST:$n: no URL is $PATCHES_URL/$name (the list of another patches server?)"
         if [[ -z $BASE_ROW ]]; then
-            if ! [[ $name =~ ^resources\.db\.base_([1-9][0-9]{0,2})$ ]] || ! is_revision "${BASH_REMATCH[1]}"; then
+            number=${name#resources.db.base_}
+            if [[ $number == "$name" ]] || ! is_revision "$number"; then
                 die "$BASE_LIST:$n: the first row is the base: resources.db.base_<n>, n the last revision it holds"
             fi
-            BASE_REV=${BASH_REMATCH[1]} BASE_ROW="$name $sha $size $url"
+            BASE_REV=$number BASE_ROW="$name $sha $size $url"
         else
             number=$(patch_number "$name") || die "$BASE_LIST:$n: $name is not resources.db.patch_<n>"
             ((number > top && number <= BASE_REV)) ||

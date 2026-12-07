@@ -209,6 +209,31 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.build(self.root / 'refused', '--downloads=' + str(listed))
 
+    def test_a_releases_base_goes_beside_the_updater_and_into_the_file_without_it(self):
+        # The updater's file as release/lib.sh base_file_text writes it (the
+        # updater's own test reads the same one), and the base's row.
+        named = Path(overlay.HERE, '..', '..', 'client', 'updater', 'logic', 'tests', 'data', 'updater_skhid.base')
+        row = self.root / 'base.tsv'
+        row.write_text(f'resources.db.base_202\t{"a" * 64}\t5000\thttp://h/x/resources.db.base_202 https://m/y\n',
+                       encoding='ascii')
+        output = self.root / 'based'
+        self.build(output, '--base=' + str(named), '--downloads=' + str(row))
+        self.assertEqual((output / 'game' / 'binaries' / 'x86' / 'updater_skhid.base').read_bytes(), named.read_bytes())
+        alone = (output / overlay.WITHOUT_UPDATER).read_bytes().decode('ascii')
+        self.assertTrue(alone.endswith(
+            f'#skhid-file resources.db.base_202 {"a" * 64} 5000 http://h/x/resources.db.base_202 https://m/y\r\n'))
+        # Its cmd part finds that row, and its PowerShell asks the list over
+        # the base.
+        self.assertIn('findstr /b /c:"#skhid-file resources.db.base_" "%SKHID_BAT%"', alone)
+        self.assertIn("'/patches' + $(if ($base) { '?base=' + $base.Revision }", alone)
+        # Without one: no such file.
+        self.build(self.root / 'plain')
+        self.assertFalse((self.root / 'plain' / 'game' / 'binaries' / 'x86' / 'updater_skhid.base').exists())
+        wrong = self.root / 'wrong.base'
+        wrong.write_bytes(b'skhid-base 2\n')
+        with self.assertRaises(SystemExit):
+            self.build(self.root / 'refused-base', '--base=' + str(wrong))
+
     def test_folder_and_zip_ship_identical_player_files(self):
         folder, archive = self.root / 'overlay', self.root / 'release.zip'
         self.build(folder)

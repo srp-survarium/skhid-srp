@@ -70,8 +70,9 @@ use updater_logic::zip;
 use windows_sys::Win32::System::Environment::GetCommandLineW;
 use windows_sys::Win32::System::Threading::{ExitProcess, GetCurrentThreadId};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, GetWindowThreadProcessId, IDRETRY, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_RETRYCANCEL,
-    MB_SETFOREGROUND, MB_TOPMOST, MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW, PostMessageW,
+    FindWindowW, GetWindowThreadProcessId, IDCANCEL, IDCONTINUE, IDRETRY, IDTRYAGAIN, MB_CANCELTRYCONTINUE,
+    MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_RETRYCANCEL, MB_SETFOREGROUND, MB_TOPMOST, MESSAGEBOX_RESULT,
+    MESSAGEBOX_STYLE, MessageBoxW, PostMessageW,
     SetDlgItemTextW, WM_COMMAND,
 };
 
@@ -479,8 +480,31 @@ impl Session {
     }
 }
 
+/// The answers of the boxes under test, in turn: `SKHID_TEST_BOXES`, words
+/// of Windows' buttons (`retry`, `tryagain`, `continue`, `cancel`, `ok`)
+/// with commas between, for the Wine tests (`tests/test_db_patches.py`),
+/// where no one can press one. Past the last, Cancel. `None`: not set, the
+/// boxes are shown.
+fn test_answer() -> Option<MESSAGEBOX_RESULT> {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    static ANSWERED: AtomicUsize = AtomicUsize::new(0);
+    let answers = std::env::var("SKHID_TEST_BOXES").ok()?;
+    let at = ANSWERED.fetch_add(1, Ordering::Relaxed);
+    Some(match answers.split(',').nth(at) {
+        Some("retry") => IDRETRY,
+        Some("tryagain") => IDTRYAGAIN,
+        Some("continue") => IDCONTINUE,
+        Some("ok") => windows_sys::Win32::UI::WindowsAndMessaging::IDOK,
+        _ => IDCANCEL,
+    })
+}
+
 /// One of the updater's own boxes, on top: Windows' answer (the button).
 fn show_box(caption: &str, message: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+    if let Some(answer) = test_answer() {
+        log!("box, answered {answer} by SKHID_TEST_BOXES: {message}");
+        return answer;
+    }
     let title = win::wide(caption);
     let body = win::wide(message);
     unsafe {
@@ -506,6 +530,31 @@ fn warning_box(caption: &str, message: &str) {
 /// Windows' Retry and Cancel. `true`: Retry.
 fn retry_box(caption: &str, message: &str) -> bool {
     show_box(caption, message, MB_RETRYCANCEL | MB_ICONWARNING) == IDRETRY
+}
+
+/// What the player chose in the box of too little room for the base
+/// (`base.rs`).
+pub(crate) enum RoomAnswer {
+    /// Space was freed: look again.
+    TryAgain,
+    /// Delete the old resources and download the base.
+    Download,
+    Cancel,
+}
+
+/// The box of too little room for the base, in the game's language: with
+/// `download`, Windows' Cancel, Try Again and Continue (the download);
+/// else Retry and Cancel. `check quiet`: no box, Cancel.
+pub(crate) fn room_box(session: &Session, message: &str, download: bool) -> RoomAnswer {
+    if session.quiet || session.stopped() {
+        return RoomAnswer::Cancel;
+    }
+    let style = if download { MB_CANCELTRYCONTINUE } else { MB_RETRYCANCEL };
+    match show_box(text::TITLE, message, style | MB_ICONWARNING) {
+        IDTRYAGAIN | IDRETRY => RoomAnswer::TryAgain,
+        IDCONTINUE if download => RoomAnswer::Download,
+        _ => RoomAnswer::Cancel,
+    }
 }
 
 /// Between tries while the server restarts.
@@ -877,6 +926,9 @@ enum Done {
     /// Security or held by another program: PLAY stays off, the player is
     /// told what to do, and Retry runs the update again.
     Stop(Stop, String),
+    /// The player was asked in a box of the updater's own and declined
+    /// (too little room for the base): PLAY stays off; the words, said.
+    Declined(String),
 }
 
 /// The update: the overlay, then the revision gate (`gate::behind`) and the
@@ -923,7 +975,7 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
             );
             return done;
         }
-        Done::Stopped | Done::Failed(_) | Done::Behind(_) | Done::Stop(..) => return done,
+        Done::Stopped | Done::Failed(_) | Done::Behind(_) | Done::Stop(..) | Done::Declined(_) => return done,
     }
     // A game older than the server lets in (or, the site not asked, than
     // the newest release signed) is not played, whatever its patches.
@@ -952,6 +1004,7 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
             base::Outcome::InPlace => {}
             base::Outcome::Stopped => return Done::Stopped,
             base::Outcome::Blocked(message) => return Done::Failed(message),
+            base::Outcome::Declined(message) => return Done::Declined(message),
             base::Outcome::Stop(stop, name) => return Done::Stop(stop, name),
         },
         Err(message) => return Done::Failed(message),
@@ -1853,6 +1906,11 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
         Done::Stopped => {
             log!("stopped");
             (exit::OK, false)
+        }
+        Done::Declined(message) => {
+            log!("FAILED: {message} (told in the box)");
+            session.state(state::ERROR);
+            (exit::FAILED, false)
         }
         Done::Failed(message) if said => {
             log!("FAILED: {message}");

@@ -174,6 +174,98 @@ pub fn way(db: Db, base: &Base, missing: u64) -> Way {
     }
 }
 
+/// Left free on the game's drive after the base is made or downloaded.
+pub const MARGIN: u64 = 1 << 30;
+
+/// The game's drive as the step finds it, in bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Disk {
+    pub free: u64,
+    /// The base's part an earlier run left: a compaction writes over it, a
+    /// download goes on from it (a compaction's bytes are the base's).
+    pub part: u64,
+    /// The patches the base is made of that the folder lacks: downloaded
+    /// before it is made here.
+    pub missing: u64,
+    /// The old resources: `resources.db` and every `resources.db.patch_<n>`
+    /// in the folder.
+    pub old: u64,
+}
+
+/// Whether the way the base takes fits on the drive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Room {
+    Fits,
+    /// `more` bytes are to be freed for it. `download`: the base's bytes
+    /// still to download, when deleting the old resources makes room for
+    /// that download; the player chooses.
+    Short { more: u64, download: Option<u64> },
+}
+
+/// Made here, the base needs its size, the missing patches and the margin
+/// beside what is there (the part is written over). Downloaded, its size
+/// less the part's bytes and the margin. A player of the release before has
+/// the stock db and every patch (28.1 GB at revision 87 for a base of 17.3
+/// GB), so deleting them always makes room for the download; a folder with
+/// fewer patches (releases skipped, a deletion broken off) may not have
+/// that much: then it is to be freed by the player alone.
+pub fn room(way: Way, base: &Base, disk: Disk) -> Room {
+    let download = base.file.size.saturating_sub(disk.part).saturating_add(MARGIN);
+    let needed = match way {
+        Way::InPlace => return Room::Fits,
+        Way::Compact => base
+            .file
+            .size
+            .saturating_add(disk.missing)
+            .saturating_add(MARGIN)
+            .saturating_sub(disk.part),
+        Way::Download => download,
+    };
+    if disk.free >= needed {
+        return Room::Fits;
+    }
+    Room::Short {
+        more: needed - disk.free,
+        download: (disk.free.saturating_add(disk.old) >= download)
+            .then(|| base.file.size.saturating_sub(disk.part)),
+    }
+}
+
+/// `bytes` in GB with one decimal, rounded up, with the language's mark.
+fn gigabytes(bytes: u64, comma: bool) -> String {
+    let tenths = (u128::from(bytes) * 10).div_ceil(1 << 30);
+    alloc::format!("{}{}{}", tenths / 10, if comma { ',' } else { '.' }, tenths % 10)
+}
+
+/// The box of [`Room::Short`] in the game's language
+/// (`crate::replay::LANGUAGES` order; English for an unknown one), for the
+/// drive of the game folder. With `download` (the old resources' bytes, the
+/// download's) its buttons are Windows' Cancel, Try Again and Continue:
+/// free the space and try again, or continue to delete and download; else
+/// Retry and Cancel.
+pub fn short_words(language: Option<u32>, folder: &str, more: u64, download: Option<(u64, u64)>) -> String {
+    let drive = crate::disk::drive(folder);
+    let language = language.filter(|&n| n < 5).unwrap_or(0);
+    let more = gigabytes(more, language != 0);
+    let Some((old, size)) = download else {
+        return match language {
+            1 => alloc::format!("Для подготовки ресурсов игры на диске {drive} нужно ещё {more} ГБ свободного места. Освободите его и повторите попытку. До этого игра не запустится."),
+            2 => alloc::format!("Для підготовки ресурсів гри на диску {drive} потрібно ще {more} ГБ вільного місця. Звільніть його і повторіть спробу. Доти гра не запуститься."),
+            3 => alloc::format!("Für die Ressourcen des Spiels fehlen auf Laufwerk {drive} noch {more} GB freier Speicherplatz. Gib ihn frei und versuche es erneut. Bis dahin startet das Spiel nicht."),
+            4 => alloc::format!("Do przygotowania zasobów gry brakuje {more} GB wolnego miejsca na dysku {drive}. Zwolnij je i spróbuj ponownie. Do tego czasu gra się nie uruchomi."),
+            _ => alloc::format!("Preparing the game's resources needs {more} GB more free space on drive {drive}. Free it, then try again. PLAY stays off until then."),
+        };
+    };
+    let (old, size) = (gigabytes(old, language != 0), gigabytes(size, language != 0));
+    match language {
+        1 => alloc::format!("Для подготовки ресурсов игры на диске {drive} нужно ещё {more} ГБ свободного места. Освободите его и повторите попытку, или продолжите: старые ресурсы (game\\resources.db и патчи, {old} ГБ) будут удалены и вместо этого скачано {size} ГБ. До этого игра не запустится."),
+        2 => alloc::format!("Для підготовки ресурсів гри на диску {drive} потрібно ще {more} ГБ вільного місця. Звільніть його і повторіть спробу, або продовжте: старі ресурси (game\\resources.db і патчі, {old} ГБ) буде видалено, а натомість завантажено {size} ГБ. Доти гра не запуститься."),
+        3 => alloc::format!("Für die Ressourcen des Spiels fehlen auf Laufwerk {drive} noch {more} GB freier Speicherplatz. Gib ihn frei und versuche es erneut, oder fahre fort: Die alten Ressourcen (game\\resources.db und Patches, {old} GB) werden gelöscht und stattdessen {size} GB heruntergeladen. Bis dahin startet das Spiel nicht."),
+        4 => alloc::format!("Do przygotowania zasobów gry brakuje {more} GB wolnego miejsca na dysku {drive}. Zwolnij je i spróbuj ponownie albo kontynuuj: stare zasoby (game\\resources.db i łatki, {old} GB) zostaną usunięte, a zamiast tego zostanie pobrane {size} GB. Do tego czasu gra się nie uruchomi."),
+        _ => alloc::format!("Preparing the game's resources needs {more} GB more free space on drive {drive}. Free it, then try again; or continue: the old resources (game\\resources.db and its patches, {old} GB) are deleted and {size} GB downloaded instead. PLAY stays off until then."),
+    }
+}
+
 /// The record of the base's last hash, `updater_skhid.base.checked` beside
 /// the updater: the quick check of [`crate::checked`], for the one file.
 ///
@@ -291,6 +383,17 @@ mod tests {
     }
 
     #[test]
+    fn the_file_as_the_release_writes_it_is_read() {
+        // release/lib.sh base_file_text, of a base of two patches (jq's
+        // lists: no spaces).
+        let base = parse(include_bytes!("../tests/data/updater_skhid.base")).unwrap();
+        assert_eq!((base.revision, base.db_size, base.file.size), (202, 4000, 5000));
+        assert_eq!(base.file.addresses.len(), 2);
+        assert_eq!(base.patches_size(), 300);
+        assert_eq!(base.patches.patches[1].addresses[1].text, "https://m/p202");
+    }
+
+    #[test]
     fn anything_else_is_no_base() {
         let good = good();
         assert_eq!(parse(b""), Err(BaseError::Form));
@@ -329,6 +432,77 @@ mod tests {
         assert_eq!(way(Db::Other(17_331_619_829), &base, 0), Way::Download);
         assert_eq!(way(Db::Other(1), &base, 0), Way::Download);
         assert_eq!(way(Db::Missing, &base, 0), Way::Download);
+    }
+
+    #[test]
+    fn too_little_room_to_make_it_offers_the_download_when_deleting_makes_room() {
+        const GB: u64 = 1 << 30;
+        let base = parse(good().as_bytes()).unwrap();
+        let size = base.file.size;
+        // Revision 87's players: the stock db and every patch, 28.1 GB.
+        let release_before = 28_144_603_447;
+        let disk = |free, part, missing, old| Disk { free, part, missing, old };
+        // Room: made here, nothing asked.
+        assert_eq!(room(Way::Compact, &base, disk(size + MARGIN, 0, 0, release_before)), Room::Fits);
+        assert_eq!(room(Way::InPlace, &base, disk(0, 0, 0, 0)), Room::Fits);
+        // Too little: the bytes to free, and the download.
+        assert_eq!(
+            room(Way::Compact, &base, disk(size, 0, 0, release_before)),
+            Room::Short { more: MARGIN, download: Some(size) }
+        );
+        // A player of the release before always has room once the old
+        // files go, however little is free.
+        for free in [0, GB, 10 * GB, size] {
+            assert!(matches!(
+                room(Way::Compact, &base, disk(free, 0, 0, release_before)),
+                Room::Short { download: Some(_), .. }
+            ));
+        }
+        // A release skipped: its patch is downloaded first, and counted.
+        let missing = 1_570_000_000;
+        assert_eq!(
+            room(Way::Compact, &base, disk(size + MARGIN, 0, missing, release_before - missing)),
+            Room::Short { more: missing, download: Some(size) }
+        );
+        // A part an earlier run left: written over, or gone on from.
+        let part = 5 * GB;
+        assert_eq!(room(Way::Compact, &base, disk(size + MARGIN - part, part, 0, release_before)), Room::Fits);
+        assert_eq!(
+            room(Way::Download, &base, disk(MARGIN, part, 0, 0)),
+            Room::Short { more: size - part, download: None }
+        );
+        assert_eq!(room(Way::Download, &base, disk(size - part + MARGIN, part, 0, 0)), Room::Fits);
+        // The stock db and two patches, a nearly full drive: deleting them
+        // is not room enough; the player frees it.
+        assert_eq!(
+            room(Way::Download, &base, disk(GB, 0, 0, 6_285_533_906 + 2 * GB)),
+            Room::Short { more: size + MARGIN - GB, download: None }
+        );
+        // A deletion broken off: what is left of the old files still counts.
+        assert_eq!(
+            room(Way::Download, &base, disk(size, 0, 0, MARGIN)),
+            Room::Short { more: MARGIN, download: Some(size) }
+        );
+    }
+
+    #[test]
+    fn the_words_say_the_drive_and_the_gigabytes_in_every_language() {
+        const GB: u64 = 1 << 30;
+        let english = short_words(None, "D:\\Games\\Survarium\\game", GB + 1, Some((28 * GB, 17 * GB + GB / 2)));
+        assert!(english.starts_with("Preparing the game's resources needs 1.1 GB more free space on drive D:."), "{english}");
+        assert!(english.contains("(game\\resources.db and its patches, 28.0 GB) are deleted and 17.5 GB downloaded"), "{english}");
+        assert_eq!(short_words(Some(9), "D:\\x", GB + 1, Some((28 * GB, 17 * GB + GB / 2))), english);
+        let alone = short_words(None, "D:\\x", 3 * GB, None);
+        assert_eq!(
+            alone,
+            "Preparing the game's resources needs 3.0 GB more free space on drive D:. Free it, then try again. PLAY stays off until then."
+        );
+        for language in 1..5 {
+            let text = short_words(Some(language), "D:\\x", GB + 1, Some((28 * GB, 17 * GB + GB / 2)));
+            assert!(text.contains("D:") && text.contains("1,1") && text.contains("28,0") && text.contains("17,5"), "{text}");
+            let alone = short_words(Some(language), "D:\\x", 3 * GB, None);
+            assert!(alone.contains("D:") && alone.contains("3,0") && !alone.contains("resources.db"), "{alone}");
+        }
     }
 
     #[test]

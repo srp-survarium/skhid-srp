@@ -95,7 +95,12 @@ Made or downloaded, the bytes go to `game\.skhid-base.<sha256>.part`, are read b
 only the recorded SHA-256 is renamed over `resources.db`. Then the patch step deletes the patches the
 base replaced, lowest first, and fetches the list's.
 
-- **The disk:** the base's size free beside what is there (17.4 GB), then 28.1 GB go.
+- **The disk:** the base's size and 1 GB free beside what is there (18.4 GB), then 28.1 GB go.
+  With less, the player is asked (the owner, 2026-12-07): free the space and try again, or
+  continue: the old db and patches are deleted first and the base downloaded (17.3 GB, which
+  always fits once a player of the release before deletes 28.1 GB; with fewer patches it may
+  not, and then only "free X GB" is offered). Nothing is deleted without that choice
+  (`client/updater/README.md`, "The disk").
 - **The time:** each archive read once from its start to its end (the base keeps its files in that
   order: stock's first, then each patch's), the part written forwards, read back once: three passes
   of 17.3 GB. 10 minutes at 100 MB/s; two or three on an SSD.

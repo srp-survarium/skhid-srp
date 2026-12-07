@@ -14,6 +14,15 @@
 //!   base): the base is downloaded from its addresses, as the game's
 //!   archive is (`game::fetch_whole`: mirrors, a part gone on from).
 //!
+//! - Too little room on the game's drive for the way it takes
+//!   (`base::room`): the player is asked ([`Run::way_with_room`]). Free
+//!   the space and try again (looked at again), or, when deleting the old
+//!   resources makes room for the download, continue: `resources.db` and
+//!   every patch are deleted, and the base is downloaded. Nothing is
+//!   deleted without that choice. The game then has no resources until the
+//!   download is done; a download broken off goes on at the next start
+//!   (the db is missing: the base is downloaded, from the part's bytes).
+//!
 //! Either way the bytes go to `game\.skhid-base.<sha256>.part`, are
 //! flushed, read back and hashed, and only a file with the base's SHA-256
 //! is renamed over `resources.db` (one rename: the db is the old file or
@@ -28,9 +37,10 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use updater_logic::base::{self, Base, Checked, Db, Way, way};
+use updater_logic::base::{self, Base, Checked, Db, Disk, Room, Way, way};
 use updater_logic::compact::{self, Error, Read, Write};
 use updater_logic::file_error::Stop;
+use updater_logic::patches::FILE_PREFIX;
 use updater_logic::pipe::{ToLauncher, state, step};
 use updater_logic::route::SiteRoute;
 use updater_logic::sha256::to_hex;
@@ -38,7 +48,7 @@ use windows_sys::Win32::Foundation::{
     ERROR_CANCELLED, ERROR_HANDLE_EOF, ERROR_LOCK_VIOLATION, ERROR_SHARING_VIOLATION,
 };
 
-use crate::Session;
+use crate::{RoomAnswer, Session};
 use crate::game::{self, Wanted};
 use crate::install::Layout;
 use crate::log::log;
@@ -48,8 +58,6 @@ use crate::win::{self, Code, File};
 
 /// The game's db, in the game folder: the game holds it while it runs.
 const DB_NAME: &str = "resources.db";
-/// Room left on the disk after the base is written.
-const DISK_MARGIN: u64 = 64 << 20;
 /// What the log calls the base's download (`download::line`).
 const LABEL: &str = "skhid-base";
 /// How often the db is tried while another program holds it a moment (an
@@ -65,6 +73,8 @@ pub enum Outcome {
     Stopped,
     /// PLAY stays off, with these words.
     Blocked(String),
+    /// The player was asked and declined: PLAY stays off, the words said.
+    Declined(String),
     /// Windows Security does not let a file be written or replaced
     /// (`updater_logic::file_error`).
     Stop(Stop, String),
@@ -74,6 +84,8 @@ enum Fail {
     Stopped,
     /// What the player is told, what the log says.
     Blocked(String, String),
+    /// What the player was asked, what the log says.
+    Declined(String, String),
     Stop(Stop, String),
 }
 
@@ -273,11 +285,112 @@ impl Run<'_> {
             .sum()
     }
 
+    /// The old resources in the folder: `resources.db` and every patch, by
+    /// their names, with their sizes.
+    fn old(&self) -> Vec<(String, u64)> {
+        core::iter::once(String::from(DB_NAME))
+            .chain(win::list(&self.layout.game_dir, &format!("{FILE_PREFIX}*")))
+            .filter_map(|name| {
+                let size = win::file_size(&place(self.layout, &name)).ok()?;
+                Some((name, size))
+            })
+            .collect()
+    }
+
+    /// The way the base takes, once the game's drive has room for it. With
+    /// too little the player is asked: free space and try again (looked at
+    /// again), or continue: the old resources deleted, the base downloaded.
+    fn way_with_room(&mut self, db: Db) -> Result<Way, Fail> {
+        loop {
+            let missing = self.missing();
+            let way = way(db, self.base, missing);
+            let Some(free) = win::free_space(&self.layout.game_dir) else {
+                log!("base: the free space of {} is not known: not checked", self.layout.game_dir);
+                return Ok(way);
+            };
+            let old = self.old();
+            let disk = Disk {
+                free,
+                part: win::file_size(&self.part).unwrap_or(0),
+                missing,
+                old: old.iter().map(|(_, size)| size).sum(),
+            };
+            let (more, download) = match base::room(way, self.base, disk) {
+                Room::Fits => return Ok(way),
+                Room::Short { more, download } => (more, download),
+            };
+            log!(
+                "base: too little room to {} it: {disk:?}, {more} bytes more needed; {}",
+                if way == Way::Compact { "make" } else { "download" },
+                match download {
+                    Some(size) => format!("deleting the old resources makes room for its download ({size} bytes)"),
+                    None => "deleting the old resources would not make room either".into(),
+                }
+            );
+            let language = win::documents().as_deref().and_then(win::game_language);
+            let words = base::short_words(language, &self.layout.game_dir, more, download.map(|size| (disk.old, size)));
+            self.session.state(state::ERROR);
+            let answer = crate::room_box(self.session, &words, download.is_some());
+            if !self.session.pump() {
+                return Err(Fail::Stopped);
+            }
+            match answer {
+                RoomAnswer::TryAgain => {
+                    log!("base: the player tries again");
+                    self.session.state(state::CHECKING);
+                }
+                RoomAnswer::Download => {
+                    log!("base: the player chooses the download: the old resources are deleted");
+                    self.session.state(state::CHECKING);
+                    self.delete(&old)?;
+                    return Ok(Way::Download);
+                }
+                RoomAnswer::Cancel => {
+                    let why = format!("{more} bytes more needed on the drive, nothing deleted");
+                    return Err(if self.session.quiet { Fail::Blocked(words, why) } else { Fail::Declined(words, why) });
+                }
+            }
+        }
+    }
+
+    /// Deletes the old resources, the db first (the game holds it while it
+    /// runs; nothing is deleted then), the patches lowest first.
+    fn delete(&mut self, old: &[(String, u64)]) -> Result<(), Fail> {
+        let db = place(self.layout, DB_NAME);
+        match File::alone(&db) {
+            Ok(file) => drop(file),
+            Err(code) if win::is_missing(code) => {}
+            Err(code) => return Err(self.refused(&db, code)),
+        }
+        let mut names: Vec<&(String, u64)> = old.iter().collect();
+        names.sort_by_key(|(name, _)| (name != DB_NAME, updater_logic::patches::file_number(name)));
+        for (name, size) in names {
+            let path = place(self.layout, name);
+            match win::delete(&path) {
+                Ok(()) => log!("base: deleted {name} ({size} bytes)"),
+                Err(code) if win::is_missing(code) => {}
+                Err(code) => return Err(self.refused(&path, code)),
+            }
+        }
+        Ok(())
+    }
+
+    fn refused(&self, path: &str, code: Code) -> Fail {
+        let why = format!("{path} cannot be deleted ({}, error {code})", win::error_text(code));
+        if Stop::of(code) == Some(Stop::Virus) {
+            Fail::Stop(Stop::Virus, DB_NAME.into())
+        } else if code == ERROR_SHARING_VIOLATION || code == ERROR_LOCK_VIOLATION {
+            Fail::Blocked(text::base_game_running(), why)
+        } else {
+            Fail::Blocked(text::base_failed(), why)
+        }
+    }
+
     /// The disk has `needed` bytes for the part (what it holds now counts:
     /// it is written over or gone on from).
     fn room(&self, needed: u64) -> Result<(), Fail> {
         let held = win::file_size(&self.part).unwrap_or(0);
-        let needed = needed.saturating_sub(held).saturating_add(DISK_MARGIN);
+        let needed = needed.saturating_sub(held).saturating_add(base::MARGIN);
         match win::free_space(&self.layout.game_dir) {
             Some(free) if free < needed => Err(Fail::Blocked(
                 text::disk_full(&self.layout.game_dir, needed, free),
@@ -483,7 +596,7 @@ impl Run<'_> {
         }
         // A part an earlier run finished and could not put in place.
         let mut made = self.whole()?;
-        if !made && way(db, base, self.missing()) == Way::Compact {
+        if !made && self.way_with_room(db)? == Way::Compact {
             log!(
                 "base: resources.db is the game's own ({} bytes): the base is made of it and its patches here",
                 base.db_size
@@ -529,6 +642,10 @@ pub fn run(session: &mut Session, layout: &Layout, site: &SiteRoute, base: &Base
         Err(Fail::Blocked(message, why)) => {
             log!("base: BLOCKED: {why}. The player is told: {message}");
             Outcome::Blocked(message)
+        }
+        Err(Fail::Declined(message, why)) => {
+            log!("base: the player declined: {why}");
+            Outcome::Declined(message)
         }
         Err(Fail::Stop(stop, name)) => {
             log!("base: BLOCKED: Windows Security holds {name}");
