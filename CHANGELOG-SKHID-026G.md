@@ -9,6 +9,53 @@ release that made it what it is now.
 
 ---
 
+## 7 Dec, 19:56 — TODO: the owner's words (update required)
+
+<!-- Revision 89 (026g-rev89), released 2026-12-07 19:56 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3386 /admin: one-line short cells, one account lookup, chat mutes list; Account, Bots, New account off /admin
+- TODO: #3387 Admin pages: mark addresses of known VPN and hosting networks
+- TODO: #3388 Admin pages: the country beside every address
+- TODO: #3392 Equip whole set: a set's back piece by its tier when its name says no set
+- TODO: #3394 Site kits: rank colour on the name only, cards that fit, module icons, built-in and rolled apart
+- TODO: #3391 Release: fetch the country table in the preflight, keep the image build offline
+- TODO: #3390 Names: no premium mark on items, here or on the site
+- TODO: #3389 Lamps: London (v0.42)'s evening dims a broken tube's room probe
+- TODO: #3393 Patch 282: a carried idle gives the new weapon's hands the old player's targets
+- TODO: #3397 Armour sets as data: one table of every set, one reader (replaces #3375)
+- TODO: #3396 Notes: the plain exoskeleton's failed default camouflage cooks are harmless
+- TODO: #3372 Patch 300: a cook is hurried to its end, not for 3 s; the timing says a player's cooks after its skin
+- TODO: #3395 Patch 300: a click's player never waits for one made ahead; the players kept are the weapons nearest the pointer
+- TODO: #3398 Patch 282: a player made ahead keeps the idle through its first tick's selection
+- TODO: #3399 Speedruns: switching the mode keeps the map; selects on one row again
+- TODO: #3376 Lobby: an armour set on its pieces' cards and under the kit's weight row
+- TODO: #3377 Armour sets on the site: a line a set on a player's Equipment tab, a Sets table in the wiki
+- TODO: #3383 mapdata: three exact cuts in the grid builder (flight prefixes kept, step 3 with bounds, a clip's root kept)
+- TODO: #3402 Lobby: computed numbers without float tails (speed tooltip's -8.2%)
+- TODO: #3405 Speedruns page: title says the runs are bot matches
+- TODO: #3407 Artifact Hunt: the carrier's glow on his body, not at his feet
+- TODO: #3401 Pay bonuses roll: silver on guns, experience and faction reputation on body armour and trousers
+- TODO: #3403 Pilgrim container: artefact power restored 0.08 %/s
+- TODO: #3410 SOCOM 16 magazine 20; Vepr-12 dispersion 0.8 as the Molot
+- TODO: #3404 Own camouflages: the weapon in its paint as their lobby icon; Appearance lists only what fits
+- TODO: #3400 Lobby: an inventory row's card built once the pointer rests on it
+- TODO: #3408 Catch the Artifact: the carrier's glow on his body, not at his feet
+- TODO: #3411 Ash-12: 12.7x55 at 410 m/s, 30 rounds a pack
+- TODO: #3409 Armour set bonus: a mark left of the helmet, its bonus on hover
+- TODO: #3415 Heavy armour set: +1 item depth; one kit layout for every caller
+- TODO: #3413 Embroidered Flag of Ireland named apart; German received experience
+- TODO: #3412 Rename armour and loadouts: same window, rules and patch as the weapons'
+- TODO: #3419 Bots' accuracy per match: the game's bullets and hits at humans and at bots (logging only)
+- TODO: #3421 Bots' accuracy follow-ups: presses in a VecDeque, the check leaves out places that changed hands
+- TODO: #3416 Speedruns: records on top, their holders linked with their clans
+- TODO: #3414 Armour sets: srp's own modifiers as set bonuses (Heavy armour, Nomad)
+- TODO: #3406 Lamps: a broken tube's room gives way to a lamp-free stand-in (no tint, no band)
+- TODO: #3418 weapon-kit check: the Sets tables and the camo_paint icons its harness lacked
+- TODO: #3380 Release 90 (no new content): one resources.db, made by the updater of a player's own files
+- TODO: #3423 Pilgrim set: +1 artifact container
+- TODO: #3422 Keeper of the Artifacts: London's client_objects counts after its lamps
+- TODO: #3426 Server image: copy the set bonus mark the web server includes
+
 ## 7 Dec, 08:28 — TODO: the owner's words (update required)
 
 <!-- Revision 88 (026g-rev88), released 2026-12-07 08:28 UTC. To be worded for players; what it shipped: -->
