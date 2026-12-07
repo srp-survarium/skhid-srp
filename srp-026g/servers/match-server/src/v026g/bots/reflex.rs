@@ -5550,8 +5550,11 @@ impl Reflex {
                 // [TR2] A burst under way ends with the life: its record, and those not yet taken, go on to the trace.
                 self.close_fired();
                 let fired_notes = std::mem::take(&mut self.fired_notes);
+                // [accuracy] So do its rounds by target not yet taken.
+                let rounds_at = std::mem::take(&mut self.rounds_at);
                 *self = Self::armed_carrying(self.arms, self.left());
                 self.fired_notes = fired_notes;
+                self.rounds_at = rounds_at;
             }
             self.life = Some(me.spawned);
         }
@@ -11273,6 +11276,27 @@ mod tests {
         quiet.burst_fired(1_000, 7, (3, 31.4, "seen", false), WeaponClass::Rifle);
         quiet.sent(1_100, 0, 0.0);
         assert!(quiet.take_fired_notes().is_empty());
+    }
+
+    /// [accuracy] The rounds of each tick's shots go to its last press's target, traced or not, and outlive a new life
+    /// until taken.
+    #[test]
+    fn the_rounds_go_to_the_last_press_target() {
+        let mut reflex = Reflex::default();
+        let mut rounds = [0u32; 2];
+        for (now, target) in [(1_000, 3), (1_050, 3), (1_100, 5), (1_150, 5)] {
+            reflex.burst_fired(now, 7, (target, 20.0, "seen", false), WeaponClass::Rifle);
+            reflex.sent(now, key::FIRE, 0.0);
+            rounds[usize::from(target == 5)] += u32::from(reflex.seen().1);
+        }
+        assert!(rounds[0] > 0 && rounds[1] > 0, "the cadence fired at both: {rounds:?}");
+        let mut me = body(7, 0, Vec3::ZERO, 0.0);
+        reflex.new_life(&me);
+        me.spawned = 9_000;
+        reflex.new_life(&me);
+        let taken: Vec<_> = reflex.take_rounds_at().by_target().collect();
+        assert_eq!(taken, [(3, rounds[0]), (5, rounds[1])]);
+        assert_eq!(reflex.take_rounds_at().by_target().count(), 0, "taken once");
     }
 
     /// [range-fire] The check refuses points out of order, a falling decile, a zero decile and an empty list; the all-off
