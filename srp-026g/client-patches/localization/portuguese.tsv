@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	DPM balcânico
 st_camo_atlas_balkan_splinter	Estilhaços balcânicos
 st_camo_atlas_basalt_shard	Estilhaço de basalto
 st_camo_atlas_belarusian_band	Faixa bielorrussa
+st_camo_atlas_bilibin_firebird	Pássaro de Fogo de Bilibin
 st_camo_atlas_birch_leaf	Folha de bétula
 st_camo_atlas_black_ice	Gelo negro
 st_camo_atlas_black_thicket	Matagal negro
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Folha em brasa
 st_camo_atlas_erdl_highland	ERDL de planalto
 st_camo_atlas_erdl_lowland	ERDL de planície
 st_camo_atlas_fab_lizard	Lagarto FAB
+st_camo_atlas_firebird	Pássaro de Fogo
 st_camo_atlas_fired_clay	Barro cozido
 st_camo_atlas_folk_cut	Recorte folclórico
 st_camo_atlas_frogskin	Pele de sapo
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Guilhochê
 st_camo_atlas_harbor_tiger	Tigre do porto
 st_camo_atlas_hazard_pixel	Pixel de perigo
 st_camo_atlas_honey_rosette	Roseta mel
+st_camo_atlas_hutsul_kilim	Kilim hutsul
 st_camo_atlas_icelandic_broadbrush	Pincelada larga islandesa
 st_camo_atlas_icelandic_stone_chip	Lasca de pedra islandesa
 st_camo_atlas_icelandic_watercolor	Aquarela islandesa
@@ -622,6 +625,7 @@ st_camo_atlas_kingfisher_cut_paper	Papel recortado martim-pescador
 st_camo_atlas_kingfisher_reed_stripe	Listra de junco martim-pescador
 st_camo_atlas_kingfisher_screenprint	Serigrafia martim-pescador
 st_camo_atlas_korchak_clay	Argila Korchak
+st_camo_atlas_kurpie_star	Estrela Kurpie
 st_camo_atlas_lagoon_rosette	Roseta laguna
 st_camo_atlas_lapis_cloud	Nuvem lápis-lazúli
 st_camo_atlas_lapis_netting	Rede lápis-lazúli
@@ -658,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Leque de ondas marítimo
 st_camo_atlas_mauve_static	Estática malva
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
+st_camo_atlas_mokosh	Mokosh
 st_camo_atlas_moro	Moro
 st_camo_atlas_mosaic_cubes	Cubos de mosaico
 st_camo_atlas_moser_astarta	Astarta
@@ -689,6 +694,7 @@ st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera deserto
 st_camo_atlas_peche_goldfish	Estrela de peixinhos
 st_camo_atlas_persimmon_ink	Tinta caqui
+st_camo_atlas_perun_oak	Carvalho de Perun
 st_camo_atlas_petal_wash	Aguada de pétalas
 st_camo_atlas_pewter_cut_paper	Papel recortado estanho
 st_camo_atlas_pewter_reed_stripe	Listra de junco estanho
@@ -733,6 +739,7 @@ st_camo_atlas_shard_winter	Inverno de estilhaços
 st_camo_atlas_sienna_wash	Aguada siena
 st_camo_atlas_signal_grid	Grade de sinal
 st_camo_atlas_silver_rosette	Roseta prateada
+st_camo_atlas_sirin_alkonost	Sirin e Alkonost
 st_camo_atlas_snow_terrain	Terreno nevado
 st_camo_atlas_star_ember	Brasa estrelada
 st_camo_atlas_star_forest	Floresta estrelada

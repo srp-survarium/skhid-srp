@@ -1,0 +1,41 @@
+The 7 tiles of this folder (slavic/catalog.tsv, items 3222-3228) are drawn by slavic_art.py
+(2026-12-07): five are original drawings in Slavic folk and myth styles, two are cut from
+public-domain pictures. The owner picked them on 2026-12-07 from the contemporary Slavic options.
+The script reproduces all seven WebPs byte for byte (checked 2026-12-07 with NumPy 2.4.4,
+SciPy 1.17.1 and Pillow 12.2.0); for the two pictures it needs the source files named below,
+each checked by its SHA-256.
+
+Original drawings (no input file; nothing traced or downloaded; no third-party artwork):
+
+3222 hutsul-kilim      Hutsul Kilim: stepped lozenges of a Hutsul (Carpathian) woven kilim in
+                       muted earth colours, drawn as woven cells with the weft ribs.
+3223 firebird          Firebird (Zhar-ptitsa): birds with raised wings, crests and barbed tail
+                       plumes ending in eyes, outlined on near-black.
+3224 sirin-alkonost    Sirin and Alkonost: the crowned bird-maidens of Slavic legend, in rows.
+3225 perun-oak         Perun's Oak: oak leaves and acorns with the static six-petal rosette in a
+                       circle (the "thunder mark", not a rotating sign).
+3226 mokosh            Mokosh: the raised-arms figure between riders, as cross-stitch.
+
+Pictures (public domain):
+
+3227 bilibin-firebird  Ivan Bilibin (1876-1942), "Prince Ivan and the Firebird", illustration
+                       for the tale of Prince Ivan, the Firebird and the Grey Wolf, 1899.
+                       Public domain (the author died more than 70 years ago; the file page says
+                       public domain).
+                       https://commons.wikimedia.org/wiki/File:Firebird_(big).jpeg
+                       file Firebird__big_.jpeg, 3765 x 4172,
+                       SHA-256 ebbec23ee9e3710505c7e32429b2c16a2a32024ce9d761ef6488abd7017ba492
+                       Square (1950, 0) side 1260 px: the firebird's tail plumes among the
+                       apple-tree leaves (no figure, no signature), made to repeat by wrapping
+                       its opposite edges over the next 210 px along the cheapest seam.
+3228 kurpie-star       Unknown maker, Kurpie paper cut "kółko" or "gwiazda" (circle or star),
+                       village of Kadzidło, 1933, from the Polish National Library (Polona,
+                       80150828), cropped. Public domain (PD-old, Public Domain Mark on the file
+                       page).
+                       https://commons.wikimedia.org/wiki/File:Wycinanka_Kurpiowska_%22kolko%22_albo_%22gwiazda%22_ze_wsi_Kadzidlo_1933_(80150828)_(cropped).jpg
+                       file kurpie-gwiazda-1933.jpg, 2460 x 2460,
+                       SHA-256 49fc2da099be355e89cf4b1944ad9cf3dbdf08b13ba7e4766f0942e645290477
+                       Square (369, 369) side 1722 px, wrapped the same way. The star has
+                       straight spokes (a static sign).
+
+No licence has been stated for the five original tiles. The project owner has to set one.

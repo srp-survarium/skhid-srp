@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	Balkan-DPM
 st_camo_atlas_balkan_splinter	Balkansplitter
 st_camo_atlas_basalt_shard	Basaltscherbe
 st_camo_atlas_belarusian_band	Belarussisches Zierband
+st_camo_atlas_bilibin_firebird	Bilibins Feuervogel
 st_camo_atlas_birch_leaf	Birkenblatt
 st_camo_atlas_black_ice	Glatteis
 st_camo_atlas_black_thicket	Schwarzes Dickicht
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Glutblatt
 st_camo_atlas_erdl_highland	ERDL-Hochland
 st_camo_atlas_erdl_lowland	ERDL-Tiefland
 st_camo_atlas_fab_lizard	FAB-Eidechse
+st_camo_atlas_firebird	Feuervogel
 st_camo_atlas_fired_clay	Gebrannter Ton
 st_camo_atlas_folk_cut	Scherenschnitt
 st_camo_atlas_frogskin	Froschhaut
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Guilloche
 st_camo_atlas_harbor_tiger	Hafentiger
 st_camo_atlas_hazard_pixel	Warnpixel
 st_camo_atlas_honey_rosette	Honigrosette
+st_camo_atlas_hutsul_kilim	Huzulischer Kelim
 st_camo_atlas_icelandic_broadbrush	Island-Breitpinsel
 st_camo_atlas_icelandic_stone_chip	Island-Steinsplitt
 st_camo_atlas_icelandic_watercolor	Island-Aquarell
@@ -622,6 +625,7 @@ st_camo_atlas_kingfisher_cut_paper	Eisvogel-Scherenschnitt
 st_camo_atlas_kingfisher_reed_stripe	Eisvogel-Schilfstreifen
 st_camo_atlas_kingfisher_screenprint	Eisvogel-Siebdruck
 st_camo_atlas_korchak_clay	Kortschak-Ton
+st_camo_atlas_kurpie_star	Kurpie-Stern
 st_camo_atlas_lagoon_rosette	Lagunenrosette
 st_camo_atlas_lapis_cloud	Lapis-Wolke
 st_camo_atlas_lapis_netting	Lapis-Netz
@@ -658,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Marine-Wellenfächer
 st_camo_atlas_mauve_static	Malvenrauschen
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
+st_camo_atlas_mokosh	Mokosch
 st_camo_atlas_moro	Moro
 st_camo_atlas_mosaic_cubes	Mosaikwürfel
 st_camo_atlas_moser_astarta	Astarta
@@ -689,6 +694,7 @@ st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera Wüste
 st_camo_atlas_peche_goldfish	Goldfischstern
 st_camo_atlas_persimmon_ink	Kakitusche
+st_camo_atlas_perun_oak	Peruns Eiche
 st_camo_atlas_petal_wash	Blütenlasur
 st_camo_atlas_pewter_cut_paper	Zinn-Scherenschnitt
 st_camo_atlas_pewter_reed_stripe	Zinn-Schilfstreifen
@@ -733,6 +739,7 @@ st_camo_atlas_shard_winter	Splitterwinter
 st_camo_atlas_sienna_wash	Siena-Lasur
 st_camo_atlas_signal_grid	Signalraster
 st_camo_atlas_silver_rosette	Silberrosette
+st_camo_atlas_sirin_alkonost	Sirin und Alkonost
 st_camo_atlas_snow_terrain	Schneegelände
 st_camo_atlas_star_ember	Sternenglut
 st_camo_atlas_star_forest	Sternenwald
