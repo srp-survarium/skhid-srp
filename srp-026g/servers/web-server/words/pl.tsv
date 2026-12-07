@@ -92,7 +92,6 @@ Legal notice	Informacje prawne
 Not found.	Nie znaleziono.
 Too many wrong tokens; wait a minute.	Za dużo błędnych tokenów; poczekaj minutę.
 Wrong token.	Błędny token.
-No such user.	Nie ma takiego użytkownika.
 New accounts are taken again.	Nowe konta są znów przyjmowane.
 New accounts are refused; existing players sign in as before.	Nowe konta nie są przyjmowane; obecni gracze logują się jak dotąd.
 Maintenance cancelled.	Przerwa techniczna odwołana.
@@ -102,13 +101,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	Przerwa techniczna zacznie się
 for {hours} h	na {hours} godz.
 for good	na zawsze
 Address {net} banned {how_long}; {kicked} session(s) ended.	Adres {net} zbanowany {how_long}; zakończone sesje: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Nie ma takiego użytkownika ani adresu. Jeśli kilka kont ma to samo imię, podaj nazwę użytkownika, którą się loguje.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} zbanowany {how_long}; zakończone sesje: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 Jego adres {net} też (zakończone kolejne sesje: {more}).
  Its address is not known, so no address was banned.	 Jego adres jest nieznany, więc nie zbanowano żadnego adresu.
 Address {net} unbanned.	Adres {net} odbanowany.
 {net} was not banned (a range is lifted as it was banned).	{net} nie był zbanowany (zakres zdejmuje się taki, jaki został zbanowany).
-No such user or address.	Nie ma takiego użytkownika ani adresu.
 {target} unbanned.	{target} odbanowany.
 {target} was not banned.	{target} nie był zbanowany.
  Its address {ip} too.	 Jego adres {ip} też.
@@ -164,7 +161,6 @@ New accounts are refused for now.	Nowe konta są na razie odrzucane.
 Take new registrations	Przyjmuj rejestracje
 Shown once the token is right.	Widoczne po podaniu prawidłowego tokenu.
 Password	Hasło
-User name	Nazwa użytkownika
 Silver, + or -	Srebro, + lub -
 Change	Zmień
 Admin	Administrator
@@ -175,12 +171,9 @@ Unban	Odbanowanie
 Bans	Bany
 Maintenance	Przerwa techniczna
 Signups	Rejestracja
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Nazwa użytkownika albo adres lub zakres (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Godziny (puste: na zawsze)
-Reason (only admins see it)	Powód (widzą go tylko administratorzy)
 Also ban the address it last signed in from	Zbanuj też adres, z którego ostatnio się logował
 Ban	Zbanuj	button
-User name, or an address or range	Nazwa użytkownika albo adres lub zakres
 Also lift the ban of its last address	Zdejmij też ban z jego ostatniego adresu
 Unban	Odbanuj	button
 Refresh	Odśwież
@@ -224,8 +217,6 @@ Address	Adres
 Chat mutes	Wyciszenia czatu
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 Baza danych była zajęta: srp zapisze to w ciągu kilku sekund (historia poniżej pojawi się następnym razem).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Błąd: zmiana jest tylko w pamięci: baza danych jej nie przyjęła ({error}). srp ponowi zapis; sprawdź jego log.
-No 0.26g account has that id.	Żadne konto 0.26g nie ma takiego id.
-More than one account has that character name: type its user name or #id.	Tę nazwę postaci ma więcej niż jedno konto: wpisz nazwę użytkownika lub #id.
 Silver is a whole number, + or -, or empty.	Srebro to liczba całkowita, + lub -, albo puste pole.
 {0}: silver {1} → {2} ({3}).	{0}: srebro {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Wpisz srebro do dodania (+) lub zabrania (-). Saldo jest poniżej.
@@ -245,7 +236,6 @@ A reason is required: the player is told it.	Wymagany jest powód: gracz go zoba
 {name}'s chat muted {0}.	Czat gracza {name} wyciszony {0}.
 {name}'s chat was not muted.	Czat gracza {name} nie był wyciszony.
 {name}'s chat unmuted.	Czat gracza {name} przywrócony.
-Account: user name or character name	Konto: nazwa użytkownika lub nazwa postaci
 Reason (the player is told it)	Powód (gracz go zobaczy)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Nikt nie dostaje jego wiadomości czatu, na żadnym kanale; zamiast tego gracz dostaje "muted for &lt;powód&gt;" (albo "muted until &lt;czas&gt; UTC: &lt;powód&gt;"). Do cofnięcia wyciszenia wystarczy konto.
 Mute	Wycisz
@@ -274,7 +264,6 @@ Apply to {0}	Zastosuj do {0}
 Done	Gotowe
 Preview	Podgląd
 Silver	Srebro
-Account: user name, character name or #id	Konto: nazwa użytkownika, nazwa postaci lub #id
 Reason (required; only admins see it)	Powód (wymagany; widzą go tylko administratorzy)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Podgląd pokazuje saldo przed i po; nic się nie zmienia przed „Zastosuj”. Saldo nigdy nie spada poniżej 0. Otwarta gra od razu pokaże zmianę.
 Preview	Podgląd	button
@@ -309,8 +298,6 @@ Comes with	Wbudowane
 Modifiers	Modyfikatory
 Weapons	Broń
 Built into some items	Wbudowane w niektóre przedmioty
-No account signs in with that user name (character names are not looked up).	Żadne konto nie loguje się tą nazwą użytkownika (nazwy postaci nie są wyszukiwane).
-Type the user name the player signs in with.	Wpisz nazwę użytkownika, którą gracz się loguje.
 Check the account below, then press the reset button.	Sprawdź konto poniżej, a potem naciśnij przycisk resetu.
 That user name now means another account: nothing was changed. Check it below.	Ta nazwa użytkownika oznacza teraz inne konto: nic nie zmieniono. Sprawdź je poniżej.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	Hasło konta {login} wyczyszczone; zakończone sesje: {ended}. Następne logowanie, z dowolnym hasłem, ustawi nowe.
@@ -323,17 +310,14 @@ no	nie
 Last sign-in	Ostatnie logowanie
 Signed in now	Teraz zalogowany
 Reset the password of {0}	Zresetuj hasło konta {0}
-User name the player signs in with (not the character name)	Nazwa użytkownika, którą gracz się loguje (nie nazwa postaci)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Czyści hasło: następne logowanie gracza, z dowolnym hasłem, ustawi je jako nowe (decyzja właściciela, 2026-10-18). Kto zaloguje się pierwszy, ten je ustawi, więc resetuj, gdy gracz jest gotów się zalogować. Gra zalogowana na to konto zostanie wylogowana. Wielkość liter nie ma znaczenia.
 Quests	Zadania
 Pay by match level	Wypłata według poziomu rozgrywki
-Enter an account ID.	Wpisz ID konta.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Nieprawidłowy nick: co najmniej 3 znaki, najwyżej 63 bajty UTF-8, bez spacji i znaków sterujących.
 A reason is required.	Wymagany jest powód.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Ten nick lub jego cyrylicki/łaciński sobowtór jest już zajęty.
 No such account ID.	Nie ma konta o takim ID.
 Account #{account_id} renamed: {0} → {1}.	Konto #{account_id} przemianowane: {0} → {1}.
-Account ID	ID konta
 New nickname	Nowy nick
 Reason (admin history only)	Powód (tylko w historii administratora)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Zmienia nick od razu i za darmo. Login i postępy pozostają bez zmian. Powtórzone nicki i cyrylickie/łacińskie sobowtóry są odrzucane.

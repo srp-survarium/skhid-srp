@@ -31,9 +31,28 @@ The same forms, the same handlers, on two pages:
   Admins tab or with `release/moderate admin <name> on|off`. The last admin
   stays one.
 - **What `/admin` may not do** (the owner, 2026-12-07): give or take money
-  or items, plan a maintenance, make or remove admins. The page decides the
+  or items, change an account's level, experience or reputation (the
+  Account tab), set the bots, make a new account, plan a maintenance, make
+  or remove admins. The server page keeps all of them (`release/moderate
+  add-account` goes through it). The page decides the
   forms it has (`PageAuth::has`): it shows none of those tabs, and a form of
   one sent to it is refused.
+- **The account a form names** (the owner, 2026-12-07: every form alike;
+  `Web::resolve_account`): ban, unban, mute, unmute, password, rename,
+  kick, a player's page, the logs' filter and the server page's own tabs
+  take it one way. `#178` is the account of that id; `178`, a user name or
+  a name players see (the site's or the 0.26g character's, in any case) is
+  every account it can mean. One is the account; several are refused,
+  each listed with its id, never one guessed. Each answer names the
+  account as `#178 Fasojib`. The page's own buttons send `#<id>`. The logs'
+  filter shows the lines of the account it names, else the lines holding
+  its text.
+- **Tables:** short values (accounts, dates, addresses) keep to one line,
+  notes and reasons break between words and take the width left; a table
+  wider than a phone scrolls sideways.
+- **Chat mutes:** the Mute tab lists those in force, the soonest to end
+  first: the account, the end, the reason, who muted it and when (its row
+  of the audit trail), an Unmute button (`unmute_id=#<id>`).
 - **Forms:** the tabs as before, and: sign-ups open/close from the Bans tab
   too, a new account with an optional password, the Admins tab (the server
   page's).
@@ -56,8 +75,9 @@ The same forms, the same handlers, on two pages:
 
 ## Live nickname changes (2026-11-12)
 
-The **Rename** tab takes an exact decimal account ID (optionally prefixed with
-`#`), the new nickname and an admin-only reason. It applies immediately without
+The **Rename** tab takes the account (`#<id>`, or a name only one account
+has: see "The account a form names"), the new nickname and an admin-only
+reason. It applies immediately without
 charging, ending sessions or restarting the server. Account IDs, logins,
 passwords, friends and progress stay unchanged. It also works for an account
 that has not entered the 0.26g lobby yet.
@@ -104,11 +124,10 @@ No live deployment or in-game validation is implied by these tests.
 - **Where:** the 0.26g admin pages (the server page `/<SRP_ADMIN_PATH>`,
   or `/admin` for an admin signed in), tabs **Money** and **Take items**. The 0.21d page's
   Money tab is unchanged (at once, for testing).
-- **The account:** the user name it signs in with (any case), the character
-  name if only one account has it, or `#<account id>`. Bare digits are a
-  name only, never an id: a name that several accounts have, or an account
-  that has not signed in to 0.26g yet, says so and loads no account. The
-  page shows user name, character name, account id
+- **The account:** as every form takes it (see "The account a form names"):
+  `#<id>`, or an id, user name or name only one account has. Several
+  accounts are listed, none loaded; one that has not signed in to 0.26g
+  yet says so. The page shows user name, character name, account id
   (decimal and hex, as the logs write it) and whether its game is open.
 - **Money:** a signed amount of silver (`generic_money`, the one currency since gold was
   removed on 2026-11-08). The balance never goes below 0 (nor past `u32::MAX`): a

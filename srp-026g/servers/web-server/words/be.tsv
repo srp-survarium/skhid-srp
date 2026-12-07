@@ -92,7 +92,6 @@ Legal notice	Прававая інфармацыя
 Not found.	Не знойдзена.
 Too many wrong tokens; wait a minute.	Занадта шмат няправільных токенаў; пачакайце хвіліну.
 Wrong token.	Няправільны токен.
-No such user.	Няма такога карыстальніка.
 New accounts are taken again.	Новыя акаўнты зноў прымаюцца.
 New accounts are refused; existing players sign in as before.	Новыя акаўнты не прымаюцца; гульцы з акаўнтам уваходзяць як раней.
 Maintenance cancelled.	Тэхнічныя работы адменены.
@@ -102,13 +101,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	Тэхнічныя работы
 for {hours} h	на {hours} гадз
 for good	назаўсёды
 Address {net} banned {how_long}; {kicked} session(s) ended.	Адрас {net} заблакаваны {how_long}; завершана сесій: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Няма такога карыстальніка ці адраса. Калі гэтае імя ў некалькіх акаўнтаў, пакажыце імя для ўваходу.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} заблакаваны {how_long}; завершана сесій: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 І яго адрас {net} (завершана яшчэ сесій: {more}).
  Its address is not known, so no address was banned.	 Яго адрас невядомы, таму адрас не заблакаваны.
 Address {net} unbanned.	Адрас {net} разблакаваны.
 {net} was not banned (a range is lifted as it was banned).	{net} не быў заблакаваны (дыяпазон здымаецца такім, якім яго заблакавалі).
-No such user or address.	Няма такога карыстальніка ці адраса.
 {target} unbanned.	{target} разблакаваны.
 {target} was not banned.	{target} не быў заблакаваны.
  Its address {ip} too.	 І яго адрас {ip}.
@@ -164,7 +161,6 @@ New accounts are refused for now.	Новыя акаўнты цяпер не пр
 Take new registrations	Прымаць новыя рэгістрацыі
 Shown once the token is right.	Паказваюцца пасля правільнага токена.
 Password	Пароль
-User name	Імя карыстальніка
 Silver, + or -	Срэбра, + або -
 Change	Змяніць
 Admin	Адміністратар
@@ -175,12 +171,9 @@ Unban	Разбан
 Bans	Баны
 Maintenance	Работы
 Signups	Рэгістрацыя
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Імя карыстальніка, адрас або дыяпазон (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Гадзіны (пуста — назаўсёды)
-Reason (only admins see it)	Прычына (бачаць толькі адміны)
 Also ban the address it last signed in from	Таксама заблакаваць адрас, з якога ён уваходзіў апошнім
 Ban	Заблакаваць	button
-User name, or an address or range	Імя карыстальніка, адрас або дыяпазон
 Also lift the ban of its last address	Таксама разблакаваць яго апошні адрас
 Unban	Разблакаваць	button
 Refresh	Абнавіць
@@ -224,8 +217,6 @@ Address	Адрас
 Chat mutes	Адключаныя чаты
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 База была занятая: srp запіша гэта на працягу некалькіх секунд (гісторыя ніжэй з'явіцца наступным разам).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Памылка: змена ёсць толькі ў памяці: база яе не прыняла ({error}). srp паўторыць запіс; праверце яго журнал.
-No 0.26g account has that id.	Ні ў аднаго акаўнта 0.26g няма такога id.
-More than one account has that character name: type its user name or #id.	Гэтае імя персанажа ёсць у некалькіх акаўнтаў: увядзіце імя для ўваходу або #id.
 Silver is a whole number, + or -, or empty.	Срэбра — цэлы лік, + або -, або пуста.
 {0}: silver {1} → {2} ({3}).	{0}: срэбра {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Увядзіце срэбра, каб дадаць (+) або забраць (-). Баланс ніжэй.
@@ -245,7 +236,6 @@ A reason is required: the player is told it.	Патрэбна прычына: я
 {name}'s chat muted {0}.	Чат {name} адключаны {0}.
 {name}'s chat was not muted.	Чат {name} не быў адключаны.
 {name}'s chat unmuted.	Чат {name} уключаны.
-Account: user name or character name	Акаўнт: імя для ўваходу або імя персанажа
 Reason (the player is told it)	Прычына (яе пакажуць гульцу)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Яго радкі чату не атрымлівае ніхто ні ў адным канале; замест гэтага ён атрымлівае "muted for &lt;прычына&gt;" (або "muted until &lt;час&gt; UTC: &lt;прычына&gt;"). Для зняцця патрэбны толькі акаўнт.
 Mute	Адключыць чат
@@ -274,7 +264,6 @@ Apply to {0}	Прымяніць да {0}
 Done	Гатова
 Preview	Прагляд
 Silver	Срэбра
-Account: user name, character name or #id	Акаўнт: імя для ўваходу, імя персанажа або #id
 Reason (required; only admins see it)	Прычына (абавязкова; бачаць толькі адміны)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Прагляд паказвае баланс да і пасля; да «Прымяніць» нічога не мяняецца. Баланс не апускаецца ніжэй за 0. Адкрытая гульня адразу пакажа змену.
 Preview	Праглядзець	button
@@ -309,8 +298,6 @@ Comes with	Ёсць адразу
 Modifiers	Мадыфікатары
 Weapons	Зброя
 Built into some items	Убудаваныя ў некаторыя прадметы
-No account signs in with that user name (character names are not looked up).	Ніводны акаўнт не ўваходзіць з такім імем (імёны персанажаў не шукаюцца).
-Type the user name the player signs in with.	Увядзіце імя, з якім гулец уваходзіць у гульню.
 Check the account below, then press the reset button.	Праверце акаўнт ніжэй, потым націсніце кнопку скіду.
 That user name now means another account: nothing was changed. Check it below.	Гэтае імя цяпер азначае іншы акаўнт: нічога не зменена. Праверце яго ніжэй.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	Пароль {login} скінуты; завершана сесій: {ended}. Наступны ўваход, з любым паролем, задасць новы.
@@ -323,17 +310,14 @@ no	не
 Last sign-in	Апошні ўваход
 Signed in now	Цяпер у гульні
 Reset the password of {0}	Скінуць пароль {0}
-User name the player signs in with (not the character name)	Імя, з якім гулец уваходзіць (не імя персанажа)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Скідае пароль: наступны ўваход гульца, з любым паролем, задае яго як новы (рашэнне ўладальніка, 2026-10-18). Хто ўвойдзе першым, той яго і задасць, таму скідайце, калі гулец гатовы ўвайсці. Гульня, што ўвайшла ў гэты акаўнт, выйдзе з яго. Рэгістр не мае значэння.
 Quests	Заданні
 Pay by match level	Аплата па ўзроўні матчу
-Enter an account ID.	Увядзіце ID акаўнта.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Некарэктны нік: мінімум 3 сімвалы, не больш за 63 байты UTF-8, без прабелаў і кіравальных сімвалаў.
 A reason is required.	Патрэбна прычына.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Гэты нік або яго кірылічны/лацінскі двайнік ужо заняты.
 No such account ID.	Няма такога ID акаўнта.
 Account #{account_id} renamed: {0} → {1}.	Акаўнт #{account_id} перайменаваны: {0} → {1}.
-Account ID	ID акаўнта
 New nickname	Новы нік
 Reason (admin history only)	Прычына (толькі ў гісторыі адміністратара)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Мяняе нік адразу і бясплатна. Лагін і прагрэс захоўваюцца. Аднолькавыя нікі і кірылічныя/лацінскія двайнікі забароненыя.
