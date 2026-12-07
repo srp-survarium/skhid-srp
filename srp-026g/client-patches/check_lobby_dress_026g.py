@@ -187,21 +187,26 @@ class Lobby:
             raise AssertionError(f"{start:#x} did not reach {until:#x}")
         return [c for c in self.calls if c[0] not in ("log_filter", "log", "malloc", "free")]
 
-    def profile(self, at, worn):
-        """A profile at `at` whose kit 0 wears `worn` {slot: item id}, as the server would send it."""
+    def profile(self, at, worn, others=None):
+        """A profile at `at` whose kit 0 wears `worn` {slot: item id}, as the server would send it;
+        each other kit `others` {kit: worn} gives, else the same."""
+        others = others or {}
         cpu = self.cpu
         inventory = bytes(cpu.mem_read(at + PROFILE, 8))
         cpu.mem_write(at, bytes(PROFILE))
         cpu.mem_write(at + PROFILE, inventory)
         cpu.mem_write(at + 8, b"Tester\0")
-        cpu.mem_write(at + 0x57, b"\x03")
+        cpu.mem_write(at + 0x57, b"\x03" if others else b"\x01")  # one kit unless others are told
         for kit in range(3):
             cpu.mem_write(at + SLOTS + kit * KIT, b"\xff\xff\x00\x00" * 23)
             word(cpu, at + 0x754 + kit * KIT, KIT_ID + kit)
-        for n, (slot, item) in enumerate(sorted(worn.items())):
+        items = sorted({item for kit in [worn, *others.values()] for item in kit.values()})
+        for n, item in enumerate(items):
             cpu.mem_write(at + ITEMS + n * ITEM, struct.pack("<IH", item, item % 1000) + bytes(ITEM - 6))
-            cpu.mem_write(at + SLOTS + 4 * slot, struct.pack("<HH", n, 1))
-        cpu.mem_write(at + 0x1564, bytes([len(worn)]))
+        for kit in range(3):                                      # every kit as kit 0 unless told
+            for slot, item in others.get(kit, worn).items():
+                cpu.mem_write(at + SLOTS + kit * KIT + 4 * slot, struct.pack("<HH", items.index(item), 1))
+        cpu.mem_write(at + 0x1564, bytes([len(items)]))
         self.revision += 1
         word(cpu, at + 0x45FC, self.revision)
 
@@ -213,10 +218,10 @@ class Lobby:
     def setup(self, profile, character=CHAR):
         return self.run(SETUP, RETURN, (character, 0), eax=profile)
 
-    def view(self, worn):
+    def view(self, worn, kit=0):
         """The movie's srp_shown_kit: the kit's id, then a slot and an item id for each item worn."""
         cpu = self.cpu
-        values = [KIT_ID] + [v for slot, item in sorted(worn.items()) for v in (slot, item)]
+        values = [KIT_ID + kit] + [v for slot, item in sorted(worn.items()) for v in (slot, item)]
         cpu.mem_write(CALL, b"srp_shown_kit\0")
         for n, value in enumerate(values):
             cpu.mem_write(CALL + 0x100 + 24 * n, struct.pack("<IIII", 0, 4, value, 0) + bytes(8))
@@ -311,11 +316,11 @@ class Lobby:
             cpu.hook_del(hook)
         return None
 
-    def worn(self, profile):
-        """The item ids kit 0 of `profile` wears, by slot."""
+    def worn(self, profile, kit=0):
+        """The item ids kit `kit` of `profile` wears, by slot."""
         out = {}
         for slot in range(23):
-            index = struct.unpack("<H", self.cpu.mem_read(profile + SLOTS + 4 * slot, 2))[0]
+            index = struct.unpack("<H", self.cpu.mem_read(profile + SLOTS + kit * KIT + 4 * slot, 2))[0]
             if index != 0xFFFF:
                 out[slot] = u32(self.cpu, profile + ITEMS + index * ITEM)
         return out
@@ -532,10 +537,10 @@ def scenario(data):
     lobby.view(helmet_c)
     lobby.frame()
     dropped, calls = lobby.made()
-    say.append(("a player whose hands are no longer asked for is let go: the shown one stays, nothing spawned or "
-                "taken out, no query left",
+    say.append(("a player whose hands are no longer asked for is kept, not shown: the shown one stays, nothing "
+                "spawned or taken out, no query left, the kept one on a profile of its own",
                 lobby.shown() == first and not {"spawn", "insert", "remove", "finish"} & set(names(calls))
-                and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF and u32(cpu, dropped + 0x6B8) in copies))
+                and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF and lobby.own(dropped) and u32(cpu, dropped + 0xD0) == 1))
     gun_2 = {0: HELMET_C, 7: GUN_2, 8: AMMO}
     lobby.view(gun_2)
     lobby.frame()
@@ -596,6 +601,88 @@ def scenario(data):
     lobby.frame()
     say.append(("the next lobby begins anew: one player asked for, whatever the copies were left as",
                 [q["class"] for q in lobby.queries] == [0x54] and u32(cpu, CHAR + 0xD2B8) == 0))
+    return say
+
+
+def ahead_player(data):
+    """A first weapon the player is near: its player is made ahead, kept unspawned and shown at the
+    click by the game's own on_player_ready."""
+    lobby = Lobby(data)
+    cpu = lobby.cpu
+    say = []
+    kit = {0: HELMET_A, 7: GUN, 8: AMMO}
+    gun_3 = {0: HELMET_A, 7: GUN_3, 8: AMMO}
+    first = lobby.first(kit)
+    lobby.view(kit)
+    lobby.frame()
+    lobby.near([(7, GUN), (7, GUN_3)])
+    lobby.frame()
+    say.append(("a first weapon near that is not the one held: its player is asked for (class 54h), the kit shown "
+                "with it in the hands", [q["class"] for q in lobby.queries] == [0x54]
+                and lobby.worn(lobby.queries[0]["profile"]) == gun_3))
+    kept, calls = lobby.made()
+    say.append(("made, it is kept and not shown: nothing spawned or taken out, on a profile of its own, one "
+                "reference of ours, no query left",
+                lobby.shown() == first and not {"spawn", "insert", "remove", "finish"} & set(names(calls))
+                and lobby.own(kept) and u32(cpu, kept + 0xD0) == 1 and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF
+                and lobby.frame() == [] and not lobby.queries))
+    kept_profile = u32(cpu, kept + 0x6B8)
+    lobby.view(gun_3)
+    calls = lobby.frame()
+    say.append(("the click on that weapon: the kept player is shown in that frame by the game's own "
+                "on_player_ready (the shown one taken out, the kept one spawned and inserted), nothing asked for",
+                lobby.shown() == kept and names(calls)[:2] == ["remove", "finish"]
+                and [c[1] for c in calls if c[0] == "remove"] == [first] and "spawn" in names(calls)
+                and "insert" in names(calls) and not lobby.queries))
+    say.append(("it stays on the profile it was kept on, the kit it was made with; the shown copy is that kit",
+                u32(cpu, kept + 0x6B8) == kept_profile and lobby.worn(kept_profile) == gun_3
+                and lobby.worn(lobby.mirror()) == gun_3))
+    say.append(("the player taken out and the one shown each walk their own pair (unload_to_profile returns)",
+                lobby.unload(first) is None and lobby.unload(kept) is None))
+    lobby.frame()
+    lobby.frame()
+    say.append(("the old weapon, near, is made ahead in its turn", [q["class"] for q in lobby.queries] == [0x54]
+                and lobby.worn(lobby.queries[0]["profile"]) == kit))
+    again, _ = lobby.made()
+    again_profile = u32(cpu, again + 0x6B8)
+    calls = lobby.run(UNLOAD_MENU, 0x21D15C, ebp=MENU, ebx=0)
+    say.append(("the lobby menu's unload lets a kept player go and frees its profile",
+                again in [c[1] for c in calls if c[0] == "release"] and again_profile in lobby.freed))
+    return say
+
+
+def kit_switch(data):
+    """The account's other kits: each one's player made ahead, kept unspawned, and shown by the game's
+    on_player_ready at the switch, nothing asked for then."""
+    lobby = Lobby(data)
+    cpu = lobby.cpu
+    say = []
+    kit = {0: HELMET_A, 7: GUN, 8: AMMO}
+    other = {0: HELMET_B, 7: GUN_3, 8: AMMO}
+    lobby.profile(ACCOUNT, kit, {1: other})
+    lobby.setup(ACCOUNT)
+    first, _ = lobby.made()
+    lobby.idle(first)
+    lobby.view(kit)
+    lobby.frame()
+    lobby.frame()
+    say.append(("the other kit not shown: its player is asked for ahead (class 54h), made of that kit",
+                [q["class"] for q in lobby.queries] == [0x54] and lobby.worn(lobby.queries[0]["profile"], 1) == other))
+    kept, calls = lobby.made()
+    say.append(("made, it is kept and not shown: nothing spawned or taken out, on a profile of its own",
+                lobby.shown() == first and not {"spawn", "insert", "remove", "finish"} & set(names(calls))
+                and lobby.own(kept) and lobby.frame() == [] and not lobby.queries))
+    lobby.view(other, 1)
+    calls = lobby.frame()
+    say.append(("the switch to that kit: its kept player is shown at that frame by the game's on_player_ready, "
+                "nothing asked for", lobby.shown() == kept and "spawn" in names(calls)
+                and [c[1] for c in calls if c[0] == "remove"] == [first] and not lobby.queries))
+    say.append(("the shown copy names that kit", cpu.mem_read(CHAR + 0xD2B5, 1)[0] == 1
+                and lobby.worn(lobby.mirror(), 1) == other))
+    lobby.frame()
+    lobby.frame()
+    say.append(("the kit left is made ahead in its turn", [q["class"] for q in lobby.queries] == [0x54]
+                and lobby.worn(lobby.queries[0]["profile"], 0) == kit))
     return say
 
 
@@ -682,7 +769,7 @@ def main():
     patched, _ = base.build(data, "section", Path(base.default_bin("section")).read_bytes(),
                             None, Path(base.late_join_bin()).read_bytes())
     patched = bytes(patched)
-    results = original(data) + scenario(patched) + crashes(patched) + squad(patched)
+    results = original(data) + scenario(patched) + ahead_player(patched) + kit_switch(patched) + crashes(patched) + squad(patched)
     failed = 0
     for what, ok in results:
         print(("ok   " if ok else "FAIL ") + what)
