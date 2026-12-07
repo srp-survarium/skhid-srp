@@ -211,7 +211,7 @@ pub(crate) fn panel(lang: Lang, view: &super::AdminView) -> String {
             };
             let last_ip = found
                 .last_ip
-                .map_or_else(|| lang.t("unknown"), |ip| ip.to_string());
+                .map_or_else(|| escape(&lang.t("unknown")), crate::networks::address_html);
             let online = if found.online {
                 lang.t("yes: its game is signed out")
             } else {
@@ -237,7 +237,7 @@ pub(crate) fn panel(lang: Lang, view: &super::AdminView) -> String {
                 lang.t("Last sign-in"),
                 escape(&last_sign_in),
                 lang.t("Last address"),
-                escape(&last_ip),
+                last_ip,
                 lang.t("Signed in now"),
                 escape(&online),
                 found.id,

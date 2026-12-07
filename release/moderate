@@ -61,6 +61,7 @@ few minutes, so a brand-new account may not be in srp.db yet ("not saved yet").
 """
 
 import argparse
+import bisect
 import datetime
 import difflib
 import html
@@ -516,6 +517,40 @@ def when(until):
     return "until " + datetime.datetime.fromtimestamp(until, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
 
 
+NETWORKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "srp-026g", "servers", "web-server", "networks")
+_networks = None
+
+
+def _address_key(text):
+    """An address as one number, IPv4 as its IPv4-mapped IPv6 address (the
+    admin pages' `networks::key`)."""
+    ip = ipaddress.ip_address(text)
+    return int(ipaddress.IPv6Address("::ffff:%s" % ip)) if ip.version == 4 else int(ip)
+
+
+def network_note(addr):
+    """` [VPN: Mullvad]` for an address of a known VPN or hosting network,
+    else "": the admin pages' table (srp-026g/servers/web-server/networks,
+    made by its `build`), read here; offline, nothing is sent anywhere."""
+    global _networks
+    if not addr:
+        return ""
+    try:
+        key = _address_key(address(addr))
+    except ValueError:
+        return ""
+    if _networks is None:
+        def rows(name):
+            with open(os.path.join(NETWORKS, name), encoding="utf-8") as f:
+                return [line.rstrip("\n").split("\t") for line in f if line.strip() and not line.startswith("#")]
+        names = {r[0]: ("VPN: " if r[1] == "vpn" else "hosting: ") + r[2].strip() for r in rows("known.tsv")}
+        ranges = sorted((_address_key(r[0]), _address_key(r[1]), names[r[2]]) for r in rows("ranges.tsv"))
+        _networks = (ranges, [r[0] for r in ranges])
+    ranges, starts = _networks
+    at = bisect.bisect_right(starts, key) - 1
+    return " [%s]" % ranges[at][2] if at >= 0 and key <= ranges[at][1] else ""
+
+
 def account_line(acc):
     if acc is None:
         return "(not saved yet)"
@@ -542,6 +577,7 @@ def event_line(event):
     acc = event["account"]
     addr = event.get("addr")
     shown = addr or ((acc or {}).get("last_ip") and "%s (last)" % acc["last_ip"]) or "-"
+    shown += network_note(addr or (acc or {}).get("last_ip"))
     kind = event["kind"]
     who = account_line(acc) if acc else "%s (no account)" % event["name"]
     if kind == "registered" and acc is None:
@@ -613,7 +649,8 @@ def who(args):
     if not accounts:
         sys.exit("moderate: no account matches %r" % args.target)
     for acc in accounts:
-        emit(args, acc, "%s  %s%s" % (acc["last_ip"] or "-", account_line(acc), same_ip_line(acc)))
+        emit(args, acc, "%s%s  %s%s" % (
+            acc["last_ip"] or "-", network_note(acc["last_ip"]), account_line(acc), same_ip_line(acc)))
 
 
 MODULE_REPORT = re.compile(
