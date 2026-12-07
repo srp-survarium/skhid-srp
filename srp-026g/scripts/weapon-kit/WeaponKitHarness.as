@@ -232,7 +232,7 @@ package
             domain.getDefinition("survarium.data.LocalizationData").setData(text("english"));
             at = "the icons";
             var Container:Class = C("survarium.data.IconContainer");
-            for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_big","vouchers","modifiers"])
+            for each(var icons:String in ["weapons","equipment","consumables","factionItemIcons","bundles","decals","camo","camo_paint","camo_big","vouchers","modifiers"])
             {
                new Container(icons,8,8,new BitmapData(8,8,true,0xff808080),false,1,0,0,false);
             }
