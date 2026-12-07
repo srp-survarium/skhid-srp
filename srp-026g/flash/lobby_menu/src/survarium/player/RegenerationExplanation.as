@@ -1,6 +1,7 @@
 package survarium.player
 {
    import survarium.constants.PlayerModifier;
+   import survarium.Util;
    import survarium.data.LocalizationData;
 
    // The kit's regeneration: the box's value is when the body starts to heal after a hit and how
@@ -82,7 +83,7 @@ package survarium.player
          var result:Array = SourceRows.rows(_delay,DELAY_ICON,signedSeconds,true);
          result.push({heading:healing + ": " + heal,headingValue:heal,headingStyle:_health.style});
          result = result.concat(_health.rows(HEALTH_ICON));
-         result = result.concat(SourceRows.rows(_limit,HEALTH_ICON,signedPercent));
+         result = result.concat(SourceRows.rows(_limit,HEALTH_ICON,Util.signedPercent));
          result.push({heading:LocalizationData.getName("st_srp_regeneration_stamina") + ": " + stamina,headingValue:stamina,headingStyle:_stamina.style});
          return result.concat(_stamina.rows(STAMINA_ICON));
       }
@@ -91,15 +92,11 @@ package survarium.player
       // One decimal ("3.0s").
       private static function seconds(value:Number) : String
       {
-         return LocalizationData.format("st_srp_unit_seconds",(Math.round(value * 10) / 10).toFixed(1));
+         return LocalizationData.format("st_srp_unit_seconds",Util.fixed(value,1,true));
       }
       private static function signedSeconds(value:Number) : String
       {
-         return (value < 0 ? "-" : "+") + LocalizationData.format("st_srp_unit_seconds",(Math.round(Math.abs(value) * 100) / 100).toString());
-      }
-      private static function signedPercent(value:Number) : String
-      {
-         return (value < 0 ? "-" : "+") + LocalizationData.format("st_srp_unit_percent",(Math.round(Math.abs(value) * 1000) / 10).toString());
+         return Util.signed(value,2,"st_srp_unit_seconds");
       }
    }
 }

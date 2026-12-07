@@ -43,12 +43,8 @@ package survarium.player
       {
          var sources:Array = _parts.sources();
          if(_weight != 0) sources.push({name:LocalizationData.getName("equipment_weight"),value:_weight});
-         var result:Array = SourceRows.rows(sources,11,percentText);
+         var result:Array = SourceRows.rows(sources,11,Util.signedPercent);
          return _stamina == null ? result : result.concat(_stamina.rows());
-      }
-      private static function percentText(value:Number) : String
-      {
-         return (value < 0 ? "-" : "+") + LocalizationData.format("st_srp_unit_percent",(Math.round(Math.abs(value) * 1000) / 10).toString());
       }
    }
 }
