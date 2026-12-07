@@ -811,7 +811,7 @@ package survarium.controls
             }
             else
             {
-               icons = IconContainer.getInstance("camo");
+               icons = ItemFactory.camouflageIcons(dictId);
             }
          }
          else

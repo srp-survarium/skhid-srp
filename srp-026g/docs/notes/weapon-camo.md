@@ -93,12 +93,13 @@ generic ones are shown)".
   "Can be installed on: <weapon>". The window chooses its own list once it has the item (armour's
   too: the lobby chose armour's before, and it listed every weapon's own). Its icon is the weapon in
   the paint, the site's picture drawn across the camouflage atlas's 140 px cell (weapon-own-camo@11;
-  before, a disc and a square of the paint's texture). Every camouflage's icon in the lobby's lists
-  (inventory, shop, drops, dialogs) is the middle 140 x 76 of that cell, the shape of a tile's
-  picture (156 x 84), drawn at its own size: the 72 px discs were half of it ("can't camo just
-  allow for bigger icons too?"), and a general camouflage shows its pattern as a band. The window's
-  slot shows the whole cell in its 105 px circle (a rifle's muzzle and stock just cut). A wider
-  cell (171 x 83, as a weapon's) would need a new atlas of every camouflage.
+  before, a disc and a square of the paint's texture). In the lobby's lists (inventory, shop,
+  drops, dialogs) a weapon's own camouflage shows the middle 140 x 76 of that cell, the shape of a
+  tile's picture (156 x 84), at its own size; a general one keeps its 72 px disc
+  (`ItemFactory.camouflageIcons`, by the items_compatibility pair: "can't camo just allow for bigger
+  icons too?", general camouflages "should still be circles"). The window's slot shows the whole
+  cell in its 105 px circle (a rifle's muzzle and stock just cut). A wider cell (171 x 83, as a
+  weapon's) would need a new atlas.
 - **The site.** `/wiki/camouflages` lists them as a block of their own, "Weapon paints": each the
   weapon in that paint, drawn as the site's weapon pictures (`scripts/wiki/render_paints.py`), with
   its name and the weapon's (the owner, 2026-12-06: "not camo circles but with weapon prerenders").
