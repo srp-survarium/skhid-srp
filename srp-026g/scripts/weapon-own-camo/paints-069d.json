@@ -58,7 +58,13 @@
    "bake": [
     "ak74_m24x15_camo_st_muzzlebrake"
    ],
-   "model_path": "weapons/remodel_069/ak_74n_premium_2/ak_74n_premium_2"
+   "model_path": "weapons/remodel_069/ak_74n_premium_2/ak_74n_premium_2",
+   "plain": {
+    "item": "ak_74n",
+    "swap": {
+     "ak74n_545x39_30_round_camo_st_mag": "ak_545x39_backelite_30_round_default_mag"
+    }
+   }
   },
   "akmn_victoryday2019": {
    "rig": {
@@ -79,7 +85,14 @@
     "ncstar_4_collimator"
    ],
    "bake": [],
-   "model_path": "weapons/remodel_069/akmsu_sum19/akmsu_sum19"
+   "model_path": "weapons/remodel_069/akmsu_sum19/akmsu_sum19",
+   "plain": {
+    "item": "akmsu",
+    "drop": [
+     "akm_armacon_index_fireselector",
+     "armacon_charging_handle"
+    ]
+   }
   },
   "aps_hallowen_2020": {
    "rig": {
@@ -244,7 +257,13 @@
    },
    "separable": [],
    "bake": [],
-   "model_path": "weapons/remodel_069/glock_17_hw2017/glock_17_hw2017"
+   "model_path": "weapons/remodel_069/glock_17_hw2017/glock_17_hw2017",
+   "plain": {
+    "item": "glock_17",
+    "add": [
+     "glock17_fireselector"
+    ]
+   }
   },
   "glock_17_hw2017_premium": {
    "rig": {
@@ -263,7 +282,14 @@
    },
    "separable": [],
    "bake": [],
-   "model_path": "weapons/remodel_069/glock_17_leagues_08_2017/glock_17_leagues_08_2017"
+   "model_path": "weapons/remodel_069/glock_17_leagues_08_2017/glock_17_leagues_08_2017",
+   "plain": {
+    "item": "glock_17",
+    "swap": {
+     "glock17_9x19_33_round_mag": "glock17_9x19_17_round_mag",
+     "glock17_lightweight_bolt": "glock17_polished_bolt"
+    }
+   }
   },
   "hk416_stpatricksday2018": {
    "rig": {
@@ -665,7 +691,14 @@
     "pbs1_m14x1l_suppressor"
    ],
    "bake": [],
-   "model_path": "weapons/remodel_069/toz_122_premium/toz_122_premium"
+   "model_path": "weapons/remodel_069/toz_122_premium/toz_122_premium",
+   "plain": {
+    "item": "toz_122",
+    "model": true,
+    "cover": [
+     "toz_122_huntersface_decor"
+    ]
+   }
   },
   "toz_34_victoryday2019": {
    "rig": {
@@ -789,7 +822,11 @@
    "bone_map": {
     "magazin3": "magazin2"
    },
-   "optic": true
+   "optic": true,
+   "plain": {
+    "item": "vss",
+    "model": true
+   }
   },
   "vz58_event_0917": {
    "rig": {
@@ -818,6 +855,14 @@
    "separable": [],
    "bake": [],
    "model_path": "weapons/remodel_069/winchester_1894_victoryday2019/winchester_1894_victoryday2019"
+  }
+ },
+ "plain": {
+  "ak_74n_premium": {
+   "item": "ak_74n",
+   "swap": {
+    "ak74n_545x39_30_round_camo_mag": "ak_545x39_backelite_30_round_default_mag"
+   }
   }
  }
 }

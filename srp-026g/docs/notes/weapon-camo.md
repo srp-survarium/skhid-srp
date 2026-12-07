@@ -125,21 +125,35 @@ generic ones are shown)".
   forward stage alone has no material of ours and is left out (the A-545 "NY 2018" garland's
   lamp glass; the record's `left_out`).
 - **The plain gun's parts, painted, or with a decoration** (the owner, 2026-12-06: "we can just not
-  ship those for now", then of the decorated ones "those we can bring in"). A paint ships when its
-  body is the plain gun's own parts (every surface of its whole and bare bodies the same triangles
-  as one of the plain body's, within 1 mm) or those and a decoration besides: 79 of the 86, the
-  decorated A-545 "NY 2018" (garland), APS "Halloween 2020", MP5 "Bloodlust" (medallions), MSBS
-  "Summer Heat 2021", TOZ-122 "Hunter", Vityaz "NY 2018" (and its decorated handguard) and VSK-94
-  "Summer Heat 2020" among them. A decoration is the body's geometry alone: the item still sets
-  only the weapon's model and modules record, the weapon's stats are its own. The 7 others
-  (`scripts/weapon-own-camo/held.tsv`, each with why) bring another model of a part (the AK-74N's
-  two camouflaged magazines, the Glock 17 "Legend"'s 33-round magazine and slide, the TOZ-122
-  "Leather"'s stock, the VSS "Victory"'s bandages), parts the plain gun has not (the AKMSU "Hot
-  Sun"'s fire selector and charging handle) or lack one it has (the Glock 17 "The Hallowed Night"'s
-  fire selector). Their rows, bodies, table records and names stay; held.tsv makes `make_pack.py`
-  make no item of them. The KS-23M "Catbird" and the Mauser "Black Harvest" ship: their bodies
-  leave out the premium items' bundled parts (above). The AK-74N '82 was one of the first six; it
-  is held with the other AK-74N paint since weapon-own-camo@3.
+  ship those for now", then of the decorated ones "those we can bring in"). All 86 ship, each body
+  the plain gun's own parts (every surface of its whole and bare bodies the same triangles as one of
+  the plain body's, within 1 mm) or those and a decoration besides: the A-545 "NY 2018" (garland),
+  APS "Halloween 2020", MP5 "Bloodlust" (medallions), MSBS "Summer Heat 2021", TOZ-122 "Hunter", Vityaz "NY 2018" (and its decorated handguard) and VSK-94 "Summer Heat 2020". A
+  decoration is the body's geometry alone: the item still sets only the weapon's model and modules
+  record, the weapon's stats are its own. The KS-23M "Catbird" and the Mauser "Black Harvest" leave
+  out the premium items' bundled parts (above).
+- **A paint on the plain gun's parts** (the owner, 2026-12-07, of the seven held for their parts
+  until weapon-own-camo@5: "bring them in but without new attachments, just camos and we can
+  repaint original ones if needed"). Their 0.69d0 items bring parts of other shapes: the AK-74N
+  "'82" and "Blue Hexagon"'s camouflaged magazines, the Glock 17 "Legend"'s 33-round magazine and
+  lightweight slide, the TOZ-122 "Leather"'s stock (its model's) and the stitched leather over it
+  (a module made for that stock, through which the plain stock's tape pokes), the AKMSU "Hot
+  Sun"'s index fire selector and charging handle besides the plain ones, the VSS "Victory"'s
+  bandages (a surface of its model); the Glock 17 "The Hallowed Night" lacks the fire selector.
+  `scripts/weapon-own-camo/sidecar.py`'s PLAIN puts each on the plain gun's parts (resource-porter's
+  `plain`, applied to the paint's item in 0.69d0's game.options once: a module swapped for the
+  plain one, dropped or added, or the plain model; a covering module left out), and each plain
+  part that is no surface of the paint takes the look of the paint's part it stands for: its
+  albedo, metalness and smoothness carried onto the plain part's UVs from the nearest point of the
+  paint's part (a triangle facing the same way first; a covering's within 15 mm of it before the
+  rest), the normal map the plain part's own, a material of its own at
+  `weapons/remodel_069/<paint>/<surface>`. So the magazines are the plain bakelite one in the
+  camouflage, the Legend's slide the plain one in the lightweight slide's dark finish (its ports
+  painted), the TOZ's stock the plain one in the stitched leather (its tape too). The table records are the same (checked
+  record by record); weapon-modules@26 changes only those bodies' files (@24 is another branch's,
+  @25 a build of this one with the TOZ's leather kept as a decoration, never released). The AK-74N "'82"'s body is
+  the retired premium AK-74N's too, which no account draws (an owned copy becomes the plain item),
+  so its `plain` is laid on the sidecar's gun (paints-069d.json's `plain`, make_pack.sh).
 - **The bone fix.** Up to weapon-modules@21 every Vityaz body, the plain one too, hung its magazine
   15 cm ahead of the well: 0.69d0 binds the magazine bone there and its own clips take it back,
   while ours leave it at its bind place. The porter seats such a part from the live bone since #3333

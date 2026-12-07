@@ -1269,6 +1269,7 @@ items	name	base_cost	premium	like	start	form	retired
 3219	camo_atlas_sunflowers_night	1	false				
 3220	camo_atlas_sunflowers_red	1	false				
 3221	camo_atlas_korchak_clay	1	false				
+3260	camo_own_ak_74n_82	1	false				
 3261	camo_own_izh_27_spring	1	false				
 3262	camo_own_kiparis_flecktarn	1	false				
 3263	camo_own_uzi_hurricane	1	false				
@@ -1278,7 +1279,9 @@ items	name	base_cost	premium	like	start	form	retired
 3267	camo_own_a9_91_newyear2019	1	false				
 3268	camo_own_ak_12_halloween_2020	1	false				
 3269	camo_own_ak_74m_victoryday2020	1	false				
+3270	camo_own_ak_74n_premium_2	1	false				
 3271	camo_own_akmn_victoryday2019	1	false				
+3272	camo_own_akmsu_sum19	1	false				
 3273	camo_own_aps_hallowen_2020	1	false				
 3274	camo_own_ash_12_ny16	1	false				
 3275	camo_own_benelli_m4_newyear2018	1	false				
@@ -1294,7 +1297,9 @@ items	name	base_cost	premium	like	start	form	retired
 3285	camo_own_fort_401_newyear2019	1	false				
 3286	camo_own_fort_401_premium	1	false				
 3287	camo_own_g3a3_premium	1	false				
+3288	camo_own_glock_17_hw2017	1	false				
 3289	camo_own_glock_17_hw2017_premium	1	false				
+3290	camo_own_glock_17_leagues_08_2017	1	false				
 3291	camo_own_hk416_stpatricksday2018	1	false				
 3292	camo_own_jackhammer_premium	1	false				
 3293	camo_own_kedr_premium	1	false				
@@ -1333,6 +1338,7 @@ items	name	base_cost	premium	like	start	form	retired
 3326	camo_own_svu_a_newyear2019	1	false				
 3327	camo_own_svu_a_premium	1	false				
 3328	camo_own_toz_122_hw2017	1	false				
+3329	camo_own_toz_122_premium	1	false				
 3330	camo_own_toz_34_victoryday2019	1	false				
 3331	camo_own_ump45_halloween2018	1	false				
 3332	camo_own_ump45_ny16	1	false				
@@ -1345,6 +1351,7 @@ items	name	base_cost	premium	like	start	form	retired
 3339	camo_own_vhs_2_hw2016	1	false				
 3340	camo_own_vityaz_newyear2018	1	false				
 3341	camo_own_vsk_94_summer_heat_2020	1	false				
+3342	camo_own_vss_victoryday2021	1	false				
 3343	camo_own_vz58_event_0917	1	false				
 3344	camo_own_vz58_summer_league_2019	1	false				
 3345	camo_own_winchester_1894_victoryday2019	1	false				
