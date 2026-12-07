@@ -27,6 +27,7 @@
 
 extern crate alloc;
 
+mod base;
 mod game;
 mod play;
 mod gate;
@@ -942,6 +943,19 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
     // What the updaters of before the patches left beside this one goes;
     // the game's resources.db is never changed.
     old_restore::sweep(layout);
+    // With a base named (`updater_skhid.base`): resources.db is made that
+    // one file first, of the folder's own files or downloaded; the patches
+    // it replaced go with the patch step, which runs only over the base.
+    match base::named(layout) {
+        Ok(None) => {}
+        Ok(Some(named)) => match base::run(session, layout, &site, &named, patch_look) {
+            base::Outcome::InPlace => {}
+            base::Outcome::Stopped => return Done::Stopped,
+            base::Outcome::Blocked(message) => return Done::Failed(message),
+            base::Outcome::Stop(stop, name) => return Done::Stop(stop, name),
+        },
+        Err(message) => return Done::Failed(message),
+    }
     // The patches of resources.db the server lists: required, every one of
     // them checked before the game is played.
     let installed = read_installed(layout);

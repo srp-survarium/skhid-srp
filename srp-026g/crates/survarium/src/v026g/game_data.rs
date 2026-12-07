@@ -256,6 +256,13 @@ impl GameData {
         self.files.is_empty()
     }
 
+    /// The revision of the base it was made of (`resources.db.base_<n>`,
+    /// `release/build-base`): the patches it names go over that base.
+    /// `None`: made of the game's own `resources.db`.
+    pub fn base_revision(&self) -> Option<u32> {
+        resources_db::server::base_revision(&self.provenance.db.name)
+    }
+
     /// What it was made of, in one line for the log: `resources.db` and
     /// each patch by its key and the start of its sha256.
     pub fn made_of(&self) -> String {

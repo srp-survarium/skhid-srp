@@ -65,6 +65,13 @@ pub fn offered_patches() -> Vec<web_server::OfferedPatch> {
         .collect()
 }
 
+/// The base the offered patches go over, by its revision: the server's
+/// game data was made of `resources.db.base_<n>` (`release/build-base`);
+/// `None`: of the game's own `resources.db`.
+pub fn offered_base() -> Option<u32> {
+    survarium::v026g::game_data::shared().base_revision()
+}
+
 /// The game's archive the web page offers the players' updater (`GET
 /// /game`): the one the server's game data names, if it names one.
 pub fn offered_game() -> Option<web_server::OfferedPatch> {
@@ -802,7 +809,8 @@ impl Stack {
             lobby: Arc::new(WebLink {
                 inbox: self.inbox.clone(),
             }),
-            downloads: Arc::new(web_server::Downloads::new(
+            downloads: Arc::new(web_server::Downloads::over(
+                offered_base(),
                 offered_patches(),
                 offered_game(),
                 Some(session::persist::data_dir().join(MIRRORS_FILE)),

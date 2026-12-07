@@ -656,13 +656,23 @@ impl Todo {
 /// The files of the game folder that are not a listed patch: of `files`
 /// (the names found there), each `resources.db.patch_*` whose number the
 /// list has not, or that is no patch the game takes.
+///
+/// In the order they are deleted: the names the game does not take, then
+/// the patches from the lowest number up. So when a base has replaced a
+/// row of patches ([`crate::base`]) and they go, what is left of them at
+/// any moment is the row's end: laid over the base, the last patches of
+/// the row show for each of their paths the file the whole row showed,
+/// which is the base's. A folder a deletion left half done still gives
+/// the game the base's files.
 pub fn extra(list: &List, files: &[String]) -> Vec<String> {
-    files
+    let mut extra: Vec<(Option<u8>, &String)> = files
         .iter()
         .filter(|name| is_patch_file(name))
-        .filter(|name| file_number(name).is_none_or(|number| list.get(number).is_none()))
-        .cloned()
-        .collect()
+        .map(|name| (file_number(name), name))
+        .filter(|(number, _)| number.is_none_or(|number| list.get(number).is_none()))
+        .collect();
+    extra.sort_by_key(|(number, _)| *number);
+    extra.into_iter().map(|(_, name)| name.clone()).collect()
 }
 
 /// What to do: `files` are the names found in the game folder, `parts` the
