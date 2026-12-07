@@ -524,6 +524,9 @@ pub struct Bot {
     bench_route: u16,
     #[cfg(test)]
     bench_found_ring: bool,
+    /// [goal check] What set [`Self::no_way`] last (the bench's "no way by cause" row).
+    #[cfg(test)]
+    pub(crate) bench_no_way_why: &'static str,
     /// Keys to press for one tick.
     press: u32,
     /// Keys held for a few ticks to get unstuck.
@@ -822,6 +825,8 @@ impl Bot {
             bench_route: 0,
             #[cfg(test)]
             bench_found_ring: false,
+            #[cfg(test)]
+            bench_no_way_why: "",
             press: 0,
             unstick: None,
             held_short_m: 0.0,

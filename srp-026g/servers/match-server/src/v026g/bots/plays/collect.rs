@@ -5689,8 +5689,11 @@ mod tests {
             step(&mut state, target, &s.cx(0), &mut rng),
             Step::Failed("no way to it")
         );
-        // A switching ring: the filter leaves it to the search.
-        assert_eq!(collects(&ring(true)), vec![TargetRef::Battery(0)]);
+        // A switching ring: not shut all match, but on now and when the body would come to it (no schedule here): the drive's
+        // search refuses the battery at once, "the regions rule it out" (`Ctx::search_refuses`), so it is no candidate now.
+        let switching = ring(true);
+        assert!(switching.cx(0).search_refuses(at, false));
+        assert!(collects(&switching).is_empty());
     }
 
     /// The field's floor with a walled pit at x 30-34, z 18-22, `depth` m
