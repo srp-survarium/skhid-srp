@@ -36,3 +36,10 @@ handler = "on_lexeme"
 site = "lobby_dress.frame"
 handler = "on_frame"
 order = 5
+
+# a character's update begins (before patch 300's hook, which may show a player made ahead): a
+# player put in from here to this patch's own hook above is put in within that update
+[[hook]]
+site = "lobby_dress.frame"
+handler = "on_update"
+order = 0

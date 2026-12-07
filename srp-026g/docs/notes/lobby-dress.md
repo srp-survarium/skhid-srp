@@ -546,6 +546,18 @@ nothing. An idle with no more than the blend's 0.3 s left is not carried (a lexe
 close to its end would end and be picked again within the tick): the new player picks as the game
 does, where the old idle was about to change.
 
+**A player made ahead, shown at the click.** The owner, 2026-12-07, testing #3395: "not all
+animations are preserved still". In his log every one of 17 swaps was a player made ahead shown
+16 to 27 ms after the click, and after each the carried pick ("the clip playing goes on, 3989 ms
+into its interval") came a pick that nothing carried ("the shown player picks an idle, the one
+before 3989 ms into its 13200 ms"): the first tick's selection, a random clip from its start
+blended in. Patch 300 shows a kept player at the start of an update of the character
+(lobby_dress.frame, order 1, before this patch's hook, order 5), so that update's hook took the
+player's first frame as begun, the next as over, and the tick's selection came after. A player
+put in between an update's start and this patch's hook of it (`on_update`, order 0, marks it) now
+counts its first frame from the next update: the tick's selection is carried. A swap of the
+game's own query (on_player_ready from the query's callback, between updates) is as before.
+
 The timing also says every pick of the shown player's that nothing carries, with how far the idle
 before was and how long its interval is ("the shown player picks an idle, the one before N ms into its M ms": at its end, the game's next;
 far from it, a selection of the game's in the middle of a clip).
