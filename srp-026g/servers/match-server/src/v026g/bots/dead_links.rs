@@ -77,7 +77,14 @@ impl FailedLink {
     /// Whether `other` is the same link: the same kind, the landings within [`LANDING_SHUT_M`] across and
     /// [`TAKE_OFF_UP_M`] up or down (as a body's own shut takes a landing, `Shut::covers`), the take-offs within
     /// [`TAKE_OFF_M`] (a ledge's drops land side by side; the same landing from another top is another link).
+    ///
+    /// [held link] Two walks ([`FailedKind::Walk`], steps of the grid's lattice 0.25 m apart) are the same only as one step: both
+    /// ends within [`WALK_SAME_M`]. Within [`LANDING_SHUT_M`] the diagonal step out of the same floor was the same walk as the
+    /// straight one: its failures counted on the straight step's entry, which alone was shut, and it was never a sibling.
     pub fn same(&self, other: &Self) -> bool {
+        if self.kind == FailedKind::Walk && other.kind == FailedKind::Walk {
+            return (self.take_off - other.take_off).length() < WALK_SAME_M && (self.landing - other.landing).length() < WALK_SAME_M;
+        }
         self.kind == other.kind
             && self.landing.distance_xz(other.landing) < LANDING_SHUT_M
             && (self.landing.y - other.landing.y).abs() < TAKE_OFF_UP_M
@@ -96,6 +103,9 @@ pub const TAKE_OFF_M: f32 = 1.0;
 
 /// Two take-offs or landings this near up or down are one link's, metres: under a step.
 pub const TAKE_OFF_UP_M: f32 = 0.3;
+
+/// [held link] Two walk steps are one when both their ends are this near, metres: under half the lattice's 0.25 m cell.
+pub const WALK_SAME_M: f32 = 0.1;
 
 /// [ledge siblings] A parallel link's take-off and landing this far across from the shut link's at most, metres: widens
 /// ledge grouping so 6-9 m ledges shut together instead of burning multiple dead-link cycles.
