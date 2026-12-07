@@ -20,6 +20,7 @@
 use quick_order::Order as QuickOrder;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::POCKET_SLOTS;
+use survarium::v026g::lobby::presets::PresetUse;
 use survarium::v026g::lobby::requests::{INVENTORY_SLOT, Relocation};
 use survarium::v026g::lobby::rooms::PRESET_COUNT;
 use survarium::v026g::skills::{BuildId, SkillsTree};
@@ -362,31 +363,34 @@ pub fn level(account: &Account, number: u8, now: u64) -> Option<u8> {
 /// The items the presets use, item ids rising, each with its presets (bit
 /// `n - 1` for preset n): the active one's, those in the kits; another's,
 /// those it would put on now (an item gone is none; a stack used up, the
-/// one of its type owned now). The lobby asks before a sale of one of them
-/// (the owner's of 2026-10-23); the server sells as ever.
-pub fn uses(account: &Account) -> Vec<(u32, u8)> {
-    let mut uses: std::collections::BTreeMap<u32, u8> = std::collections::BTreeMap::new();
+/// one of its type owned now); and with the kits that hold it (bit `k` for
+/// the k-th kit): the lobby shows a kit change at once in the items' marks,
+/// and an item one kit lets go may be in another. The lobby asks before a
+/// sale of one of them (the owner's of 2026-10-23); the server sells as ever.
+pub fn uses(account: &Account) -> Vec<PresetUse> {
+    // item id -> (presets, kits)
+    let mut uses: std::collections::BTreeMap<u32, (u8, u8)> = std::collections::BTreeMap::new();
     for number in 1..=PRESETS as u8 {
         let bit = 1 << (number - 1);
         if number == account.active_preset {
-            for held in account
-                .kits
-                .iter()
-                .flat_map(|kit| kit.slots.iter().flatten())
-            {
-                if account.item(held.item_id).is_some() {
-                    *uses.entry(held.item_id).or_default() |= bit;
+            for (at, kit) in account.kits.iter().enumerate() {
+                for held in kit.slots.iter().flatten() {
+                    if account.item(held.item_id).is_some() {
+                        let used = uses.entry(held.item_id).or_default();
+                        used.0 |= bit;
+                        used.1 |= 1 << at;
+                    }
                 }
             }
         } else if let Some(saved) = &account.presets[usize::from(number - 1)] {
             for slot in saved.kits.iter().flatten().flatten() {
                 if let Some(item_id) = owned(account, slot) {
-                    *uses.entry(item_id).or_default() |= bit;
+                    uses.entry(item_id).or_default().0 |= bit;
                 }
             }
         }
     }
-    uses.into_iter().collect()
+    uses.into_iter().map(|(item_id, (presets, kits))| PresetUse { item_id, presets, kits }).collect()
 }
 
 /// Every preset's [`level`], preset 1 first.

@@ -25,6 +25,7 @@ package survarium.controls
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.IndexEvent;
    import scaleform.clik.events.ListEvent;
+   import scaleform.clik.interfaces.IListItemRenderer;
    import scaleform.gfx.MouseEventEx;
    import scaleform.gfx.TextFieldEx;
    import survarium.data.ArmourSets;
@@ -965,6 +966,7 @@ package survarium.controls
          var item:ItemData = this.createItem(value.dictId,value.faction_id);
          item.value = value.condition_or_stack;
          this.updateItem(item,value);
+         item.restamp();
          return item;
       }
       
@@ -1162,6 +1164,10 @@ package survarium.controls
          var words:String = item != null ? bonusKey(item) : "";
          // changed by this entry alone: the next whole inventory brings it up to date again
          delete this._entries[itemData.id];
+         if(item != null)
+         {
+            item.restamp();
+         }
          trace("updateInventoryItem::",item,this._ignoreNextAttach,(item) ? item.name : "no_item",itemData.id,itemData.upgrades,"cond::",itemData.condition_or_stack,"modifiers::",itemData.modifiers,"attached::",itemData.is_attached_to,itemData.equipped);
          if(!itemData)
          {
@@ -1402,6 +1408,7 @@ package survarium.controls
                if(!Guesses.same(itemData,this._entries[itemId]))
                {
                   this.updateItem(item,itemData);
+                  item.restamp();
                }
             }
             entries[itemId] = itemData;
@@ -1962,6 +1969,60 @@ package survarium.controls
       {
          itemsTileList.dataProvider.invalidate();
       }
+
+      // The tiles of the inventory's items `ids` drawn again, each alone: what a tile shows of its
+      // item changed (worn or not, a preset's use), the list's members and order did not
+      // (lobby-prediction.md, "A kit change draws what differs"). With `kit` (the kit changed) the
+      // chosen item's card is shown again, as the list's whole drawing shows it: the card compares
+      // the item with the kit.
+      public function redrawItems(ids:Array, kit:Boolean) : void
+      {
+         if(ids.length == 0)
+         {
+            return;
+         }
+         // A list waiting to be drawn whole (a new inventory came with the kit) is drawn now: it
+         // draws these tiles too and shows the chosen item itself.
+         this._chosenShown = false;
+         itemsTileList.validateNow();
+         if(this._chosenShown)
+         {
+            return;
+         }
+         var renderer:IListItemRenderer;
+         for(var i:uint = 0; (renderer = itemsTileList.getRendererAt(i)) != null; i++)
+         {
+            var item:ItemData = Object(renderer).data as ItemData;
+            if(item != null && item.descriptor == ItemPlace.INVENTORY && ids.indexOf(item.itemId) != -1)
+            {
+               renderer.setData(item);
+               renderer.validateNow();
+            }
+         }
+         // Not the list's own word of its chosen item (INDEX_CHANGE, onNewIndex): that also sets
+         // the list's size again, which outside the list's own drawing has it drawn whole.
+         var at:int = itemsTileList.selectedIndex;
+         if(kit && at != -1)
+         {
+            this.showChosen(itemsTileList.dataProvider[at] as ItemData);
+         }
+      }
+
+      // Whether the list showed its chosen item (onNewIndex) since redrawItems asked.
+      private var _chosenShown:Boolean = false;
+
+      // The list's chosen item on the card and its buttons, the paper doll's own choice dropped.
+      private function showChosen(item:ItemData) : void
+      {
+         this._chosenShown = true;
+         if(this.updateItemCard)
+         {
+            trace("clearSelectionByOnNewIndex");
+            (parent["player_profile"].profileItems as ILocalPaperDoll).clearSelection();
+            this.setPrimaryItem(item);
+         }
+         this.itemControlPanel.visible = true;
+      }
       
       protected function newItemOut(e:ListEvent) : void
       {
@@ -2003,17 +2064,9 @@ package survarium.controls
       
       override protected function onNewIndex(e:ListEvent) : void
       {
-         var paperDoll:ILocalPaperDoll;
          if(e.index != -1)
          {
-            paperDoll = parent["player_profile"].profileItems;
-            trace("clearSelectionByOnNewIndex",e.type);
-            if(this.updateItemCard)
-            {
-               paperDoll.clearSelection();
-               this.setPrimaryItem(e.itemData as ItemData);
-            }
-            this.itemControlPanel.visible = true;
+            this.showChosen(e.itemData as ItemData);
             this.onFilterShowed();
             if((this.bundleList.visible) && (e.itemData) && this.bundleList.itemId != (e.itemData as ItemData).dictId)
             {

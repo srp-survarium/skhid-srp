@@ -7646,3 +7646,7 @@ va	name	location	role	basis
 0x00209b30	survarium::chat_handler::focus	at 0x209BB9..0x209C10	+0Ch the chat open (the argument, kept 0x209BBC); open: the handler added to the input world (the game's vtable +38h, its +10h add_handler, 0x209BC3..0x209BE2) and game+586Ch +1 (lock xadd 0x209BF8); closed: removed (+14h) and game+586Ch -1 (0x209C10)	observed
 0x001ed170	survarium::game::switch_to_game_world	at 0x1ED1D2	game+586Ch (the text inputs that have the keyboard) set to 0 (xchg 0x1ED1D8) after the game world became the active scene: a match starts with no text input	observed
 0x00241250	survarium::player_input_handler::process_first_person_mode	at 0x2421B0	the epilogue (the early exit 0x241284 comes here too): EBX the handler, its turn +338h the frame's (on_before_processing set 0 at 0x241107, on_mouse_move adds the yaw at 0x240374 and the pitch at 0x2403D1, the turn keys at 0x24142A..0x24151F); patch 316 reads it here (input_builder.end)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	ECX	the movie (lobby_menu::update_ui: [[[menu+690h]+108h]+4], through its vtable 0x8BE358 +5Ch at 0x220B14)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	entry ESP+4	the seconds since the last advance, a float (update_ui: its milliseconds x 0.001)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	entry ESP+8	the frames it may catch up (update_ui: 0)	observed
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	entry ESP+12	whether it captures the frame for the renderer, a byte (update_ui: 1; read at 0x51F1EF)	observed

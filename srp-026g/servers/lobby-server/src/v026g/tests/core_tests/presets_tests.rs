@@ -49,14 +49,15 @@ fn copied_into(world: &mut World, index: usize, preset: u8) {
     choose(world, index, preset);
 }
 
-/// The `U;` rows of a list: every item a preset uses, with its presets.
+/// The `U;` rows of a list: every item a preset uses, with its presets (an entry's number less
+/// the kits that hold the item, its bits from 5 up).
 fn uses(list: &[String]) -> Vec<(u32, u8)> {
     list.iter()
         .filter_map(|row| row.strip_prefix("U;"))
         .flat_map(|row| row.split(','))
         .map(|entry| {
-            let (item, presets) = entry.split_once(':').unwrap();
-            (item.parse().unwrap(), presets.parse().unwrap())
+            let (item, uses) = entry.split_once(':').unwrap();
+            (item.parse().unwrap(), uses.parse::<u8>().unwrap() & 31)
         })
         .collect()
 }

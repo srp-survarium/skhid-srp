@@ -2893,3 +2893,5 @@ va	status	ref_021d	name
 0x003b9230	reviewed		vostok::input::platform::keyboard::translate_text's keypad move (with NumLock on, a keypad digit's DirectInput code becomes the digit row key's; no 0.21d counterpart)
 0x001fdd70	reviewed	0x0015d1b5	survarium::swf_input_translator::process_keyboard
 0x001fded0	reviewed	0x0015d2f8	survarium::swf_input_translator::get_bind
+0x0051f1c0	observed		Scaleform::GFx::MovieImpl::Advance
+0x00511ca0	observed		Scaleform::GFx::MovieImpl::AdvanceFrame

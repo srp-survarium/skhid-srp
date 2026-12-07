@@ -154,8 +154,9 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   bottom-left corner, above its name: "II", "I IV", a run of three or more joined ("I-V",
   "II-IV V"). Every loadout that uses it, the active one too [choice: the badge says where an
   item is, as the sale's question does; the game's own equipped mark still tells the kits worn].
-  The data is the sale's (the list's U rows); the inventory is drawn again when they change (a
-  list after a move, a choice, a sale). The badge: the stack count's font and size (CalibriBold
+  The data is the sale's (the list's U rows), shown with the kit as the panel shows it: a kit
+  change moves the marks at the click (`lobby-prediction.md`, "The loadout marks follow the kit
+  shown"); the tiles whose mark changed are drawn again. The badge: the stack count's font and size (CalibriBold
   14), the equipped green, on a dark backing so it reads over any icon; it covers neither the
   level (top-left) nor the count (bottom-right) (`ItemRendererBase.updateLoadoutBadge`,
   `LocalPlayerProfile.loadoutMark`). The Upgrade window's item and donor slots show it too, at the

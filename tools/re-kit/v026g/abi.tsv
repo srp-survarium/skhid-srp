@@ -3293,3 +3293,4 @@ va	name	source	ret_cleanup	result
 0x001fded0	survarium::swf_input_translator::get_bind	manual	4	EAX: the key's dik_to_swf_bind (+4 Flash's key code, +8 a character bind), 0 none
 0x00283d10	survarium::lobby_camera::on_mouse_key_action	manual	12	AL 0 always
 0x003cf7f0	vostok::render::res_render_output::present	manual	4	with +EFh set: GetFullscreenState, then GetForegroundWindow (0x3CF89A) not the window (+E4h) and the swap chain not in the output's mode clears +EFh and ShowWindow(SW_MINIMIZE) (0x3CF8C5); then the swap chain's Present (vtable +20h) with the sync interval at +E8h
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	manual	12	ST0: the time to the next frame (its callers pop it: fstp st0 at 0x220A3B, 0x220B16)
