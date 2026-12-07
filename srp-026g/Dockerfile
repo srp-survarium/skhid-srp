@@ -8,7 +8,7 @@
 
 FROM rust:1-slim-bookworm AS build
 RUN apt-get update \
- && apt-get install -y --no-install-recommends pkg-config libssl-dev build-essential \
+ && apt-get install -y --no-install-recommends pkg-config libssl-dev build-essential curl ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY Cargo.toml Cargo.lock flake.nix flake.lock ./
@@ -26,6 +26,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked -p srp -p match-server --bin srp --bin srp-history-backfill \
  && cp target/release/srp /srp \
  && cp target/release/srp-history-backfill /srp-history-backfill
+# The admin pages' country of each address (DB-IP's free table, CC BY 4.0),
+# this month's, made with the image: too big to commit; looked up offline.
+RUN servers/web-server/networks/build countries /countries.tsv
 
 FROM debian:bookworm-slim
 RUN apt-get update \
@@ -39,6 +42,7 @@ COPY --from=build /srp /usr/local/bin/srp
 # The history's one-offs on the data volume (`srp-history-backfill plays`,
 # docs/notes/match_history.md): run with --entrypoint, srp stopped.
 COPY --from=build /srp-history-backfill /usr/local/bin/srp-history-backfill
+COPY --from=build /countries.tsv /srv/srp/countries.tsv
 
 USER srp
 # The ports the client is told are the ports srp binds (the login answer
@@ -55,7 +59,8 @@ ENV SRP_BIND_HOST=0.0.0.0 \
     SRP_WEB_PORT=8088 \
     SRP_LOG_DIR=off \
     SRP_SNAPSHOT_DIR=off \
-    SRP_DATA_DIR=/srv/srp/data
+    SRP_DATA_DIR=/srv/srp/data \
+    SRP_COUNTRIES=/srv/srp/countries.tsv
 VOLUME /srv/srp/data
 # Login (TCP), lobby (UDP), match (UDP), voice (UDP, the match port
 # + 1, SRP_VOICE), web page (HTTP).

@@ -60,6 +60,17 @@ The same forms, the same handlers, on two pages:
   (about 860 KB, 23,000 ranges, built into the server; refreshed at each
   release). Home and mobile networks get no mark; nothing is guessed from
   other signs.
+- **Countries** (the owner, 2026-12-07): beside each of those addresses its
+  country's code, its name on hover ("UA"); for a VPN or hosting address,
+  "VPN: Mullvad, exit in NL": the exit's country, not the player's. From
+  DB-IP's IP to Country Lite (CC BY 4.0, credited at the foot of the admin
+  pages: "IP geolocation by DB-IP"), an IP-to-country table (iptoasn's
+  country is the network owner's). `networks/build countries` makes
+  `networks/countries.tsv` (about 12 MB, 711,000 ranges; not committed):
+  the image makes its own when it is built (`SRP_COUNTRIES`); a local
+  server and `release/moderate` read the one in the folder. Without it no
+  country is shown, and the server logs why. The names on hover are
+  `networks/country-names.tsv` (English, committed).
 - **Chat mutes:** the Mute tab lists those in force, the soonest to end
   first: the account, the end, the reason, who muted it and when (its row
   of the audit trail), an Unmute button (`unmute_id=#<id>`).

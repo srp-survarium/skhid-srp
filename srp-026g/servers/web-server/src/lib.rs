@@ -2568,7 +2568,7 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
          <div class=\"panel p-signups\"><p class=note>{signups_state}</p>\
          <small>{}</small><br>\
          <button name=signups value={signups_to}>{signups_button}</button></div>\
-         {maint_panel}{extra_panels}{password_panel}</div></form>",
+         {maint_panel}{extra_panels}{password_panel}</div></form>{}",
         tab("money", lang.t("Money")),
         tab("ban", lang.t("Ban")),
         tab("unban", lang.t("Unban")),
@@ -2582,6 +2582,7 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
         lang.tc("button", "Unban"),
         lang.t("Refresh"),
         lang.t("Existing players keep signing in and playing either way. Registration is open by default; a restart goes back to that (or to SRP_REGISTRATION=closed)."),
+        networks::CREDIT,
     )
 }
 
