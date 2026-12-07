@@ -70,6 +70,10 @@ Ruffle harness (`scripts/weapon-details/WeaponDetailsHarness.as`, `equipmentBonu
   the reroll's three offers), and the shop's entries and bundle contents of the golden and
   premium items (`ItemFactory.startingModifiers`). One function colours them all
   (`ModificationRolls.style`; an item card's lines `styleOn`, which adds the boosters).
+- The site's player kits (the stats page's Equipment tab, `servers/web-server/src/kits.rs`) part
+  from the value rule: gold for a rolled line and for a booster's, never for a piece's built-in
+  line (owner 2026-12-07: "built-in ammo bags +1 are shown as gold, only rollable ones should"),
+  the built-in lines listed over the rolled ones as the card's two lists. The wiki colours no bonus.
 - A bonus that is a loss stays red. A defect (the repair window's lines) never goes gold.
 - An item tooltip's sum of a property is gold when it reaches the max.
 - The compare view shows bars, not bonus text: unchanged.
