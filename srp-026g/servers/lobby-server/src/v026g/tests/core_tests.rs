@@ -2540,17 +2540,23 @@ fn a_finished_match_pays_its_players_and_shows_them_the_results() {
     assert!(screens(&world.take(bob)).is_empty());
 
     // `41 00 <match>`: the screen again. `3D 00 <player> <match>`: the
-    // kits of a row.
+    // kits of a row, after the skills its account has now.
     world.ask(alice, request::match_stats(match_id));
     let decoded = world.take(alice);
     assert_eq!(screens(&decoded), [(match_id, 1, 2)]);
+    world.change(bob, |account| {
+        account.add_experience(50_000);
+        rules::set_skills(account, &[(101, 1)]).unwrap();
+    });
     world.ask(alice, request::player_details(2, match_id));
     let decoded = world.take(alice);
     assert!(
         matches!(
             &decoded[..],
-            [Decoded::EloList(names), Decoded::PlayerDetails { player, .. }]
-                if names[0].0 == "N2;0;1" && player.name == "Bob" && player.kits.len() == 3
+            [Decoded::EloList(names), Decoded::EloList(skills), Decoded::PlayerDetails { player, .. }]
+                if names[0].0 == "N2;0;1"
+                    && skills.iter().map(|row| row.0.as_str()).eq(["G1;1", "101.1"])
+                    && player.name == "Bob" && player.kits.len() == 3
         ),
         "{decoded:?}"
     );

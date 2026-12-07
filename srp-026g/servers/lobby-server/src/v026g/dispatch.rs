@@ -154,6 +154,12 @@ impl Core<'_> {
                             .map(|account| super::item_names::viewed(&body, &account.locked().item_names))
                             .unwrap_or_default();
                         self.send_viewed_names(who, &names);
+                        // Its skills as they are now, before its kits as the
+                        // match left them (`gear::send_skills_of`); none for
+                        // a bot (no account).
+                        if account_id != 0 {
+                            self.send_skills_of(who, account_id);
+                        }
                         self.send_made(addr, details);
                     }
                     // Not from an open results screen: the report of a

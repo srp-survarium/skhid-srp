@@ -1058,6 +1058,52 @@ pub fn action_answer(answer: ActionAnswer) -> Result<ServerMessage, WireError> {
     elo_rows(&[(ACTION_MARK_START, &row)])
 }
 
+/// The place of [`player_skills`]'s header row; its rows follow at the next
+/// places. **srp's own** ([`RESERVED_START`]): a `3B` there is not answered.
+pub const PLAYER_SKILLS_PLACE: u32 = 2_097_600_000;
+/// The first field of [`player_skills`]'s header.
+pub const PLAYER_SKILLS_VERSION: &str = "G1";
+
+/// `91` sent right before each `93` of a player's kits: that player's skill
+/// ranks, for the Skills tab of the game's "Information about the player"
+/// window (`player_gear.md`). A `93` names nobody, so the movie gives these
+/// rows to the next `93` it takes. Header `G1;<n>` at
+/// [`PLAYER_SKILLS_PLACE`], `n` the skills with points; then rows
+/// `<skill>.<points>,...` at the next places, as many to a row as a name
+/// holds, in `ranks`' order. A movie before it takes them as rows of the
+/// removed "matches now" window and draws nothing.
+pub fn player_skills(ranks: &[(u16, u8)]) -> Result<ServerMessage, WireError> {
+    let taken: Vec<String> = ranks
+        .iter()
+        .filter(|&&(_, points)| points > 0)
+        .map(|&(skill, points)| format!("{skill}.{points}"))
+        .collect();
+    let mut names = vec![format!("{PLAYER_SKILLS_VERSION};{}", taken.len())];
+    let mut row = String::new();
+    for entry in taken {
+        if !row.is_empty() && row.len() + 1 + entry.len() > limits::NAME {
+            names.push(std::mem::take(&mut row));
+        }
+        if !row.is_empty() {
+            row.push(',');
+        }
+        row.push_str(&entry);
+    }
+    if !row.is_empty() {
+        names.push(row);
+    }
+    let rows: Vec<Ranked> = names
+        .into_iter()
+        .map(|name| Ranked {
+            name,
+            rating: 0,
+            rating_before: 0,
+        })
+        .collect();
+    let placed: Vec<(u32, &Ranked)> = (PLAYER_SKILLS_PLACE..).zip(&rows).collect();
+    elo_rows(&placed)
+}
+
 /// One 20-byte `quest_instance` of 0x92.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct QuestRecord {
