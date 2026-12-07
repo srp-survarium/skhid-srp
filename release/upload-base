@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# usage: release/upload-base [--test] [--dry-run] <folder of release/build-base>
+#
+# Publishes a base and makes it the players' resources.db from the next
+# release on:
+#   1. <folder>/resources.db.base_<n> must be the file its base.tsv names
+#      (size, sha256), made of exactly the offered-patch list as it is now;
+#   2. uploads it to the patches server as release/upload-patch uploads a
+#      patch (<name>.tmp, its sha256 checked there, mv -n: never over a
+#      file), and asks $SKHID_PATCHES_URL/<name> for it whole (200, the
+#      sha256); the file goes into the patch cache, where
+#      release/build-server-db and release/build-torrent take it;
+#   3. release/dropbox-upload puts it on the owner's Dropbox too, its
+#      address before the patches server's in the row (not with --test;
+#      SKHID_DROPBOX=off: without);
+#   4. writes release/base.tsv (the folder's, with the addresses) and takes
+#      every row out of release/patches.tsv: the patches are in the base now,
+#      and the next release's patch is the first over it.
+# Commit the two lists by a PR. Nothing changes for players until a release
+# ships them: its ZIP names the base (updater_skhid.base), its server data is
+# made of it, and its patch list is the new one. The patches the base is
+# made of stay on the patches server: a player's updater completes them
+# before it makes the base.
+# Each write asks y/N first, showing the command. --dry-run prints them only.
+. "$(dirname "$0")/lib.sh"
+
+folder='' which=live
+while (($#)); do
+    case $1 in
+    -h | --help) usage ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --test) which='test'; shift ;;
+    -*) die "unknown option $1 (--help)" ;;
+    *) [[ -z $folder ]] || usage 1; folder=$1; shift ;;
+    esac
+done
+[[ -n $folder ]] || usage 1
+[[ -f $folder/base.tsv ]] || die "$folder: no base.tsv (release/build-base makes the folder)"
+need_cmds ssh curl sha256sum
+load_env
+use_patches "$which"
+read_patch_list
+[[ -z $BASE_ROW ]] || die "$BASE_LIST names a base already (revision $BASE_REV)"
+offered=$LIST target=$BASE_LIST
+# The folder's record, read as the committed one will be.
+BASE_LIST=$folder/base.tsv
+read_base_list
+[[ $BASE_FROM == "$offered" ]] ||
+    die "$folder/base.tsv is not made of $PATCH_LIST as it is now: build the base again (release/build-base)"
+read -r name sha size _ <<<"$BASE_ROW"
+file=$folder/$name
+[[ -f $file && $(size_of "$file") == "$size" && $(sha256_of "$file") == "$sha" ]] ||
+    die "$file is not the $size bytes of sha256 $sha that $folder/base.tsv names"
+dropbox=off
+if [[ $which == live ]]; then
+    dropbox=$(dropbox_setting)
+    [[ -n $dropbox ]] || die "$DROPBOX_FORGOTTEN"
+fi
+dir=$(q "$PATCHES_DIR")
+url=$PATCHES_URL/$name
+say "$name: $size bytes, sha256 $sha"
+there=$(on_patches "cd $dir && if test -e $(q "$name"); then sha256sum < $(q "$name"); else echo none; fi")
+if [[ $there != none ]]; then
+    [[ ${there%% *} == "$sha" ]] || die "$name is already published with OTHER bytes (sha256 ${there%% *}): a base is never replaced"
+    say "$name is published already, with these same bytes"
+else
+    write_on patches "cat > $dir/$(q "$name.tmp")" "$file"
+    if ((!DRY_RUN)); then
+        uploaded=$(on_patches "sha256sum < $dir/$(q "$name.tmp")")
+        [[ ${uploaded%% *} == "$sha" ]] ||
+            die "$name.tmp on the server has sha256 ${uploaded%% *}, not $sha; it is left there as .tmp, nothing published"
+    fi
+    write_on patches "cd $dir && test ! -e $(q "$name") && chmod 644 $(q "$name.tmp") && mv -n $(q "$name.tmp") $(q "$name") && test ! -e $(q "$name.tmp")"
+fi
+if ((DRY_RUN)); then
+    say "[dry run] then: GET $url must give the $size bytes of sha256 $sha"
+    [[ $dropbox == off ]] || say "[dry run] then: release/dropbox-upload $file, its address before $url in the row"
+    say "[dry run] and: $target written, every row taken out of $PATCH_LIST"
+    exit 0
+fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+check_patch_url "$url" "$sha" "$size" "$work" full || die "$URL_PROBLEM; nothing recorded"
+say "published: $url ($CHECKED)"
+mkdir -p "$PATCH_CACHE"
+[[ -f $PATCH_CACHE/$name ]] || cp --reflink=auto "$file" "$PATCH_CACHE/$name"
+urls=$url
+if [[ $dropbox == on ]]; then
+    mirror=$("$(dirname "$0")/dropbox-upload" "$file" | cut -f2) ||
+        die "$name is not on Dropbox, and nothing is recorded: run this again (the patches server has it)"
+    [[ -n $mirror ]] || die "release/dropbox-upload gave no address of $name; nothing recorded"
+    urls="$mirror $url"
+elif [[ $which == live ]]; then
+    say "NOT on Dropbox: SKHID_DROPBOX=off in $RELEASE_ENV"
+fi
+awk -F'\t' -v OFS='\t' -v name="$name" -v urls="$urls" '$1 == name { $4 = urls } { print }' "$folder/base.tsv" >"$work/base.tsv"
+mv "$work/base.tsv" "$target"
+grep '^#' "$PATCH_LIST" >"$work/patches.tsv" || true
+mv "$work/patches.tsv" "$PATCH_LIST"
+say "$target: the base and what it is made of; $PATCH_LIST: no patch (the next release's is the first over the base)"
+say "commit both by a PR; the next release ships them"

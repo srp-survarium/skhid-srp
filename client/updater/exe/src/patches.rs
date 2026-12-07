@@ -41,6 +41,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use updater_logic::base::Base;
 use updater_logic::checked::{Identity, Record, parse_record, write_record};
 use updater_logic::download::{Action, Decision, Event, Failure, Mirrors};
 use updater_logic::file_error::Stop;
@@ -333,6 +334,7 @@ fn numbers(list: &List) -> Vec<u8> {
 /// for the player) unless the last run ended with every patch in place and
 /// the folder still is so.
 pub fn ready(layout: &Layout) -> Result<(), String> {
+    crate::base::ready(layout)?;
     let mut record = read_record(layout, Look::Quick);
     match kept_in_place(layout, None, &mut record, Look::Quick) {
         Ok(()) => {
@@ -481,11 +483,18 @@ impl Run<'_> {
         let server = match &self.source {
             Source::Server(server) => *server,
             Source::BuiltIn(list) | Source::Torrent(list) => return Ok(list.clone()),
+            Source::Base(base) => return Ok(base.patches.clone()),
+        };
+        // Over a base (`crate::base`) the server gives its list only to who
+        // names that base: the patches go over it and no other db.
+        let path = match crate::base::named(self.layout) {
+            Ok(Some(base)) => format!("/patches?base={}", base.revision),
+            _ => String::from("/patches"),
         };
         let mut last = String::new();
         for attempt in 1..=LIST_TRIES {
             let session = &mut *self.session;
-            let result = http::get(self.site, server, "/patches", MAX_LIST, &mut |_, _| session.pump());
+            let result = http::get(self.site, server, &path, MAX_LIST, &mut |_, _| session.pump());
             self.session.reached(server, result.as_ref().map(|_| ()));
             let error = match result {
                 Ok(body) => {
@@ -1006,10 +1015,13 @@ impl Run<'_> {
         }
         let server = match &self.source {
             Source::Server(server) => Some(*server),
-            Source::Torrent(_) | Source::BuiltIn(_) => None,
+            Source::Torrent(_) | Source::BuiltIn(_) | Source::Base(_) => None,
         };
         let asked = server.and_then(|server| self.sizes(server));
-        let built = built_in_sizes();
+        let built = match &self.source {
+            Source::Base(base) => base.sizes.clone(),
+            _ => built_in_sizes(),
+        };
         let size = |patch: &Patch| asked.as_ref().and_then(|sizes| sizes.of(patch)).or_else(|| built.of(patch));
         let step = Step::new(files.iter().zip(&given).map(|(fetch, given)| {
             if *given {
@@ -1152,10 +1164,12 @@ impl Run<'_> {
         // may be newer than this updater (one restored from an old archive,
         // or the .bat's install, which keeps the updater it has) and need
         // patches this list does not name. Nor is it kept as the server's.
-        let built_in = matches!(self.source, Source::BuiltIn(_));
+        // So does a base's list (`crate::base`): the patches it is made of
+        // are completed, and the server's newer ones are let be.
+        let built_in = matches!(self.source, Source::BuiltIn(_) | Source::Base(_));
         if built_in && !todo.delete.is_empty() {
             log!(
-                "patches: the list built in: {} patch file(s) it has not are kept ({})",
+                "patches: a list that only adds: {} patch file(s) it has not are kept ({})",
                 todo.delete.len(),
                 todo.delete.join(", ")
             );
@@ -1284,6 +1298,8 @@ enum Source<'a> {
     Torrent(List),
     /// The server could not be reached: the list built in ([`built_in`]).
     BuiltIn(List),
+    /// The patches a base is made of ([`complete`]), with their sizes.
+    Base(&'a Base),
 }
 
 /// The list of the release this updater was built for (`SKHID_BUILTIN_PATCHES`,
@@ -1308,7 +1324,7 @@ fn built_in_sizes() -> Sizes {
 }
 
 /// Writes `data` beside, then renames it over `path`.
-fn save(path: &str, data: &[u8]) -> Result<(), Code> {
+pub(crate) fn save(path: &str, data: &[u8]) -> Result<(), Code> {
     if win::read_file(path, data.len() + 1).ok().as_deref() == Some(data) {
         return Ok(());
     }
@@ -1461,6 +1477,21 @@ fn torrent_list(session: &mut Session, layout: &Layout) -> Result<Option<List>, 
     Ok(Some(List { patches }))
 }
 
+/// The patches a base is made of, made whole in the folder before the base
+/// is made of them (`crate::base`): each one checked as the step checks a
+/// listed patch, a missing or damaged one downloaded from its addresses,
+/// no patch file deleted, and neither the server's list kept nor the
+/// status touched. [`Outcome::Ready`]: every one of them is in place.
+pub fn complete(session: &mut Session, layout: &Layout, site: &SiteRoute, base: &Base, look: Look) -> Outcome {
+    let mut record = read_record(layout, look);
+    let before = record.clone();
+    let outcome = step(session, layout, site, Source::Base(base), &[], look, &mut record);
+    if record != before {
+        save_record(layout, &record);
+    }
+    outcome
+}
+
 /// The patch step. `server`: `Err(why)` when the server could not be asked
 /// this run: the folder is then checked against the list kept from the last
 /// run. `overlay`: the files the overlay installed (the ZIP's names).
@@ -1514,7 +1545,7 @@ fn step(
     look: Look,
     record: &mut Record,
 ) -> Outcome {
-    let built_in = matches!(source, Source::BuiltIn(_));
+    let built_in = matches!(source, Source::BuiltIn(_) | Source::Base(_));
     let mut run = Run {
         session,
         layout,

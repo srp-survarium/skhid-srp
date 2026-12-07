@@ -4068,6 +4068,40 @@ va	status	ref_021d	name
 0x00296c20	inferred-high		survarium::player_logic_preview_state::random_clip_index [descriptive]
 0x00296d00	inferred-high		survarium::player_logic_preview_state::selected_animations
 0x00011450	inferred-high		vostok::intrusive_ptr<managed_resource>::release
+0x00040510	inferred-high		vostok::fs_new::windows_hdd_file_system::close
+0x00012a00	inferred-medium		vostok::crypt::get_sign_size [descriptive]
+0x0001c210	inferred-medium		vostok::fs_new::crc32 table init (boost::crc_optimal<32,0x04C11DB7> reflected, table 0x225FD68) [descriptive]
+0x0001c320	inferred-medium		boost::detail::reflector<32>::reflect [descriptive]
+0x00042050	inferred-medium		boost::crc_optimal<32,0x04C11DB7,0,0,true,false>::process_bytes [descriptive]
+0x00041740	inferred-medium		vostok::fs_new::synchronous_device_interface::open [descriptive]
+0x00041810	inferred-medium		vostok::fs_new::synchronous_device_interface::read [descriptive]
+0x00041840	inferred-medium		vostok::fs_new::synchronous_device_interface::seek [descriptive]
+0x00042e60	inferred-medium		vostok::vfs::archive_mounter::mount_archive
+0x00042f50	inferred-medium		vostok::vfs::archive_mounter::mount_archive_impl
+0x00043550	inferred-medium		vostok::vfs::archive_mounter::recursive_merge
+0x00043750	inferred-medium		vostok::vfs::archive_mounter get_sign_size callback call (boost::function 0x21E5138) [descriptive]
+0x000437a0	inferred-medium		vostok::vfs::archive_mounter verify_sign callback call (boost::function 0x21E5158) [descriptive]
+0x00046d30	inferred-high		vostok::vfs::archive_mounter::mount_sub_fat
+0x00046e60	inferred-medium		vostok::vfs::archive_mounter::read_sub_fat
+0x00047100	inferred-high		vostok::vfs::get_file_size<1>
+0x000474e0	inferred-medium		vostok::vfs::node_cast<vostok::vfs::archive_file_node,vostok::vfs::base_node,1>
+0x00049260	inferred-medium		vostok::vfs::fixup_node::fixup_node
+0x00049320	inferred-medium		vostok::vfs::fixup_node::fixup_base_node
+0x00049520	inferred-high		vostok::vfs::archive_mounter::recursive_fixup_node
+0x000495a0	inferred-medium		vostok::vfs::base_node<1>::reverse_bytes_for_final_class
+0x0004ba70	inferred-high		vostok::vfs::vfs_iterator::get_file_hash
+0x0004bb10	inferred-high		vostok::vfs::vfs_iterator::get_inline_data
+0x0004bf10	inferred-high		vostok::vfs::get_file_hash<1>
+0x000f03b0	inferred-medium		vostok::resources::query_result::pin_compressed_or_raw_file
+0x000f0410	inferred-medium		vostok::resources::query_result::unpin_compressed_or_raw_file
+0x0010fb30	inferred-high		vostok::resources::device_manager::process_write_query
+0x0010fc70	inferred-high		vostok::resources::device_manager::process_read_query
+0x0010fd80	inferred-high		vostok::resources::device_manager::process_query
+0x0010fdf0	inferred-high		vostok::resources::device_manager::open_file
+0x0010ff50	inferred-high		vostok::resources::device_manager::do_async_operation
+0x003554a0	inferred-high		vostok::fs_new::asynchronous_device_interface::query_custom_operation
+0x003e17d0	inferred-medium		vostok::render::texture_cook_wrapper mip range of a DDS header [descriptive]
+0x003e2350	inferred-medium		boost::bind of vostok::render::read_file_chunk for the 80h-byte DDS header [descriptive]
 0x00392860	inferred-high		vostok::animation::hand_to_weapon_ik_solver::hand::hand [descriptive]
 0x00390210	inferred-high		vostok::animation::fingers_to_weapon_corrector::hand::hand [descriptive]
 0x00298840	inferred-high		survarium::portable_interactive_object_with_finger_correction::on_corrector_event [descriptive]

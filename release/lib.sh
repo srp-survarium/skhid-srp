@@ -333,6 +333,21 @@ game_data_bin() {
     printf '%s\n' "$ROOT/srp-026g/target/release/srp-game-data"
 }
 
+# Our skhid-compact, the players' updater's own compaction built for this
+# PC (client/updater/logic/src/bin/skhid-compact.rs): $SKHID_COMPACT_BIN,
+# else built from this checkout (at nice 10).
+compact_bin() {
+    if [[ -n ${SKHID_COMPACT_BIN:-} ]]; then
+        printf '%s\n' "$SKHID_COMPACT_BIN"
+        return
+    fi
+    say "building skhid-compact (client/updater/logic, nix develop) ..." >&2
+    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
+        'cd client/updater/logic && cargo build --quiet --locked --release --bin skhid-compact') >&2 ||
+        die "skhid-compact did not build"
+    printf '%s\n' "$ROOT/client/updater/target/release/skhid-compact"
+}
+
 # Our srp-lobby-tables (the lobby's tables of the game data, made of the files a content build
 # makes: what each item can roll, the weapons' second sights; movie.json derived):
 # $SRP_LOBBY_TABLES_BIN, else built from this checkout (at nice 10).
@@ -752,7 +767,7 @@ ask_yes() {
 #         $SKHID_TEST_PATCHES_URL, all three set and none of it the
 #         production folder or URL; the list release/patches-test.tsv
 #         ($SKHID_TEST_PATCH_LIST names another).
-PATCHES_SSH='' PATCHES_DIR='' PATCHES_URL='' PATCH_LIST='' PATCHES_LABEL='' GAME_LIST=''
+PATCHES_SSH='' PATCHES_DIR='' PATCHES_URL='' PATCH_LIST='' PATCHES_LABEL='' GAME_LIST='' BASE_LIST=''
 use_patches() {
     # The game's archive, the same for both ($SKHID_GAME_LIST names another).
     GAME_LIST=${SKHID_GAME_LIST:-$ROOT/release/game.tsv}
@@ -761,6 +776,7 @@ use_patches() {
         load_env SKHID_PATCHES_SSH SKHID_PATCHES_DIR SKHID_PATCHES_URL
         PATCHES_SSH=$SKHID_PATCHES_SSH PATCHES_DIR=${SKHID_PATCHES_DIR%/} PATCHES_URL=${SKHID_PATCHES_URL%/}
         PATCH_LIST=${SKHID_PATCH_LIST:-$ROOT/release/patches.tsv}
+        BASE_LIST=${SKHID_BASE_LIST:-$ROOT/release/base.tsv}
         PATCHES_LABEL="the patches server ($PATCHES_SSH)"
         ;;
     test)
@@ -773,6 +789,7 @@ use_patches() {
             die "SKHID_TEST_PATCHES_DIR is the production patches folder: the test environment's patches go to a folder and URL of their own"
         fi
         PATCH_LIST=${SKHID_TEST_PATCH_LIST:-$ROOT/release/patches-test.tsv}
+        BASE_LIST=${SKHID_TEST_BASE_LIST:-$ROOT/release/base-test.tsv}
         PATCHES_LABEL="the TEST patches server ($PATCHES_SSH, $PATCHES_DIR)"
         ;;
     *) die "use_patches: $1" ;;
@@ -829,6 +846,116 @@ read_patch_list() {
     done
     LIST=''
     if ((${#rows[@]})); then LIST=$(printf '%s\n' "${rows[@]}"); fi
+    read_base_list
+    if [[ -n $BASE_ROW && -n $LIST ]]; then
+        read -r name _ <<<"$LIST"
+        (($(patch_number "$name") > BASE_REV)) ||
+            die "$PATCH_LIST: $name is not above the base of $BASE_LIST (revision $BASE_REV): the patches offered go over the base"
+    fi
+}
+
+# The base (use_patches first; read_patch_list reads it): one archive that
+# players' games mount as their resources.db, in the place of the game's
+# own db and every patch up to a revision (release/build-base makes it of
+# them, the players' updater too: client/updater/README.md, "The base").
+# $BASE_LIST (release/base.tsv; the test environment's: base-test.tsv) is
+# its record, a committed file; no such file: no base, the game's own
+# resources.db. Tabs between, `#` starts a comment:
+#   resources.db.base_<n>  <sha256>  <size>  <urls>   the base: it holds the
+#       patches up to revision n; its URLs as a patch's (the patches
+#       server's among them)
+#   resources.db           <sha256>  <size>           the db it is made of
+#       (the game's own: players have it, it has no URL)
+#   resources.db.patch_<m> <sha256>  <size>  <urls>   and each patch over
+#       it, in revision order, m up to n: the rows release/patches.tsv had
+# The patches of release/patches.tsv go over the base: every one above n.
+# Sets BASE_ROW (the base's row, spaces between; nothing: no base),
+# BASE_REV (n), BASE_DB (`resources.db <sha256> <size>`) and BASE_FROM (the
+# patches' rows, as LIST).
+BASE_ROW='' BASE_REV=0 BASE_DB='' BASE_FROM=''
+read_base_list() {
+    local line name sha size url extra n=0 number top=0 rows=()
+    BASE_ROW='' BASE_REV=0 BASE_DB='' BASE_FROM=''
+    [[ -f $BASE_LIST ]] || return 0
+    while IFS= read -r line || [[ -n $line ]]; do
+        n=$((n + 1))
+        line=${line%$'\r'}
+        [[ -n $line && $line != '#'* ]] || continue
+        IFS=$'\t' read -r name sha size url extra <<<"$line"
+        if [[ -n $BASE_ROW && -z $BASE_DB ]]; then
+            [[ $name == resources.db && $sha =~ ^[0-9a-f]{64}$ && $size =~ ^[1-9][0-9]*$ && -z $url ]] ||
+                die "$BASE_LIST:$n: the second row is the db the base is made of: resources.db <sha256> <size>"
+            BASE_DB="$name $sha $size"
+            continue
+        fi
+        [[ -n $url && -z $extra ]] || die "$BASE_LIST:$n: not <name> <sha256> <size> <urls> with tabs between"
+        check_row "$BASE_LIST:$n" "$sha" "$size" "$url"
+        [[ " $url " == *" $PATCHES_URL/$name "* ]] || die "$BASE_LIST:$n: no URL is $PATCHES_URL/$name (the list of another patches server?)"
+        if [[ -z $BASE_ROW ]]; then
+            number=${name#resources.db.base_}
+            if [[ $number == "$name" ]] || ! is_revision "$number"; then
+                die "$BASE_LIST:$n: the first row is the base: resources.db.base_<n>, n the last revision it holds"
+            fi
+            BASE_REV=$number BASE_ROW="$name $sha $size $url"
+        else
+            number=$(patch_number "$name") || die "$BASE_LIST:$n: $name is not resources.db.patch_<n>"
+            ((number > top && number <= BASE_REV)) ||
+                die "$BASE_LIST:$n: $name is not above the row before it, or is above the base's revision $BASE_REV"
+            top=$number
+            rows+=("$name $sha $size $url")
+        fi
+    done <"$BASE_LIST"
+    [[ -n $BASE_ROW ]] || die "$BASE_LIST: no row (no base: no such file)"
+    if [[ -z $BASE_DB ]] || ((${#rows[@]} == 0)); then
+        die "$BASE_LIST: a base names the db and the patches it is made of"
+    fi
+    BASE_FROM=$(printf '%s\n' "${rows[@]}")
+}
+
+# What the players' game mounts as its resources.db, on this PC: the base
+# in the patch cache (cache_base first), or without one the stock db
+# ($SKHID_STOCK_DB). The server's game data and the release's torrent are
+# made of it.
+players_db() {
+    if [[ -n $BASE_ROW ]]; then printf '%s\n' "$PATCH_CACHE/${BASE_ROW%% *}"; else printf '%s\n' "$SKHID_STOCK_DB"; fi
+}
+
+# Every patch players have, whatever holds it: the base's (BASE_FROM) and
+# the offered ones (LIST), as LIST. Laid over the stock db they show what
+# the base with the offered patches shows (release/build-base checked the
+# base against them file by file), so what reads players' files by patch
+# (release/build-content, release/build-site) reads these.
+all_patches() { printf '%s' "$BASE_FROM${BASE_FROM:+${LIST:+$'\n'}}$LIST"; }
+
+# players_list <file>: all_patches written as a list's file (tabs between),
+# for what reads a list (build_content.py, the site's builds); prints the
+# file to read: $PATCH_LIST itself without a base.
+players_list() {
+    if [[ -z $BASE_ROW ]]; then
+        printf '%s\n' "$PATCH_LIST"
+        return
+    fi
+    all_patches | sed 's/ /\t/;s/ /\t/;s/ /\t/' >"$1"
+    printf '%s\n' "$1"
+}
+
+# updater_skhid.base, the file of the players' ZIP that names the base and
+# what it is made of (client/updater/logic/src/base.rs has the form):
+# nothing without a base.
+base_file_text() {
+    [[ -n $BASE_ROW ]] || return 0
+    local size
+    read -r _ _ size <<<"$BASE_DB"
+    printf 'skhid-base 1\nrevision %s\nfrom %s\n' "$BASE_REV" "$size"
+    jq -cn --arg row "$BASE_ROW" '$row | split(" ") | {sha256: .[1], size: (.[2] | tonumber), urls: .[3:]}'
+    patches_json "$(LIST=$BASE_FROM offered_of_list "")"
+    sizes_json "$BASE_FROM"
+}
+
+# /patch-sizes of rows (as LIST's), as JSON: each patch's sha256 and size.
+sizes_json() {
+    jq -cnS --arg list "$1" '$list | split("\n") | map(select(length > 0) | split(" ")
+        | {key: (.[0] | ltrimstr("resources.db.")), value: {sha256: .[1], size: (.[2] | tonumber)}}) | from_entries'
 }
 
 # A row's sha256, size and URLs (one space apart, 1 to 8, each one the
@@ -861,8 +988,15 @@ list_game_json() {
 # downloaded there from the patches server (200, the row's size and
 # sha256), never from a mirror's quota. Sets PATCH_CACHE to that folder.
 PATCH_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/patches
-cache_patches() {
-    local name sha size urls file url status part
+cache_patches() { cache_rows "$LIST" "$PATCH_LIST"; }
+# The base in the cache so (players_db names it); nothing without one.
+cache_base() { cache_rows "$BASE_ROW" "$BASE_LIST"; }
+# The patches the base is made of (all_patches: with cache_patches, every
+# patch players have); nothing without one.
+cache_base_patches() { cache_rows "$BASE_FROM" "$BASE_LIST"; }
+# cache_rows <rows> <their list's file>: each file of the rows (as LIST's).
+cache_rows() {
+    local name sha size urls file url status part list=$2
     mkdir -p "$PATCH_CACHE"
     while read -r name sha size urls; do
         [[ -n $name ]] || continue
@@ -877,11 +1011,11 @@ cache_patches() {
         part=$file.part.$BASHPID
         say "$name: downloading $url ($size bytes)"
         status=$(http_get "$url" "$part")
-        [[ $status == 200 ]] || { rm -f "$part"; die "GET $url answered $status, not 200 (in $PATCH_LIST)"; }
+        [[ $status == 200 ]] || { rm -f "$part"; die "GET $url answered $status, not 200 (in $list)"; }
         [[ $(size_of "$part") == "$size" && $(sha256_of "$part") == "$sha" ]] ||
-            { rm -f "$part"; die "GET $url did not give the $size bytes of sha256 $sha that $PATCH_LIST names"; }
+            { rm -f "$part"; die "GET $url did not give the $size bytes of sha256 $sha that $list names"; }
         mv "$part" "$file"
-    done <<<"$LIST"
+    done <<<"$1"
 }
 
 # check_file_urls <name> <sha256> <size> <urls> <scratch> <how> [<needed URL>]:
@@ -955,7 +1089,7 @@ offered_of_list() {
 # one order (sorted), so the two compare equal whatever order each is in.
 built_from() { grep -v '^#' "$1" | tr '\t' ' ' | grep . | LC_ALL=C sort -V || true; }
 site_wants() {
-    { cut -d' ' -f1,2 <<<"$LIST"; if [[ -n ${1:-} ]]; then printf '%s %s\n' "${1##*/}" "$(sha256_of "$1")"; fi; } |
+    { cut -d' ' -f1,2 <<<"$(all_patches)"; if [[ -n ${1:-} ]]; then printf '%s %s\n' "${1##*/}" "$(sha256_of "$1")"; fi; } |
         grep . | LC_ALL=C sort -V || true
 }
 
@@ -1082,7 +1216,18 @@ check_release_files() {
         [[ -n $key ]] || continue
         ((${key#patch_} <= revision)) || die "$data offers $key, above revision $revision"
     done <<<"$OFFERED"
-    if ((revision >= MENUS_PATCH)) && ! grep -q "^patch_$MENUS_PATCH " <<<"$OFFERED"; then
+    # The base: the db the data was made of (`resources.db.base_<n> ...`,
+    # the first archive srp-game-data info names), and the one the ZIP's
+    # updater makes resources.db (updater_skhid.base): the same, or none in
+    # either. A ZIP for another db than its server's is refused here.
+    local data_base zip_base=''
+    data_base=$(sed -n 's/^  resources\.db\.base_\([0-9]*\) [0-9]* bytes sha256 \([0-9a-f]*\).*/\1 \2/p' <<<"$info" | head -n 1)
+    if zip_extract "$zip" game/binaries/x86/updater_skhid.base "$scratch/base" 2>/dev/null; then
+        zip_base="$(sed -n 's/^revision //p' "$scratch/base") $(sed -n '4p' "$scratch/base" | jq -r '.sha256')"
+    fi
+    [[ $zip_base == "$data_base" ]] ||
+        die "$zip names the base ${zip_base:-(none)}, $data is made of ${data_base:-the stock db}: a ZIP is built for its server data's db (release/base.tsv)"
+    if ((revision >= MENUS_PATCH && ${data_base%% *} + 0 < MENUS_PATCH)) && ! grep -q "^patch_$MENUS_PATCH " <<<"$OFFERED"; then
         die "$data does not offer patch_$MENUS_PATCH (the menus): a game of revision $revision would show the stock menus"
     fi
     # shellcheck disable=SC2034 # the callers use them
@@ -1125,7 +1270,7 @@ say_offered() {
 served_patches() {
     local file status
     file=$(mktemp)
-    status=$(HTTP_TIMEOUT=20 http_get "$TARGET_SITE/patches" "$file")
+    status=$(HTTP_TIMEOUT=20 http_get "$TARGET_SITE/patches${BASE_ROW:+?base=$BASE_REV}" "$file")
     if [[ $status == 200 ]]; then jq -cS . "$file" 2>/dev/null || true; fi
     rm -f "$file"
 }

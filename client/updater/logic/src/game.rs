@@ -75,6 +75,16 @@ pub const FILES: &[(&str, Pin)] = &[
     ),
 ];
 
+/// The original files a folder needs: all of [`FILES`], or, when the
+/// folder's release names a base ([`crate::base`], which brings
+/// `resources.db`), all but the game's own db, the last of them.
+pub fn files(base: Option<&crate::base::Base>) -> &'static [(&'static str, Pin)] {
+    match base {
+        None => FILES,
+        Some(_) => &FILES[..FILES.len() - 1],
+    }
+}
+
 /// How far the extractor is, 0 to 100, from what it printed (its `-bsp1`
 /// progress): the last "NN%" in `output`.
 pub fn extracted_percent(output: &[u8]) -> Option<u8> {
@@ -147,6 +157,8 @@ mod tests {
         }
         assert!(crate::zip::safe_name(ARCHIVE_NAME));
         assert!(crate::zip::safe_name(EXTRACTOR_NAME));
+        assert_eq!(FILES.last().unwrap().0, "resources.db");
+        assert_eq!(files(None).len(), FILES.len());
     }
 
     // Printed with `-bsp1 -bb0 -sccUTF-8`: 7zr.exe 26.04 (under Wine) and,

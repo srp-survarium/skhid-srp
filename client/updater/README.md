@@ -7,10 +7,13 @@
 the launcher and itself) the same as the ZIP the server's page offers, and
 the game folder's `resources.db.patch_<n>` files, which the game mounts
 over its own `resources.db`, the ones the server lists ("Patches" below).
-New content reaches the players in those patches alone; the updater never
-changes the game's `resources.db` (it unpacks the original's only into a
-folder without the game; an earlier updater changed parts of it in place:
-"What earlier updaters left" below).
+New content reaches the players in those patches alone. The game's
+`resources.db` is the original's (unpacked only into a folder without the
+game), or, from the release that names one, the base: one archive of the
+original db and the patches up to a revision, which the updater makes in the
+player's folder of the files there, or downloads into a new one ("The base"
+below). It never changes bytes inside a `resources.db` (an earlier updater
+did: "What earlier updaters left" below).
 
 An ordinary 32-bit Windows program of about 800 KB, like `../bugtrap`: Rust's
 standard library and Microsoft's C runtime, linked in (`+crt-static`, as
@@ -911,6 +914,122 @@ is in place) and the game takes a file from the last patch that has it,
 over the db. A player who wants the stock db back replaces
 `game/resources.db` with the original's.
 
+## The base
+
+By revision 87 a game mounted the original 6.3 GB `resources.db` and 67
+patches over it, 28.1 GB in all; the files it sees of them, each stored
+once, are 17.3 GB (the rest: files a later patch replaced, and the same
+bytes at several paths). A release may name a **base**
+(`release/base.tsv`, made by `release/build-base`): one archive that holds
+what the db and the patches up to a revision show together, each file once.
+The game then mounts that one file as its `resources.db`, and the server's
+list of patches starts anew over it. Its ZIP brings
+`updater_skhid.base` beside the updater, which says what the base is (its
+revision, SHA-256, size and addresses) and what it is made of (the size of
+the original db, and the patches with their SHA-256, sizes and addresses);
+`logic/src/base.rs` has the form. Without that file nothing here runs: the
+original db with its patches, as before (a local build).
+
+**The step** (`exe/src/base.rs`), under the installation lock, before the
+patch step, which runs only when it ended with the base in place:
+
+1. `game\resources.db` is the base already: nothing to do. It is told by the
+   record of its hash (`updater_skhid.base.checked`: its size, time and file
+   ID as when it was hashed, a week at most, as the patches' quick check),
+   else, when it has the base's size, hashed.
+2. `game\.skhid-base.<sha256>.part` is the whole base (a run before made it
+   and could not put it in place): step 5.
+3. The db has the original's size, and the patches the base is made of that
+   are missing here are less to download than the base: those patches are
+   completed as the patch step completes a list (each checked by the quick
+   check or hashed, a missing or damaged one downloaded from its addresses;
+   no patch file deleted, the kept list and the status untouched), and **the
+   base is made here** of the db and them (`logic/src/compact.rs`): for each
+   path the file of the last archive that has one, files of one size and
+   CRC-32 stored once, written to the part from its first byte to its last.
+   The launcher shows "Extracting file resources.db" with its bar. A player
+   of the release before downloads nothing for it; one who skipped releases
+   downloads the patches skipped.
+4. Else (a new folder: no db; a db that is neither; archives that do not
+   make an archive of the base's size, a file of them that cannot be read,
+   bytes that are not their checksum): **the base is downloaded** into the
+   part from its addresses, as the game's archive is (`game::fetch_whole`:
+   each address in turn, a slow one left for the fastest, a part gone on
+   from with `Range`).
+5. The part is flushed, read back and hashed. Only the base's SHA-256 is
+   taken: the part is renamed over `resources.db` (one rename: the db is the
+   old file or the new one), after `resources.db` was opened by the updater
+   alone (a running game holds it: "The game is running ..."). Its record is
+   kept. A part of another SHA-256 is deleted, and what step 3 made is then
+   downloaded (step 4).
+
+The patches the base replaced are deleted by the patch step that follows,
+as any patch file the server's list has not: the lowest number first
+(`patches::extra`), so what is left of them over the base at any moment is
+the end of their row, which shows the base's own files. And over a base the
+list is asked as `GET /patches?base=<revision>`: srp gives a list that goes
+over a base only to who names that base, so a program from before it (an
+old `Skhid-without-updater.bat`) gets no list instead of patches for a db
+it does not have.
+
+**Nothing is lost by a stop.** Until the rename, the db and every patch
+file are as they were: a run that is stopped, fails, or loses power starts
+again from the same files (a part that making left is made anew; a part a
+download left is gone on from). After it, the db is the base, and the
+patch step deletes what it replaced. The exe of that release requires the
+patches over the base (patch 49), which a folder gets only after its db is
+the base: a game started by hand before that stops at its start, "Cannot
+open resources.db.patch_<n> ... run the Skhid launcher again".
+
+**The disk.** Making the base needs its size, the patches still to
+download and 1 GB free beside the files that are there (17.3 GB and more
+for the base of revision 87's files); downloading it, its size less what its
+part holds, and 1 GB (`base::room`). After it the original db and the old
+patches are gone: 10.8 GB less than before in that example. With too little,
+before anything is fetched or made, the player is asked in a box of the
+updater's own, in the game's language, with the drive and the numbers:
+
+- when deleting the old resources (`resources.db` and every patch in the
+  folder) makes room for the download: "free X GB on drive D: and try
+  again, or continue: the old resources (Z GB) are deleted and Y GB
+  downloaded instead" (Windows' Cancel, Try Again, Continue). A player of
+  the release before always has that room once they go (28.1 GB of old
+  files for a 17.3 GB base); one who skipped releases or whose deletion
+  broke off may not;
+- else "free X GB on drive D:, then try again" (Retry, Cancel).
+
+Try Again looks at the drive again. Continue deletes the db first (not
+while a game holds it), then the patches lowest first, and downloads the
+base; the game has no resources until that download is done, and a
+download broken off goes on at the next start (the db is missing: the
+base is downloaded, from the part's bytes). Cancel: PLAY off, nothing
+deleted. Nothing is deleted without Continue; `check quiet` asks nothing
+and stops with the words.
+
+**The time.** The archives are read once each, from their start to their
+end (the base keeps its files in that order), the part is written forwards,
+then read back for its hash: about three passes of the base's size. On a
+disk of 100 MB/s that is about 10 minutes for 17.3 GB; on an SSD two or
+three.
+
+**The same bytes.** `release/build-base` runs this same code
+(`skhid-compact`, `logic/src/bin/`) over the same archives, checks the
+result file by file with the other reader of this repo (`srp-game-data
+same`: every path, the same bytes, no other path, no byte that is no
+file's), and records its SHA-256. A player's updater takes its own result
+only with that SHA-256, so what a folder ends with is that checked file,
+made here or downloaded. Files stored once: the table's size and CRC-32
+name them, which could merge two different files of one size and CRC-32;
+the release's check reads every path back and refuses such a base, so its
+SHA-256 is never offered.
+
+`updater_skhid.exe ready` (and PLAY, and a replay) refuse until
+`resources.db` is the base: by its record, else hashed. `updater_skhid.exe
+check` hashes it whatever the record says.
+
+Not by torrent: the base comes from its addresses or is made here. A
+revision's torrent has it as `game/resources.db` and shares it.
+
 ## Patches
 
 The game (client patch revision 12, patch 27 of
@@ -920,7 +1039,8 @@ a missing number skipped; a later patch's file wins. n is the patch
 revision that brought the patch. The updater keeps those files the ones the
 server lists (`logic/src/patches.rs`, `exe/src/patches.rs`).
 
-**The list.** `GET <server>/patches`, from the server the updater asks for
+**The list.** `GET <server>/patches` (over a base, `GET
+<server>/patches?base=<its revision>`: "The base"), from the server the updater asks for
 everything else (`updater_skhid.url`, else the built-in
 `SKHID_UPDATE_URL`; so HTTPS in production). srp writes it so:
 

@@ -6,8 +6,10 @@
 extern crate alloc;
 
 pub mod args;
+pub mod base;
 pub mod bencode;
 pub mod checked;
+pub mod compact;
 pub mod diagnosis;
 pub mod disk;
 pub mod download;

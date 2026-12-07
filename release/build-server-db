@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # usage: release/build-server-db [--test] [--out <file>] [--urls-checked <file>]
 #
-# Builds the game server's server-game-data.db from the stock resources.db
-# ($SKHID_STOCK_DB) and the patches of the offered-patch list
+# Builds the game server's server-game-data.db from the players' resources.db
+# (the stock one, $SKHID_STOCK_DB; or the base release/base.tsv names, from
+# the patch cache, checked and its URLs asked as a patch's: lib.sh
+# read_base_list) and the patches of the offered-patch list
 # release/patches.tsv, exactly those, in its order:
 #   1. reads the list (every row checked: name, sha256, size, its URLs, one
 #      of them on $SKHID_PATCHES_URL);
@@ -19,7 +21,7 @@
 #      (200 or 206, not a web page, the row's size, a 7z archive; never the
 #      2.9 GB: release/add-mirror downloads a new URL whole); one that does
 #      not give it is a WARNING, none that does stops it;
-#   4. srp-game-data build --db $SKHID_STOCK_DB --patch "<file>=<urls>" ...
+#   4. srp-game-data build --db <the players' db> --patch "<file>=<urls>" ...
 #      [--game "<the game's row>"] --out <file> (the row's URLs, one space
 #      apart), then srp-game-data
 #      info <file>, which must name the list's patches and no other, and
@@ -66,6 +68,14 @@ check=$(check_data_bin)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cache_patches
+cache_base
+db=$(players_db)
+if [[ -n $BASE_ROW ]]; then
+    read -r name sha size urls <<<"$BASE_ROW"
+    check_file_urls "$name" "$sha" "$size" "$urls" "$work" '' "$PATCHES_URL/$name" ||
+        die "$name: $URL_PROBLEM (in $BASE_LIST)"
+    say "$name: the base (revision $BASE_REV), cached $size bytes, sha256 $sha; $URLS_GOOD URL(s) giving it"
+fi
 args=()
 while read -r name sha size urls; do
     [[ -n $name ]] || continue
@@ -83,7 +93,7 @@ else
     say "no $GAME_NAME in $GAME_LIST: /game offers nothing (the updater uses the addresses built into it)"
 fi
 
-"$bin" build --db "$SKHID_STOCK_DB" "${args[@]}" --out "$work/$DATA_NAME"
+"$bin" build --db "$db" "${args[@]}" --out "$work/$DATA_NAME"
 say
 info=$("$bin" info "$work/$DATA_NAME")
 say "$info"
@@ -103,6 +113,9 @@ if [[ -n $offered ]]; then
     sed 's/^\([^ ]*\) \([^ ]*\) \(.*\)$/  \1 sha256 \2 urls \3/' <<<"$offered"
 else
     say "  nothing ({}): the updater deletes every patch file of a game"
+fi
+if [[ -n $BASE_ROW ]]; then
+    say "over the base of revision $BASE_REV: /patches answers only to ?base=$BASE_REV (an updater whose ZIP names it)"
 fi
 if [[ -n $GAME_ROW ]]; then
     say "/game will offer: $(list_game_json)"

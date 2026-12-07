@@ -206,6 +206,64 @@ Maintenance gives normal matches time to finish. Bot matches and private PIN roo
 at the swap end without results. The script verifies the swap and rolls back
 on a failed check.
 
+## One resources.db: the base (release/base.tsv)
+
+Players' games mount the stock `resources.db` and every patch of the list
+over it; by revision 87 that was 67 patches and 28.1 GB for 17.3 GB of files
+the game sees. A **base** is one archive of exactly those files (for each
+path the last patch's file, files of the same bytes stored once), which the
+games of the next release mount as their `resources.db`; the list starts
+anew over it. Nothing else changes: the patch of revision n is still
+`resources.db.patch_<n>`, the exe requires the listed patches, the server
+data is built of what players mount. Players of the release before download
+nothing for it: their updater makes the base of the files in their folder
+and takes it only with the recorded sha256; a new player downloads it
+(`client/updater/README.md`, "The base").
+
+It is made between two releases, in two commands and a PR; the release
+after it ships it by itself (no option of `release.sh` or `build-content`):
+
+```sh
+release/build-base --out <new folder>     # reads only: makes and checks it
+release/upload-base <that folder>         # publishes it, writes the lists
+```
+
+- `build-base` makes `<folder>/resources.db.base_<n>` (n the list's highest
+  revision) of the stock db and the list's patches with `skhid-compact`,
+  the players' updater's own compaction built for this PC, then
+  `srp-game-data same` reads it back with the repo's other reader against
+  those archives: every path, the same bytes, no other path, the same empty
+  folders, no byte that is no file's. Anything else stops it. It needs the
+  base's size free in the folder (17 GB) and reads about 60 GB: half an
+  hour on the SSD. Run it with nothing else heavy.
+- `upload-base` uploads it to the patches server (and Dropbox), asks the
+  URL for it whole, then writes `release/base.tsv` (the base's row; the
+  stock db's; the list's rows, which are what it is made of) and takes every
+  row out of `release/patches.tsv`. **Commit both by a PR.** The patches the
+  base is made of stay on the patches server and their mirrors: a player
+  who skipped releases completes them before the base is made.
+- The next release then goes as any: `build-content <revision> --full`
+  reads players' files as before (the patches in the base and the offered
+  ones over the stock db, which show what the base shows) and checks its
+  patch over the base itself; `build-server-db` builds the data of the base
+  (`db resources.db.base_<n>` in its provenance, so srp answers `/patches`
+  only to `?base=<n>`); `build-zip` puts `updater_skhid.base` and the
+  base's row for `Skhid-without-updater.bat` into the ZIP; `build-torrent`
+  takes the base as `game/resources.db`; the preflight checks the base's
+  URLs and that the ZIP and the data name the same base.
+- **That release must bring a patch** (`--resources`): its exe requires the
+  patches over the base, and a folder whose db is not the base yet has none
+  of them (the updater fetches them only over the base). That is what stops
+  a game started by hand on the old files. The preflight says so.
+- This PC keeps the stock db and the patches of `base.tsv` in the patch
+  cache: `build-content` and `build-site` read them (re-downloaded from the
+  patches server when missing).
+- A rollback of that release hands the old ZIP and data out again: a game
+  already on the base then downloads the old patches over it (they show the
+  same files over the base as over the stock db), 22 GB for whoever updated
+  in between. Roll forward instead when players have updated.
+- A base over a base is not built (`build-base` says so).
+
 ## What is offered: release/patches.tsv
 
 The files players get are an explicit, committed list:

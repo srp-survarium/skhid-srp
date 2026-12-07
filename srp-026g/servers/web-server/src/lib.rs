@@ -1275,7 +1275,15 @@ impl Web {
                         unix_now(),
                     );
                 }
-                "/patches" => return patches::response(&game.downloads),
+                "/patches" => {
+                    let query = request
+                        .target
+                        .split_once('?')
+                        .map_or("", |(_, query)| query);
+                    if let Some(response) = patches::response(&game.downloads, query) {
+                        return response;
+                    }
+                }
                 "/patch-sizes" => return patches::sizes_response(&game.downloads),
                 "/game" => {
                     if let Some(response) = patches::game_response(&game.downloads) {
