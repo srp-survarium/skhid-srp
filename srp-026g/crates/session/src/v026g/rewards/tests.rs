@@ -4,6 +4,7 @@ use crate::v026g::account::QuestInstance;
 use crate::v026g::quests::QUEST_MESSAGE;
 use survarium::v026g::lobby::client_model::{Client, Decoded};
 use survarium::v026g::item_params::item_params;
+use survarium::v026g::modifications::Modifications;
 use survarium::v026g::maps::RuleMode;
 use survarium::v026g::match_msgs::snapshot;
 use survarium::v026g::quests::Quests;
@@ -1113,6 +1114,94 @@ fn a_stack_dropped_goes_onto_the_stack_owned() {
     // The message carries what dropped, the inventory the sum.
     assert_eq!(shown.condition_or_stack, 2);
     assert_eq!(account.item(first.item_id).unwrap().condition_or_stack, 4);
+}
+
+/// Alice's kit 0 with `own` modifications on its items: its TT-33's, then
+/// an AK-74M's in the second weapon slot, a Black Market jacket's and
+/// trousers' (the kit's slots 10, 2 and 4); an empty list puts no item on.
+fn kit_with(store: &GameAccounts, own: [&[u32]; 4]) {
+    let held = |ids: &[u32]| ids.iter().map(|&id| (id, false)).collect::<Vec<_>>();
+    let alice = store.get(10).unwrap();
+    let mut alice = alice.locked();
+    let tt = alice.kits[0].slots[7].unwrap().item_id;
+    alice.item_mut(tt).unwrap().modifications = held(own[0]);
+    for (name, slot, ids) in [("ak_74m", 10, own[1]), ("bm_torso_4", 2, own[2]), ("bm_legs_4", 4, own[3])] {
+        if ids.is_empty() {
+            continue;
+        }
+        let dict_id = Dictionary::shared().item_named(name).unwrap().dict_id;
+        let item = alice.add_item(dict_id, survarium::v026g::lobby::FULL_CONDITION);
+        alice.item_mut(item).unwrap().modifications = held(ids);
+        alice.kits[0].slots[slot] = Some(crate::v026g::account::KitSlot { item_id: item, count: 1 });
+    }
+}
+
+/// The rolled pay bonuses (the owner, 2026-12-07; `modifications.tsv`): a
+/// kit's items add their sum's share of the kit's silver, experience and
+/// reputation with the account's faction, the screen's equipment block:
+/// two guns' silver +20 %, a jacket's and trousers' experience +40 % and
+/// reputation +100 %; none of it of the 30,000 for staying. Against bots
+/// the silver is the share of the share the rows pay.
+#[test]
+fn a_kits_rolled_pay_bonuses_pay_their_share() {
+    let settle = |outcome: &MatchResult, terms: &Terms, own: [&[u32]; 4]| {
+        let humans: Vec<PlayerResult> =
+            outcome.players.iter().filter(|player| player.account_id != 0).cloned().collect();
+        let store = accounts(&humans);
+        quests::choose_faction(&mut store.get(10).unwrap().locked(), 2).unwrap();
+        kit_with(&store, own);
+        let report = Results::new().settle(outcome, &store, terms, &mut Rng::new(2)).unwrap();
+        report.players[0].clone()
+    };
+    let staying = Terms {
+        finish_silver: pay::FINISH_SILVER,
+        ..terms()
+    };
+    let match_of_players = result(alice_and_bob());
+    let plain = settle(&match_of_players, &staying, [&[], &[], &[], &[]]);
+    assert_eq!(plain.full.premium_items, lobby::BonusBlock::default());
+    let rows = plain.reward.money - pay::FINISH_SILVER;
+
+    // Silver on the pistol: 10 % of the rows' silver, no experience.
+    let one = settle(&match_of_players, &staying, [&[1230], &[], &[], &[]]);
+    let block = one.full.premium_items.columns[0];
+    assert_eq!((block.bonus_money, block.bonus_experience, block.experience), (10, 0, 0));
+    assert_eq!(block.money, rows / 10);
+    assert_eq!(one.reward.money, plain.reward.money + rows / 10);
+    assert_eq!(one.reward.experience, plain.reward.experience);
+
+    // On both guns, and experience and Black Market reputation on the
+    // jacket and the trousers.
+    let full = settle(&match_of_players, &staying, [&[1230], &[1230], &[1240, 1260], &[1240, 1260]]);
+    // (The test data's values are 0.26g's: experience +5 %, reputation +5 %;
+    // live's +20 % and +50 %.)
+    let value = |id: u32| Modifications::shared().modification(id).unwrap().modifiers[0].value;
+    let (experience, reputation) = (value(1240) * 2.0, value(1260) * 2.0);
+    let block = full.full.premium_items.columns[0];
+    let percent = |sum: f32| (sum * 100.0).round() as u8;
+    assert_eq!(
+        (block.bonus_money, block.bonus_experience, block.bonus_reputation),
+        (20, percent(experience), percent(reputation))
+    );
+    assert_eq!(block.money, (f64::from(rows) * f64::from(0.1_f32 + 0.1_f32)) as u32);
+    let share = |of: u32, sum: f32| (f64::from(of) * f64::from(sum)) as u32;
+    assert_eq!(u32::from(block.experience), share(plain.reward.experience, experience));
+    assert!(plain.reward.reputation > 0);
+    assert_eq!(u32::from(block.reputation), share(plain.reward.reputation, reputation));
+    // Another faction's reputation adds nothing for a Black Market account.
+    let other = settle(&match_of_players, &staying, [&[], &[], &[1250], &[1270]]);
+    assert_eq!(other.full.premium_items, lobby::BonusBlock::default());
+
+    // Against bots: a share of the rows, and the bonus of that share.
+    let quarter = Terms {
+        pvb_pay: 0.25,
+        ..terms()
+    };
+    let bots = against_bots(MatchEnd::TimeLimit, true);
+    let plain = settle(&bots, &quarter, [&[], &[], &[], &[]]);
+    let one = settle(&bots, &quarter, [&[1230], &[], &[], &[]]);
+    assert!(plain.reward.money > 0);
+    assert_eq!(one.reward.money, plain.reward.money + plain.reward.money / 10);
 }
 
 /// No premium account: what a match pays is its rows (premium's half is

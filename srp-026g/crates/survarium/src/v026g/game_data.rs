@@ -164,6 +164,7 @@ impl GameData {
         with_srp_tables(&mut data.files);
         with_pocket_units(&mut data.files);
         with_removed_kinds(&mut data.files);
+        with_pay_rolls(&mut data.files);
         with_blackout_maps(&mut data.files);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_twists_only_map(&mut data.files);
@@ -762,6 +763,100 @@ fn with_faces(files: &mut BTreeMap<String, Vec<u8>>) {
         ConfigValue::Indexed(vec![head; TEST_FACES]),
     ));
     files.insert(path.to_owned(), config.to_bytes().expect("a config"));
+}
+
+/// The pay bonuses' kinds (types 35 to 40: silver, experience, and
+/// reputation with each of the four factions; 1230 to 1280), which roll as
+/// the content patch makes them (`docs/notes/built-in-bonuses.md`): their
+/// rows' drop weights of `modifications.tsv` ([`MODIFICATIONS_TABLE`]), and
+/// those characters of the masks of `weapon-stats.tsv` ([`WEAPONS_TABLE`])
+/// and `armor.tsv` ([`ARMOUR_TABLE`]).
+const PAY_KINDS: std::ops::RangeInclusive<usize> = 35..=40;
+
+const MODIFICATIONS_TABLE: &str = include_str!("../../../../scripts/content-edit/modifications.tsv");
+const WEAPONS_TABLE: &str = include_str!("../../../../scripts/content-edit/weapon-stats.tsv");
+const ARMOUR_TABLE: &str = include_str!("../../../../scripts/content-edit/armor.tsv");
+
+/// A table's rows (no comment lines) as cells, and the column `name`'s index.
+fn table_rows<'a>(table: &'a str, name: &str) -> (usize, Vec<Vec<&'a str>>) {
+    let mut lines = table.lines().filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
+    let head: Vec<&str> = lines.next().expect("a header").split('\t').collect();
+    let column = head.iter().position(|c| *c == name).unwrap_or_else(|| panic!("{name}"));
+    (column, lines.map(|line| line.split('\t').collect()).collect())
+}
+
+/// `files` with the pay bonuses' kinds ([`PAY_KINDS`]) rolling as live.
+fn with_pay_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
+    let (weight, rows) = table_rows(MODIFICATIONS_TABLE, "drop_weight");
+    let weights: BTreeMap<i32, f32> = rows
+        .iter()
+        .map(|cells| (cells[0].parse().expect("an id"), cells[weight].parse().unwrap_or(0.0)))
+        .collect();
+    let path = super::modifications::MODIFICATIONS_PATH;
+    let mut config = ConfigValue::parse(&files[path]).expect("the modifications parse");
+    let ConfigValue::Named(sections) = &mut config else {
+        panic!("{path} is a named table")
+    };
+    let Some((_, ConfigValue::Indexed(rows))) =
+        sections.iter_mut().find(|(name, _)| name == "modifications")
+    else {
+        panic!("{path} has modifications")
+    };
+    for row in rows {
+        let ConfigValue::Named(entries) = row else { panic!("a row") };
+        let kind = entries
+            .iter()
+            .find_map(|(name, value)| (name == "type_mask").then(|| value.as_str()?.find('1')).flatten());
+        if !kind.is_some_and(|kind| PAY_KINDS.contains(&kind)) {
+            continue;
+        }
+        let id = entries.iter().find_map(|(name, value)| (name == "id").then(|| value.as_i32()).flatten());
+        let weight = weights[&id.expect("an id")];
+        for (name, value) in entries.iter_mut() {
+            if name == "drop_weight" {
+                *value = ConfigValue::Float(weight);
+            }
+        }
+    }
+    files.insert(path.to_owned(), config.to_bytes().expect("a config"));
+
+    for (table, folder) in [(WEAPONS_TABLE, "weapons"), (ARMOUR_TABLE, "armour")] {
+        let (column, rows) = table_rows(table, "mods");
+        for cells in rows {
+            let path = format!("gameplay/items/{folder}/{}.options", cells[0]);
+            // A piece of a pack: not in the test data.
+            let Some(bytes) = files.get(&path) else {
+                continue;
+            };
+            let mut config = ConfigValue::parse(bytes).expect("an item's config");
+            let ConfigValue::Named(sections) = &mut config else {
+                panic!("{path} is a named table")
+            };
+            let Some((_, ConfigValue::Named(parameters))) =
+                sections.iter_mut().find(|(name, _)| name == "parameters")
+            else {
+                panic!("{path} has parameters")
+            };
+            let Some((_, ConfigValue::String(mask))) = parameters
+                .iter_mut()
+                .find(|(name, _)| name == "available_modifications_mask")
+            else {
+                continue;
+            };
+            let mut bytes = mask.clone().into_bytes();
+            let wanted = cells[column].as_bytes();
+            for kind in PAY_KINDS {
+                let at = kind - 1;
+                let character = wanted.get(at).copied().unwrap_or(b'0');
+                if at >= bytes.len() {
+                    bytes.resize(at + 1, b'0');
+                }
+                bytes[at] = character;
+            }
+            *mask = String::from_utf8(bytes).expect("a mask");
+            files.insert(path, config.to_bytes().expect("a config"));
+        }
+    }
 }
 
 /// `files` without the kinds the live data no longer has

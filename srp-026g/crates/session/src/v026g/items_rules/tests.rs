@@ -1913,8 +1913,8 @@ fn the_silver_bonus_of_a_golden_weapon_rerolls_like_any_modification() {
     assert_eq!(window.cost, table.reroll.price(level));
     let mut client = client_of(&account);
     let rolled = reroll(&mut account, rifle, SILVER).unwrap();
-    // Three of the plain weapon's, none of them the silver bonus (it never
-    // rolls: drop weight 0).
+    // Three of the plain weapon's, none of them the silver bonus (the one
+    // row of its kind, which it replaces; it rolls since 2026-12-07).
     for &choice in rolled.choices.ids() {
         assert_ne!(choice, SILVER);
         assert!(table.fits(dict("ak_74n"), &[], choice), "{choice}");
