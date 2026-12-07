@@ -499,7 +499,11 @@ fn version_rules(lang: Lang, mode: LobbyMode) -> Vec<String> {
                 )
             }));
             lines.push(lang.t("A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10."));
-            lines.push(lang.t("Two different pistols of the band, with random armour, bonuses and attachments."));
+            let (low, top) = (pistols::ARMOUR.start(), pistols::ARMOUR.end());
+            lines.push(lang.tf(
+                "Two different pistols of the band, armour of levels {0}, with random bonuses and attachments.",
+                &[("0", &format!("{low}–{top}"))],
+            ));
             lines
         }
         LobbyMode::Plain(GameMode::FreeForAll) => vec![lang.t("Everyone plays his own kits.")],
