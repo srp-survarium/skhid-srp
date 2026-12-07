@@ -85,7 +85,8 @@ fn notes(made: &str) -> [(&'static str, String); 3] {
 
 /// [`maps::prebuild`] of `projects` into the built folder `built` (empty or absent, as `srp-build-maps` needs it), with `cache`
 /// read first and written after when there is one. `store` makes the server's store on `built` (its keys name the files);
-/// `grids` says how it builds its grids (for the claims, and where they may be stored).
+/// `grids` says how it builds its grids (for the claims, and where they may be stored); `at_once` maps are built at a time
+/// ([`maps::prebuild_at_once`]).
 pub fn prebuild_through_cache(
     store: impl Fn() -> Arc<Maps>,
     projects: &[String],
@@ -93,10 +94,11 @@ pub fn prebuild_through_cache(
     cache: Option<&MapCache>,
     built: &Path,
     grids: GridBuild,
+    at_once: usize,
 ) -> Result<(Vec<Prebuilt>, CacheReport), String> {
     let mut report = CacheReport::default();
     let Some(cache) = cache else {
-        return Ok((maps::prebuild(store, projects, limit)?, report));
+        return Ok((maps::prebuild_at_once(store, projects, limit, at_once)?, report));
     };
     // Every file the maps are read from, once (projects of one geometry share a grid and a sight tree).
     let names: BTreeSet<String> = {
@@ -131,7 +133,7 @@ pub fn prebuild_through_cache(
             Err(why) => eprintln!("map cache: {name} not fetched: {why}"),
         }
     }
-    let done = maps::prebuild(store, projects, limit)?;
+    let done = maps::prebuild_at_once(store, projects, limit, at_once)?;
     // Every file the pre-build wrote passed the restart's read-back. A fetched file the store refused (its own read: the
     // structure, the digest) was built again and written over: it is dropped from this machine's own tiers (else fetched
     // and refused again at every run) and stored as built here, which the cache reports as a conflict with the claim it was
@@ -210,7 +212,7 @@ mod tests {
     /// [`run`], its grids said to be built as `grids`.
     fn run_as(dir: &Path, built: &Path, cache: Option<&MapCache>, grids: GridBuild) -> (Vec<Prebuilt>, CacheReport) {
         let store = || Maps::configured(Some(dir.into()), KEEP, AT_ONCE, Some(built.into()), GridTuning::default());
-        prebuild_through_cache(store, &[PROJECT.to_owned()], Duration::from_secs(30), cache, built, grids).unwrap()
+        prebuild_through_cache(store, &[PROJECT.to_owned()], Duration::from_secs(30), cache, built, grids, 1).unwrap()
     }
 
     /// The names of the tiny map's grid, sight tree and tactics.
