@@ -1853,9 +1853,9 @@ button:hover,.button:hover{filter:brightness(1.08)}.note{background:var(--bg);bo
 .note.test{border-left-color:var(--bad)}.badge{background:#d64531;color:#fff;font:700 .75rem system-ui,sans-serif;letter-spacing:.14em;padding:.2rem .55rem;border-radius:2px}small{color:var(--ink-3)}\
 label.check{display:flex;gap:.5rem;align-items:center;font:inherit;font-size:.85rem;letter-spacing:0;text-transform:none;color:var(--ink-2)}label.check input{width:auto}\
 .tabs{margin-top:1.2rem}.tabs>input{position:absolute;opacity:0;pointer-events:none}\
-.tabs>label{display:inline-block;margin:0 .25rem 0 0;padding:.45rem .9rem;border:1px solid var(--rule);border-bottom:0;border-radius:2px 2px 0 0;cursor:pointer;color:var(--ink-2);background:var(--bg)}\
-.tabs>input:checked+label{color:var(--accent-ink);background:var(--accent);border-color:var(--accent)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}\
-.panel{display:none;border:1px solid var(--rule);border-top:2px solid var(--accent);padding:.2rem 1rem 1rem;background:var(--panel)}\
+.tabs>label{display:inline-block;margin:0 .25rem .5rem 0;padding:6px 12px;border:1px solid var(--rule);border-radius:2px;cursor:pointer;color:var(--ink-2);background:var(--panel);font:700 .85rem var(--body)}\
+.tabs>input:checked+label{color:var(--accent);border-color:var(--accent)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}\
+.panel{display:none;border:1px solid var(--rule);padding:.2rem 1rem 1rem;background:var(--panel)}\
 #tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-bots:checked~.p-bots,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename,#tab-new:checked~.p-new{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
 button.quiet{background:0;color:var(--accent);border:1px solid var(--accent)}button.quiet:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}\
 table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\

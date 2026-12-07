@@ -70,7 +70,9 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; j
   .duel > .mapsec .maphead { display: grid; justify-content: stretch } }
 @media (max-width: 900px) { .duel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "shooter" "target" "map" } }
 
-.side { background: var(--panel); border: 1px solid var(--rule); padding: 16px; display: grid; gap: 14px; align-content: start; min-width: 0 }
+/* Shooter and target: columns on the page, not panels; their slots the one panel level, the game's
+   dark panels in them as the lobby draws them. */
+.side { display: grid; gap: 14px; align-content: start; min-width: 0 }
 .side > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
   border-bottom: 1px solid var(--rule); padding-bottom: 8px }
 .field { display: grid; gap: 4px; min-width: 0 }
@@ -84,9 +86,11 @@ input[type=range] { width: 100%; accent-color: var(--accent) }
 .statline { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .82rem; color: var(--ink-2) }
 .statline b { font-family: var(--font-data); font-weight: 400; color: var(--ink) }
 .chips { display: flex; flex-wrap: wrap; gap: 6px }
-.chip { font: .8rem var(--font-body); border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2);
-  padding: 3px 9px; border-radius: 999px; cursor: pointer }
-.chip[aria-pressed=true] { background: var(--ink); color: var(--panel); border-color: var(--ink) }
+/* The site's one tab style (its .slot-filter buttons, servers/web-server/wiki/style.css). */
+.chip { font: 700 .85rem var(--font-body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink-2);
+  padding: 4px 10px; border-radius: 2px; cursor: pointer }
+.chip:hover { color: var(--ink) }
+.chip[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
 details.more > summary { cursor: pointer; font: 700 1rem var(--font-display); color: var(--ink-2) }
 details.more[open] > summary { margin-bottom: 8px }
 h3.sub { margin: 0 0 8px; font: 700 1rem var(--font-display); color: var(--ink-2) }
@@ -135,7 +139,7 @@ h3.sub { margin: 0 0 8px; font: 700 1rem var(--font-display); color: var(--ink-2
 .dollstep button:disabled { opacity: .35; cursor: default }
 .doll .cap { text-align: center; font: 700 .9rem var(--font-display); letter-spacing: .04em; margin-top: 6px }
 .armour { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
-.slot { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--rule); background: var(--bg); min-width: 0; position: relative }
+.slot { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--rule); background: var(--panel); min-width: 0; position: relative }
 .slot.hit { border-color: var(--accent) }
 .slot.miss { opacity: .8 }
 .slot.taken { opacity: .6; background: transparent; border-style: dashed }
@@ -148,7 +152,7 @@ h3.sub { margin: 0 0 8px; font: 700 1rem var(--font-display); color: var(--ink-2
 .slot > *, .slot .aim > * { min-width: 0 }
 .slot .head > *, .slot .wpick-btn .n { overflow: hidden; white-space: nowrap; text-overflow: clip; min-width: 0 }
 .slot .head .lbl { flex: none }
-.slot .lbl { font-size: .68rem }
+.slot .lbl { font-size: .8rem }
 .slot .v { font: .8rem var(--font-data); color: var(--ink-2) }
 .slot.hit .v { color: var(--accent) }
 .slot .art { height: 72px; display: flex; align-items: center; justify-content: center }
@@ -169,7 +173,7 @@ h3.sub { margin: 0 0 8px; font: 700 1rem var(--font-display); color: var(--ink-2
 /* Result */
 .result { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px }
 @media (max-width: 900px) { .result { grid-template-columns: minmax(0, 1fr) } }
-.verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--ink); background: var(--panel) }
+.verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rule); background: var(--panel) }
 .verdict > div { padding: 12px 14px; border-right: 1px solid var(--rule); min-width: 0 }
 .verdict > div:last-child { border-right: 0 }
 .verdict .big { font: 2.3rem/1 var(--font-data); margin-top: 4px }

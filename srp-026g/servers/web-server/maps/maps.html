@@ -35,10 +35,11 @@ header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; j
   border-bottom: 2px solid var(--ink); padding-bottom: 12px }
 .lbl { font: 700 .9rem var(--font-body); color: var(--ink-3); margin-right: 4px }
 .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
-.chip { font: .85rem var(--font-body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink-2);
-  padding: 4px 11px; border-radius: 999px; cursor: pointer }
-.chip:hover { border-color: var(--ink-3); color: var(--ink) }
-.chip[aria-pressed=true] { background: var(--ink); color: var(--panel); border-color: var(--ink) }
+/* The site's one tab style (its .slot-filter buttons, servers/web-server/wiki/style.css). */
+.chip { font: 700 .85rem var(--font-body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink-2);
+  padding: 4px 10px; border-radius: 2px; cursor: pointer }
+.chip:hover { color: var(--ink) }
+.chip[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
 .sep { width: 1px; align-self: stretch; background: var(--rule); margin: 0 6px }
 @media (max-width: 700px) { .sep { flex-basis: 100%; height: 0; width: auto; margin: 0 } }
 .layer { display: inline-flex; align-items: center; gap: 7px; font: .85rem var(--font-body); color: var(--ink-2);
