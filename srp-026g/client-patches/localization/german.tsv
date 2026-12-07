@@ -1138,7 +1138,7 @@ st_character_decals_4_45_name	Flagge von Argentinien
 st_character_decals_4_46_name	Flagge von Australien
 st_character_decals_4_47_name	Finnische Flagge
 st_character_decals_4_48_name	Neuseeländische Flagge
-st_character_decals_4_49_name	Irische Flagge
+st_character_decals_4_49_name	Irische Flagge (gestickt)
 st_character_decals_4_4_name	Flagge von Weißrussland
 st_character_decals_4_50_name	Schottische Flagge
 st_character_decals_4_51_name	Englische Flagge
@@ -2596,10 +2596,10 @@ st_exit_game_confirm_text	Wollen Sie wirklich Spiel verlassen ?
 st_exit_match_confirm_accept	Verlassen
 st_exit_match_confirm_cancel	Abrechnung
 st_exit_match_confirm_text	Wollen Sie das Spiel wirklich verlassen?
-st_exp_reward_match	Bekommende Erfahrung
+st_exp_reward_match	Erhaltene Erfahrung
 st_exp_reward_premium	Premium Bonus
 st_experience	Erfahrung
-st_experience_modifier	Bekommen Erfahrung
+st_experience_modifier	Erhaltene Erfahrung
 st_fabdefence_miki_foregrip_desc	Rückstoß -3%. Zielzeit +1%.
 st_fabdefence_miki_foregrip_name	FAB-Defense MIKI Vordergriff
 st_fabdefence_ptk_foregrip_desc	Rückstoß -3.5%. Zielzeit +1.2%.
@@ -4824,7 +4824,7 @@ st_start_match_welcome_message_8	Jeder gegen jeden. Wer zuerst %1$s Abschüsse h
 st_statistic_sync_text	Statistik des Spieles wird berechnen
 st_statistics_daily_bonus	Daily bonus
 st_statistics_equipment_bonus	Der Ausruestungs Bonus
-st_statistics_exp	Bekommende Erfahrung
+st_statistics_exp	Erhaltene Erfahrung:
 st_statistics_money	Geld bekommen:
 st_statistics_rating_delta	Veränderung des Ratings  
 st_statistics_score	Gesammelten Punkte:
