@@ -3146,9 +3146,10 @@ the last query's time and kit) at `.srpd`+D60h, after the patches' mount's and b
   For the window's weapon (patch 32's mode 1, its item the host, the lobby character's window
   open): the change is queued ({upgrade, the record's dict id, slot}, or "take off"), a log line
   is written ("srp: upgrade preview: item <host>, upgrade <id>, slot <n>") and setup_profile is
-  called at once. A scope's record holds the variant made for the weapon, as the server's
-  (`ScopeFits`): the first category-22 entry of the items dictionary whose config's
-  `srp_scope_fit` names the scope and the weapon (by name or dict id); none: nothing is queued.
+  called at once. The record's dict id is the upgrade item's own, a scope's too (since the
+  scopes are modules of the table, `attachments-scopes.md`; until 2026-12-07 a scope was looked up
+  as a per-weapon variant by `srp_scope_fit`, which no game data has since revision 69, so a
+  scope's click was not queued and waited for the server's answer).
 - **account** (+0Ah): the 0x87 reader's last call (`call 0x270320` at 0x270313): each account
   answers the oldest queued change (srp pushes the account after every `46 01` / `46 02`, a
   refusal too).

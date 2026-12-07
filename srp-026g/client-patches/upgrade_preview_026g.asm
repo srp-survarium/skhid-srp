@@ -34,11 +34,10 @@
 ;             character): a player being made of another revision of that
 ;             kit (patch 32's scratch: a window closed at once) is made
 ;             again after it, as the original does for another kit
-; Nothing sent to the server changes. A scope's record holds the variant
-; made for the weapon (srp's ScopeFits): found in the items dictionary, the
-; first category-22 entry whose config's `srp_scope_fit` names the scope
-; and the weapon (by name or dict id); none: nothing is shown before the
-; server's answer.
+; Nothing sent to the server changes. An upgrade's record holds the
+; upgrade item's own dict id, a scope's too (the modules table places it,
+; attachments-scopes.md; the per-weapon variants of releases 19 to 68 are
+; gone).
 ;   nasm -f bin -DCAVE=0xA42C000 -DSTATE=0xA428D60 -DPREVIEW=0xA428E00 -DFIND=0xA42A36F upgrade_preview_026g.asm -o upgrade_preview_026g.section.bin
 ; (STATE: its own, UPGRADE_PREVIEW_STATE_OFFSET of `.srpd`; PREVIEW: patch
 ; 32's state; FIND: weapon_stash_026g.asm's find_kit_or_show)
@@ -60,9 +59,6 @@ ORG CAVE
 %define SETUP_DONE      0x284CF8    ; setup_profile's epilogue: pop edi, esi, ebx; leave; `ret 8`
 %define ACCOUNT_ITEMS   0x270320    ; the 0x87 reader's last call (esi = the lobby client)
 %define FIND_ITEM       0x277AA0    ; ecx = begin, edi = end, [esp+4] = &id (the caller pops): eax = the item or end
-%define ITEM_BY_ID      0x1F0090    ; eax = items_dictionary, [esp+4] = dict id; `ret 4`: eax = the entry or 0
-%define HAS_KEY         0x0F6C00    ; eax = table, esi = key: al
-%define CHILD           0x0F6B10    ; eax = table, edi = key: eax = the child
 %define PROFILE_COPY    0x284D10    ; esi = destination, edi = source
 %define PROFILE_CTOR    0x2F73F0    ; ecx = this
 %define ALLOCATE        0x0E4F90    ; esi = allocator, eax = size, [esp+4] = where: eax; `ret 4`
@@ -100,8 +96,6 @@ ORG CAVE
 %define PROFILE_SIZE    0x4634
 %define INVENTORY       0x4634      ; the account's profile: the inventory vector after it
 %define INVENTORY_ALLOC 0x463C      ;   {begin, end, allocator, storage end}
-%define CLIENT_PLAYERS  (0x1E56C0 - 0x1E6344) ; from the account's profile: lc+1E56C0h
-%define DICTIONARY      0x53A4      ; [lc+1E56C0h]+53A4h: the items dictionary
 %define ITEM_DICT       0x4         ; inventory item / record: u16 dict id
 %define UPGRADES        0x60        ; record: buffer_vector {begin, end, capacity end} of
 %define UP_SIZE         0x18        ;   {u32 id, u32 dict id, u64 value, u8 slot}
@@ -109,20 +103,6 @@ ORG CAVE
 %define UP_VALUE        0x8
 %define UP_SLOT         0x10
 %define UP_COMPARED     0x11        ;   what two records are compared by (not the padding)
-%define ENTRIES         0x130       ; items_dictionary: entries of 3A0h
-%define ENTRY_COUNT     0x134
-%define ENTRY_SIZE      0x3A0
-%define ENTRY_NAME      0x4         ; entry: its name (buffer_string's text)
-%define ENTRY_CONFIG    0x114       ; entry: its config, the root at +108h
-%define CONFIG_ROOT     0x108
-%define ENTRY_CATEGORY  0x228
-%define SCOPE_CATEGORY  22
-%define NODE_TYPE       0x14        ; config node: +0 value or children, u16 type, u16 count
-%define NODE_COUNT      0x16
-%define NODE_SIZE       0x18
-%define T_INTEGER       1
-%define T_INDEXED       4
-%define T_STRING        5
 
 ; Patch 32's state (PREVIEW)
 %define MODE            0x00        ; byte: 1 while the window's weapon is shown
@@ -207,11 +187,6 @@ preview:
     mov ecx, ebx
     call item_dict
     jc .none
-    cmp byte [esp], TAKE_OFF
-    je .queue
-    call record_dict
-    jc .none
-.queue:
     mov esi, STATE
     cmp [esi+HOST], edi
     je .room
@@ -272,157 +247,6 @@ item_dict:
 .ret:
     pop edi
     pop ecx
-    ret
-
-; eax = an upgrade's dict id, edi = the host's id, ebp = the account's
-; profile: CF clear and eax = the dict id its record on the host holds: a
-; scope's (category 22) the variant made for the host's weapon, any other
-; upgrade's its own. CF set: no variant. Every other register kept.
-record_dict:
-    pushad
-    mov esi, [ebp+CLIENT_PLAYERS]
-    mov esi, [esi+DICTIONARY]
-    push eax
-    mov eax, esi
-    call ITEM_BY_ID
-    test eax, eax
-    jz .no
-    cmp byte [eax+ENTRY_CATEGORY], SCOPE_CATEGORY
-    jne .own
-    sub esp, 16                     ; the scope's dict id and name, the weapon's
-    mov ecx, [esp+16+28]
-    mov [esp], ecx
-    mov ecx, [eax+ENTRY_NAME]
-    mov [esp+4], ecx
-    mov ecx, edi
-    call item_dict
-    jc .none
-    mov [esp+8], eax
-    push eax
-    mov eax, esi
-    call ITEM_BY_ID
-    test eax, eax
-    jz .none
-    mov eax, [eax+ENTRY_NAME]
-    mov [esp+12], eax
-    mov ecx, [esi+ENTRY_COUNT]
-    mov esi, [esi+ENTRIES]
-.entry:
-    test ecx, ecx
-    jz .none
-    cmp byte [esi+ENTRY_CATEGORY], SCOPE_CATEGORY
-    jne .next
-    mov eax, [esi+ENTRY_CONFIG]
-    test eax, eax
-    jz .next
-    mov eax, [eax+CONFIG_ROOT]
-    test eax, eax
-    jz .next
-    mov edx, key_fit
-    call get
-    jz .next
-    mov ebx, eax                    ; srp_scope_fit
-    mov edx, key_scope
-    call get
-    jz .next
-    mov edx, [esp]
-    mov edi, [esp+4]
-    call names
-    jne .next
-    mov eax, ebx
-    mov edx, key_weapons
-    call get
-    jz .next
-    cmp word [eax+NODE_TYPE], T_INDEXED
-    jne .next
-    movzx ebx, word [eax+NODE_COUNT]
-    mov eax, [eax]
-    mov edx, [esp+8]
-    mov edi, [esp+12]
-.weapon:
-    test ebx, ebx
-    jz .next
-    call names
-    je .found
-    add eax, NODE_SIZE
-    dec ebx
-    jmp .weapon
-.found:
-    movzx eax, word [esi]           ; the variant's dict id
-    mov [esp+16+28], eax
-    add esp, 16
-.own:
-    popad
-    clc
-    ret
-.next:
-    add esi, ENTRY_SIZE
-    dec ecx
-    jmp .entry
-.none:
-    add esp, 16
-.no:
-    popad
-    stc
-    ret
-
-; eax = a config table, edx = a key: eax = its child, or 0 (ZF set). ebx,
-; ecx, esi, edi, ebp kept.
-get:
-    push ecx
-    push esi
-    push edi
-    mov esi, edx
-    mov edi, edx
-    push eax
-    call HAS_KEY
-    mov ecx, eax
-    pop eax
-    test cl, cl
-    jz .none
-    call CHILD
-    jmp .ret
-.none:
-    xor eax, eax
-.ret:
-    pop edi
-    pop esi
-    pop ecx
-    test eax, eax
-    ret
-
-; eax = a config node, edx = a dict id, edi = that item's name: ZF set when
-; the node names the item (an integer, its dict id; a string, its name).
-; Every register kept.
-names:
-    cmp word [eax+NODE_TYPE], T_INTEGER
-    jne .string
-    cmp [eax], edx
-    ret
-.string:
-    cmp word [eax+NODE_TYPE], T_STRING
-    jne .ret
-    push ecx
-    push esi
-    push edi
-    mov esi, [eax]
-    test esi, esi
-    jnz .char
-    or esi, 1                       ; no text: ZF clear
-    jmp .out
-.char:
-    mov cl, [esi]
-    cmp cl, [edi]
-    jne .out
-    inc esi
-    inc edi
-    test cl, cl
-    jnz .char
-.out:
-    pop edi
-    pop esi
-    pop ecx
-.ret:
     ret
 
 ; 0x270313 `call 0x270320` (the 0x87 reader's last call) -> call account:
@@ -817,9 +641,6 @@ log:
 .ret:
     ret
 
-key_fit:        db "srp_scope_fit", 0
-key_scope:      db "scope", 0
-key_weapons:    db "weapons", 0
 log_where:      db "srp", 0
 log_preview:    db "srp: upgrade preview: item %u, upgrade %u, slot %u", 0
 log_made:       db "srp: lobby character's player made in %u ms", 0

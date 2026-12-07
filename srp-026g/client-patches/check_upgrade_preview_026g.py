@@ -5,11 +5,9 @@ relocate_upgrade_item and drop_upgrade_item handlers before they send, the
 0x87 reader's end, setup_profile past its early return, on_player_ready)
 and patch 32's finds through setup_profile's entry, with the game's own
 setup_profile (to the query), profile ctor and copy, inventory find,
-binary-config lookups (0x0F6C00, 0x0F6B10) and the stash's and patch 32's
-code, on a made-up account: a profile with three kits, its item table and
-the inventory vector after it, a lobby character with its three copies,
-the items dictionary (for a scope: variants whose config has
-`srp_scope_fit`).
+the stash's and patch 32's code, on a made-up account: a profile with
+three kits, its item table and the inventory vector after it, a lobby
+character with its three copies, the items dictionary.
     python check_upgrade_preview_026g.py <original survarium.exe>
 Requires Python `unicorn` (2.1.4) and `capstone` (the alignment probe,
 align_probe_026g.py: every aligned-SSE operand our code runs, patch 68's
@@ -35,8 +33,8 @@ can_move_item_to_slot (0x2CA910: a vest in slot 2). What must hold:
   decals and a camouflage: all four in three records, the weapon kit
   (patch 68's weapon_kit_preview_apply through apply's slot); a take-off
   (drop_upgrade_item): the upgrade goes;
-- a scope: its record holds the variant made for the weapon, found by
-  `srp_scope_fit` (names, or dict ids); no variant: nothing previewed;
+- a scope: its record holds the scope item's own dict id, as any upgrade's
+  (the modules table places it; no per-weapon variant), on every weapon;
 - not the window's item, no weapon shown, a character without its window:
   nothing previewed, nothing made;
 - `again` for a squad mate's character and the 0x87 site with nothing
@@ -104,6 +102,7 @@ PLAYERS_MADE, VTABLES, STUB_CODE = 0x20C04000, 0x20C0A000, 0x20C0C000
 STUB_NAMES = ("owner_focus", "focus", "unfocus", "scene_begin", "scene_end", "player_insert", "player_update",
               "player_remove", "player_detach")
 STUB_AT = {name: STUB_CODE + 0x10 * i for i, name in enumerate(STUB_NAMES)}
+THREAD_ID_STUB = STUB_CODE + 0x800
 STACK, STOP = 0x21000000, 0x21100000
 ALLOCATOR = 0x5A110C00
 
@@ -138,6 +137,9 @@ class Emu:
         for at in (ITEM_BY_ID, ALLOCATION_NAME, ALLOCATE, QUERY_STUB, ACCOUNT_ITEMS, LOG, LOG_FILTER, DECALS,
                    EFFECT_PRESENTER, CAN_MOVE) + tuple(STUB_AT.values()):
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=at, end=at)
+        # kernel32's GetCurrentThreadId (the arena's locks ask it): thread 1
+        emu.mem_write(THREAD_ID_STUB, bytes.fromhex("b801000000c3"))
+        emu.mem_write(0x870118, struct.pack("<I", THREAD_ID_STUB))
         late_join = open(base.late_join_bin(), "rb").read()
         self.preview_state = base.late_join_state_va(late_join) + base.WEAPON_PREVIEW_STATE_OFFSET
         self.state = base.late_join_state_va(late_join) + base.UPGRADE_PREVIEW_STATE_OFFSET
@@ -273,8 +275,7 @@ class Emu:
         """kits: [{slot: item id}]; table: [(item id, [upgrades])]: the
         profile's records (an upgrade (id, dict id, slot)); inventory:
         [(item id, dict id, [upgrades])]; items: the dictionary's entries
-        [(dict id, category, name, fit)] (fit: None or (scope, [weapons]),
-        names or ints)."""
+        [(dict id, category, name)]."""
         emu = self.emu
         self.calls = []
         if fresh:
@@ -330,24 +331,13 @@ class Emu:
         self.entries = {}
         self.emu.mem_write(CONFIGS, bytes(0x10000))
         self.heap = CONFIGS
-        for i, (dict_id, category, name, fit) in enumerate(sorted(items, key=lambda item: item[0])):
+        for i, (dict_id, category, name) in enumerate(sorted(items, key=lambda item: item[0])):
             at = ENTRIES + i * 0x3A0
             self.emu.mem_write(at, bytes(0x3A0))
             self.entries[dict_id] = at
             self.u16(at, dict_id)
             self.u32(at + 4, self.string(name))
             self.u8(at + 0x228, category)
-            if fit is not None:
-                scope, weapons = fit
-                block = self.table(3, [("scope", self.value(scope)),
-                                       ("weapons", self.indexed([self.value(w) for w in weapons]))])
-                root = self.table(3, [("parameters", (3, 0, 0)), ("srp_scope_fit", block)])
-                kind, nodes, count = root
-                node = self.alloc(0x18)
-                self.emu.mem_write(node, struct.pack("<IIIIIHH", nodes, 0, 0, 0, 0, kind, count))
-                config = self.alloc(0x110)
-                self.u32(config + 0x108, node)
-                self.u32(at + 0x114, config)
         self.u32(DICTIONARY + 0x130, ENTRIES)
         self.u32(DICTIONARY + 0x134, len(items))
 
@@ -360,23 +350,6 @@ class Emu:
         at = self.alloc(len(text) + 1)
         self.emu.mem_write(at, text.encode() + b"\0")
         return at
-
-    def value(self, v):
-        return (5, self.string(v), 0) if isinstance(v, str) else (1, v, 0)
-
-    def indexed(self, values):
-        nodes = self.alloc(0x18 * len(values))
-        for i, (kind, data, count) in enumerate(values):
-            self.emu.mem_write(nodes + 0x18 * i, struct.pack("<IIIIIHH", data, 0, 0, 0, 0, kind, count))
-        return (4, nodes, len(values))
-
-    def table(self, kind, children):
-        children = sorted(children, key=lambda child: zlib.crc32(child[0].encode()))
-        nodes = self.alloc(0x18 * len(children))
-        for i, (name, (ckind, data, count)) in enumerate(children):
-            self.emu.mem_write(nodes + 0x18 * i, struct.pack("<IIIIIHH", data, 0, self.string(name), 0,
-                                                             zlib.crc32(name.encode()), ckind, count))
-        return (kind, nodes, len(children))
 
     # -- the sites --------------------------------------------------------
 
@@ -512,14 +485,10 @@ def main():
     AK, SVD, STASH, CAMO, CAMO2, DECAL, SCOPE, SCOPE2, VEST = 1501, 1502, 1504, 1601, 1602, 1603, 1604, 1605, 1505
     inventory = [(AK, 501, [(DECAL, 603, 0)]), (SVD, 502, []), (STASH, 504, []), (VEST, 505, []),
                  (CAMO, 601, []), (CAMO2, 602, []), (DECAL, 603, []), (SCOPE, 2101, []), (SCOPE2, 2102, [])]
-    items = [(501, RIFLE, "ak_x", None), (502, RIFLE, "svd_x", None), (504, RIFLE, "rifle_x", None),
-             (505, 2, "vest_x", None), (601, CAMO_CATEGORY, "camo_a", None), (602, CAMO_CATEGORY, "camo_b", None),
-             (603, 26, "decal_a", None), (2101, SCOPE_CATEGORY, "shop_scope_pso_1", None),
-             (2102, SCOPE_CATEGORY, "shop_scope_acog", None),
-             (2001, SCOPE_CATEGORY, "fit_svd_pso_1", ("shop_scope_pso_1", ["svd_x"])),
-             (2002, SCOPE_CATEGORY, "fit_ak_pso_1", ("shop_scope_pso_1", ["ak_x_premium", "ak_x"])),
-             (2003, SCOPE_CATEGORY, "fit_ak_pso_1_b", ("shop_scope_pso_1", ["ak_x"])),
-             (2004, SCOPE_CATEGORY, "fit_rifle_acog", (2102, [504]))]
+    items = [(501, RIFLE, "ak_x"), (502, RIFLE, "svd_x"), (504, RIFLE, "rifle_x"),
+             (505, 2, "vest_x"), (601, CAMO_CATEGORY, "camo_a"), (602, CAMO_CATEGORY, "camo_b"),
+             (603, 26, "decal_a"), (2101, SCOPE_CATEGORY, "shop_scope_pso_1"),
+             (2102, SCOPE_CATEGORY, "shop_scope_acog")]
     kits = [{WEAPON_1: AK, 2: VEST}, {WEAPON_2: SVD}, {}]
     table = [(AK, [(DECAL, 603, 0)]), (VEST, []), (SVD, [])]
 
@@ -602,28 +571,24 @@ def main():
     e.relocate(AK, SCOPE, 3)
     rec = e.table_record(e.copy(2), AK)
     say(replaced and e.queries() == [("query", CHARACTER, 2, 0)] and e.count() == 2
-        and e.upgrades(rec) == [(DECAL, 603, 0), (1606, 603, 1), (SCOPE, 2002, 3, KIT(3) | 602)],
+        and e.upgrades(rec) == [(DECAL, 603, 0), (1606, 603, 1), (SCOPE, 2101, 3, KIT(3) | 602)],
         "three records held (two decals, the kit): a camouflage into slot 2 replaces the one the kit holds; a "
         "scope into slot 3 then goes in too, four upgrades in three records (the kit its own, the camouflage "
         "named in its value), made again at once")
 
-    # 5. scopes: the variant made for the weapon
+    # 5. scopes: the scope item's own dict id, on every weapon
     fresh()
     e.relocate(AK, SCOPE, 3)
     rec = e.table_record(e.copy(1), AK)
-    by_name = e.upgrades(rec) == [(DECAL, 603, 0), (SCOPE, 2002, 3, KIT(3))]
+    kit = e.upgrades(rec) == [(DECAL, 603, 0), (SCOPE, 2101, 3, KIT(3))] and e.queries() == [("query", CHARACTER, 1, 0)]
     fresh(window=STASH, chosen=0)
     e.relocate(STASH, SCOPE2, 3)
     rec = e.table_record(e.copy(1), STASH)
-    by_id = rec is not None and e.upgrades(rec) == [(SCOPE2, 2004, 3, KIT(3))] \
+    stash = rec is not None and e.upgrades(rec) == [(SCOPE2, 2102, 3, KIT(3))] \
         and e.u16(e.copy(1) + KIT0 + SLOTS + 4 * WEAPON_1) == (rec - e.copy(1) - TABLE) // ITEM_SIZE
-    fresh(window=SVD, chosen=0)
-    e.relocate(SVD, SCOPE2, 3)
-    none = not e.queries() and e.count() == 0
-    say(by_name and by_id and none,
-        "a scope's record holds the variant: the AK's PSO-1 the first (lowest) entry naming the scope and the "
-        "weapon by name (2002, not 2003); a rifle only in the stash, shown in the chosen kit's hands, its "
-        "ACOG by dict ids (2004); the SVD and the ACOG, no variant: nothing previewed, nothing made")
+    say(kit and stash,
+        "a scope's record holds the scope item's own dict id (the AK's PSO-1 2101, made again at once); a rifle "
+        "only in the stash, shown in the chosen kit's hands, its ACOG 2102")
 
     # 6. nothing previewed
     for name, prepare, args in (
