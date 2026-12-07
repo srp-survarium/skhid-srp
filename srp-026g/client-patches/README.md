@@ -8759,6 +8759,16 @@ gets a cross-fade from the old idle:
   order 1) sets the player's +33Eh at each update until that pick, so a selection comes whatever
   the inventory says.
 
+**The hands.** A clip's hand events (`left_hand_ik`, `right_hand_ik`, the two correctors) set the
+held weapon's hand IK and finger targets at their knots (the lobby idles' at frames 0 to 12), and a
+lexeme started inside its clip passes none of the knots before its start; the targets are the
+weapon's state (the object at weapon+1820h, vtable 0xA04C34: solver +200h, two hands of 33Ch,
+target +330h; corrector +8D0h, two hands of 130Ch, target +1304h; a world restores them apart
+from the tree, 0x2988A0). So `lobby_idle.start`, when it starts a carried clip, gives the new
+weapon's hands the targets the old player's weapon had at `lobby_idle.replacing` (the one before
+each the same, no change running), as a restore writes them; else they stayed the constructor's
+(IK 4, the gun's hand bone; fingers 0, the idle set) until the clip's next knot or its end.
+
 `SKHID_LOBBY_TIMING=on` says each case in the patches' log, with the clips' names, and every pick
 of the shown player's that nothing carries with how far the idle before was. Nothing a match
 computes.

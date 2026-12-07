@@ -199,7 +199,7 @@ pub fn on_lexeme(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Idle::Lending { actor, phase } => (actor, phase, "the old clip goes on in the new player, "),
         _ => return Flow::Continue,
     };
-    if let Some(started) = engine::start(ctx, actor, &phase) {
+    if let Some(started) = engine::start(ctx, actor, &phase, TIMED.get(thread)) {
         IDLE.set(thread, step(IDLE.get(thread), Event::Started(actor)));
         if started {
             said(ctx, &[

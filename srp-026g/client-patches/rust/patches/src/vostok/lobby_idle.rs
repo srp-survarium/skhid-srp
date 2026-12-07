@@ -126,12 +126,108 @@ unsafe fn say(what: &str, resource: raw::ManagedResource) {
     line(&[Piece::Text("lobby idle: "), Piece::Text(what), Piece::Text(name)]);
 }
 
-/// Where an idle is: its clip, the interval of it and the time into that interval.
+/// Where an idle is: its clip, the interval of it and the time into that interval; and where the
+/// clip's hand events had put the held weapon's hands by then.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Phase {
     pub clip: Clip,
     interval: u32,
     seconds: f32,
+    hands: Option<Hands>,
+}
+
+/// The targets a weapon's hands go to, as the clips' channels last gave them: each hand's IK
+/// (`left_hand_ik`, `right_hand_ik`: a locator, the gun's hand bone or the hand's own place) and
+/// finger set (`left_hand_corrector`, `right_hand_corrector`). They are the weapon's state, not
+/// the mixing tree's: a clip sets them only at its knots (the lobby's idles at their first frames:
+/// the lobby locator and finger set), and a lexeme started inside a clip never passes the knots
+/// before its start (the event iterator skips a knot before the start time,
+/// n_ary_tree_animation_event_iterator), so a new player's carried idle would leave its weapon's
+/// hands as constructed (the gun's hand bone and the idle finger set) until the clip ends. A world
+/// carries them apart from the tree for the same reason (deserialize 0x2988A0).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hands {
+    ik: [HandTarget; 2],
+    fingers: [FingerSet; 2],
+}
+
+/// A hand IK target, 0..5 (`hand_ik.target`): the solver indexes its locators by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HandTarget(u8);
+
+/// A finger set, 0..4 (`finger_hand.target`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FingerSet(u8);
+
+impl HandTarget {
+    fn of(raw: u32) -> Option<Self> {
+        u8::try_from(raw).ok().filter(|&target| target <= 5).map(HandTarget)
+    }
+}
+
+impl FingerSet {
+    fn of(raw: u32) -> Option<Self> {
+        u8::try_from(raw).ok().filter(|&set| set <= 4).map(FingerSet)
+    }
+}
+
+/// The weapon `player` holds, when it has hands to aim (its object at +1820h is the one with a
+/// hand IK solver and a finger corrector).
+///
+/// # Safety
+/// `player` is alive, on the lobby's thread.
+unsafe fn hands_weapon(player: raw::Player) -> Option<raw::Weapon> {
+    // SAFETY: the caller's player; its held item is alive while it holds it, and a client weapon's
+    // object at +1820h is built with the weapon (allocate_weapon 0x24A7DF).
+    unsafe {
+        let held = player.held_item()?;
+        if *held.vtable() != raw::image::WEAPON_VTABLE {
+            return None;
+        }
+        let weapon = held.weapon();
+        (*weapon.hands_object_vtable() == raw::image::FINGER_CORRECTION_VTABLE).then_some(weapon)
+    }
+}
+
+/// The hands of the weapon `player` holds (None: no such weapon, or a target out of its range).
+///
+/// # Safety
+/// As [`hands_weapon`].
+unsafe fn hands_of(player: raw::Player) -> Option<Hands> {
+    // SAFETY: the caller's; the weapon's two hands' records (hand_ik, finger_hand).
+    unsafe {
+        let weapon = hands_weapon(player)?;
+        let ik = |hand: usize| HandTarget::of(*weapon.hand_ik().at(hand).target());
+        let fingers = |hand: usize| FingerSet::of(*weapon.hand_fingers().at(hand).target());
+        Some(Hands { ik: [ik(0)?, ik(1)?], fingers: [fingers(0)?, fingers(1)?] })
+    }
+}
+
+/// The weapon `player` holds takes `hands` at once, as a world restores them (deserialize
+/// 0x393C20, 0x390D20): each target, the one before it the same, no change running. What its
+/// hands were before, when the weapon has them.
+///
+/// # Safety
+/// As [`hands_weapon`] (its tick and draw read these on the same thread).
+unsafe fn give_hands(player: raw::Player, hands: &Hands) -> Option<Hands> {
+    // SAFETY: the caller's; the weapon's own records, written as its deserialize writes them.
+    unsafe {
+        let before = hands_of(player)?;
+        let weapon = hands_weapon(player)?;
+        for hand in 0..2 {
+            let ik = weapon.hand_ik().at(hand);
+            let target = u32::from(hands.ik[hand].0);
+            *ik.target() = target;
+            *ik.previous() = target;
+            *ik.blend_end() = 0;
+            let fingers = weapon.hand_fingers().at(hand);
+            let set = u32::from(hands.fingers[hand].0);
+            *fingers.target() = set;
+            *fingers.previous() = set;
+            *fingers.blend_end() = 0;
+        }
+        Some(before)
+    }
 }
 
 /// The game's blend between two idles, in seconds (selected_animations 0x296D68: 0.3).
@@ -214,7 +310,7 @@ unsafe fn playing(thread: &Thread, player: raw::Player) -> Option<(Phase, raw::M
                 return None;
             }
             let length = *state.node()?.intervals()?.at(interval as usize).length();
-            let phase = Phase { clip: read(resource, Clip::of), interval, seconds: *state.seconds() };
+            let phase = Phase { clip: read(resource, Clip::of), interval, seconds: *state.seconds(), hands: hands_of(player) };
             phase.goes_on(length).then_some((phase, resource))
         })
     }
@@ -341,8 +437,10 @@ pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Op
 /// is `actor`'s (None for another's): the picked clip starts in `phase`'s interval at its time,
 /// when its intervals are that clip's and the time is within the interval with more than a
 /// blend's time left (Some(true)); Some(false) when they are not (the game's start stays). The
-/// held clip goes back either way: the lexeme holds its own references.
-pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase) -> Option<bool> {
+/// held clip goes back either way: the lexeme holds its own references. A clip started inside
+/// itself passes none of its hand knots before that time, so the weapon held takes the hands the
+/// old player's had there ([`Hands`]); with `log`, what they were and what they are.
+pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Option<bool> {
     let thread = ctx.thread();
     // SAFETY: the site's EBX and EDI: the preview state, and the lexeme parameters
     // animation_lexeme_init just filled with the picked clip's `count` intervals; nothing has read
@@ -364,10 +462,29 @@ pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase) -> Option<bool> {
         if started {
             *parameters.start_interval() = phase.interval;
             *parameters.start_seconds() = phase.seconds;
+            if let Some(hands) = phase.hands.as_ref()
+                && let Some(player) = state.selector().and_then(|selector| selector.preview_player())
+                && let Some(before) = give_hands(player, hands)
+                && log
+            {
+                say_hands(&before, hands);
+            }
         }
         let_go(thread);
         Some(started)
     }
+}
+
+/// The hands a carried idle gave the new weapon, in the patches' log: each target as constructed
+/// (4 the gun's hand bone, fingers 0 the idle set) or as before, and as the old player's.
+fn say_hands(before: &Hands, given: &Hands) {
+    let n = |value: u8| Piece::Dec(u32::from(value));
+    line(&[
+        Piece::Text("lobby idle: the new weapon's hands take the old player's: left IK "), n(before.ik[0].0), Piece::Text(" -> "),
+        n(given.ik[0].0), Piece::Text(", right IK "), n(before.ik[1].0), Piece::Text(" -> "), n(given.ik[1].0),
+        Piece::Text(", left fingers "), n(before.fingers[0].0), Piece::Text(" -> "), n(given.fingers[0].0),
+        Piece::Text(", right fingers "), n(before.fingers[1].0), Piece::Text(" -> "), n(given.fingers[1].0),
+    ]);
 }
 
 /// A list's place lent at the pick holds its own clip again (at `lobby_idle.start`, in the same
@@ -475,7 +592,7 @@ pub fn say_playing(ctx: &Context<'_>) {
 
 #[cfg(test)]
 pub fn test_phase(clip: u32, interval: u32, seconds: f32) -> Phase {
-    Phase { clip: Clip::File(clip), interval, seconds }
+    Phase { clip: Clip::File(clip), interval, seconds, hands: None }
 }
 
 #[cfg(test)]
