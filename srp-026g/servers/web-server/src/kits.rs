@@ -140,13 +140,26 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
                     Some(json!({ "place": place, "item": item(account, descr, lang), "ammo": ammo }))
                 })
                 .collect();
+            // A piece in its slot, then in every empty slot it covers (`covered`: a closed helmet in
+            // the mask's, an exoskeleton's in its others), its config's `additional_model_slots`.
+            let covering = |slot: usize| {
+                ARMOUR
+                    .iter()
+                    .filter_map(|&(other, ..)| held(other))
+                    .map(|(descr, _)| descr)
+                    .find(|descr| item_params::covered_slots(descr.dict_id).contains(&(slot as u8)))
+            };
             let armour: Vec<Value> = ARMOUR
                 .iter()
                 .filter_map(|&(slot, key, place)| {
-                    let (descr, _) = held(slot)?;
+                    let (descr, covered) = match held(slot) {
+                        Some((descr, _)) => (descr, false),
+                        None => (covering(slot)?, true),
+                    };
                     Some(json!({
                         "place": place,
                         "label": modifiers::text(lang, key),
+                        "covered": covered,
                         "item": item(account, descr, lang),
                     }))
                 })
@@ -156,8 +169,9 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
             let pocket_slot = |place: usize| usize::from(POCKETS[place]);
             let tank = held(BACK).is_some_and(|(descr, _)| loadouts::is_oxygen_tank(descr.dict_id));
             let containers = bot_skills::kit_modifier(&profile_items, &slots, &kit.modifiers, slot_modifier::ARTEFACT_SLOTS);
+            let layout = account.kit_layout(kit.id, &kit.modifiers);
             let places = quick_places(
-                account.open_pockets(kit.id, &kit.modifiers) as usize,
+                layout.as_ref().map_or(0, |layout| layout.pockets()) as usize,
                 containers.round().max(0.0) as usize,
                 tank,
                 |place| held(pocket_slot(place)).is_some(),
@@ -167,7 +181,13 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
                 .map(|(at, place)| match place {
                     QuickPlace::Pocket(Some(place)) => {
                         let (descr, count) = held(pocket_slot(place)).expect("a held pocket");
-                        json!({ "at": at, "kind": "pocket", "item": item(account, descr, lang), "count": count })
+                        // Its cells as the lobby draws them; none for an item that fills the pocket.
+                        let cells = layout
+                            .as_ref()
+                            .map(|layout| layout.pocket_cells(descr.dict_id))
+                            .filter(|cells| !cells.whole)
+                            .map(|cells| json!({ "units": cells.units, "capacity": cells.capacity, "bonus": cells.bonus }));
+                        json!({ "at": at, "kind": "pocket", "item": item(account, descr, lang), "count": count, "cells": cells })
                     }
                     QuickPlace::Pocket(None) => json!({ "at": at, "kind": "empty", "label": modifiers::text(lang, "st_filter_items") }),
                     QuickPlace::Container => json!({ "at": at, "kind": "container", "label": container_label(lang) }),

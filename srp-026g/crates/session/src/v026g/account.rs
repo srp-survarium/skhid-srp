@@ -1017,9 +1017,14 @@ impl Account {
     /// The pockets the kit `kit_id` opens with the skills' `modifiers` (none
     /// for a kit the account lacks).
     pub fn open_pockets(&self, kit_id: u32, modifiers: &[f32; skills::MODIFIERS]) -> u32 {
-        self.kits.iter().find(|kit| kit.id == kit_id).map_or(0, |kit| {
-            self.layout_of(kit.slots.iter().flatten().map(|held| held.item_id), modifiers).pockets()
-        })
+        self.kit_layout(kit_id, modifiers).map_or(0, |layout| layout.pockets())
+    }
+
+    /// The layout of the kit `kit_id` with the skills' `modifiers` (none for a kit the account
+    /// lacks): what [`Self::open_pockets`] counts, and its pockets' cells.
+    pub fn kit_layout(&self, kit_id: u32, modifiers: &[f32; skills::MODIFIERS]) -> Option<KitLayout> {
+        let kit = self.kits.iter().find(|kit| kit.id == kit_id)?;
+        Some(self.layout_of(kit.slots.iter().flatten().map(|held| held.item_id), modifiers))
     }
 
     /// The layout of a kit wearing the owned items of `item_ids`, with the

@@ -136,45 +136,52 @@
  .stats-maps-table tr.stats-weather td:first-child { padding-left:14px }
  .stats-table tr.stats-version-row td.stats-mode-cell { padding-left:12px }
 }
-/* A player's kits (the Equipment tab), as the lobby's information window lays one out: the paper
-   doll in six half columns (the game's: weapons, helmet and mask half a column in; the trousers and
-   boots in the middle with the quick places left and right of them, three rows of them for two of
-   theirs), the kit's numbers under the boots; an item's card on hover, focus or a tap; a bonus's
-   value in the lobby card's colours: gold the best its property gets, green, red a loss
-   (docs/notes/max-bonus.md). */
+/* A player's kits (the Equipment tab), as the lobby's information window lays one out, at 0.36 of
+   its size (lobby_menu.swf's paper doll: a slot 178x128 every 185x132, a quick place 112x80 every
+   83): six half columns (the weapons, helmet and mask half a column in; the trousers and boots in the
+   middle, the quick places left and right of them, three rows for their two); a weapon's ammunition
+   beside it, as the inventory's doll has it; the kit's numbers under the boots; an item's card on
+   hover, focus or a tap; a bonus's value in the lobby card's colours: gold the best its property
+   gets, green, red a loss (docs/notes/max-bonus.md). */
 .stats-kits { --tone-gain:#4f7a3a; --tone-best:#a8740a }
 @media(prefers-color-scheme:dark) { .stats-kits { --tone-gain:#8bc779; --tone-best:#e6b84a } }
 .stats-kits .slot-filter small { color:inherit; opacity:.75 }
 .stats-kits li { margin:0 }
-.kit-heading { margin:16px 0 8px; font-size:.9rem }
-.kit-doll { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; max-width:600px; margin-top:14px }
+.kit-heading { margin:12px 0 6px; font-size:.8rem }
+.kit-doll { display:grid; grid-template-columns:repeat(6,30px); grid-template-rows:repeat(3,46px) repeat(6,13px) auto; gap:3px; margin-top:12px }
 .kit-at-wpn1 { grid-area:1/2/2/4 } .kit-at-wpn2 { grid-area:1/4/2/6 }
+.kit-ammo-wpn1 { grid-area:1/1/2/2 } .kit-ammo-wpn2 { grid-area:1/6/2/7 }
 .kit-at-head { grid-area:2/2/3/4 } .kit-at-mask { grid-area:2/4/3/6 }
 .kit-at-back { grid-area:3/1/4/3 } .kit-at-body { grid-area:3/3/4/5 } .kit-at-arms { grid-area:3/5/4/7 }
 .kit-at-legs { grid-area:4/3/7/5 } .kit-at-feet { grid-area:7/3/10/5 }
 .kit-at-q0 { grid-area:4/1/6/3 } .kit-at-q1 { grid-area:4/5/6/7 }
 .kit-at-q2 { grid-area:6/1/8/3 } .kit-at-q3 { grid-area:6/5/8/7 }
 .kit-at-q4 { grid-area:8/1/10/3 } .kit-at-q5 { grid-area:8/5/10/7 }
+.kit-at-q0,.kit-at-q2,.kit-at-q4 { margin:0 2px 0 21px } .kit-at-q1,.kit-at-q3,.kit-at-q5 { margin:0 21px 0 2px }
 .kit-doll .kit-totals { grid-area:10/1/11/7 }
-.kit-at-q0,.kit-at-q2,.kit-at-q4 { margin-left:15% } .kit-at-q1,.kit-at-q3,.kit-at-q5 { margin-right:15% }
-/* A cell: the item's picture, its name or count; an empty slot dashed with its word. */
-.kit-cell { position:relative; min-width:0; padding:5px 6px; border:1px solid var(--rule); background:var(--panel);
-  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; text-align:center; outline:none }
+/* A cell: the item's picture (a pocket's cells under it); an empty slot dashed with its word. */
+.kit-cell { position:relative; min-width:0; min-height:0; padding:2px; border:1px solid var(--rule); background:var(--panel);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; outline:none }
 .kit-cell[tabindex] { cursor:help }
 .kit-cell[tabindex]:hover,.kit-cell:focus-within { border-color:var(--accent) }
-.kit-empty { border-style:dashed; background:none; min-height:48px; font-size:.72rem }
-.kit-picture { display:block; width:100%; max-width:112px; aspect-ratio:171/83; height:auto; object-fit:contain }
-.kit-at-legs .kit-picture,.kit-at-feet .kit-picture { max-width:96px }
-.kit-name { max-width:100%; font:600 .74rem/1.2 var(--display); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.kit-count { font:700 .78rem var(--data) }
-.kit-chips { display:flex; flex-wrap:wrap; justify-content:center; gap:4px }
-.kit-chip { position:relative; display:inline-flex; align-items:center; gap:4px; padding:1px 5px 1px 2px; border:1px solid var(--rule);
-  outline:none; cursor:help }
+.kit-empty { border-style:dashed; background:none; overflow:hidden; text-align:center; font-size:.5rem; line-height:1.1; padding:0 }
+.kit-empty .stats-under { font-size:inherit }
+.kit-covered > .kit-picture { opacity:.4 }
+.kit-picture { display:block; width:100%; max-height:100%; min-height:0; aspect-ratio:171/83; height:auto; object-fit:contain }
+.kit-cells { display:flex; gap:1px; width:100% }
+.kit-cells i { flex:1; height:3px; background:color-mix(in srgb,var(--ink) 18%,transparent) }
+.kit-cells i.held { background:var(--ink-2) }
+.kit-cells i.blocked { background:#f18a78 }
+.kit-cells i.bonus { background:var(--tone-gain) }
+.kit-cells i.bonus-empty { background:color-mix(in srgb,var(--tone-gain) 45%,transparent) }
+/* Ammunition: a chip of its picture and its count. */
+.kit-chips { display:flex; flex-direction:column; justify-content:center; gap:2px; min-width:0 }
+.kit-chip { position:relative; display:flex; flex-direction:column; align-items:center; padding:1px; border:1px solid var(--rule);
+  background:var(--panel); outline:none; cursor:help }
 .kit-chip:hover,.kit-chip:focus { border-color:var(--accent) }
-.kit-chip .kit-picture { width:40px; max-width:40px }
-.kit-more .kit-chips { justify-content:flex-start; max-width:600px }
-.kit-more .kit-chip { background:var(--panel); padding:3px 7px 3px 3px }
-.kit-more .kit-chip .kit-picture { width:56px; max-width:56px }
+.kit-count { font:700 .5rem/1 var(--data) }
+.kit-more .kit-chips { flex-direction:row; flex-wrap:wrap; justify-content:flex-start }
+.kit-more .kit-chip { width:48px }
 /* The card: the item's name, modules and bonuses, opened over the page. */
 .kit-card { display:none; position:absolute; z-index:5; top:calc(100% + 4px); left:50%; transform:translateX(-50%);
   width:min(280px,88vw); padding:10px 12px; border:1px solid var(--accent); background:var(--panel); text-align:left;
@@ -182,10 +189,9 @@
 .kit-card > strong { display:block; font:700 .95rem/1.2 var(--display) }
 .kit-card a { color:var(--accent); text-decoration:none }
 .kit-card a:hover { text-decoration:underline }
-.kit-at-back .kit-card,.kit-at-q0 .kit-card,.kit-at-q2 .kit-card,.kit-at-q4 .kit-card,.kit-at-wpn1 .kit-card { left:0; transform:none }
-.kit-at-arms .kit-card,.kit-at-q1 .kit-card,.kit-at-q3 .kit-card,.kit-at-q5 .kit-card,.kit-at-wpn2 .kit-card,.kit-at-mask .kit-card { left:auto; right:0; transform:none }
-.kit-cell:hover:not(:has(.kit-chip:hover)) > .kit-card,.kit-cell:focus > .kit-card,.kit-chip:hover > .kit-card,.kit-chip:focus > .kit-card { display:block }
-.kit-chip .kit-card { left:0; transform:none }
+.kit-at-back .kit-card,.kit-at-q0 .kit-card,.kit-at-q2 .kit-card,.kit-at-q4 .kit-card,.kit-at-wpn1 .kit-card,.kit-ammo-wpn1 .kit-card,.kit-more .kit-card { left:0; transform:none }
+.kit-at-arms .kit-card,.kit-at-q1 .kit-card,.kit-at-q3 .kit-card,.kit-at-q5 .kit-card,.kit-at-wpn2 .kit-card,.kit-at-mask .kit-card,.kit-ammo-wpn2 .kit-card { left:auto; right:0; transform:none }
+.kit-cell:hover > .kit-card,.kit-cell:focus > .kit-card,.kit-chip:hover > .kit-card,.kit-chip:focus > .kit-card { display:block }
 .kit-modules,.kit-bonuses { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:5px }
 .kit-modules li { display:flex; align-items:center; gap:8px }
 .kit-modules img,.kit-module-none { flex:none; width:28px; height:28px; object-fit:contain }
@@ -196,11 +202,10 @@
 .kit-bonuses .tone-gain { color:var(--tone-gain) }
 .kit-bonuses .tone-best { color:var(--tone-best) }
 .kit-bonuses .tone-loss { color:var(--bad) }
-/* The kit's numbers: the lobby's boxes under the boots. */
-.kit-totals { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:4px 0 0 }
-.kit-totals div { padding:5px 8px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
-.kit-totals dt { font-size:.68rem; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2) }
-.kit-totals dd { margin:1px 0 0; font:700 .92rem var(--data); white-space:nowrap }
+/* The kit's numbers: the lobby's boxes under the boots, as wide as they need. */
+.kit-totals { display:grid; grid-template-columns:repeat(3,1fr); gap:3px; margin:3px 0 0; width:max-content; min-width:100% }
+.kit-totals div { padding:2px 6px; border:1px solid var(--rule); background:var(--panel) }
+.kit-totals dt { font-size:.58rem; letter-spacing:.05em; text-transform:uppercase; color:var(--ink-2) }
+.kit-totals dd { margin:0; font:700 .74rem var(--data); white-space:nowrap }
 .kit-totals .tone-gain dd { color:var(--tone-gain) }
 .kit-totals .tone-loss dd { color:var(--bad) }
-@media(max-width:480px) { .kit-totals dd { font-size:.8rem } .kit-totals div { padding:4px 5px } }

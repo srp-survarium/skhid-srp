@@ -718,8 +718,8 @@ try {
   const weaponRows = placed(kits[0].weapons, ['wpn1', 'wpn2']);
   const doll = placed(kits[0].armour, ['head', 'mask', 'back', 'body', 'arms', 'legs', 'feet']);
   assert.equal(doll.length, kits[0].armour.length, 'every piece in a place of the doll');
-  // A weapon's ammunition is in its cell, before its own card.
-  const carded = [...weaponRows.flatMap(row => [...row.ammo.map(ammo => ammo.item), row.item]), ...doll.map(row => row.item),
+  // A weapon's ammunition is beside it, after its cell; a piece is in every slot it covers.
+  const carded = [...weaponRows.flatMap(row => [row.item, ...row.ammo.map(ammo => ammo.item)]), ...doll.map(row => row.item),
     ...kits[0].pockets.filter(place => place.item).map(place => place.item), ...kits[0].ammo.map(row => row.item)];
   assert.deepEqual(await cells('.kit-card > strong'), carded.map(item => item.custom_name ?? item.name));
   const bonuses = carded.flatMap(item => item.bonuses);
