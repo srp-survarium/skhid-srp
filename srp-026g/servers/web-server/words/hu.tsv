@@ -92,7 +92,6 @@ Legal notice	Jogi nyilatkozat
 Not found.	Nem található.
 Too many wrong tokens; wait a minute.	Túl sok hibás token; várj egy percet.
 Wrong token.	Hibás token.
-No such user.	Nincs ilyen felhasználó.
 New accounts are taken again.	Új fiókokat ismét elfogadunk.
 New accounts are refused; existing players sign in as before.	Új fiókokat nem fogadunk el; a meglévő játékosok ugyanúgy bejelentkeznek.
 Maintenance cancelled.	Karbantartás lemondva.
@@ -102,13 +101,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	A karbantartás {minutes} perc 
 for {hours} h	{hours} órára
 for good	végleg
 Address {net} banned {how_long}; {kicked} session(s) ended.	{net} cím kitiltva {how_long}; lezárt munkamenetek: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Nincs ilyen felhasználó vagy cím. Ha több fiók osztozik egy néven, a bejelentkezési név kell.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} kitiltva {how_long}; lezárt munkamenetek: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 A címe ({net}) is (további lezárt munkamenetek: {more}).
  Its address is not known, so no address was banned.	 A címe nem ismert, ezért cím nem lett kitiltva.
 Address {net} unbanned.	{net} cím tiltása feloldva.
 {net} was not banned (a range is lifted as it was banned).	{net} nem volt kitiltva (egy tartomány úgy oldható fel, ahogy kitiltották).
-No such user or address.	Nincs ilyen felhasználó vagy cím.
 {target} unbanned.	{target} tiltása feloldva.
 {target} was not banned.	{target} nem volt kitiltva.
  Its address {ip} too.	 A címe ({ip}) is.
@@ -164,7 +161,6 @@ New accounts are refused for now.	Új fiókokat egyelőre nem fogadunk el.
 Take new registrations	Új regisztrációk fogadása
 Shown once the token is right.	A helyes token után látható.
 Password	Jelszó
-User name	Felhasználónév
 Silver, + or -	Ezüst, + vagy -
 Change	Módosítás
 Admin	Admin
@@ -175,12 +171,9 @@ Unban	Tiltás feloldása
 Bans	Kitiltások
 Maintenance	Karbantartás
 Signups	Regisztráció
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Felhasználónév, vagy cím vagy tartomány (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Órák (üres: végleg)
-Reason (only admins see it)	Indok (csak adminok látják)
 Also ban the address it last signed in from	A legutóbbi bejelentkezés címének kitiltása is
 Ban	Kitiltás	button
-User name, or an address or range	Felhasználónév, vagy cím vagy tartomány
 Also lift the ban of its last address	A legutóbbi címe tiltásának feloldása is
 Unban	Feloldás	button
 Refresh	Frissítés
@@ -224,8 +217,6 @@ Address	Cím
 Chat mutes	Chatnémítások
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 Az adatbázis foglalt volt: az srp mentője másodperceken belül kiírja (a lenti előzmények legközelebb látszanak).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Hiba: a változás csak a memóriában van: az adatbázis elutasította ({error}). Az srp újrapróbálja az írást; nézd meg a naplóját.
-No 0.26g account has that id.	Egyik 0.26g fióknak sincs ilyen azonosítója.
-More than one account has that character name: type its user name or #id.	Több fióknak is ez a karakterneve: add meg a felhasználónevét vagy a #azonosítóját.
 Silver is a whole number, + or -, or empty.	Az ezüst egész szám, + vagy -, vagy üres.
 {0}: silver {1} → {2} ({3}).	{0}: ezüst {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Írd be a hozzáadandó (+) vagy elveendő (-) ezüstöt. Az egyenleg lent látható.
@@ -245,7 +236,6 @@ A reason is required: the player is told it.	Indok szükséges: a játékos megk
 {name}'s chat muted {0}.	{name} chatje némítva {0}.
 {name}'s chat was not muted.	{name} chatje nem volt némítva.
 {name}'s chat unmuted.	{name} chatjének némítása feloldva.
-Account: user name or character name	Fiók: felhasználónév vagy karakternév
 Reason (the player is told it)	Indok (a játékos megkapja)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Senki sem kapja meg a chatüzeneteit egyik csatornán sem; helyette visszakapja: "muted for &lt;indok&gt;" (vagy "muted until &lt;idő&gt; UTC: &lt;indok&gt;"). A feloldáshoz csak a fiók kell.
 Mute	Némítás
@@ -274,7 +264,6 @@ Apply to {0}	Alkalmazás: {0}
 Done	Kész
 Preview	Előnézet
 Silver	Ezüst
-Account: user name, character name or #id	Fiók: felhasználónév, karakternév vagy #azonosító
 Reason (required; only admins see it)	Indok (kötelező; csak adminok látják)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Az előnézet mutatja az egyenleget előtte és utána; az Alkalmazásig semmi sem változik. Az egyenleg sosem megy 0 alá. A nyitott játék azonnal mutatja a változást.
 Preview	Előnézet	button
@@ -309,8 +298,6 @@ Comes with	Alapból
 Modifiers	Bónuszok
 Weapons	Fegyverek
 Built into some items	Egyes tárgyakba beépítve
-No account signs in with that user name (character names are not looked up).	Egyik fiók sem jelentkezik be ezzel a felhasználónévvel (karakterneveket nem keresünk).
-Type the user name the player signs in with.	Írd be a felhasználónevet, amellyel a játékos bejelentkezik.
 Check the account below, then press the reset button.	Ellenőrizd lent a fiókot, majd nyomd meg a visszaállító gombot.
 That user name now means another account: nothing was changed. Check it below.	Ez a felhasználónév most egy másik fiókhoz tartozik: semmi sem változott. Ellenőrizd lent.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	{login} jelszava törölve; lezárt munkamenetek: {ended}. A következő bejelentkezés bármilyen jelszóval beállítja az újat.
@@ -323,17 +310,14 @@ no	nem
 Last sign-in	Utolsó bejelentkezés
 Signed in now	Most bejelentkezve
 Reset the password of {0}	{0} jelszavának visszaállítása
-User name the player signs in with (not the character name)	Felhasználónév, amellyel a játékos bejelentkezik (nem a karakternév)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Törli a jelszót: a játékos következő bejelentkezése bármilyen jelszóval beállítja azt újként (a tulajdonos döntése, 2026-10-18). Aki elsőként jelentkezik be, azé lesz, ezért akkor állítsd vissza, amikor a játékos kész bejelentkezni. A fiókkal bejelentkezett játék kijelentkezik. A kis- és nagybetű nem számít.
 Quests	Feladatok
 Pay by match level	Fizetés meccsszint szerint
-Enter an account ID.	Adj meg egy fiókazonosítót.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Érvénytelen becenév: legalább 3 karakter, legfeljebb 63 UTF-8 bájt, szóköz és vezérlőkarakter nélkül.
 A reason is required.	Indok szükséges.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Ez a becenév vagy egy cirill/latin hasonmása már foglalt.
 No such account ID.	Nincs ilyen fiókazonosító.
 Account #{account_id} renamed: {0} → {1}.	#{account_id} fiók átnevezve: {0} → {1}.
-Account ID	Fiókazonosító
 New nickname	Új becenév
 Reason (admin history only)	Indok (csak az admin előzményekben)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Azonnal és ingyen megváltoztatja a becenevet. A bejelentkezés és az előrehaladás ugyanaz marad. Az ismétlődő és a cirill/latin hasonmás neveket elutasítja.

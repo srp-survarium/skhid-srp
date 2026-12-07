@@ -92,7 +92,6 @@ Legal notice	Oikeudellinen huomautus
 Not found.	Ei löytynyt.
 Too many wrong tokens; wait a minute.	Liian monta väärää tokenia; odota minuutti.
 Wrong token.	Väärä token.
-No such user.	Käyttäjää ei ole.
 New accounts are taken again.	Uusia tilejä otetaan taas vastaan.
 New accounts are refused; existing players sign in as before.	Uusia tilejä ei oteta vastaan; nykyiset pelaajat kirjautuvat kuten ennenkin.
 Maintenance cancelled.	Huolto peruttu.
@@ -102,13 +101,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	Huolto alkaa {minutes} min kulu
 for {hours} h	{hours} tunniksi
 for good	pysyvästi
 Address {net} banned {how_long}; {kicked} session(s) ended.	Osoite {net} estetty {how_long}; päätettyjä istuntoja: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Käyttäjää tai osoitetta ei ole. Jos usealla tilillä on sama nimi, anna kirjautumisnimi.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} estetty {how_long}; päätettyjä istuntoja: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 Myös sen osoite {net} (päätettyjä istuntoja lisäksi: {more}).
  Its address is not known, so no address was banned.	 Sen osoitetta ei tiedetä, joten osoitetta ei estetty.
 Address {net} unbanned.	Osoitteen {net} esto poistettu.
 {net} was not banned (a range is lifted as it was banned).	{net} ei ollut estetty (alueen esto poistetaan samanlaisena kuin se asetettiin).
-No such user or address.	Käyttäjää tai osoitetta ei ole.
 {target} unbanned.	Käyttäjän {target} esto poistettu.
 {target} was not banned.	{target} ei ollut estetty.
  Its address {ip} too.	 Myös sen osoite {ip}.
@@ -164,7 +161,6 @@ New accounts are refused for now.	Uusia tilejä ei toistaiseksi oteta vastaan.
 Take new registrations	Ota vastaan uusia rekisteröitymisiä
 Shown once the token is right.	Näytetään, kun token on oikein.
 Password	Salasana
-User name	Käyttäjänimi
 Silver, + or -	Hopea, + tai -
 Change	Muuta
 Admin	Ylläpito
@@ -175,12 +171,9 @@ Unban	Eston poisto
 Bans	Estot
 Maintenance	Huolto
 Signups	Rekisteröityminen
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Käyttäjänimi, osoite tai osoitealue (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Tunnit (tyhjä: pysyvästi)
-Reason (only admins see it)	Syy (vain ylläpitäjät näkevät sen)
 Also ban the address it last signed in from	Estä myös osoite, josta se viimeksi kirjautui
 Ban	Estä	button
-User name, or an address or range	Käyttäjänimi, osoite tai osoitealue
 Also lift the ban of its last address	Poista myös sen viimeisimmän osoitteen esto
 Unban	Poista esto	button
 Refresh	Päivitä
@@ -224,8 +217,6 @@ Address	Osoite
 Chat mutes	Chat-mykistykset
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 Tietokanta oli varattu: srp:n tallentaja kirjoittaa sen sekunneissa (alla oleva historia näkyy ensi kerralla).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Virhe: muutos on vain muistissa: tietokanta hylkäsi sen ({error}). srp yrittää kirjoitusta uudelleen; tarkista sen loki.
-No 0.26g account has that id.	Millään 0.26g-tilillä ei ole tätä id:tä.
-More than one account has that character name: type its user name or #id.	Usealla tilillä on tämä hahmon nimi: kirjoita sen käyttäjänimi tai #id.
 Silver is a whole number, + or -, or empty.	Hopea on kokonaisluku, + tai -, tai tyhjä.
 {0}: silver {1} → {2} ({3}).	{0}: hopea {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Kirjoita lisättävä (+) tai otettava (-) hopea. Saldo on alla.
@@ -245,7 +236,6 @@ A reason is required: the player is told it.	Syy vaaditaan: se kerrotaan pelaaja
 {name}'s chat muted {0}.	Pelaajan {name} chat mykistetty {0}.
 {name}'s chat was not muted.	Pelaajan {name} chat ei ollut mykistetty.
 {name}'s chat unmuted.	Pelaajan {name} chatin mykistys poistettu.
-Account: user name or character name	Tili: käyttäjänimi tai hahmon nimi
 Reason (the player is told it)	Syy (kerrotaan pelaajalle)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Kukaan ei saa sen chat-rivejä millään kanavalla; sen sijaan se saa takaisin "muted for &lt;syy&gt;" (tai "muted until &lt;aika&gt; UTC: &lt;syy&gt;"). Mykistyksen poistoon riittää tili.
 Mute	Mykistä
@@ -274,7 +264,6 @@ Apply to {0}	Käytä: {0}
 Done	Valmis
 Preview	Esikatselu
 Silver	Hopea
-Account: user name, character name or #id	Tili: käyttäjänimi, hahmon nimi tai #id
 Reason (required; only admins see it)	Syy (pakollinen; vain ylläpitäjät näkevät sen)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Esikatselu näyttää saldon ennen ja jälkeen; mikään ei muutu ennen Käytä-painiketta. Saldo ei koskaan mene alle 0:n. Avoin peli näyttää muutoksen heti.
 Preview	Esikatsele	button
@@ -309,8 +298,6 @@ Comes with	Valmiina
 Modifiers	Lisäominaisuudet
 Weapons	Aseet
 Built into some items	Sisäänrakennettu joihinkin esineisiin
-No account signs in with that user name (character names are not looked up).	Mikään tili ei kirjaudu tällä käyttäjänimellä (hahmojen nimiä ei haeta).
-Type the user name the player signs in with.	Kirjoita käyttäjänimi, jolla pelaaja kirjautuu.
 Check the account below, then press the reset button.	Tarkista tili alla ja paina sitten nollauspainiketta.
 That user name now means another account: nothing was changed. Check it below.	Tämä käyttäjänimi kuuluu nyt toiselle tilille: mitään ei muutettu. Tarkista se alla.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	Tilin {login} salasana on tyhjennetty; päätettyjä istuntoja: {ended}. Seuraava kirjautuminen millä tahansa salasanalla asettaa uuden.
@@ -323,17 +310,14 @@ no	ei
 Last sign-in	Viimeisin kirjautuminen
 Signed in now	Kirjautuneena nyt
 Reset the password of {0}	Nollaa tilin {0} salasana
-User name the player signs in with (not the character name)	Käyttäjänimi, jolla pelaaja kirjautuu (ei hahmon nimi)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Tyhjentää salasanan: pelaajan seuraava kirjautuminen millä tahansa salasanalla asettaa sen uudeksi (omistajan päätös, 2026-10-18). Ensimmäisenä kirjautuva saa sen, joten nollaa, kun pelaaja on valmis kirjautumaan. Tilillä kirjautunut peli kirjataan ulos. Kirjainkoolla ei ole väliä.
 Quests	Tehtävät
 Pay by match level	Palkka ottelun tason mukaan
-Enter an account ID.	Anna tilin ID.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Virheellinen nimimerkki: vähintään 3 merkkiä, enintään 63 UTF-8-tavua, ei välilyöntejä eikä ohjausmerkkejä.
 A reason is required.	Syy vaaditaan.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Tämä nimimerkki tai sen kyrillinen/latinalainen näköisversio on jo varattu.
 No such account ID.	Tilin ID:tä ei ole.
 Account #{account_id} renamed: {0} → {1}.	Tili #{account_id} nimetty uudelleen: {0} → {1}.
-Account ID	Tilin ID
 New nickname	Uusi nimimerkki
 Reason (admin history only)	Syy (vain ylläpidon historiaan)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Vaihtaa nimimerkin heti ja maksutta. Kirjautumistunnus ja edistyminen pysyvät samoina. Päällekkäiset ja kyrilliset/latinalaiset näköisnimet hylätään.

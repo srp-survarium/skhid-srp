@@ -135,7 +135,7 @@ fn admin_rename_refuses_bad_auth_names_ids_and_lookalikes() {
         (id.to_string(), "sоvspiranha", "repair", "tok"),
         (id.to_string(), "ab", "repair", "tok"),
         (id.to_string(), "Alisa", "", "tok"),
-        ("Alice".into(), "Alisa", "repair", "tok"),
+        ("ghost".into(), "Alisa", "repair", "tok"),
         ("4294967295".into(), "Alisa", "repair", "tok"),
     ] {
         let response = world.web.route(
@@ -441,7 +441,7 @@ fn the_admin_changes_money_and_the_account() {
     assert!(
         world
             .admin(&[("tab", "account"), ("acc_user", "ghost"), ("level", "1")])
-            .contains("No such user")
+            .contains("No account has that id")
     );
     assert_eq!(world.told.changed.locked().len(), 3);
 }
@@ -1799,7 +1799,7 @@ fn moderation_needs_the_token_the_address_and_a_known_account() {
     for user in ["ghost", "#999999", "999999"] {
         let body = world.admin(&[("user", user), ("silver", "-5"), ("money_reason", "x")]);
         assert!(
-            body.contains("No 0.26g account has that id") || body.contains("No such user"),
+            body.contains("No account has that id"),
             "{user}: {body}"
         );
         assert!(!body.contains("money_plan"));
@@ -2058,7 +2058,7 @@ fn a_used_confirm_changes_nothing_even_once_the_account_is_back() {
 }
 
 #[test]
-fn bare_digits_are_a_name_and_only_hash_digits_an_id() {
+fn bare_digits_are_an_id_or_a_name_and_several_are_listed_never_guessed() {
     let world = world();
     world.accounts.get_or_create(1337, "Bystander");
     world.accounts.get_or_create(4242, "Other");
@@ -2080,26 +2080,16 @@ fn bare_digits_are_a_name_and_only_hash_digits_an_id() {
     let money =
         |user: &str| world.admin(&[("user", user), ("silver", "-5"), ("money_reason", "x")]);
     let items = |user: &str| world.admin(&[("tab", "items"), ("items_user", user)]);
+    // `1337` is account 1337 and the two whose character is named so: all
+    // three listed, none of them taken.
     for body in [money("1337"), items("1337")] {
-        assert!(
-            body.contains("More than one account has that character name"),
-            "{body}"
-        );
-        assert!(
-            !body.contains("Bystander") && !body.contains("0x539"),
-            "{body}"
-        );
-        assert!(!body.contains("money_plan") && !body.contains("name=take"));
+        assert!(body.contains("Several accounts match"), "{body}");
+        assert!(body.contains("#1337 Bystander") && body.matches("1337 (").count() == 2, "{body}");
+        assert!(!body.contains("0x539") && !body.contains("money_plan") && !body.contains("name=take"));
     }
+    // `4242` is account 4242 and the user name of another.
     for body in [money("4242"), items("4242")] {
-        assert!(
-            body.contains("has not signed in to the 0.26g lobby yet"),
-            "{body}"
-        );
-        assert!(
-            !body.contains("Other") && !body.contains("0x1092"),
-            "{body}"
-        );
+        assert!(body.contains("Several accounts match") && body.contains("#4242 Other"), "{body}");
         assert!(!body.contains("money_plan") && !body.contains("name=take"));
     }
     for body in [money("#1337"), items("#1337")] {
@@ -2587,7 +2577,7 @@ fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
         ("mute_user", "ghost"),
         ("mute_reason", "x"),
     ]);
-    assert!(body.contains("No such user"), "{body}");
+    assert!(body.contains("No account has that id"), "{body}");
     assert!(world.web.store.chat_ban(id).is_none());
     assert!(repository.all_admin_actions().is_empty());
 
@@ -2619,12 +2609,14 @@ fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
         "{}",
         actions[0].after
     );
-    // The bans tab lists it, escaped.
-    let bans = world.admin(&[("tab", "bans")]);
+    // The Mute tab lists it, escaped, with who muted it and its button.
+    let list = world.admin(&[("tab", "mute")]);
     assert!(
-        bans.contains("Chat mutes") && bans.contains("&lt;spam&gt;"),
-        "{bans}"
+        list.contains("Chat mutes") && list.contains("&lt;spam&gt;"),
+        "{list}"
     );
+    assert!(list.contains(&format!("name=unmute_id value=\"#{id}\"")), "{list}");
+    assert!(list.contains("<td class=nowrap>on the server page</td>"), "{list}");
 
     // For good replaces it.
     let body = world.admin(&[
@@ -2638,8 +2630,9 @@ fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
         Some(None)
     );
 
-    let body = world.admin(&[("tab", "mute"), ("mute_user", "loud"), ("unmute", "1")]);
-    assert!(body.contains("loud's chat unmuted."), "{body}");
+    // A row's button lifts it, whatever the fields hold.
+    let body = world.admin(&[("tab", "mute"), ("mute_user", "bystander"), ("unmute_id", &format!("#{id}"))]);
+    assert!(body.contains(&format!("#{id} loud's chat unmuted.")), "{body}");
     assert!(world.web.store.chat_ban(id).is_none());
     let body = world.admin(&[("tab", "mute"), ("mute_user", "loud"), ("unmute", "1")]);
     assert!(body.contains("loud's chat was not muted."), "{body}");
