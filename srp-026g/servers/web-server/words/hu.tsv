@@ -147,6 +147,7 @@ Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	A Windows ismeretlen kiadóra figyelmeztet? Engedd futni.<br>Linux: <code>bash Skhid.sh</code>, lásd <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Futtasd a <code>play_skhid.bat</code> fájlt a <code>game\\binaries\\x86</code> mappában.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	A projekt Discordja: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
+Source code: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>	Forráskód: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>
 Early test server.	Korai tesztszerver.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Vannak benne hibák, és lehet, hogy nem működik teljesen. Az előrehaladásod, a tárgyaid és a fiókjaid bármikor elveszhetnek vagy visszaállhatnak, és a szerver bármikor leállhat. A játékkal ezt elfogadod.
 How to play	Hogyan játssz

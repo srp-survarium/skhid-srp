@@ -147,6 +147,7 @@ Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Varoittaako Windows tuntemattomasta julkaisijasta? Salli suoritus.<br>Linux: <code>bash Skhid.sh</code>, katso <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Suorita <code>play_skhid.bat</code> kansiossa <code>game\\binaries\\x86</code>.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Projektin Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
+Source code: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>	Lähdekoodi: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>
 Early test server.	Varhainen testipalvelin.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Siinä on bugeja, eikä se välttämättä toimi kokonaan. Edistymisesi, esineesi ja tilisi voivat kadota tai nollautua milloin tahansa, ja palvelin voidaan pysäyttää milloin tahansa. Pelaamalla hyväksyt tämän.
 How to play	Näin pelaat
