@@ -300,11 +300,91 @@ fn the_radio_reaches_the_speakers_team_only() {
         sent_to(&bench.send(2, &audio_on(2, 1, 0, Channel::Radio))),
         vec![(1, 0x82), (1, 0x83), (3, 0x82), (3, 0x83)]
     );
-    // A channel that is neither key's is dropped.
+    // A channel that is no key's is dropped.
     let mut bad = start(3, 1);
-    bad[9] = 2;
-    assert_eq!(parse(&bad), Err(Dropped::Channel(2)));
+    bad[9] = 3;
+    assert_eq!(parse(&bad), Err(Dropped::Channel(3)));
     assert!(bench.send(3, &bad).is_empty());
+}
+
+#[test]
+fn the_radio_to_all_reaches_both_teams_but_the_speaker() {
+    let mut bench = Bench::new();
+    bench.all_hello();
+    // 1, 2 and 3 are a team, 4 the other's: 1's call to all reaches all three,
+    // never another match (9).
+    let out = bench.send(1, &start_on(1, 7, Channel::All));
+    assert_eq!(sent_to(&out), vec![(2, 0x82), (3, 0x82), (4, 0x82)]);
+    assert_eq!(out[0].1[..7], [MAGIC, VERSION, 0x82, 0, 7, 0, 2]);
+    let out = bench.send(1, &audio_on(1, 7, 0, Channel::All));
+    assert_eq!(sent_to(&out), vec![(2, 0x83), (3, 0x83), (4, 0x83)]);
+    assert_eq!(out[0].1[6], 2);
+    // It keeps its channel: an AUDIO of it that says the team radio still goes
+    // to both teams, as a call to all.
+    let out = bench.send(1, &audio_on(1, 7, 1, Channel::Radio));
+    assert_eq!(sent_to(&out), vec![(2, 0x83), (3, 0x83), (4, 0x83)]);
+    assert_eq!(out[0].1[6], 2);
+    assert_eq!(
+        sent_to(&bench.send(1, &end(1, 7))),
+        vec![(2, 0x84), (3, 0x84), (4, 0x84)]
+    );
+    // The other team's call (4) reaches 1's team; a lost START opens it on
+    // its own channel.
+    let out = bench.send(4, &audio_on(4, 1, 0, Channel::All));
+    assert_eq!(
+        sent_to(&out),
+        vec![(1, 0x82), (1, 0x83), (2, 0x82), (2, 0x83), (3, 0x82), (3, 0x83)]
+    );
+    assert!(out.iter().all(|(_, datagram)| datagram[6] == 2));
+    // A team radio utterance in its place is the team's again (4 is alone on
+    // its radio).
+    assert!(sent_to(&bench.send(4, &start_on(4, 2, Channel::Radio)))
+        .iter()
+        .all(|&(_, kind)| kind == 0x84));
+}
+
+#[test]
+fn a_call_to_all_is_not_sent_to_a_listener_that_mutes_its_speaker() {
+    let mut bench = Bench::new();
+    bench.all_hello();
+    // 4 (the other team) mutes slot 0 (session 1), 2 (its own team) slot 1
+    // (session 4).
+    bench.send(4, &hello_muting(4, true, 1 << 0));
+    bench.send(2, &hello_muting(2, true, 1 << 1));
+    assert_eq!(
+        sent_to(&bench.send(1, &start_on(1, 1, Channel::All))),
+        vec![(2, 0x82), (3, 0x82)]
+    );
+    assert_eq!(
+        sent_to(&bench.send(1, &audio_on(1, 1, 0, Channel::All))),
+        vec![(2, 0x83), (3, 0x83)]
+    );
+    assert_eq!(
+        sent_to(&bench.send(4, &start_on(4, 1, Channel::All))),
+        vec![(1, 0x82), (3, 0x82)]
+    );
+    // A listener that does not hear (voice off) gets nothing of it either.
+    bench.send(3, &hello(3, false));
+    assert_eq!(
+        sent_to(&bench.send(1, &audio_on(1, 1, 1, Channel::All))),
+        vec![(2, 0x83)]
+    );
+}
+
+#[test]
+fn a_game_of_the_wire_before_is_dropped_whole() {
+    // A version 2 game (two keys, no call to all): its HELLO is not welcomed
+    // and its talk reaches nobody; it is not sent anything either.
+    let mut bench = Bench::new();
+    bench.all_hello();
+    let older = |mut datagram: Vec<u8>| {
+        datagram[1] = 2;
+        datagram
+    };
+    assert_eq!(parse(&older(hello(2, true))), Err(Dropped::Version(2)));
+    assert!(bench.send(2, &older(hello(2, true))).is_empty());
+    assert!(bench.send(1, &older(start_on(1, 1, Channel::Radio))).is_empty());
+    assert!(bench.send(1, &older(audio_on(1, 1, 0, Channel::Near))).is_empty());
 }
 
 #[test]
@@ -870,15 +950,21 @@ fn the_voice_port_is_the_next_one() {
 }
 
 #[test]
-fn the_10_m_voice_is_the_matchs_the_radio_the_teams_or_a_free_for_alls() {
-    use super::super::tests::{MAP_TDM, session_of, setup};
-    use survarium::v026g::maps::{self, GameMode};
-    let free_for_all = maps::find(1, maps::weather::DAY, GameMode::FreeForAll)
-        .expect("level_01's free-for-all")
-        .id;
-    // Three places: in team deathmatch 0 and 2 on team 0, 1 on team 1; in
-    // the free-for-all each a side of its own (4, 5, 6), all on one radio.
-    for (map_id, on_the_radio) in [(MAP_TDM, vec![2]), (free_for_all, vec![1, 2])] {
+fn the_10_m_voice_and_the_call_to_all_are_the_matchs_the_radio_the_teams_or_a_free_for_alls() {
+    use super::super::tests::{session_of, setup};
+    use survarium::v026g::maps::{self, GameMode, Sides};
+    // Three places: in a team mode 0 and 2 on team 0, 1 on team 1; in a
+    // free-for-all each a side of its own (4, 5, 6), all on one radio. A map
+    // of every mode: no mode keeps the teams' voices apart (Blackout
+    // included), so a call to all reaches both teams in each.
+    let mut modes = 0;
+    for mode in GameMode::ALL {
+        let Some(map) = maps::playable_in(mode).next() else { continue };
+        modes += 1;
+        let (map_id, on_the_radio) = match mode.sides() {
+            Sides::Teams => (map.id, vec![2]),
+            Sides::Own => (map.id, vec![1, 2]),
+        };
         let registry = Arc::new(MatchRegistry::new("127.0.0.1", 1));
         let ticket = registry.create(setup(3, map_id)).unwrap();
         // Each place's game at 10.0.0.<place + 1>, port 5000 + place + 1.
@@ -919,7 +1005,16 @@ fn the_10_m_voice_is_the_matchs_the_radio_the_teams_or_a_free_for_alls() {
         expected.extend(&on_the_radio);
         expected.sort_unstable();
         assert_eq!(sent_to(radio), expected, "map {map_id}");
+        // The radio's utterance ends for its listeners, the call to all
+        // starts for everyone.
+        let mut expected = on_the_radio.clone();
+        expected.extend([1, 2]);
+        expected.sort_unstable();
+        assert_eq!(sent_to(start_on(session_of(0), 3, Channel::All)), expected, "map {map_id}");
+        // Its AUDIO: both teams.
+        assert_eq!(sent_to(audio_on(session_of(0), 3, 0, Channel::All)), vec![1, 2], "map {map_id}");
     }
+    assert_eq!(modes, GameMode::ALL.len(), "a playable map of every mode");
 }
 
 #[test]

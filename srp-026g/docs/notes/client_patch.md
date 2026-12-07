@@ -4178,10 +4178,11 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
   `game_world.finish` (on_finish_match 0x1F96F0, EAX the world) and `game_world.deactivate`
   (on_deactivate 0x1F9520, ECX the world): push-to-talk let go, `sv_stop`, the hud's list emptied.
 - **Every frame** (`game_world.after_move`): the options, the muted teammates and how each
-  other player is heard on its two channels (voice-chat.md, "Two keys"), a place's whole state in
-  one `sv_hear(place, left, right, radio)`, to the DLL on
+  other player is heard on its three channels (voice-chat.md, "Two keys", "A key to all"), a place's
+  whole state in one `sv_hear(place, left, right, muffle, radio)`, to the DLL on
   a change. Its radio: heard when it is a mate (its team; in a free-for-all anyone), at any
-  distance, alive or dead. Its nearby voice, both alive and nearer than
+  distance, alive or dead; its calls to all, a mate's and an opponent's alike, the same way
+  (`voice_abi::OnRadio`). Its nearby voice, both alive and nearer than
   12 m (`PLAIN_TO_M`): plain, in the world: the engine's own pan of a point sound at the speaker's
   place (`sound_scene::calculate_3d_pan` 0x57D70 through `engine_sound_pan`, with the game world's
   sound scene (+94h: its listener), the sound world's panning table (+0CCh) and a zeroed proxy of
@@ -4200,9 +4201,10 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
   speaker pale red; and the player's own while its microphone is sent).
 - **The keys** (`tab_cursor.key`, before patch 86's): the binder's chat keys (kind 8, as
   chat_handler::on_keyboard_action asks at 0x208887, the binder [game+5344h]) `ptt` (47h, P), the
-  radio's push-to-talk, and `ptt_nearby` (37h, O: the action table's entry 0xA74E10,
+  radio's push-to-talk, `ptt_nearby` (37h, O: the action table's entry 0xA74E10,
   `serialize_player_state`, a debug action of kinds 5 with no console command, renamed and made
-  kind 8 in patch 149's moved action table, its default key kept), the 10 m voice's, down
+  kind 8 in patch 149's moved action table, its default key kept), the 10 m voice's, and
+  `ptt_all` (5Bh, I, kind 8: a row of the moved action table), the radio to all's, down
   and up; the one held first talks, and the 10 m voice's is let go while the player is not alive. **A mouse button** (`game_world.mouse_key`, 0x25CF70: `mov edi,eax / mov eax,[edi] /
   mov edx,[eax]` after on_mouse_key_action's ask of the keyboard, ESI the game world's input
   handler, the keyboard's: its cursor flag +2E0h is the hud's +2DCh; ESP+14h the key, 151h + the
@@ -4210,8 +4212,8 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
   key. The function's first ten bytes are patch 31's jump (WARMUP_KEYS_HOOK), which takes a button
   held from a shown cursor (its held states and release) and comes back at 0x25CF6A otherwise; such
   a release is seen by the poll above. Patch 62's controls have `ptt` in the game group with a key
-  that can be set (the game's row: the chat group, type 0, its key button disabled) and a 43rd
-  row for `ptt_nearby`; muting is the
+  that can be set (the game's row: the chat group, type 0, its key button disabled) and rows of
+  its own for `ptt_nearby` and `ptt_all`; muting is the
   Tab menu's.
 - **The Tab list's player menu** (`hud.callback`, after patch 86's): `srp_voice_menu(place)` is
   answered `root.srp_voice_menu(place, offered, muted)` (another player of either team whose voice

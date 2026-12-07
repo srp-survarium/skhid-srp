@@ -33,6 +33,10 @@ impl Action {
     /// ptt (entry 0xA74F8C, kind 8, default P): patch 66's push-to-talk of
     /// the radio.
     pub const PTT: Action = Action(0x47);
+    /// ptt_all (a row of patch 66's in the moved action table,
+    /// item_hotkeys_026g.asm, kind 8, default I): push-to-talk of the radio
+    /// to all, both teams.
+    pub const PTT_ALL: Action = Action(0x5B);
     /// screenshot: the action table's entry 0xA74CBC, the game's `torch`,
     /// which nothing in the game reads; patch 152 names it and gives it F11.
     pub const SCREENSHOT: Action = Action(0x1A);

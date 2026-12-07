@@ -3398,6 +3398,7 @@ st_profile_warning_weapon	A profil nem aktív: nincs fegyver
 st_profile_warning_weapon_ammo	A profil nem aktív: kevés a lőszer a hátizsákban
 st_profile_warning_weapon_ammo_in_inv	A profil nem aktív: kevés a lőszer a raktárban
 st_ptt_action	Beszéd (rádió)
+st_ptt_all_action	Beszéd (mindenkinek)
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Beszéd (közelben)
 st_put_item	Lerakás ({USE})
