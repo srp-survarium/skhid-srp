@@ -824,7 +824,10 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
             bot.stuck.share(spots.clone());
         }
-        dead_links_poll(&mut self.features.dead_links, &mut self.bots, team, &tactics.world.grid, &tuning, self.level, self.mode, now, notes);
+        // [held link] The living humans' bodies, for the walks they cross.
+        let humans: Vec<(usize, u32, u32, Vec3)> =
+            view.places.iter().filter(|p| p.present && p.alive && !p.bot).map(|p| (p.place, p.spawned, p.seen_at, p.feet)).collect();
+        dead_links_poll(&mut self.features.dead_links, &mut self.bots, team, &tactics.world.grid, &tuning, self.level, self.mode, now, &humans, notes);
         let since_theft = state
             .knowledge
             .thefts
@@ -2834,12 +2837,27 @@ pub(super) fn dead_links_poll(
     level: u8,
     mode: Mode,
     now: u32,
+    humans: &[(usize, u32, u32, Vec3)],
     notes: &mut Vec<Note>,
 ) {
     // [unstick.dead_links] The links its bots failed, for the match: one failed `after` times, whichever bots, is shut
     // to every search of the team's bots for the rest of the match, and the map's list goes to the log.
     let dead_tuning = tuning.unstick.dead_links.unwrap_or_default();
-        let mut newly_shut: Vec<super::dead_links::FailedLink> = Vec::new();
+    // [held link] A walk the match failed or shut that a human's body crossed between two worlds is made again
+    // (`DeadLinks::humans_seen`): a walk humans take is never kept shut.
+    for (place, newly) in dead.humans_seen(humans) {
+        let text = format!(
+            "link made on map {level} ({mode:?}): {} by human player {place} after {} failures by players {:?}{}; the map's dead links: {}",
+            super::dead_links::ends(&newly.link),
+            newly.failed_by.len(),
+            newly.failed_by,
+            newly.was_shut.map_or(String::new(), |at| format!(", shut at {at} ms: opened")),
+            dead.list()
+        );
+        log::debug!("{text}");
+        notes.push(Note { place: usize::MAX, time: now, text });
+    }
+    let mut newly_shut: Vec<super::dead_links::FailedLink> = Vec::new();
     for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
         // [unstick.link_made] The links a world showed its bots up: a link known failed is made for the match (a shut
         // one opened), before the failures of this tick are heard.

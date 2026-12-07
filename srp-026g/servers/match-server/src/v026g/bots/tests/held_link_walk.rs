@@ -81,7 +81,7 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
             let tuning = bots.match_wide_tuning().clone();
             let (level, mode) = (bots.level, bots.mode);
             let grid = &world.grid;
-            super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut bots.bots, 0, grid, &tuning, level, mode, clock, &mut notes);
+            super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut bots.bots, 0, grid, &tuning, level, mode, clock, &[], &mut notes);
         }
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,

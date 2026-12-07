@@ -133,6 +133,33 @@ pub const WALK_PASSED_M: f32 = 0.35;
 /// (the f3 table of dead walk links).
 pub const WALK_PASSED_UP_M: f32 = 0.15;
 
+/// [held fail-fast] Whether a body seen at `before`, then at `feet` (two worlds of one life) crossed the walk step `p` -> `q`:
+/// forward motion along it of at least `(step_len * 0.5).max(0.25)` crossing its midpoint plane from the `p`-side to the
+/// `q`-side, passing within [`WALK_PASSED_M`] of its middle (flat), `before` at `p`'s height and `feet` at `q`'s (within
+/// [`WALK_PASSED_UP_M`]). [held link] For a bot's own steps ([`Stuck::walk_passed`]) and for any body across a walk the match
+/// shut (`DeadLinks::bodies_seen`).
+pub fn walk_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
+    let (sx, sz) = (q.x - p.x, q.z - p.z);
+    let step_len = sx.hypot(sz);
+    let (mx, mz) = (feet.x - before.x, feet.z - before.z);
+    let move_len = mx.hypot(mz);
+    let dot = mx * sx + mz * sz;
+    let middle = Vec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
+    step_len > 1e-3
+        && move_len >= (step_len * 0.5).max(0.25)
+        && dot > 0.0
+        && {
+            let (ux, uz) = (sx / step_len, sz / step_len);
+            let proj_before = (before.x - p.x) * ux + (before.z - p.z) * uz;
+            let proj_feet = (feet.x - p.x) * ux + (feet.z - p.z) * uz;
+            let mid = step_len * 0.5;
+            proj_before <= mid && proj_feet >= mid
+        }
+        && (before.y - p.y).abs() < WALK_PASSED_UP_M
+        && (feet.y - q.y).abs() < WALK_PASSED_UP_M
+        && flat_to_segment(middle, before, feet) < WALK_PASSED_M
+}
+
 /// The flat distance from `point` to the segment `a` -> `b`, m.
 fn flat_to_segment(point: Vec3, a: Vec3, b: Vec3) -> f32 {
     let (dx, dz) = (b.x - a.x, b.z - a.z);
@@ -1029,28 +1056,7 @@ impl Stuck {
         if self.walk_shuts.is_empty() && self.dead_walks.is_empty() {
             return 0;
         }
-        let crossed = |(a, b): (mapdata::NodeId, mapdata::NodeId)| {
-            let (p, q) = (grid.position(a), grid.position(b));
-            let (sx, sz) = (q.x - p.x, q.z - p.z);
-            let step_len = sx.hypot(sz);
-            let (mx, mz) = (feet.x - before.x, feet.z - before.z);
-            let move_len = mx.hypot(mz);
-            let dot = mx * sx + mz * sz;
-            let middle = Vec3::new((p.x + q.x) * 0.5, 0.0, (p.z + q.z) * 0.5);
-            step_len > 1e-3
-                && move_len >= (step_len * 0.5).max(0.25)
-                && dot > 0.0
-                && {
-                    let (ux, uz) = (sx / step_len, sz / step_len);
-                    let proj_before = (before.x - p.x) * ux + (before.z - p.z) * uz;
-                    let proj_feet = (feet.x - p.x) * ux + (feet.z - p.z) * uz;
-                    let mid = step_len * 0.5;
-                    proj_before <= mid && proj_feet >= mid
-                }
-                && (before.y - p.y).abs() < WALK_PASSED_UP_M
-                && (feet.y - q.y).abs() < WALK_PASSED_UP_M
-                && flat_to_segment(middle, before, feet) < WALK_PASSED_M
-        };
+        let crossed = |(a, b): (mapdata::NodeId, mapdata::NodeId)| walk_crossed(grid.position(a), grid.position(b), before, feet);
         let passed: Vec<(mapdata::NodeId, mapdata::NodeId)> = self
             .walk_shuts
             .iter()

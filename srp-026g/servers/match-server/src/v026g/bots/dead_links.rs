@@ -251,6 +251,8 @@ pub struct DeadLinks {
     made_first_evictions: u32,
     /// [NV3] The map's list, once the match has its map ([`Self::attach_map`]).
     carry: Option<Carry>,
+    /// [held link] Each human body's last world ([`Self::humans_seen`]): its place, its life's spawn time, the world's time, its feet.
+    humans: Vec<(usize, u32, u32, Vec3)>,
 }
 
 /// A link just shut for the match, for the log ([`DeadLinks::learn`]).
@@ -473,6 +475,45 @@ impl DeadLinks {
             self.record_made(time, place, opened, false);
         }
         Some(NewlyMade { link: made, failed_by, was_shut, ledge_opened })
+    }
+
+    /// [held link] The worlds of the match's living human bodies (`seen`: place, its life's spawn time, the world's time, feet): a
+    /// walk the match failed or shut ([`FailedKind::Walk`]) that a human's way between two worlds of one life crossed
+    /// (`stuck::walk_crossed`, the test a bot's own body is judged by, `Stuck::walk_passed`) is made for the match, as a bot's body
+    /// across it makes it ([`Self::made`]): a walk humans take is never kept shut, and the bots take it again. Gives the links
+    /// made, with the place that made each, for the log.
+    pub fn humans_seen(&mut self, seen: &[(usize, u32, u32, Vec3)]) -> Vec<(usize, NewlyMade)> {
+        let mut made = Vec::new();
+        for &(place, life, at, feet) in seen {
+            let before = match self.humans.iter_mut().find(|h| h.0 == place) {
+                Some(h) if h.1 == life && h.2 == at => continue,
+                Some(h) => {
+                    let before = (h.1 == life).then_some(h.3);
+                    *h = (place, life, at, feet);
+                    before
+                }
+                None => {
+                    self.humans.push((place, life, at, feet));
+                    None
+                }
+            };
+            let Some(before) = before else {
+                continue;
+            };
+            let crossed: Vec<FailedLink> = self
+                .links
+                .iter()
+                .filter(|known| known.link.kind == FailedKind::Walk)
+                .filter(|known| super::stuck::walk_crossed(known.link.take_off, known.link.landing, before, feet))
+                .map(|known| known.link)
+                .collect();
+            for link in crossed {
+                if let Some(newly) = self.made(at, place, &link) {
+                    made.push((place, newly));
+                }
+            }
+        }
+        made
     }
 
     /// [ledge siblings] `of` was just shut for the match at `time` ([`Self::learn`]): its ledge's parallel links on `grid`
@@ -1033,6 +1074,23 @@ mod tests {
         assert!(links.list().starts_with("1 [Walk ("), "{}", links.list());
         assert!(links.made(3_000, 5, &walk).is_some());
         assert!(links.shut_walks(&grid).is_empty(), "made: opened");
+
+        // [held link] A human's body across a shut walk opens it; one that did not cross it, or whose worlds are of two lives,
+        // opens nothing.
+        let mut links = DeadLinks::default();
+        links.learn(1_000, 3, &[walk, walk], &tuning);
+        assert_eq!(links.shut_walks(&grid), vec![(a, b)]);
+        let (p, q) = (grid.position(a), grid.position(b));
+        let (before, after) = (p - Vec3::new(0.6, 0.0, 0.0), q + Vec3::new(0.6, 0.0, 0.0));
+        assert!(links.humans_seen(&[(9, 100, 4_000, before)]).is_empty(), "a first world: nothing to compare");
+        assert!(links.humans_seen(&[(9, 100, 5_000, before + Vec3::new(0.0, 0.0, 1.0))]).is_empty(), "no crossing");
+        assert!(links.humans_seen(&[(9, 200, 6_000, after)]).is_empty(), "a new life: not a way between two worlds");
+        assert!(links.humans_seen(&[(9, 200, 7_000, before)]).is_empty(), "back down: not its way");
+        let made = links.humans_seen(&[(9, 200, 8_000, after)]);
+        assert_eq!(made.len(), 1, "up across it");
+        assert_eq!((made[0].0, made[0].1.was_shut), (9, Some(1_000)));
+        assert!(links.shut_walks(&grid).is_empty(), "a walk humans take is not kept shut");
+        assert!(links.learn(9_000, 4, &[walk, walk], &tuning).is_empty(), "made: never shut again this match");
     }
 
     /// [ledge siblings] A sibling a world showed made first stays open when its ledge is shut.
