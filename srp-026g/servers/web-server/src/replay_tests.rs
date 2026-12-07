@@ -381,6 +381,7 @@ fn failed_lookups_of_an_address_are_answered_429_for_a_minute() {
         forwarded: String::new(),
         range: String::new(),
         cookie: String::new(),
+        encoding: crate::encoding::Encoding::Identity,
         client: Some("203.0.113.9".parse().unwrap()),
         form: Vec::new(),
     };

@@ -47,6 +47,7 @@ mod artefacts;
 mod built;
 mod cosmetics;
 mod damage;
+mod encoding;
 mod equipment;
 mod history;
 mod kits;
@@ -817,6 +818,8 @@ struct Request {
     range: String,
     /// `Cookie`, as sent (`/admin`'s session).
     cookie: String,
+    /// How the browser takes an answer (`Accept-Encoding`).
+    encoding: encoding::Encoding,
     /// Who is asking: the connection's address (see `Web::trust_proxy`).
     client: Option<IpAddr>,
     form: Vec<(String, String)>,
@@ -946,7 +949,12 @@ impl Web {
         if matches!(request.method.as_str(), "GET" | "HEAD")
             && let Some((content_type, bytes)) = static_file(&request.path)
         {
-            damage::send(&mut stream, request.method == "HEAD", content_type, bytes);
+            damage::send(
+                &mut stream,
+                request.method == "HEAD",
+                content_type,
+                encoding::file(bytes, content_type, request.encoding),
+            );
             return;
         }
         // A page's address from before it was the wiki's: the page where it
@@ -998,18 +1006,31 @@ impl Web {
         } else {
             POLICY
         };
+        // Never the admin's pages compressed: what they hold (its tokens) and
+        // what they repeat of a request must not share a compressed answer.
+        let admin = request.path == admin_auth::PATH || self.is_admin_page(&request.path, &request);
+        let sent = encoding::page(
+            response.body.as_bytes(),
+            response.content_type.as_str(),
+            if request.method == "GET" && !admin {
+                request.encoding
+            } else {
+                encoding::Encoding::Identity
+            },
+        );
         let head = format!(
             "HTTP/1.0 {}\r\nContent-Type: {}\r\n\
-             Content-Length: {}\r\nCache-Control: no-store\r\n\
+             Content-Length: {}\r\n{}Cache-Control: no-store\r\n\
              X-Frame-Options: DENY\r\nX-Content-Type-Options: nosniff\r\n\
              Referrer-Policy: no-referrer\r\n\
              Content-Security-Policy: {policy}\r\n{admin_head}Connection: close\r\n\r\n",
             response.status,
             response.content_type.as_str(),
-            response.body.len()
+            sent.body.len(),
+            sent.head,
         );
         let _ = stream.write_all(head.as_bytes());
-        let _ = stream.write_all(response.body.as_bytes());
+        let _ = stream.write_all(&sent.body);
         let _ = stream.flush();
         let _ = stream.shutdown(Shutdown::Write);
     }
@@ -1891,6 +1912,12 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
         .find(|(name, _)| name.eq_ignore_ascii_case("cookie"))
         .map_or("", |(_, value)| value.trim())
         .to_owned();
+    let encoding = encoding::Encoding::accepted(
+        head.split("\r\n")
+            .filter_map(|line| line.split_once(':'))
+            .find(|(name, _)| name.eq_ignore_ascii_case("accept-encoding"))
+            .map_or("", |(_, value)| value.trim()),
+    );
     let length: usize = lines
         .filter_map(|line| line.split_once(':'))
         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
@@ -1927,6 +1954,7 @@ fn read_request(stream: &mut TcpStream) -> Option<Request> {
         forwarded,
         range,
         cookie,
+        encoding,
         client: None,
         form,
     })
@@ -2945,6 +2973,7 @@ mod tests {
             forwarded: String::new(),
             range: String::new(),
             cookie: String::new(),
+            encoding: encoding::Encoding::Identity,
             client: Some("127.0.0.1".parse().unwrap()),
             form: form
                 .iter()
@@ -3359,6 +3388,7 @@ mod tests {
                     forwarded: String::new(),
                     range: String::new(),
                     cookie: String::new(),
+                    encoding: encoding::Encoding::Identity,
                     client: client.parse().ok(),
                     form: Vec::new(),
                 },
@@ -3496,6 +3526,7 @@ mod tests {
             forwarded: String::new(),
             range: String::new(),
             cookie: String::new(),
+            encoding: encoding::Encoding::Identity,
             client: Some("127.0.0.1".parse().unwrap()),
             form: Vec::new(),
         };
@@ -3703,6 +3734,7 @@ mod tests {
                         forwarded: String::new(),
                         range: String::new(),
                         cookie: String::new(),
+                        encoding: encoding::Encoding::Identity,
                         client: None,
                         form: Vec::new(),
                     },

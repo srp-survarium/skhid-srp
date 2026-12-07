@@ -34,7 +34,7 @@ const server = http.createServer(async (request, response) => {
     return;
   }
   const upstream = await fetch(preview + request.url, {headers: {'accept-language': request.headers['accept-language'] || ''}, redirect: 'manual'});
-  const headers = Object.fromEntries([...upstream.headers].filter(([name]) => !['content-length', 'connection', 'transfer-encoding'].includes(name)));
+  const headers = Object.fromEntries([...upstream.headers].filter(([name]) => !['content-length', 'content-encoding', 'connection', 'transfer-encoding'].includes(name)));
   response.writeHead(upstream.status, headers).end(Buffer.from(await upstream.arrayBuffer()));
 });
 await new Promise(resolve => server.listen(Number(own), '127.0.0.1', resolve));

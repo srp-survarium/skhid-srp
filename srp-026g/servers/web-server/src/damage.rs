@@ -9,6 +9,7 @@
 use std::io::Write;
 use std::net::{Shutdown, TcpStream};
 
+use crate::encoding::Sent;
 use crate::built::{Built, Script};
 use crate::{ContentType, Lang, Response};
 
@@ -117,16 +118,17 @@ pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
 }
 
 /// Sends one of the page's files, to be kept: its address changes with it.
-pub(crate) fn send(stream: &mut TcpStream, head_only: bool, content_type: &str, bytes: &[u8]) {
+pub(crate) fn send(stream: &mut TcpStream, head_only: bool, content_type: &str, sent: Sent<'_>) {
     let head = format!(
-        "HTTP/1.0 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\
+        "HTTP/1.0 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{}\
          Cache-Control: public, max-age=31536000, immutable\r\n\
          X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
-        bytes.len()
+        sent.body.len(),
+        sent.head,
     );
     let _ = stream.write_all(head.as_bytes());
     if !head_only {
-        let _ = stream.write_all(bytes);
+        let _ = stream.write_all(&sent.body);
     }
     let _ = stream.flush();
     let _ = stream.shutdown(Shutdown::Write);
