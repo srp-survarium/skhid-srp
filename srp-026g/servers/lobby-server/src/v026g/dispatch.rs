@@ -130,6 +130,12 @@ impl Core<'_> {
                 player_id: lobby::GEAR_IN_ROOM,
                 match_id,
             } => self.room_member_gear(who, match_id),
+            // `3D 00 <GEAR_LOADOUT> <loadout>`: a loadout of the player
+            // whose kits the asker was last sent (`gear`).
+            M::QueryPlayerDetails {
+                player_id: lobby::GEAR_LOADOUT,
+                match_id: loadout,
+            } => self.loadout_gear(who, loadout),
             // `3D 00 <player> <match>`: the kits of a row of that screen,
             // for a player of the match.
             M::QueryPlayerDetails {

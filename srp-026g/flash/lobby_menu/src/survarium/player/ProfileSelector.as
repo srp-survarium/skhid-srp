@@ -32,6 +32,11 @@ package survarium.player
          this.selectedTabGlow.visible = false;
       }
       
+      public function get selectedProfile() : uint
+      {
+         return this._selectedProfile;
+      }
+
       public function getSelectedProfileData() : Object
       {
          return this._profiles[this._selectedProfile];

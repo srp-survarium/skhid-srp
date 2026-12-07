@@ -1,15 +1,16 @@
 package survarium.char
 {
-   // Another player's skill ranks (player_gear.md): srp sends them as ranking rows right before
-   // each `93` of a player's kits, which names nobody, so they are that `93`'s. Header `G1;<n>` at
-   // PLACE, then `<skill>.<points>,...` at the next places; read here once into
-   // [{id, value}], or nothing when any row is not that.
+   // Another player's skill ranks and loadouts (player_gear.md): srp sends them as ranking rows
+   // right before each `93` of a player's kits, which names nobody, so they are that `93`'s. Header
+   // `G2;<n>;<shown>;<loadout>.<build>.<icon>,...` at PLACE, then `<skill>.<points>,...` at the next
+   // places; read here once into {ranks: [{id, value}], shown: the loadout the `93` shows (0: none,
+   // a results screen's row), loadouts: [{loadout, build, icon}]}, or nothing when any row is not that.
    public final class PlayerSkills
    {
       public static const PLACE:Number = 2097600000;
 
-      // The ranks of the rows taken last, for the next `93`; null: none came since the last one.
-      private static var _pending:Array = null;
+      // What the rows taken last say, for the next `93`; null: none came since the last one.
+      private static var _pending:Object = null;
 
       // PlayerRanking.fillPlayers, first: rows at PLACE are the next player's skills (true: taken).
       public static function take(rows:Array) : Boolean
@@ -22,19 +23,50 @@ package survarium.char
          return true;
       }
 
-      // fill_victory_screen_player, first: the ranks sent with this `93` (null: none, a bot of a
-      // results screen or an older server: its window has no skills).
-      public static function claim() : Array
+      // fill_victory_screen_player, first: what was sent with this `93` (null: nothing, a bot of a
+      // results screen or an older server: its window has no skills and no loadouts).
+      public static function claim() : Object
       {
-         var ranks:Array = _pending;
+         var view:Object = _pending;
          _pending = null;
-         return ranks;
+         return view;
       }
 
-      private static function parse(rows:Array) : Array
+      private static function parse(rows:Array) : Object
       {
          var head:Array = String(rows[0].nickname).split(";");
-         if(head.length != 2 || head[0] != "G1" || !whole(head[1]))
+         if(head.length != 4 || head[0] != "G2" || !whole(head[1]) || !whole(head[2]))
+         {
+            return null;
+         }
+         var shown:int = int(head[2]);
+         var loadouts:Array = [];
+         var listed:Object = {};
+         if(head[3] != "")
+         {
+            for each(var tab:String in String(head[3]).split(","))
+            {
+               var f:Array = tab.split(".");
+               if(f.length != 3 || !whole(f[0]) || !whole(f[1]) || !whole(f[2]))
+               {
+                  return null;
+               }
+               var loadout:int = int(f[0]);
+               var build:int = int(f[1]);
+               if(loadout < 1 || loadout > 5 || build < 1 || build > 5 || listed[loadout])
+               {
+                  return null;
+               }
+               listed[loadout] = true;
+               loadouts.push({
+                  loadout:loadout,
+                  build:build,
+                  icon:int(f[2])
+               });
+            }
+         }
+         // the loadout shown is one listed, or none with none listed
+         if(shown == 0 ? loadouts.length != 0 : !listed[shown])
          {
             return null;
          }
@@ -66,7 +98,11 @@ package survarium.char
                });
             }
          }
-         return ranks.length == uint(head[1]) ? ranks : null;
+         return ranks.length == uint(head[1]) ? {
+            ranks:ranks,
+            shown:shown,
+            loadouts:loadouts
+         } : null;
       }
 
       private static function whole(text:String) : Boolean

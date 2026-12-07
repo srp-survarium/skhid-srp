@@ -2554,7 +2554,7 @@ fn a_finished_match_pays_its_players_and_shows_them_the_results() {
         matches!(
             &decoded[..],
             [Decoded::EloList(skills), Decoded::PlayerDetails { player, .. }]
-                if skills.iter().map(|row| row.0.as_str()).eq(["G1;1", "101.1"])
+                if skills.iter().map(|row| row.0.as_str()).eq(["G2;1;0;", "101.1"])
                     && player.name == "Bob" && player.kits.len() == 3
         ),
         "{decoded:?}"
