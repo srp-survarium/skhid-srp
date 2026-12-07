@@ -225,13 +225,10 @@
     item && item.icon ? el('img', {className: 'stats-item', src: item.icon, alt: '', width: 54, height: 26, loading: 'lazy'})
       : el('span', {className: 'stats-item'}),
     item ? (href ? el('a', {href}, name(item.name)) : name(item.name)) : BLANK);
+  // A player's most worn items: as many rows as it has (empty ones while they load).
   function favourites(data) {
-    const list = (label, items, where) => {
-      const box = table([[label, item => itemCell(item, where(item)), 'l', '', () => itemCell(null)],
-        [TEXT.matches, item => n(item.matches)]], items, FAVOURITES, '', where);
-      if (items) box.blank(FAVOURITES - items.length);
-      return box;
-    };
+    const list = (label, items, where) => table([[label, item => itemCell(item, where(item)), 'l', '', () => itemCell(null)],
+      [TEXT.matches, item => n(item.matches)]], items, FAVOURITES, '', where);
     return [el('h2', {className: 'stats-heading'}, TEXT.favourites),
       el('div', {className: 'stats-favourites'}, list(TEXT.weapon, data && data.weapons, wikiWeapon), list(TEXT.armour, data && data.armour, wiki('equipment', '')))];
   }

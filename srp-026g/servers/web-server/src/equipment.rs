@@ -367,6 +367,22 @@ pub(crate) fn in_kits(lang: Lang, icon: &str, kits: u32) -> String {
     )
 }
 
+/// A catalogue's one header row (the weapons', the equipment's, a supplies' group's), on its rows'
+/// grid: `name` over the picture and the name, `columns` over the quick stats (`extra`: a class of
+/// its own, `gear-head` for the equipment's three columns). Shown at a desktop's width, where the
+/// rows are a table's and their own labels are only for screen readers; a phone's cards keep theirs.
+pub(crate) fn catalogue_head(extra: &str, name: &str, columns: &[String]) -> String {
+    let columns: String = columns
+        .iter()
+        .map(|column| format!("<span>{}</span>", escape(column)))
+        .collect();
+    format!(
+        "<div class=\"catalogue-head {extra}\" aria-hidden=true><span class=weapon-title>{}</span>\
+         <span class=quick-stats>{columns}</span></div>",
+        escape(name)
+    )
+}
+
 /// One of a row's quick stats: its label, value and unit (beside the value, as the weapons').
 fn quick(label: &str, value: &str, unit: Option<&str>) -> String {
     let unit = unit.map_or(String::new(), |unit| {
@@ -592,9 +608,14 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
          <div class=wiki-heading><div><h1>{title}</h1></div>\
          <span class=catalogue-count role=status aria-live=polite data-count data-label=\"{pieces}\">{count} {pieces}</span></div>\
          {slots}{tools}<ul id=gear-sets hidden>{set_list}</ul>\
-         <div id=gear-list>{list}</div><p id=gear-empty hidden>{empty}</p><script src=\"{script}\"></script>",
+         {head}<div id=gear-list>{list}</div><p id=gear-empty hidden>{empty}</p><script src=\"{script}\"></script>",
         wiki = lang.t("Wiki"),
         title = lang.t("Equipment"),
+        head = catalogue_head(
+            "gear-head",
+            &lang.t("Item"),
+            &[lang.t("Armour"), lang.t("Isolation"), lang.t("Weight")]
+        ),
         pieces = lang.t("pieces"),
         count = rows.len(),
         empty = lang.t("Nothing matches."),

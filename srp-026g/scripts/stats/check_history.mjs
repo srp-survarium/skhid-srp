@@ -83,7 +83,6 @@ try {
   const columns = async () => (await evaluate("[...document.querySelectorAll('.stats-table thead th')].map(th => th.textContent).join('\\n')")).split('\n');
   const top = selector => evaluate(`Math.round(document.querySelectorAll('.stats-heading')[${selector}].getBoundingClientRect().top)`);
   // Where a player's lists begin: the buttons over them.
-  const listsTop = () => evaluate("Math.round(document.querySelector('.stats-tabs').getBoundingClientRect().top)");
   // Accuracy as the page shows it: whole percents, none without a shot.
   const aim = (counts, lang = 'en') => counts.shots ? new Intl.NumberFormat(lang, {style: 'percent', maximumFractionDigits: 0}).format(counts.accuracy) : '—';
   const cells = async selector => JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll(${JSON.stringify(selector)})].map(e => e.textContent))`));
@@ -572,10 +571,10 @@ try {
   // A player: nothing moves while it loads; 15 matches, then 8 older.
   await navigate('/stats?player=Sheep&lang=en', 'interactive');
   assert.equal(await count('.stats-panels dd'), 28, 'the panels are drawn before their data');
-  assert.equal(await count('.stats-favourites .stats-table tbody tr'), 10, 'five empty rows of each favourite');
-  const loading = [await top(0), await listsTop()];
+  assert.equal(await count('.stats-favourites .stats-table tbody tr'), 10, 'five empty rows of each favourite while they load');
+  const loading = await top(0);
   await settled();
-  assert.deepEqual([await top(0), await listsTop()], loading, 'no layout jump');
+  assert.equal(await top(0), loading, 'the card does not move (the favourites have their own rows only)');
   assert.equal(await text('#stats-title'), 'Sheep');
   assert.equal(await evaluate("[...document.querySelectorAll('.stats-panels dt')].find(e => e.textContent === 'Clan').nextSibling.textContent"), '[SKH]');
   assert.equal(await count('.stats-paged .stats-table tbody tr'), 15);
@@ -604,14 +603,14 @@ try {
   assert.ok(asked.some(path => path.includes('player/equipment') && path.includes('limit=5')));
   assert.equal(await text('.stats-heading'), 'Favourite equipment');
   assert.deepEqual(await cells('.stats-favourites .table-scroll:first-child thead th'), ['Weapon', 'Matches'], 'no kills of an item');
-  assert.equal(await count('.stats-favourites .stats-table tbody tr'), 10);
-  assert.equal(await count('.stats-favourites tbody .stats-item'), 10, 'an icon or its empty frame a row');
+  const rows = favourite.weapons.length + favourite.armour.length;
+  assert.equal(await count('.stats-favourites .stats-table tbody tr'), rows, 'no empty rows');
+  assert.equal(await count('.stats-favourites tbody .stats-item'), rows, 'an icon or its empty frame a row');
   assert.equal(await evaluate("[...document.querySelectorAll('.stats-favourites img.stats-item')].every(i => i.complete && i.naturalWidth > 0)"), true, 'the icons load');
-  assert.equal(await evaluate("new Set([...document.querySelectorAll('.stats-favourites tbody tr')].map(r => r.offsetHeight)).size"), 1, 'empty rows as tall as full ones');
   assert.deepEqual(await cells('.stats-favourites .table-scroll:first-child tbody td.l'),
-    [...favourite.weapons.map(item => item.name ?? '—'), ...Array(5 - favourite.weapons.length).fill('\u00a0')]);
+    favourite.weapons.map(item => item.name));
   assert.deepEqual(await cells('.stats-favourites .table-scroll:last-child tbody td:nth-child(2)'),
-    [...favourite.armour.map(item => String(item.matches)), ...Array(5 - favourite.armour.length).fill('\u00a0')]);
+    favourite.armour.map(item => String(item.matches)));
   assert.ok(favourite.weapons.every(item => item.name !== null), 'an item gone from the game data is left out');
   // A favourite leads to its card in the wiki: by its name's link, or a click anywhere on its row.
   const known = favourite.weapons.find(item => item.key), piece = favourite.armour[0];
