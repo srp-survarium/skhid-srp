@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	Balkanski DPM
 st_camo_atlas_balkan_splinter	Balkanske krhotine
 st_camo_atlas_basalt_shard	Bazaltna krhotina
 st_camo_atlas_belarusian_band	Bjeloruska vrpca
+st_camo_atlas_bilibin_firebird	Bilibinova Žar-ptica
 st_camo_atlas_birch_leaf	Brezov list
 st_camo_atlas_black_ice	Poledica
 st_camo_atlas_black_thicket	Crno šipražje
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Žareći list
 st_camo_atlas_erdl_highland	Planinski ERDL
 st_camo_atlas_erdl_lowland	Nizinski ERDL
 st_camo_atlas_fab_lizard	Gušter FAB
+st_camo_atlas_firebird	Žar-ptica
 st_camo_atlas_fired_clay	Pečena glina
 st_camo_atlas_folk_cut	Narodni izrezak
 st_camo_atlas_frogskin	Žablja koža
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Giljoš
 st_camo_atlas_harbor_tiger	Lučki tigar
 st_camo_atlas_hazard_pixel	Pikseli opasnosti
 st_camo_atlas_honey_rosette	Medene rozete
+st_camo_atlas_hutsul_kilim	Huculski ćilim
 st_camo_atlas_icelandic_broadbrush	Islandski široki kist
 st_camo_atlas_icelandic_stone_chip	Islandski kameni drobir
 st_camo_atlas_icelandic_watercolor	Islandski akvarel
@@ -622,6 +625,7 @@ st_camo_atlas_kingfisher_cut_paper	Izrezani papir vodomara
 st_camo_atlas_kingfisher_reed_stripe	Trščana pruga vodomara
 st_camo_atlas_kingfisher_screenprint	Sitotisak vodomara
 st_camo_atlas_korchak_clay	Glina Korčak
+st_camo_atlas_kurpie_star	Kurpijska zvijezda
 st_camo_atlas_lagoon_rosette	Lagunske rozete
 st_camo_atlas_lapis_cloud	Lazurni oblak
 st_camo_atlas_lapis_netting	Lazurna mreža
@@ -658,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Morska lepeza valova
 st_camo_atlas_mauve_static	Sljezasti šum
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
+st_camo_atlas_mokosh	Mokoš
 st_camo_atlas_moro	Moro
 st_camo_atlas_mosaic_cubes	Mozaične kocke
 st_camo_atlas_moser_astarta	Astarta
@@ -689,6 +694,7 @@ st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pustinjska Pantera
 st_camo_atlas_peche_goldfish	Zvijezda zlatnih ribica
 st_camo_atlas_persimmon_ink	Kakijeva tinta
+st_camo_atlas_perun_oak	Perunov hrast
 st_camo_atlas_petal_wash	Laticna lavura
 st_camo_atlas_pewter_cut_paper	Kositreni izrezani papir
 st_camo_atlas_pewter_reed_stripe	Kositrena trščana pruga
@@ -733,6 +739,7 @@ st_camo_atlas_shard_winter	Zima krhotina
 st_camo_atlas_sienna_wash	Sijena lavura
 st_camo_atlas_signal_grid	Signalna rešetka
 st_camo_atlas_silver_rosette	Srebrne rozete
+st_camo_atlas_sirin_alkonost	Sirin i Alkonost
 st_camo_atlas_snow_terrain	Snježni teren
 st_camo_atlas_star_ember	Zvjezdana žeravica
 st_camo_atlas_star_forest	Zvjezdana šuma

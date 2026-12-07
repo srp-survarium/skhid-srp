@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	Bałkański DPM
 st_camo_atlas_balkan_splinter	Bałkańskie odłamki
 st_camo_atlas_basalt_shard	Bazaltowy odłamek
 st_camo_atlas_belarusian_band	Białoruski szlak
+st_camo_atlas_bilibin_firebird	Żar-ptak Bilibina
 st_camo_atlas_birch_leaf	Brzozowy liść
 st_camo_atlas_black_ice	Gołoledź
 st_camo_atlas_black_thicket	Czarna gęstwina
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Tlący się liść
 st_camo_atlas_erdl_highland	Górski ERDL
 st_camo_atlas_erdl_lowland	Nizinny ERDL
 st_camo_atlas_fab_lizard	Jaszczurka FAB
+st_camo_atlas_firebird	Żar-ptak
 st_camo_atlas_fired_clay	Wypalona glina
 st_camo_atlas_folk_cut	Wycinanka
 st_camo_atlas_frogskin	Żabia skóra
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Gilosz
 st_camo_atlas_harbor_tiger	Portowy tygrys
 st_camo_atlas_hazard_pixel	Ostrzegawczy piksel
 st_camo_atlas_honey_rosette	Miodowe rozety
+st_camo_atlas_hutsul_kilim	Kilim huculski
 st_camo_atlas_icelandic_broadbrush	Islandzki szeroki pędzel
 st_camo_atlas_icelandic_stone_chip	Islandzki kamienny grys
 st_camo_atlas_icelandic_watercolor	Islandzka akwarela
@@ -622,6 +625,7 @@ st_camo_atlas_kingfisher_cut_paper	Wycinanka zimorodka
 st_camo_atlas_kingfisher_reed_stripe	Trzcinowy pas zimorodka
 st_camo_atlas_kingfisher_screenprint	Sitodruk zimorodka
 st_camo_atlas_korchak_clay	Glina Korczak
+st_camo_atlas_kurpie_star	Gwiazda kurpiowska
 st_camo_atlas_lagoon_rosette	Lagunowe rozety
 st_camo_atlas_lapis_cloud	Lazurytowa chmura
 st_camo_atlas_lapis_netting	Lazurytowa sieć
@@ -658,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Morski wachlarz fal
 st_camo_atlas_mauve_static	Liliowe zakłócenia
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
+st_camo_atlas_mokosh	Mokosz
 st_camo_atlas_moro	Moro
 st_camo_atlas_mosaic_cubes	Mozaikowe sześciany
 st_camo_atlas_moser_astarta	Astarta
@@ -689,6 +694,7 @@ st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Pantera pustynna
 st_camo_atlas_peche_goldfish	Gwiazda złotych rybek
 st_camo_atlas_persimmon_ink	Persymonowy tusz
+st_camo_atlas_perun_oak	Dąb Peruna
 st_camo_atlas_petal_wash	Płatkowe lawowanie
 st_camo_atlas_pewter_cut_paper	Cynowa wycinanka
 st_camo_atlas_pewter_reed_stripe	Cynowy trzcinowy pas
@@ -733,6 +739,7 @@ st_camo_atlas_shard_winter	Zima odłamków
 st_camo_atlas_sienna_wash	Lawowanie sjeną
 st_camo_atlas_signal_grid	Sygnałowa siatka
 st_camo_atlas_silver_rosette	Srebrne rozety
+st_camo_atlas_sirin_alkonost	Syrin i Alkonost
 st_camo_atlas_snow_terrain	Śnieżny teren
 st_camo_atlas_star_ember	Gwiezdny żar
 st_camo_atlas_star_forest	Gwiezdny las

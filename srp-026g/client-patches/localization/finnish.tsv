@@ -515,6 +515,7 @@ st_camo_atlas_balkan_dpm	Balkanin DPM
 st_camo_atlas_balkan_splinter	Balkanin sirpaleet
 st_camo_atlas_basalt_shard	Basalttisirpale
 st_camo_atlas_belarusian_band	Valkovenäläinen koristenauha
+st_camo_atlas_bilibin_firebird	Bilibinin tulilintu
 st_camo_atlas_birch_leaf	Koivunlehti
 st_camo_atlas_black_ice	Mustajää
 st_camo_atlas_black_thicket	Musta tiheikkö
@@ -580,6 +581,7 @@ st_camo_atlas_ember_leaf	Hiilloslehti
 st_camo_atlas_erdl_highland	ERDL-ylänkö
 st_camo_atlas_erdl_lowland	ERDL-alanko
 st_camo_atlas_fab_lizard	FAB-lisko
+st_camo_atlas_firebird	Tulilintu
 st_camo_atlas_fired_clay	Poltettu savi
 st_camo_atlas_folk_cut	Paperileikkaus
 st_camo_atlas_frogskin	Sammakonnahka
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Guilloche-kuvio
 st_camo_atlas_harbor_tiger	Satamatiikeri
 st_camo_atlas_hazard_pixel	Varoituspikseli
 st_camo_atlas_honey_rosette	Hunajaruusuke
+st_camo_atlas_hutsul_kilim	Hutsulikelim
 st_camo_atlas_icelandic_broadbrush	Islannin sivellinveto
 st_camo_atlas_icelandic_stone_chip	Islannin kivensiru
 st_camo_atlas_icelandic_watercolor	Islannin vesiväri
@@ -622,6 +625,7 @@ st_camo_atlas_kingfisher_cut_paper	Kuningaskalastajan paperileikkaus
 st_camo_atlas_kingfisher_reed_stripe	Kuningaskalastajan kaislaraita
 st_camo_atlas_kingfisher_screenprint	Kuningaskalastajan silkkipaino
 st_camo_atlas_korchak_clay	Kortšakin savi
+st_camo_atlas_kurpie_star	Kurpien tähti
 st_camo_atlas_lagoon_rosette	Laguuniruusuke
 st_camo_atlas_lapis_cloud	Lapispilvi
 st_camo_atlas_lapis_netting	Lapisverkko
@@ -658,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Meriaaltoviuhka
 st_camo_atlas_mauve_static	Malvakohina
 st_camo_atlas_mm_14	MM-14
 st_camo_atlas_mm_25	MM-25
+st_camo_atlas_mokosh	Mokoš
 st_camo_atlas_moro	Moro
 st_camo_atlas_mosaic_cubes	Mosaiikkikuutiot
 st_camo_atlas_moser_astarta	Astarta
@@ -689,6 +694,7 @@ st_camo_atlas_pantera	Pantera
 st_camo_atlas_pantera_desert	Aavikko-Pantera
 st_camo_atlas_peche_goldfish	Kultakalatähti
 st_camo_atlas_persimmon_ink	Kakimuste
+st_camo_atlas_perun_oak	Perunin tammi
 st_camo_atlas_petal_wash	Terälehtilaveeraus
 st_camo_atlas_pewter_cut_paper	Tinapaperileikkaus
 st_camo_atlas_pewter_reed_stripe	Tinakaislaraita
@@ -733,6 +739,7 @@ st_camo_atlas_shard_winter	Sirpaletalvi
 st_camo_atlas_sienna_wash	Sienalaveeraus
 st_camo_atlas_signal_grid	Signaaliruudukko
 st_camo_atlas_silver_rosette	Hopearuusuke
+st_camo_atlas_sirin_alkonost	Sirin ja Alkonost
 st_camo_atlas_snow_terrain	Lumimaasto
 st_camo_atlas_star_ember	Tähtihiillos
 st_camo_atlas_star_forest	Tähtimetsä
