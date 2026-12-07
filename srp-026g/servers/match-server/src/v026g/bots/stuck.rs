@@ -461,6 +461,10 @@ pub const OWN_FAILS: u8 = 2;
 /// the count again ([`Stuck::shut_walk_on_give_up`]), so two give-ups minutes apart do not shut a step.
 pub const OWN_FAILS_KEPT_MS: u32 = 60_000;
 
+/// [held link] A leg with no grid link between its points is pulled (its next point floors on) past this many lattice cells
+/// ([`Stuck::shut_walk_on_give_up`]); a leg to its own floor or a neighbour is not (the bench's trap stand 0.2 m off).
+pub const PULLED_LEG_CELLS: f32 = 1.5;
+
 /// [held link] A give-up counts only with the body facing its leg's next point within 90 degrees, its keys pushing toward it
 /// ([`Stuck::shut_walk_on_give_up`]). Within 60 degrees left out the give-ups of a body pushing into the small world's doorway
 /// at 56-72 degrees off its next point, and the route took 177 s to go round instead of 125 s.
@@ -1046,8 +1050,8 @@ impl Stuck {
     /// a give-up next to any body is left out of what is counted, so only a bot alone at the face counts), and the body facing its
     /// leg's next point within [`GIVE_UP_FACING_COS`] (`yaw`, the world's; none: not counted), the give-up counts:
     /// - its steps: the leg's own step when the leg is a grid walk; on a pulled leg (no grid link of any kind between its points,
-    ///   its next point floors on) the walk steps the held body pushes across toward it (`drive::crossing_steps`), shut to
-    ///   nothing here. With none, nothing counts;
+    ///   its next point more than [`PULLED_LEG_CELLS`] cells on) the walk steps the held body pushes across toward it
+    ///   (`drive::crossing_steps`), shut to nothing here. With none, or a leg to its own floor or a neighbour, nothing counts;
     /// - each is told to the match as a walk it failed (`FailedKind::Walk`). The match counts a walk once a bot, so two bots must
     ///   give it up for the match to shut it (`DeadLinks::learn`); a world showing a body across it makes it again;
     /// - each counts one of this body's own give-ups there, two ([`OWN_FAILS`]) shutting it to this body's searches for the match
@@ -1097,7 +1101,12 @@ impl Stuck {
             Some(mapdata::LinkKind::Walk) => (vec![(from.node, next.node)], true),
             // A leg over a link of another kind is not a walk's.
             Some(_) => return false,
-            None => (super::drive::crossing_steps(grid, feet, next.at), false),
+            // [held link] A pulled leg: its next point floors on. A leg to its own floor or the next one (a play's goal a step off,
+            // a trap's stand) has no step of its own to count.
+            None if from.at.distance_xz(next.at) > grid.cell_size() * PULLED_LEG_CELLS => {
+                (super::drive::crossing_steps(grid, feet, next.at), false)
+            }
+            None => return false,
         };
         if shut_here {
             self.walk_shuts.retain(|s| s.until > time);
@@ -3922,6 +3931,10 @@ mod tests {
         let told = pulled.tell_failed_links();
         assert!(!told.is_empty());
         assert!(told.iter().all(|t| t.landing.x > feet.x && (t.take_off - feet).length() <= grid.body().radius + 1e-3), "{told:?}");
+        // [held link] A leg to its own floor (a trap's stand a step off): nothing counted, nothing shut.
+        let mut own_floor = Stuck::default();
+        assert!(!own_floor.shut_walk_on_give_up(20_000, &grid, feet, from, from, true, None, None, toward(next.at)));
+        assert!(own_floor.tell_failed_links().is_empty() && own_floor.shut_walks(20_000).is_none());
 
         // [held link] A give-up at a spot the ladder holds hopeless (its fifth catch there) counts as both of this body's give-ups:
         // shut to it for the match at once; told to the match once.
