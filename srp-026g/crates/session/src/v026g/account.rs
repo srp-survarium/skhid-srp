@@ -22,7 +22,7 @@ pub use survarium::v026g::loadouts::{
 use survarium::v026g::lobby::{FULL_CONDITION, limits};
 use survarium::v026g::modifications::RerollChoices;
 use survarium::v026g::quests::FACTIONS;
-use survarium::v026g::set_bonuses::SetBonuses;
+use survarium::v026g::armour_sets::ArmourSets;
 use survarium::v026g::skills::{self, BuildId, SkillsTree};
 
 use super::skill_builds::SkillBuilds;
@@ -890,13 +890,13 @@ impl Account {
     /// Container's in a kit that wears no oxygen tank ([`loadouts::kit_skills`]). The block goes
     /// with the account after every change of a kit, so a tank put on or taken off in the lobby
     /// brings or takes its container at once. A kit that wears a whole armour set carries the
-    /// set's bonus too ([`SetBonuses`], `docs/notes/set-bonuses.md`): added as a skill's values
+    /// set's bonus too ([`ArmourSets`], `docs/notes/set-bonuses.md`): added as a skill's values
     /// are, gone with the first piece taken off.
     pub fn kit_modifiers(&self, kit_index: usize) -> [f32; skills::MODIFIERS] {
         let mut modifiers = SkillsTree::shared().modifiers(&self.kit_skills(kit_index));
         if let Some(kit) = self.kits.get(kit_index) {
             let worn = kit.slots.iter().flatten().filter_map(|held| self.item(held.item_id));
-            SetBonuses::shared().add_to(worn.map(|item| item.dict_id), &mut modifiers);
+            ArmourSets::shared().add_bonus(worn.map(|item| item.dict_id), &mut modifiers);
         }
         modifiers
     }
@@ -1967,7 +1967,7 @@ mod tests {
     /// beside it, the skills alone. A mask is no piece.
     #[test]
     fn a_kit_in_a_whole_set_carries_the_sets_bonus() {
-        use survarium::v026g::set_bonuses::SetBonuses;
+        use survarium::v026g::armour_sets::ArmourSets;
         let dictionary = Dictionary::shared();
         let dict = |name: &str| dictionary.item_named(name).unwrap().dict_id;
         let mut account = Account::new("Alice");
@@ -1981,9 +1981,9 @@ mod tests {
             let item_id = account.add_item(dict(name), FULL_CONDITION);
             account.kits[0].slots[slot] = Some(KitSlot { item_id, count: 1 });
         }
-        let set = SetBonuses::shared().sets().iter().find(|set| set.key() == "zubr_um4").unwrap();
+        let set = ArmourSets::shared().sets().iter().find(|set| set.key() == "zubr_um4").unwrap();
         let mut with_set = skills;
-        set.add_to(&mut with_set);
+        set.bonus().unwrap().add_to(&mut with_set);
         let carry = skills::modifier_index("max_carried_weight").unwrap();
         // Athlete's two ranks and the set's weight limit add up.
         assert!(with_set[carry] > skills[carry] && skills[carry] > 0.0);

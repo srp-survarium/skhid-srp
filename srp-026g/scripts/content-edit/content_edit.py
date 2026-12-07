@@ -1538,7 +1538,7 @@ STATS = {
     'shop': {'configs': 'gameplay/srp/shop.options', 'match': set()},
     # srp reads it from its game data (survarium v026g::new_account): a new account's grant.
     'new-account': {'configs': 'gameplay/srp/new_account.options', 'match': set()},
-    # srp reads it from its game data (survarium v026g::set_bonuses): the armour sets with a bonus.
+    # srp reads it from its game data (survarium v026g::armour_sets): the armour sets and their bonuses.
     # What a whole set adds goes into its kit's modifier block, which a recording carries: no
     # match column.
     'sets': {'configs': 'gameplay/srp/sets.options', 'match': set()},

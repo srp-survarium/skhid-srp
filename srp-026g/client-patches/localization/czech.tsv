@@ -4604,9 +4604,50 @@ st_srp_second_sight	Druhá optika
 st_srp_second_sight_description	Nasadí druhou optiku na bok zbraně.
 st_srp_second_sight_hint	Optika na odsazené liště na boku zbraně. Při míření stiskni „Přepnout optiku“ ({SCOPE_NEXT}) a přepneš na ni.
 st_srp_second_sight_name	Druhá optika
+st_srp_set_animal_skin	Kůže
+st_srp_set_army	Armáda
+st_srp_set_bandit	Bandita
+st_srp_set_biker	Motorkář
+st_srp_set_bomber	Bomber
+st_srp_set_chemical	Protichemická ochrana
+st_srp_set_combat	Bojový
+st_srp_set_corsair	Korzár
 st_srp_set_duty	Povinnost
+st_srp_set_explorer	Průzkumník
+st_srp_set_firefighter	Hasič
 st_srp_set_freedom	Svoboda
+st_srp_set_heavy_armour	Těžký pancíř
+st_srp_set_hunter	Lovec
+st_srp_set_keeper	Strážce
+st_srp_set_leshy	Lešij
+st_srp_set_light_vest	Lehká neprůstřelná vesta
+st_srp_set_loner	Samotář
+st_srp_set_marodeur	Marodeur
+st_srp_set_mercenary	Žoldnéř
+st_srp_set_molot_um2	Molot UM-2
+st_srp_set_nomad	Nomád
+st_srp_set_novice	Nováček
+st_srp_set_omicron	Omikron
+st_srp_set_ozk_18kb	OZK-18KB
+st_srp_set_ozk_uv	OZK-UV
+st_srp_set_paratrooper	Výsadkář
+st_srp_set_pathfinder	Stopař
 st_srp_set_pilgrim	Poutník
+st_srp_set_private	Vojín
+st_srp_set_quilted	Prošívaná bunda
+st_srp_set_reinforced	Zesílený
+st_srp_set_saboteur	Sabotér
+st_srp_set_scout	Zvěd
+st_srp_set_shturm	Šturm
+st_srp_set_sniper	Odstřelovač
+st_srp_set_snow_20	Sníh-20
+st_srp_set_stalker	Stalker
+st_srp_set_survivor	Přeživší
+st_srp_set_thug	Ranař
+st_srp_set_veles	Veles
+st_srp_set_viper	Zmije
+st_srp_set_warrior	Válečník
+st_srp_set_watchman	Hlídač
 st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shop_not_owned	Skrýt vlastněné
 st_srp_shop_not_owned_hint	Zobrazit jen předměty, které nevlastníš

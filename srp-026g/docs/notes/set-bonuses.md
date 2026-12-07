@@ -6,8 +6,25 @@ obvious pick: a good mixed kit stays as strong.
 
 ## The table
 
+The armour sets are data (the owner, 2026-12-07: "we should have proper item sets in data"):
 `scripts/content-edit/sets.tsv` makes one config, `gameplay/srp/sets.options` (its header says each
-key). srp, the lobby's tables, the site and the wiki read that config; nothing of a set is in code.
+key), and `survarium::v026g::armour_sets` is its one reader. "Equip whole set" in the lobby (the
+movie's `ArmourSets`, made by `srp-lobby-tables`), srp's server, a set's bonus, the site and the
+wiki read it; nothing of a set is in code, no set is guessed from item names.
+
+A set is its key, its name (a text of `client-patches/localization`, all 12) and its pieces, an item
+each, of one item level, one a slot of helmet, vest, backpack, pants, gloves and boots (never the
+mask). A piece dresses its slot and those it covers (`additional_model_slots`: an exoskeleton's suit
+the backpack's and the pants'); no two pieces dress one slot, and a set dresses two slots or more.
+A piece is of one set; a copy or another form of it (`items.tsv` `like`, `form`) counts as it and
+is never listed. A bonus is optional.
+
+The 46 sets of the first table were the ones the names gave on main before it (`armour_sets.rs`
+inferred them from config families, the English set words and, for back pieces, faction, level and
+tier), one piece a slot: of two in one slot, the Novice's field jacket with pouches
+(`stk2_novice_026_torso_v2`) and the Stalker's laced boots (`eq046_edge_boots_6`) were left out.
+
+The sets with a bonus:
 
 | Set | Pieces | Bonus (modification) |
 |---|---|---|
@@ -17,11 +34,11 @@ key). srp, the lobby's tables, the site and the wiki read that config; nothing o
 | Pilgrim | helmet, vest, container, pants, gloves, boots | energy costs -8 % (1163), artifact recharge time -20 % (1310) |
 
 - **Whole set only**, no tiers: a tier at "all but one" would let a kit skip exactly the weak piece.
-- **The pieces** are the ones "Equip whole set" puts on (`armour_sets`), of one item level, so a
-  set never changes a kit's level. A premium copy or another form of a piece counts as the piece.
-  The mask is never a piece; a slot the set has no piece for is free (the Zubr has no backpack). An
-  exoskeleton's suit is one piece: it is worn in the vest's slot and covers the backpack's and the
-  pants', so its set is four pieces.
+- **The pieces** are the set's in the table, the ones "Equip whole set" puts on, of one item
+  level, so a set never changes a kit's level. A premium copy or another form of a piece counts as
+  the piece. The mask is never a piece; a slot the set has no piece for is free (the Zubr has no
+  backpack). An exoskeleton's suit is one piece: it is worn in the vest's slot and covers the
+  backpack's and the pants', so its set is four pieces.
 - **A bonus is modifications**, the rows items roll or come with (`modifications.tsv`): their text,
   icon and value are the game's own. Each must be a plain add to one of the game's 68 player
   modifiers. Refused: a modifier that opens a slot, a pocket or an ammo bag (a kit that takes a
@@ -30,7 +47,7 @@ key). srp, the lobby's tables, the site and the wiki read that config; nothing o
   steps: patch 229 reads them from items).
 - **Size**: a set gets back at most what its bare gloves and boots lack: two lines, each no
   stronger than one roll, of another kind than the rival piece's built-in bonus.
-- srp refuses a table that breaks a rule, naming the row (`SetBonuses::resolve`, run by
+- srp refuses a table that breaks a rule, naming the row (`ArmourSets::resolve`, run by
   `tables::check`: `srp` at start and `srp-check-game-data` at a build).
 
 ## How a kit gets it

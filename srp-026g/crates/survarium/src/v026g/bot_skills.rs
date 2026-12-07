@@ -830,13 +830,13 @@ pub fn bot_modifiers(kits: &[&Loadout]) -> [f32; MODIFIERS] {
 }
 
 /// The modifier block of a bot's kit `kits[kit]`: its skills ([`bot_modifiers`]) and, when the
-/// kit wears a whole armour set, the set's bonus ([`super::set_bonuses`]), as a player's kit
+/// kit wears a whole armour set, the set's bonus ([`super::armour_sets`]), as a player's kit
 /// carries it (`session::v026g::Account::kit_modifiers`).
 pub fn bot_kit_modifiers(kits: &[&Loadout], kit: usize) -> [f32; MODIFIERS] {
     let mut modifiers = bot_modifiers(kits);
     if let Some(kit) = kits.get(kit) {
         let worn = kit.items.iter().map(|item| item.dict_id);
-        super::set_bonuses::SetBonuses::shared().add_to(worn, &mut modifiers);
+        super::armour_sets::ArmourSets::shared().add_bonus(worn, &mut modifiers);
     }
     modifiers
 }
@@ -882,7 +882,7 @@ mod tests {
     #[test]
     fn a_bots_kit_in_a_whole_set_carries_the_sets_bonus() {
         use crate::v026g::match_msgs::static_info::MatchProfile;
-        use crate::v026g::set_bonuses::SetBonuses;
+        use crate::v026g::armour_sets::ArmourSets;
         let dictionary = Dictionary::shared();
         let zubr = [(0, "ren_helmet_6"), (2, "ren_torso_6"), (4, "ren_legs_6"), (5, "ren_gloves_6"), (6, "ren_boots_6")];
         let mut mixed = zubr;
@@ -892,8 +892,8 @@ mod tests {
         let kits = [&whole, &mixed];
         let skills = bot_modifiers(&kits);
         let mut with_set = skills;
-        let sets = SetBonuses::shared();
-        sets.whole(whole.items.iter().map(|item| item.dict_id)).expect("the whole set").add_to(&mut with_set);
+        let sets = ArmourSets::shared();
+        sets.whole(whole.items.iter().map(|item| item.dict_id)).and_then(|set| set.bonus()).expect("the whole set's bonus").add_to(&mut with_set);
         assert_ne!(with_set, skills);
         assert_eq!(bot_kit_modifiers(&kits, 0), with_set);
         assert_eq!(bot_kit_modifiers(&kits, 1), skills);

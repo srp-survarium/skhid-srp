@@ -21,7 +21,7 @@ use super::new_account::{self, NewAccount};
 use super::prices::{SHOP_PATH, ShopRules};
 use super::quests::{self, Quests};
 use super::scopes::{self, SCOPE_CATEGORY};
-use super::set_bonuses::{self, SetBonuses, SetsTable};
+use super::armour_sets::{self, ArmourSets, SetsTable};
 use super::skills::{self, SkillsTree};
 use super::ui_properties::{self, UiProperties};
 
@@ -199,8 +199,8 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
     ShopRules::parse(needed(data, SHOP_PATH)?, &dictionary).map_err(GameDataError)?;
     NewAccount::parse(needed(data, new_account::PATH)?).map_err(GameDataError)?;
     let english = localization::of(data, localization::Language::English)?.unwrap_or_default();
-    let sets = SetsTable::parse(needed(data, set_bonuses::PATH)?).map_err(GameDataError)?;
-    SetBonuses::resolve(&sets, &dictionary, &params, &modifications, &english).map_err(set_bonuses::refused)?;
+    let sets = SetsTable::parse(needed(data, armour_sets::PATH)?).map_err(GameDataError)?;
+    ArmourSets::resolve(&sets, &dictionary, &params, &modifications, &english).map_err(armour_sets::refused)?;
     if let Some(pair) = dictionary
         .items
         .windows(2)

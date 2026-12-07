@@ -290,10 +290,11 @@ const SRP_TABLES: &[(&str, &str)] = &[
     ),
 ];
 
-/// The test data's sets with a bonus ([`super::set_bonuses::PATH`]): the Zubr UM-4 alone, named by
-/// its vest's text, with two bonuses the stock data has (weight limit 1124, movement speed 1113).
-/// Not the repository's `sets.tsv`: its exoskeletons and srp's modifications are of later patches,
-/// and a retune of it is no change of what the tests hold.
+/// The test data's armour sets ([`super::armour_sets::PATH`]): the Zubr UM-4 with a bonus the
+/// stock data has (weight limit 1124, movement speed 1113), the Keeper's and the OZK-18KB's with
+/// their back pieces (the "Wanderer" container, the "UKV-1" cylinder), named by their vests' texts.
+/// Not the repository's `sets.tsv`: its exoskeletons, ported pieces and srp's modifications are of
+/// later patches, and a retune of it is no change of what the tests hold.
 pub const TEST_SETS: &str = "key\tvalue\n\
     zubr_um4/name\tst_ren_torso_6_name\n\
     zubr_um4/pieces[0]\tren_helmet_6\n\
@@ -302,7 +303,21 @@ pub const TEST_SETS: &str = "key\tvalue\n\
     zubr_um4/pieces[3]\tren_gloves_6\n\
     zubr_um4/pieces[4]\tren_boots_6\n\
     zubr_um4/bonus[0]\t1124\n\
-    zubr_um4/bonus[1]\t1113\n";
+    zubr_um4/bonus[1]\t1113\n\
+    keeper/name\tst_edge_torso_5_name\n\
+    keeper/pieces[0]\tedge_helmet_5\n\
+    keeper/pieces[1]\tedge_torso_5\n\
+    keeper/pieces[2]\tedge_back_5\n\
+    keeper/pieces[3]\tedge_legs_5\n\
+    keeper/pieces[4]\tedge_gloves_5\n\
+    keeper/pieces[5]\tedge_boots_5\n\
+    ozk_18kb/name\tst_ren_torso_5_name\n\
+    ozk_18kb/pieces[0]\tren_helmet_5\n\
+    ozk_18kb/pieces[1]\tren_torso_5\n\
+    ozk_18kb/pieces[2]\tren_back_5\n\
+    ozk_18kb/pieces[3]\tren_legs_5\n\
+    ozk_18kb/pieces[4]\tren_gloves_5\n\
+    ozk_18kb/pieces[5]\tren_boots_5\n";
 
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
 /// into the content patch: their price and srp's keys, `srp_like` and
@@ -860,7 +875,7 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     for (path, table) in SRP_TABLES {
         files.insert((*path).to_owned(), key_value_config(table));
     }
-    files.insert(super::set_bonuses::PATH.to_owned(), key_value_config(TEST_SETS));
+    files.insert(super::armour_sets::PATH.to_owned(), key_value_config(TEST_SETS));
     let mut lines = ITEMS_TABLE
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
@@ -1134,7 +1149,7 @@ impl LaidFiles {
                 .ok_or_else(|| error(format!("{path}: not read")))?;
             files.insert(path, bytes);
         }
-        // the shown names (the armour sets: `super::armour_sets`)
+        // the shown names (an armour set's name is a text: `super::armour_sets`)
         for path in LOCALIZATIONS {
             if let Some(bytes) = overlay
                 .read(path)

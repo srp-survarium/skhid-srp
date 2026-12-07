@@ -4604,9 +4604,50 @@ st_srp_second_sight	Другі прыцэл
 st_srp_second_sight_description	Ставіць другі прыцэл збоку зброі.
 st_srp_second_sight_hint	Прыцэл на зрушанай планцы збоку зброі. Націсніце «Змяніць прыцэл» ({SCOPE_NEXT}) падчас прыцэльвання, каб пераключыцца на яго.
 st_srp_second_sight_name	Другі прыцэл
+st_srp_set_animal_skin	Шкуры
+st_srp_set_army	Армія
+st_srp_set_bandit	Налётчык
+st_srp_set_biker	Байкер
+st_srp_set_bomber	Бомбер
+st_srp_set_chemical	Хімабарона
+st_srp_set_combat	Баявы
+st_srp_set_corsair	Карсар
 st_srp_set_duty	Долг
+st_srp_set_explorer	Даследчык
+st_srp_set_firefighter	Пажарны
 st_srp_set_freedom	Свабода
+st_srp_set_heavy_armour	Цяжкая браня
+st_srp_set_hunter	Паляўнічы
+st_srp_set_keeper	Захавальнік
+st_srp_set_leshy	Лесавік
+st_srp_set_light_vest	Лёгкая бронекамізэлька
+st_srp_set_loner	Адзіночка
+st_srp_set_marodeur	Марадзёр
+st_srp_set_mercenary	Наёмнік
+st_srp_set_molot_um2	Молат УМ-2
+st_srp_set_nomad	Вандроўнік
+st_srp_set_novice	Навічок
+st_srp_set_omicron	Амікрон
+st_srp_set_ozk_18kb	АЗК-18КБ
+st_srp_set_ozk_uv	АЗК-УВ
+st_srp_set_paratrooper	Дэсантнік
+st_srp_set_pathfinder	Следапыт
 st_srp_set_pilgrim	Пілігрым
+st_srp_set_private	Радавы
+st_srp_set_quilted	Целагрэйка
+st_srp_set_reinforced	Умацаваны
+st_srp_set_saboteur	Дыверсант
+st_srp_set_scout	Разведчык
+st_srp_set_shturm	Штурм
+st_srp_set_sniper	Снайпер
+st_srp_set_snow_20	Снег-20
+st_srp_set_stalker	Сталкер
+st_srp_set_survivor	Выжылы
+st_srp_set_thug	Граміла
+st_srp_set_veles	Велес
+st_srp_set_viper	Гадзюка
+st_srp_set_warrior	Воін
+st_srp_set_watchman	Вартавы
 st_srp_set_zubr_um4	Зубр УМ-4
 st_srp_shop_not_owned	Схаваць наяўныя
 st_srp_shop_not_owned_hint	Паказваць толькі тое, чаго ў вас няма
