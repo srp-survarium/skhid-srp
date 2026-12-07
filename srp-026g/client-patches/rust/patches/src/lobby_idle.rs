@@ -23,6 +23,10 @@
 //! clip from its start, the second blended in over the first: carrying the first alone, the
 //! character went on in the old clip for a frame and then faded to another one's start. That
 //! second selection is also what blends another weapon's own clip in over the old one.
+//!
+//! A player made ahead is shown by patch 300 at the start of an update of the character
+//! (lobby_dress.frame, before this patch's hook of it): that update is not its first, so its first
+//! tick's selection comes an update later and is carried all the same ([`Frame::Within`]).
 #![forbid(unsafe_code)]
 
 use crate::vostok::lobby_idle::{self as engine, Actor, Phase, Pick};
@@ -32,6 +36,9 @@ use crate::vostok::{Context, Flow, GameCell, NoExit, lobby_inventory};
 /// How far a new player is into its first frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Frame {
+    /// on_player_ready put it in at the start of an update of the character (patch 300 shows a
+    /// player made ahead there, lobby_dress.frame): that update's own hook is not its first.
+    Within,
     /// on_player_ready put it in; no update of the character began since.
     Swapped,
     /// An update began: its tick selects the player's animations again.
@@ -61,8 +68,9 @@ enum Idle {
 enum Event {
     /// on_player_ready is to swap the players; the old one's idle, if it had one.
     Replacing(Option<Phase>),
-    /// The new player is put in, before its spawn.
-    Installed(Actor),
+    /// The new player is put in, before its spawn; `within`: at the start of an update of the
+    /// character, before this patch's hook of it.
+    Installed { actor: Actor, within: bool },
     /// A preview pick of `actor`'s, and how it was made.
     Picked { actor: Actor, pick: Pick },
     /// The lexeme of `actor`'s pick is made.
@@ -75,8 +83,10 @@ enum Event {
 fn step(idle: Idle, event: Event) -> Idle {
     match (idle, event) {
         (_, Event::Replacing(phase)) => phase.map_or(Idle::Quiet, Idle::Leaving),
-        (Idle::Leaving(phase), Event::Installed(actor)) => Idle::Resume { actor, phase, frame: Frame::Swapped },
-        (_, Event::Installed(_)) => Idle::Quiet,
+        (Idle::Leaving(phase), Event::Installed { actor, within }) => {
+            Idle::Resume { actor, phase, frame: if within { Frame::Within } else { Frame::Swapped } }
+        }
+        (_, Event::Installed { .. }) => Idle::Quiet,
         (Idle::Resume { actor, phase, frame }, Event::Picked { actor: picked, pick }) if actor == picked => match pick {
             Pick::Same => Idle::Starting { actor, phase, frame },
             Pick::Lent => Idle::Lending { actor, phase },
@@ -89,6 +99,10 @@ fn step(idle: Idle, event: Event) -> Idle {
         // the weapon's own clip, picked over the old one
         (Idle::Bridged(actor), Event::Picked { actor: picked, .. }) if actor == picked => Idle::Quiet,
         (idle, Event::Picked { .. } | Event::Started(_)) => idle,
+        // a player put in at an update's start: that update's hook is not its first
+        (Idle::Resume { actor, phase, frame: Frame::Within }, Event::Update(Some(shown))) if actor == shown => {
+            Idle::Resume { actor, phase, frame: Frame::Swapped }
+        }
         // the first update after the swap ticks the new player; the next finds its first frame over
         (Idle::Resume { actor, phase, frame: Frame::Swapped }, Event::Update(Some(shown))) if actor == shown => {
             Idle::Resume { actor, phase, frame: Frame::Ticking }
@@ -105,6 +119,15 @@ static IDLE: GameCell<Idle> = GameCell::new(Idle::Quiet);
 static TIMED: GameCell<bool> = GameCell::new(false);
 /// The player the lobby's own character showed at its last update (for the timing's lines).
 static SHOWN: GameCell<Option<Actor>> = GameCell::new(None);
+/// An update of a character has begun and this patch's hook of it has not run yet: a player put
+/// in now is put in at that update's start (patch 300's player made ahead, shown at the click).
+static UPDATING: GameCell<bool> = GameCell::new(false);
+
+/// An update of a character begins (before patch 300's hook of it).
+pub fn on_update(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    UPDATING.set(ctx.thread(), true);
+    Flow::Continue
+}
 
 fn said(ctx: &Context<'_>, what: &[Piece]) {
     if TIMED.get(ctx.thread()) {
@@ -133,7 +156,8 @@ pub fn on_replacing(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_installed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     if let Some(actor) = engine::installed(ctx) {
-        IDLE.set(thread, step(IDLE.get(thread), Event::Installed(actor)));
+        let within = UPDATING.get(thread);
+        IDLE.set(thread, step(IDLE.get(thread), Event::Installed { actor, within }));
         SHOWN.set(thread, Some(actor));
     }
     Flow::Continue
@@ -144,6 +168,7 @@ pub fn on_installed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// weapon's own clip blends in (its first tick does by itself; this holds whenever it comes).
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
+    UPDATING.set(thread, false);
     if let Some(shown) = engine::frame(ctx) {
         let idle = step(IDLE.get(thread), Event::Update(shown));
         IDLE.set(thread, idle);
@@ -162,7 +187,7 @@ pub fn on_pick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     match IDLE.get(thread) {
         Idle::Resume { actor, phase, frame } => {
             // the list is said once a swap
-            let log = TIMED.get(thread) && frame == Frame::Swapped;
+            let log = TIMED.get(thread) && frame != Frame::Ticking;
             if let Some(pick) = engine::pick(ctx, actor, &phase, log) {
                 let thread = ctx.thread();
                 IDLE.set(thread, step(IDLE.get(thread), Event::Picked { actor, pick }));
@@ -192,7 +217,7 @@ pub fn on_lexeme(ctx: &mut Context<'_>) -> Flow<NoExit> {
     engine::lexeme_made(ctx);
     let thread = ctx.thread();
     let (actor, phase, how) = match IDLE.get(thread) {
-        Idle::Starting { actor, phase, frame: Frame::Swapped } => (actor, phase, "the clip playing goes on, "),
+        Idle::Starting { actor, phase, frame: Frame::Within | Frame::Swapped } => (actor, phase, "the clip playing goes on, "),
         Idle::Starting { actor, phase, frame: Frame::Ticking } => {
             (actor, phase, "selected again in its first tick, the clip goes on, ")
         }
@@ -222,7 +247,7 @@ mod tests {
     }
 
     fn swapped(new: Actor) -> Idle {
-        step(step(Idle::Quiet, Event::Replacing(Some(phase()))), Event::Installed(new))
+        step(step(Idle::Quiet, Event::Replacing(Some(phase()))), Event::Installed { actor: new, within: false })
     }
 
     #[test]
@@ -249,6 +274,23 @@ mod tests {
         let idle = step(idle, Event::Update(Some(new)));
         assert_eq!(idle, Idle::Quiet);
         assert_eq!(step(idle, Event::Picked { actor: new, pick: Pick::Same }), Idle::Quiet);
+    }
+
+    #[test]
+    fn a_player_shown_at_an_updates_start_carries_its_first_ticks_selection_too() {
+        let (old, new) = (phase(), test_actor(2));
+        let carried = |idle| step(step(idle, Event::Picked { actor: new, pick: Pick::Same }), Event::Started(new));
+        // patch 300 shows a player made ahead at the start of an update, before this patch's hook
+        let idle = step(step(Idle::Quiet, Event::Replacing(Some(old))), Event::Installed { actor: new, within: true });
+        assert_eq!(idle, Idle::Resume { actor: new, phase: old, frame: Frame::Within });
+        // initialize's pick; that update's hook is not its first
+        let idle = step(carried(idle), Event::Update(Some(new)));
+        assert_eq!(idle, Idle::Resume { actor: new, phase: old, frame: Frame::Swapped });
+        // the next update ticks it: that selection is carried too, and the one after is the game's
+        let idle = step(idle, Event::Update(Some(new)));
+        assert_eq!(idle, Idle::Resume { actor: new, phase: old, frame: Frame::Ticking });
+        assert_eq!(carried(idle), idle);
+        assert_eq!(step(idle, Event::Update(Some(new))), Idle::Quiet);
     }
 
     #[test]
@@ -286,8 +328,8 @@ mod tests {
     #[test]
     fn no_idle_before_no_resume() {
         let new = test_actor(2);
-        assert_eq!(step(step(Idle::Quiet, Event::Replacing(None)), Event::Installed(new)), Idle::Quiet);
+        assert_eq!(step(step(Idle::Quiet, Event::Replacing(None)), Event::Installed { actor: new, within: false }), Idle::Quiet);
         // a player put in with no swap seen (the first) resumes nothing
-        assert_eq!(step(Idle::Quiet, Event::Installed(new)), Idle::Quiet);
+        assert_eq!(step(Idle::Quiet, Event::Installed { actor: new, within: true }), Idle::Quiet);
     }
 }
