@@ -1,6 +1,7 @@
-//! [held link] One bot of the J0 runner's kind (`Go::To` a goal, the real motor and gaits) walked on the stand-in, polled as
-//! `Bots::poll` polls it: the team's commander when due (the match's dead links, the team's stuck spots), then the bot's ticks.
-//! The walks of `door_walk.rs` run the ticks alone, so nothing a bot fails reaches the match there.
+//! [held link] One bot of the J0 runner's kind (`Go::To` a goal, the real motor and gaits) walked on the stand-in: its ticks, and
+//! at the commander's cadence the commander's dead links (`commander::dead_links_poll`: what the bot failed and made heard by the
+//! match, the match's shut links shared back), not the commander's plays, which would take the bot off its intent. The walks of
+//! `door_walk.rs` run the ticks alone, so nothing a bot fails reaches the match there.
 //!
 //! [`walk_link_survey`] walks the live grids' walk links near the spots bots use with it; [`super::super::dead_links`]'s
 //! small-world test walks a doorway the walk grid keeps open and the client's body does not get through.
@@ -54,7 +55,8 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;
     bots.entered(0, true, 0);
-    let (mut clock, mut next_world, mut next_trace) = (0, 1_000, 0);
+    let (mut clock, mut next_world, mut next_trace, mut next_commander) = (0, 1_000, 0, 0);
+    let commander_ms = bots.match_wide_tuning().think.commander_ms;
     let mut walked = Walked { reached: None, notes: Vec::new(), feet: start, trace: Vec::new() };
     while clock < until {
         clock += 25;
@@ -73,10 +75,13 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
         }
         let clock_now = Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true };
         let view = bots.tracker.view(&clock_now, &bots.match_wide_tuning().kin, Some(world));
-        for team in 0..2u8 {
-            if bots.commander_due(team, &clock_now, &view) {
-                bots.commander(team, &view, &mut notes);
-            }
+        // The commander's dead links at its cadence (`commander::dead_links_poll`), without its plays: the bot walks its intent.
+        if clock >= next_commander {
+            next_commander += commander_ms;
+            let tuning = bots.match_wide_tuning().clone();
+            let (level, mode) = (bots.level, bots.mode);
+            let grid = &world.grid;
+            super::super::commander::dead_links_poll(&mut bots.features.dead_links, &mut bots.bots, 0, grid, &tuning, level, mode, clock, &mut notes);
         }
         bots.features.searching.new_poll(
             bots.match_wide_tuning().think.search_floors_per_poll as usize,
