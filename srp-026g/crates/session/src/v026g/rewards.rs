@@ -1497,7 +1497,7 @@ impl Results {
         }
 
         let stats = shared.match_stats(&held);
-        let record = shared.history_record(&bots, &players, kits, accounts);
+        let record = shared.history_record(&bots, &players, kits, accounts, gear);
         let report = Arc::new(MatchReport {
             match_id: result.match_id,
             end: result.end,
@@ -2069,6 +2069,12 @@ pub fn history_record(
             },
             kits,
             weapons: judged.weapons(player),
+            // Its time in the match is over all its stays, on the match's
+            // clock: as long as play or longer only for a player in it
+            // before play began and never away since.
+            whole: !player.left
+                && player.present_at_end
+                && result.played_ms.is_some_and(|played| player.time_in_match_ms >= played),
         });
     }
     if players.is_empty() {
@@ -2125,8 +2131,45 @@ pub fn history_record(
             },
             team_points: result.team_points,
         },
+        play: play_of(result),
         players,
         source,
+    })
+}
+
+/// A match's [`history::Play`]: none if play never began, nor of a match
+/// that was never reached or made. Its conditions are none known: srp's
+/// settlement sets them (`Shared::history_record`).
+fn play_of(result: &MatchResult) -> Option<history::Play> {
+    let end = match result.end {
+        MatchEnd::ModeRule => history::End::ModeRule,
+        MatchEnd::TimeLimit => history::End::TimeLimit,
+        MatchEnd::Deserted => history::End::Deserted,
+        MatchEnd::NoShow | MatchEnd::NotMade => return None,
+    };
+    let mut places = [0_usize; 2];
+    for player in &result.players {
+        if let Some(team) = places.get_mut(usize::from(player.team)) {
+            *team += 1;
+        }
+    }
+    Some(history::Play {
+        played_ms: result.played_ms?,
+        end,
+        team_size: u8::try_from(places[0].max(places[1])).unwrap_or(u8::MAX),
+        conditions: history::Conditions::default(),
+    })
+}
+
+/// The server's patch revision, `SRP_MIN_PATCH_REVISION` (the release sets
+/// it to its own at the swap); `None` unset or 0: a server of no release.
+/// Read once.
+fn server_revision() -> Option<std::num::NonZeroU8> {
+    static REVISION: std::sync::OnceLock<Option<std::num::NonZeroU8>> = std::sync::OnceLock::new();
+    *REVISION.get_or_init(|| {
+        std::env::var("SRP_MIN_PATCH_REVISION")
+            .ok()
+            .and_then(|value| value.trim().parse().ok())
     })
 }
 
@@ -2343,6 +2386,7 @@ impl<'a> Shared<'a> {
         reports: &[PlayerReport],
         kits: Vec<Vec<history::KitLine>>,
         accounts: &GameAccounts,
+        gear_level: Option<u8>,
     ) -> Option<MatchRecord> {
         let paid: Vec<history::Paid> = reports
             .iter()
@@ -2351,7 +2395,7 @@ impl<'a> Shared<'a> {
                 experience: Some(report.reward.played_experience()),
             })
             .collect();
-        history_record(
+        let mut record = history_record(
             &self.judged(),
             bots,
             &paid,
@@ -2359,7 +2403,14 @@ impl<'a> Shared<'a> {
             accounts,
             self.terms.now,
             history::Source::Live,
-        )
+        )?;
+        if let Some(play) = &mut record.play {
+            play.conditions = history::Conditions {
+                revision: server_revision(),
+                gear_level,
+            };
+        }
+        Some(record)
     }
 
     /// A player's counters, if the result's numbers can be used.

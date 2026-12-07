@@ -4,7 +4,8 @@
 // (a player: its matches, or with ?tab=weapons its weapons, ?tab=skills its
 // skills; every link to a player is by the id, as a name can change;
 // ?player=<name>, the search's, finds one and becomes its id's address),
-// ?match=<number>, ?clan=<tag>, else the leaderboards (?board=, ?by=).
+// ?match=<number>, ?clan=<tag>, else the leaderboards (?board=, ?by=). The
+// Speedruns page (/speedruns, `data-view=speedruns`) is drawn by the same script.
 // Each view is drawn once empty, in its final shape, then with its data, so
 // nothing moves while it loads; long lists grow by "Older matches".
 (() => {
@@ -823,6 +824,111 @@
     return [modes, note, el('h2', {className: 'stats-heading'}, TEXT.mostPlayed), pairs];
   }
 
+  // The Speedruns page (/speedruns, its own tab; bot-runs): matches against the server's bots that
+  // came to their own end with their humans on one side and there all along. One row of choices:
+  // the list (the fastest wins, or the most kills of any run), the mode, Solo / Team, the map, the
+  // team size and the revision (both all by default). Under it the map's list, each player's (a
+  // group's) best run once, the record first; then every map of the mode with both records. The
+  // address keeps the choices (`by`, `map`, `runners`, `size`, `revision`).
+  const RUN_LISTS = {fastest: 'fastest', kills: 'mostKills'};
+  const runTime = ms => {
+    const tenths = Math.floor(ms / 100);
+    return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths % 600 / 10)).padStart(2, '0')}${numbers.format(0.5).charAt(1)}${tenths % 10}`;
+  };
+  const runPlayers = run => el('span', {}, run.players.flatMap((player, i) => [i ? ', ' : '', playerLink(player)]));
+  const runSide = run => el('span', {className: `stats-side stats-team${run.side}`}, `${TEXT.team} ${run.side + 1}`);
+  const teamSize = size => `${size}v${size}`;
+  const runValue = list => list === 'fastest' ? run => runTime(run.time_ms) : run => n(run.kills);
+  function speedrunsView() {
+    heading(TEXT.speedruns, TEXT.bots, '');
+    const state = {
+      list: RUN_LISTS[asked('by')] ? asked('by') : 'fastest', map: Number(asked('map')) || null,
+      runners: asked('runners') === 'team' ? 'team' : 'solo', size: Number(asked('size')) || null, revision: Number(asked('revision')) || null,
+    };
+    const cache = new Map();
+    const remember = () => {
+      const url = new URL(location.href);
+      for (const [name, value] of [['by', state.list === 'fastest' ? null : state.list], ['map', state.map],
+        ['runners', state.runners === 'team' ? 'team' : null], ['size', state.size], ['revision', state.revision]]) {
+        if (value) url.searchParams.set(name, value); else url.searchParams.delete(name);
+      }
+      history.replaceState(null, '', url);
+      keepLanguage();
+    };
+    const columns = () => [[TEXT.rank, run => n(run.rank + 1)], [state.runners === 'team' ? TEXT.players : TEXT.player, runPlayers, 'l'],
+      [state.list === 'fastest' ? TEXT.time : TEXT.kills, runValue(state.list), 'sorted'], [TEXT.side, runSide],
+      [TEXT.teamSize, run => teamSize(run.team_size)], ...(state.runners === 'team' ? [[TEXT.party, run => n(run.party)]] : []),
+      [TEXT.revision, run => n(run.revision)], [TEXT.equipment, run => n(run.gear_level)], [TEXT.date, run => ended(run.ended_at), 'l']];
+    // A record's cell: its number over who made it.
+    const record = (map, of) => {
+      const run = map[of][0];
+      return run ? el('span', {}, el('b', {}, runValue(of)(run)), el('small', {className: 'stats-under'}, run.players.map(player => player.name).join(', '))) : '—';
+    };
+    const button = (label, pressed, choose) => {
+      const node = el('button', {type: 'button'}, label);
+      node.setAttribute('aria-pressed', String(pressed));
+      node.addEventListener('click', choose);
+      return node;
+    };
+    const select = (label, options, value, choose) => {
+      const node = el('select', {ariaLabel: label, title: label}, options.map(([key, text]) => el('option', {value: key ?? '', selected: (key ?? null) === value}, text)));
+      node.addEventListener('change', () => choose(node.value === '' ? null : Number(node.value)));
+      return node;
+    };
+    function draw(data) {
+      const modes = data ? [...new Set(data.maps.map(map => map.mode))] : [];
+      const chosen = data && (data.maps.find(map => map.map_id === state.map) || data.maps[0]);
+      if (chosen) state.map = chosen.map_id;
+      remember();
+      const mode = chosen && chosen.mode;
+      const ofMode = data ? data.maps.filter(map => map.mode === mode) : [];
+      const choices = el('div', {className: 'slot-filter stats-runs-choices'},
+        Object.entries(RUN_LISTS).map(([value, word]) => button(TEXT[word], state.list === value, () => { state.list = value; draw(data); })),
+        el('span', {className: 'stats-runs-gap'}),
+        modes.map(each => button(each, each === mode, () => { state.map = data.maps.find(map => map.mode === each).map_id; draw(data); })),
+        el('span', {className: 'stats-runs-gap'}),
+        [['solo', TEXT.solo], ['team', TEXT.team]].map(([value, label]) => button(label, state.runners === value, () => { state.runners = value; load(); })),
+        el('span', {className: 'stats-runs-gap'}),
+        select(TEXT.map, ofMode.map(map => [map.map_id, name(map.map)]), state.map, value => { state.map = value; draw(data); }),
+        select(TEXT.teamSize, [[null, TEXT.allSizes], ...(data ? data.team_sizes : []).map(size => [size, teamSize(size)])], state.size, value => { state.size = value; load(); }),
+        select(TEXT.revision, [[null, TEXT.allRevisions], ...(data ? data.revisions : []).map(revision => [revision, `${TEXT.revision} ${n(revision)}`])], state.revision, value => { state.revision = value; load(); }));
+      const runs = chosen ? chosen[state.list].map((run, rank) => ({...run, rank})) : null;
+      const board = table(columns(), runs, 10);
+      if (runs && runs.length) board.querySelector('tbody tr').classList.add('stats-record');
+      const records = table([[TEXT.map, mapCell, 'l', '', () => mapCell(null)], [TEXT.fastest, map => record(map, 'fastest'), 'l'],
+        [TEXT.mostKills, map => record(map, 'kills'), 'l']], data && ofMode, 8);
+      records.querySelectorAll('tbody tr').forEach((row, i) => {
+        const map = ofMode[i];
+        if (!map) return;
+        row.classList.add('stats-open');
+        if (map.map_id === state.map) row.setAttribute('aria-current', 'true');
+        row.addEventListener('click', event => { if (!event.target.closest('a')) { state.map = map.map_id; draw(data); } });
+      });
+      root.replaceChildren(choices, el('div', {className: 'stats-heading-row'}, mapCell(chosen || null)),
+        ...(runs && !runs.length ? [notice(TEXT.noRuns)] : [board]),
+        el('h2', {className: 'stats-heading'}, TEXT.records), records);
+    }
+    let asking = 0;
+    async function load() {
+      const mine = ++asking;
+      const params = {runners: state.runners, ...(state.size ? {team_size: state.size} : {}), ...(state.revision ? {revision: state.revision} : {})};
+      const id = new URLSearchParams(params).toString();
+      if (cache.has(id)) return draw(cache.get(id));
+      draw(null);
+      let data;
+      try {
+        data = await api('bot-runs', params);
+      } catch (error) {
+        if (mine === asking) root.replaceChildren(notice(String(error)));
+        return;
+      }
+      if (!data) data = {maps: [], revisions: [], team_sizes: []};
+      cache.set(id, data);
+      if (mine === asking) draw(data);
+    }
+    load();
+  }
+
   function boardsView() {
     heading(TEXT.stats, document.getElementById('stats-eyebrow').textContent, '');
     let board = BOARDS[asked('board')] ? asked('board') : 'players';
@@ -967,7 +1073,8 @@
     }
   }
   keepLanguage();
-  const view = asked('id') ? playerView({id: asked('id')})
+  const view = root.dataset.view === 'speedruns' ? speedrunsView()
+    : asked('id') ? playerView({id: asked('id')})
     : asked('player') ? playerView({name: asked('player')})
     : asked('match') ? matchView(asked('match'))
     : asked('clan') ? clanView(asked('clan'))

@@ -195,6 +195,9 @@ const MIGRATIONS: &[&str] = &[
     skill_builds::ICONS_MIGRATION,
     // 32: the names an account gave its weapons (`item_names`).
     item_names::MIGRATION,
+    // 33: a match's play, end, team size, revision and equipment level, and
+    // whether a line was in it all along: the site's bot runs (`history`).
+    history::PLAY_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
