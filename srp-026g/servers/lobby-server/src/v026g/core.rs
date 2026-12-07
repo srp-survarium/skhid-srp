@@ -775,7 +775,7 @@ impl<'a> Core<'a> {
         self.show_results(from, true);
         // A game started anew: the general chat's view (`social`).
         if anew {
-            self.general_history(from, account_id);
+            self.general_history(from, account_id, now);
         }
         // The operator's text that stands (`Inbox::set_admin_text`).
         if let Some((first, second)) = self.inbox.admin_text() {

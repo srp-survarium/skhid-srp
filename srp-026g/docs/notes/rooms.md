@@ -505,7 +505,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     out. A switch shows the new room's chat.
   - A newcomer's tab gets the room's last 100 lines, said in the room and in its matches
     together, in order (the owner's of 2026-12-05: "100 msgs in room (room + matches)";
-    kept with the room; nothing outlives it).
+    kept with the room; nothing outlives it), each with the time it was said (`social.md`
+    §9.6).
   - Who joined or left is not said (the owner's of 2026-11-06).
   - In a match the tab is sent no line as it is said (the match chat is its own); after it,
     the tab is given the room's last lines again, what was said during the match among them.

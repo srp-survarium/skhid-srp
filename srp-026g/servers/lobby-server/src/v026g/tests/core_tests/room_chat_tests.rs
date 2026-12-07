@@ -36,11 +36,22 @@ fn heard(world: &mut World, index: usize) -> Vec<(String, String)> {
     room_lines(&world.take(index))
 }
 
-/// The movie puts up its "Room Chat" tab: the lines it is given.
-fn listen(world: &mut World, index: usize) -> Vec<(String, String)> {
+/// The movie puts up its "Room Chat" tab: the lines it is given, (the age
+/// in seconds, sender, body).
+fn view(world: &mut World, index: usize) -> Vec<(u64, String, String)> {
     world.take(index);
     world.ask(index, request::ranking(ROOM_CHAT, 1));
-    heard(world, index)
+    let decoded = world.take(index);
+    assert!(room_lines(&decoded).is_empty(), "a view's line given as one said now");
+    kept_lines(&decoded, KeptView::Room)
+}
+
+/// The same, (sender, body).
+fn listen(world: &mut World, index: usize) -> Vec<(String, String)> {
+    view(world, index)
+        .into_iter()
+        .map(|(_, sender, body)| (sender, body))
+        .collect()
 }
 
 fn say(world: &mut World, index: usize, body: &str) {
@@ -159,7 +170,13 @@ fn a_newcomer_gets_the_last_lines_and_a_game_without_the_tab_none() {
     let bob_id = world.ids[bob].0;
     world.ask(carol, request::ignore(bob_id));
     rows(&mut world, carol, ROOM_JOIN_BASE + key, 1);
-    assert_eq!(listen(&mut world, carol), line("Alice", "one"));
+    // With how long ago it was said.
+    world.advance(Duration::from_secs(5));
+    let given = view(&mut world, carol);
+    assert!(
+        matches!(&given[..], [(5..=8, sender, body)] if sender == "Alice" && body == "one"),
+        "{given:?}"
+    );
     world.advance(Duration::from_secs(1));
     assert!(heard(&mut world, carol).is_empty());
     assert!(heard(&mut world, alice).is_empty());

@@ -604,7 +604,7 @@ impl Core<'_> {
             // The movie put up its "Room Chat" tab: the room's last lines,
             // and its new ones from now on (`room_chat`).
             RoomRequest::Chat => {
-                self.room_chat_listen(who);
+                self.room_chat_listen(who, now);
                 self.send_room_state(who, RoomCode::None, now);
             }
             // The create window's start: the asker's last room made by hand,
