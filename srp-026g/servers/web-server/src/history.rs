@@ -244,7 +244,7 @@ fn frame(
 /// The Speedruns page ([`SPEEDRUNS_PATH`], a tab of its own): the bot runs
 /// ([`runs`]), drawn by the stats' script with the stats' words and its own.
 pub(crate) fn speedruns_page(lang: Lang, header: &str) -> Response {
-    let title = lang.t("Speedruns");
+    let title = lang.t("Speedruns · Bot matches");
     let mut text = page_text(lang);
     if let Value::Object(text) = &mut text {
         let words = [

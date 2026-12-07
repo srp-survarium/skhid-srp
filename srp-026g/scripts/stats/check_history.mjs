@@ -294,7 +294,7 @@ try {
   await navigate('/speedruns?lang=en');
   assert.equal(await evaluate("[...document.querySelectorAll('header nav a')].map(a => a.textContent).slice(0, 4).join()"), 'Home,Wiki,Stats,Speedruns');
   assert.equal(await evaluate("document.querySelector('header nav a[aria-current]').textContent"), 'Speedruns');
-  assert.equal(await text('#stats-title'), 'Speedruns');
+  assert.equal(await text('#stats-title'), 'Speedruns · Bot matches');
   const bots = answered['bot-runs'];
   const shownMap = bots.maps[0];
   assert.ok(shownMap.fastest.length > 0, 'the preview has runs on the first map');
