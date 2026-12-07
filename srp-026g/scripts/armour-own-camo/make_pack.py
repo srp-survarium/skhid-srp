@@ -18,13 +18,14 @@ usage: python3 make_pack.py --data <folder> --icons <folder> --site <web-server 
 camouflages.tsv is the source: a row an item, the live piece it goes on and the premium copy whose
 look it is. A copy is its piece in a texture of its own, drawn by models of its own (`<model>_prem`,
 the plain mesh with its own material), which players have since the packs equipment-029 and
-equipment-046. The item's modification sets each `base_model` of the piece's config (`data`,
-`data_full`, `data_long`, `data_short`, `data_medium`, and `additional_models[i]` in them) to the
-copy's, so the game draws the piece as the copy, with no bake: the player cook asks for a worn
-item's config with its upgrades' modifications (0x2042a0, make_item_config_request 0x2F14C0) and
+equipment-046. The item's modification sets each block's `base_model` of the piece's config
+(`data`, `data_full`, `data_long`, `data_short`, `data_medium`) to the copy's, so the game draws the
+piece as the copy, with no bake: the player cook asks for a worn item's config with its upgrades'
+modifications (0x2042a0, make_item_config_request 0x2F14C0) and
 profile_skin_visual_cook::on_configs_loaded reads the model keys from that config, as it reads
-`data/camouflage`; find_modifier_target (0x2F1430) takes an index for a path element that is no
-text. Nothing else of the piece changes: the copy differs from it by its models alone (checked:
+`data/camouflage`. A modifier's path is texts alone, as 0.26g's (release/build-content holds new
+keys to 0.26g's types), so `additional_models` are not reached; they draw a part the copy's model
+has as the piece's (NOT_LOOK). Nothing else of the piece changes: the copy differs from it by its models alone (checked:
 every other key the same, but those of a copy: drop weight, rarity, name, icon, srp_premium, and
 the plain Bandit's jacket's clothes affinities).
 
@@ -53,7 +54,7 @@ sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 
 PACK_ID = 'armour-own-camo'
-VERSION = '1'
+VERSION = '2'
 # After the weapons' own (3260..3399): the icon's cell follows from the id by the camouflage atlas's
 # rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800
@@ -73,9 +74,15 @@ ICON_SIZE = (171, 83)
 EDIT_LIST = HERE.parent / 'content-edit' / 'armour-own-camo-1.json'
 # The keys of a copy that are no look of it (above); any other key it holds otherwise than its piece
 # stops the build.
+# An additional model's record draws its own part (`part_name`: the Leshy MKII's net, the Guerrilla
+# jacket's ghillie), which the copy's model has as the plain one's: the same mesh and material (checked
+# in revision 89's files: edge_sniper_06_alpha_s, scavenger_05_sniper_ghillie_s), so it is no look and
+# its base_model is left as the piece's (@1 set it too, with an index in the modifier's path, which
+# release/build-content refuses: 0.26g's paths are texts).
 NOT_LOOK = re.compile(r'^/(parameters/(drop_weight|base_rarity_level)|ui_desc/(icon\[\d\]|text_descriptions/.*)'
-                      r'|srp_premium(/.*)?|clothes_affinities(\[\d+\](/.*)?)?)$')
-MODEL = re.compile(r'^/data(_full|_long|_short|_medium)?(/additional_models\[\d+\])?/base_model$')
+                      r'|srp_premium(/.*)?|clothes_affinities(\[\d+\](/.*)?)?'
+                      r'|data(_full|_long|_short|_medium)?/additional_models\[\d+\]/base_model)$')
+MODEL = re.compile(r'^/data(_full|_long|_short|_medium)?/base_model$')
 
 
 def rows():
