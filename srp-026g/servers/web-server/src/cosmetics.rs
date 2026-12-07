@@ -497,7 +497,8 @@ fn shelf_title(lang: Lang, shelf: Shelf) -> String {
     match shelf {
         Shelf::Faction => lang.t("Sold by the factions"),
         Shelf::Badge => lang.t("Badges"),
-        Shelf::Premium | Shelf::NewPremium => lang.t("Premium"),
+        Shelf::Premium => lang.t("Sold by every trader"),
+        Shelf::NewPremium => lang.t("Pictures"),
         Shelf::Flags => lang.t("Flags"),
         Shelf::Arms => lang.t("Coats of arms and emblems"),
         Shelf::Drop | Shelf::NewDrop => lang.t("Drops"),
@@ -555,12 +556,8 @@ pub(crate) fn body(lang: Lang, page: Page) -> String {
     for (&shelf, items) in &shelves {
         let anchor = format!("{shelf:?}").to_lowercase();
         let title = match shelf {
-            // "Original" only beside Skhid's own, the plain "Drops" (the decals have none) and
-            // "Premium" (the camouflages have none).
+            // "Original" only beside Skhid's own, the plain "Drops" (the decals have none).
             Shelf::Drop if shelves.contains_key(&Shelf::NewDrop) => lang.t("Original drops"),
-            Shelf::Premium if shelves.contains_key(&Shelf::NewPremium) => {
-                lang.t("Original premium")
-            }
             _ => shelf_title(lang, shelf),
         };
         let cards: String = if shelf == Shelf::Given {

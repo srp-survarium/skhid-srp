@@ -27,7 +27,6 @@ Gas filter	Газовый фильтр
 Fatal headshot	Смертельное попадание в голову
 flies off	слетает
 About it	О предмете
-premium	премиум
 level	уровень
 Weight	Вес
 Details	Подробнее
@@ -299,7 +298,6 @@ Worn	Надето
 Modifications	Модификации
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Сначала список, затем просмотр того, что будет забрано; до «Применить» ничего не меняется. Надетый предмет снимается со всех комплектов, как при продаже. Открытая игра сразу покажет изменение.
 List / preview	Список / просмотр
-(premium)	(премиум)
 {0} of {1}	{0} из {1}
 Choose an item…	Выберите предмет…
 By item	По предмету
@@ -1011,7 +1009,8 @@ Decals	Нашивки
 Every camouflage: how to get it.	Все камуфляжи: как их получить.
 Every decal: how to get it.	Все нашивки: как их получить.
 Given to account {0}	Выдаётся аккаунту {0}
-Premium	Премиум
+Sold by every trader	Продают все торговцы
+Pictures	Картинки
 Flags	Флаги
 Coats of arms and emblems	Гербы и эмблемы
 {count} items, each given to the account of the same id	Предметов: {count}; каждый выдаётся аккаунту с тем же ID
@@ -1019,7 +1018,6 @@ Sold by the factions	Продают фракции
 Badges	Значки
 Drops	Выпадают
 Original drops	Выпадают: оригинальные
-Original premium	Премиум: оригинальные
 Weapon paints	Окраски оружия
 Given	Выдаются
 Each faction sells its own for silver.	Каждая фракция продаёт свои за серебро.

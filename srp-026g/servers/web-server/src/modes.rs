@@ -391,8 +391,7 @@ fn mode_rules(lang: Lang, mode: GameMode, maps: &[&MapMode]) -> Vec<String> {
     }
 }
 
-/// An item's name as the game shows it, without the lists' "(premium)":
-/// what a version gives is the same gun whatever copy it is.
+/// An item's name as the game shows it, its Latin words in Latin letters alone.
 fn item_name(lang: Lang, dict_id: u16) -> String {
     let name = item_params::item_params(dict_id)
         .and_then(|params| params.name_key)

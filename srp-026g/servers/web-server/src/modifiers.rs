@@ -351,14 +351,9 @@ pub(crate) fn item_name(lang: Lang, dict_id: u16) -> String {
     let item = Dictionary::shared()
         .item(dict_id)
         .expect("an item of the dictionary");
-    let name = item_params::item_params(dict_id)
+    item_params::item_params(dict_id)
         .and_then(|params| params.name_key)
-        .map_or_else(|| item.name.clone(), |key| text(lang, key));
-    if item.is_premium {
-        format!("{name} {}", lang.t("(premium)"))
-    } else {
-        name
-    }
+        .map_or_else(|| item.name.clone(), |key| text(lang, key))
 }
 
 /// A lobby glyph drawn in the text's colour (a CSS mask), or nothing if the

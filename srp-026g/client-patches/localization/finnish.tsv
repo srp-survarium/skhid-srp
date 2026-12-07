@@ -154,7 +154,7 @@ st_aiming_booster_name	Rohtonukulauute
 st_aiming_speed_correction_perc_name	Tähtäysnopeus
 st_ak12_description	Kuvausta ei vielä ole.
 st_ak12_name	AK-12
-st_ak12_premium_description	Uuden sukupolven venäläinen Kalašnikov-rynnäkkökivääri. Ižmašin kehittämä 2010-luvun alussa. Varustekiskot sekä uusittu tukki ja hallintalaitteet. Kerta-, purske- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_ak12_premium_description	Uuden sukupolven venäläinen Kalašnikov-rynnäkkökivääri. Ižmašin kehittämä 2010-luvun alussa. Varustekiskot sekä uusittu tukki ja hallintalaitteet. Kerta-, purske- ja sarjatuli.
 st_ak12_premium_name	AK-12M1
 st_ak74m_description	Kalašnikovin uudistettu versio, kaliiperi 5,45x39. Käytössä asevoimissa, joissa se on saanut hyvän maineen. Kerta- ja sarjatuli.
 st_ak74m_name	AK-74M
@@ -164,15 +164,15 @@ st_ak74n_description	Kuvausta ei vielä ole.
 st_ak74n_name	AK-74N
 st_ak74u_description	AK74:n lyhennetty versio, kaliiperi 5.45x39. Pienen koon vuoksi merijalkaväen, sisäministeriön ja turvallisuusviranomaisten käytössä. Kerta- ja sarjatuli. 
 st_ak74u_name	AKS-74U
-st_ak74u_premium_description	AK74:n lyhennetty versio, kaliiperi 5.45x39. Pienen koon vuoksi merijalkaväen, sisäministeriön ja turvallisuusviranomaisten käytössä. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_ak74u_premium_description	AK74:n lyhennetty versio, kaliiperi 5.45x39. Pienen koon vuoksi merijalkaväen, sisäministeriön ja turvallisuusviranomaisten käytössä. Kerta- ja sarjatuli.
 st_ak74u_premium_name	AKS-74U Corsair
 st_ak_zenit_rk2_foregrip_desc	Rekyyli -3%. Tähtäysaika +1%.
 st_ak_zenit_rk2_foregrip_name	Taktinen kahva Zenit RK-2
 st_akmn_description	7.62x39 mm:n patruunalle muokattu Kalašnikov-rynnäkkökivääri. Teho ja luotettavuus tekevät siitä yhä käyttökelpoisen. Kerta- ja sarjatuli.
 st_akmn_name	AKM
-st_akmn_premium_2_description	7.62x39 mm:n patruunalle muokattu Kalašnikov-rynnäkkökivääri. Teho ja luotettavuus tekevät siitä yhä käyttökelpoisen. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_akmn_premium_2_description	7.62x39 mm:n patruunalle muokattu Kalašnikov-rynnäkkökivääri. Teho ja luotettavuus tekevät siitä yhä käyttökelpoisen. Kerta- ja sarjatuli.
 st_akmn_premium_2_name	AKM "Avenger"
-st_akmn_premium_description	7.62x39 mm:n patruunalle muokattu Kalašnikov-rynnäkkökivääri. Teho ja luotettavuus tekevät siitä yhä käyttökelpoisen. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_akmn_premium_description	7.62x39 mm:n patruunalle muokattu Kalašnikov-rynnäkkökivääri. Teho ja luotettavuus tekevät siitä yhä käyttökelpoisen. Kerta- ja sarjatuli.
 st_akmn_premium_name	AKM '65
 st_all_factions	Kaikki kauppiaat
 st_all_quests	Näytä kaikki tehtävät
@@ -1220,7 +1220,7 @@ st_character_decals_5_42_name	Bosnia ja Hertsegovinan vaakuna
 st_character_decals_5_43_name	Kosovon vaakuna
 st_character_decals_5_4_name	Valko-Venäjän vaakuna
 st_character_decals_5_5_name	Kazakstanin vaakuna
-st_character_decals_5_6_name	Liettuan vaakuna
+st_character_decals_5_6_name	Latvian vaakuna
 st_character_decals_5_7_name	Liettuan vaakuna
 st_character_decals_5_8_name	Viron vaakuna
 st_character_decals_5_9_name	Moldovan vaakuna
@@ -2745,7 +2745,7 @@ st_hk_mp7_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. Heckler & K
 st_hk_mp7_name	H&K MP7
 st_hk_mp7_silencer_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. MP7A1-versio äänenvaimentimella. Heckler & Kochin oman panssarinläpäisevän patruunansa kanssa kehittämä. Bundeswehrin ja poliisin erikoisyksiköiden käytössä. Kerta- ja sarjatuli.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. MP7A1 äänenvaimentimella. Heckler & Kochin oman panssarinläpäisevän patruunansa kanssa kehittämä. Bundeswehrin ja poliisin erikoisyksiköiden käytössä. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_hk_mp7_silencer_special_description	Saksalainen lähisuojeluase, kaliiperi 4.6x30. MP7A1 äänenvaimentimella. Heckler & Kochin oman panssarinläpäisevän patruunansa kanssa kehittämä. Bundeswehrin ja poliisin erikoisyksiköiden käytössä. Kerta- ja sarjatuli.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Legend"
 st_hold_artifact_action	Pidä artefaktia
 st_hour_short	t
@@ -2853,7 +2853,7 @@ st_izh27_bundle_descr	<white>Sisältö:\n- Parannettu MP-27M Lancaster.\n- 1000 
 st_izh27_bundle_name	MP-27M Lancaster -paketti
 st_izh27_description	Kuvausta ei vielä ole.
 st_izh27_name	MP-27M Lancaster
-st_izh27_premium_2_description	Venäläinen päällekkäispiippuinen 12 kaliiperin haulikko. Iževskin tehtaan Baikal-malli, yksi yleisimmistä metsästys- ja urheilukaksipiippuisista. Kaksi piippua, yksi laukaus kummassakin. Piiput voi laukaista erikseen tai yhdessä. Premium-versio erikoismaastokuvioinnilla.
+st_izh27_premium_2_description	Venäläinen päällekkäispiippuinen 12 kaliiperin haulikko. Iževskin tehtaan Baikal-malli, yksi yleisimmistä metsästys- ja urheilukaksipiippuisista. Kaksi piippua, yksi laukaus kummassakin. Piiput voi laukaista erikseen tai yhdessä.
 st_izh27_premium_2_name	MP-27M "Thunderbolt"
 st_jackhammer_description	Amerikkalainen automaattihaulikko, ammus: 12/70. Bullpup rullalippaalla, vain sarjatuli.
 st_jackhammer_name	Pancor Jackhammer
@@ -3200,7 +3200,7 @@ st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Zenit DTK-4 liekinvaimennin, 
 st_my_place	Oma sijoitus
 st_neostead_description	Eteläafrikkalainen 12 kaliiperin pumppuhaulikko. Tony Neophytoun 1990-luvun bullpup-malli. Kaksi putkilipasta piipun päällä, lataus työntämällä etutukkia eteenpäin. Vain kertatuli.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Eteläafrikkalainen 12 kaliiperin pumppuhaulikko. Tony Neophytoun 1990-luvun bullpup-malli. Kaksi putkilipasta piipun päällä, lataus työntämällä etutukkia eteenpäin. Vain kertatuli. Premium-versio erikoismaastokuvioinnilla.
+st_neostead_premium_description	Eteläafrikkalainen 12 kaliiperin pumppuhaulikko. Tony Neophytoun 1990-luvun bullpup-malli. Kaksi putkilipasta piipun päällä, lataus työntämällä etutukkia eteenpäin. Vain kertatuli.
 st_neostead_premium_name	NeoStead 2000 M2
 st_new_items_unlocked	X uutta esinettä kaupassa:
 st_new_level_reached	Saavutit uuden tason!
@@ -3447,7 +3447,7 @@ st_reload_speed_name	Lataaminen
 st_relocate	Siirrä
 st_rem700_description	Amerikkalainen kivääri, kaliiperi 7.62x51. Arvostettu urheilu-, metsästys- ja tarkkuuskiväärinä.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Amerikkalainen kivääri, kaliiperi 7.62x51. Arvostettu urheilu-, metsästys- ja tarkkuuskiväärinä. Premium-versio erikoismaastokuvioinnilla.
+st_rem700_premium_description	Amerikkalainen kivääri, kaliiperi 7.62x51. Arvostettu urheilu-, metsästys- ja tarkkuuskiväärinä.
 st_rem700_premium_name	Remington 700 "Executioner"
 st_rem870_description	Amerikkalainen pumppuhaulikko, kaliiperi 12x70. Laajasti poliisin ja metsästäjien käytössä. Metsästysmallissa piipun alla putkilipas. 
 st_rem870_name	Remington 870
@@ -3794,9 +3794,9 @@ st_show_squad_list	Näytä ryhmäikkuna
 st_skills_already_rerolled	Taidot on jo nollattu
 st_sks_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä lipas.
 st_sks_name	SKS
-st_sks_premium_2_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä lipas. Premium-versio erikoismaastokuvioinnilla.
+st_sks_premium_2_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä lipas.
 st_sks_premium_2_name	SKS "Arrow Head"
-st_sks_premium_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä lipas. Premium-versio erikoismaastokuvioinnilla.
+st_sks_premium_description	Itselataava Simonov-karbiini, kaliiperi 7.62x39. Neuvostoarmeijan käyttöön vuonna 1949, myöhemmin automaattikiväärien korvaama. Kiinteä lipas.
 st_sks_premium_name	SKS-MF
 st_slide1_button_accept_label	Seuraava
 st_slide1_text	Terve, selviytyjä. Sinulla oli onnea, kun selvisit maailmanlopusta. Viikkojen vaelluksen jälkeen pääsit viimein alueelle, jota Metsä ei ole vielä nielaissut.
@@ -3975,7 +3975,7 @@ st_srp_equipment029_edge_legs_0_name	Eläimennahkahousut
 st_srp_equipment029_edge_legs_1_desc	Paksusta mutantinnahasta tehdyt housut suojaavat anomaliolta ja pienikaliiperisilta luodeilta.
 st_srp_equipment029_edge_legs_1_name	Metsästäjän housut
 st_srp_equipment029_edge_legs_4_desc	Kuvausta ei vielä ole.
-st_srp_equipment029_edge_legs_4_name	Leši-housut
+st_srp_equipment029_edge_legs_4_name	Leši MKII -housut
 st_srp_equipment029_edge_legs_5_special_desc	Kuvausta ei vielä ole.
 st_srp_equipment029_edge_legs_5_special_name	Auringon vartijan housut
 st_srp_equipment029_edge_legs_7_desc	Kuvausta ei vielä ole.
@@ -3988,7 +3988,7 @@ st_srp_equipment029_edge_torso_0_name	Eläimennahkaliivi
 st_srp_equipment029_edge_torso_1_desc	Nahkainen metsästäjän takki, jossa on amuletteja luonnon vihaa vastaan. Sudennahka karkottaa petoja ja pelottaa vihollisia. Kätevä laukku antaa tilaa esineille.
 st_srp_equipment029_edge_torso_1_name	Metsästäjän takki  
 st_srp_equipment029_edge_torso_4_desc	Kuvausta ei vielä ole.
-st_srp_equipment029_edge_torso_4_name	Leši-liivi
+st_srp_equipment029_edge_torso_4_name	Leši MKII -liivi
 st_srp_equipment029_edge_torso_5_special_desc	Kuvausta ei vielä ole.
 st_srp_equipment029_edge_torso_5_special_name	Auringon vartijan liivi
 st_srp_equipment029_edge_torso_7_desc	Kuvausta ei vielä ole.
@@ -4920,7 +4920,7 @@ st_use_two_double_handed_weapons_name	Terminaattori
 st_using_progress_message	Edistyminen:
 st_uzi_description	Konepistooli, kaliiperi 9x19. Suunniteltu vuonna 1954 Israelin armeijalle. Yksi maailman suosituimmista aseista. Kerta- ja sarjatuli.
 st_uzi_name	Uzi
-st_uzi_premium_2_description	Konepistooli, kaliiperi 9x19. Suunniteltu vuonna 1954 Israelin armeijalle. Yksi maailman suosituimmista aseista. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_uzi_premium_2_description	Konepistooli, kaliiperi 9x19. Suunniteltu vuonna 1954 Israelin armeijalle. Yksi maailman suosituimmista aseista. Kerta- ja sarjatuli.
 st_uzi_premium_2_name	UZI "Shadow"
 st_val_description	Kuvausta ei vielä ole.
 st_val_name	AS "Val"
@@ -4928,11 +4928,11 @@ st_valmet_description	Suomalainen rynnäkkökivääri, kaliiperi 7.62x39. Valmet
 st_valmet_name	Valmet Rk.62
 st_vepr_12_description	Venäläinen itselataava 12 kaliiperin haulikko. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK:n vahvistetulle rungolle. Esitelty 2000-luvulla urheiluun, metsästykseen ja turvallisuuspalveluille. Laatikkolipas. Vain kertatuli.
 st_vepr_12_name	Vepr-12
-st_vepr_12_premium_description	Venäläinen itselataava 12 kaliiperin haulikko. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK:n vahvistetulle rungolle. Esitelty 2000-luvulla urheiluun, metsästykseen ja turvallisuuspalveluille. Vain kertatuli. Premium-versio erikoismaastokuvioinnilla.
+st_vepr_12_premium_description	Venäläinen itselataava 12 kaliiperin haulikko. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK:n vahvistetulle rungolle. Esitelty 2000-luvulla urheiluun, metsästykseen ja turvallisuuspalveluille. Vain kertatuli.
 st_vepr_12_premium_name	Vepr-12 Molot
 st_vepr_description	Kuvausta ei vielä ole.
 st_vepr_name	Vepr
-st_vepr_premium_description	Venäläinen Vepr-karbiini, kaliiperi 5.45x39. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK-74:n vahvistetulle rungolle. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_vepr_premium_description	Venäläinen Vepr-karbiini, kaliiperi 5.45x39. Molotin tehdas Vjatskije Poljanyssa valmistaa sitä RPK-74:n vahvistetulle rungolle. Kerta- ja sarjatuli.
 st_vepr_premium_name	Vepr Wanderer
 st_vhs_2_description	Kroatialainen bullpup-rynnäkkökivääri, kaliiperi 5.56x45. HS Produktin valmistama, Kroatian armeijan käytössä 2010-luvulta. Kerta- ja sarjatuli.
 st_vhs_2_name	VHS-2
@@ -4945,7 +4945,7 @@ st_vityaz_name	PP-19-01 Vityaz
 st_voice_chat_volume_option	Puhechat
 st_vsk94_description	Kuvausta ei vielä ole.
 st_vsk94_name	VSK-94
-st_vsk94_premium_description	Venäläinen tarkkuuskivääri, kaliiperi 9x39. Tulan KBP kehitti sen 1990-luvulla 9A-91:stä, vaimentimella ja tarkkuustukilla hiljaiseen ammuntaan lähi- ja keskipitkille etäisyyksille. Kerta- ja sarjatuli. Premium-versio erikoismaastokuvioinnilla.
+st_vsk94_premium_description	Venäläinen tarkkuuskivääri, kaliiperi 9x39. Tulan KBP kehitti sen 1990-luvulla 9A-91:stä, vaimentimella ja tarkkuustukilla hiljaiseen ammuntaan lähi- ja keskipitkille etäisyyksille. Kerta- ja sarjatuli.
 st_vsk94_premium_name	VSK-94 Guardian
 st_vss_bundle_descr	<white>Sisältö:\n- Parannettu VSS Vintorez.\n- 1000 patruunaa 9x39 SP-5.</white>\n
 st_vss_bundle_name	VSS Vintorez -paketti

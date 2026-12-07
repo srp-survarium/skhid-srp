@@ -27,7 +27,6 @@ Gas filter	Protiplynový filtr
 Fatal headshot	Smrtelný zásah do hlavy
 flies off	odletí
 About it	O předmětu
-premium	prémiový
 level	úroveň
 Weight	Hmotnost
 Details	Podrobnosti
@@ -299,7 +298,6 @@ Worn	Nasazeno
 Modifications	Bonusy
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Nejdřív seznam, pak náhled toho, co se odebere; do „Použít“ se nic nemění. Nasazený předmět se sundá ze všech sad, jako při prodeji. Otevřená hra změnu ukáže hned.
 List / preview	Seznam / náhled
-(premium)	(prémiový)
 {0} of {1}	{0} z {1}
 Choose an item…	Vyberte předmět…
 By item	Podle předmětu
@@ -1011,7 +1009,8 @@ Decals	Nášivky
 Every camouflage: how to get it.	Každá kamufláž: jak ji získat.
 Every decal: how to get it.	Každá nášivka: jak ji získat.
 Given to account {0}	Dostane ji účet {0}
-Premium	Prémiové
+Sold by every trader	Prodává každý obchodník
+Pictures	Obrázky
 Flags	Vlajky
 Coats of arms and emblems	Znaky a emblémy
 {count} items, each given to the account of the same id	Kusů: {count}; každý dostane účet se stejným ID
@@ -1019,7 +1018,6 @@ Sold by the factions	Prodávají frakce
 Badges	Odznaky
 Drops	Dropy
 Original drops	Dropy: původní
-Original premium	Prémiové: původní
 Weapon paints	Nátěry zbraní
 Given	Přidělované
 Each faction sells its own for silver.	Každá frakce prodává své za stříbro.

@@ -27,7 +27,6 @@ Gas filter	Filtr przeciwgazowy
 Fatal headshot	Śmiertelny strzał w głowę
 flies off	spada
 About it	O przedmiocie
-premium	premium
 level	poziom
 Weight	Waga
 Details	Szczegóły
@@ -299,7 +298,6 @@ Worn	Założony
 Modifications	Modyfikacje
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Najpierw lista, potem podgląd tego, co zostanie zabrane; nic się nie zmienia przed „Zastosuj”. Założony przedmiot zostaje zdjęty ze wszystkich zestawów, jak przy sprzedaży. Otwarta gra od razu pokaże zmianę.
 List / preview	Lista / podgląd
-(premium)	(premium)
 {0} of {1}	{0} z {1}
 Choose an item…	Wybierz przedmiot…
 By item	Według przedmiotu
@@ -1011,7 +1009,8 @@ Decals	Naszywki
 Every camouflage: how to get it.	Każdy kamuflaż: jak go zdobyć.
 Every decal: how to get it.	Każda naszywka: jak ją zdobyć.
 Given to account {0}	Przyznawana kontu {0}
-Premium	Premium
+Sold by every trader	Sprzedawane u każdego handlarza
+Pictures	Obrazki
 Flags	Flagi
 Coats of arms and emblems	Herby i emblematy
 {count} items, each given to the account of the same id	Sztuk: {count}; każda przyznawana kontu o tym samym ID
@@ -1019,7 +1018,6 @@ Sold by the factions	Sprzedawane przez frakcje
 Badges	Odznaki
 Drops	Dropy
 Original drops	Dropy: oryginalne
-Original premium	Premium: oryginalne
 Weapon paints	Malowania broni
 Given	Przyznawane
 Each faction sells its own for silver.	Każda frakcja sprzedaje własne za srebro.

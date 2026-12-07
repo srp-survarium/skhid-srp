@@ -27,7 +27,6 @@ Gas filter	Gasfilter
 Fatal headshot	Tödlicher Kopftreffer
 flies off	fliegt weg
 About it	Beschreibung
-premium	Premium
 level	Stufe
 Weight	Gewicht
 Details	Details
@@ -299,7 +298,6 @@ Worn	Angelegt
 Modifications	Modifikationen
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Erst die Liste, dann eine Vorschau dessen, was genommen wird; bis „Übernehmen“ ändert sich nichts. Ein angelegter Gegenstand wird aus jedem Kit entfernt, wie beim Verkauf. Ein offenes Spiel zeigt die Änderung sofort.
 List / preview	Liste / Vorschau
-(premium)	(Premium)
 {0} of {1}	{0} von {1}
 Choose an item…	Gegenstand wählen…
 By item	Nach Gegenstand
@@ -1011,7 +1009,8 @@ Decals	Aufnäher
 Every camouflage: how to get it.	Jede Tarnung: wie man sie bekommt.
 Every decal: how to get it.	Jeder Aufnäher: wie man ihn bekommt.
 Given to account {0}	Für das Konto {0}
-Premium	Premium
+Sold by every trader	Bei jedem Händler
+Pictures	Bilder
 Flags	Flaggen
 Coats of arms and emblems	Wappen und Embleme
 {count} items, each given to the account of the same id	{count} Stück, jedes für das Konto mit derselben ID
@@ -1019,7 +1018,6 @@ Sold by the factions	Von den Fraktionen verkauft
 Badges	Abzeichen
 Drops	Drops
 Original drops	Originale Drops
-Original premium	Originales Premium
 Weapon paints	Waffenlackierungen
 Given	Vergeben
 Each faction sells its own for silver.	Jede Fraktion verkauft ihre eigenen für Silber.

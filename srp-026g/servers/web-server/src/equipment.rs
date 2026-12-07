@@ -410,11 +410,6 @@ fn piece_html(
     let picture = picture(lang, item, wearers);
     let bullets = best(armour, &PHYSICAL);
     let anomalies = best(armour, &ANOMALIES);
-    let premium = if item.is_premium {
-        format!(" · {}", lang.t("premium"))
-    } else {
-        String::new()
-    };
     let lists = modifiers::rolls_list(
         lang,
         item.dict_id,
@@ -441,7 +436,7 @@ fn piece_html(
         "<details class=\"weapon gear\" id=\"{key}\" data-slot={slot_word} data-faction={faction_id} \
          data-level={level} data-name=\"{lower}\" data-weight={weight} data-armour={bullets} \
          data-isolation={anomalies} data-set=\"{set}\"><summary>{picture}\
-         <span class=weapon-title><strong>{name_html}</strong><span>{slot_html} · {level_word} {level} · {faction_html}{premium}</span>{bonuses}</span>\
+         <span class=weapon-title><strong>{name_html}</strong><span>{slot_html} · {level_word} {level} · {faction_html}</span>{bonuses}</span>\
          <dl class=quick-stats>{q1}{q2}{q3}</dl>\
          <span class=expand-label>{details} <span aria-hidden=true>+</span></span></summary>\
          <div class=weapon-details>{protection}{about}<section class=gear-modifiers>{lists}\
