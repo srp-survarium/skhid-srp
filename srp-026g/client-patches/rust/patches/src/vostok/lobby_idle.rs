@@ -39,19 +39,12 @@ unsafe fn clip(resource: raw::ManagedResource) -> Clip {
     // FNV-1a's 64-bit offset basis and prime, of 16-bit parts, over the bytes eight at a time
     const OFFSET: u64 = 0xcbf2 << 48 | 0x9ce4 << 32 | 0x8422 << 16 | 0x2325;
     const PRIME: u64 = 1 << 40 | 0x1b3;
-    // SAFETY: the caller's. The resource is pinned while its bytes are read, the game's own way
-    // to read one (0x395070): the pinned pointer takes a reference, taken here first, and gives
-    // it back; the bytes stay where they are while it is pinned.
+    let mut room = raw::PinnedResourceStorage::zeroed();
+    // SAFETY: the caller's; the bytes are read while the resource is pinned (`pin`).
     unsafe {
-        AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel);
-        let mut pinned = raw::PinnedResourceStorage::zeroed();
-        let pinned = pinned.handle();
-        raw::engine_pin_resource(Some(pinned), Some(resource));
-        let (from, count) = (pinned.bytes(), *pinned.count());
-        let hash = if from.is_null() {
-            0
-        } else {
-            let bytes = core::slice::from_raw_parts(from.cast_const(), count as usize);
+        let (pinned, bytes) = pin(resource, &mut room);
+        let count = bytes.len() as u32;
+        let hash = {
             let words = bytes.chunks_exact(8);
             let tail = words.remainder().iter().fold(0u64, |word, &byte| word << 8 | u64::from(byte));
             words
@@ -59,8 +52,60 @@ unsafe fn clip(resource: raw::ManagedResource) -> Clip {
                 .chain(core::iter::once(tail))
                 .fold(OFFSET, |hash, word| (hash ^ word).wrapping_mul(PRIME))
         };
-        raw::engine_unpin_resource(Some(pinned));
+        unpin(pinned);
         Clip { hash, count }
+    }
+}
+
+/// A clip's bytes, pinned (the game's own way to read one, 0x395070: the pinned pointer takes a
+/// reference, taken here first, and gives it back at [`unpin`]).
+///
+/// # Safety
+/// `resource` is a live managed resource, on the game's thread; the slice lives until `unpin`.
+unsafe fn pin<'a>(resource: raw::ManagedResource, room: &'a mut raw::PinnedResourceStorage) -> (raw::PinnedResource, &'a [u8]) {
+    // SAFETY: the caller's.
+    unsafe {
+        AtomicU32::from_ptr(resource.references()).fetch_add(1, Ordering::AcqRel);
+        let pinned = room.handle();
+        raw::engine_pin_resource(Some(pinned), Some(resource));
+        let (from, count) = (pinned.bytes(), *pinned.count() as usize);
+        let bytes = if from.is_null() { &[][..] } else { core::slice::from_raw_parts(from.cast_const(), count) };
+        (pinned, bytes)
+    }
+}
+
+/// # Safety
+/// `pinned` is [`pin`]'s, its bytes no longer read.
+unsafe fn unpin(pinned: raw::PinnedResource) {
+    // SAFETY: the caller's.
+    unsafe { raw::engine_unpin_resource(Some(pinned)) };
+}
+
+/// Whether two clips are one take: the same motion in two files. The weapons' folders keep their
+/// own copies of the AK family's clips (`weapons/ppsh/.../idle_wpn_loby_6` and
+/// `weapons/ak/.../idle_wpn_loby_6`: 189300 and 189292 bytes, 2293 of them differing at the same
+/// place, 1.2 %; the MP-153's and the Remington's 1.0 and 1.1 %), and the AK list names one clip
+/// twice (`idle_wpn_lobby_5`, `idle_wpn_loby_5`: 276356 bytes each, 0.35 % differing). Clips of
+/// another take differ in most of their bytes (the TT-33's `idle_wpn_loby_1` against the AK's: 56
+/// %). One take: lengths within 64 bytes and under 2 % of the bytes they share differing.
+///
+/// # Safety
+/// Both are live managed resources, on the game's thread.
+unsafe fn same_take(a: raw::ManagedResource, b: raw::ManagedResource) -> bool {
+    if a.address() == b.address() {
+        return true;
+    }
+    let (mut room_a, mut room_b) = (raw::PinnedResourceStorage::zeroed(), raw::PinnedResourceStorage::zeroed());
+    // SAFETY: the caller's; both pinned while their bytes are compared, then let go.
+    unsafe {
+        let (pinned_a, bytes_a) = pin(a, &mut room_a);
+        let (pinned_b, bytes_b) = pin(b, &mut room_b);
+        let shared = bytes_a.len().min(bytes_b.len());
+        let close = shared != 0 && bytes_a.len().abs_diff(bytes_b.len()) <= 64;
+        let differing = if close { bytes_a.iter().zip(bytes_b).filter(|(x, y)| x != y).count() } else { shared };
+        unpin(pinned_b);
+        unpin(pinned_a);
+        close && differing * 50 < shared
     }
 }
 
@@ -180,6 +225,10 @@ unsafe fn hold(thread: &Thread, resource: raw::ManagedResource) {
 }
 
 /// A preview list's place lent to the held clip for one pick, and the clip it holds.
+/// The address of the clip the new player's first pick took (its own, or the held one lent),
+/// from the pick to its lexeme.
+static PICKED_NOW: GameCell<Option<u32>> = GameCell::new(None);
+
 static LENT: GameCell<Option<(raw::PreviewClipEntry, Option<raw::ManagedResource>)>> = GameCell::new(None);
 
 /// on_player_ready before the shown player is taken out (`lobby_idle.replacing`), for the lobby's
@@ -254,10 +303,17 @@ pub fn pick(ctx: &mut Context<'_>, actor: Actor, phase: &Phase, log: bool) -> Op
         if log && let Some(resource) = own.and_then(|at| clips.at(at).clip()) {
             say("the same clip in the new weapon's list ", resource);
         }
-        if let Some(index) = own {
+        // another file of the same take (a weapon's own copy of the clip)
+        let take = || HELD.get(thread).and_then(|held| (0..count).find(|&at| clips.at(at).clip().is_some_and(|resource| same_take(held, resource))));
+        if let Some(index) = own.or_else(take) {
+            if log && own.is_none() && let Some(resource) = clips.at(index).clip() {
+                say("the same take in the new weapon's list ", resource);
+            }
+            PICKED_NOW.set(thread, clips.at(index).clip().map(|resource| resource.address()));
             ctx.set_reg(Reg::Eax, index as u32);
             return Some(Pick::Same);
         }
+        PICKED_NOW.set(thread, HELD.get(thread).map(|held| held.address()));
         let index = ctx.reg(Reg::Eax) as usize;
         match HELD.get(thread) {
             Some(held) if index < count => {
@@ -289,7 +345,8 @@ pub fn start(ctx: &Context<'_>, actor: Actor, phase: &Phase) -> Option<bool> {
         let started = match parameters.intervals() {
             Some(intervals) if phase.interval < *parameters.count() => {
                 let interval = intervals.at(phase.interval as usize);
-                let same = interval.clip().is_some_and(|resource| clip(resource) == phase.clip);
+                let picked = PICKED_NOW.get(thread);
+                let same = interval.clip().is_some_and(|resource| Some(resource.address()) == picked);
                 same && (0.0..*interval.length()).contains(&phase.seconds)
             }
             _ => false,

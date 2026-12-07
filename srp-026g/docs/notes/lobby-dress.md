@@ -398,6 +398,28 @@ rebuild when the new weapon had it. This is that patch, on patch 300's swaps.
   into its interval" (`ak/.../idle_wpn_loby_1`); the TT-33 to or from an AK-family weapon: the
   new weapon has not the clip and picks as the game does.
 
+### One take in several files
+
+The owner, testing: "many weapons reuse the same animation, but it is reset for them too" (a PPSh
+put on in place of an AKM). The weapons' folders keep their own copies of the AK family's clips,
+and the copies are not byte for byte the AK's. Over the 18 lobby idle files of the game (lengths in
+bytes; the share of the bytes they have in common that differ):
+
+| clips | lengths | differing |
+|---|---|---|
+| `ak/idle_wpn_lobby_5`, `ak/idle_wpn_loby_5` | 276356, 276356 | 0.35 % |
+| `ak/idle_wpn_loby_6`, `ppsh/idle_wpn_loby_6` | 189292, 189300 | 1.21 % |
+| `ak/idle_wpn_loby_6`, `mp153/idle_wpn_loby_6` | 189292, 189312 | 1.01 % |
+| `ak/idle_wpn_loby_6`, `rem870/idle_wpn_loby_6` | 189292, 189284 | 1.13 % |
+| the copies among themselves | | 0.26 to 0.41 % |
+| `ak/idle_wpn_loby`, `ak/idle_wpn_loby_3` (the two still clips) | 32924, 32924 | 19.41 % |
+| `ak/idle_wpn_loby_1`, `tt33/idle_wpn_loby_1` (and `_2`, the plain names) | 42780, 42340 | lengths apart |
+
+So two clips are one take when their lengths are within 64 bytes and under 2 % of their bytes
+differ (each pinned and read as the game reads a clip, 0x395070). The new player's first pick is
+the old idle's file when its list has it, else a clip of the same take, at the old interval and
+time; only a list with neither cross-fades (below).
+
 ### Between families: a cross-fade
 
 A swap to or from the TT-33's or the PKP's list has no common file. The owner: "either cross fade

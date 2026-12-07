@@ -8606,7 +8606,8 @@ a swap"):
   preview state's lexeme the clip it picked (its first interval's) is kept by its player: what
   `lobby_idle.replacing` looks for.
 
-A weapon whose list has not that file (the TT-33's and the PKP's lists against the AK family's)
+A weapon whose list has neither that file nor one of the same take (a weapon folder's copy: lengths
+within 64 bytes, under 2 % of the bytes differing; the TT-33's and the PKP's lists against the AK family's)
 gets a cross-fade from the old idle:
 
 - `lobby_idle.replacing` holds the old idle's clip (a reference of ours, lock xadd +DCh, given
