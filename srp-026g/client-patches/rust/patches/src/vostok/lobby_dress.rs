@@ -716,7 +716,7 @@ impl Character<'_> {
     /// transform with its material, as player::add_model puts one in. The player's animation
     /// player, weapon and place are not touched, nor its profile (the one it was made from). The
     /// shown copy becomes `target`'s, for the game's readers.
-    pub fn wear(&self, place: usize, target: &Target) -> Result<(), NotMade> {
+    pub fn wear(&self, place: usize, target: &Target) -> Result<LastSeen, NotMade> {
         let (thread, character) = (self.thread, self.character);
         // SAFETY: the own character's frame, on the lobby's thread: its shown player is inserted
         // in the menu's scene, the renderer and the scene are that player's world's (as add_model
@@ -739,11 +739,11 @@ impl Character<'_> {
             if matches!(skin.waits, Waits::Parked { .. }) {
                 seen(renderer, skin.model, SEEN);
             }
-            swap_model(player, old, skin.model, world, renderer);
+            let last = swap_model(player, old, skin.model, world, renderer);
             *room = Some(Skin { model: old, parts: shown, waits: Waits::Out });
             KEPT.set(thread, kept);
+            Ok(last)
         }
-        Ok(())
     }
 
     /// One kept skin that was never drawn is parked, the nearest first (`nearest`: kept places in
@@ -1147,15 +1147,36 @@ unsafe fn let_go(skin: Skin) {
     }
 }
 
+/// The renderer's frame counts (a model instance's +110h) of a swap's two skins, as the swap
+/// found them: the one put on (last seen when it was last worn; 0: never) and the one taken off.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LastSeen {
+    pub on: u32,
+    pub off: u32,
+}
+
+/// A model instance's +110h above every frame count: seen, until the renderer's first look at
+/// the model writes its own (stage_visibility 0x1B6ABB).
+const SEEN_UNTIL_DRAWN: u32 = u32::MAX;
+
 /// The shown player `player`'s model `old` out of the scene and `model` (whose reference the
-/// player takes) in, its material moved over as add_model appends it.
+/// player takes) in, its material moved over as add_model appends it. The new model counts as
+/// seen: player::mt_draw makes no bones for a model the renderer did not see in its last frame
+/// (0x247513, 0x24757C), and a kept skin was last seen when it was last worn, so it would be
+/// drawn a frame or two in the pose it was left in, the weapon at the player's root.
 ///
 /// # Safety
 /// `player` is inserted in `world`'s scene, `old` its model; `renderer` the world's.
 unsafe fn swap_model(player: raw::Player, old: raw::PlayerModel, model: raw::PlayerModel, world: raw::GameWorld,
-                     renderer: raw::SceneRenderer) {
-    // SAFETY: the caller's.
+                     renderer: raw::SceneRenderer) -> LastSeen {
+    // SAFETY: the caller's. A model's render instance lives with the model; its +110h is a word
+    // the renderer's thread exchanges and the game's reads.
     unsafe {
+        let stamp = |model: raw::PlayerModel| model.scene_ref().instance().map(|instance| AtomicU32::from_ptr(instance.seen()));
+        let last = LastSeen {
+            on: stamp(model).map_or(0, |seen| seen.swap(SEEN_UNTIL_DRAWN, Ordering::AcqRel)),
+            off: stamp(old).map_or(0, |seen| seen.load(Ordering::Acquire)),
+        };
         raw::engine_player_remove_models(Some(player));
         if player.material().is_some() {
             for pass in 0..2 {
@@ -1170,6 +1191,7 @@ unsafe fn swap_model(player: raw::Player, old: raw::PlayerModel, model: raw::Pla
                 raw::engine_append_model_material(Some(renderer), Some(model.scene_ref()), Some(player.material_slot()), pass);
             }
         }
+        last
     }
 }
 

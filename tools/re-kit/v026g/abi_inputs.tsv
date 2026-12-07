@@ -1887,6 +1887,7 @@ va	name	location	role	basis
 0x001b6910	vostok::render::stage_visibility::`scalar deleting destructor'	entry ESP+4 low byte, bit0	conditional object deallocation flag	observed
 0x001b69f0	vostok::render::stage_visibility::debug_render	ECX	receiver with forwarded fields4,14,18,20	observed
 0x001b6a10	vostok::render::stage_visibility::execute_stage	EAX	receiver copied to ESI	observed
+0x001b6a10	vostok::render::stage_visibility::execute_stage	dword [[surface+3Ch]+110h] at 0x1B6ABB	each surface of the camera's list (scene view +44A0h..+44A4h; with the options' +12Dh on, not one whose +61h is set) has its model instance's +110h exchanged with the frame count plus one ([[ESI+8]+1D8h]+28h, inc at 0x1B6AB4): what player::mt_draw's cull reads	observed
 0x001b6f60	vostok::render::stage_visibility::filter_and_sort_particles	entry ESP+4	stage_visibility owner	observed
 0x001b6f60	vostok::render::stage_visibility::filter_and_sort_particles	entry ESP+8 low byte	nonzero bypasses initial occlusion/enable filtering; sorting or material partition still occurs	observed
 0x001b7210	vostok::render::stage_visibility::filter_and_sort_ambient_lights	EAX	stage_visibility owner	observed
@@ -2560,6 +2561,7 @@ va	name	location	role	basis
 0x00245250		ECX		auto
 0x002474a0	survarium::player::mt_draw	ECX	the player	observed
 0x002474a0	survarium::player::mt_draw	byte [EBX+0F4E2h] at 0x24757C	the player's model not seen the last frame (0x247519, setb); `je 0x247592` draws, then `cmp dword [ebx+12Ch],0 / jne 0x247811` culls; EAX = [player+F290h] live into 0x247592	observed
+0x002474a0	survarium::player::mt_draw	dword [[[EBX+0F290h]+108h]+110h] at 0x247513	the model's render instance's frame last seen, compared with the render world's frame count ([[[[EBX+0F478h]+534Ch]+164h]]+28h, 0x2474F0..0x24750A): below it, +F4E2h is 1 (setb 0x247519)	observed
 0x002474a0	survarium::player::mt_draw	byte [EBP-1] at 0x247576	the world's own player (0x2474E0..0x2474EC): its model and held item are drawn (jne 0x247592) whatever +F4E2h says; the not-seen cull applies to the other players only; only model +10Dh 0 (out of the scene, 0x247569) takes the culled path for it	observed
 0x00248ad0	survarium::step_manager::on_step	ECX	step_manager (+4 the game world)	observed
 0x00248ad0	survarium::step_manager::on_step	EAX	foot position (float3*; the ground ray starts 1 m above it, 2 m long)	observed
