@@ -11,6 +11,7 @@ import importlib.util
 import itertools
 import json
 import math
+import struct
 from pathlib import Path
 
 EDIT = Path(__file__).resolve().parents[1] / 'content-edit/content_edit.py'
@@ -89,6 +90,10 @@ SHARDS = 8
 # (MAX_BINDINGS: each visual, loose piece, light, ambient light, particle and
 # probe of every row).
 MAX_PIECES = 384
+# A lamp probe's stand-in: its name's suffix, and how much higher than the probe it stands (m),
+# so that the client tells the two apart by place; its box moves as much.
+STAND_IN = '_lamp_off'
+STAND_IN_RISE = 0.01
 MAX_BINDINGS = 1024
 BOTTLE_SHARDS = {prefix + 'props/kitchen/bottle_vodka':
                  [prefix + f'props/kitchen/srp_bottle_vodka_shard{k}' for k in range(SHARDS)]
@@ -326,9 +331,9 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
             near = nearest(light['position'], FLAME_REACH, lanterns)
             if near is not None:
                 flames[near].append(light)
-    # The room probes a lamp's light is baked into, and what each keeps
-    # once the lamp is broken (probe_light.py); a weather's split falls back
-    # on its level's day.
+    # The room probes a lamp's light is baked into, and the lamp-free room
+    # whose cubemap is drawn in each's place once the lamp is broken
+    # (probe_light.py); a weather's split falls back on its level's day.
     days = {} if days is None else days
     level, weather = Path(path).parts[-3], Path(path).parts[-2].rsplit('_', 1)[0]
     probes, lamp_light = probe_light.lamp_probes(
@@ -409,6 +414,20 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
                           {'visual_name': replacement, 'lib_name': replacement}}
         assert c.add_entry(result, edit['list'], match, match, edit['values']) is not None
         additions.append(edit)
+    # Each lamp probe's stand-in: a copy of it STAND_IN_RISE higher (the client binds a probe by its
+    # place), drawing the lamp-free room's cubemap (`texture` and the project's own `textures` key).
+    stand_ins = {}
+    for own in probes.values():
+        for probe, other in own:
+            position = [probe['position'][0], f32(probe['position'][1] + STAND_IN_RISE), probe['position'][2]]
+            values = {'name': probe['name'] + STAND_IN, 'full_name': probe['full_name'] + STAND_IN,
+                      'position': position, 'texture': other['texture']}
+            values |= {f'textures/{key}': other['texture'] for key in probe.get('textures', {})}
+            match = {'full_name': probe['full_name']}
+            edit = {'files': path, 'list': 'client_objects', 'after': match, 'like': match, 'values': values}
+            assert c.add_entry(result, edit['list'], match, match, values) is not None
+            additions.append(edit)
+            stand_ins[probe['full_name']] = (position, values['full_name'])
     final_visuals = tree(result)['render_visuals']
 
     def index(v):
@@ -449,13 +468,22 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
                     for j, o in enumerate(objects)}
         if probes.get(i):
             rows[f'lamp{i:03d}']['probes'] = {
-                f'probe{j}': dict(zip(('x', 'y', 'z'), probe['position']), name=probe['full_name'], keeps=keeps)
-                for j, (probe, keeps) in enumerate(probes[i])}
+                f'probe{j}': dict(zip(('x', 'y', 'z'), probe['position']), name=probe['full_name'])
+                for j, (probe, _) in enumerate(probes[i])}
+            rows[f'lamp{i:03d}']['stand_ins'] = {
+                f'probe{j}': dict(zip(('x', 'y', 'z'), stand_ins[probe['full_name']][0]),
+                                  name=stand_ins[probe['full_name']][1])
+                for j, (probe, _) in enumerate(probes[i])}
     value = {'version': 3, 'break_material': break_material, 'effect_material': effect_material, 'lamps': rows}
     if carried is not None and close(carried, value):
         return [], [], None
     return placements, additions, {'files': [path], 'table': '', 'key': 'srp_lamps', 'value': value,
                                    'replaces': carried is not None}
+
+
+def f32(x):
+    """A number as the project's 32-bit float holds it."""
+    return struct.unpack('<f', struct.pack('<f', x))[0]
 
 
 def model_name(v):
@@ -489,7 +517,7 @@ def check_built(path, data):
     bindings = 0
     for name, row in root['srp_lamps']['lamps'].items():
         bindings += sum(len(row.get(t, {})) for t in ('visuals', 'loose', 'lights', 'ambient_lights', 'particles',
-                                                       'probes'))
+                                                       'probes', 'stand_ins'))
         if row.get('reaction', 'break') == 'ring':
             problems += ring_problems(path, name, row, visuals, root.get('collision_objects', []))
             continue
@@ -543,7 +571,8 @@ def check_built(path, data):
                 problems.append(f'{path}: {name}: its glass line leaves its bounds')
         for table, kind, what in (('lights', 'light', 'lights'), ('ambient_lights', 'ambient_light', 'ambient lights'),
                                   ('particles', 'particle', 'particles'),
-                                  ('probes', 'environment_probe', 'environment probes')):
+                                  ('probes', 'environment_probe', 'environment probes'),
+                                  ('stand_ins', 'environment_probe', 'environment probes')):
             for key, light in row.get(table, {}).items():
                 found = sum(p == [light['x'], light['y'], light['z']] for p in placed[kind])
                 if found != 1:
@@ -636,7 +665,7 @@ def main():
         raise FileNotFoundError(f"{probe['full_name']}: no {probe['texture']}_diffuse.dds in --stock or --projects")
     edits = {'_about': 'Breakable lamps: one bullet breaks the fixture, removes its linked lights and cones '
              "(a lit alarm lamp's red ambient glow and a kerosene lamp's flame too; the room probe a tube lamp lights "
-             'keeps only its share without the lamp, probe_light.py), '
+             'gives way to its stand-in, a copy drawing the lamp-free room beside it, probe_light.py), '
              'and displays the broken model. Source authored by scripts/breakable-lamps/make_edits.py '
              'from manifest-base projects and Research. Explicit indices refer to the final render_visuals '
              'after these additions. Bulb bounds use stock geometry and placed rotation/scale. '
