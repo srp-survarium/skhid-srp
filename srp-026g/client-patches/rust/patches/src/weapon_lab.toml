@@ -7,12 +7,12 @@ patch = 330
 [[hook]]
 site = "static_info.options_read"
 handler = "on_static_info"
-order = 10
+order = 12
 
 [[hook]]
 site = "replay.options_read"
 handler = "on_replay_options"
-order = 10
+order = 12
 
 [[hook]]
 site = "game_world.finish"
