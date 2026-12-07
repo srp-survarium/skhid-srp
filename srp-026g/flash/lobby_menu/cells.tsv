@@ -13,4 +13,4 @@ LobbyMenu_ModifierIcons	38	28	cells/artefact_wear.png	# Artifact-master: wear pe
 LobbyMenu_ModifierIcons	38	29	cells/back_armor.png	# backpacks: back armour (186, back-armour-1.json)
 LobbyMenu_ModifierIcons	38	30	cells/ammo_crate_time.png	# backpacks: ammo crate refill time (188, crate-refill-time-1.json)
 LobbyMenu_ModifierIcons	38	31	cells/regen_delay.png	# Rations: regeneration delay (171, regeneration-booster-1.json)
-LobbyMenu_ModifierIcons	38	44	cells/artefact_restore.png	# Pilgrim container: artifact power restored per 15 s (190, artefact-restore-1.json)
+LobbyMenu_ModifierIcons	38	44	cells/artefact_restore.png	# Pilgrim container: artifact power restored per second (190, artefact-restore-1.json)
