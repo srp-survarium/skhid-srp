@@ -37,9 +37,10 @@ use super::skills::{self, MODIFIERS, slot_modifier};
 /// Its path in the game's files.
 pub const PATH: &str = "gameplay/srp/sets.options";
 
-/// The profile slots a set dresses: helmet, torso, back, legs, gloves, boots (the owner,
-/// 2026-12-06). The mask is the player's own pick beside any set.
-pub const SLOTS: [u8; 6] = [0, 2, 3, 4, 5, 6];
+/// The profile slots a set dresses: helmet, mask, torso, back, legs, gloves, boots (the owner,
+/// 2026-12-06; the mask 2026-12-07, the Heavy armour's armored mask). A closed helmet dresses the
+/// mask's slot too, so its set has no mask.
+pub const SLOTS: [u8; 7] = [0, 1, 2, 3, 4, 5, 6];
 
 /// The player modifiers no bonus may change. The first four open or close a kit's pockets, ammo
 /// bags and weapon slots (a kit that takes a piece off would drop what they hold). Pocket depth is

@@ -13,11 +13,11 @@ movie's `ArmourSets`, made by `srp-lobby-tables`), srp's server, a set's bonus, 
 wiki read it; nothing of a set is in code, no set is guessed from item names.
 
 A set is its key, its name (a text of `client-patches/localization`, all 12) and its pieces, an item
-each, of one item level, one a slot of helmet, vest, backpack, pants, gloves and boots (never the
-mask). A piece dresses its slot and those it covers (`additional_model_slots`: an exoskeleton's suit
-the backpack's and the pants'); no two pieces dress one slot, and a set dresses two slots or more.
-A piece is of one set; a copy or another form of it (`items.tsv` `like`, `form`) counts as it and
-is never listed. A bonus is optional.
+each, of one item level, one a slot of helmet, mask, vest, backpack, pants, gloves and boots. A
+piece dresses its slot and those it covers (`additional_model_slots`: an exoskeleton's suit the
+backpack's and the pants', a closed helmet the mask's); no two pieces dress one slot, and a set
+dresses two slots or more. A piece is of one set; a copy or another form of it (`items.tsv` `like`,
+`form`) counts as it and is never listed. A bonus is optional.
 
 The 46 sets of the first table were the ones the names gave on main before it (`armour_sets.rs`
 inferred them from config families, the English set words and, for back pieces, faction, level and
@@ -32,7 +32,7 @@ The sets with a bonus:
 | Duty | exoskeleton helmet, suit, gloves, boots | sight sway -10 % (1211), movement while aiming +4 % (1372) |
 | Freedom | exoskeleton helmet, suit, gloves, boots | movement +2 % (1113), dispersion off the hip -6 % (1072) |
 | Pilgrim | helmet, vest, container, pants, gloves, boots | artifact container +1 (1040, `artefact_slots_modifier`) |
-| Heavy armour | helmet, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
+| Heavy armour | helmet, mask, vest, backpack, pants, gloves, boots | item depth +1 (1170, `pocket_slot_size_modifier`), blast damage -15 % (1404, srp's own) |
 | Nomad | helmet, vest, pants, gloves, boots | quiet steps +10 % (1412, srp's own) |
 
 Heavy armour's blast damage and the Nomad's quiet steps are srp's own modifiers (the owner,
@@ -44,9 +44,9 @@ kind.
 - **Whole set only**, no tiers: a tier at "all but one" would let a kit skip exactly the weak piece.
 - **The pieces** are the set's in the table, the ones "Equip whole set" puts on, of one item
   level, so a set never changes a kit's level. A premium copy or another form of a piece counts as
-  the piece. The mask is never a piece; a slot the set has no piece for is free (the Zubr has no
-  backpack). An exoskeleton's suit is one piece: it is worn in the vest's slot and covers the
-  backpack's and the pants', so its set is four pieces.
+  the piece. A slot the set has no piece for is free (the Zubr has no backpack, most sets no
+  mask). An exoskeleton's suit is one piece: it is worn in the vest's slot and covers the
+  backpack's and the pants', so its set is four pieces. See "The mask" below.
 - **A bonus is modifications**, the rows items roll or come with (`modifications.tsv`): their text,
   icon and value are the game's own. Each must be a plain add to one of the game's 68 player
   modifiers or to one of srp's own (`srp-modifiers.md`: crouch, backpedal, blast, quiet steps, ...).
@@ -62,6 +62,28 @@ kind.
   stronger than one roll, of another kind than the rival piece's built-in bonus.
 - srp refuses a table that breaks a rule, naming the row (`ArmourSets::resolve`, run by
   `tables::check`: `srp` at start and `srp-check-game-data` at a build).
+
+## The mask
+
+The owner, 2026-12-07 (a player's report): "the armored mask should be part of the set": the Heavy
+armour's `eq046_bm_mask_10` (Armored mask, level 15, Black Market) is its seventh piece, and the
+set is whole only with it. The mask had been left out since "Equip whole set" (#3305): the owner's
+ask named helmet, body, legs, arms and boots, so the mask and the back stayed alone; the back
+joined for the Pilgrim's container (#3324), the mask stayed out as "the player's own pick beside
+any set", and the table (#3397) kept that rule. Nothing of the game stood in the way: the mask is an
+armour slot as the others (slot 1, `ProfileSlot.MASK`), "Equip whole set" puts on what the table
+lists in slots 0 to 6 in one `46 00`, and the server, the site's doll and the lobby's mark count
+every worn item.
+
+A kit that wears the six other pieces and no armored mask loses the bonus with the release that
+ships this: its pockets come down to one unit less depth at load (`repair`, as for a piece taken
+off), the units stay owned.
+
+A closed helmet covers the mask's slot (its `additional_model_slots`: the Zubr UM-4's, the
+Pilgrim's, the Molot UM-2's, the Marauder's, the exoskeletons', the Keeper's closed form), so
+its set can have no mask: srp refuses the table ("dresses slot 1, as ... does"). The Heavy armoured
+helmet covers nothing. The Keeper's closed helmet is a form of its helmet: a Keeper set with its
+mask could never be whole in the closed form.
 
 ## How a kit gets it
 

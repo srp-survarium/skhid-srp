@@ -2,10 +2,11 @@
 # definition of a set: "Equip whole set" in the lobby, srp's server and a set's bonus read it
 # (survarium v026g::armour_sets); nothing of a set is in code. A list is a row per item ([0], [1], ...).
 #   <set>/name        the set's name, a key of client-patches/localization (all 12)
-#   <set>/pieces[]    its pieces, each an `items_dict` name, one item level, one a slot: helmet, vest,
-#                     backpack, pants, gloves, boots (never the mask). A piece dresses its slot and those
-#                     it covers (its `additional_model_slots`: an exoskeleton's suit the backpack's and
-#                     the pants'); no two pieces dress one slot, the set dresses two or more. A copy or
+#   <set>/pieces[]    its pieces, each an `items_dict` name, one item level, one a slot: helmet, mask,
+#                     vest, backpack, pants, gloves, boots. A piece dresses its slot and those it covers
+#                     (its `additional_model_slots`: an exoskeleton's suit the backpack's and the pants',
+#                     a closed helmet the mask's: its set has no mask); no two pieces dress one slot,
+#                     the set dresses two or more. A copy or
 #                     another form of a piece (items.tsv `like`, `form`) counts as it: never listed. A
 #                     piece is of one set
 #   <set>/bonus[]     optional: what the whole set gives a kit, modifications (modifications.tsv), each
@@ -250,11 +251,12 @@ freedom/bonus[0]	1113
 freedom/bonus[1]	1072
 heavy_armour/name	st_srp_set_heavy_armour
 heavy_armour/pieces[0]	eq046_blackmarket_helmet_10
-heavy_armour/pieces[1]	eq046_blackmarket_torso_10
-heavy_armour/pieces[2]	eq046_bm_back_10
-heavy_armour/pieces[3]	eq046_blackmarket_legs_10
-heavy_armour/pieces[4]	eq046_blackmarket_gloves_10
-heavy_armour/pieces[5]	eq046_blackmarket_boots_10
+heavy_armour/pieces[1]	eq046_bm_mask_10
+heavy_armour/pieces[2]	eq046_blackmarket_torso_10
+heavy_armour/pieces[3]	eq046_bm_back_10
+heavy_armour/pieces[4]	eq046_blackmarket_legs_10
+heavy_armour/pieces[5]	eq046_blackmarket_gloves_10
+heavy_armour/pieces[6]	eq046_blackmarket_boots_10
 heavy_armour/bonus[0]	1170
 heavy_armour/bonus[1]	1404
 nomad/name	st_srp_set_nomad

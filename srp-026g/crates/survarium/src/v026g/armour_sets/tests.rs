@@ -100,10 +100,10 @@ fn the_whole_set_gives_its_bonus_and_one_piece_off_gives_none() {
     assert_eq!(modifiers, [0.0; MODIFIERS]);
 }
 
-/// The mask is no piece, and what a kit wears where the set has no piece (a backpack, weapons,
-/// pockets) changes nothing.
+/// A mask no set lists is no piece, and what a kit wears where the set has no piece (a mask, a
+/// backpack, weapons, pockets) changes nothing.
 #[test]
-fn the_mask_and_the_slots_the_set_has_no_piece_for_are_free() {
+fn the_slots_the_set_has_no_piece_for_are_free() {
     let sets = ArmourSets::shared();
     assert!(sets.piece(dict("ren_mask_5")).is_none());
     let (set, piece) = sets.piece(dict("ren_boots_6")).unwrap();
@@ -126,6 +126,32 @@ fn the_mask_and_the_slots_the_set_has_no_piece_for_are_free() {
     let mut masked = worn(&ZUBR[1..]);
     masked.push(dict("ren_mask_5"));
     assert!(sets.whole(masked).is_none());
+}
+
+/// A mask a set lists is a piece in the mask's slot, as the Heavy armour's armored mask (the owner,
+/// 2026-12-07): the set is whole only with it. Here the OZK-18KB with its level's gas mask
+/// (`ren_mask_5`), whose helmet leaves the mask's slot free.
+#[test]
+fn a_mask_the_set_lists_is_a_piece() {
+    let table = TEST_SETS.replace(
+        "ozk_18kb/pieces[5]\tren_boots_5\n",
+        "ozk_18kb/pieces[5]\tren_boots_5\nozk_18kb/pieces[6]\tren_mask_5\n",
+    );
+    let sets = resolved(&table).unwrap();
+    let (set, piece) = sets.piece(dict("ren_mask_5")).unwrap();
+    assert_eq!((set.key(), piece.slot), ("ozk_18kb", 1));
+    let suit = [
+        "ren_helmet_5",
+        "ren_torso_5",
+        "ren_back_5",
+        "ren_legs_5",
+        "ren_gloves_5",
+        "ren_boots_5",
+    ];
+    assert!(sets.whole(worn(&suit)).is_none());
+    let mut with_mask = worn(&suit);
+    with_mask.push(dict("ren_mask_5"));
+    assert_eq!(sets.whole(with_mask).map(ArmourSet::key), Some("ozk_18kb"));
 }
 
 /// A premium copy of a piece counts as the piece: the Survivor's vest and pants with their
@@ -236,7 +262,13 @@ fn a_table_that_is_no_set_is_refused() {
             "edge_helmet_6",
             "`edge_helmet_6` dresses slot 0, as `ren_helmet_6` does",
         ),
-        ("ren_boots_6", "ren_mask_5", "worn in no slot of a set"),
+        ("ren_boots_6", "tt_33", "worn in no slot of a set"),
+        // The Zubr's closed helmet dresses the mask's slot: no mask goes with it.
+        (
+            "ren_boots_6",
+            "ren_mask_5",
+            "`ren_mask_5` dresses slot 1, as `ren_helmet_6` does",
+        ),
         ("ren_boots_6", "scav_torso_4_premium", "is a copy or a form"),
         ("\t1113", "\t999999", "no modification 999999"),
         ("\t1113", "\t1124", "modification 1124 twice"),
@@ -328,7 +360,7 @@ fn a_table_of_other_keys_is_refused_naming_them() {
 
 /// "Equip whole set" (the lobby's `ArmourSets.tsv`): a row a piece, its copies and its other forms,
 /// with the set's key and the slot each goes to; the back pieces of the Keeper's and the
-/// OZK-18KB's go on with them, the Zubr has none; a mask is in no set.
+/// OZK-18KB's go on with them, the Zubr has none; a mask no set lists is in none.
 #[test]
 fn equip_whole_set_puts_on_the_tables_pieces() {
     let [(name, text), ..] = lobby_armour_sets(game_data::shared()).unwrap();
@@ -354,8 +386,8 @@ fn equip_whole_set_puts_on_the_tables_pieces() {
         slots.dedup();
         slots
     };
-    assert_eq!(slots_of("keeper"), SLOTS);
-    assert_eq!(slots_of("ozk_18kb"), SLOTS);
+    assert_eq!(slots_of("keeper"), [0, 2, 3, 4, 5, 6]);
+    assert_eq!(slots_of("ozk_18kb"), [0, 2, 3, 4, 5, 6]);
     assert_eq!(slots_of("zubr_um4"), [0, 2, 4, 5, 6]);
     for (back, set) in [("edge_back_5", "keeper"), ("ren_back_5", "ozk_18kb")] {
         assert_eq!(rows[&dict(back)], (set.to_owned(), 3), "{back}");
@@ -480,7 +512,7 @@ fn the_repositorys_table_reads() {
 /// content): the repository's table is held to its items and modifications (the names to
 /// `client-patches`' English, which a content build lays over the game's), and printed, a line a
 /// set; an exoskeleton's set is whole with its four pieces, whose suit covers the backpack's and
-/// the pants' slots.
+/// the pants' slots; the Heavy armour's with its mask.
 #[test]
 #[ignore = "needs SRP_GAME_DATA: the server game data of a release or of this tree's content"]
 fn on_the_live_data_the_repositorys_table_is_its_sets() {
@@ -548,6 +580,10 @@ fn on_the_live_data_the_repositorys_table_is_its_sets() {
             set.key()
         );
     }
+    // The Heavy armour is whole with its armored mask, in the mask's slot.
+    let mask = dictionary.item_named("eq046_bm_mask_10").unwrap().dict_id;
+    let (set, piece) = sets.piece(mask).unwrap();
+    assert_eq!((set.key(), piece.slot, set.pieces().len()), ("heavy_armour", 1, 7));
 }
 
 /// The test data's modifications and srp's own of `rows` (`(id, key, value)`, plain adds as

@@ -30,7 +30,7 @@ package
    // for that item, at a quarter of its cost. The shop's own entries (a helmet's, a camouflage's, a
    // decal's) list no Sell.
    // Equip whole set (the owner, 2026-12-06; InventoryList.setMoves): the menu of a piece of a set
-   // (ArmourSets, here as the Pilgrim's: the helmet, the body armour, the container and the gloves)
+   // (ArmourSets, here the helmet, the mask, the body armour, a container and the gloves)
    // lists it while another owned piece of the set is not worn; it asks the game for one list of
    // moves: the item the menu was opened on into its own slot (over another copy worn there), each
    // other slot's piece unless the slot wears one of the set (the set's container over another
@@ -61,6 +61,9 @@ package
       private static const CONTAINER:int = 9010;
 
       private static const BACKPACK:int = 9011;
+
+      // A mask of the set (the Heavy armour's armored mask, eq046_bm_mask_10: the mask's slot).
+      private static const MASK:int = 9012;
 
       // What an item costs at the shop (offer), and what it sells for (a quarter: ItemPrice.SELL_DIVISOR).
       private static const COST:int = 100;
@@ -161,7 +164,7 @@ package
             }
             at = "the items";
             var descriptor:* = new (C("survarium.data.ItemDescriptor"))("inventory-menu-check");
-            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false),item(GLOVES,Category("GLOVES"),"Gloves",false),item(CONTAINER,Category("RIGS"),"Container",false),item(BACKPACK,Category("RIGS"),"Backpack",false)]);
+            descriptor.setItemsDictionary([item(RIFLE,Category("ASSAULT_RIFLES"),"Rifle",false),item(MEDKIT,Category("MEDKITS"),"Medkit",true),item(HELMET,Category("HELMETS"),"Helmet",false),item(ARMOUR,Category("BODY_ARMOR"),"Armour",false),item(AMMO,Category("ASSAULT_RIFLE_AMMO"),"Ammo",true),item(ARTEFACT,Category("ARTEFACTS"),"Artefact",false),item(CAMO,Category("CAMOUFLAGES"),"Camo",false),item(DECAL,Category("DECALS"),"Decal",false),item(GLOVES,Category("GLOVES"),"Gloves",false),item(CONTAINER,Category("RIGS"),"Container",false),item(BACKPACK,Category("RIGS"),"Backpack",false),item(MASK,Category("MASKS"),"Mask",false)]);
             at = "the shop";
             var Shop:Class = C("survarium.controls.GangShop");
             shop = new Shop();
@@ -498,11 +501,11 @@ package
          {
             case 0:
                // The set, as the build's table of the game data would have it: the helmet, the
-               // body armour, the container and the gloves (the Pilgrim's pieces but its trousers
-               // and boots). The inventory has a second helmet and two pairs of gloves; the kit
-               // wears the first helmet and a backpack of no set, no body armour and no gloves.
+               // mask, the body armour, the container and the gloves. The inventory has a second
+               // helmet and two pairs of gloves; the kit wears the first helmet and a backpack of no
+               // set, no mask, no body armour and no gloves.
                var sets:Object = domain.getDefinition("survarium.data.ArmourSets");
-               for each(var piece:Array in [[HELMET,"HEAD"],[ARMOUR,"BODY"],[CONTAINER,"BACK"],[GLOVES,"ARMS"]])
+               for each(var piece:Array in [[HELMET,"HEAD"],[MASK,"MASK"],[ARMOUR,"BODY"],[CONTAINER,"BACK"],[GLOVES,"ARMS"]])
                {
                   sets.set[String(piece[0])] = "harness@1";
                   sets.slot[String(piece[0])] = String(Slot(piece[1]));
@@ -514,17 +517,17 @@ package
                });
                inventory.toggleShopMode(false);
                inventory.inventoryTabPage.selectedIndex = 0;
-               inventory.setupInventoryData([owned(11,RIFLE,10000),owned(12,MEDKIT,3),owned(13,HELMET,10000),owned(14,ARMOUR,10000),owned(15,AMMO,60),owned(19,HELMET,10000),owned(21,GLOVES,10000),owned(20,GLOVES,10000),owned(22,CONTAINER,10000),owned(23,BACKPACK,10000)]);
-               lobby.player_profile.paperDoll.setSlotsRestrictions([{slot_id:Slot("HEAD"),category_id:Category("HELMETS")},{slot_id:Slot("BODY"),category_id:Category("BODY_ARMOR")},{slot_id:Slot("BACK"),category_id:Category("RIGS")},{slot_id:Slot("ARMS"),category_id:Category("GLOVES")},{slot_id:Slot("WEAPON_1"),category_id:Category("ASSAULT_RIFLES")},{slot_id:Slot("WEAPON_1_AMMO_1"),category_id:Category("ASSAULT_RIFLE_AMMO")},{slot_id:Slot("QUICK_1"),category_id:Category("MEDKITS")}]);
+               inventory.setupInventoryData([owned(11,RIFLE,10000),owned(12,MEDKIT,3),owned(13,HELMET,10000),owned(14,ARMOUR,10000),owned(15,AMMO,60),owned(19,HELMET,10000),owned(21,GLOVES,10000),owned(20,GLOVES,10000),owned(22,CONTAINER,10000),owned(23,BACKPACK,10000),owned(24,MASK,10000)]);
+               lobby.player_profile.paperDoll.setSlotsRestrictions([{slot_id:Slot("HEAD"),category_id:Category("HELMETS")},{slot_id:Slot("MASK"),category_id:Category("MASKS")},{slot_id:Slot("BODY"),category_id:Category("BODY_ARMOR")},{slot_id:Slot("BACK"),category_id:Category("RIGS")},{slot_id:Slot("ARMS"),category_id:Category("GLOVES")},{slot_id:Slot("WEAPON_1"),category_id:Category("ASSAULT_RIFLES")},{slot_id:Slot("WEAPON_1_AMMO_1"),category_id:Category("ASSAULT_RIFLE_AMMO")},{slot_id:Slot("QUICK_1"),category_id:Category("MEDKITS")}]);
                lobby.player_profile.fillProfileItems({profileId:1,items:[{itemId:11,slotId:Slot("WEAPON_1"),condition_or_stack:10000},{itemId:15,slotId:Slot("WEAPON_1_AMMO_1"),condition_or_stack:30},{itemId:13,slotId:Slot("HEAD"),condition_or_stack:10000},{itemId:23,slotId:Slot("BACK"),condition_or_stack:10000},{itemId:12,slotId:Slot("QUICK_1"),condition_or_stack:3}],item_slots:4,artifact_slots:0});
                return true;
             case 1:
                rightClick(row(19));
                return true;
             case 2:
-               // The second helmet over the first, the body armour, the container over the
+               // The second helmet over the first, the mask, the body armour, the container over the
                // backpack, the first pair of gloves.
-               chooseSet("the second helmet's row",[[19,Slot("HEAD")],[14,Slot("BODY")],[22,Slot("BACK")],[20,Slot("ARMS")]]);
+               chooseSet("the second helmet's row",[[19,Slot("HEAD")],[24,Slot("MASK")],[14,Slot("BODY")],[22,Slot("BACK")],[20,Slot("ARMS")]]);
                return true;
             case 3:
                // The guess shows the set worn: nothing more to put on.

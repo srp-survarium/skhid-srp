@@ -1961,7 +1961,7 @@ mod tests {
 
     /// A kit that wears a whole armour set carries the set's bonus in its block beside its
     /// skills' (the test data's Zubr UM-4, `game_data::TEST_SETS`); short of a piece, and a kit
-    /// beside it, the skills alone. A mask is no piece.
+    /// beside it, the skills alone. A mask the set does not list is no piece.
     #[test]
     fn a_kit_in_a_whole_set_carries_the_sets_bonus() {
         use survarium::v026g::armour_sets::ArmourSets;
@@ -1991,7 +1991,7 @@ mod tests {
         let body = crate::v026g::wire::account_body(&account);
         assert_eq!(body.kits[0].modifiers, with_set);
         assert_eq!(body.kits[1].modifiers, skills);
-        // A mask is no piece: on, the set is whole as before.
+        // A mask the set does not list: on, the set is whole as before.
         let mask = account.add_item(dict("ren_mask_5"), FULL_CONDITION);
         account.kits[0].slots[1] = Some(KitSlot { item_id: mask, count: 1 });
         assert_eq!(account.kit_modifiers(0), with_set);
