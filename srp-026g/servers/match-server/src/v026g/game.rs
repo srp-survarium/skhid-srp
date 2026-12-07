@@ -1449,37 +1449,7 @@ impl Game {
         if self.recording.is_none() {
             return;
         }
-        let players: Vec<serde_json::Value> = result
-            .players
-            .iter()
-            .map(|player| {
-                serde_json::json!({
-                    "place": player.place,
-                    "account_id": player.account_id,
-                    "team": player.team,
-                    "entered": player.entered,
-                    "present_at_end": player.present_at_end,
-                    "left": player.left,
-                    "time_in_match_ms": player.time_in_match_ms,
-                    "score": player.score,
-                    "kills": player.kills,
-                    "deaths": player.deaths,
-                    "longest_killstreak": player.longest_killstreak,
-                })
-            })
-            .collect();
-        let note = serde_json::json!({
-            "note": "result",
-            "end": format!("{:?}", result.end),
-            "winner": result.winner,
-            "team_points": result.team_points,
-            "duration_ms": result.duration_ms,
-            "played_ms": result.played_ms,
-            "trusted_snapshot_ms": result.trusted_snapshot_ms,
-            "trusted_by": result.trusted_by,
-            "players": players,
-        });
-        self.record_note(note, now);
+        self.record_note(result_note(result), now);
     }
 
     fn players(&self) -> usize {
@@ -7642,6 +7612,41 @@ impl Game {
             .filter(|reports| reports.contains_key(&index))
             .count()
     }
+}
+
+/// The result note of a match's recording (`record.rs`): its result as the
+/// match server gives it to srp, what `backfill` reads back.
+pub(crate) fn result_note(result: &MatchResult) -> serde_json::Value {
+    let players: Vec<serde_json::Value> = result
+        .players
+        .iter()
+        .map(|player| {
+            serde_json::json!({
+                "place": player.place,
+                "account_id": player.account_id,
+                "team": player.team,
+                "entered": player.entered,
+                "present_at_end": player.present_at_end,
+                "left": player.left,
+                "time_in_match_ms": player.time_in_match_ms,
+                "score": player.score,
+                "kills": player.kills,
+                "deaths": player.deaths,
+                "longest_killstreak": player.longest_killstreak,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "note": "result",
+        "end": format!("{:?}", result.end),
+        "winner": result.winner,
+        "team_points": result.team_points,
+        "duration_ms": result.duration_ms,
+        "played_ms": result.played_ms,
+        "trusted_snapshot_ms": result.trusted_snapshot_ms,
+        "trusted_by": result.trusted_by,
+        "players": players,
+    })
 }
 
 #[cfg(test)]
