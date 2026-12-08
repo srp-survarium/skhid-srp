@@ -836,11 +836,30 @@ function groundAt(map, x, z) {
 }
 function fillMaps() {
   if (!DATA.maps) { $("h-map").closest("section").hidden = true; return; }
-  const s = $("mapsel");
-  for (const [k, m] of Object.entries(DATA.maps)) s.append(el("option", { value: k, text: nm(m) }));
+  const s = $("mapsel"), vers = $("mapvers");
+  // Each map once, by group (the Maps tab's: its places), its versions as chips beside it; a
+  // page built without the Maps tab lists every map as its own.
+  const groups = DATA.groups || [{ name: "", places: Object.entries(DATA.maps).map(([k, m]) => ({ ...m, maps: [k] })) }];
+  const places = groups.flatMap(g => g.places);
+  const placeOf = key => places.find(p => p.maps.includes(key));
+  for (const g of groups) {
+    const options = g.places.map(p => el("option", { value: p.maps[0], text: nm(p) }));
+    if (g.name) s.append(el("optgroup", { label: g.name }, ...options)); else s.append(...options);
+  }
   if (!DATA.maps[state.map]) state.map = Object.keys(DATA.maps)[0];
-  s.value = state.map;
-  s.addEventListener("change", () => { state.map = s.value; state.mapA = state.mapB = null; drawMapBase(); update(); });
+  const pick = key => { state.map = key; state.mapA = state.mapB = null; paintPlace(); paintViews(); drawMapBase(); update(); };
+  const paintPlace = () => {
+    const p = placeOf(state.map);
+    s.value = p.maps[0];
+    vers.style.display = p.maps.length < 2 ? "none" : "";
+    vers.replaceChildren(...(p.maps.length < 2 ? [] : p.maps.map(key => {
+      const c = el("button", { type: "button", class: "chip", text: DATA.maps[key].version, "aria-label": nm(DATA.maps[key]) });
+      c.setAttribute("aria-pressed", String(key === state.map));
+      c.addEventListener("click", () => pick(key));
+      return c;
+    })));
+  };
+  s.addEventListener("change", () => pick(s.value));
   $("mapclear").addEventListener("click", () => { state.mapA = state.mapB = null; update(); });
   // The render or the game's minimap (same frame), where the map has one.
   const views = $("mapviews");
@@ -854,7 +873,7 @@ function fillMaps() {
     c.addEventListener("click", () => { state.mapView = v; paintViews(); drawMapBase(); update(); });
     views.append(c);
   }
-  s.addEventListener("change", paintViews);
+  paintPlace();
   paintViews();
   drawMapBase();
 }

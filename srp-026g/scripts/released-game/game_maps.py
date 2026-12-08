@@ -58,7 +58,8 @@ def playable(raw):
     variants (`mode.srp_variant`: Blackout's configs are mode 2, under
     their own ids) and whose project (`match_making_params.map_name`)
     exists. Of each map: the name key
-    (`map_name`) and per mode and layout the ids, their projects and configs
+    (`map_name`), its build, its levels (`match_making_params.map_id`: the
+    rooms' picture's) and per mode and layout the ids, their projects and configs
     (each with its `artefact_hunt`, Artifact Hunt's spawns and bases),
     the mode's name key, parameters and rules. A layout is a mode's configs
     of the same Research units (`parameters.capture_zones`): 0 the first the
@@ -77,6 +78,7 @@ def playable(raw):
         m = maps[folder]
         m["map_name"] = mode["ui"]["map_name"]
         m["build"] = build_of(mode, folder)
+        m.setdefault("levels", set()).add(mode["match_making_params"].get("map_id"))
         units = [zone.get("position") for zone in (mode.get("parameters") or {}).get("capture_zones") or []]
         layouts = m.setdefault("layouts", {}).setdefault(mode["mode"], [])
         if units not in layouts:
