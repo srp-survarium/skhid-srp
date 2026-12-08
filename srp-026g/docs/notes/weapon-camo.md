@@ -249,6 +249,12 @@ bonus from Vychlop should be removed".
 - **The Vychlop's built-in goes.** `default_modifications` of `wpn_vssk` no longer holds 2064
   (weight -15 %), so a VSSK weighs 7 (was 5.95); the card loses the line. Rolled modifications stay;
   the Dusk's own built-in (reload time -15 %, 2044) goes with it (a simulation change).
+- **Dry run** (2026-12-08, the rev74 backup of 2026-11-26 with its Legends made MP7A1s as on
+  2026-12-04, over a quick build of this tree's data): 71 MP7A1s of 62 accounts become MP7s, the look
+  given to 62 accounts and put on 53 guns (16 accounts with it on none); 21 Dusks of 21 accounts
+  become VSSKs, the look given to 21 and put on 14 (7 on none); 0 upgrades taken off, 0 refused, a
+  second run changes nothing; the Legend paint goes to all 44 listed accounts (none owned it). Sell
+  values do not change (the same base cost).
 
 ## Decals on shared material pixels
 
