@@ -158,6 +158,8 @@
 .stats-runs-records .stats-table { min-width:36rem }
 .stats-runs-records .stats-runs-map { width:40% }
 .stats-runs-records .stats-runs-record { width:30% }
+/* How long the holder holds it, quiet beside the number. */
+.stats-held { margin-left:.6em; font:.72rem var(--body); color:var(--ink-3); white-space:nowrap }
 .stats-runs-board .stats-table { min-width:40rem }
 .stats-runs-board .stats-runs-rank { width:2.75rem }
 .stats-runs-board .stats-runs-party { width:7.5% }

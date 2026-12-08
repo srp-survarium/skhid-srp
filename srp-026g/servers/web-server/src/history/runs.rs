@@ -146,22 +146,46 @@ impl<'a> Run<'a> {
 /// A board: a map id and the mode played on it.
 type Board = (MapId, u8);
 
-/// A board's two lists, each the best first, a group's best run once.
+/// A board's two lists.
 #[derive(Debug, Default)]
 pub(super) struct Lists<'a> {
-    pub(super) fastest: Vec<Run<'a>>,
-    pub(super) kills: Vec<Run<'a>>,
+    pub(super) fastest: Ranking<'a>,
+    pub(super) kills: Ranking<'a>,
 }
 
-/// `runs` sorted by `key`, the first (the best) of each group kept, at most
-/// [`RUNS`].
-fn ranked<'a, K: Ord>(mut runs: Vec<Run<'a>>, key: impl Fn(&Run<'a>) -> K) -> Vec<Run<'a>> {
+/// A list: its runs, the best (the record) first, a group's best run once, at most [`RUNS`].
+#[derive(Debug, Default)]
+pub(super) struct Ranking<'a> {
+    pub(super) runs: Vec<Run<'a>>,
+    /// Since when the record's group holds the record: the end of their run that took it from
+    /// another group (bettering their own record holds it on). `None`: no run, no record.
+    pub(super) held_since: Option<u64>,
+}
+
+/// `runs` ranked by `key` (the smallest the best).
+fn ranked<'a, K: Ord>(mut runs: Vec<Run<'a>>, key: impl Fn(&Run<'a>) -> K) -> Ranking<'a> {
+    // The record as the runs took it, one after another: its key, its group and since when.
+    runs.sort_by_key(|run| run.of.ended_at);
+    let mut record: Option<(K, BTreeSet<u32>, u64)> = None;
+    for run in &runs {
+        let (beat, group) = (key(run), run.group());
+        let since = match &record {
+            Some((best, ..)) if *best <= beat => continue,
+            Some((_, holder, since)) if *holder == group => *since,
+            _ => run.of.ended_at,
+        };
+        record = Some((beat, group, since));
+    }
     runs.sort_by_key(|run| key(run));
     let mut seen = BTreeSet::new();
-    runs.into_iter()
-        .filter(|run| seen.insert(run.group()))
-        .take(RUNS)
-        .collect()
+    Ranking {
+        runs: runs
+            .into_iter()
+            .filter(|run| seen.insert(run.group()))
+            .take(RUNS)
+            .collect(),
+        held_since: record.map(|(.., since)| since),
+    }
 }
 
 /// Every board's lists of `matches` that `filter` asks for, of the runs
@@ -214,7 +238,7 @@ pub(super) fn answer(
         })
         .collect();
     order.extend(boards.keys().filter(|board| !order.contains(board)).copied().collect::<Vec<_>>());
-    let list = |runs: &[Run]| runs.iter().map(Run::json).collect::<Vec<_>>();
+    let list = |ranking: &Ranking| ranking.runs.iter().map(Run::json).collect::<Vec<_>>();
     let maps: Vec<Value> = order
         .into_iter()
         .map(|board @ (id, mode)| {
@@ -223,6 +247,10 @@ pub(super) fn answer(
                 "map_id": id.get(),
                 "fastest": list(&lists.fastest),
                 "kills": list(&lists.kills),
+                "held_since": {
+                    "fastest": lists.fastest.held_since,
+                    "kills": lists.kills.held_since,
+                },
             });
             let face = maps::map_mode(id).map_or_else(
                 || json!({ "map": null, "map_key": null, "map_icon": null }),
@@ -311,8 +339,8 @@ mod tests {
 
     fn times(lists: &Lists) -> (Vec<u32>, Vec<u64>) {
         (
-            lists.fastest.iter().map(|run| run.of.play.played_ms).collect(),
-            lists.kills.iter().map(|run| run.kills).collect(),
+            lists.fastest.runs.iter().map(|run| run.of.play.played_ms).collect(),
+            lists.kills.runs.iter().map(|run| run.kills).collect(),
         )
     }
 
@@ -380,7 +408,7 @@ mod tests {
             times(&board(&matches, &SOLO)),
             (vec![300_000, 350_000], vec![40, 30, 30])
         );
-        let kills = board(&matches, &SOLO).kills;
+        let kills = board(&matches, &SOLO).kills.runs;
         let first: Vec<u32> = kills.iter().map(|run| run.of.humans[0].player.account_id).collect();
         assert_eq!(first, [3, 2, 1], "player 1's 30 kills in 400 s after player 2's in 350 s");
         assert_eq!(times(&board(&matches, &TEAM)), (vec![100_000], vec![100]));
@@ -409,6 +437,25 @@ mod tests {
         assert_eq!(times(&board(&matches, &eight)).0, [500_000]);
         // A banned player's runs are on no board.
         let kept = boards(&matches, &TEAM, &|account_id| account_id != 3);
-        assert_eq!(kept.values().next().map(|lists| lists.fastest.len()), Some(1));
+        assert_eq!(kept.values().next().map(|lists| lists.fastest.runs.len()), Some(1));
+    }
+
+    #[test]
+    fn a_record_is_held_since_its_holder_took_it_from_another() {
+        let matches = vec![
+            played(400_000, 1, vec![human(1, 0, 10)]),
+            played(450_000, 2, vec![human(2, 0, 20)]),
+            // Player 1 betters their own record: still theirs since 1.
+            played(350_000, 3, vec![human(1, 0, 15)]),
+            played(300_000, 4, vec![human(2, 0, 20)]),
+            // As many kills as player 2, slower: no record.
+            played(360_000, 5, vec![human(3, 0, 20)]),
+        ];
+        let lists = board(&matches, &SOLO);
+        assert_eq!((lists.fastest.held_since, lists.kills.held_since), (Some(4), Some(2)));
+        let kept = boards(&matches, &SOLO, &|account_id| account_id != 2);
+        let lists = kept.values().next().unwrap();
+        assert_eq!((lists.fastest.held_since, lists.kills.held_since), (Some(1), Some(5)));
+        assert_eq!(board(&[], &SOLO).fastest.held_since, None);
     }
 }

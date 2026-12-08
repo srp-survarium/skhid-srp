@@ -961,6 +961,14 @@
   const runSide = run => el('span', {className: `stats-side stats-team${run.side}`}, `${TEXT.team} ${run.side + 1}`);
   const teamSize = size => `${size}v${size}`;
   const runValue = list => list === 'fastest' ? run => runTime(run.time_ms) : run => n(run.kills);
+  // How long a record's holder holds it (since they took it from another): new in its first hour,
+  // then whole hours, then whole days; the day they took it on a hover.
+  const heldFor = Object.fromEntries(['hour', 'day'].map(unit => [unit, new Intl.NumberFormat(written, {style: 'unit', unit, unitDisplay: 'long'})]));
+  const held = since => {
+    const hours = Math.floor(Math.max(0, Date.now() / 1000 - since) / 3600);
+    const text = hours < 1 ? TEXT.newRecord : say(TEXT.held, hours < 24 ? heldFor.hour.format(hours) : heldFor.day.format(Math.floor(hours / 24)));
+    return el('small', {className: 'stats-held', title: dates.format(new Date(since * 1000))}, text);
+  };
   function speedrunsView() {
     heading(TEXT.speedruns, '');
     const state = {
@@ -985,10 +993,12 @@
       [state.list === 'fastest' ? TEXT.time : TEXT.kills, runValue(state.list), 'sorted stats-runs-value'], [TEXT.side, runSide, 'stats-runs-side'],
       [TEXT.teamSize, run => teamSize(run.team_size), 'stats-runs-size'], [TEXT.revision, run => n(run.revision), 'stats-runs-revision'],
       [TEXT.equipment, run => n(run.gear_level), 'stats-runs-gear'], [TEXT.date, run => ended(run.ended_at), 'l stats-runs-date']];
-    // A record's cell: its number over who made it (their pages and clans, as in the list).
+    // A record's cell: its number and how long its holder holds it, over who made it (their pages
+    // and clans, as in the list).
     const record = (map, of) => {
       const run = map[of][0];
-      return run ? el('span', {}, el('b', {}, runValue(of)(run)), el('small', {className: 'stats-under'}, runPlayers(run))) : '—';
+      return run ? el('span', {}, el('b', {}, runValue(of)(run)), held(map.held_since[of]),
+        el('small', {className: 'stats-under'}, runPlayers(run))) : '—';
     };
     const button = (label, pressed, choose) => {
       const node = el('button', {type: 'button'}, label);

@@ -1824,6 +1824,12 @@ fn the_bot_runs_are_the_whole_won_runs_by_time_and_all_by_kills() {
         let unique: std::collections::BTreeSet<String> = ids.iter().map(|id| id.to_string()).collect();
         assert_eq!(unique.len(), ids.len());
         assert!(list.windows(2).all(|pair| pair[0]["time_ms"].as_u64() <= pair[1]["time_ms"].as_u64()));
+        // Its record held since the holder took it: at or before the record's run, none without one.
+        for of in ["fastest", "kills"] {
+            let since = map["held_since"][of].as_u64();
+            let record = map[of][0]["ended_at"].as_u64();
+            assert!(since.is_some() == record.is_some() && since <= record, "{of}: {map}");
+        }
     }
     let team = ask("/api/history/bot-runs?runners=team");
     assert!(runs(&team, "kills").iter().all(|run| run["party"].as_u64().unwrap() >= 2));
