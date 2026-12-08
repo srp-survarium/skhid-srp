@@ -307,6 +307,13 @@ try {
   assert.deepEqual(holders, bots.maps.filter(map => map.mode === shownMap.mode).flatMap(map => [map.fastest[0], map.kills[0]]).filter(Boolean)
     .map(run => run.players.flatMap(p => [...(p.clan ? [`?clan=${p.clan.tag} [${p.clan.tag}]`] : []), `?id=${p.id} ${p.name}`])));
   assert.ok(holders.flat().some(link => link.startsWith('?clan=')), 'the preview has a record holder in a clan');
+  // Beside each record how long its holder holds it (the owner, 2026-12-08), since they took it.
+  const heldText = since => {
+    const hours = Math.floor((Date.now() / 1000 - since) / 3600);
+    return hours < 1 ? 'new' : hours < 24 ? `held ${hours} hour${hours === 1 ? '' : 's'}` : `held ${Math.floor(hours / 24)} day${hours < 48 ? '' : 's'}`;
+  };
+  assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelector('#stats .stats-table').querySelectorAll('tbody .stats-held')].map(s => s.textContent))")),
+    bots.maps.filter(map => map.mode === shownMap.mode).flatMap(map => ['fastest', 'kills'].filter(of => map[of].length).map(of => heldText(map.held_since[of]))));
   assert.deepEqual(await listTable('thead th'), ['#', 'Player', 'Time', 'Side', 'Team size', 'Revision', 'Equipment level', 'Date']);
   assert.equal((await listTable('tbody tr')).length, shownMap.fastest.length);
   assert.ok((await listTable('tbody td.sorted')).every(cell => /^\d+:\d\d\.\d$/.test(cell)), 'm:ss.s');

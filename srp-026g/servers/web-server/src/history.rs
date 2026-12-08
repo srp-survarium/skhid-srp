@@ -239,7 +239,12 @@ fn frame(
          <script src=\"{}\"></script>",
         script_url(),
         // The words' language, for the numbers and dates beside them.
-        locale = if words::has(lang) { lang.code() } else { "en" },
+        locale = match lang {
+            _ if !words::has(lang) => "en",
+            // Its words are Latin; `sr` alone is Cyrillic.
+            Lang::Sr => "sr-Latn",
+            _ => lang.code(),
+        },
         view = view.map_or_else(String::new, |view| format!(" data-view={view}")),
         // Data, not markup: no `<` of a text ends the element.
         text = text.to_string().replace('<', "\\u003c"),
@@ -269,6 +274,8 @@ pub(crate) fn speedruns_page(lang: Lang, header: &str) -> Response {
             ("equipment", lang.t("Equipment level")),
             ("date", lang.t("Date")),
             ("noRuns", lang.t("No runs yet.")),
+            ("held", lang.t("held {}")),
+            ("newRecord", lang.tc("record", "new")),
         ];
         text.extend(words.map(|(name, word)| (name.to_owned(), Value::String(word))));
     }
