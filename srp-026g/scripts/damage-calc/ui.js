@@ -591,7 +591,6 @@ function drawSequence(target) {
   const w = effectiveWeapon(state.weapon), a = DATA.ammo[state.ammo];
   const shots = seq.map(s => ({ part: s.part, bullet: bulletAt(w, a, s.dist ?? state.dist, wallArmour()) }));
   const run = simulateSequence(target, shots);
-  const rows = run.killer ? run.rows : run.rows.slice(0, seq.length);
   const redraw = () => update();
 
   const presets = $("seqpresets"); presets.innerHTML = "";
@@ -609,16 +608,20 @@ function drawSequence(target) {
   const t = $("seq"); t.innerHTML = "";
   t.append(el("thead", {}, el("tr", {}, ...["#", T("Body part"), `${T("Distance")}, ${M}`, ...SEQ_POOLS.map(p => POOLS[p]), ""].map(h => el("th", { text: h })))));
   const body = el("tbody");
-  rows.forEach((r, i) => {
-    const own = i < seq.length, tr = el("tr", { class: own ? "" : "rep" });
-    tr.append(el("td", { class: "n", text: String(i + 1) }));
+  // A row a bullet: the ones set (a part and a distance to pick, — once the target is down), then
+  // the ones added until it falls, greyed. The killing bullet's row marked.
+  const count = Math.max(seq.length, run.killer ? run.rows.length : 0);
+  for (let i = 0; i < count; i++) {
+    const r = run.rows[i], own = i < seq.length;
+    const tr = el("tr", { class: [own ? "" : "rep", r && r.killer ? "kill" : ""].join(" ").trim() });
+    tr.append(el("td", { class: "n", text: `#${i + 1}` }));
     if (own) {
-      const sel = el("select", { "aria-label": `${T("Body part")} ${i + 1}` });
+      const sel = el("select", { "aria-label": `${T("Body part")} #${i + 1}` });
       for (const [k, name] of Object.entries(PARTS)) sel.append(el("option", { value: k, text: name }));
-      sel.value = r.part;
+      sel.value = seq[i].part;
       sel.addEventListener("change", () => { seq[i].part = sel.value; redraw(); });
       const d = el("input", { type: "number", min: "0", max: String(maxDist), step: "1", placeholder: String(state.dist),
-        "aria-label": `${T("Distance")} ${i + 1}` });
+        "aria-label": `${T("Distance")} #${i + 1}` });
       if (seq[i].dist != null) d.value = seq[i].dist;
       d.addEventListener("change", () => {
         seq[i].dist = d.value === "" ? null : clamp(Math.round(Number(d.value)) || 0, 0, maxDist); redraw();
@@ -626,15 +629,15 @@ function drawSequence(target) {
       tr.append(el("td", {}, sel), el("td", {}, d));
     } else tr.append(el("td", { text: PARTS[r.part] }), el("td", { text: String(seq[seq.length - 1].dist ?? state.dist) }));
     for (const p of SEQ_POOLS) {
-      const cell = el("td", { class: "n", text: hp(r.H[p]) });
-      if (r.killer === p) cell.append(" ", el("span", { class: "tag kill", text: T("kills") }));
+      const cell = el("td", { class: "n", text: r ? hp(r.H[p]) : "—" });
+      if (r && r.killer === p) cell.append(" ", el("span", { class: "tag kill", text: T("kills") }));
       tr.append(cell);
     }
-    const x = own && seq.length > 1 ? el("button", { type: "button", class: "x", text: "×", "aria-label": `${T("Remove shot")} ${i + 1}`,
+    const x = own && seq.length > 1 ? el("button", { type: "button", class: "x", text: "×", "aria-label": `${T("Remove shot")} #${i + 1}`,
       onclick: () => { seq.splice(i, 1); redraw(); } }) : null;
     tr.append(el("td", {}, x));
     body.append(tr);
-  });
+  }
   t.append(body);
 }
 

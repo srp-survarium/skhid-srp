@@ -615,6 +615,17 @@ try {
       await evaluate("{const s=document.querySelector('#weapon');s.value=s.value==='wpn_svd'?'wpn_pm':'wpn_svd';s.dispatchEvent(new Event('change'))}");
       await evaluate("{const d=document.querySelector('#dist');d.value=d.value==='120'?'30':'120';d.dispatchEvent(new Event('input'))}");
       assert.notEqual(await result(), first, `calculator, ${lang}: a weapon and a distance change the result`);
+      // The shot sequence: head + body, then "+ Add shot" gives a third row of its own (even
+      // after a shot that kills), its part picked; a row a bullet, one of them the kill.
+      const selects = () => evaluate("document.querySelectorAll('#seq select').length");
+      await evaluate("document.querySelectorAll('#seqpresets .chip')[0].click()");
+      assert.equal(await selects(), 2, `calculator, ${lang}: head + body is two shots`);
+      await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).click()");
+      assert.equal(await selects(), 3, `calculator, ${lang}: + Add shot adds a row`);
+      await evaluate("{const s=document.querySelectorAll('#seq select')[2];s.value='left_forearm';s.dispatchEvent(new Event('change'))}");
+      assert.equal(await evaluate("document.querySelectorAll('#seq select')[2].value"), 'left_forearm', `calculator, ${lang}: the added shot's part`);
+      assert.equal(await evaluate("document.querySelectorAll('#seq tbody tr')[2].cells[0].textContent"), '#3', `calculator, ${lang}: shots numbered`);
+      assert.equal(await evaluate("document.querySelectorAll('#seq tbody tr.kill').length"), 1, `calculator, ${lang}: one killing shot`);
       const spilled = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll('body *')].filter(e => e.offsetParent && !e.closest('.site, svg')
         && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && getComputedStyle(e).overflow === 'visible'
         && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim().slice(0, 40)))`));
