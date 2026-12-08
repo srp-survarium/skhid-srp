@@ -1229,7 +1229,8 @@ function drawChart(w, a, target) {
 const SEQ_PRESETS = [[T("Head + body"), ["brain", "front"]], [T("Body only"), ["front"]], [T("Arms"), ["right_forearm"]]];
 const SEQ_POOLS = ["pain", "body", "head"], SEQ_ROWS = 5;
 function drawSequence(target) {
-  if (!Array.isArray(state.seq) || !state.seq.length || !state.seq.every(s => s && s.part in PARTS))
+  // At most SEQ_ROWS shots: a longer list saved by an older page starts again.
+  if (!Array.isArray(state.seq) || !state.seq.length || state.seq.length > SEQ_ROWS || !state.seq.every(s => s && s.part in PARTS))
     state.seq = SEQ_PRESETS[0][1].map(part => ({ part }));
   const seq = state.seq, maxDist = Number($("dist").max);
   const w = effectiveWeapon(state.weapon), a = DATA.ammo[state.ammo];
@@ -1242,7 +1243,7 @@ function drawSequence(target) {
   for (const [label, parts] of SEQ_PRESETS)
     presets.append(el("button", { type: "button", class: "chip", text: label, "aria-pressed": String(same(parts)),
       onclick: () => { state.seq = parts.map(part => ({ part })); redraw(); } }));
-  presets.append(el("button", { type: "button", class: "chip", text: "+ " + T("Add shot"),
+  presets.append(el("button", { type: "button", class: "chip", text: "+ " + T("Add shot"), ...(seq.length >= SEQ_ROWS ? { disabled: "" } : {}),
     onclick: () => { state.seq.push({ ...seq[seq.length - 1] }); redraw(); } }));
 
   $("seqverdict").innerHTML = run.killer
@@ -1253,7 +1254,7 @@ function drawSequence(target) {
   t.append(el("thead", {}, el("tr", {}, ...["#", T("Body part"), `${T("Distance")}, ${M}`, ...SEQ_POOLS.map(p => POOLS[p]), ""].map(h => el("th", { text: h })))));
   const body = el("tbody");
   // A row a bullet: the ones set (a part and a distance to pick, — once the target is down), then
-  // the ones added until it falls, greyed, up to SEQ_ROWS rows (the line above says the shot that
+  // the ones added until it falls, greyed, SEQ_ROWS rows at most (the line above says the shot that
   // kills). The killing bullet's row marked.
   const count = Math.max(seq.length, Math.min(SEQ_ROWS, run.killer ? run.rows.length : 0));
   for (let i = 0; i < count; i++) {
