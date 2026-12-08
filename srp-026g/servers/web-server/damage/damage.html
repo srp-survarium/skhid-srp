@@ -99,15 +99,18 @@ h3 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .07em; color
 header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between;
   border-bottom: 2px solid var(--ink); padding-bottom: 12px }
 
+/* The shot sequence under the shooter, beside the target (the target spans both rows: its extra
+   height goes to the second, so the sequence starts right under the shooter). */
 .duel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px;
-  grid-template-areas: "shooter target" "map map" }
+  grid-template-areas: "shooter target" "seq target" "map map"; grid-template-rows: auto 1fr auto }
 #shooter { grid-area: shooter } #target { grid-area: target } .duel > .mapsec { grid-area: map }
+.duel > .seqsec { grid-area: seq; align-self: start; display: grid; gap: 10px; min-width: 0 }
 /* A wide screen: the map between shooter and target */
 @media (min-width: 1700px) { .wrap { max-width: 1840px }
-  .duel { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "shooter map target"; column-gap: 22px }
+  .duel { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "shooter map target" "seq map target"; grid-template-rows: auto 1fr; column-gap: 22px }
   .duel > .mapsec { align-content: start }
   .duel > .mapsec .maphead { display: grid; justify-content: stretch } }
-@media (max-width: 900px) { .duel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "shooter" "target" "map" } }
+@media (max-width: 900px) { .duel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "shooter" "target" "map" "seq"; grid-template-rows: none } }
 
 /* Shooter and target: columns on the page, not panels; their slots the one panel level, the game's
    dark panels in them as the lobby draws them. */
@@ -130,6 +133,7 @@ input[type=range] { width: 100%; accent-color: var(--accent) }
   padding: 4px 10px; border-radius: 2px; cursor: pointer }
 .chip:hover { color: var(--ink) }
 .chip[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+.chip:disabled { opacity: .45; cursor: default }
 details.more > summary { cursor: pointer; font: 700 1rem var(--font-display); color: var(--ink-2) }
 details.more[open] > summary { margin-bottom: 8px }
 h3.sub { margin: 0 0 8px; font: 700 1rem var(--font-display); color: var(--ink-2) }
@@ -282,6 +286,18 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
 .tag { display: inline-block; font: 700 .66rem var(--font-display); letter-spacing: .08em; text-transform: uppercase;
   border: 1px solid currentColor; padding: 0 5px; border-radius: 2px }
 .tag.kill { color: var(--bad) } .tag.cripple { color: var(--warn) } .tag.ok { color: var(--good) }
+/* The shot sequence: a row a shot, its part and distance editable, the shots repeated after it greyed. */
+#seq td { padding-block: 3px }
+#seq select, #seq input { width: auto; padding: 2px 6px }
+#seq input { width: 4.5em }
+#seq select { max-width: 11em }
+@media (max-width: 600px) { #seq th, #seq td { padding-inline: 4px } #seq select { max-width: 7.5em } #seq input { width: 3.6em } }
+#seq tr.rep td { color: var(--ink-3) }
+#seq tr.kill td { background: color-mix(in srgb, var(--bad) 10%, transparent) }
+#seq .x { font: inherit; color: var(--ink-3); background: none; border: 0; cursor: pointer; padding: 0 4px }
+#seq .x:hover { color: var(--bad) }
+.seqverdict { font-size: 1rem; margin: 0 }
+.seqverdict b { font-family: var(--font-data) }
 
 .chart svg { width: 100%; height: auto; display: block; overflow: visible }
 .chart .grid line { stroke: var(--rule); stroke-width: 1 }
@@ -381,7 +397,7 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
         <div class="doll">
           <div class="hudplate">
             <div id="dollsvg"></div>
-            <div class="dollstep"><button type="button" id="dollprev" aria-label="⟦25⟧">‹</button><span id="dollshot"></span><button type="button" id="dollnext" aria-label="⟦26⟧">›</button></div>
+            <div class="dollstep"><button type="button" id="dollprev" aria-label="⟦26⟧">‹</button><span id="dollshot"></span><button type="button" id="dollnext" aria-label="⟦27⟧">›</button></div>
           </div>
           <div class="cap" id="partname">Chest</div>
           <div class="dollpools" id="pools"></div>
@@ -391,58 +407,68 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
       <div class="ruler">
         <div class="distline"><label class="lbl" for="pain">⟦9⟧</label><output id="painout" class="num">none</output></div>
         <input type="range" id="pain" min="0" max="99" step="1" value="0">
-        <div class="note">⟦10⟧</div>
+        <div class="note" id="painnote"></div>
       </div>
-      <div class="more" id="amods-box"><h3 class="sub">⟦11⟧</h3><div class="mods" id="amods"></div></div>
-      <details class="more" id="tfx-box" open><summary>⟦12⟧</summary><div class="mods" id="tfx"></div></details>
+      <div class="more" id="amods-box"><h3 class="sub">⟦10⟧</h3><div class="mods" id="amods"></div></div>
+      <details class="more" id="tfx-box" open><summary>⟦11⟧</summary><div class="mods" id="tfx"></div></details>
     </section>
 
     <section class="mapsec" aria-labelledby="h-map">
       <div class="maphead">
-        <h2 id="h-map">⟦13⟧</h2>
+        <h2 id="h-map">⟦12⟧</h2>
         <div class="row maptools">
-          <div class="field"><label for="mapsel">⟦14⟧</label><select id="mapsel"></select></div>
+          <div class="field"><label for="mapsel">⟦13⟧</label><select id="mapsel"></select></div>
           <span class="chips" id="mapvers" role="group"></span>
           <span class="chips" id="mapviews" role="group"></span>
-          <button type="button" class="chip" id="mapclear">⟦15⟧</button>
+          <button type="button" class="chip" id="mapclear">⟦14⟧</button>
         </div>
       </div>
       <div class="mapview" id="mapview"></div>
       <p class="note mapread" id="mapread"></p>
+    </section>
+
+    <section class="seqsec" aria-labelledby="h-seq">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <h2 id="h-seq">⟦15⟧</h2>
+        <div class="chips" id="seqpresets"></div>
+      </div>
+      <p class="note" style="margin:0">⟦16⟧</p>
+      <p class="seqverdict" id="seqverdict"></p>
+      <div class="tablebox"><table id="seq"></table></div>
     </section>
   </div>
 
 
   <section class="result" aria-labelledby="h-result">
     <div style="display:grid;gap:14px;min-width:0">
-      <h2 id="h-result">⟦16⟧</h2>
+      <h2 id="h-result">⟦17⟧</h2>
       <div class="verdict" id="verdict"></div>
       <ol class="trace" id="trace"></ol>
       <ul class="events" id="events"></ul>
     </div>
     <div style="display:grid;gap:14px;align-content:start;min-width:0">
-      <h3>⟦17⟧</h3>
-      <div class="legend"><span><i class="a"></i><b>⟦18⟧</b></span><span><i></i><b>⟦19⟧</b></span></div>
+      <h3>⟦18⟧</h3>
+      <div class="legend"><span><i class="a"></i><b>⟦19⟧</b></span><span><i></i><b>⟦20⟧</b></span></div>
       <div class="chart" id="chart"></div>
     </div>
   </section>
 
   <section style="display:grid;gap:10px">
-    <h2>⟦20⟧</h2>
+    <h2>⟦21⟧</h2>
     <div class="tablebox"><table id="parts"></table></div>
   </section>
 
   <section style="display:grid;gap:10px">
     <div class="row" style="justify-content:space-between;align-items:baseline">
-      <h2>⟦21⟧</h2>
+      <h2>⟦22⟧</h2>
       <div class="chips" id="cmpmode"></div>
     </div>
-    <p class="note" style="margin:0">⟦22⟧</p>
+    <p class="note" style="margin:0">⟦23⟧</p>
     <div class="tablebox" style="max-height:560px"><table id="cmp"></table></div>
   </section>
 
   <section style="display:grid;gap:12px">
-    <h2>⟦23⟧</h2>
+    <h2>⟦24⟧</h2>
     <div class="rules">
       <p class="ruleslegend" id="explainlegend"></p>
       <ol id="explain"></ol>
@@ -451,7 +477,7 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
   </section>
 
   <section style="display:grid;gap:10px">
-    <h2>⟦24⟧</h2>
+    <h2>⟦25⟧</h2>
     <div id="healpick"></div>
     <div class="tablebox"><table id="heal"></table></div>
     <div class="tablebox"><table id="fulltime"></table></div>
@@ -459,4 +485,4 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
 </div>
 
 <script type="application/json" id="page-words">⟦words⟧</script>
-<script src="/damage/calc.js?v=de1991f67f95"></script>
+<script src="/damage/calc.js?v=8a2067f1ebb0"></script>

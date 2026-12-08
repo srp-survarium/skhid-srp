@@ -876,7 +876,7 @@ Weapon bonuses	Бонусы зброі
 Current pain	Бягучы боль
 Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Тая ж дыстанцыя, сцяна, частка цела, браня і эфекты мэты. Кожная зброя бярэ свой лепшы патрон для гэтай мэты, калі не выбраны «стандартны патрон». Націсніце на радок, каб выбраць гэту зброю.
 Spread values use the game's own units.	Значэнні раскіду падаюцца ў адзінках гульні.
-Pain drains back to none at 10 a second once 8 s pass without a hit.	Боль спадае да нуля па 10 за секунду, калі 8 с няма трапленняў.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	Боль спадае да нуля па {rate} за секунду, калі {s} с няма трапленняў.
 Armour bonuses	Бонусы брані
 Artefacts, drugs & skills	Артэфакты, прэпараты і навыкі
 Measure on a map	Вымераць на карце
@@ -1095,3 +1095,11 @@ Pieces	Прадметы
 Bonus	Бонус
 A kit that wears every piece of a set gets its bonus.	Камплект, у якім надзеты ўсе прадметы набору, атрымлівае яго бонус.
 Set bonus (total)	Бонус набору (агульны)
+Shot sequence	Серыя стрэлаў
+Head + body	Галава + цела
+Body only	Толькі цела
+Add shot	Дадаць стрэл
+Remove shot	Прыбраць стрэл
+Distance	Адлегласць
+Falls at shot {n}	Падае на стрэле {n}
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Стрэлы адзін за адным па мэце вышэй (яе браня, прэпараты і боль). Пасля апошняга — тая ж частка зноў, пакуль мэта не ўпадзе.

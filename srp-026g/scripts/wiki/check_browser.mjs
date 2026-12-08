@@ -624,6 +624,27 @@ try {
       await evaluate("{const s=document.querySelector('#weapon');s.value=s.value==='wpn_svd'?'wpn_pm':'wpn_svd';s.dispatchEvent(new Event('change'))}");
       await evaluate("{const d=document.querySelector('#dist');d.value=d.value==='120'?'30':'120';d.dispatchEvent(new Event('input'))}");
       assert.notEqual(await result(), first, `calculator, ${lang}: a weapon and a distance change the result`);
+      // The shot sequence: head + body, then "+ Add shot" gives a third row of its own (even
+      // after a shot that kills), its part picked; a row a bullet, one of them the kill.
+      const selects = () => evaluate("document.querySelectorAll('#seq select').length");
+      await evaluate("document.querySelectorAll('#seqpresets .chip')[0].click()");
+      assert.equal(await selects(), 2, `calculator, ${lang}: head + body is two shots`);
+      await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).click()");
+      assert.equal(await selects(), 3, `calculator, ${lang}: + Add shot adds a row`);
+      await evaluate("{const s=document.querySelectorAll('#seq select')[2];s.value='left_forearm';s.dispatchEvent(new Event('change'))}");
+      assert.equal(await evaluate("document.querySelectorAll('#seq select')[2].value"), 'left_forearm', `calculator, ${lang}: the added shot's part`);
+      assert.equal(await evaluate("document.querySelectorAll('#seq tbody tr')[2].cells[0].textContent"), '#3', `calculator, ${lang}: shots numbered`);
+      assert.ok(await evaluate("document.querySelectorAll('#seq tbody tr.kill').length") <= 1, `calculator, ${lang}: one killing shot at most`);
+      assert.ok(await evaluate("document.querySelectorAll('#seq tbody tr').length") <= 5, `calculator, ${lang}: five rows at most`);
+      // Five shots at most: "+ Add shot" stops there, and a longer list saved by an older page starts again at head + body.
+      for (let i = 0; i < 4; i++) await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).click()");
+      assert.equal(await selects(), 5, `calculator, ${lang}: five shots at most`);
+      assert.equal(await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).disabled"), true, `calculator, ${lang}: + Add shot stops at five`);
+      await evaluate("localStorage.setItem('srp-dmg', JSON.stringify({...JSON.parse(localStorage.getItem('srp-dmg')), seq: Array(10).fill({part: 'front'})}))");
+      await navigate(`/wiki/calculator?lang=${lang}`);
+      await evaluate("window.pageErrors=[];addEventListener('error',event=>pageErrors.push(event.message))");
+      assert.equal(await selects(), 2, `calculator, ${lang}: a saved list of ten shots starts again`);
+      assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('#seq select')].map(s => s.value))")), ['brain', 'front'], `calculator, ${lang}: at head + body`);
       const spilled = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll('body *')].filter(e => e.offsetParent && !e.closest('.site, svg')
         && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && getComputedStyle(e).overflow === 'visible'
         && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim().slice(0, 40)))`));

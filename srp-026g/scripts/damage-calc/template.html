@@ -60,15 +60,18 @@ h3 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .07em; color
 header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between;
   border-bottom: 2px solid var(--ink); padding-bottom: 12px }
 
+/* The shot sequence under the shooter, beside the target (the target spans both rows: its extra
+   height goes to the second, so the sequence starts right under the shooter). */
 .duel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px;
-  grid-template-areas: "shooter target" "map map" }
+  grid-template-areas: "shooter target" "seq target" "map map"; grid-template-rows: auto 1fr auto }
 #shooter { grid-area: shooter } #target { grid-area: target } .duel > .mapsec { grid-area: map }
+.duel > .seqsec { grid-area: seq; align-self: start; display: grid; gap: 10px; min-width: 0 }
 /* A wide screen: the map between shooter and target */
 @media (min-width: 1700px) { .wrap { max-width: 1840px }
-  .duel { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "shooter map target"; column-gap: 22px }
+  .duel { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "shooter map target" "seq map target"; grid-template-rows: auto 1fr; column-gap: 22px }
   .duel > .mapsec { align-content: start }
   .duel > .mapsec .maphead { display: grid; justify-content: stretch } }
-@media (max-width: 900px) { .duel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "shooter" "target" "map" } }
+@media (max-width: 900px) { .duel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "shooter" "target" "map" "seq"; grid-template-rows: none } }
 
 /* Shooter and target: columns on the page, not panels; their slots the one panel level, the game's
    dark panels in them as the lobby draws them. */
@@ -91,6 +94,7 @@ input[type=range] { width: 100%; accent-color: var(--accent) }
   padding: 4px 10px; border-radius: 2px; cursor: pointer }
 .chip:hover { color: var(--ink) }
 .chip[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+.chip:disabled { opacity: .45; cursor: default }
 details.more > summary { cursor: pointer; font: 700 1rem var(--font-display); color: var(--ink-2) }
 details.more[open] > summary { margin-bottom: 8px }
 h3.sub { margin: 0 0 8px; font: 700 1rem var(--font-display); color: var(--ink-2) }
@@ -243,6 +247,18 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
 .tag { display: inline-block; font: 700 .66rem var(--font-display); letter-spacing: .08em; text-transform: uppercase;
   border: 1px solid currentColor; padding: 0 5px; border-radius: 2px }
 .tag.kill { color: var(--bad) } .tag.cripple { color: var(--warn) } .tag.ok { color: var(--good) }
+/* The shot sequence: a row a shot, its part and distance editable, the shots repeated after it greyed. */
+#seq td { padding-block: 3px }
+#seq select, #seq input { width: auto; padding: 2px 6px }
+#seq input { width: 4.5em }
+#seq select { max-width: 11em }
+@media (max-width: 600px) { #seq th, #seq td { padding-inline: 4px } #seq select { max-width: 7.5em } #seq input { width: 3.6em } }
+#seq tr.rep td { color: var(--ink-3) }
+#seq tr.kill td { background: color-mix(in srgb, var(--bad) 10%, transparent) }
+#seq .x { font: inherit; color: var(--ink-3); background: none; border: 0; cursor: pointer; padding: 0 4px }
+#seq .x:hover { color: var(--bad) }
+.seqverdict { font-size: 1rem; margin: 0 }
+.seqverdict b { font-family: var(--font-data) }
 
 .chart svg { width: 100%; height: auto; display: block; overflow: visible }
 .chart .grid line { stroke: var(--rule); stroke-width: 1 }
@@ -352,7 +368,7 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
       <div class="ruler">
         <div class="distline"><label class="lbl" for="pain" data-t>Current pain</label><output id="painout" class="num">none</output></div>
         <input type="range" id="pain" min="0" max="99" step="1" value="0">
-        <div class="note" data-t>Pain drains back to none at 10 a second once 8 s pass without a hit.</div>
+        <div class="note" id="painnote"></div>
       </div>
       <div class="more" id="amods-box"><h3 class="sub" data-t>Armour bonuses</h3><div class="mods" id="amods"></div></div>
       <details class="more" id="tfx-box" open><summary data-t>Artefacts, drugs &amp; skills</summary><div class="mods" id="tfx"></div></details>
@@ -370,6 +386,16 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
       </div>
       <div class="mapview" id="mapview"></div>
       <p class="note mapread" id="mapread"></p>
+    </section>
+
+    <section class="seqsec" aria-labelledby="h-seq">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <h2 id="h-seq" data-t>Shot sequence</h2>
+        <div class="chips" id="seqpresets"></div>
+      </div>
+      <p class="note" style="margin:0" data-t>Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.</p>
+      <p class="seqverdict" id="seqverdict"></p>
+      <div class="tablebox"><table id="seq"></table></div>
     </section>
   </div>
 

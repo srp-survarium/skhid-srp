@@ -217,6 +217,32 @@ function simulate(target, bullet, loc, type = "ranged", limit = 400, pelletsHit 
   return { firstLog, firstShot, events, history, shots: killer ? shots : Infinity, killer, final: state.H };
 }
 
+// A drug's protection of a pool (0x33DB30): below its threshold the hit is
+// gone, else (D − threshold) × coefficient (modifier 58 is 0 in retail).
+function drugHit(D, threshold, coeff) {
+  return D < threshold ? 0 : (D - threshold) * coeff;
+}
+
+// Shots at several parts one after another, each `{ part, bullet }`; after the
+// list, its last shot again until the target falls (or `limit` shots). After
+// each shot: the pools, and the lethal pool at 0 once the target is dead.
+function simulateSequence(target, shots, type = "ranged", limit = 60) {
+  const state = freshState(target);
+  const fatal = Object.keys(state.H).filter(p => isFatal(target.rows[p]));
+  const rows = [];
+  let id = 0, killer = null;
+  for (let i = 0; i < limit && !killer && shots.length; i++) {
+    const { part, bullet } = shots[Math.min(i, shots.length - 1)];
+    const before = { ...state.H };
+    for (let k = 0; k < bullet.pellets; k++) hitPart(target, state, part, bullet.D, bullet.P, type, id++, null);
+    killer = fatal.find(p => crossed(state.H[p], target.max[p], 0)) || null;
+    rows.push({ part, H: { ...state.H }, killer });
+    // A repeated shot that takes nothing never kills.
+    if (i >= shots.length - 1 && Object.keys(before).every(p => before[p] - state.H[p] <= 1e-9)) break;
+  }
+  return { rows, shots: killer ? rows.length : Infinity, killer };
+}
+
 
 // The game-styled rows the damage calculator and the wiki's simulators share
 // (hud.css): a panel of the lobby's bonus rows (ModifierRow, InventoryItemHint),
@@ -301,8 +327,7 @@ const RULES = (() => {
     return out;
   }
 
-  // Drugs, 0x33db30: on their pool and hit type, D = 0 below the threshold,
-  // else (D - threshold) * hit_coeff (modifier 58 is 0 in retail).
+  // Drugs, 0x33db30: on their pool and hit type, engine.js drugHit.
   function drugCallbacks(active) {
     const out = [];
     for (const [key, drug] of Object.entries(DATA.drugs || {})) {
@@ -311,7 +336,7 @@ const RULES = (() => {
         out.push({
           name: nm(drug), parts: [p.pool], types: [p.hit_type],
           fn(D, P) {
-            const nd = D < p.threshold ? 0 : (D - p.threshold) * p.hit_coeff;
+            const nd = drugHit(D, p.threshold, p.hit_coeff);
             const pool = POOLS[p.pool] || p.pool, total = drug.activation_delay_s + drug.activity_s;
             return { D: nd, P, note: Tf("{drug}: {pool} takes ×{k} for {s} s after use ({delay} s to kick in).", { drug: nm(drug), pool: pool.toLowerCase(), k: p.hit_coeff, s: total, delay: drug.activation_delay_s }) };
           },
@@ -1053,6 +1078,7 @@ function update() {
   drawVerdict(w, b, sim);
   drawTrace(b, sim);
   drawPools(target, sim);
+  drawSequence(target);
   drawChart(w, a, target);
   drawExplain(target, b, sim);
   drawHealing();
@@ -1194,6 +1220,71 @@ function drawChart(w, a, target) {
   });
   $("chart-hit").addEventListener("pointerleave", () => { tip.hidden = true; });
   $("chart-hit").addEventListener("click", ev => { state.dist = toD(ev); update(); });
+}
+
+// Several shots one after another at the target as it is picked above (its
+// armour, drugs, artefacts, skills and pain): each its part and, if given,
+// its own distance. After the list, its last shot again until the target
+// falls (engine.js simulateSequence). A row a shot: the lethal pools after it.
+const SEQ_PRESETS = [[T("Head + body"), ["brain", "front"]], [T("Body only"), ["front"]], [T("Arms"), ["right_forearm"]]];
+const SEQ_POOLS = ["pain", "body", "head"], SEQ_ROWS = 5;
+function drawSequence(target) {
+  // At most SEQ_ROWS shots: a longer list saved by an older page starts again.
+  if (!Array.isArray(state.seq) || !state.seq.length || state.seq.length > SEQ_ROWS || !state.seq.every(s => s && s.part in PARTS))
+    state.seq = SEQ_PRESETS[0][1].map(part => ({ part }));
+  const seq = state.seq, maxDist = Number($("dist").max);
+  const w = effectiveWeapon(state.weapon), a = DATA.ammo[state.ammo];
+  const shots = seq.map(s => ({ part: s.part, bullet: bulletAt(w, a, s.dist ?? state.dist, wallArmour()) }));
+  const run = simulateSequence(target, shots);
+  const redraw = () => update();
+
+  const presets = $("seqpresets"); presets.innerHTML = "";
+  const same = parts => parts.length === seq.length && parts.every((p, i) => p === seq[i].part && seq[i].dist == null);
+  for (const [label, parts] of SEQ_PRESETS)
+    presets.append(el("button", { type: "button", class: "chip", text: label, "aria-pressed": String(same(parts)),
+      onclick: () => { state.seq = parts.map(part => ({ part })); redraw(); } }));
+  presets.append(el("button", { type: "button", class: "chip", text: "+ " + T("Add shot"), ...(seq.length >= SEQ_ROWS ? { disabled: "" } : {}),
+    onclick: () => { state.seq.push({ ...seq[seq.length - 1] }); redraw(); } }));
+
+  $("seqverdict").innerHTML = run.killer
+    ? `${Tf("Falls at shot {n}", { n: `<b>${run.shots}</b>` })} · ${POOLS[run.killer].toLowerCase()} ${T("at 0")}`
+    : T("does not kill");
+
+  const t = $("seq"); t.innerHTML = "";
+  t.append(el("thead", {}, el("tr", {}, ...["#", T("Body part"), `${T("Distance")}, ${M}`, ...SEQ_POOLS.map(p => POOLS[p]), ""].map(h => el("th", { text: h })))));
+  const body = el("tbody");
+  // A row a bullet: the ones set (a part and a distance to pick, — once the target is down), then
+  // the ones added until it falls, greyed, SEQ_ROWS rows at most (the line above says the shot that
+  // kills). The killing bullet's row marked.
+  const count = Math.max(seq.length, Math.min(SEQ_ROWS, run.killer ? run.rows.length : 0));
+  for (let i = 0; i < count; i++) {
+    const r = run.rows[i], own = i < seq.length;
+    const tr = el("tr", { class: [own ? "" : "rep", r && r.killer ? "kill" : ""].join(" ").trim() });
+    tr.append(el("td", { class: "n", text: `#${i + 1}` }));
+    if (own) {
+      const sel = el("select", { "aria-label": `${T("Body part")} #${i + 1}` });
+      for (const [k, name] of Object.entries(PARTS)) sel.append(el("option", { value: k, text: name }));
+      sel.value = seq[i].part;
+      sel.addEventListener("change", () => { seq[i].part = sel.value; redraw(); });
+      const d = el("input", { type: "number", min: "0", max: String(maxDist), step: "1", placeholder: String(state.dist),
+        "aria-label": `${T("Distance")} #${i + 1}` });
+      if (seq[i].dist != null) d.value = seq[i].dist;
+      d.addEventListener("change", () => {
+        seq[i].dist = d.value === "" ? null : clamp(Math.round(Number(d.value)) || 0, 0, maxDist); redraw();
+      });
+      tr.append(el("td", {}, sel), el("td", {}, d));
+    } else tr.append(el("td", { text: PARTS[r.part] }), el("td", { text: String(seq[seq.length - 1].dist ?? state.dist) }));
+    for (const p of SEQ_POOLS) {
+      const cell = el("td", { class: "n", text: r ? hp(r.H[p]) : "—" });
+      if (r && r.killer === p) cell.append(" ", el("span", { class: "tag kill", text: T("kills") }));
+      tr.append(cell);
+    }
+    const x = own && seq.length > 1 ? el("button", { type: "button", class: "x", text: "×", "aria-label": `${T("Remove shot")} #${i + 1}`,
+      onclick: () => { seq.splice(i, 1); redraw(); } }) : null;
+    tr.append(el("td", {}, x));
+    body.append(tr);
+  }
+  t.append(body);
 }
 
 function drawParts(target) {
@@ -1563,6 +1654,9 @@ function mapDistance() {
 
 // ---------- wiring ----------
 fillWeapons(); fillWalls(); fillArmour(); drawDoll(); fillMaps(); fillHealPick();
+// The pain pool's own regeneration, from its row (no skills).
+{ const p = DATA.body.find(r => r.name === "pain");
+  $("painnote").textContent = Tf("Pain drains back to none at {rate} a second once {s} s pass without a hit.", { rate: hp(p.regeneration_speed), s: +p.regeneration_timeout.toFixed(2) }); }
 $("dollprev").addEventListener("click", () => { state.dollShot = (state.dollShot || 1) - 1; update(); });
 $("dollnext").addEventListener("click", () => { state.dollShot = (state.dollShot || 1) + 1; update(); });
 if (RULES.renderExtras) RULES.renderExtras(state, update);

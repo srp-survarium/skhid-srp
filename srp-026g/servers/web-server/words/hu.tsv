@@ -876,7 +876,7 @@ Weapon bonuses	Fegyverbónuszok
 Current pain	Jelenlegi fájdalom
 Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ugyanaz a távolság, fal, testrész, páncél és célponthatások. Minden fegyver a célponthoz legjobb lőszerét használja, hacsak nem választod az „alap lőszer” lehetőséget. Kattints egy sorra a fegyver betöltéséhez.
 Spread values use the game's own units.	A szórásértékek a játék saját egységeiben szerepelnek.
-Pain drains back to none at 10 a second once 8 s pass without a hit.	A fájdalom másodpercenként 10-zel fogy nullára, ha 8 mp-ig nem éri találat.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	A fájdalom másodpercenként {rate} egységgel fogy nullára, ha {s} mp-ig nem éri találat.
 Armour bonuses	Páncélbónuszok
 Artefacts, drugs & skills	Artefaktumok, szerek és képességek
 Measure on a map	Mérés a pályán
@@ -1095,3 +1095,11 @@ Pieces	Darabok
 Bonus	Bónusz
 A kit that wears every piece of a set gets its bonus.	Az a felszerelés, amely a szett minden darabját viseli, megkapja a bónuszát.
 Set bonus (total)	Szettbónusz (teljes)
+Shot sequence	Lövéssorozat
+Head + body	Fej + test
+Body only	Csak test
+Add shot	Lövés hozzáadása
+Remove shot	Lövés törlése
+Distance	Távolság
+Falls at shot {n}	A(z) {n}. lövésnél esik el
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Lövések egymás után a fenti célpontra (páncélja, szerei és fájdalma). Az utolsó után ugyanaz a rész újra, amíg a célpont el nem esik.

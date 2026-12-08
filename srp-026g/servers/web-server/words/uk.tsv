@@ -876,7 +876,7 @@ Weapon bonuses	Бонуси зброї
 Current pain	Поточний біль
 Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Та сама дистанція, стіна, частина тіла, броня й ефекти цілі. Кожна зброя бере свій найкращий набій для цієї цілі, якщо не вибрано «стандартний набій». Клікніть рядок, щоб узяти цю зброю.
 Spread values use the game's own units.	Значення розкиду наведено в одиницях гри.
-Pain drains back to none at 10 a second once 8 s pass without a hit.	Біль спадає до нуля по 10 за секунду, коли 8 с немає влучань.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	Біль спадає до нуля по {rate} за секунду, коли {s} с немає влучань.
 Armour bonuses	Бонуси броні
 Artefacts, drugs & skills	Артефакти, препарати й навички
 Measure on a map	Виміряти на мапі
@@ -1095,3 +1095,11 @@ Pieces	Предмети
 Bonus	Бонус
 A kit that wears every piece of a set gets its bonus.	Комплект, у якому вдягнено всі предмети набору, отримує його бонус.
 Set bonus (total)	Бонус набору (загальний)
+Shot sequence	Серія пострілів
+Head + body	Голова + тіло
+Body only	Лише тіло
+Add shot	Додати постріл
+Remove shot	Прибрати постріл
+Distance	Відстань
+Falls at shot {n}	Падає на пострілі {n}
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Постріли один за одним по цілі вище (її броня, препарати й біль). Після останнього — та сама частина знову, доки ціль не впаде.

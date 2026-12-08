@@ -876,7 +876,7 @@ Weapon bonuses	Bonusy zbraně
 Current pain	Aktuální bolest
 Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Stejná vzdálenost, zeď, část těla, ochrana a efekty cíle. Každá zbraň použije svůj nejlepší náboj pro tento cíl, pokud nezvolíte „standardní náboj“. Kliknutím na řádek zbraň načtete.
 Spread values use the game's own units.	Hodnoty rozptylu jsou v herních jednotkách.
-Pain drains back to none at 10 a second once 8 s pass without a hit.	Bolest klesá na nulu rychlostí 10 za sekundu, když 8 s nedostane zásah.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	Bolest klesá na nulu rychlostí {rate} za sekundu, když {s} s nedostane zásah.
 Armour bonuses	Bonusy ochrany
 Artefacts, drugs & skills	Artefakty, léky a dovednosti
 Measure on a map	Změřit na mapě
@@ -1095,3 +1095,11 @@ Pieces	Kusy
 Bonus	Bonus
 A kit that wears every piece of a set gets its bonus.	Sada, v níž jsou všechny kusy kompletu, dostane jeho bonus.
 Set bonus (total)	Bonus sady (celkový)
+Shot sequence	Série výstřelů
+Head + body	Hlava + tělo
+Body only	Jen tělo
+Add shot	Přidat výstřel
+Remove shot	Odebrat výstřel
+Distance	Vzdálenost
+Falls at shot {n}	Padne při {n}. výstřelu
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Výstřely jeden po druhém na cíl výše (jeho zbroj, léky a bolest). Po posledním znovu stejná část, dokud cíl nepadne.
