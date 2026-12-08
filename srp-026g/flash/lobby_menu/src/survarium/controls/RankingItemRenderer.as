@@ -13,10 +13,8 @@ package survarium.controls
    public class RankingItemRenderer extends ListItemRenderer
    {
 
-      // The icon's most: a row's height (23) less a pixel above and below, and as wide as a long gun is at it.
-      private static const ICON_HEIGHT:Number = 21;
-
-      private static const ICON_WIDTH:Number = 72;
+      // The icon's height: a row's (23). The whole cell, whose own margin keeps the gun off the row's edges.
+      private static const ICON_HEIGHT:Number = 23;
 
       // Between the icon and the number.
       private static const GAP:Number = 6;
@@ -123,7 +121,7 @@ package survarium.controls
          this.txRanking.text = games > 0 ? String(games) : "";
          this.weaponIcon.bitmapData = icon;
          this.weaponIcon.visible = icon != null;
-         var width:Number = icon != null ? Math.round(Math.min(ICON_WIDTH,icon.width * ICON_HEIGHT / icon.height)) : 0;
+         var width:Number = icon != null ? Math.round(icon.width * ICON_HEIGHT / icon.height) : 0;
          // Where the number's text begins (the field may align it anywhere in itself: its line's x).
          var text:Number;
          if(isNaN(this._ownRight))

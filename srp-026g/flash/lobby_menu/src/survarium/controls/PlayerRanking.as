@@ -6,6 +6,7 @@ package survarium.controls
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
    import flash.text.TextField;
+   import flash.text.TextFormat;
    import flash.utils.Dictionary;
    import scaleform.clik.constants.InvalidationType;
    import scaleform.clik.controls.Button;
@@ -100,8 +101,12 @@ package survarium.controls
          super();
          // The third box's text ends where its stock label's field does (before a text: the field may size to it).
          this._thirdRight = this.txClan2.x + this.txClan2.width;
-         // Its label as the second's (the clan ranking's was greyed).
-         this.txClan2.textColor = this.txRanking2.textColor;
+         // Its label as the second's (the clan ranking's was greyed): in its format, which the game's
+         // Scaleform gives each new text (the language's), not only in the text it has now.
+         var label:TextFormat = this.txClan2.defaultTextFormat;
+         label.color = this.txRanking2.defaultTextFormat.color;
+         this.txClan2.defaultTextFormat = label;
+         this.txClan2.textColor = uint(label.color);
          // The Players page (the owner, 2026-12-08: no rating): the list's last column and the third box
          // over it are each player's favourite weapon (FavouriteWeapon); the second box, which had the
          // rating, the count of players; the clan ranking (never made) is gone.
