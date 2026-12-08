@@ -575,8 +575,8 @@ try {
       assert.equal(await evaluate("JSON.stringify(pageErrors)"), '[]', `skills, ${lang}: no script errors`);
     }
   }
-  // The Maps tab in English and Russian: its words the server's (title, layers, views), a map,
-  // a mode, a view and a layer picked, nothing spilling, no script errors.
+  // The Maps tab in English and Russian: its words the server's (title, layers, views), a map's
+  // version, a map, a mode, a view and a layer picked, nothing spilling, no script errors.
   for (const width of [1280, 640]) {
     await send('browsingContext.setViewport', {context, viewport: {width, height: 900}, devicePixelRatio: 1});
     for (const [lang, title] of [['en', 'Maps'], ['ru', 'Карты']]) {
@@ -584,7 +584,11 @@ try {
       await evaluate("window.pageErrors=[];addEventListener('error',event=>pageErrors.push(event.message))");
       assert.equal(await evaluate("document.querySelector('#title').textContent"), title, `maps, ${lang}: its title`);
       const marks = () => evaluate("document.querySelectorAll('#map .mk').length");
-      await evaluate("[...document.querySelectorAll('#maps .chip')].at(-1).click()");
+      // Each map once, its versions inside it: a port's version picked keeps its map the current one.
+      assert.equal(await evaluate("document.querySelectorAll('#maps .place').length"), await evaluate("MAPS.groups.flatMap(g => g.places).length"), `maps, ${lang}: each map once`);
+      await evaluate("[...document.querySelectorAll('#maps .ver')].at(-1).click()");
+      assert.equal(await evaluate("document.querySelector('#maps .place[aria-current=true] .ver[aria-pressed=true]') === [...document.querySelectorAll('#maps .ver')].at(-1)"), true, `maps, ${lang}: a version picked`);
+      await evaluate("[...document.querySelectorAll('#maps .pick')].at(-1).click()");
       await evaluate("[...document.querySelectorAll('#modes .chip')].at(-1).click()");
       await evaluate("[...document.querySelectorAll('#views .chip')].at(-1).click()");
       const shown = await marks();

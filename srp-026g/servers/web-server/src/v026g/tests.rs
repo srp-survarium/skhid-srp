@@ -1516,14 +1516,14 @@ fn serve_wiki_preview() {
 
 #[test]
 fn every_file_the_maps_name_is_served() {
-    // What the page and its script ask for, before a ?v=: its own files
-    // and the calculator's renders and fonts.
+    // What the page and its script ask for, before a ?v=: its own files,
+    // the calculator's renders and fonts and the rooms' map pictures.
     fn named(text: &str) -> Vec<String> {
-        ["/maps/", "/damage/"]
+        ["/maps/", "/damage/", "/wiki/icons/"]
             .iter()
             .flat_map(|prefix| text.match_indices(prefix))
-            // "/damage/maps/..." holds a "/maps/" too.
-            .filter(|&(at, _)| !text[..at].ends_with("/damage"))
+            // "/damage/maps/..." and "/wiki/icons/maps/..." hold a "/maps/" too.
+            .filter(|&(at, _)| !text[..at].ends_with("/damage") && !text[..at].ends_with("/icons"))
             .filter_map(|(at, _)| text[at..].split_once("?v="))
             .map(|(path, _)| path.to_owned())
             .filter(|path| !path.contains(['"', ' ', '<', '\n']))
@@ -1538,9 +1538,11 @@ fn every_file_the_maps_name_is_served() {
     assert!(wanted.iter().any(|path| path.starts_with("/maps/minimap/")));
     assert!(wanted.iter().any(|path| path.starts_with("/maps/icons/")));
     assert!(wanted.iter().any(|path| path.starts_with("/damage/maps/")));
+    assert!(wanted.iter().any(|path| path.starts_with("/wiki/icons/maps/")));
     for path in &wanted {
         let (_, bytes) = crate::maps::file(path)
             .or_else(|| crate::damage::file(path))
+            .or_else(|| crate::icons::file(path))
             .unwrap_or_else(|| panic!("{path}"));
         assert!(!bytes.is_empty(), "{path}");
     }
