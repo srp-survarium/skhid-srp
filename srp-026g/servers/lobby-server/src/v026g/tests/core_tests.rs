@@ -182,6 +182,13 @@ impl World {
 
     /// The client's account. (The guard must not be held across a round:
     /// the lobby locks the account too.)
+    /// A counted public match of now with `weapon` for the client at `index`
+    /// (the Players page's order).
+    fn played_with(&self, index: usize, weapon: u16) {
+        self.accounts
+            .favourite_played(self.ids[index].0, session::v026g::quests::now(), weapon);
+    }
+
     fn account(&self, index: usize) -> std::sync::MutexGuard<'static, Account> {
         let account = self
             .accounts
@@ -278,7 +285,7 @@ fn the_ranking_page_is_answered_as_ever_and_srps_own_requests_touch_nothing_of_i
     let mut world = World::new();
     let alice = world.connect("Alice");
     let bob = world.connect("Bob");
-    world.account(bob).rating += 100;
+    world.played_with(bob, 155);
     let addr = world.clients[alice].0;
     let pushed = |world: &World| world.core.links[&addr].pushed.clone();
     let ranked_sent = |world: &World| world.core.player(addr).unwrap().ranked_sent;
@@ -297,7 +304,7 @@ fn the_ranking_page_is_answered_as_ever_and_srps_own_requests_touch_nothing_of_i
             Decoded::Tutorial { show: false, .. },
             Decoded::PlayerElo { place: 2, .. },
             Decoded::EloList(rows)
-        ] if rows.len() == 2 && rows[0].0 == "Bob" && rows[0].1 == 1 && rows[1].0 == "Alice"
+        ] if rows.len() == 2 && rows[0] == ("Bob".into(), 1, 1, 1 - 155) && rows[1] == ("Alice".into(), 2, 0, 0)
     ));
     world.ask(alice, request::ranking(1, 1));
     let second = world.take(alice);
@@ -857,7 +864,7 @@ fn the_queries_are_answered() {
     let alice = world.connect("Alice");
     let bob = world.connect("Bob");
     world.take(alice);
-    world.account(bob).rating += 100;
+    world.played_with(bob, 155);
 
     world.ask(alice, request::query(0x37));
     assert!(matches!(world.take(alice)[..], [Decoded::Skills { .. }]));
@@ -2551,12 +2558,11 @@ fn a_finished_match_pays_its_players_and_shows_them_the_results() {
             account.inventory.len()
         );
     }
-    // Alice won with three kills: paid, and rated up.
+    // Alice won with three kills: paid.
     {
         let after = world.account(alice);
         assert!(after.generic_money > before.generic_money);
         assert!(after.exp_total > before.exp_total);
-        assert!(after.rating > before.rating);
     }
     // Shown once.
     world.advance(Duration::from_secs(3));

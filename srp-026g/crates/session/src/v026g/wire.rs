@@ -226,9 +226,17 @@ pub fn unlocked_factions(account: &Account) -> ServerMessage {
     lobby::unlocked_factions(rules::unlocked_factions(account))
 }
 
-/// `90`: the account's row of the ranking, at `place` (from 1).
-pub fn player_elo(account: &Account, place: u32) -> ServerMessage {
-    lobby::player_elo(place, account.rating, account.rating_before)
+/// The account's own row of the Players page ([`super::GameAccounts::ranking`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnRow {
+    /// From 1.
+    pub place: u32,
+    pub favourite: Option<super::favourite::Favourite>,
+}
+
+/// `90`: the account's own row of the Players page.
+pub fn player_row(row: OwnRow) -> ServerMessage {
+    lobby::player_row(row.place, row.favourite)
 }
 
 /// `9B`: the chances and prices of an item's upgrade ("craft"). The lobby's
@@ -259,9 +267,9 @@ pub struct SignInInfo {
     pub now: u64,
     /// The client's `2E` flag: it has no shop records yet.
     pub need_shop_items: bool,
-    /// How many players the ranking has, and the account's place (from 1).
+    /// How many players the Players page has, and the account's row there.
     pub ranked_players: u32,
-    pub place: u32,
+    pub own: OwnRow,
     pub players_online: u32,
     pub games_online: u32,
     pub minutes_to_maintenance: u32,
@@ -274,7 +282,10 @@ impl SignInInfo {
             now,
             need_shop_items: true,
             ranked_players: 1,
-            place: 1,
+            own: OwnRow {
+                place: 1,
+                favourite: None,
+            },
             players_online: 1,
             games_online: 0,
             minutes_to_maintenance: MINUTES_TO_MAINTENANCE,
@@ -295,7 +306,7 @@ pub fn sign_in_push(account: &Account, info: &SignInInfo) -> Result<Vec<ServerMe
     let mut push = vec![
         lobby::signed_in(0, false),
         lobby::base_info(info.ranked_players, &account.name),
-        player_elo(account, info.place),
+        player_row(info.own),
         money(account),
         unlocked_factions(account),
         reputations(account)?,

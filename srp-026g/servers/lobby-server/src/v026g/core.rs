@@ -641,11 +641,17 @@ impl<'a> Core<'a> {
         };
         self.accounts.mark_dirty(account_id);
         // With no account locked: the ranking locks each in turn.
-        let ranking = self.accounts.ranking();
-        let place = ranking
-            .iter()
-            .position(|row| row.0 == account_id)
-            .map_or(0, |index| index as u32 + 1);
+        let ranking = self.accounts.ranking(unix);
+        let own = match ranking.iter().position(|row| row.account_id == account_id) {
+            Some(index) => wire::OwnRow {
+                place: index as u32 + 1,
+                favourite: ranking[index].favourite,
+            },
+            None => wire::OwnRow {
+                place: 0,
+                favourite: None,
+            },
+        };
         let online = self.online_counts();
         let (push, balance) = {
             let game = game.locked();
@@ -653,7 +659,7 @@ impl<'a> Core<'a> {
                 now: unix,
                 need_shop_items,
                 ranked_players: ranking.len() as u32,
-                place,
+                own,
                 players_online: online.0,
                 games_online: online.1,
                 minutes_to_maintenance: online.2,
@@ -743,9 +749,8 @@ impl<'a> Core<'a> {
             .iter()
             .take(lobby::RANKING_PAGE_ROWS)
             .map(|row| lobby::Ranked {
-                name: row.1.clone(),
-                rating: row.2,
-                rating_before: row.3,
+                name: row.name.clone(),
+                favourite: row.favourite,
             })
             .collect();
         if let Some(flush) = lobby::ranking_flush(&top) {
@@ -977,7 +982,7 @@ impl<'a> Core<'a> {
         let online = self.online_counts();
         let accounts = self.accounts.len();
         if accounts != self.ranked.0 {
-            self.ranked = (accounts, self.accounts.ranking().len() as u32);
+            self.ranked = (accounts, self.accounts.ranked() as u32);
         }
         let ranked = self.ranked.1;
         for addr in self.players() {

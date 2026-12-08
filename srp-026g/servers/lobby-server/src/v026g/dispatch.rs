@@ -565,13 +565,14 @@ impl Core<'_> {
         }
     }
 
-    /// `3B 00 <start> <count>`: the ranking rows the page asks for. The
-    /// page opens with `start` 0: the count and the account's own row were
+    /// `3B 00 <start> <count>`: the rows of the Players page (the stock
+    /// ranking page) it asks for, each with its favourite weapon
+    /// (`GameAccounts::ranking`). The page opens with `start` 0: the count and the account's own row were
     /// sent at sign-in, and players who signed up or moved since have
     /// changed them.
     fn ranking(&mut self, who: &Who, start: u32, count: u8) {
         // With no account locked: the ranking locks each in turn.
-        let ranking = self.accounts.ranking();
+        let ranking = self.accounts.ranking(quests::now());
         let from = (start as usize).min(ranking.len());
         let to = (from + usize::from(count)).min(ranking.len());
         if start == 0 {
@@ -587,9 +588,12 @@ impl Core<'_> {
             if let Some(player) = self.player_mut(who.addr) {
                 player.ranked_sent = ranking.len() as u32;
             }
-            if let Some(place) = ranking.iter().position(|row| row.0 == who.account_id) {
-                let row = &ranking[place];
-                self.send(who.addr, lobby::player_elo(place as u32 + 1, row.2, row.3));
+            if let Some(place) = ranking.iter().position(|row| row.account_id == who.account_id) {
+                let own = wire::OwnRow {
+                    place: place as u32 + 1,
+                    favourite: ranking[place].favourite,
+                };
+                self.send(who.addr, wire::player_row(own));
                 // The own place under the list: a right-click on it is the
                 // asker, however the ranking moves.
                 self.ranked_shown(who, place as u32, vec![who.account_id]);
@@ -598,16 +602,15 @@ impl Core<'_> {
         let rows: Vec<Ranked> = ranking[from..to]
             .iter()
             .map(|row| Ranked {
-                name: row.1.clone(),
-                rating: row.2,
-                rating_before: row.3,
+                name: row.name.clone(),
+                favourite: row.favourite,
             })
             .collect();
         // Who each row of the page is: a right-click on it asks for that
         // account's kits by its place (`gear`), whatever moved since.
-        let shown = ranking[from..to].iter().map(|row| row.0).collect();
+        let shown = ranking[from..to].iter().map(|row| row.account_id).collect();
         self.ranked_shown(who, from as u32, shown);
-        self.send_made(who.addr, lobby::elo_list(from as u32, &rows));
+        self.send_made(who.addr, lobby::ranking_list(from as u32, &rows));
     }
 
     /// `3B 00 <start> <count>` with a start of [`lobby::RESERVED_START`] or

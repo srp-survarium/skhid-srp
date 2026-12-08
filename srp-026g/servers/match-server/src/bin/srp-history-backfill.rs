@@ -5,7 +5,7 @@
 //! ```text
 //! srp-history-backfill extract --data <server-game-data.db> --out <facts.jsonl> <recording>...
 //! srp-history-backfill bundle --db <copy of srp.db> --data <server-game-data.db> --out <bundle.db>
-//!     [--reports <reports.jsonl>] [--logs <srp log>...] [--bot-names <a,b>]
+//!     [--reports <reports.jsonl>] [--bot-names <a,b>]
 //!     [--twists-from <unix>] [--] <facts.jsonl>...
 //! srp-history-backfill migrate --db <copy of srp.db>
 //! srp-history-backfill plays --db <srp.db> --recordings <dir> [--sample <n>] [--apply]
@@ -39,10 +39,9 @@
 //! - a free-for-all from `--twists-from` on: its twist is not recorded;
 //! - one whose map the game data no longer has.
 //!
-//! A line's rating after is its report's (`--reports`: the reports of the
-//! srp.db copies, one JSON a line) or its settle line's in srp's logs
-//! (`--logs`), else unknown; its experience is unknown (`None`): the pay of
-//! then is not kept.
+//! A room with a PIN is known by its report (`--reports`: the reports of the
+//! srp.db copies, one JSON a line). A line's experience is unknown (`None`):
+//! the pay of then is not kept.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{BufRead, BufReader, BufWriter, Write};
@@ -81,7 +80,7 @@ fn main() -> ExitCode {
 fn usage() -> String {
     "usage: srp-history-backfill extract --data <db> --out <facts.jsonl> <recording>...\n       \
      srp-history-backfill bundle --db <copy> --data <db> --out <bundle.db> [--reports <jsonl>] \
-     [--logs <log>...] [--bot-names <a,b>] [--twists-from <unix>] [--] <facts.jsonl>...\n       \
+     [--bot-names <a,b>] [--twists-from <unix>] [--] <facts.jsonl>...\n       \
      srp-history-backfill migrate --db <copy>\n       \
      srp-history-backfill plays --db <srp.db> --recordings <dir> [--sample <n>] [--apply]"
         .to_owned()
@@ -142,10 +141,6 @@ impl Options {
             .and_then(|values| values.first())
             .map(String::as_str)
             .ok_or_else(|| format!("--{name} is needed\n{}", usage()))
-    }
-
-    fn all(&self, name: &str) -> &[String] {
-        self.values.get(name).map_or(&[], Vec::as_slice)
     }
 }
 
@@ -213,15 +208,13 @@ enum LeftOut {
     UnknownMap,
 }
 
-/// A line's rating after, by match id and account (reports) or name (logs).
+/// The matches of a room with a PIN, by match id (reports).
 #[derive(Default)]
-struct Ratings {
-    by_account: HashMap<(u32, u32), u16>,
-    by_name: HashMap<(u32, String), u16>,
+struct Privates {
     private: HashSet<u32>,
 }
 
-impl Ratings {
+impl Privates {
     fn read_reports(&mut self, path: &str) -> Result<(), String> {
         let file = std::fs::File::open(path).map_err(|error| format!("{path}: {error}"))?;
         for line in BufReader::new(file).lines() {
@@ -236,62 +229,8 @@ impl Ratings {
             if report["private"].as_bool() == Some(true) {
                 self.private.insert(match_id);
             }
-            for player in report["players"].as_array().into_iter().flatten() {
-                if let (Some(account), Some(rating)) = (player["a"].as_u64(), player["ra"].as_u64())
-                {
-                    self.by_account
-                        .insert((match_id, account as u32), rating as u16);
-                }
-            }
         }
         Ok(())
-    }
-
-    /// srp's settle lines: `Match 0x<id>: <name> (<standing>) gets ... rating <a> -> <b> (score <s>)`.
-    fn read_log(&mut self, path: &str) -> Result<(), String> {
-        let bytes = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
-        let text = String::from_utf8_lossy(&bytes);
-        for line in text.lines() {
-            let Some(at) = line.find("Match 0x") else {
-                continue;
-            };
-            let line = &line[at + 8..];
-            let Some((id, rest)) = line.split_once(": ") else {
-                continue;
-            };
-            let Ok(match_id) = u32::from_str_radix(id, 16) else {
-                continue;
-            };
-            let Some(gets) = rest.find(") gets ") else {
-                continue;
-            };
-            let Some(open) = rest[..gets].rfind(" (") else {
-                continue;
-            };
-            let name = &rest[..open];
-            let Some(rating) = rest.rfind(" rating ") else {
-                continue;
-            };
-            let Some((_, after)) = rest[rating + 8..].split_once(" -> ") else {
-                continue;
-            };
-            let Some(after) = after
-                .split(' ')
-                .next()
-                .and_then(|value| value.parse::<u16>().ok())
-            else {
-                continue;
-            };
-            self.by_name.insert((match_id, name.to_owned()), after);
-        }
-        Ok(())
-    }
-
-    fn of(&self, match_id: u32, account: u32, name: &str) -> Option<u16> {
-        self.by_account
-            .get(&(match_id, account))
-            .or_else(|| self.by_name.get(&(match_id, name.to_owned())))
-            .copied()
     }
 }
 
@@ -323,11 +262,10 @@ fn bundle(args: &[String]) -> Result<(), String> {
             "data",
             "out",
             "reports",
-            "logs",
             "bot-names",
             "twists-from",
         ],
-        &["logs"],
+        &[],
     )?;
     init_data(options.one("data")?)?;
     let copy = options.one("db")?;
@@ -353,12 +291,9 @@ fn bundle(args: &[String]) -> Result<(), String> {
                 .collect()
         })
         .unwrap_or_default();
-    let mut ratings = Ratings::default();
+    let mut privates = Privates::default();
     if let Ok(path) = options.one("reports") {
-        ratings.read_reports(path)?;
-    }
-    for path in options.all("logs") {
-        ratings.read_log(path)?;
+        privates.read_reports(path)?;
     }
 
     // Every reading, one a recording: the one whose kits read.
@@ -425,7 +360,6 @@ fn bundle(args: &[String]) -> Result<(), String> {
 
     let mut left_out: BTreeMap<LeftOut, usize> = BTreeMap::new();
     let mut recorded = 0usize;
-    let mut unrated = 0usize;
     let mut lines = 0usize;
     for (stem, one) in &readings {
         let Some(facts) = &one.facts else {
@@ -448,7 +382,7 @@ fn bundle(args: &[String]) -> Result<(), String> {
             *left_out.entry(LeftOut::UnknownMap).or_default() += 1;
             continue;
         };
-        if ratings.private.contains(&result.match_id) {
+        if privates.private.contains(&result.match_id) {
             *left_out.entry(LeftOut::Private).or_default() += 1;
             continue;
         }
@@ -458,7 +392,7 @@ fn bundle(args: &[String]) -> Result<(), String> {
             *left_out.entry(LeftOut::TwistUnknown).or_default() += 1;
             continue;
         }
-        let Some(record) = record_of(facts, &result, &ratings, &known, &clans_by_tag, &bot_names)
+        let Some(record) = record_of(facts, &result, &known, &clans_by_tag, &bot_names)
         else {
             *left_out
                 .entry(LeftOut::Dropped("no account in it"))
@@ -466,11 +400,6 @@ fn bundle(args: &[String]) -> Result<(), String> {
             continue;
         };
         lines += record.players.len();
-        unrated += record
-            .players
-            .iter()
-            .filter(|player| player.line.rating.is_none())
-            .count();
         repository
             .record_match(&record)
             .map_err(|error| error.to_string())?;
@@ -480,7 +409,7 @@ fn bundle(args: &[String]) -> Result<(), String> {
 
     write_bundle(&connection, copy)?;
     println!(
-        "{recorded}\tmatches made again from their recordings ({lines} lines, {unrated} with no rating known)"
+        "{recorded}\tmatches made again from their recordings ({lines} lines)"
     );
     for (why, count) in left_out {
         println!("{count}\tleft out: {why:?}");
@@ -492,7 +421,6 @@ fn bundle(args: &[String]) -> Result<(), String> {
 fn record_of(
     facts: &MatchFacts,
     result: &rewards::MatchResult,
-    ratings: &Ratings,
     known: &HashSet<u32>,
     clans_by_tag: &HashMap<String, u32>,
     bot_names: &HashSet<String>,
@@ -507,10 +435,7 @@ fn record_of(
     let paid: Vec<Paid> = latest
         .players
         .iter()
-        .map(|player| Paid {
-            rating: ratings.of(latest.match_id, player.account_id, &player.name),
-            experience: None,
-        })
+        .map(|_| Paid { experience: None })
         .collect();
     let kits = latest
         .players

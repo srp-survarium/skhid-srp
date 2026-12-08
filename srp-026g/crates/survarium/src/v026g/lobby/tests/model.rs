@@ -526,24 +526,23 @@ fn every_core_push_reads_back() {
         },
     );
     round_trip(
-        player_elo(3, 1500, 1490),
+        player_row(3, Some(FavouriteWeapon { weapon: 155, games: 42 })),
         Decoded::PlayerElo {
             place: 3,
-            rating: 1500,
-            rating_before: 1490,
+            games: 42,
+            weapon: 155,
         },
     );
     round_trip(
-        elo_list(
+        ranking_list(
             0,
             &[Ranked {
                 name: "Bob".into(),
-                rating: 1500,
-                rating_before: 1520,
+                favourite: Some(FavouriteWeapon { weapon: 155, games: 42 }),
             }],
         )
         .unwrap(),
-        Decoded::EloList(vec![("Bob".into(), 1, 1500, -20)]),
+        Decoded::EloList(vec![("Bob".into(), 1, 42, -113)]),
     );
     let quest = QuestRecord {
         instance_id: 1,

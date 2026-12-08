@@ -1492,16 +1492,11 @@ impl Core<'_> {
             })
         } else {
             // With no account locked: the ranking locks each in turn.
-            let place = self
-                .accounts
-                .ranking()
-                .iter()
-                .position(|row| row.0 == who.account_id)
-                .map(|index| index as u32 + 1);
+            let own = self.accounts.own_row(who.account_id, quests::now());
             let account = who.account.locked();
             unseen
                 .report
-                .lobby_push(who.account_id, &account, quests::now(), place)
+                .lobby_push(who.account_id, &account, quests::now(), own)
         };
         match push {
             Some(Ok(push)) => {

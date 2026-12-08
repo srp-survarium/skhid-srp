@@ -11,10 +11,10 @@
 //! 2. the account's is the highest of its kits that can be played (the
 //!    client skips a kit of state 2, the premium kit, which srp sends for
 //!    none; only a kit that passes the Play check);
-//! 3. the rating adds the `modifier_value` of the last `elo_modifiers` row
-//!    whose `elo_min` it reaches;
-//! 4. the sum is a row of `items_levels_modifiers`: its `item_level_min`
-//!    is the level.
+//! 3. that is a row of `items_levels_modifiers`: its `item_level_min` is
+//!    the level. The client adds a rating's `elo_modifiers` row first; srp
+//!    keeps no rating (removed 2026-12-08), and the number the client takes
+//!    for one never reaches a row that adds anything (`push::player_row`).
 //!
 //! **The match's level** is an index into `match_levels_dict`, the reward
 //! multipliers: [choice] the mean of its players' levels, rounded (the
@@ -67,30 +67,17 @@ pub fn gear_level(account: &Account, now: u64) -> u8 {
         .unwrap_or(0)
 }
 
-/// What a rating adds to the level (step 3).
-pub fn elo_modifier(rating: u16) -> u8 {
-    let mut modifier = 0;
-    for row in &Dictionary::shared().match_maker.elo_modifiers {
-        if u32::from(rating) < row.elo_min {
-            break;
-        }
-        modifier = row.modifier_value;
-    }
-    modifier.min(u32::from(u8::MAX)) as u8
-}
-
-/// The account's level (step 4).
+/// The account's level (step 3).
 pub fn level(account: &Account, now: u64) -> Level {
-    level_of(gear_level(account, now), account.rating)
+    level_of(gear_level(account, now))
 }
 
-/// [`level`] of a gear level and a rating.
-pub fn level_of(gear_level: u8, rating: u16) -> Level {
+/// [`level`] of a gear level.
+pub fn level_of(gear_level: u8) -> Level {
     let rows = &Dictionary::shared().match_maker.items_levels_modifiers;
-    let index = usize::from(gear_level) + usize::from(elo_modifier(rating));
-    // The client indexes the rows unchecked; the data's 21 take the
-    // highest gear (15) with the highest rating's modifier (5).
-    match rows.get(index).or(rows.last()) {
+    // The client indexes the rows unchecked; the data's 21 are made for
+    // the highest gear (15) with its rating's highest modifier (5).
+    match rows.get(usize::from(gear_level)).or(rows.last()) {
         Some(row) => Level {
             min: row.item_level_min.min(u32::from(u8::MAX)) as u8,
         },
@@ -230,23 +217,12 @@ mod tests {
     }
 
     #[test]
-    fn the_rating_moves_the_level_up_by_the_datas_rows() {
-        assert_eq!(elo_modifier(0), 0);
-        assert_eq!(elo_modifier(100), 0);
-        assert_eq!(elo_modifier(10_000), 0);
-        assert_eq!(elo_modifier(10_001), 1);
-        assert_eq!(elo_modifier(12_500), 3);
-        assert_eq!(elo_modifier(14_001), 5);
-        assert_eq!(elo_modifier(u16::MAX), 5);
-
-        assert_eq!(level_of(0, 100), Level { min: 0 });
-        assert_eq!(level_of(3, 11_500), Level { min: 5 });
-        assert_eq!(level_of(14, 100), Level { min: 14 });
+    fn the_level_is_the_gear_levels_row() {
+        assert_eq!(level_of(0), Level { min: 0 });
+        assert_eq!(level_of(14), Level { min: 14 });
         // The rows past 15 are all of item level 15.
-        assert_eq!(level_of(15, 100), Level { min: 15 });
-        assert_eq!(level_of(13, 14_500), Level { min: 15 });
-        assert_eq!(level_of(15, 15_000), Level { min: 15 });
-        assert_eq!(level_of(200, 15_000), Level { min: 15 });
+        assert_eq!(level_of(15), Level { min: 15 });
+        assert_eq!(level_of(200), Level { min: 15 });
     }
 
     #[test]
@@ -260,7 +236,7 @@ mod tests {
         assert_eq!(match_level(&[15; 16]), 15);
         // Never past the multipliers' last row.
         assert_eq!(match_level(&[200, 200]), 20);
-        // The highest gear (15) is the highest level, whatever the rating.
+        // The highest gear (15) is the highest level.
         assert_eq!(highest_match_level(), 15);
         assert!(
             Dictionary::shared()

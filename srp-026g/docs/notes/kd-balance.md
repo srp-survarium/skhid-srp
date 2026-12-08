@@ -7,6 +7,9 @@ small noise", so the same players do not always end up on the same side. Of 2026
 people being split always evenly", "strong players should wait usually for free space". Picks
 marked *(pick)* are the worker's, for the owner to change.
 
+The visible rating (an Elo of wins and losses) never counted in the sides; it was removed on
+2026-12-08 (`match_history.md`, "The rating"). What the sides are made with is below, unchanged.
+
 Code: `session::v026g::level_stats` (the record, the formula), `session::v026g::rooms` (`Party`,
 `sides`, `NOISE_MILLI`), `session::v026g::rewards` (`Results::raise_match_gear`, what `settle`
 counts), `session::Strength`, the lobby's `rooms.rs` (`room_start`, `late_placement`) and

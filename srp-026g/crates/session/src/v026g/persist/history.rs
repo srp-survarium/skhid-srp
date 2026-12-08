@@ -497,7 +497,7 @@ impl MatchKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Eligibility {
     Counted,
-    /// A test bot or a server bot played in it (it moved no rating either).
+    /// A test bot or a server bot played in it (it moved no balance rating either).
     WithBots,
     /// Fewer than [`Eligibility::MIN_HUMANS`] accounts were in it.
     FewPlayers,
@@ -606,7 +606,7 @@ impl Winner {
 }
 
 /// What a match was for one of its players, said once, when it is settled
-/// (`rewards`), as its rating took it: one who left a match that had a
+/// (`rewards`): one who left a match that had a
 /// winner lost it, whatever its team did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
@@ -896,9 +896,6 @@ pub enum MatchRanking {
     Assists,
     /// Headshots by kills: a match without a kill comes last either way.
     HeadshotRate,
-    /// The visible rating after the match: one not known comes last either
-    /// way.
-    Rating,
 }
 
 impl MatchRanking {
@@ -919,7 +916,6 @@ impl MatchRanking {
             Self::Accuracy => "CAST(p.hits AS REAL) / nullif(p.shots, 0)",
             Self::Assists => "p.assists",
             Self::HeadshotRate => "CAST(p.headshots AS REAL) / nullif(p.kills, 0)",
-            Self::Rating => "p.rating",
         };
         format!(
             "{number} {} NULLS LAST, p.ended_at DESC, p.match_id DESC",
@@ -970,9 +966,6 @@ pub struct PlayerLine {
     pub seat: u8,
     pub presence: Presence,
     pub outcome: Outcome,
-    /// The visible rating after the match; `None`: not known (a match
-    /// made again from its recording, [`Source::Recording`]).
-    pub rating: Option<u16>,
     pub score: u64,
     pub kills: u64,
     pub deaths: u64,
@@ -989,8 +982,6 @@ pub struct PlayerLine {
 /// `None` where it is not known (a match made again from its recording).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Paid {
-    /// The visible rating after the match.
-    pub rating: Option<u16>,
     /// The experience the match paid for its play.
     pub experience: Option<u32>,
 }
@@ -1122,8 +1113,6 @@ impl Order {
 /// What the players' top list sorts by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PlayerRanking {
-    /// The visible rating.
-    Rating,
     Totals(TotalsKey),
     /// Hits by shots, of the players with [`ACCURACY_MIN_SHOTS`] or more.
     Accuracy,
@@ -1198,7 +1187,6 @@ pub struct PlayerCard {
     pub player: Named,
     pub level: u8,
     pub experience: u32,
-    pub rating: u16,
     /// `(skill id, points)` of the skills it has points in, as it took them.
     pub skills: Vec<(u16, u8)>,
     pub totals: Totals,
@@ -1235,6 +1223,17 @@ pub struct PlayerMatch {
     pub kits: Vec<KitLine>,
 }
 
+/// A player's weapons of one match ([`MatchHistory::held_since`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HeldMatch {
+    pub match_id: i64,
+    pub account_id: u32,
+    /// Unix seconds.
+    pub ended_at: u64,
+    /// By items_dict id: `held_ms` and `kills` alone.
+    pub weapons: BTreeMap<u16, WeaponCounts>,
+}
+
 /// A player's most used items of its public matches, most matches first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Favourites {
@@ -1249,7 +1248,6 @@ pub struct TopPlayer {
     /// None if the player has no kills with recorded weapon stats.
     pub wall_kill_rate: Option<f64>,
     pub level: u8,
-    pub rating: u16,
     pub totals: Totals,
 }
 
@@ -1372,7 +1370,6 @@ pub struct ClanMember {
     pub player: Named,
     pub commander: bool,
     pub level: u8,
-    pub rating: u16,
     /// All its public matches, in the clan or not.
     pub totals: Totals,
 }
@@ -1448,11 +1445,11 @@ pub(super) fn record(
         let counters = &line.counters;
         transaction.execute(
             "INSERT INTO g26_match_players (match_id, account_id, clan_id, team, place, presence,
-                 rating, score, kills, deaths, assists, headshots, grenade_kills, melee_kills,
+                 score, kills, deaths, assists, headshots, grenade_kills, melee_kills,
                  batteries, captures, artefacts, shots, hits, seat, outcome, played_ms, experience,
                  ended_at, whole)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)",
+                 ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)",
             params![
                 match_id,
                 player.account_id,
@@ -1460,7 +1457,6 @@ pub(super) fn record(
                 line.team,
                 line.place,
                 line.presence.as_str(),
-                line.rating,
                 line.score as i64,
                 line.kills as i64,
                 line.deaths as i64,
@@ -1916,8 +1912,8 @@ const SUMMARY: &str = "m.id, m.ended_at, m.duration_ms, m.map_id, m.game_mode, m
      (SELECT COUNT(*) FROM g26_match_players n WHERE n.match_id = m.id), m.eligibility,
      m.replay_id";
 const SUMMARY_COLUMNS: usize = 12;
-/// The columns of a [`PlayerLine`] of `p` (twenty).
-const LINE: &str = "p.team, p.place, p.presence, p.rating, p.score, p.kills, p.deaths, p.assists,
+/// The columns of a [`PlayerLine`] of `p` (nineteen).
+const LINE: &str = "p.team, p.place, p.presence, p.score, p.kills, p.deaths, p.assists,
      p.headshots, p.grenade_kills, p.melee_kills, p.batteries, p.captures, p.artefacts, p.shots,
      p.hits, p.seat, p.outcome, p.played_ms, p.experience";
 /// The columns of [`Totals`] of `t` ([`TOTALS_COLUMNS`]).
@@ -2048,30 +2044,29 @@ fn summary_at(row: &Row, at: usize) -> rusqlite::Result<MatchSummary> {
 
 fn line_at(row: &Row, at: usize) -> rusqlite::Result<PlayerLine> {
     let presence: String = row.get(at + 2)?;
-    let outcome: String = row.get(at + 17)?;
+    let outcome: String = row.get(at + 16)?;
     Ok(PlayerLine {
         team: row.get(at)?,
         place: row.get(at + 1)?,
-        seat: row.get(at + 16)?,
+        seat: row.get(at + 15)?,
         presence: Presence::parse(&presence).ok_or_else(|| bad("presence", &presence))?,
         outcome: Outcome::parse(&outcome).ok_or_else(|| bad("outcome", &outcome))?,
-        rating: row.get(at + 3)?,
-        score: u64_at(row, at + 4)?,
-        kills: u64_at(row, at + 5)?,
-        deaths: u64_at(row, at + 6)?,
+        score: u64_at(row, at + 3)?,
+        kills: u64_at(row, at + 4)?,
+        deaths: u64_at(row, at + 5)?,
         counters: Counters {
-            assists: u64_at(row, at + 7)?,
-            headshots: u64_at(row, at + 8)?,
-            grenade_kills: u64_at(row, at + 9)?,
-            melee_kills: u64_at(row, at + 10)?,
-            batteries: u64_at(row, at + 11)?,
-            capture_hundredths: u64_at(row, at + 12)?,
-            artefacts: u64_at(row, at + 13)?,
-            shots: u64_at(row, at + 14)?,
-            hits: u64_at(row, at + 15)?,
+            assists: u64_at(row, at + 6)?,
+            headshots: u64_at(row, at + 7)?,
+            grenade_kills: u64_at(row, at + 8)?,
+            melee_kills: u64_at(row, at + 9)?,
+            batteries: u64_at(row, at + 10)?,
+            capture_hundredths: u64_at(row, at + 11)?,
+            artefacts: u64_at(row, at + 12)?,
+            shots: u64_at(row, at + 13)?,
+            hits: u64_at(row, at + 14)?,
         },
-        played_ms: row.get(at + 18)?,
-        experience: row.get(at + 19)?,
+        played_ms: row.get(at + 17)?,
+        experience: row.get(at + 18)?,
     })
 }
 
@@ -2255,7 +2250,7 @@ impl MatchHistory {
         Ok(connection
             .query_row(
                 &format!(
-                    "SELECT {NAMED}, a.exp_total, a.rating, {TOTALS}
+                    "SELECT {NAMED}, a.exp_total, {TOTALS}
                      FROM g26_accounts a {CLAN_JOIN}
                      JOIN g26_player_totals t ON t.account_id = a.account_id
                      WHERE a.account_id = ?1"
@@ -2267,9 +2262,8 @@ impl MatchHistory {
                         player: named_at(row, 0)?,
                         level: level_of(experience),
                         experience,
-                        rating: row.get(5)?,
                         skills,
-                        totals: totals_at(row, 6)?,
+                        totals: totals_at(row, 5)?,
                     })
                 },
             )
@@ -2329,6 +2323,43 @@ impl MatchHistory {
             weapons: of(Gear::Weapon)?,
             armour: of(Gear::Armour)?,
         })
+    }
+
+    /// What each player held of each weapon in the counted public matches
+    /// that ended at `since` or later (`held_ms` and `kills` alone): the
+    /// players' favourite weapons ([`crate::v026g::favourite`]), read once
+    /// at srp's start. By match and player, with the match's end.
+    pub fn held_since(&self, since: u64) -> Result<Vec<HeldMatch>, PersistError> {
+        let connection = self.reader();
+        let mut statement = connection.prepare(
+            "SELECT w.match_id, w.account_id, m.ended_at, w.dict_id, w.held_ms, w.kills
+             FROM g26_matches m JOIN g26_match_weapons w ON w.match_id = m.id
+             WHERE m.ended_at >= ?1 AND m.kind = 'public' AND m.eligibility = 'counted'
+             ORDER BY w.match_id, w.account_id",
+        )?;
+        let mut rows = statement.query(params![since.min(i64::MAX as u64) as i64])?;
+        let mut held: Vec<HeldMatch> = Vec::new();
+        while let Some(row) = rows.next()? {
+            let match_id: i64 = row.get(0)?;
+            let account_id: u32 = row.get(1)?;
+            let counts = WeaponCounts {
+                held_ms: u64_at(row, 4)?,
+                kills: u64_at(row, 5)?,
+                ..WeaponCounts::default()
+            };
+            match held.last_mut() {
+                Some(last) if last.match_id == match_id && last.account_id == account_id => {
+                    last.weapons.insert(row.get(3)?, counts);
+                }
+                _ => held.push(HeldMatch {
+                    match_id,
+                    account_id,
+                    ended_at: u64_at(row, 2)?,
+                    weapons: BTreeMap::from([(row.get(3)?, counts)]),
+                }),
+            }
+        }
+        Ok(held)
     }
 
     /// The weapons the account fired or killed with in its counted public
@@ -2504,10 +2535,9 @@ impl MatchHistory {
             }
             top.push(TopPlayer {
                 player,
-                wall_kill_rate: row.get(6 + TOTALS_COLUMNS)?,
+                wall_kill_rate: row.get(5 + TOTALS_COLUMNS)?,
                 level: level_of(row.get(4)?),
-                rating: row.get(5)?,
-                totals: totals_at(row, 6)?,
+                totals: totals_at(row, 5)?,
             });
         }
         Ok(TopPage { players: top, more })
@@ -2803,7 +2833,7 @@ impl MatchHistory {
         // Its accepted members and its commander (who is one of them), of
         // those with a public match.
         let mut statement = connection.prepare_cached(&format!(
-            "SELECT {NAMED}, a.exp_total, a.rating, {TOTALS}
+            "SELECT {NAMED}, a.exp_total, {TOTALS}
              FROM g26_clan_members m JOIN g26_accounts a ON a.account_id = m.account_id
              {CLAN_JOIN}
              JOIN g26_player_totals t ON t.account_id = a.account_id
@@ -2816,8 +2846,7 @@ impl MatchHistory {
                 commander: player.account_id == leader_id,
                 player,
                 level: level_of(row.get(4)?),
-                rating: row.get(5)?,
-                totals: totals_at(row, 6)?,
+                totals: totals_at(row, 5)?,
             })
         })?;
         let members: Vec<ClanMember> = rows.collect::<Result<_, _>>()?;
@@ -2855,7 +2884,6 @@ fn top_query(by: PlayerRanking, order: Order) -> String {
     let played = "WHERE t.matches > 0".to_owned();
     // What is left out, the number sorted by, and what parts equal ones.
     let (filter, number, tie) = match by {
-        PlayerRanking::Rating => (played, "a.rating".to_owned(), "a.account_id"),
         PlayerRanking::Totals(key) => (played, format!("t.{}", key.column()), "t.account_id"),
         PlayerRanking::Accuracy => (
             format!("WHERE t.shots >= {ACCURACY_MIN_SHOTS}"),
@@ -2873,7 +2901,7 @@ fn top_query(by: PlayerRanking, order: Order) -> String {
         PlayerRanking::WallKillRate => (averaged, "wall_kill_rate".to_owned(), "t.account_id"),
     };
     format!(
-        "SELECT {NAMED}, a.exp_total, a.rating, {TOTALS},
+        "SELECT {NAMED}, a.exp_total, {TOTALS},
                 (SELECT CAST(sum(w.wall_kills) AS REAL) / nullif(sum(w.kills), 0)
                  FROM g26_player_weapons w WHERE w.account_id = t.account_id) AS wall_kill_rate
          FROM g26_player_totals t JOIN g26_accounts a ON a.account_id = t.account_id
@@ -2991,7 +3019,6 @@ mod tests {
             } else {
                 Outcome::Lost
             },
-            rating: Some(100),
             score,
             kills,
             deaths,
@@ -3134,7 +3161,6 @@ mod tests {
     fn repository(dir: &TempDir) -> (SqliteGameRepository, MatchHistory) {
         let mut repository = SqliteGameRepository::open(&dir.db()).unwrap();
         let mut alice = Account::new("Alice");
-        alice.rating = 150;
         *alice.skills_mut() = vec![(103, 2), (101, 5)];
         repository.save(10, &alice).unwrap();
         repository.save(11, &Account::new("Bob")).unwrap();
@@ -3324,8 +3350,8 @@ mod tests {
 
     /// A match of before the history written after it (made again from its
     /// recording) takes the next number, and is listed by its end: after
-    /// the newer ones in every list, pages and days alike. Its line may have
-    /// no rating; the matches of srp keep their numbers.
+    /// the newer ones in every list, pages and days alike. The matches of srp
+    /// keep their numbers.
     #[test]
     fn matches_are_listed_by_their_end_whatever_their_number() {
         let dir = TempDir::new("by-end");
@@ -3334,9 +3360,6 @@ mod tests {
         repository.record_match(&record(PUBLIC, 6_000)).unwrap();
         let mut old = record(PUBLIC, 1_000);
         old.source = Source::Recording;
-        for player in &mut old.players {
-            player.line.rating = None;
-        }
         repository.record_match(&old).unwrap();
         repository.record_match(&record(PUBLIC, 7_000)).unwrap();
         // Numbers in the order of writing: 1 (5000), 2 (6000), 3 (1000), 4 (7000).
@@ -3358,16 +3381,13 @@ mod tests {
             [4, 2, 1, 3]
         );
         assert_eq!(ids(history.matches(Some(1), 10, Some(7)).unwrap()), [3]);
-        let played: Vec<(u64, Option<u16>)> = history
+        let played: Vec<u64> = history
             .player_matches(10, MatchesPage::newest(10))
             .unwrap()
             .iter()
-            .map(|played| (played.summary.id, played.line.rating))
+            .map(|played| played.summary.id)
             .collect();
-        assert_eq!(
-            played,
-            [(4, Some(100)), (2, Some(100)), (1, Some(100)), (3, None)]
-        );
+        assert_eq!(played, [4, 2, 1, 3]);
         let paged: Vec<u64> = history
             .player_matches(10, MatchesPage { after: 3, ..MatchesPage::newest(10) })
             .unwrap()
@@ -3438,17 +3458,6 @@ mod tests {
         assert_eq!(source, "live");
         let played = history.player_matches(10, MatchesPage::newest(5)).unwrap();
         assert_eq!((played.len(), played[0].line.kills), (1, 9));
-        // A line may now have no rating.
-        connection
-            .execute(
-                "UPDATE g26_match_players SET rating = NULL WHERE match_id = 1",
-                [],
-            )
-            .unwrap();
-        assert_eq!(
-            history.player_matches(10, MatchesPage::newest(5)).unwrap()[0].line.rating,
-            None
-        );
     }
 
     /// The recount of the matches written `few_players` while six were
@@ -3726,7 +3735,7 @@ mod tests {
         );
         assert!(
             history
-                .top(PlayerRanking::Rating, Order::Descending, 0, 10, &everything)
+                .top(PlayerRanking::Totals(TotalsKey::Matches), Order::Descending, 0, 10, &everything)
                 .unwrap().players
                 .is_empty()
         );
@@ -3917,11 +3926,9 @@ mod tests {
                 tag: "SKH".to_owned()
             })
         );
-        assert_eq!(card.rating, 150);
         assert_eq!(card.skills, [(103, 2), (101, 5)]);
         // The build of the active loadout (`skill-loadouts.md`): loadout 3, carrying build 2.
         let mut alice = Account::new("Alice");
-        alice.rating = 150;
         *alice.skills_mut() = vec![(103, 2), (101, 5)];
         crate::v026g::presets::choose(&mut alice, 3, 0).unwrap();
         crate::v026g::presets::choose_skill_build(&mut alice, survarium::v026g::skills::BuildId::ALL[1]);
@@ -4027,21 +4034,20 @@ mod tests {
     fn a_players_matches_sort_by_any_of_their_numbers() {
         let dir = TempDir::new("match-sorts");
         let (mut repository, history) = repository(&dir);
-        // (place, score, kills, deaths, assists, headshots, shots, hits, rating)
+        // (place, score, kills, deaths, assists, headshots, shots, hits)
         let lines = [
-            (1, 300, 14, 6, 1, 2, 100, 40, Some(100)),
-            (3, 120, 0, 9, 4, 0, 0, 0, None),
-            (2, 210, 5, 2, 0, 5, 60, 30, Some(120)),
-            (5, 80, 2, 0, 2, 1, 30, 3, Some(90)),
+            (1, 300, 14, 6, 1, 2, 100, 40),
+            (3, 120, 0, 9, 4, 0, 0, 0),
+            (2, 210, 5, 2, 0, 5, 60, 30),
+            (5, 80, 2, 0, 2, 1, 30, 3),
         ];
-        for (at, (place, score, kills, deaths, assists, headshots, shots, hits, rating)) in
+        for (at, (place, score, kills, deaths, assists, headshots, shots, hits)) in
             lines.into_iter().enumerate()
         {
             let mut record = record(PUBLIC, 100 * (at as u64 + 1));
             record.info.match_level = 10 + (at as u16 * 7) % 4;
             let line = &mut record.players[0].line;
-            (line.place, line.score, line.kills, line.deaths, line.rating) =
-                (place, score, kills, deaths, rating);
+            (line.place, line.score, line.kills, line.deaths) = (place, score, kills, deaths);
             (line.counters.assists, line.counters.headshots) = (assists, headshots);
             (line.counters.shots, line.counters.hits) = (shots, hits);
             repository.record_match(&record).unwrap();
@@ -4063,7 +4069,6 @@ mod tests {
                 MatchRanking::Accuracy => ratio(line.counters.hits, line.counters.shots),
                 MatchRanking::Assists => Some(line.counters.assists as f64),
                 MatchRanking::HeadshotRate => ratio(line.counters.headshots, line.kills),
-                MatchRanking::Rating => line.rating.map(f64::from),
             }
         };
         for by in [
@@ -4077,7 +4082,6 @@ mod tests {
             MatchRanking::Accuracy,
             MatchRanking::Assists,
             MatchRanking::HeadshotRate,
-            MatchRanking::Rating,
         ] {
             for order in [Order::Descending, Order::Ascending] {
                 let page = |after, limit| {
@@ -4297,13 +4301,13 @@ mod tests {
             .map(|top| top.player.name.as_str())
             .collect();
         assert_eq!(names, ["Alice", "Bob"]);
-        let by_rating = history.top(PlayerRanking::Rating, Order::Descending, 0, 10, &|id| id != 10)
+        let without = history.top(PlayerRanking::Totals(TotalsKey::Matches), Order::Descending, 0, 10, &|id| id != 10)
             .unwrap().players;
-        assert_eq!(by_rating.len(), 1);
-        assert_eq!(by_rating[0].player.name, "Bob");
+        assert_eq!(without.len(), 1);
+        assert_eq!(without[0].player.name, "Bob");
         assert_eq!(
             history
-                .top(PlayerRanking::Rating, Order::Descending, 0, 1, &|_| true)
+                .top(PlayerRanking::Totals(TotalsKey::Matches), Order::Descending, 0, 1, &|_| true)
                 .unwrap().players
                 .len(),
             1
@@ -4734,8 +4738,7 @@ mod tests {
             "each account its own"
         );
         // A name an administrator took from it is not said, nor found by.
-        let mut renamed = Account::new("Alina");
-        renamed.rating = 150;
+        let renamed = Account::new("Alina");
         repository
             .save_admin(
                 10,

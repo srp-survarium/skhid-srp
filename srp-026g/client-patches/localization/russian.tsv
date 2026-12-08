@@ -4437,6 +4437,8 @@ st_srp_pierce_stone	Камень
 st_srp_pierce_tinplate	Жесть
 st_srp_pierce_value	%1$s · %2$s
 st_srp_play_in_squad	В отряде
+st_srp_players_favourite_weapon	Любимое оружие
+st_srp_players_title	Игроки
 st_srp_points_spent	Баллов потрачено
 st_srp_possible_modifiers	Возможные модификаторы
 st_srp_pvb_at_limit	Уже идёт максимум матчей с ботами одновременно, попробуйте через минуту

@@ -51,7 +51,7 @@ impl Core<'_> {
                 .rev()
                 .find_map(|(from, rows)| rows.get(index.checked_sub(*from as usize)?).copied())
         });
-        let account_id = shown.or_else(|| self.accounts.ranking().get(index?).map(|row| row.0));
+        let account_id = shown.or_else(|| self.accounts.ranking(session::v026g::quests::now()).get(index?).map(|row| row.account_id));
         match account_id {
             Some(account_id) => self.send_gear(who, account_id, place),
             None => log::info!(

@@ -268,7 +268,7 @@ the archive's index: a loader must follow them.
    - The queue's roster (`Matchmaking::add_bots`) has the bots' seats, so
      a late joiner's place counts from past them; the rewards keep nothing
      for account 0, and a match against bots (`PaidAs::WithBots`) moves
-     no rating, whoever is in its places.
+     no balance rating, whoever is in its places.
    - Tests: `match-server` `tests/driven.rs`, lobby
      `the_servers_bots_take_the_places_after_the_players`,
      `a_server_bot_wears_its_roles_kit_and_a_client_reads_it` and

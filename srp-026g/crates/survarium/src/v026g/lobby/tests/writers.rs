@@ -538,36 +538,39 @@ fn money_skills_and_the_small_pushes() {
     );
     assert_bytes(&reputations(&[], 0).unwrap(), "8E 00 00");
     assert_bytes(&base_info(42, "Alice"), "8F 2A000000 'Alice'");
-    assert_bytes(&player_elo(7, 1500, 1480), "90 07000000 DC05 C805");
-    // A row: name, place, rating, change (-10).
+    // The own row: place, games (42), weapon (155).
+    let ak = Some(FavouriteWeapon { weapon: 155, games: 42 });
+    assert_bytes(&player_row(7, ak), "90 07000000 2A00 9B00");
+    // None, and games past the most a rating would move the level by.
+    assert_bytes(&player_row(7, None), "90 07000000 0000 0000");
+    let many = Some(FavouriteWeapon { weapon: 155, games: 20_000 });
+    assert_bytes(&player_row(7, many), "90 07000000 1027 9B00");
+    // A row: name, place, games, games - weapon (-113).
     assert_bytes(
-        &elo_list(
+        &ranking_list(
             10,
             &[Ranked {
                 name: "Bob".into(),
-                rating: 1500,
-                rating_before: 1510,
+                favourite: ak,
             }],
         )
         .unwrap(),
-        "91 01 'Bob' 0B000000 DC05 F6FF",
+        "91 01 'Bob' 0B000000 2A00 8FFF",
     );
     // The flush: the ranking's top as a first page, then its first row
     // again up to 255 rows.
     let top = [
         Ranked {
             name: "Bob".into(),
-            rating: 102,
-            rating_before: 100,
+            favourite: Some(FavouriteWeapon { weapon: 100, games: 102 }),
         },
         Ranked {
             name: "Al".into(),
-            rating: 98,
-            rating_before: 100,
+            favourite: None,
         },
     ];
     let flush = ranking_flush(&top).unwrap().unwrap();
-    let mut expected = h("91 FF 'Bob' 01000000 6600 0200  'Al' 02000000 6200 FEFF");
+    let mut expected = h("91 FF 'Bob' 01000000 6600 0200  'Al' 02000000 0000 0000");
     for _ in 0..253 {
         expected.extend(h("'Bob' 01000000 6600 0200"));
     }
@@ -1491,8 +1494,6 @@ fn sample_full() -> FullResult {
         bonus_reputation: 0,
         bonus_experience: 25,
     };
-    full.elo_before = 1500;
-    full.elo_after = 1512;
     full.quest_money = 1000;
     full.quest_reputation = 100;
     full.faction = 1;
@@ -1516,7 +1517,7 @@ const SAMPLE_FULL: &str = "
     00000000 0000 0000 00 00 00
     00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00
     00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00
-    DC05 E805                               elo before, after
+    0000 0000                               the rating before, after: none
     E8030000 6400 01                        quest money, reputation, faction
     5802 0000 0000                          play seconds
     00                                      the unread list: none

@@ -116,7 +116,7 @@ hunts him. The rules below marked *(pick)* are mine and open to the owner's word
   list and on the results screen (the owner, 2026-12-02: "no need for normal score, all sorting and
   all is done like this").
 - **Score and pay:** a kill is Free for all's 10, a battery carrier's too (the game's carrier kill
-  weighs nothing here); holding pays 5 for each 10 s held (60 for a whole win). Pay and rating as
+  weighs nothing here); holding pays 5 for each 10 s held (60 for a whole win). Pay as
   Free for all's, the winner by held time. *(pick)*
 - **A free-for-all's version, "FFA: Catch the Battery"** (the owner, 2026-12-02, after his first
   match: "it should be ffa: catch the battery", "make sure it is the same as other FFA modes", "it
@@ -631,7 +631,7 @@ or played:
   counts no batteries for it.
 - **Results:** each result row carries its held time (`PlayerResult::held`, the match server's and the
   lobby's, the crate's `HeldMs`). The winners are the longest held time, a step at least, ties sharing
-  (`catch_battery::top_held`, `rewards::Winners::LongestHeld`); pay and rating are Free for all's with
+  (`catch_battery::top_held`, `rewards::Winners::LongestHeld`); pay is Free for all's with
   them (`Winners::solo`). The ranking (`catch_battery::SoloRank`: held time, kills, score, fewer deaths,
   place) orders the results screen's columns (`rewards::solo_columns`, Free for all's the same with no
   held time) and the history's places; the screen's win is the player's own settlement
@@ -639,13 +639,13 @@ or played:
   - The match server's "winner None" and "standing None" (its end log, the settle log) are the
     match's team winner and teams' standing, which a mode of each for himself has none of, as Free
     for all's: the winners are judged by the lobby from each row's held time (`Judged::of`,
-    `Winners::LongestHeld`; `won` for the screen, pay, rating and quests), not from that field.
+    `Winners::LongestHeld`; `won` for the screen, pay and quests), not from that field.
   - The results screen's score column is the held time, m:ss (the owner, 2026-12-02, of the Tab
     list's: "no need for normal score, all sorting and all is done like this"): the `97` row's score
     is the whole seconds held, once the rows are ranked (`rewards::Shared::match_stats`); the lobby movie,
     in game mode 19, ranks the rows as one list by it, then the server's order (`PlayerList.held`,
     `heldStanding`), and writes it m:ss (`PlayerListRenderer`), with no teams' names or score, as
-    Free for all's. Only the screen reads those rows: pay, rating, quests, the history, the site's
+    Free for all's. Only the screen reads those rows: pay, quests, the history, the site's
     match lists and the best player's title take the real score from the result's lines. The history
     and the site show each player's real score for these matches, and keep no held time.
 - **Where it is played** (since 2026-12-02, "FFA: Catch the Battery"; until then a mode of its own

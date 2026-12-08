@@ -85,7 +85,6 @@ fn page_text(lang: Lang) -> Value {
         ("until", lang.t("until {}")),
         ("level", lang.t("Level")),
         ("experience", lang.t("Experience")),
-        ("rating", lang.t("Rating")),
         ("wins", lang.t("Wins")),
         ("losses", lang.t("Losses")),
         ("winRate", lang.t("Win rate")),
@@ -576,7 +575,7 @@ const CLAN_RANKINGS: [(&str, ClanRanking); 9] = [
 ];
 
 /// What a player's matches sort by, as `by` names it.
-const MATCH_RANKINGS: [(&str, MatchRanking); 11] = [
+const MATCH_RANKINGS: [(&str, MatchRanking); 10] = [
     ("ended", MatchRanking::Ended),
     ("level", MatchRanking::Level),
     ("place", MatchRanking::Place),
@@ -587,7 +586,6 @@ const MATCH_RANKINGS: [(&str, MatchRanking); 11] = [
     ("accuracy", MatchRanking::Accuracy),
     ("assists", MatchRanking::Assists),
     ("headshot_rate", MatchRanking::HeadshotRate),
-    ("rating", MatchRanking::Rating),
 ];
 
 /// Which end of a list comes first, as `order` names it.
@@ -600,7 +598,6 @@ fn order_name(order: Order) -> &'static str {
 
 fn ranking_name(by: PlayerRanking) -> &'static str {
     match by {
-        PlayerRanking::Rating => "rating",
         PlayerRanking::Totals(key) => totals_key_name(key),
         PlayerRanking::Accuracy => "accuracy",
         PlayerRanking::ScoreAvg => "score_avg",
@@ -678,7 +675,7 @@ impl Endpoint {
             "replay" => Self::Replay(query.required("id")?),
             "top" => Self::Top {
                 by: match query.text("by") {
-                    None | Some("rating") => PlayerRanking::Rating,
+                    None => PlayerRanking::Totals(TotalsKey::Matches),
                     Some("accuracy") => PlayerRanking::Accuracy,
                     Some("score_avg") => PlayerRanking::ScoreAvg,
                     Some("win_rate") => PlayerRanking::WinRate,
@@ -803,7 +800,6 @@ fn answer(
                 "names": names,
                 "level": card.level,
                 "experience": card.experience,
-                "rating": card.rating,
                 "skills": card.skills,
                 "totals": totals(&card.totals),
             })
@@ -955,7 +951,6 @@ fn answer(
                     json!({
                         "player": named(&top.player),
                         "level": top.level,
-                        "rating": top.rating,
                         "wall_kill_rate": top.wall_kill_rate,
                         "totals": totals(&top.totals),
                     })
@@ -1050,7 +1045,6 @@ fn answer(
                         "player": named(&member.player),
                         "commander": member.commander,
                         "level": member.level,
-                        "rating": member.rating,
                         "totals": totals(&member.totals),
                     })
                 })
@@ -1330,7 +1324,6 @@ fn line_fields(line: &PlayerLine) -> Value {
             Outcome::Neither => "neither",
         },
         "left": line.presence == Presence::Left,
-        "rating": line.rating,
         "score": line.score,
         "kills": line.kills,
         "deaths": line.deaths,

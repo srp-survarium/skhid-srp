@@ -282,7 +282,7 @@ info, decoded with the server's own parser):
 - **Ranking** (Tab, results): the kills that counted for the ladder, then Free for all's order
   (kills, score, fewer deaths, place) **(pick)**.
 - **Score and pay:** Free for all's (a kill 10, an assist 5), no score of its own; Free for all's
-  pay and rating, with the winners above **(pick)**.
+  pay, with the winners above **(pick)**.
 - **Bots:** none. The server's bots play the battery modes and Team Deathmatch only
   (`pvb::bots_play`), and the match server refuses them in any other mode
   (`bots::objective::Mode::of_match`): mode 20 is refused the same way **(pick)**.

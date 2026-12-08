@@ -98,7 +98,7 @@ try {
   const policy = (await fetch(base + '/stats')).headers.get('content-security-policy');
   assert.ok(policy.includes("connect-src 'self'") && policy.includes("script-src 'self'"), policy);
 
-  // The leaderboards: players by rating first, then each board and key.
+  // The leaderboards: players by matches first, then each board and key.
   await navigate('/stats');
   assert.equal(await text('#stats-title'), 'Stats');
   assert.equal(await evaluate("document.querySelector('header nav a[aria-current]').textContent"), 'Stats');
@@ -106,7 +106,7 @@ try {
   const named = ({player}) => `${player.clan ? `[${player.clan.tag}] ` : ''}${player.name}`;
   assert.equal(await text('.stats-board .stats-table tbody tr td:nth-child(2)'), named(answered.top.players[0]));
   assert.equal(named(answered.top.players[0]), '[SKH] Sheep');
-  assert.equal(await text('.stats-board .stats-table thead th.sorted'), 'Rating');
+  assert.equal(await text('.stats-board .stats-table thead th.sorted'), 'Matches');
   assert.equal(await evaluate("document.querySelector('.stats-keys').hidden"), true, 'the players sort by their headings');
   assert.equal(await evaluate("document.querySelector('.stats-board thead th.sorted').getAttribute('aria-sort')"), 'descending');
   assert.equal(await evaluate("document.querySelector('.breadcrumb').hidden"), true, 'no way back on the boards themselves');
@@ -114,7 +114,7 @@ try {
   await evaluate("[...document.querySelectorAll('.stats-board thead th button')].find(b => b.textContent === 'Kills').click()");
   await settled();
   assert.equal(await text('.stats-board .stats-table thead th.sorted'), 'Kills');
-  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board .stats-table tbody tr')].map(r => Number(r.children[6].textContent.replace(/\\D/g, ''))).every((v, i, a) => !i || a[i - 1] >= v)"), true, 'sorted by kills');
+  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board .stats-table tbody tr')].map(r => Number(r.children[5].textContent.replace(/\\D/g, ''))).every((v, i, a) => !i || a[i - 1] >= v)"), true, 'sorted by kills');
   assert.equal(await evaluate("new URLSearchParams(location.search).get('by')"), 'kills');
   assert.ok((await evaluate("document.querySelector('.lang a[hreflang=uk]').href")).includes('by=kills'), 'the language link keeps the board');
   // A second click on the sorted heading: the fewest first; a third, back.
@@ -123,14 +123,14 @@ try {
   assert.equal(answered.top.order, 'asc');
   assert.equal(await evaluate("document.querySelector('.stats-board thead th.sorted').getAttribute('aria-sort')"), 'ascending');
   assert.equal(await evaluate("new URLSearchParams(location.search).get('order')"), 'asc');
-  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board .stats-table tbody tr')].map(r => Number(r.children[6].textContent.replace(/\\D/g, ''))).every((v, i, a) => !i || a[i - 1] <= v)"), true, 'the fewest kills first');
+  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board .stats-table tbody tr')].map(r => Number(r.children[5].textContent.replace(/\\D/g, ''))).every((v, i, a) => !i || a[i - 1] <= v)"), true, 'the fewest kills first');
   await screenshot('boards-players-fewest');
   await evaluate("[...document.querySelectorAll('.stats-board thead th button')].find(b => b.textContent === 'Kills').click()");
   await settled();
   assert.equal(answered.top.order, 'desc');
   assert.equal(await evaluate("new URLSearchParams(location.search).has('order')"), false);
-  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board thead th button')].map(b => b.textContent).join()"), 'Rating,Matches,Wins,Win rate,Kills,K/D,Avg score,HS %,Walls %,Accuracy');
-  assert.deepEqual(await cells('.stats-board tbody td:nth-child(11)'), answered.top.players.map(
+  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board thead th button')].map(b => b.textContent).join()"), 'Matches,Wins,Win rate,Kills,K/D,Avg score,HS %,Walls %,Accuracy');
+  assert.deepEqual(await cells('.stats-board tbody td:nth-child(10)'), answered.top.players.map(
     row => row.wall_kill_rate === null ? '—' : `${Math.round(100 * row.wall_kill_rate)}%`));
   const board = await cells('.stats-board thead th');
   assert.ok(!['Level', 'Score', 'Headshots', 'Batteries', 'Artefacts'].some(label => board.includes(label)), board.join());
@@ -167,7 +167,7 @@ try {
   // The players go on past a page: here pages of five, the twelve in three.
   pageOf = 5;
   await navigate('/stats?by=kills');
-  const kills = () => evaluate("[...document.querySelectorAll('.stats-board .stats-table tbody tr')].map(r => Number(r.children[6].textContent.replace(/\\D/g, '')))");
+  const kills = () => evaluate("[...document.querySelectorAll('.stats-board .stats-table tbody tr')].map(r => Number(r.children[5].textContent.replace(/\\D/g, '')))");
   assert.equal(await count('.stats-board .stats-table tbody tr'), 5);
   assert.equal(await text('.stats-board > button'), 'More players');
   await evaluate("document.querySelector('.stats-board > button').click()");
@@ -176,12 +176,12 @@ try {
   assert.deepEqual(await cells('.stats-board .stats-table tbody td:first-child'), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
   assert.ok((await kills()).every((v, i, a) => !i || a[i - 1] >= v), 'the order goes on');
   await screenshot('boards-players-more');
-  // A sort keeps the pages open: the ten, by rating now.
-  await evaluate("[...document.querySelectorAll('.stats-board thead th button')].find(b => b.textContent === 'Rating').click()");
+  // A sort keeps the pages open: the ten, by matches now.
+  await evaluate("[...document.querySelectorAll('.stats-board thead th button')].find(b => b.textContent === 'Matches').click()");
   await settled();
   assert.equal(await count('.stats-board .stats-table tbody tr'), 10, 'as many players as before the sort');
   assert.deepEqual(await cells('.stats-board .stats-table tbody td:first-child'), ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
-  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board .stats-table tbody tr')].map(r => Number(r.children[2].textContent.replace(/\\D/g, ''))).every((v, i, a) => !i || a[i - 1] >= v)"), true, 'by rating over both pages');
+  assert.equal(await evaluate("[...document.querySelectorAll('.stats-board .stats-table tbody tr')].map(r => Number(r.children[2].textContent.replace(/\\D/g, ''))).every((v, i, a) => !i || a[i - 1] >= v)"), true, 'by matches over both pages');
   assert.equal(await text('.stats-board > button'), 'More players');
   await evaluate("[...document.querySelectorAll('.stats-board thead th button')].find(b => b.textContent === 'Kills').click()");
   await settled();
@@ -675,7 +675,7 @@ try {
   for (const [label, by, value] of [['HS %', 'headshot_rate', row => ratio(row.headshots, row.kills)],
     ['Accuracy', 'accuracy', row => ratio(row.hits, row.shots)], ['K/D', 'kd', row => row.kd], ['Score', 'score', row => row.score],
     ['Kills', 'kills', row => row.kills], ['Deaths', 'deaths', row => row.deaths], ['Assists', 'assists', row => row.assists],
-    ['Place', 'place', row => row.place], ['Level', 'level', row => row.level], ['Rating', 'rating', row => row.rating],
+    ['Place', 'place', row => row.place], ['Level', 'level', row => row.level],
     ['Ended', 'ended', row => row.ended_at]]) {
     for (const order of ['desc', 'asc']) {
       await evaluate(`[...document.querySelectorAll('.stats-paged thead th button')].find(b => b.textContent === '${label}').click()`);

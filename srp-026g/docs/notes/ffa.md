@@ -98,11 +98,9 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
   - The results screen and the Tab list rank by kills, then score, then fewer deaths, then place.
   - The score itself is the game's, as in every mode: 10 a kill, 5 an assist. Team Deathmatch's
     three times a kill is mode 4's alone.
-- **Pay:** as TDM: the score's pay and win bonus. Each finished FFA winner
-  earns the normal Elo victory gain against the other participants' average
-  rating (+2 with equal ratings). Tied leaders each earn a win; everyone else
-  gets zero rating change, including leavers. No team-balance rating change.
-  Solo, untrusted, private and bot matches retain their no-rating rules.
+- **Pay:** as TDM: the score's pay and win bonus. Tied leaders each earn a win.
+  No team-balance rating change. (Its Elo gain for the winners went with the
+  rating, 2026-12-08.)
 - **Players:** as many as a match of two teams of the same room: its members who can play (an open
   room's 8 a side, 16; a private room's 10 a side, 20), late joiners while a side has room
   (`play::late_rule`), and never more than a match's 20 places (`match_msgs::MAX_PLAYERS`, the
@@ -1240,7 +1238,7 @@ now follows the same plain-name, left-first, kill-sorted behavior. Its Ruffle
 regressions cover 1/3/4/10/11/20 players, ties, unordered incoming rows, updates
 across columns, selection, offline state and unchanged TDM layout.
 
-The owner selected winner-only rating gains with no losses. FFA's previous
+The rating (and with it this rule) was removed on 2026-12-08. The owner selected winner-only rating gains with no losses. FFA's previous
 team-only rating gate returned zero for everyone. A finished winner now gets
 the normal Elo win calculation using their own rating against the average
 of the other participants who actually entered. Other players get zero.

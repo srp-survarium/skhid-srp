@@ -109,7 +109,7 @@ impl RuleMode {
     }
 
     /// Who plays against whom: the two teams, or each place for himself (a free-for-all and
-    /// Catch the Battery). Sides, seating, late joins, voice, chat, bots, rating and pay ask
+    /// Catch the Battery). Sides, seating, late joins, voice, chat, bots and pay ask
     /// this, not which mode it is.
     pub const fn sides(self) -> Sides {
         match self {

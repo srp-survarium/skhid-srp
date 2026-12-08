@@ -39,7 +39,8 @@ search screen lies.
 `0x228E60` (lobby UI) calls `0x2CA9B0(account, dictionary, u16 rating, &min, &max)`, stores the
 two results at ui+0x312C / +0x3130 and calls `root.set_equipment_level(min)` (string 0xA02150).
 The rating is the u16 at ui+0x3128, written by the setter at 0x2274B0 (LIKELY from the account's
-own ranking row, `90`).
+own ranking row, `90`). srp keeps no rating since 2026-12-08: that u16 is the Players page's
+number of games with the favourite weapon, held to 10 000 (`lobby.md` §2.16), so step 2 adds 0.
 
 `0x2CA9B0`:
 
@@ -64,8 +65,8 @@ The data (`gameplay/db_static_dictionaries`):
   which no slot holds).
 - `slots_weight`: 23 × 1. So a kit's level is its highest item's, **ammo, grenades and drugs
   included** (patch notes 0.23g: the ammo's level counts).
-- `elo_modifiers`: 100..10000 → 0, 10001..11000 → 1, … 14001..15000 → 5. A rating under 10001
-  changes nothing; srp's ratings start at 100.
+- `elo_modifiers`: 100..10000 → 0, 10001..11000 → 1, … 14001..15000 → 5. A number under 10001
+  changes nothing; srp's level (`matchmaking::level`) has no such step.
 - `items_levels_modifiers`: row *n* for *n* ≤ 14 is `min n, max n + 1`; rows 15..20 are all
   `min 15, max 15`. So the level is 0..=15, and a player starts its search at its own level and
   the next ("Reduced starting level range in matchmaking", 0.25b, fits a start of one level).
@@ -337,8 +338,8 @@ as large as it was for most of its time. With fewer than
 `SRP_BALANCE_RATED_PLAYERS` (4: one against one, two against one) nobody's
 rating moves, and it is nobody's match more: the trust does not grow. The
 log says so: `Match 0x… moves no balance rating: N players were in it for
-half of it or more, and it takes 4`. The ranking's rating, the pay and the
-quests are as in any match. 1: every match moves the ratings, as before.
+half of it or more, and it takes 4`. The pay and the quests are as in any
+match. 1: every match moves the ratings, as before.
 
 Why:
 
@@ -689,5 +690,5 @@ before choosing a running match or forming a new one. Refreshing a party
 invalidates older batch observations without extending the gathering timer.
 Team level sums use these refreshed levels (the `min` field) for newcomers
 and launch-time levels for the initial roster. They stay fixed after admission
-if equipment or rating later changes. The original reward `match_level` remains fixed at
+if equipment later changes. The original reward `match_level` remains fixed at
 creation; admissions do not change reward multipliers.

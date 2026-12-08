@@ -92,7 +92,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - **A PIN: no rewards** (the owner's of 2026-10-20: "let's remove rewards for private (pin)
     games"; players farmed silver in 1 v 1 PIN rooms): every match of a room with a PIN pays
     nobody in it anything, late joiners too. No experience, silver (the match's or a quest's),
-    reputation, quest progress, daily bonus, drop (silver's dict 214 too), rating or balance
+    reputation, quest progress, daily bonus, drop (silver's dict 214 too) or balance
     rating; its results screen takes no drop card (refused and logged: "private match"). It
     takes nothing either (srp's choice: nothing paid, nothing charged): no wear, no ammo or
     consumables used, no autobuy or auto-repair after it. The results screen still opens with
@@ -142,7 +142,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   started anew, a dropped link) keeps the member and its seat (Late joins). Joining again while that match is
   played puts it into the same match as a late join (15 s or "Join match") as a new place,
   fresh (new index, zero stats), never its old one; only an account's latest place in a match
-  counts (results, rewards, ratings, quests, map plays), the place it left for nothing.
+  counts (results, rewards, quests, map plays), the place it left for nothing.
 - **After a match (the owner's of 2026-10-20):** the results screen opens over the room's
   window: closing the results shows the room, not the lobby. A player in no room sees the
   lobby after them, as before. The movie has the room of its last state when the results
@@ -249,7 +249,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     play in it (an older game started anew) counts for nothing.
   - Fewer than the minimum, or nobody of a side, in or still able to come (everyone left
     too): the match is called off before its countdown, as one that could not be made
-    (the vote and the wait again, whole); nothing of it counts (no results, pay, rating,
+    (the vote and the wait again, whole); nothing of it counts (no results, pay,
     quest, wear); its players see the results screen's spinner until they close it.
 - **A private room is started by its owner** (the owner's of 2026-10-26: "in private lobbies
   it should be possible to start the game 1vs0"; then no "from N v N", no countdown, no team
@@ -357,9 +357,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       mode off), Start does nothing (logged).
     - It pays as Player vs Bots (the owner's of 2026-11-05: "this should still give bot
       rewards"), not as a PIN room: `SRP_PVB_PAY` of silver and experience, rewards at level 7
-      at most, no quest, daily bonus or rating (`MatchKind::WithBots`, as Play vs Bots); its
+      at most, no quest, daily bonus or balance rating (`MatchKind::WithBots`, as Play vs Bots); its
       results screen takes a drop card (`drop_cards.md`). The kind decides, not its bots: a
-      room its members fill has none and still moves no rating (the owner's of 2026-11-29:
+      room its members fill has none and still moves no balance rating (the owner's of 2026-11-29:
       "play vs bots is always its enum"). With more than one player in it, the match server
       holds its pay to the farm caps of any match (repeated kills, objectives;
       `reward_caps.rs`); Play vs Bots alone has none. The match server's stall rule of Play
