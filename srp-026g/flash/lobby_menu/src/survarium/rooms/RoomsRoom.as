@@ -38,6 +38,9 @@ package survarium.rooms
         // The cards a row holds, and the gap between two rows of them.
         private static const CARD_COLUMNS:int = 4;
         private static const CARD_ROW_GAP:int = 10;
+        // Where a card cuts its map's picture, of the picture's height: a
+        // little above its middle, so the skyline stays.
+        private static const CARD_PICTURE_TOP:Number = 0.4;
         // The chosen card's "NEXT MAP" label's line, under the mode tag (10 to 34).
         private static const NEXT_MAP_Y:int = 40;
 
@@ -99,10 +102,14 @@ package survarium.rooms
             // A private room's teams take a line more under the cards.
             var area:int = Math.min(190, int((look._h - y) * 0.48)) - (RoomKind.isPrivate(room.kind) && room.teams != null ? TEAM_HEAD : 0);
             var ch:int = int((area - (rows - 1) * CARD_ROW_GAP) / rows);
-            // The strip under the picture (the map's name, its weather, the
-            // votes and their bar) and the mode's tag over its top.
+            // The map's picture over the whole card, its own shape kept and cut
+            // to fill it, a little above its middle (the owner's of 2026-12-08:
+            // "the maps are stretched a bit too much": a picture over the top
+            // part alone was a thin slice of it); the strip at its foot (the
+            // map's name, its weather, the votes and their bar) and the mode's
+            // tag at its top over it.
             var strip:int = compact ? 42 : 58;
-            var pictureH:int = ch - strip;
+            var stripTop:int = ch - strip;
             var tagTop:int = compact ? 7 : 10;
             var tagH:int = compact ? 21 : 24;
             for (var i:int = 0; i < room.cards.length; i++)
@@ -113,13 +120,13 @@ package survarium.rooms
                 cell.x = 16 + (i % CARD_COLUMNS) * (cw + CARD_GAP);
                 cell.y = y + int(i / CARD_COLUMNS) * (ch + CARD_ROW_GAP);
                 if (e != null)
-                    cell.addChild(look.mapRender(e.level, e.weather, cw, pictureH, 2));
+                    cell.addChild(look.mapRender(e.level, e.weather, cw, ch, 2, CARD_PICTURE_TOP));
                 var shade:Shape = new Shape();
                 shade.graphics.beginFill(0x000000, 0.01);
                 shade.graphics.drawRect(0, 0, cw, ch);
                 shade.graphics.endFill();
                 shade.graphics.beginFill(0x000000, 0.62);
-                shade.graphics.drawRect(0, pictureH, cw, ch - pictureH);
+                shade.graphics.drawRect(0, stripTop, cw, strip);
                 shade.graphics.endFill();
                 var share:Number = room.members.length > 0 ? card.votes / room.members.length : 0;
                 var barY:int = ch - (compact ? 8 : 10);
