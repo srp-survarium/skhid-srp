@@ -39,12 +39,17 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     maker's), the same in every language.
   - Open, no PIN, max level 15 (`level_most`); otherwise as a room Play makes: 8 v 8 places
     (16 players), from 2 players, the 15 s vote and the 30 s wait, paid as any open room.
-  - Its pool is the match pool's Free for All maps alone, every map and weather: each of the
-    4 cards is a free-for-all on another map, each with its twist drawn as any open room's
-    card (Racket, Roulette, Catch the Battery, Pistols, Saloon or plain by their shares; Military
-    Warehouses a twist only, Station Racket), and no two cards the same: of plain, Racket,
-    Roulette, Catch the Battery, Pistols and Saloon, four, one each ("A free-for-all card's
-    twist", below).
+  - Its pool is the match pool's Free for All maps alone, every map and weather. Its vote has 8
+    cards, every free-for-all version once (the owner's of 2026-12-08: "can we make the FFA room
+    give 8 options for map voting", "so all FFA modes are always there"), in the wiki's order
+    (its Modes page, `twist::versions_in_order`: plain, Arms Race, Catch the Battery, Racket,
+    Roulette, Pistols, Saloon, Saloon (Winchester)), each on a map of the pool that plays it
+    (Military Warehouses a twist only, Station Racket alone, Catch the Battery and Arms Race only
+    where the map has its own), drawn map first, then weather, no map on two cards
+    (`twist::deal_each`). A version no map of the pool plays has no card. The lobby movie lays
+    the eight out in two rows of four, each card lower (`RoomsRoom.render`); every other room
+    keeps its four in one row. Until then it had 4 cards, each with its twist drawn by its share,
+    no two the same.
   - Join only: Play never puts anyone in it, never queues for it and makes its own bracket's
     room as if it were not there. Full, it has its Queue as any room, but its waiters open no
     other room and are never moved to one. One exception, the squads' rule: Play of a player
@@ -213,13 +218,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     2026-11-15: "we can also remove from private lobbies FFA: Saloon and FFA: Racket"; ticks from
     2026-11-14 to then). A window saved with them loads, the twists' modes left out.
     **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist"
-    should never repeat, every single FFA should be different"; the lobby's own room's vote is
-    four of them): the plain mode once, each twist and Catch the Battery once, Saloon of either
+    should never repeat, every single FFA should be different"): the plain mode once, each twist and Catch the Battery once, Saloon of either
     variation one, Roulette of any band one. A card draws by the shares of what the others have left it; the
     card whose map plays the fewest draws first (Station's Racket, then Military Warehouses),
     so each has one left. Only a room with fewer to play than free-for-all cards plays one
     again (below level 5 there is no Roulette or Pistols: four, three on a map without a Catch
     the Battery map).
+    The lobby's own room deals every version once instead, both Saloons each (`twist::deal_each`,
+    "The lobby's own room", above).
   - **A map played with a twist only** (Military Warehouses; the owner, 2026-11-22: "military
     warehouses should not be playable on general ffa, only ffa: racket and other variants";
     `ffa.md`, "Twists"): its config's `srp_twists_only`, which holds in open rooms alone. An

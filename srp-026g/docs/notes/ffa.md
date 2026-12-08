@@ -811,8 +811,9 @@ rules, spawns, pay and results, every kit's guns changed by the server.
 - **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist" should
   never repeat, every single FFA should be different"; `twist::deal`, `rooms.md`, "A free-for-all
   card's twist"): the plain mode, each twist and Catch the Battery once a vote (`twist::Version`),
-  Saloon of either variation one, Roulette of any band one. It shows in a vote of several
-  free-for-alls: the lobby's own room's ("FFA-only", four of them).
+  Saloon of either variation one, Roulette of any band one. The lobby's own room ("FFA-only")
+  has every version once instead, the two Saloons each, in the wiki's order (the owner, 2026-12-08;
+  `twist::deal_each`, `rooms.md`, "The lobby's own room").
 - **Military Warehouses: a twist only** (the owner, 2026-11-22: "military warehouses should not be
   playable on general ffa, only ffa: racket and other variants"). A property of the map's data, not
   of the code: srp's key `mode.srp_twists_only = true` in its Free for All config

@@ -509,19 +509,20 @@ package survarium.rooms
             return drawn;
         }
 
-        // Cache the crop at its backing resolution, then display it at the requested size.
-        internal function mapRender(level:int, weather:int, w:int, h:int, pixelsPerUnit:int = 1):Bitmap
+        // Cache the crop at its backing resolution, then display it at the requested size. `top`:
+        // where the crop is taken of the picture's height (cover).
+        internal function mapRender(level:int, weather:int, w:int, h:int, pixelsPerUnit:int = 1, top:Number = 0.5):Bitmap
         {
             var pw:int = w * pixelsPerUnit;
             var ph:int = h * pixelsPerUnit;
-            var key:String = level + "_" + weather + "_" + pw + "x" + ph;
+            var key:String = level + "_" + weather + "_" + pw + "x" + ph + "_" + top;
             var small:BitmapData = _renders[key] as BitmapData;
             if (small == null)
             {
                 try
                 {
                     var cls:Class = renderClass(level, weather);
-                    small = cover(new cls() as BitmapData, pw, ph);
+                    small = cover(new cls() as BitmapData, pw, ph, top);
                 }
                 catch (e:Error)
                 {
@@ -544,15 +545,16 @@ package survarium.rooms
             return shown;
         }
 
-        // A picture scaled to cover w x h, centred, the rest cut (a vote
-        // card's map); `big` is disposed.
-        public static function cover(big:BitmapData, w:int, h:int):BitmapData
+        // A picture scaled to cover w x h, its own shape kept (one scale both
+        // ways), centred across and `top` of the way down (0.5: centred), the
+        // rest cut (a vote card's map); `big` is disposed.
+        public static function cover(big:BitmapData, w:int, h:int, top:Number = 0.5):BitmapData
         {
             var small:BitmapData = new BitmapData(w, h, false, 0x05080B);
             var scale:Number = Math.max(w / big.width, h / big.height);
             var m:Matrix = new Matrix();
             m.scale(scale, scale);
-            m.translate((w - big.width * scale) / 2, (h - big.height * scale) / 2);
+            m.translate((w - big.width * scale) / 2, (h - big.height * scale) * top);
             small.draw(big, m, null, null, null, true);
             big.dispose();
             return small;

@@ -199,6 +199,84 @@ pub fn deal(maps: &[MatchMap], max_level: u8, below: &mut impl FnMut(usize) -> u
     cards
 }
 
+/// The cards of the lobby's own room ("FFA-only"; the owner, 2026-12-08: "so all FFA modes are
+/// always there", in the wiki's order): one card a pick of [`versions_in_order`], in that order,
+/// each on a map of `maps` that may play it in a room of `max_level` ([`draw`]'s rules: a map
+/// played with a twist only, Roulette's and Pistols' bands, Catch the Battery's and Arms Race's
+/// own maps), drawn as any card's map is: its map alike among them, then its weather. No two on
+/// one map while another is left (every version of a map one, [`maps::Place`]); the pick with the
+/// fewest maps takes its map first. A pick no map of `maps` plays has no card.
+pub fn deal_each(maps: &[MatchMap], max_level: u8, below: &mut impl FnMut(usize) -> usize) -> Vec<Played> {
+    let plays = |pick: Pick, map: MatchMap| {
+        map.mode() == GameMode::FreeForAll && choices(map, max_level).any(|(each, _)| each == pick)
+    };
+    let places_of = |pick: Pick| {
+        let mut places: Vec<maps::Place> = maps
+            .iter()
+            .filter(|&&map| plays(pick, map))
+            .map(|map| map.map().place())
+            .collect();
+        places.sort_unstable();
+        places.dedup();
+        places
+    };
+    let picks = versions_in_order();
+    let mut order: Vec<usize> = (0..picks.len()).collect();
+    order.sort_by_key(|&at| places_of(picks[at]).len());
+    let mut cards: Vec<Option<Played>> = vec![None; picks.len()];
+    let mut shown: Vec<maps::Place> = Vec::new();
+    for at in order {
+        let pick = picks[at];
+        let places = places_of(pick);
+        let fresh: Vec<maps::Place> = places.iter().copied().filter(|place| !shown.contains(place)).collect();
+        let from = if fresh.is_empty() { places } else { fresh };
+        if from.is_empty() {
+            continue;
+        }
+        let place = from[below(from.len()).min(from.len() - 1)];
+        let weathers: Vec<MatchMap> = maps
+            .iter()
+            .copied()
+            .filter(|&map| plays(pick, map) && map.map().place() == place)
+            .collect();
+        let map = weathers[below(weathers.len()).min(weathers.len() - 1)];
+        shown.push(place);
+        cards[at] = Some(play(map, max_level, pick, below));
+    }
+    cards.into_iter().flatten().collect()
+}
+
+/// A pick's place among those of the same share (the owner's order, 2026-12-03: Arms Race, Catch
+/// the Artifact, Racket, Roulette, Pistols, then the two Saloons).
+const fn tie_place(pick: Pick) -> u8 {
+    match pick {
+        Pick::Plain => 0,
+        Pick::ArmsRace => 1,
+        Pick::CatchTheBattery => 2,
+        Pick::Racket => 3,
+        Pick::Roulette => 4,
+        Pick::Pistols => 5,
+        Pick::Cowboy(Variation::Colt) => 6,
+        Pick::Cowboy(Variation::WinchesterAndColt) => 7,
+    }
+}
+
+/// A pick's share of the cards, in hundredths ([`SHARES`]).
+fn share(pick: Pick) -> u32 {
+    SHARES.iter().filter(|&&(each, _)| each == pick).map(|&(_, share)| share).sum()
+}
+
+/// Every pick of [`SHARES`] once, in the wiki's order (its Modes page lists the versions so):
+/// the plain one first, then by their share of the cards, the most drawn first, ties in
+/// [`tie_place`]'s order (the owner, 2026-12-03: "in this descending order (though plain FFA
+/// should be first)"). The lobby's own room deals its cards in it too ([`deal_each`]; the owner,
+/// 2026-12-08: as the wiki's Modes page lists them).
+pub fn versions_in_order() -> Vec<Pick> {
+    let mut picks: Vec<Pick> = SHARES.iter().map(|&(pick, _)| pick).collect();
+    picks.sort_by_key(|&pick| (pick != Pick::Plain, std::cmp::Reverse(share(pick)), tie_place(pick)));
+    picks
+}
+
 /// What a free-for-all card of a server's room of `max_level` plays on `map`, drawn after it: the
 /// plain mode, each twist and Catch the Battery by its [`SHARES`], armed for the room (Racket with
 /// the room's gun, `racket::Gun::of_room`; Roulette with a band the room allows and a hand of it,
@@ -235,7 +313,13 @@ pub fn draw(
         }
         roll -= share;
     }
-    let played = match picked {
+    play(map, max_level, picked, below)
+}
+
+/// `pick` on free-for-all `map` in a room of `max_level`, armed for the room as [`draw`] arms it;
+/// the plain mode where the map or the room has none of it.
+fn play(map: MatchMap, max_level: u8, pick: Pick, below: &mut impl FnMut(usize) -> usize) -> Played {
+    let played = match pick {
         Pick::Plain => None,
         Pick::Racket => Played::twisted(map, Armed::Racket(Gun::of_room(max_level))),
         Pick::Cowboy(variation) => Played::twisted(map, Armed::Cowboy(variation)),
@@ -696,6 +780,83 @@ mod tests {
         // A room with fewer to play than cards (no band below level 5, and no Catch the Battery
         // map in the test data: plain, Racket, Saloon) plays one again, never a card fewer.
         assert_eq!(deal(&[any; 4], 4, &mut below).len(), 4);
+    }
+
+    /// The wiki's order of the versions (the owner, 2026-12-08: the lobby's own room's cards "as
+    /// the wiki's Modes page lists them"): plain first, then by share, ties in the owner's order.
+    #[test]
+    fn the_versions_come_plain_first_then_by_share() {
+        assert_eq!(
+            versions_in_order(),
+            [
+                Pick::Plain,
+                Pick::ArmsRace,
+                Pick::CatchTheBattery,
+                Pick::Racket,
+                Pick::Roulette,
+                Pick::Pistols,
+                Pick::Cowboy(Variation::Colt),
+                Pick::Cowboy(Variation::WinchesterAndColt),
+            ]
+        );
+        let order = versions_in_order();
+        for pair in order[1..].windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            assert!(share(a) > share(b) || (share(a) == share(b) && tie_place(a) < tie_place(b)), "{pair:?}");
+        }
+        assert!(SHARES.iter().all(|&(pick, _)| order.contains(&pick)));
+    }
+
+    /// A card's pick, as [`deal_each`] dealt it.
+    fn pick_of(card: Played) -> Pick {
+        match (card.armed(), card.mode()) {
+            (Some(Armed::Racket(_)), _) => Pick::Racket,
+            (Some(Armed::Cowboy(variation)), _) => Pick::Cowboy(variation),
+            (Some(Armed::Roulette(_)), _) => Pick::Roulette,
+            (Some(Armed::Pistols(_)), _) => Pick::Pistols,
+            (None, GameMode::CatchTheBattery) => Pick::CatchTheBattery,
+            (None, GameMode::ArmsRace) => Pick::ArmsRace,
+            (None, _) => Pick::Plain,
+        }
+    }
+
+    /// The lobby's own room's cards (the owner, 2026-12-08: "so all FFA modes are always there"):
+    /// every version some map of the pool plays, once, in the wiki's order, the two Saloons each;
+    /// each on a map that may play it (Station's Racket alone, Military Warehouses' a twist), no
+    /// two on one map; whatever the rolls.
+    #[test]
+    fn the_lobbys_own_room_deals_every_version_in_the_wikis_order() {
+        let pool: Vec<MatchMap> = playable_in(GameMode::FreeForAll).filter_map(|map| MatchMap::of(map.id)).collect();
+        let playable: Vec<Pick> = versions_in_order()
+            .into_iter()
+            .filter(|&pick| pool.iter().any(|&map| choices(map, 15).any(|(each, _)| each == pick)))
+            .collect();
+        assert!(playable.len() >= 6, "{playable:?}");
+        let mut state = 0x5EED_u64;
+        let mut below = |n: usize| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) as usize) % n.max(1)
+        };
+        for _ in 0..500 {
+            let cards = deal_each(&pool, 15, &mut below);
+            assert_eq!(cards.iter().map(|&card| pick_of(card)).collect::<Vec<_>>(), playable, "{cards:?}");
+            let mut places = std::collections::HashSet::new();
+            for card in &cards {
+                assert!(places.insert(card.map().place()), "{cards:?}");
+            }
+        }
+        // A pool of maps played with a twist only: no plain card; of Station alone: Racket alone.
+        let of = |open: OpenPlay| -> Vec<MatchMap> {
+            pool.iter().copied().filter(|map| map.map().open_play == open).collect()
+        };
+        let (twisted, racket) = (of(OpenPlay::Twisted), of(OpenPlay::Only(Twist::Racket)));
+        assert!(!twisted.is_empty() && !racket.is_empty());
+        for _ in 0..200 {
+            let cards = deal_each(&twisted, 15, &mut below);
+            assert!(!cards.is_empty() && cards.iter().all(|card| card.version() != Some(Version::Plain)), "{cards:?}");
+            let cards = deal_each(&racket, 15, &mut below);
+            assert_eq!(cards.iter().map(|&card| pick_of(card)).collect::<Vec<_>>(), [Pick::Racket]);
+        }
     }
 
     /// Over many cards of a level-15 room on a plain free-for-all map, drawn as the rooms draw them

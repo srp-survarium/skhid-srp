@@ -545,29 +545,14 @@ const fn version_mode(pick: Pick) -> LobbyMode {
     }
 }
 
-/// A pick's place among those of the same share (the owner's order, 2026-12-03: Arms Race, Catch
-/// the Artifact, Racket, Roulette, Pistols, then the two Saloons).
-const fn tie_place(pick: Pick) -> u8 {
-    match pick {
-        Pick::Plain => 0,
-        Pick::ArmsRace => 1,
-        Pick::CatchTheBattery => 2,
-        Pick::Racket => 3,
-        Pick::Roulette => 4,
-        Pick::Pistols => 5,
-        Pick::Cowboy(Variation::Colt) => 6,
-        Pick::Cowboy(Variation::WinchesterAndColt) => 7,
-    }
-}
-
-/// The free-for-all's versions in the site's order, each with its card pick: the plain one first,
-/// then by their share of the cards ([`twist::SHARES`]), the most drawn first, ties in
-/// [`tie_place`]'s order (the owner, 2026-12-03: "in this descending order (though plain FFA
-/// should be first)").
+/// The free-for-all's versions in the site's order, each with its card pick
+/// ([`twist::versions_in_order`]: the plain one first, then by their share of the cards, the most
+/// drawn first; the lobby's own room deals its cards in the same order).
 pub(crate) fn versions_in_order() -> Vec<(LobbyMode, Pick)> {
-    let mut picks: Vec<Pick> = twist::SHARES.iter().map(|&(pick, _)| pick).collect();
-    picks.sort_by_key(|&pick| (pick != Pick::Plain, std::cmp::Reverse(share(pick)), tie_place(pick)));
-    picks.into_iter().map(|pick| (version_mode(pick), pick)).collect()
+    twist::versions_in_order()
+        .into_iter()
+        .map(|pick| (version_mode(pick), pick))
+        .collect()
 }
 
 /// A free-for-all version's place in [`versions_in_order`]; `None` for one no card draws now.
@@ -702,20 +687,6 @@ mod tests {
             1 + usize::from(Dictionary::shared().item_named(racket::SIGHT).is_some()),
             "the sight's line where the data has it"
         );
-    }
-
-    /// The plain free-for-all first, then every other card once, the most drawn first, ties in
-    /// their stated order.
-    #[test]
-    fn versions_come_plain_first_then_by_share() {
-        let order = versions_in_order();
-        assert_eq!(order[0], (LobbyMode::Plain(GameMode::FreeForAll), Pick::Plain));
-        assert_eq!(order.len(), twist::SHARES.len());
-        for pair in order[1..].windows(2) {
-            let (a, b) = (pair[0].1, pair[1].1);
-            assert!(share(a) > share(b) || (share(a) == share(b) && tie_place(a) < tie_place(b)), "{pair:?}");
-        }
-        assert!(twist::SHARES.iter().all(|&(pick, _)| order.iter().any(|&(_, each)| each == pick)));
     }
 
     /// Every version of the free-for-all is a plaque alike (the owner, 2026-11-27: the plain FFA

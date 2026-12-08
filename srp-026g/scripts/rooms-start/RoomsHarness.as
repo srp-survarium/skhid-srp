@@ -277,10 +277,11 @@ package
       }
 
       // The vote's four cards (the owner's of 2026-11-26: "Change the number of vote options to
-      // 4") as the game lays the window out on a stage of the game's size: the movie's MainScene
+      // 4"), and the lobby's own room's eight in two rows of four (the owner's of 2026-12-08), as
+      // the game lays the window out on a stage of the game's size: the movie's MainScene
       // the harness, the window over the bottom bar at the stage's foot, scaled by
       // RoomsWindow.layout. In an open room's vote and a private room's (its teams' line under the
-      // cards makes them lower), in every language: four cards, each whole inside the window and
+      // cards makes them lower), in every language: every card, each whole inside the window and
       // the stage, all as wide and as high, none meeting another or the players' panel under
       // them, every text on them whole (the map names shrink to fit: overlaps).
       private function checkCardsAt() : void
@@ -309,17 +310,23 @@ package
          }
          var size:String = stage.stageWidth + "x" + stage.stageHeight;
          var shown:String = null;
+         var shownEight:String = null;
          for each(var language:String in HarnessText.LANGUAGES)
          {
             var say:Object = HarnessText.DATA[language];
             Loc.setData(say);
-            for each(var s:Array in [["open, vote", false, false, 3, null], ["private, owner", true, true, 0, "01010"]])
+            // The lobby's own room's eight: every free-for-all version (the owner's of 2026-12-08).
+            var eight:Array = ["C;0;61;2;1;8","C;1;62;1;0;20","C;2;63;0;0;19","C;3;117;0;0;9","C;4;184;0;0;14",
+               "C;5;12;0;0;18","C;6;300;0;0;10","C;7;43;0;0;11"];
+            for each(var s:Array in [["open, vote", false, false, 3, null, null], ["private, owner", true, true, 0, "01010", null],
+               ["FFA-only, vote of eight", false, false, 3, null, eight]])
             {
                var what:String = size + ", " + language + ", " + s[0];
                // The longest names: Vostok v0.11 (level 13) and the others of checkFit's pool.
-               tell(["S1;M;7;0","0;61;5;5;2;0","1;62;13;5;3;1","2;63;12;3;6;0","3;117;1;1;4;0","4;184;8;1;5;0",
-                  "5;12;7;1;8;0","6;300;1;1;13;0"]);
-               tellRoom(1003, s[1], s[2], s[3], s[4], 0, []);
+               tell(["S1;M;8;0","0;61;5;5;2;0","1;62;13;5;3;1","2;63;12;3;6;0","3;117;1;1;4;0","4;184;8;1;5;0",
+                  "5;12;7;1;8;0","6;300;1;1;13;0","7;43;16;1;8;0;0;0"]);
+               tellRoom(1003, s[1], s[2], s[3], s[4], 0, [], s[5]);
+               var expected:int = s[5] != null ? s[5].length : 4;
                win["layout"]();
                var k:Number = win.scaleX;
                var left:Number = win.x;
@@ -334,8 +341,8 @@ package
                   boxes.push(cell.getBounds(stage));
                   pictures.push(cell.getChildAt(0).getBounds(stage));
                }
-               boxes.sortOn("x", Array.NUMERIC);
-               pictures.sortOn("x", Array.NUMERIC);
+               boxes.sortOn(["y", "x"], Array.NUMERIC);
+               pictures.sortOn(["y", "x"], Array.NUMERIC);
                var players:Rectangle = null;
                var texts:Array = [];
                walk(win,[],texts,0,0,[]);
@@ -343,8 +350,8 @@ package
                   if(t.text == String(say.st_srp_rooms_players).toUpperCase())
                      players = TextField(t.field).getBounds(stage);
                var bad:Array = [];
-               if(boxes.length != 4)
-                  bad.push(boxes.length + " cards");
+               if(boxes.length != expected)
+                  bad.push(boxes.length + " cards of " + expected);
                if(right > stage.stageWidth + 0.5 || win.y < 0)
                   bad.push("the window off the stage");
                for(var i:int = 0; i < boxes.length; i++)
@@ -352,8 +359,13 @@ package
                   var b:Rectangle = boxes[i];
                   if(b.left < left + 8 * k || b.right > right - 8 * k || b.top < win.y || b.bottom > stage.stageHeight)
                      bad.push("card " + i + " " + b + " outside the window " + left + ".." + right);
-                  if(i > 0 && b.left < Rectangle(boxes[i - 1]).right + 4 * k)
-                     bad.push("cards " + (i - 1) + " and " + i + " meet");
+                  for(var j:int = 0; j < i; j++)
+                  {
+                     var apart:Rectangle = Rectangle(boxes[j]).clone();
+                     apart.inflate(4 * k, 4 * k);
+                     if(apart.intersects(b))
+                        bad.push("cards " + j + " and " + i + " meet");
+                  }
                   var p:Rectangle = pictures[i];
                   if(Math.abs(p.width - Rectangle(pictures[0]).width) > 1 || Math.abs(p.height - Rectangle(pictures[0]).height) > 1)
                      bad.push("card " + i + " " + p.width + "x" + p.height + " not as card 0");
@@ -363,13 +375,16 @@ package
                bad = bad.concat(overlaps(what));
                if(bad.length != 0)
                   failures.push(what + ": " + bad.join("; "));
-               if(shown == null && boxes.length > 0)
+               if(s[5] != null && shownEight == null && boxes.length > 0)
+                  shownEight = boxes.length + " cards of " + Math.round(Rectangle(pictures[0]).width) + "x"
+                     + Math.round(Rectangle(pictures[0]).height);
+               else if(s[5] == null && shown == null && boxes.length > 0)
                   shown = boxes.length + " cards of " + Math.round(Rectangle(pictures[0]).width) + "x"
                      + Math.round(Rectangle(pictures[0]).height) + ", window scale " + k.toFixed(3);
             }
          }
          Loc.setData(HarnessText.DATA.english);
-         trace("ROOMS cards at " + size + ": " + shown + "; whole, apart and over the players in every language: "
+         trace("ROOMS cards at " + size + ": " + shown + "; " + shownEight + "; whole, apart and over the players in every language: "
             + (failures.length == 0 ? "yes" : "no"));
       }
 

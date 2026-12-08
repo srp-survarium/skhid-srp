@@ -70,7 +70,9 @@
 //! - One room is the lobby's own ([`Host::Lobby`]; the owner's of
 //!   2026-12-01: "one always open room on lvl 15 which is just ffa
 //!   everywhere", "named FFA-only", "join only"): there with nobody in it,
-//!   entered by Join or its Queue alone ([`Room::is_public`]).
+//!   entered by Join or its Queue alone ([`Room::is_public`]). Its vote is
+//!   every free-for-all version once, in the wiki's order (the owner's of
+//!   2026-12-08: "so all FFA modes are always there"; [`twist::deal_each`]).
 //!
 //! This module keeps the rooms and their rules. The lobby asks it, does
 //! what it says (sends players to a match, tells the clients) and tells it
@@ -94,8 +96,14 @@ pub const PIN_LIFE: Duration = Duration::from_secs(60);
 /// A private room's team size: the most a match has, 10 v 10 (the owner's
 /// of 2026-10-26: no size to choose).
 pub const PRIVATE_SIZE: u8 = (crate::MAX_PLAYERS_PER_MATCH / 2) as u8;
-/// The cards of a vote (the wire's).
-pub const CARDS: usize = survarium::v026g::lobby::rooms::CARDS;
+/// The cards of a vote drawn from a room's pool (the owner's of 2026-11-26: "Change the number of
+/// vote options to 4"). The lobby's own room deals every free-for-all version instead
+/// ([`twist::deal_each`]), as many as the wire's most.
+pub const CARDS: usize = 4;
+const _: () = assert!(
+    CARDS <= survarium::v026g::lobby::rooms::CARDS_MOST
+        && twist::SHARES.len() <= survarium::v026g::lobby::rooms::CARDS_MOST
+);
 /// The modes a vote shows on one of its cards at the most, while the room's
 /// pool has maps of other modes to show in their place (the owner's of
 /// 2026-11-12: "Make it so blackout cannot be on two cards at the same
@@ -836,7 +844,7 @@ impl Rooms {
         let key = self.new_key(below).ok_or(Refused::TooMany)?;
         let serial = self.next_serial();
         // The vote is always there: its cards from the start.
-        let cards = Self::deal(&pool, spec.door, below);
+        let cards = Self::deal(Host::Player(owner), &pool, spec.door, below);
         let mut room = Room::new(key, Host::Player(owner), spec, pool, cards, serial);
         room.add_member(owner, None);
         self.rooms.insert(key, room);
@@ -867,7 +875,7 @@ impl Rooms {
         }
         let key = self.new_key(below).ok_or(Refused::TooMany)?;
         let serial = self.next_serial();
-        let cards = Self::deal(&pool, spec.door, below);
+        let cards = Self::deal(Host::Lobby, &pool, spec.door, below);
         self.rooms
             .insert(key, Room::new(key, Host::Lobby, spec, pool, cards, serial));
         Ok(key)
@@ -1482,7 +1490,14 @@ impl Rooms {
     /// FFA: Racket"), a map played with a twist only too (the owner, 2026-11-27:
     /// "we removed FFA from them, which is fine for pub lobbies, not for private
     /// ones"). A pool's id no match can play is no card.
-    fn deal(pool: &[MapId], door: Door, below: &mut impl FnMut(usize) -> usize) -> Vec<Played> {
+    /// The lobby's own room's ([`Host::Lobby`]) are every free-for-all version once, in the wiki's
+    /// order, each on a map of its pool ([`twist::deal_each`]; the owner, 2026-12-08: "so all FFA
+    /// modes are always there"): [`twist::SHARES`]' eight, as many as the wire's most.
+    fn deal(host: Host, pool: &[MapId], door: Door, below: &mut impl FnMut(usize) -> usize) -> Vec<Played> {
+        if let (Host::Lobby, Door::Open { max_level }) = (host, door) {
+            let maps: Vec<maps::MatchMap> = pool.iter().copied().filter_map(maps::MatchMap::of).collect();
+            return twist::deal_each(&maps, max_level, below);
+        }
         let maps: Vec<maps::MatchMap> = Self::draw(pool, below)
             .into_iter()
             .filter_map(maps::MatchMap::of)
@@ -1554,7 +1569,7 @@ impl Rooms {
             // The vote is always there: a match that started took its cards,
             // and the next four are drawn at once, for the match after it.
             if room.cards.is_empty() {
-                room.cards = Self::deal(&room.pool, room.spec.door, below);
+                room.cards = Self::deal(room.host, &room.pool, room.spec.door, below);
                 room.votes.clear();
             }
             let present = room.members.len() >= room.needs();
@@ -2608,11 +2623,14 @@ mod tests {
         let open = spec(1, None);
         assert_eq!(rooms.stand(spec(1, Some(42)), POOL.to_vec(), &mut first), Err(Refused::Bad));
         assert_eq!(rooms.stand(open, Vec::new(), &mut first), Err(Refused::Bad));
-        let key = rooms.stand(open, POOL.to_vec(), &mut first).unwrap();
-        assert_eq!(rooms.stand(open, POOL.to_vec(), &mut first), Ok(key), "one, not another");
+        // Its pool the free-for-alls: a card each version, more than another room's four.
+        let free_for_alls: Vec<MapId> = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
+        let key = rooms.stand(open, free_for_alls.clone(), &mut first).unwrap();
+        assert_eq!(rooms.stand(open, free_for_alls, &mut first), Ok(key), "one, not another");
         assert_eq!(rooms.len(), 1);
         let room = rooms.get(key).unwrap();
-        assert_eq!((room.host, room.owner(), room.cards.len()), (Host::Lobby, None, CARDS));
+        assert_eq!((room.host, room.owner()), (Host::Lobby, None));
+        assert!(room.cards.len() > CARDS, "{:?}", room.cards);
         assert!(room.is_open() && !room.is_public());
 
         rooms.join(1, 0, key, now).unwrap();

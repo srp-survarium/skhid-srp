@@ -1896,8 +1896,8 @@ impl Core<'_> {
     /// maintenance that did not come (it is disbanded with the others when
     /// one is near). Open to the highest equipment level, as big and as
     /// quick as a room Play makes, its pool the match pool's Free for All
-    /// maps: every card a free-for-all, each with its twist as any open
-    /// room's. None while the match pool has no such map.
+    /// maps: its vote every free-for-all version once, in the wiki's order
+    /// (`twist::deal_each`). None while the match pool has no such map.
     fn room_stand(&mut self) {
         if self.rooms.standing().is_some() || self.maintenance_is_near() {
             return;
