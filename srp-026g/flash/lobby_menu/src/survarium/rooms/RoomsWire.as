@@ -35,7 +35,7 @@ package survarium.rooms
         // kick (answered with the state, whose `A;<sides>` row has the teams).
         public static const MOVE:int = FIRST + 20000;
         public static const QUEUE:int = FIRST + 200000;
-        // A vote: VOTE + card, 0 to CARDS - 1 (FIRST + 3 to + 5 until the fourth card).
+        // A vote: VOTE + card, 0 to CARDS_MOST - 1 (FIRST + 3 to + 5 until the fourth card).
         public static const VOTE:int = FIRST + 50;
         public static const POOL:int = FIRST + 10;
         public static const KICK:int = FIRST + 100;
@@ -64,8 +64,9 @@ package survarium.rooms
         public static const POOL_BITS:int = 512;
         // A PIN's digits (PIN_MAX 9999).
         public static const PIN_DIGITS:int = 4;
-        // The vote's cards (the server's CARDS: 4 since the owner's of 2026-11-26, 3 before).
-        public static const CARDS:int = 4;
+        // The most cards a vote has (the server's CARDS_MOST): the lobby's own room's eight, every
+        // free-for-all version (the owner's of 2026-12-08); a room's pool draws four, three before.
+        public static const CARDS_MOST:int = 8;
         // A kick: KICK + place + MEMBERS_MAX * (the room's serial % KICK_CHECKS).
         public static const KICK_CHECKS:int = 495;
 
