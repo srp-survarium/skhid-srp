@@ -638,13 +638,13 @@
    "file": "gameplay/items/weapons/wpn_mp7.options",
    "path": "states/fire/sounds/first_view[0][1]",
    "from": "weapons/mp7",
-   "to": "v069d/weapons/mp7"
+   "to": "v069d/weapons/mp7_silencer"
   },
   {
    "file": "gameplay/items/weapons/wpn_mp7.options",
    "path": "states/fire/sounds/third_view[0][1]",
    "from": "weapons/mp7_m",
-   "to": "v069d/weapons/mp7_m"
+   "to": "v069d/weapons/mp7_silencer_m"
   },
   {
    "file": "gameplay/items/weapons/wpn_mp7_silencer.options",
@@ -1388,6 +1388,17 @@
    "value": {
     "first_view": "v069d/weapons/kriss_vector",
     "third_view": "v069d/weapons/kriss_vector_m"
+   }
+  },
+  {
+   "files": [
+    "gameplay/items/weapons/wpn_mp7.options"
+   ],
+   "table": "data",
+   "key": "srp_muzzle_shot",
+   "value": {
+    "first_view": "v069d/weapons/mp7",
+    "third_view": "v069d/weapons/mp7_m"
    }
   },
   {

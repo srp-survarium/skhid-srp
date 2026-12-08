@@ -42,6 +42,7 @@ pub mod item_names;
 pub mod items_rules;
 pub mod known;
 pub mod level_stats;
+pub mod looks_once;
 pub mod match_kind;
 pub mod matches_now;
 pub mod matchmaking;
@@ -378,10 +379,56 @@ impl GameAccounts {
                         recount.left
                     );
                 }
-                Self::with_repository(Box::new(repository))
+                let store = Self::with_repository(Box::new(repository))?;
+                store.give_look_once(&looks_once::MP7_LEGEND)?;
+                Ok(store)
             }
             None => Ok(Self::new()),
         }
+    }
+
+    /// Gives `grant`'s look to its accounts, once in the database's life
+    /// ([`looks_once`]): into the inventory of each that has 0.26g state and
+    /// owns none. The accounts it changed are written first and the mark
+    /// (`grant.mark` in `g26_meta`) after them. A crash between leaves it
+    /// unmarked; so does an account not written, and then srp does not start
+    /// ([`PersistError::NotWritten`]). Either way the next start gives it
+    /// again to the accounts still without it. Game data without the look
+    /// is refused ([`PersistError::GameData`]). Returns the accounts given
+    /// it; `None` when it was done before, or for a store kept in memory.
+    pub fn give_look_once(&self, grant: &looks_once::LookGrant) -> Result<Option<Vec<u32>>, PersistError> {
+        let Some(writer) = &self.writer else {
+            return Ok(None);
+        };
+        if writer.locked().repository.is_done(grant.mark)? {
+            return Ok(None);
+        }
+        let look = grant
+            .look_in(survarium::v026g::dictionary::Dictionary::shared())
+            .ok_or_else(|| PersistError::GameData(format!("{}: the game data has no item {}", grant.mark, grant.look)))?;
+        let mut given = Vec::new();
+        for account_id in grant.accounts() {
+            let Some(account) = self.get(account_id) else {
+                continue;
+            };
+            if let Some(item_id) = looks_once::LookGrant::give(&mut account.locked(), look) {
+                log::info!("0.26g account {account_id}: given {} (item {item_id}), once", grant.look);
+                given.push(account_id);
+                self.mark_dirty(account_id);
+            }
+        }
+        self.flush();
+        let unsaved: Vec<u32> = given.iter().copied().filter(|&account_id| self.is_dirty(account_id)).collect();
+        if !unsaved.is_empty() {
+            return Err(PersistError::NotWritten(format!(
+                "{} given at start was not written for accounts {unsaved:?}; srp does not start, and \
+                 the next start gives it again to the accounts still without it",
+                grant.look
+            )));
+        }
+        writer.locked().repository.mark_done(grant.mark)?;
+        log::info!("{}: {} accounts given {}, once", grant.mark, given.len(), grant.look);
+        Ok(Some(given))
     }
 
     /// The clans and clan teams.
@@ -1541,5 +1588,31 @@ mod tests {
         store.flush();
         assert_eq!(repository.get(5).unwrap().generic_money, 4);
         assert_eq!(repository.all_admin_actions().len(), 1);
+    }
+
+    /// The Legend's look goes once into the inventory of each listed account
+    /// that owns none: written, then marked; a second start gives nothing,
+    /// and an account not listed gets none.
+    #[test]
+    fn a_look_is_given_once_to_its_listed_accounts() {
+        // The test data has no own camouflages: a generic one stands for the look.
+        let grant = &looks_once::LookGrant::new("test_look_given", "camo_city", "# owners\n11\n19\n");
+        let look = grant.look_in(survarium::v026g::dictionary::Dictionary::shared()).unwrap();
+        let (given, owner, unlisted) = (11, 19, 5);
+        let mut repository = MemoryGameRepository::default();
+        let mut owns = Account::new("Owns");
+        owns.add_item(look, survarium::v026g::lobby::FULL_CONDITION);
+        repository.save(given, &Account::new("Given")).unwrap();
+        repository.save(owner, &owns).unwrap();
+        repository.save(unlisted, &Account::new("Unlisted")).unwrap();
+        let store = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        assert_eq!(store.give_look_once(grant).unwrap(), Some(vec![given]));
+        let count = |account_id: u32| {
+            repository.get(account_id).unwrap().inventory.iter().filter(|item| item.dict_id == look).count()
+        };
+        assert_eq!((count(given), count(owner), count(unlisted)), (1, 1, 0));
+        let again = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        assert_eq!(again.give_look_once(grant).unwrap(), None);
+        assert_eq!(count(given), 1);
     }
 }

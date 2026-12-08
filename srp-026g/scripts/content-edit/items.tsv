@@ -753,8 +753,8 @@ items	name	base_cost	premium	like	start	form	retired
 2218	hk416	120000	false				
 2219	msbs_carbine	75000	false				
 2220	mp7	75000	false				
-2221	mp7_silencer	75000	false				
-2222	wpn_mp7_silencer_special	200000	true	mp7_silencer	1230		true
+2221	mp7_silencer	75000	false	mp7			camo_own_mp7_silencer
+2222	wpn_mp7_silencer_special	200000	true	mp7	1230		camo_own_mp7_silencer_special
 2223	kriss_vector	113400	false				
 2224	fn_p90	113400	false				
 2225	vepr_12	75000	false				
@@ -773,7 +773,7 @@ items	name	base_cost	premium	like	start	form	retired
 2247	sks_premium_2	100000	true	sks	1230		camo_own_sks_premium_2
 2248	vsk_94_premium	250000	true	vsk_94	1230		camo_own_vsk_94_premium
 2249	rem_700_premium	100000	true	rem_700	1230		camo_own_rem_700_premium
-2250	vssk_camo	165000	false				
+2250	vssk_camo	165000	false	vssk			camo_own_vssk_camo
 2251	izh_27_lancaster_premium_2	50000	true	izh_27_lancaster	1230		camo_own_izh_27_lancaster_premium_2
 2252	uzi_premium_2	50000	true	uzi	1230		camo_own_uzi_premium_2
 2253	ammo_23mm_r	10	false				
@@ -1378,6 +1378,8 @@ items	name	base_cost	premium	like	start	form	retired
 3358	camo_own_izh_27_lancaster_premium_2	1	false				
 3359	camo_own_saiga_12_premium	1	false				
 3360	camo_own_akmn_premium	1	false				
+3361	camo_own_mp7_silencer	1	false				
+3362	camo_own_vssk_camo	1	false				
 3400	camo_own_scav_torso_6_premium	1	false				
 3401	camo_own_scav_legs_6_premium	1	false				
 3402	camo_own_bm_torso_5_premium	1	false				

@@ -302,6 +302,17 @@ pub trait GameRepository: Send {
     fn history(&self) -> Result<Option<history::MatchHistory>, PersistError> {
         Ok(None)
     }
+    /// Whether what is done to the accounts once under `key` was done and
+    /// its accounts written ([`Self::mark_done`]). (A repository that keeps
+    /// no marks: never.)
+    fn is_done(&mut self, _key: &str) -> Result<bool, PersistError> {
+        Ok(false)
+    }
+    /// Marks `key` done: called only after the accounts it changed were
+    /// written, so a crash between leaves it to be done again, whole.
+    fn mark_done(&mut self, _key: &str) -> Result<(), PersistError> {
+        Ok(())
+    }
 }
 
 /// Accounts kept in memory. Clones share one set, so a test can keep one
@@ -322,6 +333,8 @@ pub struct MemoryGameRepository {
     gate: Arc<Mutex<()>>,
     /// Account writes waiting at the gate now.
     held: Arc<std::sync::atomic::AtomicUsize>,
+    /// The keys marked done ([`GameRepository::mark_done`]).
+    done: Arc<Mutex<std::collections::BTreeSet<String>>>,
 }
 
 impl MemoryGameRepository {
@@ -423,6 +436,15 @@ impl GameRepository for MemoryGameRepository {
 
     fn describe(&self) -> String {
         "memory".to_owned()
+    }
+
+    fn is_done(&mut self, key: &str) -> Result<bool, PersistError> {
+        Ok(self.done.locked().contains(key))
+    }
+
+    fn mark_done(&mut self, key: &str) -> Result<(), PersistError> {
+        self.done.locked().insert(key.to_owned());
+        Ok(())
     }
 
     fn load_clans(&mut self) -> Result<Vec<Clan>, PersistError> {
@@ -854,6 +876,22 @@ impl GameRepository for SqliteGameRepository {
 
     fn describe(&self) -> String {
         self.path.display().to_string()
+    }
+
+    fn is_done(&mut self, key: &str) -> Result<bool, PersistError> {
+        Ok(self
+            .connection
+            .query_row("SELECT 1 FROM g26_meta WHERE key = ?1", [key], |_| Ok(()))
+            .optional()?
+            .is_some())
+    }
+
+    fn mark_done(&mut self, key: &str) -> Result<(), PersistError> {
+        self.connection.execute(
+            "INSERT OR IGNORE INTO g26_meta (key, value) VALUES (?1, 1)",
+            [key],
+        )?;
+        Ok(())
     }
 
     fn load_clans(&mut self) -> Result<Vec<Clan>, PersistError> {
