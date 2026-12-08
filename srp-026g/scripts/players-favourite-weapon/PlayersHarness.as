@@ -10,17 +10,19 @@ package {
  // favourite) and the weapon's items_dict id `ranking - ranking_diff` (lobby.md §2.16), the list in its
  // order: most games first, players with none last. The harness makes the movie's own page
  // (SrvPlayerRanking), gives it a count, the own row and the rows as the exe does, and checks:
- // - each row with games shows its weapon's icon (the lobby's weapon sheet, by the item's `icon`) and
- //   the number; a row without shows neither; no arrow or (+n) of the rating;
+ // - each row with games shows its weapon's icon and the number: the very cell the inventory draws the item
+ //   from (the lobby's weapon sheet, the movie's own, at the item's `icon_row` and `icon_column` as the exe
+ //   gives them; a gun is drawn there), never pixels read from it (the game's Scaleform reads none back); a row without shows neither; no arrow or (+n) of the rating;
  // - the rows come in the server's order, the games never growing down the list;
  // - the own row (under the list) the same;
  // - the page's title and the column's heading in every dictionary, inside their fields.
  // Traces PLAYERS lines, `PLAYERS shot <name>` when a capture is due, `PLAYERS RESULT pass|fail: ...`.
  public class PlayersHarness extends Sprite {
   private static const LANGUAGES:Array=["english","ukrainian","russian","german","polish","serbian","czech","hungarian","finnish","belarusian","croatian","portuguese"];
-  // items_dict id -> the item's icon on the lobby's weapon sheet (made up: the sheet's first icons), each an
-  // assault rifle (category 8, ItemCategory.ASSAULT_RIFLES).
-  private static const WEAPONS:Object={155:0,160:3,170:7,181:12};
+  // Real items of the game data (the stock resources.db's items_dict and each one's config): items_dict id ->
+  // [item_category, ui_desc.icon row, column]: the AK-74M, AK-12, A-545 (assault rifles, 8), SV-98 (a sniper
+  // rifle, 13) and PM (a pistol, 17).
+  private static const WEAPONS:Object={3:[8,10,2],363:[8,3,3],220:[8,16,2],149:[13,14,2],89:[17,17,1]};
   private var loader:Loader=new Loader();
   private var domain:ApplicationDomain;
   private var dictionaries:Object={};
@@ -79,15 +81,16 @@ package {
     new Container("weapons",171,83,new (C("LobbyMenu_WeaponIcons"))(),true,0,0,8,false);
     var Descriptor:Class=C("survarium.data.ItemDescriptor");
     var items:Array=[];
-    for(var id:String in WEAPONS) items.push({dictId:int(id),icon:WEAPONS[id],name:"Weapon "+id,category:8,is_stack:false});
+    // As the exe makes an entry (0x286680): the config's ui_desc.icon as icon_row and icon_column, no `icon`.
+    for(var id:String in WEAPONS) items.push({dictId:int(id),category:WEAPONS[id][0],icon_row:WEAPONS[id][1],icon_column:WEAPONS[id][2],name:"Weapon "+id,is_stack:false});
     new Descriptor("InventoryItems").setItemsDictionary(items);
     var games:Array=[41,40,40,33,27,19,12,12,9,7,5,4,3,2,2,1,1,0,0,0,0,0];
-    var weapons:Array=[155,160,155,170,181,160,155,170,181,155,160,170,181,155,160,170,181,0,0,0,0,0];
+    var weapons:Array=[3,363,3,220,149,89,363,220,149,3,89,363,220,3,149,89,363,0,0,0,0,0];
     // The movie of before this page (no FavouriteWeapon) is given ratings as srp sent them, for its picture.
     before=!domain.hasDefinition("survarium.controls.FavouriteWeapon");
     for(var i:int=0;i<games.length;i++) rows.push(before ? {place:i+1,nickname:"Player"+(i+1),ranking:1400-i*13,ranking_diff:i%3==0 ? -4 : 4} : row(i+1,"Player"+(i+1),games[i],weapons[i]));
     rows[6].nickname="Sheep";
-    own=before ? {place:7,nickname:"Sheep",ranking:rows[6].ranking,ranking_diff:4} : row(7,"Sheep",12,155);
+    own=before ? {place:7,nickname:"Sheep",ranking:rows[6].ranking,ranking_diff:4} : row(7,"Sheep",12,363);
     page=new (C("SrvPlayerRanking"))();
     // The texts after the page, as the exe gives them (the page keeps its callback for every language).
     Loc.setData(dictionaries.english);
@@ -137,6 +140,10 @@ package {
     check(icon.x+icon.width<=r.txRanking.x+r.txRanking.getLineMetrics(0).x,why+" "+d.nickname+": the icon left of the number");
     check(icon.height<=r.height,why+" "+d.nickname+": the icon inside its row");
     check(r.weaponDictId==weapon,why+" "+d.nickname+": weapon "+r.weaponDictId+", want "+weapon);
+    var sheet:Object=C("survarium.data.IconContainer").getInstance("weapons"), cell:Array=WEAPONS[weapon];
+    var want:BitmapData=cell!=null ? sheet.iconData((cell[2]-1)*sheet.rows+cell[1]-1) : null;
+    check(want!=null && icon.bitmapData==want,why+" "+d.nickname+": the inventory's own cell of weapon "+weapon);
+    check(want!=null && want.getColorBoundsRect(0xFF000000,0,false).width>40,why+" "+d.nickname+": a gun drawn in weapon "+weapon+"'s cell");
    } else {
     check(!icon.visible,why+" "+d.nickname+": no icon without games");
     check(r.txRanking.text=="",why+" "+d.nickname+": no number without games");
@@ -185,7 +192,7 @@ package {
    check(icon.width>=30,"the own icon not squeezed: "+icon.width);
    var end:Number=page.playerPlace.x+mine.txRanking.x+mine.txRanking.getLineMetrics(0).x+mine.txRanking.textWidth;
    check(end<=page.list.x+page.list.width-12,"the own number inside the third box: "+end);
-   check(third.textColor==box.textColor,"the third box's label as the second's, not greyed");
+   check(third.textColor==box.textColor && (uint(third.defaultTextFormat.color) & 0xFFFFFF)==(uint(box.defaultTextFormat.color) & 0xFFFFFF),"the third box's label as the second's, not greyed, in its format too");
    check(!page.btnClanRank.visible,"no clan ranking button");
    say(name+": "+title.text+" / "+heading.text);
    if(language==LANGUAGES.length) {Loc.setData(dictionaries.english);return false;}
