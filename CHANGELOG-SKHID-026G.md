@@ -9,6 +9,30 @@ release that made it what it is now.
 
 ---
 
+## 8 Dec, 01:57 — TODO: the owner's words (update required)
+
+<!-- Revision 90 (026g-rev90), released 2026-12-08 01:57 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3433 Skills window: builds row under the title, branch tabs above the tree
+- TODO: #3431 Armour sets: each set's own mask, a covered slot as its piece, the best copy on Equip whole set
+- TODO: #3432 Possible modifiers: rows by type, a gap between groups
+- TODO: #3434 M4A1: hip-fire spread 25 % lower
+- TODO: #3429 Lobby idle: a cross-fade gives the new weapon no hands (PKP, pistols)
+- TODO: #3436 Make camouflages and decals one 30% drop group
+- TODO: #3437 Speedruns: columns that stay put across every switch
+- TODO: #3438 Site: link to the source on GitHub on the home page
+- TODO: #3440 Premium armour retired: each look the plain piece's own camouflage
+- TODO: #3439 FFA: Pistols deals armour of levels 1-5, as Arms Race draws its kit
+- TODO: #3441 Armour looks @2 and the M4A1's spread type: the content build passes
+- TODO: #3443 Players page: favourite weapon in place of the rating; the rating removed
+- TODO: #3444 Wiki: each map once, its versions inside it
+- TODO: #3425 Site: pages and files gzipped, weapons' pictures as files, equipment cards laid out near the view
+- TODO: #3448 Speedruns: how long each record's holder holds it
+- TODO: #3447 MP7 with the MP7A1's factory silencer; MP7A1, Legend and Dusk as paints; Vychlop's built-in gone
+- TODO: #3442 FFA-only room: a vote of eight, every free-for-all version once in the wiki's order
+- TODO: #3445 Damage calculator: a shot sequence
+- TODO: #3446 Weapon paints' glow: six paints draw 0.69d0's emission (weapon-modules@32, weapon-decal-uv@16)
+
 ## 7 Dec, 19:56 — TODO: the owner's words (update required)
 
 <!-- Revision 89 (026g-rev89), released 2026-12-07 19:56 UTC. To be worded for players; what it shipped: -->
