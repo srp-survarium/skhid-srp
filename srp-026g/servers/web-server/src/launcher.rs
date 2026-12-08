@@ -6,7 +6,8 @@
 //!   (`SRP_MIN_PATCH_REVISION`). The updater compares the archive with what
 //!   it installed last, and the revision with what the game exe says.
 //! - `GET /launcher/…`: the page the launcher shows in its window, in the
-//!   place of the original game's news page: the best players and the
+//!   place of the original game's news page: the Players page's first (by
+//!   their favourite weapon's matches, `GameAccounts::board`) and the
 //!   matches being played, as two tabs, what the server counts, and the
 //!   legal notice. It is made for the launcher's embedded browser (Internet
 //!   Explorer's engine, 899 by 335 pixels): fixed sizes, old CSS only, and
@@ -326,7 +327,7 @@ fn current(store: &SessionStore, game: &Game) -> (Board, Vec<LiveMatch>, Counts)
         match kept.as_ref() {
             Some((at, board)) if at.elapsed() < BOARD_AGE => board.clone(),
             _ => {
-                let board = game.accounts.board(TOP_PLAYERS);
+                let board = game.accounts.board(TOP_PLAYERS, session::v026g::quests::now());
                 *kept = Some((Instant::now(), board.clone()));
                 board
             }
@@ -550,12 +551,13 @@ fn places(lang: Lang, board: &Board, live: &[LiveMatch], counts: Counts) -> [Str
             format!("<i>[{}]</i> ", escape(&row.clan_tag))
         };
         rows += &format!(
-            "<tr{}><td class=n>{}</td><td class=p>{clan}{}</td><td class=l>{}</td><td class=r>{}</td></tr>",
+            "<tr{}><td class=n>{}</td><td class=p>{clan}{}</td><td class=l>{}</td><td class=w>{} <b>{}</b></td></tr>",
             if index % 2 == 1 { " class=o" } else { "" },
             index + 1,
             escape(&row.name),
             row.level,
-            row.rating,
+            escape(&crate::modifiers::item_name(lang, row.favourite.weapon)),
+            row.favourite.games,
         );
     }
     let table = if board.top.is_empty() {
@@ -566,10 +568,10 @@ fn places(lang: Lang, board: &Board, live: &[LiveMatch], counts: Counts) -> [Str
     } else {
         format!(
             "<table cellspacing=0 cellpadding=0><tr><th class=n>#</th><th class=p>{}</th>\
-             <th class=l>{}</th><th class=r>{}</th></tr>{rows}</table>",
+             <th class=l>{}</th><th class=w>{}</th></tr>{rows}</table>",
             lang.t("Player"),
             lang.t("Level"),
-            lang.t("Rating"),
+            lang.t("Favourite weapon"),
         )
     };
     let cell = |value: u64, label: String| {
@@ -676,6 +678,7 @@ mod tests {
     use super::*;
     use crate::{LiveKind, LiveStanding};
     use session::v026g::BoardRow;
+    use survarium::v026g::lobby::FavouriteWeapon;
     use session::v026g::matches_now::SCORE_AGE;
 
     /// Team Deathmatch and batteries on Rudnya, Team Deathmatch on School.
@@ -740,20 +743,27 @@ mod tests {
         }
     }
 
+    fn ak_74m() -> u16 {
+        survarium::v026g::dictionary::Dictionary::shared()
+            .item_named("ak_74m")
+            .unwrap()
+            .dict_id
+    }
+
     fn board() -> Board {
         Board {
             top: vec![
                 BoardRow {
                     name: "Sasha".into(),
                     clan_tag: "TAG".into(),
-                    rating: 1420,
                     level: 31,
+                    favourite: FavouriteWeapon { weapon: ak_74m(), games: 42 },
                 },
                 BoardRow {
                     name: "<b>x</b>".into(),
                     clan_tag: String::new(),
-                    rating: 1300,
                     level: 4,
+                    favourite: FavouriteWeapon { weapon: ak_74m(), games: 7 },
                 },
             ],
             battles: 1_234_567,
@@ -773,8 +783,8 @@ mod tests {
                 .map(|i| BoardRow {
                     name: format!("ДужеДовгеІм'яГравця_ABCDEFGHIJKLMNOPQRSTUVWXYZ_{i}"),
                     clan_tag: "ДОВГИЙТЕГ".into(),
-                    rating: 12345 - i,
                     level: 100,
+                    favourite: FavouriteWeapon { weapon: ak_74m(), games: 9999 - i as u16 },
                 })
                 .collect(),
             battles: 1_234_567,
@@ -825,7 +835,10 @@ mod tests {
     #[test]
     fn the_page_lists_the_board_and_the_counts() {
         let page = render(Lang::En, &board(), &live(), counts(), false);
-        assert!(page.contains("<td class=n>1</td><td class=p><i>[TAG]</i> Sasha</td><td class=l>31</td><td class=r>1420</td>"));
+        let weapon = crate::modifiers::item_name(Lang::En, ak_74m());
+        assert!(page.contains(&format!(
+            "<td class=n>1</td><td class=p><i>[TAG]</i> Sasha</td><td class=l>31</td><td class=w>{weapon} <b>42</b></td>"
+        )));
         // A name is text, never markup.
         assert!(page.contains("&lt;b&gt;x&lt;/b&gt;"));
         assert!(!page.contains("<b>x</b>"));

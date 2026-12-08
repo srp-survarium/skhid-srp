@@ -57,7 +57,7 @@ rewards); the lobby (`GameMode.RESEARCH`, the rooms' and matches' mode names).
   - the earlier flat 200-point cap cut a contested 12/10 player's silver by 46% and a
     9/8 player's by 43% in match `7964b894`. Both now fit within the allowance. Conversely,
     21 captures and 20 neutralisations with zero kills/assists still pay at most 200 points;
-  - score, quests and rating use the ordinary statistics; only the payment copy is reduced.
+  - score and quests use the ordinary statistics; only the payment copy is reduced.
     Kills, help and the fixed payment are not cut by the objective rule;
   - these counters are evidence of repeated objectives, not proof of collusion. Objective-only
     legitimate play can still cross the allowance, while coordinated combat can raise it.

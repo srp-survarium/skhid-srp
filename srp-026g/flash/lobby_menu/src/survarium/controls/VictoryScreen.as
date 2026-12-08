@@ -41,7 +41,8 @@ package survarium.controls
       
       private static const SCORE_ICON_REPUTATION_BASE:int = 5;
       
-      private static const SCORE_ICON_RATING:int = 10;
+      // The top score's y: the rating's, which no longer shows (updateScores).
+      private var _scoresTop:Number = NaN;
       
       // The best players' title icons' frames (set_title_value): titles 0..3 of the results (docs/notes/results.md).
       private static const TITLE_ICON_BEST_PLAYER:int = 1;
@@ -870,6 +871,15 @@ package survarium.controls
          }
          var hintStr:String = "";
          var i:uint = 0;
+         // No rating (the owner, 2026-12-08): the top score, the rating's, is hidden and the others go up a
+         // place, the experience at the top (the scores' step is 30, as below).
+         if(isNaN(this._scoresTop))
+         {
+            this._scoresTop = this.score_container.score_4.y;
+         }
+         this.score_container.score_4.visible = false;
+         this.score_container.score_0.y = this._scoresTop;
+         this.score_container.score_1.y = this._scoresTop + 30;
          var statistics_reputation:int = int(reputation.match_rep) + int(reputation.quest_rep) + int(reputation.loyalty_bonus_rep) + int(reputation.premium_items_rep);
          var target:MovieClip = i == 0 ? this.score_container.score_1 : this.score_container.score_2;
          this.set_score_value(target,statistics_reputation,reputation.faction_id + SCORE_ICON_REPUTATION_BASE);
@@ -889,15 +899,6 @@ package survarium.controls
             this.score_container.score_2.visible = false;
             this.score_container.score_3.y = this.score_container.score_0.y + 30;
          }
-         var statistics_rating_delta:int = this._data.statistics_rating.elo_after - this._data.statistics_rating.elo_before;
-         hintStr = "";
-         hintStr = this.addToHint(hintStr,this._data.statistics_rating.elo_before,"elo_before",false);
-         hintStr = this.addToHint(hintStr,this._data.statistics_rating.elo_after,"elo_after",false);
-         hintStr = this.addToHint(hintStr,statistics_rating_delta,"statistics_rating_delta",false);
-         this.score_container.score_4.hintArea.data = {name:hintStr};
-         var statistics_rating:int = (this._data.statistics_rating.elo_after);
-         this._data.rating = statistics_rating;
-         this.set_score_value(this.score_container.score_4,statistics_rating,SCORE_ICON_RATING,statistics_rating_delta);
          hintStr = "";
          hintStr = this.addToHint(hintStr,this._data.statistics_exp.match_exp,"exp_reward_match");
          hintStr = this.addToHint(hintStr,this._data.statistics_exp.premium_items_exp,"statistics_equipment_bonus",true);
@@ -1257,8 +1258,8 @@ package survarium.controls
          }
       }
       
-      // A score of the top right corner: the rating with its change, the others alone.
-      private function set_score_value(clip:MovieClip, value:int, icon:int, change:int = 0, isPrimary:Boolean = false) : void
+      // A score of the top right corner.
+      private function set_score_value(clip:MovieClip, value:int, icon:int, isPrimary:Boolean = false) : void
       {
          var rateStr:String;
          clip.icon.gotoAndStop(icon);
@@ -1270,10 +1271,6 @@ package survarium.controls
          else
          {
             clip.textField.text = value.toString();
-         }
-         if(change != 0)
-         {
-            clip.textField.text += " (" + (change > 0 ? "+" : "") + String(change) + ")";
          }
       }
       

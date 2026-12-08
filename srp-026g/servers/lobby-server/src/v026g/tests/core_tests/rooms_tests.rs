@@ -2087,7 +2087,7 @@ fn a_room_whose_match_is_called_off_votes_again_and_plays_with_who_is_there() {
     assert_eq!(setup.room_minimum, Some(2), "1 v 1: two players");
     let paid = |world: &World, index: usize| {
         let account = world.account(index);
-        (account.generic_money, account.rating, account.level())
+        (account.generic_money, account.exp_total, account.level())
     };
     let before = [paid(&world, alice), paid(&world, bob)];
 
@@ -2115,7 +2115,7 @@ fn a_room_whose_match_is_called_off_votes_again_and_plays_with_who_is_there() {
     assert_eq!(
         [paid(&world, alice), paid(&world, bob)],
         before,
-        "no pay, no rating"
+        "no pay"
     );
     assert!(world.results.find(ticket).is_none(), "no report");
     let room = world.core.rooms.get(key).unwrap();
@@ -2238,7 +2238,7 @@ fn a_private_rooms_owner_starts_its_match_with_one_three_or_five() {
             .iter()
             .map(|&member| {
                 let account = world.account(member);
-                (account.generic_money, account.exp_total, account.rating)
+                (account.generic_money, account.exp_total)
             })
             .collect();
         let (ticket, _) = sent_to_match(&press_start(&mut world, owner)).expect("the owner plays");
@@ -2270,12 +2270,11 @@ fn a_private_rooms_owner_starts_its_match_with_one_three_or_five() {
         for player in &report.players {
             let reward = &player.reward;
             assert_eq!((reward.experience, reward.money, reward.drop), (0, 0, None));
-            assert_eq!(reward.rating_after, reward.rating_before);
         }
         for (&member, held) in members.iter().zip(held) {
             let account = world.account(member);
             assert_eq!(
-                (account.generic_money, account.exp_total, account.rating),
+                (account.generic_money, account.exp_total),
                 held
             );
         }
@@ -2467,14 +2466,13 @@ fn a_private_room_with_bots_fills_its_teams_with_them() {
     let list = rows(&mut world, alice, ROOMS_LIST, 10);
     let row = list.iter().find(|row| row.starts_with(&format!("{key};"))).unwrap();
     assert_eq!(row.split(';').nth(8), Some("3"), "BOT · PIN in the list: {row}");
-    // Its result pays as a match against bots: experience and silver, no rating.
+    // Its result pays as a match against bots: experience and silver.
     world.end_match(ticket, 0);
     world.advance(Duration::from_secs(2));
     let report = world.results.find(ticket).expect("its report");
     assert_eq!(report.paid_as, session::v026g::match_kind::PaidAs::WithBots);
     let won = report.player(world.ids[alice].0).unwrap();
     assert!(won.reward.experience > 0 && won.reward.money > 0, "{:?}", won.reward);
-    assert_eq!(won.reward.rating_after, won.reward.rating_before);
 }
 
 /// The member's game started anew (it misses the next start: `room_unseen`):

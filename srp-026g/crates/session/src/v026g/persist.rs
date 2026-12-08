@@ -666,8 +666,8 @@ impl GameRepository for SqliteGameRepository {
         {
             let mut statement = transaction.prepare(
                 "SELECT account_id, name, clan_tag, generic_money,
-                        exp_total, quest_faction, rating, rating_before,
-                        active_kit, next_item_id, next_quest_instance
+                        exp_total, quest_faction, active_kit, next_item_id,
+                        next_quest_instance
                  FROM g26_accounts ORDER BY account_id",
             )?;
             let rows = statement.query_map([], |row| {
@@ -681,17 +681,15 @@ impl GameRepository for SqliteGameRepository {
                         skill_builds: Default::default(),
                         reputations: Vec::new(),
                         quest_faction: row.get(5)?,
-                        rating: row.get(6)?,
-                        rating_before: row.get(7)?,
                         balance: Default::default(),
                         level_stats: Default::default(),
                         kits: Vec::new(),
-                        active_kit: row.get(8)?,
+                        active_kit: row.get(6)?,
                         inventory: Vec::new(),
-                        next_item_id: row.get(9)?,
+                        next_item_id: row.get(7)?,
                         quests: Vec::new(),
                         quest_cooldowns: Vec::new(),
-                        next_quest_instance: row.get(10)?,
+                        next_quest_instance: row.get(8)?,
                         extras: Default::default(),
                         map_plays: Vec::new(),
                         room_settings: None,
@@ -939,8 +937,7 @@ fn write_account(
             name = excluded.name, clan_tag = excluded.clan_tag,
             generic_money = excluded.generic_money, premium_until = excluded.premium_until,
             exp_total = excluded.exp_total,
-            quest_faction = excluded.quest_faction, rating = excluded.rating,
-            rating_before = excluded.rating_before, active_kit = excluded.active_kit,
+            quest_faction = excluded.quest_faction, active_kit = excluded.active_kit,
             next_item_id = excluded.next_item_id,
             next_quest_instance = excluded.next_quest_instance,
             tutorial_step = excluded.tutorial_step, tutorial_done = excluded.tutorial_done",
@@ -957,8 +954,11 @@ fn write_account(
             0,
             account.exp_total,
             account.quest_faction,
-            account.rating,
-            account.rating_before,
+            // The rating's columns: kept in the schema and unused (the rating
+            // was removed 2026-12-08); a new row needs a value, and a saved
+            // account keeps the last it had.
+            0,
+            0,
             account.active_kit,
             // The autobuy column: kept in the schema and unused (autobuy is
             // always on since 2026-11-10); a new row needs a value, and a saved
@@ -1125,8 +1125,6 @@ mod tests {
             param: 9,
         }];
         // What the later steps added: all of it must come back too.
-        account.rating = 137;
-        account.rating_before = 125;
         account.map_plays = vec![(1, 4), (6, 2)];
         account.balance = crate::v026g::balance::Balance {
             rating: -1250,

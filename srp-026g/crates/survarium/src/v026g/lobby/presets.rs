@@ -293,8 +293,7 @@ pub fn preset_list(list: &PresetList<'_>) -> Result<ServerMessage, WireError> {
                 PRESETS_FIRST + index as u32,
                 Ranked {
                     name,
-                    rating: 0,
-                    rating_before: 0,
+                    favourite: None,
                 },
             )
         })

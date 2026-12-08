@@ -75,7 +75,6 @@ fn line(team: u8, score: u64, kills: u64, deaths: u64) -> PlayerLine {
         } else {
             Outcome::Lost
         },
-        rating: Some(120),
         score,
         kills,
         deaths,
@@ -375,7 +374,7 @@ const SUMMARY: [&str; 16] = [
     "winner",
 ];
 
-const LINE: [&str; 21] = [
+const LINE: [&str; 20] = [
     "accuracy",
     "artefacts",
     "assists",
@@ -393,7 +392,6 @@ const LINE: [&str; 21] = [
     "outcome",
     "place",
     "played_s",
-    "rating",
     "score",
     "shots",
     "team",
@@ -411,7 +409,7 @@ fn a_player_is_its_card_and_totals_of_public_matches() {
     let body = world.ok("/api/history/player?name=alice");
     assert_eq!(
         keys(&body),
-        ["experience", "level", "names", "player", "rating", "skills", "totals"]
+        ["experience", "level", "names", "player", "skills", "totals"]
     );
     assert_eq!(body["player"]["id"], world.alice);
     assert_eq!(body["player"]["name"], "Alice");
@@ -816,11 +814,11 @@ fn the_top_lists_leave_out_the_banned() {
     assert_eq!(by_kills["by"], "kills");
     let players = by_kills["players"].as_array().unwrap();
     assert_eq!(players.len(), 2);
-    assert_eq!(keys(&players[0]), ["level", "player", "rating", "totals", "wall_kill_rate"]);
+    assert_eq!(keys(&players[0]), ["level", "player", "totals", "wall_kill_rate"]);
     assert_eq!(players[0]["wall_kill_rate"], json!(6.0 / 42.0));
     assert_eq!(players[1]["wall_kill_rate"], Value::Null);
     assert_eq!(players[0]["player"]["name"], "Alice");
-    assert_eq!(world.ok("/api/history/top")["by"], "rating");
+    assert_eq!(world.ok("/api/history/top")["by"], "matches");
     assert_eq!(by_kills["order"], "desc");
     assert_eq!((&by_kills["after"], &by_kills["more"]), (&json!(0), &json!(false)));
     // A page at a time: the next one after the players already seen.
@@ -1035,7 +1033,7 @@ fn clans_have_totals_and_members() {
     let members = card["members"].as_array().unwrap();
     assert_eq!(
         keys(&members[0]),
-        ["commander", "level", "player", "rating", "totals"]
+        ["commander", "level", "player", "totals"]
     );
     assert_eq!(members[0]["commander"], true);
     // Carol, who never played, is counted but not listed.
@@ -1141,7 +1139,6 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
     }
     for (index, name) in (0u16..).zip(NAMES) {
         let mut account = Account::new(name);
-        account.rating = 1180 - 20 * index;
         if name != "Nova" {
             account.exp_total = 1_234_567 - 90_000 * u32::from(index);
         }
@@ -1333,7 +1330,6 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                             Presence::Finished
                         },
                         outcome: Outcome::Neither,
-                        rating: Some(1180 - 20 * k as u16),
                         score: 60 + 25 * kills + random(90),
                         kills,
                         deaths,
@@ -1427,14 +1423,12 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         }
         repository.save(FIRST, &Account::new("Sheep")).unwrap();
         let mut sheep = Account::new("Sheep");
-        sheep.rating = 1180;
         sheep.exp_total = 1_234_567;
         repository.save(FIRST, &sheep).unwrap();
     }
     const CROWD_FIRST: u32 = FIRST + 100;
     for index in 0..crowd {
         let mut account = Account::new(&format!("Stalker{:03}", index + 1));
-        account.rating = 900 + (index * 37 % 400) as u16;
         account.exp_total = 20_000 + 7_919 * index;
         repository.save(CROWD_FIRST + index, &account).unwrap();
     }
@@ -1459,7 +1453,6 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                         seat: seat as u8,
                         presence: Presence::Finished,
                         outcome: if won { Outcome::Won } else { Outcome::Lost },
-                        rating: Some(1000),
                         score: 60 + 25 * kills + random(90),
                         kills,
                         deaths,
@@ -1553,7 +1546,6 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
                             Winner::Draw => Outcome::Neither,
                             _ => Outcome::Lost,
                         },
-                        rating: Some(1000),
                         score: 60 + 25 * kills,
                         kills,
                         deaths,
@@ -1646,7 +1638,6 @@ fn preview_bot_runs(
                         seat: nth as u8,
                         presence: Presence::Finished,
                         outcome: if won { Outcome::Won } else { Outcome::Lost },
-                        rating: None,
                         score: 25 * kills,
                         kills,
                         deaths: random(10),

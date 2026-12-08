@@ -84,10 +84,10 @@ fn pages(
         .iter()
         .enumerate()
         .map(|(page, chunk)| {
-            let head = Ranked { name: header(page, count), rating: 0, rating_before: 0 };
+            let head = Ranked { name: header(page, count), favourite: None };
             let rows: Vec<Ranked> = chunk
                 .iter()
-                .map(|&(_, name)| Ranked { name: name.to_owned(), rating: 0, rating_before: 0 })
+                .map(|&(_, name)| Ranked { name: name.to_owned(), favourite: None })
                 .collect();
             let placed: Vec<(u32, &Ranked)> = std::iter::once((place, &head))
                 .chain(chunk.iter().zip(&rows).map(|(&(id, _), row)| (id, row)))

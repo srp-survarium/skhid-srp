@@ -21,7 +21,7 @@
   // An empty cell's text, so it has a line's height.
   const BLANK = '\u00a0';
   const BOARDS = {
-    players: ['rating', 'matches', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate', 'wall_kill_rate', 'accuracy'],
+    players: ['matches', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate', 'wall_kill_rate', 'accuracy'],
     clans: ['matches', 'level', 'members', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate'],
     best: ['day', 'hour'],
     latest: [],
@@ -446,7 +446,7 @@
   // first at first, else sorted as its weapons. A sort shows as many pages
   // again; a list sorted anew stays until the new one is here. PAGE empty
   // rows while loading, and without an `id` yet.
-  const MATCH_KEYS = ['ended', 'level', 'place', 'score', 'kills', 'deaths', 'kd', 'accuracy', 'assists', 'headshot_rate', 'rating'];
+  const MATCH_KEYS = ['ended', 'level', 'place', 'score', 'kills', 'deaths', 'kd', 'accuracy', 'assists', 'headshot_rate'];
   function matchList(id, columns) {
     const box = el('div', {className: 'stats-paged'});
     const order = sorting(MATCH_KEYS, load);
@@ -544,14 +544,13 @@
     heading(key.name ?? TEXT.player, TEXT.player);
     const head = (card, days) => panels(
       [TEXT.overall, [[TEXT.formerNames, card ? formerNames(card.names) : null], [TEXT.level, card ? n(card.level) : null], [TEXT.experience, card ? n(card.experience) : null],
-        [TEXT.rating, card ? n(card.rating) : null],
         [TEXT.clan, card ? (card.player.clan ? link({clan: card.player.clan.tag}, `[${card.player.clan.tag}]`) : '—') : null], ...record(card && card.totals)]],
       [TEXT.inMatches, combat(card && card.totals)],
       [TEXT.last30, days ? lastDays(days) : blank([TEXT.matches, TEXT.winRate, TEXT.kd, TEXT.scoreAvg])]);
     const columns = [...MATCH_COLUMNS, [TEXT.weapons, row => kitWeapons(row), 'l kits'], [TEXT.result, result, 'l'], [TEXT.place, row => n(row.place), '', 'place'],
       [TEXT.score, row => n(row.score), '', 'score'], [TEXT.kills, row => n(row.kills), '', 'kills'], [TEXT.deaths, row => n(row.deaths), '', 'deaths'],
       [TEXT.kd, row => kd(row.kd), '', 'kd'], [TEXT.accuracy, aim, '', 'accuracy'], [TEXT.assists, row => n(row.assists), '', 'assists'],
-      [TEXT.headshotRate, headshotRate, '', 'headshot_rate'], [TEXT.rating, row => n(row.rating), '', 'rating']];
+      [TEXT.headshotRate, headshotRate, '', 'headshot_rate']];
     // Its matches, its weapons, its kits or its skills, as ?tab= says; empty until
     // the player's card is here.
     const trees = document.getElementById('stats-skills');
@@ -677,7 +676,7 @@
       of(TEXT.score, 'score'), of(TEXT.kills, 'kills'), of(TEXT.deaths, 'deaths'), of(TEXT.kd, 'kd', row => kd(row.kd)),
       of(TEXT.accuracy, 'accuracy', aim, row => row.shots ? row.accuracy : -1), of(TEXT.assists, 'assists'),
       of(TEXT.headshotRate, 'headshots', headshotRate, row => row.kills ? row.headshots / row.kills : -1),
-      of(TEXT.grenadeKills, 'grenade_kills'), of(TEXT.meleeKills, 'melee_kills'), of(TEXT.rating, 'rating')];
+      of(TEXT.grenadeKills, 'grenade_kills'), of(TEXT.meleeKills, 'melee_kills')];
     const view = data => {
       const m = data && data.match;
       // A free-for-all: everyone its own side, one list by place.
@@ -709,7 +708,7 @@
   async function clanView(tag) {
     heading(`[${tag}]`, TEXT.clan);
     const memberColumns = [[TEXT.player, row => [playerLink(row.player), row.commander ? el('small', {}, ` · ${TEXT.commander}`) : null], 'l'],
-      [TEXT.level, row => n(row.level)], [TEXT.rating, row => n(row.rating)], [TEXT.matches, row => n(row.totals.matches)],
+      [TEXT.level, row => n(row.level)], [TEXT.matches, row => n(row.totals.matches)],
       [TEXT.winRate, row => row.totals.matches ? rate(row.totals.win_rate) : '—'], [TEXT.kd, row => kd(row.totals.kd)],
       [TEXT.scoreAvg, row => row.totals.matches ? n(row.totals.score_avg) : '—'], [TEXT.kills, row => n(row.totals.kills)],
       [TEXT.headshotRate, row => headshotRate(row.totals)]];
@@ -1082,7 +1081,6 @@
     const note = el('small', {className: 'stats-note'});
     const body = el('div', {className: 'stats-board'});
     const playerColumns = [[TEXT.rank, (row, i) => n(i + 1)], [TEXT.player, row => playerLink(row.player), 'l'],
-      [TEXT.rating, row => n(row.rating), '', 'rating'],
       [TEXT.matches, row => n(row.totals.matches), '', 'matches'], [TEXT.wins, row => n(row.totals.wins), '', 'wins'],
       [TEXT.winRate, row => rate(row.totals.win_rate), '', 'win_rate'], [TEXT.kills, row => n(row.totals.kills), '', 'kills'],
       [TEXT.kd, row => kd(row.totals.kd), '', 'kd'], [TEXT.scoreAvg, row => n(row.totals.score_avg), '', 'score_avg'],

@@ -3646,10 +3646,6 @@ package
             return;
          }
          rewards.push({
-            type:Reward.RATING,
-            amount:value.rating
-         });
-         rewards.push({
             type:Reward.EXPERIENCE,
             amount:value.exp
          });

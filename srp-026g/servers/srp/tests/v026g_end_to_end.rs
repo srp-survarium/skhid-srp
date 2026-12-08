@@ -1484,20 +1484,17 @@ fn one_player_and_the_test_bot_play_a_match_to_the_results() {
     assert!(report.players[usize::from(places[0])].reward.won);
     // The bot's account is settled as any account (it stayed to the end
     // and lost), without statistics of its own breaking anything; it gets
-    // no daily bonus, nobody's rating moved, and it is not in the ranking.
+    // no daily bonus, and it is not on the Players page.
     let bot_report = &report.players[usize::from(places[1])];
     assert!(!bot_report.reward.won && !bot_report.reward.daily_bonus);
     assert!(held(&stack, "bot-1").2 > before.1.2, "the bot's experience");
-    for player in &report.players {
-        assert_eq!(player.reward.rating_after, player.reward.rating_before);
-    }
     {
         let account = stack.accounts.get(bot_id).unwrap();
         assert_eq!(account.lock().unwrap().extras.bonus, Default::default());
     }
-    let ranking = stack.accounts.ranking();
+    let ranking = stack.accounts.ranking(0);
     assert_eq!(ranking.len(), 1);
-    assert_eq!(ranking[0].1, "E2eSolo");
+    assert_eq!(ranking[0].name, "E2eSolo");
     solo.assert_clean();
 
     // The bot took every step, in order, and with `once` it stops after
@@ -1606,7 +1603,7 @@ fn without_the_setting_the_bot_is_a_player_as_any_other() {
     // and its place in the match is a witness's.
     assert!(stack.accounts.bot_names().is_empty());
     assert!(!stack.accounts.is_bot(bot_id));
-    assert_eq!(stack.accounts.ranking().len(), 2);
+    assert_eq!(stack.accounts.ranked(), 2);
 
     // So the rule for two players holds: a world needs two of them, the
     // bot says nothing, and what the one player claims alone is not
@@ -1876,7 +1873,6 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     let player = &report.players[0];
     assert!(player.reward.won && !player.reward.daily_bonus);
     assert_eq!(player.reward.quest_money, 0);
-    assert_eq!(player.reward.rating_after, player.reward.rating_before);
     let paid = held(&stack, "E2ePvb");
     assert!(paid.0 > before.0 && paid.2 > before.2);
     assert_eq!(told(&solo), paid);

@@ -119,7 +119,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   of matches against bots, Play vs Bots' and rooms made with bots (below).
 - The server's bots (account 0) and test bots (`SRP_BOT_ACCOUNTS`) are never kept.
 - Never served: login names, addresses, bans or their reasons, the hidden matchmaking rating
-  (`g26_balance`). "Rating" is the visible one players see in the lobby.
+  (`g26_balance`). There is no visible rating since 2026-12-08 (below, "The rating").
 - Only players with at least one public match are ever named: most in-game names are still the
   login (`v026g/names.rs`), so an account that never played one is answered as no account (`404`
   for its card by id or name, left out of its clan's members), and counting ids lists no logins.
@@ -143,7 +143,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   `vs_bots`), the winner (`team0`, `team1`, `draw`, `unknown`, or `most_kills` for a free-for-all,
   which no team wins) and the two teams' points.
 - A public match's eligibility, set when it is written (`history::Eligibility`): `counted`, or why
-  not: `with_bots` (a bot played; it moved no rating either), `few_players` (fewer than 2 accounts
+  not: `with_bots` (a bot played; it moved no balance rating either), `few_players` (fewer than 2 accounts
   in it, leavers and late joiners counted; the owner, 2026-12-04: "count all matches with at least 2
   ppl, just not bot matches"; it was 6 until then. The `few_players` matches of 2 to 5 accounts
   written before are counted again once, at srp's first start with it, `g26_meta`
@@ -157,7 +157,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   whose public matches all did not count is still named, with totals of zeros.
 - `g26_match_players`: one row a player who was in the match (finished or left): team, place in
   its team by score (from 1; of a free-for-all, where each is its own team, among everyone by
-  kills), its roster place (`seat`), rating after the match, clan at the time,
+  kills), its roster place (`seat`), clan at the time,
   score, kills, deaths, the counters below, how long it was in the match (`played_ms`: the
   match server's `time_in_match_ms`, its stays added up, in match time), what the match
   was for it (`outcome`), and the `experience` the match paid it (migration 25).
@@ -171,7 +171,7 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   it) beside `played_ms`, so the rate leaves those lines out rather than diluting them. The
   card's `experience` is the account's whole (`exp_total`: its start, every match of every kind,
   an administrator's changes), not this.
-- A line's `outcome` is said once, when the match is settled (`rewards`), as its rating took it:
+- A line's `outcome` is said once, when the match is settled (`rewards`):
   `won` for one who stayed to the end on the winning team (in a free-for-all: with the most
   kills), `lost` for everyone else of a match that had a winner (one who left lost whatever its
   team did), `neither` for a draw or a match without a known winner. Totals keep wins and losses;
@@ -240,6 +240,51 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   match of before the migration has them only from its recording ("Bot runs of before migration
   33", below).
 
+## Favourite weapon (the lobby's Players page)
+
+The owner, 2026-12-08: "rethink the rating; remove it", and in its place on the Players page "just
+number of games with most favourite weapon, sorted by this".
+
+- A player's weapon of a match is the one it held longest in it, alive (`g26_match_weapons.held_ms`,
+  exe patch 165); more kills, then the lower id, break a tie (`favourite::match_weapon`). The time
+  in the hands, not the kills: every match has one, many have no kill. A match with no weapon
+  counted (no trusted snapshot, a game of before patch 165) has none.
+- Only counted public matches count, as for the site's favourites and totals.
+- The favourite is the weapon of the most of those matches that ended in the last 30 days; a tie
+  is the weapon of the latest of them. Its number is those matches. A player with none has no
+  favourite: an empty cell, and the end of the list.
+- Kept by srp in memory (`favourite::FavouriteWeapons`, in `GameAccounts`): read from the history
+  once at its start (`MatchHistory::held_since`: one query over the window's counted matches), and
+  added to as each match is settled (`Results::settle`, before the history is written). A
+  player's favourite is worked out when its matches change, and again only when one of them has
+  left the window at a read; a request reads what is kept.
+- The Players page (`GameAccounts::ranking`): every account but the test bots, the most matches
+  first, those with none last, ties by account id; a row's place is its place in that order. Its
+  wire is `lobby.md` §2.16; the movie shows the weapon's icon and the number (`PlayerRanking.as`).
+- The launcher's page lists its first ten with a favourite: name, clan, level, the weapon's name
+  and the number (`GameAccounts::board`).
+
+## The rating
+
+The visible rating (0.21d's Elo at a tenth of its scale, from 100, moved by a won or lost match)
+was removed on 2026-12-08 (the owner: "the rating itself should be removed: from the website, from
+the game, from the server and from match calculations").
+
+- No match moves it; nothing shows it: not the lobby (the Players page, the results screen's
+  rating score, a match's notice), not the site (a player's card, its matches, the top players,
+  a clan's members), not the launcher's page. The results screen's rating before and after
+  (`97`) are sent as 0.
+- srp's matchmaking level has no rating step (`matchmaking.md` §1); it never added anything in
+  practice (a step needs 10 001).
+- Kept, never read: `g26_accounts.rating` and `rating_before` (each account's last; 0 for an
+  account made since, as the gold and premium columns), and `g26_match_players.rating` (each line's
+  rating after, of the matches until then; NULL since). No schema step drops them.
+- Not the rating, and unchanged: what the sides of a match are made with (each player's K/D at the
+  match's equipment level, `level_stats`, `kd-balance.md`) and the hidden balance rating
+  (`g26_balance`, `Account::balance`, in the log's "sides" lines).
+- The 0.21d game account's rating (the shared `accounts` table's) is the 0.21d model's: 0.26g never
+  moved or showed it.
+
 ## Matches of before the history
 
 The history began with revision 68 (2026-11-20 16:57 UTC). The matches of before it that a kept
@@ -267,13 +312,12 @@ marked `recording`.
   bundle holds those rows and what they added to the totals.
 - `scripts/history-backfill/apply.py` adds the bundle to srp.db at a release, with srp stopped (the
   release's one-off scripts): a dry run first, on the newest copy, whose numbers the owner sees. It
-  never touches the accounts, their ratings, the balance, `level_stats`, `map_plays`, rewards or
+  never touches the accounts, the balance, `level_stats`, `map_plays`, rewards or
   quests: those took the matches when they were played. `--undo` takes them out again.
 - Left out: a match of a room with a PIN (its report says so; a recording does not), one against
   the server's bots, a free-for-all from revision 59 (2026-11-14 15:39 UTC; its twist, Racket or
   Saloon, is not recorded), a recording that stopped before the match's end.
-- What a line lacks: its rating after unless a report of the srp.db copies (`g26_results`) or srp's
-  settle line in the logs says it (`null` else); its experience (`null`: the pay of then is not kept);
+- What a line lacks: its experience (`null`: the pay of then is not kept);
   weapons (no game of before exe patch 165, 2026-11-22, counted them). A kit is the one the match
   gave (the options), not the account's as the match ended; a player that did nothing has no kit
   (srp kept the kit it played); where the options do not read with today's game data (their srp block
@@ -356,12 +400,11 @@ Common objects:
   cut by the lobby's table `MapRenders.tsv`, which the rooms read too) are `null` for a map the
   game data no longer has; `mode` is the text the rooms name the mode by ("FFA: Racket"), `rules` its rules' number
   (the Maps page's mode: the page links a map as `/wiki/maps#<map_key>/<rules>`).
-- A player's line of a match: `"team":0,"place":1,"outcome":"won","left":false,"rating":1180,
+- A player's line of a match: `"team":0,"place":1,"outcome":"won","left":false,
   "score":310,"kills":14,"deaths":6,"kd":2.33,"assists":4,"headshots":3,"grenade_kills":1,
   "melee_kills":0,"batteries":2,"captures":0,"artefacts":1,"shots":420,"hits":130,
   "accuracy":0.31,"kits":[...]`. `outcome` is `"won"`, `"lost"` or `"neither"`; a line has its
-  `played_s` and `experience` too (`null` before migration 25). `rating` is `null` when not known
-  (a match made again from its recording that no report or log said it of).
+  `played_s` and `experience` too (`null` before migration 25).
 - A kit of a line (`kits`, the kits the player used, by place): `{"kit":0,"kills":12,
   "headshots":3,"shots":380,"hits":120,"accuracy":0.316,"weapons":[{"slot":7,"id":155,
   "key":"ak_74m","name":"AK-74M"},{"slot":10,"id":60,"name":"TT-33"}],"armour":[{"slot":0,"id":301,
@@ -387,7 +430,7 @@ account without a public match, as for no account.
 ```json
 {"player":{"id":1042,"name":"Sheep","clan":{"id":7,"tag":"SKH"}},
  "names":[{"name":"Baran","until":1795000000}],
- "level":34,"experience":1234567,"rating":1180,"skills":[[101,5],[102,3],[201,3]],
+ "level":34,"experience":1234567,"skills":[[101,5],[102,3],[201,3]],
  "totals":{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,"assists":210,"score":30500,
            "headshots":180,"grenade_kills":12,"melee_kills":3,"batteries":40,"captures":5.5,
            "artefacts":25,"shots":52000,"hits":15600,"accuracy":0.3,"kd":1.29,"win_rate":0.533,
@@ -399,16 +442,16 @@ account without a public match, as for no account.
 A player's public matches: the match, the player's line and its kits; the largest `by` first, or
 the smallest with `order=asc`, at most `limit` (1..50, default 15) after the first `after`
 (0..10000). `by`: `ended` (the default: the newest first, as every list of matches), `level`,
-`place`, `score`, `kills`, `deaths`, `kd`, `accuracy`, `assists`, `headshot_rate`, `rating`; ties
-newest first. A match without a value (no shot for `accuracy`, no kill for `headshot_rate`, a
-rating not known) comes last either way. `next` is the `after` of the next page after a full one,
+`place`, `score`, `kills`, `deaths`, `kd`, `accuracy`, `assists`, `headshot_rate`; ties
+newest first. A match without a value (no shot for `accuracy`, no kill for `headshot_rate`) comes
+last either way. `next` is the `after` of the next page after a full one,
 `null` after a shorter one. By their end the matches are read off the player's index; by another
 key all its lines are sorted (one player's: a few hundred).
 
 ```json
 {"matches":[{"id":5531,"replay_id":"rec026g_20261103-115320_5e1a09c3","ended_at":1793500000,"duration_s":845,"map_id":3,"map":"Vostok","map_key":"level_03",
              "mode":"Protective device","rules":2,"level":12,"winner":0,"team_points":[5,3],"players":12,
-             "eligibility":"counted","team":0,"place":1,"outcome":"won","left":false,"rating":1180,"score":310,"kills":14,
+             "eligibility":"counted","team":0,"place":1,"outcome":"won","left":false,"score":310,"kills":14,
              "deaths":6,"kd":2.33,"assists":4,"headshots":3,"grenade_kills":1,"melee_kills":0,
              "batteries":2,"captures":0,"artefacts":1,"shots":420,"hits":130,"accuracy":0.31,
              "kits":[{"kit":0,"kills":12,"headshots":3,"shots":380,"hits":120,"accuracy":0.316,
@@ -513,7 +556,7 @@ A public match and every player's line with its kits, by team, then place.
           "mode":"Protective device","rules":2,"level":12,"winner":0,"team_points":[5,3],"players":12,
           "eligibility":"counted"},
  "players":[{"player":{"id":1042,"name":"Sheep","clan":null},"level":34,
-             "team":0,"place":1,"outcome":"won","left":false,"rating":1180,"score":310,"kills":14,
+             "team":0,"place":1,"outcome":"won","left":false,"score":310,"kills":14,
              "deaths":6,"kd":2.33,"assists":4,"headshots":3,"grenade_kills":1,"melee_kills":0,
              "batteries":2,"captures":0,"artefacts":1,"shots":420,"hits":130,"accuracy":0.31,
              "kits":[{"kit":0,"kills":14,"headshots":3,"shots":420,"hits":130,"accuracy":0.31,
@@ -544,8 +587,8 @@ kept of the ask: the page asks again every two seconds while the answer is `prep
 
 ### `GET /api/history/top?by=<key>&order=<desc|asc>&after=<n>&limit=<n>`
 
-The top players by their totals. `by`: `rating`, `matches`, `wins`, `win_rate`, `kills`, `kd`,
-`score_avg`, `headshot_rate`, `wall_kill_rate`, `accuracy` (default `rating`); `order`: `desc` (the largest first,
+The top players by their totals. `by`: `matches`, `wins`, `win_rate`, `kills`, `kd`,
+`score_avg`, `headshot_rate`, `wall_kill_rate`, `accuracy` (default `matches`); `order`: `desc` (the largest first,
 the default) or `asc`, here and in `clans`; `limit` 1..50 (default 50); `after`: how many
 players of the list come before the page (0..10000, default 0), and `more` says whether one
 follows it (the page's "More players", the owner, 2026-11-20). The
@@ -559,7 +602,7 @@ It is null when those records contain no kills and sorts last in either directio
 ```json
 {"by":"kills","order":"desc","after":0,"more":false,
  "players":[{"player":{"id":1042,"name":"Sheep","clan":{"id":7,"tag":"SKH"}},"level":34,
-             "rating":1180,"wall_kill_rate":0.14,"totals":{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,
+             "wall_kill_rate":0.14,"totals":{"matches":120,"wins":64,"losses":52,"kills":900,"deaths":700,
              "assists":210,"score":30500,"headshots":180,"grenade_kills":12,"melee_kills":3,
              "batteries":40,"captures":5.5,"artefacts":25,"shots":52000,"hits":15600,
              "accuracy":0.3,"kd":1.29,"win_rate":0.533,"score_avg":254.2}}]}
@@ -698,7 +741,7 @@ not; `leader` is `null` when the commander has no public match.
            "captures":12.25,"artefacts":90,"shots":180000,"hits":52000,"accuracy":0.289,
            "kd":1.24,"win_rate":0.575,"score_avg":245},
  "members":[{"player":{"id":1042,"name":"Sheep","clan":{"id":7,"tag":"SKH"}},"commander":true,
-             "level":34,"rating":1180,"totals":{"matches":120,"wins":64,"losses":52,"kills":900,
+             "level":34,"totals":{"matches":120,"wins":64,"losses":52,"kills":900,
              "deaths":700,"assists":210,"score":30500,"headshots":180,"grenade_kills":12,
              "melee_kills":3,"batteries":40,"captures":5.5,"artefacts":25,"shots":52000,
              "hits":15600,"accuracy":0.3,"kd":1.29,"win_rate":0.533,"score_avg":254.2}}]}

@@ -37,6 +37,7 @@ pub mod bots;
 pub mod clans;
 pub mod comments;
 pub mod extras;
+pub mod favourite;
 pub mod item_names;
 pub mod items_rules;
 pub mod known;
@@ -83,17 +84,27 @@ struct Writer {
 /// ([`GameAccounts::on_flush`]).
 pub type FlushHook = Box<dyn Fn(&mut dyn GameRepository) + Send + Sync>;
 
+/// One row of [`GameAccounts::ranking`], the Players page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerRow {
+    pub account_id: u32,
+    pub name: String,
+    /// `None`: no counted match in the window ([`favourite::WINDOW_SECONDS`]).
+    pub favourite: Option<favourite::Favourite>,
+}
+
 /// One line of [`GameAccounts::board`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardRow {
     pub name: String,
     /// Empty for a player of no clan.
     pub clan_tag: String,
-    pub rating: u16,
     pub level: u8,
+    pub favourite: favourite::Favourite,
 }
 
-/// [`GameAccounts::board`]: the best players and the battles fought.
+/// [`GameAccounts::board`]: the Players page's first players and the
+/// battles fought.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Board {
     pub top: Vec<BoardRow>,
@@ -159,6 +170,9 @@ pub struct GameAccounts {
     starter_kit: AtomicBool,
     /// The match history as the site reads it; `None` kept in memory.
     history: Option<persist::history::MatchHistory>,
+    /// Each account's favourite weapon of its recent matches (the Players
+    /// page, [`Self::ranking`]).
+    favourites: Mutex<favourite::FavouriteWeapons>,
 }
 
 impl Default for GameAccounts {
@@ -182,6 +196,7 @@ impl GameAccounts {
             pending_actions: Mutex::new(Vec::new()),
             starter_kit: AtomicBool::new(true),
             history: None,
+            favourites: Mutex::new(favourite::FavouriteWeapons::default()),
         }
     }
 
@@ -199,6 +214,12 @@ impl GameAccounts {
         let clans = repository.load_clans()?;
         let results = repository.load_results()?;
         let history = repository.history()?;
+        let favourites = match &history {
+            Some(history) => favourite::FavouriteWeapons::of_history(&history.held_since(
+                crate::unix_now().saturating_sub(favourite::WINDOW_SECONDS),
+            )?),
+            None => favourite::FavouriteWeapons::default(),
+        };
         let mut lacking = known::Lacking::default();
         for (account_id, account) in &loaded {
             lacking.account(*account_id, account);
@@ -325,6 +346,7 @@ impl GameAccounts {
             pending_actions: Mutex::new(Vec::new()),
             starter_kit: AtomicBool::new(true),
             history,
+            favourites: Mutex::new(favourites),
         })
     }
 
@@ -482,44 +504,12 @@ impl GameAccounts {
         self.is_bot_name(&name)
     }
 
-    /// `(account id, name, rating, rating before)` of every account, best
-    /// rating first (ties by id): the ranking. Test bots ([`bots`]) are
-    /// not in it.
-    pub fn ranking(&self) -> Vec<(u32, String, u16, u16)> {
-        let accounts: Vec<(u32, Arc<Mutex<Account>>)> = self
-            .accounts
-            .locked()
-            .iter()
-            .map(|(&id, account)| (id, account.clone()))
-            .collect();
-        let mut rows: Vec<(u32, String, u16, u16)> = accounts
-            .into_iter()
-            .map(|(id, account)| {
-                let account = account.locked();
-                (
-                    id,
-                    account.name.clone(),
-                    account.rating,
-                    account.rating_before,
-                )
-            })
-            .collect();
-        {
-            let bots = self.bots.locked();
-            if !bots.is_empty() {
-                rows.retain(|row| !bots.contains(&row.1.to_ascii_lowercase()));
-            }
-        }
-        rows.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
-        rows
-    }
-
-    /// What the launcher's page shows of the accounts: the `count` best by
-    /// rating among those that were put in a match at least once (ties by
-    /// id, as in [`Self::ranking`]), and how many times an account was put
-    /// in a match, all accounts together. Test bots ([`bots`]) are not
-    /// counted.
-    pub fn board(&self, count: usize) -> Board {
+    /// Every account with its favourite weapon at `now` (Unix seconds,
+    /// [`favourite`]), the Players page's order: the most matches with its
+    /// favourite first, those with none last, ties by id. Test bots
+    /// ([`bots`]) are not in it. Locks each account in turn: call it with
+    /// none locked.
+    pub fn ranking(&self, now: u64) -> Vec<PlayerRow> {
         let accounts: Vec<(u32, Arc<Mutex<Account>>)> = self
             .accounts
             .locked()
@@ -527,38 +517,101 @@ impl GameAccounts {
             .map(|(&id, account)| (id, account.clone()))
             .collect();
         let bots = self.bots.locked().clone();
+        let mut rows: Vec<PlayerRow> = Vec::with_capacity(accounts.len());
+        for (account_id, account) in accounts {
+            let name = account.locked().name.clone();
+            if bots.contains(&name.to_ascii_lowercase()) {
+                continue;
+            }
+            rows.push(PlayerRow {
+                account_id,
+                name,
+                favourite: None,
+            });
+        }
+        {
+            let mut favourites = self.favourites.locked();
+            for row in &mut rows {
+                row.favourite = favourites.of(row.account_id, now);
+            }
+        }
+        rows.sort_by(|a, b| {
+            let games = |row: &PlayerRow| row.favourite.map_or(0, |favourite| favourite.games);
+            games(b).cmp(&games(a)).then(a.account_id.cmp(&b.account_id))
+        });
+        rows
+    }
+
+    /// The account's own row of the Players page ([`Self::ranking`]); `None`
+    /// for a test bot or no account. As the ranking, with none locked.
+    pub fn own_row(&self, account_id: u32, now: u64) -> Option<wire::OwnRow> {
+        let ranking = self.ranking(now);
+        let index = ranking.iter().position(|row| row.account_id == account_id)?;
+        Some(wire::OwnRow {
+            place: index as u32 + 1,
+            favourite: ranking[index].favourite,
+        })
+    }
+
+    /// How many rows the Players page has ([`Self::ranking`]): every account
+    /// but the test bots.
+    pub fn ranked(&self) -> usize {
+        let bots = self.bots.locked().clone();
+        let accounts: Vec<Arc<Mutex<Account>>> = self.accounts.locked().values().cloned().collect();
+        accounts
+            .iter()
+            .filter(|account| !bots.contains(&account.locked().name.to_ascii_lowercase()))
+            .count()
+    }
+
+    /// A settled match ([`rewards::Results::settle`]): its players'
+    /// favourite weapons take it.
+    pub fn record_favourites(&self, record: &persist::history::MatchRecord) {
+        self.favourites.locked().record(record);
+    }
+
+    /// One counted public match of `account_id`'s, ended at `ended_at`
+    /// (Unix seconds), was of `weapon` ([`favourite::FavouriteWeapons::played`]).
+    pub fn favourite_played(&self, account_id: u32, ended_at: u64, weapon: u16) {
+        self.favourites.locked().played(account_id, ended_at, weapon);
+    }
+
+    /// What the launcher's page shows of the accounts: the first `count` of
+    /// the Players page ([`Self::ranking`]) that have a favourite weapon,
+    /// and how many times an account was put in a match, all accounts
+    /// together. Test bots ([`bots`]) are not counted.
+    pub fn board(&self, count: usize, now: u64) -> Board {
+        let accounts: Vec<Arc<Mutex<Account>>> = self.accounts.locked().values().cloned().collect();
+        let bots = self.bots.locked().clone();
         let mut battles = 0_u64;
-        let mut rows: Vec<(u32, BoardRow)> = Vec::new();
-        for (id, account) in accounts {
+        for account in accounts {
             let account = account.locked();
             if bots.contains(&account.name.to_ascii_lowercase()) {
                 continue;
             }
-            let played: u64 = account
+            battles += account
                 .map_plays
                 .iter()
                 .map(|&(_, plays)| u64::from(plays))
-                .sum();
-            if played == 0 {
-                continue;
-            }
-            battles += played;
-            rows.push((
-                id,
-                BoardRow {
-                    name: account.name.clone(),
+                .sum::<u64>();
+        }
+        let top = self
+            .ranking(now)
+            .into_iter()
+            .map_while(|row| {
+                let favourite = row.favourite?;
+                let account = self.get(row.account_id)?;
+                let account = account.locked();
+                Some(BoardRow {
+                    name: row.name,
                     clan_tag: account.clan_tag.clone(),
-                    rating: account.rating,
                     level: account.level(),
-                },
-            ));
-        }
-        rows.sort_by(|a, b| b.1.rating.cmp(&a.1.rating).then(a.0.cmp(&b.0)));
-        rows.truncate(count);
-        Board {
-            top: rows.into_iter().map(|(_, row)| row).collect(),
-            battles,
-        }
+                    favourite,
+                })
+            })
+            .take(count)
+            .collect();
+        Board { top, battles }
     }
 
     /// How many accounts have at least one point in each skill, for the
@@ -1228,52 +1281,67 @@ mod tests {
     }
 
     #[test]
-    fn the_ranking_is_by_rating() {
+    fn the_ranking_is_by_the_favourite_weapons_matches() {
         let store = GameAccounts::new();
         store.get_or_create(1, "Alice");
-        store.get_or_create(2, "Bob").locked().rating = 1200;
+        store.get_or_create(2, "Bob");
         store.get_or_create(3, "Eve");
-        let names: Vec<String> = store.ranking().into_iter().map(|row| row.1).collect();
-        assert_eq!(names, ["Bob", "Alice", "Eve"]);
+        {
+            let mut favourites = store.favourites.locked();
+            favourites.played(3, 1_000, 7);
+            favourites.played(2, 1_000, 5);
+            favourites.played(2, 1_100, 5);
+        }
+        let rows: Vec<(String, Option<u16>)> = store
+            .ranking(2_000)
+            .into_iter()
+            .map(|row| (row.name, row.favourite.map(|favourite| favourite.games)))
+            .collect();
+        assert_eq!(
+            rows,
+            [("Bob".into(), Some(2)), ("Eve".into(), Some(1)), ("Alice".into(), None)]
+        );
+        // Past the window nobody has one: by id.
+        let names: Vec<String> = store
+            .ranking(2_000 + favourite::WINDOW_SECONDS)
+            .into_iter()
+            .map(|row| row.name)
+            .collect();
+        assert_eq!(names, ["Alice", "Bob", "Eve"]);
     }
 
     #[test]
-    fn the_board_is_of_those_who_played_and_counts_their_battles() {
+    fn the_board_is_of_those_with_a_favourite_and_counts_their_battles() {
         let store = GameAccounts::new();
-        // Never in a match: not on the board, whatever the rating.
-        store.get_or_create(1, "Alice").locked().rating = 2000;
-        for (id, name, rating, plays) in [
-            (2, "Bob", 1200, 3),
-            (3, "Eve", 1300, 1),
-            (4, "Dan", 1200, 2),
-        ] {
+        // No favourite: not on the board, whatever it played.
+        store.get_or_create(1, "Alice");
+        for (id, name, games, plays) in [(2, "Bob", 2, 3), (3, "Eve", 3, 1), (4, "Dan", 1, 2)] {
             let account = store.get_or_create(id, name);
             let mut account = account.locked();
-            account.rating = rating;
             account.clan_tag = if id == 3 { "TAG".into() } else { String::new() };
             for _ in 0..plays {
                 matchmaking::count_map_play(&mut account, 1 + id as u8 % 2);
             }
+            for game in 0..games {
+                store.favourites.locked().played(id, 100 + game, 9);
+            }
         }
-        let board = store.board(10);
+        matchmaking::count_map_play(&mut store.get(1).unwrap().locked(), 1);
+        let board = store.board(10, 1_000);
         let rows: Vec<(&str, &str, u16)> = board
             .top
             .iter()
-            .map(|row| (row.name.as_str(), row.clan_tag.as_str(), row.rating))
+            .map(|row| (row.name.as_str(), row.clan_tag.as_str(), row.favourite.games))
             .collect();
-        assert_eq!(
-            rows,
-            [("Eve", "TAG", 1300), ("Bob", "", 1200), ("Dan", "", 1200)]
-        );
-        assert_eq!(board.battles, 6);
-        assert_eq!(store.board(2).top.len(), 2);
-        assert_eq!(store.board(2).battles, 6);
+        assert_eq!(rows, [("Eve", "TAG", 3), ("Bob", "", 2), ("Dan", "", 1)]);
+        assert_eq!(board.battles, 7);
+        assert_eq!(store.board(2, 1_000).top.len(), 2);
         // A test bot is neither listed nor counted.
         store.set_bots(&["bob".to_owned()]);
-        let board = store.board(10);
+        let board = store.board(10, 1_000);
         assert_eq!(board.top.len(), 2);
-        assert_eq!(board.battles, 3);
-        assert_eq!(GameAccounts::new().board(10), Board::default());
+        assert_eq!(board.battles, 4);
+        assert_eq!(GameAccounts::new().board(10, 1_000), Board::default());
     }
 
     #[test]

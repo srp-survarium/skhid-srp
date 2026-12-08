@@ -23,7 +23,8 @@ table{border-collapse:collapse;table-layout:fixed}
 .p{color:#fff}
 .p i{font-style:normal;color:#e7a300}
 .l{width:60px}
-.r{width:70px;color:#e7a300;font-weight:bold}
+.w{width:150px}
+.w b{color:#e7a300}
 .none{padding:110px 13px 0 13px;text-align:center;color:#939392}
 /* The online page's two tabs of the left panel: the class of #left says which
    one shows, and the labels in the heading are amber for it, grey otherwise. */

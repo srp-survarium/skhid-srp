@@ -1731,12 +1731,12 @@ impl Web {
             None => {
                 let mut ids: Vec<u32> = by_id(text).into_iter().collect();
                 let key = text.to_lowercase();
-                let characters = self.game.accounts.ranking().into_iter();
+                let characters = self.game.accounts.ranking(session::v026g::quests::now()).into_iter();
                 let named = self
                     .store
                     .accounts_named(text)
                     .into_iter()
-                    .chain(characters.filter(|row| row.1.to_lowercase() == key).map(|row| row.0));
+                    .chain(characters.filter(|row| row.name.to_lowercase() == key).map(|row| row.account_id));
                 for id in named {
                     if !ids.contains(&id) {
                         ids.push(id);

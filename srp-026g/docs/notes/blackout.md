@@ -131,7 +131,7 @@ distinguish teams… this is the new battery mode". The owner's changes of 2026-
 - **Points count twice** (the owner, 2026-10-25: "everything should give twice as much match
   points"): the results screen's score and every line's silver, experience and reputation of a
   Blackout match are twice a plain match's; the counts shown (kills, help) and the player's
-  statistics, quests and rating are as played; the team's points and the win are the match's.
+  statistics and quests are as played; the team's points and the win are the match's.
 - **The end:** the lobby and its results screen as always.
 - **Replays and late joiners** see the match as it was (no interface but the teammates' markers, the use prompt and the Tab view).
 - **Not a simulation change:** what is drawn only; no `simulation_changes.tsv` row.

@@ -651,29 +651,60 @@ pub fn base_info(ranked_players: u32, nickname: &str) -> ServerMessage {
         .done(ServerId::BaseInfo)
 }
 
-/// `90`: the account's own row of the ranking: its place (from 1), rating
-/// and the rating before its last match (`lobby.md` §2.16; layout as
+/// A player's favourite weapon as the Players page shows it (the ranking's
+/// page; srp keeps no rating since 2026-12-08): its items_dict id and the
+/// recent matches it was the weapon of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FavouriteWeapon {
+    pub weapon: u16,
+    pub games: u16,
+}
+
+/// The most games a row says. The client takes the `90`'s first number for
+/// a rating and adds its `elo_modifiers` row to the lobby's equipment level
+/// (0x2274B0 keeps it at ui+0x3128, `matchmaking.md` §1); the data's rows up
+/// to 10 000 add nothing.
+pub const MOST_GAMES: u16 = 10_000;
+
+/// The two numbers of a ranking row that once were the rating and the rating
+/// before: the games and the weapon. The page reads the games as `ranking`
+/// and the weapon as `ranking - ranking_diff`, which the `91` sends as it is
+/// and the client works out for the `90` (0x22762A). `(0, 0)` for none, and
+/// for a weapon whose difference does not fit the `91`'s i16 (no items_dict
+/// id is that high).
+fn ranking_numbers(favourite: Option<FavouriteWeapon>) -> (u16, u16) {
+    match favourite {
+        Some(FavouriteWeapon { weapon, games }) if weapon <= i16::MAX as u16 => {
+            (games.min(MOST_GAMES), weapon)
+        }
+        _ => (0, 0),
+    }
+}
+
+/// `90`: the account's own row of the Players page: its place (from 1) and
+/// its favourite weapon ([`ranking_numbers`]; `lobby.md` §2.16, layout as
 /// 0.21d's `36 0B`).
-pub fn player_elo(place: u32, rating: u16, rating_before: u16) -> ServerMessage {
+pub fn player_row(place: u32, favourite: Option<FavouriteWeapon>) -> ServerMessage {
+    let (games, weapon) = ranking_numbers(favourite);
     Writer::new()
         .u32(place)
-        .u16(rating)
-        .u16(rating_before)
+        .u16(games)
+        .u16(weapon)
         .done(ServerId::PlayerElo)
 }
 
-/// A row of the ranking.
+/// A row of the Players page, or of srp's own lists that come as its rows
+/// (with no favourite).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ranked {
     pub name: String,
-    pub rating: u16,
-    pub rating_before: u16,
+    pub favourite: Option<FavouriteWeapon>,
 }
 
-/// `91`: the ranking from place `start + 1` on, the answer to
-/// `3B 00 <start> <count>`: each row `{name, place, rating, change}`
-/// (layout as 0.21d's `36 0C`).
-pub fn elo_list(start: u32, rows: &[Ranked]) -> Result<ServerMessage, WireError> {
+/// `91`: the Players page from place `start + 1` on, the answer to
+/// `3B 00 <start> <count>`: each row `{name, place, games, games - weapon}`
+/// ([`ranking_numbers`]; layout as 0.21d's `36 0C`).
+pub fn ranking_list(start: u32, rows: &[Ranked]) -> Result<ServerMessage, WireError> {
     let placed: Vec<(u32, &Ranked)> = rows
         .iter()
         .enumerate()
@@ -688,12 +719,14 @@ pub(super) fn elo_rows(rows: &[(u32, &Ranked)]) -> Result<ServerMessage, WireErr
     let mut writer = Writer::new();
     writer.u8(rows.len() as u8);
     for (place, row) in rows {
-        let change = i32::from(row.rating) - i32::from(row.rating_before);
+        let (games, weapon) = ranking_numbers(row.favourite);
+        // Both at most i16::MAX: the difference fits.
+        let change = i32::from(games) - i32::from(weapon);
         writer
             .str(&row.name, limits::NAME)
             .u32(*place)
-            .u16(row.rating)
-            .u16(change.clamp(i16::MIN.into(), i16::MAX.into()) as i16 as u16);
+            .u16(games)
+            .u16(change as i16 as u16);
     }
     Ok(writer.done(ServerId::EloList))
 }
@@ -879,7 +912,7 @@ pub struct PvbMap {
 }
 
 /// `91` as the answer to `3B 00 <PVB_STATUS_START> <count>`. **srp's own**,
-/// as [`matches_now`]: ranking rows with rating and change 0.
+/// as [`matches_now`]: ranking rows with both numbers 0.
 ///
 /// - row 0, the header, always there: `place = PVB_STATUS_START`, `name =
 ///   "B1;<code>;<gear>;<max gear>;<sizes>;<default size>;<default
@@ -900,8 +933,7 @@ pub fn pvb_status(
     }
     let row = |name: String| Ranked {
         name,
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     let sizes: Vec<String> = status.sizes.iter().map(u8::to_string).collect();
     let numbers = status.numbers;
@@ -958,8 +990,7 @@ pub fn pvb_choose_ok(size: u8, map_id: MapId) -> Result<ServerMessage, WireError
     let start = pvb_choice_start(size, map_id).ok_or(WireError::BadValue(BOT_MAP_OVER))?;
     let row = Ranked {
         name: format!("{PVB_CHOOSE_VERSION};ok;{size};{map_id}"),
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     elo_rows(&[(start, &row)])
 }
@@ -977,15 +1008,14 @@ pub fn pvb_choose_no(
             "{PVB_CHOOSE_VERSION};no;{};{};{};{};{}",
             code as u8, numbers.gear, numbers.max_gear, numbers.running, numbers.max_matches
         ),
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     elo_rows(&[(start, &row)])
 }
 
 /// `91` as the answer to a replay poll (`3B 00 <REPLAY_START> <count>`):
 /// one row, `name = "R1;<status>;<match id 8 lower hex>;<n>"`,
-/// `place = REPLAY_START`, rating and change 0 (`CONTRACT-R1`). `status`
+/// `place = REPLAY_START`, both numbers 0 (`CONTRACT-R1`). `status`
 /// is the word of the asker's latest ask (`session::v026g::replays::
 /// Status::word`), the match the one it asked for (0 before any), the last
 /// field the replay file's size when it is ready, its place in the
@@ -999,8 +1029,7 @@ pub fn pvb_choose_no(
 pub fn replay_answer(status: &str, match_id: u32, size: u64) -> Result<ServerMessage, WireError> {
     let row = Ranked {
         name: format!("{REPLAY_ANSWER_VERSION};{status};{match_id:08x};{size}"),
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     elo_rows(&[(REPLAY_START, &row)])
 }
@@ -1018,7 +1047,7 @@ pub const REROLL_PREVIEW: u32 = ACTION_MARK_START + 1;
 pub fn item_rolls(items: &[(u32, u32, u32, bool)], callback: bool) -> Result<ServerMessage, WireError> {
     let tag = if callback { "W2" } else { "S2" };
     let rows: Vec<_> = items.iter().map(|&(item, seed, cost, pending)| Ranked {
-        name: format!("{tag}{item:08x}{seed:08x}{cost:08x}{}", u8::from(pending)), rating: 0, rating_before: 0,
+        name: format!("{tag}{item:08x}{seed:08x}{cost:08x}{}", u8::from(pending)), favourite: None,
     }).collect();
     let placed: Vec<_> = rows.iter().map(|row| (REROLL_PREVIEW, row)).collect();
     elo_rows(&placed)
@@ -1047,13 +1076,12 @@ impl ActionAnswer {
 }
 
 /// `91`, one row at [`ACTION_MARK_START`], `name = "K1;<0 reset | 1 done>"`,
-/// rating and change 0. The movie's `PlayerRanking.fillPlayers` routes it
+/// both numbers 0. The movie's `PlayerRanking.fillPlayers` routes it
 /// to the character panel (`LocalPlayerProfile.answerTake`).
 pub fn action_answer(answer: ActionAnswer) -> Result<ServerMessage, WireError> {
     let row = Ranked {
         name: format!("{ACTION_ANSWER_VERSION};{}", answer.digit()),
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     elo_rows(&[(ACTION_MARK_START, &row)])
 }
@@ -1096,8 +1124,7 @@ pub fn player_skills(ranks: &[(u16, u8)]) -> Result<ServerMessage, WireError> {
         .into_iter()
         .map(|name| Ranked {
             name,
-            rating: 0,
-            rating_before: 0,
+            favourite: None,
         })
         .collect();
     let placed: Vec<(u32, &Ranked)> = (PLAYER_SKILLS_PLACE..).zip(&rows).collect();

@@ -4437,6 +4437,8 @@ st_srp_pierce_stone	Kamień
 st_srp_pierce_tinplate	Blacha
 st_srp_pierce_value	%1$s · %2$s
 st_srp_play_in_squad	W oddziale
+st_srp_players_favourite_weapon	Ulubiona broń
+st_srp_players_title	Gracze
 st_srp_points_spent	Wydane punkty
 st_srp_possible_modifiers	Możliwe modyfikatory
 st_srp_pvb_at_limit	Trwa już maksymalna liczba rozgrywek z botami, spróbuj ponownie za minutę

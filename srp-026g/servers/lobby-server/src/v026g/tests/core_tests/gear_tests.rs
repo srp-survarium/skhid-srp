@@ -20,13 +20,16 @@ fn gear(world: &mut World, index: usize) -> Vec<(String, usize)> {
 }
 
 /// `count` accounts that never signed in since the start (as srp.db gives
-/// them: offline, no match ever), best rated first: `Ranked0` above all.
+/// them: offline), the most matches with a favourite weapon first: `Ranked0`
+/// above all.
 fn ranked_accounts(world: &World, count: u32) -> Vec<String> {
     (0..count)
         .map(|i| {
             let name = format!("Ranked{i}");
-            let (account, _) = world.accounts.sign_up(900_000 + i, &name);
-            account.locked().rating = 5000 - i as u16;
+            world.accounts.sign_up(900_000 + i, &name);
+            for _ in i..count {
+                world.accounts.favourite_played(900_000 + i, session::v026g::quests::now(), 155);
+            }
             name
         })
         .collect()
@@ -41,7 +44,6 @@ fn every_row_of_the_ranking_shows_its_players_kits() {
     let mut world = World::new();
     let names = ranked_accounts(&world, 300);
     let alice = world.connect("Alice");
-    world.account(alice).rating = 1;
     // The top 100, as the page opens.
     world.ask(alice, request::ranking(0, 100));
     world.take(alice);
@@ -82,9 +84,10 @@ fn a_row_is_the_player_the_page_showed_with_its_kits_now() {
     // Ranked2 goes to the top after the page was drawn, and loses a kit.
     {
         let account = world.accounts.get(900_002).unwrap();
-        let mut account = account.locked();
-        account.rating = 9000;
-        account.kits.pop();
+        account.locked().kits.pop();
+        for _ in 0..10 {
+            world.accounts.favourite_played(900_002, session::v026g::quests::now(), 155);
+        }
     }
     let kits = world.accounts.get(900_002).unwrap().locked().kits.len();
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 3));
@@ -105,17 +108,17 @@ fn the_own_place_and_a_cached_tab_are_what_they_showed() {
     let mut world = World::new();
     let names = ranked_accounts(&world, 300);
     let alice = world.connect("Alice");
-    world.account(alice).rating = 1;
     // Top 100 (Alice is 301st, under the list), then the "My place" tab.
     world.ask(alice, request::ranking(0, 100));
     world.take(alice);
     world.ask(alice, request::ranking(201, 100));
     world.take(alice);
-    // Alice goes to the top and Ranked0 to the bottom.
-    world.account(alice).rating = 9000;
-    world.accounts.get(900_000).unwrap().locked().rating = 0;
+    // Alice goes to the top: the ranking's place 301 is Ranked299 now.
+    for _ in 0..400 {
+        world.played_with(alice, 155);
+    }
     let kits = world.accounts.get(900_000).unwrap().locked().kits.len();
-    // The own place under the list (301) is Alice, not Ranked0 now there.
+    // The own place under the list (301) is Alice, not Ranked299 now there.
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 301));
     assert_eq!(gear(&mut world, alice), [("Alice".to_owned(), kits)]);
     // The cached Top 100 tab: place 1 is Ranked0, as it showed.
@@ -140,8 +143,10 @@ fn only_the_last_pages_are_kept() {
         world.ask(alice, request::ranking(page * 20, 10));
         world.take(alice);
     }
-    // Ranked0 drops to the bottom: place 1 is Ranked1 now.
-    world.accounts.get(900_000).unwrap().locked().rating = 0;
+    // Ranked1 goes to the top: place 1 is Ranked1 now.
+    for _ in 0..400 {
+        world.accounts.favourite_played(900_001, session::v026g::quests::now(), 155);
+    }
     let kits = world.accounts.get(900_001).unwrap().locked().kits.len();
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 1));
     assert_eq!(gear(&mut world, alice), [(names[1].clone(), kits)]);

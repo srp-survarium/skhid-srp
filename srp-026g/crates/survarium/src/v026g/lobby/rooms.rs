@@ -6,7 +6,7 @@
 //! Every start of this module is from [`ROOMS_FIRST`] to [`ROOMS_LAST`]:
 //! above "Player vs Bots", and within an `int`, which is how
 //! the movie passes them. Each answer is one `91` whose first row's place is
-//! the start the movie tells it by; rating and change are 0 in every row.
+//! the start the movie tells it by; no favourite weapon in any row (both numbers 0).
 //! The rows' names are ASCII fields with `;` between them, the first the
 //! version [`ROOMS_VERSION`] and the second the kind of the answer.
 
@@ -1029,8 +1029,7 @@ pub struct PoolEntry {
 fn row(name: String) -> Ranked {
     Ranked {
         name,
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     }
 }
 

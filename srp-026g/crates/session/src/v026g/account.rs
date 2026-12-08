@@ -179,12 +179,8 @@ pub struct Account {
     pub reputations: Vec<(u8, u32)>,
     /// The faction whose quests it takes; 0 until it chooses one.
     pub quest_faction: u8,
-    /// The ranking's rating, and what it was before the last match that
-    /// moved it.
-    pub rating: u16,
-    pub rating_before: u16,
-    /// A rating of its wins and losses against what was expected: not the
-    /// ranking's, shown to nobody, kept for the log and its refit
+    /// A rating of its wins and losses against what was expected: shown to
+    /// nobody, kept for the log and its refit
     /// ([`super::balance`]); the sides no longer count it.
     pub balance: super::balance::Balance,
     /// Its kills and deaths by the equipment level of the matches: what
@@ -350,8 +346,6 @@ impl Account {
             skill_builds: SkillBuilds::default(),
             reputations: FACTIONS.iter().map(|&faction| (faction, 0)).collect(),
             quest_faction: 0,
-            rating: super::pay::START_RATING,
-            rating_before: super::pay::START_RATING,
             balance: Default::default(),
             level_stats: Default::default(),
             kits: (1..=KITS as u32).map(Kit::empty).collect(),
@@ -1335,7 +1329,6 @@ mod tests {
         assert_eq!(account.next_item_id, 6);
         // No money: what a player starts with is the grant's (`tutorial`).
         assert_eq!(account.generic_money, 0);
-        assert_eq!((account.rating, account.rating_before), (100, 100));
         assert_eq!(account.reputations, [(1, 0), (2, 0), (3, 0), (4, 0)]);
         // No faction chosen: the client asks.
         assert_eq!(account.quest_faction, 0);

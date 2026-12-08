@@ -204,7 +204,7 @@ impl Core<'_> {
                 if let Some(player) = self.player_mut(who.addr) {
                     player.name = name.clone();
                 }
-                let ranked = self.accounts.ranking().len() as u32;
+                let ranked = self.accounts.ranked() as u32;
                 self.send(who.addr, lobby::base_info(ranked, &name));
             }
         }

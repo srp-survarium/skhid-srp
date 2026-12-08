@@ -121,7 +121,7 @@ fn a_named_weapon_sold_takes_its_name_with_it() {
 fn another_player_sees_the_names_of_the_weapons_in_the_kits() {
     let mut world = World::new();
     let alice = world.connect("Alice");
-    world.account(alice).rating = 5000;
+    world.played_with(alice, 155);
     let bob = world.connect("Bob");
     let (kit_index, slot, worn) = {
         let account = world.account(alice);

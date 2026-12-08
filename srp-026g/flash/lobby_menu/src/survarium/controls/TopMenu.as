@@ -202,7 +202,7 @@ package survarium.controls
             icon:6,
             enabled:false
          },{
-            name:LocalizationData.getName("ranking"),
+            name:LocalizationData.getName("st_srp_players_title"),
             icon:5
          },{
             name:LocalizationData.getName("missions"),

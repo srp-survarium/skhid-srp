@@ -243,7 +243,7 @@ pockets  military medkit, RGD-5, bandages, antitoxin, ...   (as many as each kit
   zeroing the modifiers, would take the whole skill tree out of the match, not only the layout.
 - **The rooms' doors are as now:** a player still needs a playable kit of his own, within the
   room's max level, to be in the room; the card is drawn after.
-- **Pay:** as any free-for-all (score, win, rating). The items' bonuses (the pay's equipment
+- **Pay:** as any free-for-all (score, win). The items' bonuses (the pay's equipment
   block, `items_rules::kit_bonuses`) are none: the kits were not the account's. The history keeps
   no kit items for a twist's match already (`rewards::kit_items`).
 
