@@ -243,6 +243,17 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
 .tag { display: inline-block; font: 700 .66rem var(--font-display); letter-spacing: .08em; text-transform: uppercase;
   border: 1px solid currentColor; padding: 0 5px; border-radius: 2px }
 .tag.kill { color: var(--bad) } .tag.cripple { color: var(--warn) } .tag.ok { color: var(--good) }
+/* The shot sequence: a row a shot, its part and distance editable, the shots repeated after it greyed. */
+#seq td { padding-block: 3px }
+#seq select, #seq input { width: auto; padding: 2px 6px }
+#seq input { width: 4.5em }
+#seq select { max-width: 11em }
+@media (max-width: 600px) { #seq th, #seq td { padding-inline: 4px } #seq select { max-width: 7.5em } #seq input { width: 3.6em } }
+#seq tr.rep td { color: var(--ink-3) }
+#seq .x { font: inherit; color: var(--ink-3); background: none; border: 0; cursor: pointer; padding: 0 4px }
+#seq .x:hover { color: var(--bad) }
+.seqverdict { font-size: 1rem; margin: 0 }
+.seqverdict b { font-family: var(--font-data) }
 
 .chart svg { width: 100%; height: auto; display: block; overflow: visible }
 .chart .grid line { stroke: var(--rule); stroke-width: 1 }
@@ -386,6 +397,16 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
       <div class="legend"><span><i class="a"></i><b data-t>bullet before armour</b></span><span><i></i><b data-t>after this armour</b></span></div>
       <div class="chart" id="chart"></div>
     </div>
+  </section>
+
+  <section style="display:grid;gap:10px" aria-labelledby="h-seq">
+    <div class="row" style="justify-content:space-between;align-items:baseline">
+      <h2 id="h-seq" data-t>Shot sequence</h2>
+      <div class="chips" id="seqpresets"></div>
+    </div>
+    <p class="note" style="margin:0" data-t>Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.</p>
+    <p class="seqverdict" id="seqverdict"></p>
+    <div class="tablebox"><table id="seq"></table></div>
   </section>
 
   <section style="display:grid;gap:10px">

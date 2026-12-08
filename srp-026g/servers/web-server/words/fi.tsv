@@ -1093,3 +1093,11 @@ Pieces	Osat
 Bonus	Bonus
 A kit that wears every piece of a set gets its bonus.	Varustus, jossa on sarjan jokainen osa, saa sarjan bonuksen.
 Set bonus (total)	Settibonus (koko setti)
+Shot sequence	Laukaussarja
+Head + body	Pää + vartalo
+Body only	Vain vartalo
+Add shot	Lisää laukaus
+Remove shot	Poista laukaus
+Distance	Etäisyys
+Falls at shot {n}	Kaatuu laukauksella {n}
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Laukaukset peräkkäin yllä olevaan kohteeseen (sen panssari, lääkkeet ja kipu). Viimeisen jälkeen sama osa uudelleen, kunnes kohde kaatuu.

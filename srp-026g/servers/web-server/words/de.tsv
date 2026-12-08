@@ -1093,3 +1093,11 @@ Pieces	Teile
 Bonus	Bonus
 A kit that wears every piece of a set gets its bonus.	Ein Kit, das jedes Teil eines Sets trägt, erhält dessen Bonus.
 Set bonus (total)	Set-Bonus (gesamt)
+Shot sequence	Schussfolge
+Head + body	Kopf + Körper
+Body only	Nur Körper
+Add shot	Schuss hinzufügen
+Remove shot	Schuss entfernen
+Distance	Entfernung
+Falls at shot {n}	Fällt beim {n}. Schuss
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Schüsse nacheinander auf das Ziel oben (seine Panzerung, Drogen und Schmerz). Nach dem letzten derselbe Teil wieder, bis das Ziel fällt.

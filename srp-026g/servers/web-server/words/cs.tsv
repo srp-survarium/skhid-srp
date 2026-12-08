@@ -1093,3 +1093,11 @@ Pieces	Kusy
 Bonus	Bonus
 A kit that wears every piece of a set gets its bonus.	Sada, v níž jsou všechny kusy kompletu, dostane jeho bonus.
 Set bonus (total)	Bonus sady (celkový)
+Shot sequence	Série výstřelů
+Head + body	Hlava + tělo
+Body only	Jen tělo
+Add shot	Přidat výstřel
+Remove shot	Odebrat výstřel
+Distance	Vzdálenost
+Falls at shot {n}	Padne při {n}. výstřelu
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Výstřely jeden po druhém na cíl výše (jeho zbroj, léky a bolest). Po posledním znovu stejná část, dokud cíl nepadne.

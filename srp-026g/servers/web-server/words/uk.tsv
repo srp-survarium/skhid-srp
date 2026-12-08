@@ -1093,3 +1093,11 @@ Pieces	Предмети
 Bonus	Бонус
 A kit that wears every piece of a set gets its bonus.	Комплект, у якому вдягнено всі предмети набору, отримує його бонус.
 Set bonus (total)	Бонус набору (загальний)
+Shot sequence	Серія пострілів
+Head + body	Голова + тіло
+Body only	Лише тіло
+Add shot	Додати постріл
+Remove shot	Прибрати постріл
+Distance	Відстань
+Falls at shot {n}	Падає на пострілі {n}
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Постріли один за одним по цілі вище (її броня, препарати й біль). Після останнього — та сама частина знову, доки ціль не впаде.

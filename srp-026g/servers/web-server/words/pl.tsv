@@ -1093,3 +1093,11 @@ Pieces	Elementy
 Bonus	Bonus
 A kit that wears every piece of a set gets its bonus.	Zestaw ze wszystkimi elementami kompletu dostaje jego bonus.
 Set bonus (total)	Bonus kompletu (łączny)
+Shot sequence	Seria strzałów
+Head + body	Głowa + tułów
+Body only	Tylko tułów
+Add shot	Dodaj strzał
+Remove shot	Usuń strzał
+Distance	Odległość
+Falls at shot {n}	Pada przy strzale {n}
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Strzały jeden po drugim w cel powyżej (jego pancerz, środki i ból). Po ostatnim ta sama część ponownie, aż cel padnie.

@@ -434,6 +434,7 @@ function update() {
   drawVerdict(w, b, sim);
   drawTrace(b, sim);
   drawPools(target, sim);
+  drawSequence(target);
   drawChart(w, a, target);
   drawExplain(target, b, sim);
   drawHealing();
@@ -575,6 +576,66 @@ function drawChart(w, a, target) {
   });
   $("chart-hit").addEventListener("pointerleave", () => { tip.hidden = true; });
   $("chart-hit").addEventListener("click", ev => { state.dist = toD(ev); update(); });
+}
+
+// Several shots one after another at the target as it is picked above (its
+// armour, drugs, artefacts, skills and pain): each its part and, if given,
+// its own distance. After the list, its last shot again until the target
+// falls (engine.js simulateSequence). A row a shot: the lethal pools after it.
+const SEQ_PRESETS = [[T("Head + body"), ["brain", "front"]], [T("Body only"), ["front"]], [T("Arms"), ["right_forearm"]]];
+const SEQ_POOLS = ["pain", "body", "head"];
+function drawSequence(target) {
+  if (!Array.isArray(state.seq) || !state.seq.length || !state.seq.every(s => s && s.part in PARTS))
+    state.seq = SEQ_PRESETS[0][1].map(part => ({ part }));
+  const seq = state.seq, maxDist = Number($("dist").max);
+  const w = effectiveWeapon(state.weapon), a = DATA.ammo[state.ammo];
+  const shots = seq.map(s => ({ part: s.part, bullet: bulletAt(w, a, s.dist ?? state.dist, wallArmour()) }));
+  const run = simulateSequence(target, shots);
+  const rows = run.killer ? run.rows : run.rows.slice(0, seq.length);
+  const redraw = () => update();
+
+  const presets = $("seqpresets"); presets.innerHTML = "";
+  const same = parts => parts.length === seq.length && parts.every((p, i) => p === seq[i].part && seq[i].dist == null);
+  for (const [label, parts] of SEQ_PRESETS)
+    presets.append(el("button", { type: "button", class: "chip", text: label, "aria-pressed": String(same(parts)),
+      onclick: () => { state.seq = parts.map(part => ({ part })); redraw(); } }));
+  presets.append(el("button", { type: "button", class: "chip", text: "+ " + T("Add shot"),
+    onclick: () => { state.seq.push({ ...seq[seq.length - 1] }); redraw(); } }));
+
+  $("seqverdict").innerHTML = run.killer
+    ? `${Tf("Falls at shot {n}", { n: `<b>${run.shots}</b>` })} · ${POOLS[run.killer].toLowerCase()} ${T("at 0")}`
+    : T("does not kill");
+
+  const t = $("seq"); t.innerHTML = "";
+  t.append(el("thead", {}, el("tr", {}, ...["#", T("Body part"), `${T("Distance")}, ${M}`, ...SEQ_POOLS.map(p => POOLS[p]), ""].map(h => el("th", { text: h })))));
+  const body = el("tbody");
+  rows.forEach((r, i) => {
+    const own = i < seq.length, tr = el("tr", { class: own ? "" : "rep" });
+    tr.append(el("td", { class: "n", text: String(i + 1) }));
+    if (own) {
+      const sel = el("select", { "aria-label": `${T("Body part")} ${i + 1}` });
+      for (const [k, name] of Object.entries(PARTS)) sel.append(el("option", { value: k, text: name }));
+      sel.value = r.part;
+      sel.addEventListener("change", () => { seq[i].part = sel.value; redraw(); });
+      const d = el("input", { type: "number", min: "0", max: String(maxDist), step: "1", placeholder: String(state.dist),
+        "aria-label": `${T("Distance")} ${i + 1}` });
+      if (seq[i].dist != null) d.value = seq[i].dist;
+      d.addEventListener("change", () => {
+        seq[i].dist = d.value === "" ? null : clamp(Math.round(Number(d.value)) || 0, 0, maxDist); redraw();
+      });
+      tr.append(el("td", {}, sel), el("td", {}, d));
+    } else tr.append(el("td", { text: PARTS[r.part] }), el("td", { text: String(seq[seq.length - 1].dist ?? state.dist) }));
+    for (const p of SEQ_POOLS) {
+      const cell = el("td", { class: "n", text: hp(r.H[p]) });
+      if (r.killer === p) cell.append(" ", el("span", { class: "tag kill", text: T("kills") }));
+      tr.append(cell);
+    }
+    const x = own && seq.length > 1 ? el("button", { type: "button", class: "x", text: "×", "aria-label": `${T("Remove shot")} ${i + 1}`,
+      onclick: () => { seq.splice(i, 1); redraw(); } }) : null;
+    tr.append(el("td", {}, x));
+    body.append(tr);
+  });
+  t.append(body);
 }
 
 function drawParts(target) {

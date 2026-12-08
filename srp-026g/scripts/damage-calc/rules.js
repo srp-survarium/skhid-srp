@@ -30,8 +30,7 @@ const RULES = (() => {
     return out;
   }
 
-  // Drugs, 0x33db30: on their pool and hit type, D = 0 below the threshold,
-  // else (D - threshold) * hit_coeff (modifier 58 is 0 in retail).
+  // Drugs, 0x33db30: on their pool and hit type, engine.js drugHit.
   function drugCallbacks(active) {
     const out = [];
     for (const [key, drug] of Object.entries(DATA.drugs || {})) {
@@ -40,7 +39,7 @@ const RULES = (() => {
         out.push({
           name: nm(drug), parts: [p.pool], types: [p.hit_type],
           fn(D, P) {
-            const nd = D < p.threshold ? 0 : (D - p.threshold) * p.hit_coeff;
+            const nd = drugHit(D, p.threshold, p.hit_coeff);
             const pool = POOLS[p.pool] || p.pool, total = drug.activation_delay_s + drug.activity_s;
             return { D: nd, P, note: Tf("{drug}: {pool} takes ×{k} for {s} s after use ({delay} s to kick in).", { drug: nm(drug), pool: pool.toLowerCase(), k: p.hit_coeff, s: total, delay: drug.activation_delay_s }) };
           },

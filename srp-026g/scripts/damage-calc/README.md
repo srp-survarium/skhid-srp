@@ -3,6 +3,7 @@
 A single-page shooter-vs-target damage calculator for 0.26g, in every language of the site's. The website serves it at `/wiki/calculator`, a section of the wiki (`srp-026g/servers/web-server/src/damage.rs`, spec in `docs/notes/damage_calculator.md`). It covers:
 
 - every weapon, ammo and armour piece, and every body part and distance
+- a shot sequence: shots one after another at the parts picked (each its distance), the target's pools after each
 - weapon and armour modifications (bonuses only)
 - a wall in front of the target (the game's materials)
 - Onyx (passive and active), and drugs (the anesthetic)
@@ -14,7 +15,7 @@ The rules follow the client's hit code: its functions are named in re-kit (`tool
 
 - `dump_json.py`: decodes raw configs to JSON.
 - `gen_calc_data.py`: builds `calc-data.json` from the JSON configs.
-- `engine.js`: the hit pipeline. Pure functions; also runs under node.
+- `engine.js`: the hit pipeline. Pure functions; also runs under node (`test_sequence.js`: the shot sequence's pain math).
 - `rules.js`: modifications, Onyx and drugs.
 - `hud.js`, `hud.css`: the game-styled rows and cards (the lobby's bonus rows: icon, label with its card, a button per grade), shared with the wiki's simulators.
 - `ui.js`: the page logic.

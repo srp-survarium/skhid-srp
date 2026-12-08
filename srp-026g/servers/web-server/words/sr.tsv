@@ -1093,3 +1093,11 @@ Pieces	Delovi
 Bonus	Bonus
 A kit that wears every piece of a set gets its bonus.	Komplet koji nosi svaki deo seta dobija njegov bonus.
 Set bonus (total)	Bonus seta (ukupno)
+Shot sequence	Niz hitaca
+Head + body	Glava + telo
+Body only	Samo telo
+Add shot	Dodaj hitac
+Remove shot	Ukloni hitac
+Distance	Udaljenost
+Falls at shot {n}	Pada na {n}. hicu
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Hici jedan za drugim u metu gore (njen oklop, lekovi i bol). Posle poslednjeg isti deo ponovo, dok meta ne padne.

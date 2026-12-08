@@ -203,6 +203,32 @@ function simulate(target, bullet, loc, type = "ranged", limit = 400, pelletsHit 
   return { firstLog, firstShot, events, history, shots: killer ? shots : Infinity, killer, final: state.H };
 }
 
+// A drug's protection of a pool (0x33DB30): below its threshold the hit is
+// gone, else (D − threshold) × coefficient (modifier 58 is 0 in retail).
+function drugHit(D, threshold, coeff) {
+  return D < threshold ? 0 : (D - threshold) * coeff;
+}
+
+// Shots at several parts one after another, each `{ part, bullet }`; after the
+// list, its last shot again until the target falls (or `limit` shots). After
+// each shot: the pools, and the lethal pool at 0 once the target is dead.
+function simulateSequence(target, shots, type = "ranged", limit = 60) {
+  const state = freshState(target);
+  const fatal = Object.keys(state.H).filter(p => isFatal(target.rows[p]));
+  const rows = [];
+  let id = 0, killer = null;
+  for (let i = 0; i < limit && !killer && shots.length; i++) {
+    const { part, bullet } = shots[Math.min(i, shots.length - 1)];
+    const before = { ...state.H };
+    for (let k = 0; k < bullet.pellets; k++) hitPart(target, state, part, bullet.D, bullet.P, type, id++, null);
+    killer = fatal.find(p => crossed(state.H[p], target.max[p], 0)) || null;
+    rows.push({ part, H: { ...state.H }, killer });
+    // A repeated shot that takes nothing never kills.
+    if (i >= shots.length - 1 && Object.keys(before).every(p => before[p] - state.H[p] <= 1e-9)) break;
+  }
+  return { rows, shots: killer ? rows.length : Infinity, killer };
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { clamp, applyModifier, speedAt, bulletAt, armourFactor, makeTarget, hitPart, simulate, isFatal, thresholdsOf };
+  module.exports = { clamp, applyModifier, speedAt, bulletAt, armourFactor, makeTarget, hitPart, simulate, simulateSequence, drugHit, isFatal, thresholdsOf };
 }

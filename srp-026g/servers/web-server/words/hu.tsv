@@ -1093,3 +1093,11 @@ Pieces	Darabok
 Bonus	Bónusz
 A kit that wears every piece of a set gets its bonus.	Az a felszerelés, amely a szett minden darabját viseli, megkapja a bónuszát.
 Set bonus (total)	Szettbónusz (teljes)
+Shot sequence	Lövéssorozat
+Head + body	Fej + test
+Body only	Csak test
+Add shot	Lövés hozzáadása
+Remove shot	Lövés törlése
+Distance	Távolság
+Falls at shot {n}	A(z) {n}. lövésnél esik el
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Lövések egymás után a fenti célpontra (páncélja, szerei és fájdalma). Az utolsó után ugyanaz a rész újra, amíg a célpont el nem esik.

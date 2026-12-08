@@ -1093,3 +1093,11 @@ Pieces	Peças
 Bonus	Bônus
 A kit that wears every piece of a set gets its bonus.	Um kit que usa todas as peças de um conjunto recebe o bônus dele.
 Set bonus (total)	Bônus de conjunto (total)
+Shot sequence	Sequência de tiros
+Head + body	Cabeça + corpo
+Body only	Só corpo
+Add shot	Adicionar tiro
+Remove shot	Remover tiro
+Distance	Distância
+Falls at shot {n}	Cai no tiro {n}
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Tiros um após o outro no alvo acima (a sua armadura, drogas e dor). Depois do último, a mesma parte de novo até o alvo cair.
