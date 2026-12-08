@@ -132,8 +132,35 @@ generic ones are shown)".
   weapon's record's fits (`fits_of`) when they are the same set, as they are for all 86. The
   build's record lists them under `paints`, apart from the live `items` the other scripts read; the
   camouflage masks skip them (a body that is a camouflage takes none). A surface 0.69d0 draws in its
-  forward stage alone has no material of ours and is left out (the A-545 "NY 2018" garland's
-  lamp glass; the record's `left_out`).
+  forward stage alone that emits nothing has no material of ours and is left out (the record's
+  `left_out`).
+- **Glow** (the owner, 2026-12-08: "bring the glow back", six paints; weapon-modules@32). 0.69d0
+  draws a glow in a material's forward stage (`complex_emission`: `t_emission`, `emission_color`,
+  `emission_flicker_*`), added over the scene; 0.26g draws one in the G-buffer emission pass
+  (`renderer-026g.md` 3.3), from the material's `use_emissive`, `use_emissive_map`,
+  `texture_emissive`, `constant_emissive` times `constant_emissive_multiplier`, and
+  `use_emissive_flickering` (the colour times `(1 + 0.5 sin(2 pi f t)) a`). The porter carries one
+  to the other (resource-porter's `docs/modules-069d-026.md`, "Emission"): the Rem 700 "Soot"
+  (charred stock, embers in its cracks, the metal's heat; flicker 0.1 Hz, 0.7), the M4A1, Valmet
+  and FN Minimi "NY 2017" (red-hot parts), the MP5 "Bloodlust" (its runes; flicker 0.1 Hz, 0.5), each
+  at strength 0.5 (lit gear: the stock Pilgrim backpack's 0.5, the Bulwark mask's diode 0.3); the
+  A-545 "NY 2018"'s garland lamp glass, left out until @30, a surface whose albedo and emission are
+  its bulbs' colours, its normal flat, at strength 2 (a bulb; the stock New Year stars are 5). The
+  emission map is 0.69d0's own texels and sRGB under the Bulwark mask's emission options. Not the
+  "Soot"'s painted Leupold scope (its own glow too): the scope is the kit's.
+  - **The program is shipped** (PROVEN in the files): the emission pass `gbuffer_emissive_pass.ps`
+    is keyed by CONFIG_EMISSIVE (0 dark, 1 a colour, 2 a map: the third samples `t_emission`) and
+    CONFIG_VERTEX_INPUT_TYPE; the stock db has the map's program for the weapons' vertex type
+    (`________0______2_0____6..._0_0`, the one-weight 36-byte vertex). The G-buffer pass's key has
+    no emission flag, so a painted body draws its other programs as before; 0.26g has no run-time
+    compile (a missing program faults), so this is what lets a weapon emit at all.
+  - **Decals and camouflage keep it** (read in the code, not seen): a weapon's bake (patches 44,
+    47) puts its baked textures in the surface's diffuse, normal, Fresnel and smoothness slots
+    (`client_patch.md`, the bake's `on_baked`), and weapon-decal-uv's patched programs read those
+    four from the atlas; the emission pass binds `texture_emissive` from the material and reads it
+    at the model's own UVs. A paint is never baked with a camouflage (no `data/camouflage`).
+  - The lamp glass's new meshes are in weapon-decal-uv@16 (every body surface must be).
+  - Strengths are a start: the captures before the merge decide.
 - **The plain gun's parts, painted, or with a decoration** (the owner, 2026-12-06: "we can just not
   ship those for now", then of the decorated ones "those we can bring in"). All 86 ship, each body
   the plain gun's own parts (every surface of its whole and bare bodies the same triangles as one of
