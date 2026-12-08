@@ -1649,6 +1649,9 @@ function mapDistance() {
 
 // ---------- wiring ----------
 fillWeapons(); fillWalls(); fillArmour(); drawDoll(); fillMaps(); fillHealPick();
+// The pain pool's own regeneration, from its row (no skills).
+{ const p = DATA.body.find(r => r.name === "pain");
+  $("painnote").textContent = Tf("Pain drains back to none at {rate} a second once {s} s pass without a hit.", { rate: hp(p.regeneration_speed), s: +p.regeneration_timeout.toFixed(2) }); }
 $("dollprev").addEventListener("click", () => { state.dollShot = (state.dollShot || 1) - 1; update(); });
 $("dollnext").addEventListener("click", () => { state.dollShot = (state.dollShot || 1) + 1; update(); });
 if (RULES.renderExtras) RULES.renderExtras(state, update);

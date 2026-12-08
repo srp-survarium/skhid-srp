@@ -392,7 +392,7 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
         <div class="doll">
           <div class="hudplate">
             <div id="dollsvg"></div>
-            <div class="dollstep"><button type="button" id="dollprev" aria-label="⟦27⟧">‹</button><span id="dollshot"></span><button type="button" id="dollnext" aria-label="⟦28⟧">›</button></div>
+            <div class="dollstep"><button type="button" id="dollprev" aria-label="⟦26⟧">‹</button><span id="dollshot"></span><button type="button" id="dollnext" aria-label="⟦27⟧">›</button></div>
           </div>
           <div class="cap" id="partname">Chest</div>
           <div class="dollpools" id="pools"></div>
@@ -402,20 +402,20 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
       <div class="ruler">
         <div class="distline"><label class="lbl" for="pain">⟦9⟧</label><output id="painout" class="num">none</output></div>
         <input type="range" id="pain" min="0" max="99" step="1" value="0">
-        <div class="note">⟦10⟧</div>
+        <div class="note" id="painnote"></div>
       </div>
-      <div class="more" id="amods-box"><h3 class="sub">⟦11⟧</h3><div class="mods" id="amods"></div></div>
-      <details class="more" id="tfx-box" open><summary>⟦12⟧</summary><div class="mods" id="tfx"></div></details>
+      <div class="more" id="amods-box"><h3 class="sub">⟦10⟧</h3><div class="mods" id="amods"></div></div>
+      <details class="more" id="tfx-box" open><summary>⟦11⟧</summary><div class="mods" id="tfx"></div></details>
     </section>
 
     <section class="mapsec" aria-labelledby="h-map">
       <div class="maphead">
-        <h2 id="h-map">⟦13⟧</h2>
+        <h2 id="h-map">⟦12⟧</h2>
         <div class="row maptools">
-          <div class="field"><label for="mapsel">⟦14⟧</label><select id="mapsel"></select></div>
+          <div class="field"><label for="mapsel">⟦13⟧</label><select id="mapsel"></select></div>
           <span class="chips" id="mapvers" role="group"></span>
           <span class="chips" id="mapviews" role="group"></span>
-          <button type="button" class="chip" id="mapclear">⟦15⟧</button>
+          <button type="button" class="chip" id="mapclear">⟦14⟧</button>
         </div>
       </div>
       <div class="mapview" id="mapview"></div>
@@ -426,44 +426,44 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
 
   <section class="result" aria-labelledby="h-result">
     <div style="display:grid;gap:14px;min-width:0">
-      <h2 id="h-result">⟦16⟧</h2>
+      <h2 id="h-result">⟦15⟧</h2>
       <div class="verdict" id="verdict"></div>
       <ol class="trace" id="trace"></ol>
       <ul class="events" id="events"></ul>
     </div>
     <div style="display:grid;gap:14px;align-content:start;min-width:0">
-      <h3>⟦17⟧</h3>
-      <div class="legend"><span><i class="a"></i><b>⟦18⟧</b></span><span><i></i><b>⟦19⟧</b></span></div>
+      <h3>⟦16⟧</h3>
+      <div class="legend"><span><i class="a"></i><b>⟦17⟧</b></span><span><i></i><b>⟦18⟧</b></span></div>
       <div class="chart" id="chart"></div>
     </div>
   </section>
 
   <section style="display:grid;gap:10px" aria-labelledby="h-seq">
     <div class="row" style="justify-content:space-between;align-items:baseline">
-      <h2 id="h-seq">⟦20⟧</h2>
+      <h2 id="h-seq">⟦19⟧</h2>
       <div class="chips" id="seqpresets"></div>
     </div>
-    <p class="note" style="margin:0">⟦21⟧</p>
+    <p class="note" style="margin:0">⟦20⟧</p>
     <p class="seqverdict" id="seqverdict"></p>
     <div class="tablebox"><table id="seq"></table></div>
   </section>
 
   <section style="display:grid;gap:10px">
-    <h2>⟦22⟧</h2>
+    <h2>⟦21⟧</h2>
     <div class="tablebox"><table id="parts"></table></div>
   </section>
 
   <section style="display:grid;gap:10px">
     <div class="row" style="justify-content:space-between;align-items:baseline">
-      <h2>⟦23⟧</h2>
+      <h2>⟦22⟧</h2>
       <div class="chips" id="cmpmode"></div>
     </div>
-    <p class="note" style="margin:0">⟦24⟧</p>
+    <p class="note" style="margin:0">⟦23⟧</p>
     <div class="tablebox" style="max-height:560px"><table id="cmp"></table></div>
   </section>
 
   <section style="display:grid;gap:12px">
-    <h2>⟦25⟧</h2>
+    <h2>⟦24⟧</h2>
     <div class="rules">
       <p class="ruleslegend" id="explainlegend"></p>
       <ol id="explain"></ol>
@@ -472,7 +472,7 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
   </section>
 
   <section style="display:grid;gap:10px">
-    <h2>⟦26⟧</h2>
+    <h2>⟦25⟧</h2>
     <div id="healpick"></div>
     <div class="tablebox"><table id="heal"></table></div>
     <div class="tablebox"><table id="fulltime"></table></div>
@@ -480,4 +480,4 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
 </div>
 
 <script type="application/json" id="page-words">⟦words⟧</script>
-<script src="/damage/calc.js?v=53f7d158a236"></script>
+<script src="/damage/calc.js?v=e17675ccac8d"></script>

@@ -876,7 +876,7 @@ Weapon bonuses	Asebonukset
 Current pain	Nykyinen kipu
 Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Sama etäisyys, seinä, ruumiinosa, panssari ja kohteen efektit. Jokainen ase käyttää tätä kohdetta vastaan parasta patruunaansa, ellet valitse "vakiopatruuna". Napsauta riviä valitaksesi sen aseen.
 Spread values use the game's own units.	Hajonnan arvot ovat pelin omissa yksiköissä.
-Pain drains back to none at 10 a second once 8 s pass without a hit.	Kipu laskee nollaan nopeudella 10 sekunnissa, kun 8 s on kulunut ilman osumaa.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	Kipu laskee nollaan nopeudella {rate} sekunnissa, kun {s} s on kulunut ilman osumaa.
 Armour bonuses	Panssaribonukset
 Artefacts, drugs & skills	Artefaktit, lääkkeet ja taidot
 Measure on a map	Mittaa kartalla

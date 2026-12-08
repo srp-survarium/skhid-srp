@@ -876,7 +876,7 @@ Weapon bonuses	Waffenboni
 Current pain	Aktueller Schmerz
 Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Gleiche Entfernung, Wand, Körperteil, Rüstung und Zieleffekte. Jede Waffe nutzt ihre beste Patrone für dieses Ziel, außer du wählst „Standardpatrone“. Klicke auf eine Zeile, um diese Waffe zu laden.
 Spread values use the game's own units.	Streuungswerte sind in den Einheiten des Spiels.
-Pain drains back to none at 10 a second once 8 s pass without a hit.	Schmerz sinkt um 10 pro Sekunde auf null, sobald 8 s ohne Treffer vergangen sind.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	Schmerz sinkt um {rate} pro Sekunde auf null, sobald {s} s ohne Treffer vergangen sind.
 Armour bonuses	Rüstungsboni
 Artefacts, drugs & skills	Artefakte, Präparate und Fähigkeiten
 Measure on a map	Auf einer Karte messen

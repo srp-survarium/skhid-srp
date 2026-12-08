@@ -363,7 +363,7 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
       <div class="ruler">
         <div class="distline"><label class="lbl" for="pain" data-t>Current pain</label><output id="painout" class="num">none</output></div>
         <input type="range" id="pain" min="0" max="99" step="1" value="0">
-        <div class="note" data-t>Pain drains back to none at 10 a second once 8 s pass without a hit.</div>
+        <div class="note" id="painnote"></div>
       </div>
       <div class="more" id="amods-box"><h3 class="sub" data-t>Armour bonuses</h3><div class="mods" id="amods"></div></div>
       <details class="more" id="tfx-box" open><summary data-t>Artefacts, drugs &amp; skills</summary><div class="mods" id="tfx"></div></details>

@@ -876,7 +876,7 @@ Weapon bonuses	Bônus da arma
 Current pain	Dor atual
 Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Mesma distância, parede, parte do corpo, armadura e efeitos no alvo. Cada arma usa a melhor munição para este alvo, a menos que você escolha "munição padrão". Clique numa linha para carregar essa arma.
 Spread values use the game's own units.	Os valores de dispersão usam as unidades do próprio jogo.
-Pain drains back to none at 10 a second once 8 s pass without a hit.	A dor cai até zero, 10 por segundo, depois de 8 s sem acertos.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	A dor cai até zero, {rate} por segundo, depois de {s} s sem acertos.
 Armour bonuses	Bônus da armadura
 Artefacts, drugs & skills	Artefatos, medicamentos e habilidades
 Measure on a map	Medir no mapa

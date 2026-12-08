@@ -876,7 +876,7 @@ Weapon bonuses	Bonusi oružja
 Current pain	Trenutni bol
 Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ista udaljenost, zid, deo tela, oklop i efekti na meti. Svako oružje koristi najbolju municiju za ovu metu, osim ako ne izaberete „standardna municija“. Kliknite red da učitate to oružje.
 Spread values use the game's own units.	Vrednosti rasipanja su u jedinicama same igre.
-Pain drains back to none at 10 a second once 8 s pass without a hit.	Bol opada do nule za 10 u sekundi kada prođe 8 s bez pogotka.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	Bol opada do nule za {rate} u sekundi kada prođe {s} s bez pogotka.
 Armour bonuses	Bonusi oklopa
 Artefacts, drugs & skills	Artefakti, preparati i veštine
 Measure on a map	Izmeri na mapi
