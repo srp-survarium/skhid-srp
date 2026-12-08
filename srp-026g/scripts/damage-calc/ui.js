@@ -583,7 +583,7 @@ function drawChart(w, a, target) {
 // its own distance. After the list, its last shot again until the target
 // falls (engine.js simulateSequence). A row a shot: the lethal pools after it.
 const SEQ_PRESETS = [[T("Head + body"), ["brain", "front"]], [T("Body only"), ["front"]], [T("Arms"), ["right_forearm"]]];
-const SEQ_POOLS = ["pain", "body", "head"];
+const SEQ_POOLS = ["pain", "body", "head"], SEQ_ROWS = 5;
 function drawSequence(target) {
   if (!Array.isArray(state.seq) || !state.seq.length || !state.seq.every(s => s && s.part in PARTS))
     state.seq = SEQ_PRESETS[0][1].map(part => ({ part }));
@@ -609,8 +609,9 @@ function drawSequence(target) {
   t.append(el("thead", {}, el("tr", {}, ...["#", T("Body part"), `${T("Distance")}, ${M}`, ...SEQ_POOLS.map(p => POOLS[p]), ""].map(h => el("th", { text: h })))));
   const body = el("tbody");
   // A row a bullet: the ones set (a part and a distance to pick, — once the target is down), then
-  // the ones added until it falls, greyed. The killing bullet's row marked.
-  const count = Math.max(seq.length, run.killer ? run.rows.length : 0);
+  // the ones added until it falls, greyed, up to SEQ_ROWS rows (the line above says the shot that
+  // kills). The killing bullet's row marked.
+  const count = Math.max(seq.length, Math.min(SEQ_ROWS, run.killer ? run.rows.length : 0));
   for (let i = 0; i < count; i++) {
     const r = run.rows[i], own = i < seq.length;
     const tr = el("tr", { class: [own ? "" : "rep", r && r.killer ? "kill" : ""].join(" ").trim() });

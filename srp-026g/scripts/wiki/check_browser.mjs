@@ -625,7 +625,8 @@ try {
       await evaluate("{const s=document.querySelectorAll('#seq select')[2];s.value='left_forearm';s.dispatchEvent(new Event('change'))}");
       assert.equal(await evaluate("document.querySelectorAll('#seq select')[2].value"), 'left_forearm', `calculator, ${lang}: the added shot's part`);
       assert.equal(await evaluate("document.querySelectorAll('#seq tbody tr')[2].cells[0].textContent"), '#3', `calculator, ${lang}: shots numbered`);
-      assert.equal(await evaluate("document.querySelectorAll('#seq tbody tr.kill').length"), 1, `calculator, ${lang}: one killing shot`);
+      assert.ok(await evaluate("document.querySelectorAll('#seq tbody tr.kill').length") <= 1, `calculator, ${lang}: one killing shot at most`);
+      assert.ok(await evaluate("document.querySelectorAll('#seq tbody tr').length") <= 5, `calculator, ${lang}: five rows at most`);
       const spilled = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll('body *')].filter(e => e.offsetParent && !e.closest('.site, svg')
         && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && getComputedStyle(e).overflow === 'visible'
         && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim().slice(0, 40)))`));
