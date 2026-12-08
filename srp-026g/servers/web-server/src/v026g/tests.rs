@@ -344,6 +344,7 @@ fn post(path: &str, form: &[(&str, &str)]) -> Request {
         forwarded: String::new(),
         range: String::new(),
         cookie: String::new(),
+        encoding: crate::encoding::Encoding::Identity,
         client: Some("127.0.0.1".parse().unwrap()),
         form: form
             .iter()

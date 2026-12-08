@@ -5,6 +5,7 @@ No item values live here. The calculator build calls this after writing calc.js,
 so both pages use exactly the same released configs, localizations and images.
 """
 import argparse
+import base64
 import hashlib
 import html
 import json
@@ -26,6 +27,24 @@ def number(value):
 
 
 CALC = HERE.parent / "damage-calc"
+# The wiki's item icons (build_icons.py, run before this): the same lobby icons the calculator's
+# data carries inline.
+ITEMS = SITE / "wiki" / "icons" / "items"
+
+
+def served_icons(icons):
+    """The calculator's inline icons (`data:` URIs) as the addresses of the wiki's own files with
+    the same bytes, so a page loads the pictures it shows, each once, and keeps them."""
+    files = {}
+    for path in sorted(ITEMS.glob("*.webp")):
+        files.setdefault(path.read_bytes(), path)
+    served = {}
+    for key, uri in icons.items():
+        image = base64.b64decode(uri.split(",", 1)[1])
+        path = files.get(image)
+        assert path, f"{key}: no file of {ITEMS} has its icon (build_icons.py first)"
+        served[key] = f"/wiki/icons/items/{path.name}?v={hashlib.sha256(image).hexdigest()[:12]}"
+    return served
 DOLL = CALC / "assets" / "doll" / "doll_front.svg"
 
 
@@ -216,7 +235,7 @@ class Page:
             ammo = data["ammo"][key]
             icon = data.get("icons", {}).get(key)
             out.append(f'<div id="{esc(key)}" data-class="{self.t("Rounds")}" data-level="{ammo["item_level"]}" data-title="{esc(self.round_name(key))}" data-search-name="{esc(ammo["name"])}">'
-                       + (f'<img src="{esc(icon)}" alt="">' if icon else '') + '</div>')
+                       + (f'<img src="{esc(icon)}" alt="" loading="lazy">' if icon else '') + '</div>')
         out.append('</div>')
         return "".join(out)
 
@@ -254,7 +273,7 @@ def render_simulators(data, script_url):
         icon = data.get("icons", {}).get(key)
         out.append(f'<div id="{esc(key)}" data-class="{esc(page.class_of(w))}" data-level="{w["item_level"]}" data-title="{esc(page.title(w))}" '
                    f'data-search-name="{esc(w["name"])}" data-rounds="{page.texts.attribute_json(rounds)}" data-recoil="{esc(json.dumps(recoil))}">'
-                   + (f'<img src="{esc(icon)}" alt="">' if icon else '') + '</div>')
+                   + (f'<img src="{esc(icon)}" alt="" loading="lazy">' if icon else '') + '</div>')
     out.append('</div>')
     out.append(page.words())
     out.append(f'<script src="{script_url}" defer></script>')
@@ -353,6 +372,8 @@ def build(calculator, out):
     blob = calculator.read_bytes()
     # build_page.py writes a JSON literal. Decode that literal, never execute JS.
     data = json.JSONDecoder().raw_decode(blob.decode().split("const DATA = ", 1)[1])[0]
+    used = set(data["weapons"]) | set(data["ammo"])
+    data["icons"] = served_icons({key: uri for key, uri in data.get("icons", {}).items() if key in used})
     # The stock camera shake clip (camerashake.json: its source and units).
     clip = json.loads((HERE / "camerashake.json").read_text())
     shake = b"globalThis.CAMERA_SHAKE = " + json.dumps({k: clip[k] for k in ("period_frames", "pitch", "yaw")}, separators=(",", ":")).encode() + b";"

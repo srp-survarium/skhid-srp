@@ -1,6 +1,7 @@
 // The equipment page (servers/web-server/src/equipment.rs): the slot buttons
 // (one click; the choice kept in the address, ?slot=helmet), faction and level
-// filters, the name search, the sorting and the grouping by set or slot.
+// filters, the name search, the sorting and the grouping by set or slot; a piece the address
+// names (#ren_helmet_6: a link of the sets' table) opened, shown whatever the filters.
 (() => {
   const list = document.getElementById('gear-list');
   if (!list) return;
@@ -86,6 +87,14 @@
   for (const control of [faction, from, to, order, grouping]) control.addEventListener('change', update);
   document.querySelector('.gear-tools').hidden = false;
   update();
-  const opened = pieces.find(piece => `#${piece.id}` === location.hash);
-  if (opened) { opened.hidden = false; opened.open = true; opened.scrollIntoView({block: 'start'}); }
+  function openNamed() {
+    const opened = pieces.find(piece => `#${piece.id}` === location.hash);
+    if (!opened) return;
+    opened.hidden = false; opened.open = true; opened.scrollIntoView({block: 'start'});
+    // Again once the cards around it are drawn: until then they stand at a guessed height (the
+    // stylesheet's content-visibility), and the piece would end up a little off its place.
+    requestAnimationFrame(() => requestAnimationFrame(() => opened.scrollIntoView({block: 'start'})));
+  }
+  addEventListener('hashchange', openNamed);
+  openNamed();
 })();

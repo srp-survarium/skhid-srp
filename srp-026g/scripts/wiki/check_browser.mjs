@@ -34,6 +34,15 @@ try {
     await send('browsingContext.navigate', {context, url: base + path, wait: 'complete'});
     await evaluate('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(resolve)))');
   }
+  // Whether the picture at `selector` is drawn within 5 s: a file now, it loads after the chooser
+  // shows it (the chooser may draw its button again meanwhile).
+  function drawn(selector) {
+    return evaluate(`new Promise(resolve => { const end = Date.now() + 5000; (function poll() {
+      const image = document.querySelector(${JSON.stringify(selector)});
+      if (image && image.complete && image.naturalWidth > 0) return resolve(true);
+      if (Date.now() > end) return resolve(false);
+      setTimeout(poll, 50); })(); })`);
+  }
   async function screenshot(name) {
     await evaluate(`Promise.all([...document.querySelectorAll('img[src]')]
       .filter(e => e.getBoundingClientRect().top < innerHeight && e.getBoundingClientRect().bottom > 0)
@@ -92,7 +101,7 @@ try {
   await evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
   assert.equal(await evaluate("document.querySelector('#compare-a').value"), 'wpn_ak_74m');
   assert.equal(await evaluate("document.activeElement.id"), 'compare-a-btn');
-  assert.equal(await evaluate("document.querySelector('#compare-a-btn img').naturalWidth > 0"), true);
+  assert.equal(await drawn('#compare-a-btn img'), true);
   await evaluate("document.querySelector('#compare-b-btn').click();document.activeElement.value='PM';document.activeElement.dispatchEvent(new Event('input'));document.querySelector('#compare-b-wpn_pm').click()");
   assert.ok((await evaluate("document.querySelector('#compare-simulate').search")).includes('a=wpn_ak_74m&b=wpn_pm'), 'the chooser updates the stats and the simulators link');
   assert.equal(await evaluate("new URLSearchParams(location.search).get('b')"), 'wpn_pm');
@@ -136,7 +145,7 @@ try {
   await navigate('/wiki/weapons#wpn_vityaz');
   const vityaz = stat => evaluate(`document.querySelector('#wpn_vityaz .weapon-details [data-stat=${stat}] dd').textContent`);
   assert.equal(await vityaz('bullet_damage'), '40');
-  assert.equal(await evaluate("document.querySelector('#wpn_vityaz-round-btn img').naturalWidth > 0"), true, 'the round chooser shows its icon');
+  assert.equal(await drawn('#wpn_vityaz-round-btn img'), true, 'the round chooser shows its icon');
   await evaluate("document.querySelector('#wpn_vityaz-round-btn').click()");
   assert.equal(await evaluate("[...document.querySelectorAll('#wpn_vityaz-round-list [role=option]')].filter(e => !e.hidden).length"), 3, 'only the weapon\'s rounds');
   await evaluate("document.querySelector('#wpn_vityaz-round-ammo_9x19p_7n31').click()");
