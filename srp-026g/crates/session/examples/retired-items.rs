@@ -11,13 +11,16 @@
 //! goes through the start's other steps on the item (`replace_retired_rolls`
 //! and the repairs), and what those would take off a made item is printed.
 //! Per copy: its items and accounts, and its look (a retired copy's own
-//! camouflage) given and put on.
+//! camouflage) given and put on. Then the look given once after the start
+//! (`looks_once::MP7_LEGEND`, `GameAccounts::give_look_once`): to how many
+//! of its listed accounts, and how many own it already or are not there.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use session::v026g::items_rules;
+use session::v026g::looks_once::{self, LookGrant};
 use session::v026g::persist::{GameRepository, SqliteGameRepository};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::game_data;
@@ -49,6 +52,11 @@ fn main() -> ExitCode {
     let mut by_item: BTreeMap<(u16, u16), (usize, usize, usize)> = BTreeMap::new();
     // By look: accounts given it, given anew, items it went on, accounts it went on none of.
     let mut by_look: BTreeMap<u16, (usize, usize, usize, usize)> = BTreeMap::new();
+    let grant = &looks_once::MP7_LEGEND;
+    let grant_look = grant.look_in(dictionary).expect("the game data has the look given once");
+    let mut listed = grant.accounts();
+    // Given, owned already.
+    let (mut grant_given, mut grant_owned) = (0, 0);
     for (account_id, mut account) in accounts {
         let plain_owned: Vec<u16> = account.inventory.iter().map(|item| item.dict_id).collect();
         let worn: Vec<u32> = account
@@ -57,6 +65,13 @@ fn main() -> ExitCode {
             .flat_map(|kit| kit.slots.iter().flatten().map(|slot| slot.item_id))
             .collect();
         let retirement = items_rules::retired_items_to_plain(&mut account);
+        if let Some(at) = listed.iter().position(|&listed| listed == account_id) {
+            listed.swap_remove(at);
+            match LookGrant::give(&mut account.clone(), grant_look) {
+                Some(_) => grant_given += 1,
+                None => grant_owned += 1,
+            }
+        }
         if retirement.is_empty() {
             continue;
         }
@@ -148,6 +163,12 @@ fn main() -> ExitCode {
          changed by a second run; {refused} account(s) refused",
         by_look.values().map(|look| look.0).sum::<usize>(),
         by_look.values().map(|look| look.2).sum::<usize>(),
+    );
+    println!(
+        "{} ({grant_look}) given once: {grant_given} account(s) given it, {grant_owned} owning it \
+         already, {} listed account(s) with no 0.26g account",
+        grant.look,
+        listed.len(),
     );
     if refused > 0 || again > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }

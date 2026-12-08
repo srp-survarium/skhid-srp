@@ -219,6 +219,43 @@ plain gun only by its paint is the plain gun, and its look is that gun's own cam
 - **Not given:** the looks of the six copies retired on 2026-12-04 (it would need a database from
   before that release).
 
+## The MP7A1 and the Dusk become paints (2026-12-08)
+
+The owner, 2026-12-08: "H&K MP7A1 should have a built-in silencer, and H&K MP7A1 [Legend] should
+become a skin", then (his word through the coordinator) the plain H&K MP7 takes the MP7A1's factory
+silencer and the MP7A1 becomes its paint; "SV-1367 Dusk should become a skin, and the built-in
+bonus from Vychlop should be removed".
+
+- **The H&K MP7** (2220) has the MP7A1's replaceable factory silencer, as the SR-3M's
+  (commit 3a4283805): its whole body `weapons/remodel_069/mp7/mp7_factory` is the plain MP7 with the
+  B&T can on the brake's thread (`remodel-069/sidecar.py` BUILT_IN), its bare body without it; the
+  donor's suppressed mix (`v069d/weapons/mp7_silencer`, `_m`), the normal one once a muzzle device is
+  fitted (`data/srp_muzzle_shot`); the smoke-only `fx/weapons/9x39` shot; the bots hear it to 80 m.
+  Its rig and fire point are the live MP7's, as the SR-3M's are its own. Its icon is drawn anew
+  (pack `mp7-icons`, cell [10, 5]). Its two paints' bodies (NY 2019, Legend) take the can too, at
+  fresh paths (`weapon-own-camo/sidecar.py` REFITTED). Numbers unchanged: the MP7A1's were the MP7's.
+- **The H&K MP7A1** (2221) and **the SV-1367 "Dusk"** (2250) are retired as the twins: an owned one
+  becomes the H&K MP7 / VSSK "Vychlop" with its id, own modifications, upgrades, decals, reroll and
+  kit places, and its account gets its look once, on the gun if its camouflage slot is empty:
+  `camo_own_mp7_silencer` (3361, "H&K MP7A1", body the MP7A1's own) and `camo_own_vssk_camo` (3362,
+  "SV-1367 Dusk", body the Dusk's own). Both drop as the other paints. The Legend (2222) is retired
+  into the MP7 with its look 3307 now; the Legends of 2026-12-04 are MP7A1s in the database, so they
+  become MP7s with the MP7A1's look.
+- **The Legend's look given once.** Its owners in the newest database copy before 2026-12-04 (the
+  rev74 backup of 2026-11-26) are listed in `crates/session/src/v026g/mp7_legend_owners.tsv`; srp's
+  start gives each the Legend paint (3307) into the inventory unless it owns one
+  (`looks_once::MP7_LEGEND`, `GameAccounts::give_look_once`), the accounts written before the
+  `g26_meta` mark `mp7_legend_look_given`. Dry run: the `retired-items` example's last line.
+- **The Vychlop's built-in goes.** `default_modifications` of `wpn_vssk` no longer holds 2064
+  (weight -15 %), so a VSSK weighs 7 (was 5.95); the card loses the line. Rolled modifications stay;
+  the Dusk's own built-in (reload time -15 %, 2044) goes with it (a simulation change).
+- **Dry run** (2026-12-08, the rev74 backup of 2026-11-26 with its Legends made MP7A1s as on
+  2026-12-04, over a quick build of this tree's data): 71 MP7A1s of 62 accounts become MP7s, the look
+  given to 62 accounts and put on 53 guns (16 accounts with it on none); 21 Dusks of 21 accounts
+  become VSSKs, the look given to 21 and put on 14 (7 on none); 0 upgrades taken off, 0 refused, a
+  second run changes nothing; the Legend paint goes to all 44 listed accounts (none owned it). Sell
+  values do not change (the same base cost).
+
 ## Decals on shared material pixels
 
 Several distant faces of a weapon can use the same metal texture pixels. On the AK-12 this duplicated the Snufkin decal even with camouflage unequipped. The dual-UV content pack and client patch give each face its own place in a decal bake. The original material coordinates still determine the camouflage's mask and the relief; the pattern itself is projected from the model since @8. The local AK-12 comparison and pack generator are in [Weapon decal coordinates](../../scripts/weapon-decal-uv/README.md).

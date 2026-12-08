@@ -275,7 +275,7 @@
    "file": "gameplay/items/weapons/wpn_mp7.options",
    "path": "object/model",
    "from": "weapons/hk_mp7/hk_mp7",
-   "to": "weapons/remodel_069/mp7/mp7"
+   "to": "weapons/remodel_069/mp7/mp7_factory"
   },
   {
    "file": "gameplay/items/weapons/wpn_mp7_silencer.options",

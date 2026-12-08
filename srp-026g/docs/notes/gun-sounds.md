@@ -6,7 +6,8 @@ views in `scripts/sounds-069/guns.tsv` are ordered as in the donor's
 suppressed events. The 103 items share 68 normal first- and third-person mix pairs.
 The TOZ-122 keeps the pump events that its 0.26g fire animation calls after the shot.
 
-The remodel spec identifies the eight items with replaceable factory silencers. Their
+The remodel spec identifies the nine items with replaceable factory silencers (the plain MP7's since
+2026-12-08). Their
 default firing event is the donor's suppressed composite. Fitting a muzzle device
 selects the normal composite in each view through `data/srp_muzzle_shot`. An optic
 alone leaves the silencer in place. Permanently suppressed weapons such as the VAL

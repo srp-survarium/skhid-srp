@@ -45,8 +45,10 @@ AIM_069 = {'uzi', 'uzi_premium', 'uzi_premium_2'}
 # links it only in another shape, so it lies off the live mesh (the 9A-91's VSK can 4.6 mm, the
 # KRISS's Defiance 16 mm), or gives the item of that name none (0.69d0's "MP7 silencer" is a
 # camouflaged MP7 with a brake; the MP7's B&T can takes the brake's thread). Lost with revision 69.
+# The plain MP7's too, as the SR-3M's (the owner, 2026-12-08: "H&K MP7A1 should have a built-in
+# silencer"; its brake's thread takes the can).
 BUILT_IN = {'a9_91': 'vsk_94_suppressor', 'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor',
-            'mp7_silencer': 'bandt_mp7_lock_suppressor',
+            'mp7': 'bandt_mp7_lock_suppressor', 'mp7_silencer': 'bandt_mp7_lock_suppressor',
             'sr3m': 'sr3m_suppressor', 'sr3m_premium': 'sr3m_suppressor'}
 # The VSK variants retain the suppressor and grip rail identified on each donor mesh.
 FACTORY_MUZZLES = dict(BUILT_IN)
@@ -102,7 +104,7 @@ def main():
         # body makes the renderer reject every material on the new one.
         if w in ('sr3m', 'sr3m_premium'):
             model_path += '_suppressed'
-        elif w in ('mp7_silencer', 'vsk_94', 'vsk_94_premium'):
+        elif w in ('mp7', 'mp7_silencer', 'vsk_94', 'vsk_94_premium'):
             model_path += '_factory'
         rows.append(f"{name}\t{r['cfg_name']}\t{live_model}\t{w}\t{model_path}")
         if w in guns:

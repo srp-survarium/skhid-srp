@@ -55,6 +55,10 @@ PLAIN = {
     # plain stock's tape would poke through it)
     'toz_122_premium': {'model': True, 'tuck': ['toz_122_huntersface_decor']},
 }
+# Paints whose body players have without their weapon's factory suppressor (the plain MP7's since
+# 2026-12-08): a fresh model path, as the guns' own (../remodel-069/sidecar.py: a surface an older body
+# left mounted makes the renderer refuse the new one's materials).
+REFITTED = {'mp7_newyear2019', 'mp7_silencer_special'}
 
 
 def main():
@@ -100,11 +104,12 @@ def main():
         bake = [m for m in defaults if attachment(m) and m not in displaced
                 and any(k in m or f'/{k}' in D.get(f'weapon_modules.{m}.model', '') for k in remodel.BAKED_KINDS)]
         gun = {'rig': base['rig'], 'separable': dropped + [m for m in defaults if attachment(m) and m not in bake],
-               'bake': bake, 'model_path': f'weapons/remodel_069/{paint}/{paint}'}
+               'bake': bake, 'model_path': f'weapons/remodel_069/{paint}/{paint}' + ('_factory' if paint in REFITTED else '')}
         gun.update({key: base[key] for key in KEPT if key in base})
         if paint in PLAIN:
             gun['plain'] = {'item': host, **PLAIN[paint]}
         guns[paint] = gun
+    assert REFITTED <= {gun for gun, body in guns.items() if 'fixed' in body}, 'REFITTED names a paint with no factory suppressor'
     assert PLAIN.keys() <= guns.keys() | plain.keys(), f'PLAIN names no paint: {sorted(PLAIN.keys() - guns.keys() - plain.keys())}'
     out = {'format_version': 1, 'guns': guns, 'plain': plain}
     (HERE / 'paints-069d.json').write_text(json.dumps(out, indent=1) + '\n')

@@ -88,7 +88,7 @@ not change (no device changes a sound in 0.69d0's data either).
 **No muzzle fit, as in 0.69d0:** Jackhammer, KS-23, Magnum, OTs-14, both PPSh, SVU-A, VAL, both VSS,
 Winchester. **Refused by 0.69d0's own slots** (it links the device and gives the gun no such
 thread): the Defcon 1 M16x1 on the G3, both Remington 700 and the SOCOM 16.
-The 9A-91, KRISS Vector, suppressed MP7A1 and Legend, and both VSK-94s take other muzzle
+The 9A-91, KRISS Vector, the three MP7s (MP7, MP7A1, Legend), and both VSK-94s take other muzzle
 devices in place of their factory silencers. Clearing the muzzle slot restores the factory model
 and sound. Both SR-3Ms start with their factory silencer and take six brakes and three flash hiders.
 

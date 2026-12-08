@@ -452,21 +452,35 @@
    "rig": {
     "live": "models/weapons/hk_mp7/hk_mp7.skinned_model"
    },
-   "separable": [],
-   "bake": [
+   "separable": [
     "hkmp7_newyear2019_muzzlebrake"
    ],
-   "model_path": "weapons/remodel_069/mp7_newyear2019/mp7_newyear2019"
+   "bake": [],
+   "model_path": "weapons/remodel_069/mp7_newyear2019/mp7_newyear2019_factory",
+   "replaceable_suppressor": "bandt_mp7_lock_suppressor",
+   "fixed": [
+    [
+     "bandt_mp7_lock_suppressor",
+     "i05x28_muzzle"
+    ]
+   ]
   },
   "mp7_silencer_special": {
    "rig": {
     "live": "models/weapons/hk_mp7/hk_mp7.skinned_model"
    },
-   "separable": [],
-   "bake": [
+   "separable": [
     "hkmp7_camo_muzzlebrake"
    ],
-   "model_path": "weapons/remodel_069/mp7_silencer_special/mp7_silencer_special"
+   "bake": [],
+   "model_path": "weapons/remodel_069/mp7_silencer_special/mp7_silencer_special_factory",
+   "replaceable_suppressor": "bandt_mp7_lock_suppressor",
+   "fixed": [
+    [
+     "bandt_mp7_lock_suppressor",
+     "i05x28_muzzle"
+    ]
+   ]
   },
   "mp_153_halloween2018": {
    "rig": {
