@@ -499,22 +499,6 @@
 },
 {
 "game": {
-"en": "H&K MP7A1",
-"uk": "H&K MP7A1",
-"ru": "H&K MP7A1",
-"de": "H&K MP7A1",
-"pl": "H&K MP7A1",
-"sr": "H&K MP7A1",
-"cs": "H&K MP7A1",
-"hu": "H&K MP7A1",
-"fi": "H&K MP7A1",
-"be": "H&K MP7A1",
-"hr": "H&K MP7A1",
-"pt": "H&K MP7A1"
-}
-},
-{
-"game": {
 "en": "H&K UMP45",
 "uk": "H&K UMP45",
 "ru": "H&K UMP45",
@@ -1007,22 +991,6 @@
 "be": "СР-3М \"Віхор\"",
 "hr": "SR-3M \"Vikhr\"",
 "pt": "SR-3M \"Vikhr\""
-}
-},
-{
-"game": {
-"en": "SV-1367 Dusk",
-"uk": "СВ-1367 \"Захід\"",
-"ru": "СВ-1367 \"Закат\"",
-"de": "SV-1367 \"Abenddämmerung\"",
-"pl": "SW-1367 Zakat",
-"sr": "SV-1367 Dusk",
-"cs": "SV-1367 Dusk",
-"hu": "SV-1367 Dusk",
-"fi": "SV-1367 Dusk",
-"be": "СВ-1367 \"Захад\"",
-"hr": "SV-1367 Dusk",
-"pt": "SV-1367 \"Dusk\""
 }
 },
 {
