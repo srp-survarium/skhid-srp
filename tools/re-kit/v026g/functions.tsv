@@ -2897,6 +2897,7 @@ va	status	ref_021d	name
 0x00511ca0	observed		Scaleform::GFx::MovieImpl::AdvanceFrame
 0x00205ba0	observed		vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]
 0x002850e0	observed		survarium::lobby_player_variant::assign [descriptive]
+0x00511700	observed		Scaleform::GFx::Movie::CreateObject
 0x002d5300	verified		survarium::player_input_list::player_input_list [descriptive]
 0x002d5400	verified		survarium::player_input_times::construct_pool [descriptive]
 0x002d46b0	verified		survarium::player_input_list::construct_range [descriptive]

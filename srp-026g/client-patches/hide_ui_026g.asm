@@ -443,7 +443,7 @@ controls:                          ; the rows in the order the options list them
     CONTROL 0x3E, 0x9FC9F8, 2, 1   ; st_quick_use_action_6
 
     ; patch 149's sixteen but the two "next" above (item_hotkeys_026g.asm's `actions`), no default
-    ; key: artefacts, medicines, grenades, the others
+    ; key but the oxygen tank's (Z): artefacts, medicines, grenades, the others
     CONTROL 0x4A, use_onyx_label, 2, 1   ; st_use_onyx_action
     CONTROL 0x4B, use_spring_label, 2, 1   ; st_use_spring_action
     CONTROL 0x4C, use_lifebone_label, 2, 1   ; st_use_lifebone_action

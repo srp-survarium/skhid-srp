@@ -50,7 +50,7 @@ use crate::item_hotkeys::{self, ItemKey};
 use crate::quick_keys;
 use crate::key_bindings::{parse_decimal, parse_pair};
 use crate::vostok::clock::RealTime;
-use crate::vostok::key_text::CellKey;
+use crate::vostok::key_text::{CellKey, HudCell};
 use crate::vostok::language::ConsoleString;
 use crate::vostok::log::{self, Piece::*};
 use crate::vostok::settings::{ConsoleFloat, Menu, MenuKey, OptionsCall, SliderSteps, save_user_config};
@@ -811,15 +811,29 @@ const QUICK_KEY_TEXTS: [&CStr; 6] = [
 pub fn on_cell_key(ctx: &mut Context<'_>) -> Flow<HoldKeysOnCellKeyExit> {
     let holds = holds(ctx.thread());
     let Some(cell) = CellKey::at(ctx) else { return Flow::Continue };
-    let key = u8::try_from(cell.cell()).ok().and_then(QuickSlot::parse);
-    match key {
-        Some(key) if !cell.bound() && holds.key(Hold::Press(Press::Quick(key))).is_some() => {
-            cell.label(QUICK_KEY_TEXTS[usize::from(key.get())]);
+    match cell.cell() {
+        HudCell::Quick(n) => match u8::try_from(n).ok().and_then(QuickSlot::parse) {
+            Some(key) if !cell.bound() && holds.key(Hold::Press(Press::Quick(key))).is_some() => {
+                cell.label(QUICK_KEY_TEXTS[usize::from(key.get())]);
+                Flow::Exit(HoldKeysOnCellKeyExit::Named)
+            }
+            _ => Flow::Continue,
+        },
+        // The tank's cell (patch 254): "Use oxygen tank"'s key, its hold, or none as a quick
+        // cell with no key; never the binding the game would read for it (39h + 6, chat's).
+        HudCell::Tank => {
+            if cell.bound() || holds.key(Hold::Press(Press::Item(ItemKey::OxygenTank))).is_some() {
+                cell.label(TANK_KEY_TEXT);
+            } else {
+                cell.unlabelled();
+            }
             Flow::Exit(HoldKeysOnCellKeyExit::Named)
         }
-        _ => Flow::Continue,
     }
 }
+
+/// The tank cell's label: "Use oxygen tank"'s key, or "Hold <key>" (patch 212's {NAME}).
+const TANK_KEY_TEXT: &CStr = c"st_srp_tank_key";
 
 /// The Bindings window's calls about the holds (`key_bindings.rs` answers
 /// each with its table).

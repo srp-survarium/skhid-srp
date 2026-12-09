@@ -3306,6 +3306,7 @@ va	name	source	ret_cleanup	result
 0x003dd7c0	vostok::render::read_file_chunk	manual	0	AL: 1 always (the read's count is not checked)
 0x00205ba0	vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]	manual	0	EAX: process-local variant type id of the lobby player request's user data (lobby_character::setup_profile 0x284C45 -> 0x2850F9, its vtable 0xA09F90)
 0x002850e0	survarium::lobby_player_variant::assign [descriptive]	manual	0	
+0x00511700	Scaleform::GFx::Movie::CreateObject	manual	16	none used; ECX the movie holder (its +0Ch the GFx movie: vtable +98h, a tail jump), stack (the value out, class name 0, arguments 0, count 0) at update_quick_slot 0x23A227 and clear_quick_slot 0x23A3AA
 0x002d5300	survarium::player_input_list::player_input_list [descriptive]	manual	0	EAX the list (ESI); count, first and last 0, +10h the pool at +18h, built by 0x5A240 over the 438h bytes at +48h (27 nodes of 40)
 0x002d5400	survarium::player_input_times::construct_pool [descriptive]	manual	4	EAX the pool; held 0, capacity 1Bh, its buffer the argument, 27 nodes of 12 chained free
 0x002d46b0	survarium::player_input_list::construct_range [descriptive]	manual	0	not established; constructs every list of [first, *end) with 0x2D5300

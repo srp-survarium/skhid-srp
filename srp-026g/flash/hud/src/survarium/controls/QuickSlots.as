@@ -34,6 +34,8 @@ package survarium.controls
       // oxygen tank whose Oxygen Rush runs (patch 180: its native countdown
       // in a light blue with a blue glow (Colors.SPEED_BOOST), the rest of the
       // slot as the game gives it).
+      // The worn oxygen tank's cell, after the six quick keys' (exe patch 254): display only.
+      public static const TANK_CELL:uint = 6;
       public static const ACTIVITY_INTERRUPTED:uint = 3;
       public static const ACTIVITY_BOOSTED:uint = 4;
       public static const ACTIVITY_WEAR:uint = 5;
@@ -53,7 +55,7 @@ package survarium.controls
 
       public function setActivity(slot:uint, phase:uint, remaining:uint, duration:uint) : Boolean
       {
-         if(slot >= 6) return false;
+         if(slot > TANK_CELL) return false;
          var seconds:uint = phase == 2 ? Math.ceil(remaining / 1000) : 0;
          var activation:uint = phase == 1 && duration > 0 ? Math.min(100,Math.ceil(100 * remaining / duration)) : 0;
          var old:Object = _activities[slot];
