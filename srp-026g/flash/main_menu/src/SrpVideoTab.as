@@ -16,8 +16,7 @@ package
     // whether it shows or not: the rows never move with it). The Frame rate limit
     // list (SrpFrameLimit) is a row under Vertical sync, at Antialiasing's place less
     // the room a checkbox row leaves under its box; Antialiasing a list step under
-    // it, Texture filtering a step of the quality rows' (the same arrow picker's) under
-    // that. The preset panel stays where it was with the FOV slider under gamma (that
+    // it, Gamma where Texture filtering was (that row is not shown: finish). The preset panel stays where it was with the FOV slider under gamma (that
     // row's room is the Vulkan options' now), its two buttons side by side in it.
     public class SrpVideoTab
     {
@@ -117,8 +116,9 @@ package
                     }
                     else if (row == gamma)
                     {
-                        // Texture filtering's place: that row is not shown (below)
-                        row.y = filtering.y;
+                        // a picker's step higher than it was, into Texture filtering's room: that row is not
+                        // shown (below)
+                        row.y += shift - LIMIT_UP;
                     }
                     else if (row != null)
                     {
