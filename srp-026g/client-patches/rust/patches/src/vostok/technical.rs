@@ -22,6 +22,13 @@ pub(super) fn skills(player: raw::Player) -> Skills {
     super::medical::kit_modifiers(player).map(|m| unsafe { parse(m) }).unwrap_or_default()
 }
 
+/// Whether `player`'s current kit may have Toxic Smoke: false only when [`skills`] gives it none
+/// (its digit, without parsing the other skills: toxic_tick asks it of every kit for every player).
+pub(super) fn may_have_toxic_smoke(player: raw::Player) -> bool {
+    // SAFETY: a hook's player owns its profile and current kit, which owns its modifier block.
+    super::medical::kit_modifiers(player).is_some_and(|m| Skills::may_have_toxic_smoke(unsafe { read(m.technical_ranks()) }))
+}
+
 /// A kit's armour slots (head .. back, `slots_restrictions` 0..6): an oxygen tank's place.
 const WORN: core::ops::RangeInclusive<usize> = 0..=6;
 /// A kit slot with no item.
