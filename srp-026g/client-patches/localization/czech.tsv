@@ -4668,7 +4668,7 @@ st_srp_set_warrior	Válečník
 st_srp_set_watchman	Hlídač
 st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shading_quality_hint	Jak podrobné jsou povrchy a voda.\n+ Od Střední: hluboký reliéf povrchů, voda se stíny\n- Nízká: ploché povrchy, malé předměty mizí a objevují se\nNad Střední jen malé stíny sahají o kus dál.
-st_srp_shadow_quality_hint	Jak ostré jsou stíny a jak daleko sahají.\n+ Vyšší: měkké, klidné okraje; Ultra je nejostřejší v dálce\n- Vyšší: méně snímků; Ultra spotřebuje více video paměti\n- Nízká: krátké, zubaté, blikající stíny, tráva bez stínů
+st_srp_shadow_quality_hint	Jak ostré jsou stíny a jak daleko sahají.\n+ Vyšší: měkčí okraje; Ultra je nejostřejší v dálce\n- Vyšší: méně snímků; Ultra spotřebuje více video paměti\n- Nízká: krátké, zubaté, blikající stíny, tráva bez stínů
 st_srp_shop_not_owned	Skrýt vlastněné
 st_srp_shop_not_owned_hint	Zobrazit jen předměty, které nevlastníš
 st_srp_side_left	Vlevo

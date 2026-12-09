@@ -4668,7 +4668,7 @@ st_srp_set_warrior	Guerreiro
 st_srp_set_watchman	Vigilante
 st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shading_quality_hint	Detalhe das superfícies e da água.\n+ A partir de Médio: relevo profundo, água com sombras\n- Baixo: superfícies planas, objetos pequenos somem e voltam\nAcima de Médio só sombras pequenas vão um pouco mais longe.
-st_srp_shadow_quality_hint	Nitidez das sombras e até onde elas vão.\n+ Mais alto: bordas suaves e estáveis; Ultra é a mais nítida ao longe\n- Mais alto: menos FPS; Ultra usa mais memória de vídeo\n- Baixo: sombras curtas e serrilhadas que piscam, grama sem sombra
+st_srp_shadow_quality_hint	Nitidez das sombras e até onde elas vão.\n+ Mais alto: bordas mais suaves; Ultra é a mais nítida ao longe\n- Mais alto: menos FPS; Ultra usa mais memória de vídeo\n- Baixo: sombras curtas e serrilhadas que piscam, grama sem sombra
 st_srp_shop_not_owned	Ocultar adquiridos
 st_srp_shop_not_owned_hint	Mostrar só os itens que você não tem
 st_srp_side_left	Esquerda

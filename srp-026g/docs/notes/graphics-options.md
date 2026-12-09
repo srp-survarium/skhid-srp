@@ -6,7 +6,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 
 ## Hints
 
-- Every row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
+- Every shown row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
   Vulkan options' tip (`dxvk-option.md`, "Hints": CLIK's ToolTip, `SrvProfileTipRenderer`, the "+"/"-"
   sign column): what it does, "+" what a higher value gives, "-" what it costs, and a plain line where a
   value is a trap (anti-aliasing Off, Post-processing Minimal) or two values are the same (Lighting High
@@ -16,10 +16,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
-- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 14 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
-  Textures, Geometry, Shadows, Lighting, Shaders, Decorations, Postprocessing, Ambient occlusion,
-  Particles, Motion blur, Distance detail), then the Renderer list and Performance readout;
+  Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
+  detail), then the Renderer list and Performance readout;
   `st_srp_*_hint`, twelve dictionaries. `Settings.setHudTexts` gives them to their rows on the Graphics
   frame.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -43,10 +43,20 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   | High    | High| High | High   | High  | High    | High  | High | HDAO | High      | High        |
   | Ultra   | High| High | Ultra  | Ultra | Ultra   | High  | High | SSDO | High      | High        |
 
-- **Texture filtering** (`r_max_anisotropic`, options+CCh): nothing reads it. The world's textures use
-  `s_anisotropic`, made with MaxAnisotropy 8 as a constant (`register_samplers` 0x157730). Every value
-  draws the same picture, so the row is not shown (`SrpVideoTab.finish`; Gamma takes its place). The
-  native option stays: a saved value is kept and changes nothing.
+- **Rows that do nothing, not shown** (`SrpVideoTab.UNREAD`; the rows under them move up, Gamma takes
+  Texture filtering's room). Their native options stay: a preset still sets them, a saved value is kept,
+  and none changes the picture.
+  - Texture filtering (`r_max_anisotropic`, options+CCh): nothing reads it. The world's textures use
+    `s_anisotropic`, made with MaxAnisotropy 8 as a constant (`register_samplers` 0x157730).
+  - Textures (`r_texture_quality`, +C8h), Geometry (`r_geometry_quality`, +D4h), Decorations
+    (`r_decorations_quality`, +F4h): no reader of the three among the options' 190 readers (every load
+    of `[0x2260498]`); the commands' names are used only by the menu and their registration. Texture
+    sizes follow the video memory (`allocate_texture_pool` 0x11A5C0: full size from 1 GB), grass its LOD
+    distances and Distance detail. Captured (map 500, three of the owner's spots, his settings, 2560x1440):
+    each at its lowest against his High differs from his settings no more than his settings do from
+    themselves in a second run (pixels off by more than 8 of 255: spot 1 0.14-0.16 % against 0.33 %,
+    spot 5 1.2-1.3 % against 1.5 %, outdoors spot 3 under the wind's 30 %; the differences are the fire's
+    flames and the grass sparkle).
 - The shader permutation's macros (0x3CD320) map Lighting and Shading 1, 2, 3 to 3 and Particles 1 to 0.
   Lighting: High adds screen-space reflections (`options::use_ssr` 0x3CD460, `>= 2`); no reader tells
   Ultra from High. Shading: Low is the cheap programs (flat relief, simple water, shader LODs, earlier

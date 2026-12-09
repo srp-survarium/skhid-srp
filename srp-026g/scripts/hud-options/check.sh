@@ -76,8 +76,8 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_hud_perf_ms', 'st_srp_hud_perf_worst',
         # the Graphics rows' hints, in patch 83's TEXTS order (SettingsHarness.GRAPHICS_HINT on)
         'st_srp_resolution_hint', 'st_srp_fullscreen_hint', 'st_srp_antialiasing_hint', 'st_srp_graphics_preset_hint',
-        'st_srp_texture_quality_hint', 'st_srp_geometry_quality_hint', 'st_srp_shadow_quality_hint',
-        'st_srp_lighting_quality_hint', 'st_srp_shading_quality_hint', 'st_srp_decorations_quality_hint',
+        'st_srp_shadow_quality_hint',
+        'st_srp_lighting_quality_hint', 'st_srp_shading_quality_hint',
         'st_srp_post_process_quality_hint', 'st_srp_ao_quality_hint', 'st_srp_particles_quality_hint',
         'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint', 'st_srp_renderer_hint',
         'st_srp_perf_readout_hint')

@@ -4668,7 +4668,7 @@ st_srp_set_warrior	Krieger
 st_srp_set_watchman	Wächter
 st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shading_quality_hint	Wie detailliert Oberflächen und Wasser sind.\n+ Ab Mittel: tiefes Oberflächenrelief, Wasser mit Schatten\n- Niedrig: flache Oberflächen, kleine Dinge ploppen auf und weg\nÜber Mittel reichen nur kleine Schatten etwas weiter.
-st_srp_shadow_quality_hint	Wie scharf Schatten sind und wie weit sie reichen.\n+ Höher: weiche, ruhige Kanten; Ultra ist in der Ferne am schärfsten\n- Höher: weniger Bilder pro Sekunde; Ultra braucht mehr Grafikspeicher\n- Niedrig: kurze, gezackte, flimmernde Schatten, Gras ohne Schatten
+st_srp_shadow_quality_hint	Wie scharf Schatten sind und wie weit sie reichen.\n+ Höher: weichere Kanten; Ultra ist in der Ferne am schärfsten\n- Höher: weniger Bilder pro Sekunde; Ultra braucht mehr Grafikspeicher\n- Niedrig: kurze, gezackte, flimmernde Schatten, Gras ohne Schatten
 st_srp_shop_not_owned	Besitz ausblenden
 st_srp_shop_not_owned_hint	Nur Gegenstände zeigen, die du nicht besitzt
 st_srp_side_left	Links

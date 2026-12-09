@@ -4668,7 +4668,7 @@ st_srp_set_warrior	Soturi
 st_srp_set_watchman	Vartiomies
 st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shading_quality_hint	Kuinka yksityiskohtaisia pinnat ja vesi ovat.\n+ Keskitasosta: syvä pintakuviointi, vesi varjoineen\n- Matala: litteät pinnat, pienet esineet ponnahtelevat esiin\nKeskitason yläpuolella vain pienet varjot ulottuvat kauemmas.
-st_srp_shadow_quality_hint	Kuinka terävät varjot ovat ja kuinka kauas ne ulottuvat.\n+ Korkeampi: pehmeät, vakaat reunat; Ultra terävin kaukana\n- Korkeampi: vähemmän kuvia; Ultra vie enemmän näyttömuistia\n- Matala: lyhyet, rosoiset, välkkyvät varjot, ruoholla ei varjoja
+st_srp_shadow_quality_hint	Kuinka terävät varjot ovat ja kuinka kauas ne ulottuvat.\n+ Korkeampi: pehmeämmät reunat; Ultra terävin kaukana\n- Korkeampi: vähemmän kuvia; Ultra vie enemmän näyttömuistia\n- Matala: lyhyet, rosoiset, välkkyvät varjot, ruoholla ei varjoja
 st_srp_shop_not_owned	Piilota omistetut
 st_srp_shop_not_owned_hint	Näytä vain esineet, joita sinulla ei ole
 st_srp_side_left	Vasen

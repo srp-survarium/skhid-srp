@@ -902,7 +902,7 @@ package
         // The Graphics rows patch 83 gives a hint after the two checkboxes' (SrpVideoTab.HINTED, then the Renderer
         // list and the Performance readout), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
         private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
-            "_texture_q", "_geometry_q", "_shadow_q", "_lighting_q", "_water_q", "_decorations", "_post_process",
+            "_shadow_q", "_lighting_q", "_water_q", "_post_process",
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_srp_renderer", "_srp_perf_readout"];
         private static const GRAPHICS_HINT:int = 76;
 

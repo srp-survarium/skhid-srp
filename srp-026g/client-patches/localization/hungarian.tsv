@@ -4668,7 +4668,7 @@ st_srp_set_warrior	Harcos
 st_srp_set_watchman	Őrszem
 st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shading_quality_hint	Mennyire részletesek a felületek és a víz.\n+ Közepestől: mély felületi domborzat, víz árnyékkal\n- Alacsony: lapos felületek, apró tárgyak fel-feltűnnek\nKözepes fölött csak az apró árnyékok érnek kicsit messzebb.
-st_srp_shadow_quality_hint	Mennyire élesek az árnyékok, és meddig érnek.\n+ Magasabb: lágy, nyugodt élek; az Ultra a legélesebb a távolban\n- Magasabb: kevesebb képkocka; az Ultra több videomemóriát használ\n- Alacsony: rövid, recés, vibráló árnyékok, a fűnek nincs árnyéka
+st_srp_shadow_quality_hint	Mennyire élesek az árnyékok, és meddig érnek.\n+ Magasabb: lágyabb élek; az Ultra a legélesebb a távolban\n- Magasabb: kevesebb képkocka; az Ultra több videomemóriát használ\n- Alacsony: rövid, recés, vibráló árnyékok, a fűnek nincs árnyéka
 st_srp_shop_not_owned	Meglévők elrejtése
 st_srp_shop_not_owned_hint	Csak a még nem birtokolt tárgyak mutatása
 st_srp_side_left	Bal

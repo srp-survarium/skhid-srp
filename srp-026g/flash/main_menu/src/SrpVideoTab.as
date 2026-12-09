@@ -46,10 +46,15 @@ package
             return 2 * step + SrpRendererChoice.NOTE_ROOM;
         }
 
+        // Rows of options 0.26g reads nowhere, whose every value draws the same picture
+        // (docs/notes/graphics-options.md): not shown. Their native options stay (a preset still sets them, a
+        // saved value is kept); none changes anything.
+        public static const UNREAD:Array = ["_filtering", "_texture_q", "_geometry_q", "_decorations"];
+
         // The rows whose hints follow the two checkboxes' in root.srp_hud_texts, in its order (patch 83's
         // TEXTS): the tab's own controls by name, then the Renderer list and the Performance readout box.
         public static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
-            "_texture_q", "_geometry_q", "_shadow_q", "_lighting_q", "_water_q", "_decorations", "_post_process",
+            "_shadow_q", "_lighting_q", "_water_q", "_post_process",
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail"];
 
         // Each row's hint: what it does, "+" what a higher value gives, "-" what it costs (the game's tip,
@@ -136,7 +141,7 @@ package
             // Texture filtering (r_max_anisotropic) is not offered: 0.26g reads it nowhere, every texture is
             // filtered 8x whatever it says (register_samplers 0x157730, docs/notes/graphics-options.md). The
             // native option stays (its saved value is kept, and changes nothing).
-            filtering.visible = false;
+            filtering.visible = UNREAD.indexOf(filtering.name) < 0;
             rows.splice(4, 1);
             rows.splice(3, 0, renderer.limit.menu);
             renderer.layout(monitor, monitor.y + step, step, rows, optimal, limitY);

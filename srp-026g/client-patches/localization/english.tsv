@@ -4668,7 +4668,7 @@ st_srp_set_warrior	Warrior
 st_srp_set_watchman	Watchman
 st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shading_quality_hint	How detailed surfaces and water are.\n+ Medium and up: deep surface relief, water with shadows\n- Low: flat surfaces, small objects pop in and out\nAbove Medium only small shadows reach a bit farther.
-st_srp_shadow_quality_hint	How sharp shadows are and how far they reach.\n+ Higher: soft, steady edges; Ultra is sharpest far away\n- Higher: lower frame rate; Ultra uses more video memory\n- Low: short, jagged shadows that flicker, no grass shadows
+st_srp_shadow_quality_hint	How sharp shadows are and how far they reach.\n+ Higher: softer edges; Ultra is sharpest far away\n- Higher: lower frame rate; Ultra uses more video memory\n- Low: short, jagged shadows that flicker, no grass shadows
 st_srp_shop_not_owned	Hide owned
 st_srp_shop_not_owned_hint	Show only the items you do not own
 st_srp_side_left	Left

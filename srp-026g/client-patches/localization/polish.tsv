@@ -4668,7 +4668,7 @@ st_srp_set_warrior	Wojownik
 st_srp_set_watchman	Wartownik
 st_srp_set_zubr_um4	Żubr UM-4
 st_srp_shading_quality_hint	Jak szczegółowe są powierzchnie i woda.\n+ Od Średnie: głęboka rzeźba powierzchni, woda z cieniami\n- Niskie: płaskie powierzchnie, małe obiekty znikają i wracają\nPowyżej Średnie tylko małe cienie sięgają nieco dalej.
-st_srp_shadow_quality_hint	Jak ostre są cienie i jak daleko sięgają.\n+ Wyżej: miękkie, stabilne krawędzie; Ultra najostrzejsze w oddali\n- Wyżej: mniej klatek; Ultra zużywa więcej pamięci wideo\n- Niskie: krótkie, poszarpane, migoczące cienie, trawa bez cieni
+st_srp_shadow_quality_hint	Jak ostre są cienie i jak daleko sięgają.\n+ Wyżej: miększe krawędzie; Ultra najostrzejsze w oddali\n- Wyżej: mniej klatek; Ultra zużywa więcej pamięci wideo\n- Niskie: krótkie, poszarpane, migoczące cienie, trawa bez cieni
 st_srp_shop_not_owned	Ukryj posiadane
 st_srp_shop_not_owned_hint	Pokazuj tylko przedmioty, których nie masz
 st_srp_side_left	Lewa

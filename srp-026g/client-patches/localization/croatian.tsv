@@ -4668,7 +4668,7 @@ st_srp_set_warrior	Ratnik
 st_srp_set_watchman	Stražar
 st_srp_set_zubr_um4	Zubr UM-4
 st_srp_shading_quality_hint	Koliko su detaljne površine i voda.\n+ Od Srednje: dubok reljef površina, voda sa sjenama\n- Nisko: ravne površine, sitni predmeti nestaju i pojavljuju se\nIznad Srednje samo sitne sjene sežu malo dalje.
-st_srp_shadow_quality_hint	Koliko su sjene oštre i dokle sežu.\n+ Više: meki, mirni rubovi; Ultra je najoštrija u daljini\n- Više: manje slika; Ultra troši više video memorije\n- Nisko: kratke, nazubljene sjene trepere, trava bez sjena
+st_srp_shadow_quality_hint	Koliko su sjene oštre i dokle sežu.\n+ Više: mekši rubovi; Ultra je najoštrija u daljini\n- Više: manje slika; Ultra troši više video memorije\n- Nisko: kratke, nazubljene sjene trepere, trava bez sjena
 st_srp_shop_not_owned	Sakrij posjedovane
 st_srp_shop_not_owned_hint	Prikaži samo predmete koje ne posjedujete
 st_srp_side_left	Lijevo
