@@ -71,3 +71,13 @@ the lobby card shows all three (`flash/lobby_menu`, `WeaponDetails.as`, `ItemCom
   `st_srp_weapon_chamber`.
 - Only the weapon's own modifications (with its defaults), never the player's; Alt held adds the
   kit's and the skills' (alt-weapon-stats.md).
+
+## Stopping power in place of damage (2026-12-09)
+
+The owner: "damage should be replaced w/stopping force 6/7/8". `stopping-power-rolls-1.json`
+edits 2002-2004 in place: `parameters/stopping_power`, type 2, +6/+7/+8 % (the values are
+`modifications.tsv`'s), card property 132 (`st_inv_stopingpower`, the weapon card's own row,
+which scales with it), icon 22, `lobby_info/stopping_power`. Same ids, type 1 and drop weights:
+an owned damage roll is the stopping power roll of its grade. Every weapon has the key;
+`weapon_damage_params` 0x332330 reads it from the cooked config, and `base_player::hit_impl`
+queues stopping_power x k_power per bullet for patch 54's stagger. A simulation change.
