@@ -2904,6 +2904,20 @@ MATCH_SEEDING_KEEP = (0x1ED184, bytes.fromhex("7424"), bytes.fromhex("eb24"))
 # of the patch. No relocation is under the site; 0x1603B0 has no other caller.
 GRASS_SORT_ORDER = (0x160430, bytes.fromhex("f30f58f2" "f30f58f0"), bytes.fromhex("f30f58f0" "f30f58f2"))
 
+# Streamed textures one mip ahead (patch 327, README "Streamed textures one mip
+# ahead"; client_patch.md 3.137). The wanted mips of a streamed texture's
+# instance (0x1C8640, from update_wanted_mips 0x1C22CC) are
+# trunc(max(log2(s) - 1, 1) - quality offset), clamped to 5 and to the texture's
+# own mips, s the size in texels its bound sphere estimates on the screen. Walking
+# toward a surface, its next mip is asked for late and arrives frames later: in a
+# 2 m/s walk on map 500, 2 to 10 % of the picture was blurrier than with every mip
+# loaded, each part sharpening in one frame when its mip came. Without the
+# `subss xmm1,xmm2` (the - 1) each instance asks for the mip one size up, so it is
+# loaded before it is drawn; the two clamps stay. No relocation is under the site.
+# The function's other caller, stage_view_mode::execute (0x1BBA38), is an editor
+# view.
+STREAMING_MIP_AHEAD = (0x1C8942, bytes.fromhex("f30f5cca"), bytes.fromhex("90909090"))
+
 # A maps_dict id over a byte (patch 154, README "Map ids over a byte";
 # client_patch.md, the same). match_options::deserialize (0x1F0E70) stores the
 # map as one byte at +577B4h (0x1F0EAD), and these six read it as one:
@@ -4759,6 +4773,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch_section_value(data, *LOBBY_SEEDING_DEFAULT)
                 patch(data, *MATCH_SEEDING_KEEP)
                 patch(data, *GRASS_SORT_ORDER)
+                patch(data, *STREAMING_MIP_AHEAD)
                 for change in MAP_ID_READERS:
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
