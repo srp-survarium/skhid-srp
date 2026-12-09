@@ -128,7 +128,8 @@ Minimum damage from, the Distance bar), the minimum damage (`k_min_damage_amount
 Best round per weapon (a shotgun of both kinds shows it by kind): 82 Concrete, 11 Plywood (the
 shotguns' slugs), 7 Brick, 2 Stone (the VSSK and
 its camo copy, 12.7x54 VPS: Stone · 31%, 36% before exe patch 175), 1 Tinplate. The 12.7x54 PT on the VSSK (P 0.7 = stone's
-0.7) stops at stone: Concrete · 89% (100%). By kind, from the data: 16 shotguns (Benelli M4, IZh-27 and
+0.7) stopped at stone: Concrete · 89% (100%); with its own wall penetration 0.3 (exe patch 342,
+`round-bonuses.md`) stone weighs 0.7 / 1.3 and it gets through. By kind, from the data: 16 shotguns (Benelli M4, IZh-27 and
 its two premium copies, Jackhammer, MP-153, the two Neosteads, Remington 870, Saiga-12 and its
 premium, SPAS-12, TOZ-34, TOZ-66, Vepr-12 and its premium); the KS-23M fires buckshot only.
 

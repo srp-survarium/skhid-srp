@@ -2484,3 +2484,5 @@ vostok::render::cascade_map_slot	texture	0x0	ptr<vostok::render::res_texture>	a 
 vostok::render::cascade_map_slot	size	0x4	size	one pointer
 vostok::render::backend	ps_textures	0x1720	obj<vostok::render::ps_textures_handler>	m_ps_textures_handler: the pixel program's textures (stage_shadow_mask::execute, 0x1A1E77: add eax,1720h before set_overwrite)
 vostok::render::backend	ps_textures_changed	0x6D	u8	m_dirty_objects.pixel_textures: set when set_overwrite changed a texture (0x1A1E86)
+survarium::item	ammo_data	0x268	obj<survarium::ammo_data>	an ammunition item's data (create_from_config 0x31F7EB: lea edx,[esi+268h], ammo_data::load's argument; instant_fire 0x2E24E0 hands the weapon's +538h + 268h to every bullet it makes, the bullet's +40h): only for an item known to be ammunition; taken by its address
+survarium::ammo_load_frame	data	0x4	u32	ammo_data::load (0x332440) entry first stack argument: the data being filled, an ammo item's +268h (create_from_config 0x31F7F1) or a weapon's melee data +53Ch (weapon_core::weapon_core 0x2DF3D3) (identity only)

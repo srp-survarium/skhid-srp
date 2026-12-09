@@ -521,8 +521,8 @@ pub(crate) fn wound_leg(target: &mut Body, leg: usize, amount: f32, hit_box: &st
 /// One hit of `shooter_gun` at `distance` metres on `target`, `pellets` of its bullets landing (1 for a bullet; for a
 /// shotgun, the pellets that met the body, [`pellet_cone_deg`]): takes the damage off its pools and, when a lethal pool is
 /// empty, its `health` to 0 (the stand-in's death rule reads it). Draws the part and the box from `rng`. Gives the stamina
-/// the hit takes from the target's bar: the weapon's `stamina_damage` for each pellet or bullet that lands (none for a
-/// flat hit). [Gap 8] `scale`: what the target's protection leaves of the damage (`1 - factor`, `hit_body_part` 0x2E5080;
+/// the hit takes from the target's bar: the weapon's `stamina_damage` times the round's `k_stamina_damage` for each
+/// pellet or bullet that lands (none for a flat hit). [Gap 8] `scale`: what the target's protection leaves of the damage (`1 - factor`, `hit_body_part` 0x2E5080;
 /// 1 unprotected; `standin_protection.rs`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn hit(
@@ -560,7 +560,7 @@ pub(crate) fn hit(
     if target.pools.dead() {
         target.health = target.health.min(0.0);
     }
-    weapon.stamina_damage * pellets as f32
+    weapon.stamina_damage * ammo.k_stamina_damage * pellets as f32
 }
 
 /// The ammunition the bench's kits give `gun` (the tier's kit that has it, else any tier's), or a plain bullet.
@@ -632,6 +632,8 @@ pub(crate) const PLAIN_AMMO: AmmoParams = AmmoParams {
     k_max_damage_distance: 1.0,
     k_min_damage_distance: 1.0,
     k_power: 1.0,
+    k_stamina_damage: 1.0,
+    chamber_time_k: 1.0,
     muzzle_speed: 800.0,
     air_resistance: 1.0,
     distance: 1000.0,

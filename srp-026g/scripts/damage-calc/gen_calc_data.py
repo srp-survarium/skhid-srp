@@ -161,6 +161,8 @@ AMMO_DATA = (
     "k_min_damage_distance", "air_resistance", "muzzle_speed", "buck_shot",
     "buck_dispersion", "dispersion", "k_stamina_damage", "k_power", "mass",
     "distance", "type", "ricochet_chance", "ricochet_angle",
+    # A round's own wall penetration (exe patch 342): added to its weapon's; absent on most.
+    "srp_wall_pierce",
 )
 ammo = {}
 for file in files("gameplay__items__weapons__ammo__"):

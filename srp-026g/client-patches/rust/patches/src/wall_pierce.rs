@@ -1,15 +1,18 @@
 //! Patch 317: a weapon's wall penetration (the rolls 2112-2114,
 //! docs/notes/weapon-rolls.md "Wall penetration"). Its bullets weigh a wall's
-//! armour as A / (1 + w), w the weapon's cooked `parameters/srp_wall_pierce`:
-//! which walls they get through (P > A / (1 + w)) and what a wall leaves them
-//! (patch 175's k of that A). A body's armour, the bullet's own piercing and
+//! armour as A / (1 + w + r), w the weapon's cooked `parameters/srp_wall_pierce`
+//! and r their round's own (patch 342, `rounds.rs`; 0 for most): which walls
+//! they get through (P > A / (1 + w + r)) and what a wall leaves them (patch
+//! 175's k of that A). A body's armour, the bullet's own piercing and
 //! everything a world saves are untouched.
 //!
 //! The value is read once when the weapon is made and kept until it is
-//! destroyed; a bullet finds it by the weapon that fired it.
+//! destroyed; a bullet finds it by the weapon that fired it, and its round's
+//! by its ammunition data.
 
 #![forbid(unsafe_code)]
 
+use crate::rounds::{self, WallShare};
 use crate::vostok::log::{self, Piece};
 use crate::vostok::second_sight::{self, WeaponId};
 use crate::vostok::wall_pierce::{self as game, WallArmour, WallKey};
@@ -20,8 +23,8 @@ use crate::vostok::{Context, Flow, Lock, NoExit};
 /// patch 206's table).
 const WEAPONS: usize = 512;
 
-/// 1 + w: what a wall's armour is divided by. Finite and above 0, never 1
-/// (a weapon without a bonus is not kept).
+/// 1 + w (+ r): what a wall's armour is divided by. Finite and above 0; a
+/// weapon's own never 1 (a weapon without a bonus is not kept).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Factor(f32);
 
@@ -49,6 +52,15 @@ impl Factor {
                     Ok(Some(Factor(factor)))
                 }
             }
+        }
+    }
+
+    /// A bullet's: its weapon's with its round's share added, (1 + w) + r.
+    /// None for a bullet of neither.
+    fn of_bullet(weapon: Option<Factor>, round: Option<WallShare>) -> Option<Factor> {
+        match (weapon, round) {
+            (weapon, None) => weapon,
+            (weapon, Some(round)) => Some(Factor(weapon.map_or(1.0, |weapon| weapon.0) + round.get())),
         }
     }
 
@@ -124,12 +136,13 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// try_pierce before the wall's k: the armour the firing weapon's bullets
-/// weigh it at.
+/// try_pierce before the wall's k: the armour the firing weapon's bullets,
+/// of their round, weigh it at.
 pub fn on_wall(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(wall) = WallArmour::at(ctx) else { return Flow::Continue };
-    let Some(weapon) = wall.weapon() else { return Flow::Continue };
-    if let Some(factor) = WALLS.with(ctx.thread(), |table| table.factor(weapon)) {
+    let weapon = wall.weapon().and_then(|weapon| WALLS.with(ctx.thread(), |table| table.factor(weapon)));
+    let round = wall.round().and_then(|round| rounds::wall_share_of(ctx.thread(), round));
+    if let Some(factor) = Factor::of_bullet(weapon, round) {
         let armour = factor.weighed(wall.armour());
         wall.weigh(ctx, armour);
     }
@@ -148,6 +161,15 @@ mod tests {
         assert_eq!(Factor::parse(WallKey::Value(-1.0)), Err(Refused::OutOfRange));
         assert_eq!(Factor::parse(WallKey::Value(f32::NAN)), Err(Refused::OutOfRange));
         assert_eq!(Factor::parse(WallKey::NotNumber), Err(Refused::NotNumber));
+    }
+
+    #[test]
+    fn a_round_adds_its_share_to_its_weapons() {
+        let round = Some(WallShare::of_test(0.3));
+        assert_eq!(Factor::of_bullet(None, None), None);
+        assert_eq!(Factor::of_bullet(Some(Factor(1.1)), None), Some(Factor(1.1)));
+        assert_eq!(Factor::of_bullet(None, round), Some(Factor(1.3)));
+        assert_eq!(Factor::of_bullet(Some(Factor(1.1)), round), Some(Factor(1.1 + 0.3)));
     }
 
     #[test]
