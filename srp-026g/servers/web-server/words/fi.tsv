@@ -1103,3 +1103,57 @@ Remove shot	Poista laukaus
 Distance	Etäisyys
 Falls at shot {n}	Kaatuu laukauksella {n}
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Laukaukset peräkkäin yllä olevaan kohteeseen (sen panssari, lääkkeet ja kipu). Viimeisen jälkeen sama osa uudelleen, kunnes kohde kaatuu.
+
+# The wiki's formulas (src/formulas.rs)
++ : flat ones (kg, slots, wall penetration)	+ : kiinteät (kg, paikat, seinien läpäisy)
+A bullet counts once a pool: its largest share	Luoti lasketaan varantoon kerran: sen suurin osuus
+A bullet that takes health ends the heal; not {0}'s	Terveyttä vievä luoti katkaisee parannuksen; ei {0}
+A: the armour of every worn item on the hit box, summed	A: osumakohdan kaikkien puettujen esineiden panssari yhteensä
+A: the wall's armour; w: the weapon's wall penetration	A: seinän panssari; w: aseen seinien läpäisy
+After	Kuluttua
+B: the base; Σ: every bonus on one stat, added first	B: perusarvo; Σ: yhden ominaisuuden kaikki bonukset, ensin yhteen
+Drug protection	Lääkkeiden suoja
+Forearms	Kyynärvarret
+Formulas	Kaavat
+Hit	Osuma
+Hit box	Osumakohta
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Miten ottelu laskee vahingon, panssarin, seinät, hidastuksen, energian ja parannuksen.
+Leg 0	Jalka 0
+M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: taidon ”{0}” taso; t: viivebonukset; S: palautumisbonukset
+Movement	Liike
+No sprint	Ei sprinttiä
+Overdose	Yliannostus
+Pool	Varanto
+Q: weapon penetration; kₚ: the round's. The same at any distance	Q: aseen läpäisy; kₚ: ammuksen. Sama joka etäisyydellä
+S: gear and weight; S′: skills	S: varusteet ja paino; S′: taidot
+S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: varusteet, taidot, artefaktit, paino, jalat, hidastus, ase kädessä
+Stacking	Yhteenlasku
+Stamina	Energia
+Stamina 0	Energia 0
+Thighs	Reidet
+U: {0} rank, with a painkiller	U: taidon ”{0}” taso, kipulääkkeen aikana
+Up to	Enintään
+Upper arms	Olkavarret
+W: carried kg; B: capacity bonuses; f: stamina use	W: kannettavat kg; B: kantokykybonukset; f: energian kulutus
+W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: aseen vahinko; m: sen pienin vahinko; k, kₘ: ammuksen
+Walls	Seinät
+Weapon: its own rolls; Player: gear, skills, artefacts	Ase: sen omat muokkaukset; Pelaaja: varusteet, taidot, artefaktit
+While {0} and {1}'s relief both run; nothing reduces it	Kun {0} ja esineen {1} lievitys vaikuttavat yhtä aikaa; mikään ei vähennä sitä
+Wounds	Vammat
+a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: yhteensä; t: vaikutusaika; S: ”{0}”; t₀: käyttöaika; F: taidon ”{1}” taso
+after the last hit that hurt	viimeisen vahingoittaneen osuman jälkeen
+d: weapon stamina damage; k_d: the round's; once a bullet	d: aseen energiavahinko; k_d: ammuksen; kerran luotia kohden
+h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: kynnys; c: kerroin; R: taidon ”{0}” taso; useat lääkkeet kertautuvat
+no jump	ei hyppyä
+no jump, no breath hold	ei hyppyä, ei hengityksen pidätystä
+p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: aseen pysäytysvoima; kₚ: ammuksen; Σ: vahingoittaneet osumat viimeisen {0} ajalta
+q ≥ 1: the bullet stops	q ≥ 1: luoti pysähtyy
+v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: luodin nopeus; vmax, vmin: täyden ja pienimmän vahingon etäisyydellä
+{0} active: × {1}	{0} aktiivinen: × {1}
+{0} after the last use; at once from 0	{0} viimeisestä kulutuksesta; nollasta heti
+{0} at 0: death	{0} nollassa: kuolema
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} nollassa: nopeus {1}; ei sprinttiä eikä hyppyä {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} nollassa: leveämpi hajonta; molemmat: ei tähtäystä, kranaatteja eikä kaksikätisiä aseita
+{0} under {1}: speed {2}	{0} alle {1}: nopeus {2}
+{0}: up to full	{0}: täyteen asti
+†: lethal at 0	†: tappava nollassa

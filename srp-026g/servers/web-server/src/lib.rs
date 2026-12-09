@@ -49,6 +49,7 @@ mod cosmetics;
 mod damage;
 mod encoding;
 mod equipment;
+mod formulas;
 mod history;
 mod kits;
 mod icons;
@@ -1000,6 +1001,7 @@ impl Web {
                 | artefacts::PATH
                 | skills::PATH
                 | quests::PATH
+                | formulas::PATH
                 | modes::PATH
         ) {
             damage::POLICY
@@ -1327,6 +1329,7 @@ impl Web {
                 | artefacts::PATH
                 | skills::PATH
                 | quests::PATH
+                | formulas::PATH
                 | modes::PATH) => {
                     return wiki_page(path, &request.target, request.lang, game);
                 }

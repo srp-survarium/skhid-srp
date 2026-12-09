@@ -1103,3 +1103,57 @@ Remove shot	Odebrat výstřel
 Distance	Vzdálenost
 Falls at shot {n}	Padne při {n}. výstřelu
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Výstřely jeden po druhém na cíl výše (jeho zbroj, léky a bolest). Po posledním znovu stejná část, dokud cíl nepadne.
+
+# The wiki's formulas (src/formulas.rs)
++ : flat ones (kg, slots, wall penetration)	+ : pevné hodnoty (kg, sloty, průraznost zdí)
+A bullet counts once a pool: its largest share	Kulka se v zásobě počítá jednou: její největší podíl
+A bullet that takes health ends the heal; not {0}'s	Kulka, která ubere zdraví, ukončí léčení; {0} ne
+A: the armour of every worn item on the hit box, summed	A: ochrana všech nošených předmětů na této zásahové zóně, sečtená
+A: the wall's armour; w: the weapon's wall penetration	A: ochrana zdi; w: průraznost zdí zbraně
+After	Po
+B: the base; Σ: every bonus on one stat, added first	B: základ; Σ: všechny bonusy jedné vlastnosti, nejprve sečtené
+Drug protection	Ochrana léků
+Forearms	Předloktí
+Formulas	Vzorce
+Hit	Zásah
+Hit box	Zásahová zóna
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Jak zápas počítá poškození, ochranu, zdi, zpomalení, energii a léčení.
+Leg 0	Noha 0
+M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: úroveň „{0}“; t: bonusy prodlevy; S: bonusy regenerace
+Movement	Pohyb
+No sprint	Bez sprintu
+Overdose	Předávkování
+Pool	Zásoba
+Q: weapon penetration; kₚ: the round's. The same at any distance	Q: průbojnost zbraně; kₚ: náboje. Stejná na jakoukoli vzdálenost
+S: gear and weight; S′: skills	S: vybavení a váha; S′: dovednosti
+S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: vybavení, dovednosti, artefakty, váha, nohy, zpomalení, zbraň v ruce
+Stacking	Sčítání
+Stamina	Energie
+Stamina 0	Energie 0
+Thighs	Stehna
+U: {0} rank, with a painkiller	U: úroveň „{0}“, pod lékem proti bolesti
+Up to	Do
+Upper arms	Paže
+W: carried kg; B: capacity bonuses; f: stamina use	W: nesené kg; B: bonusy nosnosti; f: spotřeba energie
+W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: poškození zbraně; m: její minimální poškození; k, kₘ: náboje
+Walls	Zdi
+Weapon: its own rolls; Player: gear, skills, artefacts	Zbraň: její vlastní bonusy; Hráč: vybavení, dovednosti, artefakty
+While {0} and {1}'s relief both run; nothing reduces it	Dokud působí {0} i úleva od {1}; nic to nesníží
+Wounds	Zranění
+a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: celkem; t: doba účinku; S: „{0}“; t₀: doba použití; F: úroveň „{1}“
+after the last hit that hurt	po posledním zásahu, který zranil
+d: weapon stamina damage; k_d: the round's; once a bullet	d: poškození výdrže zbraně; k_d: náboje; jednou za kulku
+h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: práh; c: koeficient; R: úroveň „{0}“; více léků se násobí
+no jump	bez skoku
+no jump, no breath hold	bez skoku, bez zadržení dechu
+p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: zastavovací síla zbraně; kₚ: náboje; Σ: zraňující zásahy za posledních {0}
+q ≥ 1: the bullet stops	q ≥ 1: kulka se zastaví
+v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: rychlost kulky; vmax, vmin: na vzdálenosti plného a minimálního poškození
+{0} active: × {1}	{0} aktivní: × {1}
+{0} after the last use; at once from 0	{0} po poslední spotřebě; od 0 hned
+{0} at 0: death	{0} na 0: smrt
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} na 0: rychlost {1}; bez sprintu a skoku po {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} na 0: větší rozptyl; obě: bez míření, granátů a obouručních zbraní
+{0} under {1}: speed {2}	{0} pod {1}: rychlost {2}
+{0}: up to full	{0}: až do plna
+†: lethal at 0	†: na 0 smrtelná

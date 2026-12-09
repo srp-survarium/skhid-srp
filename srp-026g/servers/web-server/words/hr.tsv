@@ -1103,3 +1103,57 @@ Remove shot	Ukloni hitac
 Distance	Udaljenost
 Falls at shot {n}	Pada na {n}. hicu
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Hici jedan za drugim u metu gore (njezin oklop, lijekovi i bol). Nakon zadnjeg isti dio ponovno, dok meta ne padne.
+
+# The wiki's formulas (src/formulas.rs)
++ : flat ones (kg, slots, wall penetration)	+ : stalne vrijednosti (kg, mjesta, probijanje zidova)
+A bullet counts once a pool: its largest share	Metak se u zalihi računa jednom: njegov najveći udio
+A bullet that takes health ends the heal; not {0}'s	Metak koji oduzme zdravlje prekida liječenje; {0} ne
+A: the armour of every worn item on the hit box, summed	A: oklop svih nošenih predmeta na toj zoni pogotka, zbrojen
+A: the wall's armour; w: the weapon's wall penetration	A: oklop zida; w: probijanje zidova oružja
+After	Nakon
+B: the base; Σ: every bonus on one stat, added first	B: osnova; Σ: svi bonusi jedne osobine, najprije zbrojeni
+Drug protection	Zaštita lijekova
+Forearms	Podlaktice
+Formulas	Formule
+Hit	Pogodak
+Hit box	Zona pogotka
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Kako meč računa štetu, oklop, zidove, usporavanje, energiju i liječenje.
+Leg 0	Noga 0
+M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: rang „{0}”; t: bonusi kašnjenja; S: bonusi regeneracije
+Movement	Kretanje
+No sprint	Bez sprinta
+Overdose	Predoziranje
+Pool	Zaliha
+Q: weapon penetration; kₚ: the round's. The same at any distance	Q: probojnost oružja; kₚ: streljiva. Ista na svakoj udaljenosti
+S: gear and weight; S′: skills	S: oprema i težina; S′: vještine
+S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: oprema, vještine, artefakti, težina, noge, usporavanje, oružje u ruci
+Stacking	Zbrajanje
+Stamina	Energija
+Stamina 0	Energija 0
+Thighs	Bedra
+U: {0} rank, with a painkiller	U: rang „{0}”, uz analgetik
+Up to	Do
+Upper arms	Nadlaktice
+W: carried kg; B: capacity bonuses; f: stamina use	W: nošeni kg; B: bonusi nosivosti; f: potrošnja energije
+W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: šteta oružja; m: njegova najmanja šteta; k, kₘ: streljiva
+Walls	Zidovi
+Weapon: its own rolls; Player: gear, skills, artefacts	Oružje: njegove vlastite modifikacije; Igrač: oprema, vještine, artefakti
+While {0} and {1}'s relief both run; nothing reduces it	Dok djeluju i {0} i olakšanje od {1}; ništa to ne smanjuje
+Wounds	Rane
+a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: ukupno; t: trajanje djelovanja; S: „{0}”; t₀: vrijeme uporabe; F: rang „{1}”
+after the last hit that hurt	nakon posljednjeg pogotka koji je ranio
+d: weapon stamina damage; k_d: the round's; once a bullet	d: šteta energije oružja; k_d: streljiva; jednom po metku
+h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: prag; c: koeficijent; R: rang „{0}”; više lijekova se množi
+no jump	bez skoka
+no jump, no breath hold	bez skoka, bez zadržavanja daha
+p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: zaustavna moć oružja; kₚ: streljiva; Σ: pogoci koji su ranili, u posljednjih {0}
+q ≥ 1: the bullet stops	q ≥ 1: metak se zaustavlja
+v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: brzina metka; vmax, vmin: na udaljenosti pune i najmanje štete
+{0} active: × {1}	{0} aktivan: × {1}
+{0} after the last use; at once from 0	{0} nakon posljednje potrošnje; od 0 odmah
+{0} at 0: death	{0} na 0: smrt
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} na 0: brzina {1}; bez sprinta i skoka {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} na 0: veće rasipanje; obje: bez ciljanja, granata i dvoručnog oružja
+{0} under {1}: speed {2}	{0} ispod {1}: brzina {2}
+{0}: up to full	{0}: do punog
+†: lethal at 0	†: smrtonosno na 0

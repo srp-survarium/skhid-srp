@@ -10,6 +10,7 @@
 //! The supplies ([`crate::supplies`]) come from the server's game data and the players' kits.
 //! The quests ([`crate::quests`]) come from the server's game data and pay rules;
 //! the modes ([`crate::modes`]) from its game data, its rules and the lobby's pools.
+//! The formulas ([`crate::formulas`]) are the game's rules with the numbers of its game data.
 
 use session::v026g::Wearers;
 use survarium::v026g::dictionary::{Dictionary, Item};
@@ -18,8 +19,8 @@ use crate::built::{Built, Script};
 use crate::cosmetics::{self, Page};
 use crate::icons::{self, IconSet};
 use crate::{
-    ContentType, Lang, Response, artefacts, damage, equipment, escape, maps, modes, modifiers,
-    quests, skills, supplies,
+    ContentType, Lang, Response, artefacts, damage, equipment, escape, formulas, maps, modes,
+    modifiers, quests, skills, supplies,
 };
 
 pub(crate) const PATH: &str = "/wiki";
@@ -164,7 +165,7 @@ fn section(lang: Lang, path: &str, name: &str, line: &str, picture: &Picture) ->
 /// camouflages and decals that dress them), then where and how (modes, maps,
 /// the artefacts found there, quests), then the tools. Each with its address,
 /// name, line and picture.
-fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 13] {
+fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 14] {
     let item = |name: &str| Picture::Image(icons::url(IconSet::Item, name));
     let tile = |name: &str| {
         Picture::Dense(
@@ -254,6 +255,12 @@ fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 13] {
             lang.t("Quests"),
             lang.t("Every faction quest: its goal at each reputation level and what it pays."),
             Picture::Image(icons::url(IconSet::Tile, "quests")),
+        ),
+        (
+            formulas::PATH,
+            lang.t("Formulas"),
+            lang.t("How a match counts damage, armour, walls, slowdown, stamina and healing."),
+            Picture::Drawing(Some(formulas::DRAWING)),
         ),
         (
             damage::PATH,
@@ -353,6 +360,8 @@ pub(crate) fn page(
         (lang.t("Skills"), skills::body(lang, now))
     } else if path == quests::PATH {
         (lang.t("Quests"), quests::body(lang))
+    } else if path == formulas::PATH {
+        (lang.t("Formulas"), formulas::body(lang))
     } else if path == artefacts::PATH {
         (lang.t("Artefacts"), artefacts::body(lang))
     } else if let Some(page) = Page::at(path) {

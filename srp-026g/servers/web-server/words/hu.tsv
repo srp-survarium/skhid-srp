@@ -1103,3 +1103,57 @@ Remove shot	Lövés törlése
 Distance	Távolság
 Falls at shot {n}	A(z) {n}. lövésnél esik el
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Lövések egymás után a fenti célpontra (páncélja, szerei és fájdalma). Az utolsó után ugyanaz a rész újra, amíg a célpont el nem esik.
+
+# The wiki's formulas (src/formulas.rs)
++ : flat ones (kg, slots, wall penetration)	+ : fix értékek (kg, helyek, falátütés)
+A bullet counts once a pool: its largest share	Egy lövedék készletenként egyszer számít: a legnagyobb része
+A bullet that takes health ends the heal; not {0}'s	Az életerőt elvevő lövedék megszakítja a gyógyulást; {0} nem
+A: the armour of every worn item on the hit box, summed	A: a találati zónán viselt összes tárgy páncélja, összeadva
+A: the wall's armour; w: the weapon's wall penetration	A: a fal páncélja; w: a fegyver falátütése
+After	Utána
+B: the base; Σ: every bonus on one stat, added first	B: az alapérték; Σ: egy tulajdonság összes bónusza, előbb összeadva
+Drug protection	Gyógyszeres védelem
+Forearms	Alkarok
+Formulas	Képletek
+Hit	Találat
+Hit box	Találati zóna
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Hogyan számolja a meccs a sebzést, a páncélt, a falakat, a lassulást, az energiát és a gyógyulást.
+Leg 0	Láb 0
+M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: „{0}” szintje; t: késleltetési bónuszok; S: regenerációs bónuszok
+Movement	Mozgás
+No sprint	Nincs sprint
+Overdose	Túladagolás
+Pool	Készlet
+Q: weapon penetration; kₚ: the round's. The same at any distance	Q: a fegyver átütése; kₚ: a lőszeré. Bármilyen távolságon ugyanaz
+S: gear and weight; S′: skills	S: felszerelés és súly; S′: képességek
+S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: felszerelés, képességek, artefaktumok, súly, lábak, lassulás, a kézben lévő fegyver
+Stacking	Összeadódás
+Stamina	Energia
+Stamina 0	Energia 0
+Thighs	Combok
+U: {0} rank, with a painkiller	U: „{0}” szintje, fájdalomcsillapítóval
+Up to	Eddig
+Upper arms	Felkarok
+W: carried kg; B: capacity bonuses; f: stamina use	W: cipelt kg; B: teherbírási bónuszok; f: energiafogyasztás
+W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: a fegyver sebzése; m: a legkisebb sebzése; k, kₘ: a lőszeré
+Walls	Falak
+Weapon: its own rolls; Player: gear, skills, artefacts	Fegyver: a saját módosításai; Játékos: felszerelés, képességek, artefaktumok
+While {0} and {1}'s relief both run; nothing reduces it	Amíg {0} és {1} enyhítése egyszerre hat; semmi sem csökkenti
+Wounds	Sérülések
+a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: összesen; t: hatásidő; S: „{0}”; t₀: használati idő; F: „{1}” szintje
+after the last hit that hurt	az utolsó sebző találat után
+d: weapon stamina damage; k_d: the round's; once a bullet	d: a fegyver energiasebzése; k_d: a lőszeré; lövedékenként egyszer
+h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: küszöb; c: együttható; R: „{0}” szintje; több gyógyszer összeszorzódik
+no jump	nincs ugrás
+no jump, no breath hold	nincs ugrás, nincs lélegzetvisszatartás
+p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: a fegyver megállító ereje; kₚ: a lőszeré; Σ: az utolsó {0} sebző találatai
+q ≥ 1: the bullet stops	q ≥ 1: a lövedék megáll
+v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: a lövedék sebessége; vmax, vmin: a teljes és a legkisebb sebzés távolságán
+{0} active: × {1}	{0} aktív: × {1}
+{0} after the last use; at once from 0	{0} az utolsó fogyasztás után; 0-ról azonnal
+{0} at 0: death	{0} 0-n: halál
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} 0-n: sebesség {1}; nincs sprint és ugrás {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} 0-n: nagyobb szórás; mindkettő: nincs célzás, gránát, kétkezes fegyver
+{0} under {1}: speed {2}	{0} {1} alatt: sebesség {2}
+{0}: up to full	{0}: teljesig
+†: lethal at 0	†: 0-n halálos

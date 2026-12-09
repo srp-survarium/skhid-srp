@@ -1103,3 +1103,57 @@ Remove shot	Прибрати постріл
 Distance	Відстань
 Falls at shot {n}	Падає на пострілі {n}
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Постріли один за одним по цілі вище (її броня, препарати й біль). Після останнього — та сама частина знову, доки ціль не впаде.
+
+# The wiki's formulas (src/formulas.rs)
++ : flat ones (kg, slots, wall penetration)	+ : сталі (кг, слоти, пробиття стін)
+A bullet counts once a pool: its largest share	Куля рахується в пулі раз: її найбільша частка
+A bullet that takes health ends the heal; not {0}'s	Куля, що забрала здоров'я, перериває лікування; {0} — ні
+A: the armour of every worn item on the hit box, summed	A: броня всіх вдягнених предметів на цій зоні влучання, сумою
+A: the wall's armour; w: the weapon's wall penetration	A: броня стіни; w: пробиття стін зброї
+After	Через
+B: the base; Σ: every bonus on one stat, added first	B: основа; Σ: усі бонуси одного параметра, спершу сумою
+Drug protection	Захист ліків
+Forearms	Передпліччя
+Formulas	Формули
+Hit	Влучання
+Hit box	Зона влучання
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Як матч рахує шкоду, броню, стіни, сповільнення, енергію і лікування.
+Leg 0	Нога 0
+M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: ранг «{0}»; t: бонуси затримки; S: бонуси регенерації
+Movement	Рух
+No sprint	Без бігу
+Overdose	Передозування
+Pool	Пул
+Q: weapon penetration; kₚ: the round's. The same at any distance	Q: бронебійність зброї; kₚ: набою. Однакова на будь-якій відстані
+S: gear and weight; S′: skills	S: спорядження і вага; S′: навички
+S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: спорядження, навички, артефакти, вага, ноги, сповільнення, зброя в руках
+Stacking	Складання
+Stamina	Енергія
+Stamina 0	Енергія 0
+Thighs	Стегна
+U: {0} rank, with a painkiller	U: ранг «{0}», під знеболювальним
+Up to	До
+Upper arms	Плечі
+W: carried kg; B: capacity bonuses; f: stamina use	W: вага, кг; B: бонуси вантажопідйомності; f: витрата енергії
+W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: шкода зброї; m: її мінімальна шкода; k, kₘ: набою
+Walls	Стіни
+Weapon: its own rolls; Player: gear, skills, artefacts	Зброя: її власні модифікації; Гравець: спорядження, навички, артефакти
+While {0} and {1}'s relief both run; nothing reduces it	Поки діють {0} і полегшення від {1}; ніщо його не зменшує
+Wounds	Поранення
+a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: усього; t: час дії; S: «{0}»; t₀: час використання; F: ранг «{1}»
+after the last hit that hurt	після останнього влучання, що поранило
+d: weapon stamina damage; k_d: the round's; once a bullet	d: шкода енергії зброї; k_d: набою; раз за кулю
+h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: поріг; c: коефіцієнт; R: ранг «{0}»; кілька ліків перемножуються
+no jump	без стрибка
+no jump, no breath hold	без стрибка, без затримки дихання
+p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: зупинна сила зброї; kₚ: набою; Σ: влучання, що поранили, за останні {0}
+q ≥ 1: the bullet stops	q ≥ 1: куля зупиняється
+v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: швидкість кулі; vmax, vmin: на відстані повної і мінімальної шкоди
+{0} active: × {1}	{0} активний: × {1}
+{0} after the last use; at once from 0	{0} після останньої витрати; одразу з 0
+{0} at 0: death	{0} на 0: смерть
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} на 0: швидкість {1}; без бігу і стрибків {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} на 0: ширший розкид; обидві: без прицілу, гранат і дворучної зброї
+{0} under {1}: speed {2}	{0} нижче {1}: швидкість {2}
+{0}: up to full	{0}: до повного
+†: lethal at 0	†: смертельний на 0

@@ -42,7 +42,7 @@ const SKILLS: [u16; 8] = [501, 512, 513, 521, 522, 534, 541, 542];
 /// An artefact's name in `lang`: its pickup hint's first sentence without the language's word
 /// for an artefact ("Onyx artifact.", "Артефакт Оникс."); a language without the text has the
 /// English one. The dictionary's name if neither says it.
-fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
+pub(crate) fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
     let said = |lang: Lang| {
         let hint = localization::text(modifiers::language(lang), &artefact.pickup_hint)?;
         let first = hint.trim().split('.').next()?.trim();

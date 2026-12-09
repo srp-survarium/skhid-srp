@@ -1314,6 +1314,7 @@ fn wiki_routes_use_the_sites_navigation_and_language() {
         "/wiki/maps",
         "/wiki/skills",
         "/wiki/quests",
+        "/wiki/formulas",
     ] {
         for lang in [Lang::En, Lang::Uk] {
             let mut request = get(path);
@@ -1356,6 +1357,7 @@ fn wiki_routes_use_the_sites_navigation_and_language() {
                 "/wiki/maps",
                 "/wiki/artefacts",
                 "/wiki/quests",
+                "/wiki/formulas",
                 "/wiki/calculator",
                 "/wiki/simulators",
             ],

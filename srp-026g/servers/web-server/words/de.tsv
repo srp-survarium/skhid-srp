@@ -1103,3 +1103,57 @@ Remove shot	Schuss entfernen
 Distance	Entfernung
 Falls at shot {n}	Fällt beim {n}. Schuss
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Schüsse nacheinander auf das Ziel oben (seine Panzerung, Drogen und Schmerz). Nach dem letzten derselbe Teil wieder, bis das Ziel fällt.
+
+# The wiki's formulas (src/formulas.rs)
++ : flat ones (kg, slots, wall penetration)	+ : feste Werte (kg, Plätze, Wanddurchschlag)
+A bullet counts once a pool: its largest share	Eine Kugel zählt je Pool einmal: ihr größter Anteil
+A bullet that takes health ends the heal; not {0}'s	Eine Kugel, die Gesundheit nimmt, beendet die Heilung; {0} nicht
+A: the armour of every worn item on the hit box, summed	A: die Rüstung aller getragenen Teile auf dieser Trefferzone, addiert
+A: the wall's armour; w: the weapon's wall penetration	A: die Rüstung der Wand; w: der Wanddurchschlag der Waffe
+After	Nach
+B: the base; Σ: every bonus on one stat, added first	B: der Grundwert; Σ: alle Boni auf einen Wert, zuerst addiert
+Drug protection	Schutz durch Medikamente
+Forearms	Unterarme
+Formulas	Formeln
+Hit	Treffer
+Hit box	Trefferzone
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Wie ein Match Schaden, Rüstung, Wände, Verlangsamung, Ausdauer und Heilung berechnet.
+Leg 0	Bein 0
+M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: Rang von „{0}“; t: Verzögerungsboni; S: Regenerationsboni
+Movement	Bewegung
+No sprint	Kein Sprint
+Overdose	Überdosis
+Pool	Pool
+Q: weapon penetration; kₚ: the round's. The same at any distance	Q: Durchschlag der Waffe; kₚ: der Munition. Auf jede Entfernung gleich
+S: gear and weight; S′: skills	S: Ausrüstung und Gewicht; S′: Fähigkeiten
+S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: Ausrüstung, Fähigkeiten, Artefakte, Gewicht, Beine, Verlangsamung, die Waffe in der Hand
+Stacking	Verrechnung
+Stamina	Ausdauer
+Stamina 0	Ausdauer 0
+Thighs	Oberschenkel
+U: {0} rank, with a painkiller	U: Rang von „{0}“, mit Schmerzmittel
+Up to	Bis
+Upper arms	Oberarme
+W: carried kg; B: capacity bonuses; f: stamina use	W: getragene kg; B: Tragkraftboni; f: Ausdauerverbrauch
+W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: Schaden der Waffe; m: ihr Mindestschaden; k, kₘ: der Munition
+Walls	Wände
+Weapon: its own rolls; Player: gear, skills, artefacts	Waffe: ihre eigenen Modifikationen; Spieler: Ausrüstung, Fähigkeiten, Artefakte
+While {0} and {1}'s relief both run; nothing reduces it	Solange {0} und die Linderung von {1} beide wirken; nichts verringert es
+Wounds	Wunden
+a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: gesamt; t: Wirkdauer; S: „{0}“; t₀: Anwendungszeit; F: Rang von „{1}“
+after the last hit that hurt	nach dem letzten Treffer mit Schaden
+d: weapon stamina damage; k_d: the round's; once a bullet	d: Ausdauerschaden der Waffe; k_d: der Munition; einmal je Kugel
+h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: Schwelle; c: Koeffizient; R: Rang von „{0}“; mehrere Medikamente multiplizieren sich
+no jump	kein Sprung
+no jump, no breath hold	kein Sprung, kein Atemanhalten
+p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: Mannstoppwirkung der Waffe; kₚ: der Munition; Σ: Treffer mit Schaden der letzten {0}
+q ≥ 1: the bullet stops	q ≥ 1: die Kugel bleibt stecken
+v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: Geschwindigkeit der Kugel; vmax, vmin: auf Voll- und Mindestschadensentfernung
+{0} active: × {1}	{0} aktiv: × {1}
+{0} after the last use; at once from 0	{0} nach dem letzten Verbrauch; ab 0 sofort
+{0} at 0: death	{0} bei 0: Tod
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} bei 0: Geschwindigkeit {1}; kein Sprint, kein Sprung für {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} bei 0: breitere Streuung; beide: kein Zielen, keine Granaten, keine Zweihandwaffen
+{0} under {1}: speed {2}	{0} unter {1}: Geschwindigkeit {2}
+{0}: up to full	{0}: bis voll
+†: lethal at 0	†: bei 0 tödlich

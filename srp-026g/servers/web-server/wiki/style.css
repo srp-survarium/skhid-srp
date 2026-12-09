@@ -550,3 +550,19 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
  .paints .cosmetic-grid { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)) }
  .paints .cosmetic>img,.paints .cosmetic-none { width:128px; height:62px }
 }
+/* Formulas (src/formulas.rs): a section a topic, a card a formula: its drawing, its lines in the
+   data font, a short legend under them; what stops a sprint as three tiles side by side. */
+.formulas { margin:28px 0 0; min-width:0; scroll-margin-top:20px }
+.formula-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:12px }
+.formula { margin:0; padding:14px 16px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
+.formula h3 { margin:0 0 10px; font:700 .8rem var(--display); text-transform:uppercase; letter-spacing:.06em; color:var(--ink-3) }
+.formula .f { margin:0 0 4px; font:.9rem/1.5 var(--data); color:var(--ink); overflow-wrap:anywhere }
+.formula small { display:block; margin-top:6px; font:.75rem/1.4 var(--body); color:var(--ink-3) }
+.formula svg { display:block; width:100%; height:auto; margin:0 0 10px; background:var(--bg); border:1px solid var(--rule) }
+.formula svg text { font:10px var(--data); fill:var(--ink-3) }
+.formula .table-scroll { margin:0 0 8px }
+.formula-trio { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+.formula-trio>div { display:flex; flex-direction:column; gap:2px; padding:8px; border:1px solid var(--rule); background:var(--bg); min-width:0 }
+.formula-trio span { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3); overflow-wrap:anywhere }
+.formula-trio b { font:700 1.1rem var(--data); color:var(--accent); white-space:nowrap }
+.formula-trio small { margin:0; font-size:.72rem }

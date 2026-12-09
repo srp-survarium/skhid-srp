@@ -1103,3 +1103,57 @@ Remove shot	Убрать выстрел
 Distance	Дистанция
 Falls at shot {n}	Падает на выстреле {n}
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Выстрелы один за другим по цели выше (её броня, препараты и боль). После последнего — та же часть снова, пока цель не упадёт.
+
+# The wiki's formulas (src/formulas.rs)
++ : flat ones (kg, slots, wall penetration)	+ : постоянные (кг, слоты, пробитие стен)
+A bullet counts once a pool: its largest share	Пуля считается в пуле один раз: её наибольшая доля
+A bullet that takes health ends the heal; not {0}'s	Пуля, отнявшая здоровье, прерывает лечение; {0} — нет
+A: the armour of every worn item on the hit box, summed	A: броня всех надетых предметов на этой зоне попадания, суммой
+A: the wall's armour; w: the weapon's wall penetration	A: броня стены; w: пробитие стен оружия
+After	Через
+B: the base; Σ: every bonus on one stat, added first	B: основа; Σ: все бонусы одного параметра, сначала суммой
+Drug protection	Защита лекарств
+Forearms	Предплечья
+Formulas	Формулы
+Hit	Попадание
+Hit box	Зона попадания
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Как матч считает урон, броню, стены, замедление, энергию и лечение.
+Leg 0	Нога 0
+M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: ранг «{0}»; t: бонусы задержки; S: бонусы регенерации
+Movement	Движение
+No sprint	Без спринта
+Overdose	Передозировка
+Pool	Пул
+Q: weapon penetration; kₚ: the round's. The same at any distance	Q: бронебойность оружия; kₚ: патрона. Одинакова на любой дистанции
+S: gear and weight; S′: skills	S: снаряжение и вес; S′: навыки
+S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: снаряжение, навыки, артефакты, вес, ноги, замедление, оружие в руках
+Stacking	Сложение
+Stamina	Энергия
+Stamina 0	Энергия 0
+Thighs	Бёдра
+U: {0} rank, with a painkiller	U: ранг «{0}», под обезболивающим
+Up to	До
+Upper arms	Плечи
+W: carried kg; B: capacity bonuses; f: stamina use	W: вес, кг; B: бонусы грузоподъёмности; f: расход энергии
+W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: урон оружия; m: его минимальный урон; k, kₘ: патрона
+Walls	Стены
+Weapon: its own rolls; Player: gear, skills, artefacts	Оружие: его собственные модификации; Игрок: снаряжение, навыки, артефакты
+While {0} and {1}'s relief both run; nothing reduces it	Пока действуют {0} и облегчение от {1}; ничто его не уменьшает
+Wounds	Ранения
+a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: всего; t: время действия; S: «{0}»; t₀: время применения; F: ранг «{1}»
+after the last hit that hurt	после последнего попадания, нанёсшего урон
+d: weapon stamina damage; k_d: the round's; once a bullet	d: урон по энергии оружия; k_d: патрона; один раз за пулю
+h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: порог; c: коэффициент; R: ранг «{0}»; несколько лекарств перемножаются
+no jump	без прыжка
+no jump, no breath hold	без прыжка, без задержки дыхания
+p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: останавливающая сила оружия; kₚ: патрона; Σ: попадания с уроном за последние {0}
+q ≥ 1: the bullet stops	q ≥ 1: пуля останавливается
+v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: скорость пули; vmax, vmin: на дистанции полного и минимального урона
+{0} active: × {1}	{0} активен: × {1}
+{0} after the last use; at once from 0	{0} после последнего расхода; сразу с 0
+{0} at 0: death	{0} на 0: смерть
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} на 0: скорость {1}; без спринта и прыжков {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} на 0: шире разброс; обе: без прицеливания, гранат и двуручного оружия
+{0} under {1}: speed {2}	{0} ниже {1}: скорость {2}
+{0}: up to full	{0}: до полного
+†: lethal at 0	†: смертелен на 0

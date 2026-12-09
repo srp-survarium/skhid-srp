@@ -1103,3 +1103,57 @@ Remove shot	Remover tiro
 Distance	Distância
 Falls at shot {n}	Cai no tiro {n}
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Tiros um após o outro no alvo acima (a sua armadura, drogas e dor). Depois do último, a mesma parte de novo até o alvo cair.
+
+# The wiki's formulas (src/formulas.rs)
++ : flat ones (kg, slots, wall penetration)	+ : fixos (kg, espaços, penetração de paredes)
+A bullet counts once a pool: its largest share	Uma bala conta uma vez por reserva: sua maior parte
+A bullet that takes health ends the heal; not {0}'s	Uma bala que tira vida encerra a cura; {0} não
+A: the armour of every worn item on the hit box, summed	A: a armadura de todos os itens vestidos nessa zona de acerto, somada
+A: the wall's armour; w: the weapon's wall penetration	A: a armadura da parede; w: a penetração de paredes da arma
+After	Após
+B: the base; Σ: every bonus on one stat, added first	B: a base; Σ: todos os bônus de um atributo, somados antes
+Drug protection	Proteção de remédios
+Forearms	Antebraços
+Formulas	Fórmulas
+Hit	Acerto
+Hit box	Zona de acerto
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Como a partida calcula dano, armadura, paredes, lentidão, energia e cura.
+Leg 0	Perna 0
+M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: nível de “{0}”; t: bônus de atraso; S: bônus de regeneração
+Movement	Movimento
+No sprint	Sem corrida
+Overdose	Overdose
+Pool	Reserva
+Q: weapon penetration; kₚ: the round's. The same at any distance	Q: penetração da arma; kₚ: a da munição. A mesma a qualquer distância
+S: gear and weight; S′: skills	S: equipamento e peso; S′: habilidades
+S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: equipamento, habilidades, artefatos, peso, pernas, lentidão, a arma na mão
+Stacking	Soma
+Stamina	Energia
+Stamina 0	Energia 0
+Thighs	Coxas
+U: {0} rank, with a painkiller	U: nível de “{0}”, com analgésico
+Up to	Até
+Upper arms	Braços
+W: carried kg; B: capacity bonuses; f: stamina use	W: kg carregados; B: bônus de capacidade; f: consumo de energia
+W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: dano da arma; m: seu dano mínimo; k, kₘ: os da munição
+Walls	Paredes
+Weapon: its own rolls; Player: gear, skills, artefacts	Arma: suas próprias modificações; Jogador: equipamento, habilidades, artefatos
+While {0} and {1}'s relief both run; nothing reduces it	Enquanto {0} e o alívio de {1} agem juntos; nada o reduz
+Wounds	Ferimentos
+a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: total; t: tempo ativo; S: “{0}”; t₀: tempo de uso; F: nível de “{1}”
+after the last hit that hurt	após o último acerto que feriu
+d: weapon stamina damage; k_d: the round's; once a bullet	d: dano à estamina da arma; k_d: o da munição; uma vez por bala
+h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: limiar; c: coeficiente; R: nível de “{0}”; vários remédios se multiplicam
+no jump	sem pulo
+no jump, no breath hold	sem pulo, sem prender a respiração
+p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: poder de parada da arma; kₚ: o da munição; Σ: acertos que feriram nos últimos {0}
+q ≥ 1: the bullet stops	q ≥ 1: a bala para
+v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: velocidade da bala; vmax, vmin: na distância de dano total e de dano mínimo
+{0} active: × {1}	{0} ativo: × {1}
+{0} after the last use; at once from 0	{0} após o último gasto; de 0, na hora
+{0} at 0: death	{0} em 0: morte
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} em 0: velocidade {1}; sem corrida nem pulo por {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} em 0: dispersão maior; ambos: sem mirar, sem granadas, sem armas de duas mãos
+{0} under {1}: speed {2}	{0} abaixo de {1}: velocidade {2}
+{0}: up to full	{0}: até cheio
+†: lethal at 0	†: letal em 0
