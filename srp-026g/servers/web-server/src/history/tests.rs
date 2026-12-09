@@ -2185,14 +2185,14 @@ fn a_players_kits_are_what_the_games_information_window_shows() {
             std::iter::once(&weapon["item"])
                 .chain(weapon["ammo"].as_array().unwrap().iter().map(|row| &row["item"]))
         });
-        // A quick place holds an item, or is empty or a container; the tank's shows the backpack's,
-        // a covered slot the piece that covers it.
+        // A quick place holds an item, or is empty or a container; a covered slot shows the piece
+        // that covers it.
         let rest = ["armour", "pockets", "ammo"].into_iter().flat_map(|list| {
             kit[list]
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter(|row| row["kind"] != "tank" && row["covered"] != true)
+                .filter(|row| row["covered"] != true)
                 .filter_map(|row| row.get("item"))
         });
         shown.extend(items.chain(rest).map(|item| item["id"].as_u64().unwrap()));

@@ -1860,13 +1860,15 @@ def test_item_hotkeys(original, image, before):
           and [stock.read(va, len(key)) for va, key in ((0x9FDCA8, b"kH\0"), (0x9FDC1C, b"kF9\0"),
                                                          (0x9FDF1C, b"kF11\0"), (0x9FDB60, b"kF12\0"))]
           == [b"kH\0", b"kF9\0", b"kF11\0", b"kF12\0"]
-          and [(r[1], r[2], r[3], r[4]) for r in moved[game:game + len(added)]] == [(action, 5, 0, 0) for action, _ in added]
+          and [(r[1], r[2], r[3], r[4]) for r in moved[game:game + len(added)]]
+          == [(action, 5, 0, 0x9FDC70 if action == 0x57 else 0) for action, _ in added]
+          and stock.read(0x9FDC70, 3) == b"kZ\0"
           and all(cstr(r[0]) == key[3:-7].encode() for r, (_, key) in zip(moved[game:], added))
           and [(cstr(r[0]), r[1], r[2], r[3], stock.read(r[4], 3)) for r in scope]
           == [(b"scope_next", 0x5A, 5, 0, b"kY\0"), (b"ptt_all", 0x5B, 8, 0, b"kI\0")],
           "the game's 60 rows (artefact's default key kH; hide_interface kF9, screenshot kF11, screenshot_no_ui "
           "kF12; ptt_nearby kind 8), then use_onyx .. use_next_medkit, 4Ah..59h, kinds 5, "
-          "no toggle, no default key, scope_next (5Ah, kinds 5, kY) and ptt_all (5Bh, kind 8, kI); each a row of "
+          "no toggle, no default key but use_oxygen_tank's kZ, scope_next (5Ah, kinds 5, kY) and ptt_all (5Bh, kind 8, kI); each a row of "
           "`controls` (CONTROLS_ADDED)")
     check(all(0x4A <= action < P.ITEM_HOTKEYS_BINDINGS for action, _ in P.CONTROLS_ADDED[5:]),
           f"their ids past the game's (48h the options' none, 49h the binder's) and below the binder's "

@@ -94,12 +94,11 @@ pub fn quick_use_of(kit: &KitSlots, slot: u8) -> Option<usize> {
 }
 
 /// Maps each of the six quick-use keys (`key::QUICK[0..6]`) to the pocket index (`0..6` in [`POCKET_SLOTS`]) it
-/// activates under a kit's custom [`Order`] (`#2886`), accounting for a worn oxygen tank (`#2884`) and artefact
-/// containers. Keys bound to the oxygen tank, an artefact container, or nothing map to `None`.
+/// activates under a kit's custom [`Order`] (`#2886`), accounting for artefact containers (a worn oxygen tank has no
+/// quick key, exe patch 254). Keys bound to an artefact container, or nothing, map to `None`.
 pub fn quick_key_pockets(
     order: Order,
     pockets: [Option<Pocketed>; KEYS],
-    has_oxygen_tank: bool,
     artefact_containers: usize,
 ) -> [Option<usize>; KEYS] {
     let mut present = Vec::with_capacity(KEYS);
@@ -109,11 +108,7 @@ pub fn quick_key_pockets(
         }
     }
     let held = pockets.iter().flatten().count();
-    let containers = artefact_containers.min(KEYS - held);
-    if has_oxygen_tank && held + containers < KEYS {
-        present.push(Some(Place::Tank));
-    }
-    for c in 0..containers {
+    for c in 0..artefact_containers.min(KEYS - held) {
         if let Some(index) = Index::parse(c as u8) {
             present.push(Some(Place::Container(index)));
         }
@@ -198,30 +193,18 @@ mod tests {
     }
 
     #[test]
-    fn quick_key_pockets_respects_custom_order_tank_and_containers() {
+    fn quick_key_pockets_respects_custom_order_and_containers() {
         let p = |n: u8| Some(Place::Pocket(Index::parse(n).unwrap()));
         let c = |n: u8| Some(Place::Container(Index::parse(n).unwrap()));
-        let tank = Some(Place::Tank);
         let filled = [Some(Pocketed::Other), Some(Pocketed::Other), None, None, None, None];
-        // Default order: pockets 0 and 1 on keys 0 and 1, tank on key 2 (None), container 0 on key 3 (None).
-        assert_eq!(
-            quick_key_pockets(Order::DEFAULT, filled, true, 1),
-            [Some(0), Some(1), None, None, None, None]
-        );
-        // Custom order: tank on key 0, container 0 on key 1, pocket 1 on key 5; pocket 0 takes first free key (2).
-        let custom = Order::new([tank, c(0), None, None, None, p(1)]).unwrap();
-        assert_eq!(
-            quick_key_pockets(custom, filled, true, 1),
-            [None, None, Some(0), None, None, Some(1)]
-        );
+        // Default order: pockets 0 and 1 on keys 0 and 1, container 0 on key 2 (None).
+        assert_eq!(quick_key_pockets(Order::DEFAULT, filled, 1), [Some(0), Some(1), None, None, None, None]);
+        // Custom order: container 0 on key 1, pocket 1 on key 5; pocket 0 takes the first free key (0).
+        let custom = Order::new([None, c(0), None, None, None, p(1)]).unwrap();
+        assert_eq!(quick_key_pockets(custom, filled, 1), [Some(0), None, None, None, None, Some(1)]);
+        // A booster fills its pocket and takes no key.
         let full = [Some(Pocketed::Booster), Some(Pocketed::Other), Some(Pocketed::Other),
                     Some(Pocketed::Other), Some(Pocketed::Other), None];
-        assert_eq!(quick_key_pockets(Order::DEFAULT, full, true, 1),
-                   [Some(1), Some(2), Some(3), Some(4), None, None]);
-        // Without oxygen tank: key 0 becomes free for pocket 0, container 0 keeps key 1, pocket 1 keeps key 5.
-        assert_eq!(
-            quick_key_pockets(custom, filled, false, 1),
-            [Some(0), None, None, None, None, Some(1)]
-        );
+        assert_eq!(quick_key_pockets(Order::DEFAULT, full, 1), [Some(1), Some(2), Some(3), Some(4), None, None]);
     }
 }

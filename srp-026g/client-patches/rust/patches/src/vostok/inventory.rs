@@ -28,9 +28,9 @@ pub enum Readiness {
     Busy,
 }
 
-/// The class of an item, where a patch tells classes apart: an artefact (an
-/// artefact container's), a medicine (medkit's vtable: every drug), an oxygen
-/// pack (oxygen_tank's vtable, whatever its dictionary id), or another.
+/// The class of a quick slot's item, where a patch tells classes apart: an
+/// artefact (an artefact container's), a medicine (medkit's vtable: every
+/// drug), or another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ItemClass {
     /// Ready: passive (state 3) with no cooldown left, what artefact_base::action
@@ -40,9 +40,6 @@ pub enum ItemClass {
     /// Ready: not active (+2B0h) and, a stack, not empty: what medkit::action
     /// (0x33D700) uses.
     Medicine(Readiness),
-    /// Ready: off (+268h) with air left (+26Ch), what a press of its key
-    /// (oxygen_tank::action 0x33E3A0, a toggle) switches on.
-    OxygenTank(Readiness),
     Other,
 }
 
@@ -139,7 +136,7 @@ impl<'t> Inventory<'t> {
         self.passive_item(expected).map(|item| item.address())
     }
 
-    /// The equipped back slot, independent of the six numbered quick-use places.
+    /// The oxygen tank worn on the back (slot 3), which has no quick key (patch 254).
     fn worn_tank(&self) -> Option<raw::OxygenTank> {
         // SAFETY: slot 3 is the back slot of this live inventory. Its vtable identifies the tank.
         unsafe {
@@ -148,6 +145,8 @@ impl<'t> Inventory<'t> {
         }
     }
 
+    /// Ready: off (+268h) with air left (+26Ch), what a press (oxygen_tank::action
+    /// 0x33E3A0, a toggle) switches on.
     pub fn tank_readiness(&self) -> Option<Readiness> {
         let tank = self.worn_tank()?;
         // SAFETY: the inventory holds this tank for the duration of the hook.
@@ -175,8 +174,8 @@ impl<'t> Inventory<'t> {
     }
 
     /// Quick-use ordinal `quick` as a kit's quick keys name it (patch 256, `quick_order::Place`):
-    /// a pocket (13 + its index), the back (3: the oxygen tank, the one worn item the walk counts),
-    /// a container; `Some(None)` for another slot the walk counted; none past the walk.
+    /// a pocket (13 + its index), a container; `Some(None)` for another slot the walk counted;
+    /// none past the walk.
     pub fn walk_place(&self, quick: QuickSlot) -> Option<Option<quick_order::Place>> {
         use quick_order::{Index, Place};
         // SAFETY: native lookup, verified ABI; it only reads this inventory.
@@ -188,7 +187,6 @@ impl<'t> Inventory<'t> {
             Some(QuickPlace::Container(index)) => Index::parse(index.get()).map(Place::Container),
             _ => match slot {
                 13..=18 => Index::parse((slot - 13) as u8).map(Place::Pocket),
-                3 => Some(Place::Tank),
                 _ => None,
             },
         })
@@ -243,8 +241,8 @@ impl<'t> Inventory<'t> {
         };
         // SAFETY: a slot of this live inventory, its item alive while the slot
         // holds it, its vtable its own, its dictionary entry the game's (static
-        // data); a container's item is an artefact, a medkit's or an oxygen
-        // tank's fields read only after its vtable says it is one.
+        // data); a container's item is an artefact, a medkit's fields read
+        // only after its vtable says it is one.
         unsafe {
             let item = entry.item()?;
             let dictionary = item.entry()?;
@@ -256,9 +254,6 @@ impl<'t> Inventory<'t> {
                 match read(item.vtable()) {
                     raw::image::MEDKIT_VTABLE => ItemClass::Medicine(ready(
                         read(item.medkit().active()) == 0 && (read(dictionary.stack()) == 0 || read(item.count()) > 0))),
-                    raw::image::OXYGEN_TANK_VTABLE => {
-                        ItemClass::OxygenTank(tank_readiness(item.oxygen_tank()))
-                    }
                     _ => ItemClass::Other,
                 }
             };
