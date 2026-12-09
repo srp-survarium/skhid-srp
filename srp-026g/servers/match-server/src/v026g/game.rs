@@ -224,6 +224,11 @@ const LATE_ROSTER_REDOS: u32 = 2;
 /// under [`RESYNC_LOAD_BY_MS`]; and loads acked 1.5 to 2.4 s after their
 /// snapshot were all wrong, after the time rule had given up on them.
 const INPUT_RING: usize = 27;
+/// How far back a game replays: its history's 11 items of a tick each
+/// (MATCH-SYNC-026G.md, "The model"). A relay that comes within it has the
+/// game restore the item before it and play on from there with every
+/// player's inputs since, which it must still keep ([`ring_keeps`]).
+const REPLAY_SPAN_MS: u32 = 550;
 /// A resynced game whose reports are wrong from this soon after its world
 /// went (`judge_from`) is resynced again without the wait between resyncs
 /// ([`QUICK_REDOS`] times in a row at most): the world did not take (it
@@ -4112,7 +4117,7 @@ impl Game {
             clock.saturating_sub(behind),
             reach,
         );
-        if time + HORIZON_MS <= clock {
+        if time + HORIZON_MS <= clock && placing != Placing::PastRing {
             if placing == Placing::Keep {
                 // Past the horizon, but every other game can still take it
                 // at its tick (`late_relay_reach`).
@@ -4146,6 +4151,32 @@ impl Game {
                     "Match {id:#x}: player {index}'s input at {time} ms came at {clock} ms; \
                      discarded"
                 );
+                return;
+            }
+            Placing::PastRing => {
+                // Not a strike (`input_violations`): a game in step can
+                // make these, and it plays on with the inputs the others
+                // have.
+                peer.inputs_refused += 1;
+                if peer.discarded.len() == MISSED_KEPT {
+                    peer.discarded.pop_front();
+                }
+                peer.discarded.push_back(time);
+                answer_owner(
+                    peer,
+                    Answer::input(ServerMessage::DiscardInput { time: input.time }, time, None),
+                    now,
+                );
+                if let Some(unlogged) = peer.inputs_log.refuse(now) {
+                    log::warn!(
+                        "Match {id:#x}: player {index}'s input at {time} ms refused: with it a \
+                         game would have to keep more than {INPUT_RING} of its inputs within \
+                         {REPLAY_SPAN_MS} ms (actions {:#x}); not relayed, its owner told to \
+                         drop it{}",
+                        input.actions,
+                        refusal_log::since(unlogged)
+                    );
+                }
                 return;
             }
             Placing::Move(to) => {
@@ -4217,7 +4248,7 @@ impl Game {
             reach,
         ) {
             Placing::Keep => {}
-            Placing::Discard => {
+            Placing::Discard | Placing::PastRing => {
                 if peer.discarded.len() == MISSED_KEPT {
                     peer.discarded.pop_front();
                 }
@@ -6793,6 +6824,9 @@ enum Placing {
     Move(u32),
     /// Not relayed; its owner is told to drop it (0xF1 / 0xF2, 0xF5).
     Discard,
+    /// As `Discard`, for an input the others' games could not keep
+    /// ([`ring_keeps`]).
+    PastRing,
 }
 
 /// Where the input a client made for `time` goes. `placed` are its inputs
@@ -6825,7 +6859,58 @@ enum Placing {
 /// `LateInputs::Relay` it stays at its tick while it is less than `reach`
 /// ms behind the match clock (every other game can still take it:
 /// `Game::late_relay_reach`), and is dropped past that.
+///
+/// Whatever the setting, an input the others' games could not keep at the
+/// time it would go to is not relayed ([`ring_keeps`]); that comes before
+/// the rule for the time a moved one sits at.
 fn place(
+    late_inputs: LateInputs,
+    clock: u32,
+    time: u32,
+    placed: &VecDeque<(u32, u32)>,
+    owner_clock: u32,
+    reach: u32,
+) -> Placing {
+    let placing = place_in_time(late_inputs, clock, time, placed, owner_clock, reach);
+    let at = match placing {
+        Placing::Keep => time,
+        Placing::Move(to) => to,
+        Placing::Discard | Placing::PastRing => return placing,
+    };
+    if ring_keeps(placed, at) {
+        placing
+    } else {
+        Placing::PastRing
+    }
+}
+
+/// Whether every game still keeps each of a player's inputs it may have to
+/// replay, with one more of them at `at`; `placed` are those the others
+/// have. A game keeps the latest [`INPUT_RING`] of each player, whatever
+/// their times, and replays up to [`REPLAY_SPAN_MS`] of them: so any
+/// [`INPUT_RING`] of a player's inputs in a row must span that much (one
+/// entry is left for the input before the span). A game past that plays
+/// the player without its first inputs of the span, and is out of step.
+///
+/// One input a tick is 11 in the span; the rest is for inputs inside a tick
+/// (0xDD: a change of the fire key at its millisecond). Live, 2026-12-08,
+/// four matches: a fire key pressed and let go every 20 ms put 64 to 100
+/// inputs of one player in a span, and the other games in the match were
+/// resynced over and over (4 to 51 resyncs a minute, against 1 to 3 in the
+/// same players' matches without it).
+fn ring_keeps(placed: &VecDeque<(u32, u32)>, at: u32) -> bool {
+    let mut near: Vec<u32> = placed
+        .iter()
+        .map(|(_, each)| *each)
+        .filter(|each| each.abs_diff(at) < REPLAY_SPAN_MS)
+        .collect();
+    near.push(at);
+    near.sort_unstable();
+    near.windows(INPUT_RING)
+        .all(|run| run[INPUT_RING - 1] - run[0] >= REPLAY_SPAN_MS)
+}
+
+fn place_in_time(
     late_inputs: LateInputs,
     clock: u32,
     time: u32,
@@ -7294,7 +7379,7 @@ fn log_unread_kits(formed: &Formed, from: usize) {
 fn input_summary(peer: &Peer) -> String {
     format!(
         "{} inputs, {} first seen over {LATE_INPUT_MS} ms late on the way, {} too late to relay \
-         and discarded, {} moved, {} refused (rotation, actions or pickup), {} uploads no game could \
+         and discarded, {} moved, {} refused (rotation, actions, pickup or past a ring), {} uploads no game could \
          load, {} worlds or handshakes its game refused, the latest {} ms, resynced {} times, started once more after its first world {} \
          times, round trip {} ms, {} messages to it sent again, our seq skipped ahead {} times, \
          {} of {} relays and roster changes never acked, {} relayed late at their tick",
@@ -8104,6 +8189,28 @@ mod tests {
         // Too many of its ticks taken: dropped.
         let many: VecDeque<(u32, u32)> = (0..6).map(|step| (400 + step, 800 + step * 50)).collect();
         assert_eq!(at(1_000, 600, &many), Placing::Discard);
+    }
+
+    #[test]
+    fn a_players_inputs_are_no_more_than_a_game_keeps_within_what_it_replays() {
+        // One a tick, for ever: 11 in the span.
+        let grid: VecDeque<(u32, u32)> = (0..100).map(|tick| (tick * 50, tick * 50)).collect();
+        assert!(ring_keeps(&grid, 5_000));
+        // 26 within the span are kept, a 27th is not, wherever it falls
+        // among them; with the span between the first and the last it is.
+        let burst: VecDeque<(u32, u32)> = (0..26).map(|step| (1_000 + step * 10, 1_000 + step * 10)).collect();
+        assert!(ring_keeps(&burst.iter().copied().take(25).collect(), 1_250));
+        for at in [1_260, 1_125, 999, 701, 1_549] {
+            assert!(!ring_keeps(&burst, at), "{at}");
+        }
+        for at in [1_550, 700] {
+            assert!(ring_keeps(&burst, at), "{at}");
+        }
+        // The setting does not matter, nor that the input is in time.
+        for late_inputs in [LateInputs::Relay, LateInputs::Discard, LateInputs::Move] {
+            assert_eq!(place(late_inputs, 1_300, 1_260, &burst, 1_300, 0), Placing::PastRing);
+            assert_eq!(place(late_inputs, 1_600, 1_550, &burst, 1_600, 0), Placing::Keep);
+        }
     }
 
     #[test]

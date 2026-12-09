@@ -419,6 +419,20 @@ before that. `SRP_LATE_INPUTS=discard` (what 0.21d does): the owner gets 0xF1 /
 first open tick, the owner gets 0xEF / 0xF0, the others the relay. `move` is
 a GUESS at the original server and was never tried on a client.
 
+*(server, may move)* **No more of a player's inputs than a game keeps.** A game
+keeps the latest 27 inputs of each player (its rings, `match.md` §30) and
+replays up to 550 ms of them (its history) when a relay comes for a tick it
+has played. So the server relays an input only while any 27 of that player's
+relayed inputs in a row span 550 ms or more (`ring_keeps`, in `place`: inputs
+and kit choices alike); one past that is not relayed and its owner is told to
+drop it (0xF1 / 0xF2, 0xF5), counted with the refused inputs, no strike. One
+input a tick is 11 in 550 ms; the rest is for the inputs inside a tick (0xDD,
+a change of the fire key). Why: live, 2026-12-08, a fire key pressed and let
+go every 20 ms put 64 to 100 inputs of one player within 550 ms in four
+matches, and the other games there were resynced over and over (4 to 51
+resyncs a minute, 1 to 24 % of the hash reports wrong; 1 to 3 a minute and
+under 1 % in the same players' matches without it).
+
 ## Timing *(server, may move)*
 
 | Constant (`v026g/game.rs`, `mod.rs`) | Value | Meaning |

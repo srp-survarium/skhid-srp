@@ -807,6 +807,11 @@ saved worlds unless tagged.
   27 entries inside 550 ms; the server already redoes a resync world past the ring. 0.46c2's 125
   entries go with its longer history. So the ring is not what made the rollbacks of PR #1246 wrong.
   LIKELY (from the counts; the ring's own eviction was not read).
+  **It did, live, 2026-12-08:** a fire key down and up every 20 ms (each a precise input) put
+  64 to 100 inputs of one player within 550 ms, and the other games of its four matches were
+  resynced 4 to 51 times a minute. The server now relays no more of a player's
+  inputs than a game keeps within what it replays (`ring_keeps`; MATCH-SYNC-026G.md, "Late
+  inputs").
 
 ## 36. A refused world is never relayed; the games that wait for one get an end (added 2026-11-07)
 
