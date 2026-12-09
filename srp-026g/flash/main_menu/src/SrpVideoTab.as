@@ -2,6 +2,7 @@ package
 {
     import flash.display.DisplayObject;
     import flash.display.MovieClip;
+    import scaleform.clik.controls.ToolTip;
     import survarium.menu.Settings;
 
     // srp's rows of the Graphics tab's left column: the Renderer list and its
@@ -46,6 +47,31 @@ package
             return 2 * step + SrpRendererChoice.NOTE_ROOM;
         }
 
+        // The rows whose hints follow the two checkboxes' in root.srp_hud_texts, in its order (patch 83's
+        // TEXTS): the tab's own controls by name, then the Renderer list and the Performance readout box.
+        public static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
+            "_texture_q", "_geometry_q", "_shadow_q", "_lighting_q", "_water_q", "_decorations", "_post_process",
+            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail"];
+
+        // Each row's hint: what it does, "+" what a higher value gives, "-" what it costs (the game's tip,
+        // as the Vulkan options': SrpRendererChoice.hint).
+        public static function hints(content:MovieClip, renderer:ToolTip, readout:ToolTip, texts:Array):void
+        {
+            var controls:Array = [];
+            for each (var name:String in HINTED)
+            {
+                controls.push(content[name]);
+            }
+            controls.push(renderer, readout);
+            for (var i:int = 0; i < controls.length && i < texts.length; i++)
+            {
+                if (controls[i] is ToolTip)
+                {
+                    SrpRendererChoice.hint(controls[i], texts[i]);
+                }
+            }
+        }
+
         // `renderer`: the Renderer list and the Vulkan options (Settings shows
         // them on this frame once the exe has answered).
         public static function finish(settings:Settings, renderer:SrpRendererChoice):void
@@ -85,9 +111,14 @@ package
                     {
                         row.y = limitY + listStep;
                     }
-                    else if (row == filtering || row == gamma)
+                    else if (row == filtering)
                     {
                         row.y += shift + PICKER_STEP - LIMIT_UP;
+                    }
+                    else if (row == gamma)
+                    {
+                        // Texture filtering's place: that row is not shown (below)
+                        row.y = filtering.y;
                     }
                     else if (row != null)
                     {
@@ -102,6 +133,11 @@ package
                 standard.x = optimal.x + width + GAP;
                 optimal.y = standard.y = panel.y + (panel.height - optimal.height) / 2;
             }
+            // Texture filtering (r_max_anisotropic) is not offered: 0.26g reads it nowhere, every texture is
+            // filtered 8x whatever it says (register_samplers 0x157730, docs/notes/graphics-options.md). The
+            // native option stays (its saved value is kept, and changes nothing).
+            filtering.visible = false;
+            rows.splice(4, 1);
             rows.splice(3, 0, renderer.limit.menu);
             renderer.layout(monitor, monitor.y + step, step, rows, optimal, limitY);
         }

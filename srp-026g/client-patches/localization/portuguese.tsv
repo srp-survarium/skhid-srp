@@ -3863,6 +3863,8 @@ st_srp_ammo_scar_ap_desc	Cartuchos perfurantes 7.62x51 para a FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Balote
 st_srp_ammo_stats	Características da munição
+st_srp_antialiasing_hint	Suaviza bordas serrilhadas.\n+ 2xTAA: as bordas mais estáveis; FXAA: quase sem custo\n- 2xTAA custa um pouco de FPS; FXAA suaviza a imagem\n- Desligado: grades, fios e grama piscam ao se mover
+st_srp_ao_quality_hint	Sombras suaves nos cantos e onde objetos se tocam.\n+ HDAO é mais estável que SSAO; SSDO também escurece a luz das lâmpadas e do sol\n- Cada nível custa FPS, SSDO o que mais custa\n- SSAO pode mostrar listras fracas em paredes inclinadas
 st_srp_armour_set_bonus	Bônus de conjunto
 st_srp_armour_set_bonus_total	Bônus de conjunto (total)
 st_srp_artefact_501_description	Tempo de coleta de artefato:
@@ -3922,6 +3924,7 @@ st_srp_crosshair_hidden	Mira oculta
 st_srp_crosshair_static	Mira estática
 st_srp_crouch_speed	Velocidade agachado
 st_srp_deep_pockets_name	Bolsos Profundos
+st_srp_distance_detail_hint	Até onde objetos, grama e sombras mantêm todo o detalhe.\n+ Máximo: nada muda de forma enquanto você anda\n- Mais alto: menos FPS, mais carga no processador
 st_srp_equipment029_bm_back_6_desc	Descrição ainda não disponível.
 st_srp_equipment029_bm_back_6_name	Mochila do Vigilante
 st_srp_equipment029_bm_back_8_desc	Descrição ainda não disponível.
@@ -4177,6 +4180,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Descrição ainda não disponível.
 st_srp_equipment069_snow_20_torso_7_name	Colete "Neve-20"
 st_srp_face	Rosto
 st_srp_face_card	Rosto %1$s
+st_srp_fullscreen_hint	O jogo ocupa a tela inteira.\n+ Quadros mais estáveis e menos atraso nos controles\n- Alt+Tab para outros programas fica mais lento
+st_srp_graphics_preset_hint	Ajusta de uma vez todas as opções de qualidade abaixo.\n+ Mais alto: mais detalhes, sombras suaves, luz mais rica\n- Mais alto: menos quadros por segundo\nAntisserrilhado e resolução não mudam.
 st_srp_grenade_throw_time	Tempo de arremesso da granada
 st_srp_grip_slot	Empunhadura
 st_srp_hide_quests_option	Ocultar missões
@@ -4277,6 +4282,7 @@ st_srp_keys_movement	Movimento
 st_srp_keys_talk	Comunicação
 st_srp_language_option	Idioma:
 st_srp_language_restart	Aplicado após reiniciar.
+st_srp_lighting_quality_hint	Luz do sol e reflexos.\n+ Alto e Ultra: reflexos na água e em pisos molhados\n- Alto e Ultra: menos quadros por segundo\nUltra fica igual a Alto.
 st_srp_loadout_block_ammo	Pouca munição para uma arma
 st_srp_loadout_block_locked	Este perfil está bloqueado
 st_srp_loadout_block_maintenance	Manutenção do servidor em breve: em %1$s min
@@ -4422,13 +4428,16 @@ st_srp_mode_roulette_high	FFA: Roleta
 st_srp_mode_roulette_low	FFA: Roleta
 st_srp_mode_roulette_mid	FFA: Roleta
 st_srp_mode_team_deathmatch	Mata-Mata em Equipe
+st_srp_motion_blur_quality_hint	Desfoca a imagem enquanto você vira.\n+ O movimento parece mais suave com poucos FPS\n- Pior para enxergar ao virar; todo nível custa o mesmo\nPrecisa do pós-processamento acima do Mínimo.
 st_srp_mouse_lock_option	Travar sensibilidade vertical
 st_srp_mouse_vertical_option	Sensibilidade vertical
 st_srp_muzzle_slot	Disp. de boca
 st_srp_no_muzzle_flash	Sem clarão
 st_srp_optics	Óptica
 st_srp_options_hud	HUD:
+st_srp_particles_quality_hint	Iluminação de fumaça, fogo e faíscas.\n+ Mais alto: mais lâmpadas iluminam a fumaça\n- Quase não custa FPS
 st_srp_percent_per_second	%/s
+st_srp_perf_readout_hint	Mostra na partida o FPS e o que o limita.\n+ Mostra qual opção baixar\n- Ocupa um pouco de espaço na tela
 st_srp_perf_readout_option	Indicador de desempenho
 st_srp_pierce_brick	Tijolo, aço
 st_srp_pierce_car	Carro
@@ -4443,6 +4452,7 @@ st_srp_players_favourite_weapon	Arma favorita
 st_srp_players_title	Jogadores
 st_srp_points_spent	Pontos gastos
 st_srp_possible_modifiers	Modificadores possíveis
+st_srp_post_process_quality_hint	Raios de sol, desfoque de movimento e sombreado suave.\n+ Alto: raios mais finos, oclusão (AO) sem tremulação\n- Custo pequeno de FPS\n- Mínimo: sem desfoque de movimento, 2xTAA borra o que se move
 st_srp_pvb_at_limit	Já há o máximo de partidas com bots ao mesmo tempo, tente de novo em um minuto
 st_srp_pvb_at_limit_count	Já há o máximo de partidas com bots ao mesmo tempo (%1$s/%2$s), tente de novo em um minuto
 st_srp_pvb_busy	%1$s (ocupado)
@@ -4478,6 +4488,7 @@ st_srp_regeneration_stamina	Regeneração de estamina
 st_srp_regeneration_to	Regeneração até %1$s em
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
+st_srp_renderer_hint	Como o jogo controla a placa de vídeo. Vale após reiniciar.\n+ Vulkan: mais fluido em alguns PCs\n- Vulkan usa mais memória e pode travar em algumas placas AMD
 st_srp_renderer_option	Renderizador
 st_srp_replay_asking	Pedindo o replay desta partida ao servidor da partida…
 st_srp_replay_being_made	O replay está sendo gerado a partir do registro da partida. Isso acontece na primeira vez que alguém assiste a esta partida e leva um tempinho.\nVocê pode fechar esta janela: o servidor continua gerando.\n\n%1$s
@@ -4505,6 +4516,7 @@ st_srp_replay_still_preparing	Ainda em preparação. O servidor continua gerando
 st_srp_replay_title	Assistir replay
 st_srp_replay_waiting	Aguardando: %1$s s.
 st_srp_reroll_description	Você pode mudar qualquer modificador de um item, quantas vezes quiser. Depois, escolha um entre três modificadores aleatórios.
+st_srp_resolution_hint	Quantos pixels o jogo desenha.\n+ Maior: imagem mais nítida\n- Maior: menos quadros por segundo
 st_srp_rooms_all	Todos
 st_srp_rooms_all_rooms	Todas as salas
 st_srp_rooms_any	Qualquer
@@ -4655,6 +4667,8 @@ st_srp_set_viper	Viper
 st_srp_set_warrior	Guerreiro
 st_srp_set_watchman	Vigilante
 st_srp_set_zubr_um4	Zubr UM-4
+st_srp_shading_quality_hint	Detalhe das superfícies e da água.\n+ A partir de Médio: relevo profundo, água com sombras\n- Baixo: superfícies planas, objetos pequenos somem e voltam\nAcima de Médio só sombras pequenas vão um pouco mais longe.
+st_srp_shadow_quality_hint	Nitidez das sombras e até onde elas vão.\n+ Mais alto: bordas suaves e estáveis; Ultra é a mais nítida ao longe\n- Mais alto: menos FPS; Ultra usa mais memória de vídeo\n- Baixo: sombras curtas e serrilhadas que piscam, grama sem sombra
 st_srp_shop_not_owned	Ocultar adquiridos
 st_srp_shop_not_owned_hint	Mostrar só os itens que você não tem
 st_srp_side_left	Esquerda

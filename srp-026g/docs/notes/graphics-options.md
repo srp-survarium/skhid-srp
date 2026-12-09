@@ -1,0 +1,59 @@
+# Graphics options: what each one does, and its hint
+
+The owner (2026-12-09), finding his own settings had anti-aliasing off and texture filtering off: "either
+way we shouldn't have options which make the game look bad, or at least it needs to be explained
+clearly"; "we also have +/- for Vulkan options, maybe we can have the same for those too".
+
+## Hints
+
+- Every row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
+  Vulkan options' tip (`dxvk-option.md`, "Hints": CLIK's ToolTip, `SrvProfileTipRenderer`, the "+"/"-"
+  sign column): what it does, "+" what a higher value gives, "-" what it costs, and a plain line where a
+  value is a trap (anti-aliasing Off, Post-processing Minimal) or two values are the same (Lighting High
+  and Ultra).
+- The arrow rows (CLIK `OptionStepper`) are ToolTips now, as `Button` is (`OptionStepper` extended
+  `UIComponent`); its `configUI` calls the base's, which adds the hover listeners. The row's label is
+  part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
+  is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
+  tip stays instead of restarting.
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 17 more after the Vertical sync
+  hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
+  Textures, Geometry, Shadows, Lighting, Shaders, Decorations, Postprocessing, Ambient occlusion,
+  Particles, Motion blur, Distance detail), then the Renderer list and Performance readout;
+  `st_srp_*_hint`, twelve dictionaries. `Settings.setHudTexts` gives them to their rows on the Graphics
+  frame.
+- Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
+  --display-hints`, hovers every row in every language and checks the tip is inside the window).
+
+## What the options do in 0.26g (read in the exe)
+
+- The tab's items: 0x26274D..0x262C10 (`options_item_int` 0x261100: command, count, labels). The menu's
+  index is the command's value. Defaults (`render::options::set_default_values` 0x3CD4D0): the quality
+  rows at the Medium preset, `r_antialiasing_method` 2 (2xTAA), `r_max_anisotropic` 4 (16x),
+  `r_graphics_quality` 2.
+- Presets (0xA702B8, copied to 0x1F1B188 at 0x1FFA1A; patch 19 adds Distance detail): only the ten
+  quality rows. None sets anti-aliasing or texture filtering; neither does the Default button
+  (`apply_default_graphic` 0x1FF460: every quality row to its last choice).
+
+  | preset  | tex | geom | shadow | light | shading | decor | post | AO   | particles | motion blur |
+  |---------|-----|------|--------|-------|---------|-------|------|------|-----------|-------------|
+  | Minimum | Low | Med  | Low    | Low   | Low     | Low   | Min  | Off  | Low       | Off         |
+  | Low     | Low | High | Low    | Low   | Low     | Low   | Low  | SSAO | Low       | Low         |
+  | Medium  | Med | High | Med    | Med   | Med     | Med   | Med  | SSAO | Med       | Med         |
+  | High    | High| High | High   | High  | High    | High  | High | HDAO | High      | High        |
+  | Ultra   | High| High | Ultra  | Ultra | Ultra   | High  | High | SSDO | High      | High        |
+
+- **Texture filtering** (`r_max_anisotropic`, options+CCh): nothing reads it. The world's textures use
+  `s_anisotropic`, made with MaxAnisotropy 8 as a constant (`register_samplers` 0x157730). Every value
+  draws the same picture, so the row is not shown (`SrpVideoTab.finish`; Gamma takes its place). The
+  native option stays: a saved value is kept and changes nothing.
+- The shader permutation's macros (0x3CD320) map Lighting and Shading 1, 2, 3 to 3 and Particles 1 to 0.
+  Lighting: High adds screen-space reflections (`options::use_ssr` 0x3CD460, `>= 2`); no reader tells
+  Ultra from High. Shading: Low is the cheap programs (flat relief, simple water, shader LODs, earlier
+  culling); above it only the sun-shadow caster cull changes (x0.85, x0.75, x0.5 at 0x175218).
+- Shadows: Low 3 cascades, 512 maps, filter radius 1, no grass shadows, smaller local maps; Medium 4
+  cascades, 1024; High the filtered sun and 16-tap local shadows; Ultra High with 2048 sun maps.
+- Postprocessing: Minimal draws no motion vectors (TAA ghosts on moving things; no motion blur, whatever
+  Motion blur says), no sun rays; the AO's temporal filter works only at High. Motion blur's three
+  levels are the blur's length (0.2, 0.6, 1.0) at the same cost.
+- Anti-aliasing Off saves only FXAA's one pass, and thin railings, wires and grass crawl.
