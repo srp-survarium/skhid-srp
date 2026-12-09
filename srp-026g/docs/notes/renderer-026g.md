@@ -1193,8 +1193,10 @@ the first when the last pass runs (`client-patches/README.md`).
 `renderer::render` calls it at 0x13D3E3) adds (2 jx / width, 2 jy / height) to the third row of
 the context's projection (+4F58h) and returns it as it was: (jx, jy) is (0.25, -0.25) or
 (-0.25, 0.25) pixels by bit 0 of scene view +1DE08h (the constants 0xA2D724, 0xA2DB64). The two
-frames sample a still surface half a pixel apart on each axis. PROVEN (code); that the bit
-alternates every frame is 0.21d's reading, not traced here.
+frames sample a still surface half a pixel apart on each axis. PROVEN (code); the bit alternates
+every frame: OBSERVED (the capture rig's bursts log each frame's projection at the post-process's
+end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 343 replaces the pair
+by eight places (below, "Accumulating resolve").
 
 **First person** (patch 215, `first_person_motion`). The gun and the hands are skinned: no motion,
 their own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
