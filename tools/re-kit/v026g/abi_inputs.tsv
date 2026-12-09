@@ -7708,3 +7708,9 @@ va	name	location	role	basis
 0x002d41d0	survarium::player_input_times_lists::resize [descriptive]	EDI	vector: {begin, end, capacity end} of lists of 190h	verified
 0x002d41d0	survarium::player_input_times_lists::resize [descriptive]	ESP+4	count: the lists it is to hold	verified
 0x002d53c0	survarium::player_input_list::clear [descriptive]	EAX	list: a place's input list or input time list	verified
+0x002d3bc0	survarium::input_event_list::input_event_list [descriptive]	ESI	list: the world core's input events to construct (the core's first member)	verified
+0x002d3e40	survarium::input_event_list::construct_pool [descriptive]	EAX	pool: the list's pool to construct	verified
+0x002d3e40	survarium::input_event_list::construct_pool [descriptive]	ESP+4	nodes: its buffer of 27 events of 1C0h bytes	verified
+0x002d3d70	survarium::input_event_list::allocate_node [descriptive]	EAX	list: the world core's input events	verified
+0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	ECX	list: the world core's input events	verified
+0x002d3df0	survarium::input_event_list::clear [descriptive]	EAX	list: the world core's input events	verified

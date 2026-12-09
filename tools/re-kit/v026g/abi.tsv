@@ -3315,3 +3315,8 @@ va	name	source	ret_cleanup	result
 0x002d4050	survarium::player_input_lists::resize [descriptive]	manual	0	not established; the vector's end at ECX lists: the lists past it destroyed (0x2D4700), the new ones constructed (0x2D46B0)
 0x002d41d0	survarium::player_input_times_lists::resize [descriptive]	manual	4	not established; as 0x2D4050 for the lists of 190h (0x2D4800, 0x2D4750)
 0x002d53c0	survarium::player_input_list::clear [descriptive]	manual	0	not established; every node unlinked and put back on its pool's free chain, count and held 0
+0x002d3bc0	survarium::input_event_list::input_event_list [descriptive]	manual	0	EAX the list (ESI); count, first and last 0, +10h the pool at +18h, built by 0x2D3E40 over the 2F40h bytes at +48h (27 events of 1C0h)
+0x002d3e40	survarium::input_event_list::construct_pool [descriptive]	manual	4	EAX the pool; held 0, capacity 1Bh, its buffer the argument, 27 nodes of 1C0h chained free
+0x002d3d70	survarium::input_event_list::allocate_node [descriptive]	manual	0	EAX the event, its masks constructed (0x11100, 0x3290D0); a full pool first gives back the list's oldest event (0x2D4BE0)
+0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	manual	0	EAX the list's first event, unlinked (0 for an empty list); the caller puts it back on the pool
+0x002d3df0	survarium::input_event_list::clear [descriptive]	manual	0	not established; every event unlinked and put back on its pool's free chain

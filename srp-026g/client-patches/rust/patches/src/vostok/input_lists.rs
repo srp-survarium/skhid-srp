@@ -1,17 +1,20 @@
-//! A place's input lists in a match's world: room for their nodes (patch 318).
+//! A match's input lists in its world: room for their nodes (patch 318).
 //!
 //! game_world_core keeps, for each place and each kind of input (player,
 //! profile), a list of its inputs (480h a place) and a list of the times of
-//! those that came from the network (190h a place, the duplicate test's).
+//! those that came from the network (190h a place, the duplicate test's);
+//! and, as its first member, one list of input events: an event for each
+//! time some place's input changes, which the world steps by.
 //! Each list has a pool of its own, built over 27 nodes inside the list
-//! (0x5A240 at 0x2D5333; 0x2D5400): {free, held, capacity, nodes}. A node
-//! is taken from `free` and put back on it (allocate_node 0x1FCB60, 0x1FCB00,
-//! 0x2D4350, evict_oldest 0x2D48B0, clear 0x2D53C0, and the removals inside
-//! discard, move, reset and the resize); a full pool evicts its list's
-//! oldest node first. No code of the lists reads the pool's buffer or its
-//! size after the constructor, so a [`Built`] list's pool is seated over a
-//! room of ours instead, and a [`Destroyed`] one's put back as the game
-//! built it and the room freed.
+//! (0x5A240 at 0x2D5333; 0x2D5400; 0x2D3E40): {free, held, capacity, nodes}.
+//! A node is taken from `free` and put back on it (the allocates 0x1FCB60,
+//! 0x1FCB00 and 0x2D3D70, the evictions 0x2D48B0 and 0x2D4BE0, the clears
+//! 0x2D53C0 and 0x2D3DF0, and the removals inside discard, move, erase,
+//! reset and the resize); a full pool evicts its list's oldest node first.
+//! No code of the lists reads the pool's buffer or its size after the
+//! constructor, so a [`Built`] list's pool is seated over a room of ours
+//! instead, and a [`Destroyed`] one's put back as the game built it and the
+//! room freed.
 use core::ptr::{self, NonNull};
 
 use super::Context;
@@ -28,6 +31,8 @@ pub enum Kind {
     Inputs,
     /// The times of its inputs that came from the network.
     Times,
+    /// The match's input events, every place's.
+    Events,
 }
 
 impl Kind {
@@ -36,6 +41,7 @@ impl Kind {
         match self {
             Kind::Inputs => raw::PlayerInputNode::SIZE,
             Kind::Times => raw::PlayerInputTimeNode::SIZE,
+            Kind::Events => raw::InputEvent::SIZE,
         }
     }
 }
@@ -112,6 +118,16 @@ impl Built {
         }
     }
 
+    /// `input_list.events_built`: ESI the world core's input events.
+    pub fn events(ctx: &Context<'_>) -> Option<Built> {
+        // SAFETY: at the site ESI is the list 0x2D3BC0 is constructing (the
+        // world core's first member), its pool built the call before.
+        unsafe {
+            let list = raw::site::input_list_events_built::events(ctx)?;
+            Some(Built { pool: list.pool(), inline: list.nodes().address() as usize as *mut u8, kind: Kind::Events })
+        }
+    }
+
     pub fn kind(self) -> Kind {
         self.kind
     }
@@ -179,6 +195,18 @@ impl Destroyed {
         }
     }
 
+    /// `input_list.core_destroyed`: ESI the match whose world core's
+    /// destructor has just returned; its input events were cleared last.
+    pub fn events(ctx: &Context<'_>) -> Option<Destroyed> {
+        // SAFETY: at the site ESI is the pvp_match_core being destroyed,
+        // its world core a part of it: destroyed, its bytes still the
+        // match's (the destructor frees nothing of the core itself).
+        unsafe {
+            let list = raw::site::input_list_core_destroyed::pvp_match(ctx)?.core().input_events();
+            Some(Destroyed { pool: list.pool(), inline: list.nodes().address() as usize as *mut u8, kind: Kind::Events })
+        }
+    }
+
     pub fn kind(self) -> Kind {
         self.kind
     }
@@ -213,11 +241,11 @@ mod tests {
 
     #[test]
     fn a_chain_links_each_node_to_the_next_and_ends_at_zero() {
-        for kind in [Kind::Inputs, Kind::Times] {
+        for kind in [Kind::Inputs, Kind::Times, Kind::Events] {
             let size = kind.node();
-            let mut room = [0xAAu8; 5 * 0x28];
+            let mut room = [0xAAu8; 5 * 0x1C0];
             let first = room.as_mut_ptr();
-            // SAFETY: five nodes of at most 28h bytes are inside `room`.
+            // SAFETY: five nodes of at most 1C0h bytes are inside `room`.
             unsafe { chain(first, 5, size) };
             let next = |index: usize| {
                 let mut word = [0u8; core::mem::size_of::<usize>()];

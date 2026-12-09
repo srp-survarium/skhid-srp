@@ -2906,3 +2906,8 @@ va	status	ref_021d	name
 0x002d4050	verified		survarium::player_input_lists::resize [descriptive]
 0x002d41d0	verified		survarium::player_input_times_lists::resize [descriptive]
 0x002d53c0	verified		survarium::player_input_list::clear [descriptive]
+0x002d3bc0	verified		survarium::input_event_list::input_event_list [descriptive]
+0x002d3e40	verified		survarium::input_event_list::construct_pool [descriptive]
+0x002d3d70	verified		survarium::input_event_list::allocate_node [descriptive]
+0x002d4be0	verified		survarium::input_event_list::unlink_oldest [descriptive]
+0x002d3df0	verified		survarium::input_event_list::clear [descriptive]

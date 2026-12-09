@@ -302,5 +302,5 @@ pub mod perf_readout;
 pub mod perf_collect;
 // patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
 pub mod input_timeline;
-// patch 318: a place's input lists keep 128 inputs, not 27 (a resync or a late relay replays more than 27)
+// patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
 pub mod input_list_room;

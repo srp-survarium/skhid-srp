@@ -1,29 +1,36 @@
 #!/usr/bin/env python3
 """Run the game's own input lists with patch 318's room, in the original and
-in the build (README "Room for a place's inputs").
+in the build (README "Room for a match's inputs").
 
     python check_input_list_room_026g.py <original survarium.exe>
 
 Requires Python `unicorn`. game_world_core keeps a place's inputs in a list
-of 480h bytes and the times of its relayed ones in a list of 190h, each with
-a pool over 27 nodes inside the list; a full pool evicts the list's oldest
-node for a new one. Each case runs the game's own code on the lists its
-vectors build:
+of 480h bytes, the times of its relayed ones in a list of 190h, and, as its
+first member, every place's input events in one list (an event of 1C0h bytes
+for each time an input changes), each with a pool over 27 nodes inside the
+list; a full pool evicts the list's oldest node for a new one. Each case
+runs the game's own code on the lists it builds:
 
 - the vectors' constructors (0x2D41B0, 0x2D4330) and resizes (0x2D4050,
   0x2D41D0) to 20 places: the original's pools are over the 27 nodes inside
   each list; the build's over a room of 128 from the heap, one a list, and
   both return with the same registers;
-- nodes taken through the game's allocates (0x1FCB60 an input's, 0x2D4350 a
-  profile input's, 0x1FCB00 a time's), each put at its list's end as the
-  game does: the original's 28th is its first again (evicted), the build's
-  first 128 are 128 nodes of its room and its 129th the first again;
+- nodes taken through the game's allocates (0x1FCB60 an input's, a player's
+  or a profile's; 0x1FCB00 a time's), each put at its list's end as the game
+  does: the original's 28th is its first again (evicted), the build's first
+  128 are 128 nodes of its room and its 129th the first again;
 - a resize down to 5 places and to none (the destructors' loops 0x2D4700,
   0x2D4800, after the game's clear): the build frees exactly the rooms of
   the lists destroyed, each once, and leaves their pools over their own 27
   nodes, all free; a resize up again gives new rooms;
 - a heap that gives nothing: the build's lists keep the game's 27 and work
-  as the original's, with a line in the log (the log counts a repeated line).
+  as the original's, with a line in the log (the log counts a repeated line);
+- the input events: their constructor 0x2D3BC0, events through the game's
+  allocate 0x2D3D70 (the original's 28th its first again, the build's 513th),
+  the clear 0x2D3DF0, and pvp_match_core's destructor from its site 0x2D5766
+  (after the world core's): the build frees the room once and leaves the pool
+  over its own 27, the original and the build go on with the same registers;
+  and a heap that gives nothing.
 
 At four stack alignments. Says nothing about what a match plays; the owner's
 test does.
@@ -43,9 +50,13 @@ POOL, NODES = 0x18, 0x48               # a list's pool and the nodes inside it
 FREE, HELD, CAPACITY, BUFFER = 0x20, 0x24, 0x28, 0x2C    # the pool's fields
 CLEAR = 0x2D53C0                       # eax = the list
 # (the vector's constructor (ecx), its resize, a list's bytes, a node's, the allocates (eax = the list))
-INPUTS = dict(name="inputs", vector=0x2D41B0, resize=0x2D4050, stride=0x480, node=0x28,
-              allocates=(0x1FCB60, 0x2D4350))
+INPUTS = dict(name="inputs", vector=0x2D41B0, resize=0x2D4050, stride=0x480, node=0x28, allocates=(0x1FCB60,))
 TIMES = dict(name="times", vector=0x2D4330, resize=0x2D41D0, stride=0x190, node=0xC, allocates=(0x1FCB00,))
+# The world core's input events: one list, the core's first member.
+EVENTS_BUILD, EVENT_ALLOCATE, EVENTS_CLEAR = 0x2D3BC0, 0x2D3D70, 0x2D3DF0     # esi / eax / eax = the list
+EVENT, EVENT_NEXT, EVENT_PREVIOUS, EVENT_ROOM = 0x1C0, 0x1B4, 0x1B8, 512
+CORE_IN_MATCH = 0x1F8                  # pvp_match_core's world core
+CORE_DESTROYED, CORE_DESTROYED_NEXT = 0x2D5766, 0x2D576C      # lea edi,[esi+138h] / call 0x321A80
 CREATE_FILE, WRITE_FILE, CLOSE_HANDLE, TICK_COUNT = 0x870048, 0x870108, 0x870040, 0x870090
 PROCESS_ID, THREAD_ID = 0x8701B8, 0x870118
 HEAP_ALLOC, PROCESS_HEAP, HEAP_FREE = 0x87004C, 0x870050, 0x870054
@@ -69,7 +80,8 @@ class Game:
         for n, slot in enumerate(self.slots):
             self.word(slot, STUBS + 0x10 * n)
             emu.hook_add(UC_HOOK_CODE, self.kernel32, begin=STUBS + 0x10 * n, end=STUBS + 0x10 * n)
-        emu.hook_add(UC_HOOK_CODE, self.on_stop, begin=STOP, end=STOP)
+        for at in (STOP, CORE_DESTROYED_NEXT):
+            emu.hook_add(UC_HOOK_CODE, self.on_stop, begin=at, end=at)
         self.next, self.heap, self.ticks = MEMORY, HEAP, 0
         self.rooms, self.freed, self.lines, self.empty_heap = {}, [], [], False
 
@@ -135,6 +147,10 @@ class Game:
             self.word(sp, value)
         sp -= 4
         self.word(sp, STOP)
+        return self.run(va, sp, **regs)
+
+    def run(self, va, sp, **regs):
+        """Runs from `va` to a stop: (EAX, the kept registers)."""
         self.stopped = False
         fixed = {name: 0x1000 * (n + 1) for n, name in enumerate(REGISTER)}
         for name, value in {**fixed, **regs}.items():
@@ -147,6 +163,16 @@ class Game:
             raise AssertionError(f"{va:#x} faults at {self.emu.reg_read(UC_X86_REG_EIP):#x}: {error}")
         assert self.stopped, f"{va:#x} did not return"
         return self.emu.reg_read(UC_X86_REG_EAX), tuple(self.emu.reg_read(r) for r in KEPT)
+
+    def pool(self, at, node):
+        """(capacity, held, its buffer, its free nodes in order) of the list at `at`."""
+        pool = at + POOL
+        assert self.read(at + 0x10) == pool
+        free, each = [], self.read(pool + FREE)
+        while each and len(free) <= 5000:
+            free.append(each)
+            each = self.read(each)
+        return self.read(pool + CAPACITY), self.read(pool + HELD), self.read(pool + BUFFER), free
 
 
 class Lists:
@@ -171,13 +197,7 @@ class Lists:
 
     def pool(self, place):
         """(capacity, held, its buffer, its free nodes in order)."""
-        game, pool = self.game, self.at(place) + POOL
-        assert game.read(self.at(place) + 0x10) == pool
-        free, node = [], game.read(pool + FREE)
-        while node and len(free) <= 1000:
-            free.append(node)
-            node = game.read(node)
-        return game.read(pool + CAPACITY), game.read(pool + HELD), game.read(pool + BUFFER), free
+        return self.game.pool(self.at(place), self.kind["node"])
 
     def take(self, place, count, allocate):
         """Takes `count` nodes, each put at the list's end as the game does (0x2D4B0F..0x2D4B41)."""
@@ -199,6 +219,44 @@ class Lists:
 
     def clear(self, place):
         self.game.call(CLEAR, (), self.align, eax=self.at(place))
+
+
+class Events:
+    """A pvp_match_core's bytes with its world core's input events, built by the game's code."""
+
+    def __init__(self, game, align):
+        self.game, self.align = game, align
+        self.match = game.block(CORE_IN_MATCH + NODES + INLINE * EVENT)
+        self.at = self.match + CORE_IN_MATCH
+        _, self.built = game.call(EVENTS_BUILD, (), align, esi=self.at)
+
+    def pool(self):
+        return self.game.pool(self.at, EVENT)
+
+    def take(self, count):
+        """Takes `count` events, each put at the list's end (next +1B4h, previous +1B8h)."""
+        game, at, events = self.game, self.at, []
+        for _ in range(count):
+            event, _ = game.call(EVENT_ALLOCATE, (), self.align, eax=at)
+            assert event, "no event"
+            last = game.read(at + 8)
+            game.word(at, game.read(at) + 1)
+            game.word(event + EVENT_NEXT, 0)
+            game.word(event + EVENT_PREVIOUS, last)
+            if game.read(at + 4) == 0:
+                game.word(at + 4, event)
+            else:
+                game.word(last + EVENT_NEXT, event)
+            game.word(at + 8, event)
+            events.append(event)
+        return events
+
+    def clear(self):
+        self.game.call(EVENTS_CLEAR, (), self.align, eax=self.at)
+
+    def destroyed(self):
+        """pvp_match_core's destructor from its site, the world core's just returned."""
+        return self.game.run(CORE_DESTROYED, STACK + 0x8000 - self.align, esi=self.match)
 
 
 def check(original, built):
@@ -289,8 +347,54 @@ def check(original, built):
             for lists in both:
                 lists.resize(0)
             expect(len(ours.freed) == frees, f"{name}: a list without a room frees nothing")
-    print(f"{checks} input-list cases passed (the original keeps {INLINE} nodes a list; the build {ROOM}, from a "
-          f"room it frees with the list, and the game's {INLINE} when the heap gives none)")
+        # The world core's input events.
+        stock, ours = Game(original), Game(built)
+        both = [Events(game, align) for game in (stock, ours)]
+        expect(both[0].built == both[1].built, "events: the build's constructor returns with the original's registers")
+        expect(not stock.rooms and list(ours.rooms.values()) == [EVENT_ROOM * EVENT],
+               f"events: one room of {EVENT_ROOM} events ({ours.rooms})")
+        for events, room in zip(both, (INLINE, EVENT_ROOM)):
+            capacity, held, buffer, free = events.pool()
+            expect((capacity, held) == (room, 0) and free == [buffer + n * EVENT for n in range(room)],
+                   f"events: a new pool of {room}, its events free in order ({capacity}, {held} held, {len(free)} free)")
+            expect((buffer == events.at + NODES) == (events.game is stock), f"events: the pool's nodes ({buffer:#x})")
+            taken = events.take(room + 1)
+            expect(len(set(taken[:room])) == room and
+                   all(buffer <= at < buffer + room * EVENT and (at - buffer) % EVENT == 0 for at in taken),
+                   f"events: {room} events of its room")
+            expect(taken[room] == taken[0], f"events: the event after the {room}th is the first, evicted")
+            expect(events.game.read(events.at) == room and events.pool()[1] == room, f"events: the list holds {room}")
+            events.clear()
+            expect(events.game.read(events.at) == 0 and events.pool()[1] == 0 and len(events.pool()[3]) == room,
+                   "events: cleared, every event free")
+        room = both[1].pool()[2]
+        after = [events.destroyed() for events in both]
+        expect(after[0] == after[1], "events: the destructor's site goes on with the original's registers")
+        expect(ours.freed == [room] and not stock.freed, "events: the room is freed with the world core, once")
+        for events in both:
+            capacity, held, buffer, free = events.pool()
+            expect((capacity, held, buffer) == (INLINE, 0, events.at + NODES)
+                   and sorted(free) == [buffer + n * EVENT for n in range(INLINE)],
+                   f"events: after the destructor the pool is over its own {INLINE} events")
+        both[1].destroyed()
+        expect(ours.freed == [room], "events: a core without a room frees nothing")
+        # A heap that gives nothing: the game's 27, with a line.
+        ours.empty_heap, ours.lines = True, []
+        both = [Events(game, align) for game in (stock, ours)]
+        expect(ours.lines and all(b"input_list_room" in line and b"27" in line for line in ours.lines),
+               f"events: a line for the events without a room ({ours.lines})")
+        for events in both:
+            capacity, _, buffer, free = events.pool()
+            expect((capacity, buffer, len(free)) == (INLINE, events.at + NODES, INLINE),
+                   "events: without a room the list keeps the game's events")
+            taken = events.take(INLINE + 1)
+            expect(taken[INLINE] == taken[0], "events: and evicts at the 28th")
+            events.clear()
+            events.destroyed()
+        expect(ours.freed == [room], "events: nothing more is freed")
+    print(f"{checks} input-list cases passed (the original keeps {INLINE} nodes a list; the build {ROOM} a place's "
+          f"list and {EVENT_ROOM} input events, from rooms it frees with the lists, and the game's {INLINE} when the "
+          f"heap gives none)")
 
 
 def main():

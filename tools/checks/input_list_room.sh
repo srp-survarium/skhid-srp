@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 318: a place's input lists keep 128 nodes from a room freed with the list (Unicorn).
+# Patch 318: a place's input lists keep 128 nodes and a match's input events 512, from rooms freed with the lists (Unicorn).
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}

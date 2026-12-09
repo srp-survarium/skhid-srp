@@ -1,5 +1,5 @@
-# A place's input lists keep 128 inputs, where the game keeps 27 (README
-# "Room for a place's inputs").
+# A place's input lists keep 128 inputs and a match's input events 512, where
+# the game keeps 27 of each (README "Room for a match's inputs").
 name = "input_list_room"
 patch = 318
 
@@ -18,3 +18,11 @@ handler = "on_nodes_destroyed"
 [[hook]]
 site = "input_list.times_destroyed"
 handler = "on_times_destroyed"
+
+[[hook]]
+site = "input_list.events_built"
+handler = "on_events_built"
+
+[[hook]]
+site = "input_list.core_destroyed"
+handler = "on_core_destroyed"
