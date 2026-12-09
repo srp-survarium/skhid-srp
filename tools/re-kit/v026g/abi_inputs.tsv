@@ -7697,3 +7697,5 @@ va	name	location	role	basis
 0x0010d530	vostok::tasks::thread_pool::wait_for_task_list	EAX	the pool (mov edi,eax at 0x10D53D; its TLS index +6Ch)	observed
 0x0010d530	vostok::tasks::thread_pool::wait_for_task_list	entry ESP+4	the parent task whose children are joined (mov ebx,[ebp+8])	observed
 0x0010ced0	vostok::tasks::task::execute	EAX	the task (mov esi,eax at 0x10CED5)	observed
+0x000ed210	vostok::threading::event::wait [descriptive]	EAX	the event object, its first word the handle (mov esi,eax at 0xED218; mov eax,[esi])	observed
+0x000ed210	vostok::threading::event::wait [descriptive]	entry ESP+4	the timeout in ms (mov ebp,[esp+0Ch] after two pushes; 0 polls once, 0xFFFFFFFF never times out)	observed

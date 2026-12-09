@@ -16,22 +16,30 @@
 //! task; the counter and the waiter are the game's, written as the game
 //! writes them.
 //!
-//! How a caller uses it: spawn the tasks (task_manager::spawn_task 0xFE810,
-//! the parent the calling thread's current task or a task of the caller's),
-//! then join them with thread_pool::wait_for_all_children (0x10D4E0) or
-//! wait_for_task_list (0x10D530) on the parent; when it returns, no task of
-//! the list runs and none will: what they wrote is the caller's to read. The
-//! joining thread runs the list's tasks itself first (the pool's setting),
-//! so a list of one task costs no wait.
+//! The join also gives the thread its current task back (tls +10Ch): a
+//! child the joiner runs itself leaves it 0 (task::execute 0x10CF02), and
+//! the game's own wait_for_task_list never restored it (only
+//! wait_for_all_children does, for user threads), so the thread's next
+//! spawn_task with no parent made tasks of no list, which no join counted.
+//! A join of no list (a null parent; the game's would read through it)
+//! returns at once.
+//!
+//! How a caller uses it: spawn the tasks (task_manager::spawn_task 0xFE810)
+//! under the calling thread's current task (no parent) and join them with
+//! thread_pool::wait_for_all_children (vostok::tasks::join_own_tasks from a
+//! patch). When it returns, every task of the list had its function return;
+//! a child still finishes its bookkeeping on the list after its decrement
+//! (reads the list's count and waiter, may set the event, gives its own
+//! reference back), so the list must outlive the join (the thread's own
+//! current task does: a user thread's root task, or the task a task thread
+//! runs), and the join covers the list's direct children only. The joining
+//! thread runs the list's tasks itself first (the pool's setting), so a list
+//! of one task costs no wait.
 
 #![forbid(unsafe_code)]
 
 use crate::vostok::tasks::{self, Joined, Ran};
 use crate::vostok::{Context, Flow, TaskJoinOnWaitExit};
-
-/// The longest wait on the event before the count is read again (a lost
-/// wake, which the game's order of writes rules out, costs this, not a hang).
-const WAIT_MS: u32 = 1;
 
 /// A list being joined: what the join reads and does (the engine's, or a
 /// test's).
@@ -39,10 +47,10 @@ trait List {
     fn runs_children(&self) -> bool;
     fn run_children(&self) -> Ran;
     fn pending(&self) -> u32;
-    fn wait(&self, milliseconds: u32);
+    fn wait(&self);
 }
 
-impl List for Joined {
+impl List for Joined<'_> {
     fn runs_children(&self) -> bool {
         Joined::runs_children(self)
     }
@@ -52,8 +60,8 @@ impl List for Joined {
     fn pending(&self) -> u32 {
         Joined::pending(self)
     }
-    fn wait(&self, milliseconds: u32) {
-        Joined::wait(self, milliseconds)
+    fn wait(&self) {
+        Joined::wait(self)
     }
 }
 
@@ -67,15 +75,19 @@ fn join(list: &impl List) {
         if list.pending() == 0 {
             return;
         }
-        list.wait(WAIT_MS);
+        list.wait();
     }
 }
 
 /// `tasks.wait`: the whole join, then the game's `ret 4`.
+/// The thread's current task is given back when `joining` drops.
 pub fn on_wait(ctx: &mut Context<'_>) -> Flow<TaskJoinOnWaitExit> {
-    let Some(list) = tasks::joined(ctx) else { return Flow::Continue };
-    join(&list);
-    list.release();
+    let Some(joining) = tasks::joining(ctx) else { return Flow::Continue };
+    if let Some(list) = joining.list() {
+        join(&list);
+        list.release();
+    }
+    drop(joining);
     Flow::Exit(TaskJoinOnWaitExit::Returned)
 }
 
@@ -106,7 +118,7 @@ mod tests {
         fn pending(&self) -> u32 {
             self.pending.get()
         }
-        fn wait(&self, _: u32) {
+        fn wait(&self) {
             self.waits.set(self.waits.get() + 1);
             let mut ends = self.ends.borrow_mut();
             if !ends.is_empty() && ends.remove(0) {

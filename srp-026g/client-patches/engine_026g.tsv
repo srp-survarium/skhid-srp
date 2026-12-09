@@ -502,3 +502,5 @@ engine_set_model_visible	0x253e0	ESP+4:receiver ESP+8:model ESP+12:surface ESP+1
 engine_lobby_character_on_player_ready	0x284f20	ECX:lobby_character ESP+4:result	void engine_lobby_character_on_player_ready(struct lobby_character *character, const struct queries_result *result)	thiscall	
 engine_managed_release	0x011450	ECX:holder	void engine_managed_release(void *holder)	thunk	
 engine_execute_children	0x10d450	EAX:parent EDI:pool	unsigned int engine_execute_children(struct task *parent, struct thread_pool *pool)	thunk	
+engine_event_wait	0x0ed210	EAX:event ESP+4:timeout	unsigned int engine_event_wait(struct wait_event *event, unsigned int timeout)	thunk	
+engine_wait_for_all_children	0x10d4e0	ESP+4:pool	void engine_wait_for_all_children(struct thread_pool *pool)	stdcall	
