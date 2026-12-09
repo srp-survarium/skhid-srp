@@ -5521,7 +5521,7 @@ six quick places (`quick_order::Order`, srp's); the local game maps its player's
 - **Not run:** Unicorn (a check is to be written: the builder's end, the hud's loop with gaps and its
   end, patch 77 after it), a game.
 
-### 3.120 Six quick places in all, the oxygen tank's among them (written 2026-11-29, README patch 254) — PROVEN in the code and under Unicorn; not played
+### 3.120 The oxygen tank's quick key (written 2026-11-29, README patch 254; since 2026-12-09 it has none) — PROVEN in the code and under Unicorn; not played
 
 The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks" (`quick-slots.md`).
 
@@ -5535,11 +5535,13 @@ The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks
   from `first`, the first quick slot with no item (0x2FD1C3..0x2FD291), and stores the count at
   0x2FD29F (`mov [edi+16Ch],al`; ECX `first`, EDX the range's pointer, stored next at 0x2FD2A5). The
   tank (slot 3) is outside 13..18: with it, the container past six keys had no key and no hud cell.
-- At 0x2FE82E the quick-key walk omits a worn tank when occupied pockets and
-  containers fill six positions. A passive booster counts toward capacity.
-  The original container allocation is preserved. The lobby and server keep
-  all pockets the kit opens. See `quick-slots.md` and the native
-  `check_tank_place_026g.py` and `check_tank_autostart_026g.py` cases.
+- **Now (2026-12-09; the owner: "it should not occupy item slot at all"):** at 0x2FE82E (where the
+  walk counts a slot: `mov ecx,ebx / inc ebx / cmp ecx,[esp+18h]`, 7 bytes) the patch never counts
+  the back (EDI 3) and goes on at 0x2FE837, the loop's next slot. The tank has no quick key in any
+  kit; the six are the pockets that hold an item, then the containers. The container allocation is
+  the original's. Its uses: patch 252's command (3.119). `check_tank_place_026g.py` (every split of
+  pockets and containers with the back empty, a backpack or a tank; the original's walk without a
+  tank). A simulation change (`simulation_changes.tsv`'s `next`).
 
 ### 3.119 The oxygen tank's key pressed for the player at a spawn (written 2026-11-29, README patch 252; the rules: `tank-autostart.md`) — PROVEN in the code, the builder and the match's end run with Unicorn in both exes; not run in a game
 
@@ -5550,6 +5552,7 @@ The owner, 2026-11-29: a tick in Settings that starts the oxygen tank at a respa
 - **A life** (PROVEN). `base_player::initialize` (0x2DAC00) writes the spawn time to +328h (0x2DAC43, m_inserted_time_in_ms), which the player's serialize writes (0x2DB2FE): a re-simulation and a loaded world give a life the same value. `fields_026g.tsv`'s `player.spawned`, the key patches 76 and 196 already take for a death.
 - **The patch** (`rust/patches/src/tank_autostart.rs`, `tank_autostart.toml`): at `input_builder.end` (0x2421B0), order -2 of the chain (patch 206's second sight -1, patch 149's keys 0, patch 78's chord 1: the bit is a quick key's to them), it reads the handler's game world's network client's local player (none, not alive, or a replay's client: no life) and the first of the six quick slots holding an oxygen pack, and steps one machine (`step`: `Waiting`, `Pressing(life)`, `Done(life)`): a new life with `srp_tank_autostart` on and its tank off with air is `Pressing`, its quick-use bit (14 + n) set at each input until the tank reads on (then `Done`); a death while pressing is `Done`; the same life again is nothing. `game_world.deactivate` (0x1F9520, order 5) puts it back to `Waiting`: the next match's lives are new whatever their times. The setting is patch 83's (`hud_options::TANK_AUTOSTART`, user.cfg, the Settings' `root.srp_check_option`); the tick is the Gameplay tab's left column's last row (`Settings.as`).
 - **What changes:** only the bit a key makes. No new bit, no simulation change: no row in `simulation_changes.tsv`; the other games, the server, bots (the server's inputs) and replays play the relayed input.
+- **Since 2026-12-09** the tank has no quick key (3.120): the press, at the spawn and from "Use oxygen tank" (57h, held, with a tank worn), is always bit 29 with the quick bits clear, after the carry and pickup commands (order 3: none when the input already has bit 29 or a quick bit). Every game's patch 78 filter gives its rising edge (`Carry::tank_pressed`) to the back slot's tank as `oxygen_tank::action` (`Inventory::press_tank`). The state machine's press is a bool; `ItemClass::OxygenTank` and patch 149's tank target are gone.
 - **Checked:** `check_tank_autostart_026g.py` (Unicorn; `tools/check tank-autostart`): `srp_tank_autostart` registered by configs.start (0x1EA210) and set as its byte; `process_first_person_mode` whole in both exes over a made-up local player and kit (bandages, the tank on the back: quick slot 2): off, nothing; on, a new life's first input is the original's mask for the slot's quick key down (alone and over forward), held while the tank reads off, released once on, nothing when off again in that life, dead, the same life again, dead while pressing; a new spawn time presses again; a tank on or empty, no tank, a replay's client: nothing; `on_deactivate` run to past its lohook (its first instructions done) forgets the match. `check_hud_options_026g.py` (the eighth setting), `check_item_hotkeys_026g.py` (the keys' masks with this hook in the chain), the crate's tests and Clippy, `scripts/hud-options/check.sh` (the tick in Ruffle). **Not run:** a game.
 
 ### 3.123 The "engine" arena is 512 KiB (written 2026-11-29, README patch 260) — PROVEN in the code and one crash; built, no check run, not played

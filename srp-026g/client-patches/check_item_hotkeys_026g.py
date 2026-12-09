@@ -35,7 +35,9 @@ harnesses. The game's own code runs:
   look) on a made-up handler whose game world's network client's local
   player holds a kit (pockets, gear, artefact containers: the game's own
   quick_slot_to_inventory_slot 0x2FE7F0 orders them; an oxygen pack has the
-  game's oxygen_tank vtable 0xA1C874). For each of the fourteen type keys,
+  game's oxygen_tank vtable 0xA1C874 and no quick slot, patch 254). For each
+  of the thirteen type keys (the oxygen tank's is patch 252's,
+  check_tank_autostart_026g.py),
   each kit, each event (down, held, up, held from before) the build's mask
   for that key is the original's for the quick-use key (39h + n) of the
   first quick slot holding its item, and the original's mask with nothing
@@ -140,9 +142,9 @@ KITS = (
 
 
 def quick_order(fixed, containers):
-    """What the quick slots hold in the game's order: a dict id, OXYGEN, None (an empty container)."""
-    kind = lambda item: OXYGEN if isinstance(item, tuple) else item
-    order = [kind(fixed[s]) for s in (13, 14, 15, 16, 17, 18, 3, 0, 1, 2, 4, 5, 6) if s in fixed]
+    """What the quick slots hold in the build's order: a dict id, None (an empty container); the back's
+    oxygen pack has none (patch 254)."""
+    order = [fixed[s] for s in (13, 14, 15, 16, 17, 18, 0, 1, 2, 4, 5, 6) if s in fixed]
     return order + list(containers)
 
 
@@ -424,6 +426,8 @@ def main():
         nothing, _ = stock.build()
         lines, wrong = [], 0
         for name, action, dict_id in KEYS:
+            if dict_id == OXYGEN:
+                continue
             slot = next((n for n, d in enumerate(order[:6]) if d == dict_id), None)
             quick = None if slot is None else QUICK_USE + slot
             for state, how in ((DOWN, "down"), (HOLD, "held"), (UP, "up"), (None, "held from before")):

@@ -10,12 +10,12 @@ on_configs_loaded's start, 0x1EA210, patch 83's `srp_tank_autostart` among them,
 line sets it: its cc_bool's byte) with check_item_hotkeys_026g.py's made-up game world, local player
 and kits. The game's own code runs: process_first_person_mode (0x241250 to its `ret 8`) on a handler
 whose game world's network client's local player (alive +33Ch, its life's spawn time +328h) holds a
-kit, the oxygen pack on the back (oxygen_tank's vtable 0xA1C874, on +268h, air +26Ch), its quick slot
-by the game's quick_slot_to_inventory_slot (0x2FE7F0):
+kit, the oxygen pack on the back (oxygen_tank's vtable 0xA1C874, on +268h, air +26Ch), which has no
+quick slot (patch 254):
 
 - the setting off: the original's mask, also at a new life;
-- on: the first input of a life with the tank off and air left is the original's mask for the tank
-  slot's quick-use key down (39h + n, bit 14 + n), also over a key the player holds (forward); every
+- on: the first input of a life with the tank off and air left is the original's mask with the tank's
+  command (bit 29, no quick bit), also over a key the player holds (forward); every
   input after it the same while the tank reads off; none once it reads on, nor after it is off again in
   that life, nor after a death and the same life again (a rollback, a loaded world); a new life (another
   spawn time) presses again;
@@ -23,6 +23,8 @@ by the game's quick_slot_to_inventory_slot (0x2FE7F0):
   (replay_network_client's vtable 0x9FF344): the original's mask;
 - game_world::on_deactivate (0x1F9520 to past its lohook, the other patches' hooks there, then this
   one, order 5): the same spawn time in the next match presses again;
+- "Use oxygen tank" (57h) down or held: the tank's command, in a kit with no container or a full one;
+  released, a kit with no tank: nothing;
 - every run keeps the builder's registers and stack.
 """
 import struct
@@ -198,16 +200,12 @@ def main():
         print(f"  {'ok' if ok else 'FAIL'}  {text}")
 
     stock, ours = Game(original), Game(built)
-    # the quick slots: bandages (pocket 0Dh), the tank (the back, 3): the tank's is quick slot 2
-    quick = hk.QUICK_USE + 1
+    # bandages (pocket 0Dh) and the tank (the back, 3): the tank's command is bit 29 alone
     stock.life(1000, tank=(0, 30000))
     nothing, stock_kept = stock.build()
-    press, _ = stock.build([(quick, hk.DOWN)])
-    held, _ = stock.build([(quick, hk.HOLD)])
     walk, _ = stock.build([(FORWARD, hk.DOWN)])
-    walk_press, _ = stock.build([(FORWARD, hk.DOWN), (quick, hk.DOWN)])
-    report(stock_kept and press == held == nothing | 1 << 15 and walk_press == walk | 1 << 15,
-           f"the original: the tank's quick key (39h + 1) is bit 15 ({press:#x}), forward {walk:#x}")
+    press, walk_press = nothing | 1 << 29, walk | 1 << 29
+    report(stock_kept, f"the original: nothing {nothing:#x}, forward {walk:#x}")
 
     print("srp_tank_autostart (registered by configs.start, patch 83)")
     value = registered(ours)
@@ -230,14 +228,14 @@ def main():
     setting(1)
     builds([
         ("on: the same life (unticked at its first input): not that life", None, None, [], nothing),
-        ("a new life (spawn 9000), the tank off with air: the quick key down", (9000, {"tank": (0, 30000)}), None, [], press),
+        ("a new life (spawn 9000), the tank off with air: the tank's command", (9000, {"tank": (0, 30000)}), None, [], press),
         ("its next input, the tank still off: held", None, None, [], press),
         ("held over a key the player holds (forward)", None, None, [(FORWARD, hk.DOWN)], walk_press),
         ("the tank on: released", None, (1, 29950), [], nothing),
         ("the tank off again in that life (the player's key): nothing", None, (0, 29000), [], nothing),
         ("dead", (9000, {"alive": False, "tank": (0, 29000)}), None, [], nothing),
         ("the same life again (a rollback, a loaded world): nothing", (9000, {"tank": (0, 29000)}), None, [], nothing),
-        ("a new life (spawn 17250): the quick key down", (17250, {"tank": (0, 30000)}), None, [], press),
+        ("a new life (spawn 17250): the tank's command", (17250, {"tank": (0, 30000)}), None, [], press),
         ("dead while pressing", (17250, {"alive": False, "tank": (0, 30000)}), None, [], nothing),
         ("that life again: nothing", (17250, {"tank": (0, 30000)}), None, [], nothing),
         ("a new life with the tank on: nothing", (25000, {"tank": (1, 30000)}), None, [], nothing),
@@ -250,18 +248,21 @@ def main():
             ("on", None, (1, 29950), [], nothing)])
     ran = ours.deactivate()
     report(ran, f"on_deactivate's chain ran to past its hook, its own first instructions done (stopped at {ours.stopped or 0:#x})")
-    builds([("the next match, the same spawn time: the quick key down", (1000, {"tank": (0, 30000)}), None, [], press)])
+    builds([("the next match, the same spawn time: the tank's command", (1000, {"tank": (0, 30000)}), None, [], press)])
 
-    # One held item plus five containers: the tank has no numbered key.
+    print("Use oxygen tank (57h): the tank's command in any kit")
     setting(0)
-    builds([("hidden, dedicated key", (51000, {"tank": (0, 30000), "containers": 5}), None,
-             [(hk.OXYGEN_KEY, hk.DOWN)], nothing | 1 << 29),
-            ("hidden, dedicated key held", None, None, [(hk.OXYGEN_KEY, hk.HOLD)], nothing | 1 << 29),
-            ("hidden, dedicated key released", None, None, [], nothing),
-            ("full, quick key one still uses the pocket", None, None, [(hk.QUICK_USE, hk.DOWN)], nothing | 1 << 14)])
+    for containers in (0, 5):
+        builds([(f"{containers} containers: its key down", (51000, {"tank": (0, 30000), "containers": containers}),
+                 None, [(hk.OXYGEN_KEY, hk.DOWN)], press),
+                (f"{containers} containers: held", None, None, [(hk.OXYGEN_KEY, hk.HOLD)], press),
+                (f"{containers} containers: released", None, None, [], nothing),
+                (f"{containers} containers: quick key 1 the pocket's", None, None, [(hk.QUICK_USE, hk.DOWN)],
+                 nothing | 1 << 14)])
+    builds([("no tank: its key does nothing", (51000, {}), None, [(hk.OXYGEN_KEY, hk.DOWN)], nothing)])
     setting(1)
-    builds([("hidden, start at spawn", (52000, {"tank": (0, 30000), "containers": 5}), None, [], nothing | 1 << 29),
-            ("hidden, on after spawn", None, (1, 29950), [], nothing)])
+    builds([("five containers: the start at a spawn", (52000, {"tank": (0, 30000), "containers": 5}), None, [], press),
+            ("on after the spawn", None, (1, 29950), [], nothing)])
     kit_rollback(built)
     print("FAIL" if failed else "pass")
     sys.exit(1 if failed else 0)

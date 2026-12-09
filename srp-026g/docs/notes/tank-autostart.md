@@ -21,12 +21,14 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
   match's first life is the start's.
 - At the **first input the player's own game builds in a life** (the first moment he controls the
   new body), with the tick on: if the back slot holds an oxygen pack that is
-  **off with air left**, the game presses that slot's quick-use key for him. The key is held, input
-  after input, until his game shows the tank on, then let go. Never again in that life.
-- **Already on, empty, no tank in the six quick slots, or the tick off at that moment:** nothing for
-  that life (the tank's key is a toggle: a press would turn an on tank off).
+  **off with air left**, the game presses the tank for him (its command, below). The press is held,
+  input after input, until his game shows the tank on, then let go. Never again in that life.
+- **Already on, empty, no tank worn, or the tick off at that moment:** nothing for that life (the
+  tank's press is a toggle: a press would turn an on tank off).
 - **Dead before the tank came on:** nothing more in that life.
-- The player's own key works as before (it turns the tank off again).
+- The player's own key, "Use oxygen tank" (Options, Controls; patch 149's action 57h, no default
+  key), sends the same command while held with a tank worn; it turns the tank off again. The tank
+  has no quick key (patch 254, 2026-12-09: `quick-slots.md`), so these two are its only ways.
 - **Artifact Hunt's countdown:** the simulation takes no input until it ends; the held key acts at
   the player's first input after it, as any key held through it (`artefact_hunt.md`).
 - A game that joins a match in progress, or starts again into a living body, takes the life it
@@ -34,9 +36,9 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
 
 ## One game decides, every game sees the same
 
-- The local client sends a numbered quick-use press if the tank appears on
-  the belt. With six other places taken it sends bit 29 with no quick bits.
-  Peers and replays use the same rising edge to press the equipped tank.
+- The local client sends the tank's command: bit 29 with no quick bits (none when the input
+  already carries bit 29 or a quick bit: a carry or pickup command goes first). Peers and replays
+  use the same rising edge to press the worn tank.
 - **The path (PROVEN, the exe):**
   - `on_before_processing` 0x241090 clears the handler's mask (+33Ch) each frame;
     `process_first_person_mode` 0x241250 builds it; the patch sets the bit at its end
@@ -45,9 +47,11 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
     `change_local_input` 0x1EEDE0 → `game_world_core::change_input` 0x1FAB50, the path a relayed
     input takes.
   - The simulation applies it at its time: `process_events` 0x2D2180 → `player::apply_new_input`
-    0x1F36D0 → `base_player::apply_new_input` 0x2D86E0 → `process_quick_slots` (0x2D8777) on a
-    changed bit → `inventory::action` 0x2FCAA0 → `oxygen_tank::action` 0x33E3A0: a press with air
-    left (+26Ch) calls `set_active` 0x33E400 with the opposite of +268h.
+    0x1F36D0 → `base_player::apply_new_input` 0x2D86E0 → patch 78's filter at `base_player::set_input`
+    (`artefact_carry::on_input`, before `process_quick_slots`): on the command's rising edge
+    (`Carry::tank_pressed`, against the saved previous input) the back slot's tank gets
+    `oxygen_tank::action` 0x33E3A0: a press with air left (+26Ch) calls `set_active` 0x33E400 with
+    the opposite of +268h.
 - **The input builder on a rollback or a world load:**
   - The builder never runs in the simulation: its callers are `on_after_processing` 0x2411CE and
     `process_third_person_mode` 0x2421D6/0x2421E3 alone, both of the input handler's frame (its

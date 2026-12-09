@@ -5,4 +5,4 @@ patch = 254
 site = "inventory.quick_item_count"
 source = "tank_place_026g.asm"
 symbol = "tank_place_count_item"
-limit = 80
+limit = 32
