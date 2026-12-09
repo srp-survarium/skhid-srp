@@ -3321,3 +3321,4 @@ va	name	source	ret_cleanup	result
 0x002d3d70	survarium::input_event_list::allocate_node [descriptive]	manual	0	EAX the event, its masks constructed (0x11100, 0x3290D0); a full pool first gives back the list's oldest event (0x2D4BE0)
 0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	manual	0	EAX the list's first event, unlinked (0 for an empty list); the caller puts it back on the pool
 0x002d3df0	survarium::input_event_list::clear [descriptive]	manual	0	not established; every event unlinked and put back on its pool's free chain
+0x003d6960	vostok::render::textures_handler<1>::set_overwrite	manual	12	AL: 1 when the bound pixel program has a texture of the name and it was not that texture already (the caller then sets backend +6Dh, 0x1A1E86); 0 for a name the program does not have

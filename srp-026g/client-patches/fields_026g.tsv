@@ -2471,3 +2471,16 @@ survarium::core_world	input_events	0x0	obj<survarium::input_event_list>	its firs
 survarium::input_event_list	pool	0x18	obj<survarium::input_node_pool>	a list {count, first, last, +10h its pool's address} of the core's input events and the pool they come from (allocate 0x2D3D70; the oldest evicted when it is full, 0x2D4BE0)
 survarium::input_event_list	nodes	0x48	obj<survarium::input_event>	the 27 events inside the list its constructor 0x2D3BC0 gives the pool (2F40h bytes; 0x2D3E40)
 survarium::input_event	size	0x1C0	size	an input event: the places whose inputs change at its time, by kind (20 words of masks from +0, +194h, +1A4h), next and previous at +1B4h and +1B8h, the time at +1BCh; a free one's first word is the next free
+vostok::render::stage_shadow_mask	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (stage_shadow_mask::execute 0x1A1910 reads its view_to_shadow, cascade maps and sun cascades from it, 0x1A1E65..0x1A1F26)
+vostok::render::shadow_mask_loop_frame	cascade_set	0x2C	u32	stage_shadow_mask::execute's [esp+2Ch] in its second loop: the byte offset of the frame's sun cascade list in the renderer context (0x1A1E1F: 8CCh x (r_shadow_quality == 0)): 0 the four cascades, 8CCh the three of quality 0
+vostok::render::renderer_context	sun_cascades	0x0	ptr<vostok::render::sun_cascade>	the sun's cascades, the first of four (a buffer_vector's begin; stage_shadow_mask::execute reads a cascade's bias through it, 0x1A1F1C; calculate_matrices its extent, 0x17429F)
+vostok::render::renderer_context	sun_cascades_low	0x8CC	ptr<vostok::render::sun_cascade>	the three cascades of r_shadow_quality 0 (the second list, 8CCh after the first: 0x1A1E1F, 0x174281)
+vostok::render::sun_cascade	extent	0x10C	f32	the side of the cascade's square in the world, metres (calculate_matrices 0x1742A2: the orthographic projection's width and height; under 1e-7 the cascade is not drawn)
+vostok::render::sun_cascade	bias	0x110	f32	its depth bias, the sun_shadow pass's z_bias (0x1A1F26)
+vostok::render::sun_cascade	size	0x118	size	a cascade's record: 118h bytes (0x1A1F20, 0x17428A)
+vostok::render::renderer_context	view_to_shadow	0x5198	f32	view space to each cascade's shadow map texture space, four 4x4 of 16 f32 (get_view2shadow 0x149B90; stage_shadow_mask::execute sets a cascade's, transposed, as view_to_shadow: 0x1A1EA9..0x1A1EE4)
+vostok::render::renderer_context	cascade_maps	0x5298	obj<vostok::render::cascade_map_slot>	the frame's sun cascade maps, four (stage_shadow_direct::execute stores each cascade's map's texture, 0x172F6B; stage_shadow_mask::execute binds one as t_cascaded_shadow_map, 0x1A1E68)
+vostok::render::cascade_map_slot	texture	0x0	ptr<vostok::render::res_texture>	a cascade's shadow map (D16), referenced by the slot
+vostok::render::cascade_map_slot	size	0x4	size	one pointer
+vostok::render::backend	ps_textures	0x1720	obj<vostok::render::ps_textures_handler>	m_ps_textures_handler: the pixel program's textures (stage_shadow_mask::execute, 0x1A1E77: add eax,1720h before set_overwrite)
+vostok::render::backend	ps_textures_changed	0x6D	u8	m_dirty_objects.pixel_textures: set when set_overwrite changed a texture (0x1A1E86)

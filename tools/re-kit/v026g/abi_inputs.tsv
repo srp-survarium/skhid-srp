@@ -7714,3 +7714,6 @@ va	name	location	role	basis
 0x002d3d70	survarium::input_event_list::allocate_node [descriptive]	EAX	list: the world core's input events	verified
 0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	ECX	list: the world core's input events	verified
 0x002d3df0	survarium::input_event_list::clear [descriptive]	EAX	list: the world core's input events	verified
+0x003d6960	vostok::render::textures_handler<1>::set_overwrite	entry ESP+4	the handler: backend +1720h (add eax,1720h / push eax, 0x1A1E77)	observed
+0x003d6960	vostok::render::textures_handler<1>::set_overwrite	entry ESP+8	the texture's name in the bound program, a C string (push 9F46E8h, t_cascaded_shadow_map, 0x1A1E72): compared with each of the program's texture slots' names (0x3D69D0)	observed
+0x003d6960	vostok::render::textures_handler<1>::set_overwrite	entry ESP+12	the texture to bind (a res_texture), not referenced by the call (push ecx, 0x1A1E6F)	observed

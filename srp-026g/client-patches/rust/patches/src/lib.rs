@@ -195,6 +195,8 @@ pub mod first_person_motion;
 pub mod sun_shadow_cut;
 // patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)
 pub mod shadow_cache_kept;
+// patch 341: a sun cascade's shadow pass is given the next cascade's map, matrix and bias
+pub mod sun_shadow_blend;
 // patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
 pub mod god_rays_once;
 // patch 224: the sky's forward stage copies the scene only when it draws something
