@@ -345,7 +345,7 @@ const COMPOSITION_HOST_NAMES: [&core::ffi::CStr; 4] =
 /// Registers a constant host by name with the game's own sequence (see
 /// `register_probe_multiplier`); the backend returns the host already made
 /// for a name.
-fn register_host(name: &core::ffi::CStr) -> Option<raw::ConstantHost> {
+pub(super) fn register_host(name: &core::ffi::CStr) -> Option<raw::ConstantHost> {
     // SAFETY: called where a stage's constructor registers its own hosts, the
     // backend made ([2260490h]); the string's count is the game's own
     // reference counting (lock xadd, destroy at 0).

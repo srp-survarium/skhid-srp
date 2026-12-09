@@ -127,6 +127,8 @@ for file in files("gameplay__items__weapons__wpn_"):
         "faction": p.get("faction", 0),
         "bullet_damage": r(p["bullet_damage"]),
         "bullet_pierce": r(p["bullet_pierce"]),
+        # Wall penetration (exe patch 317): a wall's armour weighs A / (1 + it); 0 without the key.
+        "srp_wall_pierce": r(p.get("srp_wall_pierce", 0)),
         "min_damage_amount": r(p["min_damage_amount"]),
         "max_damage_distance": r(p["max_damage_distance"]),
         "min_damage_distance": r(p["min_damage_distance"]),
@@ -293,11 +295,11 @@ for file in files("gameplay__items__drugs__") + files("gameplay__items__medicine
     drug_props[key_of(file)] = rows(cfg.get("ui_desc", {}).get("props_list") or [])
 
 # Modifications and defects that change a gunshot or how fast they come:
-# weapon damage, pierce, ranges and rate of fire, and gunshot armour. item_config_cook (0x2f1750) sums the values on
+# weapon damage, pierce, wall penetration, ranges and rate of fire, and gunshot armour. item_config_cook (0x2f1750) sums the values on
 # one path, then applies them once: type 1 adds, type 2 multiplies by
 # max(0, 1 + sum); a path the item lacks is skipped. A modification's type is
 # the position of the 1 in its type_mask; an item's mask char j is type j+1.
-RELEVANT = ("parameters/bullet_damage", "parameters/bullet_pierce", "parameters/min_damage_distance",
+RELEVANT = ("parameters/bullet_damage", "parameters/bullet_pierce", "parameters/srp_wall_pierce", "parameters/min_damage_distance",
             "parameters/max_damage_distance", "parameters/rounds_per_minute")
 # A weapon's presets (its built-in bonuses) are shown whatever they change,
 # as the lobby lists them; only the relevant ones change the numbers. Armour

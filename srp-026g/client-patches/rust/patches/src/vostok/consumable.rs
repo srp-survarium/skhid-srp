@@ -158,7 +158,7 @@ impl<'t> QuickSlotActivity<'t> {
         Some(Self { movie, slot, observed, now })
     }
 
-    /// The quick slot, 0..5 (update_local_player_state's loop, 0x23B7AE).
+    /// The hud cell: quick keys 0..5, the worn tank 6 (update_local_player_state's loop, 0x23B7AE; patch 254).
     pub fn slot(&self) -> usize {
         self.slot as usize
     }

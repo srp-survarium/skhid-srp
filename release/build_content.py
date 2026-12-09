@@ -85,6 +85,10 @@ TYPE_CHANGES = {
     **{('gameplay/hit_params/human_hit_params.options', f'/hit_params[:{part}]/regeneration_timeout'):
        'create_body_part 0x320400 reads a float or an int (cvtsi2ss) alike, kept as whole ms'
        for part in ('body', 'head', 'left_hand', 'right_hand', 'left_leg', 'right_leg', 'pain')},
+    **{('gameplay/hit_params/human_hit_params.options', f'/hit_params[:{part}]/hit_types/{kind}/bdb_coeff/pain'):
+       "head-pain-1's 1.5: the boxes' coefficients are read as a float or an int alike (the hips' and feet's "
+       "0.9 / 0.8 are floats where the other boxes hold a whole 1; srp's damage.rs as_f32)"
+       for part in ('brain', 'face') for kind in ('slash', 'shock', 'fire', 'explosive', 'ranged', 'blunt')},
 }
 
 # The value-type check's allowlist (content_type_check.py): a NEW key whose

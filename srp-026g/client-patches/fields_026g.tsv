@@ -2460,3 +2460,32 @@ survarium::image	player_variant_vtable	0xA09F90	u32	the player request's user da
 survarium::player_profile	local	0x45F0	u8	not 0: the local player's profile; setup_profile writes 0 on the copy it asks a lobby player with (0x284BF5), player creation reads it into its creation data (0x2D6A14)
 survarium::player_profile	lobby_flag	0x45F1	u8	1 on the copy setup_profile asks a lobby player with (0x284BFC); copied with the profile (0x284E70)
 survarium::player_params_modifiers_container	set_srp_modifiers	0x94	f32	modifier 37 use_artefact (no getter call, no direct read: stamina_and_modifiers.md "Not read"; no config sets it): a whole armour set's srp modifiers, packed by srp (srp-modifier-kinds SetLines); patch 229 adds them to the items'. set-bonuses.md
+survarium::player_input_list	pool	0x18	obj<survarium::input_node_pool>	a place's inputs of one kind in game_world_core (player inputs +2FCCh, profile inputs +89D8h; 480h a place): a list {count, first, last, +10h its pool's address} and the pool its nodes come from (allocate_node 0x1FCB60, both kinds'; the oldest evicted when it is full, 0x2D48B0)
+survarium::player_input_list	nodes	0x48	obj<survarium::player_input_node>	the 27 nodes inside the list its constructor 0x2D5300 gives the pool (438h bytes)
+survarium::player_input_node	size	0x28	size	an input node: next, previous, the input at +8h, its own and the network's parts, the time at +20h, flags (match.md section 16)
+survarium::player_input_times	pool	0x18	obj<survarium::input_node_pool>	the times of a place's inputs that came from the network, the duplicate test's (game_world_core +0E3E4h and +10330h; 190h a place): a list and its pool (allocate 0x1FCB00), as a player_input_list
+survarium::player_input_times	nodes	0x48	obj<survarium::player_input_time_node>	the 27 nodes inside the list (144h bytes; 0x2D5400)
+survarium::player_input_time_node	size	0xC	size	an input time's node: next, previous, the time
+survarium::player_input_times_built	pool	0x14	obj<survarium::input_node_pool>	ESI at input_list.times_built: an input_time_list + 4 (0x2D4780 builds the list at ESI-4, its pool at ESI+14h over the nodes at ESI+44h)
+survarium::player_input_times_built	nodes	0x44	obj<survarium::player_input_time_node>	the list's 27 nodes
+survarium::input_node_pool	free	0x20	ptr<u8>	a list's single_size_buffer_allocator (0x5A240; 0x2D5400): the first free node, each free node's first word the next (0 the last)
+survarium::input_node_pool	held	0x24	u32	the nodes out of it; allocate evicts the list's oldest when it reaches capacity
+survarium::input_node_pool	capacity	0x28	u32	its nodes (27: 438h / 40 at 0x5A257, 1Bh at 0x2D541C)
+survarium::input_node_pool	nodes	0x2C	ptr<u8>	its buffer; no code of the lists reads it after the constructor (every allocate and free goes through `free`)
+survarium::core_world	input_events	0x0	obj<survarium::input_event_list>	its first member: the input events, one for each time some place's input changes (insert_impl 0x2D1100 finds the event of a time or makes one; tick_events 0x2D21E0 steps the world from one to the next)
+survarium::input_event_list	pool	0x18	obj<survarium::input_node_pool>	a list {count, first, last, +10h its pool's address} of the core's input events and the pool they come from (allocate 0x2D3D70; the oldest evicted when it is full, 0x2D4BE0)
+survarium::input_event_list	nodes	0x48	obj<survarium::input_event>	the 27 events inside the list its constructor 0x2D3BC0 gives the pool (2F40h bytes; 0x2D3E40)
+survarium::input_event	size	0x1C0	size	an input event: the places whose inputs change at its time, by kind (20 words of masks from +0, +194h, +1A4h), next and previous at +1B4h and +1B8h, the time at +1BCh; a free one's first word is the next free
+vostok::render::stage_shadow_mask	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (stage_shadow_mask::execute 0x1A1910 reads its view_to_shadow, cascade maps and sun cascades from it, 0x1A1E65..0x1A1F26)
+vostok::render::shadow_mask_loop_frame	cascade_set	0x2C	u32	stage_shadow_mask::execute's [esp+2Ch] in its second loop: the byte offset of the frame's sun cascade list in the renderer context (0x1A1E1F: 8CCh x (r_shadow_quality == 0)): 0 the four cascades, 8CCh the three of quality 0
+vostok::render::renderer_context	sun_cascades	0x0	ptr<vostok::render::sun_cascade>	the sun's cascades, the first of four (a buffer_vector's begin; stage_shadow_mask::execute reads a cascade's bias through it, 0x1A1F1C; calculate_matrices its extent, 0x17429F)
+vostok::render::renderer_context	sun_cascades_low	0x8CC	ptr<vostok::render::sun_cascade>	the three cascades of r_shadow_quality 0 (the second list, 8CCh after the first: 0x1A1E1F, 0x174281)
+vostok::render::sun_cascade	extent	0x10C	f32	the side of the cascade's square in the world, metres (calculate_matrices 0x1742A2: the orthographic projection's width and height; under 1e-7 the cascade is not drawn)
+vostok::render::sun_cascade	bias	0x110	f32	its depth bias, the sun_shadow pass's z_bias (0x1A1F26)
+vostok::render::sun_cascade	size	0x118	size	a cascade's record: 118h bytes (0x1A1F20, 0x17428A)
+vostok::render::renderer_context	view_to_shadow	0x5198	f32	view space to each cascade's shadow map texture space, four 4x4 of 16 f32 (get_view2shadow 0x149B90; stage_shadow_mask::execute sets a cascade's, transposed, as view_to_shadow: 0x1A1EA9..0x1A1EE4)
+vostok::render::renderer_context	cascade_maps	0x5298	obj<vostok::render::cascade_map_slot>	the frame's sun cascade maps, four (stage_shadow_direct::execute stores each cascade's map's texture, 0x172F6B; stage_shadow_mask::execute binds one as t_cascaded_shadow_map, 0x1A1E68)
+vostok::render::cascade_map_slot	texture	0x0	ptr<vostok::render::res_texture>	a cascade's shadow map (D16), referenced by the slot
+vostok::render::cascade_map_slot	size	0x4	size	one pointer
+vostok::render::backend	ps_textures	0x1720	obj<vostok::render::ps_textures_handler>	m_ps_textures_handler: the pixel program's textures (stage_shadow_mask::execute, 0x1A1E77: add eax,1720h before set_overwrite)
+vostok::render::backend	ps_textures_changed	0x6D	u8	m_dirty_objects.pixel_textures: set when set_overwrite changed a texture (0x1A1E86)

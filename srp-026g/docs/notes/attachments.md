@@ -651,7 +651,9 @@ sees it, after the item's modifications)
   the SV-98 564, the Remington 700 563, the Neosteads 562 and 560, the Mosin 560). Patch 161 makes
   it 64 KB (`ITEM_CONFIG_ARENAS`), so the check stays as it is and a kit's adds have 48 KB on top.
   A game without that patch must not be given a fitted gun of those six (one supported client
-  version: the release ships both).
+  version: the release ships both). Since the wall penetration rolls every weapon config holds
+  `parameters/srp_wall_pierce` (weapon-rolls.md): one entry more each, the bound 566 (the Remington 700
+  premium), inside the 64 KB.
 
 **The servers' one fit check** (`survarium::v026g::weapon_modules`, core-only)
 

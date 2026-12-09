@@ -21,7 +21,6 @@ package survarium.paperdoll
    import survarium.interfaces.IPaperDoll;
    import survarium.interfaces.IPaperDollSlot;
    import survarium.constants.SuperCategory;
-   import survarium.player.MatchEffects;
    
    public class PaperDollBase extends UIComponent implements IPaperDoll
    {
@@ -49,9 +48,6 @@ package survarium.paperdoll
 
       // The kit's artifact slots, as the exe gives them; _containers of them are shown.
       protected var _slotsA:int = 0;
-
-      // The oxygen tank the kit wears (the back slot's item), or null.
-      protected var _tank:ItemData;
 
       protected var _firstContainer:int;
       protected var _shownPlaces:int;
@@ -385,8 +381,6 @@ package survarium.paperdoll
                   slot.validateNow();
                }
             }
-            slotData = newslots[ProfileSlot.BACK];
-            this._tank = slotData != null && MatchEffects.tank(slotData) ? slotData : null;
             this.handleQuickSlots();
             dispatchEvent(new Event(PAPERDOLL_UPDATED));
          }
@@ -407,10 +401,8 @@ package survarium.paperdoll
          this.closePicker();
          var i:int;
          var slot:IPaperDollSlot;
-         // Each place's label, and which shows the tank: set once below, so a place that is as it
-         // was is not drawn again.
+         // Each place's label: set once below, so a place that is as it was is not drawn again.
          var labels:Array = [];
-         var tankAt:int = -1;
          for(i = 0; i < ProfileSlot.QUICK_POSITIONS; i++)
          {
             slot = this._slots[ProfileSlot.QUICK_1 + i];
@@ -437,41 +429,28 @@ package survarium.paperdoll
 
          var held:int = ProfileSlot.QUICK_POSITIONS - empty.length;
          var containers:int = ProfileSlot.artifactCount(held,this._slotsA);
-         var tank:Boolean = this._tank != null && empty.length > containers;
-         var extras:int = containers + (tank ? 1 : 0);
-         this._shownPlaces = Math.min(ProfileSlot.QUICK_POSITIONS,this._slotsN + extras);
+         this._shownPlaces = Math.min(ProfileSlot.QUICK_POSITIONS,this._slotsN + containers);
          this._firstContainer = -1;
          // Use the last free physical positions in the visible row. Occupied pockets
          // stay where the player equipped them, even with holes between them.
-         var free:int = this._shownPlaces - held - extras;
-         for(var n:int = 0; n < extras; n++)
+         var free:int = this._shownPlaces - held - containers;
+         for(var n:int = 0; n < containers; n++)
          {
             i = empty[free + n];
             slot = this._slots[ProfileSlot.QUICK_1 + i];
             slot.visible = true;
-            if(tank && n == 0)
+            if(this._firstContainer < 0)
             {
-               tankAt = i;
-               labels[i] = "";
-               this._present.push(QuickOrder.TANK);
+               this._firstContainer = i;
             }
-            else
-            {
-               if(this._firstContainer < 0)
-               {
-                  this._firstContainer = i;
-               }
-               labels[i] = LocalizationData.getName("pd_artifact");
-               slot.artifact = true;
-               this._present.push(QuickOrder.container(n - (tank ? 1 : 0)));
-            }
+            labels[i] = LocalizationData.getName("pd_artifact");
+            slot.artifact = true;
+            this._present.push(QuickOrder.container(n));
             this._presentSlots.push(slot);
          }
          for(i = 0; i < ProfileSlot.QUICK_POSITIONS; i++)
          {
-            slot = this._slots[ProfileSlot.QUICK_1 + i];
-            slot.quickPreview = i == tankAt ? this._tank : null;
-            slot.label = labels[i];
+            this._slots[ProfileSlot.QUICK_1 + i].label = labels[i];
          }
          this.labelQuickKeys();
       }
