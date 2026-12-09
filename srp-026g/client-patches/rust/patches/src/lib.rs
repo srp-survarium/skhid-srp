@@ -302,3 +302,5 @@ pub mod perf_readout;
 pub mod perf_collect;
 // patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
 pub mod input_timeline;
+// patch 319: a join of the engine's tasks that cannot return while a task of the list still runs
+pub mod task_join;
