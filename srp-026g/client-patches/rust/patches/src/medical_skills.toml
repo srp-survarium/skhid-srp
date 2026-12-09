@@ -143,3 +143,22 @@ order = 8
 [[hook]]
 site = "medical.unreduced"
 handler = "on_unreduced"
+
+# The overdose's look on the player the hud shows (every frame of a match):
+# its heartbeat told to the hud movie and heard, after the other patches'
+# handlers there (orders 1 to 10).
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_overdose_view"
+order = 11
+
+# the heartbeat's query
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# the match's scene left: the beats stopped
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 9

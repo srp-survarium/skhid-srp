@@ -1,8 +1,13 @@
 //! Medical hooks over generated typed native handles. A borrowed player lives
 //! for the paused hook; a core lookup owns one reference until its guard drops.
-use super::{Context, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}};
+use super::types::Place;
+use super::{Context, GameCell, GameWorldUi, Lock, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}};
+use super::log::{self, Piece};
+use super::resources::{self, Arrived, QueryResults, QueryTag, Serial};
+use super::sound::{Emitter, Voice};
 use crate::{
-    medical_skills::{Antitoxin, Course, Overdose, OverdoseKeys, Painkiller, Regeneration, Relief, ReliefMs, Relieved, Running, Skills, Source, Stance},
+    medical_skills::{Antitoxin, Course, Overdose, OverdoseKeys, OverdoseLook, OverdoseShow, Painkiller, Regeneration, Relief,
+                     ReliefMs, Relieved, Running, Skills, Source, Stance},
     raw,
 };
 use super::effect::OwnedEffect;
@@ -297,16 +302,24 @@ pub fn overdose_tick(ctx: &Context<'_>) {
     use raw::site::battery_carrier_tick as site;
     // SAFETY: base_player::tick's live player.
     let Some(at) = (unsafe { site::player(ctx) }) else { return };
-    // SAFETY: as above: its alive byte.
-    if unsafe { *at.alive() } == 0 {
-        return;
+    let thread = ctx.thread();
+    // SAFETY: as above: its alive byte and its place.
+    let (alive, place) = unsafe { (*at.alive() != 0, Place::new(u32::from(*at.place()))) };
+    let overdose = if alive { Player::new(thread, at).overdose() } else { Overdose::None };
+    if let Some(place) = place {
+        OVERLAPS.update(thread, |mut overlaps| {
+            overlaps[place.index()] = match overdose {
+                Overdose::Overlapping { elapsed_ms, .. } => Some(elapsed_ms),
+                Overdose::None => None,
+            };
+            overlaps
+        });
     }
-    let dose = Player::new(ctx.thread(), at).overdose().toxic_dose(ctx.reg(Reg::Ebp));
+    let dose = overdose.toxic_dose(ctx.reg(Reg::Ebp));
     if dose <= 0.0 {
         return;
     }
     let mut part = raw::HitPartStorage::zeroed();
-    let thread = ctx.thread();
     DOSE.set(thread, Dose::Applying);
     // SAFETY: the game's own hit inside the player's tick, as Toxic Smoke
     // makes it (vostok::technical_smoke) and as a damage zone's
@@ -329,10 +342,97 @@ enum Dose {
     Idle,
     Applying,
 }
-static DOSE: super::GameCell<Dose> = super::GameCell::new(Dose::Idle);
+static DOSE: GameCell<Dose> = GameCell::new(Dose::Idle);
 /// Whether the hit hit_by_type takes now is an overdose's.
 pub fn dose_in_flight(thread: &Thread) -> bool {
     DOSE.get(thread) == Dose::Applying
+}
+
+/// Each place's overlap as its player's last tick had it (its ms; none: no
+/// overlap, or a dead player), for the screen of the player the hud shows.
+static OVERLAPS: GameCell<[Option<u32>; Place::COUNT]> = GameCell::new([None; Place::COUNT]);
+/// The overdose's look as the hud movie it was told to has it.
+static LOOK: GameCell<Option<(usize, OverdoseLook)>> = GameCell::new(None);
+/// The heartbeat: the breath hold's (sounds/collections/human/breath_hold/
+/// default/heart_beat, nine takes of 1.2 s; 0.26g's own, nothing imported).
+const HEARTBEAT: &CStr = c"human/breath_hold/default/heart_beat";
+/// The beats still sounding: a take outlasts two beats at the fastest.
+const SOUNDING: usize = 3;
+enum Heart {
+    Unasked,
+    Asked,
+    Ready { sound: Emitter, sounding: [Option<Voice>; SOUNDING] },
+    /// Not in the game's data: no heartbeat this session.
+    Missing,
+}
+static HEART: Lock<Heart> = Lock::new(Heart::Unasked);
+
+/// Every frame of a match (`player_icons.update_start`): the overlap of the
+/// player the hud shows (its last tick's), its beats told to the hud movie
+/// (`root.srp_overdose`, how far the overlap has gone) and heard, the movie
+/// cleared at its end (`root.srp_overdose_end`). Nothing a match computes.
+pub fn overdose_view(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return };
+    let Some(movie) = ui.hud_movie() else { return };
+    let overlap = ui.viewed_place().and_then(|place| OVERLAPS.get(thread)[place.index()]);
+    // a movie never told shows nothing
+    let look = LOOK.get(thread).filter(|&(id, _)| id == movie.id()).map_or(OverdoseLook::Clear, |(_, look)| look);
+    let (next, show) = look.frame(overlap);
+    LOOK.set(thread, Some((movie.id(), next)));
+    match show {
+        Some(OverdoseShow::Beat(level)) => {
+            movie.invoke_numbers(c"root.srp_overdose", &[f64::from(level)]);
+            heartbeat(thread, ui.game_world(thread));
+        }
+        Some(OverdoseShow::Clear) => {
+            movie.invoke_numbers(c"root.srp_overdose_end", &[]);
+        }
+        None => {}
+    }
+}
+
+/// A heartbeat heard (the first asks for the sound: silent until it loads).
+fn heartbeat(thread: &Thread, world: Option<super::world::GameWorld<'_>>) {
+    let ask = HEART.with(thread, |heart| match heart {
+        Heart::Unasked => {
+            *heart = Heart::Asked;
+            true
+        }
+        Heart::Ready { sound, sounding } => {
+            sounding.rotate_left(1);
+            sounding[SOUNDING - 1] = world.and_then(|world| super::sound::play_once(world.this, thread, sound));
+            false
+        }
+        Heart::Asked | Heart::Missing => false,
+    });
+    if ask {
+        resources::query_collection(thread, HEARTBEAT, Serial::FIRST, crate::vostok::medical_skills_on_loaded_entry());
+    }
+}
+
+/// The heartbeat's query came back (on the game's thread, which asked).
+pub fn heartbeat_loaded(results: QueryResults<'_>, tag: QueryTag) {
+    let Arrived::Track(_, sound) = results.arrived(tag) else { return };
+    let missing = sound.is_none();
+    HEART.with(results.thread(), |heart| {
+        *heart = sound.map_or(Heart::Missing, |sound| Heart::Ready { sound, sounding: [const { None }; SOUNDING] });
+    });
+    if missing {
+        log::line(&[Piece::Text("medical_skills: the heartbeat did not load; the overdose is silent this session")]);
+    }
+}
+
+/// The match's scene is left: its beats stopped (their voices let go on the
+/// game's thread), the look to be told again to the next movie.
+pub fn overdose_left(thread: &Thread) {
+    LOOK.set(thread, None);
+    OVERLAPS.set(thread, [None; Place::COUNT]);
+    HEART.with(thread, |heart| {
+        if let Heart::Ready { sounding, .. } = heart {
+            *sounding = [const { None }; SOUNDING];
+        }
+    });
 }
 /// # Safety
 /// The player and medkit are live on this hook's simulation thread.

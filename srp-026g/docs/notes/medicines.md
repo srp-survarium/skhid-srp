@@ -277,4 +277,39 @@ make damage (though it cannot be reduced)".
   (2026-12-03) did not come again at the first dose of his next game on the same exe.
 - Not played; the simulation changes (`simulation_changes.tsv` `next`).
 
+### The overdose's look (the owner, 2026-12-10)
+
+"A pulsing, narrowing darkness at the screen edges [...] and a heartbeat sound", "we can build proper
+new 'overdose' effect too", "can even change rendering to make lights more bright", "should be strong
+and debilitating because the skill is too strong otherwise".
+
+- While the overlap runs, on the screen of the player the hud shows (the local player; in a replay the
+  one watched): a dark tunnel (the hud movie's `OverdoseView`) that narrows from 62 % of the screen's
+  half size at the overlap's start to 16 % at 5 s and after, squeezes 9 % more at each heartbeat
+  and dims the whole view at the beat; in its middle a harsh warm glare (added light, the hud's ADD
+  blend) that flares at each beat and grows with the overlap. A heartbeat from the overlap's first
+  moment, 92 a minute rising to 150 at 5 s (`medical_skills::OverdoseLook`), each beat two thumps
+  (the second 170 ms after the first) and the game's own heartbeat (the breath hold's
+  `sounds/collections/human/breath_hold/default/heart_beat`, nine takes; nothing imported) as a hud
+  sound. Clear the moment the overlap ends; nothing for a dead player.
+- Strength, to tune by eye: `OverdoseView.DARK` (the tunnel's rim, 0.96) and `GLARE` (the glare's
+  peak, 0.5), with `OPEN`, `NARROW`, `SQUEEZE`, `BEAT_DIM` beside them; the beat's pace in
+  `OverdoseLook` (`FIRST_PERIOD_MS`, `LAST_PERIOD_MS`, `FULL_MS`). A movie change ships as the hud
+  movie's content row; a pace change in the exe.
+- How (exe patch 94): each player's tick (`battery.carrier_tick`) keeps its place's overlap (its ms;
+  none dead); every frame (`player_icons.update_start`, order 11) the viewed place's goes through
+  `OverdoseLook::frame`: a beat calls `root.srp_overdose(level)` (0 at the start, 1 at 5 s) and
+  plays the heartbeat, the end `root.srp_overdose_end()`; the hud's reset and a new movie clear it,
+  leaving the match (`game_world.deactivate`) stops the beats sounding. The movie draws a beat's fall
+  between beats and clears itself 2 s after the last beat told (a stopped world).
+- Why the hud and not the renderer: the hud already draws the screen's effects over the 3D view
+  (`DeathEyes`), local by nature and simple to tune; brightening the scene's lights in the renderer's
+  post-process (`complex_post_process_blend.ps` exposure, bloom) would need a render-thread hook fed
+  from the game's thread for the same picture.
+- Nothing a match computes: no world field, no server change, no row in `simulation_changes.tsv`.
+- Checked: `medical_skills` unit test (the beats' pace, the end, a rollback); `scripts/overdose-view/
+  check.sh` (Ruffle, the movie's own class: its pulse, narrowing, glare, the stale clear and the end);
+  stills in `private/renders/overdose-effect/`. Not run in the game (Scaleform's ADD may differ from
+  Ruffle's); the heartbeat's path not loaded in a game.
+
 - Not played.
