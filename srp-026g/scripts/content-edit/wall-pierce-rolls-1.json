@@ -1,5 +1,5 @@
 {
- "_about": "The weapons' armour penetration roll becomes wall penetration (the owner, 2026-12-09: \"penetration modifier should be replaced with wall penetration and be increased to 8/9/10\"): 2112-2114 keep their ids, type 13 and drop weights 10, 8, 6.4, so an owned +3/+4/+5 % armour penetration roll is +8/+9/+10 % wall penetration. parameters/srp_wall_pierce, type 1 (added to the key's 0): exe patch 317 reads the weapon's cooked value w when the weapon is made, and try_pierce 0x32D960 weighs a wall's armour as A / (1 + w) for its bullets (which walls they get through, P > A / (1 + w), and what patch 175's k leaves them); a body's armour and the bullet's own piercing are unchanged. Every weapon config gets the key at 0: the item cook skips a modifier whose key the config lacks (the premium Remington 700 then has 566 entries, tables.rs MAX_CONFIG_ENTRIES). Card property 192 st_srp_wall_pierce (like 191: a percentage, higher is better), the roll's icon 32 kept. Edited in place (the rows are the list's 33rd to 35th here); the values are modifications.tsv's. After the lists that append or remove rows, before modifications.tsv.",
+ "_about": "The weapons' armour penetration roll becomes wall penetration (the owner, 2026-12-09: \"penetration modifier should be replaced with wall penetration and be increased to 8/9/10\"): 2112-2114 keep their ids, type 13 and drop weights 10, 8, 6.4, so an owned +3/+4/+5 % armour penetration roll is +8/+9/+10 % wall penetration. parameters/srp_wall_pierce, type 1 (added to the key's 0): exe patch 317 reads the weapon's cooked value w when the weapon is made, and try_pierce 0x32D960 weighs a wall's armour as A / (1 + w) for its bullets (which walls they get through, P > A / (1 + w), and what patch 175's k leaves them); a body's armour and the bullet's own piercing are unchanged. Every weapon config gets the key at 0: the item cook skips a modifier whose key the config lacks (the premium Remington 700 then has 566 entries, tables.rs MAX_CONFIG_ENTRIES). Card property 192 st_srp_wall_pierce (like 191: a percentage, higher is better), icon 45 (srp's cell: a bullet through a brick wall, the owner's pick 2026-12-09). Edited in place (the rows are the list's 33rd to 35th here); the values are modifications.tsv's. After the lists that append or remove rows, before modifications.tsv.",
  "add_entry": [
   {
    "files": "gameplay/static_game_parameters.options",
@@ -137,7 +137,8 @@
    },
    "from": {
     "ui_desc/name": "st_modify_barrel_quality",
-    "ui_desc/props_list[0]/prop_id": 3
+    "ui_desc/props_list[0]/prop_id": 3,
+    "ui_desc/icon": 32
    },
    "to": {
     "ui_desc/name": "st_srp_wall_pierce",
@@ -145,7 +146,8 @@
     "modifiers[0]/path": [
      "parameters",
      "srp_wall_pierce"
-    ]
+    ],
+    "ui_desc/icon": 45
    }
   },
   {
@@ -156,7 +158,8 @@
    },
    "from": {
     "ui_desc/name": "st_modify_barrel_quality",
-    "ui_desc/props_list[0]/prop_id": 3
+    "ui_desc/props_list[0]/prop_id": 3,
+    "ui_desc/icon": 32
    },
    "to": {
     "ui_desc/name": "st_srp_wall_pierce",
@@ -164,7 +167,8 @@
     "modifiers[0]/path": [
      "parameters",
      "srp_wall_pierce"
-    ]
+    ],
+    "ui_desc/icon": 45
    }
   },
   {
@@ -175,7 +179,8 @@
    },
    "from": {
     "ui_desc/name": "st_modify_barrel_quality",
-    "ui_desc/props_list[0]/prop_id": 3
+    "ui_desc/props_list[0]/prop_id": 3,
+    "ui_desc/icon": 32
    },
    "to": {
     "ui_desc/name": "st_srp_wall_pierce",
@@ -183,7 +188,8 @@
     "modifiers[0]/path": [
      "parameters",
      "srp_wall_pierce"
-    ]
+    ],
+    "ui_desc/icon": 45
    }
   }
  ],

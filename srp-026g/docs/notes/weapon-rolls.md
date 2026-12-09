@@ -77,7 +77,7 @@ the lobby card shows all three (`flash/lobby_menu`, `WeaponDetails.as`, `ItemCom
 The owner: "penetration modifier should be replaced with wall penetration and be increased to
 8/9/10". `wall-pierce-rolls-1.json` edits 2112-2114 in place: `parameters/srp_wall_pierce`, type 1,
 +0.08/+0.09/+0.10 (the values are `modifications.tsv`'s), card property 192 (`st_srp_wall_pierce`,
-"Wall penetration", like 191), icon 32 kept, `lobby_info/srp_wall_pierce`. Same ids, type 13 and drop
+"Wall penetration", like 191), icon 45 (a bullet through a brick wall), `lobby_info/srp_wall_pierce`. Same ids, type 13 and drop
 weights: an owned armour penetration roll is the wall penetration roll of its grade.
 
 - **The key.** Every weapon config gets `parameters/srp_wall_pierce` at 0, since the cook skips a key
