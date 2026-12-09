@@ -2897,3 +2897,7 @@ va	status	ref_021d	name
 0x00511ca0	observed		Scaleform::GFx::MovieImpl::AdvanceFrame
 0x00205ba0	observed		vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]
 0x002850e0	observed		survarium::lobby_player_variant::assign [descriptive]
+0x00511520	observed		Scaleform::GFx::Movie::GetVariable
+0x007cb8a0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetMember
+0x007cc9d0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetElement
+0x0078e610	observed		Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease

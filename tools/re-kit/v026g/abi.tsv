@@ -3306,3 +3306,7 @@ va	name	source	ret_cleanup	result
 0x003dd7c0	vostok::render::read_file_chunk	manual	0	AL: 1 always (the read's count is not checked)
 0x00205ba0	vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]	manual	0	EAX: process-local variant type id of the lobby player request's user data (lobby_character::setup_profile 0x284C45 -> 0x2850F9, its vtable 0xA09F90)
 0x002850e0	survarium::lobby_player_variant::assign [descriptive]	manual	0	
+0x00511520	Scaleform::GFx::Movie::GetVariable	manual	8	AL: found; ECX's +0Ch (the movie root) vtable +0A8h given the two stack slots, in a profiler scope "Movie::GetVariable" (0x8BDFAC); the chat's root.chat (0x20949F)
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	manual	16	AL: found; slot 4 (+10h) of the AS3 object interface vtable 0x8FC288, its profiler scope "ObjectInterface::GetMember" (0x8D03B0, 0x7CB8B6)
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	manual	12	AL: found; slot 12 (+30h) of the AS3 object interface vtable 0x8FC288, its profiler scope "ObjectInterface::GetElement" (0x8D03E4, 0x7CC9E3); the value given is released first when managed (0x7CC9F4..0x7CCA10)
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	manual	8	none: slot 2 (+8) of the AS3 object interface vtable 0x8FC288: by the value's type & 8Fh (6..0Bh) drops the object's reference; ECX not read; the game calls it for a managed (40h) value at its end (update_player_icons 0x23B1E8)
