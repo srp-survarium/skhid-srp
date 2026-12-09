@@ -9000,3 +9000,15 @@ in the original and the build: 27 nodes and the 28th the first again in the orig
 events) and the next the first again in the build; the rooms of destroyed lists freed once each and
 their pools over their own nodes again; new rooms for lists built again; a heap that gives nothing.
 At four stack alignments (1636 cases). Not played.
+## A round's own bonuses (patch 342, unreleased)
+
+The 12.7x54 PT becomes a support round (the owner, 2026-12-09; `docs/notes/round-bonuses.md`). A
+round config's `data/srp_wall_pierce` r and `data/srp_chamber_time_k` k (ammo.tsv's `wall_pierce`
+and `chamber_k`; the PT's 0.4 and 0.75) are read when its data is loaded (`rounds.loaded`,
+ammo_data::load's entry 0x332440) and kept by the data's address until its item is destroyed
+(`rounds.item_gone`, 0x2FFC28). Patch 317's try_pierce weighs a wall as A / ((1 + w) + r) for a
+bullet of that round (its +40h); the chamber state's clip plays at its speed / k while the round is
+its weapon's ammunition (+538h; `rounds.chamber`, 0x30E592), so the bolt takes k of its time. A simulation change (the
+`next` row). `check_wall_pierce_026g.py` and `check_round_chamber_026g.py` (`tools/check
+wall-pierce`, `round-chamber`) run the sites in the build and the original (client_patch.md 3.139).
+Not played.

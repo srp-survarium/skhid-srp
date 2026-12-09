@@ -841,8 +841,9 @@ def pierce_lines(read, paths, spec):
     tier's place, 0 the softest (the lobby compares cards by it); the percent what of its damage it
     keeps there, round(100 x pierce_kept). P is the weapon's parameters/bullet_pierce x the round's
     data/k_arp (bullet::bullet 0x32BA60: +74h = ammo +24h x weapon +520h); a wall's A is weighed as
-    A / (1 + w), w the weapon's parameters/srp_wall_pierce (exe patch 317; 0 without the key, and
-    its rolls are an item's own, not the config's). spec["tiers"]:
+    A / (1 + w + r), w the weapon's parameters/srp_wall_pierce (exe patch 317; 0 without the key, and
+    its rolls are an item's own, not the config's), r the round's data/srp_wall_pierce (exe patch
+    342; 0 without the key). spec["tiers"]:
     [material, text], softest first, their game_materials/game.materials `armor` rising from 0.
     The round carries its weapons' texts, the weapon none: no weapon config grows (several are
     within 3 entries of the client's arena, tables.rs MAX_CONFIG_ENTRIES); the lobby takes a
@@ -884,7 +885,8 @@ def pierce_lines(read, paths, spec):
             if pierce is None or k_arp is None:
                 continue
             bullet = single(pierce * k_arp)
-            factor = single(1 + (number(w, 'parameters/srp_wall_pierce') or 0))
+            factor = single(single(1 + (number(w, 'parameters/srp_wall_pierce') or 0))
+                            + (number(m, 'data/srp_wall_pierce') or 0))
             weighed = [(rank, single(a / factor), text) for rank, (a, text) in enumerate(tiers)]
             rank, wall, text = [(rank, a, text) for rank, a, text in weighed if a == 0 or bullet > a][-1]
             percent = math.floor(100 * pierce_kept(bullet, wall) + 0.5)
@@ -1330,9 +1332,14 @@ STATS = {
             'pierce_spread': 'data/pierce_dispersion_angle', 'clip': 'parameters/clip_size',
             'clip_weight': 'parameters/clip_weight', 'bags': 'parameters/required_bags',
             'level': 'parameters/item_level', 'mm_level': 'parameters/match_making_level',
+            'stamina': 'data/k_stamina_damage',
+            # exe patch 342's keys (docs/notes/round-bonuses.md): an empty cell is none (0, 1)
+            'wall_pierce': 'data/srp_wall_pierce', 'chamber_k': 'data/srp_chamber_time_k',
         },
+        'add': {'wall_pierce', 'chamber_k'},
         'match': {'damage', 'pierce', 'near_k', 'far_k', 'far_damage_k', 'speed', 'mass', 'pellets', 'pellet_spread',
-                  'ricochet', 'ricochet_angle', 'ricochet_spread', 'pierce_spread', 'clip', 'clip_weight', 'bags'},
+                  'ricochet', 'ricochet_angle', 'ricochet_spread', 'pierce_spread', 'clip', 'clip_weight', 'bags',
+                  'stamina', 'wall_pierce', 'chamber_k'},
         'cards': ammo_card,
     },
     'throwables': {

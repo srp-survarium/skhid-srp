@@ -101,6 +101,13 @@ pub struct AmmoParams {
     /// `k_power`: the multiplier of the weapon's `stopping_power` for each bullet that hits (1 for all 29 stock
     /// ammunitions, PROVEN, sprint-jump RE `FINDINGS.md` §1.1).
     pub k_power: f32,
+    /// `k_stamina_damage`: the multiplier of the weapon's `stamina_damage` for each bullet that hits
+    /// (`base_player::hit_impl`, ammo data +10h at 0x2D9D78: PROVEN); 2 on the 12.7x54 PT, 1 on the others.
+    pub k_stamina_damage: f32,
+    /// [srp] `srp_chamber_time_k`: the factor of a bolt's or pump's chambering time while this round
+    /// is the weapon's ammunition (exe patch 342; ammo.tsv `chamber_k`): finite and above 0, 1 without
+    /// the key.
+    pub chamber_time_k: f32,
     pub muzzle_speed: f32,
     pub air_resistance: f32,
     /// The flight's length at most, metres.
@@ -144,6 +151,11 @@ impl AmmoParams {
             k_max_damage_distance: number("k_max_damage_distance", 1.0)?,
             k_min_damage_distance: number("k_min_damage_distance", 1.0)?,
             k_power: number("k_power", 1.0)?,
+            k_stamina_damage: number("k_stamina_damage", 1.0)?,
+            chamber_time_k: match number("srp_chamber_time_k", 1.0)? {
+                k if k.is_finite() && k > 0.0 => k,
+                k => return Err(ConfigError(format!("`data.srp_chamber_time_k` {k} is not a factor above 0"))),
+            },
             muzzle_speed: number("muzzle_speed", 0.0)?,
             air_resistance: number("air_resistance", 0.0)?,
             distance: number("distance", 0.0)?,
