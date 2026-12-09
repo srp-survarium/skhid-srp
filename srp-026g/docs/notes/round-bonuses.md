@@ -2,7 +2,8 @@
 
 The owner, 2026-12-09: the 12.7x54 PT (`ammo_12.7x54_pt`) becomes a support round instead of a
 one-shot one: wall penetration +30 % (walls only, not armour), stamina damage x2, chambering 25 %
-faster; nothing else of it changes. It fits the VSSK Vychlop (`wpn_vssk`) and its camo copy the
+faster; then (2026-12-10) "let's go without stamina damage" and wall penetration +40 %. Nothing
+else of it changes. It fits the VSSK Vychlop (`wpn_vssk`) and its camo copy the
 SV-1367 Dusk (`wpn_vssk_camo`, retired into the Vychlop since revision 90): the dictionary's
 `items_compatibility` pairs it with these two alone.
 
@@ -11,19 +12,19 @@ so build-content wants the `next` row):
 
 | column | key | PT | others |
 |---|---|---|---|
-| `stamina` | `data/k_stamina_damage` | 2 (was 1) | 1 |
-| `wall_pierce` | `data/srp_wall_pierce` (srp's) | 0.3 | none |
+| `stamina` | `data/k_stamina_damage` | 1 (the stock 1, kept as a column) | 1 |
+| `wall_pierce` | `data/srp_wall_pierce` (srp's) | 0.4 | none |
 | `chamber_k` | `data/srp_chamber_time_k` (srp's) | 0.75 | none |
 
 - **Stamina damage** is the game's own key: a bullet that hits drains the weapon's `stamina_damage`
   x the round's `k_stamina_damage` (ammo data +10h) x max(0, 1 + S66) (`base_player::hit_impl`
-  0x2D9D78, `stamina_and_modifiers.md`). Data only. The bots' stand-in bench reads it
+  0x2D9D78, `stamina_and_modifiers.md`). Data only; the PT keeps 1. The bots' stand-in bench reads it
   (`standin_damage::hit`); nothing else of srp's models a hit's stamina.
 - **Wall penetration.** Patch 317 (`weapon-rolls.md`, "Wall penetration") weighs a wall's armour as
   A / (1 + w) for a weapon's bullets; patch 342 adds the round's share r: A / ((1 + w) + r), in that
   order in single precision. A bullet's round is its +40h, the ammo data (an ammo item's +268h:
   instant_fire 0x2E24E0, bullet::bullet 0x32BACE). A body's armour and the bullet's piercing are
-  untouched. The PT on the Vychlop (P 0.7) gets through stone (0.7 / 1.3), keeping 44 % (the card's
+  untouched. The PT on the Vychlop (P 0.7) gets through stone (0.7 / 1.4), keeping 53 % (the card's
   Pierces line, `pierce_lines`, and the damage calculator weigh it the same).
 - **Chambering.** The chamber state plays its clip at length / chamber_a_round_time x
   max(0, 1 + S21) (get_weapon_lexeme 0x30E510, apply_modifier at 0x30E58D). Patch 342 divides that
