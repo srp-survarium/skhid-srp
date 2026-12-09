@@ -465,13 +465,14 @@ class MapEditorEdits(unittest.TestCase):
                                enumerate(['wpn_rifle.options', 'wpn_pistol.options', 'wpn_lonely.options',
                                           'ammo/ap.options', 'ammo/fmj.options', 'ammo/spare.options',
                                           'wpn_even.options', 'ammo/even.options', 'wpn_vssk.options',
-                                          'ammo/vps.options', 'ammo/pt.options'], 1)],
+                                          'ammo/vps.options', 'ammo/pt.options', 'wpn_walls.options'], 1)],
                 'items_compatibility': {'a': {'first_item': 1, 'second_item': 4},
                                         'b': {'first_item': 5, 'second_item': 1},
                                         'c': {'first_item': 2, 'second_item': 5},
                                         'd': {'first_item': 7, 'second_item': 8},
                                         'e': {'first_item': 9, 'second_item': 10},
-                                        'f': {'first_item': 11, 'second_item': 9}}}),
+                                        'f': {'first_item': 11, 'second_item': 9},
+                                        'g': {'first_item': 12, 'second_item': 8}}}),
             # P = 0.25 x 1.2 = 0.3 through concrete (0.23), keeping 44 %; x 1.1 = 0.275, 32 %.
             W + 'wpn_rifle.options': card({'bullet_pierce': 0.25}),
             # P = 0.1 x 1.1: through glass only, all of its damage.
@@ -479,6 +480,8 @@ class MapEditorEdits(unittest.TestCase):
             W + 'wpn_lonely.options': card({'bullet_pierce': 0.5}),
             # P = 0.2 x 1.0 = brick's 0.2: stopped there (try_pierce stops at P <= A).
             W + 'wpn_even.options': card({'bullet_pierce': 0.2}),
+            # The same with wall penetration 0.1 (exe patch 317): brick weighs 0.2 / 1.1, through, 18 %.
+            W + 'wpn_walls.options': card({'bullet_pierce': 0.2, 'srp_wall_pierce': 0.1}),
             # The VSSK (0.7): VPS (x 1.2 = 0.84) gets through stone keeping 32 %; PT (x 1.0) meets
             # stone's 0.7 and stops there: concrete, keeping 94 %.
             W + 'wpn_vssk.options': card({'bullet_pierce': 0.7}),
@@ -510,11 +513,11 @@ class MapEditorEdits(unittest.TestCase):
             # <weapon dict id>:<tier rank>:<text>:<percent>
             self.assertEqual(got, {'ammo/ap.options': '1:2:st_concrete:44',
                                    'ammo/fmj.options': '1:2:st_concrete:32 2:0:st_glass:100',
-                                   'ammo/even.options': '7:0:st_glass:100',
+                                   'ammo/even.options': '7:0:st_glass:100 12:1:st_brick:18',
                                    'ammo/vps.options': '9:3:st_stone:32', 'ammo/pt.options': '9:2:st_concrete:94'})
             # No weapon grows; a round no weapon fires gets no line.
             for p in ('wpn_rifle.options', 'wpn_pistol.options', 'wpn_lonely.options', 'wpn_even.options',
-                      'ammo/spare.options'):
+                      'wpn_walls.options', 'ammo/spare.options'):
                 self.assertFalse((root / 'out' / W / p).exists(), p)
         # Tiers whose armour does not rise are refused (a material retuned out of order).
         files = {p: bytearray(b) for p, b in live.items()}

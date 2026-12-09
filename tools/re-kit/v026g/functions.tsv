@@ -2897,3 +2897,18 @@ va	status	ref_021d	name
 0x00511ca0	observed		Scaleform::GFx::MovieImpl::AdvanceFrame
 0x00205ba0	observed		vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]
 0x002850e0	observed		survarium::lobby_player_variant::assign [descriptive]
+0x00511700	observed		Scaleform::GFx::Movie::CreateObject
+0x002d5300	verified		survarium::player_input_list::player_input_list [descriptive]
+0x002d5400	verified		survarium::player_input_times::construct_pool [descriptive]
+0x002d46b0	verified		survarium::player_input_list::construct_range [descriptive]
+0x002d4750	verified		survarium::player_input_times::construct_range [descriptive]
+0x002d4700	verified		survarium::player_input_list::destroy_range [descriptive]
+0x002d4800	verified		survarium::player_input_times::destroy_range [descriptive]
+0x002d4050	verified		survarium::player_input_lists::resize [descriptive]
+0x002d41d0	verified		survarium::player_input_times_lists::resize [descriptive]
+0x002d53c0	verified		survarium::player_input_list::clear [descriptive]
+0x002d3bc0	verified		survarium::input_event_list::input_event_list [descriptive]
+0x002d3e40	verified		survarium::input_event_list::construct_pool [descriptive]
+0x002d3d70	verified		survarium::input_event_list::allocate_node [descriptive]
+0x002d4be0	verified		survarium::input_event_list::unlink_oldest [descriptive]
+0x002d3df0	verified		survarium::input_event_list::clear [descriptive]

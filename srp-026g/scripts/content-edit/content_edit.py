@@ -840,7 +840,9 @@ def pierce_lines(read, paths, spec):
     above the material's armor A (it stops at P <= A; A = 0 lets every bullet through); the rank the
     tier's place, 0 the softest (the lobby compares cards by it); the percent what of its damage it
     keeps there, round(100 x pierce_kept). P is the weapon's parameters/bullet_pierce x the round's
-    data/k_arp (bullet::bullet 0x32BA60: +74h = ammo +24h x weapon +520h). spec["tiers"]:
+    data/k_arp (bullet::bullet 0x32BA60: +74h = ammo +24h x weapon +520h); a wall's A is weighed as
+    A / (1 + w), w the weapon's parameters/srp_wall_pierce (exe patch 317; 0 without the key, and
+    its rolls are an item's own, not the config's). spec["tiers"]:
     [material, text], softest first, their game_materials/game.materials `armor` rising from 0.
     The round carries its weapons' texts, the weapon none: no weapon config grows (several are
     within 3 entries of the client's arena, tables.rs MAX_CONFIG_ENTRIES); the lobby takes a
@@ -882,7 +884,9 @@ def pierce_lines(read, paths, spec):
             if pierce is None or k_arp is None:
                 continue
             bullet = single(pierce * k_arp)
-            rank, wall, text = [(rank, a, text) for rank, (a, text) in enumerate(tiers) if a == 0 or bullet > a][-1]
+            factor = single(1 + (number(w, 'parameters/srp_wall_pierce') or 0))
+            weighed = [(rank, single(a / factor), text) for rank, (a, text) in enumerate(tiers)]
+            rank, wall, text = [(rank, a, text) for rank, a, text in weighed if a == 0 or bullet > a][-1]
             percent = math.floor(100 * pierce_kept(bullet, wall) + 0.5)
             lines.setdefault(m, {})[wid] = '%d:%s:%d' % (rank, text, percent)
     return {m: ' '.join('%d:%s' % (wid, line) for wid, line in sorted(texts.items())) for m, texts in lines.items()}

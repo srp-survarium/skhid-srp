@@ -15,10 +15,18 @@ the next).
   - the trap;
   - the oxygen tank;
   - and two group keys: **Next artifact**, **Next medkit** (below).
-- **No default keys.** Options, Controls, the game group: one row each ("Use Onyx", "Throw
-  RGD-5 grenade", "Use oxygen tank", ...; `st_use_<item>_action` in every
+- **No default keys but the oxygen tank's, Z** (the owner, 2026-12-09; the exe's key name `kZ`
+  at 0x9FDC70, no other row's default). Options, Controls, the game group: one row each ("Use
+  Onyx", "Throw RGD-5 grenade", "Use oxygen tank", ...; `st_use_<item>_action` in every
   `client-patches/localization/*.tsv`). Bound and saved as any key (`bind use_onyx kF5` in
   `user.cfg`).
+  - **A saved `user.cfg`:** the binder binds every row's default when it is made
+    (set_default_controls 0x2078A0, from the construction 0x207888), then `user.cfg`'s `bind`
+    lines run; the save writes a `bind` line for each bound key and nothing for an unbound
+    action (no `unbindall`). So a player whose `user.cfg` never bound `use_oxygen_tank` has Z
+    at the next start, unless his `user.cfg` binds Z to another match action (kinds that meet
+    5): bind_key then takes Z from the tank's row, which stays unbound. One who bound it keeps
+    his key (his line rebinds the first key).
 - Action names: `use_onyx`, `use_spring`, `use_lifebone`, `use_bandages`, `use_medkit`,
   `use_military_medkit`, `use_blackmarket_medkit`, `use_science_medkit`, `use_antitoxin`,
   `use_painkiller`, `use_rgd5`, `use_rdgm`, `use_trap`, `use_oxygen_tank`, `use_next_artefact`,
@@ -30,7 +38,7 @@ the next).
   The same input bit, under the same condition: while the game would set the quick-use bit
   for that slot's key (its event down, held or up this tick, or held from before).
 - **The slot:** the first of the six quick slots, in the hud's order, whose item is that type
-  (the pockets, then the oxygen tank on the back, then the artefact containers).
+  (the pockets, then the artefact containers).
 - **Nothing of that type in the six quick slots: nothing happens.** An item past the sixth
   quick slot has no quick key, so no item key either.
 - **Artefacts:** as the quick key: every ready copy of the kind fires (`artefacts.md`). With H
@@ -38,7 +46,9 @@ the next).
 - **Grenades:** the press throws that grenade, as its pocket's quick key does: the game gives
   that pocket's grenade set the press and the release, as G does the first grenade pocket's.
   G is unchanged.
-- **The oxygen tank:** any oxygen pack (its class, whatever the item); a kit has one back.
+- **The oxygen tank:** it has no quick slot (patch 254, 2026-12-09); its key is patch 252's
+  tank command (bit 29 alone, `tank-autostart.md`), the one way to use it besides the respawn
+  start.
 - **Next artifact / Next medkit** (the owner's pick, 2026-11-15): the first item of the group, in
   quick-slot order, that a press of its quick key would use now. No cycling, no state.
   - the artefacts: any artefact in a container, ready: passive (not active), not cooling, and one

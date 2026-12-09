@@ -279,6 +279,8 @@ pub mod shell_reload_aim;
 pub mod sprint_recoil;
 // patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
 pub mod recoil;
+// patch 317: a weapon's wall penetration, a wall's armour weighed as A / (1 + its srp_wall_pierce)
+pub mod wall_pierce;
 // patch 309: a weapon hidden while aimed leaves nothing in the scene
 pub mod weapon_hide;
 // patch 311: what a match's rules put in its project leaves it with the match
@@ -302,3 +304,5 @@ pub mod perf_readout;
 pub mod perf_collect;
 // patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
 pub mod input_timeline;
+// patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
+pub mod input_list_room;

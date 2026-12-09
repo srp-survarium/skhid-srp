@@ -19,7 +19,7 @@ use survarium::v026g::match_msgs::static_info::MatchItem;
 use survarium::v026g::modifications::{self, Modification, Modifications};
 use survarium::v026g::skills::{MODIFIERS, slot_modifier};
 use survarium::v026g::ui_properties::{UiProperties, UiProperty};
-use survarium::v026g::{bot_skills, damage, golden, item_params, loadouts, scopes, weapon_kit};
+use survarium::v026g::{bot_skills, damage, golden, item_params, scopes, weapon_kit};
 
 use crate::Lang;
 use crate::cosmetics::{self, Page};
@@ -41,8 +41,6 @@ const ARMOUR: [(usize, &str, &str); 7] = [
 const WEAPONS: [(usize, [usize; 2]); 2] = [(7, [8, 9]), (10, [11, 12])];
 /// The weapon the lobby's speed box counts in hands: the first.
 const FIRST_WEAPON: u8 = 7;
-/// The backpack's slot, where an oxygen tank is worn.
-const BACK: usize = 3;
 /// The pockets (drugs, boosters, traps, grenades, artefacts).
 const POCKETS: [u8; 6] = survarium::v026g::loadouts::POCKET_SLOTS;
 /// The four ammunition slots after the pockets.
@@ -176,13 +174,11 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
                 .filter_map(|held| body.items.get(usize::from(held.item_index)))
                 .map(|descr| descr.dict_id)
                 .collect();
-            let tank = held(BACK).is_some_and(|(descr, _)| loadouts::is_oxygen_tank(descr.dict_id));
             let containers = bot_skills::kit_modifier(&profile_items, &slots, &kit.modifiers, slot_modifier::ARTEFACT_SLOTS);
             let layout = account.kit_layout(kit.id);
             let places = quick_places(
                 layout.as_ref().map_or(0, |layout| layout.pockets()) as usize,
                 containers.round().max(0.0) as usize,
-                tank,
                 |place| held(pocket_slot(place)).is_some(),
             );
             let pockets: Vec<Value> = places
@@ -200,10 +196,6 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
                     }
                     QuickPlace::Pocket(None) => json!({ "at": at, "kind": "empty", "label": modifiers::text(lang, "st_filter_items") }),
                     QuickPlace::Container => json!({ "at": at, "kind": "container", "label": container_label(lang) }),
-                    QuickPlace::Tank => {
-                        let (descr, _) = held(BACK).expect("a worn tank");
-                        json!({ "at": at, "kind": "tank", "item": item(account, descr, lang) })
-                    }
                 })
                 .collect();
             json!({
@@ -231,31 +223,27 @@ enum QuickPlace {
     Pocket(Option<usize>),
     /// An artefact container (found in a match, so empty in a kit).
     Container,
-    /// The worn oxygen tank's place (its quick key).
-    Tank,
 }
 
 /// The kit's quick places as the lobby's information window draws them, by
 /// place (0 to 5; the doll has them left and right of the trousers and the
 /// boots, odd ones on the right): the first `pockets` are open pockets, each
 /// where its item was put; then the containers (`containers`, as many as the
-/// places the held pockets leave) and the worn tank's place, in the last free
-/// places of the ones shown. `held(place)` says whether pocket `place` holds an
-/// item; `tank` whether the kit wears an oxygen tank. The rest are not drawn.
-fn quick_places(pockets: usize, containers: usize, tank: bool, held: impl Fn(usize) -> bool) -> Vec<(usize, QuickPlace)> {
+/// places the held pockets leave), in the last free places of the ones shown.
+/// `held(place)` says whether pocket `place` holds an item. The rest are not
+/// drawn. A worn oxygen tank has no quick place (only the back slot's).
+fn quick_places(pockets: usize, containers: usize, held: impl Fn(usize) -> bool) -> Vec<(usize, QuickPlace)> {
     const PLACES: usize = POCKETS.len();
     let pockets = pockets.min(PLACES);
     let empty: Vec<usize> = (0..PLACES).filter(|&place| place >= pockets || !held(place)).collect();
     let taken = PLACES - empty.len();
     let containers = containers.min(PLACES - taken);
-    let tank = tank && empty.len() > containers;
-    let extras = containers + usize::from(tank);
-    let shown = PLACES.min(pockets + extras);
-    let free = shown.saturating_sub(taken + extras);
+    let shown = PLACES.min(pockets + containers);
+    let free = shown.saturating_sub(taken + containers);
     let mut places: Vec<(usize, QuickPlace)> = (0..pockets).map(|place| (place, QuickPlace::Pocket(held(place).then_some(place)))).collect();
-    for (n, &place) in empty.iter().skip(free).take(extras).enumerate() {
+    for &place in empty.iter().skip(free).take(containers) {
         places.retain(|&(at, _)| at != place);
-        places.push((place, if tank && n == 0 { QuickPlace::Tank } else { QuickPlace::Container }));
+        places.push((place, QuickPlace::Container));
     }
     places.sort_by_key(|&(place, _)| place);
     places
@@ -526,23 +514,23 @@ fn bonus(dict_id: u16, origin: Origin, modification: &Modification, property: &U
 #[cfg(test)]
 mod tests {
     use super::*;
-    use QuickPlace::{Container, Pocket, Tank};
+    use QuickPlace::{Container, Pocket};
 
     /// As the lobby's information window: open pockets first, each where its item was put; the
-    /// containers and the tank's place in the last free places shown.
+    /// containers in the last free places shown.
     #[test]
     fn the_quick_places_are_the_lobbys() {
         // Three open pockets, none held, a container: the window of a new kit.
-        assert_eq!(quick_places(3, 1, false, |_| false), [(0, Pocket(None)), (1, Pocket(None)), (2, Pocket(None)), (3, Container)]);
-        // Pockets 0 and 2 held of four; two containers and a tank: six places at most, the extras in
-        // the last three free ones, an open pocket's among them.
+        assert_eq!(quick_places(3, 1, |_| false), [(0, Pocket(None)), (1, Pocket(None)), (2, Pocket(None)), (3, Container)]);
+        // Pockets 0 and 2 held of five; three containers: six places at most, the containers in the
+        // last three free ones, an open pocket's among them.
         assert_eq!(
-            quick_places(4, 2, true, |place| place == 0 || place == 2),
-            [(0, Pocket(Some(0))), (1, Pocket(None)), (2, Pocket(Some(2))), (3, Tank), (4, Container), (5, Container)]
+            quick_places(5, 3, |place| place == 0 || place == 2),
+            [(0, Pocket(Some(0))), (1, Pocket(None)), (2, Pocket(Some(2))), (3, Container), (4, Container), (5, Container)]
         );
         // Every place held: no room for a container.
-        assert_eq!(quick_places(6, 1, false, |_| true).len(), 6);
-        assert!(quick_places(6, 1, false, |_| true).iter().all(|&(_, place)| matches!(place, Pocket(Some(_)))));
+        assert_eq!(quick_places(6, 1, |_| true).len(), 6);
+        assert!(quick_places(6, 1, |_| true).iter().all(|&(_, place)| matches!(place, Pocket(Some(_)))));
     }
 
     /// A kit in a whole set (the test data's Zubr UM-4, `game_data::TEST_SETS`) has the set's two

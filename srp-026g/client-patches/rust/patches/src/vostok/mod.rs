@@ -236,6 +236,7 @@ pub mod statistics;
 pub mod weapon_stats;
 pub mod second_sight;
 pub mod recoil;
+pub mod wall_pierce;
 pub mod sight_view;
 pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Held, Life, Progress, Saving, ScoreEvent, Team, BATTERIES};
 
@@ -253,6 +254,7 @@ pub mod animation_id;
 pub mod bake_gpu;
 pub mod deserialize;
 pub mod effect_presenter;
+pub mod input_lists;
 
 pub mod match_message;
 pub mod packet_recovery;

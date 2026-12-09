@@ -102,9 +102,9 @@ modifications	kind	value	op	drop_weight	stacks
 1472	parameters/chamber_a_round_modifier	0.08	1	10	
 1473	parameters/chamber_a_round_modifier	0.09	1	8	
 1474	parameters/chamber_a_round_modifier	0.1	1	6.4	
-2002	parameters/bullet_damage	0.03	2	10	
-2003	parameters/bullet_damage	0.04	2	8	
-2004	parameters/bullet_damage	0.05	2	6.4	
+2002	parameters/stopping_power	0.06	2	10	
+2003	parameters/stopping_power	0.07	2	8	
+2004	parameters/stopping_power	0.08	2	6.4	
 2012	damage_distance	0.15	2	10	
 2013	damage_distance	0.2	2	8	
 2014	damage_distance	0.25	2	6.4	
@@ -134,6 +134,6 @@ modifications	kind	value	op	drop_weight	stacks
 2102	parameters/weight	-0.1	2	0	
 2103	parameters/weight	-0.12	2	0	
 2104	parameters/weight	-0.15	2	0	
-2112	parameters/bullet_pierce	0.03	2	10	
-2113	parameters/bullet_pierce	0.04	2	8	
-2114	parameters/bullet_pierce	0.05	2	6.4	
+2112	parameters/srp_wall_pierce	0.08	1	10	
+2113	parameters/srp_wall_pierce	0.09	1	8	
+2114	parameters/srp_wall_pierce	0.1	1	6.4	

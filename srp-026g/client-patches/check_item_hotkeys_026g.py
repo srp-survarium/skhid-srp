@@ -35,7 +35,9 @@ harnesses. The game's own code runs:
   look) on a made-up handler whose game world's network client's local
   player holds a kit (pockets, gear, artefact containers: the game's own
   quick_slot_to_inventory_slot 0x2FE7F0 orders them; an oxygen pack has the
-  game's oxygen_tank vtable 0xA1C874). For each of the fourteen type keys,
+  game's oxygen_tank vtable 0xA1C874 and no quick slot, patch 254). For each
+  of the thirteen type keys (the oxygen tank's is patch 252's,
+  check_tank_autostart_026g.py),
   each kit, each event (down, held, up, held from before) the build's mask
   for that key is the original's for the quick-use key (39h + n) of the
   first quick slot holding its item, and the original's mask with nothing
@@ -96,6 +98,7 @@ GROUPS = (("use_next_artefact", 0x58), ("use_next_medkit", 0x59))   # a group's 
 # patch 206's row after them: the second sight's switch, kinds 5, default kY (the exe's name 0x9FDCC8)
 SCOPE_NEXT = ("scope_next", 0x5A, 0x9FDCC8)
 PTT_ALL = ("ptt_all", 0x5B, 0x9FDD30)                # patch 66's push-to-talk of the radio to all, kind 8, kI
+TANK_DEFAULT = 0x9FDC70                              # use_oxygen_tank's default key, kZ (the exe's name)
 MEDKIT_VTABLE = 0xA1C79C                            # every drug's (medkit's ctor 0x33CAE6)
 ONYX_VT, SPRING_VT = WORLD + 0xA00, WORLD + 0xB00    # made-up artefact vtables: +80h their kind's enable_active
 # Group kits: (slot or "c" for the next container, dict id, vtable, {offset: (struct format, value)}), then
@@ -140,9 +143,9 @@ KITS = (
 
 
 def quick_order(fixed, containers):
-    """What the quick slots hold in the game's order: a dict id, OXYGEN, None (an empty container)."""
-    kind = lambda item: OXYGEN if isinstance(item, tuple) else item
-    order = [kind(fixed[s]) for s in (13, 14, 15, 16, 17, 18, 3, 0, 1, 2, 4, 5, 6) if s in fixed]
+    """What the quick slots hold in the build's order: a dict id, None (an empty container); the back's
+    oxygen pack has none (patch 254)."""
+    order = [fixed[s] for s in (13, 14, 15, 16, 17, 18, 0, 1, 2, 4, 5, 6) if s in fixed]
     return order + list(containers)
 
 
@@ -323,7 +326,7 @@ def main():
     moved = [row(patched, actions + 20 * i) for i in range(ROWS)]
     named = lambda run, r: (run.string(r[0]),) + r[1:]
     want = [named(patched, built_row(r)) for r in game] \
-        + [(name, action, 5, 0, 0) for name, action, _ in KEYS] + [(name, action, 5, 0, 0) for name, action in GROUPS] \
+        + [(name, action, 5, 0, TANK_DEFAULT if action == OXYGEN_KEY else 0) for name, action, _ in KEYS] + [(name, action, 5, 0, 0) for name, action in GROUPS] \
         + [(SCOPE_NEXT[0], SCOPE_NEXT[1], 5, 0, SCOPE_NEXT[2]), (PTT_ALL[0], PTT_ALL[1], 8, 0, PTT_ALL[2])]
     report([named(patched, r) for r in moved] == want
            and game == [row(patched, GAME_TABLE + 20 * i) for i in range(GAME_ROWS)],
@@ -424,6 +427,8 @@ def main():
         nothing, _ = stock.build()
         lines, wrong = [], 0
         for name, action, dict_id in KEYS:
+            if dict_id == OXYGEN:
+                continue
             slot = next((n for n, d in enumerate(order[:6]) if d == dict_id), None)
             quick = None if slot is None else QUICK_USE + slot
             for state, how in ((DOWN, "down"), (HOLD, "held"), (UP, "up"), (None, "held from before")):
