@@ -500,3 +500,4 @@ engine_weapon_remove_aimed_scope	0x244c50	ESI:weapon EDI:scene_reference	void en
 engine_set_model_visible	0x253e0	ESP+4:receiver ESP+8:model ESP+12:surface ESP+16:views	void engine_set_model_visible(struct scene_renderer *renderer, struct scene_model_ref *model, unsigned int surface, unsigned int views)	thunk	
 engine_lobby_character_on_player_ready	0x284f20	ECX:lobby_character ESP+4:result	void engine_lobby_character_on_player_ready(struct lobby_character *character, const struct queries_result *result)	thiscall	
 engine_managed_release	0x011450	ECX:holder	void engine_managed_release(void *holder)	thunk	
+engine_ps_texture_set	0x3d6960	ESP+4:handler ESP+8:name ESP+12:texture	unsigned char engine_ps_texture_set(struct ps_textures_handler *handler, const char *name, struct res_texture *texture)	stdcall	
