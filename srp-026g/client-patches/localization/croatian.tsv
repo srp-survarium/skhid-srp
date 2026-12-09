@@ -4741,6 +4741,7 @@ st_srp_vulkan_overlay_full	Potpuno
 st_srp_vulkan_overlay_hint	Prikazuje brzinu igre na zaslonu.
 st_srp_vulkan_tear_free	Bez trganja uz isključen vsync
 st_srp_vulkan_tear_free_hint	Čuva cjelovitu sliku uz isključenu okomitu sinkronizaciju.\n+ Bez trganja slike pri brzom okretanju\n- Nešto veće kašnjenje nego uz samo isključen vsync
+st_srp_wall_pierce	Probijanje zidova
 st_srp_weapon069_akmsu_desc	Skraćeni AKMS sa sklopivim kundakom, streljivo: 7.62x39. Omogućuje pojedinačnu i automatsku paljbu.
 st_srp_weapon069_akmsu_name	AKMSU
 st_srp_weapon069_famas_desc	Francuska jurišna puška bullpup rasporeda, streljivo: 5.56x45. Omogućuje pojedinačnu paljbu, rafale od tri metka i automatsku paljbu.

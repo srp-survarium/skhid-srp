@@ -71,3 +71,28 @@ the lobby card shows all three (`flash/lobby_menu`, `WeaponDetails.as`, `ItemCom
   `st_srp_weapon_chamber`.
 - Only the weapon's own modifications (with its defaults), never the player's; Alt held adds the
   kit's and the skills' (alt-weapon-stats.md).
+
+## Wall penetration in place of armour penetration (2026-12-09)
+
+The owner: "penetration modifier should be replaced with wall penetration and be increased to
+8/9/10". `wall-pierce-rolls-1.json` edits 2112-2114 in place: `parameters/srp_wall_pierce`, type 1,
++0.08/+0.09/+0.10 (the values are `modifications.tsv`'s), card property 192 (`st_srp_wall_pierce`,
+"Wall penetration", like 191), icon 32 kept, `lobby_info/srp_wall_pierce`. Same ids, type 13 and drop
+weights: an owned armour penetration roll is the wall penetration roll of its grade.
+
+- **The key.** Every weapon config gets `parameters/srp_wall_pierce` at 0, since the cook skips a key
+  the config lacks. One entry: the premium Remington 700 has 566, so `tables::MAX_CONFIG_ENTRIES` is
+  566; patch 161's 64 KB arena holds it (attachments.md, "A gun's config has room for it"). A type 3
+  add only on rolled guns would have needed no entry, but the server and `modifications.tsv` read a
+  modifier's value as a number.
+- **The rule** (exe patch 317, client_patch.md 3.137): a weapon's bullets weigh a wall's armour as
+  A / (1 + w), w its cooked key: they get through when P > A / (1 + w), and keep patch 175's k of that
+  A. The bullet's piercing (armour on a body) is its own: the roll no longer raises it.
+- **The card:** the roll's own line, "Wall penetration: +8%". The armour penetration bar no longer
+  takes it (its property is no longer 3). The Pierces row is computed from the weapon's config
+  (`content_edit.py` `pierce_lines` weighs A / (1 + the config's key), 0 today), not from an item's
+  rolls: it shows the weapon without its roll, as it did before.
+- **The damage calculator** (`scripts/damage-calc`, the site's `calc.js`): a wall's A / (1 + the
+  weapon's srp_wall_pierce, after its chosen rolls); the site's data takes the key at its next build.
+- A simulation change (`next` row). The match server's bots decide a shot through cover from the
+  weapon's stock piercing (`reflex.rs` `weapon_pierce_of`), without the roll, as before.

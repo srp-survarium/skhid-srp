@@ -4741,6 +4741,7 @@ st_srp_vulkan_overlay_full	Completo
 st_srp_vulkan_overlay_hint	Mostra o desempenho do jogo na tela.
 st_srp_vulkan_tear_free	Sem tearing com V-Sync desligado
 st_srp_vulkan_tear_free_hint	Mantém a imagem inteira com a sincronização vertical desligada.\n+ Sem linhas de corte ao girar rápido\n- Um pouco mais de atraso de entrada que só desligar o V-Sync
+st_srp_wall_pierce	Penetração em paredes
 st_srp_weapon069_akmsu_desc	AKMS encurtada com coronha dobrável, munição: 7.62x39. Possui modo de disparo único e automático.
 st_srp_weapon069_akmsu_name	AKMSU
 st_srp_weapon069_famas_desc	Rifle de assalto bullpup francês, munição: 5.56x45. Possui modos de disparo único, rajada de três tiros e automático.
