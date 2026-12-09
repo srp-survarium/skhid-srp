@@ -277,6 +277,8 @@ pub mod shell_reload_aim;
 pub mod sprint_recoil;
 // patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
 pub mod recoil;
+// patch 317: a weapon's wall penetration, a wall's armour weighed as A / (1 + its srp_wall_pierce)
+pub mod wall_pierce;
 // patch 309: a weapon hidden while aimed leaves nothing in the scene
 pub mod weapon_hide;
 // patch 311: what a match's rules put in its project leaves it with the match

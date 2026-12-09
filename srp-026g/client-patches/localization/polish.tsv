@@ -4741,6 +4741,7 @@ st_srp_vulkan_overlay_full	Pełna
 st_srp_vulkan_overlay_hint	Pokazuje na ekranie, jak szybko działa gra.
 st_srp_vulkan_tear_free	Bez rozrywania bez V-Sync
 st_srp_vulkan_tear_free_hint	Obraz się nie rwie, gdy synchronizacja pionowa jest wyłączona.\n+ Brak rozdartych linii przy szybkim obrocie\n- Nieco większe opóźnienie niż samo wyłączenie VSync
+st_srp_wall_pierce	Przebijanie ścian
 st_srp_weapon069_akmsu_desc	Skrócony AKMS ze składaną kolbą, amunicja: 7,62x39. Ogień pojedynczy i ciągły.
 st_srp_weapon069_akmsu_name	AKMSU
 st_srp_weapon069_famas_desc	Francuski karabinek automatyczny w układzie bullpup, amunicja: 5,56x45. Ogień pojedynczy, seriami po trzy strzały i ciągły.

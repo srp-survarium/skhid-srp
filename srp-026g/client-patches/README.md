@@ -8903,3 +8903,15 @@ server (client report kind 6, `srp_validate::perf_report`, logged in `logs/perf.
   (`Connection::tell`, once) and logged; the file closed.
 
 Nothing a match computes. The server must ship with it (kind 6). Not played.
+
+## A weapon's wall penetration (patch 317, unreleased)
+
+The weapons' armour penetration rolls 2112-2114 become wall penetration, +8/+9/+10 % (the owner,
+2026-12-09). Each weapon config has `parameters/srp_wall_pierce` at 0, which the rolls raise
+(`wall-pierce-rolls-1.json`). The patch reads a weapon's cooked value w when the weapon is made
+(`sights.made`, after patch 206) and keeps it until the weapon is destroyed. In try_pierce
+(`bullet.wall_armour`, 0x32D989), before patch 175's k, a bullet of that weapon (its +0Ch is the
+weapon + 10h) weighs the wall's armour as A / (1 + w): it gets through when P > A / (1 + w) and keeps
+k of that A. The bullet's own piercing, a body's hit and the world are unchanged. A simulation change
+(the `next` row). `check_wall_pierce_026g.py` (`tools/check wall-pierce`) runs both sites in the build
+and the original (client_patch.md 3.137). Not played.

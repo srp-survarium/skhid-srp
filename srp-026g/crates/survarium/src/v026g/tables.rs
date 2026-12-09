@@ -46,15 +46,18 @@ fn parsed<T>(
 /// past it the items overwrite the arena's allocator and
 /// `vostok::configs::free_memory` (0x358A10) calls through it. The arena was
 /// 16 KB: the KS-23M of weapons-069@9 had 587 and, camouflaged and with
-/// decals, crashed every match at load (2026-11-01). 565 is the largest
+/// decals, crashed every match at load (2026-11-01). 565 was the largest
 /// stock weapon config's (the premium Remington 700's), which players ran
 /// with camouflage and decals in those 16 KB.
 ///
 /// Client patch 161 makes the arena 64 KB (`ITEM_CONFIG_ARENAS`): the bound
 /// on the plain config stays, and what a weapon's kit adds on top (one
 /// entry a fitted scope, muzzle device and grip, each a type 3 add to
-/// `data`) has the 48 KB beyond it, 2,000 entries.
-pub const MAX_CONFIG_ENTRIES: usize = 565;
+/// `data`) has the 48 KB beyond it, 2,000 entries. 566 since every weapon
+/// config holds `parameters/srp_wall_pierce` (wall-pierce-rolls-1.json, the
+/// wall penetration rolls' key): one entry, 24 bytes, inside the arena every
+/// supported client has.
+pub const MAX_CONFIG_ENTRIES: usize = 566;
 
 /// The entries of a config: each named value and each list element.
 pub fn config_entries(value: &ConfigValue) -> usize {
