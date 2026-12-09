@@ -11,7 +11,7 @@ import sys
 from unicorn import UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import *
 import patch_026g as base
-from check_artefacts_026g import Game, MEMORY, STACK, PLAYER, KITS, STOP, REGISTER, HOLDER_VT, DM, \
+from check_artefacts_026g import Game, MEMORY, STACK, PLAYER, KITS, STOP, REGISTER, HOLDER_VT, DM, config_bytes, \
     SPRING, PASSIVE_LINK, ACTIVE_LINK, STAGGER, MOVEMENT
 
 MEDKIT_VTABLE=0xA1C79C
@@ -640,9 +640,106 @@ def check_regeneration(data,kit=0):
         close(g.float(body+0xa8),.5)
     print('Regeneration booster: delay after Metabolism 3 -> 2 s less, limit 50 %/20 % -> 100 %, pools without regeneration and kits without it unchanged; native regenerate to full: PASS')
 
+HIT_BY_TYPE = 0x329FF0         # body_part_parameters::hit_by_type (part, bullet, hit, &damage, &piercing), `ret 14h`
+HIT_TAKEN, HIT_RETURN = 0x32A12F, 0x32A17C    # after all that takes from a hit; its epilogue (pop edi .. ret 14h)
+PLAYER_HIT = 0x2D9AE0          # base_player::hit, thiscall (time, attacker, part, kind, damage, piercing, initiator, item)
+CARRIER_TICK = 0x2DAAD3        # battery.carrier_tick: EBX the player, EDI now, EBP the tick's ms
+TANK_REDUCE, DRUG_REDUCE = 0x33E6F0, 0x33DB30  # oxygen_tank::reduce_damage, medkit::reduce_damage
+BIND = 0x33E960                # the protectors' delegate bind (the tank's ctor 0x33E1AD): EAX the delegate; (fn, 0, this, 0)
+PROTECTOR_VT = 0xA11274
+QUERY_RESOURCES = 0xE5B60      # vostok::resources::query_resources (cdecl)
+
+def check_overdose_unreduced(data):
+    # The overdose (patch 94's battery.carrier_tick, the painkiller's relief and
+    # the Black Market Medkit's at once) through the real overdose_tick, its hit
+    # taken by the game's own hit_by_type on one part. base_player::hit is a
+    # stub that hands its damage and piercing to hit_by_type (as hit_body_part
+    # 0x2E50D4 does), the rest of hit_by_type (the health, the routes) is cut
+    # at 0x32A12F, where all that takes from a hit is done. The protectors are
+    # the game's: a worn oxygen tank's (face, toxic, threshold over the dose:
+    # it blocks all of it), an antitoxin's (infection, toxic, x0.5); the kit's
+    # modifier 8 at -0.5 (anomaly_damage). Each takes from a toxic hit as ever,
+    # nothing from the dose.
+    g=MedicalGame(data)
+    model=g.read(PLAYER+0x2e0);g.word(model+0x3b8,model)   # the model's owner: model+3B0h the player
+    def part(name):
+        pool=g.block(0x400);text=g.block(16);g.emu.mem_write(text,name.encode()+b'\0')
+        g.word(pool+0x80,text);g.word(pool+0x7c,model)
+        for off in [0x9c,0xa0,0xb4]:g.word(pool+off,bits(1))
+        armour=g.block(0x20);g.word(armour+4,4);g.word(pool+0x18,armour)   # toxic: no armour
+        last=g.read(model+0x110)
+        while g.read(last):last=g.read(last)
+        g.word(last,pool)
+        return pool
+    face,infection=part('face'),part('infection')
+    def protector(pool,name,kind,coefficient,threshold,owner,reduce):
+        node=g.block(0x90);g.word(node,PROTECTOR_VT)
+        g.emu.mem_write(node+0x70,name.encode()+b'\0');g.word(node+0x80,kind)
+        g.word(node+0x84,bits(coefficient));g.word(node+0x88,bits(threshold))
+        g.call(BIND,(reduce,0,owner,0),eax=node+8)
+        g.word(pool+0xbc,g.read(pool+0xbc)+1);g.word(pool+0xc4,node);g.word(pool+0xc8,node)
+        return node
+    tank=g.block(0x300)
+    g.word(tank+0x28c,protector(face,'face',4,.01,.3,tank,TANK_REDUCE));g.emu.mem_write(tank+0x290,b'\1')
+    antitoxin=g.healing(('infection',),True)
+    g.word(antitoxin+0x294,protector(infection,'infection',4,.5,0,antitoxin,DRUG_REDUCE))
+    g.emu.mem_write(antitoxin+0x298,b'\1')
+    def drug(slot,tree,remaining,duration):
+        item=g.carried(True,True,slot)
+        config=g.block(0x400);g.emu.mem_write(config,config_bytes({'data':tree},config))
+        entry=g.block(0x200);holder=g.block(0x200)
+        g.word(item+0x25c,entry);g.word(entry+0x114,holder);g.word(holder+0x108,config)
+        g.word(item+0x29c,duration);g.word(item+0x2a0,bits(1));g.word(item+0x2a4,1000)
+        g.word(item+0x2a8,remaining);g.word(item+0x2ac,0)
+    # 6 s into the painkiller's relief (pressed 1 s, 5 s of its 10 left) and
+    # the medkit's (4 s of its 10 left): a tick of 50 ms takes 0.2 x 0.05.
+    drug(5,{'srp_overdose':{'toxic_per_sec':.2}},5000,10000)
+    drug(6,{'srp_painkiller_sec':10.},4000,13000)
+    hit=g.block(0x50);g.word(hit+0x1c,4);g.word(hit+0x3c,42000)
+    pierce=g.block(4);dose=g.block(8)
+    stub=g.block(0x40)
+    def hand_over(pool):
+        # mov eax,[esp+14h] / mov [dose],eax / lea eax,[esp+18h] / push eax / lea eax,[esp+18h] / push eax
+        # push hit / push -1 / push pool / call hit_by_type / mov eax,[esp+14h] / mov [dose+4],eax / ret 20h
+        code=b'\x8b\x44\x24\x14\xa3'+struct.pack('<I',dose)+b'\x8d\x44\x24\x18\x50\x8d\x44\x24\x18\x50'
+        code+=b'\x68'+struct.pack('<I',hit)+b'\x6a\xff\x68'+struct.pack('<I',pool)
+        call=stub+len(code);code+=b'\xe8'+struct.pack('<i',HIT_BY_TYPE-(call+5))
+        code+=b'\x8b\x44\x24\x14\xa3'+struct.pack('<I',dose+4)+b'\xc2\x20\x00'
+        g.emu.mem_write(stub,code)
+    g.emu.mem_write(PLAYER_HIT,b'\xe9'+struct.pack('<i',stub-(PLAYER_HIT+5)))
+    def taken(emu,address,size,_):emu.reg_write(UC_X86_REG_EIP,HIT_RETURN)
+    g.emu.hook_add(UC_HOOK_CODE,taken,begin=HIT_TAKEN,end=HIT_TAKEN)
+    # The tick's other hooks: Forest Protection's glow asks for its effects
+    # (query_resources, cdecl), never answered here.
+    def unanswered(emu,address,size,_):
+        esp=emu.reg_read(UC_X86_REG_ESP);emu.reg_write(UC_X86_REG_EIP,g.read(esp));emu.reg_write(UC_X86_REG_ESP,esp+4)
+    g.emu.hook_add(UC_HOOK_CODE,unanswered,begin=QUERY_RESOURCES,end=QUERY_RESOURCES)
+    def toxic(pool,name,amount):
+        text=g.block(16);g.emu.mem_write(text,name.encode()+b'\0');g.word(hit,text)
+        damage=g.block(4);g.word(damage,bits(amount));g.word(pierce,bits(1000))
+        g.call(HIT_BY_TYPE,(pool,0xffffffff,hit,damage,pierce))
+        return g.float(damage)
+    def overdose(pool,name):
+        text=g.block(16);g.emu.mem_write(text,name.encode()+b'\0');g.word(hit,text)
+        hand_over(pool);g.word(dose,0);g.word(dose+4,0)
+        g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42000,ebp=50)
+        return g.float(dose),g.float(dose+4)
+    for case,pool,name,before in [('a worn oxygen tank',face,'face',0),('an antitoxin',infection,'infection',.005)]:
+        close(toxic(pool,name,.01),before)
+        given,taken_=overdose(pool,name)
+        close(given,.01);close(taken_,.01)
+        print(f'Overdose with {case} on: a toxic hit of 0.01 leaves {before}, the dose 0.01 whole: PASS')
+    neither=part('face')
+    g.word(KITS+0xf4+8*4,bits(-.5))
+    close(toxic(neither,'face',.01),.005)
+    given,taken_=overdose(neither,'face')
+    close(given,.01);close(taken_,.01)
+    print('Overdose with neither (modifier 8 at -0.5): a toxic hit of 0.01 leaves 0.005, the dose 0.01 whole: PASS')
+
 def main():
     original=open(sys.argv[1],'rb').read()
     patched,_=base.build(original,'section',open(base.default_bin('section'),'rb').read(),None,open(base.late_join_bin(),'rb').read())
+    check_overdose_unreduced(patched)
     check_pressed_entry(patched)
     assert check_reload(patched)==check_reload(patched,2)
     assert check_second_wind(patched)==check_second_wind(patched,2)

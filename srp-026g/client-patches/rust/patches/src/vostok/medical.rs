@@ -322,14 +322,18 @@ pub fn overdose_tick(ctx: &Context<'_>) {
     DOSE.set(thread, Dose::Idle);
 }
 /// An overdose's hit in flight: inside it (`engine_player_hit`, on the
-/// simulation thread, which runs medkit::reduce_damage within) no drug's
-/// protection takes any of it off (the owner: "it cannot be reduced").
+/// simulation thread, which runs hit_by_type for each part it reaches)
+/// nothing takes any of it off (the owner: "it cannot be reduced").
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dose {
     Idle,
     Applying,
 }
 static DOSE: super::GameCell<Dose> = super::GameCell::new(Dose::Idle);
+/// Whether the hit hit_by_type takes now is an overdose's.
+pub fn dose_in_flight(thread: &Thread) -> bool {
+    DOSE.get(thread) == Dose::Applying
+}
 /// # Safety
 /// The player and medkit are live on this hook's simulation thread.
 pub(super) unsafe fn adjusted_duration(
@@ -743,9 +747,6 @@ pub fn hit(ctx: &mut Context<'_>) {
 }
 pub fn protect(ctx: &mut Context<'_>) {
     use raw::site::medical_protection as site;
-    if DOSE.get(ctx.thread()) == Dose::Applying {
-        return;
-    }
     // SAFETY: replacement of medkit::reduce_damage's complete body. Entry
     // arguments and protection records are borrowed, pierce stays untouched.
     unsafe {

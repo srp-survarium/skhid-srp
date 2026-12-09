@@ -138,3 +138,8 @@ order = 2
 site = "battery.carrier_tick"
 handler = "on_overdose_tick"
 order = 8
+
+# Its hit is taken whole: each part it reaches passes over everything that takes from a hit.
+[[hook]]
+site = "medical.unreduced"
+handler = "on_unreduced"

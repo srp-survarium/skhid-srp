@@ -229,12 +229,23 @@ make damage (though it cannot be reduced)".
   0x319AF0: a zone's rate x the tick, each tick, through the same call): kind toxic (4), on the face
   (its toxic damage goes to the `infection` pool, as Toxic Smoke's), no attacker (place 0xFF: a death
   of it has no killer, as a zone's), no initiator, no source item.
-- It cannot be reduced: its piercing (1000) is above any armour (hit_by_type 0x32A058: x (1 -
-  clamp(armour - piercing, 0, 1)), so isolation takes nothing; no drug's protection applies to it
-  (patch 94's medkit::reduce_damage, `medical.protection`, returns at once while the dose is in
-  flight), the antitoxin's halving and threshold included; Forest Protection's modifier 41 needs an
-  attacker. Modifiers 8 (`anomaly_damage`) and 51 (`toxic_damage`) still apply (0x332890, 0x3328F0):
-  no skill or item of today's data gives them.
+- It cannot be reduced (the owner, 2026-12-09: "oxygen tanks stop damage from green medkit +
+  painkiller"). While its hit is in flight (`overdose_tick`'s `Dose::Applying`), each part it reaches
+  passes over all that takes from a hit: patch 94's `medical.unreduced` at hit_by_type 0x32A012 goes
+  on at 0x32A12F, past apply_hit_modifiers 0x332810 (modifiers 8 `anomaly_damage` and 41, the
+  attacker's level rule), the part's protectors (+0C4h, each a delegate of a record linked into the
+  part: a worn oxygen tank's, a drug's, an Onyx's, modifier 51 `toxic_damage` on `infection`; the
+  shared protection 0x32A020), the armour with Isolation (0x32A058..0x32A0AC), the after-armour
+  functors, second_chance 0x332940 and friendly_anomaly 0x332A30. The health, the wounds and the
+  routes (0x32A12F on) are the game's. Any other hit is as before.
+- Before (from revision 82), read in the code: a worn, switched-on oxygen tank took all of it (its
+  record (face, toxic) on the face part, threshold 30..100 over a tick's dose: 0, oxygen_tank::
+  reduce_damage 0x33E6F0; set_active 0x33E400 links the record while the tank is on); Resistance
+  (skill 502, +0.05 isolation a rank at 0x32A083) took up to a quarter of its share routed to the
+  infection pool (route_damage 0x33FA80 gives the routed hits piercing 0; the face's own piercing
+  1000 is over any armour); the drugs' protections did not (patch 94's medkit::reduce_damage returned
+  at once in flight), nor the worn items' toxic armour on the face (piercing 1000), nor modifiers 8,
+  41, 50, 51, 54 (no attacker, none in today's data).
 - It sticks: the infection pool does not regenerate; the antitoxin and the yellow medkit cure it.
   What the player gets is the game's own: the pool's hit effect, the toxic sounds
   (`min/max_toxic_damage_sounds_interval`), the poisoning below full, death at 0.

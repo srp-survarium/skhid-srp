@@ -3592,6 +3592,8 @@ va	name	location	role	basis
 0x0033e790	survarium::oxygen_tank::serialize	stack+4	writer	inferred
 0x0033e7f0	survarium::oxygen_tank::deserialize	ECX	oxygen_tank	inferred
 0x0033e7f0	survarium::oxygen_tank::deserialize	stack+4	reader	inferred
+0x0033e960	survarium::damage_protector::bind_reduce_damage [descriptive]	EAX	a protector record's delegate (record +8h; the record's vtable 0xA11274), which hit_by_type calls at 0x32A04C with (hit, &damage, &piercing)	observed
+0x0033e960	survarium::damage_protector::bind_reduce_damage [descriptive]	stack+4..+10h	the member pointer (oxygen_tank::reduce_damage 0x33E6F0 in the tank's ctor 0x33E17D; medkit::reduce_damage 0x33DB30 binds the same), 0, its object, 0	observed
 0x0033eaa0	survarium::armor::armor	stack+4	armor receiver	inferred
 0x0033eaa0	survarium::armor::armor	stack+8	configuration	inferred
 0x0033efc0	survarium::armor::`scalar deleting destructor'	ECX	armor receiver	inferred
@@ -4445,6 +4447,8 @@ va	name	location	role	basis
 0x003fdcf0		ECX		auto
 0x003fdcf0		EAX		auto
 0x003fe000		EAX		auto
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	EAX	the delegate (a protector record +8h)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+4..+0Ch	the hit, &damage, &piercing (hit_by_type 0x32A042..0x32A04C)	observed
 0x00400940		entry ESP+4		auto
 0x00400940		entry ESP+12		auto
 0x00400940		entry ESP+8		auto

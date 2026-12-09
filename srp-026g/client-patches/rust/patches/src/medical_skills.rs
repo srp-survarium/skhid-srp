@@ -556,6 +556,17 @@ pub fn on_overdose_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// A part's hit_by_type: the overdose's hit passes over its modifiers,
+/// protectors (a worn oxygen tank's, a drug's) and armour (the owner: "it
+/// cannot be reduced").
+pub fn on_unreduced(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkillsOnUnreducedExit> {
+    if medical::dose_in_flight(ctx.thread()) {
+        Flow::Exit(crate::vostok::MedicalSkillsOnUnreducedExit::Unreduced)
+    } else {
+        Flow::Continue
+    }
+}
+
 pub fn on_duration_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::duration_start(ctx);
     Flow::Continue
