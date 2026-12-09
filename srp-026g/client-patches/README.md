@@ -278,6 +278,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/perf_readout.rs`, `src/perf_readout.toml`, `src/vostok/perf.rs`, `src/hud_options.rs` (`PERF_READOUT`, `running_frame_limit`), `../flash/hud/src/survarium/controls/PerfReadout.as`, `engine_026g.tsv` (`engine_get_thread_times`, `engine_open_thread`, `engine_swap_chain_get_device`, `engine_dxgi_device_get_adapter`, `engine_adapter3_query_video_memory_info`, `engine_dxgi_release`), `engine_dxgi_get_parent`, `sites_026g.tsv` (`renderer.presented`, `renderer.frame_synced`), `fields_026g.tsv` (`res_render_output.sync_interval`), `src/screenshot.rs` (`saves`), `src/frame_limit.rs` (`waited`) | Patch 285: the performance readout (`../docs/notes/perf-readout.md`): with Settings, Graphics, "Performance readout" ticked (a row under the quality rows, `../flash/main_menu/src/survarium/menu/Settings.as`) (`srp_perf_readout`, patch 83's settings, at once), each second the match hud shows under the fps and ping line the frame rate, the mean and worst frame time, the time in Present (`render_output.present`, order 5, to `renderer.presented` 0x13DD4B) and the wait for the GPU (to `renderer.frame_synced` 0x13DE5F, past r_gpu_sync's event_query::wait), the render thread's share (the second less those and patch 255's waits) and the logic thread's (GetThreadTimes), a frame patch 152 saved a screenshot in left out, the video memory used of its budget (IDXGIAdapter3::QueryVideoMemoryInfo of the swap chain's adapter, Windows 10 and DXVK; wined3d's guessed budget names no verdict) and the limit in words (frame rate limit, video memory, GPU, vertical sync, a frame limit or vsync outside the game, GPU or vertical sync under DXVK, CPU game thread, CPU render thread, none), then the worst of the last 60 seconds in the same words and a graph of them (a bar a second: its worst frame, coloured by its limit); one readout in ten to `srp_patches.log`, and every drop (a worst frame twice the minute's median and 8 ms over it) at once. Off: each hook reads the setting and returns. Nothing a match computes. Unit tests of the readout (`cargo test -p patches perf_readout`); not run on Windows, not played |
 | `rust/patches/src/perf_collect.rs`, `src/perf_collect.toml`, `src/hud_options.rs` (`PERF_COLLECT`), `src/vostok/run_log.rs` (`Kind::PERF`, `create_next`), `../crates/srp-validate/src/perf_report.rs`, `../servers/match-server/src/v026g/client_report.rs` (`perf_line`), `launcher/` (patch 18), `Skhid-collect-logs.cmd` | Patch 286: the launcher's "Measure performance" (`srp_perf_collect`, written by the launcher's settings gear's menu, launcher patch 18; `../docs/notes/perf-readout.md`, "Collected"): with it on, patch 285 measures and every match's seconds go to `game\logs\srp_perf.<start>.log` (a header, then a row a second of small numbers and the limit's letter; the oldest past 100 files or 500 MiB deleted), a match's options read (`static_info.options_read`, order 10) starting one, each match frame (`player_icons.update_start`, order 10) writing the seconds measured since, and the match's close (`match_recovery.close`, order 8) sending the summary (client report kind 6: fps median and 1 % low, worst frame, seconds by limit, drops, renderer, resolution, preset, revision; bounded, refused whole by the parse) which the server logs in `logs/perf.log`; Skhid-collect-logs.cmd takes the files. Nothing a match computes. Unit tests (`cargo test -p patches perf_collect`, `cargo test -p srp-validate perf_report`); not played, not run on Windows |
 | `rust/patches/src/input_timeline.rs`, `src/input_timeline.toml`, `src/vostok/match_input.rs`, `src/vostok/input.rs` (`InputHandler::turn`, `Rotation::values`), `../crates/srp-validate/src/timeline.rs`, `../servers/match-server/src/v026g/client_report.rs` (`Timeline`) | Patch 316: a match's input timeline, for diagnostics (`../docs/notes/match-input-timeline.md`): from the connection's first world (`world_load.loaded`, order 10) to the match's end (`game_world.finish`, order 2) or close (`match_recovery.close`, order 9), each key the game world is given pressed or let go (`tab_cursor.key`, order -1: bound or not, by its DirectInput code; none reaches it while the chat, the console or the menu has the keyboard), each mouse button pressed or let go and the mouse's movement while the view follows it (`mouse.read`, order 1; patch 202's line order 0), and the turn of each frame's input (`input_builder.end`, order 4), timed by the match's clock (the world core's time); nothing while the game counts a text input open (game +586Ch). A second at a time (mouse summed, turn summed, its events with their milliseconds) into pieces of one carrier (client report kind 7, at most 255 a match), each sent as soon as it is full (`game.tick`, order 11) and the last at the end or close; the server gathers a connection's pieces and logs one line in `logs/timeline.log`. Nothing a match computes. Unit tests (`cargo test -p patches input_timeline`, `cargo test -p srp-validate timeline`, the match server's `client_report`); not played, not run on Windows |
+| `rust/patches/src/input_list_room.rs`, `src/input_list_room.toml`, `src/vostok/input_lists.rs`, `check_input_list_room_026g.py` | Patch 318: a place's input lists keep 128 inputs, not 27, from a room of the process heap freed with the list (README "Room for a place's inputs"; `tools/check input-list-room`) |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -8915,3 +8916,49 @@ weapon + 10h) weighs the wall's armour as A / (1 + w): it gets through when P > 
 k of that A. The bullet's own piercing, a body's hit and the world are unchanged. A simulation change
 (the `next` row). `check_wall_pierce_026g.py` (`tools/check wall-pierce`) runs both sites in the build
 and the original (client_patch.md 3.137). Not played.
+
+## Room for a place's inputs (patch 318, unreleased)
+
+A match's world keeps each place's inputs in a list (`game_world_core` +2FCCh the player inputs,
++89D8h the profile inputs; 480h a place) and the times of those that came from the network in
+another (+0E3E4h, +10330h; 190h a place: the duplicate test of `change_input`). Each list has a pool
+of its own over 27 nodes inside it, and a full pool evicts the list's oldest node for a new one
+(`allocate_node` 0x1FCB60, 0x2D4350, 0x1FCB00 -> `evict_oldest` 0x2D48B0). The game replays those
+inputs: up to its history's 550 ms when a relay comes for a tick it has played, and from a loaded
+world's time to the present, 0.6 to 1.2 s and more, when it is resynced or enters. A place with more
+than 27 inputs in what is replayed is played without its first ones, and that game is out of step:
+one input a tick is 27 in 1.35 s, and a change of the fire key inside a tick is an input of its own
+(0xDD). Live, 2026-12-08: a key down and up every 20 ms put 64 to 100 inputs of one place within
+550 ms, and the other games of its four matches were resynced 4 to 51 times a minute (1 to 3 in the
+same players' matches without it).
+
+The patch (`input_list_room`, four lohooks) gives each list 128 nodes (0.46c2 keeps 125):
+
+- `input_list.nodes_built` (0x2D5338, ESI the list) and `input_list.times_built` (0x2D47A6, ESI the
+  list + 4): after a list's constructor built its pool over the 27 nodes inside it (0x5A240 at
+  0x2D5333; 0x2D5400 at 0x2D47A1), the pool is seated over a room of 128 nodes from the process
+  heap, zeroed: its buffer, its capacity, its free chain. These are every construction's sites
+  (the lists' vectors' resizes 0x2D4050 and 0x2D41D0: the world core's set-up, at 0x2D3930, and
+  `deserialize` 0x2D0B70 for a replay's seek).
+- `input_list.nodes_destroyed` (0x2D473E) and `input_list.times_destroyed` (0x2D483E), ESI the
+  list: in the destructors' loops 0x2D4700 and 0x2D4800, after the game's clear (0x2D53C0) put every
+  node back, the room is freed and the pool put back over its own 27 nodes, as its constructor left
+  it. The loops are every destruction's (the resizes, `deserialize`, the world core's destructor
+  through 0x2D0220 and 0x2D0260).
+
+Why a room can take the nodes' place: the lists' code reaches a node only through the pool's free
+chain and the list's links. Read for it: the three allocates, `evict_oldest`, the clear, and every
+function that reaches the lists' vectors (`change_input` 0x1FAB50 and 0x1FB730, `move_input`
+0x27D2D0 and 0x27DCD0, `discard_input` 0x27D820 and 0x27E200, the senders 0x27E9F0, the reset and
+serialize 0x2D04F0, `deserialize`, the set-up, 0x2D4AB0, the snaps 0x2D4E40 and 0x2D4F80,
+0x2D1340): none reads the pool's buffer or its capacity as a number of its own, and a node goes back
+by a push on the chain (no range check). A world does not carry the lists (0xE8 loads with mode 1),
+so nothing a game sends or hashes changes.
+
+When the heap gives no room the list keeps the game's 27, with a line in `srp_patches.log`. A match
+of 20 places takes 80 rooms, 266 KB in all. `check_input_list_room_026g.py` (`tools/check
+input-list-room`) runs the game's own vectors, constructors, allocates, clear and destructors in the
+original and the build: 27 nodes and the 28th the first again in the original; 128 and the 129th in
+the build; the rooms of destroyed lists freed once each and their pools over their own nodes again;
+new rooms for lists built again; a heap that gives nothing. At four stack alignments (1568 cases).
+Not played.

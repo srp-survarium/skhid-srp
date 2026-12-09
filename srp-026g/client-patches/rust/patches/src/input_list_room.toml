@@ -1,0 +1,20 @@
+# A place's input lists keep 128 inputs, where the game keeps 27 (README
+# "Room for a place's inputs").
+name = "input_list_room"
+patch = 318
+
+[[hook]]
+site = "input_list.nodes_built"
+handler = "on_nodes_built"
+
+[[hook]]
+site = "input_list.times_built"
+handler = "on_times_built"
+
+[[hook]]
+site = "input_list.nodes_destroyed"
+handler = "on_nodes_destroyed"
+
+[[hook]]
+site = "input_list.times_destroyed"
+handler = "on_times_destroyed"
