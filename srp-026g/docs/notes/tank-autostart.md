@@ -26,8 +26,8 @@ setting in `hud_options.rs` (patch 83's settings), the main menu's `Settings.as`
 - **Already on, empty, no tank worn, or the tick off at that moment:** nothing for that life (the
   tank's press is a toggle: a press would turn an on tank off).
 - **Dead before the tank came on:** nothing more in that life.
-- The player's own key, "Use oxygen tank" (Options, Controls; patch 149's action 57h, no default
-  key), sends the same command while held with a tank worn; it turns the tank off again. The tank
+- The player's own key, "Use oxygen tank" (Options, Controls; patch 149's action 57h, default
+  Z), sends the same command while held with a tank worn; it turns the tank off again. The tank
   has no quick key (patch 254, 2026-12-09: `quick-slots.md`), so these two are its only ways.
 - **Artifact Hunt's countdown:** the simulation takes no input until it ends; the held key acts at
   the player's first input after it, as any key held through it (`artefact_hunt.md`).

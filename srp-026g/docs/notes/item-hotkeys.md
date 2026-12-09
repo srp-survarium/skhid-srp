@@ -15,10 +15,18 @@ the next).
   - the trap;
   - the oxygen tank;
   - and two group keys: **Next artifact**, **Next medkit** (below).
-- **No default keys.** Options, Controls, the game group: one row each ("Use Onyx", "Throw
-  RGD-5 grenade", "Use oxygen tank", ...; `st_use_<item>_action` in every
+- **No default keys but the oxygen tank's, Z** (the owner, 2026-12-09; the exe's key name `kZ`
+  at 0x9FDC70, no other row's default). Options, Controls, the game group: one row each ("Use
+  Onyx", "Throw RGD-5 grenade", "Use oxygen tank", ...; `st_use_<item>_action` in every
   `client-patches/localization/*.tsv`). Bound and saved as any key (`bind use_onyx kF5` in
   `user.cfg`).
+  - **A saved `user.cfg`:** the binder binds every row's default when it is made
+    (set_default_controls 0x2078A0, from the construction 0x207888), then `user.cfg`'s `bind`
+    lines run; the save writes a `bind` line for each bound key and nothing for an unbound
+    action (no `unbindall`). So a player whose `user.cfg` never bound `use_oxygen_tank` has Z
+    at the next start, unless his `user.cfg` binds Z to another match action (kinds that meet
+    5): bind_key then takes Z from the tank's row, which stays unbound. One who bound it keeps
+    his key (his line rebinds the first key).
 - Action names: `use_onyx`, `use_spring`, `use_lifebone`, `use_bandages`, `use_medkit`,
   `use_military_medkit`, `use_blackmarket_medkit`, `use_science_medkit`, `use_antitoxin`,
   `use_painkiller`, `use_rgd5`, `use_rdgm`, `use_trap`, `use_oxygen_tank`, `use_next_artefact`,

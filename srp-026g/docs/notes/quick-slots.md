@@ -50,8 +50,20 @@ The owner (2026-12-09): "oxygen tank, it should not occupy item slot at all like
 - **The match:** exe patch 254 (`tank_place_026g.asm`, at 0x2FE82E in
   quick_slot_to_inventory_slot) never counts the back slot (3), the one worn slot that can hold an
   item of a quick kind (the tank). The six quick keys are the pockets that hold an item, then the
-  artefact containers (an empty one too), in every kit. No numbered key, no hud cell for the tank.
-- **The tank's use:** "Use oxygen tank" (Options, Controls; patch 149's action 57h, no default key)
+  artefact containers (an empty one too), in every kit. No numbered key.
+- **The hud** (the owner, 2026-12-09: "it can be in the same place"): the worn tank has a cell of its
+  own, cell 6, after the quick keys' six, display only (no quick key uses it): its icon and air as
+  the game draws a quick cell, patch 180's Oxygen Rush blue (patch 77's activity), and the label of
+  "Use oxygen tank" (Z by default; the player's key, "Hold <key>" for a hold alone, nothing when
+  unbound, as a quick cell; `st_srp_tank_key`, `{USE_OXYGEN_TANK}`). The hud's list draws only the
+  cells that hold something, by number, so the tank is always last: after the occupied places,
+  and a seventh cell when all six are taken. How (`tank_place_026g.asm`): the game's cells are six
+  (update_quick_slot's caches at ui+1B5Ch + cell x 8 end at +1B8Ch, game_world's fields after
+  them), so at the loop's end (0x23B7B3) a worn tank is drawn through the loop's body as cell 6 and
+  update_quick_slot's entry (0x23A200) sends cell 6 to its copy with a cache of its own; without a
+  tank the cell is cleared once; clear_player (0x23B5CC) and initialize_match (0x234AB2) reset it
+  with the six. `check_tank_place_026g.py`'s `hud_cell` and `cell_key`.
+- **The tank's use:** "Use oxygen tank" (Options, Controls; patch 149's action 57h, default Z)
   and the respawn start (patch 252) send one relayed command: bit 29 with bits 14..19 clear. On its
   rising edge every game gives the worn tank its normal press (`artefact_carry`, oxygen_tank::action
   0x33E3A0); the saved previous input keeps the edge through a world load. `tank-autostart.md`.

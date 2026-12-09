@@ -5542,6 +5542,15 @@ The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks
   the original's. Its uses: patch 252's command (3.119). `check_tank_place_026g.py` (every split of
   pockets and containers with the back empty, a backpack or a tank; the original's walk without a
   tank). A simulation change (`simulation_changes.tsv`'s `next`).
+- **The tank's hud cell** (2026-12-09; `quick-slots.md`): cell 6, after the six, display only.
+  Code hooks: 0x23B7B3 (`hud.quick_loop_end`, the loop's end: a worn tank drawn through the loop's
+  body at 0x23B7A0 with EDI 6, EAX 3, back there with EDI 7; else cell 6 cleared once by
+  clear_quick_slot 0x23A380), 0x23A200 (`hud.quick_slot_update`: cell 6 to update_quick_slot's copy,
+  its cache `tank_cell_cache` in the block `tank_place.state`: the ui's six caches end at +1B8Ch,
+  where game_world's +1D88h begins), 0x23B5CC (`hud.quick_cells_reset`, clear_player) and 0x234AB2
+  (`initialize_match.quick_cells`). The label: `hud.cell_key` (hold_keys) gives cell 6 binding
+  57h's key, not 39h + 6's (chat's). Patch 77's activity takes cells 0..6; the hud movie's
+  setActivity takes 6.
 
 ### 3.119 The oxygen tank's key pressed for the player at a spawn (written 2026-11-29, README patch 252; the rules: `tank-autostart.md`) — PROVEN in the code, the builder and the match's end run with Unicorn in both exes; not run in a game
 
