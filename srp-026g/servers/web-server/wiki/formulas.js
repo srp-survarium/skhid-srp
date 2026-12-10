@@ -52,6 +52,12 @@ function chips(values, labels, picked, onChange) {
   return box;
 }
 
+// A skill's rank chips, 0 to `most` (its ranks in the tree); onChange(rank).
+const rankChips = (most, onChange) => {
+  const ranks = Array.from({ length: most + 1 }, (_, i) => i);
+  return chips(ranks, ranks.map(String), 0, onChange);
+};
+
 // An on/off chip, with the icon `src` of what it names if it has one.
 function toggle(label, on, onChange, src = null) {
   const b = el("button", { type: "button", class: "fx-chip", "aria-pressed": String(on) }, icon(src), label);
@@ -163,6 +169,14 @@ function chart(points, xMax, yMax, { mark = null, cap = null, xLabel = "", yLabe
   return box;
 }
 
+// Potent Painkiller lengthens the painkiller's active time by rank (exe patch 94's
+// pain_duration_ms), its factor the same at every rank: "10 → 15/16/17 s", and the time a rank gives.
+const potentLabel = () => {
+  const d = DATA.drugs, ranks = d.potent_s.slice(1).map(s => num(d.painkiller_s + s)).join("/");
+  return Tf("{name} (skill): {painkiller} lasts {base} → {ranks}", { name: DATA.names.potent_painkiller, painkiller: d.painkiller_name, base: num(d.painkiller_s), ranks: `${ranks} ${S}` });
+};
+const lasts = rank => Tf("{name} lasts {time}", { name: DATA.drugs.painkiller_name, time: `${num(DATA.drugs.painkiller_s + (DATA.drugs.potent_s[rank] ?? 0))} ${S}` });
+
 const CARDS = {
   // Damage over distance, then armour.
   bullet(box) {
@@ -235,8 +249,8 @@ const CARDS = {
       row([icon(DATA.icons.spring), Tf("{name} (artefact, while active): slow × {k}", { name: DATA.names.spring, k: num(Math.max(0, 1 + DATA.spring.mod)) })],
         toggle(DATA.names.spring, false, v => { state.spring = v; paint(); }, DATA.icons.spring)),
       row([icon(DATA.icons.unflinching), Tf("{name} (skill, with {painkiller} active): slow × {list} by rank", { name: DATA.names.unflinching, painkiller: DATA.names.painkiller,
-        list: [1, 2, 3, 4].map(r => num(1 - r * DATA.unflinching)).join(" / ") })],
-        chips([0, 1, 2, 3, 4], ["0", "1", "2", "3", "4"], 0, v => { state.unflinching = v; paint(); }),
+        list: Array.from({ length: DATA.ranks.unflinching }, (_, i) => num(1 - (i + 1) * DATA.unflinching)).join(" / ") })],
+        rankChips(DATA.ranks.unflinching, v => { state.unflinching = v; paint(); }),
         toggle(DATA.names.painkiller, false, v => { state.painkiller = v; paint(); }, DATA.icons.painkiller)),
       out);
     paint();
@@ -304,7 +318,7 @@ const CARDS = {
     };
     box.append(
       row([icon(DATA.icons.metabolism), Tf("{name} (skill): starts {s} sooner a rank", { name: DATA.names.metabolism, s: `${num(DATA.metabolism)} ${S}` })],
-        chips([0, 1, 2, 3], ["0", "1", "2", "3"], 0, v => { state.metabolism = v; paint(); })),
+        rankChips(DATA.ranks.metabolism, v => { state.metabolism = v; paint(); })),
       sources("health_regeneration_speed", v => { state.speed = v; paint(); }),
       sources("engineer_success_chance", v => { state.sooner = v; paint(); }, v => `${num(v)} ${S}`),
       sources("engineer_use_time", v => { state.raise = v; paint(); }),
@@ -318,15 +332,15 @@ const CARDS = {
     const out = el("p", { class: "fx-result" });
     const paint = () => {
       let k = 1;
-      if (state.painkiller) k *= Math.max(0, d.painkiller - state.potent * d.potent);
+      if (state.painkiller) k *= d.painkiller;
       if (state.relief) k *= d.relief;
-      out.textContent = Tf("Pain taken ×{k}", { k: num(k, 3) });
+      out.textContent = Tf("Pain taken ×{k}", { k: num(k, 3) }) + (state.painkiller ? `; ${lasts(state.potent)}` : "");
     };
     box.append(
       row([icon(DATA.icons.painkiller), Tf("{name}: pain × {k}", { name: d.painkiller_name, k: num(d.painkiller, 2) })], toggle(d.painkiller_name, false, v => { state.painkiller = v; paint(); }, DATA.icons.painkiller)),
       row([icon(DATA.icons.relief), Tf("{name}, after its heal: pain × {k}", { name: d.relief_name, k: num(d.relief, 2) })], toggle(d.relief_name, false, v => { state.relief = v; paint(); }, DATA.icons.relief)),
-      row([icon(DATA.icons.potent_painkiller), Tf("{name} (skill): the painkiller's factor −{p} a rank", { name: DATA.names.potent_painkiller, p: num(d.potent, 2) })],
-        chips([0, 1, 2, 3], ["0", "1", "2", "3"], 0, v => { state.potent = v; paint(); })),
+      row([icon(DATA.icons.potent_painkiller), potentLabel()],
+        rankChips(DATA.ranks.potent_painkiller, v => { state.potent = v; paint(); })),
       out);
     paint();
   },
@@ -446,7 +460,7 @@ CARDS.parts = box => {
     const after = b.D * armourFactor(state.armour, b.P);
     const steps = [`${p.name} ${hp(b.D)}`, Tf("after armour {d}", { d: hp(after) }), `${T("Pain")} ×${num(p.pain, 2)} = ${hp(after * p.pain)}`];
     let pain = after * p.pain;
-    if (state.painkiller) { const k = Math.max(0, d.painkiller - state.potent * d.potent); pain *= k; steps.push(`${d.painkiller_name} ×${num(k, 2)} = ${hp(pain)}`); }
+    if (state.painkiller) { pain *= d.painkiller; steps.push(`${d.painkiller_name} ×${num(d.painkiller, 2)} = ${hp(pain)}`, lasts(state.potent)); }
     if (state.relief) { pain *= d.relief; steps.push(`${d.relief_name} ×${num(d.relief, 2)} = ${hp(pain)}`); }
     const pool = after * p.share, poolMax = p.health * (p.limb ? 1 + state.bones * DATA.strong_bones : 1);
     const painMax = p.pain_health * Math.max(0, 1 + state.painMax);
@@ -461,11 +475,11 @@ CARDS.parts = box => {
     row(T("Distance"), slider(0, MAX_DISTANCE, 5, state.distance, v => `${v} ${M}`, v => { state.distance = v; paint(); })),
     row(T("Armour"), slider(0, 100, 1, 0, v => String(v), v => { state.armour = v / 100; paint(); })),
     row([icon(DATA.icons.painkiller), Tf("{name}: pain × {k}", { name: d.painkiller_name, k: num(d.painkiller, 2) })], toggle(d.painkiller_name, false, v => { state.painkiller = v; paint(); }, DATA.icons.painkiller)),
-    row([icon(DATA.icons.potent_painkiller), Tf("{name} (skill): the painkiller's factor −{p} a rank", { name: DATA.names.potent_painkiller, p: num(d.potent, 2) })],
-      chips([0, 1, 2, 3], ["0", "1", "2", "3"], 0, v => { state.potent = v; paint(); })),
+    row([icon(DATA.icons.potent_painkiller), potentLabel()],
+      rankChips(DATA.ranks.potent_painkiller, v => { state.potent = v; paint(); })),
     row([icon(DATA.icons.relief), Tf("{name}, after its heal: pain × {k}", { name: d.relief_name, k: num(d.relief, 2) })], toggle(d.relief_name, false, v => { state.relief = v; paint(); }, DATA.icons.relief)),
     row([icon(DATA.icons.strong_bones), Tf("{name} (skill): arms' and legs' health +{p} a rank", { name: DATA.names.strong_bones, p: pct(DATA.strong_bones) })],
-      chips([0, 1, 2, 3, 4, 5], ["0", "1", "2", "3", "4", "5"], 0, v => { state.bones = v; paint(); })),
+      rankChips(DATA.ranks.strong_bones, v => { state.bones = v; paint(); })),
     sources("pain_health", v => { state.painMax = v; paint(); }),
     out);
   paint();
@@ -477,7 +491,7 @@ CARDS.respawn = box => {
   const out = el("p", { class: "fx-result" });
   const paint = () => {
     const k = Math.max(0, 1 + state.sum);
-    out.textContent = Tf("Respawn {base} × {k} = {time}", { base: `${state.base} ${S}`, k: num(k, 2), time: `${num(Math.ceil(state.base * k * 20) / 20, 2)} ${S}` });
+    out.textContent = Tf("Respawn {base} × {k} = {time}", { base: `${state.base} ${S}`, k: num(k, 2), time: `${num(Math.ceil(state.base * k / r.step - 1e-9) * r.step, 2)} ${S}` });
   };
   box.append(
     ...r.bases.map(b => row(b.modes, chips([b.s], [`${b.s} ${S}`], state.base, v => { state.base = v; for (const c of box.querySelectorAll(".fx-base .fx-chip")) c.setAttribute("aria-pressed", String(+c.dataset.v === v)); paint(); }))),
@@ -496,7 +510,7 @@ CARDS.fall = box => {
     const share = Math.min(1, Math.max(0, (speed(state.h) - speed(f.safe)) / (speed(f.fatal) - speed(f.safe))));
     const foot = f.damage * Math.max(0, 1 + state.sum) * share;
     const pain = 2 * foot * f.pain_share, leg = foot * f.leg_share;
-    const status = pain >= f.pain ? T("dead") : leg >= f.leg ? T("a leg breaks: no sprint, no jump for 8 s") : "";
+    const status = pain >= f.pain ? T("dead") : leg >= f.leg ? Tf("a leg breaks: no sprint, no jump for {time}", { time: `${num(f.wound)} ${S}` }) : "";
     out.textContent = Tf("Each foot {foot}, pain −{pain}", { foot: hp(foot), pain: hp(pain) }) + (status ? `; ${status}` : "");
   };
   box.append(
@@ -564,7 +578,7 @@ CARDS.teams = box => {
     out.replaceChildren(el("div", { class: "fx-sides" },
       el("div", {}, el("span", { class: "fx-label", text: Tf("Side {n}", { n: 1 }) }), el("ul", {}, ...side(0))),
       el("div", {}, el("span", { class: "fx-label", text: Tf("Side {n}", { n: 2 }) }), el("ul", {}, ...side(1)))),
-      el("p", { class: "fx-chain", text: T("★: strong, K/D 2 or more") }));
+      el("p", { class: "fx-chain", text: Tf("★: strong, K/D {kd} or more", { kd: num(DATA.strong_kd, 2) }) }));
   };
   const most = levels.reduce((best, room, i) => (room.players.length > levels[best].players.length ? i : best), 0);
   box.append(row(T("Match level"), slider(0, levels.length - 1, 1, most, v => String(levels[v].level), paint)), out);

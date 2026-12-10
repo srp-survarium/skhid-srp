@@ -23,7 +23,7 @@ use survarium::v026g::item_params::PLAYER_PATH;
 use survarium::v026g::loadouts;
 use survarium::v026g::localization;
 use survarium::v026g::maps::{self, GameMode};
-use survarium::v026g::modifications::Modifications;
+use survarium::v026g::modifications::{self, Modifications};
 use survarium::v026g::skills::{self as skills_tree, SkillsTree};
 use survarium::v026g::twist::LobbyMode;
 use survarium::v026g::{damage::HUMAN_HIT_PARAMS, game_data, weapons};
@@ -89,20 +89,55 @@ const FULL_RECOVERY: u16 = 334;
 const UNFLINCHING: u16 = 323;
 const POTENT_PAINKILLER: u16 = 301;
 const STRONG_BONES: u16 = 332;
-/// Strong Bones' share of an arm's or a leg's maximum a rank (medical_skills.rs `limb_health`).
+/// Exe patch 94's skill steps, each a rank (`client-patches/rust/patches/src/medical_skills.rs`,
+/// which the patch builds into the exe and no crate srp links: the test
+/// `the_patch_numbers_are_the_patches` reads that source and fails on a difference): Strong Bones'
+/// share of an arm's or a leg's maximum (`limb_health`), Unflinching's share off the slowdown
+/// (`stopping_power`), Potent Painkiller's milliseconds onto the painkiller's active time by rank
+/// (`PAIN_DURATION_MS`, `pain_duration_ms`; the painkiller's own factor at every rank).
+/// Metabolism's step is survarium's [`damage::METABOLISM_MS`], held to the patch the same way.
 const STRONG_BONES_STEP: f32 = 0.1;
-
-/// Exe patch 94's skill steps (`client-patches/rust/patches/src/medical_skills.rs`): Metabolism's
-/// seconds off the delay, Unflinching's share off the slowdown, Potent Painkiller's points off the
-/// pain coefficient, Fast Bandaging's share off the use time, each a rank.
-const METABOLISM_S: f32 = 0.5;
 const UNFLINCHING_STEP: f32 = 0.1;
-const POTENT_PAINKILLER_STEP: f32 = 0.01;
-/// A leg's and an arm's wound (`leg_damage`, `hand_damage`): seconds from the hit that empties
-/// the pool (the damage model's affects, 0x32AB90).
-const WOUND_S: f32 = 8.0;
-/// The stamina's regeneration starts this long after its last spending (0x3297C6).
+const POTENT_PAINKILLER_MS: [f32; 4] = [0.0, 5000.0, 6000.0, 7000.0];
+/// The stamina's regeneration starts this long after its last spending (0x3297C6): the exe's own
+/// constant, in no data, no patch and no crate.
 const STAMINA_PAUSE_S: f32 = 1.0;
+
+/// A respawn's time goes up to the match's next tick (the respawn rule, 0x316AA0:
+/// `docs/notes/rules_and_score.md`).
+const RESPAWN_STEP_S: f32 = survarium::v026g::match_msgs::TICK_MS as f32 / 1000.0;
+
+/// What selling an item pays of its price: the lobby's sale (`prices::sell_price`) of an item
+/// whose price that share divides.
+fn sell_share() -> f32 {
+    let dictionary = Dictionary::shared();
+    dictionary
+        .items
+        .iter()
+        .filter(|item| item.base_cost >= 1000 && item.base_cost % 1000 == 0)
+        .map(|item| {
+            survarium::v026g::prices::sell_price(dictionary, item.dict_id, 1) as f32
+                / item.base_cost as f32
+        })
+        .next()
+        .expect("an item with a price")
+}
+
+/// A skill's ranks (its `levels_amount` in the skills tree); 0 for a tree without it.
+fn ranks(id: u16) -> u8 {
+    SkillsTree::shared()
+        .skill(id)
+        .map_or(0, |skill| skill.levels_amount)
+}
+
+/// How long the damage model's affect `name` lasts (`human_hit_params` `affect_duration_sec`):
+/// a leg's `leg_damage`, an arm's `hand_damage`, from the hit that empties the pool.
+fn affect_s(name: &str) -> f32 {
+    ConfigValue::parse(game_data::file(HUMAN_HIT_PARAMS))
+        .ok()
+        .and_then(|config| config.get("affect_duration_sec")?.get(name)?.as_f32())
+        .unwrap_or_else(|| panic!("human_hit_params has no affect_duration_sec.{name}"))
+}
 
 /// The index tile's drawing: a bullet's damage over distance, flat, falling, flat.
 pub(crate) const DRAWING: &str = "<svg class=burst viewBox=\"0 0 100 100\" aria-hidden=true>\
@@ -417,7 +452,10 @@ fn pools(lang: Lang) -> (String, Vec<&'static BodyPart>) {
         escape(&lang.t("After")),
     );
     for (name, part) in &shown {
-        let regenerates = part.regeneration_speed > 0.0;
+        // A match's regeneration with no kit (`BodyPart::regeneration`, the lobby's rule): health a
+        // second, the same for every pool (body_part::regenerate 0x32A598).
+        let regen = part.regeneration(0, 0.0, 0.0, 0.0);
+        let regenerates = regen.rate > 0.0;
         let dash = || "—".to_owned();
         let _ = write!(
             out,
@@ -426,20 +464,17 @@ fn pools(lang: Lang) -> (String, Vec<&'static BodyPart>) {
             if part.lethal { " †" } else { "" },
             hp(part.health),
             if regenerates {
-                format!("+{}", hp(part.regeneration_speed))
+                format!("+{}", hp(regen.rate))
             } else {
                 dash()
             },
             if regenerates {
-                hp(part.health * part.regeneration_threshold)
+                hp(part.health * regen.limit)
             } else {
                 dash()
             },
             if regenerates {
-                escape(&modifiers::with_unit(
-                    &number(part.regeneration_timeout),
-                    &s,
-                ))
+                escape(&modifiers::with_unit(&number(regen.delay_s), &s))
             } else {
                 dash()
             },
@@ -469,7 +504,10 @@ fn wounds(lang: Lang, shown: &[&BodyPart]) -> Vec<String> {
                     &[
                         ("0", &name),
                         ("1", &signed_percent(threshold.movement)),
-                        ("2", &modifiers::with_unit(&number(WOUND_S), &s)),
+                        (
+                            "2",
+                            &modifiers::with_unit(&number(affect_s("leg_damage")), &s),
+                        ),
                     ],
                 ));
             } else if threshold.affects.contains(&3) {
@@ -566,6 +604,7 @@ fn respawn(lang: Lang) -> Value {
     }
     bases.sort();
     json!({
+        "step": RESPAWN_STEP_S,
         "bases": bases.iter().map(|(s, names)| json!({ "s": s, "modes": names.join(", ") })).collect::<Vec<_>>(),
     })
 }
@@ -596,6 +635,7 @@ fn falls(lang: Lang, player: &Player) -> Value {
         "leg": body.part("right_leg").map_or(0.5, |p| p.health),
         "pain": body.part("pain").map_or(1.0, |p| p.health),
         "skills": skills_with(lang, "fall_damage"),
+        "wound": affect_s("leg_damage"),
     })
 }
 
@@ -1074,12 +1114,11 @@ fn zone_hits() -> &'static [ZoneHits] {
     })
 }
 
-/// Resistance (skill 502, exe patch 109 `artefact_skills.rs` `Resistance`): +0.05 isolation a
-/// rank against the anomalous types on every part, before the piercing's subtraction (0x32A083);
-/// 5 ranks.
+/// Resistance (skill 502, exe patch 109 `artefact_skills.rs` `Resistance::ARMOUR`, held to it by
+/// `the_patch_numbers_are_the_patches`): isolation a rank against the anomalous types on every
+/// part, before the piercing's subtraction (0x32A083); its ranks are the tree's.
 const RESISTANCE: u16 = 502;
 const RESISTANCE_STEP: f32 = 0.05;
-const RESISTANCE_RANKS: u8 = 5;
 /// Forest Protection (skill 523, modifier 41): a hit with an attacker inside a zone (0x332810).
 const FOREST_PROTECTION: u16 = 523;
 
@@ -1193,7 +1232,7 @@ fn hazards(lang: Lang) -> Value {
         "boxes": boxes,
         "pools": pools,
         "slots": isolation(lang),
-        "resistance": { "name": skill(lang, RESISTANCE), "icon": artefacts::skill_icon(RESISTANCE), "step": RESISTANCE_STEP, "ranks": RESISTANCE_RANKS },
+        "resistance": { "name": skill(lang, RESISTANCE), "icon": artefacts::skill_icon(RESISTANCE), "step": RESISTANCE_STEP, "ranks": ranks(RESISTANCE) },
         "forest": skill(lang, FOREST_PROTECTION),
         "forest_icon": artefacts::skill_icon(FOREST_PROTECTION),
         "antitoxin": antitoxin,
@@ -1562,12 +1601,13 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
         if pools.iter().any(|p| p["name"] == name) {
             continue;
         }
+        let regen = part.regeneration(0, 0.0, 0.0, 0.0);
         pools.push(json!({
             "name": name,
             "health": part.health,
-            "rate": part.regeneration_speed,
-            "delay": part.regeneration_timeout,
-            "limit": part.regeneration_threshold,
+            "rate": regen.rate,
+            "delay": regen.delay_s,
+            "limit": regen.limit,
         }));
     }
     let pain_of = |name: &str| {
@@ -1620,7 +1660,14 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "aim": spring.map_or([0.0, 0.0], |s| s.2),
         },
         "unflinching": UNFLINCHING_STEP,
-        "metabolism": METABOLISM_S,
+        "metabolism": damage::METABOLISM_MS as f32 / 1000.0,
+        "ranks": {
+            "metabolism": ranks(METABOLISM),
+            "unflinching": ranks(UNFLINCHING),
+            "potent_painkiller": ranks(POTENT_PAINKILLER),
+            "strong_bones": ranks(STRONG_BONES),
+        },
+        "strong_kd": level_stats::STRONG.milli() as f64 / 1000.0,
         "strong_bones": STRONG_BONES_STEP,
         "player": {
             "sprint": player.sprint,
@@ -1660,7 +1707,9 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "painkiller_name": painkiller.as_ref().map_or_else(String::new, |p| p.0.clone()),
             "relief": relief.as_ref().map_or(1.0, |p| p.1),
             "relief_name": relief.as_ref().map_or_else(String::new, |p| p.0.clone()),
-            "potent": POTENT_PAINKILLER_STEP,
+            // The painkiller's active time, and Potent Painkiller's by rank (`pain_duration_ms`).
+            "painkiller_s": painkiller.as_ref().and_then(|p| p.2.get("data")?.get("activity_time_sec")?.as_f32()),
+            "potent_s": POTENT_PAINKILLER_MS.iter().take(usize::from(ranks(POTENT_PAINKILLER)) + 1).map(|ms| ms / 1000.0).collect::<Vec<_>>(),
             "overdose": overdose.unwrap_or(0.0),
         },
         "names": {
@@ -1694,6 +1743,7 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
     let secs = |value: f32| modifiers::with_unit(&number(value), &s);
     let body = damage::human();
     let regenerating = body.part("body").expect("the body pool");
+    let body_regen = regenerating.regeneration(0, 0.0, 0.0, 0.0);
 
     let damage_cards = [
         card(
@@ -1749,8 +1799,8 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             &[lang.tf(
                 "+{rate} HP/s × (1 + the sum below), from {delay} after the last hit",
                 &[
-                    ("rate", &hp(regenerating.regeneration_speed)),
-                    ("delay", &secs(regenerating.regeneration_timeout)),
+                    ("rate", &hp(body_regen.rate)),
+                    ("delay", &secs(body_regen.delay_s)),
                 ],
             )],
             "",
@@ -1778,7 +1828,11 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             &format!("→ {}", number(player.low_until)),
             &lang.t("no jump, no breath hold"),
         ),
-        sprint(&lang.t("Leg 0"), &secs(WOUND_S), &lang.t("no jump")),
+        sprint(
+            &lang.t("Leg 0"),
+            &secs(affect_s("leg_damage")),
+            &lang.t("no jump")
+        ),
     );
     let movement_cards = [
         card(
@@ -2011,14 +2065,20 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
     let match_cards = [
         card(
             &lang.t("Teams"),
-            &[lang.t("Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly")],
+            &[lang.tf(
+                "Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly",
+                &[("kd", &number(level_stats::STRONG.milli() as f32 / 1000.0))],
+            )],
             "",
             Some("teams"),
         ),
         card(
             &lang.t("Respawn"),
             &[
-                lang.t("Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s"),
+                lang.tf(
+                    "Respawn = the mode's time × (1 + the sum below), up to the next {step}",
+                    &[("step", &secs(RESPAWN_STEP_S))],
+                ),
                 lang.tf(
                     "Spawn protection {time}; firing ends it",
                     &[("time", &protection(lang))],
@@ -2061,10 +2121,13 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
         card(
             &lang.t("Rolls"),
             &[
-                lang.t("At most 3 an item, one of a kind"),
                 lang.tf(
-                    "Three grades a kind, weakest first: {chances}",
-                    &[("chances", &chances.join(" · "))],
+                    "At most {n} an item, one of a kind",
+                    &[("n", &modifications::MAX_RANK)],
+                ),
+                lang.tf(
+                    "{n} grades a kind, weakest first: {chances}",
+                    &[("n", &chances.len()), ("chances", &chances.join(" · "))],
                 ),
             ],
             &link(crate::wiki::MODIFIERS, &lang.t("Modifiers")),
@@ -2072,7 +2135,10 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
         ),
         card(
             &lang.t("Prices"),
-            &[lang.t("Selling pays a quarter of the price")],
+            &[lang.tf(
+                "Selling pays {share} of the price",
+                &[("share", &percent(sell_share()))],
+            )],
             "",
             Some("prices"),
         ),
@@ -2251,6 +2317,69 @@ mod tests {
             let (_, bytes) = file(path).unwrap();
             assert!(!bytes.is_empty());
             assert!(page.contains(&format!("{path}?v=")), "{path}");
+        }
+    }
+
+    /// The exe patches' numbers the page shows are the patches' own. Their sources build into the
+    /// exe, which no crate of srp links, so this reads them: a retune there fails here until the
+    /// page's number follows.
+    #[test]
+    fn the_patch_numbers_are_the_patches() {
+        const MEDICAL: &str =
+            include_str!("../../../client-patches/rust/patches/src/medical_skills.rs");
+        const ARTEFACT: &str =
+            include_str!("../../../client-patches/rust/patches/src/artefact_skills.rs");
+        for (source, needle) in [
+            (
+                MEDICAL,
+                format!("native * (1.0 + f32::from(self.bones) * {STRONG_BONES_STEP})"),
+            ),
+            (
+                MEDICAL,
+                format!("native * (1.0 - f32::from(self.unflinching) * {UNFLINCHING_STEP})"),
+            ),
+            (
+                MEDICAL,
+                format!(
+                    "const PAIN_DURATION_MS: [f32; {}] = {POTENT_PAINKILLER_MS:?};",
+                    POTENT_PAINKILLER_MS.len()
+                ),
+            ),
+            (
+                MEDICAL,
+                format!(
+                    "native.saturating_sub(u32::from(self.metabolism) * {})",
+                    damage::METABOLISM_MS
+                ),
+            ),
+            (
+                ARTEFACT,
+                format!("pub const ARMOUR: f32 = {RESISTANCE_STEP};"),
+            ),
+        ] {
+            assert!(
+                source.contains(&needle),
+                "the patch no longer has `{needle}`: the page's number must follow"
+            );
+        }
+    }
+
+    /// Regeneration is health a second, the same for a pool of any maximum (`body_part::regenerate`
+    /// 0x32A4B0: elapsed ms x rate x 0.001 at 0x32A598, up to the maximum x the limit;
+    /// `BodyPart::regeneration`, the lobby's rule): the pools' table shows the rate itself.
+    #[test]
+    fn regeneration_is_health_a_second() {
+        let page = body(Lang::En, &[]);
+        for name in ["body", "head"] {
+            let part = damage::human().part(name).unwrap();
+            let regen = part.regeneration(0, 0.0, 0.0, 0.0);
+            let row = format!(
+                "<th>{} †</th><td>{}</td><td>+{}</td>",
+                pool_name(Lang::En, name),
+                hp(part.health),
+                hp(regen.rate)
+            );
+            assert!(page.contains(&row), "{row}");
         }
     }
 }
