@@ -958,42 +958,20 @@ package {
   }
   private function centre(o:DisplayObject):Point {var r:Rectangle=o.getBounds(stage);return new Point(r.x+r.width/2,r.y+r.height/2);}
   // "Molot UM-2" (208) as the live game data has it: built-in ammo bags +2 (1051), slow from
-  // bullets -15 % (1364), explosion damage -15 % (1404), with two rolls (armour +5, back armour +3);
-  // in the Molot UM-2 set, of no bonus.
+  // bullets -15 % (1364), explosion damage -15 % (1404), with two rolls (armour +5, back armour +3).
   private function molot():Object {return vest(208,"\"Molot UM-2\" Vest",[[6,79],[8,20],[15,15]],[[5,20,"2"],[22,179,"-0.15"],[26,183,"-0.15"]],[[0,6,"5"],[29,186,"3"]]);}
   private function armourHoverChecks():void {
    Scene.isShift=false;Scene.isAlt=false;Scene.isCtrl=false;
    var t:Object=HarnessText.DATA.english;
-   var Members:Object=domain.getDefinition("survarium.data.ArmourSets"),Sets:Object=domain.getDefinition("survarium.data.Sets"),Lines:Object=domain.getDefinition("survarium.data.SetBonusLines");
-   Members.set["208"]="molot_um2";Members.slot["208"]="2";Sets.pieces["molot_um2"]="208";
    cards[0].data=molot();cards[0].itemCompare.setSecondaryWeapon(null);
    require(listLines(cards[0].defaultModifiersList)=="Ammo bags: +2|Slow from bullets: -15%|Explosion damage: -15%","every built-in line: "+listLines(cards[0].defaultModifiersList));
    require(listTips(cards[0].defaultModifiersList)==[t.st_srp_bonus_tip_ammo_bags,t.st_srp_bonus_tip_hit_slow,t.st_srp_bonus_tip_blast].join("|"),"each built-in line's tip: "+listTips(cards[0].defaultModifiersList));
    require(listLines(cards[0].modifiersList)=="Armor: +5|Back armor: +3" && listTips(cards[0].modifiersList)==[t.st_srp_bonus_tip_armor,t.st_srp_bonus_tip_back_armor].join("|"),"the rolls and their tips: "+listLines(cards[0].modifiersList)+" / "+listTips(cards[0].modifiersList));
    require(cardLines(cards[0])[0].indexOf("Armor=")==0,"its armour: "+cardLines(cards[0]));
-   require(!cards[0].criticalModifiersList.visible && !cards[0].criticalSeparator.visible,"a set of no bonus: nothing of it");
    // Only the lines take the pointer: the rest lets it through to the rows under the card.
    require(!cards[0].mouseEnabled && cards[0].mouseChildren && !cards[0].itemCompare.mouseEnabled && !cards[0].background.mouseEnabled,"only the lines take the pointer");
    var line:DisplayObject=cards[0].defaultModifiersList.container.getChildAt(1),at:Point=centre(line);
    require(cards[0].linesAt(at.x,at.y) && !cards[0].linesAt(centre(cards[0].itemName).x,centre(cards[0].itemName).y),"the lines under the pointer");
-   // The Zubr UM-4 vest (316), of a set with a bonus: the bonus under the lines, its heading the set's word.
-   Members.set["316"]="zubr_um4";Members.slot["316"]="2";Sets.pieces["zubr_um4"]="316";
-   var stock:int=Lines.rows.length;
-   Lines.rows.push({set:"zubr_um4",id:1124,icon:12,prop:106,value:"3.00",index:5,add:"3"},{set:"zubr_um4",id:1362,icon:22,prop:179,value:"-0.10",index:42,add:"-0.1"});
-   var zubr:Object=vest(316,"\"Zubr UM-4\" bulletproof vest",[[6,92],[8,50],[15,20]],[[5,20,"2"],[17,117,"1"]],[]);
-   cards[0].data=zubr;
-   var set:Object=cards[0].criticalModifiersList;
-   require(set.visible && cards[0].criticalSeparator.visible && cards[0].criticalSeparator.textField.text==t.st_srp_armour_set_bonus,"the set's heading");
-   require(listLines(set).replace(/ /g,"")=="Weightlimit:+3kg|Slowfrombullets:-10%","the set's lines: "+listLines(set));
-   require(listTips(set)==[t.st_srp_bonus_tip_weight_limit,t.st_srp_bonus_tip_hit_slow].join("|"),"the set's tips: "+listTips(set));
-   var lines:Rectangle=cards[0].modifiersList.getBounds(cards[0]),built:Rectangle=cards[0].defaultModifiersList.getBounds(cards[0]),setBox:Rectangle=set.getBounds(cards[0]),heading:Rectangle=cards[0].criticalSeparator.textField.getBounds(cards[0]);
-   require(heading.top>=built.bottom-1 && setBox.top>=heading.top+cards[0].criticalSeparator.textField.textHeight && setBox.bottom<=cards[0].background.height,"the set under the lines, in the card: "+[built,heading,setBox,cards[0].background.height]);
-   at=centre(set.container.getChildAt(0));
-   require(cards[0].linesAt(at.x,at.y),"the set's lines take the pointer");
-   // Without the built-in lines, the set alone under the bars.
-   cards[0].data=vest(316,"Zubr",[[6,92],[8,50],[15,20]],[],[]);
-   require(set.visible && listLines(set).length>0 && set.getBounds(cards[0]).bottom<=cards[0].background.height,"a set alone");
-   Lines.rows.length=stock;
    // Every row of the order has its tip in every language.
    var order:Array=domain.getDefinition("survarium.data.BonusOrder").lines;
    for each(var language:String in HarnessText.LANGUAGES)for each(var row:Object in order){
@@ -1076,8 +1054,8 @@ package {
     // A weapon's own movement line (weapon-movement-ui-1), higher is better.
     list.push({prop_id:105,prop_name:"Movement speed",direction:1,comparable:false,modifier_type:1});
     // An oxygen tank's lines (tankChecks): its oxygen, and the bonuses the tank skills add.
-    // An armour piece's built-in and rolled lines and a set's (armourHoverChecks), as static_game_parameters has them.
-    for each(spec in [[20,"Ammo bags",1,0,""],[179,"Slow from bullets",0,1,"%"],[183,"Explosion damage",0,1,"%"],[106,"Weight limit",1,0,"kg"]])list.push({prop_id:spec[0],prop_name:spec[1],direction:spec[2],comparable:false,modifier_type:spec[3],postfix:spec[4]});
+    // An armour piece's built-in and rolled lines (armourHoverChecks), as static_game_parameters has them.
+    for each(spec in [[20,"Ammo bags",1,0,""],[179,"Slow from bullets",0,1,"%"],[183,"Explosion damage",0,1,"%"]])list.push({prop_id:spec[0],prop_name:spec[1],direction:spec[2],comparable:false,modifier_type:spec[3],postfix:spec[4]});
     for each(spec in [[11,"Oxygen capacity",0],[117,"Pocket capacity",0],[9,"Artifact container",0],[116,"Energy costs",1],[101,"Dispersion off the hip",1],[125,"Sight sway",1]])list.push({prop_id:spec[0],prop_name:spec[1],comparable:false,modifier_type:spec[2]});
     for each(spec in [[108,"Collection time"],[178,"Artifact wear per activation"]])
      list.push({prop_id:spec[0],prop_name:spec[1],direction:0,comparable:false,modifier_type:1});

@@ -48,17 +48,11 @@ package {
    props.setPropertiesDictionary([{prop_id:106,prop_name:weight,modifier_type:0,postfix:" kg",direction:1,comparable:false},{prop_id:179,prop_name:slow,modifier_type:1,direction:0,comparable:false},
     {prop_id:105,prop_name:"Movement speed",modifier_type:1,direction:1,comparable:false},{prop_id:6,prop_name:"Armor",direction:1,postfix:"",comparable:true,min_value:0,max_value:100,modifier_type:0}]);
   }
-  // A card's rows after the item's own, as shown (`list`: its rolled lines; its set's, criticalModifiersList).
-  private function lines(c:Object,list:String="modifiersList"):String {
-   var shown:Array=[];
-   for(var i:int=0;i<c[list].container.numChildren;i++)shown.push(plain(c[list].container.getChildAt(i).textFieldLabel.text.replace(/\s+$/,"")));
+  // A card's rows after the item's own, as shown.
+  private function lines(c:Object):String {
+   var list:Object=c.modifiersList,shown:Array=[];
+   for(var i:int=0;i<list.container.numChildren;i++)shown.push(list.container.getChildAt(i).textFieldLabel.text.replace(/\s+$/,""));
    return shown.join("|");
-  }
-  // A piece's card of a set with a bonus: the bonus's lines under the heading "Set bonus" (the owner,
-  // 2026-12-10: hovering a piece shows everything it does), whether the kit wears the set or not.
-  private function setOnCard(what:String):void {
-   require(lines(card)=="" && card.criticalSeparator.visible && card.criticalSeparator.textField.text=="Set bonus","a piece's card has its set's heading: "+what);
-   require(lines(card,"criticalModifiersList")=="Weight limit: +3 kg|Slow from bullets: -10%","a piece's card has its set's lines: "+what+": "+lines(card,"criticalModifiersList"));
   }
   // The set's mark left of the helmet: the mark, its tooltip, the tooltip's title and rows.
   private function bonus():Sprite {return profile.getChildByName("setBonus") as Sprite;}
@@ -130,7 +124,7 @@ package {
      card.data=piece(GLOVES,1000+GLOVES);
     }
     if(frame==30) {
-     setOnCard("short of a piece");
+     require(lines(card)=="" && !card.criticalSeparator.visible,"a piece's card has nothing of its set: "+lines(card));
      require(!bonus().visible,"no mark short of a piece");
      require(weightRows().indexOf("Set bonus")<0 && weightRows().indexOf("Athlete +2 kg")>=0,"no set bonus row short of a piece: "+weightRows());
      // The whole set (the vest a premium copy): the mark left of the helmet, its card on hover, "Set bonus" in the weight's tooltip.
@@ -138,7 +132,7 @@ package {
      card.data=piece(BOOTS,1000+BOOTS);
     }
     if(frame==40) {
-     setOnCard("the set whole");
+     require(lines(card)=="" && !card.criticalSeparator.visible,"a whole set's piece's card has nothing of its set: "+lines(card));
      require(bonus().visible && bonus().numChildren==2 && bonus().getChildAt(0).width>40,"the mark alone, no word");
      inRoom("English");
      require(markTip()=="Set bonus (total)|Weight limit +3 kg|Slow from bullets -10%","the mark's card: "+markTip());
@@ -149,9 +143,7 @@ package {
      card.data=piece(OTHER_BOOTS,1000+OTHER_BOOTS);
     }
     if(frame==50) {
-     require(lines(card)=="" && !card.criticalSeparator.visible && !card.criticalModifiersList.visible,"an item of no set: "+lines(card));
-     card.data=piece(NOMAD_VEST,1000+NOMAD_VEST);
-     require(!card.criticalSeparator.visible && !card.criticalModifiersList.visible,"a piece of a set of no bonus: nothing of it");
+     require(lines(card)=="" && !card.criticalSeparator.visible,"an item of no set: "+lines(card));
      // A whole set of no bonus: no mark.
      wearing([NOMAD_HELMET,NOMAD_VEST,PANTS,GLOVES,OTHER_BOOTS],2);
      require(!bonus().visible && !tip().tipEnabled && weightRows().indexOf("Set bonus")<0,"nothing for a set of no bonus");

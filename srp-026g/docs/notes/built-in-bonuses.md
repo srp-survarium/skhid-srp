@@ -63,9 +63,7 @@ arms less).
   above, the rolled lines. Checked on the live rows (rev 90's game data, 273 armour items): every
   built-in modification of every piece has its card property, its text and its row in
   `BonusOrder.tsv`, so no line is missing.
-- **A piece of a set with a bonus** shows the set's bonus under the lines, headed "Set bonus" (the
-  defects' separator and list, which items never use), whatever the kit wears
-  ([set-bonuses.md](set-bonuses.md), "What it shows").
+- A set's bonus stays off a piece's card: the kit's set mark shows it ([set-bonuses.md](set-bonuses.md)).
 - **A line says what it does on hover**: one dictionary text a property, a few words, all 12
   languages (`BonusOrder.tsv`'s `tip`, `st_srp_bonus_tip_*`; `ModificationRolls.explain`), shown as
   the game's text tooltip (`SrvProfileTipRendererStyled`, the reroll window's range tip's). Nothing
@@ -77,9 +75,8 @@ arms less).
   (`LobbyMenu.leaveItemHint`). A press on a line does nothing. The modification and upgrade windows'
   item cards, a round's card and the results screen's go at once, as before; the floating card of
   another player's kit (the game's own tooltip) follows no pointer, so its lines are not hovered.
-- `scripts/weapon-details/` (the Molot UM-2 and Zubr UM-4 vests on their live rows: every line, each
-  line's tip, the set's lines, the pointer only on the lines, a line's tooltip shown) and
-  `scripts/set-bonuses/` check it.
+- `scripts/weapon-details/` (the Molot UM-2 vest on its live rows: every line, each line's tip, the
+  pointer only on the lines, a line's tooltip shown) checks it.
 
 ## Rolled kinds of srp's
 

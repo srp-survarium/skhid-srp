@@ -213,11 +213,8 @@ bots read the same float for their quiet steps and speeds (`game/driven.rs`).
 
 The owner, 2026-12-07, after a first try that listed the lines right of the mask and another with a
 section on each piece's card: only a small mark of the set left of the helmet, its bonus on hover.
-No set name, no count of pieces, nothing for a kit short of a piece or in a set of no bonus.
-2026-12-10 ("each armor should really show when hovering over it what it does"): a piece's card
-(its hover) shows its set's bonus too, under the heading "Set bonus" (`st_srp_armour_set_bonus`;
-the card's unused defects' separator and list, `ItemInfoRenderer.setLines`), whatever the kit wears;
-nothing for a set of no bonus ([built-in-bonuses.md](built-in-bonuses.md), "What a line does").
+No set name, no count of pieces, nothing on a piece's card, nothing for a kit short of a piece or
+in a set of no bonus.
 
 - **Lobby, the kit panel** (`KitSetBonus`, made by `LocalPlayerProfile.showWeight`): for a kit in a
   whole set with a bonus, a mark in the room the cells leave left of the helmet (from the

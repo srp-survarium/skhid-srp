@@ -14,7 +14,6 @@ package survarium.controls
    import survarium.Util;
    import survarium.constants.Colors;
    import survarium.data.BonusOrder;
-   import survarium.item.ArmourSet;
    import survarium.item.ItemFactory;
    import survarium.item.ModificationRolls;
    import survarium.data.PropertiesDescriptor;
@@ -207,8 +206,6 @@ package survarium.controls
          // separator, timeline children, stay hidden.
          this.criticalModifiersList.visible = false;
          this.criticalSeparator.visible = false;
-         // The defects' list and separator show a piece's set bonus instead (setLines).
-         this.criticalModifiersList.setMaxFit(true);
          this.itemCompare.addEventListener(Event.RESIZE,this.layoutDetails);
          addChildAt(this._spr,5);
          // Only the bonus lines take the pointer, each its explanation on hover (ModificationRolls.explain);
@@ -230,10 +227,10 @@ package survarium.controls
          }
       }
 
-      // The lists of bonus lines: built-in, rolled, the set's.
+      // The lists of bonus lines: built-in, rolled.
       private function lineLists() : Array
       {
-         return [this.defaultModifiersList,this.modifiersList,this.criticalModifiersList];
+         return [this.defaultModifiersList,this.modifiersList];
       }
 
       private function linesPointed(e:MouseEvent) : void
@@ -606,37 +603,6 @@ package survarium.controls
          this.modifiersList.validateNow();
          this.defaultModifiersList.dataProvider = new DataProvider(defaultModifiers);
          this.defaultModifiersList.validateNow();
-         var set:Array = this.setLines();
-         this.criticalModifiersList.dataProvider = new DataProvider(set);
-         this.criticalModifiersList.validateNow();
-         this.criticalModifiersList.visible = this.criticalSeparator.visible = set.length > 0;
-         if(set.length > 0 && this.criticalSeparator.textField != null)
-         {
-            this.criticalSeparator.textField.text = LocalizationData.getName("st_srp_armour_set_bonus");
-         }
-      }
-
-      // A piece of an armour set with a bonus: the bonus's lines, as a built-in line reads (its icon,
-      // the property's name, the value green a gain, red a loss: a set's line rolls nothing), under
-      // the heading "Set bonus" (the defects' separator, which items never use). A kit has it when
-      // it wears the whole set (set-bonuses.md). None for another item.
-      private function setLines() : Array
-      {
-         var set:ArmourSet = ArmourSet.of(uint(this._data.dictId));
-         var properties:PropertiesDescriptor = PropertiesDescriptor.getPropertiesDescriptor("properties");
-         var icons:IconContainer = IconContainer.getInstance("modifiers");
-         var lines:Array = [];
-         for each(var line:Object in set != null && properties != null ? set.lines : [])
-         {
-            var description:Object = properties.getPropertyDescription(line.prop);
-            if(description == null) continue;
-            lines.push({
-               icon:icons.getIcon(line.icon),
-               label:description.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,line.value),ModificationRolls.plainStyle(description,line.value)),
-               name:ModificationRolls.explain([{prop_id:line.prop}])
-            });
-         }
-         return lines;
       }
 
       private function naturalHeaderHeight() : Number
@@ -677,7 +643,6 @@ package survarium.controls
          // data/providers. The final data setter lays it out once all exist.
          if(_data == null || modifiersList.dataProvider == null || defaultModifiersList.dataProvider == null) return;
          if(modifiersList.container == null || defaultModifiersList.container == null) return;
-         if(criticalModifiersList.dataProvider == null || criticalModifiersList.container == null) return;
          if(e != null) updateDetailsText();
          var regularHeight:uint = this.modifiersList.container.height * this.modifiersList.scaleY;
          var defaultHeight:uint = this.defaultModifiersList.container.height * this.defaultModifiersList.scaleY;
@@ -694,17 +659,6 @@ package survarium.controls
          }
          this.bottomBackContainer.y = this.propsBottomLine.y;
          this.bottomBackContainer.height = regularHeight + defaultHeight + (hasModifiers ? 14 : 0) + (Boolean(regularHeight) ? 5 : 0);
-         if(this.criticalModifiersList.visible)
-         {
-            // The set's bonus under the lines: its heading (the separator's text line, as the
-            // weight tooltip places its sections'), then its lines.
-            var heading:TextField = this.criticalSeparator.textField;
-            var top:Number = this.bottomBackContainer.y + this.bottomBackContainer.height + (hasModifiers ? 0 : 4);
-            this.criticalSeparator.y = top + 3 - (heading != null ? heading.y : 0);
-            this.criticalSeparator.x = Math.round((this.background.width - this.criticalSeparator.width) / 2);
-            this.criticalModifiersList.y = top + 3 + (heading != null ? heading.textHeight + 4 : 16) + 3;
-            this.bottomBackContainer.height = this.criticalModifiersList.y + this.criticalModifiersList.container.height * this.criticalModifiersList.scaleY + 6 - this.bottomBackContainer.y;
-         }
          this.bottomLine.y = this.bottomBackContainer.y + this.bottomBackContainer.height;
          this.bottomLine.visible = false;
          this.background.height = this.bottomLine.y + 5;
