@@ -72,24 +72,26 @@ maximum of 6°. Applying the blend to the accumulated headings lets several
 smaller inputs produce one fluid turn and lets a reversal take effect during
 a previous turn. Signed turns can accumulate past a full rotation.
 
-For a simulation step ending on the bullet grid, the client captures the
-damage shapes before advancing the player and again after assigning the
-physics transform. A bullet tests the individual shapes at its crossing
-time even when the feet stayed planted. Each shape interpolates relative to
-the feet with the signed turn removed, then receives the heading at the
-crossing. This follows the arc of a turn. Native collision queries determine
-the part, point and normal. The existing nearest-wall and shooter filters
-still apply. A spawn or unavailable pose pair uses the existing collision
-path. An input that splits a step still bounds the rewind to the last part.
+The step's damage shapes are not interpolated. Patch 266 posed every living
+player's damage shapes at the start of each whole step, meant to interpolate
+each shape between that pose and one after the physics transform. In matches
+the start pose was computed and then refused (the real hit compound did not
+pass its shape check), so no end pose was taken and no crossing interpolated:
+on a 12-player replay, 0 of 1,861 crossings found a pose pair, while the start
+pose cost about 57 us per player per whole step. The start pose is gone. Its
+hook still marks the native pose cache stale (+344h, the player's time - 1),
+so a step's bullets pose the player at the step's end, as when it posed. A
+crossing uses that end pose, put back along the controller's move (patch 103
+above). The hit body's broadphase box is now that of its last pose rather
+than the step's start: a simulation change by rule, although on that replay
+no grid tick's hash differed (plain and with forced rollbacks).
 
 A world can carry the last 225 ms of signed yaw, one aggregate per occupied
 millisecond. The visible turn needs up to 175 ms, and a bullet can cross up
 to 50 ms earlier in the current step. The optional record sits
 immediately before the carry state. Restoring a world rebuilds the turn
-history and discards cached damage shapes. Older snapshots start with an
+history. Older snapshots start with an
 empty turn history. The simulation change is listed for the next release.
 
-The linked-client regression cases include a planted head crossing a shot,
-a miss at its later position, the continuing arc of a 94° flick during the next step, body-part identity and a
-nearer wall. These cases test crossing geometry. Comparing the rendered head
-with the damage head on a recorded turn is a separate measurement.
+The linked-client regression checks that a whole step's start marks the pose
+cache stale without posing, and that another step leaves the cache alone.
