@@ -36,14 +36,14 @@
     {
       "files": "gameplay/static_game_parameters.options",
       "list": "ui_properties",
-      "after": {"prop_id": 161},
+      "after": {"prop_id": 137},
       "like": {"prop_id": 106},
       "values": {"prop_id": 171, "prop_name": "st_regen_delay_name", "postfix": "st_item_props_sec", "direction": 0}
     },
     {
       "files": "gameplay/static_game_parameters.options",
       "list": "ui_properties",
-      "after": {"prop_id": 161},
+      "after": {"prop_id": 137},
       "like": {"prop_id": 103},
       "values": {"prop_id": 172, "prop_name": "st_regen_limit_name"}
     }

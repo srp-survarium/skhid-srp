@@ -176,8 +176,9 @@ Every C→S id is fixed length (transport.md §4), so no id carries a length; 0x
 - **NX_COMPAT** (2026-11-07). The exe opts in to DEP. On macOS, Wine maps a 32-bit
   image without it as executable memory, and Metal then crawls: minutes before the
   first frame on macOS 26+ (DXMT issue #161). With the flag, Windows enforces DEP for
-  the game and Wine does too: none of our patches allocates or writes executable memory
-  at run time (`.srp`/`.srpx` are executable sections of the image), and the Mac runs
+  the game and Wine does too: none of our patches allocates executable memory at run
+  time (`.srp`, `.srpc` and `.srpx` are executable sections of the image, none of them
+  writable: 0.3), and the Mac runs
   (local matches against srp, lockstep held) used it. NX_COMPAT also turns off Windows'
   ATL thunk emulation, which the game does not use as far as known. Before the release
   that ships it: one run on Windows and one on Linux, and a line in its notes.
@@ -1014,6 +1015,7 @@ The owner's request: the armour camouflages on the regular weapons, painted wher
   - **The change.** Patch 47's fill names the camouflage's diffuse and `_smap` and no `_nmap`. The Rust patch `weapon_camo` (`rust/patches/src/weapon_camo.rs`, patch 44's part in the baker; `bake.own_camouflage`, a lohook of 0x12E124's `mov edx,[ebp+eax*4-4Ch] / mov edi,[ebp+10h]`, seven bytes, no relocation) sends a weapon's bake with no name for the type to 0x12E25A's side (no camouflage texture, no `_aoac` asked for), and leaves any other bake as it was. A weapon's bake is one whose files' name (+7A8h) begins `srpw` (`vostok::baker::Asker`): patch 44's own name. So a painted weapon's `n` bake asks for nothing and fails as its `f` does (two "cook of '' [class 107] failed" a surface), and its normal is the model's; with a decal the `n` bake is the decal's alone.
   - **A weapon's own `_camo` files.** Without the hook an empty name on a weapon would take `<diffuse>_camo...`, which some weapons have as other things (the premium paints, `sks_camo_nmap`: `weapon-camo.md`): a weapon with a decal and no camouflage did so until this change (all three names empty).
   - **The baked folder.** Bake format 2 (`bake_cache.rs`): every folder is deleted once, so no `srpw1_*n.dds` with the weave is loaded in place of a bake.
+  - **A character part's own layer only when the game data has it** (2026-12-10, `missing-textures.md`) — PROVEN in the code (0x12E0DB..0x12E25A, on_textures_loaded 0x12E632, 0x328D30); built and its Rust tests run; not run in a game. A part that bakes with no camouflage (`camo_available`, or a decal) asked for `<diffuse>_camo`, `_camo_nmap` and `_camo_smap` in every bake; the STK2 outfits, the exoskeleton bodies, the 16 `_prem` looks and three stock pieces have none (or not all), so each bake logged up to three `cook of 'resources/textures/<diffuse>_camo....dds' [class 5] failed` (the owner's logs of 2026-12-08/09: some 5000). Now `bake_cache`'s start reads every archive's file table (resources.db's 10 MB too, the patches' as before) and keeps the keys of the textures under `textures/` named `*_camo`, `_camo_nmap`, `_camo_fmap` or `_camo_smap` (409 in revision 90's data; a folder link there, an archive not read or more than 2048 of them: none kept, every one asked for as before). At `bake.own_camouflage` a character's bake (not `srpw`) whose own texture of the type is not among them goes to the new exit `mask_only` (0x12E1C8, the site row): EDI the diffuse's name ([ebp+10h], as 0x12E1B9 leaves it), the `_aoac` alone asked for. The game's own request of the missing name had failed and on_textures_loaded skips a failed result ([ebx+28h] not 0, 0x12E632: the results and the requests' records walked together, 2E0h and 160h apart), so the bake's inputs, its bytes and its files' name are the same: no new bake format (BAKE_CODE_HASH set again). At 0x12E1C8 0x328D30 reads EDI, ESI (written at 0x12E1D5) and its pushed suffix, keeps ECX; EAX, EBX and EDX are written before they are read; the stack's depth differs from the game's path (its alloca of the first name at 0x12E13E), as it does for every join of 0x12E25A, and the frame (EBP) is the same.
   - **Checked:** `check_weapon_camo_026g.py` (the names; the site from 0x12E11B on a weapon's and a character's d, n and s bake with no name, a null name and a name, the original and the build: the weapon's without a name at 0x12E25A with the registers, flags and stack as at the test, every other case the original's), `check_weapon_decals_026g.py`, `check_bake_cache_026g.py`, `check_hooks_026g.py`, `cargo test`.
 
 ### 3.42 A weapon's upgrade window shows the weapon in the air above the workbench (written 2026-10-21, README patch 45, the next release's revision) — PROVEN in the code and the scene's data, the handlers, the camera's tick and mt_draw's two sites run with Unicorn; not run in a game
@@ -1481,7 +1483,8 @@ The old bytes' jumps all landed inside them; nothing else aims inside; no base r
   as tdm_rule_core_cook's (locator 0xA524C0, hierarchy 0xA4718C: attributes 1, four bases) with
   that hierarchy's base class descriptors of translate_query_cook 0xA38D74, cook_base 0xA38D24 and
   noncopyable 0xA40010. The descriptor's second word (type_info's name cache) is written by
-  type_info::name: `.srpx` is writable.
+  type_info::name: the descriptor is in the arena's data (the block `research.data`, in
+  `.srpxd`, writable), not with the code (0.3).
 - **Rule vtables** (PROVEN, tdm 0xA15DA4, timelimit 0xA06E2C, kd 0xA177D4): 0 delete (0x266710:
   the base vtables back, 0xF1850, free), 1..6 the resource's, 7 `on_event(type, data, time)`
   `ret 0Ch` (a kill is type 1, `data = {killer, victim}`; 0 the match started; the world's
@@ -2922,17 +2925,63 @@ Please reinstall the application and try again" (string 0x9DEF00, pushed at
   retail one does (the mounter reads the 256 signature bytes after the
   file table, section 0.1).
 
-### 0.3 `.srpx`, the arena of the later patches (generic tooling, 2026-10-22; linked from source since 2026-10-23) — PROVEN bytes: the self-test's arena and link checks pass, check_research_026g.py's and check_artefacts_026g.py's output is main's, check_engine_026g.py passes; not run in a game
+### 0.3 `.srpx` and `.srpxd`, the arena of the later patches (generic tooling, 2026-10-22; linked from source since 2026-10-23; code and data two sections since 2026-12) — PROVEN bytes: the self-test's arena and link checks pass, check_research_026g.py's and check_artefacts_026g.py's output is main's, check_engine_026g.py passes; not run in a game
 
 The exe's section table has room for twelve entries: it begins at file 0x210
 and the headers end at 0x400, where the first section's bytes begin, so
 0x400 - 0x210 = 0x1F0 = 12 x 40 bytes. The game's seven sections and ours,
-`.srp`, `.srpd`, `.srpc` and `.srpw`, take eleven. The twelfth and last is
-`.srpx`, which Research (patch 53, #297) made first: code, initialized data
-and writable (0xE0000060), on the page after `.srpw`'s three pages
-(`ARENA_VA` = 0xA42D000). It is the arena every later patch's code, data
-and state goes in, so no patch needs a PE section of its own again (the
-table is full).
+`.srp`, `.srpd` and `.srpc`, take ten. The last two are the arena, which
+Research (patch 53, #297) made first, from the page after `.srpw`'s three
+pages (`ARENA_VA` = 0xA42D000): `.srpx`, its code blocks (code, execute,
+read: 0x60000020), then from the next page `.srpxd`, its data and state
+blocks (initialized data, read, write: 0xC0000040). It is where every later
+patch's code, data and state goes, so no patch needs a PE section of its own
+again (the table is full).
+
+**No section is both writable and executable** (2026-12). Until then the
+arena was one section, `.srpx`, with code, data and state interleaved and
+every page writable and executable (0xE0000060). Now:
+
+- the link places the code blocks first, each kind in `ARENA`'s order, and
+  the data and state blocks from the next page (`link_026g.py` `placed()`,
+  `Linked.data_va`); `add_arena` makes the two sections of the two parts,
+  and `build()` stops on any section that is both writable and executable
+  (`refuse_writable_code`; the self-test shows it refuse a writable `.srpx`);
+- the section table entry `.srpxd` needed was `.srpw`'s: `.srpc` (the death
+  camera's page) and `.srpw` (the weapon camouflage's three) were adjacent
+  read-and-execute sections and are one, `.srpc`, with every byte where it
+  was (these notes keep the name `.srpw` for its three pages);
+- **what is written at run time is in a data or state block.** A code block
+  holds its sources' `.text` and `.rodata`: a C `const` or string, a NASM
+  label of `section .text` or `.rodata`, a Rust `static` without interior
+  mutability, a vtable, a jump table. A write there, ours or the game's into
+  an object a patch hands it, is an access violation, and so is running
+  anything of a data or state block (the exe is NX_COMPAT). So an object
+  the game constructs, links into a list, counts references of or caches
+  into is `.data`/`.bss` (NASM `section .data`/`.bss`, a C global that is
+  not `const`, a Rust static with an `UnsafeCell`: `GameCell`, `Lock`, an
+  atomic, a `<Kind>Storage` in one). The one constant the game could write
+  was Research's RTTI type descriptor (type_info::name caches the
+  undecorated name in its second word): an `UnsafeCell` now, in the block
+  `research.data`;
+- code is written at run time only through `vostok/hook.rs`, in the game's
+  `.text`, with VirtualProtect around the write: `retarget` (patch 293's
+  processor variants, at the start) and `unlock_on_demand` (the hooks
+  installed on demand: the memory profile's gates, the replay reader's, the
+  lobby's timing). `Unlocked::restore` gives the pages their protection back
+  the last site first: two sites of one page are told the writable
+  protection as the second one's old one, and in the order made that page
+  stayed writable and executable (check_memory_profile_026g.py models the
+  pages);
+- `section_guard_026g.py` runs any Unicorn check with the built exe's
+  section protections watched (the checks map everything readable, writable
+  and executable): a write into a section that is not writable, by the
+  emulated code or by a stub standing for the game, and an instruction run
+  in `.srpd` or `.srpxd`.
+
+`ARENA_LIMIT` bounds the two parts together (the data follows the code, so
+either takes what is left); `python link_026g.py --sizes` prints each
+part's bytes and what is left.
 
 **Each patch is plain C or NASM; the tooling links it.** A patch that wants
 room declares its blocks in `patch_026g.py`'s `ARENA`: an
@@ -2946,8 +2995,10 @@ them at every build (the self-test's, the release's, every check script's):
    -fno-pic -fno-builtin -fno-stack-protector -msse2 -mfpmath=sse
    -mincoming-stack-boundary=2 -fno-asynchronous-unwind-tables ...
    -Werror`, Nix hardening off) for `.c`;
-2. a linker script made from `ARENA`: one output section per block, in
-   `ARENA`'s order, each at the next multiple of its alignment, holding of
+2. a linker script made from `ARENA`: one output section per block, the
+   code blocks in `ARENA`'s order and then, from the next page, the data and
+   state blocks in `ARENA`'s order, each at the next multiple of its
+   alignment, holding of
    each of its sources (in the order given) for a code block their `.text`
    then their `.rodata`, for a data block their `.data`, for a state block
    their `.bss` (zeros in the file, as every state was);
@@ -2974,12 +3025,12 @@ NASM or NASM_DIR name others than `cc`, `ld` and `nasm`); NASM other than
 in a code block only); a relocation other than R_386_32 and R_386_PC32 (GOT,
 PLT, 16- or 8-bit addresses: the code is not position-independent and the
 exe is never rebased); a symbol no source defines or one defined twice (ld);
-a block with nothing in it; an arena past `ARENA_LIMIT` (0x370000, a
+a block with nothing in it; an arena past `ARENA_LIMIT` (0x380000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
-it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left). `.srpx` is the image's last section, so nothing in the file's
-layout bounds it; the limit itself costs nothing (the section's virtual size,
+it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left), 0x370000 until the merges of 2026-12-10 left 4,388 bytes of it. `.srpx` and `.srpxd` are the image's last sections, so nothing in the file's
+layout bounds them; the limit itself costs nothing (the sections' virtual sizes,
 and SizeOfImage, are the linked arena's bytes, not the limit), while a larger
 arena costs its own bytes of the address space at the image's end, which the
 engine's arenas and the video driver would otherwise find free).
@@ -3010,17 +3061,18 @@ exe's, and stops when it is not the arena its self-test linked.
 ```
 section table (0x210..0x400): 12 slots
   .text .rdata .data STLPORT_ .tls .rsrc .reloc   (the game's 7)
-  .srp .srpd .srpc .srpw                           (ours, 8..11)
-  .srpx                                            (the arena, 12)
+  .srp .srpd .srpc                                 (ours, 8..10; .srpc holds .srpw's three pages)
+  .srpx .srpxd                                     (the arena's code and its data, 11 and 12)
 
-.srpx (VA 0xA42D000), its first blocks (`link_026g.py` prints every block):
-  research.code    code  0x1000  research_026g.asm + research_arena   -> 0xa42d000, 0x3874
-  research.state   state 0x1000  research_arena STATE                 -> 0xa431000, 0x44
-  artefacts.code   code  0x1000  artefacts_026g.asm                   -> 0xa432000, 0x440
-  engine.code      code  0x1000  engine_026g.asm (0.5)                -> 0xa433000, 0x5dd
-  match_keys.code  code  0x1000  match_keys_026g.asm (patch 58)       -> 0xa434000, 0x168
-  match_keys.state state 0x1000  its option's variable, kit_keys      -> 0xa435000, 0x50
-  (a new block: wherever its row goes; the link places it and every block after it)
+the arena (VA 0xA42D000; `link_026g.py` prints every block), on 2026-12-10:
+  .srpx   0xa42d000..0xa58d5e4  read, execute   the 16 code blocks, in ARENA's order
+    bullet_bounds.code, match_stat_map.code, weight_ui.code, research.code, artefacts.code, ...,
+    patches.code (0xa43d000, 0x14e0b8 bytes), ..., ambient_021.code
+  .srpxd  0xa58e000..0xa7917cc  read, write     the 12 data and state blocks, in ARENA's order
+    weight_ui.state, research.data, research.state, match_keys.state, hide_ui.data, ...,
+    patches.data (0xa595000, 0xeab00 bytes), patches.state (0xa680000, 0x111734 bytes), ..., detail.data
+  0x3647cc bytes of ARENA_LIMIT 0x370000: 0xb834 left
+  (a new block: wherever its row goes; the link places it among the blocks of its part)
 ```
 
 **What changed with the link (2026-10-23).** Before it each block's bytes
@@ -3066,8 +3118,8 @@ INSTALLS rows and check 42 are gone, and `link_026g.py --write` moved
 
 **The older fixed sections, later.** `.srp` (the upload code and the small
 caves at fixed offsets: `SPOT_OFFSET`, `KIT_CHANGE_OFFSET`, ...), `.srpd`
-(their state, at fixed offsets of one page), `.srpc` and `.srpw` (each
-`.bin` assembled with `-DCAVE`/`-DSTATE`/`-DPREVIEW`/... naming other
+(their state, at fixed offsets of one page), `.srpc` and `.srpw` (one
+section, `.srpc`, since 2026-12; each `.bin` assembled with `-DCAVE`/`-DSTATE`/`-DPREVIEW`/... naming other
 patches' VAs) are out of this change. Moving one onto the link: its `.asm`
 made relocatable (no `org`, `-D` addresses of other patches replaced by
 `extern` symbols, its state a `.bss` in a state block), one `ARENA` row, its
@@ -3403,8 +3455,9 @@ the browser call and checking its URL, arguments, preserved ESI and stack.
 
 ### Weapon detail cards
 
-`weapon-details-ui-1.json` copies each weapon's existing configuration values
-into non-comparable UI properties 138–159; it changes no simulation parameters.
+`weapon-stats.tsv` writes each weapon's configuration values into its card as
+non-comparable UI properties 138–160 (with the properties' rows); it changes no
+simulation parameters.
 `WeaponDetails.as` reads those values for inventory and shop cards. The compact
 card replaces the ambiguous distance row with the full-damage distance and the
 minimum-damage distance/fraction, and adds base reload time. Holding Shift adds
@@ -6136,3 +6189,68 @@ game has no loadouts (srp's kit presets, `presets.md`), so no stock request name
 - **The wall** (`bullet.wall_armour`, patch 317's site and handler): the factor is (1 + w) + r, w the weapon's, r the round's (bullet +40h); a bullet of neither is the original's.
 - **The chambering** (`rounds.chamber`, 0x30E592, 5 bytes, `push ecx / mov ecx,[esp+24h]`, after apply_modifier of chamber_a_round (21) at 0x30E58D returned the clip's speed in XMM0, before `movss [esp],xmm0` 0x30E597 makes it the lexeme's time scale; EDI the state, kept by the call): XMM0 / k for a weapon ([EDI+120h]) whose ammunition (+538h) is a kept round with k.
 - **Checked:** `check_wall_pierce_026g.py` (`tools/check wall-pierce`): rounds loaded with r 0.3 and without, an item gone (both sites' registers the original's); try_pierce for nine walls by fourteen piercings weighs A / ((1 + w) + r) for a weapon of w 0.1 or none or no weapon item with the 0.3 round, and the weapon alone for a round without the key or whose item is gone. `check_round_chamber_026g.py` (`tools/check round-chamber`): get_weapon_lexeme from its entry to its maker's call, apply_modifier stubbed (S21 0.1), aimed and not: the time scale is the original's / 0.75 for the 0.75 round, the original's for no key, 1, 0 (refused), an item gone and no ammunition; registers and ESP the original's. **Not run:** a game.
+### 3.140 A join of the engine's tasks that cannot return while a task of the list runs (written 2026-12-09, README patch 319) — PROVEN in the code and under Unicorn; built, not played
+
+The engine runs work on its task pool (`tasks::initialize`, 2 x min(32, cores) threads): a thread spawns tasks (task_manager::spawn_task 0xFE810, the parent its current task or one it names) and joins them (thread_pool::wait_for_all_children 0x10D4E0 on its current task, or wait_for_task_list 0x10D530 on a task it names). In 0.26g the joins are the bullet manager's (bullet_manager::tick 0x321E86, its bullets 256 a task), the render scene's texture streaming (0x153F35, 0x154070, 0x1549C1, 0x155200, 0x155269, 0x155A20, 0x155CC4, 0x155D47, 0x1C20E0), and three paths behind off switches (`mt_player_draw` 0x1F7D7F, screen factors 0x1503EA, shadow culling 0x1731EB). 0.10b's source of the same task system (`tasks_thread_pool.cpp`, `tasks_task.cpp`) is the model; every step below is read in the 0.26g code.
+
+- **The race** (PROVEN, the #2899 review's finding). A task's `pending` (+20h) counts its children not yet ended; a child's task::execute (0x10CED0) runs its function, then takes one off the parent's count (`lock xadd -1`, 0x10CF45), reads the count again with a plain load (0x10CF49) and, at 0, sets the parent's `waiter` (+24h, an event's address; SetEvent 0x10CF59). The join (0x10D530) runs the list's children itself (execute_while_wait_for_children, always 1: the pool's constructor stores 1 at +0, 0xFC090), returns if the count is 0, else names the calling thread's event (its tls +100h, from TlsGetValue of the pool's +6Ch) the list's waiter (xchg 0x10D59E), waits once on it if the count is not 0 (0x10D5AB, the engine's spin-then-wait 0xED210) and clears the waiter (0x10D5B2). There is no re-check after the wait (0.10b's `R_ASSERT(parent->no_children_to_execute())` is not in the build). The event is auto-reset and the thread's own for all its joins, and it stays set when nobody waits: a child that ends after the join named the waiter but before it read the count sets it for nobody (the join saw 0 and left), and two children whose decrements both precede their re-reads both set it. The thread's next join is then woken at once and returns with its children still running, their functions still writing what the caller goes on to read (#2899: a draw task still holding its player).
+- **The current task** (PROVEN, the clean-room review's finding). A thread's tls +10Ch is the task it runs or spawns under: spawn_task with no parent takes it. grab_next_child sets it to the child it takes (0x10D083) and task::execute sets it to 0 after the function (0x10CF02), so a join whose thread runs a child itself leaves it 0; only wait_for_all_children puts it back, and only for a user thread (its root task, tls +90h, 0x10D502..0x10D516). After a wait_for_task_list of its own, or on a task thread that spawns and joins twice, the thread's next spawns had no parent: no list counted them, no join waited for them, and the next wait_for_all_children passed a null list into 0x10D530 (execute_children reads its +18h).
+- **The patch** (`rust/patches/src/task_join.rs`, `task_join.toml`, `src/vostok/tasks.rs`; site `tasks.wait`, the function's first 6 bytes, `returned` its `ret 4` 0x10D5BA with the entry's ESP). The whole join is ours, with the game's own pieces. It reads the thread's current task at its start and writes it back when it ends (the `Joining`'s drop, on every way out). It runs the list's children on this thread (execute_children 0x10D450, EAX the list, EDI the pool, as the join calls it), and while the count is not 0 names the thread's event the waiter (xchg), reads the count again and waits on the event through the engine's own wait (0xED210: a short spin, then it tells the pool the thread blocks, on_current_thread_locks 0x10D250, so another task thread may be woken for its core, and back after), then runs what is left of the list and reads the count again; at 0 it clears the waiter and returns. Whatever woke the thread (a set left by an earlier list's child, or this list's after its count was read), it returns only at 0. The wait has no timeout: the waiter is named with xchg before the count is read and the last child's decrement is locked before it reads the waiter, so a count read not 0 after naming means the last child will set this event; a child the oversubscribed joiner left in the list is taken by another task thread (the pool woke one), or by the joiner itself after its next wake. A join of no list (a null parent) returns at once, with a line in the patches' log. Nothing a match computes changes (the joins' tasks are the same, ended before the caller goes on, where the game could go on early): no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+- **What a join covers.** When it returns, every direct child of the list had its function return and took itself off the count. A child still finishes its bookkeeping on the list after that decrement (0x10CF49..0x10CF8B: it re-reads the list's +20h and +24h, may set the event, changes its own state, unlinks its own children and gives back its reference), and a grandchild is the child's, not the list's. So the list must outlive the join (a thread's root task, the task a task thread runs, or a static; never a task on a stack or one freed after), and a join covers its direct children only.
+- **How a caller uses it.** Spawn with task_manager::spawn_task (0xFE810) with no parent (the calling thread's current task), then join with wait_for_all_children (0x10D4E0): from a patch, `vostok::tasks::join_own_tasks`, which takes no list at all (the thread's own current task is the one, so no short-lived one can be named). When it returns, the tasks' writes are the caller's to read. The fix is in the engine's one join function, so the game's joins and any patch's are the same.
+- **Re-kit:** execute_children 0x10D450, task::execute 0x10CED0, grab_next_child 0x10D020, unlink_from_children 0x10CFA0, the engine's event wait 0xED210 (`inferred.tsv`); their ABI (`abi.tsv`, `abi_inputs.tsv`); the pool is the static at 0xA86680 (the pointer every join pushes, [0A86730h], holds it from the image on).
+- **Checked:** `check_task_join_026g.py` (`tools/check task-join`): wait_for_task_list on a made-up pool, thread tls and lists, the game's execute_children, grab_next_child, task::execute and event wait running (kernel32 stubbed; each WaitForSingleObject a moment in which children elsewhere end, as the script says). With the count 0 both return at once. With two children elsewhere and the thread's event left set, the original wakes once and returns with the count at 2; the build returns at 0, the waiter cleared. A child the joiner runs itself: both run it once; the original leaves the current task 0, the build gives it back, the callee-saved registers kept. Two children on an oversubscribed core: the original runs one, wakes once and returns with the other never run; the build runs both. A child that joins a list of its own: the inner join returns with the child as the current task, the outer with the thread's own (the original's 0). A null list: the original faults, the build returns at once and logs. `cargo test -p patches task_join` (a stale wake, children left to run here, a pool that does not run them). **Not run:** a game with it alone; it runs in every replay of patch 320's (3.141), which joins the draw tasks with it.
+### 3.141 Streamed textures one mip ahead (written 2026-12-09, README patch 327) — read in the code; captured in headless games (map 500, the owner's settings); not played
+
+The owner, 2026-12-09, Distance detail Maximum: while walking "different things load" and "mip
+flickers". Maximum forces LOD0 but not the textures: a streamed texture's resident mips still follow
+the camera (Distance detail option, "Textures in Maximum").
+
+- **The choice of a mip** (0x1C8640, `calculate_needed_texture_mip_levels`, descriptive; called per
+  instance by texture_streaming_async_worker::update_wanted_mips at 0x1C22CC, which keeps the most
+  any instance asks; re-kit abi rows). From the instance's bound sphere (centre c, radius r) and the
+  eye e: d2 = |c - e|^2 (written back, the request's distance), D = sqrt(d2 - r^2) by the fast
+  inverse square root (sqrt(0.1) inside the sphere), screen size s = max(1.7 x width, 3.12 x height)
+  x r / D / 2r x max(texel factor, 1e-4) (the window's pixels, the worker's +BCh and +C0h; the
+  texel factor is the surface's 75th percentile of metres per texture repeat times the instance's
+  scale, `calculate_streaming_texture_factor` 0x1C83B0 and patch 137's record); then wanted mips =
+  trunc(max(log2(min(min(w, h), s) x scale) - 1, 1) - quality offset), at least 5, at most
+  min(11, max(trunc(log2(min(w, h))) - quality offset - 1, 5)) (log2 by an exponent and a quadratic
+  of the mantissa). scale is the texture's +20h, 1.0 unless a material's set_texture asks more
+  (1383 of 1385 calls pass 1.0). No hysteresis: the worker asks again at every launch and
+  process_streaming (0x154020) gives every request whose mips differ a slot of exactly the new size
+  (3.99); the load replaces the texture in one frame, no blend. `r_lazy_streaming` (0x1F1D990,
+  console only) would keep every mip and jump to the full size at the first rise; it is off.
+- **What it looks like** (captures, `capture.py`, 2560x1440, the owner's user.cfg; a walk of 51
+  poses 0.2 m apart through spot 1, from the outer room through the door to 6 m before the poster
+  wall, held 100 ms each (2 m/s) or 2.5 s; a picture's 32x32 tiles compared with the same pose in an
+  exe that asks every streamed texture's full size, 0x1C8997 `mov edx,[esp+8]` made `or edx,-1`; a
+  tile counts when that one has 1.25x its sharpness, leaving out tiles whose sharpness differs
+  between two runs of the reference: wind and clouds). Rested, stock is the full size's (0.2 % of
+  tiles summed over the walk). Walking, 2 to 10 % of the picture is blurrier: the vines' and the
+  door frame's textures a mip low, a sign on the floor a brown smear that pops into its text; summed
+  over the walk 99.5 % of a picture, leaving out the first step (w-01: 55 %, but that frame was a
+  long one, so it shows the motion blur of the 0.2 m step, r_motion_blur_quality 3; the same
+  happened at five poses of the spot 3 walk and is the machine's or the streaming's hitch, not a
+  mip). Each such part sharpens in one frame when its mip arrives.
+- **The patch** (`STREAMING_MIP_AHEAD`, patch_026g.py): the `subss xmm1,xmm2` at 0x1C8942 (the
+  - 1) made four nops, so each instance asks one mip more, its clamps unchanged. Same walk: 4.1 %
+  summed (24 times less), at most 0.5 % at any pose; no long frame.
+- **Cost** (the texture pool walked from outside the game: the resource manager's pools, +94914h,
+  each slot's size and occupied byte, every 100 ms; the walk held 2.5 s a pose). The table's slots
+  (932 MiB at quality offset 0) are made at the start whatever is used: in use at the most 305 MiB
+  stock, 446 MiB with the patch, 737 MiB with every full size. What is new video memory is patch
+  182's slots made for a size whose table is full (budget 256 MiB): none stock, 22 MiB with the
+  patch, 164 MiB with every full size.
+- **r_max_anisotropic does nothing** (found on the way): register_samplers (0x157730) makes
+  `s_anisotropic` ANISOTROPIC with MaxAnisotropy 8 as a constant; options+CCh has no reader. The
+  same walk rested with r_max_anisotropic 0 and 4: the same pictures (each pose's sharpness equal to
+  two decimals, differences only where wind and clouds move).
+
+### 3.142 A sun cascade's cached casters found by a table, not a walk of the frame before's list (written 2026-12-10, README patch 326) — PROVEN in the code and under Unicorn; built, not played
+
+- **The split** (PROVEN, instructions read; `renderer-026g.md` 4.5). With r_use_csm_scrolling on (0xA71ACF, 1 in the image) stage_shadow_direct::execute (0x172E30) splits each cascade's casters after they are culled (the loop 0x17321E..0x1732D9, on the render thread; prepare_visibile_objects runs there too, or on the task pool behind 0x1F1D9A9, off, joined at 0x1731EB before the loop: patch 319's join). For cascade i the loop empties A (+94h + 800Ch x i) and B (+200C4h), then walks C (+400F4h, this frame's casters, sorted by renderer::sort_models 0x13C160) in order: is_cached_caster (0x172BF0, a pure read of the surface's model and material) refuses a moving or skinned caster, which goes to B (push_back 0x176000); a cached one is searched in D (+60124h, C of the frame before: the copy at 0x173D9B..0x173DD8) by `stlp_std::find` (0x1762E0: EAX the first, ESI the end, [esp+4] the surface; a dword compare, 4x unrolled, returning the first match or the end); found with its byte +4 0 (the caster lay inside the cascade's frustum the frame before), it is left out (the scroll of the cache keeps it); else it goes to A, drawn into the map and copied into the cache. Each list is a fixed_vector<caster_model,4096> (begin, end, capacity end, 4096 x 8 bytes; constructor 0x176080). The report's "against the previous cascade's list" (player-scaling) is the same cascade's list of the frame before; `r_csm_cull_in_previous_cascade` (0xA71A36) is another rule, in prepare_visibile_objects (0x17531C).
+- **Why it grows** (PROVEN for the cost, OBSERVED for the counts below). D holds every caster of the cascade the frame before, the moving ones too; a cached caster found walks D to its place, a new one walks all of it. So a frame costs about (cached casters) x (D's place or length). Each player adds his surfaces (body, head, gear, weapon and its parts) to every cascade that holds him: B and D grow, and every search walks past them.
+- **The patch** (`shadow_caster_find.rs`, `shadow_caster_find.toml`, `vostok/shadow_casters.rs`; site `shadow_direct.split`, 0x173261, 16 bytes: `mov eax,[ebx+20030h] / mov ebp,[ebx+2002Ch] / mov [esp+28h],eax`, after the loop emptied A and B; exit `split`, 0x1732C6, the step to the next cascade). The handler walks C itself: the same calls of is_cached_caster and push_back as the loop makes, in the same order, with the same casters (C's own entries). Only the search differs: a table made once a cascade from D (open addressing, Fibonacci hashing of the surface's dword, linear probing, at most half full), which keeps for each surface the first caster of D with it: `find`'s answer. So A and B are the game's, byte for byte, in every frame. On the way out EBP and [esp+28h] are C's end, as the loop leaves them; EAX, ECX, EDX, ESI and EDI are written by the code after the loop before it reads them (0x1732DF..0x173484, 0x1736AF..0x173769). The walk is left to the game (the span replayed) when the frame is not the loop's (EBX not the stage's B end of the cascade, a cascade over 3), a list is longer than its room (only after an assert of push_back let it through) or a caster of C has no surface. While one cascade is walked only A and B are pushed, each at most C's count, so neither reaches C or D. The table is 8192 slots of 2 bytes (each 1 + a place in D, which is read where it lies), a 16 KiB room in the walk's own frame on the render thread's stack, made for each cascade (all None, then the first 2^n slots used); nothing in the arena: a first version with a copy of D in the arena's state (48 KiB) did not link (the arena past ARENA_LIMIT; 12 660 bytes were free with the diagnostic build). **The stack** (PROVEN in the code and the linked exe): the arena's Rust is built for `i686-unknown-linux-gnu` (link_026g.py), whose target spec has `stack-probes: inline`, so LLVM probes any frame over a page in the prologue: `sub esp,1000h / mov dword [esp],0` four times, then the rest (the table's function in the diagnostic build at 0xA43E39D..0xA43E3D1), touching each page downward as a Windows guard page needs; the arena's other large frames do the same since revision 87 (unrolled up to seven pages, a loop for 128 KiB at 0xA44B13B). The thread is the one that runs engine_world::run (its message pump: the window's, the process's main thread in the engine's source, engine_world_win.cpp), whose stack is the PE header's reserve, 1 MiB (SizeOfStackReserve 100000h, commit 1000h); the engine's own threads (threading::spawn_internal 0xE094A) are made with their sizes committed. The depth at the hook is not measured yet (a diagnostic build logs ESP against the thread's TEB stack limits). Nothing a match computes changes (it decides which casters are drawn into the sun's shadow map, render only): no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+- **Re-kit:** `find` 0x1762E0, is_cached_caster 0x172BF0 and buffer_vector<caster_model>::push_back 0x176000 (0.21d 0x10964E) in `functions.tsv` (the last two were `inferred`), their ABI rows; the lists and the frame in `fields_026g.tsv`; is_cached_caster and push_back as `engine_shadow_caster_cached` and `engine_shadow_caster_push` (`engine_026g.tsv`).
+- **Checked:** `check_shadow_caster_find_026g.py` (`tools/check shadow-caster-find`): the split loop from its start to its end in both exes over made-up stages (is_cached_caster a stub, the same answer in both; push_back and `find` the game's): lists of 0 to 4096 casters, surfaces repeated in C and in D with differing bytes, surfaces of 0 in D, surfaces of one hash bucket, 4096 new casters against 4096, from cascade 0 and from cascade 1: A and B byte for byte, the stub asked the same casters in the same order, C and D untouched, EBX, EBP, ESP and the frame the original's. `cargo test -p patches shadow_caster_find`: 3000 generated cascades against a literal copy of the loop (`find` a walk), repeats, one bucket, full and empty lists.

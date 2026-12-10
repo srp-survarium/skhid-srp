@@ -50,6 +50,34 @@ regeneration), the gun (accuracy, aim, reload, recoil), the rest.
   added to the tank's card after the data's sorted list and the other tank skills' lines, so it went
   last; since then the card orders its lines itself.
 
+## What a line does
+
+The owner, 2026-12-10: "in lobby ui each armor should really show when hovering over it what it
+does" (he had not known that several vests come with slow from bullets, nor that some protect the
+arms less).
+
+- **The card is the hover.** Pointing at an item anywhere in the lobby (the inventory and the shop,
+  a kit slot, the craft and modification windows, the results screen, another player's kit) shows
+  the item card (`ItemInfoRenderer`, the inventory's `InventoryItemHint`): its armour (a line a zone
+  where the zones differ, `armour-zones-1.json`), every built-in line with its value in the order
+  above, the rolled lines. Checked on the live rows (rev 90's game data, 273 armour items): every
+  built-in modification of every piece has its card property, its text and its row in
+  `BonusOrder.tsv`, so no line is missing.
+- A set's bonus stays off a piece's card: the kit's set mark shows it ([set-bonuses.md](set-bonuses.md)).
+- **A line says what it does on hover**: one dictionary text a property, a few words, all 12
+  languages (`BonusOrder.tsv`'s `tip`, `st_srp_bonus_tip_*`; `ModificationRolls.explain`), shown as
+  the game's text tooltip (`SrvProfileTipRendererStyled`, the reroll window's range tip's). Nothing
+  takes space on the card.
+- **Reaching the lines.** Only the card's lines take the pointer; the rest of it lets the pointer
+  through to the rows and slots under it, as the whole card did. Leaving a row or a slot (the
+  inventory's, the shop's, the kit's, the craft window's), its card stays 0.4 s (`CARD_LEAVE`) and
+  for as long as the pointer is on its lines (or the compared card's), then goes
+  (`LobbyMenu.leaveItemHint`). A press on a line does nothing. The modification and upgrade windows'
+  item cards, a round's card and the results screen's go at once, as before; the floating card of
+  another player's kit (the game's own tooltip) follows no pointer, so its lines are not hovered.
+- `scripts/weapon-details/` (the Molot UM-2 vest on its live rows: every line, each line's tip, the
+  pointer only on the lines, a line's tooltip shown) checks it.
+
 ## Rolled kinds of srp's
 
 The owner, 2026-11-29: three new kinds on armour (and a fourth, the trousers' backpedal speed,

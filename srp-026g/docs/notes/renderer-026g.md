@@ -104,7 +104,7 @@ least 10_0 (0xA000), else 10 RGBA16_FLOAT (0x1631BE). PROVEN, and Unicorn-run.
 
 ```
 index  name                          format
-   9   $user$position                R16_FLOAT        linear view depth
+   9   $user$position                54 R16_FLOAT     linear view depth (41 R32_FLOAT with patch 343)
   10   $user$normal                  34 R16G16_FLOAT          G-buffer slot 0
   11   $user$normal_copy             (decals read it)
   13   $user$albedo                  28 R8G8B8A8_UNORM        G-buffer slot 1
@@ -130,6 +130,20 @@ index  name                          format
 `stage_gbuffer::execute` binds 10, 13, 15 to RTV slots 0/1/2 and clears slot 3 (0x177BEE). The
 formats of 9, 20..33 and 39..52: 0x163460..0x16373D (PROVEN). The shadow maps are separate
 (section 4.3).
+
+The position target's 11 bits (patch 343). Every stage after the G-buffer rebuilds its points from
+target 9, made by `new_rt` (0x1629A0) with the format pushed at 0x163561. As R16_FLOAT its steps
+are 2 mm from 2 m, 4 mm from 4 m, 8 mm from 8 m. Anything that takes a slope from neighbouring
+texels sees them: patch 240's contact occlusion (5.6) rebuilds its normal and its sample angles
+from them, and on a wall seen at a slant it drew occlusion in bands along the lines of equal view
+depth, curved by the texel grid into arcs, which cross the wall as the camera turns (map 500's
+corridor, the owner's spot 4, 2026-12-09: the change of the same wall points between two looks 6
+degrees apart, blurred, mean 0.475 and 99th percentile 2.94 of 255; with the occlusion off 0.106 and
+0.38). Patch 343 makes it R32_FLOAT (41), and `bytes_per_pixel`'s table (0x162910) gives 41 four
+bytes (its 5 jumped through the jump table's missing sixth entry). 2 bytes a pixel more of video
+memory (7 MiB at 2560x1440, the game's own count 364 -> 371 MiB); LIKELY none of the process's address
+space (a render target is device memory; not measured on Windows). The bands: OBSERVED (headless
+captures; `private/renders/image-stability/shade/`).
 
 ## 2. Geometry
 
@@ -310,7 +324,7 @@ drawn).
 rt 10 normal              R16G16_FLOAT  view-space normal, spheremap encode
 rt 13 albedo              RGBA8_UNORM   srgb_encode(colour) (3.2), a = 1
 rt 15 surface_parameters  RGBA8_UNORM   x Fresnel, y smoothness, z translucency, w spec scale
-rt 9  position            R16_FLOAT     linear view depth; P = depth * (eye ray)
+rt 9  position            R16_FLOAT     linear view depth; P = depth * (eye ray) (R32_FLOAT, patch 343)
 ```
 
 Encode (gbuffer_pass.ps, e.g. ce740883, 3368 bytes): n normalized view space,
@@ -531,6 +545,11 @@ A is drawn (stage_shadow_direct_static) when the count of C differs from D's, wh
 cache  = map (CopyResource from D3D 10.1 with r_csm_depth_stencil_copy, else copy_shadow_map)
 B drawn into map (stage_shadow_direct_dynamic); D = C; O(last kept) = O
 ```
+
+The split of C (0x173250..0x1732D9) searches D for each static caster with `find` (0x1762E0), a walk
+from D's start to the first caster of the same surface: the cached casters times D's length a frame.
+Patch 326 (`shadow_caster_find`) does the split with a table of D's first caster by surface, which
+gives the same answer for every caster (client_patch.md 3.142).
 
 Between the scroll and A each cache is cleared (ClearDepthStencilView 0x173733, when byte 0xA6F845
 is set), which the CopyResource copy-back then overwrites whole. The scroll is a draw writing
@@ -1255,14 +1274,18 @@ the last pass, when the environment asks for it: the aberration (`aberration.ps`
 52 into 13 and CopyResource of 13 back into 52 (0x1B34CF), which `present.ps` copies into the back
 buffer. PROVEN (code; a d3d11 proxy's trace of every op, match 4424, 2026-12-04). Three full-screen
 copies a frame; patch 291 (`taa_input_direct`) draws the copy_rewrite pass into 13 and leaves out
-the first when the last pass runs (`client-patches/README.md`).
+the first when the last pass runs (`client-patches/README.md`). Patch 94 turns the last pass on with its aberration while the local player overdoses
+(`postprocess.last_pass` 0x1B3378, `postprocess.aberration_constant` 0x1B3451; `medicines.md`, "The overdose's
+look"): `aberration.ps`'s overdose, carried in aberration_parameters.w, which no 0.26g program reads.
 
 **The jitter.** `temporal_projection_matrix_modifier::push_jittering` (0x1BE4A0, 0.21d 0x13275F;
 `renderer::render` calls it at 0x13D3E3) adds (2 jx / width, 2 jy / height) to the third row of
 the context's projection (+4F58h) and returns it as it was: (jx, jy) is (0.25, -0.25) or
 (-0.25, 0.25) pixels by bit 0 of scene view +1DE08h (the constants 0xA2D724, 0xA2DB64). The two
-frames sample a still surface half a pixel apart on each axis. PROVEN (code); that the bit
-alternates every frame is 0.21d's reading, not traced here.
+frames sample a still surface half a pixel apart on each axis. PROVEN (code); the bit alternates
+every frame: OBSERVED (the capture rig's bursts log each frame's projection at the post-process's
+end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 347 replaces the pair
+by eight places (below, "Accumulating resolve").
 
 **First person** (patch 215, `first_person_motion`). The gun and the hands are skinned: no motion,
 their own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
@@ -1380,6 +1403,49 @@ a bound it rounds past and takes no history: `@3` has a slack there). `@3`'s DXB
 game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur off: thirteen poses
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
+
+**Accumulating resolve** (`temporal-aa@5` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
+"the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
+its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
+still view; in motion they decide per pixel and per frame whether the other sample may count, and
+where it may not the pixel is the frame's own sample, a quarter pixel one way and then the other:
+thin and distant things (spot 3's handrails) crawl as the player walks. Patch 347 takes the history
+from the resolve's picture ($user$present, before the motion blur; `client-patches/README.md`) and
+moves the jitter through the Halton (2, 3) sequence's first eight places; the resolve:
+
+- reprojects the pixel's surface into the history as `@4` does (camera motion from the depth, a
+  flagged mesh's vector, a skinned or held mesh at the same pixel) and reads the history there
+  through a Catmull-Rom filter (five bilinear reads), so that following motion does not soften it
+  frame after frame;
+- bounds it by the 3 x 3 neighbourhood of the current frame (YCoCg, mean +- 1.25 deviations within
+  the extremes), clipping it towards the bound's centre; a detail thinner than a pixel is kept, as
+  in `@3`, where the history on both sides of it along a line through it fits the colours around the
+  pixel now, but only where no neighbour across a depth step has moved apart from the pixel (`@4`'s
+  test), in motion too;
+- adds a share of this frame: 0.1, up to 0.2 for a surface that moves 4 px a frame or more (each
+  frame of motion resamples the history), at least 0.5 where a skinned or held mesh's history is
+  unsure (it writes no motion: the frame before, bounded by the colours around, and nothing older);
+  the frame's sample is its 3 x 3 samples weighted by exp(-8 d^2) of their distance from the pixel's
+  centre after the jitter (the place from `frame_index`, the patch's), and the frame counts by its
+  nearest sample's weight, so the picture is that filter's and not the pixel's whole square's.
+
+The targets stay R8G8B8A8 (gamma-encoded): with a share of 0.1 a frame within 5 levels of the history leaves it as it
+is (the change rounds away), so a converged pixel stays within 5 levels of its mean; that is an error fixed in
+place, not a flicker. No new target, no memory. Anti-aliasing off and FXAA run none of it.
+
+Measured (2026-12-10, the capture rig's bursts, map 500 at 2560 x 1440, the owner's settings with
+motion blur off, revision 90 content with `@5` over it; `private/renders/image-stability/taa/`):
+the change of each pixel from the frame before, moved onto it by optical flow, at the far stairs'
+handrails (spot 3) walking 3.5 m/s: off 6.3, FXAA 6.6, `@4` 5.6, `@5` 2.1 (luma levels); turning
+30 deg/s: 7.0, 7.2, 3.7, 2.0; the posters' wall walking towards it (spot 1): 1.40, 1.60, 1.10, 0.79.
+Blurred alike by 1 px first, the handrails walking 2.2, 2.3, 2.0, 0.7. A still view: no mode moves
+more than another (the floor of 0.6 there is every mode's). Sharpness standing, `@4`'s (the mean
+|Laplacian| on the posters' wall 7.0 against 7.6, off 9.3); walking, softer (the handrails 31
+against 46, off 67), as each frame of motion resamples the history. OBSERVED. The jitter's place
+and the projection's offset the resolve reads were shown by a debug build drawing them into a
+corner (each the place the rig's log has for that frame). Not seen: a moving character or the gun
+(no player in a capture), Windows, other GPUs, the pass's GPU time (it reads 32 texels a pixel, 40
+where the sub-pixel test runs; `@4` 30 and 38).
 
 ### 10.2 Motion blur
 
