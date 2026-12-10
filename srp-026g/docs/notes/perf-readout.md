@@ -284,9 +284,11 @@ and that they are compacted".
   db table (account, match, revision, the numbers), its insert where the line is written, and a page
   that groups by revision: not built.
 - **The game's log:** the close's summary's line too (`perf collect: match ...`, one line a players'
-  bucket, `hit registration: ...`), told or not; a recording no close ended (a replay's, at its scene's
-  end, `game_world.deactivate`) also logs both carriers in hex (`perf collect: carrier ...`), which the
-  server's parse reads as it would from the link.
+  bucket, `hit registration: ...`), told or not; a minute's summaries the link could not take (a
+  replay's: it has no link and no close; a link gone) are logged the same way each minute, and a
+  recording no close ended is logged at the match's end or its scene's (`game_world.finish`,
+  `game_world.deactivate`). Untold summaries are logged with both carriers in hex (`perf collect:
+  carrier ...`), which the server's parse reads as it would from the link.
 - The exe and the server ship together (the server refuses version 1 and an older server kind 8);
   the launcher in the same ZIP.
 
