@@ -20,6 +20,7 @@ pub(crate) mod jump_clips;
 mod compound_dbvt;
 mod mesh_bvh;
 mod solids;
+pub mod ties;
 pub mod speed;
 pub mod tick;
 
@@ -520,7 +521,9 @@ pub mod sweep_memo {
 
     /// The answer of the sweep `key` names: remembered, else `sweep`'s (then remembered). Without an [`On`] held, `sweep`'s.
     pub(crate) fn closest(key: impl FnOnce() -> Key, sweep: impl FnOnce() -> Option<Contact>) -> Option<Contact> {
-        let key = match TABLE.with(|t| t.borrow().on > 0) {
+        // [tie-safe] A watched play, or one in another order, asks the world: the table's answers are the content order's and
+        // carry no tie.
+        let key = match TABLE.with(|t| t.borrow().on > 0) && super::ties::kept_key() == 0 {
             true => key(),
             false => return sweep(),
         };
@@ -699,6 +702,14 @@ impl Bound {
     /// wins that tie. Over 0 the cast must run (its fraction may come under the bound).
     pub(crate) fn may_matter(&self, place: &Place) -> bool {
         self.t > 0.0 || self.kept.is_none_or(|kept| place.wins_tie(&kept))
+    }
+
+    /// [tie-safe] Whether a contact at `place` would tie the kept one with no place rule between them (another object, or
+    /// parts of one object with no order): neither takes the other's place, so which stays is the order's pick. A watched
+    /// play's sweep makes such a cast though it cannot matter to the answer ([`Self::may_matter`]), so that the tie is seen
+    /// ([`ties::offer`]).
+    pub(crate) fn open_tie(&self, place: &Place) -> bool {
+        self.kept.is_some_and(|kept| !place.wins_tie(&kept) && !kept.wins_tie(place))
     }
 }
 
@@ -1046,7 +1057,11 @@ impl Collision {
         self.faces_in_unbounded(qlo, qhi, |f| faces.push(f));
         if faces.len() > 1 {
             let ranks = self.face_ranks();
-            faces.sort_unstable_by_key(|&f| ranks[f]);
+            // [tie-safe] The content order, or the order a play played again asks for ([`ties::order`]).
+            match ties::order() {
+                0 => faces.sort_unstable_by_key(|&f| ranks[f]),
+                order => faces.sort_unstable_by_key(|&f| ties::sort_key(order, ranks[f], || self.face_digests()[f])),
+            }
         }
         faces.iter().for_each(|&f| each(f));
         QUERY_FACES.set(faces);
@@ -1145,8 +1160,12 @@ impl Collision {
     fn sweep_closest(&self, shape: Shape, way: Way, mut accept: impl FnMut(&Contact) -> bool) -> Option<Contact> {
         let mut best: Option<Contact> = None;
         self.sweep_way_within(shape, way, |c| {
-            if accept(&c) && best.is_none_or(|b| c.replaces(&b)) {
-                best = Some(c);
+            if accept(&c) {
+                match best {
+                    // [tie-safe] Taken and not kept: a tie that turns on the order marks the thread ([`ties::offer`]).
+                    Some(b) if !c.replaces(&b) => ties::offer(&c, &b),
+                    _ => best = Some(c),
+                }
             }
             best.as_ref().map_or(Bound::ALL, Bound::kept)
         });
@@ -1281,9 +1300,18 @@ impl Collision {
                 return;
             }
             let t = e2.dot(q) * inv;
-            if (0.0..=1.0).contains(&t) && best.is_none_or(|b| t < b.0) {
+            if (0.0..=1.0).contains(&t) {
                 let n = if face.normal.dot(d) > 0.0 { -face.normal } else { face.normal };
-                best = Some((t, n));
+                match best {
+                    Some(b) if t > b.0 => {}
+                    // [tie-safe] Two faces crossed at one share with other normals: the first stays, the thread is marked.
+                    Some(b) if t == b.0 => {
+                        if n != b.1 {
+                            ties::mark();
+                        }
+                    }
+                    _ => best = Some((t, n)),
+                }
             }
         });
         best
@@ -1301,8 +1329,19 @@ impl Collision {
                 return;
             }
             let (gap, _, on_face, dir) = shape.gap(&face.v, face.normal);
-            if gap <= reach && best.is_none_or(|b| gap < b.0) {
-                best = Some((gap, on_face, dir));
+            if gap <= reach {
+                match best {
+                    Some(b) if gap > b.0 => {}
+                    // [tie-safe] Two faces as near in another direction: the first stays, the thread is marked. Not for another
+                    // point on the face alone: two faces of one plane are as near at other points of it, and no caller reads
+                    // the point (the walls' push reads the gap and the direction, the stand test the gap).
+                    Some(b) if gap == b.0 => {
+                        if dir != b.2 {
+                            ties::mark();
+                        }
+                    }
+                    _ => best = Some((gap, on_face, dir)),
+                }
             }
         });
         best
@@ -1320,8 +1359,18 @@ impl Collision {
                 return;
             }
             let (gap, _, on_face, dir) = Shape::Capsule(capsule).gap(&face.v, face.normal);
-            if gap <= reach && best.is_none_or(|b| gap < b.0) {
-                best = Some((gap, on_face, dir, f));
+            if gap <= reach {
+                match best {
+                    Some(b) if gap > b.0 => {}
+                    // [tie-safe] As [`Self::nearest_to`]. The face's index is this world's own, but the builder reads only
+                    // whether a face is in reach (the walk check's floors by a face no body walks on), never which.
+                    Some(b) if gap == b.0 => {
+                        if dir != b.2 {
+                            ties::mark();
+                        }
+                    }
+                    _ => best = Some((gap, on_face, dir, f)),
+                }
             }
         });
         best
@@ -1633,7 +1682,9 @@ mod tests {
 
         let bits = |v: Vec3| v.to_array().map(f32::to_bits);
         let content = |world: &Collision, f: usize| world.faces[f].v.map(bits);
-        let (mut turned, mut ties, mut parting) = (0usize, 0usize, 0usize);
+        let (mut turned, mut tied, mut parting) = (0usize, 0usize, 0usize);
+        // [tie-safe] The capsules whose nearest face is another in the content order turned round.
+        let mut picks = 0usize;
         for round in 0..2000 {
             let mut at = Vec3::new(0.5 + 11.0 * roll(), 0.6 * roll(), 0.5 + 11.0 * roll());
             // Two of three over a line between squares (every third of those over a corner).
@@ -1652,6 +1703,13 @@ mod tests {
                 world.nearest(capsule, reach, |_| true).map(|(gap, on_face, dir, f)| (gap.to_bits(), bits(on_face), bits(dir), content(world, f)))
             };
             assert_eq!(nearest(&a), nearest(&b), "the nearest face to {capsule:?}");
+            // [tie-safe] In the content order turned round and in a shuffle of it the two worlds answer alike too; the turned
+            // order keeps another face on some ties.
+            for order in [1u8, 2] {
+                let (na, nb) = ties::with_order(order, || (nearest(&a), nearest(&b)));
+                assert_eq!(na, nb, "the nearest face to {capsule:?} in the order {order}");
+                picks += usize::from(order == 1 && na != nearest(&a));
+            }
             let sphere = Shape::Sphere { centre: at + Vec3::new(0.0, 0.35, 0.0), radius: 0.3 };
             let nearest_to =
                 |world: &Collision| world.nearest_to(sphere, reach, |_| true).map(|(gap, on_face, dir)| (gap.to_bits(), bits(on_face), bits(dir)));
@@ -1690,12 +1748,13 @@ mod tests {
             let least = ta.iter().map(|x| x.0).fold(f32::INFINITY, f32::min);
             let first_of = |order: &[(f32, [[u32; 3]; 3])]| order.iter().find(|x| x.0 == least).map(|x| x.1);
             if least <= reach && ta.iter().filter(|x| x.0 == least).count() > 1 {
-                ties += 1;
+                tied += 1;
                 parting += usize::from(first_of(&ta) != first_of(&tb));
             }
         }
-        eprintln!("content order, faces: {turned} boxes with the trees' orders apart, {ties} ties, {parting} the trees part on");
-        assert!(turned > 100 && ties > 50 && parting > 10, "{turned} turned, {ties} ties, {parting} parting");
+        eprintln!("content order, faces: {turned} boxes with the trees' orders apart, {tied} ties, {parting} the trees part on; {picks} keep another face turned round");
+        assert!(turned > 100 && tied > 50 && parting > 10, "{turned} turned, {tied} ties, {parting} parting");
+        assert!(picks > 10, "{picks} capsules keep another face in the order turned round");
     }
 
     /// A wall in the plane x = `x`, from z -5 to 5 and y 0 to 3.

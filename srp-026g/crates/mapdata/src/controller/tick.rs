@@ -1146,8 +1146,12 @@ impl Controller {
             let mut hits: Vec<Contact> = Vec::new();
             let mut best: Option<Contact> = None;
             world.sweep_each_to_within(shape, end, |c| {
-                if taken(&c) && best.is_none_or(|b| c.replaces(&b)) {
-                    best = Some(c);
+                if taken(&c) {
+                    match best {
+                        // [tie-safe] Taken and not kept: a tie that turns on the order marks the thread.
+                        Some(b) if !c.replaces(&b) => super::ties::offer(&c, &b),
+                        _ => best = Some(c),
+                    }
                 }
                 hits.push(c);
                 best.as_ref().map_or(Bound::ALL, Bound::kept)

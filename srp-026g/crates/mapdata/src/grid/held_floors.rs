@@ -29,6 +29,7 @@ use super::rest_floors::NAME_HEIGHT_M;
 use crate::motion::rest::{holds, rest_spot};
 use super::*;
 use crate::controller::tick::{LandingGround, Settings};
+use crate::controller::ties;
 use crate::controller::Collision;
 
 /// `fall_params.harmless_height`, m: a fall no higher hurts nothing (`docs/notes/fall_damage.md`, PROVEN; the bots' drops'
@@ -321,6 +322,11 @@ pub fn fall_cost_m(height: f32) -> f32 {
 const RING_M: f32 = 0.15;
 /// The ring's starts.
 const RING_WAYS: usize = 8;
+/// [tie-safe] How many orders of the world's parts and faces a held floor's test and its way down are played in where they
+/// meet a tie that turns on the order ([`ties::settled`]): the content's, that turned round, and six fixed shuffles of it.
+/// The pass is seconds of a build; the two orders the other passes play reached 72-76 % of the floors that another order
+/// (the trees') held otherwise on level_08 and level_04.
+const HELD_ORDERS: u8 = 8;
 
 /// What [`WalkGrid::drop_unheld`] did ([`super::BuildStats`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -343,6 +349,42 @@ pub struct HeldStats {
 }
 
 impl WalkGrid {
+    /// Whether the edge floor `a` holds a body, and whether only by the ring ([`Self::drop_unheld`]'s rule 1).
+    ///
+    /// [tie-safe] Settled over [`HELD_ORDERS`] orders ([`ties::settled_by`]): a floor that holds a body in one order of a
+    /// tie's contacts and drops it in another is not held.
+    fn held_floor(&self, world: &Collision, s: &Settings, a: usize) -> (bool, bool) {
+        ties::settled_by(ties::Site::Held, HELD_ORDERS, || self.held_floor_played(world, s, a), |x, y| x.0 == y.0, |_, _| (false, false))
+    }
+
+    /// [`Self::held_floor`]'s test as played once, in the thread's order.
+    fn held_floor_played(&self, world: &Collision, s: &Settings, a: usize) -> (bool, bool) {
+        let step = self.body.step;
+        let p = self.position(a as NodeId);
+        let room = self.ceiling[a] - self.height[a] - self.body.stand_height;
+        if holds(world, s, p, room, step) {
+            return (true, false);
+        }
+        // A start that stays inside steep faces is kept in its pose by both ticks and reads as a rest; from 0.6 m over the
+        // floor such a rest is refused by the name's height, but under a low roof the start is that close (the exe review of
+        // #1914, Mamayev Kurgan F1/F2: 10 and 15 of 16 ring starts inside the rock). No ring there.
+        if room < NAME_HEIGHT_M {
+            return (false, false);
+        }
+        let ring = (0..RING_WAYS).any(|k| {
+            let t = k as f32 * std::f32::consts::TAU / RING_WAYS as f32;
+            let start = p + Vec3::new(RING_M * t.cos(), 0.0, RING_M * t.sin());
+            rest_spot(world, s, start, room).is_some_and(|rest| {
+                let named = self
+                    .floors_near(rest, self.body.radius)
+                    .filter(|&f| self.stand_gap(f, rest.y) <= NAME_HEIGHT_M)
+                    .min_by(|&f, &g| self.position(f).distance_xz(rest).total_cmp(&self.position(g).distance_xz(rest)));
+                named == Some(a as NodeId)
+            })
+        });
+        (ring, ring)
+    }
+
     /// [`super::Body::held_floors`] (module documentation): takes the edge floors no body stays on and returns the drops from
     /// the last held floors as (take-off, landing) positions, to be made off-mesh links once the floors are renumbered.
     pub(super) fn drop_unheld(&mut self, wide: &mut Wide, world: &Collision, s: &Settings) -> (HeldStats, Vec<(Vec3, Vec3, Landings)>, Vec<SteepClosed>) {
@@ -366,31 +408,9 @@ impl WalkGrid {
         // or low-ceiling slide) and is lifted onto the surface 0.6 m over on 2 (rig/s7-20261114/heldjam-20261116.tsv; #2102's
         // own-point test on the exe stands 11 of the 14, heldjam-stands-20261116.tsv). So a jam is no fall: it does not go on to
         // the ring, which would take floors the exe's body stays on.
-        let held: Vec<(bool, bool)> = parallel(&edge, |&a| {
-            let p = self.position(a as NodeId);
-            let room = self.ceiling[a] - self.height[a] - self.body.stand_height;
-            if holds(world, s, p, room, step) {
-                return (true, false);
-            }
-            // A start that stays inside steep faces is kept in its pose by both ticks and reads as a rest; from 0.6 m over the
-            // floor such a rest is refused by the name's height, but under a low roof the start is that close (the exe review of
-            // #1914, Mamayev Kurgan F1/F2: 10 and 15 of 16 ring starts inside the rock). No ring there.
-            if room < NAME_HEIGHT_M {
-                return (false, false);
-            }
-            let ring = (0..RING_WAYS).any(|k| {
-                let t = k as f32 * std::f32::consts::TAU / RING_WAYS as f32;
-                let start = p + Vec3::new(RING_M * t.cos(), 0.0, RING_M * t.sin());
-                rest_spot(world, s, start, room).is_some_and(|rest| {
-                    let named = self
-                        .floors_near(rest, self.body.radius)
-                        .filter(|&f| self.stand_gap(f, rest.y) <= NAME_HEIGHT_M)
-                        .min_by(|&f, &g| self.position(f).distance_xz(rest).total_cmp(&self.position(g).distance_xz(rest)));
-                    named == Some(a as NodeId)
-                })
-            });
-            (ring, ring)
-        });
+        //
+        // [tie-safe] Settled ([`Self::held_floor`]).
+        let held: Vec<(bool, bool)> = parallel(&edge, |&a| self.held_floor(world, s, a));
         let mut alive = vec![true; n];
         for (&a, &(ok, _)) in edge.iter().zip(&held) {
             alive[a] = ok;
@@ -411,7 +431,8 @@ impl WalkGrid {
             .filter(|&(a, d)| wide.links[a][d] != NONE && !alive[wide.links[a][d] as usize])
             .collect();
         let start = self.body.walk_start();
-        let lands = parallel(&ways, |&(a, d)| {
+        // [tie-safe] Settled as the floors are: a way down that lands otherwise in another order of a tie's contacts is no drop.
+        let lands_in_order = |a: usize, d: usize| {
             let (from, to) = (self.position(a as NodeId), self.position(wide.links[a][d]));
             match walk_drop(world, s, start, from, to) {
                 DropWalk::LandsAt(feet, landings) => self
@@ -431,7 +452,8 @@ impl WalkGrid {
                     }),
                 _ => None,
             }
-        });
+        };
+        let lands = parallel(&ways, |&(a, d)| ties::settled(ties::Site::HeldDrop, HELD_ORDERS, || lands_in_order(a, d), |_, _| None));
         // Each (take-off, landing) pair once, by its least walk ([`Landed::least`]), with the point that walk aimed at.
         let mut walked: Vec<(Vec3, Vec3, Landed, Vec3)> = Vec::new();
         for (&(a, _), to) in ways.iter().zip(lands) {
@@ -589,5 +611,30 @@ mod tests {
         assert!(strip(&off) > 0, "the rasteriser makes the strip a floor");
         assert_eq!(strip(&on), strip(&off), "held, kept");
         assert!(!on.off_links().iter().any(|l| l.press == Takeoff::WalkOff && on.position(l.to).y.abs() < 0.1 && on.position(l.from).y > 5.0));
+    }
+}
+
+#[cfg(test)]
+mod tie_tests {
+    use super::*;
+    use crate::grid::tie_fixture::{ground_y, twin_ground, AREA};
+
+    const TILT: f32 = 0.1;
+
+    /// [tie-safe] A floor on a ground laid twice (`tie_fixture`): the client's tick holds a body on the face it walks on and
+    /// slides it off the one it does not, by which of the two its sweep down met first. Each order alone answers its own way;
+    /// the settled test says not held, and counts one play played again and decided. On the ground laid once nothing ties.
+    #[test]
+    fn a_floor_held_in_one_order_of_a_tie_is_not_held() {
+        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let grid = WalkGrid::build(&twin_ground(TILT, 1.0, false), AREA, 0.25, body);
+        let (caster, s) = body.controller();
+        let world = Collision::build(&twin_ground(TILT, 1.0, true)).with_caster(caster);
+        let a = grid.locate(Vec3::new(2.1, ground_y(TILT, 3.1), 3.1), 0.3).expect("a floor on the ground") as usize;
+        let plays = [0u8, 1].map(|order| ties::raw(order, || grid.held_floor(&world, &s, a)));
+        assert_ne!(plays[0].0, plays[1].0, "the orders part: {plays:?}");
+        assert_eq!(ties::counted(ties::Site::Held, || grid.held_floor(&world, &s, a)), ((false, false), 1, 1));
+        let once = Collision::build(&twin_ground(TILT, 1.0, false)).with_caster(caster);
+        assert_eq!(ties::counted(ties::Site::Held, || grid.held_floor(&once, &s, a)), ((true, false), 0, 0));
     }
 }

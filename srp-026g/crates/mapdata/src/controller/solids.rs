@@ -830,9 +830,16 @@ impl Solids {
         let mut parts = SWEEP_PARTS.take();
         parts.clear();
         self.tree.each_in(&swept, |i| parts.push(i));
+        // [tie-safe] The content order, or the order a play played again asks for; and whether the play is watched: then the
+        // casts that could only tie the kept contact with no place rule between them are made ([`super::ties::play`]).
+        let (order, watching) = super::ties::play();
         if parts.len() > 1 {
             let ranks = self.content_ranks();
-            parts.sort_unstable_by_key(|&i| ranks[i]);
+            match order {
+                // The content order: every sweep of a match's tick, and a play's first.
+                0 => parts.sort_unstable_by_key(|&i| ranks[i]),
+                _ => parts.sort_unstable_by_key(|&i| super::ties::sort_key(order, ranks[i], || self.leaf_digests()[i])),
+            }
         }
         let mut visit = |i: usize| {
             let leaf = &self.leaves[i];
@@ -883,7 +890,7 @@ impl Solids {
             match leaf.part {
                 Part::Primitive { shape: id, on } => {
                     // [bot CPU] Under a kept contact at 0 that this one could not replace, the cast cannot matter ([`Bound::may_matter`]).
-                    if !bound.may_matter(&place(None)) {
+                    if !bound.may_matter(&place(None)) && !(watching && bound.open_tie(&place(None))) {
                         super::count_zero_tie_skip(true);
                         return;
                     }
@@ -918,7 +925,7 @@ impl Solids {
                     }
                     for k in offered {
                         let rank = mesh.rank.as_ref().map(|r| r[k]);
-                        if !bound.may_matter(&place(rank)) {
+                        if !bound.may_matter(&place(rank)) && !(watching && bound.open_tie(&place(rank))) {
                             super::count_zero_tie_skip(false);
                             continue;
                         }
@@ -1717,6 +1724,10 @@ mod tests {
             (c.t.to_bits(), c.point.to_array().map(f32::to_bits), c.normal.to_array().map(f32::to_bits), c.on, c.rank, c.child, part, object)
         };
         let (mut met, mut turned, mut ties, mut parting, mut twins) = (0usize, 0usize, 0usize, 0usize, 0usize);
+        // [tie-safe] The sweeps whose closest contact is another in the content order turned round, and in a shuffle of it.
+        let mut picks = [0usize; 2];
+        // The sweeps a watch marked, and those another order answers otherwise that it did not mark.
+        let (mut flagged, mut missed) = (0usize, 0usize);
         for round in 0..4000 {
             let mut centre = Vec3::new(dice.within(-1.0, 19.0), dice.within(1.0, 3.0), dice.within(-1.0, 11.0));
             // Every fourth over the twins.
@@ -1747,6 +1758,31 @@ mod tests {
             let closest = |world: &Collision| world.sweep_closest_to(shape, to, |_| true).map(|c| key(world, &c));
             let kept = closest(&a);
             assert_eq!(kept, closest(&b), "the closest: {shape:?} to {to:?}");
+            // [tie-safe] A watched sweep answers as the unwatched one, and is marked wherever the turned order keeps another
+            // contact (`settled_by` with no two answers the same calls `safer` exactly when the first play was marked).
+            let mut marked = false;
+            let watched = crate::controller::ties::settled_by(
+                crate::controller::ties::Site::Other,
+                2,
+                || closest(&a),
+                |_, _| false,
+                |first, _| {
+                    marked = true;
+                    first
+                },
+            );
+            assert_eq!(watched, kept, "the closest, watched: {shape:?} to {to:?}");
+            flagged += usize::from(marked);
+            // In the content order turned round and in a shuffle of it the two worlds answer alike too: each order is one of
+            // the content. The turned order keeps another contact on some ties.
+            for order in [1u8, 2] {
+                let (oa, ob) = crate::controller::ties::with_order(order, || (offered(&a), offered(&b)));
+                assert_eq!(oa, ob, "the contacts in the order {order}: {shape:?} to {to:?}");
+                let (ka, kb) = crate::controller::ties::with_order(order, || (closest(&a), closest(&b)));
+                assert_eq!(ka, kb, "the closest in the order {order}: {shape:?} to {to:?}");
+                picks[usize::from(order) - 1] += usize::from(ka != kept);
+                missed += usize::from(ka != kept && !marked);
+            }
             met += usize::from(!ca.is_empty());
             twins += usize::from(kept.is_some_and(|k| shared_a.contains_key(&k.6)));
 
@@ -1779,6 +1815,9 @@ mod tests {
         );
         assert!(met > 1000 && turned > 100 && ties > 50 && parting > 10, "{met} met, {turned} turned, {ties} ties, {parting} parting");
         assert!(twins > 50, "{twins} sweeps kept a twins' shared tile");
+        eprintln!("tie orders, solids: {} sweeps keep another contact turned round, {} shuffled; {flagged} marked by the watch, {missed} missed", picks[0], picks[1]);
+        assert_eq!(missed, 0, "a sweep another order answers otherwise is marked when watched");
+        assert!(picks[0] > 10, "{picks:?} sweeps keep another contact in another order");
     }
 
     /// [content order] A window's digest holds each of its parts' objects whole: a part of an object far outside the box,

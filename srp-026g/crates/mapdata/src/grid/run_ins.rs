@@ -29,8 +29,14 @@ impl WalkGrid {
         self.run_ins = super::controlled::parallel(&links, |&(l, from, to)| {
             let way = l.press_way(from, to);
             let own = |side: f32, turn: f32| Neighbour { lead: 0.0, side, turn, dy: 0.0, fastest: false };
-            let main = press_moving(world, s, from, way, l.press, own(l.aim.side_m(), l.aim.turn_rad()), cap);
-            let walk = l.walk.and_then(|(lead, _)| press_moving(world, s, from, way, Takeoff::Press(lead), own(l.aim.side_m(), l.aim.turn_rad()), cap));
+            // [tie-safe] Settled: a run-up whose moving steps turn on the order of a tie's contacts is not stored (counted as not
+            // replayed; the link is left as it is).
+            let moving = |press: Takeoff| {
+                let played = || press_moving(world, s, from, way, press, own(l.aim.side_m(), l.aim.turn_rad()), cap);
+                crate::controller::ties::settled(crate::controller::ties::Site::Other, 2, played, |_, _| None)
+            };
+            let main = moving(l.press);
+            let walk = l.walk.and_then(|(lead, _)| moving(Takeoff::Press(lead)));
             main.unwrap_or(NO_RUN_IN) | (walk.unwrap_or(NO_RUN_IN) << 8)
         });
         let mut stats = RunInStats::default();

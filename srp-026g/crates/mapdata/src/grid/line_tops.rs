@@ -273,7 +273,9 @@ impl WalkGrid {
                 let p = at(j as f32);
                 Vec3::new(p.x, y, p.z)
             };
-            if !(stands(middle) && stands(edge(-lo, lo_y)) && stands(edge(hi, hi_y))) {
+            // [tie-safe] Settled: a top that holds a body in one order of a tie's contacts and not in the other is no line.
+            let held = || stands(middle) && stands(edge(-lo, lo_y)) && stands(edge(hi, hi_y));
+            if !crate::controller::ties::settled(crate::controller::ties::Site::Other, 2, held, |_, _| false) {
                 return None;
             }
             Some((from, to, width, face))

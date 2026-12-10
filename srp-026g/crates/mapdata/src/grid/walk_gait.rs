@@ -246,6 +246,21 @@ fn walk_gait_key(_: &WalkGaitCtx<'_>, ids: &StableIds, item: &WalkGaitItem) -> u
 /// [body physics S6c] The walk gait site's job (module documentation's three steps): the walk check's test, the exe's walk, the
 /// risers' flight.
 fn walk_gait_job(ctx: &WalkGaitCtx<'_>, item: &WalkGaitItem) -> WalkGaitOut {
+    use crate::controller::ties;
+    // [tie-safe] Settled: a riser walked in one order of a tie's contacts and not in the other is not walked (its press is
+    // flown, as an unwalked riser's); one both orders walk, each by another of the two tests, is walked by the exe's.
+    let walked = |v: GaitVerdict| matches!(v, GaitVerdict::Walks | GaitVerdict::ExeWalks);
+    ties::settled_by(
+        ties::Site::Gait,
+        2,
+        || walk_gait_played(ctx, item),
+        |x, y| x.verdict == y.verdict,
+        |x, y| WalkGaitOut { verdict: if walked(x.verdict) && walked(y.verdict) { GaitVerdict::ExeWalks } else { GaitVerdict::Unwalked }, reach_m: 0.0 },
+    )
+}
+
+/// [`walk_gait_job`]'s walks as walked once, in the thread's order.
+fn walk_gait_played(ctx: &WalkGaitCtx<'_>, item: &WalkGaitItem) -> WalkGaitOut {
     let grid = ctx.grid;
     let (pa, pb) = (grid.position(item.a), grid.position(item.b));
     if walk_share(ctx.world, ctx.s, ctx.start, pa, pb).1 {
@@ -426,5 +441,40 @@ mod tests {
         grid.riser.push((a, b, Riser::NoPress));
         grid.riser.sort_by_key(|&(f, t, _)| (f, t));
         assert_eq!(grid.link_gait(a, b), Some(WalkGait::SprintOrJump));
+    }
+}
+
+#[cfg(test)]
+mod tie_tests {
+    use super::*;
+    use crate::controller::ties;
+    use crate::grid::tie_fixture::{twin_step, AREA};
+    use crate::grid::Body;
+
+    /// [tie-safe] A low riser whose top is laid twice (`tie_fixture`): the walk check's test walks it in the order that meets
+    /// the face a body walks on first; in the other neither it nor the exe's walk gets onto a 0.45 m one, and only the exe's
+    /// walk onto a 0.3 m one. Settled, the first is not walked (its press is flown) and the second is walked by the exe's
+    /// walk; one play played again and decided each.
+    #[test]
+    fn a_riser_walked_in_one_order_of_a_tie_is_not_walked() {
+        for (rise, settled) in [(0.45, GaitVerdict::Unwalked), (0.3, GaitVerdict::ExeWalks)] {
+            riser(rise, settled);
+        }
+    }
+
+    fn riser(rise: f32, settled: GaitVerdict) {
+        let tilt = 0.1;
+        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let grid = WalkGrid::build(&twin_step(tilt, rise, false), AREA, 0.25, body);
+        let (caster, s) = body.controller();
+        let world = Collision::build(&twin_step(tilt, rise, true)).with_caster(caster);
+        let a = grid.locate(crate::Vec3::new(4.5, 0.0, 3.1), 0.3).expect("a floor under the step");
+        let b = grid.locate(crate::Vec3::new(5.4, rise, 3.1), 0.3).expect("a floor on the step");
+        let ctx = WalkGaitCtx { reach_m: 0.0, window_cells: 0, grid: &grid, world: &world, s: &s, start: body.walk_start() };
+        let item = WalkGaitItem { a, b, d: 0, window: super::super::memo::Window::default() };
+        let plays = [0u8, 1].map(|order| ties::raw(order, || walk_gait_job(&ctx, &item).verdict));
+        assert_ne!(plays[0], plays[1], "the orders part at {rise} m: {plays:?}");
+        let (out, again, decided) = ties::counted(ties::Site::Gait, || walk_gait_job(&ctx, &item).verdict);
+        assert_eq!((out, again, decided), (settled, 1, 1), "at {rise} m: {plays:?}");
     }
 }

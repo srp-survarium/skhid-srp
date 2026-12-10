@@ -24,7 +24,7 @@ use super::gap::{self, Aim, GridWay, OffLink, PressLead, Share, Takeoff};
 use super::{LinkKind, NodeId, WalkGrid, Wide, DIRS, NONE, RIM_REACH_M};
 use crate::controller::jump::{self, FlightStep, Kind, Kits, Neighbour};
 use crate::controller::tick::Settings;
-use crate::controller::Collision;
+use crate::controller::{ties, Collision};
 use crate::math::Vec3;
 use crate::digest::Digest128;
 use super::memo::{Codec, Memo, MemoCodec, MemoInput, Mode, Site, StableIds, Windows};
@@ -471,6 +471,30 @@ impl WalkGrid {
         kits: Kits,
         ground: jump::Ground,
     ) -> FastOut {
+        // [tie-safe] Settled: a flight that lands in one order of a tie's contacts and not in the other does not land.
+        ties::settled_by(
+            ties::Site::Fast,
+            2,
+            || self.fly_fast_played(world, s, a, way, aim, r, lands, kits, ground),
+            |x, y| x.lands == y.lands,
+            |x, _| FastOut { lands: false, flights: x.flights },
+        )
+    }
+
+    /// [`Self::fly_fast`]'s flight as played once, in the thread's order.
+    #[allow(clippy::too_many_arguments)]
+    fn fly_fast_played(
+        &self,
+        world: &Collision,
+        s: &Settings,
+        a: NodeId,
+        way: (f32, f32),
+        aim: Aim,
+        r: FastReq,
+        lands: &impl Fn(&[FlightStep]) -> Option<NodeId>,
+        kits: Kits,
+        ground: jump::Ground,
+    ) -> FastOut {
         let takeoff = self.position(a);
         let n = fastest_neighbour();
         let n = Neighbour { side: n.side + aim.side_m(), turn: n.turn + aim.turn_rad(), ..n };
@@ -501,6 +525,11 @@ impl WalkGrid {
     /// 3's every neighbour but the fastest kit's), the fastest kit's flight of each scored press left as a [`FastReq`]. Its
     /// choices are [`finish_press`]'s. The kits it flies have no fastest cap (NaN): a flight of it that read one would land
     /// nowhere and show in the tests.
+    ///
+    /// [tie-safe] Each flight is settled ([`crate::controller::ties`]): a press's own flights, a neighbour's and a run-up's
+    /// rest that met a tie turning on the order of its contacts are played again in the order turned round, and where the two
+    /// differ the flight lands nowhere ([`OwnFlown::unsettled`]), the neighbour does not land, the rest is off the take-off's
+    /// floor. The scan over them reads nothing else of the world.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn scan_press_with(
         &self,
@@ -546,24 +575,38 @@ impl WalkGrid {
             if self.floor_under(at).is_some_and(|f| !self.can_stand(f)) {
                 return None;
             }
-            crate::motion::flights::press_flights_land(world, s, takeoff, way, kind, lead, n, kits, ground, ok)
+            // [tie-safe] Settled: a neighbour that lands in one order of a tie's contacts and not in the other does not land.
+            ties::settled_by(
+                ties::Site::Neighbour,
+                2,
+                || crate::motion::flights::press_flights_land(world, s, takeoff, way, kind, lead, n, kits, ground, ok),
+                |x, y| x.map(|l| l.all) == y.map(|l| l.all),
+                |x, _| x.map(|l| crate::motion::flights::Landed { all: false, ..l }),
+            )
         };
         // Step 1: every press at the press itself: the floors its flights land on (one, or one per sprint variant).
         let mut flown: Vec<(Kind, f32, Vec<Option<NodeId>>)> = Vec::new();
+        let own_flown = |kind: Kind, lead: f32| {
+            fly(kind, lead, own).map(|fl| OwnFlown {
+                // [R83] Whether a flight came near the top, the aimed sweep's bound.
+                near: fl.iter().flatten().any(|f| (f.feet.y - top).abs() <= NEAR_HEIGHT_M && f.feet.distance_xz(top_at) <= NEAR_FLAT_M),
+                // [item 10] Whether a let-go sprint came to rest under the top, the held sweep's bound.
+                under: kind == Kind::Sprint
+                    && fl.iter().filter_map(|st| st.last()).any(|f| {
+                        f.on_ground && (LAND_HEIGHT_M..=s.step_height).contains(&(top - f.feet.y)) && f.feet.distance_xz(top_at) <= NEAR_FLAT_M
+                    }),
+                floors: fl.iter().map(|st| lands(st)).collect(),
+            })
+        };
         for (kind, leads) in presses {
             for &lead in leads {
-                let floors = fly(*kind, lead, own).map_or_else(Vec::new, |fl| {
-                    flights += fl.len();
-                    // [R83] Whether a flight came near the top, the aimed sweep's bound.
-                    near |= fl.iter().flatten().any(|f| (f.feet.y - top).abs() <= NEAR_HEIGHT_M && f.feet.distance_xz(top_at) <= NEAR_FLAT_M);
-                    // [item 10] Whether a let-go sprint came to rest under the top, the held sweep's bound.
-                    under |= *kind == Kind::Sprint
-                        && fl.iter().filter_map(|st| st.last()).any(|f| {
-                            f.on_ground
-                                && (LAND_HEIGHT_M..=s.step_height).contains(&(top - f.feet.y))
-                                && f.feet.distance_xz(top_at) <= NEAR_FLAT_M
-                        });
-                    fl.iter().map(|st| lands(st)).collect()
+                // [tie-safe] Settled ([`OwnFlown::unsettled`]).
+                let own = ties::settled(ties::Site::Scan, 2, || own_flown(*kind, lead), OwnFlown::unsettled);
+                let floors = own.map_or_else(Vec::new, |own| {
+                    flights += own.floors.len();
+                    near |= own.near;
+                    under |= own.under;
+                    own.floors
                 });
                 flown.push((*kind, lead, floors));
             }
@@ -599,7 +642,8 @@ impl WalkGrid {
         let backs = self.body.press_rest_centre.then(|| slow_backs(s, body_cap));
         let rest_on = |kind: Kind, lead: f32| match &backs {
             None => Rest::Unjudged,
-            Some(b) if self.rest_on_takeoff(world, s, takeoff, way, aim, kind, lead, b) => Rest::On,
+            // [tie-safe] Settled: a rest on the take-off's floor in one order of a tie's contacts alone is off it.
+            Some(b) if ties::settled(ties::Site::PressRest, 2, || self.rest_on_takeoff(world, s, takeoff, way, aim, kind, lead, b), |_, _| false) => Rest::On,
             Some(_) => Rest::Off,
         };
         // [builder cuts 3] The bound of step 3 ([`press_onto`]), off where the centre rule orders the presses; and a sweep's
@@ -777,6 +821,35 @@ pub(super) struct PressScan {
     pub(super) near: bool,
     pub(super) under: bool,
     pub(super) fast: Vec<FastReq>,
+}
+
+/// A press's own flights as a scan reads them ([`WalkGrid::scan_press_with`]'s step 1): the floor each lands on (one, or one a
+/// sprint variant), whether one came near the top and whether a let-go sprint came to rest under it.
+#[derive(Clone, Debug, PartialEq)]
+struct OwnFlown {
+    floors: Vec<Option<NodeId>>,
+    near: bool,
+    under: bool,
+}
+
+impl OwnFlown {
+    /// [tie-safe] A press's own flights of two plays that differ by the order of a tie's contacts: a flight lands only on the
+    /// floor it lands on in both, and a press flown in one alone lands nowhere. [`Self::near`] and [`Self::under`] claim
+    /// nothing: they open the aimed and held sweeps, each flight of which is settled itself, so either play's opens them.
+    fn unsettled(first: Option<Self>, other: Option<Self>) -> Option<Self> {
+        match (first, other) {
+            (Some(a), Some(b)) => Some(OwnFlown {
+                floors: match a.floors.len() == b.floors.len() {
+                    true => a.floors.iter().zip(&b.floors).map(|(x, y)| x.filter(|_| x == y)).collect(),
+                    false => vec![None; a.floors.len()],
+                },
+                near: a.near || b.near,
+                under: a.under || b.under,
+            }),
+            (Some(a), None) | (None, Some(a)) => Some(OwnFlown { floors: vec![None; a.floors.len()], ..a }),
+            (None, None) => None,
+        }
+    }
 }
 
 /// [incremental grids (a)] The index of the fastest kit's neighbour in [`jump::neighbourhood`] (its bit in a press's bits).
@@ -1243,11 +1316,11 @@ pub mod press_choice {
 }
 
 /// [press rest] A rest's key in [`REST_CACHE`]: the world's number, the take-off's and the rest point's bits, the yaw's bits.
-type RestKey = (u64, [u32; 3], [u32; 3], u32);
+type RestKey = (u64, [u32; 3], [u32; 3], u32, u8);
 
 /// [press rest] A kept rest: whether the body came to rest on the take-off's floor, and the box its settling's queries of the world
 /// covered (`query_bound::recorded`; x0, z0, x1, z1, none: no query).
-type KeptRest = (bool, Option<[f32; 4]>);
+type KeptRest = (bool, Option<[f32; 4]>, bool);
 
 thread_local! {
     /// [press rest] The rests settled on this thread ([`WalkGrid::rest_on_takeoff`]), cleared at [`REST_CACHE_MAX`] entries.
@@ -1312,16 +1385,20 @@ impl WalkGrid {
         // build's). A hit asks the settling's queries again as their box (`query_bound::replay`), so a memo job that takes a kept
         // rest is marked out of its box as one that settles it.
         let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
-        let key = (world.id(), bits(takeoff), bits(rest), yaw.to_bits());
-        if let Some((on, covered)) = REST_CACHE.with(|c| c.borrow().get(&key).copied()) {
+        // [tie-safe] The key holds the order and the watch (`ties::kept_key`); a kept rest gives its tie back.
+        let key = (world.id(), bits(takeoff), bits(rest), yaw.to_bits(), crate::controller::ties::kept_key());
+        if let Some((on, covered, tied)) = REST_CACHE.with(|c| c.borrow().get(&key).copied()) {
             crate::controller::query_bound::replay(world.id(), covered);
+            crate::controller::ties::replay(tied);
             press_choice::rest_hit();
             return on;
         }
         let pass = crate::motion::Pass { world, settings: s };
         let started = std::time::Instant::now();
-        let (on, covered) = crate::controller::query_bound::recorded(world.id(), || {
-            crate::motion::ClientBody::at_rest(&pass, rest, yaw).is_some_and(|b| (b.feet().y - takeoff.y).abs() <= LAND_HEIGHT_M)
+        let ((on, covered), tied) = crate::controller::ties::kept(|| {
+            crate::controller::query_bound::recorded(world.id(), || {
+                crate::motion::ClientBody::at_rest(&pass, rest, yaw).is_some_and(|b| (b.feet().y - takeoff.y).abs() <= LAND_HEIGHT_M)
+            })
         });
         press_choice::rest_settled(started.elapsed());
         REST_CACHE.with(|c| {
@@ -1329,7 +1406,7 @@ impl WalkGrid {
             if c.len() >= REST_CACHE_MAX {
                 c.clear();
             }
-            c.insert(key, (on, covered));
+            c.insert(key, (on, covered, tied));
         });
         on
     }
@@ -3693,5 +3770,82 @@ mod tests {
         assert!(kept_box.is_some(), "the kept rest holds its settling's box");
         let (_, outer) = crate::controller::query_bound::recorded(world.id(), rest);
         assert_eq!(outer, kept_box, "the outer answer's box takes in the kept rest's");
+    }
+}
+
+#[cfg(test)]
+mod tie_tests {
+    use super::*;
+    use crate::grid::tie_fixture::{ground_y, twin_ground, AREA};
+    use crate::grid::{Body, OffMeshLinks, STANDING_JUMP_M};
+
+    const TILT: f32 = 0.1;
+
+    /// The grid of the ground laid once with a 1 m top, the world of the ground laid twice, the tick's settings, a take-off
+    /// floor by the top and a floor on it.
+    fn fixture() -> (WalkGrid, Collision, Settings, NodeId, NodeId) {
+        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let (grid, _) = WalkGrid::build_kept_with_links(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let grid = grid.memo_unpacked();
+        let (caster, s) = body.controller();
+        let world = Collision::build(&twin_ground(TILT, 1.0, true)).with_caster(caster);
+        let a = grid.locate(Vec3::new(4.6, ground_y(TILT, 3.1), 3.1), 0.3).expect("a floor by the top");
+        let top = grid.locate(Vec3::new(5.4, 1.0, 3.1), 0.3).expect("a floor on the top");
+        assert!(grid.position(a).y < 0.2 && grid.position(top).y > 0.9);
+        (grid, world, s, a, top)
+    }
+
+    /// [tie-safe] A press scanned from a ground laid twice (`tie_fixture`) onto a 1 m top: the run-up is the client's on the
+    /// face it walks on, and none on the one it does not, by which the sweeps down met first. One order alone makes a link
+    /// and the other none; the settled scan makes none and leaves no fastest kit's flight: each press's own flights are
+    /// played again and land nowhere.
+    #[test]
+    fn a_scan_that_lands_in_one_order_of_a_tie_makes_no_link() {
+        let (grid, world, s, a, top) = fixture();
+        let lands = |st: &[FlightStep]| grid.rim_lands_on(st, grid.height[a as usize], &[]);
+        let all = presses(&gap_leads());
+        let scan = || grid.scan_press_with(&world, &s, a, top, (1.0, 0.0), &all, Aim::STRAIGHT, &lands, jump::WALK_CAP_MS, grid.fall_ground(), None);
+        let plays = [0u8, 1].map(|order| ties::raw(order, scan));
+        assert!(plays.iter().any(|p| !p.made.is_empty()) && plays.iter().any(|p| p.made.is_empty()), "the orders part: {plays:?}");
+        let (settled, again, decided) = ties::counted(ties::Site::Scan, scan);
+        assert!(settled.made.is_empty() && settled.others.is_empty() && settled.fast.is_empty(), "{settled:?}");
+        assert!(again >= 1 && decided == again, "every press flown again lands in one order alone: {again} {decided}");
+        // A sweep's bar is as the scan found it: an unsettled scan raises none.
+        let bar = SweepBar::default();
+        let barred = grid.scan_press_with(&world, &s, a, top, (1.0, 0.0), &all, Aim::STRAIGHT, &lands, jump::WALK_CAP_MS, grid.fall_ground(), Some(&bar));
+        assert!(barred.made.is_empty() && bar.0.get().is_none(), "{barred:?} {bar:?}");
+    }
+
+    /// [tie-safe] The fastest kit's flight of a press from the same ground: it lands in one order alone; settled, it does not
+    /// land.
+    #[test]
+    fn a_fastest_kits_flight_that_lands_in_one_order_of_a_tie_does_not_land() {
+        let (grid, world, s, a, top) = fixture();
+        let lands = |st: &[FlightStep]| grid.rim_lands_on(st, grid.height[a as usize], &[]);
+        let kits = Kits { body: jump::WALK_CAP_MS, fastest: grid.body.fastest_walk_cap };
+        let fly = |r: FastReq| grid.fly_fast(&world, &s, a, (1.0, 0.0), Aim::STRAIGHT, r, &lands, kits, grid.fall_ground());
+        // The first press whose flight the orders part on.
+        let reqs = presses(&gap_leads()).into_iter().flat_map(|(kind, leads)| leads.into_iter().map(move |lead| FastReq { kind, lead, to: top }));
+        let req = reqs
+            .into_iter()
+            .find(|&r| {
+                let plays = [0u8, 1].map(|order| ties::raw(order, || fly(r).lands));
+                plays[0] != plays[1]
+            })
+            .expect("a press whose fastest kit's flight lands in one order alone");
+        let (flown, again, decided) = ties::counted(ties::Site::Fast, || fly(req));
+        assert_eq!((flown.lands, again, decided), (false, 1, 1), "{req:?}");
+    }
+
+    /// [tie-safe] A press's own flights of two plays that differ ([`OwnFlown::unsettled`]).
+    #[test]
+    fn own_flights_that_differ_land_only_where_both_land() {
+        let flown = |floors: &[Option<NodeId>], near: bool| Some(OwnFlown { floors: floors.to_vec(), near, under: false });
+        assert_eq!(OwnFlown::unsettled(flown(&[Some(7), Some(7), Some(8)], false), flown(&[Some(7), None, Some(9)], true)), flown(&[Some(7), None, None], true));
+        assert_eq!(OwnFlown::unsettled(flown(&[Some(7)], false), flown(&[Some(7), Some(7)], false)), flown(&[None], false));
+        assert_eq!(OwnFlown::unsettled(flown(&[Some(7), Some(7)], true), None), flown(&[None, None], true));
+        assert_eq!(OwnFlown::unsettled(None, flown(&[Some(7)], false)), flown(&[None], false));
+        assert_eq!(OwnFlown::unsettled(None, None), None);
     }
 }
