@@ -49,7 +49,7 @@ package
         // Rows of options 0.26g reads nowhere, whose every value draws the same picture
         // (docs/notes/graphics-options.md): not shown. Their native options stay (a preset still sets them, a
         // saved value is kept); none changes anything.
-        public static const UNREAD:Array = ["_filtering", "_texture_q", "_geometry_q"];
+        public static const UNREAD:Array = ["_filtering", "_texture_q", "_geometry_q", "_decorations"];
 
         // The rows whose hints follow the two checkboxes' in root.srp_hud_texts, in its order (patch 83's
         // TEXTS): the tab's own controls by name, then the Renderer list and the Performance readout box.

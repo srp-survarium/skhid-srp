@@ -6,7 +6,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 
 ## Hints
 
-- Every shown row of the Graphics tab but Monitor, Gamma and Decorations (below) shows a hint when the pointer rests on it, the
+- Every shown row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
   Vulkan options' tip (`dxvk-option.md`, "Hints": CLIK's ToolTip, `SrvProfileTipRenderer`, the "+"/"-"
   sign column): what it does, "+" what a higher value gives, "-" what it costs, and a plain line where a
   value is a trap (anti-aliasing Off, Postprocessing Minimal).
@@ -56,9 +56,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     differs from his settings no more than his settings do from themselves in a second run (pixels off by
     more than 8 of 255: spot 1 0.16 and 0.14 % against 0.33 %, spot 5 1.30 and 1.21 % against 1.54 %,
     outdoors spot 3 within the wind's 30 %; the differences are the fire's flames and grass sparkle).
-  - Decorations (`r_decorations_quality`, +F4h) has no reader either, but stays shown, without a hint:
-    its capture at Low (the owner's settings otherwise) came out all black at every spot, which nothing
-    explains yet.
+  - Decorations (`r_decorations_quality`, +F4h): no reader either (grass follows its LOD distances and
+    Distance detail). Captured at Low against the owner's settings: spot 5 0.92 %, spot 3 within the
+    wind's 28 %, spot 1 4.4 % - all of it the sky's clouds, which drift between runs; no grass, wall or
+    object changes. (A first run came out all black at every spot; its repeat did not: a capture fault.)
 - The shader permutation's macros (0x3CD320) map Lighting and Shading 1, 2, 3 to 3 and Particles 1 to 0.
   Lighting: High adds screen-space reflections (`options::use_ssr` 0x3CD460, `>= 2`); no reader told
   Ultra from High. Shading ("Shaders quality"; the movie's `_water_q`): Low is the cheap programs (flat
