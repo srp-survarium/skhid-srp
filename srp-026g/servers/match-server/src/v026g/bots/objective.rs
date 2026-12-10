@@ -15,14 +15,15 @@
 //!   match on the modes, so a mode added later breaks every such number at
 //!   compile time instead of falling to a default.
 //!
-//! The mode comes from the match's map by [`Mode::parse`], once, at the
+//! The mode comes from the match's map by [`ModeRules::of`], once, at the
 //! boundary: a mode the bots do not play (Research) is an error there, not
-//! batteries.
+//! batteries. What a mode has (its [`Shape`]) is fixed per mode; its numbers are
+//! the map's (`MapMode`), never a literal here.
 
 use std::fmt;
 
 use mapdata::{MapData, Vec3};
-use survarium::v026g::maps::RuleMode;
+use survarium::v026g::maps::{GameMode, MapMode, RuleMode, Sides};
 
 use super::know::TeamKnowledge;
 use super::view::{MatchView, Place, PlaceView};
@@ -74,12 +75,17 @@ impl Mode {
         }
     }
 
-    /// The mode of a match the server's bots may be put in: [`Self::of_rules`] but timed batteries, which the bots were
-    /// never tried in (the bench and the suites play batteries and Team Deathmatch); the registry refuses a match of
-    /// another mode with a bot of the server's in it.
-    pub fn of_match(rules: RuleMode) -> Result<Self, Unsupported> {
-        match Self::of_rules(rules)? {
-            Self::TimedBatteries => Err(Unsupported(rules.number())),
+    /// The mode the bots play a match of `game` in: the mode of its rules ([`Self::of_rules`]), so Blackout plays
+    /// as batteries (its rules are `BLACKOUT_RULES`).
+    pub fn of_game(game: GameMode) -> Result<Self, ModeError> {
+        Self::of_rules(game.rules()).map_err(|_| ModeError::NotPlayed(game))
+    }
+
+    /// The mode of a match of `game` the server's bots may be put in: [`Self::of_game`] but timed batteries, which the
+    /// bots were never tried in (the bench and the suites play batteries and Team Deathmatch).
+    pub fn offered(game: GameMode) -> Result<Self, ModeError> {
+        match Self::of_game(game)? {
+            Self::TimedBatteries => Err(ModeError::NotOffered(game)),
             mode => Ok(mode),
         }
     }
@@ -112,7 +118,196 @@ impl Mode {
 
     /// The questions about this mode's objective.
     pub fn objective(self) -> ObjectiveMap {
-        ObjectiveMap { mode: self }
+        ObjectiveMap { mode: self, shape: Shape::of(self) }
+    }
+}
+
+/// How a side scores.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScoreKind {
+    /// Items brought home (the battery modes).
+    Items,
+    /// Tickets, one spent a death (Team Deathmatch).
+    Tickets,
+}
+
+/// When a dead body comes back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RespawnKind {
+    /// Always, after the respawn time.
+    Always,
+    /// While its side has tickets (Team Deathmatch); then the match is the bodies still standing.
+    WhileTickets,
+}
+
+/// When the mode's items come into the world.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpawnKind {
+    /// All at the start (batteries).
+    AtStart,
+    /// One at a time on a clock (timed batteries).
+    Clock,
+}
+
+/// What a mode has, whatever its map: the static part of [`ModeRules`], one per [`Mode`]. The [`ObjectiveMap`]
+/// questions are reads of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shape {
+    pub sides: Sides,
+    pub score: ScoreKind,
+    pub respawn: RespawnKind,
+    /// The items carried home, and when they spawn; `None`: the mode has none (Team Deathmatch).
+    pub items: Option<SpawnKind>,
+}
+
+impl Shape {
+    pub const fn of(mode: Mode) -> Self {
+        match mode {
+            Mode::Batteries => Self {
+                sides: Sides::Teams,
+                score: ScoreKind::Items,
+                respawn: RespawnKind::Always,
+                items: Some(SpawnKind::AtStart),
+            },
+            Mode::TimedBatteries => Self {
+                sides: Sides::Teams,
+                score: ScoreKind::Items,
+                respawn: RespawnKind::Always,
+                items: Some(SpawnKind::Clock),
+            },
+            Mode::TeamDeathmatch => Self {
+                sides: Sides::Teams,
+                score: ScoreKind::Tickets,
+                respawn: RespawnKind::WhileTickets,
+                items: None,
+            },
+        }
+    }
+}
+
+/// How a side scores, with the map's numbers ([`ScoreKind`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Score {
+    /// `victory_items_count` items home win.
+    Items { to_win: u32 },
+    /// Each side starts with `tickets_count` tickets.
+    Tickets { full: u32 },
+}
+
+/// When a dead body comes back, with the map's numbers ([`RespawnKind`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Respawn {
+    /// `respawn_time` after the death.
+    Always { ms: u32 },
+    /// `respawn_time` after the death, while the side has tickets.
+    WhileTickets { ms: u32 },
+}
+
+impl Respawn {
+    /// The time from a death to the respawn, ms (`mode.parameters.respawn_time`).
+    pub fn ms(self) -> u32 {
+        match self {
+            Self::Always { ms } | Self::WhileTickets { ms } => ms,
+        }
+    }
+}
+
+/// When the mode's items come into the world, with the map's numbers ([`SpawnKind`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Spawns {
+    /// All at the start.
+    AtStart,
+    /// One every `every_ms`, give or take `give_ms` (`vi_spawn_time`, `vi_spawn_variation`), at `stations` charging
+    /// stations in play (`spawn_points_count`).
+    Clock { every_ms: u32, give_ms: u32, stations: u32 },
+}
+
+/// A match's mode as the bots read it: its [`Shape`] with the numbers of the match's map, read once at match start by
+/// [`ModeRules::of`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ModeRules {
+    pub mode: Mode,
+    /// The map's mode, its variant kept: a Blackout match plays as batteries ([`Mode::of_game`]), and this tells it
+    /// apart for what a Blackout human lacks (the HUD ledger).
+    pub game: GameMode,
+    pub sides: Sides,
+    pub score: Score,
+    pub respawn: Respawn,
+    /// The items carried home; `None` without.
+    pub items: Option<Spawns>,
+}
+
+/// Why a match's map gives the bots no rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ModeError {
+    /// The bots do not play the mode (Research, the free-for-alls, Freeze Tag, Artifact Hunt).
+    NotPlayed(GameMode),
+    /// The bots play it, but not yet in a match of the server's (timed batteries: never benched).
+    NotOffered(GameMode),
+}
+
+impl fmt::Display for ModeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotPlayed(mode) => write!(f, "the bots do not play {mode:?}"),
+            Self::NotOffered(mode) => write!(f, "the bots are not offered in {mode:?}"),
+        }
+    }
+}
+
+impl std::error::Error for ModeError {}
+
+impl ModeRules {
+    /// The rules of a match on `map`.
+    pub fn of(map: &MapMode) -> Result<Self, ModeError> {
+        let game = map.mode;
+        let mode = Mode::of_game(game)?;
+        let shape = Shape::of(mode);
+        let score = match shape.score {
+            ScoreKind::Items => Score::Items { to_win: map.victory_items_count },
+            ScoreKind::Tickets => Score::Tickets { full: map.tickets_count },
+        };
+        let ms = map.respawn_time.saturating_mul(1000);
+        let respawn = match shape.respawn {
+            RespawnKind::Always => Respawn::Always { ms },
+            RespawnKind::WhileTickets => Respawn::WhileTickets { ms },
+        };
+        let items = match shape.items {
+            None => None,
+            Some(SpawnKind::AtStart) => Some(Spawns::AtStart),
+            Some(SpawnKind::Clock) => Some(Spawns::Clock {
+                every_ms: map.vi_spawn_time.saturating_mul(1000),
+                give_ms: map.vi_spawn_variation.saturating_mul(1000),
+                stations: map.spawn_points_count,
+            }),
+        };
+        Ok(Self { mode, game, sides: shape.sides, score, respawn, items })
+    }
+
+    /// The rules of a match the server's bots may be put in ([`Mode::offered`]); the registry refuses a match of
+    /// another mode with a bot of the server's in it.
+    pub fn for_match(map: &MapMode) -> Result<Self, ModeError> {
+        Mode::offered(map.mode)?;
+        Self::of(map)
+    }
+
+    /// Its static part.
+    pub fn shape(&self) -> Shape {
+        Shape {
+            sides: self.sides,
+            score: match self.score {
+                Score::Items { .. } => ScoreKind::Items,
+                Score::Tickets { .. } => ScoreKind::Tickets,
+            },
+            respawn: match self.respawn {
+                Respawn::Always { .. } => RespawnKind::Always,
+                Respawn::WhileTickets { .. } => RespawnKind::WhileTickets,
+            },
+            items: self.items.map(|spawns| match spawns {
+                Spawns::AtStart => SpawnKind::AtStart,
+                Spawns::Clock { .. } => SpawnKind::Clock,
+            }),
+        }
     }
 }
 
@@ -134,6 +329,7 @@ pub enum ObjectiveClock {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ObjectiveMap {
     mode: Mode,
+    shape: Shape,
 }
 
 impl ObjectiveMap {
@@ -156,7 +352,7 @@ impl ObjectiveMap {
     /// Whether the bodies bring things to a home (a team's container): the
     /// battery modes. Without, the match is a fight (Team Deathmatch).
     pub fn has_homes(self) -> bool {
-        self.mode != Mode::TeamDeathmatch
+        self.shape.items.is_some()
     }
 
     /// Where the objective lies on the map: the battery spawners and the
@@ -191,7 +387,7 @@ impl ObjectiveMap {
     /// Whether the objective's refills come on a clock, so a spot seen
     /// empty is worth another look after a time (timed batteries).
     pub fn refills_on_a_clock(self) -> bool {
-        self.mode == Mode::TimedBatteries
+        self.shape.items == Some(SpawnKind::Clock)
     }
 
     /// What the HUD shows of the objective's clock.
@@ -205,7 +401,7 @@ impl ObjectiveMap {
 
     /// The team's tickets, where the match counts them (Team Deathmatch).
     pub fn tickets(self, view: &MatchView, team: u8) -> Option<u32> {
-        (self.mode == Mode::TeamDeathmatch).then(|| view.points[usize::from(team & 1)])
+        (self.shape.score == ScoreKind::Tickets).then(|| view.points[usize::from(team & 1)])
     }
 
     /// Our points minus theirs, for `team` (tickets count a tenth).
@@ -220,17 +416,17 @@ impl ObjectiveMap {
     pub fn score_gap_full_at(self, view: &MatchView, team: u8, full_tickets: Option<f32>) -> f32 {
         let (ours, theirs) = (view.points[usize::from(team & 1)], view.points[usize::from(!team & 1)]);
         let gap = ours as f32 - theirs as f32;
-        match (self.mode, full_tickets) {
-            (Mode::TeamDeathmatch, Some(full)) => gap * super::signals::BEHIND_FULL / full,
-            (Mode::TeamDeathmatch, None) => gap / 10.0,
-            _ => gap,
+        match (self.shape.score, full_tickets) {
+            (ScoreKind::Tickets, Some(full)) => gap * super::signals::BEHIND_FULL / full,
+            (ScoreKind::Tickets, None) => gap / 10.0,
+            (ScoreKind::Items, _) => gap,
         }
     }
 
     /// Whether the enemies of `team` cannot take part any more: no tickets
     /// to respawn by, so the match is the bodies still standing.
     pub fn enemy_spent(self, view: &MatchView, team: u8) -> bool {
-        self.mode == Mode::TeamDeathmatch && !view.can_respawn[usize::from(!team & 1)]
+        self.shape.respawn == RespawnKind::WhileTickets && !view.can_respawn[usize::from(!team & 1)]
     }
 
     /// One team's view of the objective ([`TeamObjectiveView`]).
@@ -321,18 +517,112 @@ mod tests {
         // `ALL` is every mode the parse gives.
         let parsed: Vec<Mode> = (0..=u8::MAX).filter_map(|id| Mode::parse(id).ok()).collect();
         assert_eq!(parsed, Mode::ALL);
-        // A match: batteries and Team Deathmatch only.
-        for rules in [RuleMode::Batteries, RuleMode::TeamDeathmatch] {
-            assert_eq!(Mode::of_match(rules).map(Mode::rules), Ok(rules));
+    }
+
+    /// No behaviour change at the boundary: for every mode a map can be, the bot mode the match gets
+    /// (`game/driven.rs`, `Mode::of_rules(game.rules())` before `ModeRules`) and whether the registry takes a match of it
+    /// with the server's bots (`Mode::of_match(game.rules())` before) are what they were. Blackout plays as batteries
+    /// and is taken (the offered maps keep it out).
+    #[test]
+    fn every_mode_gets_the_bot_mode_and_the_refusal_it_got_before() {
+        use GameMode as G;
+        let table = [
+            (G::Batteries, Some(Mode::Batteries), true),
+            (G::TimedBatteries, Some(Mode::TimedBatteries), false),
+            (G::TeamDeathmatch, Some(Mode::TeamDeathmatch), true),
+            (G::Research, None, false),
+            (G::FreeForAll, None, false),
+            (G::FreezeTag, None, false),
+            (G::Blackout, Some(Mode::Batteries), true),
+            (G::ArtefactHunt, None, false),
+            (G::CatchTheBattery, None, false),
+            (G::ArmsRace, None, false),
+        ];
+        assert_eq!(table.map(|(game, ..)| game), GameMode::ALL);
+        for (game, mode, taken) in table {
+            // Before: the match's bot mode, and the registry's `of_match`.
+            let before = Mode::of_rules(game.rules()).ok();
+            let taken_before = before.is_some_and(|mode| mode != Mode::TimedBatteries);
+            assert_eq!((before, taken_before), (mode, taken), "{game:?}: the table is what the code did");
+            assert_eq!(Mode::of_game(game).ok(), mode, "{game:?}");
+            assert_eq!(Mode::offered(game).is_ok(), taken, "{game:?}");
+            if let Ok(offered) = Mode::offered(game) {
+                assert_eq!(Some(offered), mode, "{game:?}");
+            }
         }
-        for rules in [
-            RuleMode::TimedBatteries,
-            RuleMode::Research,
-            RuleMode::FreeForAll,
-            RuleMode::FreezeTag,
-            RuleMode::ArtefactHunt,
-        ] {
-            assert_eq!(Mode::of_match(rules), Err(Unsupported(rules.number())), "{rules:?}");
+    }
+
+    /// Every playable map of a mode the bots play gives its rules with its own numbers; every other mode is refused
+    /// by name. A match of the server's bots: batteries, Blackout (as batteries) and Team Deathmatch, and every
+    /// offered Player vs Bots map gives one.
+    #[test]
+    fn every_playable_map_gives_its_rules_or_a_named_refusal() {
+        use survarium::v026g::maps;
+        let (mut seen, mut blackout) = (std::collections::BTreeSet::new(), 0);
+        for map in maps::playable() {
+            let id = map.id;
+            match ModeRules::of(map) {
+                Ok(rules) => {
+                    assert_eq!(rules.game, map.mode, "{id:?}");
+                    assert_eq!(rules.mode.rules(), map.mode.rules(), "{id:?}");
+                    assert_eq!(rules.shape(), Shape::of(rules.mode), "{id:?}");
+                    assert_eq!(rules.respawn.ms(), map.respawn_time * 1000, "{id:?}");
+                    match rules.score {
+                        Score::Items { to_win } => assert_eq!(to_win, map.victory_items_count, "{id:?}"),
+                        Score::Tickets { full } => assert_eq!(full, map.tickets_count, "{id:?}"),
+                    }
+                    if let Some(Spawns::Clock { every_ms, stations, .. }) = rules.items {
+                        assert_eq!((every_ms, stations), (map.vi_spawn_time * 1000, map.spawn_points_count), "{id:?}");
+                    }
+                    let for_match = ModeRules::for_match(map);
+                    match rules.mode {
+                        Mode::TimedBatteries => assert_eq!(for_match, Err(ModeError::NotOffered(map.mode)), "{id:?}"),
+                        _ => assert_eq!(for_match, Ok(rules), "{id:?}"),
+                    }
+                    if map.mode == GameMode::Blackout {
+                        blackout += 1;
+                    }
+                    seen.insert(rules.mode.id());
+                }
+                Err(ModeError::NotPlayed(mode)) => {
+                    assert_eq!(mode, map.mode, "{id:?}");
+                    assert!(Mode::of_rules(mode.rules()).is_err(), "{id:?}");
+                }
+                Err(error) => panic!("{id:?}: {error}"),
+            }
+        }
+        // The data has maps of all three modes the bots play, and Blackout maps (as batteries).
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), [2, 3, 4]);
+        assert!(blackout > 0);
+        for id in session::v026g::pvb::MAPS {
+            let map = maps::map_mode(id).expect("an offered map is in the data");
+            assert!(ModeRules::for_match(map).is_ok(), "{id:?}");
+        }
+    }
+
+    /// The objective's questions read the mode's [`Shape`]; their answers are what the old match on the modes gave,
+    /// for every mode and every question.
+    #[test]
+    fn the_shape_answers_as_the_match_on_the_modes_did() {
+        let full = crate::v026g::bots::signals::BEHIND_FULL;
+        for mode in Mode::ALL {
+            let (tdm, timed) = (mode == Mode::TeamDeathmatch, mode == Mode::TimedBatteries);
+            let objective = mode.objective();
+            assert_eq!(objective.has_homes(), !tdm, "{mode:?}");
+            assert_eq!(objective.refills_on_a_clock(), timed, "{mode:?}");
+            let mut s = Scenario::field(mode);
+            s.view.points = [30, 10];
+            s.view.next_battery = Some(12_000);
+            assert_eq!(objective.tickets(&s.view, 1), tdm.then_some(10), "{mode:?}");
+            assert_eq!(objective.score_gap(&s.view, 0), if tdm { 2.0 } else { 20.0 }, "{mode:?}");
+            let at_five = objective.score_gap_full_at(&s.view, 1, Some(5.0));
+            assert_eq!(at_five, if tdm { -20.0 * full / 5.0 } else { -20.0 }, "{mode:?}");
+            let clock = if timed { ObjectiveClock::Next { at_ms: 12_000 } } else { ObjectiveClock::Never };
+            assert_eq!(objective.clock(&s.view), clock, "{mode:?}");
+            for can in [true, false] {
+                s.view.can_respawn = [can, can];
+                assert_eq!(objective.enemy_spent(&s.view, 0), tdm && !can, "{mode:?}");
+            }
         }
     }
 

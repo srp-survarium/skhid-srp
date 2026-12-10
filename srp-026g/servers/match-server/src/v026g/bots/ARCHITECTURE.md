@@ -51,7 +51,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `view.rs`: the `view` layer: `Tracker` keeps the match up; a `MatchView` is a copy of one moment that the layers above read.
 - `body.rs`: where a bot's body is between two worlds: reckoned from its inputs, put right by each world.
 - `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft.
-- `objective.rs`: what a match is won by, asked as questions (`Mode`, `ObjectiveMap`, `TeamObjectiveView`): the one mode seam.
+- `objective.rs`: what a match is won by, asked as questions (`Mode`, `ModeRules`, `ObjectiveMap`, `TeamObjectiveView`): the one mode seam.
 - `objective_actor.rs`: who does the scoring act now, and who acts against the team's objective.
 - `maps.rs`: the maps the bots path on: one `mapdata::World` and `TacticsBase` per project, built off the match loop.
 - `maps_cache.rs`: a map pre-build through the shared cache of built maps.
@@ -285,15 +285,17 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
 The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a second mode seam next to `objective.rs`.
 
 1. In `objective.rs`: a `Mode` variant; its entry in `Mode::ALL`; move its `RuleMode` out of the refused arm of
-   `Mode::of_rules`; arms in `Mode::rules()` and `Mode::weight_key()` (a new `weight_<mode>` key).
+   `Mode::of_rules` and its `GameMode` out of the refused arm of `ModeRules::of`; its `Shape::of` row (what the mode
+   has; every number is read from the map's `MapMode` in `ModeRules::of`, never a literal); arms in `Mode::rules()` and
+   `Mode::weight_key()` (a new `weight_<mode>` key).
 2. Answer every `ObjectiveMap` question for it: `by_mode` (a new argument, so each caller changes), `has_homes`,
    `home_spots`, `is_actor`, `refills_on_a_clock`, `clock`, `tickets`, `score_gap`, `enemy_spent`; and
    `TeamObjectiveView`.
 3. **The `has_homes()` caveat.** Today it means both "a battery mode" and "not Team Deathmatch". It has 24 call sites in
    16 files outside `objective.rs`. Classify each one for the new mode (items to carry home, score by tickets, may
    respawn); otherwise the mode silently runs the battery logic or the Team Deathmatch logic.
-4. Keep it refused in `Mode::of_match` until it is benched. `registry.rs` refuses a match with server bots in a mode
-   `of_match` refuses (and on maps outside the offered Player vs Bots list).
+4. Keep it refused in `ModeRules::for_match` until it is benched. `registry.rs` refuses a match with server bots in a
+   mode `for_match` refuses (and on maps outside the offered Player vs Bots list).
 5. Add `weight_<mode>` to every play that weighs by mode (`git grep -n weight_tdm` lists them).
 6. The human routes table (`routes.rs`) is keyed by the mode id (`Mode::id`): the new mode has none until the table does.
 7. Bench cells: `SRP_BENCH_MAPS=<level>/<mode id>` (the map's `mode.mode`, read by `RuleMode::of_config`); the default
