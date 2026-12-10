@@ -635,3 +635,8 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .fx-bar .fx-dim { top:50%; background:var(--ink-3); opacity:.6 }
 .formula .fx-dim-text { color:var(--ink-3) }
 .fx-roll { display:inline-flex; align-items:center; gap:4px } .fx-roll small { margin:0 }
+/* A named thing's game icon (an item's picture, a skill's icon) and a modification kind's glyph */
+.fx-icon { height:20px; width:auto; max-width:42px; margin-right:5px; vertical-align:-5px; object-fit:contain }
+.fx-chip .fx-icon { height:16px; vertical-align:-3px }
+.formula .f .fx-icon { height:22px }
+.fx-glyph { width:16px; height:16px; margin-right:4px; vertical-align:-3px }

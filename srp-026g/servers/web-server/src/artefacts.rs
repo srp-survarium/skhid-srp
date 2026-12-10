@@ -364,7 +364,7 @@ fn list(lines: &[Line]) -> String {
 }
 
 /// A file of the skills page with its version, as its own pages name it.
-fn skill_icon(id: u16) -> Option<String> {
+pub(crate) fn skill_icon(id: u16) -> Option<String> {
     crate::versioned(&format!("/skills/icons/{id}.webp"))
 }
 

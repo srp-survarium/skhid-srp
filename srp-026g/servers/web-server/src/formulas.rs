@@ -312,6 +312,27 @@ fn card(title: &str, lines: &[String], extra: &str, fx: Option<&str>) -> String 
     out
 }
 
+/// A card's line (as [`card`] writes one) whose named things each get their icon before their
+/// name: `named` the names as `line` has them and their icons.
+fn line_with_icons(line: &str, named: &[(String, Option<String>)]) -> String {
+    let mut out = escape(line);
+    for (name, icon) in named {
+        let (Some(icon), false) = (icon, name.is_empty()) else {
+            continue;
+        };
+        let name = escape(name);
+        out = out.replacen(
+            &name,
+            &format!(
+                "<img class=fx-icon src=\"{}\" alt=\"\">{name}",
+                escape(icon)
+            ),
+            1,
+        );
+    }
+    format!("<p class=f>{out}</p>")
+}
+
 /// A section of cards.
 fn section(id: &str, title: &str, cards: &[String]) -> String {
     format!(
@@ -509,7 +530,7 @@ fn skills_with(lang: Lang, name: &str) -> Vec<Value> {
                     sum
                 })
                 .collect();
-            json!({ "name": skill_name(lang, skill), "ranks": ranks })
+            json!({ "name": skill_name(lang, skill), "icon": artefacts::skill_icon(skill.id), "ranks": ranks })
         })
         .collect()
 }
@@ -672,6 +693,7 @@ fn sources(lang: Lang, param: &str) -> Value {
             "built": built.iter().map(|(value, names, icon)| json!({ "value": value, "names": names, "icon": icon })).collect::<Vec<_>>(),
             "rolls": if *rolled { rolls.clone() } else { Vec::new() },
         })).collect::<Vec<_>>(),
+        "roll_icon": roll_glyph(&path),
         "boosters": boosters,
         "sets": sets,
         "skills": skills_with(lang, param),
@@ -1112,6 +1134,7 @@ fn hazards(lang: Lang) -> Value {
     let antitoxin = drug("antitoxin").map(|(id, protections, _)| {
         json!({
             "name": modifiers::item_name(lang, id),
+            "icon": item_icon(id),
             "protections": protections
                 .iter()
                 .filter(|p| ZoneHit::parse(&p.hit_type).is_some())
@@ -1134,6 +1157,7 @@ fn hazards(lang: Lang) -> Value {
         .map(|row| {
             json!({
                 "name": modifiers::item_name(lang, row.dict_id),
+                "icon": item_icon(row.dict_id),
                 "filters": row.gas.iter().map(|f| json!({
                     "box": armour_box(f.part),
                     "hit": armour_hit(f.hit),
@@ -1151,8 +1175,9 @@ fn hazards(lang: Lang) -> Value {
         "boxes": boxes,
         "pools": pools,
         "slots": isolation(lang),
-        "resistance": { "name": skill(lang, RESISTANCE), "step": RESISTANCE_STEP, "ranks": RESISTANCE_RANKS },
+        "resistance": { "name": skill(lang, RESISTANCE), "icon": artefacts::skill_icon(RESISTANCE), "step": RESISTANCE_STEP, "ranks": RESISTANCE_RANKS },
         "forest": skill(lang, FOREST_PROTECTION),
+        "forest_icon": artefacts::skill_icon(FOREST_PROTECTION),
         "antitoxin": antitoxin,
         "tank": tank,
     })
@@ -1206,8 +1231,8 @@ fn isolation(lang: Lang) -> Vec<Value> {
         .filter(|part| part.hit_box)
         .map(|part| part.name.as_str())
         .collect();
-    // The rolls that add isolation: kind, value, the boxes they name.
-    let mut grades: Vec<(u8, f32, Vec<&str>)> = Vec::new();
+    // The rolls that add isolation: kind, value, the boxes they name, its glyph.
+    let mut grades: Vec<(u8, f32, Vec<&str>, u32)> = Vec::new();
     for m in all.modifications.iter().filter(|m| m.rolls()) {
         let named: Vec<&str> = boxes
             .iter()
@@ -1221,7 +1246,7 @@ fn isolation(lang: Lang) -> Vec<Value> {
             })
             .collect();
         if !named.is_empty() {
-            grades.push((m.kind, m.modifiers[0].value, named));
+            grades.push((m.kind, m.modifiers[0].value, named, m.shown.icon));
         }
     }
     grades.sort_by(|a, b| a.1.total_cmp(&b.1));
@@ -1282,7 +1307,7 @@ fn isolation(lang: Lang) -> Vec<Value> {
             let rolls: Vec<Value> = grades
                 .iter()
                 .filter(|g| kinds.contains(&g.0))
-                .map(|(_, value, named)| json!({ "value": value, "boxes": named }))
+                .map(|(_, value, named, icon)| json!({ "value": value, "boxes": named, "icon": icons::url(IconSet::Modifier, &icon.to_string()) }))
                 .collect();
             (!pieces.is_empty() || !rolls.is_empty()).then(|| {
                 json!({
@@ -1369,6 +1394,24 @@ fn in_game(dict_id: u16) -> bool {
     Dictionary::shared()
         .item(dict_id)
         .is_some_and(|item| item.retired_for.is_none())
+}
+
+/// An item's lobby picture (`icons::url`, the wiki's item pages' own).
+fn item_icon(dict_id: u16) -> Option<String> {
+    Dictionary::shared()
+        .item(dict_id)
+        .and_then(|item| icons::url(IconSet::Item, &item.name))
+}
+
+/// The lobby's glyph of the modification kind whose rolls change `path` (the modifier atlas, as
+/// the Modifiers page draws it).
+fn roll_glyph(path: &str) -> Option<String> {
+    Modifications::shared()
+        .modifications
+        .iter()
+        .filter(|m| m.rolls())
+        .find(|m| m.modifiers.first().is_some_and(|x| x.path == path))
+        .and_then(|m| icons::url(IconSet::Modifier, &m.shown.icon.to_string()))
 }
 
 /// The page's data for formulas.js: the weapons and their rounds (the engine's fields), the rolls
@@ -1515,12 +1558,12 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
                 .iter()
                 .find(|p| p.pool == "pain" && p.hit_type == "ranged")?
                 .coefficient;
-            Some((modifiers::item_name(lang, id), c, config))
+            Some((modifiers::item_name(lang, id), c, config, id))
         })
     };
     let painkiller = pain_of("painkiller");
     let relief = pain_of("blackmarket_medkit");
-    let overdose = painkiller.as_ref().and_then(|(_, _, config)| {
+    let overdose = painkiller.as_ref().and_then(|(_, _, config, _)| {
         config
             .get("data")?
             .get("srp_overdose")?
@@ -1546,6 +1589,12 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "blast": rolls("parameters/srp_blast_damage_modifier"),
             "stamina_hit": rolls("parameters/stamina_loss_on_hit_modifier"),
             "aim": rolls("parameters/aim_time"),
+        },
+        "roll_icons": {
+            "stopping": roll_glyph("parameters/stopping_power"),
+            "wall": roll_glyph("parameters/srp_wall_pierce"),
+            "reload": roll_glyph("parameters/reload_time"),
+            "aim": roll_glyph("parameters/aim_time"),
         },
         "stagger": { "cap": player.max_stagger, "window": player.stagger_s },
         "spring": {
@@ -1604,6 +1653,15 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "strong_bones": skill(lang, STRONG_BONES),
             "painkiller": painkiller.as_ref().map_or_else(String::new, |p| p.0.clone()),
             "spring": spring.map_or_else(String::new, |s| artefacts::name(lang, s.0)),
+        },
+        "icons": {
+            "unflinching": artefacts::skill_icon(UNFLINCHING),
+            "metabolism": artefacts::skill_icon(METABOLISM),
+            "potent_painkiller": artefacts::skill_icon(POTENT_PAINKILLER),
+            "strong_bones": artefacts::skill_icon(STRONG_BONES),
+            "painkiller": painkiller.as_ref().and_then(|p| item_icon(p.3)),
+            "relief": relief.as_ref().and_then(|p| item_icon(p.3)),
+            "spring": spring.and_then(|s| item_icon(s.0.dict_id)),
         },
     });
     // Data, not markup: no `<` of a name ends the element.
@@ -1770,19 +1828,21 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
         None,
     )];
 
-    let antitoxin =
-        drug("antitoxin").map_or_else(String::new, |(id, _, _)| modifiers::item_name(lang, id));
+    let antitoxin = drug("antitoxin").map_or_else(
+        || (String::new(), None),
+        |(id, _, _)| (modifiers::item_name(lang, id), item_icon(id)),
+    );
     let mut medicine_cards = vec![
         card(
             &lang.t("Healing"),
-            &[
-                lang.t("Its total over its active time, after its use time"),
-                lang.tf(
+            &[lang.t("Its total over its active time, after its use time")],
+            &line_with_icons(
+                &lang.tf(
                     "A bullet that takes health ends the heal; not {0}'s",
-                    &[("0", &antitoxin)],
+                    &[("0", &antitoxin.0)],
                 ),
-            ],
-            "",
+                &[antitoxin],
+            ),
             None,
         ),
         card(
@@ -1805,15 +1865,24 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
     {
         medicine_cards.push(card(
             &lang.t("Overdose"),
-            &[lang.tf(
-                "{painkiller} and {relief}'s relief at once: −{rate} infection a second",
+            &[],
+            &line_with_icons(
+                &lang.tf(
+                    "{painkiller} and {relief}'s relief at once: −{rate} infection a second",
+                    &[
+                        ("painkiller", &modifiers::item_name(lang, *painkiller_id)),
+                        ("relief", &modifiers::item_name(lang, relief_id)),
+                        ("rate", &hp(rate)),
+                    ],
+                ),
                 &[
-                    ("painkiller", &modifiers::item_name(lang, *painkiller_id)),
-                    ("relief", &modifiers::item_name(lang, relief_id)),
-                    ("rate", &hp(rate)),
+                    (
+                        modifiers::item_name(lang, *painkiller_id),
+                        item_icon(*painkiller_id),
+                    ),
+                    (modifiers::item_name(lang, relief_id), item_icon(relief_id)),
                 ],
-            )],
-            "",
+            ),
             Some("overdose"),
         ));
     }
