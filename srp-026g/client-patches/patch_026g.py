@@ -2968,10 +2968,8 @@ EMPTY_SHOT_QUIET = (0x30EC1F, bytes.fromhex("0f848d000000"), bytes.fromhex("90e9
 # The presets (0xA702B8, 28h a row, copied to 0x1F1B188 at 0x1FFA1A) give each row a choice it shows:
 # Lighting Ultra 3 -> 2; Shaders High 2 -> 1, Ultra 3 -> 1 (Minimum and Low 0, Medium 1, the default
 # row, stay). A user.cfg's old value stays the command's (the same picture: as above); the list shows it as
-# its last choice: options_item_int::initialize (0x261130) takes the command's value as the index no
-# further than the item's last (+1Ch, the count; +1Dh and +1Eh, as before), where it took its low byte.
-# The monitor list (r_monitor_index, the same initialize) has its count at +1Ch too (0 until it lists the
-# monitors: no limit then). No relocation is under a code site.
+# its last choice: options_item_int::initialize takes the command's value as the index no further than the
+# item's last (patch 347's option_initialize, ANISOTROPY_HOOKS). No relocation is under a code site.
 GRAPHICS_CHOICE_COUNTS = ((0x262A79, bytes.fromhex("6a04"), bytes.fromhex("6a03")),   # Lighting: 3 choices
                           (0x262AB7, bytes.fromhex("6a04"), bytes.fromhex("6a02")))   # Shaders: 2 choices
 SHADING_SHADOW_CULL = ((0x175239, bytes.fromhex("741e"), bytes.fromhex("740a")),     # 1: je to 3's 0.5
@@ -2980,22 +2978,7 @@ GRAPHICS_DATA = ((0xA74358, struct.pack("<I", 0xA06268), struct.pack("<I", 0xA06
                  (0xA70364, struct.pack("<I", 3), struct.pack("<I", 2)),     # Ultra preset: Lighting High
                  (0xA70340, struct.pack("<I", 2), struct.pack("<I", 1)),     # High preset: Shaders High
                  (0xA70368, struct.pack("<I", 3), struct.pack("<I", 1)))     # Ultra preset: Shaders High
-OPTION_INDEX_CLAMP = (0x261130,
-                      bytes.fromhex("8b410885c0740e8b40408a108ac288511e88411dc3" "c6411e008a511e88511dc3"),
-                      bytes.fromhex("33c0"          # xor eax,eax          (no command: index 0)
-                                    "8b5108"        # mov edx,[ecx+8]      the command
-                                    "85d2"          # test edx,edx
-                                    "7410"          # je store
-                                    "8b5240"        # mov edx,[edx+40h]    its value's place
-                                    "8b02"          # mov eax,[edx]        the value
-                                    "0fb6511c"      # movzx edx,byte [ecx+1Ch]   the count
-                                    "4a"            # dec edx              the last index
-                                    "3bc2"          # cmp eax,edx
-                                    "7602"          # jbe store
-                                    "8bc2"          # mov eax,edx
-                                    "88411e"        # store: mov [ecx+1Eh],al
-                                    "88411d"        # mov [ecx+1Dh],al
-                                    "c3"))          # ret
+
 
 
 def weapon_camo_va(late_join):
@@ -3389,6 +3372,34 @@ DETAIL_PATCHES = (
 for _va, _old, _symbol, _opcode in DETAIL_HOOKS:
     INSTALLS[_va] = (JUMP, "distance detail: " + _symbol + "; native stack and ownership retained", None, None)
 
+# Texture filtering, 16x or 8x (patch 347, README "Texture filtering: 16x or 8x"; anisotropy_026g.asm;
+# docs/notes/graphics-options.md). register_samplers (0x157730) made s_anisotropic, the world's sampler,
+# with MaxAnisotropy 8 as a constant (0x1577BA); r_max_anisotropic (options+CCh, 0..16, the stock default
+# 4, "16x" of the stock list) was read nowhere. The sampler now takes 16 from a value of 4 and above, 8
+# below (anisotropy_sampler); register_samplers runs again at an options change whose reasons hold the
+# command's 20h ("recreate samplers"; engine_world::end_render_options_changing 0x118185..0x11818E), so
+# Apply takes it at once. The list (count pushed at 0x26289F, 5 -> 2) shows the stock table's last two
+# labels, 8x and 16x (its push of 0xA742F4 at 0x2628A1 names 0xA742F4 + 0Ch, under its relocation as
+# before); its index counts from 3: initialize gives 0..3 (Off, 2x, 4x, 8x: what every player drew,
+# 8x) index 0 and 4 and above index 1 (option_initialize, in place of the whole body; for every other
+# list the index as patch 344 had it, no further than its last choice), apply writes index + 3
+# (option_apply_value). The presets and Default settings never set the row (ids 9..19). No relocation
+# is under a hook site.
+ANISOTROPY_LIST = ((0x26289F, bytes.fromhex("6a05"), bytes.fromhex("6a02")),
+                   (0x2628A1, bytes.fromhex("68f442a700"), bytes.fromhex("680043a700")))
+ANISOTROPY_HOOKS = (
+    (0x1577BA, bytes.fromhex("c744243008000000"), "anisotropy_sampler", 0xE9),
+    (0x261130, bytes.fromhex("8b410885c0740e8b40408a108ac288511e88411dc3" "c6411e008a511e88511dc3"),
+     "option_initialize", 0xE9),
+    (0x2612AA, bytes.fromhex("8a461d88461e"), "option_apply_value", 0xE9),
+)
+INSTALLS[0x1577BA] = (JUMP, "register_samplers: s_anisotropic's MaxAnisotropy 16 from r_max_anisotropic 4 and above, "
+                      "8 below", None, None)
+INSTALLS[0x261130] = (JUMP, "options_item_int::initialize: the index no further than the list's last; Texture "
+                      "filtering's counted from 3", None, None)
+INSTALLS[0x2612AA] = (JUMP, "options_item_int::apply: the value written is Texture filtering's index + 3; "
+                      "the original's flags made again", None, None)
+
 # The bodies a patch replaces in place, at a function's entry: {VA: size}.
 BODIES = {READ_ORDER_VA: READ_ORDER_SIZE}
 # A vtable our code builds and installs at run time (a rule's, a cook's):
@@ -3643,6 +3654,7 @@ ARENA = (
     ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
+    ArenaBlock("anisotropy.code", "code", 0x10, ("anisotropy_026g.asm",)),       # patch 347
 )
 
 
@@ -4858,7 +4870,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *REPLAY_OPEN_RESULT)
                 for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
-                        + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS + rust_hooks(original):
+                        + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
+                        + ANISOTROPY_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
@@ -4891,7 +4904,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
                     sys.exit("a base relocation under a reader of the options' map")
                 patch(data, *EMPTY_SHOT_QUIET)
-                for change in GRAPHICS_CHOICE_COUNTS + SHADING_SHADOW_CULL + (OPTION_INDEX_CLAMP,):
+                for change in GRAPHICS_CHOICE_COUNTS + SHADING_SHADOW_CULL + ANISOTROPY_LIST:
                     patch(data, *change)
                 for change in GRAPHICS_DATA:
                     patch_section_value(data, *change)

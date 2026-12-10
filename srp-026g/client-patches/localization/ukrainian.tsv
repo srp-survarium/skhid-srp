@@ -4737,6 +4737,7 @@ st_srp_technical_pockets	 киш.
 st_srp_technical_rearm	Знову відкривається після пострілу
 st_srp_technical_smoke_duration	Тривалість диму
 st_srp_technical_toxic_damage	Токсична шкода
+st_srp_texture_filtering_hint	Наскільки чіткими лишаються підлога й стіни під гострим кутом.\n+ 16x: підлога, дороги й стіни трохи чіткіші вдалині\n- 16x: трохи більше роботи для відеокарти
 st_srp_unit_cm	%1$s см
 st_srp_unit_days	%1$s д
 st_srp_unit_hours	%1$s год

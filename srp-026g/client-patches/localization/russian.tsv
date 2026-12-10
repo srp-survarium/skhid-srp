@@ -4737,6 +4737,7 @@ st_srp_technical_pockets	 карм.
 st_srp_technical_rearm	Снова открывается после выстрела
 st_srp_technical_smoke_duration	Длительность дыма
 st_srp_technical_toxic_damage	Токсичный урон
+st_srp_texture_filtering_hint	Насколько чёткими остаются пол и стены под острым углом.\n+ 16x: пол, дороги и стены чуть чётче вдалеке\n- 16x: чуть больше работы для видеокарты
 st_srp_unit_cm	%1$s см
 st_srp_unit_days	%1$s д
 st_srp_unit_hours	%1$s ч

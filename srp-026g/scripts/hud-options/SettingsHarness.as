@@ -903,7 +903,7 @@ package
         // list and the Performance readout), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
         private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
-            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_srp_renderer", "_srp_perf_readout"];
+            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout"];
         private static const GRAPHICS_HINT:int = 76;
 
         // Hover each hinted Graphics control in each language: Borderless (with Fullscreen off in every other
@@ -1117,7 +1117,7 @@ package
         {
             var c:* = content;
             var note:TextField = content.getChildByName("_srp_renderer_note") as TextField;
-            var rows:Array = [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c.slider_gamma];
+            var rows:Array = [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering, c.slider_gamma];
             var hidden:Array = rows.map(function(r:*, ...rest):Number { return r.y; });
             require(note != null && !note.visible, "note: hidden while the saved choice is the running one");
             graphicsTab(settings, "1", "0");
@@ -1208,9 +1208,7 @@ package
                 require(near(c[moved].y, fresh[moved].y + 2 * step + NOTE_ROOM), "Renderer: " + moved + " two steps and the note's room down");
             }
             checkNote(settings, content, list, monitor);
-            // Texture filtering is not shown (r_max_anisotropic is read nowhere): Gamma in its room
-            require(!c._filtering.visible, "Graphics: no Texture filtering row");
-            var column:Array = [c._select_monitor, list, c.getChildByName("_srp_vulkan"), c._fscr_resolution, c._fullscreen, c._vsync, c._antialias,
+            var column:Array = [c._select_monitor, list, c.getChildByName("_srp_vulkan"), c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering,
                 c.slider_gamma];
             // the field of view is the Gameplay tab's: none here, and no control of the tab named for the video
             // options' dead option 7
@@ -1558,7 +1556,8 @@ package
                         && near(controls[g].textField.x, c._fullscreen.textField.x),
                     "Vulkan options: " + VULKAN[g] + " on the column's grid (x " + gx + ")");
             }
-            for each (var underRow:* in [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c.slider_gamma])
+            for each (var underRow:* in [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering,
+                c.slider_gamma])
             {
                 var rowSpan:Rectangle = underRow.getBounds(content.stage);
                 require(!(rowSpan.top < bounds.bottom && rowSpan.bottom > bounds.bottom), "Vulkan options: the panel ("

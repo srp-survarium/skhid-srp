@@ -1128,7 +1128,7 @@ pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
 /// then the Renderer list's and the Performance readout's).
-pub const TEXTS: [&CStr; 37] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+pub const TEXTS: [&CStr; 38] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1142,7 +1142,8 @@ pub const TEXTS: [&CStr; 37] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_post_process_quality_hint", c"st_srp_ao_quality_hint",
                                 c"st_srp_particles_quality_hint",
                                 c"st_srp_motion_blur_quality_hint", c"st_srp_distance_detail_hint",
-                                c"st_srp_renderer_hint", c"st_srp_perf_readout_hint"];
+                                c"st_srp_texture_filtering_hint", c"st_srp_renderer_hint",
+                                c"st_srp_perf_readout_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {

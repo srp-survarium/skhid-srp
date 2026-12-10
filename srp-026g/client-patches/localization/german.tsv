@@ -4737,6 +4737,7 @@ st_srp_technical_pockets	 Taschen
 st_srp_technical_rearm	Öffnet sich nach einem Schuss wieder
 st_srp_technical_smoke_duration	Rauchdauer
 st_srp_technical_toxic_damage	Giftschaden
+st_srp_texture_filtering_hint	Wie scharf Böden und Wände unter flachem Blickwinkel bleiben.\n+ 16x: Böden, Straßen und Wände in der Tiefe etwas schärfer\n- 16x: etwas mehr Arbeit für die Grafikkarte
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s T.
 st_srp_unit_hours	%1$s Std.

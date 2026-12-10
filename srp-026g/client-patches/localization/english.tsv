@@ -4737,6 +4737,7 @@ st_srp_technical_pockets	 pockets
 st_srp_technical_rearm	Opens again after a shot
 st_srp_technical_smoke_duration	Smoke duration
 st_srp_technical_toxic_damage	Toxic damage
+st_srp_texture_filtering_hint	How sharp floors and walls stay when seen at a shallow angle.\n+ 16x: floors, roads and walls a little sharper along your view\n- 16x: a little more work for the graphics card
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h
