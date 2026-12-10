@@ -89,7 +89,7 @@ The same forms, the same handlers, on two pages:
   in a match can be taken out of it: the match server removes their game
   and gives their place up, as when they leave), Sign-ups, Sign-ins, Game
   logs, Admin log (newest first, 100 a page, a filter; the game logs a
-  report a table, 30 a page, each entry in words with how many players of
+  report a table, each entry in words with how many players of
   the log read have the same one: `game_log.rs`), and a player's page
   (account, ban and mute with buttons to lift them, addresses and the
   other accounts last seen on them, sign-ins, admin actions, game logs).

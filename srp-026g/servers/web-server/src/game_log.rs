@@ -453,14 +453,6 @@ pub(crate) fn shown<'a>(lines: impl Iterator<Item = (&'a str, &'a str)>) -> Vec<
 }
 
 impl Shown {
-    /// Whether it tells anything but what most players of the read have.
-    pub(crate) fn stands_out(&self, holders: &Holders) -> bool {
-        match self {
-            Self::Line { .. } => true,
-            Self::Report { told, .. } => told.entries.is_empty() || told.entries.iter().any(|entry| !holders.usual(entry)),
-        }
-    }
-
     pub(crate) fn html(&self, holders: &Holders) -> String {
         let (at, told) = match self {
             Self::Line { at, text } => {
@@ -714,8 +706,5 @@ mod tests {
         assert_eq!(bob.matches("voice.dll").count(), 1, "{bob}");
         assert!(bob.contains("<td>DLL loaded at the start</td>"), "{bob}");
         assert!(shown[2].html(&holders).contains("<p class=line>srp started</p>"));
-        // A report of nothing else is one the page can leave out.
-        let carl = super::shown([("2026-12-09 23:28:00", "Carl (account 4), match 0x5, loaded, part 1/1 of 1 entries: game \"voice.dll\" d4000 pe -")].into_iter());
-        assert!(!carl[0].stands_out(&holders) && shown.iter().all(|shown| shown.stands_out(&holders)));
     }
 }
