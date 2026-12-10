@@ -122,6 +122,43 @@ pub const CARRIED_REPLAY: u8 = 0x08;
 /// every bit of the mask is an action a client sends.
 pub const SCOPE_NEXT: u32 = 1 << 30;
 
+/// What the byte of a profile input says (0xDE `{tick, value}`, relayed as 0xF3 to every game
+/// and recorded in a replay): its whole domain. The place's tick (0x321790) takes a kit for
+/// 0..=2 and leaves its next kit as it was for any other byte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileInput {
+    /// 0..=2: the kit the place takes next.
+    Kit(rewind::Kit),
+    /// 0x80: patch 180's Dead Man's Switch (`technical_skills::dead_mans_switch::INPUT`), in
+    /// any match.
+    Switch,
+    /// 3..=13: the age the sender's game shows every other player at (`rewind::Choice::Age`),
+    /// in a match of the confirmed view only.
+    Age(rewind::Level),
+}
+
+impl ProfileInput {
+    /// The byte in a match of `view`; none for a byte no game of it sends.
+    pub fn parse(value: u8, view: rewind::View) -> Option<ProfileInput> {
+        match (Self::of_any_match(value)?, view) {
+            (ProfileInput::Age(_), rewind::View::Present) => None,
+            (input, _) => Some(input),
+        }
+    }
+
+    /// The byte in some match, not known which (a relay at the dispatch, which has no match):
+    /// an age too, as a match of the confirmed view has them; none for a byte no game sends.
+    pub fn of_any_match(value: u8) -> Option<ProfileInput> {
+        match rewind::Choice::parse(value) {
+            rewind::Choice::Kit(kit) => Some(ProfileInput::Kit(kit)),
+            rewind::Choice::Age(level) => Some(ProfileInput::Age(level)),
+            rewind::Choice::Other => {
+                (value == technical_skills::dead_mans_switch::INPUT).then_some(ProfileInput::Switch)
+            }
+        }
+    }
+}
+
 /// A half float's exponent field, and that of 1024.0.
 const HALF_EXPONENT: u16 = 0x7C00;
 const HALF_EXPONENT_1024: u16 = 25 << 10;
@@ -206,7 +243,17 @@ pub fn check(message: u8, payload: &[u8]) -> Result<(), Refusal> {
                 read.map_err(|_| refuse(0, Reason::MessageLength { len, wanted: len }))?;
             input(rotation).map_err(|reason| refuse(at.saturating_add(1), reason))
         }
-        id::PROFILE_INPUT_RELAY => place(1),
+        // A kit, patch 180's switch, or the confirmed view's age: the dispatch has no match to
+        // tell the age's from today's, so it takes the bytes of either (the server relays the
+        // match's alone, `ProfileInput::parse`); any other byte no game sends.
+        id::PROFILE_INPUT_RELAY => {
+            place(1)?;
+            let value = payload.get(2).copied().unwrap_or(0);
+            match ProfileInput::of_any_match(value) {
+                Some(_) => Ok(()),
+                None => Err(refuse(2, Reason::ProfileInputValue { value })),
+            }
+        }
         // The local index, then the LZMA2 stream of the options: it decodes
         // into the client's 0x578A0 buffer (`transport`), bounded here so a
         // stream over it, or a cut one, goes nowhere.
@@ -482,8 +529,8 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
     // faces when one is not face 0 (the faces patch), for a Freeze Tag match
     // (patch 160), for the places' mode notices (patch 214), for a
     // private room's match (patch 156: the collision view), for the
-    // kits' quick keys (patch 256) and for a match that plays from its first
-    // entry (patch 310).
+    // kits' quick keys (patch 256), for a match that plays from its first
+    // entry (patch 310) and for a match of the confirmed-view trial (`rewind::View`).
     // Keep this in sync with static_info::read_srp_block on the server.
     let mut wide = None;
     if !reader.is_done() {
@@ -505,9 +552,12 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // the quick keys' `{9, 9 x roster, three kits' orders a place}`
         // (`quick_order::Order::of_nibbles` each, not every one the default),
         // and `{12, 1, 1}` of a match that plays from its first entry (patch
-        // 310: the time rule's countdown 0 s; any mode, any roster).
+        // 310: the time rule's countdown 0 s; any mode, any roster), and the
+        // confirmed-view trial's `{13, 2, cap, forward}` (`rewind::View::from_entry`: a
+        // cap of 1..=150 ms, a forward share of 0..=100 %; any mode, any roster).
         let (mut mode, mut faces, mut notices, mut private) = (false, false, false, false);
         let (mut quick, mut at_once) = (false, false);
+        let mut view = rewind::View::Present;
         // The mode's entry is one of a mode with a notice.
         let mut noticed = false;
         while !reader.is_done() {
@@ -556,6 +606,10 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                 }
                 [8, 1, 1, ..] => !core::mem::replace(&mut private, true),
                 [12, 1, 1, ..] => !core::mem::replace(&mut at_once, true),
+                [13, len, entry @ ..] if usize::from(*len) == rewind::View::ENTRY => {
+                    let read = entry.get(..rewind::View::ENTRY).and_then(|entry| rewind::View::from_entry(Some(entry)));
+                    read.is_some_and(|read| core::mem::replace(&mut view, read) == rewind::View::Present)
+                }
                 [9, len, entry @ ..] if usize::from(*len) == QUICK_KEYS_PLACE * usize::from(roster) => {
                     entry.get(..usize::from(*len)).is_some_and(|entry| {
                         let order = |kit: &[u8]| {
@@ -573,7 +627,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
             let [_tag, len] = reader.array().map_err(short)?;
             reader.skip(usize::from(len)).map_err(short)?;
         }
-        if !mode && (own_sides || (wide.is_none() && !faces && !private && !quick && !at_once)) {
+        if !mode && (own_sides || (wide.is_none() && !faces && !private && !quick && !at_once && view == rewind::View::Present)) {
             return Err(trailing(&reader));
         }
     } else if own_sides {
@@ -719,6 +773,37 @@ mod tests {
             reason(id::STATIC_INFO, &wrong),
             Some(Reason::PlacePast { place: 255 })
         );
+    }
+
+    /// A profile input's byte: a kit and the switch in any match, an age only in a match of the
+    /// confirmed view, any other byte in none.
+    #[test]
+    fn a_profile_inputs_byte_is_a_kit_the_switch_or_a_trials_age() {
+        let trial = rewind::View::from_entry(Some(&[150, 100])).unwrap();
+        for view in [rewind::View::Present, trial] {
+            for value in 0..=2 {
+                assert!(matches!(ProfileInput::parse(value, view), Some(ProfileInput::Kit(kit)) if kit.get() == value));
+            }
+            assert_eq!(ProfileInput::parse(0x80, view), Some(ProfileInput::Switch));
+            for value in (14..0x80).chain(0x81..=u8::MAX) {
+                assert_eq!(ProfileInput::parse(value, view), None, "{value}");
+            }
+        }
+        for ms in (0..=150).step_by(15) {
+            let level = rewind::Level::of_ms(ms).unwrap();
+            let value = rewind::Choice::age_byte(level);
+            assert!((3..=13).contains(&value));
+            assert_eq!(ProfileInput::parse(value, trial), Some(ProfileInput::Age(level)));
+            assert_eq!(ProfileInput::parse(value, rewind::View::Present), None);
+        }
+        // Relayed (0xF3 `{tick, place, value}`): the dispatch takes the bytes of either view.
+        for value in (0..=13).chain([0x80]) {
+            assert_eq!(check(id::PROFILE_INPUT_RELAY, &[7, 3, value]), Ok(()), "{value}");
+        }
+        for value in [14, 0x7F, 0x81, 0xFF] {
+            assert_eq!(reason(id::PROFILE_INPUT_RELAY, &[7, 3, value]), Some(Reason::ProfileInputValue { value }));
+        }
+        assert_eq!(reason(id::PROFILE_INPUT_RELAY, &[7, 20, 0]), Some(Reason::PlacePast { place: 20 }));
     }
 
     #[test]

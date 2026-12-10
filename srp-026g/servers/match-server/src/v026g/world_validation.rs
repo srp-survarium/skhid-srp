@@ -30,6 +30,9 @@ pub struct Roster<'a> {
     pub initial_players: usize,
     /// Arms Race's ladder (mode 20): what a ladder pick puts in slot 7.
     pub ladder: Option<survarium::v026g::arms_race::Ladder>,
+    /// How the match shows other players, as its static info told its games
+    /// (`rewind::View`): whether its player states carry the confirmed view's record.
+    pub view: rewind::View,
 }
 
 impl<'a> Roster<'a> {
@@ -39,6 +42,7 @@ impl<'a> Roster<'a> {
             profiles: &formed.profiles,
             initial_players: formed.initial_players,
             ladder: formed.race.map(|race| *race.ladder()),
+            view: formed.view,
         }
     }
 }
@@ -340,6 +344,7 @@ pub fn with_contexts<R>(
         kits,
         ladder: &ladder,
         body_parts: item_params::body_parts(),
+        view: roster.view,
     });
     let bounds: Vec<usize> = (roster.initial_players.min(known)..=known).rev().collect();
     let held: Vec<Vec<Held>> = bounds

@@ -490,6 +490,16 @@ pub enum Reason {
     /// Invalid tag or movement value in the shared Spring sample.
     TailSharedSpring,
     TailTurn,
+    /// A player's state of a confirmed-view match (the static info's entry
+    /// `{13, 2, cap, forward}`) without the record (tag 0x57) after
+    /// `m_respawn_disabled`.
+    TailNoConfirmedView,
+    /// The record of the confirmed view in a player's state of a match
+    /// without the entry.
+    TailConfirmedViewOutside,
+    /// The record's bytes are none the game writes at the world's time
+    /// (`rewind::Record::decode`).
+    TailConfirmedView(rewind::Fault),
     TailWeaponAmmo {
         ammo: u8,
         count: u8,
@@ -526,6 +536,11 @@ pub enum Reason {
     /// A place or player byte past the 20-place table.
     PlacePast {
         place: u8,
+    },
+    /// A relayed profile input's byte that no game sends in any match: none of a kit, patch
+    /// 180's switch or the confirmed view's age (`messages::ProfileInput`).
+    ProfileInputValue {
+        value: u8,
     },
     /// An input's rotation half (dx or dy) that is no number under 1024.
     RotationNotSane {
@@ -973,6 +988,11 @@ impl fmt::Display for Reason {
             Reason::TailCarry => f.write_str("a carry snapshot of another version"),
             Reason::TailSharedSpring => f.write_str("invalid saved shared Spring movement"),
             Reason::TailTurn => f.write_str("invalid saved body turn"),
+            Reason::TailNoConfirmedView => f.write_str("no record of the confirmed view in a match that plays it"),
+            Reason::TailConfirmedViewOutside => {
+                f.write_str("a record of the confirmed view in a match that does not play it")
+            }
+            Reason::TailConfirmedView(fault) => write!(f, "a record of the confirmed view that is none: {fault:?}"),
             Reason::TailSights => f.write_str("bytes after the carry snapshot that are no second sights' record"),
             Reason::TailWeaponAmmo { ammo, count } => {
                 write!(
@@ -992,6 +1012,7 @@ impl fmt::Display for Reason {
             Reason::MessageLength { len, wanted } => write!(f, "{len} bytes, not {wanted}"),
             Reason::MessageShort { len, least } => write!(f, "{len} bytes, under {least}"),
             Reason::PlacePast { place } => write!(f, "place {place}, past the 20 places"),
+            Reason::ProfileInputValue { value } => write!(f, "a profile input of {value}, which no game sends"),
             Reason::RotationNotSane { half } => write!(
                 f,
                 "a rotation half {half:#06x} that is no number under 1024"

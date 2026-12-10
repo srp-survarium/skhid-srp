@@ -4186,6 +4186,9 @@ impl Game {
             return;
         }
         let clock = self.clock(now);
+        // The byte in this match (`srp_validate::messages::ProfileInput`): a kit, patch 180's
+        // switch, or the confirmed view's age in a match that plays it.
+        let (id, view) = (self.id, self.formed.view);
         let late_inputs = self.settings.late_inputs;
         let reach = self.late_relay_reach(index);
         let Some(peer) = self.peers[index].as_mut() else {
@@ -4209,6 +4212,20 @@ impl Game {
             let oldest = clock.saturating_sub(INPUT_MAX_AGE_MS);
             peer.profiles_seen.retain(|(seen, _)| *seen >= oldest);
         }
+        let Some(input) = srp_validate::messages::ProfileInput::parse(value, view) else {
+            // A byte no game of this match sends: in every game's world for good once relayed.
+            // Its owner drops it as it drops a late one.
+            peer.inputs_refused += 1;
+            answer_owner(peer, Answer::profile(ServerMessage::DiscardProfileInput { tick }, time, None), now);
+            if let Some(unlogged) = peer.inputs_log.refuse(now) {
+                log::warn!(
+                    "Match {id:#x}: player {index}'s profile input {value} at {time} ms refused: no kit, switch \
+                     or age of this match; not relayed, its owner told to drop it{}",
+                    refusal_log::since(unlogged)
+                );
+            }
+            return;
+        };
         let mut relayed_tick = tick;
         let mut relayed_time = time;
         let behind = estimated_lag(peer, now).map_or(0, |lag| lag.max(0) as u32);
@@ -4245,10 +4262,9 @@ impl Game {
             }
         }
         peer.placed_profiles.push_back((time, relayed_time));
-        // A kit choice only: client patch 180's Dead Man's Switch is a profile input of a value
-        // of its own, which changes no kit in any game.
-        use technical_skills::dead_mans_switch::ProfileInput;
-        if matches!(ProfileInput::parse(value), ProfileInput::Kit(_)) {
+        // A kit choice only: client patch 180's Dead Man's Switch and the confirmed view's age
+        // are profile inputs of values of their own, which change no kit in any game.
+        if matches!(input, srp_validate::messages::ProfileInput::Kit(_)) {
             self.note_kit_choice(index, relayed_time);
         }
         let what = Relayed::Profile {

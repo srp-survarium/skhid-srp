@@ -409,3 +409,34 @@ fn a_private_rooms_entry_passes_in_every_mode() {
         }
     }
 }
+
+/// The confirmed-view trial's entry (tag 13, `rewind::View`): the server's options pass the
+/// games' check in every mode, alone and after the others; a cap of 0 or over 150 ms, a forward
+/// share over 100 %, another length or twice: refused by the check and the server's reader alike.
+#[test]
+fn a_confirmed_view_entry_passes_in_every_mode() {
+    let data = Data(Dictionary::shared());
+    let free_for_all = maps::playable()
+        .find(|map| map.mode == maps::GameMode::FreeForAll)
+        .and_then(|map| maps::MatchMap::of(map.id))
+        .expect("a free-for-all map");
+    for today in [options(false), options(true), options_on(free_for_all)] {
+        for (cap, forward) in [(1, 0), (90, 50), (150, 100)] {
+            let view = rewind::View::from_entry(Some(&[cap, forward])).unwrap();
+            let trial = info::MatchOptions { view, ..today.clone() };
+            let bytes = info::options_bytes(&trial, data.0).unwrap();
+            assert!(bytes.ends_with(&[13, 2, cap, forward]));
+            assert_eq!(messages::options(&bytes, &data), Ok(1));
+            assert_eq!(info::parse_options(&bytes, data.0).unwrap(), trial);
+            let cut = &bytes[..bytes.len() - 4];
+            for bad in [&[13, 2, 0, 0][..], &[13, 2, 151, 0], &[13, 2, 150, 101], &[13, 1, 150], &[13, 3, 150, 100, 0], &[13, 2, cap]] {
+                let bad = [cut, bad].concat();
+                assert!(messages::options(&bad, &data).is_err(), "{bad:?}");
+                assert!(info::parse_options(&bad, data.0).is_err(), "{bad:?}");
+            }
+            let twice = [&bytes[..], &[13, 2, cap, forward]].concat();
+            assert!(messages::options(&twice, &data).is_err());
+            assert!(info::parse_options(&twice, data.0).is_err());
+        }
+    }
+}
