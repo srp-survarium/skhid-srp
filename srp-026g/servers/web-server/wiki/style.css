@@ -608,9 +608,14 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .fx-sides li { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .fx-sides b { font:700 .78rem var(--data); color:var(--ink-2) }
 .fx-value { min-width:4.2em; max-width:50%; white-space:normal; text-align:right }
-.fx-pick { display:grid; gap:2px; min-width:0 } .fx-pick .wpick { margin-top:0 }
 .fx-value { max-width:60%; white-space:normal }
-.fx-pick { display:grid; gap:2px; min-width:0 }
+/* The cards' icon choosers (picker.js) fit their column: the name ellipsised, one column on a phone */
+.fx-pick { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; min-width:0 }
+.fx-pick .wpick { margin-top:0; min-width:0 }
+.fx-pick .wpick-btn { min-width:0; overflow:hidden; gap:6px; padding:3px 6px }
+.fx-pick .wpick-btn small { display:none }
+.fx-pick .wpick-btn img,.fx-pick .wpick-btn .noimg { width:40px }
+@media(max-width:560px) { .fx-gun { grid-template-columns:minmax(0,1fr) } }
 .fx-slot { width:18px; height:18px; vertical-align:-4px; margin-right:4px; filter:grayscale(1) }
 /* One bullet through two parts and the zones (wiki/formulas.js `through`, `zones`): the doll from the
    front, each part in its pool's colour, and the pools as bars beside it */
