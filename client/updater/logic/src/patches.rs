@@ -21,8 +21,9 @@
 //! written without a leading zero (the game's own rule: `patch_014` is not
 //! a patch), no key twice; every value an object of exactly two members,
 //! `sha256` (64 hex characters) and the file's addresses: `urls`, an array
-//! of 1 to [`MAX_URLS`] of them, none twice, tried in their order, or (the
-//! form of updaters before 0.3.0, still read) `url`, one; never both. An
+//! of 0 to [`MAX_URLS`] of them (none: the torrent's alone), none twice,
+//! tried in their order, or (the form of updaters before 0.3.0, still read)
+//! `url`, one; never both. An
 //! address is `http://` or `https://`, any host, a bare IP address too, and
 //! a path ([`crate::url::patch`]). Plain HTTP is taken for the files: each
 //! is checked against its `sha256`, which came over HTTPS. Whitespace
@@ -40,6 +41,10 @@
 //!   left over);
 //! - the game may be played when every listed patch is there with its
 //!   checksum and no other `resources.db.patch_*` is ([`check`]).
+//!
+//! The list says no size: the updaters already installed refuse an entry of
+//! any other member (this parser too, so it stays so). The sizes, for the launcher's bar over every patch a step
+//! downloads, are apart, `GET <site>/patch-sizes` ([`parse_sizes`]).
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -72,7 +77,8 @@ pub struct Patch {
     /// 1 to 255.
     pub number: u8,
     pub sha256: [u8; 32],
-    /// Where its file is: 1 to [`MAX_URLS`] addresses, tried in this order.
+    /// Where its file is: up to [`MAX_URLS`] addresses, tried in this order
+    /// (none: the revision's torrent alone gives it).
     pub addresses: Vec<Address>,
 }
 
@@ -85,6 +91,95 @@ impl Patch {
     /// Its file in the game folder: `resources.db.patch_12`.
     pub fn file_name(&self) -> String {
         alloc::format!("{FILE_PREFIX}{}", self.number)
+    }
+
+    /// Its download until it is whole and checked, in the game folder:
+    /// `.skhid-patch_12.<sha256>.part`, a name the game does not mount and
+    /// no `resources.db.patch_*`. The SHA-256 in it ties the bytes to this
+    /// one file: a list that names another file for patch 12 never goes on
+    /// from them.
+    pub fn part_name(&self) -> String {
+        let hex = to_hex(&self.sha256);
+        alloc::format!(
+            "{PART_PREFIX}{}.{}{PART_SUFFIX}",
+            self.number,
+            core::str::from_utf8(&hex).expect("hex")
+        )
+    }
+}
+
+/// The parts of patch downloads in the game folder ([`Patch::part_name`]).
+pub const PART_PATTERN: &str = ".skhid-patch_*";
+const PART_PREFIX: &str = ".skhid-patch_";
+const PART_SUFFIX: &str = ".part";
+
+/// The patch number and SHA-256 a part's name says (of either case), or
+/// `None` for a name that is no part's.
+pub fn part_of(name: &str) -> Option<(u8, [u8; 32])> {
+    let lower = name.to_ascii_lowercase();
+    let rest = lower.strip_prefix(PART_PREFIX)?.strip_suffix(PART_SUFFIX)?;
+    let (digits, hex) = rest.split_once('.')?;
+    Some((number(digits)?, from_hex(hex.as_bytes())?))
+}
+
+/// What is on disk of a patch's download, in its part.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// Nothing: a try asks for the file from byte 0.
+    Nothing,
+    /// The file's first n bytes (n > 0): a try goes on from byte n.
+    Partial(u64),
+}
+
+impl Part {
+    /// A part of `size` bytes.
+    pub fn of_size(size: u64) -> Self {
+        if size == 0 { Self::Nothing } else { Self::Partial(size) }
+    }
+
+    /// The byte a try goes on from.
+    pub fn from(self) -> u64 {
+        match self {
+            Self::Nothing => 0,
+            Self::Partial(have) => have,
+        }
+    }
+}
+
+/// How one try of an address ended, as the download saw it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tried {
+    /// The body came to its end; the part now has `end` bytes.
+    Complete { end: u64 },
+    /// It broke off, failed or was stopped with `end` bytes in the part
+    /// (fewer than before when a `200` started the file again).
+    Broke { end: u64 },
+    /// The address has no byte past the part (a `416`): the file's size,
+    /// when it said it.
+    PastEnd(Option<u64>),
+}
+
+/// What is done with the part after a try.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Next {
+    /// The bytes may be the whole file: hashed, the list's SHA-256 decides
+    /// (another one deletes the part).
+    Hash,
+    /// Kept: the next try, at this address or the next, the next round or
+    /// the next run, goes on from it.
+    Keep(Part),
+    /// Longer than the address's file: deleted, the next try from byte 0.
+    Delete,
+}
+
+/// The part's next state, from what it held before a try and how the try
+/// ended.
+pub fn after(part: Part, tried: Tried) -> Next {
+    match tried {
+        Tried::Complete { .. } => Next::Hash,
+        Tried::Broke { end } => Next::Keep(Part::of_size(end)),
+        Tried::PastEnd(Some(size)) if size == part.from() => Next::Hash,
+        Tried::PastEnd(_) => Next::Delete,
     }
 }
 
@@ -163,10 +258,38 @@ pub fn parse_list(bytes: &[u8]) -> Result<List, ListError> {
     if bytes.len() > MAX_LIST {
         return Err(ListError::TooLarge);
     }
+    let mut list = List::default();
+    entries(bytes, false, &mut |name, number, entry| {
+        let (Some(sha256), Some(texts)) = (entry.sha256, entry.addresses) else {
+            return Err(ListError::BadEntry(name.into()));
+        };
+        let sha256 = from_hex(sha256).ok_or_else(|| ListError::BadHash(name.into()))?;
+        let addresses = addresses(name, texts)?;
+        if list.get(number).is_some() {
+            return Err(ListError::Duplicate(name.into()));
+        }
+        list.patches.push(Patch {
+            number,
+            sha256,
+            addresses,
+        });
+        Ok(())
+    })?;
+    list.patches.sort_by_key(|patch| patch.number);
+    Ok(list)
+}
+
+/// A JSON object of `patch_<n>` keys and nothing else, each value an entry
+/// ([`Reader::entry`]; with `sized`, a size may be among its members):
+/// `take(name, n, entry)` for each, in the text's order.
+fn entries<'a>(
+    bytes: &'a [u8],
+    sized: bool,
+    take: &mut dyn FnMut(&str, u8, Entry<'a>) -> Result<(), ListError>,
+) -> Result<(), ListError> {
     let mut reader = Reader { bytes, at: 0 };
     reader.space();
     reader.expect(b'{')?;
-    let mut list = List::default();
     reader.space();
     if !reader.take(b'}') {
         loop {
@@ -177,23 +300,11 @@ pub fn parse_list(bytes: &[u8]) -> Result<List, ListError> {
             reader.space();
             let name = core::str::from_utf8(key).map_err(|_| ListError::Syntax(reader.at))?;
             let number = parse_name(name).ok_or_else(|| ListError::BadName(name.into()))?;
-            let entry = reader.entry(false).map_err(|error| match error {
+            let entry = reader.entry(sized).map_err(|error| match error {
                 ListError::BadEntry(_) => ListError::BadEntry(name.into()),
                 other => other,
             })?;
-            let (Some(sha256), Some(texts)) = (entry.sha256, entry.addresses) else {
-                return Err(ListError::BadEntry(name.into()));
-            };
-            let sha256 = from_hex(sha256).ok_or_else(|| ListError::BadHash(name.into()))?;
-            let addresses = addresses(name, texts)?;
-            if list.get(number).is_some() {
-                return Err(ListError::Duplicate(name.into()));
-            }
-            list.patches.push(Patch {
-                number,
-                sha256,
-                addresses,
-            });
+            take(name, number, entry)?;
             reader.space();
             if reader.take(b'}') {
                 break;
@@ -205,8 +316,7 @@ pub fn parse_list(bytes: &[u8]) -> Result<List, ListError> {
     if reader.at != bytes.len() {
         return Err(ListError::Syntax(reader.at));
     }
-    list.patches.sort_by_key(|patch| patch.number);
-    Ok(list)
+    Ok(())
 }
 
 /// The list as it is kept beside the updater: one line, in the order of
@@ -289,8 +399,12 @@ pub fn parse_game(bytes: &[u8]) -> Result<Download, ListError> {
     if reader.at != bytes.len() {
         return Err(ListError::Syntax(reader.at));
     }
-    let (Some(sha256), Some(size), Some(texts)) = (entry.sha256, entry.size, entry.addresses)
-    else {
+    // The game's archive has an address at least (none is a patch's alone).
+    let (Some(sha256), Some(size), Some(texts)) = (
+        entry.sha256,
+        entry.size,
+        entry.addresses.filter(|texts| !texts.is_empty()),
+    ) else {
         return Err(ListError::BadEntry(GAME.into()));
     };
     Ok(Download {
@@ -298,6 +412,55 @@ pub fn parse_game(bytes: &[u8]) -> Result<Download, ListError> {
         size,
         addresses: addresses(GAME, texts)?,
     })
+}
+
+/// The longest answer of `GET /patch-sizes` taken: 255 entries of about
+/// 110 bytes each.
+pub const MAX_SIZES: usize = 64 << 10;
+
+/// The sizes of the patches' files: `GET <site>/patch-sizes`, or the sizes
+/// built into the updater at release time (`SKHID_BUILTIN_PATCH_SIZES`).
+/// They serve the launcher's bar over every patch a step downloads, and so
+/// its time left ([`crate::progress::Step`]), and nothing else. They are
+/// asked for apart from the list because the updaters before them take a
+/// list entry only as it is (exactly `sha256` and the addresses). Each
+/// size is a file's, by its number and SHA-256.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Sizes {
+    files: Vec<(u8, [u8; 32], u64)>,
+}
+
+impl Sizes {
+    /// The size of `patch`'s file, when it is a file these name.
+    pub fn of(&self, patch: &Patch) -> Option<u64> {
+        self.files
+            .iter()
+            .find(|(number, sha256, _)| *number == patch.number && *sha256 == patch.sha256)
+            .map(|(_, _, size)| *size)
+    }
+}
+
+/// Reads `GET /patch-sizes`: `{"patch_14": {"sha256": "<64 hex>", "size":
+/// <bytes>}, ...}`, a JSON object of `patch_<n>` keys as the list's, each
+/// value of exactly those two members (in either order), no key twice; `{}`
+/// names none. Anything else is no answer: the bar is then each file's.
+pub fn parse_sizes(bytes: &[u8]) -> Result<Sizes, ListError> {
+    if bytes.len() > MAX_SIZES {
+        return Err(ListError::TooLarge);
+    }
+    let mut sizes = Sizes::default();
+    entries(bytes, true, &mut |name, number, entry| {
+        let (Some(sha256), Some(size), None) = (entry.sha256, entry.size, &entry.addresses) else {
+            return Err(ListError::BadEntry(name.into()));
+        };
+        let sha256 = from_hex(sha256).ok_or_else(|| ListError::BadHash(name.into()))?;
+        if sizes.files.iter().any(|(known, _, _)| *known == number) {
+            return Err(ListError::Duplicate(name.into()));
+        }
+        sizes.files.push((number, sha256, size));
+        Ok(())
+    })?;
+    Ok(sizes)
 }
 
 /// A list's value as it was read: its checksum, its size (the game's
@@ -389,12 +552,16 @@ impl<'a> Reader<'a> {
         }
     }
 
-    /// `urls`: an array of 1 to [`MAX_URLS`] strings. `BadEntry` for
-    /// another value.
+    /// `urls`: an array of 0 to [`MAX_URLS`] strings. `BadEntry` for another
+    /// value.
     fn strings(&mut self) -> Result<Vec<&'a [u8]>, ListError> {
         let bad = || ListError::BadEntry(String::new());
         if !self.take(b'[') {
             return Err(bad());
+        }
+        self.space();
+        if self.take(b']') {
+            return Ok(Vec::new());
         }
         let mut strings = Vec::new();
         loop {
@@ -462,6 +629,8 @@ pub struct Fetch {
     /// A file is there with other bytes (or cannot be read): it is deleted
     /// first.
     pub damaged: bool,
+    /// What its part holds of it, from an earlier try.
+    pub part: Part,
 }
 
 /// What is to be done with the game folder.
@@ -472,6 +641,10 @@ pub struct Todo {
     pub delete: Vec<String>,
     /// The listed patches that are missing or damaged, in order.
     pub fetch: Vec<Fetch>,
+    /// The parts no patch to download has: of a patch the list has not, of
+    /// another file of its number, of one that is in place, a name that is
+    /// no part's.
+    pub stale: Vec<String>,
 }
 
 impl Todo {
@@ -483,36 +656,68 @@ impl Todo {
 /// The files of the game folder that are not a listed patch: of `files`
 /// (the names found there), each `resources.db.patch_*` whose number the
 /// list has not, or that is no patch the game takes.
+///
+/// In the order they are deleted: the names the game does not take, then
+/// the patches from the lowest number up. So when a base has replaced a
+/// row of patches ([`crate::base`]) and they go, what is left of them at
+/// any moment is the row's end: laid over the base, the last patches of
+/// the row show for each of their paths the file the whole row showed,
+/// which is the base's. A folder a deletion left half done still gives
+/// the game the base's files.
 pub fn extra(list: &List, files: &[String]) -> Vec<String> {
-    files
+    let mut extra: Vec<(Option<u8>, &String)> = files
         .iter()
         .filter(|name| is_patch_file(name))
-        .filter(|name| file_number(name).is_none_or(|number| list.get(number).is_none()))
-        .cloned()
-        .collect()
+        .map(|name| (file_number(name), name))
+        .filter(|(number, _)| number.is_none_or(|number| list.get(number).is_none()))
+        .collect();
+    extra.sort_by_key(|(number, _)| *number);
+    extra.into_iter().map(|(_, name)| name.clone()).collect()
 }
 
-/// What to do: `files` are the names found in the game folder, `look`
-/// hashes a listed patch's file.
-pub fn todo(list: &List, files: &[String], look: &mut dyn FnMut(&Patch) -> Local) -> Todo {
+/// What to do: `files` are the names found in the game folder, `parts` the
+/// [`PART_PATTERN`] files there with their sizes, `look` hashes a listed
+/// patch's file.
+pub fn todo(
+    list: &List,
+    files: &[String],
+    parts: &[(String, u64)],
+    look: &mut dyn FnMut(&Patch) -> Local,
+) -> Todo {
+    let mut taken = Vec::new();
     let fetch = list
         .patches
         .iter()
-        .filter_map(|patch| match look(patch) {
-            Local::Found(sha256) if sha256 == patch.sha256 => None,
-            Local::Missing => Some(Fetch {
+        .filter_map(|patch| {
+            let damaged = match look(patch) {
+                Local::Found(sha256) if sha256 == patch.sha256 => return None,
+                Local::Missing => false,
+                Local::Found(_) | Local::Unreadable => true,
+            };
+            let part = parts
+                .iter()
+                .position(|(name, _)| part_of(name) == Some((patch.number, patch.sha256)))
+                .map_or(Part::Nothing, |at| {
+                    taken.push(at);
+                    Part::of_size(parts[at].1)
+                });
+            Some(Fetch {
                 patch: patch.clone(),
-                damaged: false,
-            }),
-            Local::Found(_) | Local::Unreadable => Some(Fetch {
-                patch: patch.clone(),
-                damaged: true,
-            }),
+                damaged,
+                part,
+            })
         })
+        .collect();
+    let stale = parts
+        .iter()
+        .enumerate()
+        .filter(|(at, _)| !taken.contains(at))
+        .map(|(_, (name, _))| name.clone())
         .collect();
     Todo {
         delete: extra(list, files),
         fetch,
+        stale,
     }
 }
 
@@ -684,7 +889,7 @@ mod tests {
     }
 
     #[test]
-    fn a_patch_has_one_to_eight_addresses_none_twice() {
+    fn a_patch_has_up_to_eight_addresses_none_twice() {
         let h = hex(b"x");
         let urls: Vec<String> = (1..=9)
             .map(|n| alloc::format!("http://mirror{n}.example/patch_3"))
@@ -699,7 +904,8 @@ mod tests {
             assert_eq!(read.patches[0].addresses[n - 1].text, urls[n - 1]);
         }
         assert_eq!(list(&refs[..9]), Err(ListError::BadEntry("patch_3".into())));
-        assert_eq!(list(&[]), Err(ListError::BadEntry("patch_3".into())));
+        // None: a patch of the torrent alone.
+        assert_eq!(list(&[]).unwrap().patches[0].addresses.len(), 0);
         assert_eq!(
             list(&[refs[0], refs[1], refs[0]]),
             Err(ListError::SameUrl("patch_3".into()))
@@ -1059,7 +1265,7 @@ mod tests {
     fn a_fresh_folder_downloads_every_patch_gaps_and_all() {
         let list = list(&[(1, b"one"), (14, b"fourteen"), (255, b"last")]);
         let (files, mut look) = folder(&[("resources.db", b"db")]);
-        let todo = todo(&list, &files, &mut look);
+        let todo = todo(&list, &files, &[], &mut look);
         assert_eq!(todo.delete, Vec::<String>::new());
         assert_eq!(
             todo.fetch
@@ -1079,11 +1285,11 @@ mod tests {
             ("resources.db.patch_14", b"fourteen"),
             ("RESOURCES.DB.PATCH_17", b"seventeen"),
         ]);
-        assert!(todo(&list, &files, &mut look).is_empty());
+        assert!(todo(&list, &files, &[], &mut look).is_empty());
         assert_eq!(check(&list, &files, &mut look), Ok(()));
         // No list entry, no file: also nothing.
         let (files, mut look) = folder(&[("resources.db", b"db")]);
-        assert!(todo(&List::default(), &files, &mut look).is_empty());
+        assert!(todo(&List::default(), &files, &[], &mut look).is_empty());
         assert_eq!(check(&List::default(), &files, &mut look), Ok(()));
     }
 
@@ -1094,13 +1300,14 @@ mod tests {
             ("resources.db.patch_14", b"fourteen"),
             ("resources.db.patch_20", b"twenty"),
         ]);
-        let todo = todo(&list, &files, &mut look);
+        let todo = todo(&list, &files, &[], &mut look);
         assert_eq!(todo.delete, Vec::<String>::new());
         assert_eq!(
             todo.fetch,
             [Fetch {
                 patch: patch(17, b"seventeen"),
-                damaged: false
+                damaged: false,
+                part: Part::Nothing,
             }]
         );
         assert_eq!(check(&list, &files, &mut look), Err(Problem::Missing(17)));
@@ -1113,20 +1320,21 @@ mod tests {
             ("resources.db.patch_14", b"fourteen, but damaged"),
             ("resources.db.patch_17", b"seventeen"),
         ]);
-        let todo = todo(&list, &files, &mut look);
+        let todo = todo(&list, &files, &[], &mut look);
         assert_eq!(todo.delete, Vec::<String>::new());
         assert_eq!(
             todo.fetch,
             [Fetch {
                 patch: patch(14, b"fourteen"),
-                damaged: true
+                damaged: true,
+                part: Part::Nothing,
             }]
         );
         assert_eq!(check(&list, &files, &mut look), Err(Problem::Damaged(14)));
         // One that cannot be read counts as damaged.
         let mut unreadable = |_: &Patch| Local::Unreadable;
         assert!(
-            super::todo(&list, &files, &mut unreadable)
+            super::todo(&list, &files, &[], &mut unreadable)
                 .fetch
                 .iter()
                 .all(|f| f.damaged)
@@ -1134,6 +1342,29 @@ mod tests {
         assert_eq!(
             check(&list, &files, &mut unreadable),
             Err(Problem::Damaged(14))
+        );
+    }
+
+    #[test]
+    fn the_patches_a_base_replaced_go_from_the_lowest_number_up() {
+        // Whatever order the folder gives them in: what is left over the
+        // base at any moment is the end of their row.
+        let list = list(&[(89, b"over the base")]);
+        let (files, mut look) = folder(&[
+            ("resources.db.patch_88", b"x"),
+            ("resources.db.patch_9", b"x"),
+            ("resources.db.patch_89", b"over the base"),
+            ("resources.db.patch_100", b"x"),
+            ("resources.db.patch_12", b"x"),
+        ]);
+        assert_eq!(
+            todo(&list, &files, &[], &mut look).delete,
+            names(&[
+                "resources.db.patch_9",
+                "resources.db.patch_12",
+                "resources.db.patch_88",
+                "resources.db.patch_100",
+            ])
         );
     }
 
@@ -1154,28 +1385,117 @@ mod tests {
             ("resources.db.skhid-new", b"x"),
             ("readme.txt", b"x"),
         ]);
-        let todo = todo(&list, &files, &mut look);
+        let todo = todo(&list, &files, &[], &mut look);
         assert_eq!(
             todo.delete,
             names(&[
-                "resources.db.patch_15",
                 "resources.db.patch_014",
                 "resources.db.patch_0",
                 "Resources.db.Patch_300",
                 "resources.db.patch_14.skhid-part",
+                "resources.db.patch_15",
             ])
         );
         assert_eq!(todo.fetch, []);
         assert_eq!(
             check(&list, &files, &mut look),
-            Err(Problem::Extra("resources.db.patch_15".into()))
+            Err(Problem::Extra("resources.db.patch_014".into()))
         );
         // An empty list: every patch goes.
         let (files, mut look) = folder(&[("resources.db.patch_14", b"fourteen")]);
         assert_eq!(
-            super::todo(&List::default(), &files, &mut look).delete,
+            super::todo(&List::default(), &files, &[], &mut look).delete,
             names(&["resources.db.patch_14"])
         );
+    }
+
+    #[test]
+    fn a_part_is_named_by_its_patch_and_its_files_sha256() {
+        let fourteen = patch(14, b"fourteen");
+        let name = fourteen.part_name();
+        assert_eq!(name, alloc::format!(".skhid-patch_14.{}.part", hex(b"fourteen")));
+        assert_eq!(part_of(&name), Some((14, fourteen.sha256)));
+        assert_eq!(part_of(&name.to_ascii_uppercase()), Some((14, fourteen.sha256)));
+        // Neither the game nor the patch files' rules take it for a patch.
+        assert!(!is_patch_file(&name));
+        assert_eq!(file_number(&name), None);
+        for bad in [
+            ".skhid-patch_14.part",
+            ".skhid-patch_014.0000000000000000000000000000000000000000000000000000000000000000.part",
+            ".skhid-patch_14.00.part",
+            ".skhid-patch_14.0000000000000000000000000000000000000000000000000000000000000000",
+            "resources.db.patch_14.skhid-part",
+        ] {
+            assert_eq!(part_of(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_part_of_the_listed_file_is_gone_on_from_and_any_other_is_dropped() {
+        let list = list(&[(14, b"fourteen"), (17, b"seventeen"), (20, b"twenty")]);
+        let (files, mut look) = folder(&[("resources.db.patch_20", b"twenty")]);
+        let parts = [
+            (patch(14, b"fourteen").part_name(), 2_833_252_352),
+            // Another file for patch 17: an earlier list's.
+            (patch(17, b"seventeen before").part_name(), 1000),
+            // A patch the list has not.
+            (patch(15, b"fifteen").part_name(), 1000),
+            // One whose patch is in place.
+            (patch(20, b"twenty").part_name(), 10),
+            (String::from(".skhid-patch_x"), 5),
+        ];
+        let todo = todo(&list, &files, &parts, &mut look);
+        assert_eq!(
+            todo.fetch
+                .iter()
+                .map(|f| (f.patch.number, f.part))
+                .collect::<Vec<_>>(),
+            [(14, Part::Partial(2_833_252_352)), (17, Part::Nothing)]
+        );
+        assert_eq!(
+            todo.stale,
+            [
+                parts[1].0.clone(),
+                parts[2].0.clone(),
+                parts[3].0.clone(),
+                parts[4].0.clone()
+            ]
+        );
+        // An empty part is no bytes.
+        let parts = [(patch(14, b"fourteen").part_name(), 0)];
+        assert_eq!(todo_parts(&list, &parts), [Part::Nothing, Part::Nothing]);
+    }
+
+    fn todo_parts(list: &List, parts: &[(String, u64)]) -> Vec<Part> {
+        super::todo(list, &[], parts, &mut |_| Local::Missing)
+            .fetch
+            .iter()
+            .map(|f| f.part)
+            .take(2)
+            .collect()
+    }
+
+    #[test]
+    fn after_a_try_the_part_is_kept_hashed_or_dropped() {
+        let have = Part::Partial(2_833_252_352);
+        // Broke off: the bytes stay, the next try goes on from them.
+        assert_eq!(
+            after(have, Tried::Broke { end: 3_526_639_616 }),
+            Next::Keep(Part::Partial(3_526_639_616))
+        );
+        // A 200 started the file again and broke off: from its bytes.
+        assert_eq!(
+            after(have, Tried::Broke { end: 65_536 }),
+            Next::Keep(Part::Partial(65_536))
+        );
+        assert_eq!(after(Part::Nothing, Tried::Broke { end: 0 }), Next::Keep(Part::Nothing));
+        // Whole: the SHA-256 decides.
+        assert_eq!(after(have, Tried::Complete { end: 3_698_326_100 }), Next::Hash);
+        // Nothing past the part: the whole file when it is the file's size...
+        assert_eq!(after(have, Tried::PastEnd(Some(2_833_252_352))), Next::Hash);
+        // ... else longer than it, or of a size not said: dropped.
+        assert_eq!(after(have, Tried::PastEnd(Some(1000))), Next::Delete);
+        assert_eq!(after(have, Tried::PastEnd(None)), Next::Delete);
     }
 
     #[test]
@@ -1292,5 +1612,60 @@ mod tests {
             parse_list(sized.as_bytes()),
             Err(ListError::BadEntry("patch_3".into()))
         );
+    }
+
+    #[test]
+    fn the_sizes_are_read_apart_from_the_list_and_tied_to_each_file() {
+        let (a, b) = (hex(b"14"), hex(b"17"));
+        let text = alloc::format!(
+            " {{\"patch_17\": {{\"size\": 76740663, \"sha256\": \"{b}\"}},\n\
+             \"patch_14\":{{\"sha256\":\"{}\",\"size\":848021018}}}}\n",
+            a.to_ascii_uppercase()
+        );
+        let sizes = parse_sizes(text.as_bytes()).unwrap();
+        assert_eq!(sizes.of(&patch(14, b"14")), Some(848_021_018));
+        assert_eq!(sizes.of(&patch(17, b"17")), Some(76_740_663));
+        // Another file of the same number, a number it has not.
+        assert_eq!(sizes.of(&patch(14, b"other")), None);
+        assert_eq!(sizes.of(&patch(20, b"14")), None);
+        assert_eq!(parse_sizes(b"{}"), Ok(Sizes::default()));
+        let bad = |name: &str| Err(ListError::BadEntry(name.into()));
+        for (text, expected) in [
+            // Not the form: no size, no checksum, an address, a size of 0
+            // or not a number, another member.
+            (alloc::format!("{{\"patch_1\": {{\"sha256\": \"{a}\"}}}}"), bad("patch_1")),
+            ("{\"patch_1\": {\"size\": 5}}".into(), bad("patch_1")),
+            (
+                alloc::format!("{{\"patch_1\": {{\"sha256\": \"{a}\", \"size\": 5, \"urls\": []}}}}"),
+                bad("patch_1"),
+            ),
+            (alloc::format!("{{\"patch_1\": {{\"sha256\": \"{a}\", \"size\": 0}}}}"), bad("patch_1")),
+            (alloc::format!("{{\"patch_1\": {{\"sha256\": \"{a}\", \"size\": \"5\"}}}}"), bad("patch_1")),
+            (alloc::format!("{{\"patch_1\": {{\"sha256\": \"{a}\", \"size\": 5, \"x\": 1}}}}"), bad("patch_1")),
+            ("{\"patch_1\": 5}".into(), bad("patch_1")),
+            (
+                "{\"patch_1\": {\"sha256\": \"x\", \"size\": 5}}".into(),
+                Err(ListError::BadHash("patch_1".into())),
+            ),
+            (
+                alloc::format!("{{\"patch_01\": {{\"sha256\": \"{a}\", \"size\": 5}}}}"),
+                Err(ListError::BadName("patch_01".into())),
+            ),
+            (
+                alloc::format!(
+                    "{{\"patch_1\": {{\"sha256\": \"{a}\", \"size\": 5}}, \"patch_1\": {{\"sha256\": \"{b}\", \"size\": 6}}}}"
+                ),
+                Err(ListError::Duplicate("patch_1".into())),
+            ),
+            ("[]".into(), Err(ListError::Syntax(0))),
+            ("{} x".into(), Err(ListError::Syntax(3))),
+        ] {
+            assert_eq!(parse_sizes(text.as_bytes()), expected, "{text}");
+        }
+        let long = alloc::vec![b' '; MAX_SIZES + 1];
+        assert_eq!(parse_sizes(&long), Err(ListError::TooLarge));
+        // And the list still takes no size, as its updaters before.
+        let sized = alloc::format!("{{\"patch_14\": {{\"sha256\": \"{a}\", \"size\": 5, \"urls\": []}}}}");
+        assert_eq!(parse_list(sized.as_bytes()), Err(ListError::BadEntry("patch_14".into())));
     }
 }

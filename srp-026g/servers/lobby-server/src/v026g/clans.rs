@@ -31,10 +31,11 @@
 //! - An account's `clan_tag` (chat, friends, the match) is its registered
 //!   clan's abbreviation, kept in step here.
 
-use std::net::SocketAddr;
+use udp_transport::relay::Peer;
 use std::time::Instant;
 
 use session::LockExt;
+use session::client_text::Escaped;
 use session::v026g::clans::{Clan, ClanError, Departure, NameFault, RankUp, Team, role};
 use session::v026g::{quests, rules};
 use survarium::v026g::lobby::requests::{ClanRequest, id};
@@ -102,7 +103,7 @@ impl Core<'_> {
     }
 
     /// The members of a clan in the lobby.
-    fn clan_links(&self, clan: &Clan) -> Vec<(u32, SocketAddr)> {
+    fn clan_links(&self, clan: &Clan) -> Vec<(u32, Peer)> {
         clan.accepted()
             .filter_map(|member| {
                 Some((member.account_id, *self.by_account.get(&member.account_id)?))
@@ -229,7 +230,7 @@ impl Core<'_> {
         }
     }
 
-    fn send_clan(&mut self, to: SocketAddr, info: &ClanInfo) {
+    fn send_clan(&mut self, to: Peer, info: &ClanInfo) {
         self.send_made(to, lobby::clan_info(info));
     }
 
@@ -784,6 +785,8 @@ impl Core<'_> {
     /// to the player as an important message, whose sender id it answers
     /// with (`49 0A`, `49 1A`). One nobody permitted is dropped.
     pub(super) fn clan_important(&mut self, who: &Who, target_name: &str, kind: u8) {
+        // The name as the client sent it, for the log.
+        let named = Escaped(target_name);
         let team = kind == important::CLAN_TEAM_INVITE;
         let me = who.account_id;
         let target = self.account_named(target_name, me);
@@ -798,7 +801,7 @@ impl Core<'_> {
         });
         let Some(target) = permitted else {
             log::info!(
-                "{}: an invite of type {kind} for {target_name} the server did not permit; dropped",
+                "{}: an invite of type {kind} for {named} the server did not permit; dropped",
                 who.name
             );
             return;
@@ -818,7 +821,7 @@ impl Core<'_> {
         match invited {
             Ok(clan) => {
                 log::info!(
-                    "{} invited {target_name} to its clan{}",
+                    "{} invited {named} to its clan{}",
                     who.name,
                     if team { " team" } else { "" }
                 );

@@ -896,15 +896,16 @@ pub unsafe extern "C" fn research_cook_create_rule(cook: *mut u8, query: *mut u8
 /// cook's type descriptor in .text), but the locator names the cook for what
 /// it is, not tdm's. The type descriptor's second word is type_info's cache
 /// of the undecorated name, written by type_info::name: an UnsafeCell, so
-/// the descriptor is in the arena's data (research.data, writable), not with
-/// the code; nothing here reads it.
+/// the descriptor is in the arena's data (research.data, writable), not
+/// with the code, which is read-only; nothing here reads it.
 #[repr(C)]
 pub struct TypeDescriptor {
     vftable: u32,
     spare: UnsafeCell<u32>,
     name: [u8; 29],
 }
-// SAFETY: only the game's type_info::name writes `spare`; we never read it.
+// SAFETY: only the game's type_info::name writes `spare`, a word it alone
+// reads; nothing here reads or writes it.
 unsafe impl Sync for TypeDescriptor {}
 
 #[repr(C)]

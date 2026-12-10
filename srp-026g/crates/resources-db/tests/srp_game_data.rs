@@ -85,6 +85,45 @@ fn game(folder: &Folder) -> (String, String) {
 }
 
 #[test]
+fn same_passes_only_on_the_one_archive_of_what_the_layers_show() {
+    let folder = Folder::new("same");
+    let (db, patch) = game(&folder);
+    let seen = [
+        ("gameplay/a", "patch a"),
+        ("gameplay/b", "db b"),
+        ("projects/p/client_project", PROJECT),
+        ("models/m", "not read"),
+    ];
+    let check = |name: &str, files: &[(&str, &str)]| {
+        let one = folder.archive(name, files);
+        run(&["same", "--db", &db, "--patch", &patch, "--as", &one])
+    };
+    let passed = check("one", &seen);
+    assert!(passed.status.success(), "{}", stderr(&passed));
+    assert!(String::from_utf8_lossy(&passed.stdout).starts_with("same: 4 files, "));
+    let mut stale = seen;
+    stale[0].1 = "db a";
+    let mut more = seen.to_vec();
+    more.push(("gameplay/c", "extra"));
+    for (name, files, said) in [
+        ("stale", &stale[..], "differs gameplay/a"),
+        ("less", &seen[1..], "missing gameplay/a"),
+        ("more", &more[..], "extra gameplay/c"),
+    ] {
+        let failed = check(name, files);
+        assert_eq!(failed.status.code(), Some(1), "{name}");
+        assert!(stderr(&failed).contains(said), "{name}: {}", stderr(&failed));
+    }
+    // Bytes after the table that are no file's.
+    let one = folder.path("one");
+    let mut bytes = std::fs::read(&one).unwrap();
+    bytes.extend_from_slice(b"dead");
+    std::fs::write(&one, bytes).unwrap();
+    let failed = run(&["same", "--db", &db, "--patch", &patch, "--as", &one]);
+    assert!(stderr(&failed).contains("bytes of no file"), "{}", stderr(&failed));
+}
+
+#[test]
 fn check_passes_on_what_build_wrote_and_fails_on_anything_else() {
     let folder = Folder::new("check");
     let (db, patch) = game(&folder);

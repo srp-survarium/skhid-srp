@@ -1,0 +1,6 @@
+# font	style	from	# glyphs.TEXT a font lacks, from the same font in that tree's original (tools/actionscript/README.md, "Fonts")
+Open Sans Extrabold	regular	hud	# a faction's unlock message, its sender (MessageUnlock)
+Arial	bold	lobby_menu	# the font holder's field (SymbolFonts)
+Arial	regular	lobby_menu	# the settings tabs' labels (SettingsTabButtonTop: 4 glyphs)
+Tahoma	bold	hud	# the ranking's places and names (SrvRankingRenderer)
+Calibri	regular	lobby_menu	# warnings (textFieldNotification: 2 glyphs), html and TextFormat texts

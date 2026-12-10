@@ -227,7 +227,10 @@ Two branches: 101–113 (weapon handling) and 201–214 (body/stamina).
 | 213 | can_sprint 1 | 1 | 20 | 214 |
 | 214 | max_carried_weight_ultimate 1 | 1 | 20 | 213 |
 
-The table is the stock 0.26g tree. Skhid removes 206 (Sledgehammer) and 210 (Jump with a knife)
+The table is the stock 0.26g tree: never read a value a bot or a test needs from it, read the tree in the server's
+game data (`skills::SkillsTree::shared`). Skhid's live tree differs: seven skills take 3 ranks, each worth more
+(`scripts/content-edit/skill-ranks-1.json`, 2026-11-09: 102 +0.02, 106 and 107 -0.04, 110 -0.2, 201 -0.04, 204
++0.04, 211 -0.1 a rank); the medical and artefact tabs come from their own edit lists. Skhid removes 206 (Sledgehammer) and 210 (Jump with a knife)
 from the live tree (the owner, 2026-11-06; edit list `scripts/content-edit/physical-skills-1.json`),
 as the original developers did: both are in 0.31a2's `skills_tree`, neither is in 0.46c2's, and 0.69
 keeps only their strings (which stay here too). Nobody could learn them (`branch_points` 50, past the
@@ -513,7 +516,7 @@ Evidence: the 0.26g exe (VAs) and `flash_movies/lobby_menu.swf` decompiled with 
   may be listed under several sellers. Which level an item needs is not in the client; srp
   uses `item_level` (Scavengers, Black Market) and `item_level - 5` (Renaissance, Edge)
   [LIKELY: gear levels are 1..5 and 6..15, the factions have 5 and 10 levels above 0, and it
-  reproduces the January 2015 wiki ranks in `v021d/shop_ranks.md`].
+  reproduces the January 2015 wiki ranks in `srp-021d/docs/notes/shop_ranks.md`].
 - **Who decides the seller and the rank: the server alone (2026-10-12).** The exe keeps the
   0x8A records as a flat array and gives each to the lobby as `{faction_id, level, dictId,
   cost}` (0x223190); `setupShopItems` files the item under the record's seller with the
@@ -655,11 +658,13 @@ raise it. With no other modifiers:
   eligibility check rejects it. Modifier 31 (`can_sprint`, skill 213) bypasses
   this weight gate, but retains both weight penalties and the other sprint gates.
 - Both penalties stop growing at M: extra weight does not slow movement further.
-- Skill 202 (`overweight_penalty`) is -5% per rank, multiplicative on the
-  -0.20 coefficient: at five ranks the maximum speed loss is 15%, not zero.
+- Skill 202 (`overweight_penalty`) is -3% per rank (stock -5%; the owner, 2026-11-23,
+  `skill-ranks-1.json`), multiplicative on the -0.20 coefficient: at five ranks the
+  maximum speed loss is 17% (stock 15%), not zero.
   It does not reduce weight's extra stamina spending.
-- Skill 209 is +2 kg capacity per rank. At five ranks M=40: 30 kg has -10%
-  movement and +75% stamina spending, and still permits sprinting.
+- Skill 209 is +1 kg capacity per rank (stock +2 kg; the owner, 2026-11-23). At five
+  ranks M=35: 30 kg has -13% movement and +100% stamina spending, and still permits
+  sprinting.
 - Skill 214 (`max_carried_weight_ultimate`, Heavyweight) makes the movement
   penalty zero; `base_player::can_sprint` separately forbids sprinting entirely.
 
@@ -794,9 +799,14 @@ simulation change.
   movie adds the equipped armour's prop 105 modifiers (HEAD..FOOT) as
   **bonuses**, the pockets' (QUICK_1..QUICK_6) as **boosters**, and the first
   weapon's own movement (prop 105, which
-  `WeaponMovement` puts in its built-in rows) as **equipment**: the weapon in
-  hand at spawn (LIKELY; switching to the second weapon changes this part in a
-  match). Shown: `max(0, 1 + weight + skills + bonuses + boosters + equipment)`, as a
+  `WeaponMovement` puts in its built-in rows) as **equipment**. In a match only
+  the weapon in hand is in S4 (PROVEN): at spawn slot 7, or slot 10 when 7 is
+  empty (`base_player::initialize` 0x2DADC6..0x2DAE44); `weapon_core::initialize`
+  links its node (0x2E2C9C) and `deactivate` unlinks it at a switch (0x2E2E9F),
+  `deserialize` links it only for the weapon with a user (0x2E35B1, 0x2E37E4);
+  so a switch replaces this part with the other weapon's. The movie reads slot 7
+  only (`LocalPlayerProfile.as:543`): a kit with slot 7 empty shows no weapon
+  term though the match starts with slot 10's. Shown: `max(0, 1 + weight + skills + bonuses + boosters + equipment)`, as a
   percentage of the base speed.
 - **Not shown:** the per-mode minimum (it only lifts a speed near zero) and
   aiming's lower speed.
@@ -820,10 +830,11 @@ limit beside the weight ("/ 30"):
   each kit item's parameter and modifications (0x2F7470), the armour's and the
   pockets' alike.
 - **Base limit**: the menu's +3118h, from the exe's callback.
-- **Skills**: the kit's float of modifier 5 (Athlete, skill 209, +2 kg a rank),
+- **Skills**: the kit's float of modifier 5 (Athlete, skill 209, +1 kg a rank),
   from the exe's callback.
 - **Bonuses**: the armour's (HEAD..FOOT) weight-limit modifications (prop 106,
-  1120..1124: +1..+5 kg; the Duty suit's built-in 1124).
+  1120..1124: +1, +1, +2, +2, +3 kg since 2026-11-23 (whole numbers: the stock values are ints), 1121, 1123, 1124:
+  +1, +2, +3 kg since 2026-12-04 (three grades); the Duty suit's built-in 1124).
 - **Boosters**: the pockets' (the Anomalous Force Protein, `weight_booster`,
   built-in 1124: +5 kg while carried, as every booster).
 - The items' own parameters (beyond their modifications) are 0 in every
@@ -834,7 +845,7 @@ limit beside the weight ("/ 30"):
   `movement_speed_name` showed "#movement_speed_name" in the game). Before the
   exe has given them a row says "Skills".
 - **Packrat** (skill 202):
-  the kit's float of modifier 26, -5 % of the weight's movement penalty a rank.
+  the kit's float of modifier 26, -3 % of the weight's movement penalty a rank.
 - Green raises the limit (or lowers the penalty), red lowers it, as the rows;
   the weight-limit modifications' icon (12), Packrat's the speed icon (11).
 

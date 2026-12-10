@@ -11,6 +11,8 @@ package survarium.controls
    import survarium.constants.Colors;
    import survarium.constants.SquadState;
    import survarium.constants.TeamSide;
+   import survarium.modes.CatchBatteryState;
+   import survarium.modes.FrozenPlaces;
    
    public class PlayerListRenderer extends Button implements IListItemRenderer
    {
@@ -103,7 +105,11 @@ package survarium.controls
             }
             this.ui_kills.text = _data.kills;
             this.ui_deaths.text = _data.deaths;
-            this.ui_rank.text = _data.rank;
+            // The Tab row's points column is ui_rank (the hud's row has no ui_score). Catch the Battery
+            // (PlayerList.held): the held time, m:ss, in its place; Arms Race (PlayerList.ladder) the kills
+            // that count for the ladder.
+            this.ui_rank.text = _data.held != undefined ? CatchBatteryState.clock(int(_data.held))
+               : _data.ladder != undefined ? String(int(_data.ladder)) : _data.rank;
             if(this.ui_score)
             {
                this.ui_score.text = _data.score;
@@ -169,6 +175,10 @@ package survarium.controls
             {
                this.ui_name.textColor = _data.color;
             }
+            if(this.board != null && _data.id != undefined && this.board.isFrozen(int(_data.id)))
+            {
+               this.ui_name.textColor = FrozenPlaces.COLOR;
+            }
          }
          else
          {
@@ -200,6 +210,10 @@ package survarium.controls
          return owner != null ? owner.parent as PlayerList : null;
       }
       
+      // The name's authored width, beside the columns.
+      private var _nameWidth:Number = 0;
+
+      // Names only, the name takes the row up to the hidden columns' right edge.
       protected function showStats(shown:Boolean) : void
       {
          this.ui_kills.visible = this.ui_deaths.visible = this.ui_rank.visible = shown;
@@ -207,6 +221,24 @@ package survarium.controls
          {
             this.ui_score.visible = shown;
          }
+         if(this._nameWidth == 0)
+         {
+            this._nameWidth = this.ui_name.width;
+         }
+         this.ui_name.width = shown ? this._nameWidth : this.columnsRight() - this.ui_name.x;
+      }
+
+      private function columnsRight() : Number
+      {
+         var right:Number = this.ui_name.x + this._nameWidth;
+         for each(var column:TextField in [this.ui_kills,this.ui_deaths,this.ui_rank,this.ui_score])
+         {
+            if(column)
+            {
+               right = Math.max(right,column.x + column.width);
+            }
+         }
+         return right;
       }
       
       override public function toString() : String

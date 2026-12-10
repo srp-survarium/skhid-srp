@@ -102,7 +102,7 @@ impl Moment {
     }
 
     /// Every byte is one.
-    fn of(byte: u8) -> Moment {
+    pub(crate) fn of(byte: u8) -> Moment {
         match byte.checked_sub(1) {
             None => Moment::Loaded,
             Some(0) => Moment::Ended,
@@ -1004,7 +1004,9 @@ impl Entry {
                     2 => {
                         let (size, rest) = rest.split_at_checked(4)?;
                         let (sha256, rest) = rest.split_first_chunk::<32>()?;
-                        (File::Hashed(Identity::new(word(size)?, *sha256)?), rest)
+                        // One over MAX_FILE is `TooBig`, never hashed.
+                        let hashed = Identity::new(word(size)?, *sha256).filter(|file| file.sent().is_some())?;
+                        (File::Hashed(hashed), rest)
                     }
                     _ => return None,
                 };

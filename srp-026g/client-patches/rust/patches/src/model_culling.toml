@@ -1,0 +1,51 @@
+# Patch 234: render::scene's model tree answers its frusta from flat arrays
+# of its objects' boxes, four objects a test (model_culling.rs,
+# vostok/models_tree.rs). Only the decisions: the sites and the handlers.
+name = "model_culling"
+patch = 234
+
+# render::scene's constructor, its model tree just built: our methods on it
+[[hook]]
+site = "scene.models_tree_made"
+handler = "on_tree_made"
+
+# the tree's methods: a copy of loose_oct_tree's vtable
+[[vtable]]
+name = "tree"
+source = "loose_oct_tree_methods"
+check = "check_model_culling_026g.py"
+
+[[hook]]
+site = "models_tree.insert"
+handler = "on_insert"
+proof = "insert through render::scene's add"
+
+[[hook]]
+site = "models_tree.erase"
+handler = "on_erase"
+proof = "erase through render::scene's remove"
+
+[[hook]]
+site = "models_tree.move"
+handler = "on_move"
+proof = "move through render::scene's update"
+
+[[hook]]
+site = "models_tree.cuboid_objects"
+handler = "on_cuboid_objects"
+proof = "objects query through select_models"
+
+[[hook]]
+site = "models_tree.cuboid_callback"
+handler = "on_cuboid_callback"
+proof = "moved-only query through select_models"
+
+[[hook]]
+site = "models_tree.unmove_all"
+handler = "on_unmove_all"
+proof = "unmove_all through loose_oct_tree::unmove_all's callers"
+
+[[hook]]
+site = "models_tree.destroy"
+handler = "on_destroy"
+proof = "destroy through render::scene's destructor"

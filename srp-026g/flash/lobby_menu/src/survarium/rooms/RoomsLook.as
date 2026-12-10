@@ -4,6 +4,7 @@ package survarium.rooms
     import flash.display.BitmapData;
     import flash.display.DisplayObject;
     import flash.display.DisplayObjectContainer;
+    import flash.display.PixelSnapping;
     import flash.display.Shape;
     import flash.display.Sprite;
     import flash.events.Event;
@@ -33,6 +34,10 @@ package survarium.rooms
         // players did not know they were in one): the top menu's tab and
         // the switch to a better room in this, Play turned red (it leaves).
         public static const YELLOW:uint = 0xFFD23F;
+        // The yellow at reduced strengths, for the marks on the perks' slots
+        // (PerkSlotMark): its edge at rest, and its glow's start.
+        public static const YELLOW_HALF:Number = 0.5;
+        public static const YELLOW_GLOW:Number = 0.16;
         // The colours as transforms, for drawn parts (the tab's icon, the
         // game's buttons): yellow and red over their own shading.
         public static const YELLOW_TINT:ColorTransform = new ColorTransform(1, 0.82, 0.25, 1, 60, 45, 0, 0);
@@ -45,15 +50,16 @@ package survarium.rooms
         public static const FOOT_H:Number = 46;
         // The game's bold Calibri (the font of these lists) has U+2026.
         public static const DOTS:String = "…";
-        // The render a level is drawn with: the v0.21 ports with the map they
-        // are an older look of, the v0.11 and v0.69 ones with their one loading image.
-        private static const RENDER_LEVEL:Object = {"10": 3, "11": 6};
-        private static const RENDER_ONE:Object = {"12": "Level_v011e", "13": "Level_v011e", "14": "Level_v069d_rudnya", "15": "Level_cs_mp_bath", "16": "Level_cs_mp_military_1", "17": "Level_cs_training_camp", "18": "Level_cs_mp_rembasa", "19": "Level_soc_ug_station", "20": "Level_soc_ug_depository"};
-        private static const RENDER:Object = {"1": "day", "2": "rain", "3": "evn", "4": "night", "5": "prerain"};
+        // What fitSize leaves of a field's width: Scaleform lays the embedded
+        // font out a little wider than it measures (the rooms harness's FIT_MARGIN).
+        internal static const FIT_SPARE:Number = 0.05;
         private static var _renders:Object = {};
-        // A vote card's mode tag: the protective devices blue, team
-        // deathmatch red, Research green, Blackout white, free for all amber.
-        private static const MODE_COLOUR:Object = {"4": 0xB23A2A, "5": 0x6E9A3C, "6": 0xE8EEF2, "8": 0xD08A2E};
+        // Every version dealt on a free-for-all card has the same yellow tag.
+        private static const MODE_COLOUR:Object = {
+            "4": 0xB23A2A, "5": 0x6E9A3C, "6": 0xE8EEF2, "13": 0x3CB4A8,
+            "8": YELLOW, "9": YELLOW, "10": YELLOW, "11": YELLOW, "14": YELLOW,
+            "15": YELLOW, "16": YELLOW, "18": YELLOW, "19": YELLOW, "20": YELLOW
+        };
 
         public static function modeColour(mode:int):uint
         {
@@ -388,11 +394,39 @@ package survarium.rooms
             tf.mouseEnabled = true;
             tf.tabEnabled = true;
             tf.addEventListener(MouseEvent.MOUSE_DOWN, onPress, false, 0, true);
+            tf.addEventListener(MouseEvent.MOUSE_UP, onRelease, false, 0, true);
             route(tf, function(control:DisplayObject, e:MouseEvent):void
             {
-                FocusManager.setFocus(control as TextField);
+                focusAtEnd(control as TextField);
             });
             return tf;
+        }
+
+        // Focus with the caret after the digits (the owner's of 2026-11-19:
+        // a click put it at the start). The click may place it after this
+        // runs: again on release and on the next frame.
+        private function focusAtEnd(tf:TextField):void
+        {
+            FocusManager.setFocus(tf);
+            caretToEnd(tf);
+            tf.addEventListener(Event.ENTER_FRAME, onCaretFrame, false, 0, true);
+        }
+
+        private function onRelease(e:MouseEvent):void
+        {
+            caretToEnd(e.currentTarget as TextField);
+        }
+
+        private function onCaretFrame(e:Event):void
+        {
+            var tf:TextField = e.currentTarget as TextField;
+            tf.removeEventListener(Event.ENTER_FRAME, onCaretFrame);
+            caretToEnd(tf);
+        }
+
+        private static function caretToEnd(tf:TextField):void
+        {
+            tf.setSelection(tf.text.length, tf.text.length);
         }
 
         // A control and what a press on it does, (control, event).
@@ -442,7 +476,7 @@ package survarium.rooms
 
         private function onPress(e:MouseEvent):void
         {
-            FocusManager.setFocus(e.currentTarget as TextField);
+            focusAtEnd(e.currentTarget as TextField);
         }
 
         internal function line(box:Sprite, x:Number, y:Number, w:Number):void
@@ -475,58 +509,112 @@ package survarium.rooms
             return drawn;
         }
 
-        // A map's render for its weather, made small once and kept.
-        // A map's render scaled to a tile or card, kept for the next time.
-        internal function mapRender(level:int, weather:int, w:int, h:int):Bitmap
+        // Cache the crop at its backing resolution, then display it at the requested size. `top`:
+        // where the crop is taken of the picture's height (cover).
+        internal function mapRender(level:int, weather:int, w:int, h:int, pixelsPerUnit:int = 1, top:Number = 0.5):Bitmap
         {
-            var key:String = level + "_" + weather + "_" + w + "x" + h;
+            var pw:int = w * pixelsPerUnit;
+            var ph:int = h * pixelsPerUnit;
+            var key:String = level + "_" + weather + "_" + pw + "x" + ph + "_" + top;
             var small:BitmapData = _renders[key] as BitmapData;
             if (small == null)
             {
                 try
                 {
                     var cls:Class = renderClass(level, weather);
-                    small = cover(new cls() as BitmapData, w, h);
+                    small = cover(new cls() as BitmapData, pw, ph, top);
                 }
                 catch (e:Error)
                 {
-                    small = new BitmapData(w, h, false, 0x05080B);
+                    small = new BitmapData(pw, ph, false, 0x05080B);
                 }
                 _renders[key] = small;
             }
-            return new Bitmap(small);
+            return card(small, w, h);
         }
 
-        // A picture scaled to cover w x h, centred, the rest cut (a vote
-        // card's map, a lobby window's card); `big` is disposed.
-        public static function cover(big:BitmapData, w:int, h:int):BitmapData
+        // A card window's picture (a lobby's, a face's), made at the card's
+        // shape with more pixels than the card has (twice: a 4K screen draws
+        // the lobby twice its size), shown over w x h at its own pixels,
+        // smoothed: as sharp as the screen draws it.
+        public static function card(picture:BitmapData, w:int, h:int):Bitmap
+        {
+            var shown:Bitmap = new Bitmap(picture, PixelSnapping.NEVER, true);
+            shown.width = w;
+            shown.height = h;
+            return shown;
+        }
+
+        // A picture scaled to cover w x h, its own shape kept (one scale both
+        // ways), centred across and `top` of the way down (0.5: centred), the
+        // rest cut (a vote card's map); `big` is disposed.
+        public static function cover(big:BitmapData, w:int, h:int, top:Number = 0.5):BitmapData
         {
             var small:BitmapData = new BitmapData(w, h, false, 0x05080B);
             var scale:Number = Math.max(w / big.width, h / big.height);
             var m:Matrix = new Matrix();
             m.scale(scale, scale);
-            m.translate((w - big.width * scale) / 2, (h - big.height * scale) / 2);
+            m.translate((w - big.width * scale) / 2, (h - big.height * scale) * top);
             small.draw(big, m, null, null, null, true);
             big.dispose();
             return small;
         }
 
-        // The library bitmap of a level in a weather; its day one when that
-        // weather has none.
+        // A row's name by its id in a list of MapRenders.
+        private static function renderName(list:Array, id:int):String
+        {
+            for each (var row:Object in list)
+            {
+                if (row.id == id)
+                    return row.name;
+            }
+            return null;
+        }
+
+        // The library bitmap of a level's picture in a weather, as MapRenders says
+        // (tables/survarium/rooms/MapRenders.tsv, which the site's match
+        // lists are cut by too), its day one when that weather has none: the
+        // picture's tile (<picture>Tile, a third of its size; the picture is
+        // the loading screen's, decoded only while it shows it).
         private function renderClass(level:int, weather:int):Class
         {
-            var one:String = RENDER_ONE[String(level)] as String;
+            var one:String = renderName(MapRenders.ONE, level);
             if (one != null)
-                return getDefinitionByName(one) as Class;
-            var base:int = RENDER_LEVEL[String(level)] != null ? int(RENDER_LEVEL[String(level)]) : level;
+                return getDefinitionByName(one + TILE) as Class;
+            var base:String = renderName(MapRenders.LIKE, level);
+            if (base == null)
+                base = "Level" + level;
             try
             {
-                return getDefinitionByName("Level" + base + "_" + RENDER[String(weather)]) as Class;
+                return getDefinitionByName(base + "_" + renderName(MapRenders.WEATHERS, weather) + TILE) as Class;
             }
             catch (e:Error)
             {
             }
-            return getDefinitionByName("Level" + base + "_day") as Class;
+            return getDefinitionByName(base + "_day" + TILE) as Class;
+        }
+
+        private static const TILE:String = "Tile";
+
+        // A one-line field's text whole in its width, with FIT_SPARE of it to
+        // spare: its font a point smaller at a time, down to `smallest`, and
+        // only then cut to it (fitName). The points it took off, for the caller
+        // to keep the line where it was.
+        internal static function fitSize(field:TextField, smallest:int):int
+        {
+            var format:TextFormat = field.getTextFormat();
+            var was:int = int(format.size);
+            var size:int = was;
+            while (field.textWidth * (1 + FIT_SPARE) > field.width - 4 && size > smallest)
+            {
+                size--;
+                format.size = size;
+                field.defaultTextFormat = format;
+                field.setTextFormat(format);
+            }
+            if (field.textWidth > field.width - 4)
+                fitName(field, field.text, "");
+            return was - size;
         }
 
         // A name cut to its field by its width in the field's own font and

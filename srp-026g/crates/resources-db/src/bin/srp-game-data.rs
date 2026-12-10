@@ -12,6 +12,7 @@
 //! srp-game-data files <layers>
 //! srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
 //! srp-game-data compare <layers> --dir <folder>
+//! srp-game-data same <layers> --as <archive>
 //!
 //! <archives>: --dir <game folder> [--patch-url <base URL>] [--game <row>]
 //!           | --db <resources.db> [--patch <file>[=<URL>[ <URL>]...]]... [--patch-url <base URL>]
@@ -24,10 +25,13 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+#[path = "srp-game-data/same.rs"]
+mod same;
+
 use resources_db::Archive;
 use resources_db::server::{
-    Data, GameArchive, LAST_PATCH, PATCH_PREFIX, PatchFile, Provenance, RESOURCES_DB, archives_in,
-    build, patch_number, read, url_in,
+    Data, GameArchive, LAST_PATCH, PATCH_PREFIX, PROJECTS, PatchFile, Provenance, RESOURCES_DB,
+    archives_in, build, is_read, objects_of, patch_number, read, url_in,
 };
 
 const USAGE: &str = "usage:
@@ -38,6 +42,7 @@ const USAGE: &str = "usage:
   srp-game-data files <layers>
   srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
   srp-game-data compare <layers> --dir <folder>
+  srp-game-data same <layers> --as <archive>
 
 <archives> is one of
   --dir <game folder> [--patch-url <base URL>] [--game <row>]
@@ -82,7 +87,13 @@ path once, as an argument or a line of --paths) at their paths under --out,
 a new folder; a path no archive has is refused. compare reads every file
 under --dir (at its path there, as pack takes it) and says, one a line,
 `same <path> <archive>`, `differs <path> <archive>` or `new <path>`: the
-same bytes as the archives give there, other bytes, or a file they lack.
+same bytes as the archives give there, other bytes, or a file they lack; a
+`differs` or `new` line ends in ` server` when the server's game data would
+change with it (a file the server reads; of a project, its server cut).
+same says whether --as, one archive, is what the game sees of the layers:
+every path with the same bytes, no other path, the same empty folders, and
+no byte after its table that is no file's (exit status 1 if not): the check
+of a compacted resources.db (release/build-base).
 
 build and pack never overwrite --out, nor get its folder.";
 
@@ -269,12 +280,15 @@ fn run(args: &[String]) -> Result<(), String> {
             })?;
             let made = resources_db::server::Input::of(&out).map_err(|e| e.to_string())?;
             println!(
-                "{}: {} bytes, sha256 {}, {} gameplay files, {} projects, made of:",
+                "{}: {} bytes, sha256 {}, {} gameplay files, {} projects, {} clip lengths ({} clips unread), {} checked files, made of:",
                 out.display(),
                 made.size,
                 made.sha256,
                 built.gameplay,
                 built.projects,
+                built.clips,
+                built.clips_unread,
+                built.checked,
             );
             print(&built.provenance);
             Ok(())
@@ -318,6 +332,7 @@ fn run(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "get" => get(options),
+        "same" => same::same(options),
         "compare" => {
             for line in compare(options)? {
                 println!("{line}");
@@ -468,8 +483,15 @@ fn compare(options: &[String]) -> Result<Vec<String>, String> {
     let files = resources_db::pack::files_of(Path::new(dir)).map_err(|e| e.to_string())?;
     let mut lines = Vec::new();
     for (path, bytes) in &files {
+        let server = |live: Option<&[u8]>| {
+            if server_sees(path, live, bytes) {
+                " server"
+            } else {
+                ""
+            }
+        };
         let Some((index, _)) = overlay.entry(path) else {
-            lines.push(format!("new {path}"));
+            lines.push(format!("new {path}{}", server(None)));
             continue;
         };
         let name = &names[index];
@@ -477,10 +499,29 @@ fn compare(options: &[String]) -> Result<Vec<String>, String> {
             .read(path)
             .map_err(|e| format!("{path}: {e}"))?
             .unwrap_or_default();
-        let word = if &live == bytes { "same" } else { "differs" };
-        lines.push(format!("{word} {path} {name}"));
+        if &live == bytes {
+            lines.push(format!("same {path} {name}"));
+        } else {
+            lines.push(format!("differs {path} {name}{}", server(Some(&live))));
+        }
     }
     Ok(lines)
+}
+
+/// Whether the server's game data changes with `new` at `path` over `live`: a
+/// file it reads, and of a project only its cut ([`objects_of`]; one that does
+/// not parse counts as changed: the server would refuse it).
+fn server_sees(path: &str, live: Option<&[u8]>, new: &[u8]) -> bool {
+    if !is_read(path) {
+        return false;
+    }
+    if !path.starts_with(PROJECTS) {
+        return true;
+    }
+    match (live.map(objects_of), objects_of(new)) {
+        (Some(Ok(was)), Ok(now)) => was != now,
+        _ => true,
+    }
 }
 
 /// `check <file> <archives>`: whether `data` is, byte for byte, what

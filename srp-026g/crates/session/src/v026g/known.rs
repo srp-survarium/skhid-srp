@@ -13,13 +13,17 @@
 //! and nothing of the accounts is changed. [`Account::repair`] never deletes
 //! anything for an unknown definition.
 //!
-//! Not checked here: the dict id an upgrade record holds. A scope's record
-//! holds a variant (`survarium::v026g::scopes`), an entry of the game data
-//! that is no item anyone owns; a release may withdraw a pair or a variant.
-//! Such a record is repaired, not refused: the load takes it off the item
-//! and says so ([`super::items_rules::upgrades_taken_off`]), a kept results
-//! screen loses it when restored ([`super::rewards::Results::restored`]),
-//! and the wire never sends one whose dict id the data lacks
+//! Not checked here: the dict id an upgrade record holds. A record saved up
+//! to release 68 holds a scope variant (`survarium::v026g::scopes`), an
+//! entry of the game data that is no item anyone owns and that a release
+//! may withdraw; and a release may withdraw a pair of the modules table.
+//! Such a record is repaired, not refused: the load gives a scope's record
+//! its scope's own dict id
+//! ([`super::items_rules::scope_records_to_own_ids`]), takes off the item
+//! what no longer fits it and says so
+//! ([`super::items_rules::upgrades_taken_off`]), a kept results screen
+//! loses it when restored ([`super::rewards::Results::restored`]), and the
+//! wire never sends one whose dict id the data lacks
 //! ([`super::wire::item_descr`]). The scope item a player owns is an
 //! item like any other and stays checked.
 
@@ -31,6 +35,7 @@ use survarium::v026g::game_data::GameDataError;
 use survarium::v026g::lobby::ItemDescr;
 use survarium::v026g::modifications::Modifications;
 use survarium::v026g::quests::Quests;
+use survarium::v026g::retired_rolls;
 use survarium::v026g::tables::{self, Named};
 
 use super::account::Account;
@@ -73,21 +78,31 @@ impl Lacking {
         }
     }
 
+    /// An account's modification, or a kept report's: one the load replaces
+    /// before anything reads it ([`retired_rolls::is_replaced_at_load`]: a
+    /// removed grade or kind; `items_rules::replace_retired_rolls`,
+    /// `rewards::replace_retired_rolls`) is no data missing.
+    fn own_modification(&mut self, id: u32, place: &str) {
+        if !retired_rolls::is_replaced_at_load(id) {
+            self.modification(id, place);
+        }
+    }
+
     /// Everything of `account` that names the game's data.
     pub fn account(&mut self, account_id: u32, account: &Account) {
         let place = format!("account {account_id}");
         for item in &account.inventory {
             self.item(u32::from(item.dict_id), &place);
             for &(id, _) in &item.modifications {
-                self.modification(id, &place);
+                self.own_modification(id, &place);
             }
             let reroll = &item.reroll;
             if reroll.modification != 0 {
-                self.modification(reroll.modification, &place);
+                self.own_modification(reroll.modification, &place);
             }
             if let Some((replaced, choices)) = reroll.offer {
-                for id in std::iter::once(replaced).chain(choices) {
-                    self.modification(id, &place);
+                for &id in std::iter::once(&replaced).chain(choices.ids()) {
+                    self.own_modification(id, &place);
                 }
             }
         }
@@ -103,7 +118,7 @@ impl Lacking {
     fn descr(&mut self, item: &ItemDescr, place: &str) {
         self.item(u32::from(item.dict_id), place);
         for modification in &item.modifications {
-            self.modification(modification.id, place);
+            self.own_modification(modification.id, place);
         }
     }
 

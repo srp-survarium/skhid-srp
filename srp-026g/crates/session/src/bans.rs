@@ -74,9 +74,14 @@ impl fmt::Display for Net {
 pub struct Ban {
     /// Unix seconds it ends at; `None`: never.
     pub until: Option<u64>,
-    /// For the admin; never shown to the player, but a chat mute's
+    /// The admin's note; never shown to the player, but a chat mute's
     /// ([`Self::chat_notice`]).
     pub reason: String,
+    /// The reason the banned player's game shows, of those the patched game
+    /// has, as the admin chose it; `None` for a ban from before the choice
+    /// (the login server takes it from the note's words) and a chat mute
+    /// (its player gets the note itself).
+    pub told: Option<ban_reason::BanReason>,
 }
 
 impl Ban {
@@ -139,6 +144,7 @@ mod tests {
         let timed = Ban {
             until: Some(1_792_326_840),
             reason: "spam".into(),
+            told: None,
         };
         assert_eq!(
             timed.chat_notice(),
@@ -147,6 +153,7 @@ mod tests {
         let for_good = Ban {
             until: None,
             reason: "insults".into(),
+            told: None,
         };
         assert_eq!(for_good.chat_notice(), "muted for insults");
     }
@@ -156,12 +163,14 @@ mod tests {
         let ban = Ban {
             until: Some(100),
             reason: String::new(),
+            told: None,
         };
         assert!(ban.holds(99) && !ban.holds(100));
         assert!(
             Ban {
                 until: None,
-                reason: String::new()
+                reason: String::new(),
+                told: None,
             }
             .holds(u64::MAX)
         );

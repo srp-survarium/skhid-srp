@@ -1,0 +1,10 @@
+# Patch 255: the frame rate limit with DirectX 11 (frame_limit.rs). Each
+# Present, last (after patches 83, 125 and 152: orders 1, 2 and 3): the wait
+# right before the swap chain's Present.
+name = "frame_limit"
+patch = 255
+
+[[hook]]
+site = "render_output.present"
+handler = "on_present"
+order = 4

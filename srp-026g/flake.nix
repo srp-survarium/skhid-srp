@@ -19,14 +19,29 @@
         overlays = [ rust-overlay.overlays.default ];
       };
 
-      # Nightly toolchain — the workspace uses `edition = "2024"` and several
-      # nightly `#![feature(...)]` gates (generic_atomic, iter_intersperse,
-      # slice_split_once), so stable will not build it.
-      rust = pkgs.rust-bin.nightly.latest.default.override {
+      # Nightly toolchain: stable will not build what forces it, all in the
+      # game's code: `#![feature(core_float_math)]` (crates/ragdoll,
+      # client-patches/rust/patches, client-patches/research_arena),
+      # `#![feature(linkage)]` (client-patches/arena_rt), and link_026g.py's
+      # own `core` (`-Zforce-unstable-if-unmarked`) with its stub of
+      # `#![feature(compiler_builtins)]`. The servers' crates use none.
+      # Pinned by date: nightly-2026-08-15 (rustc 1.99.0-nightly d453bdd8f,
+      # LLVM 23.1.0). It has the fix of rust-lang/rust#159035, an LLVM
+      # load-combining miscompile of enum tags (out-of-bounds reads; LLVM fix
+      # #159106 merged 489aa105d, the -1 None-tag revert #159047 merged
+      # 31e4b8481), first in nightly-2026-07-12; nightly-2026-05-30 (rustc 6368fd52c, committed 2026-05-29)
+      # before it segfaulted a bot test. 07-12 itself (LLVM 22.1.8) gave
+      # bots::breach's plan another answer on a second identical call in
+      # release only (debug, the old nightly and 08-15, 10-15, 11-15 agree;
+      # AddressSanitizer clean): not taken. Move the date on only with the
+      # exactness goldens checked against the old one.
+      rust = pkgs.rust-bin.nightly."2026-08-15".default.override {
         extensions = [ "rust-src" "rustfmt" "clippy" "rust-analyzer" ];
         # The Rust exe patches (client-patches/rust) are tested and linted for
-        # the game's i686, never the host's x86_64 (rust_patches.md).
-        targets = [ "i686-unknown-linux-gnu" ];
+        # the game's i686, never the host's x86_64 (rust_patches.md). The
+        # players' Windows programs (client/bugtrap, client/updater,
+        # client-voice) are built for i686-pc-windows-msvc.
+        targets = [ "i686-unknown-linux-gnu" "i686-pc-windows-msvc" ];
       };
 
       # The players' Windows programs (client/bugtrap, client/updater) are
@@ -44,7 +59,7 @@
         SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-F4ErAyoePkNwxGseI36VfaoPnFfvfje0Ldnekrzlg/8=";
+        outputHash = "sha256-6zcZRikmlQJDIIfxHqC4jgBkvJcPxvr089AfDjoEElQ=";
         # (This file has CRLF line ends; bash takes none.)
         buildCommand = builtins.replaceStrings [ "\r" ] [ "" ] (''
           xwin --accept-license --log-level warn --http-retry 3 --timeout 600s \
@@ -66,7 +81,7 @@
       # NASM 2.16.03 for the exe patches' arena (client-patches/link_026g.py
       # links it from source at every build, the release's too): NASM 3
       # assembles `jmp near` to a label as a two-byte short jump, so the
-      # arena's bytes, locked in arena_026g.lock.json, come from 2.16.
+      # arena's bytes come from 2.16.
       nasm216 = pkgs.nasm.overrideAttrs (old: {
         version = "2.16.03";
         src = pkgs.fetchurl {
@@ -137,6 +152,8 @@
       # The portable Rust core has no registry dependencies. This hermetic
       # check runs the same tests as cargo test -p skhid-voice, plus builds
       # the WAV listening tool; the real relay test lives in match-server.
+      skhidTorrent = import ../client/updater/torrent-dll { inherit pkgs; };
+
       voiceLoopback = pkgs.stdenv.mkDerivation {
         name = "skhid-voice-loopback";
         src = ./client-voice;
@@ -160,6 +177,11 @@
       packages.${system} = {
         voice-opus = voiceOpusMsvc;
         skhid-voice-smoke = skhidVoiceSmoke;
+        # skhid_torrent.dll (beside updater_skhid.exe: its BitTorrent) and
+        # skhid-dht (the release puts its DHT item with it):
+        # client/updater/torrent-dll.
+        skhid-torrent-dll = skhidTorrent.dll;
+        skhid-dht = skhidTorrent.dht;
       };
 
       checks.${system}.voice-loopback = voiceLoopback;

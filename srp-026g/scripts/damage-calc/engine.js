@@ -1,11 +1,15 @@
-// The 0.26g client's damage path, as tools/re-kit/v026g/damage/formula.txt
-// recovers it. Health is in the game's units (body 1.0); the page shows x100.
+// The 0.26g client's damage path, as its hit code computes it (re-kit names:
+// bullet::bullet 0x32BA60, bullet::compute_damage_speed 0x32C520,
+// bullet::try_pierce 0x32D960, body_part_parameters::hit_by_type 0x329FF0;
+// docs/notes/pierce_line.md and armour-params.md). Health is in the game's
+// units (body 1.0); the page shows x100.
 // Pure functions only, so tools can run them under node as well.
 
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
 
 // A modifier sum S applied to a base B: B*max(0,1+S), or B+S for the indices
-// the client adds (formula.txt section 4).
+// the client adds (player_params_modifiers_container::apply_modifier
+// 0x2D5AE0, its additive list 0x927E08).
 function applyModifier(base, sum, additive) {
   return additive ? base + sum : base * Math.max(0, 1 + sum);
 }
@@ -26,9 +30,12 @@ function speedAt(v0, drag, r) {
 function bulletAt(w, a, distance, wall = null) {
   const W = w.bullet_damage, Q = w.bullet_pierce, m = w.min_damage_amount;
   const Dmax = W * a.k_damage;
-  const Dmin = W * m * a.k_min_damage_amount * a.k_damage;
+  // A bullet is born at Dmax (bullet::bullet 0x32BB38) and every move keeps the smaller of its
+  // damage and Dmin + (Dmax − Dmin) u (update_bullet_position 0x32F0E0): a floor above Dmax (a
+  // 0.7 weapon firing 12 mm slugs, k_min_damage_amount 1.5) leaves the damage at Dmax.
+  const Dmin = Math.min(Dmax, W * m * a.k_min_damage_amount * a.k_damage);
+  // Penetration does not fall with distance (exe patch 173).
   const Pmax = Q * a.k_arp;
-  const Pmin = Q * m * a.k_min_damage_amount * a.k_arp;
   const v0 = a.muzzle_speed, drag = a.air_resistance;
   const tc = 1 / (1.1 * drag);
   const reach = v0 * (tc - drag * tc * tc / 2);
@@ -37,22 +44,24 @@ function bulletAt(w, a, distance, wall = null) {
   const vFull = speedAt(v0, drag, r0), vLow = speedAt(v0, drag, r1);
   const v = speedAt(v0, drag, distance);
   const u = vFull === vLow ? (distance <= r0 ? 1 : 0) : clamp((v - vLow) / (vFull - vLow), 0, 1);
-  let D = Dmin + (Dmax - Dmin) * u, P = Pmin + (Pmax - Pmin) * u;
-  // A wall (try_pierce 0x32D960): k = 1 − (1 − t)², t = clamp((P − A) / A, 0, 1),
-  // 1 when A = 0; k = 0 stops the bullet. Damage, penetration and speed × k;
-  // at the target the slower bullet falls off again, never back up
-  // (update_bullet_position 0x32EE90: D, P = min(D, P; their value at its speed)).
+  let D = Dmin + (Dmax - Dmin) * u, P = Pmax;
+  // A wall (try_pierce 0x32D960, exe patch 175): k = 1 − q³ (2 − q), q = A / P, 1 when A = 0;
+  // k ≤ 0 (P ≤ A) stops the bullet. The weapon's wall penetration w (exe patch 317) and the
+  // round's r (exe patch 342) weigh the wall's armour as A / (1 + w + r), the wall alone.
+  // Damage, penetration and speed × k;
+  // at the target the slower bullet's damage falls off again, never back up
+  // (update_bullet_position 0x32EE90: D = min(D, its value at that speed)).
   let through = null;
   if (wall != null) {
-    const t = wall > 0 ? clamp((P - wall) / wall, 0, 1) : 1;
-    const k = 1 - (1 - t) ** 2, vk = k * v;
+    const A = wall / (1 + (w.srp_wall_pierce || 0) + (a.srp_wall_pierce || 0));
+    const k = A > 0 ? (q => q >= 1 ? 1 - q : 1 - q ** 3 * (2 - q))(A / P) : 1, vk = k * v;
     const uk = vFull === vLow ? (k < 1 ? 0 : u) : clamp((vk - vLow) / (vFull - vLow), 0, 1);
-    through = { A: wall, k, v: vk, u: uk, D, P };
+    through = { A, k, v: vk, u: uk, D, P };
     D = k > 0 ? Math.min(k * D, Dmin + (Dmax - Dmin) * uk) : 0;
-    P = k > 0 ? Math.min(k * P, Pmin + (Pmax - Pmin) * uk) : 0;
+    P = k > 0 ? k * P : 0;
   }
   return {
-    Dmax, Dmin, Pmax, Pmin, r0, r1, reach, v0, v, u, D, P, wall: through,
+    Dmax, Dmin, Pmax, r0, r1, reach, v0, v, u, D, P, wall: through,
     pellets: Math.max(1, Math.round(a.buck_shot || 1)),
     maxDistance: a.distance || Infinity,
   };
@@ -197,6 +206,32 @@ function simulate(target, bullet, loc, type = "ranged", limit = 400, pelletsHit 
   return { firstLog, firstShot, events, history, shots: killer ? shots : Infinity, killer, final: state.H };
 }
 
+// A drug's protection of a pool (0x33DB30): below its threshold the hit is
+// gone, else (D − threshold) × coefficient (modifier 58 is 0 in retail).
+function drugHit(D, threshold, coeff) {
+  return D < threshold ? 0 : (D - threshold) * coeff;
+}
+
+// Shots at several parts one after another, each `{ part, bullet }`; after the
+// list, its last shot again until the target falls (or `limit` shots). After
+// each shot: the pools, and the lethal pool at 0 once the target is dead.
+function simulateSequence(target, shots, type = "ranged", limit = 60) {
+  const state = freshState(target);
+  const fatal = Object.keys(state.H).filter(p => isFatal(target.rows[p]));
+  const rows = [];
+  let id = 0, killer = null;
+  for (let i = 0; i < limit && !killer && shots.length; i++) {
+    const { part, bullet } = shots[Math.min(i, shots.length - 1)];
+    const before = { ...state.H };
+    for (let k = 0; k < bullet.pellets; k++) hitPart(target, state, part, bullet.D, bullet.P, type, id++, null);
+    killer = fatal.find(p => crossed(state.H[p], target.max[p], 0)) || null;
+    rows.push({ part, H: { ...state.H }, killer });
+    // A repeated shot that takes nothing never kills.
+    if (i >= shots.length - 1 && Object.keys(before).every(p => before[p] - state.H[p] <= 1e-9)) break;
+  }
+  return { rows, shots: killer ? rows.length : Infinity, killer };
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { clamp, applyModifier, speedAt, bulletAt, armourFactor, makeTarget, hitPart, simulate, isFatal, thresholdsOf };
+  module.exports = { clamp, applyModifier, speedAt, bulletAt, armourFactor, makeTarget, hitPart, simulate, simulateSequence, drugHit, isFatal, thresholdsOf };
 }

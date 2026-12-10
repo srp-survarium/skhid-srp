@@ -1,4 +1,4 @@
-"""End-to-end tests of the patch step and of the restore of resources.db: the
+"""End-to-end tests of the patch step (and of what earlier updaters left): the
 real updater_skhid.exe, `check quiet` (no launcher, no box: the exit code,
 the log and the files tell what it did; every patch file hashed) or started
 by a stand-in for the launcher on its pipe (the quick check), a web server
@@ -22,6 +22,7 @@ its pipe, the tests' stand-in program does (tests/fake_exe). Nothing
 outside the temporary folders is touched; no game file is needed.
 """
 
+import ctypes
 import json
 import os
 import random
@@ -39,7 +40,6 @@ WINDOWS = sys.platform == "win32"
 if not WINDOWS:
     # test_updater.py's harness, without its Windows-only parts (the
     # launcher's pipe): its site and its archive.
-    import ctypes
     sys.modules.setdefault("_winapi", types.ModuleType("_winapi"))
     ctypes.WinDLL = lambda *args, **kwargs: types.SimpleNamespace(
         CreateMutexW=types.SimpleNamespace(), CloseHandle=types.SimpleNamespace())
@@ -171,7 +171,7 @@ class WineTest(unittest.TestCase):
             self.offer(files)
         elif not self.site.archive:
             self.offer(self.bundle())
-        command, env = windows([self.exe(), "check", "quiet"])
+        command, env = windows([self.exe(), "check", "quiet", "direct"])
         return subprocess.run(command, cwd=self.x86, env=env, timeout=300,
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
 
@@ -179,7 +179,7 @@ class WineTest(unittest.TestCase):
         """`check quiet`, not waited for."""
         if not self.site.archive:
             self.offer(self.bundle())
-        command, env = windows([self.exe(), "check", "quiet"])
+        command, env = windows([self.exe(), "check", "quiet", "direct"])
         return subprocess.Popen(command, cwd=self.x86, env=env,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -235,7 +235,7 @@ class WineTest(unittest.TestCase):
         started = os.path.join(self.x86, "survarium_skhid.exe.started.txt")
         if os.path.exists(started):
             os.remove(started)
-        self.write(f"{X86}/play_skhid.bat", builder.bat("srp.example:1234", "english", True))
+        self.write(f"{X86}/play_skhid.bat", builder.bat("srp.example:1234", True))
         command, env = windows(["cmd", "/c", "play_skhid.bat"])
         code = subprocess.run(command, cwd=self.x86, env=env, timeout=120,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
@@ -250,7 +250,7 @@ class WineTest(unittest.TestCase):
         return self.log()[mark:]
 
     def log_size(self):
-        return len(self.log()) if self.exists(f"{X86}/updater_skhid.log") else 0
+        return len(self.log())
 
 
 class PatchTest(WineTest):
@@ -357,6 +357,65 @@ class PatchTest(WineTest):
         self.assertEqual(states.count(CHECKING), 1, states)
         self.assertIn("patches: 2 file(s) as they were when hashed in the last week: not read again",
                       self.log_since(mark))
+
+    @staticmethod
+    def downloads_said(said):
+        """The progress messages of the patches' downloads, from the first
+        "(1/n)" on (not the overlay's ZIP before them): (done, total, speed,
+        seconds left)."""
+        out, downloading = [], False
+        for frame in said:
+            if frame[0] == 0x0B and struct.unpack_from("<H", frame, 1)[0] > 0:
+                downloading = True
+            elif frame[0] == 0x01 and downloading:
+                out.append(struct.unpack_from("<QQQQ", frame, 1))
+        return out
+
+    def test_the_bar_and_so_its_time_left_are_of_every_patch_when_the_server_says_their_sizes(self):
+        patches = self.make_patches(14, 17, 20, size=1_500_000)
+        self.site.patch_sizes = "true"
+        self.site.patch_slow = 0.002
+        # A part of patch 17 kept from before: its bytes are done from the
+        # start.
+        held = 500_000
+        self.write(f"game/.skhid-patch_17.{sha256(patches[17])}.part", patches[17][:held])
+        code, said = self.run_launched()
+        self.assertEqual(code, 0, self.log())
+        self.assert_patches(patches)
+        total = sum(len(data) for data in patches.values())
+        bars = [(done, of) for done, of, _, _ in self.downloads_said(said) if of]
+        self.assertTrue(bars, said)
+        # The launcher's "... left" and time left are total - done: never
+        # one file's.
+        self.assertEqual({of for _, of in bars}, {total})
+        dones = [done for done, _ in bars]
+        self.assertEqual(dones, sorted(dones), "on from one file to the next, never back to 0")
+        self.assertGreaterEqual(dones[0], held)
+        self.assertEqual(bars[-1], (total, total))
+        self.assertEqual(self.site.requests.count("/patch-sizes"), 1)
+        self.assertIn(f"patches: the launcher's bar is over the 3 downloads, {total} bytes in all", self.log())
+        # One patch to download: no sizes asked, its own bar.
+        os.remove(self.path(self.patch_name(20)))
+        self.site.requests.clear()
+        code, said = self.run_launched()
+        self.assertEqual(code, 0, self.log())
+        self.assertNotIn("/patch-sizes", self.site.requests)
+        self.assertEqual({of for _, of, _, _ in self.downloads_said(said) if of}, {len(patches[20])})
+
+    def test_without_the_sizes_the_bar_is_each_files_as_before(self):
+        patches = self.make_patches(14, 17, size=1_000_000)
+        # Not the form (a server of another version): as with none (a 404,
+        # every other test).
+        self.site.patch_sizes = json.dumps({"patch_14": {"sha256": sha256(patches[14]), "size": 1, "x": 1}}).encode()
+        code, said = self.run_launched()
+        self.assertEqual(code, 0, self.log())
+        self.assert_patches(patches)
+        totals = {of for _, of, _, _ in self.downloads_said(said) if of}
+        self.assertEqual(totals, {len(data) for data in patches.values()})
+        log = self.log()
+        self.assertIn("patches: the sizes from the server: not an answer (BadEntry(\"patch_14\")): those built in", log)
+        self.assertIn("patches: the size of resources.db.patch_14, resources.db.patch_17 is not known: "
+                      "the launcher's bar is each file's", log)
 
     def test_an_empty_list_has_nothing_to_do(self):
         self.assertEqual(self.run_updater(), 0, self.log())
@@ -483,6 +542,27 @@ class PatchTest(WineTest):
         kept = json.loads(self.read(f"{X86}/updater_skhid.patches"))
         self.assertEqual(kept["patch_14"]["urls"], self.site.patch_urls[14])
         self.assertEqual(self.run_ready(), 0)
+
+    def test_a_slow_address_is_left_for_a_faster_one_from_the_bytes_on_disk(self):
+        # 120 MB at 512 KB/s from the first address: after 30 s the second
+        # is sampled, going on from the bytes on disk, and gives the rest.
+        patches = self.make_patches(14, size=120 << 20)
+        slow, fast = self.two_sites()
+        for site in (slow, fast):
+            site.patches.update(patches)
+        slow.patch_slow = 0.125
+        self.site.patch_urls = {14: [f"{slow.url}/store/patch_14", f"{fast.url}/store/patch_14"]}
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assert_patches(patches)
+        self.assertEqual(slow.patch_ranges_asked, [(14, None)])
+        [(_, asked)] = fast.patch_ranges_asked
+        at = int(asked[len("bytes="):-1])
+        self.assertGreater(at, 10 << 20)
+        log = self.log()
+        self.assertIn("patches: resources.db.patch_14: 127.0.0.1 (address 1): ", log)
+        self.assertIn("KB/s over 30 s, ", log)
+        self.assertIn(f": goes on at 127.0.0.1 (address 2) from byte {at}, to sample it", log)
+        self.assertIn(f"address 2 of 2, {fast.url}/store/patch_14 (try 1 of 2): asking, from byte {at}", log)
 
     def test_a_web_page_in_the_place_of_the_file_moves_on_to_the_next_address(self):
         patches = self.make_patches(14)
@@ -810,6 +890,51 @@ class PatchTest(WineTest):
         self.assertEqual(self.run_updater(), 0, self.log())
         self.assert_patches(patches)
 
+    def part_name(self, n, data):
+        return f"game/.skhid-patch_{n}.{sha256(data)}.part"
+
+    def test_a_download_that_broke_off_goes_on_from_its_bytes(self):
+        patches = self.make_patches(14, size=1_000_000)
+        part = self.part_name(14, patches[14])
+        # Broken off at byte 300000: the bytes stay in the part, which the
+        # game and the patch files' rules do not take; the second round
+        # goes on from them.
+        self.site.patch_cut[14] = 300_000
+        self.assertEqual(self.run_updater(), 1)
+        self.assertEqual(self.site.patch_ranges_asked, [(14, None), (14, "bytes=300000-")])
+        self.assertEqual(self.read(part), patches[14][:300_000])
+        self.assertIn("(try 2 of 2): asking, from byte 300000", self.log())
+        self.assertEqual(self.patch_files(), {})
+        self.assertEqual(self.run_ready(), 1)
+        # The next start goes on from them too, and puts the whole in place.
+        self.site.patch_cut.clear()
+        self.site.patch_ranges_asked.clear()
+        mark = self.log_size()
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assertEqual(self.site.patch_ranges_asked, [(14, "bytes=300000-")])
+        self.assertIn("300000 bytes of it kept from before: gone on from", self.log_since(mark))
+        self.assert_patches(patches)
+        self.assertFalse(self.exists(part))
+        # A server that gives no part: the whole file again, from byte 0.
+        self.write(self.patch_name(14), b"damaged")
+        self.write(part, patches[14][:300_000])
+        self.site.patch_ranges = False
+        self.site.patch_ranges_asked.clear()
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assertEqual(self.site.patch_ranges_asked, [(14, "bytes=300000-")])
+        self.assert_patches(patches)
+        self.site.patch_ranges = True
+        # A new file for patch 14: the old one's part is dropped, and a part
+        # longer than the file (a 416) is deleted and fetched from byte 0.
+        new = self.make_patches(14, size=500_000)
+        self.write(part, patches[14][:300_000])
+        self.write(self.part_name(14, new[14]), b"x" * 600_000)
+        self.site.patch_ranges_asked.clear()
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assertEqual(self.site.patch_ranges_asked, [(14, "bytes=600000-"), (14, None)])
+        self.assert_patches(new)
+        self.assertEqual([name for name in os.listdir(self.path("game")) if name.startswith(".skhid-patch_")], [])
+
     def test_a_damaged_file_the_server_spoils_too_is_not_left_in_place(self):
         patches = self.make_patches(14)
         self.assertEqual(self.run_updater(), 0, self.log())
@@ -1055,17 +1180,18 @@ class PatchTest(WineTest):
         # An antivirus that scans the new file before it is renamed into
         # place: the rename waits for it.
         patches = self.make_patches(14, size=32 << 20)
-        scanner = Holder(self, "game/resources.db.patch_14.skhid-part", wait=False)
+        part = self.part_name(14, patches[14])
+        scanner = Holder(self, part, wait=False)
         updater = self.start_updater()
         until = time.time() + 120
         while updater.poll() is None and time.time() < until:
-            if self.exists(f"{X86}/updater_skhid.log") and "cannot be renamed now" in self.log():
+            if "cannot be renamed now" in self.log():
                 scanner.release()
             time.sleep(0.01)
         self.assertEqual(updater.wait(120), 0, self.log())
         self.assertTrue(scanner.holding(), "the stand-in never got hold of the download")
         log = self.log()
-        self.assertIn("resources.db.patch_14.skhid-part cannot be renamed now", log)
+        self.assertIn(f"{os.path.basename(part)} cannot be renamed now", log)
         self.assertIn("try 1 of 6: another program holds it", log)
         self.assert_patches(patches)
         self.assertEqual(self.status(), "ready\r\n")
@@ -1106,135 +1232,418 @@ class PatchTest(WineTest):
         self.assertTrue(self.exists("game/resources.db.patch_200"), "ready only reads")
         self.assert_patches({**patches, 200: b"from somewhere"})
 
-
-class RestoreTest(WineTest):
-    """The one-time restore: a resources.db whose regions an earlier updater
-    rewrote in place, with the record and the copies it kept, as the
-    players' folders are."""
-
-    DB_SIZE = 4 << 20
-    REGIONS = {"main_menu": (900_000, 100_000), "lobby_menu": (1_000_000, 1_500_000),
-               "login_menu": (3_000_000, 300_000)}
-    RECORD = f"{X86}/updater_skhid.resources.state"
-    BACKUP = f"{X86}/updater_skhid.backup"
-
-    def make_db(self, kept=True):
-        """The db as shipped, then as the earlier updater left it."""
-        self.db = random.Random(2777).randbytes(self.DB_SIZE)
-        changed = bytearray(self.db)
-        lines = []
-        for name, (offset, size) in self.REGIONS.items():
-            original = self.db[offset:offset + size]
-            target = random.Random(name).randbytes(size)
-            changed[offset:offset + size] = target
-            lines.append(f"region game/resources.db {self.DB_SIZE} {offset} {size} "
-                         f"{sha256(original)} {sha256(target)} {name}")
-            self.site.blobs[sha256(original)] = original
-            if kept:
-                self.write(f"{self.BACKUP}/{sha256(original)}", original)
-        self.write("game/resources.db", bytes(changed))
-        self.record = "".join(line + "\r\n" for line in ["skhid-resources-state 1", *lines, "end"]).encode()
-        self.write(self.RECORD, self.record)
-        # The earlier updaters' plan (the ZIP's) and the status of a plan
-        # that grew the db.
-        self.write(f"{X86}/updater_skhid.resources", b"skhid-resources 1\r\nend\r\n")
-        self.write(f"{X86}/updater_skhid.resources.status", b"ready\r\n")
-        return bytes(changed)
-
-    def blob_requests(self):
-        return [path for path in self.site.requests if path.startswith("/resources/")]
-
-    def assert_stock(self):
-        now = self.read("game/resources.db")
-        self.assertEqual((len(now), sha256(now)), (len(self.db), sha256(self.db)))
-
-    def assert_nothing_left(self):
-        for name in (self.RECORD, self.BACKUP, f"{X86}/updater_skhid.cache", f"{X86}/updater_skhid.resources",
-                     f"{X86}/updater_skhid.resources.status", f"{X86}/updater_skhid.resources.journal"):
-            self.assertFalse(self.exists(name), name)
-
-    def test_every_region_gets_its_stock_bytes_back_once(self):
-        self.make_db()
+    def test_what_earlier_updaters_left_goes_and_resources_db_is_not_written(self):
+        # As updater 0.1.x left a folder whose write of a region was cut
+        # short: its plan, the record, the journal of that region, the copy
+        # of its stock bytes, a fetched blob and a fetch cut short.
+        patches = self.make_patches(12)
+        db = random.Random(2777).randbytes(1 << 20)
+        self.write("game/resources.db", db)
+        stock = random.Random("lobby_menu").randbytes(100_000)
+        region = (f"region game/resources.db {len(db)} 300000 {len(stock)} "
+                  f"{sha256(stock)} {sha256(db[300_000:400_000])} lobby_menu")
+        record = f"skhid-resources-state 1\r\n{region}\r\nend\r\n".encode()
+        left = {f"{X86}/updater_skhid.resources": b"skhid-resources 1\r\nend\r\n",
+                f"{X86}/updater_skhid.resources.status": b"ready\r\n",
+                f"{X86}/updater_skhid.resources.state": record,
+                f"{X86}/updater_skhid.resources.journal": record,
+                f"{X86}/updater_skhid.backup/{sha256(stock)}": stock,
+                f"{X86}/updater_skhid.cache/{sha256(stock)}": stock,
+                f"{X86}/updater_skhid.cache/{sha256(stock)}.part": stock[:10]}
+        for name, data in left.items():
+            self.write(name, data)
         self.assertEqual(self.run_updater(), 0, self.log())
-        self.assert_stock()
-        self.assert_nothing_left()
-        self.assertEqual(self.blob_requests(), [])
-        log = self.log()
-        self.assertIn("resources: 3 region(s) of resources.db changed by an earlier updater", log)
-        for name in self.REGIONS:
-            self.assertIn(f"resources: {name}: its original is back (from the copy kept)", log)
-        # And never again.
+        self.assert_patches(patches)
+        self.assertEqual(sha256(self.read("game/resources.db")), sha256(db))
+        for name in [*left, f"{X86}/updater_skhid.backup", f"{X86}/updater_skhid.cache"]:
+            self.assertFalse(self.exists(name), name)
+        self.assertFalse([path for path in self.site.requests if path.startswith("/resources/")])
+        self.assertIn("(left by an earlier updater)", self.log())
+        self.assertEqual(self.run_ready(), 0, self.log())
+        # Once: a run after it finds nothing to say.
         mark = self.log_size()
         self.assertEqual(self.run_updater(), 0, self.log())
-        self.assertNotIn("resources:", self.log_since(mark))
-        self.assert_stock()
+        self.assertNotIn("earlier updater", self.log_since(mark))
+        self.assertEqual(sha256(self.read("game/resources.db")), sha256(db))
 
-    def test_without_the_copies_the_stock_bytes_come_from_the_server(self):
-        self.make_db(kept=False)
-        lobby = sha256(self.db[1_000_000:2_500_000])
-        self.site.blob_bodies[lobby] = b"x" * 1_500_000
-        self.assertEqual(self.run_updater(), 0, self.log())
-        # The two the server has right are back; the lobby stays recorded.
-        self.assertIn("the server's blob is not 1500000 bytes with that SHA-256", self.log())
-        self.assertIn("resources: 1 region(s) not restored yet (lobby_menu): next time", self.log())
-        self.assertIn("lobby_menu", self.read(self.RECORD).decode())
-        self.assertNotEqual(sha256(self.read("game/resources.db")), sha256(self.db))
-        self.site.blob_bodies.clear()
-        self.assertEqual(self.run_updater(), 0, self.log())
-        self.assertIn("resources: lobby_menu: its original is back (from the server)", self.log())
-        self.assert_stock()
-        self.assert_nothing_left()
 
-    def test_a_running_game_holds_the_db_and_the_restore_waits(self):
-        changed = self.make_db()
-        game = Holder(self, "game/resources.db")
-        self.assertEqual(self.run_updater(), 0, self.log())
-        self.assertEqual(sha256(self.read("game/resources.db")), sha256(changed))
-        self.assertEqual(self.read(self.RECORD), self.record)
-        self.assertIn("resources: the game is running", self.log())
-        game.release()
-        self.assertEqual(self.run_updater(), 0, self.log())
-        self.assert_stock()
-        self.assert_nothing_left()
+COMPACT = os.path.join(HERE, "..", "target", "release", "skhid-compact")
+CRC_TABLE = []
+for value in range(256):
+    for _ in range(8):
+        value = (value >> 1) ^ 0xEDB88320 if value & 1 else value >> 1
+    CRC_TABLE.append(value)
 
-    def test_a_write_that_was_cut_short_is_repaired(self):
-        self.make_db()
-        # The PC went off half way through putting the lobby back: half
-        # stock, half not, the journal of it, and the record without it.
-        offset, size = self.REGIONS["lobby_menu"]
-        lines = self.record.decode().split("\r\n")
-        lobby = next(line for line in lines if line.endswith(" lobby_menu"))
-        self.write(self.RECORD, "\r\n".join(line for line in lines if line != lobby).encode())
-        self.write(f"{X86}/updater_skhid.resources.journal",
-                   f"skhid-resources-state 1\r\n{lobby}\r\nend\r\n".encode())
-        with open(self.path("game/resources.db"), "r+b") as file:
-            file.seek(offset)
-            file.write(self.db[offset:offset + size // 2])
-        self.assertEqual(self.run_updater(), 0, self.log())
-        self.assertIn("a write of lobby_menu was cut short", self.log())
-        self.assert_stock()
-        self.assert_nothing_left()
 
-    def test_the_copies_kept_are_enough_without_the_server(self):
-        self.make_db()
+def engine_crc(data):
+    """The table's checksum of a file (logic/src/compact.rs)."""
+    crc = 0
+    for byte in data:
+        crc = (crc >> 8) ^ CRC_TABLE[(crc ^ byte) & 0xFF]
+    return int(f"{crc:032b}"[::-1], 2)
+
+
+def archive(files):
+    """An archive of the game's format: `files` (name -> bytes) in its root,
+    in name order, their bytes from the next 2048 bytes after the table and
+    its 256 bytes of signature room."""
+    def node_size(prefix, name_field):
+        return -(-(prefix + max(56, 51 + name_field)) // 8) * 8
+    table = bytearray(node_size(952, 260))
+    struct.pack_into("<Q", table, 64, 952)
+    struct.pack_into("<I", table, 92, 2)
+    struct.pack_into("<H", table, 952 + 48, 1 | 4 | 8)
+    names = sorted(files, key=lambda name: name.encode())
+    size = len(table) + sum(node_size(24, len(name) + 1) for name in names)
+    at = -(-(24 + size + 256) // 2048) * 2048
+    previous = None
+    for name in names:
+        start = len(table)
+        table += bytes(node_size(24, len(name) + 1))
+        base = start + 24
+        struct.pack_into("<IIQI", table, start, len(files[name]), 0, at, engine_crc(files[name]))
+        struct.pack_into("<Q", table, base + 32, 936)
+        struct.pack_into("<H", table, base + 48, 4)
+        table[base + 51:base + 51 + len(name)] = name.encode()
+        struct.pack_into("<Q", table, 936 if previous is None else previous + 24, base)
+        previous = base
+        at += len(files[name])
+    head = b"little-endian\0\0\0" + struct.pack("<II", 1 + len(names), len(table)) + table
+    head += bytes(-(-(len(head) + 256) // 2048) * 2048 - len(head))
+    return head + b"".join(files[name] for name in names)
+
+
+class BaseTest(WineTest):
+    """The base step (exe/src/base.rs): a game of the release before, whose
+    resources.db is the game's own with patches 12 and 14 over it, and a
+    release that names the base of revision 14 and lists patch 15 over it."""
+
+    make_patches = PatchTest.make_patches
+    patch_name = PatchTest.patch_name
+    patch_files = PatchTest.patch_files
+    assert_patches = PatchTest.assert_patches
+    status = PatchTest.status
+
+    def setUp(self):
+        super().setUp()
+        if not os.path.isfile(COMPACT):
+            self.fail(f"{COMPACT} is not built: (cd client/updater/logic && cargo build --release --bin skhid-compact)")
+        shared = random.Random("shared").randbytes(70_000)
+        self.db = archive({"a.options": b"the game's own a", "b.dds": random.Random("b").randbytes(300_000),
+                           "c.model": shared, "empty": b""})
+        self.old = {12: archive({"b.dds": random.Random("b12").randbytes(250_000), "d.options": b"added by 12"}),
+                    14: archive({"a.options": b"a of patch 14", "e.model": shared})}
+        # What the release recorded: the same code, built for this PC, over
+        # the same archives.
+        folder = os.path.join(self.root, "release")
+        os.makedirs(folder)
+        for name, data in {"resources.db": self.db, **{f"resources.db.patch_{n}": d for n, d in self.old.items()}}.items():
+            with open(os.path.join(folder, name), "wb") as file:
+                file.write(data)
+        made = subprocess.run([COMPACT, "resources.db", "resources.db.patch_12", "resources.db.patch_14",
+                               "--out", "base"], cwd=folder, check=True, capture_output=True, text=True).stdout
+        with open(os.path.join(folder, "base"), "rb") as file:
+            self.base = file.read()
+        self.assertIn(f"sha256 {sha256(self.base)}", made)
+        self.assertLess(len(self.base), len(self.db) + sum(map(len, self.old.values())))
+        # The folder: the game of the release before.
+        self.write("game/resources.db", self.db)
+        for n, data in self.old.items():
+            self.write(self.patch_name(n), data)
+        # The release: the base named in the ZIP's file, the list over it.
+        self.site.base = 14
+        self.site.files = {"base": self.base, **{f"old_{n}": data for n, data in self.old.items()}}
+        self.new = self.make_patches(15)
+        self.name_base()
+
+    def name_base(self):
+        url = self.site.url
+        lines = ["skhid-base 1", "revision 14", f"from {len(self.db)}",
+                 json.dumps({"sha256": sha256(self.base), "size": len(self.base), "urls": [f"{url}/store/base"]}),
+                 json.dumps({f"patch_{n}": {"sha256": sha256(data), "urls": [f"{url}/store/old_{n}"]}
+                             for n, data in self.old.items()}),
+                 json.dumps({f"patch_{n}": {"sha256": sha256(data), "size": len(data)}
+                             for n, data in self.old.items()})]
+        self.write(f"{X86}/updater_skhid.base", ("\n".join(lines) + "\n").encode())
+
+    def assert_on_the_base(self):
+        self.assertEqual(sha256(self.read("game/resources.db")), sha256(self.base))
+        self.assert_patches(self.new)
+        self.assertEqual([name for name in os.listdir(self.path("game")) if name.startswith(".skhid-base")], [])
+        self.assertTrue(self.exists(f"{X86}/updater_skhid.base.checked"))
+        self.assertIn("/patches?base=14", self.site.requests)
+        self.assertEqual(self.status(), "ready\r\n")
+        self.assertEqual(self.run_ready(), 0, self.log())
+
+    def test_a_game_of_the_release_before_is_made_one_db_here_and_nothing_is_downloaded_for_it(self):
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assert_on_the_base()
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], ["/store/patch_15"])
+        log = self.log()
+        self.assertIn("base: made here of resources.db and 2 patch(es): 6 files, 4 of them stored", log)
+        self.assertIn("base: resources.db is the base of revision 14 now", log)
+        # The patches it replaced went lowest first.
+        self.assertLess(log.index("deleted resources.db.patch_12"), log.index("deleted resources.db.patch_14"))
+        # The next start reads the list and changes nothing; as the launcher
+        # starts it, the db is not read again.
+        self.site.requests.clear()
+        mark = self.log_size()
+        code, said = self.run_launched()
+        self.assertEqual(code, 0, self.log())
+        self.assertIn("as it was when hashed in the last week: not read again", self.log_since(mark))
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], [])
+        self.assert_on_the_base()
+
+    def test_a_game_that_skipped_a_release_gets_the_patch_it_lacks_and_is_made_the_base(self):
+        os.remove(self.path(self.patch_name(14)))
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assert_on_the_base()
+        self.assertEqual(sorted(path for path in self.site.requests if path.startswith("/store/")),
+                         ["/store/old_14", "/store/patch_15"])
+
+    # --- too little room on the game's drive ---------------------------
+    # The game folder on a drive of its own: a tmpfs in a mount namespace
+    # of this user's (unshare -rm), the test run again in it (a Wine prefix
+    # of its own there), where `free` bytes are left once the folder is in.
+
+    MARGIN = 1 << 30  # base::MARGIN
+
+    def on_a_small_drive(self, free):
+        """True in the namespace, the drive made; False outside, once the
+        run in it has passed."""
+        name = f"{type(self).__name__}.{self._testMethodName}"
+        if os.environ.get("SKHID_TEST_SMALL_DRIVE") == name:
+            game = self.path("game")
+            stash = os.path.join(self.root, "stash")
+            shutil.move(game, stash)
+            os.makedirs(game)
+            subprocess.run(["mount", "-t", "tmpfs", "-o", "size=8g", "tmpfs", game], check=True)
+            shutil.copytree(stash, game, dirs_exist_ok=True)
+            self.resize(free)
+            return True
+        if WINDOWS or not shutil.which("unshare"):
+            self.skipTest("a drive of its own size: unshare -rm (Linux)")
+        inside = subprocess.run(["unshare", "-rm", sys.executable, os.path.abspath(__file__), name],
+                                env=dict(os.environ, SKHID_TEST_SMALL_DRIVE=name), cwd=HERE,
+                                capture_output=True, text=True, timeout=1200)
+        self.assertEqual(inside.returncode, 0, inside.stdout + inside.stderr)
+        self.assertIn("OK", inside.stderr)
+        return False
+
+    def resize(self, free):
+        """The game's drive made to have `free` bytes free."""
+        game = self.path("game")
+        stat = os.statvfs(game)
+        used = (stat.f_blocks - stat.f_bfree) * stat.f_frsize
+        # mount(2) itself: mount(8) would pass the mount's uid back, which
+        # this namespace does not map.
+        libc = ctypes.CDLL(None, use_errno=True)
+        ms_remount = 32
+        if libc.mount(b"tmpfs", game.encode(), b"tmpfs", ms_remount, f"size={used + free}".encode()) != 0:
+            raise OSError(ctypes.get_errno(), f"remount {game}")
+        self.assertLess(abs(shutil.disk_usage(game).free - free), 4096)
+
+    def run_answered(self, answers):
+        """`check direct` (its boxes, answered in turn by `answers`); its
+        exit code."""
+        if not self.site.archive:
+            self.offer(self.bundle())
+        command, env = windows([self.exe(), "check", "direct"])
+        env = dict(env or os.environ, SKHID_TEST_BOXES=answers)
+        return subprocess.run(command, cwd=self.x86, env=env, timeout=300,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+
+    def old_files(self):
+        return {name: self.read(name) for name in ["game/resources.db", *map(self.patch_name, self.old)]}
+
+    def test_too_little_room_to_make_it_asks_deletes_nothing_on_cancel_and_makes_it_once_freed(self):
+        if not self.on_a_small_drive(len(self.base) + self.MARGIN - 100_000):
+            return
+        old = self.old_files()
+        self.assertEqual(self.run_answered("cancel"), 1, self.log())
+        self.assertEqual(self.old_files(), old)
+        log = self.log()
+        self.assertIn("base: too little room to make it", log)
+        self.assertIn("deleting the old resources makes room for its download", log)
+        # The box (in the game's language) names the drive, the room to
+        # free (0.1 GB), and the download instead, once.
+        boxes = [line for line in log.splitlines() if "by SKHID_TEST_BOXES: " in line]
+        self.assertEqual(len(boxes), 1, log)
+        self.assertRegex(boxes[0], r" Z:.* 0[.,]1 .*game\\resources\.db")
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], [])
+        # The player frees the space: made here, nothing large downloaded.
+        self.resize(len(self.base) + self.MARGIN + (1 << 20))
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assert_on_the_base()
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], ["/store/patch_15"])
+        self.assertIn("base: made here of resources.db and 2 patch(es)", self.log())
+
+    def test_too_little_room_to_make_it_deletes_the_old_resources_and_downloads_it_when_chosen(self):
+        if not self.on_a_small_drive(len(self.base) + self.MARGIN - 100_000):
+            return
+        # Tried again with nothing freed: asked again; then the download.
+        self.assertEqual(self.run_answered("tryagain,continue"), 0, self.log())
+        self.assert_on_the_base()
+        self.assertEqual(sorted(path for path in self.site.requests if path.startswith("/store/")),
+                         ["/store/base", "/store/patch_15"])
+        log = self.log()
+        self.assertLess(log.index("base: the player tries again"),
+                        log.index("base: the player chooses the download"))
+        self.assertLess(log.index("base: deleted resources.db ("), log.index("base: deleted resources.db.patch_12"))
+        self.assertLess(log.index("base: deleted resources.db.patch_14"), log.index("skhid-base  ok"))
+        self.assertNotIn("made here", log)
+
+    def test_with_too_little_room_even_once_the_old_resources_go_the_player_frees_it(self):
+        # Two patches not here, a drive too full for the download with the
+        # rest gone: no download offered, nothing deleted.
+        if not self.on_a_small_drive(len(self.base) + self.MARGIN - (1 << 20)):
+            return
+        for n in self.old:
+            os.remove(self.path(self.patch_name(n)))
+        self.resize(len(self.base) + self.MARGIN - (1 << 20))
+        self.assertEqual(self.run_answered("continue"), 1, self.log())
+        self.assertTrue(self.exists("game/resources.db"))
+        log = self.log()
+        self.assertIn("deleting the old resources would not make room either", log)
+        boxes = [line for line in log.splitlines() if "by SKHID_TEST_BOXES: " in line]
+        self.assertEqual(len(boxes), 1, log)
+        self.assertNotIn("resources.db", boxes[0])
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], [])
+
+    def test_a_new_folder_downloads_the_base(self):
+        os.remove(self.path("game/resources.db"))
+        for n in self.old:
+            os.remove(self.path(self.patch_name(n)))
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assert_on_the_base()
+        self.assertEqual(sorted(path for path in self.site.requests if path.startswith("/store/")),
+                         ["/store/base", "/store/patch_15"])
+        self.assertIn("skhid-base  ok", self.log())
+
+    def test_the_games_own_db_without_its_patches_downloads_the_base_not_more(self):
+        # The patches lacking are more bytes than the base.
+        for n in self.old:
+            os.remove(self.path(self.patch_name(n)))
+        self.site.files["base"] = self.base
+        big = {n: data + bytes(len(self.base)) for n, data in self.old.items()}
+        self.old = big
+        self.name_base()
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assertEqual(sha256(self.read("game/resources.db")), sha256(self.base))
+        self.assertEqual(sorted(path for path in self.site.requests if path.startswith("/store/")),
+                         ["/store/base", "/store/patch_15"])
+
+    def test_files_that_do_not_make_the_base_are_not_taken_and_it_is_downloaded(self):
+        # The db with one byte of a file changed: its size, another file.
+        damaged = bytearray(self.db)
+        damaged[-1] ^= 1
+        self.write("game/resources.db", bytes(damaged))
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assert_on_the_base()
+        self.assertIn("/store/base", self.site.requests)
+        self.assertIn("the base is downloaded", self.log())
+
+    def test_a_part_that_is_not_the_base_is_never_put_in_place(self):
+        # The release names another SHA-256 than these files make, and no
+        # address gives a file of it: the db stays the game's own.
+        wrong = bytearray(self.base)
+        wrong[-1] ^= 1
+        made = self.base
+        self.base = bytes(wrong)
+        self.name_base()
+        self.site.files["base"] = made
+        self.assertEqual(self.run_updater(), 1, self.log())
+        self.assertEqual(sha256(self.read("game/resources.db")), sha256(self.db))
+        self.assert_patches(self.old)
+        self.assertIn("base: BLOCKED:", self.log())
+        self.assertNotEqual(self.run_ready(), 0)
+
+    def test_ready_refuses_a_db_that_is_not_the_base(self):
+        self.assertNotEqual(self.run_ready(), 0)
+        self.assertIn("base: resources.db is not the base", self.log())
+
+    def test_a_running_game_keeps_its_db_and_the_base_made_waits_for_the_next_start(self):
+        holder = Holder(self, "game/resources.db")
+        self.assertEqual(self.run_updater(), 1, self.log())
+        self.assertIn("The game is running", self.log())
+        self.assertEqual(sha256(self.read("game/resources.db")), sha256(self.db))
+        self.assert_patches(self.old)
+        part = [name for name in os.listdir(self.path("game")) if name.startswith(".skhid-base")]
+        self.assertEqual(part, [f".skhid-base.{sha256(self.base)}.part"])
+        holder.release()
+        mark = self.log_size()
+        self.assertEqual(self.run_updater(), 0, self.log())
+        self.assert_on_the_base()
+        self.assertNotIn("base: made here", self.log_since(mark))
+
+    def test_a_program_from_before_the_base_gets_no_list(self):
+        # No updater_skhid.base: the list is asked without the base, and
+        # the server gives none. Nothing in the folder changes.
+        os.remove(self.path(f"{X86}/updater_skhid.base"))
+        self.assertEqual(self.run_updater(), 1, self.log())
+        self.assertEqual(sha256(self.read("game/resources.db")), sha256(self.db))
+        self.assert_patches(self.old)
+
+
+class RealBaseTest(WineTest):
+    """The base step at full size, when the files are named:
+
+        SKHID_TEST_BASE=<the folder release/build-base made> \\
+        SKHID_TEST_STOCK_DB=<the stock resources.db> \\
+        SKHID_TEST_PATCH_DIR=<the patches: ~/.cache/skhid-release/patches> \\
+        TMPDIR=<a folder on the same disk as those files> \\
+            python tests/test_db_patches.py -v RealBaseTest
+
+    A folder as a player of the release before has it (the stock db and
+    every patch the base is made of, hard links: no bytes copied), the real
+    updater, and a server that names the base and gives no address of it:
+    the updater must make the base the release recorded, byte for byte,
+    of those files. It needs the base's size free; its log's times are the
+    step's on this disk."""
+
+    patch_files = PatchTest.patch_files
+
+    def test_the_updater_makes_the_base_the_release_recorded_of_a_players_files(self):
+        folder = os.environ.get("SKHID_TEST_BASE")
+        if not folder:
+            self.skipTest("SKHID_TEST_BASE names no folder of release/build-base")
+        stock = os.environ["SKHID_TEST_STOCK_DB"]
+        cache = os.environ.get("SKHID_TEST_PATCH_DIR") or os.path.expanduser("~/.cache/skhid-release/patches")
+        with open(os.path.join(folder, "base.tsv")) as file:
+            rows = [line.rstrip("\n").split("\t") for line in file if line.strip() and not line.startswith("#")]
+        (name, base_sha, base_size, _), (_, _, db_size), patches = rows[0], rows[1], rows[2:]
+        revision = int(name.rsplit("_", 1)[1])
+        os.remove(self.path("game/resources.db"))
+        os.link(stock, self.path("game/resources.db"))
+        for patch, *_ in patches:
+            os.link(os.path.join(cache, patch), self.path(f"game/{patch}"))
+        url = self.site.url
+        listed = {patch.split(".")[-1]: (sha, int(size)) for patch, sha, size, _ in patches}
+        lines = ["skhid-base 1", f"revision {revision}", f"from {db_size}",
+                 json.dumps({"sha256": base_sha, "size": int(base_size), "urls": [f"{url}/store/no-such-base"]}),
+                 json.dumps({key: {"sha256": sha, "urls": [f"{url}/store/no-such-{key}"]} for key, (sha, _) in listed.items()}),
+                 json.dumps({key: {"sha256": sha, "size": size} for key, (sha, size) in listed.items()})]
+        self.write(f"{X86}/updater_skhid.base", ("\n".join(lines) + "\n").encode())
+        self.site.base = revision
         self.offer(self.bundle())
-        self.site.close()
-        # The patches were never checked, so PLAY stays off; the db is
-        # given back all the same.
-        self.assertEqual(self.run_updater(), 1)
-        self.assert_stock()
-        self.assert_nothing_left()
-        self.site = harness.Site()
-
-    def test_a_db_of_another_build_is_left_alone(self):
-        changed = self.make_db()
-        with open(self.path("game/resources.db"), "ab") as file:
-            file.write(b"!")
-        self.assertEqual(self.run_updater(), 0, self.log())
-        self.assertEqual(self.read("game/resources.db"), changed + b"!")
-        self.assertFalse(self.exists(self.RECORD))
-        self.assertIn("lobby_menu holds its stock bytes (or the db is gone or of another build): forgotten",
-                      self.log())
+        started = time.time()
+        command, env = windows([self.exe(), "check", "quiet", "direct"])
+        code = subprocess.run(command, cwd=self.x86, env=env, timeout=4 * 3600,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        log = self.log()
+        print("\n".join(line for line in log.splitlines() if "base: " in line or " hashed in " in line))
+        print(f"the whole run: {time.time() - started:.0f} s")
+        self.assertEqual(code, 0, log)
+        self.assertEqual([path for path in self.site.requests if path.startswith("/store/")], [])
+        import hashlib
+        digest = hashlib.sha256()
+        with open(self.path("game/resources.db"), "rb") as file:
+            for piece in iter(lambda: file.read(1 << 20), b""):
+                digest.update(piece)
+        self.assertEqual(digest.hexdigest(), base_sha)
+        self.assertEqual(os.path.getsize(self.path("game/resources.db")), int(base_size))
+        self.assertEqual(self.patch_files(), {})
+        self.assertEqual(self.run_ready(), 0, self.log())
 
 
 if __name__ == "__main__":

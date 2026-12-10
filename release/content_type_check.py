@@ -148,6 +148,8 @@ def list_keys(edit_lists):
     out = {}
     for edits in edit_lists:
         for e in edits.get('append_entry', []):
+            if e['unique_key'] is None:
+                continue        # a list known by its index (the game's own reads), as unedited lists are
             for file in e.get('files', [e.get('file')]):
                 lists = out.setdefault(file, {})
                 path, key = '/' + e['list'], e['unique_key']
@@ -271,14 +273,15 @@ def number_either(was, now, known):
     return {was, now} == {T_INT, T_FLOAT} and {T_INT, T_FLOAT} <= known
 
 
-def violations(walk, old, new, path, corp, allowlist, keys=None):
+def violations(walk, old, new, path, corp, allowlist, keys=None, changes=frozenset()):
     """The type problems of one changed file (`new` its bytes, `old` its
     previous bytes or None), a list of strings; value by value:
     - a value at a path the previous version has (its own path: an entry of
       a list `keys` keys (list_keys' for the file) by its key, any other
       entry by its name or its index and object type) has the type it had
       there, but for a number that turns int or float where the corpus has
-      both (number_either); a keyed entry only one version has (new, or
+      both (number_either) or `changes` has (file, its own path), a number
+      its reader is proven to take as either; a keyed entry only one version has (new, or
       taken out) has no previous types to keep;
     - an entry of a keyed list without its key, or with one another entry
       has, is a problem (keyed_entries);
@@ -308,7 +311,8 @@ def violations(walk, old, new, path, corp, allowlist, keys=None):
         structural, t = new_raw[key]
         if key in old_raw:
             was = old_raw[key][1]
-            if was != t and not number_either(was, t, corp.get(structural, set())):
+            if was != t and not number_either(was, t, corp.get(structural, set())) \
+                    and not ({was, t} == {T_INT, T_FLOAT} and (path, key) in changes):
                 out.append(f"{path}: {key or '/'} was {type_name(was)}, now {type_name(t)} "
                            f"(a key that exists keeps its value type)")
             continue

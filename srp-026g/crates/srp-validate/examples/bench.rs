@@ -487,10 +487,14 @@ fn context(state: &[u8], m: Match) -> Context<'static> {
         game_mode: m.game_mode,
         batteries: m.batteries,
         respawn_points: Some(m.respawn),
+        team_2_points: None,
         profiles: None,
         artefacts: None,
         objects: None,
         inventory: None,
+        dict_ids: None,
+        artefact_hunt: None,
+        catch_the_battery: None,
     }
 }
 

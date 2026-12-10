@@ -4,25 +4,167 @@
 //! has taken it. Each kind has its own log target and so its own file
 //! (`servers/srp/src/logger.rs`): `memory` for the memory reports, read by
 //! `release/moderate memory`, `modules` for the module reports, read by
-//! `release/moderate modules`. Only logged: nothing a player sees, nothing
-//! in the db.
+//! `release/moderate modules`, `system` for the system info (which hardware
+//! and Windows builds players run, for performance work), `timeline` for the
+//! matches' input timelines (client patch 316, one line a connection). Only logged:
+//! nothing a player sees, nothing in the db.
 
 use srp_validate::memory::{self, Entry, Usage};
 use srp_validate::modules;
 use srp_validate::report::{Body, Carrier};
+use srp_validate::timeline::{Last, Piece};
 
 /// The log target of the memory reports (`logs/memory.log`).
 pub const MEMORY: &str = "memory";
 /// The log target of the module reports (`logs/modules.log`).
 pub const MODULES: &str = "modules";
+/// The log target of the system info (`logs/system.log`).
+pub const SYSTEM: &str = "system";
+/// The log target of the matches' performance summaries (`logs/perf.log`;
+/// client patch 286, the launcher's "Measure performance").
+pub const PERF: &str = "perf";
 
 /// Logs one part of a report, of the player `name` (account `account`)
 /// in match `match_id`.
 pub fn log(carrier: &Carrier, name: &str, account: u32, match_id: u32) {
     match carrier.body {
+        Body::Input(summary) => log::info!(target: "input", "{name} (account {account}), match {match_id:#x}, {}, injected key-downs {} button-downs {} mouse moves {}",
+            summary.moment.wire(), summary.counts.key_down, summary.counts.button_down, summary.counts.mouse_move),
         Body::Memory(part) => log::info!(target: MEMORY, "{}", memory_line(carrier, &part, name, account, match_id)),
         Body::Modules(part) => log::info!(target: MODULES, "{}", modules_line(carrier, &part, name, account, match_id)),
+        Body::System(info) => log::info!(target: SYSTEM, "{}", system_line(&info, name, account, match_id)),
+        Body::Perf(summary) => log::info!(target: PERF, "{}", perf_line(&summary, name, account, match_id)),
+        // Compared, not logged as they come: `resource_checks`.
+        Body::Checks(_) => {}
+        // Gathered a connection at a time: `Timeline`.
+        Body::Timeline(_) => {}
     }
+}
+
+/// The log target of the matches' input timelines (`logs/timeline.log`;
+/// client patch 316).
+pub const TIMELINE: &str = "timeline";
+
+/// Who a connection's timeline is of, for its line.
+struct Who {
+    name: String,
+    account: u32,
+    match_id: u32,
+}
+
+/// The pieces of a connection's timeline heard so far, each as its line's
+/// text, by number.
+struct Pieces {
+    who: Who,
+    texts: std::collections::BTreeMap<u8, String>,
+    /// The last piece's number and how the timeline ended, once heard.
+    last: Option<(u8, Last)>,
+}
+
+impl Pieces {
+    /// Every piece up to the last one is in.
+    fn complete(&self) -> bool {
+        self.last.is_some_and(|(last, _)| (0..=last).all(|n| self.texts.contains_key(&n)))
+    }
+
+    fn line(&self) -> String {
+        let how = self.last.map_or("unfinished", |(_, last)| last.word());
+        let top = self.last.map_or_else(|| self.texts.keys().next_back().copied().unwrap_or(0), |(last, _)| last);
+        let missing: Vec<String> = (0..=top).filter(|n| !self.texts.contains_key(n)).map(|n| n.to_string()).collect();
+        let missing = if missing.is_empty() { String::new() } else { format!(", missing {}", missing.join(",")) };
+        let seconds: Vec<&str> = self.texts.values().map(String::as_str).filter(|text| !text.is_empty()).collect();
+        let Who { name, account, match_id } = &self.who;
+        format!("{name} (account {account}), match {match_id:#x}, {how}, pieces {}{missing}: {}", self.texts.len(), seconds.join(" | "))
+    }
+}
+
+/// A connection's input timeline (client patch 316,
+/// `srp_validate::timeline`): its pieces gathered as they come, written as
+/// one line of `logs/timeline.log` once the last piece and every piece
+/// before it are in, or, when the connection's peer goes first (its match
+/// over, its place taken again), with what came (`unfinished` without the
+/// last piece, `missing` the numbers not heard). One line a connection, so
+/// it can be laid beside the match's replay by the match's id.
+#[derive(Default)]
+pub struct Timeline(Gathered);
+
+#[derive(Default)]
+enum Gathered {
+    #[default]
+    Unheard,
+    Gathering(Pieces),
+    Written,
+}
+
+impl Timeline {
+    /// One piece, heard once (`Carrier::key`), of the player `name`
+    /// (account `account`) in match `match_id`.
+    pub fn add(&mut self, piece: &Piece, name: &str, account: u32, match_id: u32) {
+        let mut pieces = match std::mem::take(&mut self.0) {
+            Gathered::Unheard => Pieces {
+                who: Who { name: name.to_string(), account, match_id },
+                texts: std::collections::BTreeMap::new(),
+                last: None,
+            },
+            Gathered::Gathering(pieces) => pieces,
+            Gathered::Written => {
+                self.0 = Gathered::Written;
+                return;
+            }
+        };
+        pieces.texts.insert(piece.index(), piece_text(piece));
+        if let Some(last) = piece.last() {
+            pieces.last = Some((piece.index(), last));
+        }
+        self.0 = if pieces.complete() {
+            log::info!(target: TIMELINE, "{}", pieces.line());
+            Gathered::Written
+        } else {
+            Gathered::Gathering(pieces)
+        };
+    }
+}
+
+impl Drop for Timeline {
+    fn drop(&mut self) {
+        if let Gathered::Gathering(pieces) = &self.0 {
+            log::info!(target: TIMELINE, "{}", pieces.line());
+        }
+    }
+}
+
+/// A piece's seconds as its line shows them, ` | ` between two:
+/// `<second> m <x>,<y> t <yaw>,<pitch> <event> ...`, `m` and `t` only when
+/// not 0, an event `k<code>` (a key's DirectInput code, hex) or `b<n>` (a
+/// mouse button), `+` pressed or `-` let go, then its milliseconds into the
+/// second.
+fn piece_text(piece: &Piece) -> String {
+    use srp_validate::timeline::{Edge, Input};
+    let seconds: Vec<String> = piece
+        .seconds()
+        .map(|(second, events)| {
+            let mut text = second.at.get().to_string();
+            if second.mouse_x != 0 || second.mouse_y != 0 {
+                text += &format!(" m {},{}", second.mouse_x, second.mouse_y);
+            }
+            if second.yaw.get() != 0.0 || second.pitch.get() != 0.0 {
+                text += &format!(" t {},{}", second.yaw.get(), second.pitch.get());
+            }
+            for event in events {
+                let input = match event.input {
+                    Input::Key(key) => format!("k{key:02x}"),
+                    Input::Button(button) => format!("b{}", button.number()),
+                };
+                let edge = match event.edge {
+                    Edge::Press => '+',
+                    Edge::Release => '-',
+                };
+                text += &format!(" {input}{edge}{}", event.at.ms());
+            }
+            text
+        })
+        .collect();
+    seconds.join(" | ")
 }
 
 /// A memory part's line: `<name> (account <id>), match <id>, <moment>,
@@ -142,6 +284,99 @@ fn modules_line(carrier: &Carrier, part: &modules::Part, name: &str, account: u3
     )
 }
 
+/// The system info line (client patch 227, `srp_validate::system_report`):
+/// `<name> (account <id>), match <id>: install <hash> system-uuid <hash>
+/// system-serial <hash> board-serial <hash> volume <hash> own <hash>
+/// adapters <hash>,<hash> | cpu "<text>" cpus <n> ram <n> MiB display
+/// "<text>" monitors <n>: <w>x<h>,<w>x<h> | os <major>.<minor>.<build> wine
+/// yes|no ui-language <hex> locale "<text>" layouts <hex>,<hex> time-zone
+/// "<text>" bias <minutes>`, a hash 16 hex digits (hashed hardware
+/// identifiers, a per-PC id; the raw values are not sent), any value
+/// `absent` or `unread` where it was not read.
+/// A match's performance summary: `<name> (account <id>), match <id>,
+/// revision <n>, <dx11|vulkan> <W>x<H>|resolution unknown, preset
+/// <n>|unknown, aa <word> ao <word> shadows <word> textures <word> geometry
+/// <word> decorations <word>, <s> s, fps median <n> low <n>, worst <ms> ms,
+/// limit cap <s> memory <s> gpu <s> game <s> render <s> none <s>, drops <n>`,
+/// a setting's word the options menu's label or `unknown`. Grep the revision
+/// for one release's.
+fn perf_line(summary: &srp_validate::perf_report::Summary, name: &str, account: u32, match_id: u32) -> String {
+    let resolution = summary
+        .resolution()
+        .map_or_else(|| "resolution unknown".to_string(), |r| format!("{}x{}", r.width(), r.height()));
+    let preset = summary.preset().map_or_else(|| "unknown".to_string(), |p| p.get().to_string());
+    let s = summary.settings();
+    let word = |w: Option<&'static str>| w.unwrap_or("unknown");
+    let settings = format!(
+        "aa {} ao {} shadows {} textures {} geometry {} decorations {}",
+        word(s.antialiasing.map(|v| v.word())),
+        word(s.ambient_occlusion.map(|v| v.word())),
+        word(s.shadows.map(|v| v.word())),
+        word(s.textures.map(|v| v.word())),
+        word(s.geometry.map(|v| v.word())),
+        word(s.decorations.map(|v| v.word())),
+    );
+    let l = summary.limits();
+    format!(
+        "{name} (account {account}), match {match_id:#x}, revision {}, {} {resolution}, preset {preset}, {settings}, \
+         {} s, fps median {} low {}, worst {} ms, limit cap {} memory {} gpu {} game {} render {} none {}, drops {}",
+        summary.revision(),
+        summary.renderer().word(),
+        summary.seconds(),
+        summary.fps_median(),
+        summary.fps_low(),
+        summary.worst_ms(),
+        l.frame_cap,
+        l.video_memory,
+        l.gpu,
+        l.game_thread,
+        l.render_thread,
+        l.none,
+        summary.drops()
+    )
+}
+
+fn system_line(info: &srp_validate::system_report::SystemInfo, name: &str, account: u32, match_id: u32) -> String {
+    use srp_validate::system_report::{Hash, Reading};
+    fn reading<T>(reading: Reading<T>, show: impl FnOnce(T) -> String) -> String {
+        match reading {
+            Reading::Read(value) => show(value),
+            Reading::Absent => "absent".to_string(),
+            Reading::Unread => "unread".to_string(),
+        }
+    }
+    let hash = |value: Reading<Hash>| reading(value, |hash| hash.to_string());
+    let joined = |items: Vec<String>| items.join(",");
+    let m = info;
+    format!(
+        "{name} (account {account}), match {match_id:#x}: install {} system-uuid {} system-serial {} board-serial {} \
+         volume {} own {} adapters {} | cpu {} cpus {} ram {} display {} monitors {} | os {} wine {} ui-language {} \
+         locale {} layouts {} time-zone {} bias {}",
+        hash(m.install),
+        hash(m.system_uuid),
+        hash(m.system_serial),
+        hash(m.board_serial),
+        hash(m.volume),
+        hash(m.own),
+        reading(m.adapters, |list| joined(list.as_slice().iter().map(Hash::to_string).collect())),
+        reading(m.cpu, |text| format!("{text:?}")),
+        reading(m.cpus, |n| n.to_string()),
+        reading(m.ram_mib, |mib| format!("{mib} MiB")),
+        reading(m.display, |text| format!("{text:?}")),
+        reading(m.monitors, |monitors| {
+            let sizes = monitors.sizes().iter().map(|size| format!("{}x{}", size.width, size.height)).collect();
+            format!("{}: {}", monitors.count(), joined(sizes))
+        }),
+        reading(m.version, |v| format!("{}.{}.{}", v.major, v.minor, v.build)),
+        reading(m.wine, |wine| if wine { "yes" } else { "no" }.to_string()),
+        reading(m.ui_language, |language| format!("{language:04x}")),
+        reading(m.locale, |text| format!("{text:?}")),
+        reading(m.layouts, |list| joined(list.as_slice().iter().map(|hkl| format!("{hkl:08x}")).collect())),
+        reading(m.time_zone, |text| format!("{text:?}")),
+        reading(m.bias, |bias| bias.to_string()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,5 +455,150 @@ mod tests {
             "Ivan (account 7), match 0x80000001, minute 2, part 1/1 of 1 entries: over unknown: game window not in the order"
         );
         assert_eq!(line(&[]), "Ivan (account 7), match 0x80000001, minute 2, part 1/1 of 0 entries: ");
+    }
+
+    #[test]
+    fn system_info_is_one_line() {
+        use srp_validate::system_report::{Hash, List, SystemInfo, Monitors, Reading, Size, Text, Version};
+        fn text<const N: usize>(text: &str) -> Reading<Text<N>> {
+            Reading::of(Text::of_chars(text.chars()))
+        }
+        let info = SystemInfo {
+            install: Reading::Read(Hash::new([0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef])),
+            system_uuid: Reading::Absent,
+            system_serial: Reading::Unread,
+            adapters: Reading::of(List::of(&[Hash::new([0x11; 8]), Hash::new([0x22; 8])])),
+            cpu: text("AMD Ryzen 7 5800X 8-Core Processor"),
+            cpus: Reading::Read(16),
+            ram_mib: Reading::Read(32_691),
+            display: text("NVIDIA GeForce \"RTX\" 3070"),
+            monitors: Reading::of(Monitors::new(2, &[Size { width: 2560, height: 1440 }, Size { width: 1920, height: 1080 }])),
+            version: Reading::Read(Version { major: 10, minor: 0, build: 19045 }),
+            wine: Reading::Read(false),
+            ui_language: Reading::Read(0x419),
+            locale: text("ru-RU"),
+            layouts: Reading::of(List::of(&[0x0409_0409, 0x0419_0419])),
+            time_zone: text("Russian Standard Time"),
+            bias: Reading::Read(-180),
+            ..SystemInfo::UNREAD
+        };
+        let (bytes, len) = srp_validate::report::Report::System(info).part(0x8000_0001, 0).unwrap();
+        let carrier = Carrier::parse(&bytes[..len]).unwrap();
+        let Body::System(info) = carrier.body else { panic!("{carrier:?}") };
+        assert_eq!(
+            system_line(&info, "Ivan", 7, 0x8000_0001),
+            "Ivan (account 7), match 0x80000001: install 0123456789abcdef system-uuid absent system-serial unread \
+             board-serial unread volume unread own unread adapters 1111111111111111,2222222222222222 \
+             | cpu \"AMD Ryzen 7 5800X 8-Core Processor\" cpus 16 ram 32691 MiB display \"NVIDIA GeForce \\\"RTX\\\" 3070\" \
+             monitors 2: 2560x1440,1920x1080 | os 10.0.19045 wine no ui-language 0419 locale \"ru-RU\" \
+             layouts 04090409,04190419 time-zone \"Russian Standard Time\" bias -180"
+        );
+        assert_eq!(
+            system_line(&SystemInfo::UNREAD, "Ivan", 7, 1),
+            "Ivan (account 7), match 0x1: install unread system-uuid unread system-serial unread board-serial unread \
+             volume unread own unread adapters unread | cpu unread cpus unread ram unread display unread monitors unread \
+             | os unread wine unread ui-language unread locale unread layouts unread time-zone unread bias unread"
+        );
+    }
+
+    #[test]
+    fn a_performance_summary_is_one_line() {
+        use srp_validate::perf_report::{
+            AmbientOcclusion, AntiAliasing, Geometry, LimitSeconds, Preset, Renderer, Resolution, Settings,
+            Shadows, Summary, Textures, Values,
+        };
+        let values = Values {
+            revision: 85,
+            fps_median: 120,
+            fps_low: 45,
+            worst_ms: 85,
+            limits: LimitSeconds { frame_cap: 10, video_memory: 0, gpu: 600, game_thread: 200, render_thread: 40, none: 50 },
+            drops: 3,
+            renderer: Renderer::DirectX11,
+            resolution: Resolution::new(2560, 1440),
+            preset: Preset::new(3),
+            settings: Settings {
+                antialiasing: Some(AntiAliasing::Fxaa),
+                ambient_occlusion: Some(AmbientOcclusion::Ssdo),
+                shadows: Some(Shadows::High),
+                textures: Some(Textures::Medium),
+                geometry: Some(Geometry::High),
+                decorations: None,
+            },
+        };
+        let summary = Summary::new(values).unwrap();
+        let (bytes, len) = srp_validate::report::Report::Perf(summary).part(0x8000_0001, 0).unwrap();
+        let Body::Perf(summary) = Carrier::parse(&bytes[..len]).unwrap().body else { panic!() };
+        assert_eq!(
+            perf_line(&summary, "Ivan", 7, 0x8000_0001),
+            "Ivan (account 7), match 0x80000001, revision 85, dx11 2560x1440, preset 3, aa fxaa ao ssdo shadows high \
+             textures medium geometry high decorations unknown, 900 s, fps median 120 low 45, worst 85 ms, limit cap 10 \
+             memory 0 gpu 600 game 200 render 40 none 50, drops 3"
+        );
+        let bare = Summary::new(Values { resolution: None, preset: None, renderer: Renderer::Vulkan, ..values }).unwrap();
+        assert!(perf_line(&bare, "Ivan", 7, 1).contains("vulkan resolution unknown, preset unknown"));
+    }
+
+    /// The pieces a recorder makes of `seconds` seconds, each with a key's
+    /// press and release, a mouse move and a turn, ended `how`.
+    fn pieces(seconds: u32, how: Last) -> Vec<Piece> {
+        use srp_validate::timeline::{Button, Edge, Input, MatchTime, Recorder, Sample};
+        let mut out = Vec::new();
+        let mut recorder = Recorder::new();
+        for s in 0..seconds {
+            let at = |ms: u32| MatchTime::from_ms(60_000 + s * 1000 + ms);
+            for (ms, sample) in [
+                (5, Sample::Event(Input::Key(0x11), Edge::Press)),
+                (10, Sample::Mouse { x: 12, y: -3 }),
+                (10, Sample::Turn { yaw: -0.5, pitch: 0.25 }),
+                (250, Sample::Event(Input::Button(Button::new(0).unwrap()), Edge::Press)),
+                (480, Sample::Event(Input::Key(0x11), Edge::Release)),
+            ] {
+                recorder.add(at(ms), sample, &mut |piece| out.push(piece));
+            }
+        }
+        recorder.end(how, &mut |piece| out.push(piece));
+        out
+    }
+
+    #[test]
+    fn a_timeline_is_one_line_once_all_its_pieces_are_in() {
+        let all = pieces(60, Last::Finished);
+        assert!(all.len() > 2);
+        assert_eq!(
+            piece_text(&all[0]).split(" | ").next().unwrap(),
+            "60 m 12,-3 t -0.5,0.25 k11+5 b0+250 k11-480"
+        );
+        // out of order, the last piece before one of the others
+        let mut timeline = Timeline::default();
+        let (last, rest) = all.split_last().unwrap();
+        timeline.add(last, "Ivan", 7, 0x8000_0001);
+        for piece in rest.iter().rev() {
+            assert!(matches!(timeline.0, Gathered::Gathering(_)));
+            timeline.add(piece, "Ivan", 7, 0x8000_0001);
+        }
+        assert!(matches!(timeline.0, Gathered::Written));
+        timeline.add(&all[0], "Ivan", 7, 0x8000_0001);
+        assert!(matches!(timeline.0, Gathered::Written), "one line a connection");
+    }
+
+    #[test]
+    fn a_timeline_cut_short_says_what_it_lacks() {
+        let all = pieces(60, Last::Closed);
+        let mut timeline = Timeline::default();
+        timeline.add(&all[1], "Ivan", 7, 0x8000_0001);
+        let Gathered::Gathering(gathered) = &timeline.0 else { panic!() };
+        let line = gathered.line();
+        assert!(line.starts_with("Ivan (account 7), match 0x80000001, unfinished, pieces 1, missing 0: "), "{line}");
+        timeline.add(all.last().unwrap(), "Ivan", 7, 0x8000_0001);
+        let Gathered::Gathering(gathered) = &timeline.0 else { panic!() };
+        let missing: Vec<String> = (0..all.len() - 1).filter(|&n| n != 1).map(|n| n.to_string()).collect();
+        assert!(gathered.line().starts_with(&format!("Ivan (account 7), match 0x80000001, closed, pieces 2, missing {}: ", missing.join(","))));
+        // a match with nothing recorded: its one empty piece
+        let mut quiet = Timeline::default();
+        let empty = pieces(0, Last::Finished);
+        assert_eq!(empty.len(), 1);
+        quiet.add(&empty[0], "Ivan", 7, 1);
+        assert!(matches!(quiet.0, Gathered::Written));
     }
 }

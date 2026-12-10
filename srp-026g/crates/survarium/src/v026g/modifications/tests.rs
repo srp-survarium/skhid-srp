@@ -14,7 +14,7 @@ fn dict(name: &str) -> u16 {
 #[test]
 fn the_three_files_parse_to_what_the_dump_shows() {
     let data = Modifications::shared();
-    assert_eq!(data.modifications.len(), 158);
+    assert_eq!(data.modifications.len(), 148);
     assert_eq!(data.defects.len(), 20);
     // Sorted by id, each once.
     assert!(
@@ -57,14 +57,16 @@ fn the_three_files_parse_to_what_the_dump_shows() {
         armour.modifiers[0].path,
         "hit_params/body/hit_types/ranged/armor"
     );
-    // The last type, 40: the Fringe Settlers' reputation.
+    // The last type, 40: the Fringe Settlers' reputation, which their body
+    // armour and trousers roll (2026-12-07).
     let edge = data.modification(1280).unwrap();
-    assert_eq!((edge.kind, edge.drop_weight), (40, 0.0));
-    // 40 types, 1..=40.
+    assert_eq!((edge.kind, edge.drop_weight), (40, 6.4));
+    // 40 types, 1..=40, but reliability's (10, 32), which srp's data lacks.
     let mut kinds: Vec<u8> = data.modifications.iter().map(|m| m.kind).collect();
     kinds.sort_unstable();
     kinds.dedup();
-    assert_eq!(kinds, (1..=40).collect::<Vec<u8>>());
+    let expected: Vec<u8> = (1..=40).filter(|kind| ![10, 32].contains(kind)).collect();
+    assert_eq!(kinds, expected);
 
     let defect = data.defect(3000).unwrap();
     assert_eq!(defect.name, "st_defect_barrel_deformation");
@@ -126,9 +128,9 @@ fn the_client_is_asked_only_for_rows_it_has() {
 #[test]
 fn the_item_masks_are_the_configs() {
     // ak_74m: "1111101111110..." and "11111010...": character j is type
-    // j + 1.
+    // j + 1; 35, silver received, srp's (weapon-stats.tsv).
     let rifle = item_mods(dict("ak_74m")).unwrap();
-    assert_eq!(rifle.modifications, 0b1_1111_1011_1110);
+    assert_eq!(rifle.modifications, 0b1_1011_1011_1110 | 1 << 35);
     assert_eq!(rifle.defects, 0b1011_1110);
     assert!(!rifle.camo && !rifle.decal);
     // A bolt-action rifle chambers a round (6) and has no rate of fire
@@ -136,9 +138,10 @@ fn the_item_masks_are_the_configs() {
     let bolt = item_mods(dict("mosin_nagant")).unwrap();
     assert_eq!(bolt.modifications & 0b101_0000, 0b100_0000);
     assert_eq!(rifle.modifications & 0b101_0000, 0b001_0000);
-    // A vest: armour and the like, and it takes a camouflage and decals.
+    // A vest: armour and the like (experience, 36, and its faction's
+    // reputation, 40, srp's), and it takes a camouflage and decals.
     let vest = item_mods(dict("edge_torso_2")).unwrap();
-    assert_eq!(vest.modifications, 0x1_31E7_E000);
+    assert_eq!(vest.modifications, 0x31E7_E000 | 1 << 36 | 1 << 40);
     assert!(vest.camo && vest.decal);
     // Nothing for ammo or a camouflage itself.
     assert_eq!(item_mods(dict("ammo_7.62x25")), None);
@@ -242,42 +245,38 @@ fn a_weapon_wears_two_decals_beside_its_camouflage_and_scope() {
 }
 
 #[test]
-fn a_scope_goes_on_a_weapon_it_has_a_variant_for() {
-    use crate::v026g::scopes::fixtures::{self, AK_74N_PSO_1, COBRA, LONE_SCOPE, PSO_1, SVD_COBRA};
-    let fits = fixtures::fits();
+fn a_scope_goes_on_a_weapon_the_modules_table_fits_it_to() {
+    use crate::v026g::scopes::fixtures::{self, COBRA, LONE_SCOPE, PSO_1};
+    use crate::v026g::weapon_modules::Modules;
+    let modules = fixtures::modules();
     let (ak, ak_premium, svd) = (dict("ak_74n"), dict("ak_74n_premium"), dict("svd"));
     let (vest, camo) = (dict("edge_torso_2"), dict("camo_city"));
     for weapon in [ak, ak_premium] {
-        assert_eq!(upgrade_slots_in(fits, weapon, PSO_1), [SCOPE_SLOT]);
-        assert_eq!(record_dict_in(fits, weapon, PSO_1), AK_74N_PSO_1);
+        assert_eq!(upgrade_slots_with(modules, weapon, PSO_1), [SCOPE_SLOT]);
+        assert_eq!(upgrade_slots_with(modules, weapon, COBRA), [SCOPE_SLOT]);
     }
-    assert_eq!(upgrade_slots_in(fits, svd, COBRA), [SCOPE_SLOT]);
-    assert_eq!(record_dict_in(fits, svd, COBRA), SVD_COBRA);
-    // No variant for the pair, a scope no variant names, a variant or
-    // 0.26g's own PSO-1 as the item, a vest as the host: nothing.
+    // On a weapon with a default optic too.
+    assert_eq!(upgrade_slots_with(modules, svd, COBRA), [SCOPE_SLOT]);
+    // A scope the weapon does not take, a weapon that is no gun of the
+    // table, a scope no weapon takes, a retired variant's id, 0.26g's own
+    // PSO-1 as the item, a vest as the host: nothing.
     for (host, upgrade) in [
         (svd, PSO_1),
         (dict("ak_74m"), PSO_1),
         (ak, LONE_SCOPE),
-        (ak, AK_74N_PSO_1),
+        (ak, 2001),
         (ak, 304),
         (vest, PSO_1),
     ] {
         assert!(
-            upgrade_slots_in(fits, host, upgrade).is_empty(),
+            upgrade_slots_with(modules, host, upgrade).is_empty(),
             "{host} {upgrade}"
         );
     }
-    // Cosmetics as before; their record is their own id.
-    assert_eq!(upgrade_slots_in(fits, vest, camo), [CAMO_SLOT]);
-    assert_eq!(record_dict_in(fits, vest, camo), camo);
-    assert_eq!(record_slots_in(fits, vest, camo), [CAMO_SLOT]);
-    // A record holds the variant made for its weapon, nothing else.
-    assert_eq!(record_slots_in(fits, ak, AK_74N_PSO_1), [SCOPE_SLOT]);
-    assert!(record_slots_in(fits, svd, AK_74N_PSO_1).is_empty());
-    assert!(record_slots_in(fits, ak, PSO_1).is_empty());
-    assert!(record_slots_in(fits, vest, SVD_COBRA).is_empty());
-    // The players' data before the patch: no scope goes on anything.
+    // Cosmetics as before.
+    assert_eq!(upgrade_slots_with(modules, vest, camo), [CAMO_SLOT]);
+    // Game data without the table: no scope goes on anything.
+    assert!(upgrade_slots_with(&Modules::NONE, ak, PSO_1).is_empty());
     assert!(upgrade_slots(svd, 304).is_empty());
     assert!(upgrade_slots(dict("rem_700"), 69).is_empty());
 }
@@ -304,11 +303,12 @@ fn a_roll_gives_what_the_item_takes() {
         }
         seen.extend(kinds);
     }
-    // Types 1..=5, 7..=9 and 12: 11 has no drop weight, 6 is a bolt
-    // action's, 10 (reliability) never rolls (2026-10-23).
+    // Types 1..=5, 7..=9, 12 and 35 (silver received, 2026-12-07): 11 has
+    // no drop weight, 6 is a bolt action's, 10 (reliability) is gone
+    // (2026-12-04).
     assert_eq!(
         seen.into_iter().collect::<Vec<u8>>(),
-        [1, 2, 3, 4, 5, 7, 8, 9, 12]
+        [1, 2, 3, 4, 5, 7, 8, 9, 12, 35]
     );
     assert!(data.roll_for_rarity(rifle, 0, &mut rng).is_empty());
     // An item that takes nothing gets nothing.
@@ -328,8 +328,11 @@ fn a_roll_gives_what_the_item_takes() {
     // The stronger a modification, the rarer.
     let mut counts = [0_u32; 5];
     for _ in 0..20_000 {
+        // The stock kinds' five grades (srp's silver has three).
         let id = data.roll(rifle, &[], &mut rng).unwrap();
-        counts[(id % 10) as usize] += 1;
+        if id >= 2000 {
+            counts[(id % 10) as usize] += 1;
+        }
     }
     assert!(
         counts.windows(2).all(|pair| pair[0] > pair[1]),
@@ -347,12 +350,14 @@ fn a_reroll_offers_three_other_modifications() {
         let choices = data
             .reroll_choices(rifle, &[2000, 2010], 2000, &mut rng)
             .unwrap();
+        let choices = choices.ids();
+        assert_eq!(choices.len(), 3);
         let kinds: Vec<u8> = choices
             .iter()
             .map(|&id| data.modification(id).unwrap().kind)
             .collect();
         assert!(kinds[0] != kinds[1] && kinds[1] != kinds[2] && kinds[0] != kinds[2]);
-        for &choice in &choices {
+        for &choice in choices {
             // Not what it replaces, not the type the item keeps, and it
             // fits in its place.
             assert_ne!(choice, 2000);
@@ -370,12 +375,10 @@ fn a_reroll_offers_three_other_modifications() {
 
 #[test]
 fn a_reroll_offers_three_on_an_item_of_few_types() {
-    // A backpack takes three types that roll in the data (18, 24, 32; as
-    // Skhid's Marauder backpack and Bandit balaclava take three), and 32 is
-    // reliability, which never rolls (the owner's rule of 2026-10-23): with
-    // one of its own, the replaced one's type and the other are left, two
-    // types, so another strength fills the offer; with two, only the
-    // replaced one's type.
+    // A backpack of the stock data takes two types that roll (18, 24; 32,
+    // reliability, is gone, 2026-12-04): with one of its own, the replaced
+    // one's type and the other are left, two types, so another strength
+    // fills the offer; with two, only the replaced one's type.
     let data = Modifications::shared();
     let backpack = dict("scav_back_1");
     let mut rng = Rng::new(5);
@@ -385,10 +388,10 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
         let choices = data
             .reroll_choices(backpack, &[1062], 1062, &mut rng)
             .expect("an offer");
-        assert!(choices[0] != choices[1] && choices[1] != choices[2] && choices[0] != choices[2]);
-        for &choice in &choices {
+        let choices = choices.ids();
+        assert_eq!(choices.len(), 3);
+        for &choice in choices {
             assert_ne!(choice, 1062);
-            assert_ne!(kind(choice), kind(1201), "reliability");
             assert!(data.fits(backpack, &[], choice));
             kinds_seen.insert(kind(choice));
         }
@@ -397,432 +400,249 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
         assert_eq!(kinds.len(), 2);
     }
     assert_eq!(kinds_seen, [kind(1062), kind(1120)].into());
-    for held in [&[1062, 1120][..], &[1062, 1120, 1201]] {
+    {
         let choices = data
-            .reroll_choices(backpack, held, 1062, &mut rng)
+            .reroll_choices(backpack, &[1062, 1120], 1062, &mut rng)
             .expect("an offer");
         assert!(
             choices
+                .ids()
                 .iter()
                 .all(|&id| kind(id) == kind(1062) && id != 1062)
         );
     }
 }
 
+/// The pay bonuses roll (the owner, 2026-12-07; `modifications.tsv`, the
+/// masks of `weapon-stats.tsv` and `armor.tsv`), each the one row of its kind
+/// the premium copies come with: silver +10 % (1230) on every gun; experience
+/// +20 % (1240) and +50 % reputation with the piece's own faction (1250 to
+/// 1280) on body armour and trousers. A piece holding one rolls no other of
+/// its kind.
 #[test]
-fn craft_and_reroll_go_by_the_tables() {
+fn the_pay_bonuses_roll_on_guns_and_on_body_armour_and_trousers() {
     let data = Modifications::shared();
-    assert_eq!(data.craft.price(0), 200);
-    assert_eq!(data.craft.price(10), 5_000);
-    // Level 16 (the highest an item has) costs the table's last.
-    assert_eq!(data.craft.price(16), 10_000);
-    // The lobby's rows: silver success and failure, gold success and
-    // failure, for a difference of 0, 1 and 2: always a success, in silver.
-    let (chances, silver, gold) = data.craft.tables();
-    #[rustfmt::skip]
-    assert_eq!(
-        chances,
-        [100.0, 0.0, 0.0, 0.0,  100.0, 0.0, 0.0, 0.0,  100.0, 0.0, 0.0, 0.0]
-    );
-    assert_eq!((silver[2], gold), (400, [0; 16]));
+    let pay = |item: u16| -> Vec<u32> {
+        data.candidates(item, &[]).iter().map(|row| row.id).filter(|id| (1230..=1280).contains(id)).collect()
+    };
+    for id in [1230, 1240, 1250, 1260, 1270, 1280] {
+        assert_eq!(data.modification(id).unwrap().drop_weight, 6.4, "{id}");
+    }
+    let rifle = dict("ak_74m");
+    assert_eq!(pay(rifle), [1230]);
+    assert!(!data.fits(rifle, &[1230], 1230));
 
-    assert_eq!(data.reroll.price(0), 100);
-    assert_eq!(data.reroll.price(10), 1200);
-    assert_eq!(data.reroll.price(16), 2500);
-    // No level changes for nothing (the owner's rule of 2026-10-25: the
-    // same price every time, `docs/notes/flat-reroll.md`).
-    for level in 0..=u8::MAX {
-        assert!(data.reroll.price(level) > 0);
+    let dictionary = Dictionary::shared();
+    let (mut guns, mut pieces) = (0, 0);
+    for item in &dictionary.items {
+        let Some(params) = item_params(item.dict_id) else { continue };
+        let path = item.cfg_name.as_str();
+        let expected: Vec<u32> = if path.starts_with("gameplay/items/weapons/wpn_") {
+            guns += 1;
+            vec![1230]
+        } else if path.starts_with("gameplay/items/armour/torso/") || path.starts_with("gameplay/items/armour/legs/") {
+            pieces += 1;
+            let mut ids = vec![1240];
+            ids.extend((params.faction > 0).then(|| 1240 + 10 * u32::from(params.faction)));
+            ids
+        } else {
+            Vec::new()
+        };
+        // Less what it comes with of its own (a premium copy's start).
+        let expected: Vec<u32> = expected.into_iter().filter(|id| !item.start.contains(id)).collect();
+        let held: Vec<u32> = item.start.clone();
+        let rolls: Vec<u32> = data
+            .candidates(item.dict_id, &held)
+            .iter()
+            .map(|row| row.id)
+            .filter(|id| (1230..=1280).contains(id))
+            .collect();
+        if item_mods(item.dict_id).is_some() {
+            assert_eq!(rolls, expected, "{}", item.name);
+        }
+    }
+    assert!(guns >= 40 && pieces >= 40, "{guns} {pieces}");
+    // A Black Market jacket: experience and the Black Market's reputation.
+    assert_eq!(pay(dict("bm_torso_4")), [1240, 1260]);
+
+    // Drops: a gun of three finds silver, a jacket experience and reputation.
+    let mut rng = Rng::new(11);
+    let found = |item: u16, id: u32, rng: &mut Rng| {
+        (0..2000).filter(|_| data.roll_for_rarity(item, 3, rng).contains(&id)).count()
+    };
+    assert!(found(rifle, 1230, &mut rng) > 50);
+    assert!(found(dict("bm_torso_4"), 1240, &mut rng) > 50);
+    assert!(found(dict("bm_torso_4"), 1260, &mut rng) > 50);
+
+    // A reroll of a gun's silver offers no silver: its kind has no other row.
+    for _ in 0..300 {
+        let choices = data.reroll_choices(rifle, &[1230, 2002], 1230, &mut rng).unwrap();
+        assert!(choices.ids().iter().all(|&id| id != 1230 && data.fits(rifle, &[2002], id)));
     }
 }
 
+/// [srp] A modification that stacks with a built-in one (`srp_stacks_with_built_in`; live, the one
+/// ammo bag, `modifications.tsv`) is rolled onto an item that comes with its type; among an item's
+/// own it is still the only one of its type, and no other row gets past a built-in one. The
+/// trousers come with two ammo bags (1051) and their stock mask takes the type.
 #[test]
-fn premium_gear_pays_more() {
-    let data = Modifications::shared();
-    let premium = dict("ak_74n_premium");
+fn a_stacking_modification_rolls_beside_a_built_in_one() {
+    use crate::v026g::loadouts::KitLayout;
+    use crate::v026g::skills::MODIFIERS;
 
-    // Its 1230 (10 % more silver) is a modification of its own: it pays
-    // as one, and without it nothing.
-    let bonuses = data.bonuses(premium, &[(1230, false)]);
-    assert!((bonuses.money - 0.1).abs() < 1e-6);
-    assert_eq!(bonuses.experience, 0.0);
-    assert_eq!(data.bonuses(premium, &[]), Bonuses::default());
-    // Premium trousers: experience and the Black Market's reputation, as
-    // modifications of their own (`super::super::golden`); without them,
-    // nothing.
-    let trousers = dict("bm_legs_4_premium");
-    assert_eq!(data.bonuses(trousers, &[]), Bonuses::default());
-    let bonuses = data.bonuses(trousers, &[(1240, false), (1260, false)]);
-    assert!((bonuses.experience - 0.05).abs() < 1e-6);
-    assert_eq!(bonuses.money, 0.0);
-    assert!((bonuses.reputation[1] - 0.05).abs() < 1e-6);
-    assert_eq!(bonuses.reputation[0], 0.0);
-    let bonuses = data.bonuses(
-        dict("scav_torso_4_premium"),
-        &[(1240, false), (1250, false)],
-    );
-    assert!((bonuses.reputation[0] - 0.05).abs() < 1e-6);
+    let trousers = dict("bm_legs_4");
+    let mut table = Modifications::shared().clone();
+    fn bag(table: &mut Modifications) -> &mut Modification {
+        table.modifications.iter_mut().find(|row| row.id == 1050).unwrap()
+    }
+    let rolls = |table: &Modifications, held: &[u32]| {
+        table.candidates(trousers, held).iter().any(|row| row.id == 1050)
+    };
+    bag(&mut table).drop_weight = 6.4;
+    assert!(!table.fits(trousers, &[], 1050) && !rolls(&table, &[]));
+    bag(&mut table).stacks_with_built_in = true;
+    assert!(table.fits(trousers, &[], 1050) && rolls(&table, &[]));
+    assert!(!table.fits(trousers, &[], 1051));
+    assert!(!table.fits(trousers, &[1050], 1050) && !rolls(&table, &[1050]));
+    // The kit's bags add up: the player's, the built-in ones and the one rolled.
+    let built_in = crate::v026g::loadouts::default_modifier(trousers, "ammo_bags_modifier") as u32;
+    let worn = [(trousers, [(1050, false)])];
+    let bags = KitLayout::of_kit(worn, &[0.0; MODIFIERS]).ammo_bags();
+    assert_eq!(bags, crate::v026g::item_params::player().ammo_bags_count + built_in + 1);
+}
+
+/// The test data with three grades a rolled type, as live has since
+/// `three-grades-1.json`: each type of five loses its two lowest.
+fn three_grades(data: &Modifications) -> Modifications {
+    let mut table = data.clone();
+    let mut removed = Vec::new();
+    for kind in 0..64 {
+        let grades: Vec<u32> = data
+            .modifications
+            .iter()
+            .filter(|row| row.kind == kind && row.drop_weight > 0.0)
+            .map(|row| row.id)
+            .collect();
+        if grades.len() == 5 {
+            removed.extend_from_slice(&grades[..2]);
+        }
+    }
+    table.modifications.retain(|row| !removed.contains(&row.id));
+    table
+}
+
+/// The owner, 2026-12-04: with three grades a type, an item that holds
+/// every one of the three types it rolls has two to offer in place of one
+/// (the other grades of its type): both are offered, in either order. An
+/// item of more types is offered three; one with none to offer, none.
+#[test]
+fn a_reroll_offers_every_one_there_is_up_to_three() {
+    let data = three_grades(Modifications::shared());
+    let helmet = dict("edge_helmet_5");
+    let kinds: std::collections::BTreeSet<u8> = data
+        .candidates(helmet, &[])
+        .iter()
+        .map(|row| row.kind)
+        .collect();
+    assert_eq!(kinds.len(), 3, "{kinds:?}");
+    let mut held = Vec::new();
+    for &kind in &kinds {
+        let row = data
+            .modifications
+            .iter()
+            .find(|row| row.kind == kind && row.rolls())
+            .unwrap();
+        held.push(row.id);
+    }
+    let mut rng = Rng::new(7);
+    let mut orders = std::collections::BTreeSet::new();
+    for &replaced in &held {
+        let kind = data.modification(replaced).unwrap().kind;
+        let others: Vec<u32> = data
+            .modifications
+            .iter()
+            .filter(|row| row.kind == kind && row.rolls() && row.id != replaced)
+            .map(|row| row.id)
+            .collect();
+        assert_eq!(others.len(), 2);
+        for _ in 0..50 {
+            let choices = data
+                .reroll_choices(helmet, &held, replaced, &mut rng)
+                .expect("an offer of two");
+            let mut ids = choices.ids().to_vec();
+            orders.insert(ids.clone());
+            ids.sort_unstable();
+            assert_eq!(ids, others);
+        }
+    }
+    assert_eq!(orders.len(), 6, "each type's two in both orders: {orders:?}");
+
+    // A rifle holding three of its many types: three.
+    let rifle = dict("ak_74m");
+    let full = [2002, 2012, 2022];
+    for &replaced in &full {
+        let choices = data.reroll_choices(rifle, &full, replaced, &mut rng).unwrap();
+        assert_eq!(choices.ids().len(), 3);
+    }
+    // A backpack holding both its kinds, for a third that is no row (its
+    // reliability, gone): none.
+    let backpack = dict("scav_back_1");
     assert_eq!(
-        data.bonuses(dict("ak_74m"), &[(2000, false)]),
-        Bonuses::default()
+        data.reroll_choices(backpack, &[1062, 1122, 1201], 1201, &mut rng),
+        None
     );
 }
 
-/// The lobby colours a bonus at the best value it rolls gold and shows its
-/// range in the reroll window (`ModificationRolls.ROLLS`,
-/// `docs/notes/max-bonus.md`): for each property the values the
-/// modifications that roll give it (a drop weight, a type some item takes),
-/// weakest first, as `ui_desc/props_list` has them. The movie gets no
-/// modification id, only `{prop_id, prop_value}`, so the table is by property;
-/// the types that share one (weight, aim time, reliability, recoil, reload,
-/// anomaly armour) roll the same values.
 #[test]
-fn the_lobby_knows_the_values_each_bonus_rolls() {
-    use std::collections::BTreeMap;
+fn an_offer_is_one_to_three_different_modifications() {
+    assert_eq!(RerollChoices::new(&[]), None);
+    assert_eq!(RerollChoices::new(&[1, 2, 3, 4]), None);
+    assert_eq!(RerollChoices::new(&[1, 2, 1]), None);
+    let two = RerollChoices::new(&[5, 4]).unwrap();
+    assert_eq!(two.ids(), [5, 4]);
+    assert_eq!((two.get(1), two.get(2)), (Some(4), None));
+    assert_eq!(RerollChoices::new(&[7]).unwrap().ids(), [7]);
+}
 
-    let data = Modifications::shared();
-    let taken = all_item_mods()
-        .iter()
-        .fold(0u64, |mask, item| mask | item.modifications);
-    let root = ConfigValue::parse(super::super::game_data::file(MODIFICATIONS_PATH)).unwrap();
-    // Property -> type -> (drop weight, value).
-    let mut by_type: BTreeMap<u32, BTreeMap<u8, Vec<(f32, f64)>>> = BTreeMap::new();
-    for row in root.req("modifications").unwrap().children() {
-        let id = number(row.req("id").unwrap()).unwrap();
-        let modification = data.modification(id).unwrap();
-        if modification.drop_weight <= 0.0 || taken & (1 << modification.kind) == 0 {
+/// The modifications the live edit lists add (release/content.tsv's `edit`
+/// rows, content-edit's `append_entry` to `modifications.options`), with
+/// the list that adds each.
+fn appended_modifications() -> Vec<(String, serde_json::Value)> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let manifest = std::fs::read_to_string(root.join("release/content.tsv")).unwrap();
+    let mut rows = Vec::new();
+    for line in manifest.lines().filter(|line| !line.starts_with('#')) {
+        let cells: Vec<&str> = line.split('\t').collect();
+        if cells.first() != Some(&"edit") || !cells[1].ends_with(".json") {
             continue;
         }
-        let props = row
-            .req("ui_desc")
-            .and_then(|desc| desc.req("props_list"))
-            .unwrap()
-            .children();
-        assert_eq!(props.len(), 1, "modification {id} shows one property");
-        let prop_id = u32::try_from(props[0].i32_at("prop_id").unwrap()).unwrap();
-        let value = props[0].req("prop_value").unwrap();
-        let value = value
-            .as_str()
-            .and_then(|text| text.parse::<f64>().ok())
-            .or_else(|| value.as_f32().map(f64::from))
-            .unwrap_or_else(|| panic!("modification {id}: a prop_value"));
-        by_type
-            .entry(prop_id)
-            .or_default()
-            .entry(modification.kind)
-            .or_default()
-            .push((modification.drop_weight, value));
-    }
-    let mut expected: BTreeMap<u32, Vec<f64>> = BTreeMap::new();
-    for (prop_id, kinds) in by_type {
-        for (kind, mut rows) in kinds {
-            // The most common first: the weakest.
-            rows.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let values: Vec<f64> = rows.into_iter().map(|(_, value)| value).collect();
-            assert!(
-                values.windows(2).all(|pair| pair[0].abs() < pair[1].abs()),
-                "property {prop_id}, type {kind}: the rarer, the stronger: {values:?}"
-            );
-            match expected.get(&prop_id) {
-                Some(other) => assert_eq!(
-                    other, &values,
-                    "property {prop_id}: type {kind} rolls other values"
-                ),
-                None => {
-                    expected.insert(prop_id, values);
-                }
-            }
-        }
-    }
-    assert!(expected.len() > 10, "{expected:?}");
-    // The owner's example: +5 % damage is the best, +4 % is not.
-    assert_eq!(expected[&1], [0.01, 0.02, 0.03, 0.04, 0.05]);
-
-    let source =
-        include_str!("../../../../../flash/lobby_menu/src/survarium/item/ModificationRolls.as");
-    let start = source.find("ROLLS:Object = {").expect("the lobby's ROLLS");
-    let rows = &source[start + "ROLLS:Object = {".len()..];
-    let rows = &rows[..rows.find("};").expect("the end of ROLLS")];
-    // `<prop id>:[<first id>,<scale>], // <name>` a line; the movie reads
-    // the five ids' values from modifications.tsv (ModificationValues),
-    // each times the scale (`ModificationRolls.rollsOf`).
-    let tsv = include_str!("../../../../../scripts/content-edit/modifications.tsv");
-    let value_of = |id: u32| -> f64 {
-        tsv.lines()
-            .find_map(|line| {
-                let cells: Vec<&str> = line.split('\t').collect();
-                (cells[0] == id.to_string()).then(|| cells[2].parse().unwrap())
-            })
-            .unwrap_or_else(|| panic!("modifications.tsv: no {id}"))
-    };
-    let lobby: BTreeMap<u32, Vec<f64>> = rows
-        .lines()
-        .map(|line| line.split("//").next().unwrap().trim())
-        .filter(|line| !line.is_empty())
-        .map(|line| {
-            let (prop, row) = line.split_once(':').expect("<prop id>:[first id,scale]");
-            let row = row.trim().trim_end_matches(',');
-            let row = row.trim_start_matches('[').trim_end_matches(']');
-            let [first, scale] = row.split(',').map(str::trim).collect::<Vec<_>>()[..] else {
-                panic!("a ROLLS row: {line}")
-            };
-            let (first, scale): (u32, f64) = (first.parse().unwrap(), scale.parse().unwrap());
-            let values = (first..first + 5)
-                .map(|id| (value_of(id) * scale * 1e6).round() / 1e6)
-                .collect();
-            (prop.trim().parse().unwrap(), values)
-        })
-        .collect();
-    let same = lobby.len() == expected.len()
-        && lobby.iter().zip(&expected).all(|((a, x), (b, y))| {
-            a == b && x.len() == y.len() && x.iter().zip(y).all(|(x, y)| (x - y).abs() < 1e-9)
-        });
-    // An object literal: no comma after the last row.
-    let table: Vec<String> = expected
-        .iter()
-        .map(|(id, values)| {
-            let values: Vec<String> = values.iter().map(f64::to_string).collect();
-            format!("         {id}:[{}]", values.join(","))
-        })
-        .collect();
-    let table = table.join(",\n");
-    assert!(
-        same,
-        "ModificationRolls.ROLLS (its runs of ids, their modifications.tsv values times the scale) should give, by this data:\n{table}"
-    );
-}
-
-/// The lobby shows the premium bonuses (the golden weapons' silver, the
-/// premium armour's experience and reputation) in gold as the most there
-/// is (`ModificationRolls.isPremium`, by `ItemFactory.BONUS_UI`'s property
-/// and value; docs/notes/max-bonus.md). True while no modification gives
-/// that property more, and none rolls it (`ROLLS` would decide then).
-#[test]
-fn the_premium_bonuses_are_the_most_their_property_gives() {
-    use std::collections::BTreeMap;
-
-    let source = include_str!("../../../../../flash/lobby_menu/src/survarium/item/ItemFactory.as");
-    let start = source
-        .find("BONUS_UI:Array = [")
-        .expect("the lobby's BONUS_UI");
-    let rows = &source[start..];
-    let rows = &rows[rows.find('\n').unwrap() + 1..rows.find("\n      ];").unwrap()];
-    // Its values: modifications.tsv's, as the movie reads them
-    // (`ItemFactory.bonusValue`, the build's ModificationValues).
-    let table = include_str!("../../../../../scripts/content-edit/modifications.tsv");
-    let value_of = |id: &str| -> f64 {
-        table
-            .lines()
-            .find_map(|line| {
-                let cells: Vec<&str> = line.split('\t').collect();
-                (cells[0] == id).then(|| cells[2].parse().unwrap())
-            })
-            .unwrap_or_else(|| panic!("modifications.tsv: no {id}"))
-    };
-    // `[<id>,<icon>,<prop id>], // <name>` a line.
-    let premium: BTreeMap<u32, f64> = rows
-        .lines()
-        .map(|line| {
-            let row = line.split("//").next().unwrap().trim();
-            let row = row.trim_end_matches(',').trim_start_matches('[');
-            let fields: Vec<&str> = row.trim_end_matches(']').split(',').collect();
-            let [id, _, prop_id] = fields[..] else {
-                panic!("a BONUS_UI row: {line}")
-            };
-            (prop_id.trim().parse().unwrap(), value_of(id.trim()))
-        })
-        .collect();
-    // Silver, experience and the four factions' reputation.
-    assert_eq!(premium.len(), 6, "{premium:?}");
-
-    let data = Modifications::shared();
-    let taken = all_item_mods()
-        .iter()
-        .fold(0u64, |mask, item| mask | item.modifications);
-    let root = ConfigValue::parse(super::super::game_data::file(MODIFICATIONS_PATH)).unwrap();
-    let mut seen = 0;
-    for row in root.req("modifications").unwrap().children() {
-        let id = number(row.req("id").unwrap()).unwrap();
-        let Some(props) = row
-            .req("ui_desc")
-            .and_then(|desc| desc.req("props_list"))
-            .ok()
-        else {
+        let path = root.join("srp-026g/scripts/content-edit").join(cells[1]);
+        let text = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let edits: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let Some(entries) = edits.get("append_entry").and_then(|value| value.as_array()) else {
             continue;
         };
-        for prop in props.children() {
-            let prop_id = u32::try_from(prop.i32_at("prop_id").unwrap()).unwrap();
-            let Some(&best) = premium.get(&prop_id) else {
-                continue;
-            };
-            seen += 1;
-            let value = prop.req("prop_value").unwrap();
-            let value = value
-                .as_str()
-                .and_then(|text| text.parse::<f64>().ok())
-                .or_else(|| value.as_f32().map(f64::from))
-                .unwrap_or_else(|| panic!("modification {id}: a prop_value"));
-            assert!(
-                value.abs() <= best.abs() + 1e-9,
-                "modification {id} gives property {prop_id} {value}, more than the premium {best}"
-            );
-            let modification = data.modification(id).unwrap();
-            assert!(
-                modification.drop_weight <= 0.0 || taken & (1 << modification.kind) == 0,
-                "modification {id} rolls property {prop_id}: ModificationRolls.ROLLS decides it"
-            );
-        }
-    }
-    assert!(seen >= premium.len(), "{seen}");
-}
-
-/// The ids of the "reliability" modifications ("Надежность"): those that
-/// change nothing but wear.
-fn reliability_ids(data: &Modifications) -> Vec<u32> {
-    data.modifications
-        .iter()
-        .filter(|row| row.only_changes_wear())
-        .map(|row| row.id)
-        .collect()
-}
-
-/// The owner's rule of 2026-10-23 (docs/notes/no-reliability-roll.md):
-/// which modifications are reliability, by the data.
-#[test]
-fn reliability_is_the_ten_rows_that_only_change_wear() {
-    let data = Modifications::shared();
-    let ids = reliability_ids(data);
-    let expected: Vec<u32> = (1200..=1204).chain(2090..=2094).collect();
-    assert_eq!(ids, expected);
-    for &id in &ids {
-        let row = data.modification(id).unwrap();
-        assert_eq!(row.name, "st_modify_reliability");
-        assert!(row.drop_weight > 0.0 && !row.rolls(), "{id}");
-        assert_eq!(row.lobby_info.len(), 1);
-        assert_eq!(row.lobby_info[0].0, "reliability");
-    }
-    // The lobby names a modification by its property: reliability's (123,
-    // `st_multiplicative_reliability_modifier`, "Reliability" /
-    // "Надійність" / "Надежность") is shown by these ten and no other.
-    let root = ConfigValue::parse(super::super::game_data::file(MODIFICATIONS_PATH)).unwrap();
-    let mut showing = Vec::new();
-    for row in root.req("modifications").unwrap().children() {
-        let id = number(row.req("id").unwrap()).unwrap();
-        let props = row
-            .req("ui_desc")
-            .and_then(|desc| desc.req("props_list"))
-            .unwrap()
-            .children();
-        if props
-            .iter()
-            .any(|prop| prop.i32_at("prop_id").unwrap() == 123)
-        {
-            showing.push(id);
-        }
-    }
-    showing.sort_unstable();
-    assert_eq!(showing, expected);
-    // Only these change wear, and every other row with a drop weight rolls.
-    for row in &data.modifications {
-        let wear = row
-            .modifiers
-            .iter()
-            .any(|modifier| WEAR_PARAMETERS.contains(&modifier.path.as_str()));
-        assert_eq!(wear, ids.contains(&row.id), "{}", row.id);
-        if !ids.contains(&row.id) {
-            assert_eq!(row.rolls(), row.drop_weight > 0.0, "{}", row.id);
-        }
-    }
-}
-
-/// No roll of any item gives reliability: a drop's, an upgrade's (both
-/// [`Modifications::roll`]) and a reroll's offer, whatever the item holds,
-/// reliability included.
-#[test]
-fn no_roll_gives_reliability() {
-    let data = Modifications::shared();
-    let reliability = reliability_ids(data);
-    let mut rng = Rng::new(23);
-    let (mut weapons, mut gear) = (0, 0);
-    for item in all_item_mods() {
-        if item.modifications == 0 {
-            continue;
-        }
-        let dict_id = item.dict_id;
-        let kind = item_params(dict_id).map_or("", |params| params.kind);
-        if is_weapon_kind(kind) {
-            weapons += 1;
-        } else {
-            gear += 1;
-        }
-        // The reliability this item could hold, as one from before.
-        let own: Vec<u32> = reliability
-            .iter()
-            .copied()
-            .filter(|&id| data.fits(dict_id, &[], id))
-            .take(1)
-            .collect();
-        for held in [&[][..], &own] {
-            assert!(
-                data.candidates(dict_id, held)
-                    .iter()
-                    .all(|row| !reliability.contains(&row.id)),
-                "{dict_id}"
-            );
-        }
-        for _ in 0..20 {
-            let rolled = data.roll_for_rarity(dict_id, 3, &mut rng);
-            assert!(
-                rolled.iter().all(|id| !reliability.contains(id)),
-                "{dict_id}"
-            );
-            let mut held = own.clone();
-            if let Some(id) = data.roll(dict_id, &held, &mut rng) {
-                assert!(!reliability.contains(&id), "{dict_id}");
-                held.push(id);
-            }
-            for &replaced in &held {
-                if let Some(choices) = data.reroll_choices(dict_id, &held, replaced, &mut rng) {
-                    for choice in choices {
-                        assert!(!reliability.contains(&choice), "{dict_id}");
-                        assert_ne!(choice, replaced);
-                        let others: Vec<u32> =
-                            held.iter().copied().filter(|&id| id != replaced).collect();
-                        assert!(data.fits(dict_id, &others, choice), "{dict_id}");
-                    }
-                }
+        for entry in entries {
+            if entry["file"] == "gameplay/items/modifications/modifications.options"
+                && entry["list"] == "modifications"
+            {
+                rows.push((cells[1].to_owned(), entry["value"].clone()));
             }
         }
     }
-    assert!(
-        weapons >= 50 && gear >= 100,
-        "{weapons} weapons, {gear} gear"
-    );
-
-    // A rifle's reliability rerolls into another, valid modification.
-    let rifle = dict("ak_74m");
-    for _ in 0..200 {
-        let choices = data
-            .reroll_choices(rifle, &[2090, 2000], 2090, &mut rng)
-            .expect("an offer");
-        for choice in choices {
-            assert!(!reliability.contains(&choice));
-            assert!(data.fits(rifle, &[2000], choice));
-        }
-    }
+    rows
 }
 
-/// The stock data, before the edit lists of release/content.tsv: the items
-/// for which reliability was one of three types that roll (backpacks, masks
-/// and respirators, oxygen packs) have two left, so they reach two
-/// modifications of their own by rolls, and none is left to offer for the
-/// reliability of a full one. No item that took a roll before has none now.
-/// On live, `armor.tsv`'s masks give them a third type
+/// The stock data, before the edit lists of release/content.tsv, without
+/// reliability: the items for which it was one of three types (backpacks,
+/// masks and respirators, oxygen packs) have two left, so they reach two
+/// modifications of their own by rolls. No item that took a roll before has
+/// none now. On live, `armor.tsv`'s masks give them a third type
 /// ([`every_item_rolls_three_types_with_the_tables_masks`]).
 #[test]
 fn items_of_few_types_roll_two() {
     let data = Modifications::shared();
-    let reliability = reliability_ids(data);
     let mut rng = Rng::new(4);
     let mut two = Vec::new();
     for item in all_item_mods() {
@@ -853,31 +673,42 @@ fn items_of_few_types_roll_two() {
     );
     assert!(two.contains(&dict("bandit_026_mask")));
 
-    // A full backpack: its reliability has nothing to turn into, its
-    // others another strength of their own type.
+    // A full backpack: each of its two another strength of its own type.
     let backpack = dict("scav_back_1");
-    let full = [1062, 1120, 1201];
-    assert_eq!(data.reroll_choices(backpack, &full, 1201, &mut rng), None);
-    assert!(data.candidates(backpack, &[1062, 1120]).is_empty());
-    assert_eq!(data.roll(backpack, &[1062, 1120], &mut rng), None);
+    let full = [1062, 1120];
+    assert!(data.candidates(backpack, &full).is_empty());
+    assert_eq!(data.roll(backpack, &full, &mut rng), None);
     let choices = data
         .reroll_choices(backpack, &full, 1120, &mut rng)
         .unwrap();
-    for choice in choices {
-        assert!(!reliability.contains(&choice));
+    for &choice in choices.ids() {
         assert_eq!(data.modification(choice).unwrap().kind, 24);
     }
 }
 
-/// The types a roll may give an item with this `available_modifications_mask`
-/// (as bits) that holds nothing: those with a modification that rolls
-/// ([`Modification::rolls`]), less the types of its defaults.
-fn rollable_types(data: &Modifications, mask: u64, defaults: &[u32]) -> u32 {
-    let rolling = data
-        .modifications
+/// The types of `data`'s modifications that roll ([`Modification::rolls`]).
+fn rolling_kinds(data: &Modifications) -> u64 {
+    data.modifications
         .iter()
         .filter(|row| row.rolls())
-        .fold(0_u64, |kinds, row| kinds | 1 << row.kind);
+        .fold(0_u64, |kinds, row| kinds | 1 << row.kind)
+}
+
+/// The types that roll on live: the test archive's and those of the rows the
+/// live edit lists append with a drop weight ([`appended_modifications`]:
+/// back armour, crate refill time and srp's other kinds the stock data lacks).
+fn live_rolling_kinds(data: &Modifications) -> u64 {
+    appended_modifications()
+        .iter()
+        .filter(|(_, row)| row["drop_weight"].as_f64().is_some_and(|weight| weight > 0.0))
+        .map(|(_, row)| row["type_mask"].as_str().unwrap().find('1').unwrap())
+        .fold(rolling_kinds(data), |kinds, kind| kinds | 1 << kind)
+}
+
+/// The types a roll may give an item with this `available_modifications_mask`
+/// (as bits) that holds nothing: those of `rolling`, less the types of its
+/// defaults.
+fn rollable_types(data: &Modifications, rolling: u64, mask: u64, defaults: &[u32]) -> u32 {
     (mask & rolling & !data.kinds_of(defaults.iter().copied())).count_ones()
 }
 
@@ -900,13 +731,12 @@ fn table_masks() -> std::collections::BTreeMap<String, String> {
         .collect()
 }
 
-/// The owner's rule of 2026-10-23 (docs/notes/no-reliability-roll.md): with
+/// The owner's rule of 2026-10-23 (docs/notes/reliability-removed.md): with
 /// reliability out, every item that rolls has at least three types once
 /// `armor.tsv`'s masks are on (masks Armor, oxygen packs Weight limit and
 /// Energy costs, the Pilgrim container Energy costs), so an upgrade is never
-/// refused for nothing to roll and a full item's reliability always has
-/// another type to turn into. The stock test archive's items with the table's
-/// masks laid on.
+/// refused for nothing to roll. The stock test archive's items with the
+/// table's masks laid on.
 #[test]
 fn every_item_rolls_three_types_with_the_tables_masks() {
     let data = Modifications::shared();
@@ -921,6 +751,7 @@ fn every_item_rolls_three_types_with_the_tables_masks() {
             .and_then(|entry| item_params(entry.dict_id))
             .map_or(&[][..], |params| params.default_modifications)
     };
+    let live = live_rolling_kinds(data);
     let mut rolling = 0;
     for entry in &dictionary.items {
         let Some(item) = item_mods(entry.dict_id) else {
@@ -929,7 +760,7 @@ fn every_item_rolls_three_types_with_the_tables_masks() {
         let mask = masks
             .get(&entry.cfg_name)
             .map_or(item.modifications, |mask| bits(mask));
-        let types = rollable_types(data, mask, defaults_of(&entry.cfg_name));
+        let types = rollable_types(data, live, mask, defaults_of(&entry.cfg_name));
         assert!(
             types == 0 || types >= 3,
             "{} rolls {types} types",
@@ -951,7 +782,7 @@ fn every_item_rolls_three_types_with_the_tables_masks() {
         .iter()
         .filter(|(file, _)| !known.contains(file.as_str()) && file.as_str() != unnamed)
     {
-        let types = rollable_types(data, bits(mask), &[]);
+        let types = rollable_types(data, live, bits(mask), &[]);
         assert!(types == 0 || types >= 3, "{file} rolls {types} types");
         packs += 1;
     }
@@ -981,7 +812,7 @@ fn every_item_of_the_built_game_data_rolls_three_types() {
     for item in derive_item_mods(&data, &dictionary).unwrap() {
         let params = params.iter().find(|row| row.dict_id == item.dict_id);
         let defaults = params.map_or(&[][..], |params| params.default_modifications);
-        let types = rollable_types(&table, item.modifications, defaults);
+        let types = rollable_types(&table, rolling_kinds(&table), item.modifications, defaults);
         rolling += usize::from(types > 0);
         if types > 0 && types < 3 {
             let name = &dictionary.item(item.dict_id).unwrap().name;
@@ -990,4 +821,179 @@ fn every_item_of_the_built_game_data_rolls_three_types() {
     }
     assert!(rolling > 150, "{rolling}");
     assert!(short.is_empty(), "fewer than three types: {short:?}");
+}
+
+fn change(kind: u8, value: f32) -> Modifier {
+    Modifier {
+        path: "parameters/k".into(),
+        value,
+        kind,
+    }
+}
+
+fn applied(base: f32, changes: &[Modifier]) -> f32 {
+    apply(base, &changes.iter().collect::<Vec<_>>())
+}
+
+/// The client's rule (0x357F10 / 0x357F80 / 0x358010): the changes to one key
+/// add, then take effect once; the floor is 0.
+#[test]
+fn changes_to_a_key_apply_by_the_clients_rule() {
+    assert_eq!(applied(10.0, &[]), 10.0);
+    // Type 2: -5 % and -10 % are -15 %, not 0.95 x 0.9.
+    let both = applied(10.0, &[change(2, -0.05), change(2, -0.10)]);
+    assert!((both - 8.5).abs() < 1e-5, "{both}");
+    // The floor is 0; nothing caps a rise.
+    assert_eq!(applied(10.0, &[change(2, -0.8), change(2, -0.5)]), 0.0);
+    assert!((applied(10.0, &[change(2, 3.0)]) - 40.0).abs() < 1e-4);
+    // Type 1 adds, type 0 sets to the last value.
+    assert_eq!(applied(10.0, &[change(1, 2.0), change(1, -5.0)]), 7.0);
+    assert_eq!(applied(10.0, &[change(0, 1.0), change(0, 4.0)]), 4.0);
+}
+
+/// A weapon's mod and a defect on one key add their fractions before they
+/// multiply; a key the mod does not touch stays.
+#[test]
+fn a_mod_and_a_defect_on_one_key_add_before_they_multiply() {
+    let data = Modifications::shared();
+    let defect = data
+        .defects
+        .iter()
+        .find(|row| {
+            row.modifiers
+                .iter()
+                .any(|modifier| modifier.path == "parameters/reload_time")
+        })
+        .expect("a defect slows the reload");
+    let slower = defect
+        .modifiers
+        .iter()
+        .find(|modifier| modifier.path == "parameters/reload_time")
+        .unwrap();
+    assert_eq!(slower.kind, 2);
+    // 2044: the reload time -15 %.
+    let alone = data.modified(&[(2044, false)], "parameters/reload_time", 3.167);
+    assert!((alone - 3.167 * 0.85).abs() < 1e-5, "{alone}");
+    let with = data.modified(
+        &[(2044, false), (defect.id, true)],
+        "parameters/reload_time",
+        3.167,
+    );
+    assert!(
+        (with - 3.167 * (1.0 - 0.15 + slower.value)).abs() < 1e-4,
+        "{with}"
+    );
+    assert_eq!(
+        data.modified(&[(2044, false)], "parameters/rounds_per_minute", 600.0),
+        600.0
+    );
+}
+
+/// The properties of the lobby's one order of a card's built-in lines
+/// (`BonusOrder.tsv`, `ItemInfoRenderer.inBonusOrder`), each once.
+fn lobby_bonus_order() -> Vec<u32> {
+    let table =
+        include_str!("../../../../../flash/lobby_menu/tables/survarium/data/BonusOrder.tsv");
+    let mut lines = table.lines().filter(|line| !line.starts_with('#'));
+    assert_eq!(
+        lines.next(),
+        Some("list\tprop:int\tname:String\twords:String\tgroup:survarium.constants.BonusGroup")
+    );
+    let props: Vec<u32> = lines
+        .map(|line| line.split('\t').nth(1).unwrap().parse().unwrap())
+        .collect();
+    let mut once = props.clone();
+    once.sort_unstable();
+    once.dedup();
+    assert_eq!(once.len(), props.len(), "BonusOrder.tsv: a property twice");
+    props
+}
+
+/// The modifications of `data` whose card line has no place in the
+/// lobby's order: the card stops on one built in (`inBonusOrder`).
+fn without_a_bonus_place(data: &Modifications) -> Vec<String> {
+    let order = lobby_bonus_order();
+    data.modifications
+        .iter()
+        .filter(|modification| !order.contains(&modification.shown.property))
+        .map(|modification| format!("{} ({})", modification.id, modification.shown.property))
+        .collect()
+}
+
+#[test]
+fn every_modification_line_has_a_place_in_the_lobbys_bonus_order() {
+    let mut missing = without_a_bonus_place(Modifications::shared());
+    let order = lobby_bonus_order();
+    for (list, row) in appended_modifications() {
+        for prop in row["ui_desc"]["props_list"].as_array().unwrap() {
+            let id = u32::try_from(prop["prop_id"].as_u64().unwrap()).unwrap();
+            if !order.contains(&id) {
+                missing.push(format!("{list}: {} ({id})", row["id"]));
+            }
+        }
+    }
+    assert!(missing.is_empty(), "no row in BonusOrder.tsv: {missing:?}");
+}
+
+/// [`every_modification_line_has_a_place_in_the_lobbys_bonus_order`] on a
+/// server game data file as `release/build-content` makes it
+/// (`SRP_TEST_GAME_DATA`): srp's own modifications too.
+#[test]
+#[ignore = "needs SRP_TEST_GAME_DATA: a server-game-data.db made by release/build-content"]
+fn every_modification_line_of_the_built_game_data_has_a_place_in_the_bonus_order() {
+    use super::super::game_data::GameData;
+    let path = std::env::var_os("SRP_TEST_GAME_DATA").expect("SRP_TEST_GAME_DATA");
+    let data = GameData::open(std::path::Path::new(&path)).unwrap();
+    let file = |path: &str| data.file(path).unwrap_or_else(|| panic!("no {path}"));
+    let table = Modifications::parse(
+        file(MODIFICATIONS_PATH),
+        file(CRAFT_PATH),
+        file(REROLL_PATH),
+    )
+    .unwrap();
+    assert!(table.modifications.len() > 160, "{}", table.modifications.len());
+    let missing = without_a_bonus_place(&table);
+    assert!(missing.is_empty(), "no row in BonusOrder.tsv: {missing:?}");
+}
+
+/// The lobby's tables of what each item can roll (`lobby_rolls`, made at
+/// the lobby's build) give every item the kinds the server's rolls pick
+/// from for it ([`Modifications::candidates`] holding nothing), and each kind
+/// its row.
+#[test]
+fn the_lobbys_tables_are_the_servers_rolls() {
+    let data = Modifications::shared();
+    let [(_, items), (_, kinds), _] = lobby_rolls(super::super::game_data::shared()).unwrap();
+    let listed: std::collections::BTreeMap<u16, Vec<u8>> = items
+        .lines()
+        .skip(1)
+        .map(|line| {
+            let (dict_id, kinds) = line.split_once('\t').unwrap();
+            (
+                dict_id.parse().unwrap(),
+                kinds.split(' ').map(|kind| kind.parse().unwrap()).collect(),
+            )
+        })
+        .collect();
+    for item in all_item_mods() {
+        let mut expected: Vec<u8> = data
+            .candidates(item.dict_id, &[])
+            .iter()
+            .map(|row| row.kind)
+            .collect();
+        expected.sort_unstable();
+        expected.dedup();
+        assert_eq!(
+            listed.get(&item.dict_id).cloned().unwrap_or_default(),
+            expected,
+            "{}",
+            item.dict_id
+        );
+    }
+    assert!(listed.len() > 150, "{}", listed.len());
+    // Every kind listed has its row.
+    let rows: Vec<&str> = kinds.lines().skip(1).collect();
+    for kind in listed.values().flatten() {
+        assert!(rows.iter().any(|row| row.split('\t').next() == Some(&kind.to_string())), "{kind}");
+    }
 }

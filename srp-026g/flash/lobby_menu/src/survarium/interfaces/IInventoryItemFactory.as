@@ -7,6 +7,8 @@ package survarium.interfaces
    {
       
       function invalidateList() : void;
+
+      function redrawItems(ids:Array, kit:Boolean) : void;
       
       function showContextMenu(activeItem:DragSlot) : void;
       
@@ -17,6 +19,9 @@ package survarium.interfaces
       function selectItem(itemId:int) : void;
       
       function getElelementLocked(elementId:uint) : Boolean;
+
+      // The inventory drawn: the server's, or the guesses made on it (LocalPlayerProfile.drawParts).
+      function setupInventoryData(p:Array) : void;
    }
 }
 

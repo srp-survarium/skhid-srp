@@ -2,7 +2,7 @@
 
 > **Version scope: client 0.26g only** (build 2777, no PDB). 0.26g matches
 > are still lockstep, but every message, id and time format differs from
-> 0.21d. The 0.21d page is MATCH-SYNC-021D.md; its history of fixes is the
+> 0.21d. The 0.21d page is `srp-021d/docs/MATCH-SYNC-021D.md`; its history of fixes is the
 > reason behind most numbers here. All addresses are 0.26g's.
 
 > Sections marked *(server, may move)* describe
@@ -113,7 +113,10 @@ since the snapshot, and the world (0xE5 again and 0xE8) only once all of
 that is acked, its parts again every round trip + 50 ms (120 ms at least);
 a world not loaded 1.2 s after its snapshot goes again from a fresh one
 (three times at most); the answers to the client's own inputs wait for the
-load. match.md §30.
+load. match.md §30. A game with client patch 278 (bit 0x08 of its 0xD8) gets
+that replay inside its world's 0xE8, after the effects, which its own reader
+never reads past; its world then goes as soon as its 0xDB is in, a round trip
+sooner.
 
 ## Snapshots
 
@@ -276,6 +279,19 @@ once.
   report that agrees inside that time does not stop it. Its wrong world is
   asked for just ahead of the resync and saved as kind `wrong`, 2 a player
   and 8 a match at most.
+- **A disagreement on a relay the game missed goes at once** (since
+  2026-12-02, `RelayMiss`, match.md section 38): a game the transport knows
+  missed a relay, discard or roster change (dropped unacked, or a relay
+  acked past its history) and whose report, within 1 s
+  (`MISSED_RECENT_MS`) from that tick, is not the CRC of more than half of
+  the games in the simulation is resynced without the settle (2.5 s) and
+  confirm (1 s) waits, once a relay sent after the loss was acked (its line
+  carries again). No report of a tick the games were installing a new
+  place in is judged so (they differ by it then). The verdict is kept apart
+  from the settled judgement (it never goes through `note_report`); the
+  interval, the clock correction and `agrees_now` (past the verdict's tick)
+  still hold the resync. A missed relay alone resyncs nothing. The log line
+  ends "(a relay it missed); resyncing it".
 - A player back in the match (in the others' worlds since its entry) is put
   at the match clock by its first world, as a resynced client is, and its
   inputs are taken while that world is on its way.
@@ -323,6 +339,10 @@ once.
   reported its hash too. An answer to an own input (drop or move) waits from
   its first 0xE5 to its load; after it, it goes if the input is still in the
   game's history, else the sync is done again from a snapshot past it.
+  A game whose 0xD8 says `CARRIED_REPLAY` (0x08, client patch 278) gets no
+  replay messages and no gate: its world goes once its 0xDB is in, with the
+  replay after the effects in the same 0xE8 (`srp_validate::carried`, always
+  packed; one over the game's 0xF000-byte buffer goes as before).
 - **A newcomer wrong from its first report** (match.md §31): after 1 s of
   reports against the majority its world is asked for and saved (kind
   `joiner`), and it is started once more, once, with 30 s more to catch up.
@@ -507,6 +527,7 @@ From `servers/match-server/src/v026g/mod.rs`, read once at start:
 | `SRP_CLOCK_CORRECTION` | `on` | `off`: no 0xE7 |
 | `SRP_CHECK_INITIAL_WORLD` | `on` | `off`: take a first world that already has statistics in it (for when the reader, not the world, is wrong) |
 | `SRP_SNAPSHOT_DIR` | `logs/snapshots` | Where uploaded worlds are saved; `off` or empty for none |
+| `SRP_CAPTURE_MAX_MB` | 200 | The desync captures (`<SRP_SNAPSHOT_DIR>/captures`, `docs/notes/desync_capture.md`) over this together: the oldest go |
 | `SRP_COMPRESS_STATE` | `on` | `off`: 0xE8 goes as it is, not as LZMA2 (match.md §27) |
 | `SRP_ENTRY_STATE_SECONDS` | 4 | A game's first world is kept on its way this long (2 to 5) before its sync starts over; less where its snapshot is old, so that the ticks of the inputs relayed meanwhile stay within 127 of the clock the game waits at |
 | `SRP_RELAY_PACK_MS` | 15 | Relays and drop orders wait this long (at most 50, 0 = off) for others to share their datagram (transport.md §11.1) |
@@ -549,7 +570,12 @@ plain reliables (E3, F3..F5).
 - `SRP_SNAPSHOT_DIR`: saved worlds, with their kind (`unreadable` among
   them; `wrong`: a game's own world as it was found out of step; `split`: a
   game's world at its first report against the majority, with a majority
-  game's `checked` world asked for at the same moment).
+  game's `checked` world asked for at the same moment, until 2026-11-26).
+- `<SRP_SNAPSHOT_DIR>/captures`: the desync captures, one folder a split: a
+  world of each side, timed for one tick, and `capture.json` with the first
+  differing place, object and field (`docs/notes/desync_capture.md`); one
+  "desync capture" line each in the match log. `srp-world-diff` diffs any
+  two dumps the same way.
 - `client-patches/check_world_roundtrip_026g.py <survarium.exe> [dumps]`:
   for each saved world, a late joiner and a resynced game load it and save it at
   once under Unicorn, through every patch hook inside the world's load and save.

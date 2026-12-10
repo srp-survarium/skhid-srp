@@ -1,0 +1,12 @@
+# Patch 298: the particle emitter's bounds grown by its particles without a
+# branch per axis, the same floats (particle_bounds_026g.asm). Only the
+# decision: the site and the code.
+name = "particle_bounds"
+patch = 298
+
+# particle_emitter_instance::tick's box block 0x36015A..0x3606C5, whole
+[[hook]]
+site = "particle.tick_bounds"
+source = "particle_bounds_026g.asm"
+symbol = "particle_bounds"
+limit = 256

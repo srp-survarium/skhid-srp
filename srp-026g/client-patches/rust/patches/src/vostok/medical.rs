@@ -1,8 +1,8 @@
 //! Medical hooks over generated typed native handles. A borrowed player lives
 //! for the paused hook; a core lookup owns one reference until its guard drops.
-use super::{Context, Reg, Thread, drug::DrugsInUse};
+use super::{Context, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}};
 use crate::{
-    medical_skills::{Painkiller, Regeneration, Skills, Stance},
+    medical_skills::{Antitoxin, Course, Overdose, OverdoseKeys, Painkiller, Regeneration, Relief, ReliefMs, Relieved, Running, Skills, Source, Stance},
     raw,
 };
 use super::effect::OwnedEffect;
@@ -13,10 +13,26 @@ use core::{
 };
 
 /// The modifiers of `player`'s current kit (the match profile's, as the static info gave it).
+/// The player's current kit's modifiers: the kit the game links into, empties and reads (its +115h,
+/// one of the profile's three).
 pub(super) fn kit_modifiers(player: raw::Player) -> Option<raw::PlayerParamsModifiersContainer> {
-    // SAFETY: a hook's player owns its profile and current kit.
-    unsafe { Some(player.profile()?.kits().at(usize::from(*player.kit())).modifiers()) }
+    // SAFETY: a hook's live player: its kit byte.
+    let kit = usize::from(unsafe { *player.kit() });
+    if kit >= KITS {
+        return None;
+    }
+    // SAFETY: the live player's match profile.
+    let profile = unsafe { player.profile() }?;
+    // SAFETY: the live profile's first kit.
+    let first = unsafe { profile.kits() };
+    // SAFETY: the profile has three kits, and kit is below that.
+    let kit = unsafe { first.at(kit) };
+    // SAFETY: the profile's live kit holds its modifiers.
+    Some(unsafe { kit.modifiers() })
 }
+
+/// The kits a profile has (player_profile 0x2F7C50 makes three; late join's kit_count is at most 3).
+const KITS: usize = 3;
 
 /// A player a hook reads (the artefact tree's aura too, vostok::artefact_skills).
 #[derive(Clone, Copy)]
@@ -40,15 +56,67 @@ impl<'t> Player<'t> {
             .and_then(|m| unsafe { Skills::parse(*m.medical_ranks(), *m.combo_ranks()) })
             .unwrap_or_default()
     }
-    /// Any painkiller of its inventory in use (set_active's +2B0h, the time
-    /// its protection records are linked into the body parts, 0x33D638).
-    fn painkiller(self) -> Painkiller {
+    /// The pain relief of its drugs in use, each source told apart.
+    pub(super) fn relieved(self) -> Relieved {
         // SAFETY: a hook's player is alive on its thread; a drug in use is
-        // its inventory's medkit, which owns its protection records.
+        // its inventory's medkit, which owns its records and its timers.
+        unsafe {
+            DrugsInUse::of(self.thread, self.at)
+                .filter_map(|drug| {
+                    let item = drug.medkit();
+                    relief(item).source(*item.delay_remaining(), *item.remaining())
+                })
+                .collect()
+        }
+    }
+    /// A painkiller of its inventory relieving it (in use: set_active's
+    /// +2B0h, the time its protection records are linked into the body
+    /// parts, 0x33D638); a medkit's relief is none.
+    fn painkiller(self) -> Painkiller {
+        self.relieved().painkiller()
+    }
+    /// Its painkiller's relief and a medkit's at once or not, as their
+    /// courses have them (in the world: every game, a late joiner and a
+    /// replay agree), with the painkiller's `data/srp_overdose`.
+    pub(super) fn overdose(self) -> Overdose {
+        let (mut painkiller, mut medkit, mut keys) = (None, None, None);
+        // SAFETY: a hook's player is alive on its thread; a drug in use is
+        // its inventory's medkit, which owns its records, its timers and its
+        // item's dictionary entry; its current kit as set_active reads it.
+        unsafe {
+            for drug in DrugsInUse::of(self.thread, self.at) {
+                let item = drug.medkit();
+                let relief = relief(item);
+                let course = course(self.thread, self.at, item);
+                match (relief, relief.source(course.delay_ms, course.remaining_ms)) {
+                    (_, Some(Source::Painkiller)) => {
+                        // its relief runs from the press: its use time, then its active time
+                        let used = raw::engine_apply_modifier(kit_modifiers(self.at), 33, *item.use_delay() as f32, 1.0) as u32;
+                        painkiller = Some(Running {
+                            elapsed_ms: used.saturating_sub(course.delay_ms) + course.active_ms.saturating_sub(course.remaining_ms),
+                            left_ms: course.delay_ms + course.remaining_ms,
+                        });
+                        keys = overdose_keys(item);
+                    }
+                    (Relief::AfterHeal(after), Some(Source::Medkit)) => {
+                        medkit = Some(Running {
+                            elapsed_ms: after.ms().saturating_sub(course.remaining_ms),
+                            left_ms: course.remaining_ms,
+                        });
+                    }
+                    _ => {}
+                }
+            }
+        }
+        keys.map_or(Overdose::None, |keys: OverdoseKeys| keys.overdose(painkiller.zip(medkit).map(|(p, m)| p.with(m))))
+    }
+    /// Any antitoxin of its inventory in use, by the same flag.
+    fn antitoxin(self) -> Antitoxin {
+        // SAFETY: as painkiller.
         let active = unsafe {
-            DrugsInUse::of(self.thread, self.at).any(|drug| painkiller(drug.medkit()))
+            DrugsInUse::of(self.thread, self.at).any(|drug| drug.effect() == Effect::Antitoxin)
         };
-        if active { Painkiller::Active } else { Painkiller::Inactive }
+        if active { Antitoxin::Active } else { Antitoxin::Inactive }
     }
     /// The controller's effective crouch (+201h): it stays set under a low
     /// ceiling after the crouch key is released (0x337830).
@@ -167,16 +235,101 @@ pub(super) unsafe fn name_equal(a: *const u8, b: *const u8) -> bool {
     }
     false
 }
-unsafe fn painkiller(item: raw::Medkit) -> bool {
-    // SAFETY: item owns its declared array of protection records.
-    unsafe {
-        let Some(first) = item.protection() else {
-            return false;
-        };
-        (0..usize::from(*item.protection_count()))
-            .any(|i| name_equal(first.at(i).name(), c"pain".as_ptr().cast()))
+/// A drug's pain relief: a protection record on the pain pool, and its
+/// config's `data/srp_painkiller_sec` for a medkit that relieves after its
+/// heal (its item's dictionary entry's config, which the dictionary keeps for
+/// the match).
+///
+/// # Safety
+/// `item` is a live medkit (its vtable checked) on the hook's thread.
+pub(super) unsafe fn relief(item: raw::Medkit) -> Relief {
+    // SAFETY: item owns its declared array of protection records, each with
+    // its pool's name inline.
+    let pain = unsafe {
+        item.protection().is_some_and(|first| {
+            (0..usize::from(*item.protection_count()))
+                .any(|i| name_equal(first.at(i).name(), c"pain".as_ptr().cast()))
+        })
+    };
+    if !pain {
+        return Relief::None;
+    }
+    // SAFETY: the item's dictionary entry and its config live for the match;
+    // each value's type is read before its use.
+    let seconds = unsafe {
+        item.item().entry().and_then(|entry| entry.config()).and_then(|config| config.root()).and_then(|root| {
+            let data = ConfigValue::read(root).ok()?.table().ok()?.get(c"data").ok()??.table().ok()?;
+            Some(data.get(c"srp_painkiller_sec").ok()?.map(|value| value.number().unwrap_or(f32::NAN)))
+        })
+    };
+    match seconds.flatten() {
+        Some(seconds) => Relief::AfterHeal(ReliefMs::parse(Some(seconds))),
+        None => Relief::Painkiller,
     }
 }
+/// A painkiller's `data/srp_overdose` (content-edit painkiller-overdose-1).
+///
+/// # Safety
+/// As [`relief`].
+unsafe fn overdose_keys(item: raw::Medkit) -> Option<OverdoseKeys> {
+    // SAFETY: as relief's: the entry's config lives for the match.
+    unsafe {
+        let root = item.item().entry()?.config()?.root()?;
+        let data = ConfigValue::read(root).ok()?.table().ok()?.get(c"data").ok()??.table().ok()?;
+        let overdose = data.get(c"srp_overdose").ok()??.table().ok()?;
+        OverdoseKeys::parse(overdose.get(c"toxic_per_sec").ok()??.number().ok()?)
+    }
+}
+/// The hit kind of a toxic dose (survarium::hit_type: base_player::hit's
+/// kind, hit +1Ch), as the gas zones' and Toxic Smoke's.
+const TOXIC: u32 = 4;
+/// Its armour piercing: above any armour, so the worn isolation takes
+/// nothing off (hit_by_type 0x32A058: x (1 - clamp(armour - piercing, 0, 1))).
+const PAST_ANY_ARMOUR: f32 = 1000.0;
+/// The box a dose is taken on: the face, as Toxic Smoke's (its toxic
+/// damage goes to the infection pool).
+const FACE: &CStr = c"face";
+/// A player's simulation tick (`battery.carrier_tick`: EDI now, EBP the
+/// tick's ms): both reliefs at once, the infection pool's dose of the
+/// overlap's time in this tick ([`Overdose::toxic_dose`]), a real toxic hit
+/// with no attacker, as a gas zone's.
+pub fn overdose_tick(ctx: &Context<'_>) {
+    use raw::site::battery_carrier_tick as site;
+    // SAFETY: base_player::tick's live player.
+    let Some(at) = (unsafe { site::player(ctx) }) else { return };
+    // SAFETY: as above: its alive byte.
+    if unsafe { *at.alive() } == 0 {
+        return;
+    }
+    let dose = Player::new(ctx.thread(), at).overdose().toxic_dose(ctx.reg(Reg::Ebp));
+    if dose <= 0.0 {
+        return;
+    }
+    let mut part = raw::HitPartStorage::zeroed();
+    let thread = ctx.thread();
+    DOSE.set(thread, Dose::Applying);
+    // SAFETY: the game's own hit inside the player's tick, as Toxic Smoke
+    // makes it (vostok::technical_smoke) and as a damage zone's
+    // (damage_zone_core::hit_objects 0x319C8B..0x319CAA: no attacker, no
+    // initiator, no source item; an item without an initiator ends the
+    // game, hit_impl 0x2D9CD5): its receiver, the tick's time, a part named
+    // face that lives for the call.
+    unsafe {
+        part.handle().set_name(FACE.as_ptr().cast_mut().cast());
+        raw::engine_player_hit(Some(at.hit_receiver()), ctx.reg(Reg::Edi), None, Some(part.handle()), TOXIC, dose,
+            PAST_ANY_ARMOUR, core::ptr::null::<core::ffi::c_void>(), None);
+    }
+    DOSE.set(thread, Dose::Idle);
+}
+/// An overdose's hit in flight: inside it (`engine_player_hit`, on the
+/// simulation thread, which runs medkit::reduce_damage within) no drug's
+/// protection takes any of it off (the owner: "it cannot be reduced").
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Dose {
+    Idle,
+    Applying,
+}
+static DOSE: super::GameCell<Dose> = super::GameCell::new(Dose::Idle);
 /// # Safety
 /// The player and medkit are live on this hook's simulation thread.
 pub(super) unsafe fn adjusted_duration(
@@ -186,12 +339,24 @@ pub(super) unsafe fn adjusted_duration(
     native: f32,
 ) -> f32 {
     // SAFETY: callers supply the typed objects retained by the native hook.
-    if unsafe { painkiller(item) } {
-        Player::new(thread, player)
-            .skills()
-            .pain_duration_ms(native)
-    } else {
-        native
+    let relief = unsafe { relief(item) };
+    relief.active_ms(native, Player::new(thread, player).skills())
+}
+/// A drug in use where its timers have it, its whole active time as
+/// medkit::tick measures it (the current kit's modifier 34, then the relief).
+///
+/// # Safety
+/// The player holds the medkit; both live on this hook's simulation thread.
+pub(super) unsafe fn course(thread: &Thread, player: raw::Player, item: raw::Medkit) -> Course {
+    // SAFETY: the caller's live objects: the medkit's own timers and the
+    // player's current kit, as set_active reads them (0x33D3D5..0x33D416).
+    unsafe {
+        let native = raw::engine_apply_modifier(kit_modifiers(player), 34, *item.duration() as f32, *item.skill_weight());
+        Course {
+            delay_ms: *item.delay_remaining(),
+            remaining_ms: *item.remaining(),
+            active_ms: adjusted_duration(thread, player, item, native) as u32,
+        }
     }
 }
 /// # Safety
@@ -226,7 +391,26 @@ macro_rules! duration_hook {
         }
     };
 }
-duration_hook!(duration_start, medical_duration_start);
+/// medkit::set_active's duration (both ways, m_active already stored): its
+/// active time, then Fleet Foot's start or end. A movement state's clips take
+/// their speed when the animations are selected (select_animations 0x2D9690),
+/// so an antitoxin turned on or off asks for a selection (+33Eh), as a heal or
+/// a wound does for Adrenalin; the step's cap reads it at every step.
+pub fn duration_start(ctx: &mut Context<'_>) {
+    use raw::site::medical_duration_start as site;
+    // SAFETY: set_active's medkit (EBP) and its holder (EBX) live for the call.
+    let (Some(player), Some(item)) = (unsafe { site::player(ctx) }, unsafe { site::item(ctx) }) else {
+        return;
+    };
+    // SAFETY: as above.
+    let value = unsafe { adjusted_duration(ctx.thread(), player, item, ctx.xmm_f32(0)) };
+    ctx.set_xmm_f32(0, value);
+    let holder = Player::new(ctx.thread(), player);
+    // SAFETY: as above: the live medkit's records.
+    if holder.skills().has_fleet_foot() && unsafe { drug::effect(item) } == Effect::Antitoxin {
+        holder.refresh();
+    }
+}
 duration_hook!(duration_tick, medical_duration_tick);
 duration_hook!(duration_restore, medical_duration_restore);
 pub fn use_time(ctx: &mut Context<'_>) {
@@ -254,17 +438,21 @@ pub fn sprint(ctx: &mut Context<'_>) {
     };
     ctx.set_xmm_f32(0, value);
 }
-/// Take Cover at medkit::tick's heal amount (after drug_amount, which
-/// Medical Training raises): XMM0 the amount of this influence.
+/// medkit::tick's heal amount (after drug_amount, which Medical Training
+/// raises): XMM0 the amount of this influence. A medkit's relief heals
+/// nothing (the tick's part past its heal is taken off), then Take Cover.
 pub fn medicine_heal(ctx: &mut Context<'_>) {
     use raw::site::medical_medicine_heal as site;
-    // SAFETY: medkit::tick's holder (EBP) is live for the tick.
+    // SAFETY: medkit::tick's drug (EDI), its holder (EBP) and the tick's
+    // frame are live for the tick; its remaining time is already the
+    // tick's end (0x33D8AF).
     let value = unsafe {
-        let Some(at) = site::player(ctx) else {
+        let (Some(at), Some(item), Some(frame)) = (site::player(ctx), site::item(ctx), site::frame(ctx)) else {
             return;
         };
+        let share = relief(item).heal_share(*item.remaining(), *frame.elapsed());
         let player = Player::new(ctx.thread(), at);
-        player.skills().medicine_heal(ctx.xmm_f32(0), player.stance())
+        player.skills().medicine_heal(ctx.xmm_f32(0) * share, player.stance())
     };
     ctx.set_xmm_f32(0, value);
 }
@@ -284,24 +472,94 @@ pub fn stopping(ctx: &mut Context<'_>) {
         *frame.sum() = player.skills().stopping_power(*frame.sum(), player.painkiller());
     }
 }
-/// Concentration at breath_vibration_calculator::tick, after apply_modifier
-/// of breath_vibration (61): XMM0 the dispersion that drives the aim's sway,
-/// the tick's argument the dispersion before the modifier.
-pub fn sway(ctx: &mut Context<'_>) {
-    use raw::site::medical_sway as site;
-    // SAFETY: the aimed weapon's breath calculator and its holder are live for
-    // its tick; EBP is the tick's frame, its first argument unchanged.
+/// Modifier 13 `reload_speed`, which every reload state's clip speed takes.
+const RELOAD_SPEED: u32 = 13;
+
+/// Concentration at a reload state's get_weapon_lexeme, after apply_modifier
+/// of reload_speed (13): XMM0 the clip's speed, B x max(0, 1 + S13).
+///
+/// # Safety
+/// `state` is the site's reload state (EDI), live for the call.
+unsafe fn reload_at(ctx: &mut Context<'_>, state: Option<raw::ReloadState>) {
+    // SAFETY: the state's weapon and its user, the player whose kit the
+    // native just read ([[EDI+120h]+8]), are live for the reload.
     let value = unsafe {
-        let (Some(calculator), Some(frame)) = (site::calculator(ctx), site::frame(ctx)) else {
-            return;
-        };
-        let Some(at) = calculator.player() else {
+        let Some(at) = state.and_then(|state| state.weapon()).and_then(|weapon| weapon.user()) else {
             return;
         };
         let player = Player::new(ctx.thread(), at);
-        player.skills().sway(ctx.xmm_f32(0), *frame.dispersion(), player.painkiller())
+        let Some(modifiers) = player.modifiers() else {
+            return;
+        };
+        let factor = raw::engine_apply_modifier(Some(modifiers), RELOAD_SPEED, 1.0, 1.0);
+        player.skills().reload_speed(ctx.xmm_f32(0), factor, player.antitoxin())
     };
     ctx.set_xmm_f32(0, value);
+}
+pub fn reload(ctx: &mut Context<'_>) {
+    // SAFETY: the declared site's EDI.
+    unsafe { reload_at(ctx, raw::site::medical_reload::state(ctx)) }
+}
+pub fn reload_double(ctx: &mut Context<'_>) {
+    // SAFETY: the declared site's EDI.
+    unsafe { reload_at(ctx, raw::site::medical_reload_double::state(ctx)) }
+}
+pub fn reload_pistol(ctx: &mut Context<'_>) {
+    // SAFETY: the declared site's EDI.
+    unsafe { reload_at(ctx, raw::site::medical_reload_pistol::state(ctx)) }
+}
+pub fn reload_shotgun(ctx: &mut Context<'_>) {
+    // SAFETY: the declared site's EDI.
+    unsafe { reload_at(ctx, raw::site::medical_reload_shotgun::state(ctx)) }
+}
+/// Modifier 49 `aim_time`, which the sight's raising and lowering take.
+const AIM_TIME: u32 = 49;
+
+/// Sharp Eye at weapon_core::instant_aim_start / _end, after apply_modifier
+/// of aim_time (49): XMM0 the sight's time, +5F8h x max(0, 1 + S49).
+///
+/// # Safety
+/// `weapon` is the site's weapon (EDI), live for the call.
+unsafe fn aim_at(ctx: &mut Context<'_>, weapon: Option<raw::Weapon>) {
+    // SAFETY: the weapon's user, whose kit the native just read ([EDI+8]).
+    let value = unsafe {
+        let Some(at) = weapon.and_then(|weapon| weapon.user()) else {
+            return;
+        };
+        let player = Player::new(ctx.thread(), at);
+        let Some(modifiers) = player.modifiers() else {
+            return;
+        };
+        let factor = raw::engine_apply_modifier(Some(modifiers), AIM_TIME, 1.0, 1.0);
+        player.skills().aim_time(ctx.xmm_f32(0), factor, player.antitoxin())
+    };
+    ctx.set_xmm_f32(0, value);
+}
+pub fn aim_start(ctx: &mut Context<'_>) {
+    // SAFETY: the declared site's EDI.
+    unsafe { aim_at(ctx, raw::site::medical_aim_start::weapon(ctx)) }
+}
+pub fn aim_end(ctx: &mut Context<'_>) {
+    // SAFETY: the declared site's EDI.
+    unsafe { aim_at(ctx, raw::site::medical_aim_end::weapon(ctx)) }
+}
+/// Second Wind at medkit::tick's first tick of the active time (its use
+/// delay over, remove_affects just called): an antitoxin's holder gets its
+/// energy. Once a use: the native's test (remaining == the whole active time).
+pub fn drug_begin(ctx: &mut Context<'_>) {
+    use raw::site::medical_drug_begin as site;
+    // SAFETY: medkit::tick's drug (EDI) and its holder (EBP) are live for the
+    // tick; the stamina is embedded in the player.
+    unsafe {
+        let (Some(item), Some(at)) = (site::item(ctx), site::player(ctx)) else {
+            return;
+        };
+        if drug::effect(item) != Effect::Antitoxin {
+            return;
+        }
+        let stamina = at.stamina();
+        *stamina.current() = Player::new(ctx.thread(), at).skills().second_wind(*stamina.current(), *stamina.maximum());
+    }
 }
 pub fn initialize(ctx: &mut Context<'_>) {
     // SAFETY: constructor bound the complete model, before first reset/load.
@@ -391,6 +649,54 @@ pub fn movement(ctx: &mut Context<'_>) {
     };
     ctx.set_xmm_f32(0, speed);
 }
+/// Fleet Foot in base_player::movement_speed where its walked and aimed
+/// branches join (0x2DBC84), before the floor of the minimal ratio: XMM0 the
+/// ratio times the kit's movement factor, the frame's `ratio` the state's.
+pub fn speed(ctx: &mut Context<'_>) {
+    use raw::site::medical_speed as site;
+    // SAFETY: movement_speed's live player (EBX) and its own frame (EBP),
+    // whose third argument's slot holds the desired ratio from 0x2DBB9A.
+    let (Some(at), Some(frame)) = (unsafe { site::player(ctx) }, unsafe { site::frame(ctx) }) else {
+        return;
+    };
+    let player = Player::new(ctx.thread(), at);
+    let skills = player.skills();
+    if !skills.has_fleet_foot() {
+        return;
+    }
+    // SAFETY: as above.
+    let ratio = unsafe { *frame.ratio() };
+    ctx.set_xmm_f32(0, skills.movement_ratio(ctx.xmm_f32(0), ratio, player.antitoxin()));
+}
+/// Modifier 4 `movement_speed`, which the step's cap takes.
+const MOVEMENT_SPEED: u32 = 4;
+
+/// Fleet Foot in base_player::max_speed (`movement.cap`, where its walk and
+/// sprint picks join): the desired speed so that the cap is desired x (1 + S4
+/// + the bonus), as the clips' speed.
+pub fn movement_cap(ctx: &mut Context<'_>) {
+    use raw::site::movement_cap as site;
+    // SAFETY: max_speed's live player (ESI) and its own frame (ESP), whose two
+    // locals hold the desired and minimal speeds until it returns.
+    let (Some(at), Some(frame)) = (unsafe { site::player(ctx) }, unsafe { site::frame(ctx) }) else {
+        return;
+    };
+    let player = Player::new(ctx.thread(), at);
+    let skills = player.skills();
+    if !skills.has_fleet_foot() {
+        return;
+    }
+    let Some(modifiers) = player.modifiers() else {
+        return;
+    };
+    // SAFETY: the native getter on the live player's current kit, as max_speed calls it next.
+    let factor = unsafe { raw::engine_apply_modifier(Some(modifiers), MOVEMENT_SPEED, 1.0, 1.0) };
+    let antitoxin = player.antitoxin();
+    // SAFETY: as above.
+    unsafe {
+        *frame.desired() = skills.cap_desired(*frame.desired(), factor, antitoxin);
+    }
+}
 fn refresh_pool(thread: &Thread, pool: Option<raw::MedicalPool>) {
     // SAFETY: hit/heal's pool lives for the hook. Construction has no owner yet.
     unsafe {
@@ -437,6 +743,9 @@ pub fn hit(ctx: &mut Context<'_>) {
 }
 pub fn protect(ctx: &mut Context<'_>) {
     use raw::site::medical_protection as site;
+    if DOSE.get(ctx.thread()) == Dose::Applying {
+        return;
+    }
     // SAFETY: replacement of medkit::reduce_damage's complete body. Entry
     // arguments and protection records are borrowed, pierce stays untouched.
     unsafe {
@@ -453,6 +762,13 @@ pub fn protect(ctx: &mut Context<'_>) {
         let Some(first) = item.protection() else {
             return;
         };
+        // A medkit's relief protects only once its heal is over, without the
+        // painkiller's skills.
+        let relief = relief(item);
+        let source = relief.source(*item.delay_remaining(), *item.remaining());
+        if relief != Relief::None && source.is_none() {
+            return;
+        }
         for i in 0..usize::from(*item.protection_count()) {
             let p = first.at(i);
             if *p.hit_kind() == *hit.kind() && name_equal(p.name(), hit.name()) {
@@ -467,7 +783,7 @@ pub fn protect(ctx: &mut Context<'_>) {
                 let player = Player::new(ctx.thread(), holder.player());
                 let coefficient =
                     raw::engine_apply_modifier(player.modifiers(), 58, *p.coefficient(), 1.0);
-                let coefficient = if name_equal(hit.name(), c"pain".as_ptr().cast()) {
+                let coefficient = if source == Some(Source::Painkiller) && name_equal(hit.name(), c"pain".as_ptr().cast()) {
                     player.skills().pain_coefficient(coefficient)
                 } else {
                     coefficient
@@ -483,7 +799,7 @@ pub fn protect(ctx: &mut Context<'_>) {
 /// becomes active and its holder has the share (Medic's bit, which skill 542 sets), each living
 /// teammate within Cascade's reach plays the kind's own activation glow for the active's length (as
 /// its holder does: Spring blue, Lifebone green, Onyx orange), and a Lifebone's also does to it what
-/// its active does to its holder (the configured affects removed, body, head and pain full). The
+/// its active does to its holder (the configured affects removed, every body part full). The
 /// places reached are the copy's for its whole active (patch 109's aura gives a Spring's and an
 /// Onyx's active to them where it is used, wherever they go, `artefact_skills::activate`); an
 /// activation without the share reaches none.
@@ -515,7 +831,7 @@ pub fn share_active(ctx: &mut Context<'_>) {
                 if kind == crate::artefact_skills::Kind::Lifebone {
                     heal_as_lifebone(item, target.0, time);
                 }
-                if let Some(resource) = item.active_resource() {
+                if let Some(resource) = super::artefact_skills::worn_resource(ctx.thread(), artefact).or_else(|| item.active_resource()) {
                     OwnedEffect::emit(ctx.thread(), resource, Some(length_ms)).play_timed(ctx.thread(), target.0.at, time);
                 }
             }
@@ -524,7 +840,9 @@ pub fn share_active(ctx: &mut Context<'_>) {
     }
 }
 
-/// A Lifebone's active on `target`: its configured affects removed, body, head and pain full.
+/// A Lifebone's active on `target`: its configured affects removed and every body part full, as
+/// patch 54 fills its holder's (artefacts_026g.asm `heals`; the limbs too since the owner's
+/// 2026-11-14 report), each to its own maximum. `infection` is not a body part and is left.
 ///
 /// # Safety
 /// `item` is the activating Lifebone (its removed-affect records its own), `target` a live player
@@ -543,9 +861,10 @@ unsafe fn heal_as_lifebone(item: raw::MedicalArtefact, target: Player<'_>, time:
                 }
             }
         }
-        for name in [c"body", c"head", c"pain"] {
+        for name in [c"body", c"head", c"pain", c"left_hand", c"right_hand", c"left_leg", c"right_leg"] {
             if let Some(pool) = target.pool(name) {
-                raw::engine_increase_health(Some(pool), time, *pool.maximum());
+                let missing = *pool.maximum() - *pool.health();
+                raw::engine_increase_health(Some(pool), time, missing * super::artefact_skills::power(target.thread, item.item().artefact(), crate::artefact_skills::Phase::Active));
             }
         }
     }

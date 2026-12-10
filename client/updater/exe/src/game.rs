@@ -11,25 +11,34 @@ use crate::{
     http::{self, HttpError},
     install::Layout,
     log::log,
-    text, win,
+    text, torrent, win,
 };
 use alloc::{format, string::String, vec::Vec};
 use updater_logic::{
-    download,
+    download::{self, Action, Decision, Event, Failure, Mirrors},
     game::{self, Pin},
     patches::{self as list, Address, Download},
     pipe::{ToLauncher, state, step},
     problem::{Fault, Miss},
+    route::SiteRoute,
+    sha256::{from_hex, to_hex},
     url::Url,
 };
-use windows_sys::Win32::Foundation::ERROR_INVALID_HANDLE;
+
+/// The original files this folder needs: with a base named
+/// (`crate::base`), all but the game's own `resources.db`, which the base
+/// step brings.
+fn files(layout: &Layout) -> &'static [(&'static str, Pin)] {
+    game::files(crate::base::named(layout).ok().flatten().as_ref())
+}
 
 pub fn present(layout: &Layout) -> bool {
-    ["resources.db", "binaries\\x86\\survarium.exe"]
+    let exe = "binaries/x86/survarium.exe";
+    files(layout)
         .iter()
-        .all(|name| {
-            win::file_size(&format!("{}\\{name}", layout.game_dir)).is_ok_and(|size| size > 0)
-        })
+        .map(|(name, _)| *name)
+        .filter(|name| *name == exe || *name == "resources.db")
+        .all(|name| win::file_size(&place(layout, name)).is_ok_and(|size| size > 0))
 }
 
 fn extractor_path(layout: &Layout) -> String {
@@ -65,10 +74,23 @@ pub fn sweep(layout: &Layout) {
     if present(layout) && win::exists(&archive) && win::delete(&archive).is_ok() {
         log!("removed the left-over game download: {archive}");
     }
+    if present(layout) {
+        remove_parts(layout);
+    }
     let output = output_path(layout);
     if win::exists(&output) {
         log!("what the extractor printed in an attempt that was cut short:");
         log_output(&output);
+    }
+}
+
+/// The game files' torrent parts ([`PART`]).
+fn remove_parts(layout: &Layout) {
+    for (name, _) in game::FILES {
+        let part = format!("{}{PART}", place(layout, name));
+        if win::exists(&part) && win::delete(&part).is_ok() {
+            log!("removed the left-over torrent download: {part}");
+        }
     }
 }
 
@@ -122,8 +144,6 @@ fn io_error(action: &str, code: win::Code) -> Option<String> {
 /// What the log calls the archive's download (`download::line`), as
 /// Skhid-without-updater.bat does.
 const LABEL: &str = "skhid-game";
-/// What a failed write of the download is, to tell it from the network's.
-const WRITE_STEP: &str = "write the download";
 
 /// The archive's addresses built into this updater at release time
 /// (`SKHID_BUILTIN_GAME`, the `/game` of the release's list, which
@@ -137,10 +157,10 @@ fn built_in() -> Option<Download> {
 /// Where the archive is, in the order its addresses are tried: the
 /// server's `GET /game` when it offers the pinned archive (a server that
 /// answers always wins), else the addresses built in.
-fn addresses(session: &mut Session, server: Option<&Url>) -> Result<Vec<Address>, Option<String>> {
+fn addresses(session: &mut Session, server: Option<&Url>, site: &SiteRoute) -> Result<Vec<Address>, Option<String>> {
     let mut why = String::from("the update server cannot be reached.");
     if let Some(server) = server {
-        why = match http::get(server, "/game", 64 * 1024, &mut |_, _| session.pump()) {
+        why = match http::get(site, server, "/game", 64 * 1024, &mut |_, _| session.pump()) {
             Ok(body) => match list::parse_game(&body) {
                 Ok(offered) if game::ARCHIVE.matches(offered.size, offered.sha256) => {
                     log!(
@@ -178,8 +198,22 @@ fn check(
     pin: Pin,
     session: &mut Session,
 ) -> Result<Option<win::LockedFile>, Option<String>> {
+    let sha256 = from_hex(pin.sha256.as_bytes()).expect("a pin's SHA-256");
+    check_whole(path, pin.size, &sha256, session)
+}
+
+/// The file at `path` opened and held when it has this size and SHA-256
+/// (hashed now, the launcher shown "checking"); `None` when it is another
+/// file or none.
+pub fn check_whole(
+    path: &str,
+    size: u64,
+    sha256: &[u8; 32],
+    session: &mut Session,
+) -> Result<Option<win::LockedFile>, Option<String>> {
+    let wanted = size;
     match win::file_size(path) {
-        Ok(size) if size != pin.size => return Ok(None),
+        Ok(size) if size != wanted => return Ok(None),
         Err(code) if win::is_missing(code) => return Ok(None),
         Err(code) => return Err(io_error("read the downloaded file size", code)),
         _ => {}
@@ -192,46 +226,86 @@ fn check(
     session.begin_progress();
     session.state(state::CHECKING);
     let (size, hash) = file
-        .verify(&mut |done| session.progress(done, pin.size))
+        .verify(&mut |done| session.progress(done, wanted))
         .map_err(|code| io_error("verify the downloaded file", code))?;
-    Ok(pin.matches(size, hash).then_some(file))
+    Ok((size == wanted && hash == *sha256).then_some(file))
+}
+
+/// A file downloaded whole from its addresses.
+pub struct Wanted<'a> {
+    /// What its lines of the log start with (`download::line`).
+    pub label: &'a str,
+    /// What a failure of every address names.
+    pub name: &'a str,
+    pub size: u64,
+    pub sha256: [u8; 32],
+    /// The player's words when no address gave it, of each one's failure.
+    pub failed: fn(&str) -> String,
 }
 
 /// Returns a read lock only after hashing the bytes actually on disk. The lock
 /// stays alive until the extractor exits, preventing replacement after checking.
 ///
-/// The addresses are tried in their order, each once a run; any failure
-/// moves on to the next, which goes on from the bytes on disk (they are
-/// the same file at every address). A download left by a run that stopped
-/// is gone on from the same way. One line of the log a try and a failure.
+/// The addresses are tried in their order, each once a run
+/// (`download::Mirrors`); any failure moves on to the next, which goes on
+/// from the bytes on disk (they are the same file at every address), and a
+/// slow one with much to go has the others sampled and the fastest gone
+/// on at. A download left by a run that stopped is gone on from the same
+/// way. One line of the log a try, a failure and a decision of speed.
 fn fetch(
     session: &mut Session,
+    site: &SiteRoute,
     addresses: &[Address],
     path: &str,
     pin: Pin,
 ) -> Result<win::LockedFile, Option<String>> {
-    if let Some(file) = check(path, pin, session)? {
+    let wanted = Wanted {
+        label: LABEL,
+        name: game::ARCHIVE_NAME,
+        size: pin.size,
+        sha256: from_hex(pin.sha256.as_bytes()).expect("a pin's SHA-256"),
+        failed: text::game_download_failed,
+    };
+    fetch_whole(session, site, addresses, path, &wanted)
+}
+
+/// [`fetch`] of any file: the game's archive, and the base
+/// (`crate::base`), which is downloaded the same way.
+pub fn fetch_whole(
+    session: &mut Session,
+    site: &SiteRoute,
+    addresses: &[Address],
+    path: &str,
+    wanted: &Wanted,
+) -> Result<win::LockedFile, Option<String>> {
+    let label = wanted.label;
+    let size = wanted.size;
+    if let Some(file) = check_whole(path, size, &wanted.sha256, session)? {
         log!("reusing verified download: {path}");
         return Ok(file);
     }
     let count = addresses.len();
+    let mut mirrors = Mirrors::new(count, 1);
     let mut failed: Vec<(String, String)> = Vec::new();
     let mut misses: Vec<Miss> = Vec::new();
-    for (at, address) in addresses.iter().enumerate() {
+    session.begin_progress();
+    loop {
         if !session.pump() {
             return Err(None);
         }
+        let at = mirrors.at();
+        let address = &addresses[at];
         let host = address.url.host.as_str();
         // A whole file that is here failed its check: it is no part.
         let mut have = win::file_size(path).unwrap_or(0);
-        if have >= pin.size {
+        if have >= size {
             let _ = win::delete(path);
             have = 0;
         }
         log!(
             "{}",
             download::line(
-                LABEL,
+                label,
                 "try",
                 host,
                 &format!(
@@ -241,30 +315,32 @@ fn fetch(
                 )
             )
         );
-        session.begin_progress();
         session.state(state::DOWNLOADING);
-        // Too slow is a failure only while another address remains.
-        let slow = if at + 1 < count {
-            http::Slow::Leave
-        } else {
-            http::Slow::Wait
+        session.restart_speed();
+        mirrors.on(Event::Begin {
+            ticks: win::ticks(),
+            done: have,
+        });
+        let (result, received) = match get(session, site, &mut mirrors, addresses, path, have, wanted)? {
+            Tried::Moved => continue,
+            Tried::Answered(result, received) => (result, received),
         };
-        let (result, received) = get(session, address, path, have, pin, slow)?;
-        let (why, miss) = match result {
+        let (why, miss, failure) = match result {
             Ok(()) => match win::file_size(path).unwrap_or(0) {
-                size if size != pin.size => (
-                    format!("cut short at byte {size} of {}", pin.size),
+                got if got != size => (
+                    format!("cut short at byte {got} of {size}"),
                     Miss::Answered(Fault::CutShort),
+                    Failure::Network,
                 ),
-                _ => match check(path, pin, session)? {
+                _ => match check_whole(path, size, &wanted.sha256, session)? {
                     Some(file) => {
                         log!(
                             "{}",
                             download::line(
-                                LABEL,
+                                label,
                                 "ok",
                                 host,
-                                &format!("{} bytes, SHA-256 verified", pin.size)
+                                &format!("{size} bytes, SHA-256 verified")
                             )
                         );
                         return Ok(file);
@@ -272,18 +348,22 @@ fn fetch(
                     None => {
                         let _ = win::delete(path);
                         (
-                            format!("wrong SHA-256 (not {})", pin.sha256),
+                            format!(
+                                "wrong SHA-256 (not {})",
+                                String::from_utf8_lossy(&to_hex(&wanted.sha256))
+                            ),
                             Miss::Answered(Fault::Damaged),
+                            Failure::Refused,
                         )
                     }
                 },
             },
-            Err(error) => (text::reason(&error), error.miss()),
+            Err(error) => (text::reason(&error), error.miss(), error.failure()),
         };
         log!(
             "{}",
             download::line(
-                LABEL,
+                label,
                 "failed",
                 host,
                 &format!("{why} ({received} bytes received)")
@@ -291,79 +371,104 @@ fn fetch(
         );
         failed.push((host.into(), why));
         misses.push(miss);
+        match mirrors.on(Event::Failed {
+            ticks: win::ticks(),
+            failure,
+        }) {
+            Action::Go { to, decision, .. } => {
+                if let Some(decision) = decision {
+                    let from = win::file_size(path).unwrap_or(0);
+                    log!("{}", decision_line(label, addresses, at, to, from, &decision));
+                }
+            }
+            Action::Stay | Action::GiveUp => break,
+        }
     }
     // Bytes got stay for the next start; no byte, no file.
     if win::file_size(path).is_ok_and(|size| size == 0) {
         let _ = win::delete(path);
     }
-    session.failed(game::ARCHIVE_NAME, &misses);
-    Err(Some(text::game_download_failed(&download::failures(
-        &failed,
-    ))))
+    session.failed(wanted.name, &misses);
+    Err(Some((wanted.failed)(&download::failures(&failed))))
 }
 
-/// One try of one address: its bytes into `path` from byte `from` on, or
-/// from 0 when it gives the whole file again. What it answered and the
-/// bytes received of it; `Err` for a failure here (the disk), not of the
-/// address, and when told to stop (the bytes stay for the next run).
+/// A decision of speed, as a line of the log: `skhid-game  speed  <host>: ...`.
+fn decision_line(
+    label: &str,
+    addresses: &[Address],
+    at: usize,
+    to: usize,
+    from: u64,
+    decision: &Decision,
+) -> String {
+    let host = |index: usize| addresses[index].url.host.clone();
+    download::line(label, "speed", &host(at), &decision.line(to, from, &host))
+}
+
+/// How a try ended.
+enum Tried {
+    /// What the address answered, and the bytes received of it.
+    Answered(Result<(), HttpError>, u64),
+    /// Left for a faster address (`mirrors.at()`), its bytes kept.
+    Moved,
+}
+
+/// One try of the address in use: its bytes into `path` from byte `from`
+/// on, or from 0 when it gives the whole file again. `Err` for a failure
+/// here (the disk), not of the address, and when told to stop (the bytes
+/// stay for the next run).
 fn get(
     session: &mut Session,
-    address: &Address,
+    site: &SiteRoute,
+    mirrors: &mut Mirrors,
+    addresses: &[Address],
     path: &str,
     from: u64,
-    pin: Pin,
-    slow: http::Slow,
-) -> Result<(Result<(), HttpError>, u64), Option<String>> {
-    let opened = if from == 0 {
-        win::File::create(path)
-    } else {
-        win::File::exclusive(path).and_then(|file| file.seek(from).map(|()| file))
-    };
-    // `None` only between the old file closed and the new one made.
-    let mut file = Some(opened.map_err(|code| io_error("save the game download", code))?);
-    let mut written = from;
-    let mut received = 0_u64;
-    let result = http::get_file(
+    wanted: &Wanted,
+) -> Result<Tried, Option<String>> {
+    let (size, label) = (wanted.size, wanted.label);
+    let at = mirrors.at();
+    let address = &addresses[at];
+    let file = win::File::download(path, from)
+        .map_err(|code| io_error("save the download", code))?;
+    let mut moved = false;
+    let saved = http::get_file_into(
+        &file,
+        site,
         &address.url,
         from,
-        pin.size,
-        slow,
-        &mut |to| log!("{LABEL}: {} redirects to {to}", address.text),
-        &mut |at, chunk| {
-            if at != written {
-                // A 200 to a request from a byte on: the whole file again
-                // (the old one closed first: it is open to this alone).
-                file = None;
-                file = Some(
-                    win::File::create(path).map_err(|code| HttpError::Network(WRITE_STEP, code))?,
-                );
-                written = at;
+        size,
+        &mut |to| log!("{label}: {} redirects to {to}", address.text),
+        &mut |done, _| {
+            if !session.progress(done, size) {
+                return false;
             }
-            let Some(out) = &file else {
-                return Err(HttpError::Network(WRITE_STEP, ERROR_INVALID_HANDLE));
+            let event = Event::Progress {
+                ticks: win::ticks(),
+                done,
+                size: Some(size),
             };
-            out.write(chunk)
-                .map_err(|code| HttpError::Network(WRITE_STEP, code))?;
-            written += chunk.len() as u64;
-            received += chunk.len() as u64;
-            Ok(())
+            match mirrors.on(event) {
+                Action::Go { to, decision, .. } => {
+                    if let Some(decision) = decision {
+                        log!("{}", decision_line(label, addresses, at, to, done, &decision));
+                    }
+                    // The whole file here already: nothing to move for.
+                    moved = to != at && done < size;
+                    !moved
+                }
+                Action::Stay | Action::GiveUp => true,
+            }
         },
-        &mut |done, _| session.progress(done, pin.size),
     );
-    let flushed = file.as_ref().map_or(Ok(()), win::File::flush);
     drop(file);
-    match result {
-        Err(HttpError::Stopped) => return Err(None),
-        Err(HttpError::Network(WRITE_STEP, code)) => {
-            return Err(io_error("save the game download", code));
-        }
-        _ => {}
+    match saved {
+        Err(http::DiskError::Write(code)) => Err(io_error("save the download", code)),
+        Err(http::DiskError::Flush(code)) => Err(io_error("flush the download to disk", code)),
+        Ok(_) if moved => Ok(Tried::Moved),
+        Ok(saved) if saved.result == Err(HttpError::Stopped) => Err(None),
+        Ok(saved) => Ok(Tried::Answered(saved.result, saved.received)),
     }
-    flushed.map_err(|code| io_error("flush the download to disk", code))?;
-    if let Err(HttpError::Html(_, read)) = result {
-        received = read;
-    }
-    Ok((result, received))
 }
 
 fn extracted(stage: &str, name: &str) -> String {
@@ -389,18 +494,102 @@ fn clean_stage(stage: &str) {
     win::remove_dir(stage);
 }
 
+/// Beside a game file fetched by torrent. Kept when HTTPS takes over, so the
+/// next start resumes from its checked pieces.
+const PART: &str = ".skhid-torrent";
+
+fn place(layout: &Layout, name: &str) -> String {
+    format!("{}\\{}", layout.game_dir, name.replace('/', "\\"))
+}
+
+/// The missing original files the torrent has as build 2777 has them (its
+/// `bugtrap.dll` and certificate are Skhid's, from the overlay), each
+/// checked by its pin before it is put in place. `Ok(None)`: HTTPS instead.
+fn by_torrent(session: &mut Session, layout: &Layout) -> Result<Option<bool>, Option<String>> {
+    let Some(offered) = torrent::offered(session, layout) else {
+        return Ok(None);
+    };
+    let wanted: Vec<(&str, Pin, usize)> = files(layout)
+        .iter()
+        .filter(|(name, _)| !win::exists(&place(layout, name)))
+        .filter_map(|&(name, pin)| {
+            let index = torrent::file_index(&offered.torrent, &format!("game/{name}"))?;
+            (offered.torrent.files[index].size == pin.size).then_some((name, pin, index))
+        })
+        .collect();
+    if wanted.is_empty() {
+        return Ok(None);
+    }
+    // What the parts of an earlier start hold is on the disk already.
+    let needed = wanted
+        .iter()
+        .map(|(name, pin, _)| {
+            let part = win::file_size(&format!("{}{PART}", place(layout, name))).unwrap_or(0);
+            pin.size.saturating_sub(part)
+        })
+        .sum::<u64>()
+        + (256 << 20);
+    if win::free_space(&layout.game_dir).is_none_or(|free| free < needed) {
+        log!("game: by torrent: {needed} bytes of free space needed: HTTPS");
+        return Ok(None);
+    }
+    let mut files = Vec::new();
+    for (name, _, index) in &wanted {
+        let part = format!("{}{PART}", place(layout, name));
+        win::create_folders(win::split_path(&part).0)
+            .map_err(|code| io_error("create the game's folders", code))?;
+        files.push((*index, part));
+    }
+    log!("game: {} original file(s) by torrent", wanted.len());
+    match torrent::fetch(session, &offered, &files) {
+        torrent::Fetched::Done => {}
+        torrent::Fetched::Stopped => return Err(None),
+        torrent::Fetched::Not(why) => {
+            log!("game: by torrent: {why}: HTTPS");
+            return Ok(None);
+        }
+    }
+    for ((name, pin, _), (_, part)) in wanted.iter().zip(&files) {
+        if check(part, *pin, session)?.is_none() {
+            log!("game: by torrent: {name} is not build 2777's (its pin): HTTPS");
+            let _ = win::delete(part);
+            return Ok(None);
+        }
+    }
+    let mut added: Vec<String> = Vec::new();
+    for ((name, _, _), (_, part)) in wanted.iter().zip(&files) {
+        let target = place(layout, name);
+        if let Err(code) = win::rename(part, &target, false) {
+            for path in added.iter().rev() {
+                let _ = win::delete(path);
+            }
+            return Err(io_error("install the original game files", code));
+        }
+        added.push(target);
+    }
+    log!("installed original game by torrent: {} files added", added.len());
+    Ok(Some(present(layout)).filter(|&present| present))
+}
+
 /// Installs only missing original files. Every extraction and check finishes
 /// before promotion; failed promotions undo only files added by this attempt.
 ///
-/// `server`: the update server, when it answered this run; else the
-/// archive's addresses built into this updater are used.
+/// `server`: the update server, when it answered this run (HTTPS, as with
+/// torrent off); else the torrent first, then the archive's addresses built
+/// into this updater. `site`: the run's route to the update server.
 pub fn ensure(
     session: &mut Session,
     layout: &Layout,
     server: Option<&Url>,
+    site: &SiteRoute,
 ) -> Result<bool, Option<String>> {
     if present(layout) {
         return Ok(false);
+    }
+    if server.is_none()
+        && let Some(added) = by_torrent(session, layout)?
+    {
+        return Ok(added);
     }
     log!("original game files missing; downloading the pinned 0.26g archive");
     // The extractor first: without it 2.9 GB would be downloaded for nothing.
@@ -421,17 +610,26 @@ pub fn ensure(
     // again. This works on a 32-bit updater too: file sizes and progress are
     // u64 throughout.
     let downloaded = win::file_size(&archive_path).is_ok_and(|size| size == game::ARCHIVE.size);
-    let unpacked = game::FILES.iter().map(|(_, size)| size).sum::<u64>();
+    let files = files(layout);
+    let unpacked = files.iter().map(|(_, pin)| pin.size).sum::<u64>();
     let needed = if downloaded { 0 } else { game::ARCHIVE.size } + unpacked + (256 << 20);
-    let free = win::free_space(&layout.game_dir)
-        .ok_or_else(|| Some("Cannot check free disk space for the game installation.".into()))?;
+    let free_space = || {
+        win::free_space(&layout.game_dir)
+            .ok_or_else(|| Some(String::from("Cannot check free disk space for the game installation.")))
+    };
+    let mut free = free_space()?;
+    if free < needed {
+        // Kept torrent parts give way to the archive.
+        remove_parts(layout);
+        free = free_space()?;
+    }
     if free < needed {
         return Err(Some(format!(
             "The game installation needs {needed} bytes of free space; this disk has {free}."
         )));
     }
-    let addresses = addresses(session, server)?;
-    let archive = fetch(session, &addresses, &archive_path, game::ARCHIVE)?;
+    let addresses = addresses(session, server, site)?;
+    let archive = fetch(session, site, &addresses, &archive_path, game::ARCHIVE)?;
     let stage = win::staging_dir(&layout.game_dir)
         .map_err(|code| io_error("create an extraction folder", code))?;
     let result = (|| {
@@ -446,7 +644,7 @@ pub fn ensure(
         let mut command = format!(
             "\"{extractor_path}\" x \"{archive_path}\" -o\"{stage}\" -y -bsp1 -bb0 -sccUTF-8"
         );
-        for (name, _) in game::FILES {
+        for (name, _) in files {
             command.push_str(&format!(" \"Survarium/game/{name}\""));
         }
         let output_path = output_path(layout);
@@ -472,11 +670,11 @@ pub fn ensure(
         if code != 0 {
             return Err(Some(format!(
                 "The game extractor failed (exit {code}). Nothing was installed. What it \
-                 printed is in updater_skhid.log beside the updater."
+                 printed is in game\\logs\\updater_skhid.<date>.log."
             )));
         }
-        for (name, expected) in game::FILES {
-            if win::file_size(&extracted(&stage, name)).ok() != Some(*expected) {
+        for (name, expected) in files {
+            if win::file_size(&extracted(&stage, name)).ok() != Some(expected.size) {
                 return Err(Some(format!(
                     "The extracted game file {name} is missing or has the wrong size. Nothing was installed."
                 )));
@@ -484,7 +682,7 @@ pub fn ensure(
         }
         // Do not silently accept an empty file or a directory in a required
         // destination, and do not overwrite a user's conflicting path.
-        for (name, _) in game::FILES {
+        for (name, _) in files {
             let target = format!("{}\\{}", layout.game_dir, name.replace('/', "\\"));
             if win::exists(&target) && !win::file_size(&target).is_ok_and(|size| size > 0) {
                 return Err(Some(format!(
@@ -505,7 +703,7 @@ pub fn ensure(
             return Err(None);
         }
         let mut added: Vec<String> = Vec::new();
-        for (name, _) in game::FILES {
+        for (name, _) in files {
             let target = format!("{}\\{}", layout.game_dir, name.replace('/', "\\"));
             // Preserve existing files, including the Skhid certificate and DLL.
             if win::exists(&target) {
@@ -533,6 +731,7 @@ pub fn ensure(
     // The extractor is a file of the Skhid archive and stays.
     if result.is_ok() {
         let _ = win::delete(&archive_path);
+        remove_parts(layout);
     }
     result
 }

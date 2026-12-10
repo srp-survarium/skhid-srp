@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# usage: release/build-base [--test] --out <new folder>
+#
+# Makes the base: one archive of everything players' games mount now, the
+# stock resources.db ($SKHID_STOCK_DB) with every patch of the offered-patch
+# list (release/patches.tsv) over it, each file once. With it a game mounts
+# one resources.db in the place of the stock db and that row of patches,
+# and the list starts anew over it. Players are not sent it: their updater
+# makes the same file of the same archives in their folder
+# (client/updater/README.md, "The base") and takes it only with the sha256
+# recorded here; a new player downloads it.
+#   1. reads the list; every patch in the patch cache (checked, else
+#      downloaded from the patches server), the stock db by its sha256;
+#   2. skhid-compact, the players' updater's own compaction built for this
+#      PC (client/updater/logic), writes <out>/resources.db.base_<n>, n the
+#      list's highest revision: for each path the file of the last archive
+#      that has one, files of the same bytes stored once, nothing no path
+#      leads to;
+#   3. srp-game-data same reads it back with this repo's other reader and
+#      compares it with the archives file by file: every path, the same
+#      bytes, no other path, the same empty folders, no byte that is no
+#      file's. Anything else stops here and nothing is recorded;
+#   4. writes <out>/base.tsv, the base's record (lib.sh read_base_list has
+#      its form): the base with its sha256, size and its URL on the patches
+#      server, the stock db, and the list's rows, which are what it is made
+#      of.
+# Nothing is published and no list is changed: release/upload-base <out>
+# does both. Reads only, at nice 10; needs the base's size free in <out>
+# (it says how much before it writes).
+#
+#   --test   the test environment's list (release/patches-test.tsv)
+. "$(dirname "$0")/lib.sh"
+
+which=live out=''
+while (($#)); do
+    case $1 in
+    -h | --help) usage ;;
+    --test) which='test'; shift ;;
+    --out) (($# >= 2)) || usage 1; out=$2; shift 2 ;;
+    *) die "unknown argument $1 (--help)" ;;
+    esac
+done
+[[ -n $out ]] || usage 1
+[[ ! -e $out ]] || die "$out: already there; never overwritten"
+need_cmds curl sha256sum jq
+lower_priority
+load_env SKHID_STOCK_DB
+use_patches "$which"
+[[ -f $SKHID_STOCK_DB ]] || die "SKHID_STOCK_DB: $SKHID_STOCK_DB: no such file"
+stock_sha=${SKHID_TEST_STOCK_SHA256:-$STOCK_DB_SHA256}
+[[ $(cached_sha256 "$SKHID_STOCK_DB") == "$stock_sha" ]] ||
+    die "SKHID_STOCK_DB: $SKHID_STOCK_DB is not the stock 0.26g resources.db (sha256 $stock_sha)"
+read_patch_list
+# A base over a base would be made of the base and the patches over it;
+# release/build-content reads players' files by their patches over the
+# stock db (lib.sh all_patches), which that would not be.
+[[ -z $BASE_ROW ]] || die "$BASE_LIST names a base already (revision $BASE_REV): a base over a base is not built"
+[[ -n $LIST ]] || die "$PATCH_LIST names no patch: the stock db alone is no base"
+compact=$(compact_bin)
+bin=$(game_data_bin)
+cache_patches
+name=resources.db.base_$LIST_TOP
+files=() layers=(--db "$SKHID_STOCK_DB")
+while read -r patch _; do
+    files+=("$PATCH_CACHE/$patch")
+    layers+=(--patch "$PATCH_CACHE/$patch")
+done <<<"$LIST"
+planned=$("$compact" "$SKHID_STOCK_DB" "${files[@]}")
+size=$(sed -n 's/^size //p' <<<"$planned")
+[[ $size =~ ^[1-9][0-9]*$ ]] || die "skhid-compact did not say the base's size: $planned"
+have=$(($(size_of "$SKHID_STOCK_DB") + $(awk '{ s += $3 } END { print s }' <<<"$LIST")))
+say "$name: $size bytes, of the stock db and ${#files[@]} patch(es) of $have bytes in all ($((have - size)) less)"
+mkdir -p "$out"
+free=$(($(stat -f -c '%a * %S' "$out")))
+((free > size + (1 << 30))) || die "$out: $free bytes free, the base is $size"
+made=$("$compact" "$SKHID_STOCK_DB" "${files[@]}" --out "$out/$name")
+say "$made"
+sha=$(sed -n 's/^sha256 //p' <<<"$made")
+[[ $sha =~ ^[0-9a-f]{64}$ && $(size_of "$out/$name") == "$size" ]] || die "skhid-compact did not write $out/$name whole"
+say "checking it against the archives, file by file ..."
+"$bin" same "${layers[@]}" --as "$out/$name" || die "$out/$name is not what the archives show: nothing recorded"
+[[ $(sha256_of "$out/$name") == "$sha" ]] || die "$out/$name: its sha256 on disk is not the one it was written with"
+{
+    printf '# The base: what players'"'"' games mount as their resources.db, and what it is made of.\n'
+    printf '# release/build-base made and checked it; lib.sh read_base_list has the form. A base is\n'
+    printf '# never changed: the next one is another file. Tabs between:\n'
+    printf '# name\tsha256\tsize\turls\n'
+    printf '%s\t%s\t%s\t%s\n' "$name" "$sha" "$size" "$PATCHES_URL/$name"
+    printf 'resources.db\t%s\t%s\n' "$stock_sha" "$(size_of "$SKHID_STOCK_DB")"
+    while read -r patch patch_sha patch_size urls; do
+        printf '%s\t%s\t%s\t%s\n' "$patch" "$patch_sha" "$patch_size" "$urls"
+    done <<<"$LIST"
+} >"$out/base.tsv"
+say
+say "$out/$name: $size bytes, sha256 $sha"
+say "$out/base.tsv: its record"
+say "next: release/upload-base$([[ $which == test ]] && printf ' --test') $out"

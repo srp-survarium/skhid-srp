@@ -17,7 +17,7 @@ fn free_for_all() -> &'static maps::MapMode {
     maps::find(1, maps::weather::DAY, GameMode::FreeForAll).expect("level_01's free-for-all")
 }
 
-fn map_id() -> u8 {
+fn map_id() -> MapId {
     free_for_all().id
 }
 
@@ -31,7 +31,7 @@ fn srp_entry() -> Vec<u8> {
 
 /// The lobby's seating of a match: its places on two sides, places 0 and 2
 /// a squad, the places of `driven` the server's own bots.
-fn seated(players: usize, map_id: u8, driven: &[usize]) -> MatchSetup {
+fn seated(players: usize, map_id: MapId, driven: &[usize]) -> MatchSetup {
     let mut made = setup(players, map_id);
     for place in [0, 2] {
         made.players[place].profile.squad = 1;
@@ -63,7 +63,7 @@ fn sides(registry: &MatchRegistry, match_id: u32) -> (Vec<u8>, Vec<(u8, u8)>) {
     let formed = registry.formed(match_id).expect("the match");
     let options = parse_options(formed.info.options(), Dictionary::shared())
         .expect("options a client reads");
-    assert_eq!(options.map, formed.played);
+    assert_eq!(options.map, formed.played.match_map());
     let kept: Vec<(u8, u8)> = formed
         .profiles
         .iter()
@@ -85,13 +85,19 @@ fn sides(registry: &MatchRegistry, match_id: u32) -> (Vec<u8>, Vec<(u8, u8)>) {
     )
 }
 
-/// Every place of a free-for-all, the server's bots too, is on a side of
-/// its own (4 + its place) and in no squad, whatever the lobby seated it
-/// as; its static info builds, and says the kills that win.
+/// Every place of a free-for-all is on a side of its own (4 + its place)
+/// and in no squad, whatever the lobby seated it as; its static info
+/// builds, and says the kills that win. The server's bots play none: a
+/// free-for-all with a place of theirs is refused (`bots::objective::Mode::
+/// of_match`: they know two teams only).
 #[test]
 fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
-    let ticket = registry.create(seated(5, map_id(), &[3, 4])).unwrap();
+    assert!(matches!(
+        registry.create(seated(5, map_id(), &[3, 4])),
+        Err(crate::v026g::registry::CreateError::Map(_))
+    ));
+    let ticket = registry.create(seated(5, map_id(), &[])).unwrap();
     let (teams, options) = sides(&registry, ticket.match_id);
     assert_eq!(teams, [4, 5, 6, 7, 8]);
     assert_eq!(options, [(4, 0), (5, 0), (6, 0), (7, 0), (8, 0)]);
@@ -102,16 +108,15 @@ fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     assert_eq!(formed.played.mode(), GameMode::FreeForAll);
     assert_eq!(
         formed.places.iter().map(|place| place.driven).collect::<Vec<_>>(),
-        [false, false, false, true, true]
+        [false; 5]
     );
     // srp's entry after the options: tag 3, the kill target.
     assert_eq!(free_for_all().kills_to_win, 30);
     assert!(formed.info.options().ends_with(&srp_entry()));
-    // Its players have their seats; a bot has none.
-    for place in 0..3 {
+    // Its players have their seats.
+    for place in 0..5 {
         assert_eq!(registry.seat(session_of(place)).map(|seat| seat.place), Some(place as u8));
     }
-    assert_eq!(registry.seat(0), None);
 }
 
 /// A match of two teams is made as the lobby seated it: its teams and
@@ -130,22 +135,72 @@ fn a_match_of_two_teams_keeps_the_lobbys_teams_and_squads() {
     }
 }
 
+/// Timed batteries: the server's bots are put in none (`bots::objective::Mode::of_match`), so a match of it with a place
+/// of theirs is refused; one of players only is made, as are batteries and Team Deathmatch with bots above.
+#[test]
+fn a_timed_batteries_match_takes_no_server_bots() {
+    let registry = MatchRegistry::new("127.0.0.1", 1236);
+    let timed = maps::playable_in(GameMode::TimedBatteries).next().expect("a map of timed batteries").id;
+    assert!(matches!(registry.create(seated(5, timed, &[3, 4])), Err(CreateError::Map(id)) if id == timed));
+    let ticket = registry.create(seated(5, timed, &[])).unwrap();
+    assert_eq!(registry.formed(ticket.match_id).unwrap().played.mode(), GameMode::TimedBatteries);
+}
+
+/// The server's bots play only the 16 offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
+/// Batteries and Team Deathmatch, day) in both PvB and private bot rooms: an unoffered
+/// Batteries/TDM map (evening/rain or another level) is refused with server bots and allowed
+/// for players alone.
+#[test]
+fn server_bots_only_play_the_16_supported_pvb_maps() {
+    use session::v026g::match_kind::{BotsFrom, Entry, MatchKind};
+    use session::v026g::pvb::MAPS;
+
+    let registry = MatchRegistry::new("127.0.0.1", 1236);
+    let unoffered = maps::playable()
+        .find(|map| {
+            matches!(map.mode, GameMode::Batteries | GameMode::TeamDeathmatch)
+                && !MAPS.contains(&map.id)
+        })
+        .expect("a playable Batteries/TDM map outside pvb::MAPS")
+        .id;
+
+    for kind in [
+        MatchKind::WithBots(BotsFrom::Play),
+        MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
+    ] {
+        for map_id in [MAP_BATTERIES, MAP_TDM] {
+            let mut ok = seated(5, map_id, &[3, 4]);
+            ok.kind = kind;
+            let ticket = registry.create(ok).expect("supported bot map");
+            registry.end(ticket.match_id);
+        }
+        let mut bad = seated(5, unoffered, &[3, 4]);
+        bad.kind = kind;
+        assert!(
+            matches!(registry.create(bad), Err(CreateError::Map(id)) if id == unoffered),
+            "unoffered map {unoffered} must be refused for {kind:?}"
+        );
+    }
+
+    let ticket = registry.create(seated(5, unoffered, &[])).unwrap();
+    assert_eq!(registry.formed(ticket.match_id).unwrap().played.map().id, unoffered);
+}
+
 /// A free-for-all takes as many players as any match, the server's bots
 /// counted: the game's 20 places, sides 4 to 23; more is no roster.
 #[test]
 fn a_free_for_all_takes_as_many_players_as_any_match() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
     assert_eq!(MAX_PLAYERS, 20);
-    // Three players and eighteen of the server's bots.
-    let bots: Vec<usize> = (3..MAX_PLAYERS + 1).collect();
+    // Twenty-one players (no server bots: they play no free-for-all).
     assert_eq!(
-        registry.create(seated(MAX_PLAYERS + 1, map_id(), &bots)),
+        registry.create(seated(MAX_PLAYERS + 1, map_id(), &[])),
         Err(CreateError::Roster(MAX_PLAYERS + 1))
     );
     // Nothing of a refused match stays.
     assert_eq!(registry.match_count(), 0);
     assert_eq!(registry.seat(session_of(0)), None);
-    let ticket = registry.create(seated(MAX_PLAYERS, map_id(), &bots[..17])).unwrap();
+    let ticket = registry.create(seated(MAX_PLAYERS, map_id(), &[])).unwrap();
     let (teams, _) = sides(&registry, ticket.match_id);
     assert_eq!(teams, (4..24).collect::<Vec<u8>>());
 }
@@ -397,4 +452,146 @@ fn the_first_terminal_world_owns_the_result_during_the_closing_delay() {
     assert_eq!((result.players[0].deaths, result.players[1].deaths), (29, 30));
     assert!(result.players[0].score > result.players[1].score);
     bench.assert_no_faults();
+}
+
+/// A free-for-all with a twist (Racket, `docs/notes/ffa.md` "Twists") arms
+/// every profile it gives the clients, its first players' and a late
+/// joiner's; the lobby's profiles are as they were, and a plain one's stay
+/// as the lobby gave them.
+#[test]
+fn a_racket_match_arms_every_profile_it_gives_late_joiners_too() {
+    use survarium::v026g::twist::{Armed, Played, Twist};
+    let gun = |name: &str| {
+        Dictionary::shared()
+            .item_named(name)
+            .expect("a gun of the 0.26g dictionary")
+            .dict_id
+    };
+    let sniper = |mut player: MatchPlayer| {
+        player.profile.items[0].dict_id = gun("svd");
+        player
+    };
+    let guns = |registry: &MatchRegistry, match_id: u32| -> Vec<u16> {
+        let formed = registry.formed(match_id).expect("the match");
+        let options = parse_options(formed.info.options(), Dictionary::shared())
+            .expect("options a client reads");
+        assert_eq!(options.players, formed.profiles, "the clients get what the server keeps");
+        formed.profiles.iter().map(|profile| profile.items[0].dict_id).collect()
+    };
+    let registry = MatchRegistry::new("127.0.0.1", 1237);
+    let mut made = setup(2, map_id());
+    for player in &mut made.players {
+        *player = sniper(player.clone());
+    }
+    let map = maps::MatchMap::of(map_id()).unwrap();
+    let racket = Armed::Racket(survarium::v026g::racket::Gun::Ak12);
+    made.played = Played::twisted(map, racket).expect("a free-for-all's");
+    let racket = registry.create_growing(made).unwrap().match_id;
+    assert_eq!(registry.formed(racket).unwrap().played.twist(), Some(Twist::Racket));
+    assert_eq!(guns(&registry, racket), [gun("ak_12"); 2]);
+    registry.set_admitting(
+        racket,
+        2,
+        Ok(Instant::now() + Duration::from_secs(60)),
+        LivePhase::Playing,
+    );
+    assert!(registry.join_running(racket, sniper(newcomer(2, 0))).is_ok());
+    assert_eq!(guns(&registry, racket), [gun("ak_12"); 3]);
+    // The same players in a plain free-for-all keep their rifles.
+    let mut made = setup(2, map_id());
+    for player in &mut made.players {
+        *player = sniper(player.clone());
+        player.session_id += 0x100;
+    }
+    let plain = registry.create(made).unwrap().match_id;
+    assert_eq!(guns(&registry, plain), [gun("svd"); 2]);
+}
+
+/// A Cowboy free-for-all of the Colt alone (`docs/notes/ffa-cowboy.md`)
+/// gives every place's kits the Colt Python alone, in the first slot.
+#[test]
+fn a_cowboy_match_gives_everyone_a_colt_python() {
+    use survarium::v026g::cowboy::Variation;
+    use survarium::v026g::twist::{Armed, Played};
+    let registry = MatchRegistry::new("127.0.0.1", 1238);
+    let mut made = setup(3, map_id());
+    let map = maps::MatchMap::of(map_id()).unwrap();
+    made.played =
+        Played::twisted(map, Armed::Cowboy(Variation::Colt)).expect("a free-for-all's");
+    let id = registry.create(made).unwrap().match_id;
+    let formed = registry.formed(id).unwrap();
+    let python = Dictionary::shared().item_named("magnum").unwrap().dict_id;
+    for profile in &formed.profiles {
+        for kit in &profile.kits {
+            let (index, _) = kit.slots[7].expect("a gun in slot 7");
+            assert_eq!(profile.items[usize::from(index)].dict_id, python);
+            assert_eq!(kit.slots[10], None);
+        }
+    }
+}
+
+/// A Pistols free-for-all (`docs/notes/ffa-pistols.md`) gives every place,
+/// a late joiner's too, the same two kits, a pistol each in the first slot
+/// and nothing in the second, and leaves the third kit not loaded: the
+/// profiles the clients read are the ones the server keeps.
+#[test]
+fn a_pistols_match_gives_everyone_the_same_two_pistol_kits() {
+    use survarium::v026g::loadouts::category;
+    use survarium::v026g::match_msgs::static_info::{KIT_NOT_LOADED, KIT_USABLE};
+    use survarium::v026g::pistols::{Band, Pair};
+    use survarium::v026g::twist::{Armed, Played, Twist};
+    use survarium::v026g::match_msgs::static_info::MatchKit;
+    // Every place with three kits, as an account has.
+    let three = |mut player: MatchPlayer| {
+        while player.profile.kits.len() < 3 {
+            let id = player.profile.kits.len() as u32 + 1;
+            player.profile.kits.push(MatchKit::empty(id, ""));
+        }
+        player
+    };
+    let registry = MatchRegistry::new("127.0.0.1", 1239);
+    let mut made = setup(2, map_id());
+    for player in &mut made.players {
+        *player = three(player.clone());
+    }
+    let map = maps::MatchMap::of(map_id()).unwrap();
+    let mut roll = 0;
+    let pair = Pair::deal(Band::Low, &mut |n| {
+        roll += 1;
+        roll % n
+    });
+    made.played = Played::twisted(map, Armed::Pistols(pair)).expect("a free-for-all's");
+    let id = registry.create_growing(made).unwrap().match_id;
+    assert_eq!(registry.formed(id).unwrap().played.twist(), Some(Twist::Pistols));
+    registry.set_admitting(id, 2, Ok(Instant::now() + Duration::from_secs(60)), LivePhase::Playing);
+    assert!(registry.join_running(id, three(newcomer(2, 0))).is_ok());
+    let formed = registry.formed(id).unwrap();
+    let options = parse_options(formed.info.options(), Dictionary::shared()).expect("options a client reads");
+    assert_eq!(options.players, formed.profiles, "the clients get what the server keeps");
+    assert_eq!(formed.profiles.len(), 3);
+    let dictionary = Dictionary::shared();
+    let kits = |profile: &survarium::v026g::match_msgs::static_info::MatchProfile| -> Vec<(u8, Option<u16>)> {
+        profile
+            .kits
+            .iter()
+            .map(|kit| (kit.state, kit.slots[7].map(|(index, _)| profile.items[usize::from(index)].dict_id)))
+            .collect()
+    };
+    let first = kits(&formed.profiles[0]);
+    for profile in &formed.profiles {
+        assert_eq!(kits(profile), first, "everyone's the same");
+        for (kit, &(state, gun)) in profile.kits.iter().zip(&first) {
+            match gun {
+                Some(gun) => {
+                    assert_eq!(state, KIT_USABLE);
+                    assert_eq!(dictionary.item(gun).unwrap().category, category::PISTOLS);
+                    assert_eq!(kit.slots[10], None);
+                }
+                None => assert_eq!(state, KIT_NOT_LOADED),
+            }
+        }
+    }
+    let states: Vec<u8> = first.iter().map(|&(state, _)| state).collect();
+    assert_eq!(states, [KIT_USABLE, KIT_USABLE, KIT_NOT_LOADED]);
+    assert_ne!(first[0].1, first[1].1, "two different pistols");
 }

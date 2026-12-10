@@ -1,0 +1,36 @@
+name = "observer_turn"
+patch = 266
+
+[[hook]]
+site = "sights.press"
+handler = "on_input"
+order = 1
+
+[[hook]]
+site = "carry.construct"
+handler = "on_construct"
+order = 3
+
+[[hook]]
+site = "carry.save"
+handler = "on_save"
+order = -1
+
+[[hook]]
+site = "carry.load"
+handler = "on_load"
+order = -1
+
+[[hook]]
+site = "carry.damage_bones"
+handler = "on_damage"
+order = 1
+
+[[hook]]
+site = "freeze.player_tick"
+handler = "on_step_start"
+order = 1
+
+[[hook]]
+site = "observer_turn.end"
+handler = "on_step_end"

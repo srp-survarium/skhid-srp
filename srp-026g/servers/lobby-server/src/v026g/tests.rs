@@ -5,6 +5,7 @@
 //! - `udp_tests`: the whole server over real localhost UDP.
 
 use super::test_client as client;
+use survarium::v026g::maps::MapId;
 
 mod core_tests;
 mod udp_tests;
@@ -38,6 +39,9 @@ pub(super) struct TestHost {
     pub live: Mutex<std::collections::HashMap<u32, super::LiveView>>,
     /// Every place given to a new session: `(match, account, session)`.
     pub reseated: Mutex<Vec<(u32, u32, u32)>>,
+    /// Places held for a player who timed out, by `(match, place)`: how
+    /// long ago (`MatchHost::rejoin_hold`).
+    pub rejoin_holds: Mutex<std::collections::HashMap<(u32, usize), std::time::Duration>>,
 }
 
 /// Where the test host says its matches are.
@@ -51,7 +55,7 @@ impl MatchHost for TestHost {
         // A free-for-all, as the registry makes it (`MatchRegistry::create`):
         // each place on a side of its own and in no squad, whatever the
         // lobby seated it as. `made` keeps what the lobby asked for.
-        let map = setup.map.map();
+        let map = setup.played.map();
         let free_for_all = map.mode == maps::GameMode::FreeForAll;
         let mut made = self.made.locked();
         let match_id = 0xA000 + made.len() as u32;
@@ -69,10 +73,13 @@ impl MatchHost for TestHost {
                     profile
                 })
                 .collect(),
-            map: setup.map,
+            map: setup.played.match_map(),
             match_id,
             match_level: setup.match_level,
             score_weights: SCORE_WEIGHTS,
+            privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
+            ladder: None,
+            start: survarium::v026g::match_msgs::static_info::Start::Countdown,
         };
         StaticInfo::new(&options, Dictionary::shared()).map_err(|error| error.to_string())?;
         self.open.locked().insert(match_id);
@@ -139,6 +146,10 @@ impl MatchHost for TestHost {
         }
         known && self.is_open(match_id)
     }
+
+    fn rejoin_hold(&self, match_id: u32, place: usize, _: std::time::Instant) -> Option<std::time::Duration> {
+        self.rejoin_holds.locked().get(&(match_id, place)).copied()
+    }
 }
 
 /// An account and a session for it, as the login server makes them.
@@ -188,10 +199,13 @@ fn the_maps_played_are_playable_ones_of_the_modes_asked_for() {
         parse_modes("6,8"),
         Some(vec![maps::GameMode::Blackout, maps::GameMode::FreeForAll])
     );
+    // Freeze Tag is 12 and Artifact Hunt 13; 7 (Scarcity's) is no mode yet.
+    assert_eq!(parse_modes("12, 13"), Some(vec![maps::GameMode::FreezeTag, maps::GameMode::ArtefactHunt]));
+    assert_eq!(parse_modes("7"), None);
     // 0.21d's modes 0 and 1 are none of 0.26g's; nothing is not a list.
     assert_eq!(parse_modes("1,2"), None);
     assert_eq!(parse_modes(""), None);
-    assert_eq!(parse_maps(" 61 ,62"), Some(vec![61, 62]));
+    assert_eq!(parse_maps(" 61 ,62"), Some(vec![MapId::new(61), MapId::new(62)]));
     assert_eq!(parse_maps("61,x"), None);
 
     let all = map_pool(&[Batteries, TimedBatteries, TeamDeathmatch], &[]);
@@ -209,11 +223,11 @@ fn the_maps_played_are_playable_ones_of_the_modes_asked_for() {
     );
     // A list keeps only what can be played in the modes: the broken and
     // test ids of the dictionary never get in.
-    assert_eq!(map_pool(&[Batteries, TimedBatteries, TeamDeathmatch], &[all[0], 11, 45, 250]), [all[0]]);
+    assert_eq!(map_pool(&[Batteries, TimedBatteries, TeamDeathmatch], &[all[0], MapId::new(11), MapId::new(45), MapId::new(250)]), [all[0]]);
     assert!(map_pool(&[TeamDeathmatch], &[all[0]]).len() <= 1);
 
     // The default: every mode, Blackout's maps and the free-for-alls too
-    // (the test data has no Research maps), by id.
+    // (the test data has no Research or Artifact Hunt maps), by id.
     let settings = Settings::local("127.0.0.1:0");
     let blackout = map_pool(&[maps::GameMode::Blackout], &[]);
     assert!(!blackout.is_empty());

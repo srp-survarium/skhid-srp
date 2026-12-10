@@ -4,6 +4,7 @@ package survarium.controls
    import flash.display.DisplayObject;
    import flash.display.MovieClip;
    import flash.display.Sprite;
+   import survarium.player.ReasonsTip;
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
@@ -26,7 +27,7 @@ package survarium.controls
    import survarium.Util;
    import survarium.data.IconContainer;
    import survarium.data.LocalizationData;
-   import survarium.lobbypick.LobbyButton;
+   import survarium.face.FaceButton;
    import survarium.gsearch.LobbyGameSearch;
    import survarium.gsearch.MatchMakingSettings;
    import survarium.messages.MessageBase;
@@ -54,8 +55,15 @@ package survarium.controls
       // lobby window opened or closed (LobbyMenu, exe patch 81, docs/notes/lobby-scenes.md)
       public static const LOBBY_WINDOW:String = "lobbyWindow";
 
+      // dispatched by the face button (left of the lobby button): the faces' window opened or
+      // closed (LobbyMenu, docs/notes/face-choice.md)
+      public static const FACE_WINDOW:String = "faceWindow";
+
       // the lobby button: the player panel's (topPanelLeftContainer_56)
-      public var btn_lobby:LobbyButton;
+      public var btn_lobby:PanelButton;
+
+      // the face button: the player panel's, left of the lobby button
+      public var btn_face:FaceButton;
 
       private var _show_query:Boolean = true;
       
@@ -155,6 +163,22 @@ package survarium.controls
 
       private var _band:DisplayObject;
 
+      // A clock in the unused gold-balance space, visible until the last ordered answer.
+      private var _sync:ReasonsTip = new ReasonsTip();
+
+      public function showPending(value:Boolean) : void
+      {
+         if(!value && this._sync.visible)
+         {
+            this._sync.hideNow();
+         }
+         this._sync.visible = value;
+         if(value)
+         {
+            this._sync.tipData = {name:LocalizationData.getName("st_srp_lobby_sync_pending")};
+         }
+      }
+
       // The game's own label of Play while it is the rooms' Leave, and ours.
       private var _roomsPlayLabel:String;
 
@@ -165,6 +189,7 @@ package survarium.controls
          super();
          trace("StatusPanel",this.panel_player,this.right_corner);
          this.btn_lobby = this.panel_player.btn_lobby;
+         this.btn_face = this.panel_player.btn_face;
          this.right_corner = this.panelFaction;
          this.icon_generic = this.panel_player.icon_generic;
          this.btn_add_regular_money = this.panel_player.btn_add_regular_money;
@@ -174,6 +199,20 @@ package survarium.controls
          this.videoTutorial = this.left_corner.videoTutorial;
          // No gold: its box in the top bar is hidden (the owner, 2026-11-08).
          this.btn_add_premium_money.visible = false;
+         this._sync.x = this.btn_add_premium_money.x + 10;
+         this._sync.y = this.btn_add_premium_money.y + this.btn_add_premium_money.height / 2;
+         this._sync.focusable = false;
+         this._sync.graphics.lineStyle(1.5,0xe3c98f);
+         this._sync.graphics.beginFill(0x171717,0.8);
+         this._sync.graphics.drawCircle(0,0,7);
+         this._sync.graphics.endFill();
+         this._sync.graphics.moveTo(0,-4);
+         this._sync.graphics.lineTo(0,0);
+         this._sync.graphics.lineTo(3,2);
+         this.panel_player.addChild(this._sync);
+         this._sync.validateNow();
+         this._sync.tooltipRendererName = "SrvProfileTipRendererStyled";
+         this._sync.visible = false;
          this.txGeneric.mouseEnabled = this.btn_add_regular_money.mouseEnabled = false;
          this.playBtn = this.play_container.playBtn;
          this.factionHint = this.panelFaction.factionHint;
@@ -515,6 +554,7 @@ package survarium.controls
             constraints.addElement("top_menu",this._topMenu,Constraints.CENTER_H);
          }
          this.btn_lobby.addEventListener(ButtonEvent.CLICK,this.onClickLobby);
+         this.btn_face.addEventListener(ButtonEvent.CLICK,this.onClickFace);
          this.left_corner.btnKnowledgeBase.addEventListener(ButtonEvent.CLICK,this.onKnowlengeBaseClick);
          var date:Date = new Date();
          _time = getTimer() - date.milliseconds - int(date.seconds) * 1000;
@@ -779,6 +819,11 @@ package survarium.controls
       private function onClickLobby(e:ButtonEvent) : void
       {
          dispatchEvent(new Event(LOBBY_WINDOW));
+      }
+
+      private function onClickFace(e:ButtonEvent) : void
+      {
+         dispatchEvent(new Event(FACE_WINDOW));
       }
 
       private function onClickSettings() : void

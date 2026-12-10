@@ -20,7 +20,8 @@
 //! - The mode's rule ([`ModeRule`]): [`Gather`] (modes 2 and 3,
 //!   `gather_victory_items_rule_core` 0x313CA0, `match_time_vi_spawn_rule_
 //!   core` 0x3149B0), [`Tdm`] (`tdm_rule_core` 0x316340), [`Research`]
-//!   (exe patch 53).
+//!   (exe patch 53); a free-for-all has none, but exe patch 142's
+//!   [`SpawnHistory`] (40 bytes) in its place.
 //! - [`KillsDeaths`] for each place (`kd_stats_rule` 0x323870): u16
 //!   kills, u16 deaths, bool online.
 //! - The blackboard's `team_1_respawn`, `team_2_respawn` (0x323D60).
@@ -39,6 +40,9 @@
 //!   places;
 //! - mode 3's `m_available_victory_items_count` at most the map's
 //!   batteries (LIKELY: the spawner stops there);
+//! - a spawn history: each place none, one or two points (never a second
+//!   without a first), each under the map's team-2 points (the group it
+//!   indexes);
 //! - Research: 1 to 3 units, a progress and every mark at most a whole
 //!   capture (a mark is the progress or its rest at entry, 0x324350:
 //!   research_mode.md; LIKELY), the taking and owning team a team or 2
@@ -72,7 +76,7 @@ const KILLS_DEATHS: usize = 5;
 /// `tdm_rule_core`'s bytes (0x316340): the tickets, two masks.
 const TDM: usize = 12;
 /// `items_mask` is a u16.
-const MAX_BATTERIES: usize = 16;
+pub(super) const MAX_BATTERIES: usize = 16;
 /// Every map has a container for each team.
 const CONTAINERS: usize = 2;
 
@@ -232,7 +236,140 @@ impl Tdm {
     }
 }
 
-/// A research unit (`rr_write`): 96 bytes.
+/// A team-2 respawn point a place spawned at in a free-for-all, by its
+/// index in the map's team-2 group (exe patch 142, ffa.md "Choice"):
+/// 0 to 254; 0xFF on the wire is none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpawnPoint(u8);
+
+impl SpawnPoint {
+    /// The point of index `index` of the team-2 group, if a byte holds it.
+    pub const fn new(index: usize) -> Option<Self> {
+        if index < u8::MAX as usize {
+            Some(Self(index as u8))
+        } else {
+            None
+        }
+    }
+
+    pub const fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
+/// The points a place last spawned at in a free-for-all, the latest
+/// first: none before its first spawn of the match (or after it entered
+/// again), at most two.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LastSpawns {
+    #[default]
+    None,
+    One(SpawnPoint),
+    Two(SpawnPoint, SpawnPoint),
+}
+
+impl LastSpawns {
+    /// After a spawn at `point`: it, then the latest before it.
+    pub const fn after(self, point: SpawnPoint) -> Self {
+        match self {
+            Self::None => Self::One(point),
+            Self::One(last) | Self::Two(last, _) => Self::Two(point, last),
+        }
+    }
+
+    /// Whether the point of index `index` is one of them.
+    pub fn has(self, index: usize) -> bool {
+        self.points().any(|point| point.index() == index)
+    }
+
+    pub fn points(self) -> impl Iterator<Item = SpawnPoint> {
+        let (last, before) = match self {
+            Self::None => (None, None),
+            Self::One(last) => (Some(last), None),
+            Self::Two(last, before) => (Some(last), Some(before)),
+        };
+        last.into_iter().chain(before)
+    }
+
+    /// `[latest, the one before]`, 0xFF for none; a second without a first
+    /// is no history.
+    fn read(bytes: [u8; 2]) -> Option<Self> {
+        match bytes {
+            [u8::MAX, u8::MAX] => Some(Self::None),
+            [u8::MAX, _] => None,
+            [last, u8::MAX] => Some(Self::One(SpawnPoint(last))),
+            [last, before] => Some(Self::Two(SpawnPoint(last), SpawnPoint(before))),
+        }
+    }
+
+    fn bytes(self) -> [u8; 2] {
+        match self {
+            Self::None => [u8::MAX; 2],
+            Self::One(last) => [last.0, u8::MAX],
+            Self::Two(last, before) => [last.0, before.0],
+        }
+    }
+}
+
+/// Exe patch 142's spawn history: each place's [`LastSpawns`], two bytes a
+/// place for the 20, written in a free-for-all after the respawn rule's own
+/// bytes (at `player_respawn_rule_core::serialize`'s end, 0x316FB8; read
+/// at its deserialize's, 0x317038). It is the world's, so a late joiner,
+/// a resync, a rollback and a replay's seek have it as every game does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SpawnHistory([LastSpawns; MAX_PLAYERS]);
+
+impl SpawnHistory {
+    pub const LEN: usize = 2 * MAX_PLAYERS;
+    /// A match's start: nobody spawned yet.
+    pub const EMPTY: Self = Self([LastSpawns::None; MAX_PLAYERS]);
+
+    /// Its [`SpawnHistory::LEN`] bytes, or `None`.
+    pub fn read(bytes: &[u8]) -> Option<Self> {
+        let (pairs, rest) = bytes.as_chunks::<2>();
+        if !rest.is_empty() || pairs.len() != MAX_PLAYERS {
+            return None;
+        }
+        let mut history = Self::EMPTY;
+        for (place, &pair) in history.0.iter_mut().zip(pairs) {
+            *place = LastSpawns::read(pair)?;
+        }
+        Some(history)
+    }
+
+    pub fn bytes(&self) -> [u8; Self::LEN] {
+        let mut out = [u8::MAX; Self::LEN];
+        for (pair, place) in out.as_chunks_mut::<2>().0.iter_mut().zip(self.0) {
+            *pair = place.bytes();
+        }
+        out
+    }
+
+    pub fn of(&self, place: Place) -> LastSpawns {
+        self.0.get(place.index()).copied().unwrap_or_default()
+    }
+
+    /// `place` spawned at `point`.
+    pub fn spawned(&mut self, place: Place, point: SpawnPoint) {
+        if let Some(last) = self.0.get_mut(place.index()) {
+            *last = last.after(point);
+        }
+    }
+
+    /// `place` entered the match: whoever has it starts with none.
+    pub fn entered(&mut self, place: Place) {
+        if let Some(last) = self.0.get_mut(place.index()) {
+            *last = LastSpawns::None;
+        }
+    }
+
+    /// Every place's points, in place order.
+    pub fn points(&self) -> impl Iterator<Item = (Place, SpawnPoint)> + '_ {
+        (0..MAX_PLAYERS as u8).filter_map(Place::new).zip(self.0).flat_map(|(place, last)| last.points().map(move |point| (place, point)))
+    }
+}
+
+/// A research unit (`research_rule::write`): 96 bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ResearchUnit {
     progress: u32,
@@ -278,8 +415,8 @@ impl ResearchUnit {
     }
 }
 
-/// Research's rule (exe patch 53, `rr_write` / `rr_read`): two points, two
-/// shown scores, the end, the entered places, the unit count, the units.
+/// Research's rule (exe patch 53, `research_rule::write` / `research_rule::read`):
+/// two points, two shown scores, the end, the entered places, the unit count, the units.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Research {
     points: [u32; 2],
@@ -309,7 +446,7 @@ impl Research {
         })
     }
 
-    /// A rule of `units` units that fills `bytes`, as `rr_read` takes it.
+    /// A rule of `units` units that fills `bytes`, as `research_rule::read` takes it.
     fn read(bytes: &[u8], units: usize) -> Option<Self> {
         let mut reader = Reader::new(bytes, 0);
         let points = [reader.u32().ok()?, reader.u32().ok()?];
@@ -797,15 +934,84 @@ const FREE_FLOATS: usize = 16 + 16 + 3 + 3 + 1;
 /// The mode's own rule, between the respawn rule and the kd stats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModeRule {
+    FreezeTag(super::freeze::FreezeTag),
     /// Modes 2 and 3.
     Gather(Gather),
     /// Mode 4.
     Tdm(Tdm),
     /// Mode 5.
     Research(Research),
-    /// A free-for-all (mode 8): no rule of its own, the kd stats follow the
-    /// respawn rule.
-    None,
+    /// A free-for-all (mode 8): no rule of its own; exe patch 142's spawn
+    /// history follows the respawn rule, then the kd stats.
+    FreeForAll(SpawnHistory),
+    /// Mode 13: Artifact Hunt's rule, read by its own crate
+    /// (`artefact_hunt_rule::Rule::read_back`, the one definition of its
+    /// bytes) with the map's parameters.
+    ArtefactHunt(artefact_hunt_rule::Rule),
+    /// Mode 19: Catch the Artifact's rule after exe patch 142's spawn
+    /// history, read by its own crate (`catch_battery_rule::Rule::read_back`,
+    /// the one definition of its bytes) with the map's limits.
+    CatchTheBattery(CatchTheBattery),
+    /// Mode 20: Arms Race's rule after exe patch 142's spawn history, read by its own file
+    /// (`arms_race_rule::Rule::read_back`, the one definition of its bytes).
+    ArmsRace(ArmsRace),
+}
+
+/// Arms Race's rule as a world has it: each place's rung and the outcome.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ArmsRace {
+    history: SpawnHistory,
+    rule: crate::arms_race_rule::Rule,
+}
+
+impl ArmsRace {
+    /// Exe patch 142's spawn history, before the rule.
+    pub fn history(&self) -> &SpawnHistory {
+        &self.history
+    }
+
+    pub fn rule(&self) -> &crate::arms_race_rule::Rule {
+        &self.rule
+    }
+
+    /// The rule from the end of `middle`: where the spawn history before it starts, or the
+    /// rule's refusal.
+    fn read_back(middle: &[u8]) -> Result<(usize, Self), Reason> {
+        let back = crate::arms_race_rule::Rule::read_back(middle).map_err(|error| Reason::ArmsRaceRule { error })?;
+        let at = back.at.checked_sub(SpawnHistory::LEN).ok_or(Reason::NoSpawnHistory)?;
+        let history = middle.get(at..back.at).and_then(SpawnHistory::read).ok_or(Reason::NoSpawnHistory)?;
+        Ok((at, Self { history, rule: back.rule }))
+    }
+}
+
+/// Catch the Artifact's rule as a world has it: its artefacts are the
+/// rule's own (lying at a position, or carried by a place), as Artifact
+/// Hunt's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CatchTheBattery {
+    history: SpawnHistory,
+    rule: catch_battery_rule::Rule,
+}
+
+impl CatchTheBattery {
+    /// Exe patch 142's spawn history, before the rule.
+    pub fn history(&self) -> &SpawnHistory {
+        &self.history
+    }
+
+    pub fn rule(&self) -> &catch_battery_rule::Rule {
+        &self.rule
+    }
+
+    /// The rule from the end of `middle`: where the spawn history before it
+    /// starts, or the crate's refusal.
+    fn read_back(middle: &[u8], limits: catch_battery_rule::Limits) -> Result<(usize, Self), Reason> {
+        let back = catch_battery_rule::Rule::read_back(limits, middle)
+            .map_err(|error| Reason::CatchTheBatteryRule { error })?;
+        let at = back.at.checked_sub(SpawnHistory::LEN).ok_or(Reason::NoSpawnHistory)?;
+        let history = middle.get(at..back.at).and_then(SpawnHistory::read).ok_or(Reason::NoSpawnHistory)?;
+        Ok((at, Self { history, rule: back.rule }))
+    }
 }
 
 /// A roster place in `kd_stats_rule`.
@@ -858,7 +1064,7 @@ impl<'a> Rules<'a> {
     /// for each respawn point of the map, and nothing says how many: in
     /// mode 4 the rest is the tdm rule's 12 bytes; in mode 5 Research's 21
     /// plus 96 a unit (its unit count is its byte 20); in a free-for-all
-    /// (mode 8) there is no rest; in modes 2 and 3 it
+    /// (mode 8) the spawn history's 40; in modes 2 and 3 it
     /// is the number with which the gather rule after it reads to the kd
     /// stats exactly (the map's when known, else the smallest that does).
     pub fn read(section: &Section<'a>, context: &Context) -> Result<Self, Refusal> {
@@ -887,6 +1093,18 @@ impl<'a> Rules<'a> {
             rest.is_empty().then_some(Respawn { points, ..respawn })
         };
         let (respawn, mode_rule) = match context.game_mode {
+            // Version 3's rule or version 4's (FreezeTag::read_back); none read, the respawn
+            // rule before a version 4 rule's length and the rule refused.
+            mode::FREEZE_TAG => match super::freeze::FreezeTag::read_back(middle) {
+                Some((at, rule)) => (
+                    respawn_to(at),
+                    Some(rule).filter(|rule| rule.fits(places)).map(ModeRule::FreezeTag),
+                ),
+                None => (
+                    middle.len().checked_sub(super::freeze::FreezeTag::LEN).and_then(respawn_to),
+                    None,
+                ),
+            },
             mode::TEAM_DEATHMATCH => match middle.len().checked_sub(TDM) {
                 Some(at) => (
                     respawn_to(at),
@@ -898,7 +1116,45 @@ impl<'a> Rules<'a> {
                 Some((at, research)) => (respawn_to(at), Some(ModeRule::Research(research))),
                 None => (None, None),
             },
-            mode::FREE_FOR_ALL => (respawn_to(middle.len()), Some(ModeRule::None)),
+            mode::FREE_FOR_ALL => match middle.len().checked_sub(SpawnHistory::LEN) {
+                Some(at) => (
+                    respawn_to(at),
+                    middle
+                        .get(at..)
+                        .and_then(SpawnHistory::read)
+                        .map(ModeRule::FreeForAll),
+                ),
+                None => (None, None),
+            },
+            // Its last field says where it starts, the spawn history before
+            // it: what does not read is the rule's own refusal.
+            mode::CATCH_THE_BATTERY => {
+                // The map's goal and batteries: what the game's own reader
+                // takes (patch 270's slot 16).
+                let limits = context
+                    .catch_the_battery
+                    .ok_or_else(|| refuse(Reason::NoCatchTheBatteryLimits))?;
+                match CatchTheBattery::read_back(middle, limits) {
+                    Ok((at, rule)) => (respawn_to(at), Some(ModeRule::CatchTheBattery(rule))),
+                    Err(reason) => return Err(refuse(reason)),
+                }
+            }
+            // Its last field says where it starts, the spawn history before it.
+            mode::ARMS_RACE => match ArmsRace::read_back(middle) {
+                Ok((at, rule)) => (respawn_to(at), Some(ModeRule::ArmsRace(rule))),
+                Err(reason) => return Err(refuse(reason)),
+            },
+            // Its last byte says where it starts: no other split, so what
+            // does not read is the rule's own refusal.
+            mode::ARTEFACT_HUNT => {
+                let params = context
+                    .artefact_hunt
+                    .ok_or_else(|| refuse(Reason::NoArtefactHuntParams))?;
+                match artefact_hunt_rule::Rule::read_back(params, middle) {
+                    Ok((rule, at)) => (respawn_to(at), Some(ModeRule::ArtefactHunt(rule))),
+                    Err(error) => return Err(refuse(Reason::ArtefactHuntRule { error })),
+                }
+            }
             _ => {
                 let batteries = battery_records(context);
                 let read = |at: usize| {
@@ -937,6 +1193,9 @@ impl<'a> Rules<'a> {
             refuse(match context.game_mode {
                 mode::TEAM_DEATHMATCH => Reason::NoTdmRule,
                 mode::RESEARCH => Reason::NoResearchRule,
+                mode::FREE_FOR_ALL => Reason::NoSpawnHistory,
+                mode::FREEZE_TAG => Reason::NoFreezeTagRule,
+                mode::ARTEFACT_HUNT | mode::CATCH_THE_BATTERY => Reason::NoRespawnAndModeRule,
                 _ => Reason::NoGatherRule,
             })
         })?;
@@ -1031,6 +1290,10 @@ pub fn rules(section: &Section, context: &Context) -> Result<(), Refusal> {
         return refuse(Reason::RespawnTimePast { place, places });
     }
     match read.mode_rule() {
+        ModeRule::FreezeTag(rule) => match freeze_tag_fault(rule, read.timelimit().current_time_ms()) {
+            Some(reason) => refuse(reason),
+            None => Ok(()),
+        },
         ModeRule::Tdm(tdm) => {
             if tdm.alive_players().past(places).is_some()
                 || tdm.active_players().past(places).is_some()
@@ -1043,11 +1306,176 @@ pub fn rules(section: &Section, context: &Context) -> Result<(), Refusal> {
             Some(_) => refuse(Reason::ResearchMaskPast { places }),
             None => Ok(()),
         },
+        ModeRule::ArtefactHunt(rule) => match artefact_hunt_fault(rule, &read, places) {
+            Some(reason) => refuse(reason),
+            None => Ok(()),
+        },
         ModeRule::Gather(gather) => match gather_fault(gather, context) {
             Some(reason) => refuse(reason),
             None => Ok(()),
         },
-        ModeRule::None => Ok(()),
+        ModeRule::CatchTheBattery(ctb) => match catch_the_battery_fault(ctb, &read, places) {
+            Some(reason) => refuse(reason),
+            None => spawn_history_fault(ctb.history(), context, section.at),
+        },
+        ModeRule::ArmsRace(race) => match arms_race_fault(race, &read, places) {
+            Some(reason) => refuse(reason),
+            None => spawn_history_fault(race.history(), context, section.at),
+        },
+        ModeRule::FreeForAll(history) => spawn_history_fault(history, context, section.at),
+    }
+}
+
+/// What in Arms Race's rule its own bytes cannot say against the rest of the rules
+/// (`arms-race.md`, "srp-validate"): no place past the match's has climbed, and nobody before
+/// play.
+fn arms_race_fault(race: &ArmsRace, read: &Rules, places: usize) -> Option<Reason> {
+    let rule = race.rule();
+    let places = u8::try_from(places).unwrap_or(u8::MAX);
+    if !rule.untouched_from(places) {
+        return Some(Reason::ArmsRacePast { places: usize::from(places) });
+    }
+    let playing = matches!(read.timelimit().phase(), Phase::InProcess { .. });
+    (!playing && !rule.untouched_from(0)).then_some(Reason::ArmsRaceStage)
+}
+
+/// A spawn history naming a point past the map's team-2 group.
+fn spawn_history_fault(history: &SpawnHistory, context: &Context, at: usize) -> Result<(), Refusal> {
+    let past = context.team_2_points.and_then(|points| {
+        history
+            .points()
+            .find(|(_, point)| point.index() >= points)
+            .map(|(place, point)| (place, point, points))
+    });
+    match past {
+        Some((place, point, points)) => Err(Refusal::new(
+            Part::Rules,
+            at,
+            Reason::SpawnPointPast {
+                place: place.index(),
+                point: point.index(),
+                points,
+            },
+        )),
+        None => Ok(()),
+    }
+}
+
+/// What in Catch the Artifact's rule its own bytes cannot say against the
+/// rest of the rules (`catch-the-battery.md`, "Wire"): artefacts in play only
+/// in play (the rule's first step in play puts them in); held time only with
+/// artefacts in play, none for a place past the match's and none longer than
+/// play has lasted; no carrier past the match's places; each lying
+/// artefact's clock at the world's time or before it.
+fn catch_the_battery_fault(ctb: &CatchTheBattery, read: &Rules, places: usize) -> Option<Reason> {
+    use catch_battery_rule::Artefact;
+    let rule = ctb.rule();
+    let in_play = rule.artefacts();
+    let playing = matches!(read.timelimit().phase(), Phase::InProcess { .. });
+    if (!in_play.is_empty() && !playing) || (in_play.is_empty() && rule.top().ms() > 0) {
+        return Some(Reason::CatchTheBatteryStage);
+    }
+    if (places..catch_battery_rule::PLACES).any(|place| rule.held(place).ms() > 0) {
+        return Some(Reason::CatchTheBatteryHeldPast { places });
+    }
+    if rule.carriers().any(|by| by.index() >= places) {
+        return Some(Reason::CatchTheBatteryCarrierPast { places });
+    }
+    let now = read.timelimit().current_time_ms();
+    let played = match read.timelimit().phase() {
+        Phase::InProcess { since_ms } => now.wrapping_sub(since_ms),
+        _ => 0,
+    };
+    if rule.top().ms() > played {
+        return Some(Reason::CatchTheBatteryHeld);
+    }
+    let past = in_play.iter().any(|artefact| match artefact {
+        Artefact::Lying { since, .. } => now.wrapping_sub(since.ms()) >= 1 << 31,
+        Artefact::Carried { .. } => false,
+    });
+    past.then_some(Reason::CatchTheBatteryTime)
+}
+
+/// What in Freeze Tag's rule its own bytes cannot say against the world's
+/// time `now` (the timelimit's): a round's restart part ends after it, by the
+/// part's whole length at most (each part is timed from the step that entered
+/// it, the world's last at the latest); the match ended at it or before; in
+/// play, a team's down-to-one step is at it or before.
+fn freeze_tag_fault(rule: &super::freeze::FreezeTag, now: u32) -> Option<Reason> {
+    use super::freeze::{Phase, TIMING};
+    use crate::Team;
+    let now = artefact_hunt_rule::Time::from_ms(now);
+    let fits = match rule.phase() {
+        Phase::Playing => [Team::First, Team::Second]
+            .into_iter()
+            .filter_map(|team| rule.last_fighter(team))
+            .all(|last| now.since(last.since).is_some()),
+        Phase::Restart { restart, .. } => restart
+            .until()
+            .since(now)
+            .is_some_and(|left| left > 0 && left <= restart.length(TIMING).get()),
+        Phase::Finished { at, .. } => now.since(at).is_some(),
+    };
+    (!fits).then_some(Reason::FreezeTagTime)
+}
+
+/// What in Artifact Hunt's rule its own bytes cannot say against the rest of
+/// the rules (`artefact_hunt.md`, "Wire"): its sides within the match's
+/// places; its stage idle exactly while the timelimit is not in play, and in
+/// play from the timelimit's start (the native clock's start is the rule's
+/// `Start`); the blackboard's two flags, which only the rule sets in this mode:
+/// the constructor's true before play, both `Rule::respawns()` in play (the
+/// rule's tick sets them, and nothing after it in a step changes whether
+/// deaths respawn but an end), and equal once over (a delivery in sudden
+/// death ends it with them false).
+fn artefact_hunt_fault(
+    rule: &artefact_hunt_rule::Rule,
+    read: &Rules,
+    places: usize,
+) -> Option<Reason> {
+    let sides = Places::new(rule.sides().all().bits()).unwrap_or_default();
+    if sides.past(places).is_some() {
+        return Some(Reason::ArtefactHuntSidesPast { places });
+    }
+    let started = match read.timelimit().phase() {
+        Phase::InProcess { since_ms } => Some(since_ms),
+        Phase::Inactive | Phase::WaitingForPlayers { .. } | Phase::Countdown { .. } => None,
+    };
+    let flags = read.team_respawn();
+    let flags_fit = match (rule.stage(), started) {
+        (artefact_hunt_rule::Stage::Idle, None) => flags == [true; 2],
+        (artefact_hunt_rule::Stage::Play(play), Some(start)) if play.start().ms() == start => {
+            flags == [rule.respawns(); 2]
+        }
+        (artefact_hunt_rule::Stage::Over(_), Some(_)) => flags[0] == flags[1],
+        _ => return Some(Reason::ArtefactHuntStage),
+    };
+    (!flags_fit).then_some(Reason::ArtefactHuntFlags { flags })
+}
+
+/// Whether the statistics' tail is Artifact Hunt's standing: the rule writes
+/// its scores into `m_team_points` and its leader into `m_winner_team` after
+/// every transition, at its start and after a load. Before play the scores
+/// are 0 and the leader is the start's draw or not yet written (3, or 0xFF
+/// before the handler's match init).
+pub fn artefact_hunt_standing(rule: &artefact_hunt_rule::Rule, tail: &super::Tail) -> bool {
+    use super::Winner;
+    let leader = match rule.leader() {
+        artefact_hunt_rule::Outcome::Winner(artefact_hunt_rule::Team::Zero) => Winner::Team(Team::First),
+        artefact_hunt_rule::Outcome::Winner(artefact_hunt_rule::Team::One) => Winner::Team(Team::Second),
+        artefact_hunt_rule::Outcome::Draw => Winner::Draw,
+    };
+    let score = rule.score().map(u16::from);
+    if tail.team_points() != score {
+        return false;
+    }
+    match rule.stage() {
+        artefact_hunt_rule::Stage::Idle => {
+            matches!(tail.winner_team(), Winner::Draw | Winner::Undecided | Winner::Unset)
+        }
+        artefact_hunt_rule::Stage::Play(_) | artefact_hunt_rule::Stage::Over(_) => {
+            tail.winner_team() == leader
+        }
     }
 }
 
@@ -1111,14 +1539,19 @@ mod tests {
             game_mode,
             batteries: 0,
             respawn_points,
+            // Every point of these maps is a team-2 one.
+            team_2_points: respawn_points,
             profiles: None,
             artefacts: None,
             objects: None,
             inventory: None,
+            dict_ids: None,
+            artefact_hunt: None,
+            catch_the_battery: None,
         }
     }
 
-    /// Research's rule as `rr_write` puts it: team 0 owns unit A, team 1
+    /// Research's rule as `research_rule::write` puts it: team 0 owns unit A, team 1
     /// takes unit B with the places of `inside_b`, unit C is nobody's.
     fn research(units: usize, inside_b: u32) -> Vec<u8> {
         let mut out = Vec::new();
@@ -1167,34 +1600,151 @@ mod tests {
         result.err().map(|refusal| refusal.reason)
     }
 
+    fn point(index: usize) -> SpawnPoint {
+        SpawnPoint::new(index).unwrap()
+    }
+
     #[test]
-    fn a_free_for_all_has_no_rule_between_the_respawn_points_and_the_kd_stats() {
-        assert_eq!(check(&[], mode::FREE_FOR_ALL, Some(3)), Ok(()));
-        assert_eq!(check(&[], mode::FREE_FOR_ALL, None), Ok(()));
-        let bytes = bytes(&[]);
+    fn a_free_for_all_has_its_spawn_history_between_the_respawn_points_and_the_kd_stats() {
+        let mut history = SpawnHistory::EMPTY;
+        let place = |n| Place::new(n).unwrap();
+        history.spawned(place(0), point(2));
+        history.spawned(place(0), point(0));
+        history.spawned(place(1), point(1));
+        let block = history.bytes();
+        assert_eq!(block[..4], [0, 2, 1, 0xFF]);
+        assert!(block[4..].iter().all(|&byte| byte == 0xFF));
+        assert_eq!(check(&block, mode::FREE_FOR_ALL, Some(3)), Ok(()));
+        assert_eq!(check(&block, mode::FREE_FOR_ALL, None), Ok(()));
+        let bytes = bytes(&block);
         let section = Section {
             at: 0,
             bytes: &bytes,
         };
         let read = Rules::read(&section, &context(mode::FREE_FOR_ALL, Some(3))).unwrap();
-        assert_eq!(read.mode_rule(), &ModeRule::None);
+        assert_eq!(read.mode_rule(), &ModeRule::FreeForAll(history));
         assert_eq!(read.respawn().points(), &[[0, 0]; 3]);
         assert_eq!(read.kills_deaths()[0].kills(), 3);
         // Another count of points than the map's, or half a point.
+        let more = [&[0, 0][..], &block].concat();
         assert_eq!(
-            reason(check(&[0, 0], mode::FREE_FOR_ALL, Some(3))),
+            reason(check(&more, mode::FREE_FOR_ALL, Some(3))),
             Some(Reason::RespawnPoints { found: 4, map: 3 })
         );
+        let half = [&[0][..], &block].concat();
         assert_eq!(
-            reason(check(&[0], mode::FREE_FOR_ALL, Some(3))),
+            reason(check(&half, mode::FREE_FOR_ALL, Some(3))),
             Some(Reason::NoRespawnAndModeRule)
         );
-        // Team Deathmatch's world is none of a free-for-all's map: its tdm
-        // rule's 12 bytes read as six more points.
+        // A world of before the history (its points end at the kd stats),
+        // or Team Deathmatch's tdm rule: too short for one.
+        assert_eq!(
+            reason(check(&[], mode::FREE_FOR_ALL, Some(3))),
+            Some(Reason::NoRespawnAndModeRule)
+        );
         assert_eq!(
             reason(check(&[97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0], mode::FREE_FOR_ALL, Some(3))),
-            Some(Reason::RespawnPoints { found: 9, map: 3 })
+            Some(Reason::NoRespawnAndModeRule)
         );
+        // A second spawn without a first, or a point past the map's.
+        let mut broken = block;
+        broken[38] = 0xFF;
+        broken[39] = 1;
+        assert_eq!(
+            reason(check(&broken, mode::FREE_FOR_ALL, Some(3))),
+            Some(Reason::NoSpawnHistory)
+        );
+        let mut past = block;
+        past[39] = 3;
+        past[38] = 1;
+        assert_eq!(
+            reason(check(&past, mode::FREE_FOR_ALL, Some(3))),
+            Some(Reason::SpawnPointPast {
+                place: 19,
+                point: 3,
+                points: 3
+            })
+        );
+        // The map unknown: no bound.
+        assert_eq!(check(&past, mode::FREE_FOR_ALL, None), Ok(()));
+        // The history indexes the team-2 group only: a point within all
+        // the map's points but past its team-2 ones is refused.
+        let mut within = block;
+        within[38] = 1;
+        within[39] = 0xFF;
+        let within = [&TIMELIMIT[..], &RESPAWN, &within, &KD_AND_FLAGS].concat();
+        let section = Section {
+            at: 0,
+            bytes: &within,
+        };
+        let teams = Context {
+            team_2_points: Some(1),
+            ..context(mode::FREE_FOR_ALL, Some(3))
+        };
+        assert_eq!(
+            rules(&section, &teams).err().map(|refusal| refusal.reason),
+            Some(Reason::SpawnPointPast {
+                place: 0,
+                point: 2,
+                points: 1
+            })
+        );
+        let teams = Context {
+            team_2_points: Some(3),
+            ..context(mode::FREE_FOR_ALL, Some(3))
+        };
+        assert_eq!(rules(&section, &teams), Ok(()));
+    }
+
+    #[test]
+    fn freeze_tag_rounds_are_parsed_in_the_native_rule_envelope() {
+        use super::super::freeze::{Body, Condition, FreezeTag, PLAYERS};
+        use crate::Team;
+        let mut freeze = FreezeTag::EMPTY;
+        let mut bodies = [Body::Absent; PLAYERS];
+        bodies[0] = Body::Present { team: Team::First, position: [0.0; 3], condition: Condition::Fighting };
+        bodies[1] = Body::Present { team: Team::Second, position: [10.0; 3], condition: Condition::Lethal };
+        freeze.step(artefact_hunt_rule::Time::from_ms(TIME), &bodies, &[[false; PLAYERS]; PLAYERS], 50);
+        let block = freeze.bytes();
+        assert_eq!(check(&block, mode::FREEZE_TAG, Some(3)), Ok(()));
+        // The round's 3 s from the world's time: a deadline past them, or
+        // reached, is no world's.
+        for (until, ok) in [(TIME + 3000, true), (TIME + 1, true), (TIME + 3001, false), (TIME, false)] {
+            let mut moved = block;
+            moved[5..9].copy_from_slice(&until.to_le_bytes());
+            assert_eq!(check(&moved, mode::FREEZE_TAG, Some(3)).is_ok(), ok, "{until}");
+        }
+        let bytes = bytes(&block);
+        let read = Rules::read(&Section { at: 0, bytes: &bytes }, &context(mode::FREEZE_TAG, Some(3))).unwrap();
+        assert_eq!(read.mode_rule(), &ModeRule::FreezeTag(freeze));
+        let mut broken = block;
+        broken[2] = 4; // More round wins than a best-of-five permits.
+        assert_eq!(reason(check(&broken, mode::FREEZE_TAG, Some(3))), Some(Reason::NoFreezeTagRule));
+        // A third participant outside this match's two-place roster.
+        bodies[2] = bodies[0];
+        freeze = FreezeTag::EMPTY;
+        freeze.step(artefact_hunt_rule::Time::from_ms(TIME), &bodies, &[[false; PLAYERS]; PLAYERS], 50);
+        assert_eq!(reason(check(&freeze.bytes(), mode::FREEZE_TAG, Some(3))), Some(Reason::NoFreezeTagRule));
+    }
+
+    #[test]
+    fn a_places_last_spawns_are_the_latest_two_and_start_again_when_it_enters() {
+        let place = Place::new(5).unwrap();
+        let mut history = SpawnHistory::EMPTY;
+        assert_eq!(history.of(place), LastSpawns::None);
+        history.spawned(place, point(7));
+        assert_eq!(history.of(place), LastSpawns::One(point(7)));
+        history.spawned(place, point(3));
+        history.spawned(place, point(9));
+        assert_eq!(history.of(place), LastSpawns::Two(point(9), point(3)));
+        assert!(history.of(place).has(9) && history.of(place).has(3) && !history.of(place).has(7));
+        assert_eq!(SpawnHistory::read(&history.bytes()), Some(history));
+        history.entered(place);
+        assert_eq!(history, SpawnHistory::EMPTY);
+        assert_eq!(SpawnHistory::read(&[0xFF; 39]), None);
+        assert_eq!(SpawnHistory::read(&[0xFF; 41]), None);
+        assert_eq!(SpawnPoint::new(254).map(SpawnPoint::index), Some(254));
+        assert_eq!(SpawnPoint::new(255), None);
     }
 
     #[test]
@@ -1267,7 +1817,7 @@ mod tests {
             reason(check(&research(3, 0b100), mode::RESEARCH, None)),
             Some(Reason::ResearchMaskPast { places: 2 })
         );
-        // A place past the 20: no rule `rr_read` takes.
+        // A place past the 20: no rule `research_rule::read` takes.
         let past = research(3, 1 << 20);
         assert_eq!(
             reason(check(&past, mode::RESEARCH, None)),
@@ -1305,5 +1855,355 @@ mod tests {
         let tdm = [97, 0, 100, 0, 3, 0, 0, 0, 3, 0, 0, 0];
         assert_eq!(check(&tdm, mode::TEAM_DEATHMATCH, Some(3)), Ok(()));
         assert!(check(&tdm, mode::RESEARCH, None).is_err());
+    }
+
+    mod artefact_hunt {
+        use super::*;
+        use artefact_hunt_rule::{
+            BaseDef, Event, Params, Place as HuntPlace, Position, RawParams, RawShape, Rule,
+            Spawner, Team as HuntTeam, Time,
+        };
+
+        /// 0.46c2's parameters, the goal 1: a delivery ends the match.
+        fn params() -> Params {
+            let raw = RawParams {
+                match_time: 900,
+                time_needed_to_continue_match: 90,
+                draw_additional_time: 180,
+                time_before_new_round: 3,
+                round_countdown_time: 5,
+                score: 1,
+                respawn_time: 15,
+                vi_spawn_time: 60,
+                vi_spawn_variation: 10,
+                vi_not_picked_ttl: 120,
+                vi_dropped_ttl: 60,
+                drop_lift: 0.13,
+                usable_radius: 0.3,
+            };
+            let shape = |x: f32| RawShape {
+                kind: 1,
+                position: [x, 0.5, 0.0],
+                axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+                half: [0.5; 3],
+            };
+            let (zero, one) = ([shape(-30.0)], [shape(30.0)]);
+            let bases = [
+                BaseDef { team: 0, position: [-30.0, 0.0, 0.0], shapes: &zero },
+                BaseDef { team: 1, position: [30.0, 0.0, 0.0], shapes: &one },
+            ];
+            Params::parse(&raw, &[Spawner { position: [0.0, 0.0, 0.0] }], &bases).unwrap()
+        }
+
+        /// The timelimit's start (TIMELIMIT: in play since 21 000 ms).
+        const START: u32 = 0x5208;
+
+        fn t(ms: u32) -> Time {
+            Time::from_ms(ms)
+        }
+
+        /// Play from the timelimit's start, places 0 and 1 of the two teams.
+        fn playing(params: &Params) -> Rule {
+            let place = |n| HuntPlace::new(n).unwrap();
+            let mut rule = Rule::new(7);
+            for event in [
+                Event::Entered { place: place(0), team: HuntTeam::Zero, now: t(START - 1000) },
+                Event::Entered { place: place(1), team: HuntTeam::One, now: t(START - 1000) },
+                Event::Start { now: t(START) },
+            ] {
+                rule = rule.step(params, event).0;
+            }
+            rule
+        }
+
+        /// Ticks the rule from `from` until `until` says it is done.
+        fn ticked(params: &Params, mut rule: Rule, from: u32, until: impl Fn(&Rule) -> bool) -> (Rule, u32) {
+            let mut now = from;
+            while !until(&rule) {
+                now += 50;
+                assert!(now < START + 1_000_000, "the rule never got there");
+                rule = rule.step(params, Event::Tick { now: t(now) }).0;
+            }
+            (rule, now)
+        }
+
+        /// A delivery by place 0: the match over, team 0 its winner.
+        fn over(params: &Params) -> Rule {
+            let place = HuntPlace::new(0).unwrap();
+            let (rule, now) = ticked(params, playing(params), START, |rule| {
+                matches!(rule.artefact(params), artefact_hunt_rule::ArtefactView::Lying { .. })
+            });
+            let rule = rule.step(params, Event::Take { place, now: t(now) }).0;
+            let ground = Position::from_metres([-30.0, 0.0, 0.0]).unwrap();
+            let rule = rule.step(params, Event::Deliver { place, now: t(now), ground }).0;
+            ticked(params, rule, now, |rule| rule.result().is_some()).0
+        }
+
+        fn bytes_of(rule: &Rule) -> Vec<u8> {
+            let mut out = [0; artefact_hunt_rule::MAX_BYTES];
+            let len = rule.write(&mut out).unwrap();
+            out[..len].to_vec()
+        }
+
+        /// The section with `rule` and the two flags `flags`.
+        fn section(rule: &[u8], flags: [u8; 2]) -> Vec<u8> {
+            let mut bytes = bytes(rule);
+            let at = bytes.len() - 2;
+            bytes[at..].copy_from_slice(&flags);
+            bytes
+        }
+
+        fn checked(section: &[u8], params: Option<&Params>) -> Result<(), Refusal> {
+            let context = Context {
+            catch_the_battery: None,
+                artefact_hunt: params,
+                ..context(mode::ARTEFACT_HUNT, Some(3))
+            };
+            rules(&Section { at: 0, bytes: section }, &context)
+        }
+
+        #[test]
+        fn its_rule_reads_through_its_crate_with_the_maps_parameters() {
+            let params = params();
+            for rule in [playing(&params), over(&params)] {
+                let section = section(&bytes_of(&rule), [0xFF; 2]);
+                assert_eq!(checked(&section, Some(&params)), Ok(()));
+                let read = Rules::read(&Section { at: 0, bytes: &section }, &context(mode::ARTEFACT_HUNT, Some(3)));
+                assert_eq!(read.map(|_| ()).unwrap_err().reason, Reason::NoArtefactHuntParams);
+                let context = Context { artefact_hunt: Some(&params), ..context(mode::ARTEFACT_HUNT, Some(3)) };
+                let read = Rules::read(&Section { at: 0, bytes: &section }, &context).unwrap();
+                assert_eq!(read.mode_rule(), &ModeRule::ArtefactHunt(rule));
+                assert_eq!(read.respawn().points().len(), 3);
+            }
+            assert_eq!(over(&params).score(), [1, 0]);
+        }
+
+        #[test]
+        fn a_wrong_rule_is_refused_by_its_crate() {
+            let params = params();
+            let good = bytes_of(&playing(&params));
+            // The stage byte (after the seed, the scores, the round starts, the sides).
+            let mut stage = good.clone();
+            stage[18] = 3;
+            assert!(matches!(
+                reason(checked(&section(&stage, [0xFF; 2]), Some(&params))),
+                Some(Reason::ArtefactHuntRule { .. })
+            ));
+            // A size that is not the bytes before it.
+            let mut size = good.clone();
+            *size.last_mut().unwrap() += 1;
+            assert!(checked(&section(&size, [0xFF; 2]), Some(&params)).is_err());
+            // A score past the goal.
+            let mut score = bytes_of(&over(&params));
+            score[4] = 2;
+            assert!(matches!(
+                reason(checked(&section(&score, [0xFF; 2]), Some(&params))),
+                Some(Reason::ArtefactHuntRule { error: artefact_hunt_rule::WireError::Score })
+            ));
+            // More round starts than the points could have begun.
+            let mut rounds = bytes_of(&over(&params));
+            rounds[6] = 9;
+            assert!(matches!(
+                reason(checked(&section(&rounds, [0xFF; 2]), Some(&params))),
+                Some(Reason::ArtefactHuntRule { error: artefact_hunt_rule::WireError::RoundStarts })
+            ));
+            // Any bytes, any length: refused, never a panic.
+            for len in 0..=good.len() + 3 {
+                for fill in [0x00, 0x01, 0x7F, 0xFF] {
+                    let mut noise = std::vec![fill; len];
+                    if let Some(last) = noise.last_mut() {
+                        *last = (len.saturating_sub(1)) as u8;
+                    }
+                    let _ = checked(&section(&noise, [0xFF; 2]), Some(&params));
+                }
+            }
+        }
+
+        #[test]
+        fn its_stage_is_the_timelimits_and_its_sides_the_matchs() {
+            let params = params();
+            // Idle while the timelimit is in play: the rule missed its start.
+            let idle = bytes_of(&Rule::new(7));
+            assert_eq!(
+                reason(checked(&section(&idle, [0xFF; 2]), Some(&params))),
+                Some(Reason::ArtefactHuntStage)
+            );
+            // Idle before play.
+            let mut waiting = section(&idle, [0xFF; 2]);
+            waiting[12] = 2;
+            assert_eq!(checked(&waiting, Some(&params)), Ok(()));
+            // In play from another time than the timelimit's start.
+            let mut late = Rule::new(7);
+            late = late.step(&params, Event::Start { now: t(START + 50) }).0;
+            assert_eq!(
+                reason(checked(&section(&bytes_of(&late), [0xFF; 2]), Some(&params))),
+                Some(Reason::ArtefactHuntStage)
+            );
+            // A side past the match's two places.
+            let far = HuntPlace::new(5).unwrap();
+            let wide = playing(&params).step(&params, Event::Entered { place: far, team: HuntTeam::One, now: t(START + 50) }).0;
+            assert_eq!(
+                reason(checked(&section(&bytes_of(&wide), [0xFF; 2]), Some(&params))),
+                Some(Reason::ArtefactHuntSidesPast { places: 2 })
+            );
+        }
+
+        #[test]
+        fn the_respawn_flags_are_the_rules() {
+            let params = params();
+            let play = bytes_of(&playing(&params));
+            // In regular play both may respawn; one or both cleared is no
+            // world of this mode.
+            for flags in [[0x00, 0xFF], [0xFF, 0x00], [0x00, 0x00]] {
+                assert_eq!(
+                    reason(checked(&section(&play, flags), Some(&params))),
+                    Some(Reason::ArtefactHuntFlags { flags: flags.map(|flag| flag == 0xFF) })
+                );
+            }
+            // Over: as the last tick of play left them, the two alike.
+            let over = bytes_of(&over(&params));
+            for flags in [[0xFF; 2], [0x00; 2]] {
+                assert_eq!(checked(&section(&over, flags), Some(&params)), Ok(()));
+            }
+            assert!(checked(&section(&over, [0x00, 0xFF]), Some(&params)).is_err());
+        }
+
+        #[test]
+        fn the_statistics_standing_is_the_rules() {
+            let params = params();
+            let tail = |points: [u16; 2], winner: u8| {
+                let winner = match winner {
+                    0 => super::super::super::Winner::Team(Team::First),
+                    2 => super::super::super::Winner::Draw,
+                    3 => super::super::super::Winner::Undecided,
+                    _ => super::super::super::Winner::Unset,
+                };
+                super::super::super::Tail::of(points, winner)
+            };
+            let over = over(&params);
+            assert!(artefact_hunt_standing(&over, &tail([1, 0], 0)));
+            assert!(!artefact_hunt_standing(&over, &tail([1, 0], 2)));
+            assert!(!artefact_hunt_standing(&over, &tail([0, 0], 0)));
+            let play = playing(&params);
+            assert!(artefact_hunt_standing(&play, &tail([0, 0], 2)));
+            assert!(!artefact_hunt_standing(&play, &tail([0, 0], 3)));
+            // Before play the rule has written nothing yet, or the draw.
+            let idle = Rule::new(7);
+            for winner in [2, 3, 0xFF] {
+                assert!(artefact_hunt_standing(&idle, &tail([0, 0], winner)));
+            }
+            assert!(!artefact_hunt_standing(&idle, &tail([0, 0], 0)));
+        }
+    }
+
+    /// Mode 19, Catch the Artifact: its rule after the spawn history, read
+    /// through its crate with the map's limits.
+    mod catch_the_artifact {
+        use super::*;
+        use catch_battery_rule::{Artefact, Event, Params, Place as CtbPlace, Play, RawItem, RawParams, Rule, Tick, Time};
+
+        fn params() -> Params {
+            let raw = RawParams { seconds_to_win: 120, victory_items_count: 3, players_per_battery: 6, return_after_s: 60 };
+            let places = [[0.0, 0.5, 0.0], [100.0, 0.5, 0.0], [0.0, 0.5, 100.0]];
+            Params::new(raw, RawItem { usable_radius: 0.3, drop_lift: 0.13 }, &places).unwrap()
+        }
+
+        /// The timelimit's start (TIMELIMIT: in play since 21 000 ms).
+        const START: u32 = 0x5208;
+
+        /// Play's first step with seven places wanting two artefacts, then `carrier` takes artefact 0 and
+        /// holds it 10 s.
+        fn playing(carrier: u8) -> Rule {
+            let params = params();
+            let mut rule = Rule::NEW;
+            let tick = |now: u32| {
+                Event::Tick(Tick {
+                    now: Time::from_ms(now),
+                    dt: 50,
+                    play: Play::Playing,
+                    players: 7,
+                    seed: 7,
+                    living: [None; catch_battery_rule::PLACES],
+                    fallen: [None; catch_battery_rule::PLACES],
+                })
+            };
+            rule.step(&params, tick(START + 50));
+            rule.step(&params, Event::Take { place: CtbPlace::new(carrier).unwrap(), artefact: 0 });
+            let mut living = [None; catch_battery_rule::PLACES];
+            living[usize::from(carrier)] = catch_battery_rule::Position::from_metres([5.0, 0.0, 5.0]);
+            for step in 1..=200 {
+                let Event::Tick(mut held) = tick(START + 50 + 50 * step) else { unreachable!() };
+                held.living = living;
+                rule.step(&params, Event::Tick(held));
+            }
+            rule
+        }
+
+        /// The rule's bytes, `m_size` last.
+        fn bytes_of(rule: &Rule) -> Vec<u8> {
+            let mut out = Vec::new();
+            rule.fields(&mut |field| match field.value {
+                catch_battery_rule::Value::U8(v) => out.push(v),
+                catch_battery_rule::Value::U16(v) => out.extend(v.to_le_bytes()),
+                catch_battery_rule::Value::U32(v) => out.extend(v.to_le_bytes()),
+            });
+            let size = out.len() as u16;
+            out.extend(size.to_le_bytes());
+            out
+        }
+
+        fn checked(rule: &[u8]) -> Result<(), Refusal> {
+            let section = [&SpawnHistory::EMPTY.bytes()[..], rule].concat();
+            let bytes = bytes(&section);
+            let context = Context { catch_the_battery: Some(params().limits()), ..context(mode::CATCH_THE_BATTERY, Some(3)) };
+            rules(&Section { at: 0, bytes: &bytes }, &context)
+        }
+
+        #[test]
+        fn its_rule_reads_through_its_crate_after_the_spawn_history() {
+            let rule = playing(1);
+            assert_eq!(rule.artefact(0), Some(Artefact::Carried { by: CtbPlace::new(1).unwrap() }));
+            assert_eq!(rule.held(1).ms(), 10_000);
+            let section = [&SpawnHistory::EMPTY.bytes()[..], &bytes_of(&rule)].concat();
+            let bytes = bytes(&section);
+            let limited = Context { catch_the_battery: Some(params().limits()), ..context(mode::CATCH_THE_BATTERY, Some(3)) };
+            let read = Rules::read(&Section { at: 0, bytes: &bytes }, &limited).unwrap();
+            let ModeRule::CatchTheBattery(read) = read.mode_rule() else { panic!("not mode 19's rule") };
+            assert_eq!(read.rule(), &rule);
+            assert_eq!(checked(&bytes_of(&rule)), Ok(()));
+            let without = Rules::read(&Section { at: 0, bytes: &bytes }, &context(mode::CATCH_THE_BATTERY, Some(3)));
+            assert_eq!(without.map(|_| ()).unwrap_err().reason, Reason::NoCatchTheBatteryLimits);
+        }
+
+        #[test]
+        fn a_wrong_rule_is_refused() {
+            // A carrier past the match's two places (the first artefact's carrier byte).
+            let mut past = bytes_of(&playing(1));
+            past[2] = 5;
+            assert_eq!(reason(checked(&past)), Some(Reason::CatchTheBatteryCarrierPast { places: 2 }));
+            // An artefact's kind neither lying nor carried (the first artefact's kind byte).
+            let mut kind = bytes_of(&playing(1));
+            kind[1] = 2;
+            assert!(matches!(
+                reason(checked(&kind)),
+                Some(Reason::CatchTheBatteryRule { error: catch_battery_rule::WireError::Kind })
+            ));
+            // A lying artefact's clock past the world's time (the second artefact lies: its since).
+            let mut late = bytes_of(&playing(1));
+            let since = 1 + 2 + 1 + 12;
+            late[since..since + 4].copy_from_slice(&(TIME + 1000).to_le_bytes());
+            assert_eq!(reason(checked(&late)), Some(Reason::CatchTheBatteryTime));
+            // Any bytes, any length: refused, never a panic.
+            let good = bytes_of(&playing(1));
+            for len in 0..=good.len() + 3 {
+                for fill in [0x00, 0x01, 0x7F, 0xFF] {
+                    let mut noise = std::vec![fill; len];
+                    if let Some(last) = noise.last_mut() {
+                        *last = (len.saturating_sub(1)) as u8;
+                    }
+                    let _ = checked(&noise);
+                }
+            }
+        }
     }
 }

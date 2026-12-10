@@ -5,12 +5,39 @@ description: Port a map from another Survarium build (0.69d, 0.46c2, 0.27d, 0.21
 
 # Porting a map into 0.26g
 
-Rudnya (v0.69) is the worked example: maps 204/216/217/218, pack `rudnya-069d@3`,
+Rudnya (v0.69) is the worked example: maps 204/216/217/218, pack `rudnya-069d@7`,
 resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
 
 - resource-porter `docs/survarium-069d-to-026.md`: every conversion choice, with numbers;
 - `srp-026g/docs/notes/rudnya-069d.md`: the map's ids, modes, names and what was checked;
 - `srp-026g/docs/notes/modes_maps.md`: the maps table.
+
+## One branch for the 0.69d maps
+
+Every 0.69d map pack (rudnya-069d, vostok-069d, school-069d, cologne-069d, and water-069d) is
+built **only from resource-porter `port/069d`**, the lighting pack three-maps-021-lighting only
+from **`port/069d-lighting`** (owner, 2026-11-29: fixes kept going missing when each map was
+built from its own branch of a stack).
+
+- A fix to a 0.69d rule is a resource-porter PR **into `port/069d`** (or `port/069d-lighting`),
+  never into a map's own branch (`feat/rudnya-069d`, `port/vostok-v069`, `port/school-v069`,
+  `port/cologne-v069` are history now). After it merges, the maps it changes are rebuilt from
+  `port/069d`: every map gets the rule, none is left on an older one.
+- Build the 0.69d maps in `release/content.tsv` order (Rudnya, Vostok, School, Cologne), each with
+  the packs built before it as `--shared-pack <pack folder>` (resource-porter #126): a texture an
+  earlier pack ships with the same bytes and options is drawn from it, not copied, and the
+  bundle's `shared-packs.json` lists the packs it then `requires` (put them in pack.json's
+  `requires`; from-bundle does not) and records as `shares <id>@<v> <earlier id>@<v>` rows of
+  `release/pack-sources.tsv`. A rebuild of an earlier map means rebuilding the later ones against
+  it: the `pack-sources` check fails while a later pack's row names an earlier version than the
+  one listed.
+- Before a pack ships, rebuild it from `port/069d`'s tip and diff it against the listed version:
+  every differing file is explained by a rule (a commit), as the 2026-11-29 one-pipeline
+  comparison did.
+- A new or bumped pack row records the commit it was built from in `release/pack-sources.tsv`
+  (`built <id>@<v> <full sha>`) in the same skhid PR; the `pack-sources` check
+  (`tools/check pack-sources`) fails unless that commit is on the pipeline's branch. Versions
+  listed before 2026-11-29 are `pending` there.
 
 ## The pipeline
 
@@ -21,7 +48,7 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
    `lod1_shares_lod0`, `namespace`. No `lod_distances`, `terrain_simplify` or
    `decimate_terrain` for a 0.69d map (see the pitfalls).
 2. **The build** (donor volumes as a `.split` list, the stock db, published patches that
-   templates come from; checked by sha256):
+   templates come from; checked by sha256; for a 0.69d map, from a `port/069d` checkout):
    ```sh
    vostok-port build-survarium-069d-map --manifest ports/survarium-069d-rudnya-to-026g.json \
      --donor-db donor-069d.split --target-db <stock 0.26g resources.db> \
@@ -36,16 +63,18 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
 4. **The manifest row:** `pack <id>@<version> <sha256 of pack.json> <description>` in
    `release/content.tsv`. `pack.json` lists paths, not contents: a rebuild with the same
    file list keeps its sha, so a changed pack for a release gets a new version.
-5. **The content:** `release/build-content <revision> --out <dir>` from the skhid worktree
+5. **The content:** `release/build-content <revision> --slow --out <dir>` from the skhid worktree
    with the packs folder named: `release.env` sets `SKHID_PACKS_DIR` itself, so wrap it,
    ```sh
    # release-modes.env
    . <main checkout>/private/release/release.env
    SKHID_PACKS_DIR=/mnt/hdd/Projects/rudnya-069d/packs-modes   # <id>-<version> -> the pack
    ```
-   and run `SKHID_RELEASE_ENV=<that file> release/build-content 39 --out <content dir>`.
+   and run `SKHID_RELEASE_ENV=<that file> release/build-content 39 --slow --out <content dir>`.
    The folder holds `resources.db.patch_<rev>` and `server-game-data.db`: the coordinator or
    the owner swaps it into a local game; never assemble one by hand.
+   A later fix of the pack's files only (its tables and configs as they were): `tools/test-patch
+   <setup> <packs>/<id>-<version>` packs what differs into the setup in a minute.
 6. **Ids** (check stock, every published patch, every pack and parked branches):
    - `maps_dict` id (204; the server reads maps from the game data, not from code);
    - level, `match_making_params.map_id` (14): names, room tiles and play counts key on it;
@@ -89,27 +118,59 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
   stay full density; simplified base tiles under them (`terrain_simplify`,
   `decimate_terrain`) left overlay vertices up to 2 m off: dark seams and holes in
   trenches. Keep the whole terrain unsimplified (1 075 vertices > 25 cm off -> 94).
-- **Probes** (`MapProbes::Donor`, `src/survarium_026/lighting.rs`):
-  - scale each probe's diffuse by its `multiplier` (interiors x1.5-10; ignored, rooms
-    were 2-10x too dark and split by hard edges);
-  - keep volumes' full rotation, not y only (tilted church lights became blue columns);
-  - 0.26 has no cylinder: a fill cylinder becomes the box of its footprint area, a
-    darkening one is left out (its box cut black squares);
-  - darkening lights leave at least x0.25 (0.69d keeps the reflections under them; 0.26
-    drew the tractor station's wall tops black);
-  - lights 0.69d fades out (`fade_out_distance`) farther than every spawn is from them are
-    left out (`ambient_light_chaes` lit the power-plant backdrop into the haze);
-  - interior probes darker than 0.03 are raised to it, at most x8
-    (`lighting::adaptation_gain`): 0.69d's exposure shows its rooms alike.
-- **Materials.** Tell a vertex-blend material before an alpha-tested one (the blended
-  opaque layer closes the cut-outs: house_6's wall was gone) and keep `two_sided` on
-  vertex-colour categories (`vertex_colour_two_sided`, `vertex_blend_two_sided`,
-  `vertex_blend_alpha_test[_two_sided]` templates).
+- **Light, exposure and materials are converted by rule, never tuned by place** (owner,
+  2026-11-20: "our converter is pretty bad and I think we were patching the map screen by
+  screen"). No gain by area, no raised probes, no edit list that names a spot: a view that
+  differs from the donor is a rule to find (the donor's shader or exe against 0.26g's),
+  fixed for the whole map. What the rules are (resource-porter `lighting.rs`, `tone.rs`,
+  `surface.rs`, its `docs/survarium-069d-to-026.md`):
+  - probes: the donor's own volumes, cubes and SH with their `multiplier` and full
+    rotation, the largest also as the map-wide sphere;
+  - ambient lights: 0.26g's own ambient lights (an intensity above 1 adds light; the colour
+    is packed with red in the low byte), with the donor's falloff fitted and its facing term
+    (cutoff, power) carried exactly in `attenuation_power` for the lighting pack's programs;
+    a box keeps 0.69d's own falloff, side width and `gradient_attenuation` (the light from a
+    door falling off into the room), and a cylinder is drawn as one in the box around it,
+    both carried the same way (lighting @14): drawn as plain boxes, Rudnya's floor and loft
+    lights were uniform bright rectangles and its tower darkeners black squares;
+  - exposure, grading and tone curve: the donor's, as an exposure profile of the lighting
+    pack (`three-maps-021-lighting`, its `exposure_profiles` row with the numbers the
+    build's "tone:" note prints; the scene's `mie_fog_base_height` is the marker) and the
+    scene's own colour grading texture. A new 0.69d map needs its row in that pack's
+    manifest (on `port/069d-lighting`) and a new version of that pack in the same skhid PR;
+  - materials: gloss by the two builds' GGX alpha, Fresnel 0.04, a metalness map as the
+    surface's own diffuse and Fresnel maps made texel by texel (never the metalness map as
+    0.26g's Fresnel map: a dark pipe mirrored the sky); a constant metalness above 0.1 with no
+    map is a metal surface too, its maps made with that value (Vostok's barbed wire, 0.7);
+    every category's template must draw
+    a gloss map (`use_troughness`) where the donor binds a smoothness map: without one the
+    donor's unused constant was drawn (Rudnya's rusty roofs "greasy" at gloss 0.62; the build
+    now stops on such a template);
+  - vertex blends: the donor's own strength, falloff, second-layer tile and mask scale and
+    rotation (both builds draw the same weight formula for the same technique and tiled-mask
+    switch: the manifest names a template per switch the category's own lacks,
+    `<category>_technique<n>[_tiled_mask]`; on the category's template a linear blend drew
+    the second layer all over: the sheds' rust roofs); a blend 0.69d cuts by its second
+    layer's alpha needs the blended-cut gbuffer programs (0.26g's own read the base's alpha
+    only: the lath under Rudnya's wallpaper drew black);
+  - scene objects both builds have (sound emitters, a particle 0.26g ships): the donor's.
+- **Vertex-blend and vertex-colour materials.** Tell a vertex-blend material before an
+  alpha-tested one (the blended opaque layer closes the cut-outs: house_6's wall was gone)
+  and keep `two_sided` on vertex-colour categories (`vertex_colour_two_sided`,
+  `vertex_blend_two_sided`, `vertex_blend_alpha_test[_two_sided]` templates).
 - **Native models** are reused only when collision is identical and render bounds agree
   within 5 cm (`native_equivalent`); a reused one takes the donor's placement.
-- **What 0.26 cannot draw** (metalness, parallax, colour grading, height fog over the
-  map): left out with a note, never faked per spot. The pond's `volume_fog` is the same
-  object and shader in both builds and needs no change.
+- **What 0.26 cannot draw** (parallax, detail maps, the donor's height fog and sky): left
+  out with a note, never faked per spot; where it matters, the donor's own technique is
+  fitted in as a shader program behind the scene's marker (the lighting pack), proven by a
+  headless load first. The pond's `volume_fog` is the same program in both builds and
+  needs no change.
+- **A pack version that changes a project's object count** breaks the edit lists that
+  append to it by count: `artefact-keeper-1.json` carries `expected_counts` for the four
+  `v069d_level_01` projects (and FFA's `day_8` is a copy of `day_4` made by an edit list).
+  `build-content` stops with "expected indexed table of N"; move the counts in the same PR.
+- **`mie_fog_base_height` stays an integer** (`build-content`'s type check): a marker is a
+  whole number.
 
 ## Checking against the donor
 
@@ -125,6 +186,10 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
     `<rig>/../poses-sweep.json`: interiors from the probe and light volumes,
     roofs, the fog, the horizon (the backdrop), terrain overlay edges, every mode object,
     spawns; cameras inside geometry or buried are skipped (`geoq` ray-casts the collision).
+  - The port's shots: `srp-026g/scripts/capture/capture.py` (exe patch 176, `capture.md`:
+    straight into the map from a replay with nobody in it, no server or input; at most 64
+    poses a run). The camera-hook rigs refuse an exe with patch 176 ("apply_camera bytes
+    differ"). Vostok (v0.69)'s run of it over the kept poses: `vostok-069d.md`.
   - `sweep.py run --build <name> --content <content dir> [--fresh]`, then
     `<rig>/../report-<name>/index.html`, worst first, with black / dark /
     hole / cast / gap flags on an 8 x 6 tile grid. `sweep.py compare --build <name>` redoes

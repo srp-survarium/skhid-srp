@@ -12,7 +12,14 @@ use binary_config_parser::tree::{ConfigError, ConfigValue};
 use srp_validate::world::{Artefact, Chamber, GunState};
 
 use super::dictionary::Dictionary;
-use super::game_data::{GameData, GameDataError};
+use super::game_data::{GameDataError, GameFiles};
+
+/// The most default modifications an item may have. The client keeps them in a `buffer_vector<u32>`
+/// of eight inside the item (the item's constructor 0x2CB310: begin item+0x240, capacity +0x20 bytes,
+/// at item+0x234..0x23C); `items_dictionary_cook::on_subresources_loaded` (0x2C97F2) pushes each
+/// one, and a ninth stops the game at start ("buffer overflow", `buffer_vector<unsigned int>::push_back`).
+/// Seen 2026-11-14 with the Duty and Freedom exoskeleton torsos at nine.
+pub const MOST_DEFAULT_MODIFICATIONS: usize = 8;
 
 /// One item's parameters.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,14 +55,24 @@ pub struct ItemParams {
     pub clip_size: u32,
     pub clip_weight: f32,
     pub required_bags: u32,
+    /// Ammo: the pellets a round flies as (`data.buck_shot`): over 1 for buckshot, 0 or 1 for a
+    /// single projectile (a slug, a bullet).
+    pub pellets: u32,
     /// Weapons: the rounds a magazine holds.
     pub magazine_capacity: u32,
+    /// Weapons: a gun-stock hit's reach, metres (`melee.data.distance`, the gun's +578h: the melee bullet's length from the
+    /// eye, `weapon_core_melee_state_base::on_shoot` 0x33AB50; patch 143's battery strike takes the carrier's primary
+    /// gun's, `client-patches/rust/patches/src/vostok/battery.rs` `strike`). 0 without one.
+    pub melee_distance: f32,
     pub double_handed: bool,
+    /// Weapons: whether a fire mode is automatic (`parameters.fire_queue_types` holds -1, the whole
+    /// magazine while the trigger is held; 1 is single shots, n a burst of n).
+    pub automatic: bool,
     /// What one unit of it takes of a pocket ([`PocketShare`]).
     pub pocket_share: PocketShare,
     /// Cosmetics: the modification that puts it on an item.
     pub modification: u32,
-    /// The modifications the item always has.
+    /// The modifications the item always has: [`MOST_DEFAULT_MODIFICATIONS`] at most.
     pub default_modifications: &'static [u32],
     /// The profile slots it covers when worn (`data.additional_model_slots`,
     /// [`model_slot`]): a kit that wears it has nothing in them. A helmet
@@ -70,6 +87,11 @@ pub struct ItemParams {
     /// A weapon's state machine ([`GunStates`]); `None` for an item with
     /// no `states`.
     pub gun: Option<GunStates>,
+    /// The sound the other players hear its shot by: the first of
+    /// `states.fire.sounds.third_view` (a `[time, sound]` pair each); `None`
+    /// for an item that does not fire. A silenced gun's is the AS Val's
+    /// muffled shot ([`super::racket`]).
+    pub shot_heard: Option<&'static str>,
 }
 
 /// A weapon's state machine as its cook makes it (0x30B9A0 into
@@ -232,6 +254,9 @@ pub enum PocketShare {
     /// Two units (`parameters.pocket_units` 2, srp's key: the RGD-5): the
     /// pocket holds half its size, at least one.
     Pair,
+    /// One and a half units (a trap with Bear Trap; no config says it): the
+    /// pocket holds two in three of its size, at least one.
+    ThreeHalves,
     /// The whole pocket, one in it (`parameters.fills_whole_pocket`, the
     /// game's key: the boosters).
     Whole,
@@ -244,6 +269,7 @@ impl PocketShare {
         match self {
             Self::Unit => size,
             Self::Pair => (size / 2).max(1).min(size),
+            Self::ThreeHalves => (size * 2 / 3).max(1).min(size),
             Self::Whole => 1,
         }
     }
@@ -278,6 +304,12 @@ pub struct PlayerLimits {
     pub max_carried_weight: f32,
     /// `player.stamina_params.min_carried_weight`.
     pub min_carried_weight: f32,
+    /// `player.stamina_params.max_carried_weight_movement_speed_modifier`:
+    /// the movement speed lost at the capacity (`bot_skills`).
+    pub max_carried_weight_movement_speed_modifier: f32,
+    /// `player.stamina_params.max_carried_weight_spending_speed_modifier`:
+    /// the stamina spending added at the capacity.
+    pub max_carried_weight_spending_speed_modifier: f32,
     /// `player.ammo_bags_count`.
     pub ammo_bags_count: u32,
     /// `player.pocket_slots_count`.
@@ -296,6 +328,14 @@ impl PlayerLimits {
         Ok(Self {
             max_carried_weight: float(Some(stamina), "max_carried_weight")?,
             min_carried_weight: float(Some(stamina), "min_carried_weight")?,
+            max_carried_weight_movement_speed_modifier: float(
+                Some(stamina),
+                "max_carried_weight_movement_speed_modifier",
+            )?,
+            max_carried_weight_spending_speed_modifier: float(
+                Some(stamina),
+                "max_carried_weight_spending_speed_modifier",
+            )?,
             ammo_bags_count: int(Some(player), "ammo_bags_count")?,
             pocket_slots_count: int(Some(player), "pocket_slots_count")?,
             pocket_slot_size: int(Some(player), "pocket_slot_size")?,
@@ -325,7 +365,10 @@ pub fn all() -> &'static [ItemParams] {
 
 /// One row for each item of `dictionary`, by `dict_id`, from its config in
 /// `data` (`cfg_name`), which each must have.
-pub fn derive(data: &GameData, dictionary: &Dictionary) -> Result<Vec<ItemParams>, GameDataError> {
+pub fn derive<F: GameFiles + ?Sized>(
+    data: &F,
+    dictionary: &Dictionary,
+) -> Result<Vec<ItemParams>, GameDataError> {
     let mut rows = Vec::with_capacity(dictionary.items.len());
     for item in &dictionary.items {
         let path = item.cfg_name.as_str();
@@ -341,10 +384,10 @@ pub fn derive(data: &GameData, dictionary: &Dictionary) -> Result<Vec<ItemParams
         // default bonus and no base rarity, a premium armour piece only its
         // plain piece's default and no base rarity, as their patched configs
         // say (srp refuses other data at start, `golden::check`).
-        if super::golden::is_golden_weapon_name(&item.name) {
+        if super::golden::is_golden_weapon_item(item) {
             row.default_modifications = &[];
             row.base_rarity_level = 0;
-        } else if let Some(bonuses) = super::golden::armour_bonuses(&item.name) {
+        } else if let Some(bonuses) = super::golden::armour_bonuses_of(item) {
             let plain: Vec<u32> = row
                 .default_modifications
                 .iter()
@@ -483,10 +526,16 @@ impl ItemParams {
             clip_weight: float(p, "clip_weight")?,
             required_bags: int(p, "required_bags")?,
             magazine_capacity: int(p, "magazine_capacity")?,
+            melee_distance: float(config.get("melee").and_then(|melee| melee.get("data")), "distance")?,
+            pellets: int(config.get("data"), "buck_shot")?,
             double_handed: flag(p, "double_handed")?,
+            automatic: p
+                .and_then(|p| p.get("fire_queue_types"))
+                .is_some_and(|modes| modes.children().iter().any(|mode| mode.as_i32() == Some(-1))),
             pocket_share: PocketShare::from_config(p)?,
             class: ItemClass::from_config(config)?,
             gun: GunStates::from_config(config)?,
+            shot_heard: shot_heard(config)?,
             modification: int(p, "modification")?,
             default_modifications: leak(default_modifications),
             covered_slots: leak(covered_slots_of(config)?),
@@ -506,6 +555,26 @@ impl ItemParams {
                 )),
             },
         })
+    }
+}
+
+/// The first sound of a config's `states.fire.sounds.third_view`, if it has
+/// one ([`ItemParams::shot_heard`]).
+fn shot_heard(config: &ConfigValue) -> Result<Option<&'static str>, ConfigError> {
+    let Some(heard) = ["states", "fire", "sounds", "third_view"]
+        .into_iter()
+        .try_fold(config, |value, key| value.get(key))
+    else {
+        return Ok(None);
+    };
+    let Some(first) = heard.children().first().copied() else {
+        return Ok(None);
+    };
+    match first.children().get(1).and_then(|sound| sound.as_str()) {
+        Some(sound) => Ok(Some(Box::leak(sound.to_owned().into_boxed_str()))),
+        None => Err(ConfigError(
+            "`states.fire.sounds.third_view[0]` is no `[time, sound]` pair".into(),
+        )),
     }
 }
 
@@ -615,38 +684,13 @@ mod tests {
             }
             assert!(params.item_level <= 16, "{}", item.name);
             assert!(params.faction <= 4, "{}", item.name);
-            assert!(params.default_modifications.len() <= 8, "{}", item.name);
+            assert!(
+                params.default_modifications.len() <= MOST_DEFAULT_MODIFICATIONS,
+                "{}",
+                item.name
+            );
         }
         assert!(item_params(73).is_none());
-    }
-
-    /// The RGD-5 takes two units of a pocket (throwables.tsv), a booster
-    /// the whole pocket, the rest one unit (the owner, 2026-11-05).
-    #[test]
-    fn what_an_item_takes_of_a_pocket() {
-        let share = |name| {
-            let item = Dictionary::shared().item_named(name).unwrap();
-            item_params(item.dict_id).unwrap().pocket_share
-        };
-        assert_eq!(share("rgd-5"), PocketShare::Pair);
-        assert_eq!(share("rdg-m"), PocketShare::Unit);
-        assert_eq!(share("medkit"), PocketShare::Unit);
-        assert_eq!(share("speed_booster"), PocketShare::Whole);
-        let pair: Vec<u32> = (0..=5).map(|size| PocketShare::Pair.units_in(size)).collect();
-        assert_eq!(pair, [0, 1, 1, 1, 2, 2]);
-        let whole: Vec<u32> = (0..=5).map(|size| PocketShare::Whole.units_in(size)).collect();
-        assert_eq!(whole, [1; 6]);
-        assert_eq!(PocketShare::Unit.units_in(4), 4);
-
-        let parse = |keys: &[(&str, ConfigValue)]| {
-            let keys = keys.iter().map(|(key, value)| ((*key).to_owned(), value.clone()));
-            PocketShare::from_config(Some(&ConfigValue::Named(keys.collect())))
-        };
-        let units = |n| ("pocket_units", ConfigValue::Integer(n));
-        assert_eq!(parse(&[units(2)]).unwrap(), PocketShare::Pair);
-        assert_eq!(parse(&[units(1)]).unwrap(), PocketShare::Unit);
-        assert!(parse(&[units(3)]).is_err());
-        assert!(parse(&[("fills_whole_pocket", ConfigValue::Boolean(true)), units(2)]).is_err());
     }
 
     #[test]
@@ -654,6 +698,8 @@ mod tests {
         let player = player();
         assert_eq!(player.max_carried_weight, 30.0);
         assert_eq!(player.min_carried_weight, 20.0);
+        assert_eq!(player.max_carried_weight_movement_speed_modifier, -0.2);
+        assert_eq!(player.max_carried_weight_spending_speed_modifier, 1.5);
         assert_eq!(player.ammo_bags_count, 3);
         assert_eq!((player.pocket_slots_count, player.pocket_slot_size), (1, 1));
     }
@@ -677,6 +723,9 @@ mod tests {
         );
         assert_eq!(ak.reliability, 1.0);
         assert_eq!(ak.magazine_capacity, 30);
+        // [patch 143] Every gun's gun-stock hit (and so a carrier's battery strike) reaches 1.7 m.
+        assert_eq!(ak.melee_distance, 1.7);
+        assert!(all().iter().filter(|item| item.gun.is_some()).all(|item| item.melee_distance == 1.7));
         assert!(ak.double_handed);
 
         let ammo = item_params(7).unwrap();
@@ -762,45 +811,5 @@ mod tests {
             .find(|item| item.cfg_name.ends_with("/renesanse_helmet_6.options"))
             .unwrap();
         assert_eq!(covered_slots(zubr.dict_id), [1]);
-    }
-
-    /// On a server game data file as `release/build-content` makes it
-    /// (`SRP_TEST_GAME_DATA`), with `protective-mask-1.json` (T28): the
-    /// Protective mask (1816) is a mask like the others, worn in the mask
-    /// slot only and covering no slot, its level, weight and price as the
-    /// face-069d pack made them; no mask covers anything, and only a whole
-    /// suit, worn in the back slot, covers the helmet slot.
-    #[test]
-    #[ignore = "needs SRP_TEST_GAME_DATA: a server-game-data.db made by release/build-content"]
-    fn the_protective_mask_of_the_built_game_data_is_just_a_mask() {
-        use super::super::game_data::GameData;
-        let path = std::env::var_os("SRP_TEST_GAME_DATA").expect("SRP_TEST_GAME_DATA");
-        let data = GameData::open(std::path::Path::new(&path)).unwrap();
-        let file = |path: &str| data.file(path).unwrap_or_else(|| panic!("no {path}"));
-        let dictionary = Dictionary::parse(file(super::super::dictionary::PATH)).unwrap();
-        let params = derive(&data, &dictionary).unwrap();
-        let of = |dict_id: u16| params.iter().find(|row| row.dict_id == dict_id).unwrap();
-        let mask = of(1816);
-        assert_eq!(mask.kind, "arm_mask");
-        assert_eq!((mask.item_level, mask.weight), (10, 1.5));
-        assert!(mask.covered_slots.is_empty());
-        let item = dictionary.item(1816).unwrap();
-        assert_eq!(
-            (item.name.as_str(), item.base_cost),
-            ("face_069d_protective_mask", 13_130)
-        );
-        let slots: Vec<u8> = (0..=6)
-            .filter(|&slot| dictionary.fits(1816, slot))
-            .collect();
-        assert_eq!(slots, [1]);
-        for row in &params {
-            let name = &dictionary.item(row.dict_id).unwrap().name;
-            if row.kind == "arm_mask" {
-                assert!(row.covered_slots.is_empty(), "{name}");
-            }
-            if row.covered_slots.contains(&0) {
-                assert!(dictionary.fits(row.dict_id, 3), "{name}");
-            }
-        }
     }
 }

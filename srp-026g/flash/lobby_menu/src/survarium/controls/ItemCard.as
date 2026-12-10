@@ -2,7 +2,7 @@ package survarium.controls
 {
    import flash.display.MovieClip;
    import flash.events.Event;
-   import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.ListEvent;
    import survarium.Util;
@@ -23,6 +23,7 @@ package survarium.controls
    import survarium.constants.ModifierType;
    import survarium.constants.ProfileSlot;
    import survarium.item.ModificationRolls;
+   import survarium.item.RerollPreview;
    
    public class ItemCard extends MovieClip
    {
@@ -76,9 +77,19 @@ package survarium.controls
          rerollItem.value = this._data.value;
          rerollItem.factionId = this._data.factionId;
          upgradeMessage = Message.showMessage("upgrade_item",rerollItem,true);
-         ExternalInterface.call("item_reroll_opened",this._data.itemId);
+
+         LocalPlayerProfile.itemCall("item_reroll_opened",this._data.itemId);
       }
       
+      public function resetRerollWindow() : void
+      {
+         if(upgradeMessage && upgradeMessage.parent)
+         {
+            upgradeMessage.closable = true;
+            Message.close(upgradeMessage.getMessageId(),true);
+         }
+      }
+
       private function fillItemModifiersTest() : void
       {
          var options:Object = new Object();
@@ -88,6 +99,7 @@ package survarium.controls
       
       public function fillItemModifiers(options:Object) : void
       {
+         if(!upgradeMessage || !upgradeMessage.parent || (RerollPreview.replyItem && upgradeMessage.cardItem && RerollPreview.replyItem != upgradeMessage.cardItem.itemId)) return;
          var modifiers:Array = options.modifiers;
          trace("fillItemModifiers",modifiers);
          var modifiersItem:ItemData = new ItemData();
@@ -99,6 +111,7 @@ package survarium.controls
       
       public function fillItemRerollOptions(modifiers:Array) : void
       {
+         if(!upgradeMessage || !upgradeMessage.parent || (RerollPreview.replyItem && upgradeMessage.cardItem && RerollPreview.replyItem != upgradeMessage.cardItem.itemId)) return;
          var modifiersItem:ItemData = new ItemData();
          modifiersItem.modifiersDefault = [];
          modifiersItem.modifiers = modifiers;
@@ -215,7 +228,7 @@ package survarium.controls
          _data = itemData;
          if(this._data != null)
          {
-            trace("IC:updateItemData",itemData.name,itemData.broken);
+            trace("IC:updateItemData",itemData.name);
             alpha = 1;
             this.updateData();
          }
@@ -245,7 +258,12 @@ package survarium.controls
             sellPrice = price / ItemPrice.SELL_DIVISOR;
             _cost = sellPrice;
          }
-         _step = slotData.clip_size == undefined ? 1 : (slotData.clip_size);
+         // The card's own item (updateData: a stack, a pocket's item) is an ItemData, which has
+         // clipSize and no clip_size; it is sealed, so reading clip_size off it threw (#1069) and
+         // the click that chose a kit's ammo or medkit in the shop stopped there, before its
+         // right-click menu (InventoryList.selectItem puts the kit's item on the card).
+         var clip:uint = slotData is ItemData ? (slotData as ItemData).clipSize : uint(slotData.clip_size);
+         _step = clip == 0 ? 1 : clip;
          trace("onSlotUpdate",this._cost,slotData.cost);
       }
       
@@ -334,7 +352,7 @@ package survarium.controls
       private function isUpgradeable(item:Object) : Boolean
       {
          var category:int = int(item.category);
-         return (category == ItemCategory.BODY_ARMOR || category == ItemCategory.HELMETS || category == ItemCategory.PANTS || category == ItemCategory.RIGS) && (Boolean(this._data.camoAvailable) || Boolean(this._data.decalAvailable)) || UpgradeWindow.isWeaponCategory(category) && (UpgradeWindow.hasScopes(int(item.dictId)) || Boolean(this._data.camoAvailable) || Boolean(this._data.decalAvailable));
+         return (category == ItemCategory.BODY_ARMOR || category == ItemCategory.HELMETS || category == ItemCategory.PANTS || category == ItemCategory.RIGS) && (Boolean(this._data.camoAvailable) || Boolean(this._data.decalAvailable)) || UpgradeWindow.isWeaponCategory(category) && (UpgradeWindow.hasAttachments(int(item.dictId)) || Boolean(this._data.camoAvailable) || Boolean(this._data.decalAvailable));
       }
    }
 }

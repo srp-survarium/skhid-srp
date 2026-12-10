@@ -36,8 +36,8 @@ is in `client_patch.md` section 3.76.
 - **Where.** Each snapshot goes to `srp_patches.log` as one line for the process and one for
   each arena, so a crash report carries the last one. It is also sent to the match server on
   the generic client-report channel.
-- **The channel** (`srp_validate::report`): one typed `Report` enum (memory now; the module
-  report can become a second kind), one carrier, one send path and one owner on the server.
+- **The channel** (`srp_validate::report`): one typed `Report` enum (memory, kind 1; the module
+  report, kind 2, `module-report.md`), one carrier, one send path and one owner on the server.
   - The carrier is 0xE0 with the impossible chunk prefix `ff ff ff ff ff ff 03 00`, the match
     id (its seed), the kind, the part and the number of parts. A memory report takes 2 parts
     (10 entries each, at most 4). Each part is plain and resent until acked, like the receipts;
@@ -95,3 +95,39 @@ is in `client_patch.md` section 3.76.
   top or split a chunk while it runs. The figures are close, not exact.
 - **Cost**: two `VirtualQuery` walks and the heap walks, twice a match, on the game's thread,
   both at moments that are a scene switch anyway. Not measured in a game.
+
+## System info (client patch 227)
+
+Which hardware and Windows builds our players run, for performance work (like Steam's hardware
+survey): client-report kind 5 (`srp_validate::system_report`; the patch
+`rust/patches/src/system_report.rs`, its reads `src/vostok/system_report.rs`). The game reads its
+PC once a run, on a thread of its own that starts when the lobby is first shown (some reads can
+take long: GetAdaptersAddresses with VPN or virtual adapters, a driver's EnumDisplaySettings), so
+the game's thread never waits for it. Each match connection tells it once: at its first world
+if the read is done, else at the first frame after it is, again each frame while the packet pool
+has no room, as long as the connection lasts. The client's log line says how long the read took.
+Only plain user-mode calls any program can make: no administrator rights, no driver, no WMI, no
+raw disk access, nothing that shows a prompt.
+
+- **Hardware**: the CPU's brand string (cpuid), the logical processors, the physical memory in
+  MiB, the primary display adapter's name, the desktop's monitors whose current mode reads
+  (their count and the first four's sizes, `EnumDisplayDevicesW` and `EnumDisplaySettingsW`).
+- **System**: Windows' version and build (`RtlGetVersion`), whether it runs under Wine (ntdll
+  has `wine_get_version`), the user's UI language and locale name, the installed keyboard
+  layouts (at most 8, sorted), the time zone's key name and bias.
+- **Hashed hardware identifiers (a per-PC id)**, logged with the match connection; the raw
+  values are not sent. Each is the first 8 bytes of a SHA-256 of a fixed prefix, the
+  identifier's kind and its bytes:
+
+  | Identifier | Read from |
+  |---|---|
+  | `install` | HKLM `SOFTWARE\Microsoft\Cryptography`, `MachineGuid` (the 64-bit view), lowercased |
+  | `system-uuid` | SMBIOS (`GetSystemFirmwareTable('RSMB')`) type 1's UUID; all zeros, all ones and 03000200-0400-0500-0006-000700080009 are absent |
+  | `system-serial`, `board-serial` | SMBIOS type 1's and type 2's serial numbers, trimmed; one character repeated and the usual placeholders ("To be filled by O.E.M.", "Default string", ...) are absent |
+  | `volume` | the system drive's volume serial (`GetVolumeInformationW` of the Windows folder's root) |
+  | `adapters` | `GetAdaptersAddresses`: Ethernet and Wi-Fi adapters' 6-byte maker addresses (not locally administered, not a group's), sorted, at most 4 |
+  | `own` | 16 random bytes of the game's own, HKCU `Software\Skhid`, `Id` (written the first time) |
+
+Each value is read, absent (not there, or a placeholder) or not readable (the call failed);
+under Wine several are absent or Wine's own. The match server writes one line a connection to
+`logs/system.log` and does nothing else with it.

@@ -39,7 +39,7 @@ impl World {
         client.decoded.clear();
         client.ids.clear();
         client.sign_in_as_held(session_id);
-        self.clients[index] = (format!("127.0.0.1:{port}").parse().unwrap(), client);
+        self.clients[index] = (udp_transport::relay::Peer::direct(format!("127.0.0.1:{port}").parse().unwrap()), client);
         self.settle();
     }
 
@@ -201,9 +201,9 @@ fn the_ranking_page_is_right_after_a_restart_and_a_new_player() {
 }
 
 /// The sign-in's ordered pushes for a game that holds the shop.
-const SECOND_SIGN_IN: [u8; 21] = [
+const SECOND_SIGN_IN: [u8; 24] = [
     0x8F, 0x90, 0x8B, 0x96, 0x8E, 0x8D, 0x94, 0x8A, 0x8E, 0x89, 0x87, 0x8C, 0x92, 0x9C, 0x9D, 0x9B,
-    0x85, 0x91, 0xA3, 0xA3, 0x99,
+    0x85, 0x91, 0x91, 0x91, 0x91, 0xA3, 0xA3, 0x99,
 ];
 
 fn ordered(ids: &[u8]) -> Vec<u8> {

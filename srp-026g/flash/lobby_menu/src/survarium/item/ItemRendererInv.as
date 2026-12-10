@@ -1,7 +1,10 @@
 package survarium.item
 {
    import flash.display.MovieClip;
+   import flash.display.DisplayObject;
    import flash.display.Shape;
+   import flash.display.Sprite;
+   import flash.geom.Rectangle;
    import flash.text.TextField;
    import survarium.constants.Colors;
    import survarium.controls.FixedText;
@@ -58,6 +61,18 @@ package survarium.item
 
       private static const OWNED_SIZE:Number = 18;
 
+      // An owned weapon's or armour's rename icon (item-names.md): the profiles' own (BtnRenameProfile, its art
+      // and its look: half seen, whole while the tile is pointed at), at the name bar's right end.
+      // The tile takes the clicks itself (InventoryItem: its children get no mouse), by renameHit.
+      protected var _rename:Sprite;
+
+      // the name bar (textName's background, 176 x 23 at 1, 100): the icon's right end and middle
+      private static const RENAME_RIGHT:Number = 175;
+
+      private static const RENAME_MIDDLE:Number = 111.5;
+
+      private static const RENAME_HEIGHT:Number = 21;
+
       public function ItemRendererInv()
       {
          super();
@@ -90,6 +105,48 @@ package survarium.item
          this._ownedMark.visible = true;
       }
       
+      protected function updateRename(show:Boolean) : void
+      {
+         if(this._rename == null)
+         {
+            if(!show)
+            {
+               return;
+            }
+            var button:DisplayObject = new BtnRenameProfile();
+            this._rename = new Sprite();
+            this._rename.addChild(button);
+            this._rename.mouseEnabled = false;
+            this._rename.mouseChildren = false;
+            var bounds:Rectangle = button.getBounds(this._rename);
+            // its own size, as the profiles show it; smaller only when it would not fit the bar
+            if(bounds.height > RENAME_HEIGHT)
+            {
+               button.scaleX = button.scaleY = RENAME_HEIGHT / bounds.height;
+               bounds = button.getBounds(this._rename);
+            }
+            button.x -= bounds.right;
+            button.y -= bounds.top + bounds.height / 2;
+            this._rename.x = RENAME_RIGHT;
+            this._rename.y = RENAME_MIDDLE;
+            this._rename.alpha = 0.5;
+            addChild(this._rename);
+         }
+         this._rename.visible = show;
+      }
+
+      // The rename icon (null before an owned weapon was drawn): the harness's.
+      public function get renameIcon() : Sprite
+      {
+         return this._rename;
+      }
+
+      // Whether a point of the stage is on the rename icon shown.
+      public function renameHit(stageX:Number, stageY:Number) : Boolean
+      {
+         return this._rename != null && this._rename.visible && this._rename.hitTestPoint(stageX,stageY,false);
+      }
+
       protected function updateScopeBadge(item:ItemData, show:Boolean) : void
       {
          var scope:Object = null;
@@ -154,6 +211,10 @@ package survarium.item
          {
             this._ownedMark.alpha = contentAlpha;
          }
+         if(this._rename)
+         {
+            this._rename.alpha = itemState == RendererState.ACTIVE ? 1 : 0.5;
+         }
       }
       
       override protected function updateData() : void
@@ -166,7 +227,7 @@ package survarium.item
          var isShopItem:Boolean = item.descriptor == ItemPlace.SHOP || item.descriptor == ItemPlace.BUNDLE;
          var isOwnedItem:Boolean = !isStack && !isShopItem;
          this.bundleBackground.visible = item.fromBundle;
-         this.textName.text = item.name;
+         this.textName.fittedText = item.name;
          if(Boolean(item.rank))
          {
             if(item.rank == ItemRank.ONE)
@@ -186,10 +247,11 @@ package survarium.item
          {
             nameColor = Colors.LIGHT_GRAY;
          }
-         // Skhid: a golden item's name is gold, whatever its rank (golden_weapons.md, premium_armour.md)
+         // Skhid: a premium copy's name is its own colour, whatever its rank; gold is three rolled
+         // bonuses (golden_weapons.md, premium_armour.md)
          if(ItemFactory.isGolden(item.dictId))
          {
-            nameColor = Colors.GOLD;
+            nameColor = Colors.PREMIUM;
          }
          this.textName.textField.textColor = nameColor;
          this.textLevel.text = item.itemLevel.toString();
@@ -218,6 +280,7 @@ package survarium.item
             this.paintedIcon.visible = Boolean(item.upgrades) && item.upgrades.length > 0;
             this.updateScopeBadge(item,true);
             this.updateLoadoutBadge(item.itemId,true,this.textFieldCount,this.textFieldInfo);
+            this.updateRename(ItemNames.renamable(item) && item.descriptor == ItemPlace.INVENTORY && item.itemId > 0);
             // No damage bar or broken icon: items never wear (no repair, the owner 2026-11-08).
             this.damageIndicator.visible = false;
          }
@@ -230,6 +293,7 @@ package survarium.item
             this.paintedIcon.visible = false;
             this.updateScopeBadge(item,false);
             this.updateLoadoutBadge(item.itemId,isStack && !isShopItem,this.textFieldCount,this.textFieldInfo);
+            this.updateRename(false);
             this.damageIndicator.visible = false;
          }
          if(isShopItem)

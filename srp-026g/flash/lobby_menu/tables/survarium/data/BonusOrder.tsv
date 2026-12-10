@@ -1,0 +1,80 @@
+# The one order of an item card's built-in lines, by the property each line shows (gameplay/
+# static_game_parameters ui_properties): the item's own (its default modifications, a weapon's
+# movement) and what the skills add to it (an oxygen tank's, MatchEffects.tankBonuses) alike.
+# What the piece carries (ammo bags first), then the body, the gun, the rest: the built-in columns of
+# scripts/content-edit/content_edit.py are in this order too, so an item's default list and the
+# wiki's "Comes with" read the same (docs/notes/built-in-bonuses.md, "Their order"). The lobby build
+# makes it the class survarium.data.BonusOrder (tools/actionscript/README.md, "Tables");
+# ItemInfoRenderer puts the built-in lines in it and stops on a line whose property has no row, never
+# drawing it last. Every property a modification shows has a row (srp's modifications::tests).
+# The inventory search's bonuses are these rows too (InventoryList.searchBonuses): a "+" word names a
+# row's property by the card's text of it or by its English words (`words` and `name`, whatever the
+# game's language), and the search tip lists the first of them for each row some item has, in this
+# order. So a new row is in the search as it is.
+# group: the property's kind (survarium.constants.BonusGroup, whose order it names): the Possible
+# modifiers panel shows its rows a group at a time, in the rows' order within one
+# (docs/notes/possible-bonuses.md); the cards keep the rows' order. A row without one, or of a name
+# BonusGroup lacks, fails the lobby's build.
+list	prop:int	name:String	words:String	group:survarium.constants.BonusGroup
+lines	20	Ammo bags	ammo bags pouches ammunition	AMMO_BAGS
+lines	10	Item slots	slot item slots device	WEIGHT
+lines	117	Pocket capacity	pocket capacity pockets	WEIGHT
+lines	9	Artifact container	artifact artefact container	ARTIFACTS
+lines	106	Weight limit	carry weight limit	WEIGHT
+lines	105	Movement speed	movement speed move	SPEED
+lines	180	Movement while aiming	aiming movement move speed	SPEED
+lines	181	Crouch-walk speed	crouch walk speed	SPEED
+lines	182	Backpedal speed	backpedal backward back speed	SPEED
+lines	184	Quiet steps	quiet steps silent footsteps	SPEED
+lines	116	Energy costs	energy costs stamina	REGEN
+lines	189	Energy costs	energy costs stamina	REGEN
+lines	104	Stamina regeneration	stamina regeneration regen energy	REGEN
+lines	103	Regeneration	regen regeneration health	REGEN
+lines	179	Slow from bullets	slow stopping stagger bullets	SPEED
+lines	183	Explosion damage	blast explosion damage	ARMOR
+lines	186	Back armor	back armor armour protection backpack	ARMOR
+lines	101	Dispersion off the hip	hip dispersion spread accuracy	ACCURACY
+lines	102	Aiming speed	aim aiming speed	ACCURACY
+lines	114	Reload speed	reload speed	HANDLING
+lines	191	Chambering speed	chambering chamber bolt pump speed	HANDLING
+lines	185	Grenade throw time	grenade throw time	HANDLING
+lines	188	Ammo crate refill time	ammo crate refill resupply box ammunition reload time	HANDLING
+lines	115	Weapon recoil	recoil weapon	ACCURACY
+lines	108	Collection time	collection time	ARTIFACTS
+lines	127	Experience	xp experience received exp	BOOSTERS
+lines	128	Reputation: Scavengers	rep scavengers reputation	BOOSTERS
+lines	129	Reputation: Black Market	rep black market reputation	BOOSTERS
+lines	125	Sight sway	sway sight breath	ACCURACY
+lines	124	Respawn time	respawn time	REGEN
+lines	173	Artifact recharge	recharge artifact artefact time	ARTIFACTS
+lines	171	Regeneration delay	delay regeneration regen	REGEN
+lines	172	Regeneration limit	limit regeneration regen	REGEN
+lines	175	Melee knockback	knockback melee stock	DAMAGE
+lines	178	Artifact wear per activation	wear artifact artefact	ARTIFACTS
+lines	190	Artifact power restored per 15 s	restore restored restoration artifact artefact power	ARTIFACTS
+lines	126	Silver	silver received money	BOOSTERS
+lines	130	Reputation: Renaissance Army	rep renaissance army reputation	BOOSTERS
+lines	131	Reputation: Fringe Settlers	rep fringe settlers reputation	BOOSTERS
+lines	15	Weight	weight	WEIGHT
+lines	6	Armor	armor armour protection	ARMOR
+lines	8	Isolation	isolation insulation	ARMOR
+lines	11	Oxygen capacity	oxygen capacity air	ARMOR
+lines	1	Damage	damage dmg	DAMAGE
+lines	3	Armor penetration	penetration armor armour piercing	DAMAGE
+lines	4	Rate of fire	rpm rate fire firerate	DAMAGE
+lines	2	Dispersion	spread dispersion accuracy	ACCURACY
+lines	24	Distance	range distance	DISTANCE
+lines	118	Weapon reload speed	reload speed	HANDLING
+lines	119	Chambering time	chambering time bolt	HANDLING
+lines	109	Anomaly damage	anomaly damage	ARMOR
+lines	12	Healing	healing	REGEN
+lines	13	Disinfection	disinfect	REGEN
+lines	17	Pain threshold	pain threshold	REGEN
+lines	107	Pain threshold	pain threshold	REGEN
+lines	18	Duration	duration	DEVICES
+lines	19	Activation	activation	DEVICES
+lines	23	Explosion radius	explosion radius	DEVICES
+lines	113	Explosion radius	explosion radius	DEVICES
+lines	112	Device damage	device damage	DEVICES
+lines	110	Use speed	use speed	DEVICES
+lines	111	Success probability	success probability chance	DEVICES

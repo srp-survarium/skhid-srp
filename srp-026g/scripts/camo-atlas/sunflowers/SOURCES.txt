@@ -1,0 +1,73 @@
+The 5 tiles of this folder (sunflowers/catalog.tsv, items 3216-3220) are sunflower heads cut from
+public-domain and openly licensed art and laid over a ground drawn in each source's own style, by
+sunflowers_art.py (2026-12-06, the owner's picks for sunflower camouflages beside the drawn one,
+motifs/sunflowers.webp). Each licence below was read on the source page that day.
+
+How they were made: sunflowers_art.py reads the files listed (checked by SHA-256), cuts each head
+from its source (by its petal colours with the disc and holes filled, or as a soft disc inside the
+print's edge), scales, turns and mirrors it and places it with its eight wrapped copies over the
+ground, so the tile repeats with no seam; no leaf is drawn in front of a head. The grounds, the
+leaves, the faint mottle and the reduction to 768 px are motifs_art.py's, our own drawing. Run
+again on the files listed it gives the WebPs here byte for byte (NumPy 2.4.4, SciPy 1.17.1,
+Pillow 13.0.0), WebP at quality 95.
+
+
+3216  Sunflowers: Earth  (sunflowers-earth.webp)
+  Work:     Flos Solis maior (the large sunflower), Basilius Besler, Hortus Eystettensis (first
+            published 1613); two prints of the plate
+  File 1:   https://commons.wikimedia.org/wiki/File:Besler001.jpg
+            Licence on the page: public domain ({{PD-Art}}; Besler died 1629)
+            Downloaded: the original, 688 x 834, besler-001.jpg,
+            sha256 7cfd8cf723d926a12b724cc824bc7d8f56f0340619858e810d3b255c74f5a4c2
+  File 2:   https://commons.wikimedia.org/wiki/File:Unidentified_artist_-_Large_Sunflower_(Flos_Solis_Maior),_plate_1_from_part_5,_B._Besler,_%22Hortus_Eystettensis%22,_1713_edit..._-_Google_Art_Project.jpg
+            (the 1713 edition, Google Art Project)
+            Licence on the page: public domain ({{PD-Art}})
+            Downloaded: Commons' 1920 px rendition, besler-flos-solis-maior-gap.jpg,
+            sha256 fa247aa8f8129eb28b00c02ef1d108881a2b43ac06479934729896c9ddacc281
+  Ground:   dark earth with soft blue-green leaves, after the plate's own leaves.
+
+3217  Sunflowers: Woodcut  (sunflowers-woodcut.webp)
+  Work:     November (sunflower), Julie de Graag (1877-1924), 1917, woodcut printed in brown,
+            Rijksmuseum RP-P-1927-351
+  File:     https://commons.wikimedia.org/wiki/File:November_(originele_titel_op_object),_RP-P-1927-351.jpg
+            Licence on the page: CC0 (Rijksmuseum)
+            Downloaded: Commons' 1920 px rendition, degraag-november-rp-p-1927-351.jpg,
+            sha256 a3b97398637a25449b561bf2c269db264db8c61ae3093be8f120b73eb2050a19
+  Taken:    the head as a disc inside the print's edge, its colour and contrast raised.
+  Ground:   a gouged brown block with dark leaves cut with pale veins.
+
+3218  Sunflowers: Stipple  (sunflowers-stipple.webp)
+  Work:     "sunflower", a stippled pen-and-ink drawing by davinaware (Flickr)
+  File:     https://www.flickr.com/photos/16139394@N06/3160418226
+            Licence on the page: CC BY-SA 2.0 (https://creativecommons.org/licenses/by-sa/2.0/)
+            Downloaded: Flickr's 1024 px size, davinaware-sunflower-3160418226.jpg,
+            sha256 8065dfee0470a3fd12fa490a52c0805cffbddca78f3a4f38381c43f74740ba2a
+  Taken:    the drawing as a disc, its lightness mapped onto brown and gold.
+  Ground:   dark olive with leaves stippled in light dots inside a dark outline.
+  This tile is an adaptation of davinaware's "sunflower" and is licensed CC BY-SA 2.0 like it:
+  "Sunflowers: Stipple", by the Skhid project after "sunflower" by davinaware, CC BY-SA 2.0.
+
+3219  Sunflowers: Night  (sunflowers-night.webp)
+  Work:     Sunflower, NIAID Visual & Medical Arts, NIH BioArt Source no. 620 (2025)
+  File:     https://commons.wikimedia.org/wiki/File:Sunflower_(NIH_BioArt_620).svg
+            (source: https://bioart.niaid.nih.gov/bioart/620, which marks it Public Domain)
+            Licence on the page: public domain ({{PD-author}}; a work of the US government)
+            Downloaded: Commons' 1920 px PNG rendition, nih-bioart-620.png,
+            sha256 3af9ab43acd023a3ec41917da2ac792c56cb661289a67c48e5dd62c96f3eb94b
+  Ground:   night blue with flat dark teal leaf shapes, as a vector drawing has them.
+
+3220  Sunflowers: Red  (sunflowers-red.webp)
+  Works:    photographs by Swallowtail Garden Seeds (Flickr): "Cherry Rose Sunflower" and
+            "Bicolor Sunflowers"
+  File 1:   https://www.flickr.com/photos/97123293@N07/38298351811
+            Licence on the page: CC BY 2.0 (https://creativecommons.org/licenses/by/2.0/)
+            Downloaded: Flickr's 1024 px size, swallowtail-cherry-rose-38298351811.jpg,
+            sha256 00f46a9bbc9c6c8ba4fc9e8381208eca34374d4e2ae5651fec23190299e90744
+  File 2:   https://www.flickr.com/photos/97123293@N07/17902813915
+            Licence on the page: CC BY 2.0
+            Downloaded: Flickr's 1024 px size, swallowtail-bicolor-17902813915.jpg,
+            sha256 27426a51569bf66e77c69d5ea8b08f31e69fde1ea6821adc16a936af8c75350d
+  Taken:    the heads cut from the photographs and posterized to six flat colours.
+  Ground:   dark earth with flat olive leaf shapes.
+  "Sunflowers: Red", by the Skhid project after "Cherry Rose Sunflower" and "Bicolor
+  Sunflowers" by Swallowtail Garden Seeds, CC BY 2.0.

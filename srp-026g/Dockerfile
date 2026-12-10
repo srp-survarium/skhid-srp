@@ -3,26 +3,31 @@
 # web page in one process), as one small non-root image.
 #   docker build -t srp-026g .
 # Run it through docker-compose.yml (see docs/DEPLOY.md).
-# It is made to run beside the live 0.21d server without touching it: its own
-# image name, compose project, volume and ports.
+# Its own image name, compose project, volume and ports keep it apart from any
+# other server on the host.
 
 FROM rust:1-slim-bookworm AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends pkg-config libssl-dev build-essential \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
-COPY Cargo.toml Cargo.lock ./
+COPY Cargo.toml Cargo.lock flake.nix flake.lock ./
 COPY crates crates
 COPY client-voice client-voice
 COPY servers servers
 COPY scripts scripts
 COPY resources/binary-config-examples resources/binary-config-examples
 COPY resources/game-026g resources/game-026g
+# The web server's include_str! of the game's English texts (the admin page).
+COPY client-patches/localization/english.tsv client-patches/localization/english.tsv
+# The web server's include_bytes! of the set bonus mark (history.rs, the Equipment tab's doll).
+COPY flash/lobby_menu/bitmaps/SetBonusMark.png flash/lobby_menu/bitmaps/SetBonusMark.png
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p srp \
- && cp target/release/srp /srp
+    cargo build --release --locked -p srp -p match-server --bin srp --bin srp-history-backfill \
+ && cp target/release/srp /srp \
+ && cp target/release/srp-history-backfill /srp-history-backfill
 
 FROM debian:bookworm-slim
 RUN apt-get update \
@@ -33,13 +38,14 @@ RUN apt-get update \
  && chown srp /srv/srp/data
 WORKDIR /srv/srp
 COPY --from=build /srp /usr/local/bin/srp
-# The login server's key and certificate (srp is run from the folder that
-# holds ./certs). The certificate is the game's own, issued again with the
-# same key because the original ran out in 2014: every player's client must
-# have this very file as resources/ssl/survarium_login_server.crt
-# (client-patches/make_client_026g.py puts it there). They are in
-# the repository, so they are not secrets.
-COPY certs ./certs
+# The history's one-offs on the data volume (`srp-history-backfill plays`,
+# docs/notes/match_history.md): run with --entrypoint, srp stopped.
+COPY --from=build /srp-history-backfill /usr/local/bin/srp-history-backfill
+# The admin pages' country of each address (DB-IP's free table, CC BY 4.0),
+# too big to commit: release.sh fetches it beside the source
+# (servers/web-server/networks/build countries countries.tsv), so the build
+# stays offline; looked up offline too.
+COPY countries.tsv /srv/srp/countries.tsv
 
 USER srp
 # The ports the client is told are the ports srp binds (the login answer
@@ -56,9 +62,10 @@ ENV SRP_BIND_HOST=0.0.0.0 \
     SRP_WEB_PORT=8088 \
     SRP_LOG_DIR=off \
     SRP_SNAPSHOT_DIR=off \
-    SRP_DATA_DIR=/srv/srp/data
+    SRP_DATA_DIR=/srv/srp/data \
+    SRP_COUNTRIES=/srv/srp/countries.tsv
 VOLUME /srv/srp/data
-# Login (TLS over TCP), lobby (UDP), match (UDP), voice (UDP, the match port
+# Login (TCP), lobby (UDP), match (UDP), voice (UDP, the match port
 # + 1, SRP_VOICE), web page (HTTP).
 EXPOSE 1234/tcp 1235/udp 1236/udp 1237/udp 8088/tcp
 STOPSIGNAL SIGTERM

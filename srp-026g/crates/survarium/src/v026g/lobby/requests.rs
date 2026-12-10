@@ -54,8 +54,8 @@ pub const INVENTORY_SLOT: u8 = 100;
 pub const SHOP_SLOT: u8 = 200;
 
 /// The place of `46 08` that srp's reroll window sends for "keep the old
-/// one" (`MessageRerollItem`, `RerollChoice.KEEP_OLD`): none of the three
-/// offered is taken (`docs/notes/reroll-keep-old.md`). The exe sends the
+/// one" (`MessageRerollItem`, `RerollChoice.KEEP_OLD`): the place after the
+/// three a reroll offers at most, none of them taken (`docs/notes/reroll-keep-old.md`). The exe sends the
 /// place as Flash gives it (0x29FF7A).
 pub const KEEP_OLD_MODIFICATION: u32 = 3;
 
@@ -149,7 +149,8 @@ pub enum FriendshipAction {
     RemoveFriend { account_id: u32 },
     /// `03`.
     Ignore { account_id: u32 },
-    /// `04`.
+    /// `04`: the name without the clan tag the client may show with it
+    /// (`Reader::player_name`).
     IgnoreByName { name: String },
     /// `05`.
     StopIgnoring { account_id: u32 },
@@ -242,8 +243,8 @@ pub enum ClientMessage {
     /// `46 07`: change a modification. Its last byte, the stock window's
     /// "paid in gold", is read and not kept: srp has one payment, silver.
     RerollModifier { item_id: u32, modification_id: u32 },
-    /// `46 08`: take one of the three offered. `new_modification_id` is
-    /// its place among them (0..=2), not an id (`items.md` §3), or
+    /// `46 08`: take one of those offered. `new_modification_id` is
+    /// its place among them (0..=2, fewer places with fewer offered), not an id (`items.md` §3), or
     /// [`KEEP_OLD_MODIFICATION`]: none of them.
     ChooseModifier {
         item_id: u32,
@@ -258,6 +259,22 @@ pub enum ClientMessage {
     /// (0x2A4678) and waits for the inventory (`89`): `tutorial_model`.
     /// (No weapon is chosen yet, whatever the name says.)
     TutorialWeaponChosen,
+    /// `46 0B <item>`: srp's own, from the lobby movie's
+    /// `srp_switch_form(item)` (a client patch): switch the item to its other
+    /// form (`docs/notes/visor-switch.md`). No stock client sends it.
+    SwitchForm { item_id: u32 },
+    /// `46 0C <item> <str name>`: srp's own, from the lobby movie's
+    /// `srp_rename_item(item, name)` (a client patch): name a weapon or a
+    /// piece of armour (`docs/notes/item-names.md`); an empty name is its
+    /// stock name again. No stock client sends it.
+    RenameItem { item_id: u32, name: String },
+    /// `46 0D <u32 loadout> <str name>`: srp's own, from the lobby movie's
+    /// `srp_rename_loadout(loadout, name)` (the same client patch): name a
+    /// loadout; an empty name is "Loadout N" again.
+    RenameLoadout {
+        loadout: super::presets::Loadout,
+        name: String,
+    },
 
     /// `47 00`: buy `count` steps of an item (a clip of ammo, else one
     /// item) from `faction`.
@@ -296,7 +313,10 @@ pub enum ClientMessage {
     /// voucher's item id (0 for money: `MessageEnterName`), is read and not
     /// kept: the vouchers are gone (the owner, 2026-11-08).
     ChangeNickname { nickname: String },
-    /// `49 05`: a report or compliment, as named by the Flash menu.
+    /// `49 05`: a report or compliment, as named by the Flash menu. Here and
+    /// in the chat mute, the private line's receiver and `4D`'s target, the
+    /// name is without the clan tag the client may show with it
+    /// (`Reader::player_name`).
     CommentAboutUser {
         nickname: String,
         comment: PlayerComment,
@@ -344,6 +364,9 @@ pub enum ClientMessage {
     },
     /// `4E`.
     Friendship(FriendshipAction),
+    /// `4E 06` whose text is a room create (`rooms::RoomCreate`), not a search: srp's lobby
+    /// movie's create in one request.
+    RoomCreate(Result<super::rooms::RoomCreate, super::rooms::BadCreate>),
     /// `4F`: the chat channels' ids by channel number, and the language
     /// (0 english, 1 russian, 2 ukrainian, 3 german, 4 polish).
     Subscribe {
@@ -403,6 +426,8 @@ pub enum ParseError {
     UnknownSubType { id: u8, sub: u8 },
     /// Neither a report reason nor a compliment from the menu.
     InvalidComment { kind: u8, reason: u8 },
+    /// A loadout rename (`46 0D`) of a number that is no loadout.
+    NoSuchLoadout(u32),
     /// The body ends inside a field.
     Truncated { id: u8 },
     /// The message was read whole and bytes are left. Nothing in the notes
@@ -424,6 +449,7 @@ impl fmt::Display for ParseError {
             Self::InvalidComment { kind, reason } => {
                 write!(f, "invalid player comment {kind}/{reason}")
             }
+            Self::NoSuchLoadout(number) => write!(f, "loadout {number} does not exist"),
             Self::Truncated { id } => write!(f, "lobby message {id:#04X} is cut short"),
             Self::Trailing { extra, .. } => write!(f, "{extra} bytes after a lobby message"),
         }
@@ -471,6 +497,18 @@ impl<'a> Reader<'a> {
     fn str(&mut self) -> Result<String, ParseError> {
         let len = self.u8()?;
         Ok(String::from_utf8_lossy(self.take(len.into())?).into_owned())
+    }
+    /// A player the client names as a message's target, as it shows the
+    /// name: a clan member's is `[TAG] name` on the results' rows
+    /// (`results.md` §1.2), whose menu sends it back as it is. A nickname
+    /// has no blank (`session::v026g::names::Nickname`) and a tag no `]`,
+    /// so that form is no player's: the name is what follows the tag.
+    fn player_name(&mut self) -> Result<String, ParseError> {
+        let shown = self.str()?;
+        Ok(match shown.strip_prefix('[').and_then(|rest| rest.split_once("] ")) {
+            Some((_tag, name)) => name.to_owned(),
+            None => shown,
+        })
     }
     /// `u16 count` and UTF-16LE units.
     fn wide(&mut self) -> Result<String, ParseError> {
@@ -596,14 +634,14 @@ fn parse_body(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
         },
         id::CHAT_TEXT => M::ChatText {
             channel_id: r.u32()?,
-            receiver: r.str()?,
+            receiver: r.player_name()?,
             channel: r.u8()?,
             body: r.str()?,
         },
         id::IMPORTANT => {
             // Always 0.
             r.u32()?;
-            let target_name = r.str()?;
+            let target_name = r.player_name()?;
             let kind = r.u8()?;
             let text = r.str()?;
             // The long form (clan and clan-team invites) has one more u32.
@@ -619,20 +657,26 @@ fn parse_body(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
                 extra,
             }
         }
-        id::FRIENDSHIP => M::Friendship(match r.u8()? {
-            2 => FriendshipAction::RemoveFriend {
+        id::FRIENDSHIP => match r.u8()? {
+            2 => M::Friendship(FriendshipAction::RemoveFriend {
                 account_id: r.u32()?,
-            },
-            3 => FriendshipAction::Ignore {
+            }),
+            3 => M::Friendship(FriendshipAction::Ignore {
                 account_id: super::listed_account(r.u32()?),
-            },
-            4 => FriendshipAction::IgnoreByName { name: r.str()? },
-            5 => FriendshipAction::StopIgnoring {
+            }),
+            4 => M::Friendship(FriendshipAction::IgnoreByName { name: r.player_name()? }),
+            5 => M::Friendship(FriendshipAction::StopIgnoring {
                 account_id: super::listed_account(r.u32()?),
-            },
-            6 => FriendshipAction::FindPlayers { name: r.str()? },
+            }),
+            6 => {
+                let name = r.str()?;
+                match super::rooms::RoomCreate::parse(&name) {
+                    Some(create) => M::RoomCreate(create),
+                    None => M::Friendship(FriendshipAction::FindPlayers { name }),
+                }
+            }
             sub => return Err(r.unknown_sub(sub)),
-        }),
+        },
         id::SUBSCRIPTION => {
             let mut channel_ids = [0; 10];
             for channel_id in &mut channel_ids {
@@ -717,6 +761,18 @@ fn parse_inventory(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
             M::Craft { a0, a1 }
         }
         0x0A => M::TutorialWeaponChosen,
+        0x0B => M::SwitchForm { item_id: r.u32()? },
+        0x0C => M::RenameItem {
+            item_id: r.u32()?,
+            name: r.str()?,
+        },
+        0x0D => {
+            let number = r.u32()?;
+            M::RenameLoadout {
+                loadout: super::presets::Loadout::from_number(number).ok_or(ParseError::NoSuchLoadout(number))?,
+                name: r.str()?,
+            }
+        }
         sub => return Err(r.unknown_sub(sub)),
     })
 }
@@ -772,7 +828,7 @@ fn parse_profile(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
             return Ok(M::ChangeNickname { nickname });
         }
         0x05 => {
-            let nickname = r.str()?;
+            let nickname = r.player_name()?;
             let a = r.u8()?;
             let b = r.u8()?;
             if a == super::CHAT_MUTE_ACTION {

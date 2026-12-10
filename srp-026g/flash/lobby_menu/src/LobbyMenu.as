@@ -57,6 +57,7 @@ package
    import survarium.ammo.AmmoShareLite;
    import survarium.buttons.TabToggleButton;
    import survarium.char.CharWindow;
+   import survarium.char.PlayerSkills;
    import survarium.chat.LobbyChat;
    import survarium.clan.ClanWindow;
    import survarium.clan.TournamentWindow;
@@ -103,6 +104,9 @@ package
    import survarium.controls.PlayerInfo;
    import survarium.controls.PlayerRanking;
    import survarium.lobbypick.LobbyWindow;
+   import survarium.rooms.CardWindow;
+   import survarium.face.FaceChoice;
+   import survarium.face.FaceWindow;
    import survarium.controls.QuestWindow;
    import survarium.controls.SrvContextMenu;
    import survarium.controls.StatusPanel;
@@ -125,7 +129,10 @@ package
    import survarium.interfaces.IPlayerProfile;
    import survarium.item.InventoryItem;
    import survarium.item.ItemFactory;
+   import survarium.item.ItemNames;
    import survarium.item.ModificationRolls;
+   import survarium.item.RerollPreview;
+   import survarium.item.PossibleModifiers;
    import survarium.managers.SubsystemManager;
    import survarium.messages.MessageAnnounce;
    import survarium.messages.MessageApply;
@@ -148,6 +155,7 @@ package
    import survarium.player.ProfileSelector;
    import survarium.quest.QuestList;
    import survarium.rooms.RoomsWindow;
+   import survarium.upgrade.UpgradeSlot;
    import survarium.upgrade.UpgradeWindow;
    
    public class LobbyMenu extends MovieClip
@@ -328,7 +336,7 @@ package
       
       protected var _superWidth:uint = 1920;
       
-      protected var _load_images:Array = [Level1_day,Level2_day,Level3_day,Level3_evn,Level3_rain,Level4_day,Level1_rain,Level1_evn,Level2_rain,Level2_evn,Level4_rain,Level4_evn,Level5_day,Level5_rain,Level5_evn,Level6_day,Level6_rain,Level6_evn,Level7_day,Level7_rain,Level7_evn,Level8_day,Level8_rain,Level8_evn,Level8_night,Level8_prerain,Level9_day,Level9_evn,Level9_rain,Level_v011e,Level_v069d_rudnya,Level_cs_mp_bath,Level_cs_mp_military_1,Level_cs_training_camp,Level_cs_mp_rembasa,Level_soc_ug_station,Level_soc_ug_depository];
+      protected var _load_images:Array = [Level1_day,Level2_day,Level3_day,Level3_evn,Level3_rain,Level4_day,Level1_rain,Level1_evn,Level2_rain,Level2_evn,Level4_rain,Level4_evn,Level5_day,Level5_rain,Level5_evn,Level6_day,Level6_rain,Level6_evn,Level7_day,Level7_rain,Level7_evn,Level8_day,Level8_rain,Level8_evn,Level8_night,Level8_prerain,Level9_day,Level9_evn,Level9_rain,Level_v011e,Level_v069d_rudnya,Level_cs_mp_bath,Level_cs_mp_military_1,Level_cs_training_camp,Level_cs_mp_rembasa,Level_soc_ug_station,Level_soc_ug_depository,null,null,Level_cs_mp_firestation,Level_v011e_chemical,Level9_day,Level9_evn,Level9_rain];
       
       private var spriteHighlightContainer:MovieClip = new MovieClip();
       
@@ -412,6 +420,9 @@ package
       private var _lobbyWindow:LobbyWindow;
 
       private var _lobbyState:Array;
+
+      // The faces' window (the face button's, face-choice.md).
+      private var _faceWindow:FaceWindow;
       
       protected var _tempIndex:uint = 0;
 
@@ -501,6 +512,8 @@ package
          super.addChild(this._stageLayer);
          PopUpManager.layer = this._transients;
          Transient.layer = this._transients;
+         // The possible modifiers beside the modification and upgrade windows: above the inventory, as the cards.
+         PossibleModifiers.layer = this._cards;
       }
 
       // _stageLayer stays the root's last child, whatever is added or moved to the top later.
@@ -1056,6 +1069,8 @@ package
          // The modification window's item (a message): its card, the inventory's.
          this._top_container.addEventListener(MessageRerollItem.SHOW_CARD,this.showRerollItemHint);
          this._top_container.addEventListener(MessageRerollItem.HIDE_CARD,this.hideItemHint);
+         this.modifierWindow.addEventListener(UpgradeWindow.SHOW_CARD,this.showUpgradeItemHint);
+         this.modifierWindow.addEventListener(UpgradeWindow.HIDE_CARD,this.hideItemHint);
          this.player_profile.profileItems.addEventListener(PaperDollBase.PAPERDOLL_UPDATED,this.updateHintItem);
          shop_list = new SrvGangShop();
          this.shop_list.name = "inventory_list";
@@ -1174,6 +1189,12 @@ package
          this.inventory_list.addEventListener(DragEvent.DRAG_START,this.dragCallback,false,-1);
          this.inventory_list.addEventListener(DragEvent.DRAG_END,this.dragCallback,false,-1);
          this.player_profile.registerInventory(this.inventory_list);
+         // a guessed request's panel stays usable; the silver shown with the guesses
+         this.player_profile.unlockElement = function(element:uint):void
+         {
+            set_ui_element_lock_state(element,false);
+         };
+         this.player_profile.showMoney = this.showMoney;
          this.player_profile.paperDoll.ammoControl = this._ammoControl;
          this.player_profile.paperDoll.ammoControl.registerShop(this.shop_list);
          this.player_profile.paperDoll.ammoControl.registerInventory(this.inventory_list);
@@ -1184,10 +1205,14 @@ package
          this.questWindow.register_inventory(this.inventory_list);
          stage.addEventListener(Event.RESIZE,this.onStageResize);
          statusPanel = new SrvTopMenuContainer();
+         this.player_profile.resetRerollWindow = this.item_control.resetRerollWindow;
+         this.player_profile.inventoryDrawn = this.inventoryDrawn;
+         this.player_profile.showSync = this.statusPanel.showPending;
          this.statusPanel.addEventListener(StatusPanel.SHOW_DAILY_MESSAGE,this.show_daily_reward_window_on_event);
          this.statusPanel.addEventListener(StatusPanel.MATCH_SETTINGS,this.onMatchSettigsToggle);
          this.statusPanel.addEventListener(StatusPanel.LAID_OUT,this.onStatusPanelLaidOut);
          this.statusPanel.addEventListener(StatusPanel.LOBBY_WINDOW,this.onLobbyWindow);
+         this.statusPanel.addEventListener(StatusPanel.FACE_WINDOW,this.onFaceWindow);
          this.statusPanel.matchSettings.addEventListener(MatchMakingSettings.TOURNAMENT_SELECTED,this.openTournamentWindow2);
          this.statusPanel.matchSettings.addEventListener(MatchMakingSettings.TOURNAMENT_DESELECTED,this.openTournamentWindow2);
          this.statusPanel.matchSettings.addEventListener(Event.CONNECT,this.onRequestPlayers);
@@ -1280,6 +1305,7 @@ package
             data[i].items = i == 0 ? this._profileItems.items : [];
          }
          playerInfo.profiles = data;
+         ItemNames.stampOwn(data);
          trace("showLocalPlayer",this._playerProfiles);
          playerInfo.nickname = PlayerInfo.nickname;
          this.show_player_info(playerInfo);
@@ -1324,6 +1350,19 @@ package
          this.hideItemHint(null);
          var at:Point = this._cards.globalToLocal(element.localToGlobal(new Point(element.width + 3,-5)));
          this.showKitCard(element.cardItem,at.x,at.y);
+      }
+
+      // The attachments window's slot hovered: its item's card beside the slot, as a kit slot's.
+      private function showUpgradeItemHint(e:Event) : void
+      {
+         var slot:UpgradeSlot = this.modifierWindow.cardSlot;
+         if(slot == null || this.modifierWindow.cardItem == null)
+         {
+            return;
+         }
+         this.hideItemHint(null);
+         var at:Point = this._cards.globalToLocal(slot.localToGlobal(new Point(slot.width + 3,-5)));
+         this.showKitCard(this.modifierWindow.cardItem,at.x,at.y);
       }
 
       // The modification window's item: its card beside the window at its top, left of it as the
@@ -1419,13 +1458,39 @@ package
          return this.craftWindow != null && this.craftWindow.parent != null;
       }
 
+      // How long the pointer rests on a list row before its card is built and fades in.
+      private static const CARD_REST:Number = 0.3;
+
+      // The list row's card waiting for the pointer to rest (null: none waits).
+      private var _cardRest:TweenLite;
+
+      // A list row pointed at: its card once the pointer rests there (buildItemHint; hideItemHint,
+      // the row left, drops it). The card and the one it is compared with take the movie ~40 ms
+      // to build, so built at each row entered, a sweep over the list dropped every frame it
+      // crossed a row; the card was invisible until CARD_REST anyway.
       private function showItemHint(e:ListEvent) : void
       {
-         var secondData:Object;
+         this.dropCardRest();
          if(!e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
          {
             return;
          }
+         this._cardRest = TweenLite.delayedCall(CARD_REST,this.buildItemHint,[e]);
+      }
+
+      private function dropCardRest() : void
+      {
+         if(this._cardRest != null)
+         {
+            this._cardRest.kill();
+            this._cardRest = null;
+         }
+      }
+
+      private function buildItemHint(e:ListEvent) : void
+      {
+         this._cardRest = null;
+         var secondData:Object;
          trace("showItemHint::",e.itemData,e.target,e.currentTarget);
          this.itemHintRenderer.mouseEnabled = this.itemHintRenderer.mouseChildren = false;
          this.itemHintRendererSec.mouseEnabled = this.itemHintRendererSec.mouseChildren = false;
@@ -1442,6 +1507,11 @@ package
          if(e.target is ScrollingList)
          {
             this.itemHintRenderer.x = this.inventory_list.x - 195 - this.itemHintRenderer.width;
+            // left of the open attachments window, not over it
+            if(this.modifierWindow.visible && this.modifierWindow.parent != null)
+            {
+               this.itemHintRenderer.x = Math.min(this.itemHintRenderer.x,this.modifierWindow.container.getBounds(this._cards).left - 3 - this.itemHintRenderer.width);
+            }
          }
          else
          {
@@ -1483,22 +1553,15 @@ package
          }
          this.itemHintRenderer.data = e.itemData;
          this.itemHintRenderer.alignComparisonHeader(secondData != null ? this.itemHintRendererSec : null);
-         var delay:Number = 0.3;
          var length:Number = 0.2;
          this.itemHintRenderer.alpha = 0;
          TweenLite.killTweensOf(this.itemHintRenderer);
-         TweenLite.to(this.itemHintRenderer,length,{
-            delay:delay,
-            alpha:1
-         });
+         TweenLite.to(this.itemHintRenderer,length,{alpha:1});
          if((this.itemHintRendererSec.parent))
          {
             this.itemHintRendererSec.alpha = 0;
             TweenLite.killTweensOf(this.itemHintRendererSec);
-            TweenLite.to(this.itemHintRendererSec,length,{
-               delay:delay,
-               alpha:1
-            });
+            TweenLite.to(this.itemHintRendererSec,length,{alpha:1});
          }
       }
       
@@ -1595,6 +1658,7 @@ package
       
       private function hideItemHint(e:Event) : void
       {
+         this.dropCardRest();
          if((this._pdTarget))
          {
             this._pdTarget.removeEventListener(Event.RENDER,this.onHintTargetRender);
@@ -1683,6 +1747,16 @@ package
       
       public function fill_crafted_item(value:Object) : void
       {
+         var target:MessageCraftItem = this.craftWindow;
+         var id:uint = RerollPreview.replyItem;
+         if(!target || !target.acceptsResult(id)) return;
+         var redraw:Function = function():void { showCraftedItem(target,id,value); };
+         if(!RerollPreview.defer(id,redraw)) redraw();
+      }
+
+      private function showCraftedItem(target:MessageCraftItem, id:uint, value:Object) : void
+      {
+         if(target != this.craftWindow || !target.acceptsResult(id)) return;
          // The exe names the donor's dictionary entry; the upgraded item is
          // the window's first one, which differs for a golden item upgraded
          // with its plain item (ItemFactory.isCraftDonor).
@@ -1766,14 +1840,18 @@ package
          Message.showMessage("no_faction",messageData,true);
       }
       
+      // The exe's sale ack of an upgrade (83 47 01): the item as the server last gave it (the list
+      // shows the sale already, lobby-prediction.md; the server's inventory after the sale comes
+      // after the ack). An upgrade attached to an item is taken off it.
       public function on_item_sold(value:uint) : void
       {
-         var itemData:ItemData = this.inventory_list.getInventoryItem(value) as ItemData;
-         trace("on_item_sold::",value,itemData,(itemData) ? itemData.equipped : "nl",(itemData) ? itemData.slotTarget : "nl");
-         if((itemData) && (itemData.equipped) && (itemData.slotTarget))
+         var entry:Object = this.player_profile.serverItem(value);
+         var host:uint = entry != null && (entry.equipped == undefined || entry.equipped) ? uint(entry.is_attached_to) : 0;
+         trace("on_item_sold::",value,entry,host);
+         if(host != 0)
          {
-            trace("on_item_sold::drop_upgrade_item",itemData.slotTarget,uint(itemData.itemId));
-            ExternalInterface.call("drop_upgrade_item",itemData.slotTarget,uint(itemData.itemId));
+            trace("on_item_sold::drop_upgrade_item",host,value);
+            LocalPlayerProfile.itemCall("drop_upgrade_item",host,value);
          }
       }
       
@@ -1870,12 +1948,6 @@ package
          }
          this.modifierWindow.removeEventListener(Event.CLOSE,this.closeModifierWindow);
          this.inventory_list.removeEventListener(Event.CLOSE,this.closeModifierWindow);
-         if(this._upgradeFromShop)
-         {
-            this.inventory_list.toggleShopMode(true);
-            _upgradeFromShop = false;
-         }
-         this.inventory_list.focusCategory(SuperCategory.NO_FOCUS);
          this.inventory_list.mainTabBar.enabled = true;
          this.inventory_list.inventoryTabPage.enabled = true;
          this.inventory_list.updateItemCard = true;
@@ -1892,12 +1964,19 @@ package
          {
             removeChild(this.modifierWindow);
          }
+         // the list again with the window closed: what it left out as unfit is listed (listsItem)
+         if(this._upgradeFromShop)
+         {
+            this.inventory_list.toggleShopMode(true);
+            _upgradeFromShop = false;
+         }
+         this.inventory_list.focusCategory(SuperCategory.NO_FOCUS);
          this.player_profile.visible = this.inventory_list.visible;
          this.dragRegion.mouseEnabled = true;
          if(this._upgradeShown)
          {
             trace("exit_item_upgrade",this.modifierWindow.getItemId());
-            ExternalInterface.call("exit_item_upgrade",this.modifierWindow.getItemId());
+            LocalPlayerProfile.itemCall("exit_item_upgrade",this.modifierWindow.getItemId());
             this._upgradeShown = false;
          }
          this.item_control.removeEventListener(Event.ACTIVATE,this.updateSelectedItem);
@@ -2101,6 +2180,7 @@ package
       
       private function openModifierWindow(e:Event) : void
       {
+         var page:int = this.inventory_list.takeUpgradePage();
          if(this.modifierWindow.visible == true)
          {
             trace("!!modifierWindowIsOPened");
@@ -2113,7 +2193,6 @@ package
          {
             return;
          }
-         var weapon:Boolean = UpgradeWindow.isWeaponCategory(int(itemData.category));
          // from the shop: the window lists what is owned, as from the inventory (the shop's list
          // has no owned decals or camouflages)
          _upgradeFromShop = this.inventory_list.isShop;
@@ -2125,12 +2204,7 @@ package
          this.inventory_list.mainTabBar.selectedIndex = InventoryTab.INVENTORY;
          this.inventory_list.mainTabBar.enabled = false;
          this.inventory_list.inventoryTabPage.enabled = false;
-         // what fits the window: an armour's decals and camouflages; a weapon's window chooses by the
-         // page it opens on (its scopes, or its camouflages and decals: UpgradeWindow.showPage)
-         if(!weapon)
-         {
-            this.inventory_list.selectCategory([ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
-         }
+         // what fits the window the window lists itself, once it has the item (UpgradeWindow.updateData)
          this.inventory_list.toggleUpgradeMode();
          this.modifierWindow.visible = true;
          this.dragRegion.mouseEnabled = false;
@@ -2138,13 +2212,13 @@ package
          // on the display list before setData, which places it by its parent's inventory list:
          // the close takes it off (#302), and a second open threw there and stopped half way
          addChild(this.modifierWindow);
-         this.modifierWindow.setData(itemData);
+         this.modifierWindow.setData(itemData,true,page);
          // the game shows a weapon in the character's hands (patch 32), any other item as before
          this._upgradeShown = Boolean(itemData);
          if(this._upgradeShown)
          {
             trace("start_item_upgrade");
-            ExternalInterface.call("start_item_upgrade",itemData.itemId);
+            LocalPlayerProfile.itemCall("start_item_upgrade",itemData.itemId);
          }
          this.modifierWindow.addEventListener(Event.CLOSE,this.closeModifierWindow);
          this.inventory_list.addEventListener(Event.CLOSE,this.closeModifierWindow);
@@ -2163,7 +2237,7 @@ package
       private function updateSelectedItem(e:Event) : void
       {
          var otherData:ItemData = this.item_control.getItemData();
-         if((otherData) && this.modifierWindow.getItemId() == otherData.itemId)
+         if(otherData && this.modifierWindow.parent && this.modifierWindow.getItemId() == otherData.itemId)
          {
             this.modifierWindow.setData(otherData,false);
          }
@@ -2494,7 +2568,9 @@ package
       {
       }
       
-      public function try_buy_item(profile:uint, uid:uint, dict_uid:uint, sourceSlot:uint, targetSlot:uint, count:int, price:uint, origin:BuyOrigin, seller:int = -1, onComplete:Function = null) : Boolean
+      // onBought(ids): after the dialog's OK, once the buy is shown, with the guessed ids of the items
+      // it made (MessageAsk; the upgrade window puts a bought attachment in its slot so).
+      public function try_buy_item(profile:uint, uid:uint, dict_uid:uint, sourceSlot:uint, targetSlot:uint, count:int, price:uint, origin:BuyOrigin, seller:int = -1, onComplete:Function = null, onBought:Function = null) : Boolean
       {
          trace("Try_to_Buy_pr:" + profile + " uid:" + dict_uid + " src:" + sourceSlot + " tgt:" + targetSlot + " cnt:" + count + " price:" + price + " origin:" + origin + " seller:" + seller);
          var _obj:Object = new Object();
@@ -2560,7 +2636,7 @@ package
             }
             else
             {
-               icons = IconContainer.getInstance("camo");
+               icons = ItemFactory.camouflageIcons(dict_uid);
             }
          }
          else
@@ -2593,6 +2669,7 @@ package
          {
             _obj.onYes = onComplete;
          }
+         _obj.onBought = onBought;
          trace("try_buy_info::",_descr.is_stack,_descr.name,this.inventory_list.hasItem(dict_uid),onComplete);
          // Every buy comes here (GangShop.buyFunction, MainScene.buyFunction), told where it was
          // started. Only a buy started in the shop asks first about an item owned already, not a
@@ -2817,23 +2894,33 @@ package
          {
             RoomsWindow.me.signedIn(value);
          }
+         // The shop's "Hide owned" box: the account's own, asked for.
+         if(this.inventory_list != null)
+         {
+            this.inventory_list.signedIn(value);
+         }
       }
       
+      // The server's silver: shown with the buys and sales not yet answered (lobby-prediction.md).
       public function set_account_money(value:Object) : void
       {
-         PlayerInfo.genericMoney = value.generic_money;
-         this.statusPanel.setMoneyData(value.generic_money);
-         this.inventory_list.onPlayerMoneyUpdate();
-         this.clanWindow.createClanRenderer.updateClanCreationEnabled();
+         this.player_profile.fillMoney(uint(value.generic_money));
       }
-      
+
       public function setPlayerInfo(value:Object) : void
       {
          PlayerInfo.nickname = value.nickname;
-         PlayerInfo.genericMoney = value.generic_money;
-         this.statusPanel.setMoneyData(value.generic_money);
          this.statusPanel.setPlayerName(value.nickname);
+         this.player_profile.fillMoney(uint(value.generic_money));
+      }
+
+      // The silver shown (LocalPlayerProfile.draw): the dialogs read PlayerInfo's.
+      private function showMoney(silver:uint) : void
+      {
+         PlayerInfo.genericMoney = silver;
+         this.statusPanel.setMoneyData(silver);
          this.inventory_list.onPlayerMoneyUpdate();
+         this.clanWindow.createClanRenderer.updateClanCreationEnabled();
       }
       
       public function set_ui_element_lock_state(element_id:uint, locked:Boolean, arg:uint = 0) : void
@@ -3338,8 +3425,8 @@ package
          trace("initVSTime::",minutes,time,dateM,dateH);
          value.time = time;
          this.victory_screen.setData(value);
-         // A room with a PIN's match takes no drop card (`rooms.md`).
-         if(RoomsWindow.me != null && RoomsWindow.me.inPinRoom)
+         // A private room's match takes no drop card (`rooms.md`).
+         if(RoomsWindow.me != null && !RoomsWindow.me.matchTakesDropCard)
          {
             this.victory_screen.noCard(value.match_id);
          }
@@ -3362,7 +3449,13 @@ package
       public function setup_inventory_data(value:Array) : void
       {
          trace("setup_inventory_data::",value.length);
-         this.inventory_list.setupInventoryData(value);
+         // shown with the guesses not yet answered (lobby-prediction.md)
+         this.player_profile.fillInventory(value);
+      }
+
+      private function inventoryDrawn() : void
+      {
+         this.updateModifierWindowItem();
          if(this.victory_screen.visible)
          {
             this.victory_screen.updateVoucherCount();
@@ -3399,16 +3492,37 @@ package
       
       public function update_inventory_item(value:Object) : void
       {
-         this.inventory_list.updateInventoryItem(value);
+         // the item as shown (a guess on it on top); the character panel draws the whole inventory
+         // itself when more differs, or the list lacks the item
+         var alone:Object = this.player_profile.fillInventoryItem(value);
+         if(alone != null)
+         {
+            this.inventory_list.updateInventoryItem(alone);
+         }
+         this.updateModifierWindowItem();
+      }
+
+      // An open upgrade window shows the item as the inventory now has it (UpgradeWindow.itemUpdated).
+      private function updateModifierWindowItem() : void
+      {
+         var itemId:uint = Boolean(this.modifierWindow) ? this.modifierWindow.getItemId() : 0;
+         if(itemId != 0)
+         {
+            this.modifierWindow.itemUpdated(this.inventory_list.getInventoryItem(itemId));
+         }
       }
       
       public function fill_victory_screen_player(value:Object) : void
       {
-         if(this.takePlayerInfo(value))
+         // the names of its weapons and armour, sent just before it (item-names.md)
+         ItemNames.stampViewed(value);
+         // the skills srp sent right before this answer: its player's (null: none)
+         var skills:Array = PlayerSkills.claim();
+         if(this.takePlayerInfo(value,skills))
          {
             return;
          }
-         this.victory_screen.setPlayerData(value);
+         this.victory_screen.setPlayerData(value,skills);
       }
       
       public function show_victory_screen() : void
@@ -3531,10 +3645,6 @@ package
          {
             return;
          }
-         rewards.push({
-            type:Reward.RATING,
-            amount:value.rating
-         });
          rewards.push({
             type:Reward.EXPERIENCE,
             amount:value.exp
@@ -3878,7 +3988,7 @@ package
       public function fill_skills(value:Array) : void
       {
          trace("root.fill_skills");
-         PlayerInfo.medicalSkills(value);
+         PlayerInfo.committedSkills(value);
          this.charWindow.fillSkills(value);
          this.player_profile.updatePocketSize(PlayerInfo.pocketSize);
       }
@@ -4130,9 +4240,19 @@ package
          this.statusPanel.lobbyGameSearch.setPlace(value0,value1);
       }
       
+      // false when the lobby goes (lobby_menu::on_deactivate, the match begins): the map's picture
+      // is let go
       public function show_loading_screen(bool:Boolean) : void
       {
          this.lobbyGameLoad.visible = bool;
+         if(bool)
+         {
+            this.lobbyGameLoad.showBackground();
+         }
+         else
+         {
+            this.lobbyGameLoad.releaseBackground();
+         }
       }
       
       public function set_loading_level(level:uint) : void
@@ -4160,6 +4280,8 @@ package
          {
             Modals.escape();
          }
+         // a card window (the lobby's, the faces') under what was closed does not stay into the match
+         CardWindow.closeOpen();
          dispatchEvent(new MouseEvent(MouseEvent.MOUSE_UP,true));
       }
       
@@ -4457,78 +4579,30 @@ package
       
       private function parseSpriteSheets() : void
       {
-
-         var CamoIcons:Class = LobbyMenu_CamoIcons;
-         var bitmapData:BitmapData = get_bitmap(CamoIcons);
-         var _camo_i:IconContainer = new IconContainer("camo",72,72,bitmapData,true);
-         bitmapData.dispose();
-         var AmmoIcons:Class = LobbyMenu_AmmoIcons;
-         bitmapData = get_bitmap(AmmoIcons);
-         _ammo_i = new IconContainer("consumables",171,83,bitmapData,true,0,0,8,false);
-         bitmapData.dispose();
-         var DecalsIcons:Class = LobbyMenu_DecalsIcons;
-         bitmapData = get_bitmap(DecalsIcons);
-         _ammo_i = new IconContainer("decals",82,82,bitmapData,true,0,0,0,false);
-         bitmapData.dispose();
-         var BundleIcons:Class = LobbyMenu_BundleIcons;
-         bitmapData = get_bitmap(BundleIcons);
-         var _bundle_i:IconContainer = new IconContainer("bundles",171,92,bitmapData,true,0,0,0,false);
-         bitmapData.dispose();
-         var VoucherIcons:Class = LobbyMenu_VoucherIcons;
-         bitmapData = get_bitmap(VoucherIcons);
-         var _voucher_i:IconContainer = new IconContainer("vouchers",171,83,bitmapData,true,0,0,8,false);
-         bitmapData.dispose();
-         var CamoIconsBig:Class = LobbyMenu_CamoIconsBig;
-         bitmapData = get_bitmap(CamoIconsBig);
-         var _camo_big_i:IconContainer = new IconContainer("camo_big",140,140,bitmapData,true);
-         bitmapData.dispose();
-         var WeaponIcons:Class = LobbyMenu_WeaponIcons;
-         bitmapData = get_bitmap(WeaponIcons);
-         _weapons_i = new IconContainer("weapons",171,83,bitmapData,true,0,0,8,false);
-         bitmapData.dispose();
-         var EquipmentIcons:Class = LobbyMenu_EquipmentIcons;
-         bitmapData = get_bitmap(EquipmentIcons);
-         _equipment_i = new IconContainer("equipment",171,83,bitmapData,true,0,0,8,false);
-         bitmapData.dispose();
-         var ModifierIcons:Class = LobbyMenu_ModifierIcons;
-         bitmapData = get_bitmap(ModifierIcons);
-         _modifiers_i = new IconContainer("modifiers",38,38,bitmapData,true,0,0,0,false);
-         bitmapData.dispose();
-         var ProfileIcons:Class = LobbyMenu_ProfileIcons;
-         bitmapData = get_bitmap(ProfileIcons);
-         _iconContainer_profile = new IconContainer("profileIcons",64,58,bitmapData,true,5);
-         bitmapData.dispose();
-         var TopPanelIcons:Class = LobbyMenu_TopPanelIcons;
-         bitmapData = get_bitmap(TopPanelIcons);
-         new IconContainer("topIcons",91,91,bitmapData,false,0,2,2);
-         bitmapData.dispose();
-         var FactionIcons:Class = LobbyMenu_FactionIcons;
-         bitmapData = get_bitmap(FactionIcons);
-         new IconContainer("factionIcons",42,42,bitmapData,false,0,1,1);
-         bitmapData.dispose();
-         var FactionIconsBig:Class = LobbyMenu_FactionIconsBig;
-         bitmapData = get_bitmap(FactionIconsBig);
-         new IconContainer("factionIconsBig",66,66,bitmapData,false,0,2,2);
-         bitmapData.dispose();
-         var FactionItemIcons:Class = LobbyMenu_FactionItemIcons;
-         bitmapData = get_bitmap(FactionItemIcons);
-         new IconContainer("factionItemIcons",20,20,bitmapData,true);
-         bitmapData.dispose();
-         var FilersIcons:Class = LobbyMenu_FilersIcons;
-         bitmapData = get_bitmap(FilersIcons);
-         new IconContainer("filter_icons",26,26,bitmapData);
-         bitmapData.dispose();
-         var FilersOverIcons:Class = LobbyMenu_FilersOverIcons;
-         bitmapData = get_bitmap(FilersOverIcons);
-         new IconContainer("filter_over_icons",26,26,bitmapData);
-         bitmapData.dispose();
-         function get_bitmap(className:Class):BitmapData
+         new IconContainer("camo",72,72,sheet(LobbyMenu_CamoIcons),true);
+         // a weapon's own camouflage in the lists: the middle 140 x 76 of its 140 px cell, the gun
+         // across it, the shape of a tile's picture (156 x 84) (ItemFactory.camouflageIcons)
+         new IconContainer("camo_paint",140,76,sheet(LobbyMenu_CamoIconsBig),true,0,0,64,false,32);
+         _ammo_i = new IconContainer("consumables",171,83,sheet(LobbyMenu_AmmoIcons),true,0,0,8,false);
+         _ammo_i = new IconContainer("decals",82,82,sheet(LobbyMenu_DecalsIcons),true,0,0,0,false);
+         new IconContainer("bundles",171,92,sheet(LobbyMenu_BundleIcons),true,0,0,0,false);
+         new IconContainer("vouchers",171,83,sheet(LobbyMenu_VoucherIcons),true,0,0,8,false);
+         new IconContainer("camo_big",140,140,sheet(LobbyMenu_CamoIconsBig),true);
+         _weapons_i = new IconContainer("weapons",171,83,sheet(LobbyMenu_WeaponIcons),true,0,0,8,false);
+         _equipment_i = new IconContainer("equipment",171,83,sheet(LobbyMenu_EquipmentIcons),true,0,0,8,false);
+         _modifiers_i = new IconContainer("modifiers",38,38,sheet(LobbyMenu_ModifierIcons),true,0,0,0,false);
+         _iconContainer_profile = new IconContainer("profileIcons",64,58,sheet(LobbyMenu_ProfileIcons),true,5);
+         new IconContainer("topIcons",91,91,sheet(LobbyMenu_TopPanelIcons),false,0,2,2);
+         new IconContainer("factionIcons",42,42,sheet(LobbyMenu_FactionIcons),false,0,1,1);
+         new IconContainer("factionIconsBig",66,66,sheet(LobbyMenu_FactionIconsBig),false,0,2,2);
+         new IconContainer("factionItemIcons",20,20,sheet(LobbyMenu_FactionItemIcons),true);
+         new IconContainer("filter_icons",26,26,sheet(LobbyMenu_FilersIcons));
+         new IconContainer("filter_over_icons",26,26,sheet(LobbyMenu_FilersOverIcons));
+         // The movie's own picture of a sheet (its bitmapData is null in Scaleform): icons are cut
+         // from it, never from a copy.
+         function sheet(className:Class):Bitmap
          {
-            var tempBitmap:Bitmap = new className();
-            var tempBitmapData:BitmapData = new BitmapData(tempBitmap.width,tempBitmap.height,true,0);
-            tempBitmapData.draw(tempBitmap);
-            tempBitmap = null;
-            return tempBitmapData;
+            return new className();
          }
       }
       
@@ -4595,6 +4669,12 @@ package
       
       public function set_quest_reward_multiplier(valueReputation:Number, valueMoney:Number) : void
       {
+         // The multipliers come with every account of the server's: the missions are drawn again
+         // (their rewards' amounts) only for another one.
+         if(PlayerInfo.questRewardsMultiplierReputation == valueReputation && PlayerInfo.questRewardsMultiplierMoney == valueMoney)
+         {
+            return;
+         }
          PlayerInfo.questRewardsMultiplierReputation = valueReputation;
          PlayerInfo.questRewardsMultiplierMoney = valueMoney;
          this.questWindow.questsContent.scrollList.dataProvider.invalidate();
@@ -4745,36 +4825,15 @@ package
 
       private function onLobbyWindow(e:Event) : void
       {
-         if(this._lobbyWindow != null && this._lobbyWindow.parent != null)
-         {
-            this.closeLobbyWindow();
-            return;
-         }
          if(this._lobbyWindow == null)
          {
-            // the font of the bottom bar's tabs (the game's own), as the rooms window's
-            var tabClass:Class = getDefinitionByName("ButtonChatTabBottom") as Class;
-            var sample:* = new tabClass();
-            var tabText:TextField = sample["textField"] as TextField;
-            var format:TextFormat = tabText != null ? tabText.getTextFormat() : new TextFormat();
-            this._lobbyWindow = new LobbyWindow(format.font,format.bold);
-            this._lobbyWindow.onClose = this.closeLobbyWindow;
+            this._lobbyWindow = new LobbyWindow();
             if(this._lobbyState != null)
             {
                this._lobbyWindow.state(this._lobbyState[0],this._lobbyState[1]);
             }
          }
-         var window:LobbyWindow = this._lobbyWindow;
-         if(stage != null)
-         {
-            window.x = int((stage.stageWidth / scaleX - window.width) / 2);
-            window.y = int((stage.stageHeight / scaleY - window.height) / 2);
-         }
-         addChild(window);
-         Modals.open(window,Modals.LOBBY,this.closeLobbyWindow,function():Boolean
-         {
-            return window.parent != null;
-         });
+         this._lobbyWindow.toggle(this);
       }
 
       // A press in the inventory puts it over the chat windows (the owner's
@@ -4785,13 +4844,26 @@ package
          this.chat.under(this.inventory_list);
       }
 
-      private function closeLobbyWindow() : void
+      // The account's face and the faces' count, from srp's account (0x87) as the exe read it (patch
+      // 123): at the sign-in, and again at each change of the account (a choice too).
+      public function srp_faces(face:uint, count:uint) : void
       {
-         if(this._lobbyWindow != null && this._lobbyWindow.parent != null)
+         FaceChoice.told(face,count);
+      }
+
+      // The face button (StatusPanel.FACE_WINDOW): the faces' window opened, or closed again; nothing
+      // before srp's account says how many faces there are.
+      private function onFaceWindow(e:Event) : void
+      {
+         if(FaceChoice.shared().count <= 1)
          {
-            this._lobbyWindow.parent.removeChild(this._lobbyWindow);
+            return;
          }
-         Modals.leave(this._lobbyWindow);
+         if(this._faceWindow == null)
+         {
+            this._faceWindow = new FaceWindow();
+         }
+         this._faceWindow.toggle(this);
       }
 
       private function toggleFriends(e:Event) : void
@@ -5178,7 +5250,7 @@ package
       // for a row of the results (they keep it in the screen's data, which
       // no results screen has here). Any other answer is the results
       // screen's, as before.
-      private function takePlayerInfo(value:Object) : Boolean
+      private function takePlayerInfo(value:Object, skills:Array) : Boolean
       {
          // The results screen is showing: a `93` now is its answer. It is
          // modal: no list of ours can be clicked; an ask of ours from
@@ -5216,7 +5288,8 @@ package
          {
             this.show_player_info({
                nickname:nickname,
-               profiles:value
+               profiles:value,
+               skills:skills
             });
          }
          catch(e:Error)

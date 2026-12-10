@@ -77,6 +77,23 @@ pub struct GameWorldUi<'t> {
 }
 
 impl<'t> GameWorldUi<'t> {
+    /// The hud a site of `vostok` holds, alive on the hook's thread for `'t`.
+    pub(super) fn of(this: raw::GameWorldUi, _: &'t Thread) -> GameWorldUi<'t> {
+        GameWorldUi { this, thread: PhantomData }
+    }
+
+    /// Its handle, for `vostok`'s own reads.
+    pub(super) fn raw(&self) -> raw::GameWorldUi {
+        self.this
+    }
+
+    /// The hud's game world (+18h).
+    pub fn game_world(&self, thread: &'t Thread) -> Option<super::world::GameWorld<'t>> {
+        // SAFETY: the live ui's world, alive while the hud is.
+        let world = unsafe { self.this.world() }?;
+        Some(super::world::GameWorld::of(world, thread))
+    }
+
     /// At `player_icons.update_start`.
     pub fn at_update_icons(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
         // SAFETY: the context is this site's: update_player_icons' frame, its
@@ -94,6 +111,14 @@ impl<'t> GameWorldUi<'t> {
         Some(GameWorldUi { this, thread: PhantomData })
     }
 
+    /// At `hud.initialize_match` (0x234880, once a match, before its first frame).
+    pub fn at_initialize_match(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
+        // SAFETY: the context is this site's: initialize_match's first argument by its ESP, the
+        // hud, alive while it runs on the game's thread.
+        let this = unsafe { raw::site::hud_initialize_match::frame(ctx)?.ui() }?;
+        Some(GameWorldUi { this, thread: PhantomData })
+    }
+
     /// At `game_world_ui.welcome` (update_ui's mark of the welcome message,
     /// 0x23B36A: EDI the ui).
     pub fn at_welcome(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
@@ -103,6 +128,27 @@ impl<'t> GameWorldUi<'t> {
         Some(GameWorldUi { this, thread: PhantomData })
     }
 
+    /// At `update_ui.between_ticks` (update_ui between its 25 Hz ticks: EDI the ui).
+    pub fn at_between_ticks(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
+        // SAFETY: the context is this site's: EDI update_ui's hud, alive
+        // while it runs on the game's thread.
+        let this = unsafe { raw::site::update_ui_between_ticks::ui(ctx) }?;
+        Some(GameWorldUi { this, thread: PhantomData })
+    }
+
+    /// At `update_ui.replay_advance` (its tick at the replay movie's advance: EDI the ui).
+    pub fn at_replay_advance(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
+        // SAFETY: as at_between_ticks.
+        let this = unsafe { raw::site::update_ui_replay_advance::ui(ctx) }?;
+        Some(GameWorldUi { this, thread: PhantomData })
+    }
+
+    /// Whether a replay's controls are shown (+2DDh, show_replay_ui's).
+    pub fn replay_controls_shown(&self) -> bool {
+        // SAFETY: the ui is alive for the hook; a byte of it.
+        unsafe { read(self.this.replay_controls_shown()) != 0 }
+    }
+
     /// The place the hud shows the match of (its state's first byte, which
     /// game_world::tick writes each frame from the network client's player,
     /// +4: the local player, in a replay the one the camera is on, as
@@ -110,6 +156,40 @@ impl<'t> GameWorldUi<'t> {
     pub fn viewed_place(&self) -> Option<Place> {
         // SAFETY: the ui is alive for the hook; a byte of its hud state.
         Place::new(u32::from(unsafe { read(self.this.viewed_place()) }))
+    }
+
+    /// The teams' points in the hud state (+90h, +92h), which update_ui sends as the score bars
+    /// (root.set_game_progress, the viewed team's first). A mode without a rule that fills them
+    /// (Freeze Tag) writes them itself: nothing clears them at a new match, so the last match's
+    /// stayed (the owner, 2026-11-22: "freeze tag counter doesn't reset after prev game").
+    pub fn set_team_points(&self, points: [u16; 2]) {
+        // SAFETY: the ui is alive for the hook, on the game's thread; two u16 of its hud state.
+        unsafe {
+            self.this.team_zero_points().write(points[0]);
+            self.this.team_one_points().write(points[1]);
+        }
+    }
+
+    /// Freeze Tag's rescue reach, from the HUD's current player to a
+    /// frozen teammate. The same static-world query the rule uses.
+    pub fn freeze_reachable(&self, from: srp_validate::Place, target: srp_validate::Place) -> bool {
+        // SAFETY: the UI's owning match remains live for its update hook.
+        // The hud outlives the match world (the results), and nothing is in reach then.
+        let core = unsafe { self.this.world().and_then(|w| w.pvp_match()).map(|m| m.core()) };
+        core.is_some_and(|core| super::freeze::clear(core, from, target))
+    }
+
+    /// Freeze Tag: the team of `place`'s player (its profile's), when it has one in the match.
+    pub fn freeze_team(&self, place: srp_validate::Place) -> Option<srp_validate::Team> {
+        // SAFETY: as freeze_reachable.
+        let core = unsafe { self.this.world().and_then(|w| w.pvp_match()).map(|m| m.core()) };
+        core.and_then(|core| super::freeze::team(core, place))
+    }
+
+    /// The match's world time (its core's last step), which its rule's times are of.
+    pub fn now(&self) -> Option<u32> {
+        // SAFETY: the ui's world and its match core live for this hook.
+        unsafe { Some(read(self.this.world()?.pvp_match()?.core().time())) }
     }
 
     /// The exact deadline against the completed simulation clock. The
@@ -193,13 +273,12 @@ pub struct Movie<'t> {
 /// unsigned int, a string; with the managed bit, a string its node holds.
 const GFX_BOOL: u32 = 2;
 pub(super) const GFX_UINT: u32 = 4;
+pub(super) const GFX_NUMBER: u32 = 5;
 pub(super) const GFX_STRING: u32 = 6;
 pub(super) const GFX_MANAGED: u32 = 0x40;
 
 /// Up to this many strings in one Invoke.
 pub const MAX_STRINGS: usize = 64;
-/// Up to this many plain unsigned values in one Invoke.
-pub const MAX_UINTS: usize = 4;
 /// The longest text a GFx argument may be here.
 pub(super) const TEXT_LIMIT: usize = 0x200;
 
@@ -248,7 +327,59 @@ pub(super) unsafe fn string_argument<'a>(values: Option<raw::GfxValue>, count: u
     }
 }
 
+/// `object`'s member `name` is the uint `value` (SetMember of the AS3 object interface,
+/// 0x7C6A20); false when the value is no AS3 movie's object (nothing set) or the movie refused.
+///
+/// # Safety
+/// `object` is a live GFx value of a movie on the hook's thread.
+pub(super) unsafe fn set_uint_member(object: raw::GfxValue, name: &CStr, value: u32) -> bool {
+    // SAFETY: the caller's.
+    unsafe { set_member(object, name, GFX_UINT, value) }
+}
+
+/// `object`'s member `name` is the bool `value`, as [`set_uint_member`].
+///
+/// # Safety
+/// As [`set_uint_member`].
+pub(super) unsafe fn set_bool_member(object: raw::GfxValue, name: &CStr, value: bool) -> bool {
+    // SAFETY: the caller's.
+    unsafe { set_member(object, name, GFX_BOOL, u32::from(value)) }
+}
+
+/// `object`'s member `name` is the value of GFx type `kind` (a uint or a bool) whose data is `value`.
+///
+/// # Safety
+/// As [`set_uint_member`].
+unsafe fn set_member(object: raw::GfxValue, name: &CStr, kind: u32, value: u32) -> bool {
+    let mut room = raw::GfxValueStorage::zeroed();
+    let given = room.handle();
+    // SAFETY: the caller's live value; its interface is called only when its vtable is the AS3
+    // interface's, whose SetMember 0x7C6A20 is that slot; the name a C string; the value ours, a
+    // uint or a bool.
+    unsafe {
+        let Some(interface) = object.interface() else { return false };
+        if *interface.vtable() != raw::image::AS3_OBJECT_INTERFACE {
+            return false;
+        }
+        *given.kind() = kind;
+        *given.value() = value;
+        let display = u32::from(*object.kind() & 0x8F == 0x0A);
+        raw::engine_gfx_set_member(Some(interface), object.object(), name.as_ptr().cast(), Some(given), display) != 0
+    }
+}
+
 impl Movie<'_> {
+    /// Invokes the movie's `method` with the one value `value` (the game's own, which it keeps
+    /// and releases); whether the movie took it.
+    ///
+    /// # Safety
+    /// `value` is a live GFx value of this movie.
+    pub(super) unsafe fn invoke_value(&self, method: &CStr, value: raw::GfxValue) -> bool {
+        // SAFETY: a live movie on the hook's thread; the name a C string; the caller's value.
+        let taken = unsafe { raw::engine_movie_invoke(Some(self.this), method.as_ptr().cast(), None, Some(value), 1) };
+        taken & 0xFF != 0
+    }
+
     pub fn invoke_text(&self, method: &CStr, value: &CStr) -> bool {
         self.invoke_strings(method, &[value])
     }
@@ -333,11 +464,11 @@ impl Movie<'_> {
         self.invoke(c"root.set_parameterized_message", &mut arguments)
     }
 
-    /// Plain unsigned GFx values, at most [`MAX_UINTS`]; whether the movie took them.
-    pub fn invoke_uints(&self, method: &CStr, values: &[u32]) -> bool {
-        let mut arguments = [const { raw::GfxValueStorage::zeroed() }; MAX_UINTS];
-        let count = values.len().min(MAX_UINTS);
-        for (room, &value) in arguments.iter_mut().zip(&values[..count]) {
+    /// Plain unsigned GFx values, every one (the room is sized by their
+    /// count); whether the movie took them.
+    pub fn invoke_uints<const N: usize>(&self, method: &CStr, values: &[u32; N]) -> bool {
+        let mut arguments = [const { raw::GfxValueStorage::zeroed() }; N];
+        for (room, &value) in arguments.iter_mut().zip(values) {
             let gfx = room.handle();
             // SAFETY: our own value.
             unsafe {
@@ -345,6 +476,25 @@ impl Movie<'_> {
                 *gfx.value() = value;
             }
         }
-        self.invoke(method, &mut arguments[..count])
+        self.invoke(method, &mut arguments)
+    }
+}
+
+impl Movie<'_> {
+    /// GFx Numbers (type 5, an f64 each), every one (the room is sized by
+    /// their count); whether the movie took them.
+    pub fn invoke_numbers<const N: usize>(&self, method: &CStr, values: &[f64; N]) -> bool {
+        let mut arguments = [const { raw::GfxValueStorage::zeroed() }; N];
+        for (room, &value) in arguments.iter_mut().zip(values) {
+            let gfx = room.handle();
+            let bits = value.to_bits();
+            // SAFETY: our own value: its type and the f64's two words.
+            unsafe {
+                *gfx.kind() = GFX_NUMBER;
+                *gfx.value() = bits as u32;
+                *gfx.value_high() = (bits >> 32) as u32;
+            }
+        }
+        self.invoke(method, &mut arguments)
     }
 }

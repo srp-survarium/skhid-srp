@@ -26,7 +26,7 @@ players are made up with the fields the step reads (ragdoll.md section 8),
 their skeleton is scavengers_01 in the cook's order (ragdoll.md section 8,
 `add_bone` 0x3ACDA0), the bones a standing body. Stubs: ray_test (0x75E20,
 a walker floor at y = 0 and the hittable floor 4 cm over it, as Rudnya's
-collision over its walker mesh; the filter checked: group 434h, mask 20Ah,
+collision over its walker mesh; the filter checked: group 414h, mask 20Ah,
 no delegate: the level's two collisions and the batteries), QueryPerformanceCounter / -Frequency (60
 frames a second), GetCurrentThreadId (the patches' lock: one thread),
 and the bullet manager's play_particle (0x3223E0) and
@@ -51,9 +51,10 @@ Checked:
   life) starts from the clip again;
 - a skeleton that is not ours (a bone missing) gets no ragdoll;
 - the ragdoll falls onto the floor and settles there, on the hittable
-  floor over the walker one, through the grenades' and the players' slabs
-  (their groups and masks the game's: the filter meets neither); the level
-  is read only through ray_test with the level's filter;
+  floor over the walker one, through the grenades', the players' and the
+  bushes' slabs (their groups and masks the game's and the STALKER maps'
+  bushes' 8/20h: the filter meets none); the level is read only through
+  ray_test with the level's filter;
 - a bullet's ray: the build's hook does the original's two moves (the same
   registers, frame and XMM0 as the original exe's code from the same
   state) and changes no byte of the bullet, its result or the frame; with
@@ -80,7 +81,7 @@ import math
 import struct
 import sys
 
-from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_MODE_32, UC_PROT_ALL
+from unicorn import Uc, UC_ARCH_X86, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_MODE_32, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
                                UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP,
                                UC_X86_REG_XMM0)
@@ -94,6 +95,7 @@ EYE_SITE, EYE_NEXT = 0x1F3643, 0x1F3649
 BULLET_SITE, BULLET_NEXT = 0x32D627, 0x32D631
 HELD_SITE, HELD_NEXT, NO_BONES = 0x24754F, 0x24755D, 0x24781E      # mt_draw's read of the held item, its je's target
 UPDATE_SKELETON = 0x22490
+QUERY_RESOURCES = 0xE5B60
 POST_SITE, POST_NEXT = 0x2477DF, 0x2477E8
 RENDER_SITE, RENDER_NEXT = 0x15A950, 0x15A957
 KILLED_SITE, KILLED_NEXT = 0x2DA3DF, 0x2DA3E5
@@ -187,9 +189,10 @@ class Game:
         self.ticks, self.rays, self.hits = 0, [], {}
         # the level: its walker collision at y = 0 (cgroup 2, cmask 4) and the
         # collision bullets hit 4 cm over it (cgroup 8, cmask 16), as Rudnya's
-        # drawn ground over its walker mesh; a grenade's (818h/8) and a
-        # player's (824h/3) slabs where the body falls, which it must not meet;
-        # and batteries lying around x = 20 (a slab 0.3 m high
+        # drawn ground over its walker mesh; a grenade's (818h/8), a
+        # player's (824h/3) and a bush's (cgroup 8 / cmask 20h, what a step's
+        # ray alone meets: stalker-maps.md) slabs where the body falls, which
+        # it must not meet; and batteries lying around x = 20 (a slab 0.3 m high
         # with a gap where the player stands: group 0A18h, mask 418h,
         # victory_item_core 0x301CB0)
         near = lambda p: abs(p[0]) < 5 and abs(p[2]) < 5
@@ -197,6 +200,7 @@ class Game:
                         ("hittable floor", (0x08, 0x10), HITTABLE_FLOOR, lambda p: True),
                         ("grenade", (0x818, 0x08), 0.3, near),
                         ("player", (0x824, 0x03), 0.5, near),
+                        ("bush", (0x08, 0x20), 0.4, near),
                         ("battery", (0xA18, 0x418), 0.3,
                          lambda p: 18 <= p[0] <= 22 and -2 <= p[2] <= 2
                          and not (19.6 < p[0] < 20.4 and -0.4 < p[2] < 0.5))]
@@ -210,6 +214,9 @@ class Game:
         # GetCurrentThreadId (stdcall, none): one thread, id 1
         emu.mem_write(THREAD_SLOT, struct.pack("<I", STUBS + 0x80))
         emu.mem_write(STUBS + 0x80, b"\xB8\x01\x00\x00\x00\xC3")
+        # The capture handler shares the frame hook. SKHID_CAPTURE is unset.
+        self.u32(0x8701B4, STUBS + 0x90)
+        emu.mem_write(STUBS + 0x90, bytes.fromhex("31 c0 c2 0c 00"))  # GetEnvironmentVariableA
         # the trace's file: CreateFileA, WriteFile (stdcall 7 and 5), the user data folder
         self.files, self.written = [], b""
         emu.mem_write(CREATE_FILE_SLOT, struct.pack("<I", STUBS + 0x20))
@@ -221,11 +228,13 @@ class Game:
         emu.hook_add(UC_HOOK_CODE, self.write_file, begin=STUBS + 0x30, end=STUBS + 0x30)
         emu.hook_add(UC_HOOK_CODE, self.user_data, begin=USER_DATA, end=USER_DATA)
         emu.hook_add(UC_HOOK_CODE, self.ray_test, begin=RAY_TEST, end=RAY_TEST)
+        self.eye_rays = 0
         self.particles, self.sounds = [], []
         # update_skeleton (EDI the scene renderer; the instance, the bones
         # twice, the count; pops 16): records its arguments and the matrices
         self.skeletons = []
         emu.hook_add(UC_HOOK_CODE, self.update_skeleton, begin=UPDATE_SKELETON, end=UPDATE_SKELETON)
+        emu.hook_add(UC_HOOK_CODE, self.death_sound_query, begin=QUERY_RESOURCES, end=QUERY_RESOURCES)
         self.u32(WEAPON_ITEM, 0x11110000)
         self.u32(BATTERY_ITEM, VICTORY_ITEM_VTABLE)
         self.u32(GAME + 0x5360, RENDERER)
@@ -310,7 +319,15 @@ class Game:
         length = struct.unpack("<f", emu.mem_read(esp + 16, 4))[0]
         group, mask, delegate, unflipped = (self.u32(esp + 20 + 4 * i) for i in range(4))
         assert emu.reg_read(UC_X86_REG_ECX) == PHYSICS, "ray_test on the player's physics world"
-        assert (group, mask, delegate) == (0x434, 0x20A, 0), f"the level's filter: {group:#x} {mask:#x} {delegate}"
+        if (group, mask, delegate) == (0x10, 0x8, 0):
+            # patch 158's eye ray at the same site (check_head_clearance_026g.py): nothing in its way
+            self.eye_rays += 1
+            emu.mem_write(result + 0x1C, struct.pack("<I", 0))
+            emu.reg_write(UC_X86_REG_EAX, result)
+            emu.reg_write(UC_X86_REG_ESP, esp + 4 + 32)
+            emu.reg_write(UC_X86_REG_EIP, ret)
+            return
+        assert (group, mask, delegate) == (0x414, 0x20A, 0), f"the level's filter: {group:#x} {mask:#x} {delegate}"
         o = self.floats(origin, 3)
         d = self.floats(direction, 3)
         assert abs(math.sqrt(sum(x * x for x in d)) - 1) < 1e-3, "a unit direction"
@@ -342,6 +359,18 @@ class Game:
                                self.floats(direction, 3), self.floats(normal, 3), parameter))
         emu.reg_write(UC_X86_REG_ESP, esp + 4 + 0x14)
         emu.reg_write(UC_X86_REG_EIP, ret)
+
+    def death_sound_query(self, emu, *_):
+        # The first step asks asynchronously for patch 196's sound. Leave that
+        # query pending while the fixture exercises the skeleton and renderer.
+        request = emu.reg_read(UC_X86_REG_EAX)
+        assert emu.reg_read(UC_X86_REG_ECX) == 1 and self.u32(request + 4) == 257
+        sound = b"animations/death_animation_021d_m\0"
+        assert bytes(emu.mem_read(self.u32(request), len(sound))) == sound
+        esp = emu.reg_read(UC_X86_REG_ESP)
+        emu.reg_write(UC_X86_REG_EAX, 0)
+        emu.reg_write(UC_X86_REG_ESP, esp + 4)
+        emu.reg_write(UC_X86_REG_EIP, self.u32(esp))
 
     def update_skeleton(self, emu, *_):
         esp = emu.reg_read(UC_X86_REG_ESP)
@@ -648,8 +677,9 @@ def main():
     check(rays > 0 and all(r[2] > 0 for r in game.rays), f"the level read through ray_test ({len(game.rays)} rays)")
     check(hip < 0.5 and min(lowest) > -0.12, f"the body fell onto the floor (the hip at {hip:.2f} m, the lowest "
           f"bone at {min(lowest):.2f} m)")
-    check(game.hits.get("hittable floor", 0) > 0 and not game.hits.get("grenade") and not game.hits.get("player"),
-          f"it fell onto the hittable floor, through the grenade's and the player's slabs ({game.hits})")
+    check(game.hits.get("hittable floor", 0) > 0
+          and not any(game.hits.get(slab) for slab in ("grenade", "player", "bush")),
+          f"it fell onto the hittable floor, through the grenade's, the player's and the bush's slabs ({game.hits})")
     settled = len(game.rays)
     for _ in range(10):
         game.step()
@@ -836,6 +866,20 @@ def main():
           f"three bullets through one body, three segments each: three hits (the first segment's, 0.1 kg at 850 m/s "
           f"pushing 27.2 N s, as 0.04 kg), one death of three hits and its spike line: {lines[-6:]}")
 
+    # The native ray hit a living player behind another player's ragdoll.
+    target = traced.add_player(2, 6.0, 0.0)
+    traced.step()
+    x, y, z = traced.draw(runner)[0][7][12:15]
+    traced.u32(BULLET + 4, 7100)
+    before_effects = len(traced.particles), len(traced.sounds)
+    for _ in range(2):  # the same segment replayed
+        traced.shoot((x - 3.0, y, z), (1.0, 0.0, 0.0), 10.0, hit=(5.88, y, z), body=traced.hit_body(target))
+    traced.step()
+    living = [line.split(",") for line in traced.written.decode().splitlines() if line.startswith("hit,")]
+    check(sum(row[2] == "2" and row[8] == "7100" for row in living) == 1
+          and (len(traced.particles), len(traced.sounds)) == (before_effects[0] + 1, before_effects[1] + 1),
+          "one segment crossing a corpse and hitting a living player records the living hit and plays the corpse effects once")
+
     # a running player's death carries its speed: 5 m/s along +z while alive
     runner, calm = game.add_player(6, 50.0, 0.0), game.add_player(7, 60.0, 0.0)
     for k in range(12):
@@ -974,8 +1018,13 @@ def check_headwear(built):
     game.run(RENDER_SITE, RENDER_NEXT, {UC_X86_REG_EDI: instance, UC_X86_REG_EDX: 69})
     check(bytes(game.emu.mem_read(current, 80 * 64)) == before, 'stock render binds are left untouched')
     game.draw(player)
+    reads = []
+    watch = game.emu.hook_add(UC_HOOK_MEM_READ, lambda _e, _access, address, *_: reads.append(address),
+                              begin=ARRAY, end=ARRAY + 69 * 64 - 1)
+    game.emu.ctl_flush_tb()
     game.run(POST_SITE, POST_NEXT, {UC_X86_REG_EBX: player, UC_X86_REG_EBP: FRAME})
-    check(not game.skeletons, 'stock content keeps the original skeleton command path')
+    game.emu.hook_del(watch)
+    check(not game.skeletons and not reads, 'stock content leaves all 69 matrices to the original command')
     game.u32(model + 0x144, binds + 70 * 64)
 
     def post():

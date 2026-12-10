@@ -169,6 +169,7 @@ class World:
         self.call(FROM_VOSTOK, {UC_X86_REG_ECX: obj + 0x10, UC_X86_REG_EDX: MATRIX})
         self.u32(obj + 0xC8, proxy)
         self.u32(obj + 0xCC, shape)
+        self.u32(obj + 0xD4, shape)
         self.u32(proxy, obj)
         self.emu.mem_write(proxy + 4, struct.pack("<HH", group, mask))
         # btSphereShape(radius) as Bullet 2.78 lays it out (rayTestSingle's
@@ -297,6 +298,129 @@ def both(original, built, build, origin, direction, length, flight, step_from=G 
 # the ray: from 10 m in front, along -z through x = -0.2, 1.2 m up; 35 m in a step (700 m/s)
 ORIGIN, DIRECTION, LENGTH = (-0.2, 1.2, 10.0), (0.0, 0.0, -1.0), 35.0
 WHOLE = (0.0, 0.05, 0.05)                        # fired at the step's start
+
+
+def check_roster(data):
+    """The places which own the bodies can change between any two bullet jobs."""
+    w = World(data)
+    shooter = w.player(5, (0.0, 0.0, 30.0), own=True)
+    # The two moving targets are missed by the stock ray and both hit at the same
+    # fraction by the subtick correction. Allocate the higher place first.
+    body = lambda place: w.player(place, (0.25, 1.2, 0.0), moved=(0.25, 0.0, 0.0))
+    higher, lower = body(19), body(3)
+    original_place = PLACES + 3 * 0x30
+    mask = w.u32(CORE + 0x18FD8)
+
+    def expect(winner, note):
+        shot = w.shoot(ORIGIN, DIRECTION, LENGTH, WHOLE, shooter["player"])
+        check(hit(shot)["object"] == winner and shot["same"], note)
+
+    expect(lower["game"], "equal fractions: lower place wins even when allocated second")
+    w.u32(CORE + 0x18FD8, mask & ~(1 << 3))
+    expect(higher["game"], "a departed place keeps its player but stops participating")
+    w.u32(CORE + 0x1845C, PLACES + 19 * 0x30)
+    expect(0, "the active bit past the vector end is ignored")
+    w.u32(CORE + 0x1845C, PLACES + 20 * 0x30)
+    w.u32(CORE + 0x18FD8, mask)
+    w.emu.mem_write(original_place + 0xC, bytes([2]))
+    expect(higher["game"], "an active place with no player in its current kit is skipped")
+    replacement = body(3)
+    w.u32(original_place + 8, replacement["player"])
+    w.u32(original_place, lower["player"])
+    expect(replacement["game"], "a replacement kit owns the new body on the next ray")
+
+    # Relocate the place vector, as for a restored world. A stale view would still
+    # select replacement from the old vector, or whichever kit it last looked up.
+    restored = PLACES + 0x2000
+    w.emu.mem_write(restored, bytes(w.emu.mem_read(PLACES, 20 * 0x30)))
+    w.emu.mem_write(restored + 3 * 0x30 + 0xC, bytes([0]))
+    w.u32(CORE + 0x18458, restored)
+    w.u32(CORE + 0x1845C, restored + 20 * 0x30)
+    expect(lower["game"], "a restored place vector and kit take effect on the next ray")
+
+
+def check_turning_target(data):
+    """Native two-child body at two times. Only the second sphere moves across the ray."""
+    w = World(data)
+    shooter = w.player(5, (0.0, 0.0, 30.0), own=True)
+    target = w.player(0, (0.0, 0.0, 0.0), radius=0.1)
+    player, obj = target["player"], target["object"]
+    compound, children = HEAP + 0x90000, HEAP + 0x90200
+    sphere = w.u32(obj + 0xCC)
+    w.u32(obj + 0xCC, compound)
+    w.u32(obj + 0xD4, compound)
+    w.u32(compound + 4, 31)
+    w.u32(compound + 0x10, 2)
+    w.u32(compound + 0x18, children)
+    for i, x in enumerate([-1.0, -0.2]):
+        child = children + i * 0x50
+        w.floats(child, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 1.2, 0, 0])
+        w.u32(child + 0x40, sphere)
+    # Enter the real hook before the step. The fixture supplies computed child
+    # poses in place of loading clips. The native convex cast, callback, part,
+    # nearest-hit selection, and interpolation all run from the linked image.
+    w.u32(player + 0x324, G - 50)
+    w.emu.mem_write(player + 0x33F, bytes([1]))
+    w.u32(player + 0x128, HEAP + 0x92000)
+    w.u32(player + 0x408, HEAP + 0x93000)
+    w.emu.mem_write(0x2DA5B0, bytes.fromhex("b802000000c20400"))
+    esp = STACK - 0x2000
+    w.u32(esp + 4, G)
+    w.emu.reg_write(UC_X86_REG_ECX, player)
+    w.emu.reg_write(UC_X86_REG_ESP, esp)
+    w.emu.emu_start(0x2DAA60, 0x2DAA65, count=200000)
+    assert w.emu.reg_read(UC_X86_REG_EIP) == 0x2DAA65
+    w.floats(children + 0x50 + 0x30, [0.2])
+    w.u32(player + 0x324, G)
+    def publish():
+        w.emu.reg_write(UC_X86_REG_EBX, player)
+        w.emu.reg_write(UC_X86_REG_EBP, esp)
+        w.emu.reg_write(UC_X86_REG_ESP, esp - 0x80)
+        w.u32(esp + 0x10, 1)
+        w.emu.emu_start(0x2D9564, 0x2D956A, count=200000)
+        assert w.emu.reg_read(UC_X86_REG_EIP) == 0x2D956A
+    publish()
+    def shoot(x):
+        shot = w.shoot((x, 1.2, 10.0), DIRECTION, 20.0, WHOLE, shooter["player"])
+        assert shot["same"], "ray mutated world or child transforms"
+        return hit(shot)
+    centre = shoot(0.0)
+    check(centre["object"] == target["game"] and centre["part"] == 1 and centre["kind"] == 1
+          and abs(centre["point"][2] - 0.1) < 0.002 and centre["normal"][2] > 0.99,
+          "planted character: crossing-time child 1 hit with its surface normal")
+    check(shoot(0.2)["object"] == 0, "ending head position can be clear when the bullet crosses")
+    check(shoot(-1.0)["part"] == 0, "other child keeps its own part")
+    wall = w.wall((0.0, 1.2, 5.0), 0.3)
+    check(shoot(0.0)["object"] == wall["game"], "wall in front of animated target wins")
+
+    # Replay a 94-degree planted flick. Between ages 50 and 100 ms the body
+    # follows the constant-speed portion, with the fast lead fully applied.
+    # Orient the fixture relative to the starting heading. A small convex
+    # child one metre from the pivot separates its arc from the chord.
+    w.floats(wall["object"] + 0x40, [9.0, 1.2, -5.0, 0.0])
+    w.floats(sphere + 0x20, [0.012])
+    w.floats(sphere + 0x30, [0.012])
+    w.emu.reg_write(UC_X86_REG_ESP, esp)
+    w.emu.reg_write(UC_X86_REG_EDI, player)
+    w.emu.reg_write(UC_X86_REG_EBP, esp + 0x80)
+    w.u32(esp + 0x88, G - 100)
+    w.u32(esp + 0x24, 0)
+    angle = struct.pack("<e", math.radians(94))
+    w.emu.mem_write(player + 0x32C, angle + bytes(2))
+    w.emu.emu_start(0x2D877C, 0x2D8782, count=200000)
+    assert w.emu.reg_read(UC_X86_REG_EIP) == 0x2D8782
+    w.u32(player + 0x324, G - 50)
+    w.floats(children + 0x50 + 0x30, [1.0, 1.2, 0.0, 0.0])
+    w.u32(esp + 4, G)
+    w.emu.reg_write(UC_X86_REG_ECX, player)
+    w.emu.reg_write(UC_X86_REG_ESP, esp)
+    w.emu.emu_start(0x2DAA60, 0x2DAA65, count=200000)
+    w.u32(player + 0x324, G)
+    turn = struct.unpack("<e", angle)[0] * 50 / (175 - 20)
+    w.floats(children + 0x50 + 0x30, [math.cos(turn), 1.2, -math.sin(turn), 0.0])
+    publish()
+    check(shoot(math.cos(turn / 2))["part"] == 1 and shoot((1 + math.cos(turn)) / 2)["object"] == 0,
+          "94-degree flick still follows the curved hit-target path in the next simulation step")
 
 
 def main():
@@ -464,6 +588,8 @@ def main():
           f"a diagonal move (x and z): put back on both, at {[round(v, 4) for v in at]}: hit at "
           f"{[round(v, 4) for v in hit(new)['point']]}")
 
+    check_turning_target(built)
+    check_roster(built)
     if FAILED:
         sys.exit(f"{len(FAILED)} failed")
     print("all checks passed")

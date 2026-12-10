@@ -13,13 +13,14 @@
 //! (`patches::ready`, the check of play_skhid.bat), and starts the game as
 //! the launcher's PLAY does, with `-match_replay=<the file>`. A problem is a
 //! message box in the launcher's
-//! language and a line in `updater_skhid.log`; the log names the token by
+//! language and a line in the run's log; the log names the token by
 //! its first 6 hex digits only.
 
 use alloc::format;
 use alloc::string::String;
 
 use updater_logic::replay::{self, Problem, Request};
+use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 
 use crate::http::{self, HttpError};
@@ -61,14 +62,14 @@ pub fn run(arguments: &[String], quiet: bool) -> u32 {
             return FAILED;
         }
     };
-    crate::log::start(format!("{}\\{}", layout.exe_dir, crate::LOG_FILE));
+    crate::log::start(&layout);
     log!(
         "---- updater {} replay started in {}{}",
         env!("CARGO_PKG_VERSION"),
         layout.exe_dir,
         if quiet { " (quiet)" } else { "" }
     );
-    let language = win::game_language();
+    let language = win::documents().as_deref().and_then(win::game_language);
     let request = match replay::parse(arguments) {
         Ok(request) => request,
         Err(error) => {
@@ -124,9 +125,9 @@ pub fn run_local(arguments: &[String], quiet: bool) -> u32 {
             return FAILED;
         }
     };
-    crate::log::start(format!("{}\\{}", layout.exe_dir, crate::LOG_FILE));
+    crate::log::start(&layout);
     log!("---- updater local replay started{}", if quiet { " (quiet)" } else { "" });
-    let language = win::game_language();
+    let language = win::documents().as_deref().and_then(win::game_language);
     let Some(file) = updater_logic::local_replay::LocalReplay::parse(arguments) else {
         return tell(quiet, language, &Problem::BadFile);
     };
@@ -186,8 +187,10 @@ fn fetch(server: &Url, request: &Request, folder: &str, target: &str) -> Result<
     }
     let part = format!("{folder}\\{}", request.part_name());
     let mut last = Problem::Network(server.host.clone());
+    // From the site, by this run's route, decided now.
+    let site = crate::route::decide("replay");
     for attempt in 1..=TRIES {
-        let result = download(server, request, &part);
+        let result = download(&site, server, request, &part);
         match result {
             Ok(()) => {}
             Err(problem) => {
@@ -225,10 +228,11 @@ fn fetch(server: &Url, request: &Request, folder: &str, target: &str) -> Result<
     Err(last)
 }
 
-fn download(server: &Url, request: &Request, part: &str) -> Result<(), Problem> {
+fn download(site: &SiteRoute, server: &Url, request: &Request, part: &str) -> Result<(), Problem> {
     let file = win::DownloadFile::create(part).map_err(|code| Problem::Disk(win::error_text(code)))?;
     let mut written_error = None;
     let result = http::get_stream(
+        site,
         server,
         &request.route(),
         request.size,
@@ -252,17 +256,17 @@ fn download(server: &Url, request: &Request, part: &str) -> Result<(), Problem> 
         // More than the link says: not this replay.
         Err(HttpError::TooLarge) => return Err(Problem::Damaged),
         // get_stream follows no redirect, reads no type and asks for no
-        // part: Html, Redirects, BadRedirect and BadRange are the files of
+        // part: Html, Redirects, BadRedirect, BadRange and PastEnd are the files of
         // a list's (get_file) and never come here.
         Err(
             error @ (HttpError::Network(..)
             | HttpError::Cut { .. }
             | HttpError::Stopped
-            | HttpError::Slow(_)
             | HttpError::Html(..)
             | HttpError::Redirects
             | HttpError::BadRedirect(_)
-            | HttpError::BadRange),
+            | HttpError::BadRange
+            | HttpError::PastEnd(_)),
         ) => {
             log!("replay: {error:?}");
             return Err(Problem::Network(host));

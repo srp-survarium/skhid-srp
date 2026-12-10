@@ -5,7 +5,10 @@
 use artefact_carry::{ArtefactId, Place, Refused};
 use artefact_carry::carry::{self, Carry, CarryKey, Event, KeyPress, QuickSlot, Token};
 use ragdoll::math::Vec3;
-use crate::vostok::{Action, KeyboardAction, Context, Flow, InputHandler, Lock, GameCell, NoExit, ActionMask, Thread};
+use crate::vostok::{Action, ArtefactCarryOnInputExit, KeyboardAction, Context, Flow, InputHandler, Lock, GameCell, NoExit, ActionMask, Thread};
+
+/// The Drop key's bit (action 36h, the input builder 0x242118).
+const DROP: u32 = 1 << 22;
 use crate::vostok::carry_runtime::{self as native, ArtefactClass, ArtefactDraw, HiddenWeapons, Key};
 use crate::vostok::inventory::ContainerSpace;
 use crate::vostok::draw::{self, DrawnBones};
@@ -39,7 +42,16 @@ static OWNERS: Lock<Owners> = Lock::new(Owners([None; 60]));
 static HIDDEN: Lock<HiddenWeapons> = Lock::new(HiddenWeapons::NEW);
 static CHORD: GameCell<carry::Chord> = GameCell::new(carry::Chord::Idle);
 static CARRY_KEY: GameCell<CarryKey> = GameCell::new(CarryKey::Up);
-static HINT: GameCell<Option<(usize, bool)>> = GameCell::new(None);
+/// The offer the hud movie (by its id) was told last: None for none told to it.
+static HINT: GameCell<Option<(usize, Option<Offer>)>> = GameCell::new(None);
+
+/// What the prompt offers, in on_hud's order.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Offer {
+    Grenade(crate::technical_return_to_sender::Prompt),
+    Teammate,
+    Gun(crate::weapon_pickup::Prompt),
+}
 
 fn machine(player: &Player<'_>, ctx: &Context<'_>) -> Carry {
     player.carry_key().and_then(|key| OWNERS.with(ctx.thread(), |o| o.get(key).map(|o| o.carry))).unwrap_or_default()
@@ -57,17 +69,31 @@ fn event(player: &Player<'_>, ctx: &Context<'_>, event: Event) {
 
 /// Called on every set_input, including inputs for which native early-out
 /// skips its copy. Command and Use edge detection therefore sees releases.
-pub fn on_input(ctx: &mut Context<'_>) -> Flow<NoExit> {
+pub fn on_input(ctx: &mut Context<'_>) -> Flow<ArtefactCarryOnInputExit> {
     let Some(player) = native::player(ctx, native::PlayerSite::Input) else { return Flow::Continue };
     let Some((now, actions)) = native::incoming(ctx) else { return Flow::Continue };
     let before = machine(&player, ctx);
+    if before.tank_pressed(actions) && player.alive() && let Some(inventory) = player.inventory() {
+        inventory.press_tank(now.0);
+    }
+
+    // Artifact Hunt (patch 171) first: its take or delivery has the use key's press.
+    let hunt = crate::artefact_hunt::input(&player, now.0, before.use_pressed(actions),
+                                           before.pressed(actions, DROP));
+    // Catch the Artifact (patch 270) then: its take has the use key's press too.
+    let catch = crate::catch_battery::input(&player, now.0, before.use_pressed(actions),
+                                            before.pressed(actions, DROP));
     let allowed = player.carry_allowed();
     if !allowed {
         event(&player, ctx, Event::Gone);
     }
     let artefact = QuickSlot::from_actions(actions).filter(|_| allowed)
-        .and_then(|slot| player.inventory()?.quick_artefact(slot.get()));
+        .and_then(|slot| player.inventory()?.quick_artefact(slot));
     event(&player, ctx, Event::Input { now, actions, artefact });
+    if hunt == crate::artefact_hunt::Input::Used || catch == crate::catch_battery::Input::Used {
+        consume_use(&player, ctx);
+        return Flow::Continue;
+    }
     // Use is ours only when a take happens; otherwise the game has it
     // (a battery, a trap, a native pickup).
     if before.use_pressed(actions) {
@@ -138,6 +164,8 @@ pub fn on_ground_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_filter(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(player) = native::player(ctx, native::PlayerSite::Filter) {
         crate::weapon_pickup::on_filter(&player, ctx.thread());
+        // Patch 196: a corpse shot told, for the death its victim is dead of now.
+        crate::corpse_shot_dark::on_filter(&player, ctx.thread());
         if player.carry_key().is_some() {
             player.carry_filter(machine(&player, ctx).filtered());
         }
@@ -154,6 +182,15 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             let owned = carry.artefact().is_none_or(|a| player.carry_owned(a));
             event(&player, ctx, Event::Tick { now: player.carry_time(), owned });
         } else { event(&player, ctx, Event::Gone); }
+    }
+    Flow::Continue
+}
+
+/// Initialization cleared native input. Even an identical (object, kit,
+/// spawn time) starts here again when the spawn is replayed.
+pub fn on_spawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(key) = native::player(ctx, native::PlayerSite::Spawn).and_then(|player| player.carry_key()) {
+        OWNERS.with(ctx.thread(), |owners| owners.0[key.index] = None);
     }
     Flow::Continue
 }
@@ -212,39 +249,77 @@ pub fn on_input_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let encoded = chord.step(actions, key.is_down());
         CHORD.set(ctx.thread(), chord);
         handler.set_actions(ActionMask::from_bits(encoded));
+        // Patch 180: Use's press on an offered live enemy grenade is its throw-back (patch 85 then
+        // sees Use consumed).
+        crate::technical_return_to_sender::on_input_end(&mut handler, ctx.thread());
         // Patch 85: Use's press on a dropped gun is sent as its pickup.
         crate::weapon_pickup::on_input_end(&mut handler, ctx.thread());
+        // Patch 196: a shot into a corpse told in an input free of keys and commands.
+        crate::corpse_shot_dark::on_input_end(&mut handler, ctx.thread());
     }
     Flow::Continue
 }
 
 pub fn on_hud(ctx: &Context<'_>) {
     // Patch 78's: shown only when Use would take (otherwise the native hint stays).
-    // Patch 78's own targets first, then patch 85's dropped gun.
+    // Artifact Hunt's artefact first (the owner: "picking up arti should take
+    // a priority over weapon"): while Use would take it or put it in, nothing
+    // here is aimed or shown, so no gun pickup goes into the input (Use stays
+    // Use, which the hunt takes at carry.input in every game) and the hunt's
+    // prompt is the one shown. Then patch 180's live enemy grenade (it is about
+    // to explode), then patch 78's own targets, then patch 85's gun.
     let local = native::local_player(ctx);
-    let carry = local.as_ref().is_some_and(|p| target(p, ctx).is_some() || ground_target(p).is_some());
-    let gun = crate::weapon_pickup::aim(ctx, local.as_ref().filter(|_| !carry));
-    let visible = carry || gun.is_some();
+    if local.as_ref().is_some_and(|player| crate::artefact_hunt::offers(player) || crate::catch_battery::offers(player)) {
+        crate::weapon_pickup::aim(ctx, None);
+        HINT.set(ctx.thread(), None);
+        return;
+    }
+    let grenade = crate::technical_return_to_sender::aim(ctx, local.as_ref());
+    let carry = grenade.is_none() && local.as_ref().is_some_and(|p| target(p, ctx).is_some() || ground_target(p).is_some());
+    let gun = crate::weapon_pickup::aim(ctx, local.as_ref().filter(|_| !carry && grenade.is_none()));
+    let offer = match grenade {
+        Some(grenade) => Some(Offer::Grenade(grenade)),
+        None if carry => Some(Offer::Teammate),
+        None => gun.map(Offer::Gun),
+    };
     let Some(ui) = crate::vostok::GameWorldUi::at_update_icons(ctx) else { return };
     if let Some(movie) = ui.hud_movie() {
+        // Told when it changes: the movie keeps it, and shows or hides it
+        // itself as the chat and the kits come and go. A movie never told
+        // shows none.
         let previous = HINT.get(ctx.thread());
-        let next = Some((movie.id(), visible));
-        // Refresh visible prompts while chat/profile visibility changes in
-        // the movie, even if the world target itself did not change.
-        if !visible && previous.is_none_or(|(id, shown)| id != movie.id() || !shown) { return; }
+        if previous == Some((movie.id(), offer)) || (offer.is_none() && previous.is_none_or(|(id, _)| id != movie.id())) {
+            return;
+        }
         let mut text = [0u8; 0x200];
-        let shown = match gun {
-            _ if carry => movie.invoke_text(c"root.show_artefact_offer", c"st_artefact_take_teammate"),
-            Some(crate::weapon_pickup::Prompt::Take(name)) => {
+        let shown = match offer {
+            Some(Offer::Grenade(crate::technical_return_to_sender::Prompt(name))) => {
+                let name = if name.get().is_empty() { c"" } else { ui.translate(name.get(), &mut text) };
+                movie.invoke_strings(c"root.show_artefact_offer", &[c"st_weapon_pick_up", name])
+            }
+            Some(Offer::Teammate) => movie.invoke_text(c"root.show_artefact_offer", c"st_artefact_take_teammate"),
+            Some(Offer::Gun(crate::weapon_pickup::Prompt::Take(name))) => {
                 let name = if name.get().is_empty() { c"" } else { ui.translate(name.get(), &mut text) };
                 movie.invoke_strings(c"root.show_artefact_offer", &[c"st_weapon_pick_up", name])
             }
             // Why it cannot be taken (none is silent).
-            Some(crate::weapon_pickup::Prompt::Cannot(key)) => movie.invoke_text(c"root.show_artefact_offer", key),
+            Some(Offer::Gun(crate::weapon_pickup::Prompt::Cannot(key))) => movie.invoke_text(c"root.show_artefact_offer", key),
             None => movie.invoke_text(c"root.show_artefact_offer", c""),
         };
-        if shown { HINT.set(ctx.thread(), next); }
+        if shown { HINT.set(ctx.thread(), Some((movie.id(), offer))); }
     }
+}
+
+/// Another offer told to the movie (Artifact Hunt's), or the movie's own
+/// emptied at a match's start: on_hud tells its own again.
+pub fn forget_offer(thread: &Thread) {
+    HINT.set(thread, None);
+}
+
+/// initialize_match's start: its `root.reset` empties the movie's offer.
+pub fn on_initialize_match(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    forget_offer(ctx.thread());
+    Flow::Continue
 }
 
 fn v([x, y, z]: [f32; 3]) -> Vec3 { Vec3::new(x, y, z) }

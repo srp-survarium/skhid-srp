@@ -6,9 +6,17 @@
 //! `INTERRUPTED_MS` of the local player's simulation clock after that was
 //! first seen. What is kept between updates is each quick slot's drug
 //! identity and that time: presentation only, nothing of the simulation.
+//!
+//! An oxygen tank's slot shows its countdown in Spring's blue while its
+//! holder's Oxygen Rush runs (patch 180; the owner, 2026-11-23: "since both
+//! are for speed").
 #![forbid(unsafe_code)]
 use crate::vostok::consumable::{DrugId, GameTime, Observed, Shown};
-use crate::vostok::{Context, Flow, GameCell, NoExit, QuickSlotActivity};
+use crate::vostok::key_text::TANK_CELL;
+use crate::vostok::{ConsumableActivityOnUpdateExit, Context, Flow, GameCell, QuickSlotActivity};
+
+/// The hud's cells: the six quick keys' and the worn tank's (patch 254).
+const CELLS: usize = TANK_CELL as usize + 1;
 
 /// How long a stopped drug's slot shows red (the owner, 2026-10-31).
 const INTERRUPTED_MS: u32 = 1000;
@@ -22,12 +30,14 @@ enum Seen {
     Stopped { drug: DrugId, at: GameTime },
 }
 
-static SEEN: GameCell<[Seen; 6]> = GameCell::new([Seen::Idle; 6]);
+static SEEN: GameCell<[Seen; CELLS]> = GameCell::new([Seen::Idle; CELLS]);
 
 /// One update of a slot: what it saw before and sees now, at `now`.
 fn step(seen: Seen, observed: Observed, now: GameTime) -> (Seen, Shown) {
     match (seen, observed) {
         (_, Observed::Idle) => (Seen::Idle, Shown::Inactive),
+        (_, Observed::Artefact { id, wear, rate }) => (Seen::Idle, Shown::Artefact { id, wear, rate }),
+        (_, Observed::Boosted) => (Seen::Idle, Shown::Boosted),
         (_, Observed::InUse { drug, course }) => (Seen::InUse(drug), Shown::InUse(course)),
         (Seen::InUse(was), Observed::Stopped { drug }) if was == drug => {
             (Seen::Stopped { drug, at: now }, Shown::Interrupted)
@@ -42,10 +52,10 @@ fn step(seen: Seen, observed: Observed, now: GameTime) -> (Seen, Shown) {
     }
 }
 
-pub fn on_update(ctx: &mut Context<'_>) -> Flow<NoExit> {
+pub fn on_update(ctx: &mut Context<'_>) -> Flow<ConsumableActivityOnUpdateExit> {
     if let Some(slot) = QuickSlotActivity::at_update(ctx) {
         let index = slot.slot();
-        if index < 6 {
+        if index < CELLS {
             let mut seen = SEEN.get(ctx.thread());
             let (next, shown) = step(seen[index], slot.observed(), slot.now());
             seen[index] = next;
@@ -93,6 +103,12 @@ mod tests {
         assert_eq!(run(&[(using(A), 0), (Observed::Idle, 50), (stopped(A), 8000)])[2], Shown::Inactive);
         assert_eq!(run(&[(stopped(A), 0)])[0], Shown::Inactive);
         assert_eq!(run(&[(using(B), 0), (stopped(A), 50)])[1], Shown::Inactive);
+    }
+
+    #[test]
+    fn a_tank_in_oxygen_rush_shows_blue_until_it_ends() {
+        let shown = run(&[(Observed::Boosted, 0), (Observed::Boosted, 50), (Observed::Idle, 100)]);
+        assert_eq!(shown, [Shown::Boosted, Shown::Boosted, Shown::Inactive]);
     }
 
     #[test]

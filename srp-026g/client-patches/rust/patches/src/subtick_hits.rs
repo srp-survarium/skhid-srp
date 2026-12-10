@@ -19,15 +19,15 @@
 //!   resynced one's too, puts him back alike. A step the world took in parts
 //!   (an off-grid input splits it) is the last part's: a crossing before
 //!   it puts him back by that part's whole move, no further.
-//! - Translation only: his bones keep the step's pose about his root.
+//! - The pose at each end of that step includes the character's signed turn.
+//!   Test each authored primitive between those poses in body space.
 //! - Nothing of the physics world is moved: he is tested at a copy of his
 //!   transform (vostok::ray_test). The level is tested at the step's end as
 //!   before; a ray whose closest hit the game gave is a hit model is traced
 //!   again for the level alone, and every player near it is tested, each
 //!   where he stood, the closest hit winning (ties to the level, then to
 //!   the lower place).
-//! - Nobody moved (or nobody near the ray did): the game's own result,
-//!   untouched.
+//! - With no movement or sampled animation near the ray, keep the game's result.
 
 #![forbid(unsafe_code)]
 
@@ -98,6 +98,7 @@ pub fn near(origin: Vec3, direction: Vec3, length: f32, middle: Vec3) -> bool {
 struct Near<'t> {
     body: Body<'t>,
     back: Option<Vec3>,
+    sample: Option<(Step, f32)>,
 }
 
 /// check_collision after the game's ray test (`bullet.ray_traced`, first
@@ -121,12 +122,14 @@ fn test(ray: &mut RayTest<'_>) {
         let back = body.motion(step).and_then(|motion| back(motion, crossed));
         let stood = back.map_or(middle, |back| sub(middle, back));
         if count < near_ray.len() && near(origin, direction, length, stood) {
-            near_ray[count] = Some(Near { body, back });
+            let sample = body.life().filter(|&key| crossed > 0.0 &&
+                crate::observer_turn::endpoints(body.thread(), key, step, |_, _| ()).is_some()).map(|_| (step, crossed));
+            near_ray[count] = Some(Near { body, back, sample });
             count += 1;
         }
     });
     let near_ray = &near_ray[..count];
-    if !near_ray.iter().flatten().any(|near| near.back.is_some()) {
+    if !near_ray.iter().flatten().any(|near| near.back.is_some() || near.sample.is_some()) {
         return;
     }
     // the game's hit is a body: the level behind it is not known yet
@@ -141,8 +144,8 @@ fn test(ray: &mut RayTest<'_>) {
         Struck::Nothing | Struck::Level => false,
     };
     for near in near_ray.iter().flatten() {
-        if every || near.back.is_some() {
-            ray.trace_body(&near.body, near.back);
+        if every || near.back.is_some() || near.sample.is_some() {
+            ray.trace_body(&near.body, near.back, near.sample);
         }
     }
 }

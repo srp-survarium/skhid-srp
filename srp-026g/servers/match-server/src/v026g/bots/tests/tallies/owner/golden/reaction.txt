@@ -1,0 +1,25 @@
+owner-test reaction (first live sight to first fire key, ms, by team): n [17, 17] median [Some(1000), Some(1050)] p10 [Some(50), Some(100)]; engagements with no shot: sight lost [30, 28], died first [2, 4]
+{
+  "reaction": {
+    "died_first": [
+      2,
+      4
+    ],
+    "lost": [
+      30,
+      28
+    ],
+    "median_ms": [
+      1000,
+      1050
+    ],
+    "n": [
+      17,
+      17
+    ],
+    "p10_ms": [
+      50,
+      100
+    ]
+  }
+}

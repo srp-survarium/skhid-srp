@@ -1,9 +1,9 @@
 package survarium.item
 {
    import survarium.constants.SuperCategory;
+   import survarium.Util;
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
-   import survarium.player.MatchEffects;
 
    // An ammo card's stats as detail rows (ItemDetailsView), the card's own lines
    // (ammo-cards-1.json, ammo.tsv's cards): labelled by their ui_properties names.
@@ -44,7 +44,7 @@ package survarium.item
                continue;
             }
             var n:Number = values[id];
-            var text:String = MatchEffects.fixed(n,2);
+            var text:String = Util.fixed(n,2);
             result.push({kind:"stat",id:id,label:label,value:row[1] == null ? text : LocalizationData.format(row[1],text),
                comparison:row[2] == "neutral" ? {kind:"neutral"} : {kind:row[2],value:n}});
          }

@@ -2,8 +2,16 @@
 
 // The game data (`data.md`, `modes_maps.md`).
 pub mod armour;
+pub mod armour_sets;
+pub mod artefacts;
 pub mod awards;
+pub mod bot_skills;
+pub mod arms_race;
+pub mod catch_battery;
+pub mod damage;
+pub mod cowboy;
 pub mod dictionary;
+pub mod faces;
 pub mod drops;
 pub mod game_data;
 pub mod golden;
@@ -16,13 +24,21 @@ pub mod modifications;
 pub mod new_account;
 pub mod prices;
 pub mod quests;
+pub mod pistols;
+pub mod racket;
+pub mod retired_rolls;
+pub mod roulette;
 pub mod scopes;
 pub mod shop_offers;
+pub mod shot_reach;
 pub mod skills;
 pub mod tables;
+pub mod twist;
 pub mod ui_properties;
 pub mod weapon;
 pub mod weapon_kit;
+pub mod weapons;
+pub mod weapon_modules;
 
 // Wire helpers.
 pub mod lzma2;

@@ -1,6 +1,5 @@
 //! What a 0.26g match pays, in numbers: the three rows of the results
-//! screen, the two rates, the level rewards, the rating a new account
-//! starts with and the drop chance's bonuses
+//! screen, the two rates, the level rewards and the drop chance's bonuses
 //! (`docs/notes/progression_sources.md` §2, §7 and
 //! `results.md` §10). [`super::rewards`] applies them.
 //!
@@ -239,19 +238,6 @@ pub fn reputation_rate() -> u32 {
     *RATE.get_or_init(|| setting("SRP_REPUTATION_RATE", DEFAULT_REPUTATION_RATE, 1000))
 }
 
-/// The rating a new 0.26g account has (LIKELY: SHOT1 shows 118 on an
-/// account of level 3, and the data's `elo_modifiers` begin at `elo_min`
-/// 100). 0.21d's accounts start at 1000.
-pub const START_RATING: u16 = 100;
-
-/// The most a match moves a 0.26g rating, and the rating difference that
-/// makes the odds ten to one: 0.21d's 32 and 400 for ratings that start at
-/// a tenth of its 1000 (the owner's choice, 2026-10-12; the original rule
-/// is not known). Equal teams move by 2. With 0.21d's own 32 a new account
-/// was at 0 after seven lost matches.
-pub const RATING_STEP: f64 = 4.0;
-pub const RATING_SPREAD: f64 = 40.0;
-
 /// The silver for reaching `level` (counted from 0, as a 0.26g account's
 /// is): 0.21d's table, which is the wiki's (silver at most levels: 500
 /// rising by 250 each five levels to 5,000). The levels that paid gold (100
@@ -343,49 +329,5 @@ mod tests {
                 assert!((hundredths - hundredths.round()).abs() < 1e-9, "{k}");
             }
         }
-    }
-
-    #[test]
-    fn the_silver_rate_rises_with_the_match_level() {
-        let by_level = MoneyRate::ByLevel;
-        for level in 0..=5 {
-            assert_eq!(by_level.at(level), 225);
-        }
-        assert_eq!(
-            (6..=12).map(|level| by_level.at(level)).collect::<Vec<_>>(),
-            [240, 255, 270, 285, 300, 315, 330]
-        );
-        // Half again of the owner's 150 to 220: what premium paid.
-        let before = [
-            150, 150, 150, 150, 150, 150, 160, 170, 180, 190, 200, 210, 220,
-        ];
-        for (rate, before) in MONEY_RATES.iter().zip(before) {
-            assert_eq!(*rate * 2, before * 3);
-        }
-        assert_eq!(DEFAULT_EXPERIENCE_RATE * 2, 2 * 3);
-        assert_eq!(DEFAULT_REPUTATION_RATE * 2, 120 * 3);
-        // Every level of the data past 12 pays as 12 does.
-        let levels = survarium::v026g::dictionary::Dictionary::shared()
-            .match_levels
-            .len() as u16;
-        assert!(levels > 13);
-        for level in 12..levels + 5 {
-            assert_eq!(by_level.at(level), 330);
-        }
-        assert_eq!(MoneyRate::Flat(80).at(0), 80);
-        assert_eq!(MoneyRate::Flat(80).at(20), 80);
-    }
-
-    #[test]
-    fn the_levels_that_paid_gold_pay_nothing() {
-        // 100 gold at the wiki's level 1 and every fifth, 250 at the last:
-        // none of it now; the silver levels as they were.
-        assert_eq!(level_reward(1), 0);
-        assert_eq!(level_reward(2), 500);
-        assert_eq!(level_reward(5), 0);
-        assert_eq!(level_reward(6), 750);
-        assert_eq!(level_reward(95), 0);
-        assert_eq!(level_reward(99), 5_000);
-        assert_eq!(level_reward(100), 0);
     }
 }

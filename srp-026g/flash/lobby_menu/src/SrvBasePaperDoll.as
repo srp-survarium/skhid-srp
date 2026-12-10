@@ -9,6 +9,11 @@ package
       {
          super();
       }
+
+      // Another player's equipment has no local quick-use bindings to display.
+      override protected function labelQuickKeys() : void
+      {
+      }
    }
 }
 

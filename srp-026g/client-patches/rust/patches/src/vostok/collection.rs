@@ -5,6 +5,7 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CapacityExceeded;
 
+#[derive(Clone, Copy)]
 pub struct BoundedVec<T, const N: usize> { slots: [Option<T>; N], len: usize }
 
 impl<T, const N: usize> Default for BoundedVec<T, N> {
@@ -20,6 +21,13 @@ impl<T, const N: usize> BoundedVec<T, N> {
         self.slots[index] = Some(value);
         self.len += 1;
         Ok(index)
+    }
+    /// Takes the value at `index` out, the last one moved into its place.
+    pub fn swap_remove(&mut self, index: usize) -> Option<T> {
+        if index >= self.len { return None; }
+        self.len -= 1;
+        let last = self.slots[self.len].take();
+        core::mem::replace(&mut self.slots[index], last).or_else(|| self.slots[index].take())
     }
     pub fn get(&self, index: usize) -> Option<&T> { self.slots.get(index)?.as_ref() }
     pub fn get_mut(&mut self, index: usize) -> Option<&mut T> { self.slots.get_mut(index)?.as_mut() }
@@ -48,5 +56,17 @@ mod tests {
         assert!(entries.get(2).is_none());
         drop(entries);
         assert_eq!(drops.get(), 3);
+    }
+    #[test]
+    fn swap_remove_keeps_the_prefix_occupied() {
+        let mut entries = BoundedVec::<u32, 4>::new();
+        for i in 0..3 { entries.push(i).unwrap(); }
+        assert_eq!(entries.swap_remove(0), Some(0));
+        assert_eq!(entries.iter().copied().collect::<Vec<_>>(), [2, 1]);
+        assert_eq!(entries.swap_remove(1), Some(1));
+        assert_eq!(entries.swap_remove(1), None);
+        assert_eq!(entries.iter().copied().collect::<Vec<_>>(), [2]);
+        assert_eq!(entries.swap_remove(0), Some(2));
+        assert!(entries.is_empty());
     }
 }

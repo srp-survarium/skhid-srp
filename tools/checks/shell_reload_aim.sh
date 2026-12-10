@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Patch 272: an aim held since a round-by-round reload began does not end it (the player's own input; Unicorn).
+set -euo pipefail
+main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}
+cd srp-026g
+unicorn=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#python3Packages.unicorn)
+nix develop -c bash -c '
+    set -euo pipefail
+    py=$(python3 -c "import sys; print(\"python%d.%d\" % sys.version_info[:2])")
+    export PYTHONPATH="$1/lib/$py/site-packages"
+    cd client-patches
+    python3 check_shell_reload_aim_026g.py "$2"
+' shell-reload-aim "$unicorn" "$exe"

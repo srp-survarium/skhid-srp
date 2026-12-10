@@ -27,7 +27,7 @@ package survarium.player
          var sources:Array = [];
          if(items.weapon != null && !(_bearArms && items.weapon.value < 0)) sources.push(items.weapon);
          for each(var item:Object in items.speed) sources.push(item);
-         return new SpeedParts(_skills,_bearArms,sources);
+         return new SpeedParts(_skills - KitItems.fromBlock(items.speed),_bearArms,sources);
       }
       // Every source with its name and value, the skills by their skill's name.
       public function sources() : Array

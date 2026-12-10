@@ -1,0 +1,87 @@
+# Patch 279: Arms Race, mode 20 (docs/notes/arms-race.md, "The rule in the
+# world"). The rule object is patch 270's class 482: its create, set_core,
+# serialize and deserialize hand a mode-20 match over to arms_race.rs (the
+# options' entry {11, 91, the ladder}, read by patch 142 into
+# arms_race::Rule482). Its sides, spawns and voice are patch 142's.
+name = "arms_race"
+patch = 279
+
+# the kill: after the ragdoll's (1) and Scavenger's (2)
+[[hook]]
+site = "player.killed_event"
+handler = "on_killed"
+order = 3
+
+# the hud: the rung and the rungs, the end's message; told again at a
+# match's start (the welcome: mode_welcome)
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 8
+
+[[hook]]
+site = "hud.initialize_match"
+handler = "on_initialize_match"
+order = 6
+
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 8
+
+# the battery into the hands (docs/notes/arms-race.md, "The battery in the
+# hands"): each tick a living player on the battery rung has his place's
+# battery pending (after Freeze Tag's and the observer's turn)
+[[hook]]
+site = "freeze.player_tick"
+handler = "on_player_tick"
+order = 2
+
+# kept: before the switch looks at the pending object (after patch 85's)
+[[hook]]
+site = "pickup.tick_active"
+handler = "on_tick_active"
+order = 1
+
+# tick_active_object's two asks whether the pending object may be held: yes
+# for a battery-rung player's own battery (the battery's own says yes only
+# through a use)
+[[hook]]
+site = "arms_race.may_take"
+handler = "on_may_take"
+
+[[hook]]
+site = "arms_race.may_switch"
+handler = "on_may_switch"
+
+# a dropped battery (its holder's death, his leaving, a load's put-away) is
+# taken out of the world at once
+[[hook]]
+site = "arms_race.battery_dropped"
+handler = "on_battery_dropped"
+
+# no carrier mark over a battery's holder (after Artifact Hunt's)
+[[hook]]
+site = "player_icons.carrier_mark"
+handler = "on_mark"
+order = 1
+
+# no "bring the battery to your base" at one's own take (after Catch the
+# Artifact's)
+[[hook]]
+site = "game_world_ui.bring_to_base"
+handler = "on_bring_to_base"
+order = 1
+
+# the rung's gun at a respawn: installed in slot 7 before the spawn takes it
+# in hand (docs/notes/arms-race.md, "A gun in the hands")
+[[hook]]
+site = "arms_race.spawn_gun"
+handler = "on_spawn_gun"
+
+# the ladder's copies cooked ahead, once a frame outside any tick (after the
+# other modes' frame hooks)
+[[hook]]
+site = "game_world.after_move"
+handler = "on_after_move"
+order = 10

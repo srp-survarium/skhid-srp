@@ -20,13 +20,24 @@
 #[cfg(test)]
 extern crate std;
 
+// Arms Race's rule (mode 20): the crate `arms-race-rule`'s one file, compiled in here by path and
+// not a Cargo dependency, so no Cargo.lock entry that names the bots' built map files changes
+// (`mapdata-srchash`'s outside inputs). Its users (srp, the exe's patches) take it from here.
+#[path = "../../arms-race-rule/src/rule.rs"]
+pub mod arms_race_rule;
+pub mod carried;
+pub mod checks;
+pub mod input_report;
 pub mod memory;
 pub mod messages;
 pub mod modules;
+pub mod perf_report;
 pub mod recovery;
 pub mod reader;
 pub mod refusal;
 pub mod report;
+pub mod system_report;
+pub mod timeline;
 pub mod executable;
 pub mod transport;
 pub mod world;
@@ -53,8 +64,28 @@ pub mod mode {
     /// Free for all (`ffa.md`): no rule of its own, each place its own side
     /// ([`super::own_side`]).
     pub const FREE_FOR_ALL: u8 = 8;
+    pub const FREEZE_TAG: u8 = 12;
+    /// Artifact Hunt (`artefact_hunt.md`): its rule read through
+    /// `artefact_hunt_rule` with the map's parameters
+    /// (`world::Context::artefact_hunt`).
+    pub const ARTEFACT_HUNT: u8 = 13;
+    /// Catch the Artifact (`catch-the-battery.md`; Catch the Battery until
+    /// revision 81): its rule read through
+    /// `catch_battery_rule` with the map's limits
+    /// (`world::Context::catch_the_battery`); its artefacts the rule's own;
+    /// the gather cook's batteries in the registry, never in the world.
+    pub const CATCH_THE_BATTERY: u8 = 19;
+    /// Arms Race (`arms-race.md`): its rule read through [`super::arms_race_rule`]; its batteries
+    /// the gather cook's, in the registry, one a place, carried only by its own place on the
+    /// battery rung.
+    pub const ARMS_RACE: u8 = 20;
     /// The modes whose statistics and gather rule hold the map's batteries.
     pub const WITH_BATTERIES: [u8; 2] = [BATTERIES, TIMED_BATTERIES];
+    /// The modes whose batteries are in the registry of active objects (in
+    /// modes 2 and 3 a player may carry one; mode 19's are never in the
+    /// world).
+    /// world; in mode 20 a place on the battery rung carries its own).
+    pub const CARRIED_BATTERIES: [u8; 4] = [BATTERIES, TIMED_BATTERIES, CATCH_THE_BATTERY, ARMS_RACE];
 }
 
 /// The timelimit rule's states (`rules::state` in the server); a world's
@@ -172,6 +203,11 @@ impl Place {
     pub const fn index(self) -> usize {
         self.0 as usize
     }
+
+    /// Every place, in order.
+    pub fn all() -> impl Iterator<Item = Place> {
+        (0..MAX_PLAYERS as u8).map(Place)
+    }
 }
 
 /// A set of roster places: a u32 with no bit at [`MAX_PLAYERS`] or past.
@@ -196,6 +232,11 @@ impl Places {
 
     pub const fn count(self) -> u32 {
         self.0.count_ones()
+    }
+
+    /// The set with `place` in it.
+    pub const fn with(self, place: Place) -> Places {
+        Places(self.0 | 1u32.wrapping_shl(place.0 as u32))
     }
 
     pub const fn contains(self, place: Place) -> bool {
@@ -238,6 +279,21 @@ impl Team {
             0 => Some(Team::First),
             1 => Some(Team::Second),
             _ => None,
+        }
+    }
+
+    /// Its number in the game: 0 or 1.
+    pub const fn index(self) -> usize {
+        match self {
+            Team::First => 0,
+            Team::Second => 1,
+        }
+    }
+
+    pub const fn other(self) -> Team {
+        match self {
+            Team::First => Team::Second,
+            Team::Second => Team::First,
         }
     }
 

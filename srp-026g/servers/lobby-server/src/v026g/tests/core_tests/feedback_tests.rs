@@ -276,7 +276,7 @@ fn a_refused_squad_action_is_answered_with_the_squad_and_no_text() {
     }
     // The squad stands as it was.
     let squad = world.store.squads().of(world.ids[alice].0).unwrap();
-    assert_eq!(squad.members, [world.ids[alice].0, world.ids[bob].0]);
+    assert_eq!(squad.members(), [world.ids[alice].0, world.ids[bob].0]);
     world.assert_clean();
 }
 
@@ -421,22 +421,24 @@ impl World {
     /// Another match of the client's account ends, settled behind the
     /// lobby's back (the lobby is not told: no screen is shown for it).
     fn settle_another(&mut self, index: usize, match_id: u32) {
-        let made = self.host.made.lock().unwrap()[0].1.map;
+        let made = self.host.made.lock().unwrap()[0].1.played;
         let (account_id, session_id) = self.ids[index];
         let result = MatchResult {
             match_id,
+            replay_id: session::v026g::replays::ReplayId::new(match_id, std::time::UNIX_EPOCH),
             map_id: made.map().id,
             mode: made.mode(),
+            twist: made.armed(),
             match_level: 0,
             end: MatchEnd::ModeRule,
             winner: Some(0),
             team_points: [3, 1],
+            round_starts: 0,
             duration_ms: 700_000,
             played_ms: Some(600_000),
             trusted_snapshot_ms: Some(690_000),
             trusted_by: 2,
-            vs_bots: false,
-            private: false,
+            paid_as: session::v026g::match_kind::PaidAs::Normal,
             players: vec![PlayerResult {
                 place: 0,
                 session_id,
@@ -456,6 +458,9 @@ impl World {
                 statistics: Some(PlayerStatistics::default()),
                 pay_statistics: None,
                 supplies: None,
+                weapons: Vec::new(),
+                held: None,
+                climb: None,
             }],
         };
         let terms = Terms::at(session::v026g::quests::now());
@@ -506,4 +511,71 @@ fn a_row_of_an_open_results_screen_is_answered_however_many_matches_ended_since(
     // (The first match is kept too: Bob's screen of it may be open.)
     assert_eq!(details(&mut world, 2, match_id), 1);
     world.assert_clean();
+}
+
+/// The general channel's view among `decoded`: (sender, body).
+fn general_lines(decoded: &[Decoded]) -> Vec<(String, String)> {
+    kept_lines(decoded, KeptView::General)
+        .into_iter()
+        .map(|(_, sender, body)| (sender, body))
+        .collect()
+}
+
+/// A game that signs in anew is given the general chat's last 100 lines,
+/// the oldest first (but an ignored sender's), each with how long ago it was
+/// said; one that connects again with its session has them, and is given
+/// none. A private line is not kept.
+#[test]
+fn a_game_that_signs_in_gets_the_general_chats_last_lines() {
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    for client in [alice, bob] {
+        world.ask(client, subscribe_as(2, 0));
+        world.take(client);
+    }
+    for n in 0..100 {
+        // One line a second: within the flood allowance.
+        world.ask(alice, request::chat(2, "", channel::GENERAL, &format!("line {n}")));
+        world.advance(Duration::from_secs(1));
+    }
+    world.ask(bob, request::chat(2, "", channel::GENERAL, "from bob"));
+    world.ask(alice, request::chat(0, "Bob", channel::PRIVATE, "secret"));
+    let alices = || -> Vec<(String, String)> {
+        (1..100)
+            .map(|n| ("Alice".to_owned(), format!("line {n}")))
+            .collect()
+    };
+    let mut last = alices();
+    last.push(("Bob".to_owned(), "from bob".to_owned()));
+
+    let carol = world.connect("Carol");
+    let view = world.take(carol);
+    assert_eq!(general_lines(&view), last);
+    // Said a second and an ask apart, the last one as Carol came.
+    let ages: Vec<u64> = kept_lines(&view, KeptView::General)
+        .into_iter()
+        .map(|(age, ..)| age)
+        .collect();
+    assert!(ages.is_sorted_by(|older, newer| older > newer), "{ages:?}");
+    assert!(ages[0] >= 99 && ages[99] < 5, "{ages:?}");
+
+    // Carol ignores Bob; her game starts anew: Alice's lines only.
+    let bob_id = world.ids[bob].0;
+    world.ask(carol, request::ignore(bob_id));
+    let (account, _) = world.ids[carol];
+    let session = world.new_session(account);
+    let again = world.connect_session((account, session));
+    assert_eq!(general_lines(&world.take(again)), alices());
+
+    // Alice's game connects again with its session: no line.
+    let session_id = world.ids[alice].1;
+    world.clients[alice] = (
+        Peer::direct("127.0.0.1:41999".parse().unwrap()),
+        TestClient::new(),
+    );
+    world.client(alice).sign_in(session_id, false);
+    world.settle();
+    assert!(world.core.player(world.clients[alice].0).is_some());
+    assert!(general_lines(&world.take(alice)).is_empty());
 }

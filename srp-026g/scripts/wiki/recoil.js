@@ -1,31 +1,50 @@
-// Model of 0.26g recoil: shot 0x331C50, ramp 0x331F82, tick 0x331A50,
-// recovery 0x3321E0. Matches bots/recoil.rs at 50 ms ticks. With it, from
-// the exe (re-kit rows of those addresses):
+// Model of the game's recoil as exe patch 274 runs it (the `recoil` crate,
+// docs/notes/recoil.md; the game's own shot 0x331C50, tick 0x331A50 and
+// recovery 0x3321E0 with two changes): a shot's kick arrives whole by the
+// shot's time plus its kick time, whenever in a 50 ms tick the shot falls,
+// and the recovery starts `compensation_delay` after the weapon could have
+// fired again. A weapon's `recoil` block may also say `recoil_limit` (the
+// climb at which the top kick is nothing), `first_shot_recoil_scale` and
+// `first_shot_reset_time`, `aimed_recoil_scale`, `crouch_recoil_scale` and
+// `kick_time`. With it, from the exe (re-kit rows of those addresses):
 // - the camera shake, a third recoil axis `z` run like the climb (a draw in
 //   [min_shake_recoil, max_shake_recoil] per shot, the same PID back to 0)
 //   weighting the stock clip camerashake_v2 (CAMERA_SHAKE, degrees), which
 //   only plays while firing from the hip, at shake_time_scale x 30 frames/s;
-// - the spread (get_dispersed_bullet_direction 0x2E1D50): D = base_dispersion
-//   aimed, and from the hip + the stance's (idle_dispersion x
-//   from_the_hip_multiplier) + the shots' part (one_shoot_dispersion_amount a
-//   shot, at most max_dispersion, falling at speed_of_aiming a second); a
-//   bullet tilts 0.5 x D x frac(N(0, 0.5)) degrees at a uniform angle.
+// - each axis's step a shot (the kick and the shake) times max(0, 1 + S18),
+//   the kit's recoil modifier (apply_modifier, index 12h, weight 1, at
+//   0x331DC7, 0x331EA5 and 0x331F5A); the ramp follows it, the recovery not;
+// - the spread (spread.js: the state's parts, and the shots' part run here
+//   at the ticks); a bullet tilts 0.5 x D x frac(N(0, 0.5)) degrees at a
+//   uniform angle (get_dispersed_bullet_direction 0x2E1D50).
 // Random draws are this file's own seeded ones, not the game's generator;
 // the kick's draws are the same with or without spread and shake.
 (() => {
   const TOP = 63.735, SIDE = 21.48, TICK = 50;
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   const finite = (object, keys) => keys.every(key => typeof object[key] === 'number' && Number.isFinite(object[key]));
-  function parseSpread(raw) {
-    const d = raw.dispersion || {}, stance = raw.stance || {};
-    if (!finite(d, ['base_dispersion', 'one_shoot_dispersion_amount', 'max_dispersion', 'speed_of_aiming']) ||
-        !finite(stance, ['idle_dispersion'])) return null;
-    return Object.freeze({base: d.base_dispersion, perShot: d.one_shoot_dispersion_amount, max: d.max_dispersion,
-      recovery: d.speed_of_aiming, hip: (d.from_the_hip_multiplier ?? 1) * stance.idle_dispersion});
-  }
   function parseShake(raw) {
     if (!finite(raw, ['min_shake_recoil', 'max_shake_recoil', 'shake_time_scale'])) return null;
     return Object.freeze({range: [raw.min_shake_recoil, raw.max_shake_recoil], timeScale: raw.shake_time_scale});
+  }
+  // A weapon's own values over the rule (the crate's Tuning): STOCK for a
+  // config with none of the keys, or with one that is no value.
+  const STOCK = Object.freeze({delayMs: 50, limit: 1, firstAfterMs: 300, firstScale: 1, aimedScale: 1, crouchScale: 1, kickMs: null});
+  const KEYS = ['compensation_delay', 'recoil_limit', 'first_shot_recoil_scale', 'first_shot_reset_time',
+    'aimed_recoil_scale', 'crouch_recoil_scale', 'kick_time'];
+  function tuning(raw) {
+    const given = KEYS.filter(key => raw[key] !== undefined);
+    const valid = given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) &&
+      (key === 'recoil_limit' ? raw[key] > 0 : raw[key] >= 0));
+    if (!valid) return STOCK;
+    const value = (key, stock, of = v => v) => given.includes(key) ? of(raw[key]) : stock;
+    const ms = seconds => Math.ceil(seconds * 1000);
+    return Object.freeze({delayMs: value('compensation_delay', STOCK.delayMs, ms),
+      limit: value('recoil_limit', STOCK.limit, v => Math.min(1, v / TOP)),
+      firstAfterMs: value('first_shot_reset_time', STOCK.firstAfterMs, ms),
+      firstScale: value('first_shot_recoil_scale', STOCK.firstScale),
+      aimedScale: value('aimed_recoil_scale', STOCK.aimedScale), crouchScale: value('crouch_recoil_scale', STOCK.crouchScale),
+      kickMs: value('kick_time', STOCK.kickMs, ms)});
   }
   function parse(raw) {
     const required = ['rpm', 'magazine', 'recoil_power', 'min_top_recoil', 'max_top_recoil',
@@ -38,7 +57,7 @@
       top: [raw.min_top_recoil, raw.max_top_recoil], left: [raw.min_left_recoil, raw.max_left_recoil],
       right: [raw.min_right_recoil, raw.max_right_recoil],
       gains: [raw.compensation_proportional_gain, raw.compensation_integral_gain, raw.compensation_derivational_gain],
-      spread: parseSpread(raw), shake: parseShake(raw)});
+      tuning: tuning(raw), shake: parseShake(raw)});
   }
   function generator(seed) {
     let state = seed >>> 0 || 1;
@@ -54,12 +73,18 @@
     const n = clip.period_frames, at = ((frame % n) + n) % n, i = Math.floor(at), f = at - i, j = (i + 1) % n;
     return [clip.yaw[i] + (clip.yaw[j] - clip.yaw[i]) * f, clip.pitch[i] + (clip.pitch[j] - clip.pitch[i]) * f];
   }
-  // `hip`: firing from the hip (the spread grows, the shake plays), else
-  // aimed. `click`: seconds between clicks for single shots (never faster
-  // than the weapon fires), 0 to hold the trigger. The modes share every
-  // rule (the configs have none per mode): only the shots' pace differs; a
-  // shot's kick still ramps over 60/rpm.
-  function simulate(model, requestedShots, seed = 1, hip = false, click = 0) {
+  // `firing`: `aim` (WeaponSpread.AIMS; the shake plays from the hip only,
+  // the aimed scale off it), `stance` (WeaponSpread.STANCES; the crouch
+  // scale in the two crouches), `spread` (WeaponSpread.condition, or null
+  // for none) and `recoil`, the kit's recoil modifier sum (S18). `click`:
+  // seconds between clicks for single shots (never faster than the weapon
+  // fires), 0 to hold the trigger. The modes share every rule (the configs
+  // have none per mode): only the shots' pace differs; a shot's kick still
+  // takes its kick time (60/rpm unless the config says).
+  function simulate(model, requestedShots, seed = 1, {aim = 'aimed', stance = 'idle', spread = null, recoil = 0} = {}, click = 0) {
+    const hip = aim === 'hip', step = Math.max(0, 1 + recoil), tuned = model.tuning;
+    const held = step * (hip ? 1 : tuned.aimedScale) * (stance.startsWith('crouch') ? tuned.crouchScale : 1);
+    const intervalMs = Math.ceil(model.interval), kickMs = tuned.kickMs ?? intervalMs;
     const spacing = Math.max(model.interval, click * 1000);
     const shots = Math.min(model.magazine, Math.max(1, Math.floor(requestedShots)));
     const random = generator(seed), extra = generator((seed ^ 0x9e3779b9) >>> 0);
@@ -71,16 +96,19 @@
     const at = [0, 0, 0], speed = [0, 0, 0], error = [0, 0, 0], integral = [0, 0, 0];
     const frames = [], events = [];
     let fired = 0, shotSpread = 0, shakeFrame = 0;
-    const spreadNow = () => model.spread ? model.spread.base + (hip ? model.spread.hip + shotSpread : 0) : 0;
+    const spreadNow = () => spread ? spread.base + spread.k * (spread.stance + shotSpread) : 0;
     const lastShot = (shots - 1) * spacing;
     const end = Math.ceil(((shots - 1) * spacing + model.interval + 3000) / TICK) * TICK;
     for (let now = 0; now <= end; now += TICK) {
       if (now > 0) {
-        const dt = TICK / 1000;
-        const ramp = state.kind === 'shot' ? clamp((state.time + model.interval - (now - TICK)) / 1000, 0, dt) : 0;
-        const rest = dt - ramp;
+        const dt = TICK / 1000, from = now - TICK;
+        // The kick until it has arrived; the recovery from the delay's end on.
+        const arrived = state.kind === 'shot' ? state.time + kickMs : from;
+        const back = state.kind === 'shot' ? Math.max(arrived, state.time + intervalMs + tuned.delayMs) : Infinity;
+        const ramp = clamp(arrived - from, 0, TICK) / 1000, rest = clamp(now - Math.max(from, back), 0, TICK) / 1000;
         for (let axis = 0; axis < 3; axis++) {
           at[axis] += speed[axis] * ramp;
+          if (ramp < dt) speed[axis] = 0;
           if (rest > 0) {
             const e = at[axis]; integral[axis] += e * rest;
             const derivative = (e - error[axis]) / rest; error[axis] = e;
@@ -89,7 +117,7 @@
           }
           at[axis] = axis === 2 ? clamp(at[axis], 0, 1) : clamp(at[axis], -1, 1);
         }
-        if (model.spread) shotSpread = Math.max(0, shotSpread - model.spread.recovery * dt);
+        if (spread) shotSpread = Math.max(0, shotSpread - spread.recovery * dt);
         // The clip runs while the weapon fires from the hip, and stops after.
         if (hip && model.shake && fired > 0 && now - TICK < lastShot + model.interval) shakeFrame += model.shake.timeScale * 30 * dt;
       }
@@ -98,19 +126,26 @@
         const top = draw(model.top) / TOP, right = draw(model.right), left = draw(model.left);
         const side = (right - left) / SIDE;
         const shake = model.shake ? model.shake.range[0] + (model.shake.range[1] - model.shake.range[0]) * extra() : 0;
-        const target = [clamp(at[0] + side * (1 - Math.abs(at[0]) ** model.power), -1, 1),
-          clamp(at[1] + top * (1 - Math.max(at[1], 0) ** model.power), -1, 1),
-          clamp(at[2] + shake * (1 - at[2] ** model.power), 0, 1)];
+        // Where the kick still on its way ends: the next one is on top of it.
+        const before = state.kind === 'shot' ? Math.max(0, state.time + kickMs - now) / 1000 : 0;
+        const to = at.map((value, axis) => value + speed[axis] * before);
+        const first = state.kind !== 'shot' || time - state.time >= tuned.firstAfterMs;
+        const scale = held * (first ? tuned.firstScale : 1);
+        const target = [clamp(to[0] + scale * side * (1 - Math.abs(to[0]) ** model.power), -1, 1),
+          clamp(to[1] + scale * top * (1 - clamp(Math.max(to[1], 0) / tuned.limit, 0, 1) ** model.power), -1, 1),
+          clamp(to[2] + scale * shake * (1 - to[2] ** model.power), 0, 1)];
+        const remaining = (time + kickMs - now) / 1000;
         for (let axis = 0; axis < 3; axis++) {
-          speed[axis] = (target[axis] - at[axis]) / (model.interval / 1000);
+          if (remaining > 0) speed[axis] = (target[axis] - at[axis]) / remaining;
+          else { at[axis] = target[axis]; speed[axis] = 0; }
           error[axis] = 0; integral[axis] = 0;
         }
         // The bullet leaves inside the spread of the moment, then the shot adds to it.
-        const spread = spreadNow(), n = normal(.5), tilt = .5 * spread * (n - Math.trunc(n)), angle = 2 * Math.PI * extra();
-        if (model.spread) shotSpread = Math.min(model.spread.max, shotSpread + model.spread.perShot);
+        const cone = spreadNow(), n = normal(.5), tilt = .5 * cone * (n - Math.trunc(n)), angle = 2 * Math.PI * extra();
+        if (spread) shotSpread = Math.min(spread.max, shotSpread + spread.perShot);
         state = {kind: 'shot', time}; fired++;
         // At the shot's own moment (60/rpm apart), not the tick that ran it.
-        events.push({time: time / 1000, shot: fired, spread, bullet: {side: tilt * Math.cos(angle), up: tilt * Math.sin(angle)}});
+        events.push({time: time / 1000, shot: fired, spread: cone, bullet: {side: tilt * Math.cos(angle), up: tilt * Math.sin(angle)}});
       }
       const [shakeSide, shakeUp] = hip ? shakeAt(shakeFrame).map(value => value * at[2]) : [0, 0];
       frames.push({time: now / 1000, vertical: at[1] * TOP, horizontal: at[0] * SIDE, shots: fired, z: at[2],
@@ -120,5 +155,9 @@
     const shake = hip && model.shake ? {start: 0, stop: (lastShot + model.interval) / 1000, rate: model.shake.timeScale * 30} : null;
     return {frames, events, shots, shake, duration: end / 1000};
   }
-  globalThis.WeaponRecoil = Object.freeze({parse, simulate, shakeAt});
+  // What the new keys are for a weapon whose config has none (a custom gun's fields start there).
+  const stock = raw => ({compensation_delay: STOCK.delayMs / 1000, recoil_limit: TOP, first_shot_recoil_scale: STOCK.firstScale,
+    first_shot_reset_time: STOCK.firstAfterMs / 1000, aimed_recoil_scale: STOCK.aimedScale, crouch_recoil_scale: STOCK.crouchScale,
+    kick_time: +(60 / raw.rpm).toFixed(3)});
+  globalThis.WeaponRecoil = Object.freeze({parse, simulate, shakeAt, stock});
 })();

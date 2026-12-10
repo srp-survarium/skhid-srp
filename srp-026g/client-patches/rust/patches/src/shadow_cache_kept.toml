@@ -1,0 +1,18 @@
+# Patch 230: a sun cascade that did not move keeps its cache (renderer-026g.md
+# 4.5): its map by CopyResource, no clear and no copy-back of its cache. The
+# sites are sites_026g.tsv's; the logic is shadow_cache_kept.rs.
+name = "shadow_cache_kept"
+patch = 230
+
+[[hook]]
+site = "shadow_direct.scroll"
+handler = "on_scroll"
+[[hook]]
+site = "shadow_direct.cache_clear"
+handler = "on_cache_clear"
+[[hook]]
+site = "shadow_direct.static_draw"
+handler = "on_static_draw"
+[[hook]]
+site = "shadow_direct.cache_copy"
+handler = "on_cache_copy"

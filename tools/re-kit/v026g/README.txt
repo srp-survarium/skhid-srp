@@ -15,6 +15,11 @@ Files (tab-separated, one header line; va is a preferred-image VA)
                    whose virtual it is (base). A virtual call through base's
                    slot reaches one of these. A vtable of an abstract class
                    (its slot _purecall, 0x420F22) is not listed.
+  forwards.tsv     va, member, slot, base, basis
+                   A body that passes its call on to the object at
+                   this+member's virtual at slot (mov ecx,[ecx+member] /
+                   mov eax,[ecx] / mov eax,[eax+slot] / jmp eax): what its
+                   rets pop is base's implementations' (vtables.tsv) there.
   identity.json    Exact executable/PDB hashes, image bases and PE sections.
   lookup.py        Search by name or address; prints RVA, file offset and ABI.
 

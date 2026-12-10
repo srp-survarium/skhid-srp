@@ -1,0 +1,90 @@
+{
+  "_about": "Regeneration a dedicated build can live on (the owner, 2026-12-02: \"speed up regen default values a bit\", \"so that if people put everything into regen it starts to feel\", \"regen build should start healing 2s and heal in like 5 seconds, no? otherwise medkits are always better\"): body, head, arms and legs regenerate 6.25 % of their maximum a second (were 3 %: the body back to its 50 % in 8 s, not 16.7 s; pain keeps its 10 %, 10 s), and every regenerating pool starts 5.5 s after its last hit (was 8 s; a float now, which the game's reader 0x320458 takes as it takes the int). With modifications.tsv's regeneration bonuses (1090-1094 +12.5..+37.5 %, the Rations' built-in 1094 among them: one bonus for every pool), Full Recovery (334) and Metabolism, three +37.5 % pieces and the Rations (x2.5) heal the body 0 to 100 % in 6.4 s and pain in 4 s, 2 s after a hit; the owner, later the same day: \"no bonuses should be 10s, bonuses 4s\" (pain), \"body parts from 16s to 8s\" (docs/notes/regeneration-booster.md).",
+  "set": [
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[0]/regeneration_speed",
+      "from": 0.03,
+      "to": 0.0625
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[3]/regeneration_speed",
+      "from": 0.03,
+      "to": 0.0625
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[6]/regeneration_speed",
+      "from": 0.03,
+      "to": 0.0625
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[7]/regeneration_speed",
+      "from": 0.03,
+      "to": 0.0625
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[16]/regeneration_speed",
+      "from": 0.03,
+      "to": 0.0625
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[17]/regeneration_speed",
+      "from": 0.03,
+      "to": 0.0625
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[0]/regeneration_timeout",
+      "from": 8,
+      "to": 5.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[3]/regeneration_timeout",
+      "from": 8,
+      "to": 5.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[6]/regeneration_timeout",
+      "from": 8,
+      "to": 5.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[7]/regeneration_timeout",
+      "from": 8,
+      "to": 5.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[16]/regeneration_timeout",
+      "from": 8,
+      "to": 5.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[17]/regeneration_timeout",
+      "from": 8,
+      "to": 5.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[18]/regeneration_timeout",
+      "from": 8,
+      "to": 5.5,
+      "as_float": true
+    }
+  ]
+}

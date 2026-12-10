@@ -83,6 +83,8 @@ pub const MODIFIER_NAMES: [&str; MODIFIERS] = [
 /// The modifiers that open or close a kit's slots, by index
 /// ([`MODIFIER_NAMES`]; `loadouts::KitLayout`).
 pub mod slot_modifier {
+    /// `artefact_slots`: the artefact containers, opened after the pockets (Artifact Container).
+    pub const ARTEFACT_SLOTS: usize = 14;
     pub const POCKET_SLOTS: usize = 15;
     pub const AMMO_BAGS: usize = 16;
     pub const POCKET_SLOT_SIZE: usize = 17;
@@ -95,11 +97,61 @@ pub mod slot_modifier {
     pub const DISABLE_SECOND_WEAPON: usize = 64;
 }
 
+/// Metabolism's (311) rank in a kit's `modifiers`: bits 6..8 of [`slot_modifier::MEDICAL_RANKS`]
+/// (`docs/notes/medical-skills.md`); 0 when the slot holds no exact integer below 2^24, as the client reads it.
+pub fn metabolism_rank(modifiers: &[f32; MODIFIERS]) -> u32 {
+    let packed = modifiers[slot_modifier::MEDICAL_RANKS];
+    if packed.is_finite() && (0.0..16_777_216.0).contains(&packed) && packed == packed.trunc() {
+        (packed as u32 >> 6) & 7
+    } else {
+        0
+    }
+}
+
 /// The suffix every modifier's key has in the configs.
 const SUFFIX: &str = "_modifier";
 
 /// The most `branch_points` the skills window's walk takes (`SKILL_LEVELS`).
 const MAX_BRANCH_POINTS: u32 = 25;
+
+/// The skill builds an account keeps, one for each loadout at most (`skill-loadouts.md`).
+pub const SKILL_BUILDS: usize = 5;
+
+/// One of an account's [`SKILL_BUILDS`] skill builds: always one that exists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BuildId(u8);
+
+impl BuildId {
+    /// Build 1, every loadout's until it picks another.
+    pub const FIRST: BuildId = BuildId(0);
+
+    /// Every build, build 1 first.
+    pub const ALL: [BuildId; SKILL_BUILDS] = {
+        let mut all = [BuildId(0); SKILL_BUILDS];
+        let mut index = 0;
+        while index < SKILL_BUILDS {
+            all[index] = BuildId(index as u8);
+            index += 1;
+        }
+        all
+    };
+
+    /// Build `number`, 1 to [`SKILL_BUILDS`].
+    pub fn from_number(number: u32) -> Option<BuildId> {
+        let index = usize::try_from(number).ok()?.checked_sub(1)?;
+        (index < SKILL_BUILDS).then_some(BuildId(index as u8))
+    }
+
+    /// Its number, 1 to [`SKILL_BUILDS`].
+    pub fn number(self) -> u8 {
+        self.0 + 1
+    }
+
+    /// Its place, 0 to [`SKILL_BUILDS`] - 1.
+    pub fn index(self) -> usize {
+        usize::from(self.0)
+    }
+}
 
 /// The index of a modifier by its config key (`aim_time_modifier`) or its
 /// bare name.
@@ -124,6 +176,9 @@ pub struct Skill {
     pub levels: Vec<Vec<(usize, f32)>>,
     /// The modifier keys of the skill that are not among the 68.
     pub unknown_modifiers: Vec<String>,
+    /// `ui.name` and `ui.description`: localization keys.
+    pub name: String,
+    pub description: String,
 }
 
 impl Skill {
@@ -209,7 +264,8 @@ fn parse_skill(skill: &ConfigValue) -> Result<Skill, ConfigError> {
             .collect::<Result<_, _>>()?,
         None => Vec::new(),
     };
-    let position = skill.req("ui")?.req("position")?.children();
+    let ui = skill.req("ui")?;
+    let position = ui.req("position")?.children();
     let cell = |index: usize| {
         position
             .get(index)
@@ -248,6 +304,8 @@ fn parse_skill(skill: &ConfigValue) -> Result<Skill, ConfigError> {
         row: cell(1)?,
         levels,
         unknown_modifiers,
+        name: ui.str_at("name")?.to_owned(),
+        description: ui.str_at("description")?.to_owned(),
     })
 }
 
@@ -354,7 +412,7 @@ impl SkillsTree {
     /// - a skill keeps at most its levels;
     /// - a skill the tree no longer has, in a branch it still has, goes;
     /// - of two exclusive skills that both have points, the higher id stays
-    ///   (Supply Pocket 331 over Additional Medicine 322);
+    ///   (Full Recovery 334 over Additional Medicine 322);
     /// - then a skill whose row its branch no longer unlocks goes, until
     ///   every row is reached (taking one back can lock rows below it).
     ///
@@ -447,6 +505,19 @@ mod tests {
 
     fn index(name: &str) -> usize {
         modifier_index(name).unwrap()
+    }
+
+    #[test]
+    fn a_build_is_one_of_five_numbered_from_one() {
+        assert_eq!(BuildId::from_number(0), None);
+        assert_eq!(BuildId::from_number(1), Some(BuildId::FIRST));
+        assert_eq!(BuildId::from_number(6), None);
+        assert_eq!(BuildId::from_number(u32::MAX), None);
+        for (index, build) in BuildId::ALL.into_iter().enumerate() {
+            assert_eq!(build.index(), index);
+            assert_eq!(BuildId::from_number(u32::from(build.number())), Some(build));
+        }
+        assert_eq!(BuildId::ALL[4].number(), 5);
     }
 
     #[test]
@@ -777,18 +848,39 @@ mod tests {
         );
     }
 
-    /// The medical branch as the content builds it (medical-skills.md):
     /// `(id, levels, branch_points, column, row, antiskills)`.
+    type Row = (u16, u8, u32, u8, u8, &'static [u16]);
+
+    /// The medical branch as the content builds it (medical-skills.md): rows
+    /// at 0/3/7/12/17, painkiller skills in column 1 of rows 2-4 and antitoxin
+    /// skills in column 4 of rows 1-4 (Second Wind in row 1 and Fleet Foot in
+    /// row 3 since 2026-12-06).
     fn medical_tree() -> SkillsTree {
-        type Row = (u16, u8, u32, u8, u8, &'static [u16]);
         #[rustfmt::skip]
-        let rows: [Row; 13] = [
-            (301, 3, 0, 2, 1, &[]), (302, 2, 0, 3, 1, &[]),
-            (311, 5, 3, 1, 2, &[]), (313, 2, 3, 3, 2, &[]), (312, 3, 3, 4, 2, &[]),
-            (342, 2, 10, 1, 3, &[]), (303, 2, 10, 2, 3, &[]), (321, 3, 10, 4, 3, &[]),
-            (332, 5, 15, 2, 4, &[]), (323, 4, 15, 3, 4, &[333]), (333, 4, 15, 4, 4, &[323]),
-            (331, 1, 20, 2, 5, &[322]), (322, 1, 20, 3, 5, &[331]),
+        let rows: [Row; 15] = [
+            (342, 1, 0, 2, 1, &[]), (302, 2, 0, 3, 1, &[]), (324, 3, 0, 4, 1, &[]),
+            (301, 3, 3, 1, 2, &[]), (311, 3, 3, 2, 2, &[]), (312, 3, 3, 3, 2, &[]), (314, 3, 3, 4, 2, &[]),
+            (303, 2, 7, 1, 3, &[]), (321, 3, 7, 2, 3, &[]), (325, 3, 7, 4, 3, &[]),
+            (323, 4, 12, 1, 4, &[]), (332, 5, 12, 2, 4, &[]), (333, 3, 12, 4, 4, &[]),
+            (334, 1, 17, 2, 5, &[322]), (322, 1, 17, 3, 5, &[334]),
         ];
+        tree_of(&rows)
+    }
+
+    /// The medical branch before 2026-12-06: Second Wind in row 3, no Fleet Foot.
+    fn medical_tree_before() -> SkillsTree {
+        #[rustfmt::skip]
+        let rows: [Row; 14] = [
+            (342, 1, 0, 2, 1, &[]), (302, 2, 0, 3, 1, &[]),
+            (301, 3, 3, 1, 2, &[]), (311, 3, 3, 2, 2, &[]), (312, 3, 3, 3, 2, &[]), (314, 3, 3, 4, 2, &[]),
+            (303, 2, 7, 1, 3, &[]), (321, 3, 7, 2, 3, &[]), (324, 3, 7, 4, 3, &[]),
+            (323, 4, 12, 1, 4, &[]), (332, 5, 12, 2, 4, &[]), (333, 3, 12, 4, 4, &[]),
+            (334, 1, 17, 2, 5, &[322]), (322, 1, 17, 3, 5, &[334]),
+        ];
+        tree_of(&rows)
+    }
+
+    fn tree_of(rows: &[Row]) -> SkillsTree {
         let mut skills: Vec<Skill> = rows
             .iter()
             .map(
@@ -801,6 +893,8 @@ mod tests {
                     row,
                     levels: vec![Vec::new(); levels_amount.into()],
                     unknown_modifiers: Vec::new(),
+                    name: String::new(),
+                    description: String::new(),
                 },
             )
             .collect();
@@ -808,138 +902,149 @@ mod tests {
         SkillsTree { skills }
     }
 
+    /// The tree of 2026-11-19 and 2026-12-02: a build saved before keeps what
+    /// the new rows still reach. Take Cover (313), Supply Pocket (331),
+    /// Metabolism's ranks past three and Concentration's fourth come back, and so does Potent Painkiller (row 2
+    /// now) where row 1 no longer holds its 3 points, with what it opened.
     #[test]
     fn a_changed_tree_settles_saved_skills_by_refunding() {
         let tree = medical_tree();
+        // The full build of before (31 points, Unflinching beside no Concentration).
+        #[rustfmt::skip]
         let full = [
-            (301, 3),
-            (302, 2),
-            (303, 2),
-            (311, 5),
-            (312, 3),
-            (313, 2),
-            (321, 3),
-            (322, 0),
-            (323, 4),
-            (331, 1),
-            (332, 5),
-            (342, 2),
+            (301, 3), (302, 2), (303, 2), (311, 5), (312, 3), (313, 2), (321, 3), (323, 4),
+            (331, 1), (332, 5), (342, 1),
         ];
-        assert_eq!(tree.validate(100, &full), Ok(()));
-        assert_eq!(tree.settle(100, &full), full);
-        // A full build of the tree before (Numb Legs in row 1, Unflinching
-        // at its old two ranks) is still valid: nothing is taken back.
-        let mut before = full;
-        before[8] = (323, 2);
-        assert_eq!(tree.validate(100, &before), Ok(()));
-        assert_eq!(tree.settle(100, &before), before);
-        // Numb Legs saved in the old row 1 stays when rows 1 and 2 hold its
-        // ten points now (row 3), and goes when they do not.
-        let numb = [(303, 2), (301, 3), (302, 2), (311, 5)];
-        assert_eq!(tree.settle(100, &numb), numb);
-        assert_eq!(
-            tree.settle(100, &[(303, 2), (301, 3), (302, 2)]),
-            [(301, 3), (302, 2)]
-        );
-        // Row 2 opens at 3 points: the old save that reached it with Numb
-        // Legs' two keeps row 2 and gives Numb Legs back.
-        assert_eq!(
-            tree.settle(100, &[(303, 2), (301, 3), (311, 2)]),
-            [(301, 3), (311, 2)]
-        );
-        // Ranks past the new levels are taken back; Medic (341) is gone.
-        assert_eq!(
-            tree.settle(100, &[(301, 5), (302, 5), (311, 5), (341, 1), (342, 5)]),
-            [(301, 3), (302, 2), (311, 5), (342, 2)]
-        );
-        // Without row 2 the five points of row 1 no longer reach row 3.
-        assert_eq!(
-            tree.settle(100, &[(301, 5), (302, 5), (342, 5)]),
-            [(301, 3), (302, 2)]
-        );
-        // Both of the new exclusive pair: Supply Pocket stays.
-        let both = [
-            (301, 3),
-            (302, 2),
-            (303, 2),
-            (311, 5),
-            (312, 3),
-            (313, 2),
-            (321, 3),
-            (322, 1),
-            (323, 4),
-            (331, 1),
-            (332, 5),
+        let settled = tree.settle(100, &full);
+        #[rustfmt::skip]
+        let kept = [
+            (301, 3), (302, 2), (303, 2), (311, 3), (312, 3), (321, 3), (323, 4), (332, 5),
+            (342, 1),
         ];
-        let settled = tree.settle(100, &both);
-        assert!(!settled.iter().any(|&(id, _)| id == 322));
-        assert!(settled.contains(&(331, 1)));
+        assert_eq!(settled, kept);
         assert_eq!(tree.validate(100, &settled), Ok(()));
-        // Concentration instead of Unflinching is a full build too; both
-        // (a set the tree never made) is refused, and settling takes
-        // Unflinching back, its points free again, Concentration kept.
-        let mut concentration = full;
-        concentration[8] = (333, 4);
-        assert_eq!(tree.validate(100, &concentration), Ok(()));
-        assert_eq!(tree.settle(100, &concentration), concentration);
-        let mut both = full.to_vec();
-        both.push((333, 4));
+        assert_eq!(tree.settle(100, &settled), settled);
+        // Concentration at its old fourth rank, beside Unflinching now.
+        let mut concentrating = kept.to_vec();
+        concentrating.push((333, 4));
+        let mut concentrating_now = kept.to_vec();
+        concentrating_now.push((333, 3));
+        assert_eq!(tree.settle(100, &concentrating), concentrating_now);
+        assert_eq!(tree.validate(100, &concentrating_now), Ok(()));
+        // Potent Painkiller with nothing else in row 1 is out of reach, and
+        // the row it opened goes with it; with row 1's three points it stays.
+        assert_eq!(tree.settle(100, &[(301, 3), (311, 5)]), Vec::<(u16, u8)>::new());
         assert_eq!(
-            tree.validate(100, &both),
-            Err(SkillError::Exclusive(323, 333))
+            tree.settle(100, &[(301, 3), (302, 2), (342, 1), (311, 5)]),
+            [(301, 3), (302, 2), (342, 1), (311, 3)]
         );
-        let settled = tree.settle(100, &both);
-        assert!(!settled.iter().any(|&(id, _)| id == 323));
-        assert!(settled.contains(&(333, 4)));
-        assert_eq!(tree.validate(100, &settled), Ok(()));
-        assert_eq!(settled.iter().map(|&(_, n)| u32::from(n)).sum::<u32>(), 32);
-        // A row no longer reached goes, and with it the rows it unlocked:
-        // 302 at 5 is 2 now, under row 2's three points, so row 2 goes and
-        // row 3 with it.
+        // Take Cover and Medic are gone, their points free again.
         assert_eq!(
-            tree.settle(100, &[(302, 5), (311, 5), (321, 5)]),
-            [(302, 2)]
+            tree.settle(100, &[(342, 1), (302, 2), (313, 2), (341, 1)]),
+            [(342, 1), (302, 2)]
         );
-        // 301 at 5 is 3 now: row 2 stays, row 3 (ten) is out of reach at 8.
-        assert_eq!(
-            tree.settle(100, &[(301, 5), (311, 5), (321, 5)]),
-            [(301, 3), (311, 5)]
-        );
-        // The old tier-4 Supply Pocket is out of reach at 16 of 20.
-        assert_eq!(
-            tree.settle(
-                100,
-                &[(301, 5), (302, 5), (311, 5), (312, 5), (321, 5), (331, 1)]
-            ),
-            [(301, 3), (302, 2), (311, 5), (312, 3), (321, 3)]
-        );
+        // Supply Pocket beside Additional Medicine: Supply Pocket goes,
+        // Additional Medicine stays; Full Recovery excludes it as Supply Pocket did.
+        let row_four = [(342, 1), (302, 2), (301, 3), (311, 3), (312, 3), (303, 2), (321, 3), (332, 5)];
+        let mut saved = row_four.to_vec();
+        saved.extend([(331, 1), (322, 1)]);
+        let mut medicine = row_four.to_vec();
+        medicine.push((322, 1));
+        assert_eq!(tree.settle(100, &saved), medicine);
+        assert_eq!(tree.validate(100, &medicine), Ok(()));
+        let mut both = medicine.clone();
+        both.push((334, 1));
+        assert_eq!(tree.validate(100, &both), Err(SkillError::Exclusive(322, 334)));
         // A branch the tree does not have is not this tree's to change.
         assert_eq!(
-            tree.settle(100, &[(101, 9), (301, 3)]),
-            [(101, 9), (301, 3)]
+            tree.settle(100, &[(101, 9), (302, 2)]),
+            [(101, 9), (302, 2)]
         );
     }
 
+    /// 2026-12-06: Second Wind moves from row 3 to row 1, Fleet Foot takes
+    /// row 3's antitoxin place. Moving a skill up only adds to the points above
+    /// every row, so every build the tree before allowed stays as it is: no
+    /// point taken back, no refund, nothing for `settle` to do.
+    #[test]
+    fn second_wind_in_row_one_keeps_every_build_saved_before() {
+        let (before, now) = (medical_tree_before(), medical_tree());
+        // Builds of the tree before: each skill's points drawn from a fixed
+        // sequence (an LCG), kept when that tree allowed them.
+        let mut state: u64 = 0x5EED;
+        let mut next = |most: u8| {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 33) % (u64::from(most) + 1)) as u8
+        };
+        let (mut kept, mut second_wind_deep) = (0, 0);
+        for _ in 0..200_000 {
+            let build: Vec<(u16, u8)> = before
+                .skills
+                .iter()
+                .map(|skill| (skill.id, next(skill.levels_amount)))
+                .filter(|&(_, points)| points > 0)
+                .collect();
+            if before.validate(100, &build).is_err() {
+                continue;
+            }
+            kept += 1;
+            if build.iter().any(|&(id, _)| id == 324) && build.iter().any(|&(id, _)| id == 333) {
+                second_wind_deep += 1;
+            }
+            assert_eq!(now.validate(100, &build), Ok(()), "{build:?}");
+            assert_eq!(now.settle(100, &build), build, "{build:?}");
+        }
+        assert!(kept > 1_000 && second_wind_deep > 100, "{kept} {second_wind_deep}");
+        // The builds the tests above keep, and a full one of before (36 points).
+        #[rustfmt::skip]
+        let full = [
+            (342, 1), (302, 2), (301, 3), (311, 3), (312, 3), (314, 3), (303, 2), (321, 3),
+            (324, 3), (323, 4), (332, 5), (333, 3), (334, 1),
+        ];
+        assert_eq!(before.validate(100, &full), Ok(()));
+        assert_eq!(now.settle(100, &full), full);
+        // Second Wind takes points with nothing above it, and its three open row 2.
+        assert_eq!(now.validate(3, &[(324, 3)]), Ok(()));
+        assert_eq!(now.validate(4, &[(324, 3), (314, 1)]), Ok(()));
+        assert_eq!(
+            before.validate(3, &[(324, 3)]),
+            Err(SkillError::Locked { skill: 324, needs: 7, unlocked: 0 })
+        );
+        // Fleet Foot needs row 3's seven points above it, as Second Wind did.
+        let row_three = [(342, 1), (302, 2), (324, 3), (314, 1), (325, 3)];
+        assert_eq!(now.validate(10, &row_three), Ok(()));
+        assert_eq!(
+            now.validate(9, &[(342, 1), (302, 2), (324, 3), (325, 3)]),
+            Err(SkillError::Locked { skill: 325, needs: 7, unlocked: 3 })
+        );
+        assert_eq!(
+            now.validate(100, &[(342, 1), (302, 2), (325, 4)]),
+            Err(SkillError::TooManyPoints { skill: 325, points: 4, most: 3 })
+        );
+        // A full build now: 39 points.
+        let mut full_now = full.to_vec();
+        full_now.push((325, 3));
+        assert_eq!(now.validate(39, &full_now), Ok(()));
+    }
+
     /// A row unlocks the branch points it asks, not rounded down to fives:
-    /// the medical tree's second row opens at 3.
+    /// the medical tree's second row opens at 3, its third at 7.
     #[test]
     fn a_row_opens_at_its_own_branch_points() {
         let tree = medical_tree();
-        assert_eq!(tree.unlocked_branch_points(3, &[(301, 2)]), 0);
-        assert_eq!(tree.unlocked_branch_points(3, &[(301, 3)]), 3);
-        assert_eq!(tree.validate(100, &[(301, 3), (311, 1)]), Ok(()));
+        assert_eq!(tree.unlocked_branch_points(3, &[(302, 2)]), 0);
+        // Brothers in Arms' point is a row-1 point: two more open row 2.
+        assert_eq!(tree.unlocked_branch_points(3, &[(342, 1), (302, 2)]), 3);
+        assert_eq!(tree.validate(100, &[(342, 1), (302, 2), (301, 1)]), Ok(()));
         assert_eq!(
-            tree.validate(100, &[(301, 2), (311, 1)]),
+            tree.validate(100, &[(302, 2), (301, 1)]),
             Err(SkillError::Locked {
-                skill: 311,
+                skill: 301,
                 needs: 3,
                 unlocked: 0
             })
         );
-        // Row 3 (ten) counts rows 1 and 2: 5 + 5.
-        assert_eq!(
-            tree.unlocked_branch_points(3, &[(301, 3), (302, 2), (311, 5)]),
-            10
-        );
+        // Row 3 (seven) counts rows 1 and 2: 3 + 4.
+        assert_eq!(tree.unlocked_branch_points(3, &[(342, 1), (302, 2), (311, 3), (312, 1)]), 7);
     }
 }

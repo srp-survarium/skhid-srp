@@ -23,7 +23,8 @@
 ; hands out every key that went down in the frame before them, in play.
 ; And a player still pressing 3 to heal in the moment after the death, before
 ; seeing it, presses on the kits: the owner (2026-10-25) wants the keys
-; ignored for KIT_KEYS_DELAY (300 ms) after the kits appear too.
+; ignored for KIT_KEYS_DELAY after the kits appear too (300 ms then; 1 s
+; since 2026-11-18: a key pressed by accident still changed the kit).
 ; kit_keys, set at slot +14h of the game world's handler (match_keys_poll,
 ; after the poll, before the keys are handed out) from the hud's cursor
 ; (the kits, below) and GetTickCount, is one of three states; OPENING
@@ -70,10 +71,10 @@
 ; body, the name, the tag; `ret 14h`) from process_incoming_text_message's
 ; (0x26B6F0) call at 0x26B916; with the option on, in a match (the handler's +0Dh, set_mode's
 ; flag) a line of a player channel the hud shows (3 clan, 5 match, 6 and 7
-; the teams, 8 squad, 9) is dropped there. The server's lines (0, 2), the
-; general and private channels (1, 4, which the hud does not show in a match:
-; add_message gives them to the lobby's movie) and the player's own lines
-; (the local echo, another call) are shown as before.
+; the teams, 8 squad, 9, 10 srp's room: its last lines) is dropped there. The
+; server's lines (0, 2), the general and private channels (1, 4, which the
+; hud does not show in a match: add_message gives them to the lobby's movie)
+; and the player's own lines (the local echo, another call) are shown as before.
 BITS 32
 %include "engine_026g.inc"
 global match_keys_poll, match_keys_keyboard, match_keys_hud, match_keys_chat
@@ -96,13 +97,13 @@ section .text
 %define KIND 0x10                  ; [ebp+10h]: the kind
 %define GFX_UINT 4                 ; a GFx value's type (+4): unsigned int
 %define IN_MATCH 0x0D              ; the chat handler's +0Dh: set_mode's flag, its movie the hud
-%define CLAN 3                     ; the channels the hud shows: 3, 5..9
+%define CLAN 3                     ; the channels the hud shows: 3, 5..10 (10 srp's room: its last lines)
 %define MATCH 5
-%define LAST_CHANNEL 9
+%define LAST_CHANNEL 10
 %define CLOSED 0                   ; kit_keys: the kits not shown at the last poll
 %define OPENING 1                  ; shown, for less than KIT_KEYS_DELAY since kit_keys_since
 %define OPEN 2                     ; shown, for KIT_KEYS_DELAY or more
-%define KIT_KEYS_DELAY 300         ; ms the kit keys pick nothing after the kits appear
+%define KIT_KEYS_DELAY 1000        ; ms the kit keys pick nothing after the kits appear
 %define GET_TICK_COUNT 0x870090    ; GetTickCount's import (stdcall, ms, wraps)
 
 ; Slot +14h of the game world's handler (0x9FC59C; thiscall: ecx = the

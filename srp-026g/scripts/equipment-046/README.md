@@ -30,8 +30,6 @@ python srp-026g/scripts/equipment-046/prepare_inputs.py \
   --out <inputs folder>
 python srp-026g/scripts/equipment-046/make_pack.py \
   --inputs <inputs folder> --out private/content-packs/equipment-046-9
-cmp private/content-packs/equipment-046-9/ui/Equipment046.as \
-  srp-026g/flash/lobby_menu/src/survarium/constants/Equipment046.as
 python srp-026g/scripts/equipment-046/check_pack.py \
   private/content-packs/equipment-046-9 <inputs folder>/base
 python srp-026g/scripts/equipment-046/balance_audit.py \

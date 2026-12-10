@@ -9,7 +9,6 @@ use survarium::v026g::lobby::{
 };
 use survarium::v026g::modifications::Modifications;
 use survarium::v026g::shop_offers;
-use survarium::v026g::skills::SkillsTree;
 use survarium::v026g::weapon_kit;
 
 use super::account::{Account, Item};
@@ -44,7 +43,7 @@ pub fn item_descr(item: &Item) -> ItemDescr {
 }
 
 /// An item's upgrades as the client is sent them. A record whose dict id
-/// the data lacks (a withdrawn scope variant) would have the client build
+/// the data lacks (a withdrawn item's) would have the client build
 /// the item with a modification it does not have; the load takes such
 /// records off, this is the last guard. A weapon's (up to six, in logical
 /// slots) go packed into at most three: the decals, then the weapon kit
@@ -76,10 +75,9 @@ pub fn upgrades_descr(item: &Item) -> Vec<Upgrade> {
 /// item once however many kits wear it. A slot whose item the inventory
 /// lacks is left out (the client would look it up and crash).
 pub fn account_body(account: &Account) -> AccountBody {
-    let modifiers = SkillsTree::shared().modifiers(&account.skills);
     let mut items: Vec<ItemDescr> = Vec::new();
     let mut kits = Vec::with_capacity(account.kits.len());
-    for kit in account.kits.iter().take(limits::KITS) {
+    for (index, kit) in account.kits.iter().take(limits::KITS).enumerate() {
         let mut slots = [None; limits::KIT_SLOTS];
         for (slot, held) in kit.slots.iter().enumerate() {
             let Some(held) = held else {
@@ -105,7 +103,8 @@ pub fn account_body(account: &Account) -> AccountBody {
             id: kit.id,
             name: kit.name.clone(),
             slots,
-            modifiers,
+            // Each kit its own: Artifact Container's slot is the kit's choice.
+            modifiers: account.kit_modifiers(index),
         });
     }
     AccountBody {
@@ -150,6 +149,8 @@ pub fn own_account(account: &Account) -> Result<ServerMessage, WireError> {
         exp_total: account.exp_total.max(start),
         exp_level_start: start,
         exp_next_level: next,
+        face: account.face,
+        faces: survarium::v026g::faces::Faces::shared(),
     })
 }
 
@@ -157,14 +158,15 @@ pub fn own_account(account: &Account) -> Result<ServerMessage, WireError> {
 /// it plays.
 pub fn squad_member_account(account: &Account) -> Result<ServerMessage, WireError> {
     let revision = account.active().map_or(0, |kit| kit.revision);
-    lobby::squad_member_account(&account_body(account), revision)
+    lobby::squad_member_account(&account_body(account), revision, account.face)
 }
 
 /// `93`: the account's kits as a results screen's row shows them (the
 /// game's "Information about the player" window), from the account as it
-/// is now; `id` goes in the full result the client discards.
-pub fn player_gear(account: &Account, id: u32) -> Result<ServerMessage, WireError> {
-    lobby::player_details(&lobby::FullResult::empty(id), &account_body(account))
+/// is now ([`account_body`]); `id` goes in the full result the client
+/// discards.
+pub fn player_gear(body: &AccountBody, id: u32) -> Result<ServerMessage, WireError> {
+    lobby::player_details(&lobby::FullResult::empty(id), body)
 }
 
 /// `8B`.
@@ -180,7 +182,7 @@ pub fn level_and_skills(account: &Account) -> Result<ServerMessage, WireError> {
         account.exp_total.max(start),
         start,
         next,
-        &account.skills,
+        account.skills(),
     )
 }
 
@@ -224,9 +226,17 @@ pub fn unlocked_factions(account: &Account) -> ServerMessage {
     lobby::unlocked_factions(rules::unlocked_factions(account))
 }
 
-/// `90`: the account's row of the ranking, at `place` (from 1).
-pub fn player_elo(account: &Account, place: u32) -> ServerMessage {
-    lobby::player_elo(place, account.rating, account.rating_before)
+/// The account's own row of the Players page ([`super::GameAccounts::ranking`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnRow {
+    /// From 1.
+    pub place: u32,
+    pub favourite: Option<super::favourite::Favourite>,
+}
+
+/// `90`: the account's own row of the Players page.
+pub fn player_row(row: OwnRow) -> ServerMessage {
+    lobby::player_row(row.place, row.favourite)
 }
 
 /// `9B`: the chances and prices of an item's upgrade ("craft"). The lobby's
@@ -257,9 +267,9 @@ pub struct SignInInfo {
     pub now: u64,
     /// The client's `2E` flag: it has no shop records yet.
     pub need_shop_items: bool,
-    /// How many players the ranking has, and the account's place (from 1).
+    /// How many players the Players page has, and the account's row there.
     pub ranked_players: u32,
-    pub place: u32,
+    pub own: OwnRow,
     pub players_online: u32,
     pub games_online: u32,
     pub minutes_to_maintenance: u32,
@@ -272,7 +282,10 @@ impl SignInInfo {
             now,
             need_shop_items: true,
             ranked_players: 1,
-            place: 1,
+            own: OwnRow {
+                place: 1,
+                favourite: None,
+            },
             players_online: 1,
             games_online: 0,
             minutes_to_maintenance: MINUTES_TO_MAINTENANCE,
@@ -293,7 +306,7 @@ pub fn sign_in_push(account: &Account, info: &SignInInfo) -> Result<Vec<ServerMe
     let mut push = vec![
         lobby::signed_in(0, false),
         lobby::base_info(info.ranked_players, &account.name),
-        player_elo(account, info.place),
+        player_row(info.own),
         money(account),
         unlocked_factions(account),
         reputations(account)?,
@@ -310,8 +323,9 @@ pub fn sign_in_push(account: &Account, info: &SignInInfo) -> Result<Vec<ServerMe
         reputations(account)?,
     ];
     if info.need_shop_items {
-        // The bundles (`shop_offers`).
-        push.push(lobby::shop(&shop_offers::records())?);
+        // The premium shop: no offer (`shop_offers`), an empty list for the
+        // window the client fills from it.
+        push.push(lobby::shop(&[])?);
     }
     push.extend([
         inventory(account)?,
@@ -405,6 +419,8 @@ mod tests {
             1,                                      // autobuy: always on
             0,                                      // level
             0, 0, 0, 0,  0, 0, 0, 0,  0xF4, 0x01, 0, 0,
+            0,                                      // srp: the face, 0 for a new account
+            survarium::v026g::faces::Faces::shared().count(), // srp: the faces' count
         ]);
         assert_eq!(bytes(&own_account(&account).unwrap()), expected);
         // The stock account has no money.

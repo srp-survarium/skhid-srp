@@ -1,0 +1,9 @@
+# Patch 262. Expand a quantized Bullet mesh node for its ray or convex cast.
+name = "mesh_ray_bounds"
+patch = 262
+
+[[hook]]
+site = "quantized_bvh.ray_bounds"
+source = "mesh_ray_bounds_026g.asm"
+symbol = "mesh_ray_bounds"
+limit = 192

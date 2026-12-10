@@ -25,7 +25,7 @@
 //!   its client to connect again, through the match of a player who was in
 //!   one: `away` has the rule.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -34,10 +34,11 @@ use session::v026g::replays::Replays;
 use session::v026g::rewards::Results;
 use session::v026g::wire::{self, SignInInfo};
 use session::v026g::{Account, GameAccounts, bonus, premium, quests, tutorial};
-use session::{LockExt, SessionHold, SessionStore};
+use session::{LockExt, SessionEnd, SessionHold, SessionStore};
 use survarium::v026g::drops::Rng;
 use survarium::v026g::lobby::requests::{self, ClientMessage, ParseError};
 use survarium::v026g::lobby::{self, LobbyPick, MINUTES_TO_MAINTENANCE, ServerMessage, WireError};
+use udp_transport::relay::{Peer, Route};
 use udp_transport::{Direction, Event, PacketLog, State, Table, Transport};
 
 use super::play::{MatchHost, Running};
@@ -48,11 +49,29 @@ use super::{Inbox, Notice, Settings};
 /// refused or closed): datagrams from more addresses are dropped.
 const MAX_LINKS: usize = 4096;
 const MAX_CLOSING: usize = 256;
-/// The online counts go to each client again this often, changed or not,
-/// and once more on the first pass after its sign-in.
+/// The online counts go to each client in the lobby again this often,
+/// changed or not, and once more on the first pass after its sign-in.
 const ONLINE_STATS_EVERY: Duration = Duration::from_secs(5);
 /// How long a link being signed out waits for its `AA` to be acked.
 const SIGN_OUT_WAIT: Duration = Duration::from_secs(1);
+
+/// Where this client's connection entered the server: its link's route,
+/// with what the match server's address for it is made of.
+pub(super) enum Arrival {
+    /// The local address it reached srp at, if that could be found.
+    Direct(Option<IpAddr>),
+    /// The relay's public address.
+    Relayed(std::net::Ipv4Addr),
+}
+
+impl Arrival {
+    fn of(peer: Peer) -> Self {
+        match peer.route() {
+            Route::Direct => Self::Direct(reached_address(peer.address())),
+            Route::Relay(relay) => Self::Relayed(relay.public()),
+        }
+    }
+}
 
 /// A signed-in client.
 pub(super) struct Player<'a> {
@@ -65,7 +84,7 @@ pub(super) struct Player<'a> {
     _hold: SessionHold<'a>,
     /// The address the client reached srp at, if it could be found: what a
     /// client on this machine's network is told for the match server too.
-    pub reached: Option<IpAddr>,
+    pub arrival: Arrival,
     /// The chat channels' ids (`4F`); all 0 until the client subscribes.
     pub channel_ids: [u32; 10],
     /// The game's language, as `4F` and `45` give it (0 English, 1
@@ -90,6 +109,9 @@ pub(super) struct Player<'a> {
     pub squad_serial: Option<u64>,
     /// The silver the client has.
     pub money_sent: u32,
+    pub item_rolls: Option<std::collections::BTreeMap<u32, (u32, u32, bool)>>,
+    /// The weapons' names the client has (`item_names`), by item id.
+    pub item_names_sent: Vec<(u32, String)>,
     /// The count of ranked players the client's ranking page has.
     pub ranked_sent: u32,
     /// The ranking pages it was sent, newest last, as (the index of the
@@ -169,7 +191,7 @@ impl Link<'_> {
 /// the handler may change the links.
 #[derive(Clone)]
 pub(super) struct Who {
-    pub addr: SocketAddr,
+    pub addr: Peer,
     pub session_id: u32,
     pub account_id: u32,
     pub name: String,
@@ -186,9 +208,9 @@ pub(super) struct Core<'a> {
     inbox: &'a Inbox,
     pub settings: Settings,
     pub packet_log: Option<PacketLog>,
-    pub links: HashMap<SocketAddr, Link<'a>>,
+    pub links: HashMap<Peer, Link<'a>>,
     /// The link of each account in the lobby.
-    pub by_account: HashMap<u32, SocketAddr>,
+    pub by_account: HashMap<u32, Peer>,
     /// Friend requests and squad invites waiting for an answer, by message
     /// id (`social`).
     pub requests: BTreeMap<u32, Request>,
@@ -220,11 +242,13 @@ pub(super) struct Core<'a> {
     /// The choices of a match against bots held for the players' Play, by
     /// account, kept a while after they ran out (`pvb`).
     pub pvb_holds: HashMap<u32, super::pvb::Hold>,
+    /// Per-account PvB re-queue cooldown after an AFK/zero-activity kick from a
+    /// bot match: until this instant, solo PvB and private rooms with bots are
+    /// refused (`SRP_PVB_AFK_COOLDOWN_S`).
+    pub pvb_cooldowns: HashMap<u32, Instant>,
     /// The match against bots being made, by the queue's match id: what
     /// it was chosen with (`pvb`, `play::launch`).
     pub pvb_launching: HashMap<u32, super::pvb::Choice>,
-    /// The bots' kits and when they were gathered (`play::Core::bot_kits`).
-    pub bot_kits: Option<(Instant, std::sync::Arc<session::v026g::bot_kits::BotKits>)>,
     /// "Watch replay" (`replay`): the process's replays, if srp gave them.
     pub replays: Option<&'a Replays>,
     /// The rooms (`rooms`).
@@ -238,12 +262,12 @@ pub(super) struct Core<'a> {
     /// When a member who came while its room's match is played goes into
     /// it (`RoomRules::late_join_wait` after it came, or at once on its ask).
     pub room_join_at: HashMap<u32, Instant>,
-    /// Each member's room at the last tick: who came and went is said in
-    /// the room's chat (`room_chat`).
-    pub room_seen: HashMap<u32, u32>,
     /// A member (or one queued) whose game started anew, until its new
     /// game is told the room: by then, or it loses the place (`rooms`).
     pub room_unseen: HashMap<u32, Instant>,
+    /// The general chat's view: its last lines, the oldest first
+    /// (`room_chat::GENERAL_KEPT`).
+    pub general_chat: VecDeque<super::room_chat::Line>,
 }
 
 impl<'a> Core<'a> {
@@ -286,35 +310,35 @@ impl<'a> Core<'a> {
             // which a window still open may name: the keys start at the
             // time.
             pvb_holds: HashMap::new(),
+            pvb_cooldowns: HashMap::new(),
             pvb_launching: HashMap::new(),
-            bot_kits: None,
             replays: None,
             rooms: Default::default(),
             room_launching: HashMap::new(),
             room_codes: HashMap::new(),
             room_join_at: HashMap::new(),
-            room_seen: HashMap::new(),
             room_unseen: HashMap::new(),
+            general_chat: VecDeque::new(),
         }
     }
 
     // ------------------------------------------------------------ lookups
 
-    pub fn player(&self, addr: SocketAddr) -> Option<&Player<'a>> {
+    pub fn player(&self, addr: Peer) -> Option<&Player<'a>> {
         match &self.links.get(&addr)?.stage {
             Stage::Player(player) => Some(player),
             _ => None,
         }
     }
 
-    pub fn player_mut(&mut self, addr: SocketAddr) -> Option<&mut Player<'a>> {
+    pub fn player_mut(&mut self, addr: Peer) -> Option<&mut Player<'a>> {
         match &mut self.links.get_mut(&addr)?.stage {
             Stage::Player(player) => Some(player),
             _ => None,
         }
     }
 
-    pub fn who(&self, addr: SocketAddr) -> Option<Who> {
+    pub fn who(&self, addr: Peer) -> Option<Who> {
         let player = self.player(addr)?;
         Some(Who {
             addr,
@@ -331,7 +355,7 @@ impl<'a> Core<'a> {
     }
 
     /// The addresses of the signed-in players.
-    pub fn players(&self) -> Vec<SocketAddr> {
+    pub fn players(&self) -> Vec<Peer> {
         self.links
             .iter()
             .filter(|(_, link)| matches!(link.stage, Stage::Player(_)))
@@ -358,11 +382,11 @@ impl<'a> Core<'a> {
     // ------------------------------------------------------------ sending
 
     /// Queue a message for a link.
-    pub fn send(&mut self, to: SocketAddr, message: ServerMessage) -> Option<u64> {
+    pub fn send(&mut self, to: Peer, message: ServerMessage) -> Option<u64> {
         self.links.get_mut(&to)?.push(message)
     }
 
-    pub fn send_all(&mut self, to: SocketAddr, messages: impl IntoIterator<Item = ServerMessage>) {
+    pub fn send_all(&mut self, to: Peer, messages: impl IntoIterator<Item = ServerMessage>) {
         for message in messages {
             self.send(to, message);
         }
@@ -370,7 +394,7 @@ impl<'a> Core<'a> {
 
     /// Queue a message a writer made; a writer's refusal is a bug of the
     /// caller's and is logged.
-    pub fn send_made(&mut self, to: SocketAddr, message: Result<ServerMessage, WireError>) {
+    pub fn send_made(&mut self, to: Peer, message: Result<ServerMessage, WireError>) {
         match message {
             Ok(message) => {
                 self.send(to, message);
@@ -380,7 +404,7 @@ impl<'a> Core<'a> {
     }
 
     /// `84 <op> 00 <key>`: refused, with the game's own text for it.
-    pub fn deny(&mut self, to: SocketAddr, op: u8, key: &str) {
+    pub fn deny(&mut self, to: Peer, op: u8, key: &str) {
         self.send(to, lobby::denied(op, key));
     }
 
@@ -396,6 +420,8 @@ impl<'a> Core<'a> {
         match push {
             Ok(push) => {
                 self.send_all(who.addr, push);
+                self.sync_item_rolls(who, None);
+                self.sync_item_names(who, survarium::v026g::lobby::item_names::OwnNames::Push);
                 if let Some(player) = self.player_mut(who.addr) {
                     player.money_sent = balance;
                 }
@@ -406,8 +432,9 @@ impl<'a> Core<'a> {
 
     // ----------------------------------------------------------- datagrams
 
-    /// One datagram from `from`.
-    pub fn datagram(&mut self, from: SocketAddr, bytes: &[u8], now: Instant) {
+    /// One datagram from `from`: a peer is its address and its route, so a
+    /// link is only ever continued by datagrams that came the way it did.
+    pub fn datagram(&mut self, from: Peer, bytes: &[u8], now: Instant) {
         let events = match self.links.get_mut(&from) {
             Some(link) => link.transport.receive(bytes, now),
             None => {
@@ -446,7 +473,7 @@ impl<'a> Core<'a> {
                 Event::Disconnected => {
                     // The transport still owes the client its confirm: the
                     // link goes on the next pass.
-                    self.retire(from, "its client left", true);
+                    self.retire(from, "its client left", Some(SessionEnd::SignedOut));
                     break;
                 }
             }
@@ -457,7 +484,7 @@ impl<'a> Core<'a> {
     /// sign-in. Returns what else the datagram carried.
     fn first_datagram(
         &mut self,
-        from: SocketAddr,
+        from: Peer,
         bytes: &[u8],
         now: Instant,
     ) -> Option<Vec<Event>> {
@@ -483,7 +510,7 @@ impl<'a> Core<'a> {
     /// A request that could not be read. The client waits for the answer
     /// of an inventory, shop or skills request before it shows the result,
     /// so those are refused with the game's text for the kind.
-    fn unreadable(&mut self, from: SocketAddr, id: u8) {
+    fn unreadable(&mut self, from: Peer, id: u8) {
         let key = match id {
             requests::id::INVENTORY => "st_cannot_relocate_item",
             requests::id::SHOP => "st_cannot_buy_item",
@@ -497,7 +524,7 @@ impl<'a> Core<'a> {
 
     /// A sign-in refused before anything of it was taken: `FD`, and the
     /// link closes. The client counts it a failed try (transport.md §6.1).
-    fn refuse_sign_in(&mut self, from: SocketAddr, mut transport: Transport, now: Instant) {
+    fn refuse_sign_in(&mut self, from: Peer, mut transport: Transport, now: Instant) {
         let closing = self
             .links
             .values()
@@ -520,7 +547,7 @@ impl<'a> Core<'a> {
 
     fn sign_in(
         &mut self,
-        from: SocketAddr,
+        from: Peer,
         mut transport: Transport,
         session_id: u32,
         need_shop_items: bool,
@@ -536,7 +563,7 @@ impl<'a> Core<'a> {
                  server takes {} and later; refused, and its session ended",
                 self.settings.min_patch_revision
             );
-            self.store.end_session(session_id);
+            self.store.end_session(session_id, SessionEnd::Lapsed);
             self.refuse_sign_in(from, transport, now);
             return;
         }
@@ -566,14 +593,14 @@ impl<'a> Core<'a> {
             if same_session {
                 still_in_match = self.player(old).and_then(|player| player.in_match);
                 log::info!("{login_name} connected to the lobby again from {from}");
-                self.retire(old, "its client connected again", false);
+                self.retire(old, "its client connected again", None);
                 if let Some(link) = self.links.get_mut(&old) {
                     link.transport.kick(now);
                 }
             } else {
                 // Its game started anew (closed, crashed): a new session, but
                 // the same player, whose room keeps it.
-                self.sign_out(old, "its account signed in again", now, false);
+                self.sign_out(old, "its account signed in again", now, SessionEnd::Replaced);
             }
         }
 
@@ -614,11 +641,17 @@ impl<'a> Core<'a> {
         };
         self.accounts.mark_dirty(account_id);
         // With no account locked: the ranking locks each in turn.
-        let ranking = self.accounts.ranking();
-        let place = ranking
-            .iter()
-            .position(|row| row.0 == account_id)
-            .map_or(0, |index| index as u32 + 1);
+        let ranking = self.accounts.ranking(unix);
+        let own = match ranking.iter().position(|row| row.account_id == account_id) {
+            Some(index) => wire::OwnRow {
+                place: index as u32 + 1,
+                favourite: ranking[index].favourite,
+            },
+            None => wire::OwnRow {
+                place: 0,
+                favourite: None,
+            },
+        };
         let online = self.online_counts();
         let (push, balance) = {
             let game = game.locked();
@@ -626,7 +659,7 @@ impl<'a> Core<'a> {
                 now: unix,
                 need_shop_items,
                 ranked_players: ranking.len() as u32,
-                place,
+                own,
                 players_online: online.0,
                 games_online: online.1,
                 minutes_to_maintenance: online.2,
@@ -666,7 +699,7 @@ impl<'a> Core<'a> {
             name: name.clone(),
             account: game,
             _hold: hold,
-            reached: reached_address(from),
+            arrival: Arrival::of(from),
             channel_ids: [0; 10],
             language: None,
             queued_since: None,
@@ -677,6 +710,8 @@ impl<'a> Core<'a> {
             squad_sent: None,
             squad_serial: None,
             money_sent: balance,
+            item_rolls: None,
+            item_names_sent: Vec::new(),
             ranked_sent: ranking.len() as u32,
             ranked_shown: Vec::new(),
             online_sent: online,
@@ -714,19 +749,23 @@ impl<'a> Core<'a> {
             .iter()
             .take(lobby::RANKING_PAGE_ROWS)
             .map(|row| lobby::Ranked {
-                name: row.1.clone(),
-                rating: row.2,
-                rating_before: row.3,
+                name: row.name.clone(),
+                favourite: row.favourite,
             })
             .collect();
         if let Some(flush) = lobby::ranking_flush(&top) {
             self.send_made(from, flush);
         }
+        // The movie's guesses wait on marks sent before this link: none
+        // will be answered (`lobby-prediction.md`).
+        self.send_made(from, lobby::action_answer(lobby::ActionAnswer::Reset));
         log::info!("{name} (account {account_id}) signed in to the lobby from {from}");
 
         // What needs other accounts: the friend and ignore lists, which the
         // client never asks for, friend requests that waited, the squad.
         if let Some(who) = self.who(from) {
+            // The items' and loadouts' names: the movie drops its renames not answered.
+            self.reset_names(&who);
             self.push_friends(&who);
             self.push_ignored(&who);
             self.waiting_requests(&who);
@@ -739,6 +778,10 @@ impl<'a> Core<'a> {
         // A match that ended while the account was away: its screen. The
         // sign-in's pushes carried the account as the match left it.
         self.show_results(from, true);
+        // A game started anew: the general chat's view (`social`).
+        if anew {
+            self.general_history(from, account_id, now);
+        }
         // The operator's text that stands (`Inbox::set_admin_text`).
         if let Some((first, second)) = self.inbox.admin_text() {
             self.send(from, lobby::admin_text(&first, &second));
@@ -761,15 +804,13 @@ impl<'a> Core<'a> {
     // ------------------------------------------------------------- the end
 
     /// The player of a link is no more: out of its clan team's wait, and
-    /// (unless its game goes on with another link) its session and its
-    /// room ended. The link itself stays for the transport to finish.
-    pub fn retire(&mut self, addr: SocketAddr, why: &str, end_session: bool) {
-        self.retire_link(addr, why, end_session, end_session);
-    }
-
-    /// [`Self::retire`], its room ended or not apart from its session (an
-    /// account that signed in again from a game started anew keeps it).
-    fn retire_link(&mut self, addr: SocketAddr, why: &str, end_session: bool, room_ends: bool) {
+    /// with `end` (none while its game may go on with another link) its
+    /// session ended, and its room unless a newer game of the account took
+    /// its place (it keeps it). The link itself stays for the transport to
+    /// finish.
+    pub fn retire(&mut self, addr: Peer, why: &str, end: Option<SessionEnd>) {
+        let end_session = end.is_some();
+        let room_ends = end.is_some_and(|end| end != SessionEnd::Replaced);
         let Some(link) = self.links.get_mut(&addr) else {
             return;
         };
@@ -788,10 +829,10 @@ impl<'a> Core<'a> {
         if room_ends {
             self.room_gone(player.account_id);
         }
-        if end_session {
-            // It leaves its squad with it; a seat in a match is kept by the
-            // store until the match is over.
-            self.store.end_session(player.session_id);
+        if let Some(end) = end {
+            // A seat in a match is kept by the store until the match is
+            // over; its squad, unless it signed out (`SessionEnd`).
+            self.store.end_session(player.session_id, end);
         }
         self.squads_dirty = true;
         log::info!(
@@ -803,11 +844,9 @@ impl<'a> Core<'a> {
 
     /// Sign a player out from this side: `AA` (the client goes to its login
     /// screen with `st_login_menu_status_sign_in_already_online`), then the
-    /// disconnect.
-    /// `room_ends`: its room ends with it (not for an account that signed in
-    /// again).
-    pub fn sign_out(&mut self, addr: SocketAddr, why: &str, now: Instant, room_ends: bool) {
-        self.retire_link(addr, why, true, room_ends);
+    /// disconnect; its session ends for `end` ([`Self::retire`]).
+    pub fn sign_out(&mut self, addr: Peer, why: &str, now: Instant, end: SessionEnd) {
+        self.retire(addr, why, Some(end));
         if let Some(link) = self.links.get_mut(&addr) {
             let serial = link.push(lobby::signed_out());
             link.stage = Stage::Leaving {
@@ -823,7 +862,7 @@ impl<'a> Core<'a> {
     /// restart of srp).
     pub fn shutdown(&mut self) {
         for addr in self.players() {
-            self.retire(addr, "the lobby stopped", false);
+            self.retire(addr, "the lobby stopped", None);
         }
         self.links.clear();
     }
@@ -831,7 +870,7 @@ impl<'a> Core<'a> {
     // ------------------------------------------------------------ the loop
 
     /// What is due at `now`; returns the datagrams to send.
-    pub fn step(&mut self, now: Instant) -> Vec<(SocketAddr, Vec<u8>)> {
+    pub fn step(&mut self, now: Instant) -> Vec<(Peer, Vec<u8>)> {
         for notice in self.inbox.take() {
             self.notice(notice, now);
         }
@@ -839,6 +878,7 @@ impl<'a> Core<'a> {
             self.next_tick = now + self.settings.tick;
             self.tick(now);
         }
+        self.squads_changed();
         if self.squads_dirty {
             self.refresh_squads();
         }
@@ -893,7 +933,7 @@ impl<'a> Core<'a> {
                     .map(|datagram| (*addr, datagram)),
             );
             if link.transport.state() == State::Closed {
-                gone.push((*addr, "its link closed", true));
+                gone.push((*addr, "its link closed", Some(SessionEnd::SignedOut)));
             } else {
                 // A player in a match that runs has longer: its client may
                 // be loading its level (`away`).
@@ -911,8 +951,8 @@ impl<'a> Core<'a> {
         for addr in silent {
             self.link_went_silent(addr, now);
         }
-        for (addr, why, end_session) in gone {
-            self.retire(addr, why, end_session);
+        for (addr, why, end) in gone {
+            self.retire(addr, why, end);
             self.links.remove(&addr);
         }
         datagrams
@@ -921,7 +961,7 @@ impl<'a> Core<'a> {
     /// The pass made every [`Settings::tick`].
     fn tick(&mut self, now: Instant) {
         // Sessions ended elsewhere (a ban, the admin's kick).
-        let ended: Vec<SocketAddr> = self
+        let ended: Vec<Peer> = self
             .links
             .iter()
             .filter_map(|(addr, link)| match &link.stage {
@@ -930,7 +970,7 @@ impl<'a> Core<'a> {
             })
             .collect();
         for addr in ended {
-            self.sign_out(addr, "its session ended", now, true);
+            self.sign_out(addr, "its session ended", now, SessionEnd::Kicked);
         }
 
         self.check_matches(now);
@@ -942,7 +982,7 @@ impl<'a> Core<'a> {
         let online = self.online_counts();
         let accounts = self.accounts.len();
         if accounts != self.ranked.0 {
-            self.ranked = (accounts, self.accounts.ranking().len() as u32);
+            self.ranked = (accounts, self.accounts.ranked() as u32);
         }
         let ranked = self.ranked.1;
         for addr in self.players() {
@@ -972,20 +1012,25 @@ impl<'a> Core<'a> {
             // 0x9F is the one message sent once and never again
             // (transport.md §4.1), and until the client has one its Play
             // is off (it takes the minutes to maintenance as 0,
-            // `social.md` §4): it is repeated.
-            let stats_due = player
-                .online_at
-                .is_none_or(|at| now.saturating_duration_since(at) >= ONLINE_STATS_EVERY);
+            // `social.md` §4): it is repeated. Not in a match: Play is off
+            // there, and each 0x9F has the client log why (`PlayBtn
+            // disabled reason is: state=2`, social.md §2.2); the counts go
+            // when it is back in the lobby.
+            let stats_due = player.in_match.is_none()
+                && (online != online_sent
+                    || player
+                        .online_at
+                        .is_none_or(|at| now.saturating_duration_since(at) >= ONLINE_STATS_EVERY));
             // The web page, or a match's rewards, changed the balance.
             if balance != money_sent {
                 self.send(addr, lobby::money(balance));
             }
-            if online != online_sent || stats_due {
+            if stats_due {
                 self.send(addr, lobby::online_stats(online.0, online.1, online.2));
             }
             if let Some(player) = self.player_mut(addr) {
                 player.money_sent = balance;
-                if online != online_sent || stats_due {
+                if stats_due {
                     player.online_sent = online;
                     player.online_at = Some(now);
                 }
@@ -1022,7 +1067,8 @@ impl<'a> Core<'a> {
                 match_id,
                 account_id,
                 name,
-            } => self.idle_removed(match_id, account_id, &name),
+                vs_bots,
+            } => self.idle_removed(match_id, account_id, &name, vs_bots, now),
             Notice::AccountChanged { account_id } => {
                 self.refresh_nickname(account_id);
                 let Some(who) = self.who_is(account_id) else {

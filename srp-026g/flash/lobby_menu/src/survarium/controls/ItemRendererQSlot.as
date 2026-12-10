@@ -16,12 +16,14 @@ package survarium.controls
       
       public var slider:AmmoSlider;
       
-      public var pocketSize:int = 5;
+      // The pockets of another player's kit the information window shows (its paper doll's,
+      // PaperDollBase.showKitPockets); null for the player's own (PlayerInfo.pockets, read as it draws).
+      public var pockets:PocketRules;
 
       // The pocket's cells are its units (docs/notes/one-pocket-a-type.md, "The pocket's units
-      // shown"): an RGD-5 fills two, the second of them, and a
-      // cell left over that holds none, in the speed warning's pale red (WeightEffects.WARNING_COLOR); the unit Additional Medicine adds in pale green.
-      private static const PAIR_TINT:ColorTransform = tint(0xF18A78);
+      // shown"): an item a cell, an RGD-5 too; the units its pairs use up last, in the speed
+      // warning's pale red (WeightEffects.WARNING_COLOR); the unit Additional Medicine adds in pale green.
+      private static const BLOCKED_TINT:ColorTransform = tint(0xF18A78);
 
       private static const BONUS_TINT:ColorTransform = tint(Colors.GREEN);
 
@@ -45,27 +47,28 @@ package survarium.controls
          super.updateData();
          this.slider.renderer = "PDSliderCell";
          isEquipped = item.descriptor != ItemPlace.NONE;
-         var base:int = isEquipped ? PlayerInfo.pocketSize : this.pocketSize;
-         var capacity:int = PlayerInfo.pocketUnits(item.category,item.quickSlotItemSize,base);
-         // the pocket's units, and those one of the item takes
-         var units:int = PlayerInfo.pocketUnits(item.category,QuickSlotSize.HALF,base);
-         var unit:int = item.quickSlotItemSize == QuickSlotSize.PAIR ? 2 : 1;
+         var pockets:PocketRules = this.pockets != null ? this.pockets : PlayerInfo.pockets();
+         var capacity:int = pockets.units(item.category,item.quickSlotItemSize);
+         // the pocket's units
+         var units:int = pockets.total(item.category);
          var totalCount:int = isEquipped ? item.count : item.value;
          this.slider.visible = true;
          this.slider.scaleRenders = false;
          this.slider.shiftInterval = 1;
          this.slider.minimum = 0;
+         // No units: a booster that fills its pocket.
          var isDouble:Boolean = _data.quickSlotItemSize == QuickSlotSize.WHOLE && capacity == 1;
          trace("IRQ::",item.name,item.descriptor,item.count,item.value,isDouble);
          this.textCount.visible = this.slider.visible = !isDouble;
          var slotSize:int = 1;
-         this.slider.cellUnits = unit;
-         this.slider.takenTint = unit == 2 ? PAIR_TINT : null;
          this.slider.openCells = units;
-         this.slider.bonusCell = units > PlayerInfo.pocketUnits(ItemCategory.GRENADES,QuickSlotSize.HALF,base) ? units - 1 : -1;
+         this.slider.blockedCells = units - capacity;
+         this.slider.blockedTint = BLOCKED_TINT;
+         // Green: Additional Medicine's extra medkit unit, the pocket's last.
+         this.slider.bonusCell = pockets.medicineBonus(item.category) ? units - 1 : -1;
          this.slider.bonusTint = BONUS_TINT;
          this.slider.bonusEmptyTint = BONUS_EMPTY_TINT;
-         this.slider.maximum = Math.max(5,units) / unit;
+         this.slider.maximum = Math.max(5,units);
          this.slider.snapInterval = slotSize;
          this.slider.available = capacity;
          this.slider.total = Math.min(totalCount * slotSize,int(capacity / slotSize) * slotSize);

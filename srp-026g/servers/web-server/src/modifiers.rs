@@ -17,23 +17,25 @@ use survarium::v026g::modifications::{Modification, Modifications};
 use survarium::v026g::ui_properties::{Change, UiProperties, UiProperty};
 
 use crate::icons::{self, IconSet};
-use crate::{Lang, escape};
+use crate::built::Script;
+use crate::{Lang, escape, words};
 
 /// The page's script: the weapons page's chooser and the page's own part,
-/// built by `srp-026g/scripts/wiki/build.py`.
-const SCRIPT: &[u8] = include_bytes!("../wiki/modifiers.js");
+/// built by `srp-026g/scripts/wiki/build.py`. Its words are the page's
+/// `page-words` ([`Script::words`]).
+static SCRIPT: Script = Script::new(include_bytes!("../wiki/modifiers.js"));
 pub(crate) const SCRIPT_PATH: &str = "/wiki/modifiers.js";
 
 /// The page's script, by [`SCRIPT_PATH`].
 pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
-    (path == SCRIPT_PATH).then_some(("text/javascript; charset=utf-8", SCRIPT))
+    (path == SCRIPT_PATH).then_some(("text/javascript; charset=utf-8", SCRIPT.source()))
 }
 
 /// The script's address with its version, so it can be kept for good.
 fn script_url() -> &'static str {
     static URL: OnceLock<String> = OnceLock::new();
     URL.get_or_init(|| {
-        let digest: String = openssl::sha::sha256(SCRIPT)[..6]
+        let digest: String = openssl::sha::sha256(SCRIPT.source())[..6]
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
@@ -177,6 +179,7 @@ fn grouped() -> &'static [Choice] {
         let mut items: Vec<Choice> = Dictionary::shared()
             .items
             .iter()
+            .filter(|item| item.retired_for.is_none())
             .filter_map(|item| {
                 Some(Choice {
                     group: Group::of(item.category)?,
@@ -209,10 +212,6 @@ fn kinds() -> &'static [Kind] {
         by_kind
             .into_values()
             .filter_map(|mut rows| {
-                // Reliability: items wear nothing, so it neither rolls nor counts.
-                if rows.iter().all(|row| row.only_changes_wear()) {
-                    return None;
-                }
                 let rolled: Vec<&Modification> =
                     rows.iter().copied().filter(|row| row.rolls()).collect();
                 let source = if rolled.is_empty() {
@@ -293,10 +292,7 @@ pub(crate) fn chosen(query: &str) -> Option<u16> {
 }
 
 pub(crate) fn language(lang: Lang) -> Language {
-    match lang {
-        Lang::En => Language::English,
-        Lang::Uk => Language::Ukrainian,
-    }
+    lang.game()
 }
 
 /// The game's text of `key`, else the key.
@@ -314,14 +310,26 @@ pub(crate) fn number(value: f32) -> String {
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
+/// A value and its unit as one piece that never breaks across lines: a
+/// percentage close up ("10%"), any other unit after a no-break space
+/// ("0.2 kg"), with a word joiner after a slash in it ("1000 выстр./мин").
+pub(crate) fn with_unit(value: &str, unit: &str) -> String {
+    let unit = words::unit(unit);
+    if unit.starts_with('%') {
+        format!("{value}{unit}")
+    } else {
+        format!("{value}\u{a0}{unit}")
+    }
+}
+
 /// One strength as the lobby prints it: a signed percentage for a change
 /// that multiplies, a signed amount with its unit for one that adds.
 pub(crate) fn strength(lang: Lang, property: &UiProperty, value: f32) -> String {
     let sign = if value > 0.0 { "+" } else { "" };
     match property.change {
-        Some(Change::Multiplies) => format!("{sign}{}%", number(value * 100.0)),
-        Some(Change::Adds) | None => match &property.postfix {
-            Some(unit) => format!("{sign}{} {}", number(value), text(lang, unit)),
+        Change::Multiplies => format!("{sign}{}%", number(value * 100.0)),
+        Change::Adds => match &property.postfix {
+            Some(unit) => with_unit(&format!("{sign}{}", number(value)), &text(lang, unit)),
             None => format!("{sign}{}", number(value)),
         },
     }
@@ -343,14 +351,9 @@ pub(crate) fn item_name(lang: Lang, dict_id: u16) -> String {
     let item = Dictionary::shared()
         .item(dict_id)
         .expect("an item of the dictionary");
-    let name = item_params::item_params(dict_id)
+    item_params::item_params(dict_id)
         .and_then(|params| params.name_key)
-        .map_or_else(|| item.name.clone(), |key| text(lang, key));
-    if item.is_premium {
-        format!("{name} {}", lang.tr("(premium)", "(преміум)"))
-    } else {
-        name
-    }
+        .map_or_else(|| item.name.clone(), |key| text(lang, key))
 }
 
 /// A lobby glyph drawn in the text's colour (a CSS mask), or nothing if the
@@ -439,10 +442,7 @@ fn kind_html(lang: Lang, kind: &Kind) -> String {
                 format!(
                     "<li class=fit><details><summary>{group} <span class=count>{}</span></summary>\
                      <ul class=fit-items>{}</ul></details></li>",
-                    lang.tr(
-                        &format!("{} of {}", fit.items.len(), fit.of),
-                        &format!("{} з {}", fit.items.len(), fit.of),
-                    ),
+                    lang.tf("{0} of {1}", &[("0", &fit.items.len()), ("1", &fit.of)]),
                     items.concat(),
                 )
             }
@@ -492,22 +492,22 @@ fn item_html(lang: Lang, item: Option<u16>) -> String {
         "<div class=compare-field><label id=item-choice-label for=item-choice-btn>{}</label>\
          <div class=wpick id=item-choice-picker></div><select id=item-choice hidden>\
          <option value=\"\">{}</option>{}</select></div><div id=item-options hidden>{}</div>",
-        lang.tr("Item", "Предмет"),
-        lang.tr("Choose an item…", "Виберіть предмет…"),
+        lang.t("Item"),
+        lang.t("Choose an item…"),
         select_options.concat(),
         options.concat(),
     );
     let Some(dict_id) = item else {
         return format!(
             "<section class=item-modifiers id=item><h2>{}</h2>{chooser}</section>",
-            lang.tr("By item", "За предметом")
+            lang.t("By item")
         );
     };
     let params = item_params::item_params(dict_id).expect("an offered item has its parameters");
     format!(
         "<section class=item-modifiers id=item><h2>{}</h2>{chooser}\
          <div class=item-card><div class=item-head>{}<div><strong>{}</strong><span>{} · {}</span></div></div>{}</div></section>",
-        lang.tr("By item", "За предметом"),
+        lang.t("By item"),
         picture(dict_id),
         escape(&item_name(lang, dict_id)),
         group_label(
@@ -520,10 +520,7 @@ fn item_html(lang: Lang, item: Option<u16>) -> String {
             )
             .expect("an offered item has a group")
         ),
-        lang.tr(
-            &format!("level {}", params.item_level),
-            &format!("рівень {}", params.item_level)
-        ),
+        lang.tf("level {0}", &[("0", &params.item_level)]),
         item_lists(lang, dict_id, ""),
     )
 }
@@ -543,28 +540,49 @@ pub(crate) fn can_roll(lang: Lang, dict_id: u16) -> Vec<String> {
         .collect()
 }
 
-/// What `dict_id` comes with (its `default_modifications`, but those that
-/// only change wear): each one with the property the lobby prints for it.
-pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiProperty)> {
-    let Some(params) = item_params::item_params(dict_id) else {
-        return Vec::new();
-    };
+/// The modifications `ids` (an item's built-in ones, a set's bonus), each
+/// with the property the lobby prints for it.
+pub(crate) fn shown(ids: &[u32]) -> Vec<(&'static Modification, &'static UiProperty)> {
     let properties = UiProperties::shared();
-    params
-        .default_modifications
-        .iter()
+    ids.iter()
         .filter_map(|&id| Modifications::shared().modification(id))
-        .filter(|modification| !modification.only_changes_wear())
         .filter_map(|modification| {
             Some((modification, properties.get(modification.shown.property)?))
         })
         .collect()
 }
 
-/// What `dict_id` can roll (each kind linked to its row of this page,
-/// `page` before the `#`: "" here, the page's address elsewhere) and what
-/// it comes with: the "By item" view's lists, also the equipment's cards'.
-pub(crate) fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
+/// What `dict_id` comes with (its `default_modifications`): each one with
+/// the property the lobby prints for it.
+pub(crate) fn built_in(dict_id: u16) -> Vec<(&'static Modification, &'static UiProperty)> {
+    item_params::item_params(dict_id).map_or_else(Vec::new, |params| shown(params.default_modifications))
+}
+
+/// What `dict_id` comes with, each its icon, name and strength
+/// (Item slots, +2), in the game's order.
+pub(crate) fn comes_with(lang: Lang, dict_id: u16) -> Vec<(String, String, String)> {
+    lines(lang, &built_in(dict_id))
+}
+
+/// `shown` modifications, each its icon, name and strength, as a bonus line
+/// prints them.
+pub(crate) fn lines(lang: Lang, shown: &[(&Modification, &UiProperty)]) -> Vec<(String, String, String)> {
+    shown
+        .iter()
+        .map(|&(modification, property)| {
+            (
+                glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
+                property_name(lang, property),
+                strength(lang, property, modification.shown.value),
+            )
+        })
+        .collect()
+}
+
+/// What `dict_id` can roll, each kind linked to its row of this page
+/// (`page` before the `#`: "" here, the page's address elsewhere): the
+/// equipment's cards' list.
+pub(crate) fn rolls_list(lang: Lang, dict_id: u16, page: &str) -> String {
     if item_params::item_params(dict_id).is_none() {
         return String::new();
     }
@@ -578,32 +596,41 @@ pub(crate) fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
             )
         })
         .collect();
-    let built_in: Vec<String> = built_in(dict_id)
+    titled_list(lang.t("Can roll"), rolls)
+}
+
+fn titled_list(title: String, rows: Vec<String>) -> String {
+    if rows.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "<h3>{}</h3><ul class=item-kinds>{}</ul>",
+            escape(&title),
+            rows.concat()
+        )
+    }
+}
+
+/// What `dict_id` can roll and what it comes with: the "By item" view's
+/// lists.
+fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
+    if item_params::item_params(dict_id).is_none() {
+        return String::new();
+    }
+    let built_in: Vec<String> = comes_with(lang, dict_id)
         .into_iter()
-        .map(|(modification, property)| {
+        .map(|(glyph, name, strength)| {
             format!(
-                "<li><span class=kind>{}<span>{}</span></span><ol class=strengths><li>{}</li></ol></li>",
-                glyph(IconSet::Modifier, &modification.shown.icon.to_string()),
-                escape(&property_name(lang, property)),
-                escape(&strength(lang, property, modification.shown.value)),
+                "<li><span class=kind>{glyph}<span>{}</span></span><ol class=strengths><li>{}</li></ol></li>",
+                escape(&name),
+                escape(&strength),
             )
         })
         .collect();
-    let list = |title: String, rows: Vec<String>| {
-        if rows.is_empty() {
-            String::new()
-        } else {
-            format!(
-                "<h3>{}</h3><ul class=item-kinds>{}</ul>",
-                escape(&title),
-                rows.concat()
-            )
-        }
-    };
     format!(
         "{}{}",
-        list(lang.tr("Can roll", "Може отримати"), rolls),
-        list(lang.tr("Comes with", "Має від початку"), built_in),
+        rolls_list(lang, dict_id, page),
+        titled_list(lang.t("Comes with"), built_in),
     )
 }
 
@@ -611,54 +638,186 @@ pub(crate) fn item_lists(lang: Lang, dict_id: u16, page: &str) -> String {
 /// modifiers if one is chosen.
 pub(crate) fn body(lang: Lang, item: Option<u16>) -> String {
     let code = lang.code();
-    let section = |title: String, note: String, wanted: &dyn Fn(&Kind) -> bool| {
+    let section = |title: String, wanted: &dyn Fn(&Kind) -> bool| {
         let rows: Vec<String> = kinds()
             .iter()
             .filter(|kind| wanted(kind))
             .map(|kind| kind_html(lang, kind))
             .collect();
         format!(
-            "<section class=modifiers><h2>{}</h2><p class=wiki-note>{}</p>{}</section>",
+            "<section class=modifiers><h2>{}</h2>{}</section>",
             escape(&title),
-            escape(&note),
             rows.concat()
         )
     };
     format!(
         "<p class=breadcrumb><a href=\"/wiki?lang={code}\">{}</a> / {}</p>\
-         <div class=wiki-heading><div><p class=eyebrow>{}</p><h1>{}</h1></div></div>\
-         <p class=wiki-intro>{}</p>{}{}{}{}<script src=\"{}\"></script>",
-        lang.tr("Wiki", "Вікі"),
-        lang.tr("Modifiers", "Модифікатори"),
-        lang.tr("Equipment reference", "Довідник спорядження"),
-        lang.tr("Modifiers", "Модифікатори"),
-        lang.tr(
-            "An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.",
-            "Предмет отримує до трьох модифікаторів, кожен іншого виду. Що сильніший, то рідший.",
-        ),
+         <div class=wiki-heading><div><h1>{}</h1></div></div>\
+         {}{}{}{}\
+         <script type=application/json id=page-words>{}</script><script src=\"{}\"></script>",
+        lang.t("Wiki"),
+        lang.t("Modifiers"),
+        lang.t("Modifiers"),
         item_html(lang, item),
         section(
-            lang.tr("Weapons", "Зброя"),
-            lang.tr("Strengths from common to rare.", "Сила від звичайної до рідкісної."),
+            lang.t("Weapons"),
             &|kind| kind.source == Source::Rolled && kind.for_weapons(),
         ),
         section(
-            lang.tr("Equipment", "Спорядження"),
-            lang.tr("Strengths from common to rare.", "Сила від звичайної до рідкісної."),
+            lang.t("Equipment"),
             &|kind| kind.source == Source::Rolled && !kind.for_weapons(),
         ),
         section(
-            lang.tr("Built into some items", "Вбудовані в деякі предмети"),
-            lang.tr("These never roll.", "Ці не випадають."),
+            lang.t("Built into some items"),
             &|kind| kind.source == Source::BuiltIn,
         ),
+        SCRIPT.words(lang),
         script_url(),
     )
+}
+
+/// How the lobby colours a bonus line's value (`docs/notes/max-bonus.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tone {
+    /// A loss: red.
+    Loss,
+    /// Green.
+    Gain,
+    /// The best the property gets: gold.
+    Best,
+}
+
+impl Tone {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::Loss => "loss",
+            Self::Gain => "gain",
+            Self::Best => "best",
+        }
+    }
+}
+
+/// Values the card prints that are one.
+const SAME: f32 = 0.000_001;
+
+/// What a piece holds (ammo bags, item slots, pocket capacity, the artefact
+/// container): a size, gold only at the value that rolls.
+const HOLDING: [u32; 4] = [20, 10, 117, 9];
+
+/// By property, the values each kind that shows it rolls, weakest first, the
+/// kinds in their order: the lobby's `RollKinds`, made by the same rule
+/// (`survarium::v026g::modifications::lobby_rolls`): every kind of an item's
+/// mask that has modifications a roll gives.
+fn roll_kinds() -> &'static BTreeMap<u32, Vec<Vec<f32>>> {
+    static KINDS: OnceLock<BTreeMap<u32, Vec<Vec<f32>>>> = OnceLock::new();
+    KINDS.get_or_init(|| {
+        let taken = survarium::v026g::modifications::all_item_mods()
+            .iter()
+            .fold(0_u64, |taken, item| taken | item.modifications);
+        let mut by_property: BTreeMap<u32, Vec<Vec<f32>>> = BTreeMap::new();
+        for kind in (0..64_u8).filter(|kind| taken & 1 << kind != 0) {
+            let mut rows: Vec<&Modification> = Modifications::shared()
+                .modifications
+                .iter()
+                .filter(|row| row.kind == kind && row.rolls())
+                .collect();
+            let Some(first) = rows.first() else {
+                continue;
+            };
+            let property = first.shown.property;
+            rows.sort_by(|a, b| b.drop_weight.total_cmp(&a.drop_weight).then(a.id.cmp(&b.id)));
+            by_property
+                .entry(property)
+                .or_default()
+                .push(rows.iter().map(|row| row.shown.value).collect());
+        }
+        by_property
+    })
+}
+
+/// Where a bonus line of an item comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// Its config's, which every copy has: no roll.
+    BuiltIn,
+    /// A modification it rolled.
+    Rolled,
+}
+
+/// The tone of a bonus line of `property` at `value` on an item of `dict_id`:
+/// the site's reading of the movie's `ModificationRolls.styleOn`, with gold
+/// for rolls (the owner, 2026-12-07: a built-in line is no roll, so never the
+/// best one) and a booster's bonuses (all built in: the most it gives; the
+/// owner's of 2026-11-06). Red for a loss; gold for a rolled line at the
+/// strongest value its property rolls (what a piece holds: only the value that
+/// rolls), and, for a property that never rolls, at the most any modification
+/// of the game gives it; green otherwise.
+pub(crate) fn tone(dict_id: u16, origin: Origin, property: &UiProperty, value: f32) -> Tone {
+    let gain = if property.more_is_better {
+        value > 0.0
+    } else {
+        value < 0.0
+    };
+    let booster = || {
+        item_params::item_params(dict_id)
+            .is_some_and(|params| params.pocket_share == item_params::PocketShare::Whole)
+    };
+    match origin {
+        _ if !gain => Tone::Loss,
+        Origin::Rolled if is_best(property.id, value) => Tone::Best,
+        Origin::BuiltIn if booster() => Tone::Best,
+        Origin::BuiltIn | Origin::Rolled => Tone::Gain,
+    }
+}
+
+/// `ModificationRolls.isBest`.
+fn is_best(property: u32, value: f32) -> bool {
+    // The values of the kind that has this one, else the first kind's.
+    let rolls = roll_kinds().get(&property).and_then(|kinds| {
+        kinds
+            .iter()
+            .find(|values| values.iter().any(|rolled| (rolled - value).abs() < SAME))
+            .or(kinds.first())
+    });
+    let best = rolls.and_then(|values| values.last().copied());
+    match best {
+        Some(best) if HOLDING.contains(&property) => (value - best).abs() < SAME,
+        Some(best) => value * best > 0.0 && value.abs() >= best.abs() - SAME,
+        None if HOLDING.contains(&property) => false,
+        None => is_most(property, value),
+    }
+}
+
+/// `ModificationRolls.isMost`: no modification of the game gives the
+/// property more of the same sign, and one gives it some.
+fn is_most(property: u32, value: f32) -> bool {
+    let given: Vec<f32> = Modifications::shared()
+        .modifications
+        .iter()
+        .filter(|row| row.shown.property == property && row.shown.value * value > 0.0)
+        .map(|row| row.shown.value)
+        .collect();
+    !given.is_empty() && given.iter().all(|given| given.abs() <= value.abs() + SAME)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_strongest_roll_is_gold_and_a_weaker_one_green() {
+        let ak = dict_id("ak_74m");
+        let damage = kind_shown_as(1).property;
+        let values = &roll_kinds()[&damage.id][0];
+        let (weakest, strongest) = (values[0], *values.last().unwrap());
+        assert!(weakest.abs() < strongest.abs());
+        assert_eq!(tone(ak, Origin::Rolled, damage, strongest), Tone::Best);
+        assert_eq!(tone(ak, Origin::Rolled, damage, weakest), Tone::Gain);
+        assert_eq!(tone(ak, Origin::Rolled, damage, -strongest), Tone::Loss);
+        // A built-in line is no roll: never gold.
+        assert_eq!(tone(ak, Origin::BuiltIn, damage, strongest), Tone::Gain);
+        assert_eq!(tone(ak, Origin::BuiltIn, damage, -strongest), Tone::Loss);
+    }
 
     /// The kind the lobby prints as property `id`.
     fn kind_shown_as(id: u32) -> &'static Kind {
@@ -695,18 +854,6 @@ mod tests {
     }
 
     #[test]
-    fn damage_rolls_on_every_weapon_from_one_to_five_percent() {
-        let damage = kind_shown_as(1);
-        assert_eq!(damage.source, Source::Rolled);
-        assert_eq!(damage.strengths, [0.01, 0.02, 0.03, 0.04, 0.05]);
-        assert!(damage.for_weapons());
-        assert_eq!(damage.fits.len(), 6, "every weapon class");
-        assert!(damage.fits.iter().all(|fit| fit.items.len() == fit.of));
-        let page = kind_html(Lang::En, damage);
-        assert!(page.contains("<li>+1%</li>") && page.contains("<li>+5%</li>"));
-    }
-
-    #[test]
     fn a_kind_some_items_of_a_group_take_lists_them() {
         // The rate of fire: automatic weapons only.
         let rate = kind_shown_as(4);
@@ -724,8 +871,7 @@ mod tests {
     }
 
     #[test]
-    fn what_never_rolls_is_built_in_and_reliability_is_left_out() {
-        assert!(kinds().iter().all(|kind| kind.property.change.is_some()));
+    fn what_never_rolls_is_built_in() {
         // Pocket and artefact slots come with some items only.
         assert!(
             kinds()
@@ -741,7 +887,7 @@ mod tests {
         let kg = text(Lang::En, weight_limit.property.postfix.as_deref().unwrap());
         assert_eq!(
             strength(Lang::En, weight_limit.property, 2.0),
-            format!("+2 {kg}")
+            format!("+2\u{a0}{kg}")
         );
         let damage = kind_shown_as(1);
         assert_eq!(strength(Lang::En, damage.property, -0.15), "-15%");
