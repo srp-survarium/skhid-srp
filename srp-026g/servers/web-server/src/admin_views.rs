@@ -15,11 +15,11 @@ use session::{LockExt, Role, RoleRefused};
 use survarium::v026g::maps;
 
 use crate::admin_auth::SignedIn;
-use crate::{Lang, Request, Unresolved, Web, ban_end, clock_utc, date_utc, escape, launcher, moderation, networks};
+use crate::{Lang, Request, Unresolved, Web, ban_end, clock_utc, date_utc, escape, game_log, launcher, moderation, networks};
 
 /// The most of a log read for a view.
 const WINDOW: u64 = 2 << 20;
-/// Lines a page of a log shows.
+/// Lines a page of a log shows, or reports of the game logs.
 const PAGE: usize = 100;
 /// Lines a player's page shows of each log.
 const PLAYER_LINES: usize = 30;
@@ -87,7 +87,11 @@ impl Feed {
             Self::SignUps => text
                 .strip_prefix(SIGNED_UP)
                 .is_some_and(|name| name.trim().to_lowercase() == login.to_lowercase()),
-            Self::SignIns => signed_in_account(text) == Some(id) || text.starts_with(&format!("Sign-in of {login} ")),
+            Self::SignIns => SignIn::of(text).is_some_and(|sign_in| match sign_in.who {
+                Who::Account(account) => account == id,
+                Who::Name(name) => name.eq_ignore_ascii_case(login),
+                Who::Nobody => false,
+            }),
             // The admin log names an account by id, or by its user name quoted.
             Self::Actions => {
                 text.contains(&format!("{login:?}"))
@@ -171,31 +175,119 @@ fn address(peer: &str) -> Option<IpAddr> {
         .map(|ip| ip.to_canonical())
 }
 
-/// The account id of a sign-in line (`account=0x…`).
-fn signed_in_account(text: &str) -> Option<u32> {
-    let hex = text.split("account=0x").nth(1)?;
-    let end = hex.find(|c: char| !c.is_ascii_hexdigit()).unwrap_or(hex.len());
-    u32::from_str_radix(&hex[..end], 16).ok()
+/// Whose sign-in a line is about.
+#[derive(Debug, PartialEq, Eq)]
+enum Who<'a> {
+    /// One that went through: the account.
+    Account(u32),
+    /// One that did not: the user name it asked for.
+    Name(&'a str),
+    Nobody,
 }
 
-/// The address a sign-in line names (`… from <peer> …`).
-fn signed_in_from(text: &str) -> Option<IpAddr> {
-    address(text.split(" from ").nth(1)?.split_whitespace().next()?)
+/// A sign-in line read back (the login server writes them): whose, from
+/// which address, through the relay or not, and what came of it.
+#[derive(Debug, PartialEq, Eq)]
+struct SignIn<'a> {
+    who: Who<'a>,
+    from: Option<IpAddr>,
+    relayed: bool,
+    outcome: String,
 }
 
-/// The admin page's links, its player search and the sign-out, over every
-/// view of it.
-pub(crate) fn nav(admin: &SignedIn) -> String {
-    let feeds: String = [Feed::SignUps, Feed::SignIns, Feed::Game, Feed::Actions]
+impl<'a> SignIn<'a> {
+    /// `Sign-in: account=0x<id> from <peer> session=…` (signed in), or
+    /// `Sign-in [of [banned account|new user name] <name>] [from [banned
+    /// address] <peer>] <what came of it>`; a peer is `<address>[ via relay
+    /// <address>]`. `None`: a line of neither form.
+    fn of(text: &'a str) -> Option<Self> {
+        let words: Vec<&str> = text.split(' ').collect();
+        let (signed_in, mut rest) = match words.split_first()? {
+            (&"Sign-in:", rest) => (true, rest),
+            (&"Sign-in", rest) => (false, rest),
+            _ => return None,
+        };
+        let next = |rest: &mut &[&'a str]| {
+            let (word, left) = rest.split_first()?;
+            *rest = left;
+            Some(*word)
+        };
+        let mut notes = Vec::new();
+        let who = if signed_in {
+            Who::Account(u32::from_str_radix(next(&mut rest)?.strip_prefix("account=0x")?, 16).ok()?)
+        } else if after(&mut rest, &["of"]) {
+            for note in [&["banned", "account"][..], &["new", "user", "name"]] {
+                if after(&mut rest, note) {
+                    notes.push(note.join(" "));
+                }
+            }
+            Who::Name(next(&mut rest)?)
+        } else {
+            Who::Nobody
+        };
+        let mut relayed = false;
+        let from = if after(&mut rest, &["from"]) {
+            if after(&mut rest, &["banned", "address"]) {
+                notes.push("banned address".to_owned());
+            }
+            let peer = next(&mut rest)?;
+            if after(&mut rest, &["via", "relay"]) {
+                relayed = true;
+                next(&mut rest)?;
+            }
+            address(peer.trim_end_matches(':'))
+        } else {
+            None
+        };
+        let outcome = if signed_in {
+            "signed in".to_owned()
+        } else {
+            notes.push(rest.join(" "));
+            notes.join(": ")
+        };
+        Some(Self { who, from, relayed, outcome })
+    }
+}
+
+/// Whether `words` start with `first`, which is then taken off them.
+fn after<'a>(words: &mut &[&'a str], first: &[&'a str]) -> bool {
+    match words.strip_prefix(first) {
+        Some(rest) => {
+            *words = rest;
+            true
+        }
+        None => false,
+    }
+}
+
+/// What the admin page shows: its forms, or a view beside them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum View {
+    Moderation,
+    Online,
+    Player,
+    Feed(Feed),
+}
+
+/// The admin page's links (the view shown marked), the sign-out and the
+/// player search, over every view of it.
+pub(crate) fn nav(admin: &SignedIn, shown: View) -> String {
+    let link = |view: View, to: &str, title: &str| {
+        let current = if view == shown { " aria-current=page" } else { "" };
+        format!("<a href=\"/admin{to}\"{current}>{title}</a>")
+    };
+    let feeds: String = Feed::ALL
         .into_iter()
-        .map(|feed| format!("<a href=\"/admin?view={}\">{}</a>", feed.code(), feed.title()))
+        .map(|feed| link(View::Feed(feed), &format!("?view={}", feed.code()), feed.title()))
         .collect();
     format!(
-        "<div class=admin-nav><nav><a href=\"/admin\">Moderation</a><a href=\"/admin?view=online\">Online</a>{feeds}</nav>\
-         <form method=get action=\"/admin\" class=find><input type=hidden name=view value=player>\
-         <input name=who maxlength=99 placeholder=\"Player: #id, user name, name or address\" aria-label=Player><button class=quiet>Find</button></form>\
+        "<div class=admin-nav><nav aria-label=Admin>{}{}{feeds}</nav>\
          <form method=post action=\"/admin\"><input type=hidden name=do value=sign_out>{}\
-         <button class=quiet>Sign out {}</button></form></div>",
+         <button class=plain>Sign out ({})</button></form>\
+         <form method=get action=\"/admin\" class=find><input type=hidden name=view value=player>\
+         <input name=who maxlength=99 placeholder=\"Player: #id, user name, name or address\" aria-label=Player><button class=quiet>Find</button></form></div>",
+        link(View::Moderation, "", "Moderation"),
+        link(View::Online, "?view=online", "Online"),
         form_token(admin),
         escape(&admin.login),
     )
@@ -247,13 +339,18 @@ impl Web {
     /// The view a signed-in admin's `GET` asks for (`view=`), or `None`
     /// for the forms.
     pub(crate) fn admin_view_page(&self, request: &Request, admin: &SignedIn) -> Option<String> {
-        let view = query(request, "view");
-        let body = match view.as_str() {
-            "online" => self.online(request.lang, admin),
-            "player" => self.player(request.lang, admin, &query(request, "who")),
-            code => self.feed(Feed::of(code)?, &query(request, "q"), &query(request, "page")),
+        let view = match query(request, "view").as_str() {
+            "online" => View::Online,
+            "player" => View::Player,
+            code => View::Feed(Feed::of(code)?),
         };
-        Some(nav(admin) + &body + networks::CREDIT)
+        let body = match view {
+            View::Moderation => return None,
+            View::Online => self.online(request.lang, admin),
+            View::Player => self.player(request.lang, admin, &query(request, "who")),
+            View::Feed(feed) => self.feed(feed, &query(request, "q"), &query(request, "page")),
+        };
+        Some(nav(admin, view) + &body)
     }
 
     /// A log, the newest lines first, a page of them. `filter`: the lines of
@@ -269,24 +366,54 @@ impl Web {
                 return self.feed_page(feed, filter, &format!("<p>{}</p>", escape(&several.to_string())), "");
             }
         };
-        let rows: Vec<(String, String)> = lines(feed)
-            .into_iter()
+        let all = lines(feed);
+        // Each line with its text as the filter reads it.
+        let rows: Vec<(&Line, String)> = all
+            .iter()
             .filter(|line| match &account {
                 Some(named) => feed.names(&line.text, named.id, &named.login),
                 None => true,
             })
-            .map(|line| {
-                let text = self.annotated(feed, &line.text);
-                (line.at, text)
-            })
+            .map(|line| (line, self.annotated(feed, &line.text)))
             .filter(|(_, text)| account.is_some() || key.is_empty() || text.to_lowercase().contains(&key))
             .collect();
-        let shown: String = rows
-            .iter()
-            .skip((page - 1) * PAGE)
-            .take(PAGE)
-            .map(|(at, text)| format!("<tr><td class=at>{}</td><td class=line>{}</td></tr>", escape(at), escape(text)))
-            .collect();
+        // A page of them, and whether older ones are left.
+        let (shown, older) = match feed {
+            Feed::Game => {
+                let holders = game_log::Holders::of(all.iter().map(|line| line.text.as_str()));
+                let reports = game_log::shown(rows.iter().map(|(line, _)| (line.at.as_str(), line.text.as_str())));
+                let shown: String = reports.iter().skip((page - 1) * PAGE).take(PAGE).map(|report| report.html(&holders)).collect();
+                (shown, reports.len() > page * PAGE)
+            }
+            Feed::SignIns => {
+                let shown = self.sign_in_table(rows.iter().skip((page - 1) * PAGE).take(PAGE).map(|(line, _)| *line));
+                (shown, rows.len() > page * PAGE)
+            }
+            Feed::SignUps => {
+                let shown: String = rows
+                    .iter()
+                    .skip((page - 1) * PAGE)
+                    .take(PAGE)
+                    .map(|(line, _)| self.sign_up_row(line))
+                    .collect();
+                let shown = if shown.is_empty() {
+                    shown
+                } else {
+                    format!("<div class=scroll><table class=signins><tr><th>When</th><th>Player</th><th>Last address</th></tr>{shown}</table></div>")
+                };
+                (shown, rows.len() > page * PAGE)
+            }
+            Feed::Actions => {
+                let shown: String = rows
+                    .iter()
+                    .skip((page - 1) * PAGE)
+                    .take(PAGE)
+                    .map(|(line, text)| format!("<tr><td class=at>{}</td><td class=line>{}</td></tr>", escape(&line.at), escape(text)))
+                    .collect();
+                let shown = if shown.is_empty() { shown } else { format!("<div class=scroll><table class=log>{shown}</table></div>") };
+                (shown, rows.len() > page * PAGE)
+            }
+        };
         let link = |page: usize, label: &str| {
             format!(
                 "<a href=\"/admin?view={}&amp;q={}&amp;page={page}\">{label}</a>",
@@ -298,14 +425,10 @@ impl Web {
         if page > 1 {
             pages += &link(page - 1, "&larr; Newer");
         }
-        if rows.len() > page * PAGE {
+        if older {
             pages += &link(page + 1, "Older &rarr;");
         }
-        let table = if shown.is_empty() {
-            "<p class=empty>None</p>".to_owned()
-        } else {
-            format!("<div class=scroll><table class=log>{shown}</table></div>")
-        };
+        let table = if shown.is_empty() { "<p class=empty>None</p>".to_owned() } else { shown };
         let of = account.map_or_else(String::new, |named| format!("<p>Lines of {}.</p>", escape(&named.to_string())));
         self.feed_page(feed, filter, &(of + &table), &pages)
     }
@@ -328,10 +451,59 @@ impl Web {
     /// known VPN or hosting network with its name (`networks`).
     fn annotated(&self, feed: Feed, text: &str) -> String {
         let network = match feed {
-            Feed::SignIns => signed_in_from(text).map_or_else(String::new, networks::note),
+            Feed::SignIns => SignIn::of(text).and_then(|sign_in| sign_in.from).map_or_else(String::new, networks::note),
             Feed::SignUps | Feed::Game | Feed::Actions => String::new(),
         };
         self.with_account(feed, text) + &network
+    }
+
+    /// The sign-in lines as a table: when, who, from where (the address's
+    /// country and known network with it) and what came of it. Nothing for
+    /// no lines.
+    fn sign_in_table<'a>(&self, lines: impl Iterator<Item = &'a Line>) -> String {
+        let rows: String = lines
+            .map(|line| {
+                let Some(sign_in) = SignIn::of(&line.text) else {
+                    return format!("<tr><td class=at>{}</td><td colspan=3>{}</td></tr>", escape(&line.at), escape(&line.text));
+                };
+                let who = match sign_in.who {
+                    Who::Account(id) => self
+                        .store
+                        .account(id)
+                        .map_or_else(|| format!("#{id}"), |account| player_link(id, &account.locked().login, "")),
+                    Who::Name(name) => match self.store.account_id_by_name(name) {
+                        Some(id) => player_link(id, name, ""),
+                        None => escape(name),
+                    },
+                    Who::Nobody => "-".to_owned(),
+                };
+                let from = match sign_in.from {
+                    Some(ip) => networks::address_html(ip) + if sign_in.relayed { "<br><small>through the relay</small>" } else { "" },
+                    None => "-".to_owned(),
+                };
+                format!(
+                    "<tr><td class=at>{}</td><td>{who}</td><td class=nowrap>{from}</td><td>{}</td></tr>",
+                    escape(&line.at),
+                    escape(&sign_in.outcome)
+                )
+            })
+            .collect();
+        if rows.is_empty() {
+            return rows;
+        }
+        format!("<div class=scroll><table class=signins><tr><th>When</th><th>Player</th><th>Address</th><th>What</th></tr>{rows}</table></div>")
+    }
+
+    /// A sign-up line as a row: when, the new account, and the address it
+    /// was last seen from (the log has none for a sign-up).
+    fn sign_up_row(&self, line: &Line) -> String {
+        let name = line.text.strip_prefix(SIGNED_UP).unwrap_or(&line.text).trim();
+        let account = self.store.account_id_by_name(name).and_then(|id| Some((id, self.store.account(id)?.locked().last_ip)));
+        let (who, from) = match account {
+            Some((id, last_ip)) => (player_link(id, name, ""), last_ip.map_or_else(|| "never seen".to_owned(), networks::address_html)),
+            None => (escape(name), "no such account now".to_owned()),
+        };
+        format!("<tr><td class=at>{}</td><td>{who}</td><td class=nowrap>{from}</td></tr>", escape(&line.at))
     }
 
     /// A sign-up line with its account's last address, a sign-in line with
@@ -341,7 +513,10 @@ impl Web {
             Feed::SignUps => text
                 .strip_prefix(SIGNED_UP)
                 .and_then(|login| self.store.account_id_by_name(login.trim())),
-            Feed::SignIns => signed_in_account(text),
+            Feed::SignIns => SignIn::of(text).and_then(|sign_in| match sign_in.who {
+                Who::Account(id) => Some(id),
+                Who::Name(_) | Who::Nobody => None,
+            }),
             Feed::Game | Feed::Actions => None,
         };
         let Some(account) = account.and_then(|id| self.store.account(id)) else {
@@ -472,7 +647,7 @@ impl Web {
             .collect();
         let mut addresses: Vec<IpAddr> = last_ip.into_iter().collect();
         for line in &sign_ins {
-            if let Some(ip) = signed_in_from(&line.text)
+            if let Some(ip) = SignIn::of(&line.text).and_then(|sign_in| sign_in.from)
                 && !addresses.contains(&ip)
             {
                 addresses.push(ip);
@@ -533,10 +708,19 @@ impl Web {
             .into_iter()
             .filter(|line| Feed::Actions.names(&line.text, id, &login))
             .collect();
-        let game_lines: Vec<Line> = lines(Feed::Game)
-            .into_iter()
-            .filter(|line| Feed::Game.names(&line.text, id, &login))
-            .collect();
+        let game_lines = lines(Feed::Game);
+        let holders = game_log::Holders::of(game_lines.iter().map(|line| line.text.as_str()));
+        let reports: String = game_log::shown(
+            game_lines
+                .iter()
+                .filter(|line| Feed::Game.names(&line.text, id, &login))
+                .take(PLAYER_LINES)
+                .map(|line| (line.at.as_str(), line.text.as_str())),
+        )
+        .iter()
+        .map(|report| report.html(&holders))
+        .collect();
+        let reports = if reports.is_empty() { "<p class=empty>None</p>".to_owned() } else { reports };
         format!(
             "<section class=card><h1>{} <small>#{id}</small></h1>\
              <table><tr><th class=nowrap>User name</th><td>{}</td></tr><tr><th class=nowrap>Where</th><td>{playing}</td></tr>\
@@ -547,12 +731,12 @@ impl Web {
             escape(&login),
             escape(&last),
             self.accounts_on(&addresses, Some(id)),
-            line_table(&sign_ins.iter().map(|line| Line {
-                at: line.at.clone(),
-                text: line.text.clone() + &signed_in_from(&line.text).map_or_else(String::new, networks::note),
-            }).collect::<Vec<_>>()),
+            match self.sign_in_table(sign_ins.iter().take(PLAYER_LINES)) {
+                table if table.is_empty() => "<p class=empty>None</p>".to_owned(),
+                table => table,
+            },
             line_table(&actions),
-            line_table(&game_lines),
+            reports,
         )
     }
 
@@ -702,4 +886,44 @@ pub(crate) fn admins_panel(admins: &[(u32, String)]) -> String {
          <button>Make admin</button></div>",
         crate::ACCOUNT_FIELD,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sign_in_line_reads_back_into_who_from_where_and_what_came_of_it() {
+        let ip = |text: &str| text.parse::<IpAddr>().ok();
+        let read = |text| SignIn::of(text).map(|sign_in| (sign_in.who, sign_in.from, sign_in.relayed, sign_in.outcome));
+        assert_eq!(
+            read("Sign-in: account=0x41e from 185.213.154.10:51000 session=0x158623b4, sent to the lobby at UDP 127.0.0.1:2235"),
+            Some((Who::Account(0x41e), ip("185.213.154.10"), false, "signed in".to_owned()))
+        );
+        assert_eq!(
+            read("Sign-in: account=0x1c6 from 198.51.100.4:54321 via relay 203.0.113.8 session=0x1, sent to the lobby at UDP 127.0.0.1:2235"),
+            Some((Who::Account(0x1c6), ip("198.51.100.4"), true, "signed in".to_owned()))
+        );
+        assert_eq!(
+            read("Sign-in of Bob from 198.51.100.4:54321 via relay 203.0.113.8 refused: WrongPassword"),
+            Some((Who::Name("Bob"), ip("198.51.100.4"), true, "refused: WrongPassword".to_owned()))
+        );
+        assert_eq!(
+            read("Sign-in of banned account Bob from 198.51.100.4:5 refused"),
+            Some((Who::Name("Bob"), ip("198.51.100.4"), false, "banned account: refused".to_owned()))
+        );
+        assert_eq!(
+            read("Sign-in of new user name Bob from 198.51.100.4:5: registration is closed"),
+            Some((Who::Name("Bob"), ip("198.51.100.4"), false, "new user name: registration is closed".to_owned()))
+        );
+        assert_eq!(
+            read("Sign-in of Bob from banned address 198.51.100.4:5 (198.51.100.0/24) refused"),
+            Some((Who::Name("Bob"), ip("198.51.100.4"), false, "banned address: (198.51.100.0/24) refused".to_owned()))
+        );
+        assert_eq!(
+            read("Sign-in from 198.51.100.4:5 refused: user name too long"),
+            Some((Who::Nobody, ip("198.51.100.4"), false, "refused: user name too long".to_owned()))
+        );
+        assert_eq!(read("Sign-ins of games older than patch revision 90 are refused"), None);
+    }
 }

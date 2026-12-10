@@ -3865,6 +3865,14 @@ st_srp_ammo_slug	Kulka
 st_srp_ammo_stats	Statistiky střeliva
 st_srp_antialiasing_hint	Vyhlazuje zubaté hrany.\n+ 2xTAA: nejklidnější hrany; FXAA: téměř zdarma\n- 2xTAA stojí trochu snímků; FXAA obraz změkčí\n- Vypnuto: zábradlí, dráty a tráva při pohybu blikají
 st_srp_ao_quality_hint	Měkké stíny v rozích a tam, kde se předměty dotýkají.\n+ HDAO je klidnější než SSAO; SSDO tlumí i světlo lamp a slunce\n- Každý stupeň stojí snímky, SSDO nejvíc\n- SSAO může ukázat slabé pruhy na šikmých stěnách
+st_srp_armor_zone_arms	Paže
+st_srp_armor_zone_back	Záda
+st_srp_armor_zone_chest	Hruď a krk
+st_srp_armor_zone_face	Obličej
+st_srp_armor_zone_feet	Chodidla
+st_srp_armor_zone_hands	Ruce
+st_srp_armor_zone_head	Hlava
+st_srp_armor_zone_legs	Nohy
 st_srp_armour_set_bonus	Bonus sady
 st_srp_armour_set_bonus_total	Bonus sady (celkový)
 st_srp_artefact_501_description	Doba sbírání artefaktu:
@@ -4282,7 +4290,7 @@ st_srp_keys_movement	Pohyb
 st_srp_keys_talk	Komunikace
 st_srp_language_option	Jazyk:
 st_srp_language_restart	Projeví se po restartu.
-st_srp_lighting_quality_hint	Sluneční světlo a odrazy.\n+ Vysoká a Ultra: odrazy ve vodě a na mokré podlaze\n- Vysoká a Ultra: méně snímků za sekundu\nUltra vypadá stejně jako Vysoká.
+st_srp_lighting_quality_hint	Sluneční světlo a odrazy.\n+ Vysoká: odrazy ve vodě a na mokré podlaze\n- Vysoká: méně snímků za sekundu
 st_srp_loadout_block_ammo	Málo munice pro jednu ze zbraní
 st_srp_loadout_block_locked	Tento profil je zamčený
 st_srp_loadout_block_maintenance	Údržba serveru za %1$s min
@@ -4667,8 +4675,8 @@ st_srp_set_viper	Zmije
 st_srp_set_warrior	Válečník
 st_srp_set_watchman	Hlídač
 st_srp_set_zubr_um4	Zubr UM-4
-st_srp_shading_quality_hint	Jak podrobné jsou povrchy a voda.\n+ Od Střední: hluboký reliéf povrchů, voda se stíny\n- Nízká: ploché povrchy, malé předměty mizí a objevují se\nNad Střední jen malé stíny sahají o kus dál.
-st_srp_shadow_quality_hint	Jak ostré jsou stíny a jak daleko sahají.\n+ Vyšší: měkčí okraje; Ultra je nejostřejší v dálce\n- Vyšší: méně snímků; Ultra spotřebuje více video paměti\n- Nízká: krátké, zubaté, blikající stíny, tráva bez stínů
+st_srp_shading_quality_hint	Jak podrobné jsou povrchy a voda.\n+ Vysoká: plný reliéf, voda se stíny, drobnosti zůstanou\n- Vysoká: méně snímků než Nízká\nNízká: ploché povrchy, prostá voda, drobnosti mizí dřív.
+st_srp_shadow_quality_hint	Jak ostré jsou stíny a jak daleko sahají.\n+ Vyšší: měkké, klidné okraje; Ultra je nejostřejší v dálce\n- Vyšší: méně snímků; Ultra spotřebuje více video paměti\n- Nízká: krátké, zubaté, blikající stíny, tráva bez stínů
 st_srp_shop_not_owned	Skrýt vlastněné
 st_srp_shop_not_owned_hint	Zobrazit jen předměty, které nevlastníš
 st_srp_side_left	Vlevo
@@ -4680,8 +4688,10 @@ st_srp_skill_build_tip	Sestava %1$s: bodů %2$s. Pravé tlačítko: její ikona
 st_srp_skills	Dovednosti
 st_srp_speed_label	Rychlost
 st_srp_speed_title	Rychlost pohybu: %1$s
+st_srp_stamina_hit_loss	Ztráta výdrže od zásahů
 st_srp_static_minimap_option	Pevná minimapa
 st_srp_tank_autostart_option	Zapnout kyslík při oživení
+st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Rychlost sebrání baterie a doplnění u bedny s municí:
 st_srp_technical_401_name	Šikovné ruce
 st_srp_technical_402_description	Doba trvání kouřového mraku:

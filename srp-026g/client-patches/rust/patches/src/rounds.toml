@@ -1,0 +1,17 @@
+# Patch 342: a round's own bonuses (docs/notes/round-bonuses.md): its config's data/srp_wall_pierce
+# added to its weapon's wall penetration (patch 317's try_pierce) and data/srp_chamber_time_k the
+# factor of its weapon's chambering time. The sites are sites_026g.tsv's; the logic is rounds.rs.
+name = "rounds"
+patch = 342
+
+[[hook]]
+site = "rounds.loaded"
+handler = "on_loaded"
+
+[[hook]]
+site = "rounds.item_gone"
+handler = "on_gone"
+
+[[hook]]
+site = "rounds.chamber"
+handler = "on_chamber"

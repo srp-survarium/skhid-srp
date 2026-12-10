@@ -2,13 +2,14 @@ package survarium.paperdoll
 {
    // A kit's quick keys (docs/notes/quick-slots.md, "Any place on any key"): the crate
    // srp-026g/crates/quick-order's rule, line for line. An order is six place codes, key 1 first
-   // (0 no place; 1..6 the pockets, 7 the oxygen tank, 8..13 the containers), none twice; srp keeps
-   // it as one number (code), the match gets it, exe patch 256 maps the keys by it.
+   // (0 no place; 1..6 the pockets, 8..13 the containers), none twice; srp keeps it as one number
+   // (code), the match gets it, exe patch 256 maps the keys by it.
    public class QuickOrder
    {
       public static const KEYS:int = 6;
 
-      public static const TANK:int = 7;
+      // The worn oxygen tank's code until it lost its quick key (2026-12-09): read as no place.
+      private static const OLD_TANK:int = 7;
 
       private static const CODES:int = 14;
 
@@ -46,6 +47,10 @@ package survarium.paperdoll
          {
             var digit:int = int(rest % CODES);
             rest = Math.floor(rest / CODES);
+            if(digit == OLD_TANK)
+            {
+               digit = 0;
+            }
             if(digit != 0 && keys.indexOf(digit) >= 0)
             {
                return null;

@@ -3037,7 +3037,16 @@ INSTALLS = {
     0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
                       "sets and epilogue at 0x149E08 (ret 4)", None, None),
     # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
-    0x2FE82E: (JUMP, "skip the worn tank when pockets and containers use all six quick keys", None, None),
+    0x2FE82E: (JUMP, "quick_slot_to_inventory_slot never counts the back slot: the worn oxygen tank has no quick key", None, None),
+    0x23B7B3: (JUMP, "update_local_player_state after its quick cells: tank_cell_pass draws the worn tank's hud cell 6 "
+                     "through the loop's body (0x23B7A0) or clears it, replays mov cl,[esi+2DEh], back at 0x23B7B9",
+               None, None),
+    0x23A200: (JUMP, "update_quick_slot's entry: tank_cell_slot sends cell 6 to its copy with its own cache, the "
+                     "others back at 0x23A206", None, None),
+    0x23B5CC: (JUMP, "clear_player after clearing cells 0..5: tank_cell_reset clears cell 6 and its cache, back at "
+                     "0x23B5D6", None, None),
+    0x234AB2: (JUMP, "initialize_match at the cells' caches' memset: tank_cell_match forgets cell 6's, back at "
+                     "0x234ABA", None, None),
     # patch 256 (the Rust patch quick_keys's code hook, quick_keys_026g.asm)
     0x23B79B: (JUMP, "update_local_player_state's test of the walk's end: quick_keys_walk_end goes on to the "
                      "cell hook at 0x23B7A0, which decides the loop's end", None, None),
@@ -3592,6 +3601,8 @@ ARENA = (
     # (rust/patches/src/ragdoll.rs; vostok's Lock and GameCell)
     ArenaBlock("patches.data", "data", 0x1000, ("rust/patches/Cargo.toml",)),
     ArenaBlock("patches.state", "state", 0x1000, ("rust/patches/Cargo.toml",)),
+    # patch 254: the tank's hud cell's cache (tank_place_026g.asm)
+    ArenaBlock("tank_place.state", "state", 0x10, ("tank_place_026g.asm",)),
     # patch 98: the history item's six world sections on the heap
     ArenaBlock("world_sections.code", "code", 0x1000, ("world_sections_026g.asm",)),
     # patch 125: the TLS callback and the DLL notification Windows calls, and the TLS directory's callback list

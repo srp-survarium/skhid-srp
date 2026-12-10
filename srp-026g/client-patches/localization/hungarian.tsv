@@ -3865,6 +3865,14 @@ st_srp_ammo_slug	Golyó
 st_srp_ammo_stats	A lőszer statisztikái
 st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ 2xTAA: a legnyugodtabb élek; FXAA: szinte ingyen\n- A 2xTAA kicsit csökkenti a képkockaszámot; az FXAA lágyít a képen\n- Ki: a korlátok, drótok és a fű vibrálnak mozgás közben
 st_srp_ao_quality_hint	Lágy árnyék a sarkokban és ahol tárgyak érintkeznek.\n+ A HDAO nyugodtabb az SSAO-nál; az SSDO a lámpák és a nap fényét is tompítja\n- Minden fokozat csökkenti a képkockaszámot, az SSDO a legjobban\n- Az SSAO halvány csíkokat mutathat ferde falakon
+st_srp_armor_zone_arms	Karok
+st_srp_armor_zone_back	Hát
+st_srp_armor_zone_chest	Mellkas és nyak
+st_srp_armor_zone_face	Arc
+st_srp_armor_zone_feet	Lábfejek
+st_srp_armor_zone_hands	Kezek
+st_srp_armor_zone_head	Fej
+st_srp_armor_zone_legs	Lábak
 st_srp_armour_set_bonus	Szettbónusz
 st_srp_armour_set_bonus_total	Szettbónusz (teljes)
 st_srp_artefact_501_description	Artefaktum begyűjtésének ideje:
@@ -4282,7 +4290,7 @@ st_srp_keys_movement	Mozgás
 st_srp_keys_talk	Kommunikáció
 st_srp_language_option	Nyelv:
 st_srp_language_restart	Újraindítás után lép életbe.
-st_srp_lighting_quality_hint	Napfény és tükröződések.\n+ Magas és Ultra: tükröződés vízen és nedves padlón\n- Magas és Ultra: kevesebb képkocka másodpercenként\nAz Ultra ugyanúgy néz ki, mint a Magas.
+st_srp_lighting_quality_hint	Napfény és tükröződések.\n+ Magas: tükröződés vízen és nedves padlón\n- Magas: kevesebb képkocka másodpercenként
 st_srp_loadout_block_ammo	Kevés lőszer az egyik fegyverhez
 st_srp_loadout_block_locked	Ez a profil zárolva van
 st_srp_loadout_block_maintenance	Szerverkarbantartás %1$s perc múlva
@@ -4667,8 +4675,8 @@ st_srp_set_viper	Vipera
 st_srp_set_warrior	Harcos
 st_srp_set_watchman	Őrszem
 st_srp_set_zubr_um4	Zubr UM-4
-st_srp_shading_quality_hint	Mennyire részletesek a felületek és a víz.\n+ Közepestől: mély felületi domborzat, víz árnyékkal\n- Alacsony: lapos felületek, apró tárgyak fel-feltűnnek\nKözepes fölött csak az apró árnyékok érnek kicsit messzebb.
-st_srp_shadow_quality_hint	Mennyire élesek az árnyékok, és meddig érnek.\n+ Magasabb: lágyabb élek; az Ultra a legélesebb a távolban\n- Magasabb: kevesebb képkocka; az Ultra több videomemóriát használ\n- Alacsony: rövid, recés, vibráló árnyékok, a fűnek nincs árnyéka
+st_srp_shading_quality_hint	Mennyire részletesek a felületek és a víz.\n+ Magas: teljes domborzat, víz árnyékkal, apróságok maradnak\n- Magas: kevesebb képkocka, mint Alacsonyon\nAlacsony: lapos felületek, egyszerű víz, apróságok előbb eltűnnek.
+st_srp_shadow_quality_hint	Mennyire élesek az árnyékok, és meddig érnek.\n+ Magasabb: lágy, nyugodt élek; az Ultra a legélesebb a távolban\n- Magasabb: kevesebb képkocka; az Ultra több videomemóriát használ\n- Alacsony: rövid, recés, vibráló árnyékok, a fűnek nincs árnyéka
 st_srp_shop_not_owned	Meglévők elrejtése
 st_srp_shop_not_owned_hint	Csak a még nem birtokolt tárgyak mutatása
 st_srp_side_left	Bal
@@ -4680,8 +4688,10 @@ st_srp_skill_build_tip	%1$s. változat: %2$s pont. Jobb klikk: az ikonja
 st_srp_skills	Képességek
 st_srp_speed_label	Sebesség
 st_srp_speed_title	Mozgási sebesség: %1$s
+st_srp_stamina_hit_loss	Állóképesség-vesztés találatoktól
 st_srp_static_minimap_option	Statikus minitérkép
 st_srp_tank_autostart_option	Oxigénpalack indítása újraéledéskor
+st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Akkumulátor felvételének és a lőszeresládánál való feltöltés sebessége:
 st_srp_technical_401_name	Ügyes kezek
 st_srp_technical_402_description	A füstfelhő időtartama:

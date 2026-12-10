@@ -8,7 +8,6 @@ package survarium.controls
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemPlace;
    import survarium.constants.QuickSlotSize;
-   import survarium.player.MatchEffects;
    
    public class ItemRendererQSlot extends ItemRendererBase
    {
@@ -57,9 +56,8 @@ package survarium.controls
          this.slider.scaleRenders = false;
          this.slider.shiftInterval = 1;
          this.slider.minimum = 0;
-         // No units: a booster that fills its pocket, or the oxygen tank drawn in its quick place (worn on
-         // the back, no pocket's; docs/notes/quick-slots.md).
-         var isDouble:Boolean = _data.quickSlotItemSize == QuickSlotSize.WHOLE && capacity == 1 || MatchEffects.tank(item);
+         // No units: a booster that fills its pocket.
+         var isDouble:Boolean = _data.quickSlotItemSize == QuickSlotSize.WHOLE && capacity == 1;
          trace("IRQ::",item.name,item.descriptor,item.count,item.value,isDouble);
          this.textCount.visible = this.slider.visible = !isDouble;
          var slotSize:int = 1;

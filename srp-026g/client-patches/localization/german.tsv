@@ -3865,6 +3865,14 @@ st_srp_ammo_slug	Flintenkugel
 st_srp_ammo_stats	Munitionswerte
 st_srp_antialiasing_hint	Glättet gezackte Kanten.\n+ 2xTAA: die ruhigsten Kanten; FXAA: fast kostenlos\n- 2xTAA kostet etwas Bildrate; FXAA macht das Bild weicher\n- Aus: Geländer, Drähte und Gras flimmern in Bewegung
 st_srp_ao_quality_hint	Weiche Schatten in Ecken und wo Dinge sich berühren.\n+ HDAO ist ruhiger als SSAO; SSDO dämpft auch Lampen- und Sonnenlicht\n- Jede Stufe kostet Bildrate, SSDO am meisten\n- SSAO kann schwache Streifen auf schrägen Wänden zeigen
+st_srp_armor_zone_arms	Arme
+st_srp_armor_zone_back	Rücken
+st_srp_armor_zone_chest	Brust und Hals
+st_srp_armor_zone_face	Gesicht
+st_srp_armor_zone_feet	Füße
+st_srp_armor_zone_hands	Hände
+st_srp_armor_zone_head	Kopf
+st_srp_armor_zone_legs	Beine
 st_srp_armour_set_bonus	Set-Bonus
 st_srp_armour_set_bonus_total	Set-Bonus (gesamt)
 st_srp_artefact_501_description	Zeit zum Einsammeln eines Artefakts:
@@ -4282,7 +4290,7 @@ st_srp_keys_movement	Bewegung
 st_srp_keys_talk	Kommunikation
 st_srp_language_option	Sprache:
 st_srp_language_restart	Gilt nach einem Neustart.
-st_srp_lighting_quality_hint	Sonnenlicht und Spiegelungen.\n+ Hoch und Ultra: Spiegelungen in Wasser und auf nassen Böden\n- Hoch und Ultra: weniger Bilder pro Sekunde\nUltra sieht genauso aus wie Hoch.
+st_srp_lighting_quality_hint	Sonnenlicht und Spiegelungen.\n+ Hoch: Spiegelungen in Wasser und auf nassen Böden\n- Hoch: weniger Bilder pro Sekunde
 st_srp_loadout_block_ammo	Zu wenig Munition für eine Waffe
 st_srp_loadout_block_locked	Dieses Profil ist gesperrt
 st_srp_loadout_block_maintenance	Bald Wartung: in %1$s Min
@@ -4667,8 +4675,8 @@ st_srp_set_viper	Viper
 st_srp_set_warrior	Krieger
 st_srp_set_watchman	Wächter
 st_srp_set_zubr_um4	Zubr UM-4
-st_srp_shading_quality_hint	Wie detailliert Oberflächen und Wasser sind.\n+ Ab Mittel: tiefes Oberflächenrelief, Wasser mit Schatten\n- Niedrig: flache Oberflächen, kleine Dinge ploppen auf und weg\nÜber Mittel reichen nur kleine Schatten etwas weiter.
-st_srp_shadow_quality_hint	Wie scharf Schatten sind und wie weit sie reichen.\n+ Höher: weichere Kanten; Ultra ist in der Ferne am schärfsten\n- Höher: weniger Bilder pro Sekunde; Ultra braucht mehr Grafikspeicher\n- Niedrig: kurze, gezackte, flimmernde Schatten, Gras ohne Schatten
+st_srp_shading_quality_hint	Wie detailliert Oberflächen und Wasser sind.\n+ Hoch: volles Relief, Wasser mit Schatten, kleine Dinge bleiben\n- Hoch: weniger Bilder pro Sekunde als Niedrig\nNiedrig: flache Oberflächen, einfaches Wasser, Kleines verschwindet früher.
+st_srp_shadow_quality_hint	Wie scharf Schatten sind und wie weit sie reichen.\n+ Höher: weiche, ruhige Kanten; Ultra ist in der Ferne am schärfsten\n- Höher: weniger Bilder pro Sekunde; Ultra braucht mehr Grafikspeicher\n- Niedrig: kurze, gezackte, flimmernde Schatten, Gras ohne Schatten
 st_srp_shop_not_owned	Besitz ausblenden
 st_srp_shop_not_owned_hint	Nur Gegenstände zeigen, die du nicht besitzt
 st_srp_side_left	Links
@@ -4680,8 +4688,10 @@ st_srp_skill_build_tip	Build %1$s: %2$s Punkte. Rechtsklick: sein Symbol
 st_srp_skills	Fähigkeiten
 st_srp_speed_label	Tempo
 st_srp_speed_title	Bewegungstempo: %1$s
+st_srp_stamina_hit_loss	Ausdauerverlust durch Treffer
 st_srp_static_minimap_option	Statische Minikarte
 st_srp_tank_autostart_option	Sauerstoff bei Wiedergeburt starten
+st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Geschwindigkeit beim Aufheben von Batterien und beim Auffüllen an der Munitionskiste:
 st_srp_technical_401_name	Geschickte Hände
 st_srp_technical_402_description	Dauer der Rauchwolke:

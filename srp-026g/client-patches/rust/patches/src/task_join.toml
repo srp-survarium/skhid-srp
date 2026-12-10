@@ -1,0 +1,9 @@
+# Patch 319: the join of the engine's tasks returns only once every task of
+# the list has ended (task_join.rs; client_patch.md section 3.140).
+name = "task_join"
+patch = 319
+
+# thread_pool::wait_for_task_list 0x10D530, whole: every join of the engine's tasks
+[[hook]]
+site = "tasks.wait"
+handler = "on_wait"

@@ -3865,6 +3865,14 @@ st_srp_ammo_slug	Куля
 st_srp_ammo_stats	Характарыстыкі патронаў
 st_srp_antialiasing_hint	Згладжвае зубчастыя краі.\n+ 2xTAA: самыя ўстойлівыя краі; FXAA: амаль бясплатна\n- 2xTAA крыху зніжае частату кадраў; FXAA змякчае выяву\n- Выкл: парэнчы, драты і трава мігцяць пры руху
 st_srp_ao_quality_hint	Мяккія цені ў кутах і там, дзе рэчы дакранаюцца.\n+ HDAO устойлівей за SSAO; SSDO таксама прыглушае святло лямпаў і сонца\n- Кожны крок зніжае частату кадраў, SSDO найбольш\n- SSAO можа даваць слабыя палосы на нахіленых сценах
+st_srp_armor_zone_arms	Рукі
+st_srp_armor_zone_back	Спіна
+st_srp_armor_zone_chest	Грудзі і шыя
+st_srp_armor_zone_face	Твар
+st_srp_armor_zone_feet	Ступні
+st_srp_armor_zone_hands	Кісці
+st_srp_armor_zone_head	Галава
+st_srp_armor_zone_legs	Ногі
 st_srp_armour_set_bonus	Бонус набору
 st_srp_armour_set_bonus_total	Бонус набору (агульны)
 st_srp_artefact_501_description	Час збору артэфакта:
@@ -4282,7 +4290,7 @@ st_srp_keys_movement	Рух
 st_srp_keys_talk	Сувязь
 st_srp_language_option	Мова:
 st_srp_language_restart	Прыменіцца пасля перазапуску.
-st_srp_lighting_quality_hint	Сонечнае святло і адлюстраванні.\n+ Высока і Ультра: адлюстраванні ў вадзе і на мокрай падлозе\n- Высока і Ультра: ніжэйшая частата кадраў\nУльтра выглядае гэтак жа, як Высока.
+st_srp_lighting_quality_hint	Сонечнае святло і адлюстраванні.\n+ Высока: адлюстраванні ў вадзе і на мокрай падлозе\n- Высока: ніжэйшая частата кадраў
 st_srp_loadout_block_ammo	Мала патронаў да зброі
 st_srp_loadout_block_locked	Гэты профіль закрыты
 st_srp_loadout_block_maintenance	Хутка тэхнічныя работы: праз %1$s хв
@@ -4667,8 +4675,8 @@ st_srp_set_viper	Гадзюка
 st_srp_set_warrior	Воін
 st_srp_set_watchman	Вартавы
 st_srp_set_zubr_um4	Зубр УМ-4
-st_srp_shading_quality_hint	Наколькі дэталёвыя паверхні і вада.\n+ Ад Сярэдне: глыбокі рэльеф паверхняў, вада з ценямі\n- Нізка: плоскія паверхні, дробныя рэчы знікаюць і з’яўляюцца\nВышэй за Сярэдне толькі дробныя цені сягаюць крыху далей.
-st_srp_shadow_quality_hint	Наколькі выразныя цені і як далёка яны сягаюць.\n+ Вышэй: мякчэйшыя краі; Ультра найвыразнейшая ўдалечыні\n- Вышэй: ніжэй частата кадраў; Ультра бярэ больш відэапамяці\n- Нізка: кароткія зубчастыя цені мігцяць, трава без ценяў
+st_srp_shading_quality_hint	Наколькі дэталёвыя паверхні і вада.\n+ Высока: поўны рэльеф, вада з ценямі, дробязь на месцы\n- Высока: менш кадраў, чым Нізка\nНізка: плоскія паверхні, простая вада, дробязь знікае раней.
+st_srp_shadow_quality_hint	Наколькі выразныя цені і як далёка яны сягаюць.\n+ Вышэй: мяккія ўстойлівыя краі; Ультра найвыразнейшая ўдалечыні\n- Вышэй: ніжэй частата кадраў; Ультра бярэ больш відэапамяці\n- Нізка: кароткія зубчастыя цені мігцяць, трава без ценяў
 st_srp_shop_not_owned	Схаваць наяўныя
 st_srp_shop_not_owned_hint	Паказваць толькі тое, чаго ў вас няма
 st_srp_side_left	Злева
@@ -4680,8 +4688,10 @@ st_srp_skill_build_tip	Зборка %1$s: ачкоў %2$s. Правы клік: 
 st_srp_skills	Навыкі
 st_srp_speed_label	Хуткасць
 st_srp_speed_title	Хуткасць руху: %1$s
+st_srp_stamina_hit_loss	Страта цягавітасці ад трапленняў
 st_srp_static_minimap_option	Статычная мінікарта
 st_srp_tank_autostart_option	Уключаць балон пры адраджэнні
+st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Хуткасць пад'ёму батарэі і папаўнення каля скрыні з боепрыпасамі:
 st_srp_technical_401_name	Спрытныя рукі
 st_srp_technical_402_description	Працягласць дымавога воблака:
