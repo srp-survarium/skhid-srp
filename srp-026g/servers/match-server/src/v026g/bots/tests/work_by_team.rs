@@ -20,6 +20,7 @@ pub(crate) fn a_teams_commander_and_searches_are_counted_for_the_team() {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     for place in 0..teams.len() {
         bots.entered(place, true, 0);
     }

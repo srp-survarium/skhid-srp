@@ -44,6 +44,7 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, pace: Pace, until: u32) -> O
     let mut bots = Bots::new(0x5A1, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true], &[None], Arc::new(Tuning::default()), Trace::none(0));
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;
     bots.entered(0, true, 0);

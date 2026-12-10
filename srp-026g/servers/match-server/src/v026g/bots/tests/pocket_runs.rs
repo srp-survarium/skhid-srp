@@ -90,6 +90,7 @@ fn drive_on(world: Arc<World>, level: u8, start: Vec3, goal: Vec3, until: u32) -
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;
     bots.entered(0, true, 0);
@@ -390,6 +391,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;
     bots.entered(0, true, 0);

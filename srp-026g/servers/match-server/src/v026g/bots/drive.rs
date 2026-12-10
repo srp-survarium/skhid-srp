@@ -1775,7 +1775,7 @@ fn drive_tick_inner(
         .or(match intent.look {
             Look::At(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
             // [take.on_the_move, F7] A take's press on the move looks at its battery by the lead of this tick's eye.
-            Look::Use(p) if intent.use_on_meet == Some(p) => Some(aim_at(plays::collect::meet_aim(eye, p))),
+            Look::Use(p) if intent.use_on_meet == Some(p) => Some(aim_at(plays::collect::meet_aim(eye, p, tactics.use_ray_m))),
             Look::Use(p) => Some(aim_at(p)),
             _ => None,
         });
@@ -4270,7 +4270,7 @@ fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, usin
         take_counts::count(take_counts::Count::MeetLetGo);
         return None;
     }
-    match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at) {
+    match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at, tactics.use_ray_m) {
         // The view held for a grenade between its press and its launch: no use then (`Gates::using`).
         RayMeets::Meets if !using => {
             take_counts::count(take_counts::Count::MeetTick);
