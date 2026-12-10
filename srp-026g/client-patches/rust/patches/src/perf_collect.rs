@@ -544,8 +544,8 @@ fn header(head: &Head, renderer: Renderer) -> Buffer {
         t.push(b"\t").push(name).push(b" ").push(word.map_or(&b"?"[..], str::as_bytes));
     }
     t.push(b"\tstart ").push(&head.stamp.text());
-    t.push(b"\r\nfps\tframe10\tworst\trender\tgame\tgpu\tpresent\tvram\tlimit\tplayers\twait\tgame10\trollbacks\treruns\
-              \tover33\tjoin\r\n");
+    t.push(b"\r\nfps\tframe10\tworst\trender\tgame\tgpu\tpresent\tvram\tlimit");
+    t.push(b"\tplayers\twait\tgame10\trollbacks\treruns\tover33\tjoin\r\n");
     t
 }
 

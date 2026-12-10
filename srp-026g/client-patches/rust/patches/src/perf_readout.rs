@@ -363,7 +363,7 @@ static LOGIC_TOTALS: Lock<LogicTotals> = Lock::new(LogicTotals { frames: 0, roll
 /// grid ticks the world had played after the kept one: none when the kept
 /// one is the newest (a move's every-frame load), which is then no rollback.
 pub fn rerun_ticks(world: u32, loaded: u32, tick: u32) -> u32 {
-    let played = world.checked_sub(world.checked_rem(tick).unwrap_or(0)).unwrap_or(0);
+    let played = world.saturating_sub(world.checked_rem(tick).unwrap_or(0));
     played.saturating_sub(loaded).checked_div(tick).unwrap_or(0)
 }
 
