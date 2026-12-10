@@ -330,7 +330,7 @@ impl Regeneration {
 }
 
 /// Metabolism's milliseconds off the delay a rank (`medical_skills.rs` `Skills::regeneration_delay_ms`, the exe's code).
-const METABOLISM_MS: u32 = 500;
+pub const METABOLISM_MS: u32 = 500;
 /// The most seconds a kit takes off the delay that exe patch 94 applies (`medical_skills.rs` `Regeneration::parse`).
 const MOST_SOONER_S: f32 = 60.0;
 

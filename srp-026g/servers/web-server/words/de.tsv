@@ -1114,7 +1114,7 @@ After	Nach
 After armour = damage × (1 − (armour − penetration))	Nach Rüstung = Schaden × (1 − (Rüstung − Rüstungsdurchschlag))
 Aim and breath	Zielen und Atem
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Rüstung: alle getragenen Teile am getroffenen Körperteil, addiert; Rüstungsdurchschlag: auf jede Entfernung gleich
-At most 3 an item, one of a kind	Höchstens 3 pro Gegenstand, jeder von anderer Art
+At most {n} an item, one of a kind	Höchstens {n} pro Gegenstand, jeder von anderer Art
 Both at once	Beides zugleich
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Der Schaden sinkt gleichmäßig von {max} im Zentrum bis {min} bei {radius}; Rüstung hält ihn nicht auf
 Damage {damage}, penetration {pierce}: after armour {after}	Schaden {damage}, Rüstungsdurchschlag {pierce}: nach Rüstung {after}
@@ -1152,7 +1152,7 @@ Reload {time}	Nachladen {time}
 Reroll {reroll}, upgrade {upgrade} silver	Neu würfeln {reroll}, Aufwerten {upgrade} Silber
 Respawn	Respawn
 Rolls	Zufallsmodifikatoren
-Selling pays a quarter of the price	Verkaufen bringt ein Viertel des Preises
+Selling pays {share} of the price	Verkaufen bringt {share} des Preises
 Slow = stopping power of the hits in the last {window}, added; at most {cap}	Verlangsamung = Stoppwirkung der Treffer der letzten {window}, addiert; höchstens {cap}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Streuung = die der Waffe + der Haltung + der Schüsse; voll gezielt nur die der Waffe
 Spread and recoil	Streuung und Rückstoß
@@ -1160,9 +1160,9 @@ Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} aft
 Stacking	Verrechnung
 Stamina	Ausdauer
 Stamina 0	Ausdauer 0
-Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Stärke = Kills ÷ Tode auf der Match-Stufe; starke Spieler (2 und mehr) werden gleichmäßig aufgeteilt
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Stärke = Kills ÷ Tode auf der Match-Stufe; starke Spieler ({kd} und mehr) werden gleichmäßig aufgeteilt
 Teams	Teams
-Three grades a kind, weakest first: {chances}	Drei Stufen je Art, die schwächste zuerst: {chances}
+{n} grades a kind, weakest first: {chances}	{n} Stufen je Art, die schwächste zuerst: {chances}
 Through a wall: damage, penetration and speed × the share it keeps	Durch eine Wand: Schaden, Rüstungsdurchschlag und Geschwindigkeit × der verbleibende Anteil
 Up to	Bis
 Wall armour	Rüstung der Wand
@@ -1197,14 +1197,14 @@ Each foot {foot}, pain −{pain}	Jeder Fuß {foot}, Schmerz −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Alles auf einem Wert wird erst addiert, dann einmal angewandt: Wert × (1 + Summe)
 Height	Höhe
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Nachladen = Nachladezeit × (1 + Modifikator der Waffe) ÷ (1 + Summe unten)
-Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Respawn = Zeit des Modus × (1 + Summe unten), aufgerundet auf 0,05 s
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Respawn = Zeit des Modus × (1 + Summe unten), aufgerundet auf {step}
 Respawn {base} × {k} = {time}	Respawn {base} × {k} = {time}
 Spawn protection {time}; firing ends it	Spawnschutz {time}; Schießen beendet ihn
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} pro Sekunde: ein voller Balken reicht {time}
 Weapon's aim time roll	Zielzeit-Modifikator der Waffe
 Weapon's reload roll	Nachlade-Modifikator der Waffe
 Weapon's stopping power roll	Stoppwirkungs-Modifikator der Waffe
-a leg breaks: no sprint, no jump for 8 s	ein Bein bricht: kein Sprint, kein Sprung für 8 s
+a leg breaks: no sprint, no jump for {time}	ein Bein bricht: kein Sprint, kein Sprung für {time}
 after armour {d}	nach Rüstung {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (Artefakt): Zielzeit {passive} getragen, {active} mehr, solange aktiv
 {name} (artefact, while active): slow × {k}	{name} (Artefakt, solange aktiv): Verlangsamung × {k}
@@ -1218,7 +1218,7 @@ after armour {d}	nach Rüstung {d}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} von {max}: leer nach {n} Treffern; Schmerz leer nach {m}
 No players yet	Noch keine Spieler
 Side {n}	Seite {n}
-★: strong, K/D 2 or more	★: stark, K/D 2 oder mehr
+★: strong, K/D {kd} or more	★: stark, K/D {kd} oder mehr
 {slot} roll	{slot}: Modifikation
 A hit	Pro Treffer
 A second	Pro Sekunde

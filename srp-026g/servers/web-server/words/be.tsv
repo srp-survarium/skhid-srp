@@ -1114,7 +1114,7 @@ After	Праз
 After armour = damage × (1 − (armour − penetration))	Пасля брані = шкода × (1 − (браня − бранябойнасць))
 Aim and breath	Прыцэл і дыханне
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Браня: усе надзетыя рэчы на часцы, у якую трапілі, разам; бранябойнасць: адна на любой дыстанцыі
-At most 3 an item, one of a kind	Не больш за 3 на прадмет, кожны свайго віду
+At most {n} an item, one of a kind	Не больш за {n} на прадмет, кожны свайго віду
 Both at once	Абодва адначасова
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Шкода роўна спадае ад {max} у цэнтры да {min} на {radius}; браня яе не спыняе
 Damage {damage}, penetration {pierce}: after armour {after}	Шкода {damage}, бранябойнасць {pierce}: пасля брані {after}
@@ -1152,7 +1152,7 @@ Reload {time}	Перазарадка {time}
 Reroll {reroll}, upgrade {upgrade} silver	Перакід {reroll}, паляпшэнне {upgrade} срэбра
 Respawn	Адраджэнне
 Rolls	Выпадковыя мадыфікатары
-Selling pays a quarter of the price	Продаж дае чвэрць цаны
+Selling pays {share} of the price	Продаж дае {share} цаны
 Slow = stopping power of the hits in the last {window}, added; at most {cap}	Запаволенне = спыняльная сіла пападанняў за апошнія {window}, разам; не больш за {cap}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Раскід = зброі + ад становішча + ад стрэлаў; пры поўным прыцэльванні — толькі зброі
 Spread and recoil	Раскід і аддача
@@ -1160,9 +1160,9 @@ Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} aft
 Stacking	Складанне
 Stamina	Энергія
 Stamina 0	Энергія 0
-Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Сіла = забойствы ÷ смерці на ўзроўні матча; моцныя гульцы (2 і больш) дзеляцца пароўну
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Сіла = забойствы ÷ смерці на ўзроўні матча; моцныя гульцы ({kd} і больш) дзеляцца пароўну
 Teams	Каманды
-Three grades a kind, weakest first: {chances}	Тры ступені кожнага віду, ад слабейшай: {chances}
+{n} grades a kind, weakest first: {chances}	{n} ступені кожнага віду, ад слабейшай: {chances}
 Through a wall: damage, penetration and speed × the share it keeps	Праз сцяну: шкода, бранябойнасць і хуткасць × доля, што застаецца
 Up to	Да
 Wall armour	Браня сцяны
@@ -1197,14 +1197,14 @@ Each foot {foot}, pain −{pain}	Кожная ступня {foot}, боль −{
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Усё на адной характарыстыцы спачатку складваецца, потым дзейнічае адзін раз: значэнне × (1 + сума)
 Height	Вышыня
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Перазарадка = час перазарадкі × (1 + мадыфікатар зброі) ÷ (1 + сума ніжэй)
-Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Адраджэнне = час рэжыму × (1 + сума ніжэй), з акругленнем уверх да 0,05 с
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Адраджэнне = час рэжыму × (1 + сума ніжэй), з акругленнем уверх да {step}
 Respawn {base} × {k} = {time}	Адраджэнне {base} × {k} = {time}
 Spawn protection {time}; firing ends it	Абарона пасля з'яўлення {time}; стрэл яе здымае
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Спрынт {base} × {k} = −{use} за секунду: поўнай шкалы хапае на {time}
 Weapon's aim time roll	Мадыфікатар часу прыцэльвання зброі
 Weapon's reload roll	Мадыфікатар перазарадкі зброі
 Weapon's stopping power roll	Мадыфікатар спыняльнай сілы зброі
-a leg breaks: no sprint, no jump for 8 s	нага ламаецца: без спрынту і скачкоў 8 с
+a leg breaks: no sprint, no jump for {time}	нага ламаецца: без спрынту і скачкоў {time}
 after armour {d}	пасля брані {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (артэфакт): час прыцэльвання {passive} у слоце, яшчэ {active} падчас дзеяння
 {name} (artefact, while active): slow × {k}	{name} (артэфакт, падчас дзеяння): запаволенне × {k}
@@ -1218,7 +1218,7 @@ after armour {d}	пасля брані {d}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} з {max}: пападанняў да нуля — {n}; болю — {m}
 No players yet	Гульцоў пакуль няма
 Side {n}	Бок {n}
-★: strong, K/D 2 or more	★: моцны, K/D 2 і больш
+★: strong, K/D {kd} or more	★: моцны, K/D {kd} і больш
 {slot} roll	{slot}: мадыфікатар
 A hit	За пападанне
 A second	За секунду

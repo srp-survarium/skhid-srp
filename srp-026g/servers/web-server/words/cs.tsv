@@ -1114,7 +1114,7 @@ After	Po
 After armour = damage × (1 − (armour − penetration))	Po ochraně = poškození × (1 − (ochrana − průbojnost))
 Aim and breath	Míření a dech
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Ochrana: všechny nošené kusy na zasažené části, sečtené; průbojnost: stejná na každou vzdálenost
-At most 3 an item, one of a kind	Nejvýš 3 na předmět, každý jiného druhu
+At most {n} an item, one of a kind	Nejvýš {n} na předmět, každý jiného druhu
 Both at once	Obojí naráz
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Poškození rovnoměrně klesá z {max} ve středu na {min} ve vzdálenosti {radius}; ochrana ho nezastaví
 Damage {damage}, penetration {pierce}: after armour {after}	Poškození {damage}, průbojnost {pierce}: po ochraně {after}
@@ -1152,7 +1152,7 @@ Reload {time}	Přebíjení {time}
 Reroll {reroll}, upgrade {upgrade} silver	Přehození {reroll}, vylepšení {upgrade} stříbra
 Respawn	Oživení
 Rolls	Náhodné bonusy
-Selling pays a quarter of the price	Prodej vynese čtvrtinu ceny
+Selling pays {share} of the price	Prodej vynese {share} ceny
 Slow = stopping power of the hits in the last {window}, added; at most {cap}	Zpomalení = zastavovací účinek zásahů za posledních {window}, sečtený; nejvýše {cap}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Rozptyl = zbraně + postoje + výstřelů; při plném míření jen zbraně
 Spread and recoil	Rozptyl a zpětný ráz
@@ -1160,9 +1160,9 @@ Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} aft
 Stacking	Sčítání
 Stamina	Energie
 Stamina 0	Energie 0
-Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Síla = zabití ÷ úmrtí na úrovni zápasu; silní hráči (2 a víc) se dělí rovnoměrně
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Síla = zabití ÷ úmrtí na úrovni zápasu; silní hráči ({kd} a víc) se dělí rovnoměrně
 Teams	Týmy
-Three grades a kind, weakest first: {chances}	Tři stupně každého druhu, od nejslabšího: {chances}
+{n} grades a kind, weakest first: {chances}	{n} stupně každého druhu, od nejslabšího: {chances}
 Through a wall: damage, penetration and speed × the share it keeps	Skrz zeď: poškození, průbojnost a rychlost × podíl, který zůstane
 Up to	Do
 Wall armour	Ochrana zdi
@@ -1197,14 +1197,14 @@ Each foot {foot}, pain −{pain}	Každé chodidlo {foot}, bolest −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Vše na jedné vlastnosti se nejdřív sečte, pak se uplatní jednou: hodnota × (1 + součet)
 Height	Výška
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Přebíjení = doba přebíjení × (1 + bonus zbraně) ÷ (1 + součet níže)
-Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Oživení = doba režimu × (1 + součet níže), zaokrouhleno nahoru na 0,05 s
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Oživení = doba režimu × (1 + součet níže), zaokrouhleno nahoru na {step}
 Respawn {base} × {k} = {time}	Oživení {base} × {k} = {time}
 Spawn protection {time}; firing ends it	Ochrana po oživení {time}; výstřel ji ukončí
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} za sekundu: plný ukazatel vydrží {time}
 Weapon's aim time roll	Bonus zbraně k době míření
 Weapon's reload roll	Bonus zbraně k přebíjení
 Weapon's stopping power roll	Bonus zbraně k zastavovacímu účinku
-a leg breaks: no sprint, no jump for 8 s	noha se zlomí: bez sprintu a skoku na 8 s
+a leg breaks: no sprint, no jump for {time}	noha se zlomí: bez sprintu a skoku na {time}
 after armour {d}	po ochraně {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): doba míření {passive} nošený, o {active} víc, když je aktivní
 {name} (artefact, while active): slow × {k}	{name} (artefakt, když je aktivní): zpomalení × {k}
@@ -1218,7 +1218,7 @@ after armour {d}	po ochraně {d}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} z {max}: zásahů do nuly — {n}; bolesti — {m}
 No players yet	Zatím žádní hráči
 Side {n}	Strana {n}
-★: strong, K/D 2 or more	★: silný, K/D 2 a více
+★: strong, K/D {kd} or more	★: silný, K/D {kd} a více
 {slot} roll	{slot}: bonus
 A hit	Za zásah
 A second	Za sekundu

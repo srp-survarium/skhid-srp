@@ -1114,7 +1114,7 @@ After	Nakon
 After armour = damage × (1 − (armour − penetration))	Nakon oklopa = šteta × (1 − (oklop − probojnost))
 Aim and breath	Ciljanje i dah
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Oklop: svaki noseni predmet na pogođenom dijelu, zbrojeno; probojnost: ista na svakoj udaljenosti
-At most 3 an item, one of a kind	Najviše 3 po predmetu, svaki druge vrste
+At most {n} an item, one of a kind	Najviše {n} po predmetu, svaki druge vrste
 Both at once	Oba odjednom
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Šteta ravnomjerno pada od {max} u središtu do {min} na {radius}; oklop je ne zaustavlja
 Damage {damage}, penetration {pierce}: after armour {after}	Šteta {damage}, probojnost {pierce}: nakon oklopa {after}
@@ -1152,7 +1152,7 @@ Reload {time}	Punjenje {time}
 Reroll {reroll}, upgrade {upgrade} silver	Ponovno izvlačenje {reroll}, nadogradnja {upgrade} srebra
 Respawn	Oživljavanje
 Rolls	Nasumični modifikatori
-Selling pays a quarter of the price	Prodaja donosi četvrtinu cijene
+Selling pays {share} of the price	Prodaja donosi {share} cijene
 Slow = stopping power of the hits in the last {window}, added; at most {cap}	Usporavanje = zaustavna moć pogodaka u posljednjih {window}, zbrojeno; najviše {cap}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Rasipanje = oružja + stava + hitaca; pri punom ciljanju samo oružja
 Spread and recoil	Rasipanje i trzaj
@@ -1160,9 +1160,9 @@ Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} aft
 Stacking	Zbrajanje
 Stamina	Energija
 Stamina 0	Energija 0
-Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Snaga = ubojstva ÷ smrti na razini borbe; jaki igrači (2 i više) dijele se ravnomjerno
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Snaga = ubojstva ÷ smrti na razini borbe; jaki igrači ({kd} i više) dijele se ravnomjerno
 Teams	Ekipe
-Three grades a kind, weakest first: {chances}	Tri stupnja po vrsti, od najslabijeg: {chances}
+{n} grades a kind, weakest first: {chances}	{n} stupnja po vrsti, od najslabijeg: {chances}
 Through a wall: damage, penetration and speed × the share it keeps	Kroz zid: šteta, probojnost i brzina × udio koji ostaje
 Up to	Do
 Wall armour	Oklop zida
@@ -1197,14 +1197,14 @@ Each foot {foot}, pain −{pain}	Svako stopalo {foot}, bol −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Sve na jednom svojstvu prvo se zbraja, pa djeluje jednom: vrijednost × (1 + zbroj)
 Height	Visina
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Punjenje = vrijeme punjenja × (1 + modifikator oružja) ÷ (1 + zbroj ispod)
-Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Oživljavanje = vrijeme načina × (1 + zbroj ispod), zaokruženo naviše na 0,05 s
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Oživljavanje = vrijeme načina × (1 + zbroj ispod), zaokruženo naviše na {step}
 Respawn {base} × {k} = {time}	Oživljavanje {base} × {k} = {time}
 Spawn protection {time}; firing ends it	Zaštita nakon pojave {time}; pucanje je prekida
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} u sekundi: puna traka traje {time}
 Weapon's aim time roll	Modifikator vremena ciljanja oružja
 Weapon's reload roll	Modifikator punjenja oružja
 Weapon's stopping power roll	Modifikator zaustavne moći oružja
-a leg breaks: no sprint, no jump for 8 s	noga se lomi: bez sprinta i skoka 8 s
+a leg breaks: no sprint, no jump for {time}	noga se lomi: bez sprinta i skoka {time}
 after armour {d}	nakon oklopa {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): vrijeme ciljanja {passive} nošen, još {active} dok je aktivan
 {name} (artefact, while active): slow × {k}	{name} (artefakt, dok je aktivan): usporavanje × {k}
@@ -1218,7 +1218,7 @@ after armour {d}	nakon oklopa {d}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} od {max}: pogodaka do nule — {n}; boli — {m}
 No players yet	Još nema igrača
 Side {n}	Strana {n}
-★: strong, K/D 2 or more	★: jak, K/D 2 i više
+★: strong, K/D {kd} or more	★: jak, K/D {kd} i više
 {slot} roll	{slot}: modifikacija
 A hit	Po pogotku
 A second	U sekundi
