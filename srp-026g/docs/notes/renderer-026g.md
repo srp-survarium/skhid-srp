@@ -1383,6 +1383,35 @@ game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur of
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
 
+**Accumulating resolve** (`temporal-aa@5` with exe patch 343, 2026-12-09; the owner of the 2xTAA:
+"the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
+its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
+still view; in motion they decide per pixel and per frame whether the other sample may count, and
+where it may not the pixel is the frame's own sample, a quarter pixel one way and then the other:
+thin and distant things (spot 3's handrails) crawl as the player walks. Patch 343 takes the history
+from the resolve's picture ($user$present, before the motion blur; `client-patches/README.md`) and
+moves the jitter through the Halton (2, 3) sequence's first eight places; the resolve:
+
+- reprojects the pixel's surface into the history as `@4` does (camera motion from the depth, a
+  flagged mesh's vector, a skinned or held mesh at the same pixel) and reads the history there
+  through a Catmull-Rom filter (five bilinear reads), so that following motion does not soften it
+  frame after frame;
+- bounds it by the 3 x 3 neighbourhood of the current frame (YCoCg, mean +- 1.25 deviations within
+  the extremes), clipping it towards the bound's centre; a detail thinner than a pixel is kept, as
+  in `@3`, where the history on both sides of it along a line through it fits the colours around the
+  pixel now, but only where no neighbour across a depth step has moved apart from the pixel (`@4`'s
+  test), in motion too;
+- adds a share of this frame: 0.1, up to 0.2 for a surface that moves 4 px a frame or more (each
+  frame of motion resamples the history), at least 0.5 where a skinned or held mesh's history is
+  unsure (it writes no motion: the frame before, bounded by the colours around, and nothing older);
+  the frame's sample is its 3 x 3 samples weighted by exp(-8 d^2) of their distance from the pixel's
+  centre after the jitter (the place from `frame_index`, the patch's), and the frame counts by its
+  nearest sample's weight, so the picture is that filter's and not the pixel's whole square's.
+
+The targets stay R8G8B8A8 (gamma-encoded): with a share of 0.1 a frame within 5 levels of the history leaves it as it
+is (the change rounds away), so a converged pixel stays within 5 levels of its mean; that is an error fixed in
+place, not a flicker. No new target, no memory. Anti-aliasing off and FXAA run none of it.
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and

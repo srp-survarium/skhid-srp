@@ -8459,8 +8459,10 @@ Patch 343 makes it accumulate, with the resolve `temporal-aa@5` (`../shaders/taa
   EAX): both pairs on its frame get this frame's place, the next of the Halton (2, 3) sequence's
   first eight less a half (`PLACES`), so eight frames sample a still pixel evenly over its area.
 - `postprocess.taa_frame_index` (0x1B2F19, ECX before `mov [esp+34h],ecx`): the TAA's `frame_index`
-  constant (stock: the frame's parity) is the place's number. `@5` reads the jitter from its
-  projection instead and does not use it; it is there for a resolve that does.
+  constant (stock: the frame's parity) is the place's number, from which `@5` knows where this
+  frame sampled each pixel. Shown in a capture (2026-12-10, a debug build of `@5` drawing
+  `frame_index` and its projection's third column into a corner): the number is the place the
+  burst's log has for that frame, and the projection's offset is the same place.
 
 All three sites are on temporal anti-aliasing's path alone (push_jittering's jittered branch runs
 only with r_antialiasing_method 2, 0x13D388; the two others are inside stage_postprocess's TAA

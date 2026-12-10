@@ -47,8 +47,12 @@ static const float MOVED_PIXELS = 1.0;
 static const float DEPTH_STEP = 0.01;
 static const float COLOUR_SLACK = 1.0 / 255.0;
 // The current frame's samples spread back to the pixel's centre: exp(-RECONSTRUCT * d^2)
-// over the 3x3 samples, d their distance in pixels from the centre after the jitter.
-static const float RECONSTRUCT = 12;
+// over the 3x3 samples, d their distance in pixels from the centre after the jitter. A
+// frame counts in the picture by its nearest sample's weight over that weight's mean
+// over the jitter's places (MEAN_NEAREST), so the picture is that filter's, not the
+// pixel's whole square's.
+static const float RECONSTRUCT = 8;
+static const float MEAN_NEAREST = 0.39;
 
 // The jitter's places in pixels (patch 343's PLACES): push_jittering moves the world
 // by (x, y) pixels, y up.
@@ -207,6 +211,9 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     int2 last = int2(width, height) - 1;
     float2 texel = 1.0 / size;
     int2 pixel = int2(position.xy);
+    // The pixel's centre: the history is read where this pixel's surface was, and a
+    // still one must land on its own texel exactly, or every frame resamples it.
+    uv = position.xy * texel;
     float3 centre = t_current_frame_color.Load(int3(pixel, 0)).rgb;
     float2 loUV = 0.5 * texel, hiUV = 1.0 - loUV;
 
@@ -248,6 +255,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float centreWeight = exp(-RECONSTRUCT * dot(jitter, jitter));
     float3 current = centre * centreWeight;
     float weights = centreWeight;
+    float nearest = centreWeight;
     float fresh = here.unsure;
     [unroll] for (int pair = 0; pair < 8; pair += 2)
     {
@@ -262,6 +270,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         float w0 = exp(-RECONSTRUCT * dot(d0, d0)), w1 = exp(-RECONSTRUCT * dot(d1, d1));
         current += c0 * w0 + c1 * w1;
         weights += w0 + w1;
+        nearest = max(nearest, max(w0, w1));
         aroundLow = min(aroundLow, min(c0, c1));
         aroundHigh = max(aroundHigh, max(c0, c1));
         float3 y0 = ycocg(c0), y1 = ycocg(c1);
@@ -302,6 +311,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     }
     float3 previous = lerp(clipped, history, kept);
     float speed = length((previousUV - uv) * size);
-    float share = max(lerp(CURRENT, MOVING_CURRENT, saturate(speed / FAST_PIXELS)), UNSURE_CURRENT * here.unsure);
+    float share = lerp(CURRENT, MOVING_CURRENT, saturate(speed / FAST_PIXELS)) * nearest / MEAN_NEAREST;
+    share = saturate(max(share, UNSURE_CURRENT * here.unsure));
     return float4(lerp(previous, current, share), 0);
 }
