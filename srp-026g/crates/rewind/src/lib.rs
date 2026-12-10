@@ -9,7 +9,7 @@
 //!   static info. No entry: the match is today's, byte for byte.
 //! - [`Ring`]: where a place's player stood at the last [`RING`] grid points.
 //! - [`Choice`]: a kit choice's byte (0xDE, relayed as 0xF3): a kit, or the
-//!   age a shooter's game declares ([`Declaration`]).
+//!   age a shooter's game declares.
 //! - [`Declared`]: which age is in force for a place's shots, and since when.
 //! - [`Record`]: ring and declared age in a world, a block of the place's
 //!   player state in a match that plays it: in every history item, the hash
@@ -41,10 +41,7 @@ pub const TICK_MS: u32 = 50;
 pub const RING: usize = 4;
 const _: () = assert!(Age::MAX.ms().div_ceil(TICK_MS) + 1 == RING as u32, "the ring covers the greatest age");
 const _: () = assert!((Level::COUNT as u32 - 1) * Level::STEP_MS == Age::MAX.ms(), "the levels end at the greatest age");
-const _: () = assert!(
-    Declaration::FIRST as u32 + (Place::COUNT as u32 + 1) * Level::COUNT as u32 <= 256,
-    "every declaration fits the byte"
-);
+const _: () = assert!(Choice::FIRST_AGE + Level::COUNT <= 0x80, "the ages end before the next taken byte");
 /// A root further back than this is no root of now's (a world time set
 /// back, a ring of another clock): the ring's reach and a step.
 const REACH_MS: u32 = (RING as u32 + 1) * TICK_MS;
@@ -153,6 +150,11 @@ impl Forward {
     pub const fn percent(self) -> u8 {
         self.0
     }
+
+    /// The ms a target shown `age` old is moved on by.
+    pub fn of(self, age: Age) -> f32 {
+        age.ms() as f32 * (f32::from(self.0) / 100.0)
+    }
 }
 
 /// A confirmed view's two numbers, the match's own: tuned by the server, a
@@ -245,84 +247,48 @@ impl Level {
     }
 }
 
-/// Whose age a declaration gives.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Target {
-    /// Every other place (version 1: the one age a game draws everyone at).
-    Every,
-    /// One place (a later version's: a target seen fresher by a direct route).
-    Place(Place),
-}
-
-/// The age a shooter's game declares, in the byte of a kit choice (0xDE
-/// `{tick, value}`, relayed as 0xF3 to every game and recorded in a replay):
-/// `3 + target x 11 + level`, the target 0 for every place and 1 + p for
-/// place p. 0..=2 are the kits (the place's tick 0x321790 takes those and
-/// leaves its next kit for any other); 234..=255 are nobody's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Declaration {
-    pub target: Target,
-    pub level: Level,
-}
-
-impl Declaration {
-    /// The first byte that is no kit.
-    const FIRST: u8 = 3;
-
-    pub fn every(level: Level) -> Declaration {
-        Declaration { target: Target::Every, level }
-    }
-
-    /// The byte's declaration; none for a kit or a byte nobody sends.
-    pub fn decode(value: u8) -> Option<Declaration> {
-        let code = value.checked_sub(Self::FIRST)?;
-        let (target, level) = (code / Level::COUNT, Level(code % Level::COUNT));
-        let target = match target {
-            0 => Target::Every,
-            place => Target::Place(Place::new(place - 1)?),
-        };
-        Some(Declaration { target, level })
-    }
-
-    pub fn encode(self) -> u8 {
-        let target = match self.target {
-            Target::Every => 0,
-            Target::Place(place) => place.0 + 1,
-        };
-        Self::FIRST + target * Level::COUNT + self.level.0
-    }
-}
-
 /// One of a place's three kits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Kit(u8);
 
 impl Kit {
-    pub const COUNT: u8 = Declaration::FIRST;
+    pub const COUNT: u8 = 3;
 
     pub fn get(self) -> u8 {
         self.0
     }
 }
 
-/// What the byte of a kit choice says (0xDE `{tick, value}`, 0xF3 relayed):
-/// the byte's whole domain.
+/// What the byte of a kit choice says (0xDE `{tick, value}`, relayed as 0xF3
+/// to every game and recorded in a replay). The place's tick (0x321790)
+/// takes a kit for 0..=2 and leaves its next kit as it was for any other
+/// byte, so an age changes no kit in any game.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     /// 0..=2: the kit the place takes next.
     Kit(Kit),
-    /// 3..=233: the age its game draws others at.
-    Age(Declaration),
+    /// 3..=13: the age its game shows every other player at, a level.
+    Age(Level),
+    /// Any other byte: not this crate's. One is another patch's (0x80,
+    /// `technical_skills::dead_mans_switch::INPUT`); the rest are nobody's.
+    Other,
 }
 
 impl Choice {
-    /// None: 234..=255, bytes nobody sends.
-    pub fn parse(value: u8) -> Option<Choice> {
-        if value < Kit::COUNT {
-            Some(Choice::Kit(Kit(value)))
-        } else {
-            Declaration::decode(value).map(Choice::Age)
+    /// The first byte that is no kit: level 0's.
+    const FIRST_AGE: u8 = Kit::COUNT;
+
+    pub fn parse(value: u8) -> Choice {
+        match value.checked_sub(Self::FIRST_AGE) {
+            None => Choice::Kit(Kit(value)),
+            Some(level) if level < Level::COUNT => Choice::Age(Level(level)),
+            Some(_) => Choice::Other,
         }
+    }
+
+    /// The byte a game sends to declare `level`.
+    pub fn age_byte(level: Level) -> u8 {
+        Self::FIRST_AGE + level.0
     }
 }
 
@@ -342,12 +308,17 @@ pub enum Declared {
 impl Declared {
     /// The one transition, once a grid step at its end: the place's newest
     /// kit choice at or before the step's time, if it has one (its time and
-    /// byte). A declaration for every place in it is in force for shots after
+    /// byte). A game sends an age at a grid time (as the wire carries every
+    /// kit choice's time, a tick), so it has one time in every game; one off
+    /// the grid is nobody's and changes nothing. A declaration for every place in it is in force for shots after
     /// its time; found again at later steps, it changes nothing. A kit, a
     /// byte nobody sends or (in this version) one place's age: as it was.
     pub fn step(self, newest: Option<(Time, u8)>) -> Declared {
         let Some((at, value)) = newest else { return self };
-        let Some(Choice::Age(Declaration { target: Target::Every, level })) = Choice::parse(value) else { return self };
+        let Choice::Age(level) = Choice::parse(value) else { return self };
+        if !at.on_grid() {
+            return self;
+        }
         match self {
             Declared::Never => Declared::Since { before: Level::ZERO, now: level, at },
             Declared::Since { now, at: since, .. } if at.after(since) => Declared::Since { before: now, now: level, at },
@@ -473,12 +444,14 @@ impl Path {
 
     /// How far back from where it is now the target is shown, drawn or
     /// tested `ms` old: where he stood then ([`Path::back_at`]), moved on by
-    /// `forward` of those ms at the speed he had there (the slope between the
-    /// knots either side; none outside them). [`Forward::NONE`] is
-    /// [`Path::back_at`], bit for bit.
-    pub fn shown_back(&self, ms: f32, forward: Forward) -> Vec3 {
+    /// `on` ms at the speed he had there (the slope between the knots either
+    /// side; none outside them). `on` is [`Forward::of`] the age: the draw's
+    /// `ms` is that age, the hit test's that age and the bullet's crossing
+    /// before the step's end. No `on` is [`Path::back_at`], bit for bit.
+    pub fn shown_back(&self, ms: f32, on: f32) -> Vec3 {
         let back = self.back_at(ms);
-        if forward == Forward::NONE || ms.is_nan() {
+        // none, or no number: the place itself
+        if on.is_nan() || on <= 0.0 || ms.is_nan() {
             return back;
         }
         let mut newer = self.knots[0];
@@ -488,8 +461,8 @@ impl Path {
         for &older in &self.knots[1..self.len] {
             let (newer_ms, older_ms) = (newer.ms as f32, older.ms as f32);
             if ms <= older_ms {
-                let on = ms * (f32::from(forward.0) / 100.0) / (older_ms - newer_ms);
-                return core::array::from_fn(|i| back[i] - (older.back[i] - newer.back[i]) * on);
+                let share = on / (older_ms - newer_ms);
+                return core::array::from_fn(|i| back[i] - (older.back[i] - newer.back[i]) * share);
             }
             newer = older;
         }
@@ -518,7 +491,7 @@ impl Path {
 /// 66      the declared age's state: 0 never (67..=72 zero), 1 since
 /// 67      the age before, ms (a level: 0, 15, .. 150)
 /// 68      the age now, ms (a level)
-/// 69      u32 the time it is in force after
+/// 69      u32 the time it is in force after (a grid time)
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Record {
@@ -544,7 +517,7 @@ pub enum Fault {
     Declared(u8),
     /// An age that is no level.
     Age { ms: u8 },
-    /// In force after a time later than the world's.
+    /// In force after a time off the grid, or later than the world's.
     DeclaredTime,
 }
 
@@ -613,7 +586,7 @@ impl Record {
             0 if bytes[d + 1..].iter().all(|&b| b == 0) => Declared::Never,
             1 => {
                 let at = Time(u32_at(d + 3));
-                if now.since(at).is_none() {
+                if !at.on_grid() || now.since(at).is_none() {
                     return Err(Fault::DeclaredTime);
                 }
                 Declared::Since { before: level(bytes[d + 1])?, now: level(bytes[d + 2])?, at }

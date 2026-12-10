@@ -188,74 +188,60 @@ fn a_match_without_the_entry_is_todays() {
 fn a_target_is_shown_forward_of_his_confirmed_place() {
     // the runner at 5 m/s, a frame at 1170: 0.1 m back at 1150, 0.35 at 1100
     let path = Path::new(&runner(), t(1170), [0.85, 0.0, 0.0], Knot::NOW, t(0));
-    let share = |percent| Forward::new(percent).unwrap();
-    // no share: the past place, bit for bit
+    // moved on by nothing: the past place, bit for bit
     for ms in [0.0, 10.0, 45.0, 120.0, 250.0, f32::NAN] {
-        assert_eq!(path.shown_back(ms, Forward::NONE).map(f32::to_bits), path.back_at(ms).map(f32::to_bits));
+        for on in [0.0, -1.0, f32::NAN] {
+            assert_eq!(path.shown_back(ms, on).map(f32::to_bits), path.back_at(ms).map(f32::to_bits));
+        }
     }
-    // the whole age on at his speed then: a steady runner is shown where he is
-    assert!(close(path.shown_back(45.0, Forward::WHOLE), [0.0; 3]), "{:?}", path.shown_back(45.0, Forward::WHOLE));
-    assert!(close(path.shown_back(120.0, Forward::WHOLE), [0.0; 3]));
-    // half of it: half way
-    assert!(close(path.shown_back(100.0, share(50)), [0.25, 0.0, 0.0]));
-    // he stood until 1100 and ran from there: 100 ms old he is shown from the
-    // step he ran in, 150 ms old from the one he stood in
+    // the draw: 45 ms old, moved on by all 45 at his speed then: where he is
+    assert!(close(path.shown_back(45.0, 45.0), [0.0; 3]), "{:?}", path.shown_back(45.0, 45.0));
+    assert!(close(path.shown_back(120.0, 120.0), [0.0; 3]));
+    // half of the age: half way
+    assert!(close(path.shown_back(100.0, 50.0), [0.25, 0.0, 0.0]));
+    // the hit test: an age of 90 and a crossing 30 ms before the step's end are
+    // 120 ms back, moved on by the age alone: where he stood at the crossing
+    assert!(close(path.shown_back(120.0, 90.0), [0.15, 0.0, 0.0]));
+    // the share of an age
+    assert_eq!(Forward::WHOLE.of(age(90)), 90.0);
+    assert_eq!(Forward::new(50).unwrap().of(age(90)), 45.0);
+    assert_eq!(Forward::NONE.of(age(90)), 0.0);
+    assert_eq!(Forward::new(101), None);
+    // he stood until 1100 and ran from there: 75 ms old he is shown from the
+    // step he ran in, 125 ms old from the one he stood in
     let mut ring = Ring::EMPTY;
     for (at, x) in [(1000, 0.0), (1050, 0.0), (1100, 0.0), (1150, 0.25)] {
         ring.record(t(at), [x, 0.0, 0.0]);
     }
     let path = Path::new(&ring, t(1200), [0.5, 0.0, 0.0], Knot::NOW, t(0));
-    assert!(close(path.shown_back(75.0, Forward::WHOLE), [0.0; 3]));
-    assert!(close(path.shown_back(125.0, Forward::WHOLE), [0.5, 0.0, 0.0]), "he stood: shown where he stood");
+    assert!(close(path.shown_back(75.0, 75.0), [0.0; 3]));
+    assert!(close(path.shown_back(125.0, 125.0), [0.5, 0.0, 0.0]), "he stood: shown where he stood");
     // beyond the ring, or nearer than its first knot: no speed known, the place itself
-    assert_eq!(path.shown_back(400.0, Forward::WHOLE), path.back_at(400.0));
-    assert_eq!(path.shown_back(0.0, Forward::WHOLE), [0.0; 3]);
-    assert_eq!(Forward::new(101), None);
+    assert_eq!(path.shown_back(400.0, 150.0), path.back_at(400.0));
+    assert_eq!(path.shown_back(0.0, 150.0), [0.0; 3]);
 }
 
 #[test]
-fn a_kit_choices_byte_is_a_kit_or_an_age() {
+fn a_kit_choices_byte_is_a_kit_an_age_or_not_ours() {
     for value in 0..=255u8 {
         match Choice::parse(value) {
-            Some(Choice::Kit(kit)) => assert!(value < 3 && kit.get() == value),
-            Some(Choice::Age(declared)) => {
-                assert!((3..=233).contains(&value));
-                assert_eq!(declared.encode(), value);
+            Choice::Kit(kit) => assert!(value < 3 && kit.get() == value),
+            Choice::Age(level) => {
+                assert!((3..=13).contains(&value));
+                assert_eq!(Choice::age_byte(level), value);
+                assert_eq!(level.age().ms(), u32::from(value - 3) * 15);
             }
-            None => assert!(value >= 234, "{value}"),
+            Choice::Other => assert!(value >= 14, "{value}"),
         }
     }
-}
-
-#[test]
-fn declarations_decode_v1_and_the_pair_form() {
-    // kits are no declaration
-    for kit in 0..3 {
-        assert_eq!(Declaration::decode(kit), None);
-    }
-    // version 1: every place, 3..=13
-    assert_eq!(Declaration::decode(3), Some(Declaration::every(Level::at_least(age(0)))));
-    assert_eq!(Declaration::decode(13), Some(Declaration::every(Level::at_least(age(150)))));
-    // the pair form: place 0 at 14..=24, place 19 at 223..=233
-    let pair = Declaration::decode(14 + 4).unwrap();
-    assert_eq!(pair.target, Target::Place(Place::new(0).unwrap()));
-    assert_eq!(pair.level.age(), age(60));
-    let last = Declaration::decode(233).unwrap();
-    assert_eq!((last.target, last.level.age()), (Target::Place(Place::new(19).unwrap()), age(150)));
-    // nobody's
-    for value in 234..=255 {
-        assert_eq!(Declaration::decode(value), None, "{value}");
-    }
-    // every code round trips
-    for value in 3..=233u8 {
-        assert_eq!(Declaration::decode(value).unwrap().encode(), value);
-    }
+    // another patch's byte is not an age
+    assert_eq!(Choice::parse(0x80), Choice::Other);
 }
 
 #[test]
 fn a_declaration_is_in_force_after_its_tick() {
     let at = t(5000);
-    let v60 = Declaration::every(Level::at_least(age(60))).encode();
+    let v60 = Choice::age_byte(level(60));
     let declared = Declared::Never.step(Some((at, v60)));
     let p = Place::new(3).unwrap();
     assert_eq!(declared.age_for(t(4990), p), Age::ZERO, "fired before it: the age before");
@@ -266,18 +252,21 @@ fn a_declaration_is_in_force_after_its_tick() {
     // a kit choice newer than it, or nothing: as it was
     assert_eq!(declared.step(Some((t(5100), 1))), declared);
     assert_eq!(declared.step(None), declared);
-    // one place's age (a later version's): as it was
-    assert_eq!(declared.step(Some((t(5100), 14 + 2))), declared);
+    // a byte that is not ours, or an age at a time off the grid: as it was
+    assert_eq!(declared.step(Some((t(5100), 0x80))), declared);
+    assert_eq!(declared.step(Some((t(5100), 200))), declared);
+    assert_eq!(declared.step(Some((t(5110), v60 + 1))), declared);
     // a newer one: the old for shots before it
-    let v120 = Declaration::every(Level::at_least(age(120))).encode();
+    let v120 = Choice::age_byte(level(120));
     let next = declared.step(Some((t(6000), v120)));
     assert_eq!(next, Declared::Since { before: level(60), now: level(120), at: t(6000) });
     assert_eq!(next.age_for(t(5999), p), age(60));
     assert_eq!(next.age_for(t(6020), p), age(120));
     // across the wrap
-    let wrapped = Declared::Never.step(Some((t(u32::MAX - 49), v60)));
+    let before_wrap = u32::MAX - u32::MAX % 50;
+    let wrapped = Declared::Never.step(Some((t(before_wrap), v60)));
     assert_eq!(wrapped.age_for(t(10), p), age(60));
-    assert_eq!(wrapped.age_for(t(u32::MAX - 60), p), Age::ZERO);
+    assert_eq!(wrapped.age_for(t(before_wrap - 20), p), Age::ZERO);
 }
 
 #[test]
@@ -333,5 +322,8 @@ fn records_round_trip_and_refuse_what_they_never_write() {
     // a world older than what it holds: a root of 1150, a declaration of 4000
     assert_eq!(Record::decode(&bytes, t(1100)), Err(Fault::RootTime { slot: 3 }));
     assert_eq!(Record::decode(&bytes, t(3999)), Err(Fault::DeclaredTime));
+    let mut off_grid = bytes;
+    off_grid[69..73].copy_from_slice(&4010u32.to_le_bytes());
+    assert_eq!(Record::decode(&off_grid, now), Err(Fault::DeclaredTime), "declared at a grid time");
     assert_eq!(Record::decode(&bytes, t(4000)), Ok(record), "at its own time");
 }

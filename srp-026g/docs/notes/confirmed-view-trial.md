@@ -102,8 +102,13 @@ The partial step and the loads grow with the frame rate, so the saving is larger
 A game's own estimate, declared into the world, as 0.69's `ping_input` is:
 
 - Each game measures how late the others' inputs reach it and declares the age it draws them
-  at, in the byte of a kit choice (0xDE, relayed as 0xF3). The byte is `3 + target x 11 +
-  level`: 15 ms levels from 0 to 150 ms; target 0 is every place.
+  at, in the byte of a kit choice (0xDE, relayed as 0xF3). The byte is `3 + level`, 3..=13:
+  15 ms levels from 0 to 150 ms, one age for every other player. 0..=2 are the kits, 0x80 is
+  patch 180's Dead Man's Switch; every other byte is nobody's (`rewind::Choice`).
+- A game sends its age at a grid time, as patch 180 sends its switch: the wire carries a kit
+  choice's time as a tick, so only a grid time is the same in the sender's game and the
+  others'. This game's kit choices never share a wire tick (patch 180's rule); the age goes
+  through the same queue.
 - The declared age is world state. A shot is tested `crossing - age` back, the age its
   shooter had in force when it was fired, no further back than the match's cap.
 - No new message and no per-tick protocol. A server "inputs complete up to T" message or
