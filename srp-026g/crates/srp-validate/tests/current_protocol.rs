@@ -47,6 +47,7 @@ fn options(blackout: bool) -> info::MatchOptions {
         privacy: info::Privacy::Public,
         ladder: None,
         start: info::Start::Countdown,
+        view: Default::default(),
     }
 }
 

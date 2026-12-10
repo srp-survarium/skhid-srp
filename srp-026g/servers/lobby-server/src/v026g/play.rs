@@ -219,6 +219,9 @@ pub struct MatchSetup {
     /// A room's match: the room's minimum of players (the match server's
     /// `MatchSetup::room_minimum`).
     pub room_minimum: Option<u8>,
+    /// How its games show the other players (the match server's `MatchSetup::view`): the trial
+    /// setting's view ([`super::Trial`]).
+    pub view: rewind::View,
 }
 
 /// Where the players of a made match connect.
@@ -1219,6 +1222,7 @@ impl Core<'_> {
                     players,
                     kind,
                     room_minimum: room.map(|room| room.minimum),
+                    view: room.map_or_else(|| self.settings.confirmed_view.view(None), |room| room.view),
                 })
                 .map(|ticket| (ticket, played)),
             (None, _) => {
@@ -1672,6 +1676,7 @@ mod tests {
                 privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
                 ladder: None,
                 start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+                view: rewind::View::Present,
             };
             let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
             let (index, read) = parse_payload(&info.payload(1).unwrap(), dictionary).unwrap();
@@ -1764,6 +1769,7 @@ mod tests {
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
             ladder: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+            view: rewind::View::Present,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();
@@ -1871,6 +1877,7 @@ mod tests {
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
             ladder: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+            view: rewind::View::Present,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();

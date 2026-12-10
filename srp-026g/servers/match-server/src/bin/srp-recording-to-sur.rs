@@ -97,8 +97,13 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     println!(
-        "match {} map {} mode {}, {} places at the start, roster {}",
-        report.match_id, report.map, report.mode, report.places, report.roster
+        "match {} map {} mode {}, {} places at the start, roster {}{}",
+        report.match_id,
+        report.map,
+        report.mode,
+        report.places,
+        report.roster,
+        match_server::v026g::view_note(report.view)
     );
     println!(
         "recording: {} datagrams out, {} in ({} not parsed); clock offset {} ms",

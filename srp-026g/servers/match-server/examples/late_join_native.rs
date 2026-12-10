@@ -70,6 +70,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         score_weights: None,
         kind: session::v026g::match_kind::MatchKind::Normal,
         room_minimum: None,
+        view: rewind::View::Present,
     })?;
     let store = Arc::new(SessionStore::with_repository(
         Duration::from_secs(600),

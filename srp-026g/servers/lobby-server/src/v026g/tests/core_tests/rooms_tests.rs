@@ -2286,6 +2286,35 @@ fn a_private_rooms_owner_starts_its_match_with_one_three_or_five() {
     }
 }
 
+/// The confirmed-view trial named for a private room's owner: that room's match is made with
+/// the trial's view, another owner's with today's, and so is every match when the setting is off.
+#[test]
+fn a_private_rooms_match_plays_the_trial_when_the_setting_names_its_owner() {
+    let made_view = |trial: &str, owner_first: bool| {
+        let mut settings = two_team_settings();
+        settings.confirmed_view = crate::v026g::Trial::parse(trial).unwrap();
+        let mut world = World::with_settings(settings);
+        let (_, members) = private_room(&mut world, 2);
+        let starter = if owner_first { members[0] } else { members[1] };
+        if !owner_first {
+            // Bob makes a room of his own and plays it alone.
+            rows(&mut world, starter, ROOM_LEAVE, 1);
+            create(&mut world, starter, spec(6), Some(4321));
+            world.take(starter);
+        }
+        sent_to_match(&press_start(&mut world, starter)).expect("the owner plays");
+        world.host.made.locked().last().unwrap().1.view
+    };
+    let trial = rewind::View::Confirmed(rewind::Rule {
+        cap: rewind::Cap::new(120).unwrap(),
+        forward: rewind::Forward::new(100).unwrap(),
+    });
+    assert_eq!(made_view("rooms 120 100 alice", true), trial, "Alice owns it");
+    assert_eq!(made_view("rooms 120 100 alice", false), rewind::View::Present, "Bob's room");
+    assert_eq!(made_view("everywhere 120 100", false), trial);
+    assert_eq!(made_view("off", true), rewind::View::Present);
+}
+
 /// Only the owner of a private room starts it, never while its match is
 /// played; an open room's owner has no Start (its countdown starts it).
 #[test]

@@ -1790,6 +1790,35 @@ fn a_private_rooms_result_says_so_with_its_late_joiner() {
     );
 }
 
+/// A match of the confirmed-view trial: the static info it holds and every game's, a late joiner's
+/// too, say its view. A match made without it says nothing.
+#[test]
+fn a_late_joiner_of_a_trial_match_is_told_its_view() {
+    let mut trial = setup(2, MAP_BATTERIES);
+    trial.view = super::game::trial_view();
+    let mut bench = Bench::with_setup(trial, Settings::default(), &[], &[], true);
+    bench.join_all();
+    bench.run_long(135_000);
+    assert!(bench.game().admitting());
+    let place = reserve(&mut bench);
+    bench.clients[place].connect();
+    assert!(bench.until(1_000, |b| b.clients[place].model.options.is_some()));
+    let held = |bench: &Bench| {
+        let formed = bench.registry.formed(bench.match_id).unwrap();
+        parse_options(formed.info.options(), survarium::v026g::dictionary::Dictionary::shared()).unwrap().view
+    };
+    assert_eq!(held(&bench), super::game::trial_view());
+    let told = |client: &Client| client.model.options.as_ref().map(|options| options.view);
+    assert!(bench.clients.iter().all(|client| told(client) == Some(super::game::trial_view())),
+            "every game told, the late joiner's 0xE4 too");
+    bench.clients[place].ready();
+    assert!(bench.until(10_000, |b| b.clients[0].entered().contains(&(place as u8))));
+    bench.assert_no_faults();
+
+    let bench = Bench::growing(2, MAP_BATTERIES, Settings::default());
+    assert_eq!(held(&bench), rewind::View::Present);
+}
+
 /// The upload check of `body` ([`crate::v026g::world_validation::check`]), asserting that the check that keeps the
 /// places' views (`check_kept`, the match's) gives the same verdict.
 fn same_verdict_kept(

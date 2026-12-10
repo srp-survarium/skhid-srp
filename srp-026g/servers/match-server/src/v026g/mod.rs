@@ -195,7 +195,7 @@ use udp_transport::{Config, Table};
 pub use registry::{
     CreateError, DRAW, IdleRemoved, JoinError, LiveMatch, LivePhase, LiveStanding, MatchEnd,
     MatchPlayer, MatchRegistry, MatchResult, MatchSetup, MatchTicket, PlayerResult, RejoinHold,
-    ResultsSink, Seat, VoiceSeat, pool_race_tier, static_id,
+    ResultsSink, Seat, VoiceSeat, pool_race_tier, static_id, view_note,
 };
 pub use replay::{replays_from_env, replays_of};
 pub use bots::tuning::LiveTuning;

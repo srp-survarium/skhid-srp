@@ -31,6 +31,8 @@ rusqlite = { workspace = true }
 
 session = { workspace = true }
 survarium = { workspace = true }
+# The confirmed-view trial: the view a match is made with, said in its static info.
+rewind = { workspace = true }
 udp-transport = { workspace = true }
 vostok = { workspace = true }
 # What a game could load of an uploaded world (`game.rs::uploaded`): the

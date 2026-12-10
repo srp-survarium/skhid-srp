@@ -704,6 +704,10 @@ pub struct MatchOptions {
     /// When its play begins: a match made for one place carries srp's entry
     /// [`SRPX_START_AT_ONCE`] (exe patch 310).
     pub start: Start,
+    /// How its games show the other players and test a shot at one (`confirmed-view-trial.md`): the
+    /// trial's [`rewind::View::Confirmed`] carries srp's entry [`SRPX_CONFIRMED_VIEW`], today's view
+    /// none. Decided once, when the match is made: a late joiner's static info and a replay's say the same.
+    pub view: rewind::View,
 }
 
 /// When a match's play begins, as its games are told: decided once, when the
@@ -786,6 +790,9 @@ pub const SRPX_ARMS_RACE: u8 = super::super::arms_race::Ladder::TAG;
 /// The entry of a match that plays from its first entry ([`Start::AtOnce`]), its one byte 1: exe
 /// patch 310 builds the time rule with a countdown of 0 s; none: the mode's countdown.
 pub const SRPX_START_AT_ONCE: u8 = 12;
+/// The entry of a match of the confirmed-view trial ([`rewind::View::Confirmed`]): `{13, 2, cap ms,
+/// forward %}` ([`rewind::View::entry`]); none: today's view, the match byte for byte as before the trial.
+pub const SRPX_CONFIRMED_VIEW: u8 = rewind::View::TAG;
 /// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
 pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 
@@ -1056,7 +1063,7 @@ pub(super) fn profile_bytes(
     check_sent(player, profile, dictionary)?;
     let mut bytes = Vec::new();
     write_profile(profile, dictionary, &mut bytes);
-    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, Start::Countdown, &mut bytes);
+    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, Start::Countdown, rewind::View::Present, &mut bytes);
     Ok(bytes)
 }
 
@@ -1069,13 +1076,14 @@ pub(super) fn parse_profile(
 ) -> Result<MatchProfile, StaticInfoError> {
     let mut reader = Reader { bytes };
     let mut profile = read_profile(&mut reader, player, dictionary)?;
-    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy, start } = read_srp_block(&mut reader, 1)?;
+    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy, start, view } = read_srp_block(&mut reader, 1)?;
     if wide.is_some()
         || mode != SrpBlock::Plain
         || notices.is_some()
         || quick_keys.is_some()
         || privacy != Privacy::Public
         || start != Start::Countdown
+        || view != rewind::View::Present
     {
         return Err(StaticInfoError::SrpBlock);
     }
@@ -1127,7 +1135,7 @@ pub fn options_bytes(
         .map(|_| options.players.iter().map(|profile| profile.notice).collect());
     let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
     let block = SrpBlock::of(options.map, options.ladder).ok_or(StaticInfoError::SrpBlock)?;
-    write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.start, &mut out);
+    write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.start, options.view, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
     }
@@ -1362,7 +1370,7 @@ pub fn parse_options(
         *weight = reader.f32()?;
     }
     let squads = reader.take(MAX_PLAYERS)?;
-    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy, start } = read_srp_block(&mut reader, roster)?;
+    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy, start, view } = read_srp_block(&mut reader, roster)?;
     let ladder = match block {
         SrpBlock::ArmsRace(ladder) => Some(ladder),
         _ => None,
@@ -1420,6 +1428,7 @@ pub fn parse_options(
         privacy,
         ladder,
         start,
+        view,
     })
 }
 
@@ -1440,6 +1449,8 @@ struct SrpEntries {
     privacy: Privacy,
     /// At once when the entry is there ([`SRPX_START_AT_ONCE`]).
     start: Start,
+    /// The trial's view when the entry is there ([`SRPX_CONFIRMED_VIEW`]).
+    view: rewind::View,
 }
 
 /// srp's block after the options or a late joiner's profile, if any: as
@@ -1452,13 +1463,13 @@ struct SrpEntries {
 /// is read with.
 fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, StaticInfoError> {
     if reader.bytes.is_empty() {
-        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown });
+        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown, view: rewind::View::Present });
     }
     if reader.take(4).map_err(|_| StaticInfoError::SrpBlock)? != SRPX_MAGIC {
         return Err(StaticInfoError::SrpBlock);
     }
     let (mut wide, mut block, mut faces, mut notices, mut privacy) = (None, None, None, None, None);
-    let (mut quick_keys, mut start) = (None, None);
+    let (mut quick_keys, mut start, mut view) = (None, None, None);
     while !reader.bytes.is_empty() {
         let tag = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
         let len = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
@@ -1491,6 +1502,10 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
             }
             (SRPX_PRIVATE_ROOM, [1]) => privacy.replace(Privacy::PrivateRoom).is_none(),
             (SRPX_START_AT_ONCE, [1]) => start.replace(Start::AtOnce).is_none(),
+            // The cap and the forward step in their domains (`rewind::View::from_entry`).
+            (SRPX_CONFIRMED_VIEW, entry) => {
+                rewind::View::from_entry(Some(entry)).is_some_and(|read| view.replace(read).is_none())
+            }
             (SRPX_QUICK_KEYS, entry) if entry.len() == roster * QUICK_KEYS_PLACE => {
                 let read: Option<Vec<[Order; MAX_KITS]>> = entry
                     .chunks_exact(QUICK_KEYS_PLACE)
@@ -1513,11 +1528,11 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
         }
     }
     // A block of no entries: never sent.
-    if (wide, block, privacy, start) == (None, None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
+    if (wide, block, privacy, start, view) == (None, None, None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
         return Err(StaticInfoError::SrpBlock);
     }
     let (privacy, start) = (privacy.unwrap_or(Privacy::Public), start.unwrap_or(Start::Countdown));
-    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy, start })
+    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy, start, view: view.unwrap_or_default() })
 }
 
 /// srp's block after the options, or after a late joiner's profile (no
@@ -1525,7 +1540,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
 /// when it is over a byte, then the mode's entry, then the places' `faces`
 /// when one is not 0, then the places' `notices` when the mode has a notice
 /// (every place's, 0 or 1), then a private room's entry, then the entry of a
-/// match that plays at once; nothing when it has none of them.
+/// match that plays at once, then the confirmed-view trial's; nothing when it has none of them.
 #[allow(clippy::too_many_arguments)]
 fn write_srp_block(
     map_id: Option<MapId>,
@@ -1535,6 +1550,7 @@ fn write_srp_block(
     quick_keys: Option<&[[Order; MAX_KITS]]>,
     privacy: Privacy,
     start: Start,
+    view: rewind::View,
     out: &mut Vec<u8>,
 ) {
     let mut entries = Vec::new();
@@ -1575,6 +1591,10 @@ fn write_srp_block(
     match start {
         Start::Countdown => {}
         Start::AtOnce => entries.extend([SRPX_START_AT_ONCE, 1, 1]),
+    }
+    if let Some(entry) = view.entry() {
+        entries.extend([SRPX_CONFIRMED_VIEW, entry.len() as u8]);
+        entries.extend(entry);
     }
     if !entries.is_empty() {
         out.extend(SRPX_MAGIC);
@@ -1729,6 +1749,7 @@ mod tests {
             privacy: Privacy::Public,
             ladder: None,
             start: Start::Countdown,
+            view: rewind::View::Present,
         }
     }
 
@@ -1757,6 +1778,41 @@ mod tests {
         assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
     }
 
+    /// A match of the confirmed-view trial: its entry `{13, 2, cap, forward}` last, after a private
+    /// room's; read back. Without it the options are as they were. Twice, of another length, a cap of
+    /// 0 or over 150, a forward share over 100, or in a late joiner's profile: refused.
+    #[test]
+    fn a_trial_matchs_options_end_with_its_view_and_read_back() {
+        let plain = options(vec![alice()]);
+        let without = options_bytes(&plain, dictionary()).unwrap();
+        let view = rewind::View::Confirmed(rewind::Rule {
+            cap: rewind::Cap::new(150).unwrap(),
+            forward: rewind::Forward::new(100).unwrap(),
+        });
+        let trial = MatchOptions { view, ..plain.clone() };
+        let bytes = options_bytes(&trial, dictionary()).unwrap();
+        assert_eq!(bytes[without.len()..], b"SRPX\x0d\x02\x96\x64"[..]);
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(trial.clone()));
+        let private = MatchOptions { privacy: Privacy::PrivateRoom, ..trial };
+        let bytes = options_bytes(&private, dictionary()).unwrap();
+        assert!(bytes.ends_with(b"SRPX\x08\x01\x01\x0d\x02\x96\x64"), "after a private room's");
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(private));
+        for bad in [
+            &b"SRPX\x0d\x02\x00\x64"[..],
+            b"SRPX\x0d\x02\x97\x64",
+            b"SRPX\x0d\x02\x96\x65",
+            b"SRPX\x0d\x01\x96",
+            b"SRPX\x0d\x03\x96\x64\x00",
+            b"SRPX\x0d\x02\x96\x64\x0d\x02\x96\x64",
+        ] {
+            assert_eq!(parse_options(&[&without[..], bad].concat(), dictionary()), Err(StaticInfoError::SrpBlock), "{bad:?}");
+        }
+        let mut profile = Vec::new();
+        write_profile(&alice(), dictionary(), &mut profile);
+        profile.extend(b"SRPX\x0d\x02\x96\x64");
+        assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
+    }
+
     /// A Blackout map of the test data.
     fn blackout_map() -> maps::MatchMap {
         maps::playable()
@@ -1769,9 +1825,9 @@ mod tests {
     fn freeze_tag_options_have_a_versioned_mode_entry() {
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
+        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, Start::Countdown, rewind::View::Present, &mut block);
         assert_eq!(block, b"SRPX\x06\x01\x01");
-        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown }));
+        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown, view: rewind::View::Present }));
         for bytes in [b"SRPX\x06\x01\x00".as_slice(), b"SRPX\x06\x01", b"SRPX\x06\x02\x01\x01", b"SRPX\x06\x01\x01\x02\x01\x01"] {
             assert_eq!(read(bytes), Err(StaticInfoError::SrpBlock), "{bytes:?}");
         }
@@ -1921,16 +1977,16 @@ mod tests {
         let wide = MapId::new(300);
         let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
+        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, rewind::View::Present, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01");
-        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown });
+        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown, view: rewind::View::Present });
         assert_eq!(read(&block), entries(SrpBlock::Plain));
         let mut block = Vec::new();
-        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
+        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, Start::Countdown, rewind::View::Present, &mut block);
         assert_eq!(block, b"SRPX\x04\x02\x2c\x01\x03\x02\x1e\x00");
         assert_eq!(read(&block), entries(SrpBlock::FreeForAll { kills_to_win: 30 }));
         let mut block = Vec::new();
-        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
+        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, rewind::View::Present, &mut block);
         assert!(block.is_empty());
         // The entry of an id of a byte, twice, short, or a block of none:
         // refused.

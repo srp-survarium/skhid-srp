@@ -146,6 +146,34 @@ little (4.7 cm instead of 1.5 at 40 ms pings), so one age is enough for the firs
   public matches: until then no existing match computes anything else.
 - Bots declare nothing: their shots are today's.
 
+### How the server sets it
+
+The lobby decides a match's view when it makes it, from one setting read at start,
+`SRP_CONFIRMED_VIEW` (`servers/lobby-server/src/v026g/trial.rs`):
+
+| Value | Matches made with the confirmed view |
+|---|---|
+| unset, empty or `off` | none |
+| `rooms <cap ms> <forward %> <name>[,<name>...]` | a private room's (with a PIN, with bots or both) whose owner is a named account |
+| `everywhere <cap ms> <forward %>` | every match |
+
+A value srp cannot read stops it at start, saying what it expected. The room window has no
+tick box for it yet: naming the accounts is its first form, which needs no movie change.
+The match server writes the entry into the match's static info (`static_info::
+SRPX_CONFIRMED_VIEW`), the same in a late joiner's 0xE4 and so in its recording and replay;
+the log's line of the match made ends `, confirmed view (cap 150 ms, forward 100 %)`, the
+recording's header has `confirmed_view`, the `.sur` converter prints it. Turning it off is
+the setting and a restart: a match keeps the view it was made with.
+
+- **Kit changes.** The result counts a kit choice (0..=2) made before play, as before; an age
+  declaration (3..=13), the Dead Man's Switch (0x80) and any other byte are relayed as today
+  and never counted (`rewind::Choice::Kit` is exactly the bytes the count took before).
+- **The server's bots.** They declare no age. A human's shot at a bot is tested where the
+  human's game showed the bot (his declared age, capped); a bot's shot at a human is tested
+  at age 0, where the human is, as today. The bots aim from the worlds as before and need no
+  change. They read a world through the server's world check, so the record (tag 0x57) is
+  read or refused there: the check's part.
+
 ## What is in a world
 
 In a trial match every player's state carries the record (`rewind::Record`: the ring and the
@@ -212,7 +240,7 @@ showed and of shots its own player fired or took.
 | Rules: `crates/rewind` (view, ring, kit byte, declared age, record, path) | implemented, host-tested |
 | Exe patch 324: draw, rewind, record, estimator and sender | not started |
 | Checks: record view, kit byte, static-info entry in `srp-validate` | not started |
-| Server: the switch (off by default), the entry, bots' world reader | not started |
+| Server: the switch (off by default), the entry, the kit-change count, recording and log | implemented, tested in the match server's scripted matches |
 | Measurement: per-match summary at a match's end, hit registration, kills behind cover | not started |
 | Saving: remote players simulated only to the confirmed time | design only |
 

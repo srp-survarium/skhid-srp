@@ -60,6 +60,19 @@ pub fn privacy(kind: MatchKind) -> Privacy {
     if kind.pin_room() { Privacy::PrivateRoom } else { Privacy::Public }
 }
 
+/// How a match's line in the log names its view: nothing for today's, the trial's two numbers
+/// otherwise.
+pub fn view_note(view: rewind::View) -> String {
+    match view {
+        rewind::View::Present => String::new(),
+        rewind::View::Confirmed(rule) => format!(
+            ", confirmed view (cap {} ms, forward {} %)",
+            rule.cap.age().ms(),
+            rule.forward.percent()
+        ),
+    }
+}
+
 /// One player of a match to be made. The roster place is the player's
 /// position in [`MatchSetup::players`].
 #[derive(Clone, Debug, PartialEq)]
@@ -119,6 +132,10 @@ pub struct MatchSetup {
     /// ([`MatchEnd::NotMade`]; `docs/notes/match.md` section 34). `None`
     /// (clan matches, against bots): the clients' rule alone.
     pub room_minimum: Option<u8>,
+    /// How its games show the other players and test shots at them (`confirmed-view-trial.md`): today's
+    /// ([`rewind::View::Present`]) unless the lobby's trial setting asks for the confirmed view. Its
+    /// static info says it, to its first players and to every late joiner alike.
+    pub view: rewind::View,
 }
 
 /// Where the players of a made match connect.
@@ -235,6 +252,8 @@ pub(crate) struct Formed {
     /// written into the options (entry 11), the kit and the ladder into every profile, a late
     /// joiner's too. Some exactly on a map of mode 20 ([`race_of`]).
     pub race: Option<arms_race::Race>,
+    /// [`MatchSetup::view`].
+    pub view: rewind::View,
 }
 
 impl Formed {
@@ -677,6 +696,7 @@ impl MatchRegistry {
             privacy: privacy(setup.kind),
             ladder,
             start: Start::of_roster(places.len()),
+            view: setup.view,
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -711,6 +731,7 @@ impl MatchRegistry {
                 room_minimum: setup.room_minimum,
                 keeper,
                 race,
+                view: setup.view,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -722,11 +743,12 @@ impl MatchRegistry {
         };
         let (bots, driven) = (count(|place| place.bot), count(|place| place.driven));
         log::info!(
-            "Match {match_id:#x} made: map {} ({}, mode {}), {} players{}{}{}",
+            "Match {match_id:#x} made: map {} ({}, mode {}), {} players{}{}{}{}",
             map.id,
             map.name,
             played.lobby_number(),
             options.players.len(),
+            view_note(setup.view),
             if setup.kind.vs_bots() {
                 ", one player against the server's bots"
             } else {
@@ -846,6 +868,7 @@ impl MatchRegistry {
                 privacy: privacy(next.kind),
                 ladder: next.race.map(|race| *race.ladder()),
                 start: next.start(),
+                view: next.view,
             },
             Dictionary::shared(),
         )
