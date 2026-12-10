@@ -292,6 +292,102 @@ impl Overdose {
     }
 }
 
+/// The overdose's look on the viewed player's screen (the owner, 2026-12-10:
+/// "a heartbeat sound", "strong and debilitating", "it can even change
+/// rendering to make lights more bright", not "half the screen w/black"): a
+/// heartbeat from the overlap's first moment, faster as it goes on, each beat
+/// heard and given to the last post-process pass with how far the overlap
+/// has gone ([`OverdoseFrame`]); clear the moment it ends. Only the screen:
+/// nothing a match computes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OverdoseLook {
+    Clear,
+    /// The overlap's ms at which the next beat comes.
+    Beating { next_ms: u32 },
+}
+
+/// What the screen does at a frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum OverdoseShow {
+    /// A heartbeat: the picture's pulse and the sound; how far the overlap
+    /// has gone, 0 to 1 at [`OverdoseLook::FULL_MS`].
+    Beat(f32),
+    /// The overlap is over: the picture as it was.
+    Clear,
+}
+
+/// The overdose as one frame's last post-process pass draws it
+/// (srp-026g/shaders/sm_4_0/aberration.ps's `overdose`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverdoseFrame {
+    /// How far the overlap has gone, 0 to 1.
+    level: f32,
+    /// The last heartbeat's strength now, 0 to 1.
+    pulse: f32,
+}
+
+impl OverdoseFrame {
+    /// A beat's second thump after its first and its strength; how long
+    /// each takes to fade (ms).
+    const SECOND_MS: f32 = 170.0;
+    const SECOND: f32 = 0.65;
+    const FALL_MS: f32 = 300.0;
+
+    /// One thump `t` ms after it: 1, falling to 0 at FALL_MS.
+    fn thump(t: f32) -> f32 {
+        let left = (1.0 - t / Self::FALL_MS).max(0.0);
+        if t >= 0.0 { left * left } else { 0.0 }
+    }
+
+    /// The overdose `since_beat_ms` after a beat told with `level`.
+    pub fn at(level: f32, since_beat_ms: u32) -> OverdoseFrame {
+        let t = since_beat_ms as f32;
+        let pulse = Self::thump(t) + Self::SECOND * Self::thump(t - Self::SECOND_MS);
+        OverdoseFrame { level: level.clamp(0.0, 1.0), pulse: pulse.min(1.0) }
+    }
+
+    /// aberration_parameters.w: 1 + the level's thousandths + the pulse
+    /// (its fraction, under 1); 0.26g's 0 is no overdose.
+    pub fn carried(self) -> f32 {
+        1.0 + (self.level * 1000.0 + 0.5) as u32 as f32 + self.pulse.min(0.999)
+    }
+}
+
+impl OverdoseLook {
+    /// The overlap's ms at which the look is at its full (5 s: a clean
+    /// infection pool's whole at 20 a second).
+    pub const FULL_MS: u32 = 5000;
+    /// A beat's period at the overlap's start and at its full (92 to 150 a
+    /// minute).
+    const FIRST_PERIOD_MS: u32 = 650;
+    const LAST_PERIOD_MS: u32 = 400;
+
+    fn level(elapsed_ms: u32) -> f32 {
+        elapsed_ms.min(Self::FULL_MS) as f32 / Self::FULL_MS as f32
+    }
+
+    fn period_ms(level: f32) -> u32 {
+        let span = (Self::FIRST_PERIOD_MS - Self::LAST_PERIOD_MS) as f32;
+        Self::FIRST_PERIOD_MS - (span * level) as u32
+    }
+
+    /// The look at a frame where the viewed player's overlap has run
+    /// `overlap` ms (none: no overlap, or nobody viewed).
+    pub fn frame(self, overlap: Option<u32>) -> (OverdoseLook, Option<OverdoseShow>) {
+        match (self, overlap) {
+            (OverdoseLook::Clear, None) => (self, None),
+            (OverdoseLook::Beating { .. }, None) => (OverdoseLook::Clear, Some(OverdoseShow::Clear)),
+            // a beat due, the first one, or one a rollback took the overlap back before
+            (OverdoseLook::Beating { next_ms }, Some(at))
+                if at < next_ms && next_ms - at <= Self::FIRST_PERIOD_MS => (self, None),
+            (_, Some(at)) => {
+                let level = Self::level(at);
+                (OverdoseLook::Beating { next_ms: at + Self::period_ms(level) }, Some(OverdoseShow::Beat(level)))
+            }
+        }
+    }
+}
+
 /// The player's effective crouch (the controller's, which stays crouched
 /// under a low ceiling), not the crouch key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -553,6 +649,48 @@ impl Skills {
 pub fn on_overdose_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::overdose_tick(ctx);
     Flow::Continue
+}
+
+/// Every frame of a match: the overdose's look on the player the hud shows
+/// (its beats fed to the picture and heard), clear at the overlap's end.
+pub fn on_overdose_view(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::overdose_view(ctx);
+    Flow::Continue
+}
+
+/// The frame's last post-process pass chosen: with its aberration while the
+/// overdose is fed.
+pub fn on_last_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::overdose_last_pass(ctx);
+    Flow::Continue
+}
+
+/// The last pass's aberration_parameters: the overdose in its w.
+pub fn on_aberration_constant(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::overdose_constant(ctx);
+    Flow::Continue
+}
+
+/// The heartbeat's query came back.
+pub fn on_loaded(results: crate::vostok::resources::QueryResults<'_>, tag: crate::vostok::resources::QueryTag) {
+    medical::heartbeat_loaded(results, tag);
+}
+
+/// The match's scene is left: the beats stopped.
+pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::overdose_left(ctx.thread());
+    Flow::Continue
+}
+
+/// A part's hit_by_type: the overdose's hit passes over its modifiers,
+/// protectors (a worn oxygen tank's, a drug's) and armour (the owner: "it
+/// cannot be reduced").
+pub fn on_unreduced(ctx: &mut Context<'_>) -> Flow<crate::vostok::MedicalSkillsOnUnreducedExit> {
+    if medical::dose_in_flight(ctx.thread()) {
+        Flow::Exit(crate::vostok::MedicalSkillsOnUnreducedExit::Unreduced)
+    } else {
+        Flow::Continue
+    }
 }
 
 pub fn on_duration_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -936,6 +1074,50 @@ mod tests {
         assert_eq!(core::iter::empty().collect::<Relieved>(), Relieved::None);
         assert_eq!(Relieved::Medkit.painkiller(), Painkiller::Inactive);
         assert_eq!(Relieved::Both.painkiller(), Painkiller::Active);
+    }
+    #[test]
+    fn an_overlap_beats_faster_as_it_goes_on_and_clears_at_its_end() {
+        let look = OverdoseLook::Clear;
+        assert_eq!(look.frame(None), (OverdoseLook::Clear, None));
+        // its first moment beats at once, at the slowest
+        let (look, show) = look.frame(Some(0));
+        assert_eq!((look, show), (OverdoseLook::Beating { next_ms: 650 }, Some(OverdoseShow::Beat(0.0))));
+        assert_eq!(look.frame(Some(600)), (look, None));
+        let (look, show) = look.frame(Some(650));
+        assert_eq!(show, Some(OverdoseShow::Beat(0.13)));
+        assert_eq!(look, OverdoseLook::Beating { next_ms: 650 + 618 });
+        // at its full and past it: the fastest, the level 1
+        assert_eq!(look.frame(Some(6000)), (OverdoseLook::Beating { next_ms: 6400 }, Some(OverdoseShow::Beat(1.0))));
+        // a rollback far before the next beat beats again from there
+        let far = OverdoseLook::Beating { next_ms: 4000 };
+        assert_eq!(far.frame(Some(1000)).0, OverdoseLook::Beating { next_ms: 1000 + 600 });
+        // the end, wherever it comes
+        assert_eq!(look.frame(None), (OverdoseLook::Clear, Some(OverdoseShow::Clear)));
+        // the beats over a whole 5 s overlap: about 9, each period shorter
+        let (mut look, mut beats) = (OverdoseLook::Clear, vec![]);
+        for at in (0..5000).step_by(50) {
+            let (next, show) = look.frame(Some(at));
+            if let Some(OverdoseShow::Beat(_)) = show {
+                beats.push(at);
+            }
+            look = next;
+        }
+        assert!((9..=10).contains(&beats.len()), "{beats:?}");
+        assert!(beats.windows(3).all(|w| w[2] - w[1] <= w[1] - w[0]), "{beats:?}");
+    }
+    #[test]
+    fn a_frame_carries_its_level_and_pulse_in_one_number() {
+        let at = |level, ms| OverdoseFrame::at(level, ms).carried();
+        // the beat's first thump, its fall, the second thump, the rest
+        assert!((at(0.0, 0) - 1.999).abs() < 1e-4);
+        assert!(at(0.0, 160) < at(0.0, 170), "the second thump");
+        assert!(at(0.0, 2000) - 1.0 < 1e-3);
+        // the level in whole thousandths, the pulse its fraction, as the shader reads them back
+        let w = at(0.5, 100);
+        assert_eq!((w - 1.0).floor(), 500.0);
+        assert!(((w - w.floor()) - (1.0 - 100.0 / 300.0f32).powi(2)).abs() < 1e-3);
+        assert_eq!((at(1.7, 0) - 1.0).floor(), 1000.0, "the level is at most 1");
+        assert!(at(0.0, 0) > 0.5, "an overdose is never 0.26g's 0");
     }
     #[test]
     fn an_overlap_costs_its_rate_a_second() {
