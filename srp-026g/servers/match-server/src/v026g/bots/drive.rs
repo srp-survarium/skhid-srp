@@ -7785,22 +7785,10 @@ mod tests {
         bot.intent = Intent { go: Go::To { at: goal, within_m: 0.20 }, pace: Pace::Walk, fire: false, ..Intent::stay() };
         let me = PlaceView { feet, yaw: kin::yaw_of([1.0, 0.0]), velocity: [0.0, 0.0], ..on_the_slab(feet.x, kin::yaw_of([1.0, 0.0]), 0.0) };
         let view = MatchView {
-            clock: 1_000,
             mode: super::view::Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone()],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 1_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: super::smoke::Clouds::default(),
+            ..MatchView::for_test(1_000, vec![me.clone()])
         };
         let mut searching = Searching::default();
         searching.new_poll(10_000, [1, 0]);
@@ -8524,22 +8512,10 @@ mod carrier_tests {
             ..super::tests::on_the_slab(landing.x, kin::yaw_of([1.0, 0.0]), 0.0)
         };
         let view = MatchView {
-            clock: 10_000,
             mode: super::view::Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone()],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 10_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: super::smoke::Clouds::default(),
+            ..MatchView::for_test(10_000, vec![me.clone()])
         };
         let mut searching = Searching::default();
         let mut press = body::PressMatch::default();
@@ -8604,22 +8580,10 @@ mod carrier_tests {
             ..me.clone()
         };
         let view = MatchView {
-            clock: 2_050,
             mode: super::view::Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone(), close_mate],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 2_050,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: super::smoke::Clouds::default(),
+            ..MatchView::for_test(2_050, vec![me.clone(), close_mate])
         };
         let mut searching = Searching::default();
         let mut press = body::PressMatch::default();

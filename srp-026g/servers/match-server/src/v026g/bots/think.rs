@@ -2263,24 +2263,7 @@ mod phase_tests {
     }
 
     fn view_at(clock: u32, places: Vec<PlaceView>) -> MatchView {
-        MatchView {
-            clock,
-            mode: Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: vec![],
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: vec![],
-            smoke: Default::default(),
-        }
+        MatchView::for_test(clock, places)
     }
 
     /// Two enemies seen at 1 s, neither the target.

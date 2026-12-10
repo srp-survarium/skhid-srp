@@ -2765,7 +2765,7 @@ mod scenarios {
     use crate::v026g::bots::rng::Rng;
     use crate::v026g::bots::sense::{self, RayBudget};
     use crate::v026g::bots::tuning::{SenseTuning, SmokeTuning, Tuning};
-    use crate::v026g::bots::view::{MatchView, Mode, PlaceView};
+    use crate::v026g::bots::view::{MatchView, PlaceView};
 
     fn body(place: Place, team: u8, feet: Vec3) -> PlaceView {
         PlaceView {
@@ -2798,21 +2798,6 @@ mod scenarios {
     /// The bot at `me` facing +z, an enemy at `him`, the clouds centred at `clouds` (all poured at 0), at `clock`.
     fn view(me: Vec3, him: Vec3, clouds: &[Vec3], clock: u32) -> MatchView {
         MatchView {
-            clock,
-            mode: Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places: vec![body(0, 0, me), body(1, 1, him)],
-            batteries: vec![],
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
             smoke: Clouds::new(
                 clouds
                     .iter()
@@ -2827,6 +2812,7 @@ mod scenarios {
                     })
                     .collect(),
             ),
+            ..MatchView::for_test(clock, vec![body(0, 0, me), body(1, 1, him)])
         }
     }
 

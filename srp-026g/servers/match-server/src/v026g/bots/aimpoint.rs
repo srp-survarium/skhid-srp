@@ -946,7 +946,6 @@ mod tests {
     use crate::v026g::bots::reflex::{CombatTuning, Reflex};
     use crate::v026g::bots::rng::Rng;
     use crate::v026g::bots::tuning::{AimTuning, SenseTuning};
-    use crate::v026g::bots::view::Mode;
     use crate::v026g::drive::key;
 
     fn body(place: Place, team: u8, feet: Vec3, crouched: bool) -> PlaceView {
@@ -978,24 +977,7 @@ mod tests {
     }
 
     fn view_of(places: Vec<PlaceView>) -> MatchView {
-        MatchView {
-            clock: 0,
-            mode: Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: vec![],
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
-        }
+        MatchView::for_test(0, places)
     }
 
     /// A wall in the plane z = `z` from x = `x0` to `x1`, from `y0` up to
@@ -2119,22 +2101,11 @@ mod tests {
             ..body(1, 1, Vec3::new(0.0, 0.0, -1.6), false)
         };
         let view = MatchView {
-            clock: full,
             mode: Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone(), enemy.clone()],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: full,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
             smoke: clouds,
+            ..MatchView::for_test(full, vec![me.clone(), enemy.clone()])
         };
 
         // Open world in smoke: Sight::update recovers the target via fix_feet and aims forward (+z).

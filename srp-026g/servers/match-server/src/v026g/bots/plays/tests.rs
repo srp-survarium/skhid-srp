@@ -101,14 +101,7 @@ impl Scenario {
         });
         let tactics = Tactics::new(world, 1.0);
         let view = MatchView {
-            clock: 300_000,
             mode,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places: Vec::new(),
-            batteries: Vec::new(),
-            marks: vec![],
             containers: vec![
                 ContainerView {
                     id: 0,
@@ -123,13 +116,8 @@ impl Scenario {
                     batteries: 0,
                 },
             ],
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 299_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
+            ..MatchView::for_test(300_000, Vec::new())
         };
         // The bots as they were, an option on where a test says so (the owner's set is the defaults).
         let mut tuning = Tuning::all_off();
