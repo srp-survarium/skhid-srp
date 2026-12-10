@@ -3750,6 +3750,71 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// [read-set keys] The perturb-unread-cells audit: over a world of 1 m floor tiles (a low floor, a riser, a high floor), a
+    /// memo written once; then one tile at a time (a seeded roll) raised 3 cm and the grid built through the memo at verify=1.
+    /// Every job taken (its read set held: none of its cells, none of its box's faces changed) is run again on the changed
+    /// world and gives its stored result, and the build is the full build's: no job read a cell its read set left out.
+    #[test]
+    fn a_tile_no_read_set_holds_changes_no_taken_job() {
+        let top = 1.30;
+        let tiles = |raised: Option<(i32, i32)>| {
+            let mut tris = Vec::new();
+            for (x0, x1, y) in [(-2, 5, 0.0), (5, 12, top)] {
+                for x in x0..x1 {
+                    for z in 0..6 {
+                        let y = if raised == Some((x, z)) { y + 0.03 } else { y };
+                        let (x, z) = (x as f32, z as f32);
+                        quad(&mut tris, Vec3::new(x, y, z), Vec3::new(x, y, z + 1.0), Vec3::new(x + 1.0, y, z + 1.0), Vec3::new(x + 1.0, y, z));
+                    }
+                }
+            }
+            quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
+            tris
+        };
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let b = Body { jump_window_cut: true, window_leads_flown: true, ..body(true) };
+        let dir = std::env::temp_dir().join(format!("srp-memo-audit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let build = |tris: &[Triangle], memo: &mut Memo| {
+            WalkGrid::build_kept_memo(tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
+        };
+        let mut written = Memo::new(Mode::WriteOnly, dir.clone(), 29);
+        build(&tiles(None), &mut written);
+        assert!(written.stats.iter().filter(|s| s.items > 0).count() >= 4, "the sites ran: {:?}", written.stats);
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let (mut taken, mut flown) = (0usize, 0usize);
+        for _ in 0..8 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            let (x, z) = ((seed % 14) as i32 - 2, ((seed >> 8) % 6) as i32);
+            let tris = tiles(Some((x, z)));
+            let full = build(&tris, &mut Memo::off());
+            // Each perturbation against the first memo alone: a copy, so the misses one writes do not serve the next.
+            let copy = dir.with_extension(format!("{x}-{z}"));
+            let _ = std::fs::remove_dir_all(&copy);
+            std::fs::create_dir_all(&copy).unwrap();
+            for e in std::fs::read_dir(&dir).unwrap() {
+                let e = e.unwrap();
+                std::fs::copy(e.path(), copy.join(e.file_name())).unwrap();
+            }
+            let mut used = Memo::new(Mode::Verify { per_million: 1_000_000 }, copy.clone(), 29);
+            let g = build(&tris, &mut used);
+            assert_eq!(g.digest_full(), full.digest_full(), "tile ({x}, {z}) raised: the full build");
+            assert_eq!(g.off_links(), full.off_links(), "tile ({x}, {z}) raised: the off links");
+            assert!(
+                used.stats.iter().all(|s| s.errors == 0 && s.verified == s.hits),
+                "tile ({x}, {z}) raised: every taken job run again and equal: {:?}",
+                used.stats
+            );
+            taken += used.stats.iter().map(|s| s.hits).sum::<usize>();
+            flown += used.stats.iter().map(|s| s.misses).sum::<usize>();
+            let _ = std::fs::remove_dir_all(copy);
+        }
+        assert!(taken > 0 && flown > 0, "some jobs taken, some flown again: {taken} taken, {flown} flown");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// [incremental grids] A memo build's keys move with what its jobs read only: written for one body and world, a build with a
     /// switch no site's jobs name flipped (`keep_last_resorts`) and a build with a post far out of every window grown taller take
     /// every job from the memo; a face added near the jump misses some. Each is that body's and world's full build, byte for byte and
