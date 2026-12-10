@@ -7771,3 +7771,10 @@ va	name	location	role	basis
 0x002d4910	survarium::game_world_core::world_events_insert_before [descriptive]	EAX	the event node (+1Ch next, +20h prev)	observed
 0x002d4910	survarium::game_world_core::world_events_insert_before [descriptive]	EDX	the node to insert before; 0 for the end	observed
 0x002d4910	survarium::game_world_core::world_events_insert_before [descriptive]	entry ESP+4	the list {+0 count, +4 first, +8 last}	observed
+0x00392300	vostok::animation::animation_player::tree_next_event_time	ECX	the animation player (a player's +750h)	observed
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	ECX	the local or replay network client (game+53ACh); its get_active_player (vtable +50h) for the place, then vtable +5Ch, then switch_to_player_camera 0x1F8200 with 1: camera mode 0, first person	observed
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	entry ESP+4	the game world	observed
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	entry ESP+8	roster place (the replay player's select_player 0x233EBD passes it)	observed
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	ECX	the local or replay network client (game+53ACh); its get_active_player (vtable +50h) for the place, then vtable +5Ch, then switch_to_player_camera 0x1F8200 with 0: camera mode 2, third person	observed
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	entry ESP+4	the game world	observed
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	entry ESP+8	roster place (the replay player's select_player 0x233EBD passes it)	observed
