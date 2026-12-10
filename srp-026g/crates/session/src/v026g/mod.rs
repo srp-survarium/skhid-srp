@@ -683,6 +683,23 @@ impl GameAccounts {
         SkillTakers(takers)
     }
 
+    /// Every player's kills and deaths by match level, test bots ([`bots`]) and accounts that
+    /// never played left out: (account id, name, the stats the team split reads), for the wiki's
+    /// team-balance example. Locks each account in turn: call it with none locked.
+    pub fn level_stats(&self) -> Vec<(u32, String, level_stats::LevelStats)> {
+        let accounts: Vec<(u32, Arc<Mutex<Account>>)> =
+            self.accounts.locked().iter().map(|(id, account)| (*id, account.clone())).collect();
+        let bots = self.bots.locked().clone();
+        accounts
+            .into_iter()
+            .filter_map(|(id, account)| {
+                let account = account.locked();
+                (!bots.contains(&account.name.to_ascii_lowercase()) && !account.level_stats.rows().is_empty())
+                    .then(|| (id, account.name.clone(), account.level_stats.clone()))
+            })
+            .collect()
+    }
+
     /// How many times each item is in the kits of the players' active presets
     /// (the kits, [`presets`]), a kit holding it twice counting twice, for the
     /// wiki's equipment page: accounts that played a match, test bots
