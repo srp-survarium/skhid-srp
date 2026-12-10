@@ -36,7 +36,9 @@ impl SurfaceKey {
     /// The key spread over 32 bits (Fibonacci hashing): its top bits pick a
     /// slot of a table of a power of two.
     pub fn spread(self) -> u32 {
-        self.0.wrapping_mul(0x9E37_79B1)
+        // 2^32 / the golden ratio, odd
+        const GOLDEN: u32 = 0x9E37 << 16 | 0x79B1;
+        self.0.wrapping_mul(GOLDEN)
     }
 
     #[cfg(test)]
