@@ -77,13 +77,7 @@ pub(crate) fn walls() -> &'static [(String, f32)] {
 pub(crate) fn doll() -> Option<&'static str> {
     static DOLL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     DOLL.get_or_init(|| {
-        const KEY: &str = "\"hud_doll\":";
-        let source = std::str::from_utf8(SCRIPT.source()).ok()?;
-        let at = source.find(KEY)? + KEY.len();
-        let doll: serde_json::Value = serde_json::Deserializer::from_str(&source[at..])
-            .into_iter()
-            .next()?
-            .ok()?;
+        let doll = hud_doll()?;
         let mut defs = String::new();
         for (name, uri) in doll["art"].as_object()? {
             let part = doll["parts"]
@@ -127,6 +121,30 @@ pub(crate) fn doll() -> Option<&'static str> {
         ))
     })
     .as_deref()
+}
+
+/// The page's script's `DATA.hud_doll`, if the build has it.
+fn hud_doll() -> Option<&'static serde_json::Value> {
+    static DOLL: std::sync::OnceLock<Option<serde_json::Value>> = std::sync::OnceLock::new();
+    DOLL.get_or_init(|| {
+        const KEY: &str = "\"hud_doll\":";
+        let source = std::str::from_utf8(SCRIPT.source()).ok()?;
+        let at = source.find(KEY)? + KEY.len();
+        serde_json::Deserializer::from_str(&source[at..])
+            .into_iter()
+            .next()?
+            .ok()
+    })
+    .as_ref()
+}
+
+/// The hit boxes as the calculator's doll traces them from the front (`hud_doll.zones.front`):
+/// each `{part, transform, d}`, an SVG path in the doll's frame (`viewBox="58 -28 73 114"`, the
+/// paths under `translate(63 -24.65)`). Empty if the build has no doll.
+pub(crate) fn doll_zones() -> &'static [serde_json::Value] {
+    hud_doll()
+        .and_then(|doll| doll["zones"]["front"].as_array())
+        .map_or(&[], Vec::as_slice)
 }
 
 /// The files the page loads: address, content type, bytes. Every file of

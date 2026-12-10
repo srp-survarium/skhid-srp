@@ -323,6 +323,23 @@ const CARDS = {
   },
 };
 
+// One button group ([node, value] pairs): picking one clears the others; picking the picked one
+// again clears it. onPick(its value, or null for none).
+function oneOf(buttons, onPick) {
+  const row = el("div", { class: "fx-items" });
+  for (const [node, value] of buttons) {
+    node.setAttribute("aria-pressed", "false");
+    node.addEventListener("click", () => {
+      const on = node.getAttribute("aria-pressed") !== "true";
+      for (const other of row.children) other.setAttribute("aria-pressed", "false");
+      if (on) node.setAttribute("aria-pressed", "true");
+      onPick(on ? value : null);
+    });
+    row.append(node);
+  }
+  return row;
+}
+
 // Every source of a kit modifier (DATA.src[param]): each slot one choice (a piece's built-in value,
 // its icon and every piece's name in its title, or "<slot> roll" with its grades; never both), the
 // boosters and sets as toggles, the skills by rank; onSum(the sum the game adds up).
@@ -331,21 +348,7 @@ function sources(param, onSum, show = signed) {
   const sum = () => [...parts.values()].reduce((a, b) => a + b, 0);
   const set = (key, v) => { parts.set(key, v); onSum(sum()); };
   const box = el("div", { class: "fx-sources" });
-  // One button group: picking one clears the others; picking the picked one again clears it.
-  const group = (key, buttons) => {
-    const row = el("div", { class: "fx-items" });
-    for (const [node, value] of buttons) {
-      node.setAttribute("aria-pressed", "false");
-      node.addEventListener("click", () => {
-        const on = node.getAttribute("aria-pressed") !== "true";
-        for (const other of row.children) other.setAttribute("aria-pressed", "false");
-        if (on) node.setAttribute("aria-pressed", "true");
-        set(key, on ? value : 0);
-      });
-      row.append(node);
-    }
-    return row;
-  };
+  const group = (key, buttons) => oneOf(buttons, v => set(key, v ?? 0));
   const item = (icon, label, value, title) => el("button", { type: "button", class: "fx-item", title },
     icon ? el("img", { src: icon, alt: "" }) : null, el("span", { text: label }), el("b", { text: show(value) }));
   src.slots.forEach((slot, i) => {
@@ -526,11 +529,6 @@ CARDS.prices = box => {
   paint(10);
 };
 
-for (const box of document.querySelectorAll("[data-fx]")) {
-  const make = CARDS[box.dataset.fx];
-  if (make) make(box);
-}
-
 // A room of real players at a match level: their K/D there, who is strong, and the sides the
 // lobby's own split deals them to (computed by the server, `rooms::sides`).
 CARDS.teams = box => {
@@ -552,3 +550,233 @@ CARDS.teams = box => {
   box.append(row(T("Match level"), slider(0, levels.length - 1, 1, most, v => String(levels[v].level), paint)), out);
   paint(most);
 };
+
+// A pool's bar: its loss of its health in its colour, and `dim` (a smaller share it did not take)
+// greyed over it.
+function poolBar(pool, loss, dim = null) {
+  const fill = (v, cls) => {
+    const node = el("i", { class: cls });
+    node.style.width = `${Math.min(100, Math.max(0, v / pool.health * 100)).toFixed(1)}%`;
+    return node;
+  };
+  return el("div", { class: "fx-bar" }, fill(loss, `fx-${pool.kind}`), dim != null ? fill(dim, "fx-dim") : null);
+}
+
+// A table: its head's texts, then rows of cells (a node or a text; a text starting "~" greyed).
+function table(head, rows) {
+  const cell = (tag, v) => (v instanceof Node ? el(tag, {}, v)
+    : String(v).startsWith("~") ? el(tag, { class: "fx-dim-text", text: String(v).slice(1) }) : el(tag, { text: String(v) }));
+  return el("div", { class: "table-scroll" }, el("table", { class: "protection" },
+    el("thead", {}, el("tr", {}, ...head.map(h => el("th", { text: h })))),
+    el("tbody", {}, ...rows.map(([first, ...rest]) => el("tr", {}, cell("th", first), ...rest.map(v => cell("td", v)))))));
+}
+
+// One bullet through two hit boxes (docs/notes/bullet_flight.md, "A body is always pierced",
+// 0x32DA3C..0x32DA68): the first box takes the bullet's damage D and penetration P; then
+// k = the weapon's least damage ÷ D, and the bullet goes on with D × k and P × k (patch 173 leaves
+// that P as it is). Each box's own armour (hit_by_type 0x32A058). Each pool keeps the larger of
+// the bullet's two shares, never their sum (its one record a bullet, 0x32A13F..0x32A215).
+CARDS.through = box => {
+  const X = DATA.through;
+  if (!X.pairs.length) return;
+  const state = { ...startGun(), distance: DATA.example.distance, pair: 0, armour: [0, DATA.example.armour] };
+  const out = el("div", { class: "fx-out" });
+  const labels = [el("span", { class: "fx-label" }), el("span", { class: "fx-label" })];
+  // The doll from the front, each box of the pair in its pool's colour.
+  const doll = parts => {
+    if (!X.doll.length) return null;
+    const kind = part => (part.pools.find(p => p.kind !== "pain") ?? part.pools[0]).kind;
+    const cls = new Map(parts.map(p => [p.box, kind(p)]));
+    const fig = el("div", { class: "fx-doll" });
+    fig.innerHTML = `<svg viewBox="58 -28 73 114" aria-hidden="true"><g transform="translate(63 -24.65)">${X.doll.map(z =>
+      `<path class="fx-zone${cls.has(z.part) ? ` fx-${cls.get(z.part)}` : ""}" data-part="${z.part}" transform="${z.transform}" d="${z.d}"/>`).join("")}</g></svg>`;
+    return fig;
+  };
+  // A box's centre in the doll's frame, once it is laid out.
+  const centre = (svg, part) => {
+    const path = svg.querySelector(`[data-part="${part}"]`);
+    try {
+      const r = path.getBBox(), m = path.transform.baseVal.consolidate()?.matrix;
+      const p = new DOMPoint(r.x + r.width / 2, r.y + r.height / 2);
+      const q = m ? p.matrixTransform(m) : p;
+      return [q.x + 63, q.y - 24.65];
+    } catch { return null; }
+  };
+  // The bullet's line through both boxes, the damage each takes beside it (the first's on one side
+  // of the line, the second's on the other).
+  const shoot = (fig, parts, hits) => {
+    const svg = fig?.querySelector("svg");
+    const [a, b] = parts.map(p => svg && centre(svg, p.box));
+    if (!a || !b) return;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, d = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+    const at = (p, s) => `${(p[0] + d[0] * s).toFixed(1)} ${(p[1] + d[1] * s).toFixed(1)}`;
+    svg.insertAdjacentHTML("beforeend", `<path class="fx-shot" d="M${at(a, -22)}L${at(b, 8)}"/>`
+      + [a, b].map((p, i) => `<circle class="sim-shot" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="1.6"/>`
+        + `<text class="fx-hit" text-anchor="middle" x="${(p[0] - d[1] * (i ? 7 : -4)).toFixed(1)}" y="${(p[1] + d[0] * (i ? 7 : -4) + 2).toFixed(1)}">${hp(hits[i].after)}</text>`).join(""));
+  };
+  const paint = () => {
+    const { w, a } = gun(state);
+    const b = bulletAt(w.w, a, state.distance);
+    const k = b.D > 0 ? b.Dmin / b.D : 0;
+    const parts = X.pairs[state.pair];
+    parts.forEach((p, i) => { labels[i].textContent = Tf("Armour on {part}", { part: p.name }); });
+    const hits = [[b.D, b.P], [b.D * k, b.P * k]].map(([D, P], i) => ({ D, P, after: D * armourFactor(state.armour[i], P) }));
+    const pools = new Map();
+    parts.forEach((part, i) => part.pools.forEach(p => {
+      const row = pools.get(p.key) ?? { ...p, by: [null, null] };
+      row.by[i] = hits[i].after * p.share;
+      pools.set(p.key, row);
+    }));
+    const rows = [...pools.values()].sort((x, y) => (x.kind === "pain") - (y.kind === "pain"));
+    const most = r => Math.max(...r.by.filter(v => v != null));
+    const both = r => r.by[0] != null && r.by[1] != null;
+    const fig = doll(parts);
+    out.replaceChildren(
+      el("p", { class: "fx-chain", text: [0, 1].map(i => `${parts[i].name} ${hp(hits[i].D)}, ${T("penetration")} ${hp(hits[i].P)} → ${hp(hits[i].after)}`).join(" · ") }),
+      el("div", { class: "fx-through" }, fig, el("div", { class: "fx-bars" }, ...rows.map(r => el("div", {},
+        el("span", { text: `${r.name} −${hp(most(r))} / ${hp(r.health)}` }),
+        poolBar(r, most(r), both(r) ? Math.min(...r.by) : null))))),
+      table([T("Pool"), Tf("Hit {n}", { n: 1 }), Tf("Hit {n}", { n: 2 }), T("Loses")], rows.map(r => [r.name,
+        ...r.by.map(v => (v == null ? "—" : both(r) && v < most(r) ? `~${hp(v)}` : hp(v))), `−${hp(most(r))}`])),
+      ...rows.filter(both).map(r => el("p", { class: "fx-result", text: Tf("{pool} −{most}, not −{sum}", { pool: r.name, most: hp(most(r)), sum: hp(r.by[0] + r.by[1]) }) })));
+    shoot(fig, parts, hits);
+  };
+  box.append(
+    row(T("Parts"), chips(X.pairs.map((_, i) => i), X.pairs.map(([p, q]) => `${p.name} → ${q.name}`), 0, v => { state.pair = v; paint(); })),
+    gunPicker(state, paint),
+    row(T("Distance"), slider(0, MAX_DISTANCE, 5, state.distance, v => `${v} ${M}`, v => { state.distance = v; paint(); })),
+    ...[0, 1].map(i => el("div", { class: "fx-row" }, labels[i],
+      slider(0, 100, 1, Math.round(state.armour[i] * 100), v => String(v), v => { state.armour[i] = v / 100; paint(); }))),
+    out);
+  paint();
+};
+
+// The worn items' isolation against the zone `v` (DATA.hazards.slots), a row a slot: the pieces
+// that cover a box it hits, alike ones (the same isolation on its boxes) one button with every name
+// in its title, and the slot's isolation rolls, which add to the boxes the picked piece has keys
+// for (with none picked, any of the slot's). onChange(armour), armour(box) the slots' sum there.
+function isolationSlots(v, onChange) {
+  const box = el("div", { class: "fx-sources" });
+  const t = ["toxic", "radiation", "fire", "shock"].indexOf(v.hit);
+  if (t < 0) { onChange(() => 0); return box; }
+  const at = b => v.boxes.indexOf(b);
+  const slots = DATA.hazards.slots.map(slot => {
+    const groups = new Map();
+    for (const p of slot.pieces) {
+      const values = v.boxes.map(b => (b in p.iso ? p.iso[b][t] : null));
+      if (!values.some(x => x > 0)) continue;
+      const key = JSON.stringify(values);
+      const g = groups.get(key) ?? { values, names: [], icon: p.icon };
+      g.names.push(p.names.join(", "));
+      groups.set(key, g);
+    }
+    const cover = new Set(slot.pieces.flatMap(p => v.boxes.filter(b => b in p.iso)));
+    const rolls = slot.rolls.filter(r => r.boxes.some(b => cover.has(b)));
+    return { slot, groups: [...groups.values()].sort((a, b) => Math.max(...a.values) - Math.max(...b.values)), cover, rolls, piece: null, roll: null };
+  });
+  const armour = b => slots.reduce((sum, s) => {
+    const i = at(b), has = s.piece ? s.piece.values[i] != null : s.cover.has(b);
+    return sum + (s.piece?.values[i] ?? 0) + (s.roll && has && s.roll.boxes.includes(b) ? s.roll.value : 0);
+  }, 0);
+  for (const s of slots.filter(s => s.groups.length || s.rolls.length)) {
+    const shown = g => [...new Set(g.values.filter(x => x > 0))].map(x => `+${hp(x)}`).join("/");
+    const buttons = s.groups.map(g => [el("button", { type: "button", class: "fx-item", title: g.names.join(", ") },
+      g.icon ? el("img", { src: g.icon, alt: "" }) : null, el("span", { text: s.slot.name }), el("b", { text: shown(g) })), g]);
+    const rolls = s.rolls.map(r => [el("button", { type: "button", class: "fx-chip", text: `+${hp(r.value)}` }), r]);
+    box.append(el("div", { class: "fx-row" },
+      el("span", { class: "fx-label" }, s.slot.icon ? el("img", { class: "fx-slot", src: s.slot.icon, alt: "" }) : null, s.slot.name),
+      buttons.length ? oneOf(buttons, g => { s.piece = g; onChange(armour); }) : null,
+      rolls.length ? el("span", { class: "fx-roll" }, el("small", { text: T("roll") }), oneOf(rolls, r => { s.roll = r; onChange(armour); })) : null));
+  }
+  onChange(armour);
+  return box;
+}
+
+// A damage zone on a body (DATA.hazards; the client's damage_zone_core::hit_objects 0x319AF0): each
+// box of the zone's filter takes its dose (a second, or a hit once an interval), × (1 + modifier 8)
+// for an anomalous type (0x332890), the oxygen tank's filter on its box, then the box's isolation
+// with Resistance's ranks against the zone's piercing (hit_by_type 0x32A058, 0x32A083); then each
+// route's share into its pool (toxic and radiation into infection), toxic infection × (1 +
+// modifier 51) (0x3328F0) and the drugs' protections (reduce_damage 0x33DB30). A zone's hits keep
+// no record, so the boxes' shares add up.
+CARDS.zones = box => {
+  const H = DATA.hazards;
+  if (!H.kinds.length) return;
+  const state = { kind: 0, variant: 0, armour: () => 0, rank: 0, antitoxin: false, tank: false, m8: 0, m51: 0 };
+  const out = el("div", { class: "fx-out" });
+  const variants = el("div", { class: "fx-row" });
+  const about = el("p", { class: "fx-chain" });
+  const slots = el("div", { class: "fx-sources" });
+  const HPS = Tc("unit", "HP/s");
+  const dose = v => (v.every ? `${hp(v.dose)} / ${num(v.every)} ${S}` : `${hp(v.dose)} ${HPS}`);
+  const fillVariants = () => {
+    const vs = H.kinds[state.kind].variants, texts = vs.map(dose);
+    const shown = texts.map((t, i) => (texts.indexOf(t) !== texts.lastIndexOf(t) ? `${t} · ${vs[i].parts}` : t));
+    variants.replaceChildren(...(vs.length > 1 ? [chips(vs.map((_, i) => i), shown, state.variant, i => { state.variant = i; fillSlots(); paint(); })] : []));
+  };
+  // What protects against the zone: the worn items' isolation and Resistance against an anomalous
+  // type, the drugs' and the tank's filters that match its type and boxes.
+  const fillSlots = () => {
+    const v = H.kinds[state.kind].variants[state.variant];
+    const antitoxin = H.antitoxin?.protections.find(p => p.hit === v.hit);
+    const tank = H.tank?.filters.some(f => f.hit === v.hit && v.boxes.includes(f.box));
+    slots.replaceChildren(isolationSlots(v, f => { state.armour = f; paint(); }),
+      v.anomalous ? row(Tf("{name} (skill): isolation +{p} a rank", { name: H.resistance.name, p: hp(H.resistance.step) }),
+        chips(Array.from({ length: H.resistance.ranks + 1 }, (_, i) => i), Array.from({ length: H.resistance.ranks + 1 }, (_, i) => String(i)), state.rank, r => { state.rank = r; paint(); })) : "",
+      antitoxin ? row(Tf("{name}: infection from toxins × {k}", { name: H.antitoxin.name, k: num(antitoxin.k, 2) }),
+        toggle(H.antitoxin.name, state.antitoxin, on => { state.antitoxin = on; paint(); })) : "",
+      tank ? row(Tf("{name}, while on: no toxins through the face", { name: H.tank.name }), toggle(H.tank.name, state.tank, on => { state.tank = on; paint(); })) : "");
+  };
+  const paint = () => {
+    const v = H.kinds[state.kind].variants[state.variant];
+    about.replaceChildren(`${v.hit_name} → ${v.parts}: ${dose(v)}${v.pierce > 0 ? `, ${T("piercing")} ${hp(v.pierce)}` : ""}`, el("br"), el("small", { text: v.maps }));
+    const loss = {}, steps = new Map();
+    for (const b of v.boxes) {
+      let D = v.dose;
+      if (v.anomalous) D *= Math.max(0, 1 + state.m8);
+      if (state.tank && H.tank) for (const f of H.tank.filters) if (f.box === b && f.hit === v.hit) D = D < f.threshold ? 0 : (D - f.threshold) * f.k;
+      const A = state.armour(b) + (v.anomalous ? state.rank * H.resistance.step : 0);
+      const after = D * armourFactor(A, v.pierce);
+      steps.set(H.boxes[b], `${H.boxes[b]} ${hp(v.dose)} → ${hp(after)}`);
+      for (const [pool, share] of H.routes[b]?.[v.hit] ?? []) {
+        let d = after * share;
+        if (pool === "infection" && v.hit === "toxic") d *= Math.max(0, 1 + state.m51);
+        if (state.antitoxin && H.antitoxin) for (const p of H.antitoxin.protections) if (p.pool === pool && p.hit === v.hit) d = d < p.threshold ? 0 : p.k * (d - p.threshold);
+        loss[pool] = (loss[pool] ?? 0) + d;
+      }
+    }
+    // Pools of one name (both legs, both hands) one row: the one that empties first.
+    const rows = new Map();
+    for (const [key, l] of Object.entries(loss)) {
+      const pool = H.pools[key];
+      if (!(l > 0) || (rows.get(pool.name)?.l ?? 0) >= l) continue;
+      const s = v.every ? (Math.ceil(pool.health / l - 1e-9) - 1) * v.every : pool.health / l;
+      rows.set(pool.name, { pool, l, s });
+    }
+    const dead = Math.min(...[...rows.values()].filter(r => r.pool.lethal).map(r => r.s));
+    out.replaceChildren(
+      el("p", { class: "fx-chain", text: [...steps.values()].join(" · ") }),
+      rows.size ? table([T("Pool"), v.every ? T("A hit") : T("A second"), T("Empty in")],
+        [...rows.values()].map(r => [r.pool.name + (r.pool.lethal ? " †" : ""), `−${hp(r.l)} / ${hp(r.pool.health)}`, `${num(r.s)} ${S}`])) : null,
+      el("p", { class: "fx-result", text: !rows.size ? T("No damage") : isFinite(dead) ? Tf("Dead in {time}", { time: `${num(dead)} ${S}` }) : T("Not lethal") }));
+  };
+  box.append(
+    row(T("Zone"), chips(H.kinds.map((_, i) => i), H.kinds.map(k => k.name), 0, i => { state.kind = i; state.variant = 0; fillVariants(); fillSlots(); paint(); })),
+    variants, about,
+    slots,
+    // Modifiers 8 and 51, when an item, set or skill of the data gives them (none today).
+    ...[["anomaly_damage", v => { state.m8 = v; }], ["toxic_damage", v => { state.m51 = v; }]]
+      .filter(([p]) => Object.values(DATA.src[p]).some(list => list.length))
+      .map(([p, set]) => sources(p, v => { set(v); paint(); })),
+    el("p", { class: "fx-chain", text: Tf("{name} (skill): only bullets and fragments in a zone, not the zone itself", { name: H.forest }) }),
+    out);
+  fillVariants();
+  fillSlots();
+  paint();
+};
+
+// Every card's box, once every card is defined.
+for (const box of document.querySelectorAll("[data-fx]")) {
+  const make = CARDS[box.dataset.fx];
+  if (make) make(box);
+}

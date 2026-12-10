@@ -1116,7 +1116,6 @@ Aim and breath	Прицел и дыхание
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Броня: все надетые предметы на поражённой части, вместе; бронебойность: одна на любой дистанции
 At most 3 an item, one of a kind	Не больше 3 на предмет, каждый своего вида
 Both at once	Оба сразу
-Damage a second × (1 − (isolation − the zone's piercing))	Урон в секунду × (1 − (изоляция − пробивная сила зоны))
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Урон равномерно падает от {max} в центре до {min} на {radius}; броня его не останавливает
 Damage {damage}, penetration {pierce}: after armour {after}	Урон {damage}, бронебойность {pierce}: после брони {after}
 Dead	Смерть
@@ -1222,3 +1221,39 @@ No players yet	Игроков пока нет
 Side {n}	Сторона {n}
 ★: strong, K/D 2 or more	★: сильный, K/D 2 и больше
 {slot} roll	{slot}: модификатор
+A hit	За попадание
+A second	В секунду
+Acid	Кислота
+Armour on {part}	Броня: {part}
+Behind the first part: the weapon's least damage; penetration × (least ÷ damage)	За первой частью: наименьший урон оружия; бронебойность × (наименьший ÷ урон)
+Blunt	Удар
+Burner	Жарка
+Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Урон в секунду × (1 − (изоляция − пробивная сила зоны)), по каждой части, которую она бьёт
+Dead in {time}	Смерть через {time}
+Each part's own armour; a pool hit twice takes only the bigger hit	У каждой части своя броня; пул, в который попали дважды, берёт только большее попадание
+Electra	Электра
+Empty in	Пуст через
+Frogs	Лягушки
+Fruit	Плоды
+Gas	Газ
+Hit {n}	Попадание {n}
+Loses	Теряет
+No damage	Без урона
+Not lethal	Не смертельно
+One bullet, two parts	Одна пуля, две части
+Parts	Части
+Rust	Ржавчина
+Stalactites	Сталактиты
+Swamp	Болото
+Toxic moss	Ядовитый мох
+Toxins and radiation go to infection; the rest to the part's pools and pain	Токсины и радиация идут в инфекцию; остальное — в пулы части и боль
+Under the bridge	Под мостом
+Windmill	Мельница
+Zone	Зона
+piercing	пробивная сила
+roll	модификатор
+{name} (skill): isolation +{p} a rank	{name} (навык): изоляция +{p} за ранг
+{name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (навык): только пули и осколки в зоне, не сама зона
+{name}, while on: no toxins through the face	{name}, пока включён: никаких токсинов через лицо
+{name}: infection from toxins × {k}	{name}: инфекция от токсинов × {k}
+{pool} −{most}, not −{sum}	{pool} −{most}, а не −{sum}

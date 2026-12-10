@@ -59,7 +59,7 @@ const EXAMPLE_DISTANCE: f32 = 60.0;
 /// The grenade the blast card shows.
 const GRENADE: &str = "rgd-5";
 /// The kit modifiers whose sources (items, rolls, sets, skills) the live cards toggle.
-const SOURCES: [&str; 16] = [
+const SOURCES: [&str; 18] = [
     "respawn_time",
     "fall_damage",
     "aim_time",
@@ -76,6 +76,8 @@ const SOURCES: [&str; 16] = [
     "max_carried_weight",
     "srp_blast_damage",
     "pain_health",
+    "anomaly_damage",
+    "toxic_damage",
 ];
 
 /// The skills the formulas name (their names are the game's).
@@ -201,11 +203,13 @@ fn thresholds(name: &str) -> Vec<Threshold> {
         .collect()
 }
 
-/// A drug's protection (`data/damage_protection`): its pool, hit type, threshold and coefficient.
+/// A drug's protection (`data/damage_protection`): its pool, hit type, coefficient and threshold.
 struct Protection {
     pool: String,
     hit_type: String,
     coefficient: f32,
+    /// A hit under it is stopped; above it `coefficient x (damage - threshold)` (`reduce_damage` 0x33DB30).
+    threshold: f32,
 }
 
 /// The drug item `name` of the dictionary: its id, its protections and its config.
@@ -223,6 +227,10 @@ fn drug(name: &str) -> Option<(u16, Vec<Protection>, ConfigValue)> {
                 pool: p.get("body_part")?.as_str()?.to_owned(),
                 hit_type: p.get("hit_type")?.as_str()?.to_owned(),
                 coefficient: p.get("hit_coeff")?.as_f32()?,
+                threshold: p
+                    .get("threshold")
+                    .and_then(ConfigValue::as_f32)
+                    .unwrap_or(0.0),
             })
         })
         .collect();
@@ -740,6 +748,554 @@ fn parts(lang: Lang) -> Vec<Value> {
     out
 }
 
+/// The pairs of hit boxes the card on one bullet offers, the box it meets first, then the one
+/// behind it: an arm or the head before the chest, an arm before the face (aiming), the chest
+/// through to the back, one thigh through to the other.
+const THROUGH: [(&str, &str); 7] = [
+    ("right_forearm", "front"),
+    ("right_arm", "front"),
+    ("brain", "front"),
+    ("face", "front"),
+    ("right_forearm", "face"),
+    ("front", "back"),
+    ("right_hip", "left_hip"),
+];
+
+/// A pool as the cards colour it: an arm's or a leg's, the body's or the head's, or the pain.
+fn pool_kind(pool: &str) -> &'static str {
+    if pool == "pain" {
+        "pain"
+    } else if pool.ends_with("_leg") || pool.ends_with("_hand") {
+        "limb"
+    } else {
+        "core"
+    }
+}
+
+/// The one-bullet card's data: each pair of [`THROUGH`] the body has, each box with the pools its
+/// `ranged` hits feed (name, colour, share, health), and the calculator's doll from the front.
+fn through(lang: Lang) -> Value {
+    let body = damage::human();
+    let side = |name: &str| {
+        let part = body.part(name).filter(|part| part.hit_box)?;
+        let pools: Vec<Value> = part
+            .feeds
+            .iter()
+            .map(|(pool, share)| {
+                json!({
+                    "key": pool,
+                    "name": pool_name(lang, pool),
+                    "kind": pool_kind(pool),
+                    "share": share,
+                    "health": body.part(pool).map_or(0.0, |p| p.health),
+                })
+            })
+            .collect();
+        (!pools.is_empty())
+            .then(|| json!({ "box": name, "name": box_name(lang, name), "pools": pools }))
+    };
+    json!({
+        "pairs": THROUGH
+            .iter()
+            .filter_map(|(a, b)| Some([side(a)?, side(b)?]))
+            .collect::<Vec<_>>(),
+        "doll": crate::damage::doll_zones(),
+    })
+}
+
+/// A damage zone's hit type: the four anomalous ones (isolation and Resistance count against
+/// them) and `blunt` (a map's machinery); a zone of another type (v0.21 School's fruit blast,
+/// `explosive`) is not on the card.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum ZoneHit {
+    Toxic,
+    Radiation,
+    Fire,
+    Shock,
+    Blunt,
+}
+
+impl ZoneHit {
+    fn parse(name: &str) -> Option<Self> {
+        Some(match name {
+            "toxic" => Self::Toxic,
+            "radiation" => Self::Radiation,
+            "fire" => Self::Fire,
+            "shock" => Self::Shock,
+            "blunt" => Self::Blunt,
+            _ => return None,
+        })
+    }
+
+    /// Its name in `hit_params` and `human_hit_params`.
+    fn key(self) -> &'static str {
+        match self {
+            Self::Toxic => "toxic",
+            Self::Radiation => "radiation",
+            Self::Fire => "fire",
+            Self::Shock => "shock",
+            Self::Blunt => "blunt",
+        }
+    }
+
+    /// The equipment pages' name of it.
+    fn name(self, lang: Lang) -> String {
+        match self {
+            Self::Toxic => lang.t("Toxins"),
+            Self::Radiation => lang.t("Radiation"),
+            Self::Fire => lang.t("Fire"),
+            Self::Shock => lang.t("Electricity"),
+            Self::Blunt => lang.t("Blunt"),
+        }
+    }
+
+    /// Isolation counts against it (table 0x92075C; `artefact_skills.rs` `HitKind::anomalous`).
+    fn anomalous(self) -> bool {
+        self != Self::Blunt
+    }
+}
+
+/// The anomalous hit types in the order the card's isolation lists them.
+const ISOLATED: [ZoneHit; 4] = [
+    ZoneHit::Toxic,
+    ZoneHit::Radiation,
+    ZoneHit::Fire,
+    ZoneHit::Shock,
+];
+
+/// A kind of damage zone as players know it, by its object's name in the maps' projects; a zone
+/// none of the names matches is its hit type's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum Hazard {
+    Electra,
+    Burner,
+    Fire,
+    Gas,
+    Rust,
+    Acid,
+    Fruit,
+    Moss,
+    Swamp,
+    Frogs,
+    Stalactites,
+    Radiation,
+    Windmill,
+    Bridge,
+    Blunt,
+}
+
+impl Hazard {
+    fn of(name: &str, hit: ZoneHit) -> Self {
+        const NAMED: [(&str, Hazard); 12] = [
+            ("elctro", Hazard::Electra),
+            ("electr", Hazard::Electra),
+            ("anomaly_fire", Hazard::Burner),
+            ("rust", Hazard::Rust),
+            ("acid", Hazard::Acid),
+            ("fruit", Hazard::Fruit),
+            ("moss", Hazard::Moss),
+            ("swamp", Hazard::Swamp),
+            ("frogs", Hazard::Frogs),
+            ("stalactite", Hazard::Stalactites),
+            ("windmill", Hazard::Windmill),
+            ("underbridge", Hazard::Bridge),
+        ];
+        NAMED.iter().find(|(stem, _)| name.contains(stem)).map_or(
+            match hit {
+                ZoneHit::Toxic => Self::Gas,
+                ZoneHit::Radiation => Self::Radiation,
+                ZoneHit::Fire => Self::Fire,
+                ZoneHit::Shock => Self::Electra,
+                ZoneHit::Blunt => Self::Blunt,
+            },
+            |&(_, hazard)| hazard,
+        )
+    }
+
+    fn name(self, lang: Lang) -> String {
+        match self {
+            Self::Electra => lang.t("Electra"),
+            Self::Burner => lang.t("Burner"),
+            Self::Fire => lang.t("Fire"),
+            Self::Gas => lang.t("Gas"),
+            Self::Rust => lang.t("Rust"),
+            Self::Acid => lang.t("Acid"),
+            Self::Fruit => lang.t("Fruit"),
+            Self::Moss => lang.t("Toxic moss"),
+            Self::Swamp => lang.t("Swamp"),
+            Self::Frogs => lang.t("Frogs"),
+            Self::Stalactites => lang.t("Stalactites"),
+            Self::Radiation => lang.t("Radiation"),
+            Self::Windmill => lang.t("Windmill"),
+            Self::Bridge => lang.t("Under the bridge"),
+            Self::Blunt => lang.t("Blunt"),
+        }
+    }
+}
+
+/// One hit the maps' damage zones give, the zones alike in it one row: its kind, type, the hit
+/// boxes it hits (the body's order), the damage each box takes at the zone's centre (a second, or
+/// a hit for a zone that hits once an interval: `every`), its piercing, and the maps with it.
+struct ZoneHits {
+    hazard: Hazard,
+    hit: ZoneHit,
+    boxes: Vec<&'static str>,
+    dose: f32,
+    every_ms: Option<u32>,
+    pierce: f32,
+    maps: Vec<&'static maps::MapMode>,
+}
+
+/// Every hit of every playable map's damage zones (`mapdata::project` `Damage`, the client's
+/// `damage_zone_core::hit_objects` 0x319AF0): a continuous zone gives each box of its filter
+/// `max_hit x intensity` a second, another `max_hit x intensity` once an interval, with no hit
+/// record (so every box's hit counts, none is the largest of the others). A filter's name that is
+/// no hit box of the body (the v0.11 and v0.21 ports' `body` and `head`) is left out, as the maps'
+/// page leaves it (`docs/notes/maps_tab.md`); a zone that hurts no box is not listed. Read once.
+fn zone_hits() -> &'static [ZoneHits] {
+    static HITS: std::sync::OnceLock<Vec<ZoneHits>> = std::sync::OnceLock::new();
+    HITS.get_or_init(|| {
+        let body = damage::human();
+        let boxes: Vec<&'static str> = body
+            .parts
+            .iter()
+            .filter(|part| part.hit_box)
+            .map(|part| part.name.as_str())
+            .collect();
+        let mut out: Vec<ZoneHits> = Vec::new();
+        let mut projects = std::collections::BTreeSet::new();
+        for map in maps::playable() {
+            if !projects.insert(map.project) {
+                continue;
+            }
+            let Some(root) = game_data::shared()
+                .project(map.project)
+                .and_then(|bytes| ConfigValue::parse(bytes).ok())
+            else {
+                continue;
+            };
+            let Ok(data) = mapdata::MapData::from_config(map.project, &root) else {
+                continue;
+            };
+            for zone in &data.zones {
+                let (Some(damage), Some(hit)) = (&zone.damage, ZoneHit::parse(&zone.damage_type))
+                else {
+                    continue;
+                };
+                let hit_boxes: Vec<&'static str> = boxes
+                    .iter()
+                    .copied()
+                    .filter(|b| damage.part_names.iter().any(|name| name == b))
+                    .collect();
+                let dose = if damage.continuous {
+                    damage.part_rate_at(0.0)
+                } else {
+                    damage.max_hit * damage.intensity(0.0)
+                };
+                if hit_boxes.is_empty() || dose <= 0.0 {
+                    continue;
+                }
+                let hazard = Hazard::of(&zone.name, hit);
+                let every_ms = (!damage.continuous).then_some(damage.interval_ms.max(1));
+                let same = |row: &&mut ZoneHits| {
+                    row.hazard == hazard
+                        && row.hit == hit
+                        && row.boxes == hit_boxes
+                        && row.dose == dose
+                        && row.every_ms == every_ms
+                        && row.pierce == damage.armor_piercing
+                };
+                let row = match out.iter_mut().find(same) {
+                    Some(row) => row,
+                    None => {
+                        out.push(ZoneHits {
+                            hazard,
+                            hit,
+                            boxes: hit_boxes,
+                            dose,
+                            every_ms,
+                            pierce: damage.armor_piercing,
+                            maps: Vec::new(),
+                        });
+                        out.last_mut().expect("just pushed")
+                    }
+                };
+                if !row.maps.iter().any(|m| m.map_name_key == map.map_name_key) {
+                    row.maps.push(map);
+                }
+            }
+        }
+        out.sort_by(|a, b| {
+            (a.hazard, a.hit, a.every_ms.is_some())
+                .cmp(&(b.hazard, b.hit, b.every_ms.is_some()))
+                .then(a.dose.total_cmp(&b.dose))
+        });
+        out
+    })
+}
+
+/// Resistance (skill 502, exe patch 109 `artefact_skills.rs` `Resistance`): +0.05 isolation a
+/// rank against the anomalous types on every part, before the piercing's subtraction (0x32A083);
+/// 5 ranks.
+const RESISTANCE: u16 = 502;
+const RESISTANCE_STEP: f32 = 0.05;
+const RESISTANCE_RANKS: u8 = 5;
+/// Forest Protection (skill 523, modifier 41): a hit with an attacker inside a zone (0x332810).
+const FOREST_PROTECTION: u16 = 523;
+
+/// The anomalies card's data: the zones' hits by kind ([`zone_hits`]), each hit box's routes for
+/// the zones' types and the pools they feed, the worn items' isolation by slot ([`isolation`]),
+/// Resistance, the drugs' protections against them, the oxygen tank's filter, and the skills on
+/// kit modifiers 8 (`anomaly_damage`, an anomalous hit before armour, 0x332890) and 51
+/// (`toxic_damage`, a toxic one into infection, 0x3328F0).
+fn hazards(lang: Lang) -> Value {
+    let body = damage::human();
+    let mut kinds: Vec<(Hazard, Vec<Value>)> = Vec::new();
+    for row in zone_hits() {
+        let mut names: Vec<String> = Vec::new();
+        for map in &row.maps {
+            let name = crate::launcher::map_name(lang, map);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        let mut parts: Vec<String> = Vec::new();
+        for b in &row.boxes {
+            let name = box_name(lang, b);
+            if !parts.contains(&name) {
+                parts.push(name);
+            }
+        }
+        let variant = json!({
+            "hit": row.hit.key(),
+            "hit_name": row.hit.name(lang),
+            "anomalous": row.hit.anomalous(),
+            "boxes": row.boxes,
+            "parts": parts.join(", "),
+            "dose": row.dose,
+            "every": row.every_ms.map(|ms| ms as f32 / 1000.0),
+            "pierce": row.pierce,
+            "maps": names.join(", "),
+        });
+        match kinds.iter_mut().find(|(hazard, _)| *hazard == row.hazard) {
+            Some((_, variants)) => variants.push(variant),
+            None => kinds.push((row.hazard, vec![variant])),
+        }
+    }
+    let mut routes = Map::new();
+    let mut pools = Map::new();
+    let mut boxes = Map::new();
+    for part in body.parts.iter().filter(|part| part.hit_box) {
+        let mut by_type = Map::new();
+        for (hit, feeds) in &part.routes {
+            if ZoneHit::parse(hit).is_none() {
+                continue;
+            }
+            by_type.insert(hit.clone(), json!(feeds));
+            for (pool, _) in feeds {
+                let Some(pool_part) = body.part(pool) else {
+                    continue;
+                };
+                pools.entry(pool.clone()).or_insert_with(|| {
+                    json!({
+                        "name": pool_name(lang, pool),
+                        "health": pool_part.health,
+                        "lethal": pool_part.lethal,
+                        "kind": pool_kind(pool),
+                    })
+                });
+            }
+        }
+        routes.insert(part.name.clone(), Value::Object(by_type));
+        boxes.insert(part.name.clone(), json!(box_name(lang, &part.name)));
+    }
+    let antitoxin = drug("antitoxin").map(|(id, protections, _)| {
+        json!({
+            "name": modifiers::item_name(lang, id),
+            "protections": protections
+                .iter()
+                .filter(|p| ZoneHit::parse(&p.hit_type).is_some())
+                .map(|p| json!({ "pool": p.pool, "hit": p.hit_type, "k": p.coefficient, "threshold": p.threshold }))
+                .collect::<Vec<_>>(),
+        })
+    });
+    let tank = survarium::v026g::armour::all()
+        .iter()
+        .filter(|row| row.oxygen.is_some() && !row.gas.is_empty() && in_game(row.dict_id))
+        .min_by(|a, b| {
+            let least = |row: &survarium::v026g::armour::Armour| {
+                row.gas
+                    .iter()
+                    .map(|f| f.threshold)
+                    .fold(f32::INFINITY, f32::min)
+            };
+            least(a).total_cmp(&least(b))
+        })
+        .map(|row| {
+            json!({
+                "name": modifiers::item_name(lang, row.dict_id),
+                "filters": row.gas.iter().map(|f| json!({
+                    "box": armour_box(f.part),
+                    "hit": armour_hit(f.hit),
+                    "threshold": f.threshold,
+                    "k": f.hit_coeff,
+                })).collect::<Vec<_>>(),
+            })
+        });
+    json!({
+        "kinds": kinds
+            .into_iter()
+            .map(|(hazard, variants)| json!({ "name": hazard.name(lang), "variants": variants }))
+            .collect::<Vec<_>>(),
+        "routes": routes,
+        "boxes": boxes,
+        "pools": pools,
+        "slots": isolation(lang),
+        "resistance": { "name": skill(lang, RESISTANCE), "step": RESISTANCE_STEP, "ranks": RESISTANCE_RANKS },
+        "forest": skill(lang, FOREST_PROTECTION),
+        "antitoxin": antitoxin,
+        "tank": tank,
+    })
+}
+
+/// An armour piece's body part by its `hit_params` name.
+fn armour_box(part: survarium::v026g::armour::BodyPart) -> &'static str {
+    use survarium::v026g::armour::BodyPart as B;
+    match part {
+        B::Brain => "brain",
+        B::Face => "face",
+        B::Front => "front",
+        B::Back => "back",
+        B::LeftForearm => "left_forearm",
+        B::RightForearm => "right_forearm",
+        B::LeftArm => "left_arm",
+        B::RightArm => "right_arm",
+        B::LeftHip => "left_hip",
+        B::RightHip => "right_hip",
+        B::LeftFoot => "left_foot",
+        B::RightFoot => "right_foot",
+    }
+}
+
+/// An armour piece's hit type by its `hit_params` name.
+fn armour_hit(hit: survarium::v026g::armour::HitType) -> &'static str {
+    use survarium::v026g::armour::HitType as H;
+    match hit {
+        H::Ranged => "ranged",
+        H::Slash => "slash",
+        H::Explosive => "explosive",
+        H::Fire => "fire",
+        H::Radiation => "radiation",
+        H::Shock => "shock",
+        H::Toxic => "toxic",
+    }
+}
+
+/// The worn items' isolation by slot (`hit_params/<box>/hit_types/<type>/armor`, the worn items'
+/// added up, 0x33F2DD): each slot's pieces, alike pieces one button (their names, the first's
+/// icon, each box's isolation against [`ISOLATED`] in its order, a box the piece has keys for
+/// listed even at 0), and the isolation rolls its pieces can have: each grade's value and the
+/// boxes its keys name. A roll adds to a key the piece has, never one it lacks
+/// (`find_modifier_target` 0x2F1462).
+fn isolation(lang: Lang) -> Vec<Value> {
+    let dictionary = Dictionary::shared();
+    let all = Modifications::shared();
+    let boxes: Vec<&str> = damage::human()
+        .parts
+        .iter()
+        .filter(|part| part.hit_box)
+        .map(|part| part.name.as_str())
+        .collect();
+    // The rolls that add isolation: kind, value, the boxes they name.
+    let mut grades: Vec<(u8, f32, Vec<&str>)> = Vec::new();
+    for m in all.modifications.iter().filter(|m| m.rolls()) {
+        let named: Vec<&str> = boxes
+            .iter()
+            .copied()
+            .filter(|b| {
+                m.modifiers.iter().any(|x| {
+                    ISOLATED.iter().any(|hit| {
+                        x.path == format!("hit_params/{b}/hit_types/{}/armor", hit.key())
+                    })
+                })
+            })
+            .collect();
+        if !named.is_empty() {
+            grades.push((m.kind, m.modifiers[0].value, named));
+        }
+    }
+    grades.sort_by(|a, b| a.1.total_cmp(&b.1));
+    survarium::v026g::armour::CATEGORIES
+        .filter_map(|category| {
+            let group = modifiers::Group::of(category)?;
+            let mut pieces: Vec<Value> = Vec::new();
+            let mut kinds = std::collections::BTreeSet::new();
+            for piece in damage::armour().iter().filter(|piece| {
+                in_game(piece.dict_id)
+                    && dictionary
+                        .item(piece.dict_id)
+                        .is_some_and(|item| item.category == category)
+            }) {
+                kinds.extend(
+                    grades
+                        .iter()
+                        .map(|g| g.0)
+                        .filter(|&kind| modifiers::rolls_kind(piece.dict_id, kind)),
+                );
+                let mut iso = Map::new();
+                for b in &boxes {
+                    if ISOLATED.iter().any(|hit| {
+                        piece
+                            .typed
+                            .iter()
+                            .any(|(pb, t, _)| pb == b && t == hit.key())
+                    }) {
+                        iso.insert(
+                            (*b).to_owned(),
+                            json!(ISOLATED.map(|hit| piece.of_type(b, hit.key()))),
+                        );
+                    }
+                }
+                let any = piece.typed.iter().any(|(_, t, v)| {
+                    *v != 0.0 && ZoneHit::parse(t).is_some_and(ZoneHit::anomalous)
+                });
+                if !any {
+                    continue;
+                }
+                let name = modifiers::item_name(lang, piece.dict_id);
+                let iso = Value::Object(iso);
+                match pieces.iter_mut().find(|p| p["iso"] == iso) {
+                    Some(p) => {
+                        if let Some(names) = p["names"].as_array_mut() {
+                            names.push(json!(name));
+                        }
+                    }
+                    None => pieces.push(json!({
+                        "iso": iso,
+                        "names": [name],
+                        "icon": dictionary
+                            .item(piece.dict_id)
+                            .and_then(|i| icons::url(IconSet::Item, &i.name)),
+                    })),
+                }
+            }
+            let rolls: Vec<Value> = grades
+                .iter()
+                .filter(|g| kinds.contains(&g.0))
+                .map(|(_, value, named)| json!({ "value": value, "boxes": named }))
+                .collect();
+            (!pieces.is_empty() || !rolls.is_empty()).then(|| {
+                json!({
+                    "name": modifiers::text(lang, group.name_key()),
+                    "icon": icons::url(IconSet::Group, &category.to_string()),
+                    "pieces": pieces,
+                    "rolls": rolls,
+                })
+            })
+        })
+        .collect()
+}
+
 /// A player the stats pages show (not banned, not a test bot, played): its account, name and
 /// kills and deaths by match level.
 pub(crate) struct Shown {
@@ -1009,6 +1565,8 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
         },
         "pools": pools,
         "parts": parts(lang),
+        "through": through(lang),
+        "hazards": hazards(lang),
         "walls": crate::damage::walls()
             .iter()
             .map(|(name, armour)| json!({ "name": lang.t(name), "armour": armour }))
@@ -1086,6 +1644,15 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             &[lang.t("A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share")],
             &routes(lang),
             Some("parts"),
+        ),
+        card(
+            &lang.t("One bullet, two parts"),
+            &[
+                lang.t("Behind the first part: the weapon's least damage; penetration × (least ÷ damage)"),
+                lang.t("Each part's own armour; a pool hit twice takes only the bigger hit"),
+            ],
+            "",
+            Some("through"),
         ),
     ];
 
@@ -1309,9 +1876,14 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
     }
     blast_cards.push(card(
         &lang.t("Anomalies"),
-        &[lang.t("Damage a second × (1 − (isolation − the zone's piercing))")],
+        &[
+            lang.t(
+                "Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits",
+            ),
+            lang.t("Toxins and radiation go to infection; the rest to the part's pools and pain"),
+        ],
         "",
-        None,
+        Some("zones"),
     ));
     blast_cards.push(card(
         &lang.t("Falls"),
@@ -1505,6 +2077,8 @@ mod tests {
                 "reload",
                 "pay",
                 "prices",
+                "through",
+                "zones",
             ] {
                 assert!(page.contains(&format!("data-fx={fx}>")), "{lang:?}: {fx}");
             }
