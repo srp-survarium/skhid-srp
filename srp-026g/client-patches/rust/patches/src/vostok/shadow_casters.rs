@@ -55,11 +55,6 @@ pub struct Before {
     pub crosses_edge: bool,
 }
 
-impl Before {
-    /// What a room holds before a caster is copied into it.
-    pub const BLANK: Before = Before { surface: SurfaceKey(0), crosses_edge: false };
-}
-
 /// A caster of this frame (C's).
 #[derive(Clone, Copy, Debug)]
 pub struct Caster {
@@ -152,11 +147,17 @@ pub fn split<'t>(ctx: &'t Context<'_>) -> Option<Split<'t>> {
 impl Split<'_> {
     /// D's casters (the frame before's), in order.
     pub fn previous(&self) -> impl Iterator<Item = Before> + '_ {
-        (0..self.previous.count).map(|i| {
-            let entry = self.previous.at(i);
-            // SAFETY: a caster of D, its two fields.
-            unsafe { Before { surface: key(entry), crosses_edge: read(entry.crosses_edge()) != 0 } }
-        })
+        (0..self.previous.count).filter_map(|place| self.previous_at(place))
+    }
+
+    /// D's caster at `place`, None past its end.
+    pub fn previous_at(&self, place: usize) -> Option<Before> {
+        if place >= self.previous.count {
+            return None;
+        }
+        let entry = self.previous.at(place);
+        // SAFETY: a caster of D (inside its count), its two fields.
+        Some(unsafe { Before { surface: key(entry), crosses_edge: read(entry.crosses_edge()) != 0 } })
     }
 
     /// How many casters D has.

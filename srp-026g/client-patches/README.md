@@ -7869,7 +7869,8 @@ search is different: a table made once a cascade from the frame before's list, b
 the first caster of the list with that surface, which is what `find` returns. So every caster goes
 to the same list as before, in the same order, every frame. The walk is left to the game for a
 list longer than its room of 4096 casters (only after an assert of push_back let it through) or a
-caster without a surface. The table is the patch's own (48 KiB of the arena's state).
+caster without a surface. The table is 16 KiB on the render thread's stack, made for each cascade:
+nothing in the arena.
 
 Rendering only: nothing a match computes. Checked with `check_shadow_caster_find_026g.py`
 (Unicorn; `tools/check shadow-caster-find`) and the patches crate's tests. Not played.

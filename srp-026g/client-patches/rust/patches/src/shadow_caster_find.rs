@@ -21,62 +21,55 @@
 use core::num::NonZeroU16;
 
 use crate::vostok::shadow_casters::{self, Before, Caster, Draw, Split, SurfaceKey, ROOM};
-use crate::vostok::{Context, Flow, Lock, ShadowCasterFindOnSplitExit};
+use crate::vostok::{Context, Flow, ShadowCasterFindOnSplitExit};
 
 /// The table's most slots: twice the most casters, so it is at most half full.
 const SLOTS: usize = 2 * ROOM;
 const MOST_BITS: u32 = SLOTS.trailing_zeros();
 const LEAST_BITS: u32 = 4;
 
-/// The frame before's casters by surface: for each surface the first caster
-/// of the list with it, as `find` answers.
+/// The frame before's casters by surface: for each surface the place of the
+/// first caster of the list with it, as `find` answers. 16 KiB, made on the
+/// render thread's stack for one cascade's walk (the arena has no room for it).
 struct FirstMatches {
-    /// The list, copied in order.
-    befores: [Before; ROOM],
-    /// Open addressing, linear probing: 1 + a caster's place in `befores`.
+    /// Open addressing, linear probing: 1 + a caster's place in the list.
     slots: [Option<NonZeroU16>; SLOTS],
     /// This list's table is the first 2^bits slots.
     bits: u32,
 }
 
-static FIRST: Lock<FirstMatches> = Lock::new(FirstMatches {
-    befores: [Before::BLANK; ROOM],
-    slots: [None; SLOTS],
-    bits: LEAST_BITS,
-});
-
 impl FirstMatches {
-    /// The table of `previous`; false (nothing made) for more than ROOM casters.
-    fn fill(&mut self, previous: impl Iterator<Item = Before>, count: usize) -> bool {
+    /// The table of `cascade`'s frame before; None for more than ROOM casters.
+    fn of(cascade: &impl Cascade) -> Option<FirstMatches> {
+        let count = cascade.previous_count();
         if count > ROOM {
-            return false;
+            return None;
         }
-        self.bits = (2 * count).next_power_of_two().trailing_zeros().clamp(LEAST_BITS, MOST_BITS);
-        self.slots[..1 << self.bits].fill(None);
-        for (place, before) in previous.take(count).enumerate() {
-            self.befores[place] = before;
-            let mut slot = self.home(before.surface);
+        let bits = (2 * count).next_power_of_two().trailing_zeros().clamp(LEAST_BITS, MOST_BITS);
+        let mut table = FirstMatches { slots: [None; SLOTS], bits };
+        for (place, before) in cascade.previous().take(count).enumerate() {
+            let mut slot = table.home(before.surface);
             loop {
-                match self.slots[slot] {
+                match table.slots[slot] {
                     None => {
-                        self.slots[slot] = NonZeroU16::new(place as u16 + 1);
+                        table.slots[slot] = NonZeroU16::new(place as u16 + 1);
                         break;
                     }
                     // a surface already in the table: the first stays
-                    Some(held) if self.befores[usize::from(held.get()) - 1].surface == before.surface => break,
-                    Some(_) => slot = self.next(slot),
+                    Some(held) if surface_at(cascade, held) == Some(before.surface) => break,
+                    Some(_) => slot = table.next(slot),
                 }
             }
         }
-        true
+        Some(table)
     }
 
     /// The first caster of the list whose surface is `surface`, as `find`
     /// returns it, or None when the list has none.
-    fn first(&self, surface: SurfaceKey) -> Option<Before> {
+    fn first(&self, cascade: &impl Cascade, surface: SurfaceKey) -> Option<Before> {
         let mut slot = self.home(surface);
         loop {
-            let before = self.befores[usize::from(self.slots[slot]?.get()) - 1];
+            let before = cascade.previous_at(usize::from(self.slots[slot]?.get()) - 1)?;
             if before.surface == surface {
                 return Some(before);
             }
@@ -91,6 +84,11 @@ impl FirstMatches {
     fn next(&self, slot: usize) -> usize {
         (slot + 1) & ((1 << self.bits) - 1)
     }
+}
+
+/// The surface of the list's caster a slot holds.
+fn surface_at(cascade: &impl Cascade, held: NonZeroU16) -> Option<SurfaceKey> {
+    cascade.previous_at(usize::from(held.get()) - 1).map(|before| before.surface)
 }
 
 /// Where the game's split puts a caster: B when the cache does not keep it;
@@ -109,6 +107,7 @@ trait Cascade {
     type Caster: Copy;
     fn previous(&self) -> impl Iterator<Item = Before>;
     fn previous_count(&self) -> usize;
+    fn previous_at(&self, place: usize) -> Option<Before>;
     fn casters(&self) -> impl Iterator<Item = Self::Caster>;
     fn key(&self, caster: Self::Caster) -> SurfaceKey;
     fn is_cached(&self, caster: Self::Caster) -> bool;
@@ -122,6 +121,9 @@ impl Cascade for Split<'_> {
     }
     fn previous_count(&self) -> usize {
         Split::previous_count(self)
+    }
+    fn previous_at(&self, place: usize) -> Option<Before> {
+        Split::previous_at(self, place)
     }
     fn casters(&self) -> impl Iterator<Item = Caster> {
         Split::casters(self)
@@ -139,13 +141,11 @@ impl Cascade for Split<'_> {
 
 /// The game's walk of one cascade, its search a look-up; false, nothing
 /// done, when the frame before's list does not fit the table.
-fn walk(cascade: &impl Cascade, first: &mut FirstMatches) -> bool {
-    if !first.fill(cascade.previous(), cascade.previous_count()) {
-        return false;
-    }
+fn walk(cascade: &impl Cascade) -> bool {
+    let Some(first) = FirstMatches::of(cascade) else { return false };
     for caster in cascade.casters() {
         let cached = cascade.is_cached(caster);
-        let before = if cached { first.first(cascade.key(caster)) } else { None };
+        let before = if cached { first.first(cascade, cascade.key(caster)) } else { None };
         if let Some(to) = place(cached, before) {
             cascade.push(to, caster);
         }
@@ -157,7 +157,7 @@ fn walk(cascade: &impl Cascade, first: &mut FirstMatches) -> bool {
 /// next cascade.
 pub fn on_split(ctx: &mut Context<'_>) -> Flow<ShadowCasterFindOnSplitExit> {
     let Some(split) = shadow_casters::split(ctx) else { return Flow::Continue };
-    if !FIRST.with(ctx.thread(), |first| walk(&split, first)) {
+    if !walk(&split) {
         return Flow::Continue;
     }
     split.walked().leave(ctx);
@@ -167,7 +167,6 @@ pub fn on_split(ctx: &mut Context<'_>) -> Flow<ShadowCasterFindOnSplitExit> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::boxed::Box;
     use std::cell::RefCell;
     use std::vec::Vec;
 
@@ -192,6 +191,9 @@ mod tests {
         }
         fn previous_count(&self) -> usize {
             self.previous.len()
+        }
+        fn previous_at(&self, place: usize) -> Option<Before> {
+            self.previous.get(place).copied()
         }
         fn casters(&self) -> impl Iterator<Item = usize> {
             0..self.casters.len()
@@ -225,10 +227,6 @@ mod tests {
         (pushed, asked)
     }
 
-    fn table() -> Box<FirstMatches> {
-        Box::new(FirstMatches { befores: [Before::BLANK; ROOM], slots: [None; SLOTS], bits: LEAST_BITS })
-    }
-
     /// A small linear congruential generator: the same cases every run.
     struct Lcg(u64);
 
@@ -254,22 +252,22 @@ mod tests {
         }
     }
 
-    fn check(previous: Vec<Before>, casters: Vec<Made>, first: &mut FirstMatches) {
+    fn check(previous: Vec<Before>, casters: Vec<Made>) {
         let fake = Fake { previous, casters, pushed: RefCell::new(Vec::new()), asked: RefCell::new(Vec::new()) };
-        assert!(walk(&fake, first));
+        assert!(walk(&fake));
+        let first = FirstMatches::of(&fake).expect("fits");
         let (pushed, asked) = stock(&fake.previous, &fake.casters);
         assert_eq!(*fake.pushed.borrow(), pushed);
         assert_eq!(*fake.asked.borrow(), asked);
         for caster in &fake.casters {
             let key = SurfaceKey::test(caster.surface);
-            assert_eq!(first.first(key), fake.previous.iter().copied().find(|before| before.surface == key));
+            assert_eq!(first.first(&fake, key), fake.previous.iter().copied().find(|before| before.surface == key));
         }
     }
 
     #[test]
     fn every_split_is_the_games() {
         let mut lcg = Lcg(0x5EED);
-        let mut first = table();
         for case in 0..3000 {
             let kind = case % 4;
             let pool = 1 + lcg.below(600);
@@ -292,40 +290,39 @@ mod tests {
             let casters = (0..n_now)
                 .map(|_| Made { surface: surface(&mut lcg, kind, pool).max(4), cached: lcg.below(4) != 0 })
                 .collect();
-            check(previous, casters, &mut first);
+            check(previous, casters);
         }
     }
 
     #[test]
     fn the_first_of_a_repeated_surface_answers() {
-        let mut first = table();
         let s = |v, crosses_edge| Before { surface: SurfaceKey::test(v), crosses_edge };
         // inside first, across later: left out; across first, inside later: drawn
         let previous = std::vec![s(0x10, false), s(0x20, true), s(0x10, true), s(0x20, false)];
         let casters = std::vec![Made { surface: 0x10, cached: true }, Made { surface: 0x20, cached: true }];
-        check(previous, casters, &mut first);
-        assert_eq!(first.first(SurfaceKey::test(0x10)), Some(s(0x10, false)));
-        assert_eq!(first.first(SurfaceKey::test(0x20)), Some(s(0x20, true)));
+        check(previous.clone(), casters);
+        let fake = Fake { previous, casters: Vec::new(), pushed: RefCell::new(Vec::new()), asked: RefCell::new(Vec::new()) };
+        let first = FirstMatches::of(&fake).expect("fits");
+        assert_eq!(first.first(&fake, SurfaceKey::test(0x10)), Some(s(0x10, false)));
+        assert_eq!(first.first(&fake, SurfaceKey::test(0x20)), Some(s(0x20, true)));
     }
 
     #[test]
     fn a_full_list_of_one_bucket_and_empty_lists() {
-        let mut first = table();
         let previous: Vec<Before> =
             (0..ROOM as u32).map(|i| Before { surface: SurfaceKey::test(i << 19), crosses_edge: i % 2 == 0 }).collect();
         let casters = (0..ROOM as u32).rev().map(|i| Made { surface: (i << 19) + (i % 3) * 8, cached: true }).collect();
-        check(previous.clone(), casters, &mut first);
-        check(Vec::new(), (1..40).map(|i| Made { surface: i * 16, cached: i % 2 == 0 }).collect(), &mut first);
-        check(previous, Vec::new(), &mut first);
-        check(Vec::new(), Vec::new(), &mut first);
+        check(previous.clone(), casters);
+        check(Vec::new(), (1..40).map(|i| Made { surface: i * 16, cached: i % 2 == 0 }).collect());
+        check(previous, Vec::new());
+        check(Vec::new(), Vec::new());
     }
 
     #[test]
     fn a_list_over_its_room_is_left_to_the_game() {
-        let mut first = table();
         let previous = (0..=ROOM as u32).map(|i| Before { surface: SurfaceKey::test(i * 16), crosses_edge: false }).collect();
         let fake = Fake { previous, casters: Vec::new(), pushed: RefCell::new(Vec::new()), asked: RefCell::new(Vec::new()) };
-        assert!(!walk(&fake, &mut first));
+        assert!(!walk(&fake));
         assert!(fake.asked.borrow().is_empty() && fake.pushed.borrow().is_empty());
     }
 
