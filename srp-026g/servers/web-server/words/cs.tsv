@@ -1201,7 +1201,6 @@ Height	Výška
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Přebíjení = doba přebíjení × (1 + bonus zbraně) ÷ (1 + součet níže)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Oživení = doba režimu × (1 + součet níže), zaokrouhleno nahoru na 0,05 s
 Respawn {base} × {k} = {time}	Oživení {base} × {k} = {time}
-Rolled on a piece	Může padnout na kus
 Spawn protection {time}; firing ends it	Ochrana po oživení {time}; výstřel ji ukončí
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} za sekundu: plný ukazatel vydrží {time}
 Weapon's aim time roll	Bonus zbraně k době míření
@@ -1222,3 +1221,4 @@ after armour {d}	po ochraně {d}
 No players yet	Zatím žádní hráči
 Side {n}	Strana {n}
 ★: strong, K/D 2 or more	★: silný, K/D 2 a více
+{slot} roll	{slot}: bonus

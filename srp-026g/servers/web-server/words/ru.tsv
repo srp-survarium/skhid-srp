@@ -1201,7 +1201,6 @@ Height	Высота
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Перезарядка = время перезарядки × (1 + модификатор оружия) ÷ (1 + сумма ниже)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Возрождение = время режима × (1 + сумма ниже), с округлением вверх до 0,05 с
 Respawn {base} × {k} = {time}	Возрождение {base} × {k} = {time}
-Rolled on a piece	Модификатор на предмете
 Spawn protection {time}; firing ends it	Защита после появления {time}; выстрел её снимает
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Спринт {base} × {k} = −{use} в секунду: полной шкалы хватает на {time}
 Weapon's aim time roll	Модификатор времени прицеливания оружия
@@ -1222,3 +1221,4 @@ after armour {d}	после брони {d}
 No players yet	Игроков пока нет
 Side {n}	Сторона {n}
 ★: strong, K/D 2 or more	★: сильный, K/D 2 и больше
+{slot} roll	{slot}: модификатор

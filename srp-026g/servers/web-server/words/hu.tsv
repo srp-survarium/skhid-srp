@@ -1201,7 +1201,6 @@ Height	Magasság
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Újratöltés = újratöltési idő × (1 + a fegyver bónusza) ÷ (1 + a lenti összeg)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Újraéledés = a mód ideje × (1 + a lenti összeg), felfelé kerekítve 0,05 mp-re
 Respawn {base} × {k} = {time}	Újraéledés {base} × {k} = {time}
-Rolled on a piece	Egy darabon kapható
 Spawn protection {time}; firing ends it	Megjelenési védelem {time}; a lövés megszünteti
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} másodpercenként: egy teli csík {time} alatt fogy el
 Weapon's aim time roll	A fegyver célzásiidő-bónusza
@@ -1222,3 +1221,4 @@ after armour {d}	páncél után {d}
 No players yet	Még nincs játékos
 Side {n}	{n}. oldal
 ★: strong, K/D 2 or more	★: erős, K/D 2 vagy több
+{slot} roll	{slot}: bónusz

@@ -1201,7 +1201,6 @@ Height	Korkeus
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Lataus = latausaika × (1 + aseen lisäominaisuus) ÷ (1 + alla oleva summa)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Uudelleensyntyminen = pelimuodon aika × (1 + alla oleva summa), pyöristettynä ylöspäin 0,05 s:iin
 Respawn {base} × {k} = {time}	Uudelleensyntyminen {base} × {k} = {time}
-Rolled on a piece	Osaan arvottavissa
 Spawn protection {time}; firing ends it	Syntymissuoja {time}; ampuminen lopettaa sen
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprintti {base} × {k} = −{use} sekunnissa: täysi palkki riittää {time}
 Weapon's aim time roll	Aseen tähtäysajan lisäominaisuus
@@ -1222,3 +1221,4 @@ after armour {d}	panssarin jälkeen {d}
 No players yet	Ei vielä pelaajia
 Side {n}	Puoli {n}
 ★: strong, K/D 2 or more	★: vahva, K/D 2 tai enemmän
+{slot} roll	{slot}: lisäominaisuus

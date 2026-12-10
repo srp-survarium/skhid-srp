@@ -1201,7 +1201,6 @@ Height	Altura
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Recarga = tempo de recarga × (1 + modificador da arma) ÷ (1 + a soma abaixo)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Renascimento = tempo do modo × (1 + a soma abaixo), arredondado para cima a 0,05 s
 Respawn {base} × {k} = {time}	Renascimento {base} × {k} = {time}
-Rolled on a piece	Sorteável na peça
 Spawn protection {time}; firing ends it	Proteção ao renascer {time}; atirar a encerra
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Corrida {base} × {k} = −{use} por segundo: a barra cheia dura {time}
 Weapon's aim time roll	Modificador de tempo de mira da arma
@@ -1222,3 +1221,4 @@ after armour {d}	após a armadura {d}
 No players yet	Ainda sem jogadores
 Side {n}	Lado {n}
 ★: strong, K/D 2 or more	★: forte, K/D 2 ou mais
+{slot} roll	{slot}: modificação

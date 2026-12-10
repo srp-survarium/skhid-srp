@@ -323,41 +323,42 @@ const CARDS = {
   },
 };
 
-// Every source of a kit modifier (DATA.src[param]): its items and sets as clickable icons (one
-// a slot or set), the roll on a piece, its skills by rank; onSum(the sum the game adds up).
+// Every source of a kit modifier (DATA.src[param]): each slot one choice (a piece's built-in value,
+// its icon and every piece's name in its title, or "<slot> roll" with its grades; never both), the
+// boosters and sets as toggles, the skills by rank; onSum(the sum the game adds up).
 function sources(param, onSum, show = signed) {
-  const src = DATA.src[param], picked = new Map(), skills = new Map();
-  let roll = 0;
-  const sum = () => [...picked.values()].reduce((a, b) => a + b, 0) + roll + [...skills.values()].reduce((a, b) => a + b, 0);
+  const src = DATA.src[param], parts = new Map();
+  const sum = () => [...parts.values()].reduce((a, b) => a + b, 0);
+  const set = (key, v) => { parts.set(key, v); onSum(sum()); };
   const box = el("div", { class: "fx-sources" });
-  // One chip a (slot, value): the items of a slot that give the same are one choice, its first
-  // item's icon, every name in its title.
-  const things = [];
-  for (const thing of [...src.items, ...src.sets]) {
-    const same = things.find(t => t.group === thing.group && t.value === thing.value && thing.slot);
-    if (same) same.names.push(thing.name);
-    else things.push({ ...thing, names: [thing.name], label: thing.slot || thing.name });
-  }
-  if (things.length) {
-    const icons = el("div", { class: "fx-items" });
-    for (const thing of things) {
-      const b = el("button", { type: "button", class: "fx-item", title: thing.names.join(", "), "aria-pressed": "false" },
-        thing.icon ? el("img", { src: thing.icon, alt: "" }) : null, el("span", { text: thing.label }), el("b", { text: show(thing.value) }));
-      b.addEventListener("click", () => {
-        const on = b.getAttribute("aria-pressed") !== "true";
-        for (const other of icons.children) if (other.dataset.group === thing.group) other.setAttribute("aria-pressed", "false");
-        picked.delete(thing.group);
-        if (on) { picked.set(thing.group, thing.value); b.setAttribute("aria-pressed", "true"); }
-        onSum(sum());
+  // One button group: picking one clears the others; picking the picked one again clears it.
+  const group = (key, buttons) => {
+    const row = el("div", { class: "fx-items" });
+    for (const [node, value] of buttons) {
+      node.setAttribute("aria-pressed", "false");
+      node.addEventListener("click", () => {
+        const on = node.getAttribute("aria-pressed") !== "true";
+        for (const other of row.children) other.setAttribute("aria-pressed", "false");
+        if (on) node.setAttribute("aria-pressed", "true");
+        set(key, on ? value : 0);
       });
-      b.dataset.group = thing.group;
-      icons.append(b);
+      row.append(node);
     }
-    box.append(icons);
-  }
-  if (src.rolls.length) box.append(row(T("Rolled on a piece"), chips([0, ...src.rolls], ["0", ...src.rolls.map(show)], 0, v => { roll = v; onSum(sum()); })));
+    return row;
+  };
+  const item = (icon, label, value, title) => el("button", { type: "button", class: "fx-item", title },
+    icon ? el("img", { src: icon, alt: "" }) : null, el("span", { text: label }), el("b", { text: show(value) }));
+  src.slots.forEach((slot, i) => {
+    const buttons = slot.built.map(b => [item(b.icon, slot.name, b.value, b.names.join(", ")), b.value]);
+    buttons.push(...slot.rolls.map(v => [el("button", { type: "button", class: "fx-chip", text: show(v) }), v]));
+    const head = el("span", { class: "fx-label" }, slot.icon ? el("img", { class: "fx-slot", src: slot.icon, alt: "" }) : null,
+      slot.rolls.length ? Tf("{slot} roll", { slot: slot.name }) : slot.name);
+    box.append(el("div", { class: "fx-row" }, head, group(`slot${i}`, buttons)));
+  });
+  src.boosters.forEach((b, i) => box.append(group(`booster${i}`, [[item(b.icon, b.name, b.value, b.name), b.value]])));
+  if (src.sets.length) box.append(group("set", src.sets.map(s => [item(s.icon, s.name, s.value, s.name), s.value])));
   for (const skill of src.skills) {
-    box.append(row(Tf("{name} (skill)", { name: skill.name }), chips([0, ...skill.ranks], ["0", ...skill.ranks.map(show)], 0, v => { skills.set(skill.name, v); onSum(sum()); })));
+    box.append(row(Tf("{name} (skill)", { name: skill.name }), chips([0, ...skill.ranks], ["0", ...skill.ranks.map(show)], 0, v => set(skill.name, v))));
   }
   return box;
 }

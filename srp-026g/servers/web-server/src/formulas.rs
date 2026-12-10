@@ -575,47 +575,69 @@ fn sources(lang: Lang, param: &str) -> Value {
     let key = format!("{param}_modifier");
     let path = format!("parameters/{key}");
     let dictionary = Dictionary::shared();
-    let item = |dict_id: u16, value: f32, group: String| {
-        let name = dictionary.item(dict_id).map_or("", |i| i.name.as_str());
-        json!({
-            "name": modifiers::item_name(lang, dict_id),
-            "icon": icons::url(IconSet::Item, name),
-            "value": value,
-            "group": group,
-            "slot": dictionary
-                .item(dict_id)
-                .and_then(|i| modifiers::Group::of(i.category))
-                .map_or_else(String::new, |g| modifiers::text(lang, g.name_key())),
-        })
-    };
-    let items: Vec<Value> = dictionary
-        .items
-        .iter()
-        .filter(|it| in_game(it.dict_id))
-        .filter_map(|it| {
-            let value = loadouts::default_modifier(it.dict_id, &key);
-            let kind = item_params::item_params(it.dict_id).map_or("", |p| p.kind);
-            let group = if kind == "booster" {
-                it.name.clone()
-            } else {
-                kind.to_owned()
-            };
-            (value != 0.0).then(|| item(it.dict_id, value, group))
-        })
-        .collect();
     let all = Modifications::shared();
-    let mut rolls: Vec<f32> = all
-        .modifications
-        .iter()
-        .filter(|m| m.rolls())
-        .filter_map(|m| {
-            m.modifiers
-                .first()
-                .filter(|x| x.path == path)
-                .map(|x| x.value)
-        })
-        .collect();
+    let icon = |dict_id: u16| {
+        dictionary
+            .item(dict_id)
+            .and_then(|i| icons::url(IconSet::Item, &i.name))
+    };
+    // The grades a piece can roll, and their kind.
+    let mut rolls: Vec<f32> = Vec::new();
+    let mut kind = None;
+    for m in all.modifications.iter().filter(|m| m.rolls()) {
+        if let Some(x) = m.modifiers.first().filter(|x| x.path == path) {
+            rolls.push(x.value);
+            kind = Some(m.kind);
+        }
+    }
     rolls.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+    // A kit wears one piece a slot: each slot is one choice, a piece's built-in value or the roll a
+    // piece of it can have, never both (an item rolls no kind it comes with: `Places::has`). The
+    // boosters (one of a type in the pockets) are toggles of their own.
+    let mut slots: Vec<(
+        u8,
+        String,
+        Option<String>,
+        Vec<(f32, Vec<String>, Option<String>)>,
+        bool,
+    )> = Vec::new();
+    let mut boosters: Vec<Value> = Vec::new();
+    for it in dictionary.items.iter().filter(|it| in_game(it.dict_id)) {
+        let value = loadouts::default_modifier(it.dict_id, &key);
+        let Some(group) = modifiers::Group::of(it.category) else {
+            if value != 0.0 {
+                boosters.push(json!({ "name": modifiers::item_name(lang, it.dict_id), "icon": icon(it.dict_id), "value": value }));
+            }
+            continue;
+        };
+        let rolls_here = kind.is_some_and(|k| modifiers::rolls_kind(it.dict_id, k));
+        if value == 0.0 && !rolls_here {
+            continue;
+        }
+        let category = group.category();
+        let at = match slots.iter().position(|s| s.0 == category) {
+            Some(at) => at,
+            None => {
+                slots.push((
+                    category,
+                    modifiers::text(lang, group.name_key()),
+                    icons::url(IconSet::Group, &category.to_string()),
+                    Vec::new(),
+                    false,
+                ));
+                slots.len() - 1
+            }
+        };
+        let slot = &mut slots[at];
+        slot.4 |= rolls_here;
+        if value != 0.0 {
+            let name = modifiers::item_name(lang, it.dict_id);
+            match slot.3.iter_mut().find(|b| b.0 == value) {
+                Some(b) => b.1.push(name),
+                None => slot.3.push((value, vec![name], icon(it.dict_id))),
+            }
+        }
+    }
     let sets: Vec<Value> = ArmourSets::shared()
         .sets()
         .iter()
@@ -631,14 +653,21 @@ fn sources(lang: Lang, param: &str) -> Value {
                 .sum();
             let piece = set.pieces().iter().find(|p| in_game(p.dict_id))?;
             (value != 0.0).then(|| {
-                let mut v = item(piece.dict_id, value, "set".to_owned());
-                v["name"] = json!(modifiers::text(lang, set.name_key()));
-                v["slot"] = json!("");
-                v
+                json!({ "name": modifiers::text(lang, set.name_key()), "icon": icon(piece.dict_id), "value": value })
             })
         })
         .collect();
-    json!({ "items": items, "rolls": rolls, "sets": sets, "skills": skills_with(lang, param) })
+    json!({
+        "slots": slots.iter().map(|(_, name, slot_icon, built, rolled)| json!({
+            "name": name,
+            "icon": slot_icon,
+            "built": built.iter().map(|(value, names, icon)| json!({ "value": value, "names": names, "icon": icon })).collect::<Vec<_>>(),
+            "rolls": if *rolled { rolls.clone() } else { Vec::new() },
+        })).collect::<Vec<_>>(),
+        "boosters": boosters,
+        "sets": sets,
+        "skills": skills_with(lang, param),
+    })
 }
 
 /// The spawn protection of the modes' respawn points, by length: `6 s` alone, or each length with

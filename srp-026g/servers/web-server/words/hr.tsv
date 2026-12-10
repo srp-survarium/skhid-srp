@@ -1201,7 +1201,6 @@ Height	Visina
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Punjenje = vrijeme punjenja × (1 + modifikator oružja) ÷ (1 + zbroj ispod)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Oživljavanje = vrijeme načina × (1 + zbroj ispod), zaokruženo naviše na 0,05 s
 Respawn {base} × {k} = {time}	Oživljavanje {base} × {k} = {time}
-Rolled on a piece	Moguće na komadu
 Spawn protection {time}; firing ends it	Zaštita nakon pojave {time}; pucanje je prekida
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} u sekundi: puna traka traje {time}
 Weapon's aim time roll	Modifikator vremena ciljanja oružja
@@ -1222,3 +1221,4 @@ after armour {d}	nakon oklopa {d}
 No players yet	Još nema igrača
 Side {n}	Strana {n}
 ★: strong, K/D 2 or more	★: jak, K/D 2 i više
+{slot} roll	{slot}: modifikacija

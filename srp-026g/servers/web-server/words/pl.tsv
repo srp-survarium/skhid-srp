@@ -1201,7 +1201,6 @@ Height	Wysokość
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Przeładowanie = czas przeładowania × (1 + modyfikator broni) ÷ (1 + suma poniżej)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Odrodzenie = czas trybu × (1 + suma poniżej), w górę do pełnych 0,05 s
 Respawn {base} × {k} = {time}	Odrodzenie {base} × {k} = {time}
-Rolled on a piece	Do wylosowania na elemencie
 Spawn protection {time}; firing ends it	Ochrona po odrodzeniu {time}; strzał ją kończy
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} na sekundę: pełny pasek starcza na {time}
 Weapon's aim time roll	Modyfikator czasu celowania broni
@@ -1222,3 +1221,4 @@ after armour {d}	po pancerzu {d}
 No players yet	Brak graczy
 Side {n}	Strona {n}
 ★: strong, K/D 2 or more	★: silny, K/D 2 lub więcej
+{slot} roll	{slot}: modyfikacja

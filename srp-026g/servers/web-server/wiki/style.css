@@ -611,3 +611,4 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .fx-pick { display:grid; gap:2px; min-width:0 } .fx-pick .wpick { margin-top:0 }
 .fx-value { max-width:60%; white-space:normal }
 .fx-pick { display:grid; gap:2px; min-width:0 }
+.fx-slot { width:18px; height:18px; vertical-align:-4px; margin-right:4px; filter:grayscale(1) }

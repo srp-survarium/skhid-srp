@@ -1201,7 +1201,6 @@ Height	Вышыня
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Перазарадка = час перазарадкі × (1 + мадыфікатар зброі) ÷ (1 + сума ніжэй)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Адраджэнне = час рэжыму × (1 + сума ніжэй), з акругленнем уверх да 0,05 с
 Respawn {base} × {k} = {time}	Адраджэнне {base} × {k} = {time}
-Rolled on a piece	Мадыфікатар на прадмеце
 Spawn protection {time}; firing ends it	Абарона пасля з'яўлення {time}; стрэл яе здымае
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Спрынт {base} × {k} = −{use} за секунду: поўнай шкалы хапае на {time}
 Weapon's aim time roll	Мадыфікатар часу прыцэльвання зброі
@@ -1222,3 +1221,4 @@ after armour {d}	пасля брані {d}
 No players yet	Гульцоў пакуль няма
 Side {n}	Бок {n}
 ★: strong, K/D 2 or more	★: моцны, K/D 2 і больш
+{slot} roll	{slot}: мадыфікатар

@@ -1201,7 +1201,6 @@ Height	Höhe
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Nachladen = Nachladezeit × (1 + Modifikator der Waffe) ÷ (1 + Summe unten)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Respawn = Zeit des Modus × (1 + Summe unten), aufgerundet auf 0,05 s
 Respawn {base} × {k} = {time}	Respawn {base} × {k} = {time}
-Rolled on a piece	Auf einem Teil möglich
 Spawn protection {time}; firing ends it	Spawnschutz {time}; Schießen beendet ihn
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} pro Sekunde: ein voller Balken reicht {time}
 Weapon's aim time roll	Zielzeit-Modifikator der Waffe
@@ -1222,3 +1221,4 @@ after armour {d}	nach Rüstung {d}
 No players yet	Noch keine Spieler
 Side {n}	Seite {n}
 ★: strong, K/D 2 or more	★: stark, K/D 2 oder mehr
+{slot} roll	{slot}: Modifikation

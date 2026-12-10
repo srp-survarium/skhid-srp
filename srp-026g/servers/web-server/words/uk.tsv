@@ -1201,7 +1201,6 @@ Height	Висота
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Перезаряджання = час перезаряджання × (1 + модифікатор зброї) ÷ (1 + сума нижче)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Відродження = час режиму × (1 + сума нижче), з округленням угору до 0,05 с
 Respawn {base} × {k} = {time}	Відродження {base} × {k} = {time}
-Rolled on a piece	Модифікатор на речі
 Spawn protection {time}; firing ends it	Захист після появи {time}; постріл його знімає
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Біг {base} × {k} = −{use} за секунду: повної шкали вистачає на {time}
 Weapon's aim time roll	Модифікатор часу прицілювання зброї
@@ -1222,3 +1221,4 @@ after armour {d}	після броні {d}
 No players yet	Гравців ще немає
 Side {n}	Сторона {n}
 ★: strong, K/D 2 or more	★: сильний, K/D 2 і більше
+{slot} roll	{slot}: модифікатор
