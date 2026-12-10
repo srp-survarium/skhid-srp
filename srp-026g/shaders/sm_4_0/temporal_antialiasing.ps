@@ -334,13 +334,17 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float3 previous = lerp(clipped, history, kept);
     float speed = length((previousUV - uv) * size);
     float share = lerp(CURRENT, MOVING_CURRENT, saturate(speed / FAST_PIXELS)) * nearest / MEAN_NEAREST;
-    [branch] if (held)
-    {
-        Past arm = past(ray, HELD_DEPTH, float3(0, 0, 0), size);
-        float camera = max(here.unsure, moved(arm.uv, uv, arm.known, size));
-        float fits = max(reach(centre, history, aroundLow, aroundHigh), kept);
-        share = max(share, max(camera, 1 - fits * fits));
-    }
+    // What is drawn over the world without depth or motion (a net, glass, smoke, fire) is
+    // read where the surface behind it was, so its history is of another place. Nothing
+    // marks such a pixel: the history is taken as far as it is among the colours around
+    // the pixel now, and while the camera moves the world at an arm's length, only as far
+    // as it is within their spread (a thin detail kept above stays).
+    Past arm = past(ray, HELD_DEPTH, float3(0, 0, 0), size);
+    float camera = max(here.unsure, moved(arm.uv, uv, arm.known, size));
+    float fits = max(reach(centre, history, aroundLow, aroundHigh), kept);
+    share = max(share, max(1 - fits * fits, camera * saturate(most - 1) * (1 - kept)));
+    if (held)
+        share = max(share, camera);
     share = saturate(share);
     return float4(lerp(previous, current, share), 0);
 }
