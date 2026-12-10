@@ -7188,7 +7188,7 @@ va	name	location	role	basis
 0x00119760	vostok::render::camouflage_decal_cook_parameters::camouflage_decal_cook_parameters	entry ESP+4	P's layout: two decal layers of 270h at +0 (0x119740 each: a float4x4, then four 8Ch buffer_strings at +40h), the camouflage's four 8Ch buffer_strings (80h of room, 0x40530) at +520h, +5ACh, +638h, +6C4h, constructed apart (+4E0h..+520h left as they are), an identity float4x4 at +750h (0x33390's), +790h, +794h, +79Ch and +7A0h zeroed, the bake's name at +7A4h over 104h bytes at +7B0h ('/' at +8B4h)	observed
 0x002ac6c0	survarium::particle_game_effect_presenter::effect_data::operator=	ESI	the entry written (on_event's stop at 0x2AC615: each entry of the stopped effect, from an empty one)	observed
 0x002ac6c0	survarium::particle_game_effect_presenter::effect_data::operator=	EAX	the entry copied: its effect reference (0x2A9B10), resource and child, its particle (count +0D0h) and two floats	observed
-0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	EDI	caster entry (render_surface_instance*)	observed
+0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	EDI	the caster's surface (render_surface_instance*, a caster_model's +0: mov edi,[ebp+0] at 0x173279 before the call 0x17327D)	observed
 0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	entry ESP+4	cascade index	observed
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	EAX	cascade index	observed
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	ESI	shadow stage receiver	observed
@@ -7736,6 +7736,11 @@ va	name	location	role	basis
 0x002f76f0	survarium::player_profile::kit_weight	EAX	kit index (low byte)	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+4	profile	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+8	items dictionary	observed
+0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	ESI	the list pushed to (buffer_vector<caster_model>: begin +0, end +4, capacity end +8; stage_shadow_direct's fixed_vector<caster_model,4096> rooms, 800Ch each)	observed
+0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	EDI	the caster copied (a caster_model, 8 bytes: its surface +0, its crosses-edge byte +4)	observed
+0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	EAX	the first caster_model of the list searched (stage_shadow_direct +60124h + 800Ch x cascade: the cascade's casters of the frame before)	observed
+0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	ESI	the end of the list searched	observed
+0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	entry ESP+4	the key: a surface (render_surface_instance*), the caster_model's +0 passed by value (its +4 at entry ESP+8, not read); compared with each caster's +0 as a dword	observed
 0x00511520	Scaleform::GFx::Movie::GetVariable	ECX	the movie ([[[game_world_ui+8]+108h]+4], as Movie::Invoke's)	observed
 0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+4	the value written, a GFx value zeroed first (0x209484..0x20949B)	observed
 0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+8	the path, a C string ("root.chat", 0x9FE488)	observed

@@ -197,6 +197,8 @@ pub mod sun_shadow_cut;
 pub mod shadow_cache_kept;
 // patch 341: a sun cascade's shadow pass is given the next cascade's map, matrix and bias
 pub mod sun_shadow_blend;
+// patch 326: a sun cascade's cached casters found in the frame before's by a table, not a walk of the list each
+pub mod shadow_caster_find;
 // patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
 pub mod god_rays_once;
 // patch 224: the sky's forward stage copies the scene only when it draws something

@@ -2915,6 +2915,9 @@ va	status	ref_021d	name
 0x002ffc20	observed		survarium::inventory_item::`scalar deleting destructor'
 0x0030e510	observed		survarium::weapon_core_chamber_a_round_state::get_weapon_lexeme
 0x002f76f0	verified		survarium::player_profile::kit_weight
+0x00172bf0	reviewed		vostok::render::stage_shadow_direct::is_cached_caster [descriptive]
+0x00176000	reviewed	0x0010964e	vostok::buffer_vector<vostok::render::caster_model>::push_back
+0x001762e0	reviewed		stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model> [descriptive]
 0x00511520	observed		Scaleform::GFx::Movie::GetVariable
 0x007cb8a0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetMember
 0x007cc9d0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetElement
