@@ -3923,6 +3923,64 @@ st_srp_ban_reason_racism	Rassismus oder Nazismus.
 st_srp_ban_reason_teamkilling	Töten von Teamkameraden.
 st_srp_ban_reason_threats	Drohungen im echten Leben.
 st_srp_blast_protection	Explosionsschaden
+st_srp_bonus_tip_activation	Zeit, bis es zu wirken beginnt
+st_srp_bonus_tip_aim_movement	Wie schnell du dich beim Zielen bewegst
+st_srp_bonus_tip_aiming_speed	Zeit, bis du zielst
+st_srp_bonus_tip_ammo_bags	Reservemunition, die du trägst
+st_srp_bonus_tip_anomaly_damage	Schaden an dir durch Anomalien
+st_srp_bonus_tip_armor	Schutz vor Kugeln und Schlägen
+st_srp_bonus_tip_artifact_container	Wie viele Artefakte du tragen kannst
+st_srp_bonus_tip_artifact_recharge	Wartezeit, bis ein Artefakt wieder wirkt
+st_srp_bonus_tip_artifact_restore	Artefaktstärke, die von selbst zurückkehrt
+st_srp_bonus_tip_artifact_wear	Artefaktstärke, die jeder Einsatz kostet
+st_srp_bonus_tip_back_armor	Schutz deines Rückens vor Kugeln
+st_srp_bonus_tip_backpedal	Wie schnell du rückwärts gehst
+st_srp_bonus_tip_blast	Schaden an dir durch Granaten und Explosionen
+st_srp_bonus_tip_blast_radius	Wie weit die Explosion reicht
+st_srp_bonus_tip_chamber_speed	Wie schnell du repetierst
+st_srp_bonus_tip_chambering_time	Zeit zum Repetieren
+st_srp_bonus_tip_collection	Zeit zum Aufheben eines Artefakts
+st_srp_bonus_tip_crate_refill	Auffüllzeit an der Munitionskiste
+st_srp_bonus_tip_crouch_speed	Wie schnell du dich geduckt bewegst
+st_srp_bonus_tip_damage	Schaden jeder Kugel
+st_srp_bonus_tip_device_damage	Schaden deiner Geräte
+st_srp_bonus_tip_device_success	Chance, dass ein Gerät funktioniert
+st_srp_bonus_tip_device_use	Wie schnell du Geräte benutzt
+st_srp_bonus_tip_disinfection	Wie viel Vergiftung es entfernt
+st_srp_bonus_tip_dispersion	Streuung deiner Schüsse
+st_srp_bonus_tip_distance	Reichweite, bevor der Schaden sinkt
+st_srp_bonus_tip_duration	Wie lange es wirkt
+st_srp_bonus_tip_energy_costs	Energie, die Sprinten und Springen kosten
+st_srp_bonus_tip_experience	Erfahrung, die du in Matches verdienst
+st_srp_bonus_tip_grenade_throw	Dauer eines Granatenwurfs
+st_srp_bonus_tip_healing	Wie viel Gesundheit es wiederherstellt
+st_srp_bonus_tip_hip_dispersion	Streuung beim Schießen aus der Hüfte
+st_srp_bonus_tip_hit_slow	Wie stark Treffer dich verlangsamen
+st_srp_bonus_tip_isolation	Schutz vor Anomalien
+st_srp_bonus_tip_item_slots	Taschen für Gegenstände im Match
+st_srp_bonus_tip_knockback	Wie weit dein Nahkampfschlag zurückstößt
+st_srp_bonus_tip_movement	Wie schnell du dich bewegst
+st_srp_bonus_tip_oxygen	Luft in toxischen Gebieten
+st_srp_bonus_tip_pain	Wie viel Schmerz du aushältst
+st_srp_bonus_tip_penetration	Wie gut Kugeln Rüstung durchschlagen
+st_srp_bonus_tip_pocket_capacity	Wie viel jede Tasche fasst
+st_srp_bonus_tip_quiet_steps	Deine Schritte sind weniger weit zu hören
+st_srp_bonus_tip_rate_of_fire	Schüsse pro Minute
+st_srp_bonus_tip_recoil	Wie stark deine Waffe ausschlägt
+st_srp_bonus_tip_regen_delay	Wartezeit, bis sich Gesundheit zu regenerieren beginnt
+st_srp_bonus_tip_regen_limit	Wie weit sich Gesundheit regeneriert
+st_srp_bonus_tip_regeneration	Wie schnell sich Gesundheit regeneriert
+st_srp_bonus_tip_reload	Wie schnell du nachlädst
+st_srp_bonus_tip_reputation	Ruf, den du bei dieser Fraktion verdienst
+st_srp_bonus_tip_respawn	Wartezeit bis zur Wiederbelebung
+st_srp_bonus_tip_silver	Silber, das du in Matches verdienst
+st_srp_bonus_tip_stamina_hit_loss	Ausdauer, die dir ein Treffer nimmt
+st_srp_bonus_tip_stamina_regen	Wie schnell die Energie zurückkehrt
+st_srp_bonus_tip_stopping_power	Wie stark deine Treffer das Ziel verlangsamen
+st_srp_bonus_tip_sway	Verwackeln der Visierung beim Zielen
+st_srp_bonus_tip_wall_pierce	Wie gut Kugeln Wände durchschlagen
+st_srp_bonus_tip_weight	Wie schwer der Gegenstand ist
+st_srp_bonus_tip_weight_limit	Gewicht, das du ohne Verlangsamung trägst
 st_srp_borderless_hint	Das Spielfenster füllt den Bildschirm ohne Rahmen.\n+ Mit Alt+Tab wechselst du das Fenster, ohne das Spiel zu minimieren\n- Aktiviere den Vollbildmodus und starte das Spiel neu
 st_srp_borderless_option	Randlos
 st_srp_chamber_speed	Repetiergeschwindigkeit

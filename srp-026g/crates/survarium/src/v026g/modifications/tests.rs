@@ -897,7 +897,9 @@ fn lobby_bonus_order() -> Vec<u32> {
     let mut lines = table.lines().filter(|line| !line.starts_with('#'));
     assert_eq!(
         lines.next(),
-        Some("list\tprop:int\tname:String\twords:String\tgroup:survarium.constants.BonusGroup")
+        Some(
+            "list\tprop:int\tname:String\twords:String\tgroup:survarium.constants.BonusGroup\ttip:String"
+        )
     );
     let props: Vec<u32> = lines
         .map(|line| line.split('\t').nth(1).unwrap().parse().unwrap())

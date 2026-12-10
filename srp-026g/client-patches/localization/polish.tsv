@@ -3923,6 +3923,64 @@ st_srp_ban_reason_racism	Rasizm lub nazizm.
 st_srp_ban_reason_teamkilling	Zabijanie sojuszników.
 st_srp_ban_reason_threats	Groźby w prawdziwym życiu.
 st_srp_blast_protection	Obrażenia od wybuchów
+st_srp_bonus_tip_activation	Czas, zanim zacznie działać
+st_srp_bonus_tip_aim_movement	Jak szybko poruszasz się, celując
+st_srp_bonus_tip_aiming_speed	Czas potrzebny na wycelowanie
+st_srp_bonus_tip_ammo_bags	Zapasowa amunicja, którą nosisz
+st_srp_bonus_tip_anomaly_damage	Obrażenia od anomalii, które otrzymujesz
+st_srp_bonus_tip_armor	Ochrona przed kulami i ciosami
+st_srp_bonus_tip_artifact_container	Ile artefaktów możesz nieść
+st_srp_bonus_tip_artifact_recharge	Czas, zanim artefakt znów zadziała
+st_srp_bonus_tip_artifact_restore	Moc artefaktu, która wraca sama
+st_srp_bonus_tip_artifact_wear	Moc artefaktu zużywana przy każdym użyciu
+st_srp_bonus_tip_back_armor	Ochrona pleców przed kulami
+st_srp_bonus_tip_backpedal	Jak szybko idziesz do tyłu
+st_srp_bonus_tip_blast	Obrażenia od granatów i wybuchów, które otrzymujesz
+st_srp_bonus_tip_blast_radius	Jak daleko sięga wybuch
+st_srp_bonus_tip_chamber_speed	Jak szybko repetujesz
+st_srp_bonus_tip_chambering_time	Czas repetowania
+st_srp_bonus_tip_collection	Czas podnoszenia artefaktu
+st_srp_bonus_tip_crate_refill	Czas uzupełniania przy skrzyni z amunicją
+st_srp_bonus_tip_crouch_speed	Jak szybko poruszasz się w przykucnięciu
+st_srp_bonus_tip_damage	Obrażenia każdej kuli
+st_srp_bonus_tip_device_damage	Obrażenia twoich urządzeń
+st_srp_bonus_tip_device_success	Szansa, że urządzenie zadziała
+st_srp_bonus_tip_device_use	Jak szybko używasz urządzeń
+st_srp_bonus_tip_disinfection	Ile zatrucia usuwa
+st_srp_bonus_tip_dispersion	Rozrzut twoich strzałów
+st_srp_bonus_tip_distance	Zasięg, zanim obrażenia spadną
+st_srp_bonus_tip_duration	Jak długo działa
+st_srp_bonus_tip_energy_costs	Energia na sprint i skoki
+st_srp_bonus_tip_experience	Doświadczenie zdobywane w meczach
+st_srp_bonus_tip_grenade_throw	Czas rzutu granatem
+st_srp_bonus_tip_healing	Ile zdrowia przywraca
+st_srp_bonus_tip_hip_dispersion	Rozrzut przy strzale z biodra
+st_srp_bonus_tip_hit_slow	Jak bardzo trafienia cię spowalniają
+st_srp_bonus_tip_isolation	Ochrona przed anomaliami
+st_srp_bonus_tip_item_slots	Kieszenie na przedmioty w meczu
+st_srp_bonus_tip_knockback	Jak daleko odpycha twój cios wręcz
+st_srp_bonus_tip_movement	Jak szybko się poruszasz
+st_srp_bonus_tip_oxygen	Powietrze w strefach toksycznych
+st_srp_bonus_tip_pain	Ile bólu wytrzymujesz
+st_srp_bonus_tip_penetration	Jak dobrze kule przebijają pancerz
+st_srp_bonus_tip_pocket_capacity	Ile mieści każda kieszeń
+st_srp_bonus_tip_quiet_steps	Twoje kroki słychać z mniejszej odległości
+st_srp_bonus_tip_rate_of_fire	Strzałów na minutę
+st_srp_bonus_tip_recoil	Jak mocno kopie twoja broń
+st_srp_bonus_tip_regen_delay	Czas, zanim zdrowie zacznie się regenerować
+st_srp_bonus_tip_regen_limit	Do jakiego poziomu regeneruje się zdrowie
+st_srp_bonus_tip_regeneration	Jak szybko regeneruje się zdrowie
+st_srp_bonus_tip_reload	Jak szybko przeładowujesz
+st_srp_bonus_tip_reputation	Reputacja zdobywana u tej frakcji
+st_srp_bonus_tip_respawn	Czas do odrodzenia
+st_srp_bonus_tip_silver	Srebro zdobywane w meczach
+st_srp_bonus_tip_stamina_hit_loss	Wytrzymałość, którą zabiera trafienie
+st_srp_bonus_tip_stamina_regen	Jak szybko wraca kondycja
+st_srp_bonus_tip_stopping_power	Jak bardzo twoje trafienia spowalniają cel
+st_srp_bonus_tip_sway	Kołysanie celownika podczas celowania
+st_srp_bonus_tip_wall_pierce	Jak dobrze kule przebijają ściany
+st_srp_bonus_tip_weight	Ile waży przedmiot
+st_srp_bonus_tip_weight_limit	Ciężar, który niesiesz bez spowolnienia
 st_srp_borderless_hint	Okno gry bez ramki zajmuje cały ekran.\n+ Alt+Tab przełącza okna bez minimalizowania gry\n- Włącz pełny ekran i uruchom grę ponownie
 st_srp_borderless_option	Bez ramki
 st_srp_chamber_speed	Szybkość repetowania
