@@ -9,7 +9,7 @@
 #   what it changes.
 # countries.tsv (not committed, ~15 MB): each address range's country, from
 #   DB-IP's IP to Country Lite (CC BY 4.0: "IP geolocation by DB-IP",
-#   https://db-ip.com, credited on the admin pages). release.sh fetches the
+#   https://db-ip.com, credited in docs/notes/account-moderation.md). release.sh fetches the
 #   image's into its source in the preflight (Dockerfile: COPY
 #   countries.tsv); here for a local server and release/moderate.
 #

@@ -104,7 +104,7 @@ least 10_0 (0xA000), else 10 RGBA16_FLOAT (0x1631BE). PROVEN, and Unicorn-run.
 
 ```
 index  name                          format
-   9   $user$position                R16_FLOAT        linear view depth
+   9   $user$position                54 R16_FLOAT     linear view depth (41 R32_FLOAT with patch 343)
   10   $user$normal                  34 R16G16_FLOAT          G-buffer slot 0
   11   $user$normal_copy             (decals read it)
   13   $user$albedo                  28 R8G8B8A8_UNORM        G-buffer slot 1
@@ -130,6 +130,20 @@ index  name                          format
 `stage_gbuffer::execute` binds 10, 13, 15 to RTV slots 0/1/2 and clears slot 3 (0x177BEE). The
 formats of 9, 20..33 and 39..52: 0x163460..0x16373D (PROVEN). The shadow maps are separate
 (section 4.3).
+
+The position target's 11 bits (patch 343). Every stage after the G-buffer rebuilds its points from
+target 9, made by `new_rt` (0x1629A0) with the format pushed at 0x163561. As R16_FLOAT its steps
+are 2 mm from 2 m, 4 mm from 4 m, 8 mm from 8 m. Anything that takes a slope from neighbouring
+texels sees them: patch 240's contact occlusion (5.6) rebuilds its normal and its sample angles
+from them, and on a wall seen at a slant it drew occlusion in bands along the lines of equal view
+depth, curved by the texel grid into arcs, which cross the wall as the camera turns (map 500's
+corridor, the owner's spot 4, 2026-12-09: the change of the same wall points between two looks 6
+degrees apart, blurred, mean 0.475 and 99th percentile 2.94 of 255; with the occlusion off 0.106 and
+0.38). Patch 343 makes it R32_FLOAT (41), and `bytes_per_pixel`'s table (0x162910) gives 41 four
+bytes (its 5 jumped through the jump table's missing sixth entry). 2 bytes a pixel more of video
+memory (7 MiB at 2560x1440, the game's own count 364 -> 371 MiB); LIKELY none of the process's address
+space (a render target is device memory; not measured on Windows). The bands: OBSERVED (headless
+captures; `private/renders/image-stability/shade/`).
 
 ## 2. Geometry
 
@@ -310,7 +324,7 @@ drawn).
 rt 10 normal              R16G16_FLOAT  view-space normal, spheremap encode
 rt 13 albedo              RGBA8_UNORM   srgb_encode(colour) (3.2), a = 1
 rt 15 surface_parameters  RGBA8_UNORM   x Fresnel, y smoothness, z translucency, w spec scale
-rt 9  position            R16_FLOAT     linear view depth; P = depth * (eye ray)
+rt 9  position            R16_FLOAT     linear view depth; P = depth * (eye ray) (R32_FLOAT, patch 343)
 ```
 
 Encode (gbuffer_pass.ps, e.g. ce740883, 3368 bytes): n normalized view space,
@@ -566,6 +580,74 @@ spectator's switch to another player. Patch 222 (`sun_shadow_cut`, site
 `shadow_direct.cascades_placed` 0x172FBF) sets the stage's own reset for one frame (+2Ch 1, +2Dh
 101: flushed that frame, cached again from the next) when the eye moved over 2 m since the frame
 before.
+
+### 4.6 The sun's shadow on the screen (`stage_shadow_mask::execute` 0x1A1910, `sun_shadow.ps`)
+
+Slot 9 turns the cascades into `$user$sun_shadow_and_scattering` (R8G8: x the lit part, y how thin
+the shade is, for the light through leaves), which the composition reads.
+
+**The cascades** are four squares of 10, 30, 75 and 240 m (`sun_cascade` +10Ch, depth bias +110h:
+0.00005, 0.0001, 0.0005, 0.001; logged in a game, 2026-11-29), three at `r_shadow_quality` 0 (a
+second list, 8CCh after the first). Each is an orthographic map along the sun, 512 texels a side at
+quality 0, 1024 at 1 and 2, 2048 at 3 (`sun_shadow_map_size` 0x3CF260): a texel of 1, 2.9, 7.3 and
+23 cm at 1024. `calculate_matrices` (0x174240) places a square ahead of the view, its back edges
+through the view's near corners (the next one's through the points where the view leaves the one
+before), and moves it in steps of 4 texels: the squares do not turn, so a caster's texels are the same
+from frame to frame, and an edge of shade stands still while the eye moves (OBSERVED 2026-11-29: a
+still camera, the cascades placed around an eye walking 6 m, the same edge in every picture).
+
+**One cascade a pixel.** The stage first draws each cascade's volume (the cuboid of its view x
+projection, context +52A8h + 40h x i) into the stencil, the last cascade first, with a reference
+of its own (1, 2, 4, 8): a pixel keeps the nearest cascade that holds it. Then a full-screen
+`sun_shadow` pass a cascade, the last first, over its own pixels: its map (`t_cascaded_shadow_map`,
+context +5298h + 4 x i), `view_to_shadow` (context +5198h + 40h x i, transposed), `z_bias`,
+`eye_ray_corner`, `sun_direction_parameter`, `shadow_filter_radius` (1 at quality 0 and 1, else the
+scene view's +178h, at least 1: LIKELY the environment's `sun_shadow_filter_radius`) and `cascade_index` (a
+float no shipped program reads). Past the last cascade the target keeps its clear (1, 0: lit).
+
+**The game's filter is a program a cascade** (`sun_shadow.ps`, permutation `____AB…C`: A the quality,
+B sky shadows, C the cascade; rebuilt from the 32 blobs on branch `render/shadow-transitions`, 20 of
+them to the shipped instructions and the other 12 to the same operations in another order):
+
+```
+place   = view_to_shadow x (P + N' x reach x cascaded_shadow_map_pixel_size x 16)
+            reach = (2 + 6 (1.5 - |N' . sun|)) x max(depth x 0.02, 0.25);  N' = normalize(0.75 N - sun) in cascades 0, 1
+quality 0, 1   4 compare taps at place +- (0.36, 0.18, 0.09, 0.09) texel by cascade
+quality 2, 3   16, 8, 2, 1 compare taps by cascade, a Poisson disc of 2.4, 1.2, 0.6, 0.6 texels
+               x shadow_filter_radius around place + 0.6 texel, turned by an angle hashed from the place
+               in the map: frac(2^((fmod(x, 0.25) + 3) 3.204) x 2^((fmod(y, 0.25) + 3) 2.833)) - 0.5 rad
+y              1 - saturate((depth in the map of the plain place - the taps' mean depth - 0.001) x 666.7) ^ 0.11
+```
+
+The hash's product is 3e5 to 8e5: its angle goes round about a thousand times a texel, so it is new
+for any change of the place, and a pixel's place changes with any move of the eye (the pixel then
+looks at another point). The disc is about the same size in the world in every cascade, drawn with
+fewer taps the farther the cascade: smooth with 16 taps to 10 m, a dither of 8, 2 and 1 taps past it,
+and the dither is drawn anew at every step. OBSERVED (Rudnya day, map 600, the ruined house 45 m away,
+quality 2, 2026-12-09): a 3 cm step of the eye changes the house's wall in its tree's dappled shade
+pixel by pixel, the same pose 0.3 s later does not. Where two cascades meet the texel and the filter
+change at a line, and the line moves with every step and turn. 0.69d's `shadow_mask.ps` has no turned
+disc: one compare tap, or a tent of 3 or 5 texels from 4 or 9 bilinear taps, the same in every
+cascade, still a cuboid a cascade (`cascade_cuboid.vs`).
+
+**Ours** (`srp-026g/shaders/sm_4_0/sun_shadow.ps`, pack `sun-shadow`, with exe patch 341): the same
+place, the same y, no turn. The filter is a tent of whole texels from bilinear compare taps (7, 5, 3
+and 3 texels by cascade at quality 2 and 3, 16, 9, 4 and 4 reads; 3 texels, 4 reads, at 0 and 1),
+weighted by the place's own fraction of a texel, so it is a smooth function of the point in the world
+and the same picture from any eye. In the last fifth of the way from the eye's place in a cascade's
+map to its far edge the pixel is drawn from that cascade and the next one, mixed by a smoothstep
+(patch 341 gives the pass the next cascade's map, matrix and bias); the next cascade's own last 5 %
+leaves the place to this one; the last cascade fades into the light. The game's 0.6-texel shift of
+the disc (a different distance in each cascade) is gone.
+
+**The casters** a cascade leaves out by size on the screen (`prepare_visibile_objects` 0x1750C0,
+`r_csm_cull_min_screen_factor`, on): a surface of a model whose +116h is set, its screen factor
+(+58h) under the cascade's `r_shadow_cascade_<i>_max_screen_factor` (options +68h..+74h: 3, one not read,
+7, 9 from the options' constructor 0x3CD817) times 1, 0.85, 0.75 or 0.5 by options +E8h. A static
+caster is drawn into a cascade's cache with the LOD it has then (`get_surfaces` 0x16F390 picks the
+camera's; `r_shadow_last_lod`, off, would take a coarser one) and keeps it until it leaves the
+cascade. Distance detail High and Maximum change both (client-patches README, "Distance detail option":
+at Maximum every caster in every cascade, grass shadows at every distance).
 
 ## 5. Ambient and indirect light (`stage_ambient_lighting::execute` 0x1826F0)
 

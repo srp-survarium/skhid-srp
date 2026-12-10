@@ -783,11 +783,6 @@ pub fn protect(ctx: &mut Context<'_>) {
                 let player = Player::new(ctx.thread(), holder.player());
                 let coefficient =
                     raw::engine_apply_modifier(player.modifiers(), 58, *p.coefficient(), 1.0);
-                let coefficient = if source == Some(Source::Painkiller) && name_equal(hit.name(), c"pain".as_ptr().cast()) {
-                    player.skills().pain_coefficient(coefficient)
-                } else {
-                    coefficient
-                };
                 *damage = (*damage - threshold) * coefficient;
                 return;
             }

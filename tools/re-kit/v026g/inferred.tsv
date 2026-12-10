@@ -937,6 +937,7 @@ va	status	ref_021d	name
 0x00161030	inferred-medium	0x000fc7c4	vostok::buffer_vector<vostok::render::grass_patch *>::push_back
 0x001617c0	inferred-medium	0x000fcd7b	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<92,vostok::threading::single_threading_policy>::node>::allocate
 0x00162550	inferred-medium	0x000fd3ef	vostok::render::rt_index_to_name
+0x00162910	inferred-high		vostok::render::renderer_context_targets::bytes_per_pixel
 0x001640c0	inferred-medium	0x000fe6ce	vostok::particle::base_particle::get_linear_lifetime_impl
 0x0016b140	inferred-medium	0x0010173a	vostok::memory::new_array_helper<vostok::render::material_effects>::call<vostok::memory::doug_lea_allocator>
 0x0016ca10	inferred-medium	0x001024a7	vostok::render::user_render_model_instance::get_surfaces
@@ -4109,4 +4110,10 @@ va	status	ref_021d	name
 0x00129070	inferred-high		vostok::render::skeleton_combined_render_model_instance_cook::skeleton_combined_render_model_instance_cook
 0x00129340	inferred-high		vostok::render::skeleton_combined_model_instance_cook::skeleton_combined_model_instance_cook
 0x00205810	inferred-high		survarium::profile_skin_visual_cook::on_visual_loaded
+0x0010d450	inferred-high		vostok::tasks::thread_pool::execute_children
+0x0010ced0	inferred-high		vostok::tasks::task::execute
+0x0010d020	inferred-high		vostok::tasks::task::grab_next_child
+0x0010cfa0	inferred-high		vostok::tasks::task::unlink_from_children
+0x000ed210	inferred-high		vostok::threading::event::wait [descriptive]
+0x003d6960	inferred-high		vostok::render::textures_handler<1>::set_overwrite
 0x001c8640	inferred-high		vostok::render::calculate_needed_texture_mip_levels [descriptive]

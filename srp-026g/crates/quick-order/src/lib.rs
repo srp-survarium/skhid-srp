@@ -3,12 +3,13 @@
 //! reads it there and maps the player's own keys; the lobby movie draws the same keys (its
 //! `QuickOrder.as` is this crate's rule, line for line). Pure Rust, no game bindings.
 //!
-//! A kit's quick places are its pockets that hold an item, the worn oxygen tank and its artefact
-//! containers, six at most ([`Place`]). The order names a place for each key, or none. What the
-//! keys use is [`Order::keys`], a total rule over the places a kit has now: a key keeps the place
-//! it names while the kit has it; every other place takes the first key left free. So an item
-//! taken out, the tank taken off or a container more never moves another place's key, and the
-//! default order (no place named) is the game's own: the places in their order on keys 1 to 6.
+//! A kit's quick places are its pockets that hold an item and its artefact containers, six at
+//! most ([`Place`]); the worn oxygen tank has none (its own key, exe patch 252). The order names a
+//! place for each key, or none. What the keys use is [`Order::keys`], a total rule over the places
+//! a kit has now: a key keeps the place it names while the kit has it; every other place takes the
+//! first key left free. So an item taken out or a container more never moves another place's key,
+//! and the default order (no place named) is the game's own: the places in their order on keys 1
+//! to 6.
 #![cfg_attr(not(test), no_std)]
 
 /// The quick keys: quick use 1 to 6 (input bits 14 to 19).
@@ -56,34 +57,33 @@ impl Index {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Pocket(Index),
-    /// The oxygen tank worn on the back (slot 3), the one worn item with a quick key.
-    Tank,
     /// The kit's artefact container of that index.
     Container(Index),
 }
 
 impl Place {
-    /// Its code: 1 to 6 the pockets, 7 the tank, 8 to 13 the containers (0 is no place).
+    /// Its code: 1 to 6 the pockets, 8 to 13 the containers (0 is no place).
     pub const fn code(self) -> u8 {
         match self {
             Place::Pocket(index) => 1 + index.0,
-            Place::Tank => 7,
             Place::Container(index) => 8 + index.0,
-        }
-    }
-
-    /// The place a code is; none for 0 and for any code past 13.
-    pub const fn of_code(code: u8) -> Option<Place> {
-        match code {
-            1..=6 => Some(Place::Pocket(Index(code - 1))),
-            7 => Some(Place::Tank),
-            8..=13 => Some(Place::Container(Index(code - 8))),
-            _ => None,
         }
     }
 }
 
-/// The codes a key's entry takes: none and the 13 places.
+/// What a key's code names: no place, a place, or none for a code past 13. 0 is no place; 7 was
+/// the worn oxygen tank's until it lost its quick key (2026-12-09), so a saved order naming it
+/// names no place on that key.
+const fn named(code: u8) -> Option<Option<Place>> {
+    match code {
+        0 | 7 => Some(None),
+        1..=6 => Some(Some(Place::Pocket(Index(code - 1)))),
+        8..=13 => Some(Some(Place::Container(Index(code - 8)))),
+        _ => None,
+    }
+}
+
+/// The codes a key's entry takes: none, the 12 places and the tank's old code.
 const CODES: u32 = 14;
 
 /// The place each key names, none named twice.
@@ -121,12 +121,8 @@ impl Order {
         let mut rest = code;
         let mut keys = [None; KEYS];
         for key in &mut keys {
-            let digit = (rest % CODES) as u8;
+            *key = named((rest % CODES) as u8)?;
             rest /= CODES;
-            *key = match digit {
-                0 => None,
-                _ => Some(Place::of_code(digit)?),
-            };
         }
         if rest != 0 {
             return None;
@@ -141,16 +137,12 @@ impl Order {
         core::array::from_fn(|byte| code(2 * byte) | code(2 * byte + 1) << 4)
     }
 
-    /// The order three bytes of the match's entry are; none for a nibble that is no place code
-    /// (14, 15) or a place named twice.
+    /// The order three bytes of the match's entry are; none for a nibble that is no code (14,
+    /// 15) or a place named twice.
     pub fn of_nibbles(bytes: [u8; 3]) -> Option<Order> {
         let mut keys = [None; KEYS];
         for (key, place) in keys.iter_mut().enumerate() {
-            let code = bytes[key / 2] >> (4 * (key % 2)) & 0xF;
-            *place = match code {
-                0 => None,
-                _ => Some(Place::of_code(code)?),
-            };
+            *place = named(bytes[key / 2] >> (4 * (key % 2)) & 0xF)?;
         }
         Order::new(keys)
     }
@@ -165,7 +157,7 @@ impl Order {
     }
 
     /// What each key uses among `present`, the kit's quick places in the game's order (the
-    /// pockets holding an item, the tank, the containers; `None` for a place no order can name):
+    /// pockets holding an item, then the containers; `None` for a place no order can name):
     /// the index in `present` of the key's place. A key keeps the place it names while `present`
     /// has it; each other entry of `present`, in its order, takes the first key no place has. Past
     /// six entries nothing.
@@ -210,34 +202,33 @@ mod tests {
     fn container(n: u8) -> Option<Place> {
         Some(Place::Container(Index(n)))
     }
-    const TANK: Option<Place> = Some(Place::Tank);
 
     #[test]
     fn the_default_is_the_games_order() {
-        let present = [pocket(0), pocket(1), TANK, container(0)];
-        assert_eq!(Order::DEFAULT.keys(&present), [Some(0), Some(1), Some(2), Some(3), None, None]);
+        let present = [pocket(0), pocket(1), container(0)];
+        assert_eq!(Order::DEFAULT.keys(&present), [Some(0), Some(1), Some(2), None, None, None]);
         assert_eq!(Order::DEFAULT.keys(&[]), [None; KEYS]);
     }
 
     #[test]
     fn a_named_place_keeps_its_key_and_the_others_take_the_first_free() {
-        // the tank on key 1, container 0 on key 5
-        let order = Order::new([TANK, None, None, None, container(0), None]).unwrap();
-        let present = [pocket(0), pocket(1), TANK, container(0)];
-        assert_eq!(order.keys(&present), [Some(2), Some(0), Some(1), None, Some(3), None]);
+        // container 0 on key 1, pocket 1 on key 5
+        let order = Order::new([container(0), None, None, None, pocket(1), None]).unwrap();
+        let present = [pocket(0), pocket(1), container(0)];
+        assert_eq!(order.keys(&present), [Some(2), Some(0), None, None, Some(1), None]);
     }
 
     #[test]
     fn a_place_gone_leaves_its_key_free_and_moves_no_other() {
-        let order = Order::new([pocket(0), TANK, container(0), container(1), None, None]).unwrap();
-        // the tank taken off: key 2 empty, the containers keep 3 and 4
+        let order = Order::new([pocket(0), pocket(1), container(0), container(1), None, None]).unwrap();
+        // pocket 1's item taken out: key 2 empty, the containers keep 3 and 4
         let present = [pocket(0), container(0), container(1)];
         assert_eq!(order.keys(&present), [Some(0), None, Some(1), Some(2), None, None]);
         // a container more: it takes the first free key
         let present = [pocket(0), container(0), container(1), container(2)];
         assert_eq!(order.keys(&present), [Some(0), Some(3), Some(1), Some(2), None, None]);
-        // the tank back: key 2 again
-        let present = [pocket(0), TANK, container(0), container(1)];
+        // the item back: key 2 again
+        let present = [pocket(0), pocket(1), container(0), container(1)];
         assert_eq!(order.keys(&present), [Some(0), Some(1), Some(2), Some(3), None, None]);
     }
 
@@ -246,52 +237,60 @@ mod tests {
         let order = Order::new([container(0), None, None, None, None, None]).unwrap();
         assert_eq!(order.keys(&[None, container(0)]), [Some(1), Some(0), None, None, None, None]);
         // past six: none
-        let seven = [pocket(0), pocket(1), pocket(2), pocket(3), pocket(4), pocket(5), TANK];
+        let seven = [pocket(0), pocket(1), pocket(2), pocket(3), pocket(4), pocket(5), container(0)];
         assert_eq!(Order::DEFAULT.keys(&seven), [Some(0), Some(1), Some(2), Some(3), Some(4), Some(5)]);
     }
 
     #[test]
     fn a_pick_swaps_two_keys_and_names_every_place() {
-        let present = [pocket(0), pocket(1), TANK, container(0)];
-        // the tank (key 3) onto key 1: the pocket there takes key 3
+        let present = [pocket(0), pocket(1), container(0)];
+        // the container (key 3) onto key 1: the pocket there takes key 3
         let order = Order::DEFAULT.picked(&present, 2, Key(0));
-        assert_eq!(order, Order::new([TANK, pocket(1), pocket(0), container(0), None, None]).unwrap());
-        assert_eq!(order.keys(&present), [Some(2), Some(1), Some(0), Some(3), None, None]);
-        // a free key: the container onto key 6, key 4 left empty
-        let order = order.picked(&present, 3, Key(5));
-        assert_eq!(order.keys(&present), [Some(2), Some(1), Some(0), None, None, Some(3)]);
+        assert_eq!(order, Order::new([container(0), pocket(1), pocket(0), None, None, None]).unwrap());
+        assert_eq!(order.keys(&present), [Some(2), Some(1), Some(0), None, None, None]);
+        // a free key: pocket 1 onto key 6, key 2 left empty
+        let order = order.picked(&present, 1, Key(5));
+        assert_eq!(order.keys(&present), [Some(2), None, Some(0), None, None, Some(1)]);
         // its own key, an unnameable place or a place not present: nothing
-        assert_eq!(order.picked(&present, 3, Key(5)), order);
+        assert_eq!(order.picked(&present, 1, Key(5)), order);
         assert_eq!(order.picked(&[None], 0, Key(1)), order);
         assert_eq!(order.picked(&present, 9, Key(1)), order);
     }
 
     #[test]
     fn codes_and_nibbles_round_trip() {
-        let order = Order::new([TANK, None, pocket(5), container(5), pocket(0), container(0)]).unwrap();
+        let order = Order::new([container(1), None, pocket(5), container(5), pocket(0), container(0)]).unwrap();
         assert_eq!(Order::of_code(order.code()), Some(order));
         assert_eq!(Order::of_nibbles(order.nibbles()), Some(order));
         assert_eq!(Order::DEFAULT.code(), 0);
         assert_eq!(Order::DEFAULT.nibbles(), [0; 3]);
-        assert_eq!(Order::new([TANK, None, None, None, None, None]).unwrap().code(), 7);
-        assert_eq!(Order::new([None, TANK, None, None, None, None]).unwrap().nibbles(), [0x70, 0, 0]);
+        assert_eq!(Order::new([container(0), None, None, None, None, None]).unwrap().code(), 8);
+        assert_eq!(Order::new([None, pocket(0), None, None, None, None]).unwrap().nibbles(), [0x10, 0, 0]);
         assert!(Order::of_code(14u32.pow(6)).is_none(), "past six keys");
-        assert!(Order::of_code(7 + 7 * 14).is_none(), "the tank twice");
         assert!(Order::of_nibbles([0x0E, 0, 0]).is_none(), "no place code");
         assert!(Order::of_nibbles([0x11, 0, 0]).is_none(), "a pocket twice");
-        assert!(Order::new([TANK, TANK, None, None, None, None]).is_none());
+        assert!(Order::new([pocket(0), pocket(0), None, None, None, None]).is_none());
+    }
+
+    /// Orders saved while the worn tank had a quick key (its code 7) read with that key free.
+    #[test]
+    fn the_tanks_old_code_names_no_place() {
+        let kept = Order::new([None, pocket(0), None, None, None, container(0)]).unwrap();
+        assert_eq!(Order::of_code(7 + 14 + 8 * 14u32.pow(5)), Some(kept));
+        assert_eq!(Order::of_nibbles([0x17, 0, 0x80]), Some(kept));
+        assert_eq!(Order::of_code(7), Some(Order::DEFAULT));
     }
 
     #[test]
     fn pockets_move_to_the_matchs() {
-        let order = Order::new([pocket(3), pocket(1), TANK, None, None, None]).unwrap();
+        let order = Order::new([pocket(3), pocket(1), container(0), None, None, None]).unwrap();
         // kit pockets 1 and 3 hold items: the match's 0 and 1
         let moved = order.pockets_moved(|index| match index.get() {
             1 => Index::parse(0),
             3 => Index::parse(1),
             _ => None,
         });
-        assert_eq!(moved, Order::new([pocket(1), pocket(0), TANK, None, None, None]).unwrap());
-        assert_eq!(order.pockets_moved(|_| None), Order::new([None, None, TANK, None, None, None]).unwrap());
+        assert_eq!(moved, Order::new([pocket(1), pocket(0), container(0), None, None, None]).unwrap());
+        assert_eq!(order.pockets_moved(|_| None), Order::new([None, None, container(0), None, None, None]).unwrap());
     }
 }

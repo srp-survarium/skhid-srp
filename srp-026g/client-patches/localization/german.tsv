@@ -3863,6 +3863,14 @@ st_srp_ammo_scar_ap_desc	Panzerbrechende Patronen 7,62x51 für das FN SCAR-H.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Flintenkugel
 st_srp_ammo_stats	Munitionswerte
+st_srp_armor_zone_arms	Arme
+st_srp_armor_zone_back	Rücken
+st_srp_armor_zone_chest	Brust und Hals
+st_srp_armor_zone_face	Gesicht
+st_srp_armor_zone_feet	Füße
+st_srp_armor_zone_hands	Hände
+st_srp_armor_zone_head	Kopf
+st_srp_armor_zone_legs	Beine
 st_srp_armour_set_bonus	Set-Bonus
 st_srp_armour_set_bonus_total	Set-Bonus (gesamt)
 st_srp_artefact_501_description	Zeit zum Einsammeln eines Artefakts:
@@ -4357,7 +4365,7 @@ st_srp_matches_starting	Start
 st_srp_matches_title	Matches
 st_srp_matches_versus	gegen
 st_srp_matches_waiting	Warten
-st_srp_medical_301_description	Wird zu Schmerzschutz und Wirkungsdauer von Schmerzmitteln addiert:
+st_srp_medical_301_description	Wird zur Wirkungsdauer von Schmerzmitteln addiert:
 st_srp_medical_301_name	Starkes Schmerzmittel
 st_srp_medical_302_description	Verkürzung der Aktivierungszeit von Erste-Hilfe-Sets und Verbänden:
 st_srp_medical_302_name	Schnelles Verbinden
@@ -4666,8 +4674,10 @@ st_srp_skill_build_tip	Build %1$s: %2$s Punkte. Rechtsklick: sein Symbol
 st_srp_skills	Fähigkeiten
 st_srp_speed_label	Tempo
 st_srp_speed_title	Bewegungstempo: %1$s
+st_srp_stamina_hit_loss	Ausdauerverlust durch Treffer
 st_srp_static_minimap_option	Statische Minikarte
 st_srp_tank_autostart_option	Sauerstoff bei Wiedergeburt starten
+st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Geschwindigkeit beim Aufheben von Batterien und beim Auffüllen an der Munitionskiste:
 st_srp_technical_401_name	Geschickte Hände
 st_srp_technical_402_description	Dauer der Rauchwolke:
@@ -4741,6 +4751,7 @@ st_srp_vulkan_overlay_full	Vollständig
 st_srp_vulkan_overlay_hint	Zeigt die Geschwindigkeit des Spiels am Bildschirm.
 st_srp_vulkan_tear_free	Kein Tearing ohne VSync
 st_srp_vulkan_tear_free_hint	Hält das Bild ganz, wenn die vertikale Synchronisierung aus ist.\n+ Keine Risse beim schnellen Drehen\n- Etwas mehr Eingabeverzögerung als nur VSync aus
+st_srp_wall_pierce	Wanddurchschlag
 st_srp_weapon069_akmsu_desc	Verkürzte AKMS mit Klappschaft, Munition: 7,62x39. Einzel- und Dauerfeuer.
 st_srp_weapon069_akmsu_name	AKMSU
 st_srp_weapon069_famas_desc	Französisches Bullpup-Sturmgewehr, Munition: 5,56x45. Einzelfeuer, Dreischussfeuerstöße und Dauerfeuer.

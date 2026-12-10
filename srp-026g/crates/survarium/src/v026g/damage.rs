@@ -101,6 +101,13 @@ pub struct AmmoParams {
     /// `k_power`: the multiplier of the weapon's `stopping_power` for each bullet that hits (1 for all 29 stock
     /// ammunitions, PROVEN, sprint-jump RE `FINDINGS.md` §1.1).
     pub k_power: f32,
+    /// `k_stamina_damage`: the multiplier of the weapon's `stamina_damage` for each bullet that hits
+    /// (`base_player::hit_impl`, ammo data +10h at 0x2D9D78: PROVEN); 2 on the 12.7x54 PT, 1 on the others.
+    pub k_stamina_damage: f32,
+    /// [srp] `srp_chamber_time_k`: the factor of a bolt's or pump's chambering time while this round
+    /// is the weapon's ammunition (exe patch 342; ammo.tsv `chamber_k`): finite and above 0, 1 without
+    /// the key.
+    pub chamber_time_k: f32,
     pub muzzle_speed: f32,
     pub air_resistance: f32,
     /// The flight's length at most, metres.
@@ -144,6 +151,11 @@ impl AmmoParams {
             k_max_damage_distance: number("k_max_damage_distance", 1.0)?,
             k_min_damage_distance: number("k_min_damage_distance", 1.0)?,
             k_power: number("k_power", 1.0)?,
+            k_stamina_damage: number("k_stamina_damage", 1.0)?,
+            chamber_time_k: match number("srp_chamber_time_k", 1.0)? {
+                k if k.is_finite() && k > 0.0 => k,
+                k => return Err(ConfigError(format!("`data.srp_chamber_time_k` {k} is not a factor above 0"))),
+            },
             muzzle_speed: number("muzzle_speed", 0.0)?,
             air_resistance: number("air_resistance", 0.0)?,
             distance: number("distance", 0.0)?,
@@ -292,8 +304,9 @@ pub struct BodyPart {
     /// Its own `ranged` armour (0 on every part of 0.26g's body).
     pub armor: f32,
     /// Its regeneration (`body_part::regenerate` 0x32A4B0): `timeout_s`
-    /// after its last hit it gains `speed` of its health a second, up to
-    /// `threshold` of it. PROVEN as code; the data's reading LIKELY.
+    /// after its last hit it gains `speed` health a second (absolute, not a
+    /// share of its maximum: elapsed ms x speed x 0.001, 0x32A598), up to
+    /// `threshold` of its maximum (0x32A573). PROVEN as code; the data's reading LIKELY.
     pub regeneration_timeout: f32,
     pub regeneration_speed: f32,
     pub regeneration_threshold: f32,
@@ -306,19 +319,21 @@ pub struct Regeneration {
     pub delay_s: f32,
     /// The share of the pool's maximum it stops at.
     pub limit: f32,
-    /// The share of the pool's maximum it gains a second; 0: it does not regenerate.
+    /// Health it gains a second (absolute, 0x32A598); 0: it does not regenerate.
     pub rate: f32,
 }
 
 impl Regeneration {
-    /// Seconds from empty to the limit; `None` for a pool that does not regenerate.
+    /// Seconds from empty to the limit for a pool of maximum 1 (the body's, which the lobby shows):
+    /// the limit is a share of the maximum, the rate health a second; `None` for a pool that does
+    /// not regenerate.
     pub fn heal_s(&self) -> Option<f32> {
         (self.rate > 0.0).then(|| self.limit / self.rate)
     }
 }
 
 /// Metabolism's milliseconds off the delay a rank (`medical_skills.rs` `Skills::regeneration_delay_ms`, the exe's code).
-const METABOLISM_MS: u32 = 500;
+pub const METABOLISM_MS: u32 = 500;
 /// The most seconds a kit takes off the delay that exe patch 94 applies (`medical_skills.rs` `Regeneration::parse`).
 const MOST_SOONER_S: f32 = 60.0;
 

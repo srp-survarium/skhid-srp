@@ -128,6 +128,11 @@ raw disk access, nothing that shows a prompt.
   | `adapters` | `GetAdaptersAddresses`: Ethernet and Wi-Fi adapters' 6-byte maker addresses (not locally administered, not a group's), sorted, at most 4 |
   | `own` | 16 random bytes of the game's own, HKCU `Software\Skhid`, `Id` (written the first time) |
 
+- **The game install's own id** (`game-install`), hashed the same way: 16 random bytes in the
+  file `skhid.id` beside the exe, written the first time the game runs in that folder. It is the
+  install's, not the PC's: two game folders on one PC have two, and a folder copied or moved to
+  another PC keeps its own.
+
 Each value is read, absent (not there, or a placeholder) or not readable (the call failed);
 under Wine several are absent or Wine's own. The match server writes one line a connection to
 `logs/system.log` and does nothing else with it.
