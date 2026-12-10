@@ -28,25 +28,29 @@ const SLOTS: usize = 2 * ROOM;
 const MOST_BITS: u32 = SLOTS.trailing_zeros();
 const LEAST_BITS: u32 = 4;
 
+/// The table's room: 16 KiB, on the stack of the walk of one cascade (the
+/// arena has no room for it; frames over a page are probed a page at a time,
+/// the i686 target's inline stack probes).
+type Room = [Option<NonZeroU16>; SLOTS];
+
 /// The frame before's casters by surface: for each surface the place of the
-/// first caster of the list with it, as `find` answers. 16 KiB, made on the
-/// render thread's stack for one cascade's walk (the arena has no room for it).
-struct FirstMatches {
-    /// Open addressing, linear probing: 1 + a caster's place in the list.
-    slots: [Option<NonZeroU16>; SLOTS],
-    /// This list's table is the first 2^bits slots.
-    bits: u32,
+/// first caster of the list with it, as `find` answers.
+struct FirstMatches<'r> {
+    /// Open addressing, linear probing, 2^n of the room's slots: 1 + a
+    /// caster's place in the list.
+    slots: &'r mut [Option<NonZeroU16>],
 }
 
-impl FirstMatches {
-    /// The table of `cascade`'s frame before; None for more than ROOM casters.
-    fn of(cascade: &impl Cascade) -> Option<FirstMatches> {
+impl<'r> FirstMatches<'r> {
+    /// The table of `cascade`'s frame before in `room` (as made: all None);
+    /// None for more than ROOM casters.
+    fn of(room: &'r mut Room, cascade: &impl Cascade) -> Option<FirstMatches<'r>> {
         let count = cascade.previous_count();
         if count > ROOM {
             return None;
         }
         let bits = (2 * count).next_power_of_two().trailing_zeros().clamp(LEAST_BITS, MOST_BITS);
-        let mut table = FirstMatches { slots: [None; SLOTS], bits };
+        let mut table = FirstMatches { slots: &mut room[..1 << bits] };
         for (place, before) in cascade.previous().take(count).enumerate() {
             let mut slot = table.home(before.surface);
             loop {
@@ -78,11 +82,11 @@ impl FirstMatches {
     }
 
     fn home(&self, surface: SurfaceKey) -> usize {
-        (surface.spread() >> (32 - self.bits)) as usize
+        (surface.spread() >> (32 - self.slots.len().trailing_zeros())) as usize
     }
 
     fn next(&self, slot: usize) -> usize {
-        (slot + 1) & ((1 << self.bits) - 1)
+        (slot + 1) & (self.slots.len() - 1)
     }
 }
 
@@ -142,7 +146,8 @@ impl Cascade for Split<'_> {
 /// The game's walk of one cascade, its search a look-up; false, nothing
 /// done, when the frame before's list does not fit the table.
 fn walk(cascade: &impl Cascade) -> bool {
-    let Some(first) = FirstMatches::of(cascade) else { return false };
+    let mut room: Room = [None; SLOTS];
+    let Some(first) = FirstMatches::of(&mut room, cascade) else { return false };
     for caster in cascade.casters() {
         let cached = cascade.is_cached(caster);
         let before = if cached { first.first(cascade, cascade.key(caster)) } else { None };
@@ -255,7 +260,8 @@ mod tests {
     fn check(previous: Vec<Before>, casters: Vec<Made>) {
         let fake = Fake { previous, casters, pushed: RefCell::new(Vec::new()), asked: RefCell::new(Vec::new()) };
         assert!(walk(&fake));
-        let first = FirstMatches::of(&fake).expect("fits");
+        let mut room: Room = [None; SLOTS];
+        let first = FirstMatches::of(&mut room, &fake).expect("fits");
         let (pushed, asked) = stock(&fake.previous, &fake.casters);
         assert_eq!(*fake.pushed.borrow(), pushed);
         assert_eq!(*fake.asked.borrow(), asked);
@@ -302,7 +308,8 @@ mod tests {
         let casters = std::vec![Made { surface: 0x10, cached: true }, Made { surface: 0x20, cached: true }];
         check(previous.clone(), casters);
         let fake = Fake { previous, casters: Vec::new(), pushed: RefCell::new(Vec::new()), asked: RefCell::new(Vec::new()) };
-        let first = FirstMatches::of(&fake).expect("fits");
+        let mut room: Room = [None; SLOTS];
+        let first = FirstMatches::of(&mut room, &fake).expect("fits");
         assert_eq!(first.first(&fake, SurfaceKey::test(0x10)), Some(s(0x10, false)));
         assert_eq!(first.first(&fake, SurfaceKey::test(0x20)), Some(s(0x20, true)));
     }
