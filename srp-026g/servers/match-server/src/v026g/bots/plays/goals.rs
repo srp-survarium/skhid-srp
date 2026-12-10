@@ -980,7 +980,7 @@ mod tests {
         let cx = s.cx(0);
         assert_eq!(posts_round(&cx, centre), vec![(3, centre + Vec3::new(-15.0, 0.0, 0.0))]);
         assert_eq!(apart_from_posts(&cx, PlayKind::HoldExit, centre, fine.clone()), vec![east, north]);
-        assert!(cx.lines.take().iter().any(|(kind, _, text)| *kind == crate::v026g::bots::nav_log::Kind::Posts
+        assert!(cx.lines.take().iter().any(|(kind, _, text, _)| *kind == crate::v026g::bots::nav_log::Kind::Posts
             && text.ends_with("posts apart: HoldExit round (40.0, 30.0): 2 of 3 fine spots 60 deg off 1 teammates' posts")));
         assert_eq!(apart_from_posts(&cx, PlayKind::Crossfire, centre, vec![beside]), vec![beside], "none apart: kept");
         assert!(posts_round(&s.cx(3), centre).is_empty(), "not its own post");

@@ -38,6 +38,7 @@
 
 use mapdata::{NodeId, Vec3};
 
+use super::NoteKind;
 use super::features::{Feature, Life};
 use super::path::{self, Route};
 use super::route_filter::RouteFilter;
@@ -559,7 +560,8 @@ pub fn still_borne(tactics: &Tactics, route: &Route, walked: f32, body: &CrossBo
 /// `give_up_left`), or there is none, the way out with the landings it gave up open again ([`RouteFilter::landings_opened`]:
 /// a jump or a drop it shut, Vector Laboratory's radiation pit's riser; not one its motor gave up for the match, `spent`) is searched too. That one is taken when it leaves the
 /// give-up, or when the first is none, or when neither does and it leaves more in its tightest pool
-/// ([`CrossBody::tightest_left`]: each pool against what it holds). With the log's line when it is taken (decision-neutral).
+/// ([`CrossBody::tightest_left`]: each pool against what it holds). With the log's line when it is taken (decision-neutral), and
+/// [S3] what that line is to the decision digest: the exit field's line alone has no `nav: ` and is hashed.
 #[allow(clippy::too_many_arguments)]
 pub fn escape_borne(
     tactics: &Tactics,
@@ -571,12 +573,13 @@ pub fn escape_borne(
     hard: &RouteFilter,
     body: &CrossBody,
     spent: &[mapdata::Vec3],
-) -> (Option<Route>, Option<String>) {
+) -> (Option<Route>, Option<(String, NoteKind)>) {
     // [zone exit clear] A way out from the exit field leaves its line ([`super::tactics::EscapeEnd::field_line`]).
+    // [S3] `line` is a [`priced_line`] (the log's); the field's line alone is a decision's.
     let field = |end: super::tactics::EscapeEnd, line: Option<String>| match (end.field_line(), line) {
-        (Some(field), Some(line)) => Some(format!("{line}; {field}")),
-        (Some(field), None) => Some(field.to_string()),
-        (None, line) => line,
+        (Some(field), Some(line)) => Some((format!("{line}; {field}"), NoteKind::Log)),
+        (Some(field), None) => Some((field.to_string(), NoteKind::Decision)),
+        (None, line) => line.map(|line| (line, NoteKind::Log)),
     };
     let kept = tactics.escape_way(from, goal, time, side, objective, hard);
     let cost = |route: &Route| hurt(tactics, route, 0.0, route.length(), body.armour());

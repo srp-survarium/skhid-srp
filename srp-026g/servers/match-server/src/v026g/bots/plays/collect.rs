@@ -990,7 +990,8 @@ fn forecast_line(cx: &Ctx, at: Vec3, stand: Vec3, forecast: &crate::v026g::bots:
     };
     let key = crate::v026g::bots::nav_log::key(("carrier home", (at.x * 4.0) as i32, (at.z * 4.0) as i32, kind, when, cx.now / 10_000));
     let line = crate::v026g::bots::carrier_home::line(&what, at, stand, forecast, cx.now);
-    cx.lines.push(crate::v026g::bots::nav_log::Kind::CarrierHome, Some(key), line);
+    // [S3] No `nav: ` on this line: the decision digest hashes it.
+    cx.lines.push_as(crate::v026g::bots::nav_log::Kind::CarrierHome, Some(key), line, crate::v026g::bots::NoteKind::Decision);
 }
 
 /// [take.press_on_meet] The line of a take that ended carrying the battery: the drive's presses since the take last asked
@@ -1015,7 +1016,8 @@ fn taken_line(cx: &Ctx, target: TargetRef) {
         f64::from(cx.now) / 1_000.0,
         f64::from(cx.now.saturating_sub(started)) / 1_000.0
     );
-    cx.lines.push(crate::v026g::bots::nav_log::Kind::Take, Some(key), line);
+    // [S3] No `nav: ` on this line: the decision digest hashes it.
+    cx.lines.push_as(crate::v026g::bots::nav_log::Kind::Take, Some(key), line, crate::v026g::bots::NoteKind::Decision);
 }
 
 /// [bot traps] A battery its carrier would have no way home from (`carrier_home.rs`): left as long as a goal no way leads to.
@@ -3281,7 +3283,13 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     }
                 };
                 let line = format!("carrier home: carrier at {} {words} at {:.1} s", crate::v026g::bots::nav_log::at(cx.me.feet), f64::from(cx.now) / 1_000.0);
-                cx.lines.push(crate::v026g::bots::nav_log::Kind::CarrierHome, Some(crate::v026g::bots::nav_log::key(("carrier hold", key))), line);
+                // [S3] No `nav: ` on this line: the decision digest hashes it.
+                cx.lines.push_as(
+                    crate::v026g::bots::nav_log::Kind::CarrierHome,
+                    Some(crate::v026g::bots::nav_log::key(("carrier hold", key))),
+                    line,
+                    crate::v026g::bots::NoteKind::Decision,
+                );
                 *state = State::Stranded(strand);
                 return step(state, target, cx, rng);
             }
@@ -6704,8 +6712,8 @@ mod tests {
                 .lines
                 .take()
                 .into_iter()
-                .filter(|(kind, _, _)| matches!(kind, Kind::CarrierHome | Kind::Zone))
-                .map(|(kind, _, text)| (kind, text))
+                .filter(|(kind, _, _, _)| matches!(kind, Kind::CarrierHome | Kind::Zone))
+                .map(|(kind, _, text, _)| (kind, text))
                 .collect();
             (stepped, lines)
         };
@@ -6777,7 +6785,7 @@ mod tests {
         let cx = s.cx(1);
         let mut state = start(target, &cx, &mut rng);
         let stepped = step(&mut state, target, &cx, &mut rng);
-        let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+        let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
         assert!(matches!(stepped, Step::Continue(_)), "{stepped:?} {lines:?}");
         assert!(lines.iter().any(|l| l.contains(" taken at the fetch ")), "{lines:?}");
     }
@@ -6831,7 +6839,7 @@ mod tests {
             let cx = s.cx(0);
             let stand = cx.stand_to_take(at).unwrap();
             let (forecast, _) = carry_forecast(&cx, stand, true, &mut None).expect("a forecast");
-            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
             (forecast, lines)
         };
         let (begun, lines) = fetch(dry, 0.72);
@@ -6929,7 +6937,7 @@ mod tests {
             let s = pit_with_a_dry_gap(feet, level);
             let cx = s.cx(0);
             let got = carry_forecast(&cx, stand, true, walk_in).expect("a forecast");
-            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
             (got, lines)
         };
         let mut walk_in: WalkIn = None;
@@ -6987,7 +6995,7 @@ mod tests {
             let cx = s.cx(0);
             let mut state = start(target, &cx, &mut rng);
             let stepped = step(&mut state, target, &cx, &mut rng);
-            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
             let stand = cx.stand_to_take(at).unwrap();
             let home = s.view.container_of(0).unwrap().at;
             let way = s.tactics.carrier_static_way(stand, home, cx.bot.side, false).flatten();
@@ -7031,8 +7039,8 @@ mod tests {
                 .lines
                 .take()
                 .into_iter()
-                .filter(|(kind, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
-                .map(|(_, _, text)| text)
+                .filter(|(kind, _, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
+                .map(|(_, _, text, _)| text)
                 .collect();
             (stepped, cx.take_block(at), lines)
         };
@@ -7210,8 +7218,8 @@ mod tests {
                 .lines
                 .take()
                 .into_iter()
-                .filter(|(kind, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
-                .map(|(_, _, text)| text)
+                .filter(|(kind, _, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
+                .map(|(_, _, text, _)| text)
                 .collect();
             eprintln!("team {team}: {stepped:?} {lines:?}");
             assert_ne!(stepped, Step::Failed(NO_WAY_HOME_FROM_IT), "team {team}");
@@ -7235,8 +7243,8 @@ mod tests {
                 .lines
                 .take()
                 .into_iter()
-                .filter(|(kind, _, _)| *kind == crate::v026g::bots::nav_log::Kind::Zone)
-                .map(|(_, _, text)| text)
+                .filter(|(kind, _, _, _)| *kind == crate::v026g::bots::nav_log::Kind::Zone)
+                .map(|(_, _, text, _)| text)
                 .collect();
             eprintln!("team {team}, low pools: {stepped:?} {zone:?}");
             assert_eq!(stepped, Step::Failed(ZONE_HURTS_TOO_MUCH), "team {team}");

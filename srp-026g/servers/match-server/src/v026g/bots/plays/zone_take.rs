@@ -931,7 +931,7 @@ mod tests {
                             "team {team} energy {energy} behind {behind} spawner {i}: {:?}",
                             verdict.as_ref().map(|p| (p.rule, p.gait, p.way.len(), p.forecast.switch_on, p.forecast.cost.most()))
                         );
-                        for (_, _, text) in cx.lines.take() {
+                        for (_, _, text, _) in cx.lines.take() {
                             eprintln!("    {text}");
                         }
                     }
@@ -1116,7 +1116,7 @@ mod tests {
                 {
                     let cx = s.cx(0);
                     let got = collect_step(&mut state, target, &cx, &mut rng);
-                    let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, t)| t).collect();
+                    let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, t, _)| t).collect();
                     for text in &lines {
                         eprintln!("    {text}");
                     }
@@ -1132,7 +1132,7 @@ mod tests {
                 let mut state = State::fetch();
                 let cx = s.cx(0);
                 let got = collect_step(&mut state, target, &cx, &mut rng);
-                for (_, _, text) in cx.lines.take() {
+                for (_, _, text, _) in cx.lines.take() {
                     eprintln!("    {text}");
                 }
                 assert!(matches!(state, State::ZoneTake(_)), "team {team}: {state:?} {got:?}");

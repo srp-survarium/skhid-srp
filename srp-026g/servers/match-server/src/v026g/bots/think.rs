@@ -1957,7 +1957,8 @@ pub(super) fn decide(
     if !bot.unreachable.is_empty() {
         let region = tactics.world.grid.locate(me.feet, unreachable::STAND_M).map(|n| tactics.regions().of(n));
         for (goal, why) in bot.unreachable.release(region, now) {
-            bot.nav_log.push(nav_log::Kind::Unreachable, now, unreachable::released_line(goal, why, now));
+            // [S3] No `nav: ` on this line: the decision digest hashes it.
+            bot.nav_log.push_as(nav_log::Kind::Unreachable, now, unreachable::released_line(goal, why, now), super::NoteKind::Decision);
         }
     }
     let no_way_to: std::borrow::Cow<[(Vec3, u32)]> = if bot.unreachable.is_empty() {

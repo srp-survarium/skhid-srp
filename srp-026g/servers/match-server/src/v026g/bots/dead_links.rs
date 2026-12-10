@@ -97,6 +97,11 @@ impl FailedLink {
 /// out, as `nav_log`'s lines; it is written with the switch off too).
 pub const PREFIX: &str = "dead link on map ";
 
+/// [S3] A dead-link line (its text begins with [`PREFIX`]) as a log-only note ([`super::NoteKind::Log`]).
+pub fn note(place: usize, time: u32, text: String) -> super::Note {
+    super::Note::log(place, time, text)
+}
+
 /// Two take-offs this near across are one link's, metres: a stuck spot's reach (`stuck::SPOT_M`) is where the body was
 /// held, and the motor presses a jump up to a cell from its waypoint.
 pub const TAKE_OFF_M: f32 = 1.0;

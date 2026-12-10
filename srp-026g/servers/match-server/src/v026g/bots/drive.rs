@@ -565,8 +565,8 @@ pub(super) fn zone_way_out(
     let hard = traps::filter(bot, landings, Some(from));
     // [A390] By any way when its pool falls (`crossing::escape_borne`): the landings it gave up open again.
     let (out, line) = crossing::escape_borne(tactics, from, None, time, bot.side, objective, &hard, body, &bot.stuck.spent_landings());
-    if let Some(line) = line {
-        bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+    if let Some((line, note)) = line {
+        bot.nav_log.push_as(super::nav_log::Kind::Route, time, line, note);
     }
     let out = out?;
     let to = out.point_at(out.length());
@@ -2688,8 +2688,8 @@ fn drive_tick_inner(
                     let (route, line) = ends.map_or((None, None), |(from, _)| {
                         crossing::escape_borne(tactics, from, Some(at), time, side, objective, &hard, &body, &spent)
                     });
-                    if let Some(line) = line {
-                        bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+                    if let Some((line, note)) = line {
+                        bot.nav_log.push_as(super::nav_log::Kind::Route, time, line, note);
                     }
                     // [bot traps] No way out from a floor it may not stand on: no goal is reached from there, the drive's proof of its
                     // no-way (`unreachable::after_drive`).
@@ -3657,10 +3657,12 @@ fn drive_tick_inner(
                     if let Some(up) = bot.motor.take_held_up()
                         && walked == Walked::OnTheWay
                     {
-                        bot.nav_log.push(
+                        // [S3] No `nav: ` on this line: the decision digest hashes it.
+                        bot.nav_log.push_as(
                             super::nav_log::Kind::Press,
                             time,
                             format!("press forecast: a world showed the held body up on the landing at ({:.2}, {:.2}, {:.2}): plans again", up.x, up.y, up.z),
+                            super::NoteKind::Decision,
                         );
                         bot.end_route(RouteEnd::ReckoningError, time);
                     }
@@ -8561,7 +8563,7 @@ mod carrier_tests {
             .nav_log
             .take()
             .into_iter()
-            .filter(|(_, line)| line.contains("walk-off") && line.contains("landed"))
+            .filter(|(_, line, _)| line.contains("walk-off") && line.contains("landed"))
             .collect();
         assert!(!walk_off_logs.is_empty(), "off-route walk-off completion must drain WalkOff log line");
     }
