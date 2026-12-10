@@ -74,6 +74,7 @@ mod entry_arrival;
 mod eye;
 mod false_walls;
 mod fights;
+mod fingerprint;
 mod fix_gap;
 mod flight_look;
 pub(crate) mod grid_cache;

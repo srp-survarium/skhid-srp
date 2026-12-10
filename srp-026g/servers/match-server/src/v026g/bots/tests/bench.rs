@@ -1483,6 +1483,7 @@ pub(crate) fn real_bot_cost() {
             let threat_spent_before = threat::spents();
             let mut raids = RaidTally::default();
             let mut events = BenchEvents::open(level, mode.number(), per_team);
+            let mut fingerprint = super::fingerprint::Fingerprint::open(level, mode.number(), per_team, seed);
             crate::v026g::bots::hazards::damage_zone_fixes::compare_full(bench_settings().flag("SRP_BENCH_CROSSING_CHEAPER"));
             events.containers(&game);
             let mut carry = CarryTally::new(format!("{project}-{per_team}v{per_team}"));
@@ -2267,6 +2268,7 @@ pub(crate) fn real_bot_cost() {
                         gun,
                     ));
                 }
+                fingerprint.tick(clock, &game, &bots);
             }
             let rays = super::aimpoint::rays_cast() - rays_before - game.metric_rays;
             let searches = super::path::searches();
@@ -2873,6 +2875,9 @@ pub(crate) fn real_bot_cost() {
             }
             let line = format!("{project} {per_team}v{per_team}: {}", decisions.line());
             say_whole(&format!("  {line}"));
+            if let Some(line) = fingerprint.line() {
+                say_whole(&format!("  {project} {per_team}v{per_team}: {line}"));
+            }
             if let Some(out) = bench_settings().var_os("SRP_DECISIONS_OUT") {
                 use std::io::Write;
                 let mut file = std::fs::OpenOptions::new()
