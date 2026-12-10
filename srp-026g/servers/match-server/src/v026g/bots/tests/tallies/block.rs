@@ -134,24 +134,7 @@ pub(crate) fn measure_place_view(game: &Game, place: Place) -> PlaceView {
 }
 
 pub(crate) fn measure_view(game: &Game, places: Vec<PlaceView>) -> MatchView {
-    MatchView {
-        clock: game.tick,
-        mode: super::view::Mode::TeamDeathmatch,
-        time_left_s: 600.0,
-        total_s: 900.0,
-        points: [0, 0],
-        places,
-        batteries: Vec::new(),
-        marks: Vec::new(),
-        containers: Vec::new(),
-        sounds: Vec::new(),
-        deaths: Vec::new(),
-        world_time: 0,
-        can_respawn: [true, true],
-        next_battery: None,
-        grenades: Vec::new(),
-        smoke: Default::default(),
-    }
+    MatchView::for_test(game.tick, places)
 }
 
 impl BlockTally {
@@ -451,24 +434,7 @@ impl BlockTally {
                 colliding_with_player: false,
             }
         };
-        let view = |places: Vec<PlaceView>| MatchView {
-            clock: game.tick,
-            mode: super::view::Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
-        };
+        let view = |places: Vec<PlaceView>| MatchView::for_test(game.tick, places);
         for &(shooter, victim, _eye, dir, cone, view_dir) in &game.team_hit_shots {
             let (a, b) = (&game.bodies[shooter], &game.bodies[victim]);
             let distance = a

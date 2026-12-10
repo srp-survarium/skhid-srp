@@ -151,6 +151,7 @@ mod trap_release;
 mod traps;
 mod unclear_aim;
 pub(crate) mod upper;
+mod view_helper;
 mod walk_face_spots;
 mod walk_link_survey;
 mod walkway;

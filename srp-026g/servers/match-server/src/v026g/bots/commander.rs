@@ -3074,22 +3074,12 @@ mod tests {
 
     fn match_view(clock: u32, places: Vec<super::super::view::PlaceView>) -> MatchView {
         MatchView {
-            clock,
             world_time: clock,
             mode: super::super::view::Mode::Batteries,
             time_left_s: 300.0,
             total_s: 600.0,
             points: [0, 1],
-            places,
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
+            ..MatchView::for_test(clock, places)
         }
     }
 
