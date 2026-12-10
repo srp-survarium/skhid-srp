@@ -937,6 +937,7 @@ va	status	ref_021d	name
 0x00161030	inferred-medium	0x000fc7c4	vostok::buffer_vector<vostok::render::grass_patch *>::push_back
 0x001617c0	inferred-medium	0x000fcd7b	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<92,vostok::threading::single_threading_policy>::node>::allocate
 0x00162550	inferred-medium	0x000fd3ef	vostok::render::rt_index_to_name
+0x00162910	inferred-high		vostok::render::renderer_context_targets::bytes_per_pixel
 0x001640c0	inferred-medium	0x000fe6ce	vostok::particle::base_particle::get_linear_lifetime_impl
 0x0016b140	inferred-medium	0x0010173a	vostok::memory::new_array_helper<vostok::render::material_effects>::call<vostok::memory::doug_lea_allocator>
 0x0016ca10	inferred-medium	0x001024a7	vostok::render::user_render_model_instance::get_surfaces
@@ -3177,6 +3178,7 @@ va	status	ref_021d	name
 0x00332140	inferred-medium		survarium::weapon_recoil_calculator::reset
 0x00332140	inferred-medium		survarium::recoil_calculator::reset
 0x0033e680	inferred-medium		survarium::oxygen_tank::find_influence
+0x0033e960	inferred-high		survarium::damage_protector::bind_reduce_damage [descriptive]
 0x00299d40	inferred-medium		survarium::post_process_game_effect_emitter::emit
 0x0029a220	inferred-medium		survarium::particle_game_effect_emitter::emit
 0x0029a320	inferred-medium		survarium::particle_game_effect_emitter::destroy
@@ -3680,6 +3682,7 @@ va	status	ref_021d	name
 0x002f9f40	inferred-medium		survarium::victory_item_core_cook::new_victory_item_core [descriptive]
 0x002f9fa0	inferred-medium		survarium::victory_item_core_cook::create_resource [descriptive]
 0x003fe260	inferred-medium		boost::function2::operator() [descriptive]
+0x003fe2c0	inferred-high		boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]
 0x001f0e70	inferred-high		survarium::match_options::deserialize
 0x000842e0	inferred-medium		vostok::physics::character_step_down_sweep_test_callback::character_step_down_sweep_test_callback [descriptive]
 0x00084420	inferred-medium		vostok::physics::character_step_down_sweep_test_callback::addSingleResult [descriptive]
@@ -4115,6 +4118,7 @@ va	status	ref_021d	name
 0x0010cfa0	inferred-high		vostok::tasks::task::unlink_from_children
 0x000ed210	inferred-high		vostok::threading::event::wait [descriptive]
 0x003d6960	inferred-high		vostok::render::textures_handler<1>::set_overwrite
+0x001c8640	inferred-high		vostok::render::calculate_needed_texture_mip_levels [descriptive]
 0x00058b50	inferred-high		acosf (fld [ebp+8], call _CIacos 0x428130; btTransformUtil::calculateDiffAxisAngle's angle)
 0x000550b0	inferred-high		fabsf (fld [ebp+8] / fabs)
 0x00085310	inferred-medium		vostok::physics::step_down_sweep_cache::find [descriptive]

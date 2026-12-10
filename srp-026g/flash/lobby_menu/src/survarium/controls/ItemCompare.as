@@ -404,8 +404,8 @@ package survarium.controls
                {
                   initPropValues(_valueObject,this._primary);
                   // A stat only the compared item has (cardRows): the item has none of it, so it
-                  // is 0 held Alt too. The skills change what an item has (Potent Painkiller
-                  // gave a medkit beside a painkiller "Pain protection 0 -> 3%").
+                  // is 0 held Alt too. The skills change what an item has (Potent Painkiller,
+                  // when it added protection, gave a medkit beside a painkiller "Pain protection 0 -> 3%").
                   if(_valueObject.absent)
                   {
                      _value = base_value = 0;

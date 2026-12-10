@@ -104,7 +104,7 @@ least 10_0 (0xA000), else 10 RGBA16_FLOAT (0x1631BE). PROVEN, and Unicorn-run.
 
 ```
 index  name                          format
-   9   $user$position                R16_FLOAT        linear view depth
+   9   $user$position                54 R16_FLOAT     linear view depth (41 R32_FLOAT with patch 343)
   10   $user$normal                  34 R16G16_FLOAT          G-buffer slot 0
   11   $user$normal_copy             (decals read it)
   13   $user$albedo                  28 R8G8B8A8_UNORM        G-buffer slot 1
@@ -130,6 +130,20 @@ index  name                          format
 `stage_gbuffer::execute` binds 10, 13, 15 to RTV slots 0/1/2 and clears slot 3 (0x177BEE). The
 formats of 9, 20..33 and 39..52: 0x163460..0x16373D (PROVEN). The shadow maps are separate
 (section 4.3).
+
+The position target's 11 bits (patch 343). Every stage after the G-buffer rebuilds its points from
+target 9, made by `new_rt` (0x1629A0) with the format pushed at 0x163561. As R16_FLOAT its steps
+are 2 mm from 2 m, 4 mm from 4 m, 8 mm from 8 m. Anything that takes a slope from neighbouring
+texels sees them: patch 240's contact occlusion (5.6) rebuilds its normal and its sample angles
+from them, and on a wall seen at a slant it drew occlusion in bands along the lines of equal view
+depth, curved by the texel grid into arcs, which cross the wall as the camera turns (map 500's
+corridor, the owner's spot 4, 2026-12-09: the change of the same wall points between two looks 6
+degrees apart, blurred, mean 0.475 and 99th percentile 2.94 of 255; with the occlusion off 0.106 and
+0.38). Patch 343 makes it R32_FLOAT (41), and `bytes_per_pixel`'s table (0x162910) gives 41 four
+bytes (its 5 jumped through the jump table's missing sixth entry). 2 bytes a pixel more of video
+memory (7 MiB at 2560x1440, the game's own count 364 -> 371 MiB); LIKELY none of the process's address
+space (a render target is device memory; not measured on Windows). The bands: OBSERVED (headless
+captures; `private/renders/image-stability/shade/`).
 
 ## 2. Geometry
 
@@ -310,7 +324,7 @@ drawn).
 rt 10 normal              R16G16_FLOAT  view-space normal, spheremap encode
 rt 13 albedo              RGBA8_UNORM   srgb_encode(colour) (3.2), a = 1
 rt 15 surface_parameters  RGBA8_UNORM   x Fresnel, y smoothness, z translucency, w spec scale
-rt 9  position            R16_FLOAT     linear view depth; P = depth * (eye ray)
+rt 9  position            R16_FLOAT     linear view depth; P = depth * (eye ray) (R32_FLOAT, patch 343)
 ```
 
 Encode (gbuffer_pass.ps, e.g. ce740883, 3368 bytes): n normalized view space,
@@ -1255,7 +1269,9 @@ the last pass, when the environment asks for it: the aberration (`aberration.ps`
 52 into 13 and CopyResource of 13 back into 52 (0x1B34CF), which `present.ps` copies into the back
 buffer. PROVEN (code; a d3d11 proxy's trace of every op, match 4424, 2026-12-04). Three full-screen
 copies a frame; patch 291 (`taa_input_direct`) draws the copy_rewrite pass into 13 and leaves out
-the first when the last pass runs (`client-patches/README.md`).
+the first when the last pass runs (`client-patches/README.md`). Patch 94 turns the last pass on with its aberration while the local player overdoses
+(`postprocess.last_pass` 0x1B3378, `postprocess.aberration_constant` 0x1B3451; `medicines.md`, "The overdose's
+look"): `aberration.ps`'s overdose, carried in aberration_parameters.w, which no 0.26g program reads.
 
 **The jitter.** `temporal_projection_matrix_modifier::push_jittering` (0x1BE4A0, 0.21d 0x13275F;
 `renderer::render` calls it at 0x13D3E3) adds (2 jx / width, 2 jy / height) to the third row of

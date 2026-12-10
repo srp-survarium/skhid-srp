@@ -279,6 +279,8 @@ pub mod shell_reload_aim;
 pub mod sprint_recoil;
 // patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
 pub mod recoil;
+// patch 321: the players' icons' moves set on the movie's markers, the movie invoked only for other changes
+pub mod icons_on_change;
 // patch 317: a weapon's wall penetration, a wall's armour weighed as A / (1 + its srp_wall_pierce)
 pub mod wall_pierce;
 // patch 342: a round's own bonuses, its share of a wall's weighing and its chambering's time

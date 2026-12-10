@@ -1512,6 +1512,7 @@ va	name	location	role	basis
 0x00160a90	vostok::render::grass_world::initialize	EDI	layer descriptor pointer	inferred
 0x00160a90	vostok::render::grass_world::initialize	stack+8	layer data pointer	inferred
 0x00160a90	vostok::render::grass_world::initialize	stack+12	grass model reference array	inferred
+0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	EAX	the DXGI format (callers new_rt 0x1629B4, new_lt 0x162B26 with 2)	observed
 0x001629a0	vostok::render::renderer_context_targets::new_rt	EAX	owner	observed
 0x001629a0	vostok::render::renderer_context_targets::new_rt	EDX	resource ID	observed
 0x001629a0	vostok::render::renderer_context_targets::new_rt	entry ESP+4	format	observed
@@ -3592,6 +3593,8 @@ va	name	location	role	basis
 0x0033e790	survarium::oxygen_tank::serialize	stack+4	writer	inferred
 0x0033e7f0	survarium::oxygen_tank::deserialize	ECX	oxygen_tank	inferred
 0x0033e7f0	survarium::oxygen_tank::deserialize	stack+4	reader	inferred
+0x0033e960	survarium::damage_protector::bind_reduce_damage [descriptive]	EAX	a protector record's delegate (record +8h; the record's vtable 0xA11274), which hit_by_type calls at 0x32A04C with (hit, &damage, &piercing)	observed
+0x0033e960	survarium::damage_protector::bind_reduce_damage [descriptive]	stack+4..+10h	the member pointer (oxygen_tank::reduce_damage 0x33E6F0 in the tank's ctor 0x33E17D; medkit::reduce_damage 0x33DB30 binds the same), 0, its object, 0	observed
 0x0033eaa0	survarium::armor::armor	stack+4	armor receiver	inferred
 0x0033eaa0	survarium::armor::armor	stack+8	configuration	inferred
 0x0033efc0	survarium::armor::`scalar deleting destructor'	ECX	armor receiver	inferred
@@ -4445,6 +4448,8 @@ va	name	location	role	basis
 0x003fdcf0		ECX		auto
 0x003fdcf0		EAX		auto
 0x003fe000		EAX		auto
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	EAX	the delegate (a protector record +8h)	observed
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	stack+4..+0Ch	the hit, &damage, &piercing (hit_by_type 0x32A042..0x32A04C)	observed
 0x00400940		entry ESP+4		auto
 0x00400940		entry ESP+12		auto
 0x00400940		entry ESP+8		auto
@@ -7728,6 +7733,37 @@ va	name	location	role	basis
 0x002ffc20	survarium::inventory_item::`scalar deleting destructor'	ECX, then ESI from 0x2FFC23	the item (slot 0 of the vtables 0xA1395C, inventory_item's, and 0xA1C9BC, the ammo item's: create_from_config 0x31F7F9, the only write of the latter; the two vtables are slot for slot the same, so an ammo item has no destructor of its own); the base destructor 0xF1850, then delete (0x420F17) when [esp+8] bit 0 is set. Exe patch 342 (site rounds.item_gone, 0x2FFC28) forgets the item's +268h there	observed
 0x002e23a0	survarium::weapon_core::instant_fire	the weapon's +538h at 0x2E24CC	its ammunition item (null: none): each bullet's data is it + 268h (0x2E24E0, pushed at 0x2E2509 to emit_bullet 0x322830, stored by bullet::bullet 0x32BACE at the bullet's +40h); the weapon's +53Ch is its melee data, a different ammo_data	observed
 0x0030e510	survarium::weapon_core_chamber_a_round_state::get_weapon_lexeme	EDI	the state (EDI kept through apply_modifier 0x2D5AE0, which is ret 8: its value and k; the push 1 / -1 / 1 before it are the lexeme maker's 0x31EBD0): [EDI+120h] the weapon, its +5E8h aimed picks the clip, +138h the base speed (clip length / chamber_a_round_time), its [esp+0Ch] (after push ecx at 0x30E592, movss at 0x30E597) the time scale handed to 0x31EBD0 at 0x30E5AB; exe patch 342 (site rounds.chamber, 0x30E592) divides XMM0 by the weapon's round's srp_chamber_time_k	observed
+0x002f76f0	survarium::player_profile::kit_weight	EAX	kit index (low byte)	observed
+0x002f76f0	survarium::player_profile::kit_weight	entry ESP+4	profile	observed
+0x002f76f0	survarium::player_profile::kit_weight	entry ESP+8	items dictionary	observed
+0x00511520	Scaleform::GFx::Movie::GetVariable	ECX	the movie ([[[game_world_ui+8]+108h]+4], as Movie::Invoke's)	observed
+0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+4	the value written, a GFx value zeroed first (0x209484..0x20949B)	observed
+0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+8	the path, a C string ("root.chat", 0x9FE488)	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	ECX	the object interface (a GFx value's +0)	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+4	the target, the object's own (the GFx value's +8)	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+8	the member's name, a C string	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+12	the value written	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+16	1 for a display object, as SetMember's	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	ECX	the object interface (a GFx value's +0)	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	entry ESP+4	the target, the array's own (the GFx value's +8)	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	entry ESP+8	the index	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	entry ESP+12	the value written (released first when managed)	observed
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	entry ESP+4	the value (its type read, +4)	observed
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	entry ESP+8	the target, the object's own (the value's +8)	observed
+0x0023aa10	survarium::game_world_ui::update_player_icons	ESI at 0x23ACBE	the ui ([ebp+8], 0x23AA1E and 0x23ACBB) as the flush starts: the rows ui+374h + 18h x id (0..66h), each sent with the fields its dirty byte (+15h) names (1 x, y, z; 4 rgb; 8 a; 10h visible; 20h name_visible; 40h modifier_visible) in one root.set_player_icons_props, invoked only when a row was sent	observed
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	ECX	the object interface (a GFx value's +0), as the game calls it through its vtable (0x23B1D9..0x23B1E8); not read	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	EAX	the texture's width and height, two floats (update_wanted_mips: the texture's +38h, +3Ch as floats)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	EDX	the instance's bound sphere: centre, radius (four floats)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	EDI	out: the instance's screen size in texels, s (1e7 first)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+4	the eye's position (three floats; the worker's +B0h)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+8	the screen's width in pixels (u32; the worker's +BCh)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+0Ch	the screen's height in pixels (u32; the worker's +C0h)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+10h	the instance's texel factor (float, metres per texture repeat)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+14h	the texture's scale (float, the texture's +20h: 1.0 unless a material set_texture asks more; at least 1.0)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+18h	out: the squared distance from the eye to the sphere's centre	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+1Ch	the quality offset (u32: the resource manager's +88190h, +1 for a texture whose +2Ch is set while +8819Ch is)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	0x1C8942	subss xmm1,xmm2: the - 1 that makes the top mip the largest power of two under s (patch 327 removes it: one size up)	observed
+0x00157730	vostok::render::register_samplers	0x157736..0x1577DE	s_anisotropic: filter 55h ANISOTROPIC, MaxAnisotropy 8 (a constant: the options' r_max_anisotropic, +CCh, is read by nothing in the image), wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX; the sampler of 5782 of the 5918 gbuffer_pass.ps permutations	observed
 0x0009b810	btDiscreteDynamicsWorld::updateActions	EDI	the dynamics world: m_actions copied from +0F8h (0xB2C50), then each action's vtable+4 (world, dt) in index order, loop 0x9B834..0x9B84B	observed
 0x0009b810	btDiscreteDynamicsWorld::updateActions	entry ESP+4	the step (float, s): called once per stepSimulation 0x9B260 with its whole timeStep when it is over [0xA0D984] (0x9B364), not per substep	observed
 0x0023ea10	survarium::base_player::is_resimulated_tick [descriptive]	ECX	the player (+324h its time, +120h its world core); AL 1 when +324h <= the core's +18FC4h	observed

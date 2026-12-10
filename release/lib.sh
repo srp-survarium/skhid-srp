@@ -655,22 +655,30 @@ zip_revision() {
     if zip_extract "$1" "$ZIP_EXE" "$2"; then exe_revision "$2"; else printf 'unknown\n'; fi
 }
 
-# The SHA-256 of an exe's arena: the bytes of its `.srpx` (patch_026g.py's
-# add_arena), what link_026g.py and the self-test print of the arena they
-# link. Fails when the exe has no `.srpx`.
+# The SHA-256 of an exe's arena: the bytes of its `.srpx` (the arena's code),
+# the int3 to the page its `.srpxd` begins on and that section's bytes (the
+# arena's data and state; patch_026g.py's add_arena), what link_026g.py and
+# the self-test print of the arena they link. An exe whose arena has no data
+# has no `.srpxd`. Fails when the exe has no `.srpx`.
 exe_arena_sha256() {
     python -I -c '
 import hashlib, struct, sys
 data = open(sys.argv[1], "rb").read()
 pe = struct.unpack_from("<I", data, 0x3C)[0]
 count, optional = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+found = {}
 for at in range(pe + 24 + optional, pe + 24 + optional + 40 * count, 40):
-    name, size, _, _, raw = struct.unpack_from("<8sIIII", data, at)
-    if name == b".srpx\0\0\0":
-        print(hashlib.sha256(data[raw:raw + size]).hexdigest())
-        break
-else:
+    name, size, rva, _, raw = struct.unpack_from("<8sIIII", data, at)
+    found[name.rstrip(b"\0")] = (rva, data[raw:raw + size])
+if b".srpx" not in found:
     sys.exit(f"{sys.argv[1]}: no .srpx")
+rva, arena = found[b".srpx"]
+if b".srpxd" in found:
+    data_rva, body = found[b".srpxd"]
+    if data_rva < rva + len(arena):
+        sys.exit(f"{sys.argv[1]}: .srpxd is not after .srpx")
+    arena += b"\xCC" * (data_rva - rva - len(arena)) + body
+print(hashlib.sha256(arena).hexdigest())
 ' "$1"
 }
 

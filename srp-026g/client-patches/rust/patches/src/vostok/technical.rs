@@ -4,6 +4,8 @@ use technical_skills::{Clock, OxygenRush, RushCause, Skills, TankEvent, TankUse}
 
 use super::config::{ConfigError, ConfigValue};
 use super::context::{Context, Reg};
+use super::hook::Thread;
+use super::sync::Lock;
 use super::world::read;
 use crate::raw;
 
@@ -329,13 +331,28 @@ pub fn tank_reset(tank: Option<raw::OxygenTank>) {
     }
 }
 
-/// The ctor's epilogue (`technical.tank_construct`).
+/// The ctor's epilogue (`technical.tank_construct`): no boost, and its own modifiers' nodes.
 pub fn tank_construct(ctx: &Context<'_>) {
     // SAFETY: the site's EBP is the constructed tank.
-    tank_reset(unsafe { raw::site::technical_tank_construct::tank(ctx) });
+    let tank = unsafe { raw::site::technical_tank_construct::tank(ctx) };
+    tank_reset(tank);
+    if let Some(tank) = tank {
+        tank_modifiers_made(ctx.thread(), tank);
+    }
 }
 
-/// A refill (`technical.tank_refill`, `technical.tank_refill_2`).
+/// The destructor's entry (`technical.tank_unmade`): its nodes' room is free again.
+pub fn tank_unmade(ctx: &Context<'_>) {
+    // SAFETY: the destructor's ECX, its tank.
+    if let Some(tank) = unsafe { raw::site::technical_tank_unmade::tank(ctx) } {
+        TANK_MODIFIERS.with(ctx.thread(), |table| table.unmade(tank.address()));
+    }
+}
+
+/// A refill (`technical.tank_refill`, `technical.tank_refill_2`). The first is the vtable's +38h,
+/// which only inventory::setup_from_profile calls (0x2FD1B6), for every slot's item at a spawn
+/// after base_player::initialize emptied the kit's lists: an armour piece's and a booster's link
+/// their nodes there, and the tank its own (the crate's refill is the second, +40h).
 pub fn tank_refill(ctx: &Context<'_>, second: bool) {
     // SAFETY: each site's ECX is the refilled tank.
     let tank = unsafe {
@@ -345,6 +362,9 @@ pub fn tank_refill(ctx: &Context<'_>, second: bool) {
         }
     };
     tank_reset(tank);
+    if let (false, Some(tank)) = (second, tank) {
+        tank_modifiers_linked(ctx.thread(), tank);
+    }
 }
 
 /// The tank's saved state after m_amount_ms (`technical.tank_save`): the boost's word, then the
@@ -364,13 +384,141 @@ pub fn tank_save(ctx: &Context<'_>) {
 pub fn tank_load(ctx: &Context<'_>) {
     use raw::site::technical_tank_load as site;
     // SAFETY: deserialize's live tank and reader.
-    unsafe {
+    let tank = unsafe {
         let (Some(tank), Some(reader)) = (site::tank(ctx), site::reader(ctx)) else { return };
         let saved = super::carry_runtime::read_bytes::<6>(reader).unwrap_or_default();
         let [a, b, c, d, e, f] = saved;
         *tank.oxygen_rush_until() = OxygenRush::parse(u32::from_le_bytes([a, b, c, d])).raw();
         *tank.oxygen_rush_use() = TankUse::parse(u16::from_le_bytes([e, f])).unwrap_or_default().raw();
+        tank
+    };
+    // A world load: base_player::deserialize emptied the kit's lists before inventory::deserialize,
+    // whose +6Ch relinks an armour piece's and a booster's nodes.
+    tank_modifiers_linked(ctx.thread(), tank);
+}
+
+/// The oxygen tanks whose own player modifiers are not all 0: the most alive at once (three kits a
+/// player, every player of a match), with room to spare.
+const TANK_ROWS: usize = 128;
+/// The most of a tank's 68 modifiers that are not 0: its three own bonuses and its built-in ones
+/// (one in today's data), with room to spare.
+const TANK_NODES: usize = 8;
+
+/// A tank's own player modifiers as a booster has them (booster::booster 0x33F690 makes a node
+/// {prev, next, index, value} of each of its 68 floats that is not 0, booster::add_modifiers
+/// 0x33F990 links them into its holder's current kit, ~booster frees them unlinked): the game
+/// gives a tank none (its vtable +38h and +6Ch only refill and load it), so an oxygen pack's weight
+/// limit or energy cost bonus counted in the lobby's kit (apply_kit_parameter 0x2F7660 sums every
+/// worn item's) and in no match. The nodes are ours, a row a tank from its constructor to its
+/// destructor; the game links, sorts and empties them as its own.
+struct TankModifiers {
+    tanks: [Option<TankRow>; TANK_ROWS],
+    nodes: [[raw::ModifierNodeStorage; TANK_NODES]; TANK_ROWS],
+}
+
+#[derive(Clone, Copy)]
+struct TankRow {
+    tank: u32,
+    count: usize,
+}
+
+impl TankModifiers {
+    const fn new() -> Self {
+        TankModifiers {
+            tanks: [None; TANK_ROWS],
+            nodes: [const { [const { raw::ModifierNodeStorage::zeroed() }; TANK_NODES] }; TANK_ROWS],
+        }
     }
+
+    fn row_of(&self, tank: u32) -> Option<usize> {
+        self.tanks.iter().position(|row| row.is_some_and(|row| row.tank == tank))
+    }
+
+    /// `tank`'s nodes, unlinked: (index, value) of each of its floats that is not 0; no row for a
+    /// tank with none.
+    fn made(&mut self, tank: u32, values: &[(u32, f32)]) {
+        self.unmade(tank);
+        if values.is_empty() {
+            return;
+        }
+        assert!(values.len() <= TANK_NODES, "an oxygen tank's modifiers: more than TANK_NODES");
+        let at = self.tanks.iter().position(Option::is_none);
+        let at = at.expect("an oxygen tank's modifiers: more tanks than TANK_ROWS");
+        let first = raw::ModifierNodeStorage::first(&mut self.nodes[at]).expect("TANK_NODES rooms");
+        for (room, &(index, value)) in values.iter().enumerate() {
+            // SAFETY: room `room` of the row's TANK_NODES; no list holds a free row's nodes.
+            unsafe {
+                let node = first.at(room);
+                node.set_prev(None);
+                node.set_next(None);
+                *node.index() = index;
+                *node.value() = value;
+            }
+        }
+        self.tanks[at] = Some(TankRow { tank, count: values.len() });
+    }
+
+    fn unmade(&mut self, tank: u32) {
+        if let Some(at) = self.row_of(tank) {
+            self.tanks[at] = None;
+        }
+    }
+
+    /// Appends `tank`'s nodes to `kit`'s lists, as booster::add_modifiers (0x33F9B2..0x33FA24).
+    ///
+    /// # Safety
+    /// `kit` is a live kit's modifiers whose lists were emptied since these nodes were last linked.
+    unsafe fn link(&mut self, tank: u32, kit: raw::PlayerParamsModifiersContainer) {
+        let Some(at) = self.row_of(tank) else { return };
+        let count = self.tanks[at].map_or(0, |row| row.count);
+        let first = raw::ModifierNodeStorage::first(&mut self.nodes[at]).expect("TANK_NODES rooms");
+        for room in 0..count {
+            // SAFETY: the row's own rooms; the kit has 68 lists and the index is below 68 (made
+            // of its 68 floats); the caller's kit is live and its lists hold no node of ours.
+            unsafe {
+                let node = first.at(room);
+                let list = kit.lists().at(*node.index() as usize);
+                *list.count() += 1;
+                let last = list.last();
+                node.set_next(None);
+                node.set_prev(last);
+                match last {
+                    None => list.set_first(Some(node)),
+                    Some(last) => last.set_next(Some(node)),
+                }
+                list.set_last(Some(node));
+                if last.is_some_and(|last| *last.value() > *node.value()) {
+                    *list.sorted() = 0;
+                }
+            }
+        }
+    }
+}
+
+static TANK_MODIFIERS: Lock<TankModifiers> = Lock::new(TankModifiers::new());
+
+/// A tank made (its constructor may run on a cook's thread): its 68 floats' nodes.
+fn tank_modifiers_made(thread: &Thread, tank: raw::OxygenTank) {
+    // SAFETY: the constructor's tank: inventory_item's constructor filled its 68 floats.
+    let floats: [f32; 68] = core::array::from_fn(|index| unsafe { read(tank.item().modifier_values().add(index)) });
+    let mut values = [(0, 0.0); 68];
+    let mut count = 0;
+    for (index, value) in (0u32..).zip(floats) {
+        if value != 0.0 {
+            values[count] = (index, value);
+            count += 1;
+        }
+    }
+    TANK_MODIFIERS.with(thread, |table| table.made(tank.address(), &values[..count]));
+}
+
+/// A tank's nodes into its holder's current kit, as booster::add_modifiers links a booster's.
+fn tank_modifiers_linked(thread: &Thread, tank: raw::OxygenTank) {
+    // SAFETY: the hook's live tank; its holder's current kit, as the tank's tick reaches them.
+    let Some(kit) = (unsafe { holder(tank) }).and_then(super::medical::kit_modifiers) else { return };
+    // SAFETY: the two callers run where the game links every item's nodes, after it emptied
+    // that kit's lists.
+    TANK_MODIFIERS.with(thread, |table| unsafe { table.link(tank.address(), kit) });
 }
 
 /// Dexterous Hands (401) after the take animation's time scale is stored (`technical.battery_take`):
