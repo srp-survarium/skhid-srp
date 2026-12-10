@@ -8915,3 +8915,16 @@ weapon + 10h) weighs the wall's armour as A / (1 + w): it gets through when P > 
 k of that A. The bullet's own piercing, a body's hit and the world are unchanged. A simulation change
 (the `next` row). `check_wall_pierce_026g.py` (`tools/check wall-pierce`) runs both sites in the build
 and the original (client_patch.md 3.137). Not played.
+
+## The players' icons: a frame's moves set on the markers (patch 321, unreleased)
+
+update_player_icons sends the icons movie every changed row of its table each frame, an Array of
+Objects to `root.set_player_icons_props`, which loops in ActionScript; an icon on the screen moves
+every frame, so that is an ActionScript call a frame. The patch (`icons_on_change`, site
+`player_icons.flush` 0x23ACBE, before the flush) sets a row whose only changes are its place and
+its alpha on its marker itself (`HUDIconLayer.markersById[id]`: `x`, `y`, `scaleY`, `scaleX` = z x
+baseScale, `alpha` = a / 255, the members and order of the movie's own code) and zeroes its dirty
+byte; the rest go the game's way, and the movie is invoked only on a frame with one. A movie without
+`markersById` gets every row the game's way. **Ships with the player icons movie of the same tree.**
+Nothing a match computes. `tools/check hud-icons-on-change` (Ruffle) compares the two ways marker by
+marker; docs/notes/hud-icons-on-change.md has the measurements. Not played.
