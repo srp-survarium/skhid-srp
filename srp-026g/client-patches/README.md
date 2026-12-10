@@ -6939,6 +6939,13 @@ crate, which srp shares. Rust modules `technical_skills` and its siblings (`tech
   both saved after m_amount_ms: `technical.tank_save` / `tank_load` (6 bytes: a world-format
   change), cleared by `tank_construct` and both refills; x1.1 at `medical.movement` (order 2); its
   end at `battery.carrier_tick` (order 6). srp-validate's `OxygenTank` reads both.
+- The tank's own player modifiers (an oxygen pack's weight limit and energy cost rolls): a node
+  of each of its 68 floats (+108h) that is not 0, made at `technical.tank_construct`, linked into
+  its holder's current kit as `booster::add_modifiers` links a booster's at `technical.tank_refill`
+  (vtable +38h, a spawn) and `technical.tank_load` (a world load), its room freed at
+  `technical.tank_unmade` (0x33E2C0, ~oxygen_tank's entry). The game links none for a tank, so the
+  lobby's limit counted them and no match did (`technical-skills.md`, "The tank's own modifiers").
+  A simulation change.
 - Dexterous Hands (401) at `technical.battery_take` (0x338B61) and `technical.resupply_time`
   (0x2F8147, the ms passed at an ammo crate), Sapper (411) at `technical.defuse_time`
   (0x304F92), Rearm (433) at `technical.trap_shot` (0x305552, exit to its `ret 28h`) and
