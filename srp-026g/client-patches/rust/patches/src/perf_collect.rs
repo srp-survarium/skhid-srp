@@ -22,7 +22,7 @@
 //!   file and a count of the match's summary, with the players present (the
 //!   core's places in the match) as the frame finds them.
 //! - Each frame (`game.tick`), a minute after the last: the summaries told,
-//!   when the link is up.
+//!   when the link is up; else (a replay, a link gone) logged as at the end.
 //! - The match closing (`match_recovery.close`): the summaries told and
 //!   logged, the file closed; packet_recovery's last close hook hands them to
 //!   the link before the close drops it. A recording the close did not end (a
@@ -648,15 +648,19 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
             return None;
         }
         rec.cadence = Cadence { at: now, next: minute.next() };
-        summaries(rec, thread, When::Minute(minute))
+        Some((rec.measured.head.match_id, summaries(rec, thread, When::Minute(minute))?))
     });
-    if let Some((perf, hits)) = due
-        && let Some(connection) = Connection::at_game_tick(ctx)
-    {
-        connection.tell(&Report::Perf(perf));
+    let Some((match_id, (perf, hits))) = due else { return Flow::Continue };
+    let told = Connection::at_game_tick(ctx).is_some_and(|connection| {
+        let told = connection.tell(&Report::Perf(perf));
         if let Some(hits) = hits {
             connection.tell(&Report::Hits(hits));
         }
+        told
+    });
+    // no link (a replay's, a link gone): the minute's summaries in the log, the newest of them the match's so far
+    if !told {
+        log_end(match_id, &perf, hits.as_ref(), false);
     }
     Flow::Continue
 }
@@ -665,6 +669,10 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// when no link took them), `told` whether the server was told.
 fn log_end(match_id: u32, perf: &Summary, hits: Option<&HitSummary>, told: bool) {
     let j = perf.join();
+    match perf.moment() {
+        When::Minute(minute) => line(&[Text("perf collect: match "), Hex(match_id), Text(", minute "), Dec(u32::from(minute.get()))]),
+        When::Ended => line(&[Text("perf collect: match "), Hex(match_id), Text(", ended")]),
+    }
     match perf.played() {
         Some(p) => {
             let (l, g, r, x) = (p.limits(), p.game(), p.rollbacks(), p.reruns());
