@@ -157,6 +157,16 @@ pub fn load_offset(ctx: &Context<'_>) -> Option<u32> {
     offset_of(unsafe { raw::site::carry_load::reader(ctx) }?)
 }
 
+/// The next byte of `reader`, not taken; none at its end.
+pub(super) fn peek(reader: raw::BufferReader) -> Option<u8> {
+    // SAFETY: a deserialize's live reader {begin, cursor, size}: the byte
+    // is read only when the cursor is inside its bytes.
+    unsafe {
+        let (begin, cursor, size) = (reader.begin() as usize, reader.cursor() as usize, read(reader.size()) as usize);
+        (cursor >= begin && cursor < begin.checked_add(size)?).then(|| (cursor as *const u8).read())
+    }
+}
+
 pub(super) fn read_bytes<const N: usize>(reader: raw::BufferReader) -> Option<[u8; N]> {
     // SAFETY: base_player::deserialize's live reader. Check the complete
     // extension against its allocation before copying or advancing it.

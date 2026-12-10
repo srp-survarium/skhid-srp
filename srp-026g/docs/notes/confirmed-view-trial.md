@@ -238,7 +238,8 @@ showed and of shots its own player fired or took.
   10, 20, 40 and over, with the sum and the greatest. Kept apart by what he finally did
   around G: a jump or fall (over 1.5 m/s up or down), a reversal (his horizontal velocity
   turned by over 120 degrees within 150 ms, above 1.5 m/s before and after), an abrupt stop
-  (over 2.5 m/s lost in one tick), and the rest.
+  (over 2.5 m/s lost in one tick), a crouch change (his crouch key changed within the age
+  before G: his head's height is not placed by the ring), and the rest.
 - **Shown from a place that later moved.** The same ticks, counted when the ring's root the
   draw used was not its final one, with the cm it moved.
 - **Rewound hits.** Each kept hit of a bullet on a player with an age over 0, where this
@@ -254,11 +255,22 @@ showed and of shots its own player fired or took.
 | Part | State |
 |---|---|
 | Rules: `crates/rewind` (view, ring, kit byte, declared age, record, path) | implemented, host-tested |
-| Exe patch 324: draw, rewind, record, estimator and sender | not started |
+| Exe patch 324 (`confirmed_view.rs`): record, ring and age at a step's end, the draw, the hit in patch 103's test, the estimator, the age sent through patch 180's queue | implemented; host-tested (its own tests); native code run in Unicorn (`check_subtick_hits_026g.py`: 27 cases of a trial match and of a match without the entry; `check_world_roundtrip_026g.py`: the block before every kind of tail); not run in a game |
 | Checks: record view, kit byte, static-info entry in `srp-validate`; the server's world check and 0xDE take the match's view | implemented, host-tested; no trial world checked yet |
 | Server: the switch (off by default), the entry, the kit-change count, recording and log | implemented, tested in the match server's scripted matches |
 | Measurement: per-match summary at a match's end, hit registration, kills behind cover | not started |
 | Saving: remote players simulated only to the confirmed time | design only |
+
+### What patch 324 does not do yet
+
+- **The pose is not rewound**, neither turn nor crouch: the bones tested are the grid
+  step's, as patch 103 has them (with the observer turn's sampling between the step's ends,
+  unchanged). The turn's own history is another lane's to keep or drop; this patch builds
+  nothing on it.
+- **Rollback pacing.** A postponed re-run leaves the ring's newest places up to 50 ms stale,
+  so with pacing on a game must declare 50 ms more; the estimator does not know pacing yet
+  (the two patches are not on one branch).
+- **Per-target ages.** One age for every other player.
 
 ## Open with the owner
 

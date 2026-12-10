@@ -29,6 +29,7 @@ dependencies = [
  "quick-order",
  "ragdoll",
  "recoil",
+ "rewind",
  "second-sight",
  "sign-in-cipher",
  "srp-modifier-kinds",

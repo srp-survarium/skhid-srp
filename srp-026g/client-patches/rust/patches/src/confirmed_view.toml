@@ -1,0 +1,60 @@
+# Patch 324: the confirmed-view trial (docs/notes/confirmed-view-trial.md):
+# other players shown from their confirmed places, a bullet's hit tested
+# where its shooter was shown the target. Only in a match whose static info
+# has srp's entry {13, 2, cap, forward}; any other match is as without this
+# patch, byte for byte. The sites are sites_026g.tsv's; the logic is
+# confirmed_view.rs (the hit itself is patch 103's test, subtick_hits.rs,
+# which asks this patch where a target is tested).
+name = "confirmed_view"
+patch = 324
+
+# a match's options (and a replay's): nothing of the last match kept, the view read
+[[hook]]
+site = "static_info.options_read"
+handler = "on_static_info"
+order = 12
+
+[[hook]]
+site = "replay.options_read"
+handler = "on_replay_options"
+order = 12
+
+# atomic_tick's end: on the grid, the rings and the declared ages
+[[hook]]
+site = "core.ticked"
+handler = "on_ticked"
+
+# the place's block of his player's state: first of ours, before the
+# observer turn's record (-1) and patch 78's carry (0)
+[[hook]]
+site = "carry.save"
+handler = "on_save"
+order = -2
+
+[[hook]]
+site = "carry.load"
+handler = "on_load"
+order = -2
+
+# every input a world takes: how late it came
+[[hook]]
+site = "change_input.player"
+handler = "on_input"
+order = 12
+
+# once a frame after the move: the age to declare and where the others are drawn
+[[hook]]
+site = "game_world.after_move"
+handler = "on_frame"
+order = 12
+
+# mt_draw's bones, after the others' of the site
+[[hook]]
+site = "player_draw.bones"
+handler = "on_bones"
+order = 12
+
+# render_name: a player shown elsewhere has his tag there too
+[[hook]]
+site = "name_tag.eye"
+handler = "on_name_tag"
