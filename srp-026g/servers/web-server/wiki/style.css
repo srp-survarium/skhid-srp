@@ -552,11 +552,15 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 }
 /* Formulas (src/formulas.rs): a section a topic, a card a formula: its drawing, its lines in the
    data font, a short legend under them; what stops a sprint as three tiles side by side. */
+.formula-index { display:flex; flex-wrap:wrap; gap:6px; margin:18px 0 0; padding:0 }
+.formula-index a { display:inline-flex; align-items:center; justify-content:center; height:32px; padding:0 12px; border:1px solid var(--rule); background:var(--panel); color:var(--ink-2); text-decoration:none; font:700 .8rem/1 var(--display); text-transform:uppercase; letter-spacing:.06em; white-space:nowrap }
+.formula-index a:hover,.formula-index a:focus-visible { border-color:var(--accent); color:var(--accent) }
 .formulas { margin:28px 0 0; min-width:0; scroll-margin-top:20px }
+.formulas>h2 { margin:0 0 12px }
 .formula-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:12px }
 .formula { margin:0; padding:14px 16px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
 .formula h3 { margin:0 0 10px; font:700 .8rem var(--display); text-transform:uppercase; letter-spacing:.06em; color:var(--ink-3) }
-.formula .f { margin:0 0 4px; font:.9rem/1.5 var(--data); color:var(--ink); overflow-wrap:anywhere }
+.formula .f { margin:0 0 4px; font:.9rem/1.45 var(--body); color:var(--ink); overflow-wrap:break-word }
 .formula small { display:block; margin-top:6px; font:.75rem/1.4 var(--body); color:var(--ink-3) }
 .formula svg { display:block; width:100%; height:auto; margin:0 0 10px; background:var(--bg); border:1px solid var(--rule) }
 .formula svg text { font:10px var(--data); fill:var(--ink-3) }
@@ -566,3 +570,23 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .formula-trio span { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3); overflow-wrap:anywhere }
 .formula-trio b { font:700 1.1rem var(--data); color:var(--accent); white-space:nowrap }
 .formula-trio small { margin:0; font-size:.72rem }
+/* The formulas' live controls (wiki/formulas.js): a row a control, chips and sliders in the
+   site's look, the result under them. */
+.fx { display:grid; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid var(--rule) }
+.fx-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; min-width:0 }
+.fx-label { flex:0 0 100%; font:700 .72rem var(--display); text-transform:uppercase; letter-spacing:.05em; color:var(--ink-3) }
+.fx-label:empty { display:none }
+.fx-gun { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:6px }
+.fx-select { width:100%; min-width:0; padding:5px 6px; background:var(--bg); color:var(--ink); border:1px solid var(--rule); border-radius:2px; font:400 .82rem var(--body) }
+.fx-chips { display:inline-flex; flex-wrap:wrap; gap:4px }
+.fx-chip { margin:0; padding:3px 9px; min-width:2.2em; background:var(--bg); color:var(--ink-2); border:1px solid var(--rule); border-radius:2px; font:700 .78rem var(--data); letter-spacing:0; text-transform:none; cursor:pointer }
+.fx-chip:hover { filter:none; border-color:var(--ink-3) }
+.fx-chip[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:var(--accent-ink) }
+.fx-slide { display:flex; align-items:center; gap:8px; flex:1; min-width:0 }
+.fx-range { flex:1; min-width:0; margin:0; padding:0; accent-color:var(--accent) }
+.fx-value { min-width:4.2em; text-align:right; font:700 .82rem var(--data); color:var(--ink) }
+.fx-out { display:grid; gap:6px; min-width:0 }
+.fx-chart svg { display:block; width:100%; height:auto; background:var(--bg); border:1px solid var(--rule) }
+.fx-chart svg text { font:10px var(--data); fill:var(--ink-3) }
+.fx-result { margin:0; font:700 .85rem var(--data); color:var(--accent) }
+.formula .protection thead th:first-child,.formula .protection tbody th { text-align:left }

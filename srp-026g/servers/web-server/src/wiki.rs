@@ -286,6 +286,7 @@ pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
     }
     .or_else(|| modifiers::file(path))
     .or_else(|| equipment::file(path))
+    .or_else(|| formulas::file(path))
 }
 
 /// The items of a weapons page's row (its text after `id="`): its id is the weapon's config

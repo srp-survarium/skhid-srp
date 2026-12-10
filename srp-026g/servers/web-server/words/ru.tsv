@@ -1105,55 +1105,97 @@ Falls at shot {n}	Падает на выстреле {n}
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Выстрелы один за другим по цели выше (её броня, препараты и боль). После последнего — та же часть снова, пока цель не упадёт.
 
 # The wiki's formulas (src/formulas.rs)
-+ : flat ones (kg, slots, wall penetration)	+ : постоянные (кг, слоты, пробитие стен)
-A bullet counts once a pool: its largest share	Пуля считается в пуле один раз: её наибольшая доля
++{rate} HP/s × (1 + bonuses), {delay} after the last hit	+{rate} ОЗ/с × (1 + бонусы), через {delay} после последнего попадания
+A body part takes {damage}	Часть тела получает {damage}
 A bullet that takes health ends the heal; not {0}'s	Пуля, отнявшая здоровье, прерывает лечение; {0} — нет
-A: the armour of every worn item on the hit box, summed	A: броня всех надетых предметов на этой зоне попадания, суммой
-A: the wall's armour; w: the weapon's wall penetration	A: броня стены; w: пробитие стен оружия
+A hit {each}; the most {most}	Попадание {each}; максимум {most}
+A hit: the weapon's stamina damage × the round's factor, once a bullet	Попадание: урон по энергии оружия × коэффициент патрона, раз за пулю
+A kill: silver × the match level's factor; staying to the end: +{finish}	Убийство: серебро × коэффициент уровня матча; до конца матча: +{finish}
+A kill: {silver} silver, {xp} experience	Убийство: {silver} серебра, {xp} опыта
+A weapon's own rolls first, then gear, skills and artefacts	Сначала собственные модификаторы оружия, затем экипировка, навыки и артефакты
 After	Через
-B: the base; Σ: every bonus on one stat, added first	B: основа; Σ: все бонусы одного параметра, сначала суммой
-Drug protection	Защита лекарств
-Forearms	Предплечья
+After armour = damage × (1 − (armour − penetration))	После брони = урон × (1 − (броня − бронебойность))
+Aim and breath	Прицел и дыхание
+Aim time × (1 + the weapon's rolls) × (1 + your bonuses)	Время прицеливания × (1 + модификаторы оружия) × (1 + ваши бонусы)
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Броня: все надетые предметы на поражённой части, вместе; бронебойность: одна на любой дистанции
+At most 3 an item, one of a kind	Не больше 3 на предмет, каждый своего вида
+Blast protection	Защита от взрывов
+Bonuses on one stat add up, then apply once: value × (1 + total)	Бонусы к одной характеристике складываются и применяются один раз: значение × (1 + сумма)
+Both at once	Оба сразу
+Breath hold {hold}; running out or a hit that hurts: short of breath	Задержка дыхания {hold}; если воздух кончился или ранило попадание: одышка
+Capacity bonus	Бонус к грузоподъёмности
+Damage a second × (1 − (isolation − the zone's piercing))	Урон в секунду × (1 − (изоляция − пробивная сила зоны))
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Урон равномерно падает от {max} в центре до {min} на {radius}; броня его не останавливает
+Damage {damage}, penetration {pierce}: after armour {after}	Урон {damage}, бронебойность {pierce}: после брони {after}
+Dead	Смерть
+Each hit takes from its pool and from pain	Каждое попадание отнимает из своего пула и из боли
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Каждый выстрел дёргает обзор; при стрельбе очередью рывки складываются, прежде чем оружие возвращается
+Every piece of a set worn: the set's bonus, on top of the rolls	Весь набор надет: бонус набора сверх модификаторов
+Falls	Падения
 Formulas	Формулы
+From 0	С 0
+From {min} kg to your capacity ({max} kg + bonuses): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	От {min} кг до вашей грузоподъёмности ({max} кг + бонусы): скорость до {speed}, расход энергии на спринт до ×{spend}; на пределе без спринта
+From {safe}: damage to both feet, up to {most} each from {fatal}	С {safe}: урон обеим ступням, до {most} каждой с {fatal}
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Полный урон до дальности оружия, затем падает со скоростью пули до минимума
+Grenade	Граната
+Grenades and zones	Гранаты и зоны
 Hit	Попадание
 Hit box	Зона попадания
+Hits	Попадания
 How a match counts damage, armour, walls, slowdown, stamina and healing.	Как матч считает урон, броню, стены, замедление, энергию и лечение.
+Infection −{lost}	Инфекция −{lost}
+Item level	Уровень предмета
+Its total over its active time, after its use time	Весь объём — за время действия, после времени применения
+Keeps {kept}: damage {before} → {after}	Сохраняет {kept}: урон {before} → {after}
 Leg 0	Нога 0
-M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: ранг «{0}»; t: бонусы задержки; S: бонусы регенерации
+Match level	Уровень матча
 Movement	Движение
 No sprint	Без спринта
 Overdose	Передозировка
+Pain protection	Защита от боли
+Pain taken × each drug's factor	Получаемая боль × коэффициент каждого препарата
+Pain taken ×{k}	Получаемая боль ×{k}
+Pay	Награда
 Pool	Пул
-Q: weapon penetration; kₚ: the round's. The same at any distance	Q: бронебойность оружия; kₚ: патрона. Одинакова на любой дистанции
-S: gear and weight; S′: skills	S: снаряжение и вес; S′: навыки
-S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: снаряжение, навыки, артефакты, вес, ноги, замедление, оружие в руках
+Prices	Цены
+Reload	Перезарядка
+Reload speed	Скорость перезарядки
+Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself	Время перезарядки ÷ (1 + бонусы скорости перезарядки); модификаторы оружия сокращают само время
+Reload {time}	Перезарядка {time}
+Reroll {reroll}, upgrade {upgrade} silver	Переброс {reroll}, улучшение {upgrade} серебра
+Respawn	Возрождение
+Respawn time × (1 + respawn bonuses); spawn protection ends when you fire	Время возрождения × (1 + бонусы возрождения); защита после появления пропадает при выстреле
+Rolls	Случайные модификаторы
+Selling pays a quarter of the price	Продажа приносит четверть цены
+Slow = stopping power of the hits in the last {window}, added; at most {cap}	Замедление = останавливающая сила попаданий за последние {window}, вместе; не больше {cap}
+Speed {speed}, sprint stamina ×{spend}, {sprint}	Скорость {speed}, энергия на спринт ×{spend}, {sprint}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Разброс = оружия + от положения + от выстрелов; при полном прицеливании — только оружия
+Spread and recoil	Разброс и отдача
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Спринт −{sprint} в секунду, прыжок −{jump}; восстановление +{regen} в секунду, через {pause} после последней траты
+Sprint −{use} a second: a full bar lasts {time}	Спринт −{use} в секунду: полной шкалы хватает на {time}
 Stacking	Сложение
 Stamina	Энергия
 Stamina 0	Энергия 0
-Thighs	Бёдра
-U: {0} rank, with a painkiller	U: ранг «{0}», под обезболивающим
+Stopped when penetration is not above the wall's armour	Останавливается, если бронебойность не выше брони стены
+Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Сила = убийства ÷ смерти на уровне матча; сильные игроки (2 и больше) делятся поровну
+Teams	Команды
+Three grades a kind, weakest first: {chances}	Три ступени каждого вида, от слабой: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Сквозь стену: урон, бронебойность и скорость × сохранённая доля
 Up to	До
-Upper arms	Плечи
-W: carried kg; B: capacity bonuses; f: stamina use	W: вес, кг; B: бонусы грузоподъёмности; f: расход энергии
-W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: урон оружия; m: его минимальный урон; k, kₘ: патрона
+Wall armour	Броня стены
+Wall penetration	Пробитие стен
 Walls	Стены
-Weapon: its own rolls; Player: gear, skills, artefacts	Оружие: его собственные модификации; Игрок: снаряжение, навыки, артефакты
-While {0} and {1}'s relief both run; nothing reduces it	Пока действуют {0} и облегчение от {1}; ничто его не уменьшает
+Weapon's roll	Модификатор оружия
 Wounds	Ранения
-a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: всего; t: время действия; S: «{0}»; t₀: время применения; F: ранг «{1}»
+Yours: your kit's highest item level; the match's: the players' average	Ваш: наивысший уровень предмета в комплекте; матча: средний у игроков
 after the last hit that hurt	после последнего попадания, нанёсшего урон
-d: weapon stamina damage; k_d: the round's; once a bullet	d: урон по энергии оружия; k_d: патрона; один раз за пулю
-h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: порог; c: коэффициент; R: ранг «{0}»; несколько лекарств перемножаются
 no jump	без прыжка
 no jump, no breath hold	без прыжка, без задержки дыхания
-p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: останавливающая сила оружия; kₚ: патрона; Σ: попадания с уроном за последние {0}
-q ≥ 1: the bullet stops	q ≥ 1: пуля останавливается
-v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: скорость пули; vmax, vmin: на дистанции полного и минимального урона
-{0} active: × {1}	{0} активен: × {1}
-{0} after the last use; at once from 0	{0} после последнего расхода; сразу с 0
+no sprint	спринт недоступен
+sprint	спринт доступен
 {0} at 0: death	{0} на 0: смерть
 {0} at 0: speed {1}; no sprint, no jump for {2}	{0} на 0: скорость {1}; без спринта и прыжков {2}
 {0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} на 0: шире разброс; обе: без прицеливания, гранат и двуручного оружия
 {0} under {1}: speed {2}	{0} ниже {1}: скорость {2}
-{0}: up to full	{0}: до полного
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} и обезболивание ({relief}) одновременно: −{rate} инфекции в секунду
 †: lethal at 0	†: смертелен на 0

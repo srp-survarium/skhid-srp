@@ -8,28 +8,44 @@
 
 use std::fmt::Write;
 
+use serde_json::{Map, Value, json};
+use session::v026g::{matchmaking, pay};
+
 use binary_config_parser::tree::ConfigValue;
 use survarium::v026g::artefacts::{self as artefact_data, Effects};
 use survarium::v026g::damage::{self, BodyPart};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params::PLAYER_PATH;
 use survarium::v026g::localization;
+use survarium::v026g::modifications::Modifications;
 use survarium::v026g::skills::SkillsTree;
-use survarium::v026g::{damage::HUMAN_HIT_PARAMS, game_data};
+use survarium::v026g::{damage::HUMAN_HIT_PARAMS, game_data, weapons};
 
+use crate::built::Script;
 use crate::modifiers::{self, number};
-use crate::{Lang, artefacts, escape};
+use crate::{Lang, artefacts, escape, skills};
 
 /// The page's address.
 pub(crate) const PATH: &str = "/wiki/formulas";
+/// The damage calculator's engine (pure functions) and the page's script, which uses it.
+const ENGINE_PATH: &str = "/wiki/formulas-engine.js";
+const SCRIPT_PATH: &str = "/wiki/formulas.js";
+static ENGINE: &[u8] = include_bytes!("../../../scripts/damage-calc/engine.js");
+static SCRIPT: Script = Script::new(include_bytes!("../wiki/formulas.js"));
+
+/// The worked example the live cards start from: the Vychlop with VPS at 60 m on a Zubr vest.
+const EXAMPLE_WEAPON: &str = "vssk";
+const EXAMPLE_ROUND: &str = "ammo_12.7x54_vps";
+const EXAMPLE_ARMOUR: &str = "ren_torso_6";
+const EXAMPLE_DISTANCE: f32 = 60.0;
+/// The grenade the blast card shows.
+const GRENADE: &str = "rgd-5";
 
 /// The skills the formulas name (their names are the game's).
 const METABOLISM: u16 = 311;
 const FULL_RECOVERY: u16 = 334;
 const UNFLINCHING: u16 = 323;
 const POTENT_PAINKILLER: u16 = 301;
-const FAST_BANDAGING: u16 = 302;
-const MEDICAL_TRAINING: u16 = 312;
 
 /// Exe patch 94's skill steps (`client-patches/rust/patches/src/medical_skills.rs`): Metabolism's
 /// seconds off the delay, Unflinching's share off the slowdown, Potent Painkiller's points off the
@@ -37,7 +53,6 @@ const MEDICAL_TRAINING: u16 = 312;
 const METABOLISM_S: f32 = 0.5;
 const UNFLINCHING_STEP: f32 = 0.1;
 const POTENT_PAINKILLER_STEP: f32 = 0.01;
-const FAST_BANDAGING_STEP: f32 = 0.05;
 /// A leg's and an arm's wound (`leg_damage`, `hand_damage`): seconds from the hit that empties
 /// the pool (the damage model's affects, 0x32AB90).
 const WOUND_S: f32 = 8.0;
@@ -63,6 +78,10 @@ struct Player {
     weight_spend: f32,
     max_stagger: f32,
     stagger_s: f32,
+    safe_fall: f32,
+    fatal_fall: f32,
+    fall_damage: f32,
+    breath_hold: f32,
 }
 
 impl Player {
@@ -72,6 +91,10 @@ impl Player {
         let player = config.req("player").expect("default.player's player");
         let stamina = player.req("stamina_params").expect("its stamina_params");
         let stagger = player.req("stagger_params").expect("its stagger_params");
+        let fall = player.req("fall_params").expect("its fall_params");
+        let breath = player
+            .req("character_breath_vibration_params")
+            .expect("its character_breath_vibration_params");
         let f = |table: &ConfigValue, key: &str| {
             table
                 .f32_at(key)
@@ -88,6 +111,10 @@ impl Player {
             weight_spend: f(stamina, "max_carried_weight_spending_speed_modifier"),
             max_stagger: f(stagger, "max_stagger"),
             stagger_s: f(stagger, "stagger_duration"),
+            safe_fall: f(fall, "harmless_height"),
+            fatal_fall: f(fall, "fatal_height"),
+            fall_damage: f(fall, "fatal_damage"),
+            breath_hold: f(breath, "max_breath_holding_time"),
         }
     }
 }
@@ -164,7 +191,7 @@ fn pool_name(lang: Lang, pool: &str) -> String {
         "body" => lang.t("Body"),
         "head" => lang.t("Head"),
         "right_leg" | "left_leg" => lang.t("Legs"),
-        "right_hand" | "left_hand" => lang.t("Arms"),
+        "right_hand" | "left_hand" => lang.t("Hands"),
         "pain" => lang.t("Pain"),
         "infection" => lang.t("Infection"),
         other => panic!("a pool the formulas do not name: {other}"),
@@ -178,21 +205,11 @@ fn box_name(lang: Lang, part: &str) -> String {
         "face" => lang.t("Face"),
         "front" => lang.t("Chest"),
         "back" => lang.t("Back"),
-        "right_hip" | "left_hip" => lang.t("Thighs"),
+        "right_hip" | "left_hip" => lang.t("Legs"),
         "right_foot" | "left_foot" => lang.t("Feet"),
-        "right_arm" | "left_arm" => lang.t("Upper arms"),
-        "right_forearm" | "left_forearm" => lang.t("Forearms"),
+        "right_arm" | "left_arm" => lang.t("Hands"),
+        "right_forearm" | "left_forearm" => lang.t("Arms"),
         other => panic!("a hit box the formulas do not name: {other}"),
-    }
-}
-
-/// A hit type's name on the page.
-fn hit_name(lang: Lang, hit_type: &str) -> String {
-    match hit_type {
-        "ranged" => lang.t("Bullets"),
-        "toxic" => lang.t("Toxins"),
-        "radiation" => lang.t("Radiation"),
-        other => panic!("a hit type the formulas do not name: {other}"),
     }
 }
 
@@ -227,14 +244,16 @@ fn signed_percent(value: f32) -> String {
     }
 }
 
-/// A formula's card: its heading, a drawing, its lines (markup) and its notes (text).
-fn card(title: &str, drawing: &str, lines: &[String], notes: &[String]) -> String {
-    let mut out = format!("<article class=formula><h3>{}</h3>{drawing}", escape(title));
+/// A card: its heading, its plain-words lines (text), an optional table or tiles (markup) and
+/// its live box (`data-fx`, filled by formulas.js), if it has one.
+fn card(title: &str, lines: &[String], extra: &str, fx: Option<&str>) -> String {
+    let mut out = format!("<article class=formula><h3>{}</h3>", escape(title));
     for line in lines {
-        let _ = write!(out, "<p class=f>{line}</p>");
+        let _ = write!(out, "<p class=f>{}</p>", escape(line));
     }
-    for note in notes {
-        let _ = write!(out, "<small>{}</small>", escape(note));
+    out.push_str(extra);
+    if let Some(fx) = fx {
+        let _ = write!(out, "<div class=fx data-fx={fx}></div>");
     }
     out.push_str("</article>");
     out
@@ -247,127 +266,6 @@ fn section(id: &str, title: &str, cards: &[String]) -> String {
         escape(title),
         cards.concat()
     )
-}
-
-/// A line of a formula: its text escaped, the symbols as they are.
-fn f(text: &str) -> String {
-    escape(text)
-}
-
-/// The falloff: flat to the full damage's distance, down to the minimum's, flat after.
-fn falloff_drawing() -> String {
-    "<svg viewBox=\"0 0 240 100\" aria-hidden=true>\
-     <path class=sim-grid d=\"M34 84H232M34 8V84M80 20V84M170 66V84\"/>\
-     <path class=sim-curve d=\"M34 20H80L170 66H232\"/>\
-     <text x=\"30\" y=\"23\" text-anchor=end>Dmax</text>\
-     <text x=\"30\" y=\"69\" text-anchor=end>Dmin</text>\
-     <text x=\"80\" y=\"96\" text-anchor=middle>vmax</text>\
-     <text x=\"170\" y=\"96\" text-anchor=middle>vmin</text></svg>"
-        .to_owned()
-}
-
-/// What a wall keeps (`damage::wall_share`) by the bullet's penetration over the wall's armour.
-fn wall_drawing() -> String {
-    let (x0, x1, y0, y1) = (34.0, 232.0, 84.0, 10.0);
-    let x = |ratio: f32| x0 + (ratio - 1.0) / 3.0 * (x1 - x0);
-    let y = |k: f32| y0 + k * (y1 - y0);
-    let mut path = String::new();
-    for step in 0..=60 {
-        let ratio = 1.0 + step as f32 * 0.05;
-        let k = damage::wall_share(ratio, 1.0);
-        let _ = write!(
-            path,
-            "{}{:.1} {:.1}",
-            if step == 0 { "M" } else { "L" },
-            x(ratio),
-            y(k)
-        );
-    }
-    let mut out = format!(
-        "<svg viewBox=\"0 0 240 100\" aria-hidden=true>\
-         <path class=sim-grid d=\"M{x0} {y0}H{x1}M{x0} {y0}V{y1}M{x0} {mid:.1}H{x1}M{x0} {y1}H{x1}\"/>\
-         <path class=sim-curve d=\"{path}\"/>\
-         <text x=\"30\" y=\"{t1:.1}\" text-anchor=end>1</text>\
-         <text x=\"30\" y=\"{tm:.1}\" text-anchor=end>0.5</text>\
-         <text x=\"30\" y=\"{t0:.1}\" text-anchor=end>0</text>",
-        mid = y(0.5),
-        t1 = y(1.0) + 3.0,
-        tm = y(0.5) + 3.0,
-        t0 = y(0.0) + 3.0,
-    );
-    for ratio in [1, 2, 3, 4] {
-        let _ = write!(
-            out,
-            "<text x=\"{:.1}\" y=\"96\" text-anchor=middle>{ratio}</text>",
-            x(ratio as f32)
-        );
-    }
-    let _ = write!(
-        out,
-        "<text x=\"{x1}\" y=\"{:.1}\" text-anchor=end>P / A</text></svg>",
-        y0 - 4.0
-    );
-    out
-}
-
-/// The slowdown over time: three hits a little apart, each counted for `window` seconds, the sum
-/// held at `cap`.
-fn slow_drawing(cap: f32, window: f32) -> String {
-    let hits = [0.0, 0.3 * window, 0.6 * window];
-    let each = 0.4 * cap;
-    let end = 0.6 * window + window + 0.3;
-    let (x0, x1, y0, y1) = (34.0, 232.0, 84.0, 14.0);
-    let x = |t: f32| x0 + t / end * (x1 - x0);
-    let y = |s: f32| y0 + s / cap * (y1 - y0);
-    let at = |t: f32| {
-        let sum: f32 = hits
-            .iter()
-            .filter(|&&h| h <= t && t < h + window)
-            .map(|_| each)
-            .sum();
-        sum.min(cap)
-    };
-    let mut times: Vec<f32> = hits.iter().flat_map(|&h| [h, h + window]).collect();
-    times.push(end);
-    times.sort_by(f32::total_cmp);
-    let mut path = format!("M{x0} {y0}");
-    let mut last = 0.0;
-    for &t in &times {
-        let _ = write!(path, "H{:.1}", x(t));
-        let now = at(t);
-        if now != last {
-            let _ = write!(path, "V{:.1}", y(now));
-            last = now;
-        }
-    }
-    let mut out = format!(
-        "<svg viewBox=\"0 0 240 100\" aria-hidden=true>\
-         <path class=sim-grid d=\"M{x0} {y0}H{x1}M{x0} {y0}V{y1}\"/>\
-         <path class=sim-cursor d=\"M{x0} {y1}H{x1}\"/>\
-         <path class=sim-curve d=\"{path}\"/>\
-         <text x=\"30\" y=\"{:.1}\" text-anchor=end>{}</text>\
-         <text x=\"30\" y=\"{:.1}\" text-anchor=end>0</text>",
-        y1 + 3.0,
-        number(cap),
-        y0 + 3.0,
-    );
-    for &h in &hits {
-        let _ = write!(
-            out,
-            "<circle class=sim-shot cx=\"{:.1}\" cy=\"{y0}\" r=\"3.5\"/>",
-            x(h)
-        );
-    }
-    let _ = write!(
-        out,
-        "<path class=sim-grid d=\"M{a:.1} 90H{b:.1}M{a:.1} 87V93M{b:.1} 87V93\"/>\
-         <text x=\"{c:.1}\" y=\"99\" text-anchor=middle>{} s</text></svg>",
-        number(window),
-        a = x(hits[2]),
-        b = x(hits[2] + window),
-        c = x(hits[2] + window / 2.0),
-    );
-    out
 }
 
 /// The hit boxes' routes: rows of (boxes, pool and its share, pain's share), boxes with the same
@@ -514,7 +412,224 @@ fn wounds(lang: Lang, shown: &[&BodyPart]) -> Vec<String> {
             }
         }
     }
-    lines.iter().map(|line| escape(line)).collect()
+    lines
+}
+
+/// What a kill pays at each match level a match can have (`session` `pay`, `rewards`): silver
+/// (the level's `money_k` × the server's money rate) and experience (`experience_k` × the
+/// experience rate), as a match against players pays it.
+fn pay_levels() -> Vec<[f64; 2]> {
+    let rate = pay::money_rate();
+    let experience = f64::from(pay::experience_rate());
+    Dictionary::shared()
+        .match_levels
+        .iter()
+        .enumerate()
+        .take(usize::from(matchmaking::highest_match_level()) + 1)
+        .map(|(level, row)| {
+            let money = pay::multiplier(row.money_k) * f64::from(rate.at(level as u16)) / 100.0;
+            [
+                pay::cell(pay::SRP_KILL.money, money),
+                pay::cell(
+                    pay::SRP_KILL.experience,
+                    pay::multiplier(row.experience_k) * experience,
+                ),
+            ]
+        })
+        .collect()
+}
+
+/// The page's data for formulas.js: the weapons and their rounds (the engine's fields), the rolls
+/// the cards toggle, the stagger, the player's stamina and weight, the regenerating pools, the
+/// drugs, and the names of the skills and items the controls name.
+fn data(lang: Lang, player: &Player) -> String {
+    let dictionary = Dictionary::shared();
+    let ammo = damage::ammo();
+    let mut weapons: Vec<Value> = Vec::new();
+    for w in weapons::all() {
+        let rounds: Vec<&str> = ammo
+            .iter()
+            .filter(|a| dictionary.compatible(w.dict_id, a.dict_id))
+            .map(|a| a.name)
+            .collect();
+        if rounds.is_empty() {
+            continue;
+        }
+        weapons.push(json!({
+            "key": w.name,
+            "name": modifiers::item_name(lang, w.dict_id),
+            "w": {
+                "bullet_damage": w.bullet_damage,
+                "bullet_pierce": w.bullet_pierce,
+                "min_damage_amount": w.min_damage_amount,
+                "max_damage_distance": w.max_damage_distance,
+                "min_damage_distance": w.min_damage_distance,
+                "srp_wall_pierce": 0.0,
+            },
+            "stopping_power": w.stopping_power,
+            "reload": if w.reload_state == weapons::STATE_RELOAD_ROUNDS {
+                w.reload_start_time + w.reload_time + w.reload_end_time
+            } else {
+                w.reload_time
+            },
+            "rounds": rounds,
+        }));
+    }
+    weapons.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+    let rounds: Map<String, Value> = ammo
+        .iter()
+        .map(|a| {
+            (
+                a.name.to_owned(),
+                json!({
+                    "name": modifiers::item_name(lang, a.dict_id),
+                    "k_damage": a.k_damage,
+                    "k_arp": a.k_arp,
+                    "k_min_damage_amount": a.k_min_damage_amount,
+                    "k_max_damage_distance": a.k_max_damage_distance,
+                    "k_min_damage_distance": a.k_min_damage_distance,
+                    "k_power": a.k_power,
+                    "muzzle_speed": a.muzzle_speed,
+                    "air_resistance": a.air_resistance,
+                    "buck_shot": a.buck_shot,
+                    "distance": a.distance,
+                }),
+            )
+        })
+        .collect();
+    // The worked example: the Vychlop with VPS at 60 m on a Zubr vest's chest, if the data has them.
+    let example_gun = weapons::weapon_named(EXAMPLE_WEAPON)
+        .filter(|w| {
+            damage::ammo_named(EXAMPLE_ROUND)
+                .is_some_and(|a| dictionary.compatible(w.dict_id, a.dict_id))
+        })
+        .map(|_| (EXAMPLE_WEAPON.to_owned(), EXAMPLE_ROUND.to_owned()))
+        .unwrap_or_else(|| {
+            let first = &weapons[0];
+            (
+                first["key"].as_str().unwrap_or_default().to_owned(),
+                first["rounds"][0].as_str().unwrap_or_default().to_owned(),
+            )
+        });
+    let example_armour = damage::armour_named(EXAMPLE_ARMOUR).map_or(0.3, |a| a.of("front"));
+    let rolls = |path: &str| -> Vec<f32> {
+        let mut values: Vec<f32> = Modifications::shared()
+            .modifications
+            .iter()
+            .filter(|m| m.rolls())
+            .filter_map(|m| {
+                m.modifiers
+                    .first()
+                    .filter(|x| x.path == path)
+                    .map(|x| x.value)
+            })
+            .collect();
+        values.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+        values
+    };
+    let spring = artefact_data::all().iter().find_map(|a| match &a.effects {
+        Effects::Spring { active, .. } => Some((a, active.stopping_power?.0)),
+        _ => None,
+    });
+    let body = damage::human();
+    let mut pools: Vec<Value> = Vec::new();
+    for part in body
+        .parts
+        .iter()
+        .filter(|p| !p.hit_box && p.regeneration_speed > 0.0)
+    {
+        let name = pool_name(lang, &part.name);
+        if pools.iter().any(|p| p["name"] == name) {
+            continue;
+        }
+        pools.push(json!({
+            "name": name,
+            "health": part.health,
+            "rate": part.regeneration_speed,
+            "delay": part.regeneration_timeout,
+            "limit": part.regeneration_threshold,
+        }));
+    }
+    let pain_of = |name: &str| {
+        drug(name).and_then(|(id, protections, config)| {
+            let c = protections
+                .iter()
+                .find(|p| p.pool == "pain" && p.hit_type == "ranged")?
+                .coefficient;
+            Some((modifiers::item_name(lang, id), c, config))
+        })
+    };
+    let painkiller = pain_of("painkiller");
+    let relief = pain_of("blackmarket_medkit");
+    let overdose = painkiller.as_ref().and_then(|(_, _, config)| {
+        config
+            .get("data")?
+            .get("srp_overdose")?
+            .get("toxic_per_sec")?
+            .as_f32()
+    });
+    let value = json!({
+        "weapons": weapons,
+        "ammo": rounds,
+        "example": {
+            "weapon": example_gun.0,
+            "round": example_gun.1,
+            "distance": EXAMPLE_DISTANCE,
+            "armour": example_armour,
+        },
+        "rolls": {
+            "stopping": rolls("parameters/stopping_power"),
+            "wall": rolls("parameters/srp_wall_pierce"),
+            "spend": rolls("parameters/stamina_spending_speed_modifier"),
+            "regen": rolls("parameters/health_regeneration_speed_modifier"),
+            "reload": rolls("parameters/reload_time"),
+            "reload_speed": rolls("parameters/reload_speed_modifier"),
+            "blast": rolls("parameters/srp_blast_damage_modifier"),
+        },
+        "stagger": { "cap": player.max_stagger, "window": player.stagger_s },
+        "spring": { "on": spring.map_or(1.0, |(_, k)| (1.0 + k).max(0.0)) },
+        "unflinching": UNFLINCHING_STEP,
+        "metabolism": METABOLISM_S,
+        "player": {
+            "sprint": player.sprint,
+            "min_weight": player.min_weight,
+            "max_weight": player.max_weight,
+            "weight_speed": player.weight_speed,
+            "weight_spend": player.weight_spend,
+        },
+        "pools": pools,
+        "grenade": damage::splash_named(GRENADE).map(|g| json!({
+            "name": modifiers::item_name(lang, dictionary.item_named(GRENADE).map_or(0, |i| i.dict_id)),
+            "radius": g.radius,
+            "max": g.max_damage,
+            "min": g.min_damage,
+        })),
+        "pay": pay_levels(),
+        "prices": (0..=15u8)
+            .map(|level| {
+                let all = Modifications::shared();
+                [all.reroll.price(level), all.craft.price(level)]
+            })
+            .collect::<Vec<_>>(),
+        "drugs": {
+            "painkiller": painkiller.as_ref().map_or(1.0, |p| p.1),
+            "painkiller_name": painkiller.as_ref().map_or_else(String::new, |p| p.0.clone()),
+            "relief": relief.as_ref().map_or(1.0, |p| p.1),
+            "relief_name": relief.as_ref().map_or_else(String::new, |p| p.0.clone()),
+            "potent": POTENT_PAINKILLER_STEP,
+            "overdose": overdose.unwrap_or(0.0),
+        },
+        "names": {
+            "unflinching": skill(lang, UNFLINCHING),
+            "metabolism": skill(lang, METABOLISM),
+            "full_recovery": skill(lang, FULL_RECOVERY),
+            "potent_painkiller": skill(lang, POTENT_PAINKILLER),
+            "painkiller": painkiller.as_ref().map_or_else(String::new, |p| p.0.clone()),
+            "spring": spring.map_or_else(String::new, |(a, _)| artefacts::name(lang, a)),
+        },
+    });
+    // Data, not markup: no `<` of a name ends the element.
+    value.to_string().replace('<', "\\u003c")
 }
 
 /// The page's body in `lang`.
@@ -523,111 +638,63 @@ pub(crate) fn body(lang: Lang) -> String {
     let player = Player::read();
     let s = lang.tc("unit", "s");
     let secs = |value: f32| modifiers::with_unit(&number(value), &s);
+    let body = damage::human();
+    let regenerating = body.part("body").expect("the body pool");
 
-    // Walls: a damage card.
-    let wall_card = card(
-        &lang.t("Walls"),
-        &wall_drawing(),
-        &[
-            f("A′ = A / (1 + w)"),
-            f("q = A′ / P"),
-            f("k = 1 − q³ · (2 − q)"),
-            f("D, P, v × k"),
-        ],
-        &[
-            lang.t("A: the wall's armour; w: the weapon's wall penetration"),
-            lang.t("q ≥ 1: the bullet stops"),
-        ],
-    );
-
-    // Damage.
     let damage_cards = [
         card(
-            &lang.t("Distance"),
-            &falloff_drawing(),
+            &lang.t("Damage"),
             &[
-                f("Dmax = W · k"),
-                f("Dmin = Dmax · m · kₘ"),
-                f("u = clamp((v − vmin) / (vmax − vmin), 0, 1)"),
-                f("D = Dmin + (Dmax − Dmin) · u"),
+                lang.t("Full damage up to the weapon's range, then down with the bullet's speed to its minimum"),
+                lang.t("After armour = damage × (1 − (armour − penetration))"),
+                lang.t("Armour: every worn item on the part hit, added; penetration: the same at any distance"),
             ],
+            "",
+            Some("bullet"),
+        ),
+        card(
+            &lang.t("Walls"),
             &[
-                lang.t("W: weapon damage; m: its minimum damage; k, kₘ: the round's"),
-                lang.t("v: bullet speed; vmax, vmin: at the full and the minimum damage distance"),
+                lang.t("Through a wall: damage, penetration and speed × the share it keeps"),
+                lang.t("Stopped when penetration is not above the wall's armour"),
             ],
-        ),
-        card(
-            &lang.t("Penetration"),
             "",
-            &[f("P = Q · kₚ")],
-            &[lang.t("Q: weapon penetration; kₚ: the round's. The same at any distance")],
+            Some("walls"),
         ),
         card(
-            &lang.t("Armour"),
-            "",
-            &[f("D′ = D · (1 − clamp(A − P, 0, 1))")],
-            &[lang.t("A: the armour of every worn item on the hit box, summed")],
-        ),
-        wall_card,
-        card(
-            &lang.t("Pools"),
+            &lang.t("Body parts"),
+            &[lang.t("Each hit takes from its pool and from pain")],
             &routes(lang),
-            &[f("pool −= D′ · c")],
-            &[lang.t("A bullet counts once a pool: its largest share")],
+            None,
         ),
     ];
 
-    // Health.
     let (pool_table, shown) = pools(lang);
     let health_cards = [
         card(
             &lang.t("Pools"),
-            &pool_table,
             &[],
-            &[lang.t("†: lethal at 0")],
+            &format!(
+                "{pool_table}<small>{}</small>",
+                escape(&lang.t("†: lethal at 0"))
+            ),
+            None,
         ),
-        card(&lang.t("Wounds"), "", &wounds(lang, &shown), &[]),
+        card(&lang.t("Wounds"), &wounds(lang, &shown), "", None),
         card(
             &lang.t("Regeneration"),
+            &[lang.tf(
+                "+{rate} HP/s × (1 + bonuses), {delay} after the last hit",
+                &[
+                    ("rate", &hp(regenerating.regeneration_speed)),
+                    ("delay", &secs(regenerating.regeneration_timeout)),
+                ],
+            )],
             "",
-            &[
-                f(&format!("T = T₀ − {} · M − t", secs(METABOLISM_S))),
-                f(&format!("+r · max(0, 1 + S) /{s}")),
-            ],
-            &[
-                lang.tf(
-                    "M: {0} rank; t: delay bonuses; S: regeneration bonuses",
-                    &[("0", &skill(lang, METABOLISM))],
-                ),
-                lang.tf("{0}: up to full", &[("0", &skill(lang, FULL_RECOVERY))]),
-            ],
+            Some("regeneration"),
         ),
     ];
 
-    // Movement: the slowdown from hits, what stops a sprint, the weight.
-    let spring = artefact_data::all().iter().find_map(|a| match &a.effects {
-        Effects::Spring { active, .. } => Some((a, active.stopping_power?.0)),
-        _ => None,
-    });
-    let mut slow_notes = vec![
-        lang.tf(
-            "p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}",
-            &[("0", &secs(player.stagger_s))],
-        ),
-        lang.tf(
-            "U: {0} rank, with a painkiller",
-            &[("0", &skill(lang, UNFLINCHING))],
-        ),
-    ];
-    if let Some((artefact, k)) = spring {
-        slow_notes.push(lang.tf(
-            "{0} active: × {1}",
-            &[
-                ("0", &artefacts::name(lang, artefact)),
-                ("1", &number((1.0 + k).max(0.0))),
-            ],
-        ));
-    }
     let sprint = |head: &str, value: &str, note: &str| {
         format!(
             "<div><span>{}</span><b>{}</b><small>{}</small></div>",
@@ -641,7 +708,7 @@ pub(crate) fn body(lang: Lang) -> String {
         sprint(
             &lang.t("Hit"),
             &secs(player.stagger_s),
-            &lang.t("after the last hit that hurt"),
+            &lang.t("after the last hit that hurt")
         ),
         sprint(
             &lang.t("Stamina 0"),
@@ -653,171 +720,90 @@ pub(crate) fn body(lang: Lang) -> String {
     let movement_cards = [
         card(
             &lang.t("Slowdown from hits"),
-            &slow_drawing(player.max_stagger, player.stagger_s),
-            &[
-                f(&format!(
-                    "s = min(Σ p · kₚ · (1 − {} · U), {})",
-                    number(UNFLINCHING_STEP),
-                    number(player.max_stagger)
-                )),
-                f("v · max(0, 1 + S − s)"),
-            ],
-            &slow_notes,
-        ),
-        card(&lang.t("No sprint"), &no_sprint, &[], &[]),
-        card(
-            &lang.t("Movement speed"),
+            &[lang.tf(
+                "Slow = stopping power of the hits in the last {window}, added; at most {cap}",
+                &[("window", &secs(player.stagger_s)), ("cap", &percent(player.max_stagger))],
+            )],
             "",
-            &[f("v = v₀ · max(0, 1 + S)")],
-            &[lang.t("S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand")],
+            Some("slow"),
         ),
+        card(&lang.t("No sprint"), &[], &no_sprint, None),
         card(
             &lang.t("Weight"),
+            &[lang.tf(
+                "From {min} kg to your capacity ({max} kg + bonuses): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint",
+                &[
+                    ("min", &number(player.min_weight)),
+                    ("max", &number(player.max_weight)),
+                    ("speed", &signed_percent(player.weight_speed)),
+                    ("spend", &number(1.0 + player.weight_spend)),
+                ],
+            )],
             "",
-            &[
-                f(&format!(
-                    "q = clamp((W − {min}) / (M − {min}), 0, 1)",
-                    min = number(player.min_weight)
-                )),
-                f(&format!("M = {} + B", number(player.max_weight))),
-                f(&format!("S −= {} · q", number(-player.weight_speed))),
-                f(&format!("f += {} · q", number(player.weight_spend))),
-                f("W ≥ M: ✗ sprint"),
-            ],
-            &[lang.t("W: carried kg; B: capacity bonuses; f: stamina use")],
+            Some("weight"),
         ),
     ];
 
-    // Stamina.
     let stamina_cards = [
         card(
-            &lang.t("Stamina use"),
-            "",
-            &[
-                f(&format!(
-                    "{}: −{} · f /{s}",
-                    lang.t("Sprinting"),
-                    number(player.sprint)
-                )),
-                f(&format!(
-                    "{}: −{} · f",
-                    lang.t("Jumping"),
-                    number(player.jump)
-                )),
-                f("f = max(0, 1 + S) · max(0, 1 + S′)"),
-            ],
-            &[lang.t("S: gear and weight; S′: skills")],
-        ),
-        card(
-            &lang.t("Stamina regeneration"),
-            "",
-            &[f(&format!(
-                "+{} · max(0, 1 + S) /{s}",
-                number(player.regeneration)
-            ))],
+            &lang.t("Stamina"),
             &[lang.tf(
-                "{0} after the last use; at once from 0",
-                &[("0", &secs(STAMINA_PAUSE_S))],
+                "Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use",
+                &[
+                    ("sprint", &number(player.sprint)),
+                    ("jump", &number(player.jump)),
+                    ("regen", &number(player.regeneration)),
+                    ("pause", &secs(STAMINA_PAUSE_S)),
+                ],
             )],
+            "",
+            Some("stamina"),
         ),
         card(
             &lang.t("Stamina damage"),
+            &[lang.t("A hit: the weapon's stamina damage × the round's factor, once a bullet")],
             "",
-            &[f("−d · k_d · max(0, 1 + S)")],
-            &[lang.t("d: weapon stamina damage; k_d: the round's; once a bullet")],
+            None,
         ),
     ];
 
-    // Modifications.
     let modification_cards = [card(
         &lang.t("Stacking"),
-        "",
         &[
-            f(&format!("{}: B · max(0, 1 + Σ)", lang.t("Weapon"))),
-            f(&format!("{}: × max(0, 1 + Σ)", lang.t("Player"))),
-            f("+ : B + Σ"),
+            lang.t("Bonuses on one stat add up, then apply once: value × (1 + total)"),
+            lang.t("A weapon's own rolls first, then gear, skills and artefacts"),
         ],
-        &[
-            lang.t("B: the base; Σ: every bonus on one stat, added first"),
-            lang.t("Weapon: its own rolls; Player: gear, skills, artefacts"),
-            lang.t("+ : flat ones (kg, slots, wall penetration)"),
-        ],
+        &format!(
+            "<p class=f><a href=\"{}?lang={code}\">{}</a></p>",
+            crate::wiki::MODIFIERS,
+            escape(&lang.t("Modifiers"))
+        ),
+        None,
     )];
 
-    // Medicine.
-    let mut protection_lines = vec![f("D′ = D < h ? 0 : (D − h) · c")];
-    let painkiller = drug("painkiller");
-    let relief = drug("blackmarket_medkit");
-    let antitoxin = drug("antitoxin");
-    let antitoxin_name = antitoxin
-        .as_ref()
-        .map_or_else(String::new, |(id, _, _)| modifiers::item_name(lang, *id));
-    let pain_coefficient = |drug: &Option<(u16, Vec<Protection>, ConfigValue)>| {
-        drug.as_ref().and_then(|(id, protections, _)| {
-            protections
-                .iter()
-                .find(|p| p.pool == "pain" && p.hit_type == "ranged")
-                .map(|p| (*id, p.coefficient))
-        })
-    };
-    let pain = lang.t("Pain");
-    if let Some((id, c)) = pain_coefficient(&painkiller) {
-        protection_lines.push(f(&format!(
-            "{}: {pain} × ({} − {} · R)",
-            modifiers::item_name(lang, id),
-            number(c),
-            number(POTENT_PAINKILLER_STEP)
-        )));
-    }
-    if let Some((id, c)) = pain_coefficient(&relief) {
-        protection_lines.push(f(&format!(
-            "{}: {pain} × {}",
-            modifiers::item_name(lang, id),
-            number(c)
-        )));
-    }
-    if let Some((id, protections, _)) = &antitoxin {
-        for p in protections.iter().filter(|p| p.pool == "infection") {
-            protection_lines.push(f(&format!(
-                "{}: {} × {}",
-                modifiers::item_name(lang, *id),
-                hit_name(lang, &p.hit_type),
-                number(p.coefficient)
-            )));
-        }
-    }
+    let antitoxin =
+        drug("antitoxin").map_or_else(String::new, |(id, _, _)| modifiers::item_name(lang, id));
     let mut medicine_cards = vec![
         card(
             &lang.t("Healing"),
-            "",
             &[
-                f(&format!("a / t · max(0, 1 + S) /{s}")),
-                f(&format!("t₀ · (1 − {} · F)", number(FAST_BANDAGING_STEP))),
-            ],
-            &[
-                lang.tf(
-                    "a: total; t: active time; S: {0}; t₀: use time; F: {1} rank",
-                    &[
-                        ("0", &skill(lang, MEDICAL_TRAINING)),
-                        ("1", &skill(lang, FAST_BANDAGING)),
-                    ],
-                ),
+                lang.t("Its total over its active time, after its use time"),
                 lang.tf(
                     "A bullet that takes health ends the heal; not {0}'s",
-                    &[("0", &antitoxin_name)],
+                    &[("0", &antitoxin)],
                 ),
             ],
+            "",
+            None,
         ),
         card(
-            &lang.t("Drug protection"),
+            &lang.t("Pain protection"),
+            &[lang.t("Pain taken × each drug's factor")],
             "",
-            &protection_lines,
-            &[lang.tf(
-                "h: threshold; c: coefficient; R: {0} rank; several drugs multiply",
-                &[("0", &skill(lang, POTENT_PAINKILLER))],
-            )],
+            Some("pain"),
         ),
     ];
+    let painkiller = drug("painkiller");
     let overdose = painkiller.as_ref().and_then(|(_, _, config)| {
         config
             .get("data")?
@@ -825,51 +811,231 @@ pub(crate) fn body(lang: Lang) -> String {
             .get("toxic_per_sec")?
             .as_f32()
     });
-    if let (Some(rate), Some((relief_id, _, _)), Some((painkiller_id, _, _))) =
-        (overdose, &relief, &painkiller)
+    if let (Some(rate), Some((painkiller_id, _, _)), Some((relief_id, _, _))) =
+        (overdose, &painkiller, drug("blackmarket_medkit"))
     {
         medicine_cards.push(card(
             &lang.t("Overdose"),
-            "",
-            &[f(&format!("{}: −{} /{s}", lang.t("Infection"), hp(rate)))],
             &[lang.tf(
-                "While {0} and {1}'s relief both run; nothing reduces it",
+                "{painkiller} and {relief}'s relief at once: −{rate} infection a second",
                 &[
-                    ("0", &modifiers::item_name(lang, *painkiller_id)),
-                    ("1", &modifiers::item_name(lang, *relief_id)),
+                    ("painkiller", &modifiers::item_name(lang, *painkiller_id)),
+                    ("relief", &modifiers::item_name(lang, relief_id)),
+                    ("rate", &hp(rate)),
                 ],
             )],
+            "",
+            Some("overdose"),
         ));
     }
 
+    let link = |path: &str, text: &str| {
+        format!(
+            "<p class=f><a href=\"{path}?lang={code}\">{}</a></p>",
+            escape(text)
+        )
+    };
+    let weapon_cards = [
+        card(
+            &lang.t("Spread and recoil"),
+            &[
+                lang.t("Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only"),
+                lang.t("Each shot kicks the view; held fire stacks the kicks before the gun pulls back"),
+            ],
+            &link(crate::wiki::SIMULATORS, &lang.t("Simulators")),
+            None,
+        ),
+        card(
+            &lang.t("Reload"),
+            &[lang.t("Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself")],
+            "",
+            Some("reload"),
+        ),
+        card(
+            &lang.t("Aim and breath"),
+            &[
+                lang.t("Aim time × (1 + the weapon's rolls) × (1 + your bonuses)"),
+                lang.tf(
+                    "Breath hold {hold}; running out or a hit that hurts: short of breath",
+                    &[("hold", &secs(player.breath_hold))],
+                ),
+            ],
+            "",
+            None,
+        ),
+    ];
+
+    let grenade = damage::splash_named(GRENADE);
+    let mut blast_cards = Vec::new();
+    if let Some(g) = grenade {
+        blast_cards.push(card(
+            &lang.t("Grenade"),
+            &[lang.tf(
+                "Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it",
+                &[
+                    ("max", &hp(g.max_damage)),
+                    ("min", &hp(g.min_damage)),
+                    ("radius", &modifiers::with_unit(&number(g.radius), &lang.tc("unit", "m"))),
+                ],
+            )],
+            "",
+            Some("grenade"),
+        ));
+    }
+    blast_cards.push(card(
+        &lang.t("Anomalies"),
+        &[lang.t("Damage a second × (1 − (isolation − the zone's piercing))")],
+        "",
+        None,
+    ));
+    blast_cards.push(card(
+        &lang.t("Falls"),
+        &[lang.tf(
+            "From {safe}: damage to both feet, up to {most} each from {fatal}",
+            &[
+                (
+                    "safe",
+                    &modifiers::with_unit(&number(player.safe_fall), &lang.tc("unit", "m")),
+                ),
+                (
+                    "fatal",
+                    &modifiers::with_unit(&number(player.fatal_fall), &lang.tc("unit", "m")),
+                ),
+                ("most", &hp(player.fall_damage)),
+            ],
+        )],
+        "",
+        None,
+    ));
+
+    let match_cards = [
+        card(
+            &lang.t("Match level"),
+            &[lang.t("Yours: your kit's highest item level; the match's: the players' average")],
+            "",
+            None,
+        ),
+        card(
+            &lang.t("Teams"),
+            &[lang.t("Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly")],
+            "",
+            None,
+        ),
+        card(
+            &lang.t("Respawn"),
+            &[lang.t("Respawn time × (1 + respawn bonuses); spawn protection ends when you fire")],
+            &link(crate::modes::PATH, &lang.t("Modes")),
+            None,
+        ),
+        card(
+            &lang.t("Pay"),
+            &[lang.tf(
+                "A kill: silver × the match level's factor; staying to the end: +{finish}",
+                &[("finish", &skills::thousands(lang, pay::FINISH_SILVER))],
+            )],
+            "",
+            Some("pay"),
+        ),
+    ];
+
+    // A kind's grades' chances, from the drop weights of the stopping power rolls (every
+    // three-grade kind has the same).
+    let mut weights: Vec<(f32, f32)> = Modifications::shared()
+        .modifications
+        .iter()
+        .filter(|m| {
+            m.rolls()
+                && m.modifiers
+                    .first()
+                    .is_some_and(|x| x.path == "parameters/stopping_power")
+        })
+        .map(|m| (m.modifiers[0].value, m.drop_weight))
+        .collect();
+    weights.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let total: f32 = weights.iter().map(|w| w.1).sum();
+    let chances: Vec<String> = weights
+        .iter()
+        .map(|w| percent((w.1 / total * 100.0).round() / 100.0))
+        .collect();
+    let item_cards = [
+        card(
+            &lang.t("Rolls"),
+            &[
+                lang.t("At most 3 an item, one of a kind"),
+                lang.tf(
+                    "Three grades a kind, weakest first: {chances}",
+                    &[("chances", &chances.join(" · "))],
+                ),
+            ],
+            &link(crate::wiki::MODIFIERS, &lang.t("Modifiers")),
+            None,
+        ),
+        card(
+            &lang.t("Prices"),
+            &[lang.t("Selling pays a quarter of the price")],
+            "",
+            Some("prices"),
+        ),
+        card(
+            &lang.t("Sets"),
+            &[lang.t("Every piece of a set worn: the set's bonus, on top of the rolls")],
+            &link(
+                &format!("{}#armour-sets", crate::wiki::EQUIPMENT),
+                &lang.t("Equipment"),
+            ),
+            None,
+        ),
+    ];
+
     let sections = [
         ("damage", lang.t("Damage"), &damage_cards[..]),
+        ("weapons", lang.t("Weapons"), &weapon_cards[..]),
         ("health", lang.t("Health"), &health_cards[..]),
         ("movement", lang.t("Movement"), &movement_cards[..]),
         ("stamina", lang.t("Stamina"), &stamina_cards[..]),
+        ("medicine", lang.t("Medicine"), &medicine_cards[..]),
+        ("blasts", lang.t("Grenades and zones"), &blast_cards[..]),
         (
             "modifications",
             lang.t("Modifications"),
             &modification_cards[..],
         ),
-        ("medicine", lang.t("Medicine"), &medicine_cards[..]),
+        ("match", lang.t("Match"), &match_cards[..]),
+        ("items", lang.t("Items"), &item_cards[..]),
     ];
     let index: String = sections
         .iter()
         .map(|(id, title, _)| format!("<a href=\"#{id}\">{}</a>", escape(title)))
         .collect();
-    let body: String = sections
+    let cards: String = sections
         .iter()
         .map(|(id, title, cards)| section(id, title, cards))
         .collect();
     format!(
         "<p class=breadcrumb><a href=\"/wiki?lang={code}\">{}</a> / {}</p>\
          <div class=wiki-heading><div><h1>{}</h1></div></div>\
-         <nav class=mode-index>{index}</nav>{body}",
+         <div class=formula-index>{index}</div>{cards}\
+         <script type=\"application/json\" id=\"page-words\">{}</script>\
+         <script type=\"application/json\" id=\"formulas-data\">{}</script>\
+         <script src=\"{}\" defer></script><script src=\"{}\" defer></script>",
         escape(&lang.t("Wiki")),
         escape(&lang.t("Formulas")),
         escape(&lang.t("Formulas")),
+        SCRIPT.words(lang),
+        data(lang, &player),
+        crate::versioned(ENGINE_PATH).expect("the engine is served"),
+        crate::versioned(SCRIPT_PATH).expect("the page's script is served"),
     )
+}
+
+/// The page's files: the damage calculator's engine and the page's script.
+pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
+    const JS: &str = "text/javascript; charset=utf-8";
+    match path {
+        ENGINE_PATH => Some((JS, ENGINE)),
+        SCRIPT_PATH => Some((JS, SCRIPT.source())),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -877,24 +1043,40 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_language_has_every_formula() {
+    fn every_language_has_every_card() {
         for lang in Lang::ALL {
             let page = body(lang);
             for id in [
                 "damage",
+                "weapons",
                 "health",
                 "movement",
                 "stamina",
-                "modifications",
                 "medicine",
+                "blasts",
+                "modifications",
+                "match",
+                "items",
             ] {
                 assert!(
                     page.contains(&format!("<section class=formulas id={id}>")),
                     "{lang:?}: {id}"
                 );
             }
-            assert!(page.contains("D′ = D · (1 − clamp(A − P, 0, 1))"));
-            assert!(page.contains("k = 1 − q³ · (2 − q)"));
+            for fx in [
+                "bullet",
+                "walls",
+                "regeneration",
+                "slow",
+                "weight",
+                "stamina",
+                "pain",
+                "reload",
+                "pay",
+                "prices",
+            ] {
+                assert!(page.contains(&format!("data-fx={fx}>")), "{lang:?}: {fx}");
+            }
             assert!(page.contains("class=formula-trio"));
             assert!(
                 !page.contains("st_"),
@@ -904,15 +1086,40 @@ mod tests {
     }
 
     #[test]
-    fn the_numbers_are_the_game_datas() {
+    fn the_data_is_the_game_datas_and_the_files_are_served() {
         let page = body(Lang::En);
+        let json = page
+            .split_once("id=\"formulas-data\">")
+            .and_then(|(_, rest)| rest.split_once("</script>"))
+            .unwrap()
+            .0;
+        let data: Value = serde_json::from_str(json).unwrap();
         let player = Player::read();
-        // The slowdown's cap and window, the stamina's rates.
-        assert!(
-            page.contains(&format!("{})", number(player.max_stagger))),
-            "{page}"
+        assert_eq!(
+            data["stagger"]["cap"].as_f64().unwrap() as f32,
+            player.max_stagger
         );
-        assert!(page.contains(&format!("Sprinting: −{} · f /s", number(player.sprint))));
+        let weapons = data["weapons"].as_array().unwrap().len();
+        assert!(weapons > 20, "{weapons}");
+        let example = &data["example"];
+        let weapon = data["weapons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|w| w["key"] == example["weapon"])
+            .unwrap();
+        assert!(
+            weapon["rounds"]
+                .as_array()
+                .unwrap()
+                .contains(&example["round"])
+        );
+        assert!(
+            data["ammo"]
+                .get(example["round"].as_str().unwrap())
+                .is_some()
+        );
+        assert!(data["rolls"]["wall"].is_array() && data["rolls"]["regen"].is_array());
         // Every pool and hit box of the body is named, the head's pain share the data's.
         let brain = damage::human().part("brain").unwrap();
         let pain = brain
@@ -928,6 +1135,10 @@ mod tests {
             )),
             "{page}"
         );
-        assert!(page.contains("<th>Body †</th><td>100</td>"));
+        for path in [ENGINE_PATH, SCRIPT_PATH] {
+            let (_, bytes) = file(path).unwrap();
+            assert!(!bytes.is_empty());
+            assert!(page.contains(&format!("{path}?v=")), "{path}");
+        }
     }
 }

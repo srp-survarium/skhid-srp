@@ -1105,55 +1105,97 @@ Falls at shot {n}	Pada przy strzale {n}
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Strzały jeden po drugim w cel powyżej (jego pancerz, środki i ból). Po ostatnim ta sama część ponownie, aż cel padnie.
 
 # The wiki's formulas (src/formulas.rs)
-+ : flat ones (kg, slots, wall penetration)	+ : stałe (kg, miejsca, przebicie ścian)
-A bullet counts once a pool: its largest share	Pocisk liczy się w puli raz: jego największy udział
++{rate} HP/s × (1 + bonuses), {delay} after the last hit	+{rate} HP/s × (1 + bonusy), {delay} po ostatnim trafieniu
+A body part takes {damage}	Część ciała dostaje {damage}
 A bullet that takes health ends the heal; not {0}'s	Pocisk, który zabrał zdrowie, przerywa leczenie; {0} nie
-A: the armour of every worn item on the hit box, summed	A: pancerz wszystkich noszonych przedmiotów na tej strefie trafienia, zsumowany
-A: the wall's armour; w: the weapon's wall penetration	A: pancerz ściany; w: przebicie ścian broni
+A hit {each}; the most {most}	Trafienie {each}; najwięcej {most}
+A hit: the weapon's stamina damage × the round's factor, once a bullet	Trafienie: obrażenia kondycji broni × współczynnik naboju, raz na pocisk
+A kill: silver × the match level's factor; staying to the end: +{finish}	Zabójstwo: srebro × współczynnik poziomu meczu; do końca meczu: +{finish}
+A kill: {silver} silver, {xp} experience	Zabójstwo: {silver} srebra, {xp} doświadczenia
+A weapon's own rolls first, then gear, skills and artefacts	Najpierw własne modyfikatory broni, potem wyposażenie, umiejętności i artefakty
 After	Po
-B: the base; Σ: every bonus on one stat, added first	B: wartość bazowa; Σ: wszystkie bonusy jednej cechy, najpierw zsumowane
-Drug protection	Ochrona leków
-Forearms	Przedramiona
+After armour = damage × (1 − (armour − penetration))	Po pancerzu = obrażenia × (1 − (pancerz − penetracja))
+Aim and breath	Celowanie i oddech
+Aim time × (1 + the weapon's rolls) × (1 + your bonuses)	Czas celowania × (1 + modyfikatory broni) × (1 + twoje bonusy)
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Pancerz: każdy noszony przedmiot na trafionej części, zsumowany; penetracja: taka sama na każdej odległości
+At most 3 an item, one of a kind	Najwyżej 3 na przedmiot, każdy innego rodzaju
+Blast protection	Ochrona przed wybuchami
+Bonuses on one stat add up, then apply once: value × (1 + total)	Bonusy do jednej cechy sumują się i działają raz: wartość × (1 + suma)
+Both at once	Oba naraz
+Breath hold {hold}; running out or a hit that hurts: short of breath	Wstrzymanie oddechu {hold}; gdy zabraknie powietrza lub trafienie zrani: zadyszka
+Capacity bonus	Bonus udźwigu
+Damage a second × (1 − (isolation − the zone's piercing))	Obrażenia na sekundę × (1 − (izolacja − przebicie strefy))
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Obrażenia spadają równo od {max} w centrum do {min} na {radius}; pancerz ich nie zatrzymuje
+Damage {damage}, penetration {pierce}: after armour {after}	Obrażenia {damage}, penetracja {pierce}: po pancerzu {after}
+Dead	Śmierć
+Each hit takes from its pool and from pain	Każde trafienie odbiera ze swojej puli i z bólu
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Każdy strzał szarpie widok; przy ciągłym ogniu szarpnięcia się sumują, zanim broń wróci
+Every piece of a set worn: the set's bonus, on top of the rolls	Cały komplet założony: bonus kompletu, ponad modyfikatory
+Falls	Upadki
 Formulas	Wzory
+From 0	Od 0
+From {min} kg to your capacity ({max} kg + bonuses): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Od {min} kg do twojego udźwigu ({max} kg + bonusy): prędkość do {speed}, energia na sprint do ×{spend}; przy pełnym udźwigu bez sprintu
+From {safe}: damage to both feet, up to {most} each from {fatal}	Od {safe}: obrażenia obu stóp, do {most} na każdą od {fatal}
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Pełne obrażenia do zasięgu broni, potem spadają z prędkością pocisku do minimum
+Grenade	Granat
+Grenades and zones	Granaty i strefy
 Hit	Trafienie
 Hit box	Strefa trafienia
+Hits	Trafienia
 How a match counts damage, armour, walls, slowdown, stamina and healing.	Jak mecz liczy obrażenia, pancerz, ściany, spowolnienie, energię i leczenie.
+Infection −{lost}	Infekcja −{lost}
+Item level	Poziom przedmiotu
+Its total over its active time, after its use time	Cała jego ilość w czasie działania, po czasie użycia
+Keeps {kept}: damage {before} → {after}	Zachowuje {kept}: obrażenia {before} → {after}
 Leg 0	Noga 0
-M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: ranga „{0}”; t: bonusy opóźnienia; S: bonusy regeneracji
+Match level	Poziom meczu
 Movement	Ruch
 No sprint	Bez sprintu
 Overdose	Przedawkowanie
+Pain protection	Ochrona przed bólem
+Pain taken × each drug's factor	Otrzymany ból × współczynnik każdego leku
+Pain taken ×{k}	Otrzymany ból ×{k}
+Pay	Nagroda
 Pool	Pula
-Q: weapon penetration; kₚ: the round's. The same at any distance	Q: penetracja broni; kₚ: amunicji. Taka sama na każdą odległość
-S: gear and weight; S′: skills	S: wyposażenie i waga; S′: umiejętności
-S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: wyposażenie, umiejętności, artefakty, waga, nogi, spowolnienie, broń w ręku
+Prices	Ceny
+Reload	Przeładowanie
+Reload speed	Szybkość przeładowania
+Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself	Czas przeładowania ÷ (1 + bonusy szybkości przeładowania); modyfikatory broni skracają sam czas
+Reload {time}	Przeładowanie {time}
+Reroll {reroll}, upgrade {upgrade} silver	Losowanie {reroll}, ulepszenie {upgrade} srebra
+Respawn	Odrodzenie
+Respawn time × (1 + respawn bonuses); spawn protection ends when you fire	Czas odrodzenia × (1 + bonusy odrodzenia); ochrona po odrodzeniu znika, gdy strzelisz
+Rolls	Losowe modyfikatory
+Selling pays a quarter of the price	Sprzedaż daje ćwierć ceny
+Slow = stopping power of the hits in the last {window}, added; at most {cap}	Spowolnienie = siła hamująca trafień z ostatnich {window}, zsumowana; najwyżej {cap}
+Speed {speed}, sprint stamina ×{spend}, {sprint}	Prędkość {speed}, energia na sprint ×{spend}, {sprint}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Rozrzut = broni + postawy + strzałów; przy pełnym celowaniu tylko broni
+Spread and recoil	Rozrzut i odrzut
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} na sekundę, skok −{jump}; odnowa +{regen} na sekundę, {pause} po ostatnim zużyciu
+Sprint −{use} a second: a full bar lasts {time}	Sprint −{use} na sekundę: pełny pasek starcza na {time}
 Stacking	Łączenie
 Stamina	Energia
 Stamina 0	Energia 0
-Thighs	Uda
-U: {0} rank, with a painkiller	U: ranga „{0}”, pod środkiem przeciwbólowym
+Stopped when penetration is not above the wall's armour	Zatrzymany, gdy penetracja nie przewyższa pancerza ściany
+Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Siła = zabójstwa ÷ śmierci na poziomie meczu; silni gracze (2 i więcej) dzieleni po równo
+Teams	Drużyny
+Three grades a kind, weakest first: {chances}	Trzy stopnie każdego rodzaju, od najsłabszego: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Przez ścianę: obrażenia, penetracja i prędkość × zachowany udział
 Up to	Do
-Upper arms	Ramiona
-W: carried kg; B: capacity bonuses; f: stamina use	W: niesione kg; B: bonusy udźwigu; f: zużycie energii
-W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: obrażenia broni; m: jej minimalne obrażenia; k, kₘ: amunicji
+Wall armour	Pancerz ściany
+Wall penetration	Penetracja ścian
 Walls	Ściany
-Weapon: its own rolls; Player: gear, skills, artefacts	Broń: jej własne modyfikacje; Gracz: wyposażenie, umiejętności, artefakty
-While {0} and {1}'s relief both run; nothing reduces it	Gdy działają {0} i ulga od {1}; nic tego nie zmniejsza
+Weapon's roll	Modyfikator broni
 Wounds	Rany
-a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: łącznie; t: czas działania; S: „{0}”; t₀: czas użycia; F: ranga „{1}”
+Yours: your kit's highest item level; the match's: the players' average	Twój: najwyższy poziom przedmiotu w zestawie; meczu: średnia graczy
 after the last hit that hurt	po ostatnim trafieniu, które zraniło
-d: weapon stamina damage; k_d: the round's; once a bullet	d: obrażenia energii broni; k_d: amunicji; raz na pocisk
-h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: próg; c: współczynnik; R: ranga „{0}”; kilka leków mnoży się
 no jump	bez skoku
 no jump, no breath hold	bez skoku, bez wstrzymania oddechu
-p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: siła obalająca broni; kₚ: amunicji; Σ: trafienia, które zraniły, z ostatnich {0}
-q ≥ 1: the bullet stops	q ≥ 1: pocisk się zatrzymuje
-v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: prędkość pocisku; vmax, vmin: na odległości pełnych i minimalnych obrażeń
-{0} active: × {1}	{0} aktywna: × {1}
-{0} after the last use; at once from 0	{0} po ostatnim zużyciu; od 0 od razu
+no sprint	sprint niedostępny
+sprint	sprint dostępny
 {0} at 0: death	{0} na 0: śmierć
 {0} at 0: speed {1}; no sprint, no jump for {2}	{0} na 0: prędkość {1}; bez sprintu i skoku przez {2}
 {0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} na 0: większy rozrzut; obie: bez celowania, granatów i broni dwuręcznej
 {0} under {1}: speed {2}	{0} poniżej {1}: prędkość {2}
-{0}: up to full	{0}: do pełna
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} i uśmierzanie bólu ({relief}) naraz: −{rate} infekcji na sekundę
 †: lethal at 0	†: śmiertelna na 0

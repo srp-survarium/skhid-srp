@@ -1105,55 +1105,97 @@ Falls at shot {n}	A(z) {n}. lövésnél esik el
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Lövések egymás után a fenti célpontra (páncélja, szerei és fájdalma). Az utolsó után ugyanaz a rész újra, amíg a célpont el nem esik.
 
 # The wiki's formulas (src/formulas.rs)
-+ : flat ones (kg, slots, wall penetration)	+ : fix értékek (kg, helyek, falátütés)
-A bullet counts once a pool: its largest share	Egy lövedék készletenként egyszer számít: a legnagyobb része
++{rate} HP/s × (1 + bonuses), {delay} after the last hit	+{rate} ÉP/mp × (1 + bónuszok), {delay} az utolsó találat után
+A body part takes {damage}	Egy testrész {damage} sebzést kap
 A bullet that takes health ends the heal; not {0}'s	Az életerőt elvevő lövedék megszakítja a gyógyulást; {0} nem
-A: the armour of every worn item on the hit box, summed	A: a találati zónán viselt összes tárgy páncélja, összeadva
-A: the wall's armour; w: the weapon's wall penetration	A: a fal páncélja; w: a fegyver falátütése
+A hit {each}; the most {most}	Találatonként {each}; legfeljebb {most}
+A hit: the weapon's stamina damage × the round's factor, once a bullet	Egy találat: a fegyver állóképesség-sebzése × a lőszer szorzója, golyónként egyszer
+A kill: silver × the match level's factor; staying to the end: +{finish}	Egy ölés: ezüst × a meccsszint szorzója; a végéig maradva: +{finish}
+A kill: {silver} silver, {xp} experience	Egy ölés: {silver} ezüst, {xp} tapasztalat
+A weapon's own rolls first, then gear, skills and artefacts	Először a fegyver saját bónuszai, aztán a felszerelés, a képességek és az artefaktumok
 After	Utána
-B: the base; Σ: every bonus on one stat, added first	B: az alapérték; Σ: egy tulajdonság összes bónusza, előbb összeadva
-Drug protection	Gyógyszeres védelem
-Forearms	Alkarok
+After armour = damage × (1 − (armour − penetration))	Páncél után = sebzés × (1 − (páncél − páncélátütés))
+Aim and breath	Célzás és légzés
+Aim time × (1 + the weapon's rolls) × (1 + your bonuses)	Célzási idő × (1 + a fegyver bónuszai) × (1 + a te bónuszaid)
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Páncél: a talált testrészen viselt minden tárgy, összeadva; páncélátütés: minden távolságon ugyanannyi
+At most 3 an item, one of a kind	Tárgyanként legfeljebb 3, mindegyik más fajta
+Blast protection	Robbanásvédelem
+Bonuses on one stat add up, then apply once: value × (1 + total)	Egy jellemző bónuszai összeadódnak, majd egyszer hatnak: érték × (1 + összeg)
+Both at once	Mindkettő egyszerre
+Breath hold {hold}; running out or a hit that hurts: short of breath	Lélegzet-visszatartás {hold}; ha elfogy a levegő vagy sebző találat ér: kifulladás
+Capacity bonus	Teherbírás-bónusz
+Damage a second × (1 − (isolation − the zone's piercing))	Sebzés másodpercenként × (1 − (szigetelés − a zóna áthatolása))
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	A sebzés egyenletesen csökken a középpontbeli {max} értékről {min} értékre {radius} távolságig; a páncél nem állítja meg
+Damage {damage}, penetration {pierce}: after armour {after}	Sebzés {damage}, páncélátütés {pierce}: páncél után {after}
+Dead	Halál
+Each hit takes from its pool and from pain	Minden találat a saját készletéből és a fájdalomból von le
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Minden lövés megrántja a nézetet; folyamatos tűznél a rántások összeadódnak, mielőtt a fegyver visszatér
+Every piece of a set worn: the set's bonus, on top of the rolls	Egy szett minden darabja viselve: a szett bónusza, a bónuszokon felül
+Falls	Esések
 Formulas	Képletek
+From 0	0-ról
+From {min} kg to your capacity ({max} kg + bonuses): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	{min} kg-tól a teherbírásodig ({max} kg + bónuszok): sebesség akár {speed}, a sprint energiája akár ×{spend}; a határon nincs sprint
+From {safe}: damage to both feet, up to {most} each from {fatal}	{safe} esés felett: sebzés mindkét lábfejre, lábfejenként legfeljebb {most}, ezt {fatal} esésnél éri el
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Teljes sebzés a fegyver hatótávjáig, aztán a golyó sebességével csökken a minimumig
+Grenade	Gránát
+Grenades and zones	Gránátok és zónák
 Hit	Találat
 Hit box	Találati zóna
+Hits	Találatok
 How a match counts damage, armour, walls, slowdown, stamina and healing.	Hogyan számolja a meccs a sebzést, a páncélt, a falakat, a lassulást, az energiát és a gyógyulást.
+Infection −{lost}	Fertőzés −{lost}
+Item level	Tárgyszint
+Its total over its active time, after its use time	A teljes mennyiség a hatásidő alatt, a használati idő után
+Keeps {kept}: damage {before} → {after}	Megmarad {kept}: sebzés {before} → {after}
 Leg 0	Láb 0
-M: {0} rank; t: delay bonuses; S: regeneration bonuses	M: „{0}” szintje; t: késleltetési bónuszok; S: regenerációs bónuszok
+Match level	Meccsszint
 Movement	Mozgás
 No sprint	Nincs sprint
 Overdose	Túladagolás
+Pain protection	Fájdalomvédelem
+Pain taken × each drug's factor	Elszenvedett fájdalom × minden szer szorzója
+Pain taken ×{k}	Elszenvedett fájdalom ×{k}
+Pay	Jutalom
 Pool	Készlet
-Q: weapon penetration; kₚ: the round's. The same at any distance	Q: a fegyver átütése; kₚ: a lőszeré. Bármilyen távolságon ugyanaz
-S: gear and weight; S′: skills	S: felszerelés és súly; S′: képességek
-S: gear, skills, artefacts, weight, legs, slowdown, the weapon in hand	S: felszerelés, képességek, artefaktumok, súly, lábak, lassulás, a kézben lévő fegyver
+Prices	Árak
+Reload	Újratöltés
+Reload speed	Újratöltési sebesség
+Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself	Újratöltési idő ÷ (1 + újratöltési sebesség bónuszai); a fegyver bónuszai magát az időt rövidítik
+Reload {time}	Újratöltés {time}
+Reroll {reroll}, upgrade {upgrade} silver	Újrasorsolás {reroll}, fejlesztés {upgrade} ezüst
+Respawn	Újraéledés
+Respawn time × (1 + respawn bonuses); spawn protection ends when you fire	Újraéledési idő × (1 + újraéledési bónuszok); a megjelenési védelem lövéskor megszűnik
+Rolls	Véletlen bónuszok
+Selling pays a quarter of the price	Eladáskor az ár negyedét kapod
+Slow = stopping power of the hits in the last {window}, added; at most {cap}	Lassulás = az utolsó {window} találatainak megállítóereje, összeadva; legfeljebb {cap}
+Speed {speed}, sprint stamina ×{spend}, {sprint}	Sebesség {speed}, sprint energiája ×{spend}, {sprint}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Szórás = a fegyveré + a testhelyzeté + a lövéseké; teljes célzásnál csak a fegyveré
+Spread and recoil	Szórás és visszarúgás
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} másodpercenként, ugrás −{jump}; visszatöltés +{regen} másodpercenként, {pause} az utolsó használat után
+Sprint −{use} a second: a full bar lasts {time}	Sprint −{use} másodpercenként: egy teli csík {time} alatt fogy el
 Stacking	Összeadódás
 Stamina	Energia
 Stamina 0	Energia 0
-Thighs	Combok
-U: {0} rank, with a painkiller	U: „{0}” szintje, fájdalomcsillapítóval
+Stopped when penetration is not above the wall's armour	Megáll, ha a páncélátütés nem nagyobb a fal páncéljánál
+Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Erő = ölések ÷ halálok a meccs szintjén; az erős játékosok (2 és fölötte) egyenlően oszlanak el
+Teams	Csapatok
+Three grades a kind, weakest first: {chances}	Fajtánként három fokozat, a leggyengébbtől: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Falon át: sebzés, páncélátütés és sebesség × a megmaradó arány
 Up to	Eddig
-Upper arms	Felkarok
-W: carried kg; B: capacity bonuses; f: stamina use	W: cipelt kg; B: teherbírási bónuszok; f: energiafogyasztás
-W: weapon damage; m: its minimum damage; k, kₘ: the round's	W: a fegyver sebzése; m: a legkisebb sebzése; k, kₘ: a lőszeré
+Wall armour	Fal páncélja
+Wall penetration	Falátütés
 Walls	Falak
-Weapon: its own rolls; Player: gear, skills, artefacts	Fegyver: a saját módosításai; Játékos: felszerelés, képességek, artefaktumok
-While {0} and {1}'s relief both run; nothing reduces it	Amíg {0} és {1} enyhítése egyszerre hat; semmi sem csökkenti
+Weapon's roll	Fegyver bónusza
 Wounds	Sérülések
-a: total; t: active time; S: {0}; t₀: use time; F: {1} rank	a: összesen; t: hatásidő; S: „{0}”; t₀: használati idő; F: „{1}” szintje
+Yours: your kit's highest item level; the match's: the players' average	Tiéd: a felszerelésed legmagasabb tárgyszintje; a meccsé: a játékosok átlaga
 after the last hit that hurt	az utolsó sebző találat után
-d: weapon stamina damage; k_d: the round's; once a bullet	d: a fegyver energiasebzése; k_d: a lőszeré; lövedékenként egyszer
-h: threshold; c: coefficient; R: {0} rank; several drugs multiply	h: küszöb; c: együttható; R: „{0}” szintje; több gyógyszer összeszorzódik
 no jump	nincs ugrás
 no jump, no breath hold	nincs ugrás, nincs lélegzetvisszatartás
-p: weapon stopping power; kₚ: the round's; Σ: hits that hurt, of the last {0}	p: a fegyver megállító ereje; kₚ: a lőszeré; Σ: az utolsó {0} sebző találatai
-q ≥ 1: the bullet stops	q ≥ 1: a lövedék megáll
-v: bullet speed; vmax, vmin: at the full and the minimum damage distance	v: a lövedék sebessége; vmax, vmin: a teljes és a legkisebb sebzés távolságán
-{0} active: × {1}	{0} aktív: × {1}
-{0} after the last use; at once from 0	{0} az utolsó fogyasztás után; 0-ról azonnal
+no sprint	nincs sprint
+sprint	lehet sprintelni
 {0} at 0: death	{0} 0-n: halál
 {0} at 0: speed {1}; no sprint, no jump for {2}	{0} 0-n: sebesség {1}; nincs sprint és ugrás {2}
 {0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} 0-n: nagyobb szórás; mindkettő: nincs célzás, gránát, kétkezes fegyver
 {0} under {1}: speed {2}	{0} {1} alatt: sebesség {2}
-{0}: up to full	{0}: teljesig
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} és fájdalomcsillapítás ({relief}) egyszerre: −{rate} fertőzés másodpercenként
 †: lethal at 0	†: 0-n halálos
