@@ -356,6 +356,13 @@ impl FrameEnd {
         unsafe { self.queue(kit, self.time) };
     }
 
+    /// Queues `byte`, an age patch 324 declares (`rewind::Choice::Age`), at the grid's next time, as
+    /// the switch: its time is world state, and the same in every game only on the grid.
+    pub fn send_age(&self, byte: u8) -> bool {
+        // SAFETY: the site's live game.
+        unsafe { self.queue(byte, on_grid(self.time)) }
+    }
+
     /// Queues the switch at the grid's next time ([`on_grid`]): the wire carries a profile input's
     /// tick alone, so a time off the grid would be another here than in the other games.
     pub fn send_switch(&self) -> bool {

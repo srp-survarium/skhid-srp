@@ -49,11 +49,13 @@ enum Switch {
     Sent(Life),
 }
 
-/// This game's profile inputs: the switch, and a kit pick held out of its wire tick.
+/// This game's profile inputs: the switch, a kit pick held out of its wire tick, and the age
+/// patch 324 asks to declare (its byte; the newest asked for).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Local {
     switch: Switch,
     held: Option<u8>,
+    age: Option<u8>,
 }
 
 /// What happened.
@@ -66,6 +68,8 @@ enum Event {
     Queue { input: ProfileInput, busy: bool },
     /// The frame's end; `ready` as for the key, `busy` as for a queue now.
     FrameEnd { ready: Option<Life>, busy: bool },
+    /// Patch 324 asks for its age's byte to be sent (`Some`), or takes the asking back.
+    Age(Option<u8>),
 }
 
 /// What to do.
@@ -76,18 +80,21 @@ enum Action {
     Hold,
     SendKit(u8),
     SendSwitch,
+    /// The age's byte, at a grid time.
+    SendAge(u8),
 }
 
 /// The one transition.
 fn step(state: Local, event: Event) -> (Local, Action) {
-    let Local { switch, held } = state;
+    let Local { switch, held, age } = state;
     match event {
+        Event::Age(age) => (Local { switch, held, age }, Action::None),
         Event::Key { ready: None } => (state, Action::None),
         Event::Key { ready: Some(life) } => match switch {
             Switch::Pending(asked) | Switch::Sent(asked) if asked == life => (state, Action::None),
-            _ => (Local { switch: Switch::Pending(life), held }, Action::None),
+            _ => (Local { switch: Switch::Pending(life), held, age }, Action::None),
         },
-        Event::Queue { input: ProfileInput::Kit(kit), busy: true } => (Local { switch, held: Some(kit) }, Action::Hold),
+        Event::Queue { input: ProfileInput::Kit(kit), busy: true } => (Local { switch, held: Some(kit), age }, Action::Hold),
         Event::Queue { .. } => (state, Action::None),
         Event::FrameEnd { ready, busy } => {
             let switch = match switch {
@@ -95,17 +102,27 @@ fn step(state: Local, event: Event) -> (Local, Action) {
                 Switch::Pending(asked) if ready != Some(asked) => Switch::Ready,
                 other => other,
             };
-            match (busy, held, switch) {
-                (true, _, _) => (Local { switch, held }, Action::None),
-                (false, Some(kit), _) => (Local { switch, held: None }, Action::SendKit(kit)),
-                (false, None, Switch::Pending(life)) => (Local { switch: Switch::Sent(life), held }, Action::SendSwitch),
-                (false, None, _) => (Local { switch, held }, Action::None),
+            // One a wire tick: a held pick first, then the switch, the age last (it can wait).
+            match (busy, held, switch, age) {
+                (true, ..) => (Local { switch, held, age }, Action::None),
+                (false, Some(kit), ..) => (Local { switch, held: None, age }, Action::SendKit(kit)),
+                (false, None, Switch::Pending(life), _) => {
+                    (Local { switch: Switch::Sent(life), held, age }, Action::SendSwitch)
+                }
+                (false, None, _, Some(byte)) => (Local { switch, held, age: None }, Action::SendAge(byte)),
+                (false, None, _, None) => (Local { switch, held, age }, Action::None),
             }
         }
     }
 }
 
-static LOCAL: GameCell<Local> = GameCell::new(Local { switch: Switch::Ready, held: None });
+static LOCAL: GameCell<Local> = GameCell::new(Local { switch: Switch::Ready, held: None, age: None });
+
+/// Patch 324's age to declare, as its kit choice's byte (`None`: none any more). It goes out at a
+/// frame's end as this game's other profile inputs do: alone in its wire tick, at a grid time.
+pub fn declare_age(thread: &crate::vostok::Thread, byte: Option<u8>) {
+    LOCAL.set(thread, step(LOCAL.get(thread), Event::Age(byte)).0);
+}
 
 /// The throw key on the game world's handler (before the player's, also on the death screen).
 pub fn on_game_key(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -125,7 +142,7 @@ pub fn on_select_profile(ctx: &mut Context<'_>) -> Flow<TechnicalDeadManOnSelect
     LOCAL.set(thread, next);
     match action {
         Action::Hold => Flow::Exit(TechnicalDeadManOnSelectProfileExit::Held),
-        Action::None | Action::SendKit(_) | Action::SendSwitch => Flow::Continue,
+        Action::None | Action::SendKit(_) | Action::SendSwitch | Action::SendAge(_) => Flow::Continue,
     }
 }
 
@@ -134,7 +151,7 @@ pub fn on_select_profile(ctx: &mut Context<'_>) -> Flow<TechnicalDeadManOnSelect
 pub fn on_frame_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let state = LOCAL.get(thread);
-    if state.held.is_none() && !matches!(state.switch, Switch::Pending(_)) {
+    if state.held.is_none() && state.age.is_none() && !matches!(state.switch, Switch::Pending(_)) {
         return Flow::Continue;
     }
     let Some(frame) = FrameEnd::at(ctx) else { return Flow::Continue };
@@ -146,6 +163,10 @@ pub fn on_frame_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Action::SendKit(kit) => frame.send_kit(kit),
         // Asked again at the next frame's end.
         Action::SendSwitch if !frame.send_switch() => LOCAL.set(thread, state),
+        // No match to queue it in: asked again by the next frame that has one.
+        Action::SendAge(byte) => {
+            frame.send_age(byte);
+        }
         Action::SendSwitch | Action::None | Action::Hold => {}
     }
     Flow::Continue
@@ -157,7 +178,30 @@ mod tests {
 
     const LIFE: Life = Life { place: 3, kit: 1, spawned: 40_000 };
     const NEXT: Life = Life { place: 3, kit: 1, spawned: 70_000 };
-    const IDLE: Local = Local { switch: Switch::Ready, held: None };
+    const IDLE: Local = Local { switch: Switch::Ready, held: None, age: None };
+
+    #[test]
+    fn an_age_goes_alone_in_a_wire_tick_after_the_others() {
+        // asked: sent at the first frame's end that is not busy, once
+        let (state, action) = step(IDLE, Event::Age(Some(8)));
+        assert_eq!((state.age, action), (Some(8), Action::None));
+        assert_eq!(step(state, Event::FrameEnd { ready: None, busy: true }), (state, Action::None));
+        let (sent, action) = step(state, Event::FrameEnd { ready: None, busy: false });
+        assert_eq!((sent.age, action), (None, Action::SendAge(8)));
+        assert_eq!(step(sent, Event::FrameEnd { ready: None, busy: false }).1, Action::None);
+        // the newest asked for wins; taken back, nothing goes
+        let (state, _) = step(state, Event::Age(Some(9)));
+        assert_eq!(step(state, Event::FrameEnd { ready: None, busy: false }).1, Action::SendAge(9));
+        let (state, _) = step(state, Event::Age(None));
+        assert_eq!(step(state, Event::FrameEnd { ready: None, busy: false }).1, Action::None);
+        // a held pick and the switch go first, each in its own wire tick
+        let held = Local { switch: Switch::Ready, held: Some(1), age: Some(8) };
+        let (state, action) = step(held, Event::FrameEnd { ready: None, busy: false });
+        assert_eq!((state.age, action), (Some(8), Action::SendKit(1)));
+        assert_eq!(step(state, Event::FrameEnd { ready: None, busy: false }).1, Action::SendAge(8));
+        // an age of this game is no kit pick: never held, and holds no pick itself
+        assert_eq!(step(IDLE, Event::Queue { input: ProfileInput::parse(8), busy: true }), (IDLE, Action::None));
+    }
 
     fn key(ready: Option<Life>) -> Event {
         Event::Key { ready }

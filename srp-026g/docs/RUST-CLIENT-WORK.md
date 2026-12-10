@@ -3,6 +3,34 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-10 — Confirmed-view trial: exe patch 324
+
+The trial's exe part (`notes/confirmed-view-trial.md`), ported from patch 105
+of PR #1291 onto main's hook tables: `confirmed_view.rs` and
+`vostok/confirmed_view.rs`, sites `core.ticked` and `name_tag.eye`, the hit in
+patch 103's `subtick_hits.rs`. In a match whose static info has srp's entry
+`{13, 2, cap, forward}`: each place's ring and declared age are kept at every
+grid step's end and written as the block `0x57` + 73 bytes right after the
+player's last native field; other players are drawn where
+`rewind::Path::shown_back` puts them; a bullet is tested there. In any other
+match every hook returns at once and the hit test takes main's branch.
+
+Differences from #1291, each a defect it had or a rule main has since:
+- an age is sent through patch 180's queue of this game's profile inputs
+  (`technical_dead_man`), alone in its wire tick and at a grid time: sent at
+  the frame's time, its time differed between the sender's game and the others'
+  and was in the record, so every trial match would have split;
+- the block is before the turn's record and the carry, not after them, where
+  the game's reader of the optional second-sights record would have eaten it;
+- the trial is off without the entry (it was on at 150 ms).
+
+State: implemented; host tests written (the queue's machine, the estimator, the
+sender, the trial's placing in the hit test). Not yet run: see the PR for
+which checks passed. No Unicorn case of a trial match, no world round trip
+with the block, no replay hash run, not native-tested, not played, not
+released. No `simulation_changes.tsv` row: a match without the entry computes
+what it did.
+
 ## 2026-12-10 — Confirmed-view trial: the shared rules
 
 The owner asked to try 0.69's design (others shown at a confirmed past place,
