@@ -243,6 +243,54 @@ pub enum Spawns {
     Clock { every_ms: u32, give_ms: u32, stations: u32 },
 }
 
+/// One HUD element whose inputs the bots read (`bots/HUD-LEDGER.md`, a section each): a mode whose humans lack it hides
+/// it, and the bots lose those inputs too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HudLine {
+    ScoreBar,
+    Clock,
+    NextBattery,
+    KillFeed,
+    TeammateMarkers,
+    Minimap,
+    BatteryMarks,
+    TheftNotice,
+    HitMarkers,
+    TabScreen,
+}
+
+impl HudLine {
+    pub const ALL: [Self; 10] = [
+        Self::ScoreBar,
+        Self::Clock,
+        Self::NextBattery,
+        Self::KillFeed,
+        Self::TeammateMarkers,
+        Self::Minimap,
+        Self::BatteryMarks,
+        Self::TheftNotice,
+        Self::HitMarkers,
+        Self::TabScreen,
+    ];
+}
+
+/// What a mode's HUD shows its humans: the [`HudLine`]s it hides. No mode hides one yet: Blackout's lines (the score
+/// bar, kill feed, minimap, battery marks and hit markers) wait for the owner's word, and Blackout plays as batteries.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hud {
+    hidden: &'static [HudLine],
+}
+
+impl Hud {
+    /// Every line shown.
+    pub const FULL: Self = Self { hidden: &[] };
+
+    /// Whether the HUD shows `line`.
+    pub fn shows(self, line: HudLine) -> bool {
+        !self.hidden.contains(&line)
+    }
+}
+
 /// A match's mode as the bots read it: its [`Shape`] with the numbers of the match's map, read once at match start by
 /// [`ModeRules::of`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -256,6 +304,8 @@ pub struct ModeRules {
     pub respawn: Respawn,
     /// The items carried home; `None` without.
     pub items: Option<Spawns>,
+    /// What its HUD shows ([`Hud`]).
+    pub hud: Hud,
 }
 
 /// Why a match's map gives the bots no rules.
@@ -302,7 +352,7 @@ impl ModeRules {
                 stations: map.spawn_points_count,
             }),
         };
-        Ok(Self { mode, game, sides: shape.sides, score, respawn, items })
+        Ok(Self { mode, game, sides: shape.sides, score, respawn, items, hud: Hud::FULL })
     }
 
     /// The rules of a match the server's bots may be put in ([`Mode::offered`]); the registry refuses a match of
@@ -659,6 +709,24 @@ mod tests {
                         "{case}"
                     );
                 }
+            }
+        }
+    }
+
+    /// `bots/HUD-LEDGER.md` has one section per [`HudLine`], in its order, and no other; no mode hides a line yet.
+    #[test]
+    fn the_hud_ledger_names_every_line() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/v026g/bots");
+        let doc = std::fs::read_to_string(root.join("HUD-LEDGER.md")).unwrap();
+        let sections: Vec<&str> = doc
+            .lines()
+            .filter_map(|line| line.strip_prefix("## `")?.strip_suffix('`'))
+            .collect();
+        let lines: Vec<String> = HudLine::ALL.iter().map(|line| format!("{line:?}")).collect();
+        assert_eq!(sections, lines);
+        for map in survarium::v026g::maps::playable() {
+            if let Ok(rules) = ModeRules::of(map) {
+                assert!(HudLine::ALL.into_iter().all(|line| rules.hud.shows(line)), "{:?}", map.id);
             }
         }
     }
