@@ -1404,7 +1404,7 @@ game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur of
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
 
-**Accumulating resolve** (`temporal-aa@7` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
+**Accumulating resolve** (`temporal-aa@8` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
 "the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
 its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
 still view; in motion they decide per pixel and per frame whether the other sample may count, and
@@ -1437,6 +1437,24 @@ moves the jitter through the Halton (2, 3) sequence's first eight places; the re
   the frame's sample is its 3 x 3 samples weighted by exp(-8 d^2) of their distance from the pixel's
   centre after the jitter (the place from `frame_index`, the patch's), and the frame counts by its
   nearest sample's weight, so the picture is that filter's and not the pixel's whole square's.
+- `@8` (the owner, 2026-12-10, on revision 91's `@6`: "2xtaa became very soapy"). Any motion,
+  a tenth of a pixel too, resamples the history, and the Catmull-Rom read loses a little of the
+  finest detail each time; at a share of 0.1 that loss is taken again for about ten frames, so a
+  walk kept about half of anti-aliasing off's detail (and a still view among trees, eight jitter
+  places averaged, less than `@4`'s two). Now a surface that has moved half a pixel takes at least
+  0.35 of the frame (`RESAMPLED`), and the frame's sample is sharpened against its 3 x 3 (a tent),
+  by 0.75 standing and 2 moving (`STILL_SHARPEN`, `MOVING_SHARPEN`), times the history's share of
+  the pixel (where the frame makes the pixel alone, nothing was lost) and clamped to the colours
+  around the pixel (no halo past its neighbours). The sharpening is of what goes in, not of the
+  picture fed back: the history's loop gain stays under 1, so nothing grows from frame to frame.
+  Fine detail (mean |Laplacian| of the luma, as a share of off's at the same frames) at the owner's
+  spots (`private/renders/rev91-soapy-taa/`): standing 77 to 100 % (revision 90's `@4` 77 to 87 %,
+  revision 91's `@6` 62 to 83 %), walking 74 to 98 % (66 to 77 %, 57 to 78 %), strafing 79 %
+  (69 %, 61 %), turning 83 to 92 % (65 to 70 %, 68 to 76 %). Flicker of spot 3's far handrails
+  (each frame against the one before moved onto it, both blurred by 1 px, luma levels): walking
+  0.78 (`@4` 2.03, `@6` 0.72, off 2.04), strafing 2.00 (2.62, 1.36, 3.32), turning 1.23 (1.15,
+  1.14, 2.04); still views as `@6`. The share floor alone (no sharpening) gave back 3 points of the
+  20 lost: the sharpening is what returns the detail.
 
 The targets stay R8G8B8A8 (gamma-encoded): with a share of 0.1 a frame within 5 levels of the history leaves it as it
 is (the change rounds away), so a converged pixel stays within 5 levels of its mean; that is an error fixed in
