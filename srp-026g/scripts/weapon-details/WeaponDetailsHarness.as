@@ -5,11 +5,12 @@ package {
  import flash.system.*;
  import flash.text.*;
  import flash.geom.Point;
+ import flash.geom.Rectangle;
  public class WeaponDetailsHarness extends Sprite {
   private var loader:Loader=new Loader(),domain:ApplicationDomain;
   private var Scene:Object,Details:Object,Loc:Object;
   private var DetailsView:Class,Caption:Class;
-  private var cards:Array=[],items:Array=[];
+  private var cards:Array=[],items:Array=[],tips:Sprite;
   private var frame:int=0,compactHeight:Number;
   public function WeaponDetailsHarness() {
    stage.align=StageAlign.TOP_LEFT;stage.scaleMode=StageScaleMode.NO_SCALE;
@@ -542,10 +543,10 @@ package {
     require(medicineLines(cards[0],d).join()==released[name],"Alt, no medical skills: "+name+" "+medicineLines(cards[0],d).join());
    }
    // Each skill alone at its most ranks, then all three; the expected numbers from the spec's
-   // rules (medical-skills.md): Potent Painkiller (3) protection 10 % -> 13 % (+1 point a rank), +4.5 s; Fast
+   // rules (medical-skills.md): Potent Painkiller (3) +7 s (+5/+6/+7 s), its protection unchanged; Fast
    // Bandaging (2) use time x (1 - 2 x 0.05) on a medicine that heals; Medical Training (3) each
    // healing line x 1.24, a pool at most 100 %.
-   var painkiller:Object={painkiller:"Pain protection=10 -> 13%,Activation=1s,Duration=10 -> 14.5s,Weight=0.1kg"};
+   var painkiller:Object={painkiller:"Duration=10 -> 17s"};
    var bandaging:Object={
     bandages:"Activation=1 -> 0.9s",medkit:"Activation=2 -> 1.8s",military_medkit:"Activation=2 -> 1.8s",
     blackmarket_medkit:"Activation=2 -> 1.8s",science_medkit:"Activation=2 -> 1.8s",antitoxin:"Activation=1 -> 0.9s"
@@ -589,7 +590,7 @@ package {
    d=medicine("bandages");shows(d,other);
    require(changeColours(nativeField(cards[0],"Activation")).join()==[NEUTRAL,NEUTRAL,GREEN].join() && changeColours(nativeField(cards[0],"Pain relief")).join()==[NEUTRAL,NEUTRAL,GREEN].join(),"bandages: shorter and more is green");
    d=medicine("painkiller");shows(d,other);
-   require(changeColours(nativeField(cards[0],"Pain protection")).join()==[NEUTRAL,NEUTRAL,GREEN].join() && changeColours(nativeField(cards[0],"Duration")).join()==[NEUTRAL,NEUTRAL,GREEN].join(),"painkiller: more and longer is green");
+   require(changeColours(nativeField(cards[0],"Duration")).join()==[NEUTRAL,NEUTRAL,GREEN].join(),"painkiller: longer is green");
    // Packed ranks the exe refuses (Potent Painkiller 6 of 3; or a valid 43 beside Numb Legs 3 of
    // 2 in float 45) are no medical skill at all, as in a match.
    profile.setKitModifiers(kitFloats({43:6}));d=medicine("painkiller");shows(d,other);
@@ -812,10 +813,35 @@ package {
    Loc.setData(texts("english"));
    require(misses.length==0,"zone names fit: "+misses.join("; "));
   }
+  // The live data: the Keeper's vest (edge_torso_5: Armor 81, Isolation 25, 10 kg), its isolation roll
+  // 1022 (+15), and float 40 as srp packs the artefact tree (skills_tree.options): Resistance's
+  // rank, Keeper 8, Spring II 32, Larkspur II 128, Cascade 256, Artifact Sight 4096, Courier 16384.
+  private static const ARTEFACT_TREE:int=8|32|128|256|4096|16384;
+  private function keeperVest(roll:Boolean):Object {
+   var d:Object=armour("25");d.properties[0].prop_value="81";d.properties[2].prop_value="10.0";
+   if(roll)d.modifiers=[{icon:1,textValue:"Isolation: +15\n",props:[{prop_id:8,prop_value:"15"}]}];
+   return d;
+  }
   private function isolationChecks():void {
    Scene.isShift=false;
    var d:Object,other:Object=armour("10");
-   for each(var c:Array in [[0,"30"],[1,"30 -> 35"],[5,"30 -> 55"],[5|8|16|3<<9,"30 -> 55"],[6,"30"],[7<<9|3,"30"],[2.5,"30"],[16384+2,"30"]]){
+   // Resistance at each rank beside every other artefact skill, Courier's bit 14 among them (a kit
+   // with Courier showed no isolation before: the movie refused float 40 from 2^14, the exe from 2^15).
+   for(var rank:int=0;rank<=5;rank++){
+    profile.setKitModifiers(kitFloats({40:ARTEFACT_TREE|rank}));
+    Scene.isAlt=true;d=keeperVest(false);shows(d,other);
+    var want:String=rank==0?"25":"25 -> "+(25+5*rank);
+    require(nativeText(cards[0],"Isolation")==want && nativeText(cards[0],"Armor")=="81" && nativeText(cards[0],"Weight")=="10kg","keeper vest, the whole tree, Resistance "+rank+": "+nativeText(cards[0],"Isolation"));
+    d=keeperVest(true);shows(d,other);
+    require(nativeText(cards[0],"Isolation")=="25 -> "+(40+5*rank),"keeper vest with its roll, Resistance "+rank+": "+nativeText(cards[0],"Isolation"));
+    Scene.isAlt=false;shows(d,other);
+    require(nativeText(cards[0],"Isolation")=="40","released, Resistance "+rank+": "+nativeText(cards[0],"Isolation"));
+   }
+   // Past bit 14 is no artefact skill at all, in the exe as here.
+   profile.setKitModifiers(kitFloats({40:ARTEFACT_TREE|5|32768}));Scene.isAlt=true;d=keeperVest(false);shows(d,other);
+   require(nativeText(cards[0],"Isolation")=="25","bit 15: no skill: "+nativeText(cards[0],"Isolation"));
+   Scene.isAlt=false;
+   for each(var c:Array in [[0,"30"],[1,"30 -> 35"],[5,"30 -> 55"],[5|8|16|3<<9,"30 -> 55"],[6,"30"],[7<<9|3,"30"],[2.5,"30"],[16384+2,"30 -> 40"],[32768+2,"30"]]){
     profile.setKitModifiers(kitFloats({40:c[0]}));
     Scene.isAlt=true;d=armour("30");shows(d,other);
     require(nativeText(cards[0],"Isolation")==c[1] && nativeText(cards[0],"Armor")=="60" && nativeText(cards[0],"Weight")=="6kg","float 40 "+c[0]+": "+nativeText(cards[0],"Isolation"));
@@ -928,7 +954,55 @@ package {
    require(styles=="gold,gold,green,green,gold,green,green,green","the most a property that does not roll gets, what a piece holds: "+styles);
    rows.length=stock;
    var option:Object=rolls.withRange({}, {props:[{prop_id:105,prop_value:"0.02"}]});
-   require(option.name.replace(/<[^>]+>/g,"")=="Movement speed: +1%  +1%  [+2%]  +2%  +3%","movement reroll strengths: "+option.name);
+   require(option.name.replace(/<[^>]+>/g,"")=="Movement speed: +1%  [+2%]  +3%","movement reroll strengths: "+option.name);
+  }
+  // Hovering an armour piece (the owner, 2026-12-10: "each armor should really show when hovering
+  // over it what it does"): a vest with the live rows of its card and its built-in and rolled
+  // modifications (`defaults`, `rolls`: [icon, prop, value] each), made as the lobby makes it.
+  private function vest(dictId:int,name:String,props:Array,defaults:Array,rolls:Array):Object {
+   var d:Object=armour(null);d.dictId=dictId;d.name=name;d.properties=[];
+   for each(var p:Array in props)d.properties.push({prop_id:p[0],prop_value:String(p[1])});
+   d.modifiersDefault=[];
+   for each(var m:Array in defaults)d.modifiersDefault.push({isDefault:true,icon:m[0],props:[{prop_id:m[1],prop_value:m[2]}]});
+   d.modifiers=[];
+   for each(m in rolls)d.modifiers.push({icon:m[0],props:[{prop_id:m[1],prop_value:m[2]}]});
+   d.modifiers=d.modifiers.concat(d.modifiersDefault);
+   new (domain.getDefinition("survarium.item.ItemFactory") as Class)().fillModifiersDescription(d);
+   return d;
+  }
+  // The shown lines of a card's list and each one's tip on hover (its renderer's `name`).
+  private function listLines(list:Object):String {
+   var out:Array=[];
+   for(var i:int=0;i<list.container.numChildren;i++)out.push(list.container.getChildAt(i).textFieldLabel.text.replace(/\s+$/,""));
+   return out.join("|");
+  }
+  private function listTips(list:Object):String {
+   var out:Array=[];
+   for(var i:int=0;i<list.container.numChildren;i++)out.push(list.container.getChildAt(i).data.name);
+   return out.join("|");
+  }
+  private function centre(o:DisplayObject):Point {var r:Rectangle=o.getBounds(stage);return new Point(r.x+r.width/2,r.y+r.height/2);}
+  // "Molot UM-2" (208) as the live game data has it: built-in ammo bags +2 (1051), slow from
+  // bullets -15 % (1364), explosion damage -15 % (1404), with two rolls (armour +5, back armour +3).
+  private function molot():Object {return vest(208,"\"Molot UM-2\" Vest",[[6,79],[8,20],[15,15]],[[5,20,"2"],[22,179,"-0.15"],[26,183,"-0.15"]],[[0,6,"5"],[29,186,"3"]]);}
+  private function armourHoverChecks():void {
+   Scene.isShift=false;Scene.isAlt=false;Scene.isCtrl=false;
+   var t:Object=HarnessText.DATA.english;
+   cards[0].data=molot();cards[0].itemCompare.setSecondaryWeapon(null);
+   require(listLines(cards[0].defaultModifiersList)=="Ammo bags: +2|Slow from bullets: -15%|Explosion damage: -15%","every built-in line: "+listLines(cards[0].defaultModifiersList));
+   require(listTips(cards[0].defaultModifiersList)==[t.st_srp_bonus_tip_ammo_bags,t.st_srp_bonus_tip_hit_slow,t.st_srp_bonus_tip_blast].join("|"),"each built-in line's tip: "+listTips(cards[0].defaultModifiersList));
+   require(listLines(cards[0].modifiersList)=="Armor: +5|Back armor: +3" && listTips(cards[0].modifiersList)==[t.st_srp_bonus_tip_armor,t.st_srp_bonus_tip_back_armor].join("|"),"the rolls and their tips: "+listLines(cards[0].modifiersList)+" / "+listTips(cards[0].modifiersList));
+   require(cardLines(cards[0])[0].indexOf("Armor=")==0,"its armour: "+cardLines(cards[0]));
+   // Only the lines take the pointer: the rest lets it through to the rows under the card.
+   require(!cards[0].mouseEnabled && cards[0].mouseChildren && !cards[0].itemCompare.mouseEnabled && !cards[0].background.mouseEnabled,"only the lines take the pointer");
+   var line:DisplayObject=cards[0].defaultModifiersList.container.getChildAt(1),at:Point=centre(line);
+   require(cards[0].linesAt(at.x,at.y) && !cards[0].linesAt(centre(cards[0].itemName).x,centre(cards[0].itemName).y),"the lines under the pointer");
+   // Every row of the order has its tip in every language.
+   var order:Array=domain.getDefinition("survarium.data.BonusOrder").lines;
+   for each(var language:String in HarnessText.LANGUAGES)for each(var row:Object in order){
+    var tip:String=HarnessText.DATA[language][row.tip];
+    require(tip!=null && tip.length>0 && tip.length<=60 && tip.indexOf("\n")<0,"a tip of "+row.prop+" in "+language+": "+tip);
+   }
   }
   private var heavy:Object;
   private function bearArmsChecks():void {
@@ -977,8 +1051,9 @@ package {
     domain=loader.contentLoaderInfo.applicationDomain;Scene=domain.getDefinition("MainScene");Scene.stage=this;Scene.scaleFactor=1;
     var css:StyleSheet=new StyleSheet();css.setStyle("red",{color:"#CF4242"});css.setStyle("white",{color:"#D7DEDC"});css.setStyle("gray",{color:"#8A9490"});Scene.textStyleSheet=css;
     Loc=domain.getDefinition("survarium.data.LocalizationData");Loc.setData(texts("english"));
-    // A check build has no roll tables: the one kind equipmentBonusChecks reads (ammo bags roll +1), before the first card.
+    // A check build has no roll tables: the kinds equipmentBonusChecks reads (ammo bags roll +1, movement +1/+2/+3 %), before the first card.
     var kinds:Object=domain.getDefinition("survarium.data.RollKinds");kinds.prop["17"]="20";kinds.icon["17"]="0";kinds.values["17"]="1";
+    kinds.prop["11"]="105";kinds.icon["11"]="11";kinds.values["11"]="0.01 0.02 0.03";
     Details=domain.getDefinition("survarium.item.WeaponDetails");
     DetailsView=domain.getDefinition("survarium.item.ItemDetailsView") as Class;
     Caption=domain.getDefinition("survarium.item.WeaponDetailCaption") as Class;
@@ -1004,6 +1079,8 @@ package {
     // A weapon's own movement line (weapon-movement-ui-1), higher is better.
     list.push({prop_id:105,prop_name:"Movement speed",direction:1,comparable:false,modifier_type:1});
     // An oxygen tank's lines (tankChecks): its oxygen, and the bonuses the tank skills add.
+    // An armour piece's built-in and rolled lines (armourHoverChecks), as static_game_parameters has them.
+    for each(spec in [[20,"Ammo bags",1,0,""],[179,"Slow from bullets",0,1,"%"],[183,"Explosion damage",0,1,"%"]])list.push({prop_id:spec[0],prop_name:spec[1],direction:spec[2],comparable:false,modifier_type:spec[3],postfix:spec[4]});
     for each(spec in [[11,"Oxygen capacity",0],[117,"Pocket capacity",0],[9,"Artifact container",0],[116,"Energy costs",1],[101,"Dispersion off the hip",1],[125,"Sight sway",1]])list.push({prop_id:spec[0],prop_name:spec[1],comparable:false,modifier_type:spec[2]});
     for each(spec in [[108,"Collection time"],[178,"Artifact wear per activation"]])
      list.push({prop_id:spec[0],prop_name:spec[1],direction:0,comparable:false,modifier_type:1});
@@ -1233,6 +1310,7 @@ package {
      medicineChecks();
      isolationChecks();
      zoneChecks();
+     armourHoverChecks();
      tankChecks();
      equipmentBonusChecks();
      bearArmsChecks();
@@ -1241,14 +1319,25 @@ package {
     if(frame==150){require(line(cards[0],"Reload")=="Reload: 3 -> 2.46s" && nativeText(cards[0],"Aim time")=="0.25 -> 0.21s","Alt pressed over an open card");Scene.isAlt=false;}
     if(frame==160){require(text(cards[0])==released && nativeText(cards[0],"Aim time")=="0.25s","Alt let go over an open card");profile.setKitModifiers(medicalKit(3,2,3));shows(medicine("painkiller"),medicine("medkit"));}
     if(frame==170){require(nativeText(cards[0],"Pain protection")=="10%","an open painkiller card, Alt up");Scene.isAlt=true;}
-    if(frame==180){require(nativeText(cards[0],"Pain protection")=="10 -> 13%" && nativeText(cards[0],"Duration")=="10 -> 14.5s","Alt pressed over an open medicine card");Scene.isAlt=false;}
+    if(frame==180){require(nativeText(cards[0],"Pain protection")=="10%" && nativeText(cards[0],"Duration")=="10 -> 17s","Alt pressed over an open medicine card");Scene.isAlt=false;}
     if(frame==190){require(nativeText(cards[0],"Pain protection")=="10%" && nativeText(cards[0],"Duration")=="10s","Alt let go over an open medicine card");profile.setKitModifiers(kitFloats({27:.2}));shows(throwable("rgd5"),throwable("smoke"));}
     if(frame==200){require(nativeText(cards[0],"Throw speed")=="17m/s","an open grenade card, Alt up");Scene.isAlt=true;}
     if(frame==210){require(nativeText(cards[0],"Throw speed")=="17 -> 20.4m/s","Alt pressed over an open grenade card");Scene.isAlt=false;}
     if(frame==220){require(nativeText(cards[0],"Throw speed")=="17m/s","Alt let go over an open grenade card");profile.setKitModifiers(kitFloats({62:1}));shows(heavy,items[1]);}
     if(frame==230){require(defaultLines(cards[0])[0]=="Movement speed: -5%","an open card with Bear Arms, Alt up");Scene.isAlt=true;}
     if(frame==240){require(defaultLines(cards[0])[0]=="Movement speed: -5% -> 0%" && lastColour(cards[0],0)==GREEN,"Alt pressed over an open card with Bear Arms: "+defaultLines(cards[0])[0]);Scene.isAlt=false;}
-    if(frame==250){require(defaultLines(cards[0])[0]=="Movement speed: -5%","Alt let go over an open card with Bear Arms");shows(items[0],items[1]);finish(null);}
+    if(frame==250){
+     require(defaultLines(cards[0])[0]=="Movement speed: -5%","Alt let go over an open card with Bear Arms");
+     // A built-in line pointed at: its tip, in the lobby's tooltip layer.
+     tips=new Sprite();addChild(tips);domain.getDefinition("scaleform.clik.controls.ToolTip").tipContainer=tips;
+     cards[1].data=items[1];cards[0].data=molot();cards[0].itemCompare.setSecondaryWeapon(null);
+     cards[0].defaultModifiersList.container.getChildAt(1).dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER));
+    }
+    if(frame==300){
+     var shown:Object=tips.numChildren>0?tips.getChildAt(tips.numChildren-1):null;
+     require(shown!=null && shown.textField.text==HarnessText.DATA.english.st_srp_bonus_tip_hit_slow,"the pointed line's tip: "+(shown?shown.textField.text:"none"));
+     shows(items[0],items[1]);finish(null);
+    }
    }catch(err:Error){finish("frame "+frame+": "+err+" "+err.getStackTrace());}
   }
   private function finish(error:String):void {removeEventListener(Event.ENTER_FRAME,tick);if(!error){Scene.isCtrl=loaderInfo.parameters.neutral=="1";if(loaderInfo.parameters.compact=="1")Scene.isShift=false;Scene.isAlt=loaderInfo.parameters.alt=="1";

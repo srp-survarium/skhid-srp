@@ -102,6 +102,10 @@ pub fn on_tank_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical::tank_load(ctx);
     Flow::Continue
 }
+pub fn on_tank_unmade(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    technical::tank_unmade(ctx);
+    Flow::Continue
+}
 
 /// Dexterous Hands (401): the take animation of a skilled taker plays faster.
 pub fn on_battery_take(ctx: &mut Context<'_>) -> Flow<NoExit> {

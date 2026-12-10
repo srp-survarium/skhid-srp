@@ -31,6 +31,7 @@ vostok::physics::hit_object	body	0x0	obj<vostok::physics::bt_animated_rigid_body
 vostok::physics::bt_animated_rigid_body	material	0x38	u16	its game material (10, actor, for a hit model: the ctor 0x70E70)
 survarium::inventory	slots	0x10C	obj<survarium::inventory_slot>	its 23 slots' items (inventory::update_weight 0x2FC6E0; profile slots 0..6 helmet, mask, torso, back, legs, gloves, boots)
 survarium::item	weight	0x218	f32	its weight a piece, kg (update_weight 0x2FC740)
+survarium::item	modifier_values	0x108	f32	the first of its 68 player modifier floats, by index (dictionary_item_params::load 0x2C83E0 reads them from its cooked config's parameters, its modifications applied; booster::booster 0x33F690 makes its nodes of them)
 survarium::item	entry	0x25C	ptr<survarium::item_entry>	its dictionary entry (update_weight 0x2FC71C)
 survarium::item	count	0x260	u16	a stack's count (update_weight 0x2FC72B)
 survarium::item	condition	0x260	f32	a non-stack item's condition, 0..1 (weapon_core::serialize's item header m_condition; inventory::unload_to_profile 0x2FD375 reads it as weapon+270h): where a stack has its count
@@ -893,6 +894,7 @@ vostok::render::process_compression_frame	kind	0x620	u32	its [esp+620h] there: t
 vostok::render::texture_loaded_frame	parameters	0xC	ptr<vostok::render::bake_parameters>	on_baked_texture_loaded's [ebp+0Ch] (its second argument): the bake's parameters
 vostok::render::texture_loaded_frame	surface	0x10	ptr<vostok::render::render_surface_instance>	its [ebp+10h]: the surface
 vostok::render::texture_loaded_frame	query	0x14	ptr<vostok::resources::query_result_for_cook>	its [ebp+14h]: the query
+vostok::render::base_texture_loaded_frame	diffuse	0x10	ptr<u8>	on_base_texture_loaded's [ebp+10h] (its third argument): the surface's diffuse texture name, a C string or 0 (0x12E128 mov edi,[ebp+10h], joined with the _camo suffixes by 0x328D30; 0x12E1B9 again for its _aoac, none when 0, 0x12E1C8)
 vostok::resources::finish_query_frame	query	0x4	ptr<vostok::resources::query_result_for_cook>	finish_query_impl's (0xF0D00, stdcall) first argument at its start: the query
 vostok::resources::finish_query_frame	result	0x8	u32	its second: the result (1 error, 2 postponed, 3 success, 4 requery, 5 out of memory)
 vostok::resources::finish_query_frame	assert_on_fail	0xC	u32	its third: assert on fail
@@ -1117,6 +1119,10 @@ survarium::modifier_node	size	0x10	size	a node {prev, next, index, value} (the l
 survarium::modifier_node	next	0x4	ptr<survarium::modifier_node>	the next node of its list, 0 after the last (the getter's loop 0x2D5B25)
 survarium::modifier_list	first	0x4	ptr<survarium::modifier_node>	a kit list's first node, 0 for none (apply_modifier 0x2D5B0C, apply_modifiers 0x2D5C46)
 survarium::modifier_list	size	0x14	size	one of a kit's 68 node lists, 14h each from its modifiers' +110h (0x2D5AF2 lea edi,[eax+ecx*4+110h], ecx index x 5)
+survarium::modifier_list	count	0x0	u32	its nodes' count (booster::add_modifiers 0x33F9D7 adds one a node)
+survarium::modifier_list	last	0x8	ptr<survarium::modifier_node>	its last node, 0 for none (booster::add_modifiers 0x33F9E5 appends after it)
+survarium::modifier_list	sorted	0x10	u8	1 while its nodes are in ascending value; a node appended after a larger one clears it (0x33FA16) and the getter 0x2D5AE0 sorts the list first (0x2D59C0); the list constructor 0x2D59A0 sets it
+survarium::modifier_node	prev	0x0	ptr<survarium::modifier_node>	the previous node of its list, 0 for the first (booster::add_modifiers 0x33F9EF)
 survarium::player_params_modifiers_container	lists	0x110	obj<survarium::modifier_list>	its node lists, the index's at +110h + index x 14h (the getters 0x2D5AE0, 0x2D5BC0; a Spring links its nodes there)
 survarium::skill_lifebone	active_left	0x494	u32	its active's milliseconds (medical_artefact's active_remaining, set by enable_active before the effect at 0x312362)
 survarium::skill_lifebone	regeneration	0x354	ptr<survarium::lifebone_regeneration>	its passive's records begin, one a part (enable_passive_effects 0x3121F0: each record's part found by its name, a node at +490h + i x 28h linked into the part's regeneration modifiers +2E8h)
@@ -2495,3 +2501,15 @@ vostok::render::backend	ps_textures	0x1720	obj<vostok::render::ps_textures_handl
 vostok::render::backend	ps_textures_changed	0x6D	u8	m_dirty_objects.pixel_textures: set when set_overwrite changed a texture (0x1A1E86)
 survarium::item	ammo_data	0x268	obj<survarium::ammo_data>	an ammunition item's data (create_from_config 0x31F7EB: lea edx,[esi+268h], ammo_data::load's argument; instant_fire 0x2E24E0 hands the weapon's +538h + 268h to every bullet it makes, the bullet's +40h): only for an item known to be ammunition; taken by its address
 survarium::ammo_load_frame	data	0x4	u32	ammo_data::load (0x332440) entry first stack argument: the data being filled, an ammo item's +268h (create_from_config 0x31F7F1) or a weapon's melee data +53Ch (weapon_core::weapon_core 0x2DF3D3) (identity only)
+survarium::game_world_ui	icon_rows	0x374	obj<survarium::icon_row>	the player icons movie's rows, one an icon id (0..66h: a player's place below 25h, the match's objects from 25h), what update_player_icons sends from (its flush 0x23ACE6..0x23B19A: esi = ui+378h + 18h x id, [esi-4] the row's first field)
+survarium::icon_row	x	0x0	f32	the icon's place on the screen, x in pixels (set_icon_position 0x23C050 writes x, y, scale together when one differs, and sets dirty bit 1); sent as x, a Number (0x23ADAB)
+survarium::icon_row	y	0x4	f32	y in pixels; sent as y (0x23AE21)
+survarium::icon_row	scale	0x8	f32	the icon's scale by its distance (player::update_icon 0x1F2D3B, update_player_icons 0x23AC66); sent as z (0x23AE93), which the movie multiplies by the marker's baseScale
+survarium::icon_row	rgb	0xC	u32	the colour, 0RRGGBBh (0x23C0C0, dirty bit 4); sent as rgb, a uint (0x23AF1F)
+survarium::icon_row	alpha	0x10	u8	the alpha 0..255 by the distance (0x1F2D69, 0x23AC8C, dirty bit 8); sent as a, a uint (0x23AF8B)
+survarium::icon_row	in_use	0x11	u8	1 once create_hud_icon (0x23BD75) made the movie's icon of this id; the flush skips a row without it (0x23ACEC)
+survarium::icon_row	visible	0x12	u8	on the screen (point_to_screen 0x23DEC0's answer, 0x1F2BED, 0x23AB21; dirty bit 10h); sent as visible, a bool (0x23B003)
+survarium::icon_row	name_visible	0x13	u8	the name shown (0x1F2F1A, dirty bit 20h); sent as name_visible (0x23B0A2)
+survarium::icon_row	carrier	0x14	u8	the carry mark (0x1F2D98, dirty bit 40h); sent as modifier_visible (0x23B10D)
+survarium::icon_row	dirty	0x15	u8	the fields changed since the last send: 1 x/y/scale, 4 rgb, 8 alpha, 10h visible, 20h name_visible, 40h carrier; the flush sends a row with any and zeroes it (0x23B12B)
+survarium::icon_row	size	0x18	size	a row: 18h bytes (update_player_icons' add esi,18h, 0x23B190; lea eax,[eax+eax*2] / [ui+eax*8+...])

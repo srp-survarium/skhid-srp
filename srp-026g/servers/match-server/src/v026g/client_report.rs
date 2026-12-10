@@ -287,11 +287,11 @@ fn modules_line(carrier: &Carrier, part: &modules::Part, name: &str, account: u3
 /// The system info line (client patch 227, `srp_validate::system_report`):
 /// `<name> (account <id>), match <id>: install <hash> system-uuid <hash>
 /// system-serial <hash> board-serial <hash> volume <hash> own <hash>
-/// adapters <hash>,<hash> | cpu "<text>" cpus <n> ram <n> MiB display
+/// game-install <hash> adapters <hash>,<hash> | cpu "<text>" cpus <n> ram <n> MiB display
 /// "<text>" monitors <n>: <w>x<h>,<w>x<h> | os <major>.<minor>.<build> wine
 /// yes|no ui-language <hex> locale "<text>" layouts <hex>,<hex> time-zone
 /// "<text>" bias <minutes>`, a hash 16 hex digits (hashed hardware
-/// identifiers, a per-PC id; the raw values are not sent), any value
+/// identifiers, a per-PC id, and the game install's own; the raw values are not sent), any value
 /// `absent` or `unread` where it was not read.
 /// A match's performance summary: `<name> (account <id>), match <id>,
 /// revision <n>, <dx11|vulkan> <W>x<H>|resolution unknown, preset
@@ -350,7 +350,8 @@ fn system_line(info: &srp_validate::system_report::SystemInfo, name: &str, accou
     let m = info;
     format!(
         "{name} (account {account}), match {match_id:#x}: install {} system-uuid {} system-serial {} board-serial {} \
-         volume {} own {} adapters {} | cpu {} cpus {} ram {} display {} monitors {} | os {} wine {} ui-language {} \
+         volume {} own {} game-install {} adapters {} | cpu {} cpus {} ram {} display {} monitors {} | os {} wine {} \
+         ui-language {} \
          locale {} layouts {} time-zone {} bias {}",
         hash(m.install),
         hash(m.system_uuid),
@@ -358,6 +359,7 @@ fn system_line(info: &srp_validate::system_report::SystemInfo, name: &str, accou
         hash(m.board_serial),
         hash(m.volume),
         hash(m.own),
+        hash(m.game_install),
         reading(m.adapters, |list| joined(list.as_slice().iter().map(Hash::to_string).collect())),
         reading(m.cpu, |text| format!("{text:?}")),
         reading(m.cpus, |n| n.to_string()),
@@ -488,7 +490,7 @@ mod tests {
         assert_eq!(
             system_line(&info, "Ivan", 7, 0x8000_0001),
             "Ivan (account 7), match 0x80000001: install 0123456789abcdef system-uuid absent system-serial unread \
-             board-serial unread volume unread own unread adapters 1111111111111111,2222222222222222 \
+             board-serial unread volume unread own unread game-install unread adapters 1111111111111111,2222222222222222 \
              | cpu \"AMD Ryzen 7 5800X 8-Core Processor\" cpus 16 ram 32691 MiB display \"NVIDIA GeForce \\\"RTX\\\" 3070\" \
              monitors 2: 2560x1440,1920x1080 | os 10.0.19045 wine no ui-language 0419 locale \"ru-RU\" \
              layouts 04090409,04190419 time-zone \"Russian Standard Time\" bias -180"
@@ -496,7 +498,7 @@ mod tests {
         assert_eq!(
             system_line(&SystemInfo::UNREAD, "Ivan", 7, 1),
             "Ivan (account 7), match 0x1: install unread system-uuid unread system-serial unread board-serial unread \
-             volume unread own unread adapters unread | cpu unread cpus unread ram unread display unread monitors unread \
+             volume unread own unread game-install unread adapters unread | cpu unread cpus unread ram unread display unread monitors unread \
              | os unread wine unread ui-language unread locale unread layouts unread time-zone unread bias unread"
         );
     }

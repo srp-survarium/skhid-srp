@@ -119,9 +119,10 @@ package survarium.buttons
             textFieldLabel.scaleX = labelScaleX * fit;
             textFieldLabel.scaleY = labelScaleY * fit;
             content = _data.icon;
-            // The reroll window's bonuses show their range on hover: `name` is the tip's text
-            // (ModificationRolls.withRange: the reroll window, the craft window's new bonus).
-            _tooltipRenderer = _data.rollRange ? SrvProfileTipRendererStyled : null;
+            // `name` is the line's tip on hover: the reroll window's bonuses show their range
+            // (ModificationRolls.withRange: the reroll window, the craft window's new bonus), an item
+            // card's what the line does (ModificationRolls.explain).
+            _tooltipRenderer = _data.name ? SrvProfileTipRendererStyled : null;
             this.iconContainer.transform.colorTransform = new ColorTransform();
          }
       }
