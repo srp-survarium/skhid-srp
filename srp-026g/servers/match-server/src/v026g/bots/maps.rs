@@ -1125,9 +1125,10 @@ fn build(
                         // the memo's lines do.
                         let ties: Vec<String> = stats.ties.iter().map(|(site, plays, again, decided)| format!("{site} {plays}/{again}/{decided}")).collect();
                         let line = format!(
-                            "Bot map {} ties settled (played/played again/decided): {}",
+                            "Bot map {} ties settled (played/played again/decided): {}; walked links both orders walk on other lines (marked): {}",
                             path.display(),
-                            if ties.is_empty() { "none".to_owned() } else { ties.join(", ") }
+                            if ties.is_empty() { "none".to_owned() } else { ties.join(", ") },
+                            stats.controlled.checks_unsure_line
                         );
                         if log::log_enabled!(log::Level::Info) {
                             log::info!("{line}");

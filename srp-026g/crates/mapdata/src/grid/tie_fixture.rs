@@ -135,6 +135,16 @@ mod tests {
         assert!(first.3.iter().any(|&(_, _, _, decided)| decided > 0), "the rule decided plays: {:?}", first.3);
         assert_eq!(built(&turned), first, "the faces turned round");
         assert_eq!(built(&shuffled), first, "the faces shuffled");
+        // The content order alone gives that much (the faces' digests differ, so their order is the same however they are
+        // handed over). The rule's own part: a settled answer is the same whichever of its orders is played first. The same
+        // world with every settled play played first in the order turned round, then again in the content order, builds
+        // the same bytes; the plays it decides are as many.
+        let was = ties::set_first_order(1);
+        let turned_first = built(&laid);
+        ties::set_first_order(was);
+        assert_eq!((turned_first.0, turned_first.1, turned_first.2), (first.0, first.1, first.2), "the turned order played first");
+        let decided = |ties: &[(&'static str, u64, u64, u64)]| ties.iter().map(|t| (t.0, t.3)).collect::<Vec<_>>();
+        assert_eq!(decided(&turned_first.3), decided(&first.3), "the plays decided, by kind");
     }
 
     /// And at a 0.3 m step whose top is laid twice the two orders part on a walk up it: the walk check's and the exe's.

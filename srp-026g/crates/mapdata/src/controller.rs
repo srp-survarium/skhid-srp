@@ -1349,6 +1349,10 @@ impl Collision {
 
     /// The smallest distance from the capsule's surface to a face `keep` accepts within `reach` (negative when it overlaps
     /// one), with that face's closest point and the direction from it to the capsule's segment.
+    ///
+    /// [tie-safe] Of two faces as near, the first in the thread's order is kept ([`ties`]). The gap and the direction are a
+    /// matter of the tie rule (a watched question marks another direction); the face's index and the point on it vary with
+    /// the order and are marked by nothing: no caller of the builder may read them.
     pub fn nearest(&self, capsule: Capsule, reach: f32, keep: impl Fn(&Face) -> bool) -> Option<(f32, Vec3, Vec3, usize)> {
         let pad = Vec3::new(capsule.radius + reach, capsule.radius + reach, capsule.radius + reach);
         let (lo, hi) = aabb([capsule.low, capsule.high]);
@@ -1362,8 +1366,9 @@ impl Collision {
             if gap <= reach {
                 match best {
                     Some(b) if gap > b.0 => {}
-                    // [tie-safe] As [`Self::nearest_to`]. The face's index is this world's own, but the builder reads only
-                    // whether a face is in reach (the walk check's floors by a face no body walks on), never which.
+                    // [tie-safe] As [`Self::nearest_to`]. The face's index and the point on it are not marked: they vary with
+                    // the order where faces are as near (the index is this world's own), so no caller may read them; the
+                    // builder reads only whether a face is in reach (the walk check's floors by a face no body walks on).
                     Some(b) if gap == b.0 => {
                         if dir != b.2 {
                             ties::mark();
@@ -1683,8 +1688,10 @@ mod tests {
         let bits = |v: Vec3| v.to_array().map(f32::to_bits);
         let content = |world: &Collision, f: usize| world.faces[f].v.map(bits);
         let (mut turned, mut tied, mut parting) = (0usize, 0usize, 0usize);
-        // [tie-safe] The capsules whose nearest face is another in the content order turned round.
+        // [tie-safe] The capsules whose nearest face is another in the content order turned round; the questions the turned
+        // order answers otherwise in what a caller reads, and those of them a watch did not mark.
         let mut picks = 0usize;
+        let (mut parted, mut missed) = (0usize, 0usize);
         for round in 0..2000 {
             let mut at = Vec3::new(0.5 + 11.0 * roll(), 0.6 * roll(), 0.5 + 11.0 * roll());
             // Two of three over a line between squares (every third of those over a corner).
@@ -1709,6 +1716,26 @@ mod tests {
                 let (na, nb) = ties::with_order(order, || (nearest(&a), nearest(&b)));
                 assert_eq!(na, nb, "the nearest face to {capsule:?} in the order {order}");
                 picks += usize::from(order == 1 && na != nearest(&a));
+            }
+            // [tie-safe] A watched question is marked wherever the turned order answers otherwise in what a caller reads: a
+            // nearest face's gap and direction (the point on the face and the face itself may be others: two faces of one
+            // plane are as near at other points, and no caller reads them), a ray's share and normal.
+            type Read = Option<(u32, [u32; 3])>;
+            let read: [&dyn Fn() -> Read; 3] = [
+                &|| a.nearest(capsule, reach, |_| true).map(|(gap, _, dir, _)| (gap.to_bits(), bits(dir))),
+                &|| a.nearest_to(Shape::Sphere { centre: at + Vec3::new(0.0, 0.35, 0.0), radius: 0.3 }, reach, |_| true).map(|(gap, _, dir)| (gap.to_bits(), bits(dir))),
+                &|| a.ray(at + Vec3::new(0.0, 2.0, 0.0), at - Vec3::new(0.0, 2.0, 0.0)).map(|(t, normal)| (t.to_bits(), bits(normal))),
+            ];
+            for ask in read {
+                let mut marked = false;
+                let watched = ties::settled_by(ties::Site::Other, 2, ask, |_, _| false, |first, _| {
+                    marked = true;
+                    first
+                });
+                let turned = ties::with_order(1, ask);
+                assert_eq!(watched, ask(), "watched, a question answers as unwatched");
+                parted += usize::from(turned != watched);
+                missed += usize::from(turned != watched && !marked);
             }
             let sphere = Shape::Sphere { centre: at + Vec3::new(0.0, 0.35, 0.0), radius: 0.3 };
             let nearest_to =
@@ -1755,6 +1782,8 @@ mod tests {
         eprintln!("content order, faces: {turned} boxes with the trees' orders apart, {tied} ties, {parting} the trees part on; {picks} keep another face turned round");
         assert!(turned > 100 && tied > 50 && parting > 10, "{turned} turned, {tied} ties, {parting} parting");
         assert!(picks > 10, "{picks} capsules keep another face in the order turned round");
+        eprintln!("tie orders, faces: {parted} questions answer otherwise turned round in what a caller reads, {missed} of them unmarked");
+        assert_eq!(missed, 0, "a question another order answers otherwise is marked when watched");
     }
 
     /// A wall in the plane x = `x`, from z -5 to 5 and y 0 to 3.

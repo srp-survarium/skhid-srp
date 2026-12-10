@@ -841,7 +841,7 @@ impl OwnFlown {
             (Some(a), Some(b)) => Some(OwnFlown {
                 floors: match a.floors.len() == b.floors.len() {
                     true => a.floors.iter().zip(&b.floors).map(|(x, y)| x.filter(|_| x == y)).collect(),
-                    false => vec![None; a.floors.len()],
+                    false => vec![None; a.floors.len().max(b.floors.len())],
                 },
                 near: a.near || b.near,
                 under: a.under || b.under,
@@ -3843,7 +3843,8 @@ mod tie_tests {
     fn own_flights_that_differ_land_only_where_both_land() {
         let flown = |floors: &[Option<NodeId>], near: bool| Some(OwnFlown { floors: floors.to_vec(), near, under: false });
         assert_eq!(OwnFlown::unsettled(flown(&[Some(7), Some(7), Some(8)], false), flown(&[Some(7), None, Some(9)], true)), flown(&[Some(7), None, None], true));
-        assert_eq!(OwnFlown::unsettled(flown(&[Some(7)], false), flown(&[Some(7), Some(7)], false)), flown(&[None], false));
+        assert_eq!(OwnFlown::unsettled(flown(&[Some(7)], false), flown(&[Some(7), Some(7)], false)), flown(&[None, None], false));
+        assert_eq!(OwnFlown::unsettled(flown(&[Some(7), Some(7)], false), flown(&[Some(7)], false)), flown(&[None, None], false));
         assert_eq!(OwnFlown::unsettled(flown(&[Some(7), Some(7)], true), None), flown(&[None, None], true));
         assert_eq!(OwnFlown::unsettled(None, flown(&[Some(7)], false)), flown(&[None], false));
         assert_eq!(OwnFlown::unsettled(None, None), None);

@@ -23,7 +23,8 @@
 //! enough to try more (the held floors'; [`sort_key`]: a further order shuffles the places by their content's digests).
 //! And the one-object ray of a steep hit's second look (`Solids::look_ray`) keeps, among the parts of an object that has
 //! no order of its own, the first in the object's own stored order: that order is the object's content, and it is neither
-//! turned nor marked.
+//! turned nor marked. And a mesh with no rank (one with a corner that is not a finite number: its game tree is not
+//! made) offers its triangles in its own tree's order in every play: two of them tied are marked, and no order turns them.
 
 use std::cell::Cell;
 
@@ -87,7 +88,7 @@ pub enum Site {
 const SITES: usize = 16;
 
 /// For each [`Site`] (in [`Site::ALL`]'s order): the plays played again, the answers the rule made, and the plays in all.
-pub type Counts = [[u64; 3]; SITES];
+pub(crate) type Counts = [[u64; 3]; SITES];
 
 impl Site {
     const ALL: [Site; SITES] = [
@@ -248,27 +249,29 @@ pub(crate) fn plain<R>(job: impl FnOnce() -> R) -> R {
 /// `run` is played watched in the content order; if it met a tie that turns on the order it is played again in each of the
 /// further `orders - 1` orders until one answers otherwise. `orders` is 2 or more. The thread's own flag is left as it was:
 /// this answer is settled, so a play around it does not turn on its ties.
-pub fn settled<R: PartialEq>(site: Site, orders: u8, run: impl Fn() -> R, safer: impl FnOnce(R, R) -> R) -> R {
+pub(crate) fn settled<R: PartialEq>(site: Site, orders: u8, run: impl Fn() -> R, safer: impl FnOnce(R, R) -> R) -> R {
     settled_by(site, orders, run, |a, b| a == b, safer)
 }
 
 /// [`settled`] with the caller's own reading of two answers as one (`same`): for an answer that carries counts of the work
 /// done beside what it claims.
-pub fn settled_by<R>(site: Site, orders: u8, run: impl Fn() -> R, same: impl Fn(&R, &R) -> bool, safer: impl FnOnce(R, R) -> R) -> R {
+pub(crate) fn settled_by<R>(site: Site, orders: u8, run: impl Fn() -> R, same: impl Fn(&R, &R) -> bool, safer: impl FnOnce(R, R) -> R) -> R {
     debug_assert!(orders >= 2);
     #[cfg(test)]
     if RAW.get() {
         return run();
     }
     let _back = Back(STATE.get());
-    STATE.set(State { order: 0, watching: true, seen: false });
+    // The content order first; a test may ask for another ([`first_order`]): the answer must be the same.
+    let watched = first_order().min(orders - 1);
+    STATE.set(State { order: watched, watching: true, seen: false });
     count(site, 2);
     let first = run();
     if !STATE.get().seen {
         return first;
     }
     count(site, 0);
-    for order in 1..orders {
+    for order in (0..orders).filter(|&order| order != watched) {
         STATE.set(State { order, watching: false, seen: false });
         let other = run();
         if !same(&first, &other) {
@@ -287,12 +290,12 @@ fn count(site: Site, which: usize) {
 
 /// This thread's counts since the last take, cleared: for each site, (its name, the plays played again, the answers the
 /// rule made).
-pub fn take_counts() -> Counts {
+pub(crate) fn take_counts() -> Counts {
     COUNTS.replace([[0; 3]; SITES])
 }
 
 /// Counts of another thread added to this thread's (a worker's, at its end: `grid::controlled::parallel`).
-pub fn add_counts(counts: Counts) {
+pub(crate) fn add_counts(counts: Counts) {
     let mut mine = COUNTS.get();
     for (m, c) in mine.iter_mut().zip(counts) {
         m[0] += c[0];
@@ -304,7 +307,7 @@ pub fn add_counts(counts: Counts) {
 
 /// [`take_counts`]'s rows named, the sites with a play only: (the site, its plays, those played again, the answers the rule
 /// made).
-pub fn named(counts: Counts) -> Vec<(&'static str, u64, u64, u64)> {
+pub(crate) fn named(counts: Counts) -> Vec<(&'static str, u64, u64, u64)> {
     Site::ALL.iter().zip(counts).filter(|(_, c)| c[2] > 0).map(|(s, c)| (s.name(), c[2], c[0], c[1])).collect()
 }
 
@@ -320,6 +323,29 @@ pub(crate) fn with_order<R>(order: u8, job: impl FnOnce() -> R) -> R {
 thread_local! {
     /// A test's raw play ([`raw`]): [`settled_by`] plays once, in the thread's order.
     static RAW: Cell<bool> = const { Cell::new(false) };
+    /// A test's first order ([`first_order`]).
+    static FIRST: Cell<u8> = const { Cell::new(0) };
+}
+
+/// The order a settled play is played in first, watched: the content order. A test sets another for its thread and the
+/// workers of its builds ([`set_first_order`], `grid::controlled::parallel` hands it on): a settled answer is the same
+/// whichever of its orders is played first.
+#[inline]
+pub(crate) fn first_order() -> u8 {
+    #[cfg(test)]
+    {
+        FIRST.get()
+    }
+    #[cfg(not(test))]
+    {
+        0
+    }
+}
+
+/// For a test: this thread's [`first_order`] from now on; the one it had.
+#[cfg(test)]
+pub(crate) fn set_first_order(order: u8) -> u8 {
+    FIRST.replace(order)
 }
 
 /// For a test of a settled play: `job` with nothing settled, every query in the order `order` ([`with_order`]): what the
