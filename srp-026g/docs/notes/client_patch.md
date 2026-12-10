@@ -6198,3 +6198,49 @@ The engine runs work on its task pool (`tasks::initialize`, 2 x min(32, cores) t
 - **How a caller uses it.** Spawn with task_manager::spawn_task (0xFE810) with no parent (the calling thread's current task), then join with wait_for_all_children (0x10D4E0): from a patch, `vostok::tasks::join_own_tasks`, which takes no list at all (the thread's own current task is the one, so no short-lived one can be named). When it returns, the tasks' writes are the caller's to read. The fix is in the engine's one join function, so the game's joins and any patch's are the same.
 - **Re-kit:** execute_children 0x10D450, task::execute 0x10CED0, grab_next_child 0x10D020, unlink_from_children 0x10CFA0, the engine's event wait 0xED210 (`inferred.tsv`); their ABI (`abi.tsv`, `abi_inputs.tsv`); the pool is the static at 0xA86680 (the pointer every join pushes, [0A86730h], holds it from the image on).
 - **Checked:** `check_task_join_026g.py` (`tools/check task-join`): wait_for_task_list on a made-up pool, thread tls and lists, the game's execute_children, grab_next_child, task::execute and event wait running (kernel32 stubbed; each WaitForSingleObject a moment in which children elsewhere end, as the script says). With the count 0 both return at once. With two children elsewhere and the thread's event left set, the original wakes once and returns with the count at 2; the build returns at 0, the waiter cleared. A child the joiner runs itself: both run it once; the original leaves the current task 0, the build gives it back, the callee-saved registers kept. Two children on an oversubscribed core: the original runs one, wakes once and returns with the other never run; the build runs both. A child that joins a list of its own: the inner join returns with the child as the current task, the outer with the thread's own (the original's 0). A null list: the original faults, the build returns at once and logs. `cargo test -p patches task_join` (a stale wake, children left to run here, a pool that does not run them). **Not run:** a game with it alone; it runs in every replay of patch 320's (3.141), which joins the draw tasks with it.
+### 3.141 Streamed textures one mip ahead (written 2026-12-09, README patch 327) — read in the code; captured in headless games (map 500, the owner's settings); not played
+
+The owner, 2026-12-09, Distance detail Maximum: while walking "different things load" and "mip
+flickers". Maximum forces LOD0 but not the textures: a streamed texture's resident mips still follow
+the camera (Distance detail option, "Textures in Maximum").
+
+- **The choice of a mip** (0x1C8640, `calculate_needed_texture_mip_levels`, descriptive; called per
+  instance by texture_streaming_async_worker::update_wanted_mips at 0x1C22CC, which keeps the most
+  any instance asks; re-kit abi rows). From the instance's bound sphere (centre c, radius r) and the
+  eye e: d2 = |c - e|^2 (written back, the request's distance), D = sqrt(d2 - r^2) by the fast
+  inverse square root (sqrt(0.1) inside the sphere), screen size s = max(1.7 x width, 3.12 x height)
+  x r / D / 2r x max(texel factor, 1e-4) (the window's pixels, the worker's +BCh and +C0h; the
+  texel factor is the surface's 75th percentile of metres per texture repeat times the instance's
+  scale, `calculate_streaming_texture_factor` 0x1C83B0 and patch 137's record); then wanted mips =
+  trunc(max(log2(min(min(w, h), s) x scale) - 1, 1) - quality offset), at least 5, at most
+  min(11, max(trunc(log2(min(w, h))) - quality offset - 1, 5)) (log2 by an exponent and a quadratic
+  of the mantissa). scale is the texture's +20h, 1.0 unless a material's set_texture asks more
+  (1383 of 1385 calls pass 1.0). No hysteresis: the worker asks again at every launch and
+  process_streaming (0x154020) gives every request whose mips differ a slot of exactly the new size
+  (3.99); the load replaces the texture in one frame, no blend. `r_lazy_streaming` (0x1F1D990,
+  console only) would keep every mip and jump to the full size at the first rise; it is off.
+- **What it looks like** (captures, `capture.py`, 2560x1440, the owner's user.cfg; a walk of 51
+  poses 0.2 m apart through spot 1, from the outer room through the door to 6 m before the poster
+  wall, held 100 ms each (2 m/s) or 2.5 s; a picture's 32x32 tiles compared with the same pose in an
+  exe that asks every streamed texture's full size, 0x1C8997 `mov edx,[esp+8]` made `or edx,-1`; a
+  tile counts when that one has 1.25x its sharpness, leaving out tiles whose sharpness differs
+  between two runs of the reference: wind and clouds). Rested, stock is the full size's (0.2 % of
+  tiles summed over the walk). Walking, 2 to 10 % of the picture is blurrier: the vines' and the
+  door frame's textures a mip low, a sign on the floor a brown smear that pops into its text; summed
+  over the walk 99.5 % of a picture, leaving out the first step (w-01: 55 %, but that frame was a
+  long one, so it shows the motion blur of the 0.2 m step, r_motion_blur_quality 3; the same
+  happened at five poses of the spot 3 walk and is the machine's or the streaming's hitch, not a
+  mip). Each such part sharpens in one frame when its mip arrives.
+- **The patch** (`STREAMING_MIP_AHEAD`, patch_026g.py): the `subss xmm1,xmm2` at 0x1C8942 (the
+  - 1) made four nops, so each instance asks one mip more, its clamps unchanged. Same walk: 4.1 %
+  summed (24 times less), at most 0.5 % at any pose; no long frame.
+- **Cost** (the texture pool walked from outside the game: the resource manager's pools, +94914h,
+  each slot's size and occupied byte, every 100 ms; the walk held 2.5 s a pose). The table's slots
+  (932 MiB at quality offset 0) are made at the start whatever is used: in use at the most 305 MiB
+  stock, 446 MiB with the patch, 737 MiB with every full size. What is new video memory is patch
+  182's slots made for a size whose table is full (budget 256 MiB): none stock, 22 MiB with the
+  patch, 164 MiB with every full size.
+- **r_max_anisotropic does nothing** (found on the way): register_samplers (0x157730) makes
+  `s_anisotropic` ANISOTROPIC with MaxAnisotropy 8 as a constant; options+CCh has no reader. The
+  same walk rested with r_max_anisotropic 0 and 4: the same pictures (each pose's sharpness equal to
+  two decimals, differences only where wind and clouds move).
