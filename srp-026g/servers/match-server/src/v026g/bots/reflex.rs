@@ -6499,8 +6499,7 @@ impl Reflex {
         {
             return;
         }
-        let can_respawn = sit.view.objective().has_homes()
-            || sit.view.can_respawn[usize::from(me.team & 1)];
+        let can_respawn = sit.view.objective().may_respawn(sit.view, me.team);
         let urgent = sit.tempo.behind_late >= PAIRED_FINISH_BEHIND_LATE || sit.tempo.in_push_commit;
         let mate_near = sit
             .view

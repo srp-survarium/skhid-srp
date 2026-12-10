@@ -123,8 +123,7 @@ const PUSH_COMMIT_MIN_HEALTH: f32 = 0.20;
 /// Never overrides survival when `!can_respawn` in TDM.
 pub(crate) fn entry_below(cx: &Ctx) -> f32 {
     let base = num(cx, "below");
-    let can_respawn = cx.view.objective().has_homes()
-        || cx.view.can_respawn[usize::from(cx.me.team & 1)];
+    let can_respawn = cx.view.objective().may_respawn(cx.view, cx.me.team);
     if !can_respawn {
         return base;
     }

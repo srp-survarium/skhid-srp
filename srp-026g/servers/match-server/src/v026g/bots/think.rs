@@ -652,7 +652,7 @@ pub(super) fn sense_batteries(
     } = *due;
     // With the battery cheat off, the batteries and spawners' spots it
     // sees become its team's knowledge.
-    if !tuning.cheats.batteries && view.objective().has_homes() {
+    if !tuning.cheats.batteries && view.objective().has_items() {
         // Spawners only while some battery is missing.
         let missing = plays::batteries_unaccounted(view, bot.team, &state.knowledge) > 0;
         let worth: Vec<bool> = (0..tactics.world.map.battery_spawners.len())
@@ -1248,7 +1248,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     // escorts during `Push::Commit` or `Push::Home` so global smoke rate stays bounded; max one
     // smoke per push target/exit via `smoke_claimed` and `smoke_there`.
     let push_escort_smoke = || {
-        if tuning.mods.push.is_none() || sprinting || !view.objective().has_homes() {
+        if tuning.mods.push.is_none() || sprinting || !view.objective().has_items() {
             return None;
         }
         let (anchor, label) = match &knowledge.push {
@@ -1373,7 +1373,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     // `LateDenial`): pure O(1) spawn-centroid vector math, zero extra raycasts, deduped via
     // `smoke_claimed` and active clouds within 12 m (max 1 smoke per raid steal).
     let enemy_container_smoke = || {
-        if sprinting || !view.objective().has_homes() {
+        if sprinting || !view.objective().has_items() {
             return None;
         }
         let assigned_steal = bot.assignment.as_ref().is_some_and(|a| {
