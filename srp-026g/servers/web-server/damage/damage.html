@@ -184,7 +184,8 @@ h3.sub { margin: 0 0 8px; font: 700 1rem var(--font-display); color: var(--ink-2
 .armour { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
 .slot { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--rule); background: var(--panel); min-width: 0; position: relative }
 .slot.hit { border-color: var(--accent) }
-.slot.miss { opacity: .8 }
+/* Not while its list is open: the list would be see-through with it */
+.slot.miss:not(:has(.wpick-btn[aria-expanded=true])) { opacity: .8 }
 .slot.taken { opacity: .6; background: transparent; border-style: dashed }
 .slot .aim { display: grid; gap: 4px; cursor: pointer; margin: -8px -8px 0; padding: 8px 8px 0 }
 .slot .aim:hover .art img { transform: scale(1.06) }
