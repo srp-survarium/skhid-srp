@@ -49,7 +49,6 @@ By set	Па наборы
 By slot	Па слоце
 Wiki	Вікі
 Equipment	Экіпіроўка
-pieces	прадметаў
 Nothing matches.	Нічога не знойдзена.
 Stats	Статыстыка
 The stats need JavaScript.	Для статыстыкі патрэбны JavaScript.
@@ -573,8 +572,8 @@ Machine gun	Кулямёт
 Stat	Характарыстыка
 Better	Лепш
 Worse	Горш
-weapons	адз. зброі	count
 Find a weapon	Знайсці зброю
+weapons	адз. зброі	count
 Values with the chosen round, without upgrades or character bonuses.	Значэнні з выбраным патронам, без мадыфікацый і бонусаў персанажа.
 Weapon class	Клас зброі
 All classes	Усе класы

@@ -49,7 +49,6 @@ By set	Według kompletu
 By slot	Według slotu
 Wiki	Wiki
 Equipment	Wyposażenie
-pieces	przedmiotów
 Nothing matches.	Nic nie znaleziono.
 Stats	Statystyki
 The stats need JavaScript.	Statystyki wymagają JavaScriptu.
@@ -573,8 +572,8 @@ Machine gun	Karabin maszynowy
 Stat	Parametr
 Better	Lepiej
 Worse	Gorzej
-weapons	szt. broni	count
 Find a weapon	Znajdź broń
+weapons	szt. broni	count
 Values with the chosen round, without upgrades or character bonuses.	Wartości z wybranym nabojem, bez ulepszeń i bonusów postaci.
 Weapon class	Klasa broni
 All classes	Wszystkie klasy

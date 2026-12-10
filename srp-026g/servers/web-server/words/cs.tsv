@@ -49,7 +49,6 @@ By set	Podle kompletu
 By slot	Podle slotu
 Wiki	Wiki
 Equipment	Vybavení
-pieces	kusů
 Nothing matches.	Nic neodpovídá.
 Stats	Statistiky
 The stats need JavaScript.	Statistiky potřebují JavaScript.
@@ -573,8 +572,8 @@ Machine gun	Kulomet
 Stat	Parametr
 Better	Lepší
 Worse	Horší
-weapons	zbraní	count
 Find a weapon	Najít zbraň
+weapons	zbraní	count
 Values with the chosen round, without upgrades or character bonuses.	Hodnoty se zvoleným nábojem, bez vylepšení a bonusů postavy.
 Weapon class	Třída zbraně
 All classes	Všechny třídy

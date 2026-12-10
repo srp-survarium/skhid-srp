@@ -49,7 +49,6 @@ By set	Szett szerint
 By slot	Rekesz szerint
 Wiki	Wiki
 Equipment	Felszerelés
-pieces	db
 Nothing matches.	Nincs találat.
 Stats	Statisztika
 The stats need JavaScript.	A statisztikához JavaScript kell.
@@ -573,8 +572,8 @@ Machine gun	Géppuska
 Stat	Jellemző
 Better	Jobb
 Worse	Rosszabb
-weapons	fegyver	count
 Find a weapon	Fegyver keresése
+weapons	fegyver	count
 Values with the chosen round, without upgrades or character bonuses.	Értékek a választott lőszerrel, fejlesztések és karakterbónuszok nélkül.
 Weapon class	Fegyverosztály
 All classes	Minden osztály

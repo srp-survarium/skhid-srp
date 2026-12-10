@@ -49,7 +49,6 @@ By set	Po setu
 By slot	Po mestu
 Wiki	Viki
 Equipment	Oprema
-pieces	predmeta
 Nothing matches.	Ništa ne odgovara.
 Stats	Statistika
 The stats need JavaScript.	Statistici je potreban JavaScript.
@@ -573,8 +572,8 @@ Machine gun	Mitraljez
 Stat	Osobina
 Better	Bolje
 Worse	Lošije
-weapons	kom. oružja	count
 Find a weapon	Pronađi oružje
+weapons	kom. oružja	count
 Values with the chosen round, without upgrades or character bonuses.	Vrednosti sa izabranim metkom, bez modifikacija i bonusa lika.
 Weapon class	Klasa oružja
 All classes	Sve klase

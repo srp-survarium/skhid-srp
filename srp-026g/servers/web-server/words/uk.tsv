@@ -49,7 +49,6 @@ By set	За комплектом
 By slot	За слотом
 Wiki	Вікі
 Equipment	Спорядження
-pieces	предметів
 Nothing matches.	Нічого не знайдено.
 Stats	Статистика
 The stats need JavaScript.	Статистиці потрібен JavaScript.
@@ -573,8 +572,8 @@ Machine gun	Кулемет
 Stat	Характеристика
 Better	Краще
 Worse	Гірше
-weapons	од. зброї	count
 Find a weapon	Знайти зброю
+weapons	од. зброї	count
 Values with the chosen round, without upgrades or character bonuses.	Характеристики з вибраним набоєм, без модифікацій і бонусів персонажа.
 Weapon class	Клас зброї
 All classes	Усі класи

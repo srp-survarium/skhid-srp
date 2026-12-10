@@ -49,7 +49,6 @@ By set	Por conjunto
 By slot	Por slot
 Wiki	Wiki
 Equipment	Equipamento
-pieces	itens
 Nothing matches.	Nada encontrado.
 Stats	Estatísticas
 The stats need JavaScript.	As estatísticas precisam de JavaScript.
@@ -573,8 +572,8 @@ Machine gun	Metralhadora
 Stat	Atributo
 Better	Melhor
 Worse	Pior
-weapons	armas	count
 Find a weapon	Encontrar arma
+weapons	armas	count
 Values with the chosen round, without upgrades or character bonuses.	Valores com a munição escolhida, sem modificações nem bônus do personagem.
 Weapon class	Classe da arma
 All classes	Todas as classes
