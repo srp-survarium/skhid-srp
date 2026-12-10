@@ -16,7 +16,8 @@ package
     // whether it shows or not: the rows never move with it). The Frame rate limit
     // list (SrpFrameLimit) is a row under Vertical sync, at Antialiasing's place less
     // the room a checkbox row leaves under its box; Antialiasing a list step under
-    // it, Gamma where Texture filtering was (that row is not shown: finish). The preset panel stays where it was with the FOV slider under gamma (that
+    // it, Texture filtering a step of the quality rows' (the same arrow picker's) under
+    // that. The preset panel stays where it was with the FOV slider under gamma (that
     // row's room is the Vulkan options' now), its two buttons side by side in it.
     public class SrpVideoTab
     {
@@ -49,13 +50,13 @@ package
         // Rows of options 0.26g reads nowhere, whose every value draws the same picture
         // (docs/notes/graphics-options.md): not shown. Their native options stay (a preset still sets them, a
         // saved value is kept); none changes anything.
-        public static const UNREAD:Array = ["_filtering", "_texture_q", "_geometry_q", "_decorations"];
+        public static const UNREAD:Array = ["_texture_q", "_geometry_q", "_decorations"];
 
         // The rows whose hints follow the two checkboxes' in root.srp_hud_texts, in its order (patch 83's
         // TEXTS): the tab's own controls by name, then the Renderer list and the Performance readout box.
         public static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
-            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail"];
+            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering"];
 
         // Each row's hint: what it does, "+" what a higher value gives, "-" what it costs (the game's tip,
         // as the Vulkan options': SrpRendererChoice.hint).
@@ -115,15 +116,9 @@ package
                     {
                         row.y = limitY + listStep;
                     }
-                    else if (row == filtering)
+                    else if (row == filtering || row == gamma)
                     {
                         row.y += shift + PICKER_STEP - LIMIT_UP;
-                    }
-                    else if (row == gamma)
-                    {
-                        // a picker's step higher than it was, into Texture filtering's room: that row is not
-                        // shown (below)
-                        row.y += shift - LIMIT_UP;
                     }
                     else if (row != null)
                     {
@@ -138,11 +133,6 @@ package
                 standard.x = optimal.x + width + GAP;
                 optimal.y = standard.y = panel.y + (panel.height - optimal.height) / 2;
             }
-            // Texture filtering (r_max_anisotropic) is not offered: 0.26g reads it nowhere, every texture is
-            // filtered 8x whatever it says (register_samplers 0x157730, docs/notes/graphics-options.md). The
-            // native option stays (its saved value is kept, and changes nothing).
-            filtering.visible = UNREAD.indexOf(filtering.name) < 0;
-            rows.splice(4, 1);
             rows.splice(3, 0, renderer.limit.menu);
             renderer.layout(monitor, monitor.y + step, step, rows, optimal, limitY);
         }

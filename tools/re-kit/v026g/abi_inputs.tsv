@@ -7188,7 +7188,7 @@ va	name	location	role	basis
 0x00119760	vostok::render::camouflage_decal_cook_parameters::camouflage_decal_cook_parameters	entry ESP+4	P's layout: two decal layers of 270h at +0 (0x119740 each: a float4x4, then four 8Ch buffer_strings at +40h), the camouflage's four 8Ch buffer_strings (80h of room, 0x40530) at +520h, +5ACh, +638h, +6C4h, constructed apart (+4E0h..+520h left as they are), an identity float4x4 at +750h (0x33390's), +790h, +794h, +79Ch and +7A0h zeroed, the bake's name at +7A4h over 104h bytes at +7B0h ('/' at +8B4h)	observed
 0x002ac6c0	survarium::particle_game_effect_presenter::effect_data::operator=	ESI	the entry written (on_event's stop at 0x2AC615: each entry of the stopped effect, from an empty one)	observed
 0x002ac6c0	survarium::particle_game_effect_presenter::effect_data::operator=	EAX	the entry copied: its effect reference (0x2A9B10), resource and child, its particle (count +0D0h) and two floats	observed
-0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	EDI	caster entry (render_surface_instance*)	observed
+0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	EDI	the caster's surface (render_surface_instance*, a caster_model's +0: mov edi,[ebp+0] at 0x173279 before the call 0x17327D)	observed
 0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	entry ESP+4	cascade index	observed
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	EAX	cascade index	observed
 0x00173f10	vostok::render::stage_shadow_direct::cascade_needs_static_draw	ESI	shadow stage receiver	observed
@@ -7736,6 +7736,11 @@ va	name	location	role	basis
 0x002f76f0	survarium::player_profile::kit_weight	EAX	kit index (low byte)	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+4	profile	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+8	items dictionary	observed
+0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	ESI	the list pushed to (buffer_vector<caster_model>: begin +0, end +4, capacity end +8; stage_shadow_direct's fixed_vector<caster_model,4096> rooms, 800Ch each)	observed
+0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	EDI	the caster copied (a caster_model, 8 bytes: its surface +0, its crosses-edge byte +4)	observed
+0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	EAX	the first caster_model of the list searched (stage_shadow_direct +60124h + 800Ch x cascade: the cascade's casters of the frame before)	observed
+0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	ESI	the end of the list searched	observed
+0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	entry ESP+4	the key: a surface (render_surface_instance*), the caster_model's +0 passed by value (its +4 at entry ESP+8, not read); compared with each caster's +0 as a dword	observed
 0x00511520	Scaleform::GFx::Movie::GetVariable	ECX	the movie ([[[game_world_ui+8]+108h]+4], as Movie::Invoke's)	observed
 0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+4	the value written, a GFx value zeroed first (0x209484..0x20949B)	observed
 0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+8	the path, a C string ("root.chat", 0x9FE488)	observed
@@ -7764,3 +7769,22 @@ va	name	location	role	basis
 0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+1Ch	the quality offset (u32: the resource manager's +88190h, +1 for a texture whose +2Ch is set while +8819Ch is)	observed
 0x001c8640	vostok::render::calculate_needed_texture_mip_levels	0x1C8942	subss xmm1,xmm2: the - 1 that makes the top mip the largest power of two under s (patch 327 removes it: one size up)	observed
 0x00157730	vostok::render::register_samplers	0x157736..0x1577DE	s_anisotropic: filter 55h ANISOTROPIC, MaxAnisotropy 8 (a constant: the options' r_max_anisotropic, +CCh, is read by nothing in the image), wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX; the sampler of 5782 of the 5918 gbuffer_pass.ps permutations	observed
+0x0009b810	btDiscreteDynamicsWorld::updateActions	EDI	the dynamics world: m_actions copied from +0F8h (0xB2C50), then each action's vtable+4 (world, dt) in index order, loop 0x9B834..0x9B84B	observed
+0x0009b810	btDiscreteDynamicsWorld::updateActions	entry ESP+4	the step (float, s): called once per stepSimulation 0x9B260 with its whole timeStep when it is over [0xA0D984] (0x9B364), not per substep	observed
+0x0023ea10	survarium::base_player::is_resimulated_tick [descriptive]	ECX	the player (+324h its time, +120h its world core); AL 1 when +324h <= the core's +18FC4h	observed
+0x00307380	survarium::material_pair::collision_decal_size [descriptive]	ECX	the material pair (+78h, +8Ch the size terms); steps the global LCG 0xAA32F8	observed
+0x002d4910	survarium::game_world_core::world_events_insert_before [descriptive]	EAX	the event node (+1Ch next, +20h prev)	observed
+0x002d4910	survarium::game_world_core::world_events_insert_before [descriptive]	EDX	the node to insert before; 0 for the end	observed
+0x002d4910	survarium::game_world_core::world_events_insert_before [descriptive]	entry ESP+4	the list {+0 count, +4 first, +8 last}	observed
+0x00392300	vostok::animation::animation_player::tree_next_event_time	ECX	the animation player (a player's +750h)	observed
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	ECX	the local or replay network client (game+53ACh); its get_active_player (vtable +50h) for the place, then vtable +5Ch, then switch_to_player_camera 0x1F8200 with 1: camera mode 0, first person	observed
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	entry ESP+4	the game world	observed
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	entry ESP+8	roster place (the replay player's select_player 0x233EBD passes it)	observed
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	ECX	the local or replay network client (game+53ACh); its get_active_player (vtable +50h) for the place, then vtable +5Ch, then switch_to_player_camera 0x1F8200 with 0: camera mode 2, third person	observed
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	entry ESP+4	the game world	observed
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	entry ESP+8	roster place (the replay player's select_player 0x233EBD passes it)	observed
+0x0027a2c0	survarium::match_client::send_queued_packets	ECX	the match client (the network client's +1F1C48h)	observed
+0x0027a2c0	survarium::match_client::send_queued_packets	stack+4	the time, the game timer's ms (close_current_match 0x27A856, try_send_all 0x27CFB1): kept at +8, handed with the queue to the network thread (send_queued_packets 0x379760)	observed
+0x0001b810	vostok::timing::timer::get_elapsed_msec	EAX	the timer (the game's +5308h at 0x27A851)	observed
+0x00021340	vostok::render::one_way_render_channel::render_process_commands	stack+4	whether to wait for the next frame's commands (byte; engine_world::tick passes 1, 0x13D75 and 0x13D86): spins SwitchToThread/Sleep(0) 64 times, then the channel's event 16 ms (0x2135D..0x2139C)	observed
+0x0023b5f0	survarium::game_world_ui::on_world_event	stack+8	whether the event is sealed (byte, process_world_events 0x1FB695): the hud's last time (+2D8h) moves to a sealed event's (0x23B709..0x23B713)	observed

@@ -113,8 +113,7 @@ def edited(tree, paths):
     found = {}
     for name in edit_lists(tree):
         if name.endswith('.tsv'):
-            ce = build_content.own_content_edit()
-            read = ce.stats_paths(ce.stats_category(name), known)
+            read = build_content.table_paths(name, known)
         else:
             edits = json.loads((folder / name).read_text(encoding='utf-8'))
             read = build_content.edit_paths(edits, known)

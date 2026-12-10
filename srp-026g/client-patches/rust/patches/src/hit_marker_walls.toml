@@ -11,6 +11,7 @@ handler = "on_pierced"
 [[hook]]
 site = "damage_collector.hit"
 handler = "on_hit"
+order = 0
 
 [[hook]]
 site = "damage_collector.draw"

@@ -943,6 +943,9 @@ struct Peer {
     /// Its game's input timeline (client patch 316): gathered, one log
     /// line once whole, or with what came when the peer goes.
     timeline: super::client_report::Timeline,
+    /// Its game's newest performance summary and hit registration (client
+    /// patch 286): one log line each when the peer goes.
+    kept: super::client_report::Kept,
     executable: super::executable::Receiver,
     /// Its game's resource check (`resource_checks`): offered, asked, logged.
     checks: super::resource_checks::Check,
@@ -1671,6 +1674,7 @@ impl Game {
             world_receipts: WorldReceipts::default(),
             reports_heard: BTreeSet::new(),
             timeline: super::client_report::Timeline::default(),
+            kept: super::client_report::Kept::default(),
             executable: super::executable::Receiver::default(),
             checks: super::resource_checks::Check::default(),
             code: super::executable::Blocks::default(),
@@ -1853,6 +1857,9 @@ impl Game {
         }
         if let srp_validate::report::Body::Timeline(piece) = &carrier.body {
             peer.timeline.add(piece, &place.name, place.account_id, self.id);
+            return true;
+        }
+        if peer.kept.keep(&carrier.body, &place.name, place.account_id, self.id) {
             return true;
         }
         let srp_validate::report::Body::Checks(part) = &carrier.body else {

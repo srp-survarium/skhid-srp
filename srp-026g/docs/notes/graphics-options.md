@@ -15,10 +15,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
-- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 14 more after the Vertical sync
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 15 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
-  detail), then the Renderer list and Performance readout;
+  detail, Texture filtering), then the Renderer list and Performance readout;
   `st_srp_*_hint`, twelve dictionaries. `Settings.setHudTexts` gives them to their rows on the Graphics
   frame.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
@@ -43,11 +43,15 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   | High    | High| High | High   | High  | High    | High  | High | HDAO | High      | High        |
   | Ultra   | High| High | Ultra  | Ultra | Ultra   | High  | High | SSDO | High      | High        |
 
-- **Rows that do nothing, not shown** (`SrpVideoTab.UNREAD`; the rows under them move up, Gamma takes
-  Texture filtering's room). Their native options stay: a preset still sets them, a saved value is kept,
-  and none changes the picture.
-  - Texture filtering (`r_max_anisotropic`, options+CCh): nothing reads it. The world's textures use
-    `s_anisotropic`, made with MaxAnisotropy 8 as a constant (`register_samplers` 0x157730).
+- **Texture filtering: 8x or 16x** (patch 348, the owner 2026-12-10: "16x default and ability to switch
+  to 8x"; `client-patches/README.md`, "Texture filtering: 16x or 8x"). In the stock game nothing read
+  `r_max_anisotropic` (options+CCh): the world's textures use `s_anisotropic`, made with MaxAnisotropy 8 as
+  a constant (`register_samplers` 0x157730), whatever the row said. Now the sampler takes 16x from the
+  value 4 (the stock default) and above, 8x below; the row offers 8x and 16x. A saved Off, 2x, 4x or 8x
+  shows and draws 8x, the picture it had; the default shows and draws 16x. Apply recreates the samplers
+  (the command's change reason 20h).
+- **Rows that do nothing, not shown** (`SrpVideoTab.UNREAD`; the rows under them move up). Their native
+  options stay: a preset still sets them, a saved value is kept, and none changes the picture.
   - Textures (`r_texture_quality`, +C8h) and Geometry (`r_geometry_quality`, +D4h): no reader of
     either among the options' 190 readers (every load of `[0x2260498]`); the commands' names are used
     only by the menu and their registration. Texture sizes follow the video memory

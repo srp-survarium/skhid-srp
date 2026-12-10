@@ -197,12 +197,16 @@ pub mod sun_shadow_cut;
 pub mod shadow_cache_kept;
 // patch 341: a sun cascade's shadow pass is given the next cascade's map, matrix and bias
 pub mod sun_shadow_blend;
+// patch 326: a sun cascade's cached casters found in the frame before's by a table, not a walk of the list each
+pub mod shadow_caster_find;
 // patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
 pub mod god_rays_once;
 // patch 224: the sky's forward stage copies the scene only when it draws something
 pub mod forward_sky_copy;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;
+// patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
+pub mod taa_accumulate;
 // patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
 pub mod simd_dispatch;
 // patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)
@@ -306,6 +310,8 @@ pub mod lobby_idle;
 pub mod perf_readout;
 // patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server
 pub mod perf_collect;
+// patch 286: the hit registration perf_collect's hooks count and its reports tell
+pub mod hit_registration;
 // patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
 pub mod input_timeline;
 // patch 319: a join of the engine's tasks that cannot return while a task of the list still runs
