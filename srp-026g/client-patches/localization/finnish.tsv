@@ -3865,7 +3865,7 @@ st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_socom16_desc	Panssarinläpäiseviä 7.62x51 M59 -patruunoita SOCOM 16:lle.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammustilastot
-st_srp_antialiasing_hint	Tasoittaa sahalaitaiset reunat.\n+ 2xTAA: vakaa kuva liikkuessa, terävä paikallaan; FXAA: lähes ilmainen\n- 2xTAA: hieman pehmeämpi liikkuessa, hieman kuvanopeutta; FXAA pehmentää kuvaa\n- Pois: kaiteet, johdot ja ruoho välkkyvät liikkuessa
+st_srp_antialiasing_hint	Tasoittaa sahalaitaiset reunat.\n+ 2xTAA: vakaimmat reunat; FXAA: lähes ilmainen\n- 2xTAA vie hieman kuvanopeutta; FXAA pehmentää kuvaa\n- Pois: kaiteet, johdot ja ruoho välkkyvät liikkuessa
 st_srp_ao_quality_hint	Pehmeät varjot nurkissa ja kohteiden kosketuskohdissa.\n+ HDAO on vakaampi kuin SSAO; SSDO himmentää myös lamppujen ja auringon valoa\n- Jokainen porras vie kuvanopeutta, SSDO eniten\n- SSAO voi näyttää himmeitä raitoja vinoissa seinissä
 st_srp_armor_zone_arms	Käsivarret
 st_srp_armor_zone_back	Selkä

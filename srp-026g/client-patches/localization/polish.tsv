@@ -3865,7 +3865,7 @@ st_srp_ammo_slug	Breneka
 st_srp_ammo_socom16_desc	Przeciwpancerne naboje 7,62x51 M59 do SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statystyki amunicji
-st_srp_antialiasing_hint	Wygładza postrzępione krawędzie.\n+ 2xTAA: stabilny obraz w ruchu, ostry w miejscu; FXAA: prawie za darmo\n- 2xTAA: nieco miększy w ruchu, trochę klatek; FXAA zmiękcza obraz\n- Wyłączone: barierki, druty i trawa migoczą w ruchu
+st_srp_antialiasing_hint	Wygładza postrzępione krawędzie.\n+ 2xTAA: najstabilniejsze krawędzie; FXAA: prawie za darmo\n- 2xTAA kosztuje trochę klatek; FXAA zmiękcza obraz\n- Wyłączone: barierki, druty i trawa migoczą w ruchu
 st_srp_ao_quality_hint	Miękkie cienie w kątach i tam, gdzie obiekty się stykają.\n+ HDAO stabilniejsze niż SSAO; SSDO przyciemnia też światło lamp i słońca\n- Każdy stopień kosztuje klatki, SSDO najwięcej\n- SSAO może pokazywać słabe pasy na skośnych ścianach
 st_srp_armor_zone_arms	Ręce
 st_srp_armor_zone_back	Plecy
