@@ -219,7 +219,8 @@ A "same behaviour" rewrite can still change the digest. Check each of these in r
 - `HashMap` and `HashSet` iteration, which is in random order.
 - A side effect moved into an extracted call, which can change its order.
 - A `&&` or `||` short-circuit made eager.
-- A note's text reworded: notes are hashed into the digest (log-only notes are skipped by prefix in `Decisions::note`).
+- A note's text reworded: decision notes are hashed into the digest (`Note.kind` `NoteKind::Log` ones are skipped in
+  `Decisions::note`).
 
 ### Behaviour
 
@@ -329,7 +330,8 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    `SRP_WRITE_GOLDEN=<dir>` and the test `the_counts_of_a_made_up_match_are_what_they_were`.
 4. State a feature keeps per bot, match or team: one sorted line `name: module::State,` in a list of `features.rs`, with
    `Feature::new_life` for a reset at each life.
-5. A log-only note must not move the digest: give it a prefix and skip it in `Decisions::note`.
+5. A log-only note must not move the digest: make it with `Note::log` (or `push_as`/`push_once_as` with `NoteKind::Log`
+   on the nav log); `Decisions::note` skips it by its kind. A note that a decision follows stays `Note::decision`.
 
 ## Proof and bench
 
