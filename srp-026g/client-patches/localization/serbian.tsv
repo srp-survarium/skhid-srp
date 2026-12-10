@@ -3863,6 +3863,8 @@ st_srp_ammo_scar_ap_desc	Pancirni meci 7,62x51 za FN SCAR-H.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Kugla
 st_srp_ammo_stats	Osobine municije
+st_srp_antialiasing_hint	Izglađuje nazubljene ivice.\n+ 2xTAA: mirna slika u pokretu, oštra kad stojiš; FXAA: skoro besplatno\n- 2xTAA: malo mekša u pokretu, malo manje slika; FXAA omekšava sliku\n- Isključeno: ograde, žice i trava trepere u pokretu
+st_srp_ao_quality_hint	Meke senke u uglovima i gde se predmeti dodiruju.\n+ HDAO je mirniji od SSAO; SSDO prigušuje i svetlo lampi i sunca\n- Svaki korak smanjuje broj slika, SSDO najviše\n- SSAO može da pokaže slabe pruge na kosim zidovima
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa
 st_srp_armor_zone_chest	Grudi i vrat
@@ -3921,6 +3923,64 @@ st_srp_ban_reason_racism	Rasizam ili nacizam.
 st_srp_ban_reason_teamkilling	Ubijanje saveznika.
 st_srp_ban_reason_threats	Pretnje u stvarnom životu.
 st_srp_blast_protection	Šteta od eksplozija
+st_srp_bonus_tip_activation	Vreme pre nego što počne da deluje
+st_srp_bonus_tip_aim_movement	Koliko brzo se krećeš dok nišaniš
+st_srp_bonus_tip_aiming_speed	Vreme dok ne naciljaš
+st_srp_bonus_tip_ammo_bags	Rezervna municija koju nosiš
+st_srp_bonus_tip_anomaly_damage	Šteta koju trpiš od anomalija
+st_srp_bonus_tip_armor	Zaštita od metaka i udaraca
+st_srp_bonus_tip_artifact_container	Koliko artefakata možeš da nosiš
+st_srp_bonus_tip_artifact_recharge	Čekanje dok artefakt opet ne proradi
+st_srp_bonus_tip_artifact_restore	Snaga artefakta koja se sama vraća
+st_srp_bonus_tip_artifact_wear	Snaga artefakta koju troši svaka upotreba
+st_srp_bonus_tip_back_armor	Zaštita leđa od metaka
+st_srp_bonus_tip_backpedal	Koliko brzo ideš unazad
+st_srp_bonus_tip_blast	Šteta koju trpiš od granata i eksplozija
+st_srp_bonus_tip_blast_radius	Koliko daleko doseže eksplozija
+st_srp_bonus_tip_chamber_speed	Koliko brzo repetiraš
+st_srp_bonus_tip_chambering_time	Vreme repetiranja
+st_srp_bonus_tip_collection	Vreme podizanja artefakta
+st_srp_bonus_tip_crate_refill	Vreme dopune kod sanduka s municijom
+st_srp_bonus_tip_crouch_speed	Koliko brzo se krećeš čučeći
+st_srp_bonus_tip_damage	Šteta svakog metka
+st_srp_bonus_tip_device_damage	Šteta tvojih uređaja
+st_srp_bonus_tip_device_success	Šansa da uređaj proradi
+st_srp_bonus_tip_device_use	Koliko brzo koristiš uređaje
+st_srp_bonus_tip_disinfection	Koliko trovanja uklanja
+st_srp_bonus_tip_dispersion	Rasipanje tvojih pucnjeva
+st_srp_bonus_tip_distance	Domet pre nego što šteta opadne
+st_srp_bonus_tip_duration	Koliko dugo deluje
+st_srp_bonus_tip_energy_costs	Energija koju troše trčanje i skokovi
+st_srp_bonus_tip_experience	Iskustvo koje dobijaš u mečevima
+st_srp_bonus_tip_grenade_throw	Vreme bacanja granate
+st_srp_bonus_tip_healing	Koliko zdravlja vraća
+st_srp_bonus_tip_hip_dispersion	Rasipanje pri paljbi sa boka
+st_srp_bonus_tip_hit_slow	Koliko te pogoci usporavaju
+st_srp_bonus_tip_isolation	Zaštita od anomalija
+st_srp_bonus_tip_item_slots	Džepovi za predmete u meču
+st_srp_bonus_tip_knockback	Koliko daleko odbacuje tvoj udarac izbliza
+st_srp_bonus_tip_movement	Koliko brzo se krećeš
+st_srp_bonus_tip_oxygen	Vazduh u otrovnim zonama
+st_srp_bonus_tip_pain	Koliko bola možeš da izdržiš
+st_srp_bonus_tip_penetration	Koliko dobro meci probijaju oklop
+st_srp_bonus_tip_pocket_capacity	Koliko staje u svaki džep
+st_srp_bonus_tip_quiet_steps	Tvoji koraci se čuju sa manje udaljenosti
+st_srp_bonus_tip_rate_of_fire	Pucnjeva u minuti
+st_srp_bonus_tip_recoil	Koliko jako oružje trza
+st_srp_bonus_tip_regen_delay	Čekanje dok zdravlje ne počne da se obnavlja
+st_srp_bonus_tip_regen_limit	Do koje mere se zdravlje obnavlja
+st_srp_bonus_tip_regeneration	Koliko brzo se obnavlja zdravlje
+st_srp_bonus_tip_reload	Koliko brzo puniš oružje
+st_srp_bonus_tip_reputation	Reputacija koju dobijaš kod ove frakcije
+st_srp_bonus_tip_respawn	Čekanje do ponovnog pojavljivanja
+st_srp_bonus_tip_silver	Srebro koje dobijaš u mečevima
+st_srp_bonus_tip_stamina_hit_loss	Izdržljivost koju ti pogodak oduzme
+st_srp_bonus_tip_stamina_regen	Koliko brzo se vraća izdržljivost
+st_srp_bonus_tip_stopping_power	Koliko vaši pogoci usporavaju metu
+st_srp_bonus_tip_sway	Ljuljanje nišana dok nišaniš
+st_srp_bonus_tip_wall_pierce	Koliko dobro meci probijaju zidove
+st_srp_bonus_tip_weight	Koliko predmet teži
+st_srp_bonus_tip_weight_limit	Težina koju nosiš bez usporavanja
 st_srp_borderless_hint	Prozor igre bez okvira zauzima ceo ekran.\n+ Alt+Tab menja prozor bez minimizovanja igre\n- Uključi prikaz preko celog ekrana i ponovo pokreni igru
 st_srp_borderless_option	Bez okvira
 st_srp_chamber_speed	Brzina repetiranja
@@ -3930,6 +3990,7 @@ st_srp_crosshair_hidden	Skriven nišan
 st_srp_crosshair_static	Statični nišan
 st_srp_crouch_speed	Brzina u čučnju
 st_srp_deep_pockets_name	Duboki džepovi
+st_srp_distance_detail_hint	Dokle predmeti, trava i senke zadržavaju pune detalje.\n+ Maksimalno: dok hodaš ništa ne menja oblik\n- Više: manje slika u sekundi, veće opterećenje procesora
 st_srp_equipment029_bm_back_6_desc	Opis još nije dostupan.
 st_srp_equipment029_bm_back_6_name	Stražarski ranac
 st_srp_equipment029_bm_back_8_desc	Opis još nije dostupan.
@@ -4185,6 +4246,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Opis još nije dostupan.
 st_srp_equipment069_snow_20_torso_7_name	Pancir Sneg-20
 st_srp_face	Lice
 st_srp_face_card	Lice %1$s
+st_srp_fullscreen_hint	Igra zauzima ceo ekran.\n+ Često ravnomernije slike i manje kašnjenje komandi\n- Alt+Tab do drugih programa je sporiji
+st_srp_graphics_preset_hint	Podešava sve opcije kvaliteta ispod odjednom.\n+ Više: više detalja, mekše senke, bogatije svetlo\n- Više: manje slika u sekundi\nIzglađivanje i rezolucija ostaju kakvi jesu.
 st_srp_grenade_throw_time	Vreme bacanja granate
 st_srp_grip_slot	Rukohvat
 st_srp_hide_quests_option	Sakrij zadatke
@@ -4285,6 +4348,7 @@ st_srp_keys_movement	Kretanje
 st_srp_keys_talk	Komunikacija
 st_srp_language_option	Jezik:
 st_srp_language_restart	Primenjuje se posle ponovnog pokretanja.
+st_srp_lighting_quality_hint	Sunčevo svetlo i odsjaji.\n+ Visoko: odsjaji u vodi i na mokrom podu\n- Visoko: manje slika u sekundi
 st_srp_loadout_block_ammo	Premalo municije za oružje
 st_srp_loadout_block_locked	Ovaj profil je zaključan
 st_srp_loadout_block_maintenance	Održavanje servera za %1$s min
@@ -4365,7 +4429,7 @@ st_srp_matches_starting	početak
 st_srp_matches_title	Mečevi
 st_srp_matches_versus	na
 st_srp_matches_waiting	čekanje
-st_srp_medical_301_description	Dodaje se zaštiti od bola i trajanju analgetika:
+st_srp_medical_301_description	Dodaje se trajanju analgetika:
 st_srp_medical_301_name	Snažan analgetik
 st_srp_medical_302_description	Smanjenje vremena upotrebe kompleta prve pomoći i zavoja:
 st_srp_medical_302_name	Brzo previjanje
@@ -4430,13 +4494,16 @@ st_srp_mode_roulette_high	FFA: Rulet
 st_srp_mode_roulette_low	FFA: Rulet
 st_srp_mode_roulette_mid	FFA: Rulet
 st_srp_mode_team_deathmatch	Timska eliminacija
+st_srp_motion_blur_quality_hint	Zamućuje sliku dok se okrećeš.\n+ Pokret deluje glađe pri malom broju slika\n- Lošije se vidi pri okretu; svaki nivo košta isto\nPotrebna je naknadna obrada iznad najniže.
 st_srp_mouse_lock_option	Zaključaj vertikalnu osetljivost
 st_srp_mouse_vertical_option	Vertikalna osetljivost
 st_srp_muzzle_slot	Nastavak cevi
 st_srp_no_muzzle_flash	Bez bljeska
 st_srp_optics	Optika
 st_srp_options_hud	HUD:
+st_srp_particles_quality_hint	Osvetljenje dima, vatre i varnica.\n+ Više: više lampi osvetljava dim\n- Skoro bez gubitka slika
 st_srp_percent_per_second	%/s
+st_srp_perf_readout_hint	Prikazuje u meču broj slika i šta ga ograničava.\n+ Pokazuje koju opciju da smanjiš\n- Zauzima malo mesta na ekranu
 st_srp_perf_readout_option	Prikaz performansi
 st_srp_pierce_brick	Cigla, čelik
 st_srp_pierce_car	Automobil
@@ -4451,6 +4518,7 @@ st_srp_players_favourite_weapon	Omiljeno oružje
 st_srp_players_title	Igrači
 st_srp_points_spent	Potrošeni poeni
 st_srp_possible_modifiers	Mogući modifikatori
+st_srp_post_process_quality_hint	Sunčevi zraci, zamućenje pokreta i glatko senčenje.\n+ Visoko: najfiniji zraci, okluzija (AO) bez treperenja\n- Mali gubitak slika u sekundi\n- Najniže: bez zamućenja pokreta, 2xTAA razmazuje pokretno
 st_srp_pvb_at_limit	Već je pokrenut najveći dozvoljeni broj mečeva protiv botova, pokušaj ponovo za minut
 st_srp_pvb_at_limit_count	Već je pokrenut najveći dozvoljeni broj mečeva protiv botova (%1$s/%2$s), pokušaj ponovo za minut
 st_srp_pvb_busy	%1$s (zauzeto)
@@ -4486,6 +4554,7 @@ st_srp_regeneration_stamina	Obnova izdržljivosti
 st_srp_regeneration_to	Regeneracija do %1$s traje
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
+st_srp_renderer_hint	Kako igra upravlja grafičkom karticom. Važi posle ponovnog pokretanja.\n+ Vulkan: glađe na nekim računarima\n- Vulkan troši više memorije i može da se sruši na nekim AMD karticama
 st_srp_renderer_option	Renderer
 st_srp_replay_asking	Traženje snimka ovog meča od servera…
 st_srp_replay_being_made	Snimak se pravi iz zapisa meča. To se dešava kada neko prvi put gleda ovaj meč i može da potraje.\nMožeš zatvoriti prozor: server će nastaviti izradu.\n\n%1$s
@@ -4513,6 +4582,7 @@ st_srp_replay_still_preparing	Snimak se još priprema. Server nastavlja izradu; 
 st_srp_replay_title	Gledaj snimak
 st_srp_replay_waiting	Čekanje: %1$s s.
 st_srp_reroll_description	Možeš promeniti bilo koji modifikator predmeta neograničen broj puta. Zatim biraš jedan od tri nasumična modifikatora.
+st_srp_resolution_hint	Koliko piksela igra crta.\n+ Veća: oštrija slika\n- Veća: manje slika u sekundi
 st_srp_rooms_all	Sve
 st_srp_rooms_all_rooms	Sve sobe
 st_srp_rooms_any	Bilo koji
@@ -4663,6 +4733,8 @@ st_srp_set_viper	Poskok
 st_srp_set_warrior	Ratnik
 st_srp_set_watchman	Stražar
 st_srp_set_zubr_um4	Zubr UM-4
+st_srp_shading_quality_hint	Koliko su detaljne površine i voda.\n+ Visoko: pun reljef, voda sa senkama, sitnice ostaju\n- Visoko: manje slika nego Nisko\nNisko: ravne površine, prosta voda, sitnice nestaju ranije.
+st_srp_shadow_quality_hint	Koliko su senke oštre i dokle sežu.\n+ Više: meke, mirne ivice; Najviše je najoštrije u daljini\n- Više: manje slika; Najviše troši više video memorije\n- Nisko: kratke, nazubljene senke trepere, trava bez senki
 st_srp_shop_not_owned	Sakrij posedovano
 st_srp_shop_not_owned_hint	Prikaži samo predmete koje nemaš
 st_srp_side_left	Levo
@@ -4723,6 +4795,7 @@ st_srp_technical_pockets	 džep.
 st_srp_technical_rearm	Ponovo se otvara posle pucnja
 st_srp_technical_smoke_duration	Trajanje dima
 st_srp_technical_toxic_damage	Toksična šteta
+st_srp_texture_filtering_hint	Koliko pod i zidovi ostaju oštri kad se gledaju pod oštrim uglom.\n+ 16x: pod, putevi i zidovi u daljini malo oštriji\n- 16x: malo više posla za grafičku karticu
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

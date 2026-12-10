@@ -1,7 +1,14 @@
-// 0.26g keeps one raw colour frame. Its motion target distinguishes camera motion
-// (unflagged), static mesh motion (xy, flagged), and skinned/held meshes (zero, flagged).
+// 0.26g's temporal anti-aliasing, accumulating (temporal-aa@5, with exe patch 347).
+// The projection is jittered through eight places, one a frame, and the history is
+// this program's own last picture: each frame adds a share of its sample to the
+// reprojected history, so a still pixel is the mean of many jitter samples and stays
+// put, and a moving one is carried along by its motion. The motion target tells
+// camera motion (unflagged), a static mesh's (xy, flagged) and a skinned or held
+// mesh (zero, flagged) apart.
 row_major float4x4 prev_view_matrix_parameter;
 float3 s_eye_ray_corner;
+// The jitter's place this frame, 0 to 7 (patch 347; stock: the frame's parity).
+int frame_index;
 
 cbuffer static_globals : register(b1)
 {
@@ -17,23 +24,42 @@ Texture2D t_previous_frame_color : register(t2);
 Texture2D t_object_motion_vectors : register(t3);
 SamplerState s_linear : register(s0);
 
-// The projection moves a quarter pixel each way on alternate frames (0x1BE4A0),
-// so the two frames sample a still surface half a pixel apart on each axis.
-// Motion between the frames, in pixels:
-// below STILL it is taken as none. Lower, and the edges of slowly moving things
-// show one jitter sample a frame again (they crawl); higher, and the edge pixel
-// of a faster thing is blended with what it has just uncovered.
+// The share of this frame in the picture. Lower is steadier and keeps more of what
+// was; higher follows a change sooner. Eight jitter places a cycle.
+static const float CURRENT = 0.1;
+// Each frame of motion resamples the history and softens it a little: a surface that
+// moves takes up to MOVING_CURRENT of the frame, from FAST pixels a frame on.
+static const float MOVING_CURRENT = 0.2;
+static const float FAST_PIXELS = 4;
+// A skinned or held mesh writes no motion, so its history may be from elsewhere: it
+// takes this share at least where the history is unsure, so a character drawn is
+// where it is (a pixel of half of the frame before, bounded by the colours around).
+static const float UNSURE_CURRENT = 0.5;
+// The history is kept within the colours around the pixel, their mean +- this many
+// deviations (and never past their extremes). Tighter rejects more ghosts and keeps
+// fewer details thinner than a pixel.
+static const float SPREAD = 1.25;
+// Motion between the frames, in pixels: below STILL a surface has not left its
+// neighbours; from MOVED on it has.
 static const float STILL_PIXELS = 0.5;
-// From MOVED on, a surface has left the pixel and its colour no longer bounds
-// the history; between the two the bound fades.
 static const float MOVED_PIXELS = 1.0;
-// The view is still where the camera moved nothing by STILL from this depth
-// (metres) outwards: only then can no nearer part of the world have crossed
-// the pixel. Nearer, and a still view is lost to smaller camera motion.
-static const float NEAR_DEPTH = 1.0;
 // Neighbours further apart in depth than this share of it are another surface.
 static const float DEPTH_STEP = 0.01;
 static const float COLOUR_SLACK = 1.0 / 255.0;
+// The current frame's samples spread back to the pixel's centre: exp(-RECONSTRUCT * d^2)
+// over the 3x3 samples, d their distance in pixels from the centre after the jitter. A
+// frame counts in the picture by its nearest sample's weight over that weight's mean
+// over the jitter's places (MEAN_NEAREST), so the picture is that filter's, not the
+// pixel's whole square's.
+static const float RECONSTRUCT = 8;
+static const float MEAN_NEAREST = 0.39;
+
+// The jitter's places in pixels (patch 347's PLACES): push_jittering moves the world
+// by (x, y) pixels, y up.
+static const float2 PLACES[8] = {
+    float2(0.0, -1.0 / 6.0), float2(-0.25, 1.0 / 6.0), float2(0.25, -7.0 / 18.0), float2(-0.375, -1.0 / 18.0),
+    float2(0.125, 5.0 / 18.0), float2(-0.125, -5.0 / 18.0), float2(0.375, 1.0 / 18.0), float2(-0.4375, 7.0 / 18.0),
+};
 
 // Opposite neighbours are adjacent entries.
 static const int2 NEIGHBOURS[8] = {
@@ -46,16 +72,26 @@ float luma(float3 c)
     return dot(c, float3(0.299, 0.587, 0.114));
 }
 
-// A point of this pixel's eye ray is depth * direction in view space, so its
-// clip position in either frame is linear in its depth.
+float3 ycocg(float3 c)
+{
+    return float3(dot(c, float3(0.25, 0.5, 0.25)), dot(c, float3(0.5, 0, -0.5)), dot(c, float3(-0.25, 0.5, -0.25)));
+}
+
+float3 rgb(float3 c)
+{
+    return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
+}
+
+// A point of this pixel's eye ray is depth * direction in view space, so its clip
+// position in either frame is linear in its depth.
 struct Ray
 {
     float2 uv;
     float4 slope, origin, oldSlope, oldOrigin;
 };
 
-// 0 while two previous positions are the same but for the jitter, 1 once they
-// are a pixel apart.
+// 0 while two previous positions are the same but for the jitter, 1 once they are a
+// pixel apart.
 float moved(float2 previousUV, float2 otherUV, bool known, float2 size)
 {
     float pixels = length((previousUV - otherUV) * size);
@@ -67,13 +103,12 @@ struct Past
 {
     float2 uv;
     bool known;
-    // The same, had it only stood in the world while the camera moved: the
-    // native reprojection, including its projection offset.
+    // The same, had it only stood in the world while the camera moved.
     float2 worldUV;
     bool worldKnown;
-    // A skinned or held mesh writes no motion. It was at the same pixel (the
-    // gun) or where the world at its depth was (a character standing there):
-    // 0 while the two agree, 1 once nothing tells which.
+    // A skinned or held mesh writes no motion. It was at the same pixel (the gun) or
+    // where the world at its depth was (a character standing there): 0 while the two
+    // agree, 1 once nothing tells which.
     float unsure;
 };
 
@@ -91,21 +126,34 @@ Past past(Ray ray, float depth, float3 object, float2 size)
     return p;
 }
 
-// Which of two opposite neighbours lie across a depth step. A continuous sloped
-// plane may change depth across both pixels; the smaller one-sided slope
-// provides its local tolerance.
+// Which of two opposite neighbours lie across a depth step. A continuous sloped plane
+// may change depth across both pixels; the smaller one-sided slope provides its local
+// tolerance.
 float2 depth_steps(float depth, float2 sides)
 {
     float2 dz = abs(sides - depth);
-    // On a slope the neighbours bracket the centre. Across a thin gap both
-    // are closer; their distance from the background cannot estimate its slope.
     bool brackets = (sides.x < depth) != (sides.y < depth);
     float tolerance = DEPTH_STEP * abs(depth) + (brackets ? 2 * min(dz.x, dz.y) : 0);
     return float2(dz > tolerance);
 }
 
-// The share of the way from one colour to another that stays inside the bound:
-// 1 when the other colour is inside it.
+// How far a neighbour's surface and this pixel's have moved apart, 0 to 1. A
+// neighbour of this pixel's depth and motion has this pixel's past.
+float apart_of(Ray ray, Past here, float depth, float3 object, float sideDepth, float3 sideObject, float2 size)
+{
+    float apart;
+    [branch] if (sideDepth == depth && all(sideObject == object))
+        apart = here.unsure;
+    else
+    {
+        Past there = past(ray, sideDepth, sideObject, size);
+        apart = max(moved(there.uv, here.uv, there.known, size), max(here.unsure, there.unsure));
+    }
+    return apart;
+}
+
+// The share of the way from one colour to another that stays inside the bound: 1 when
+// the other colour is inside it.
 float reach(float3 from, float3 to, float3 low, float3 high)
 {
     float3 delta = to - from;
@@ -116,26 +164,7 @@ float reach(float3 from, float3 to, float3 low, float3 high)
     return min(allowed.x, min(allowed.y, allowed.z));
 }
 
-// How far a neighbour's surface and this pixel's have moved apart, 0 to 1. A
-// neighbour of this pixel's depth and motion has this pixel's past: it moved
-// with it, and only the unsureness of a skinned surface is left. Most
-// neighbours of a wall or of the ground are such (one more depth target
-// value apart and the full reprojection runs), and reprojecting the eight
-// neighbours is most of this program's work.
-float apart_of(Ray ray, Past here, float2 previousUV, float depth, float3 object, float sideDepth, float3 sideObject, float2 size)
-{
-    float apart;
-    [branch] if (sideDepth == depth && all(sideObject == object))
-        apart = here.unsure;
-    else
-    {
-        Past there = past(ray, sideDepth, sideObject, size);
-        apart = max(moved(there.uv, previousUV, there.known, size), max(here.unsure, there.unsure));
-    }
-    return apart;
-}
-
-// Where history is unavailable, sample along the edge. A horizontal or
+// Where no history is: the current frame, sampled along the edge. A horizontal or
 // vertical step stays sharp; a staircase on a diagonal receives coverage.
 float3 spatial_of(float2 tangent, float2 uv, float2 texel)
 {
@@ -144,6 +173,29 @@ float3 spatial_of(float2 tangent, float2 uv, float2 texel)
     return 0.5 * (
         t_current_frame_color.SampleLevel(s_linear, clamp(uv - offset, loUV, hiUV), 0).rgb +
         t_current_frame_color.SampleLevel(s_linear, clamp(uv + offset, loUV, hiUV), 0).rgb);
+}
+
+// The history at uv through a Catmull-Rom filter in five bilinear reads (the corners
+// left out), so that following motion does not blur it frame after frame.
+float3 history_at(float2 uv, float2 size, float2 texel)
+{
+    float2 position = uv * size;
+    float2 centre = floor(position - 0.5) + 0.5;
+    float2 f = position - centre;
+    float2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
+    float2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    float2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
+    float2 w3 = f * f * (-0.5 + 0.5 * f);
+    float2 w12 = w1 + w2;
+    float2 at0 = (centre - 1) * texel, at3 = (centre + 2) * texel;
+    float2 at12 = (centre + w2 / w12) * texel;
+    float3 sum = t_previous_frame_color.SampleLevel(s_linear, float2(at12.x, at0.y), 0).rgb * (w12.x * w0.y)
+               + t_previous_frame_color.SampleLevel(s_linear, float2(at0.x, at12.y), 0).rgb * (w0.x * w12.y)
+               + t_previous_frame_color.SampleLevel(s_linear, at12, 0).rgb * (w12.x * w12.y)
+               + t_previous_frame_color.SampleLevel(s_linear, float2(at3.x, at12.y), 0).rgb * (w3.x * w12.y)
+               + t_previous_frame_color.SampleLevel(s_linear, float2(at12.x, at3.y), 0).rgb * (w12.x * w3.y);
+    float weight = w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y;
+    return max(sum / weight, 0);
 }
 
 int3 at_of(int2 pixel, int i, int2 last)
@@ -159,6 +211,9 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     int2 last = int2(width, height) - 1;
     float2 texel = 1.0 / size;
     int2 pixel = int2(position.xy);
+    // The pixel's centre: the history is read where this pixel's surface was, and a
+    // still one must land on its own texel exactly, or every frame resamples it.
+    uv = position.xy * texel;
     float3 centre = t_current_frame_color.Load(int3(pixel, 0)).rgb;
     float2 loUV = 0.5 * texel, hiUV = 1.0 - loUV;
 
@@ -176,8 +231,6 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float depth = t_position.Load(int3(pixel, 0)).x;
     Past here = past(ray, depth, object, size);
     float2 previousUV = here.uv;
-    // Test the footprint of the sample actually used, including object motion.
-    // The slack is for the outermost pixels, whose own uv rounds past the bound.
     float2 slack = texel / 64;
     [branch] if (!here.known || !all(previousUV >= loUV - slack && previousUV <= hiUV + slack))
     {
@@ -188,65 +241,77 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         return float4(spatial_of(float2(luma(n - s), luma(e - w)), uv, texel), 0);
     }
 
-    // Bound the history by the colours around the pixel. A neighbour across a
-    // depth step stays in the bound only while the two surfaces have not moved
-    // apart: the step is then where it was, and the history shows one of its
-    // sides, as the other jitter sample of a still edge does. Once they have,
-    // or may have, what the nearer one uncovered or covered is stale. Each pair
-    // of neighbours is read and used in turn.
-    float3 low = centre, high = centre;
-    float stillSides = 1;
-    float2 tangent;
+    // The jitter moved the world by this many pixels (y down the screen), so this
+    // frame sampled each pixel that far from where its centre sees the world.
+    float2 jitter = PLACES[frame_index & 7] * float2(1, -1);
+
+    // The colours around the pixel: their mean and spread bound the history; their
+    // sum weighted by distance from the pixel's centre is this frame's sample. A
+    // neighbour across a depth step that moved apart from this pixel makes it fresh:
+    // what the nearer one uncovered or covered is stale.
+    float3 c = ycocg(centre);
+    float3 low = c, high = c, sum = c, squares = c * c;
+    float3 aroundLow = centre, aroundHigh = centre;
+    float centreWeight = exp(-RECONSTRUCT * dot(jitter, jitter));
+    float3 current = centre * centreWeight;
+    float weights = centreWeight;
+    float nearest = centreWeight;
+    float fresh = here.unsure;
     [unroll] for (int pair = 0; pair < 8; pair += 2)
     {
         int3 a0 = at_of(pixel, pair, last), a1 = at_of(pixel, pair + 1, last);
         float3 c0 = t_current_frame_color.Load(a0).rgb, c1 = t_current_frame_color.Load(a1).rgb;
         float2 sides = float2(t_position.Load(a0).x, t_position.Load(a1).x);
         float3 o0 = t_object_motion_vectors.Load(a0).xyz, o1 = t_object_motion_vectors.Load(a1).xyz;
-        if (pair == 0) tangent.y = luma(c1 - c0);
-        if (pair == 2) tangent.x = luma(c0 - c1);
         float2 steps = depth_steps(depth, sides);
-        float apart = apart_of(ray, here, previousUV, depth, object, sides.x, o0, size);
-        stillSides = min(stillSides, 1 - apart);
-        float3 bound = lerp(c0, centre, steps.x * apart);
-        low = min(low, bound);
-        high = max(high, bound);
-        apart = apart_of(ray, here, previousUV, depth, object, sides.y, o1, size);
-        stillSides = min(stillSides, 1 - apart);
-        bound = lerp(c1, centre, steps.y * apart);
-        low = min(low, bound);
-        high = max(high, bound);
+        fresh = max(fresh, steps.x * apart_of(ray, here, depth, object, sides.x, o0, size));
+        fresh = max(fresh, steps.y * apart_of(ray, here, depth, object, sides.y, o1, size));
+        float2 d0 = NEIGHBOURS[pair] - jitter, d1 = NEIGHBOURS[pair + 1] - jitter;
+        float w0 = exp(-RECONSTRUCT * dot(d0, d0)), w1 = exp(-RECONSTRUCT * dot(d1, d1));
+        current += c0 * w0 + c1 * w1;
+        weights += w0 + w1;
+        nearest = max(nearest, max(w0, w1));
+        aroundLow = min(aroundLow, min(c0, c1));
+        aroundHigh = max(aroundHigh, max(c0, c1));
+        float3 y0 = ycocg(c0), y1 = ycocg(c1);
+        low = min(low, min(y0, y1));
+        high = max(high, max(y0, y1));
+        sum += y0 + y1;
+        squares += y0 * y0 + y1 * y1;
     }
-    float3 spatial = spatial_of(tangent, uv, texel);
+    current /= weights;
+    float3 mean = sum / 9;
+    float3 deviation = sqrt(max(squares / 9 - mean * mean, 0));
+    low = max(low, mean - SPREAD * deviation);
+    high = min(high, mean + SPREAD * deviation);
 
-    // The view is still here when neither this surface, nor the world at its
-    // depth and nearer, nor a neighbour moved.
-    Past nearest = past(ray, NEAR_DEPTH, float3(0, 0, 0), size);
-    float still = 1 - max(moved(previousUV, uv, true, size),
-        max(moved(here.worldUV, uv, here.worldKnown, size), moved(nearest.uv, uv, nearest.known, size)));
-    still = min(still, stillSides);
+    // The history, clipped towards the bound's centre along the line between them.
+    float3 history = history_at(previousUV, size, texel);
+    float3 middle = 0.5 * (high + low);
+    float3 offset = ycocg(history) - middle;
+    float3 scale = abs(offset) / (0.5 * (high - low) + COLOUR_SLACK);
+    float most = max(scale.x, max(scale.y, scale.z));
+    float3 clipped = most > 1 ? rgb(middle + offset / most) : history;
 
-    // Clip towards the current pixel along the RGB line. This rejects stale
-    // colour in a newly revealed region without changing the hue of an edge.
-    float3 history = t_previous_frame_color.SampleLevel(s_linear, previousUV, 0).rgb;
-    float trust = reach(centre, history, low, high);
-    // A detail thinner than a pixel (a wire, a blade of grass) is in one jitter
-    // sample and in nothing around the other, so the bound rejects it every
-    // second frame. In a still view, take it when the previous frame on both
-    // sides of it, along any line through it, shows what is around the pixel
-    // now. The edge of a thing that has moved off has that thing on one side.
-    [branch] if (trust < 1 && still > 0)
+    // A detail thinner than a pixel (a wire, a railing, a blade of grass) is in a few
+    // jitter samples and in nothing around the pixel in the others, so the bound
+    // rejects it. Where nothing moved apart, keep it when the history on both sides of
+    // it, along any line through it, fits the colours around the pixel now.
+    float kept = 0;
+    [branch] if (fresh < 1 && most > 1)
     {
-        float around = 0;
+        float across = 0;
         [unroll] for (int axis = 0; axis < 8; axis += 2)
         {
             float3 a = t_previous_frame_color.SampleLevel(s_linear, previousUV + NEIGHBOURS[axis] * texel, 0).rgb;
             float3 b = t_previous_frame_color.SampleLevel(s_linear, previousUV + NEIGHBOURS[axis + 1] * texel, 0).rgb;
-            around = max(around, min(reach(centre, a, low, high), reach(centre, b, low, high)));
+            across = max(across, min(reach(centre, a, aroundLow, aroundHigh), reach(centre, b, aroundLow, aroundHigh)));
         }
-        trust = max(trust, still * around);
+        kept = (1 - fresh) * across;
     }
-    // Two raw jittered frames get equal weight whenever reprojection agrees,
-    // including fast pans. Fall back to the spatial estimate as trust drops.
-    return float4(lerp(spatial, centre + 0.5 * (history - centre) * trust, trust), 0);
+    float3 previous = lerp(clipped, history, kept);
+    float speed = length((previousUV - uv) * size);
+    float share = lerp(CURRENT, MOVING_CURRENT, saturate(speed / FAST_PIXELS)) * nearest / MEAN_NEAREST;
+    share = saturate(max(share, UNSURE_CURRENT * here.unsure));
+    return float4(lerp(previous, current, share), 0);
 }

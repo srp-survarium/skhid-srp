@@ -2,8 +2,9 @@
 //! players run, for performance work (client patch 227,
 //! `docs/notes/memory-report.md`). Once a match connection, when its first
 //! world is in: the CPU, GPU, RAM, monitors, Windows build, Wine, language
-//! and time zone, and hashed hardware identifiers (a per-PC id), logged
-//! with the match connection; the raw values are not sent.
+//! and time zone, hashed hardware identifiers (a per-PC id) and the game
+//! install's own id, logged with the match connection; the raw values are
+//! not sent.
 //!
 //! One fixed layout, every value a [`Reading`]: a tag byte (0 read, 1
 //! absent, 2 not readable), then the value's bytes, zeros where it was not
@@ -13,7 +14,7 @@
 use core::fmt;
 
 /// The body's bytes: every value at its most.
-pub(crate) const SIZE: usize = 6 * <Reading<Hash>>::SIZE
+pub(crate) const SIZE: usize = 7 * <Reading<Hash>>::SIZE
     + <Reading<List<Hash, MACS>>>::SIZE
     + <Reading<Text<CPU>>>::SIZE
     + <Reading<u16>>::SIZE
@@ -398,7 +399,8 @@ impl Field for Version {
     }
 }
 
-/// What the game read of its PC. The hashes together are its per-PC id.
+/// What the game read of its PC. The hardware's hashes together are its
+/// per-PC id; `game_install` is the game folder's, whichever PC it is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SystemInfo {
     /// The Windows install: HKLM's `Cryptography\MachineGuid`.
@@ -413,6 +415,8 @@ pub struct SystemInfo {
     pub volume: Reading<Hash>,
     /// The game's own id, kept under HKCU.
     pub own: Reading<Hash>,
+    /// The game install's own id, kept in a file beside the exe.
+    pub game_install: Reading<Hash>,
     /// The physical Ethernet and Wi-Fi adapters' addresses, sorted.
     pub adapters: Reading<List<Hash, MACS>>,
     pub cpu: Reading<Text<CPU>>,
@@ -447,6 +451,7 @@ impl SystemInfo {
         board_serial: Reading::Unread,
         volume: Reading::Unread,
         own: Reading::Unread,
+        game_install: Reading::Unread,
         adapters: Reading::Unread,
         cpu: Reading::Unread,
         cpus: Reading::Unread,
@@ -470,6 +475,7 @@ impl SystemInfo {
         out.put(&self.board_serial)?;
         out.put(&self.volume)?;
         out.put(&self.own)?;
+        out.put(&self.game_install)?;
         out.put(&self.adapters)?;
         out.put(&self.cpu)?;
         out.put(&self.cpus)?;
@@ -495,6 +501,7 @@ impl SystemInfo {
             board_serial: at.parse()?,
             volume: at.parse()?,
             own: at.parse()?,
+            game_install: at.parse()?,
             adapters: at.parse()?,
             cpu: at.parse()?,
             cpus: at.parse()?,
@@ -529,6 +536,7 @@ mod tests {
             board_serial: Reading::Read(Hash::new([0xff; 8])),
             volume: Reading::Read(Hash::new([0; 8])),
             own: Reading::Read(Hash::new([9; 8])),
+            game_install: Reading::Read(Hash::new([7; 8])),
             adapters: Reading::of(List::of(&[Hash::new([3; 8]), Hash::new([4; 8])])),
             cpu: Reading::Read(text("AMD Ryzen 7 5800X 8-Core Processor")),
             cpus: Reading::Read(16),
@@ -580,7 +588,7 @@ mod tests {
         assert!(reparsed(uuid, 3).is_none(), "a tag of no reading");
         assert!(reparsed(uuid + 1, 1).is_none(), "an absent value's bytes");
         // the adapters' count, and a list item past it
-        let adapters = body + 6 * 9 + 1;
+        let adapters = body + 7 * 9 + 1;
         assert!(reparsed(adapters, 0).is_none());
         assert!(reparsed(adapters, MACS as u8 + 1).is_none());
         assert!(reparsed(adapters + 1 + 2 * 8, 1).is_none());

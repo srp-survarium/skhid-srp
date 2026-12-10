@@ -457,6 +457,7 @@ desert).
   close-ups of the neck and collar), the owner's picks (2026-11-27).
 - The models' file names are their own already (Decals, above): no bake is shared between sets.
 - No default maps (`<diffuse>_camo`, `_camo_nmap`, `_camo_smap`): the donor has none, and a plain
-  garment is the donor's look. A plain one logs the three as `cook of ... [class 5] failed` and
-  stays as it is (`weapon-camo.md`, "The engine").
+  garment is the donor's look. A plain one stays as it is; until 2026-12-10 it logged the three as
+  `cook of ... [class 5] failed`, now the baker asks only for default maps the game data has
+  (`missing-textures.md`; `weapon-camo.md`, "The engine").
 - Not yet seen in a game.

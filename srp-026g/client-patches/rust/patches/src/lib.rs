@@ -203,6 +203,8 @@ pub mod god_rays_once;
 pub mod forward_sky_copy;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;
+// patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
+pub mod taa_accumulate;
 // patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
 pub mod simd_dispatch;
 // patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)
@@ -279,6 +281,8 @@ pub mod shell_reload_aim;
 pub mod sprint_recoil;
 // patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
 pub mod recoil;
+// patch 321: the players' icons' moves set on the movie's markers, the movie invoked only for other changes
+pub mod icons_on_change;
 // patch 317: a weapon's wall penetration, a wall's armour weighed as A / (1 + its srp_wall_pierce)
 pub mod wall_pierce;
 // patch 342: a round's own bonuses, its share of a wall's weighing and its chambering's time
@@ -306,5 +310,7 @@ pub mod perf_readout;
 pub mod perf_collect;
 // patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
 pub mod input_timeline;
+// patch 319: a join of the engine's tasks that cannot return while a task of the list still runs
+pub mod task_join;
 // patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
 pub mod input_list_room;

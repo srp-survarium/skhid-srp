@@ -320,6 +320,18 @@ impl Skills {
         })
     }
 
+    /// Whether `value` may hold Toxic Smoke: false only when [`Skills::parse`] of it has no Toxic
+    /// Smoke rank (or no skills at all). Its digit alone, without the other fields' checks, so a
+    /// test of every player's kit stays cheap where almost none has the skill.
+    pub fn may_have_toxic_smoke(value: f32) -> bool {
+        const TOXIC: usize = 13;
+        if !(-(LOW as f32)..LOW as f32).contains(&value) || value != (value as i32) as f32 {
+            return false;
+        }
+        let low = (value as i32 + if value < 0.0 { LOW as i32 } else { 0 }) as u32;
+        !(low / weight(TOXIC)).is_multiple_of(u32::from(FIELDS[TOXIC].ranks) + 1)
+    }
+
     /// Arms Race keeps smoke grenades non-damaging, including for a player who learned Toxic Smoke.
     pub fn without_toxic_smoke(self) -> Self {
         Self { toxic_smoke: Rank::default(), ..self }
@@ -473,6 +485,31 @@ pub const TANK_CONTAINER: u16 = 445;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn toxic_smoke_is_possible_wherever_parse_gives_it() {
+        assert_eq!(FIELDS[13].skill, 441);
+        let mut seen = [0u32; 2];
+        let mut check = |value: f32| {
+            let has = Skills::parse(value).is_some_and(|s| s.toxic_smoke.get() > 0);
+            assert!(!has || Skills::may_have_toxic_smoke(value), "{value}");
+            seen[usize::from(has)] += 1;
+        };
+        // every value around the digit's boundaries and the ends, and a stride over the rest
+        let step = weight(13) as i64;
+        for centre in (-(LOW as i64)..=LOW as i64).step_by(step as usize) {
+            for v in centre - 3..=centre + 3 {
+                check(v as f32);
+            }
+        }
+        for v in (-(LOW as i64) - 5..LOW as i64 + 5).step_by(997) {
+            check(v as f32);
+        }
+        for odd in [0.5, -0.5, f32::NAN, f32::INFINITY, -f32::INFINITY, LOW as f32, -(LOW as f32) - 1.0, 1e30] {
+            check(odd);
+        }
+        assert!(seen[0] > 0 && seen[1] > 0, "{seen:?}");
+    }
 
     /// The value the tree sums for these `(skill, rank)`s.
     fn packed(ranks: &[(u16, u8)]) -> f32 {

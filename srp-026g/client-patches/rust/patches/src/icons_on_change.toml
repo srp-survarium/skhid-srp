@@ -1,0 +1,11 @@
+# Patch 321: the players' icons, a frame's moves set on the movie's markers
+# (docs/notes/hud-icons-on-change.md). The site is sites_026g.tsv's; the logic
+# is icons_on_change.rs. Needs the player icons movie of the same tree
+# (HUDIconLayer.markersById); with an older movie every row goes the game's way.
+name = "icons_on_change"
+patch = 321
+
+# update_player_icons about to send its changed rows
+[[hook]]
+site = "player_icons.flush"
+handler = "on_flush"

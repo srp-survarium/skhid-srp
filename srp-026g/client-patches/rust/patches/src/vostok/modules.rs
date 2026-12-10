@@ -30,7 +30,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use srp_validate::modules::{
     CodeScan, Entry, Exe, File, Found, Home, Module, Moment, Name, Over, PeMarks, Place, Rect, Region, Report, Unseen, START,
 };
-use srp_validate::executable::MAX_CODE;
+use srp_validate::executable::{MAX_CODE, MAX_FILE};
 
 /// kernel32's `MODULEENTRY32W` (32-bit: 1064 bytes).
 #[repr(C)]
@@ -449,7 +449,7 @@ impl<F: Source> Files<F> {
     fn step(&mut self, open: impl FnOnce(&Path) -> Option<F>) {
         let Some(slot) = self.slots.iter_mut().flatten().find(|slot| !matches!(slot.state, Reading::Done(_))) else { return };
         slot.state = match core::mem::replace(&mut slot.state, Reading::Done(File::Unread)) {
-            Reading::Waiting => open(&slot.path).map_or(Reading::Done(File::Unread), |file| Reading::of(Hashing::start(file))),
+            Reading::Waiting => open(&slot.path).map_or(Reading::Done(File::Unread), |file| Reading::of(Hashing::start(file, MAX_FILE))),
             Reading::Hashing(hashing) => Reading::of(hashing.step()),
             done @ Reading::Done(_) => done,
         };
