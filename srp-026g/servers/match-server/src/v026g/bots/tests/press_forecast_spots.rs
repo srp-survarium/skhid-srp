@@ -117,7 +117,7 @@ fn press_forecast_crossings_on_map_91() {
                     at.x,
                     at.y,
                     at.z,
-                    if crate::v026g::bots::motor::is_up(at, a, b) { "up" } else { "not up" }
+                    if crate::v026g::bots::body::is_up(at, a, b) { "up" } else { "not up" }
                 );
             }
         }
@@ -224,7 +224,7 @@ fn the_stand_in_and_the_forecast_fly_a_rest_press_on_map_91() {
             end.x,
             end.y,
             end.z,
-            if crate::v026g::bots::motor::is_up(end, a, b) { "up" } else { "not up" }
+            if crate::v026g::bots::body::is_up(end, a, b) { "up" } else { "not up" }
         );
         for (i, p) in trail.iter().enumerate().skip(5) {
             eprintln!("PRESS FLY   tick {i}: ({:.3}, {:.3}, {:.3})", p.x, p.y, p.z);

@@ -41,9 +41,8 @@ use mapdata::{NodeId, Vec3};
 use super::features::{Feature, Life};
 use super::path::{self, Route};
 use super::route_filter::RouteFilter;
-use super::plays::collect::{CROSS_MPS, CROSS_STEP_M};
 use super::stuck;
-use super::tactics::Tactics;
+use super::tactics::{CROSS_MPS, Tactics};
 use super::zone_cost::{Budget, Cost, ZoneArmour};
 
 /// A patch walled by zones on all match is at most this, m² (in floors,
@@ -51,6 +50,8 @@ use super::zone_cost::{Budget, Cost, ZoneArmour};
 /// (92 floors). A bigger one is a part of the map, where a bot's way out is
 /// its goal's crossing or none.
 const RING_M2: f32 = 100.0;
+
+pub(super) const CROSS_STEP_M: f32 = 0.5;
 
 /// A crossing's search for a long plain route that kept the plain one is
 /// not made again for this long, ms, to a goal this near, m

@@ -5,7 +5,7 @@
 //! gap). Two lines, each a bot's [`super::Note`] (the log's `player N (the server's bot) at T ms ...`):
 //!
 //! - `nav: route jump up|short|down|not down|gave up: from (x, y, z) to (x, y, z), rise R m, try N, after MS ms (then)`: what
-//!   followed each jump the route pressed. A jump up (or level): `up` once a world showed the body up the jump (`motor::is_up`),
+//!   followed each jump the route pressed. A jump up (or level): `up` once a world showed the body up the jump (`body::is_up`),
 //!   `gave up` when the watch ended stuck or by a new life, `short` otherwise (it went on below, or jumped again). A jump down (a gap
 //!   link to a floor more than [`motor::UP_M`] lower, A293): `down` once a world showed the feet on the landing's level
 //!   (`motor::on_landing`), `gave up` as above, `not down` otherwise (the body stayed on top, or came down elsewhere). `is_up` has
@@ -52,7 +52,7 @@ pub enum JumpOutcome {
 
 impl JumpOutcome {
     /// For a jump that rises `rise` m: a jump down (lower by more than [`super::motor::UP_M`]) by `landed` (a world showed the
-    /// feet on its landing, `motor::on_landing`), any other by `up` (a world showed the body up it, `motor::is_up`); else by how
+    /// feet on its landing, `motor::on_landing`), any other by `up` (a world showed the body up it, `body::is_up`); else by how
     /// the watch ended (`then`, `drive.rs` `jump_followed`).
     pub fn of(rise: f32, up: bool, landed: bool, then: &str) -> Self {
         let down = rise < -super::motor::UP_M;
@@ -540,7 +540,7 @@ pub fn over_end_line(end: Vec3, over: f32, feet: Vec3) -> String {
 }
 
 /// [S7] A crouched climb: `nav: crouch climb up|not up: from (..) to (..), rise R m, crouched at its foot T ms before, feet (..)`:
-/// `up` once a world showed the body up it (`motor::is_up`), `not up` when none did within the watch.
+/// `up` once a world showed the body up it (`body::is_up`), `not up` when none did within the watch.
 pub fn crouch_climb_line(up: bool, take_off: Vec3, top: Vec3, after_ms: u32, feet: Vec3) -> String {
     let word = if up { "up" } else { "not up" };
     format!(
@@ -929,7 +929,7 @@ mod tests {
         // A289: the body hopped at the edge and stayed on top; `is_up` called it up.
         let (take_off, landing) = (Vec3::new(20.0, 20.9, -24.5), Vec3::new(19.5, 16.7, -25.0));
         let top = Vec3::new(19.7, 20.95, -24.7);
-        assert!(super::super::motor::is_up(top, take_off, landing), "is_up takes the top for across");
+        assert!(super::super::body::is_up(top, take_off, landing), "is_up takes the top for across");
         assert!(!super::super::motor::on_landing(top, landing));
         assert!(super::super::motor::on_landing(Vec3::new(19.3, 16.72, -25.2), landing));
         let rise = landing.y - take_off.y;
