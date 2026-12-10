@@ -25,6 +25,14 @@ defaults: those keys, plus "wait_ms" (15000, the world's first streaming at
 the first pose), "size" ("1920x1080", the game's window) and "user_cfg"
 ({"r_texture_quality": "2", ...}, written into the prefix's user.cfg).
 
+A pose with "burst": {"frames": n, "walk": m/s, "strafe": m/s, "turn": deg/s,
+"fps": 60} saves n consecutive frames from its settle time on, no rest
+between them, as <name>-000.png and on, while the camera moves one step a
+frame (1/fps s of the walk along its level forward, the strafe to its right,
+the turn to the right about the vertical; each 0 when left out). The camera
+each frame was drawn with is written to <out>/<name>.tsv (eye, forward, and
+the temporal anti-aliasing jitter in pixels, 0 without it).
+
 --game is a game folder whose resources.db and patches are linked (never
 written), e.g. the owner's install's `game`; --content adds a built patch
 (release/build-content's `resources.db.patch_<n>`) over them, and its folder's
@@ -39,6 +47,7 @@ from pathlib import Path
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import time
@@ -87,7 +96,7 @@ def script_of(spec, out, aspect):
         spec = {'poses': spec}
     base = dict(DEFAULTS, **spec.get('capture', {}))
     lines = [f'folder {windows(out)}', f"wait {int(base['wait_ms'])}"]
-    names = set()
+    names, pictures = set(), []
     for raw in spec['poses']:
         raw = {k: v for k, v in raw.items() if v is not None}
         p = dict(base, **raw)
@@ -111,7 +120,33 @@ def script_of(spec, out, aspect):
             fov = base['fov'] if 'fov' in base else vertical(base['hfov'])
         values = [*p['position'], *forward, fov, p['near'], p['far']]
         lines.append(f'pose {name} ' + ' '.join(f'{v:.6f}' for v in values) + f" {int(p['settle_ms'])}")
-    return base, names, '\n'.join(lines) + '\n'
+        burst = raw.get('burst')
+        if burst is None:
+            pictures.append(name)
+            continue
+        frames = int(burst['frames'])
+        if not 1 <= frames <= 999 or len(name) > 48:
+            raise SystemExit(f'pose {name!r}: a burst of 1 to 999 frames')
+        motion = [float(burst.get(k, 0)) for k in ('walk', 'strafe', 'turn')]
+        lines.append(f'burst {frames} ' + ' '.join(f'{v:.6f}' for v in motion) + f" {1000 / float(burst.get('fps', 60)):.6f}")
+        pictures += [f'{name}-{i:03d}' for i in range(frames)]
+    return base, pictures, '\n'.join(lines) + '\n'
+
+
+def burst_cameras(lines, out, size):
+    """Each burst frame's camera from the game's log lines into <out>/<name>.tsv."""
+    w, h = size
+    tables = {}
+    for line in lines:
+        m = re.search(r'capture: frame (\S+) (\d+) ms (\d+) camera((?: 0x[0-9a-f]{8}){8})', line)
+        if not m:
+            continue
+        x, y, z, fx, fy, fz, jx, jy = (struct.unpack('<f', int(v, 16).to_bytes(4, 'little'))[0] for v in m[4].split())
+        tables.setdefault(m[1], []).append(
+            f'{int(m[2])}\t{int(m[3])}\t{x:.5f}\t{y:.5f}\t{z:.5f}\t{fx:.6f}\t{fy:.6f}\t{fz:.6f}\t{jx * w / 2:.4f}\t{jy * h / 2:.4f}')
+    for name, rows in tables.items():
+        (out / f'{name}.tsv').write_text('frame\tms\teye_x\teye_y\teye_z\tforward_x\tforward_y\tforward_z\tjitter_x_px\tjitter_y_px\n'
+                                         + '\n'.join(rows) + '\n')
 
 
 class Run:
@@ -130,9 +165,13 @@ class Run:
     def replay(self):
         sur = self.work / 'map.sur'
         tool = SRP / 'target/release/srp-map-sur'
-        # Built at every run (nothing to do when current): a stale binary never writes the replay.
-        subprocess.run(['nix', 'develop', str(SRP), '--command', 'cargo', 'build', '--release', '-p',
-                        'match-server', '--bin', 'srp-map-sur'], cwd=SRP, check=True, capture_output=True)
+        if 'SRP_MAP_SUR' in os.environ:
+            # A built one, for game data older than this tree reads (the replay needs the map alone).
+            tool = Path(os.environ['SRP_MAP_SUR'])
+        else:
+            # Built at every run (nothing to do when current): a stale binary never writes the replay.
+            subprocess.run(['nix', 'develop', str(SRP), '--command', 'cargo', 'build', '--release', '-p',
+                            'match-server', '--bin', 'srp-map-sur'], cwd=SRP, check=True, capture_output=True)
         env = dict(os.environ, SRP_GAME_DATA=str(self.a.game_data))
         done = subprocess.run([str(tool), str(self.a.map), str(sur), '--minutes', '60'], env=env,
                               capture_output=True, text=True)
@@ -304,7 +343,7 @@ def main():
         run.prefix(base['user_cfg'], f'{w}x{h}')
         run.display(w + 128, h + 128)
         client = run.client(sur, script)
-        log(f'game started: map {a.map}, {len(names)} poses, {w}x{h}')
+        log(f'game started: map {a.map}, {len(names)} pictures, {w}x{h}')
         try:
             code = client.wait(timeout=a.timeout)
         except subprocess.TimeoutExpired:
@@ -314,7 +353,9 @@ def main():
     patches = run.patches_log()
     lines = [x for x in patches.read_text(errors='replace').splitlines() if 'capture:' in x] if patches else []
     for line in lines:
-        print('  ' + line)
+        if 'capture: frame ' not in line:
+            print('  ' + line)
+    burst_cameras(lines, a.out, (w, h))
     missing = sorted(n for n in names if not (a.out / f'{n}.png').exists())
     if code != 0 or missing:
         raise SystemExit(f'capture failed (game exit {code}; missing {", ".join(missing) or "none"}); '

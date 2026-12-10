@@ -1585,6 +1585,11 @@ survarium::game_scene	game	0x9C	ptr<survarium::game>	the game: a visual's insert
 vostok::render::renderer_context	scene	0x416C	ptr<vostok::render::scene>	the scene a frame draws: renderer::render (0x13D010) stores *scene_ptr, its first argument's, at 0x13D210 before it runs the stages
 vostok::render::renderer_context	scene_view	0x4170	ptr<vostok::render::scene_view>	that frame's scene view, its environment at +118h (stage_rain::execute 0x1ADB55, stage_pre_rain::execute 0x17CA64)
 vostok::render::renderer_context	view	0x4E18	f32	the view matrix the frame draws with, 16 f32 (row vectors; 0x149D10 makes world x view at +5018h from it, stage_postprocess keeps it as the frame before's at its +10h, 0x1B34ED)
+vostok::render::renderer_context	projection	0x4F58	f32	the projection the frame draws with, 16 f32 (row vectors): set from the scene's camera; with temporal anti-aliasing push_jittering (0x1BE4A0, called at 0x13D3E3) sets a copy whose third row is moved by the frame's jitter (set_projection 0x14A6F0 at 0x1BE661) and returns the one before
+vostok::render::jitter_frame	even_x	0x18	f32	push_jittering's frame at taa.jitter_offsets: the jitter in pixels taken while bit 0 of the scene view's +1DE08h is clear (EAX points here, lea at 0x1BE556), x: 0.25 stock (0xA2D724, stored at 0x1BE53E)
+vostok::render::jitter_frame	even_y	0x1C	f32	its y: -0.25 stock (0xA2DB64, stored at 0x1BE544)
+vostok::render::jitter_frame	odd_x	0x20	f32	the jitter taken while the bit is set (EAX points here, lea at 0x1BE55C), x: -0.25 stock (stored at 0x1BE54A)
+vostok::render::jitter_frame	odd_y	0x24	f32	its y: 0.25 stock (stored at 0x1BE550)
 vostok::render::stage_postprocess	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (accumulate_motion_vectors 0x1B1B5C, execute 0x1B22CF)
 vostok::render::scene_view	rain_u_scale	0x2E8	f32	the environment's rain_u_scale (environment +1D0h; stage_rain::execute 0x1ADD90 multiplies it by 0.05 into rain_drops_parameters1.z)
 vostok::render::scene_view	rain_v_scale	0x2EC	f32	the environment's rain_v_scale (environment +1D4h; 0x1ADDB1, times 0.4 into rain_drops_parameters1.w)
