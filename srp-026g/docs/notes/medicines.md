@@ -244,8 +244,8 @@ make damage (though it cannot be reduced)".
 - How long (no skills; the painkiller's relief is its 1 s use and 10 s active from the press, the
   medkit's 10 s from its heal's end, 3 s after its press): the medkit first, the painkiller pressed x
   s into its relief, 10 - x s (200 - 20x); pressed together, 8 s (160); the painkiller pressed y s
-  before the medkit (y from 1 to 8), 8 - y s; Potent Painkiller lengthens the painkiller's (+2.5 s a
-  rank since 2026-12-10: pressed up to 5.5 s before the medkit at rank 3, the whole 10 s), a skill
+  before the medkit (y from 1 to 8), 8 - y s; Potent Painkiller lengthens the painkiller's (+5/+6/+7 s
+  since 2026-12-10: pressed up to 5 s before the medkit at rank 3, the whole 10 s), a skill
   that shortens a use time moves its start. Neither relief can be ended early (a bullet does not stop
   the painkiller, and in the medkit's relief does nothing; a used item cannot be pressed again while
   its course runs); only the second press's moment sets the overlap. From a clean pool an overlap of

@@ -130,8 +130,8 @@ package survarium.player
                // -5 % a rank on a medicine that heals (data/influences: a healing line on its card).
                return value * factor(PlayerModifier.DRUG_USING_TIME) * (heals(item) ? 1 - bandaging * 0.05 : 1);
             case 18:
-               // Active time: Potent Painkiller's +2.5 s a rank on a pain protector.
-               return has(item,PAIN_PROTECTION) ? value + painkiller * 2.5 : value;
+               // Active time: Potent Painkiller's +5/+6/+7 s on a pain protector (medical_skills.rs PAIN_DURATION_MS).
+               return has(item,PAIN_PROTECTION) ? value + PAIN_DURATION[painkiller] : value;
             case PAIN_PROTECTION:
                // The hit's coefficient (1 - protection) x max(0, 1 + S58) (medical::protect), in %.
                return 100 - (100 - value) * factor(PlayerModifier.DRUG_HIT_COEFF);
@@ -310,6 +310,9 @@ package survarium.player
 
       // Fleet Foot's (medical_skills.rs SPEED_BONUS).
       private static const SPEED_BONUS:Array = [0,0.03,0.04,0.05];
+
+      // Potent Painkiller's seconds (medical_skills.rs PAIN_DURATION_MS).
+      private static const PAIN_DURATION:Array = [0,5,6,7];
 
       // An antitoxin's card: its infection cure (13) and no other healing above 0, as the exe's
       // medical::antitoxin (a drug that heals the infection pool and nothing else).

@@ -24,25 +24,25 @@
           "postfix": "st_srp_medical_seconds",
           "skill_descriptions": [
             [
-              " <green>+2.5",
+              " <green>+5",
               " 0",
               "</green>",
               ""
             ],
             [
-              " <green>+2.5",
-              " +2.5",
-              "</green>",
-              ""
-            ],
-            [
-              " <green>+2.5",
+              " <green>+1",
               " +5",
               "</green>",
               ""
             ],
             [
-              "<green> +7.5",
+              " <green>+1",
+              " +6",
+              "</green>",
+              ""
+            ],
+            [
+              "<green> +7",
               0,
               "</green>",
               ""

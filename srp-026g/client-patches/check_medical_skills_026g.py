@@ -221,7 +221,7 @@ def run(data,padding=0,kit=0):
         g.ranks(rank|(2<<3))
         bandaging=2 if rank<=3 else 0
         for site,regs in [(0x33d41b,dict(ebp=item,ebx=PLAYER)),(0x33d852,dict(edi=item,ebp=PLAYER)),(0x33dd65,dict(edi=item,ebx=PLAYER))]:
-            close(g.step(site,6,xmm=10000,**regs),10000+painkiller*2500)
+            close(g.step(site,6,xmm=10000,**regs),10000+(0,5000,6000,7000)[painkiller])
         close(g.step(0x33d41b,6,xmm=1000,ebp=healing,ebx=PLAYER),1000)
         close(g.step(0x33d486,6,xmm=1000,ebp=healing,ebx=PLAYER),1000*(1-.05*bandaging))
         close(g.step(0x33d486,6,xmm=1000,ebp=other,ebx=PLAYER),1000)

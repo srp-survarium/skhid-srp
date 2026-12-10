@@ -13,7 +13,7 @@ Fleet Foot) are not released.
 | 1 | 0 | 342 | Brothers in Arms | Incoming allied damage -50% | One rank |
 | 1 | 0 | 302 | Fast Bandaging | First-aid kit and bandage use time -5% | -10% |
 | 1 | 0 | 324 | Second Wind | +20/+30/+40 stamina as an antitoxin takes effect | +40 |
-| 2 | 3 | 301 | Potent Painkiller | Painkiller duration +2.5 s (no protection since 2026-12-10) | +7.5 s |
+| 2 | 3 | 301 | Potent Painkiller | Painkiller duration +5/+6/+7 s (no protection since 2026-12-10) | +7 s |
 | 2 | 3 | 311 | Metabolism | Regeneration starts 0.5 s sooner | 1.5 s sooner |
 | 2 | 3 | 312 | Medical Training | First-aid kit and bandage healing +8% | +24% |
 | 2 | 3 | 314 | Sharp Eye | Aim time -12/-15/-18% while an antitoxin is active | -18% |
@@ -46,22 +46,25 @@ Points held: tier 1 = 6, tiers 1-2 = 18, tiers 1-3 = 26, tiers 1-4 = 38; a full 
 ## Potent Painkiller: time only (the owner, 2026-12-10)
 
 The owner: "the painkiller's factor −0.01 a rank skill should change to not increase pain protection and
-only increase time (it can be a bit more to cover for the nerf)".
+only increase time (it can be a bit more to cover for the nerf)"; then the time: "10 -> 15/16/17".
 
-- **Potent Painkiller** (301): the painkiller's active time +2.5 s a rank (was +1.5 s): 12.5, 15 and
-  17.5 s instead of 10 (11.5, 13 and 14.5 before); its pain protection is the painkiller's own at every
-  rank, the hit's coefficient 0.9 (was 0.9 - 0.01 a rank, 0.87 at rank 3). 2.5 s is a pick for "a bit
-  more", for the owner to retune. Ranks, place and transport (modifier 43, bits 0..2) unchanged.
-- Where: `medical_skills.rs` `Skills::pain_duration_ms` (start, tick, restore, HUD, overdose's
-  `Running`); `medical::protect` no longer reads the skill (`pain_coefficient` is gone); the lobby's Alt
-  medicine card (`MatchEffects.as`: Duration 10 -> 17.5 s at rank 3, pain protection as the card's);
-  the skill's tooltip (`medical-skills-1.json`, +2.5 s a rank, +7.5 s) and its description in the twelve
-  languages ("Adds to the painkiller's duration:"). The server and the bots do not model the skill.
+- **Potent Painkiller** (301): the painkiller's active time +5, +6 and +7 s at ranks 1, 2 and 3 (was
+  +1.5 s a rank): 15, 16 and 17 s instead of 10 (11.5, 13 and 14.5 before); its pain protection is the
+  painkiller's own at every rank, the hit's coefficient 0.9 (was 0.9 - 0.01 a rank, 0.87 at rank 3).
+  Ranks, place and transport (modifier 43, bits 0..2) unchanged.
+- Where: `medical_skills.rs` `PAIN_DURATION_MS` (one table, by rank), read by
+  `Skills::pain_duration_ms` (start, tick, restore, HUD, overdose's `Running`); `medical::protect` no
+  longer reads the skill (`pain_coefficient` is gone); the lobby's Alt medicine card (`MatchEffects.as`
+  `PAIN_DURATION`, the same seconds: Duration 10 -> 17 s at rank 3, pain protection as the card's); the
+  skill's tooltip (`medical-skills-1.json`: +5, then +1 and +1, +7 at the full rank) and its description
+  in the twelve languages ("Adds to the painkiller's duration:"). The server and the bots do not model it.
 - The overdose (medicines.md): with one Black Market Medkit the overlap is at most its relief's 10 s at
-  every rank, as before (the painkiller's relief, its 1 s use and its active time, is 11 s or more); only
+  every rank, as before (the painkiller's relief, its 1 s use and its active time, is 11 s or more); at
+  rank 3 the painkiller pressed up to 5 s before the medkit (2.5 s before) still covers all of it. Only
   back to back medkits (the second's relief 3 s after the first's ends: its use and heal; 2.8 s with
-  Fast Bandaging 2) can share a longer painkiller: at most 11 + 2.5 x rank - 3 s, at rank 3 15.5 s
-  (12.5 s before: +3 s, 60 of the infection pool's 100; an overlap of 5 s already kills from a full pool).
+  Fast Bandaging 2) can share a longer painkiller: at most its relief - 3 s, 13, 14 and 15 s at ranks
+  1 to 3 (10, 11 and 12.5 s before; rank 3 +2.5 s, 50 of the infection pool's 100; an overlap of 5 s
+  already kills from a full pool).
 
 ## The antitoxin column of 2026-12-06 (owner decisions)
 

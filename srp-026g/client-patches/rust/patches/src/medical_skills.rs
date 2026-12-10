@@ -346,6 +346,9 @@ const FLEET_FOOT: Field = Field::new(14, 2, 3);
 /// Modifier 45's width.
 const COMBO_BITS: u32 = 16;
 
+/// Potent Painkiller: ms added to the painkiller's active time, by rank (the
+/// owner, 2026-12-10: "10 -> 15/16/17"; its protection the painkiller's own).
+const PAIN_DURATION_MS: [f32; 4] = [0.0, 5000.0, 6000.0, 7000.0];
 /// Concentration: reload speed added while an antitoxin is active, by rank.
 const RELOAD_BONUS: [f32; 4] = [0.0, 0.10, 0.15, 0.20];
 /// Second Wind: energy given as an antitoxin's active time begins, by rank.
@@ -424,10 +427,10 @@ impl Skills {
         native * (1.0 - f32::from(self.bandaging) * 0.05)
     }
 
-    /// Potent Painkiller: the painkiller's active time, 2.5 s longer a rank;
-    /// its protection stays the painkiller's own (the owner, 2026-12-10).
+    /// Potent Painkiller: the painkiller's active time, longer by its rank's
+    /// [`PAIN_DURATION_MS`].
     pub fn pain_duration_ms(self, native: f32) -> f32 {
-        native + f32::from(self.painkiller) * 2500.0
+        native + PAIN_DURATION_MS[usize::from(self.painkiller)]
     }
 
     /// Metabolism: the delay after a hit before a pool regenerates, 0.5 s
@@ -743,7 +746,9 @@ mod tests {
             brothers: true,
             ..Skills::default()
         };
-        assert_eq!(s.pain_duration_ms(10_000.0), 17_500.0);
+        for (rank, want) in [(0, 10_000.0), (1, 15_000.0), (2, 16_000.0), (3, 17_000.0)] {
+            assert_eq!(Skills { painkiller: rank, ..Skills::default() }.pain_duration_ms(10_000.0), want, "{rank}");
+        }
         assert!((s.use_time(1000.0) - 900.0).abs() < 0.001);
         assert_eq!(s.regeneration_delay_ms(5_500), 4_000);
         assert_eq!(s.regeneration_delay_ms(1_000), 0);
@@ -889,7 +894,7 @@ mod tests {
         let relief = Relief::AfterHeal(ReliefMs::parse(Some(10.0)));
         let skills = Skills { painkiller: 3, ..Skills::default() };
         assert_eq!(relief.active_ms(1000.0, skills), 11_000.0, "no Potent Painkiller");
-        assert_eq!(Relief::Painkiller.active_ms(10_000.0, skills), 17_500.0);
+        assert_eq!(Relief::Painkiller.active_ms(10_000.0, skills), 17_000.0);
         // In its use time and its heal: no relief; then the medkit's, never the painkiller's.
         assert_eq!(relief.source(500, 11_000), None);
         assert_eq!(relief.source(0, 10_001), None);
