@@ -314,10 +314,11 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/trap_stock_hit.rs`, `src/trap_stock_hit.toml`, `src/vostok/trap.rs`, `check_trap_stock_hit_026g.py` | Patch 151: a gun-stock hit disarms a trap (`../docs/notes/trap-stock-hit.md`): one lohook at `booby_trap_core::hit`'s entry (`trap.hit`); its check runs the hit in the original and the patched exe (needs Unicorn) |
 | `rust/patches/src/text_input.rs`, `check_text_input_026g.py` | Patch 52: ignore a character event whose Scaleform text field has lost its AS3 receiver; reproduces the PIN-entry crash and checks native register/stack behavior (needs Unicorn) |
 | `rust/patches/src/particle_room.rs`, `src/particle_room.toml`, `src/vostok/effect_presenter.rs`, `check_particle_room_026g.py` | Patch 122: the game world's particle presenters hold 32 effects, not six (README "Room for a presenter's particle effects"): five lohooks, a heap room per presenter, no entry for a play into a full list; its check runs the constructors, push_back, deserialize's local list, the swap and a play in the original and the build (needs Unicorn) |
-| `weapon_camo_026g.asm`, `weapon_camo_026g.section.bin` | The source of patch 44's code (a weapon wears the camouflage its item holds) and that code assembled for `.srpw`, its own section on the page after `.srpc` (0xA42A000), which `patch_026g.py` reads. Assembling the source again gives the same bytes |
+| `weapon_camo_026g.asm`, `weapon_camo_026g.section.bin` | The source of patch 44's code (a weapon wears the camouflage its item holds) and that code assembled for `.srpw` (0xA42A000), the three pages after the death camera's, which `patch_026g.py` reads (a section of its own until 2026-12, now the last three pages of `.srpc`). Assembling the source again gives the same bytes |
 | `rust/patches/src/weapon_camo.rs`, `weapon_camo.toml` | Patch 44's part in the baker (Rust, one lohook at `bake.own_camouflage`, 0x12E124): a weapon's bake takes only the camouflage textures its patch names (the colours and the `_smap`, not the `_nmap`, a cloth's weave), never the surface's own `<diffuse>_camo...`; `check_weapon_camo_026g.py` runs the site |
 | `research_026g.asm`, `research_arena/`, `../crates/research-rule/` | Patch 53 (Research): four aligned assembly entries, the integer rules in Rust, and the cook, rule slots and UI integration in Rust |
 | `link_026g.py` | The arena's linker (below, "The arena"): every block's C and NASM sources compiled to ELF32 objects and linked by GNU ld at `.srpx`'s VA, at every build, its generated sources written first; it prints the blocks and the arena's SHA-256 (`--symbols` every symbol's VA, `--generate` only the generated sources). Needs gcc (`-m32`), GNU ld and NASM 2.16 (`nix develop ./srp-026g`) |
+| `section_guard_026g.py` | The section guard of the Unicorn checks (below, "The arena"): `python section_guard_026g.py check_<patch>_026g.py <exe>` runs a check with the built exe's section protections watched, which the checks themselves do not model: a write into a section that is not writable (`.text`, `.rdata`, `.srp`, `.srpc`, `.srpx`), by the emulated code or by a stub of the check, and an instruction run in `.srpd` or `.srpxd` (needs Unicorn) |
 | `engine_026g.tsv`, `engine_026g.py` | The engine-function library (below, "Calling the game's functions"): its functions, one row each, and the generator of `engine_026g.h`, `.inc`, `.rs`, `.asm` and `raw_026g.rs` from those rows and the re-kit's ABI rows: written by every build, not committed (the C declarations, their externs for NASM, their declarations for Rust, the Rust patches' `raw`, and the thunks, the arena's block `engine.code`) |
 | `check_engine_026g.py` | The library's ABI check: every thunk against the rows and the original exe, and wrong rows it must reject (needs Unicorn; the self-test runs it) |
 | `match_keys_026g.asm`, `check_match_keys_026g.py` | Patch 58: the keys 1, 2 and 3 pick a kit while the kits are shown (none for a key pressed before they came or in their first second), and the match chat option (the arena's blocks `match_keys.code` and `match_keys.state`); its check runs the four entries from the game's sites and the game's own input tick, the game's own cc_value<bool> constructor, command lookup and execute on made-up objects (needs Unicorn) |
@@ -358,21 +359,32 @@ release's. The "Result" row is the build of the revision named in it.
 | `survarium_login_server.crt` | The login certificate (the same file as `srp-021d/certs/survarium_login_server.crt`) |
 | `launcher/` | The game's launcher made to work again, and to keep these files current: its patch tool, the one piece of new code, the self-test and its own README. Its updater is `../../client/updater` |
 
-## The arena (`.srpx`) and call shapes
+## The arena (`.srpx`, `.srpxd`) and call shapes
 
 Two things keep a new exe patch from the mistakes PR #297 shipped
 (`docs/notes/client_patch.md` sections 0.3 and 0.4).
 
-**`.srpx`, the arena.** The exe's section table holds twelve entries (it is
-at file 0x210 and the headers end at 0x400); the game's seven plus `.srp`,
-`.srpd`, `.srpc` and `.srpw` take eleven. The twelfth is `.srpx`, a growing
-arena, so a later patch need not add a section of its own. **A patch is
-plain C or NASM, and the tooling links it** (`link_026g.py`): it declares
-its blocks in `patch_026g.py`'s `ARENA`, an `ArenaBlock(name, kind, align,
-sources)` each (`kind` "code", "data" or "state"; `sources` its `.c` and
-`.asm` files); every source becomes an ELF32 object (`nasm -f elf32`, `gcc
--m32 -c` with Research's flags) and GNU ld links them all at `.srpx`'s VA,
-one output section per block in `ARENA`'s order (a code block takes its
+**`.srpx` and `.srpxd`, the arena.** The exe's section table holds twelve
+entries (it is at file 0x210 and the headers end at 0x400); the game's seven
+plus `.srp`, `.srpd` and `.srpc` take ten (`.srpc` is the death camera's
+page and then `.srpw`'s three, the weapon camouflage's: one code section
+since 2026-12). The last two are a growing arena, so a later patch need not
+add a section of its own: `.srpx`, its code (read and execute), and from
+the next page `.srpxd`, its data and state (read and write). **No section
+of the exe is both writable and executable**: `build()` stops on one
+(`refuse_writable_code`). So whatever is written at run time, by a patch or
+by the game into an object a patch hands it (a console variable, a list
+node, a type descriptor's name cache), is a data or state block's, never a
+constant of a code block, where a write is an access violation
+(client_patch.md 0.3; `section_guard_026g.py` runs a Unicorn check with the
+sections' protections watched). **A patch is plain C or NASM, and the
+tooling links it** (`link_026g.py`): it declares its blocks in
+`patch_026g.py`'s `ARENA`, an `ArenaBlock(name, kind, align, sources)` each
+(`kind` "code", "data" or "state"; `sources` its `.c` and `.asm` files);
+every source becomes an ELF32 object (`nasm -f elf32`, `gcc -m32 -c` with
+Research's flags) and GNU ld links them all at `.srpx`'s VA, one output
+section per block: the code blocks in `ARENA`'s order, then from the next
+page the data and state blocks in `ARENA`'s order (a code block takes its
 sources' `.text` and `.rodata`, a data block `.data`, a state block `.bss`).
 Sizes and VAs are what the link gives: nothing is reserved or pinned, and
 two PRs adding blocks do not collide. Calls between patches are by symbol
@@ -423,7 +435,7 @@ link_026g.py --sizes` prints their bytes, pages and languages):
 
 | Block | Patch | Language |
 |---|---|---|
-| `research.code`, `research.state` | 53, Research (its state `rn_state`) | NASM, C |
+| `research.code`, `research.data`, `research.state` | 53, Research (the cook's type descriptor; its state `rn_state`) | NASM, Rust |
 | `artefacts.code` | 54, the artefacts | NASM |
 | `engine.code` | the engine-function library | NASM (generated) |
 | `match_keys.code`, `match_keys.state` | 58, the kit keys and the match chat option | NASM |
@@ -3349,10 +3361,11 @@ positions against the units' shapes, which the mode config carries (`capture_zon
   0x23B351 (the match's first message by mode) becomes a `jmp` of the welcome stub: mode 5's is
   `st_start_match_welcome_message_5`.
 - **The section** `.srpx` (0xA42D000, after `.srpw`'s three pages) is the arena of the later
-  patches (the twelfth and last section table entry; "The arena" above, client_patch.md 0.3).
-  Research has its first two blocks: `research.code` (the 256 bytes of `research_026g.asm`,
+  patches ("The arena" above, client_patch.md 0.3; its data and state in `.srpxd` since 2026-12).
+  Research has its first blocks: `research.code` (the 256 bytes of `research_026g.asm`,
   four `jmp near`: research_register, research_hud, research_welcome and research_icons;
-  then the Rust code and its constants) and `research.state` (`rn_state`: the cook, the hud's
+  then the Rust code and its constants), `research.data` (the cook's RTTI type descriptor, whose
+  name cache type_info::name writes) and `research.state` (`rn_state`: the cook, the hud's
   cache; zeroed), linked from source (`python link_026g.py` prints their addresses). The next blocks are patch
   54's, the engine library's and patch 58's.
 - **The register hook**: `mov eax,ebx / call 0x1EC170` at 0x1E9B4C of the game's constructor (after

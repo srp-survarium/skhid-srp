@@ -176,8 +176,9 @@ Every C→S id is fixed length (transport.md §4), so no id carries a length; 0x
 - **NX_COMPAT** (2026-11-07). The exe opts in to DEP. On macOS, Wine maps a 32-bit
   image without it as executable memory, and Metal then crawls: minutes before the
   first frame on macOS 26+ (DXMT issue #161). With the flag, Windows enforces DEP for
-  the game and Wine does too: none of our patches allocates or writes executable memory
-  at run time (`.srp`/`.srpx` are executable sections of the image), and the Mac runs
+  the game and Wine does too: none of our patches allocates executable memory at run
+  time (`.srp`, `.srpc` and `.srpx` are executable sections of the image, none of them
+  writable: 0.3), and the Mac runs
   (local matches against srp, lockstep held) used it. NX_COMPAT also turns off Windows'
   ATL thunk emulation, which the game does not use as far as known. Before the release
   that ships it: one run on Windows and one on Linux, and a line in its notes.
@@ -1481,7 +1482,8 @@ The old bytes' jumps all landed inside them; nothing else aims inside; no base r
   as tdm_rule_core_cook's (locator 0xA524C0, hierarchy 0xA4718C: attributes 1, four bases) with
   that hierarchy's base class descriptors of translate_query_cook 0xA38D74, cook_base 0xA38D24 and
   noncopyable 0xA40010. The descriptor's second word (type_info's name cache) is written by
-  type_info::name: `.srpx` is writable.
+  type_info::name: the descriptor is in the arena's data (the block `research.data`, in
+  `.srpxd`, writable), not with the code (0.3).
 - **Rule vtables** (PROVEN, tdm 0xA15DA4, timelimit 0xA06E2C, kd 0xA177D4): 0 delete (0x266710:
   the base vtables back, 0xF1850, free), 1..6 the resource's, 7 `on_event(type, data, time)`
   `ret 0Ch` (a kill is type 1, `data = {killer, victim}`; 0 the match started; the world's
@@ -2922,17 +2924,63 @@ Please reinstall the application and try again" (string 0x9DEF00, pushed at
   retail one does (the mounter reads the 256 signature bytes after the
   file table, section 0.1).
 
-### 0.3 `.srpx`, the arena of the later patches (generic tooling, 2026-10-22; linked from source since 2026-10-23) — PROVEN bytes: the self-test's arena and link checks pass, check_research_026g.py's and check_artefacts_026g.py's output is main's, check_engine_026g.py passes; not run in a game
+### 0.3 `.srpx` and `.srpxd`, the arena of the later patches (generic tooling, 2026-10-22; linked from source since 2026-10-23; code and data two sections since 2026-12) — PROVEN bytes: the self-test's arena and link checks pass, check_research_026g.py's and check_artefacts_026g.py's output is main's, check_engine_026g.py passes; not run in a game
 
 The exe's section table has room for twelve entries: it begins at file 0x210
 and the headers end at 0x400, where the first section's bytes begin, so
 0x400 - 0x210 = 0x1F0 = 12 x 40 bytes. The game's seven sections and ours,
-`.srp`, `.srpd`, `.srpc` and `.srpw`, take eleven. The twelfth and last is
-`.srpx`, which Research (patch 53, #297) made first: code, initialized data
-and writable (0xE0000060), on the page after `.srpw`'s three pages
-(`ARENA_VA` = 0xA42D000). It is the arena every later patch's code, data
-and state goes in, so no patch needs a PE section of its own again (the
-table is full).
+`.srp`, `.srpd` and `.srpc`, take ten. The last two are the arena, which
+Research (patch 53, #297) made first, from the page after `.srpw`'s three
+pages (`ARENA_VA` = 0xA42D000): `.srpx`, its code blocks (code, execute,
+read: 0x60000020), then from the next page `.srpxd`, its data and state
+blocks (initialized data, read, write: 0xC0000040). It is where every later
+patch's code, data and state goes, so no patch needs a PE section of its own
+again (the table is full).
+
+**No section is both writable and executable** (2026-12). Until then the
+arena was one section, `.srpx`, with code, data and state interleaved and
+every page writable and executable (0xE0000060). Now:
+
+- the link places the code blocks first, each kind in `ARENA`'s order, and
+  the data and state blocks from the next page (`link_026g.py` `placed()`,
+  `Linked.data_va`); `add_arena` makes the two sections of the two parts,
+  and `build()` stops on any section that is both writable and executable
+  (`refuse_writable_code`; the self-test shows it refuse a writable `.srpx`);
+- the section table entry `.srpxd` needed was `.srpw`'s: `.srpc` (the death
+  camera's page) and `.srpw` (the weapon camouflage's three) were adjacent
+  read-and-execute sections and are one, `.srpc`, with every byte where it
+  was (these notes keep the name `.srpw` for its three pages);
+- **what is written at run time is in a data or state block.** A code block
+  holds its sources' `.text` and `.rodata`: a C `const` or string, a NASM
+  label of `section .text` or `.rodata`, a Rust `static` without interior
+  mutability, a vtable, a jump table. A write there, ours or the game's into
+  an object a patch hands it, is an access violation, and so is running
+  anything of a data or state block (the exe is NX_COMPAT). So an object
+  the game constructs, links into a list, counts references of or caches
+  into is `.data`/`.bss` (NASM `section .data`/`.bss`, a C global that is
+  not `const`, a Rust static with an `UnsafeCell`: `GameCell`, `Lock`, an
+  atomic, a `<Kind>Storage` in one). The one constant the game could write
+  was Research's RTTI type descriptor (type_info::name caches the
+  undecorated name in its second word): an `UnsafeCell` now, in the block
+  `research.data`;
+- code is written at run time only through `vostok/hook.rs`, in the game's
+  `.text`, with VirtualProtect around the write: `retarget` (patch 293's
+  processor variants, at the start) and `unlock_on_demand` (the hooks
+  installed on demand: the memory profile's gates, the replay reader's, the
+  lobby's timing). `Unlocked::restore` gives the pages their protection back
+  the last site first: two sites of one page are told the writable
+  protection as the second one's old one, and in the order made that page
+  stayed writable and executable (check_memory_profile_026g.py models the
+  pages);
+- `section_guard_026g.py` runs any Unicorn check with the built exe's
+  section protections watched (the checks map everything readable, writable
+  and executable): a write into a section that is not writable, by the
+  emulated code or by a stub standing for the game, and an instruction run
+  in `.srpd` or `.srpxd`.
+
+`ARENA_LIMIT` bounds the two parts together (the data follows the code, so
+either takes what is left); `python link_026g.py --sizes` prints each
+part's bytes and what is left.
 
 **Each patch is plain C or NASM; the tooling links it.** A patch that wants
 room declares its blocks in `patch_026g.py`'s `ARENA`: an
@@ -2946,8 +2994,10 @@ them at every build (the self-test's, the release's, every check script's):
    -fno-pic -fno-builtin -fno-stack-protector -msse2 -mfpmath=sse
    -mincoming-stack-boundary=2 -fno-asynchronous-unwind-tables ...
    -Werror`, Nix hardening off) for `.c`;
-2. a linker script made from `ARENA`: one output section per block, in
-   `ARENA`'s order, each at the next multiple of its alignment, holding of
+2. a linker script made from `ARENA`: one output section per block, the
+   code blocks in `ARENA`'s order and then, from the next page, the data and
+   state blocks in `ARENA`'s order, each at the next multiple of its
+   alignment, holding of
    each of its sources (in the order given) for a code block their `.text`
    then their `.rodata`, for a data block their `.data`, for a state block
    their `.bss` (zeros in the file, as every state was);
@@ -2978,8 +3028,8 @@ a block with nothing in it; an arena past `ARENA_LIMIT` (0x370000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
-it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left). `.srpx` is the image's last section, so nothing in the file's
-layout bounds it; the limit itself costs nothing (the section's virtual size,
+it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left). `.srpx` and `.srpxd` are the image's last sections, so nothing in the file's
+layout bounds them; the limit itself costs nothing (the sections' virtual sizes,
 and SizeOfImage, are the linked arena's bytes, not the limit), while a larger
 arena costs its own bytes of the address space at the image's end, which the
 engine's arenas and the video driver would otherwise find free).
@@ -3010,17 +3060,18 @@ exe's, and stops when it is not the arena its self-test linked.
 ```
 section table (0x210..0x400): 12 slots
   .text .rdata .data STLPORT_ .tls .rsrc .reloc   (the game's 7)
-  .srp .srpd .srpc .srpw                           (ours, 8..11)
-  .srpx                                            (the arena, 12)
+  .srp .srpd .srpc                                 (ours, 8..10; .srpc holds .srpw's three pages)
+  .srpx .srpxd                                     (the arena's code and its data, 11 and 12)
 
-.srpx (VA 0xA42D000), its first blocks (`link_026g.py` prints every block):
-  research.code    code  0x1000  research_026g.asm + research_arena   -> 0xa42d000, 0x3874
-  research.state   state 0x1000  research_arena STATE                 -> 0xa431000, 0x44
-  artefacts.code   code  0x1000  artefacts_026g.asm                   -> 0xa432000, 0x440
-  engine.code      code  0x1000  engine_026g.asm (0.5)                -> 0xa433000, 0x5dd
-  match_keys.code  code  0x1000  match_keys_026g.asm (patch 58)       -> 0xa434000, 0x168
-  match_keys.state state 0x1000  its option's variable, kit_keys      -> 0xa435000, 0x50
-  (a new block: wherever its row goes; the link places it and every block after it)
+the arena (VA 0xA42D000; `link_026g.py` prints every block), on 2026-12-10:
+  .srpx   0xa42d000..0xa58d5e4  read, execute   the 16 code blocks, in ARENA's order
+    bullet_bounds.code, match_stat_map.code, weight_ui.code, research.code, artefacts.code, ...,
+    patches.code (0xa43d000, 0x14e0b8 bytes), ..., ambient_021.code
+  .srpxd  0xa58e000..0xa7917cc  read, write     the 12 data and state blocks, in ARENA's order
+    weight_ui.state, research.data, research.state, match_keys.state, hide_ui.data, ...,
+    patches.data (0xa595000, 0xeab00 bytes), patches.state (0xa680000, 0x111734 bytes), ..., detail.data
+  0x3647cc bytes of ARENA_LIMIT 0x370000: 0xb834 left
+  (a new block: wherever its row goes; the link places it among the blocks of its part)
 ```
 
 **What changed with the link (2026-10-23).** Before it each block's bytes
@@ -3066,8 +3117,8 @@ INSTALLS rows and check 42 are gone, and `link_026g.py --write` moved
 
 **The older fixed sections, later.** `.srp` (the upload code and the small
 caves at fixed offsets: `SPOT_OFFSET`, `KIT_CHANGE_OFFSET`, ...), `.srpd`
-(their state, at fixed offsets of one page), `.srpc` and `.srpw` (each
-`.bin` assembled with `-DCAVE`/`-DSTATE`/`-DPREVIEW`/... naming other
+(their state, at fixed offsets of one page), `.srpc` and `.srpw` (one
+section, `.srpc`, since 2026-12; each `.bin` assembled with `-DCAVE`/`-DSTATE`/`-DPREVIEW`/... naming other
 patches' VAs) are out of this change. Moving one onto the link: its `.asm`
 made relocatable (no `org`, `-D` addresses of other patches replaced by
 `extern` symbols, its state a `.bss` in a state block), one `ARENA` row, its
