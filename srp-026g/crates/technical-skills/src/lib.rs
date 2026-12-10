@@ -329,7 +329,7 @@ impl Skills {
             return false;
         }
         let low = (value as i32 + if value < 0.0 { LOW as i32 } else { 0 }) as u32;
-        low / weight(TOXIC) % (u32::from(FIELDS[TOXIC].ranks) + 1) != 0
+        !(low / weight(TOXIC)).is_multiple_of(u32::from(FIELDS[TOXIC].ranks) + 1)
     }
 
     /// Arms Race keeps smoke grenades non-damaging, including for a player who learned Toxic Smoke.
