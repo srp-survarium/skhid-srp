@@ -6,12 +6,13 @@ leave every bot decision as it was. A behaviour change (a fix, a new mode) has i
 
 - `gate.sh`: the per-PR gate, run from the repository root in the dev shell:
   `nix develop ./srp-026g --command bash srp-026g/scripts/bot-refactor/gate.sh`
-  1. `cfg_boundary.py` on the working tree against the merge-base with `BASE` (the branch the PR goes into);
+  1. `cfg_boundary.py` on the working tree against the merge-base with `BASE` (the branch the PR goes into; default the
+     newest `origin/refactor/bots-*`);
   2. clippy `--release --no-deps` of the match-server lib and bins **without** `cfg(test)` (the decision digests prove
      only the test build, so the server's own build is checked on its own), and a check of the lib's tests with the
      test-only features (`client-test`, `jump-test`);
   3. clippy of the lib's tests, the release test binary, and the unit tests of `TESTS` (default `v026g::bots::`),
-     failing when a filter ran 0 tests;
+     failing when a filter ran 0 tests (`TEST_THREADS`, default 4, after the same memory wait as the builds);
   4. the test names (`tests.txt`, `ignored.txt`); with `SAME_TESTS=1` they must equal the base run's (a pure move).
   `BASE_RUN=<the base's own gate run>`: a clippy finding or a failing test the base had too does not fail the PR (the
   dev shell's toolchain may not be the one the base was kept clean with); a clippy failure its findings do not explain
