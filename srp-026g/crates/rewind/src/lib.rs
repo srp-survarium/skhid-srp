@@ -227,7 +227,7 @@ impl Level {
 
     /// The level of an age it carries exactly; none for any other ms.
     pub fn of_ms(ms: u32) -> Option<Level> {
-        (ms.is_multiple_of(Self::STEP_MS) && ms <= Age::MAX.ms()).then(|| Level((ms / Self::STEP_MS) as u8))
+        (ms.is_multiple_of(Self::STEP_MS) && ms <= Age::MAX.ms()).then_some(Level((ms / Self::STEP_MS) as u8))
     }
 
     /// The least level that is not younger than `age`.

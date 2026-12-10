@@ -16,7 +16,8 @@ and the path both the draw and the hit test place a target with. It is patch
 105's crate (PR #1291, never merged) with the switch off by default, the
 record's refusals as values, and no non-finite place kept.
 
-Implemented and host-tested (`tools/check cargo:rewind`: its tests and Clippy).
+Implemented and host-tested (`tools/check cargo:rewind` on 2026-12-10: 12 tests
+and Clippy with no warnings).
 No game or server code uses the crate: no exe patch, no message, no world
 change, nothing a match computes. Not native-tested, not played, not released.
 This is not one of the plan's gates: the trial keeps the native match machine

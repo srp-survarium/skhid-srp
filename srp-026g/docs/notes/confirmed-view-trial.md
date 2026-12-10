@@ -12,13 +12,44 @@ not released.
 
 ## What a player notices in a trial match
 
-- Other players are drawn a little in the past, at places the world has confirmed: a player
-  who stops or turns no longer slides on and snaps back.
-- A shot is tested against the target where the shooter saw him. The hit he sees is the hit
-  every game computes, and the target's late move does not take it away.
-- The cost: a target can be hit for up to the drawn age longer after he reached cover on his
-  own screen (at most the match's cap, 150 ms), on top of today's route between the two.
+- Other players are shown from places the world has confirmed. How far forward of such a
+  place is the match's number (the forward share): at 0 they stand where they stood a
+  moment ago, at 100 where they are now if they went on as they did then.
+- A shot is tested against the target where the shooter's game showed him. The hit he sees
+  is the hit every game computes, and the target's late move does not take it away.
+- The cost at a forward share of 0: a target can be hit for up to the drawn age longer
+  after he reached cover on his own screen. At 100: he can be hit a few centimetres from
+  where he was, when he changed direction inside that age.
 - His own player, and the one the camera follows when he spectates, are at the present.
+
+## The display policy, measured
+
+The owner, 2026-12-10: "135 ms sounds too much for competitive shooter", and "as close to
+reality as possible, for some that might mean interpolation into the future, for others it
+might mean showing in past". Measured on 8 recorded matches (96,557 frames a ping class,
+both players at that round trip): the shown place against the target's true place at that
+moment, in cm. The places are the bots' movement model (held keys, the 0.3 s speed blend,
+turns; no walls, jumps or hits), so a runner stopped by a wall is not in these numbers.
+
+| Shown | 20 ms | 40 ms | 60 ms | 100 ms |
+|---|---|---|---|---|
+| Today: predicted, snapped (mean / p90 / p99) | 0.3 / 0.7 / 3.4 | 0.5 / 1.5 / 5.8 | 1.0 / 2.8 / 10.1 | 2.1 / 6.5 / 19.7 |
+| Forward by the whole age, from the ring (age 60 / 75 / 90 / 135) | 0.9 / 2.4 / 5.7 | 1.5 / 4.0 / 9.5 | 2.3 / 5.8 / 13.2 | 4.7 / 11.9 / 25.8 |
+| The confirmed past, the same ages | 18 / 30 / 30 | 23 / 38 / 38 | 27 / 45 / 45 | 41 / 68 / 68 |
+| 0.69's rule on a 50 ms tick (age 100 / 150 / 150 / 200) | 30 / 50 / 50 | 45 / 75 / 75 | 45 / 75 / 75 | 60 / 100 / 100 |
+
+- Forward is 10 to 20 times closer than any past view, also in the 250 ms after a change
+  of the movement keys (40 ms: 2.7 cm mean against 21): a change moves a body only a few
+  centimetres in its first 100 ms.
+- Switching between forward and past by how steady a target is was worse than always
+  forward (12 cm mean at 40 ms, and the switch is itself a jump of 19 to 40 cm).
+- An input is known to another game its sender's and receiver's one-way latencies and
+  about 16 ms after its time (27 ms at p90, 49 at p99). The ages above keep the confirmed
+  place final in over 99 % of frames. Patch 105's 135 ms was the latest player's p90 with
+  its margins, one age for everyone.
+- Recommended, pending the owner: forward share 100, the age each game declares, cap 150.
+  The ring rule needs no simulation of the other player, which is what the saving below
+  needs to show him near the present.
 
 ## Two results, one after the other
 
@@ -43,23 +74,25 @@ A game's own estimate, declared into the world, as 0.69's `ping_input` is:
 - No new message and no per-tick protocol. A server "inputs complete up to T" message or
   0.69's per-tick updates would shorten the age and close the gap below; they are later work.
 
-Measured on 60 recorded matches with patch 105's estimator (`past_poses.md`): mean age
-135 ms, at the cap half the time; 4 % of another player's inputs arrive after the age, for a
-median 16 ms (p90 61 ms).
+Patch 105's estimator declared one age for every target, the latest player's: on 60
+recorded matches a mean 135 ms (`past_poses.md`). Under a forward share the age costs
+little (4.7 cm instead of 1.5 at 40 ms pings), so one age is enough for the first trial.
 
 ## Drawn body against hit test
 
 - **Place: equal.** The draw (`now - age`) and the test (`crossing - age`) place a target
-  with the same function over the same ring of his last four grid places
-  (`rewind::Path::back_at`), so there is no error between ticks.
-- **Late inputs.** When a target's input arrives after the age (about 1.5 % of the time he is
-  drawn), his drawn place was a prediction: off by 16 ms median, 61 ms p90, so 8 cm and
-  30 cm at 5 m/s.
-- **Pose.** The rewind moves the body, it does not pose it. The drawn bones are the
-  predicted present pose at the old place; the tested bones are the pose at the bullet's grid
-  step. They differ by up to one tick of animation, and by any turn or crouch of the target's
-  last `age` ms. The yaw of that time is in the world already (the observer turn's history,
+  with one function over the ring of his last four grid places and the match's forward
+  share (`rewind::Path::shown_back`), so there is no error between ticks.
+- **Late inputs.** When a target's input arrives after the age (under 1 % of frames at the
+  ages above), the ring's place then was a prediction and the hit is tested at its final
+  one: usually within 1 cm, 10 to 14 cm at p90.
+- **Pose.** The rule moves the body, it does not pose it. The drawn bones are the
+  predicted present pose; the tested bones are the pose at the bullet's grid step. They
+  differ by up to one tick of animation, and by any turn or crouch of the target's last
+  `age` ms. The yaw of that time is in the world already (the observer turn's history,
   `srp-validate/src/world/turn.rs`): the exe patch takes it from there.
+- **Walls.** A forward share shows a runner who is stopped dead up to his speed times the
+  age past where he stopped, for one age. Not measured; the trial counts it in the game.
 
 ## The switch
 
@@ -96,6 +129,6 @@ static-info entry.
 ## Open with the owner
 
 Built on these until he answers; each is one constant or one server setting to change:
-feel first; a private-room option as the first switch; cap 150 ms; no
+feel first; a private-room option as the first switch; forward share 100; cap 150 ms; no
 `simulation_changes.tsv` row while off is byte-identical; bots keep today's hits; yaw from
 the turn history, crouches of the last `age` ms not rewound.
