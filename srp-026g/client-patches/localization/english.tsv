@@ -3863,7 +3863,7 @@ st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Slug
 st_srp_ammo_stats	Ammo stats
-st_srp_antialiasing_hint	Smooths jagged edges.\n+ 2xTAA: the steadiest edges; FXAA: almost free\n- 2xTAA costs a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move
+st_srp_antialiasing_hint	Smooths jagged edges.\n+ 2xTAA: a steady picture as you move, sharp standing still; FXAA: almost free\n- 2xTAA: a little softer while moving, a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move
 st_srp_ao_quality_hint	Soft shadows in corners and where objects touch.\n+ HDAO is steadier than SSAO; SSDO also dims lamp and sun light\n- Each step costs frame rate, SSDO the most\n- SSAO can show faint stripes on slanted walls
 st_srp_armor_zone_arms	Arms
 st_srp_armor_zone_back	Back
@@ -4795,6 +4795,7 @@ st_srp_technical_pockets	 pockets
 st_srp_technical_rearm	Opens again after a shot
 st_srp_technical_smoke_duration	Smoke duration
 st_srp_technical_toxic_damage	Toxic damage
+st_srp_texture_filtering_hint	How sharp floors and walls stay when seen at a shallow angle.\n+ 16x: floors, roads and walls a little sharper along your view\n- 16x: a little more work for the graphics card
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

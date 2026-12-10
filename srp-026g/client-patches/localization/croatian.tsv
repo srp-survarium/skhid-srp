@@ -3863,7 +3863,7 @@ st_srp_ammo_scar_ap_desc	Probojno streljivo 7.62x51 za FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Puno zrno
 st_srp_ammo_stats	Svojstva streljiva
-st_srp_antialiasing_hint	Zaglađuje nazubljene rubove.\n+ 2xTAA: najmirniji rubovi; FXAA: gotovo besplatno\n- 2xTAA malo smanjuje broj slika; FXAA omekšava sliku\n- Isključeno: ograde, žice i trava trepere u pokretu
+st_srp_antialiasing_hint	Zaglađuje nazubljene rubove.\n+ 2xTAA: mirna slika u pokretu, oštra kad stojiš; FXAA: gotovo besplatno\n- 2xTAA: malo mekša u pokretu, malo manje slika; FXAA omekšava sliku\n- Isključeno: ograde, žice i trava trepere u pokretu
 st_srp_ao_quality_hint	Meke sjene u kutovima i gdje se predmeti dodiruju.\n+ HDAO je mirniji od SSAO; SSDO prigušuje i svjetlo lampi i sunca\n- Svaki korak smanjuje broj slika, SSDO najviše\n- SSAO može pokazati slabe pruge na kosim zidovima
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa
@@ -4795,6 +4795,7 @@ st_srp_technical_pockets	 džep.
 st_srp_technical_rearm	Ponovno se otvara nakon pucnja
 st_srp_technical_smoke_duration	Trajanje dima
 st_srp_technical_toxic_damage	Otrovna šteta
+st_srp_texture_filtering_hint	Koliko pod i zidovi ostaju oštri kad se gledaju pod oštrim kutom.\n+ 16x: pod, ceste i zidovi u daljini malo oštriji\n- 16x: malo više posla za grafičku karticu
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

@@ -3863,7 +3863,7 @@ st_srp_ammo_scar_ap_desc	Průbojné náboje 7,62x51 pro FN SCAR-H.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Kulka
 st_srp_ammo_stats	Statistiky střeliva
-st_srp_antialiasing_hint	Vyhlazuje zubaté hrany.\n+ 2xTAA: nejklidnější hrany; FXAA: téměř zdarma\n- 2xTAA stojí trochu snímků; FXAA obraz změkčí\n- Vypnuto: zábradlí, dráty a tráva při pohybu blikají
+st_srp_antialiasing_hint	Vyhlazuje zubaté hrany.\n+ 2xTAA: klidný obraz v pohybu, ostrý na místě; FXAA: téměř zdarma\n- 2xTAA: v pohybu o něco měkčí, trochu snímků; FXAA obraz změkčí\n- Vypnuto: zábradlí, dráty a tráva při pohybu blikají
 st_srp_ao_quality_hint	Měkké stíny v rozích a tam, kde se předměty dotýkají.\n+ HDAO je klidnější než SSAO; SSDO tlumí i světlo lamp a slunce\n- Každý stupeň stojí snímky, SSDO nejvíc\n- SSAO může ukázat slabé pruhy na šikmých stěnách
 st_srp_armor_zone_arms	Paže
 st_srp_armor_zone_back	Záda
@@ -4795,6 +4795,7 @@ st_srp_technical_pockets	 kaps.
 st_srp_technical_rearm	Po výstřelu se znovu otevře
 st_srp_technical_smoke_duration	Trvání kouře
 st_srp_technical_toxic_damage	Toxické poškození
+st_srp_texture_filtering_hint	Jak ostré zůstávají podlahy a stěny při pohledu pod ostrým úhlem.\n+ 16x: podlahy, cesty a stěny v dálce o něco ostřejší\n- 16x: o něco víc práce pro grafickou kartu
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

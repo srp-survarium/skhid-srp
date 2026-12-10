@@ -3863,7 +3863,7 @@ st_srp_ammo_scar_ap_desc	Páncéltörő 7,62x51 lőszer az FN SCAR-H-hoz.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Golyó
 st_srp_ammo_stats	A lőszer statisztikái
-st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ 2xTAA: a legnyugodtabb élek; FXAA: szinte ingyen\n- A 2xTAA kicsit csökkenti a képkockaszámot; az FXAA lágyít a képen\n- Ki: a korlátok, drótok és a fű vibrálnak mozgás közben
+st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ 2xTAA: nyugodt kép mozgás közben, éles álló helyzetben; FXAA: szinte ingyen\n- 2xTAA: mozgás közben kicsit lágyabb, kicsit kevesebb képkocka; az FXAA lágyít a képen\n- Ki: a korlátok, drótok és a fű vibrálnak mozgás közben
 st_srp_ao_quality_hint	Lágy árnyék a sarkokban és ahol tárgyak érintkeznek.\n+ A HDAO nyugodtabb az SSAO-nál; az SSDO a lámpák és a nap fényét is tompítja\n- Minden fokozat csökkenti a képkockaszámot, az SSDO a legjobban\n- Az SSAO halvány csíkokat mutathat ferde falakon
 st_srp_armor_zone_arms	Karok
 st_srp_armor_zone_back	Hát
@@ -4795,6 +4795,7 @@ st_srp_technical_pockets	 zseb
 st_srp_technical_rearm	Lövés után újra kinyílik
 st_srp_technical_smoke_duration	Füst időtartama
 st_srp_technical_toxic_damage	Mérgező sebzés
+st_srp_texture_filtering_hint	Mennyire élesek maradnak a padlók és falak lapos szögből nézve.\n+ 16x: a padló, az utak és a falak a távolban kicsit élesebbek\n- 16x: kicsit több munka a videokártyának
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s nap
 st_srp_unit_hours	%1$s óra

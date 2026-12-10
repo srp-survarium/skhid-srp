@@ -3863,7 +3863,7 @@ st_srp_ammo_scar_ap_desc	Бронебойные патроны 7.62x51 для FN
 st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H
 st_srp_ammo_slug	Пуля
 st_srp_ammo_stats	Характеристики патронов
-st_srp_antialiasing_hint	Сглаживает зубчатые края.\n+ 2xTAA: самые устойчивые края; FXAA: почти бесплатно\n- 2xTAA немного снижает частоту кадров; FXAA смягчает картинку\n- Выкл: перила, провода и трава мерцают при движении
+st_srp_antialiasing_hint	Сглаживает зубчатые края.\n+ 2xTAA: устойчивая картинка в движении, чёткая на месте; FXAA: почти бесплатно\n- 2xTAA: чуть мягче в движении, чуть ниже частота кадров; FXAA смягчает картинку\n- Выкл: перила, провода и трава мерцают при движении
 st_srp_ao_quality_hint	Мягкие тени в углах и там, где предметы соприкасаются.\n+ HDAO устойчивее SSAO; SSDO также приглушает свет ламп и солнца\n- Каждый шаг снижает частоту кадров, SSDO сильнее всего\n- SSAO может давать слабые полосы на наклонных стенах
 st_srp_armor_zone_arms	Руки
 st_srp_armor_zone_back	Спина
@@ -4795,6 +4795,7 @@ st_srp_technical_pockets	 карм.
 st_srp_technical_rearm	Снова открывается после выстрела
 st_srp_technical_smoke_duration	Длительность дыма
 st_srp_technical_toxic_damage	Токсичный урон
+st_srp_texture_filtering_hint	Насколько чёткими остаются пол и стены под острым углом.\n+ 16x: пол, дороги и стены чуть чётче вдалеке\n- 16x: чуть больше работы для видеокарты
 st_srp_unit_cm	%1$s см
 st_srp_unit_days	%1$s д
 st_srp_unit_hours	%1$s ч
