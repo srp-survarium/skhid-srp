@@ -850,7 +850,7 @@ CARDS.zones = box => {
     slots,
     // Modifiers 8 and 51, when an item, set or skill of the data gives them (none today).
     ...[["anomaly_damage", v => { state.m8 = v; }], ["toxic_damage", v => { state.m51 = v; }]]
-      .filter(([p]) => Object.values(DATA.src[p]).some(list => list.length))
+      .filter(([p]) => Object.values(DATA.src[p]).some(list => Array.isArray(list) && list.length))
       .map(([p, set]) => sources(p, v => { set(v); paint(); })),
     el("p", { class: "fx-chain" }, icon(H.forest_icon), Tf("{name} (skill): only bullets and fragments in a zone, not the zone itself", { name: H.forest })),
     out);
