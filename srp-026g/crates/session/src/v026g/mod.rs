@@ -379,6 +379,24 @@ impl GameAccounts {
                         recount.left
                     );
                 }
+                let retired = persist::history::CopyToPlain::of(survarium::v026g::dictionary::Dictionary::shared());
+                if let Some(made) = repository.history_retired_to_plain_once(&retired)? {
+                    for (pair, rows) in &made {
+                        log::info!(
+                            "Match history: item {} made {}, once: {} matches, {} weapon rows ({} \
+                             added to the plain item's), {} kit items, {} weapon and {} item totals",
+                            pair.copy,
+                            pair.plain,
+                            rows.matches,
+                            rows.weapon_rows,
+                            rows.weapon_rows_added,
+                            rows.kit_items,
+                            rows.weapon_totals,
+                            rows.item_totals
+                        );
+                    }
+                    log::info!("Match history: the rows of {} retired copies made plain, once", made.len());
+                }
                 let store = Self::with_repository(Box::new(repository))?;
                 store.give_look_once(&looks_once::MP7_LEGEND)?;
                 Ok(store)

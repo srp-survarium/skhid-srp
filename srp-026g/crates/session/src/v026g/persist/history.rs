@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard, TryLockError};
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, Row, Transaction, params};
+use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps::MapId;
 use survarium::v026g::twist::LobbyMode;
 
@@ -1619,6 +1620,169 @@ pub(super) fn recount_few_players(
     Ok(Some(recount))
 }
 
+/// The `g26_meta` key that says the history's rows of retired copies were
+/// made their plain items' ([`retired_to_plain`]); its value: the rows
+/// changed.
+pub(super) const RETIRED_MADE_PLAIN: &str = "history_retired_made_plain";
+
+/// A copy no longer in the game and the plain item an owned one is made
+/// (`survarium`'s `Item::retired_for`). A plain item is never a copy: the
+/// dictionary refuses a `srp_like` that names one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct CopyToPlain {
+    pub copy: u16,
+    pub plain: u16,
+}
+
+impl CopyToPlain {
+    /// Every retired copy of `dictionary`, by its id.
+    pub fn of(dictionary: &Dictionary) -> Vec<Self> {
+        dictionary
+            .items
+            .iter()
+            .filter_map(|item| {
+                let retired = item.retired_for?;
+                Some(Self { copy: item.dict_id, plain: retired.plain })
+            })
+            .collect()
+    }
+}
+
+/// What [`retired_to_plain`] made of one copy's rows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PlainRows {
+    /// The matches with a row of it.
+    pub matches: usize,
+    /// Its rows of what a player did with it in a match; of them, those
+    /// added to the plain item's row of the same match and player.
+    pub weapon_rows: usize,
+    pub weapon_rows_added: usize,
+    /// Its rows of what a kit held.
+    pub kit_items: usize,
+    /// Its rows of the players' totals by weapon and by item.
+    pub weapon_totals: usize,
+    pub item_totals: usize,
+}
+
+impl PlainRows {
+    fn changed(&self) -> usize {
+        self.weapon_rows + self.kit_items + self.weapon_totals + self.item_totals
+    }
+}
+
+/// Makes every row of the history that names a retired copy name its plain
+/// item, once in the database's life ([`RETIRED_MADE_PLAIN`]; the owner,
+/// 2026-12-10: the favourite weapon and every number by item count a copy as
+/// what it is now). Each match's rows, as [`record`] would have written them
+/// had the player held the plain item: a weapon's counters added to the
+/// plain item's of the same match and player (the longest kill: the
+/// longer), a kit's item renamed; the totals as [`add_counted`] would have
+/// added those up: a match that had both counts once. The recordings are not
+/// touched. One transaction with its mark: a run that is cut off left
+/// nothing. A new match names no copy: an owned one is its plain item from
+/// the account's load (`items_rules::retired_items_to_plain`). Returns each
+/// copy that had rows, with them.
+pub(super) fn retired_to_plain(
+    connection: &mut Connection,
+    retired: &[CopyToPlain],
+) -> Result<Option<Vec<(CopyToPlain, PlainRows)>>, PersistError> {
+    let transaction = connection.transaction()?;
+    let done: bool = transaction.query_row(
+        "SELECT EXISTS (SELECT 1 FROM g26_meta WHERE key = ?1)",
+        [RETIRED_MADE_PLAIN],
+        |row| row.get(0),
+    )?;
+    if done {
+        return Ok(None);
+    }
+    let mut made = Vec::new();
+    for &pair in retired {
+        let ids = params![pair.copy, pair.plain];
+        let of_copy = |sql: &str| -> rusqlite::Result<usize> {
+            transaction.query_row(sql, [pair.copy], |row| row.get(0))
+        };
+        let rows = PlainRows {
+            matches: of_copy(
+                "SELECT COUNT(*) FROM (SELECT match_id FROM g26_match_weapons WHERE dict_id = ?1
+                     UNION SELECT match_id FROM g26_match_kit_items WHERE dict_id = ?1)",
+            )?,
+            weapon_rows: of_copy("SELECT COUNT(*) FROM g26_match_weapons WHERE dict_id = ?1")?,
+            weapon_rows_added: transaction.query_row(
+                "SELECT COUNT(*) FROM g26_match_weapons a JOIN g26_match_weapons b
+                     ON b.match_id = a.match_id AND b.account_id = a.account_id AND b.dict_id = ?2
+                 WHERE a.dict_id = ?1",
+                ids,
+                |row| row.get(0),
+            )?,
+            kit_items: 0,
+            weapon_totals: 0,
+            item_totals: 0,
+        };
+        // The totals first, while the matches still tell which had both.
+        let weapon_totals = transaction.execute(
+            &format!(
+                "WITH both_held AS (
+                     SELECT a.account_id, COUNT(*) AS matches
+                     FROM g26_match_weapons a
+                     JOIN g26_match_weapons b ON b.match_id = a.match_id
+                         AND b.account_id = a.account_id AND b.dict_id = ?2
+                     JOIN g26_matches m ON m.id = a.match_id
+                     WHERE a.dict_id = ?1 AND m.kind = 'public' AND m.eligibility = 'counted'
+                     GROUP BY a.account_id)
+                 INSERT INTO g26_player_weapons (account_id, dict_id, matches, {WEAPON})
+                 SELECT c.account_id, ?2, c.matches - coalesce(o.matches, 0), {WEAPON}
+                 FROM g26_player_weapons c LEFT JOIN both_held o ON o.account_id = c.account_id
+                 WHERE c.dict_id = ?1
+                 ON CONFLICT(account_id, dict_id) DO UPDATE SET
+                     matches = matches + excluded.matches, {WEAPON_SUMS}"
+            ),
+            ids,
+        )?;
+        transaction.execute("DELETE FROM g26_player_weapons WHERE dict_id = ?1", [pair.copy])?;
+        let item_totals = transaction.execute(
+            "WITH both_held AS (
+                 SELECT a.account_id, COUNT(DISTINCT a.match_id) AS matches
+                 FROM g26_match_kit_items a
+                 JOIN g26_match_kit_items b ON b.match_id = a.match_id
+                     AND b.account_id = a.account_id AND b.dict_id = ?2
+                 JOIN g26_matches m ON m.id = a.match_id
+                 WHERE a.dict_id = ?1 AND m.kind = 'public' AND m.eligibility = 'counted'
+                 GROUP BY a.account_id)
+             INSERT INTO g26_player_items (account_id, dict_id, gear, matches)
+             SELECT c.account_id, ?2, c.gear, c.matches - coalesce(o.matches, 0)
+             FROM g26_player_items c LEFT JOIN both_held o ON o.account_id = c.account_id
+             WHERE c.dict_id = ?1
+             ON CONFLICT(account_id, dict_id) DO UPDATE SET matches = matches + excluded.matches",
+            ids,
+        )?;
+        transaction.execute("DELETE FROM g26_player_items WHERE dict_id = ?1", [pair.copy])?;
+        transaction.execute(
+            &format!(
+                "INSERT INTO g26_match_weapons (match_id, account_id, dict_id, {WEAPON})
+                 SELECT match_id, account_id, ?2, {WEAPON} FROM g26_match_weapons WHERE dict_id = ?1
+                 ON CONFLICT(match_id, account_id, dict_id) DO UPDATE SET {WEAPON_SUMS}"
+            ),
+            ids,
+        )?;
+        transaction.execute("DELETE FROM g26_match_weapons WHERE dict_id = ?1", [pair.copy])?;
+        let kit_items = transaction.execute(
+            "UPDATE g26_match_kit_items SET dict_id = ?2 WHERE dict_id = ?1",
+            ids,
+        )?;
+        let rows = PlainRows { kit_items, weapon_totals, item_totals, ..rows };
+        if rows.changed() > 0 {
+            made.push((pair, rows));
+        }
+    }
+    let changed: usize = made.iter().map(|(_, rows)| rows.changed()).sum();
+    transaction.execute(
+        "INSERT INTO g26_meta (key, value) VALUES (?1, ?2)",
+        params![RETIRED_MADE_PLAIN, changed as i64],
+    )?;
+    transaction.commit()?;
+    Ok(Some(made))
+}
+
 /// A written match's players as [`record`] was given them: line, clan of
 /// then, kits and weapons.
 fn players_of(
@@ -1752,6 +1916,16 @@ fn record_kits(
 const WEAPON: &str = "kills, headshots, wall_kills, ricochet_kills, deaths, shots, hits, damage,
      kill_distance_dm, longest_kill_dm, held_ms";
 const WEAPON_COLUMNS: usize = 11;
+/// A row of [`WEAPON`] with another's (`excluded`) added: the counters
+/// summed, the longest kill the longer.
+const WEAPON_SUMS: &str = "kills = kills + excluded.kills, headshots = headshots + excluded.headshots,
+     wall_kills = wall_kills + excluded.wall_kills,
+     ricochet_kills = ricochet_kills + excluded.ricochet_kills,
+     deaths = deaths + excluded.deaths, shots = shots + excluded.shots,
+     hits = hits + excluded.hits, damage = damage + excluded.damage,
+     kill_distance_dm = kill_distance_dm + excluded.kill_distance_dm,
+     longest_kill_dm = max(longest_kill_dm, excluded.longest_kill_dm),
+     held_ms = held_ms + excluded.held_ms";
 
 /// A [`WeaponCounts`]' values as SQLite keeps them.
 fn weapon_values(counts: &WeaponCounts) -> [i64; WEAPON_COLUMNS] {
@@ -1803,15 +1977,7 @@ fn add_weapons(transaction: &Transaction, player: &PlayerRecord) -> Result<(), P
                 "INSERT INTO g26_player_weapons (account_id, dict_id, matches, {WEAPON})
                  VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
                  ON CONFLICT(account_id, dict_id) DO UPDATE SET
-                     matches = matches + 1, kills = kills + excluded.kills,
-                     headshots = headshots + excluded.headshots,
-                     wall_kills = wall_kills + excluded.wall_kills,
-                     ricochet_kills = ricochet_kills + excluded.ricochet_kills,
-                     deaths = deaths + excluded.deaths, shots = shots + excluded.shots,
-                     hits = hits + excluded.hits, damage = damage + excluded.damage,
-                     kill_distance_dm = kill_distance_dm + excluded.kill_distance_dm,
-                     longest_kill_dm = max(longest_kill_dm, excluded.longest_kill_dm),
-                     held_ms = held_ms + excluded.held_ms"
+                     matches = matches + 1, {WEAPON_SUMS}"
             ),
             params![player.account_id, dict_id, a, b, c, d, e, f, g, h, i, j, k],
         )?;
@@ -3547,6 +3713,145 @@ mod tests {
 
         assert_eq!(recounting.recount_few_players_once().unwrap(), None);
         assert_eq!(dump(&history), recounted);
+    }
+
+    /// The history of retired copies made plain once is the history of the
+    /// same matches played with the plain items: a match held with the copy
+    /// and the plain gun has one row of it, summed, and counts once; the
+    /// favourite weapon is judged on the sums.
+    #[test]
+    fn retired_copies_are_their_plain_items_in_the_history_once() {
+        use crate::v026g::favourite::{Favourite, FavouriteWeapons};
+
+        const VSSK: u16 = 365;
+        const DUSK: u16 = 2250;
+        const HELMET_COPY: u16 = 301;
+        let retired = [
+            CopyToPlain { copy: HELMET_COPY, plain: HELMET },
+            CopyToPlain { copy: DUSK, plain: VSSK },
+        ];
+        let plain_of = |dict_id: u16| {
+            retired.iter().find(|pair| pair.copy == dict_id).map_or(dict_id, |pair| pair.plain)
+        };
+        let held = |held_ms: u64, kills: u64| WeaponCounts {
+            kills,
+            shots: 10 * kills,
+            longest_kill_dm: 100 * kills,
+            held_ms,
+            ..WeaponCounts::default()
+        };
+        // Alice's weapons and kits of each match: the Dusk alone; the Dusk
+        // and the VSSK, each held shorter than the AK, together longer; the
+        // VSSK alone; a private match with the Dusk.
+        let matches = || -> Vec<MatchRecord> {
+            let played = [
+                (PUBLIC, vec![(DUSK, held(400_000, 10))], vec![kit(0, 10, &[(0, HELMET_COPY), (7, DUSK)])]),
+                (
+                    PUBLIC,
+                    vec![(DUSK, held(100_000, 2)), (VSSK, held(150_000, 3)), (AK, held(200_000, 1))],
+                    vec![kit(0, 2, &[(0, HELMET_COPY), (7, DUSK)]), kit(2, 3, &[(0, HELMET), (7, VSSK)])],
+                ),
+                (PUBLIC, vec![(VSSK, held(300_000, 5))], vec![kit(0, 5, &[(0, HELMET), (7, VSSK)])]),
+                (MatchKind::Private, vec![(DUSK, held(500_000, 7))], vec![kit(0, 7, &[(7, DUSK)])]),
+            ];
+            played
+                .into_iter()
+                .enumerate()
+                .map(|(at, (kind, weapons, kits))| {
+                    let mut written = record(kind, 100 * (at as u64 + 1));
+                    written.players[0].weapons = weapons.into_iter().collect();
+                    written.players[0].kits = kits;
+                    written
+                })
+                .collect()
+        };
+        let dump = |history: &MatchHistory| -> Vec<Vec<rusqlite::types::Value>> {
+            let connection = history.reader();
+            let mut rows = Vec::new();
+            for query in [
+                "SELECT * FROM g26_player_items ORDER BY 1, 2",
+                "SELECT * FROM g26_player_weapons ORDER BY 1, 2",
+                "SELECT * FROM g26_match_weapons ORDER BY 1, 2, 3",
+                "SELECT * FROM g26_match_kit_items ORDER BY 1, 2, 3, 4",
+            ] {
+                let mut statement = connection.prepare(query).unwrap();
+                let columns = statement.column_count();
+                let found = statement
+                    .query_map([], |row| {
+                        (0..columns).map(|at| row.get(at)).collect::<rusqlite::Result<Vec<_>>>()
+                    })
+                    .unwrap();
+                rows.extend(found.map(Result::unwrap));
+                rows.push(Vec::new());
+            }
+            rows
+        };
+
+        let dir = TempDir::new("retired-to-plain");
+        let (mut made_once, history) = repository(&dir);
+        for written in matches() {
+            made_once.record_match(&written).unwrap();
+        }
+        let made = made_once.history_retired_to_plain_once(&retired).unwrap().unwrap();
+        assert_eq!(
+            made,
+            [
+                (
+                    retired[0],
+                    PlainRows {
+                        matches: 2,
+                        kit_items: 2,
+                        item_totals: 1,
+                        ..PlainRows::default()
+                    }
+                ),
+                (
+                    retired[1],
+                    PlainRows {
+                        matches: 3,
+                        weapon_rows: 3,
+                        weapon_rows_added: 1,
+                        kit_items: 3,
+                        weapon_totals: 1,
+                        item_totals: 1,
+                    }
+                ),
+            ]
+        );
+        let made_plain = dump(&history);
+
+        let plain_dir = TempDir::new("retired-to-plain-played");
+        let (mut played, played_history) = repository(&plain_dir);
+        for mut written in matches() {
+            let alice = &mut written.players[0];
+            let mut weapons: BTreeMap<u16, WeaponCounts> = BTreeMap::new();
+            for (&dict_id, counts) in &alice.weapons {
+                let sum = weapons.entry(plain_of(dict_id)).or_default();
+                let (before, more) = (sum.values(), counts.values());
+                let added = WeaponCounts::of_values(std::array::from_fn(|at| before[at] + more[at]));
+                *sum = WeaponCounts {
+                    longest_kill_dm: sum.longest_kill_dm.max(counts.longest_kill_dm),
+                    ..added
+                };
+            }
+            alice.weapons = weapons;
+            for item in alice.kits.iter_mut().flat_map(|kit| &mut kit.items) {
+                item.dict_id = plain_of(item.dict_id);
+            }
+            played.record_match(&written).unwrap();
+        }
+        assert_eq!(made_plain, dump(&played_history));
+
+        let vssk = history.player_weapons(10, WeaponRanking::Held, Order::Descending, 10).unwrap();
+        assert_eq!((vssk[0].dict_id, vssk[0].matches, vssk[0].counts.held_ms), (VSSK, 3, 950_000));
+        let favourites = history.favourites(10, 10).unwrap();
+        assert_eq!(favourites.weapons[0], ItemTotals { dict_id: VSSK, matches: 3 });
+        assert_eq!(favourites.armour, [ItemTotals { dict_id: HELMET, matches: 3 }]);
+        let mut favourite = FavouriteWeapons::of_history(&history.held_since(0).unwrap());
+        assert_eq!(favourite.of(10, 400), Some(Favourite { weapon: VSSK, games: 3 }));
+
+        assert_eq!(made_once.history_retired_to_plain_once(&retired).unwrap(), None);
+        assert_eq!(dump(&history), made_plain);
     }
 
     #[test]
