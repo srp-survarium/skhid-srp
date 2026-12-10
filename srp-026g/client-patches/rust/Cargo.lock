@@ -54,6 +54,10 @@ name = "recoil"
 version = "0.1.0"
 
 [[package]]
+name = "rewind"
+version = "0.1.0"
+
+[[package]]
 name = "second-sight"
 version = "0.1.0"
 dependencies = [
@@ -76,6 +80,7 @@ dependencies = [
  "artefact-hunt-rule",
  "catch-battery-rule",
  "quick-order",
+ "rewind",
  "second-sight",
  "technical-skills",
  "weapon-pickup",

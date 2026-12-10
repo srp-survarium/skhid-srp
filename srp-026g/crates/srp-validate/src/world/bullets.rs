@@ -714,6 +714,7 @@ mod tests {
             kits: &kits,
             ladder: &[],
             body_parts: 1,
+            view: rewind::View::Present,
         };
         let usable = |kits| Profile {
             usable_kits: kits,

@@ -1153,7 +1153,7 @@ impl<'a> PlayerState<'a> {
             },
         };
         let items =
-            inventory::items_and_rest(&self.items, &slots, self.head.alive, inventory, &owner)?;
+            inventory::items_and_rest(&self.items, &slots, self.head.alive, inventory, &owner, context.time)?;
         self.held_object(in_hands, &items)?;
         // The selected grenade (`m_grenade_slot`) is a grenade set: can-throw
         // 0x2E40BF calls its item's vtable +64h and the throw's initialize
@@ -2085,6 +2085,7 @@ mod tests {
             kits: &kits,
             ladder: &[],
             body_parts: BODY_PARTS,
+            view: rewind::View::Present,
         };
         let context = Context {
             inventory: Some(&inventory),
@@ -2132,7 +2133,7 @@ mod tests {
         let profiles = [profile()];
         let kits: [[&[Item]; crate::KITS]; 1] = [[&own, &[], &[]]];
         let check = |ladder: &[Item]| {
-            let inventory = Inventory { kits: &kits, ladder, body_parts: BODY_PARTS };
+            let inventory = Inventory { kits: &kits, ladder, body_parts: BODY_PARTS, view: rewind::View::Present };
             let context = Context {
                 inventory: Some(&inventory),
                 dict_ids: None,
@@ -2211,6 +2212,7 @@ mod tests {
             kits: &kits,
             ladder: &[],
             body_parts: BODY_PARTS,
+            view: rewind::View::Present,
         };
         let context = Context {
             inventory: Some(&inventory),
@@ -2361,7 +2363,7 @@ mod tests {
             let items = [item(7, gun(2))];
             let profiles = [profile()];
             let kits: [[&[Item]; crate::KITS]; 1] = [[&items, &[], &[]]];
-            let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS };
+            let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS, view: rewind::View::Present };
             let context = Context {
                 inventory: Some(&inventory),
                 batteries: 1,
@@ -2524,7 +2526,7 @@ mod tests {
         let read = |state: &[u8]| {
             let profiles = [profile()];
             let kits: [[&[Item]; crate::KITS]; 1] = [[&[], &[], &[]]];
-            let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS };
+            let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS, view: rewind::View::Present };
             let context = Context {
             catch_the_battery: None,
                 inventory: Some(&inventory),
@@ -2602,6 +2604,104 @@ mod tests {
         let mut long = with.clone();
         long.push(0);
         assert!(matches!(reason(&long, &[]), Reason::TailUnread { .. }));
+    }
+
+    /// The confirmed-view trial's record (tag 0x57, `rewind::Record`): after
+    /// `m_respawn_disabled`, before the turn's record and the carry, in every
+    /// state of a match that plays it and in none of any other; its bytes the
+    /// ones its encoder writes at or before the world's time.
+    #[test]
+    fn the_confirmed_view_record_is_the_matchs_rule() {
+        use rewind::{Choice, Declared, Level, Record, Ring, Time, View};
+        const NOW: u32 = 10_050;
+        let trial = View::from_entry(Some(&[150, 100])).unwrap();
+        let read = |state: &[u8], view: View| {
+            let profiles = [profile()];
+            let kits: [[&[Item]; crate::KITS]; 1] = [[&[], &[], &[]]];
+            let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS, view };
+            let context = Context { time: NOW, inventory: Some(&inventory), ..context(Some(&profiles)) };
+            let head = PlayerState::read(state, 1, None).unwrap();
+            head.items_and_rest(0, &context).map(|items| items.unwrap().rest().confirmed_view())
+        };
+        let mut ring = Ring::EMPTY;
+        for at in [9_900, 9_950, 10_000, 10_050] {
+            ring.record(Time(at), [at as f32 / 1000.0, -2.5, 0.25]);
+        }
+        let declared = Declared::Never
+            .step(Some((Time(9_000), Choice::age_byte(Level::of_ms(90).unwrap()))))
+            .step(Some((Time(10_000), Choice::age_byte(Level::of_ms(135).unwrap()))));
+        let record = Record { ring, declared };
+        // Before the carry snapshot (and before the turn's record, which comes after it).
+        let with = |block: &[u8]| {
+            let mut state = valid_state();
+            state.extend(rest());
+            let carry_at = state.len() - artefact_carry::carry::Carry::SNAPSHOT_SIZE;
+            state.splice(carry_at..carry_at, block.iter().copied());
+            state
+        };
+        let block = |record: &[u8; Record::SIZE]| {
+            let mut block = std::vec![super::super::confirmed_view::TAG];
+            block.extend(record);
+            block
+        };
+        let plain = with(&[]);
+        let recorded = with(&block(&record.encode()));
+        let empty = with(&block(&Record::EMPTY.encode()));
+        // Today's match: none, and a state with one refused.
+        assert_eq!(read(&plain, View::Present), Ok(None));
+        assert_eq!(read(&recorded, View::Present).unwrap_err().1, Reason::TailConfirmedViewOutside);
+        // A trial match: every state with one (a player who never stood on the grid nor
+        // declared has the empty record), a state without refused.
+        assert_eq!(read(&recorded, trial), Ok(Some(record)));
+        assert_eq!(read(&empty, trial), Ok(Some(Record::EMPTY)));
+        assert_eq!(read(&plain, trial).unwrap_err().1, Reason::TailNoConfirmedView);
+        // With the turn's record after it.
+        let mut out = [0; super::super::turn::TurnRecord::MAX_BYTES];
+        let turns = super::super::turn::TurnRecord::encode(NOW, [(NOW - 20, 0.5)].into_iter(), &mut out).to_vec();
+        let mut turning = block(&record.encode());
+        turning.extend(&turns);
+        assert_eq!(read(&with(&turning), trial), Ok(Some(record)));
+        // Bytes the encoder never writes: each of the record's faults, where it begins.
+        let at = recorded.len() - artefact_carry::carry::Carry::SNAPSHOT_SIZE - Record::SIZE;
+        let fault = |edit: &dyn Fn(&mut [u8; Record::SIZE])| {
+            let mut bytes = record.encode();
+            edit(&mut bytes);
+            read(&with(&block(&bytes)), trial).unwrap_err()
+        };
+        let declared_at = Record::SIZE - 7;
+        for (edit, wanted) in [
+            (&(|b: &mut [u8; Record::SIZE]| b[0] = 2) as &dyn Fn(&mut [u8; Record::SIZE]), rewind::Fault::Version(2)),
+            (&|b| b[1] |= 0x10, rewind::Fault::Mask(0x1F)),
+            // A root off the grid, in another slot than its time's, after the world's time.
+            (&|b| b[2..6].copy_from_slice(&10_001u32.to_le_bytes()), rewind::Fault::RootTime { slot: 0 }),
+            (&|b| b[2..6].copy_from_slice(&9_950u32.to_le_bytes()), rewind::Fault::RootTime { slot: 0 }),
+            (&|b| b[2..6].copy_from_slice(&10_200u32.to_le_bytes()), rewind::Fault::RootTime { slot: 0 }),
+            (&|b| b[6..10].copy_from_slice(&f32::NAN.to_le_bytes()), rewind::Fault::RootPlace { slot: 0 }),
+            (&|b| b[declared_at] = 2, rewind::Fault::Declared(2)),
+            (&|b| b[declared_at + 2] = 20, rewind::Fault::Age { ms: 20 }),
+            (&|b| b[declared_at + 2] = 165, rewind::Fault::Age { ms: 165 }),
+            // In force after a time off the grid, or after the world's.
+            (&|b| b[declared_at + 3..].copy_from_slice(&10_010u32.to_le_bytes()), rewind::Fault::DeclaredTime),
+            (&|b| b[declared_at + 3..].copy_from_slice(&10_100u32.to_le_bytes()), rewind::Fault::DeclaredTime),
+        ] {
+            assert_eq!(fault(edit), (at, Reason::TailConfirmedView(wanted)));
+        }
+        // Slot 0 empty but not zeros; "never" with bytes after it.
+        let mut empty_slot = Record { ring: Ring::EMPTY, ..record }.encode();
+        empty_slot[3] = 1;
+        assert_eq!(
+            read(&with(&block(&empty_slot)), trial).unwrap_err(),
+            (at, Reason::TailConfirmedView(rewind::Fault::EmptySlot { slot: 0 }))
+        );
+        let mut never = Record::EMPTY.encode();
+        never[declared_at + 1] = 15;
+        assert_eq!(
+            read(&with(&block(&never)), trial).unwrap_err(),
+            (at, Reason::TailConfirmedView(rewind::Fault::Declared(0)))
+        );
+        // A block cut short is no state.
+        let cut = with(&block(&record.encode())[..40]);
+        assert!(matches!(read(&cut, trial).unwrap_err().1, Reason::TailUnread { .. }));
     }
 
     #[test]

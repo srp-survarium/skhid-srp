@@ -411,6 +411,7 @@ impl<'a> Judge<'a> {
                 profiles: &options.players,
                 initial_players: initial_players.unwrap_or(usize::from(first)),
                 ladder: options.ladder,
+                view: options.view,
             },
             places: if growing_roster {
                 srp_validate::MAX_PLAYERS

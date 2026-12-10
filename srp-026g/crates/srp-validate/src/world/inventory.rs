@@ -49,6 +49,7 @@
 
 use crate::reader::{Reader, Short};
 use crate::{Finite, KITS, Reason};
+use super::confirmed_view::ConfirmedView;
 use super::weapon::{JumpType, WeaponState, jump_type, optional_u32};
 use weapon_pickup::{Kit, Place};
 
@@ -66,6 +67,14 @@ pub struct Inventory<'a> {
     /// The damage model's body parts: the entries of the character's
     /// `hit_params` (`gameplay/hit_params/human_hit_params.options`).
     pub body_parts: usize,
+    /// How the match shows other players: its static info's entry
+    /// `{13, 2, cap, forward}` (`rewind::View::from_entry`; none is today's
+    /// [`rewind::View::Present`]). Every player's state of a match of
+    /// [`rewind::View::Confirmed`] carries the record of the confirmed view,
+    /// a state of any other none ([`AfterItems::confirmed_view`]). Here, not in
+    /// the context: the record follows the items, so only a walk with the
+    /// kits reaches it.
+    pub view: rewind::View,
 }
 
 /// One object of a kit's inventory.
@@ -678,18 +687,21 @@ impl<'a, 'k> ItemsAndRest<'a, 'k> {
 /// The items past the inventory header, then the rest of the state, to its
 /// exact end. `items` are the kit's slots in order, each with the object the
 /// walk expects there (the slots the header's artefacts took have none);
-/// `alive` the head's `m_is_alive`.
+/// `alive` the head's `m_is_alive`; `now` the world's time.
 pub(super) fn items_and_rest<'a, 'k>(
     reader: &Reader<'a>,
     items: &[Option<Slot<'k>>],
     alive: bool,
     inventory: &Inventory,
     owner: &Owner,
+    now: u32,
 ) -> Result<ItemsAndRest<'a, 'k>, Fault> {
     let mut walk = Walk {
         alive,
         body_parts: inventory.body_parts,
         owner,
+        view: inventory.view,
+        now,
         furthest: None,
         chosen: [None; SLOTS as usize],
         rest: None,
@@ -712,6 +724,9 @@ struct Walk<'w, 'a, 'k> {
     alive: bool,
     body_parts: usize,
     owner: &'w Owner,
+    /// The match's view and the world's time, the record is read with.
+    view: rewind::View,
+    now: u32,
     /// The furthest fault of the shapes tried.
     furthest: Option<Fault>,
     /// By slot, the item of the shapes being tried.
@@ -736,7 +751,7 @@ impl<'a, 'k> Walk<'_, 'a, 'k> {
     /// end. Out of line, so that the walk's own frames do not hold it.
     #[inline(never)]
     fn finish(&mut self, reader: Reader<'a>) -> bool {
-        match AfterItems::read(reader, self.alive, self.body_parts) {
+        match AfterItems::read(reader, self.alive, self.body_parts, self.view, self.now) {
             Ok(after) => {
                 self.rest = Some(after);
                 true
@@ -1287,6 +1302,9 @@ impl SharedSpringMovement {
 /// f32   m_stagger_speed_modifier.modifier_value()
 /// u32   m_recent_hits.size(), each u32 timestamp, f32 stopping_speed
 /// bool  m_respawn_disabled
+/// 74    the confirmed view's record (tag 0x57, `rewind::Record`): every
+///       state of a match of [`Inventory::view`] `Confirmed`, none in any other
+/// var   the observer turn's record, optional (tag 0x54..=0x56)
 /// 32    patch 78's carry snapshot, version 2
 /// 11    patch 206's second sights (`second_sight::Record`), when the game
 ///       that wrote it kept them: none in an older game's state, nor in one
@@ -1310,6 +1328,7 @@ pub struct AfterItems<'a> {
     sights: Option<second_sight::Record>,
     shared_spring: Option<SharedSpringMovement>,
     turn: Option<super::turn::TurnRecord<'a>>,
+    confirmed_view: Option<ConfirmedView>,
 }
 
 impl<'a> AfterItems<'a> {
@@ -1376,6 +1395,12 @@ impl<'a> AfterItems<'a> {
     /// Signed input still needed to reconstruct the body heading and bullet crossings.
     pub fn turn(&self) -> Option<super::turn::TurnRecord<'a>> { self.turn }
 
+    /// The confirmed view's record of the place (its ring and its declared
+    /// age): in every state of a match that plays it, none in any other.
+    pub fn confirmed_view(&self) -> Option<rewind::Record> {
+        self.confirmed_view.map(ConfirmedView::record)
+    }
+
     /// Patch 78's carry snapshot (`artefact_carry::carry::Carry::snapshot`),
     /// version 2.
     pub fn carry(&self) -> &'a [u8; CARRY_SNAPSHOT] {
@@ -1395,7 +1420,7 @@ impl<'a> AfterItems<'a> {
         self.shared_spring
     }
 
-    fn read(mut reader: Reader<'a>, alive: bool, body_parts: usize) -> Result<Self, Fault> {
+    fn read(mut reader: Reader<'a>, alive: bool, body_parts: usize, view: rewind::View, now: u32) -> Result<Self, Fault> {
         let reader = &mut reader;
         let jump_type = jump_type(reader, "m_jump_type")?;
         let linear_horizontal_speed = float(reader)?;
@@ -1455,6 +1480,7 @@ impl<'a> AfterItems<'a> {
         }
         let recent_hits = reader.since(&hits);
         let respawn_disabled = flag(reader)?;
+        let confirmed_view = ConfirmedView::read(reader, view, now)?;
         let at = reader.at();
         let turn = if super::turn::TurnRecord::present(reader.rest()) {
             let (record, size) = super::turn::TurnRecord::prefix(reader.rest()).ok_or((at, Reason::TailTurn))?;
@@ -1504,6 +1530,7 @@ impl<'a> AfterItems<'a> {
             sights,
             shared_spring,
             turn,
+            confirmed_view,
         })
     }
 }

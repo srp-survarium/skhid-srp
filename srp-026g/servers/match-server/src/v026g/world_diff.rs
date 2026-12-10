@@ -736,6 +736,7 @@ mod tests {
             kits: &kits,
             ladder: &[],
             body_parts: survarium::v026g::item_params::body_parts(),
+            view: rewind::View::Present,
         };
         let context = Context {
             time: 221_600,

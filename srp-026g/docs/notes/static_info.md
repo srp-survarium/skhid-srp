@@ -310,6 +310,11 @@ LZMA2 raw stream, to the end of the message, decoding to <= 0x578A0 bytes:
                                 (patch 310 builds the time rule with a countdown of 0 s;
                                 sent in every 0xE4 of a match made for one place, a late
                                 joiner's too: modes_maps.md section 10);
+                                tag 13, two bytes: the confirmed-view trial (a cap of 1..=150
+                                ms, a forward share of 0..=100 %: rewind::View; sent only in
+                                a match that plays it, a late joiner's too:
+                                confirmed-view-trial.md; its worlds' player states carry a
+                                record then);
                                 tag 1 is kept for team damage (#370); sent only with an entry
 ```
 
