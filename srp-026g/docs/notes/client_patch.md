@@ -3403,8 +3403,9 @@ the browser call and checking its URL, arguments, preserved ESI and stack.
 
 ### Weapon detail cards
 
-`weapon-details-ui-1.json` copies each weapon's existing configuration values
-into non-comparable UI properties 138–159; it changes no simulation parameters.
+`weapon-stats.tsv` writes each weapon's configuration values into its card as
+non-comparable UI properties 138–160 (with the properties' rows); it changes no
+simulation parameters.
 `WeaponDetails.as` reads those values for inventory and shop cards. The compact
 card replaces the ambiguous distance row with the full-damage distance and the
 minimum-damage distance/fraction, and adds base reload time. Holding Shift adds

@@ -582,6 +582,10 @@ class WeaponTable(unittest.TestCase):
             path = root / 'live' / ce.stats_config(WEAPON, name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(bytes(data))
+        # the card properties' places: the medicines' last (137), the regeneration booster's (172, 171)
+        path = root / 'live' / 'gameplay' / 'static_game_parameters.options'
+        path.write_bytes(bytes(config({'ui_properties': [{'prop_id': p, 'comparable': True}
+                                                         for p in (133, 137, 172, 171)]})))
         (root / 'weapon-stats.tsv').write_text(text)
         result = subprocess.run([sys.executable, str(Path(ce.__file__).resolve()), str(root / 'weapon-stats.tsv'),
                                  str(root / 'live'), str(root / 'out')], capture_output=True, text=True)
@@ -633,23 +637,47 @@ class WeaponTable(unittest.TestCase):
         for name, data in weapons.items():
             self.assertEqual(ce.stats_differences(data, 0, WEAPON['columns'], row_of(text, name), name), [])
 
-    def test_a_key_the_table_adds_gets_its_detail_line_where_weapon_details_puts_it(self):
-        # the M4A1's hip_spread: weapon-details-ui-1 gave lines only to the keys the gun had then
+    def card(self, data):
+        return [tuple(value(data, 'ui_desc/props_list[%d]/%s' % (i, k)) for k in ('prop_id', 'prop_value'))
+                for i in range(ce.rec(data, ce.find(data, 'ui_desc/props_list'))[4])]
+
+    def test_the_card_is_the_tables_every_line_its_config_makes_in_its_order(self):
+        # the M4A1's hip_spread, a key the table adds: its line 152 too
         gun = config({'parameters': {'bullet_damage': 0.5, 'rounds_per_minute': 600, 'weight': 3.0},
                       'melee': {'data': {'k_damage': 2}},
                       'dispersion': {'one_shoot_dispersion_amount': 0.5}, 'recoil': {'max_right_recoil': 1.5},
                       'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': v} for p, v in
                                                  ((1, '50'), (4, '600'), (15, '3.0'), (153, '0.5'), (151, '1.2'))]}})
-        text = table({'wpn_a': {**cells_of('0.5'), 'shot_spread': '0.5', 'right_max': '1.5', 'hip_spread': '0.75'}})
-        result, out = self.run_table(text, {'wpn_a': gun})
+        # a line out of its place, one of no key (160, chambering) and the tactical ratio of no state-314 reload
+        other = config({'parameters': {'bullet_damage': 0.5, 'rounds_per_minute': 600, 'weight': 3.0,
+                                       'reload_time': 2.5},
+                        'melee': {'data': {'k_damage': 2}},
+                        'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': v} for p, v in
+                                                   ((1, '50'), (138, '2.5'), (4, '600'), (15, '3.0'), (160, '1'),
+                                                    (162, '1.2'))]}})
+        rows = {'wpn_a': {**cells_of('0.5'), 'shot_spread': '0.5', 'right_max': '1.5', 'hip_spread': '0.75'},
+                'wpn_b': {**cells_of('0.5'), 'reload': '2.5'}}
+        result, out = self.run_table(table(rows), {'wpn_a': gun, 'wpn_b': other})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('0 unexpected differences', result.stdout)
-        a = self.out(out, 'wpn_a')
-        lines = [(value(a, 'ui_desc/props_list[%d]/prop_id' % i), value(a, 'ui_desc/props_list[%d]/prop_value' % i))
-                 for i in range(6)]
-        self.assertEqual(lines, [(1, '50'), (4, '600'), (15, '3.0'), (153, '0.5'), (152, '0.75'), (151, '1.5')])
-        self.assertEqual(ce.card_differences(a, ce.weapon_card, ce.weapon_detail_after), [])
-        self.assertEqual(ce.card_differences(gun, ce.weapon_card, ce.weapon_detail_after), [(151, '1.2', '1.5')])
+        a, b = self.out(out, 'wpn_a'), self.out(out, 'wpn_b')
+        self.assertEqual(self.card(a), [(1, '50'), (4, '600'), (15, '3.0'), (153, '0.5'), (152, '0.75'), (151, '1.5')])
+        self.assertEqual(self.card(b), [(1, '50'), (4, '600'), (15, '3.0'), (138, '2.5')])
+        for data in (a, b):
+            self.assertEqual(ce.card_differences(data, ce.weapon_card, ce.WEAPON_CARD_ORDER), [])
+        self.assertEqual(ce.card_differences(gun, ce.weapon_card, ce.WEAPON_CARD_ORDER),
+                         [(151, '1.2', '1.5')])
+        gun_now = config({'parameters': {'bullet_damage': 0.5, 'rounds_per_minute': 600, 'weight': 3.0},
+                          'dispersion': {'from_the_hip_multiplier': 0.75},
+                          'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': v} for p, v in
+                                                     ((1, '50'), (4, '600'), (15, '3.0'), (160, '1'))]}})
+        self.assertEqual(ce.card_differences(gun_now, ce.weapon_card, ce.WEAPON_CARD_ORDER),
+                         [(152, None, '0.75'), (160, '1', None)])
+        # the detail properties, each once, after the medicines' and around the regeneration booster's
+        params = bytearray((out / 'gameplay' / 'static_game_parameters.options').read_bytes())
+        self.assertEqual([value(params, 'ui_properties[%d]/prop_id' % i) for i in range(29)],
+                         [133, 137, *range(138, 162), 172, 171, 162])
+        self.assertEqual(value(params, 'ui_properties[2]/comparable'), False)
 
     def test_a_bolt_guns_rate_of_fire_counts_its_chambering(self):
         self.assertEqual(ce.weapon_card(weapon(1.1, '110', rpm=160, chamber=1.8))[4], '27')
@@ -687,7 +715,7 @@ class OtherTables(unittest.TestCase):
         self.assertEqual(ce.stats_cells(files['projects/l2/day/client_project'], 0, LEVELS['columns'], 'l2'),
                          {'protect': '2|6', 'zone': '1000'})
         columns, rows = read_table(LEVELS, 'level\tprotect\tzone\nl2\t6\t2000\nl3\t5\t1000\n')
-        written, made, _, _ = ce.stats_write(LEVELS, columns, rows, files, 't')
+        written, made, _ = ce.stats_write(LEVELS, columns, rows, files, 't')
         self.assertEqual(written, {'projects/l2/day/client_project': ['/respawn_points[1]/time', '/zones[0]/ms'],
                                    'projects/l2/rain/client_project': ['/zones[0]/ms']})
         self.assertEqual(value(files['projects/l2/day/client_project'], 'zones[1]/ms'), 1000)
@@ -714,14 +742,14 @@ class OtherTables(unittest.TestCase):
         old = config({'quick': {'wait': 10.0, 'size': 6}, 'on': 0, 'name': 'x'})
         columns, rows = read_table(ROOMS, 'key\tvalue\nquick/wait\t12\nquick/size\t8\nname\ty\n')
         files = {'srp/rooms.options': old}
-        written, made, _, _ = ce.stats_write(ROOMS, columns, rows, files, 't')
+        written, made, _ = ce.stats_write(ROOMS, columns, rows, files, 't')
         self.assertEqual((made, ce.rec(old, ce.find(old, 'quick/wait'))[3], value(old, 'quick/wait'), value(old, 'name')),
                          (set(), ce.T_FLOAT, 12.0, 'y'))
         with self.assertRaises(ValueError):
             ce.stats_write(ROOMS, *read_table(ROOMS, 'key\tvalue\nquick/size\tsix\n'), files, 't')
         columns, rows = read_table(ROOMS, 'key\tvalue\nwaits[0]\t10\nwaits[1]\t20\nquick/wait\t0.5\non\ttrue\nname\tx\n')
         files = {}
-        written, made, _, _ = ce.stats_write(ROOMS, columns, rows, files, 't')
+        written, made, _ = ce.stats_write(ROOMS, columns, rows, files, 't')
         new = files['srp/rooms.options']
         self.assertEqual(made, {'srp/rooms.options'})
         self.assertEqual({q: t for q, t, _ in ce.walk(new)},
@@ -838,7 +866,7 @@ class OtherTables(unittest.TestCase):
         columns, rows = read_table(category, 'id\tkind\tvalue\top\tdrop_weight\tstacks\n2070\tparameters/aim_time\t-0.02\t2\t\t\n'
                                              '2010\tdamage_distance\t0.1\t2\t\t\n')
         category = {**category, 'configs': 'mods.options#modifications[id]'}
-        written, _, gone, _ = ce.stats_write(category, columns, rows, files, 't')
+        written, _, gone = ce.stats_write(category, columns, rows, files, 't')
         self.assertEqual(gone, {'mods.options': {'/modifications[0]/modifiers', '/modifications[1]/modifiers'}})
         self.assertEqual(ce.modifier_paths(mods, ce.find(mods, 'modifications[1]/modifiers')),
                          ['parameters/min_damage_distance', 'parameters/max_damage_distance'])
@@ -851,7 +879,7 @@ class OtherTables(unittest.TestCase):
         files = {'projects/l2/day_2/client_project': level(6),
                  'projects/l2/day_4/client_project': config({'respawn_points': [{'time': 2}], 'zones': []})}
         columns, rows = read_table(LEVELS, 'level\tprotect\tzone\nl2\t6\t2000\n')
-        written, _, _, _ = ce.stats_write(LEVELS, columns, rows, files, 't')
+        written, _, _ = ce.stats_write(LEVELS, columns, rows, files, 't')
         self.assertEqual(written, {'projects/l2/day_2/client_project': ['/zones[0]/ms'],
                                    'projects/l2/day_4/client_project': ['/respawn_points[0]/time']})
         self.assertEqual(ce.stats_problems(LEVELS, columns, rows, ce.stats_targets(LEVELS, files), files, 't'), [])
@@ -873,7 +901,7 @@ class OtherTables(unittest.TestCase):
         files = {'a/torso/t.options': torso}
         columns, rows = read_table(category, 'armor\tarmor\tback\tarms\tano\tmovement\texperience\tregen\n'
                                              'torso/t\t0.55\t0.4\t0.3\t0.25\t1113\t\t1094\n')
-        written, _, gone, _ = ce.stats_write(category, columns, rows, files, 't')
+        written, _, gone = ce.stats_write(category, columns, rows, files, 't')
         # in the columns' order; 1030 (pockets) has no column here, so it goes after them
         self.assertEqual(ce.items_of(torso, 'default_modifications'), [1113, 1094, 1030])
         self.assertEqual(gone, {'a/torso/t.options': {'/default_modifications'}})
@@ -909,7 +937,7 @@ class OtherTables(unittest.TestCase):
                                              'torso/t\t3\t1030\t1051\t1113\n')
         targets = ce.stats_targets(category, files)
         self.assertEqual(len(ce.stats_problems(category, columns, rows, targets, files, 't')), 1)
-        written, _, _, _ = ce.stats_write(category, columns, rows, files, 't')
+        written, _, _ = ce.stats_write(category, columns, rows, files, 't')
         self.assertEqual(ce.items_of(files['a/torso/t.options'], 'default_modifications'), [1051, 1030, 1113, 1220])
         self.assertEqual(ce.stats_problems(category, columns, rows, targets, files, 't'), [])
 
@@ -919,7 +947,7 @@ class OtherTables(unittest.TestCase):
                                 'chamber': ce.default_modification(205)}}
         files = {'a/gun.options': config({'parameters': {'weight': 7}})}
         columns, rows = read_table(category, 'name\taim\treload\tchamber\ngun\t2074\t2044\t\n')
-        written, _, _, _ = ce.stats_write(category, columns, rows, files, 't')
+        written, _, _ = ce.stats_write(category, columns, rows, files, 't')
         gun = files['a/gun.options']
         self.assertEqual(ce.items_of(gun, 'default_modifications'), [2074, 2044])
         self.assertEqual(written['a/gun.options'][:2], ['/default_modifications', '/default_modifications[0]'])

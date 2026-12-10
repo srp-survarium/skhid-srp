@@ -955,34 +955,33 @@ WEAPON_CARD = {
     158: ('breath_vibration/base_period', 1), 159: ('dispersion/max_dispersion', 1),
     160: ('parameters/chamber_a_round_time', 1), 161: ('ui_desc/combat_log_icon', 1),
 }
-# The detail lines weapon-details-ui-1 gives every gun that has their key (its `only_if`), each put
-# right after line 15 in turn, from 138 up: so 160 ... 138 follow 15.
-WEAPON_DETAILS = range(138, 161)
 
 
-def weapon_detail_after(prop_ids, prop_id):
-    """The line a card (its `prop_ids`, in order) that lacks detail line `prop_id` gets it after, where
-    weapon-details-ui-1 puts it: the last of 15 and the detail lines above it. None: not a detail line,
-    a card may lack it."""
-    if prop_id in WEAPON_DETAILS:
-        return [p for p in prop_ids if p == 15 or p in WEAPON_DETAILS and p > prop_id][-1]
-    return None
+# A weapon card's lines in their order (weapon-stats.tsv writes every one): the stock ones, the kill
+# feed icon, the details from 160 down to 138, the tactical reload's ratio, the movement.
+WEAPON_CARD_ORDER = (1, 3, 133, 132, 2, 24, 4, 134, 15, 161, *range(160, 137, -1), 162, 105)
 
 
-def weapon_card(buf):
-    """{prop_id: text} of the card lines the weapon config `buf` makes (WEAPON_CARD)."""
+def weapon_card(buf, read_clip=None):
+    """{prop_id: text} of the weapon config `buf`'s card lines (WEAPON_CARD, 4 the rate of fire, 15 the
+    weight), None for one whose key it lacks: the card has no such line. With `read_clip` (a game
+    path's bytes) also 162, the empty reload's duration over the tactical one (reload_clip_ratio: a
+    state-314 reload of two clips; the lobby scales 138 by it), else the card's own 162 stands."""
     def number(path):
         try:
             return value_of(buf, find(buf, path))
         except KeyError:
             return None
-    out = {p: number_text(number(k) * times) for p, (k, times) in WEAPON_CARD.items() if number(k) is not None}
+    out = {p: None if number(k) is None else number_text(number(k) * times)
+           for p, (k, times) in WEAPON_CARD.items()}
     rpm, chamber = number('parameters/rounds_per_minute'), number('parameters/chamber_a_round_time')
-    if rpm:
-        # the stock cards count a bolt or pump gun's chambering in its rate of fire
-        out[4] = number_text(rpm if chamber is None else math.floor(60 / (chamber + 60 / rpm) + 1e-3))
-    if number('parameters/weight') is not None:
-        out[15] = weight_text(number('parameters/weight'))
+    # the stock cards count a bolt or pump gun's chambering in its rate of fire
+    out[4] = None if rpm is None else number_text(
+        rpm if chamber is None else math.floor(60 / (chamber + 60 / rpm) + 1e-3))
+    out[15] = None if number('parameters/weight') is None else weight_text(number('parameters/weight'))
+    if read_clip is not None:
+        ratio = reload_clip_ratio(buf, read_clip)
+        out[162] = None if ratio is None or out[138] is None else format(ratio, '.9g')
     return out
 
 
@@ -1363,8 +1362,19 @@ STATS = {
                   'spread_bonus', 'rpm_bonus', 'reload_bonus', 'chamber_bonus', 'weight_bonus', 'aim_bonus',
                   'recoil_bonus'},
         'cards': weapon_card,
-        # a key an `add` column gives a gun after weapon-details-ui-1 (hip_spread, the M4A1's) gets its line
-        'card_after': weapon_detail_after,
+        # the card is this table's: every line weapon_card makes (and none it does not), in its order
+        'card_order': WEAPON_CARD_ORDER,
+        'edits': {
+            # The detail lines' properties, after the stock ones (the medicines' 135-137): not comparable,
+            # so no card shows them as a stat; the lobby's WeaponDetails reads them. 162 after the
+            # regeneration booster's 172 and 171, which regeneration-booster-1 puts after 137 before this.
+            'add_entry': [{'files': 'gameplay/static_game_parameters.options', 'list': 'ui_properties',
+                           'after': {'prop_id': 171 if p == 162 else 137 if p == 138 else p - 1},
+                           'like': {'prop_id': 133}, 'values': {'prop_id': p, 'comparable': False},
+                           'expected_files': 1} for p in (*range(138, 162), 162)],
+            # weapon_card's 162: the reload clips it compares
+            '_inputs': [{'files': 'animations/single/weapons/*reload*.b-spline'}],
+        },
     },
     'ammo': {
         'configs': 'gameplay/items/weapons/ammo/*.options',
@@ -1846,10 +1856,10 @@ def built_ins_unsorted(buf, off, columns):
     return out
 
 
-def stats_write(category, columns, rows, data, table):
+def stats_write(category, columns, rows, data, table, read=None):
     """The rows' cells and the card lines they make written into `data` ({path: buf}; a key/value
-    table's config made when it is not there): ({path: [walk paths written]}, {paths made},
-    {path: {lists a Derived column rewrote}}, {path: [(list, index) of each card line put in, in turn]})."""
+    table's config made when it is not there; `read`: a game path's bytes, for a card that reads
+    another file): ({path: [walk paths written]}, {paths made}, {path: {lists rewritten}})."""
     made = set()
     if 'columns' not in category and category['configs'] not in data:
         data[category['configs']] = new_config(rows[''])
@@ -1858,7 +1868,7 @@ def stats_write(category, columns, rows, data, table):
     unmatched = stats_unmatched(category, rows, targets, table)
     if unmatched:
         raise ValueError(unmatched[0])
-    written, lists, shifts = {p: [] for p in made}, {}, {}
+    written, lists = {p: [] for p in made}, {}
     for row, places in sorted(targets.items()):
         present = stats_present(data, places, columns, row)
         for p, off in places:
@@ -1904,26 +1914,31 @@ def stats_write(category, columns, rows, data, table):
                     print('%s built-in order: %s -> %s' % (stats_label(category, row, p), was, built_in_kinds(b, o)))
             if stats_differences(b, off, columns, rows[row], row, present):
                 raise ValueError('%s: does not read back as its row' % stats_label(category, row, p))
+            if category.get('card_order'):  # its card is the table's: every line made, in its order
+                try:
+                    want = category['cards'](b, read)
+                    was = {d[0]: d[1:] for d in card_differences(b, lambda _: want, category['card_order'])}
+                    changed = write_card(b, want, category['card_order'])
+                except ValueError as e:
+                    raise ValueError('%s: %s' % (stats_label(category, row, p), e)) from None
+                if changed is not None:
+                    written.setdefault(p, []).extend(root + q for q in changed)
+                    lists.setdefault(p, set()).add(root + '/ui_desc/props_list')
+                for prop_id, (text, to) in sorted(was.items()):
+                    print('card %s %d: %s -> %s' % (p, prop_id, 'none' if text is None else text,
+                                                    'none' if to is None else to))
+                continue
             try:
-                cards = card_differences(b, category['cards'], category.get('card_after')) \
-                    if category.get('cards') else ()
+                cards = card_differences(b, category['cards']) if category.get('cards') else ()
             except ValueError as e:
                 raise ValueError('%s: %s' % (stats_label(category, row, p), e)) from None
-            # the lines missing first: the corrections' paths are then those of the card as written
-            for prop_id, text, want in sorted(cards, key=lambda d: d[1] is not None):
-                if text is None:
-                    at = add_card_line(b, category['card_after'], prop_id, want)
-                    lst = '/ui_desc/props_list'
-                    written[p] = [shifted(q, lst, at) for q in written.get(p, [])]
-                    shifts.setdefault(p, []).append((lst, at))
-                    print('card %s %d: added, %s' % (p, prop_id, want))
-                    continue
+            for prop_id, text, want in cards:
                 written.setdefault(p, []).append(set_prop(b, prop_id, text, want))
                 print('card %s %d: %s -> %s' % (p, prop_id, text, want))
     for p in lists:
         written.setdefault(p, [])
     print('%s: %d rows, %d files written' % (table, len(rows), len(written)))
-    return written, made, lists, shifts
+    return written, made, lists
 
 
 def stats_moved(category, columns, players, now):
@@ -1940,29 +1955,58 @@ def stats_moved(category, columns, players, now):
             for c, key in match.items() if was.get((row, p), {}).get(c, []) != have.get((row, p), {}).get(c, [])]
 
 
-def card_differences(buf, card, after=None):
-    """[(prop_id, card text, text from the config)] of the card lines that disagree with `card(buf)`;
-    a line it makes that the card lacks and `after` places (a category's card_after), card text None."""
+def card_differences(buf, card, order=None):
+    """[(prop_id, card text, text from the config)] of the card lines that disagree with `card(buf)`, a
+    text None where there is no line: one the config makes none of (its text None) is there, or, for a
+    card of an `order` (its maker owns every line it names), one it makes is not."""
     try:
         lines = children(buf, find(buf, 'ui_desc/props_list'))
     except KeyError:
         return []
-    want, out, ids = card(buf), [], []
+    want, have = card(buf), {}
     for entry in lines:
         prop_id, text = (value_of(buf, find(buf, k, entry)) for k in ('prop_id', 'prop_value'))
-        ids.append(prop_id)
-        if prop_id in want and want[prop_id] != text:
-            out.append((prop_id, text, want[prop_id]))
-    out += [(p, None, text) for p, text in want.items() if p not in ids and after and after(ids, p) is not None]
+        have[prop_id] = text
+    out = [(p, text, want[p]) for p, text in have.items() if p in want and want[p] != text]
+    if order:
+        out += [(p, None, text) for p, text in want.items() if text is not None and p not in have]
     return sorted(out, key=lambda d: d[0])
 
 
-def add_card_line(buf, after, prop_id, text):
-    """Card line `prop_id` with `text` put after the line `after(card's prop_ids, prop_id)`, made like
-    the weight's (15), as the edit lists make theirs. Returns its index."""
-    ids = [value_of(buf, o) for _, o in resolve(buf, 'ui_desc/props_list[*]/prop_id')]
-    return add_entry(buf, 'ui_desc/props_list', {'prop_id': after(ids, prop_id)}, {'prop_id': 15},
-                     {'prop_id': prop_id, 'prop_value': text})
+def write_card(buf, want, order):
+    """The card (ui_desc/props_list) made `want`'s ({prop_id: text}, None: no line) in `order`: a line
+    corrected, taken out, or made like the weight's (15); a line `want` does not name stays. Returns
+    the walk paths of the places below both counts that now hold another line or text, None when the
+    card was so already."""
+    lst = find(buf, 'ui_desc/props_list')
+    entries, old = {}, []
+    for entry in children(buf, lst):
+        prop_id, text = (value_of(buf, find(buf, k, entry)) for k in ('prop_id', 'prop_value'))
+        if prop_id in entries or prop_id not in order:
+            raise ValueError('card line %d: %s' % (prop_id, 'twice' if prop_id in entries
+                                                   else 'of no place in its order'))
+        entries[prop_id] = entry
+        old.append((prop_id, text))
+    had, new, records = dict(old), [], []
+    for prop_id in order:
+        text = want.get(prop_id, had.get(prop_id))
+        if text is None:
+            continue
+        new.append((prop_id, text))
+        entry = entries.get(prop_id)
+        if entry is not None and had[prop_id] == text:
+            records.append(bytes(buf[entry:entry + 24]))
+            continue
+        model = entry if entry is not None else entries[15]
+        d, i, crc, t, cnt = rec(buf, model)
+        values = {'prop_id': prop_id, 'prop_value': text}
+        records.append(REC.pack(copied_table(buf, model, values, 'ui_desc/props_list'), i, crc, t, cnt))
+    if new == old:
+        return None
+    d, i, crc, t, cnt = rec(buf, lst)
+    REC.pack_into(buf, lst, append_array(buf, records), i, crc, t, len(records))
+    return ['/ui_desc/props_list[%d]/%s' % (k, key) for k in range(min(len(old), len(new))) if old[k] != new[k]
+            for key in ('prop_id', 'prop_value')]
 
 
 def new_config(cells):
@@ -2930,7 +2974,7 @@ def main():
         sys.exit(__doc__)
     edits_file, live, out = args
     stats = read_stats(edits_file) if edits_file.endswith('.tsv') else None
-    edits = json.load(open(edits_file, encoding='utf-8')) if stats is None else {}
+    edits = json.load(open(edits_file, encoding='utf-8')) if stats is None else stats[0].get('edits', {})
     if not check and os.path.exists(out):
         sys.exit('%s: already there' % out)
     files = live_files(live)
@@ -3005,13 +3049,9 @@ def main():
     if stats is not None:
         category, columns, rows = stats
         data = {p: bytearray(open(files[p], 'rb').read()) for p in stats_paths(category, files)}
-        written, made, lists, shifts = stats_write(category, columns, rows, data, os.path.basename(edits_file))
+        written, made, lists = stats_write(category, columns, rows, data, os.path.basename(edits_file),
+                                           lambda path: open(files[path], 'rb').read())
         bufs.update({p: data[p] for p in written})
-        for p, ats in shifts.items():  # a card line put in: the lines after it move down
-            for lst, at in ats:
-                added[p] = [shifted(q, lst, at) for q in added.get(p, ())] + ['%s[%d]' % (lst, at)]
-                grown.setdefault(p, {}).setdefault(lst, 0)
-                grown[p][lst] += 1
         for p, touched in lists.items():  # a rewritten list: its items past the old count added, past the new gone
             source = bytearray(open(files[p], 'rb').read())
             for lst in touched:
@@ -3021,8 +3061,6 @@ def main():
                 gone.setdefault(p, []).extend('%s[%d]' % (lst, k) for k in range(now, was))
         for p, paths in written.items():
             had = set() if p in made else {q for q, _, _ in walk(bytearray(open(files[p], 'rb').read()))}
-            for lst, at in shifts.get(p, ()):
-                had = {shifted(q, lst, at) for q in had}
             allowed.setdefault(p, set()).update(q for q in paths if q in had or p in made)
             for q in (q for q in paths if q not in had and p not in made and
                       not any(q.startswith(lst + '[') for lst in lists.get(p, ()))):
