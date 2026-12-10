@@ -13,9 +13,9 @@
 //!   knowledge holds, seen or told, never the tracker's truth).
 //! - **When** and how hard: [`ObjectiveMap::clock`], [`ObjectiveMap::score_gap`],
 //!   [`ObjectiveMap::tickets`], [`ObjectiveMap::enemy_spent`].
-//! - A **number per mode** ([`ObjectiveMap::by_mode`], [`Mode::weight_key`]): the one
-//!   match on the modes, so a mode added later breaks every such number at
-//!   compile time instead of falling to a default.
+//! - A **number per mode** ([`Mode::weight_key`], [`Mode::hold_keys`]): the tuning key the mode reads, from the one
+//!   match on the modes, so a mode added later breaks every such number at compile time instead of falling to a
+//!   default; a test checks every play table has the key of every mode.
 //!
 //! The mode comes from the match's map by [`ModeRules::of`], once, at the
 //! boundary: a mode the bots do not play (Research) is an error there, not
@@ -118,10 +118,29 @@ impl Mode {
         }
     }
 
+    /// The keys of a play's hold time at its spot for this mode (`hold_tdm_min_s`/`_max_s`, or
+    /// `hold_batteries_min_s`/`_max_s` in both battery modes), for the plays that hold a spot (Cut, HoldExit,
+    /// Crossfire).
+    pub fn hold_keys(self) -> HoldKeys {
+        match self {
+            Self::TeamDeathmatch => HoldKeys { min_s: "hold_tdm_min_s", max_s: "hold_tdm_max_s" },
+            Self::Batteries | Self::TimedBatteries => {
+                HoldKeys { min_s: "hold_batteries_min_s", max_s: "hold_batteries_max_s" }
+            }
+        }
+    }
+
     /// The questions about this mode's objective.
     pub fn objective(self) -> ObjectiveMap {
         ObjectiveMap { mode: self, shape: Shape::of(self) }
     }
+}
+
+/// The tuning keys of a hold's shortest and longest time at its spot, seconds ([`Mode::hold_keys`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HoldKeys {
+    pub min_s: &'static str,
+    pub max_s: &'static str,
 }
 
 /// How a side scores.
@@ -340,15 +359,9 @@ impl ObjectiveMap {
         self.mode.weight_key()
     }
 
-    /// A number (or a pair of them) the modes set apart: the one place
-    /// that names the modes for such a choice. Timed batteries are given
-    /// apart from the plain ones, as the plays that weigh them so ask for.
-    pub fn by_mode<T>(self, tdm: T, batteries: T, timed: T) -> T {
-        match self.mode {
-            Mode::TeamDeathmatch => tdm,
-            Mode::Batteries => batteries,
-            Mode::TimedBatteries => timed,
-        }
+    /// The keys of a play's hold time for this mode ([`Mode::hold_keys`]).
+    pub fn hold_keys(self) -> HoldKeys {
+        self.mode.hold_keys()
     }
 
     /// Whether the mode has items the bodies carry to a home (a team's container): the battery modes. Not whether
@@ -648,6 +661,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// Every play table that weighs or holds by mode has the keys of every mode the bots play: a mode without its key
+    /// would read the tuning's 0.0. The hold keys are the old `by_mode` choice: Team Deathmatch's own, both battery
+    /// modes the batteries'.
+    #[test]
+    fn every_play_table_has_every_modes_keys() {
+        use crate::v026g::bots::plays::{numbers, PlayKind};
+        let (mut weighing, mut holding) = (Vec::new(), Vec::new());
+        for kind in PlayKind::ALL {
+            let has = |key: &str| numbers(kind).iter().any(|(name, _)| *name == key);
+            if Mode::ALL.iter().any(|mode| has(mode.weight_key())) {
+                weighing.push(kind);
+                for mode in Mode::ALL {
+                    assert!(has(mode.weight_key()), "{kind:?} has no {}", mode.weight_key());
+                }
+            }
+            if Mode::ALL.iter().any(|mode| has(mode.hold_keys().min_s) || has(mode.hold_keys().max_s)) {
+                holding.push(kind);
+                for mode in Mode::ALL {
+                    let keys = mode.hold_keys();
+                    assert!(has(keys.min_s) && has(keys.max_s), "{kind:?} has no {keys:?}");
+                }
+            }
+        }
+        assert_eq!(weighing, [PlayKind::Flank, PlayKind::Crossfire, PlayKind::HoldExit, PlayKind::Cut]);
+        assert_eq!(holding, [PlayKind::Crossfire, PlayKind::HoldExit, PlayKind::Cut]);
+        assert_eq!(Mode::TeamDeathmatch.hold_keys().min_s, "hold_tdm_min_s");
+        assert_eq!(Mode::Batteries.hold_keys(), Mode::TimedBatteries.hold_keys());
+        assert_eq!(Mode::Batteries.hold_keys().max_s, "hold_batteries_max_s");
     }
 
     /// The objective's questions read the mode's [`Shape`]; their answers are what the old match on the modes gave,
