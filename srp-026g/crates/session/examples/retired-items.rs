@@ -14,6 +14,8 @@
 //! camouflage) given and put on. Then the look given once after the start
 //! (`looks_once::MP7_LEGEND`, `GameAccounts::give_look_once`): to how many
 //! of its listed accounts, and how many own it already or are not there.
+//! Last the match history's rows the start makes plain once
+//! (`persist::history::retired_to_plain`): per copy, its matches and rows.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -21,6 +23,7 @@ use std::process::ExitCode;
 
 use session::v026g::items_rules;
 use session::v026g::looks_once::{self, LookGrant};
+use session::v026g::persist::history::CopyToPlain;
 use session::v026g::persist::{GameRepository, SqliteGameRepository};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::game_data;
@@ -39,12 +42,21 @@ fn main() -> ExitCode {
     std::fs::create_dir_all(&dir).expect("a temporary folder");
     let copy = dir.join("srp.db");
     std::fs::copy(db, &copy).expect("the copy");
-    let accounts = SqliteGameRepository::open(&copy)
-        .and_then(|mut repository| repository.load_all())
-        .expect("the accounts");
+    let wal = PathBuf::from(format!("{db}-wal"));
+    if wal.exists() {
+        std::fs::copy(&wal, dir.join("srp.db-wal")).expect("the copy's log");
+    }
+    let dictionary = Dictionary::shared();
+    let mut repository = SqliteGameRepository::open(&copy).expect("the copy opens");
+    let accounts = repository.load_all().expect("the accounts");
+    let started = std::time::Instant::now();
+    let history = repository
+        .history_retired_to_plain_once(&CopyToPlain::of(dictionary))
+        .expect("the history's rows made plain");
+    let took = started.elapsed();
+    drop(repository);
     let _ = std::fs::remove_dir_all(&dir);
 
-    let dictionary = Dictionary::shared();
     let name = |dict_id: u16| dictionary.item(dict_id).map_or("?", |item| item.name.as_str());
     let (mut players, mut items, mut both, mut kept_kits, mut again, mut refused) = (0, 0, 0, 0, 0, 0);
     let (mut replaced_rolls, mut lost_upgrades) = (0, 0);
@@ -170,5 +182,29 @@ fn main() -> ExitCode {
         grant.look,
         listed.len(),
     );
+    match &history {
+        None => println!("match history: its retired copies were made plain before"),
+        Some(made) => {
+            println!(
+                "matches\tweapon rows\tadded to the plain item's\tkit items\tweapon totals\titem totals\tcopy\tplain"
+            );
+            for (pair, rows) in made {
+                println!(
+                    "{}\t{}\t{}\t{}\t{}\t{}\t{} ({})\t{} ({})",
+                    rows.matches,
+                    rows.weapon_rows,
+                    rows.weapon_rows_added,
+                    rows.kit_items,
+                    rows.weapon_totals,
+                    rows.item_totals,
+                    name(pair.copy),
+                    pair.copy,
+                    name(pair.plain),
+                    pair.plain,
+                );
+            }
+            println!("match history: the rows of {} retired copies made plain in {took:.1?}", made.len());
+        }
+    }
     if refused > 0 || again > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS }
 }
