@@ -1109,7 +1109,6 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 A body part takes {damage}	Uma parte do corpo recebe {damage}
 A bullet that takes health ends the heal; not {0}'s	Uma bala que tira vida encerra a cura; {0} não
 A hit {each}; the most {most}	Cada acerto {each}; no máximo {most}
-A hit: the weapon's stamina damage × the round's factor, once a bullet	Um acerto: dano à estamina da arma × fator da munição, uma vez por bala
 A kill: silver × the match level's factor; staying to the end: +{finish}	Uma eliminação: prata × fator do nível da partida; ficar até o fim: +{finish}
 A kill: {silver} silver, {xp} experience	Uma eliminação: {silver} de prata, {xp} de experiência
 A weapon's own rolls first, then gear, skills and artefacts	Primeiro os modificadores da própria arma, depois equipamento, habilidades e artefatos
@@ -1176,7 +1175,6 @@ Sprint −{use} a second: a full bar lasts {time}	Corrida −{use} por segundo: 
 Stacking	Soma
 Stamina	Energia
 Stamina 0	Energia 0
-Stopped when penetration is not above the wall's armour	Bloqueada quando a penetração não passa da armadura da parede
 Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Força = eliminações ÷ mortes no nível da partida; jogadores fortes (2 ou mais) são divididos por igual
 Teams	Times
 Three grades a kind, weakest first: {chances}	Três graus por tipo, do mais fraco: {chances}
@@ -1199,3 +1197,8 @@ sprint	pode correr
 {0} under {1}: speed {2}	{0} abaixo de {1}: velocidade {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} e o alívio da dor ({relief}) juntos: −{rate} de infecção por segundo
 †: lethal at 0	†: letal em 0
+A hit: stamina −{drain}	Acerto: energia −{drain}
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Acerto: dano à estamina da arma × fator da munição × (1 − sua proteção), uma vez por bala
+Chambering × the round's factor	Engatilhar × fator da munição
+Reload {time}, chambering {chamber}	Recarga {time}, engatilhar {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Para quando a penetração não passa da armadura da parede ÷ (1 + penetração de paredes da arma e da munição)

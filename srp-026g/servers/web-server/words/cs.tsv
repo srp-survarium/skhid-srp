@@ -1109,7 +1109,6 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 A body part takes {damage}	Část těla dostane {damage}
 A bullet that takes health ends the heal; not {0}'s	Kulka, která ubere zdraví, ukončí léčení; {0} ne
 A hit {each}; the most {most}	Zásah {each}; nejvýše {most}
-A hit: the weapon's stamina damage × the round's factor, once a bullet	Zásah: poškození výdrže zbraně × koeficient náboje, jednou za kulku
 A kill: silver × the match level's factor; staying to the end: +{finish}	Zabití: stříbro × koeficient úrovně zápasu; do konce zápasu: +{finish}
 A kill: {silver} silver, {xp} experience	Zabití: {silver} stříbra, {xp} zkušeností
 A weapon's own rolls first, then gear, skills and artefacts	Nejdřív vlastní bonusy zbraně, pak vybavení, dovednosti a artefakty
@@ -1176,7 +1175,6 @@ Sprint −{use} a second: a full bar lasts {time}	Sprint −{use} za sekundu: pl
 Stacking	Sčítání
 Stamina	Energie
 Stamina 0	Energie 0
-Stopped when penetration is not above the wall's armour	Zastaví se, když průbojnost není vyšší než ochrana zdi
 Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Síla = zabití ÷ úmrtí na úrovni zápasu; silní hráči (2 a víc) se dělí rovnoměrně
 Teams	Týmy
 Three grades a kind, weakest first: {chances}	Tři stupně každého druhu, od nejslabšího: {chances}
@@ -1199,3 +1197,8 @@ sprint	lze sprintovat
 {0} under {1}: speed {2}	{0} pod {1}: rychlost {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} a tlumení bolesti ({relief}) naráz: −{rate} nákazy za sekundu
 †: lethal at 0	†: na 0 smrtelná
+A hit: stamina −{drain}	Zásah: energie −{drain}
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Zásah: poškození výdrže zbraně × koeficient náboje × (1 − tvoje ochrana), jednou za kulku
+Chambering × the round's factor	Natažení náboje × koeficient náboje
+Reload {time}, chambering {chamber}	Přebití {time}, natažení {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Zastaví se, když průbojnost není vyšší než ochrana zdi ÷ (1 + průraznost zdí zbraně a náboje)

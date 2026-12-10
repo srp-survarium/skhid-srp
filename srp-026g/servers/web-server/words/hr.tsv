@@ -1109,7 +1109,6 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 A body part takes {damage}	Dio tijela prima {damage}
 A bullet that takes health ends the heal; not {0}'s	Metak koji oduzme zdravlje prekida liječenje; {0} ne
 A hit {each}; the most {most}	Pogodak {each}; najviše {most}
-A hit: the weapon's stamina damage × the round's factor, once a bullet	Pogodak: šteta izdržljivosti oružja × faktor metka, jednom po metku
 A kill: silver × the match level's factor; staying to the end: +{finish}	Ubojstvo: srebro × faktor razine borbe; ostanak do kraja: +{finish}
 A kill: {silver} silver, {xp} experience	Ubojstvo: {silver} srebra, {xp} iskustva
 A weapon's own rolls first, then gear, skills and artefacts	Prvo vlastiti modifikatori oružja, zatim oprema, vještine i artefakti
@@ -1176,7 +1175,6 @@ Sprint −{use} a second: a full bar lasts {time}	Sprint −{use} u sekundi: pun
 Stacking	Zbrajanje
 Stamina	Energija
 Stamina 0	Energija 0
-Stopped when penetration is not above the wall's armour	Zaustavljen kad probojnost nije veća od oklopa zida
 Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Snaga = ubojstva ÷ smrti na razini borbe; jaki igrači (2 i više) dijele se ravnomjerno
 Teams	Ekipe
 Three grades a kind, weakest first: {chances}	Tri stupnja po vrsti, od najslabijeg: {chances}
@@ -1199,3 +1197,8 @@ sprint	sprint moguć
 {0} under {1}: speed {2}	{0} ispod {1}: brzina {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} i ublažavanje boli ({relief}) odjednom: −{rate} zaraze u sekundi
 †: lethal at 0	†: smrtonosno na 0
+A hit: stamina −{drain}	Pogodak: energija −{drain}
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Pogodak: šteta izdržljivosti oružja × koeficijent streljiva × (1 − vaša zaštita), jednom po metku
+Chambering × the round's factor	Repetiranje × koeficijent streljiva
+Reload {time}, chambering {chamber}	Punjenje {time}, repetiranje {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Zaustavlja se kada probojnost nije veća od oklopa zida ÷ (1 + probijanje zidova oružja i streljiva)

@@ -1109,7 +1109,6 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 A body part takes {damage}	Część ciała dostaje {damage}
 A bullet that takes health ends the heal; not {0}'s	Pocisk, który zabrał zdrowie, przerywa leczenie; {0} nie
 A hit {each}; the most {most}	Trafienie {each}; najwięcej {most}
-A hit: the weapon's stamina damage × the round's factor, once a bullet	Trafienie: obrażenia kondycji broni × współczynnik naboju, raz na pocisk
 A kill: silver × the match level's factor; staying to the end: +{finish}	Zabójstwo: srebro × współczynnik poziomu meczu; do końca meczu: +{finish}
 A kill: {silver} silver, {xp} experience	Zabójstwo: {silver} srebra, {xp} doświadczenia
 A weapon's own rolls first, then gear, skills and artefacts	Najpierw własne modyfikatory broni, potem wyposażenie, umiejętności i artefakty
@@ -1176,7 +1175,6 @@ Sprint −{use} a second: a full bar lasts {time}	Sprint −{use} na sekundę: p
 Stacking	Łączenie
 Stamina	Energia
 Stamina 0	Energia 0
-Stopped when penetration is not above the wall's armour	Zatrzymany, gdy penetracja nie przewyższa pancerza ściany
 Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Siła = zabójstwa ÷ śmierci na poziomie meczu; silni gracze (2 i więcej) dzieleni po równo
 Teams	Drużyny
 Three grades a kind, weakest first: {chances}	Trzy stopnie każdego rodzaju, od najsłabszego: {chances}
@@ -1199,3 +1197,8 @@ sprint	sprint dostępny
 {0} under {1}: speed {2}	{0} poniżej {1}: prędkość {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} i uśmierzanie bólu ({relief}) naraz: −{rate} infekcji na sekundę
 †: lethal at 0	†: śmiertelna na 0
+A hit: stamina −{drain}	Trafienie: energia −{drain}
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Trafienie: obrażenia kondycji broni × współczynnik amunicji × (1 − twoja ochrona), raz na pocisk
+Chambering × the round's factor	Przeładowanie zamka × współczynnik amunicji
+Reload {time}, chambering {chamber}	Przeładowanie {time}, zamek {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Zatrzymuje się, gdy penetracja nie przekracza pancerza ściany ÷ (1 + przebicie ścian broni i amunicji)

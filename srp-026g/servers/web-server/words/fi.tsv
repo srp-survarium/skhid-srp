@@ -1109,7 +1109,6 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 A body part takes {damage}	Ruumiinosa saa {damage}
 A bullet that takes health ends the heal; not {0}'s	Terveyttä vievä luoti katkaisee parannuksen; ei {0}
 A hit {each}; the most {most}	Osuma {each}; enintään {most}
-A hit: the weapon's stamina damage × the round's factor, once a bullet	Osuma: aseen kestävyysvahinko × patruunan kerroin, kerran luotia kohden
 A kill: silver × the match level's factor; staying to the end: +{finish}	Tappo: hopea × ottelutason kerroin; loppuun asti pelaaminen: +{finish}
 A kill: {silver} silver, {xp} experience	Tappo: {silver} hopeaa, {xp} kokemusta
 A weapon's own rolls first, then gear, skills and artefacts	Ensin aseen omat lisäominaisuudet, sitten varusteet, taidot ja artefaktit
@@ -1176,7 +1175,6 @@ Sprint −{use} a second: a full bar lasts {time}	Sprintti −{use} sekunnissa: 
 Stacking	Yhteenlasku
 Stamina	Energia
 Stamina 0	Energia 0
-Stopped when penetration is not above the wall's armour	Pysähtyy, kun läpäisy ei ylitä seinän panssaria
 Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Voima = tapot ÷ kuolemat ottelun tasolla; vahvat pelaajat (2 ja yli) jaetaan tasan
 Teams	Joukkueet
 Three grades a kind, weakest first: {chances}	Kolme astetta lajia kohden, heikoin ensin: {chances}
@@ -1199,3 +1197,8 @@ sprint	voi sprintata
 {0} under {1}: speed {2}	{0} alle {1}: nopeus {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} ja kivunlievitys ({relief}) yhtä aikaa: −{rate} tartuntaa sekunnissa
 †: lethal at 0	†: tappava nollassa
+A hit: stamina −{drain}	Osuma: energia −{drain}
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Osuma: aseen kestävyysvahinko × ammuksen kerroin × (1 − suojasi), kerran luotia kohden
+Chambering × the round's factor	Patruunan syöttö × ammuksen kerroin
+Reload {time}, chambering {chamber}	Lataus {time}, patruunan syöttö {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Pysähtyy, kun läpäisy ei ylitä seinän panssaria ÷ (1 + aseen ja ammuksen seinien läpäisy)

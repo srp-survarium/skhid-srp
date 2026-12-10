@@ -261,15 +261,30 @@ CARDS.reload = box => {
   const state = { ...startGun(), roll: 0, speed: 0 };
   const out = el("p", { class: "fx-result" });
   const paint = () => {
-    const { w } = gun(state);
+    const { w, a } = gun(state);
     const time = w.reload * Math.max(0, 1 + state.roll) / Math.max(0.01, 1 + state.speed);
-    out.textContent = Tf("Reload {time}", { time: `${num(time, 2)} ${S}` });
+    out.textContent = w.chamber > 0
+      ? Tf("Reload {time}, chambering {chamber}", { time: `${num(time, 2)} ${S}`, chamber: `${num(w.chamber * a.chamber_k, 2)} ${S}` })
+      : Tf("Reload {time}", { time: `${num(time, 2)} ${S}` });
   };
-  const gunRow = gunPicker(state, paint);
-  gunRow.lastChild.remove();
-  box.append(gunRow,
+  box.append(gunPicker(state, paint),
     row(T("Weapon's roll"), chips([0, ...DATA.rolls.reload], ["0", ...DATA.rolls.reload.map(signed)], 0, v => { state.roll = v; paint(); })),
     row(T("Reload speed"), chips([0, ...DATA.rolls.reload_speed], ["0", ...DATA.rolls.reload_speed.map(signed)], 0, v => { state.speed = v; paint(); })),
+    out);
+  paint();
+};
+
+// A hit's stamina drain, with the trousers' protection roll.
+CARDS.stamina_hit = box => {
+  const state = { ...startGun(), roll: 0 };
+  const out = el("p", { class: "fx-result" });
+  const paint = () => {
+    const { w, a } = gun(state);
+    const drain = w.stamina_damage * a.k_stamina_damage * Math.max(0, 1 + state.roll);
+    out.textContent = Tf("A hit: stamina −{drain}", { drain: num(drain) });
+  };
+  box.append(gunPicker(state, paint),
+    row(T("Protection"), chips([0, ...DATA.rolls.stamina_hit], ["0", ...DATA.rolls.stamina_hit.map(signed)], 0, v => { state.roll = v; paint(); })),
     out);
   paint();
 };

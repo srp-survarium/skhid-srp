@@ -1109,7 +1109,6 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 A body part takes {damage}	Частка цела атрымлівае {damage}
 A bullet that takes health ends the heal; not {0}'s	Куля, што забрала здароўе, перарывае лячэнне; {0} — не
 A hit {each}; the most {most}	Пападанне {each}; максімум {most}
-A hit: the weapon's stamina damage × the round's factor, once a bullet	Пападанне: шкода вынослівасці зброі × каэфіцыент патрона, раз за кулю
 A kill: silver × the match level's factor; staying to the end: +{finish}	Забойства: срэбра × каэфіцыент узроўню матча; да канца матча: +{finish}
 A kill: {silver} silver, {xp} experience	Забойства: {silver} срэбра, {xp} досведу
 A weapon's own rolls first, then gear, skills and artefacts	Спачатку ўласныя мадыфікатары зброі, потым экіпіроўка, навыкі і артэфакты
@@ -1176,7 +1175,6 @@ Sprint −{use} a second: a full bar lasts {time}	Спрынт −{use} за с�
 Stacking	Складанне
 Stamina	Энергія
 Stamina 0	Энергія 0
-Stopped when penetration is not above the wall's armour	Спыняецца, калі бранябойнасць не вышэй за браню сцяны
 Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Сіла = забойствы ÷ смерці на ўзроўні матча; моцныя гульцы (2 і больш) дзеляцца пароўну
 Teams	Каманды
 Three grades a kind, weakest first: {chances}	Тры ступені кожнага віду, ад слабейшай: {chances}
@@ -1199,3 +1197,8 @@ sprint	спрынт даступны
 {0} under {1}: speed {2}	{0} ніжэй за {1}: хуткасць {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} і абязбольванне ({relief}) адначасова: −{rate} інфекцыі за секунду
 †: lethal at 0	†: смяротны на 0
+A hit: stamina −{drain}	Пападанне: энергія −{drain}
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Пападанне: шкода вынослівасці зброі × каэфіцыент патрона × (1 − ваша абарона), раз за кулю
+Chambering × the round's factor	Дасыланне × каэфіцыент патрона
+Reload {time}, chambering {chamber}	Перазарадка {time}, дасыланне {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Спыняецца, калі бранябойнасць не вышэй за браню сцяны ÷ (1 + прабіванне сцен зброі і патрона)

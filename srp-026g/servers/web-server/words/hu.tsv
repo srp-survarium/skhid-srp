@@ -1109,7 +1109,6 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 A body part takes {damage}	Egy testrész {damage} sebzést kap
 A bullet that takes health ends the heal; not {0}'s	Az életerőt elvevő lövedék megszakítja a gyógyulást; {0} nem
 A hit {each}; the most {most}	Találatonként {each}; legfeljebb {most}
-A hit: the weapon's stamina damage × the round's factor, once a bullet	Egy találat: a fegyver állóképesség-sebzése × a lőszer szorzója, golyónként egyszer
 A kill: silver × the match level's factor; staying to the end: +{finish}	Egy ölés: ezüst × a meccsszint szorzója; a végéig maradva: +{finish}
 A kill: {silver} silver, {xp} experience	Egy ölés: {silver} ezüst, {xp} tapasztalat
 A weapon's own rolls first, then gear, skills and artefacts	Először a fegyver saját bónuszai, aztán a felszerelés, a képességek és az artefaktumok
@@ -1176,7 +1175,6 @@ Sprint −{use} a second: a full bar lasts {time}	Sprint −{use} másodpercenk�
 Stacking	Összeadódás
 Stamina	Energia
 Stamina 0	Energia 0
-Stopped when penetration is not above the wall's armour	Megáll, ha a páncélátütés nem nagyobb a fal páncéljánál
 Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Erő = ölések ÷ halálok a meccs szintjén; az erős játékosok (2 és fölötte) egyenlően oszlanak el
 Teams	Csapatok
 Three grades a kind, weakest first: {chances}	Fajtánként három fokozat, a leggyengébbtől: {chances}
@@ -1199,3 +1197,8 @@ sprint	lehet sprintelni
 {0} under {1}: speed {2}	{0} {1} alatt: sebesség {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} és fájdalomcsillapítás ({relief}) egyszerre: −{rate} fertőzés másodpercenként
 †: lethal at 0	†: 0-n halálos
+A hit: stamina −{drain}	Találat: energia −{drain}
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Találat: a fegyver állóképesség-sebzése × a lőszer szorzója × (1 − a védelmed), lövedékenként egyszer
+Chambering × the round's factor	Csőretöltés × a lőszer szorzója
+Reload {time}, chambering {chamber}	Újratöltés {time}, csőretöltés {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Megáll, ha az átütés nem nagyobb, mint a fal páncélja ÷ (1 + a fegyver és a lőszer falátütése)

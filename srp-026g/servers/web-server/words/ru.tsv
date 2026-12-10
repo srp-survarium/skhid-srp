@@ -1109,7 +1109,6 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 A body part takes {damage}	Часть тела получает {damage}
 A bullet that takes health ends the heal; not {0}'s	Пуля, отнявшая здоровье, прерывает лечение; {0} — нет
 A hit {each}; the most {most}	Попадание {each}; максимум {most}
-A hit: the weapon's stamina damage × the round's factor, once a bullet	Попадание: урон по энергии оружия × коэффициент патрона, раз за пулю
 A kill: silver × the match level's factor; staying to the end: +{finish}	Убийство: серебро × коэффициент уровня матча; до конца матча: +{finish}
 A kill: {silver} silver, {xp} experience	Убийство: {silver} серебра, {xp} опыта
 A weapon's own rolls first, then gear, skills and artefacts	Сначала собственные модификаторы оружия, затем экипировка, навыки и артефакты
@@ -1176,7 +1175,6 @@ Sprint −{use} a second: a full bar lasts {time}	Спринт −{use} в се�
 Stacking	Сложение
 Stamina	Энергия
 Stamina 0	Энергия 0
-Stopped when penetration is not above the wall's armour	Останавливается, если бронебойность не выше брони стены
 Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Сила = убийства ÷ смерти на уровне матча; сильные игроки (2 и больше) делятся поровну
 Teams	Команды
 Three grades a kind, weakest first: {chances}	Три ступени каждого вида, от слабой: {chances}
@@ -1199,3 +1197,8 @@ sprint	спринт доступен
 {0} under {1}: speed {2}	{0} ниже {1}: скорость {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} и обезболивание ({relief}) одновременно: −{rate} инфекции в секунду
 †: lethal at 0	†: смертелен на 0
+A hit: stamina −{drain}	Попадание: энергия −{drain}
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Попадание: урон по энергии оружия × коэффициент патрона × (1 − ваша защита), раз за пулю
+Chambering × the round's factor	Досылание × коэффициент патрона
+Reload {time}, chambering {chamber}	Перезарядка {time}, досылание {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Останавливается, когда бронебойность не выше брони стены ÷ (1 + пробитие стен оружия и патрона)

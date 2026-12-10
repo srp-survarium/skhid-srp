@@ -1109,7 +1109,6 @@ Shots one after another at the target above (its armour, drugs and pain). After 
 A body part takes {damage}	Ein Körperteil erhält {damage}
 A bullet that takes health ends the heal; not {0}'s	Eine Kugel, die Gesundheit nimmt, beendet die Heilung; {0} nicht
 A hit {each}; the most {most}	Pro Treffer {each}; höchstens {most}
-A hit: the weapon's stamina damage × the round's factor, once a bullet	Ein Treffer: Ausdauerschaden der Waffe × Faktor der Patrone, einmal pro Kugel
 A kill: silver × the match level's factor; staying to the end: +{finish}	Ein Kill: Silber × Faktor der Match-Stufe; bis zum Ende bleiben: +{finish}
 A kill: {silver} silver, {xp} experience	Ein Kill: {silver} Silber, {xp} Erfahrung
 A weapon's own rolls first, then gear, skills and artefacts	Zuerst die eigenen Modifikatoren der Waffe, dann Ausrüstung, Fähigkeiten und Artefakte
@@ -1176,7 +1175,6 @@ Sprint −{use} a second: a full bar lasts {time}	Sprint −{use} pro Sekunde: e
 Stacking	Verrechnung
 Stamina	Ausdauer
 Stamina 0	Ausdauer 0
-Stopped when penetration is not above the wall's armour	Gestoppt, wenn der Rüstungsdurchschlag nicht über der Rüstung der Wand liegt
 Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Stärke = Kills ÷ Tode auf der Match-Stufe; starke Spieler (2 und mehr) werden gleichmäßig aufgeteilt
 Teams	Teams
 Three grades a kind, weakest first: {chances}	Drei Stufen je Art, die schwächste zuerst: {chances}
@@ -1199,3 +1197,8 @@ sprint	Sprint möglich
 {0} under {1}: speed {2}	{0} unter {1}: Geschwindigkeit {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} und Schmerzlinderung ({relief}) zugleich: −{rate} Infektion pro Sekunde
 †: lethal at 0	†: bei 0 tödlich
+A hit: stamina −{drain}	Treffer: Ausdauer −{drain}
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Treffer: Ausdauerschaden der Waffe × Faktor der Munition × (1 − dein Schutz), einmal je Kugel
+Chambering × the round's factor	Repetieren × Faktor der Munition
+Reload {time}, chambering {chamber}	Nachladen {time}, Repetieren {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Bleibt stecken, wenn der Durchschlag nicht über der Wandrüstung ÷ (1 + Wanddurchschlag von Waffe und Munition) liegt

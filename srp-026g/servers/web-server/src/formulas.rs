@@ -415,6 +415,17 @@ fn wounds(lang: Lang, shown: &[&BodyPart]) -> Vec<String> {
     lines
 }
 
+/// A round's own wall penetration (`data/srp_wall_pierce`, exe patch 342: a wall's armour weighs
+/// A / (1 + the weapon's + the round's)); 0 without the key.
+fn round_wall_pierce(dict_id: u16) -> f32 {
+    Dictionary::shared()
+        .item(dict_id)
+        .and_then(|item| game_data::shared().file(&item.cfg_name))
+        .and_then(|bytes| ConfigValue::parse(bytes).ok())
+        .and_then(|config| config.get("data")?.get("srp_wall_pierce")?.as_f32())
+        .unwrap_or(0.0)
+}
+
 /// What a kill pays at each match level a match can have (`session` `pay`, `rewards`): silver
 /// (the level's `money_k` × the server's money rate) and experience (`experience_k` × the
 /// experience rate), as a match against players pays it.
@@ -467,6 +478,8 @@ fn data(lang: Lang, player: &Player) -> String {
                 "srp_wall_pierce": 0.0,
             },
             "stopping_power": w.stopping_power,
+            "stamina_damage": w.stamina_damage,
+            "chamber": if w.has_chamber { w.chamber_a_round_time } else { 0.0 },
             "reload": if w.reload_state == weapons::STATE_RELOAD_ROUNDS {
                 w.reload_start_time + w.reload_time + w.reload_end_time
             } else {
@@ -489,6 +502,9 @@ fn data(lang: Lang, player: &Player) -> String {
                     "k_max_damage_distance": a.k_max_damage_distance,
                     "k_min_damage_distance": a.k_min_damage_distance,
                     "k_power": a.k_power,
+                    "k_stamina_damage": a.k_stamina_damage,
+                    "chamber_k": a.chamber_time_k,
+                    "srp_wall_pierce": round_wall_pierce(a.dict_id),
                     "muzzle_speed": a.muzzle_speed,
                     "air_resistance": a.air_resistance,
                     "buck_shot": a.buck_shot,
@@ -585,6 +601,7 @@ fn data(lang: Lang, player: &Player) -> String {
             "reload": rolls("parameters/reload_time"),
             "reload_speed": rolls("parameters/reload_speed_modifier"),
             "blast": rolls("parameters/srp_blast_damage_modifier"),
+            "stamina_hit": rolls("parameters/stamina_loss_on_hit_modifier"),
         },
         "stagger": { "cap": player.max_stagger, "window": player.stagger_s },
         "spring": { "on": spring.map_or(1.0, |(_, k)| (1.0 + k).max(0.0)) },
@@ -656,7 +673,7 @@ pub(crate) fn body(lang: Lang) -> String {
             &lang.t("Walls"),
             &[
                 lang.t("Through a wall: damage, penetration and speed × the share it keeps"),
-                lang.t("Stopped when penetration is not above the wall's armour"),
+                lang.t("Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)"),
             ],
             "",
             Some("walls"),
@@ -761,9 +778,9 @@ pub(crate) fn body(lang: Lang) -> String {
         ),
         card(
             &lang.t("Stamina damage"),
-            &[lang.t("A hit: the weapon's stamina damage × the round's factor, once a bullet")],
+            &[lang.t("A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet")],
             "",
-            None,
+            Some("stamina_hit"),
         ),
     ];
 
@@ -847,7 +864,10 @@ pub(crate) fn body(lang: Lang) -> String {
         ),
         card(
             &lang.t("Reload"),
-            &[lang.t("Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself")],
+            &[
+                lang.t("Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself"),
+                lang.t("Chambering × the round's factor"),
+            ],
             "",
             Some("reload"),
         ),
@@ -1070,6 +1090,7 @@ mod tests {
                 "slow",
                 "weight",
                 "stamina",
+                "stamina_hit",
                 "pain",
                 "reload",
                 "pay",
