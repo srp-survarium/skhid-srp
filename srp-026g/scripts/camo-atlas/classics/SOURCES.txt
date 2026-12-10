@@ -256,8 +256,8 @@ only, since CC BY-SA 3.0 is not compatible with the GPL. Those from CC BY 4.0 so
 (k07-dark.webp, k20.webp, k20-navy.webp) are under CC BY 4.0, which asks only for the credit above.
 Each credit applies wherever the texture goes, including the game's archive built from it.
 
-Several of these render national patterns (among them France's CCE, BME and Daguet, Hungary's 2015M
-and OBH, Ukraine's MM-14 and MM-25 and its vehicle patterns, Germany's Tropentarn, Bulgaria's DPM
+Several of these render national patterns (among them France's CCE, BME and Daguet, Hungary's 2015M,
+Austria's Tarndruck Neu, Ukraine's MM-14 and MM-25 and its vehicle patterns, Germany's Wüstentarn, Bulgaria's DPM
 and splinter, the Netherlands' NFP, Poland's Pantera, Puma and Moro, Denmark's M/84, M/01 and T/99,
 Switzerland's TAZ 83, Sweden's M90, Finland's M05, China's Type 07 and Vietnam's K07 and K20). The
 licences cover the drawings and photographs; whether an army claims a design right in its pattern is
@@ -271,6 +271,17 @@ Leibermuster); the owner dropped them on 2026-11-26 and their ids stay unused. I
 such a study (Brushstroke) until the real Rhodesian swatch above took its place. Item 2813 was
 a study (Field Mosaic) until the MM-25 tile above took its place.
 
+
+Names (2026-12-10): 32 of these items and two others (art/ 2850, initial/ 2806) carry the real names
+of their patterns that a player, Ivan, sent on Discord, with each one's country; the descriptions
+follow them. Two corrections came with them: obh.webp's drawing ("Tanzug OBH") is the Austrian
+Bundesheer's Tarndruck Neu, not a Hungarian pattern, and the Commons file "M19 NFP Multitone" shows
+NFP Tan (Multitone is the Dutch load-carrying-kit pattern). sandstone.webp is named M81 Afghan NDS as
+he identified it, though its drawing is filed on Commons as Cyprus's Sandstone. The tiles are
+unchanged. The pictures he sent with the names were not used: most are redrawn or recoloured
+swatches with no author or licence given, and those that are copies of swatches above (Centre
+Europe, the French lizard, TAZ 07, the three M19 NFP) are the sources these tiles were already cut
+from.
 
 Looked at and left out: SnowyCocoon's free packs (every motif is already in art/), ShareTextures
 (its "CC0" adds use and redistribution limits), Megabyte Games' Chromatic Camouflage (CC BY 4.0,

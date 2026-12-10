@@ -64,6 +64,8 @@ SPECIALS = [
     (2,'Lines_Thin','Fired Clay','Woodgrain'), (2,'M90_Basic_Small','Citron Cut','Cut Paper'),
     (1,'Seigaiha','Olive Tide','Wave Fan'), (1,'Strichtarn_Dark','Ash Rain','Rain Streak'),
 ]
+# Renamed after their slug (the item's texture and text key) was made: slug -> (name, visible design).
+RENAMED = {'ash-rain': ('Strichtarn', 'Slender vertical dashes of the East German Strichtarn, in darker colours than the original')}
 EXTRAS = [
     ('Seigaiha','Vermilion Tide','3b3336 794950 b96a58 e8b98f'),
     ('Net','Polar Mesh','2d414d 66848c a3bcbb e9e9d8'),
@@ -126,6 +128,8 @@ def main():
     args.out.mkdir(parents=True,exist_ok=True)
     def convert(spec):
         pack,motif,theme,variant,family,name,inks,details=spec
+        slug=name.lower().replace(' ','-')
+        name,details=RENAMED.get(slug,(name,details))
         origin=member(pack,motif,theme,variant)
         with ZipFile(args.free_packs[pack-1]) as archive:
             source=archive.read(origin)
@@ -139,7 +143,6 @@ def main():
         else:
             description=f'{details}. Original SnowyCocoon colorway.'
             palette_text=palette(image)
-        slug=name.lower().replace(' ','-')
         image.save(args.out/(slug+'.webp'),quality=94,method=4)
         return (slug,name,family,description,f'https://snowycocoon.itch.io/camouflage-texture-pack-{pack}',
                 f'SnowyCocoon · Free Pack {pack} · CC0',palette_text)
