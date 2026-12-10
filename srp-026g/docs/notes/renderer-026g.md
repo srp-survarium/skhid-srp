@@ -1404,7 +1404,7 @@ game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur of
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
 
-**Accumulating resolve** (`temporal-aa@5` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
+**Accumulating resolve** (`temporal-aa@6` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
 "the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
 its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
 still view; in motion they decide per pixel and per frame whether the other sample may count, and
@@ -1422,9 +1422,13 @@ moves the jitter through the Halton (2, 3) sequence's first eight places; the re
   in `@3`, where the history on both sides of it along a line through it fits the colours around the
   pixel now, but only where no neighbour across a depth step has moved apart from the pixel (`@4`'s
   test), in motion too;
-- adds a share of this frame: 0.1, up to 0.2 for a surface that moves 4 px a frame or more (each
-  frame of motion resamples the history), at least 0.5 where a skinned or held mesh's history is
-  unsure (it writes no motion: the frame before, bounded by the colours around, and nothing older);
+- adds a share of this frame: 0.1, up to 0.5 for a surface that moves 8 px a frame or more (each
+  frame of motion resamples the history; `@5` had 0.2 from 4 px, and a wall walked past was smeared);
+  a skinned or held mesh (the hands, the gun, a character: flagged, no motion) and every pixel within
+  14 of one take the history only while the camera has not moved the world at 0.5 m by a pixel and the
+  history is among the colours of the 3 x 3 around the pixel, else this frame alone (`@6`; `@5` gave
+  them half of the history at most, and with a history that accumulates the hands were drawn twice as
+  they moved: the owner, 2026-12-10, "hands двоятся and blur", "only on 2xtaa");
   the frame's sample is its 3 x 3 samples weighted by exp(-8 d^2) of their distance from the pixel's
   centre after the jitter (the place from `frame_index`, the patch's), and the frame counts by its
   nearest sample's weight, so the picture is that filter's and not the pixel's whole square's.
