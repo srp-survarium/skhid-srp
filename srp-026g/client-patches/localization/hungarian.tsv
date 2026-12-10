@@ -3862,6 +3862,8 @@ st_srp_ammo_buckshot	Sörét
 st_srp_ammo_scar_ap_desc	Páncéltörő 7,62x51 lőszer az FN SCAR-H-hoz.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Golyó
+st_srp_ammo_socom16_desc	Páncéltörő 7,62x51 M59 lőszer a SOCOM 16-hoz.
+st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	A lőszer statisztikái
 st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ 2xTAA: nyugodt kép mozgás közben, éles álló helyzetben; FXAA: szinte ingyen\n- 2xTAA: mozgás közben kicsit lágyabb, kicsit kevesebb képkocka; az FXAA lágyít a képen\n- Ki: a korlátok, drótok és a fű vibrálnak mozgás közben
 st_srp_ao_quality_hint	Lágy árnyék a sarkokban és ahol tárgyak érintkeznek.\n+ A HDAO nyugodtabb az SSAO-nál; az SSDO a lámpák és a nap fényét is tompítja\n- Minden fokozat csökkenti a képkockaszámot, az SSDO a legjobban\n- Az SSAO halvány csíkokat mutathat ferde falakon
