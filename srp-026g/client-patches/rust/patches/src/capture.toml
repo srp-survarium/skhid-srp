@@ -23,3 +23,9 @@ handler = "on_camera"
 site = "render.flash_ui"
 handler = "on_scene"
 order = 2
+
+# stage_postprocess::execute's end: the camera the frame was drawn with, for a
+# burst frame's line in the log
+[[hook]]
+site = "postprocess.view_kept"
+handler = "on_drawn"

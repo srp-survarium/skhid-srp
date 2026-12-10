@@ -238,6 +238,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
+| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve `temporal-aa@5`; rendering only |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
@@ -315,7 +316,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/text_input.rs`, `check_text_input_026g.py` | Patch 52: ignore a character event whose Scaleform text field has lost its AS3 receiver; reproduces the PIN-entry crash and checks native register/stack behavior (needs Unicorn) |
 | `rust/patches/src/particle_room.rs`, `src/particle_room.toml`, `src/vostok/effect_presenter.rs`, `check_particle_room_026g.py` | Patch 122: the game world's particle presenters hold 32 effects, not six (README "Room for a presenter's particle effects"): five lohooks, a heap room per presenter, no entry for a play into a full list; its check runs the constructors, push_back, deserialize's local list, the swap and a play in the original and the build (needs Unicorn) |
 | `weapon_camo_026g.asm`, `weapon_camo_026g.section.bin` | The source of patch 44's code (a weapon wears the camouflage its item holds) and that code assembled for `.srpw` (0xA42A000), the three pages after the death camera's, which `patch_026g.py` reads (a section of its own until 2026-12, now the last three pages of `.srpc`). Assembling the source again gives the same bytes |
-| `rust/patches/src/weapon_camo.rs`, `weapon_camo.toml` | Patch 44's part in the baker (Rust, one lohook at `bake.own_camouflage`, 0x12E124): a weapon's bake takes only the camouflage textures its patch names (the colours and the `_smap`, not the `_nmap`, a cloth's weave), never the surface's own `<diffuse>_camo...`; `check_weapon_camo_026g.py` runs the site |
+| `rust/patches/src/weapon_camo.rs`, `weapon_camo.toml` | Patch 44's part in the baker (Rust, one lohook at `bake.own_camouflage`, 0x12E124): a weapon's bake takes only the camouflage textures its patch names (the colours and the `_smap`, not the `_nmap`, a cloth's weave), never the surface's own `<diffuse>_camo...`; a character part's asks for its own only when the game data has it (else its `_aoac` alone, exit `mask_only` 0x12E1C8: the same bake; `bake_cache` reads the archives' own layers at the start; `../docs/notes/missing-textures.md`); `check_weapon_camo_026g.py` runs the site |
 | `research_026g.asm`, `research_arena/`, `../crates/research-rule/` | Patch 53 (Research): four aligned assembly entries, the integer rules in Rust, and the cook, rule slots and UI integration in Rust |
 | `link_026g.py` | The arena's linker (below, "The arena"): every block's C and NASM sources compiled to ELF32 objects and linked by GNU ld at `.srpx`'s VA, at every build, its generated sources written first; it prints the blocks and the arena's SHA-256 (`--symbols` every symbol's VA, `--generate` only the generated sources). Needs gcc (`-m32`), GNU ld and NASM 2.16 (`nix develop ./srp-026g`) |
 | `section_guard_026g.py` | The section guard of the Unicorn checks (below, "The arena"): `python section_guard_026g.py check_<patch>_026g.py <exe>` runs a check with the built exe's section protections watched, which the checks themselves do not model: a write into a section that is not writable (`.text`, `.rdata`, `.srp`, `.srpc`, `.srpx`), by the emulated code or by a stub of the check, and an instruction run in `.srpd` or `.srpxd` (needs Unicorn) |
@@ -323,7 +324,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_engine_026g.py` | The library's ABI check: every thunk against the rows and the original exe, and wrong rows it must reject (needs Unicorn; the self-test runs it) |
 | `match_keys_026g.asm`, `check_match_keys_026g.py` | Patch 58: the keys 1, 2 and 3 pick a kit while the kits are shown (none for a key pressed before they came or in their first second), and the match chat option (the arena's blocks `match_keys.code` and `match_keys.state`); its check runs the four entries from the game's sites and the game's own input tick, the game's own cc_value<bool> constructor, command lookup and execute on made-up objects (needs Unicorn) |
 | `rust/patches/src/voice.rs`, `voice.toml` | Patch 66: safe Rust voice hooks (eleven named lohooks) over Vostok, through the versioned `voice-abi` interface to Rust `skhid_voice.dll` (`../client-voice`): options, push-to-talk, mutes, radio distances, the hud's list of who talks, the Tab menu's voice mute and the options' microphone test (the shared `patches.*` blocks); `cargo test` in `rust/` checks its logic |
-| `rust/patches/src/capture.rs`, `src/capture.toml`, `src/vostok/camera.rs` (`Director`), `../scripts/capture/capture.py`, `../servers/match-server/src/bin/srp-map-sur.rs` | Patch 176: a capture run with `SKHID_CAPTURE=<script>`: the camera at the script's poses (`camera.apply`), each pose's scene saved as a PNG, the game ended; started with `-match_replay=` of `srp-map-sur`'s replay of a map with nobody in it, straight into the map (`../docs/notes/capture.md`, "A capture run" below) |
+| `rust/patches/src/capture.rs`, `src/capture.toml`, `src/vostok/camera.rs` (`Director`, `drawn`), `../scripts/capture/capture.py`, `../servers/match-server/src/bin/srp-map-sur.rs` | Patch 176: a capture run with `SKHID_CAPTURE=<script>`: the camera at the script's poses (`camera.apply`), each pose's scene saved as a PNG, the game ended; started with `-match_replay=` of `srp-map-sur`'s replay of a map with nobody in it, straight into the map (`../docs/notes/capture.md`, "A capture run" below) |
 | `rust/patches/src/screenshot.rs`, `src/screenshot.toml`, `src/screenshot/png.rs`, `src/vostok/back_buffer.rs` | Patch 152: two keys save a screenshot as a PNG, F11 the screen and F12 the frame without the interface (`../docs/notes/screenshots.md`): three named lohooks (the keyboard's poll, `render.flash_ui`, the Present), the back buffer read back through Direct3D, the patch's own PNG encoder; `cargo test` in `rust/` checks the encoder (a decoder of its own in the tests) and the request's steps; the two actions' names, keys and Controls rows are patch 62's table (`hide_ui_026g.asm`, `check_hide_ui_026g.py`) |
 | `hide_ui_026g.asm`, `check_hide_ui_026g.py` | Patch 62: one key (F9 since patch 152, F11 before; the game's `toggle_replay_ui`, named `hide_interface`) hides the whole interface and shows it again, in a match and in the lobby (the arena's blocks `hide_ui.code` and `hide_ui.state`); and the options' 41st controls row (`hide_ui.data`); its check runs the three entries from the game's sites with the game's own show_ui and get_binded_action, and the options' key list, a key set, the accept and the binder's bind and save, on made-up objects (needs Unicorn) |
 | `kill_feed_026g.asm`, `check_kill_feed_026g.py` | Patch 67: the kill feed's wall, ricochet and pain flags (the arena's block `kill_feed.code`): the kill event's byte +5 from the bullet's pierces and the victim's pools, passed to the hud movie as `penetration_icon`, `ricochet_icon` and `pain_icon`; its check runs the event, the hud's handler and the row from the game's sites on made-up victims, bullets and descriptions, with the game's own part lookup (needs Unicorn) |
@@ -6384,6 +6385,35 @@ same lists onto the pool in the same order; no proxy read. Checked with the same
 function in both exes, every byte the same). In the replay the function took 0.44 to 0.58 % of the render
 thread before, 0.04 to 0.10 % after.
 
+## Streamed textures one mip ahead (patch 327, unreleased)
+
+The owner, 2026-12-09, at Distance detail Maximum: while walking "different things load" and "mip
+flickers". Maximum keeps models at LOD0, but a streamed texture's resident mips still follow the
+camera: the streaming worker asks each texture for the mips its nearest instance's screen size needs
+(0x1C8640: a size estimated from the instance's bound sphere, then a power of two), with no margin,
+and the mip comes frames later. In a walk at 2 m/s through the owner's spot 1 on map 500, 2 to 10 %
+of the picture (vines, a door frame, a sign on the floor still a brown smear) was blurrier than with
+every mip loaded, each part sharpening in one frame when its mip arrived; at rest the stock picture
+is the full one.
+
+**The patch** (`STREAMING_MIP_AHEAD`, four bytes): the `- 1` of the wanted mips (`subss xmm1,xmm2` at
+0x1C8942) is gone, so every instance asks for one mip more than before, clamped as before to the
+texture's own mips and to 5. A mip is loaded before the screen needs it, so its arrival changes
+nothing that is seen. In the same walk the blurred share summed over 50 poses went from 100 % of a
+picture to 4 % (a 51st pose, the first step, is left out: its stock frame was a long one and shows
+the step's motion blur). Nothing a match computes.
+
+**Cost** (the texture pool read from outside the game every 100 ms, the same walk held 2.5 s a pose):
+the table's slots (932 MiB at quality offset 0) are made at the start whatever is used; of them 305 MiB
+were in use at the most stock and 446 MiB with the patch, and patch 182 made 22 MiB of slots more
+(none stock; its budget is 256 MiB). With every streamed texture at its full size 737 MiB were in use
+and 164 MiB made. The slots
+are device textures; the game's address space was not measured (a load reads one mip more through
+the resources allocator, for its time).
+
+Checked: the exe built (`tools/test-build`), captures (`docs/notes/client_patch.md` 3.137). Not
+played; not run on Windows.
+
 ## Shader constants: a faster copy, no upload of unchanged bytes (patch 134, unreleased)
 
 The perf profile of a live rev54 game (the owner's, shooting) had shader_constant_buffer::set_memory
@@ -7205,6 +7235,18 @@ script's lines are parsed once into typed poses (`capture.rs`, a bad line refuse
 game with 1. Nothing a match computes. `cargo test` checks the script, the run and the matrices;
 `../docs/notes/client_patch.md` section 3.97. Run in a game: Fire Station (map 39) from the
 command, the pictures made.
+
+A `burst` line after a pose (2026-12-09) saves that many consecutive frames from its settle time on
+(`<name>-000.png` and on), no rest between them, while the camera moves one step a frame along a
+walk, a strafe and a turn (a step is a frame, not a time: the path does not depend on how long a
+picture takes to save). A fourth lohook, `postprocess.view_kept` (stage_postprocess::execute's end,
+0x1B34ED, ESI its renderer context), keeps each frame's camera as it was drawn (the context's eye,
+its view's forward and its projection's jitter, +54A4h, +4E18h, +4F58h), and each burst frame's
+line in the log has it, which `capture.py` writes as `<name>.tsv`. The run's states gain
+`Bursting { pose, step, saved }`: `camera.apply` places the step and counts it, the picture counts
+the frame. Run in a game (map 500, 2560 x 1440, 2026-12-09): one step a frame from the third frame
+on, the first two at the pose; the temporal anti-aliasing's jitter in every frame (+-0.25 px,
+alternating), so a capture with it on is jittered as a game is.
 
 Patch 97's connection (`vostok::packet_recovery::Connection`) no longer reads a replay's network
 client as a live one: `replay_network_client` is 0x5AB18 bytes and the live client's options
@@ -8504,6 +8546,36 @@ scratch target like $user$present gave $user$albedo's bytes (2520 of 2520 compar
 $user$present's alpha before the TAA was 255 at every pixel (2521 of 2521).
 
 Rendering only: nothing a match computes.
+
+## The temporal anti-aliasing accumulates (patch 347, unreleased)
+
+The owner, 2026-12-09: "the antialiasing we made made the picture very unstable"; he plays with it
+off, and thin distant things (the far stairs' handrails) flicker as he moves. The stock 2xTAA jitters
+the projection a quarter pixel each way on alternate frames and keeps the frame's raw input as the
+next frame's history (CopyResource of $user$albedo into the history target at 0x1B2F85), so a resolve
+has two samples of a pixel at most: wherever it cannot trust the other one (anything moving), a pixel
+is one jitter sample, a quarter pixel one way and then the other.
+
+Patch 347 makes it accumulate, with the resolve `temporal-aa@5` (`../shaders/taa_pack.py`):
+
+- `postprocess.history_source` (0x1B2F4A, `mov ecx,0Dh` for get_t, exit `chosen` 0x1B2F4F): the
+  history's copy is taken from $user$present (34h), the resolve's picture, right after the resolve
+  and before the motion blur and the last pass draw over it. Same size and format (R8G8B8A8), no new
+  target: no memory.
+- `taa.jitter_offsets` (0x1BE560, push_jittering after it chose its pair, before it reads it through
+  EAX): both pairs on its frame get this frame's place, the next of the Halton (2, 3) sequence's
+  first eight less a half (`PLACES`), so eight frames sample a still pixel evenly over its area.
+- `postprocess.taa_frame_index` (0x1B2F19, ECX before `mov [esp+34h],ecx`): the TAA's `frame_index`
+  constant (stock: the frame's parity) is the place's number, from which `@5` knows where this
+  frame sampled each pixel. Shown in a capture (2026-12-10, a debug build of `@5` drawing
+  `frame_index` and its projection's third column into a corner): the number is the place the
+  burst's log has for that frame, and the projection's offset is the same place.
+
+All three sites are on temporal anti-aliasing's path alone (push_jittering's jittered branch runs
+only with r_antialiasing_method 2, 0x13D388; the two others are inside stage_postprocess's TAA
+branch, [esp+13h]): with anti-aliasing off or FXAA nothing changes. `@4` and the stock resolve must
+not run with this patch (they would take their own output as the other jitter sample): the patch and
+`temporal-aa@5` ship in one release. Rendering only: nothing a match computes.
 
 ## Grass culling to its callers' distance (patch 307, unreleased)
 

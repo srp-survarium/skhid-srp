@@ -3923,6 +3923,64 @@ st_srp_ban_reason_racism	Racism or Nazism.
 st_srp_ban_reason_teamkilling	Killing teammates.
 st_srp_ban_reason_threats	Real-life threats.
 st_srp_blast_protection	Explosion damage
+st_srp_bonus_tip_activation	Time before it starts working
+st_srp_bonus_tip_aim_movement	How fast you move while aiming
+st_srp_bonus_tip_aiming_speed	Time to raise the sights
+st_srp_bonus_tip_ammo_bags	Spare ammunition you can carry
+st_srp_bonus_tip_anomaly_damage	Damage anomalies do to you
+st_srp_bonus_tip_armor	Protection against bullets and blows
+st_srp_bonus_tip_artifact_container	Artifacts you can carry
+st_srp_bonus_tip_artifact_recharge	Wait before an artifact works again
+st_srp_bonus_tip_artifact_restore	Artifact power that comes back by itself
+st_srp_bonus_tip_artifact_wear	Artifact power each use takes
+st_srp_bonus_tip_back_armor	Armor of your back against bullets
+st_srp_bonus_tip_backpedal	How fast you walk backwards
+st_srp_bonus_tip_blast	Grenade and blast damage to you
+st_srp_bonus_tip_blast_radius	How far its blast reaches
+st_srp_bonus_tip_chamber_speed	How fast you chamber a round
+st_srp_bonus_tip_chambering_time	Time to chamber a round
+st_srp_bonus_tip_collection	Time to pick up an artifact
+st_srp_bonus_tip_crate_refill	Time to refill at an ammo crate
+st_srp_bonus_tip_crouch_speed	How fast you move crouched
+st_srp_bonus_tip_damage	Damage of each bullet
+st_srp_bonus_tip_device_damage	Damage of your devices
+st_srp_bonus_tip_device_success	Chance that a device works
+st_srp_bonus_tip_device_use	How fast you use devices
+st_srp_bonus_tip_disinfection	Poisoning it removes
+st_srp_bonus_tip_dispersion	Spread of your shots
+st_srp_bonus_tip_distance	Range before damage drops
+st_srp_bonus_tip_duration	How long it works
+st_srp_bonus_tip_energy_costs	Stamina that sprinting and jumping take
+st_srp_bonus_tip_experience	Experience you earn in matches
+st_srp_bonus_tip_grenade_throw	Time a grenade throw takes
+st_srp_bonus_tip_healing	Health it restores
+st_srp_bonus_tip_hip_dispersion	Spread when firing from the hip
+st_srp_bonus_tip_hit_slow	How much hits slow you down
+st_srp_bonus_tip_isolation	Protection against anomalies
+st_srp_bonus_tip_item_slots	Pockets for items in a match
+st_srp_bonus_tip_knockback	How far your melee hits push
+st_srp_bonus_tip_movement	How fast you move
+st_srp_bonus_tip_oxygen	Air in toxic areas
+st_srp_bonus_tip_pain	How much pain you can take
+st_srp_bonus_tip_penetration	How well bullets get through armor
+st_srp_bonus_tip_pocket_capacity	How much each pocket holds
+st_srp_bonus_tip_quiet_steps	Your steps are heard less far away
+st_srp_bonus_tip_rate_of_fire	Shots per minute
+st_srp_bonus_tip_recoil	How much your weapon kicks
+st_srp_bonus_tip_regen_delay	Wait before health starts to regenerate
+st_srp_bonus_tip_regen_limit	How far health regenerates
+st_srp_bonus_tip_regeneration	How fast health regenerates
+st_srp_bonus_tip_reload	How fast you reload
+st_srp_bonus_tip_reputation	Reputation you earn with this faction
+st_srp_bonus_tip_respawn	Wait before you respawn
+st_srp_bonus_tip_silver	Silver you earn in matches
+st_srp_bonus_tip_stamina_hit_loss	Stamina a hit takes from you
+st_srp_bonus_tip_stamina_regen	How fast stamina comes back
+st_srp_bonus_tip_stopping_power	How much your hits slow the target
+st_srp_bonus_tip_sway	Sway of your sights while aiming
+st_srp_bonus_tip_wall_pierce	How well bullets get through walls
+st_srp_bonus_tip_weight	How heavy the item is
+st_srp_bonus_tip_weight_limit	Weight you carry before slowing down
 st_srp_borderless_hint	Fills the screen with a borderless window.\n+ Alt+Tab switches apps without minimizing the game\n- Turn on Fullscreen and restart the game to use it
 st_srp_borderless_option	Borderless
 st_srp_chamber_speed	Chambering speed

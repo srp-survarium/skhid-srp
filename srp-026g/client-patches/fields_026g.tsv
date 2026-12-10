@@ -894,6 +894,7 @@ vostok::render::process_compression_frame	kind	0x620	u32	its [esp+620h] there: t
 vostok::render::texture_loaded_frame	parameters	0xC	ptr<vostok::render::bake_parameters>	on_baked_texture_loaded's [ebp+0Ch] (its second argument): the bake's parameters
 vostok::render::texture_loaded_frame	surface	0x10	ptr<vostok::render::render_surface_instance>	its [ebp+10h]: the surface
 vostok::render::texture_loaded_frame	query	0x14	ptr<vostok::resources::query_result_for_cook>	its [ebp+14h]: the query
+vostok::render::base_texture_loaded_frame	diffuse	0x10	ptr<u8>	on_base_texture_loaded's [ebp+10h] (its third argument): the surface's diffuse texture name, a C string or 0 (0x12E128 mov edi,[ebp+10h], joined with the _camo suffixes by 0x328D30; 0x12E1B9 again for its _aoac, none when 0, 0x12E1C8)
 vostok::resources::finish_query_frame	query	0x4	ptr<vostok::resources::query_result_for_cook>	finish_query_impl's (0xF0D00, stdcall) first argument at its start: the query
 vostok::resources::finish_query_frame	result	0x8	u32	its second: the result (1 error, 2 postponed, 3 success, 4 requery, 5 out of memory)
 vostok::resources::finish_query_frame	assert_on_fail	0xC	u32	its third: assert on fail
@@ -1584,6 +1585,11 @@ survarium::game_scene	game	0x9C	ptr<survarium::game>	the game: a visual's insert
 vostok::render::renderer_context	scene	0x416C	ptr<vostok::render::scene>	the scene a frame draws: renderer::render (0x13D010) stores *scene_ptr, its first argument's, at 0x13D210 before it runs the stages
 vostok::render::renderer_context	scene_view	0x4170	ptr<vostok::render::scene_view>	that frame's scene view, its environment at +118h (stage_rain::execute 0x1ADB55, stage_pre_rain::execute 0x17CA64)
 vostok::render::renderer_context	view	0x4E18	f32	the view matrix the frame draws with, 16 f32 (row vectors; 0x149D10 makes world x view at +5018h from it, stage_postprocess keeps it as the frame before's at its +10h, 0x1B34ED)
+vostok::render::renderer_context	projection	0x4F58	f32	the projection the frame draws with, 16 f32 (row vectors): set from the scene's camera; with temporal anti-aliasing push_jittering (0x1BE4A0, called at 0x13D3E3) sets a copy whose third row is moved by the frame's jitter (set_projection 0x14A6F0 at 0x1BE661) and returns the one before
+vostok::render::jitter_frame	even_x	0x18	f32	push_jittering's frame at taa.jitter_offsets: the jitter in pixels taken while bit 0 of the scene view's +1DE08h is clear (EAX points here, lea at 0x1BE556), x: 0.25 stock (0xA2D724, stored at 0x1BE53E)
+vostok::render::jitter_frame	even_y	0x1C	f32	its y: -0.25 stock (0xA2DB64, stored at 0x1BE544)
+vostok::render::jitter_frame	odd_x	0x20	f32	the jitter taken while the bit is set (EAX points here, lea at 0x1BE55C), x: -0.25 stock (stored at 0x1BE54A)
+vostok::render::jitter_frame	odd_y	0x24	f32	its y: 0.25 stock (stored at 0x1BE550)
 vostok::render::stage_postprocess	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (accumulate_motion_vectors 0x1B1B5C, execute 0x1B22CF)
 vostok::render::scene_view	rain_u_scale	0x2E8	f32	the environment's rain_u_scale (environment +1D0h; stage_rain::execute 0x1ADD90 multiplies it by 0.05 into rain_drops_parameters1.z)
 vostok::render::scene_view	rain_v_scale	0x2EC	f32	the environment's rain_v_scale (environment +1D4h; 0x1ADDB1, times 0.4 into rain_drops_parameters1.w)
@@ -2166,6 +2172,10 @@ vostok::render::postprocess_frame	taa	0x13	u8	stage_postprocess::execute's [esp+
 vostok::render::postprocess_frame	final_c	0x318	u8	its copy of the scene view's environment (+118h, copied by 0x2A0D0 at 0x1B23B6 into [esp+110h]), byte +208h: on, the last pass (an aberration effect into $user$albedo and its copy into $user$present, 0x1B33D4..0x1B34E1) runs at any post-process quality (mov al,[esp+318h], 0x1B337D)
 vostok::render::postprocess_frame	final_a	0x324	u8	the environment copy's byte +214h: on, the last pass runs from post-process quality 1 (cmp byte [esp+324h],0 at 0x1B334F)
 vostok::render::postprocess_frame	final_b	0x334	u8	the environment copy's byte +224h: on, the last pass runs from post-process quality 1, after a downsample of $user$present (cmp byte [esp+334h],0 at 0x1B3368)
+vostok::render::postprocess_frame	aberration	0x13	u8	the same byte from 0x1B3357 on: 1 when the last pass draws the chromatic aberration (post-process quality 1 or more and the environment copy's byte +214h, final_a; 0x1B334F..0x1B335E), read at 0x1B3378 for the pass's effect: effect_aberration_and_sharpen<aberration, sharpen (final_b, BL), grain (final_c, [esp+14h])> at stage +E8h + 4 x (grain + 2 sharpen + 4 aberration) (0x1B33D4..0x1B33E8), the shader aberration.ps _____<aberration><sharpen>___..._<grain>___...
+vostok::render::aberration_constant_frame	x	0xD8	f32	[esp+0D8h] at 0x1B3451 (stage_postprocess::execute's last pass, after the push of the float4's address at 0x1B3441): aberration_parameters.x, the environment copy's aberration_amount (+218h) x aberration_red (+21Ch)
+vostok::render::aberration_constant_frame	y	0xDC	f32	[esp+0DCh] there: aberration_parameters.y, aberration_amount x aberration_blue (+220h)
+vostok::render::aberration_constant_frame	w	0xE4	f32	[esp+0E4h] there: aberration_parameters.w, XMM0 (0) written at 0x1B3451 and sent by set_constant 0x132A90 at 0x1B345A (cb0[0].w of aberration.ps, which 0.26g's programs never read)
 vostok::render::postprocess_target_frame	taa	0x1B	u8	postprocess_frame's taa, 8 bytes up: the frame at postprocess.rewrite_target, under the two words pushed for get_rt
 vostok::render::postprocess_target_frame	final_c	0x320	u8	postprocess_frame's final_c, 8 bytes up
 vostok::render::postprocess_target_frame	final_a	0x32C	u8	postprocess_frame's final_a, 8 bytes up

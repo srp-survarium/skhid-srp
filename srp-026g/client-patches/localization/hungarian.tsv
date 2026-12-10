@@ -3923,6 +3923,64 @@ st_srp_ban_reason_racism	Rasszizmus vagy nácizmus.
 st_srp_ban_reason_teamkilling	Csapattársak megölése.
 st_srp_ban_reason_threats	Valós életbeli fenyegetés.
 st_srp_blast_protection	Robbanássebzés
+st_srp_bonus_tip_activation	Idő, amíg hatni kezd
+st_srp_bonus_tip_aim_movement	Milyen gyorsan mozogsz célzás közben
+st_srp_bonus_tip_aiming_speed	Idő, amíg célra emelsz
+st_srp_bonus_tip_ammo_bags	Tartalék lőszer, amit viszel
+st_srp_bonus_tip_anomaly_damage	Anomáliák sebzése rajtad
+st_srp_bonus_tip_armor	Védelem golyók és ütések ellen
+st_srp_bonus_tip_artifact_container	Hány artefaktumot vihetsz
+st_srp_bonus_tip_artifact_recharge	Várakozás, amíg az artefaktum újra működik
+st_srp_bonus_tip_artifact_restore	Artefaktumerő, ami magától visszatér
+st_srp_bonus_tip_artifact_wear	Artefaktumerő, amit minden használat elvesz
+st_srp_bonus_tip_back_armor	A hátad védelme golyók ellen
+st_srp_bonus_tip_backpedal	Milyen gyorsan hátrálsz
+st_srp_bonus_tip_blast	Gránátok és robbanások sebzése rajtad
+st_srp_bonus_tip_blast_radius	Milyen messzire ér a robbanás
+st_srp_bonus_tip_chamber_speed	Milyen gyorsan töltöd csőre a lőszert
+st_srp_bonus_tip_chambering_time	A csőre töltés ideje
+st_srp_bonus_tip_collection	Egy artefaktum felvételének ideje
+st_srp_bonus_tip_crate_refill	Feltöltési idő a lőszeresládánál
+st_srp_bonus_tip_crouch_speed	Milyen gyorsan mozogsz guggolva
+st_srp_bonus_tip_damage	Minden golyó sebzése
+st_srp_bonus_tip_device_damage	Eszközeid sebzése
+st_srp_bonus_tip_device_success	Esély, hogy az eszköz működik
+st_srp_bonus_tip_device_use	Milyen gyorsan használod az eszközöket
+st_srp_bonus_tip_disinfection	Mennyi mérgezést szüntet meg
+st_srp_bonus_tip_dispersion	Lövéseid szórása
+st_srp_bonus_tip_distance	Hatótáv, amíg a sebzés nem csökken
+st_srp_bonus_tip_duration	Meddig hat
+st_srp_bonus_tip_energy_costs	Állóképesség, amit a futás és ugrás fogyaszt
+st_srp_bonus_tip_experience	Meccseken szerzett tapasztalat
+st_srp_bonus_tip_grenade_throw	Egy gránátdobás ideje
+st_srp_bonus_tip_healing	Mennyi életerőt ad vissza
+st_srp_bonus_tip_hip_dispersion	Szórás csípőből lövéskor
+st_srp_bonus_tip_hit_slow	Mennyire lassítanak a találatok
+st_srp_bonus_tip_isolation	Védelem anomáliák ellen
+st_srp_bonus_tip_item_slots	Zsebek tárgyaknak a meccsen
+st_srp_bonus_tip_knockback	Milyen messzire lök a közelharci ütésed
+st_srp_bonus_tip_movement	Milyen gyorsan mozogsz
+st_srp_bonus_tip_oxygen	Levegő a mérgező területeken
+st_srp_bonus_tip_pain	Mennyi fájdalmat bírsz
+st_srp_bonus_tip_penetration	Mennyire ütik át a golyók a páncélt
+st_srp_bonus_tip_pocket_capacity	Mennyi fér egy zsebbe
+st_srp_bonus_tip_quiet_steps	Lépteid kisebb távolságból hallatszanak
+st_srp_bonus_tip_rate_of_fire	Lövés percenként
+st_srp_bonus_tip_recoil	Mennyire rúg a fegyvered
+st_srp_bonus_tip_regen_delay	Várakozás, amíg az életerő regenerálódni kezd
+st_srp_bonus_tip_regen_limit	Meddig regenerálódik az életerő
+st_srp_bonus_tip_regeneration	Milyen gyorsan regenerálódik az életerő
+st_srp_bonus_tip_reload	Milyen gyorsan töltesz újra
+st_srp_bonus_tip_reputation	Ennél a frakciónál szerzett hírnév
+st_srp_bonus_tip_respawn	Várakozás az újraéledésig
+st_srp_bonus_tip_silver	Meccseken szerzett ezüst
+st_srp_bonus_tip_stamina_hit_loss	Állóképesség, amit egy találat elvesz
+st_srp_bonus_tip_stamina_regen	Milyen gyorsan tér vissza az állóképesség
+st_srp_bonus_tip_stopping_power	Mennyire lassítják találataid a célpontot
+st_srp_bonus_tip_sway	Az irányzék kilengése célzáskor
+st_srp_bonus_tip_wall_pierce	Mennyire ütik át a golyók a falakat
+st_srp_bonus_tip_weight	Milyen nehéz a tárgy
+st_srp_bonus_tip_weight_limit	Súly, amit lassulás nélkül viszel
 st_srp_borderless_hint	A keret nélküli játékablak kitölti a képernyőt.\n+ Az Alt+Tab úgy vált ablakot, hogy a játék nyitva marad\n- Kapcsold be a teljes képernyős módot, és indítsd újra a játékot
 st_srp_borderless_option	Keret nélkül
 st_srp_chamber_speed	Csőre töltési sebesség

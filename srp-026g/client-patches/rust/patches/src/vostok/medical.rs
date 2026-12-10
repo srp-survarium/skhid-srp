@@ -1,8 +1,14 @@
 //! Medical hooks over generated typed native handles. A borrowed player lives
 //! for the paused hook; a core lookup owns one reference until its guard drops.
-use super::{Context, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}};
+use super::types::Place;
+use super::{Context, GameCell, GameWorldUi, Lock, Reg, Thread, config::ConfigValue, drug::{self, DrugsInUse, Effect}};
+use super::log::{self, Piece};
+use super::resources::{self, Arrived, QueryResults, QueryTag, Serial};
+use super::sound::{Emitter, Voice};
+use super::clock::RealTime;
 use crate::{
-    medical_skills::{Antitoxin, Course, Overdose, OverdoseKeys, Painkiller, Regeneration, Relief, ReliefMs, Relieved, Running, Skills, Source, Stance},
+    medical_skills::{Antitoxin, Course, Overdose, OverdoseFrame, OverdoseKeys, OverdoseLook, OverdoseShow, Painkiller, Regeneration, Relief,
+                     ReliefMs, Relieved, Running, Skills, Source, Stance},
     raw,
 };
 use super::effect::OwnedEffect;
@@ -297,16 +303,24 @@ pub fn overdose_tick(ctx: &Context<'_>) {
     use raw::site::battery_carrier_tick as site;
     // SAFETY: base_player::tick's live player.
     let Some(at) = (unsafe { site::player(ctx) }) else { return };
-    // SAFETY: as above: its alive byte.
-    if unsafe { *at.alive() } == 0 {
-        return;
+    let thread = ctx.thread();
+    // SAFETY: as above: its alive byte and its place.
+    let (alive, place) = unsafe { (*at.alive() != 0, Place::new(u32::from(*at.place()))) };
+    let overdose = if alive { Player::new(thread, at).overdose() } else { Overdose::None };
+    if let Some(place) = place {
+        OVERLAPS.update(thread, |mut overlaps| {
+            overlaps[place.index()] = match overdose {
+                Overdose::Overlapping { elapsed_ms, .. } => Some(elapsed_ms),
+                Overdose::None => None,
+            };
+            overlaps
+        });
     }
-    let dose = Player::new(ctx.thread(), at).overdose().toxic_dose(ctx.reg(Reg::Ebp));
+    let dose = overdose.toxic_dose(ctx.reg(Reg::Ebp));
     if dose <= 0.0 {
         return;
     }
     let mut part = raw::HitPartStorage::zeroed();
-    let thread = ctx.thread();
     DOSE.set(thread, Dose::Applying);
     // SAFETY: the game's own hit inside the player's tick, as Toxic Smoke
     // makes it (vostok::technical_smoke) and as a damage zone's
@@ -322,14 +336,174 @@ pub fn overdose_tick(ctx: &Context<'_>) {
     DOSE.set(thread, Dose::Idle);
 }
 /// An overdose's hit in flight: inside it (`engine_player_hit`, on the
-/// simulation thread, which runs medkit::reduce_damage within) no drug's
-/// protection takes any of it off (the owner: "it cannot be reduced").
+/// simulation thread, which runs hit_by_type for each part it reaches)
+/// nothing takes any of it off (the owner: "it cannot be reduced").
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Dose {
     Idle,
     Applying,
 }
-static DOSE: super::GameCell<Dose> = super::GameCell::new(Dose::Idle);
+static DOSE: GameCell<Dose> = GameCell::new(Dose::Idle);
+/// Whether the hit hit_by_type takes now is an overdose's.
+pub fn dose_in_flight(thread: &Thread) -> bool {
+    DOSE.get(thread) == Dose::Applying
+}
+
+/// Each place's overlap as its player's last tick had it (its ms; none: no
+/// overlap, or a dead player), for the screen of the player the hud shows.
+static OVERLAPS: GameCell<[Option<u32>; Place::COUNT]> = GameCell::new([None; Place::COUNT]);
+/// The overdose's beats as the frames of the viewed player's overlap have
+/// told them (the game's thread).
+static LOOK: GameCell<OverdoseLook> = GameCell::new(OverdoseLook::Clear);
+/// The overdose the next frames draw: the game's thread sets it at each beat
+/// and at the end, the render thread's last post-process pass reads it.
+#[derive(Clone, Copy)]
+enum Feed {
+    Clear,
+    /// The last beat, at `beat` on the machine's clock, with how far the
+    /// overlap had gone.
+    Beating { beat: RealTime, level: f32 },
+}
+static FEED: Lock<Feed> = Lock::new(Feed::Clear);
+/// The last pass of the frame being drawn (the render thread's): as the
+/// game chose it, or with its aberration turned on for the overdose (the
+/// environment's aberration then left out: none of it but the overdose).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LastPass {
+    Stock,
+    Forced,
+}
+static LAST_PASS: Lock<LastPass> = Lock::new(LastPass::Stock);
+/// The heartbeat: the breath hold's (sounds/collections/human/breath_hold/
+/// default/heart_beat, nine takes of 1.2 s; 0.26g's own, nothing imported).
+const HEARTBEAT: &CStr = c"human/breath_hold/default/heart_beat";
+/// The beats still sounding: a take outlasts two beats at the fastest.
+const SOUNDING: usize = 3;
+enum Heart {
+    Unasked,
+    Asked,
+    Ready { sound: Emitter, sounding: [Option<Voice>; SOUNDING] },
+    /// Not in the game's data: no heartbeat this session.
+    Missing,
+}
+static HEART: Lock<Heart> = Lock::new(Heart::Unasked);
+
+/// Every frame of a match (`player_icons.update_start`): the overlap of the
+/// player the hud shows (its last tick's): at each beat the picture's feed
+/// and the heartbeat, at its end the feed cleared. Nothing a match computes.
+pub fn overdose_view(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return };
+    let overlap = ui.viewed_place().and_then(|place| OVERLAPS.get(thread)[place.index()]);
+    let (next, show) = LOOK.get(thread).frame(overlap);
+    LOOK.set(thread, next);
+    match show {
+        Some(OverdoseShow::Beat(level)) => {
+            let beat = RealTime::now(thread);
+            FEED.with(thread, |feed| *feed = Feed::Beating { beat, level });
+            heartbeat(thread, ui.game_world(thread));
+        }
+        Some(OverdoseShow::Clear) => FEED.with(thread, |feed| *feed = Feed::Clear),
+        None => {}
+    }
+}
+
+/// `postprocess.last_pass` (the render thread): while the overdose is fed,
+/// the last pass runs with its aberration, whatever the environment and
+/// the post-process quality ask.
+pub fn overdose_last_pass(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    let beating = FEED.with(thread, |feed| matches!(feed, Feed::Beating { .. }));
+    let last = if beating {
+        // SAFETY: the site's ESP is stage_postprocess::execute's frame; its
+        // byte +13h, the last pass's aberration since 0x1B3357, read next by
+        // the replayed cmp.
+        unsafe {
+            raw::site::postprocess_last_pass::frame(ctx).map_or(LastPass::Stock, |frame| {
+                let aberration = frame.aberration();
+                if aberration.read() == 0 {
+                    aberration.write(1);
+                    LastPass::Forced
+                } else {
+                    LastPass::Stock
+                }
+            })
+        }
+    } else {
+        LastPass::Stock
+    };
+    LAST_PASS.with(thread, |slot| *slot = last);
+}
+
+/// `postprocess.aberration_constant` (the render thread): the overdose in
+/// aberration_parameters.w ([`OverdoseFrame::carried`], in XMM0, which the
+/// replayed movss stores there); a forced pass's aberration amounts 0.
+pub fn overdose_constant(ctx: &mut Context<'_>) {
+    let thread = ctx.thread();
+    let last = LAST_PASS.with(thread, |slot| core::mem::replace(slot, LastPass::Stock));
+    let frame = FEED.with(thread, |feed| match *feed {
+        Feed::Beating { beat, level } => Some(OverdoseFrame::at(level, RealTime::now(thread).since(beat))),
+        Feed::Clear => None,
+    });
+    if last == LastPass::Forced {
+        // SAFETY: the site's ESP+0D8h is the float4 the pass sends next
+        // (set_constant at 0x1B345A copies it), its own locals; x and y are
+        // stored before the site.
+        unsafe {
+            if let Some(constant) = raw::site::postprocess_aberration_constant::frame(ctx) {
+                constant.x().write(0.0);
+                constant.y().write(0.0);
+            }
+        }
+    }
+    if let Some(frame) = frame {
+        ctx.set_xmm_f32(0, frame.carried());
+    }
+}
+
+/// A heartbeat heard (the first asks for the sound: silent until it loads).
+fn heartbeat(thread: &Thread, world: Option<super::world::GameWorld<'_>>) {
+    let ask = HEART.with(thread, |heart| match heart {
+        Heart::Unasked => {
+            *heart = Heart::Asked;
+            true
+        }
+        Heart::Ready { sound, sounding } => {
+            sounding.rotate_left(1);
+            sounding[SOUNDING - 1] = world.and_then(|world| super::sound::play_once(world.this, thread, sound));
+            false
+        }
+        Heart::Asked | Heart::Missing => false,
+    });
+    if ask {
+        resources::query_collection(thread, HEARTBEAT, Serial::FIRST, crate::vostok::medical_skills_on_loaded_entry());
+    }
+}
+
+/// The heartbeat's query came back (on the game's thread, which asked).
+pub fn heartbeat_loaded(results: QueryResults<'_>, tag: QueryTag) {
+    let Arrived::Track(_, sound) = results.arrived(tag) else { return };
+    let missing = sound.is_none();
+    HEART.with(results.thread(), |heart| {
+        *heart = sound.map_or(Heart::Missing, |sound| Heart::Ready { sound, sounding: [const { None }; SOUNDING] });
+    });
+    if missing {
+        log::line(&[Piece::Text("medical_skills: the heartbeat did not load; the overdose is silent this session")]);
+    }
+}
+
+/// The match's scene is left: its beats stopped (their voices let go on the
+/// game's thread), the look to be told again to the next movie.
+pub fn overdose_left(thread: &Thread) {
+    LOOK.set(thread, OverdoseLook::Clear);
+    FEED.with(thread, |feed| *feed = Feed::Clear);
+    OVERLAPS.set(thread, [None; Place::COUNT]);
+    HEART.with(thread, |heart| {
+        if let Heart::Ready { sounding, .. } = heart {
+            *sounding = [const { None }; SOUNDING];
+        }
+    });
+}
 /// # Safety
 /// The player and medkit are live on this hook's simulation thread.
 pub(super) unsafe fn adjusted_duration(
@@ -743,9 +917,6 @@ pub fn hit(ctx: &mut Context<'_>) {
 }
 pub fn protect(ctx: &mut Context<'_>) {
     use raw::site::medical_protection as site;
-    if DOSE.get(ctx.thread()) == Dose::Applying {
-        return;
-    }
     // SAFETY: replacement of medkit::reduce_damage's complete body. Entry
     // arguments and protection records are borrowed, pierce stays untouched.
     unsafe {
