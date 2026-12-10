@@ -558,11 +558,10 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             let spot = *spot;
             let d = cx.me.feet.distance_xz(spot);
             if d <= reach {
-                let (lo, hi) = cx.view.objective().by_mode(
-                    (num("hold_tdm_min_s"), num("hold_tdm_max_s")),
-                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
-                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
-                );
+                let (lo, hi) = {
+                    let keys = cx.view.objective().hold_keys();
+                    (num(keys.min_s), num(keys.max_s))
+                };
                 let s = rng.range(lo, hi);
                 *state = State::Hold {
                     spot,
