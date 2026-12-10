@@ -389,7 +389,21 @@ impl Web {
                 let shown = self.sign_in_table(rows.iter().skip((page - 1) * PAGE).take(PAGE).map(|(line, _)| *line));
                 (shown, rows.len() > page * PAGE)
             }
-            Feed::SignUps | Feed::Actions => {
+            Feed::SignUps => {
+                let shown: String = rows
+                    .iter()
+                    .skip((page - 1) * PAGE)
+                    .take(PAGE)
+                    .map(|(line, _)| self.sign_up_row(line))
+                    .collect();
+                let shown = if shown.is_empty() {
+                    shown
+                } else {
+                    format!("<div class=scroll><table class=signins><tr><th>When</th><th>Player</th><th>Last address</th></tr>{shown}</table></div>")
+                };
+                (shown, rows.len() > page * PAGE)
+            }
+            Feed::Actions => {
                 let shown: String = rows
                     .iter()
                     .skip((page - 1) * PAGE)
@@ -478,6 +492,18 @@ impl Web {
             return rows;
         }
         format!("<div class=scroll><table class=signins><tr><th>When</th><th>Player</th><th>Address</th><th>What</th></tr>{rows}</table></div>")
+    }
+
+    /// A sign-up line as a row: when, the new account, and the address it
+    /// was last seen from (the log has none for a sign-up).
+    fn sign_up_row(&self, line: &Line) -> String {
+        let name = line.text.strip_prefix(SIGNED_UP).unwrap_or(&line.text).trim();
+        let account = self.store.account_id_by_name(name).and_then(|id| Some((id, self.store.account(id)?.locked().last_ip)));
+        let (who, from) = match account {
+            Some((id, last_ip)) => (player_link(id, name, ""), last_ip.map_or_else(|| "never seen".to_owned(), networks::address_html)),
+            None => (escape(name), "no such account now".to_owned()),
+        };
+        format!("<tr><td class=at>{}</td><td>{who}</td><td class=nowrap>{from}</td></tr>", escape(&line.at))
     }
 
     /// A sign-up line with its account's last address, a sign-in line with

@@ -625,7 +625,9 @@ impl Dll {
 
 impl Hashed {
     fn html(&self) -> String {
-        format!("{}, SHA-256 <code>{}</code>", bytes(self.size), escape(&self.sha256))
+        // Its start tells files apart at a glance; the whole on hover.
+        let short = self.sha256.get(..12).unwrap_or(&self.sha256);
+        format!("{}, SHA-256 <code title=\"{}\">{}…</code>", bytes(self.size), escape(&self.sha256), escape(short))
     }
 }
 
