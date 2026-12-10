@@ -9057,3 +9057,16 @@ blurred over 9 pixels, changed by a mean of 0.475 of 255 (99th percentile 2.94) 
 pixels changed by more than 2: 2.9 % -> 0.3 %. In a turn of 0.5 degrees a frame the same: 0.35 ->
 0.16. The occlusion's arcs are gone from the wall and the floor (`private/renders/image-stability/
 shade/`). Not played; not run on Windows. See `../docs/notes/renderer-026g.md` 1.1.
+
+## The players' icons: a frame's moves set on the markers (patch 321, unreleased)
+
+update_player_icons sends the icons movie every changed row of its table each frame, an Array of
+Objects to `root.set_player_icons_props`, which loops in ActionScript; an icon on the screen moves
+every frame, so that is an ActionScript call a frame. The patch (`icons_on_change`, site
+`player_icons.flush` 0x23ACBE, before the flush) sets a row whose only changes are its place and
+its alpha on its marker itself (`HUDIconLayer.markersById[id]`: `x`, `y`, `scaleY`, `scaleX` = z x
+baseScale, `alpha` = a / 255, the members and order of the movie's own code) and zeroes its dirty
+byte; the rest go the game's way, and the movie is invoked only on a frame with one. A movie without
+`markersById` gets every row the game's way. **Ships with the player icons movie of the same tree.**
+Nothing a match computes. `tools/check hud-icons-on-change` (Ruffle) compares the two ways marker by
+marker; docs/notes/hud-icons-on-change.md has the measurements. Not played.

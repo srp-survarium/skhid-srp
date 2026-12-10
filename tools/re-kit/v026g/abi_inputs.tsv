@@ -7732,3 +7732,19 @@ va	name	location	role	basis
 0x002f76f0	survarium::player_profile::kit_weight	EAX	kit index (low byte)	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+4	profile	observed
 0x002f76f0	survarium::player_profile::kit_weight	entry ESP+8	items dictionary	observed
+0x00511520	Scaleform::GFx::Movie::GetVariable	ECX	the movie ([[[game_world_ui+8]+108h]+4], as Movie::Invoke's)	observed
+0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+4	the value written, a GFx value zeroed first (0x209484..0x20949B)	observed
+0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+8	the path, a C string ("root.chat", 0x9FE488)	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	ECX	the object interface (a GFx value's +0)	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+4	the target, the object's own (the GFx value's +8)	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+8	the member's name, a C string	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+12	the value written	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+16	1 for a display object, as SetMember's	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	ECX	the object interface (a GFx value's +0)	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	entry ESP+4	the target, the array's own (the GFx value's +8)	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	entry ESP+8	the index	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	entry ESP+12	the value written (released first when managed)	observed
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	entry ESP+4	the value (its type read, +4)	observed
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	entry ESP+8	the target, the object's own (the value's +8)	observed
+0x0023aa10	survarium::game_world_ui::update_player_icons	ESI at 0x23ACBE	the ui ([ebp+8], 0x23AA1E and 0x23ACBB) as the flush starts: the rows ui+374h + 18h x id (0..66h), each sent with the fields its dirty byte (+15h) names (1 x, y, z; 4 rgb; 8 a; 10h visible; 20h name_visible; 40h modifier_visible) in one root.set_player_icons_props, invoked only when a row was sent	observed
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	ECX	the object interface (a GFx value's +0), as the game calls it through its vtable (0x23B1D9..0x23B1E8); not read	observed
