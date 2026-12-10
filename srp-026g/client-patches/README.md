@@ -7950,6 +7950,30 @@ cascade's rim with the next cascade; with the stock programs nothing changes.
 
 Rendering only: nothing a match computes. Address space: two constant hosts and no new buffer.
 
+## A sun cascade's cached casters found by a table (patch 326, unreleased)
+
+Each frame stage_shadow_direct::execute splits each sun cascade's casters for its cache
+(r_use_csm_scrolling, on; `../docs/notes/renderer-026g.md` 4.5): a caster the cache keeps
+(is_cached_caster 0x172BF0) is searched in the cascade's casters of the frame before by `find`
+(0x1762E0), a walk of that list from its start to the first caster with the same surface. It is
+left out when that caster lay inside the cascade, drawn into the map otherwise; a caster the cache
+does not keep is drawn every frame. A caster new to the cascade walks the whole list, so the split
+costs about the cached casters times the casters of the frame before: 0.3 ms of the render thread
+at 5 players, 0.9 ms at 16 (each player's surfaces are casters of every cascade that holds them).
+
+Patch 326 (`shadow_direct.split`, 0x173261: the loop's walk of one cascade, after it emptied the
+cascade's two lists) walks the cascade itself, as the game does: the same calls of
+is_cached_caster and push_back (0x176000), in the same order, with the same casters. Only the
+search is different: a table made once a cascade from the frame before's list, by surface, holding
+the first caster of the list with that surface, which is what `find` returns. So every caster goes
+to the same list as before, in the same order, every frame. The walk is left to the game for a
+list longer than its room of 4096 casters (only after an assert of push_back let it through) or a
+caster without a surface. The table is 16 KiB on the render thread's stack, made for each cascade:
+nothing in the arena.
+
+Rendering only: nothing a match computes. Checked with `check_shadow_caster_find_026g.py`
+(Unicorn; `tools/check shadow-caster-find`) and the patches crate's tests. Not played.
+
 ## The armour rolls of movement (patch 228, unreleased)
 
 Three of the four rolled armour kinds of 2026-11-29 move a player (`../docs/notes/built-in-bonuses.md`,

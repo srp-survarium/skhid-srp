@@ -201,7 +201,7 @@
 .kit-cell { position:relative; box-sizing:border-box; width:calc(179 * var(--u)); height:calc(129 * var(--u)); border:1px solid var(--rule);
   background:var(--panel); outline:none }
 .kit-cell[tabindex] { cursor:help }
-.kit-cell[tabindex]:hover,.kit-cell:focus-within { border-color:var(--accent); z-index:6 }
+.kit-hover,.kit-cell:focus-visible,.kit-pinned { border-color:var(--accent); z-index:6 }
 .kit-cell > .kit-picture { position:absolute; left:calc(13 * var(--u)); top:calc(13 * var(--u)); width:calc(154 * var(--u)); height:calc(75 * var(--u)) }
 .kit-picture { display:block; object-fit:contain }
 .kit-name { position:absolute; left:calc(4 * var(--u)); right:calc(4 * var(--u)); top:calc(100 * var(--u)); text-align:center;
@@ -245,8 +245,18 @@
 .kit-at-wpn1-1 .kit-card,.kit-more .kit-card { left:0; transform:none }
 .kit-at-arms .kit-card,.kit-at-q1 .kit-card,.kit-at-q3 .kit-card,.kit-at-q5 .kit-card,.kit-at-wpn2 .kit-card,.kit-at-mask .kit-card,
 .kit-at-wpn2-0 .kit-card,.kit-at-wpn2-1 .kit-card { left:auto; right:0; transform:none }
-.kit-cell:hover > .kit-card,.kit-cell:focus > .kit-card { display:block }
+/* Open while a mouse is over its cell (kit-hover; none while one is pinned), its cell has the keyboard's focus, or pinned by a click or
+   a tap (history.js, pinCard). */
+.stats-kits:not(:has(.kit-pinned)) .kit-hover > .kit-card { display:block }
+.kit-cell:focus-visible > .kit-card,.kit-pinned > .kit-card { display:block }
 .kit-card.kit-card-up { top:auto; bottom:calc(100% + 4px) }
+/* Its stat lines as the lobby card's, with what it comes with and rolled: green a line they make better, red worse. */
+.kit-stats { margin:8px 0 0; display:grid; gap:3px }
+.kit-stats div { display:flex; gap:8px; align-items:baseline }
+.kit-stats dt { flex:1; min-width:0; color:var(--ink-2) }
+.kit-stats dd { margin:0; font:700 .84rem var(--data); white-space:nowrap }
+.kit-stats .tone-gain dd { color:var(--tone-gain) }
+.kit-stats .tone-loss dd { color:var(--bad) }
 .kit-modules,.kit-bonuses { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:5px }
 .kit-modules li { display:flex; align-items:center; gap:8px }
 /* A module's picture: a fitted item's wide lobby icon (171x83), a camouflage's or decal's square cell. */
@@ -272,6 +282,6 @@
    its card the bonus's lines. */
 .kit-doll > .kit-set-mark { left:calc(7 * var(--u)); top:calc(132 * var(--u)); width:calc(82 * var(--u)); border:0; background:none;
   display:flex; align-items:center; justify-content:center }
-.kit-set-mark:hover,.kit-set-mark:focus-within { outline:1px solid var(--accent) }
+.kit-set-mark.kit-hover,.kit-set-mark:focus-visible,.kit-set-mark.kit-pinned { outline:1px solid var(--accent) }
 .kit-set-mark > .glyph { width:calc(56 * var(--u)); height:calc(56 * var(--u)); color:var(--ink-2) }
 .kit-set-mark .kit-card { left:0; transform:none }
