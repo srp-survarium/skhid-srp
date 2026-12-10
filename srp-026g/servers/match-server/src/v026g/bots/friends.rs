@@ -490,7 +490,6 @@ fn ray_to_segment(from: Vec3, dir: Vec3, reach: f32, a: Vec3, b: Vec3) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::v026g::bots::view::Mode;
 
     /// The spread from the data is half the game's cone (`player_bots_weapons.md` §9): the base alone with the sights
     /// in; from the hip the stance's part times the weapon's hip multiplier too; a shotgun's pellets turn again by
@@ -548,24 +547,7 @@ mod tests {
     }
 
     fn view(places: Vec<PlaceView>) -> MatchView {
-        MatchView {
-            clock: 0,
-            mode: Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
-        }
+        MatchView::for_test(0, places)
     }
 
     /// The line from `me`'s eye to `at`.

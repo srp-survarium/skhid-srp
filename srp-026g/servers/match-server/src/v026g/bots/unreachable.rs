@@ -164,7 +164,8 @@ pub(super) fn note(
 ) {
     bot.unreachable.note(goal, tactics.regions_reached(from), time);
     let line = noted_line(goal, tactics.regions().of(from), end, time);
-    bot.nav_log.push(super::nav_log::Kind::Unreachable, time, line);
+    // [S3] No `nav: ` on this line: the decision digest hashes it.
+    bot.nav_log.push_as(super::nav_log::Kind::Unreachable, time, line, super::NoteKind::Decision);
 }
 
 /// After the drive's tick: a goal it found no way to this tick (`Bot::no_way` made now) whose proof was exhaustive is noted from

@@ -108,13 +108,23 @@ const STEP_OUT_FLOORS: usize = 12_000;
 const STEP_OUT_GAIN_M: f32 = 0.5;
 /// How many floors outside a blast [`Tactics::step_out_routes`] plans a route to, at most.
 const STEP_OUT_CANDIDATES: usize = 6;
+/// A crossing's walk across a zone's floor, m/s: the walk is 3.5 m/s
+/// forward (`kin`, PROVEN); less for side steps, the 0.3 s blend and a
+/// carrier's load. GUESS.
+pub(super) const CROSS_MPS: f32 = 2.5;
+/// A crossing's dry edge is looked for this far off what it crosses to at
+/// most, metres, along `CROSS_WAYS` ways; the line's damage is summed
+/// every `CROSS_STEP_M`. GUESS: of the real maps' batteries in zones on
+/// all match, those any dry floor sees in a walkable line lie within
+/// about 20 m of one (the survey in `docs/notes/player_bots_batteries.md`).
+pub(super) const CROSS_MAX_M: f32 = 25.0;
 /// [pit carry] Floors of the zones on all match round a carrier's stand its way home may cross ([`Tactics::carrier_pit`]), at
 /// most: the carriers' queue's slice a poll (`carrier_ahead::POPS_A_POLL`, about 3 ms to find them), a disc of some 12 m round
 /// the stand where all are such floors.
 const CARRIER_PIT_FLOORS: usize = super::carrier_ahead::POPS_A_POLL;
 /// [pit carry] A pit's floors lie within this walk of its stand, metres: the crossings' bound on a walk through zones on all
-/// match (`plays::collect::CROSS_MAX_M`), one value for every map.
-const CARRIER_PIT_WALK_M: f32 = super::plays::collect::CROSS_MAX_M;
+/// match ([`CROSS_MAX_M`]), one value for every map.
+const CARRIER_PIT_WALK_M: f32 = CROSS_MAX_M;
 /// [pit carry] What a pool's whole loss counts on a carrier's way home over its pit's floors ([`Tactics::carrier_pit`]), metres:
 /// as the cheapest entry's ([`zone_search`](super::zone_search)), so the way leaves the zones where they hurt least, then is the
 /// shortest.
@@ -227,14 +237,17 @@ const LEDGE_ASIDE_M: f32 = 0.4;
 /// [`Tactics::floor_free_step`]: a point of the way has a floor under it when one is this near across, metres: a grid
 /// cell's diagonal (0.25 m cells) and a little, so a point half a metre off a 0.10 m rail has none.
 const FLOOR_STEP_NEAR_M: f32 = 0.3;
+/// `Feel::arrive_m` as the bots' feel has it: a route's end is reached this near, metres. A way out of a zone ends clear
+/// of it by more ([`super::tactics::EXIT_CLEAR_M`]).
+pub(super) const ARRIVE_M: f32 = 0.6;
 /// A way out ends at least this far from where it starts, metres: past the
 /// motor's arrival distance, so the body really walks out.
 const ESCAPE_MIN_M: f32 = 1.5;
 /// [zone exit clear] The exit field's way out ([`Tactics::exit_of`]) ends on a floor no zone marks within this, metres
-/// across: the motor's arrival radius ([`super::motor::ARRIVE_M`]) and the half of a floor's spacing the feet are located
+/// across: the motor's arrival radius ([`ARRIVE_M`]) and the half of a floor's spacing the feet are located
 /// by. A body arrived at it stands on a floor no zone marks. The edge's own floor (one link out) was arrived at from the
 /// last marked floor: Cologne batteries s1, 48 s at 0.25 m from it, on the zone's floor, its route walked each tick.
-pub(super) const EXIT_CLEAR_M: f32 = super::motor::ARRIVE_M + 0.2;
+pub(super) const EXIT_CLEAR_M: f32 = ARRIVE_M + 0.2;
 /// The ways out a body chooses from lie within this of the nearest, metres
 /// of the way to them. GUESS: round a zone a few metres across, both sides
 /// (the Cologne anomaly bench's comparison took 6).
@@ -452,6 +465,10 @@ pub struct Tactics {
     /// Whether the fight's side step is refused onto the band of a lip
     /// (`Tuning::aim.combat.clear_step_sees_lip`, [`Self::clear_step_for`]).
     pub clear_step_sees_lip: bool,
+    /// The length of the client's use ray the bots count with, metres (the use stands, a take's or a put's reach, the
+    /// press on the move): the match-wide `SenseTuning::use_ray_m`, which `Bots::tactics_ready` gives the match's tactics;
+    /// [`mapdata::stands::USE_RAY_M`] (2.0, the client's compiled default) until then. The client runs with 1.80.
+    pub use_ray_m: f32,
     /// What [`Self::shot_reaches`] answered, and the lines the pierce opened (the logs' counts).
     pub cover_tally: CoverTally,
     /// What the commander's gang-up cap counted (PR C item 20), by play.
@@ -1937,6 +1954,7 @@ impl Tactics {
             foliage: Default::default(),
             grass: Default::default(),
             clear_step_sees_lip: false,
+            use_ray_m: mapdata::stands::USE_RAY_M,
             cover_tally: CoverTally::default(),
             gang_tally: Default::default(),
             band_ways: Default::default(),
@@ -3165,7 +3183,7 @@ impl Tactics {
                     |node| {
                         if in_pit(node) {
                             1.0 + self.hazards.cost_per_s(node, None).most()
-                                / super::plays::collect::CROSS_MPS
+                                / CROSS_MPS
                                 * CARRIER_PIT_DAMAGE_M
                         } else {
                             1.0
@@ -4539,7 +4557,7 @@ impl Tactics {
     }
 
     /// [zone exit clear] Whether no floor `marked` takes lies within [`EXIT_CLEAR_M`] across of `end` (the floors its links
-    /// reach within it): a body arrived at `end` ([`super::motor::ARRIVE_M`]) stands on none.
+    /// reach within it): a body arrived at `end` ([`ARRIVE_M`]) stands on none.
     fn clear_of(&self, end: NodeId, marked: impl Fn(NodeId) -> bool) -> bool {
         let grid = &self.world.grid;
         let at = grid.position(end);
@@ -7207,7 +7225,7 @@ pub(super) mod tests {
         let arrived_out = |end: Vec3| {
             let mut floors = 0;
             for k in 0..=16 {
-                for r in [0.0, 0.3, super::super::motor::ARRIVE_M] {
+                for r in [0.0, 0.3, super::ARRIVE_M] {
                     let a = k as f32 * std::f32::consts::TAU / 16.0;
                     if let Some(n) = grid.locate(end + Vec3::new(r * a.cos(), 0.0, r * a.sin()), 0.3) {
                         floors += 1;

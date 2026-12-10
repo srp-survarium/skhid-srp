@@ -97,7 +97,7 @@ fn breach_tick(
                         threat::JobEvent::Ended { spot: job.spot, shooter: job.shooter, end: threat::JobEnd::Breached, life_ms: now.saturating_sub(job.since) };
                     threat::job_tally(team, threat::JobTally::EndBreached);
                     threat::job_life(team, now.saturating_sub(job.since));
-                    notes.push(Note { place: usize::MAX, time: now, text: format!("team {team}: {ended}") });
+                    notes.push(Note::decision(usize::MAX, now, format!("team {team}: {ended}")));
                 }
             }
             breach::Event::Stepped { spot, step: breach::Step::Ended(_), .. } => {
@@ -106,7 +106,7 @@ fn breach_tick(
             }
             _ => {}
         }
-        notes.push(Note { place: usize::MAX, time: now, text: format!("team {team}: {}", event.note()) });
+        notes.push(Note::decision(usize::MAX, now, format!("team {team}: {}", event.note())));
     }
     went
 }
@@ -233,11 +233,7 @@ fn threat_tick(
         bot.lanes = lanes.clone();
     }
     for event in threat.spots.take_events() {
-        notes.push(Note {
-            place: usize::MAX,
-            time: event.time,
-            text: format!("team {team}: {event}"),
-        });
+        notes.push(Note::decision(usize::MAX, event.time, format!("team {team}: {event}")));
     }
     // The jobs (K2) and the picture the plays read, every tick (the bots
     // move).
@@ -452,11 +448,7 @@ fn threat_tick(
                     breach::tally::due(team);
                 }
             }
-            notes.push(Note {
-                place: usize::MAX,
-                time: now,
-                text,
-            });
+            notes.push(Note::decision(usize::MAX, now, text));
         }
         // [traps.camper_job] The camper trap jobs on the held spots its K2 jobs run on and on the men it holds off from at a
         // loose battery (`take.clear_first`).
@@ -642,15 +634,15 @@ fn threat_tick(
         kept.tell(bots, team, threat);
         return;
     }
-    notes.push(Note {
-        place: usize::MAX,
-        time: now,
-        text: format!(
+    notes.push(Note::decision(
+        usize::MAX,
+        now,
+        format!(
             "team {team}: threat spots keep {} regions out of the routes ({} held)",
             regions.len(),
             threat.spots.held(now).count()
         ),
-    });
+    ));
     threat.covered = build(regions);
     kept.tell(bots, team, threat);
 }
@@ -851,24 +843,24 @@ impl Bots {
         }
         match state.skill.balance(now, &tuning.skill) {
             Some(super::signals::Balance::Stepped { before, after, kd, new_duels }) => {
-                notes.push(Note {
-                    place: usize::MAX,
-                    time: now,
-                    text: format!(
+                notes.push(Note::decision(
+                    usize::MAX,
+                    now,
+                    format!(
                         "team {team}'s skill {before:.2} -> {after:.2} (K/D against humans {kd:.2}) (new duels since the last step: {new_duels})"
                     ),
-                });
+                ));
                 // [A392 `skill.step_reset`] The other way's step count set back by this step.
                 if let Some((way, count)) = state.skill.take_reset() {
                     log::debug!("team {team} at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
                 }
             }
             // [RL1] Outside the band on old duels only: no step.
-            Some(super::signals::Balance::Held { skill, kd }) => notes.push(Note {
-                place: usize::MAX,
-                time: now,
-                text: format!("team {team}'s skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
-            }),
+            Some(super::signals::Balance::Held { skill, kd }) => notes.push(Note::decision(
+                usize::MAX,
+                now,
+                format!("team {team}'s skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
+            )),
             None => {}
         }
         // Partners for play 21: the team's bots two by two (pairs, play
@@ -1148,11 +1140,7 @@ impl Bots {
         if traps.faces_humans != Some(faces_humans) {
             let source = super::tuning::LaneSource::facing(faces_humans);
             let why = if faces_humans { "an enemy human in the match" } else { "enemy bots only" };
-            notes.push(Note {
-                place: usize::MAX,
-                time: now,
-                text: format!("team {team}: trap lanes {source:?} ({why})"),
-            });
+            notes.push(Note::decision(usize::MAX, now, format!("team {team}: trap lanes {source:?} ({why})")));
             traps.faces_humans = Some(faces_humans);
         }
         // [A292 S1] The trap habit's own lanes of every sensed enemy.
@@ -1325,7 +1313,7 @@ impl Bots {
             // [fix-team push, item 3] One line a push event: target, group, defenders known, net count, outcome; a second
             // taker's pick, with its net count, its escape and why.
             for event in events {
-                notes.push(Note { place: usize::MAX, time: now, text: format!("team {team}: {}", event.line(&before, &next, &picture)) });
+                notes.push(Note::decision(usize::MAX, now, format!("team {team}: {}", event.line(&before, &next, &picture))));
             }
             let committed_now = match (&before, &next) {
                 (super::push::Push::Gather { .. }, super::push::Push::Commit { taker, target, escorts, .. }) => {
@@ -2036,11 +2024,7 @@ impl Bots {
         let knowledge = &mut self.teams[usize::from(team)].knowledge;
         for (place, blocks) in blocks {
             for text in plays::collect::note_take_blocks(knowledge, place, &blocks) {
-                notes.push(Note {
-                    place,
-                    time: now,
-                    text,
-                });
+                notes.push(Note::decision(place, now, text));
             }
         }
     }
@@ -2861,7 +2845,7 @@ pub(super) fn dead_links_poll(
             dead.list()
         );
         log::debug!("{text}");
-        notes.push(Note { place: usize::MAX, time: now, text });
+        notes.push(Note::decision(usize::MAX, now, text));
     }
     let mut newly_shut: Vec<super::dead_links::FailedLink> = Vec::new();
     for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
@@ -2896,7 +2880,7 @@ pub(super) fn dead_links_poll(
                 dead.list()
             );
             log::debug!("{text}");
-            notes.push(Note { place: usize::MAX, time: now, text });
+            notes.push(Note::decision(usize::MAX, now, text));
         }
         for newly in dead.learn(now, bot.place, &bot.stuck.tell_failed_links(), &dead_tuning) {
             // [ledge siblings] Its ledge's parallel links die with it, each with its line naming the link that shut it.
@@ -2906,10 +2890,10 @@ pub(super) fn dead_links_poll(
                 newly_shut.extend(siblings.iter().copied());
             }
             let (from, to) = (newly.link.take_off, newly.link.landing);
-            notes.push(Note {
-                place: usize::MAX,
-                time: now,
-                text: format!(
+            notes.push(super::dead_links::note(
+                usize::MAX,
+                now,
+                format!(
                     "{}{} ({:?}): {:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}) failed {} times, by players {:?}{}; the map's dead links: {}",
                     super::dead_links::PREFIX,
                     level,
@@ -2926,12 +2910,12 @@ pub(super) fn dead_links_poll(
                     if tuning.unstick.dead_links.is_some() { "" } else { " (logged only: the team's switch is off)" },
                     dead.list()
                 ),
-            });
+            ));
             for sibling in siblings {
-                notes.push(Note {
-                    place: usize::MAX,
-                    time: now,
-                    text: format!(
+                notes.push(super::dead_links::note(
+                    usize::MAX,
+                    now,
+                    format!(
                         "{}{} ({:?}): {} shut with {}, its ledge's (same take-off edge, rise and landing floor){}",
                         super::dead_links::PREFIX,
                         level,
@@ -2940,7 +2924,7 @@ pub(super) fn dead_links_poll(
                         super::dead_links::ends(&newly.link),
                         if tuning.unstick.dead_links.is_some() { "" } else { " (logged only: the team's switch is off)" },
                     ),
-                });
+                ));
             }
         }
     }
@@ -3090,22 +3074,12 @@ mod tests {
 
     fn match_view(clock: u32, places: Vec<super::super::view::PlaceView>) -> MatchView {
         MatchView {
-            clock,
             world_time: clock,
             mode: super::super::view::Mode::Batteries,
             time_left_s: 300.0,
             total_s: 600.0,
             points: [0, 1],
-            places,
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
+            ..MatchView::for_test(clock, places)
         }
     }
 

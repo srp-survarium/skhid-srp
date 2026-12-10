@@ -330,21 +330,8 @@ pub(crate) fn stand_in_edge() -> bool {
 /// edge (a 2 m drop: 3.50 m out at a 5.0 m/s sprint, 0.65 s in the air; 2.60 m at a 3.5 m/s walk; PROVEN, exactness, the exact
 /// tick's `walkoff.tsv`, `turning_and_jumps.md` "Walking off an edge"; register G50).
 pub(crate) fn stand_in_fall() -> bool {
-    if let Some(on) = FALL_FORCED.with(std::cell::Cell::get) {
-        return on;
-    }
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ON.get_or_init(|| bench_settings().var("SRP_BENCH_STAND_IN_FALL").map_or(true, |v| v != "off"))
-}
-
-thread_local! {
-    /// A test's word on [`stand_in_fall`], for its own thread (the tests run one to a thread).
-    static FALL_FORCED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// A test puts [`stand_in_fall`] on or off for its own thread (`None`: as the run says): the pinned soaks predate it.
-pub(crate) fn force_fall(on: Option<bool>) {
-    FALL_FORCED.with(|f| f.set(on));
 }
 
 /// [A318] Whether a stand-in body falling (after a jump's clip, a walk off an edge) falls as the client's capsule does

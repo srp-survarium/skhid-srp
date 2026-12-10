@@ -27,6 +27,7 @@ pub(crate) fn back_to_back_at_arms_length_each_takes_the_other_as_target() {
         );
         bots.map_ready(world.clone());
         let mut game = Game::new(world.clone(), &teams, 5, Some(30), None);
+        game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
         // Back to back: 0 faces +z, 1 a metre behind it faces -z.
         for (place, at, yaw) in [
             (0, Vec3::new(14.0, 0.0, 12.0), 0.0),

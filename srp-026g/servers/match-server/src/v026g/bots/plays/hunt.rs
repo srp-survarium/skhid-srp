@@ -598,7 +598,7 @@ mod tests {
         assert!(
             lines
                 .iter()
-                .any(|(_, _, t)| t == "nav: hunt: over after 24.0 s: no one left to hunt"),
+                .any(|(_, _, t, _)| t == "nav: hunt: over after 24.0 s: no one left to hunt"),
             "{lines:?}"
         );
     }

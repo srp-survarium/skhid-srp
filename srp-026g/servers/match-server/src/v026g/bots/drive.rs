@@ -565,8 +565,8 @@ pub(super) fn zone_way_out(
     let hard = traps::filter(bot, landings, Some(from));
     // [A390] By any way when its pool falls (`crossing::escape_borne`): the landings it gave up open again.
     let (out, line) = crossing::escape_borne(tactics, from, None, time, bot.side, objective, &hard, body, &bot.stuck.spent_landings());
-    if let Some(line) = line {
-        bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+    if let Some((line, note)) = line {
+        bot.nav_log.push_as(super::nav_log::Kind::Route, time, line, note);
     }
     let out = out?;
     let to = out.point_at(out.length());
@@ -1007,7 +1007,7 @@ fn held_leg_text(grid: &mapdata::WalkGrid, from: &super::path::Waypoint, next: &
     }
 }
 
-/// [held fail-fast] A route's end this near up or down, m (and within `motor::ARRIVE_M` across, the motor's own arrival) is the
+/// [held fail-fast] A route's end this near up or down, m (and within `tactics::ARRIVE_M` across, the motor's own arrival) is the
 /// one the body is at: a hold there is an arrival against a face, not a walk the face stops. The f3 table's dead walk links lie
 /// 0.15-0.35 m across but 0.2-0.6 m up or down of the feet, so they are not arrivals. A waypoint before the end is not arrived at
 /// this near: the route goes on from it only once the body is past it (`Route::progress`), and a body held 0.39 m short of one
@@ -1028,7 +1028,7 @@ pub(super) const CROSSING_AHEAD_M: f32 = 0.125;
 /// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route's walk leg (its next point reached by no jump, no lip's drop under
 /// the feet), the body free to walk (no pocket escape's try, legs not held, no carried jump, the motor not letting go at a walk-off)
 /// and on no jump's straight line or take-off rest (`Motor::on_jump_line`, `Motor::at_takeoff_rest`: the cast's taps at a take-off
-/// move a held body centimetres by design; early `Motor::lining_up` on an earlier walk leg is not exempted), and not at its route's end (`motor::ARRIVE_M` across, [`HELD_ARRIVED_UP_M`] up or down):
+/// move a held body centimetres by design; early `Motor::lining_up` on an earlier walk leg is not exempted), and not at its route's end (`tactics::ARRIVE_M` across, [`HELD_ARRIVED_UP_M`] up or down):
 /// the leg is failed at once, where the world's watch took 3 s and more to its first back-off (owner-20261128 REPORT 8f). The walk
 /// steps that cross the face ([`crossing_steps`]) are shut to this body one way (`Stuck::held_walk`), the leg's step is told to the
 /// match as failed, the keys are let go for a tick and the route dropped: the next search goes round them, the way back stays open,
@@ -1058,7 +1058,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         && bot.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
         && !bot.motor.letting_go()
         && !bot.carry.holds(time);
-    let arrived = at_end && hold.at.distance_xz(next.at) < motor::ARRIVE_M && (next.at.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
+    let arrived = at_end && hold.at.distance_xz(next.at) < tactics::ARRIVE_M && (next.at.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
     if !walk_leg || jump_approach || !free || arrived {
         return;
     }
@@ -1357,10 +1357,10 @@ const CROUCH_CLIMB_WATCH_MS: u32 = 5_000;
 
 /// [S7] The log line of a crouched climb of the route ([`path::Route::crouch_climb_ahead`]; [`super::nav_log::crouch_climb_line`]):
 /// watched from the tick the bot holds the crouch key within [`CROUCH_CLIMB_AT_M`] of its take-off, written when a world shows
-/// the body up it ([`motor::is_up`]) or after [`CROUCH_CLIMB_WATCH_MS`]. Decides nothing.
+/// the body up it ([`body::is_up`]) or after [`CROUCH_CLIMB_WATCH_MS`]. Decides nothing.
 pub(super) fn crouch_climb_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
     if let Some((take_off, top, at)) = bot.crouch_climb {
-        let up = motor::is_up(me.feet, take_off, top);
+        let up = body::is_up(me.feet, take_off, top);
         if up || time >= at + CROUCH_CLIMB_WATCH_MS {
             let line = super::nav_log::crouch_climb_line(up, take_off, top, time.saturating_sub(at), me.feet);
             bot.nav_log.push(super::nav_log::Kind::CrouchClimb, time, line);
@@ -1775,7 +1775,7 @@ fn drive_tick_inner(
         .or(match intent.look {
             Look::At(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
             // [take.on_the_move, F7] A take's press on the move looks at its battery by the lead of this tick's eye.
-            Look::Use(p) if intent.use_on_meet == Some(p) => Some(aim_at(plays::collect::meet_aim(eye, p))),
+            Look::Use(p) if intent.use_on_meet == Some(p) => Some(aim_at(plays::collect::meet_aim(eye, p, tactics.use_ray_m))),
             Look::Use(p) => Some(aim_at(p)),
             _ => None,
         });
@@ -2688,8 +2688,8 @@ fn drive_tick_inner(
                     let (route, line) = ends.map_or((None, None), |(from, _)| {
                         crossing::escape_borne(tactics, from, Some(at), time, side, objective, &hard, &body, &spent)
                     });
-                    if let Some(line) = line {
-                        bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+                    if let Some((line, note)) = line {
+                        bot.nav_log.push_as(super::nav_log::Kind::Route, time, line, note);
                     }
                     // [bot traps] No way out from a floor it may not stand on: no goal is reached from there, the drive's proof of its
                     // no-way (`unreachable::after_drive`).
@@ -3657,10 +3657,12 @@ fn drive_tick_inner(
                     if let Some(up) = bot.motor.take_held_up()
                         && walked == Walked::OnTheWay
                     {
-                        bot.nav_log.push(
+                        // [S3] No `nav: ` on this line: the decision digest hashes it.
+                        bot.nav_log.push_as(
                             super::nav_log::Kind::Press,
                             time,
                             format!("press forecast: a world showed the held body up on the landing at ({:.2}, {:.2}, {:.2}): plans again", up.x, up.y, up.z),
+                            super::NoteKind::Decision,
                         );
                         bot.end_route(RouteEnd::ReckoningError, time);
                     }
@@ -4185,7 +4187,7 @@ impl Bot {
     }
 
     /// [body physics] The bot's own reckoned body at `feet` at `time`, on the ground or not: up the route jump watched, if it stands
-    /// up it on the ground ([`motor::is_up`]). The log's word only.
+    /// up it on the ground ([`body::is_up`]). The log's word only.
     pub(super) fn jump_reckoned(&mut self, time: u32, feet: Vec3, on_ground: bool) {
         // [jump start] The reckoned feet of the last ticks, for the press's start speed (decision-neutral).
         self.reckoned_recent.rotate_right(1);
@@ -4205,7 +4207,7 @@ impl Bot {
             && time > watch.at
             && on_ground
         {
-            if watch.up_reckoned.is_none() && motor::is_up(feet, route.take_off, route.landing) {
+            if watch.up_reckoned.is_none() && body::is_up(feet, route.take_off, route.landing) {
                 watch.up_reckoned = Some(time);
             }
             if route.landing.y < route.take_off.y
@@ -4218,14 +4220,14 @@ impl Bot {
     }
 
     /// A world of `time` showed the body at `feet`: up the route jump
-    /// watched, if it is ([`motor::is_up`]), and on its landing, if it is
+    /// watched, if it is ([`body::is_up`]), and on its landing, if it is
     /// ([`motor::on_landing`], for the log only).
     pub(super) fn jump_seen(&mut self, time: u32, feet: Vec3) {
         if let Some(watch) = self.jump_watch.as_mut()
             && let Some(route) = watch.route
             && time > watch.at
         {
-            if watch.up.is_none() && motor::is_up(feet, route.take_off, route.landing) {
+            if watch.up.is_none() && body::is_up(feet, route.take_off, route.landing) {
                 watch.up = Some(time);
             }
             if matches!(watch.landed, None | Some((_, Landed::Reckoned)))
@@ -4268,7 +4270,7 @@ fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, usin
         take_counts::count(take_counts::Count::MeetLetGo);
         return None;
     }
-    match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at) {
+    match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at, tactics.use_ray_m) {
         // The view held for a grenade between its press and its launch: no use then (`Gates::using`).
         RayMeets::Meets if !using => {
             take_counts::count(take_counts::Count::MeetTick);
@@ -7743,7 +7745,7 @@ mod tests {
     #[test]
     fn tighter_within_m_syncs_exact_end_with_arrival_of() {
         let at = Vec3::new(5.0, 0.0, 0.0);
-        let arrive_m = motor::ARRIVE_M;
+        let arrive_m = tactics::ARRIVE_M;
         let go = |within_m, exact_arrive_m| Intent { go: Go::To { at, within_m }, exact_arrive_m, ..Intent::stay() };
         assert_eq!(exact_end_radius(&go(0.25, None), at, arrive_m), Some(0.25));
         assert_eq!(exact_end_radius(&go(0.3, None), at, arrive_m), Some(0.3));
@@ -7783,22 +7785,10 @@ mod tests {
         bot.intent = Intent { go: Go::To { at: goal, within_m: 0.20 }, pace: Pace::Walk, fire: false, ..Intent::stay() };
         let me = PlaceView { feet, yaw: kin::yaw_of([1.0, 0.0]), velocity: [0.0, 0.0], ..on_the_slab(feet.x, kin::yaw_of([1.0, 0.0]), 0.0) };
         let view = MatchView {
-            clock: 1_000,
             mode: super::view::Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone()],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 1_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: super::smoke::Clouds::default(),
+            ..MatchView::for_test(1_000, vec![me.clone()])
         };
         let mut searching = Searching::default();
         searching.new_poll(10_000, [1, 0]);
@@ -7824,7 +7814,7 @@ mod tests {
         // Off-grid goal (no floor under goal): must NOT micro-step.
         let off_grid = Vec3::new(-5.0, center.y, -5.0);
         let off_intent = Intent { go: Go::To { at: off_grid, within_m: 0.20 }, ..Intent::stay() };
-        assert_eq!(can_there_step(&off_intent, off_grid, feet, motor::ARRIVE_M, &tactics, 1_000, None), None);
+        assert_eq!(can_there_step(&off_intent, off_grid, feet, tactics::ARRIVE_M, &tactics, 1_000, None), None);
     }
 
     /// [NAV-7] A `Flown(Cap)` riser pinned at its face after `RISER_LIFT_WAIT_MS` (or non-sprinting with
@@ -8522,22 +8512,10 @@ mod carrier_tests {
             ..super::tests::on_the_slab(landing.x, kin::yaw_of([1.0, 0.0]), 0.0)
         };
         let view = MatchView {
-            clock: 10_000,
             mode: super::view::Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone()],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 10_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: super::smoke::Clouds::default(),
+            ..MatchView::for_test(10_000, vec![me.clone()])
         };
         let mut searching = Searching::default();
         let mut press = body::PressMatch::default();
@@ -8561,7 +8539,7 @@ mod carrier_tests {
             .nav_log
             .take()
             .into_iter()
-            .filter(|(_, line)| line.contains("walk-off") && line.contains("landed"))
+            .filter(|(_, line, _)| line.contains("walk-off") && line.contains("landed"))
             .collect();
         assert!(!walk_off_logs.is_empty(), "off-route walk-off completion must drain WalkOff log line");
     }
@@ -8602,22 +8580,10 @@ mod carrier_tests {
             ..me.clone()
         };
         let view = MatchView {
-            clock: 2_050,
             mode: super::view::Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone(), close_mate],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 2_050,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: super::smoke::Clouds::default(),
+            ..MatchView::for_test(2_050, vec![me.clone(), close_mate])
         };
         let mut searching = Searching::default();
         let mut press = body::PressMatch::default();

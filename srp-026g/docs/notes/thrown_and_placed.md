@@ -144,7 +144,7 @@ is swapped by its state alone (0x247EF0), and the modifier `spot_enemy_traps` (i
   off there (#2045, #2046). Before: the launch at press + 1,100 ms from 0.3 m under the eye, the hold 500-800 ms.
 - Fixed since: the rest after the first contact is this flight (`arc::Flight::rest_at_blast`: the cap at a swept hit,
   friction 0.25, no bounce), and the teammates' and the walk-out checks spread the blast over its slide and along the
-  heading by the error counted above (`aim.combat.grenade_rest_flown`). Before: 2 m past the contact (walls 0).
+  heading by the error counted above (always on; the switch `aim.combat.grenade_rest_flown` is gone). Before: 2 m past the contact (walls 0).
 - The comments say worlds are 5 s apart and carry no grenade; they carry every grenade's body, so a landing can be
   seen instead of predicted.
 - The threat's distance is taken from the chest (`grenade_threat.rs`); the client's is from the feet. The bots' own
