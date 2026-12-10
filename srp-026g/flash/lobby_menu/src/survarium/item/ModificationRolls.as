@@ -10,6 +10,7 @@ package survarium.item
    import survarium.data.RollKinds;
    import survarium.data.RollRows;
    import survarium.data.PropertiesDescriptor;
+   import survarium.data.LocalizationData;
 
    // A bonus at the best value its modifications roll shows gold, not green; the reroll window shows
    // a bonus's range on hover (docs/notes/max-bonus.md) and what the item can roll
@@ -290,9 +291,30 @@ package survarium.item
          if(tip)
          {
             option.name = tip;
-            option.rollRange = true;
          }
          return option;
+      }
+
+      // What a bonus line of `props` ({prop_id, prop_value} entries) does in play, one line: each
+      // property's BonusOrder `tip`, a dictionary text (docs/notes/built-in-bonuses.md, "What a line
+      // does"). An item card's line shows it on hover (ModificatorListRenderer's tip shows `name`);
+      // null for none.
+      public static function explain(props:Array) : String
+      {
+         var texts:Array = [];
+         for each(var prop:Object in props)
+         {
+            for each(var row:Object in BonusOrder.lines)
+            {
+               if(row.prop == int(prop.prop_id))
+               {
+                  var text:String = LocalizationData.getName(row.tip);
+                  if(texts.indexOf(text) < 0) texts.push(text);
+                  break;
+               }
+            }
+         }
+         return texts.length > 0 ? texts.join("; ") : null;
       }
       
       // A modification's range, one line: "Damage: +3%  [+4%]  +5%". The others grey,

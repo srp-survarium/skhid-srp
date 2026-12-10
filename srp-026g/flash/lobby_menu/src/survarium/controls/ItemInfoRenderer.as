@@ -1,8 +1,11 @@
 package survarium.controls
 {
+   import flash.display.DisplayObjectContainer;
+   import flash.display.InteractiveObject;
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.events.MouseEvent;
    import flash.text.StyleSheet;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
@@ -11,6 +14,7 @@ package survarium.controls
    import survarium.Util;
    import survarium.constants.Colors;
    import survarium.data.BonusOrder;
+   import survarium.item.ArmourSet;
    import survarium.item.ItemFactory;
    import survarium.item.ModificationRolls;
    import survarium.data.PropertiesDescriptor;
@@ -35,6 +39,12 @@ package survarium.controls
    
    public class ItemInfoRenderer extends Sprite implements IDataRenderer
    {
+
+      // The pointer came onto the card's bonus lines, and left them (its lines say on hover what
+      // they do: the lobby keeps the card while the pointer is on them, LobbyMenu.leaveItemHint).
+      public static const LINES_POINTED:String = "cardLinesPointed";
+
+      public static const LINES_LEFT:String = "cardLinesLeft";
       
       public var topBlackContainer:MovieClip;
       
@@ -135,6 +145,7 @@ package survarium.controls
          if(_detailsText == null && _details != null)
          {
             _detailsText = new ItemDetailsView();
+            _detailsText.mouseEnabled = _detailsText.mouseChildren = false;
             addChild(_detailsText);
          }
          if(_detailsText != null)
@@ -196,8 +207,59 @@ package survarium.controls
          // separator, timeline children, stay hidden.
          this.criticalModifiersList.visible = false;
          this.criticalSeparator.visible = false;
+         // The defects' list and separator show a piece's set bonus instead (setLines).
+         this.criticalModifiersList.setMaxFit(true);
          this.itemCompare.addEventListener(Event.RESIZE,this.layoutDetails);
          addChildAt(this._spr,5);
+         // Only the bonus lines take the pointer, each its explanation on hover (ModificationRolls.explain);
+         // the rest of the card lets it through to the rows and slots under it, as the whole card did.
+         mouseEnabled = false;
+         for(var i:int = 0; i < numChildren; i++)
+         {
+            var child:InteractiveObject = getChildAt(i) as InteractiveObject;
+            if(child == null || lineLists().indexOf(child) >= 0) continue;
+            child.mouseEnabled = false;
+            if(child is DisplayObjectContainer) (child as DisplayObjectContainer).mouseChildren = false;
+         }
+         for each(var lines:ButtonBarDynam in lineLists())
+         {
+            lines.addEventListener(MouseEvent.ROLL_OVER,this.linesPointed,false,0,true);
+            lines.addEventListener(MouseEvent.ROLL_OUT,this.linesLeft,false,0,true);
+            // A line is read, not pressed: no press reaches it (its bar would select it).
+            lines.addEventListener(MouseEvent.MOUSE_DOWN,this.noPress,true,0,true);
+         }
+      }
+
+      // The lists of bonus lines: built-in, rolled, the set's.
+      private function lineLists() : Array
+      {
+         return [this.defaultModifiersList,this.modifiersList,this.criticalModifiersList];
+      }
+
+      private function linesPointed(e:MouseEvent) : void
+      {
+         dispatchEvent(new Event(LINES_POINTED));
+      }
+
+      private function linesLeft(e:MouseEvent) : void
+      {
+         dispatchEvent(new Event(LINES_LEFT));
+      }
+
+      private function noPress(e:MouseEvent) : void
+      {
+         e.stopPropagation();
+      }
+
+      // Whether the stage point (x, y) is on one of the card's bonus lines shown.
+      public function linesAt(x:Number, y:Number) : Boolean
+      {
+         if(stage == null) return false;
+         for each(var lines:ButtonBarDynam in lineLists())
+         {
+            if(lines.visible && lines.hitTestPoint(x,y,true)) return true;
+         }
+         return false;
       }
       
       protected function sortModifiers(regularModifiers:Array, defaultModifiers:Array) : void
@@ -233,7 +295,8 @@ package survarium.controls
                }
                defaultModifiers.push({
                   icon:icons.getIcon(stat.icon),
-                  label:words.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,share),ModificationRolls.style(description,stat.prop,share))
+                  label:words.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,share),ModificationRolls.style(description,stat.prop,share)),
+                  name:ModificationRolls.explain([{prop_id:stat.words}])
                });
             }
          }
@@ -245,7 +308,8 @@ package survarium.controls
             modifierIcon = icons.getIcon(modifier.icon);
             entry = {
                icon:modifierIcon,
-               label:effects == null ? modifier.textValue : WeaponMovement.inMatch(_data,modifier,effects)
+               label:effects == null ? modifier.textValue : WeaponMovement.inMatch(_data,modifier,effects),
+               name:ModificationRolls.explain(modifier.props)
             };
             if(modifier.isDefault)
             {
@@ -263,7 +327,7 @@ package survarium.controls
          {
             var description:Object = names.getPropertyDescription(bonus.prop_id);
             if(description == null) continue;
-            builtIn.push({prop:int(bonus.prop_id),entry:{icon:icons.getIcon(bonus.icon),label:description.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,bonus.value),ModificationRolls.style(description,bonus.prop_id,bonus.value))}});
+            builtIn.push({prop:int(bonus.prop_id),entry:{icon:icons.getIcon(bonus.icon),label:description.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,bonus.value),ModificationRolls.style(description,bonus.prop_id,bonus.value)),name:ModificationRolls.explain([bonus])}});
          }
          for each(entry in inBonusOrder(builtIn))
          {
@@ -542,6 +606,37 @@ package survarium.controls
          this.modifiersList.validateNow();
          this.defaultModifiersList.dataProvider = new DataProvider(defaultModifiers);
          this.defaultModifiersList.validateNow();
+         var set:Array = this.setLines();
+         this.criticalModifiersList.dataProvider = new DataProvider(set);
+         this.criticalModifiersList.validateNow();
+         this.criticalModifiersList.visible = this.criticalSeparator.visible = set.length > 0;
+         if(set.length > 0 && this.criticalSeparator.textField != null)
+         {
+            this.criticalSeparator.textField.text = LocalizationData.getName("st_srp_armour_set_bonus");
+         }
+      }
+
+      // A piece of an armour set with a bonus: the bonus's lines, as a built-in line reads (its icon,
+      // the property's name, the value green a gain, red a loss: a set's line rolls nothing), under
+      // the heading "Set bonus" (the defects' separator, which items never use). A kit has it when
+      // it wears the whole set (set-bonuses.md). None for another item.
+      private function setLines() : Array
+      {
+         var set:ArmourSet = ArmourSet.of(uint(this._data.dictId));
+         var properties:PropertiesDescriptor = PropertiesDescriptor.getPropertiesDescriptor("properties");
+         var icons:IconContainer = IconContainer.getInstance("modifiers");
+         var lines:Array = [];
+         for each(var line:Object in set != null && properties != null ? set.lines : [])
+         {
+            var description:Object = properties.getPropertyDescription(line.prop);
+            if(description == null) continue;
+            lines.push({
+               icon:icons.getIcon(line.icon),
+               label:description.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,line.value),ModificationRolls.plainStyle(description,line.value)),
+               name:ModificationRolls.explain([{prop_id:line.prop}])
+            });
+         }
+         return lines;
       }
 
       private function naturalHeaderHeight() : Number
@@ -582,6 +677,7 @@ package survarium.controls
          // data/providers. The final data setter lays it out once all exist.
          if(_data == null || modifiersList.dataProvider == null || defaultModifiersList.dataProvider == null) return;
          if(modifiersList.container == null || defaultModifiersList.container == null) return;
+         if(criticalModifiersList.dataProvider == null || criticalModifiersList.container == null) return;
          if(e != null) updateDetailsText();
          var regularHeight:uint = this.modifiersList.container.height * this.modifiersList.scaleY;
          var defaultHeight:uint = this.defaultModifiersList.container.height * this.defaultModifiersList.scaleY;
@@ -598,6 +694,17 @@ package survarium.controls
          }
          this.bottomBackContainer.y = this.propsBottomLine.y;
          this.bottomBackContainer.height = regularHeight + defaultHeight + (hasModifiers ? 14 : 0) + (Boolean(regularHeight) ? 5 : 0);
+         if(this.criticalModifiersList.visible)
+         {
+            // The set's bonus under the lines: its heading (the separator's text line, as the
+            // weight tooltip places its sections'), then its lines.
+            var heading:TextField = this.criticalSeparator.textField;
+            var top:Number = this.bottomBackContainer.y + this.bottomBackContainer.height + (hasModifiers ? 0 : 4);
+            this.criticalSeparator.y = top + 3 - (heading != null ? heading.y : 0);
+            this.criticalSeparator.x = Math.round((this.background.width - this.criticalSeparator.width) / 2);
+            this.criticalModifiersList.y = top + 3 + (heading != null ? heading.textHeight + 4 : 16) + 3;
+            this.bottomBackContainer.height = this.criticalModifiersList.y + this.criticalModifiersList.container.height * this.criticalModifiersList.scaleY + 6 - this.bottomBackContainer.y;
+         }
          this.bottomLine.y = this.bottomBackContainer.y + this.bottomBackContainer.height;
          this.bottomLine.visible = false;
          this.background.height = this.bottomLine.y + 5;

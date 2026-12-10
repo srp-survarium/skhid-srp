@@ -3921,6 +3921,63 @@ st_srp_ban_reason_racism	Rasizam ili nacizam.
 st_srp_ban_reason_teamkilling	Ubijanje saveznika.
 st_srp_ban_reason_threats	Pretnje u stvarnom životu.
 st_srp_blast_protection	Šteta od eksplozija
+st_srp_bonus_tip_activation	Vreme pre nego što počne da deluje
+st_srp_bonus_tip_aim_movement	Koliko brzo se krećeš dok nišaniš
+st_srp_bonus_tip_aiming_speed	Vreme dok ne naciljaš
+st_srp_bonus_tip_ammo_bags	Rezervna municija koju nosiš
+st_srp_bonus_tip_anomaly_damage	Šteta koju trpiš od anomalija
+st_srp_bonus_tip_armor	Zaštita od metaka i udaraca
+st_srp_bonus_tip_artifact_container	Koliko artefakata možeš da nosiš
+st_srp_bonus_tip_artifact_recharge	Čekanje dok artefakt opet ne proradi
+st_srp_bonus_tip_artifact_restore	Snaga artefakta koja se sama vraća
+st_srp_bonus_tip_artifact_wear	Snaga artefakta koju troši svaka upotreba
+st_srp_bonus_tip_back_armor	Zaštita leđa od metaka
+st_srp_bonus_tip_backpedal	Koliko brzo ideš unazad
+st_srp_bonus_tip_blast	Šteta koju trpiš od granata i eksplozija
+st_srp_bonus_tip_blast_radius	Koliko daleko doseže eksplozija
+st_srp_bonus_tip_chamber_speed	Koliko brzo repetiraš
+st_srp_bonus_tip_chambering_time	Vreme repetiranja
+st_srp_bonus_tip_collection	Vreme podizanja artefakta
+st_srp_bonus_tip_crate_refill	Vreme dopune kod sanduka s municijom
+st_srp_bonus_tip_crouch_speed	Koliko brzo se krećeš čučeći
+st_srp_bonus_tip_damage	Šteta svakog metka
+st_srp_bonus_tip_device_damage	Šteta tvojih uređaja
+st_srp_bonus_tip_device_success	Šansa da uređaj proradi
+st_srp_bonus_tip_device_use	Koliko brzo koristiš uređaje
+st_srp_bonus_tip_disinfection	Koliko trovanja uklanja
+st_srp_bonus_tip_dispersion	Rasipanje tvojih pucnjeva
+st_srp_bonus_tip_distance	Domet pre nego što šteta opadne
+st_srp_bonus_tip_duration	Koliko dugo deluje
+st_srp_bonus_tip_energy_costs	Energija koju troše trčanje i skokovi
+st_srp_bonus_tip_experience	Iskustvo koje dobijaš u mečevima
+st_srp_bonus_tip_grenade_throw	Vreme bacanja granate
+st_srp_bonus_tip_healing	Koliko zdravlja vraća
+st_srp_bonus_tip_hip_dispersion	Rasipanje pri paljbi sa boka
+st_srp_bonus_tip_hit_slow	Koliko te pogoci usporavaju
+st_srp_bonus_tip_isolation	Zaštita od anomalija
+st_srp_bonus_tip_item_slots	Džepovi za predmete u meču
+st_srp_bonus_tip_knockback	Koliko daleko odbacuje tvoj udarac izbliza
+st_srp_bonus_tip_movement	Koliko brzo se krećeš
+st_srp_bonus_tip_oxygen	Vazduh u otrovnim zonama
+st_srp_bonus_tip_pain	Koliko bola možeš da izdržiš
+st_srp_bonus_tip_penetration	Koliko dobro meci probijaju oklop
+st_srp_bonus_tip_pocket_capacity	Koliko staje u svaki džep
+st_srp_bonus_tip_quiet_steps	Tvoji koraci se čuju sa manje udaljenosti
+st_srp_bonus_tip_rate_of_fire	Pucnjeva u minuti
+st_srp_bonus_tip_recoil	Koliko jako oružje trza
+st_srp_bonus_tip_regen_delay	Čekanje dok zdravlje ne počne da se obnavlja
+st_srp_bonus_tip_regen_limit	Do koje mere se zdravlje obnavlja
+st_srp_bonus_tip_regeneration	Koliko brzo se obnavlja zdravlje
+st_srp_bonus_tip_reload	Koliko brzo puniš oružje
+st_srp_bonus_tip_reputation	Reputacija koju dobijaš kod ove frakcije
+st_srp_bonus_tip_respawn	Čekanje do ponovnog pojavljivanja
+st_srp_bonus_tip_silver	Srebro koje dobijaš u mečevima
+st_srp_bonus_tip_stamina_hit_loss	Izdržljivost koju ti pogodak oduzme
+st_srp_bonus_tip_stamina_regen	Koliko brzo se vraća izdržljivost
+st_srp_bonus_tip_sway	Ljuljanje nišana dok nišaniš
+st_srp_bonus_tip_wall_pierce	Koliko dobro meci probijaju zidove
+st_srp_bonus_tip_weight	Koliko predmet teži
+st_srp_bonus_tip_weight_limit	Težina koju nosiš bez usporavanja
 st_srp_borderless_hint	Prozor igre bez okvira zauzima ceo ekran.\n+ Alt+Tab menja prozor bez minimizovanja igre\n- Uključi prikaz preko celog ekrana i ponovo pokreni igru
 st_srp_borderless_option	Bez okvira
 st_srp_chamber_speed	Brzina repetiranja

@@ -3921,6 +3921,63 @@ st_srp_ban_reason_racism	Racismo ou nazismo.
 st_srp_ban_reason_teamkilling	Matar aliados.
 st_srp_ban_reason_threats	Ameaças na vida real.
 st_srp_blast_protection	Dano de explosões
+st_srp_bonus_tip_activation	Tempo até começar a agir
+st_srp_bonus_tip_aim_movement	Quão rápido você se move mirando
+st_srp_bonus_tip_aiming_speed	Tempo para mirar
+st_srp_bonus_tip_ammo_bags	Munição reserva que você carrega
+st_srp_bonus_tip_anomaly_damage	Dano de anomalias em você
+st_srp_bonus_tip_armor	Proteção contra balas e golpes
+st_srp_bonus_tip_artifact_container	Quantos artefatos você pode carregar
+st_srp_bonus_tip_artifact_recharge	Espera até um artefato funcionar de novo
+st_srp_bonus_tip_artifact_restore	Poder do artefato que volta sozinho
+st_srp_bonus_tip_artifact_wear	Poder do artefato que cada uso gasta
+st_srp_bonus_tip_back_armor	Proteção das costas contra balas
+st_srp_bonus_tip_backpedal	Quão rápido você anda para trás
+st_srp_bonus_tip_blast	Dano de granadas e explosões em você
+st_srp_bonus_tip_blast_radius	Até onde a explosão alcança
+st_srp_bonus_tip_chamber_speed	Quão rápido você engatilha
+st_srp_bonus_tip_chambering_time	Tempo para engatilhar
+st_srp_bonus_tip_collection	Tempo para pegar um artefato
+st_srp_bonus_tip_crate_refill	Tempo de reabastecimento na caixa de munição
+st_srp_bonus_tip_crouch_speed	Quão rápido você se move agachado
+st_srp_bonus_tip_damage	Dano de cada bala
+st_srp_bonus_tip_device_damage	Dano dos seus dispositivos
+st_srp_bonus_tip_device_success	Chance de um dispositivo funcionar
+st_srp_bonus_tip_device_use	Quão rápido você usa dispositivos
+st_srp_bonus_tip_disinfection	Quanto envenenamento remove
+st_srp_bonus_tip_dispersion	Dispersão dos seus disparos
+st_srp_bonus_tip_distance	Alcance antes de o dano cair
+st_srp_bonus_tip_duration	Quanto tempo dura
+st_srp_bonus_tip_energy_costs	Energia gasta ao correr e pular
+st_srp_bonus_tip_experience	Experiência que você ganha nas partidas
+st_srp_bonus_tip_grenade_throw	Tempo de arremesso de granada
+st_srp_bonus_tip_healing	Quanta saúde restaura
+st_srp_bonus_tip_hip_dispersion	Dispersão ao atirar sem mirar
+st_srp_bonus_tip_hit_slow	Quanto os acertos deixam você lento
+st_srp_bonus_tip_isolation	Proteção contra anomalias
+st_srp_bonus_tip_item_slots	Bolsos para itens na partida
+st_srp_bonus_tip_knockback	Quão longe seu golpe corpo a corpo empurra
+st_srp_bonus_tip_movement	Quão rápido você se move
+st_srp_bonus_tip_oxygen	Ar em áreas tóxicas
+st_srp_bonus_tip_pain	Quanta dor você aguenta
+st_srp_bonus_tip_penetration	Quão bem as balas atravessam armaduras
+st_srp_bonus_tip_pocket_capacity	Quanto cabe em cada bolso
+st_srp_bonus_tip_quiet_steps	Seus passos são ouvidos de mais perto
+st_srp_bonus_tip_rate_of_fire	Disparos por minuto
+st_srp_bonus_tip_recoil	Quanto sua arma dá coice
+st_srp_bonus_tip_regen_delay	Espera até a saúde começar a regenerar
+st_srp_bonus_tip_regen_limit	Até onde a saúde se regenera
+st_srp_bonus_tip_regeneration	Quão rápido a saúde se regenera
+st_srp_bonus_tip_reload	Quão rápido você recarrega
+st_srp_bonus_tip_reputation	Reputação que você ganha com esta facção
+st_srp_bonus_tip_respawn	Espera até você reaparecer
+st_srp_bonus_tip_silver	Prata que você ganha nas partidas
+st_srp_bonus_tip_stamina_hit_loss	Vigor que um acerto tira de você
+st_srp_bonus_tip_stamina_regen	Quão rápido a estamina volta
+st_srp_bonus_tip_sway	Balanço da mira ao mirar
+st_srp_bonus_tip_wall_pierce	Quão bem as balas atravessam paredes
+st_srp_bonus_tip_weight	Quão pesado é o item
+st_srp_bonus_tip_weight_limit	Peso que você carrega sem ficar lento
 st_srp_borderless_hint	A janela do jogo ocupa a tela inteira, sem bordas.\n+ Alt+Tab troca de aplicativo sem minimizar o jogo\n- Ative a tela cheia e reinicie o jogo
 st_srp_borderless_option	Sem bordas
 st_srp_chamber_speed	Velocidade de engatilhar

@@ -3921,6 +3921,63 @@ st_srp_ban_reason_racism	Rasismus nebo nacismus.
 st_srp_ban_reason_teamkilling	Zabíjení spoluhráčů.
 st_srp_ban_reason_threats	Výhrůžky v reálném životě.
 st_srp_blast_protection	Poškození od výbuchů
+st_srp_bonus_tip_activation	Čas, než začne působit
+st_srp_bonus_tip_aim_movement	Jak rychle se pohybuješ při míření
+st_srp_bonus_tip_aiming_speed	Čas, než zamíříš
+st_srp_bonus_tip_ammo_bags	Záložní munice, kterou neseš
+st_srp_bonus_tip_anomaly_damage	Poškození od anomálií, které dostáváš
+st_srp_bonus_tip_armor	Ochrana proti střelám a úderům
+st_srp_bonus_tip_artifact_container	Kolik artefaktů uneseš
+st_srp_bonus_tip_artifact_recharge	Čekání, než artefakt znovu zapůsobí
+st_srp_bonus_tip_artifact_restore	Síla artefaktu, která se sama vrací
+st_srp_bonus_tip_artifact_wear	Síla artefaktu, kterou vezme každé použití
+st_srp_bonus_tip_back_armor	Ochrana zad proti střelám
+st_srp_bonus_tip_backpedal	Jak rychle jdeš pozpátku
+st_srp_bonus_tip_blast	Poškození od granátů a výbuchů, které dostáváš
+st_srp_bonus_tip_blast_radius	Jak daleko dosáhne výbuch
+st_srp_bonus_tip_chamber_speed	Jak rychle nabíjíš náboj do komory
+st_srp_bonus_tip_chambering_time	Čas nabití náboje do komory
+st_srp_bonus_tip_collection	Čas sebrání artefaktu
+st_srp_bonus_tip_crate_refill	Čas doplnění u bedny s municí
+st_srp_bonus_tip_crouch_speed	Jak rychle se pohybuješ v podřepu
+st_srp_bonus_tip_damage	Poškození každé střely
+st_srp_bonus_tip_device_damage	Poškození tvých zařízení
+st_srp_bonus_tip_device_success	Šance, že zařízení zafunguje
+st_srp_bonus_tip_device_use	Jak rychle používáš zařízení
+st_srp_bonus_tip_disinfection	Kolik otravy odstraní
+st_srp_bonus_tip_dispersion	Rozptyl tvých výstřelů
+st_srp_bonus_tip_distance	Dostřel, než poškození klesne
+st_srp_bonus_tip_duration	Jak dlouho působí
+st_srp_bonus_tip_energy_costs	Výdrž, kterou stojí sprint a skoky
+st_srp_bonus_tip_experience	Zkušenosti získané v zápasech
+st_srp_bonus_tip_grenade_throw	Čas hodu granátem
+st_srp_bonus_tip_healing	Kolik zdraví obnoví
+st_srp_bonus_tip_hip_dispersion	Rozptyl při střelbě od boku
+st_srp_bonus_tip_hit_slow	Jak moc tě zásahy zpomalují
+st_srp_bonus_tip_isolation	Ochrana proti anomáliím
+st_srp_bonus_tip_item_slots	Kapsy na předměty v zápase
+st_srp_bonus_tip_knockback	Jak daleko odhodí tvůj úder zblízka
+st_srp_bonus_tip_movement	Jak rychle se pohybuješ
+st_srp_bonus_tip_oxygen	Vzduch v toxických oblastech
+st_srp_bonus_tip_pain	Kolik bolesti vydržíš
+st_srp_bonus_tip_penetration	Jak dobře střely prorazí brnění
+st_srp_bonus_tip_pocket_capacity	Kolik pojme každá kapsa
+st_srp_bonus_tip_quiet_steps	Tvé kroky jsou slyšet na kratší vzdálenost
+st_srp_bonus_tip_rate_of_fire	Výstřelů za minutu
+st_srp_bonus_tip_recoil	Jak silně zbraň kope
+st_srp_bonus_tip_regen_delay	Čekání, než se zdraví začne obnovovat
+st_srp_bonus_tip_regen_limit	Do jaké míry se zdraví obnoví
+st_srp_bonus_tip_regeneration	Jak rychle se obnovuje zdraví
+st_srp_bonus_tip_reload	Jak rychle přebíjíš
+st_srp_bonus_tip_reputation	Reputace získaná u této frakce
+st_srp_bonus_tip_respawn	Čekání na oživení
+st_srp_bonus_tip_silver	Stříbro získané v zápasech
+st_srp_bonus_tip_stamina_hit_loss	Výdrž, kterou ti vezme zásah
+st_srp_bonus_tip_stamina_regen	Jak rychle se vrací výdrž
+st_srp_bonus_tip_sway	Chvění mířidel při míření
+st_srp_bonus_tip_wall_pierce	Jak dobře střely prorazí zdi
+st_srp_bonus_tip_weight	Kolik předmět váží
+st_srp_bonus_tip_weight_limit	Váha, kterou uneseš bez zpomalení
 st_srp_borderless_hint	Herní okno bez rámečku vyplní celou obrazovku.\n+ Alt+Tab přepne okno bez minimalizace hry\n- Zapněte celou obrazovku a restartujte hru
 st_srp_borderless_option	Bez okrajů
 st_srp_chamber_speed	Rychlost nabití do komory
