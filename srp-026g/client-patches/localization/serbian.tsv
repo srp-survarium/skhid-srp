@@ -3863,7 +3863,7 @@ st_srp_ammo_scar_ap_desc	Pancirni meci 7,62x51 za FN SCAR-H.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Kugla
 st_srp_ammo_stats	Osobine municije
-st_srp_antialiasing_hint	Izglađuje nazubljene ivice.\n+ 2xTAA: najmirnije ivice; FXAA: skoro besplatno\n- 2xTAA malo smanjuje broj slika; FXAA omekšava sliku\n- Isključeno: ograde, žice i trava trepere u pokretu
+st_srp_antialiasing_hint	Izglađuje nazubljene ivice.\n+ 2xTAA: mirna slika u pokretu, oštra kad stojiš; FXAA: skoro besplatno\n- 2xTAA: malo mekša u pokretu, malo manje slika; FXAA omekšava sliku\n- Isključeno: ograde, žice i trava trepere u pokretu
 st_srp_ao_quality_hint	Meke senke u uglovima i gde se predmeti dodiruju.\n+ HDAO je mirniji od SSAO; SSDO prigušuje i svetlo lampi i sunca\n- Svaki korak smanjuje broj slika, SSDO najviše\n- SSAO može da pokaže slabe pruge na kosim zidovima
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa

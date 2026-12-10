@@ -43,7 +43,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   | High    | High| High | High   | High  | High    | High  | High | HDAO | High      | High        |
   | Ultra   | High| High | Ultra  | Ultra | Ultra   | High  | High | SSDO | High      | High        |
 
-- **Texture filtering: 8x or 16x** (patch 347, the owner 2026-12-10: "16x default and ability to switch
+- **Texture filtering: 8x or 16x** (patch 348, the owner 2026-12-10: "16x default and ability to switch
   to 8x"; `client-patches/README.md`, "Texture filtering: 16x or 8x"). In the stock game nothing read
   `r_max_anisotropic` (options+CCh): the world's textures use `s_anisotropic`, made with MaxAnisotropy 8 as
   a constant (`register_samplers` 0x157730), whatever the row said. Now the sampler takes 16x from the

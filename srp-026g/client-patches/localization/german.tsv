@@ -3863,7 +3863,7 @@ st_srp_ammo_scar_ap_desc	Panzerbrechende Patronen 7,62x51 für das FN SCAR-H.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Flintenkugel
 st_srp_ammo_stats	Munitionswerte
-st_srp_antialiasing_hint	Glättet gezackte Kanten.\n+ 2xTAA: die ruhigsten Kanten; FXAA: fast kostenlos\n- 2xTAA kostet etwas Bildrate; FXAA macht das Bild weicher\n- Aus: Geländer, Drähte und Gras flimmern in Bewegung
+st_srp_antialiasing_hint	Glättet gezackte Kanten.\n+ 2xTAA: ein ruhiges Bild in Bewegung, scharf im Stand; FXAA: fast kostenlos\n- 2xTAA: in Bewegung etwas weicher, etwas Bildrate; FXAA macht das Bild weicher\n- Aus: Geländer, Drähte und Gras flimmern in Bewegung
 st_srp_ao_quality_hint	Weiche Schatten in Ecken und wo Dinge sich berühren.\n+ HDAO ist ruhiger als SSAO; SSDO dämpft auch Lampen- und Sonnenlicht\n- Jede Stufe kostet Bildrate, SSDO am meisten\n- SSAO kann schwache Streifen auf schrägen Wänden zeigen
 st_srp_armor_zone_arms	Arme
 st_srp_armor_zone_back	Rücken

@@ -2969,7 +2969,7 @@ EMPTY_SHOT_QUIET = (0x30EC1F, bytes.fromhex("0f848d000000"), bytes.fromhex("90e9
 # Lighting Ultra 3 -> 2; Shaders High 2 -> 1, Ultra 3 -> 1 (Minimum and Low 0, Medium 1, the default
 # row, stay). A user.cfg's old value stays the command's (the same picture: as above); the list shows it as
 # its last choice: options_item_int::initialize takes the command's value as the index no further than the
-# item's last (patch 347's option_initialize, ANISOTROPY_HOOKS). No relocation is under a code site.
+# item's last (patch 348's option_initialize, ANISOTROPY_HOOKS). No relocation is under a code site.
 GRAPHICS_CHOICE_COUNTS = ((0x262A79, bytes.fromhex("6a04"), bytes.fromhex("6a03")),   # Lighting: 3 choices
                           (0x262AB7, bytes.fromhex("6a04"), bytes.fromhex("6a02")))   # Shaders: 2 choices
 SHADING_SHADOW_CULL = ((0x175239, bytes.fromhex("741e"), bytes.fromhex("740a")),     # 1: je to 3's 0.5
@@ -3372,7 +3372,7 @@ DETAIL_PATCHES = (
 for _va, _old, _symbol, _opcode in DETAIL_HOOKS:
     INSTALLS[_va] = (JUMP, "distance detail: " + _symbol + "; native stack and ownership retained", None, None)
 
-# Texture filtering, 16x or 8x (patch 347, README "Texture filtering: 16x or 8x"; anisotropy_026g.asm;
+# Texture filtering, 16x or 8x (patch 348, README "Texture filtering: 16x or 8x"; anisotropy_026g.asm;
 # docs/notes/graphics-options.md). register_samplers (0x157730) made s_anisotropic, the world's sampler,
 # with MaxAnisotropy 8 as a constant (0x1577BA); r_max_anisotropic (options+CCh, 0..16, the stock default
 # 4, "16x" of the stock list) was read nowhere. The sampler now takes 16 from a value of 4 and above, 8
@@ -3654,7 +3654,7 @@ ARENA = (
     ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
-    ArenaBlock("anisotropy.code", "code", 0x10, ("anisotropy_026g.asm",)),       # patch 347
+    ArenaBlock("anisotropy.code", "code", 0x10, ("anisotropy_026g.asm",)),       # patch 348
 )
 
 

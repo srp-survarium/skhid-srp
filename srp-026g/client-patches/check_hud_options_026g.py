@@ -137,7 +137,7 @@ TEXTS = {"st_srp_options_hud": "HUD:", "st_srp_hide_quests_option": "Hide quests
          "st_srp_vsync_hint": "Shows each new frame when your screen refreshes.\n+ Stops the picture from splitting when you turn\n- Your aim may follow the mouse a little later",
          "st_srp_resolution_hint": "How many pixels the game draws.\n+ Higher: a sharper picture\n- Higher: lower frame rate",
          "st_srp_fullscreen_hint": "The game takes over the whole screen.\n+ Often steadier frames and less input delay\n- Alt+Tab to other programs is slower",
-         "st_srp_antialiasing_hint": "Smooths jagged edges.\n+ 2xTAA: the steadiest edges; FXAA: almost free\n- 2xTAA costs a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move",
+         "st_srp_antialiasing_hint": "Smooths jagged edges.\n+ 2xTAA: a steady picture as you move, sharp standing still; FXAA: almost free\n- 2xTAA: a little softer while moving, a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move",
          "st_srp_graphics_preset_hint": "Sets all the quality settings below at once.\n+ Higher: more detail, softer shadows, richer light\n- Higher: lower frame rate\nAntialiasing and resolution stay as they are.",
          "st_srp_shadow_quality_hint": "How sharp shadows are and how far they reach.\n+ Higher: soft, steady edges; Ultra is sharpest far away\n- Higher: lower frame rate; Ultra uses more video memory\n- Low: short, jagged shadows that flicker, no grass shadows",
          "st_srp_lighting_quality_hint": "Sunlight and reflections.\n+ High: reflections in water and wet floors\n- High: lower frame rate",

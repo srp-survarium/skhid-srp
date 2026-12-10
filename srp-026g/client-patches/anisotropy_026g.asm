@@ -2,7 +2,7 @@ BITS 32
 section .text
 global anisotropy_sampler, option_initialize, option_apply_value
 
-; Patch 347: Texture filtering, 16x or 8x (client_patch.md, README "Texture filtering: 16x or 8x";
+; Patch 348: Texture filtering, 16x or 8x (client_patch.md, README "Texture filtering: 16x or 8x";
 ; docs/notes/graphics-options.md). The command r_max_anisotropic (options+CCh, 0..16, the stock
 ; default 4) keeps its stock scale: 4 and above is 16x, below it 8x. The Graphics list shows two
 ; choices, 8x and 16x (the stock label table's last two), which write 3 and 4.

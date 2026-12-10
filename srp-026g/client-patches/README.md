@@ -6696,12 +6696,12 @@ cut-off". `patch_026g.py`'s `GRAPHICS_CHOICE_COUNTS`, `SHADING_SHADOW_CULL`, `GR
   last choice. `options_item_int::initialize` (0x261130) takes the command's value as the index no
   further than the item's count - 1 (+1Ch), where it stored its low byte; the preset comparison
   (0x261310) then sees the index the list shows. The monitor list (the same initialize) has a count of
-  0 until it lists the monitors: no limit then. (Since patch 347 the arena's `option_initialize` does this.)
+  0 until it lists the monitors: no limit then. (Since patch 348 the arena's `option_initialize` does this.)
 - What the merge changes in the picture: a player on Shaders Medium or High (stored 1 or 2) gets Ultra's
   caster cull, more small sun-shadow casters in each cascade at Distance detail Normal and High (none at
   Maximum). Not measured: no counter of the casters drawn was read.
 
-## Texture filtering: 16x or 8x (patch 347, unreleased)
+## Texture filtering: 16x or 8x (patch 348, unreleased)
 
 The owner (2026-12-10): "16x default and ability to switch to 8x". `register_samplers` (0x157730) made
 `s_anisotropic`, the sampler of the world's textures, with MaxAnisotropy 8 as a constant

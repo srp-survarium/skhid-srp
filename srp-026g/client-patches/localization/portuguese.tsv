@@ -3863,7 +3863,7 @@ st_srp_ammo_scar_ap_desc	Cartuchos perfurantes 7.62x51 para a FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Balote
 st_srp_ammo_stats	Características da munição
-st_srp_antialiasing_hint	Suaviza bordas serrilhadas.\n+ 2xTAA: as bordas mais estáveis; FXAA: quase sem custo\n- 2xTAA custa um pouco de FPS; FXAA suaviza a imagem\n- Desligado: grades, fios e grama piscam ao se mover
+st_srp_antialiasing_hint	Suaviza bordas serrilhadas.\n+ 2xTAA: imagem estável em movimento, nítida parado; FXAA: quase sem custo\n- 2xTAA: um pouco mais suave em movimento, um pouco de FPS; FXAA suaviza a imagem\n- Desligado: grades, fios e grama piscam ao se mover
 st_srp_ao_quality_hint	Sombras suaves nos cantos e onde objetos se tocam.\n+ HDAO é mais estável que SSAO; SSDO também escurece a luz das lâmpadas e do sol\n- Cada nível custa FPS, SSDO o que mais custa\n- SSAO pode mostrar listras fracas em paredes inclinadas
 st_srp_armor_zone_arms	Braços
 st_srp_armor_zone_back	Costas
