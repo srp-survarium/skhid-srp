@@ -57,6 +57,7 @@ use super::view::{BatteryState, Clock, WorldFacts};
 use super::*;
 use crate::v026g::drive::{half_value, key};
 
+mod architecture;
 mod arrival_height;
 mod batteries;
 mod bench;
