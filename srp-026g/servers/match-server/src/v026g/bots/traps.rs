@@ -2813,7 +2813,7 @@ fn step_out(field: &TrapField, feet: Vec3, clear: impl Fn(Vec3) -> bool, grid: &
         .filter(|d| d.distance_xz(feet) < reach && (d.y - feet.y).abs() < OTHER_FLOOR_M)
         .min_by(|a, b| a.distance_xz(feet).total_cmp(&b.distance_xz(feet)))?;
     let away = (feet.z - disc.z).atan2(feet.x - disc.x);
-    let min_step = super::motor::ARRIVE_M + 0.15;
+    let min_step = super::tactics::ARRIVE_M + 0.15;
     let out_r = (reach + STEP_OUT_PAST_M).max(disc.distance_xz(feet) + min_step);
     let from = grid.locate(feet, 1.5)?;
     let point = |at: Vec3, node| Waypoint { at, node, jump: None, low: false };
@@ -2823,7 +2823,7 @@ fn step_out(field: &TrapField, feet: Vec3, clear: impl Fn(Vec3) -> bool, grid: &
         let to = grid.locate(want, 0.6)?;
         let end = grid.position(to);
         ((end.y - feet.y).abs() < 1.0
-            && end.distance_xz(feet) > super::motor::ARRIVE_M + 0.05
+            && end.distance_xz(feet) > super::tactics::ARRIVE_M + 0.05
             && clear(end)
             && keeps_clear(&[feet, end], field.discs(), feet, reach))
             .then(|| Route::new(vec![point(feet, from), point(end, to)]))
@@ -7190,9 +7190,9 @@ mod tests {
         let field = TrapField::round_within(vec![trap], grid, OWN_TRAP_CLEAR_M);
         bot.features.traps.field = field.clone().into();
         // 1.30 m from an own trap (< OWN_TRAP_CLEAR_M = 1.47 m): previously reach + STEP_OUT_PAST_M
-        // (1.77 m) placed the endpoint only 0.47 m from feet, inside motor::ARRIVE_M (0.60 m).
+        // (1.77 m) placed the endpoint only 0.47 m from feet, inside tactics::ARRIVE_M (0.60 m).
         let feet = trap + Vec3::new(-1.30, 0.0, 0.0);
-        let min_end = crate::v026g::bots::motor::ARRIVE_M + 0.05;
+        let min_end = crate::v026g::bots::tactics::ARRIVE_M + 0.05;
 
         let direct = step_out(&field, feet, |_| true, grid).expect("open floor step_out");
         let direct_end = direct.end();

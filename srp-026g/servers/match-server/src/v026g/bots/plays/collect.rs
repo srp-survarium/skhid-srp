@@ -26,7 +26,8 @@ use super::*;
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneSpend, ZoneTake};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
-use crate::v026g::bots::crossing::START_HEALTH;
+use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
+use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
 use crate::v026g::bots::view;
 use crate::v026g::bots::zone_cost::{Budget, Cost, ZoneArmour};
 use mapdata::{UsePose, UseStand};
@@ -1425,18 +1426,8 @@ fn battery_candidate_given(
     }
 }
 
-/// A crossing's walk across a zone's floor, m/s: the walk is 3.5 m/s
-/// forward (`kin`, PROVEN); less for side steps, the 0.3 s blend and a
-/// carrier's load. GUESS.
-pub const CROSS_MPS: f32 = 2.5;
-/// A crossing's dry edge is looked for this far off what it crosses to at
-/// most, metres, along [`CROSS_WAYS`] ways; the line's damage is summed
-/// every [`CROSS_STEP_M`]. GUESS: of the real maps' batteries in zones on
-/// all match, those any dry floor sees in a walkable line lie within
-/// about 20 m of one (the survey in `docs/notes/player_bots_batteries.md`).
-pub(crate) const CROSS_MAX_M: f32 = 25.0;
+/// A crossing's dry edge is looked for along this many ways ([`CROSS_MAX_M`]).
 const CROSS_WAYS: usize = 16;
-pub const CROSS_STEP_M: f32 = 0.5;
 /// A take's walk in stops this short of a battery on the floor, metres:
 /// it stops where the look down is [`TAKE_PITCH_RAD`], about 1.2 m off
 /// (`take_flat_m`), and uses from there; a little less, to be safe. GUESS.

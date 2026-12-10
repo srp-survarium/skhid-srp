@@ -1007,7 +1007,7 @@ fn held_leg_text(grid: &mapdata::WalkGrid, from: &super::path::Waypoint, next: &
     }
 }
 
-/// [held fail-fast] A route's end this near up or down, m (and within `motor::ARRIVE_M` across, the motor's own arrival) is the
+/// [held fail-fast] A route's end this near up or down, m (and within `tactics::ARRIVE_M` across, the motor's own arrival) is the
 /// one the body is at: a hold there is an arrival against a face, not a walk the face stops. The f3 table's dead walk links lie
 /// 0.15-0.35 m across but 0.2-0.6 m up or down of the feet, so they are not arrivals. A waypoint before the end is not arrived at
 /// this near: the route goes on from it only once the body is past it (`Route::progress`), and a body held 0.39 m short of one
@@ -1028,7 +1028,7 @@ pub(super) const CROSSING_AHEAD_M: f32 = 0.125;
 /// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route's walk leg (its next point reached by no jump, no lip's drop under
 /// the feet), the body free to walk (no pocket escape's try, legs not held, no carried jump, the motor not letting go at a walk-off)
 /// and on no jump's straight line or take-off rest (`Motor::on_jump_line`, `Motor::at_takeoff_rest`: the cast's taps at a take-off
-/// move a held body centimetres by design; early `Motor::lining_up` on an earlier walk leg is not exempted), and not at its route's end (`motor::ARRIVE_M` across, [`HELD_ARRIVED_UP_M`] up or down):
+/// move a held body centimetres by design; early `Motor::lining_up` on an earlier walk leg is not exempted), and not at its route's end (`tactics::ARRIVE_M` across, [`HELD_ARRIVED_UP_M`] up or down):
 /// the leg is failed at once, where the world's watch took 3 s and more to its first back-off (owner-20261128 REPORT 8f). The walk
 /// steps that cross the face ([`crossing_steps`]) are shut to this body one way (`Stuck::held_walk`), the leg's step is told to the
 /// match as failed, the keys are let go for a tick and the route dropped: the next search goes round them, the way back stays open,
@@ -1058,7 +1058,7 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         && bot.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
         && !bot.motor.letting_go()
         && !bot.carry.holds(time);
-    let arrived = at_end && hold.at.distance_xz(next.at) < motor::ARRIVE_M && (next.at.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
+    let arrived = at_end && hold.at.distance_xz(next.at) < tactics::ARRIVE_M && (next.at.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
     if !walk_leg || jump_approach || !free || arrived {
         return;
     }
@@ -1357,10 +1357,10 @@ const CROUCH_CLIMB_WATCH_MS: u32 = 5_000;
 
 /// [S7] The log line of a crouched climb of the route ([`path::Route::crouch_climb_ahead`]; [`super::nav_log::crouch_climb_line`]):
 /// watched from the tick the bot holds the crouch key within [`CROUCH_CLIMB_AT_M`] of its take-off, written when a world shows
-/// the body up it ([`motor::is_up`]) or after [`CROUCH_CLIMB_WATCH_MS`]. Decides nothing.
+/// the body up it ([`body::is_up`]) or after [`CROUCH_CLIMB_WATCH_MS`]. Decides nothing.
 pub(super) fn crouch_climb_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
     if let Some((take_off, top, at)) = bot.crouch_climb {
-        let up = motor::is_up(me.feet, take_off, top);
+        let up = body::is_up(me.feet, take_off, top);
         if up || time >= at + CROUCH_CLIMB_WATCH_MS {
             let line = super::nav_log::crouch_climb_line(up, take_off, top, time.saturating_sub(at), me.feet);
             bot.nav_log.push(super::nav_log::Kind::CrouchClimb, time, line);
@@ -4185,7 +4185,7 @@ impl Bot {
     }
 
     /// [body physics] The bot's own reckoned body at `feet` at `time`, on the ground or not: up the route jump watched, if it stands
-    /// up it on the ground ([`motor::is_up`]). The log's word only.
+    /// up it on the ground ([`body::is_up`]). The log's word only.
     pub(super) fn jump_reckoned(&mut self, time: u32, feet: Vec3, on_ground: bool) {
         // [jump start] The reckoned feet of the last ticks, for the press's start speed (decision-neutral).
         self.reckoned_recent.rotate_right(1);
@@ -4205,7 +4205,7 @@ impl Bot {
             && time > watch.at
             && on_ground
         {
-            if watch.up_reckoned.is_none() && motor::is_up(feet, route.take_off, route.landing) {
+            if watch.up_reckoned.is_none() && body::is_up(feet, route.take_off, route.landing) {
                 watch.up_reckoned = Some(time);
             }
             if route.landing.y < route.take_off.y
@@ -4218,14 +4218,14 @@ impl Bot {
     }
 
     /// A world of `time` showed the body at `feet`: up the route jump
-    /// watched, if it is ([`motor::is_up`]), and on its landing, if it is
+    /// watched, if it is ([`body::is_up`]), and on its landing, if it is
     /// ([`motor::on_landing`], for the log only).
     pub(super) fn jump_seen(&mut self, time: u32, feet: Vec3) {
         if let Some(watch) = self.jump_watch.as_mut()
             && let Some(route) = watch.route
             && time > watch.at
         {
-            if watch.up.is_none() && motor::is_up(feet, route.take_off, route.landing) {
+            if watch.up.is_none() && body::is_up(feet, route.take_off, route.landing) {
                 watch.up = Some(time);
             }
             if matches!(watch.landed, None | Some((_, Landed::Reckoned)))
@@ -7743,7 +7743,7 @@ mod tests {
     #[test]
     fn tighter_within_m_syncs_exact_end_with_arrival_of() {
         let at = Vec3::new(5.0, 0.0, 0.0);
-        let arrive_m = motor::ARRIVE_M;
+        let arrive_m = tactics::ARRIVE_M;
         let go = |within_m, exact_arrive_m| Intent { go: Go::To { at, within_m }, exact_arrive_m, ..Intent::stay() };
         assert_eq!(exact_end_radius(&go(0.25, None), at, arrive_m), Some(0.25));
         assert_eq!(exact_end_radius(&go(0.3, None), at, arrive_m), Some(0.3));
@@ -7824,7 +7824,7 @@ mod tests {
         // Off-grid goal (no floor under goal): must NOT micro-step.
         let off_grid = Vec3::new(-5.0, center.y, -5.0);
         let off_intent = Intent { go: Go::To { at: off_grid, within_m: 0.20 }, ..Intent::stay() };
-        assert_eq!(can_there_step(&off_intent, off_grid, feet, motor::ARRIVE_M, &tactics, 1_000, None), None);
+        assert_eq!(can_there_step(&off_intent, off_grid, feet, tactics::ARRIVE_M, &tactics, 1_000, None), None);
     }
 
     /// [NAV-7] A `Flown(Cap)` riser pinned at its face after `RISER_LIFT_WAIT_MS` (or non-sprinting with
