@@ -1,12 +1,14 @@
 //! Hash and, when requested, send the running executable, then the game's
-//! code that is no module (`vostok::executable`). Ownership lasts one match
-//! connection; close/error/completion all drop it. Hashing and transfer are
-//! bounded per frame, with no catch-up burst after a stall.
+//! code that is no module (`vostok::executable`). The executable is hashed
+//! and offered whatever its size; only a [`Sent`] one's bytes ever go.
+//! Ownership lasts one match connection; close/error/completion all drop
+//! it. Hashing and transfer are bounded per frame, with no catch-up burst
+//! after a stall.
 //! [`Hashing`] alone also reads the exe files of the windows over the game's
 //! (`vostok::modules`): those are never offered or sent.
 #![forbid(unsafe_code)]
 use sign_in_cipher::Sha256;
-use srp_validate::executable::{Answer, Carrier, Identity, Reply, Upload, CHUNK, MAX_FILE};
+use srp_validate::executable::{Answer, Carrier, Identity, Reply, Sent, Upload, CHUNK, MAX_CODE};
 use crate::vostok::{Context, Flow, NoExit};
 
 pub fn on_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -30,28 +32,29 @@ pub trait Source {
     fn seek(&mut self, offset: u32) -> bool;
 }
 
-/// A file being hashed from its start, at most 8 KiB a step (a frame).
-pub struct Hashing<F> { file: F, hash: Sha256, size: u32 }
+/// A file of at most `most` bytes being hashed from its start, at most
+/// 8 KiB a step (a frame).
+pub struct Hashing<F> { file: F, hash: Sha256, size: u32, most: u32 }
 /// What a step of [`Hashing`] gave.
 pub enum Hashed<F> {
     /// The file is not at its end yet.
     More(Hashing<F>),
     /// The whole file's size and SHA-256, and the file.
     Whole(F, Identity),
-    /// Larger than [`MAX_FILE`]: not read.
+    /// Larger than the most asked for: not read.
     TooBig,
     /// Its size cannot be told, a read failed, or the file is empty.
     Unread,
 }
 impl<F: Source> Hashing<F> {
     /// `file`, just opened, asked its size before any read: one larger than
-    /// [`MAX_FILE`] is too big at once, one that is empty or cannot tell its
+    /// `most` is too big at once, one that is empty or cannot tell its
     /// size is unread, any other is read from its start.
-    pub fn start(mut file: F) -> Hashed<F> {
+    pub fn start(mut file: F, most: u32) -> Hashed<F> {
         match file.size() {
             None | Some(0) => Hashed::Unread,
-            Some(size) if size > u64::from(MAX_FILE) => Hashed::TooBig,
-            Some(_) => Hashed::More(Self { file, hash: Sha256::new(), size: 0 }),
+            Some(size) if size > u64::from(most) => Hashed::TooBig,
+            Some(_) => Hashed::More(Self { file, hash: Sha256::new(), size: 0, most }),
         }
     }
     pub fn step(mut self) -> Hashed<F> {
@@ -61,7 +64,7 @@ impl<F: Source> Hashing<F> {
                 Some(identity) => Hashed::Whole(self.file, identity),
                 None => Hashed::Unread,
             },
-            Some(n) if self.size <= MAX_FILE.saturating_sub(n as u32) => {
+            Some(n) if self.size <= self.most.saturating_sub(n as u32) => {
                 self.hash.update(&bytes[..n]); self.size += n as u32;
                 Hashed::More(self)
             }
@@ -74,7 +77,7 @@ impl<F: Source> Hashing<F> {
 enum State<F> {
     Hashing(Hashing<F>),
     Offering { file: F, identity: Identity, last: Option<u32> },
-    Sending { file: F, identity: Identity, offset: u32, end: u32, last: Option<u32> },
+    Sending { file: F, sent: Sent, offset: u32, end: u32, last: Option<u32> },
     Done,
 }
 impl<F> State<F> {
@@ -90,26 +93,26 @@ impl<F> State<F> {
 }
 pub struct Client<F> { state: State<F>, offer: fn(Identity) -> Upload<'static> }
 impl<F: Source> Client<F> {
-    /// The running executable's file.
-    pub fn new(file: F) -> Self { Self { state: State::hashed(Hashing::start(file)), offer: Upload::Offer } }
-    /// A code allocation's bytes, at most [`srp_validate::executable::MAX_CODE`]
+    /// The running executable's file, whatever its size.
+    pub fn new(file: F) -> Self { Self { state: State::hashed(Hashing::start(file, u32::MAX)), offer: Upload::Offer } }
+    /// A code allocation's bytes, at most [`MAX_CODE`]
     /// (`vostok::modules::Blocks` holds no larger one).
-    pub fn code(block: F) -> Self { Self { state: State::hashed(Hashing::start(block)), offer: Upload::Code } }
+    pub fn code(block: F) -> Self { Self { state: State::hashed(Hashing::start(block, MAX_CODE)), offer: Upload::Code } }
     /// Stored, refused, unread or failed: nothing more to send.
     pub fn done(&self) -> bool { matches!(self.state, State::Done) }
     pub fn reply(&mut self, reply: Reply) {
         let old = core::mem::replace(&mut self.state, State::Done);
         self.state = match old {
             State::Offering { mut file, identity, last } if reply.sha256 == identity.sha256 => match reply.answer {
-                Answer::Need(offset) => match identity.window_end(offset) {
-                    Some(end) if file.seek(offset) => State::Sending { file, identity, offset, end, last },
+                Answer::Need(offset) => match identity.sent().and_then(|sent| Some((sent, sent.window_end(offset)?))) {
+                    Some((sent, end)) if file.seek(offset) => State::Sending { file, sent, offset, end, last },
                     _ => State::Done,
                 },
                 Answer::Stored | Answer::Refused => State::Done,
             },
             // Requests are retried in answer to an offer. A delayed request
             // cannot rewind a window while its packets are being queued.
-            State::Sending { identity, .. } if reply.sha256 == identity.sha256 && matches!(reply.answer, Answer::Stored | Answer::Refused) => State::Done,
+            State::Sending { sent, .. } if reply.sha256 == sent.identity().sha256 && matches!(reply.answer, Answer::Stored | Answer::Refused) => State::Done,
             state => state,
         };
     }
@@ -123,9 +126,9 @@ impl<F: Source> Client<F> {
                     State::Offering { file, identity, last: Some(now) }
                 } else { State::Offering { file, identity, last } }
             }
-            State::Sending { mut file, identity, mut offset, end, last } => {
+            State::Sending { mut file, sent, mut offset, end, last } => {
                 if last.is_some_and(|last| now.wrapping_sub(last) < 25) {
-                    State::Sending { file, identity, offset, end, last }
+                    State::Sending { file, sent, offset, end, last }
                 } else {
                     // Four chunks per 25 ms: at most 64 kB/s of file data,
                     // and only one 6.4 kB window outstanding at a time.
@@ -133,7 +136,7 @@ impl<F: Source> Client<F> {
                     for _ in 0..4 {
                         if offset == end { break; }
                         let mut bytes = [0; CHUNK];
-                        let wanted = identity.chunk_len(offset).unwrap_or(0);
+                        let wanted = sent.chunk_len(offset).unwrap_or(0);
                         if !file.seek(offset) { ok = false; break; }
                         let mut got = 0;
                         while got < wanted {
@@ -143,12 +146,12 @@ impl<F: Source> Client<F> {
                             }
                         }
                         if !ok { break; }
-                        if !send(Carrier { match_id, upload: Upload::Data { sha256: identity.sha256, offset, bytes: &bytes[..wanted] } }) { break; }
+                        if !send(Carrier { match_id, upload: Upload::Data { sha256: sent.identity().sha256, offset, bytes: &bytes[..wanted] } }) { break; }
                         offset += wanted as u32;
                     }
                     if !ok { State::Done }
-                    else if offset == end { State::Offering { file, identity, last: Some(now) } }
-                    else { State::Sending { file, identity, offset, end, last: Some(now) } }
+                    else if offset == end { State::Offering { file, identity: sent.identity(), last: Some(now) } }
+                    else { State::Sending { file, sent, offset, end, last: Some(now) } }
                 }
             }
             State::Done => State::Done,
@@ -184,7 +187,7 @@ mod tests {
         for start in [0, srp_validate::executable::WINDOW] {
             client.reply(Reply { match_id: 7, sha256: identity.sha256, answer: Answer::Need(start) });
             client.tick(now, 7, |_| false); // no packet room: no skipped bytes
-            let end = identity.window_end(start).unwrap();
+            let end = identity.sent().unwrap().window_end(start).unwrap();
             while received.len() < end as usize {
                 now = now.wrapping_add(25);
                 let mut count = 0;

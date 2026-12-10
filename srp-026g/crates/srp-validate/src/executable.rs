@@ -1,7 +1,8 @@
 //! The running executable, then each code allocation that is no module (as
 //! `modules::CodeScan` tells them, read from the game's own memory): a hash
-//! offer, then server-requested windows of bytes on the match connection. No
-//! client-supplied path is accepted.
+//! offer, then server-requested windows of bytes on the match connection. An
+//! executable of any size is offered; only one of at most [`MAX_FILE`] bytes
+//! is sent ([`Sent`]). No client-supplied path is accepted.
 //! E0 upload carriers have an impossible world-chunk prefix. E4 replies are
 //! consumed before native options parsing. All integers are little endian.
 
@@ -9,6 +10,7 @@ pub const MAGIC: [u8; 8] = [255, 255, 255, 255, 255, 255, 4, 0];
 pub const REPLY_MAGIC: [u8; 4] = [255, b'E', b'X', 1];
 pub const CHUNK: usize = 400;
 pub const WINDOW: u32 = 16 * CHUNK as u32;
+/// The largest file sent. A larger one is told by its size and hash alone.
 pub const MAX_FILE: u32 = 16 * 1024 * 1024;
 /// The largest code allocation offered.
 pub const MAX_CODE: u32 = 1024 * 1024;
@@ -21,15 +23,23 @@ pub struct Identity {
 }
 impl Identity {
     pub fn new(size: u32, sha256: [u8; 32]) -> Option<Self> {
-        (size > 0 && size <= MAX_FILE).then_some(Self { size, sha256 })
+        (size > 0).then_some(Self { size, sha256 })
     }
     pub fn size(self) -> u32 { self.size }
+    /// The file as one whose bytes are sent; `None` over [`MAX_FILE`].
+    pub fn sent(self) -> Option<Sent> { (self.size <= MAX_FILE).then_some(Sent(self)) }
+}
+/// A file of at most [`MAX_FILE`] bytes: the only kind with windows and chunks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sent(Identity);
+impl Sent {
+    pub fn identity(self) -> Identity { self.0 }
     pub fn chunk_len(self, offset: u32) -> Option<usize> {
-        (offset < self.size && offset.is_multiple_of(CHUNK as u32))
-            .then(|| (self.size.saturating_sub(offset)).min(CHUNK as u32) as usize)
+        (offset < self.0.size && offset.is_multiple_of(CHUNK as u32))
+            .then(|| (self.0.size.saturating_sub(offset)).min(CHUNK as u32) as usize)
     }
     pub fn window_end(self, offset: u32) -> Option<u32> {
-        (offset < self.size && offset.is_multiple_of(WINDOW)).then(|| (offset.saturating_add(WINDOW)).min(self.size))
+        (offset < self.0.size && offset.is_multiple_of(WINDOW)).then(|| (offset.saturating_add(WINDOW)).min(self.0.size))
     }
 }
 impl core::fmt::Display for Identity {
@@ -41,7 +51,7 @@ impl core::fmt::Display for Identity {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Upload<'a> {
-    /// The running executable's file.
+    /// The running executable's file, of any size.
     Offer(Identity),
     /// A code allocation's bytes, at most [`MAX_CODE`].
     Code(Identity),
@@ -144,8 +154,13 @@ mod tests {
         }
         assert!(Carrier { match_id: 42, upload: Upload::Code(identity) }.encode().is_none(), "larger than MAX_CODE");
         assert!(Identity::new(0, [0; 32]).is_none());
-        assert!(Identity::new(MAX_FILE + 1, [0; 32]).is_none());
-        assert_eq!(identity.chunk_len(MAX_FILE - MAX_FILE % CHUNK as u32), Some(MAX_FILE as usize % CHUNK));
+        let sent = identity.sent().unwrap();
+        assert_eq!(sent.chunk_len(MAX_FILE - MAX_FILE % CHUNK as u32), Some(MAX_FILE as usize % CHUNK));
+        // A larger executable is offered by its size and hash, and has no windows to send.
+        let large = Identity::new(u32::MAX, [0xa5; 32]).unwrap();
+        let (bytes, len) = Carrier { match_id: 42, upload: Upload::Offer(large) }.encode().unwrap();
+        assert_eq!(Carrier::parse(&bytes[..len]).map(|carrier| carrier.upload), Some(Upload::Offer(large)));
+        assert!(large.sent().is_none() && Identity::new(MAX_FILE + 1, [0; 32]).unwrap().sent().is_none());
         for answer in [Answer::Need(WINDOW), Answer::Stored, Answer::Refused] {
             let reply = Reply { match_id: 42, sha256: [3; 32], answer };
             assert_eq!(Reply::parse(&reply.encode()), Some(reply));
