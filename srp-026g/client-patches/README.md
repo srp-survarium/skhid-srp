@@ -6671,6 +6671,21 @@ the original reader and Windows open code, with OS operations stubbed.
 See `docs/notes/client_patch.md`, "Replay file-open errors", for evidence and
 current integration limits. No release revision is changed or reserved.
 
+## 16x anisotropic filtering (patch 346, unreleased)
+
+The world's textures are sampled through `s_anisotropic` (register_samplers 0x157730: 5782 of the
+5918 gbuffer_pass.ps permutations, all of terrain_gbuffer_pass.ps, most of decal_base.ps), made
+anisotropic with MaxAnisotropy 8 as a constant; the r_max_anisotropic option was never read (the
+menu's row is hidden). `ANISOTROPY_16` makes that constant 16 (one byte at 0x1577BE), D3D11's most,
+which every Direct3D 11 device of feature level 10 or more and DXVK take. Floors, roads and walls
+seen at a shallow angle keep their detail further. No other sampler changes: `s_base`, `s_linear`
+and `s_detail` (secondary maps of some materials) stay trilinear. Nothing a match computes.
+Captured (capture.py, map 500, 2560x1440, the owner's settings, the live exe with only this byte
+against the live exe): the orange room's floor (spot 5) a little crisper, mean |Laplacian| of the
+floor 7.6 -> 8.1 at the owner's pose (+7 %), 7.8 -> 8.1 and 8.3 -> 8.8 5 and 10 cm on; the same floor
+seen along its length 10.9 -> 11.1; walls and spot 1 unchanged. Cost: not measured (the GPU was
+shared with other jobs' games; no frame time of a capture is trustworthy there). Not played.
+
 ## The grass sort's distance (patch 146, unreleased)
 
 A rare crash in a match's first seconds (rev58: read of 0x50 at 0x162085, in the grass culling)

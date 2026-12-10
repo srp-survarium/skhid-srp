@@ -436,6 +436,12 @@ picks the size. PROVEN.
 `COMPARISON_MIN_MAG_MIP_LINEAR` (a bilinear 2x2 compare per tap), address CLAMP; `s_shmap`
 (the sun's) = 94h `COMPARISON_MIN_MAG_LINEAR_MIP_POINT`. PROVEN for the filters (0x157DD1, 0x157CD3),
 LIKELY for the address mode (EDI = 3 set at 0x15786D); the capture confirms (section 11).
+The world's own: `s_anisotropic` = 55h ANISOTROPIC, wrap, mip bias 0, MaxAnisotropy 8 as a constant
+(0x1577BA; 16 with patch 346), the sampler of 5782 of the 5918 gbuffer_pass.ps permutations, all of
+terrain_gbuffer_pass.ps and 105 of decal_base.ps's 135; `s_base`, `s_linear`, `s_detail` = 15h
+MIN_MAG_MIP_LINEAR (trilinear), wrap, bias 0, the rest (detail and secondary maps). The options'
+r_max_anisotropic (+CCh) is read by nothing: the menu's Off..16x never changed a sampler. PROVEN
+(0x157736..0x157860; the permutations counted from the RDEF of the shipped blobs).
 
 ### 4.4 The light shaders (`point_light_accumulator.ps`, `spot_light_accumulator.ps`)
 

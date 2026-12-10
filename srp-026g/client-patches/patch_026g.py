@@ -2904,6 +2904,16 @@ MATCH_SEEDING_KEEP = (0x1ED184, bytes.fromhex("7424"), bytes.fromhex("eb24"))
 # of the patch. No relocation is under the site; 0x1603B0 has no other caller.
 GRASS_SORT_ORDER = (0x160430, bytes.fromhex("f30f58f2" "f30f58f0"), bytes.fromhex("f30f58f0" "f30f58f2"))
 
+# The world's textures at 16x anisotropic filtering (patch 346, README "16x anisotropic
+# filtering"; renderer-026g.md, "Samplers"). register_samplers (0x157730) makes
+# `s_anisotropic`, the sampler of almost every world material (gbuffer_pass,
+# terrain_gbuffer_pass, decal_base), ANISOTROPIC with MaxAnisotropy 8 as a constant
+# (`mov dword [esp+30h],8` at 0x1577BA; r_max_anisotropic, options+CCh, has no reader). The
+# immediate made 16: D3D11's most (D3D11_REQ_MAXANISOTROPY), which every feature level 10+
+# device and DXVK take. No other sampler of the function is anisotropic (the others keep
+# MaxAnisotropy 1); no relocation is under the site.
+ANISOTROPY_16 = (0x1577BE, bytes.fromhex("08"), bytes.fromhex("10"))
+
 # A maps_dict id over a byte (patch 154, README "Map ids over a byte";
 # client_patch.md, the same). match_options::deserialize (0x1F0E70) stores the
 # map as one byte at +577B4h (0x1F0EAD), and these six read it as one:
@@ -4770,6 +4780,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch_section_value(data, *LOBBY_SEEDING_DEFAULT)
                 patch(data, *MATCH_SEEDING_KEEP)
                 patch(data, *GRASS_SORT_ORDER)
+                patch(data, *ANISOTROPY_16)
                 for change in MAP_ID_READERS:
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
