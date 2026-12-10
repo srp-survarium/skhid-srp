@@ -33,6 +33,7 @@ lines	103	Regeneration	regen regeneration health	REGEN
 lines	179	Slow from bullets	slow stopping stagger bullets	SPEED
 lines	183	Explosion damage	blast explosion damage	ARMOR
 lines	186	Back armor	back armor armour protection backpack	ARMOR
+lines	193	Stamina loss from hits	stamina loss hits bullets drain energy	ARMOR
 lines	101	Dispersion off the hip	hip dispersion spread accuracy	ACCURACY
 lines	102	Aiming speed	aim aiming speed	ACCURACY
 lines	114	Reload speed	reload speed	HANDLING
@@ -61,6 +62,8 @@ lines	8	Isolation	isolation insulation	ARMOR
 lines	11	Oxygen capacity	oxygen capacity air	ARMOR
 lines	1	Damage	damage dmg	DAMAGE
 lines	3	Armor penetration	penetration armor armour piercing	DAMAGE
+lines	132	Stopping power	stopping power slow stagger	DAMAGE
+lines	192	Wall penetration	wall penetration pierce walls	DAMAGE
 lines	4	Rate of fire	rpm rate fire firerate	DAMAGE
 lines	2	Dispersion	spread dispersion accuracy	ACCURACY
 lines	24	Distance	range distance	DISTANCE
