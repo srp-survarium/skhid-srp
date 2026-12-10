@@ -130,15 +130,11 @@ package survarium.player
                // -5 % a rank on a medicine that heals (data/influences: a healing line on its card).
                return value * factor(PlayerModifier.DRUG_USING_TIME) * (heals(item) ? 1 - bandaging * 0.05 : 1);
             case 18:
-               // Active time: Potent Painkiller's +1.5 s a rank on a pain protector.
-               return has(item,PAIN_PROTECTION) ? value + painkiller * 1.5 : value;
+               // Active time: Potent Painkiller's +2.5 s a rank on a pain protector.
+               return has(item,PAIN_PROTECTION) ? value + painkiller * 2.5 : value;
             case PAIN_PROTECTION:
-               // The hit's coefficient c = (1 - protection) x max(0, 1 + S58); Potent Painkiller
-               // adds a percentage point a rank: max(0, c - 0.01 x rank) (medical::protect). In %,
-               // so that no skill leaves the card's own number exact.
-               var coefficient:Number = (100 - value) * factor(PlayerModifier.DRUG_HIT_COEFF);
-               coefficient = Math.max(0,coefficient - painkiller);
-               return 100 - coefficient;
+               // The hit's coefficient (1 - protection) x max(0, 1 + S58) (medical::protect), in %.
+               return 100 - (100 - value) * factor(PlayerModifier.DRUG_HIT_COEFF);
             case 13:
             case 135:
             case 136:

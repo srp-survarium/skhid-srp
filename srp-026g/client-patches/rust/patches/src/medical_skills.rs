@@ -424,14 +424,10 @@ impl Skills {
         native * (1.0 - f32::from(self.bandaging) * 0.05)
     }
 
-    /// Potent Painkiller: one percentage point of pain protection a rank,
-    /// added (the hit's coefficient 0.9, 10%, becomes 0.87 at rank 3).
-    pub fn pain_coefficient(self, native: f32) -> f32 {
-        (native - f32::from(self.painkiller) * 0.01).max(0.0)
-    }
-
+    /// Potent Painkiller: the painkiller's active time, 2.5 s longer a rank;
+    /// its protection stays the painkiller's own (the owner, 2026-12-10).
     pub fn pain_duration_ms(self, native: f32) -> f32 {
-        native + f32::from(self.painkiller) * 1500.0
+        native + f32::from(self.painkiller) * 2500.0
     }
 
     /// Metabolism: the delay after a hit before a pool regenerates, 0.5 s
@@ -747,15 +743,7 @@ mod tests {
             brothers: true,
             ..Skills::default()
         };
-        assert!((s.pain_coefficient(0.9) - 0.87).abs() < 0.000001);
-        for (rank, want) in [(0, 0.9), (1, 0.89), (2, 0.88), (3, 0.87)] {
-            let s = Skills { painkiller: rank, ..Skills::default() };
-            assert!((s.pain_coefficient(0.9) - want).abs() < 1e-6, "{rank}");
-        }
-        // Never below no pain at all.
-        assert_eq!(s.pain_coefficient(0.02), 0.0);
-        assert_eq!(Skills::default().pain_coefficient(0.9), 0.9);
-        assert_eq!(s.pain_duration_ms(10_000.0), 14_500.0);
+        assert_eq!(s.pain_duration_ms(10_000.0), 17_500.0);
         assert!((s.use_time(1000.0) - 900.0).abs() < 0.001);
         assert_eq!(s.regeneration_delay_ms(5_500), 4_000);
         assert_eq!(s.regeneration_delay_ms(1_000), 0);
@@ -901,7 +889,7 @@ mod tests {
         let relief = Relief::AfterHeal(ReliefMs::parse(Some(10.0)));
         let skills = Skills { painkiller: 3, ..Skills::default() };
         assert_eq!(relief.active_ms(1000.0, skills), 11_000.0, "no Potent Painkiller");
-        assert_eq!(Relief::Painkiller.active_ms(10_000.0, skills), 14_500.0);
+        assert_eq!(Relief::Painkiller.active_ms(10_000.0, skills), 17_500.0);
         // In its use time and its heal: no relief; then the medkit's, never the painkiller's.
         assert_eq!(relief.source(500, 11_000), None);
         assert_eq!(relief.source(0, 10_001), None);

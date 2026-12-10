@@ -13,7 +13,7 @@ Fleet Foot) are not released.
 | 1 | 0 | 342 | Brothers in Arms | Incoming allied damage -50% | One rank |
 | 1 | 0 | 302 | Fast Bandaging | First-aid kit and bandage use time -5% | -10% |
 | 1 | 0 | 324 | Second Wind | +20/+30/+40 stamina as an antitoxin takes effect | +40 |
-| 2 | 3 | 301 | Potent Painkiller | Pain protection +1 point; duration +1.5 s | +3 points; +4.5 s |
+| 2 | 3 | 301 | Potent Painkiller | Painkiller duration +2.5 s (no protection since 2026-12-10) | +7.5 s |
 | 2 | 3 | 311 | Metabolism | Regeneration starts 0.5 s sooner | 1.5 s sooner |
 | 2 | 3 | 312 | Medical Training | First-aid kit and bandage healing +8% | +24% |
 | 2 | 3 | 314 | Sharp Eye | Aim time -12/-15/-18% while an antitoxin is active | -18% |
@@ -42,6 +42,26 @@ Additional Medicine, one or the other):
 ```
 
 Points held: tier 1 = 6, tiers 1-2 = 18, tiers 1-3 = 26, tiers 1-4 = 38; a full build 39.
+
+## Potent Painkiller: time only (the owner, 2026-12-10)
+
+The owner: "the painkiller's factor −0.01 a rank skill should change to not increase pain protection and
+only increase time (it can be a bit more to cover for the nerf)".
+
+- **Potent Painkiller** (301): the painkiller's active time +2.5 s a rank (was +1.5 s): 12.5, 15 and
+  17.5 s instead of 10 (11.5, 13 and 14.5 before); its pain protection is the painkiller's own at every
+  rank, the hit's coefficient 0.9 (was 0.9 - 0.01 a rank, 0.87 at rank 3). 2.5 s is a pick for "a bit
+  more", for the owner to retune. Ranks, place and transport (modifier 43, bits 0..2) unchanged.
+- Where: `medical_skills.rs` `Skills::pain_duration_ms` (start, tick, restore, HUD, overdose's
+  `Running`); `medical::protect` no longer reads the skill (`pain_coefficient` is gone); the lobby's Alt
+  medicine card (`MatchEffects.as`: Duration 10 -> 17.5 s at rank 3, pain protection as the card's);
+  the skill's tooltip (`medical-skills-1.json`, +2.5 s a rank, +7.5 s) and its description in the twelve
+  languages ("Adds to the painkiller's duration:"). The server and the bots do not model the skill.
+- The overdose (medicines.md): with one Black Market Medkit the overlap is at most its relief's 10 s at
+  every rank, as before (the painkiller's relief, its 1 s use and its active time, is 11 s or more); only
+  back to back medkits (the second's relief 3 s after the first's ends: its use and heal; 2.8 s with
+  Fast Bandaging 2) can share a longer painkiller: at most 11 + 2.5 x rank - 3 s, at rank 3 15.5 s
+  (12.5 s before: +3 s, 60 of the infection pool's 100; an overlap of 5 s already kills from a full pool).
 
 ## The antitoxin column of 2026-12-06 (owner decisions)
 
@@ -150,7 +170,7 @@ white badge in the bottom-right corner.
 
 | Skill | Render | Badge |
 |---|---|---|
-| 301 Potent Painkiller | painkiller [10, 1], the ampoule | plus (more protection, longer) |
+| 301 Potent Painkiller | painkiller [10, 1], the ampoule | plus (a longer painkiller) |
 | 303 Numb Legs | painkiller | 0.69d0 `modifiers/11.png`, a runner (sprint stamina) |
 | 323 Unflinching | painkiller | `modifiers/0.png`, a shield (hits' stopping power) |
 | 314 Sharp Eye | antitoxin [16, 1], the syringe, on the diagonal | `modifiers/7.png`, a crosshair (aim time) |
@@ -292,7 +312,7 @@ Replaced on 2026-11-19 (above): this is what it was.
 - Saved skills: `SkillsTree::settle` refunds a saved Numb Legs only when rows 1
   and 2 no longer hold its 10 points (ids unchanged); a full build saved before
   stays as it is.
-- Potent Painkiller is additive: +1 percentage point of pain protection a rank
+- Potent Painkiller is additive (until 2026-12-10, "time only" above): +1 percentage point of pain protection a rank
   (the hit's coefficient minus 0.01 a rank, never below 0: 0.9 -> 0.89, 0.88,
   0.87, so 10% -> 13%) and +1.5 s, replacing the relative +8% a rank. The
   descriptions say it adds to the painkiller's protection; the lobby's Alt
@@ -352,7 +372,7 @@ four supply pockets leave at most two artifact slots. Each supply pocket holds
 **at most five items after all bonuses**, including Additional Medicine. Storage
 stacks and ammunition quantities are not restricted to five.
 
-Painkiller protection adds percentage points (since 2026-11-06). The stock
+Painkiller protection added percentage points (2026-11-06 to 2026-12-10). The stock
 coefficient 0.9 means 10% protection: at rank 3 it becomes 0.87, or 13%
 protection, for 14.5 instead of 10 seconds.
 The English Medic description ended exactly: `"They glow, you shine"`; its texts
