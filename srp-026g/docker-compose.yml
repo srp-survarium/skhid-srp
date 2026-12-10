@@ -197,6 +197,8 @@ services:
       # Rooms, the players' "servers" (servers/lobby-server/src/v026g/rooms.rs):
       # every PvP match is a room's; they need the lobby movie that has them.
       - SRP_ROOMS_EXTRA_MAPS
+      # The confirmed-view trial (servers/lobby-server/src/v026g/trial.rs): off unless set.
+      - SRP_CONFIRMED_VIEW
       # The bots' maps (docs/notes/player_bots_mapdata.md section 6): the
       # <project>.mapdata files, game data copied by hand into the data
       # volume. Their grids, trees and tactics are read from <dir>/built

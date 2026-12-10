@@ -46,6 +46,8 @@ impl Match {
             // checks uploads, whose profiles carry the match's draw already.
             keeper: survarium::v026g::keeper::draw(0),
             race: None,
+            // As the recorded options say it (its rebuilt 0xE4s keep the entry).
+            view: options.view,
         }))
     }
 

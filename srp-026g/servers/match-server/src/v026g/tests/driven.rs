@@ -80,6 +80,35 @@ fn the_servers_bot_enters_once_a_real_client_plays_and_its_inputs_reach_it() {
     bench.assert_no_faults();
 }
 
+/// A match against the server's bots made with the confirmed-view trial's view: its game is told
+/// the view, the bot enters and plays as in any match (it declares no age), and the match is played
+/// with no resync.
+#[test]
+fn a_trial_match_against_the_servers_bots_starts_and_plays() {
+    let mut trial = setup(2, MAP_TDM);
+    trial.view = super::game::trial_view();
+    let mut bench = Bench::with_setup(trial, Settings::default(), &[], &[1], false);
+    bench.join(0);
+    assert!(bench.until(2_000, |bench| bench.clients[0].entered() == [0, 1]));
+    let told = bench.clients[0].model.options.as_ref().map(|options| options.view);
+    assert_eq!(told, Some(super::game::trial_view()));
+    bench.run_long(30_000);
+    let relays = bench.clients[0].relays_of(1);
+    assert!(relays.len() >= 15, "{} inputs", relays.len());
+    assert_bot_inputs(&relays);
+    let kit_bytes = bench.clients[0].got(|message| match message {
+        ServerMessage::ProfileInputRelay { player: 1, value, .. } => Some(*value),
+        _ => None,
+    });
+    assert!(
+        kit_bytes.iter().all(|&value| !matches!(rewind::Choice::parse(value), rewind::Choice::Age(_))),
+        "a bot declares no age: {kit_bytes:?}"
+    );
+    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+    assert_eq!(bench.game().resyncs(0), 0);
+    bench.assert_no_faults();
+}
+
 #[test]
 fn a_client_that_comes_later_gets_the_bots_entry_and_inputs_from_the_history() {
     let mut bench = Bench::with_driven(3, MAP_TDM, Settings::default(), &[2]);

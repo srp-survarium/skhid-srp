@@ -128,6 +128,9 @@ pub struct Report {
     pub map: String,
     pub mode: u64,
     pub places: usize,
+    /// How its games showed the other players: the view of the options the replay is given (a trial match's
+    /// 0xE4 carries its entry, and the replay's options are that stream).
+    pub view: rewind::View,
     /// Recording ms less match ms.
     pub clock_offset_ms: i64,
     pub datagrams_out: usize,
@@ -290,6 +293,7 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
         privacy: static_info::Privacy::Public,
         ladder: None,
         start: static_info::Start::Countdown,
+        view: rewind::View::Present,
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())
         .map_err(|error| format!("the options: {error}"))?;
@@ -989,6 +993,8 @@ fn finish(
         ));
     }
 
+    report.view = rosters.get(&roster).map_or_else(Default::default, |(_, options)| options.view);
+
     // One world for each time, of those a key frame may be made of; none
     // is no replay, never one of worlds nobody vouched for.
     let chosen = choose_worlds(worlds, &worlds_from, &rosters, &mut report);
@@ -1656,6 +1662,7 @@ mod tests {
             privacy: static_info::Privacy::Public,
             ladder: None,
             start: static_info::Start::Countdown,
+            view: rewind::View::Present,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         let mut records = vec![
@@ -2117,6 +2124,7 @@ mod tests {
             privacy: static_info::Privacy::Public,
             ladder: None,
             start: static_info::Start::Countdown,
+            view: rewind::View::Present,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         for place in 0..3u8 {

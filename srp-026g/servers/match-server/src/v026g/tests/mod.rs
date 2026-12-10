@@ -94,6 +94,7 @@ pub fn setup(players: usize, map_id: MapId) -> MatchSetup {
         score_weights: None,
         kind: session::v026g::match_kind::MatchKind::Normal,
         room_minimum: None,
+        view: rewind::View::Present,
     }
 }
 

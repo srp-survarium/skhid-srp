@@ -286,6 +286,9 @@ pub(super) struct RoomLaunch {
     /// The room's minimum of players (`MatchSetup::room_minimum`).
     pub minimum: u8,
     pub kind: RoomKind,
+    /// How its games show the other players: the trial setting's view of this room's match
+    /// (`trial::Trial::view`, a private room's by its owner).
+    pub view: rewind::View,
 }
 
 /// What a room's match is, for its bots and its pay.
@@ -2671,12 +2674,24 @@ impl Core<'_> {
                 entry: wire::Entry::Open,
             } => RoomKind::Open,
         };
+        // The confirmed-view trial: a private room's match by its owner's name, an open room's as any.
+        let private_owner = match door {
+            Door::Open { .. } => None,
+            Door::Private { .. } => self
+                .rooms
+                .get(key)
+                .and_then(model::Room::owner)
+                .and_then(|owner| self.accounts.get(owner))
+                .map(|account| account.locked().name.clone()),
+        };
+        let view = self.settings.confirmed_view.view(private_owner.as_deref());
         self.room_launching.insert(
             match_id,
             RoomLaunch {
                 played,
                 minimum: room_minimum,
                 kind,
+                view,
             },
         );
         // Made at the match server before anyone is told: if it fails, its

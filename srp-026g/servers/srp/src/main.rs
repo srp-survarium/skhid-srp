@@ -55,6 +55,11 @@ fn main() {
             std::process::exit(1);
         }
     };
+    // A trial setting it can't read stops it, rather than make matches the owner did not ask for.
+    if let Err(error) = lobby_server::v026g::Trial::from_env() {
+        log::error!("srp: {error}");
+        std::process::exit(1);
+    }
     // The players' game files, before anything reads an item or a map:
     // the accounts are checked against their dictionary when they load,
     // the code's items and the minimum revision here.
