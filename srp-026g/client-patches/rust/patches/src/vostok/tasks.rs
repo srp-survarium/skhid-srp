@@ -1,6 +1,6 @@
 //! The engine's task pool (vostok::tasks, the pool at [0xA86730]): the join
 //! of a task list, at its one function (`tasks.wait`, thread_pool::
-//! wait_for_task_list 0x10D530; patch 319, docs/notes/client_patch.md 3.138),
+//! wait_for_task_list 0x10D530; patch 319, docs/notes/client_patch.md 3.139),
 //! and the join a patch makes of the tasks it spawned ([`join_own_tasks`]).
 //!
 //! A task list is a task (vostok::tasks::task) whose children were spawned
@@ -159,9 +159,18 @@ impl Joined<'_> {
 /// 0x321E86), patch 319's underneath. The list is the thread's own current
 /// task (a user thread's root task, or the task a task thread runs), which
 /// outlives the join: there is no way to name another. When it returns,
-/// every task spawned so had its function return.
+/// every task spawned so had its function return. On a thread the pool does
+/// not know (no tls: a hook on a system or driver thread) there is nothing
+/// to join: it returns at once, logged.
 pub fn join_own_tasks(_: &Thread) {
-    // SAFETY: the engine's pool (made at the engine's start, alive for the
-    // process), joined from a hook on a thread of the engine.
-    unsafe { raw::engine_wait_for_all_children(Some(raw::image::task_pool())) };
+    let pool = raw::image::task_pool();
+    // SAFETY: the engine's pool (a static, constructed at the engine's
+    // start): its TLS index, read on this thread.
+    if unsafe { (raw::engine_tls_get_value)(*pool.tls_index()) }.is_none() {
+        line(&[Text("task_join: a join on a thread without the pool's tls, returned at once")]);
+        return;
+    }
+    // SAFETY: the engine's pool, joined on a thread it knows (its tls read
+    // just above; wait_for_all_children reads it again, 0x10D4EC).
+    unsafe { raw::engine_wait_for_all_children(Some(pool)) };
 }

@@ -102,6 +102,9 @@ modifications	kind	value	op	drop_weight	stacks
 1472	parameters/chamber_a_round_modifier	0.08	1	10	
 1473	parameters/chamber_a_round_modifier	0.09	1	8	
 1474	parameters/chamber_a_round_modifier	0.1	1	6.4	
+1482	parameters/stamina_loss_on_hit_modifier	-0.15	1	10	
+1483	parameters/stamina_loss_on_hit_modifier	-0.2	1	8	
+1484	parameters/stamina_loss_on_hit_modifier	-0.25	1	6.4	
 2002	parameters/stopping_power	0.06	2	10	
 2003	parameters/stopping_power	0.07	2	8	
 2004	parameters/stopping_power	0.08	2	6.4	

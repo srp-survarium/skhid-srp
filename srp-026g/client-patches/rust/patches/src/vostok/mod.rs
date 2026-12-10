@@ -125,6 +125,7 @@ pub mod occlusion;
 pub mod motion_vectors;
 pub mod sun_cascades;
 pub mod shadow_cache;
+pub mod sun_shadow_mask;
 pub mod movement;
 pub mod srp_modifiers;
 pub mod ray_test;
@@ -254,6 +255,7 @@ pub mod animation_id;
 pub mod bake_gpu;
 pub mod deserialize;
 pub mod effect_presenter;
+pub mod input_lists;
 
 pub mod match_message;
 pub mod packet_recovery;

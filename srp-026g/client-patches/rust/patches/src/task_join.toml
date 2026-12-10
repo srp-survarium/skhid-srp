@@ -1,5 +1,5 @@
 # Patch 319: the join of the engine's tasks returns only once every task of
-# the list has ended (task_join.rs; client_patch.md section 3.138).
+# the list has ended (task_join.rs; client_patch.md section 3.139).
 name = "task_join"
 patch = 319
 

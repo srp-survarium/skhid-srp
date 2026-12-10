@@ -4114,3 +4114,4 @@ va	status	ref_021d	name
 0x0010d020	inferred-high		vostok::tasks::task::grab_next_child
 0x0010cfa0	inferred-high		vostok::tasks::task::unlink_from_children
 0x000ed210	inferred-high		vostok::threading::event::wait [descriptive]
+0x003d6960	inferred-high		vostok::render::textures_handler<1>::set_overwrite

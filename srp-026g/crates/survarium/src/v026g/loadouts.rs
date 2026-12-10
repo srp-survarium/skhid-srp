@@ -517,7 +517,8 @@ pub fn pocket_share(dict_id: u16) -> item_params::PocketShare {
 /// fails it is LIKELY an artefact: the inventory fill 0x2FD1C8 starts the
 /// artefacts at the first pocket that does), the other test (`item+0x24C`,
 /// a constructor argument) was not read, so which items count is LIKELY
-/// all but artefacts.
+/// all but artefacts. Exe patch 254 never counts the back (3): a worn oxygen
+/// tank has no quick key (its own, patch 252).
 pub const QUICK_USE_ORDER: [u8; 13] = [13, 14, 15, 16, 17, 18, 3, 0, 1, 2, 4, 5, 6];
 
 /// The input bit (`actions_mask`) of quick use 1; quick use `n` is this

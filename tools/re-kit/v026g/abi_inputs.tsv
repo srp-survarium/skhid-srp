@@ -7699,3 +7699,28 @@ va	name	location	role	basis
 0x0010ced0	vostok::tasks::task::execute	EAX	the task (mov esi,eax at 0x10CED5)	observed
 0x000ed210	vostok::threading::event::wait [descriptive]	EAX	the event object, its first word the handle (mov esi,eax at 0xED218; mov eax,[esi])	observed
 0x000ed210	vostok::threading::event::wait [descriptive]	entry ESP+4	the timeout in ms (mov ebp,[esp+0Ch] after two pushes; 0 polls once, 0xFFFFFFFF never times out)	observed
+0x002d5300	survarium::player_input_list::player_input_list [descriptive]	ESI	list: the 480h bytes to construct	verified
+0x002d5400	survarium::player_input_times::construct_pool [descriptive]	EAX	pool: the list's pool to construct	verified
+0x002d5400	survarium::player_input_times::construct_pool [descriptive]	ESP+4	nodes: its buffer of 27 nodes of 12 bytes	verified
+0x002d46b0	survarium::player_input_list::construct_range [descriptive]	ESP+4	first: the first list to construct	verified
+0x002d46b0	survarium::player_input_list::construct_range [descriptive]	ESP+8	end: the address of the end	verified
+0x002d4750	survarium::player_input_times::construct_range [descriptive]	ESP+4	first: the first list to construct	verified
+0x002d4750	survarium::player_input_times::construct_range [descriptive]	ESP+8	end: the address of the end	verified
+0x002d4700	survarium::player_input_list::destroy_range [descriptive]	EAX	first: the first list to destroy	verified
+0x002d4700	survarium::player_input_list::destroy_range [descriptive]	ESP+4	end: the address of the end	verified
+0x002d4800	survarium::player_input_times::destroy_range [descriptive]	EAX	first: the first list to destroy	verified
+0x002d4800	survarium::player_input_times::destroy_range [descriptive]	ESP+4	end: the address of the end	verified
+0x002d4050	survarium::player_input_lists::resize [descriptive]	EDI	vector: {begin, end, capacity end} of lists of 480h	verified
+0x002d4050	survarium::player_input_lists::resize [descriptive]	ECX	count: the lists it is to hold	verified
+0x002d41d0	survarium::player_input_times_lists::resize [descriptive]	EDI	vector: {begin, end, capacity end} of lists of 190h	verified
+0x002d41d0	survarium::player_input_times_lists::resize [descriptive]	ESP+4	count: the lists it is to hold	verified
+0x002d53c0	survarium::player_input_list::clear [descriptive]	EAX	list: a place's input list or input time list	verified
+0x002d3bc0	survarium::input_event_list::input_event_list [descriptive]	ESI	list: the world core's input events to construct (the core's first member)	verified
+0x002d3e40	survarium::input_event_list::construct_pool [descriptive]	EAX	pool: the list's pool to construct	verified
+0x002d3e40	survarium::input_event_list::construct_pool [descriptive]	ESP+4	nodes: its buffer of 27 events of 1C0h bytes	verified
+0x002d3d70	survarium::input_event_list::allocate_node [descriptive]	EAX	list: the world core's input events	verified
+0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	ECX	list: the world core's input events	verified
+0x002d3df0	survarium::input_event_list::clear [descriptive]	EAX	list: the world core's input events	verified
+0x003d6960	vostok::render::textures_handler<1>::set_overwrite	entry ESP+4	the handler: backend +1720h (add eax,1720h / push eax, 0x1A1E77)	observed
+0x003d6960	vostok::render::textures_handler<1>::set_overwrite	entry ESP+8	the texture's name in the bound program, a C string (push 9F46E8h, t_cascaded_shadow_map, 0x1A1E72): compared with each of the program's texture slots' names (0x3D69D0)	observed
+0x003d6960	vostok::render::textures_handler<1>::set_overwrite	entry ESP+12	the texture to bind (a res_texture), not referenced by the call (push ecx, 0x1A1E6F)	observed

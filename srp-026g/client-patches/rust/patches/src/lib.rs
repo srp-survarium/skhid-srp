@@ -195,6 +195,8 @@ pub mod first_person_motion;
 pub mod sun_shadow_cut;
 // patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)
 pub mod shadow_cache_kept;
+// patch 341: a sun cascade's shadow pass is given the next cascade's map, matrix and bias
+pub mod sun_shadow_blend;
 // patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
 pub mod god_rays_once;
 // patch 224: the sky's forward stage copies the scene only when it draws something
@@ -304,3 +306,5 @@ pub mod perf_collect;
 pub mod input_timeline;
 // patch 319: a join of the engine's tasks that cannot return while a task of the list still runs
 pub mod task_join;
+// patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
+pub mod input_list_room;
