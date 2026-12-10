@@ -2904,6 +2904,23 @@ MATCH_SEEDING_KEEP = (0x1ED184, bytes.fromhex("7424"), bytes.fromhex("eb24"))
 # of the patch. No relocation is under the site; 0x1603B0 has no other caller.
 GRASS_SORT_ORDER = (0x160430, bytes.fromhex("f30f58f2" "f30f58f0"), bytes.fromhex("f30f58f0" "f30f58f2"))
 
+# The linear depth target in 32 bits (patch 343, README "The view depth in 32
+# bits"; renderer-026g.md 1.1). create_targets (0x162DA0) makes
+# $user$position (target 9), the view depth every stage after the G-buffer
+# rebuilds its points from, as R16_FLOAT: steps of 2 to 8 mm at 2 to 16 m.
+# The ambient occlusion (patch 240's contact program) takes its normal and its
+# angles from neighbouring texels of it, and on a wall seen at a slant those
+# steps became occlusion in bands along the lines of equal depth, which cross
+# the wall as the camera turns. new_rt's format for it (the push at 0x163561)
+# is R32_FLOAT (DXGI 41), and bytes_per_pixel's table (0x162910, the size the
+# context counts) gives 41 four bytes as it does every other 32-bit format
+# (its 5 jumped through the table's missing sixth entry: nothing made a
+# format-41 target before). No relocation is under either site.
+POSITION_PRECISION = (
+    (0x163561, bytes.fromhex("6a36"), bytes.fromhex("6a29")),
+    (0x162952 + 41, b"\x05", b"\x02"),
+)
+
 # A maps_dict id over a byte (patch 154, README "Map ids over a byte";
 # client_patch.md, the same). match_options::deserialize (0x1F0E70) stores the
 # map as one byte at +577B4h (0x1F0EAD), and these six read it as one:
@@ -4770,6 +4787,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch_section_value(data, *LOBBY_SEEDING_DEFAULT)
                 patch(data, *MATCH_SEEDING_KEEP)
                 patch(data, *GRASS_SORT_ORDER)
+                for change in POSITION_PRECISION:
+                    patch(data, *change)
                 for change in MAP_ID_READERS:
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):

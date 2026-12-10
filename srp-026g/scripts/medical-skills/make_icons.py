@@ -83,7 +83,7 @@ def main():
     antitoxin = lambda: tech.placed(syringe, 82, (-5, -5))  # noqa: E731
     icons = {
         # painkiller
-        301: tech.badge(painkiller(), tech.plus),            # Potent Painkiller: more protection, longer
+        301: tech.badge(painkiller(), tech.plus),            # Potent Painkiller: a longer painkiller
         303: tech.badge(painkiller(), modifier(11, 24)),     # Numb Legs: a runner, sprint stamina
         323: tech.badge(painkiller(), modifier(0, 23)),      # Unflinching: a shield, hits' stopping power
         # antitoxin

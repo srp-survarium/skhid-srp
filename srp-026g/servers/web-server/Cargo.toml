@@ -20,6 +20,8 @@ resources-db = { workspace = true }
 serde_json = { workspace = true }
 # Freeze Tag's rule (`srp_validate::world::freeze`), for the wiki's modes.
 srp-validate = { workspace = true }
+# The maps' damage zones (`mapdata::project`), for the wiki's formulas.
+mapdata = { path = "../../crates/mapdata" }
 # The reasons a banned player can be told (`ban_reason::BanReason`), for the admin pages.
 ban-reason = { workspace = true }
 

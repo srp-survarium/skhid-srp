@@ -126,8 +126,8 @@ pub const AMMO_POUCH: SkillIntent = SkillIntent { want: &[102, 104, 108, 109], o
 /// - 342 Brothers in Arms (row 1 since 2026-11-19, one rank) opens the second row, with the one point that takes: the damage
 ///   of teammates' hits halved (packed bit 21); the bots' models do not read it;
 /// - 301 Painkiller opens it on revision 56's tree only, where it is in row 1 and 342 in row 3 (row 2 on the tree of
-///   2026-11-19, where it never opens row 2): a hit's pain coefficient lower, a painkiller longer
-///   (`Skills::pain_coefficient`, `pain_duration_ms`); the bots' heal model does not read it.
+///   2026-11-19, where it never opens row 2): a painkiller longer
+///   (`Skills::pain_duration_ms`); the bots' heal model does not read it.
 ///
 /// The bots' heal model reads the first three from the kit's modifiers (`match-server` `bots/plays/heal.rs`
 /// `DrugFactors`). Left out: 321 Adrenalin (a speed the bots' motion model does not know), 322 Additional Medicine and 341
