@@ -4365,7 +4365,7 @@ st_srp_matches_starting	старт
 st_srp_matches_title	Матчи
 st_srp_matches_versus	на
 st_srp_matches_waiting	ожидание
-st_srp_medical_301_description	Прибавляется к защите от боли и длительности действия обезболивающего:
+st_srp_medical_301_description	Прибавляется к длительности действия обезболивающего:
 st_srp_medical_301_name	Сильное обезболивающее
 st_srp_medical_302_description	Сокращение времени применения аптечек и бинтов:
 st_srp_medical_302_name	Быстрая перевязка

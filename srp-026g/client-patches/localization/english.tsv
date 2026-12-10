@@ -4365,7 +4365,7 @@ st_srp_matches_starting	starting
 st_srp_matches_title	Matches
 st_srp_matches_versus	v
 st_srp_matches_waiting	waiting
-st_srp_medical_301_description	Adds to the painkiller's pain protection and duration:
+st_srp_medical_301_description	Adds to the painkiller's duration:
 st_srp_medical_301_name	Potent Painkiller
 st_srp_medical_302_description	Reduction in activation time of first-aid kits and bandages:
 st_srp_medical_302_name	Fast Bandaging
