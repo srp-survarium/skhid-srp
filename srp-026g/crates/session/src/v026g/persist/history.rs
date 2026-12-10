@@ -877,7 +877,22 @@ impl WeaponRanking {
             Self::Held => "held_ms",
         }
     }
+
+    /// A rate (a number divided by another) is noise on a few kills: by one,
+    /// the weapons with fewer than [`RATE_MIN_KILLS`] kills come after the
+    /// others, either way (the owner, 2026-12-10: "so that they don't smear
+    /// the stats").
+    fn is_rate(self) -> bool {
+        matches!(
+            self,
+            Self::Kd | Self::KillsPerMinute | Self::HeadshotRate | Self::Accuracy | Self::KillDistance | Self::WallKillRate
+        )
+    }
 }
+
+/// The kills a weapon needs for its rates to sort among the others
+/// ([`WeaponRanking::is_rate`]).
+pub const RATE_MIN_KILLS: u64 = 50;
 
 /// What a player's matches sort by.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2377,7 +2392,8 @@ impl MatchHistory {
         let mut statement = connection.prepare_cached(&format!(
             "SELECT dict_id, matches, {WEAPON} FROM g26_player_weapons
              WHERE account_id = ?1 AND dict_id != 0 AND (kills > 0 OR shots > 0)
-             ORDER BY {} {} NULLS LAST, kills DESC, shots DESC, dict_id LIMIT ?2",
+             ORDER BY {}{} {} NULLS LAST, kills DESC, shots DESC, dict_id LIMIT ?2",
+            if by.is_rate() { format!("kills < {RATE_MIN_KILLS}, ") } else { String::new() },
             by.order(),
             order.sql()
         ))?;
