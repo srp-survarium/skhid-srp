@@ -1,9 +1,9 @@
-# Patch 343: the temporal anti-aliasing accumulates: its history is the
+# Patch 347: the temporal anti-aliasing accumulates: its history is the
 # resolved picture, and the projection's jitter goes through eight places
 # (renderer-026g.md 10.1). The sites are sites_026g.tsv's; the logic is
 # taa_accumulate.rs; the resolve is temporal-aa@5 (shaders/taa_pack.py).
 name = "taa_accumulate"
-patch = 343
+patch = 347
 
 # push_jittering (0x1BE4A0) with the jitter's pair chosen: this frame's place
 [[hook]]

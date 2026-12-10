@@ -44,7 +44,7 @@ def main():
         blob = stock[:header] + dxbc.read_bytes()
     pack = {
         'format_version': 1, 'id': 'temporal-aa', 'version': '5', 'target_build': '0.26g',
-        'description': 'Default accumulating TAA resolve (with exe patch 343), built by srp-026g/shaders/taa_pack.py. Blob SHA-256 '
+        'description': 'Default accumulating TAA resolve (with exe patch 347), built by srp-026g/shaders/taa_pack.py. Blob SHA-256 '
                        + hashlib.sha256(blob).hexdigest(),
         'base_db_sha256': STOCK_DB,
         'operations': [{'op': 'replace_file', 'path': RESOURCE, 'base_sha256': STOCK_BLOB}],

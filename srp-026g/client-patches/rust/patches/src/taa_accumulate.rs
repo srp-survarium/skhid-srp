@@ -1,4 +1,4 @@
-//! Patch 343: the temporal anti-aliasing accumulates (renderer-026g.md 10.1).
+//! Patch 347: the temporal anti-aliasing accumulates (renderer-026g.md 10.1).
 //!
 //! The stock 2xTAA moves the projection a quarter pixel each way on alternate
 //! frames and keeps the frame's raw input as the next frame's history, so a

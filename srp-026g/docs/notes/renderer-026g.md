@@ -1263,7 +1263,7 @@ the context's projection (+4F58h) and returns it as it was: (jx, jy) is (0.25, -
 (-0.25, 0.25) pixels by bit 0 of scene view +1DE08h (the constants 0xA2D724, 0xA2DB64). The two
 frames sample a still surface half a pixel apart on each axis. PROVEN (code); the bit alternates
 every frame: OBSERVED (the capture rig's bursts log each frame's projection at the post-process's
-end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 343 replaces the pair
+end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 347 replaces the pair
 by eight places (below, "Accumulating resolve").
 
 **First person** (patch 215, `first_person_motion`). The gun and the hands are skinned: no motion,
@@ -1383,12 +1383,12 @@ game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur of
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
 
-**Accumulating resolve** (`temporal-aa@5` with exe patch 343, 2026-12-09; the owner of the 2xTAA:
+**Accumulating resolve** (`temporal-aa@5` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
 "the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
 its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
 still view; in motion they decide per pixel and per frame whether the other sample may count, and
 where it may not the pixel is the frame's own sample, a quarter pixel one way and then the other:
-thin and distant things (spot 3's handrails) crawl as the player walks. Patch 343 takes the history
+thin and distant things (spot 3's handrails) crawl as the player walks. Patch 347 takes the history
 from the resolve's picture ($user$present, before the motion blur; `client-patches/README.md`) and
 moves the jitter through the Halton (2, 3) sequence's first eight places; the resolve:
 

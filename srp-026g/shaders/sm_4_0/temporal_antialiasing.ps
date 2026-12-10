@@ -1,4 +1,4 @@
-// 0.26g's temporal anti-aliasing, accumulating (temporal-aa@5, with exe patch 343).
+// 0.26g's temporal anti-aliasing, accumulating (temporal-aa@5, with exe patch 347).
 // The projection is jittered through eight places, one a frame, and the history is
 // this program's own last picture: each frame adds a share of its sample to the
 // reprojected history, so a still pixel is the mean of many jitter samples and stays
@@ -7,7 +7,7 @@
 // mesh (zero, flagged) apart.
 row_major float4x4 prev_view_matrix_parameter;
 float3 s_eye_ray_corner;
-// The jitter's place this frame, 0 to 7 (patch 343; stock: the frame's parity).
+// The jitter's place this frame, 0 to 7 (patch 347; stock: the frame's parity).
 int frame_index;
 
 cbuffer static_globals : register(b1)
@@ -54,7 +54,7 @@ static const float COLOUR_SLACK = 1.0 / 255.0;
 static const float RECONSTRUCT = 8;
 static const float MEAN_NEAREST = 0.39;
 
-// The jitter's places in pixels (patch 343's PLACES): push_jittering moves the world
+// The jitter's places in pixels (patch 347's PLACES): push_jittering moves the world
 // by (x, y) pixels, y up.
 static const float2 PLACES[8] = {
     float2(0.0, -1.0 / 6.0), float2(-0.25, 1.0 / 6.0), float2(0.25, -7.0 / 18.0), float2(-0.375, -1.0 / 18.0),
