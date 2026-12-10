@@ -62,6 +62,41 @@ turns; no walls, jumps or hits), so a runner stopped by a wall is not in these n
 
 The first trial revision is the feel alone. The saving follows only if the feel is kept.
 
+## The saving: what is left to simulate for another player
+
+Design only; nothing is built. With the forward share a player is placed by the ring, so
+past the confirmed time nothing of him has to be simulated to show him or to test a shot at
+him. In a step past that time (a frame's partial step, a re-run from the confirmed time to
+now), whose state is thrown away:
+
+| For another player | Past the confirmed time |
+|---|---|
+| His tick list (animation, stamina, weapon, effects, our hooks on them) | not run |
+| His character controller's step | not run; his body stands at the shown place |
+| His block of a world capture and of a load | skipped (a history item has a fixed block a place) |
+| His pose on screen | his confirmed pose; between two confirmed ticks it stands still unless the draw samples his animation on its own (open) |
+| Bullets, grenades, world objects, rules, the own player | as today |
+
+The kept ticks do not change: when the confirmed time moves on a tick, that tick is run for
+every player from its complete capture, as today. So the saving changes nothing a match
+computes, and its proof is a replay's hashes with it on and off.
+
+The prize, from the measured costs of a 16-place replay at 60 fps (a partial step 1.6 ms,
+a whole tick 3.0 ms, a re-run tick 2.1 ms, a load 0.79 ms, a capture 0.25 ms) and a live
+match's 100 re-run ticks a second; milliseconds of the logic thread a second, an estimate:
+
+| Part | Today | With rollback pacing | With the saving |
+|---|---|---|---|
+| The frame's partial step | 108 | 108 | 16 |
+| Whole ticks, every player | 54 | 54 | 60 |
+| Re-run ticks | 214 | 107 | 25 (the own player only) |
+| Loads | 47 | 47 | 22 |
+| Captures | 35 | 20 | 8 |
+| Sum | 458 | 336 | 131 |
+
+The partial step and the loads grow with the frame rate, so the saving is larger above
+60 fps. It reaches a player's frame rate only where the logic thread limits it.
+
 ## The confirmed bound
 
 A game's own estimate, declared into the world, as 0.69's `ping_input` is:
