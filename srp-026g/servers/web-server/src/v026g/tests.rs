@@ -1508,6 +1508,10 @@ fn serve_wiki_preview() {
     ));
     world.web.game.replays =
         Some(Arc::new(crate::history::tests::preview_replays(&dir)));
+    // The admin page: /admin, boss / pw (its logs: SRP_LOG_DIR), seen
+    // from an address for the views that show one.
+    let boss = crate::admin_auth::make_admin(&world.web.store, "boss", "pw");
+    world.web.store.signed_in_from(boss, "91.198.174.192".parse().unwrap());
     // SRP_PREVIEW_PORT: another port, for two previews side by side.
     let port = std::env::var("SRP_PREVIEW_PORT").unwrap_or_else(|_| "24583".to_owned());
     let listener = std::net::TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();

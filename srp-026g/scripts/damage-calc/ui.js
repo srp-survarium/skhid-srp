@@ -41,12 +41,14 @@ const AFFECTS = { 0: T("death"), 1: T("bleeding"), 2: T("concussion"), 3: T("han
   4: T("leg injury"), 6: T("infection"), 8: T("blindness") };
 const poolColor = p => p === "pain" ? "var(--pool-pain)" : p === "body" ? "var(--pool-body)" : p === "head" ? "var(--pool-head)" : "var(--pool-limb)";
 
-const state = {
+// A first visit's state; a later one's is what the browser kept of it, read by state.js.
+const FIRST_VISIT = {
   weapon: "wpn_ak_74n", ammo: null, dist: 20, part: "front",
   armour: { helmet: "renesanse_helmet_3", mask: "", torso: "renesanse_torso_3", gloves: "", legs: "renesanse_legs_3", boots: "renesanse_boots_3", back: "" },
   cmpAmmo: "best", sort: { k: "shots", dir: 1 }, mapView: "minimap",
 };
-try { Object.assign(state, JSON.parse(localStorage.getItem("srp-dmg") || "{}")); } catch (e) {}
+const kept = () => { try { return JSON.parse(localStorage.getItem("srp-dmg") || "{}"); } catch (e) { return {}; } };
+const state = restoreState(kept(), DATA, FIRST_VISIT, Object.keys(PARTS), SLOTS.map(([slot]) => slot));
 const save = () => { try { localStorage.setItem("srp-dmg", JSON.stringify(state)); } catch (e) {} };
 
 const ammoFor = w => (DATA.compat && DATA.compat[w] && DATA.compat[w].length) ? DATA.compat[w] : Object.keys(DATA.ammo);

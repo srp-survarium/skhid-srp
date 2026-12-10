@@ -3863,6 +3863,14 @@ st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Slug
 st_srp_ammo_stats	Ammo stats
+st_srp_armor_zone_arms	Arms
+st_srp_armor_zone_back	Back
+st_srp_armor_zone_chest	Chest & neck
+st_srp_armor_zone_face	Face
+st_srp_armor_zone_feet	Feet
+st_srp_armor_zone_hands	Hands
+st_srp_armor_zone_head	Head
+st_srp_armor_zone_legs	Legs
 st_srp_armour_set_bonus	Set bonus
 st_srp_armour_set_bonus_total	Set bonus (total)
 st_srp_artefact_501_description	Time to collect an artifact:
