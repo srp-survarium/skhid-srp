@@ -11,7 +11,8 @@
 //! `model_def` names, models whose `settings` name their materials
 //! (`material_settings/<surface>/material_name`), whose textures
 //! (`<stage>/effect/texture_<what>/value`) are `textures/<name>.dds` with
-//! their `.options`. Every match checks [`ALWAYS`] too (`startup.cfg`).
+//! their `.options`. Every match checks [`ALWAYS`] too (`startup.cfg` and
+//! the movies a match draws).
 //!
 //! The data names each file once with its size and sha256 ([`Sum`]), and
 //! each project's paths ([`Checked::paths_of`]), as text ([`Checked::text`],
@@ -30,8 +31,9 @@ use crate::{Error, crc32};
 pub const CHECKED: &str = "srp/checked";
 /// The first line of [`CHECKED`].
 pub const FORMAT: &str = "skhid checked files 1";
-/// Checked in every match, whatever its project.
-pub const ALWAYS: [&str; 1] = ["startup.cfg"];
+/// Checked in every match, whatever its project: the settings, and the
+/// movies a match draws (its interface and the players' icons).
+pub const ALWAYS: [&str; 3] = ["startup.cfg", "flash_movies/hud.swf", "flash_movies/player_icons.swf"];
 
 /// Sample each class independently so the number of texture variants cannot crowd out materials or shaders.
 const APPEARANCE: [&str; 3] = [
