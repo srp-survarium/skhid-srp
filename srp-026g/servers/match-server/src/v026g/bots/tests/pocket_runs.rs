@@ -814,3 +814,22 @@ fn pocket_sweep() {
         }
     }
 }
+
+/// [goal check] A bot on the pit's floor with a goal out of the pit: the regions refuse every such goal (no link of the grid
+/// leads out of a pocket), so the plays' check is not asked there (`Ctx::search_refuses`), and the play keeps a goal the drive
+/// reaches by the pit's ways out (`escape::tick`, the runs above).
+#[test]
+fn a_goal_out_of_a_pocket_is_left_to_the_pockets_ways_out() {
+    use crate::v026g::bots::plays::tests::Scenario;
+    use crate::v026g::bots::view::Mode;
+    let world = pit(0.9);
+    let grid = &world.grid;
+    let mut s = Scenario::field(Mode::Batteries);
+    s.tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);
+    let (inside, outside) = (Vec3::new(32.0, -0.9, 20.0), Vec3::new(50.0, 0.0, 20.0));
+    let (start, goal) = (grid.locate(inside, 1.0).unwrap(), grid.locate(outside, 1.0).unwrap());
+    assert!(grid.pocket_of(start).is_some() && grid.pocket_of(goal).is_none());
+    assert!(s.tactics.search_rules_out(start, goal, s.view.clock, Some(0), false).is_some(), "the regions refuse it");
+    s.bot(0, 0, inside);
+    assert!(!s.cx(0).search_refuses(outside, false), "left to the pit's ways out");
+}

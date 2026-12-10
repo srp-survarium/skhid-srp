@@ -953,6 +953,7 @@ pub fn plan_start_keeping(
             {
                 let cpu_us = spent(started_cpu);
                 count(&found, _stage, started.elapsed().as_secs_f64() * 1e6, cpu_us, 0, 1);
+                region_refusals::count(grid, from, to, &allowed, &found);
             }
             (Ok(answered_before_search(grid, found, allowed, weight, shut.as_deref())), None)
         }
@@ -1016,7 +1017,11 @@ pub fn plan_start_known(
     known: &Exhausted,
 ) -> Option<Route> {
     match regions.start_route_search_reaching(grid, from, to, &allowed, &region_ok, usize::MAX, reach) {
-        Err((found, _stage)) => answered_before_search(grid, found, allowed, None, None),
+        Err((found, _stage)) => {
+            #[cfg(test)]
+            region_refusals::count(grid, from, to, &allowed, &found);
+            answered_before_search(grid, found, allowed, None, None)
+        }
         Ok(_) => {
             #[cfg(test)]
             noway_memo::count(noway_memo::HITS, 1);
@@ -1047,6 +1052,39 @@ impl Exhausted {
     /// The floors the search expanded.
     pub fn floors(&self) -> usize {
         self.floors
+    }
+}
+
+/// [goal check] The bench's count of the plain searches ([`plan_start_keeping`], [`plan_start_known`]) the regions answered "no
+/// way" before a floor was searched, by which of `Regions::start_route_search_reaching`'s checks refused: the two floors in
+/// different pieces, no floor let through linking into the goal (entry), no chain of regions let through (corridor; or the
+/// corridor's widening). Test builds; logging only.
+#[cfg(test)]
+pub mod region_refusals {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+
+    use mapdata::{NodeId, Search, WalkGrid};
+
+    static COUNTS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+
+    pub fn count(grid: &WalkGrid, from: NodeId, to: NodeId, allowed: &impl Fn(NodeId) -> bool, found: &Search) {
+        if !matches!(found, Search::NoWay) {
+            return;
+        }
+        let n = grid.len();
+        let case = if from as usize >= n || to as usize >= n || !grid.may_reach(from, to) {
+            0
+        } else if from != to && !grid.entered_from(to, |b| b == from || allowed(b)) {
+            1
+        } else {
+            2
+        };
+        COUNTS[case].fetch_add(1, Relaxed);
+    }
+
+    /// Pieces, entry, corridor (or its widening).
+    pub fn counts() -> [u64; 3] {
+        std::array::from_fn(|k| COUNTS[k].load(Relaxed))
     }
 }
 
@@ -1342,6 +1380,18 @@ impl SearchEnd {
     /// same search from there ends the same.
     pub fn exhaustive(self) -> bool {
         matches!(self, Self::NoWay | Self::Regions | Self::NoExit)
+    }
+
+    /// [goal check] A word for the bench's rows.
+    #[cfg(test)]
+    pub fn short(self) -> &'static str {
+        match self {
+            Self::Found => "found",
+            Self::NoWay => "no way",
+            Self::Budget => "budget",
+            Self::Regions => "regions",
+            Self::NoExit => "no exit",
+        }
     }
 
     pub fn word(self) -> &'static str {
@@ -2849,7 +2899,7 @@ impl Route {
     /// falling down the route's own drop is on it); with none left it is
     /// off the route (infinitely far).
     pub fn progress(&mut self, feet: Vec3) -> (f32, f32) {
-        let (s, off, segment) = self.progress_at(feet);
+        let (s, off, segment) = self.progress_at(feet, true);
         self.segment = segment;
         (s, off)
     }
@@ -2857,11 +2907,18 @@ impl Route {
     /// [`Self::progress`] without advancing the route's segment cursor: avoids cloning the route for
     /// read-only progress checks.
     pub fn progress_readonly(&self, feet: Vec3) -> (f32, f32) {
-        let (s, off, _) = self.progress_at(feet);
+        let (s, off, _) = self.progress_at(feet, true);
         (s, off)
     }
 
-    fn progress_at(&self, feet: Vec3) -> (f32, f32, usize) {
+    /// [sprint link] [`Self::progress_readonly`] that the bench's `past_drop` and `below_walk` rows do not count: a look ahead
+    /// by the drive before the motor's own read, which those rows count (`drive::sprint_link_pace`).
+    pub fn progress_peek(&self, feet: Vec3) -> (f32, f32) {
+        let (s, off, _) = self.progress_at(feet, false);
+        (s, off)
+    }
+
+    fn progress_at(&self, feet: Vec3, _counted: bool) -> (f32, f32, usize) {
         if self.points.len() < 2 {
             return (0.0, self.end().distance_xz(feet), self.segment);
         }
@@ -2881,7 +2938,8 @@ impl Route {
             let s = self.along[segment] + t * length2.sqrt();
             let above = |from: f32| feet.y > self.highest_floor(from, s) + OFF_ROUTE_HEIGHT_M;
             #[cfg(test)]
-            if feet.y >= self.floor_at(s) - self.below_m(segment)
+            if _counted
+                && feet.y >= self.floor_at(s) - self.below_m(segment)
                 && !above(s - FALL_BACK_M)
                 && above(self.fall_back_from(segment, s))
             {
@@ -2903,7 +2961,7 @@ impl Route {
             }
         }
         #[cfg(test)]
-        if best.0.is_infinite() && only_new_rule {
+        if _counted && best.0.is_infinite() && only_new_rule {
             below_walk::count();
         }
         (self.along[best.1] + best.2, best.0, best.1)
@@ -3279,6 +3337,21 @@ impl Route {
     /// Whether waypoint `k` is reached by a sprint jump (the planner's label, [`Leap::SprintLedge`]).
     pub fn sprint_ledge(&self, k: usize) -> bool {
         self.points[k].jump == Some(Leap::SprintLedge)
+    }
+
+    /// [sprint link] The landing of the route's next jump from `s` (metres along it) when it takes off within `within` metres and
+    /// only a sprint gets up it: a sprint ledge, a sprint gap with no walking press (the motor refuses either while the sprint is
+    /// blocked, `Motor::jump_ahead`), or any other jump up more than the client's standing jump ([`mapdata::grid::STANDING_JUMP_M`]:
+    /// the motor's walk-in sprints at it, `Motor::pass`, and a walk-in at the walk's cap does not get up).
+    pub fn sprint_link_within(&self, s: f32, within: f32) -> Option<Vec3> {
+        let (k, before) = self.next_jump(s)?;
+        let sprint = match self.points[k].jump {
+            Some(Leap::SprintLedge) => true,
+            Some(Leap::SprintGap(press)) => press.walk.is_none(),
+            Some(_) => self.points[k].at.y - self.points[k - 1].at.y > mapdata::grid::STANDING_JUMP_M,
+            None => false,
+        };
+        (before <= within && sprint).then_some(self.points[k].at)
     }
 
     /// The landings of the drops the route makes from `s` to `within` metres on (a

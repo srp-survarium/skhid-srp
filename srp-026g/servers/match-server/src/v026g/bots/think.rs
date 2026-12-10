@@ -2038,6 +2038,21 @@ pub(super) fn decide(
         }
     };
     bot.rng = rng;
+    // [goal check] A new goal the drive's plain search would refuse at once, with no crossing asked (`Ctx::search_refuses`): a
+    // play whose own choice does not ask it (a teammate's spot, a threat's) is left now, as after the search's refusal, not stood
+    // at with no way while the search is asked again.
+    let refused_goal = match &step {
+        Step::Continue(intent) if !intent.straight => match intent.go {
+            Go::To { at, .. }
+                if !matches!(bot.intent.go, Go::To { at: old, .. } if old.distance_xz(at) <= super::drive::REPLAN_MOVED_M)
+                    && cx.search_refuses(at, intent.objective) =>
+            {
+                Some(at)
+            }
+            _ => None,
+        },
+        _ => None,
+    };
     // [owner-5] The log's lines the play's step wrote.
     super::nav_log::Lines::write(cx.lines.take(), &mut bot.nav_log, now);
     let step_name = running.step_name();
@@ -2054,6 +2069,25 @@ pub(super) fn decide(
         state.knowledge.hold_battery(hold);
     }
     match step {
+        // [goal check] Its new goal one the drive's search refuses at once: as after that search, the goal on cool-down
+        // (`unreachable.rs`) and the play set aside while it holds.
+        Step::Continue(_) if refused_goal.is_some() => {
+            #[cfg(test)]
+            super::tactics::goal_check_counts::left();
+            let until = now + unreachable::COOL_DOWN_MS;
+            if let Some(at) = refused_goal
+                && let Some(from) = tactics.world.grid.locate(me.feet, unreachable::STAND_M)
+            {
+                bot.unreachable.note(at, tactics.regions_reached(from), now);
+            }
+            if let Some(a) = bot.assignment.as_ref() {
+                bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
+                bot.features.memory.set_aside.push((a.kind, a.target, until));
+                take_ended(tuning, state, bot, a.kind, a.target, plays::collect::TakeEnd::NoWay, now, notes);
+            }
+            bot.end_play(now, "no way to its goal: the regions rule it out", notes);
+            state.next_commander = now;
+        }
         // Its goal one its own search proved no way to lately: the play
         // is left, set aside while the proof holds, for the commander to
         // choose again (not stood at the goal, searched every 500 ms).
