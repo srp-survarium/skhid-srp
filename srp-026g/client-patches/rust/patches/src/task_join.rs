@@ -1,5 +1,5 @@
 //! Patch 319: a join of the engine's tasks that cannot return while a task
-//! of the list still runs (docs/notes/client_patch.md section 3.139).
+//! of the list still runs (docs/notes/client_patch.md section 3.140).
 //!
 //! The game's join (thread_pool::wait_for_task_list 0x10D530) runs the
 //! list's children it can take, then names its thread's event as the list's

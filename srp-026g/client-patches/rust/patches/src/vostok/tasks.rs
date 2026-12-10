@@ -1,6 +1,6 @@
 //! The engine's task pool (vostok::tasks, the pool at [0xA86730]): the join
 //! of a task list, at its one function (`tasks.wait`, thread_pool::
-//! wait_for_task_list 0x10D530; patch 319, docs/notes/client_patch.md 3.139),
+//! wait_for_task_list 0x10D530; patch 319, docs/notes/client_patch.md 3.140),
 //! and the join a patch makes of the tasks it spawned ([`join_own_tasks`]).
 //!
 //! A task list is a task (vostok::tasks::task) whose children were spawned

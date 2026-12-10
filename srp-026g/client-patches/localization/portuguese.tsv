@@ -3863,6 +3863,14 @@ st_srp_ammo_scar_ap_desc	Cartuchos perfurantes 7.62x51 para a FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Balote
 st_srp_ammo_stats	Características da munição
+st_srp_armor_zone_arms	Braços
+st_srp_armor_zone_back	Costas
+st_srp_armor_zone_chest	Peito e pescoço
+st_srp_armor_zone_face	Rosto
+st_srp_armor_zone_feet	Pés
+st_srp_armor_zone_hands	Mãos
+st_srp_armor_zone_head	Cabeça
+st_srp_armor_zone_legs	Pernas
 st_srp_armour_set_bonus	Bônus de conjunto
 st_srp_armour_set_bonus_total	Bônus de conjunto (total)
 st_srp_artefact_501_description	Tempo de coleta de artefato:

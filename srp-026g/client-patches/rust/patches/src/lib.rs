@@ -281,6 +281,8 @@ pub mod sprint_recoil;
 pub mod recoil;
 // patch 317: a weapon's wall penetration, a wall's armour weighed as A / (1 + its srp_wall_pierce)
 pub mod wall_pierce;
+// patch 342: a round's own bonuses, its share of a wall's weighing and its chambering's time
+pub mod rounds;
 // patch 309: a weapon hidden while aimed leaves nothing in the scene
 pub mod weapon_hide;
 // patch 311: what a match's rules put in its project leaves it with the match

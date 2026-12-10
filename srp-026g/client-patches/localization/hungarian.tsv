@@ -3863,6 +3863,14 @@ st_srp_ammo_scar_ap_desc	Páncéltörő 7,62x51 lőszer az FN SCAR-H-hoz.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Golyó
 st_srp_ammo_stats	A lőszer statisztikái
+st_srp_armor_zone_arms	Karok
+st_srp_armor_zone_back	Hát
+st_srp_armor_zone_chest	Mellkas és nyak
+st_srp_armor_zone_face	Arc
+st_srp_armor_zone_feet	Lábfejek
+st_srp_armor_zone_hands	Kezek
+st_srp_armor_zone_head	Fej
+st_srp_armor_zone_legs	Lábak
 st_srp_armour_set_bonus	Szettbónusz
 st_srp_armour_set_bonus_total	Szettbónusz (teljes)
 st_srp_artefact_501_description	Artefaktum begyűjtésének ideje:
