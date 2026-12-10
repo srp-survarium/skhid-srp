@@ -3863,6 +3863,14 @@ st_srp_ammo_scar_ap_desc	Бронебойные патроны 7.62x51 для FN
 st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H
 st_srp_ammo_slug	Пуля
 st_srp_ammo_stats	Характеристики патронов
+st_srp_armor_zone_arms	Руки
+st_srp_armor_zone_back	Спина
+st_srp_armor_zone_chest	Грудь и шея
+st_srp_armor_zone_face	Лицо
+st_srp_armor_zone_feet	Ступни
+st_srp_armor_zone_hands	Кисти
+st_srp_armor_zone_head	Голова
+st_srp_armor_zone_legs	Ноги
 st_srp_armour_set_bonus	Бонус набора
 st_srp_armour_set_bonus_total	Бонус набора (общий)
 st_srp_artefact_501_description	Время сбора артефакта:

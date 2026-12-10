@@ -3863,6 +3863,14 @@ st_srp_ammo_scar_ap_desc	Panssarinläpäiseviä 7.62x51-patruunoita FN SCAR-H:ll
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_stats	Ammustilastot
+st_srp_armor_zone_arms	Käsivarret
+st_srp_armor_zone_back	Selkä
+st_srp_armor_zone_chest	Rinta ja kaula
+st_srp_armor_zone_face	Kasvot
+st_srp_armor_zone_feet	Jalkaterät
+st_srp_armor_zone_hands	Kädet
+st_srp_armor_zone_head	Pää
+st_srp_armor_zone_legs	Jalat
 st_srp_armour_set_bonus	Settibonus
 st_srp_armour_set_bonus_total	Settibonus (koko setti)
 st_srp_artefact_501_description	Artefaktin keräämiseen kuluva aika:
