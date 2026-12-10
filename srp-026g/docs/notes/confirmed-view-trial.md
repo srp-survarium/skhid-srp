@@ -143,12 +143,62 @@ little (4.7 cm instead of 1.5 at 40 ms pings), so one age is enough for the firs
 
 ## What is in a world
 
-In a trial match, each place's player state carries a 73-byte record under tag 0x57
-(`rewind::Record`, its layout in the crate's documentation): the ring and the declared age.
-It is in every history item, the hash and an uploaded world, so a late joiner or a resynced
-game holds it from its first tick. The exe patch that writes it adds its view to
-`srp-validate` in the same PR, with the kit byte's domain (`rewind::Choice`) and the
-static-info entry.
+In a trial match every player's state carries the record (`rewind::Record`: the ring and the
+declared age; its 73 bytes in the crate's documentation). It is in every history item, the
+hash and an uploaded world, so a late joiner or a resynced game holds it from its first tick.
+
+**The framing.** The block is 74 bytes: the tag 0x57, then the record's 73. No length prefix
+(the size is fixed; another version is another tag). It comes first of the blocks our patches
+add to a player's state:
+
+```text
+ ...                                  base_player::serialize's own fields
+ bool  m_respawn_disabled             the last native field (0x00 or 0xFF)
+ 74    0x57, rewind::Record           every state of a trial match; none in any other
+ var   the observer turn's record     optional (its first byte 0x54, 0x55 or 0x56)
+ 32    patch 78's carry snapshot      its first byte the version, 2
+ 11    patch 206's second sights      optional
+ 5     the last shared Spring move    optional (its last byte 0x53)
+```
+
+- Read forward, the byte after `m_respawn_disabled` says what follows: 0x57 this block,
+  0x54..=0x56 the turn's record, 2 the carry. So a reader that does not know the match's rule
+  can still find it, and the blocks after it keep their lengths and their own rules (the
+  two optional ones at the end are told apart by what is left, which this block does not
+  change).
+- Whether it may be there is the match's rule: required in every player's state when the
+  static info has the entry `{13, 2, cap, forward}`, refused when it has not. The check knows
+  the match as it knows its mode.
+- The exe writes it at `carry.save` and reads it at `carry.load` before the turn's record
+  (hook order -2; the turn's is -1, the carry's 0), for the dead as for the living (a dead
+  player's ring keeps his last life's roots, which no path uses).
+- The record's times are checked against the world's (`Record::decode`'s `now`): the time
+  of the history item the state is in.
+
+The exe patch that writes it adds its view to `srp-validate` in the same PR, with the kit
+byte's domain (`rewind::Choice`) and the static-info entry.
+
+## What the trial counts
+
+For the per-match summary (the measurement's part). Every count is a game's own: of what it
+showed and of shots its own player fired or took.
+
+- **Shown against final.** Once a grid tick G for each other living player: the place this
+  game drew him at in its first frame at or after G, against his final place then (the
+  ring's root of G once G is behind the event horizon). In cm, as counts in the bins 2, 5,
+  10, 20, 40 and over, with the sum and the greatest. Kept apart by what he finally did
+  around G: a jump or fall (over 1.5 m/s up or down), a reversal (his horizontal velocity
+  turned by over 120 degrees within 150 ms, above 1.5 m/s before and after), an abrupt stop
+  (over 2.5 m/s lost in one tick), and the rest.
+- **Shown from a place that later moved.** The same ticks, counted when the ring's root the
+  draw used was not its final one, with the cm it moved.
+- **Rewound hits.** Each kept hit of a bullet on a player with an age over 0, where this
+  game's player is the shooter or the target, each side counted apart: the age (ms, sum and
+  greatest), the cm from the place tested to the target's own feet at that grid step (the
+  same bins), and how many had the level between the bullet's start and the target's middle
+  at that step (hit behind cover).
+- **Markers.** Of this game's player's bullets: hit markers shown at once with no kept hit
+  of that bullet, and kept hits with no marker.
 
 ## Parts
 
