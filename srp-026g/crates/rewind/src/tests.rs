@@ -326,4 +326,8 @@ fn records_round_trip_and_refuse_what_they_never_write() {
     off_grid[69..73].copy_from_slice(&4010u32.to_le_bytes());
     assert_eq!(Record::decode(&off_grid, now), Err(Fault::DeclaredTime), "declared at a grid time");
     assert_eq!(Record::decode(&bytes, t(4000)), Ok(record), "at its own time");
+    // a game's own load has no world time to hold them against; the rest as ever
+    assert_eq!(Record::decode_checked(&bytes), Ok(record));
+    assert_eq!(Record::decode_checked(&off_grid), Err(Fault::DeclaredTime));
+    assert_eq!(Record::decode_checked(&nowhere), Err(Fault::RootPlace { slot: 1 }));
 }

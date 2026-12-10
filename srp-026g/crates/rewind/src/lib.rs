@@ -554,6 +554,19 @@ impl Record {
     /// The record of a world whose time is `now`: the bytes
     /// [`Record::encode`] writes at or before that time, and no others.
     pub fn decode(bytes: &[u8; Self::SIZE], now: Time) -> Result<Record, Fault> {
+        Self::read(bytes, Some(now))
+    }
+
+    /// The record of a state this game loads from its own history or from a
+    /// world the check has passed (the game's reader does not have the
+    /// world's time): the bytes [`Record::encode`] writes, its times not
+    /// held against a world's.
+    pub fn decode_checked(bytes: &[u8; Self::SIZE]) -> Result<Record, Fault> {
+        Self::read(bytes, None)
+    }
+
+    fn read(bytes: &[u8; Self::SIZE], now: Option<Time>) -> Result<Record, Fault> {
+        let ahead = |time: Time| now.is_some_and(|now| now.since(time).is_none());
         if bytes[0] != Self::VERSION {
             return Err(Fault::Version(bytes[0]));
         }
@@ -571,7 +584,7 @@ impl Record {
                 continue;
             }
             let time = Time(u32_at(at));
-            if !time.on_grid() || time.slot() != index || now.since(time).is_none() {
+            if !time.on_grid() || time.slot() != index || ahead(time) {
                 return Err(Fault::RootTime { slot });
             }
             let feet: Vec3 = core::array::from_fn(|n| f32::from_bits(u32_at(at + 4 + 4 * n)));
@@ -586,7 +599,7 @@ impl Record {
             0 if bytes[d + 1..].iter().all(|&b| b == 0) => Declared::Never,
             1 => {
                 let at = Time(u32_at(d + 3));
-                if !at.on_grid() || now.since(at).is_none() {
+                if !at.on_grid() || ahead(at) {
                     return Err(Fault::DeclaredTime);
                 }
                 Declared::Since { before: level(bytes[d + 1])?, now: level(bytes[d + 2])?, at }
