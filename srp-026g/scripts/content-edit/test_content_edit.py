@@ -482,11 +482,12 @@ class MapEditorEdits(unittest.TestCase):
             W + 'wpn_even.options': card({'bullet_pierce': 0.2}),
             # The same with wall penetration 0.1 (exe patch 317): brick weighs 0.2 / 1.1, through, 18 %.
             W + 'wpn_walls.options': card({'bullet_pierce': 0.2, 'srp_wall_pierce': 0.1}),
-            # The VSSK (0.7): VPS (x 1.2 = 0.84) gets through stone keeping 32 %; PT (x 1.0) meets
-            # stone's 0.7 and stops there: concrete, keeping 94 %.
+            # The VSSK (0.7): VPS (x 1.2 = 0.84) gets through stone keeping 32 %; PT (x 1.0) would meet
+            # stone's 0.7 and stop there, but its own wall penetration 0.3 (exe patch 342) weighs stone
+            # 0.7 / 1.3: through, keeping 44 %.
             W + 'wpn_vssk.options': card({'bullet_pierce': 0.7}),
             W + 'ammo/vps.options': card({}, {'k_arp': 1.2}),
-            W + 'ammo/pt.options': card({}, {'k_arp': 1.0}),
+            W + 'ammo/pt.options': card({}, {'k_arp': 1.0, 'srp_wall_pierce': 0.3}),
             W + 'ammo/ap.options': card({}, {'k_arp': 1.2}),
             W + 'ammo/fmj.options': card({}, {'k_arp': 1.1}),
             W + 'ammo/spare.options': card({}, {'k_arp': 1.0}),
@@ -514,7 +515,7 @@ class MapEditorEdits(unittest.TestCase):
             self.assertEqual(got, {'ammo/ap.options': '1:2:st_concrete:44',
                                    'ammo/fmj.options': '1:2:st_concrete:32 2:0:st_glass:100',
                                    'ammo/even.options': '7:0:st_glass:100 12:1:st_brick:18',
-                                   'ammo/vps.options': '9:3:st_stone:32', 'ammo/pt.options': '9:2:st_concrete:94'})
+                                   'ammo/vps.options': '9:3:st_stone:32', 'ammo/pt.options': '9:3:st_stone:44'})
             # No weapon grows; a round no weapon fires gets no line.
             for p in ('wpn_rifle.options', 'wpn_pistol.options', 'wpn_lonely.options', 'wpn_even.options',
                       'wpn_walls.options', 'ammo/spare.options'):
@@ -863,7 +864,20 @@ class OtherTables(unittest.TestCase):
         self.assertEqual(ce.stats_cells(torso, 0, columns, 'torso/t'),
                          {'armor': '0.55', 'back': '0.4', 'arms': '0.3', 'ano': '0.25', 'movement': '1113',
                           'experience': '', 'regen': '1094'})
-        self.assertEqual(ce.armour_card(torso)[6], '55')
+        self.assertEqual({p: t for p, t in ce.armour_card(torso).items() if p != 15}, {194: '55', 195: '40', 196: '30', 8: '25'})
+
+    def test_an_armour_card_shows_its_zones_where_they_differ(self):
+        def torso(arms, lines):
+            boxes = {'front': 0.6, 'back': 0.6, 'left_forearm': arms, 'right_forearm': arms}
+            return config({'hit_params': {b: {'hit_types': {'ranged': {'armor': v}}} for b, v in boxes.items()},
+                           'parameters': {'weight': 6.5},
+                           'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': '0'} for p in lines]}})
+        self.assertEqual(ce.armour_card(torso(0.5, [194, 195, 196, 15])),
+                         {194: '60', 195: '60', 196: '50', 15: '6.5'})
+        self.assertEqual(ce.armour_card(torso(0.6, [6, 15])), {6: '60', 15: '6.5'})
+        for arms, lines in ((0.5, [6, 15]), (0.6, [194, 195, 196, 15]), (0.5, [194, 196, 15])):
+            with self.assertRaises(ValueError):
+                ce.armour_card(torso(arms, lines))
 
 
     def test_an_armour_rows_built_ins_are_kept_in_the_columns_order(self):
