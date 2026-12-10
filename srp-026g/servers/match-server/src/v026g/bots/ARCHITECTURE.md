@@ -52,7 +52,6 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `body.rs`: where a bot's body is between two worlds: reckoned from its inputs, put right by each world.
 - `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft.
 - `objective.rs`: what a match is won by, asked as questions (`Mode`, `ModeRules`, `ObjectiveMap`, `TeamObjectiveView`): the one mode seam.
-- `objective_actor.rs`: who does the scoring act now, and who acts against the team's objective.
 - `maps.rs`: the maps the bots path on: one `mapdata::World` and `TacticsBase` per project, built off the match loop.
 - `maps_cache.rs`: a map pre-build through the shared cache of built maps.
 - `layers.rs`: what the match is told of its map besides the walk grid (`MapLayers`: routes, bushes, grass).
