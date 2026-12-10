@@ -1112,13 +1112,11 @@ A kill: {silver} silver, {xp} experience	Egy ölés: {silver} ezüst, {xp} tapas
 A weapon's own rolls first, then gear, skills and artefacts	Először a fegyver saját bónuszai, aztán a felszerelés, a képességek és az artefaktumok
 After	Utána
 After armour = damage × (1 − (armour − penetration))	Páncél után = sebzés × (1 − (páncél − páncélátütés))
-Aim and breath	Célzás és légzés
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Páncél: a talált testrészen viselt minden tárgy, összeadva; páncélátütés: minden távolságon ugyanannyi
-At most 3 an item, one of a kind	Tárgyanként legfeljebb 3, mindegyik más fajta
+At most {n} an item, one of a kind	Tárgyanként legfeljebb {n}, mindegyik más fajta
 Both at once	Mindkettő egyszerre
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	A sebzés egyenletesen csökken a középpontbeli {max} értékről {min} értékre {radius} távolságig; a páncél nem állítja meg
 Damage {damage}, penetration {pierce}: after armour {after}	Sebzés {damage}, páncélátütés {pierce}: páncél után {after}
-Dead	Halál
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Minden lövés megrántja a nézetet; folyamatos tűznél a rántások összeadódnak, mielőtt a fegyver visszatér
 Every piece of a set worn: the set's bonus, on top of the rolls	Egy szett minden darabja viselve: a szett bónusza, a bónuszokon felül
 Falls	Esések
@@ -1152,7 +1150,7 @@ Reload {time}	Újratöltés {time}
 Reroll {reroll}, upgrade {upgrade} silver	Újrasorsolás {reroll}, fejlesztés {upgrade} ezüst
 Respawn	Újraéledés
 Rolls	Véletlen bónuszok
-Selling pays a quarter of the price	Eladáskor az ár negyedét kapod
+Selling pays {share} of the price	Eladáskor az ár {share} részét kapod
 Slow = stopping power of the hits in the last {window}, added; at most {cap}	Lassulás = az utolsó {window} találatainak megállítóereje, összeadva; legfeljebb {cap}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Szórás = a fegyveré + a testhelyzeté + a lövéseké; teljes célzásnál csak a fegyveré
 Spread and recoil	Szórás és visszarúgás
@@ -1160,9 +1158,9 @@ Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} aft
 Stacking	Összeadódás
 Stamina	Energia
 Stamina 0	Energia 0
-Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Erő = ölések ÷ halálok a meccs szintjén; az erős játékosok (2 és fölötte) egyenlően oszlanak el
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Erő = ölések ÷ halálok a meccs szintjén; az erős játékosok ({kd} és fölötte) egyenlően oszlanak el
 Teams	Csapatok
-Three grades a kind, weakest first: {chances}	Fajtánként három fokozat, a leggyengébbtől: {chances}
+{n} grades a kind, weakest first: {chances}	Fajtánként {n} fokozat, a leggyengébbtől: {chances}
 Through a wall: damage, penetration and speed × the share it keeps	Falon át: sebzés, páncélátütés és sebesség × a megmaradó arány
 Up to	Eddig
 Wall armour	Fal páncélja
@@ -1189,7 +1187,6 @@ A hit {each} × {k}; the most {most}	Találatonként {each} × {k}; legfeljebb {
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Egy találat: a páncél utáni sebzés × a testrész aránya a készletébe megy, × a fájdalomaránya pedig a fájdalomba; a fájdalomcsillapítók csökkentik a fájdalomarányt
 A hit: stamina −{base} × {k} = −{drain}	Egy találat: energia −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Célzási idő = a fegyveré × (1 + a bónusza) × (1 + a lenti összeg)
-Aim {aim}; breath hold {hold}; sway × {sway}	Célzás {aim}; lélegzet-visszatartás {hold}; imbolygás × {sway}
 Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Lélegzet-visszatartás {hold} × (1 + a lenti összeg); végig tartva vagy sebesülésnél: kifulladás, új visszatartás csak {wait} múlva
 Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Teherbírás {most}: sebesség {speed}, sprint energiája ×{spend}, {sprint}
 Carried	Cipelt súly
@@ -1197,46 +1194,40 @@ Each foot {foot}, pain −{pain}	Lábfejenként {foot}, fájdalom −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Egy jellemzőn minden előbb összeadódik, majd egyszer hat: érték × (1 + összeg)
 Height	Magasság
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Újratöltés = újratöltési idő × (1 + a fegyver bónusza) ÷ (1 + a lenti összeg)
-Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Újraéledés = a mód ideje × (1 + a lenti összeg), felfelé kerekítve 0,05 mp-re
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Újraéledés = a mód ideje × (1 + a lenti összeg), felfelé kerekítve {step}-re
 Respawn {base} × {k} = {time}	Újraéledés {base} × {k} = {time}
 Spawn protection {time}; firing ends it	Megjelenési védelem {time}; a lövés megszünteti
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} másodpercenként: egy teli csík {time} alatt fogy el
 Weapon's aim time roll	A fegyver célzásiidő-bónusza
 Weapon's reload roll	A fegyver újratöltési bónusza
 Weapon's stopping power roll	A fegyver megállítóerő-bónusza
-a leg breaks: no sprint, no jump for 8 s	eltörik egy láb: nincs sprint és ugrás 8 mp-ig
-after armour {d}	páncél után {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefaktum): célzási idő {passive} felszerelve, aktívan még {active}
 {name} (artefact, while active): slow × {k}	{name} (artefaktum, aktívan): lassulás × {k}
 {name} (skill)	{name} (képesség)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (képesség): a karok és lábak életereje fokozatonként +{p}
 {name} (skill): starts {s} sooner a rank	{name} (képesség): fokozatonként {s} korábban indul
-{name} (skill): the painkiller's factor −{p} a rank	{name} (képesség): a fájdalomcsillapító szorzója fokozatonként −{p}
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (képesség): {painkiller} hatása {base} → {ranks}
+{name} lasts {time}	{name} hatása {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (képesség, aktív {painkiller} mellett): lassulás × {list} fokozatonként
 {name}, after its heal: pain × {k}	{name}, a gyógyítása után: fájdalom × {k}
 {name}: pain × {k}	{name}: fájdalom × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} / {max}: kiürül {n} találattal; a fájdalom {m} találattal
 No players yet	Még nincs játékos
 Side {n}	{n}. oldal
-★: strong, K/D 2 or more	★: erős, K/D 2 vagy több
-{slot} roll	{slot}: bónusz
+★: strong, K/D {kd} or more	★: erős, K/D {kd} vagy több
 A hit	Találatonként
 A second	Másodpercenként
 Acid	Sav
 Armour on {part}	Páncél: {part}
-Behind the first part: the weapon's least damage; penetration × (least ÷ damage)	Az első rész mögött: a fegyver legkisebb sebzése; páncélátütés × (legkisebb ÷ sebzés)
 Blunt	Ütés
 Burner	Égető
 Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Sebzés másodpercenként × (1 − (szigetelés − a zóna áthatolása)), minden eltalált részre
 Dead in {time}	Halál {time} alatt
-Each part's own armour; a pool hit twice takes only the bigger hit	Minden résznek saját páncélja van; a kétszer eltalált készlet csak a nagyobb találatot kapja
 Electra	Elektra
 Empty in	Kiürül
 Frogs	Békák
 Fruit	Gyümölcsök
 Gas	Gáz
-Hit {n}	{n}. találat
-Loses	Veszít
 No damage	Nincs sebzés
 Not lethal	Nem halálos
 One bullet, two parts	Egy lövedék, két rész
@@ -1255,8 +1246,24 @@ roll	bónusz
 {name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (képesség): csak a lövedékek és repeszek a zónában, nem maga a zóna
 {name}, while on: no toxins through the face	{name}, amíg be van kapcsolva: nem jut méreg az arcon át
 {name}: infection from toxins × {k}	{name}: fertőzés mérgektől × {k}
-{pool} −{most}, not −{sum}	{pool} −{most}, nem −{sum}
 Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Súly = minden tárgy súlya × (1 + a súlybónuszai) × darabszám; egy töltény a tár súlya ÷ a tár mérete, a fegyverben is
 Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Határ = {max} kg + a lenti választás; t = (súly − {min}) ÷ (határ − {min}), 0 és 1 között
 Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Sebesség {speed} × (1 + a lenti csökkentések) × t; sprint állóképesség × (1 + {spend} × t); a határon nincs sprint
 Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Továbbá: a teherbírás határán, akkumulátorral vagy a vadászat ereklyéjével a kézben, célzás, lövés, guggolás vagy hátrálás közben
+Aim time {time}	Célzási idő {time}
+Breath hold	Lélegzet-visszatartás
+Breath hold {time}	Lélegzet-visszatartás {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Továbbrepül a nagy távolságú sebzésével: {damage} (a páncélátütés vele csökken: {from} → {to})
+Hits {part}: {damage} after its armour	Eltalálja: {part}: {damage} a páncél után
+Pain takes {share} of it: {damage}	A fájdalom ennek {share}-át kapja: {damage}
+Sway	Kilengés
+Sway × (1 + the sum below)	Kilengés × (1 + a lenti összeg)
+Sway × {k}	Kilengés × {k}
+{name} takes it to {damage}	{name} lecsökkenti erre: {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — csak a nagyobb találat számít, nem {a} + {b}
+Body doll colours	A testfigura színei
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	A HUD a részt a készlete egészsége szerint színezi: teli állapotban sehogy, a regenerációs határig narancs, onnan 0-ig vörösbe
+Regenerates up to {limit}	Regenerálódik eddig: {limit}
+{name} (skill): up to {limit}	{name} (képesség): eddig: {limit}
+no sprint, no jump for {time}	nincs sprint és ugrás {time}-ig
+wider spread; both: no aim, no grenades, no two-handed weapons	nagyobb szórás; mindkettő: nincs célzás, gránát, kétkezes fegyver

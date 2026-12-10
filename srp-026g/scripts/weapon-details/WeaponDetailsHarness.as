@@ -813,10 +813,35 @@ package {
    Loc.setData(texts("english"));
    require(misses.length==0,"zone names fit: "+misses.join("; "));
   }
+  // The live data: the Keeper's vest (edge_torso_5: Armor 81, Isolation 25, 10 kg), its isolation roll
+  // 1022 (+15), and float 40 as srp packs the artefact tree (skills_tree.options): Resistance's
+  // rank, Keeper 8, Spring II 32, Larkspur II 128, Cascade 256, Artifact Sight 4096, Courier 16384.
+  private static const ARTEFACT_TREE:int=8|32|128|256|4096|16384;
+  private function keeperVest(roll:Boolean):Object {
+   var d:Object=armour("25");d.properties[0].prop_value="81";d.properties[2].prop_value="10.0";
+   if(roll)d.modifiers=[{icon:1,textValue:"Isolation: +15\n",props:[{prop_id:8,prop_value:"15"}]}];
+   return d;
+  }
   private function isolationChecks():void {
    Scene.isShift=false;
    var d:Object,other:Object=armour("10");
-   for each(var c:Array in [[0,"30"],[1,"30 -> 35"],[5,"30 -> 55"],[5|8|16|3<<9,"30 -> 55"],[6,"30"],[7<<9|3,"30"],[2.5,"30"],[16384+2,"30"]]){
+   // Resistance at each rank beside every other artefact skill, Courier's bit 14 among them (a kit
+   // with Courier showed no isolation before: the movie refused float 40 from 2^14, the exe from 2^15).
+   for(var rank:int=0;rank<=5;rank++){
+    profile.setKitModifiers(kitFloats({40:ARTEFACT_TREE|rank}));
+    Scene.isAlt=true;d=keeperVest(false);shows(d,other);
+    var want:String=rank==0?"25":"25 -> "+(25+5*rank);
+    require(nativeText(cards[0],"Isolation")==want && nativeText(cards[0],"Armor")=="81" && nativeText(cards[0],"Weight")=="10kg","keeper vest, the whole tree, Resistance "+rank+": "+nativeText(cards[0],"Isolation"));
+    d=keeperVest(true);shows(d,other);
+    require(nativeText(cards[0],"Isolation")=="25 -> "+(40+5*rank),"keeper vest with its roll, Resistance "+rank+": "+nativeText(cards[0],"Isolation"));
+    Scene.isAlt=false;shows(d,other);
+    require(nativeText(cards[0],"Isolation")=="40","released, Resistance "+rank+": "+nativeText(cards[0],"Isolation"));
+   }
+   // Past bit 14 is no artefact skill at all, in the exe as here.
+   profile.setKitModifiers(kitFloats({40:ARTEFACT_TREE|5|32768}));Scene.isAlt=true;d=keeperVest(false);shows(d,other);
+   require(nativeText(cards[0],"Isolation")=="25","bit 15: no skill: "+nativeText(cards[0],"Isolation"));
+   Scene.isAlt=false;
+   for each(var c:Array in [[0,"30"],[1,"30 -> 35"],[5,"30 -> 55"],[5|8|16|3<<9,"30 -> 55"],[6,"30"],[7<<9|3,"30"],[2.5,"30"],[16384+2,"30 -> 40"],[32768+2,"30"]]){
     profile.setKitModifiers(kitFloats({40:c[0]}));
     Scene.isAlt=true;d=armour("30");shows(d,other);
     require(nativeText(cards[0],"Isolation")==c[1] && nativeText(cards[0],"Armor")=="60" && nativeText(cards[0],"Weight")=="6kg","float 40 "+c[0]+": "+nativeText(cards[0],"Isolation"));

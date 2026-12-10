@@ -640,3 +640,19 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .fx-chip .fx-icon { height:16px; vertical-align:-3px }
 .formula .f .fx-icon { height:22px }
 .fx-glyph { width:16px; height:16px; margin-right:4px; vertical-align:-3px }
+/* A card's numbered steps (wiki/formulas.js `stepList`) */
+.fx-steps { margin:0; padding-left:1.4em; font:.82rem/1.5 var(--data); color:var(--ink-2) }
+.fx-piece { grid-template-columns:36px auto; grid-template-rows:auto }
+/* The body doll's card (wiki/formulas.js `doll`): the HUD doll and the pool's states, the ones in force bold */
+.fx-doll-outline { fill:var(--ink-3) }
+.fx-states { margin:0; padding-left:1.1em; font:.8rem/1.45 var(--body); color:var(--ink-3) }
+.fx-states .fx-on { color:var(--ink); font-weight:700 }
+/* A pool's outcome when a hit empties it (wiki/formulas.js `outcome`): the calculator's tags and colours */
+.fx-outcome { display:inline-flex; align-items:baseline; gap:5px; flex-wrap:wrap }
+.fx-outcome small { margin:0; font:.72rem var(--body); color:var(--ink-3) }
+.fx-tag { display:inline-block; font:700 .66rem var(--display); letter-spacing:.08em; text-transform:uppercase; border:1px solid currentColor; padding:0 5px; border-radius:2px }
+.fx-tag.kill { color:var(--bad) }
+.fx-tag.cripple { color:#a8741a }
+@media (prefers-color-scheme:dark) { .fx-tag.cripple { color:#d9a441 } }
+.fx-tags { margin:0; display:flex; flex-wrap:wrap; gap:4px 10px }
+.fx-tags:empty { display:none }

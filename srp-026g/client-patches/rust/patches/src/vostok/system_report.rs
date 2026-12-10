@@ -5,6 +5,7 @@
 //! long (GetAdaptersAddresses with VPN or virtual adapters, a driver's
 //! EnumDisplaySettings). The raw identifiers go only to the patch, which
 //! hashes them; [`SURVEY`] owns the result.
+use super::files::{File, Path};
 use super::{Lock, Thread, generated};
 use crate::raw;
 use core::ffi::{CStr, c_void};
@@ -322,12 +323,38 @@ pub(crate) fn own() -> Reading<[u8; 16]> {
     if let Ok((REG_BINARY, 16)) = registry.value(&key, &NAME, &mut id) {
         return Reading::Read(id);
     }
-    let Some(random) = function(c"advapi32.dll", c"SystemFunction036") else { return Reading::Unread };
-    // SAFETY: RtlGenRandom's own export (advapi32's SystemFunction036), our 16 bytes.
-    if unsafe { raw::engine_rtl_gen_random(random, id.as_mut_ptr().cast(), 16) } == 0 {
-        return Reading::Unread;
-    }
+    let Some(id) = random() else { return Reading::Unread };
     if registry.set_binary(&key, &NAME, &id) { Reading::Read(id) } else { Reading::Unread }
+}
+
+/// 16 random bytes (RtlGenRandom).
+fn random() -> Option<[u8; 16]> {
+    let call = function(c"advapi32.dll", c"SystemFunction036")?;
+    let mut bytes = [0u8; 16];
+    // SAFETY: RtlGenRandom's own export (advapi32's SystemFunction036), our 16 bytes.
+    (unsafe { raw::engine_rtl_gen_random(call, bytes.as_mut_ptr().cast(), 16) } != 0).then_some(bytes)
+}
+
+/// The game install's own id: 16 random bytes in `skhid.id` beside the exe
+/// (the working folder), written the first time the game runs there. The
+/// id is what the file holds after the write: two games started at once
+/// tell the same one.
+pub(crate) fn game_install() -> Reading<[u8; 16]> {
+    let Some(file) = Path::new(b"skhid.id\0") else { return Reading::Unread };
+    let stored = || {
+        // A byte of room past the id: a longer file is not one.
+        let mut bytes = [0u8; 17];
+        let read = File::open(file)?.read(&mut bytes)?;
+        <[u8; 16]>::try_from(bytes.get(..read as usize)?).ok()
+    };
+    if let Some(id) = stored() {
+        return Reading::Read(id);
+    }
+    let Some(id) = random() else { return Reading::Unread };
+    let Some(mut made) = File::create_always(file) else { return Reading::Unread };
+    made.write(&id);
+    drop(made);
+    stored().map_or(Reading::Unread, Reading::Read)
 }
 
 /// SMBIOS ('RSMB' of GetSystemFirmwareTable) as `parse` reads its bytes;

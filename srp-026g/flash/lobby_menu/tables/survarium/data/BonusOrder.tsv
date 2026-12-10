@@ -65,6 +65,7 @@ lines	8	Isolation	isolation insulation	ARMOR	st_srp_bonus_tip_isolation
 lines	11	Oxygen capacity	oxygen capacity air	ARMOR	st_srp_bonus_tip_oxygen
 lines	1	Damage	damage dmg	DAMAGE	st_srp_bonus_tip_damage
 lines	3	Armor penetration	penetration armor armour piercing	DAMAGE	st_srp_bonus_tip_penetration
+lines	132	Stopping power	stopping power slow stagger	DAMAGE	st_srp_bonus_tip_stopping_power
 lines	192	Wall penetration	wall penetration pierce walls	DAMAGE	st_srp_bonus_tip_wall_pierce
 lines	4	Rate of fire	rpm rate fire firerate	DAMAGE	st_srp_bonus_tip_rate_of_fire
 lines	2	Dispersion	spread dispersion accuracy	ACCURACY	st_srp_bonus_tip_dispersion
