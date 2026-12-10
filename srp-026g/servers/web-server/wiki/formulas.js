@@ -330,12 +330,19 @@ function sources(param, onSum, show = signed) {
   let roll = 0;
   const sum = () => [...picked.values()].reduce((a, b) => a + b, 0) + roll + [...skills.values()].reduce((a, b) => a + b, 0);
   const box = el("div", { class: "fx-sources" });
-  const things = [...src.items, ...src.sets];
+  // One chip a (slot, value): the items of a slot that give the same are one choice, its first
+  // item's icon, every name in its title.
+  const things = [];
+  for (const thing of [...src.items, ...src.sets]) {
+    const same = things.find(t => t.group === thing.group && t.value === thing.value && thing.slot);
+    if (same) same.names.push(thing.name);
+    else things.push({ ...thing, names: [thing.name], label: thing.slot || thing.name });
+  }
   if (things.length) {
     const icons = el("div", { class: "fx-items" });
     for (const thing of things) {
-      const b = el("button", { type: "button", class: "fx-item", title: thing.name, "aria-pressed": "false" },
-        thing.icon ? el("img", { src: thing.icon, alt: "" }) : null, el("span", { text: thing.name }), el("b", { text: show(thing.value) }));
+      const b = el("button", { type: "button", class: "fx-item", title: thing.names.join(", "), "aria-pressed": "false" },
+        thing.icon ? el("img", { src: thing.icon, alt: "" }) : null, el("span", { text: thing.label }), el("b", { text: show(thing.value) }));
       b.addEventListener("click", () => {
         const on = b.getAttribute("aria-pressed") !== "true";
         for (const other of icons.children) if (other.dataset.group === thing.group) other.setAttribute("aria-pressed", "false");
@@ -469,7 +476,7 @@ CARDS.fall = box => {
     out.textContent = Tf("Each foot {foot}, pain −{pain}", { foot: hp(foot), pain: hp(pain) }) + (status ? `; ${status}` : "");
   };
   box.append(
-    row(T("Height"), slider(0, 15, 0.25, state.h, v => `${v} ${M}`, v => { state.h = v; paint(); })),
+    row(T("Height"), slider(0, 10, 0.25, state.h, v => `${v} ${M}`, v => { state.h = v; paint(); })),
     sources("fall_damage", v => { state.sum = v; paint(); }),
     out);
   paint();
@@ -540,6 +547,7 @@ CARDS.teams = box => {
       el("div", {}, el("span", { class: "fx-label", text: Tf("Side {n}", { n: 2 }) }), el("ul", {}, ...side(1)))),
       el("p", { class: "fx-chain", text: T("★: strong, K/D 2 or more") }));
   };
-  box.append(row(T("Match level"), slider(0, levels.length - 1, 1, levels.length - 1, v => String(levels[v].level), paint)), out);
-  paint(levels.length - 1);
+  const most = levels.reduce((best, room, i) => (room.players.length > levels[best].players.length ? i : best), 0);
+  box.append(row(T("Match level"), slider(0, levels.length - 1, 1, most, v => String(levels[v].level), paint)), out);
+  paint(most);
 };

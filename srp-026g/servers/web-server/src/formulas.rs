@@ -582,6 +582,10 @@ fn sources(lang: Lang, param: &str) -> Value {
             "icon": icons::url(IconSet::Item, name),
             "value": value,
             "group": group,
+            "slot": dictionary
+                .item(dict_id)
+                .and_then(|i| modifiers::Group::of(i.category))
+                .map_or_else(String::new, |g| modifiers::text(lang, g.name_key())),
         })
     };
     let items: Vec<Value> = dictionary
@@ -629,6 +633,7 @@ fn sources(lang: Lang, param: &str) -> Value {
             (value != 0.0).then(|| {
                 let mut v = item(piece.dict_id, value, "set".to_owned());
                 v["name"] = json!(modifiers::text(lang, set.name_key()));
+                v["slot"] = json!("");
                 v
             })
         })
