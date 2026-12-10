@@ -6696,10 +6696,36 @@ cut-off". `patch_026g.py`'s `GRAPHICS_CHOICE_COUNTS`, `SHADING_SHADOW_CULL`, `GR
   last choice. `options_item_int::initialize` (0x261130) takes the command's value as the index no
   further than the item's count - 1 (+1Ch), where it stored its low byte; the preset comparison
   (0x261310) then sees the index the list shows. The monitor list (the same initialize) has a count of
-  0 until it lists the monitors: no limit then.
+  0 until it lists the monitors: no limit then. (Since patch 347 the arena's `option_initialize` does this.)
 - What the merge changes in the picture: a player on Shaders Medium or High (stored 1 or 2) gets Ultra's
   caster cull, more small sun-shadow casters in each cascade at Distance detail Normal and High (none at
   Maximum). Not measured: no counter of the casters drawn was read.
+
+## Texture filtering: 16x or 8x (patch 347, unreleased)
+
+The owner (2026-12-10): "16x default and ability to switch to 8x". `register_samplers` (0x157730) made
+`s_anisotropic`, the sampler of the world's textures, with MaxAnisotropy 8 as a constant
+(`mov dword [esp+30h],8` at 0x1577BA), and nothing read `r_max_anisotropic` (options+CCh, 0..16, the stock
+default 4: "16x" of the stock list). `anisotropy_026g.asm` (block `anisotropy.code`, about 120 bytes of
+code, no data), `patch_026g.py`'s `ANISOTROPY_HOOKS` and `ANISOTROPY_LIST`:
+
+- `anisotropy_sampler` (0x1577BA): MaxAnisotropy 16 from a value of 4 and above, 8 below. `s_base`,
+  `s_linear` and `s_detail` are not anisotropic and stay so.
+- When it applies: `register_samplers` runs at the renderer's start and again at an options change whose
+  reasons hold 20h (`engine_world::end_render_options_changing`, 0x118185..0x11818E: `test bl,20h` /
+  `call 0x157730`), the reason `r_max_anisotropic` is registered with (0x3CE93D). So Apply changes it at
+  once (read in the code; not run in the game).
+- The list shows two choices, 8x and 16x: the count pushed at 0x26289F is 2, and the labels the stock
+  table's last two (the push at 0x2628A1 names 0xA742F4 + 0Ch, an address in the image under its
+  relocation as before). Its index counts from 3: `option_initialize` (all of
+  `options_item_int::initialize`, 0x261130) gives a value of 0..3 (the stock Off, 2x, 4x, 8x: the 8x every
+  player drew) index 0 and 4 and above index 1; `option_apply_value` (in `options_item_int::apply`,
+  0x2612AA) writes index + 3. Every other list's index is as patch 344 made it (the value, no further than
+  the list's last choice). The item is told by its command's name (cc+10h, the string 0xA06588 its
+  registration and the menu share).
+- A saved value: the stock default 4 (and a hand-written 16) shows and draws 16x; a saved Off, 2x, 4x or 8x
+  (picked when the row did nothing; the owner's own is Off) shows and draws 8x, the picture it had. The
+  presets and Default settings never set this row (their ids are 9..19).
 
 ## Replay file errors (patch 141, unreleased)
 
