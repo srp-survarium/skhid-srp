@@ -2253,7 +2253,7 @@ pub struct TakeBlocks {
 /// asked). Empty while it carries one.
 pub fn take_blocks(cx: &Ctx, offered: &[Candidate]) -> TakeBlocks {
     let mut list = Vec::new();
-    if cx.view.objective().has_homes() && !cx.view.objective().is_actor(cx.me) {
+    if cx.view.objective().has_items() && !cx.view.objective().is_actor(cx.me) {
         for battery in 0..cx.view.batteries.len() {
             let Some(at) = cx.battery_lying(battery) else {
                 continue;
@@ -2364,7 +2364,7 @@ fn spawner_skipped(cx: &Ctx, index: usize, item: Vec3, shut: bool, filter: &str)
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_homes() {
+    if !cx.view.objective().has_items() {
         return;
     }
     // Carrying already: bring it home, at the top of the objective band.

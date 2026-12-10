@@ -288,12 +288,13 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    `Mode::of_rules` and its `GameMode` out of the refused arm of `ModeRules::of`; its `Shape::of` row (what the mode
    has; every number is read from the map's `MapMode` in `ModeRules::of`, never a literal); arms in `Mode::rules()` and
    `Mode::weight_key()` (a new `weight_<mode>` key).
-2. Answer every `ObjectiveMap` question for it: `by_mode` (a new argument, so each caller changes), `has_homes`,
-   `home_spots`, `is_actor`, `refills_on_a_clock`, `clock`, `tickets`, `score_gap`, `enemy_spent`; and
-   `TeamObjectiveView`.
-3. **The `has_homes()` caveat.** Today it means both "a battery mode" and "not Team Deathmatch". It has 24 call sites in
-   16 files outside `objective.rs`. Classify each one for the new mode (items to carry home, score by tickets, may
-   respawn); otherwise the mode silently runs the battery logic or the Team Deathmatch logic.
+2. Answer every `ObjectiveMap` question for it: `by_mode` (a new argument, so each caller changes), `has_items`,
+   `score`, `may_respawn`, `home_spots`, `is_actor`, `refills_on_a_clock`, `clock`, `tickets`, `score_gap`,
+   `enemy_spent`; and `TeamObjectiveView`.
+3. **Items, score and respawn are three questions.** `has_items()` (items carried home), `score()` (items or tickets)
+   and `may_respawn(view, team)` each answer one thing, from the mode's `Shape`. A mode with items but no tickets, or
+   with neither, gets each right by its row; check the callers of each (`git grep -n "has_items()\|score()\|may_respawn"`)
+   for what the new mode means by it.
 4. Keep it refused in `ModeRules::for_match` until it is benched. `registry.rs` refuses a match with server bots in a
    mode `for_match` refuses (and on maps outside the offered Player vs Bots list).
 5. Add `weight_<mode>` to every play that weighs by mode (`git grep -n weight_tdm` lists them).

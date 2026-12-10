@@ -1,10 +1,10 @@
 //! Coordinated 2–3 bot split-angle strike for trailing teams in Team Deathmatch.
 //!
-//! `push.rs` only runs in battery modes (`has_homes()`), leaving trailing TDM teams
+//! `push.rs` only runs in battery modes (`has_items()`), leaving trailing TDM teams
 //! under `tdm.behind_holds` with no coordinated offensive play to break an enemy
 //! hold before the clock expires. `TdmStrike` fills that gap without feeding solo:
 //!
-//! - **When:** TDM only (`!has_homes()`), `can_respawn == true` (never when tickets
+//! - **When:** TDM only (`score() == Tickets`), `may_respawn` (never when tickets
 //!   are out), and trailing (`ticket_gap <= -behind_tickets`, or `<= -late_tickets`
 //!   with `time_left_s < late_left_s`).
 //! - **What:** an active enemy `HeldLine` (`kills >= 1`) not currently under a
@@ -94,7 +94,7 @@ pub struct Member {
 /// Commander-tick snapshot for [`TdmStrike::next`].
 pub struct Picture<'a> {
     pub now: u32,
-    /// True only when `!has_homes() && can_respawn`.
+    /// True only when `score() == Tickets && may_respawn(view, team)`.
     pub tdm_can_respawn: bool,
     /// Raw TDM ticket gap: `ours - theirs` (negative when trailing).
     pub ticket_gap: f32,

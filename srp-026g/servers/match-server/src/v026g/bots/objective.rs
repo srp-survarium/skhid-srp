@@ -4,7 +4,9 @@
 //! not a mode's own) asks what the objective is, never which mode it is nor
 //! whether a body `carrying` something:
 //!
-//! - **Where** it is: [`ObjectiveMap::has_homes`], [`ObjectiveMap::home_spots`].
+//! - **What** it is: [`ObjectiveMap::has_items`] (items carried home), [`ObjectiveMap::score`] (items or tickets),
+//!   [`ObjectiveMap::may_respawn`]. Each asks one thing: a mode added later answers each apart.
+//! - **Where** it is: [`ObjectiveMap::home_spots`].
 //! - **Who** does the scoring act now: [`ObjectiveMap::is_actor`] (a body of
 //!   ours; its hands are its own business and stay `carrying`),
 //!   [`TeamObjectiveView::enemy_actors`] (an enemy: only what the team's
@@ -349,17 +351,30 @@ impl ObjectiveMap {
         }
     }
 
-    /// Whether the bodies bring things to a home (a team's container): the
-    /// battery modes. Without, the match is a fight (Team Deathmatch).
-    pub fn has_homes(self) -> bool {
+    /// Whether the mode has items the bodies carry to a home (a team's container): the battery modes. Not whether
+    /// it scores by tickets ([`Self::score`]) nor whether the dead come back ([`Self::may_respawn`]).
+    pub fn has_items(self) -> bool {
         self.shape.items.is_some()
+    }
+
+    /// How a side scores: items home, or tickets.
+    pub fn score(self) -> ScoreKind {
+        self.shape.score
+    }
+
+    /// Whether `team`'s dead come back now: always, or while its side has tickets.
+    pub fn may_respawn(self, view: &MatchView, team: u8) -> bool {
+        match self.shape.respawn {
+            RespawnKind::Always => true,
+            RespawnKind::WhileTickets => view.can_respawn[usize::from(team & 1)],
+        }
     }
 
     /// Where the objective lies on the map: the battery spawners and the
     /// home containers; none where there is no home. (Research's capture
     /// zones go here with that update.)
     pub fn home_spots(self, map: &MapData) -> Vec<Vec3> {
-        if self.has_homes() {
+        if self.has_items() {
             map.battery_spawners
                 .iter()
                 .map(|s| s.position)
@@ -376,7 +391,7 @@ impl ObjectiveMap {
     /// mate, never calm to stop. What its hands cannot do (fire, sprint,
     /// use an item) is `carrying` on the body.
     pub fn is_actor(self, body: &PlaceView) -> bool {
-        self.has_homes() && body.carrying.is_some()
+        self.has_items() && body.carrying.is_some()
     }
 
     /// The living players of `team` that are actors now.
@@ -486,7 +501,7 @@ impl TeamObjectiveView<'_> {
     /// (`TeamKnowledge::forget_old`); a hauler never seen nor told is not
     /// here, whatever the server's truth.
     pub fn enemy_actors(&self) -> impl Iterator<Item = Known<Actor>> + '_ {
-        let homes = self.map.has_homes();
+        let homes = self.map.has_items();
         let seen = self.know.carriers_seen.iter().map(|s| Known::Seen {
             what: Actor::Hauler { place: s.who, battery: s.battery },
             at: s.time,
@@ -600,6 +615,41 @@ mod tests {
         }
     }
 
+    /// The `has_homes` split changes no answer: at every one of its 24 old sites, for every mode the bots play and
+    /// both respawn states, the new question gives what the old expression gave (`has_homes` was "not Team
+    /// Deathmatch").
+    #[test]
+    fn each_split_question_answers_what_has_homes_did() {
+        for mode in Mode::ALL {
+            let objective = mode.objective();
+            let has_homes = mode != Mode::TeamDeathmatch;
+            let mut s = Scenario::field(mode);
+            for team in [0u8, 1] {
+                for can in [[true, true], [true, false], [false, true], [false, false]] {
+                    s.view.can_respawn = can;
+                    let can_respawn = can[usize::from(team & 1)];
+                    let case = format!("{mode:?} team {team} can_respawn {can:?}");
+                    // The plays' and the think's battery gates, home_spots, is_actor, enemy_actors and the push
+                    // opening (commander 1291): `has_homes()`.
+                    assert_eq!(objective.has_items(), has_homes, "{case}");
+                    // The breach's points (commander 64): `has_homes()`.
+                    assert_eq!(objective.score() == ScoreKind::Items, has_homes, "{case}");
+                    // The Team Deathmatch holds (plays/mod.rs 1352, 1943) and the stale strike point (trade.rs):
+                    // `!has_homes()`.
+                    assert_eq!(objective.score() == ScoreKind::Tickets, !has_homes, "{case}");
+                    // The retreat's and the reflex's `has_homes() || can_respawn[team]`.
+                    assert_eq!(objective.may_respawn(&s.view, team), has_homes || can_respawn, "{case}");
+                    // The strike's `!has_homes() && can_respawn[team]` (commander 1331).
+                    assert_eq!(
+                        objective.score() == ScoreKind::Tickets && objective.may_respawn(&s.view, team),
+                        !has_homes && can_respawn,
+                        "{case}"
+                    );
+                }
+            }
+        }
+    }
+
     /// The objective's questions read the mode's [`Shape`]; their answers are what the old match on the modes gave,
     /// for every mode and every question.
     #[test]
@@ -608,7 +658,8 @@ mod tests {
         for mode in Mode::ALL {
             let (tdm, timed) = (mode == Mode::TeamDeathmatch, mode == Mode::TimedBatteries);
             let objective = mode.objective();
-            assert_eq!(objective.has_homes(), !tdm, "{mode:?}");
+            assert_eq!(objective.has_items(), !tdm, "{mode:?}");
+            assert_eq!(objective.score() == ScoreKind::Tickets, tdm, "{mode:?}");
             assert_eq!(objective.refills_on_a_clock(), timed, "{mode:?}");
             let mut s = Scenario::field(mode);
             s.view.points = [30, 10];
@@ -622,6 +673,8 @@ mod tests {
             for can in [true, false] {
                 s.view.can_respawn = [can, can];
                 assert_eq!(objective.enemy_spent(&s.view, 0), tdm && !can, "{mode:?}");
+                // The old `has_homes() || can_respawn[team]` of the retreat and the reflex.
+                assert_eq!(objective.may_respawn(&s.view, 0), !tdm || can, "{mode:?}");
             }
         }
     }
@@ -634,7 +687,7 @@ mod tests {
             s.bot(1, 0, Vec3::new(22.0, 0.0, 30.0));
             let hauls = mode != Mode::TeamDeathmatch;
             let objective = mode.objective();
-            assert_eq!(objective.has_homes(), hauls, "{mode:?}");
+            assert_eq!(objective.has_items(), hauls, "{mode:?}");
             assert_eq!(objective.is_actor(&s.view.places[0]), hauls, "{mode:?}");
             assert!(!objective.is_actor(&s.view.places[1]), "{mode:?}");
             assert_eq!(objective.own_actors(&s.view, 0).count(), usize::from(hauls), "{mode:?}");
