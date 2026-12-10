@@ -1480,7 +1480,7 @@ impl Bots {
             mode,
             container_teams: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(mode, teams, driven, Vec::new()),
+            tracker: Tracker::new(mode, teams, driven, Vec::new()).with_use_ray_m(tunings.match_wide().sense.use_ray_m),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
@@ -1818,13 +1818,12 @@ impl Bots {
         self.memo = Default::default();
         // [sliced load] The load's work for the memo (the energy cores' ways in, both sides, before any live field; the use
         // stands; the routed crossings' entries), run by the polls before the bots enter. The use stands are made at the
-        // match-wide tuning's eye and ray, which every poll sets before the bots run (the tunings are fixed from `Bots::new`),
-        // so they are those of the first ask; the flags are set here too, as the load did.
+        // game's eyes and the match-wide tuning's use ray, which the tactics carry for every later ask (the tunings are fixed
+        // from `Bots::new`), so they are those of the first ask.
         let ray_m = self.tunings.match_wide().sense.use_ray_m;
-        view::set_live_eye(true);
-        view::set_use_ray_m(ray_m);
+        tactics.use_ray_m = ray_m;
         let asks = self.crossing_asks(&tactics);
-        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(true), ray_m);
+        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m);
         self.loading = Some(Box::new(Loading { tactics, work }));
         format!("{summary}; the map's load runs in the polls before the bots enter")
     }
@@ -1847,8 +1846,6 @@ impl Bots {
         if self.loading.is_none() {
             return Vec::new();
         }
-        view::set_live_eye(true);
-        view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         let mut notes = Vec::new();
         self.load_poll(now, &mut notes);
         self.load_stepped = true;
@@ -2060,9 +2057,6 @@ impl Bots {
         if self.is_bot(place) {
             return;
         }
-        view::set_live_eye(true);
-        arc::set_rest_flown(true);
-        view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         self.tracker.lateness(place, late_ms);
         let r = input.rotation;
         let turn = (
@@ -2601,9 +2595,6 @@ impl Bots {
 
     /// A trusted world's word on one place's body.
     pub fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
-        view::set_live_eye(true);
-        arc::set_rest_flown(true);
-        view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         let mut notes = Vec::new();
         let (time, feet, keys) = (fix.time, fix.feet, fix.keys);
         let world = self.tactics.as_ref().map(|t| t.world.clone());
@@ -4040,9 +4031,6 @@ impl Bots {
     pub fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
         #[cfg(test)]
         bench_work::set(bench_work::Who::Shared);
-        view::set_live_eye(true);
-        arc::set_rest_flown(true);
-        view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         self.poll_budgets();
         let (mut made, mut notes) = (Vec::new(), Vec::new());
         let now = clock.clock;

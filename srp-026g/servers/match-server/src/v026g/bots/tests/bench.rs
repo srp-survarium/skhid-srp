@@ -1277,6 +1277,7 @@ pub(crate) fn real_bot_cost() {
                 tickets,
                 timed,
             );
+            game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
             game.use_line = bench_settings().flag("SRP_BENCH_USE_LINE");
             if protection_on {
                 game.protection = Some(super::standin_protection::Rule {

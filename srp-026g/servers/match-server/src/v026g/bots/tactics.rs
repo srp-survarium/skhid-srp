@@ -465,6 +465,10 @@ pub struct Tactics {
     /// Whether the fight's side step is refused onto the band of a lip
     /// (`Tuning::aim.combat.clear_step_sees_lip`, [`Self::clear_step_for`]).
     pub clear_step_sees_lip: bool,
+    /// The length of the client's use ray the bots count with, metres (the use stands, a take's or a put's reach, the
+    /// press on the move): the match-wide `SenseTuning::use_ray_m`, which `Bots::tactics_ready` gives the match's tactics;
+    /// [`mapdata::stands::USE_RAY_M`] (2.0, the client's compiled default) until then. The client runs with 1.80.
+    pub use_ray_m: f32,
     /// What [`Self::shot_reaches`] answered, and the lines the pierce opened (the logs' counts).
     pub cover_tally: CoverTally,
     /// What the commander's gang-up cap counted (PR C item 20), by play.
@@ -1950,6 +1954,7 @@ impl Tactics {
             foliage: Default::default(),
             grass: Default::default(),
             clear_step_sees_lip: false,
+            use_ray_m: mapdata::stands::USE_RAY_M,
             cover_tally: CoverTally::default(),
             gang_tally: Default::default(),
             band_ways: Default::default(),

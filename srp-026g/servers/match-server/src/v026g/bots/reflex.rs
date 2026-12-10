@@ -2705,7 +2705,7 @@ pub struct GrenadeStats {
     /// place, an arc away from it ([`away_arc`]), none (the view kept).
     pub committed: [u32; 5],
     /// [G624] Throws let go whose landing was traced at the let-go, by how far the client's flown rest lies from the
-    /// old roll's (`grenade_rest_flown`, [`arc::Landing::rolled`]): under each of [`REST_APART_M`], and farther.
+    /// old roll's ([`arc::Landing::rolled`]): under each of [`REST_APART_M`], and farther.
     pub rest_apart: [u32; REST_APART_M.len() + 1],
 }
 
