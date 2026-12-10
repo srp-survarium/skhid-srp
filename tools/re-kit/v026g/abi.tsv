@@ -582,6 +582,7 @@ va	name	source	ret_cleanup	result
 0x001606f0	vostok::render::grass_world::render	manual	36	
 0x00160970	vostok::render::grass_world::clear	manual	4	
 0x00160a90	vostok::render::grass_world::initialize	manual	12	
+0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	manual	0	EAX = the bytes a pixel of the format takes (16, 8, 4, 2 or 1) from the byte table 0x162952 indexed by the format and the jump table 0x16293C (5 entries); a table byte of 5 jumps through the dword after them (0): formats the engine never makes, R32_FLOAT (41) among them until patch 343
 0x001629a0	vostok::render::renderer_context_targets::new_rt	manual	12	
 0x00162b20	vostok::render::renderer_context_targets::new_lt	manual	8	
 0x00162da0	vostok::render::renderer_context_targets::create_targets	manual	12	
@@ -3326,4 +3327,5 @@ va	name	source	ret_cleanup	result
 0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	manual	0	EAX the list's first event, unlinked (0 for an empty list); the caller puts it back on the pool
 0x002d3df0	survarium::input_event_list::clear [descriptive]	manual	0	not established; every event unlinked and put back on its pool's free chain
 0x003d6960	vostok::render::textures_handler<1>::set_overwrite	manual	12	AL: 1 when the bound pixel program has a texture of the name and it was not that texture already (the caller then sets backend +6Dh, 0x1A1E86); 0 for a name the program does not have
+0x002f76f0	survarium::player_profile::kit_weight	manual	0	XMM0: a lobby kit's weight, kg, for root.update_player_items_weight (0x222233): over the kit's 23 slots (profile +58h + 704h x kit + 40h, u16 item index into profile +1568h (B4h a record), FFFFh none; +2 the u16 count) each item's dictionary entry +370h (the config's weight, an ammo's clip_weight / clip_size) x (1 + the sum of row +28h, lobby_info/weight, of its built-in (entry +234h..+238h) and own modifications (record +14h..+18h; state 0 the modifications table, else the defects') x the count where entry +22Ah (a stack), else 1; descriptive RE name
 0x003cd320	vostok::render::render_cc_u32::fill_macro	manual	4	AL 1 when the command (ECX) is a GLOBAL_PARTICLE/LIGHTING/SHADING_QUALITY macro, its value written as "%d" into the macro string (entry ESP+4, +114h): particles 1 -> 0 (0 and 2 kept), lighting and shading 1 and 2 -> 3 (0 and 3 kept); AL 0 with no command name
