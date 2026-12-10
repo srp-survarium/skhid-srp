@@ -518,6 +518,45 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   a toxic kill (the stack is the kill's source). The bots' smoke model (pr/1426, unmerged) would
   take its timeline from `technical_skills::smoke` plus the thrower's extra time.
 
+## The tank's own modifiers (2026-12-10)
+
+The owner (2026-12-10): "sometimes I am not past weight limit and can sprint in lobby ui, but in
+game I can't sprint". An oxygen pack rolls weight limit (1121/1123/1124: +1/+2/+3 kg, modifier 5)
+and energy costs (1162..1164, modifier 19) since 2026-10-23 (`reliability-removed.md`, the owner's
+rule); the lobby counts them (its limit is `apply_kit_parameter` 0x2F7660 over the worn slots and
+the pockets, the rows' `lobby_info`; the movie's tooltips list them), a match never did:
+
+- A kit's player modifiers in a match are its float plus the nodes its items link into its lists
+  (the getter 0x2D5AE0). Only two item classes link any: armour (`armor::add_modifiers` 0x33F3A0)
+  and the booster (0x33F990), each from its vtable's +38h (a spawn's `setup_from_profile`
+  0x2FD1B6) and +6Ch (a world load's `inventory::deserialize` 0x2FE7CE). An oxygen tank is
+  `data.type` 1, its own class (vtable 0xA1C874): its +38h only refills it (0x33E590), its +6Ch
+  only loads it (0x33E7F0), and it makes no node of its 68 floats (+108h). So on a pack the rolls
+  were dead in a match: with a +3 kg pack a kit of 31.5 kg showed 31.50 / 33 and sprint in the
+  lobby and was overburdened (no sprint, `is_overburdened` 0x329C60: 31.5 >= 30) in the match.
+  Of srp's live data (rev 90) the five packs (`arm_oxy`: scav_oxygen_1/2, edge_back_3, ren_back_3,
+  ren_back_5) roll 15 such rows; no other item of a class other than armour and booster carries a
+  player modifier (the class census of every item, its built-in and rollable rows).
+- Patch 180 (vostok/technical.rs, `TankModifiers`) gives the tank a booster's nodes: at its
+  constructor's epilogue (`technical.tank_construct`) a node {prev, next, index, value} of each of
+  its 68 floats that is not 0, in a table of ours (128 tanks of 8 nodes: the pack's three rolls and
+  its built-in rows, one in today's data; past either it panics, as an engine limit's assert);
+  linked into its holder's current kit's lists as `booster::add_modifiers` links (0x33F9B2..0x33FA24:
+  appended, the list's count, its sorted byte cleared after a larger value) at its +38h
+  (`technical.tank_refill`, a spawn, after `base_player::initialize` emptied the kit's lists) and
+  at its world load (`technical.tank_load`, after `base_player::deserialize` emptied them); freed
+  at its destructor (`technical.tank_unmade` 0x33E2C0), which, as the booster's, does not unlink
+  them (the game empties a kit's lists before it links any again, and reads only the current kit's).
+  The crate's refill (+40h, `tank_refill_2`) links nothing.
+- So every reader counts them as a booster's: the carry limit 30 + S5 (`is_overburdened`, the
+  weight's speed and spending nodes `update_weight_modifiers` 0x329B20), the sprint's and the
+  jump's stamina cost (19). srp's own reckonings already counted every worn item
+  (`bot_skills::kit_carry`, `carry_capacity`: the site's kit page, the bots).
+- A simulation change (the `next` row). Nothing in the world: the nodes are rebuilt with the kit's
+  lists at a load, as an armour piece's.
+- Checked: `check_technical_skills_026g.py`'s tank modifiers (Unicorn, both exes, kits 0 and 2).
+  Not run in a game.
+
 ## Status
 
 - Built, all seventeen, on main of 2026-11-15 (the 2026-11-08 work carried over: main's Concentration

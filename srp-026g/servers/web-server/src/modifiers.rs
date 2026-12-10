@@ -527,6 +527,11 @@ fn item_html(lang: Lang, item: Option<u16>) -> String {
 
 /// The kinds `dict_id` can roll (the server's candidates), in the game's
 /// order.
+/// Whether `dict_id` can roll the modification kind `kind` (not built in, its mask has it).
+pub(crate) fn rolls_kind(dict_id: u16, kind: u8) -> bool {
+    rolled_kinds(dict_id).any(|k| k.id == kind)
+}
+
 fn rolled_kinds(dict_id: u16) -> impl Iterator<Item = &'static Kind> {
     kinds()
         .iter()

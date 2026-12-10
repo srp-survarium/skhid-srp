@@ -6952,6 +6952,13 @@ crate, which srp shares. Rust modules `technical_skills` and its siblings (`tech
   both saved after m_amount_ms: `technical.tank_save` / `tank_load` (6 bytes: a world-format
   change), cleared by `tank_construct` and both refills; x1.1 at `medical.movement` (order 2); its
   end at `battery.carrier_tick` (order 6). srp-validate's `OxygenTank` reads both.
+- The tank's own player modifiers (an oxygen pack's weight limit and energy cost rolls): a node
+  of each of its 68 floats (+108h) that is not 0, made at `technical.tank_construct`, linked into
+  its holder's current kit as `booster::add_modifiers` links a booster's at `technical.tank_refill`
+  (vtable +38h, a spawn) and `technical.tank_load` (a world load), its room freed at
+  `technical.tank_unmade` (0x33E2C0, ~oxygen_tank's entry). The game links none for a tank, so the
+  lobby's limit counted them and no match did (`technical-skills.md`, "The tank's own modifiers").
+  A simulation change.
 - Dexterous Hands (401) at `technical.battery_take` (0x338B61) and `technical.resupply_time`
   (0x2F8147, the ms passed at an ammo crate), Sapper (411) at `technical.defuse_time`
   (0x304F92), Rearm (433) at `technical.trap_shot` (0x305552, exit to its `ret 28h`) and
@@ -9026,3 +9033,27 @@ its weapon's ammunition (+538h; `rounds.chamber`, 0x30E592), so the bolt takes k
 `next` row). `check_wall_pierce_026g.py` and `check_round_chamber_026g.py` (`tools/check
 wall-pierce`, `round-chamber`) run the sites in the build and the original (client_patch.md 3.139).
 Not played.
+
+## The view depth in 32 bits (patch 343, unreleased)
+
+The owner, map 500's corridor (spot 4), 2026-12-09: "shadow changing as you move the camera". Every
+stage after the G-buffer rebuilds its points from `$user$position`, the linear view depth, which
+create_targets (0x162DA0) made R16_FLOAT: steps of 2 mm from 2 m, 4 mm from 4 m, 8 mm from 8 m.
+Patch 240's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`) takes its normal and its
+samples' angles from neighbouring texels of it, and on a wall seen at a slant the steps read as
+corners: occlusion in bands along the lines of equal view depth, bent by the texel grid into arcs,
+which cross the wall as the camera turns. `POSITION_PRECISION` makes the target R32_FLOAT (DXGI 41;
+new_rt's format push at 0x163561) and gives 41 four bytes in bytes_per_pixel's table (0x162910;
+the table's 5 jumped through the jump table's missing sixth entry, since nothing made a format-41
+target before).
+
+Cost: 2 bytes a pixel of video memory (7 MiB at 2560x1440; the game's own count of its targets 364
+-> 371 MiB); LIKELY no address space of the process (a render target; not measured on Windows).
+
+Shown by headless captures (`../scripts/capture/capture.py`, map 500, the owner's settings,
+2560x1440, AO quality 2, no player): the right wall's points seen from two looks 6 degrees apart,
+blurred over 9 pixels, changed by a mean of 0.475 of 255 (99th percentile 2.94) with the live exe,
+0.110 (0.41) with this one, 0.106 (0.38) with the occlusion off; over the whole frame 0.40 -> 0.18,
+pixels changed by more than 2: 2.9 % -> 0.3 %. In a turn of 0.5 degrees a frame the same: 0.35 ->
+0.16. The occlusion's arcs are gone from the wall and the floor (`private/renders/image-stability/
+shade/`). Not played; not run on Windows. See `../docs/notes/renderer-026g.md` 1.1.
