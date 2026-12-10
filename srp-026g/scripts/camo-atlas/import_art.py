@@ -27,6 +27,8 @@ ARCHIVES = (
 FIRST_ID = 2814
 # Dropped by the owner on 2026-11-26; their ids stay unused.
 RETIRED = {'Desert Wave Fan'}
+# Made by classics_art.py since 2026-12-10, under the same item: Ash Rain (2850), now Ivan's Strichtarn.
+MOVED = {'Ash Rain'}
 # Archive, motif, display family, visible design, art-directed alternate name, ink ramp.
 FAMILIES = [
     (2,'Seigaiha','Wave Fan','Overlapping fans of concentric arcs','Porcelain Tide','203549 346976 7ca59e e2d6b5'),
@@ -64,8 +66,6 @@ SPECIALS = [
     (2,'Lines_Thin','Fired Clay','Woodgrain'), (2,'M90_Basic_Small','Citron Cut','Cut Paper'),
     (1,'Seigaiha','Olive Tide','Wave Fan'), (1,'Strichtarn_Dark','Ash Rain','Rain Streak'),
 ]
-# Renamed after their slug (the item's texture and text key) was made: slug -> (name, visible design).
-RENAMED = {'ash-rain': ('Strichtarn', 'Slender vertical dashes of the East German Strichtarn, in darker colours than the original')}
 EXTRAS = [
     ('Seigaiha','Vermilion Tide','3b3336 794950 b96a58 e8b98f'),
     ('Net','Polar Mesh','2d414d 66848c a3bcbb e9e9d8'),
@@ -128,8 +128,6 @@ def main():
     args.out.mkdir(parents=True,exist_ok=True)
     def convert(spec):
         pack,motif,theme,variant,family,name,inks,details=spec
-        slug=name.lower().replace(' ','-')
-        name,details=RENAMED.get(slug,(name,details))
         origin=member(pack,motif,theme,variant)
         with ZipFile(args.free_packs[pack-1]) as archive:
             source=archive.read(origin)
@@ -143,15 +141,16 @@ def main():
         else:
             description=f'{details}. Original SnowyCocoon colorway.'
             palette_text=palette(image)
+        slug=name.lower().replace(' ','-')
         image.save(args.out/(slug+'.webp'),quality=94,method=4)
         return (slug,name,family,description,f'https://snowycocoon.itch.io/camouflage-texture-pack-{pack}',
                 f'SnowyCocoon · Free Pack {pack} · CC0',palette_text)
     specs=list(select())
-    jobs=[(FIRST_ID+i,spec) for i,spec in enumerate(specs) if spec[5] not in RETIRED]
+    jobs=[(FIRST_ID+i,spec) for i,spec in enumerate(specs) if spec[5] not in RETIRED | MOVED]
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows=list(pool.map(lambda job:(job[0],*convert(job[1])),jobs))
     rows.extend(expanded(args.out,args.free_packs,FAMILIES,member,FIRST_ID+len(specs)))
-    assert len(rows)==len({r[1] for r in rows})==208
+    assert len(rows)==len({r[1] for r in rows})==207
     with (args.out/'catalog.tsv').open('w',encoding='utf8',newline='') as stream:
         writer=csv.writer(stream,delimiter='\t',lineterminator='\n')
         writer.writerow(('id','slug','name','family','description','source_url','source_label','palette'))
