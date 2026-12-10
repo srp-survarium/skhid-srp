@@ -1426,6 +1426,20 @@ The targets stay R8G8B8A8 (gamma-encoded): with a share of 0.1 a frame within 5 
 is (the change rounds away), so a converged pixel stays within 5 levels of its mean; that is an error fixed in
 place, not a flicker. No new target, no memory. Anti-aliasing off and FXAA run none of it.
 
+Measured (2026-12-10, the capture rig's bursts, map 500 at 2560 x 1440, the owner's settings with
+motion blur off, revision 90 content with `@5` over it; `private/renders/image-stability/taa/`):
+the change of each pixel from the frame before, moved onto it by optical flow, at the far stairs'
+handrails (spot 3) walking 3.5 m/s: off 6.3, FXAA 6.6, `@4` 5.6, `@5` 2.1 (luma levels); turning
+30 deg/s: 7.0, 7.2, 3.7, 2.0; the posters' wall walking towards it (spot 1): 1.40, 1.60, 1.10, 0.79.
+Blurred alike by 1 px first, the handrails walking 2.2, 2.3, 2.0, 0.7. A still view: no mode moves
+more than another (the floor of 0.6 there is every mode's). Sharpness standing, `@4`'s (the mean
+|Laplacian| on the posters' wall 7.0 against 7.6, off 9.3); walking, softer (the handrails 31
+against 46, off 67), as each frame of motion resamples the history. OBSERVED. The jitter's place
+and the projection's offset the resolve reads were shown by a debug build drawing them into a
+corner (each the place the rig's log has for that frame). Not seen: a moving character or the gun
+(no player in a capture), Windows, other GPUs, the pass's GPU time (it reads 32 texels a pixel, 40
+where the sub-pixel test runs; `@4` 30 and 38).
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and
