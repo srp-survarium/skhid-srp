@@ -171,9 +171,12 @@ can lie: this is a client report, not remote attestation.
 After the first world, hashing reads at most 8 KiB per frame. An offer carries
 only size and SHA-256, logged in `modules.log` as `executable sha256 <hex> size
 <bytes>` and included by `release/moderate modules` (also `--account` and
-`--json`). Files over 16 MiB, empty files, or read/open failures produce no offer;
-the size is asked right after the open, so a file over 16 MiB or one whose size
-cannot be told is not read at all.
+`--json`). The executable is hashed and offered whatever its size. Empty files
+or read/open failures produce no offer; the size is asked right after the open,
+so a file whose size cannot be told is not read at all. Only a file of at most
+16 MiB is ever sent (`srp_validate::executable::Sent`): the offer of a larger
+one is logged like any other and answered `Refused`, or `Stored` when it is the
+release's own.
 
 The match server replies with `Stored`, `Refused`, or the next window offset.
 Only `Need` starts an upload. E0 carriers have the separate impossible prefix

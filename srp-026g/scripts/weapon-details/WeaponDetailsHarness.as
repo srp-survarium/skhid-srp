@@ -542,10 +542,10 @@ package {
     require(medicineLines(cards[0],d).join()==released[name],"Alt, no medical skills: "+name+" "+medicineLines(cards[0],d).join());
    }
    // Each skill alone at its most ranks, then all three; the expected numbers from the spec's
-   // rules (medical-skills.md): Potent Painkiller (3) protection 10 % -> 13 % (+1 point a rank), +4.5 s; Fast
+   // rules (medical-skills.md): Potent Painkiller (3) +7 s (+5/+6/+7 s), its protection unchanged; Fast
    // Bandaging (2) use time x (1 - 2 x 0.05) on a medicine that heals; Medical Training (3) each
    // healing line x 1.24, a pool at most 100 %.
-   var painkiller:Object={painkiller:"Pain protection=10 -> 13%,Activation=1s,Duration=10 -> 14.5s,Weight=0.1kg"};
+   var painkiller:Object={painkiller:"Duration=10 -> 17s"};
    var bandaging:Object={
     bandages:"Activation=1 -> 0.9s",medkit:"Activation=2 -> 1.8s",military_medkit:"Activation=2 -> 1.8s",
     blackmarket_medkit:"Activation=2 -> 1.8s",science_medkit:"Activation=2 -> 1.8s",antitoxin:"Activation=1 -> 0.9s"
@@ -589,7 +589,7 @@ package {
    d=medicine("bandages");shows(d,other);
    require(changeColours(nativeField(cards[0],"Activation")).join()==[NEUTRAL,NEUTRAL,GREEN].join() && changeColours(nativeField(cards[0],"Pain relief")).join()==[NEUTRAL,NEUTRAL,GREEN].join(),"bandages: shorter and more is green");
    d=medicine("painkiller");shows(d,other);
-   require(changeColours(nativeField(cards[0],"Pain protection")).join()==[NEUTRAL,NEUTRAL,GREEN].join() && changeColours(nativeField(cards[0],"Duration")).join()==[NEUTRAL,NEUTRAL,GREEN].join(),"painkiller: more and longer is green");
+   require(changeColours(nativeField(cards[0],"Duration")).join()==[NEUTRAL,NEUTRAL,GREEN].join(),"painkiller: longer is green");
    // Packed ranks the exe refuses (Potent Painkiller 6 of 3; or a valid 43 beside Numb Legs 3 of
    // 2 in float 45) are no medical skill at all, as in a match.
    profile.setKitModifiers(kitFloats({43:6}));d=medicine("painkiller");shows(d,other);
@@ -812,10 +812,35 @@ package {
    Loc.setData(texts("english"));
    require(misses.length==0,"zone names fit: "+misses.join("; "));
   }
+  // The live data: the Keeper's vest (edge_torso_5: Armor 81, Isolation 25, 10 kg), its isolation roll
+  // 1022 (+15), and float 40 as srp packs the artefact tree (skills_tree.options): Resistance's
+  // rank, Keeper 8, Spring II 32, Larkspur II 128, Cascade 256, Artifact Sight 4096, Courier 16384.
+  private static const ARTEFACT_TREE:int=8|32|128|256|4096|16384;
+  private function keeperVest(roll:Boolean):Object {
+   var d:Object=armour("25");d.properties[0].prop_value="81";d.properties[2].prop_value="10.0";
+   if(roll)d.modifiers=[{icon:1,textValue:"Isolation: +15\n",props:[{prop_id:8,prop_value:"15"}]}];
+   return d;
+  }
   private function isolationChecks():void {
    Scene.isShift=false;
    var d:Object,other:Object=armour("10");
-   for each(var c:Array in [[0,"30"],[1,"30 -> 35"],[5,"30 -> 55"],[5|8|16|3<<9,"30 -> 55"],[6,"30"],[7<<9|3,"30"],[2.5,"30"],[16384+2,"30"]]){
+   // Resistance at each rank beside every other artefact skill, Courier's bit 14 among them (a kit
+   // with Courier showed no isolation before: the movie refused float 40 from 2^14, the exe from 2^15).
+   for(var rank:int=0;rank<=5;rank++){
+    profile.setKitModifiers(kitFloats({40:ARTEFACT_TREE|rank}));
+    Scene.isAlt=true;d=keeperVest(false);shows(d,other);
+    var want:String=rank==0?"25":"25 -> "+(25+5*rank);
+    require(nativeText(cards[0],"Isolation")==want && nativeText(cards[0],"Armor")=="81" && nativeText(cards[0],"Weight")=="10kg","keeper vest, the whole tree, Resistance "+rank+": "+nativeText(cards[0],"Isolation"));
+    d=keeperVest(true);shows(d,other);
+    require(nativeText(cards[0],"Isolation")=="25 -> "+(40+5*rank),"keeper vest with its roll, Resistance "+rank+": "+nativeText(cards[0],"Isolation"));
+    Scene.isAlt=false;shows(d,other);
+    require(nativeText(cards[0],"Isolation")=="40","released, Resistance "+rank+": "+nativeText(cards[0],"Isolation"));
+   }
+   // Past bit 14 is no artefact skill at all, in the exe as here.
+   profile.setKitModifiers(kitFloats({40:ARTEFACT_TREE|5|32768}));Scene.isAlt=true;d=keeperVest(false);shows(d,other);
+   require(nativeText(cards[0],"Isolation")=="25","bit 15: no skill: "+nativeText(cards[0],"Isolation"));
+   Scene.isAlt=false;
+   for each(var c:Array in [[0,"30"],[1,"30 -> 35"],[5,"30 -> 55"],[5|8|16|3<<9,"30 -> 55"],[6,"30"],[7<<9|3,"30"],[2.5,"30"],[16384+2,"30 -> 40"],[32768+2,"30"]]){
     profile.setKitModifiers(kitFloats({40:c[0]}));
     Scene.isAlt=true;d=armour("30");shows(d,other);
     require(nativeText(cards[0],"Isolation")==c[1] && nativeText(cards[0],"Armor")=="60" && nativeText(cards[0],"Weight")=="6kg","float 40 "+c[0]+": "+nativeText(cards[0],"Isolation"));
@@ -1241,7 +1266,7 @@ package {
     if(frame==150){require(line(cards[0],"Reload")=="Reload: 3 -> 2.46s" && nativeText(cards[0],"Aim time")=="0.25 -> 0.21s","Alt pressed over an open card");Scene.isAlt=false;}
     if(frame==160){require(text(cards[0])==released && nativeText(cards[0],"Aim time")=="0.25s","Alt let go over an open card");profile.setKitModifiers(medicalKit(3,2,3));shows(medicine("painkiller"),medicine("medkit"));}
     if(frame==170){require(nativeText(cards[0],"Pain protection")=="10%","an open painkiller card, Alt up");Scene.isAlt=true;}
-    if(frame==180){require(nativeText(cards[0],"Pain protection")=="10 -> 13%" && nativeText(cards[0],"Duration")=="10 -> 14.5s","Alt pressed over an open medicine card");Scene.isAlt=false;}
+    if(frame==180){require(nativeText(cards[0],"Pain protection")=="10%" && nativeText(cards[0],"Duration")=="10 -> 17s","Alt pressed over an open medicine card");Scene.isAlt=false;}
     if(frame==190){require(nativeText(cards[0],"Pain protection")=="10%" && nativeText(cards[0],"Duration")=="10s","Alt let go over an open medicine card");profile.setKitModifiers(kitFloats({27:.2}));shows(throwable("rgd5"),throwable("smoke"));}
     if(frame==200){require(nativeText(cards[0],"Throw speed")=="17m/s","an open grenade card, Alt up");Scene.isAlt=true;}
     if(frame==210){require(nativeText(cards[0],"Throw speed")=="17 -> 20.4m/s","Alt pressed over an open grenade card");Scene.isAlt=false;}

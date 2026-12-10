@@ -1064,6 +1064,7 @@ dependencies = [
  "binary-config-parser",
  "flate2",
  "log",
+ "mapdata",
  "openssl",
  "resources-db",
  "serde_json",

@@ -899,20 +899,30 @@ package
             trace("SETTINGS tank: " + TANK + " at " + box.x + "," + box.y + ", Apply and Cancel");
         }
 
-        // Hover both checkboxes in each language, including Borderless with Fullscreen off.
+        // The Graphics rows patch 83 gives a hint after the two checkboxes' (SrpVideoTab.HINTED, then the Renderer
+        // list and the Performance readout), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
+        private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
+            "_shadow_q", "_lighting_q", "_water_q", "_post_process",
+            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_srp_renderer", "_srp_perf_readout"];
+        private static const GRAPHICS_HINT:int = 76;
+
+        // Hover each hinted Graphics control in each language: Borderless (with Fullscreen off in every other
+        // language), Vertical sync, then HINTED.
         private function checkDisplayHint(index:int):void
         {
-            if (index == texts.length * 2)
+            var per:int = 2 + HINTED.length;
+            if (index == texts.length * per)
             {
-                trace("DISPLAY HINTS pass: both checkboxes in " + texts.length + " languages");
+                trace("DISPLAY HINTS pass: " + per + " Graphics controls in " + texts.length + " languages");
                 return;
             }
             try
             {
                 var root:* = loader.content;
                 var settings:* = root.settings_window;
-                var language:int = int(index / 2);
-                var borderless:Boolean = index % 2 == 0;
+                var language:int = int(index / per);
+                var row:int = index % per;
+                var borderless:Boolean = row == 0;
                 var t:Array = texts[language];
                 if (borderless)
                 {
@@ -920,23 +930,42 @@ package
                     hudTexts(root, t);
                     settings.settings_content._fullscreen.selected = language % 2 == 0;
                 }
-                var box:* = borderless ? settings.settings_content.getChildByName("_srp_borderless") : settings.settings_content._vsync;
+                var content:* = settings.settings_content;
+                var box:* = row == 0 ? content.getChildByName("_srp_borderless") : row == 1 ? content._vsync
+                    : content.getChildByName(HINTED[row - 2]);
+                var text:String = t[row == 0 ? 57 : row == 1 ? 58 : GRAPHICS_HINT + row - 2];
+                require(box != null, (row < 2 ? "a checkbox" : HINTED[row - 2]) + " is on the tab");
                 require(box.visible && box.mouseEnabled, box.name + " must receive hover");
                 if (borderless) require(box.enabled == settings.settings_content._fullscreen.selected, "Fullscreen controls Borderless");
-                require(box.tipData && box.tipData.name == t[borderless ? 57 : 58], box.name + " has its translated text");
+                require(box.tipData && box.tipData.name == text, box.name + " has its translated text");
                 box.validateNow();
                 box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
                 setTimeout(function():void {
                     try
                     {
                         var tip:* = tipOf(stage);
-                        require(tip && tip.data.name == t[borderless ? 57 : 58], box.name + " shows its localized hint (pair " + index + ", shown: " + (tip ? tip.data.name : "none") + ")");
-                        box.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
-                        require(!tipOf(stage), box.name + " dismisses its hint");
-                        checkDisplayHint(index + 1);
+                        require(tip && tip.data.name == text, box.name + " shows its localized hint (" + index + ", shown: " + (tip ? tip.data.name : "none") + ")");
+                        var bounds:Rectangle = tip.getBounds(stage);
+                        require(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= stage.stageWidth && bounds.bottom <= stage.stageHeight,
+                            box.name + "'s hint inside the window (" + bounds + ", language " + language + ")");
+                        // a move onto another part of the same control keeps the tip
+                        box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
+                        require(tipOf(stage), box.name + " keeps its hint while the pointer stays on it");
+                        // the screenshot: English, Shadows quality's hint
+                        var shot:Boolean = language == 0 && HINTED[row - 2] == "_shadow_q";
+                        if (shot) trace("DISPLAY HINTS SHOT");
+                        setTimeout(function():void {
+                            try
+                            {
+                                box.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+                                require(!tipOf(stage), box.name + " dismisses its hint");
+                                checkDisplayHint(index + 1);
+                            }
+                            catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
+                        }, shot ? 2000 : 0);
                     }
                     catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
-                }, 500);
+                }, 400);
             }
             catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
         }
@@ -945,8 +974,9 @@ package
         private function hudTexts(root:*, row:Array = null):void
         {
             var t:Array = row || texts[0];
-            root.srp_hud_texts(t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19],
-                t[30], t[31], t[32], t[33], t[34], t[51], t[52], t[53], t[54], t[55], t[56], t[57], t[58]);
+            root.srp_hud_texts.apply(null, [t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19],
+                t[30], t[31], t[32], t[33], t[34], t[51], t[52], t[53], t[54], t[55], t[56], t[57], t[58]]
+                .concat(t.slice(GRAPHICS_HINT, GRAPHICS_HINT + HINTED.length)));
         }
 
         // The Vulkan options as patch 83 names them, in the panel's order, and their values without a user.cfg
@@ -1087,7 +1117,7 @@ package
         {
             var c:* = content;
             var note:TextField = content.getChildByName("_srp_renderer_note") as TextField;
-            var rows:Array = [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering, c.slider_gamma];
+            var rows:Array = [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c.slider_gamma];
             var hidden:Array = rows.map(function(r:*, ...rest):Number { return r.y; });
             require(note != null && !note.visible, "note: hidden while the saved choice is the running one");
             graphicsTab(settings, "1", "0");
@@ -1178,7 +1208,9 @@ package
                 require(near(c[moved].y, fresh[moved].y + 2 * step + NOTE_ROOM), "Renderer: " + moved + " two steps and the note's room down");
             }
             checkNote(settings, content, list, monitor);
-            var column:Array = [c._select_monitor, list, c.getChildByName("_srp_vulkan"), c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering,
+            // Texture filtering is not shown (r_max_anisotropic is read nowhere): Gamma in its room
+            require(!c._filtering.visible, "Graphics: no Texture filtering row");
+            var column:Array = [c._select_monitor, list, c.getChildByName("_srp_vulkan"), c._fscr_resolution, c._fullscreen, c._vsync, c._antialias,
                 c.slider_gamma];
             // the field of view is the Gameplay tab's: none here, and no control of the tab named for the video
             // options' dead option 7
@@ -1526,8 +1558,7 @@ package
                         && near(controls[g].textField.x, c._fullscreen.textField.x),
                     "Vulkan options: " + VULKAN[g] + " on the column's grid (x " + gx + ")");
             }
-            for each (var underRow:* in [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c._filtering,
-                c.slider_gamma])
+            for each (var underRow:* in [c._fscr_resolution, c._fullscreen, c._vsync, c._antialias, c.slider_gamma])
             {
                 var rowSpan:Rectangle = underRow.getBounds(content.stage);
                 require(!(rowSpan.top < bounds.bottom && rowSpan.bottom > bounds.bottom), "Vulkan options: the panel ("

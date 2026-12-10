@@ -49,9 +49,10 @@ package survarium.player
       {
          _values = values;
          parseTechnical(values[PlayerModifier.TECHNICAL_RANKS]);
-         // As the exe's artefact Skills::parse: float 40 an exact integer below 2^14, Resistance
-         // (bits 0..2) at most 5 and Keeper's draw (9..11) at most 6, otherwise no artefact skill.
-         var artefact:Object = packed(values[PlayerModifier.ARTEFACT_RANKS],14);
+         // As the exe's artefact Skills::parse (artefact_skills.rs): float 40 an exact integer
+         // below 2^15 (bit 14 is Courier), Resistance (bits 0..2) at most 5 and Keeper's draw
+         // (9..11) at most 6, otherwise no artefact skill.
+         var artefact:Object = packed(values[PlayerModifier.ARTEFACT_RANKS],15);
          if(artefact != null && (int(artefact) & 7) <= 5 && (int(artefact) >> 9 & 7) <= 6) _resistanceRank = int(artefact) & 7;
          // As the exe's medical_skills: float 43 an exact integer below 2^24 and float 45 one below
          // 2^16, each rank field at most its skill's ranks, otherwise no medical skill at all.
