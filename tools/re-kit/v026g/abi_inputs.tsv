@@ -7783,3 +7783,8 @@ va	name	location	role	basis
 0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	ECX	the local or replay network client (game+53ACh); its get_active_player (vtable +50h) for the place, then vtable +5Ch, then switch_to_player_camera 0x1F8200 with 0: camera mode 2, third person	observed
 0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	entry ESP+4	the game world	observed
 0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	entry ESP+8	roster place (the replay player's select_player 0x233EBD passes it)	observed
+0x0027a2c0	survarium::match_client::send_queued_packets	ECX	the match client (the network client's +1F1C48h)	observed
+0x0027a2c0	survarium::match_client::send_queued_packets	stack+4	the time, the game timer's ms (close_current_match 0x27A856, try_send_all 0x27CFB1): kept at +8, handed with the queue to the network thread (send_queued_packets 0x379760)	observed
+0x0001b810	vostok::timing::timer::get_elapsed_msec	EAX	the timer (the game's +5308h at 0x27A851)	observed
+0x00021340	vostok::render::one_way_render_channel::render_process_commands	stack+4	whether to wait for the next frame's commands (byte; engine_world::tick passes 1, 0x13D75 and 0x13D86): spins SwitchToThread/Sleep(0) 64 times, then the channel's event 16 ms (0x2135D..0x2139C)	observed
+0x0023b5f0	survarium::game_world_ui::on_world_event	stack+8	whether the event is sealed (byte, process_world_events 0x1FB695): the hud's last time (+2D8h) moves to a sealed event's (0x23B709..0x23B713)	observed

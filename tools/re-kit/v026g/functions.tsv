@@ -2923,3 +2923,9 @@ va	status	ref_021d	name
 0x007cc9d0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetElement
 0x0078e610	observed		Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease
 0x003cd320	observed	0x002735a6	vostok::render::render_cc_u32::fill_macro
+0x0027a2c0	observed		survarium::match_client::send_queued_packets
+0x0001b810	observed	0x000171d2	vostok::timing::timer::get_elapsed_msec
+0x0027cbf0	observed		survarium::network_client::send_match_messages
+0x0023b5f0	observed		survarium::game_world_ui::on_world_event
+0x001fb660	observed		survarium::game_world::process_world_events
+0x00322830	observed	0x001fed48	survarium::bullet_manager::emit_bullet

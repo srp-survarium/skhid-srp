@@ -2538,3 +2538,10 @@ survarium::icon_row	name_visible	0x13	u8	the name shown (0x1F2F1A, dirty bit 20h
 survarium::icon_row	carrier	0x14	u8	the carry mark (0x1F2D98, dirty bit 40h); sent as modifier_visible (0x23B10D)
 survarium::icon_row	dirty	0x15	u8	the fields changed since the last send: 1 x/y/scale, 4 rgb, 8 alpha, 10h visible, 20h name_visible, 40h carrier; the flush sends a row with any and zeroes it (0x23B12B)
 survarium::icon_row	size	0x18	size	a row: 18h bytes (update_player_icons' add esi,18h, 0x23B190; lea eax,[eax+eax*2] / [ui+eax*8+...])
+survarium::hud_world_event_frame	sealed	0x14	u8	on_world_event's second argument by the ESP of a site after its three pushes (0x23B5F6..0x23B5FC): 1 when process_world_events found the event sealed (0x1FB695), which the hud tests at 0x23B709
+survarium::world_event	hit_shooter	0x0	u8	a hit event's (type 2) shooter's place (hit_impl 0x2DA071 from its argument; 0FFh none)
+survarium::world_event	hit_victim	0x1	u8	a hit event's victim's place (hit_impl 0x2DA073; the hud's on_world_event draws where the local player is hit from when it is his, 0x23B661)
+survarium::world_event	bullet	0x4	u32	a hit event's bullet's id (the bullet's +4, hit_impl 0x2DA07A..0x2DA088), 0FFFFFFFFh without a bullet
+survarium::world_event	time	0x24	u32	the event's time (hit_impl 0x2DA063; process_world_events' sealing compares it, 0x1FB692)
+survarium::core_world	event_horizon	0x18FB4	u32	how far back the world is still played again (500 ms on a client): process_world_events seals what is older than the newest time less it (0x1FB678), move's deepest rollback (0x2D2E97)
+survarium::game	timer	0x5308	obj<vostok::timer>	the game's timer: its ms (0x1B810) are the time close_current_match hands the match link's send (0x27A846..0x27A865) and try_send_all its frame's (0x27CFB1)

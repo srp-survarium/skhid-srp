@@ -29,3 +29,17 @@ handler = "on_frame_synced"
 site = "player_icons.update_start"
 handler = "on_update_icons"
 order = 9
+
+# render_process_commands waiting for the logic thread's frame, and past it (patch 286's measure)
+[[hook]]
+site = "render_channel.wait"
+handler = "on_render_wait"
+
+[[hook]]
+site = "render_channel.waited"
+handler = "on_render_waited"
+
+# game_world_core::move taking a rollback, on the logic thread (patch 286's measure)
+[[hook]]
+site = "world_core.rollback"
+handler = "on_rollback"

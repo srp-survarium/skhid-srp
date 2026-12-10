@@ -310,6 +310,8 @@ pub mod lobby_idle;
 pub mod perf_readout;
 // patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server
 pub mod perf_collect;
+// patch 286: the hit registration perf_collect's hooks count and its reports tell
+pub mod hit_registration;
 // patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
 pub mod input_timeline;
 // patch 319: a join of the engine's tasks that cannot return while a task of the list still runs
