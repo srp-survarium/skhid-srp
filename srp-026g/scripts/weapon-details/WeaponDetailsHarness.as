@@ -774,6 +774,44 @@ package {
    d.properties.push({prop_id:15,prop_value:"6"});
    return d;
   }
+  // Armour cards by zone (armour-zones-1): a piece whose zones differ has a line a zone (194..201),
+  // the armour roll (6) in each and the back-armour roll (186) in the back's; a piece of one line
+  // beside it shows that armour in each of those zones, compared zone by zone, and alone its one line.
+  private static const ZONES:Array=["chest","back","arms","hands","legs","feet","head","face"];
+  private function zoned(lines:Array,rolls:Array):Object {
+   var d:Object=armour(null);d.properties=[];
+   for each(var l:Array in lines)d.properties.push({prop_id:l[0],prop_value:String(l[1])});
+   for each(var r:Array in rolls)d.modifiers.push({icon:1,textValue:"Armor: +"+r[1]+"\n",props:[{prop_id:r[0],prop_value:String(r[1])}]});
+   return d;
+  }
+  private function zoneChecks():void {
+   Scene.isShift=false;Scene.isAlt=false;
+   var props:Object=domain.getDefinition("survarium.data.PropertiesDescriptor").getPropertiesDescriptor("properties");
+   var t:Object=HarnessText.DATA.english,zone:Function=function(z:String):String{return t["st_srp_armor_zone_"+z];};
+   var sokol:Object=zoned([[194,60],[195,60],[196,50],[8,45],[15,6.5]],[[6,5],[186,2]]),plain:Object=zoned([[6,70],[8,20],[15,8]],[]);
+   shows(sokol,plain);
+   require(cardLines(cards[0]).join("|")==[zone("chest")+"=65",zone("back")+"=67",zone("arms")+"=55","Isolation=45","Weight=6.5kg"].join("|"),"a zoned card, its rolls in: "+cardLines(cards[0]).join("|"));
+   require(cardLines(cards[1]).join("|")==[zone("chest")+"=70",zone("back")+"=70",zone("arms")+"=70","Isolation=20","Weight=8kg"].join("|"),"a one-line piece beside it, zone by zone: "+cardLines(cards[1]).join("|"));
+   for each(var z:String in ["chest","back","arms"]){
+    require((nativeField(cards[0],zone(z)).textColor&0xFFFFFF)==RED && (nativeField(cards[1],zone(z)).textColor&0xFFFFFF)==GREEN,"zone by zone, more is green: "+z);
+   }
+   shows(plain,zoned([[6,50],[8,20],[15,8]],[]));
+   require(cardLines(cards[0]).join("|")=="Armor=70|Isolation=20|Weight=8kg","two one-line pieces: one armour line: "+cardLines(cards[0]).join("|"));
+   cards[0].itemCompare.setSecondaryWeapon(null);
+   require(cardLines(cards[0]).join("|")=="Armor=70|Isolation=20|Weight=8kg","a one-line piece alone");
+   // Every language's zone names fit beside their numbers.
+   var misses:Array=[],all:Object=zoned([[194,60],[195,60],[196,50],[197,40],[198,30],[199,20],[200,10],[201,5]],[]);
+   for each(var language:String in HarnessText.LANGUAGES){
+    Loc.setData(texts(language));
+    for(var i:int=0;i<ZONES.length;i++)props.getPropertyDescription(194+i).prop_name=HarnessText.DATA[language]["st_srp_armor_zone_"+ZONES[i]];
+    cards[0].data=all;cards[0].itemCompare.setSecondaryWeapon(null);
+    require(cardLines(cards[0]).length==8,"every zone: "+language+" "+cardLines(cards[0]).join("|"));
+    misses=misses.concat(barOverflows(cards[0],language));
+   }
+   for(i=0;i<ZONES.length;i++)props.getPropertyDescription(194+i).prop_name=zone(ZONES[i]);
+   Loc.setData(texts("english"));
+   require(misses.length==0,"zone names fit: "+misses.join("; "));
+  }
   private function isolationChecks():void {
    Scene.isShift=false;
    var d:Object,other:Object=armour("10");
@@ -956,6 +994,9 @@ package {
     list.push({prop_id:166,prop_name:"Pocket slots",comparable:false});
     // An armour piece's (the stock lines; added, mod_type 1).
     for each(spec in [[6,"Armor",1,""],[8,"Isolation",1,""]])list.push({prop_id:spec[0],prop_name:spec[1],direction:spec[2],postfix:spec[3],comparable:true,min_value:0,max_value:100,modifier_type:0});
+    // Its zones' (armour-zones-1), like 6, and a backpack's back-armour roll (186, no bar).
+    for(var z:int=0;z<ZONES.length;z++)list.push({prop_id:194+z,prop_name:HarnessText.DATA.english["st_srp_armor_zone_"+ZONES[z]],direction:1,postfix:"",comparable:true,min_value:0,max_value:100,modifier_type:0});
+    list.push({prop_id:186,prop_name:"Back armor",comparable:false,modifier_type:0});
     // A round's lines (AmmoDetails labels them by these names), and Pierces (pierce-line-1), no bar.
     for each(spec in [[21,"Damage"],[22,"Armor penetration"],[163,"Bullet speed"],[16,"Rounds in a pack"],[174,"Pierces"]])list.push({prop_id:spec[0],prop_name:spec[1],comparable:false});
     // The rolls' own properties, multiplied (modifier_type 1) as the exe tells the movie (mod_type 2).
@@ -1191,6 +1232,7 @@ package {
      throwableChecks();
      medicineChecks();
      isolationChecks();
+     zoneChecks();
      tankChecks();
      equipmentBonusChecks();
      bearArmsChecks();

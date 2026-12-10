@@ -3863,6 +3863,14 @@ st_srp_ammo_scar_ap_desc	Бронебійні набої 7.62x51 для FN SCAR-
 st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H
 st_srp_ammo_slug	Куля
 st_srp_ammo_stats	Характеристики набоїв
+st_srp_armor_zone_arms	Руки
+st_srp_armor_zone_back	Спина
+st_srp_armor_zone_chest	Груди й шия
+st_srp_armor_zone_face	Обличчя
+st_srp_armor_zone_feet	Ступні
+st_srp_armor_zone_hands	Кисті
+st_srp_armor_zone_head	Голова
+st_srp_armor_zone_legs	Ноги
 st_srp_armour_set_bonus	Бонус набору
 st_srp_armour_set_bonus_total	Бонус набору (загальний)
 st_srp_artefact_501_description	Час збору артефакту:

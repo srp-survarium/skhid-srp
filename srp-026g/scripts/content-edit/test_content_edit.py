@@ -864,7 +864,20 @@ class OtherTables(unittest.TestCase):
         self.assertEqual(ce.stats_cells(torso, 0, columns, 'torso/t'),
                          {'armor': '0.55', 'back': '0.4', 'arms': '0.3', 'ano': '0.25', 'movement': '1113',
                           'experience': '', 'regen': '1094'})
-        self.assertEqual(ce.armour_card(torso)[6], '55')
+        self.assertEqual({p: t for p, t in ce.armour_card(torso).items() if p != 15}, {194: '55', 195: '40', 196: '30', 8: '25'})
+
+    def test_an_armour_card_shows_its_zones_where_they_differ(self):
+        def torso(arms, lines):
+            boxes = {'front': 0.6, 'back': 0.6, 'left_forearm': arms, 'right_forearm': arms}
+            return config({'hit_params': {b: {'hit_types': {'ranged': {'armor': v}}} for b, v in boxes.items()},
+                           'parameters': {'weight': 6.5},
+                           'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': '0'} for p in lines]}})
+        self.assertEqual(ce.armour_card(torso(0.5, [194, 195, 196, 15])),
+                         {194: '60', 195: '60', 196: '50', 15: '6.5'})
+        self.assertEqual(ce.armour_card(torso(0.6, [6, 15])), {6: '60', 15: '6.5'})
+        for arms, lines in ((0.5, [6, 15]), (0.6, [194, 195, 196, 15]), (0.5, [194, 196, 15])):
+            with self.assertRaises(ValueError):
+                ce.armour_card(torso(arms, lines))
 
 
     def test_an_armour_rows_built_ins_are_kept_in_the_columns_order(self):

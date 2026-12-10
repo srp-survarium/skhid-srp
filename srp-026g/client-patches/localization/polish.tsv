@@ -3863,6 +3863,14 @@ st_srp_ammo_scar_ap_desc	Przeciwpancerne naboje 7,62x51 do FN SCAR-H.
 st_srp_ammo_scar_ap_name	7,62x51 AP SCAR-H
 st_srp_ammo_slug	Breneka
 st_srp_ammo_stats	Statystyki amunicji
+st_srp_armor_zone_arms	Ręce
+st_srp_armor_zone_back	Plecy
+st_srp_armor_zone_chest	Klatka piersiowa i szyja
+st_srp_armor_zone_face	Twarz
+st_srp_armor_zone_feet	Stopy
+st_srp_armor_zone_hands	Dłonie
+st_srp_armor_zone_head	Głowa
+st_srp_armor_zone_legs	Nogi
 st_srp_armour_set_bonus	Bonus kompletu
 st_srp_armour_set_bonus_total	Bonus kompletu (łączny)
 st_srp_artefact_501_description	Czas zbierania artefaktu:
