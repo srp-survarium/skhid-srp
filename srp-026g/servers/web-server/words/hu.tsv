@@ -1211,7 +1211,8 @@ after armour {d}	páncél után {d}
 {name} (skill)	{name} (képesség)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (képesség): a karok és lábak életereje fokozatonként +{p}
 {name} (skill): starts {s} sooner a rank	{name} (képesség): fokozatonként {s} korábban indul
-{name} (skill): the painkiller's factor −{p} a rank	{name} (képesség): a fájdalomcsillapító szorzója fokozatonként −{p}
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (képesség): {painkiller} hatása {base} → {ranks}
+{name} lasts {time}	{name} hatása {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (képesség, aktív {painkiller} mellett): lassulás × {list} fokozatonként
 {name}, after its heal: pain × {k}	{name}, a gyógyítása után: fájdalom × {k}
 {name}: pain × {k}	{name}: fájdalom × {k}

@@ -1211,7 +1211,8 @@ after armour {d}	пасля брані {d}
 {name} (skill)	{name} (навык)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (навык): здароўе рук і ног +{p} за ранг
 {name} (skill): starts {s} sooner a rank	{name} (навык): пачынаецца на {s} раней за ранг
-{name} (skill): the painkiller's factor −{p} a rank	{name} (навык): каэфіцыент абязбольвальнага −{p} за ранг
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (навык): {painkiller} дзейнічае {base} → {ranks}
+{name} lasts {time}	{name} дзейнічае {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (навык, калі дзейнічае {painkiller}): запаволенне × {list} па рангах
 {name}, after its heal: pain × {k}	{name}, пасля лячэння: боль × {k}
 {name}: pain × {k}	{name}: боль × {k}

@@ -1211,7 +1211,8 @@ after armour {d}	panssarin jälkeen {d}
 {name} (skill)	{name} (taito)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (taito): käsien ja jalkojen terveys +{p} kultakin asteelta
 {name} (skill): starts {s} sooner a rank	{name} (taito): alkaa {s} aiemmin kultakin asteelta
-{name} (skill): the painkiller's factor −{p} a rank	{name} (taito): kipulääkkeen kerroin −{p} kultakin asteelta
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (taito): {painkiller} vaikuttaa {base} → {ranks}
+{name} lasts {time}	{name} vaikuttaa {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (taito, kun {painkiller} vaikuttaa): hidastus × {list} asteittain
 {name}, after its heal: pain × {k}	{name}, parannuksensa jälkeen: kipu × {k}
 {name}: pain × {k}	{name}: kipu × {k}

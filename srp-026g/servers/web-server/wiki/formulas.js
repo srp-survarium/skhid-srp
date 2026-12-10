@@ -169,6 +169,14 @@ function chart(points, xMax, yMax, { mark = null, cap = null, xLabel = "", yLabe
   return box;
 }
 
+// Potent Painkiller lengthens the painkiller's active time by rank (exe patch 94's
+// pain_duration_ms), its factor the same at every rank: "10 → 15/16/17 s", and the time a rank gives.
+const potentLabel = () => {
+  const d = DATA.drugs, ranks = d.potent_s.slice(1).map(s => num(d.painkiller_s + s)).join("/");
+  return Tf("{name} (skill): {painkiller} lasts {base} → {ranks}", { name: DATA.names.potent_painkiller, painkiller: d.painkiller_name, base: num(d.painkiller_s), ranks: `${ranks} ${S}` });
+};
+const lasts = rank => Tf("{name} lasts {time}", { name: DATA.drugs.painkiller_name, time: `${num(DATA.drugs.painkiller_s + (DATA.drugs.potent_s[rank] ?? 0))} ${S}` });
+
 const CARDS = {
   // Damage over distance, then armour.
   bullet(box) {
@@ -324,14 +332,14 @@ const CARDS = {
     const out = el("p", { class: "fx-result" });
     const paint = () => {
       let k = 1;
-      if (state.painkiller) k *= Math.max(0, d.painkiller - state.potent * d.potent);
+      if (state.painkiller) k *= d.painkiller;
       if (state.relief) k *= d.relief;
-      out.textContent = Tf("Pain taken ×{k}", { k: num(k, 3) });
+      out.textContent = Tf("Pain taken ×{k}", { k: num(k, 3) }) + (state.painkiller ? `; ${lasts(state.potent)}` : "");
     };
     box.append(
       row([icon(DATA.icons.painkiller), Tf("{name}: pain × {k}", { name: d.painkiller_name, k: num(d.painkiller, 2) })], toggle(d.painkiller_name, false, v => { state.painkiller = v; paint(); }, DATA.icons.painkiller)),
       row([icon(DATA.icons.relief), Tf("{name}, after its heal: pain × {k}", { name: d.relief_name, k: num(d.relief, 2) })], toggle(d.relief_name, false, v => { state.relief = v; paint(); }, DATA.icons.relief)),
-      row([icon(DATA.icons.potent_painkiller), Tf("{name} (skill): the painkiller's factor −{p} a rank", { name: DATA.names.potent_painkiller, p: num(d.potent, 2) })],
+      row([icon(DATA.icons.potent_painkiller), potentLabel()],
         rankChips(DATA.ranks.potent_painkiller, v => { state.potent = v; paint(); })),
       out);
     paint();
@@ -452,7 +460,7 @@ CARDS.parts = box => {
     const after = b.D * armourFactor(state.armour, b.P);
     const steps = [`${p.name} ${hp(b.D)}`, Tf("after armour {d}", { d: hp(after) }), `${T("Pain")} ×${num(p.pain, 2)} = ${hp(after * p.pain)}`];
     let pain = after * p.pain;
-    if (state.painkiller) { const k = Math.max(0, d.painkiller - state.potent * d.potent); pain *= k; steps.push(`${d.painkiller_name} ×${num(k, 2)} = ${hp(pain)}`); }
+    if (state.painkiller) { pain *= d.painkiller; steps.push(`${d.painkiller_name} ×${num(d.painkiller, 2)} = ${hp(pain)}`, lasts(state.potent)); }
     if (state.relief) { pain *= d.relief; steps.push(`${d.relief_name} ×${num(d.relief, 2)} = ${hp(pain)}`); }
     const pool = after * p.share, poolMax = p.health * (p.limb ? 1 + state.bones * DATA.strong_bones : 1);
     const painMax = p.pain_health * Math.max(0, 1 + state.painMax);
@@ -467,7 +475,7 @@ CARDS.parts = box => {
     row(T("Distance"), slider(0, MAX_DISTANCE, 5, state.distance, v => `${v} ${M}`, v => { state.distance = v; paint(); })),
     row(T("Armour"), slider(0, 100, 1, 0, v => String(v), v => { state.armour = v / 100; paint(); })),
     row([icon(DATA.icons.painkiller), Tf("{name}: pain × {k}", { name: d.painkiller_name, k: num(d.painkiller, 2) })], toggle(d.painkiller_name, false, v => { state.painkiller = v; paint(); }, DATA.icons.painkiller)),
-    row([icon(DATA.icons.potent_painkiller), Tf("{name} (skill): the painkiller's factor −{p} a rank", { name: DATA.names.potent_painkiller, p: num(d.potent, 2) })],
+    row([icon(DATA.icons.potent_painkiller), potentLabel()],
       rankChips(DATA.ranks.potent_painkiller, v => { state.potent = v; paint(); })),
     row([icon(DATA.icons.relief), Tf("{name}, after its heal: pain × {k}", { name: d.relief_name, k: num(d.relief, 2) })], toggle(d.relief_name, false, v => { state.relief = v; paint(); }, DATA.icons.relief)),
     row([icon(DATA.icons.strong_bones), Tf("{name} (skill): arms' and legs' health +{p} a rank", { name: DATA.names.strong_bones, p: pct(DATA.strong_bones) })],

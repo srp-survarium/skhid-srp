@@ -1211,7 +1211,8 @@ after armour {d}	posle oklopa {d}
 {name} (skill)	{name} (veština)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (veština): zdravlje ruku i nogu +{p} po rangu
 {name} (skill): starts {s} sooner a rank	{name} (veština): počinje {s} ranije po rangu
-{name} (skill): the painkiller's factor −{p} a rank	{name} (veština): faktor analgetika −{p} po rangu
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (veština): {painkiller} traje {base} → {ranks}
+{name} lasts {time}	{name} traje {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (veština, dok deluje {painkiller}): usporavanje × {list} po rangu
 {name}, after its heal: pain × {k}	{name}, posle lečenja: bol × {k}
 {name}: pain × {k}	{name}: bol × {k}

@@ -1211,7 +1211,8 @@ after armour {d}	po pancerzu {d}
 {name} (skill)	{name} (umiejętność)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (umiejętność): zdrowie rąk i nóg +{p} na rangę
 {name} (skill): starts {s} sooner a rank	{name} (umiejętność): zaczyna się {s} wcześniej na rangę
-{name} (skill): the painkiller's factor −{p} a rank	{name} (umiejętność): współczynnik środka przeciwbólowego −{p} na rangę
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (umiejętność): {painkiller} działa {base} → {ranks}
+{name} lasts {time}	{name} działa {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (umiejętność, gdy działa {painkiller}): spowolnienie × {list} według rangi
 {name}, after its heal: pain × {k}	{name}, po leczeniu: ból × {k}
 {name}: pain × {k}	{name}: ból × {k}

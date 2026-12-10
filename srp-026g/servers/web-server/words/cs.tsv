@@ -1211,7 +1211,8 @@ after armour {d}	po ochraně {d}
 {name} (skill)	{name} (dovednost)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (dovednost): zdraví paží a nohou +{p} za stupeň
 {name} (skill): starts {s} sooner a rank	{name} (dovednost): začíná o {s} dřív za stupeň
-{name} (skill): the painkiller's factor −{p} a rank	{name} (dovednost): koeficient léku proti bolesti −{p} za stupeň
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (dovednost): {painkiller} působí {base} → {ranks}
+{name} lasts {time}	{name} působí {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (dovednost, když působí {painkiller}): zpomalení × {list} podle stupně
 {name}, after its heal: pain × {k}	{name}, po léčení: bolest × {k}
 {name}: pain × {k}	{name}: bolest × {k}

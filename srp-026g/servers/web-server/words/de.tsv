@@ -1211,7 +1211,8 @@ after armour {d}	nach Rüstung {d}
 {name} (skill)	{name} (Fähigkeit)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (Fähigkeit): Gesundheit von Armen und Beinen +{p} pro Rang
 {name} (skill): starts {s} sooner a rank	{name} (Fähigkeit): beginnt {s} früher pro Rang
-{name} (skill): the painkiller's factor −{p} a rank	{name} (Fähigkeit): Faktor des Schmerzmittels −{p} pro Rang
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (Fähigkeit): {painkiller} wirkt {base} → {ranks}
+{name} lasts {time}	{name} wirkt {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (Fähigkeit, mit aktivem {painkiller}): Verlangsamung × {list} nach Rang
 {name}, after its heal: pain × {k}	{name}, nach der Heilung: Schmerz × {k}
 {name}: pain × {k}	{name}: Schmerz × {k}

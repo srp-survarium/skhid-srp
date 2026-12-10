@@ -1211,7 +1211,8 @@ after armour {d}	після броні {d}
 {name} (skill)	{name} (навичка)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (навичка): здоров'я рук і ніг +{p} за ранг
 {name} (skill): starts {s} sooner a rank	{name} (навичка): починається на {s} раніше за ранг
-{name} (skill): the painkiller's factor −{p} a rank	{name} (навичка): коефіцієнт знеболювального −{p} за ранг
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (навичка): {painkiller} діє {base} → {ranks}
+{name} lasts {time}	{name} діє {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (навичка, коли діє {painkiller}): сповільнення × {list} за рангами
 {name}, after its heal: pain × {k}	{name}, після лікування: біль × {k}
 {name}: pain × {k}	{name}: біль × {k}

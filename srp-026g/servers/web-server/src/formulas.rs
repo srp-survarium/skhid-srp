@@ -93,11 +93,12 @@ const STRONG_BONES: u16 = 332;
 /// which the patch builds into the exe and no crate srp links: the test
 /// `the_patch_numbers_are_the_patches` reads that source and fails on a difference): Strong Bones'
 /// share of an arm's or a leg's maximum (`limb_health`), Unflinching's share off the slowdown
-/// (`stopping_power`), Potent Painkiller's points off the pain coefficient (`pain_coefficient`).
+/// (`stopping_power`), Potent Painkiller's milliseconds onto the painkiller's active time by rank
+/// (`PAIN_DURATION_MS`, `pain_duration_ms`; the painkiller's own factor at every rank).
 /// Metabolism's step is survarium's [`damage::METABOLISM_MS`], held to the patch the same way.
 const STRONG_BONES_STEP: f32 = 0.1;
 const UNFLINCHING_STEP: f32 = 0.1;
-const POTENT_PAINKILLER_STEP: f32 = 0.01;
+const POTENT_PAINKILLER_MS: [f32; 4] = [0.0, 5000.0, 6000.0, 7000.0];
 /// The stamina's regeneration starts this long after its last spending (0x3297C6): the exe's own
 /// constant, in no data, no patch and no crate.
 const STAMINA_PAUSE_S: f32 = 1.0;
@@ -1706,7 +1707,9 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "painkiller_name": painkiller.as_ref().map_or_else(String::new, |p| p.0.clone()),
             "relief": relief.as_ref().map_or(1.0, |p| p.1),
             "relief_name": relief.as_ref().map_or_else(String::new, |p| p.0.clone()),
-            "potent": POTENT_PAINKILLER_STEP,
+            // The painkiller's active time, and Potent Painkiller's by rank (`pain_duration_ms`).
+            "painkiller_s": painkiller.as_ref().and_then(|p| p.2.get("data")?.get("activity_time_sec")?.as_f32()),
+            "potent_s": POTENT_PAINKILLER_MS.iter().take(usize::from(ranks(POTENT_PAINKILLER)) + 1).map(|ms| ms / 1000.0).collect::<Vec<_>>(),
             "overdose": overdose.unwrap_or(0.0),
         },
         "names": {
@@ -2338,7 +2341,8 @@ mod tests {
             (
                 MEDICAL,
                 format!(
-                    "(native - f32::from(self.painkiller) * {POTENT_PAINKILLER_STEP}).max(0.0)"
+                    "const PAIN_DURATION_MS: [f32; {}] = {POTENT_PAINKILLER_MS:?};",
+                    POTENT_PAINKILLER_MS.len()
                 ),
             ),
             (

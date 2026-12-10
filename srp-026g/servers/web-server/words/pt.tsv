@@ -1211,7 +1211,8 @@ after armour {d}	após a armadura {d}
 {name} (skill)	{name} (habilidade)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (habilidade): vida dos braços e pernas +{p} por rank
 {name} (skill): starts {s} sooner a rank	{name} (habilidade): começa {s} antes por rank
-{name} (skill): the painkiller's factor −{p} a rank	{name} (habilidade): fator do analgésico −{p} por rank
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (habilidade): {painkiller} dura {base} → {ranks}
+{name} lasts {time}	{name} dura {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (habilidade, com {painkiller} ativo): lentidão × {list} por rank
 {name}, after its heal: pain × {k}	{name}, após a cura: dor × {k}
 {name}: pain × {k}	{name}: dor × {k}
