@@ -3863,6 +3863,14 @@ st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Slug
 st_srp_ammo_stats	Ammo stats
+st_srp_armor_zone_arms	Arms
+st_srp_armor_zone_back	Back
+st_srp_armor_zone_chest	Chest & neck
+st_srp_armor_zone_face	Face
+st_srp_armor_zone_feet	Feet
+st_srp_armor_zone_hands	Hands
+st_srp_armor_zone_head	Head
+st_srp_armor_zone_legs	Legs
 st_srp_armour_set_bonus	Set bonus
 st_srp_armour_set_bonus_total	Set bonus (total)
 st_srp_artefact_501_description	Time to collect an artifact:
@@ -4357,7 +4365,7 @@ st_srp_matches_starting	starting
 st_srp_matches_title	Matches
 st_srp_matches_versus	v
 st_srp_matches_waiting	waiting
-st_srp_medical_301_description	Adds to the painkiller's pain protection and duration:
+st_srp_medical_301_description	Adds to the painkiller's duration:
 st_srp_medical_301_name	Potent Painkiller
 st_srp_medical_302_description	Reduction in activation time of first-aid kits and bandages:
 st_srp_medical_302_name	Fast Bandaging
@@ -4666,8 +4674,10 @@ st_srp_skill_build_tip	Build %1$s: %2$s points. Right click: its icon
 st_srp_skills	Skills
 st_srp_speed_label	Speed
 st_srp_speed_title	Movement speed: %1$s
+st_srp_stamina_hit_loss	Stamina loss from hits
 st_srp_static_minimap_option	Static minimap
 st_srp_tank_autostart_option	Start oxygen tank on respawn
+st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Battery pick-up and ammo crate resupply speed:
 st_srp_technical_401_name	Dexterous Hands
 st_srp_technical_402_description	Smoke cloud duration:

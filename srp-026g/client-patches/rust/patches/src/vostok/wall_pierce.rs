@@ -5,6 +5,7 @@
 
 use super::config::ConfigValue;
 use super::context::Context;
+use super::rounds::AmmoId;
 use super::second_sight::WeaponId;
 use crate::raw;
 
@@ -54,9 +55,11 @@ unsafe fn wall_key(root: raw::EngineCfg) -> WallKey {
 }
 
 /// try_pierce at `bullet.wall_armour`: the armour of what the bullet struck,
-/// before the wall's k is made of it, and the weapon that fired the bullet.
+/// before the wall's k is made of it, the weapon that fired the bullet and its
+/// round.
 pub struct WallArmour {
     weapon: Option<WeaponId>,
+    round: Option<AmmoId>,
     armour: f32,
 }
 
@@ -64,9 +67,14 @@ impl WallArmour {
     pub fn at(ctx: &Context<'_>) -> Option<WallArmour> {
         // SAFETY: the site's EBX is the bullet try_pierce weighs, alive for
         // the call; its weapon item is compared, never read through.
-        let item = unsafe { raw::site::bullet_wall_armour::bullet(ctx)?.weapon_item() };
+        let bullet = unsafe { raw::site::bullet_wall_armour::bullet(ctx)? };
+        // SAFETY: the same bullet.
+        let item = unsafe { bullet.weapon_item() };
+        // SAFETY: the same bullet; its data's address is compared.
+        let round = unsafe { AmmoId::of_bullet(bullet) };
         Some(WallArmour {
             weapon: item.map(|item| WeaponId(item.address().wrapping_sub(ITEM_IN_WEAPON))),
+            round,
             armour: ctx.xmm_f32(ARMOUR),
         })
     }
@@ -75,6 +83,11 @@ impl WallArmour {
     /// destroyed since is an address no live weapon has).
     pub fn weapon(&self) -> Option<WeaponId> {
         self.weapon
+    }
+
+    /// The data of the bullet's round (+40h; None: none).
+    pub fn round(&self) -> Option<AmmoId> {
+        self.round
     }
 
     /// The material's armour, A.

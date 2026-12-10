@@ -33,8 +33,11 @@
 ; without a row: 48h is the options' "no key being set" (game_options +3Ch),
 ; 49h get_binded_action's "no action" (and the binding an unbind of an unknown
 ; name clears, 0x20801D). Kinds 5 as the quick-use keys' (the game world's 1,
-; the player's input handler's 4), no toggle, no default key: a player binds
-; them in Options, Controls (patch 62's `controls`, hide_ui_026g.asm).
+; the player's input handler's 4), no toggle, no default key but the oxygen
+; tank's: a player binds them in Options, Controls (patch 62's `controls`,
+; hide_ui_026g.asm). use_oxygen_tank's default is Z (the exe's key name at
+; 0x9FDC70, no other row's default; the owner, 2026-12-09): the tank has no
+; quick key (patch 254), so its own is its one key.
 ; Then patch 206's scope_next (5Ah, kinds 5, default Y): the second sight's
 ; switch, bit 30 of the input (rust/patches/src/second_sights.rs). Then patch
 ; 66's ptt_all (5Bh, kind 8 as the other two push-to-talk keys, default I):
@@ -127,7 +130,7 @@ actions:                           ; the game's 60 rows (0xA74AF0), in their ord
     ACTION use_rgd5, 0x54, 5, 0, 0
     ACTION use_rdgm, 0x55, 5, 0, 0
     ACTION use_trap, 0x56, 5, 0, 0
-    ACTION use_oxygen_tank, 0x57, 5, 0, 0
+    ACTION use_oxygen_tank, 0x57, 5, 0, 0x9FDC70   ; use_oxygen_tank, kZ
     ACTION use_next_artefact, 0x58, 5, 0, 0
     ACTION use_next_medkit, 0x59, 5, 0, 0
                                    ; patch 206's switch between a weapon's two sights (docs/notes/second-sights.md),

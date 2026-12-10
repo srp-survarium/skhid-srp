@@ -176,8 +176,9 @@ Every C→S id is fixed length (transport.md §4), so no id carries a length; 0x
 - **NX_COMPAT** (2026-11-07). The exe opts in to DEP. On macOS, Wine maps a 32-bit
   image without it as executable memory, and Metal then crawls: minutes before the
   first frame on macOS 26+ (DXMT issue #161). With the flag, Windows enforces DEP for
-  the game and Wine does too: none of our patches allocates or writes executable memory
-  at run time (`.srp`/`.srpx` are executable sections of the image), and the Mac runs
+  the game and Wine does too: none of our patches allocates executable memory at run
+  time (`.srp`, `.srpc` and `.srpx` are executable sections of the image, none of them
+  writable: 0.3), and the Mac runs
   (local matches against srp, lockstep held) used it. NX_COMPAT also turns off Windows'
   ATL thunk emulation, which the game does not use as far as known. Before the release
   that ships it: one run on Windows and one on Linux, and a line in its notes.
@@ -1481,7 +1482,8 @@ The old bytes' jumps all landed inside them; nothing else aims inside; no base r
   as tdm_rule_core_cook's (locator 0xA524C0, hierarchy 0xA4718C: attributes 1, four bases) with
   that hierarchy's base class descriptors of translate_query_cook 0xA38D74, cook_base 0xA38D24 and
   noncopyable 0xA40010. The descriptor's second word (type_info's name cache) is written by
-  type_info::name: `.srpx` is writable.
+  type_info::name: the descriptor is in the arena's data (the block `research.data`, in
+  `.srpxd`, writable), not with the code (0.3).
 - **Rule vtables** (PROVEN, tdm 0xA15DA4, timelimit 0xA06E2C, kd 0xA177D4): 0 delete (0x266710:
   the base vtables back, 0xF1850, free), 1..6 the resource's, 7 `on_event(type, data, time)`
   `ret 0Ch` (a kill is type 1, `data = {killer, victim}`; 0 the match started; the world's
@@ -2922,17 +2924,63 @@ Please reinstall the application and try again" (string 0x9DEF00, pushed at
   retail one does (the mounter reads the 256 signature bytes after the
   file table, section 0.1).
 
-### 0.3 `.srpx`, the arena of the later patches (generic tooling, 2026-10-22; linked from source since 2026-10-23) — PROVEN bytes: the self-test's arena and link checks pass, check_research_026g.py's and check_artefacts_026g.py's output is main's, check_engine_026g.py passes; not run in a game
+### 0.3 `.srpx` and `.srpxd`, the arena of the later patches (generic tooling, 2026-10-22; linked from source since 2026-10-23; code and data two sections since 2026-12) — PROVEN bytes: the self-test's arena and link checks pass, check_research_026g.py's and check_artefacts_026g.py's output is main's, check_engine_026g.py passes; not run in a game
 
 The exe's section table has room for twelve entries: it begins at file 0x210
 and the headers end at 0x400, where the first section's bytes begin, so
 0x400 - 0x210 = 0x1F0 = 12 x 40 bytes. The game's seven sections and ours,
-`.srp`, `.srpd`, `.srpc` and `.srpw`, take eleven. The twelfth and last is
-`.srpx`, which Research (patch 53, #297) made first: code, initialized data
-and writable (0xE0000060), on the page after `.srpw`'s three pages
-(`ARENA_VA` = 0xA42D000). It is the arena every later patch's code, data
-and state goes in, so no patch needs a PE section of its own again (the
-table is full).
+`.srp`, `.srpd` and `.srpc`, take ten. The last two are the arena, which
+Research (patch 53, #297) made first, from the page after `.srpw`'s three
+pages (`ARENA_VA` = 0xA42D000): `.srpx`, its code blocks (code, execute,
+read: 0x60000020), then from the next page `.srpxd`, its data and state
+blocks (initialized data, read, write: 0xC0000040). It is where every later
+patch's code, data and state goes, so no patch needs a PE section of its own
+again (the table is full).
+
+**No section is both writable and executable** (2026-12). Until then the
+arena was one section, `.srpx`, with code, data and state interleaved and
+every page writable and executable (0xE0000060). Now:
+
+- the link places the code blocks first, each kind in `ARENA`'s order, and
+  the data and state blocks from the next page (`link_026g.py` `placed()`,
+  `Linked.data_va`); `add_arena` makes the two sections of the two parts,
+  and `build()` stops on any section that is both writable and executable
+  (`refuse_writable_code`; the self-test shows it refuse a writable `.srpx`);
+- the section table entry `.srpxd` needed was `.srpw`'s: `.srpc` (the death
+  camera's page) and `.srpw` (the weapon camouflage's three) were adjacent
+  read-and-execute sections and are one, `.srpc`, with every byte where it
+  was (these notes keep the name `.srpw` for its three pages);
+- **what is written at run time is in a data or state block.** A code block
+  holds its sources' `.text` and `.rodata`: a C `const` or string, a NASM
+  label of `section .text` or `.rodata`, a Rust `static` without interior
+  mutability, a vtable, a jump table. A write there, ours or the game's into
+  an object a patch hands it, is an access violation, and so is running
+  anything of a data or state block (the exe is NX_COMPAT). So an object
+  the game constructs, links into a list, counts references of or caches
+  into is `.data`/`.bss` (NASM `section .data`/`.bss`, a C global that is
+  not `const`, a Rust static with an `UnsafeCell`: `GameCell`, `Lock`, an
+  atomic, a `<Kind>Storage` in one). The one constant the game could write
+  was Research's RTTI type descriptor (type_info::name caches the
+  undecorated name in its second word): an `UnsafeCell` now, in the block
+  `research.data`;
+- code is written at run time only through `vostok/hook.rs`, in the game's
+  `.text`, with VirtualProtect around the write: `retarget` (patch 293's
+  processor variants, at the start) and `unlock_on_demand` (the hooks
+  installed on demand: the memory profile's gates, the replay reader's, the
+  lobby's timing). `Unlocked::restore` gives the pages their protection back
+  the last site first: two sites of one page are told the writable
+  protection as the second one's old one, and in the order made that page
+  stayed writable and executable (check_memory_profile_026g.py models the
+  pages);
+- `section_guard_026g.py` runs any Unicorn check with the built exe's
+  section protections watched (the checks map everything readable, writable
+  and executable): a write into a section that is not writable, by the
+  emulated code or by a stub standing for the game, and an instruction run
+  in `.srpd` or `.srpxd`.
+
+`ARENA_LIMIT` bounds the two parts together (the data follows the code, so
+either takes what is left); `python link_026g.py --sizes` prints each
+part's bytes and what is left.
 
 **Each patch is plain C or NASM; the tooling links it.** A patch that wants
 room declares its blocks in `patch_026g.py`'s `ARENA`: an
@@ -2946,8 +2994,10 @@ them at every build (the self-test's, the release's, every check script's):
    -fno-pic -fno-builtin -fno-stack-protector -msse2 -mfpmath=sse
    -mincoming-stack-boundary=2 -fno-asynchronous-unwind-tables ...
    -Werror`, Nix hardening off) for `.c`;
-2. a linker script made from `ARENA`: one output section per block, in
-   `ARENA`'s order, each at the next multiple of its alignment, holding of
+2. a linker script made from `ARENA`: one output section per block, the
+   code blocks in `ARENA`'s order and then, from the next page, the data and
+   state blocks in `ARENA`'s order, each at the next multiple of its
+   alignment, holding of
    each of its sources (in the order given) for a code block their `.text`
    then their `.rodata`, for a data block their `.data`, for a state block
    their `.bss` (zeros in the file, as every state was);
@@ -2978,8 +3028,8 @@ a block with nothing in it; an arena past `ARENA_LIMIT` (0x370000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
-it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left). `.srpx` is the image's last section, so nothing in the file's
-layout bounds it; the limit itself costs nothing (the section's virtual size,
+it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left). `.srpx` and `.srpxd` are the image's last sections, so nothing in the file's
+layout bounds them; the limit itself costs nothing (the sections' virtual sizes,
 and SizeOfImage, are the linked arena's bytes, not the limit), while a larger
 arena costs its own bytes of the address space at the image's end, which the
 engine's arenas and the video driver would otherwise find free).
@@ -3010,17 +3060,18 @@ exe's, and stops when it is not the arena its self-test linked.
 ```
 section table (0x210..0x400): 12 slots
   .text .rdata .data STLPORT_ .tls .rsrc .reloc   (the game's 7)
-  .srp .srpd .srpc .srpw                           (ours, 8..11)
-  .srpx                                            (the arena, 12)
+  .srp .srpd .srpc                                 (ours, 8..10; .srpc holds .srpw's three pages)
+  .srpx .srpxd                                     (the arena's code and its data, 11 and 12)
 
-.srpx (VA 0xA42D000), its first blocks (`link_026g.py` prints every block):
-  research.code    code  0x1000  research_026g.asm + research_arena   -> 0xa42d000, 0x3874
-  research.state   state 0x1000  research_arena STATE                 -> 0xa431000, 0x44
-  artefacts.code   code  0x1000  artefacts_026g.asm                   -> 0xa432000, 0x440
-  engine.code      code  0x1000  engine_026g.asm (0.5)                -> 0xa433000, 0x5dd
-  match_keys.code  code  0x1000  match_keys_026g.asm (patch 58)       -> 0xa434000, 0x168
-  match_keys.state state 0x1000  its option's variable, kit_keys      -> 0xa435000, 0x50
-  (a new block: wherever its row goes; the link places it and every block after it)
+the arena (VA 0xA42D000; `link_026g.py` prints every block), on 2026-12-10:
+  .srpx   0xa42d000..0xa58d5e4  read, execute   the 16 code blocks, in ARENA's order
+    bullet_bounds.code, match_stat_map.code, weight_ui.code, research.code, artefacts.code, ...,
+    patches.code (0xa43d000, 0x14e0b8 bytes), ..., ambient_021.code
+  .srpxd  0xa58e000..0xa7917cc  read, write     the 12 data and state blocks, in ARENA's order
+    weight_ui.state, research.data, research.state, match_keys.state, hide_ui.data, ...,
+    patches.data (0xa595000, 0xeab00 bytes), patches.state (0xa680000, 0x111734 bytes), ..., detail.data
+  0x3647cc bytes of ARENA_LIMIT 0x370000: 0xb834 left
+  (a new block: wherever its row goes; the link places it among the blocks of its part)
 ```
 
 **What changed with the link (2026-10-23).** Before it each block's bytes
@@ -3066,8 +3117,8 @@ INSTALLS rows and check 42 are gone, and `link_026g.py --write` moved
 
 **The older fixed sections, later.** `.srp` (the upload code and the small
 caves at fixed offsets: `SPOT_OFFSET`, `KIT_CHANGE_OFFSET`, ...), `.srpd`
-(their state, at fixed offsets of one page), `.srpc` and `.srpw` (each
-`.bin` assembled with `-DCAVE`/`-DSTATE`/`-DPREVIEW`/... naming other
+(their state, at fixed offsets of one page), `.srpc` and `.srpw` (one
+section, `.srpc`, since 2026-12; each `.bin` assembled with `-DCAVE`/`-DSTATE`/`-DPREVIEW`/... naming other
 patches' VAs) are out of this change. Moving one onto the link: its `.asm`
 made relocatable (no `org`, `-D` addresses of other patches replaced by
 `extern` symbols, its state a `.bss` in a state block), one `ARENA` row, its
@@ -5521,7 +5572,7 @@ six quick places (`quick_order::Order`, srp's); the local game maps its player's
 - **Not run:** Unicorn (a check is to be written: the builder's end, the hud's loop with gaps and its
   end, patch 77 after it), a game.
 
-### 3.120 Six quick places in all, the oxygen tank's among them (written 2026-11-29, README patch 254) — PROVEN in the code and under Unicorn; not played
+### 3.120 The oxygen tank's quick key (written 2026-11-29, README patch 254; since 2026-12-09 it has none) — PROVEN in the code and under Unicorn; not played
 
 The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks" (`quick-slots.md`).
 
@@ -5535,11 +5586,22 @@ The owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks
   from `first`, the first quick slot with no item (0x2FD1C3..0x2FD291), and stores the count at
   0x2FD29F (`mov [edi+16Ch],al`; ECX `first`, EDX the range's pointer, stored next at 0x2FD2A5). The
   tank (slot 3) is outside 13..18: with it, the container past six keys had no key and no hud cell.
-- At 0x2FE82E the quick-key walk omits a worn tank when occupied pockets and
-  containers fill six positions. A passive booster counts toward capacity.
-  The original container allocation is preserved. The lobby and server keep
-  all pockets the kit opens. See `quick-slots.md` and the native
-  `check_tank_place_026g.py` and `check_tank_autostart_026g.py` cases.
+- **Now (2026-12-09; the owner: "it should not occupy item slot at all"):** at 0x2FE82E (where the
+  walk counts a slot: `mov ecx,ebx / inc ebx / cmp ecx,[esp+18h]`, 7 bytes) the patch never counts
+  the back (EDI 3) and goes on at 0x2FE837, the loop's next slot. The tank has no quick key in any
+  kit; the six are the pockets that hold an item, then the containers. The container allocation is
+  the original's. Its uses: patch 252's command (3.119). `check_tank_place_026g.py` (every split of
+  pockets and containers with the back empty, a backpack or a tank; the original's walk without a
+  tank). A simulation change (`simulation_changes.tsv`'s `next`).
+- **The tank's hud cell** (2026-12-09; `quick-slots.md`): cell 6, after the six, display only.
+  Code hooks: 0x23B7B3 (`hud.quick_loop_end`, the loop's end: a worn tank drawn through the loop's
+  body at 0x23B7A0 with EDI 6, EAX 3, back there with EDI 7; else cell 6 cleared once by
+  clear_quick_slot 0x23A380), 0x23A200 (`hud.quick_slot_update`: cell 6 to update_quick_slot's copy,
+  its cache `tank_cell_cache` in the block `tank_place.state`: the ui's six caches end at +1B8Ch,
+  where game_world's +1D88h begins), 0x23B5CC (`hud.quick_cells_reset`, clear_player) and 0x234AB2
+  (`initialize_match.quick_cells`). The label: `hud.cell_key` (hold_keys) gives cell 6 binding
+  57h's key, not 39h + 6's (chat's). Patch 77's activity takes cells 0..6; the hud movie's
+  setActivity takes 6.
 
 ### 3.119 The oxygen tank's key pressed for the player at a spawn (written 2026-11-29, README patch 252; the rules: `tank-autostart.md`) — PROVEN in the code, the builder and the match's end run with Unicorn in both exes; not run in a game
 
@@ -5550,6 +5612,7 @@ The owner, 2026-11-29: a tick in Settings that starts the oxygen tank at a respa
 - **A life** (PROVEN). `base_player::initialize` (0x2DAC00) writes the spawn time to +328h (0x2DAC43, m_inserted_time_in_ms), which the player's serialize writes (0x2DB2FE): a re-simulation and a loaded world give a life the same value. `fields_026g.tsv`'s `player.spawned`, the key patches 76 and 196 already take for a death.
 - **The patch** (`rust/patches/src/tank_autostart.rs`, `tank_autostart.toml`): at `input_builder.end` (0x2421B0), order -2 of the chain (patch 206's second sight -1, patch 149's keys 0, patch 78's chord 1: the bit is a quick key's to them), it reads the handler's game world's network client's local player (none, not alive, or a replay's client: no life) and the first of the six quick slots holding an oxygen pack, and steps one machine (`step`: `Waiting`, `Pressing(life)`, `Done(life)`): a new life with `srp_tank_autostart` on and its tank off with air is `Pressing`, its quick-use bit (14 + n) set at each input until the tank reads on (then `Done`); a death while pressing is `Done`; the same life again is nothing. `game_world.deactivate` (0x1F9520, order 5) puts it back to `Waiting`: the next match's lives are new whatever their times. The setting is patch 83's (`hud_options::TANK_AUTOSTART`, user.cfg, the Settings' `root.srp_check_option`); the tick is the Gameplay tab's left column's last row (`Settings.as`).
 - **What changes:** only the bit a key makes. No new bit, no simulation change: no row in `simulation_changes.tsv`; the other games, the server, bots (the server's inputs) and replays play the relayed input.
+- **Since 2026-12-09** the tank has no quick key (3.120): the press, at the spawn and from "Use oxygen tank" (57h, held, with a tank worn), is always bit 29 with the quick bits clear, after the carry and pickup commands (order 3: none when the input already has bit 29 or a quick bit). Every game's patch 78 filter gives its rising edge (`Carry::tank_pressed`) to the back slot's tank as `oxygen_tank::action` (`Inventory::press_tank`). The state machine's press is a bool; `ItemClass::OxygenTank` and patch 149's tank target are gone.
 - **Checked:** `check_tank_autostart_026g.py` (Unicorn; `tools/check tank-autostart`): `srp_tank_autostart` registered by configs.start (0x1EA210) and set as its byte; `process_first_person_mode` whole in both exes over a made-up local player and kit (bandages, the tank on the back: quick slot 2): off, nothing; on, a new life's first input is the original's mask for the slot's quick key down (alone and over forward), held while the tank reads off, released once on, nothing when off again in that life, dead, the same life again, dead while pressing; a new spawn time presses again; a tank on or empty, no tank, a replay's client: nothing; `on_deactivate` run to past its lohook (its first instructions done) forgets the match. `check_hud_options_026g.py` (the eighth setting), `check_item_hotkeys_026g.py` (the keys' masks with this hook in the chain), the crate's tests and Clippy, `scripts/hud-options/check.sh` (the tick in Ruffle). **Not run:** a game.
 
 ### 3.123 The "engine" arena is 512 KiB (written 2026-11-29, README patch 260) — PROVEN in the code and one crash; built, no check run, not played
@@ -6107,3 +6170,31 @@ game has no loadouts (srp's kit presets, `presets.md`), so no stock request name
 - **The value.** Each weapon config has `parameters/srp_wall_pierce` at 0 (`wall-pierce-rolls-1.json`), which the rolls 2112-2114 raise by type 1 (the cook skips a key the config lacks). At `sights.made` (weapon_core::weapon_core's entry, after patch 206's handler) the patch reads the cooked root's key; a weapon whose 1 + w is not 1 is kept by its address until `sights.destroyed` (after patches 206 and 274). Nothing is saved: a late joiner's game cooks the same items and keeps the same values.
 - **The site** (`bullet.wall_armour`, 0x32D989, 6 bytes, `movss [esp+7Ch],xmm0`, no branch into it, no relocation): try_pierce has read P into XMM1 (+74h, kept at [esp+14h] after the span) and A into XMM2 (material +4Ch, 0x32D980), and AH holds the flags of `ucomiss A,0` (lahf 0x32D988). XMM2 is read only by patch 175's k (0x32D99E..0x32D9CE) and is dead after its store (0x32D9CF). The handler writes XMM2 = A / (1 + w) in single precision for a bullet of a kept weapon: a wall of armour above 0 stays above 0 (the A = 0 test is the original's), the bullet gets through when P > A / (1 + w) and keeps patch 175's k of that A; its damage, piercing and speed x k as before. A body's hit takes [esp+14h], the bullet's own P, and its k (min damage over damage, 0x32DA5F) overwrites the wall's: unchanged. A non-player receiver (a prop, a trap) uses the wall's k, so its armour is weighed the same.
 - **Checked:** `check_wall_pierce_026g.py` (`tools/check wall-pierce`): the weapon made with the key or not, every register the original's; try_pierce from its entry against nine walls by fourteen piercings for a weapon of w 0.1 (through exactly when P > A / 1.1, D and P x k of A / 1.1), and as patch 175 alone for no key, 0, a weapon destroyed since and a bullet of no weapon item, the registers at the stores the original's. **Not run:** a game.
+
+### 3.138 Room for a match's inputs (written 2026-12-09, README patch 318) — PROVEN in the code and under Unicorn; built, not played
+
+- **The limit** (PROVEN). `game_world_core` keeps three kinds of lists, each {count, first, last, +10h its pool} with a pool (+18h: +20h free, +24h held, +28h capacity, +2Ch buffer) built over 27 nodes inside the list (+48h): a place's inputs (480h a place: +2FCCh player, +89D8h profile; `single_size_buffer_allocator<40>` 0x5A240 from the constructor 0x2D5300, size 438h); the times of its relayed inputs (190h a place: +0E3E4h, +10330h; 0x2D5400, capacity 1Bh, nodes of 12); and, at +0, the input events (0x2D3BC0 -> 0x2D3E40, capacity 1Bh, nodes of 1C0h, 2F40h bytes). An allocate (0x1FCB60, 0x1FCB00, 0x2D3D70) evicts the list's oldest node (0x2D48B0, 0x2D4BE0) when held reaches capacity.
+- **The events are every place's** (PROVEN). `insert_impl` 0x2D1100 walks the events for one of the input's time (+1BCh) and makes one only when there is none; it marks the place in the event's masks. `tick_events` 0x2D21E0 ends each step of the world at the next event's time (section 3.56). So a game holds the latest 27 times at which any input changed: 27 ticks are 1.35 s, and each change inside a tick is a time of its own. It plays wrong wherever it replays more: a rollback within its history (550 ms) or a loaded world's catch-up (`match.md` section 30, whose "more than about 26 inputs of a player" is this list filling on ticks alone).
+- **Nodes are reached only by links** (PROVEN, by reading the functions the README section names). A node comes off its pool's free chain and goes back by a push on it; nothing indexes a buffer, compares a node with it, copies a list into a room of its own, or reads a capacity but the allocates' `held < capacity`. The strides (0x1C0 at 0x2D3E70, 12 at 0x2D5430) and sizes (0x2F40, 0x144, 0x438) are in the pools' constructors alone.
+- **The patch** (`input_list_room`): at the three sites after a pool's construction the pool is seated over zeroed nodes from the process heap (128 a place's list, 512 the events); at the sites in the destructors (a place's lists: their loops, after the clear; the events: `pvp_match_core`'s destructor after the world core's) the room is freed and the pool seated over its own 27 again. A pool whose buffer is not the list's own nodes is one we seated: nothing else writes that field. A pool not as its constructor leaves it is not touched; no memory, the game's 27.
+- **Not this** (PROVEN, corrected): 0x2D4350 is the allocate of two other lists of the core, not of the profile inputs, which use 0x1FCB60 as the player inputs do: the list at +12280h (a node at a loaded world, 0x2D0CEF) and the one at +12548h (a node at each new history item, 0x2D09FB..0x2D0A03). Neither holds inputs, nor does the list at +12740h (the world events of kills, hits and victory items, `push_world_event` 0x2D0A60): left as they are.
+- **What 512 events cost** (not measured): only an eviction and `erase_impl` take an event out, so in play the list fills and stays full, and the walks from its oldest event (`insert_impl` 0x2D1234, `erase_impl` 0x2D1350, the snaps, the reset, `deserialize` 0x2D0D90) take up to 512 steps where they took 27. By estimate microseconds a call; the owner's test is to look at the frame time through a resync.
+- **Checked:** `check_input_list_room_026g.py` (1636 cases, the original beside the build). Not played; what a resync does with more than 27 input events is the owner's test.
+### 3.139 A round's own bonuses (written 2026-12-09, README patch 342; the rules: `round-bonuses.md`) — PROVEN in the code and under Unicorn; built, not played
+
+- **Where the round is** (PROVEN). An ammo item's data is its +268h (create_from_config 0x31F7EB, ammo_data::load's argument). instant_fire hands the weapon's +538h + 268h to every bullet it makes (0x2E24CC..0x2E24E0), which bullet::bullet keeps at +40h (0x32BACE); a world's load finds it again by the ammo's ordinal (0x32BDC8). So a bullet's round and a chambering's (the weapon's +538h) are known by the data's address, compared, never read through. A weapon's melee data (+53Ch) is loaded by the same function and has neither key.
+- **The values.** At `rounds.loaded` (ammo_data::load's entry 0x332440, 6 bytes, `push ebx / push ebp / mov ebp,[esp+0Ch]`; EAX the config whose `data` it reads, [esp+4] the data) the patch reads `data/srp_wall_pierce` and `data/srp_chamber_time_k`; a round with either is kept by its data's address. At `rounds.item_gone` (0x2FFC28, 5 bytes, `test byte [esp+8],1`, after the base destructor of inventory_item's scalar deleting destructor 0x2FFC20, which the ammo item's vtable 0xA1C9BC shares; the `je` after it not in the span) the item's +268h is forgotten. Data loaded anew at a kept address replaces it. Nothing is saved.
+- **The wall** (`bullet.wall_armour`, patch 317's site and handler): the factor is (1 + w) + r, w the weapon's, r the round's (bullet +40h); a bullet of neither is the original's.
+- **The chambering** (`rounds.chamber`, 0x30E592, 5 bytes, `push ecx / mov ecx,[esp+24h]`, after apply_modifier of chamber_a_round (21) at 0x30E58D returned the clip's speed in XMM0, before `movss [esp],xmm0` 0x30E597 makes it the lexeme's time scale; EDI the state, kept by the call): XMM0 / k for a weapon ([EDI+120h]) whose ammunition (+538h) is a kept round with k.
+- **Checked:** `check_wall_pierce_026g.py` (`tools/check wall-pierce`): rounds loaded with r 0.3 and without, an item gone (both sites' registers the original's); try_pierce for nine walls by fourteen piercings weighs A / ((1 + w) + r) for a weapon of w 0.1 or none or no weapon item with the 0.3 round, and the weapon alone for a round without the key or whose item is gone. `check_round_chamber_026g.py` (`tools/check round-chamber`): get_weapon_lexeme from its entry to its maker's call, apply_modifier stubbed (S21 0.1), aimed and not: the time scale is the original's / 0.75 for the 0.75 round, the original's for no key, 1, 0 (refused), an item gone and no ammunition; registers and ESP the original's. **Not run:** a game.
+### 3.140 A join of the engine's tasks that cannot return while a task of the list runs (written 2026-12-09, README patch 319) — PROVEN in the code and under Unicorn; built, not played
+
+The engine runs work on its task pool (`tasks::initialize`, 2 x min(32, cores) threads): a thread spawns tasks (task_manager::spawn_task 0xFE810, the parent its current task or one it names) and joins them (thread_pool::wait_for_all_children 0x10D4E0 on its current task, or wait_for_task_list 0x10D530 on a task it names). In 0.26g the joins are the bullet manager's (bullet_manager::tick 0x321E86, its bullets 256 a task), the render scene's texture streaming (0x153F35, 0x154070, 0x1549C1, 0x155200, 0x155269, 0x155A20, 0x155CC4, 0x155D47, 0x1C20E0), and three paths behind off switches (`mt_player_draw` 0x1F7D7F, screen factors 0x1503EA, shadow culling 0x1731EB). 0.10b's source of the same task system (`tasks_thread_pool.cpp`, `tasks_task.cpp`) is the model; every step below is read in the 0.26g code.
+
+- **The race** (PROVEN, the #2899 review's finding). A task's `pending` (+20h) counts its children not yet ended; a child's task::execute (0x10CED0) runs its function, then takes one off the parent's count (`lock xadd -1`, 0x10CF45), reads the count again with a plain load (0x10CF49) and, at 0, sets the parent's `waiter` (+24h, an event's address; SetEvent 0x10CF59). The join (0x10D530) runs the list's children itself (execute_while_wait_for_children, always 1: the pool's constructor stores 1 at +0, 0xFC090), returns if the count is 0, else names the calling thread's event (its tls +100h, from TlsGetValue of the pool's +6Ch) the list's waiter (xchg 0x10D59E), waits once on it if the count is not 0 (0x10D5AB, the engine's spin-then-wait 0xED210) and clears the waiter (0x10D5B2). There is no re-check after the wait (0.10b's `R_ASSERT(parent->no_children_to_execute())` is not in the build). The event is auto-reset and the thread's own for all its joins, and it stays set when nobody waits: a child that ends after the join named the waiter but before it read the count sets it for nobody (the join saw 0 and left), and two children whose decrements both precede their re-reads both set it. The thread's next join is then woken at once and returns with its children still running, their functions still writing what the caller goes on to read (#2899: a draw task still holding its player).
+- **The current task** (PROVEN, the clean-room review's finding). A thread's tls +10Ch is the task it runs or spawns under: spawn_task with no parent takes it. grab_next_child sets it to the child it takes (0x10D083) and task::execute sets it to 0 after the function (0x10CF02), so a join whose thread runs a child itself leaves it 0; only wait_for_all_children puts it back, and only for a user thread (its root task, tls +90h, 0x10D502..0x10D516). After a wait_for_task_list of its own, or on a task thread that spawns and joins twice, the thread's next spawns had no parent: no list counted them, no join waited for them, and the next wait_for_all_children passed a null list into 0x10D530 (execute_children reads its +18h).
+- **The patch** (`rust/patches/src/task_join.rs`, `task_join.toml`, `src/vostok/tasks.rs`; site `tasks.wait`, the function's first 6 bytes, `returned` its `ret 4` 0x10D5BA with the entry's ESP). The whole join is ours, with the game's own pieces. It reads the thread's current task at its start and writes it back when it ends (the `Joining`'s drop, on every way out). It runs the list's children on this thread (execute_children 0x10D450, EAX the list, EDI the pool, as the join calls it), and while the count is not 0 names the thread's event the waiter (xchg), reads the count again and waits on the event through the engine's own wait (0xED210: a short spin, then it tells the pool the thread blocks, on_current_thread_locks 0x10D250, so another task thread may be woken for its core, and back after), then runs what is left of the list and reads the count again; at 0 it clears the waiter and returns. Whatever woke the thread (a set left by an earlier list's child, or this list's after its count was read), it returns only at 0. The wait has no timeout: the waiter is named with xchg before the count is read and the last child's decrement is locked before it reads the waiter, so a count read not 0 after naming means the last child will set this event; a child the oversubscribed joiner left in the list is taken by another task thread (the pool woke one), or by the joiner itself after its next wake. A join of no list (a null parent) returns at once, with a line in the patches' log. Nothing a match computes changes (the joins' tasks are the same, ended before the caller goes on, where the game could go on early): no row in `../../crates/session/src/v026g/simulation_changes.tsv`.
+- **What a join covers.** When it returns, every direct child of the list had its function return and took itself off the count. A child still finishes its bookkeeping on the list after that decrement (0x10CF49..0x10CF8B: it re-reads the list's +20h and +24h, may set the event, changes its own state, unlinks its own children and gives back its reference), and a grandchild is the child's, not the list's. So the list must outlive the join (a thread's root task, the task a task thread runs, or a static; never a task on a stack or one freed after), and a join covers its direct children only.
+- **How a caller uses it.** Spawn with task_manager::spawn_task (0xFE810) with no parent (the calling thread's current task), then join with wait_for_all_children (0x10D4E0): from a patch, `vostok::tasks::join_own_tasks`, which takes no list at all (the thread's own current task is the one, so no short-lived one can be named). When it returns, the tasks' writes are the caller's to read. The fix is in the engine's one join function, so the game's joins and any patch's are the same.
+- **Re-kit:** execute_children 0x10D450, task::execute 0x10CED0, grab_next_child 0x10D020, unlink_from_children 0x10CFA0, the engine's event wait 0xED210 (`inferred.tsv`); their ABI (`abi.tsv`, `abi_inputs.tsv`); the pool is the static at 0xA86680 (the pointer every join pushes, [0A86730h], holds it from the image on).
+- **Checked:** `check_task_join_026g.py` (`tools/check task-join`): wait_for_task_list on a made-up pool, thread tls and lists, the game's execute_children, grab_next_child, task::execute and event wait running (kernel32 stubbed; each WaitForSingleObject a moment in which children elsewhere end, as the script says). With the count 0 both return at once. With two children elsewhere and the thread's event left set, the original wakes once and returns with the count at 2; the build returns at 0, the waiter cleared. A child the joiner runs itself: both run it once; the original leaves the current task 0, the build gives it back, the callee-saved registers kept. Two children on an oversubscribed core: the original runs one, wakes once and returns with the other never run; the build runs both. A child that joins a list of its own: the inner join returns with the child as the current task, the outer with the thread's own (the original's 0). A null list: the original faults, the build returns at once and logs. `cargo test -p patches task_join` (a stale wake, children left to run here, a pool that does not run them). **Not run:** a game with it alone; it runs in every replay of patch 320's (3.141), which joins the draw tasks with it.

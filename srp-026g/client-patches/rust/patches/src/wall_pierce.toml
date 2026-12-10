@@ -1,9 +1,10 @@
 # Patch 317: a weapon's wall penetration, its bullets weighing a wall's armour
-# as A / (1 + its parameters/srp_wall_pierce) (docs/notes/weapon-rolls.md,
+# as A / (1 + its parameters/srp_wall_pierce + its round's share, patch 342) (docs/notes/weapon-rolls.md,
 # "Wall penetration"). The sites are sites_026g.tsv's; the logic is
 # wall_pierce.rs.
 name = "wall_pierce"
 patch = 317
+uses = ["rounds"]
 
 # weapon_core's constructor, after patch 206's (second_sights.toml, order 0)
 [[hook]]
