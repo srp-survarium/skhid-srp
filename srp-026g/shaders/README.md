@@ -17,6 +17,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `ao.sh` | `pack`: the content pack `ao-contact` (`ssao_contact.ps` and `ssao_contact_hq.ps`, new families) for `release/content.tsv` |
 | `sm_4_0/aberration.ps`, `overdose_pack.py` | the last post-process pass (aberration, sharpen, grain) as 0.26g draws it, and exe patch 94's overdose while `aberration_parameters.w` carries it; `overdose_pack.py <stock resources.db> <new pack folder>` builds the pack `overdose-view` (the four permutations with the aberration). |
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | 2xTAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
+| `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
 
 ## The compiler
 
@@ -68,5 +69,5 @@ lights.sh build ... --pcss /D PCSS_LIGHT_RADIUS=0.15f       # with an option of 
 write `<out dir>/shaders/sm_4_0/<family>.ps/<permutation>`: the shipped blob's include records with
 the new DXBC. That folder is what `release/build-patch` packs into a resources patch for a local test.
 
-The release manifest lists the ambient occlusion and temporal AA packs. The point and spot
+The release manifest lists the ambient occlusion, temporal AA and sun shadow packs. The point and spot
 light variants above are local builds.

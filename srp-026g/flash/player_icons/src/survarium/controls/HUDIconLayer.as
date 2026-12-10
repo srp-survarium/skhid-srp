@@ -28,6 +28,11 @@ package survarium.controls
       protected var _objectsHidden:Boolean = false;
       
       protected var _markers:Dictionary = new Dictionary();
+
+      // The markers by id, as _markers: the exe (patch 321) sets a frame's moves (x, y, scaleX,
+      // scaleY, alpha) on them itself, as set_player_icon_props would, and sends the other changes
+      // through it (docs/notes/hud-icons-on-change.md).
+      public var markersById:Array = [];
       // Freeze Tag (patch 160): the places frozen, a bit each; their names and arrows are drawn ice blue
       // (HUDMarker.frozen), a marker made later included.
       private var _freezeMask:uint = 0;
@@ -231,6 +236,7 @@ package survarium.controls
          renderer.frozen = id < 20 && (_freezeMask & (1 << id)) != 0;
          renderer.artefactCarry = this._carriersShown;
          this._markers[id] = renderer;
+         this.markersById[id] = renderer;
          renderer.visible = false;
          addChild(renderer);
       }

@@ -2,11 +2,12 @@
 //! peer owns one transfer, with one window in memory; Drop removes partial
 //! files and releases the reservation. Completed files are SHA-256 verified,
 //! private, never executed, and shared across matches by their hash. The
-//! release's own executable ([`Released`]) is never asked for. The game's
+//! release's own executable ([`Released`]) is never asked for, nor one over
+//! `MAX_FILE` ([`Identity::sent`]): its offer is refused. The game's
 //! code blocks ([`Upload::Code`]) are kept the same way in a store of their
 //! own ([`Kind::Code`]), one block after another on a connection ([`Blocks`]).
 use openssl::sha::Sha256;
-use srp_validate::executable::{Answer, Identity, Upload, CHUNK, WINDOW};
+use srp_validate::executable::{Answer, Identity, Sent, Upload, CHUNK, WINDOW};
 use std::{collections::BTreeMap, fs::{self, File, OpenOptions}, io::{self, Write}, path::{Path, PathBuf}, sync::{Arc, Mutex, OnceLock}, time::{Duration, Instant}};
 
 const MAX_ACTIVE: usize = 16;
@@ -105,7 +106,7 @@ pub(super) struct Pending {
     kind: Kind,
     path: PathBuf,
     file: Option<File>,
-    identity: Identity,
+    sent: Sent,
     hash: Sha256,
     offset: u32,
     window: [u8; WINDOW as usize],
@@ -113,7 +114,8 @@ pub(super) struct Pending {
     started: Instant,
 }
 impl Pending {
-    fn new(catalog: Arc<Mutex<Catalog>>, identity: Identity, now: Instant) -> io::Result<Self> {
+    fn new(catalog: Arc<Mutex<Catalog>>, sent: Sent, now: Instant) -> io::Result<Self> {
+        let identity = sent.identity();
         let mut store = catalog.lock().map_err(|_| io::Error::other("store poisoned"))?;
         if store.active >= MAX_ACTIVE || store.stored.len() + store.active >= store.kind.max_files()
             || store.used.saturating_add(store.reserved).saturating_add(u64::from(identity.size())) > store.kind.limit() {
@@ -127,12 +129,14 @@ impl Pending {
         store.reserved += u64::from(identity.size()); store.active += 1;
         let kind = store.kind;
         drop(store);
-        Ok(Self { catalog, kind, path, file: Some(file), identity, hash: Sha256::new(), offset: 0, window: [0; WINDOW as usize], received: 0, started: now })
+        Ok(Self { catalog, kind, path, file: Some(file), sent, hash: Sha256::new(), offset: 0, window: [0; WINDOW as usize], received: 0, started: now })
     }
+    fn identity(&self) -> Identity { self.sent.identity() }
     fn data(&mut self, offset: u32, bytes: &[u8]) -> io::Result<Option<Answer>> {
-        let end = self.identity.window_end(self.offset).ok_or_else(|| io::Error::other("finished"))?;
+        let identity = self.identity();
+        let end = self.sent.window_end(self.offset).ok_or_else(|| io::Error::other("finished"))?;
         if offset < self.offset { return Ok(Some(Answer::Need(self.offset))); }
-        if offset >= end || self.identity.chunk_len(offset) != Some(bytes.len()) { return Ok(None); }
+        if offset >= end || self.sent.chunk_len(offset) != Some(bytes.len()) { return Ok(None); }
         let at = (offset - self.offset) as usize;
         let bit = 1u16 << (at / CHUNK);
         if self.received & bit != 0 {
@@ -149,17 +153,17 @@ impl Pending {
         self.file.as_mut().ok_or_else(|| io::Error::other("closed"))?.write_all(&self.window[..len])?;
         self.hash.update(&self.window[..len]);
         self.offset = end; self.received = 0;
-        if end < self.identity.size() { return Ok(Some(Answer::Need(end))); }
-        if self.hash.clone().finish() != self.identity.sha256 { return Err(io::Error::other("SHA-256 mismatch")); }
+        if end < identity.size() { return Ok(Some(Answer::Need(end))); }
+        if self.hash.clone().finish() != identity.sha256 { return Err(io::Error::other("SHA-256 mismatch")); }
         let file = self.file.take().ok_or_else(|| io::Error::other("closed"))?;
         drop(file);
         let mut store = self.catalog.lock().map_err(|_| io::Error::other("store poisoned"))?;
-        let hash = self.identity.to_string();
+        let hash = identity.to_string();
         let destination = store.root.join(format!("{hash}{}", store.kind.suffix()));
         // Atomic publication without overwriting another peer's completed copy.
         match fs::hard_link(&self.path, destination) {
-            Ok(()) => { store.used += u64::from(self.identity.size()); store.stored.insert(hash, u64::from(self.identity.size())); }
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && store.stored.get(&hash) == Some(&u64::from(self.identity.size())) => {},
+            Ok(()) => { store.used += u64::from(identity.size()); store.stored.insert(hash, u64::from(identity.size())); }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && store.stored.get(&hash) == Some(&u64::from(identity.size())) => {},
             Err(e) => return Err(e),
         }
         Ok(Some(Answer::Stored))
@@ -171,8 +175,8 @@ impl Drop for Pending {
         let removed = fs::remove_file(&self.path);
         if let Ok(mut store) = self.catalog.lock() {
             store.active = store.active.saturating_sub(1);
-            store.reserved = store.reserved.saturating_sub(u64::from(self.identity.size()));
-            if removed.is_err() { store.used = store.used.saturating_add(u64::from(self.identity.size())); }
+            store.reserved = store.reserved.saturating_sub(u64::from(self.identity().size()));
+            if removed.is_err() { store.used = store.used.saturating_add(u64::from(self.identity().size())); }
         }
     }
 }
@@ -185,14 +189,14 @@ pub(super) enum Receiver {
 }
 impl Receiver {
     pub fn identity(&self) -> Option<Identity> {
-        match self { Self::New => None, Self::Receiving(p) => Some(p.identity), Self::Finished { identity, .. } => Some(*identity) }
+        match self { Self::New => None, Self::Receiving(p) => Some(p.identity()), Self::Finished { identity, .. } => Some(*identity) }
     }
     pub fn cancel(&mut self) {
-        if let Self::Receiving(p) = self { *self = Self::Finished { identity: p.identity, answer: Answer::Refused }; }
+        if let Self::Receiving(p) = self { *self = Self::Finished { identity: p.identity(), answer: Answer::Refused }; }
     }
     pub fn expire(&mut self, now: Instant) {
         if let Self::Receiving(p) = self && now.saturating_duration_since(p.started) > Duration::from_secs(600) {
-            *self = Self::Finished { identity: p.identity, answer: Answer::Refused };
+            *self = Self::Finished { identity: p.identity(), answer: Answer::Refused };
         }
     }
     pub fn receive(&mut self, upload: Upload<'_>, now: Instant, released: Option<Released>) -> Option<([u8; 32], Answer)> {
@@ -207,12 +211,14 @@ impl Receiver {
                     *self = Self::Finished { identity, answer: Answer::Stored };
                 }
                 if matches!(self, Self::New) {
-                    let result = store().and_then(|store| {
+                    // One too large to send is refused, and the store is not touched.
+                    let result = identity.sent().and_then(|sent| {
+                        let store = store()?;
                         let known = store.lock().ok()?.stored.get(&identity.to_string()).copied();
                         if let Some(size) = known {
                             return Some(Self::Finished { identity, answer: if size == u64::from(identity.size()) { Answer::Stored } else { Answer::Refused } });
                         }
-                        Pending::new(store, identity, now).ok().map(|p| Self::Receiving(Box::new(p)))
+                        Pending::new(store, sent, now).ok().map(|p| Self::Receiving(Box::new(p)))
                     });
                     *self = result.unwrap_or(Self::Finished { identity, answer: Answer::Refused });
                 }
@@ -395,5 +401,15 @@ mod tests {
         // Without the setting the release's own is collected too.
         let mut receiver = Receiver::New;
         assert_eq!(receiver.with_store(Upload::Offer(own), now, None, || Some(store.catalog.clone())), Some((own.sha256, Answer::Need(0))));
+    }
+    #[test]
+    fn an_executable_too_large_to_send_is_refused_unless_it_is_the_releases_own() {
+        let now = Instant::now();
+        let large = Identity::new(srp_validate::executable::MAX_FILE + 1, [7; 32]).unwrap();
+        let mut receiver = Receiver::New;
+        assert_eq!(receiver.with_store(Upload::Offer(large), now, None, || panic!("the store is not asked")), Some((large.sha256, Answer::Refused)));
+        assert_eq!(receiver.identity(), Some(large));
+        let mut receiver = Receiver::New;
+        assert_eq!(receiver.with_store(Upload::Offer(large), now, Some(Released(large.sha256)), || panic!("the store is not asked")), Some((large.sha256, Answer::Stored)));
     }
 }

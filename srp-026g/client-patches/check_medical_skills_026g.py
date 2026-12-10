@@ -222,14 +222,14 @@ def run(data,padding=0,kit=0):
         g.ranks(rank|(2<<3))
         bandaging=2 if rank<=3 else 0
         for site,regs in [(0x33d41b,dict(ebp=item,ebx=PLAYER)),(0x33d852,dict(edi=item,ebp=PLAYER)),(0x33dd65,dict(edi=item,ebx=PLAYER))]:
-            close(g.step(site,6,xmm=10000,**regs),10000+painkiller*1500)
+            close(g.step(site,6,xmm=10000,**regs),10000+(0,5000,6000,7000)[painkiller])
         close(g.step(0x33d41b,6,xmm=1000,ebp=healing,ebx=PLAYER),1000)
         close(g.step(0x33d486,6,xmm=1000,ebp=healing,ebx=PLAYER),1000*(1-.05*bandaging))
         close(g.step(0x33d486,6,xmm=1000,ebp=other,ebx=PLAYER),1000)
         hit=g.block(0x50);damage=g.block(4);pierce=g.block(4);name=g.block(16)
         g.emu.mem_write(name,b'pain\0');g.word(hit,name);g.word(damage,bits(.5));g.word(pierce,bits(.3))
         g.call(0x33db30,(hit,damage,pierce),ecx=item)
-        close(g.float(damage),.5*(.9-.01*painkiller));close(g.float(pierce),.3)
+        close(g.float(damage),.5*.9);close(g.float(pierce),.3)
     for rank in range(8):
         g.ranks(3|(rank<<3))
         close(g.step(0x33d486,6,xmm=1000,ebp=healing,ebx=PLAYER),1000*(1-.05*rank) if rank<=2 else 1000)

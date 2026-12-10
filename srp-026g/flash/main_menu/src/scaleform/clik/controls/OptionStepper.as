@@ -6,7 +6,6 @@ package scaleform.clik.controls
    import scaleform.clik.constants.InputValue;
    import scaleform.clik.constants.InvalidationType;
    import scaleform.clik.constants.NavigationCode;
-   import scaleform.clik.core.UIComponent;
    import scaleform.clik.data.DataProvider;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.ComponentEvent;
@@ -16,8 +15,9 @@ package scaleform.clik.controls
    import scaleform.clik.ui.InputDetails;
    import scaleform.clik.utils.Constraints;
    
+   // srp: a ToolTip (as Button is), so a Graphics row can show its hint on hover (Settings.setHudTexts).
    [Event(name="change",type="flash.events.Event")]
-   public class OptionStepper extends UIComponent
+   public class OptionStepper extends ToolTip
    {
       
       public var selectedItem:Object;
@@ -238,6 +238,7 @@ package scaleform.clik.controls
       
       override protected function configUI() : void
       {
+         super.configUI();
          if(!this._constraintsDisabled)
          {
             constraints.addElement("textField",this.textField,Constraints.ALL);

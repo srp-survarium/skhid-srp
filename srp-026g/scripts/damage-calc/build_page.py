@@ -131,6 +131,8 @@ if revision:
     data["revision"] = int(revision)
 # The page's words come first (site-texts/words.js).
 engine = read(os.path.join("..", "site-texts", "words.js")) + read("engine.js").split('if (typeof module !== "undefined")')[0]
+# The kept state's reader, without its node export.
+state = read("state.js").split('if (typeof module !== "undefined")')[0]
 
 
 def site_texts(markup, texts):
@@ -195,7 +197,7 @@ if site:
                             f'<script type="application/json" id="page-words">{WORDS}</script>')
     script = ('"use strict";\n// Built by srp-026g/scripts/damage-calc/build_page.py --site; do not edit.\n'
               f"const DATA = {json.dumps(data, ensure_ascii=False, separators=(',', ':'))};\n"
-              f'{engine}\n{read("hud.js")}\n{read("rules.js")}\n{read("ui.js")}')
+              f'{engine}\n{state}\n{read("hud.js")}\n{read("rules.js")}\n{read("ui.js")}')
     page = ('<!doctype html>\n<html lang="{{LANG}}">\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
             f"{title}\n<style>\n{style.replace('/*__FONT__*/', faces).replace('/*__HUD__*/', read('hud.css'))}</style>\n<!--SITE-HEADER-->\n"
@@ -223,7 +225,7 @@ page = (english(read("template.html"))
         .replace("/*__HUD__*/", read("hud.css"))
         .replace("/*__ENGINE__*/", engine)
         .replace("/*__RULES__*/", read("hud.js") + "\n" + read("rules.js"))
-        .replace("/*__UI__*/", read("ui.js")))
+        .replace("/*__UI__*/", state + "\n" + read("ui.js")))
 with open(out_path, "w", encoding="utf-8") as f:
     f.write(page)
 print(f"{out_path}: {len(page) / 1024:.0f} KB")

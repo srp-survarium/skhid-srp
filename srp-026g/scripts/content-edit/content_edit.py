@@ -841,8 +841,9 @@ def pierce_lines(read, paths, spec):
     tier's place, 0 the softest (the lobby compares cards by it); the percent what of its damage it
     keeps there, round(100 x pierce_kept). P is the weapon's parameters/bullet_pierce x the round's
     data/k_arp (bullet::bullet 0x32BA60: +74h = ammo +24h x weapon +520h); a wall's A is weighed as
-    A / (1 + w), w the weapon's parameters/srp_wall_pierce (exe patch 317; 0 without the key, and
-    its rolls are an item's own, not the config's). spec["tiers"]:
+    A / (1 + w + r), w the weapon's parameters/srp_wall_pierce (exe patch 317; 0 without the key, and
+    its rolls are an item's own, not the config's), r the round's data/srp_wall_pierce (exe patch
+    342; 0 without the key). spec["tiers"]:
     [material, text], softest first, their game_materials/game.materials `armor` rising from 0.
     The round carries its weapons' texts, the weapon none: no weapon config grows (several are
     within 3 entries of the client's arena, tables.rs MAX_CONFIG_ENTRIES); the lobby takes a
@@ -884,7 +885,8 @@ def pierce_lines(read, paths, spec):
             if pierce is None or k_arp is None:
                 continue
             bullet = single(pierce * k_arp)
-            factor = single(1 + (number(w, 'parameters/srp_wall_pierce') or 0))
+            factor = single(single(1 + (number(w, 'parameters/srp_wall_pierce') or 0))
+                            + (number(m, 'data/srp_wall_pierce') or 0))
             weighed = [(rank, single(a / factor), text) for rank, (a, text) in enumerate(tiers)]
             rank, wall, text = [(rank, a, text) for rank, a, text in weighed if a == 0 or bullet > a][-1]
             percent = math.floor(100 * pierce_kept(bullet, wall) + 0.5)
@@ -1098,13 +1100,44 @@ def armour_values(group):
     return Derived('hit_params', read, write)
 
 
+# The card's armour zones (armour-zones-1): each one's card property and its hit boxes, as the
+# character's hit_targets place them (docs/notes/hand-kill.md): the arms are the forearm boxes, the
+# hands the arm boxes, the legs the hip boxes.
+ARMOUR_ZONES = ((194, ('front',)), (195, ('back',)), (196, ('right_forearm', 'left_forearm')),
+                (197, ('right_arm', 'left_arm')), (198, ('right_hip', 'left_hip')),
+                (199, ('right_foot', 'left_foot')), (200, ('brain',)), (201, ('face',)))
+
+
+def armour_zones(buf):
+    """{zone property: bullet armour x100 text} of each zone the piece's hit_params cover."""
+    out = {}
+    for prop, boxes in ARMOUR_ZONES:
+        values = {cell_text(buf, o) for box in boxes
+                  for _, o in resolve(buf, 'hit_params/%s/hit_types/ranged/armor' % box)}
+        if len(values) > 1:
+            raise ValueError('armour zone %d: its boxes %s differ (%s)' % (prop, boxes, sorted(values)))
+        if values:
+            out[prop] = number_text(round(float(values.pop()) * 100, 4))
+    return out
+
+
 def armour_card(buf):
     """{prop_id: text} of an armour card: 6 armour x100, 8 anomalous armour x100, 15 the weight, 11 the
-    oxygen seconds."""
+    oxygen seconds. A piece whose zones' bullet armour differs has a line a zone (armour_zones) in
+    place of 6, which armour-zones-1.json gives it: a card that says otherwise is refused."""
     out = {15: weight_text(value_of(buf, find(buf, 'parameters/weight')))}
+    zones = armour_zones(buf)
+    if len(set(zones.values())) < 2:
+        zones = {}
+    armour = {6} | {p for p, _ in ARMOUR_ZONES}
+    lines = armour & {value_of(buf, o) for _, o in resolve(buf, 'ui_desc/props_list[*]/prop_id')}
+    if lines and lines != (set(zones) or {6}):
+        raise ValueError('armour card lines %s, its zones %s (armour-zones-1.json: a line a zone where they '
+                         'differ, 6 where not)' % (sorted(lines), zones))
+    out.update(zones)
     for prop, group in ((6, 'armor'), (8, 'ano')):
         text = resolve(buf, 'hit_params') and armour_values(group).read(buf, find(buf, 'hit_params'))
-        if text and '|' not in text:
+        if text and '|' not in text and not (prop == 6 and zones):
             out[prop] = number_text(float(text) * 100)
     oxygen = resolve(buf, 'data/amount_time_sec')
     if oxygen:
@@ -1330,9 +1363,14 @@ STATS = {
             'pierce_spread': 'data/pierce_dispersion_angle', 'clip': 'parameters/clip_size',
             'clip_weight': 'parameters/clip_weight', 'bags': 'parameters/required_bags',
             'level': 'parameters/item_level', 'mm_level': 'parameters/match_making_level',
+            'stamina': 'data/k_stamina_damage',
+            # exe patch 342's keys (docs/notes/round-bonuses.md): an empty cell is none (0, 1)
+            'wall_pierce': 'data/srp_wall_pierce', 'chamber_k': 'data/srp_chamber_time_k',
         },
+        'add': {'wall_pierce', 'chamber_k'},
         'match': {'damage', 'pierce', 'near_k', 'far_k', 'far_damage_k', 'speed', 'mass', 'pellets', 'pellet_spread',
-                  'ricochet', 'ricochet_angle', 'ricochet_spread', 'pierce_spread', 'clip', 'clip_weight', 'bags'},
+                  'ricochet', 'ricochet_angle', 'ricochet_spread', 'pierce_spread', 'clip', 'clip_weight', 'bags',
+                  'stamina', 'wall_pierce', 'chamber_k'},
         'cards': ammo_card,
     },
     'throwables': {
@@ -1852,7 +1890,11 @@ def stats_write(category, columns, rows, data, table):
                     print('%s built-in order: %s -> %s' % (stats_label(category, row, p), was, built_in_kinds(b, o)))
             if stats_differences(b, off, columns, rows[row], row, present):
                 raise ValueError('%s: does not read back as its row' % stats_label(category, row, p))
-            for prop_id, text, want in card_differences(b, category['cards']) if category.get('cards') else ():
+            try:
+                cards = card_differences(b, category['cards']) if category.get('cards') else ()
+            except ValueError as e:
+                raise ValueError('%s: %s' % (stats_label(category, row, p), e)) from None
+            for prop_id, text, want in cards:
                 written.setdefault(p, []).append(set_prop(b, prop_id, text, want))
                 print('card %s %d: %s -> %s' % (p, prop_id, text, want))
     for p in lists:

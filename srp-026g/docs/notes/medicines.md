@@ -181,7 +181,7 @@ painkiller effect, the difference is that you don't get painkiller bonuses from 
 - When its heal ends (its 2 s of use and 1 s of heal), or when a bullet cuts it (in its use time or
   its heal), the green medkit gives the painkiller's effect: the painkiller's pain protection (its
   `damage_protection`, 10 % of the pain off ranged and slash hits) for the painkiller's active time
-  (10 s). None of the painkiller's skills: no Potent Painkiller (its protection or its time), no
+  (10 s). None of the painkiller's skills: no Potent Painkiller (its time), no
   Numb Legs, no Unflinching. The kit's modifier 58 (the drugs' hit coefficient) applies as to any drug.
 - The data (content-edit `medkit-painkiller-1`): its config takes the painkiller's own
   `data/damage_protection` and its active time as `data/srp_painkiller_sec`, copied from the
@@ -202,8 +202,8 @@ painkiller effect, the difference is that you don't get painkiller bonuses from 
   The unit was taken at the press; a second green medkit cannot be pressed while the first's course
   runs (medkit::action 0x33D70A ignores a press of an item in use), its relief included.
 - With the painkiller: each is its own drug, both protections linked: the engine applies each
-  protector in turn, so the pain's damage is x 0.9 (the medkit's) x 0.9 (the painkiller's, 0.87 with
-  Potent Painkiller 3): 19 % (21.7 %), not 20 % (23 %). Numb Legs and Unflinching follow the
+  protector in turn, so the pain's damage is x 0.9 (the medkit's) x 0.9 (the painkiller's, at every
+  rank of Potent Painkiller since 2026-12-10): 19 %, not 20 %. Numb Legs and Unflinching follow the
   painkiller alone (`Relieved`, each source told apart). Two painkillers cannot run at once (one
   item, the press ignored while in use).
 - The yellow medkit's pain heal was 1 (100 %) in revision 82, the table's `pain` (was 0.5); 0.5 again
@@ -255,7 +255,8 @@ make damage (though it cannot be reduced)".
 - How long (no skills; the painkiller's relief is its 1 s use and 10 s active from the press, the
   medkit's 10 s from its heal's end, 3 s after its press): the medkit first, the painkiller pressed x
   s into its relief, 10 - x s (200 - 20x); pressed together, 8 s (160); the painkiller pressed y s
-  before the medkit (y from 1 to 8), 8 - y s; Potent Painkiller lengthens the painkiller's, a skill
+  before the medkit (y from 1 to 8), 8 - y s; Potent Painkiller lengthens the painkiller's (+5/+6/+7 s
+  since 2026-12-10: pressed up to 5 s before the medkit at rank 3, the whole 10 s), a skill
   that shortens a use time moves its start. Neither relief can be ended early (a bullet does not stop
   the painkiller, and in the medkit's relief does nothing; a used item cannot be pressed again while
   its course runs); only the second press's moment sets the overlap. From a clean pool an overlap of

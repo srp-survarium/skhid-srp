@@ -1,7 +1,7 @@
 modifications	kind	value	op	drop_weight	stacks
-1001	armor	0.03	1	10	
-1003	armor	0.04	1	8	
-1004	armor	0.05	1	6.4	
+1001	armor	0.01	1	10	
+1003	armor	0.02	1	8	
+1004	armor	0.03	1	6.4	
 1022	ano_armor	0.15	1	10	
 1023	ano_armor	0.2	1	8	
 1024	ano_armor	0.25	1	6.4	
@@ -92,9 +92,9 @@ modifications	kind	value	op	drop_weight	stacks
 1422	parameters/srp_grenade_throw_time_modifier	-0.06	1	10	
 1423	parameters/srp_grenade_throw_time_modifier	-0.08	1	8	
 1424	parameters/srp_grenade_throw_time_modifier	-0.1	1	6.4	
-1431	hit_params/back/hit_types/ranged/armor	0.01	1	10	
-1433	hit_params/back/hit_types/ranged/armor	0.02	1	8	
-1434	hit_params/back/hit_types/ranged/armor	0.03	1	6.4	
+1431	hit_params/back/hit_types/ranged/armor	0.04	1	10	
+1433	hit_params/back/hit_types/ranged/armor	0.05	1	8	
+1434	hit_params/back/hit_types/ranged/armor	0.06	1	6.4	
 1452	parameters/srp_crate_refill_time_modifier	-0.15	1	10	
 1453	parameters/srp_crate_refill_time_modifier	-0.2	1	8	
 1454	parameters/srp_crate_refill_time_modifier	-0.25	1	6.4	
@@ -102,6 +102,9 @@ modifications	kind	value	op	drop_weight	stacks
 1472	parameters/chamber_a_round_modifier	0.08	1	10	
 1473	parameters/chamber_a_round_modifier	0.09	1	8	
 1474	parameters/chamber_a_round_modifier	0.1	1	6.4	
+1482	parameters/stamina_loss_on_hit_modifier	-0.15	1	10	
+1483	parameters/stamina_loss_on_hit_modifier	-0.2	1	8	
+1484	parameters/stamina_loss_on_hit_modifier	-0.25	1	6.4	
 2002	parameters/stopping_power	0.06	2	10	
 2003	parameters/stopping_power	0.07	2	8	
 2004	parameters/stopping_power	0.08	2	6.4	

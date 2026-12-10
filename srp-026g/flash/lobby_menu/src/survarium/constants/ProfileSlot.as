@@ -65,7 +65,7 @@ package survarium.constants
 
       // A pocket: quick slots 13..18.
       // The six quick positions are the match's six quick keys (docs/notes/quick-slots.md): the
-      // pockets, the oxygen tank worn on the back, then the artifact containers.
+      // pockets, then the artifact containers (a worn oxygen tank has its own key, no place).
       public static const MAX_POCKETS:int = 6;
       public static const QUICK_POSITIONS:int = 6;
 

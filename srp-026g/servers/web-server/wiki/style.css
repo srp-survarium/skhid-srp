@@ -550,3 +550,109 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
  .paints .cosmetic-grid { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)) }
  .paints .cosmetic>img,.paints .cosmetic-none { width:128px; height:62px }
 }
+/* Formulas (src/formulas.rs): a section a topic, a card a formula: its drawing, its lines in the
+   data font, a short legend under them; what stops a sprint as three tiles side by side. */
+.formula-index { display:flex; flex-wrap:wrap; gap:6px; margin:18px 0 0; padding:0 }
+.formula-index a { display:inline-flex; align-items:center; justify-content:center; height:32px; padding:0 12px; border:1px solid var(--rule); background:var(--panel); color:var(--ink-2); text-decoration:none; font:700 .8rem/1 var(--display); text-transform:uppercase; letter-spacing:.06em; white-space:nowrap }
+.formula-index a:hover,.formula-index a:focus-visible { border-color:var(--accent); color:var(--accent) }
+.formulas { margin:28px 0 0; min-width:0; scroll-margin-top:20px }
+.formulas>h2 { margin:0 0 12px }
+.formula-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:12px }
+.formula { margin:0; padding:14px 16px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
+.formula h3 { margin:0 0 10px; font:700 .8rem var(--display); text-transform:uppercase; letter-spacing:.06em; color:var(--ink-3) }
+.formula .f { margin:0 0 4px; font:.9rem/1.45 var(--body); color:var(--ink); overflow-wrap:break-word }
+.formula small { display:block; margin-top:6px; font:.75rem/1.4 var(--body); color:var(--ink-3) }
+.formula svg { display:block; width:100%; height:auto; margin:0 0 10px; background:var(--bg); border:1px solid var(--rule) }
+.formula svg text { font:10px var(--data); fill:var(--ink-3) }
+.formula .table-scroll { margin:0 0 8px }
+.formula-trio { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+.formula-trio>div { display:flex; flex-direction:column; gap:2px; padding:8px; border:1px solid var(--rule); background:var(--bg); min-width:0 }
+.formula-trio span { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3); overflow-wrap:anywhere }
+.formula-trio b { font:700 1.1rem var(--data); color:var(--accent); white-space:nowrap }
+.formula-trio small { margin:0; font-size:.72rem }
+/* The formulas' live controls (wiki/formulas.js): a row a control, chips and sliders in the
+   site's look, the result under them. */
+.fx { display:grid; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid var(--rule) }
+.fx-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; min-width:0 }
+.fx-label { flex:0 0 100%; font:700 .72rem var(--display); text-transform:uppercase; letter-spacing:.05em; color:var(--ink-3) }
+.fx-label:empty { display:none }
+.fx-gun { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:6px }
+.fx-select { width:100%; min-width:0; padding:5px 6px; background:var(--bg); color:var(--ink); border:1px solid var(--rule); border-radius:2px; font:400 .82rem var(--body) }
+.fx-chips { display:inline-flex; flex-wrap:wrap; gap:4px }
+.fx-chip { margin:0; padding:3px 9px; min-width:2.2em; background:var(--bg); color:var(--ink-2); border:1px solid var(--rule); border-radius:2px; font:700 .78rem var(--data); letter-spacing:0; text-transform:none; cursor:pointer }
+.fx-chip:hover { filter:none; border-color:var(--ink-3) }
+.fx-chip[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:var(--accent-ink) }
+.fx-slide { display:flex; align-items:center; gap:8px; flex:1; min-width:0 }
+.fx-range { flex:1; min-width:0; margin:0; padding:0; accent-color:var(--accent) }
+.fx-value { min-width:4.2em; text-align:right; font:700 .82rem var(--data); color:var(--ink) }
+.fx-out { display:grid; gap:6px; min-width:0 }
+.fx-chart svg { display:block; width:100%; height:auto; background:var(--bg); border:1px solid var(--rule) }
+.fx-chart svg text { font:10px var(--data); fill:var(--ink-3) }
+.fx-result { margin:0; font:700 .85rem var(--data); color:var(--accent) }
+.formula .protection thead th:first-child,.formula .protection tbody th { text-align:left }
+/* A card's sources (wiki/formulas.js `sources`): each item or set that changes it as its lobby
+   icon, name and value, pressed when worn. */
+.fx-sources { display:grid; gap:6px }
+.fx-items { display:flex; flex-wrap:wrap; gap:4px }
+.fx-item { display:grid; grid-template-columns:36px auto; grid-template-rows:auto auto; align-items:center; column-gap:6px; margin:0; padding:3px 8px 3px 3px; max-width:100%; background:var(--bg); color:var(--ink-2); border:1px solid var(--rule); border-radius:2px; font:400 .72rem/1.2 var(--body); letter-spacing:0; text-transform:none; text-align:left; cursor:pointer }
+.fx-item:hover { filter:none; border-color:var(--ink-3) }
+.fx-item img { grid-row:1 / 3; width:36px; height:36px; object-fit:contain }
+.fx-item span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:11em }
+.fx-item b { font:700 .75rem var(--data); color:var(--ink) }
+.fx-item[aria-pressed=true] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--bg)) }
+.fx-item[aria-pressed=true] b { color:var(--accent) }
+.fx-label { flex-basis:100%; text-transform:none; letter-spacing:0; font:400 .75rem/1.3 var(--body) }
+.fx-chain { margin:0; font:.8rem/1.5 var(--data); color:var(--ink-2); overflow-wrap:anywhere }
+.fx-sides { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.fx-sides ul { list-style:none; margin:2px 0 0; padding:0; font:.8rem/1.5 var(--body) }
+.fx-sides li { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.fx-sides b { font:700 .78rem var(--data); color:var(--ink-2) }
+.fx-value { min-width:4.2em; max-width:50%; white-space:normal; text-align:right }
+.fx-value { max-width:60%; white-space:normal }
+/* The cards' icon choosers (picker.js) fit their column: the name ellipsised, one column on a phone */
+.fx-pick { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; min-width:0 }
+.fx-pick .wpick { margin-top:0; min-width:0 }
+.fx-pick .wpick-btn { min-width:0; overflow:hidden; gap:6px; padding:3px 6px }
+.fx-pick .wpick-btn small { display:none }
+.fx-pick .wpick-btn img,.fx-pick .wpick-btn .noimg { width:40px }
+@media(max-width:560px) { .fx-gun { grid-template-columns:minmax(0,1fr) } }
+.fx-slot { width:18px; height:18px; vertical-align:-4px; margin-right:4px; filter:grayscale(1) }
+/* One bullet through two parts and the zones (wiki/formulas.js `through`, `zones`): the doll from the
+   front, each part in its pool's colour, and the pools as bars beside it */
+.fx-through { display:grid; grid-template-columns:minmax(90px,120px) minmax(0,1fr); gap:10px; align-items:center }
+.fx-doll svg { margin:0 }
+.fx-zone { fill:var(--ink-3); fill-opacity:.18 }
+.fx-zone.fx-core { fill:var(--accent); fill-opacity:.75 }
+.fx-zone.fx-limb { fill:#3684bd; fill-opacity:.75 }
+.fx-shot { fill:none; stroke:var(--ink); stroke-width:.8; stroke-dasharray:2 1.2 }
+.formula svg text.fx-hit { font:700 6px var(--data); fill:var(--ink) }
+.fx-bars { display:grid; gap:6px; min-width:0; font:.78rem var(--data); color:var(--ink-2) }
+.fx-bar { position:relative; height:9px; margin-top:2px; background:var(--bg); border:1px solid var(--rule) }
+.fx-bar i { position:absolute; left:0; top:0; bottom:0 }
+.fx-bar .fx-core { background:var(--accent) }
+.fx-bar .fx-limb { background:#3684bd }
+.fx-bar .fx-pain { background:var(--bad) }
+.fx-bar .fx-dim { top:50%; background:var(--ink-3); opacity:.6 }
+.formula .fx-dim-text { color:var(--ink-3) }
+.fx-roll { display:inline-flex; align-items:center; gap:4px } .fx-roll small { margin:0 }
+/* A named thing's game icon (an item's picture, a skill's icon) and a modification kind's glyph */
+.fx-icon { height:20px; width:auto; max-width:42px; margin-right:5px; vertical-align:-5px; object-fit:contain }
+.fx-chip .fx-icon { height:16px; vertical-align:-3px }
+.formula .f .fx-icon { height:22px }
+.fx-glyph { width:16px; height:16px; margin-right:4px; vertical-align:-3px }
+/* A card's numbered steps (wiki/formulas.js `stepList`) */
+.fx-steps { margin:0; padding-left:1.4em; font:.82rem/1.5 var(--data); color:var(--ink-2) }
+.fx-piece { grid-template-columns:36px auto; grid-template-rows:auto }
+/* The body doll's card (wiki/formulas.js `doll`): the HUD doll and the pool's states, the ones in force bold */
+.fx-doll-outline { fill:var(--ink-3) }
+.fx-states { margin:0; padding-left:1.1em; font:.8rem/1.45 var(--body); color:var(--ink-3) }
+.fx-states .fx-on { color:var(--ink); font-weight:700 }
+/* A pool's outcome when a hit empties it (wiki/formulas.js `outcome`): the calculator's tags and colours */
+.fx-outcome { display:inline-flex; align-items:baseline; gap:5px; flex-wrap:wrap }
+.fx-outcome small { margin:0; font:.72rem var(--body); color:var(--ink-3) }
+.fx-tag { display:inline-block; font:700 .66rem var(--display); letter-spacing:.08em; text-transform:uppercase; border:1px solid currentColor; padding:0 5px; border-radius:2px }
+.fx-tag.kill { color:var(--bad) }
+.fx-tag.cripple { color:#a8741a }
+@media (prefers-color-scheme:dark) { .fx-tag.cripple { color:#d9a441 } }
+.fx-tags { margin:0; display:flex; flex-wrap:wrap; gap:4px 10px }
+.fx-tags:empty { display:none }

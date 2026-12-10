@@ -7,7 +7,9 @@ The local-clients launcher writes the same events to `runtime/server.log`
 in its setup directory. Pass that file to `--log-file` for a launcher run.
 Add `--all` to include clean replies.
 
-Every match checks its vegetation files, the archived `startup.cfg` and the
+Every match checks its vegetation files, the archived `startup.cfg`, the
+Flash movies a match draws (`flash_movies/hud.swf` and
+`flash_movies/player_icons.swf`) and the
 file table of the base archive and each expected patch. An `@table/` entry
 covers the archive index, including every entry’s path, size, offset and
 CRC. Repacking an outfit with a new colour ordinarily changes that index.
@@ -25,7 +27,7 @@ outside this check.
 
 | Part | Where |
 |---|---|
-| What a match checks | `crates/resources-db/src/checked.rs`: the server's game data names, for each project, its `client_project` and the files its vegetation layers name (their `.veg` files, models, the models' materials and the materials' textures with their `.options`), and `startup.cfg` for every match; each file once with its size and sha256 (`srp/checked`, built with the data by `srp-game-data build`) |
+| What a match checks | `crates/resources-db/src/checked.rs`: the server's game data names, for each project, its `client_project` and the files its vegetation layers name (their `.veg` files, models, the models' materials and the materials' textures with their `.options`), and `startup.cfg` and the match's two Flash movies for every match (`ALWAYS`); each file once with its size and sha256 (`srp/checked`, built with the data by `srp-game-data build`) |
 | The formats | `crates/srp-validate/src/checks.rs`: the request (an 0xE4, `ff 'R' 'C' 01`, up to 512 paths front coded in ascending order, 16 KiB at most) and client report kind 4 (`srp_validate::report`) |
 | The game | patch 218, `client-patches/rust/patches/src/file_check*` and `vostok/file_check.rs` |
 | The server | `servers/match-server/src/v026g/resource_checks.rs`, its log target `resources` (`servers/srp/src/logger.rs`) |
@@ -74,6 +76,10 @@ base, 278 projects, 307 character materials, 3,343 candidate textures and
 140 bake shader variants. Even including 24 appearance files, all projects
 fit the request limits (at most 382 entries and an upper bound of 9,321
 encoded bytes).
+
+The two Flash movies add 9.5 MB to every match's files (revision 90's
+archives: `hud.swf` 9,305,515 bytes, `player_icons.swf` 211,651). The other
+movies are not a match's: `lobby_menu.swf` alone is 81 MB.
 
 Earlier vegetation-only measurements follow.
 
