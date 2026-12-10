@@ -126,9 +126,9 @@ transport cutover. Do not silently discard confirmed inputs on exhaustion.
 Native snapshots initially remain opaque owned resources with paired
 construction/destruction. Their representation is a later replacement.
 
-The optional oxygen quick slot uses the existing inventory walk and input
-snapshot. Native and lobby harness evidence is recorded in the December 4
-work log.
+The oxygen tank has no quick key (the walk skips the back; its press is the
+input snapshot's bit 29 command). Native and lobby harness evidence is recorded
+in the December 9 work log.
 
 ## Work packages and status
 
