@@ -7764,3 +7764,10 @@ va	name	location	role	basis
 0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+1Ch	the quality offset (u32: the resource manager's +88190h, +1 for a texture whose +2Ch is set while +8819Ch is)	observed
 0x001c8640	vostok::render::calculate_needed_texture_mip_levels	0x1C8942	subss xmm1,xmm2: the - 1 that makes the top mip the largest power of two under s (patch 327 removes it: one size up)	observed
 0x00157730	vostok::render::register_samplers	0x157736..0x1577DE	s_anisotropic: filter 55h ANISOTROPIC, MaxAnisotropy 8 (a constant: the options' r_max_anisotropic, +CCh, is read by nothing in the image), wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX; the sampler of 5782 of the 5918 gbuffer_pass.ps permutations	observed
+0x0009b810	btDiscreteDynamicsWorld::updateActions	EDI	the dynamics world: m_actions copied from +0F8h (0xB2C50), then each action's vtable+4 (world, dt) in index order, loop 0x9B834..0x9B84B	observed
+0x0009b810	btDiscreteDynamicsWorld::updateActions	entry ESP+4	the step (float, s): called once per stepSimulation 0x9B260 with its whole timeStep when it is over [0xA0D984] (0x9B364), not per substep	observed
+0x0023ea10	survarium::base_player::is_resimulated_tick [descriptive]	ECX	the player (+324h its time, +120h its world core); AL 1 when +324h <= the core's +18FC4h	observed
+0x00307380	survarium::material_pair::collision_decal_size [descriptive]	ECX	the material pair (+78h, +8Ch the size terms); steps the global LCG 0xAA32F8	observed
+0x002d4910	survarium::game_world_core::world_events_insert_before [descriptive]	EAX	the event node (+1Ch next, +20h prev)	observed
+0x002d4910	survarium::game_world_core::world_events_insert_before [descriptive]	EDX	the node to insert before; 0 for the end	observed
+0x002d4910	survarium::game_world_core::world_events_insert_before [descriptive]	entry ESP+4	the list {+0 count, +4 first, +8 last}	observed
