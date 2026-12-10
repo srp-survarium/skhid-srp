@@ -1112,13 +1112,11 @@ A kill: {silver} silver, {xp} experience	Zabójstwo: {silver} srebra, {xp} dośw
 A weapon's own rolls first, then gear, skills and artefacts	Najpierw własne modyfikatory broni, potem wyposażenie, umiejętności i artefakty
 After	Po
 After armour = damage × (1 − (armour − penetration))	Po pancerzu = obrażenia × (1 − (pancerz − penetracja))
-Aim and breath	Celowanie i oddech
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Pancerz: każdy noszony przedmiot na trafionej części, zsumowany; penetracja: taka sama na każdej odległości
 At most {n} an item, one of a kind	Najwyżej {n} na przedmiot, każdy innego rodzaju
 Both at once	Oba naraz
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Obrażenia spadają równo od {max} w centrum do {min} na {radius}; pancerz ich nie zatrzymuje
 Damage {damage}, penetration {pierce}: after armour {after}	Obrażenia {damage}, penetracja {pierce}: po pancerzu {after}
-Dead	Śmierć
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Każdy strzał szarpie widok; przy ciągłym ogniu szarpnięcia się sumują, zanim broń wróci
 Every piece of a set worn: the set's bonus, on top of the rolls	Cały komplet założony: bonus kompletu, ponad modyfikatory
 Falls	Upadki
@@ -1189,7 +1187,6 @@ A hit {each} × {k}; the most {most}	Trafienie {each} × {k}; najwięcej {most}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Trafienie: obrażenia po pancerzu × udział części ciała idą do jej puli, a × jej udział bólu do bólu; środki przeciwbólowe zmniejszają udział bólu
 A hit: stamina −{base} × {k} = −{drain}	Trafienie: energia −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Czas celowania = broni × (1 + jej modyfikator) × (1 + suma poniżej)
-Aim {aim}; breath hold {hold}; sway × {sway}	Celowanie {aim}; wstrzymanie oddechu {hold}; kołysanie × {sway}
 Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Wstrzymanie oddechu {hold} × (1 + suma poniżej); do końca lub po zranieniu: zadyszka, kolejne wstrzymanie dopiero po {wait}
 Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Udźwig {most}: prędkość {speed}, energia na sprint ×{spend}, {sprint}
 Carried	Niesione
@@ -1204,8 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} 
 Weapon's aim time roll	Modyfikator czasu celowania broni
 Weapon's reload roll	Modyfikator przeładowania broni
 Weapon's stopping power roll	Modyfikator siły hamującej broni
-a leg breaks: no sprint, no jump for {time}	noga się łamie: bez sprintu i skoku przez {time}
-after armour {d}	po pancerzu {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): czas celowania {passive} w slocie, o {active} więcej, gdy aktywny
 {name} (artefact, while active): slow × {k}	{name} (artefakt, gdy aktywny): spowolnienie × {k}
 {name} (skill)	{name} (umiejętność)
@@ -1220,24 +1215,19 @@ after armour {d}	po pancerzu {d}
 No players yet	Brak graczy
 Side {n}	Strona {n}
 ★: strong, K/D {kd} or more	★: silny, K/D {kd} lub więcej
-{slot} roll	{slot}: modyfikacja
 A hit	Na trafienie
 A second	Na sekundę
 Acid	Kwas
 Armour on {part}	Pancerz: {part}
-Behind the first part: the weapon's least damage; penetration × (least ÷ damage)	Za pierwszą częścią: najmniejsze obrażenia broni; penetracja × (najmniejsze ÷ obrażenia)
 Blunt	Uderzenie
 Burner	Palnik
 Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Obrażenia na sekundę × (1 − (izolacja − przebicie strefy)), w każdą część, którą trafia
 Dead in {time}	Śmierć po {time}
-Each part's own armour; a pool hit twice takes only the bigger hit	Każda część ma własny pancerz; pula trafiona dwa razy bierze tylko większe trafienie
 Electra	Elektra
 Empty in	Pusta po
 Frogs	Żaby
 Fruit	Owoce
 Gas	Gaz
-Hit {n}	Trafienie {n}
-Loses	Traci
 No damage	Bez obrażeń
 Not lethal	Nie zabija
 One bullet, two parts	Jeden pocisk, dwie części
@@ -1256,8 +1246,24 @@ roll	modyfikacja
 {name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (umiejętność): tylko pociski i odłamki w strefie, nie sama strefa
 {name}, while on: no toxins through the face	{name}, gdy włączony: żadnych toksyn przez twarz
 {name}: infection from toxins × {k}	{name}: infekcja od toksyn × {k}
-{pool} −{most}, not −{sum}	{pool} −{most}, nie −{sum}
 Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Waga = waga każdego przedmiotu × (1 + jego modyfikatory wagi) × liczba; nabój waży wagę magazynka ÷ jego pojemność, także w broni
 Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Limit = {max} kg + wybór poniżej; t = (waga − {min}) ÷ (limit − {min}), od 0 do 1
 Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Szybkość {speed} × (1 + zmniejszenia poniżej) × t; wytrzymałość na sprint × (1 + {spend} × t); na limicie bez sprintu
 Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Także: na limicie udźwigu, z baterią lub artefaktem łowów w rękach, podczas celowania, strzelania, kucania lub cofania się
+Aim time {time}	Czas celowania {time}
+Breath hold	Wstrzymanie oddechu
+Breath hold {time}	Wstrzymanie oddechu {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Leci dalej z obrażeniami z dalekiego dystansu: {damage} (penetracja spada razem z nimi: {from} → {to})
+Hits {part}: {damage} after its armour	Trafia w {part}: {damage} po pancerzu
+Pain takes {share} of it: {damage}	Ból bierze {share} z tego: {damage}
+Sway	Kołysanie
+Sway × (1 + the sum below)	Kołysanie × (1 + suma poniżej)
+Sway × {k}	Kołysanie × {k}
+{name} takes it to {damage}	{name} zmniejsza do {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — liczy się tylko większe trafienie, nie {a} + {b}
+Body doll colours	Kolory sylwetki ciała
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD barwi część według zdrowia jej puli: bez koloru, gdy pełna, pomarańczowy do granicy regeneracji, potem aż do czerwieni przy 0
+Regenerates up to {limit}	Regeneruje się do {limit}
+{name} (skill): up to {limit}	{name} (umiejętność): do {limit}
+no sprint, no jump for {time}	bez sprintu i skoku przez {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	większy rozrzut; obie: bez celowania, granatów i broni dwuręcznej

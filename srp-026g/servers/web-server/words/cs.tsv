@@ -1112,13 +1112,11 @@ A kill: {silver} silver, {xp} experience	Zabití: {silver} stříbra, {xp} zkuš
 A weapon's own rolls first, then gear, skills and artefacts	Nejdřív vlastní bonusy zbraně, pak vybavení, dovednosti a artefakty
 After	Po
 After armour = damage × (1 − (armour − penetration))	Po ochraně = poškození × (1 − (ochrana − průbojnost))
-Aim and breath	Míření a dech
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Ochrana: všechny nošené kusy na zasažené části, sečtené; průbojnost: stejná na každou vzdálenost
 At most {n} an item, one of a kind	Nejvýš {n} na předmět, každý jiného druhu
 Both at once	Obojí naráz
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Poškození rovnoměrně klesá z {max} ve středu na {min} ve vzdálenosti {radius}; ochrana ho nezastaví
 Damage {damage}, penetration {pierce}: after armour {after}	Poškození {damage}, průbojnost {pierce}: po ochraně {after}
-Dead	Smrt
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Každý výstřel trhne pohledem; při střelbě dávkou se trhnutí sčítají, než se zbraň vrátí
 Every piece of a set worn: the set's bonus, on top of the rolls	Celý komplet na sobě: bonus kompletu, navíc k bonusům
 Falls	Pády
@@ -1189,7 +1187,6 @@ A hit {each} × {k}; the most {most}	Zásah {each} × {k}; nejvýše {most}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Zásah: poškození po ochraně × podíl části těla jde do její zásoby a × její podíl bolesti do bolesti; léky proti bolesti snižují podíl bolesti
 A hit: stamina −{base} × {k} = −{drain}	Zásah: energie −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Doba míření = zbraně × (1 + její bonus) × (1 + součet níže)
-Aim {aim}; breath hold {hold}; sway × {sway}	Míření {aim}; zadržení dechu {hold}; kývání × {sway}
 Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Zadržení dechu {hold} × (1 + součet níže); do konce nebo po zranění: zadýchání, nové zadržení až za {wait}
 Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Nosnost {most}: rychlost {speed}, energie na sprint ×{spend}, {sprint}
 Carried	Náklad
@@ -1204,8 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} 
 Weapon's aim time roll	Bonus zbraně k době míření
 Weapon's reload roll	Bonus zbraně k přebíjení
 Weapon's stopping power roll	Bonus zbraně k zastavovacímu účinku
-a leg breaks: no sprint, no jump for {time}	noha se zlomí: bez sprintu a skoku na {time}
-after armour {d}	po ochraně {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): doba míření {passive} nošený, o {active} víc, když je aktivní
 {name} (artefact, while active): slow × {k}	{name} (artefakt, když je aktivní): zpomalení × {k}
 {name} (skill)	{name} (dovednost)
@@ -1220,24 +1215,19 @@ after armour {d}	po ochraně {d}
 No players yet	Zatím žádní hráči
 Side {n}	Strana {n}
 ★: strong, K/D {kd} or more	★: silný, K/D {kd} a více
-{slot} roll	{slot}: bonus
 A hit	Za zásah
 A second	Za sekundu
 Acid	Kyselina
 Armour on {part}	Ochrana: {part}
-Behind the first part: the weapon's least damage; penetration × (least ÷ damage)	Za první částí: nejmenší poškození zbraně; průbojnost × (nejmenší ÷ poškození)
 Blunt	Úder
 Burner	Hořák
 Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Poškození za sekundu × (1 − (izolace − průraznost zóny)), na každou část, kterou zasahuje
 Dead in {time}	Smrt za {time}
-Each part's own armour; a pool hit twice takes only the bigger hit	Každá část má vlastní ochranu; zásoba zasažená dvakrát vezme jen větší zásah
 Electra	Elektra
 Empty in	Prázdná za
 Frogs	Žáby
 Fruit	Plody
 Gas	Plyn
-Hit {n}	Zásah {n}
-Loses	Ztrácí
 No damage	Bez poškození
 Not lethal	Nesmrtelné
 One bullet, two parts	Jedna kulka, dvě části
@@ -1256,8 +1246,24 @@ roll	bonus
 {name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (dovednost): jen kulky a střepiny v zóně, ne zóna samotná
 {name}, while on: no toxins through the face	{name}, když je zapnutý: žádné toxiny přes obličej
 {name}: infection from toxins × {k}	{name}: nákaza z toxinů × {k}
-{pool} −{most}, not −{sum}	{pool} −{most}, ne −{sum}
 Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Hmotnost = hmotnost každého předmětu × (1 + jeho bonusy hmotnosti) × počet; náboj váží hmotnost zásobníku ÷ jeho kapacita, i ve zbrani
 Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Limit = {max} kg + výběr níže; t = (hmotnost − {min}) ÷ (limit − {min}), od 0 do 1
 Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Rychlost {speed} × (1 + snížení níže) × t; výdrž na sprint × (1 + {spend} × t); na limitu bez sprintu
 Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Také: na limitu nosnosti, s baterií nebo artefaktem lovu v ruce, při míření, střelbě, přikrčení nebo chůzi vzad
+Aim time {time}	Doba míření {time}
+Breath hold	Zadržení dechu
+Breath hold {time}	Zadržení dechu {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Letí dál s poškozením na velkou vzdálenost: {damage} (průbojnost klesá s ním: {from} → {to})
+Hits {part}: {damage} after its armour	Zasáhne {part}: {damage} po ochraně
+Pain takes {share} of it: {damage}	Bolest bere {share} z toho: {damage}
+Sway	Kývání
+Sway × (1 + the sum below)	Kývání × (1 + součet níže)
+Sway × {k}	Kývání × {k}
+{name} takes it to {damage}	{name} snižuje na {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — počítá se jen větší zásah, ne {a} + {b}
+Body doll colours	Barvy figurky těla
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD barví část podle zdraví její zásoby: bez barvy, když je plná, oranžová k hranici regenerace, pak až do červené na 0
+Regenerates up to {limit}	Regeneruje se do {limit}
+{name} (skill): up to {limit}	{name} (dovednost): do {limit}
+no sprint, no jump for {time}	bez sprintu a skoku na {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	větší rozptyl; obě: bez míření, granátů a obouručních zbraní

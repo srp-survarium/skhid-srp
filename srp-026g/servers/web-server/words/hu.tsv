@@ -1112,13 +1112,11 @@ A kill: {silver} silver, {xp} experience	Egy ölés: {silver} ezüst, {xp} tapas
 A weapon's own rolls first, then gear, skills and artefacts	Először a fegyver saját bónuszai, aztán a felszerelés, a képességek és az artefaktumok
 After	Utána
 After armour = damage × (1 − (armour − penetration))	Páncél után = sebzés × (1 − (páncél − páncélátütés))
-Aim and breath	Célzás és légzés
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Páncél: a talált testrészen viselt minden tárgy, összeadva; páncélátütés: minden távolságon ugyanannyi
 At most {n} an item, one of a kind	Tárgyanként legfeljebb {n}, mindegyik más fajta
 Both at once	Mindkettő egyszerre
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	A sebzés egyenletesen csökken a középpontbeli {max} értékről {min} értékre {radius} távolságig; a páncél nem állítja meg
 Damage {damage}, penetration {pierce}: after armour {after}	Sebzés {damage}, páncélátütés {pierce}: páncél után {after}
-Dead	Halál
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Minden lövés megrántja a nézetet; folyamatos tűznél a rántások összeadódnak, mielőtt a fegyver visszatér
 Every piece of a set worn: the set's bonus, on top of the rolls	Egy szett minden darabja viselve: a szett bónusza, a bónuszokon felül
 Falls	Esések
@@ -1189,7 +1187,6 @@ A hit {each} × {k}; the most {most}	Találatonként {each} × {k}; legfeljebb {
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Egy találat: a páncél utáni sebzés × a testrész aránya a készletébe megy, × a fájdalomaránya pedig a fájdalomba; a fájdalomcsillapítók csökkentik a fájdalomarányt
 A hit: stamina −{base} × {k} = −{drain}	Egy találat: energia −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Célzási idő = a fegyveré × (1 + a bónusza) × (1 + a lenti összeg)
-Aim {aim}; breath hold {hold}; sway × {sway}	Célzás {aim}; lélegzet-visszatartás {hold}; imbolygás × {sway}
 Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Lélegzet-visszatartás {hold} × (1 + a lenti összeg); végig tartva vagy sebesülésnél: kifulladás, új visszatartás csak {wait} múlva
 Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Teherbírás {most}: sebesség {speed}, sprint energiája ×{spend}, {sprint}
 Carried	Cipelt súly
@@ -1204,8 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} 
 Weapon's aim time roll	A fegyver célzásiidő-bónusza
 Weapon's reload roll	A fegyver újratöltési bónusza
 Weapon's stopping power roll	A fegyver megállítóerő-bónusza
-a leg breaks: no sprint, no jump for {time}	eltörik egy láb: nincs sprint és ugrás {time}-ig
-after armour {d}	páncél után {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefaktum): célzási idő {passive} felszerelve, aktívan még {active}
 {name} (artefact, while active): slow × {k}	{name} (artefaktum, aktívan): lassulás × {k}
 {name} (skill)	{name} (képesség)
@@ -1220,24 +1215,19 @@ after armour {d}	páncél után {d}
 No players yet	Még nincs játékos
 Side {n}	{n}. oldal
 ★: strong, K/D {kd} or more	★: erős, K/D {kd} vagy több
-{slot} roll	{slot}: bónusz
 A hit	Találatonként
 A second	Másodpercenként
 Acid	Sav
 Armour on {part}	Páncél: {part}
-Behind the first part: the weapon's least damage; penetration × (least ÷ damage)	Az első rész mögött: a fegyver legkisebb sebzése; páncélátütés × (legkisebb ÷ sebzés)
 Blunt	Ütés
 Burner	Égető
 Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Sebzés másodpercenként × (1 − (szigetelés − a zóna áthatolása)), minden eltalált részre
 Dead in {time}	Halál {time} alatt
-Each part's own armour; a pool hit twice takes only the bigger hit	Minden résznek saját páncélja van; a kétszer eltalált készlet csak a nagyobb találatot kapja
 Electra	Elektra
 Empty in	Kiürül
 Frogs	Békák
 Fruit	Gyümölcsök
 Gas	Gáz
-Hit {n}	{n}. találat
-Loses	Veszít
 No damage	Nincs sebzés
 Not lethal	Nem halálos
 One bullet, two parts	Egy lövedék, két rész
@@ -1256,8 +1246,24 @@ roll	bónusz
 {name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (képesség): csak a lövedékek és repeszek a zónában, nem maga a zóna
 {name}, while on: no toxins through the face	{name}, amíg be van kapcsolva: nem jut méreg az arcon át
 {name}: infection from toxins × {k}	{name}: fertőzés mérgektől × {k}
-{pool} −{most}, not −{sum}	{pool} −{most}, nem −{sum}
 Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Súly = minden tárgy súlya × (1 + a súlybónuszai) × darabszám; egy töltény a tár súlya ÷ a tár mérete, a fegyverben is
 Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Határ = {max} kg + a lenti választás; t = (súly − {min}) ÷ (határ − {min}), 0 és 1 között
 Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Sebesség {speed} × (1 + a lenti csökkentések) × t; sprint állóképesség × (1 + {spend} × t); a határon nincs sprint
 Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Továbbá: a teherbírás határán, akkumulátorral vagy a vadászat ereklyéjével a kézben, célzás, lövés, guggolás vagy hátrálás közben
+Aim time {time}	Célzási idő {time}
+Breath hold	Lélegzet-visszatartás
+Breath hold {time}	Lélegzet-visszatartás {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Továbbrepül a nagy távolságú sebzésével: {damage} (a páncélátütés vele csökken: {from} → {to})
+Hits {part}: {damage} after its armour	Eltalálja: {part}: {damage} a páncél után
+Pain takes {share} of it: {damage}	A fájdalom ennek {share}-át kapja: {damage}
+Sway	Kilengés
+Sway × (1 + the sum below)	Kilengés × (1 + a lenti összeg)
+Sway × {k}	Kilengés × {k}
+{name} takes it to {damage}	{name} lecsökkenti erre: {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — csak a nagyobb találat számít, nem {a} + {b}
+Body doll colours	A testfigura színei
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	A HUD a részt a készlete egészsége szerint színezi: teli állapotban sehogy, a regenerációs határig narancs, onnan 0-ig vörösbe
+Regenerates up to {limit}	Regenerálódik eddig: {limit}
+{name} (skill): up to {limit}	{name} (képesség): eddig: {limit}
+no sprint, no jump for {time}	nincs sprint és ugrás {time}-ig
+wider spread; both: no aim, no grenades, no two-handed weapons	nagyobb szórás; mindkettő: nincs célzás, gránát, kétkezes fegyver
