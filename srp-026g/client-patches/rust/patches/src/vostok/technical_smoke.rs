@@ -297,6 +297,9 @@ pub fn toxic_tick(ctx: &Context<'_>) {
             }
             let entry = places.at(place);
             for thrower in [entry.kit0(), entry.kit1(), entry.kit2()].into_iter().flatten() {
+                if !super::technical::may_have_toxic_smoke(thrower) {
+                    continue;
+                }
                 let skills = super::technical::skills(thrower);
                 if skills.toxic_rate() == 0.0 {
                     continue;
@@ -336,6 +339,9 @@ pub(super) unsafe fn in_toxic_cloud(player: raw::Player, now: Clock) -> bool {
         (0..count).filter(|place| active >> place & 1 != 0).any(|place| {
             let entry = places.at(place);
             [entry.kit0(), entry.kit1(), entry.kit2()].into_iter().flatten().any(|thrower| {
+                if !super::technical::may_have_toxic_smoke(thrower) {
+                    return false;
+                }
                 let skills = super::technical::skills(thrower);
                 skills.toxic_rate() > 0.0
                     && clouds(thrower).any(|(_, cloud)| cloud.inside(feet) && cloud.toxic_at(skills, now))
