@@ -85,7 +85,6 @@ pub mod motor;
 pub mod nav_drift;
 pub mod nav_log;
 pub mod objective;
-pub mod objective_actor;
 pub mod path;
 pub mod pincer;
 pub mod pitch;
