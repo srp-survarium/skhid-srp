@@ -293,11 +293,12 @@ impl Overdose {
 }
 
 /// The overdose's look on the viewed player's screen (the owner, 2026-12-10:
-/// "a pulsing, narrowing darkness at the screen edges [...] and a heartbeat
-/// sound", "strong and debilitating"): a heartbeat from the overlap's first
-/// moment, faster as it goes on, each beat told to the hud movie with how
-/// far the overlap has gone (its tunnel narrows) and heard; clear the moment
-/// it ends. Only the screen: nothing a match computes.
+/// "a heartbeat sound", "strong and debilitating", "it can even change
+/// rendering to make lights more bright", not "half the screen w/black"): a
+/// heartbeat from the overlap's first moment, faster as it goes on, each beat
+/// heard and given to the last post-process pass with how far the overlap
+/// has gone ([`OverdoseFrame`]); clear the moment it ends. Only the screen:
+/// nothing a match computes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverdoseLook {
     Clear,
@@ -308,11 +309,48 @@ pub enum OverdoseLook {
 /// What the screen does at a frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OverdoseShow {
-    /// A heartbeat: the movie's pulse and the sound; how far the overlap has
-    /// gone, 0 to 1 at [`OverdoseLook::FULL_MS`].
+    /// A heartbeat: the picture's pulse and the sound; how far the overlap
+    /// has gone, 0 to 1 at [`OverdoseLook::FULL_MS`].
     Beat(f32),
-    /// The overlap is over: the movie clear.
+    /// The overlap is over: the picture as it was.
     Clear,
+}
+
+/// The overdose as one frame's last post-process pass draws it
+/// (srp-026g/shaders/sm_4_0/aberration.ps's `overdose`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OverdoseFrame {
+    /// How far the overlap has gone, 0 to 1.
+    level: f32,
+    /// The last heartbeat's strength now, 0 to 1.
+    pulse: f32,
+}
+
+impl OverdoseFrame {
+    /// A beat's second thump after its first and its strength; how long
+    /// each takes to fade (ms).
+    const SECOND_MS: f32 = 170.0;
+    const SECOND: f32 = 0.65;
+    const FALL_MS: f32 = 300.0;
+
+    /// One thump `t` ms after it: 1, falling to 0 at FALL_MS.
+    fn thump(t: f32) -> f32 {
+        let left = (1.0 - t / Self::FALL_MS).max(0.0);
+        if t >= 0.0 { left * left } else { 0.0 }
+    }
+
+    /// The overdose `since_beat_ms` after a beat told with `level`.
+    pub fn at(level: f32, since_beat_ms: u32) -> OverdoseFrame {
+        let t = since_beat_ms as f32;
+        let pulse = Self::thump(t) + Self::SECOND * Self::thump(t - Self::SECOND_MS);
+        OverdoseFrame { level: level.clamp(0.0, 1.0), pulse: pulse.min(1.0) }
+    }
+
+    /// aberration_parameters.w: 1 + the level's thousandths + the pulse
+    /// (its fraction, under 1); 0.26g's 0 is no overdose.
+    pub fn carried(self) -> f32 {
+        1.0 + (self.level * 1000.0 + 0.5) as u32 as f32 + self.pulse.min(0.999)
+    }
 }
 
 impl OverdoseLook {
@@ -615,9 +653,22 @@ pub fn on_overdose_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// Every frame of a match: the overdose's look on the player the hud shows
-/// (its beats in the hud movie and heard), clear at the overlap's end.
+/// (its beats fed to the picture and heard), clear at the overlap's end.
 pub fn on_overdose_view(ctx: &mut Context<'_>) -> Flow<NoExit> {
     medical::overdose_view(ctx);
+    Flow::Continue
+}
+
+/// The frame's last post-process pass chosen: with its aberration while the
+/// overdose is fed.
+pub fn on_last_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::overdose_last_pass(ctx);
+    Flow::Continue
+}
+
+/// The last pass's aberration_parameters: the overdose in its w.
+pub fn on_aberration_constant(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    medical::overdose_constant(ctx);
     Flow::Continue
 }
 
@@ -1060,6 +1111,20 @@ mod tests {
         }
         assert!((9..=10).contains(&beats.len()), "{beats:?}");
         assert!(beats.windows(3).all(|w| w[2] - w[1] <= w[1] - w[0]), "{beats:?}");
+    }
+    #[test]
+    fn a_frame_carries_its_level_and_pulse_in_one_number() {
+        let at = |level, ms| OverdoseFrame::at(level, ms).carried();
+        // the beat's first thump, its fall, the second thump, the rest
+        assert!((at(0.0, 0) - 1.999).abs() < 1e-4);
+        assert!(at(0.0, 160) < at(0.0, 170), "the second thump");
+        assert!(at(0.0, 2000) - 1.0 < 1e-3);
+        // the level in whole thousandths, the pulse its fraction, as the shader reads them back
+        let w = at(0.5, 100);
+        assert_eq!((w - 1.0).floor(), 500.0);
+        assert!(((w - w.floor()) - (1.0 - 100.0 / 300.0f32).powi(2)).abs() < 1e-3);
+        assert_eq!((at(1.7, 0) - 1.0).floor(), 1000.0, "the level is at most 1");
+        assert!(at(0.0, 0) > 0.5, "an overdose is never 0.26g's 0");
     }
     #[test]
     fn an_overlap_costs_its_rate_a_second() {

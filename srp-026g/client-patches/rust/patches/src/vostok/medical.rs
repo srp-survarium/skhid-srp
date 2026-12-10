@@ -5,8 +5,9 @@ use super::{Context, GameCell, GameWorldUi, Lock, Reg, Thread, config::ConfigVal
 use super::log::{self, Piece};
 use super::resources::{self, Arrived, QueryResults, QueryTag, Serial};
 use super::sound::{Emitter, Voice};
+use super::clock::RealTime;
 use crate::{
-    medical_skills::{Antitoxin, Course, Overdose, OverdoseKeys, OverdoseLook, OverdoseShow, Painkiller, Regeneration, Relief,
+    medical_skills::{Antitoxin, Course, Overdose, OverdoseFrame, OverdoseKeys, OverdoseLook, OverdoseShow, Painkiller, Regeneration, Relief,
                      ReliefMs, Relieved, Running, Skills, Source, Stance},
     raw,
 };
@@ -351,8 +352,28 @@ pub fn dose_in_flight(thread: &Thread) -> bool {
 /// Each place's overlap as its player's last tick had it (its ms; none: no
 /// overlap, or a dead player), for the screen of the player the hud shows.
 static OVERLAPS: GameCell<[Option<u32>; Place::COUNT]> = GameCell::new([None; Place::COUNT]);
-/// The overdose's look as the hud movie it was told to has it.
-static LOOK: GameCell<Option<(usize, OverdoseLook)>> = GameCell::new(None);
+/// The overdose's beats as the frames of the viewed player's overlap have
+/// told them (the game's thread).
+static LOOK: GameCell<OverdoseLook> = GameCell::new(OverdoseLook::Clear);
+/// The overdose the next frames draw: the game's thread sets it at each beat
+/// and at the end, the render thread's last post-process pass reads it.
+#[derive(Clone, Copy)]
+enum Feed {
+    Clear,
+    /// The last beat, at `beat` on the machine's clock, with how far the
+    /// overlap had gone.
+    Beating { beat: RealTime, level: f32 },
+}
+static FEED: Lock<Feed> = Lock::new(Feed::Clear);
+/// The last pass of the frame being drawn (the render thread's): as the
+/// game chose it, or with its aberration turned on for the overdose (the
+/// environment's aberration then left out: none of it but the overdose).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LastPass {
+    Stock,
+    Forced,
+}
+static LAST_PASS: Lock<LastPass> = Lock::new(LastPass::Stock);
 /// The heartbeat: the breath hold's (sounds/collections/human/breath_hold/
 /// default/heart_beat, nine takes of 1.2 s; 0.26g's own, nothing imported).
 const HEARTBEAT: &CStr = c"human/breath_hold/default/heart_beat";
@@ -368,27 +389,75 @@ enum Heart {
 static HEART: Lock<Heart> = Lock::new(Heart::Unasked);
 
 /// Every frame of a match (`player_icons.update_start`): the overlap of the
-/// player the hud shows (its last tick's), its beats told to the hud movie
-/// (`root.srp_overdose`, how far the overlap has gone) and heard, the movie
-/// cleared at its end (`root.srp_overdose_end`). Nothing a match computes.
+/// player the hud shows (its last tick's): at each beat the picture's feed
+/// and the heartbeat, at its end the feed cleared. Nothing a match computes.
 pub fn overdose_view(ctx: &Context<'_>) {
     let thread = ctx.thread();
     let Some(ui) = GameWorldUi::at_update_icons(ctx) else { return };
-    let Some(movie) = ui.hud_movie() else { return };
     let overlap = ui.viewed_place().and_then(|place| OVERLAPS.get(thread)[place.index()]);
-    // a movie never told shows nothing
-    let look = LOOK.get(thread).filter(|&(id, _)| id == movie.id()).map_or(OverdoseLook::Clear, |(_, look)| look);
-    let (next, show) = look.frame(overlap);
-    LOOK.set(thread, Some((movie.id(), next)));
+    let (next, show) = LOOK.get(thread).frame(overlap);
+    LOOK.set(thread, next);
     match show {
         Some(OverdoseShow::Beat(level)) => {
-            movie.invoke_numbers(c"root.srp_overdose", &[f64::from(level)]);
+            let beat = RealTime::now(thread);
+            FEED.with(thread, |feed| *feed = Feed::Beating { beat, level });
             heartbeat(thread, ui.game_world(thread));
         }
-        Some(OverdoseShow::Clear) => {
-            movie.invoke_numbers(c"root.srp_overdose_end", &[]);
-        }
+        Some(OverdoseShow::Clear) => FEED.with(thread, |feed| *feed = Feed::Clear),
         None => {}
+    }
+}
+
+/// `postprocess.last_pass` (the render thread): while the overdose is fed,
+/// the last pass runs with its aberration, whatever the environment and
+/// the post-process quality ask.
+pub fn overdose_last_pass(ctx: &Context<'_>) {
+    let thread = ctx.thread();
+    let beating = FEED.with(thread, |feed| matches!(feed, Feed::Beating { .. }));
+    let last = if beating {
+        // SAFETY: the site's ESP is stage_postprocess::execute's frame; its
+        // byte +13h, the last pass's aberration since 0x1B3357, read next by
+        // the replayed cmp.
+        unsafe {
+            raw::site::postprocess_last_pass::frame(ctx).map_or(LastPass::Stock, |frame| {
+                let aberration = frame.aberration();
+                if aberration.read() == 0 {
+                    aberration.write(1);
+                    LastPass::Forced
+                } else {
+                    LastPass::Stock
+                }
+            })
+        }
+    } else {
+        LastPass::Stock
+    };
+    LAST_PASS.with(thread, |slot| *slot = last);
+}
+
+/// `postprocess.aberration_constant` (the render thread): the overdose in
+/// aberration_parameters.w ([`OverdoseFrame::carried`], in XMM0, which the
+/// replayed movss stores there); a forced pass's aberration amounts 0.
+pub fn overdose_constant(ctx: &mut Context<'_>) {
+    let thread = ctx.thread();
+    let last = LAST_PASS.with(thread, |slot| core::mem::replace(slot, LastPass::Stock));
+    let frame = FEED.with(thread, |feed| match *feed {
+        Feed::Beating { beat, level } => Some(OverdoseFrame::at(level, RealTime::now(thread).since(beat))),
+        Feed::Clear => None,
+    });
+    if last == LastPass::Forced {
+        // SAFETY: the site's ESP+0D8h is the float4 the pass sends next
+        // (set_constant at 0x1B345A copies it), its own locals; x and y are
+        // stored before the site.
+        unsafe {
+            if let Some(constant) = raw::site::postprocess_aberration_constant::frame(ctx) {
+                constant.x().write(0.0);
+                constant.y().write(0.0);
+            }
+        }
+    }
+    if let Some(frame) = frame {
+        ctx.set_xmm_f32(0, frame.carried());
     }
 }
 
@@ -426,7 +495,8 @@ pub fn heartbeat_loaded(results: QueryResults<'_>, tag: QueryTag) {
 /// The match's scene is left: its beats stopped (their voices let go on the
 /// game's thread), the look to be told again to the next movie.
 pub fn overdose_left(thread: &Thread) {
-    LOOK.set(thread, None);
+    LOOK.set(thread, OverdoseLook::Clear);
+    FEED.with(thread, |feed| *feed = Feed::Clear);
     OVERLAPS.set(thread, [None; Place::COUNT]);
     HEART.with(thread, |heart| {
         if let Heart::Ready { sounding, .. } = heart {

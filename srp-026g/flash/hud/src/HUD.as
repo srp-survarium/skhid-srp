@@ -43,7 +43,6 @@ package
    import survarium.constants.Team;
    import survarium.constants.TeamSide;
    import survarium.controls.DeathEyes;
-   import survarium.controls.OverdoseView;
    import survarium.controls.ShortMessage;
    import survarium.controls.Minimap;
    import survarium.controls.PlayerProfileBase;
@@ -195,10 +194,6 @@ package
       protected const effectsDict:Dictionary = new Dictionary();
       
       protected const effectContainer:Sprite = new Sprite();
-
-      // The overdose's pulsing tunnel and glare (OverdoseView, docs/notes/medicines.md): on the stage
-      // between the screen effects and the death screen's fading.
-      protected const overdoseView:OverdoseView = new OverdoseView();
 
       // The view fading over the respawn countdown (DeathEyes, docs/notes/death-eyes.md): on the
       // stage between the screen effects and the root, so the kits and the countdown are over it.
@@ -429,7 +424,6 @@ package
          // interface (the root) leaves them.
          this.effectContainer.mouseEnabled = this.effectContainer.mouseChildren = false;
          stage.addChildAt(this.effectContainer,stage.getChildIndex(this));
-         stage.addChildAt(this.overdoseView,stage.getChildIndex(this));
          stage.addChildAt(this.deathEyes,stage.getChildIndex(this));
          stage.addChildAt(this.roundFade,stage.getChildIndex(this));
          _keptLayer = new KeptLayer(this,this.keepLaidOut);
@@ -1882,7 +1876,6 @@ package
          this.set_match_time("");
          this.deathEyes.countdown("");
          this.deathEyes.black = false;
-         this.overdoseView.end();
          this.endArtefactHunt();
          this.showFrozen(FrozenPlaces.NONE);
          this.showRevealed(RevealedPlaces.NONE);
@@ -2937,18 +2930,6 @@ package
          this.deathEyes.black = on;
       }
 
-      // The overdose (exe patch 94): a heartbeat, `level` how far the overlap has gone (0 to 1).
-      public function srp_overdose(level:Number) : void
-      {
-         this.overdoseView.beat(level);
-      }
-
-      // The overdose is over: its look clear at once.
-      public function srp_overdose_end() : void
-      {
-         this.overdoseView.end();
-      }
-
       public function set_respawn_time(time:String) : void
       {
          this.deathEyes.countdown(time);
@@ -3105,7 +3086,6 @@ package
          this.damageInd.scaleY = this.stageHeight / 720;
          this.placeEffects();
          this._keptLayer.place();
-         this.overdoseView.place(stage.stageWidth,stage.stageHeight);
          this.deathEyes.place(stage.stageWidth,stage.stageHeight);
          this.roundFade.place(stage.stageWidth,stage.stageHeight);
          // The middle of the centre pixel in screen pixels (the crosshair is

@@ -17,6 +17,7 @@ from check_artefacts_026g import Game, MEMORY, STACK, PLAYER, KITS, STOP, REGIST
 MEDKIT_VTABLE=0xA1C79C
 
 REGISTER['ebp']=UC_X86_REG_EBP
+REGISTER['esp']=UC_X86_REG_ESP
 
 def bits(value): return struct.unpack('<I',struct.pack('<f',value))[0]
 def close(a,b): assert abs(a-b)<0.0001,(a,b)
@@ -649,6 +650,20 @@ BIND = 0x33E960                # the protectors' delegate bind (the tank's ctor 
 PROTECTOR_VT = 0xA11274
 QUERY_RESOURCES = 0xE5B60      # vostok::resources::query_resources (cdecl)
 
+def overdosing(g):
+    """The painkiller's relief and the Black Market Medkit's at once in the player's pockets: 6 s
+    into the painkiller's (pressed 1 s, 5 s of its 10 left) and the medkit's (4 s of its 10 left):
+    a tick of 50 ms takes 0.2 x 0.05."""
+    def drug(slot,tree,remaining,duration):
+        item=g.carried(True,True,slot)
+        config=g.block(0x400);g.emu.mem_write(config,config_bytes({'data':tree},config))
+        entry=g.block(0x200);holder=g.block(0x200)
+        g.word(item+0x25c,entry);g.word(entry+0x114,holder);g.word(holder+0x108,config)
+        g.word(item+0x29c,duration);g.word(item+0x2a0,bits(1));g.word(item+0x2a4,1000)
+        g.word(item+0x2a8,remaining);g.word(item+0x2ac,0)
+        return item
+    return drug(5,{'srp_overdose':{'toxic_per_sec':.2}},5000,10000),drug(6,{'srp_painkiller_sec':10.},4000,13000)
+
 def check_overdose_unreduced(data):
     # The overdose (patch 94's battery.carrier_tick, the painkiller's relief and
     # the Black Market Medkit's at once) through the real overdose_tick, its hit
@@ -684,17 +699,7 @@ def check_overdose_unreduced(data):
     antitoxin=g.healing(('infection',),True)
     g.word(antitoxin+0x294,protector(infection,'infection',4,.5,0,antitoxin,DRUG_REDUCE))
     g.emu.mem_write(antitoxin+0x298,b'\1')
-    def drug(slot,tree,remaining,duration):
-        item=g.carried(True,True,slot)
-        config=g.block(0x400);g.emu.mem_write(config,config_bytes({'data':tree},config))
-        entry=g.block(0x200);holder=g.block(0x200)
-        g.word(item+0x25c,entry);g.word(entry+0x114,holder);g.word(holder+0x108,config)
-        g.word(item+0x29c,duration);g.word(item+0x2a0,bits(1));g.word(item+0x2a4,1000)
-        g.word(item+0x2a8,remaining);g.word(item+0x2ac,0)
-    # 6 s into the painkiller's relief (pressed 1 s, 5 s of its 10 left) and
-    # the medkit's (4 s of its 10 left): a tick of 50 ms takes 0.2 x 0.05.
-    drug(5,{'srp_overdose':{'toxic_per_sec':.2}},5000,10000)
-    drug(6,{'srp_painkiller_sec':10.},4000,13000)
+    overdosing(g)
     hit=g.block(0x50);g.word(hit+0x1c,4);g.word(hit+0x3c,42000)
     pierce=g.block(4);dose=g.block(8)
     stub=g.block(0x40)
@@ -736,10 +741,79 @@ def check_overdose_unreduced(data):
     close(given,.01);close(taken_,.01)
     print('Overdose with neither (modifier 8 at -0.5): a toxic hit of 0.01 leaves 0.005, the dose 0.01 whole: PASS')
 
+LAST_PASS = 0x1B3378           # postprocess.last_pass: the last pass's choice, ESP stage_postprocess::execute's frame
+ABERRATION_CONSTANT = 0x1B3451 # postprocess.aberration_constant: aberration_parameters at ESP+0D8h, w at +0E4h
+QPC_SLOT, QPF_SLOT = 0x870158, 0x870150
+
+def check_overdose_view(data):
+    # The overdose's picture (patch 94): the viewed player's overlap at his tick, the hud's frame
+    # (update_player_icons' start) beating, then the render thread's last pass: its aberration
+    # turned on (with the environment's amounts 0) or left on, aberration_parameters.w carrying
+    # 1 + the level's thousandths + the pulse; nothing of it without an overlap, and none once it
+    # ends. The machine's clock is a word of ours (QueryPerformanceCounter, 1000 a second);
+    # base_player::hit returns at once (the dose is check_overdose_unreduced's).
+    g=MedicalGame(data)
+    clock=g.block(4);stubs=g.block(0x80)
+    # mov eax,[esp+4] / mov ecx,[clock] / mov [eax],ecx / mov dword [eax+4],0 / mov eax,1 / ret 4
+    g.emu.mem_write(stubs,b'\x8b\x44\x24\x04\x8b\x0d'+struct.pack('<I',clock)+b'\x89\x08\xc7\x40\x04\x00\x00\x00\x00\xb8\x01\x00\x00\x00\xc2\x04\x00')
+    g.emu.mem_write(stubs+0x40,b'\x8b\x44\x24\x04\xc7\x00\xe8\x03\x00\x00\xc7\x40\x04\x00\x00\x00\x00\xb8\x01\x00\x00\x00\xc2\x04\x00')
+    g.word(QPC_SLOT,stubs);g.word(QPF_SLOT,stubs+0x40)
+    g.emu.mem_write(PLAYER_HIT,b'\xc2\x20\x00')
+    def unanswered(emu,address,size,_):
+        esp=emu.reg_read(UC_X86_REG_ESP);emu.reg_write(UC_X86_REG_EIP,g.read(esp));emu.reg_write(UC_X86_REG_ESP,esp+4)
+    g.emu.hook_add(UC_HOOK_CODE,unanswered,begin=QUERY_RESOURCES,end=QUERY_RESOURCES)
+    ui=g.block(0x400);g.emu.mem_write(ui+0x24,b'\0')   # the hud shows place 0, the player's
+    frame=g.block(0x400)
+    # The hud frame's handler alone (the site's other handlers, Artifact Hunt's and the rest, are
+    # their checks'): the site's entry as hook_entries_026g.asm makes it, calling patch 94's
+    # handler instead of the site's chain, then back.
+    handler=base.arena().symbols['hook_medical_skills_on_overdose_view']
+    entry=g.block(0x80)
+    code=(b'\x8d\x64\x24\xfc\x9c\x60\xfc\x89\xe5\x81\xec\x00\x02\x00\x00\x83\xe4\xf0\x0f\xae\x04\x24'
+          b'\x89\xe7\x83\xec\x08\x83\xe4\xf0\x89\x2c\x24\x89\x7c\x24\x04\x89\xe0\x83\xec\x0c\x50')
+    code+=b'\xe8'+struct.pack('<i',handler-(entry+len(code)+5))
+    code+=b'\x0f\xae\x0f\x89\xec\x61\x9d\x8d\x64\x24\x04'
+    g.emu.mem_write(entry,code)
+    def hud(now):
+        g.word(clock,now);g.step(entry,len(code),stack=(STOP,ui))
+    def last_pass(on,x=.3,y=.2):
+        g.emu.mem_write(frame+0x13,bytes([on]));g.step(LAST_PASS,5,esp=frame)
+        chosen=g.emu.mem_read(frame+0x13,1)[0]
+        g.word(frame+0xd8,bits(x));g.word(frame+0xdc,bits(y));g.word(frame+0xe4,bits(7))
+        g.step(ABERRATION_CONSTANT,9,esp=frame)
+        return chosen,round(g.float(frame+0xd8),4),round(g.float(frame+0xdc),4),g.float(frame+0xe4)
+    # no overlap: the pass as the game chose it, w its 0
+    g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42000,ebp=50)
+    hud(1000)
+    assert last_pass(0)==(0,.3,.2,0.0),last_pass(0)
+    assert last_pass(1)==(1,.3,.2,0.0)
+    # the overlap: a beat at once, its level 6 s in (past the full 5 s: 1)
+    overdosing(g)
+    g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42050,ebp=50)
+    hud(2000)
+    chosen,x,y,w=last_pass(0)
+    assert (chosen,x,y)==(1,0.0,0.0),(chosen,x,y)
+    assert int(w-1)==1000 and w-int(w)>0.99,w
+    print(f'Overdose picture: the last pass turned on, the environment\'s aberration 0, w {w:.3f} at the beat: PASS')
+    chosen,x,y,w=last_pass(1)
+    assert (chosen,x,y)==(1,.3,.2) and int(w-1)==1000,(chosen,x,y,w)
+    # the pulse falls between beats (100 ms, 400 ms after it: the second thump past)
+    g.word(clock,2100);w100=last_pass(0)[3];g.word(clock,2400);w400=last_pass(0)[3]
+    assert 1.0<w100-int(w100)+1<2 and w400-int(w400)<w100-int(w100),(w100,w400)
+    print(f'Overdose picture: the pulse {w100-int(w100):.3f} 100 ms after the beat, {w400-int(w400):.3f} at 400 ms: PASS')
+    # the overlap over (the medkit's relief ended): the pass as the game chose it
+    for item in g.read(PLAYER+0x10c)+0x10c+6*4,:
+        g.word(g.read(item)+0x2a8,0)
+    g.step(CARRIER_TICK,5,ebx=PLAYER,edi=42100,ebp=50)
+    hud(2500)
+    assert last_pass(0)==(0,.3,.2,0.0),last_pass(0)
+    print('Overdose picture: none without the overlap, none the frame it ends: PASS')
+
 def main():
     original=open(sys.argv[1],'rb').read()
     patched,_=base.build(original,'section',open(base.default_bin('section'),'rb').read(),None,open(base.late_join_bin(),'rb').read())
     check_overdose_unreduced(patched)
+    check_overdose_view(patched)
     check_pressed_entry(patched)
     assert check_reload(patched)==check_reload(patched,2)
     assert check_second_wind(patched)==check_second_wind(patched,2)

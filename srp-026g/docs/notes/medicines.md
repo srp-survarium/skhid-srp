@@ -279,37 +279,48 @@ make damage (though it cannot be reduced)".
 
 ### The overdose's look (the owner, 2026-12-10)
 
-"A pulsing, narrowing darkness at the screen edges [...] and a heartbeat sound", "we can build proper
-new 'overdose' effect too", "can even change rendering to make lights more bright", "should be strong
-and debilitating because the skill is too strong otherwise".
+"A heartbeat sound", "we can build proper new 'overdose' effect too", "can even change rendering to
+make lights more bright", "should be strong and debilitating because the skill is too strong
+otherwise", "I don't want it to just close half the screen w/black".
 
-- While the overlap runs, on the screen of the player the hud shows (the local player; in a replay the
-  one watched): a dark tunnel (the hud movie's `OverdoseView`) that narrows from 62 % of the screen's
-  half size at the overlap's start to 16 % at 5 s and after, squeezes 9 % more at each heartbeat
-  and dims the whole view at the beat; in its middle a harsh warm glare (added light, the hud's ADD
-  blend) that flares at each beat and grows with the overlap. A heartbeat from the overlap's first
-  moment, 92 a minute rising to 150 at 5 s (`medical_skills::OverdoseLook`), each beat two thumps
-  (the second 170 ms after the first) and the game's own heartbeat (the breath hold's
-  `sounds/collections/human/breath_hold/default/heart_beat`, nine takes; nothing imported) as a hud
-  sound. Clear the moment the overlap ends; nothing for a dead player.
-- Strength, to tune by eye: `OverdoseView.DARK` (the tunnel's rim, 0.96) and `GLARE` (the glare's
-  peak, 0.5), with `OPEN`, `NARROW`, `SQUEEZE`, `BEAT_DIM` beside them; the beat's pace in
-  `OverdoseLook` (`FIRST_PERIOD_MS`, `LAST_PERIOD_MS`, `FULL_MS`). A movie change ships as the hud
-  movie's content row; a pace change in the exe.
-- How (exe patch 94): each player's tick (`battery.carrier_tick`) keeps its place's overlap (its ms;
-  none dead); every frame (`player_icons.update_start`, order 11) the viewed place's goes through
-  `OverdoseLook::frame`: a beat calls `root.srp_overdose(level)` (0 at the start, 1 at 5 s) and
-  plays the heartbeat, the end `root.srp_overdose_end()`; the hud's reset and a new movie clear it,
-  leaving the match (`game_world.deactivate`) stops the beats sounding. The movie draws a beat's fall
-  between beats and clears itself 2 s after the last beat told (a stopped world).
-- Why the hud and not the renderer: the hud already draws the screen's effects over the 3D view
-  (`DeathEyes`), local by nature and simple to tune; brightening the scene's lights in the renderer's
-  post-process (`complex_post_process_blend.ps` exposure, bloom) would need a render-thread hook fed
-  from the game's thread for the same picture.
+- While the overlap runs, the picture of the player the hud shows (the local player; in a replay the
+  one watched) is drawn through the overdose: the view blurred and doubled (a second copy offset,
+  drifting round as the overlap goes on, half of the picture at 5 s), its lights blown out (the whole
+  view brighter and the bright parts spilling round them, with each heartbeat), its colours more
+  saturated and tinted a sick warm yellow with each beat, a slight sway with the beat. The whole
+  screen stays seen; it grows from the overlap's start to its full at 5 s. A heartbeat from the
+  overlap's first moment, 92 a minute rising to 150 at 5 s (`medical_skills::OverdoseLook`), each
+  beat two thumps (the second 170 ms after the first, `OverdoseFrame`), and the game's own heartbeat
+  (the breath hold's `sounds/collections/human/breath_hold/default/heart_beat`, nine takes; nothing
+  imported) as a hud sound. As it was the moment the overlap ends; nothing for a dead player.
+- Strength, to tune by eye: `OVERDOSE_STRENGTH` (every part) and `OVERDOSE_GLARE` (the overexposure)
+  at the top of `srp-026g/shaders/sm_4_0/aberration.ps`, 1 as made; a change is the pack's next
+  version (`overdose_pack.py`). The beat's pace: `OverdoseLook`'s `FIRST_PERIOD_MS`,
+  `LAST_PERIOD_MS`, `FULL_MS` (the exe).
+- How. The game's thread (exe patch 94): each player's tick (`battery.carrier_tick`) keeps its place's
+  overlap; every frame (`player_icons.update_start`, order 11) the viewed place's goes through
+  `OverdoseLook::frame`: a beat feeds the picture (the machine's clock at the beat and how far the
+  overlap has gone) and plays the heartbeat, the end clears the feed; leaving the match
+  (`game_world.deactivate`) clears it and stops the beats sounding. The render thread: the frame's
+  last post-process pass (`stage_postprocess::execute` 0x1B33D4, renderer-026g.md 10.1) is turned on
+  with its chromatic aberration while the feed beats, at any post-process quality
+  (`postprocess.last_pass` 0x1B3378: the frame's byte +13h; the environment's aberration amounts are
+  then 0, `postprocess.aberration_constant`), and aberration_parameters.w (0 in 0.26g, read by no
+  0.26g program) carries 1 + the level's thousandths + the pulse (`OverdoseFrame::carried`).
+  `aberration.ps` (the four permutations with the aberration, pack `overdose-view`) draws 0.26g's
+  aberration, sharpen and grain as before and, while w is over 0.5, the overdose between the sharpen
+  and the grain. The same DXBC under DirectX 11 and DXVK.
+- Cost: only while overdosing, the pass's 18 more taps a pixel (two 9-tap blurs) and 8 for the
+  glare; the pass runs then even where the environment has none of its parts.
 - Nothing a match computes: no world field, no server change, no row in `simulation_changes.tsv`.
-- Checked: `medical_skills` unit test (the beats' pace, the end, a rollback); `scripts/overdose-view/
-  check.sh` (Ruffle, the movie's own class: its pulse, narrowing, glare, the stale clear and the end);
-  stills in `private/renders/overdose-effect/`. Not run in the game (Scaleform's ADD may differ from
-  Ruffle's); the heartbeat's path not loaded in a game.
+- Checked: `medical_skills` unit tests (the beats' pace, the end, a rollback; the pulse and its
+  carriage in one number); `check_medical_skills_026g.py`'s `check_overdose_view` (Unicorn: the
+  viewed player's tick, patch 94's frame handler, the two render sites: the pass turned on with the
+  environment's aberration 0, or left on with its own, w at a beat and falling between beats,
+  nothing without the overlap and the frame it ends); `tools/check overdose-view` (the four blobs
+  rebuilt from the source match the pack, the stock blobs' include records; their reflection, the
+  names, slots and constant layout, is the stock blobs'); stills of the formulas on the CPU in
+  `private/renders/overdose-effect/`. Not run in the game: the picture on a GPU, its cost, the
+  heartbeat's load.
 
 - Not played.
