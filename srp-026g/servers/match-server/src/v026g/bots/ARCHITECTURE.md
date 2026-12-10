@@ -179,13 +179,13 @@ From low to high. A layer may use the layers below it, not the ones above.
 `tuning/` is read by every layer. The logs, counters and test tools sit beside the layers and decide nothing.
 
 The direction is not enforced yet: about 50 production files `use super::*`, and `mod.rs` globs `commander`, `drive`
-and `search` back, which hides most edges. These known
-back-edges (a low layer naming a constant or function of a higher one) are debts to fix by moving the item down a layer:
+and `search` back, which hides most edges. A known
+back-edge (a low layer naming a constant or function of a higher one) is a debt to fix by moving the item down a layer:
 
-- `tactics.rs` uses `plays::collect::CROSS_MAX_M` (line 117) and `plays::collect::CROSS_MPS` (line 3168).
-- `tactics.rs` uses `motor::ARRIVE_M` (line 237; and in its tests, line 7210).
-- `body.rs` uses `motor::is_up` (lines 1500 and 1503).
 - `path.rs` uses `plays::memo::STOREY_GAP_M` (lines 598 and 600, inside a `#[cfg(test)] impl Gap`).
+
+Fixed so: `CROSS_MPS`, `CROSS_MAX_M` and `ARRIVE_M` live in `tactics.rs`, `CROSS_STEP_M` in `crossing.rs` and `is_up` in
+`body.rs`, the lowest layer that uses each.
 
 Other upward names on this tree, not yet catalogued in full: `know.rs` names `reflex::WeaponKind` and `plays::PlayKind`,
 `plays::TargetRef`, `plays::collect::TeamTakes`; `tactics.rs` names `team::GangTally` and `plays::collect::contract_inputs`;
