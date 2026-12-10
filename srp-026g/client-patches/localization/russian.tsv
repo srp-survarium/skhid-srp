@@ -3923,6 +3923,64 @@ st_srp_ban_reason_racism	Расизм или нацизм.
 st_srp_ban_reason_teamkilling	Убийство союзников.
 st_srp_ban_reason_threats	Угрозы в реальной жизни.
 st_srp_blast_protection	Урон от взрывов
+st_srp_bonus_tip_activation	Время до начала действия
+st_srp_bonus_tip_aim_movement	Как быстро вы двигаетесь в прицеле
+st_srp_bonus_tip_aiming_speed	Время, чтобы прицелиться
+st_srp_bonus_tip_ammo_bags	Запасные патроны, которые вы несёте
+st_srp_bonus_tip_anomaly_damage	Урон вам от аномалий
+st_srp_bonus_tip_armor	Защита от пуль и ударов
+st_srp_bonus_tip_artifact_container	Сколько артефактов вы несёте
+st_srp_bonus_tip_artifact_recharge	Ожидание, пока артефакт снова сработает
+st_srp_bonus_tip_artifact_restore	Сила артефакта, которая восстанавливается сама
+st_srp_bonus_tip_artifact_wear	Сила артефакта, которую тратит каждое применение
+st_srp_bonus_tip_back_armor	Защита спины от пуль
+st_srp_bonus_tip_backpedal	Как быстро вы идёте назад
+st_srp_bonus_tip_blast	Урон вам от гранат и взрывов
+st_srp_bonus_tip_blast_radius	Как далеко достаёт взрыв
+st_srp_bonus_tip_chamber_speed	Как быстро вы досылаете патрон
+st_srp_bonus_tip_chambering_time	Время досылания патрона
+st_srp_bonus_tip_collection	Время подбора артефакта
+st_srp_bonus_tip_crate_refill	Время пополнения у ящика с патронами
+st_srp_bonus_tip_crouch_speed	Как быстро вы двигаетесь пригнувшись
+st_srp_bonus_tip_damage	Урон каждой пули
+st_srp_bonus_tip_device_damage	Урон ваших устройств
+st_srp_bonus_tip_device_success	Шанс, что устройство сработает
+st_srp_bonus_tip_device_use	Как быстро вы применяете устройства
+st_srp_bonus_tip_disinfection	Сколько отравления снимает
+st_srp_bonus_tip_dispersion	Разброс ваших выстрелов
+st_srp_bonus_tip_distance	Дальность до падения урона
+st_srp_bonus_tip_duration	Сколько длится действие
+st_srp_bonus_tip_energy_costs	Энергия на бег и прыжки
+st_srp_bonus_tip_experience	Опыт, который вы получаете в матчах
+st_srp_bonus_tip_grenade_throw	Время броска гранаты
+st_srp_bonus_tip_healing	Сколько здоровья восстанавливает
+st_srp_bonus_tip_hip_dispersion	Разброс при стрельбе от бедра
+st_srp_bonus_tip_hit_slow	Насколько попадания вас замедляют
+st_srp_bonus_tip_isolation	Защита от аномалий
+st_srp_bonus_tip_item_slots	Карманы для предметов в матче
+st_srp_bonus_tip_knockback	Как далеко отбрасывает ваш удар в ближнем бою
+st_srp_bonus_tip_movement	Как быстро вы двигаетесь
+st_srp_bonus_tip_oxygen	Воздух в токсичных зонах
+st_srp_bonus_tip_pain	Сколько боли вы выдерживаете
+st_srp_bonus_tip_penetration	Насколько пули пробивают броню
+st_srp_bonus_tip_pocket_capacity	Сколько вмещает каждый карман
+st_srp_bonus_tip_quiet_steps	Ваши шаги слышно с меньшего расстояния
+st_srp_bonus_tip_rate_of_fire	Выстрелов в минуту
+st_srp_bonus_tip_recoil	Насколько сильно оружие отдаёт
+st_srp_bonus_tip_regen_delay	Ожидание до начала восстановления здоровья
+st_srp_bonus_tip_regen_limit	До какого уровня восстанавливается здоровье
+st_srp_bonus_tip_regeneration	Как быстро восстанавливается здоровье
+st_srp_bonus_tip_reload	Как быстро вы перезаряжаетесь
+st_srp_bonus_tip_reputation	Репутация, которую вы получаете у этой фракции
+st_srp_bonus_tip_respawn	Ожидание до возрождения
+st_srp_bonus_tip_silver	Серебро, которое вы получаете в матчах
+st_srp_bonus_tip_stamina_hit_loss	Выносливость, которую отнимает попадание
+st_srp_bonus_tip_stamina_regen	Как быстро восстанавливается энергия
+st_srp_bonus_tip_stopping_power	Насколько ваши попадания замедляют цель
+st_srp_bonus_tip_sway	Качание прицела при прицеливании
+st_srp_bonus_tip_wall_pierce	Насколько пули пробивают стены
+st_srp_bonus_tip_weight	Сколько весит предмет
+st_srp_bonus_tip_weight_limit	Вес, который вы несёте без замедления
 st_srp_borderless_hint	Окно игры без рамки занимает весь экран.\n+ Alt+Tab переключает окна, не сворачивая игру\n- Включите полноэкранный режим и перезапустите игру
 st_srp_borderless_option	Без рамки
 st_srp_chamber_speed	Скорость досылки патрона

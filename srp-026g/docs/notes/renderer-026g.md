@@ -1269,7 +1269,9 @@ the last pass, when the environment asks for it: the aberration (`aberration.ps`
 52 into 13 and CopyResource of 13 back into 52 (0x1B34CF), which `present.ps` copies into the back
 buffer. PROVEN (code; a d3d11 proxy's trace of every op, match 4424, 2026-12-04). Three full-screen
 copies a frame; patch 291 (`taa_input_direct`) draws the copy_rewrite pass into 13 and leaves out
-the first when the last pass runs (`client-patches/README.md`).
+the first when the last pass runs (`client-patches/README.md`). Patch 94 turns the last pass on with its aberration while the local player overdoses
+(`postprocess.last_pass` 0x1B3378, `postprocess.aberration_constant` 0x1B3451; `medicines.md`, "The overdose's
+look"): `aberration.ps`'s overdose, carried in aberration_parameters.w, which no 0.26g program reads.
 
 **The jitter.** `temporal_projection_matrix_modifier::push_jittering` (0x1BE4A0, 0.21d 0x13275F;
 `renderer::render` calls it at 0x13D3E3) adds (2 jx / width, 2 jy / height) to the third row of

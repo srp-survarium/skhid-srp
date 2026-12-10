@@ -3923,6 +3923,64 @@ st_srp_ban_reason_racism	Rasismi tai natsismi.
 st_srp_ban_reason_teamkilling	Joukkuetovereiden tappaminen.
 st_srp_ban_reason_threats	Uhkaukset tosielämässä.
 st_srp_blast_protection	Räjähdysvahinko
+st_srp_bonus_tip_activation	Aika ennen kuin se alkaa vaikuttaa
+st_srp_bonus_tip_aim_movement	Kuinka nopeasti liikut tähdätessä
+st_srp_bonus_tip_aiming_speed	Aika tähtäimen nostamiseen
+st_srp_bonus_tip_ammo_bags	Varalla kantamasi ammukset
+st_srp_bonus_tip_anomaly_damage	Anomalioiden vahinko sinuun
+st_srp_bonus_tip_armor	Suoja luoteja ja iskuja vastaan
+st_srp_bonus_tip_artifact_container	Kuinka monta artefaktia voit kantaa
+st_srp_bonus_tip_artifact_recharge	Odotus, kunnes artefakti toimii taas
+st_srp_bonus_tip_artifact_restore	Artefaktin voima, joka palaa itsestään
+st_srp_bonus_tip_artifact_wear	Artefaktin voima, jonka jokainen käyttö vie
+st_srp_bonus_tip_back_armor	Selkäsi suoja luoteja vastaan
+st_srp_bonus_tip_backpedal	Kuinka nopeasti kävelet taaksepäin
+st_srp_bonus_tip_blast	Kranaattien ja räjähdysten vahinko sinuun
+st_srp_bonus_tip_blast_radius	Kuinka kauas räjähdys ulottuu
+st_srp_bonus_tip_chamber_speed	Kuinka nopea latausliikkeesi on
+st_srp_bonus_tip_chambering_time	Latausliikkeen kesto
+st_srp_bonus_tip_collection	Artefaktin poimimisen aika
+st_srp_bonus_tip_crate_refill	Täydennysaika ammuslaatikolla
+st_srp_bonus_tip_crouch_speed	Kuinka nopeasti liikut kyyryssä
+st_srp_bonus_tip_damage	Jokaisen luodin vahinko
+st_srp_bonus_tip_device_damage	Laitteidesi vahinko
+st_srp_bonus_tip_device_success	Todennäköisyys, että laite toimii
+st_srp_bonus_tip_device_use	Kuinka nopeasti käytät laitteita
+st_srp_bonus_tip_disinfection	Kuinka paljon myrkytystä se poistaa
+st_srp_bonus_tip_dispersion	Laukaustesi hajonta
+st_srp_bonus_tip_distance	Kantama ennen kuin vahinko laskee
+st_srp_bonus_tip_duration	Kuinka kauan se vaikuttaa
+st_srp_bonus_tip_energy_costs	Energia, jonka juoksu ja hypyt vievät
+st_srp_bonus_tip_experience	Otteluista ansaitsemasi kokemus
+st_srp_bonus_tip_grenade_throw	Kranaatin heiton kesto
+st_srp_bonus_tip_healing	Kuinka paljon terveyttä se palauttaa
+st_srp_bonus_tip_hip_dispersion	Hajonta lonkalta ammuttaessa
+st_srp_bonus_tip_hit_slow	Kuinka paljon osumat hidastavat sinua
+st_srp_bonus_tip_isolation	Suoja anomalioita vastaan
+st_srp_bonus_tip_item_slots	Taskut esineille ottelussa
+st_srp_bonus_tip_knockback	Kuinka kauas lähitaisteluiskusi työntää
+st_srp_bonus_tip_movement	Kuinka nopeasti liikut
+st_srp_bonus_tip_oxygen	Ilma myrkyllisillä alueilla
+st_srp_bonus_tip_pain	Kuinka paljon kipua kestät
+st_srp_bonus_tip_penetration	Kuinka hyvin luodit läpäisevät panssarin
+st_srp_bonus_tip_pocket_capacity	Kuinka paljon kuhunkin taskuun mahtuu
+st_srp_bonus_tip_quiet_steps	Askeleesi kuuluvat lyhyemmän matkan päähän
+st_srp_bonus_tip_rate_of_fire	Laukausta minuutissa
+st_srp_bonus_tip_recoil	Kuinka paljon aseesi potkii
+st_srp_bonus_tip_regen_delay	Odotus, ennen kuin terveys alkaa palautua
+st_srp_bonus_tip_regen_limit	Kuinka pitkälle terveys palautuu
+st_srp_bonus_tip_regeneration	Kuinka nopeasti terveys palautuu
+st_srp_bonus_tip_reload	Kuinka nopeasti lataat
+st_srp_bonus_tip_reputation	Tämän ryhmittymän luona ansaitsemasi maine
+st_srp_bonus_tip_respawn	Odotus ennen uudelleensyntymistä
+st_srp_bonus_tip_silver	Otteluista ansaitsemasi hopea
+st_srp_bonus_tip_stamina_hit_loss	Kestävyys, jonka osuma vie sinulta
+st_srp_bonus_tip_stamina_regen	Kuinka nopeasti kestävyys palautuu
+st_srp_bonus_tip_stopping_power	Kuinka paljon osumasi hidastavat kohdetta
+st_srp_bonus_tip_sway	Tähtäimen heilunta tähdätessä
+st_srp_bonus_tip_wall_pierce	Kuinka hyvin luodit läpäisevät seinät
+st_srp_bonus_tip_weight	Kuinka painava esine on
+st_srp_bonus_tip_weight_limit	Paino, jonka kannat hidastumatta
 st_srp_borderless_hint	Reunaton peli-ikkuna täyttää koko näytön.\n+ Alt+Tab vaihtaa sovellusta pienentämättä peli-ikkunaa\n- Ota koko näytön tila käyttöön ja käynnistä peli uudelleen
 st_srp_borderless_option	Reunaton
 st_srp_chamber_speed	Latausliikkeen nopeus
