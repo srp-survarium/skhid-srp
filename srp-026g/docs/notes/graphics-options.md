@@ -9,8 +9,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 - Every shown row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
   Vulkan options' tip (`dxvk-option.md`, "Hints": CLIK's ToolTip, `SrvProfileTipRenderer`, the "+"/"-"
   sign column): what it does, "+" what a higher value gives, "-" what it costs, and a plain line where a
-  value is a trap (anti-aliasing Off, Post-processing Minimal) or two values are the same (Lighting High
-  and Ultra).
+  value is a trap (anti-aliasing Off, Postprocessing Minimal).
 - The arrow rows (CLIK `OptionStepper`) are ToolTips now, as `Button` is (`OptionStepper` extended
   `UIComponent`); its `configUI` calls the base's, which adds the hover listeners. The row's label is
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
@@ -31,7 +30,8 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   index is the command's value. Defaults (`render::options::set_default_values` 0x3CD4D0): the quality
   rows at the Medium preset, `r_antialiasing_method` 2 (2xTAA), `r_max_anisotropic` 4 (16x),
   `r_graphics_quality` 2.
-- Presets (0xA702B8, copied to 0x1F1B188 at 0x1FFA1A; patch 19 adds Distance detail): only the ten
+- Presets (0xA702B8, copied to 0x1F1B188 at 0x1FFA1A; patch 19 adds Distance detail; the table is the
+  stock one, patch 344 below changes three cells): only the ten
   quality rows. None sets anti-aliasing or texture filtering; neither does the Default button
   (`apply_default_graphic` 0x1FF460: every quality row to its last choice).
 
@@ -58,9 +58,15 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
     spot 5 1.2-1.3 % against 1.5 %, outdoors spot 3 under the wind's 30 %; the differences are the fire's
     flames and the grass sparkle).
 - The shader permutation's macros (0x3CD320) map Lighting and Shading 1, 2, 3 to 3 and Particles 1 to 0.
-  Lighting: High adds screen-space reflections (`options::use_ssr` 0x3CD460, `>= 2`); no reader tells
-  Ultra from High. Shading: Low is the cheap programs (flat relief, simple water, shader LODs, earlier
-  culling); above it only the sun-shadow caster cull changes (x0.85, x0.75, x0.5 at 0x175218).
+  Lighting: High adds screen-space reflections (`options::use_ssr` 0x3CD460, `>= 2`); no reader told
+  Ultra from High. Shading ("Shaders quality"; the movie's `_water_q`): Low is the cheap programs (flat
+  relief, simple water, shader LODs, earlier culling); above it only the sun-shadow caster cull changed
+  (x0.85, x0.75, x0.5 at 0x175218).
+- **Lighting: Low, Medium, High; Shaders: Low, High** (patch 344, the owner's picks 2026-12-10;
+  `client-patches/README.md`, "Graphics rows"). The lists are built with 3 and 2 choices; Shaders' High
+  is what Ultra was: every stored value above Low culls at Ultra's 0.5. The presets and "Default
+  settings" give the rows a choice they show; a saved old value shows as the list's last choice
+  (`options_item_int::initialize` takes the index no further than the count) and draws as before.
 - Shadows: Low 3 cascades, 512 maps, filter radius 1, no grass shadows, smaller local maps; Medium 4
   cascades, 1024; High the filtered sun and 16-tap local shadows; Ultra High with 2048 sun maps.
 - Postprocessing: Minimal draws no motion vectors (TAA ghosts on moving things; no motion blur, whatever

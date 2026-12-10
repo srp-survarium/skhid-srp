@@ -6657,6 +6657,37 @@ Not released.
 Run the combined native and menu regression with `tools/check distance-detail`.
 
 
+## Graphics rows: Lighting and Shaders (patch 344, unreleased)
+
+The owner (2026-12-10), from the options audit (`../docs/notes/graphics-options.md`): "Drop Lighting
+'Ultra', which is identical to High"; the Shaders row "merge to Low and High, with High using Ultra's
+cut-off". `patch_026g.py`'s `GRAPHICS_CHOICE_COUNTS`, `SHADING_SHADOW_CULL`, `GRAPHICS_DATA` and
+`OPTION_INDEX_CLAMP`:
+
+- Lighting offers Low, Medium, High (the count pushed at 0x262A79, 4 -> 3). No reader tells
+  `r_lighting_quality` 3 from 2: `options::use_ssr` (0x3CD460) compares `>= 2` and the shader macro
+  (`render_cc_u32::fill_macro` 0x3CD320) is 3 for 1, 2 and 3.
+- Shaders offers Low and High (0x262AB7, 4 -> 2; the list's second label `st_options_high`, 0xA74358).
+  `r_shading_quality`'s readers tell only 0 from the rest: the shader LOD (0x158D2C, 0x177417, and
+  `r_use_shader_lods` only there), the G-buffer's culls (0x17757A, 0x177ADE), the pre-rain pass
+  (0x17CB1B) and the macro (1, 2, 3 -> 3: the water's program and every material's) - but for the sun's
+  caster cull in `stage_shadow_direct::prepare_visibile_objects` (0x175218): the cascade's screen
+  threshold times 0.85, 0.75 or 0.5 for 1, 2 or 3 (1.0 at 0). Its two branches for 1 and 2 jump to 3's
+  0.5 (0x175239, 0x17523E): every value above Low keeps Ultra's casters. Distance detail (patch 19's
+  hooks around it, unchanged): Maximum skips the cull (0x175212), so there the values were already equal;
+  High scales the threshold by 2/3 after the factor (0x17528E); Normal uses it as it is.
+- Presets (0xA702B8): Ultra's Lighting 3 -> 2; High's and Ultra's Shaders 2 and 3 -> 1 (High). Minimum,
+  Low (0) and Medium (1, the stock default row) are unchanged. "Default settings" asks every row for its
+  last choice, which the list's own clamp makes High.
+- A saved old value: the command keeps it (the same picture as High, above); the list shows it as its
+  last choice. `options_item_int::initialize` (0x261130) takes the command's value as the index no
+  further than the item's count - 1 (+1Ch), where it stored its low byte; the preset comparison
+  (0x261310) then sees the index the list shows. The monitor list (the same initialize) has a count of
+  0 until it lists the monitors: no limit then.
+- What the merge changes in the picture: a player on Shaders Medium or High (stored 1 or 2) gets Ultra's
+  caster cull, more small sun-shadow casters in each cascade at Distance detail Normal and High (none at
+  Maximum). Not measured: no counter of the casters drawn was read.
+
 ## Replay file errors (patch 141, unreleased)
 
 A replay file that cannot be opened now shows **Couldn't open replay**, the

@@ -3326,3 +3326,4 @@ va	name	source	ret_cleanup	result
 0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	manual	0	EAX the list's first event, unlinked (0 for an empty list); the caller puts it back on the pool
 0x002d3df0	survarium::input_event_list::clear [descriptive]	manual	0	not established; every event unlinked and put back on its pool's free chain
 0x003d6960	vostok::render::textures_handler<1>::set_overwrite	manual	12	AL: 1 when the bound pixel program has a texture of the name and it was not that texture already (the caller then sets backend +6Dh, 0x1A1E86); 0 for a name the program does not have
+0x003cd320	vostok::render::render_cc_u32::fill_macro	manual	4	AL 1 when the command (ECX) is a GLOBAL_PARTICLE/LIGHTING/SHADING_QUALITY macro, its value written as "%d" into the macro string (entry ESP+4, +114h): particles 1 -> 0 (0 and 2 kept), lighting and shading 1 and 2 -> 3 (0 and 3 kept); AL 0 with no command name
