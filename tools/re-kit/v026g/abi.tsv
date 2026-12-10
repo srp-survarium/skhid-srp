@@ -3322,3 +3322,6 @@ va	name	source	ret_cleanup	result
 0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	manual	0	EAX the list's first event, unlinked (0 for an empty list); the caller puts it back on the pool
 0x002d3df0	survarium::input_event_list::clear [descriptive]	manual	0	not established; every event unlinked and put back on its pool's free chain
 0x003d6960	vostok::render::textures_handler<1>::set_overwrite	manual	12	AL: 1 when the bound pixel program has a texture of the name and it was not that texture already (the caller then sets backend +6Dh, 0x1A1E86); 0 for a name the program does not have
+0x00392300	vostok::animation::animation_player::tree_next_event_time	manual	0	EAX = the time of the tree's first pending event ([[tree+14h]]+0A0h; the tree is the player's +0E100h), -1 when it has none (tree +4 is 0), 0 without a tree; base_player::tick_animations 0x2D8F66 ticks the animation player (animation_player::tick 0x3917D0) to the lesser of it and its target, again until the target
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	manual	8	
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	manual	8	

@@ -4110,3 +4110,4 @@ va	status	ref_021d	name
 0x00129340	inferred-high		vostok::render::skeleton_combined_model_instance_cook::skeleton_combined_model_instance_cook
 0x00205810	inferred-high		survarium::profile_skin_visual_cook::on_visual_loaded
 0x003d6960	inferred-high		vostok::render::textures_handler<1>::set_overwrite
+0x00392300	inferred-high		vostok::animation::animation_player::tree_next_event_time
