@@ -145,6 +145,13 @@ mod tests {
         assert_eq!((turned_first.0, turned_first.1, turned_first.2), (first.0, first.1, first.2), "the turned order played first");
         let decided = |ties: &[(&'static str, u64, u64, u64)]| ties.iter().map(|t| (t.0, t.3)).collect::<Vec<_>>();
         assert_eq!(decided(&turned_first.3), decided(&first.3), "the plays decided, by kind");
+        // And the plays decided reach the grid: with nothing settled (every settled play played once, in the content order,
+        // its answer taken) the same world builds other bytes. A rule that kept the first of two answers that differ would
+        // build these bytes in the content order, and fail here.
+        let alone = ties::nothing_settled(|| built(&laid));
+        eprintln!("nothing settled: {} floors, {} off links", alone.1, alone.2);
+        assert_ne!(alone.0, first.0, "the content order alone builds another grid");
+        assert!(alone.3.is_empty(), "nothing settled, nothing counted: {:?}", alone.3);
     }
 
     /// And at a 0.3 m step whose top is laid twice the two orders part on a walk up it: the walk check's and the exe's.

@@ -321,11 +321,30 @@ pub(crate) fn with_order<R>(order: u8, job: impl FnOnce() -> R) -> R {
 
 #[cfg(test)]
 thread_local! {
-    /// A test's raw play ([`raw`]): [`settled_by`] plays once, in the thread's order.
-    static RAW: Cell<bool> = const { Cell::new(false) };
-    /// A test's first order ([`first_order`]).
+    /// A test's raw play on this thread ([`raw`]).
+    static RAW_HERE: Cell<bool> = const { Cell::new(false) };
+    /// A test's first order ([`first_order`]), or [`NOTHING_SETTLED`].
     static FIRST: Cell<u8> = const { Cell::new(0) };
 }
+
+/// In place of a test's first order: its builds settle nothing ([`nothing_settled`]). No play has that many orders.
+#[cfg(test)]
+const NOTHING_SETTLED: u8 = u8::MAX;
+
+/// A test's raw plays: [`settled_by`] plays once, in the thread's order. On this thread alone ([`raw`]), or on a test's
+/// thread and the workers of its builds ([`nothing_settled`], which travels with the first order).
+#[cfg(test)]
+struct Raw;
+
+#[cfg(test)]
+impl Raw {
+    fn get(&self) -> bool {
+        RAW_HERE.get() || FIRST.get() == NOTHING_SETTLED
+    }
+}
+
+#[cfg(test)]
+static RAW: Raw = Raw;
 
 /// The order a settled play is played in first, watched: the content order. A test sets another for its thread and the
 /// workers of its builds ([`set_first_order`], `grid::controlled::parallel` hands it on): a settled answer is the same
@@ -355,12 +374,26 @@ pub(crate) fn raw<R>(order: u8, job: impl FnOnce() -> R) -> R {
     struct Unraw;
     impl Drop for Unraw {
         fn drop(&mut self) {
-            RAW.set(false);
+            RAW_HERE.set(false);
         }
     }
-    RAW.set(true);
+    RAW_HERE.set(true);
     let _unraw = Unraw;
     with_order(order, job)
+}
+
+/// For a test that a decided play reaches what is built: `job` (a build, its workers too) with nothing settled, every
+/// settled play played once, in the content order, unwatched, and that answer taken: what the content order alone builds.
+#[cfg(test)]
+pub(crate) fn nothing_settled<R>(job: impl FnOnce() -> R) -> R {
+    struct First(u8);
+    impl Drop for First {
+        fn drop(&mut self) {
+            FIRST.set(self.0);
+        }
+    }
+    let _first = First(FIRST.replace(NOTHING_SETTLED));
+    job()
 }
 
 /// For a test of a settled play: `job`'s answer, and how many plays of `site` it played again and how many answers the rule
