@@ -50,7 +50,7 @@ impl<'r> FirstMatches<'r> {
             return None;
         }
         let bits = (2 * count).next_power_of_two().trailing_zeros().clamp(LEAST_BITS, MOST_BITS);
-        let mut table = FirstMatches { slots: &mut room[..1 << bits] };
+        let table = FirstMatches { slots: &mut room[..1 << bits] };
         for (place, before) in cascade.previous().take(count).enumerate() {
             let mut slot = table.home(before.surface);
             loop {
