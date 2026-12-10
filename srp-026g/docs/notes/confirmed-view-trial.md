@@ -211,7 +211,7 @@ showed and of shots its own player fired or took.
 | Part | State |
 |---|---|
 | Rules: `crates/rewind` (view, ring, kit byte, declared age, record, path) | implemented, host-tested |
-| Exe patch 324 (`confirmed_view.rs`): record, ring and age at a step's end, the draw, the hit in patch 103's test, the estimator, the age sent through patch 180's queue | implemented, host-tested (its own tests); not built into an exe that ran, no Unicorn case of a trial match yet |
+| Exe patch 324 (`confirmed_view.rs`): record, ring and age at a step's end, the draw, the hit in patch 103's test, the estimator, the age sent through patch 180's queue | implemented; host-tested (its own tests); native code run in Unicorn (`check_subtick_hits_026g.py`: 27 cases of a trial match and of a match without the entry; `check_world_roundtrip_026g.py`: the block before every kind of tail); not run in a game |
 | Checks: record view, kit byte, static-info entry in `srp-validate` | another PR |
 | Server: the switch (off by default), the entry, bots' world reader | another PR |
 | Measurement: per-match summary at a match's end, the counts above | another PR |

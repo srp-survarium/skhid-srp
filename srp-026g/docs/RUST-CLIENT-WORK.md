@@ -24,12 +24,24 @@ Differences from #1291, each a defect it had or a rule main has since:
   the game's reader of the optional second-sights record would have eaten it;
 - the trial is off without the entry (it was on at 150 ms).
 
-State: implemented; host tests written (the queue's machine, the estimator, the
-sender, the trial's placing in the hit test). Not yet run: see the PR for
-which checks passed. No Unicorn case of a trial match, no world round trip
-with the block, no replay hash run, not native-tested, not played, not
-released. No `simulation_changes.tsv` row: a match without the entry computes
-what it did.
+State on 2026-12-10, commit by commit in PR #3484:
+- implemented;
+- host-tested: the patches crate's tests, 860 passed, 0 failed, 5 ignored (i686),
+  with the new ones (the queue's machine, the estimator, the sender, the trial's
+  placing in the hit test);
+- native code in Unicorn, on the built exe: `tools/check subtick-hits` passes
+  with 27 new cases (a match without the entry gives patch 103's result,
+  registers and frame byte for byte and writes no block; ages, the cap, the
+  forward share, spawn and death, two games and a late joiner);
+  `check_world_roundtrip_026g.py` run alone: all 60 earlier variants and 9 new
+  ones with the block before each kind of tail write what they read;
+- `tools/check patches-crate` fails on Clippy and `tools/check ffa-native` in
+  `check_late_join_026g.py`, both as on main without this change (17 lints in
+  untouched files; the late-join script's line 921); the round-trip script's
+  coverage rule also names main's site 0x2DB7F3 (`pickup.animation_restored`);
+- not run in a game: no replay hash run yet, no trial match, not played, not
+  released. No `simulation_changes.tsv` row: a match without the entry computes
+  what it did.
 
 ## 2026-12-10 — Confirmed-view trial: the shared rules
 

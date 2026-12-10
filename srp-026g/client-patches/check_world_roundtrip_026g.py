@@ -331,6 +331,36 @@ def carry_at(state):
     raise ValueError("missing carry record")
 
 
+VIEW_TAG, VIEW = 0x57, 73                   # patch 324's block: its tag, then rewind::Record::SIZE
+OPTIONS_READ, OPTIONS_READ_AFTER = 0x27B92D, 0x27B932   # static_info.options_read: ESI the options, EBP-2Ch the reader
+
+
+def view_record(place, now):
+    """A trial match's record of `place` (rewind::Record::encode): its player at the four grid points up to
+    `now` (x by place, z by time), and an age of 90 ms in force since a second before, 30 before that."""
+    out = bytearray(VIEW)
+    out[0] = 1
+    grid = now - now % 50
+    for n in range(4):
+        at = grid - 50 * n
+        if at < 0:
+            continue
+        slot = at // 50 % 4
+        out[1] |= 1 << slot
+        struct.pack_into("<I3f", out, 2 + 16 * slot, at, place + 0.5, 1.25, at / 1000)
+    if grid >= 1000:
+        struct.pack_into("<BBBI", out, 66, 1, 30, 90, grid - 1000)
+    return bytes(out)
+
+
+def view_at(state, start):
+    """Where the chain's bytes begin: `start` (the turn's record or the carry), or patch 324's block before it."""
+    at = start - 1 - VIEW
+    if at >= 0 and state[at] == VIEW_TAG and state[at + 1] == 1 and state[at + 2] < 16:
+        return at
+    return start
+
+
 def tail_at(state):
     carry = carry_at(state)
     tag = state[carry - 1]
@@ -339,17 +369,20 @@ def tail_at(state):
         start = carry - (8 + 5 * count + {0x54: 0, 0x55: 18, 0x56: 34}[tag])
         if start < 0 or state[start:start + 2] != bytes([tag, count]):
             raise ValueError("invalid turn record before carry")
-        return start
-    return carry
+        return view_at(state, start)
+    return view_at(state, carry)
 
 
-def with_extensions(body, now, sights, spring, turn):
-    """Exercise the optional records independently, including a known zero Spring sample."""
+def with_extensions(body, now, sights, spring, turn, view=False):
+    """Exercise the optional records independently, including a known zero Spring sample; `view`: a trial
+    match's states, each with patch 324's block first of the chain's bytes."""
     out, at = bytearray(body[:4]), 4
     for place, start, end in walk(body):
         state = bytes(body[start:end])
         carry = carry_at(state)
         prefix = state[:tail_at(state)]
+        if view:
+            prefix += bytes([VIEW_TAG]) + view_record(place, now)
         if turn == "feet":
             prefix += struct.pack("<BBIBfBfH8fBB", 0x56, 2, now, 224, 1.5, 5, -0.75,
                                   340, 1.75, 0.8, 0.0, 0.3, -0.07, 0.2, -0.1, 0.3, 2, 0x56)
@@ -504,6 +537,19 @@ class Game(wp.Pick):
         self.word(player + 0xF474, wp.WORLD)
         self.emu.mem_write(player + 0x33C, bytes([1, 0, 0, 1]))
         return player
+
+    def trial(self):
+        """The match's options read with srp's entry of the confirmed-view trial (cap 150, forward 100): the
+        site's whole chain, on empty options."""
+        block = b"SRPX" + bytes([13, 2, 150, 100])
+        options, message, frame, world = self.blk(0x58000), self.blk(len(block)), self.blk(0x100), self.blk(0x1000)
+        self.emu.mem_write(message, block)
+        ebp = frame + 0x80
+        for n, value in enumerate((message, message, len(block))):
+            self.word(ebp - 0x2C + 4 * n, value)
+        self.word(world, world + 0x800)                       # EDI: a world with a vtable
+        self.lohook(OPTIONS_READ, OPTIONS_READ_AFTER, {UC_X86_REG_ESI: options, UC_X86_REG_EBP: ebp,
+                                                         UC_X86_REG_EDI: world})
 
     def reader(self, begin, cursor, size):
         reader = self.blk(12)
@@ -669,19 +715,30 @@ def main():
     recorded = worlds(args.worlds)
     loaded = [(name, now, migrate(body, version, size)) for name, now, body in recorded]
     games = {what: (lambda kit=kit: Game(patched, kit)) for what, kit in OWN_KITS.items()}
-    variants = [("recorded player tails", [(name, now, body, body) for name, now, body in loaded])]
+    variants = [("recorded player tails", [(name, now, body, body) for name, now, body in loaded], False)]
     for sights, spring, turn in itertools.product((False, True), (False, True), (False, True, "step", "feet", "settling")):
         fixtures = [(name, now, with_extensions(body, now, sights, spring, turn),
                      with_extensions(body, now, sights, spring, SAVED_AS.get(turn, turn)))
                     for name, now, body in loaded]
         if fixtures != variants[0][1]:
-            variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}, turn {turn}", fixtures))
-    for tail, worlds_of in variants:
+            variants.append((f"carry {CARRY}, sights {sights}, shared Spring {spring}, turn {turn}", fixtures, False))
+    # a trial match of patch 324: its block first of the chain's bytes, before each kind of tail
+    for sights, spring, turn in ((False, False, False), (True, True, True), (True, True, "feet")):
+        fixtures = [(name, now, with_extensions(body, now, sights, spring, turn, view=True),
+                     with_extensions(body, now, sights, spring, SAVED_AS.get(turn, turn), view=True))
+                    for name, now, body in loaded]
+        variants.append((f"patch 324's block {1 + VIEW}, carry {CARRY}, sights {sights}, shared Spring {spring}, "
+                         f"turn {turn}", fixtures, True))
+    for tail, worlds_of, view in variants:
         resync = Game(patched, OWN_KITS["fresh A"])
+        if view:
+            resync.trial()
         for what in [*games, "resync"]:
             failures = []
             for name, now, body, saved_as in worlds_of:
                 game = resync if what == "resync" else games[what]()
+                if view and what != "resync":
+                    game.trial()
                 if args.contexts:
                     game.validation_context = contexts[name]
                 failures += round_trip(game, name, now, body, saved_as)
