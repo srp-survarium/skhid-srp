@@ -1331,7 +1331,7 @@ impl Web {
                 | quests::PATH
                 | formulas::PATH
                 | modes::PATH) => {
-                    return wiki_page(path, &request.target, request.lang, game);
+                    return wiki_page(path, &request.target, request.lang, game, &self.store);
                 }
                 path if path.starts_with(launcher::FRESH) => {
                     return launcher::fresh(
@@ -2088,11 +2088,28 @@ fn speedruns_page(lang: Lang) -> Response {
     history::speedruns_page(lang, &format!("{header}{notice}"))
 }
 
-fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game) -> Response {
+fn wiki_page(path: &str, target: &str, lang: Lang, game: &Game, store: &SessionStore) -> Response {
     let connect = CONNECT.get();
     let test = connect.is_some_and(|connect| connect.test_server);
     let other_url = connect.and_then(|connect| connect.other_url.as_deref());
     let (header, notice) = site_header(lang, test, other_url, wiki::PATH);
+    if path == formulas::PATH {
+        // The team card's players: those the stats pages show (no banned account).
+        let players: Vec<formulas::Shown> = game
+            .accounts
+            .level_stats()
+            .into_iter()
+            .filter(|(id, _, _)| store.account_ban(*id).is_none())
+            .map(|(id, name, stats)| formulas::Shown { id, name, stats })
+            .collect();
+        return wiki::framed(
+            lang,
+            &lang.t("Formulas"),
+            &lang.t("Skhid wiki"),
+            &format!("{header}{notice}"),
+            &formulas::body(lang, &players),
+        );
+    }
     if path == modes::PATH {
         return wiki::framed(
             lang,

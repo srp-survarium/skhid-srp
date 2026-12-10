@@ -1170,7 +1170,6 @@ Wall armour	Seinän panssari
 Wall penetration	Seinäläpäisy
 Walls	Seinät
 Wounds	Vammat
-Yours: your kit's highest item level; the match's: the players' average	Omasi: varustuksesi korkein esinetaso; ottelun: pelaajien keskiarvo
 after the last hit that hurt	viimeisen vahingoittaneen osuman jälkeen
 no jump	ei hyppyä
 no jump, no breath hold	ei hyppyä, ei hengityksen pidätystä
@@ -1220,3 +1219,6 @@ after armour {d}	panssarin jälkeen {d}
 {name}, after its heal: pain × {k}	{name}, parannuksensa jälkeen: kipu × {k}
 {name}: pain × {k}	{name}: kipu × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} / {max}: tyhjä {n} osumalla; kipu tyhjä {m} osumalla
+No players yet	Ei vielä pelaajia
+Side {n}	Puoli {n}
+★: strong, K/D 2 or more	★: vahva, K/D 2 tai enemmän

@@ -468,3 +468,24 @@ for (const box of document.querySelectorAll("[data-fx]")) {
   const make = CARDS[box.dataset.fx];
   if (make) make(box);
 }
+
+// A room of real players at a match level: their K/D there, who is strong, and the sides the
+// lobby's own split deals them to (computed by the server, `rooms::sides`).
+CARDS.teams = box => {
+  const levels = DATA.teams;
+  if (!levels.length) { box.append(el("p", { class: "fx-result", text: T("No players yet") })); return; }
+  const out = el("div", { class: "fx-out" });
+  const paint = i => {
+    const room = levels[i];
+    const side = s => room.players.filter(p => p.side === s).map(p => {
+      const a = el("a", { href: `/stats?id=${p.id}&lang=${document.documentElement.lang}`, text: p.name });
+      return el("li", {}, a, el("b", { text: ` ${num(p.kd, 2)}${p.strong ? " ★" : ""}` }));
+    });
+    out.replaceChildren(el("div", { class: "fx-sides" },
+      el("div", {}, el("span", { class: "fx-label", text: Tf("Side {n}", { n: 1 }) }), el("ul", {}, ...side(0))),
+      el("div", {}, el("span", { class: "fx-label", text: Tf("Side {n}", { n: 2 }) }), el("ul", {}, ...side(1)))),
+      el("p", { class: "fx-chain", text: T("★: strong, K/D 2 or more") }));
+  };
+  box.append(row(T("Match level"), slider(0, levels.length - 1, 1, levels.length - 1, v => String(levels[v].level), paint)), out);
+  paint(levels.length - 1);
+};

@@ -1170,7 +1170,6 @@ Wall armour	Oklop zida
 Wall penetration	Probojnost zidova
 Walls	Zidovi
 Wounds	Rane
-Yours: your kit's highest item level; the match's: the players' average	Vaš: najviši nivo predmeta u kompletu; meča: prosek igrača
 after the last hit that hurt	posle poslednjeg pogotka koji je ranio
 no jump	bez skoka
 no jump, no breath hold	bez skoka, bez zadržavanja daha
@@ -1220,3 +1219,6 @@ after armour {d}	posle oklopa {d}
 {name}, after its heal: pain × {k}	{name}, posle lečenja: bol × {k}
 {name}: pain × {k}	{name}: bol × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} od {max}: pogodaka do nule — {n}; bola — {m}
+No players yet	Još nema igrača
+Side {n}	Strana {n}
+★: strong, K/D 2 or more	★: jak, K/D 2 i više

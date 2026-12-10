@@ -1170,7 +1170,6 @@ Wall armour	Браня сцяны
 Wall penetration	Прабіццё сцен
 Walls	Сцены
 Wounds	Раненні
-Yours: your kit's highest item level; the match's: the players' average	Ваш: найвышэйшы ўзровень прадмета ў камплекце; матча: сярэдні ў гульцоў
 after the last hit that hurt	пасля апошняга пападання, што параніла
 no jump	без скачка
 no jump, no breath hold	без скачка, без затрымкі дыхання
@@ -1220,3 +1219,6 @@ after armour {d}	пасля брані {d}
 {name}, after its heal: pain × {k}	{name}, пасля лячэння: боль × {k}
 {name}: pain × {k}	{name}: боль × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} з {max}: пападанняў да нуля — {n}; болю — {m}
+No players yet	Гульцоў пакуль няма
+Side {n}	Бок {n}
+★: strong, K/D 2 or more	★: моцны, K/D 2 і больш

@@ -1170,7 +1170,6 @@ Wall armour	Pancerz ściany
 Wall penetration	Penetracja ścian
 Walls	Ściany
 Wounds	Rany
-Yours: your kit's highest item level; the match's: the players' average	Twój: najwyższy poziom przedmiotu w zestawie; meczu: średnia graczy
 after the last hit that hurt	po ostatnim trafieniu, które zraniło
 no jump	bez skoku
 no jump, no breath hold	bez skoku, bez wstrzymania oddechu
@@ -1220,3 +1219,6 @@ after armour {d}	po pancerzu {d}
 {name}, after its heal: pain × {k}	{name}, po leczeniu: ból × {k}
 {name}: pain × {k}	{name}: ból × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} z {max}: trafień do zera — {n}; bólu — {m}
+No players yet	Brak graczy
+Side {n}	Strona {n}
+★: strong, K/D 2 or more	★: silny, K/D 2 lub więcej

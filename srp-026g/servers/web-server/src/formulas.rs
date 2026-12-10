@@ -9,6 +9,8 @@
 use std::fmt::Write;
 
 use serde_json::{Map, Value, json};
+use session::v026g::level_stats::{self, LevelStats};
+use session::v026g::rooms::{self, Party};
 use session::v026g::{matchmaking, pay};
 
 use binary_config_parser::tree::ConfigValue;
@@ -576,6 +578,7 @@ fn sources(lang: Lang, param: &str) -> Value {
     let items: Vec<Value> = dictionary
         .items
         .iter()
+        .filter(|it| in_game(it.dict_id))
         .filter_map(|it| {
             let value = loadouts::default_modifier(it.dict_id, &key);
             let kind = item_params::item_params(it.dict_id).map_or("", |p| p.kind);
@@ -613,7 +616,7 @@ fn sources(lang: Lang, param: &str) -> Value {
                 .filter(|x| x.path == path)
                 .map(|x| x.value)
                 .sum();
-            let piece = set.pieces().first()?;
+            let piece = set.pieces().iter().find(|p| in_game(p.dict_id))?;
             (value != 0.0).then(|| {
                 let mut v = item(piece.dict_id, value, "set".to_owned());
                 v["name"] = json!(modifiers::text(lang, set.name_key()));
@@ -694,6 +697,49 @@ fn parts(lang: Lang) -> Vec<Value> {
     out
 }
 
+/// A player the stats pages show (not banned, not a test bot, played): its account, name and
+/// kills and deaths by match level.
+pub(crate) struct Shown {
+    pub id: u32,
+    pub name: String,
+    pub stats: LevelStats,
+}
+
+/// The players a room of each match level would hold in the team card: up to [`ROOM`] of the
+/// players with the most kills and deaths at that level, each with its K/D there
+/// (`LevelStats::kd_at`, what the lobby splits by), whether it is strong, and the sides the
+/// lobby's own split ([`rooms::sides`], seed 0) deals them to.
+fn teams(players: &[Shown]) -> Vec<Value> {
+    const ROOM: usize = 8;
+    (0..=matchmaking::highest_match_level())
+        .filter_map(|level| {
+            let level = level as u8;
+            let mut here: Vec<&Shown> =
+                players.iter().filter(|p| { let kd = p.stats.at(level); kd.kills + kd.deaths > 0 }).collect();
+            here.sort_by_key(|p| { let kd = p.stats.at(level); std::cmp::Reverse(kd.kills + kd.deaths) });
+            here.truncate(ROOM);
+            (here.len() >= 2).then(|| {
+                let parties: Vec<Party> =
+                    here.iter().map(|p| Party::new(vec![(p.id, p.stats.kd_at(level))])).collect();
+                let [a, b] = rooms::sides(&parties, ROOM / 2, level_stats::DEFAULT_KD, 0);
+                json!({
+                    "level": level,
+                    "players": here.iter().map(|p| {
+                        let kd = p.stats.kd_at(level);
+                        json!({
+                            "id": p.id,
+                            "name": p.name,
+                            "kd": kd.milli() as f64 / 1000.0,
+                            "strong": kd >= level_stats::STRONG,
+                            "side": if a.contains(&p.id) { 0 } else if b.contains(&p.id) { 1 } else { -1 },
+                        })
+                    }).collect::<Vec<_>>(),
+                })
+            })
+        })
+        .collect()
+}
+
 /// What a kill pays at each match level a match can have (`session` `pay`, `rewards`): silver
 /// (the level's `money_k` × the server's money rate) and experience (`experience_k` × the
 /// experience rate), as a match against players pays it.
@@ -718,17 +764,29 @@ fn pay_levels() -> Vec<[f64; 2]> {
         .collect()
 }
 
+/// Whether a player can still have the item: no retired copy (`srp_retired`), as the other wiki
+/// pages list them.
+fn in_game(dict_id: u16) -> bool {
+    Dictionary::shared()
+        .item(dict_id)
+        .is_some_and(|item| item.retired_for.is_none())
+}
+
 /// The page's data for formulas.js: the weapons and their rounds (the engine's fields), the rolls
 /// the cards toggle, the stagger, the player's stamina and weight, the regenerating pools, the
 /// drugs, and the names of the skills and items the controls name.
-fn data(lang: Lang, player: &Player) -> String {
+fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
     let dictionary = Dictionary::shared();
     let ammo = damage::ammo();
     let mut weapons: Vec<Value> = Vec::new();
     for w in weapons::all() {
+        if !in_game(w.dict_id) {
+            continue;
+        }
         let rounds: Vec<&str> = ammo
             .iter()
             .filter(|a| dictionary.compatible(w.dict_id, a.dict_id))
+            .filter(|a| in_game(a.dict_id))
             .map(|a| a.name)
             .collect();
         if rounds.is_empty() {
@@ -900,6 +958,7 @@ fn data(lang: Lang, player: &Player) -> String {
         },
         "pools": pools,
         "parts": parts(lang),
+        "teams": teams(players),
         "grenade": damage::splash_named(GRENADE).map(|g| json!({
             "name": modifiers::item_name(lang, dictionary.item_named(GRENADE).map_or(0, |i| i.dict_id)),
             "radius": g.radius,
@@ -939,7 +998,7 @@ fn data(lang: Lang, player: &Player) -> String {
 }
 
 /// The page's body in `lang`.
-pub(crate) fn body(lang: Lang) -> String {
+pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
     let code = lang.code();
     let player = Player::read();
     let s = lang.tc("unit", "s");
@@ -1221,16 +1280,10 @@ pub(crate) fn body(lang: Lang) -> String {
 
     let match_cards = [
         card(
-            &lang.t("Match level"),
-            &[lang.t("Yours: your kit's highest item level; the match's: the players' average")],
-            "",
-            None,
-        ),
-        card(
             &lang.t("Teams"),
             &[lang.t("Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly")],
             "",
-            None,
+            Some("teams"),
         ),
         card(
             &lang.t("Respawn"),
@@ -1339,7 +1392,7 @@ pub(crate) fn body(lang: Lang) -> String {
         escape(&lang.t("Formulas")),
         escape(&lang.t("Formulas")),
         SCRIPT.words(lang),
-        data(lang, &player),
+        data(lang, &player, players),
         crate::versioned(ENGINE_PATH).expect("the engine is served"),
         crate::versioned(SCRIPT_PATH).expect("the page's script is served"),
     )
@@ -1362,7 +1415,7 @@ mod tests {
     #[test]
     fn every_language_has_every_card() {
         for lang in Lang::ALL {
-            let page = body(lang);
+            let page = body(lang, &[]);
             for id in [
                 "damage",
                 "weapons",
@@ -1381,6 +1434,7 @@ mod tests {
                 );
             }
             for fx in [
+                "teams",
                 "parts",
                 "respawn",
                 "fall",
@@ -1413,7 +1467,7 @@ mod tests {
 
     #[test]
     fn the_data_is_the_game_datas_and_the_files_are_served() {
-        let page = body(Lang::En);
+        let page = body(Lang::En, &[]);
         let json = page
             .split_once("id=\"formulas-data\">")
             .and_then(|(_, rest)| rest.split_once("</script>"))

@@ -1170,7 +1170,6 @@ Wall armour	Armadura da parede
 Wall penetration	Penetração de parede
 Walls	Paredes
 Wounds	Ferimentos
-Yours: your kit's highest item level; the match's: the players' average	O seu: o maior nível de item do seu kit; o da partida: a média dos jogadores
 after the last hit that hurt	após o último acerto que feriu
 no jump	sem pulo
 no jump, no breath hold	sem pulo, sem prender a respiração
@@ -1220,3 +1219,6 @@ after armour {d}	após a armadura {d}
 {name}, after its heal: pain × {k}	{name}, após a cura: dor × {k}
 {name}: pain × {k}	{name}: dor × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} de {max}: zera em {n} acertos; a dor zera em {m}
+No players yet	Ainda sem jogadores
+Side {n}	Lado {n}
+★: strong, K/D 2 or more	★: forte, K/D 2 ou mais

@@ -1170,7 +1170,6 @@ Wall armour	Fal páncélja
 Wall penetration	Falátütés
 Walls	Falak
 Wounds	Sérülések
-Yours: your kit's highest item level; the match's: the players' average	Tiéd: a felszerelésed legmagasabb tárgyszintje; a meccsé: a játékosok átlaga
 after the last hit that hurt	az utolsó sebző találat után
 no jump	nincs ugrás
 no jump, no breath hold	nincs ugrás, nincs lélegzetvisszatartás
@@ -1220,3 +1219,6 @@ after armour {d}	páncél után {d}
 {name}, after its heal: pain × {k}	{name}, a gyógyítása után: fájdalom × {k}
 {name}: pain × {k}	{name}: fájdalom × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} / {max}: kiürül {n} találattal; a fájdalom {m} találattal
+No players yet	Még nincs játékos
+Side {n}	{n}. oldal
+★: strong, K/D 2 or more	★: erős, K/D 2 vagy több

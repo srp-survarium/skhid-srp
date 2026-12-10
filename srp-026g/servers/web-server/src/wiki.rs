@@ -362,7 +362,7 @@ pub(crate) fn page(
     } else if path == quests::PATH {
         (lang.t("Quests"), quests::body(lang))
     } else if path == formulas::PATH {
-        (lang.t("Formulas"), formulas::body(lang))
+        (lang.t("Formulas"), formulas::body(lang, &[]))
     } else if path == artefacts::PATH {
         (lang.t("Artefacts"), artefacts::body(lang))
     } else if let Some(page) = Page::at(path) {

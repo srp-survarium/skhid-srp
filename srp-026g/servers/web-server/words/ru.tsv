@@ -1170,7 +1170,6 @@ Wall armour	Броня стены
 Wall penetration	Пробитие стен
 Walls	Стены
 Wounds	Ранения
-Yours: your kit's highest item level; the match's: the players' average	Ваш: наивысший уровень предмета в комплекте; матча: средний у игроков
 after the last hit that hurt	после последнего попадания, нанёсшего урон
 no jump	без прыжка
 no jump, no breath hold	без прыжка, без задержки дыхания
@@ -1220,3 +1219,6 @@ after armour {d}	после брони {d}
 {name}, after its heal: pain × {k}	{name}, после лечения: боль × {k}
 {name}: pain × {k}	{name}: боль × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} из {max}: попаданий до нуля — {n}; боли — {m}
+No players yet	Игроков пока нет
+Side {n}	Сторона {n}
+★: strong, K/D 2 or more	★: сильный, K/D 2 и больше

@@ -1170,7 +1170,6 @@ Wall armour	Rüstung der Wand
 Wall penetration	Wanddurchschlag
 Walls	Wände
 Wounds	Wunden
-Yours: your kit's highest item level; the match's: the players' average	Deine: die höchste Gegenstandsstufe deines Kits; die des Matches: der Schnitt der Spieler
 after the last hit that hurt	nach dem letzten Treffer mit Schaden
 no jump	kein Sprung
 no jump, no breath hold	kein Sprung, kein Atemanhalten
@@ -1220,3 +1219,6 @@ after armour {d}	nach Rüstung {d}
 {name}, after its heal: pain × {k}	{name}, nach der Heilung: Schmerz × {k}
 {name}: pain × {k}	{name}: Schmerz × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} von {max}: leer nach {n} Treffern; Schmerz leer nach {m}
+No players yet	Noch keine Spieler
+Side {n}	Seite {n}
+★: strong, K/D 2 or more	★: stark, K/D 2 oder mehr

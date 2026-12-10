@@ -1170,7 +1170,6 @@ Wall armour	Ochrana zdi
 Wall penetration	Průbojnost zdí
 Walls	Zdi
 Wounds	Zranění
-Yours: your kit's highest item level; the match's: the players' average	Tvoje: nejvyšší úroveň předmětu v sadě; zápasu: průměr hráčů
 after the last hit that hurt	po posledním zásahu, který zranil
 no jump	bez skoku
 no jump, no breath hold	bez skoku, bez zadržení dechu
@@ -1220,3 +1219,6 @@ after armour {d}	po ochraně {d}
 {name}, after its heal: pain × {k}	{name}, po léčení: bolest × {k}
 {name}: pain × {k}	{name}: bolest × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} z {max}: zásahů do nuly — {n}; bolesti — {m}
+No players yet	Zatím žádní hráči
+Side {n}	Strana {n}
+★: strong, K/D 2 or more	★: silný, K/D 2 a více
