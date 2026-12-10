@@ -947,7 +947,6 @@ va	status	ref_021d	name
 0x00170dc0	inferred-medium	0x00105576	vostok::render::read_diffuse_colors<64>
 0x00171340	inferred-medium	0x001059b7	vostok::render::cloud_simulation::cloud_simulation
 0x00175f70	inferred-medium	0x001095d7	vostok::buffer_vector<vostok::render::ray>::push_back
-0x00176000	inferred-medium	0x0010964e	vostok::buffer_vector<vostok::render::caster_model>::push_back
 0x00176940	inferred-medium	0x00109bae	vostok::render::fill_surface
 0x001785f0	inferred-medium	0x0010b009	vostok::render::stage_decals_accumulate::debug_render
 0x00179650	inferred-high		stlp_std::sort<vostok::render::decal_instance * *,`vostok::render::stage_decals_accumulate::execute'::sort_by_priority_predicate>
@@ -3969,7 +3968,6 @@ va	status	ref_021d	name
 0x0075d630	inferred-high		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::totalFramesGet
 0x00760120	inferred-high		Scaleform::GFx::AS3::Instances::fl_display::MovieClip::gotoAndPlay
 0x0015c2e0	inferred-high		vostok::render::statistics::render
-0x00172bf0	inferred-medium		vostok::render::stage_shadow_direct::is_cached_caster [descriptive]
 0x00173f10	inferred-medium		vostok::render::stage_shadow_direct::cascade_needs_static_draw [descriptive]
 0x001741f0	inferred-medium		vostok::render::stage_shadow_direct::is_cascade_updated_this_frame [descriptive]
 0x002f0980	inferred-medium		survarium::player_movement_speeds::ratio [descriptive]

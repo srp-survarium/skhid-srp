@@ -505,3 +505,5 @@ engine_execute_children	0x10d450	EAX:parent EDI:pool	unsigned int engine_execute
 engine_event_wait	0x0ed210	EAX:event ESP+4:timeout	unsigned int engine_event_wait(struct wait_event *event, unsigned int timeout)	thunk	
 engine_wait_for_all_children	0x10d4e0	ESP+4:pool	void engine_wait_for_all_children(struct thread_pool *pool)	stdcall	
 engine_ps_texture_set	0x3d6960	ESP+4:handler ESP+8:name ESP+12:texture	unsigned char engine_ps_texture_set(struct ps_textures_handler *handler, const char *name, struct res_texture *texture)	stdcall	
+engine_shadow_caster_cached	0x172bf0	EDI:surface ESP+4:cascade	unsigned char engine_shadow_caster_cached(struct render_surface_instance *surface, unsigned int cascade)	thunk	
+engine_shadow_caster_push	0x176000	ESI:list EDI:caster	void engine_shadow_caster_push(struct caster_model_list *list, const struct caster_model *caster)	thunk	
