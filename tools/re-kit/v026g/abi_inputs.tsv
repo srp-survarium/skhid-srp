@@ -1512,6 +1512,7 @@ va	name	location	role	basis
 0x00160a90	vostok::render::grass_world::initialize	EDI	layer descriptor pointer	inferred
 0x00160a90	vostok::render::grass_world::initialize	stack+8	layer data pointer	inferred
 0x00160a90	vostok::render::grass_world::initialize	stack+12	grass model reference array	inferred
+0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	EAX	the DXGI format (callers new_rt 0x1629B4, new_lt 0x162B26 with 2)	observed
 0x001629a0	vostok::render::renderer_context_targets::new_rt	EAX	owner	observed
 0x001629a0	vostok::render::renderer_context_targets::new_rt	EDX	resource ID	observed
 0x001629a0	vostok::render::renderer_context_targets::new_rt	entry ESP+4	format	observed

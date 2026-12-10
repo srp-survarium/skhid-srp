@@ -1103,3 +1103,160 @@ Remove shot	Poista laukaus
 Distance	Etäisyys
 Falls at shot {n}	Kaatuu laukauksella {n}
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Laukaukset peräkkäin yllä olevaan kohteeseen (sen panssari, lääkkeet ja kipu). Viimeisen jälkeen sama osa uudelleen, kunnes kohde kaatuu.
+
+# The wiki's formulas (src/formulas.rs)
+A body part takes {damage}	Ruumiinosa saa {damage}
+A bullet that takes health ends the heal; not {0}'s	Terveyttä vievä luoti katkaisee parannuksen; ei {0}
+A kill: silver × the match level's factor; staying to the end: +{finish}	Tappo: hopea × ottelutason kerroin; loppuun asti pelaaminen: +{finish}
+A kill: {silver} silver, {xp} experience	Tappo: {silver} hopeaa, {xp} kokemusta
+A weapon's own rolls first, then gear, skills and artefacts	Ensin aseen omat lisäominaisuudet, sitten varusteet, taidot ja artefaktit
+After	Kuluttua
+After armour = damage × (1 − (armour − penetration))	Panssarin jälkeen = vahinko × (1 − (panssari − läpäisy))
+Aim and breath	Tähtäys ja hengitys
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Panssari: kaikki osuman kohdalla pidetyt varusteet yhteensä; läpäisy: sama joka etäisyydellä
+At most 3 an item, one of a kind	Enintään 3 esinettä kohden, kukin eri lajia
+Both at once	Molemmat yhtä aikaa
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Vahinko laskee tasaisesti keskustan arvosta {max} arvoon {min} etäisyydellä {radius}; panssari ei pysäytä sitä
+Damage {damage}, penetration {pierce}: after armour {after}	Vahinko {damage}, läpäisy {pierce}: panssarin jälkeen {after}
+Dead	Kuollut
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Jokainen laukaus nykäisee näkymää; sarjatulessa nykäykset kasautuvat ennen kuin ase palaa
+Every piece of a set worn: the set's bonus, on top of the rolls	Sarjan kaikki osat päällä: sarjan bonus lisäominaisuuksien päälle
+Falls	Putoamiset
+Formulas	Kaavat
+From 0	Nollasta
+From {safe}: damage to both feet, up to {most} each from {fatal}	Alkaen {safe}: vahinkoa kumpaankin jalkaterään, enintään {most} kumpaankin alkaen {fatal}
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Täysi vahinko aseen kantamaan asti, sitten se laskee luodin nopeuden mukana minimiin
+Grenade	Kranaatti
+Grenades and zones	Kranaatit ja alueet
+Hit	Osuma
+Hit box	Osumakohta
+Hits	Osumat
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Miten ottelu laskee vahingon, panssarin, seinät, hidastuksen, energian ja parannuksen.
+Infection −{lost}	Tartunta −{lost}
+Item level	Esineen taso
+Its total over its active time, after its use time	Koko määrä vaikutusajan kuluessa, käyttöajan jälkeen
+Keeps {kept}: damage {before} → {after}	Säilyttää {kept}: vahinko {before} → {after}
+Leg 0	Jalka 0
+Match level	Ottelun taso
+Movement	Liike
+No sprint	Ei sprinttiä
+Overdose	Yliannostus
+Pain protection	Kipusuoja
+Pain taken × each drug's factor	Saatu kipu × kunkin lääkkeen kerroin
+Pain taken ×{k}	Saatu kipu ×{k}
+Pay	Palkkio
+Pool	Varanto
+Prices	Hinnat
+Reload	Lataus
+Reload {time}	Lataus {time}
+Reroll {reroll}, upgrade {upgrade} silver	Uudelleenarvonta {reroll}, parannus {upgrade} hopeaa
+Respawn	Uudelleensyntyminen
+Rolls	Satunnaiset lisäominaisuudet
+Selling pays a quarter of the price	Myynnistä saa neljänneksen hinnasta
+Slow = stopping power of the hits in the last {window}, added; at most {cap}	Hidastus = viimeisen {window} osumien pysäytysvoima yhteensä; enintään {cap}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Hajonta = aseen + asennon + laukausten; täysin tähdätessä vain aseen
+Spread and recoil	Hajonta ja rekyyli
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprintti −{sprint} sekunnissa, hyppy −{jump}; palautuu +{regen} sekunnissa, {pause} viimeisestä käytöstä
+Stacking	Yhteenlasku
+Stamina	Energia
+Stamina 0	Energia 0
+Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Voima = tapot ÷ kuolemat ottelun tasolla; vahvat pelaajat (2 ja yli) jaetaan tasan
+Teams	Joukkueet
+Three grades a kind, weakest first: {chances}	Kolme astetta lajia kohden, heikoin ensin: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Seinän läpi: vahinko, läpäisy ja nopeus × säilyvä osuus
+Up to	Enintään
+Wall armour	Seinän panssari
+Wall penetration	Seinäläpäisy
+Walls	Seinät
+Wounds	Vammat
+after the last hit that hurt	viimeisen vahingoittaneen osuman jälkeen
+no jump	ei hyppyä
+no jump, no breath hold	ei hyppyä, ei hengityksen pidätystä
+no sprint	ei sprinttiä
+sprint	voi sprintata
+{0} at 0: death	{0} nollassa: kuolema
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} nollassa: nopeus {1}; ei sprinttiä eikä hyppyä {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} nollassa: leveämpi hajonta; molemmat: ei tähtäystä, kranaatteja eikä kaksikätisiä aseita
+{0} under {1}: speed {2}	{0} alle {1}: nopeus {2}
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} ja kivunlievitys ({relief}) yhtä aikaa: −{rate} tartuntaa sekunnissa
+†: lethal at 0	†: tappava nollassa
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Osuma: aseen kestävyysvahinko × ammuksen kerroin × (1 − suojasi), kerran luotia kohden
+Chambering × the round's factor	Patruunan syöttö × ammuksen kerroin
+Reload {time}, chambering {chamber}	Lataus {time}, patruunan syöttö {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Pysähtyy, kun läpäisy ei ylitä seinän panssaria ÷ (1 + aseen ja ammuksen seinien läpäisy)
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + alla oleva summa), {delay} viimeisen osuman jälkeen
+A hit {each} × {k}; the most {most}	Osuma {each} × {k}; enintään {most}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Osuma: vahinko panssarin jälkeen × ruumiinosan osuus menee sen varantoon ja × sen kipuosuus kipuun; kipulääkkeet pienentävät kipuosuutta
+A hit: stamina −{base} × {k} = −{drain}	Osuma: energia −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Tähtäysaika = aseen × (1 + sen lisäominaisuus) × (1 + alla oleva summa)
+Aim {aim}; breath hold {hold}; sway × {sway}	Tähtäys {aim}; hengityksen pidätys {hold}; huojunta × {sway}
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Hengityksen pidätys {hold} × (1 + alla oleva summa); loppuun asti tai haavoittuessa: hengästyminen, uusi pidätys vasta {wait} päästä
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Kantokyky {most}: nopeus {speed}, sprintin energia ×{spend}, {sprint}
+Carried	Kannettu
+Each foot {foot}, pain −{pain}	Kumpikin jalkaterä {foot}, kipu −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Kaikki saman ominaisuuden lisät lasketaan ensin yhteen ja vaikuttavat kerran: arvo × (1 + summa)
+Height	Korkeus
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Lataus = latausaika × (1 + aseen lisäominaisuus) ÷ (1 + alla oleva summa)
+Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Uudelleensyntyminen = pelimuodon aika × (1 + alla oleva summa), pyöristettynä ylöspäin 0,05 s:iin
+Respawn {base} × {k} = {time}	Uudelleensyntyminen {base} × {k} = {time}
+Spawn protection {time}; firing ends it	Syntymissuoja {time}; ampuminen lopettaa sen
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprintti {base} × {k} = −{use} sekunnissa: täysi palkki riittää {time}
+Weapon's aim time roll	Aseen tähtäysajan lisäominaisuus
+Weapon's reload roll	Aseen latauksen lisäominaisuus
+Weapon's stopping power roll	Aseen pysäytysvoiman lisäominaisuus
+a leg breaks: no sprint, no jump for 8 s	jalka murtuu: ei sprinttiä eikä hyppyä 8 s
+after armour {d}	panssarin jälkeen {d}
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakti): tähtäysaika {passive} kannettuna, {active} lisää aktiivisena
+{name} (artefact, while active): slow × {k}	{name} (artefakti, aktiivisena): hidastus × {k}
+{name} (skill)	{name} (taito)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (taito): käsien ja jalkojen terveys +{p} kultakin asteelta
+{name} (skill): starts {s} sooner a rank	{name} (taito): alkaa {s} aiemmin kultakin asteelta
+{name} (skill): the painkiller's factor −{p} a rank	{name} (taito): kipulääkkeen kerroin −{p} kultakin asteelta
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (taito, kun {painkiller} vaikuttaa): hidastus × {list} asteittain
+{name}, after its heal: pain × {k}	{name}, parannuksensa jälkeen: kipu × {k}
+{name}: pain × {k}	{name}: kipu × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} / {max}: tyhjä {n} osumalla; kipu tyhjä {m} osumalla
+No players yet	Ei vielä pelaajia
+Side {n}	Puoli {n}
+★: strong, K/D 2 or more	★: vahva, K/D 2 tai enemmän
+{slot} roll	{slot}: lisäominaisuus
+A hit	Osumalta
+A second	Sekunnissa
+Acid	Happo
+Armour on {part}	Panssari: {part}
+Behind the first part: the weapon's least damage; penetration × (least ÷ damage)	Ensimmäisen osan takana: aseen pienin vahinko; panssarinläpäisy × (pienin ÷ vahinko)
+Blunt	Isku
+Burner	Polttaja
+Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Vahinko sekunnissa × (1 − (eristys − alueen läpäisy)), jokaiseen osaan, johon se osuu
+Dead in {time}	Kuolema {time} kuluttua
+Each part's own armour; a pool hit twice takes only the bigger hit	Jokaisella osalla oma panssari; kahdesti osuttu varanto ottaa vain suuremman osuman
+Electra	Elektra
+Empty in	Tyhjä
+Frogs	Sammakot
+Fruit	Hedelmät
+Gas	Kaasu
+Hit {n}	Osuma {n}
+Loses	Menettää
+No damage	Ei vahinkoa
+Not lethal	Ei tappava
+One bullet, two parts	Yksi luoti, kaksi osaa
+Parts	Osat
+Rust	Ruoste
+Stalactites	Tippukivet
+Swamp	Suo
+Toxic moss	Myrkkysammal
+Toxins and radiation go to infection; the rest to the part's pools and pain	Myrkyt ja säteily menevät tartuntaan; muu osan varantoihin ja kipuun
+Under the bridge	Sillan alla
+Windmill	Tuulimylly
+Zone	Alue
+piercing	läpäisy
+roll	lisäominaisuus
+{name} (skill): isolation +{p} a rank	{name} (taito): eristys +{p} tasolta
+{name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (taito): vain luodit ja sirpaleet alueella, ei itse alue
+{name}, while on: no toxins through the face	{name}, päällä ollessaan: ei myrkkyjä kasvojen kautta
+{name}: infection from toxins × {k}	{name}: tartunta myrkyistä × {k}
+{pool} −{most}, not −{sum}	{pool} −{most}, ei −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Paino = jokaisen esineen paino × (1 + sen painolisät) × määrä; patruuna painaa lippaan painon ÷ lippaan koon, myös aseessa
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Raja = {max} kg + alla valitut; t = (paino − {min}) ÷ (raja − {min}), väliltä 0–1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Nopeus {speed} × (1 + alla olevat vähennykset) × t; pikajuoksun kestävyys × (1 + {spend} × t); rajalla ei pikajuoksua
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Myös: kantorajalla, akku tai metsästyksen artefakti kädessä, tähdätessä, ampuessa, kyykyssä tai taaksepäin kävellessä
