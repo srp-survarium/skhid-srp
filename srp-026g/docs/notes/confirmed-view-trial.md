@@ -166,8 +166,9 @@ recording's header has `confirmed_view`, the `.sur` converter prints it. Turning
 the setting and a restart: a match keeps the view it was made with.
 
 - **Kit changes.** The result counts a kit choice (0..=2) made before play, as before; an age
-  declaration (3..=13), the Dead Man's Switch (0x80) and any other byte are relayed as today
-  and never counted (`rewind::Choice::Kit` is exactly the bytes the count took before).
+  declaration (3..=13, a trial match's only) and the Dead Man's Switch (0x80) are relayed and
+  never counted; any other byte is no game's and is dropped (`srp_validate::messages::
+  ProfileInput`, "The checks" below).
 - **The server's bots.** They declare no age. A human's shot at a bot is tested where the
   human's game showed the bot (his declared age, capped); a bot's shot at a human is tested
   at age 0, where the human is, as today. The bots aim from the worlds as before and need no
@@ -208,8 +209,23 @@ add to a player's state:
 - The record's times are checked against the world's (`Record::decode`'s `now`): the time
   of the history item the state is in.
 
-The exe patch that writes it adds its view to `srp-validate` in the same PR, with the kit
-byte's domain (`rewind::Choice`) and the static-info entry.
+**The checks** (`srp-validate`, branch `feat/confirmed-view-checks`, which the exe patch merges):
+
+- The static info's entry: `messages::options` (the games' check of 0xE4) and the server's
+  `static_info::read_srp_block` read tag 13 with `rewind::View::from_entry`, once; a cap of 0
+  or over 150, a share over 100, another length, twice or in a late joiner's profile is
+  refused. The server's world check takes the match's `View` from `Formed::view` (live) or the
+  recording's options (`srp-world-check`, the `.sur` converter) as `Roster::view`.
+- The record: `world::AfterItems::confirmed_view` (`world/confirmed_view.rs`), read after
+  `m_respawn_disabled` with `Inventory::view` and the world's time; each `rewind::Fault` is
+  its own refusal, and so are a missing record in a trial match and one in any other. Only a
+  walk with the kits reaches it: the server's check. The game's own check (patch 87) stops at
+  the inventory header, as it does for the turn's record; the exe's `carry.load` reads it.
+- The kit byte: `messages::ProfileInput::parse(value, view)` is a kit (0..=2), the switch
+  (0x80) or, in a trial match only, an age (3..=13). The server drops any other 0xDE (its owner
+  told to discard it, counted as a refused input) and counts kit changes of kits alone. The
+  game's dispatch, which has no match, refuses a relayed 0xF3 of a byte no match has
+  (`ProfileInput::of_any_match`).
 
 ## What the trial counts
 
@@ -239,7 +255,7 @@ showed and of shots its own player fired or took.
 |---|---|
 | Rules: `crates/rewind` (view, ring, kit byte, declared age, record, path) | implemented, host-tested |
 | Exe patch 324: draw, rewind, record, estimator and sender | not started |
-| Checks: record view, kit byte, static-info entry in `srp-validate` | not started |
+| Checks: record view, kit byte, static-info entry in `srp-validate`; the server's world check and 0xDE take the match's view | implemented, host-tested; no trial world checked yet |
 | Server: the switch (off by default), the entry, the kit-change count, recording and log | implemented, tested in the match server's scripted matches |
 | Measurement: per-match summary at a match's end, hit registration, kills behind cover | not started |
 | Saving: remote players simulated only to the confirmed time | design only |

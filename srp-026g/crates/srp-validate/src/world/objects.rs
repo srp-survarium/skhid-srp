@@ -2430,6 +2430,7 @@ mod tests {
                 kits: &kits,
                 ladder: &[],
                 body_parts: 1,
+                view: rewind::View::Present,
             };
             let mut context = context(Some(&LIST));
             context.inventory = Some(&inventory);

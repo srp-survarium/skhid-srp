@@ -21,6 +21,9 @@ second-sight = { path = "../second-sight" }
 artefact-hunt-rule = { path = "../artefact-hunt-rule" }
 # Catch the Battery's rule (mode 19): the one definition of its bytes (`Rule::read_back`).
 catch-battery-rule = { path = "../catch-battery-rule" }
+# The confirmed-view trial (`confirmed-view-trial.md`): the static info's entry and the record of a
+# player's state (`View::from_entry`, `Record::decode`).
+rewind = { path = "../rewind" }
 
 [dev-dependencies]
 survarium = { workspace = true }

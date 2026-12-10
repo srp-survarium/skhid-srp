@@ -897,6 +897,7 @@ dependencies = [
  "artefact-hunt-rule",
  "catch-battery-rule",
  "quick-order",
+ "rewind",
  "second-sight",
  "survarium",
  "technical-skills",

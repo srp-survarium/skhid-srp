@@ -27,6 +27,7 @@ pub use inventory::{
     Measure, Medkit, MedkitUse, OxygenTank, PartHit, RecentHit, SlotId, Usable,
 };
 pub mod turn;
+mod confirmed_view;
 mod player_tail;
 pub use player_tail::{
     ArtefactSlots, BatteryAnimation, BatteryMotion, BatteryState, BatteryStrike, CarriedBattery,
