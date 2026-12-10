@@ -58,7 +58,7 @@ const FIXED: usize = 24;
 /// The trial block's bytes at most: its length is a byte.
 pub const MAX_TRIAL: usize = u8::MAX as usize;
 /// The body's bytes at most.
-pub(crate) const MAX_BODY: usize = FIXED + 2 + MAX_TRIAL;
+pub(crate) const MAX_BODY: usize = TRIAL_AT + MAX_TRIAL;
 /// This format's version.
 pub const VERSION: u8 = 1;
 /// A count at most: four hours of a machine gun's 20 shots a second is
@@ -82,7 +82,7 @@ impl Counts {
     fn fits(self) -> bool {
         let Counts { shots, markers, confirmed, markers_unconfirmed, confirmed_unmarked, markers_unsettled } = self;
         [shots, markers, confirmed].iter().all(|&n| n <= MAX_COUNT)
-            && u64::from(markers_unconfirmed) + u64::from(markers_unsettled) <= u64::from(markers)
+            && u64::from(markers_unconfirmed).saturating_add(u64::from(markers_unsettled)) <= u64::from(markers)
             && confirmed_unmarked <= confirmed
     }
 }
@@ -144,19 +144,19 @@ impl Summary {
     pub(crate) fn write(&self, body: &mut [u8]) -> Option<usize> {
         let out = body.get_mut(..MAX_BODY)?;
         let c = self.counts;
-        out[0] = VERSION;
-        out[1] = self.moment.wire().byte();
-        for (slot, value) in out[2..22]
-            .chunks_exact_mut(4)
-            .zip([c.shots, c.markers, c.confirmed, c.markers_unconfirmed, c.confirmed_unmarked])
-        {
-            slot.copy_from_slice(&value.to_le_bytes());
+        let words = [c.shots, c.markers, c.confirmed, c.markers_unconfirmed, c.confirmed_unmarked];
+        let fixed = [VERSION, self.moment.wire().byte()]
+            .into_iter()
+            .chain(words.into_iter().flat_map(u32::to_le_bytes))
+            .chain(c.markers_unsettled.to_le_bytes());
+        let (head, rest) = out.split_at_mut_checked(FIXED)?;
+        for (slot, byte) in head.iter_mut().zip(fixed) {
+            *slot = byte;
         }
-        out[22..24].copy_from_slice(&c.markers_unsettled.to_le_bytes());
-        let len = self.trial.write(&mut out[FIXED + 2..]);
-        out[FIXED] = self.trial.tag();
-        out[FIXED + 1] = u8::try_from(len).ok()?;
-        Some(FIXED + 2 + len)
+        let (block_head, block) = rest.split_first_chunk_mut::<2>()?;
+        let len = self.trial.write(block);
+        *block_head = [self.trial.tag(), u8::try_from(len).ok()?];
+        TRIAL_AT.checked_add(len)
     }
 
     /// Exactly a summary of this version, every field within its bounds.
@@ -164,33 +164,41 @@ impl Summary {
         if body.len() != body_len(body)? {
             return None;
         }
-        if body[0] != VERSION {
+        let (&[version, moment], rest) = body.split_first_chunk::<2>()?;
+        if version != VERSION {
             return None;
         }
-        let moment = match Moment::of(body[1]) {
+        let moment = match Moment::of(moment) {
             Moment::Minute(minute) => When::Minute(minute),
             Moment::Ended => When::Ended,
             Moment::Loaded => return None,
         };
-        let word = |at: usize| u32::from_le_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]);
-        let counts = Counts {
-            shots: word(2),
-            markers: word(6),
-            confirmed: word(10),
-            markers_unconfirmed: word(14),
-            confirmed_unmarked: word(18),
-            markers_unsettled: u16::from_le_bytes([body[22], body[23]]),
+        let mut rest = rest;
+        let mut word = || {
+            let (w, after) = rest.split_first_chunk::<4>()?;
+            rest = after;
+            Some(u32::from_le_bytes(*w))
         };
-        let trial = Trial::parse(body[FIXED], &body[FIXED + 2..])?;
+        let (shots, markers, confirmed, markers_unconfirmed, confirmed_unmarked) =
+            (word()?, word()?, word()?, word()?, word()?);
+        let (unsettled, rest) = rest.split_first_chunk::<2>()?;
+        let counts =
+            Counts { shots, markers, confirmed, markers_unconfirmed, confirmed_unmarked, markers_unsettled: u16::from_le_bytes(*unsettled) };
+        let (&[tag, _len], block) = rest.split_first_chunk::<2>()?;
+        let trial = Trial::parse(tag, block)?;
         Summary::new(moment, counts, trial)
     }
 }
 
+/// Where the trial block's tag and length are, and its bytes.
+const LEN_AT: usize = FIXED + 1;
+const TRIAL_AT: usize = FIXED + 2;
+
 /// The body's length from its start: the fixed part, the trial block's tag
 /// and length, and its bytes (at most [`MAX_TRIAL`]).
 pub(crate) fn body_len(body: &[u8]) -> Option<usize> {
-    let len = usize::from(*body.get(FIXED + 1)?);
-    (len <= MAX_TRIAL).then_some(FIXED + 2 + len)
+    let len = usize::from(*body.get(LEN_AT)?);
+    (len <= MAX_TRIAL).then_some(TRIAL_AT.checked_add(len)?)
 }
 
 #[cfg(test)]

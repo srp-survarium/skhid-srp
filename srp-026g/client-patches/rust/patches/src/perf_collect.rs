@@ -145,13 +145,14 @@ impl Minutes {
         }
     }
 
+    /// (No 64-bit division in the game's build: the counts times ten fit 32 bits.)
     fn minute_tenths(&self) -> u32 {
-        (u64::from(self.minute) * 10 / u64::from(self.seconds_in_minute.max(1))) as u32
+        self.minute.saturating_mul(10) / self.seconds_in_minute.max(1)
     }
 
     /// The mean over `seconds` and the worst minute, the current partial one too.
     fn rate(&self, seconds: u32, most: u16) -> Rate {
-        let mean = (u64::from(self.total) * 10 / u64::from(seconds.max(1))) as u32;
+        let mean = self.total.saturating_mul(10) / seconds.max(1);
         let current = if self.seconds_in_minute > 0 { self.minute_tenths() } else { 0 };
         Rate { mean_tenths: u16_of(mean, most), worst_minute_tenths: u16_of(self.worst_tenths.max(current), most) }
     }

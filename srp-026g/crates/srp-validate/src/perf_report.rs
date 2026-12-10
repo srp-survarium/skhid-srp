@@ -291,10 +291,10 @@ impl FrameCounts {
         over_100 <= over_50
             && over_50 <= over_33
             && over_33 <= frames
-            && u64::from(frames) <= s * u64::from(MAX_FPS)
-            && u64::from(over_33) <= s * 31
-            && u64::from(over_50) <= s * 20
-            && u64::from(over_100) <= s * 10
+            && u64::from(frames) <= s.saturating_mul(u64::from(MAX_FPS))
+            && u64::from(over_33) <= s.saturating_mul(31)
+            && u64::from(over_50) <= s.saturating_mul(20)
+            && u64::from(over_100) <= s.saturating_mul(10)
     }
 }
 
@@ -315,8 +315,8 @@ impl Bucket {
 
     /// Its players, as the log names it (`1-4`).
     pub fn players(index: usize) -> (u8, u8) {
-        let first = index as u8 * BUCKET_PLAYERS + 1;
-        (first, first + BUCKET_PLAYERS - 1)
+        let first = (index as u8).saturating_mul(BUCKET_PLAYERS).saturating_add(1);
+        (first, first.saturating_add(BUCKET_PLAYERS.saturating_sub(1)))
     }
 
     fn fits(self) -> bool {
@@ -512,7 +512,7 @@ impl Summary {
     /// seconds fit [`MAX_SECONDS`] together.
     pub fn new(moment: When, setup: Setup, join: Join, played: Option<Played>) -> Option<Summary> {
         let played_seconds = played.map_or(0, |p| u32::from(p.seconds));
-        let all = u32::from(join.seconds) + played_seconds;
+        let all = u32::from(join.seconds).saturating_add(played_seconds);
         let fine = (1..=u32::from(MAX_SECONDS)).contains(&all) && join.worst_ms <= MAX_WORST_MS;
         fine.then_some(Summary { moment, setup, join, played })
     }
@@ -657,7 +657,7 @@ impl Writer<'_> {
             if let Some(slot) = self.out.get_mut(self.at) {
                 *slot = b;
             }
-            self.at += 1;
+            self.at = self.at.saturating_add(1);
         }
     }
 
