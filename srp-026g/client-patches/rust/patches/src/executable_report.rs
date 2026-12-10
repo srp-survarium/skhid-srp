@@ -104,7 +104,7 @@ impl<F: Source> Client<F> {
         let old = core::mem::replace(&mut self.state, State::Done);
         self.state = match old {
             State::Offering { mut file, identity, last } if reply.sha256 == identity.sha256 => match reply.answer {
-                Answer::Need(offset) => match identity.sent().and_then(|sent| Some((sent, sent.window_end(offset)?))) {
+                Answer::Need(offset) => match identity.sent().and_then(|sent| sent.window_end(offset).map(|end| (sent, end))) {
                     Some((sent, end)) if file.seek(offset) => State::Sending { file, sent, offset, end, last },
                     _ => State::Done,
                 },
