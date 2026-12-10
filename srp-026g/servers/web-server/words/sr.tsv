@@ -49,7 +49,6 @@ By set	Po setu
 By slot	Po mestu
 Wiki	Viki
 Equipment	Oprema
-pieces	predmeta
 Nothing matches.	Ništa ne odgovara.
 Stats	Statistika
 The stats need JavaScript.	Statistici je potreban JavaScript.
@@ -1112,13 +1111,11 @@ A kill: {silver} silver, {xp} experience	Ubistvo: {silver} srebra, {xp} iskustva
 A weapon's own rolls first, then gear, skills and artefacts	Prvo sopstveni modifikatori oružja, zatim oprema, veštine i artefakti
 After	Posle
 After armour = damage × (1 − (armour − penetration))	Posle oklopa = šteta × (1 − (oklop − probojnost))
-Aim and breath	Nišanjenje i dah
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Oklop: svaki noseni predmet na pogođenom delu, sabrano; probojnost: ista na svakoj udaljenosti
-At most 3 an item, one of a kind	Najviše 3 po predmetu, svaki druge vrste
+At most {n} an item, one of a kind	Najviše {n} po predmetu, svaki druge vrste
 Both at once	Oba odjednom
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Šteta ravnomerno opada od {max} u centru do {min} na {radius}; oklop je ne zaustavlja
 Damage {damage}, penetration {pierce}: after armour {after}	Šteta {damage}, probojnost {pierce}: posle oklopa {after}
-Dead	Smrt
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Svaki hitac trza pogled; pri neprekidnoj paljbi trzaji se sabiraju pre nego što se oružje vrati
 Every piece of a set worn: the set's bonus, on top of the rolls	Ceo set na sebi: bonus seta, povrh modifikatora
 Falls	Padovi
@@ -1152,7 +1149,7 @@ Reload {time}	Punjenje {time}
 Reroll {reroll}, upgrade {upgrade} silver	Ponovno izvlačenje {reroll}, unapređenje {upgrade} srebra
 Respawn	Oživljavanje
 Rolls	Nasumični modifikatori
-Selling pays a quarter of the price	Prodaja donosi četvrtinu cene
+Selling pays {share} of the price	Prodaja donosi {share} cene
 Slow = stopping power of the hits in the last {window}, added; at most {cap}	Usporavanje = zaustavna moć pogodaka u poslednjih {window}, sabrano; najviše {cap}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Rasipanje = oružja + stava + hitaca; pri punom nišanjenju samo oružja
 Spread and recoil	Rasipanje i trzaj
@@ -1160,9 +1157,9 @@ Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} aft
 Stacking	Sabiranje
 Stamina	Energija
 Stamina 0	Energija 0
-Strength = kills ÷ deaths at the match's level; strong players (2 and more) split evenly	Snaga = ubistva ÷ smrti na nivou meča; jaki igrači (2 i više) dele se ravnomerno
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Snaga = ubistva ÷ smrti na nivou meča; jaki igrači ({kd} i više) dele se ravnomerno
 Teams	Timovi
-Three grades a kind, weakest first: {chances}	Tri stepena po vrsti, od najslabijeg: {chances}
+{n} grades a kind, weakest first: {chances}	{n} stepena po vrsti, od najslabijeg: {chances}
 Through a wall: damage, penetration and speed × the share it keeps	Kroz zid: šteta, probojnost i brzina × deo koji ostaje
 Up to	Do
 Wall armour	Oklop zida
@@ -1189,7 +1186,6 @@ A hit {each} × {k}; the most {most}	Pogodak {each} × {k}; najviše {most}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Pogodak: šteta posle oklopa × udeo dela tela ide u njegovu rezervu, a × njegov udeo bola u bol; analgetici smanjuju udeo bola
 A hit: stamina −{base} × {k} = −{drain}	Pogodak: energija −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Vreme nišanjenja = oružja × (1 + njegov modifikator) × (1 + zbir ispod)
-Aim {aim}; breath hold {hold}; sway × {sway}	Nišanjenje {aim}; zadržavanje daha {hold}; njihanje × {sway}
 Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Zadržavanje daha {hold} × (1 + zbir ispod); do kraja ili kad ste ranjeni: zadihanost, novo zadržavanje tek posle {wait}
 Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Nosivost {most}: brzina {speed}, energija za sprint ×{spend}, {sprint}
 Carried	Teret
@@ -1197,46 +1193,40 @@ Each foot {foot}, pain −{pain}	Svako stopalo {foot}, bol −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Sve na jednoj osobini se prvo sabira, pa deluje jednom: vrednost × (1 + zbir)
 Height	Visina
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Punjenje = vreme punjenja × (1 + modifikator oružja) ÷ (1 + zbir ispod)
-Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Oživljavanje = vreme moda × (1 + zbir ispod), zaokruženo naviše na 0,05 s
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Oživljavanje = vreme moda × (1 + zbir ispod), zaokruženo naviše na {step}
 Respawn {base} × {k} = {time}	Oživljavanje {base} × {k} = {time}
 Spawn protection {time}; firing ends it	Zaštita po pojavljivanju {time}; pucanje je prekida
 Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} u sekundi: puna traka traje {time}
 Weapon's aim time roll	Modifikator vremena nišanjenja oružja
 Weapon's reload roll	Modifikator punjenja oružja
 Weapon's stopping power roll	Modifikator zaustavne moći oružja
-a leg breaks: no sprint, no jump for 8 s	noga se lomi: bez sprinta i skoka 8 s
-after armour {d}	posle oklopa {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): vreme nišanjenja {passive} u slotu, još {active} dok je aktivan
 {name} (artefact, while active): slow × {k}	{name} (artefakt, dok je aktivan): usporavanje × {k}
 {name} (skill)	{name} (veština)
 {name} (skill): arms' and legs' health +{p} a rank	{name} (veština): zdravlje ruku i nogu +{p} po rangu
 {name} (skill): starts {s} sooner a rank	{name} (veština): počinje {s} ranije po rangu
-{name} (skill): the painkiller's factor −{p} a rank	{name} (veština): faktor analgetika −{p} po rangu
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (veština): {painkiller} traje {base} → {ranks}
+{name} lasts {time}	{name} traje {time}
 {name} (skill, with {painkiller} active): slow × {list} by rank	{name} (veština, dok deluje {painkiller}): usporavanje × {list} po rangu
 {name}, after its heal: pain × {k}	{name}, posle lečenja: bol × {k}
 {name}: pain × {k}	{name}: bol × {k}
 {pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} od {max}: pogodaka do nule — {n}; bola — {m}
 No players yet	Još nema igrača
 Side {n}	Strana {n}
-★: strong, K/D 2 or more	★: jak, K/D 2 i više
-{slot} roll	{slot}: modifikacija
+★: strong, K/D {kd} or more	★: jak, K/D {kd} i više
 A hit	Po pogotku
 A second	U sekundi
 Acid	Kiselina
 Armour on {part}	Oklop: {part}
-Behind the first part: the weapon's least damage; penetration × (least ÷ damage)	Iza prvog dela: najmanja šteta oružja; probojnost × (najmanja ÷ šteta)
 Blunt	Udarac
 Burner	Gorionik
 Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Šteta u sekundi × (1 − (izolacija − probojnost zone)), na svaki deo koji pogađa
 Dead in {time}	Smrt za {time}
-Each part's own armour; a pool hit twice takes only the bigger hit	Svaki deo ima svoj oklop; rezerva pogođena dvaput prima samo veći pogodak
 Electra	Elektra
 Empty in	Prazno za
 Frogs	Žabe
 Fruit	Plodovi
 Gas	Gas
-Hit {n}	Pogodak {n}
-Loses	Gubi
 No damage	Bez štete
 Not lethal	Nije smrtonosno
 One bullet, two parts	Jedan metak, dva dela
@@ -1255,8 +1245,24 @@ roll	modifikacija
 {name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (veština): samo meci i šrapneli u zoni, ne sama zona
 {name}, while on: no toxins through the face	{name}, dok je uključen: nema toksina kroz lice
 {name}: infection from toxins × {k}	{name}: infekcija od toksina × {k}
-{pool} −{most}, not −{sum}	{pool} −{most}, ne −{sum}
 Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Težina = težina svakog predmeta × (1 + njegovi modifikatori težine) × broj; metak teži koliko okvir ÷ njegov kapacitet, i u oružju
 Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Granica = {max} kg + izbor ispod; t = (težina − {min}) ÷ (granica − {min}), od 0 do 1
 Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Brzina {speed} × (1 + smanjenja ispod) × t; izdržljivost za sprint × (1 + {spend} × t); na granici bez sprinta
 Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Takođe: na granici nosivosti, sa baterijom ili artefaktom lova u rukama, pri nišanjenju, pucanju, čučanju ili hodu unazad
+Aim time {time}	Vreme nišanjenja {time}
+Breath hold	Zadržavanje daha
+Breath hold {time}	Zadržavanje daha {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Leti dalje sa štetom na velikoj daljini: {damage} (probojnost pada s njom: {from} → {to})
+Hits {part}: {damage} after its armour	Pogađa {part}: {damage} posle oklopa
+Pain takes {share} of it: {damage}	Bol uzima {share} od toga: {damage}
+Sway	Njihanje
+Sway × (1 + the sum below)	Njihanje × (1 + zbir ispod)
+Sway × {k}	Njihanje × {k}
+{name} takes it to {damage}	{name} smanjuje na {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — računa se samo veći pogodak, ne {a} + {b}
+Body doll colours	Boje figure tela
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD boji deo po zdravlju njegove rezerve: bez boje kad je puna, narandžasto do granice regeneracije, zatim do crvene na 0
+Regenerates up to {limit}	Regeneriše se do {limit}
+{name} (skill): up to {limit}	{name} (veština): do {limit}
+no sprint, no jump for {time}	bez sprinta i skoka {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	veće rasipanje; obe: bez nišanjenja, granata i dvoručnog oružja

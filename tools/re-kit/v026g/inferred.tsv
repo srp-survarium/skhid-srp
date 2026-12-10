@@ -3178,6 +3178,7 @@ va	status	ref_021d	name
 0x00332140	inferred-medium		survarium::weapon_recoil_calculator::reset
 0x00332140	inferred-medium		survarium::recoil_calculator::reset
 0x0033e680	inferred-medium		survarium::oxygen_tank::find_influence
+0x0033e960	inferred-high		survarium::damage_protector::bind_reduce_damage [descriptive]
 0x00299d40	inferred-medium		survarium::post_process_game_effect_emitter::emit
 0x0029a220	inferred-medium		survarium::particle_game_effect_emitter::emit
 0x0029a320	inferred-medium		survarium::particle_game_effect_emitter::destroy
@@ -3681,6 +3682,7 @@ va	status	ref_021d	name
 0x002f9f40	inferred-medium		survarium::victory_item_core_cook::new_victory_item_core [descriptive]
 0x002f9fa0	inferred-medium		survarium::victory_item_core_cook::create_resource [descriptive]
 0x003fe260	inferred-medium		boost::function2::operator() [descriptive]
+0x003fe2c0	inferred-high		boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]
 0x001f0e70	inferred-high		survarium::match_options::deserialize
 0x000842e0	inferred-medium		vostok::physics::character_step_down_sweep_test_callback::character_step_down_sweep_test_callback [descriptive]
 0x00084420	inferred-medium		vostok::physics::character_step_down_sweep_test_callback::addSingleResult [descriptive]
@@ -4116,3 +4118,35 @@ va	status	ref_021d	name
 0x0010cfa0	inferred-high		vostok::tasks::task::unlink_from_children
 0x000ed210	inferred-high		vostok::threading::event::wait [descriptive]
 0x003d6960	inferred-high		vostok::render::textures_handler<1>::set_overwrite
+0x001c8640	inferred-high		vostok::render::calculate_needed_texture_mip_levels [descriptive]
+0x00058b50	inferred-high		acosf (fld [ebp+8], call _CIacos 0x428130; btTransformUtil::calculateDiffAxisAngle's angle)
+0x000550b0	inferred-high		fabsf (fld [ebp+8] / fabs)
+0x00085310	inferred-medium		vostok::physics::step_down_sweep_cache::find [descriptive]
+0x00085360	inferred-medium		vostok::physics::step_down_sweep_cache::insert [descriptive]
+0x00086760	inferred-medium		vostok::physics::move_sweep_cache::insert [descriptive]
+0x00087690	inferred-medium		vostok::physics::stand_up_sweep_cache::insert
+0x00087d50	inferred-medium		vostok::physics::jump_sweep_cache::find [descriptive]
+0x00088830	inferred-medium		vostok::physics::jump_vertical_sweep_cache::find [descriptive]
+0x00088280	inferred-medium		vostok::physics::character_jump_vertical_sweep_callback::character_jump_vertical_sweep_callback [descriptive]
+0x00088380	inferred-medium		vostok::physics::character_jump_vertical_sweep_callback::addSingleResult [descriptive]
+0x000894d0	inferred-high		vostok::physics::character_move_sweep_callback::character_move_sweep_callback
+0x00087b40	inferred-high		vostok::physics::bt_closest_convex_not_me_result_callback::addSingleResult
+0x00085f50	inferred-medium		vostok::physics::character_controller_move_step_tester::convex_sweep_test_split [descriptive]
+0x000a2ae0	inferred-high		BridgeTriangleConvexcastCallback::BridgeTriangleConvexcastCallback
+0x000b4110	inferred-high		btHashedOverlappingPairCache::cleanProxyFromPairs
+0x000b4150	inferred-high		btHashedOverlappingPairCache::cleanProxyFromPairs::CleanPairCallback::processOverlap
+0x000b40e0	inferred-high		btHashedOverlappingPairCache::cleanOverlappingPair
+0x000b4900	inferred-high		btHashedOverlappingPairCache::processAllOverlappingPairs
+0x002dc860	inferred-medium		boost::function1<void,float>::assign_to<bind(&survarium::base_player::on_physical_controller_landing, player, _1)> [descriptive]
+0x002dcd90	inferred-medium		boost::detail::function::void_function_obj_invoker1<bind_t<void,mf1<void,survarium::base_player,float>,...>,void,float>::invoke [descriptive]
+0x0023ea10	inferred-medium		survarium::base_player::is_resimulated_tick [descriptive]
+0x0023f430	inferred-medium		survarium::player_effects::stop_on_death [descriptive]
+0x00307200	inferred-medium		survarium::material_pair::next_collision_particle [descriptive]
+0x00307230	inferred-medium		survarium::material_pair::front_decal_size [descriptive]
+0x003072a0	inferred-medium		survarium::material_pair::back_decal_size [descriptive]
+0x00307310	inferred-medium		survarium::material_pair::reflection_decal_size [descriptive]
+0x00307380	inferred-medium		survarium::material_pair::collision_decal_size [descriptive]
+0x002dda40	inferred-medium		survarium::game_effect_player::update_effects [descriptive]
+0x002de750	inferred-medium		survarium::game_effect_player::reap_finished_effects [descriptive]
+0x002dd7f0	inferred-medium		survarium::game_effect_player::free_effect [descriptive]
+0x002d4910	inferred-medium		survarium::game_world_core::world_events_insert_before [descriptive]

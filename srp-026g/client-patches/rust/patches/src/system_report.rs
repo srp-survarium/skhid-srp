@@ -1,9 +1,9 @@
 //! Patch 227, system info: which hardware and Windows builds our players
 //! run, for performance work (`srp_validate::system_report`,
 //! `docs/notes/memory-report.md`): the CPU, GPU, RAM, monitors, Windows
-//! build, Wine, language and time zone, and hashed hardware identifiers (a
-//! per-PC id), logged with the match connection; the raw values are not
-//! sent. The PC is read once a run on a thread of its own, started when the
+//! build, Wine, language and time zone, hashed hardware identifiers (a
+//! per-PC id) and the game install's own id, logged with the match
+//! connection; the raw values are not sent. The PC is read once a run on a thread of its own, started when the
 //! lobby is first shown (`vostok::system_report`); each match connection
 //! tells it once, at its first world or, while the read is not done or the
 //! packet pool has no room, at a frame after, as long as the connection
@@ -30,6 +30,7 @@ enum Id {
     Volume = 5,
     Adapter = 6,
     Own = 7,
+    GameInstall = 8,
 }
 
 /// What every hash starts with: this report's, of no other use.
@@ -188,6 +189,7 @@ pub(crate) fn read_all() -> SystemInfo {
         board_serial: firmware.map_or(Reading::Unread, |f| f.board_serial),
         volume: read::volume().map(|serial| hash(Id::Volume, &serial.to_le_bytes())),
         own: read::own().map(|id| hash(Id::Own, &id)),
+        game_install: read::game_install().map(|id| hash(Id::GameInstall, &id)),
         adapters: read::adapters().map_or(Reading::Unread, |(links, count)| adapters(&links[..count])),
         cpu: read::cpu_brand().map_or(Reading::Unread, |brand| {
             let text = brand.iter().take_while(|&&byte| byte != 0).map(|&byte| char::from(byte));

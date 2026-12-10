@@ -422,9 +422,10 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
   surface's as a detail and kept by the mask (`camouflage_texture_use_flags.y`; without it the
   surface's normal passes through).
 - A part with `camo_available` bakes in every game that draws it, camouflaged or not (the key is
-  its bake flag, `client_patch.md` 3.114), so a plain one asks for its default maps. A missing one
-  logs `cook of 'resources/textures/<diffuse>_camo.dds' [class 5] failed` (and `_camo_nmap`,
-  `_camo_smap`), and that type bakes the part's decals alone, or nothing: on_textures_loaded
+  its bake flag, `client_patch.md` 3.114), so a plain one asks for its default maps. [srp] Only
+  those the game data has (the Rust patch `weapon_camo`, 2026-12-10, `missing-textures.md`): until
+  then a missing one logged `cook of 'resources/textures/<diffuse>_camo.dds' [class 5] failed` (and
+  `_camo_nmap`, `_camo_smap`). Either way that type bakes the part's decals alone, or nothing: on_textures_loaded
   (0x12E510) bakes only when a camouflage or decal texture loaded (0x12E8FE; the `_aoac` alone is
   none), so the part stays as it is. A camouflaged part names its camouflage's maps and asks for
   none of these. Without default maps in revision 88's data: the exoskeleton bodies' and the STK2
