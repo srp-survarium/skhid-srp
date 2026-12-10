@@ -3025,11 +3025,11 @@ NASM or NASM_DIR name others than `cc`, `ld` and `nasm`); NASM other than
 in a code block only); a relocation other than R_386_32 and R_386_PC32 (GOT,
 PLT, 16- or 8-bit addresses: the code is not position-independent and the
 exe is never rebased); a symbol no source defines or one defined twice (ld);
-a block with nothing in it; an arena past `ARENA_LIMIT` (0x370000, a
+a block with nothing in it; an arena past `ARENA_LIMIT` (0x380000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
-it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left). `.srpx` and `.srpxd` are the image's last sections, so nothing in the file's
+it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left), 0x370000 until the capture rig's bursts and patch 347 took it to 0x370EDC (3.6 KiB of their own and a page boundary crossed: 8 KiB of address space). `.srpx` and `.srpxd` are the image's last sections, so nothing in the file's
 layout bounds them; the limit itself costs nothing (the sections' virtual sizes,
 and SizeOfImage, are the linked arena's bytes, not the limit), while a larger
 arena costs its own bytes of the address space at the image's end, which the
