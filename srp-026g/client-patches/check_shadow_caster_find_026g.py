@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run patch 326, a sun cascade's cached casters found in the frame before's
 casters by a table (rust/patches/src/shadow_caster_find.rs,
-vostok/shadow_casters.rs; ../docs/notes/client_patch.md 3.143), in the default
+vostok/shadow_casters.rs; ../docs/notes/client_patch.md 3.142), in the default
 build beside the original exe.
 
     python check_shadow_caster_find_026g.py <original survarium.exe>

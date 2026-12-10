@@ -1,6 +1,6 @@
 //! Patch 326: a sun cascade's cached casters found in the frame before's
 //! casters by a table, not by a walk of that list for each one
-//! (docs/notes/client_patch.md section 3.143, renderer-026g.md 4.5).
+//! (docs/notes/client_patch.md section 3.142, renderer-026g.md 4.5).
 //!
 //! stage_shadow_direct::execute splits each cascade's casters for its cache
 //! (r_use_csm_scrolling, on): every caster the cache keeps is searched in the

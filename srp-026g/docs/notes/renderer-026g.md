@@ -549,7 +549,7 @@ B drawn into map (stage_shadow_direct_dynamic); D = C; O(last kept) = O
 The split of C (0x173250..0x1732D9) searches D for each static caster with `find` (0x1762E0), a walk
 from D's start to the first caster of the same surface: the cached casters times D's length a frame.
 Patch 326 (`shadow_caster_find`) does the split with a table of D's first caster by surface, which
-gives the same answer for every caster (client_patch.md 3.143).
+gives the same answer for every caster (client_patch.md 3.142).
 
 Between the scroll and A each cache is cleared (ClearDepthStencilView 0x173733, when byte 0xA6F845
 is set), which the CopyResource copy-back then overwrites whole. The scroll is a draw writing
