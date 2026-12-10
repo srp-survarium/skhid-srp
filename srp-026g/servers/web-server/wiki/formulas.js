@@ -302,7 +302,7 @@ const CARDS = {
         const delay = Math.max(0, pool.delay - state.metabolism * DATA.metabolism + state.sooner);
         const limit = Math.min(1, pool.limit + Math.max(0, state.raise));
         return el("tr", {}, el("th", { text: pool.name }), el("td", { text: `${num(delay)} ${S}` }),
-          el("td", { text: `${hp(pool.health * limit)}` }), el("td", { text: `${num(limit / rate)} ${S}` }));
+          el("td", { text: `${hp(pool.health * limit)}` }), el("td", { text: `${num(pool.health * limit / rate)} ${S}` }));
       });
       out.replaceChildren(el("div", { class: "table-scroll" }, el("table", { class: "protection" },
         el("thead", {}, el("tr", {}, el("th"), el("th", { text: T("Starts") }), el("th", { text: T("Up to") }), el("th", { text: T("From 0") }))),

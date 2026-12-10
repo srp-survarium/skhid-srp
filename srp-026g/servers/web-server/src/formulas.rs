@@ -451,8 +451,8 @@ fn pools(lang: Lang) -> (String, Vec<&'static BodyPart>) {
         escape(&lang.t("After")),
     );
     for (name, part) in &shown {
-        // A match's regeneration with no kit (`BodyPart::regeneration`, the lobby's rule): its rate
-        // a share of the pool's maximum a second, shown as health a second.
+        // A match's regeneration with no kit (`BodyPart::regeneration`, the lobby's rule): health a
+        // second, the same for every pool (body_part::regenerate 0x32A598).
         let regen = part.regeneration(0, 0.0, 0.0, 0.0);
         let regenerates = regen.rate > 0.0;
         let dash = || "—".to_owned();
@@ -463,7 +463,7 @@ fn pools(lang: Lang) -> (String, Vec<&'static BodyPart>) {
             if part.lethal { " †" } else { "" },
             hp(part.health),
             if regenerates {
-                format!("+{}", hp(regen.rate * part.health))
+                format!("+{}", hp(regen.rate))
             } else {
                 dash()
             },
@@ -1796,7 +1796,7 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             &[lang.tf(
                 "+{rate} HP/s × (1 + the sum below), from {delay} after the last hit",
                 &[
-                    ("rate", &hp(body_regen.rate * regenerating.health)),
+                    ("rate", &hp(body_regen.rate)),
                     ("delay", &secs(body_regen.delay_s)),
                 ],
             )],
@@ -2360,9 +2360,9 @@ mod tests {
         }
     }
 
-    /// Regeneration is a share of the pool's maximum a second (`body_part::regenerate` 0x32A4B0;
-    /// `BodyPart::regeneration`, the lobby's rule): the pools' table shows it as health a second,
-    /// so a pool of 0.4 heals 0.4 of the body's a second.
+    /// Regeneration is health a second, the same for a pool of any maximum (`body_part::regenerate`
+    /// 0x32A4B0: elapsed ms x rate x 0.001 at 0x32A598, up to the maximum x the limit;
+    /// `BodyPart::regeneration`, the lobby's rule): the pools' table shows the rate itself.
     #[test]
     fn regeneration_is_health_a_second() {
         let page = body(Lang::En, &[]);
@@ -2373,7 +2373,7 @@ mod tests {
                 "<th>{} †</th><td>{}</td><td>+{}</td>",
                 pool_name(Lang::En, name),
                 hp(part.health),
-                hp(regen.rate * part.health)
+                hp(regen.rate)
             );
             assert!(page.contains(&row), "{row}");
         }
