@@ -1105,35 +1105,26 @@ Falls at shot {n}	Kaatuu laukauksella {n}
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Laukaukset peräkkäin yllä olevaan kohteeseen (sen panssari, lääkkeet ja kipu). Viimeisen jälkeen sama osa uudelleen, kunnes kohde kaatuu.
 
 # The wiki's formulas (src/formulas.rs)
-+{rate} HP/s × (1 + bonuses), {delay} after the last hit	+{rate} HP/s × (1 + bonukset), {delay} viimeisen osuman jälkeen
 A body part takes {damage}	Ruumiinosa saa {damage}
 A bullet that takes health ends the heal; not {0}'s	Terveyttä vievä luoti katkaisee parannuksen; ei {0}
-A hit {each}; the most {most}	Osuma {each}; enintään {most}
 A kill: silver × the match level's factor; staying to the end: +{finish}	Tappo: hopea × ottelutason kerroin; loppuun asti pelaaminen: +{finish}
 A kill: {silver} silver, {xp} experience	Tappo: {silver} hopeaa, {xp} kokemusta
 A weapon's own rolls first, then gear, skills and artefacts	Ensin aseen omat lisäominaisuudet, sitten varusteet, taidot ja artefaktit
 After	Kuluttua
 After armour = damage × (1 − (armour − penetration))	Panssarin jälkeen = vahinko × (1 − (panssari − läpäisy))
 Aim and breath	Tähtäys ja hengitys
-Aim time × (1 + the weapon's rolls) × (1 + your bonuses)	Tähtäysaika × (1 + aseen lisäominaisuudet) × (1 + omat bonuksesi)
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Panssari: kaikki osuman kohdalla pidetyt varusteet yhteensä; läpäisy: sama joka etäisyydellä
 At most 3 an item, one of a kind	Enintään 3 esinettä kohden, kukin eri lajia
-Blast protection	Räjähdyssuoja
-Bonuses on one stat add up, then apply once: value × (1 + total)	Saman ominaisuuden bonukset lasketaan yhteen ja vaikuttavat kerran: arvo × (1 + summa)
 Both at once	Molemmat yhtä aikaa
-Breath hold {hold}; running out or a hit that hurts: short of breath	Hengityksen pidätys {hold}; kun ilma loppuu tai osuma vahingoittaa: hengästyminen
-Capacity bonus	Kantokykybonus
 Damage a second × (1 − (isolation − the zone's piercing))	Vahinko sekunnissa × (1 − (eristys − alueen läpäisy))
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Vahinko laskee tasaisesti keskustan arvosta {max} arvoon {min} etäisyydellä {radius}; panssari ei pysäytä sitä
 Damage {damage}, penetration {pierce}: after armour {after}	Vahinko {damage}, läpäisy {pierce}: panssarin jälkeen {after}
 Dead	Kuollut
-Each hit takes from its pool and from pain	Jokainen osuma vie omasta varannostaan ja kivusta
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Jokainen laukaus nykäisee näkymää; sarjatulessa nykäykset kasautuvat ennen kuin ase palaa
 Every piece of a set worn: the set's bonus, on top of the rolls	Sarjan kaikki osat päällä: sarjan bonus lisäominaisuuksien päälle
 Falls	Putoamiset
 Formulas	Kaavat
 From 0	Nollasta
-From {min} kg to your capacity ({max} kg + bonuses): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	{min} kg:sta kantokykyysi ({max} kg + bonukset): nopeus enintään {speed}, sprintin energia enintään ×{spend}; kantokyvyn rajalla ei sprinttiä
 From {safe}: damage to both feet, up to {most} each from {fatal}	Alkaen {safe}: vahinkoa kumpaankin jalkaterään, enintään {most} kumpaankin alkaen {fatal}
 Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Täysi vahinko aseen kantamaan asti, sitten se laskee luodin nopeuden mukana minimiin
 Grenade	Kranaatti
@@ -1158,20 +1149,15 @@ Pay	Palkkio
 Pool	Varanto
 Prices	Hinnat
 Reload	Lataus
-Reload speed	Latausnopeus
-Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself	Latausaika ÷ (1 + latausnopeuden bonukset); aseen lisäominaisuudet lyhentävät itse aikaa
 Reload {time}	Lataus {time}
 Reroll {reroll}, upgrade {upgrade} silver	Uudelleenarvonta {reroll}, parannus {upgrade} hopeaa
 Respawn	Uudelleensyntyminen
-Respawn time × (1 + respawn bonuses); spawn protection ends when you fire	Uudelleensyntymisaika × (1 + uudelleensyntymisen bonukset); syntymissuoja päättyy, kun ammut
 Rolls	Satunnaiset lisäominaisuudet
 Selling pays a quarter of the price	Myynnistä saa neljänneksen hinnasta
 Slow = stopping power of the hits in the last {window}, added; at most {cap}	Hidastus = viimeisen {window} osumien pysäytysvoima yhteensä; enintään {cap}
-Speed {speed}, sprint stamina ×{spend}, {sprint}	Nopeus {speed}, sprintin energia ×{spend}, {sprint}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Hajonta = aseen + asennon + laukausten; täysin tähdätessä vain aseen
 Spread and recoil	Hajonta ja rekyyli
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprintti −{sprint} sekunnissa, hyppy −{jump}; palautuu +{regen} sekunnissa, {pause} viimeisestä käytöstä
-Sprint −{use} a second: a full bar lasts {time}	Sprintti −{use} sekunnissa: täysi palkki riittää {time}
 Stacking	Yhteenlasku
 Stamina	Energia
 Stamina 0	Energia 0
@@ -1183,7 +1169,6 @@ Up to	Enintään
 Wall armour	Seinän panssari
 Wall penetration	Seinäläpäisy
 Walls	Seinät
-Weapon's roll	Aseen lisäominaisuus
 Wounds	Vammat
 Yours: your kit's highest item level; the match's: the players' average	Omasi: varustuksesi korkein esinetaso; ottelun: pelaajien keskiarvo
 after the last hit that hurt	viimeisen vahingoittaneen osuman jälkeen
@@ -1197,8 +1182,41 @@ sprint	voi sprintata
 {0} under {1}: speed {2}	{0} alle {1}: nopeus {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} ja kivunlievitys ({relief}) yhtä aikaa: −{rate} tartuntaa sekunnissa
 †: lethal at 0	†: tappava nollassa
-A hit: stamina −{drain}	Osuma: energia −{drain}
 A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Osuma: aseen kestävyysvahinko × ammuksen kerroin × (1 − suojasi), kerran luotia kohden
 Chambering × the round's factor	Patruunan syöttö × ammuksen kerroin
 Reload {time}, chambering {chamber}	Lataus {time}, patruunan syöttö {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Pysähtyy, kun läpäisy ei ylitä seinän panssaria ÷ (1 + aseen ja ammuksen seinien läpäisy)
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + alla oleva summa), {delay} viimeisen osuman jälkeen
+A hit {each} × {k}; the most {most}	Osuma {each} × {k}; enintään {most}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Osuma: vahinko panssarin jälkeen × ruumiinosan osuus menee sen varantoon ja × sen kipuosuus kipuun; kipulääkkeet pienentävät kipuosuutta
+A hit: stamina −{base} × {k} = −{drain}	Osuma: energia −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Tähtäysaika = aseen × (1 + sen lisäominaisuus) × (1 + alla oleva summa)
+Aim {aim}; breath hold {hold}; sway × {sway}	Tähtäys {aim}; hengityksen pidätys {hold}; huojunta × {sway}
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Hengityksen pidätys {hold} × (1 + alla oleva summa); loppuun asti tai haavoittuessa: hengästyminen, uusi pidätys vasta {wait} päästä
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Kantokyky {most}: nopeus {speed}, sprintin energia ×{spend}, {sprint}
+Carried	Kannettu
+Each foot {foot}, pain −{pain}	Kumpikin jalkaterä {foot}, kipu −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Kaikki saman ominaisuuden lisät lasketaan ensin yhteen ja vaikuttavat kerran: arvo × (1 + summa)
+From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	{min} kg:sta kantokykyysi ({max} kg + alla valitut): nopeus enintään {speed}, sprintin energia enintään ×{spend}; kantokyvyn rajalla ei sprinttiä
+Height	Korkeus
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Lataus = latausaika × (1 + aseen lisäominaisuus) ÷ (1 + alla oleva summa)
+Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Uudelleensyntyminen = pelimuodon aika × (1 + alla oleva summa), pyöristettynä ylöspäin 0,05 s:iin
+Respawn {base} × {k} = {time}	Uudelleensyntyminen {base} × {k} = {time}
+Rolled on a piece	Osaan arvottavissa
+Spawn protection {time}; firing ends it	Syntymissuoja {time}; ampuminen lopettaa sen
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprintti {base} × {k} = −{use} sekunnissa: täysi palkki riittää {time}
+Weapon's aim time roll	Aseen tähtäysajan lisäominaisuus
+Weapon's reload roll	Aseen latauksen lisäominaisuus
+Weapon's stopping power roll	Aseen pysäytysvoiman lisäominaisuus
+a leg breaks: no sprint, no jump for 8 s	jalka murtuu: ei sprinttiä eikä hyppyä 8 s
+after armour {d}	panssarin jälkeen {d}
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakti): tähtäysaika {passive} kannettuna, {active} lisää aktiivisena
+{name} (artefact, while active): slow × {k}	{name} (artefakti, aktiivisena): hidastus × {k}
+{name} (skill)	{name} (taito)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (taito): käsien ja jalkojen terveys +{p} kultakin asteelta
+{name} (skill): starts {s} sooner a rank	{name} (taito): alkaa {s} aiemmin kultakin asteelta
+{name} (skill): the painkiller's factor −{p} a rank	{name} (taito): kipulääkkeen kerroin −{p} kultakin asteelta
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (taito, kun {painkiller} vaikuttaa): hidastus × {list} asteittain
+{name}, after its heal: pain × {k}	{name}, parannuksensa jälkeen: kipu × {k}
+{name}: pain × {k}	{name}: kipu × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} / {max}: tyhjä {n} osumalla; kipu tyhjä {m} osumalla

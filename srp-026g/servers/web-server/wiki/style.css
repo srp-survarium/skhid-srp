@@ -590,3 +590,16 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .fx-chart svg text { font:10px var(--data); fill:var(--ink-3) }
 .fx-result { margin:0; font:700 .85rem var(--data); color:var(--accent) }
 .formula .protection thead th:first-child,.formula .protection tbody th { text-align:left }
+/* A card's sources (wiki/formulas.js `sources`): each item or set that changes it as its lobby
+   icon, name and value, pressed when worn. */
+.fx-sources { display:grid; gap:6px }
+.fx-items { display:flex; flex-wrap:wrap; gap:4px }
+.fx-item { display:grid; grid-template-columns:36px auto; grid-template-rows:auto auto; align-items:center; column-gap:6px; margin:0; padding:3px 8px 3px 3px; max-width:100%; background:var(--bg); color:var(--ink-2); border:1px solid var(--rule); border-radius:2px; font:400 .72rem/1.2 var(--body); letter-spacing:0; text-transform:none; text-align:left; cursor:pointer }
+.fx-item:hover { filter:none; border-color:var(--ink-3) }
+.fx-item img { grid-row:1 / 3; width:36px; height:36px; object-fit:contain }
+.fx-item span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:11em }
+.fx-item b { font:700 .75rem var(--data); color:var(--ink) }
+.fx-item[aria-pressed=true] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--bg)) }
+.fx-item[aria-pressed=true] b { color:var(--accent) }
+.fx-label { flex-basis:100%; text-transform:none; letter-spacing:0; font:400 .75rem/1.3 var(--body) }
+.fx-chain { margin:0; font:.8rem/1.5 var(--data); color:var(--ink-2); overflow-wrap:anywhere }

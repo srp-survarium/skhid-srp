@@ -1105,35 +1105,26 @@ Falls at shot {n}	Pada na {n}. hicu
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Hici jedan za drugim u metu gore (njen oklop, lekovi i bol). Posle poslednjeg isti deo ponovo, dok meta ne padne.
 
 # The wiki's formulas (src/formulas.rs)
-+{rate} HP/s × (1 + bonuses), {delay} after the last hit	+{rate} HP/s × (1 + bonusi), {delay} posle poslednjeg pogotka
 A body part takes {damage}	Deo tela prima {damage}
 A bullet that takes health ends the heal; not {0}'s	Metak koji oduzme zdravlje prekida lečenje; {0} ne
-A hit {each}; the most {most}	Pogodak {each}; najviše {most}
 A kill: silver × the match level's factor; staying to the end: +{finish}	Ubistvo: srebro × faktor nivoa meča; ostanak do kraja: +{finish}
 A kill: {silver} silver, {xp} experience	Ubistvo: {silver} srebra, {xp} iskustva
 A weapon's own rolls first, then gear, skills and artefacts	Prvo sopstveni modifikatori oružja, zatim oprema, veštine i artefakti
 After	Posle
 After armour = damage × (1 − (armour − penetration))	Posle oklopa = šteta × (1 − (oklop − probojnost))
 Aim and breath	Nišanjenje i dah
-Aim time × (1 + the weapon's rolls) × (1 + your bonuses)	Vreme nišanjenja × (1 + modifikatori oružja) × (1 + vaši bonusi)
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Oklop: svaki noseni predmet na pogođenom delu, sabrano; probojnost: ista na svakoj udaljenosti
 At most 3 an item, one of a kind	Najviše 3 po predmetu, svaki druge vrste
-Blast protection	Zaštita od eksplozija
-Bonuses on one stat add up, then apply once: value × (1 + total)	Bonusi na jednu osobinu se sabiraju, pa deluju jednom: vrednost × (1 + zbir)
 Both at once	Oba odjednom
-Breath hold {hold}; running out or a hit that hurts: short of breath	Zadržavanje daha {hold}; kad ponestane vazduha ili pogodak rani: zadihanost
-Capacity bonus	Bonus nosivosti
 Damage a second × (1 − (isolation − the zone's piercing))	Šteta u sekundi × (1 − (izolacija − probojnost zone))
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Šteta ravnomerno opada od {max} u centru do {min} na {radius}; oklop je ne zaustavlja
 Damage {damage}, penetration {pierce}: after armour {after}	Šteta {damage}, probojnost {pierce}: posle oklopa {after}
 Dead	Smrt
-Each hit takes from its pool and from pain	Svaki pogodak uzima iz svoje rezerve i iz bola
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Svaki hitac trza pogled; pri neprekidnoj paljbi trzaji se sabiraju pre nego što se oružje vrati
 Every piece of a set worn: the set's bonus, on top of the rolls	Ceo set na sebi: bonus seta, povrh modifikatora
 Falls	Padovi
 Formulas	Formule
 From 0	Od 0
-From {min} kg to your capacity ({max} kg + bonuses): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Od {min} kg do vaše nosivosti ({max} kg + bonusi): brzina do {speed}, energija za sprint do ×{spend}; na granici nosivosti bez sprinta
 From {safe}: damage to both feet, up to {most} each from {fatal}	Od {safe}: šteta obema stopalima, do {most} svakom od {fatal}
 Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Puna šteta do dometa oružja, zatim opada sa brzinom metka do minimuma
 Grenade	Granata
@@ -1158,20 +1149,15 @@ Pay	Nagrada
 Pool	Rezerva
 Prices	Cene
 Reload	Punjenje
-Reload speed	Brzina punjenja
-Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself	Vreme punjenja ÷ (1 + bonusi brzine punjenja); modifikatori oružja skraćuju samo vreme
 Reload {time}	Punjenje {time}
 Reroll {reroll}, upgrade {upgrade} silver	Ponovno izvlačenje {reroll}, unapređenje {upgrade} srebra
 Respawn	Oživljavanje
-Respawn time × (1 + respawn bonuses); spawn protection ends when you fire	Vreme oživljavanja × (1 + bonusi oživljavanja); zaštita po pojavljivanju prestaje kad pucate
 Rolls	Nasumični modifikatori
 Selling pays a quarter of the price	Prodaja donosi četvrtinu cene
 Slow = stopping power of the hits in the last {window}, added; at most {cap}	Usporavanje = zaustavna moć pogodaka u poslednjih {window}, sabrano; najviše {cap}
-Speed {speed}, sprint stamina ×{spend}, {sprint}	Brzina {speed}, energija za sprint ×{spend}, {sprint}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Rasipanje = oružja + stava + hitaca; pri punom nišanjenju samo oružja
 Spread and recoil	Rasipanje i trzaj
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} u sekundi, skok −{jump}; povratak +{regen} u sekundi, {pause} posle poslednjeg trošenja
-Sprint −{use} a second: a full bar lasts {time}	Sprint −{use} u sekundi: puna traka traje {time}
 Stacking	Sabiranje
 Stamina	Energija
 Stamina 0	Energija 0
@@ -1183,7 +1169,6 @@ Up to	Do
 Wall armour	Oklop zida
 Wall penetration	Probojnost zidova
 Walls	Zidovi
-Weapon's roll	Modifikator oružja
 Wounds	Rane
 Yours: your kit's highest item level; the match's: the players' average	Vaš: najviši nivo predmeta u kompletu; meča: prosek igrača
 after the last hit that hurt	posle poslednjeg pogotka koji je ranio
@@ -1197,8 +1182,41 @@ sprint	sprint moguć
 {0} under {1}: speed {2}	{0} ispod {1}: brzina {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} i ublažavanje bola ({relief}) odjednom: −{rate} infekcije u sekundi
 †: lethal at 0	†: smrtonosno na 0
-A hit: stamina −{drain}	Pogodak: energija −{drain}
 A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Pogodak: šteta izdržljivosti oružja × koeficijent municije × (1 − vaša zaštita), jednom po metku
 Chambering × the round's factor	Repetiranje × koeficijent municije
 Reload {time}, chambering {chamber}	Punjenje {time}, repetiranje {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Zaustavlja se kada probojnost nije veća od oklopa zida ÷ (1 + probijanje zidova oružja i municije)
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + zbir ispod), od {delay} posle poslednjeg pogotka
+A hit {each} × {k}; the most {most}	Pogodak {each} × {k}; najviše {most}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Pogodak: šteta posle oklopa × udeo dela tela ide u njegovu rezervu, a × njegov udeo bola u bol; analgetici smanjuju udeo bola
+A hit: stamina −{base} × {k} = −{drain}	Pogodak: energija −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Vreme nišanjenja = oružja × (1 + njegov modifikator) × (1 + zbir ispod)
+Aim {aim}; breath hold {hold}; sway × {sway}	Nišanjenje {aim}; zadržavanje daha {hold}; njihanje × {sway}
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Zadržavanje daha {hold} × (1 + zbir ispod); do kraja ili kad ste ranjeni: zadihanost, novo zadržavanje tek posle {wait}
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Nosivost {most}: brzina {speed}, energija za sprint ×{spend}, {sprint}
+Carried	Teret
+Each foot {foot}, pain −{pain}	Svako stopalo {foot}, bol −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Sve na jednoj osobini se prvo sabira, pa deluje jednom: vrednost × (1 + zbir)
+From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Od {min} kg do vaše nosivosti ({max} kg + izbor ispod): brzina do {speed}, energija za sprint do ×{spend}; na granici nosivosti bez sprinta
+Height	Visina
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Punjenje = vreme punjenja × (1 + modifikator oružja) ÷ (1 + zbir ispod)
+Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Oživljavanje = vreme moda × (1 + zbir ispod), zaokruženo naviše na 0,05 s
+Respawn {base} × {k} = {time}	Oživljavanje {base} × {k} = {time}
+Rolled on a piece	Moguće na komadu
+Spawn protection {time}; firing ends it	Zaštita po pojavljivanju {time}; pucanje je prekida
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} u sekundi: puna traka traje {time}
+Weapon's aim time roll	Modifikator vremena nišanjenja oružja
+Weapon's reload roll	Modifikator punjenja oružja
+Weapon's stopping power roll	Modifikator zaustavne moći oružja
+a leg breaks: no sprint, no jump for 8 s	noga se lomi: bez sprinta i skoka 8 s
+after armour {d}	posle oklopa {d}
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): vreme nišanjenja {passive} u slotu, još {active} dok je aktivan
+{name} (artefact, while active): slow × {k}	{name} (artefakt, dok je aktivan): usporavanje × {k}
+{name} (skill)	{name} (veština)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (veština): zdravlje ruku i nogu +{p} po rangu
+{name} (skill): starts {s} sooner a rank	{name} (veština): počinje {s} ranije po rangu
+{name} (skill): the painkiller's factor −{p} a rank	{name} (veština): faktor analgetika −{p} po rangu
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (veština, dok deluje {painkiller}): usporavanje × {list} po rangu
+{name}, after its heal: pain × {k}	{name}, posle lečenja: bol × {k}
+{name}: pain × {k}	{name}: bol × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} od {max}: pogodaka do nule — {n}; bola — {m}

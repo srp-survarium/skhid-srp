@@ -12,16 +12,23 @@ use serde_json::{Map, Value, json};
 use session::v026g::{matchmaking, pay};
 
 use binary_config_parser::tree::ConfigValue;
+use survarium::v026g::armour_sets::ArmourSets;
 use survarium::v026g::artefacts::{self as artefact_data, Effects};
 use survarium::v026g::damage::{self, BodyPart};
 use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::item_params;
 use survarium::v026g::item_params::PLAYER_PATH;
+use survarium::v026g::loadouts;
 use survarium::v026g::localization;
+use survarium::v026g::maps::{self, GameMode};
 use survarium::v026g::modifications::Modifications;
-use survarium::v026g::skills::SkillsTree;
+use survarium::v026g::skills::{self as skills_tree, SkillsTree};
+use survarium::v026g::twist::LobbyMode;
 use survarium::v026g::{damage::HUMAN_HIT_PARAMS, game_data, weapons};
 
 use crate::built::Script;
+use crate::icons::{self, IconSet};
+use crate::launcher::lobby_mode_name;
 use crate::modifiers::{self, number};
 use crate::{Lang, artefacts, escape, skills};
 
@@ -40,12 +47,34 @@ const EXAMPLE_ARMOUR: &str = "ren_torso_6";
 const EXAMPLE_DISTANCE: f32 = 60.0;
 /// The grenade the blast card shows.
 const GRENADE: &str = "rgd-5";
+/// The kit modifiers whose sources (items, rolls, sets, skills) the live cards toggle.
+const SOURCES: [&str; 16] = [
+    "respawn_time",
+    "fall_damage",
+    "aim_time",
+    "breath_holding_time",
+    "breath_vibration",
+    "health_regeneration_speed",
+    "engineer_success_chance",
+    "engineer_use_time",
+    "stamina_spending_speed",
+    "stamina_spending_speed_skill",
+    "stamina_loss_on_hit",
+    "reload_speed",
+    "artefact_synergy",
+    "max_carried_weight",
+    "srp_blast_damage",
+    "pain_health",
+];
 
 /// The skills the formulas name (their names are the game's).
 const METABOLISM: u16 = 311;
 const FULL_RECOVERY: u16 = 334;
 const UNFLINCHING: u16 = 323;
 const POTENT_PAINKILLER: u16 = 301;
+const STRONG_BONES: u16 = 332;
+/// Strong Bones' share of an arm's or a leg's maximum a rank (medical_skills.rs `limb_health`).
+const STRONG_BONES_STEP: f32 = 0.1;
 
 /// Exe patch 94's skill steps (`client-patches/rust/patches/src/medical_skills.rs`): Metabolism's
 /// seconds off the delay, Unflinching's share off the slowdown, Potent Painkiller's points off the
@@ -81,7 +110,9 @@ struct Player {
     safe_fall: f32,
     fatal_fall: f32,
     fall_damage: f32,
+    gravity: f32,
     breath_hold: f32,
+    out_of_breath: f32,
 }
 
 impl Player {
@@ -114,7 +145,10 @@ impl Player {
             safe_fall: f(fall, "harmless_height"),
             fatal_fall: f(fall, "fatal_height"),
             fall_damage: f(fall, "fatal_damage"),
+            gravity: f(fall, "gravity"),
             breath_hold: f(breath, "max_breath_holding_time"),
+            out_of_breath: f(breath, "time_to_get_penalty_for_shortbreathing")
+                + f(breath, "time_to_recover_after_shortbreathing"),
         }
     }
 }
@@ -426,6 +460,240 @@ fn round_wall_pierce(dict_id: u16) -> f32 {
         .unwrap_or(0.0)
 }
 
+/// A skill's rank-by-rank sum of the kit modifier `name` (`SkillsTree::modifiers` adds the first
+/// n levels), for every skill that has it: (its name, its value at ranks 1..).
+fn skills_with(lang: Lang, name: &str) -> Vec<Value> {
+    let Some(index) = skills_tree::modifier_index(name) else {
+        return Vec::new();
+    };
+    SkillsTree::shared()
+        .skills
+        .iter()
+        .filter(|skill| {
+            skill
+                .levels
+                .iter()
+                .flatten()
+                .any(|&(m, v)| m == index && v != 0.0)
+        })
+        .map(|skill| {
+            let mut sum = 0.0;
+            let ranks: Vec<f32> = skill
+                .levels
+                .iter()
+                .map(|level| {
+                    sum += level
+                        .iter()
+                        .filter(|&&(m, _)| m == index)
+                        .map(|&(_, v)| v)
+                        .sum::<f32>();
+                    sum
+                })
+                .collect();
+            json!({ "name": skill_name(lang, skill), "ranks": ranks })
+        })
+        .collect()
+}
+
+fn skill_name(lang: Lang, skill: &survarium::v026g::skills::Skill) -> String {
+    localization::text(modifiers::language(lang), &skill.name).map_or_else(
+        || format!("{} {}", lang.t("Skill"), skill.id),
+        |name| name.trim().to_owned(),
+    )
+}
+
+/// The respawn card's data: each mode's respawn time, the modes that share it. What changes it is
+/// kit modifier 60 ([`sources`]: the radios), added, then `time × max(0, 1 + sum)` rounded up
+/// to 50 ms (docs/notes/rules_and_score.md).
+fn respawn(lang: Lang) -> Value {
+    let mut bases: Vec<(u32, Vec<String>)> = Vec::new();
+    for mode in GameMode::ALL {
+        // Artifact Hunt respawns in waves on the match clock; the radios do nothing there.
+        if mode == GameMode::ArtefactHunt {
+            continue;
+        }
+        let Some(first) = maps::playable_in(mode).next() else {
+            continue;
+        };
+        let name = lobby_mode_name(lang, LobbyMode::Plain(mode));
+        match bases.iter_mut().find(|(s, _)| *s == first.respawn_time) {
+            Some((_, names)) => names.push(name),
+            None => bases.push((first.respawn_time, vec![name])),
+        }
+    }
+    bases.sort();
+    json!({
+        "bases": bases.iter().map(|(s, names)| json!({ "s": s, "modes": names.join(", ") })).collect::<Vec<_>>(),
+    })
+}
+
+/// The fall card's data: the heights and the most damage (`default.player` `fall_params`), each
+/// foot's routes, the leg's and the pain's health, and the skills on kit modifier 30.
+fn falls(lang: Lang, player: &Player) -> Value {
+    let body = damage::human();
+    let foot = body.part("right_foot").expect("the right foot");
+    let share = |pool: &str| {
+        foot.routes
+            .iter()
+            .find(|(t, _)| t == "blunt")
+            .and_then(|(_, pools)| {
+                pools
+                    .iter()
+                    .find(|(p, _)| p == pool || p.ends_with("_leg") && pool == "leg")
+            })
+            .map_or(0.0, |(_, k)| *k)
+    };
+    json!({
+        "safe": player.safe_fall,
+        "fatal": player.fatal_fall,
+        "damage": player.fall_damage,
+        "gravity": player.gravity,
+        "leg_share": share("leg"),
+        "pain_share": share("pain"),
+        "leg": body.part("right_leg").map_or(0.5, |p| p.health),
+        "pain": body.part("pain").map_or(1.0, |p| p.health),
+        "skills": skills_with(lang, "fall_damage"),
+    })
+}
+
+/// Everything that changes the kit modifier `param` (`<param>_modifier`), from the game data:
+/// the items with it built in (their icon, name, value, and the slot they share: a kit wears one
+/// piece a slot and carries one booster of a type), the grades a piece can roll, the armour sets
+/// whose bonus has it, and the skills with it by rank. The game adds them all into one sum.
+fn sources(lang: Lang, param: &str) -> Value {
+    let key = format!("{param}_modifier");
+    let path = format!("parameters/{key}");
+    let dictionary = Dictionary::shared();
+    let item = |dict_id: u16, value: f32, group: String| {
+        let name = dictionary.item(dict_id).map_or("", |i| i.name.as_str());
+        json!({
+            "name": modifiers::item_name(lang, dict_id),
+            "icon": icons::url(IconSet::Item, name),
+            "value": value,
+            "group": group,
+        })
+    };
+    let items: Vec<Value> = dictionary
+        .items
+        .iter()
+        .filter_map(|it| {
+            let value = loadouts::default_modifier(it.dict_id, &key);
+            let kind = item_params::item_params(it.dict_id).map_or("", |p| p.kind);
+            let group = if kind == "booster" {
+                it.name.clone()
+            } else {
+                kind.to_owned()
+            };
+            (value != 0.0).then(|| item(it.dict_id, value, group))
+        })
+        .collect();
+    let all = Modifications::shared();
+    let mut rolls: Vec<f32> = all
+        .modifications
+        .iter()
+        .filter(|m| m.rolls())
+        .filter_map(|m| {
+            m.modifiers
+                .first()
+                .filter(|x| x.path == path)
+                .map(|x| x.value)
+        })
+        .collect();
+    rolls.sort_by(|a, b| a.abs().total_cmp(&b.abs()));
+    let sets: Vec<Value> = ArmourSets::shared()
+        .sets()
+        .iter()
+        .filter_map(|set| {
+            let value: f32 = set
+                .bonus()?
+                .modifications()
+                .iter()
+                .filter_map(|id| all.modification(*id))
+                .flat_map(|m| m.modifiers.iter())
+                .filter(|x| x.path == path)
+                .map(|x| x.value)
+                .sum();
+            let piece = set.pieces().first()?;
+            (value != 0.0).then(|| {
+                let mut v = item(piece.dict_id, value, "set".to_owned());
+                v["name"] = json!(modifiers::text(lang, set.name_key()));
+                v
+            })
+        })
+        .collect();
+    json!({ "items": items, "rolls": rolls, "sets": sets, "skills": skills_with(lang, param) })
+}
+
+/// The spawn protection of the modes' respawn points, by length: `6 s` alone, or each length with
+/// the modes that give it.
+fn protection(lang: Lang) -> String {
+    let mut groups: Vec<(u32, Vec<String>)> = Vec::new();
+    for mode in GameMode::ALL {
+        let Some(ms) = maps::playable_in(mode)
+            .flat_map(|map| map.spawn_protection_ms)
+            .flatten()
+            .max()
+        else {
+            continue;
+        };
+        let name = lobby_mode_name(lang, LobbyMode::Plain(mode));
+        match groups.iter_mut().find(|(v, _)| *v == ms) {
+            Some((_, names)) => names.push(name),
+            None => groups.push((ms, vec![name])),
+        }
+    }
+    groups.sort_by_key(|(_, names)| std::cmp::Reverse(names.len()));
+    let s = lang.tc("unit", "s");
+    groups
+        .iter()
+        .enumerate()
+        .map(|(i, (ms, names))| {
+            let time = modifiers::with_unit(&number(*ms as f32 / 1000.0), &s);
+            if i == 0 {
+                time
+            } else {
+                format!("{} {time}", names.join(", "))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The hit boxes as the body-part card picks them, boxes of one name once: the pool a hit lands
+/// in and its share, the pain share, and the pool's health (`human_hit_params` `ranged` routes).
+fn parts(lang: Lang) -> Vec<Value> {
+    let body = damage::human();
+    let mut out: Vec<Value> = Vec::new();
+    for part in body
+        .parts
+        .iter()
+        .filter(|p| p.hit_box && !p.feeds.is_empty())
+    {
+        let name = box_name(lang, &part.name);
+        if out.iter().any(|p| p["name"] == name) {
+            continue;
+        }
+        let Some((pool, share)) = part.feeds.iter().find(|(pool, _)| pool != "pain") else {
+            continue;
+        };
+        let pain = part
+            .feeds
+            .iter()
+            .find(|(pool, _)| pool == "pain")
+            .map_or(0.0, |(_, k)| *k);
+        out.push(json!({
+            "name": name,
+            "pool": pool_name(lang, pool),
+            "limb": pool.ends_with("_leg") || pool.ends_with("_hand"),
+            "share": share,
+            "pain": pain,
+            "health": body.part(pool).map_or(0.0, |p| p.health),
+            "pain_health": body.part("pain").map_or(1.0, |p| p.health),
+        }));
+    }
+    out
+}
+
 /// What a kill pays at each match level a match can have (`session` `pay`, `rewards`): silver
 /// (the level's `money_k` × the server's money rate) and experience (`experience_k` × the
 /// experience rate), as a match against players pays it.
@@ -479,6 +747,7 @@ fn data(lang: Lang, player: &Player) -> String {
             },
             "stopping_power": w.stopping_power,
             "stamina_damage": w.stamina_damage,
+            "aim_time": w.aim_time,
             "chamber": if w.has_chamber { w.chamber_a_round_time } else { 0.0 },
             "reload": if w.reload_state == weapons::STATE_RELOAD_ROUNDS {
                 w.reload_start_time + w.reload_time + w.reload_end_time
@@ -544,7 +813,16 @@ fn data(lang: Lang, player: &Player) -> String {
         values
     };
     let spring = artefact_data::all().iter().find_map(|a| match &a.effects {
-        Effects::Spring { active, .. } => Some((a, active.stopping_power?.0)),
+        Effects::Spring {
+            active, aim_time, ..
+        } => Some((
+            a,
+            active.stopping_power?.0,
+            [
+                aim_time.map_or(0.0, |m| m.0),
+                active.aim_time.map_or(0.0, |m| m.0),
+            ],
+        )),
         _ => None,
     });
     let body = damage::human();
@@ -602,19 +880,26 @@ fn data(lang: Lang, player: &Player) -> String {
             "reload_speed": rolls("parameters/reload_speed_modifier"),
             "blast": rolls("parameters/srp_blast_damage_modifier"),
             "stamina_hit": rolls("parameters/stamina_loss_on_hit_modifier"),
+            "aim": rolls("parameters/aim_time"),
         },
         "stagger": { "cap": player.max_stagger, "window": player.stagger_s },
-        "spring": { "on": spring.map_or(1.0, |(_, k)| (1.0 + k).max(0.0)) },
+        "spring": {
+            "mod": spring.map_or(0.0, |s| s.1),
+            "aim": spring.map_or([0.0, 0.0], |s| s.2),
+        },
         "unflinching": UNFLINCHING_STEP,
         "metabolism": METABOLISM_S,
+        "strong_bones": STRONG_BONES_STEP,
         "player": {
             "sprint": player.sprint,
+            "breath_hold": player.breath_hold,
             "min_weight": player.min_weight,
             "max_weight": player.max_weight,
             "weight_speed": player.weight_speed,
             "weight_spend": player.weight_spend,
         },
         "pools": pools,
+        "parts": parts(lang),
         "grenade": damage::splash_named(GRENADE).map(|g| json!({
             "name": modifiers::item_name(lang, dictionary.item_named(GRENADE).map_or(0, |i| i.dict_id)),
             "radius": g.radius,
@@ -622,6 +907,9 @@ fn data(lang: Lang, player: &Player) -> String {
             "min": g.min_damage,
         })),
         "pay": pay_levels(),
+        "respawn": respawn(lang),
+        "src": SOURCES.iter().map(|p| ((*p).to_owned(), sources(lang, p))).collect::<Map<String, Value>>(),
+        "falls": falls(lang, player),
         "prices": (0..=15u8)
             .map(|level| {
                 let all = Modifications::shared();
@@ -641,8 +929,9 @@ fn data(lang: Lang, player: &Player) -> String {
             "metabolism": skill(lang, METABOLISM),
             "full_recovery": skill(lang, FULL_RECOVERY),
             "potent_painkiller": skill(lang, POTENT_PAINKILLER),
+            "strong_bones": skill(lang, STRONG_BONES),
             "painkiller": painkiller.as_ref().map_or_else(String::new, |p| p.0.clone()),
-            "spring": spring.map_or_else(String::new, |(a, _)| artefacts::name(lang, a)),
+            "spring": spring.map_or_else(String::new, |s| artefacts::name(lang, s.0)),
         },
     });
     // Data, not markup: no `<` of a name ends the element.
@@ -680,9 +969,9 @@ pub(crate) fn body(lang: Lang) -> String {
         ),
         card(
             &lang.t("Body parts"),
-            &[lang.t("Each hit takes from its pool and from pain")],
+            &[lang.t("A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share")],
             &routes(lang),
-            None,
+            Some("parts"),
         ),
     ];
 
@@ -701,7 +990,7 @@ pub(crate) fn body(lang: Lang) -> String {
         card(
             &lang.t("Regeneration"),
             &[lang.tf(
-                "+{rate} HP/s × (1 + bonuses), {delay} after the last hit",
+                "+{rate} HP/s × (1 + the sum below), from {delay} after the last hit",
                 &[
                     ("rate", &hp(regenerating.regeneration_speed)),
                     ("delay", &secs(regenerating.regeneration_timeout)),
@@ -748,7 +1037,7 @@ pub(crate) fn body(lang: Lang) -> String {
         card(
             &lang.t("Weight"),
             &[lang.tf(
-                "From {min} kg to your capacity ({max} kg + bonuses): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint",
+                "From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint",
                 &[
                     ("min", &number(player.min_weight)),
                     ("max", &number(player.max_weight)),
@@ -787,7 +1076,9 @@ pub(crate) fn body(lang: Lang) -> String {
     let modification_cards = [card(
         &lang.t("Stacking"),
         &[
-            lang.t("Bonuses on one stat add up, then apply once: value × (1 + total)"),
+            lang.t(
+                "Everything on one stat adds up first, then applies once: value × (1 + the sum)",
+            ),
             lang.t("A weapon's own rolls first, then gear, skills and artefacts"),
         ],
         &format!(
@@ -865,7 +1156,7 @@ pub(crate) fn body(lang: Lang) -> String {
         card(
             &lang.t("Reload"),
             &[
-                lang.t("Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself"),
+                lang.t("Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)"),
                 lang.t("Chambering × the round's factor"),
             ],
             "",
@@ -874,14 +1165,14 @@ pub(crate) fn body(lang: Lang) -> String {
         card(
             &lang.t("Aim and breath"),
             &[
-                lang.t("Aim time × (1 + the weapon's rolls) × (1 + your bonuses)"),
+                lang.t("Aim time = the weapon's × (1 + its roll) × (1 + the sum below)"),
                 lang.tf(
-                    "Breath hold {hold}; running out or a hit that hurts: short of breath",
-                    &[("hold", &secs(player.breath_hold))],
+                    "Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}",
+                    &[("hold", &secs(player.breath_hold)), ("wait", &secs(player.out_of_breath))],
                 ),
             ],
             "",
-            None,
+            Some("aim"),
         ),
     ];
 
@@ -925,7 +1216,7 @@ pub(crate) fn body(lang: Lang) -> String {
             ],
         )],
         "",
-        None,
+        Some("fall"),
     ));
 
     let match_cards = [
@@ -943,9 +1234,15 @@ pub(crate) fn body(lang: Lang) -> String {
         ),
         card(
             &lang.t("Respawn"),
-            &[lang.t("Respawn time × (1 + respawn bonuses); spawn protection ends when you fire")],
+            &[
+                lang.t("Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s"),
+                lang.tf(
+                    "Spawn protection {time}; firing ends it",
+                    &[("time", &protection(lang))],
+                ),
+            ],
             &link(crate::modes::PATH, &lang.t("Modes")),
-            None,
+            Some("respawn"),
         ),
         card(
             &lang.t("Pay"),
@@ -1084,6 +1381,10 @@ mod tests {
                 );
             }
             for fx in [
+                "parts",
+                "respawn",
+                "fall",
+                "aim",
                 "bullet",
                 "walls",
                 "regeneration",
@@ -1099,9 +1400,13 @@ mod tests {
                 assert!(page.contains(&format!("data-fx={fx}>")), "{lang:?}: {fx}");
             }
             assert!(page.contains("class=formula-trio"));
+            let shown = page.split("<script").next().unwrap();
+            let key = shown
+                .find("st_")
+                .map(|at| &shown[at..(at + 60).min(shown.len())]);
             assert!(
-                !page.contains("st_"),
-                "{lang:?}: a game text left as its key"
+                key.is_none(),
+                "{lang:?}: a game text left as its key: {key:?}"
             );
         }
     }

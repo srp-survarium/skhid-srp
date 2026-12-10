@@ -1105,35 +1105,26 @@ Falls at shot {n}	Fällt beim {n}. Schuss
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Schüsse nacheinander auf das Ziel oben (seine Panzerung, Drogen und Schmerz). Nach dem letzten derselbe Teil wieder, bis das Ziel fällt.
 
 # The wiki's formulas (src/formulas.rs)
-+{rate} HP/s × (1 + bonuses), {delay} after the last hit	+{rate} LP/s × (1 + Boni), {delay} nach dem letzten Treffer
 A body part takes {damage}	Ein Körperteil erhält {damage}
 A bullet that takes health ends the heal; not {0}'s	Eine Kugel, die Gesundheit nimmt, beendet die Heilung; {0} nicht
-A hit {each}; the most {most}	Pro Treffer {each}; höchstens {most}
 A kill: silver × the match level's factor; staying to the end: +{finish}	Ein Kill: Silber × Faktor der Match-Stufe; bis zum Ende bleiben: +{finish}
 A kill: {silver} silver, {xp} experience	Ein Kill: {silver} Silber, {xp} Erfahrung
 A weapon's own rolls first, then gear, skills and artefacts	Zuerst die eigenen Modifikatoren der Waffe, dann Ausrüstung, Fähigkeiten und Artefakte
 After	Nach
 After armour = damage × (1 − (armour − penetration))	Nach Rüstung = Schaden × (1 − (Rüstung − Rüstungsdurchschlag))
 Aim and breath	Zielen und Atem
-Aim time × (1 + the weapon's rolls) × (1 + your bonuses)	Zielzeit × (1 + Modifikatoren der Waffe) × (1 + deine Boni)
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Rüstung: alle getragenen Teile am getroffenen Körperteil, addiert; Rüstungsdurchschlag: auf jede Entfernung gleich
 At most 3 an item, one of a kind	Höchstens 3 pro Gegenstand, jeder von anderer Art
-Blast protection	Explosionsschutz
-Bonuses on one stat add up, then apply once: value × (1 + total)	Boni auf einen Wert addieren sich und wirken einmal: Wert × (1 + Summe)
 Both at once	Beides zugleich
-Breath hold {hold}; running out or a hit that hurts: short of breath	Atem anhalten {hold}; geht die Luft aus oder verletzt ein Treffer: außer Atem
-Capacity bonus	Traglast-Bonus
 Damage a second × (1 − (isolation − the zone's piercing))	Schaden pro Sekunde × (1 − (Isolierung − Durchdringung der Zone))
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Der Schaden sinkt gleichmäßig von {max} im Zentrum bis {min} bei {radius}; Rüstung hält ihn nicht auf
 Damage {damage}, penetration {pierce}: after armour {after}	Schaden {damage}, Rüstungsdurchschlag {pierce}: nach Rüstung {after}
 Dead	Tot
-Each hit takes from its pool and from pain	Jeder Treffer zieht von seinem Pool und vom Schmerz ab
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Jeder Schuss reißt die Sicht hoch; bei Dauerfeuer addieren sich die Stöße, bevor die Waffe zurückgeht
 Every piece of a set worn: the set's bonus, on top of the rolls	Alle Teile eines Sets getragen: der Set-Bonus, zusätzlich zu den Modifikatoren
 Falls	Stürze
 Formulas	Formeln
 From 0	Ab 0
-From {min} kg to your capacity ({max} kg + bonuses): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Von {min} kg bis zu deiner Traglast ({max} kg + Boni): Tempo bis {speed}, Sprint-Ausdauer bis ×{spend}; an der Traglast kein Sprint
 From {safe}: damage to both feet, up to {most} each from {fatal}	Ab {safe}: Schaden an beiden Füßen, bis {most} je Fuß ab {fatal}
 Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Voller Schaden bis zur Reichweite der Waffe, dann sinkt er mit der Geschwindigkeit der Kugel bis zum Minimum
 Grenade	Granate
@@ -1158,20 +1149,15 @@ Pay	Belohnung
 Pool	Pool
 Prices	Preise
 Reload	Nachladen
-Reload speed	Nachladetempo
-Reload time ÷ (1 + reload speed bonuses); the weapon's rolls shorten the time itself	Nachladezeit ÷ (1 + Boni aufs Nachladetempo); Modifikatoren der Waffe verkürzen die Zeit selbst
 Reload {time}	Nachladen {time}
 Reroll {reroll}, upgrade {upgrade} silver	Neu würfeln {reroll}, Aufwerten {upgrade} Silber
 Respawn	Respawn
-Respawn time × (1 + respawn bonuses); spawn protection ends when you fire	Respawn-Zeit × (1 + Respawn-Boni); der Spawnschutz endet, wenn du schießt
 Rolls	Zufallsmodifikatoren
 Selling pays a quarter of the price	Verkaufen bringt ein Viertel des Preises
 Slow = stopping power of the hits in the last {window}, added; at most {cap}	Verlangsamung = Stoppwirkung der Treffer der letzten {window}, addiert; höchstens {cap}
-Speed {speed}, sprint stamina ×{spend}, {sprint}	Tempo {speed}, Sprint-Ausdauer ×{spend}, {sprint}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Streuung = die der Waffe + der Haltung + der Schüsse; voll gezielt nur die der Waffe
 Spread and recoil	Streuung und Rückstoß
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} pro Sekunde, Sprung −{jump}; zurück +{regen} pro Sekunde, {pause} nach dem letzten Verbrauch
-Sprint −{use} a second: a full bar lasts {time}	Sprint −{use} pro Sekunde: ein voller Balken reicht {time}
 Stacking	Verrechnung
 Stamina	Ausdauer
 Stamina 0	Ausdauer 0
@@ -1183,7 +1169,6 @@ Up to	Bis
 Wall armour	Rüstung der Wand
 Wall penetration	Wanddurchschlag
 Walls	Wände
-Weapon's roll	Modifikator der Waffe
 Wounds	Wunden
 Yours: your kit's highest item level; the match's: the players' average	Deine: die höchste Gegenstandsstufe deines Kits; die des Matches: der Schnitt der Spieler
 after the last hit that hurt	nach dem letzten Treffer mit Schaden
@@ -1197,8 +1182,41 @@ sprint	Sprint möglich
 {0} under {1}: speed {2}	{0} unter {1}: Geschwindigkeit {2}
 {painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} und Schmerzlinderung ({relief}) zugleich: −{rate} Infektion pro Sekunde
 †: lethal at 0	†: bei 0 tödlich
-A hit: stamina −{drain}	Treffer: Ausdauer −{drain}
 A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Treffer: Ausdauerschaden der Waffe × Faktor der Munition × (1 − dein Schutz), einmal je Kugel
 Chambering × the round's factor	Repetieren × Faktor der Munition
 Reload {time}, chambering {chamber}	Nachladen {time}, Repetieren {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Bleibt stecken, wenn der Durchschlag nicht über der Wandrüstung ÷ (1 + Wanddurchschlag von Waffe und Munition) liegt
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} LP/s × (1 + Summe unten), ab {delay} nach dem letzten Treffer
+A hit {each} × {k}; the most {most}	Pro Treffer {each} × {k}; höchstens {most}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Ein Treffer: Schaden nach Rüstung × Anteil des Körperteils geht in seinen Pool, × sein Schmerzanteil in den Schmerz; Schmerzmittel senken den Schmerzanteil
+A hit: stamina −{base} × {k} = −{drain}	Ein Treffer: Ausdauer −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Zielzeit = die der Waffe × (1 + ihr Modifikator) × (1 + Summe unten)
+Aim {aim}; breath hold {hold}; sway × {sway}	Zielen {aim}; Atem anhalten {hold}; Schwanken × {sway}
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Atem anhalten {hold} × (1 + Summe unten); bis zum Ende gehalten oder verletzt: außer Atem, erst nach {wait} wieder anhalten
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Traglast {most}: Tempo {speed}, Sprint-Ausdauer ×{spend}, {sprint}
+Carried	Getragen
+Each foot {foot}, pain −{pain}	Jeder Fuß {foot}, Schmerz −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Alles auf einem Wert wird erst addiert, dann einmal angewandt: Wert × (1 + Summe)
+From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Von {min} kg bis zu deiner Traglast ({max} kg + Auswahl unten): Tempo bis {speed}, Sprint-Ausdauer bis ×{spend}; an der Traglast kein Sprint
+Height	Höhe
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Nachladen = Nachladezeit × (1 + Modifikator der Waffe) ÷ (1 + Summe unten)
+Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Respawn = Zeit des Modus × (1 + Summe unten), aufgerundet auf 0,05 s
+Respawn {base} × {k} = {time}	Respawn {base} × {k} = {time}
+Rolled on a piece	Auf einem Teil möglich
+Spawn protection {time}; firing ends it	Spawnschutz {time}; Schießen beendet ihn
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} pro Sekunde: ein voller Balken reicht {time}
+Weapon's aim time roll	Zielzeit-Modifikator der Waffe
+Weapon's reload roll	Nachlade-Modifikator der Waffe
+Weapon's stopping power roll	Stoppwirkungs-Modifikator der Waffe
+a leg breaks: no sprint, no jump for 8 s	ein Bein bricht: kein Sprint, kein Sprung für 8 s
+after armour {d}	nach Rüstung {d}
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (Artefakt): Zielzeit {passive} getragen, {active} mehr, solange aktiv
+{name} (artefact, while active): slow × {k}	{name} (Artefakt, solange aktiv): Verlangsamung × {k}
+{name} (skill)	{name} (Fähigkeit)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (Fähigkeit): Gesundheit von Armen und Beinen +{p} pro Rang
+{name} (skill): starts {s} sooner a rank	{name} (Fähigkeit): beginnt {s} früher pro Rang
+{name} (skill): the painkiller's factor −{p} a rank	{name} (Fähigkeit): Faktor des Schmerzmittels −{p} pro Rang
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (Fähigkeit, mit aktivem {painkiller}): Verlangsamung × {list} nach Rang
+{name}, after its heal: pain × {k}	{name}, nach der Heilung: Schmerz × {k}
+{name}: pain × {k}	{name}: Schmerz × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} von {max}: leer nach {n} Treffern; Schmerz leer nach {m}
