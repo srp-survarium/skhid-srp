@@ -1107,6 +1107,7 @@ survarium::skill_spring	active_reload	0x3F4	f32	Spring II's active reload node's
 survarium::image	engine_world	0x1F1D310	obj<vostok::engine::engine_world_slot>	the engine world's global: set by the engine's run at 0x1881A (mov [1F1D310h],ebp), 0 again at 0x1898F; message_processor reads its game at 0x18359
 vostok::engine::engine_world_slot	world	0x0	ptr<vostok::engine::engine_world>	the engine world (0 before the engine runs and after)
 vostok::engine::engine_world	game	0x2D0	ptr<survarium::game>	the game: 0 from the constructor (0x138D6), the game module's factory's result at 0x19E58; message_processor calls its slot 44h (game::is_text_input_focused 0x1EE7C0, ECX the game, its +586Ch) through it at 0x1835F
+vostok::engine::engine_world	logic_frame_id	0x2EC	u32	the logic thread's frames ticked (0.10b m_logic_frame_id): 0 at initialize_logic (0x19EE6), one more after each tick (logic_tick 0x1A030 and 0x1A140), one less when the game is enabled again in the wait (0x1A4EB); engine_world::logic waits while it is past the render's frames ended plus one (0x1A405, 0x1A594)
 survarium::medical_pool	name	0x80	ptr<u8>	the part's name, a C string (find_pool 0x2E58C0 compares it; body_part::regenerate hands it to each regeneration modifier at 0x32A505)
 survarium::artefact	spring	0x0	obj<survarium::skill_spring>	itself as a Spring: only after its vtable's enable_active is Spring's (0x3118D0)
 survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Lifebone: only after its vtable's enable_active is Lifebone's (0x312250)
@@ -2513,3 +2514,4 @@ survarium::icon_row	name_visible	0x13	u8	the name shown (0x1F2F1A, dirty bit 20h
 survarium::icon_row	carrier	0x14	u8	the carry mark (0x1F2D98, dirty bit 40h); sent as modifier_visible (0x23B10D)
 survarium::icon_row	dirty	0x15	u8	the fields changed since the last send: 1 x/y/scale, 4 rgb, 8 alpha, 10h visible, 20h name_visible, 40h carrier; the flush sends a row with any and zeroes it (0x23B12B)
 survarium::icon_row	size	0x18	size	a row: 18h bytes (update_player_icons' add esi,18h, 0x23B190; lea eax,[eax+eax*2] / [ui+eax*8+...])
+vostok::apc::thread_calls	pending	0x28	u32	not 0 while a call is queued for the thread (engine_world::logic's wait runs it, 0x1A525, and clears this, 0x1A538; 0 polls with Sleep(1), 0x1A507)

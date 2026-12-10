@@ -266,6 +266,8 @@ pub mod grass_culling;
 pub mod tank_autostart;
 // patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
 pub mod frame_limit;
+// patch 347: "Reduce input lag" with either renderer: the logic ticks no frame ahead of the render (0.69d0's option)
+pub mod low_latency;
 // patch 256: any quick place on any quick key, the kit's order (the lobby's, kept by srp)
 pub mod quick_keys;
 // patch 257: a replay's controls advanced only while they are shown

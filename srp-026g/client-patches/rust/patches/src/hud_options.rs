@@ -165,6 +165,8 @@ pub static BORDERLESS: Setting = Setting::new(c"srp_borderless", c"st_srp_border
 
 // The Vulkan options under it (docs/notes/dxvk-option.md, "Vulkan options"):
 // the next start with DXVK gives them to it ([`VulkanOptions`]).
+/// "Reduce input lag": DXVK's latency sleep at the next start with DXVK, and patch 347's logic pace
+/// (low_latency.rs) with either renderer, at once.
 pub static LOW_LATENCY: Setting = Setting::new(c"srp_dxvk_low_latency", c"st_srp_vulkan_low_latency");
 pub static TEAR_FREE: Setting = Setting::new(c"srp_dxvk_tear_free", c"st_srp_vulkan_tear_free");
 /// On by default: a user.cfg without its line prefers the dedicated GPU.

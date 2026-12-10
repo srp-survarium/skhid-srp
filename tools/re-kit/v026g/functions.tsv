@@ -2920,3 +2920,5 @@ va	status	ref_021d	name
 0x007cc9d0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetElement
 0x0078e610	observed		Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease
 0x003cd320	observed	0x002735a6	vostok::render::render_cc_u32::fill_macro
+0x0001a390	reviewed	0x00016621	vostok::engine::engine_world::logic
+0x0001f190	reviewed	0x000198a5	vostok::render::world::end_frame_logic
