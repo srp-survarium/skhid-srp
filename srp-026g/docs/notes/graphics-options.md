@@ -6,7 +6,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 
 ## Hints
 
-- Every shown row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
+- Every shown row of the Graphics tab but Monitor, Gamma and Decorations (below) shows a hint when the pointer rests on it, the
   Vulkan options' tip (`dxvk-option.md`, "Hints": CLIK's ToolTip, `SrvProfileTipRenderer`, the "+"/"-"
   sign column): what it does, "+" what a higher value gives, "-" what it costs, and a plain line where a
   value is a trap (anti-aliasing Off, Postprocessing Minimal).
@@ -48,15 +48,17 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   and none changes the picture.
   - Texture filtering (`r_max_anisotropic`, options+CCh): nothing reads it. The world's textures use
     `s_anisotropic`, made with MaxAnisotropy 8 as a constant (`register_samplers` 0x157730).
-  - Textures (`r_texture_quality`, +C8h), Geometry (`r_geometry_quality`, +D4h), Decorations
-    (`r_decorations_quality`, +F4h): no reader of the three among the options' 190 readers (every load
-    of `[0x2260498]`); the commands' names are used only by the menu and their registration. Texture
-    sizes follow the video memory (`allocate_texture_pool` 0x11A5C0: full size from 1 GB), grass its LOD
-    distances and Distance detail. Captured (map 500, three of the owner's spots, his settings, 2560x1440):
-    each at its lowest against his High differs from his settings no more than his settings do from
-    themselves in a second run (pixels off by more than 8 of 255: spot 1 0.14-0.16 % against 0.33 %,
-    spot 5 1.2-1.3 % against 1.5 %, outdoors spot 3 under the wind's 30 %; the differences are the fire's
-    flames and the grass sparkle).
+  - Textures (`r_texture_quality`, +C8h) and Geometry (`r_geometry_quality`, +D4h): no reader of
+    either among the options' 190 readers (every load of `[0x2260498]`); the commands' names are used
+    only by the menu and their registration. Texture sizes follow the video memory
+    (`allocate_texture_pool` 0x11A5C0: full size from 1 GB), model detail Distance detail. Captured (map
+    500, three of the owner's spots, his settings, 2560x1440): each at its lowest against his High
+    differs from his settings no more than his settings do from themselves in a second run (pixels off by
+    more than 8 of 255: spot 1 0.16 and 0.14 % against 0.33 %, spot 5 1.30 and 1.21 % against 1.54 %,
+    outdoors spot 3 within the wind's 30 %; the differences are the fire's flames and grass sparkle).
+  - Decorations (`r_decorations_quality`, +F4h) has no reader either, but stays shown, without a hint:
+    its capture at Low (the owner's settings otherwise) came out all black at every spot, which nothing
+    explains yet.
 - The shader permutation's macros (0x3CD320) map Lighting and Shading 1, 2, 3 to 3 and Particles 1 to 0.
   Lighting: High adds screen-space reflections (`options::use_ssr` 0x3CD460, `>= 2`); no reader told
   Ultra from High. Shading ("Shaders quality"; the movie's `_water_q`): Low is the cheap programs (flat
