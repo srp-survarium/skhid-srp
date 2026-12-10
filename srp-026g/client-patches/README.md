@@ -6382,8 +6382,9 @@ is the full one.
 **The patch** (`STREAMING_MIP_AHEAD`, four bytes): the `- 1` of the wanted mips (`subss xmm1,xmm2` at
 0x1C8942) is gone, so every instance asks for one mip more than before, clamped as before to the
 texture's own mips and to 5. A mip is loaded before the screen needs it, so its arrival changes
-nothing that is seen. In the same walk the blurred share summed over 51 poses went from 154 % of a
-picture to 4.4 %. Nothing a match computes.
+nothing that is seen. In the same walk the blurred share summed over 50 poses went from 100 % of a
+picture to 4 % (a 51st pose, the first step, is left out: its stock frame was a long one and shows
+the step's motion blur). Nothing a match computes.
 
 **Cost** (the texture pool read from outside the game every 100 ms, the same walk held 2.5 s a pose):
 the table's slots (932 MiB at quality offset 0) are made at the start whatever is used; of them 305 MiB

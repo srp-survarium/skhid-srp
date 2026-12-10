@@ -6130,10 +6130,13 @@ the camera (Distance detail option, "Textures in Maximum").
   between two runs of the reference: wind and clouds). Rested, stock is the full size's (0.2 % of
   tiles summed over the walk). Walking, 2 to 10 % of the picture is blurrier: the vines' and the
   door frame's textures a mip low, a sign on the floor a brown smear that pops into its text; summed
-  over the walk 154 % of a picture. Each such part sharpens in one frame when its mip arrives.
+  over the walk 99.5 % of a picture, leaving out the first step (w-01: 55 %, but that frame was a
+  long one, so it shows the motion blur of the 0.2 m step, r_motion_blur_quality 3; the same
+  happened at five poses of the spot 3 walk and is the machine's or the streaming's hitch, not a
+  mip). Each such part sharpens in one frame when its mip arrives.
 - **The patch** (`STREAMING_MIP_AHEAD`, patch_026g.py): the `subss xmm1,xmm2` at 0x1C8942 (the
-  - 1) made four nops, so each instance asks one mip more, its clamps unchanged. Same walk: 4.4 %
-  summed (35 times less), at most 0.5 % at any pose.
+  - 1) made four nops, so each instance asks one mip more, its clamps unchanged. Same walk: 4.1 %
+  summed (24 times less), at most 0.5 % at any pose; no long frame.
 - **Cost** (the texture pool walked from outside the game: the resource manager's pools, +94914h,
   each slot's size and occupied byte, every 100 ms; the walk held 2.5 s a pose). The table's slots
   (932 MiB at quality offset 0) are made at the start whatever is used: in use at the most 305 MiB
