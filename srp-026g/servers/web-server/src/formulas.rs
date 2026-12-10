@@ -599,6 +599,23 @@ fn falls(lang: Lang, player: &Player) -> Value {
     })
 }
 
+/// A kit slot of [`sources`]: its category, name and icon, the values its pieces come with, and
+/// whether a piece of it can roll the modifier.
+struct SourceSlot {
+    category: u8,
+    name: String,
+    icon: Option<String>,
+    built: Vec<BuiltIn>,
+    rolls: bool,
+}
+
+/// A value pieces of a slot come with: the pieces' names, the first one's icon.
+struct BuiltIn {
+    value: f32,
+    names: Vec<String>,
+    icon: Option<String>,
+}
+
 /// Everything that changes the kit modifier `param` (`<param>_modifier`), from the game data:
 /// the items with it built in (their icon, name, value, and the slot they share: a kit wears one
 /// piece a slot and carries one booster of a type), the grades a piece can roll, the armour sets
@@ -626,13 +643,7 @@ fn sources(lang: Lang, param: &str) -> Value {
     // A kit wears one piece a slot: each slot is one choice, a piece's built-in value or the roll a
     // piece of it can have, never both (an item rolls no kind it comes with: `Places::has`). The
     // boosters (one of a type in the pockets) are toggles of their own.
-    let mut slots: Vec<(
-        u8,
-        String,
-        Option<String>,
-        Vec<(f32, Vec<String>, Option<String>)>,
-        bool,
-    )> = Vec::new();
+    let mut slots: Vec<SourceSlot> = Vec::new();
     let mut boosters: Vec<Value> = Vec::new();
     for it in dictionary.items.iter().filter(|it| in_game(it.dict_id)) {
         let value = loadouts::default_modifier(it.dict_id, &key);
@@ -647,26 +658,30 @@ fn sources(lang: Lang, param: &str) -> Value {
             continue;
         }
         let category = group.category();
-        let at = match slots.iter().position(|s| s.0 == category) {
+        let at = match slots.iter().position(|s| s.category == category) {
             Some(at) => at,
             None => {
-                slots.push((
+                slots.push(SourceSlot {
                     category,
-                    modifiers::text(lang, group.name_key()),
-                    icons::url(IconSet::Group, &category.to_string()),
-                    Vec::new(),
-                    false,
-                ));
+                    name: modifiers::text(lang, group.name_key()),
+                    icon: icons::url(IconSet::Group, &category.to_string()),
+                    built: Vec::new(),
+                    rolls: false,
+                });
                 slots.len() - 1
             }
         };
         let slot = &mut slots[at];
-        slot.4 |= rolls_here;
+        slot.rolls |= rolls_here;
         if value != 0.0 {
             let name = modifiers::item_name(lang, it.dict_id);
-            match slot.3.iter_mut().find(|b| b.0 == value) {
-                Some(b) => b.1.push(name),
-                None => slot.3.push((value, vec![name], icon(it.dict_id))),
+            match slot.built.iter_mut().find(|b| b.value == value) {
+                Some(b) => b.names.push(name),
+                None => slot.built.push(BuiltIn {
+                    value,
+                    names: vec![name],
+                    icon: icon(it.dict_id),
+                }),
             }
         }
     }
@@ -690,11 +705,11 @@ fn sources(lang: Lang, param: &str) -> Value {
         })
         .collect();
     json!({
-        "slots": slots.iter().map(|(_, name, slot_icon, built, rolled)| json!({
-            "name": name,
-            "icon": slot_icon,
-            "built": built.iter().map(|(value, names, icon)| json!({ "value": value, "names": names, "icon": icon })).collect::<Vec<_>>(),
-            "rolls": if *rolled { rolls.clone() } else { Vec::new() },
+        "slots": slots.iter().map(|slot| json!({
+            "name": slot.name,
+            "icon": slot.icon,
+            "built": slot.built.iter().map(|b| json!({ "value": b.value, "names": b.names, "icon": b.icon })).collect::<Vec<_>>(),
+            "rolls": if slot.rolls { rolls.clone() } else { Vec::new() },
         })).collect::<Vec<_>>(),
         "roll_icon": roll_glyph(&path),
         "boosters": boosters,
