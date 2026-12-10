@@ -2912,3 +2912,11 @@ va	status	ref_021d	name
 0x002d3d70	verified		survarium::input_event_list::allocate_node [descriptive]
 0x002d4be0	verified		survarium::input_event_list::unlink_oldest [descriptive]
 0x002d3df0	verified		survarium::input_event_list::clear [descriptive]
+0x002ffc20	observed		survarium::inventory_item::`scalar deleting destructor'
+0x0030e510	observed		survarium::weapon_core_chamber_a_round_state::get_weapon_lexeme
+0x002f76f0	verified		survarium::player_profile::kit_weight
+0x00511520	observed		Scaleform::GFx::Movie::GetVariable
+0x007cb8a0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetMember
+0x007cc9d0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetElement
+0x0078e610	observed		Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease
+0x003cd320	observed	0x002735a6	vostok::render::render_cc_u32::fill_macro

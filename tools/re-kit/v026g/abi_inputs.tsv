@@ -1512,6 +1512,7 @@ va	name	location	role	basis
 0x00160a90	vostok::render::grass_world::initialize	EDI	layer descriptor pointer	inferred
 0x00160a90	vostok::render::grass_world::initialize	stack+8	layer data pointer	inferred
 0x00160a90	vostok::render::grass_world::initialize	stack+12	grass model reference array	inferred
+0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	EAX	the DXGI format (callers new_rt 0x1629B4, new_lt 0x162B26 with 2)	observed
 0x001629a0	vostok::render::renderer_context_targets::new_rt	EAX	owner	observed
 0x001629a0	vostok::render::renderer_context_targets::new_rt	EDX	resource ID	observed
 0x001629a0	vostok::render::renderer_context_targets::new_rt	entry ESP+4	format	observed
@@ -7692,6 +7693,13 @@ va	name	location	role	basis
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	body ESP+10h: where its config comes from	the config the player cook asked for (player_cook::on_subresources_loaded 0x2042C3..0x20430C, make_item_config_request 0x2F14C0 with the profile item's +14h own modifications and +60h upgrades: the lobby's profile and a match's every player alike): an upgrade's modification has changed it (translate_query 0x2F1A80..0x2F1ABF, each modifier's path through find_modifier_target) before the entry's base_model and additional_models are read from it, as data/camouflage is	observed
 0x0032d960	survarium::bullet::try_pierce	EBX+0Ch at 0x32D9E6	the bullet's weapon item, the firing weapon + 10h (bullet::bullet 0x32BB12 lea eax,[edi+10h], stored 0x32BB27; a record's load the shooter's slot's item, 0x32BDA1): cast back to the weapon by -10h (null kept null) at 0x32D9ED..0x32D9F5 and passed as base_player::hit's damage source; exe patch 317 compares item - 10h with the weapons it keeps	observed
 0x0032d960	survarium::bullet::try_pierce	XMM1, XMM2, AH at 0x32D989	before movss [esp+7Ch],xmm0 (6 bytes, no branch into it): XMM1 P (bullet +74h, stored to [esp+14h] at 0x32D998 for a body's hit and the P x k after a wall), XMM2 A (material +4Ch, 0x32D980), AH the flags of ucomiss A,0 (lahf 0x32D988); XMM2 read only by the wall k (0x32D99E..0x32D9CE, exe patch 175); exe patch 317 (site bullet.wall_armour) writes A / (1 + w) there	observed
+0x0010d450	vostok::tasks::thread_pool::execute_children	EAX	the parent task whose children it runs (mov esi,eax at 0x10D45F; grab_next_child 0x10D020 takes ESI)	observed
+0x0010d450	vostok::tasks::thread_pool::execute_children	EDI	the pool (its +8Ch per-core thread counts, +68h active count, +98h the permanent minimum, read at 0x10D4AE..0x10D4BF)	observed
+0x0010d530	vostok::tasks::thread_pool::wait_for_task_list	EAX	the pool (mov edi,eax at 0x10D53D; its TLS index +6Ch)	observed
+0x0010d530	vostok::tasks::thread_pool::wait_for_task_list	entry ESP+4	the parent task whose children are joined (mov ebx,[ebp+8])	observed
+0x0010ced0	vostok::tasks::task::execute	EAX	the task (mov esi,eax at 0x10CED5)	observed
+0x000ed210	vostok::threading::event::wait [descriptive]	EAX	the event object, its first word the handle (mov esi,eax at 0xED218; mov eax,[esi])	observed
+0x000ed210	vostok::threading::event::wait [descriptive]	entry ESP+4	the timeout in ms (mov ebp,[esp+0Ch] after two pushes; 0 polls once, 0xFFFFFFFF never times out)	observed
 0x002d5300	survarium::player_input_list::player_input_list [descriptive]	ESI	list: the 480h bytes to construct	verified
 0x002d5400	survarium::player_input_times::construct_pool [descriptive]	EAX	pool: the list's pool to construct	verified
 0x002d5400	survarium::player_input_times::construct_pool [descriptive]	ESP+4	nodes: its buffer of 27 nodes of 12 bytes	verified
@@ -7717,3 +7725,38 @@ va	name	location	role	basis
 0x003d6960	vostok::render::textures_handler<1>::set_overwrite	entry ESP+4	the handler: backend +1720h (add eax,1720h / push eax, 0x1A1E77)	observed
 0x003d6960	vostok::render::textures_handler<1>::set_overwrite	entry ESP+8	the texture's name in the bound program, a C string (push 9F46E8h, t_cascaded_shadow_map, 0x1A1E72): compared with each of the program's texture slots' names (0x3D69D0)	observed
 0x003d6960	vostok::render::textures_handler<1>::set_overwrite	entry ESP+12	the texture to bind (a res_texture), not referenced by the call (push ecx, 0x1A1E6F)	observed
+0x00332440	survarium::ammo_data::load	EAX and entry ESP+4: its two callers	create_from_config's ammo branch (0x31F7F4): EAX the item's cooked config root ([query+108h], 0x31F7DB), the data the new item's +268h (0x31F7EB); weapon_core::weapon_core (0x2DF3D4): EAX the weapon config's `melee` child (0x2DF3C8), the data the weapon's +53Ch. Both read the root's `data` (0x33244D). Exe patch 342 (site rounds.loaded) reads data/srp_wall_pierce and data/srp_chamber_time_k there	observed
+0x002ffc20	survarium::inventory_item::`scalar deleting destructor'	ECX, then ESI from 0x2FFC23	the item (slot 0 of the vtables 0xA1395C, inventory_item's, and 0xA1C9BC, the ammo item's: create_from_config 0x31F7F9, the only write of the latter; the two vtables are slot for slot the same, so an ammo item has no destructor of its own); the base destructor 0xF1850, then delete (0x420F17) when [esp+8] bit 0 is set. Exe patch 342 (site rounds.item_gone, 0x2FFC28) forgets the item's +268h there	observed
+0x002e23a0	survarium::weapon_core::instant_fire	the weapon's +538h at 0x2E24CC	its ammunition item (null: none): each bullet's data is it + 268h (0x2E24E0, pushed at 0x2E2509 to emit_bullet 0x322830, stored by bullet::bullet 0x32BACE at the bullet's +40h); the weapon's +53Ch is its melee data, a different ammo_data	observed
+0x0030e510	survarium::weapon_core_chamber_a_round_state::get_weapon_lexeme	EDI	the state (EDI kept through apply_modifier 0x2D5AE0, which is ret 8: its value and k; the push 1 / -1 / 1 before it are the lexeme maker's 0x31EBD0): [EDI+120h] the weapon, its +5E8h aimed picks the clip, +138h the base speed (clip length / chamber_a_round_time), its [esp+0Ch] (after push ecx at 0x30E592, movss at 0x30E597) the time scale handed to 0x31EBD0 at 0x30E5AB; exe patch 342 (site rounds.chamber, 0x30E592) divides XMM0 by the weapon's round's srp_chamber_time_k	observed
+0x002f76f0	survarium::player_profile::kit_weight	EAX	kit index (low byte)	observed
+0x002f76f0	survarium::player_profile::kit_weight	entry ESP+4	profile	observed
+0x002f76f0	survarium::player_profile::kit_weight	entry ESP+8	items dictionary	observed
+0x00511520	Scaleform::GFx::Movie::GetVariable	ECX	the movie ([[[game_world_ui+8]+108h]+4], as Movie::Invoke's)	observed
+0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+4	the value written, a GFx value zeroed first (0x209484..0x20949B)	observed
+0x00511520	Scaleform::GFx::Movie::GetVariable	entry ESP+8	the path, a C string ("root.chat", 0x9FE488)	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	ECX	the object interface (a GFx value's +0)	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+4	the target, the object's own (the GFx value's +8)	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+8	the member's name, a C string	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+12	the value written	observed
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	entry ESP+16	1 for a display object, as SetMember's	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	ECX	the object interface (a GFx value's +0)	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	entry ESP+4	the target, the array's own (the GFx value's +8)	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	entry ESP+8	the index	observed
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	entry ESP+12	the value written (released first when managed)	observed
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	entry ESP+4	the value (its type read, +4)	observed
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	entry ESP+8	the target, the object's own (the value's +8)	observed
+0x0023aa10	survarium::game_world_ui::update_player_icons	ESI at 0x23ACBE	the ui ([ebp+8], 0x23AA1E and 0x23ACBB) as the flush starts: the rows ui+374h + 18h x id (0..66h), each sent with the fields its dirty byte (+15h) names (1 x, y, z; 4 rgb; 8 a; 10h visible; 20h name_visible; 40h modifier_visible) in one root.set_player_icons_props, invoked only when a row was sent	observed
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	ECX	the object interface (a GFx value's +0), as the game calls it through its vtable (0x23B1D9..0x23B1E8); not read	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	EAX	the texture's width and height, two floats (update_wanted_mips: the texture's +38h, +3Ch as floats)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	EDX	the instance's bound sphere: centre, radius (four floats)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	EDI	out: the instance's screen size in texels, s (1e7 first)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+4	the eye's position (three floats; the worker's +B0h)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+8	the screen's width in pixels (u32; the worker's +BCh)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+0Ch	the screen's height in pixels (u32; the worker's +C0h)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+10h	the instance's texel factor (float, metres per texture repeat)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+14h	the texture's scale (float, the texture's +20h: 1.0 unless a material set_texture asks more; at least 1.0)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+18h	out: the squared distance from the eye to the sphere's centre	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	ESP+1Ch	the quality offset (u32: the resource manager's +88190h, +1 for a texture whose +2Ch is set while +8819Ch is)	observed
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	0x1C8942	subss xmm1,xmm2: the - 1 that makes the top mip the largest power of two under s (patch 327 removes it: one size up)	observed
+0x00157730	vostok::render::register_samplers	0x157736..0x1577DE	s_anisotropic: filter 55h ANISOTROPIC, MaxAnisotropy 8 (a constant: the options' r_max_anisotropic, +CCh, is read by nothing in the image), wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX; the sampler of 5782 of the 5918 gbuffer_pass.ps permutations	observed

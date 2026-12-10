@@ -1142,6 +1142,12 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         if name != "Nova" {
             account.exp_total = 1_234_567 - 90_000 * u32::from(index);
         }
+        // Kills and deaths by match level, for the formulas page's team card: made up, from
+        // 0.5 to over 3 per death.
+        account.level_stats = session::v026g::level_stats::LevelStats::from_rows((5..=15u8).map(|level| {
+            let i = u32::from(index) + u32::from(level);
+            (level, session::v026g::level_stats::KillsDeaths { kills: 20 + (i * 37) % 90, deaths: 20 + (i * 23) % 40 })
+        }));
         // Sheep's build, for its Skills tab.
         if name == "Sheep" {
             *account.skills_mut() = vec![

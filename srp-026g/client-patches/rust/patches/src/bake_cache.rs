@@ -50,7 +50,7 @@
 
 mod inputs;
 pub use inputs::Fnv;
-use inputs::Patch;
+use inputs::{OwnLayers, Patch};
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
@@ -83,7 +83,10 @@ const PATCH_NAME: &[u8] = b"resources.db.patch_";
 /// change is weighed. Format 1: revision 54's bakes (patch 121's are the
 /// same bytes). Format 2: a weapon's bake without the camouflage's `_nmap`
 /// (its `n` texture not baked, or of its decals alone) and without the
-/// surface's own `_camo` textures (weapon_camo).
+/// surface's own `_camo` textures (weapon_camo). A character's bake that no
+/// longer asks for an own texture the game data does not have (weapon_camo,
+/// 2026-12-10) makes the same bytes: the request failed and its result was
+/// skipped (0x12E632).
 const BAKE_FORMAT: u32 = 2;
 
 /// The bytes of baked files the folder holds at most; past them the oldest
@@ -288,37 +291,66 @@ fn patch_number(name: &[u8]) -> Option<u8> {
     u8::try_from(n).ok().filter(|&n| n != 0)
 }
 
-/// What the patch `n` gives: its file table read whole (pages of our own,
-/// given back after).
-fn read_patch(thread: &Thread, n: u8) -> Patch {
-    let mut name = [0u8; 48];
-    let at = GAME_DATA.len() + PATCH_NAME.len();
-    name[..GAME_DATA.len()].copy_from_slice(GAME_DATA);
-    name[GAME_DATA.len()..at].copy_from_slice(PATCH_NAME);
-    decimal(&mut name[at..], u32::from(n));
-    let Some(mut file) = File::open(path(&name)) else { return Patch::Unreadable };
+/// An archive's file table (the bytes after its header) read whole into
+/// pages of our own, given to `f`, then given back; none when it could not
+/// be read. `name` a C string's buffer.
+fn read_table<R>(thread: &Thread, name: &[u8], f: impl FnOnce(&[u8]) -> R) -> Option<R> {
+    let mut file = File::open(path(name))?;
     let mut header = [0u8; inputs::HEADER];
     let size = (file.read(&mut header) == Some(inputs::HEADER as u32)).then(|| inputs::table_size(&header)).flatten();
-    let Some(mut table) = size.and_then(|size| memory_profile::reserve::<u8>(thread, size as usize)) else {
-        return Patch::Unreadable;
-    };
+    let mut table = size.and_then(|size| memory_profile::reserve::<u8>(thread, size as usize))?;
     let bytes = table.items();
     let mut got = 0;
     while got < bytes.len() {
         match file.read(&mut bytes[got..]) {
             Some(more) if more > 0 => got += more as usize,
-            _ => return Patch::Unreadable,
+            _ => return None,
         }
     }
-    inputs::patch(bytes)
+    Some(f(bytes))
 }
 
-/// The game data's patches, each read; none when resources.db is not where
-/// the game mounts it from (the walk would see no patch: nothing is known).
-fn game_data(thread: &Thread) -> Option<GameData> {
+/// What the patch `n` gives the fingerprint; its own camouflage layers go
+/// into `own` (an error kept there when it could not be read or walked).
+fn read_patch(thread: &Thread, n: u8, own: &mut Result<OwnLayers, ()>) -> Patch {
+    let mut name = [0u8; 48];
+    let at = GAME_DATA.len() + PATCH_NAME.len();
+    name[..GAME_DATA.len()].copy_from_slice(GAME_DATA);
+    name[GAME_DATA.len()..at].copy_from_slice(PATCH_NAME);
+    decimal(&mut name[at..], u32::from(n));
+    let read = read_table(thread, &name, |table| {
+        add_own_layers(own, table);
+        inputs::patch(table)
+    });
+    if read.is_none() {
+        *own = Err(());
+    }
+    read.unwrap_or(Patch::Unreadable)
+}
+
+fn add_own_layers(own: &mut Result<OwnLayers, ()>, table: &[u8]) {
+    if let Ok(layers) = own
+        && layers.add(table).is_err()
+    {
+        *own = Err(());
+    }
+}
+
+/// The game data's patches, each read, and the own camouflage layers of
+/// every archive (resources.db's too) into `own`; none when resources.db is
+/// not where the game mounts it from (the walk would see no patch: nothing
+/// is known).
+fn game_data(thread: &Thread, own: &mut Result<OwnLayers, ()>) -> Option<GameData> {
     let (mut at, mut found) = ([0u8; 64], FindData::new());
     join(&mut at, GAME_DATA, b"resources.db");
-    drop(Find::first(path(&at), &mut found)?);
+    let Some(stock) = Find::first(path(&at), &mut found) else {
+        *own = Err(());
+        return None;
+    };
+    drop(stock);
+    if read_table(thread, &at, |table| add_own_layers(own, table)).is_none() {
+        *own = Err(());
+    }
     let mut data = GameData([Patch::Nothing; 256]);
     join(&mut at, GAME_DATA, PATCHES);
     let Some(mut find) = Find::first(path(&at), &mut found) else { return Some(data) };
@@ -326,13 +358,41 @@ fn game_data(thread: &Thread) -> Option<GameData> {
         if !found.is_folder()
             && let Some(n) = patch_number(found.name())
         {
-            data.0[usize::from(n)] = read_patch(thread, n);
+            data.0[usize::from(n)] = read_patch(thread, n, own);
         }
         if !find.next(&mut found) {
             break;
         }
     }
     Some(data)
+}
+
+// ---- the surfaces' own camouflage layers -----------------------------------------
+
+/// The own camouflage layers the game data has, read at the game's start
+/// (before any bake); none while not read or when an archive could not be.
+static OWN_LAYERS: Lock<Option<OwnLayers>> = Lock::new(None);
+
+/// Whether the game data has a surface's own camouflage texture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnLayer {
+    InGameData,
+    NotInGameData,
+    /// The game data's own layers were not read (as the game: ask for it).
+    NotKnown,
+}
+
+/// The own camouflage texture of `kind` of the surface whose diffuse is
+/// `diffuse` (`<diffuse>_camo`, `_camo_nmap`, `_camo_smap`: the default the
+/// baker asks for when the camouflage layer has no name): whether the game
+/// data has it.
+pub fn own_layer(thread: &Thread, diffuse: &[u8], kind: TextureKind) -> OwnLayer {
+    let key = inputs::own_layer_key(&[diffuse, kind.own_camouflage()]);
+    OWN_LAYERS.with(thread, |layers| match layers {
+        Some(layers) if layers.has(key) => OwnLayer::InGameData,
+        Some(_) => OwnLayer::NotInGameData,
+        None => OwnLayer::NotKnown,
+    })
 }
 
 /// What the folder may hold: FOLDER_BYTES, or FOLDER_BYTES_DISK_LOW when
@@ -714,7 +774,11 @@ pub fn on_game_start(ctx: &mut Context<'_>) -> Flow<BakeCacheOnGameStartExit> {
     TABLES.with(ctx.thread(), |t| {
         self::folder(&mut t.folder, folder.path());
     });
-    let data = game_data(ctx.thread());
+    let mut own = Ok(OwnLayers::new());
+    let data = game_data(ctx.thread(), &mut own);
+    let own = own.ok();
+    let layers = own.as_ref().map(OwnLayers::count);
+    OWN_LAYERS.with(ctx.thread(), |known| *known = own);
     let keep = decide(read_stamp(folder.path()), data.as_ref());
     match keep {
         Keep::Kept => seed_folder(ctx.thread(), folder.path()),
@@ -735,6 +799,10 @@ pub fn on_game_start(ctx: &mut Context<'_>) -> Flow<BakeCacheOnGameStartExit> {
     let made = core::str::from_utf8(&text[..n]).unwrap_or("");
     log::line(&[Text("bake_cache: the baked textures "), Text(what),
                 Text(if inputs.is_some() { made } else { "the game data not found, not stamped" })]);
+    match layers {
+        Some(count) => log::line(&[Text("bake_cache: the game data's own camouflage textures: "), Dec(count as u32)]),
+        None => log::line(&[Text("bake_cache: the game data's own camouflage textures not read: each asked for")]),
+    }
     Flow::Exit(BakeCacheOnGameStartExit::Kept)
 }
 
@@ -965,7 +1033,7 @@ mod tests {
     }
 
     /// BAKE_CODE's hash (its bytes but '\r') as BAKE_FORMAT was set.
-    const BAKE_CODE_HASH: u64 = 0x6e55_c780_bd5a_196d;
+    const BAKE_CODE_HASH: u64 = 0x4a64_0345_95cf_5cc7;
 
     #[test]
     fn the_bake_code_is_this_format() {

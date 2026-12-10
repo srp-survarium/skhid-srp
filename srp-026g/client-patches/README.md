@@ -161,7 +161,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `read_order_026g.asm`, `read_order_026g.bin` | The source of patch 33 (the order of the archive reads is a strict weak ordering) and that code assembled at 0x10BCC0, the 0x1A0 bytes of `hdd_manager_sorting_predicate` it replaces, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
 | `check_read_order_026g.py` | Runs the original's and patch 33's predicate, with the game's own path, string and offset helpers, and the game's own sort on made-up read queries over several archives (needs Unicorn) |
 | `rust/patches/` (`src/suicide_key.rs`, `src/suicide_key.toml`), `hooks_026g.py`, `port/equiv/suicide_key.py` | Patch 34 (the commit_suicide key kills one's own player), the Rust framework's example: the patch module and its hook TOML (a `[[hook]]` naming the site `input_builder.spot_query`), generated into the block `patches.code`; and its spec for the port-only equivalence gate. Until the framework, NASM at 0x980 of `.srp` |
-| `rust/patches/src/system_report.rs`, `src/system_report.toml`, `src/vostok/system_report.rs` | Patch 227, system info: which hardware and Windows builds our players run, for performance work (CPU, GPU, RAM, monitors, Windows build, Wine, language, time zone, and hashed hardware identifiers, a per-PC id; the raw values are not sent), read once a run on a thread of its own, client-report kind 5, logged with the match connection in the match server's `logs/system.log`. See [system info](../docs/notes/memory-report.md#system-info-client-patch-227). |
+| `rust/patches/src/system_report.rs`, `src/system_report.toml`, `src/vostok/system_report.rs` | Patch 227, system info: which hardware and Windows builds our players run, for performance work (CPU, GPU, RAM, monitors, Windows build, Wine, language, time zone, hashed hardware identifiers, a per-PC id, and the game install's own id; the raw values are not sent), read once a run on a thread of its own, client-report kind 5, logged with the match connection in the match server's `logs/system.log`. See [system info](../docs/notes/memory-report.md#system-info-client-patch-227). |
 | `rust/patches/src/file_check.rs`, `src/file_check.toml` | Patch 218 checks archive indexes, map vegetation and sampled character appearance files. The match server writes discrepancies to `logs/resources.log`. See [file checks](../docs/notes/file-check.md). |
 | `rust/patches/src/vostok/`, `engine_026g.tsv` + `fields_026g.tsv` + `sites_026g.tsv` -> `raw_026g.rs` (`engine_026g.py`, at every build) | The framework: `raw` (generated: a typed handle per kind with its fields, the functions typed by them, each site's typed registers), `vostok` (the safe API over those handles and the hook system), the patch modules. `docs/notes/rust_patches.md` |
 | `sites_026g.tsv` | The game sites the Rust patches hook, by name: each a VA, a kind (call/splice/...), the callee it uses and a short note. A patch names a site; the addresses live here, not in the patch (`docs/notes/rust_patches.md`, "The design principle") |
@@ -280,6 +280,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/perf_readout.rs`, `src/perf_readout.toml`, `src/vostok/perf.rs`, `src/hud_options.rs` (`PERF_READOUT`, `running_frame_limit`), `../flash/hud/src/survarium/controls/PerfReadout.as`, `engine_026g.tsv` (`engine_get_thread_times`, `engine_open_thread`, `engine_swap_chain_get_device`, `engine_dxgi_device_get_adapter`, `engine_adapter3_query_video_memory_info`, `engine_dxgi_release`), `engine_dxgi_get_parent`, `sites_026g.tsv` (`renderer.presented`, `renderer.frame_synced`), `fields_026g.tsv` (`res_render_output.sync_interval`), `src/screenshot.rs` (`saves`), `src/frame_limit.rs` (`waited`) | Patch 285: the performance readout (`../docs/notes/perf-readout.md`): with Settings, Graphics, "Performance readout" ticked (a row under the quality rows, `../flash/main_menu/src/survarium/menu/Settings.as`) (`srp_perf_readout`, patch 83's settings, at once), each second the match hud shows under the fps and ping line the frame rate, the mean and worst frame time, the time in Present (`render_output.present`, order 5, to `renderer.presented` 0x13DD4B) and the wait for the GPU (to `renderer.frame_synced` 0x13DE5F, past r_gpu_sync's event_query::wait), the render thread's share (the second less those and patch 255's waits) and the logic thread's (GetThreadTimes), a frame patch 152 saved a screenshot in left out, the video memory used of its budget (IDXGIAdapter3::QueryVideoMemoryInfo of the swap chain's adapter, Windows 10 and DXVK; wined3d's guessed budget names no verdict) and the limit in words (frame rate limit, video memory, GPU, vertical sync, a frame limit or vsync outside the game, GPU or vertical sync under DXVK, CPU game thread, CPU render thread, none), then the worst of the last 60 seconds in the same words and a graph of them (a bar a second: its worst frame, coloured by its limit); one readout in ten to `srp_patches.log`, and every drop (a worst frame twice the minute's median and 8 ms over it) at once. Off: each hook reads the setting and returns. Nothing a match computes. Unit tests of the readout (`cargo test -p patches perf_readout`); not run on Windows, not played |
 | `rust/patches/src/perf_collect.rs`, `src/perf_collect.toml`, `src/hud_options.rs` (`PERF_COLLECT`), `src/vostok/run_log.rs` (`Kind::PERF`, `create_next`), `../crates/srp-validate/src/perf_report.rs`, `../servers/match-server/src/v026g/client_report.rs` (`perf_line`), `launcher/` (patch 18), `Skhid-collect-logs.cmd` | Patch 286: the launcher's "Measure performance" (`srp_perf_collect`, written by the launcher's settings gear's menu, launcher patch 18; `../docs/notes/perf-readout.md`, "Collected"): with it on, patch 285 measures and every match's seconds go to `game\logs\srp_perf.<start>.log` (a header, then a row a second of small numbers and the limit's letter; the oldest past 100 files or 500 MiB deleted), a match's options read (`static_info.options_read`, order 10) starting one, each match frame (`player_icons.update_start`, order 10) writing the seconds measured since, and the match's close (`match_recovery.close`, order 8) sending the summary (client report kind 6: fps median and 1 % low, worst frame, seconds by limit, drops, renderer, resolution, preset, revision; bounded, refused whole by the parse) which the server logs in `logs/perf.log`; Skhid-collect-logs.cmd takes the files. Nothing a match computes. Unit tests (`cargo test -p patches perf_collect`, `cargo test -p srp-validate perf_report`); not played, not run on Windows |
 | `rust/patches/src/input_timeline.rs`, `src/input_timeline.toml`, `src/vostok/match_input.rs`, `src/vostok/input.rs` (`InputHandler::turn`, `Rotation::values`), `../crates/srp-validate/src/timeline.rs`, `../servers/match-server/src/v026g/client_report.rs` (`Timeline`) | Patch 316: a match's input timeline, for diagnostics (`../docs/notes/match-input-timeline.md`): from the connection's first world (`world_load.loaded`, order 10) to the match's end (`game_world.finish`, order 2) or close (`match_recovery.close`, order 9), each key the game world is given pressed or let go (`tab_cursor.key`, order -1: bound or not, by its DirectInput code; none reaches it while the chat, the console or the menu has the keyboard), each mouse button pressed or let go and the mouse's movement while the view follows it (`mouse.read`, order 1; patch 202's line order 0), and the turn of each frame's input (`input_builder.end`, order 4), timed by the match's clock (the world core's time); nothing while the game counts a text input open (game +586Ch). A second at a time (mouse summed, turn summed, its events with their milliseconds) into pieces of one carrier (client report kind 7, at most 255 a match), each sent as soon as it is full (`game.tick`, order 11) and the last at the end or close; the server gathers a connection's pieces and logs one line in `logs/timeline.log`. Nothing a match computes. Unit tests (`cargo test -p patches input_timeline`, `cargo test -p srp-validate timeline`, the match server's `client_report`); not played, not run on Windows |
+| `rust/patches/src/task_join.rs`, `src/task_join.toml`, `src/vostok/tasks.rs`, `check_task_join_026g.py` | Patch 319: a join of the engine's tasks returns only when every direct child of the list has ended (`../docs/notes/client_patch.md` 3.140): a lohook over thread_pool::wait_for_task_list (`tasks.wait`, 0x10D530, out by its `ret 4`) runs the list's children here (execute_children 0x10D450), then waits on the thread's event through the engine's wait (0xED210) and reads the count again after every wake (the game waited once, and a set left by an earlier join returned it with children running: #2899); it gives the thread its current task back (tls +10Ch, which a child run by the joiner leaves 0) and returns at once for a null list; the list must outlive the join (a child finishes its bookkeeping on it after its decrement) and a join covers direct children only; patches join with `vostok::tasks::join_own_tasks` (no list to name); the bullet manager's and the texture streaming's joins, and `mt_player_draw`'s; nothing a match computes; `tools/check task-join` (Unicorn), `cargo test -p patches task_join` |
 | `rust/patches/src/input_list_room.rs`, `src/input_list_room.toml`, `src/vostok/input_lists.rs`, `check_input_list_room_026g.py` | Patch 318: a match's world keeps 512 input events and 128 inputs of each place, not 27, from rooms of the process heap freed with the lists (README "Room for a match's inputs"; `tools/check input-list-room`) |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
@@ -314,10 +315,11 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/trap_stock_hit.rs`, `src/trap_stock_hit.toml`, `src/vostok/trap.rs`, `check_trap_stock_hit_026g.py` | Patch 151: a gun-stock hit disarms a trap (`../docs/notes/trap-stock-hit.md`): one lohook at `booby_trap_core::hit`'s entry (`trap.hit`); its check runs the hit in the original and the patched exe (needs Unicorn) |
 | `rust/patches/src/text_input.rs`, `check_text_input_026g.py` | Patch 52: ignore a character event whose Scaleform text field has lost its AS3 receiver; reproduces the PIN-entry crash and checks native register/stack behavior (needs Unicorn) |
 | `rust/patches/src/particle_room.rs`, `src/particle_room.toml`, `src/vostok/effect_presenter.rs`, `check_particle_room_026g.py` | Patch 122: the game world's particle presenters hold 32 effects, not six (README "Room for a presenter's particle effects"): five lohooks, a heap room per presenter, no entry for a play into a full list; its check runs the constructors, push_back, deserialize's local list, the swap and a play in the original and the build (needs Unicorn) |
-| `weapon_camo_026g.asm`, `weapon_camo_026g.section.bin` | The source of patch 44's code (a weapon wears the camouflage its item holds) and that code assembled for `.srpw`, its own section on the page after `.srpc` (0xA42A000), which `patch_026g.py` reads. Assembling the source again gives the same bytes |
-| `rust/patches/src/weapon_camo.rs`, `weapon_camo.toml` | Patch 44's part in the baker (Rust, one lohook at `bake.own_camouflage`, 0x12E124): a weapon's bake takes only the camouflage textures its patch names (the colours and the `_smap`, not the `_nmap`, a cloth's weave), never the surface's own `<diffuse>_camo...`; `check_weapon_camo_026g.py` runs the site |
+| `weapon_camo_026g.asm`, `weapon_camo_026g.section.bin` | The source of patch 44's code (a weapon wears the camouflage its item holds) and that code assembled for `.srpw` (0xA42A000), the three pages after the death camera's, which `patch_026g.py` reads (a section of its own until 2026-12, now the last three pages of `.srpc`). Assembling the source again gives the same bytes |
+| `rust/patches/src/weapon_camo.rs`, `weapon_camo.toml` | Patch 44's part in the baker (Rust, one lohook at `bake.own_camouflage`, 0x12E124): a weapon's bake takes only the camouflage textures its patch names (the colours and the `_smap`, not the `_nmap`, a cloth's weave), never the surface's own `<diffuse>_camo...`; a character part's asks for its own only when the game data has it (else its `_aoac` alone, exit `mask_only` 0x12E1C8: the same bake; `bake_cache` reads the archives' own layers at the start; `../docs/notes/missing-textures.md`); `check_weapon_camo_026g.py` runs the site |
 | `research_026g.asm`, `research_arena/`, `../crates/research-rule/` | Patch 53 (Research): four aligned assembly entries, the integer rules in Rust, and the cook, rule slots and UI integration in Rust |
 | `link_026g.py` | The arena's linker (below, "The arena"): every block's C and NASM sources compiled to ELF32 objects and linked by GNU ld at `.srpx`'s VA, at every build, its generated sources written first; it prints the blocks and the arena's SHA-256 (`--symbols` every symbol's VA, `--generate` only the generated sources). Needs gcc (`-m32`), GNU ld and NASM 2.16 (`nix develop ./srp-026g`) |
+| `section_guard_026g.py` | The section guard of the Unicorn checks (below, "The arena"): `python section_guard_026g.py check_<patch>_026g.py <exe>` runs a check with the built exe's section protections watched, which the checks themselves do not model: a write into a section that is not writable (`.text`, `.rdata`, `.srp`, `.srpc`, `.srpx`), by the emulated code or by a stub of the check, and an instruction run in `.srpd` or `.srpxd` (needs Unicorn) |
 | `engine_026g.tsv`, `engine_026g.py` | The engine-function library (below, "Calling the game's functions"): its functions, one row each, and the generator of `engine_026g.h`, `.inc`, `.rs`, `.asm` and `raw_026g.rs` from those rows and the re-kit's ABI rows: written by every build, not committed (the C declarations, their externs for NASM, their declarations for Rust, the Rust patches' `raw`, and the thunks, the arena's block `engine.code`) |
 | `check_engine_026g.py` | The library's ABI check: every thunk against the rows and the original exe, and wrong rows it must reject (needs Unicorn; the self-test runs it) |
 | `match_keys_026g.asm`, `check_match_keys_026g.py` | Patch 58: the keys 1, 2 and 3 pick a kit while the kits are shown (none for a key pressed before they came or in their first second), and the match chat option (the arena's blocks `match_keys.code` and `match_keys.state`); its check runs the four entries from the game's sites and the game's own input tick, the game's own cc_value<bool> constructor, command lookup and execute on made-up objects (needs Unicorn) |
@@ -358,21 +360,32 @@ release's. The "Result" row is the build of the revision named in it.
 | `survarium_login_server.crt` | The login certificate (the same file as `srp-021d/certs/survarium_login_server.crt`) |
 | `launcher/` | The game's launcher made to work again, and to keep these files current: its patch tool, the one piece of new code, the self-test and its own README. Its updater is `../../client/updater` |
 
-## The arena (`.srpx`) and call shapes
+## The arena (`.srpx`, `.srpxd`) and call shapes
 
 Two things keep a new exe patch from the mistakes PR #297 shipped
 (`docs/notes/client_patch.md` sections 0.3 and 0.4).
 
-**`.srpx`, the arena.** The exe's section table holds twelve entries (it is
-at file 0x210 and the headers end at 0x400); the game's seven plus `.srp`,
-`.srpd`, `.srpc` and `.srpw` take eleven. The twelfth is `.srpx`, a growing
-arena, so a later patch need not add a section of its own. **A patch is
-plain C or NASM, and the tooling links it** (`link_026g.py`): it declares
-its blocks in `patch_026g.py`'s `ARENA`, an `ArenaBlock(name, kind, align,
-sources)` each (`kind` "code", "data" or "state"; `sources` its `.c` and
-`.asm` files); every source becomes an ELF32 object (`nasm -f elf32`, `gcc
--m32 -c` with Research's flags) and GNU ld links them all at `.srpx`'s VA,
-one output section per block in `ARENA`'s order (a code block takes its
+**`.srpx` and `.srpxd`, the arena.** The exe's section table holds twelve
+entries (it is at file 0x210 and the headers end at 0x400); the game's seven
+plus `.srp`, `.srpd` and `.srpc` take ten (`.srpc` is the death camera's
+page and then `.srpw`'s three, the weapon camouflage's: one code section
+since 2026-12). The last two are a growing arena, so a later patch need not
+add a section of its own: `.srpx`, its code (read and execute), and from
+the next page `.srpxd`, its data and state (read and write). **No section
+of the exe is both writable and executable**: `build()` stops on one
+(`refuse_writable_code`). So whatever is written at run time, by a patch or
+by the game into an object a patch hands it (a console variable, a list
+node, a type descriptor's name cache), is a data or state block's, never a
+constant of a code block, where a write is an access violation
+(client_patch.md 0.3; `section_guard_026g.py` runs a Unicorn check with the
+sections' protections watched). **A patch is plain C or NASM, and the
+tooling links it** (`link_026g.py`): it declares its blocks in
+`patch_026g.py`'s `ARENA`, an `ArenaBlock(name, kind, align, sources)` each
+(`kind` "code", "data" or "state"; `sources` its `.c` and `.asm` files);
+every source becomes an ELF32 object (`nasm -f elf32`, `gcc -m32 -c` with
+Research's flags) and GNU ld links them all at `.srpx`'s VA, one output
+section per block: the code blocks in `ARENA`'s order, then from the next
+page the data and state blocks in `ARENA`'s order (a code block takes its
 sources' `.text` and `.rodata`, a data block `.data`, a state block `.bss`).
 Sizes and VAs are what the link gives: nothing is reserved or pinned, and
 two PRs adding blocks do not collide. Calls between patches are by symbol
@@ -423,7 +436,7 @@ link_026g.py --sizes` prints their bytes, pages and languages):
 
 | Block | Patch | Language |
 |---|---|---|
-| `research.code`, `research.state` | 53, Research (its state `rn_state`) | NASM, C |
+| `research.code`, `research.data`, `research.state` | 53, Research (the cook's type descriptor; its state `rn_state`) | NASM, Rust |
 | `artefacts.code` | 54, the artefacts | NASM |
 | `engine.code` | the engine-function library | NASM (generated) |
 | `match_keys.code`, `match_keys.state` | 58, the kit keys and the match chat option | NASM |
@@ -3349,10 +3362,11 @@ positions against the units' shapes, which the mode config carries (`capture_zon
   0x23B351 (the match's first message by mode) becomes a `jmp` of the welcome stub: mode 5's is
   `st_start_match_welcome_message_5`.
 - **The section** `.srpx` (0xA42D000, after `.srpw`'s three pages) is the arena of the later
-  patches (the twelfth and last section table entry; "The arena" above, client_patch.md 0.3).
-  Research has its first two blocks: `research.code` (the 256 bytes of `research_026g.asm`,
+  patches ("The arena" above, client_patch.md 0.3; its data and state in `.srpxd` since 2026-12).
+  Research has its first blocks: `research.code` (the 256 bytes of `research_026g.asm`,
   four `jmp near`: research_register, research_hud, research_welcome and research_icons;
-  then the Rust code and its constants) and `research.state` (`rn_state`: the cook, the hud's
+  then the Rust code and its constants), `research.data` (the cook's RTTI type descriptor, whose
+  name cache type_info::name writes) and `research.state` (`rn_state`: the cook, the hud's
   cache; zeroed), linked from source (`python link_026g.py` prints their addresses). The next blocks are patch
   54's, the engine library's and patch 58's.
 - **The register hook**: `mov eax,ebx / call 0x1EC170` at 0x1E9B4C of the game's constructor (after
@@ -6371,6 +6385,35 @@ same lists onto the pool in the same order; no proxy read. Checked with the same
 function in both exes, every byte the same). In the replay the function took 0.44 to 0.58 % of the render
 thread before, 0.04 to 0.10 % after.
 
+## Streamed textures one mip ahead (patch 327, unreleased)
+
+The owner, 2026-12-09, at Distance detail Maximum: while walking "different things load" and "mip
+flickers". Maximum keeps models at LOD0, but a streamed texture's resident mips still follow the
+camera: the streaming worker asks each texture for the mips its nearest instance's screen size needs
+(0x1C8640: a size estimated from the instance's bound sphere, then a power of two), with no margin,
+and the mip comes frames later. In a walk at 2 m/s through the owner's spot 1 on map 500, 2 to 10 %
+of the picture (vines, a door frame, a sign on the floor still a brown smear) was blurrier than with
+every mip loaded, each part sharpening in one frame when its mip arrived; at rest the stock picture
+is the full one.
+
+**The patch** (`STREAMING_MIP_AHEAD`, four bytes): the `- 1` of the wanted mips (`subss xmm1,xmm2` at
+0x1C8942) is gone, so every instance asks for one mip more than before, clamped as before to the
+texture's own mips and to 5. A mip is loaded before the screen needs it, so its arrival changes
+nothing that is seen. In the same walk the blurred share summed over 50 poses went from 100 % of a
+picture to 4 % (a 51st pose, the first step, is left out: its stock frame was a long one and shows
+the step's motion blur). Nothing a match computes.
+
+**Cost** (the texture pool read from outside the game every 100 ms, the same walk held 2.5 s a pose):
+the table's slots (932 MiB at quality offset 0) are made at the start whatever is used; of them 305 MiB
+were in use at the most stock and 446 MiB with the patch, and patch 182 made 22 MiB of slots more
+(none stock; its budget is 256 MiB). With every streamed texture at its full size 737 MiB were in use
+and 164 MiB made. The slots
+are device textures; the game's address space was not measured (a load reads one mip more through
+the resources allocator, for its time).
+
+Checked: the exe built (`tools/test-build`), captures (`docs/notes/client_patch.md` 3.137). Not
+played; not run on Windows.
+
 ## Shader constants: a faster copy, no upload of unchanged bytes (patch 134, unreleased)
 
 The perf profile of a live rev54 game (the owner's, shooting) had shader_constant_buffer::set_memory
@@ -6657,6 +6700,37 @@ Not released.
 Run the combined native and menu regression with `tools/check distance-detail`.
 
 
+## Graphics rows: Lighting and Shaders (patch 344, unreleased)
+
+The owner (2026-12-10), from the options audit (`../docs/notes/graphics-options.md`): "Drop Lighting
+'Ultra', which is identical to High"; the Shaders row "merge to Low and High, with High using Ultra's
+cut-off". `patch_026g.py`'s `GRAPHICS_CHOICE_COUNTS`, `SHADING_SHADOW_CULL`, `GRAPHICS_DATA` and
+`OPTION_INDEX_CLAMP`:
+
+- Lighting offers Low, Medium, High (the count pushed at 0x262A79, 4 -> 3). No reader tells
+  `r_lighting_quality` 3 from 2: `options::use_ssr` (0x3CD460) compares `>= 2` and the shader macro
+  (`render_cc_u32::fill_macro` 0x3CD320) is 3 for 1, 2 and 3.
+- Shaders offers Low and High (0x262AB7, 4 -> 2; the list's second label `st_options_high`, 0xA74358).
+  `r_shading_quality`'s readers tell only 0 from the rest: the shader LOD (0x158D2C, 0x177417, and
+  `r_use_shader_lods` only there), the G-buffer's culls (0x17757A, 0x177ADE), the pre-rain pass
+  (0x17CB1B) and the macro (1, 2, 3 -> 3: the water's program and every material's) - but for the sun's
+  caster cull in `stage_shadow_direct::prepare_visibile_objects` (0x175218): the cascade's screen
+  threshold times 0.85, 0.75 or 0.5 for 1, 2 or 3 (1.0 at 0). Its two branches for 1 and 2 jump to 3's
+  0.5 (0x175239, 0x17523E): every value above Low keeps Ultra's casters. Distance detail (patch 19's
+  hooks around it, unchanged): Maximum skips the cull (0x175212), so there the values were already equal;
+  High scales the threshold by 2/3 after the factor (0x17528E); Normal uses it as it is.
+- Presets (0xA702B8): Ultra's Lighting 3 -> 2; High's and Ultra's Shaders 2 and 3 -> 1 (High). Minimum,
+  Low (0) and Medium (1, the stock default row) are unchanged. "Default settings" asks every row for its
+  last choice, which the list's own clamp makes High.
+- A saved old value: the command keeps it (the same picture as High, above); the list shows it as its
+  last choice. `options_item_int::initialize` (0x261130) takes the command's value as the index no
+  further than the item's count - 1 (+1Ch), where it stored its low byte; the preset comparison
+  (0x261310) then sees the index the list shows. The monitor list (the same initialize) has a count of
+  0 until it lists the monitors: no limit then.
+- What the merge changes in the picture: a player on Shaders Medium or High (stored 1 or 2) gets Ultra's
+  caster cull, more small sun-shadow casters in each cascade at Distance detail Normal and High (none at
+  Maximum). Not measured: no counter of the casters drawn was read.
+
 ## Replay file errors (patch 141, unreleased)
 
 A replay file that cannot be opened now shows **Couldn't open replay**, the
@@ -6939,6 +7013,13 @@ crate, which srp shares. Rust modules `technical_skills` and its siblings (`tech
   both saved after m_amount_ms: `technical.tank_save` / `tank_load` (6 bytes: a world-format
   change), cleared by `tank_construct` and both refills; x1.1 at `medical.movement` (order 2); its
   end at `battery.carrier_tick` (order 6). srp-validate's `OxygenTank` reads both.
+- The tank's own player modifiers (an oxygen pack's weight limit and energy cost rolls): a node
+  of each of its 68 floats (+108h) that is not 0, made at `technical.tank_construct`, linked into
+  its holder's current kit as `booster::add_modifiers` links a booster's at `technical.tank_refill`
+  (vtable +38h, a spawn) and `technical.tank_load` (a world load), its room freed at
+  `technical.tank_unmade` (0x33E2C0, ~oxygen_tank's entry). The game links none for a tank, so the
+  lobby's limit counted them and no match did (`technical-skills.md`, "The tank's own modifiers").
+  A simulation change.
 - Dexterous Hands (401) at `technical.battery_take` (0x338B61) and `technical.resupply_time`
   (0x2F8147, the ms passed at an ammo crate), Sapper (411) at `technical.defuse_time`
   (0x304F92), Rearm (433) at `technical.trap_shot` (0x305552, exit to its `ret 28h`) and
@@ -9043,3 +9124,52 @@ in the original and the build: 27 nodes and the 28th the first again in the orig
 events) and the next the first again in the build; the rooms of destroyed lists freed once each and
 their pools over their own nodes again; new rooms for lists built again; a heap that gives nothing.
 At four stack alignments (1636 cases). Not played.
+## A round's own bonuses (patch 342, unreleased)
+
+The 12.7x54 PT becomes a support round (the owner, 2026-12-09; `docs/notes/round-bonuses.md`). A
+round config's `data/srp_wall_pierce` r and `data/srp_chamber_time_k` k (ammo.tsv's `wall_pierce`
+and `chamber_k`; the PT's 0.4 and 0.75) are read when its data is loaded (`rounds.loaded`,
+ammo_data::load's entry 0x332440) and kept by the data's address until its item is destroyed
+(`rounds.item_gone`, 0x2FFC28). Patch 317's try_pierce weighs a wall as A / ((1 + w) + r) for a
+bullet of that round (its +40h); the chamber state's clip plays at its speed / k while the round is
+its weapon's ammunition (+538h; `rounds.chamber`, 0x30E592), so the bolt takes k of its time. A simulation change (the
+`next` row). `check_wall_pierce_026g.py` and `check_round_chamber_026g.py` (`tools/check
+wall-pierce`, `round-chamber`) run the sites in the build and the original (client_patch.md 3.139).
+Not played.
+
+## The view depth in 32 bits (patch 343, unreleased)
+
+The owner, map 500's corridor (spot 4), 2026-12-09: "shadow changing as you move the camera". Every
+stage after the G-buffer rebuilds its points from `$user$position`, the linear view depth, which
+create_targets (0x162DA0) made R16_FLOAT: steps of 2 mm from 2 m, 4 mm from 4 m, 8 mm from 8 m.
+Patch 240's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`) takes its normal and its
+samples' angles from neighbouring texels of it, and on a wall seen at a slant the steps read as
+corners: occlusion in bands along the lines of equal view depth, bent by the texel grid into arcs,
+which cross the wall as the camera turns. `POSITION_PRECISION` makes the target R32_FLOAT (DXGI 41;
+new_rt's format push at 0x163561) and gives 41 four bytes in bytes_per_pixel's table (0x162910;
+the table's 5 jumped through the jump table's missing sixth entry, since nothing made a format-41
+target before).
+
+Cost: 2 bytes a pixel of video memory (7 MiB at 2560x1440; the game's own count of its targets 364
+-> 371 MiB); LIKELY no address space of the process (a render target; not measured on Windows).
+
+Shown by headless captures (`../scripts/capture/capture.py`, map 500, the owner's settings,
+2560x1440, AO quality 2, no player): the right wall's points seen from two looks 6 degrees apart,
+blurred over 9 pixels, changed by a mean of 0.475 of 255 (99th percentile 2.94) with the live exe,
+0.110 (0.41) with this one, 0.106 (0.38) with the occlusion off; over the whole frame 0.40 -> 0.18,
+pixels changed by more than 2: 2.9 % -> 0.3 %. In a turn of 0.5 degrees a frame the same: 0.35 ->
+0.16. The occlusion's arcs are gone from the wall and the floor (`private/renders/image-stability/
+shade/`). Not played; not run on Windows. See `../docs/notes/renderer-026g.md` 1.1.
+
+## The players' icons: a frame's moves set on the markers (patch 321, unreleased)
+
+update_player_icons sends the icons movie every changed row of its table each frame, an Array of
+Objects to `root.set_player_icons_props`, which loops in ActionScript; an icon on the screen moves
+every frame, so that is an ActionScript call a frame. The patch (`icons_on_change`, site
+`player_icons.flush` 0x23ACBE, before the flush) sets a row whose only changes are its place and
+its alpha on its marker itself (`HUDIconLayer.markersById[id]`: `x`, `y`, `scaleY`, `scaleX` = z x
+baseScale, `alpha` = a / 255, the members and order of the movie's own code) and zeroes its dirty
+byte; the rest go the game's way, and the movie is invoked only on a frame with one. A movie without
+`markersById` gets every row the game's way. **Ships with the player icons movie of the same tree.**
+Nothing a match computes. `tools/check hud-icons-on-change` (Ruffle) compares the two ways marker by
+marker; docs/notes/hud-icons-on-change.md has the measurements. Not played.

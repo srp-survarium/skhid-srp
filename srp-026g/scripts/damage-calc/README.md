@@ -18,6 +18,7 @@ The rules follow the client's hit code: its functions are named in re-kit (`tool
 - `engine.js`: the hit pipeline. Pure functions; also runs under node (`test_sequence.js`: the shot sequence's pain math).
 - `rules.js`: modifications, Onyx and drugs.
 - `hud.js`, `hud.css`: the game-styled rows and cards (the lobby's bonus rows: icon, label with its card, a button per grade), shared with the wiki's simulators.
+- `state.js`: what the page keeps in the browser (`localStorage` `srp-dmg`), read back once into a state the page can draw: a weapon, piece or bonus a release retired, or a value not of its kind, gives way to the first visit's (`test_state.js`).
 - `ui.js`: the page logic.
 - `template.html`: the page shell.
 - `build_page.py`: inlines everything into one HTML file, or with `--site` writes the website's copy into `srp-026g/servers/web-server/damage/`.
