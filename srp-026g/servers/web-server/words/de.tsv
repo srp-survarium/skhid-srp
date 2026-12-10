@@ -1112,7 +1112,6 @@ A kill: {silver} silver, {xp} experience	Ein Kill: {silver} Silber, {xp} Erfahru
 A weapon's own rolls first, then gear, skills and artefacts	Zuerst die eigenen Modifikatoren der Waffe, dann Ausrüstung, Fähigkeiten und Artefakte
 After	Nach
 After armour = damage × (1 − (armour − penetration))	Nach Rüstung = Schaden × (1 − (Rüstung − Rüstungsdurchschlag))
-Aim and breath	Zielen und Atem
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Rüstung: alle getragenen Teile am getroffenen Körperteil, addiert; Rüstungsdurchschlag: auf jede Entfernung gleich
 At most {n} an item, one of a kind	Höchstens {n} pro Gegenstand, jeder von anderer Art
 Both at once	Beides zugleich
@@ -1189,7 +1188,6 @@ A hit {each} × {k}; the most {most}	Pro Treffer {each} × {k}; höchstens {most
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Ein Treffer: Schaden nach Rüstung × Anteil des Körperteils geht in seinen Pool, × sein Schmerzanteil in den Schmerz; Schmerzmittel senken den Schmerzanteil
 A hit: stamina −{base} × {k} = −{drain}	Ein Treffer: Ausdauer −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Zielzeit = die der Waffe × (1 + ihr Modifikator) × (1 + Summe unten)
-Aim {aim}; breath hold {hold}; sway × {sway}	Zielen {aim}; Atem anhalten {hold}; Schwanken × {sway}
 Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Atem anhalten {hold} × (1 + Summe unten); bis zum Ende gehalten oder verletzt: außer Atem, erst nach {wait} wieder anhalten
 Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Traglast {most}: Tempo {speed}, Sprint-Ausdauer ×{spend}, {sprint}
 Carried	Getragen
@@ -1205,7 +1203,6 @@ Weapon's aim time roll	Zielzeit-Modifikator der Waffe
 Weapon's reload roll	Nachlade-Modifikator der Waffe
 Weapon's stopping power roll	Stoppwirkungs-Modifikator der Waffe
 a leg breaks: no sprint, no jump for {time}	ein Bein bricht: kein Sprint, kein Sprung für {time}
-after armour {d}	nach Rüstung {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (Artefakt): Zielzeit {passive} getragen, {active} mehr, solange aktiv
 {name} (artefact, while active): slow × {k}	{name} (Artefakt, solange aktiv): Verlangsamung × {k}
 {name} (skill)	{name} (Fähigkeit)
@@ -1220,24 +1217,19 @@ after armour {d}	nach Rüstung {d}
 No players yet	Noch keine Spieler
 Side {n}	Seite {n}
 ★: strong, K/D {kd} or more	★: stark, K/D {kd} oder mehr
-{slot} roll	{slot}: Modifikation
 A hit	Pro Treffer
 A second	Pro Sekunde
 Acid	Säure
 Armour on {part}	Rüstung: {part}
-Behind the first part: the weapon's least damage; penetration × (least ÷ damage)	Hinter dem ersten Teil: der geringste Schaden der Waffe; Rüstungsdurchschlag × (geringster ÷ Schaden)
 Blunt	Aufprall
 Burner	Brenner
 Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Schaden pro Sekunde × (1 − (Isolierung − Durchdringung der Zone)), an jedem Teil, das sie trifft
 Dead in {time}	Tot nach {time}
-Each part's own armour; a pool hit twice takes only the bigger hit	Jeder Teil mit eigener Rüstung; ein zweimal getroffener Pool nimmt nur den größeren Treffer
 Electra	Elektra
 Empty in	Leer nach
 Frogs	Frösche
 Fruit	Früchte
 Gas	Gas
-Hit {n}	Treffer {n}
-Loses	Verliert
 No damage	Kein Schaden
 Not lethal	Nicht tödlich
 One bullet, two parts	Eine Kugel, zwei Teile
@@ -1256,8 +1248,18 @@ roll	Modifikation
 {name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (Fähigkeit): nur Kugeln und Splitter in einer Zone, nicht die Zone selbst
 {name}, while on: no toxins through the face	{name}, solange an: keine Gifte durchs Gesicht
 {name}: infection from toxins × {k}	{name}: Infektion durch Gifte × {k}
-{pool} −{most}, not −{sum}	{pool} −{most}, nicht −{sum}
 Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Gewicht = Gewicht jedes Gegenstands × (1 + seine Gewichtsmodifikatoren) × Anzahl; eine Patrone wiegt das Magazingewicht ÷ seine Größe, auch in der Waffe
 Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Grenze = {max} kg + Auswahl unten; t = (Gewicht − {min}) ÷ (Grenze − {min}), von 0 bis 1
 Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Tempo {speed} × (1 + Verringerungen unten) × t; Sprint-Ausdauer × (1 + {spend} × t); an der Grenze kein Sprint
 Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Außerdem: an der Traggrenze, mit einer Batterie oder dem Jagd-Artefakt in der Hand, beim Zielen, Schießen, Ducken oder Rückwärtsgehen
+Aim time {time}	Zielzeit {time}
+Breath hold	Atem anhalten
+Breath hold {time}	Atem anhalten {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Fliegt weiter mit seinem Schaden auf weite Entfernung: {damage} (der Rüstungsdurchschlag sinkt mit: {from} → {to})
+Hits {part}: {damage} after its armour	Trifft {part}: {damage} nach der Rüstung
+Pain takes {share} of it: {damage}	Der Schmerz nimmt {share} davon: {damage}
+Sway	Schwanken
+Sway × (1 + the sum below)	Schwanken × (1 + Summe unten)
+Sway × {k}	Schwanken × {k}
+{name} takes it to {damage}	{name} senkt auf {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — nur der größere Treffer zählt, nicht {a} + {b}

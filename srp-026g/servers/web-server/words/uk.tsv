@@ -1112,7 +1112,6 @@ A kill: {silver} silver, {xp} experience	Вбивство: {silver} срібла
 A weapon's own rolls first, then gear, skills and artefacts	Спершу власні модифікатори зброї, потім спорядження, навички й артефакти
 After	Через
 After armour = damage × (1 − (armour − penetration))	Після броні = ушкодження × (1 − (броня − бронебійність))
-Aim and breath	Приціл і дихання
 Armour: every worn item on the part hit, added; penetration: the same at any distance	Броня: усі вдягнені речі на ураженій частині, разом; бронебійність: однакова на будь-якій дистанції
 At most {n} an item, one of a kind	Не більше {n} на предмет, кожен свого виду
 Both at once	Обидва одночасно
@@ -1189,7 +1188,6 @@ A hit {each} × {k}; the most {most}	Влучання {each} × {k}; найбі�
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Влучання: ушкодження після броні × частка частини тіла йде в її пул, а × її частка болю — в біль; знеболювальні зменшують частку болю
 A hit: stamina −{base} × {k} = −{drain}	Влучання: енергія −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Час прицілювання = зброї × (1 + її модифікатор) × (1 + сума нижче)
-Aim {aim}; breath hold {hold}; sway × {sway}	Приціл {aim}; затримка дихання {hold}; хитання × {sway}
 Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Затримка дихання {hold} × (1 + сума нижче); до кінця або після поранення: задишка, нова затримка лише через {wait}
 Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Вантажопідйомність {most}: швидкість {speed}, енергія на біг ×{spend}, {sprint}
 Carried	Вантаж
@@ -1205,7 +1203,6 @@ Weapon's aim time roll	Модифікатор часу прицілювання 
 Weapon's reload roll	Модифікатор перезаряджання зброї
 Weapon's stopping power roll	Модифікатор зупиняючої дії зброї
 a leg breaks: no sprint, no jump for {time}	нога ламається: без бігу і стрибків {time}
-after armour {d}	після броні {d}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (артефакт): час прицілювання {passive} у слоті, ще {active} під час дії
 {name} (artefact, while active): slow × {k}	{name} (артефакт, під час дії): сповільнення × {k}
 {name} (skill)	{name} (навичка)
@@ -1220,24 +1217,19 @@ after armour {d}	після броні {d}
 No players yet	Гравців ще немає
 Side {n}	Сторона {n}
 ★: strong, K/D {kd} or more	★: сильний, K/D {kd} і більше
-{slot} roll	{slot}: модифікатор
 A hit	За влучання
 A second	За секунду
 Acid	Кислота
 Armour on {part}	Броня: {part}
-Behind the first part: the weapon's least damage; penetration × (least ÷ damage)	За першою частиною: найменше ушкодження зброї; бронебійність × (найменше ÷ ушкодження)
 Blunt	Удар
 Burner	Жарка
 Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Ушкодження за секунду × (1 − (ізоляція − проникність зони)), на кожну частину, яку вона б'є
 Dead in {time}	Смерть за {time}
-Each part's own armour; a pool hit twice takes only the bigger hit	Кожна частина зі своєю бронею; пул, у який влучили двічі, бере лише більше влучання
 Electra	Електра
 Empty in	Порожній за
 Frogs	Жаби
 Fruit	Плоди
 Gas	Газ
-Hit {n}	Влучання {n}
-Loses	Втрачає
 No damage	Без ушкоджень
 Not lethal	Не смертельно
 One bullet, two parts	Одна куля, дві частини
@@ -1256,8 +1248,18 @@ roll	модифікатор
 {name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (навичка): лише кулі й уламки в зоні, не сама зона
 {name}, while on: no toxins through the face	{name}, поки ввімкнено: жодних токсинів через обличчя
 {name}: infection from toxins × {k}	{name}: інфекція від токсинів × {k}
-{pool} −{most}, not −{sum}	{pool} −{most}, а не −{sum}
 Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Вага = вага кожного предмета × (1 + його модифікатори ваги) × кількість; набій важить вагу магазина ÷ його місткість, і в зброї теж
 Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Ліміт = {max} кг + вибране нижче; t = (вага − {min}) ÷ (ліміт − {min}), від 0 до 1
 Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Швидкість {speed} × (1 + зменшення нижче) × t; витрата витривалості на спринт × (1 + {spend} × t); на ліміті без спринту
 Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Також: на ліміті ваги, з батареєю чи артефактом полювання в руках, під час прицілювання, стрільби, присідання чи ходу назад
+Aim time {time}	Час прицілювання {time}
+Breath hold	Затримка дихання
+Breath hold {time}	Затримка дихання {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Летить далі з ушкодженням на дальній дистанції: {damage} (бронебійність падає разом із ним: {from} → {to})
+Hits {part}: {damage} after its armour	Влучає в {part}: {damage} після броні
+Pain takes {share} of it: {damage}	Біль бере {share} від нього: {damage}
+Sway	Хитання
+Sway × (1 + the sum below)	Хитання × (1 + сума нижче)
+Sway × {k}	Хитання × {k}
+{name} takes it to {damage}	{name} зменшує до {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — рахується лише більше влучання, а не {a} + {b}

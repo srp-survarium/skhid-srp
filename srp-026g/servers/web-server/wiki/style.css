@@ -640,3 +640,6 @@ details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overfl
 .fx-chip .fx-icon { height:16px; vertical-align:-3px }
 .formula .f .fx-icon { height:22px }
 .fx-glyph { width:16px; height:16px; margin-right:4px; vertical-align:-3px }
+/* A card's numbered steps (wiki/formulas.js `stepList`) */
+.fx-steps { margin:0; padding-left:1.4em; font:.82rem/1.5 var(--data); color:var(--ink-2) }
+.fx-piece { grid-template-columns:36px auto; grid-template-rows:auto }

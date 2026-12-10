@@ -1771,15 +1771,7 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             &routes(lang),
             Some("parts"),
         ),
-        card(
-            &lang.t("One bullet, two parts"),
-            &[
-                lang.t("Behind the first part: the weapon's least damage; penetration × (least ÷ damage)"),
-                lang.t("Each part's own armour; a pool hit twice takes only the bigger hit"),
-            ],
-            "",
-            Some("through"),
-        ),
+        card(&lang.t("One bullet, two parts"), &[], "", Some("through")),
     ];
 
     let (pool_table, shown) = pools(lang);
@@ -2001,16 +1993,25 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             Some("reload"),
         ),
         card(
-            &lang.t("Aim and breath"),
-            &[
-                lang.t("Aim time = the weapon's × (1 + its roll) × (1 + the sum below)"),
-                lang.tf(
-                    "Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}",
-                    &[("hold", &secs(player.breath_hold)), ("wait", &secs(player.out_of_breath))],
-                ),
-            ],
+            &lang.t("Aim time"),
+            &[lang.t("Aim time = the weapon's × (1 + its roll) × (1 + the sum below)")],
             "",
             Some("aim"),
+        ),
+        card(
+            &lang.t("Breath hold"),
+            &[lang.tf(
+                "Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}",
+                &[("hold", &secs(player.breath_hold)), ("wait", &secs(player.out_of_breath))],
+            )],
+            "",
+            Some("breath"),
+        ),
+        card(
+            &lang.t("Sway"),
+            &[lang.t("Sway × (1 + the sum below)")],
+            "",
+            Some("sway"),
         ),
     ];
 
@@ -2235,6 +2236,8 @@ mod tests {
                 "respawn",
                 "fall",
                 "aim",
+                "breath",
+                "sway",
                 "bullet",
                 "walls",
                 "regeneration",
