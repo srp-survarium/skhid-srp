@@ -3863,6 +3863,8 @@ st_srp_ammo_scar_ap_desc	Бранябойныя патроны 7.62x51 для FN
 st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H
 st_srp_ammo_slug	Куля
 st_srp_ammo_stats	Характарыстыкі патронаў
+st_srp_antialiasing_hint	Згладжвае зубчастыя краі.\n+ 2xTAA: самыя ўстойлівыя краі; FXAA: амаль бясплатна\n- 2xTAA крыху зніжае частату кадраў; FXAA змякчае выяву\n- Выкл: парэнчы, драты і трава мігцяць пры руху
+st_srp_ao_quality_hint	Мяккія цені ў кутах і там, дзе рэчы дакранаюцца.\n+ HDAO устойлівей за SSAO; SSDO таксама прыглушае святло лямпаў і сонца\n- Кожны крок зніжае частату кадраў, SSDO найбольш\n- SSAO можа даваць слабыя палосы на нахіленых сценах
 st_srp_armor_zone_arms	Рукі
 st_srp_armor_zone_back	Спіна
 st_srp_armor_zone_chest	Грудзі і шыя
@@ -3930,6 +3932,7 @@ st_srp_crosshair_hidden	Схаваны прыцэл
 st_srp_crosshair_static	Статычны прыцэл
 st_srp_crouch_speed	Хуткасць у прысядзе
 st_srp_deep_pockets_name	Збіральнік
+st_srp_distance_detail_hint	Як далёка рэчы, трава і цені захоўваюць поўную дэталізацыю.\n+ Максімум: пры руху нішто не мяняе форму\n- Вышэй: ніжэйшая частата кадраў, большая нагрузка на працэсар
 st_srp_equipment029_bm_back_6_desc	Апісанне пакуль недаступнае.
 st_srp_equipment029_bm_back_6_name	Заплечнік вартавога
 st_srp_equipment029_bm_back_8_desc	Апісанне пакуль недаступнае.
@@ -4185,6 +4188,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Апісанне пакуль неда�
 st_srp_equipment069_snow_20_torso_7_name	Бронекамізэлька "Снег-20"
 st_srp_face	Твар
 st_srp_face_card	Твар %1$s
+st_srp_fullscreen_hint	Гульня займае ўвесь экран.\n+ Часта раўнейшыя кадры і меншая затрымка кіравання\n- Alt+Tab у іншыя праграмы павольнейшы
+st_srp_graphics_preset_hint	Задае ўсе налады якасці ніжэй адразу.\n+ Вышэй: больш дэталяў, мякчэйшыя цені, багацейшае святло\n- Вышэй: ніжэйшая частата кадраў\nЗгладжванне і раздзяляльнасць не мяняюцца.
 st_srp_grenade_throw_time	Час кідка гранаты
 st_srp_grip_slot	Рукаяць
 st_srp_hide_quests_option	Схаваць заданні
@@ -4285,6 +4290,7 @@ st_srp_keys_movement	Рух
 st_srp_keys_talk	Сувязь
 st_srp_language_option	Мова:
 st_srp_language_restart	Прыменіцца пасля перазапуску.
+st_srp_lighting_quality_hint	Сонечнае святло і адлюстраванні.\n+ Высока: адлюстраванні ў вадзе і на мокрай падлозе\n- Высока: ніжэйшая частата кадраў
 st_srp_loadout_block_ammo	Мала патронаў да зброі
 st_srp_loadout_block_locked	Гэты профіль закрыты
 st_srp_loadout_block_maintenance	Хутка тэхнічныя работы: праз %1$s хв
@@ -4430,13 +4436,16 @@ st_srp_mode_roulette_high	FFA: Рулетка
 st_srp_mode_roulette_low	FFA: Рулетка
 st_srp_mode_roulette_mid	FFA: Рулетка
 st_srp_mode_team_deathmatch	Камандны бой
+st_srp_motion_blur_quality_hint	Размывае выяву пры паваротах.\n+ Рух здаецца плаўнейшым пры нізкай частаце кадраў\n- Пры павароце горш відаць; кожны ўзровень каштуе аднолькава\nПатрэбна постапрацоўка вышэй за Мінімум.
 st_srp_mouse_lock_option	Зафіксаваць вертыкальную адчувальнасць
 st_srp_mouse_vertical_option	Вертыкальная адчувальнасць
 st_srp_muzzle_slot	Дульная прылада
 st_srp_no_muzzle_flash	Без успышкі
 st_srp_optics	Оптыка
 st_srp_options_hud	Інтэрфейс бою:
+st_srp_particles_quality_hint	Асвятленне дыму, агню і іскраў.\n+ Вышэй: больш лямпаў асвятляюць дым\n- Амаль не ўплывае на частату кадраў
 st_srp_percent_per_second	%/с
+st_srp_perf_readout_hint	Паказвае ў матчы частату кадраў і што яе абмяжоўвае.\n+ Падказвае, якую наладу знізіць\n- Займае крыху месца на экране
 st_srp_perf_readout_option	Паказчык прадукцыйнасці
 st_srp_pierce_brick	Цэгла, сталь
 st_srp_pierce_car	Аўтамабіль
@@ -4451,6 +4460,7 @@ st_srp_players_favourite_weapon	Улюбёная зброя
 st_srp_players_title	Гульцы
 st_srp_points_spent	Балаў выдаткавана
 st_srp_possible_modifiers	Магчымыя мадыфікатары
+st_srp_post_process_quality_hint	Сонечныя промні, размыццё руху і плаўнае зацяненне.\n+ Высока: найтанчэйшыя промні, зацяненне (АО) без мігцення\n- Невялікае зніжэнне частаты кадраў\n- Мінімум: без размыцця руху, 2xTAA размазвае рухомае
 st_srp_pvb_at_limit	Ужо ідзе максімум матчаў з ботамі адначасова, паспрабуйце праз хвіліну
 st_srp_pvb_at_limit_count	Ужо ідзе максімум матчаў з ботамі адначасова (%1$s/%2$s), паспрабуйце праз хвіліну
 st_srp_pvb_busy	%1$s (занята)
@@ -4486,6 +4496,7 @@ st_srp_regeneration_stamina	Аднаўленне энергіі
 st_srp_regeneration_to	Рэгенерацыя да %1$s за
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
+st_srp_renderer_hint	Як гульня кіруе відэакартай. Дзейнічае пасля перазапуску.\n+ Vulkan: плаўней на некаторых ПК\n- Vulkan бярэ больш памяці і можа вылятаць на некаторых AMD
 st_srp_renderer_option	Рэндар
 st_srp_replay_asking	Запытваем у сервера матча паўтор гэтага матча…
 st_srp_replay_being_made	Паўтор ствараецца з запісу матча. Так бывае, калі гэты матч глядзяць упершыню, і гэта займае крыху часу.\nГэтае акно можна закрыць: сервер працягне яго ствараць.\n\n%1$s
@@ -4513,6 +4524,7 @@ st_srp_replay_still_preparing	Паўтор яшчэ рыхтуецца. Серв
 st_srp_replay_title	Глядзець паўтор
 st_srp_replay_waiting	Чаканне: %1$s с.
 st_srp_reroll_description	Можна змяніць любы мадыфікатар прадмета, колькі заўгодна разоў. Потым выберыце адзін з трох выпадковых мадыфікатараў.
+st_srp_resolution_hint	Колькі пікселяў малюе гульня.\n+ Вышэй: выразнейшая выява\n- Вышэй: ніжэйшая частата кадраў
 st_srp_rooms_all	Усе
 st_srp_rooms_all_rooms	Усе пакоі
 st_srp_rooms_any	Любы
@@ -4663,6 +4675,8 @@ st_srp_set_viper	Гадзюка
 st_srp_set_warrior	Воін
 st_srp_set_watchman	Вартавы
 st_srp_set_zubr_um4	Зубр УМ-4
+st_srp_shading_quality_hint	Наколькі дэталёвыя паверхні і вада.\n+ Высока: поўны рэльеф, вада з ценямі, дробязь на месцы\n- Высока: менш кадраў, чым Нізка\nНізка: плоскія паверхні, простая вада, дробязь знікае раней.
+st_srp_shadow_quality_hint	Наколькі выразныя цені і як далёка яны сягаюць.\n+ Вышэй: мяккія ўстойлівыя краі; Ультра найвыразнейшая ўдалечыні\n- Вышэй: ніжэй частата кадраў; Ультра бярэ больш відэапамяці\n- Нізка: кароткія зубчастыя цені мігцяць, трава без ценяў
 st_srp_shop_not_owned	Схаваць наяўныя
 st_srp_shop_not_owned_hint	Паказваць толькі тое, чаго ў вас няма
 st_srp_side_left	Злева

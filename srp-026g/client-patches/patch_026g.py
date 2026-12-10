@@ -2955,6 +2955,48 @@ MAP_ID_READERS = tuple(
 # No relocation is under the site.
 EMPTY_SHOT_QUIET = (0x30EC1F, bytes.fromhex("0f848d000000"), bytes.fromhex("90e98d000000"))
 
+# The Graphics rows' choices (patch 344, README "Graphics rows: Lighting and Shaders"; docs/notes/graphics-options.md).
+# Lighting offers Low, Medium, High: nothing tells r_lighting_quality 3 from 2 (its readers compare `>= 2`,
+# options::use_ssr 0x3CD460; render_cc_u32::fill_macro 0x3CD320 gives 1, 2 and 3 the one permutation 3).
+# Shaders (r_shading_quality) offers Low and High: its readers tell only 0 from the rest (the shader LOD at
+# 0x158D2C and 0x177417, the G-buffer culls 0x17757A and 0x177ADE, the pre-rain pass 0x17CB1B, the macro)
+# but for the sun-shadow caster cull, whose factor of the cascade's screen threshold was 0.85, 0.75 and 0.5
+# for 1, 2 and 3 (0x175224..0x175245): 1 and 2 jump to 3's 0.5 too (SHADING_SHADOW_CULL; the patch 19 hooks
+# around it, 0x175212 and 0x17528E, are untouched). The lists are built with fewer choices (the counts
+# pushed at 0x262A79 and 0x262AB7, options_tab 0x262300); the Shaders list's second label is "High" (its
+# table 0xA74354 is its own; the entry is an address in the image, as before, under its relocation).
+# The presets (0xA702B8, 28h a row, copied to 0x1F1B188 at 0x1FFA1A) give each row a choice it shows:
+# Lighting Ultra 3 -> 2; Shaders High 2 -> 1, Ultra 3 -> 1 (Minimum and Low 0, Medium 1, the default
+# row, stay). A user.cfg's old value stays the command's (the same picture: as above); the list shows it as
+# its last choice: options_item_int::initialize (0x261130) takes the command's value as the index no
+# further than the item's last (+1Ch, the count; +1Dh and +1Eh, as before), where it took its low byte.
+# The monitor list (r_monitor_index, the same initialize) has its count at +1Ch too (0 until it lists the
+# monitors: no limit then). No relocation is under a code site.
+GRAPHICS_CHOICE_COUNTS = ((0x262A79, bytes.fromhex("6a04"), bytes.fromhex("6a03")),   # Lighting: 3 choices
+                          (0x262AB7, bytes.fromhex("6a04"), bytes.fromhex("6a02")))   # Shaders: 2 choices
+SHADING_SHADOW_CULL = ((0x175239, bytes.fromhex("741e"), bytes.fromhex("740a")),     # 1: je to 3's 0.5
+                       (0x17523E, bytes.fromhex("740f"), bytes.fromhex("7405")))     # 2: the same
+GRAPHICS_DATA = ((0xA74358, struct.pack("<I", 0xA06268), struct.pack("<I", 0xA06258)),  # Shaders' 2nd: st_options_high
+                 (0xA70364, struct.pack("<I", 3), struct.pack("<I", 2)),     # Ultra preset: Lighting High
+                 (0xA70340, struct.pack("<I", 2), struct.pack("<I", 1)),     # High preset: Shaders High
+                 (0xA70368, struct.pack("<I", 3), struct.pack("<I", 1)))     # Ultra preset: Shaders High
+OPTION_INDEX_CLAMP = (0x261130,
+                      bytes.fromhex("8b410885c0740e8b40408a108ac288511e88411dc3" "c6411e008a511e88511dc3"),
+                      bytes.fromhex("33c0"          # xor eax,eax          (no command: index 0)
+                                    "8b5108"        # mov edx,[ecx+8]      the command
+                                    "85d2"          # test edx,edx
+                                    "7410"          # je store
+                                    "8b5240"        # mov edx,[edx+40h]    its value's place
+                                    "8b02"          # mov eax,[edx]        the value
+                                    "0fb6511c"      # movzx edx,byte [ecx+1Ch]   the count
+                                    "4a"            # dec edx              the last index
+                                    "3bc2"          # cmp eax,edx
+                                    "7602"          # jbe store
+                                    "8bc2"          # mov eax,edx
+                                    "88411e"        # store: mov [ecx+1Eh],al
+                                    "88411d"        # mov [ecx+1Dh],al
+                                    "c3"))          # ret
+
 
 def weapon_camo_va(late_join):
     """Where `.srpw` is: the page after the death camera's, `.srpc`'s first."""
@@ -4849,6 +4891,10 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
                     sys.exit("a base relocation under a reader of the options' map")
                 patch(data, *EMPTY_SHOT_QUIET)
+                for change in GRAPHICS_CHOICE_COUNTS + SHADING_SHADOW_CULL + (OPTION_INDEX_CLAMP,):
+                    patch(data, *change)
+                for change in GRAPHICS_DATA:
+                    patch_section_value(data, *change)
                 patch(data, *EXPAND_TEXT_NAMES)
                 for change in BATTERY_COOK_REQUESTS:
                     patch(data, *change)
