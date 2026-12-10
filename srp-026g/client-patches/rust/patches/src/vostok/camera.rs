@@ -217,28 +217,3 @@ impl<'t> Orbit<'t> {
 fn place(m: &[f32; 16]) -> Vec3 {
     Vec3::new(m[12], m[13], m[14])
 }
-
-/// The camera a frame was drawn with, as stage_postprocess::execute holds it
-/// at its end (`postprocess.view_kept`, the render thread's): the renderer
-/// context's eye (world), its view's forward (world) and its projection's
-/// third row's x and y, the temporal anti-aliasing jitter in clip units (0
-/// without it; push_jittering 0x1BE4A0 sets the jittered projection for the
-/// frame's draw).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Drawn {
-    pub eye: [f32; 3],
-    pub forward: [f32; 3],
-    pub jitter: [f32; 2],
-}
-
-/// The frame's camera at `postprocess.view_kept`.
-pub fn drawn(ctx: &Context<'_>) -> Option<Drawn> {
-    // SAFETY: the context is this site's: ESI the renderer context the
-    // post-process stage draws with, alive for the renderer's life, its eye,
-    // view and projection written for this frame on this thread.
-    let (eye, view, projection): ([f32; 3], [f32; 16], [f32; 16]) = unsafe {
-        let context = raw::site::postprocess_view_kept::context(ctx)?;
-        (floats(context.eye()), floats(context.view()), floats(context.projection()))
-    };
-    Some(Drawn { eye, forward: [view[2], view[6], view[10]], jitter: [projection[8], projection[9]] })
-}

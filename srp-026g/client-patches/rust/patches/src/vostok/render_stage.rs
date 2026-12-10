@@ -535,32 +535,3 @@ mod postprocess_tests {
         assert!(!last_pass(3, 0, 0, 0));
     }
 }
-
-/// `taa.jitter_offsets`: the frame's jitter, in pixels, whichever of the two
-/// stock places (+-0.25) push_jittering picked: both pairs on its frame
-/// ([esp+18h] and [esp+20h], EAX the one it reads next) are written.
-pub fn set_jitter(ctx: &mut Context<'_>, offset: [f32; 2]) {
-    // SAFETY: the site's ESP is push_jittering's frame, whose four floats at
-    // +18h..+24h it wrote just before (0x1BE53E..0x1BE550) and reads through
-    // EAX after the site, on this thread.
-    unsafe {
-        let Some(frame) = raw::site::taa_jitter_offsets::frame(ctx) else { return };
-        for (x, y) in [(frame.even_x(), frame.even_y()), (frame.odd_x(), frame.odd_y())] {
-            x.write(offset[0]);
-            y.write(offset[1]);
-        }
-    }
-}
-
-/// `postprocess.taa_frame_index`: the TAA's `frame_index` constant (stock:
-/// the scene view's frame parity), ECX the int the replayed span stores.
-pub fn set_taa_frame_index(ctx: &mut Context<'_>, index: u32) {
-    ctx.set_reg(Reg::Ecx, index);
-}
-
-/// `postprocess.history_source`'s `chosen` exit with the history's copy
-/// taken from $user$present (render target 34h), the resolve's picture,
-/// instead of $user$albedo (0Dh), its input: ECX the index get_t takes.
-pub fn history_from_resolve(ctx: &mut Context<'_>) {
-    ctx.set_reg(Reg::Ecx, 0x34);
-}

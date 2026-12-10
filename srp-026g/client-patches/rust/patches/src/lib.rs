@@ -205,8 +205,6 @@ pub mod god_rays_once;
 pub mod forward_sky_copy;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;
-// patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
-pub mod taa_accumulate;
 // patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
 pub mod simd_dispatch;
 // patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)

@@ -1282,10 +1282,8 @@ look"): `aberration.ps`'s overdose, carried in aberration_parameters.w, which no
 `renderer::render` calls it at 0x13D3E3) adds (2 jx / width, 2 jy / height) to the third row of
 the context's projection (+4F58h) and returns it as it was: (jx, jy) is (0.25, -0.25) or
 (-0.25, 0.25) pixels by bit 0 of scene view +1DE08h (the constants 0xA2D724, 0xA2DB64). The two
-frames sample a still surface half a pixel apart on each axis. PROVEN (code); the bit alternates
-every frame: OBSERVED (the capture rig's bursts log each frame's projection at the post-process's
-end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 347 replaces the pair
-by eight places (below, "Accumulating resolve").
+frames sample a still surface half a pixel apart on each axis. PROVEN (code); that the bit
+alternates every frame is 0.21d's reading, not traced here.
 
 **First person** (patch 215, `first_person_motion`). The gun and the hands are skinned: no motion,
 their own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
@@ -1403,49 +1401,6 @@ a bound it rounds past and takes no history: `@3` has a slack there). `@3`'s DXB
 game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur off: thirteen poses
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
-
-**Accumulating resolve** (`temporal-aa@5` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
-"the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
-its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
-still view; in motion they decide per pixel and per frame whether the other sample may count, and
-where it may not the pixel is the frame's own sample, a quarter pixel one way and then the other:
-thin and distant things (spot 3's handrails) crawl as the player walks. Patch 347 takes the history
-from the resolve's picture ($user$present, before the motion blur; `client-patches/README.md`) and
-moves the jitter through the Halton (2, 3) sequence's first eight places; the resolve:
-
-- reprojects the pixel's surface into the history as `@4` does (camera motion from the depth, a
-  flagged mesh's vector, a skinned or held mesh at the same pixel) and reads the history there
-  through a Catmull-Rom filter (five bilinear reads), so that following motion does not soften it
-  frame after frame;
-- bounds it by the 3 x 3 neighbourhood of the current frame (YCoCg, mean +- 1.25 deviations within
-  the extremes), clipping it towards the bound's centre; a detail thinner than a pixel is kept, as
-  in `@3`, where the history on both sides of it along a line through it fits the colours around the
-  pixel now, but only where no neighbour across a depth step has moved apart from the pixel (`@4`'s
-  test), in motion too;
-- adds a share of this frame: 0.1, up to 0.2 for a surface that moves 4 px a frame or more (each
-  frame of motion resamples the history), at least 0.5 where a skinned or held mesh's history is
-  unsure (it writes no motion: the frame before, bounded by the colours around, and nothing older);
-  the frame's sample is its 3 x 3 samples weighted by exp(-8 d^2) of their distance from the pixel's
-  centre after the jitter (the place from `frame_index`, the patch's), and the frame counts by its
-  nearest sample's weight, so the picture is that filter's and not the pixel's whole square's.
-
-The targets stay R8G8B8A8 (gamma-encoded): with a share of 0.1 a frame within 5 levels of the history leaves it as it
-is (the change rounds away), so a converged pixel stays within 5 levels of its mean; that is an error fixed in
-place, not a flicker. No new target, no memory. Anti-aliasing off and FXAA run none of it.
-
-Measured (2026-12-10, the capture rig's bursts, map 500 at 2560 x 1440, the owner's settings with
-motion blur off, revision 90 content with `@5` over it; `private/renders/image-stability/taa/`):
-the change of each pixel from the frame before, moved onto it by optical flow, at the far stairs'
-handrails (spot 3) walking 3.5 m/s: off 6.3, FXAA 6.6, `@4` 5.6, `@5` 2.1 (luma levels); turning
-30 deg/s: 7.0, 7.2, 3.7, 2.0; the posters' wall walking towards it (spot 1): 1.40, 1.60, 1.10, 0.79.
-Blurred alike by 1 px first, the handrails walking 2.2, 2.3, 2.0, 0.7. A still view: no mode moves
-more than another (the floor of 0.6 there is every mode's). Sharpness standing, `@4`'s (the mean
-|Laplacian| on the posters' wall 7.0 against 7.6, off 9.3); walking, softer (the handrails 31
-against 46, off 67), as each frame of motion resamples the history. OBSERVED. The jitter's place
-and the projection's offset the resolve reads were shown by a debug build drawing them into a
-corner (each the place the rig's log has for that frame). Not seen: a moving character or the gun
-(no player in a capture), Windows, other GPUs, the pass's GPU time (it reads 32 texels a pixel, 40
-where the sub-pixel test runs; `@4` 30 and 38).
 
 ### 10.2 Motion blur
 
