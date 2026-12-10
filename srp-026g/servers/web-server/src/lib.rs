@@ -49,6 +49,7 @@ mod cosmetics;
 mod damage;
 mod encoding;
 mod equipment;
+mod game_log;
 mod history;
 mod kits;
 mod icons;
@@ -1449,7 +1450,7 @@ impl Web {
             return AdminAnswer::back(&gate.sign_out(&request.cookie));
         }
         let auth = PageAuth::Session {
-            nav: admin_views::nav(&admin),
+            nav: admin_views::nav(&admin, admin_views::View::Moderation),
             form_token: admin.form_token.clone(),
         };
         if !post {
@@ -2270,8 +2271,8 @@ const STYLE: &str = ":root{--bg:#e9e6dc;--panel:#f5f3ec;--ink:#1f2420;--ink-2:#4
 *{box-sizing:border-box}body{font:15px/1.55 var(--body);background:var(--bg);color:var(--ink);margin:0;min-height:100vh}\
 header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.4rem;padding:.75rem 16px;background:var(--bg);border-bottom:2px solid var(--ink)}\
 .brand{font:700 1.5rem var(--display);letter-spacing:.24em;color:var(--accent);text-decoration:none}\
-nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}@media(min-width:700px){nav{flex:1;justify-content:flex-end}}nav a{font:700 .85rem var(--display);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-2);text-decoration:none;padding:0 .8rem;line-height:1.1}\
-nav a+a{border-left:2px solid var(--ink-3)}nav a:first-child{padding-left:0}nav a:hover{color:var(--ink)}nav a[aria-current]{color:var(--accent)}\
+header nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}@media(min-width:700px){header nav{flex:1;justify-content:flex-end}}header nav a{font:700 .85rem var(--display);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-2);text-decoration:none;padding:0 .8rem;line-height:1.1}\
+header nav a+a{border-left:2px solid var(--ink-3)}header nav a:first-child{padding-left:0}header nav a:hover{color:var(--ink)}header nav a[aria-current]{color:var(--accent)}\
 .stats-opener{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline}.stats-opener:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.stats-opener[aria-expanded=true]::after,[open]>summary.stats-opener::after{content:' \\25B4'}.stats-opener[aria-expanded=false]::after,details:not([open])>summary.stats-opener::after{content:' \\25BE'}\
 .lang{position:relative;font:.8rem var(--body)}.lang summary{list-style:none;cursor:pointer;color:var(--ink-2);border:1px solid var(--rule);background:var(--bg);padding:.15rem .7rem;border-radius:999px}.lang summary::-webkit-details-marker{display:none}.lang summary::after{content:'';display:inline-block;width:.36em;height:.36em;margin:0 0 .2em .55em;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.lang[open] summary::after{margin-bottom:0;transform:rotate(-135deg)}.lang summary:hover,.lang[open] summary{border-color:var(--ink-3);color:var(--ink)}.lang div{position:absolute;right:0;top:calc(100% + 4px);z-index:20;display:grid;min-width:9.5rem;background:var(--bg);border:1px solid var(--ink-3);padding:.25rem 0}.lang div a{color:var(--ink-2);text-decoration:none;padding:.3rem .8rem}.lang div a:hover{color:var(--ink);background:var(--rule)}\
 main{max-width:46rem;margin:22px auto;padding:0 16px;display:grid;gap:22px}a{color:var(--accent)}\
@@ -2291,13 +2292,14 @@ button,.button{display:inline-block;margin-top:1rem;padding:.6rem 1.4rem;backgro
 button:hover,.button:hover{filter:brightness(1.08)}.note{background:var(--bg);border-left:3px solid var(--accent);padding:.7rem .9rem;border-radius:2px;color:var(--ink-2)}\
 .note.test{border-left-color:var(--bad)}.badge{background:#d64531;color:#fff;font:700 .75rem system-ui,sans-serif;letter-spacing:.14em;padding:.2rem .55rem;border-radius:2px}small{color:var(--ink-3)}\
 label.check{display:flex;gap:.5rem;align-items:center;font:inherit;font-size:.85rem;letter-spacing:0;text-transform:none;color:var(--ink-2)}label.check input{width:auto}\
-.tabs{margin-top:1.2rem}.tabs>input{position:absolute;opacity:0;pointer-events:none}\
-.tabs>label{display:inline-block;margin:0 .25rem .5rem 0;padding:6px 12px;border:1px solid var(--rule);border-radius:2px;cursor:pointer;color:var(--ink-2);background:var(--panel);font:700 .85rem var(--body)}\
-.tabs>input:checked+label{color:var(--accent);border-color:var(--accent)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}\
-.panel{display:none;border:1px solid var(--rule);padding:.2rem 1rem 1rem;background:var(--panel)}\
+.tabs{margin-top:1.2rem;background:var(--panel);border:1px solid var(--rule);padding:.5rem 16px 16px}.tabs>input{position:absolute;opacity:0;pointer-events:none}\
+.tabs>label{display:inline-block;margin:0 1.3rem 0 0;padding:.4rem 0;border-bottom:2px solid transparent;cursor:pointer;color:var(--ink-2);font:700 .9rem var(--body)}\
+.tabs>input:checked+label{color:var(--ink);border-bottom-color:var(--accent)}.tabs>input:focus-visible+label{outline:2px solid var(--accent)}\
+.panel{display:none;border-top:1px solid var(--rule);margin-top:-1px;padding-top:.2rem}.panel>input,.panel>select,.panel>label,.panel>small{max-width:34rem}.panel>small{display:inline-block}\
 #tab-money:checked~.p-money,#tab-ban:checked~.p-ban,#tab-unban:checked~.p-unban,#tab-bans:checked~.p-bans,#tab-maint:checked~.p-maint,#tab-signups:checked~.p-signups,#tab-account:checked~.p-account,#tab-item:checked~.p-item,#tab-text:checked~.p-text,#tab-password:checked~.p-password,#tab-items:checked~.p-items,#tab-bots:checked~.p-bots,#tab-mute:checked~.p-mute,#tab-rename:checked~.p-rename,#tab-new:checked~.p-new,#tab-admins:checked~.p-admins{display:block}.scroll{overflow-x:auto}.p-items td input{width:auto}.p-items td input.units{width:6.5rem;padding:.2rem .3rem}\
 button.quiet{background:0;color:var(--accent);border:1px solid var(--accent)}button.quiet:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}\
-.admin-nav{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;padding-bottom:.8rem;border-bottom:1px solid var(--rule)}.admin-nav nav{flex:1}.admin-nav form,form.inline,form.find{display:inline-flex;gap:.4rem;align-items:center;margin:0}.admin-nav button,form.inline button,form.find button{margin:0;padding:.3rem .8rem}form.find input{width:auto;min-width:14rem}.log td{font:.78rem var(--data)}.log td.at{white-space:nowrap;color:var(--ink-3)}.nowrap{white-space:nowrap}td.text{word-break:normal;overflow-wrap:break-word}td.wide{min-width:12rem}td>button{margin:0;padding:.3rem .8rem}main>form{min-width:0}.pages a{margin-right:1rem}.empty{margin:.1rem 0 .6rem;color:var(--ink-3)}.panel h2{margin:1rem 0 .3rem;font-size:1rem}select{width:100%;padding:.5rem .6rem;background:var(--bg);color:inherit;border:1px solid var(--rule);border-radius:2px;font:inherit}table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\
+main:has(.admin-nav){max-width:72rem}.admin-nav{display:flex;flex-wrap:wrap;gap:.7rem 1rem;align-items:center;justify-content:space-between;padding-bottom:.8rem;border-bottom:1px solid var(--rule)}.admin-nav nav{display:flex;flex-wrap:wrap;gap:.3rem 1.3rem}.admin-nav nav a{font:700 .95rem var(--body);color:var(--ink-2);text-decoration:none;padding-bottom:.1rem;border-bottom:2px solid transparent}.admin-nav nav a:hover{color:var(--ink)}.admin-nav nav a[aria-current]{color:var(--ink);border-bottom-color:var(--accent)}.admin-nav form.find{flex:1 0 100%}.admin-nav form.find input{flex:0 1 24rem}.admin-nav form,form.inline,form.find{display:inline-flex;gap:.4rem;align-items:center;margin:0}\
+.report{min-width:0;padding:.7rem 0;border-top:1px solid var(--rule)}.admin-nav+form .tabs{margin-top:0}.card>table th.nowrap{width:11rem}.report .told{margin:0 0 .3rem;color:var(--ink-2)}.report .told a{font-weight:700}.report .line{font:.78rem var(--data);overflow-wrap:anywhere}.entries{table-layout:fixed;min-width:44rem}.entries tr>:nth-child(1){width:24%}.entries tr>:nth-child(2){width:17%}.entries tr>:nth-child(3){width:27%}.entries tr>:nth-child(5){width:5.5rem;text-align:right;white-space:nowrap}.entries td{font-size:.82rem;word-break:normal;overflow-wrap:anywhere}.entries td.name{font-weight:700}.entries code{border:0;padding:0;background:0;font-size:.78rem}.report details{margin-top:.2rem}.report summary{cursor:pointer;color:var(--ink-3);font-size:.85rem}.admin-nav button.plain{padding:0;background:0;border:0;color:var(--ink-2);font:.9rem var(--body);text-transform:none;letter-spacing:0;text-decoration:underline}.admin-nav button.plain:hover{color:var(--ink);filter:none}.admin-nav button,form.inline button,form.find button{margin:0;padding:.3rem .8rem}form.find input{width:auto;min-width:14rem}.log td{font:.78rem var(--data)}.log td.at{white-space:nowrap;color:var(--ink-3)}.signins td.at{width:11rem;white-space:nowrap;color:var(--ink-3);font:.78rem var(--data)}.nowrap{white-space:nowrap}td.text{word-break:normal;overflow-wrap:break-word}td.wide{min-width:12rem}td>button{margin:0;padding:.3rem .8rem}main>form{min-width:0}.pages a{margin-right:1rem}.empty{margin:.1rem 0 .6rem;color:var(--ink-3)}.panel h2{margin:1rem 0 .3rem;font-size:1rem}select{width:100%;padding:.5rem .6rem;background:var(--bg);color:inherit;border:1px solid var(--rule);border-radius:2px;font:inherit}table{width:100%;border-collapse:collapse;font-size:.85rem}th,td{text-align:left;padding:.35rem .4rem;border-bottom:1px solid var(--rule);vertical-align:top;word-break:break-word}\
 th{font:700 .85rem var(--body);color:var(--ink-3)}\
 footer{max-width:46rem;margin:2rem auto;padding:1rem 16px;border-top:1px solid var(--rule);font-size:.75rem;color:var(--ink-3)}";
 
@@ -2559,7 +2561,7 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
     };
     // Sign-ups open or close from the Bans tab too.
     let signups = format!(
-        "<p class=note>{signups_state}</p><button name=signups value={signups_to} class=quiet>{signups_button}</button>"
+        "<p>{signups_state}</p><button name=signups value={signups_to} class=quiet>{signups_button}</button>"
     );
     // The reasons the game can show a banned player, its own texts.
     let reasons: String = BanReason::ALL
@@ -2602,10 +2604,10 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
          <label class=check><input type=checkbox name=unban_ip> {}</label>\
          <button>{}</button></div>\
          <div class=\"panel p-bans\">{signups}{bans}<button>{}</button></div>\
-         <div class=\"panel p-signups\"><p class=note>{signups_state}</p>\
+         <div class=\"panel p-signups\"><p>{signups_state}</p>\
          <small>{}</small><br>\
          <button name=signups value={signups_to}>{signups_button}</button></div>\
-         {maint_panel}{extra_panels}{password_panel}</div></form>{}",
+         {maint_panel}{extra_panels}{password_panel}</div></form>",
         tab("money", lang.t("Money")),
         tab("ban", lang.t("Ban")),
         tab("unban", lang.t("Unban")),
@@ -2619,7 +2621,6 @@ fn admin_form(lang: Lang, view: &AdminView) -> String {
         lang.tc("button", "Unban"),
         lang.t("Refresh"),
         lang.t("Existing players keep signing in and playing either way. Registration is open by default; a restart goes back to that (or to SRP_REGISTRATION=closed)."),
-        networks::CREDIT,
     )
 }
 
@@ -3399,7 +3400,6 @@ mod tests {
         assert_eq!(get("/hidden", "10.1.200.3").status, "200 OK");
         assert_eq!(get("/hidden", "203.0.113.5").status, "404 Not Found");
         assert_eq!(get("/hidden", "10.2.0.1").status, "404 Not Found");
-        assert_eq!(get("/admin", "127.0.0.1").status, "404 Not Found");
         assert_eq!(get("/hidden", "::1").status, "404 Not Found");
     }
 

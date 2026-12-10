@@ -63,8 +63,9 @@ The same forms, the same handlers, on two pages:
 - **Countries** (the owner, 2026-12-07): beside each of those addresses its
   country's code, its name on hover ("UA"); for a VPN or hosting address,
   "VPN: Mullvad, exit in NL": the exit's country, not the player's. From
-  DB-IP's IP to Country Lite (CC BY 4.0, credited at the foot of the admin
-  pages: "IP geolocation by DB-IP"), an IP-to-country table (iptoasn's
+  DB-IP's IP to Country Lite (CC BY 4.0: IP geolocation by DB-IP,
+  https://db-ip.com; credited here, not on the admin pages, the owner,
+  2026-12-10), an IP-to-country table (iptoasn's
   country is the network owner's). `networks/build countries` makes
   `networks/countries.tsv` (about 12 MB, 711,000 ranges; not committed):
   `release.sh` fetches the image's in its preflight and the Dockerfile
@@ -87,7 +88,9 @@ The same forms, the same handlers, on two pages:
 - **`/admin`'s views:** Online (who is on the server, the matches; a player
   in a match can be taken out of it: the match server removes their game
   and gives their place up, as when they leave), Sign-ups, Sign-ins, Game
-  logs, Admin log (newest first, 100 a page, a filter), and a player's page
+  logs, Admin log (newest first, 100 a page, a filter; the game logs a
+  report a table, each entry in words with how many players of
+  the log read have the same one: `game_log.rs`), and a player's page
   (account, ban and mute with buttons to lift them, addresses and the
   other accounts last seen on them, sign-ins, admin actions, game logs).
   The logs are srp's own files in `SRP_LOG_DIR`, the last 2 MiB of each.

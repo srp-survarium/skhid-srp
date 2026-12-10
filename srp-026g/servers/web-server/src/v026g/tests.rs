@@ -1506,6 +1506,8 @@ fn serve_wiki_preview() {
     ));
     world.web.game.replays =
         Some(Arc::new(crate::history::tests::preview_replays(&dir)));
+    // The admin page: /admin, boss / pw (its logs: SRP_LOG_DIR).
+    crate::admin_auth::make_admin(&world.web.store, "boss", "pw");
     // SRP_PREVIEW_PORT: another port, for two previews side by side.
     let port = std::env::var("SRP_PREVIEW_PORT").unwrap_or_else(|_| "24583".to_owned());
     let listener = std::net::TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
