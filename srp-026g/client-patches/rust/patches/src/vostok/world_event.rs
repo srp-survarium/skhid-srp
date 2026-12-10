@@ -88,3 +88,32 @@ pub fn line_death(ctx: &Context<'_>) -> Option<Death> {
     }
     Some(Death { place: Place::new(u32::from(place))?, life: Life(life) })
 }
+
+/// A hit event the hud's walker handed sealed (`hud.world_event_hit`): the
+/// world past the event horizon has it, so no late input can take it back.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SealedHit {
+    pub shooter: Place,
+    pub victim: Place,
+    pub time: u32,
+}
+
+/// The hit event at `hud.world_event_hit`, when the walker handed it sealed
+/// and both places are places (a hit without a shooter has 0FFh).
+pub fn sealed_hit(ctx: &Context<'_>) -> Option<SealedHit> {
+    use raw::site::hud_world_event_hit as site;
+    // SAFETY: the context is this site's: EDI the event the walker handed
+    // on_world_event, a node of the world's list alive while it walks; the
+    // frame's sealed byte the function's own argument.
+    unsafe {
+        if read(site::frame(ctx)?.sealed()) == 0 {
+            return None;
+        }
+        let event = site::event(ctx)?;
+        Some(SealedHit {
+            shooter: Place::new(u32::from(read(event.hit_shooter())))?,
+            victim: Place::new(u32::from(read(event.hit_victim())))?,
+            time: read(event.time()),
+        })
+    }
+}

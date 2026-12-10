@@ -20,7 +20,18 @@
 //!   vertical sync, a driver's or an overlay's frame limit; under DXVK also the
 //!   GPU, which Present waits for there);
 //! - the frame synced (`renderer.frame_synced`): the time renderer::render
-//!   waited for the GPU to finish the frame before (r_gpu_sync's event query).
+//!   waited for the GPU to finish the frame before (r_gpu_sync's event query);
+//! - the wait for the logic thread's frame (`render_channel.wait` to
+//!   `render_channel.waited`): render_process_commands with no command of the
+//!   next frame in, spinning and then waiting on the channel's event for the
+//!   logic thread to push them (patch 286: apart from the render thread's own
+//!   work, so a simulation that limits the frame rate no longer reads as
+//!   "render thread").
+//!
+//! The logic thread counts its frames (`player_icons.update_start`) and its
+//! rollbacks (`world_core.rollback`, move taking a kept world before its
+//! newest and playing the ticks again): the render thread takes their
+//! totals at each second's close, as it takes the logic thread's CPU time.
 //!
 //! Each match frame's player icons update (`player_icons.update_start`, the
 //! logic thread): the logic thread's id given to the render thread once, and
@@ -96,7 +107,8 @@ pub enum Limit {
     GpuOrVsync,
     Vsync,
     Outside,
-    /// the logic thread's (the simulation, the hud) CPU time (85 %),
+    /// the logic thread's (the simulation, the hud) CPU time (85 %), or the
+    /// render thread's wait for its frame (30 %),
     GameThread,
     /// the render thread's own work: the second less its waits (85 %).
     RenderThread,
@@ -143,7 +155,8 @@ const MEMORY_SHARE: u64 = 95;
 
 /// A closed second of the render thread, in the performance counter's ticks
 /// (`frequency` a second), the frames a screenshot was saved in left out
-/// (their time too), and the logic thread's CPU time.
+/// (their time too), the logic thread's CPU time and its frames and
+/// rollbacks in the second.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Second {
     pub wall: u64,
@@ -157,7 +170,13 @@ pub struct Second {
     pub gpu_wait: u64,
     /// Held by patch 255's frame rate limit.
     pub limiter: u64,
+    /// Waiting for the logic thread's frame (render_channel.wait to .waited).
+    pub logic_wait: u64,
+    /// Frames longer than 33, 50 and 100 ms.
+    pub over: [u32; 3],
     pub game_cpu: CpuTime,
+    /// The logic thread's frames, rollbacks and re-run ticks.
+    pub logic: LogicTotals,
     /// A Present of the second asked for the vertical sync (the game's).
     pub vsync: bool,
     pub presenter: Presenter,
@@ -195,6 +214,17 @@ pub enum Judged {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Readout {
     pub fps: u32,
+    /// The frames of the second, and those longer than 33, 50 and 100 ms.
+    pub frames: u32,
+    pub over: [u32; 3],
+    /// The render thread's wait for the logic thread's frame.
+    pub logic_wait: Percent,
+    /// The logic thread's CPU time a frame, tenths of a ms; None when it
+    /// played no match frame in the second.
+    pub game_frame_tenths: Option<u32>,
+    /// The logic thread's rollbacks and re-run ticks in the second.
+    pub rollbacks: u32,
+    pub reruns: u32,
     /// The mean frame time, in tenths of a millisecond.
     pub frame_tenths: u32,
     /// The worst frame, ms.
@@ -213,14 +243,18 @@ impl Readout {
     /// The readout of `second`, with the frame rate limit running (None: off)
     /// and the video memory, if known.
     pub fn of(second: Second, cap: Option<u32>, memory: Option<Memory>) -> Readout {
-        let Second { wall, frequency, frames, worst, in_present, gpu_wait, limiter, game_cpu, vsync, presenter } = second;
+        let Second { wall, frequency, frames, worst, in_present, gpu_wait, limiter, logic_wait, over, game_cpu, logic, vsync,
+                     presenter } = second;
         let fps = ratio(u64::from(frames), frequency, wall) as u32;
         let frame_tenths = ratio(wall, 10_000, u64::from(frames).max(1) * frequency) as u32;
         let worst_ms = ratio(worst, 1000, frequency) as u32;
         // The render thread's own work: the second less its waits, by the clock
         // (its CPU time cannot say it: the waits spin, yield and block by turns).
-        let render = Percent::of(wall.saturating_sub(in_present + gpu_wait + limiter), wall);
+        let render = Percent::of(wall.saturating_sub(in_present + gpu_wait + limiter + logic_wait), wall);
         let game = Percent::of(ratio(game_cpu.0, frequency, CPU_SECOND), wall);
+        let waits_for_game = Percent::of(logic_wait, wall);
+        // 100 ns a tick of the CPU time, a thousand of them a tenth of a ms
+        let game_frame_tenths = (logic.frames > 0).then(|| ratio(game_cpu.0, 1, 1000 * u64::from(logic.frames)) as u32);
         let (gpu, present) = (Percent::of(gpu_wait, wall), Percent::of(in_present, wall));
         let present_limit = match (presenter, vsync) {
             (Presenter::Dxvk, _) => Limit::GpuOrVsync,
@@ -234,14 +268,16 @@ impl Readout {
         } else {
             // each against its threshold: the most over it, if any is
             [(gpu, WAIT_THRESHOLD, Limit::Gpu), (present, WAIT_THRESHOLD, present_limit),
-             (game, THREAD_THRESHOLD, Limit::GameThread), (render, THREAD_THRESHOLD, Limit::RenderThread)]
+             (game, THREAD_THRESHOLD, Limit::GameThread), (waits_for_game, WAIT_THRESHOLD, Limit::GameThread),
+             (render, THREAD_THRESHOLD, Limit::RenderThread)]
                 .into_iter()
                 .filter(|&(share, threshold, _)| share.0 >= threshold)
                 .max_by_key(|&(share, threshold, _)| share.0 * 1000 / threshold)
                 .map_or(Limit::None, |(_, _, limit)| limit)
         };
-        Readout { fps, frame_tenths, worst_ms, render, game, gpu_wait: gpu, in_present: present, memory, limit, presenter,
-                  judged: Judged::Steady }
+        Readout { fps, frames, over, logic_wait: waits_for_game, game_frame_tenths, rollbacks: logic.rollbacks,
+                  reruns: logic.reruns, frame_tenths, worst_ms, render, game, gpu_wait: gpu, in_present: present, memory, limit,
+                  presenter, judged: Judged::Steady }
     }
 
     /// `root.srp_perf_readout`'s numbers before the video memory: fps, frame
@@ -275,28 +311,67 @@ struct Counting {
     worst: u64,
     in_present: u64,
     gpu_wait: u64,
+    /// The wait for the logic thread's frame so far, and since when it waits now.
+    logic_wait: u64,
+    waiting: Option<u64>,
+    /// Frames longer than 33, 50 and 100 ms.
+    over: [u32; 3],
     /// The time of the frames a screenshot was saved in, and how many.
     left_out: u64,
     screenshots: u32,
     stage: Stage,
     vsync: bool,
-    /// Patch 255's waits in all, and the logic thread's CPU time, at the start.
+    /// Patch 255's waits in all, the logic thread's CPU time and its totals, at the start.
     limiter: u64,
     game: Option<CpuTime>,
+    logic: LogicTotals,
 }
 
 /// What the render thread's clocks say at a moment: the limiter's waits in
-/// all, the logic thread's CPU time (None until it is known).
+/// all, the logic thread's CPU time (None until it is known) and totals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Clocks {
     limiter: u64,
     game: Option<CpuTime>,
+    logic: LogicTotals,
+}
+
+/// The logic thread's counts since the game's start (wrapping): its match
+/// frames, its rollbacks and the ticks they played again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LogicTotals {
+    pub frames: u32,
+    pub rollbacks: u32,
+    pub reruns: u32,
+}
+
+impl LogicTotals {
+    fn since(self, start: LogicTotals) -> LogicTotals {
+        LogicTotals {
+            frames: self.frames.wrapping_sub(start.frames),
+            rollbacks: self.rollbacks.wrapping_sub(start.rollbacks),
+            reruns: self.reruns.wrapping_sub(start.reruns),
+        }
+    }
+}
+
+/// The logic thread's totals, which it adds to and the render thread reads.
+static LOGIC_TOTALS: Lock<LogicTotals> = Lock::new(LogicTotals { frames: 0, rollbacks: 0, reruns: 0 });
+
+/// A rollback the logic thread's move took: the world's time before it, the
+/// kept world's it loaded, the tick (ms). The ticks it plays again are the
+/// grid ticks the world had played after the kept one: none when the kept
+/// one is the newest (a move's every-frame load), which is then no rollback.
+pub fn rerun_ticks(world: u32, loaded: u32, tick: u32) -> u32 {
+    let played = world.checked_sub(world.checked_rem(tick).unwrap_or(0)).unwrap_or(0);
+    played.saturating_sub(loaded).checked_div(tick).unwrap_or(0)
 }
 
 impl Counting {
     fn new(now: u64, frequency: u64, clocks: Clocks) -> Counting {
-        Counting { start: now, frequency, last: now, frames: 0, worst: 0, in_present: 0, gpu_wait: 0, left_out: 0,
-                   screenshots: 0, stage: Stage::Drawing, vsync: false, limiter: clocks.limiter, game: clocks.game }
+        Counting { start: now, frequency, last: now, frames: 0, worst: 0, in_present: 0, gpu_wait: 0, logic_wait: 0,
+                   waiting: None, over: [0; 3], left_out: 0, screenshots: 0, stage: Stage::Drawing, vsync: false,
+                   limiter: clocks.limiter, game: clocks.game, logic: clocks.logic }
     }
 
     /// A Present at `now`; `screenshot`: a screenshot was saved in this frame
@@ -309,6 +384,11 @@ impl Counting {
         } else {
             self.frames += 1;
             self.worst = self.worst.max(frame);
+            for (count, ms) in self.over.iter_mut().zip([33, 50, 100]) {
+                if u128::from(frame) * 1000 > u128::from(self.frequency) * ms {
+                    *count += 1;
+                }
+            }
         }
         self.last = now;
         self.stage = Stage::Presenting(now);
@@ -331,6 +411,18 @@ impl Counting {
         }
     }
 
+    /// The render thread waits for the logic thread's frame from `now`.
+    fn wait(&mut self, now: u64) {
+        self.waiting = Some(now);
+    }
+
+    /// The wait for the logic thread's frame, if any, is over at `now`.
+    fn waited(&mut self, now: u64) {
+        if let Some(at) = self.waiting.take() {
+            self.logic_wait += now.saturating_sub(at);
+        }
+    }
+
     fn over(&self, now: u64) -> bool {
         now.saturating_sub(self.start) >= self.frequency
     }
@@ -348,7 +440,10 @@ impl Counting {
             in_present: self.in_present,
             gpu_wait: self.gpu_wait,
             limiter: end.limiter.wrapping_sub(self.limiter),
+            logic_wait: self.logic_wait,
+            over: self.over,
             game_cpu: CpuTime(game),
+            logic: end.logic.since(self.logic),
             vsync: self.vsync,
             presenter,
         })
@@ -541,7 +636,11 @@ fn clocks_now(thread: &Thread, sources: &mut Sources) -> Option<Clocks> {
     {
         sources.game = clock.open(thread, id);
     }
-    Some(Clocks { limiter: crate::frame_limit::waited(thread), game: sources.game.and_then(|game| clock.of(thread, game)) })
+    Some(Clocks {
+        limiter: crate::frame_limit::waited(thread),
+        game: sources.game.and_then(|game| clock.of(thread, game)),
+        logic: LOGIC_TOTALS.with(thread, |totals| *totals),
+    })
 }
 
 pub fn on_present(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -635,6 +734,44 @@ pub fn on_presented(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// render_process_commands about to wait for the logic thread's frame.
+pub fn on_render_wait(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    if let Meter::Counting(mut counting) = METER.get(thread) {
+        counting.wait(counter(thread));
+        METER.set(thread, Meter::Counting(counting));
+    }
+    Flow::Continue
+}
+
+/// render_process_commands past that wait (or with none).
+pub fn on_render_waited(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    if let Meter::Counting(mut counting) = METER.get(thread) {
+        counting.waited(counter(thread));
+        METER.set(thread, Meter::Counting(counting));
+    }
+    Flow::Continue
+}
+
+/// game_world_core::move taking a rollback (`world_core.rollback`), on the
+/// logic thread: counted while the seconds are measured.
+pub fn on_rollback(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    if !measured(thread) {
+        return Flow::Continue;
+    }
+    let Some(rollback) = crate::vostok::perf::Rollback::at(ctx) else { return Flow::Continue };
+    let reruns = rerun_ticks(rollback.world, rollback.loaded, rollback.tick);
+    if reruns > 0 {
+        LOGIC_TOTALS.with(thread, |totals| {
+            totals.rollbacks = totals.rollbacks.wrapping_add(1);
+            totals.reruns = totals.reruns.wrapping_add(reruns);
+        });
+    }
+    Flow::Continue
+}
+
 pub fn on_frame_synced(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     if let Meter::Counting(mut counting) = METER.get(thread) {
@@ -659,6 +796,7 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
         LOGIC.with(thread, |id| {
             id.get_or_insert_with(|| ThreadId::current(thread));
         });
+        LOGIC_TOTALS.with(thread, |totals| totals.frames = totals.frames.wrapping_add(1));
     }
     let on = PERF_READOUT.on(thread);
     if !on && TOLD.get(thread) == Told::Hidden {
@@ -714,7 +852,10 @@ mod tests {
             in_present: F * present / 100,
             gpu_wait: F * gpu / 100,
             limiter: F * (100 - gpu - present - render) / 100,
+            logic_wait: 0,
+            over: [0; 3],
             game_cpu: CpuTime(CPU_SECOND * game / 100),
+            logic: LogicTotals { frames: 100, rollbacks: 0, reruns: 0 },
             vsync: false,
             presenter: Presenter::Dxgi,
         }
@@ -771,7 +912,7 @@ mod tests {
     }
 
     fn clocks(game: u64) -> Clocks {
-        Clocks { limiter: 0, game: Some(CpuTime(game)) }
+        Clocks { limiter: 0, game: Some(CpuTime(game)), logic: LogicTotals::default() }
     }
 
     #[test]
@@ -793,7 +934,57 @@ mod tests {
         c.presented(F);
         assert_eq!((c.in_present, c.gpu_wait), (50 * F / 1000, 50 * F / 500));
         // the logic thread unknown closes nothing
-        assert_eq!(c.close(F, Clocks { limiter: 0, game: None }, Presenter::Dxgi), None);
+        assert_eq!(c.close(F, Clocks { limiter: 0, game: None, logic: LogicTotals::default() }, Presenter::Dxgi), None);
+    }
+
+    #[test]
+    fn the_wait_for_the_logic_thread_is_apart_from_the_render_threads_work() {
+        // the render thread waits 40 % of the second for the logic thread's frame, works 50 %
+        let mut c = Counting::new(0, F, clocks(0));
+        for frame in 1..=50u64 {
+            let at = frame * F / 50;
+            c.wait(at - F / 50 + F / 1000);
+            c.waited(at - F / 50 + F / 1000 + 8 * F / 1000);
+            c.waited(at - F / 50 + F / 1000 + 9 * F / 1000); // a join with no wait adds nothing
+            c.present(at, false, false);
+        }
+        let end = Clocks { limiter: 0, game: Some(CpuTime(CPU_SECOND / 2)),
+                           logic: LogicTotals { frames: 50, rollbacks: 47, reruns: 101 } };
+        let s = c.close(F, end, Presenter::Dxgi).unwrap();
+        let r = Readout::of(s, None, None);
+        assert_eq!((r.logic_wait.get(), r.render.get(), r.game.get()), (40, 60, 50));
+        // the game thread's CPU over its frames: 500 ms over 50 frames, 10 ms
+        assert_eq!((r.game_frame_tenths, r.rollbacks, r.reruns), (Some(100), 47, 101));
+        // waiting for the game thread 40 % names it, though its own CPU is at 50 %
+        assert_eq!(r.limit, Limit::GameThread);
+        // no game frame in the second: its time a frame is unknown
+        let idle = Second { logic: LogicTotals::default(), ..s };
+        assert_eq!(Readout::of(idle, None, None).game_frame_tenths, None);
+    }
+
+    #[test]
+    fn long_frames_are_counted_by_their_length() {
+        let mut c = Counting::new(0, F, clocks(0));
+        let mut at = 0;
+        for ms in [10, 34, 51, 101, 33, 50, 100] {
+            at += ms * F / 1000;
+            c.present(at, false, false);
+        }
+        assert_eq!(c.over, [5, 3, 1]);
+        let totals = LogicTotals { frames: u32::MAX, rollbacks: 3, reruns: 0 };
+        let later = LogicTotals { frames: 4, rollbacks: 5, reruns: 7 };
+        assert_eq!(later.since(totals), LogicTotals { frames: 5, rollbacks: 2, reruns: 7 });
+    }
+
+    #[test]
+    fn a_rollback_replays_the_grid_ticks_after_the_kept_world() {
+        // the world at 10 120 ms (played to the tick of 10 100), the kept world of 10 000: two ticks again
+        assert_eq!(rerun_ticks(10_120, 10_000, 50), 2);
+        assert_eq!(rerun_ticks(10_100, 9_850, 50), 5);
+        // the newest kept world: the every-frame restore, no tick again
+        assert_eq!(rerun_ticks(10_120, 10_100, 50), 0);
+        assert_eq!(rerun_ticks(10_000, 10_050, 50), 0);
+        assert_eq!(rerun_ticks(10_000, 9_000, 0), 0);
     }
 
     #[test]

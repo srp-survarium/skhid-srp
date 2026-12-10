@@ -2486,3 +2486,10 @@ vostok::render::backend	ps_textures	0x1720	obj<vostok::render::ps_textures_handl
 vostok::render::backend	ps_textures_changed	0x6D	u8	m_dirty_objects.pixel_textures: set when set_overwrite changed a texture (0x1A1E86)
 survarium::item	ammo_data	0x268	obj<survarium::ammo_data>	an ammunition item's data (create_from_config 0x31F7EB: lea edx,[esi+268h], ammo_data::load's argument; instant_fire 0x2E24E0 hands the weapon's +538h + 268h to every bullet it makes, the bullet's +40h): only for an item known to be ammunition; taken by its address
 survarium::ammo_load_frame	data	0x4	u32	ammo_data::load (0x332440) entry first stack argument: the data being filled, an ammo item's +268h (create_from_config 0x31F7F1) or a weapon's melee data +53Ch (weapon_core::weapon_core 0x2DF3D3) (identity only)
+survarium::hud_world_event_frame	sealed	0x14	u8	on_world_event's second argument by the ESP of a site after its three pushes (0x23B5F6..0x23B5FC): 1 when process_world_events found the event sealed (0x1FB695), which the hud tests at 0x23B709
+survarium::world_event	hit_shooter	0x0	u8	a hit event's (type 2) shooter's place (hit_impl 0x2DA071 from its argument; 0FFh none)
+survarium::world_event	hit_victim	0x1	u8	a hit event's victim's place (hit_impl 0x2DA073; the hud's on_world_event draws where the local player is hit from when it is his, 0x23B661)
+survarium::world_event	bullet	0x4	u32	a hit event's bullet's id (the bullet's +4, hit_impl 0x2DA07A..0x2DA088), 0FFFFFFFFh without a bullet
+survarium::world_event	time	0x24	u32	the event's time (hit_impl 0x2DA063; process_world_events' sealing compares it, 0x1FB692)
+survarium::core_world	event_horizon	0x18FB4	u32	how far back the world is still played again (500 ms on a client): process_world_events seals what is older than the newest time less it (0x1FB678), move's deepest rollback (0x2D2E97)
+survarium::game	timer	0x5308	obj<vostok::timer>	the game's timer: its ms (0x1B810) are the time close_current_match hands the match link's send (0x27A846..0x27A865) and try_send_all its frame's (0x27CFB1)
