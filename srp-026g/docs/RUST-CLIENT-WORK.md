@@ -3,6 +3,28 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-10 — Confirmed-view trial: the shared rules
+
+The owner asked to try 0.69's design (others shown at a confirmed past place,
+hits tested there, others not simulated past the confirmed time) in a future
+revision. Design and parts: `notes/confirmed-view-trial.md`. This entry is its
+first part, `crates/rewind`: the match's view (srp's static-info entry
+`{13, 2, cap ms, forward %}`; no entry is today's match), the ring of a place's last four
+grid places, the kit byte's domain (a kit or a declared age), the age in force
+for a place's shots, the 73-byte world record (tag 0x57) with a typed parse,
+and the path both the draw and the hit test place a target with. It is patch
+105's crate (PR #1291, never merged) with the switch off by default, the
+record's refusals as values, and no non-finite place kept.
+
+Implemented and host-tested (`tools/check cargo:rewind` on 2026-12-10: 12 tests
+and Clippy with no warnings).
+No game or server code uses the crate: no exe patch, no message, no world
+change, nothing a match computes. Not native-tested, not played, not released.
+This is not one of the plan's gates: the trial keeps the native match machine
+and the stock protocol, and changes no owner of T4 to T6. Its later part, not
+simulating other players past the confirmed time, is a rollback-scheduling
+decision of the kind T6 owns.
+
 ## 2026-12-09 — The oxygen tank has no quick key
 
 Patch 254 now never counts the back slot in the inventory walk, so the tank has

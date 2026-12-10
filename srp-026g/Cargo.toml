@@ -17,6 +17,7 @@ members = [
   "crates/weapon-pickup",
   "crates/second-sight",
   "crates/recoil",
+  "crates/rewind",
   "crates/technical-skills",
   "crates/quick-order",
   "crates/srp-modifier-kinds",
