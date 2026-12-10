@@ -58,21 +58,75 @@ function slider(min, max, step, value, show, onChange) {
 }
 
 // A weapon and its round, as two selects; onChange(weapon, round).
-function gunPicker(state, onChange) {
-  const weapon = el("select", { class: "fx-select", "aria-label": T("Weapon") });
-  const round = el("select", { class: "fx-select", "aria-label": T("Round") });
-  for (const w of DATA.weapons) weapon.append(el("option", { value: w.key, text: w.name }));
+// The wiki's icon chooser (picker.js WikiWeaponPicker, the weapons and modifiers pages' own) over
+// `entries` ({key, name, cls, level, icon}), put in `row`; it is made once `row` is in the page.
+// onChange(the chosen key). Returns set(key) and offer(keys).
+let choosers = 0;
+function iconChooser(row, entries, value, label, words, onChange) {
+  const id = `fx-pick-${choosers++}`;
+  const select = el("select", { id, hidden: "" });
+  for (const e of entries) select.append(el("option", { value: `${id}-${e.key}`, text: e.name }));
+  select.value = `${id}-${value}`;
+  const pool = el("div", { hidden: "" }, ...entries.map(e => el("div", {
+    id: `${id}-${e.key}`, "data-class": e.cls, "data-level": String(e.level), "data-title": e.name, "data-search-name": e.key,
+  }, e.icon ? el("img", { src: e.icon, alt: "" }) : null)));
+  row.append(el("div", { class: "fx-pick" }, el("span", { class: "fx-label", id: `${id}-label`, text: label }),
+    el("div", { class: "wpick", id: `${id}-picker` }), select, pool));
+  let chooser = null;
+  queueMicrotask(() => {
+    chooser = WikiWeaponPicker(select, [...pool.children], new Intl.Collator(document.documentElement.lang), words);
+    chooser.paint();
+  });
+  select.addEventListener("change", () => { onChange(select.value.slice(id.length + 1)); chooser?.paint(); });
+  return {
+    set(key) { select.value = `${id}-${key}`; chooser?.paint(); },
+    offer(keys) { chooser?.offer(keys.map(key => `${id}-${key}`)); },
+  };
+}
+
+// The wall armour slider: ticks at each of the game's surfaces (DATA.walls), the value snapping to
+// one within 2, and the surfaces at the value named beside it.
+function wallSlider(onChange) {
+  const walls = DATA.walls.map(w => ({ ...w, at: Math.round(w.armour * 100) }));
+  const list = el("datalist", { id: `fx-walls-${choosers++}` }, ...walls.map(w => el("option", { value: String(w.at), label: w.name })));
+  const named = v => {
+    const here = walls.filter(w => w.at === v).map(w => w.name);
+    if (here.length) return here.join(", ");
+    const below = walls.filter(w => w.at < v).pop(), above = walls.find(w => w.at > v);
+    return [below?.name, above?.name].filter(Boolean).join(" … ");
+  };
+  const start = walls.find(w => w.at >= 20)?.at ?? 20;
+  const most = Math.max(70, ...walls.map(w => w.at));
+  const box = slider(0, most, 1, start, v => `${v} · ${named(v)}`, v => onChange(v));
+  const input = box.querySelector("input");
+  input.setAttribute("list", list.id);
+  input.addEventListener("input", () => {
+    const near = walls.find(w => Math.abs(w.at - +input.value) <= 2);
+    if (near && +input.value !== near.at) { input.value = String(near.at); input.dispatchEvent(new Event("input")); }
+  });
+  box.append(list);
+  queueMicrotask(() => onChange(start));
+  return box;
+}
+
+// A weapon and (unless `withRound` is false) its round, as the wiki's icon choosers; onChange().
+function gunPicker(state, onChange, withRound = true) {
+  const row = el("div", { class: "fx-row fx-gun" });
+  let round = null;
   const fillRounds = () => {
     const w = DATA.weapons.find(x => x.key === state.weapon);
-    round.replaceChildren(...w.rounds.map(r => el("option", { value: r, text: DATA.ammo[r].name })));
     if (!w.rounds.includes(state.round)) state.round = w.rounds[0];
-    round.value = state.round;
+    if (round) { round.offer(w.rounds); round.set(state.round); }
   };
-  weapon.value = state.weapon;
-  fillRounds();
-  weapon.addEventListener("change", () => { state.weapon = weapon.value; fillRounds(); onChange(); });
-  round.addEventListener("change", () => { state.round = round.value; onChange(); });
-  return el("div", { class: "fx-row fx-gun" }, weapon, round);
+  iconChooser(row, DATA.weapons.map(w => ({ key: w.key, name: w.name, cls: w.class, level: w.level, icon: w.icon })),
+    state.weapon, T("Weapon"), undefined, key => { state.weapon = key; fillRounds(); onChange(); });
+  if (withRound) {
+    round = iconChooser(row, Object.entries(DATA.ammo).map(([key, a]) => ({ key, name: a.name, cls: T("Round"), level: a.level, icon: a.icon })),
+      state.round, T("Round"), { search: T("Search rounds"), none: T("No rounds match.") }, key => { state.round = key; onChange(); });
+  }
+  // After both choosers are made (each a microtask after `row` joins the page).
+  queueMicrotask(() => queueMicrotask(fillRounds));
+  return row;
 }
 
 const gun = state => {
@@ -80,6 +134,8 @@ const gun = state => {
   return { w, a: DATA.ammo[state.round] };
 };
 const startGun = () => ({ weapon: DATA.example.weapon, round: DATA.example.round });
+// The farthest a distance slider and the falloff chart go (the owner: no further than 120 m).
+const MAX_DISTANCE = 120;
 
 // An SVG line chart: `points` [[x, y]], x in [0, xMax], y in [0, yMax]; marks at x; labels.
 function chart(points, xMax, yMax, { mark = null, cap = null, xLabel = "", yLabels = [] } = {}) {
@@ -104,7 +160,7 @@ const CARDS = {
     const out = el("div", { class: "fx-out" });
     const paint = () => {
       const { w, a } = gun(state);
-      const end = Math.max(100, Math.min(600, Math.ceil(w.w.min_damage_distance * a.k_min_damage_distance * 1.3 / 50) * 50));
+      const end = MAX_DISTANCE;
       const curve = [];
       for (let d = 0; d <= end; d += end / 60) curve.push([d, bulletAt(w.w, a, d).D]);
       const b = bulletAt(w.w, a, state.distance);
@@ -114,7 +170,7 @@ const CARDS = {
         el("p", { class: "fx-result", text: Tf("Damage {damage}, penetration {pierce}: after armour {after}", { damage: hp(b.D), pierce: hp(b.P), after: hp(after) }) }));
     };
     box.append(gunPicker(state, paint),
-      row(T("Distance"), slider(0, 400, 5, state.distance, v => `${v} ${M}`, v => { state.distance = v; paint(); })),
+      row(T("Distance"), slider(0, MAX_DISTANCE, 5, state.distance, v => `${v} ${M}`, v => { state.distance = v; paint(); })),
       row(T("Armour"), slider(0, 100, 1, Math.round(state.armour * 100), v => String(v), v => { state.armour = v / 100; paint(); })),
       out);
     paint();
@@ -136,7 +192,7 @@ const CARDS = {
         el("p", { class: "fx-result", text: k > 0 ? Tf("Keeps {kept}: damage {before} → {after}", { kept: pct(k), before: hp(b.wall.D), after: hp(b.D) }) : T("Stopped") }));
     };
     box.append(gunPicker(state, paint),
-      row(T("Wall armour"), slider(0, 70, 1, 20, v => String(v), v => { state.wall = v / 100; paint(); })),
+      row(T("Wall armour"), wallSlider(v => { state.wall = v / 100; paint(); })),
       row(T("Wall penetration"), chips([0, ...DATA.rolls.wall], ["0", ...DATA.rolls.wall.map(signed)], 0, v => { state.roll = v; paint(); })),
       out);
     paint();
@@ -371,7 +427,7 @@ CARDS.parts = box => {
   box.append(
     row(T("Body part"), chips(DATA.parts.map((_, i) => i), DATA.parts.map(p => p.name), 0, v => { state.part = v; paint(); })),
     gunPicker(state, paint),
-    row(T("Distance"), slider(0, 400, 5, state.distance, v => `${v} ${M}`, v => { state.distance = v; paint(); })),
+    row(T("Distance"), slider(0, MAX_DISTANCE, 5, state.distance, v => `${v} ${M}`, v => { state.distance = v; paint(); })),
     row(T("Armour"), slider(0, 100, 1, 0, v => String(v), v => { state.armour = v / 100; paint(); })),
     row(Tf("{name}: pain × {k}", { name: d.painkiller_name, k: num(d.painkiller, 2) }), toggle(d.painkiller_name, false, v => { state.painkiller = v; paint(); })),
     row(Tf("{name} (skill): the painkiller's factor −{p} a rank", { name: DATA.names.potent_painkiller, p: num(d.potent, 2) }),
@@ -429,9 +485,7 @@ CARDS.aim = box => {
     out.textContent = Tf("Aim {aim}; breath hold {hold}; sway × {sway}", {
       aim: `${num(aim, 2)} ${S}`, hold: `${num(DATA.player.breath_hold * Math.max(0, 1 + state.hold), 1)} ${S}`, sway: num(Math.max(0, 1 + state.sway), 2) });
   };
-  const gunRow = gunPicker(state, paint);
-  gunRow.lastChild.remove();
-  box.append(gunRow,
+  box.append(gunPicker(state, paint, false),
     row(T("Weapon's aim time roll"), chips([0, ...DATA.rolls.aim], ["0", ...DATA.rolls.aim.map(signed)], 0, v => { state.roll = v; paint(); })),
     sources("aim_time", v => { state.aim = v; paint(); }),
     row(Tf("{name} (artefact): aim time {passive} carried, {active} more while active", { name: DATA.names.spring, passive: signed(DATA.spring.aim[0]), active: signed(DATA.spring.aim[1]) }),

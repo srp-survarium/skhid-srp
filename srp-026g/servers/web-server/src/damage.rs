@@ -42,6 +42,32 @@ static PAGE: Built = Built::new(
     &SCRIPT,
 );
 
+/// The wall surfaces the calculator's wall picker offers (its script's `DATA.walls`, made from the
+/// game's `game_materials` at the build): each surface's English name (the site's words translate
+/// it) and its armour, softest first. Empty if the build has none.
+pub(crate) fn walls() -> &'static [(String, f32)] {
+    static WALLS: std::sync::OnceLock<Vec<(String, f32)>> = std::sync::OnceLock::new();
+    WALLS.get_or_init(|| {
+        const KEY: &str = "\"walls\":";
+        let Some(source) = std::str::from_utf8(SCRIPT.source()).ok() else { return Vec::new() };
+        let Some(at) = source.find(KEY) else { return Vec::new() };
+        let Some(Ok(walls)) = serde_json::Deserializer::from_str(&source[at + KEY.len()..])
+            .into_iter::<serde_json::Value>()
+            .next()
+        else {
+            return Vec::new();
+        };
+        let mut out: Vec<(String, f32)> = walls
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|wall| Some((wall["name"].as_str()?.to_owned(), wall["armor"].as_f64()? as f32)))
+            .collect();
+        out.sort_by(|a, b| a.1.total_cmp(&b.1));
+        out
+    })
+}
+
 /// The page's figure, the game's HUD doll (its script's `DATA.hud_doll`: the
 /// body parts' bitmaps and where each sits), as an SVG for a picture of the
 /// calculator on another page (the wiki's index): each part a hit's tint of

@@ -40,7 +40,16 @@ pub(crate) const PATH: &str = "/wiki/formulas";
 const ENGINE_PATH: &str = "/wiki/formulas-engine.js";
 const SCRIPT_PATH: &str = "/wiki/formulas.js";
 static ENGINE: &[u8] = include_bytes!("../../../scripts/damage-calc/engine.js");
-static SCRIPT: Script = Script::new(include_bytes!("../wiki/formulas.js"));
+/// The wiki's icon chooser (`scripts/wiki/picker.js`, the weapons and modifiers pages' own) first,
+/// then the page's script.
+static SCRIPT: Script = Script::new(
+    concat!(
+        include_str!("../../../scripts/wiki/picker.js"),
+        "\n",
+        include_str!("../wiki/formulas.js")
+    )
+    .as_bytes(),
+);
 
 /// The worked example the live cards start from: the Vychlop with VPS at 60 m on a Zubr vest.
 const EXAMPLE_WEAPON: &str = "vssk";
@@ -795,6 +804,12 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
         weapons.push(json!({
             "key": w.name,
             "name": modifiers::item_name(lang, w.dict_id),
+            "icon": dictionary.item(w.dict_id).and_then(|i| icons::url(IconSet::Item, &i.name)),
+            "class": dictionary
+                .item(w.dict_id)
+                .and_then(|i| modifiers::Group::of(i.category))
+                .map_or_else(String::new, |g| modifiers::text(lang, g.name_key())),
+            "level": item_params::item_params(w.dict_id).map_or(0, |p| p.item_level),
             "w": {
                 "bullet_damage": w.bullet_damage,
                 "bullet_pierce": w.bullet_pierce,
@@ -823,6 +838,8 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
                 a.name.to_owned(),
                 json!({
                     "name": modifiers::item_name(lang, a.dict_id),
+                    "icon": dictionary.item(a.dict_id).and_then(|i| icons::url(IconSet::Item, &i.name)),
+                    "level": item_params::item_params(a.dict_id).map_or(0, |p| p.item_level),
                     "k_damage": a.k_damage,
                     "k_arp": a.k_arp,
                     "k_min_damage_amount": a.k_min_damage_amount,
@@ -958,6 +975,10 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
         },
         "pools": pools,
         "parts": parts(lang),
+        "walls": crate::damage::walls()
+            .iter()
+            .map(|(name, armour)| json!({ "name": lang.t(name), "armour": armour }))
+            .collect::<Vec<_>>(),
         "teams": teams(players),
         "grenade": damage::splash_named(GRENADE).map(|g| json!({
             "name": modifiers::item_name(lang, dictionary.item_named(GRENADE).map_or(0, |i| i.dict_id)),
