@@ -87,6 +87,21 @@ what each shows after every step (place, scale, alpha, visibility, matrix, every
 name): a teammate, two objects, an enemy shown in a replay, a live match's enemy, a marker off the
 screen and back. 96 checks.
 
+In the game, held frames (a diagnostic build, not in the patch: from 1.5 s before each of 20 match
+times, 60 to 440 s, the replay sought back to that time every frame for 70 frames, so every frame
+shows the world of that time; then the picture saved and, in the same frame, the game's table of the
+shown icons and the movie's shown markers read: x, y, scaleX, scaleY, alpha, visible, each as a CRC).
+Same replay, the replay's own fixed camera, before against after:
+
+- 11 held times compared (60 to 260 s; the before run was stopped by the owner's game starting after
+  its 11th): the game's table of shown icons the same at all 11, and the movie's shown markers' state
+  the same at all 11 (2 to 6 players shown, 3 to 7 markers with the research layer).
+- The pictures are not byte-equal, in any pair (412 000 to 439 000 of 480 000 pixels differ): the
+  scene itself is not reproducible between runs here, grass and trees move with the wall clock (the
+  largest differences are in the foliage). With the camera on a player (first person), the camera
+  depends on the frame times too, and the game's own table differed already between the runs, so
+  those runs (20 held times each) show only that the icons are where the scene puts them.
+
 ## Measured in the game
 
 The same replay, the camera on place 0, the window 400..445 s (16 players), sampled in the game
