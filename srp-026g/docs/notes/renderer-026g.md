@@ -1404,7 +1404,7 @@ game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur of
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
 
-**Accumulating resolve** (`temporal-aa@6` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
+**Accumulating resolve** (`temporal-aa@7` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
 "the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
 its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
 still view; in motion they decide per pixel and per frame whether the other sample may count, and
@@ -1429,6 +1429,11 @@ moves the jitter through the Halton (2, 3) sequence's first eight places; the re
   history is among the colours of the 3 x 3 around the pixel, else this frame alone (`@6`; `@5` gave
   them half of the history at most, and with a history that accumulates the hands were drawn twice as
   they moved: the owner, 2026-12-10, "hands двоятся and blur", "only on 2xtaa");
+  every pixel takes the history only as far as it is among the colours of the 3 x 3 around it, and
+  while the camera moves, only as far as it is within their spread (`@7`: a net, glass or smoke is
+  drawn over the world without depth or motion and read where the surface behind it was; London's
+  scaffolding net was smeared as the hands had been). Flicker at spot 3 walking, luma levels a frame:
+  handrails off 6.26, `@4` 5.59, `@5` 2.13, `@6` 2.12, `@7` 2.14; foliage 8.70, 5.88, 3.24, 3.86, 4.22;
   the frame's sample is its 3 x 3 samples weighted by exp(-8 d^2) of their distance from the pixel's
   centre after the jitter (the place from `frame_index`, the patch's), and the frame counts by its
   nearest sample's weight, so the picture is that filter's and not the pixel's whole square's.
