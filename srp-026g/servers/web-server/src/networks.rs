@@ -6,8 +6,8 @@
 //!   public-domain table), built in. An address of no listed network (a
 //!   home or mobile one) has no mark.
 //! - The country of every range in `networks/countries.tsv`, made by
-//!   `networks/build countries` from DB-IP's IP to Country Lite (CC BY 4.0,
-//!   credited on the pages: [`CREDIT`]); too big to commit, it is read at
+//!   `networks/build countries` from DB-IP's IP to Country Lite (CC BY 4.0);
+//!   too big to commit, it is read at
 //!   the first lookup from `SRP_COUNTRIES` (the image's own, made when it is
 //!   built), else this crate's folder. Without it no country is shown.
 //!
@@ -23,10 +23,6 @@ use std::sync::OnceLock;
 const KNOWN: &str = include_str!("../networks/known.tsv");
 const RANGES: &str = include_str!("../networks/ranges.tsv");
 const COUNTRY_NAMES: &str = include_str!("../networks/country-names.tsv");
-
-/// The countries' source, as its licence asks it to be credited.
-pub(crate) const CREDIT: &str =
-    "<p class=empty><small>Countries: <a href=\"https://db-ip.com\">IP geolocation by DB-IP</a> (CC BY 4.0).</small></p>";
 
 /// What a network is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

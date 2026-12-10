@@ -15,12 +15,14 @@ use session::{LockExt, Role, RoleRefused};
 use survarium::v026g::maps;
 
 use crate::admin_auth::SignedIn;
-use crate::{Lang, Request, Unresolved, Web, ban_end, clock_utc, date_utc, escape, launcher, moderation, networks};
+use crate::{Lang, Request, Unresolved, Web, ban_end, clock_utc, date_utc, escape, game_log, launcher, moderation, networks};
 
 /// The most of a log read for a view.
 const WINDOW: u64 = 2 << 20;
 /// Lines a page of a log shows.
 const PAGE: usize = 100;
+/// Reports a page of the game logs shows.
+const REPORTS: usize = 30;
 /// Lines a player's page shows of each log.
 const PLAYER_LINES: usize = 30;
 
@@ -183,19 +185,34 @@ fn signed_in_from(text: &str) -> Option<IpAddr> {
     address(text.split(" from ").nth(1)?.split_whitespace().next()?)
 }
 
-/// The admin page's links, its player search and the sign-out, over every
-/// view of it.
-pub(crate) fn nav(admin: &SignedIn) -> String {
-    let feeds: String = [Feed::SignUps, Feed::SignIns, Feed::Game, Feed::Actions]
+/// What the admin page shows: its forms, or a view beside them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum View {
+    Moderation,
+    Online,
+    Player,
+    Feed(Feed),
+}
+
+/// The admin page's links (the view shown marked), the sign-out and the
+/// player search, over every view of it.
+pub(crate) fn nav(admin: &SignedIn, shown: View) -> String {
+    let link = |view: View, to: &str, title: &str| {
+        let current = if view == shown { " aria-current=page" } else { "" };
+        format!("<a href=\"/admin{to}\"{current}>{title}</a>")
+    };
+    let feeds: String = Feed::ALL
         .into_iter()
-        .map(|feed| format!("<a href=\"/admin?view={}\">{}</a>", feed.code(), feed.title()))
+        .map(|feed| link(View::Feed(feed), &format!("?view={}", feed.code()), feed.title()))
         .collect();
     format!(
-        "<div class=admin-nav><nav><a href=\"/admin\">Moderation</a><a href=\"/admin?view=online\">Online</a>{feeds}</nav>\
-         <form method=get action=\"/admin\" class=find><input type=hidden name=view value=player>\
-         <input name=who maxlength=99 placeholder=\"Player: #id, user name, name or address\" aria-label=Player><button class=quiet>Find</button></form>\
+        "<div class=admin-nav><nav aria-label=Admin>{}{}{feeds}</nav>\
          <form method=post action=\"/admin\"><input type=hidden name=do value=sign_out>{}\
-         <button class=quiet>Sign out {}</button></form></div>",
+         <button class=plain>Sign out ({})</button></form>\
+         <form method=get action=\"/admin\" class=find><input type=hidden name=view value=player>\
+         <input name=who maxlength=99 placeholder=\"Player: #id, user name, name or address\" aria-label=Player><button class=quiet>Find</button></form></div>",
+        link(View::Moderation, "", "Moderation"),
+        link(View::Online, "?view=online", "Online"),
         form_token(admin),
         escape(&admin.login),
     )
@@ -247,13 +264,18 @@ impl Web {
     /// The view a signed-in admin's `GET` asks for (`view=`), or `None`
     /// for the forms.
     pub(crate) fn admin_view_page(&self, request: &Request, admin: &SignedIn) -> Option<String> {
-        let view = query(request, "view");
-        let body = match view.as_str() {
-            "online" => self.online(request.lang, admin),
-            "player" => self.player(request.lang, admin, &query(request, "who")),
-            code => self.feed(Feed::of(code)?, &query(request, "q"), &query(request, "page")),
+        let view = match query(request, "view").as_str() {
+            "online" => View::Online,
+            "player" => View::Player,
+            code => View::Feed(Feed::of(code)?),
         };
-        Some(nav(admin) + &body + networks::CREDIT)
+        let body = match view {
+            View::Moderation => return None,
+            View::Online => self.online(request.lang, admin),
+            View::Player => self.player(request.lang, admin, &query(request, "who")),
+            View::Feed(feed) => self.feed(feed, &query(request, "q"), &query(request, "page")),
+        };
+        Some(nav(admin, view) + &body)
     }
 
     /// A log, the newest lines first, a page of them. `filter`: the lines of
@@ -269,24 +291,44 @@ impl Web {
                 return self.feed_page(feed, filter, &format!("<p>{}</p>", escape(&several.to_string())), "");
             }
         };
-        let rows: Vec<(String, String)> = lines(feed)
-            .into_iter()
+        let all = lines(feed);
+        let rows: Vec<(&str, String)> = all
+            .iter()
             .filter(|line| match &account {
                 Some(named) => feed.names(&line.text, named.id, &named.login),
                 None => true,
             })
-            .map(|line| {
-                let text = self.annotated(feed, &line.text);
-                (line.at, text)
-            })
+            .map(|line| (line.at.as_str(), self.annotated(feed, &line.text)))
             .filter(|(_, text)| account.is_some() || key.is_empty() || text.to_lowercase().contains(&key))
             .collect();
-        let shown: String = rows
-            .iter()
-            .skip((page - 1) * PAGE)
-            .take(PAGE)
-            .map(|(at, text)| format!("<tr><td class=at>{}</td><td class=line>{}</td></tr>", escape(at), escape(text)))
-            .collect();
+        // A page of them, and whether older ones are left.
+        let (shown, older) = match feed {
+            Feed::Game => {
+                let holders = game_log::Holders::of(all.iter().map(|line| line.text.as_str()));
+                let mut reports = game_log::shown(rows.iter().map(|(at, text)| (*at, text.as_str())));
+                // Without a filter, the reports that tell something most players do not have.
+                let all = reports.len();
+                if account.is_none() && key.is_empty() {
+                    reports.retain(|report| report.stands_out(&holders));
+                }
+                let left_out = match all - reports.len() {
+                    0 => String::new(),
+                    count => format!("<p class=empty>Not listed: {count} reports with only what most players have. Filter by a player to see theirs.</p>"),
+                };
+                let shown: String = reports.iter().skip((page - 1) * REPORTS).take(REPORTS).map(|report| report.html(&holders)).collect();
+                (left_out + &shown, reports.len() > page * REPORTS)
+            }
+            Feed::SignUps | Feed::SignIns | Feed::Actions => {
+                let shown: String = rows
+                    .iter()
+                    .skip((page - 1) * PAGE)
+                    .take(PAGE)
+                    .map(|(at, text)| format!("<tr><td class=at>{}</td><td class=line>{}</td></tr>", escape(at), escape(text)))
+                    .collect();
+                let shown = if shown.is_empty() { shown } else { format!("<div class=scroll><table class=log>{shown}</table></div>") };
+                (shown, rows.len() > page * PAGE)
+            }
+        };
         let link = |page: usize, label: &str| {
             format!(
                 "<a href=\"/admin?view={}&amp;q={}&amp;page={page}\">{label}</a>",
@@ -298,14 +340,10 @@ impl Web {
         if page > 1 {
             pages += &link(page - 1, "&larr; Newer");
         }
-        if rows.len() > page * PAGE {
+        if older {
             pages += &link(page + 1, "Older &rarr;");
         }
-        let table = if shown.is_empty() {
-            "<p class=empty>None</p>".to_owned()
-        } else {
-            format!("<div class=scroll><table class=log>{shown}</table></div>")
-        };
+        let table = if shown.is_empty() { "<p class=empty>None</p>".to_owned() } else { shown };
         let of = account.map_or_else(String::new, |named| format!("<p>Lines of {}.</p>", escape(&named.to_string())));
         self.feed_page(feed, filter, &(of + &table), &pages)
     }
@@ -533,10 +571,19 @@ impl Web {
             .into_iter()
             .filter(|line| Feed::Actions.names(&line.text, id, &login))
             .collect();
-        let game_lines: Vec<Line> = lines(Feed::Game)
-            .into_iter()
-            .filter(|line| Feed::Game.names(&line.text, id, &login))
-            .collect();
+        let game_lines = lines(Feed::Game);
+        let holders = game_log::Holders::of(game_lines.iter().map(|line| line.text.as_str()));
+        let reports: String = game_log::shown(
+            game_lines
+                .iter()
+                .filter(|line| Feed::Game.names(&line.text, id, &login))
+                .take(PLAYER_LINES)
+                .map(|line| (line.at.as_str(), line.text.as_str())),
+        )
+        .iter()
+        .map(|report| report.html(&holders))
+        .collect();
+        let reports = if reports.is_empty() { "<p class=empty>None</p>".to_owned() } else { reports };
         format!(
             "<section class=card><h1>{} <small>#{id}</small></h1>\
              <table><tr><th class=nowrap>User name</th><td>{}</td></tr><tr><th class=nowrap>Where</th><td>{playing}</td></tr>\
@@ -552,7 +599,7 @@ impl Web {
                 text: line.text.clone() + &signed_in_from(&line.text).map_or_else(String::new, networks::note),
             }).collect::<Vec<_>>()),
             line_table(&actions),
-            line_table(&game_lines),
+            reports,
         )
     }
 
