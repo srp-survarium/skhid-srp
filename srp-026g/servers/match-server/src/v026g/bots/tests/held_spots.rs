@@ -147,7 +147,7 @@ fn run(world: &Arc<World>, start: Vec3, spot: Vec3, goal: Vec3) -> Run {
         }
         out.stuck += notes.iter().filter(|n| n.text.contains("is stuck at")).count();
         if let Some(bot) = bots.bots[0].as_mut() {
-            for (_, line) in bot.nav_log.take() {
+            for (_, line, _) in bot.nav_log.take() {
                 if let Some(ms) = line.strip_prefix("nav: held ").and_then(|rest| rest.split(' ').next()).and_then(|ms| ms.parse().ok()) {
                     out.holds.push(ms);
                 }

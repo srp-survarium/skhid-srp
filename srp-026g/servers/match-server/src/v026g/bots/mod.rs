@@ -242,12 +242,35 @@ pub struct Made {
     pub input: PlayerInput,
 }
 
+/// [S3] What a [`Note`] is to the bench's decision digest (`tests/tallies/decisions.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteKind {
+    /// A note that records what a bot decided: hashed into the decision digest.
+    Decision,
+    /// A line for the log only, made from what was already decided: never hashed.
+    Log,
+}
+
 /// Something worth a line in the log.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
     pub place: usize,
     pub time: u32,
     pub text: String,
+    /// [S3] Whether the decision digest hashes it.
+    pub kind: NoteKind,
+}
+
+impl Note {
+    /// A note of what a bot decided ([`NoteKind::Decision`]).
+    pub fn decision(place: usize, time: u32, text: String) -> Self {
+        Self { place, time, text, kind: NoteKind::Decision }
+    }
+
+    /// A line for the log only ([`NoteKind::Log`]).
+    pub fn log(place: usize, time: u32, text: String) -> Self {
+        Self { place, time, text, kind: NoteKind::Log }
+    }
 }
 
 /// [Gap 5] The line for a body's world gates as they change: its keys' SPRINT and AIM and what the world saves.
@@ -1082,11 +1105,7 @@ impl Bot {
     }
 
     fn note(&self, notes: &mut Vec<Note>, time: u32, text: String) {
-        notes.push(Note {
-            place: self.place,
-            time,
-            text,
-        });
+        notes.push(Note::decision(self.place, time, text));
     }
 
     fn personality<'t>(&self, tuning: &'t Tuning) -> &'t tuning::Personality {
@@ -1852,7 +1871,7 @@ impl Bots {
         };
         let text = loading.work.done_line(&loading.tactics);
         self.tactics = Some(loading.tactics);
-        notes.push(Note { place: usize::MAX, time: now, text });
+        notes.push(Note::decision(usize::MAX, now, text));
     }
 
     /// [carrier ahead] The queue of the carriers' ways home made ahead (`carrier_ahead.rs`), begun on the bots' tactics: the
@@ -2598,14 +2617,14 @@ impl Bots {
         if let Some(gates) = fix.gates
             && self.tracker.body(place).and_then(|body| body.fix()).map(|last| last.gates) != Some(Some(gates))
         {
-            notes.push(Note { place, time, text: gates_line(keys, gates) });
+            notes.push(Note::decision(place, time, gates_line(keys, gates)));
         }
         // [Gap 10] The world's jump, when it changes (decision-neutral): the JUMP key beside it.
         if let Some(jump) = fix.jump
             && self.tracker.body(place).and_then(|body| body.fix()).map(|last| last.jump) != Some(Some(jump))
         {
             let held = if keys & crate::v026g::drive::key::JUMP != 0 { "held" } else { "up" };
-            notes.push(Note { place, time, text: format!("world jump: keys JUMP {held}, selector {jump:?}") });
+            notes.push(Note::decision(place, time, format!("world jump: keys JUMP {held}, selector {jump:?}")));
         }
         let new_life = self
             .tracker
@@ -3510,8 +3529,12 @@ impl Bots {
     /// bench's own poll.
     pub(crate) fn nav_notes(&mut self, index: usize, notes: &mut Vec<Note>) {
         if let Some(bot) = self.bots[index].as_mut() {
-            for (time, text) in bot.nav_log.take() {
-                bot.note(notes, time, text);
+            for (time, text, kind) in bot.nav_log.take() {
+                notes.push(match kind {
+                    NoteKind::Log => nav_log::note(bot.place, time, text),
+                    // [S3] The few nav lines without `nav: ` (`NavLog::push_as`): hashed as before.
+                    NoteKind::Decision => Note::decision(bot.place, time, text),
+                });
             }
         }
     }

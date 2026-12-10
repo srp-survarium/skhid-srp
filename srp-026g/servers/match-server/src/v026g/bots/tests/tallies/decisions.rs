@@ -18,20 +18,18 @@ impl Decisions {
     }
 
     pub(crate) fn note(&mut self, note: &Note) {
-        // A285's lines are the log's, made from what the bot already holds: no decision (they leave the hash as it was).
-        if note.text.starts_with(crate::v026g::bots::nav_log::PREFIX) {
-            return;
-        }
-        // A292's trap notes are the log's too, made from what the habit already decided.
-        if note.text.starts_with(crate::v026g::bots::traps::tally::PREFIX) {
-            return;
-        }
-        // nav-team 2b's dead-link list is the log's too (written with `unstick.dead_links` off as well).
-        if note.text.starts_with(crate::v026g::bots::dead_links::PREFIX) {
-            return;
-        }
-        // The death record's line is the log's too (`death_log`, logging only): what it prints changes no decision.
-        if note.text.starts_with(crate::v026g::bots::death_log::PREFIX) {
+        use crate::v026g::bots::NoteKind;
+        // [S3] The log's lines by their text, as the digest told them before notes were typed: A285's nav lines, A292's trap
+        // notes, nav-team 2b's dead-link list (written with `unstick.dead_links` off as well) and the death record's line.
+        let by_text = note.text.starts_with(crate::v026g::bots::nav_log::PREFIX)
+            || note.text.starts_with(crate::v026g::bots::traps::tally::PREFIX)
+            || note.text.starts_with(crate::v026g::bots::dead_links::PREFIX)
+            || note.text.starts_with(crate::v026g::bots::death_log::PREFIX);
+        // [S3] The transition's check: every site that makes a note gave it the kind its text gave it, so the digest's bytes
+        // stay as they were. It goes once the digest is typed through and the log's lines may drop their prefixes.
+        assert_eq!(note.kind == NoteKind::Log, by_text, "note kind {:?} disagrees with its text: {}", note.kind, note.text);
+        // A log line is made from what was already decided: no decision (it leaves the hash as it was).
+        if note.kind == NoteKind::Log {
             return;
         }
         // A302's "; placed by <rule>" in a smoke plan's note is the log's too (the rule that already chose the landing).
@@ -99,16 +97,31 @@ mod placed_by_tests {
         use super::{Decisions, Note};
         let mut with = Decisions::default();
         let mut without = Decisions::default();
-        let play = Note { place: 3, time: 1_000, text: "takes Roam Battery(0) (score 0.50: x)".to_string() };
+        let play = Note::decision(3, 1_000, "takes Roam Battery(0) (score 0.50: x)".to_string());
         with.note(&play);
         without.note(&play);
-        with.note(&Note {
-            place: usize::MAX,
-            time: 1_500,
-            text: format!("{}bot 3 killed by human 9 at 20.0 m, plain kill; victim standing, 4.2 m/s, Rifle", crate::v026g::bots::death_log::PREFIX),
-        });
+        with.note(&crate::v026g::bots::death_log::note(
+            usize::MAX,
+            1_500,
+            format!("{}bot 3 killed by human 9 at 20.0 m, plain kill; victim standing, 4.2 m/s, Rifle", crate::v026g::bots::death_log::PREFIX),
+        ));
         assert_eq!(with.line(), without.line());
         assert_eq!(with.notes, 1);
+    }
+
+    /// [S3] The four log modules' notes are the log's ([`crate::v026g::bots::NoteKind::Log`]), whatever their text.
+    #[test]
+    fn the_log_modules_make_log_notes() {
+        use crate::v026g::bots::{NoteKind, dead_links, death_log, nav_log, traps};
+        for note in [
+            nav_log::note(1, 10, format!("{}fell 2.0 m", nav_log::PREFIX)),
+            death_log::note(usize::MAX, 20, format!("{}bot 3 killed", death_log::PREFIX)),
+            dead_links::note(usize::MAX, 30, format!("{}5 (Tdm)", dead_links::PREFIX)),
+            traps::tally::note(2, 40, format!("{}own trap: x", traps::tally::PREFIX)),
+        ] {
+            assert_eq!(note.kind, NoteKind::Log, "{}", note.text);
+        }
+        assert_eq!(super::Note::decision(1, 10, "ends Collect: x".to_string()).kind, NoteKind::Decision);
     }
 }
 

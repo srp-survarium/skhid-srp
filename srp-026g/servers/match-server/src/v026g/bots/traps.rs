@@ -1309,7 +1309,7 @@ pub(super) fn camper_tick(
         said.push(format!("team {team}: bot {} sent to trap {}'s way in at {} ({:?} of player {}), {d:.1} m off", b.place, c.spot, xyz(c.at), c.kind, c.shooter));
     }
     for text in said {
-        notes.push(super::Note { place: usize::MAX, time: now, text });
+        notes.push(super::Note::decision(usize::MAX, now, text));
     }
 }
 
@@ -3526,7 +3526,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
     let me = due.me;
     // [A292] The notes of its ticks since the last think (presses, looks ended), at their own times.
     for (time, text) in std::mem::take(&mut bot.features.traps.notes) {
-        bot.note(notes, time, text);
+        notes.push(tally::note(bot.place, time, text));
     }
     // Its trap let go of in the ticks since: promised to the team at once,
     // the field built again, the bot keeping off it from this think on.
@@ -3913,8 +3913,8 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         }
         let play = bot.assignment.as_ref().map(|a| a.kind);
         let near = nearest_lane(lanes_of(t, state), chosen.spot);
-        bot.note(
-            notes,
+        notes.push(tally::note(
+            bot.place,
             due.now,
             format!(
                 "{}plans a trap at ({:.1}, {:.1}, {:.1}) in play {play:?}: score {:.2}, enemy lane presence {:.2}{}{}{}",
@@ -3931,7 +3931,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
                 if chosen.wished { ", on its camper job's point" } else { "" },
                 if on_pass { ", after a wait on its route" } else if staying { ", standing" } else { ", walking" },
             ),
-        );
+        ));
         if bot.tracing {
             bot.traced.push(serde_json::json!({
                 "t": due.now, "bot": bot.place, "trap_plan": chosen.spot.to_array(),
@@ -5006,6 +5006,11 @@ pub mod tally {
     /// already decided, they leave the bench's decision digest as it was (`tests/tallies/decisions.rs`, as `nav_log::PREFIX`).
     pub const PREFIX: &str = "trap: ";
     use crate::v026g::bots::plays::PlayKind;
+
+    /// [S3] A bot's trap line (its text begins with [`PREFIX`]) as a log-only note ([`crate::v026g::bots::NoteKind::Log`]).
+    pub fn note(place: usize, time: u32, text: String) -> crate::v026g::bots::Note {
+        crate::v026g::bots::Note::log(place, time, text)
+    }
 
     /// Why one of the eight candidate spots round the bot was refused ([`super::choose`]), in the order it is tested.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]

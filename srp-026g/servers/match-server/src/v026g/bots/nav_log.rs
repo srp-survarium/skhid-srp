@@ -23,8 +23,15 @@
 
 use mapdata::Vec3;
 
+use super::{Note, NoteKind};
+
 /// Every line begins with this (the bench's decision hash leaves these lines out: they decide nothing).
 pub const PREFIX: &str = "nav: ";
+
+/// [S3] A bot's nav line (its text begins with [`PREFIX`]) as a log-only note ([`NoteKind::Log`]).
+pub fn note(place: usize, time: u32, text: String) -> Note {
+    Note::log(place, time, text)
+}
 
 /// A drop this deep between two worlds is a fall, m (a storey; the client's step is 0.80).
 pub const FALL_M: f32 = 1.5;
@@ -448,13 +455,20 @@ pub struct NavLog {
     written: [u32; KINDS],
     /// [owner-5] The keys already written ([`Self::push_once`]): one line per bot per decision, not one per poll.
     seen: std::collections::HashSet<(u8, u64)>,
-    pending: Vec<(u32, String)>,
+    /// The lines kept, each with what it is to the decision digest.
+    pending: Vec<(u32, String, NoteKind)>,
 }
 
 impl NavLog {
     /// A line of `kind` at `time`: kept for the next poll, or held back (counted) within [`EVERY_MS`] of the last one. The
     /// owner-5 kinds also stop at [`MAX_PER_KIND`] a match.
     pub fn push(&mut self, kind: Kind, time: u32, text: String) {
+        self.push_as(kind, time, text, NoteKind::Log);
+    }
+
+    /// [S3] [`Self::push`] of a line that is `note` to the decision digest: [`NoteKind::Decision`] for the few lines without
+    /// [`PREFIX`], which the digest hashes.
+    pub fn push_as(&mut self, kind: Kind, time: u32, text: String, note: NoteKind) {
         let capped = !matches!(kind, Kind::Jump | Kind::Fall | Kind::Drift | Kind::Press | Kind::ZoneTake | Kind::Lane | Kind::Held);
         if capped && self.written[kind as usize] >= MAX_PER_KIND {
             return;
@@ -462,14 +476,14 @@ impl NavLog {
         // [anomaly batteries] Every line of a zone take is its own event: none is held.
         if matches!(kind, Kind::ZoneTake | Kind::Lane) {
             self.written[kind as usize] += 1;
-            self.pending.push((time, text));
+            self.pending.push((time, text, note));
             return;
         }
         // [press forecast] A try's lines (spent, pressed, landed) can come within the limit of each other; each is the try's own,
         // and a link has three tries: none is held.
         if kind == Kind::Press {
             self.written[kind as usize] += 1;
-            self.pending.push((time, text));
+            self.pending.push((time, text, note));
             return;
         }
         let slot = &mut self.last[kind as usize];
@@ -480,7 +494,7 @@ impl NavLog {
                 let text = if held > 0 { format!("{text} (+{held} held)") } else { text };
                 *slot = Some((time, 0));
                 self.written[kind as usize] += 1;
-                self.pending.push((time, text));
+                self.pending.push((time, text, note));
             }
         }
     }
@@ -498,13 +512,18 @@ impl NavLog {
     /// [owner-5] A line of `kind` for the decision `key` (a hash of what the line is about and its verdict): written the first
     /// time the key is seen this match ([`Self::push`]'s limits on top), nothing after.
     pub fn push_once(&mut self, kind: Kind, key: u64, time: u32, text: String) {
+        self.push_once_as(kind, key, time, text, NoteKind::Log);
+    }
+
+    /// [S3] [`Self::push_once`] of a line that is `note` to the decision digest ([`Self::push_as`]).
+    pub fn push_once_as(&mut self, kind: Kind, key: u64, time: u32, text: String, note: NoteKind) {
         if self.seen.insert((kind as u8, key)) {
-            self.push(kind, time, text);
+            self.push_as(kind, time, text, note);
         }
     }
 
-    /// The lines kept since the last call.
-    pub fn take(&mut self) -> Vec<(u32, String)> {
+    /// The lines kept since the last call, each with what it is to the decision digest.
+    pub fn take(&mut self) -> Vec<(u32, String, NoteKind)> {
         std::mem::take(&mut self.pending)
     }
 }
@@ -778,12 +797,18 @@ pub fn key(parts: impl std::hash::Hash) -> u64 {
 #[derive(Debug, Default)]
 pub struct Lines(std::cell::RefCell<Vec<Line>>);
 
-/// [owner-5] One of [`Lines`]: its kind, its key for [`NavLog::push_once`] (none: a plain push) and its text.
-pub type Line = (Kind, Option<u64>, String);
+/// [owner-5] One of [`Lines`]: its kind, its key for [`NavLog::push_once`] (none: a plain push), its text and [S3] what it is to
+/// the decision digest.
+pub type Line = (Kind, Option<u64>, String, NoteKind);
 
 impl Lines {
     pub fn push(&self, kind: Kind, key: Option<u64>, text: String) {
-        self.0.borrow_mut().push((kind, key, text));
+        self.push_as(kind, key, text, NoteKind::Log);
+    }
+
+    /// [S3] [`Self::push`] of a line that is `note` to the decision digest ([`NavLog::push_as`]).
+    pub fn push_as(&self, kind: Kind, key: Option<u64>, text: String, note: NoteKind) {
+        self.0.borrow_mut().push((kind, key, text, note));
     }
 
     /// The lines written, for [`Self::write`].
@@ -793,10 +818,10 @@ impl Lines {
 
     /// `lines` into `log` at `time`.
     pub fn write(lines: Vec<Line>, log: &mut NavLog, time: u32) {
-        for (kind, key, text) in lines {
+        for (kind, key, text, note) in lines {
             match key {
-                Some(key) => log.push_once(kind, key, time, text),
-                None => log.push(kind, time, text),
+                Some(key) => log.push_once_as(kind, key, time, text, note),
+                None => log.push_as(kind, time, text, note),
             }
         }
     }
@@ -835,7 +860,7 @@ mod tests {
         log.push_once(Kind::Route, k, 0, format!("{PREFIX}a"));
         log.push_once(Kind::Route, k, 10 * EVERY_MS, format!("{PREFIX}a again"));
         log.push_once(Kind::Route, key(("route", 1, 3)), 20 * EVERY_MS, format!("{PREFIX}b"));
-        let lines: Vec<String> = log.take().into_iter().map(|(_, t)| t).collect();
+        let lines: Vec<String> = log.take().into_iter().map(|(_, t, _)| t).collect();
         assert_eq!(lines, vec![format!("{PREFIX}a"), format!("{PREFIX}b")]);
     }
 
@@ -968,7 +993,10 @@ mod tests {
         log.push(Kind::Fall, 1_600, "f".into());
         log.push(Kind::Jump, 2_900, "c".into());
         log.push(Kind::Jump, 3_000, "d".into());
-        assert_eq!(log.take(), vec![(1_000, "a".to_string()), (1_600, "f".to_string()), (3_000, "d (+2 held)".to_string())]);
+        assert_eq!(
+            log.take(),
+            vec![(1_000, "a".to_string(), NoteKind::Log), (1_600, "f".to_string(), NoteKind::Log), (3_000, "d (+2 held)".to_string(), NoteKind::Log)]
+        );
         assert!(log.take().is_empty());
     }
 }
