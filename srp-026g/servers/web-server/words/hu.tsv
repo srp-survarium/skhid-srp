@@ -1117,7 +1117,6 @@ At most {n} an item, one of a kind	Tárgyanként legfeljebb {n}, mindegyik más 
 Both at once	Mindkettő egyszerre
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	A sebzés egyenletesen csökken a középpontbeli {max} értékről {min} értékre {radius} távolságig; a páncél nem állítja meg
 Damage {damage}, penetration {pierce}: after armour {after}	Sebzés {damage}, páncélátütés {pierce}: páncél után {after}
-Dead	Halál
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Minden lövés megrántja a nézetet; folyamatos tűznél a rántások összeadódnak, mielőtt a fegyver visszatér
 Every piece of a set worn: the set's bonus, on top of the rolls	Egy szett minden darabja viselve: a szett bónusza, a bónuszokon felül
 Falls	Esések
@@ -1202,7 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} 
 Weapon's aim time roll	A fegyver célzásiidő-bónusza
 Weapon's reload roll	A fegyver újratöltési bónusza
 Weapon's stopping power roll	A fegyver megállítóerő-bónusza
-a leg breaks: no sprint, no jump for {time}	eltörik egy láb: nincs sprint és ugrás {time}-ig
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefaktum): célzási idő {passive} felszerelve, aktívan még {active}
 {name} (artefact, while active): slow × {k}	{name} (artefaktum, aktívan): lassulás × {k}
 {name} (skill)	{name} (képesség)
@@ -1263,3 +1261,9 @@ Sway × (1 + the sum below)	Kilengés × (1 + a lenti összeg)
 Sway × {k}	Kilengés × {k}
 {name} takes it to {damage}	{name} lecsökkenti erre: {damage}
 {pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — csak a nagyobb találat számít, nem {a} + {b}
+Body doll colours	A testfigura színei
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	A HUD a részt a készlete egészsége szerint színezi: teli állapotban sehogy, a regenerációs határig narancs, onnan 0-ig vörösbe
+Regenerates up to {limit}	Regenerálódik eddig: {limit}
+{name} (skill): up to {limit}	{name} (képesség): eddig: {limit}
+no sprint, no jump for {time}	nincs sprint és ugrás {time}-ig
+wider spread; both: no aim, no grenades, no two-handed weapons	nagyobb szórás; mindkettő: nincs célzás, gránát, kétkezes fegyver

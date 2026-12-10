@@ -1117,7 +1117,6 @@ At most {n} an item, one of a kind	Nejvýš {n} na předmět, každý jiného dr
 Both at once	Obojí naráz
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Poškození rovnoměrně klesá z {max} ve středu na {min} ve vzdálenosti {radius}; ochrana ho nezastaví
 Damage {damage}, penetration {pierce}: after armour {after}	Poškození {damage}, průbojnost {pierce}: po ochraně {after}
-Dead	Smrt
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Každý výstřel trhne pohledem; při střelbě dávkou se trhnutí sčítají, než se zbraň vrátí
 Every piece of a set worn: the set's bonus, on top of the rolls	Celý komplet na sobě: bonus kompletu, navíc k bonusům
 Falls	Pády
@@ -1202,7 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} 
 Weapon's aim time roll	Bonus zbraně k době míření
 Weapon's reload roll	Bonus zbraně k přebíjení
 Weapon's stopping power roll	Bonus zbraně k zastavovacímu účinku
-a leg breaks: no sprint, no jump for {time}	noha se zlomí: bez sprintu a skoku na {time}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): doba míření {passive} nošený, o {active} víc, když je aktivní
 {name} (artefact, while active): slow × {k}	{name} (artefakt, když je aktivní): zpomalení × {k}
 {name} (skill)	{name} (dovednost)
@@ -1263,3 +1261,9 @@ Sway × (1 + the sum below)	Kývání × (1 + součet níže)
 Sway × {k}	Kývání × {k}
 {name} takes it to {damage}	{name} snižuje na {damage}
 {pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — počítá se jen větší zásah, ne {a} + {b}
+Body doll colours	Barvy figurky těla
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD barví část podle zdraví její zásoby: bez barvy, když je plná, oranžová k hranici regenerace, pak až do červené na 0
+Regenerates up to {limit}	Regeneruje se do {limit}
+{name} (skill): up to {limit}	{name} (dovednost): do {limit}
+no sprint, no jump for {time}	bez sprintu a skoku na {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	větší rozptyl; obě: bez míření, granátů a obouručních zbraní

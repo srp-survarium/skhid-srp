@@ -1117,7 +1117,6 @@ At most {n} an item, one of a kind	Höchstens {n} pro Gegenstand, jeder von ande
 Both at once	Beides zugleich
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Der Schaden sinkt gleichmäßig von {max} im Zentrum bis {min} bei {radius}; Rüstung hält ihn nicht auf
 Damage {damage}, penetration {pierce}: after armour {after}	Schaden {damage}, Rüstungsdurchschlag {pierce}: nach Rüstung {after}
-Dead	Tot
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Jeder Schuss reißt die Sicht hoch; bei Dauerfeuer addieren sich die Stöße, bevor die Waffe zurückgeht
 Every piece of a set worn: the set's bonus, on top of the rolls	Alle Teile eines Sets getragen: der Set-Bonus, zusätzlich zu den Modifikatoren
 Falls	Stürze
@@ -1202,7 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} 
 Weapon's aim time roll	Zielzeit-Modifikator der Waffe
 Weapon's reload roll	Nachlade-Modifikator der Waffe
 Weapon's stopping power roll	Stoppwirkungs-Modifikator der Waffe
-a leg breaks: no sprint, no jump for {time}	ein Bein bricht: kein Sprint, kein Sprung für {time}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (Artefakt): Zielzeit {passive} getragen, {active} mehr, solange aktiv
 {name} (artefact, while active): slow × {k}	{name} (Artefakt, solange aktiv): Verlangsamung × {k}
 {name} (skill)	{name} (Fähigkeit)
@@ -1263,3 +1261,9 @@ Sway × (1 + the sum below)	Schwanken × (1 + Summe unten)
 Sway × {k}	Schwanken × {k}
 {name} takes it to {damage}	{name} senkt auf {damage}
 {pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — nur der größere Treffer zählt, nicht {a} + {b}
+Body doll colours	Farben der Körperfigur
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	Das HUD färbt einen Teil nach der Gesundheit seines Pools: keine Farbe, wenn voll, orange bis zur Regenerationsgrenze, dann bis rot bei 0
+Regenerates up to {limit}	Regeneriert bis {limit}
+{name} (skill): up to {limit}	{name} (Fähigkeit): bis {limit}
+no sprint, no jump for {time}	kein Sprint, kein Sprung für {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	breitere Streuung; beide: kein Zielen, keine Granaten, keine Zweihandwaffen

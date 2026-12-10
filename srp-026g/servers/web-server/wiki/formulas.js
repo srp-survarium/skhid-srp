@@ -350,7 +350,7 @@ const CARDS = {
     const out = el("p", { class: "fx-result" });
     const paint = s => {
       const lost = DATA.drugs.overdose * s;
-      out.textContent = lost >= 1 ? T("Dead") : Tf("Infection −{lost}", { lost: hp(lost) });
+      out.replaceChildren(Tf("Infection −{lost}", { lost: hp(Math.min(1, lost)) }), outcome("infection", lost, 1));
     };
     box.append(row(T("Both at once"), slider(0, 10, 0.5, 2, v => `${v} ${S}`, paint)), out);
     paint(2);
@@ -449,7 +449,11 @@ CARDS.grenade = box => {
   const out = el("p", { class: "fx-result" });
   const paint = () => {
     const at = state.d > g.radius ? 0 : g.min + (g.max - g.min) * (g.radius - state.d) / g.radius;
-    out.textContent = Tf("A body part takes {damage}", { damage: hp(at * Math.max(0, 1 + state.sum)) });
+    const taken = at * Math.max(0, 1 + state.sum);
+    const emptied = g.pools.filter((p, i, all) => all.findIndex(q => q.name === p.name) === i)
+      .map(p => [p, outcome(p.key, taken, p.health)]).filter(([, tag]) => tag);
+    out.replaceChildren(Tf("A body part takes {damage}", { damage: hp(taken) }),
+      ...emptied.map(([p, tag]) => el("span", { class: "fx-emptied" }, ` · ${p.name} `, tag)));
   };
   box.append(
     row(T("Distance"), slider(0, Math.ceil(g.radius), 0.5, state.d, v => `${v} ${M}`, v => { state.d = v; paint(); })),
@@ -478,6 +482,8 @@ CARDS.parts = box => {
     const painMax = p.pain_health * Math.max(0, 1 + state.painMax);
     out.replaceChildren(
       stepList(steps),
+      el("p", { class: "fx-tags" }, ...[[p.pool, outcome(p.key, pool, poolMax)], [T("Pain"), outcome("pain", pain, painMax)]]
+        .filter(([, tag]) => tag).map(([name, tag]) => el("span", { class: "fx-emptied" }, `${name} `, tag))),
       el("p", { class: "fx-result", text: Tf("{pool} −{hit} of {max}: empty in {n}; pain empty in {m}", {
         pool: p.pool, hit: hp(pool), max: hp(poolMax), n: pool > 0 ? Math.ceil(poolMax / pool - 1e-9) : "∞", m: pain > 0 ? Math.ceil(painMax / pain - 1e-9) : "∞" }) }));
   };
@@ -522,8 +528,10 @@ CARDS.fall = box => {
     const share = Math.min(1, Math.max(0, (speed(state.h) - speed(f.safe)) / (speed(f.fatal) - speed(f.safe))));
     const foot = f.damage * Math.max(0, 1 + state.sum) * share;
     const pain = 2 * foot * f.pain_share, leg = foot * f.leg_share;
-    const status = pain >= f.pain ? T("dead") : leg >= f.leg ? Tf("a leg breaks: no sprint, no jump for {time}", { time: `${num(f.wound)} ${S}` }) : "";
-    out.textContent = Tf("Each foot {foot}, pain −{pain}", { foot: hp(foot), pain: hp(pain) }) + (status ? `; ${status}` : "");
+    const painTag = outcome("pain", pain, f.pain), legTag = outcome("right_leg", leg, f.leg);
+    out.replaceChildren(Tf("Each foot {foot}, pain −{pain}", { foot: hp(foot), pain: hp(pain) }),
+      painTag ? el("span", { class: "fx-emptied" }, ` · ${T("Pain")} `, painTag) : null,
+      legTag ? el("span", { class: "fx-emptied" }, ` · ${T("Legs")} `, legTag) : null);
   };
   box.append(
     row(T("Height"), slider(0, 10, 0.25, state.h, v => `${v} ${M}`, v => { state.h = v; paint(); })),
@@ -625,6 +633,15 @@ function poolBar(pool, loss, dim = null) {
   return el("div", { class: "fx-bar" }, fill(loss, `fx-${pool.kind}`), dim != null ? fill(dim, "fx-dim") : null);
 }
 
+// What emptying the pool `key` does, when `lost` empties its `health` (DATA.outcomes, from its
+// threshold at 0; the calculator's "kills" / "breaks" tags): a tag, and for a limb its wound.
+function outcome(key, lost, health) {
+  const o = DATA.outcomes[key];
+  if (!o || !(lost >= health - 1e-9)) return null;
+  return el("span", { class: "fx-outcome" }, el("span", { class: `fx-tag ${o.kills ? "kill" : "cripple"}`, text: o.kills ? T("kills") : T("breaks") }),
+    o.note ? el("small", { text: o.note }) : null);
+}
+
 // Numbered steps, each a line of text.
 const stepList = lines => el("ol", { class: "fx-steps" }, ...lines.map(line => el("li", { text: line })));
 
@@ -700,7 +717,7 @@ CARDS.through = box => {
     const hit = i => Tf("Hits {part}: {damage} after its armour", { part: parts[i].name, damage: hp(hits[i].after) });
     out.replaceChildren(
       el("div", { class: "fx-through" }, fig, el("div", { class: "fx-bars" }, ...rows.map(r => el("div", {},
-        el("span", { text: `${r.name} −${hp(most(r))} / ${hp(r.health)}` }),
+        el("span", {}, `${r.name} −${hp(most(r))} / ${hp(r.health)} `, outcome(r.key, most(r), r.health)),
         poolBar(r, most(r), both(r) ? Math.min(...r.by) : null))))),
       stepList([hit(0),
         Tf("Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})", { damage: hp(hits[1].D), from: hp(hits[0].P), to: hp(hits[1].P) }),
@@ -818,13 +835,13 @@ CARDS.zones = box => {
       const pool = H.pools[key];
       if (!(l > 0) || (rows.get(pool.name)?.l ?? 0) >= l) continue;
       const s = v.every ? (Math.ceil(pool.health / l - 1e-9) - 1) * v.every : pool.health / l;
-      rows.set(pool.name, { pool, l, s });
+      rows.set(pool.name, { pool, key, l, s });
     }
     const dead = Math.min(...[...rows.values()].filter(r => r.pool.lethal).map(r => r.s));
     out.replaceChildren(
       stepList([...steps.values()]),
       rows.size ? table([T("Pool"), v.every ? T("A hit") : T("A second"), T("Empty in")],
-        [...rows.values()].map(r => [r.pool.name + (r.pool.lethal ? " †" : ""), `−${hp(r.l)} / ${hp(r.pool.health)}`, `${num(r.s)} ${S}`])) : null,
+        [...rows.values()].map(r => [el("span", {}, `${r.pool.name} `, outcome(r.key, r.pool.health, r.pool.health)), `−${hp(r.l)} / ${hp(r.pool.health)}`, `${num(r.s)} ${S}`])) : null,
       el("p", { class: "fx-result", text: !rows.size ? T("No damage") : isFinite(dead) ? Tf("Dead in {time}", { time: `${num(dead)} ${S}` }) : T("Not lethal") }));
   };
   box.append(
@@ -839,6 +856,60 @@ CARDS.zones = box => {
     out);
   fillVariants();
   fillSlots();
+  paint();
+};
+
+// The HUD doll's tint of a part at `value` (health ÷ the pool's maximum) with the pool's break
+// point, as flash/hud/src/survarium/controls/CriticalIndicator.as partHP (lines 102-113) paints it:
+// green min(value ÷ breakPoint × 180, 180) of rgb(255, green, 0); alpha 0.5 under the break point,
+// else 0.5 × (1 − value) ÷ (1 − breakPoint), so none at full.
+function hudTint(value, breakPoint) {
+  const GREEN_LIMIT = 180;
+  const green = Math.min(value / breakPoint * GREEN_LIMIT, GREEN_LIMIT);
+  const alpha = value < breakPoint ? 0.5 : 0.5 * ((1 - value) / (1 - breakPoint));
+  return { fill: `rgb(255,${Math.round(green)},0)`, opacity: Math.max(0, alpha) };
+}
+
+// The body doll's colours: a pool and its health; the HUD doll tinted as the HUD tints it, what
+// the pool's thresholds do at that health (the ones in force marked), and how far it regenerates.
+CARDS.doll = box => {
+  const D = DATA.doll, fig = D.figure;
+  if (!D.pools.length) return;
+  const start = D.pools.findIndex(p => p.hud.length > 1);
+  const state = { pool: Math.max(0, start), share: 0 };
+  state.share = Math.round(D.pools[state.pool].limit * 100);
+  const out = el("div", { class: "fx-out" });
+  const draw = (pool, value) => {
+    if (!fig) return null;
+    const node = el("div", { class: "fx-doll" });
+    const defs = Object.entries(fig.art).map(([name, src]) => {
+      const p = fig.parts.find(q => q.art === name) || { w: 63, h: 107 };
+      return `<image id="fx-hd-${name}" width="${p.w}" height="${p.h}" href="${src}"/>`;
+    }).join("") + fig.parts.map(p => `<mask id="fx-hd-m-${p.name}" style="mask-type:alpha" maskUnits="userSpaceOnUse" x="0" y="-30" width="140" height="130"><use href="#fx-hd-${p.art}" transform="matrix(${p.matrix.join(" ")})"/></mask>`).join("");
+    const parts = fig.parts.filter(p => p.art !== "outline").map(p => {
+      const t = hudTint(pool.hud.includes(p.name) ? value : 1, pool.break);
+      return `<rect mask="url(#fx-hd-m-${p.name})" x="0" y="-30" width="140" height="130" fill="${t.fill}" fill-opacity="${t.opacity.toFixed(3)}"/>`;
+    }).join("");
+    const outline = fig.parts.find(p => p.art === "outline");
+    node.innerHTML = `<svg viewBox="58 -28 73 114" aria-hidden="true"><defs>${defs}</defs>${parts}${outline ? `<rect class="fx-doll-outline" mask="url(#fx-hd-m-${outline.name})" x="0" y="-30" width="140" height="130"/>` : ""}</svg>`;
+    return node;
+  };
+  const paint = () => {
+    const pool = D.pools[state.pool], value = state.share / 100;
+    const on = e => (e.at === 0 ? value <= 0 : value < e.at);
+    out.replaceChildren(el("div", { class: "fx-through" }, draw(pool, value), el("ul", { class: "fx-states" },
+      ...pool.effects.map(e => el("li", { class: on(e) ? "fx-on" : "", text: e.text })),
+      el("li", { text: Tf("Regenerates up to {limit}", { limit: pct(pool.limit) }) }),
+      pool.full > pool.limit ? el("li", {}, icon(D.full_recovery_icon), Tf("{name} (skill): up to {limit}", { name: D.full_recovery, limit: pct(pool.full) })) : null)));
+  };
+  const share = slider(0, 100, 1, state.share, v => `${v}%`, v => { state.share = v; paint(); });
+  box.append(
+    row(T("Pool"), chips(D.pools.map((_, i) => i), D.pools.map(p => p.name), state.pool, v => {
+      state.pool = v; state.share = Math.round(D.pools[v].limit * 100);
+      const input = share.querySelector("input"); input.value = String(state.share); input.dispatchEvent(new Event("input"));
+    })),
+    row(T("Health"), share),
+    out);
   paint();
 };
 

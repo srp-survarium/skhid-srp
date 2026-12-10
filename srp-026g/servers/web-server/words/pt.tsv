@@ -1117,7 +1117,6 @@ At most {n} an item, one of a kind	No máximo {n} por item, um de cada tipo
 Both at once	Os dois juntos
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	O dano cai por igual de {max} no centro a {min} a {radius}; a armadura não o detém
 Damage {damage}, penetration {pierce}: after armour {after}	Dano {damage}, penetração {pierce}: após a armadura {after}
-Dead	Morto
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Cada tiro sacode a visão; em fogo contínuo os trancos se somam antes de a arma voltar
 Every piece of a set worn: the set's bonus, on top of the rolls	Todas as peças de um conjunto vestidas: o bônus do conjunto, além dos modificadores
 Falls	Quedas
@@ -1202,7 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Corrida {base}
 Weapon's aim time roll	Modificador de tempo de mira da arma
 Weapon's reload roll	Modificador de recarga da arma
 Weapon's stopping power roll	Modificador de poder de parada da arma
-a leg breaks: no sprint, no jump for {time}	uma perna quebra: sem corrida e sem pulo por {time}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefato): tempo de mira {passive} no slot, mais {active} quando ativo
 {name} (artefact, while active): slow × {k}	{name} (artefato, quando ativo): lentidão × {k}
 {name} (skill)	{name} (habilidade)
@@ -1263,3 +1261,9 @@ Sway × (1 + the sum below)	Oscilação × (1 + a soma abaixo)
 Sway × {k}	Oscilação × {k}
 {name} takes it to {damage}	{name} reduz para {damage}
 {pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — só o acerto maior conta, não {a} + {b}
+Body doll colours	Cores da figura do corpo
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	O HUD colore uma parte pela saúde da sua reserva: sem cor quando cheia, laranja até ao seu limite de regeneração, depois até vermelho em 0
+Regenerates up to {limit}	Regenera até {limit}
+{name} (skill): up to {limit}	{name} (habilidade): até {limit}
+no sprint, no jump for {time}	sem corrida e sem pulo por {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	dispersão maior; ambos: sem mirar, sem granadas, sem armas de duas mãos

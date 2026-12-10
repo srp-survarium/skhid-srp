@@ -1117,7 +1117,6 @@ At most {n} an item, one of a kind	Najviše {n} po predmetu, svaki druge vrste
 Both at once	Oba odjednom
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Šteta ravnomerno opada od {max} u centru do {min} na {radius}; oklop je ne zaustavlja
 Damage {damage}, penetration {pierce}: after armour {after}	Šteta {damage}, probojnost {pierce}: posle oklopa {after}
-Dead	Smrt
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Svaki hitac trza pogled; pri neprekidnoj paljbi trzaji se sabiraju pre nego što se oružje vrati
 Every piece of a set worn: the set's bonus, on top of the rolls	Ceo set na sebi: bonus seta, povrh modifikatora
 Falls	Padovi
@@ -1202,7 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} 
 Weapon's aim time roll	Modifikator vremena nišanjenja oružja
 Weapon's reload roll	Modifikator punjenja oružja
 Weapon's stopping power roll	Modifikator zaustavne moći oružja
-a leg breaks: no sprint, no jump for {time}	noga se lomi: bez sprinta i skoka {time}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): vreme nišanjenja {passive} u slotu, još {active} dok je aktivan
 {name} (artefact, while active): slow × {k}	{name} (artefakt, dok je aktivan): usporavanje × {k}
 {name} (skill)	{name} (veština)
@@ -1263,3 +1261,9 @@ Sway × (1 + the sum below)	Njihanje × (1 + zbir ispod)
 Sway × {k}	Njihanje × {k}
 {name} takes it to {damage}	{name} smanjuje na {damage}
 {pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — računa se samo veći pogodak, ne {a} + {b}
+Body doll colours	Boje figure tela
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD boji deo po zdravlju njegove rezerve: bez boje kad je puna, narandžasto do granice regeneracije, zatim do crvene na 0
+Regenerates up to {limit}	Regeneriše se do {limit}
+{name} (skill): up to {limit}	{name} (veština): do {limit}
+no sprint, no jump for {time}	bez sprinta i skoka {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	veće rasipanje; obe: bez nišanjenja, granata i dvoručnog oružja

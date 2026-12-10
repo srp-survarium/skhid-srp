@@ -1117,7 +1117,6 @@ At most {n} an item, one of a kind	Не больше {n} на предмет, к
 Both at once	Оба сразу
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Урон равномерно падает от {max} в центре до {min} на {radius}; броня его не останавливает
 Damage {damage}, penetration {pierce}: after armour {after}	Урон {damage}, бронебойность {pierce}: после брони {after}
-Dead	Смерть
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Каждый выстрел дёргает обзор; при стрельбе очередью рывки складываются, прежде чем оружие возвращается
 Every piece of a set worn: the set's bonus, on top of the rolls	Весь набор надет: бонус набора сверх модификаторов
 Falls	Падения
@@ -1202,7 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Спринт {
 Weapon's aim time roll	Модификатор времени прицеливания оружия
 Weapon's reload roll	Модификатор перезарядки оружия
 Weapon's stopping power roll	Модификатор останавливающей силы оружия
-a leg breaks: no sprint, no jump for {time}	нога ломается: без спринта и прыжков {time}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (артефакт): время прицеливания {passive} в слоте, ещё {active} во время действия
 {name} (artefact, while active): slow × {k}	{name} (артефакт, во время действия): замедление × {k}
 {name} (skill)	{name} (навык)
@@ -1263,3 +1261,9 @@ Sway × (1 + the sum below)	Покачивание × (1 + сумма ниже)
 Sway × {k}	Покачивание × {k}
 {name} takes it to {damage}	{name} снижает до {damage}
 {pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — считается только большее попадание, а не {a} + {b}
+Body doll colours	Цвета фигурки тела
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD красит часть по здоровью её пула: без цвета, когда он полон, оранжевый до предела регенерации, дальше до красного на 0
+Regenerates up to {limit}	Регенерирует до {limit}
+{name} (skill): up to {limit}	{name} (навык): до {limit}
+no sprint, no jump for {time}	без спринта и прыжков {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	шире разброс; обе: без прицеливания, гранат и двуручного оружия

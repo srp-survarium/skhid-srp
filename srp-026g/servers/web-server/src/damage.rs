@@ -138,6 +138,13 @@ fn hud_doll() -> Option<&'static serde_json::Value> {
     .as_ref()
 }
 
+/// The HUD doll's figure (`hud_doll` `art` and `parts`: each part's bitmap and where it sits in
+/// the doll's frame), for the formulas' doll card. `None` if the build has no doll.
+pub(crate) fn doll_figure() -> Option<serde_json::Value> {
+    let doll = hud_doll()?;
+    Some(serde_json::json!({ "art": doll["art"], "parts": doll["parts"] }))
+}
+
 /// The hit boxes as the calculator's doll traces them from the front (`hud_doll.zones.front`):
 /// each `{part, transform, d}`, an SVG path in the doll's frame (`viewBox="58 -28 73 114"`, the
 /// paths under `translate(63 -24.65)`). Empty if the build has no doll.

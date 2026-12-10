@@ -1117,7 +1117,6 @@ At most {n} an item, one of a kind	Najwyżej {n} na przedmiot, każdy innego rod
 Both at once	Oba naraz
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Obrażenia spadają równo od {max} w centrum do {min} na {radius}; pancerz ich nie zatrzymuje
 Damage {damage}, penetration {pierce}: after armour {after}	Obrażenia {damage}, penetracja {pierce}: po pancerzu {after}
-Dead	Śmierć
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Każdy strzał szarpie widok; przy ciągłym ogniu szarpnięcia się sumują, zanim broń wróci
 Every piece of a set worn: the set's bonus, on top of the rolls	Cały komplet założony: bonus kompletu, ponad modyfikatory
 Falls	Upadki
@@ -1202,7 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} 
 Weapon's aim time roll	Modyfikator czasu celowania broni
 Weapon's reload roll	Modyfikator przeładowania broni
 Weapon's stopping power roll	Modyfikator siły hamującej broni
-a leg breaks: no sprint, no jump for {time}	noga się łamie: bez sprintu i skoku przez {time}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): czas celowania {passive} w slocie, o {active} więcej, gdy aktywny
 {name} (artefact, while active): slow × {k}	{name} (artefakt, gdy aktywny): spowolnienie × {k}
 {name} (skill)	{name} (umiejętność)
@@ -1263,3 +1261,9 @@ Sway × (1 + the sum below)	Kołysanie × (1 + suma poniżej)
 Sway × {k}	Kołysanie × {k}
 {name} takes it to {damage}	{name} zmniejsza do {damage}
 {pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — liczy się tylko większe trafienie, nie {a} + {b}
+Body doll colours	Kolory sylwetki ciała
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD barwi część według zdrowia jej puli: bez koloru, gdy pełna, pomarańczowy do granicy regeneracji, potem aż do czerwieni przy 0
+Regenerates up to {limit}	Regeneruje się do {limit}
+{name} (skill): up to {limit}	{name} (umiejętność): do {limit}
+no sprint, no jump for {time}	bez sprintu i skoku przez {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	większy rozrzut; obie: bez celowania, granatów i broni dwuręcznej

@@ -1117,7 +1117,6 @@ At most {n} an item, one of a kind	Не більше {n} на предмет, к
 Both at once	Обидва одночасно
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Ушкодження рівномірно спадає від {max} у центрі до {min} на {radius}; броня його не зупиняє
 Damage {damage}, penetration {pierce}: after armour {after}	Ушкодження {damage}, бронебійність {pierce}: після броні {after}
-Dead	Смерть
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Кожен постріл смикає погляд; у черзі поштовхи складаються, перш ніж зброя повертається
 Every piece of a set worn: the set's bonus, on top of the rolls	Увесь набір вдягнено: бонус набору, понад модифікатори
 Falls	Падіння
@@ -1202,7 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Біг {base} 
 Weapon's aim time roll	Модифікатор часу прицілювання зброї
 Weapon's reload roll	Модифікатор перезаряджання зброї
 Weapon's stopping power roll	Модифікатор зупиняючої дії зброї
-a leg breaks: no sprint, no jump for {time}	нога ламається: без бігу і стрибків {time}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (артефакт): час прицілювання {passive} у слоті, ще {active} під час дії
 {name} (artefact, while active): slow × {k}	{name} (артефакт, під час дії): сповільнення × {k}
 {name} (skill)	{name} (навичка)
@@ -1263,3 +1261,9 @@ Sway × (1 + the sum below)	Хитання × (1 + сума нижче)
 Sway × {k}	Хитання × {k}
 {name} takes it to {damage}	{name} зменшує до {damage}
 {pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — рахується лише більше влучання, а не {a} + {b}
+Body doll colours	Кольори фігурки тіла
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD фарбує частину за здоров'ям її пулу: без кольору, коли повний, помаранчевий до межі регенерації, далі до червоного на 0
+Regenerates up to {limit}	Регенерує до {limit}
+{name} (skill): up to {limit}	{name} (навичка): до {limit}
+no sprint, no jump for {time}	без бігу і стрибків {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	ширший розкид; обидві: без прицілу, гранат і дворучної зброї

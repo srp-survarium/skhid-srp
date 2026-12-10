@@ -818,6 +818,7 @@ fn parts(lang: Lang) -> Vec<Value> {
         out.push(json!({
             "name": name,
             "pool": pool_name(lang, pool),
+            "key": pool,
             "limb": pool.ends_with("_leg") || pool.ends_with("_hand"),
             "share": share,
             "pain": pain,
@@ -1378,6 +1379,120 @@ fn isolation(lang: Lang) -> Vec<Value> {
         .collect()
 }
 
+/// What emptying each pool does, from its threshold at 0 (as the calculator tags its pools): a
+/// lethal pool kills (affect 0, death); a leg's or an arm's breaks, with what its wound does (affects
+/// 4 and 3, `leg_damage` for its seconds). A pool whose 0 does neither is not listed.
+fn outcomes(lang: Lang) -> Map<String, Value> {
+    let s = lang.tc("unit", "s");
+    damage::human()
+        .parts
+        .iter()
+        .filter(|part| !part.hit_box && part.health > 0.0)
+        .filter_map(|part| {
+            let zero = thresholds(&part.name).into_iter().find(|t| t.value == 0.0)?;
+            let outcome = if zero.affects.contains(&0) {
+                json!({ "kills": true })
+            } else if zero.affects.contains(&4) {
+                json!({ "kills": false, "note": lang.tf(
+                    "no sprint, no jump for {time}",
+                    &[("time", &modifiers::with_unit(&number(affect_s("leg_damage")), &s))],
+                ) })
+            } else if zero.affects.contains(&3) {
+                json!({ "kills": false, "note": lang.t("wider spread; both: no aim, no grenades, no two-handed weapons") })
+            } else {
+                return None;
+            };
+            Some((part.name.clone(), outcome))
+        })
+        .collect()
+}
+
+/// The HUD doll's parts by pool (`flash/hud` `CriticalIndicator._bodyParts`: the exe feeds each
+/// pool's health share at 0x2370E0, both hands and both legs alike).
+const DOLL_POOLS: [(&str, &[&str]); 4] = [
+    ("body", &["body"]),
+    ("head", &["head"]),
+    ("right_hand", &["lHand", "rHand"]),
+    ("right_leg", &["lLeg", "rLeg"]),
+];
+
+/// The doll card's data: the HUD doll's figure, and for each pool on it its parts, its break point
+/// (the HUD's yellow-to-red turn: the pool's `regeneration_threshold`, as the exe hands it to
+/// `set_body_part_hp`), how far it regenerates, Full Recovery's reach, and what its thresholds do
+/// (the Wounds card's lines: each with the share of health under which it holds, 0 at 0).
+fn doll(lang: Lang) -> Value {
+    let body = damage::human();
+    let s = lang.tc("unit", "s");
+    let raise: f32 = SkillsTree::shared()
+        .skill(FULL_RECOVERY)
+        .zip(skills_tree::modifier_index("engineer_use_time"))
+        .map_or(0.0, |(skill, index)| {
+            skill
+                .levels
+                .iter()
+                .flatten()
+                .filter(|&&(m, _)| m == index)
+                .map(|&(_, v)| v)
+                .sum()
+        });
+    let pools: Vec<Value> = DOLL_POOLS
+        .iter()
+        .filter_map(|(key, hud)| {
+            let part = body.part(key)?;
+            let name = pool_name(lang, key);
+            let regen = part.regeneration(0, 0.0, 0.0, 0.0);
+            let effects: Vec<Value> = thresholds(key)
+                .iter()
+                .filter_map(|t| {
+                    let text = if t.value == 0.0 && t.affects.contains(&0) {
+                        lang.tf("{0} at 0: death", &[("0", &name)])
+                    } else if t.affects.contains(&4) {
+                        lang.tf(
+                            "{0} at 0: speed {1}; no sprint, no jump for {2}",
+                            &[
+                                ("0", &name),
+                                ("1", &signed_percent(t.movement)),
+                                ("2", &modifiers::with_unit(&number(affect_s("leg_damage")), &s)),
+                            ],
+                        )
+                    } else if t.affects.contains(&3) {
+                        lang.tf(
+                            "{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons",
+                            &[("0", &name)],
+                        )
+                    } else if t.movement != 0.0 && t.value > 0.0 {
+                        lang.tf(
+                            "{0} under {1}: speed {2}",
+                            &[
+                                ("0", &name),
+                                ("1", &hp(part.health * t.value)),
+                                ("2", &signed_percent(t.movement)),
+                            ],
+                        )
+                    } else {
+                        return None;
+                    };
+                    Some(json!({ "at": t.value, "text": text }))
+                })
+                .collect();
+            Some(json!({
+                "name": name,
+                "hud": hud,
+                "break": part.regeneration_threshold,
+                "limit": regen.limit,
+                "full": (regen.limit + raise).min(1.0),
+                "effects": effects,
+            }))
+        })
+        .collect();
+    json!({
+        "figure": crate::damage::doll_figure(),
+        "pools": pools,
+        "full_recovery": skill(lang, FULL_RECOVERY),
+        "full_recovery_icon": artefacts::skill_icon(FULL_RECOVERY),
+    })
+}
+
 /// A player the stats pages show (not banned, not a test bot, played): its account, name and
 /// kills and deaths by match level.
 pub(crate) struct Shown {
@@ -1680,6 +1795,8 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
         "pools": pools,
         "parts": parts(lang),
         "through": through(lang),
+        "outcomes": outcomes(lang),
+        "doll": doll(lang),
         "hazards": hazards(lang),
         "walls": crate::damage::walls()
             .iter()
@@ -1691,6 +1808,9 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "radius": g.radius,
             "max": g.max_damage,
             "min": g.min_damage,
+            // The pools its blast takes from (`splash_affected_bodies`), each once.
+            "pools": g.affected.iter().filter_map(|&i| damage::human().parts.get(i)).filter(|p| p.health > 0.0)
+                .map(|p| json!({ "key": p.name, "name": pool_name(lang, &p.name), "health": p.health })).collect::<Vec<_>>(),
         })),
         "pay": pay_levels(),
         "respawn": respawn(lang),
@@ -1786,6 +1906,12 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             None,
         ),
         card(&lang.t("Wounds"), &wounds(lang, &shown), "", None),
+        card(
+            &lang.t("Body doll colours"),
+            &[lang.t("The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0")],
+            "",
+            Some("doll"),
+        ),
         card(
             &lang.t("Regeneration"),
             &[lang.tf(
@@ -2238,6 +2364,7 @@ mod tests {
                 "aim",
                 "breath",
                 "sway",
+                "doll",
                 "bullet",
                 "walls",
                 "regeneration",

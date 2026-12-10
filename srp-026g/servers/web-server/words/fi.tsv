@@ -1117,7 +1117,6 @@ At most {n} an item, one of a kind	Enintään {n} esinettä kohden, kukin eri la
 Both at once	Molemmat yhtä aikaa
 Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Vahinko laskee tasaisesti keskustan arvosta {max} arvoon {min} etäisyydellä {radius}; panssari ei pysäytä sitä
 Damage {damage}, penetration {pierce}: after armour {after}	Vahinko {damage}, läpäisy {pierce}: panssarin jälkeen {after}
-Dead	Kuollut
 Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Jokainen laukaus nykäisee näkymää; sarjatulessa nykäykset kasautuvat ennen kuin ase palaa
 Every piece of a set worn: the set's bonus, on top of the rolls	Sarjan kaikki osat päällä: sarjan bonus lisäominaisuuksien päälle
 Falls	Putoamiset
@@ -1202,7 +1201,6 @@ Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprintti {base
 Weapon's aim time roll	Aseen tähtäysajan lisäominaisuus
 Weapon's reload roll	Aseen latauksen lisäominaisuus
 Weapon's stopping power roll	Aseen pysäytysvoiman lisäominaisuus
-a leg breaks: no sprint, no jump for {time}	jalka murtuu: ei sprinttiä eikä hyppyä {time}
 {name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakti): tähtäysaika {passive} kannettuna, {active} lisää aktiivisena
 {name} (artefact, while active): slow × {k}	{name} (artefakti, aktiivisena): hidastus × {k}
 {name} (skill)	{name} (taito)
@@ -1263,3 +1261,9 @@ Sway × (1 + the sum below)	Huojunta × (1 + alla oleva summa)
 Sway × {k}	Huojunta × {k}
 {name} takes it to {damage}	{name} laskee sen: {damage}
 {pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — vain suurempi osuma lasketaan, ei {a} + {b}
+Body doll colours	Vartalohahmon värit
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD värittää osan sen varannon terveyden mukaan: täynnä ei väriä, oranssi palautumisrajaan asti, sitten punaiseen nollassa
+Regenerates up to {limit}	Palautuu {limit} asti
+{name} (skill): up to {limit}	{name} (taito): {limit} asti
+no sprint, no jump for {time}	ei sprinttiä eikä hyppyä {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	leveämpi hajonta; molemmat: ei tähtäystä, kranaatteja eikä kaksikätisiä aseita
