@@ -25,7 +25,8 @@ Over all changed files together, per line text, the counts by context before and
 Moves inside one context, from file to file, are free: that is what a pure-move PR does.
 
   cfg_boundary.py [--base REV] [--head REV] [--path PREFIX ...] [--allow-gated]
-    --base   the branch the PR goes into (default origin/main); the diff is from its merge-base with the head
+    --base   the branch the PR goes into (default: the newest origin/refactor/bots-*, else origin/main); the diff is
+             from its merge-base with the head
     --head   the PR's commit (default HEAD; WORKTREE reads the working tree)
     --path   only Rust files under these repo paths (default srp-026g/servers/match-server/src)
     --allow-gated  report but do not fail (the bench-hook step S6, whose job is to move them)
@@ -479,7 +480,11 @@ def main(argv: list[str]) -> int:
     root = git(a.root, "rev-parse", "--show-toplevel").strip()
     # The diff is from the merge-base, so commits that landed on the base branch since are not counted reversed.
     head_rev = "HEAD" if a.head == "WORKTREE" else a.head
-    base = git(root, "merge-base", head_rev, a.base or "origin/main").strip()
+    if not a.base:
+        # A refactor PR goes into the refactor branch: the newest origin/refactor/bots-<date>, else origin/main.
+        refs = git(root, "for-each-ref", "--sort=-refname", "--format=%(refname:short)", "refs/remotes/origin/refactor/bots-*").split()
+        a.base = refs[0] if refs else "origin/main"
+    base = git(root, "merge-base", head_rev, a.base).strip()
     paths = a.path or [DEFAULT_PATH]
     files, breaches = check(root, base, a.head, paths)
     for b in breaches:
