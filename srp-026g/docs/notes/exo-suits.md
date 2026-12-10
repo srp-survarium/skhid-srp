@@ -82,9 +82,9 @@ and energy costs to their second-strongest rows):
     legs' entry in the four data tables of both bodies. Its masks are @1's, byte for byte. Without
     patch 217 the key is read by nothing.
   - No default maps (`torso_diffuse_camo`, `_camo_nmap`, `_camo_smap`): STK2 has none, and a plain
-    body is the STK2 look. A plain body bakes too (`camo_available`), so a game drawing one logs
-    `cook of 'resources/textures/ported/duty_026/torso_diffuse_camo.dds' [class 5] failed` and the
-    other two, and the body stays as it is (the owner's game, revision 88, 2026-12-07;
-    `weapon-camo.md`, "The engine"). The legs ask for nothing: patch 217 bakes them only with a
+    body is the STK2 look. A plain body bakes too (`camo_available`) and stays as it is; until
+    2026-12-10 a game drawing one logged `cook of 'resources/textures/ported/duty_026/torso_diffuse_camo.dds'
+    [class 5] failed` and the other two (the owner's game, revision 88, 2026-12-07); now the baker
+    asks only for the default maps the game data has (`missing-textures.md`; `weapon-camo.md`, "The engine"). The legs ask for nothing: patch 217 bakes them only with a
     camouflage, which names its own maps.
   - Not yet seen in a game: the bake on both suits, the legs too, in the lobby and in a match.
