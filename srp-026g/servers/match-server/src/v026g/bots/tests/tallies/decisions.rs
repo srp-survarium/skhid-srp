@@ -13,7 +13,9 @@ pub(crate) struct Decisions {
 
 impl Decisions {
     pub(crate) fn made(&mut self, made: &Made) {
-        self.text(&format!("{} {} {:?}", made.place, made.time, made.input));
+        // The input as a client's message carries it (`wire_input`), not its `Debug` text: renaming a field or changing how
+        // a type prints is no decision.
+        self.text(&format!("{} {} {}", made.place, made.time, wire_input(&made.input)));
         self.inputs += 1;
     }
 
@@ -68,6 +70,17 @@ impl Decisions {
     }
 }
 
+/// A bot's input as the bytes of the client message that would carry it (`survarium::v026g::match_msgs`, ids 0xDC and
+/// 0xDD: the id, the tick, the milliseconds when it has them, the rotation's two half floats, the actions), in hex.
+fn wire_input(input: &survarium::v026g::match_msgs::PlayerInput) -> String {
+    use survarium::v026g::match_msgs::id;
+    let mut bytes = vec![if input.time.ms.is_some() { id::INPUT_PRECISE } else { id::INPUT }, input.time.tick];
+    bytes.extend(input.time.ms);
+    bytes.extend(input.rotation);
+    bytes.extend(input.actions.to_le_bytes());
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// A smoke plan's note without its A302 clause "; placed by <rule>" (the digest of a run before A302 and after it agree).
 fn without_placed_by(text: &str) -> std::borrow::Cow<'_, str> {
     const CLAUSE: &str = "; placed by ";
@@ -107,6 +120,16 @@ mod placed_by_tests {
         ));
         assert_eq!(with.line(), without.line());
         assert_eq!(with.notes, 1);
+    }
+
+    /// An input is hashed as its wire bytes: the id, tick, milliseconds when precise, rotation and actions.
+    #[test]
+    fn an_input_is_hashed_as_its_wire_bytes() {
+        use survarium::v026g::match_msgs::{PlayerInput, WireTime};
+        let input = PlayerInput { time: WireTime { tick: 7, ms: Some(20) }, rotation: [1, 2, 3, 4], actions: 0x8000_0101 };
+        assert_eq!(super::wire_input(&input), "dd07140102030401010080");
+        let tick = PlayerInput { time: WireTime { tick: 7, ms: None }, ..input };
+        assert_eq!(super::wire_input(&tick), "dc070102030401010080");
     }
 
     /// [S3] The four log modules' notes are the log's ([`crate::v026g::bots::NoteKind::Log`]), whatever their text.
