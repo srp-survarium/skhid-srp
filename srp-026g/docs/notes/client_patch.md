@@ -1015,6 +1015,7 @@ The owner's request: the armour camouflages on the regular weapons, painted wher
   - **The change.** Patch 47's fill names the camouflage's diffuse and `_smap` and no `_nmap`. The Rust patch `weapon_camo` (`rust/patches/src/weapon_camo.rs`, patch 44's part in the baker; `bake.own_camouflage`, a lohook of 0x12E124's `mov edx,[ebp+eax*4-4Ch] / mov edi,[ebp+10h]`, seven bytes, no relocation) sends a weapon's bake with no name for the type to 0x12E25A's side (no camouflage texture, no `_aoac` asked for), and leaves any other bake as it was. A weapon's bake is one whose files' name (+7A8h) begins `srpw` (`vostok::baker::Asker`): patch 44's own name. So a painted weapon's `n` bake asks for nothing and fails as its `f` does (two "cook of '' [class 107] failed" a surface), and its normal is the model's; with a decal the `n` bake is the decal's alone.
   - **A weapon's own `_camo` files.** Without the hook an empty name on a weapon would take `<diffuse>_camo...`, which some weapons have as other things (the premium paints, `sks_camo_nmap`: `weapon-camo.md`): a weapon with a decal and no camouflage did so until this change (all three names empty).
   - **The baked folder.** Bake format 2 (`bake_cache.rs`): every folder is deleted once, so no `srpw1_*n.dds` with the weave is loaded in place of a bake.
+  - **A character part's own layer only when the game data has it** (2026-12-10, `missing-textures.md`) — PROVEN in the code (0x12E0DB..0x12E25A, on_textures_loaded 0x12E632, 0x328D30); built and its Rust tests run; not run in a game. A part that bakes with no camouflage (`camo_available`, or a decal) asked for `<diffuse>_camo`, `_camo_nmap` and `_camo_smap` in every bake; the STK2 outfits, the exoskeleton bodies, the 16 `_prem` looks and three stock pieces have none (or not all), so each bake logged up to three `cook of 'resources/textures/<diffuse>_camo....dds' [class 5] failed` (the owner's logs of 2026-12-08/09: some 5000). Now `bake_cache`'s start reads every archive's file table (resources.db's 10 MB too, the patches' as before) and keeps the keys of the textures under `textures/` named `*_camo`, `_camo_nmap`, `_camo_fmap` or `_camo_smap` (409 in revision 90's data; a folder link there, an archive not read or more than 2048 of them: none kept, every one asked for as before). At `bake.own_camouflage` a character's bake (not `srpw`) whose own texture of the type is not among them goes to the new exit `mask_only` (0x12E1C8, the site row): EDI the diffuse's name ([ebp+10h], as 0x12E1B9 leaves it), the `_aoac` alone asked for. The game's own request of the missing name had failed and on_textures_loaded skips a failed result ([ebx+28h] not 0, 0x12E632: the results and the requests' records walked together, 2E0h and 160h apart), so the bake's inputs, its bytes and its files' name are the same: no new bake format (BAKE_CODE_HASH set again). At 0x12E1C8 0x328D30 reads EDI, ESI (written at 0x12E1D5) and its pushed suffix, keeps ECX; EAX, EBX and EDX are written before they are read; the stack's depth differs from the game's path (its alloca of the first name at 0x12E13E), as it does for every join of 0x12E25A, and the frame (EBP) is the same.
   - **Checked:** `check_weapon_camo_026g.py` (the names; the site from 0x12E11B on a weapon's and a character's d, n and s bake with no name, a null name and a name, the original and the build: the weapon's without a name at 0x12E25A with the registers, flags and stack as at the test, every other case the original's), `check_weapon_decals_026g.py`, `check_bake_cache_026g.py`, `check_hooks_026g.py`, `cargo test`.
 
 ### 3.42 A weapon's upgrade window shows the weapon in the air above the workbench (written 2026-10-21, README patch 45, the next release's revision) — PROVEN in the code and the scene's data, the handlers, the camera's tick and mt_draw's two sites run with Unicorn; not run in a game
@@ -3024,11 +3025,11 @@ NASM or NASM_DIR name others than `cc`, `ld` and `nasm`); NASM other than
 in a code block only); a relocation other than R_386_32 and R_386_PC32 (GOT,
 PLT, 16- or 8-bit addresses: the code is not position-independent and the
 exe is never rebased); a symbol no source defines or one defined twice (ld);
-a block with nothing in it; an arena past `ARENA_LIMIT` (0x370000, a
+a block with nothing in it; an arena past `ARENA_LIMIT` (0x380000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
-it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left). `.srpx` and `.srpxd` are the image's last sections, so nothing in the file's
+it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left), 0x370000 until the merges of 2026-12-10 left 4,388 bytes of it. `.srpx` and `.srpxd` are the image's last sections, so nothing in the file's
 layout bounds them; the limit itself costs nothing (the sections' virtual sizes,
 and SizeOfImage, are the linked arena's bytes, not the limit), while a larger
 arena costs its own bytes of the address space at the image's end, which the
@@ -3454,8 +3455,9 @@ the browser call and checking its URL, arguments, preserved ESI and stack.
 
 ### Weapon detail cards
 
-`weapon-details-ui-1.json` copies each weapon's existing configuration values
-into non-comparable UI properties 138–159; it changes no simulation parameters.
+`weapon-stats.tsv` writes each weapon's configuration values into its card as
+non-comparable UI properties 138–160 (with the properties' rows); it changes no
+simulation parameters.
 `WeaponDetails.as` reads those values for inventory and shop cards. The compact
 card replaces the ambiguous distance row with the full-damage distance and the
 minimum-damage distance/fraction, and adds base reload time. Holding Shift adds
@@ -6198,6 +6200,52 @@ The engine runs work on its task pool (`tasks::initialize`, 2 x min(32, cores) t
 - **How a caller uses it.** Spawn with task_manager::spawn_task (0xFE810) with no parent (the calling thread's current task), then join with wait_for_all_children (0x10D4E0): from a patch, `vostok::tasks::join_own_tasks`, which takes no list at all (the thread's own current task is the one, so no short-lived one can be named). When it returns, the tasks' writes are the caller's to read. The fix is in the engine's one join function, so the game's joins and any patch's are the same.
 - **Re-kit:** execute_children 0x10D450, task::execute 0x10CED0, grab_next_child 0x10D020, unlink_from_children 0x10CFA0, the engine's event wait 0xED210 (`inferred.tsv`); their ABI (`abi.tsv`, `abi_inputs.tsv`); the pool is the static at 0xA86680 (the pointer every join pushes, [0A86730h], holds it from the image on).
 - **Checked:** `check_task_join_026g.py` (`tools/check task-join`): wait_for_task_list on a made-up pool, thread tls and lists, the game's execute_children, grab_next_child, task::execute and event wait running (kernel32 stubbed; each WaitForSingleObject a moment in which children elsewhere end, as the script says). With the count 0 both return at once. With two children elsewhere and the thread's event left set, the original wakes once and returns with the count at 2; the build returns at 0, the waiter cleared. A child the joiner runs itself: both run it once; the original leaves the current task 0, the build gives it back, the callee-saved registers kept. Two children on an oversubscribed core: the original runs one, wakes once and returns with the other never run; the build runs both. A child that joins a list of its own: the inner join returns with the child as the current task, the outer with the thread's own (the original's 0). A null list: the original faults, the build returns at once and logs. `cargo test -p patches task_join` (a stale wake, children left to run here, a pool that does not run them). **Not run:** a game with it alone; it runs in every replay of patch 320's (3.141), which joins the draw tasks with it.
+### 3.141 Streamed textures one mip ahead (written 2026-12-09, README patch 327) — read in the code; captured in headless games (map 500, the owner's settings); not played
+
+The owner, 2026-12-09, Distance detail Maximum: while walking "different things load" and "mip
+flickers". Maximum forces LOD0 but not the textures: a streamed texture's resident mips still follow
+the camera (Distance detail option, "Textures in Maximum").
+
+- **The choice of a mip** (0x1C8640, `calculate_needed_texture_mip_levels`, descriptive; called per
+  instance by texture_streaming_async_worker::update_wanted_mips at 0x1C22CC, which keeps the most
+  any instance asks; re-kit abi rows). From the instance's bound sphere (centre c, radius r) and the
+  eye e: d2 = |c - e|^2 (written back, the request's distance), D = sqrt(d2 - r^2) by the fast
+  inverse square root (sqrt(0.1) inside the sphere), screen size s = max(1.7 x width, 3.12 x height)
+  x r / D / 2r x max(texel factor, 1e-4) (the window's pixels, the worker's +BCh and +C0h; the
+  texel factor is the surface's 75th percentile of metres per texture repeat times the instance's
+  scale, `calculate_streaming_texture_factor` 0x1C83B0 and patch 137's record); then wanted mips =
+  trunc(max(log2(min(min(w, h), s) x scale) - 1, 1) - quality offset), at least 5, at most
+  min(11, max(trunc(log2(min(w, h))) - quality offset - 1, 5)) (log2 by an exponent and a quadratic
+  of the mantissa). scale is the texture's +20h, 1.0 unless a material's set_texture asks more
+  (1383 of 1385 calls pass 1.0). No hysteresis: the worker asks again at every launch and
+  process_streaming (0x154020) gives every request whose mips differ a slot of exactly the new size
+  (3.99); the load replaces the texture in one frame, no blend. `r_lazy_streaming` (0x1F1D990,
+  console only) would keep every mip and jump to the full size at the first rise; it is off.
+- **What it looks like** (captures, `capture.py`, 2560x1440, the owner's user.cfg; a walk of 51
+  poses 0.2 m apart through spot 1, from the outer room through the door to 6 m before the poster
+  wall, held 100 ms each (2 m/s) or 2.5 s; a picture's 32x32 tiles compared with the same pose in an
+  exe that asks every streamed texture's full size, 0x1C8997 `mov edx,[esp+8]` made `or edx,-1`; a
+  tile counts when that one has 1.25x its sharpness, leaving out tiles whose sharpness differs
+  between two runs of the reference: wind and clouds). Rested, stock is the full size's (0.2 % of
+  tiles summed over the walk). Walking, 2 to 10 % of the picture is blurrier: the vines' and the
+  door frame's textures a mip low, a sign on the floor a brown smear that pops into its text; summed
+  over the walk 99.5 % of a picture, leaving out the first step (w-01: 55 %, but that frame was a
+  long one, so it shows the motion blur of the 0.2 m step, r_motion_blur_quality 3; the same
+  happened at five poses of the spot 3 walk and is the machine's or the streaming's hitch, not a
+  mip). Each such part sharpens in one frame when its mip arrives.
+- **The patch** (`STREAMING_MIP_AHEAD`, patch_026g.py): the `subss xmm1,xmm2` at 0x1C8942 (the
+  - 1) made four nops, so each instance asks one mip more, its clamps unchanged. Same walk: 4.1 %
+  summed (24 times less), at most 0.5 % at any pose; no long frame.
+- **Cost** (the texture pool walked from outside the game: the resource manager's pools, +94914h,
+  each slot's size and occupied byte, every 100 ms; the walk held 2.5 s a pose). The table's slots
+  (932 MiB at quality offset 0) are made at the start whatever is used: in use at the most 305 MiB
+  stock, 446 MiB with the patch, 737 MiB with every full size. What is new video memory is patch
+  182's slots made for a size whose table is full (budget 256 MiB): none stock, 22 MiB with the
+  patch, 164 MiB with every full size.
+- **r_max_anisotropic does nothing** (found on the way): register_samplers (0x157730) makes
+  `s_anisotropic` ANISOTROPIC with MaxAnisotropy 8 as a constant; options+CCh has no reader. The
+  same walk rested with r_max_anisotropic 0 and 4: the same pictures (each pose's sharpness equal to
+  two decimals, differences only where wind and clouds move).
 
 ### 3.142 A sun cascade's cached casters found by a table, not a walk of the frame before's list (written 2026-12-10, README patch 326) — PROVEN in the code and under Unicorn; built, not played
 

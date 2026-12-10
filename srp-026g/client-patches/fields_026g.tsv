@@ -894,6 +894,7 @@ vostok::render::process_compression_frame	kind	0x620	u32	its [esp+620h] there: t
 vostok::render::texture_loaded_frame	parameters	0xC	ptr<vostok::render::bake_parameters>	on_baked_texture_loaded's [ebp+0Ch] (its second argument): the bake's parameters
 vostok::render::texture_loaded_frame	surface	0x10	ptr<vostok::render::render_surface_instance>	its [ebp+10h]: the surface
 vostok::render::texture_loaded_frame	query	0x14	ptr<vostok::resources::query_result_for_cook>	its [ebp+14h]: the query
+vostok::render::base_texture_loaded_frame	diffuse	0x10	ptr<u8>	on_base_texture_loaded's [ebp+10h] (its third argument): the surface's diffuse texture name, a C string or 0 (0x12E128 mov edi,[ebp+10h], joined with the _camo suffixes by 0x328D30; 0x12E1B9 again for its _aoac, none when 0, 0x12E1C8)
 vostok::resources::finish_query_frame	query	0x4	ptr<vostok::resources::query_result_for_cook>	finish_query_impl's (0xF0D00, stdcall) first argument at its start: the query
 vostok::resources::finish_query_frame	result	0x8	u32	its second: the result (1 error, 2 postponed, 3 success, 4 requery, 5 out of memory)
 vostok::resources::finish_query_frame	assert_on_fail	0xC	u32	its third: assert on fail
@@ -1584,6 +1585,11 @@ survarium::game_scene	game	0x9C	ptr<survarium::game>	the game: a visual's insert
 vostok::render::renderer_context	scene	0x416C	ptr<vostok::render::scene>	the scene a frame draws: renderer::render (0x13D010) stores *scene_ptr, its first argument's, at 0x13D210 before it runs the stages
 vostok::render::renderer_context	scene_view	0x4170	ptr<vostok::render::scene_view>	that frame's scene view, its environment at +118h (stage_rain::execute 0x1ADB55, stage_pre_rain::execute 0x17CA64)
 vostok::render::renderer_context	view	0x4E18	f32	the view matrix the frame draws with, 16 f32 (row vectors; 0x149D10 makes world x view at +5018h from it, stage_postprocess keeps it as the frame before's at its +10h, 0x1B34ED)
+vostok::render::renderer_context	projection	0x4F58	f32	the projection the frame draws with, 16 f32 (row vectors): set from the scene's camera; with temporal anti-aliasing push_jittering (0x1BE4A0, called at 0x13D3E3) sets a copy whose third row is moved by the frame's jitter (set_projection 0x14A6F0 at 0x1BE661) and returns the one before
+vostok::render::jitter_frame	even_x	0x18	f32	push_jittering's frame at taa.jitter_offsets: the jitter in pixels taken while bit 0 of the scene view's +1DE08h is clear (EAX points here, lea at 0x1BE556), x: 0.25 stock (0xA2D724, stored at 0x1BE53E)
+vostok::render::jitter_frame	even_y	0x1C	f32	its y: -0.25 stock (0xA2DB64, stored at 0x1BE544)
+vostok::render::jitter_frame	odd_x	0x20	f32	the jitter taken while the bit is set (EAX points here, lea at 0x1BE55C), x: -0.25 stock (stored at 0x1BE54A)
+vostok::render::jitter_frame	odd_y	0x24	f32	its y: 0.25 stock (stored at 0x1BE550)
 vostok::render::stage_postprocess	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (accumulate_motion_vectors 0x1B1B5C, execute 0x1B22CF)
 vostok::render::scene_view	rain_u_scale	0x2E8	f32	the environment's rain_u_scale (environment +1D0h; stage_rain::execute 0x1ADD90 multiplies it by 0.05 into rain_drops_parameters1.z)
 vostok::render::scene_view	rain_v_scale	0x2EC	f32	the environment's rain_v_scale (environment +1D4h; 0x1ADDB1, times 0.4 into rain_drops_parameters1.w)
@@ -2182,6 +2188,10 @@ vostok::render::postprocess_frame	taa	0x13	u8	stage_postprocess::execute's [esp+
 vostok::render::postprocess_frame	final_c	0x318	u8	its copy of the scene view's environment (+118h, copied by 0x2A0D0 at 0x1B23B6 into [esp+110h]), byte +208h: on, the last pass (an aberration effect into $user$albedo and its copy into $user$present, 0x1B33D4..0x1B34E1) runs at any post-process quality (mov al,[esp+318h], 0x1B337D)
 vostok::render::postprocess_frame	final_a	0x324	u8	the environment copy's byte +214h: on, the last pass runs from post-process quality 1 (cmp byte [esp+324h],0 at 0x1B334F)
 vostok::render::postprocess_frame	final_b	0x334	u8	the environment copy's byte +224h: on, the last pass runs from post-process quality 1, after a downsample of $user$present (cmp byte [esp+334h],0 at 0x1B3368)
+vostok::render::postprocess_frame	aberration	0x13	u8	the same byte from 0x1B3357 on: 1 when the last pass draws the chromatic aberration (post-process quality 1 or more and the environment copy's byte +214h, final_a; 0x1B334F..0x1B335E), read at 0x1B3378 for the pass's effect: effect_aberration_and_sharpen<aberration, sharpen (final_b, BL), grain (final_c, [esp+14h])> at stage +E8h + 4 x (grain + 2 sharpen + 4 aberration) (0x1B33D4..0x1B33E8), the shader aberration.ps _____<aberration><sharpen>___..._<grain>___...
+vostok::render::aberration_constant_frame	x	0xD8	f32	[esp+0D8h] at 0x1B3451 (stage_postprocess::execute's last pass, after the push of the float4's address at 0x1B3441): aberration_parameters.x, the environment copy's aberration_amount (+218h) x aberration_red (+21Ch)
+vostok::render::aberration_constant_frame	y	0xDC	f32	[esp+0DCh] there: aberration_parameters.y, aberration_amount x aberration_blue (+220h)
+vostok::render::aberration_constant_frame	w	0xE4	f32	[esp+0E4h] there: aberration_parameters.w, XMM0 (0) written at 0x1B3451 and sent by set_constant 0x132A90 at 0x1B345A (cb0[0].w of aberration.ps, which 0.26g's programs never read)
 vostok::render::postprocess_target_frame	taa	0x1B	u8	postprocess_frame's taa, 8 bytes up: the frame at postprocess.rewrite_target, under the two words pushed for get_rt
 vostok::render::postprocess_target_frame	final_c	0x320	u8	postprocess_frame's final_c, 8 bytes up
 vostok::render::postprocess_target_frame	final_a	0x32C	u8	postprocess_frame's final_a, 8 bytes up
@@ -2516,3 +2526,15 @@ vostok::render::backend	ps_textures	0x1720	obj<vostok::render::ps_textures_handl
 vostok::render::backend	ps_textures_changed	0x6D	u8	m_dirty_objects.pixel_textures: set when set_overwrite changed a texture (0x1A1E86)
 survarium::item	ammo_data	0x268	obj<survarium::ammo_data>	an ammunition item's data (create_from_config 0x31F7EB: lea edx,[esi+268h], ammo_data::load's argument; instant_fire 0x2E24E0 hands the weapon's +538h + 268h to every bullet it makes, the bullet's +40h): only for an item known to be ammunition; taken by its address
 survarium::ammo_load_frame	data	0x4	u32	ammo_data::load (0x332440) entry first stack argument: the data being filled, an ammo item's +268h (create_from_config 0x31F7F1) or a weapon's melee data +53Ch (weapon_core::weapon_core 0x2DF3D3) (identity only)
+survarium::game_world_ui	icon_rows	0x374	obj<survarium::icon_row>	the player icons movie's rows, one an icon id (0..66h: a player's place below 25h, the match's objects from 25h), what update_player_icons sends from (its flush 0x23ACE6..0x23B19A: esi = ui+378h + 18h x id, [esi-4] the row's first field)
+survarium::icon_row	x	0x0	f32	the icon's place on the screen, x in pixels (set_icon_position 0x23C050 writes x, y, scale together when one differs, and sets dirty bit 1); sent as x, a Number (0x23ADAB)
+survarium::icon_row	y	0x4	f32	y in pixels; sent as y (0x23AE21)
+survarium::icon_row	scale	0x8	f32	the icon's scale by its distance (player::update_icon 0x1F2D3B, update_player_icons 0x23AC66); sent as z (0x23AE93), which the movie multiplies by the marker's baseScale
+survarium::icon_row	rgb	0xC	u32	the colour, 0RRGGBBh (0x23C0C0, dirty bit 4); sent as rgb, a uint (0x23AF1F)
+survarium::icon_row	alpha	0x10	u8	the alpha 0..255 by the distance (0x1F2D69, 0x23AC8C, dirty bit 8); sent as a, a uint (0x23AF8B)
+survarium::icon_row	in_use	0x11	u8	1 once create_hud_icon (0x23BD75) made the movie's icon of this id; the flush skips a row without it (0x23ACEC)
+survarium::icon_row	visible	0x12	u8	on the screen (point_to_screen 0x23DEC0's answer, 0x1F2BED, 0x23AB21; dirty bit 10h); sent as visible, a bool (0x23B003)
+survarium::icon_row	name_visible	0x13	u8	the name shown (0x1F2F1A, dirty bit 20h); sent as name_visible (0x23B0A2)
+survarium::icon_row	carrier	0x14	u8	the carry mark (0x1F2D98, dirty bit 40h); sent as modifier_visible (0x23B10D)
+survarium::icon_row	dirty	0x15	u8	the fields changed since the last send: 1 x/y/scale, 4 rgb, 8 alpha, 10h visible, 20h name_visible, 40h carrier; the flush sends a row with any and zeroes it (0x23B12B)
+survarium::icon_row	size	0x18	size	a row: 18h bytes (update_player_icons' add esi,18h, 0x23B190; lea eax,[eax+eax*2] / [ui+eax*8+...])

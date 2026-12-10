@@ -1045,11 +1045,15 @@ def test_rust_code(original, image, before):
     library's functions, the arena's memcpy, memmove and memset, or a
     known target (a hook's way back past its site or to its named exit, the
     branches of the bytes a hook replays); its stores to absolute addresses
-    are in patches.data and .state, or fields fields_026g.tsv gives it (an
-    older patch's state in `.srpd`, a flag of the game's a patch sets)."""
+    are in its own data and state (the data and state blocks of its sources:
+    the crate's statics, a code hook's .asm's .data and .bss), or fields
+    fields_026g.tsv gives it (an older patch's state in `.srpd`, a flag of
+    the game's a patch sets)."""
     linked = P.arena()
     block = linked.blocks["patches.code"]
-    data = [linked.blocks[name] for name in ("patches.data", "patches.state")]
+    sources = {s for b in P.ARENA if b.name == "patches.code" for s in b.sources}
+    own = [b.name for b in P.ARENA if b.kind in ("data", "state") and sources & set(b.sources)]
+    data = [linked.blocks[name] for name in own]
     sym = linked.symbols
     code = P.linker.block_bytes(linked, "patches.code")
     text_size = sym.get(P.linker.rodata_symbol("patches.code"), block.va + len(code)) - block.va
@@ -1088,7 +1092,7 @@ def test_rust_code(original, image, before):
                                if f["kind"] == x["target"] and f["of"] != "size"})
     inside = lambda a: any(d.va <= a < d.va + d.size for d in data) or a in shared_fields or a in game_flags
     check(all(inside(a) for a in absolute),
-          f"its stores to absolute addresses ({len(absolute)}) are all in patches.data and .state, or fields of "
+          f"its stores to absolute addresses ({len(absolute)}) are all in its own data and state ({', '.join(own)}), or fields of "
           f"an older patch's state it shares (`.srpd`: {', '.join(f'{b:#x} {k}' for b, k in shared)}), or a flag "
           f"of the game's a patch sets on purpose ({', '.join(f'{a:#x} {n}' for a, n in game_flags.items())}): "
           "nothing else of the game's is written by address" + "".join(f"; {a:#x}" for a in absolute if not inside(a)))
