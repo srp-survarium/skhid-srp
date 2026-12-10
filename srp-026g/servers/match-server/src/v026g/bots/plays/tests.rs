@@ -501,12 +501,26 @@ fn collect_fetches_a_known_battery_and_roam_heads_for_an_exit() {
     let best = s.candidates(0);
     assert_eq!(best[0].kind, PlayKind::Collect, "{best:#?}");
     assert!(best.iter().any(|c| c.kind == PlayKind::Roam));
+    let at = Vec3::new(30.0, 0.0, 35.0);
     let steps = s.run(0, PlayKind::Collect, TargetRef::Battery(0), 60, 300, 3.5);
+    // [take.press_on_meet] At the battery the play stands looking at it and asks the drive for USE on every tick the view
+    // ray meets the box (`drive::press_on_meet`); it presses nothing itself. This scenario runs no drive, so no press is
+    // made and the take ends unpressed: the test checks the ask, the drive's own tests check the presses.
     assert!(
-        steps.iter().any(
-            |s| matches!(s, Step::Continue(i) if i.press & crate::v026g::drive::key::USE != 0)
+        steps.iter().any(|s| matches!(s, Step::Continue(i)
+            if matches!(i.go, Go::Stay) && matches!(i.look, Look::Use(_)) && i.use_on_meet == Some(at))),
+        "{steps:?}"
+    );
+    assert!(
+        steps.iter().all(
+            |s| !matches!(s, Step::Continue(i) if i.press & crate::v026g::drive::key::USE != 0)
         ),
         "{steps:?}"
+    );
+    let feet = s.view.places[0].feet;
+    assert!(
+        feet.distance_xz(at) <= crate::v026g::bots::tactics::BATTERY_USE_REACH_M,
+        "{feet:?}"
     );
 }
 
