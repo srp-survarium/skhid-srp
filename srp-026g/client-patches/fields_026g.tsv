@@ -894,6 +894,7 @@ vostok::render::process_compression_frame	kind	0x620	u32	its [esp+620h] there: t
 vostok::render::texture_loaded_frame	parameters	0xC	ptr<vostok::render::bake_parameters>	on_baked_texture_loaded's [ebp+0Ch] (its second argument): the bake's parameters
 vostok::render::texture_loaded_frame	surface	0x10	ptr<vostok::render::render_surface_instance>	its [ebp+10h]: the surface
 vostok::render::texture_loaded_frame	query	0x14	ptr<vostok::resources::query_result_for_cook>	its [ebp+14h]: the query
+vostok::render::base_texture_loaded_frame	diffuse	0x10	ptr<u8>	on_base_texture_loaded's [ebp+10h] (its third argument): the surface's diffuse texture name, a C string or 0 (0x12E128 mov edi,[ebp+10h], joined with the _camo suffixes by 0x328D30; 0x12E1B9 again for its _aoac, none when 0, 0x12E1C8)
 vostok::resources::finish_query_frame	query	0x4	ptr<vostok::resources::query_result_for_cook>	finish_query_impl's (0xF0D00, stdcall) first argument at its start: the query
 vostok::resources::finish_query_frame	result	0x8	u32	its second: the result (1 error, 2 postponed, 3 success, 4 requery, 5 out of memory)
 vostok::resources::finish_query_frame	assert_on_fail	0xC	u32	its third: assert on fail
