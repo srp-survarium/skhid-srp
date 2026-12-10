@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Грузап�
 Carried	Груз
 Each foot {foot}, pain −{pain}	Кожная ступня {foot}, боль −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Усё на адной характарыстыцы спачатку складваецца, потым дзейнічае адзін раз: значэнне × (1 + сума)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Ад {min} кг да вашай грузападымальнасці ({max} кг + выбранае ніжэй): хуткасць да {speed}, расход энергіі на спрынт да ×{spend}; на мяжы без спрынту
 Height	Вышыня
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Перазарадка = час перазарадкі × (1 + мадыфікатар зброі) ÷ (1 + сума ніжэй)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Адраджэнне = час рэжыму × (1 + сума ніжэй), з акругленнем уверх да 0,05 с
@@ -1257,3 +1256,7 @@ roll	мадыфікатар
 {name}, while on: no toxins through the face	{name}, пакуль уключаны: ніякіх таксінаў праз твар
 {name}: infection from toxins × {k}	{name}: інфекцыя ад таксінаў × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, а не −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Вага = вага кожнага прадмета × (1 + яго мадыфікатары вагі) × колькасць; патрон важыць вагу магазіна ÷ яго ёмістасць, і ў зброі таксама
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Мяжа = {max} кг + выбранае ніжэй; t = (вага − {min}) ÷ (мяжа − {min}), ад 0 да 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Хуткасць {speed} × (1 + памяншэнні ніжэй) × t; выдаткі вынослівасці на спрынт × (1 + {spend} × t); на мяжы без спрынту
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Таксама: на мяжы вагі, з батарэяй або артэфактам паляўнічага ў руках, пры прыцэльванні, стральбе, прысяданні ці хадзе назад

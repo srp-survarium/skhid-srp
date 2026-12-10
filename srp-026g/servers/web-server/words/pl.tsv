@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Udźwig {most
 Carried	Niesione
 Each foot {foot}, pain −{pain}	Każda stopa {foot}, ból −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Wszystko na jednej cesze najpierw się sumuje, potem działa raz: wartość × (1 + suma)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Od {min} kg do twojego udźwigu ({max} kg + wybrane poniżej): prędkość do {speed}, energia na sprint do ×{spend}; przy pełnym udźwigu bez sprintu
 Height	Wysokość
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Przeładowanie = czas przeładowania × (1 + modyfikator broni) ÷ (1 + suma poniżej)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Odrodzenie = czas trybu × (1 + suma poniżej), w górę do pełnych 0,05 s
@@ -1257,3 +1256,7 @@ roll	modyfikacja
 {name}, while on: no toxins through the face	{name}, gdy włączony: żadnych toksyn przez twarz
 {name}: infection from toxins × {k}	{name}: infekcja od toksyn × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, nie −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Waga = waga każdego przedmiotu × (1 + jego modyfikatory wagi) × liczba; nabój waży wagę magazynka ÷ jego pojemność, także w broni
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Limit = {max} kg + wybór poniżej; t = (waga − {min}) ÷ (limit − {min}), od 0 do 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Szybkość {speed} × (1 + zmniejszenia poniżej) × t; wytrzymałość na sprint × (1 + {spend} × t); na limicie bez sprintu
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Także: na limicie udźwigu, z baterią lub artefaktem łowów w rękach, podczas celowania, strzelania, kucania lub cofania się

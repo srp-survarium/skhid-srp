@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Вантаж�
 Carried	Вантаж
 Each foot {foot}, pain −{pain}	Кожна ступня {foot}, біль −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Усе на одній характеристиці спершу додається, потім діє раз: значення × (1 + сума)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Від {min} кг до вашої вантажопідйомності ({max} кг + вибране нижче): швидкість до {speed}, витрата енергії на біг до ×{spend}; на межі — без бігу
 Height	Висота
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Перезаряджання = час перезаряджання × (1 + модифікатор зброї) ÷ (1 + сума нижче)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Відродження = час режиму × (1 + сума нижче), з округленням угору до 0,05 с
@@ -1257,3 +1256,7 @@ roll	модифікатор
 {name}, while on: no toxins through the face	{name}, поки ввімкнено: жодних токсинів через обличчя
 {name}: infection from toxins × {k}	{name}: інфекція від токсинів × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, а не −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Вага = вага кожного предмета × (1 + його модифікатори ваги) × кількість; набій важить вагу магазина ÷ його місткість, і в зброї теж
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Ліміт = {max} кг + вибране нижче; t = (вага − {min}) ÷ (ліміт − {min}), від 0 до 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Швидкість {speed} × (1 + зменшення нижче) × t; витрата витривалості на спринт × (1 + {spend} × t); на ліміті без спринту
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Також: на ліміті ваги, з батареєю чи артефактом полювання в руках, під час прицілювання, стрільби, присідання чи ходу назад

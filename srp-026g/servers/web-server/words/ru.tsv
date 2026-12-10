@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Грузоп�
 Carried	Груз
 Each foot {foot}, pain −{pain}	Каждая ступня {foot}, боль −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Всё на одной характеристике сначала складывается, затем применяется один раз: значение × (1 + сумма)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	От {min} кг до вашей грузоподъёмности ({max} кг + выбранное ниже): скорость до {speed}, расход энергии на спринт до ×{spend}; на пределе без спринта
 Height	Высота
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Перезарядка = время перезарядки × (1 + модификатор оружия) ÷ (1 + сумма ниже)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Возрождение = время режима × (1 + сумма ниже), с округлением вверх до 0,05 с
@@ -1257,3 +1256,7 @@ roll	модификатор
 {name}, while on: no toxins through the face	{name}, пока включён: никаких токсинов через лицо
 {name}: infection from toxins × {k}	{name}: инфекция от токсинов × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, а не −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Вес = вес каждого предмета × (1 + его модификаторы веса) × количество; патрон весит вес магазина ÷ его ёмкость, и в оружии тоже
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Предел = {max} кг + выбранное ниже; t = (вес − {min}) ÷ (предел − {min}), от 0 до 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Скорость {speed} × (1 + снижения ниже) × t; расход выносливости на спринт × (1 + {spend} × t); на пределе без спринта
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Также: на пределе веса, с батареей или артефактом охоты в руках, при прицеливании, стрельбе, приседании или ходьбе назад

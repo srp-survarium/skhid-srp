@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Capacidade {m
 Carried	Carga
 Each foot {foot}, pain −{pain}	Cada pé {foot}, dor −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Tudo no mesmo atributo se soma primeiro e vale uma vez: valor × (1 + a soma)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	De {min} kg até sua capacidade ({max} kg + o que escolher abaixo): velocidade até {speed}, energia da corrida até ×{spend}; na capacidade máxima, sem corrida
 Height	Altura
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Recarga = tempo de recarga × (1 + modificador da arma) ÷ (1 + a soma abaixo)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Renascimento = tempo do modo × (1 + a soma abaixo), arredondado para cima a 0,05 s
@@ -1257,3 +1256,7 @@ roll	modificação
 {name}, while on: no toxins through the face	{name}, enquanto ligado: nenhuma toxina pelo rosto
 {name}: infection from toxins × {k}	{name}: infecção por toxinas × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, não −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Peso = peso de cada item × (1 + as suas modificações de peso) × quantidade; uma bala pesa o peso do carregador ÷ a sua capacidade, também na arma
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Limite = {max} kg + a escolha abaixo; t = (peso − {min}) ÷ (limite − {min}), de 0 a 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Velocidade {speed} × (1 + as reduções abaixo) × t; vigor do sprint × (1 + {spend} × t); no limite sem sprint
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Também: no limite de carga, com uma bateria ou o artefato da caçada na mão, ao mirar, disparar, agachar ou andar para trás

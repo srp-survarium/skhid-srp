@@ -59,7 +59,7 @@ const EXAMPLE_DISTANCE: f32 = 60.0;
 /// The grenade the blast card shows.
 const GRENADE: &str = "rgd-5";
 /// The kit modifiers whose sources (items, rolls, sets, skills) the live cards toggle.
-const SOURCES: [&str; 18] = [
+const SOURCES: [&str; 21] = [
     "respawn_time",
     "fall_damage",
     "aim_time",
@@ -76,6 +76,9 @@ const SOURCES: [&str; 18] = [
     "max_carried_weight",
     "srp_blast_damage",
     "pain_health",
+    "overweight_penalty",
+    "can_sprint",
+    "max_carried_weight_ultimate",
     "anomaly_damage",
     "toxic_damage",
 ];
@@ -1772,18 +1775,34 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
             "",
             Some("slow"),
         ),
-        card(&lang.t("No sprint"), &[], &no_sprint, None),
+        card(
+            &lang.t("No sprint"),
+            &[],
+            &format!(
+                "{no_sprint}<p class=f>{}</p>",
+                escape(&lang.t("Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back"))
+            ),
+            None,
+        ),
         card(
             &lang.t("Weight"),
-            &[lang.tf(
-                "From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint",
-                &[
-                    ("min", &number(player.min_weight)),
-                    ("max", &number(player.max_weight)),
-                    ("speed", &signed_percent(player.weight_speed)),
-                    ("spend", &number(1.0 + player.weight_spend)),
-                ],
-            )],
+            &[
+                lang.t("Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too"),
+                lang.tf(
+                    "Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1",
+                    &[
+                        ("min", &number(player.min_weight)),
+                        ("max", &number(player.max_weight)),
+                    ],
+                ),
+                lang.tf(
+                    "Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint",
+                    &[
+                        ("speed", &signed_percent(player.weight_speed)),
+                        ("spend", &number(player.weight_spend)),
+                    ],
+                ),
+            ],
             "",
             Some("weight"),
         ),

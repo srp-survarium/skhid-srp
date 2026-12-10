@@ -243,20 +243,30 @@ const CARDS = {
   },
 
   // Carried weight: speed, sprint stamina, sprint.
+  // Carried weight (player_stamina::update_weight_modifiers 0x329B20): t = (W − min) ÷ (limit − min)
+  // in [0, 1], the limit max + modifier 5; speed (modifier 4) −0.2 × max(0, 1 + modifier 26) × t,
+  // none with modifier 32; sprint spending (modifier 19) × (1 + 1.5 t). No sprint at W ≥ limit
+  // (is_overburdened 0x329C60) unless modifier 31, never with modifier 32 (can_sprint 0x2DBFC4).
   weight(box) {
-    const p = DATA.player, state = { kg: 25, bonus: 0 };
+    const p = DATA.player, state = { kg: 25, bonus: 0, cut: 0, overload: 0, heavy: 0 };
     const out = el("p", { class: "fx-result" });
+    const flag = v => (v > 0 ? "1" : "0");
     const paint = () => {
       const most = p.max_weight + state.bonus;
-      const share = Math.min(1, Math.max(0, (state.kg - p.min_weight) / (most - p.min_weight)));
+      const t = Math.min(1, Math.max(0, (state.kg - p.min_weight) / (most - p.min_weight)));
+      const speed = state.heavy > 0 ? 0 : p.weight_speed * Math.max(0, 1 + state.cut) * t;
+      const sprints = state.heavy <= 0 && (state.kg < most || state.overload > 0);
       out.textContent = Tf("Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}", {
-        most: `${num(most)} ${KG}`, speed: signed(p.weight_speed * share), spend: num(1 + p.weight_spend * share, 2),
-        sprint: state.kg >= most ? T("no sprint") : T("sprint"),
+        most: `${num(most)} ${KG}`, speed: signed(speed), spend: num(1 + p.weight_spend * t, 2),
+        sprint: sprints ? T("sprint") : T("no sprint"),
       });
     };
     box.append(
       row(T("Carried"), slider(0, 45, 0.5, state.kg, v => `${v} ${KG}`, v => { state.kg = v; paint(); })),
       sources("max_carried_weight", v => { state.bonus = v; paint(); }, v => `+${num(v)} ${KG}`),
+      sources("overweight_penalty", v => { state.cut = v; paint(); }),
+      sources("can_sprint", v => { state.overload = v; paint(); }, flag),
+      sources("max_carried_weight_ultimate", v => { state.heavy = v; paint(); }, flag),
       out);
     paint();
   },

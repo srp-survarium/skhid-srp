@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Nosivost {mos
 Carried	Teret
 Each foot {foot}, pain −{pain}	Svako stopalo {foot}, bol −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Sve na jednoj osobini se prvo sabira, pa deluje jednom: vrednost × (1 + zbir)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Od {min} kg do vaše nosivosti ({max} kg + izbor ispod): brzina do {speed}, energija za sprint do ×{spend}; na granici nosivosti bez sprinta
 Height	Visina
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Punjenje = vreme punjenja × (1 + modifikator oružja) ÷ (1 + zbir ispod)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Oživljavanje = vreme moda × (1 + zbir ispod), zaokruženo naviše na 0,05 s
@@ -1257,3 +1256,7 @@ roll	modifikacija
 {name}, while on: no toxins through the face	{name}, dok je uključen: nema toksina kroz lice
 {name}: infection from toxins × {k}	{name}: infekcija od toksina × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, ne −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Težina = težina svakog predmeta × (1 + njegovi modifikatori težine) × broj; metak teži koliko okvir ÷ njegov kapacitet, i u oružju
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Granica = {max} kg + izbor ispod; t = (težina − {min}) ÷ (granica − {min}), od 0 do 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Brzina {speed} × (1 + smanjenja ispod) × t; izdržljivost za sprint × (1 + {spend} × t); na granici bez sprinta
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Takođe: na granici nosivosti, sa baterijom ili artefaktom lova u rukama, pri nišanjenju, pucanju, čučanju ili hodu unazad

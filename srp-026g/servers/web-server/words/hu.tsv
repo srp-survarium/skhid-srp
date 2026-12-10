@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Teherbírás 
 Carried	Cipelt súly
 Each foot {foot}, pain −{pain}	Lábfejenként {foot}, fájdalom −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Egy jellemzőn minden előbb összeadódik, majd egyszer hat: érték × (1 + összeg)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	{min} kg-tól a teherbírásodig ({max} kg + a lenti választás): sebesség akár {speed}, a sprint energiája akár ×{spend}; a határon nincs sprint
 Height	Magasság
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Újratöltés = újratöltési idő × (1 + a fegyver bónusza) ÷ (1 + a lenti összeg)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Újraéledés = a mód ideje × (1 + a lenti összeg), felfelé kerekítve 0,05 mp-re
@@ -1257,3 +1256,7 @@ roll	bónusz
 {name}, while on: no toxins through the face	{name}, amíg be van kapcsolva: nem jut méreg az arcon át
 {name}: infection from toxins × {k}	{name}: fertőzés mérgektől × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, nem −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Súly = minden tárgy súlya × (1 + a súlybónuszai) × darabszám; egy töltény a tár súlya ÷ a tár mérete, a fegyverben is
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Határ = {max} kg + a lenti választás; t = (súly − {min}) ÷ (határ − {min}), 0 és 1 között
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Sebesség {speed} × (1 + a lenti csökkentések) × t; sprint állóképesség × (1 + {spend} × t); a határon nincs sprint
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Továbbá: a teherbírás határán, akkumulátorral vagy a vadászat ereklyéjével a kézben, célzás, lövés, guggolás vagy hátrálás közben

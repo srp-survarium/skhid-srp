@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Kantokyky {mo
 Carried	Kannettu
 Each foot {foot}, pain −{pain}	Kumpikin jalkaterä {foot}, kipu −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Kaikki saman ominaisuuden lisät lasketaan ensin yhteen ja vaikuttavat kerran: arvo × (1 + summa)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	{min} kg:sta kantokykyysi ({max} kg + alla valitut): nopeus enintään {speed}, sprintin energia enintään ×{spend}; kantokyvyn rajalla ei sprinttiä
 Height	Korkeus
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Lataus = latausaika × (1 + aseen lisäominaisuus) ÷ (1 + alla oleva summa)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Uudelleensyntyminen = pelimuodon aika × (1 + alla oleva summa), pyöristettynä ylöspäin 0,05 s:iin
@@ -1257,3 +1256,7 @@ roll	lisäominaisuus
 {name}, while on: no toxins through the face	{name}, päällä ollessaan: ei myrkkyjä kasvojen kautta
 {name}: infection from toxins × {k}	{name}: tartunta myrkyistä × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, ei −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Paino = jokaisen esineen paino × (1 + sen painolisät) × määrä; patruuna painaa lippaan painon ÷ lippaan koon, myös aseessa
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Raja = {max} kg + alla valitut; t = (paino − {min}) ÷ (raja − {min}), väliltä 0–1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Nopeus {speed} × (1 + alla olevat vähennykset) × t; pikajuoksun kestävyys × (1 + {spend} × t); rajalla ei pikajuoksua
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Myös: kantorajalla, akku tai metsästyksen artefakti kädessä, tähdätessä, ampuessa, kyykyssä tai taaksepäin kävellessä

@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Nosnost {most
 Carried	Náklad
 Each foot {foot}, pain −{pain}	Každé chodidlo {foot}, bolest −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Vše na jedné vlastnosti se nejdřív sečte, pak se uplatní jednou: hodnota × (1 + součet)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Od {min} kg do tvé nosnosti ({max} kg + výběr níže): rychlost až {speed}, energie na sprint až ×{spend}; na hranici nosnosti bez sprintu
 Height	Výška
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Přebíjení = doba přebíjení × (1 + bonus zbraně) ÷ (1 + součet níže)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Oživení = doba režimu × (1 + součet níže), zaokrouhleno nahoru na 0,05 s
@@ -1257,3 +1256,7 @@ roll	bonus
 {name}, while on: no toxins through the face	{name}, když je zapnutý: žádné toxiny přes obličej
 {name}: infection from toxins × {k}	{name}: nákaza z toxinů × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, ne −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Hmotnost = hmotnost každého předmětu × (1 + jeho bonusy hmotnosti) × počet; náboj váží hmotnost zásobníku ÷ jeho kapacita, i ve zbrani
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Limit = {max} kg + výběr níže; t = (hmotnost − {min}) ÷ (limit − {min}), od 0 do 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Rychlost {speed} × (1 + snížení níže) × t; výdrž na sprint × (1 + {spend} × t); na limitu bez sprintu
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Také: na limitu nosnosti, s baterií nebo artefaktem lovu v ruce, při míření, střelbě, přikrčení nebo chůzi vzad

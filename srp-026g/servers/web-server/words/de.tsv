@@ -1195,7 +1195,6 @@ Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Traglast {mos
 Carried	Getragen
 Each foot {foot}, pain −{pain}	Jeder Fuß {foot}, Schmerz −{pain}
 Everything on one stat adds up first, then applies once: value × (1 + the sum)	Alles auf einem Wert wird erst addiert, dann einmal angewandt: Wert × (1 + Summe)
-From {min} kg to your capacity ({max} kg + the picks below): speed down to {speed}, sprint stamina up to ×{spend}; at capacity no sprint	Von {min} kg bis zu deiner Traglast ({max} kg + Auswahl unten): Tempo bis {speed}, Sprint-Ausdauer bis ×{spend}; an der Traglast kein Sprint
 Height	Höhe
 Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Nachladen = Nachladezeit × (1 + Modifikator der Waffe) ÷ (1 + Summe unten)
 Respawn = the mode's time × (1 + the sum below), up to the next 0.05 s	Respawn = Zeit des Modus × (1 + Summe unten), aufgerundet auf 0,05 s
@@ -1257,3 +1256,7 @@ roll	Modifikation
 {name}, while on: no toxins through the face	{name}, solange an: keine Gifte durchs Gesicht
 {name}: infection from toxins × {k}	{name}: Infektion durch Gifte × {k}
 {pool} −{most}, not −{sum}	{pool} −{most}, nicht −{sum}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Gewicht = Gewicht jedes Gegenstands × (1 + seine Gewichtsmodifikatoren) × Anzahl; eine Patrone wiegt das Magazingewicht ÷ seine Größe, auch in der Waffe
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Grenze = {max} kg + Auswahl unten; t = (Gewicht − {min}) ÷ (Grenze − {min}), von 0 bis 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Tempo {speed} × (1 + Verringerungen unten) × t; Sprint-Ausdauer × (1 + {spend} × t); an der Grenze kein Sprint
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Außerdem: an der Traggrenze, mit einer Batterie oder dem Jagd-Artefakt in der Hand, beim Zielen, Schießen, Ducken oder Rückwärtsgehen
