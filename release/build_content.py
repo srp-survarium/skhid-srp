@@ -1553,8 +1553,10 @@ def stats_checks(rows, base, players, world, tree, compared, cache):
             if category.get('cards'):
                 found['problems'] += [problem for p in paths for problem in part(
                     Cache.key('cards', p, digest_of[p]),
-                    lambda: [f'{p}: card line {prop_id} says {text!r}, its config {want!r}'
-                             for prop_id, text, want in ce.card_differences(configs[p], category['cards'])])]
+                    lambda: [f'{p}: card line {prop_id} ' + ('missing' if text is None else f'says {text!r}')
+                             + f', its config {want!r}'
+                             for prop_id, text, want in ce.card_differences(configs[p], category['cards'],
+                                                                            category.get('card_after'))])]
             if fresh:
                 cache.put(parts_key, {}, stored | fresh)
             # A config players lack (a new key/value table's) has no values: each of its match values moved.
