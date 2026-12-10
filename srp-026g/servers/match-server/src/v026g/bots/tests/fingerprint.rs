@@ -47,8 +47,7 @@ impl Fingerprint {
         }
         for bot in &bots.bots {
             match bot {
-                // The stream's state, as its `Debug` gives it (`Rng(<u64>)`).
-                Some(bot) => format!("{:?}", bot.rng).bytes().for_each(|b| tick.u64(u64::from(b))),
+                Some(bot) => tick.u64(bot.rng.state()),
                 None => tick.u64(u64::MAX),
             }
         }
