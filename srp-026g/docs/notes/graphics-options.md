@@ -28,7 +28,7 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 
 - The tab's items: 0x26274D..0x262C10 (`options_item_int` 0x261100: command, count, labels). The menu's
   index is the command's value. Defaults (`render::options::set_default_values` 0x3CD4D0): the quality
-  rows at the Medium preset, `r_antialiasing_method` 2 (2xTAA), `r_max_anisotropic` 4 (16x),
+  rows at the Medium preset, `r_antialiasing_method` 2 (TAA; the stock label "2xTAA" until 2026-12-11), `r_max_anisotropic` 4 (16x),
   `r_graphics_quality` 2.
 - Presets (0xA702B8, copied to 0x1F1B188 at 0x1FFA1A; patch 19 adds Distance detail; the table is the
   stock one, patch 344 below changes three cells): only the ten

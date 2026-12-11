@@ -2342,6 +2342,7 @@ st_confirm	Vahvista
 st_conflict_message	Tämä näppäinmääritys muuttaa seuraavia:
 st_convert_weapon_slot_to_pocket_description	Saat lisäpaikan erikoisvarusteille, mutta et voi kantaa toista asetta.
 st_convert_weapon_slot_to_pocket_name	Syvät taskut
+st_cop_close_combat_name	Lähitaistelu
 st_cost	Hinta
 st_count	Määrä
 st_craft	Paranna
@@ -3239,7 +3240,7 @@ st_online_store	Osta kultaa
 st_onyx_activation_hint	Onyksi aktivoitu! Osuvien luotien vahinko ja panssarinläpäisy pienenevät %s sekunniksi.
 st_onyx_pickup_hint	Onyksi-artefakti. Vähentää pelaajaan osuvien luotien vahinkoa ja panssarinläpäisyä {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%.
 st_open	Avaa
-st_options_2taa	2xTAA
+st_options_2taa	TAA
 st_options_adjust_gamma	Gamma:
 st_options_apply	Käytä
 st_options_cancel	Peruuta
@@ -3865,7 +3866,7 @@ st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_socom16_desc	Panssarinläpäiseviä 7.62x51 M59 -patruunoita SOCOM 16:lle.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammustilastot
-st_srp_antialiasing_hint	Tasoittaa sahalaitaiset reunat.\n+ 2xTAA: vakaa kuva liikkuessa, terävä paikallaan; FXAA: lähes ilmainen\n- 2xTAA: hieman pehmeämpi liikkuessa, hieman kuvanopeutta; FXAA pehmentää kuvaa\n- Pois: kaiteet, johdot ja ruoho välkkyvät liikkuessa
+st_srp_antialiasing_hint	Tasoittaa sahalaitaiset reunat.\n+ TAA: vakaa kuva liikkuessa, terävä paikallaan; FXAA: lähes ilmainen\n- TAA: hieman pehmeämpi liikkuessa, hieman kuvanopeutta; FXAA pehmentää kuvaa\n- Pois: kaiteet, johdot ja ruoho välkkyvät liikkuessa
 st_srp_ao_quality_hint	Pehmeät varjot nurkissa ja kohteiden kosketuskohdissa.\n+ HDAO on vakaampi kuin SSAO; SSDO himmentää myös lamppujen ja auringon valoa\n- Jokainen porras vie kuvanopeutta, SSDO eniten\n- SSAO voi näyttää himmeitä raitoja vinoissa seinissä
 st_srp_armor_zone_arms	Käsivarret
 st_srp_armor_zone_back	Selkä
@@ -4381,6 +4382,7 @@ st_srp_map_chemical_plant_v011	Kemiantehdas (v0.11)
 st_srp_map_chemical_plant_v021	Kemiantehdas (v0.21)
 st_srp_map_cologne	Köln
 st_srp_map_cologne_v069	Köln (v0.69)
+st_srp_map_cop_close_combat	Lähitaistelu
 st_srp_map_cs_mp_atp	Vehicle Station
 st_srp_map_cs_mp_bath	Experimental Pool
 st_srp_map_cs_mp_darkvalley	Dark Valley
@@ -4520,7 +4522,7 @@ st_srp_players_favourite_weapon	Suosikkiase
 st_srp_players_title	Pelaajat
 st_srp_points_spent	Käytetyt pisteet
 st_srp_possible_modifiers	Mahdolliset lisäominaisuudet
-st_srp_post_process_quality_hint	Auringonsäteet, liike-epäterävyys ja tasainen varjostus.\n+ Korkea: hienoimmat säteet, peittovarjostus (AO) ilman välkettä\n- Pieni kuvanopeuden menetys\n- Minimi: ei liike-epäterävyyttä, 2xTAA sotkee liikkuvat kohteet
+st_srp_post_process_quality_hint	Auringonsäteet, liike-epäterävyys ja tasainen varjostus.\n+ Korkea: hienoimmat säteet, peittovarjostus (AO) ilman välkettä\n- Pieni kuvanopeuden menetys\n- Minimi: ei liike-epäterävyyttä, TAA sotkee liikkuvat kohteet
 st_srp_pvb_at_limit	Bottiotteluita on jo enimmäismäärä käynnissä, yritä uudelleen minuutin kuluttua
 st_srp_pvb_at_limit_count	Bottiotteluita on jo enimmäismäärä käynnissä (%1$s/%2$s), yritä uudelleen minuutin kuluttua
 st_srp_pvb_busy	%1$s (varattu)
@@ -4554,6 +4556,7 @@ st_srp_regeneration_delay	Palautuminen alkaa
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Kestävyyden palautuminen
 st_srp_regeneration_to	Palautuminen %1$s asti kestää
+st_srp_render_scale	3D-renderöinnin skaala
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Miten peli ohjaa näytönohjainta. Tulee voimaan uudelleenkäynnistyksen jälkeen.\n+ Vulkan: sulavampi joillain koneilla\n- Vulkan vie enemmän muistia ja voi kaatua joillain AMD-näytönohjaimilla
@@ -4816,7 +4819,7 @@ st_srp_vulkan_dedicated_gpu_hint	Valitsee kannettavissa tehokkaamman näytönohj
 st_srp_vulkan_frame_limit	Kuvataajuusraja
 st_srp_vulkan_frame_limit_hint	Rajoittaa, montako kuvaa sekunnissa peli piirtää.
 st_srp_vulkan_low_latency	Vähennä syöteviivettä
-st_srp_vulkan_low_latency_hint	Peli reagoi hiireen nopeammin.\n+ Tähtäys reagoi nopeammin\n- Voi tuntua joillain koneilla vähemmän sulavalta
+st_srp_vulkan_low_latency_hint	Jokainen kuva piirretään uusimmasta syötteestäsi.\n+ Tähtäys reagoi jopa kuvan aiemmin\n- Vähemmän kuvia, kun suoritin rajoittaa\nVulkanilla osa toimii vasta uudelleenkäynnistyksen jälkeen.
 st_srp_vulkan_off	Pois
 st_srp_vulkan_options	Vulkan-asetukset
 st_srp_vulkan_overlay	Suorituskykynäyttö

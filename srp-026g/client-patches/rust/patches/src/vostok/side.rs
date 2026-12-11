@@ -201,8 +201,9 @@ pub struct Missing {
 }
 
 /// Values kept by match time: a load of time T (a rollback) reads T's, the value its last run
-/// wrote. `N` must cover the game's history: (max_ping_time_in_ms + 250) / 50 + 1 items
-/// (0x2CBFDC), 11 by default and 26 at most; a tick older than the oldest held is [`Missing`], an
+/// wrote. `N` must cover the game's history: 21 items (patch 353; the game's own count is
+/// (max_ping_time_in_ms + 250) / 50 + 1, 0x2CBFDC, 11 by default and 26 at most); a tick older
+/// than the oldest held is [`Missing`], an
 /// error with its facts, never another tick's value. A load that starts another timeline (a server
 /// world, a replay's key frame) leaves nothing of this one; this game's own history (a frame, a
 /// rollback, a history load) keeps it ([`Generation::next`]).

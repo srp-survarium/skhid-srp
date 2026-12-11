@@ -2075,7 +2075,7 @@ impl WalkGrid {
         // their order are the serial loop's (the flights read the grid only).
         let runs: Vec<std::ops::Range<usize>> = (0..n).step_by(GAP_RUN).map(|a| a..(a + GAP_RUN).min(n)).collect();
         let per_run = super::controlled::parallel(&runs, |run| {
-            let (mut found, mut stats, mut scratch) = (Vec::<(OffLink, usize)>::new(), GapStats::default(), Vec::<OffLink>::new());
+            let (mut found, mut stats) = (Vec::<(OffLink, usize)>::new(), GapStats::default());
             for a in run.clone() {
                 if self.ceiling[a] - self.height[a] < self.body.stand_height {
                     continue;
@@ -2085,9 +2085,21 @@ impl WalkGrid {
                     if b != NONE && wide.kinds[a][d] != LinkKind::Drop {
                         continue;
                     }
-                    let before = scratch.len();
-                    self.gap_link(wide, a, d, solids, &mut stats, &mut scratch);
-                    found.extend(scratch.drain(before..).map(|link| (link, d)));
+                    // [tie-safe] Settled: an edge whose links differ by the order of a tie's contacts has none (its counts are
+                    // the content order's).
+                    let (links, tried) = crate::controller::ties::settled_by(
+                        crate::controller::ties::Site::Other,
+                        2,
+                        || {
+                            let (mut tried, mut links) = (GapStats::default(), Vec::<OffLink>::new());
+                            self.gap_link(wide, a, d, solids, &mut tried, &mut links);
+                            (links, tried)
+                        },
+                        |x, y| x.0 == y.0,
+                        |x, _| (Vec::new(), x.1),
+                    );
+                    stats.add(&tried);
+                    found.extend(links.into_iter().map(|link| (link, d)));
                 }
             }
             (found, stats)

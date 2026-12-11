@@ -1,0 +1,8 @@
+# A game keeps 21 states of its world (the last second), where it kept 11
+# (README "A second of kept worlds").
+name = "history_depth"
+patch = 353
+
+[[hook]]
+site = "match_core.history_sized"
+handler = "on_history_sized"

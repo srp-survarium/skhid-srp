@@ -469,6 +469,106 @@ fn a_late_input_a_far_game_could_not_take_is_dropped() {
     bench.assert_no_faults();
 }
 
+/// A dropped input's owner hears of it for as long as its game can still
+/// take the order: it keeps the last second of its world (client patch
+/// 353), so an order whose first copies a dead line took lands all the
+/// same. (With the 450 ms an order had, the line's silence that made the
+/// input late also outlasted the order: live, 2026-12-10, 79 resyncs of
+/// 250.)
+#[test]
+fn a_drop_order_outlasts_a_line_that_carries_nothing_for_half_a_second() {
+    let settings = Settings {
+        late_inputs: LateInputs::Discard,
+        ..Settings::default()
+    };
+    let mut bench = Bench::new(2, MAP_BATTERIES, settings);
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[0].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    let late = bench.clients[0].input(-300, 0x1);
+    // Nothing reaches the game for 500 ms: the input is 800 ms old then.
+    bench.run(500);
+    assert!(discards(&bench.clients[0]).is_empty());
+    dead.store(false, Ordering::Relaxed);
+    bench.run(100);
+    assert_eq!(discards(&bench.clients[0]), [late.time]);
+    assert!(bench.clients[1].relays_of(0).is_empty());
+    // Acked: nothing of it stands against the game.
+    bench.run(3_000);
+    assert_eq!(bench.game().resyncs(0), 0);
+    assert_eq!(bench.stages(), "LL");
+    bench.assert_no_faults();
+}
+
+/// Another player's input goes to a game for as long as the game can
+/// still play it at its tick: it keeps the last second of its world and
+/// plays a relay from the server there (client patches 353 and 354). A
+/// line that carries nothing for 700 ms no longer costs the game the
+/// relay, and nothing stands against it. (A relay went for 450 ms at the
+/// most; live, 2026-12-07 to 12-11, 72 resyncs of 250.)
+#[test]
+fn a_relay_outlasts_a_line_that_carries_nothing_for_700_ms() {
+    let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[2].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    let input = bench.clients[0].input(0, 0x1);
+    bench.run(700);
+    assert!(bench.clients[2].relays_of(0).is_empty());
+    assert_eq!(bench.clients[1].relays_of(0), [input]);
+    dead.store(false, Ordering::Relaxed);
+    bench.run(100);
+    assert_eq!(bench.clients[2].relays_of(0), [input]);
+    bench.run(4_000);
+    assert_eq!(bench.game().resyncs(2), 0);
+    assert_eq!(bench.game().resync_floor(2), 0);
+    assert_eq!(bench.stages(), "LLL");
+    bench.assert_no_faults();
+}
+
+/// ... and not past that: a relay the line kept from a game for longer
+/// than the game's history is given up, and counts as one it missed.
+#[test]
+fn a_relay_is_given_up_once_the_games_history_has_passed_its_tick() {
+    let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[2].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    bench.clients[0].input(0, 0x1);
+    bench.run(1_000);
+    dead.store(false, Ordering::Relaxed);
+    bench.run(200);
+    assert!(bench.clients[2].relays_of(0).is_empty());
+}
+
+/// ... and no longer than that: past its history the game refuses the
+/// order, and the server stops sending it.
+#[test]
+fn a_drop_order_stops_once_its_owners_history_has_passed_the_tick() {
+    let settings = Settings {
+        late_inputs: LateInputs::Discard,
+        ..Settings::default()
+    };
+    let mut bench = Bench::new(2, MAP_BATTERIES, settings);
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[0].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    bench.clients[0].input(-300, 0x1);
+    // 1 000 ms after its tick the game has no state before it.
+    bench.run(750);
+    dead.store(false, Ordering::Relaxed);
+    bench.run(200);
+    assert!(discards(&bench.clients[0]).is_empty());
+}
+
 #[test]
 fn a_profile_input_is_relayed_once() {
     let mut bench = Bench::new(2, MAP_BATTERIES, Settings::default());
@@ -2226,7 +2326,7 @@ fn with_no_majority_the_client_that_never_got_a_relay_is_the_one_resynced() {
 
     // The first player's link drops every datagram with a relay in it for
     // a moment: the second player's input never reaches it (a relay goes
-    // until its game's history has passed its tick, some 450 ms), and its
+    // until its game's history has passed its tick, some 950 ms), and its
     // world goes on without that input.
     let losing = Arc::new(AtomicBool::new(true));
     let lost = losing.clone();
@@ -2241,7 +2341,7 @@ fn with_no_majority_the_client_that_never_got_a_relay_is_the_one_resynced() {
     }));
     let from = bench.clients[0].clock();
     bench.clients[1].input(50, 0x21);
-    bench.run(600);
+    bench.run(1_100);
     losing.store(false, Ordering::Relaxed);
     assert!(bench.clients[0].relays_of(1).is_empty());
     bench.clients[0].sim.salt_from = Some((from, 3));
@@ -2281,7 +2381,7 @@ fn with_no_majority_a_relay_missed_long_before_names_nobody() {
             })
     }));
     bench.clients[1].input(50, 0x21);
-    bench.run(600);
+    bench.run(1_100);
     losing.store(false, Ordering::Relaxed);
     assert!(bench.clients[0].relays_of(1).is_empty());
 
@@ -2913,6 +3013,50 @@ fn own_input(bench: &mut Bench, time: u32) -> PlayerInput {
     input
 }
 
+#[test]
+fn late_inputs_are_counted_against_the_bound_and_relayed_as_ever() {
+    let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+    bench.join_all();
+    settle(&mut bench);
+    until_playing(&mut bench, 3_000, |_| false);
+    assert_eq!(bench.game().late_measured(2), (0, 0, 0, 0));
+    // The third game's inputs: one in time; one for a tick 130 to 180 ms
+    // behind the match clock, past the least allowance (100 ms), which the
+    // bound would move to the first tick inside it; and after it a burst
+    // of shots held for 300 ms, which it would refuse (the ticks inside
+    // the allowance are not a tick behind the game's clock for an input
+    // that keeps its ms into the tick, as `place` wants of a move).
+    let clock = bench.clock();
+    let in_time = own_input(&mut bench, clock - 20);
+    let late = PlayerInput {
+        time: WireTime::tick((clock - 130) / 50 * 50),
+        rotation: [0x00, 0x3C, 0x00, 0xC0],
+        actions: 0x23,
+    };
+    bench.clients[2].send_input(late);
+    bench.step(5);
+    let clock = bench.clock();
+    let burst: Vec<PlayerInput> = (0..4)
+        .map(|n| own_input(&mut bench, clock - 300 + n * 50 + 7))
+        .collect();
+    until_playing(&mut bench, 500, |_| false);
+    let (inputs, past, moved, refused) = bench.game().late_measured(2);
+    assert_eq!((inputs, past), (6, 5));
+    assert_eq!(moved + refused, 5);
+    assert!(moved >= 1 && refused >= 2, "{moved} moved, {refused} refused");
+    // Nothing of it was done: every one of them went to the others at its
+    // own tick (the setting is `relay`, and 300 ms is within its reach),
+    // and the third game was told to move or drop none.
+    for client in &bench.clients[..2] {
+        let relays = client.relays_of(2);
+        for input in [in_time, late].iter().chain(&burst) {
+            assert!(relays.contains(input), "{input:?}");
+        }
+    }
+    assert!(answers(&bench.clients[2].taken).is_empty());
+    bench.assert_no_faults();
+}
+
 /// The answers to its own inputs a client took: dropped or moved.
 fn answers(messages: &[ServerMessage]) -> Vec<&ServerMessage> {
     messages
@@ -3368,8 +3512,8 @@ fn a_relay_that_reached_a_game_past_its_history_keeps_its_resync_past_it() {
     let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
     bench.join_all();
     settle(&mut bench);
-    // Player 2's clock runs 600 ms ahead: the others' inputs reach its
-    // game more than 500 ms past their ticks, and the game moves them.
+    // Player 2's clock runs 1 100 ms ahead: the others' inputs reach its
+    // game past the second of states it keeps, and the game moves them.
     let match_id = bench.match_id;
     bench
         .server
@@ -3377,7 +3521,7 @@ fn a_relay_that_reached_a_game_past_its_history_keeps_its_resync_past_it() {
         .get_mut(&match_id)
         .unwrap()
         .set_clock_correction(false);
-    bench.clients[2].model.advance(600);
+    bench.clients[2].model.advance(1_100);
     bench.run(2_000);
     until_playing(&mut bench, 1_000, |_| false);
     let floor = bench.game().resync_floor(2);

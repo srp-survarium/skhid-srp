@@ -1,0 +1,82 @@
+{
+ "_about": "Close Combat for Free for All. Map 250 uses the Fire Station FFA rules and all twelve original Call of Pripyat Deathmatch starts (mp_close_combat/level.game, actor rpoints, team 0, Deathmatch bit). The pack supplies the geometry on day_4. Only day_8 is offered.",
+ "copy": [
+  {"files": "gameplay/game_modes/ffa/v010b_cs_mp_firestation_day_8.options", "from": "gameplay/game_modes/ffa/v010b_cs_mp_firestation_day_8.options", "to": "gameplay/game_modes/ffa/v010b_cop_close_combat_day_8.options"},
+  {"files": "projects/v010b_cop_close_combat/day_4/client_project", "from": "projects/v010b_cop_close_combat/day_4/client_project", "to": "projects/v010b_cop_close_combat/day_8/client_project"}
+ ],
+ "set": [
+  {"file": "gameplay/game_modes/ffa/v010b_cop_close_combat_day_8.options", "path": "mode/ui/loading_screen_id", "from": 39, "to": 44},
+  {"file": "gameplay/game_modes/ffa/v010b_cop_close_combat_day_8.options", "path": "mode/match_making_params/map_id", "from": 23, "to": 34}
+ ],
+ "set_string": [
+  {"file": "gameplay/game_modes/ffa/v010b_cop_close_combat_day_8.options", "path": "mode/ui/map_name", "from": "st_cs_mp_firestation_name", "to": "st_cop_close_combat_name"},
+  {"file": "gameplay/game_modes/ffa/v010b_cop_close_combat_day_8.options", "path": "mode/name", "from": "v010b_cs_mp_firestation_8", "to": "v010b_cop_close_combat_8"},
+  {"file": "gameplay/game_modes/ffa/v010b_cop_close_combat_day_8.options", "path": "mode/match_making_params/map_name", "from": "v010b_cs_mp_firestation/day_8", "to": "v010b_cop_close_combat/day_8"}
+ ],
+ "append_entry": [
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "expected_count": 470, "unique_key": "id", "value": {"id": 250, "cfg_mode_name": "ffa/v010b_cop_close_combat_day_8.options"}}
+ ],
+ "set_entry": [
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 0}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_0", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_0", "team": 2, "position": [-391.91424560546875, 0.04219700023531914, -319.71923828125], "rotation": [0, -0.24181599915027618, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 1}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_3", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_3", "team": 2, "position": [-383.0335388183594, 0.04221799969673157, -339.10882568359375], "rotation": [0, -0.44521600008010864, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 2}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_4", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_4", "team": 2, "position": [-382.6370544433594, 0.050544001162052155, -370.6036682128906], "rotation": [0, 2.8182599544525146, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 3}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_5", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_5", "team": 2, "position": [-389.4744567871094, 0.04335499927401543, -392.005615234375], "rotation": [0, -0.6045709848403931, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 4}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_6", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_6", "team": 2, "position": [-411.18359375, 0.04405900090932846, -391.5412292480469], "rotation": [0, 0.023622000589966774, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 5}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_7", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_7", "team": 2, "position": [-439.5372009277344, 0.20984700322151184, -390.6124572753906], "rotation": [0, -1.1679999828338623, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 6}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_8", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_8", "team": 2, "position": [-456.9628601074219, 0.12480500340461731, -340.7945251464844], "rotation": [0, -2.8664700984954834, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 7}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_9", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_9", "team": 2, "position": [-454.99029541015625, 0.6229550242424011, -352.36798095703125], "rotation": [0, -0.30001500248908997, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 8}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_10", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_10", "team": 2, "position": [-455.4124755859375, 0.227400004863739, -367.113037109375], "rotation": [0, -0.5376160144805908, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 9}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_11", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_11", "team": 2, "position": [-445.38641357421875, 0.2635059952735901, -380.6818542480469], "rotation": [0, 1.694383978843689, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 10}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_12", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_12", "team": 2, "position": [-431.765625, 0.40411698818206787, -339.7958984375], "rotation": [0, 2.0723841190338135, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 11}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_13", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_13", "team": 2, "position": [-420.6784973144531, 0.07802099734544754, -323.3888854980469], "rotation": [0, -1.1418019533157349, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}}
+ ],
+ "add_value": [
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[0]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[1]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[2]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[3]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[4]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[5]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[6]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[7]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[8]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[9]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[10]", "key": "invulnerability_time_ms", "value": 500},
+  {"files": ["projects/v010b_cop_close_combat/day_8/client_project"], "table": "server_objects/respawn_points[11]", "key": "invulnerability_time_ms", "value": 500}
+ ],
+ "remove_entry": [
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 12}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 13}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 14}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 15}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 16}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 17}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 18}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 19}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 20}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 21}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 22}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 23}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 24}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 25}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 0}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 1}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 2}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 3}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 4}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 5}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 6}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 7}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 8}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 9}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 10}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 11}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 12}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 13}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 14}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 15}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 16}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 17}},
+  {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 1, "point_id": 18}}
+ ]
+}

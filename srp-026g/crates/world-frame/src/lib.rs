@@ -457,22 +457,21 @@ impl Bits<'_> {
         if bits > 32 || end > self.bytes.len().checked_mul(8)? {
             return None;
         }
-        // A byte's run of bits at a time, most significant first: at most
-        // five steps for 32 bits (one bit a step made the floats table's
-        // checks the bulk of a world check's instructions).
-        let mut value = 0u64;
-        while self.at < end {
-            let byte = *self.bytes.get(self.at / 8)?;
-            let left = 8usize.checked_sub(self.at % 8)?;
-            let take = left.min(end.checked_sub(self.at)?);
-            let below = u32::try_from(left.checked_sub(take)?).ok()?;
-            let width = u32::try_from(take).ok()?;
-            let mask = u8::MAX.checked_shr(8u32.checked_sub(width)?)?;
-            let run = byte.checked_shr(below)? & mask;
-            value = value.checked_shl(width)? | u64::from(run);
-            self.at = self.at.checked_add(take)?;
-        }
-        Some(value as u32)
+        let tail = self.bytes.get(self.at / 8..)?;
+        // One contiguous window covers even a 32-bit field starting at bit seven.
+        // Only the last few bytes of the slice need padding. The end check above
+        // ensures that no padding bit can become part of the result.
+        let window = match tail.first_chunk::<8>() {
+            Some(bytes) => u64::from_be_bytes(*bytes),
+            None => {
+                let mut padded = [0; 8];
+                padded.get_mut(..tail.len())?.copy_from_slice(tail);
+                u64::from_be_bytes(padded)
+            }
+        };
+        let aligned = window << (self.at % 8);
+        self.at = end;
+        Some(aligned.checked_shr(64u32.checked_sub(bits as u32)?).unwrap_or(0) as u32)
     }
 
     fn skip(&mut self, bits: usize) -> Option<()> {
@@ -680,16 +679,32 @@ fn channel_pick(b: &mut Bits<'_>, channels: u32) -> Result<(), AnimFault> {
     Ok(())
 }
 
-/// One 32-bit float of the floats table: refuse infinity and NaN with the
-/// same bit test as `srp-validate`'s `finite` (the exponent not all ones), so
-/// a crafted stream cannot put a non-number into a bone transform.
-fn finite_float(b: &mut Bits<'_>) -> Result<(), AnimFault> {
-    let sign_exponent = b.read(9).ok_or(AnimFault::Short)?;
-    b.skip(23).ok_or(AnimFault::Short)?;
-    if sign_exponent & 0xff != 0xff {
-        Ok(())
-    } else {
+/// Every float starts at the same bit offset in successive four-byte words.
+/// Its exponent fits in the first word even when its mantissa ends in the next.
+/// Scan complete values together so the compiler can compare several per load.
+fn finite_floats(b: &mut Bits<'_>, count: u32) -> Result<(), AnimFault> {
+    let remaining = b.bytes.len().checked_mul(8)
+        .and_then(|len| len.checked_sub(b.at))
+        .ok_or(AnimFault::Short)?;
+    let complete = (count as usize).min(remaining / 32);
+    let offset = b.at % 8;
+    let length = complete.checked_mul(4).ok_or(AnimFault::Short)?;
+    let bytes = b.bytes.get(b.at / 8..)
+        .and_then(|tail| tail.get(..length))
+        .ok_or(AnimFault::Short)?;
+    let exponent = (0x7f80_0000u32 >> offset).to_be();
+    let (words, _) = bytes.as_chunks::<4>();
+    let invalid = words.iter().fold(false, |found, &word| {
+        found | (u32::from_ne_bytes(word) & exponent == exponent)
+    });
+    b.skip(complete.checked_mul(32).ok_or(AnimFault::Short)?).ok_or(AnimFault::Short)?;
+    // A non-finite complete value precedes any truncated final value.
+    if invalid {
         Err(AnimFault::FloatNotNumber)
+    } else if complete < count as usize {
+        Err(AnimFault::Short)
+    } else {
+        Ok(())
     }
 }
 
@@ -715,7 +730,7 @@ fn table_count(b: &mut Bits<'_>, times: bool) -> Result<u64, AnimFault> {
         let count = b.read(10).ok_or(Short)?;
         if count != 0 {
             let indexed = b.read(1).ok_or(Short)? != 0;
-            b.read(32).ok_or(Short)?;
+            b.skip(32).ok_or(Short)?;
             if count > 1 {
                 let each = b.read(5).ok_or(Short)? as usize;
                 if indexed {
@@ -738,18 +753,14 @@ fn table_count(b: &mut Bits<'_>, times: bool) -> Result<u64, AnimFault> {
         let count = b.read(10).ok_or(Short)?;
         if indexed {
             let unique = b.read(width(count)).ok_or(Short)?;
-            for _ in 0..unique {
-                finite_float(b)?;
-            }
+            finite_floats(b, unique)?;
             for _ in 0..count {
                 if b.read(width(unique)).ok_or(Short)? >= unique {
                     return Err(AnimFault::FloatsIndex);
                 }
             }
         } else {
-            for _ in 0..count {
-                finite_float(b)?;
-            }
+            finite_floats(b, count)?;
         }
         Ok(u64::from(count))
     }

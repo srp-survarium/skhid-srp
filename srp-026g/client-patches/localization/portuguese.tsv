@@ -2342,6 +2342,7 @@ st_confirm	Confirmar
 st_conflict_message	Está tecla ira mudar o seguinte:
 st_convert_weapon_slot_to_pocket_description	Você ganha um espaço para equipamentos, mas não pode equipar uma arma secundária.
 st_convert_weapon_slot_to_pocket_name	Bolsos profundos
+st_cop_close_combat_name	Combate próximo
 st_cost	Custo
 st_count	Contagem
 st_craft	Melhora
@@ -3239,7 +3240,7 @@ st_online_store	Comprar ouro
 st_onyx_activation_hint	Ônix ativado! Por %s s, as balas que atingem você causam menos dano e perfuram menos a armadura.
 st_onyx_pickup_hint	Artefato Ônix. Reduz em {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}% o dano e a penetração das balas que atingem o jogador.
 st_open	Abrir
-st_options_2taa	2xTAA
+st_options_2taa	TAA
 st_options_adjust_gamma	Gamma:
 st_options_apply	Aplicar
 st_options_cancel	Cancelar
@@ -3865,7 +3866,7 @@ st_srp_ammo_slug	Balote
 st_srp_ammo_socom16_desc	Cartuchos perfurantes 7.62x51 M59 para o SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Características da munição
-st_srp_antialiasing_hint	Suaviza bordas serrilhadas.\n+ 2xTAA: imagem estável em movimento, nítida parado; FXAA: quase sem custo\n- 2xTAA: um pouco mais suave em movimento, um pouco de FPS; FXAA suaviza a imagem\n- Desligado: grades, fios e grama piscam ao se mover
+st_srp_antialiasing_hint	Suaviza bordas serrilhadas.\n+ TAA: imagem estável em movimento, nítida parado; FXAA: quase sem custo\n- TAA: um pouco mais suave em movimento, um pouco de FPS; FXAA suaviza a imagem\n- Desligado: grades, fios e grama piscam ao se mover
 st_srp_ao_quality_hint	Sombras suaves nos cantos e onde objetos se tocam.\n+ HDAO é mais estável que SSAO; SSDO também escurece a luz das lâmpadas e do sol\n- Cada nível custa FPS, SSDO o que mais custa\n- SSAO pode mostrar listras fracas em paredes inclinadas
 st_srp_armor_zone_arms	Braços
 st_srp_armor_zone_back	Costas
@@ -4381,6 +4382,7 @@ st_srp_map_chemical_plant_v011	Planta Química (v0.11)
 st_srp_map_chemical_plant_v021	Planta Química (v0.21)
 st_srp_map_cologne	Colônia
 st_srp_map_cologne_v069	Colônia (v0.69)
+st_srp_map_cop_close_combat	Combate próximo
 st_srp_map_cs_mp_atp	Estação de Veículos
 st_srp_map_cs_mp_bath	Piscina Experimental
 st_srp_map_cs_mp_darkvalley	Vale Sombrio
@@ -4520,7 +4522,7 @@ st_srp_players_favourite_weapon	Arma favorita
 st_srp_players_title	Jogadores
 st_srp_points_spent	Pontos gastos
 st_srp_possible_modifiers	Modificadores possíveis
-st_srp_post_process_quality_hint	Raios de sol, desfoque de movimento e sombreado suave.\n+ Alto: raios mais finos, oclusão (AO) sem tremulação\n- Custo pequeno de FPS\n- Mínimo: sem desfoque de movimento, 2xTAA borra o que se move
+st_srp_post_process_quality_hint	Raios de sol, desfoque de movimento e sombreado suave.\n+ Alto: raios mais finos, oclusão (AO) sem tremulação\n- Custo pequeno de FPS\n- Mínimo: sem desfoque de movimento, TAA borra o que se move
 st_srp_pvb_at_limit	Já há o máximo de partidas com bots ao mesmo tempo, tente de novo em um minuto
 st_srp_pvb_at_limit_count	Já há o máximo de partidas com bots ao mesmo tempo (%1$s/%2$s), tente de novo em um minuto
 st_srp_pvb_busy	%1$s (ocupado)
@@ -4554,6 +4556,7 @@ st_srp_regeneration_delay	Regeneração após
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneração de estamina
 st_srp_regeneration_to	Regeneração até %1$s em
+st_srp_render_scale	Escala de renderização 3D
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Como o jogo controla a placa de vídeo. Vale após reiniciar.\n+ Vulkan: mais fluido em alguns PCs\n- Vulkan usa mais memória e pode travar em algumas placas AMD
@@ -4816,7 +4819,7 @@ st_srp_vulkan_dedicated_gpu_hint	Escolhe a placa de vídeo mais forte em noteboo
 st_srp_vulkan_frame_limit	Limite de FPS
 st_srp_vulkan_frame_limit_hint	Limita quantos quadros por segundo o jogo desenha.
 st_srp_vulkan_low_latency	Reduzir atraso de entrada
-st_srp_vulkan_low_latency_hint	O jogo responde mais rápido ao mouse.\n+ A mira reage mais rápido\n- Pode ficar menos fluido em alguns PCs
+st_srp_vulkan_low_latency_hint	Cada quadro usa o seu comando mais recente.\n+ A mira reage até um quadro antes\n- Menos FPS quando o processador é o limite\nCom Vulkan, uma parte vale após reiniciar.
 st_srp_vulkan_off	Desligado
 st_srp_vulkan_options	Opções do Vulkan
 st_srp_vulkan_overlay	Overlay de desempenho

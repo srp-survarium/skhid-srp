@@ -38,6 +38,11 @@ def with_round(weapon, ammo):
     if "base_dispersion" in spread:
         fired["dispersion"] = {**spread, "base_dispersion": spread["base_dispersion"] * ammo["dispersion"]}
     fired["pellets"] = max(1, round(ammo["buck_shot"]))
+    # The round's own bonuses (exe patch 342, round-bonuses.md): a bolt's or pump's chambering
+    # takes k x its time; a wall's armour weighs A / (1 + the weapon's + the round's wall share).
+    if "chamber_a_round_time" in fired:
+        fired["chamber_a_round_time"] = fired["chamber_a_round_time"] * ammo.get("srp_chamber_time_k", 1)
+    fired["wall_pierce"] = weapon.get("srp_wall_pierce", 0) + ammo.get("srp_wall_pierce", 0)
     return fired
 
 
@@ -100,11 +105,14 @@ def sections(weapon, ammo, texts):
             stat("min_damage_amount", "Minimum damage retained", "higher", "%", 100),
             stat("stopping_power", "Stopping power", "higher", "%", 100),
             stat("stamina_damage", "Stamina damage", "higher"),
+            stat("wall_pierce", "Wall penetration", "higher", "%",
+                 values=[weapon["wall_pierce"] * 100] if weapon["wall_pierce"] else []),
         ]},
         {"id": "handling", "title": t("Firing & handling"), "rows": [
             stat("rounds_per_minute", "Fire rate", "higher", t("rpm", "unit")),
             stat("magazine_capacity", "Magazine capacity", "higher"),
             stat("reload_time", "Reload time", "lower", seconds),
+            stat("chamber_a_round_time", "Chambering time", "lower", seconds),
             stat("aim_time", "Aim time", "lower", seconds),
             stat("show_time", "Draw time", "lower", seconds),
             stat("hide_time", "Holster time", "lower", seconds),
