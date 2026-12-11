@@ -136,6 +136,17 @@ impl<'t> GameWorld<'t> {
         unsafe { movie_of(self.this.ui().replay_movie()) }
     }
 
+    /// The newest time of the world that no input can change any more: the
+    /// core's newest time played less its event horizon (what
+    /// process_world_events seals by, 0x1FB672..0x1FB678); none without a match.
+    pub fn sealed_time(&self) -> Option<u32> {
+        // SAFETY: the world, its match and the core inside it, alive for the hook; plain words.
+        unsafe {
+            let core = self.this.pvp_match()?.core();
+            Some(read(core.maximum_time()).saturating_sub(read(core.event_horizon())))
+        }
+    }
+
     /// The places in the match now (the core's, core_active_player 0x2D0AD4);
     /// none without a match.
     pub fn places_in_match(&self) -> Option<Places> {

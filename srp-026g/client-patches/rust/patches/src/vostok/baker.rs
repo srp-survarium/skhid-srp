@@ -21,7 +21,7 @@ use core::ffi::{CStr, c_void};
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use super::context::Context;
+use super::context::{Context, Reg};
 use super::ui::c_string;
 use super::world::read;
 use crate::raw;
@@ -59,6 +59,17 @@ impl TextureKind {
     /// The game's value.
     pub(super) fn raw(self) -> u32 {
         self as u32
+    }
+
+    /// The suffix of a surface's own camouflage texture of this type, its
+    /// default (0x9EDD60..0x9EDD80, which 0x12E124 joins to the diffuse).
+    pub const fn own_camouflage(self) -> &'static [u8] {
+        match self {
+            TextureKind::D => b"_camo",
+            TextureKind::N => b"_camo_nmap",
+            TextureKind::F => b"_camo_fmap",
+            TextureKind::S => b"_camo_smap",
+        }
     }
 }
 
@@ -302,14 +313,50 @@ impl Parameters {
         let name = unsafe { c_string(self.0.name(), RECORD_TEXT) };
         Asker::of_name(name.map_or(&[], |name| name.to_bytes()))
     }
+}
 
-    /// `bake.own_camouflage`'s: on_base_texture_loaded where the camouflage
-    /// layer's texture of the bake's type has no name, before the game names
-    /// the surface's own (`<diffuse>_camo`, `_camo_nmap`, `_camo_smap`).
-    pub fn at_own_camouflage(ctx: &Context<'_>) -> Option<Parameters> {
+/// `bake.own_camouflage`'s view: on_base_texture_loaded where the
+/// camouflage layer's texture of the bake's type has no name, before the
+/// game names the surface's own (`<diffuse>` and the type's
+/// [`TextureKind::own_camouflage`] suffix, 0x12E124), read once.
+pub struct OwnCamouflage<'c> {
+    pub asker: Asker,
+    pub kind: Option<TextureKind>,
+    /// The surface's diffuse texture's name (a material's, as
+    /// `character/human/x/x_torso`); none when the game has none.
+    pub diffuse: Option<&'c CStr>,
+}
+
+impl<'c> OwnCamouflage<'c> {
+    pub fn at(ctx: &'c Context<'_>) -> Option<OwnCamouflage<'c>> {
         // SAFETY: the site's ESI: the bake's parameters, on_base_texture_
         // loaded's second argument (0x12E0DB mov esi,[ebp+0Ch]).
-        unsafe { raw::site::bake_own_camouflage::parameters(ctx) }.map(Parameters)
+        let parameters = unsafe { raw::site::bake_own_camouflage::parameters(ctx) }.map(Parameters)?;
+        // SAFETY: the site's EBP: on_base_texture_loaded's frame; its third
+        // argument a C string of the material's (a texture path) or 0, alive
+        // while the bake's query is.
+        let diffuse = unsafe {
+            raw::site::bake_own_camouflage::frame(ctx).and_then(|frame| c_string(frame.diffuse(), RECORD_TEXT))
+        };
+        Some(OwnCamouflage { asker: parameters.asker(), kind: parameters.kind(), diffuse })
+    }
+
+    /// For the exit `mask_only` (0x12E1C8, past the camouflage layer's
+    /// request): EDI the diffuse's name, as the game's own request leaves it
+    /// there, so its `_aoac` alone is asked for. False (nothing changed) when
+    /// the frame is not there.
+    pub fn mask_only(ctx: &mut Context<'_>) -> bool {
+        // SAFETY: as `at`: the frame's third argument, a value (the name's
+        // address) put back in the register the game reads it from.
+        let Some(name) = (unsafe { raw::site::bake_own_camouflage::frame(ctx) }).map(|frame| unsafe { frame.diffuse() })
+        else {
+            return false;
+        };
+        if name.is_null() {
+            return false;
+        }
+        ctx.set_reg(Reg::Edi, name as usize as u32);
+        true
     }
 }
 

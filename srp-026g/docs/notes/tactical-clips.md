@@ -146,9 +146,9 @@ Where the times live:
   weapon rolls multiply both times, while player reload-speed bonuses divide both times.
 
 The lobby previously displayed `reload_time` as simply “Reload”, including on two-clip weapons,
-so it understated their empty reload. `weapon-details-ui-1.json` now transports property 162,
-the actual empty/tactical hands-clip duration ratio, only for state 314. Its read-only `_inputs`
-make build-content supply the composed animation files. Missing clips, invalid durations or
+so it understated their empty reload. `weapon-stats.tsv` now writes property 162, the actual
+empty/tactical hands-clip duration ratio, only for state 314 (content_edit.py `weapon_card`). Its
+category's read-only `_inputs` make build-content supply the composed animation files. Missing clips, invalid durations or
 different durations between stances/views stop the build. There is no weapon-name table.
 The Jackhammer and SVU-A reuse the same animation in both slots: they do not get a tactical
 row. Equal duration alone does not suppress it: Kedr and Kiparis use distinct clips, both

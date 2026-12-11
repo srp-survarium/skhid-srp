@@ -518,22 +518,11 @@ mod tests {
 
         // Symmetric: holds identically for team 0 or team 1 leading by 2+ batteries.
         let view_t0 = MatchView {
-            clock: 1_000,
             world_time: 1_000,
             mode: Mode::Batteries,
             time_left_s: 800.0,
-            total_s: 900.0,
             points: [4, 2],
-            places: Vec::new(),
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
+            ..MatchView::for_test(1_000, Vec::new())
         };
         let mut view_t1 = view_t0.clone();
         view_t1.points = [2, 4];

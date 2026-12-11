@@ -49,7 +49,6 @@ By set	Por conjunto
 By slot	Por slot
 Wiki	Wiki
 Equipment	Equipamento
-pieces	itens
 Nothing matches.	Nada encontrado.
 Stats	Estatísticas
 The stats need JavaScript.	As estatísticas precisam de JavaScript.
@@ -1103,3 +1102,167 @@ Remove shot	Remover tiro
 Distance	Distância
 Falls at shot {n}	Cai no tiro {n}
 Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Tiros um após o outro no alvo acima (a sua armadura, drogas e dor). Depois do último, a mesma parte de novo até o alvo cair.
+
+# The wiki's formulas (src/formulas.rs)
+A body part takes {damage}	Uma parte do corpo recebe {damage}
+A bullet that takes health ends the heal; not {0}'s	Uma bala que tira vida encerra a cura; {0} não
+A kill: silver × the match level's factor; staying to the end: +{finish}	Uma eliminação: prata × fator do nível da partida; ficar até o fim: +{finish}
+A kill: {silver} silver, {xp} experience	Uma eliminação: {silver} de prata, {xp} de experiência
+A weapon's own rolls first, then gear, skills and artefacts	Primeiro os modificadores da própria arma, depois equipamento, habilidades e artefatos
+After	Após
+After armour = damage × (1 − (armour − penetration))	Após a armadura = dano × (1 − (armadura − penetração))
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Armadura: cada item vestido na parte atingida, somados; penetração: a mesma a qualquer distância
+At most {n} an item, one of a kind	No máximo {n} por item, um de cada tipo
+Both at once	Os dois juntos
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	O dano cai por igual de {max} no centro a {min} a {radius}; a armadura não o detém
+Damage {damage}, penetration {pierce}: after armour {after}	Dano {damage}, penetração {pierce}: após a armadura {after}
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Cada tiro sacode a visão; em fogo contínuo os trancos se somam antes de a arma voltar
+Every piece of a set worn: the set's bonus, on top of the rolls	Todas as peças de um conjunto vestidas: o bônus do conjunto, além dos modificadores
+Falls	Quedas
+Formulas	Fórmulas
+From 0	Do 0
+From {safe}: damage to both feet, up to {most} each from {fatal}	A partir de {safe}: dano nos dois pés, até {most} em cada a partir de {fatal}
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Dano total até o alcance da arma, depois cai com a velocidade da bala até o mínimo
+Grenade	Granada
+Grenades and zones	Granadas e zonas
+Hit	Acerto
+Hit box	Zona de acerto
+Hits	Acertos
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Como a partida calcula dano, armadura, paredes, lentidão, energia e cura.
+Infection −{lost}	Infecção −{lost}
+Item level	Nível do item
+Its total over its active time, after its use time	Seu total ao longo do tempo de efeito, após o tempo de uso
+Keeps {kept}: damage {before} → {after}	Mantém {kept}: dano {before} → {after}
+Leg 0	Perna 0
+Match level	Nível da partida
+Movement	Movimento
+No sprint	Sem corrida
+Overdose	Overdose
+Pain protection	Proteção contra dor
+Pain taken × each drug's factor	Dor recebida × fator de cada remédio
+Pain taken ×{k}	Dor recebida ×{k}
+Pay	Recompensa
+Pool	Reserva
+Prices	Preços
+Reload	Recarga
+Reload {time}	Recarga {time}
+Reroll {reroll}, upgrade {upgrade} silver	Novo sorteio {reroll}, melhoria {upgrade} de prata
+Respawn	Renascimento
+Rolls	Modificadores aleatórios
+Selling pays {share} of the price	Vender rende {share} do preço
+Slow = stopping power of the hits in the last {window}, added; at most {cap}	Lentidão = poder de parada dos acertos nos últimos {window}, somado; no máximo {cap}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Dispersão = a da arma + a da postura + a dos tiros; com mira total, só a da arma
+Spread and recoil	Dispersão e recuo
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Corrida −{sprint} por segundo, pulo −{jump}; volta +{regen} por segundo, {pause} após o último uso
+Stacking	Soma
+Stamina	Energia
+Stamina 0	Energia 0
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Força = eliminações ÷ mortes no nível da partida; jogadores fortes ({kd} ou mais) são divididos por igual
+Teams	Times
+{n} grades a kind, weakest first: {chances}	{n} graus por tipo, do mais fraco: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Através de uma parede: dano, penetração e velocidade × a parcela que resta
+Up to	Até
+Wall armour	Armadura da parede
+Wall penetration	Penetração de parede
+Walls	Paredes
+Wounds	Ferimentos
+after the last hit that hurt	após o último acerto que feriu
+no jump	sem pulo
+no jump, no breath hold	sem pulo, sem prender a respiração
+no sprint	sem corrida
+sprint	pode correr
+{0} at 0: death	{0} em 0: morte
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} em 0: velocidade {1}; sem corrida nem pulo por {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} em 0: dispersão maior; ambos: sem mirar, sem granadas, sem armas de duas mãos
+{0} under {1}: speed {2}	{0} abaixo de {1}: velocidade {2}
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} e o alívio da dor ({relief}) juntos: −{rate} de infecção por segundo
+†: lethal at 0	†: letal em 0
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Acerto: dano à estamina da arma × fator da munição × (1 − sua proteção), uma vez por bala
+Chambering × the round's factor	Engatilhar × fator da munição
+Reload {time}, chambering {chamber}	Recarga {time}, engatilhar {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Para quando a penetração não passa da armadura da parede ÷ (1 + penetração de paredes da arma e da munição)
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + a soma abaixo), a partir de {delay} após o último acerto
+A hit {each} × {k}; the most {most}	Cada acerto {each} × {k}; no máximo {most}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Um acerto: dano após a armadura × a parcela da parte vai para a reserva dela, e × a parcela de dor vai para a dor; os analgésicos reduzem a parcela de dor
+A hit: stamina −{base} × {k} = −{drain}	Um acerto: energia −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Tempo de mira = o da arma × (1 + seu modificador) × (1 + a soma abaixo)
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Prender a respiração {hold} × (1 + a soma abaixo); até o fim ou ferido: sem fôlego, nova pausa só após {wait}
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Capacidade {most}: velocidade {speed}, energia da corrida ×{spend}, {sprint}
+Carried	Carga
+Each foot {foot}, pain −{pain}	Cada pé {foot}, dor −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Tudo no mesmo atributo se soma primeiro e vale uma vez: valor × (1 + a soma)
+Height	Altura
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Recarga = tempo de recarga × (1 + modificador da arma) ÷ (1 + a soma abaixo)
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Renascimento = tempo do modo × (1 + a soma abaixo), arredondado para cima a {step}
+Respawn {base} × {k} = {time}	Renascimento {base} × {k} = {time}
+Spawn protection {time}; firing ends it	Proteção ao renascer {time}; atirar a encerra
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Corrida {base} × {k} = −{use} por segundo: a barra cheia dura {time}
+Weapon's aim time roll	Modificador de tempo de mira da arma
+Weapon's reload roll	Modificador de recarga da arma
+Weapon's stopping power roll	Modificador de poder de parada da arma
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefato): tempo de mira {passive} no slot, mais {active} quando ativo
+{name} (artefact, while active): slow × {k}	{name} (artefato, quando ativo): lentidão × {k}
+{name} (skill)	{name} (habilidade)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (habilidade): vida dos braços e pernas +{p} por rank
+{name} (skill): starts {s} sooner a rank	{name} (habilidade): começa {s} antes por rank
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (habilidade): {painkiller} dura {base} → {ranks}
+{name} lasts {time}	{name} dura {time}
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (habilidade, com {painkiller} ativo): lentidão × {list} por rank
+{name}, after its heal: pain × {k}	{name}, após a cura: dor × {k}
+{name}: pain × {k}	{name}: dor × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} de {max}: zera em {n} acertos; a dor zera em {m}
+No players yet	Ainda sem jogadores
+Side {n}	Lado {n}
+★: strong, K/D {kd} or more	★: forte, K/D {kd} ou mais
+A hit	Por acerto
+A second	Por segundo
+Acid	Ácido
+Armour on {part}	Armadura: {part}
+Blunt	Impacto
+Burner	Queimador
+Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Dano por segundo × (1 − (isolamento − perfuração da zona)), em cada parte que atinge
+Dead in {time}	Morto em {time}
+Electra	Electra
+Empty in	Vazio em
+Frogs	Rãs
+Fruit	Frutos
+Gas	Gás
+No damage	Sem dano
+Not lethal	Não mata
+One bullet, two parts	Uma bala, duas partes
+Parts	Partes
+Rust	Ferrugem
+Stalactites	Estalactites
+Swamp	Pântano
+Toxic moss	Musgo tóxico
+Toxins and radiation go to infection; the rest to the part's pools and pain	Toxinas e radiação vão para a infecção; o resto para as reservas da parte e a dor
+Under the bridge	Debaixo da ponte
+Windmill	Moinho
+Zone	Zona
+piercing	perfuração
+roll	modificação
+{name} (skill): isolation +{p} a rank	{name} (habilidade): isolamento +{p} por nível
+{name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (habilidade): só balas e estilhaços numa zona, não a própria zona
+{name}, while on: no toxins through the face	{name}, enquanto ligado: nenhuma toxina pelo rosto
+{name}: infection from toxins × {k}	{name}: infecção por toxinas × {k}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Peso = peso de cada item × (1 + as suas modificações de peso) × quantidade; uma bala pesa o peso do carregador ÷ a sua capacidade, também na arma
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Limite = {max} kg + a escolha abaixo; t = (peso − {min}) ÷ (limite − {min}), de 0 a 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Velocidade {speed} × (1 + as reduções abaixo) × t; vigor do sprint × (1 + {spend} × t); no limite sem sprint
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Também: no limite de carga, com uma bateria ou o artefato da caçada na mão, ao mirar, disparar, agachar ou andar para trás
+Aim time {time}	Tempo de mira {time}
+Breath hold	Prender a respiração
+Breath hold {time}	Prender a respiração {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Segue com o seu dano de longa distância: {damage} (a penetração cai junto: {from} → {to})
+Hits {part}: {damage} after its armour	Atinge {part}: {damage} após a armadura
+Pain takes {share} of it: {damage}	A dor leva {share} disso: {damage}
+Sway	Oscilação
+Sway × (1 + the sum below)	Oscilação × (1 + a soma abaixo)
+Sway × {k}	Oscilação × {k}
+{name} takes it to {damage}	{name} reduz para {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — só o acerto maior conta, não {a} + {b}
+Body doll colours	Cores da figura do corpo
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	O HUD colore uma parte pela saúde da sua reserva: sem cor quando cheia, laranja até ao seu limite de regeneração, depois até vermelho em 0
+Regenerates up to {limit}	Regenera até {limit}
+{name} (skill): up to {limit}	{name} (habilidade): até {limit}
+no sprint, no jump for {time}	sem corrida e sem pulo por {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	dispersão maior; ambos: sem mirar, sem granadas, sem armas de duas mãos

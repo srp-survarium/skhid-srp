@@ -125,6 +125,7 @@ pub mod occlusion;
 pub mod motion_vectors;
 pub mod sun_cascades;
 pub mod shadow_cache;
+pub mod shadow_casters;
 pub mod sun_shadow_mask;
 pub mod movement;
 pub mod srp_modifiers;
@@ -210,7 +211,7 @@ pub use options::{MapId, OptionsRead, PLACES, Places};
 pub use world_load::{SetTime, WorldLoad};
 pub use upgrades::{AttachedPairs, CookQuery, FlashUpgrade, PreviewApply, PreviewChange, Records};
 pub use rt::c_u32;
-pub use ui::{GameWorldUi, Movie, NameVisibility, DetachedTextInput};
+pub use ui::{DetachedTextInput, DisplayObject, Element, GameWorldUi, GfxArray, IconChanges, IconRow, IconRowState, Movie, NameVisibility};
 pub use match_rules::MatchClock;
 
 pub mod consumable;

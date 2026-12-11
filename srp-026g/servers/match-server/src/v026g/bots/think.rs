@@ -1957,7 +1957,8 @@ pub(super) fn decide(
     if !bot.unreachable.is_empty() {
         let region = tactics.world.grid.locate(me.feet, unreachable::STAND_M).map(|n| tactics.regions().of(n));
         for (goal, why) in bot.unreachable.release(region, now) {
-            bot.nav_log.push(nav_log::Kind::Unreachable, now, unreachable::released_line(goal, why, now));
+            // [S3] No `nav: ` on this line: the decision digest hashes it.
+            bot.nav_log.push_as(nav_log::Kind::Unreachable, now, unreachable::released_line(goal, why, now), super::NoteKind::Decision);
         }
     }
     let no_way_to: std::borrow::Cow<[(Vec3, u32)]> = if bot.unreachable.is_empty() {
@@ -2038,6 +2039,21 @@ pub(super) fn decide(
         }
     };
     bot.rng = rng;
+    // [goal check] A new goal the drive's plain search would refuse at once, with no crossing asked (`Ctx::search_refuses`): a
+    // play whose own choice does not ask it (a teammate's spot, a threat's) is left now, as after the search's refusal, not stood
+    // at with no way while the search is asked again.
+    let refused_goal = match &step {
+        Step::Continue(intent) if !intent.straight => match intent.go {
+            Go::To { at, .. }
+                if !matches!(bot.intent.go, Go::To { at: old, .. } if old.distance_xz(at) <= super::drive::REPLAN_MOVED_M)
+                    && cx.search_refuses(at, intent.objective) =>
+            {
+                Some(at)
+            }
+            _ => None,
+        },
+        _ => None,
+    };
     // [owner-5] The log's lines the play's step wrote.
     super::nav_log::Lines::write(cx.lines.take(), &mut bot.nav_log, now);
     let step_name = running.step_name();
@@ -2054,6 +2070,25 @@ pub(super) fn decide(
         state.knowledge.hold_battery(hold);
     }
     match step {
+        // [goal check] Its new goal one the drive's search refuses at once: as after that search, the goal on cool-down
+        // (`unreachable.rs`) and the play set aside while it holds.
+        Step::Continue(_) if refused_goal.is_some() => {
+            #[cfg(test)]
+            super::tactics::goal_check_counts::left();
+            let until = now + unreachable::COOL_DOWN_MS;
+            if let Some(at) = refused_goal
+                && let Some(from) = tactics.world.grid.locate(me.feet, unreachable::STAND_M)
+            {
+                bot.unreachable.note(at, tactics.regions_reached(from), now);
+            }
+            if let Some(a) = bot.assignment.as_ref() {
+                bot.features.memory.set_aside.retain(|&(_, _, until)| until > now);
+                bot.features.memory.set_aside.push((a.kind, a.target, until));
+                take_ended(tuning, state, bot, a.kind, a.target, plays::collect::TakeEnd::NoWay, now, notes);
+            }
+            bot.end_play(now, "no way to its goal: the regions rule it out", notes);
+            state.next_commander = now;
+        }
         // Its goal one its own search proved no way to lately: the play
         // is left, set aside while the proof holds, for the commander to
         // choose again (not stood at the goal, searched every 500 ms).
@@ -2228,24 +2263,7 @@ mod phase_tests {
     }
 
     fn view_at(clock: u32, places: Vec<PlaceView>) -> MatchView {
-        MatchView {
-            clock,
-            mode: Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: vec![],
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: vec![],
-            smoke: Default::default(),
-        }
+        MatchView::for_test(clock, places)
     }
 
     /// Two enemies seen at 1 s, neither the target.

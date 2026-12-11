@@ -583,6 +583,7 @@ va	name	source	ret_cleanup	result
 0x001606f0	vostok::render::grass_world::render	manual	36	
 0x00160970	vostok::render::grass_world::clear	manual	4	
 0x00160a90	vostok::render::grass_world::initialize	manual	12	
+0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	manual	0	EAX = the bytes a pixel of the format takes (16, 8, 4, 2 or 1) from the byte table 0x162952 indexed by the format and the jump table 0x16293C (5 entries); a table byte of 5 jumps through the dword after them (0): formats the engine never makes, R32_FLOAT (41) among them until patch 343
 0x001629a0	vostok::render::renderer_context_targets::new_rt	manual	12	
 0x00162b20	vostok::render::renderer_context_targets::new_lt	manual	8	
 0x00162da0	vostok::render::renderer_context_targets::create_targets	manual	12	
@@ -1570,6 +1571,7 @@ va	name	source	ret_cleanup	result
 0x0033e740	survarium::oxygen_tank::get_item_props	manual	4	
 0x0033e790	survarium::oxygen_tank::serialize	manual	8	
 0x0033e7f0	survarium::oxygen_tank::deserialize	manual	12	
+0x0033e960	survarium::damage_protector::bind_reduce_damage [descriptive]	manual	16	EAX the delegate it filled
 0x0033eaa0	survarium::armor::armor	manual	8	
 0x0033efc0	survarium::armor::`scalar deleting destructor'	manual	4	
 0x0033f0c0	survarium::armor::on_holder_assigned	manual	0	adds the item's per-type armour of each covered part into the body part's total (0x33F2DD) and its health/regeneration_speed (+9Ch/+A4h, 0x33F297) (observed)
@@ -1924,6 +1926,7 @@ va	name	source	ret_cleanup	result
 0x003fcc40		auto	12	
 0x003fdcf0		auto		
 0x003fe000		auto	0	
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	manual	12	
 0x00400940		auto	0	
 0x00401730		auto	0	
 0x004017a0		auto	0	
@@ -3327,3 +3330,17 @@ va	name	source	ret_cleanup	result
 0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	manual	0	EAX the list's first event, unlinked (0 for an empty list); the caller puts it back on the pool
 0x002d3df0	survarium::input_event_list::clear [descriptive]	manual	0	not established; every event unlinked and put back on its pool's free chain
 0x003d6960	vostok::render::textures_handler<1>::set_overwrite	manual	12	AL: 1 when the bound pixel program has a texture of the name and it was not that texture already (the caller then sets backend +6Dh, 0x1A1E86); 0 for a name the program does not have
+0x002f76f0	survarium::player_profile::kit_weight	manual	0	XMM0: a lobby kit's weight, kg, for root.update_player_items_weight (0x222233): over the kit's 23 slots (profile +58h + 704h x kit + 40h, u16 item index into profile +1568h (B4h a record), FFFFh none; +2 the u16 count) each item's dictionary entry +370h (the config's weight, an ammo's clip_weight / clip_size) x (1 + the sum of row +28h, lobby_info/weight, of its built-in (entry +234h..+238h) and own modifications (record +14h..+18h; state 0 the modifications table, else the defects') x the count where entry +22Ah (a stack), else 1; descriptive RE name
+0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	manual	0	void; asserts when end (+4) reached the capacity end (+8), then copies the 8 bytes at EDI to end and adds 8 to end (0.21d 0x10964E the same)
+0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	manual	0	EAX: the first caster_model from EAX on whose surface (+0) is the key, else the end (ESI); its one caller stage_shadow_direct::execute 0x17329E, the sun cascade cache's split
+0x00511520	Scaleform::GFx::Movie::GetVariable	manual	8	AL: found; ECX's +0Ch (the movie root) vtable +0A8h given the two stack slots, in a profiler scope "Movie::GetVariable" (0x8BDFAC); the chat's root.chat (0x20949F)
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	manual	16	AL: found; slot 4 (+10h) of the AS3 object interface vtable 0x8FC288, its profiler scope "ObjectInterface::GetMember" (0x8D03B0, 0x7CB8B6)
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	manual	12	AL: found; slot 12 (+30h) of the AS3 object interface vtable 0x8FC288, its profiler scope "ObjectInterface::GetElement" (0x8D03E4, 0x7CC9E3); the value given is released first when managed (0x7CC9F4..0x7CCA10)
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	manual	8	none: slot 2 (+8) of the AS3 object interface vtable 0x8FC288: by the value's type & 8Fh (6..0Bh) drops the object's reference; ECX not read; the game calls it for a managed (40h) value at its end (update_player_icons 0x23B1E8)
+0x003cd320	vostok::render::render_cc_u32::fill_macro	manual	4	AL 1 when the command (ECX) is a GLOBAL_PARTICLE/LIGHTING/SHADING_QUALITY macro, its value written as "%d" into the macro string (entry ESP+4, +114h): particles 1 -> 0 (0 and 2 kept), lighting and shading 1 and 2 -> 3 (0 and 3 kept); AL 0 with no command name
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	manual	0	EAX: the wanted mips, trunc(max(log2(min(min(w,h), s) * scale) - 1, 1) - quality), at least 5 and at most min(11, max(trunc(log2(min(w,h))) - quality - 1, 5)); s = max(1.7 x screen width, 3.12 x screen height) x r / sqrt(d^2 - r^2) / 2r x max(texel factor, 1e-4) (r / sqrt(0.1) when the eye is inside the sphere)
+0x00392300	vostok::animation::animation_player::tree_next_event_time	manual	0	EAX = the time of the tree's first pending event ([[tree+14h]]+0A0h; the tree is the player's +0E100h), -1 when it has none (tree +4 is 0), 0 without a tree; base_player::tick_animations 0x2D8F66 ticks the animation player (animation_player::tick 0x3917D0) to the lesser of it and its target, again until the target
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	manual	8	
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	manual	8	
+0x0027a2c0	survarium::match_client::send_queued_packets	manual	4	none
+0x0001b810	vostok::timing::timer::get_elapsed_msec	manual	0	EAX: the timer's elapsed ms (elapsed_ticks x 1000 / the frequency, 0x424C00 and 0x4294D0)
