@@ -3111,9 +3111,10 @@ fn a_resynced_clients_world_waits_for_its_replay_and_is_never_old() {
     let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
     let holding = hold(&mut bench, 2, &[id::INPUT_RELAY]);
     let (_, resync_at) = resync_third(&mut bench, &holding, None);
-    // It made no input: its clock is put at its own as the 0xE5 arrives
-    // (known from the 0xE5 it last took; the match clock here, and half a
-    // round trip of a few ms), never behind it.
+    // It made no input: its clock is put past its own as the 0xE5 arrives
+    // (the match clock here, and half a round trip of a few ms) by its
+    // line's margin, the least on a steady line (20 ms). Its clock was
+    // measured right since its first 0xE5, so that one's bound is gone.
     let time = first(&bench.clients[2], |message| {
         matches!(message, ServerMessage::SetTime { generation: 1, .. })
     })
@@ -3122,7 +3123,7 @@ fn a_resynced_clients_world_waits_for_its_replay_and_is_never_old() {
         unreachable!()
     };
     assert!(
-        (resync_at..=resync_at + 15).contains(&match_time),
+        (resync_at + 15..=resync_at + 35).contains(&match_time),
         "{match_time} {resync_at}"
     );
     let newest = hold_replay(&mut bench, &holding);
