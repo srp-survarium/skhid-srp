@@ -98,7 +98,7 @@ hours behind compiles in the runner's four general slots. Four changes:
    session's sends its poses there (one run at a time a game, by `request.lock`, no runner slot held
    while it waits) and gets its pictures in seconds; any other starts a game in a free slot. A
    detached supervisor per session keeps the slot's lock and stops the game when it exits, when
-   asked (`capture.py --stop`), after `--idle` s with nothing to do (600), after a minute with nothing
+   asked (`capture.py --stop`), after `--idle` s with nothing to do (600), after two minutes with nothing
    to do while another headless game waits in the runner (capture or gpu class), or at once when the
    owner's own game starts. `capture.py --sessions` lists them. A changed exe or content is a new
    game: the one reload nobody avoids.

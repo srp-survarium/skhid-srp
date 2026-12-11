@@ -626,9 +626,12 @@ impl Capture {
             }
             (Capture::Waiting { since, from }, Event::Tick { now, seen }) => {
                 let (ms, frames) = (now.wrapping_sub(since), seen.frames.wrapping_sub(from));
+                let settling = Capture::Settling { pose: 0, since: now, from: seen.frames };
                 match rest(script.settle, seen, from, ms, script.wait_ms) {
                     None => only(self),
-                    Some(rest) => (Capture::Settling { pose: 0, since: now, from: seen.frames }, Action::Waited { rest, ms, frames }),
+                    // no wait asked (a game already up): nothing to say
+                    Some(_) if script.wait_ms == 0 => only(settling),
+                    Some(rest) => (settling, Action::Waited { rest, ms, frames }),
                 }
             }
             (Capture::Settling { pose, since, from }, Event::Tick { now, seen }) => {
@@ -1234,6 +1237,13 @@ mod tests {
         // a wait over its time: the bound too
         assert_eq!(Capture::Waiting { since: 0, from: 0 }.step(&script, tick(15000, 3, 0)).1,
                    Action::Waited { rest: Rest::Bound, ms: 15000, frames: 3 });
+    }
+
+    #[test]
+    fn a_script_without_a_wait_settles_at_once_and_says_nothing_of_it() {
+        let script = Script::parse(b"folder x\npose a 0 0 0 1 0 0 60 0.1 100 4000\n").unwrap();
+        let run = Capture::Waiting { since: 10, from: 3 };
+        assert_eq!(run.step(&script, tick(10, 3, 0)), (Capture::Settling { pose: 0, since: 10, from: 3 }, Action::Nothing));
     }
 
     #[test]

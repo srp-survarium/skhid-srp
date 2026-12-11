@@ -106,7 +106,7 @@ LIVE = frozenset()
 # The replay's length: longer than a session game lives (the supervisor ends it before).
 REPLAY_MINUTES = 24 * 60
 # How long a session game with nothing to do keeps its slot while another game waits in the runner.
-YIELD_S = 60
+YIELD_S = 120
 
 
 def log(*a):

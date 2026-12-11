@@ -7250,6 +7250,22 @@ the frame. Run in a game (map 500, 2560 x 1440, 2026-12-09): one step a frame fr
 on, the first two at the pose; the temporal anti-aliasing's jitter in every frame (+-0.25 px,
 alternating), so a capture with it on is jittered as a game is.
 
+Fast captures (2026-12-11, `../docs/notes/capture.md`, "Fast captures"): a `next <idle ms> <path>`
+line keeps the game in the map after its last picture and takes the next script from `<path>`
+(looked for every 100 ms, read, deleted; none in its idle time: exit 0), so one game takes any
+number of scripts; a `console <line>` line runs a console line before the pose after it
+(`console_commands::execute` 0xEB980, engine-library row `engine_console_execute`); `png stored`
+writes the pictures unfiltered in stored deflate blocks. A rest ends when the view is settled
+instead of after its time: a fifth lohook, `streaming.update` (order 1, before patch 137's, which
+leaves the function and is now order 2), counts texture streaming's launches with nothing in flight
+or loaded; after 6 frames from the pose and 4 such launches in a row the eye adaptation is reset
+(the postprocess byte lobby scenes use) and 30 frames drawn before the picture; `wait` and the
+settle time are upper bounds, `settle time` restores fixed rests. New states `Entering`,
+`Steadying`, `Listening`; the step returns an action (console lines, a look for the next script, a
+rest's log line and the adaptation's reset, the exit). Without `SKHID_CAPTURE` each of the five
+hooks returns at its first look (`STARTED` is `OFF`), as before. The arena grows by 8 KiB of code
+and 2.5 KiB of data (`link_026g.py --sizes`: 3 596 060 bytes, 98.0 % of 0x380000; main 3 587 868).
+
 Patch 97's connection (`vostok::packet_recovery::Connection`) no longer reads a replay's network
 client as a live one: `replay_network_client` is 0x5AB18 bytes and the live client's options
 holder is at +1F1C48h, so patches 97 and 125 read past it at every frame of a replay, and a replay's
