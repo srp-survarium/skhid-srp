@@ -86,10 +86,19 @@ When the server's copy of an input for time `T` of that sender arrives (CODE):
 - A pending hint for `T` with the same content: the hint is dropped, the server's input is in the
   list, and the picture does not change.
 - A pending hint for `T` with different content: a **contradiction**.
-- PROPOSED: a pending hint for a time the server's stream has passed without a copy is also a
-  contradiction: the server's timeline says that input did not happen. This holds only where a
-  sender's inputs reach a game in time order; the relay's ordering (resends, moved inputs) is to
-  be read before the rule is built, and the rule is limited to what that reading allows.
+- No copy for `T` at all. A sender's inputs do not reach a game in time order: the server relays
+  each input as it arrives, the match transport hands a message over when its datagram arrives,
+  and a lost one comes again about 50 ms later (`transport.md` sections 3.3 and 4; the relay in
+  the match server, CODE). So a later server input of the same sender proves nothing about `T`.
+  The first implementation drops every hint older than an arriving server input (CODE); on a
+  line that loses 1 % of its datagrams that takes back about 1 % of the hints one resend before
+  their copy arrives, a step back and forward that today's game does not have. PROPOSED: a
+  server input ends only the hint of its own time. A hint whose copy has still not come when no
+  copy can come any more (the server stops resending a relay 500 ms after its tick) is
+  **unconfirmed**: it was taken off the display at `K` (section 5), it is counted against its
+  sender, and the sender is paused for a short time. A few unconfirmed hints in a match are
+  honest (the server discards an input that reached it too late and tells only its owner); past
+  a small number in a match the sender is silenced like after a contradiction.
 
 A contradiction (CODE, except the last line):
 
@@ -178,14 +187,13 @@ worse than today's one step. PROPOSED:
 - a pending hint is then kept until the server's copy arrives, the server's stream passes it
   (section 3.3), or it is `K` old, with `K` at most the server's own reach for a delayed input
   plus a downlink and in any case under the native limit (history minus one tick, 450 ms);
-- a hint that reaches `K` unconfirmed is dropped and the sender is **paused**: no new hints of
-  his are used until the server's stream has passed the dropped hint's time. If the copy then
-  matches he resumes; if the stream passed it, that was a contradiction.
+- a hint that reaches `K` without its copy is taken off the display; what happens to its sender
+  is section 3.3's rule for an unconfirmed hint.
 
 **The server's own bound on delayed inputs** (`match.md` section 13, CODE). The server relays an
 input at its tick only while every other game can still take it (under `500 - 75 - the largest
-usual round trip` late), and otherwise discards it and tells its owner. A discarded input never
-gets a server copy, so its hint ends as a contradiction by the rule of section 3.3: the direct
+usual round trip` late), and otherwise discards it and tells only its owner. A discarded input
+never gets a server copy, so its hint ends unconfirmed by the rule of section 3.3: the direct
 path cannot make an input count that the server refused, and cannot make one count earlier or
 later than the server's timeline says.
 
@@ -215,7 +223,7 @@ later than the server's timeline says.
 | One direction works, the other does not | each direction is its own link; one side gets hints | better for one side |
 | A direct packet is lost | no hint for that input; the server's copy arrives as today | the same for that input |
 | The peer stops answering, or its address changes | packets from another endpoint are refused; hints stop; the age rises again | the same from then on |
-| The server's copy never comes | section 5: dropped at `K`, the sender paused or silenced | one step of the body, as a late input today |
+| The server's copy never comes | sections 3.3 and 5: off the display at `K`, counted, the sender paused, then silenced | one step of the body, as a late input today |
 | The peer lies in a hint | section 3.3: one wrong picture, then silenced | as one late input, once per match |
 | Rendezvous unavailable mid-match | existing links go on; no new ones | the same |
 | Cryptography or socket unavailable on the PC | the option turns itself off for the session | the same |
@@ -223,7 +231,7 @@ later than the server's timeline says.
 
 "Never worse than today" has three conditions that the first implementation does not yet meet
 and the port has to: the keeping rule of section 5, the frame budget of the last row, and the
-passed-over rule of section 3.3.
+rule for a hint without a copy of section 3.3.
 
 ## 8. Stability: every way this could split games or crash the engine
 
