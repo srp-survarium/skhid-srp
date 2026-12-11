@@ -4554,6 +4554,7 @@ st_srp_regeneration_delay	Palautuminen alkaa
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Kestävyyden palautuminen
 st_srp_regeneration_to	Palautuminen %1$s asti kestää
+st_srp_render_scale	3D-renderöinnin skaala
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Miten peli ohjaa näytönohjainta. Tulee voimaan uudelleenkäynnistyksen jälkeen.\n+ Vulkan: sulavampi joillain koneilla\n- Vulkan vie enemmän muistia ja voi kaatua joillain AMD-näytönohjaimilla

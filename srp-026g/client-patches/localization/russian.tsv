@@ -4554,6 +4554,7 @@ st_srp_regeneration_delay	Регенерация через
 st_srp_regeneration_label	Реген
 st_srp_regeneration_stamina	Восстановление энергии
 st_srp_regeneration_to	Регенерация до %1$s за
+st_srp_render_scale	Масштаб 3D-рендеринга
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Как игра управляет видеокартой. Действует после перезапуска.\n+ Vulkan: плавнее на некоторых ПК\n- Vulkan берёт больше памяти и может вылетать на некоторых AMD

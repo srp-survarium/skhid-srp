@@ -4554,6 +4554,7 @@ st_srp_regeneration_delay	Regeneração após
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Regeneração de estamina
 st_srp_regeneration_to	Regeneração até %1$s em
+st_srp_render_scale	Escala de renderização 3D
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Como o jogo controla a placa de vídeo. Vale após reiniciar.\n+ Vulkan: mais fluido em alguns PCs\n- Vulkan usa mais memória e pode travar em algumas placas AMD

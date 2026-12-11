@@ -1414,7 +1414,8 @@ package survarium.menu
             return;
          }
          this._perfReadout.box.x = last.x;
-         this._perfReadout.box.y = last.y + SrpDistanceDetail.ROW_STEP;
+         this._renderer.renderScale.layout(last, last.y + SrpDistanceDetail.ROW_STEP);
+         this._perfReadout.box.y = this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height;
          this._renderer.lowLatency.box.x = last.x;
          this._renderer.lowLatency.box.y = this._perfReadout.box.y + c._vsync.y - c._fullscreen.y;
       }

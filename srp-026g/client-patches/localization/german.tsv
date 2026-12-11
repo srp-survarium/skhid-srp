@@ -4554,6 +4554,7 @@ st_srp_regeneration_delay	Heilung nach
 st_srp_regeneration_label	Heilung
 st_srp_regeneration_stamina	Energie Wiederherstellung
 st_srp_regeneration_to	Heilung auf %1$s dauert
+st_srp_render_scale	3D-Renderauflösung
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Wie das Spiel die Grafikkarte ansteuert. Gilt nach einem Neustart.\n+ Vulkan: auf manchen PCs flüssiger\n- Vulkan braucht mehr Speicher und kann auf mancher AMD-Grafik abstürzen
