@@ -1,9 +1,9 @@
 {
- "_": "0.69d's first-person weapon handling (pack weapon-handling-069, docs/notes/weapon-handling-069.md): a check, nothing is written. The game ticks every player from the first-person clip of a slot (root motion, events, the eye) and draws and hits other players from its body clip, so each made first-person clip must be its body clip, as every list above leaves it, but for the handling bones (the spine above the hips, the arms, the gun). A list that changes a run, a sprint or the standing idle after the pack was built stops here: build the pack again (scripts/weapon-handling-069/make_pack.py, a new version).",
+ "_": "The weapon-handling packs' check (weapon-handling-069: 0.69d's first-person weapon handling, docs/notes/weapon-handling-069.md; weapon-handling-021: 0.21d's, docs/notes/weapon-handling-021.md), whichever of them is listed: nothing is written. The game ticks every player from the first-person clip of a slot (root motion, events, the eye) and draws and hits other players from its body clip, so each made first-person clip must be its body clip, as every list above leaves it, but for the handling bones (the spine above the hips, the arms, the gun). A list that changes a run, a sprint, a jump or the standing idle after a pack was built stops here: build the pack again (scripts/weapon-handling/make_pack.py, a new version).",
  "clips_follow": [
   {
    "files": "gameplay/items/weapons/common/*.user_animations",
-   "at": "animations/single/weapons/srp_handling_069/",
+   "at": "animations/single/weapons/srp_handling_",
    "bones": [
     "Weapon",
     "Spin",
@@ -57,10 +57,13 @@
  ],
  "_inputs": [
   {
-   "files": "animations/single/weapons/srp_handling_069/*"
+   "files": "animations/single/weapons/srp_handling_*"
   },
   {
    "files": "animations/single/weapons/ak/player/stand/3rd_view/*"
+  },
+  {
+   "files": "animations/single/weapons/ak/player/crouch/3rd_view/*"
   },
   {
    "files": "animations/single/weapons/tt33/player/stand/3rd_view/sprint/*"

@@ -1,5 +1,5 @@
-"""0.69d's first-person weapon handling on 0.26g's own movement clips
-(docs/notes/weapon-handling-069.md).
+"""Another build's first-person weapon handling on 0.26g's own movement clips
+(docs/notes/weapon-handling-069.md, docs/notes/weapon-handling-021.md).
 
 A first-person clip of 0.26g is made from two clips of one slot of a
 `user_animations` set:
@@ -7,22 +7,28 @@ A first-person clip of 0.26g is made from two clips of one slot of a
 - the body clip 0.26g plays there today (`body`): every byte of it stays but
   the tracks of the handling bones, so its length, its events, its root
   motion, the eye (`Item`), the hips and the legs are 0.26g's;
-- 0.69d's first-person clip of that slot (`donor`): where its chest, its gun
-  and its hands are in the view, each taken as a move from 0.69d's own stance
-  and put on 0.26g's stance in 0.26g's view (`Retarget.sample`).
+- the donor build's first-person clip of that slot (`donor`, 0.69d's or
+  0.21d's): where its chest, its gun and its hands are in its view, each
+  taken as a move from the donor's own stance and put on 0.26g's stance in
+  0.26g's view (`Retarget.sample`).
 
-0.69d's first view has a body of its own above the hips: the chest stands
-still under the eye while the legs run, and the gun and the arms move before
-it. So the made clip turns the spine toward that chest (as far as 0.26g's
-hips let it, nothing stretched), puts the gun (`Weapon`, a child of `Root`)
-in the view as 0.69d moves it about its grip, bends the arms onto the hands'
-places on the gun, and gives the clavicles, the fingers and the roll bones
-0.69d's own turns.
+The donors' first views have a body of their own above the hips: the chest
+stands still under the eye while the legs run, and the gun and the arms move
+before it. So the made clip turns the spine toward that chest (as far as
+0.26g's hips let it, nothing stretched), puts the gun (`Weapon`, a child of
+`Root`) in the view as the donor moves it about its grip, bends the arms onto
+the hands' places on the gun, and gives the clavicles, the fingers and the
+roll bones the donor's own turns.
+
+A donor is read on its own rig (`Rig`: its bones' parents and where its
+camera is): 0.21d hangs `Weapon` from the right clavicle and looks from the
+`Head` bone, 0.69d and 0.26g hang it from `Root` and look from `Item`.
 
 A set whose guns stand on a hands clip of their own (0.26g's pistols: the
 rifles' stance with the pistol's hands clip added) is retargeted with one such
-clip as its reference (`added`): the poses are matched with it added, and the
-made tracks are those poses less it.
+clip as its reference (`added`), and the donor with its own (`donor_added`,
+0.21d's pistols): the poses are matched with them added, and the made tracks
+are those poses less ours.
 """
 import bisect
 import math
@@ -57,6 +63,23 @@ def carried(side):
     """The bones that take the donor's own local turns."""
     return ([side + 'Clavicle', side + 'Arm_Roll', side + 'ForeArm_Roll']
             + [side + f + str(i) for f in FINGERS for i in (1, 2, 3)])
+
+
+def item_eye(world):
+    """0.26g's and 0.69d's first-person camera: the bone `Item` (0.26g's computed_head_transform
+    0x2DA4B0)."""
+    return world[EYE]
+
+
+def head_camera(world):
+    """0.21d's first-person camera: the bone `Head` turned by create_rotation((0, pi/2, 0)) after
+    create_rotation((0, 0, pi/2)) and lifted 10 cm along its own up axis (0.21d's
+    base_player::computed_head_transform 0x1D57E4 reads "Head", calculated_head_matrix 0x24CC39 turns
+    and lifts it). In 0.21d's first-person stance its axes are the model's, as `Item`'s are in 0.26g's."""
+    m = matrix(clips.rotation([0.0, math.pi / 2, 0.0]) @ clips.rotation([0.0, 0.0, math.pi / 2]), [0.0, 0.0, 0.0])
+    m = m @ world['Head']
+    m[3, :3] += 0.1 * m[1, :3]
+    return m
 
 
 def handling_bones():
@@ -113,8 +136,11 @@ class Motion:
 
 
 class Rig:
-    def __init__(self, names, parents):
-        self.names, self.parents = names, parents
+    """A build's player rig: its bones' parents and its first-person camera (`eye`, a model-space 4x4
+    of the bones' model-space 4x4s)."""
+
+    def __init__(self, names, parents, eye=item_eye):
+        self.names, self.parents, self.eye = names, parents, eye
 
     def world(self, local):
         """Model-space 4x4 of every bone of `local` (a bone whose parent is not in it stands as a root)."""
@@ -145,9 +171,13 @@ def relative(world, bone, frame):
     return world[bone] @ np.linalg.inv(world[frame])
 
 
-def bend_in_view(world, chain):
+def in_view(world, bone, eye):
+    return world[bone] @ np.linalg.inv(eye)
+
+
+def bend_in_view(world, chain, eye):
     """A chain's middle joint from its tip, in the eye's axes."""
-    return (world[chain[1]][3, :3] - world[chain[2]][3, :3]) @ world[EYE][:3, :3].T
+    return (world[chain[1]][3, :3] - world[chain[2]][3, :3]) @ eye[:3, :3].T
 
 
 class Stance:
@@ -156,13 +186,14 @@ class Stance:
 
     def __init__(self, rig, local):
         world = rig.world(local)
+        eye = rig.eye(world)
         chains = [SPINE] + [solved(s) for s in SIDES]
-        self.chest = relative(world, SPINE[2], EYE)
-        self.gun = relative(world, GUN, EYE)
+        self.chest = in_view(world, SPINE[2], eye)
+        self.gun = in_view(world, GUN, eye)
         self.hand = {s: relative(world, s + 'Hand', GUN) for s in SIDES}
-        self.seen = {s: relative(world, s + 'Hand', EYE) for s in SIDES}
-        self.turn = {b: relative(world, b, EYE)[:3, :3] for chain in chains for b in chain[:2]}
-        self.bend = {chain: bend_in_view(world, chain) for chain in chains}
+        self.seen = {s: in_view(world, s + 'Hand', eye) for s in SIDES}
+        self.turn = {b: in_view(world, b, eye)[:3, :3] for chain in chains for b in chain[:2]}
+        self.bend = {chain: bend_in_view(world, chain, eye) for chain in chains}
         self.local = {b: local[b][0] for s in SIDES for b in carried(s)}
 
 
@@ -229,13 +260,13 @@ def feet(rig, motion, samples):
     return np.array(rows)
 
 
-def phase_shift(rig, body, donor, samples=96):
+def phase_shift(rig, body, donor, samples=96, donor_rig=None):
     """Where in the donor's loop (a share of it) the body clip's frame 0 is: the turn of the donor's loop
     under which its feet go most like the body's. A loop's foot cycle is both feet's places from the
     hips, each component about its mean and by its spread (one that moves under a centimetre in
     either clip is left out). Returns (shift, the likeness there, the likeness without a shift), a
     likeness being the mean product of the two cycles (1: the same)."""
-    a, b = feet(rig, body, samples), feet(rig, donor, samples)
+    a, b = feet(rig, body, samples), feet(donor_rig or rig, donor, samples)
     keep = (a.std(axis=0) > 0.01) & (b.std(axis=0) > 0.01)
     a, b = ((x[:, keep] - x[:, keep].mean(axis=0)) / x[:, keep].std(axis=0) for x in (a, b))
     score = lambda k: float((a * np.roll(b, -k, axis=0)).mean())
@@ -257,26 +288,32 @@ def nearest_euler(r, like):
 
 
 class Retarget:
-    """One made clip: `body` (0.26g's clip of the slot) with the handling bones as `donor` (0.69d's
-    first-person clip of the slot) moves them from `donor_stance` (0.69d's stance clip, frame 0), on
-    `stance` (0.26g's). `added`: the set's reference hands clip (its frame 0), or None. `shift`: the
+    """One made clip: `body` (0.26g's clip of the slot) with the handling bones as `donor` (the donor
+    build's first-person clip of the slot, on `donor_rig`, by default `rig`) moves them from
+    `donor_stance` (the donor's stance clip, frame 0), on `stance` (0.26g's). `added`, `donor_added`:
+    the set's reference hands clips (their frame 0) in 0.26g and in the donor, or None. `shift`: the
     donor's loop at the body's frame 0, a share of the loop (phase_shift)."""
 
-    def __init__(self, rig, body, donor, stance, donor_stance, added=None, shift=0.0):
+    def __init__(self, rig, body, donor, stance, donor_stance, added=None, shift=0.0, donor_rig=None,
+                 donor_added=None):
         self.rig, self.body, self.donor, self.shift = rig, body, donor, shift
+        self.donor_rig = donor_rig or rig
         self.added = added.local(0.0) if added is not None else {}
+        self.donor_added = donor_added.local(0.0) if donor_added is not None else {}
         self.stance = Stance(rig, self.final(stance.local(0.0)))
-        self.donor_stance = Stance(rig, donor_stance.local(0.0))
+        self.donor_stance = Stance(self.donor_rig, self.final(donor_stance.local(0.0), self.donor_added))
         self.reach = 0.0   # the longest reach of an arm over the samples, a share of its length
         self.short = 0.0   # the farthest the chest stays from 0.69d's place (0.26g's hips too far), m
         self.error = 0.0   # the made tracks' largest turn from the motion between two samples, radians
         self.away = 0.0    # the farthest the donor takes the other hand from its stance hold on the gun, m
+        self.moved = 0.0   # the farthest the donor moves its gun's origin in its view from its stance, m
+        self.turned = 0.0  # and turns it, radians
 
-    def final(self, local):
-        """A pose with the reference hands clip added: a bone's turn after the base's, places added
-        (the engine's additive clip, docs/notes/weapon-hands.md)."""
+    def final(self, local, added=None):
+        """A pose with the reference hands clip added (ours unless `added`): a bone's turn after the
+        base's, places added (the engine's additive clip, docs/notes/weapon-hands.md)."""
         out = dict(local)
-        for bone, (r, p) in self.added.items():
+        for bone, (r, p) in (self.added if added is None else added).items():
             out[bone] = (local[bone][0] @ r, local[bone][1] + p)
         return out
 
@@ -294,30 +331,35 @@ class Retarget:
         rig, s0, s1 = self.rig, self.stance, self.donor_stance
         base = self.body.local(t)
         local = self.final(base)
-        d_local = self.donor.local(self.donor_frame(t))
-        ours, theirs = rig.world(local), rig.world(d_local)
-        eye, turn = ours[EYE], ours[EYE][:3, :3]
+        d_local = self.final(self.donor.local(self.donor_frame(t)), self.donor_added)
+        ours, theirs = rig.world(local), self.donor_rig.world(d_local)
+        eye, view = rig.eye(ours), self.donor_rig.eye(theirs)
+        turn = eye[:3, :3]
         inv = np.linalg.inv
 
         def start(chain):
             # a chain starts as the donor holds it in the view, from its stance, on ours ...
             for bone in chain[:2]:
-                set_world_turn(local, rig, bone, relative(theirs, bone, EYE)[:3, :3] @ s1.turn[bone].T
+                set_world_turn(local, rig, bone, in_view(theirs, bone, view)[:3, :3] @ s1.turn[bone].T
                                @ s0.turn[bone] @ turn)
 
         def bend(chain, tip):
             # ... and bends where the donor's does, from its stance's bend, on ours
-            return tip + (s0.bend[chain] + bend_in_view(theirs, chain) - s1.bend[chain]) @ turn
+            return tip + (s0.bend[chain] + bend_in_view(theirs, chain, view) - s1.bend[chain]) @ turn
 
         # the chest: the donor's move from its stance, in the chest's own stance frame, on our stance
-        chest = relative(theirs, SPINE[2], EYE) @ inv(s1.chest) @ s0.chest @ eye
+        chest = in_view(theirs, SPINE[2], view) @ inv(s1.chest) @ s0.chest @ eye
         start(SPINE)
         solve_chain(local, rig, SPINE, chest[3, :3], chest[:3, :3], bend(SPINE, chest[3, :3]))
         self.short = max(self.short, float(np.linalg.norm(rig.place(local, SPINE[2])[3, :3] - chest[3, :3])))
         # the gun: the donor's move from its stance about its grip (the grip hand's stance place on
         # the gun, the same point of a gun in both builds wherever each hangs it from `Weapon`)
         grip0, grip1 = s0.hand[GRIP], s1.hand[GRIP]
-        gun = (inv(grip0) @ grip1 @ relative(theirs, GUN, EYE) @ inv(grip1 @ s1.gun) @ grip0 @ s0.gun) @ eye
+        held = in_view(theirs, GUN, view)
+        self.moved = max(self.moved, float(np.linalg.norm(held[3, :3] - s1.gun[3, :3])))
+        cosine = (np.trace(held[:3, :3] @ s1.gun[:3, :3].T) - 1) / 2
+        self.turned = max(self.turned, math.acos(min(max(cosine, -1.0), 1.0)))
+        gun = (inv(grip0) @ grip1 @ held @ inv(grip1 @ s1.gun) @ grip0 @ s0.gun) @ eye
         gun_local = gun @ inv(ours[rig.parents[GUN]])
         local[GUN] = (gun_local[:3, :3], gun_local[3, :3])
         for side in SIDES:
@@ -330,7 +372,7 @@ class Retarget:
             away = float(np.linalg.norm(on_gun[3, :3] - s1.hand[side][3, :3]))
             if side != GRIP and away > HELD:
                 # off the gun: where the donor has it in the view, from its stance's place there, on ours
-                seen = relative(theirs, chain[2], EYE)
+                seen = in_view(theirs, chain[2], view)
                 free = np.eye(4)
                 free[:3, :3] = seen[:3, :3] @ s1.seen[side][:3, :3].T @ s0.seen[side][:3, :3] @ turn
                 free[3, :3] = (seen[3, :3] - s1.seen[side][3, :3] + s0.seen[side][3, :3]) @ turn + eye[3, :3]

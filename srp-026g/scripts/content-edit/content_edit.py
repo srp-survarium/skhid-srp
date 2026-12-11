@@ -3498,7 +3498,7 @@ def main():
                 clip_follows(read[made + '.b-spline'], read[body + '.b-spline'], names, entry['bones'], entry['placed'])
             except ValueError as why:
                 sys.exit('clips_follow: %s, the first-person clip of %s: %s. Make it again from the body clip '
-                         'as it is now (scripts/weapon-handling-069/make_pack.py, a new pack version)' % (made, body, why))
+                         'as it is now (scripts/weapon-handling/make_pack.py, a new pack version)' % (made, body, why))
         print('clips_follow: %d first-person clips are their body clips but for %d bones' % (len(pairs), len(entry['bones'])))
 
     vegetation = {}

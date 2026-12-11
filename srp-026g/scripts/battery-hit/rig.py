@@ -60,6 +60,7 @@ def mesh_data(data):
         w = struct.unpack_from('<%df' % extra, data, 28 + i * stride) if extra else ()
         weights[i, :extra] = w
         weights[i, extra] = 1 - sum(w)
+    indices[:, extra + 1:] = 0  # bytes past the weighted bones are not bone indices
     kind, index_size, icount = struct.unpack_from('<III', data, 8 + size)
     assert kind == 4
     triangles = np.array(struct.unpack_from('<%dH' % icount, data, 20 + size)).reshape(-1, 3)
