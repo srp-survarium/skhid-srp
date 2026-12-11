@@ -260,6 +260,8 @@ pub mod ao_contact;
 pub mod faces;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;
+// patch 349: the combined skin's name says each worn item's model (a piece's own camouflage draws another)
+pub mod skin_models;
 // patch 219: the player's weapon view (the held gun's own angles, the world's projection, the sight distance)
 pub mod weapon_view_options;
 pub mod geometry_share;
