@@ -109,6 +109,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `apart.rs`: a teammate inside the body: the side to step to.
 - `stuck.rs`: a stuck bot (walk keys held, body not moving) and the steps that free it.
 - `reflex.rs`: the combat reflex: target, aim, fire, turn to a sound; it may take the legs for a moment to survive.
+- `reflex/`: `reflex/tests.rs`, the unit tests of `reflex.rs`.
 - `aimpoint.rs`: where on a seen enemy a bot aims, and whether its shot would go clear.
 - `aim_settle.rs`: the aim settling with time on target, and the deliberate shot.
 - `friends.rs`: holding fire while a teammate is in the line of fire.
