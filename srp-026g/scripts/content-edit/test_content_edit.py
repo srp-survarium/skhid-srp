@@ -804,10 +804,27 @@ class OtherTables(unittest.TestCase):
 
     def test_an_ammo_card_counts_every_pellet(self):
         ammo = config({'data': {'k_damage': 0.2, 'buck_shot': 10, 'k_arp': 0.2, 'muzzle_speed': 250.0,
-                                'k_max_damage_distance': 1.1},
-                       'parameters': {'clip_size': 15, 'clip_weight': 0.45}})
+                                'k_max_damage_distance': 1.1, 'k_min_damage_distance': 1.1,
+                                'k_min_damage_amount': 1.0},
+                       'parameters': {'clip_size': 15, 'clip_weight': 0.45},
+                       'ui_desc': {'props_list': [{'prop_id': 164, 'prop_value': '110'}]}})
         self.assertEqual(ce.ammo_card(ammo), {21: '200', 22: '20', 16: '15', 15: '0.5', 163: '250', 164: '110',
-                                              165: '10'})
+                                              165: '10', 176: '100'})
+
+    def test_an_ammo_card_shows_the_rounds_own_bonuses(self):
+        lines = [{'prop_id': 191, 'prop_value': '0'}, {'prop_id': 192, 'prop_value': '0'}]
+        ammo = config({'data': {'k_damage': 1.0, 'buck_shot': 1, 'k_arp': 1.0, 'muzzle_speed': 480.0,
+                                'k_max_damage_distance': 1.0, 'k_min_damage_distance': 1.0, 'k_min_damage_amount': 1.0,
+                                'srp_wall_pierce': 0.4, 'srp_chamber_time_k': 0.75},
+                       'parameters': {'clip_size': 10, 'clip_weight': 0.3}, 'ui_desc': {'props_list': lines}})
+        card = ce.ammo_card(ammo)
+        self.assertEqual((card[192], card[191]), ('0.4', '0.333333'))
+        without = config({'data': {'k_damage': 1.0, 'buck_shot': 1, 'k_arp': 1.0, 'muzzle_speed': 480.0,
+                                   'k_max_damage_distance': 1.0, 'k_min_damage_distance': 1.0, 'k_min_damage_amount': 1.0,
+                                   'srp_wall_pierce': 0.4},
+                          'parameters': {'clip_size': 10, 'clip_weight': 0.3}})
+        with self.assertRaisesRegex(ValueError, 'card line 192'):
+            ce.ammo_card(without)
 
     def test_a_throwable_card_shows_the_damage_on_one_body(self):
         grenade = config({'data': {'splash_max_damage': 1.3, 'splash_radius': 10, 'splash_affected_bodies': [6, 0, 1],

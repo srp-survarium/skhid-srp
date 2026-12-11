@@ -5,7 +5,9 @@ package survarium.player
    import survarium.constants.PlayerModifier;
    import survarium.constants.ProfileSlot;
    import survarium.controls.PlayerInfo;
+   import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
+   import survarium.item.ItemFactory;
    import survarium.item.ModificationRolls;
 
    // What a match adds to a weapon's, a medicine's, a grenade's, a trap's or an armour piece's card stats in the selected kit, shown while Alt is held
@@ -32,12 +34,31 @@ package survarium.player
       // By modifier index: the sum of the armour's modifications of it.
       private var _armour:Object = {};
 
+      // The kit's ammunition slots in the order the game binds them to a weapon: the inventory cook
+      // (inventory_cook::on_subresources_loaded 0x2C7855..0x2C79E5) gives each weapon the slots of
+      // the table 0x928780 whose round pairs with it (the dictionary's items_compatibility), in this
+      // order, and set_ammo_slots 0x2E41D0 sets the current one (+5B1h) to 0: the round a match
+      // loads at a spawn (weapon_core::initialize 0x2E2A99..0x2E2B0A, +538h := slot +5ACh[+5B1h]) is
+      // the first of them. The player can switch to the next in a match.
+      private static const AMMO_SLOTS:Array = [ProfileSlot.WEAPON_1_AMMO_1,ProfileSlot.WEAPON_1_AMMO_2,
+         ProfileSlot.WEAPON_2_AMMO_1,ProfileSlot.WEAPON_2_AMMO_2,ProfileSlot.AMMO_5,ProfileSlot.AMMO_6,
+         ProfileSlot.AMMO_7,ProfileSlot.AMMO_8];
+
+      // The dict ids of the kit's rounds, in AMMO_SLOTS' order.
+      private var _rounds:Array = [];
+
       // `items`: the kit's items (ItemData with slotId); its armour's modifications (built-in,
       // rolled, defects) count.
       public function MatchEffects(kit:KitModifiers, items:Array)
       {
          _kit = kit;
+         var bySlot:Object = {};
          for each(var item:Object in items)
+         {
+            if(item != null && AMMO_SLOTS.indexOf(int(item.slotId)) >= 0) bySlot[item.slotId] = int(item.dictId);
+         }
+         for each(var slot:int in AMMO_SLOTS) if(bySlot[slot] !== undefined) _rounds.push(bySlot[slot]);
+         for each(item in items)
          {
             if(item == null || item.slotId < ProfileSlot.HEAD || item.slotId > ProfileSlot.FOOT) continue;
             for each(var modifier:Object in item.modifiers)
@@ -72,8 +93,50 @@ package survarium.player
          return item.category == ItemCategory.GRENADES || item.category == ItemCategory.BOOBY_TRAPS;
       }
 
+      // The card lines of the round a match loads `weapon` (a dict id) with in this kit (AMMO_SLOTS:
+      // the first of the kit's rounds that pairs with it), null when the kit carries none for it.
+      public function roundOf(weapon:int) : Array
+      {
+         for each(var round:int in _rounds)
+         {
+            if(ItemFactory.getPair(weapon,round)) return ItemDescriptor.getItemDescriptor("InventoryItems").getItemDescription(round).item_properties;
+         }
+         return null;
+      }
+
+      // The kit's round's card line `id` for `item` (a weapon), NaN without a round or the line.
+      private function roundLine(item:Object, id:int) : Number
+      {
+         for each(var prop:Object in roundOf(item.dictId))
+         {
+            if(prop.prop_id == id && isFinite(ModificationRolls.value(prop))) return ModificationRolls.value(prop);
+         }
+         return NaN;
+      }
+
+      // The line `id` (x `scale`) as a factor, 1 without it: the round changes nothing there
+      // (ammo.tsv's cards refuse a round that changes a factor without its line).
+      private function roundFactor(item:Object, id:int, scale:Number) : Number
+      {
+         var line:Number = roundLine(item,id);
+         return isNaN(line) ? 1 : line / scale;
+      }
+
+      // The round's chambering time factor k (exe patch 342: the bolt takes k x chamber_a_round_time):
+      // its card line 191 is the speed, 1 / k - 1; 1 without it.
+      private function roundChamber(item:Object) : Number
+      {
+         var speed:Number = roundLine(item,ROUND_CHAMBER_SPEED);
+         return isNaN(speed) ? 1 : 1 / (1 + speed);
+      }
+
+      // A round's card lines a weapon's stats take (ammo-cards-1.json): its range (164, x100, both
+      // damage distances: ammo_data::load's k_max_ and k_min_damage_distance, which ammo.tsv keeps
+      // one), its minimum damage (176, x100, k_min_damage_amount) and its chambering speed (191).
+      private static const ROUND_RANGE:int = 164, ROUND_MINIMUM_DAMAGE:int = 176, ROUND_CHAMBER_SPEED:int = 191;
+
       // A card stat (its prop_id) of `item`, already with the item's own modifications, as a
-      // match has it with the kit and the skills.
+      // match has it with the kit and the skills, and for a weapon the kit's round (roundOf).
       public function stat(item:Object, propId:int, value:Number) : Number
       {
          if(item.category == ItemCategory.MEDKITS) return medicine(item,propId,value);
@@ -90,8 +153,18 @@ package survarium.player
                // (0x30E210; the shotgun's, pistol's and double barrel's the same).
                return value / factor(PlayerModifier.RELOAD_SPEED);
             case 160:
-               // Chambering: length / chamber_a_round_time, x max(0, 1 + S21) (0x30E55B).
-               return value / factor(PlayerModifier.CHAMBER_A_ROUND);
+               // Chambering: length / chamber_a_round_time, x max(0, 1 + S21) (0x30E55B), / the
+               // round's k (exe patch 342, 0x30E592; 1 + 191's line = 1 / k).
+               return value * roundChamber(item) / factor(PlayerModifier.CHAMBER_A_ROUND);
+            case 139:
+            case 140:
+               // Full damage up to, minimum damage from: x the round's k_max_ / k_min_damage_distance
+               // (ammo_data::load 0x332440; the weapon's distances times them).
+               return value * roundFactor(item,ROUND_RANGE,100);
+            case 141:
+               // Minimum damage: x the round's k_min_damage_amount, a bullet keeping at most its full
+               // damage (update_bullet_position 0x32F0E0).
+               return Math.min(1,value * roundFactor(item,ROUND_MINIMUM_DAMAGE,100));
             case 142:
             case 143:
                // Draw and holster: length / show_time (hide_time), x max(0, 1 + S22) (0x30DF7B).

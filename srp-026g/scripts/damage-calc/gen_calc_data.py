@@ -147,7 +147,7 @@ for file in files("gameplay__items__weapons__wpn_"):
         # Missing optional parameters stay absent; native defaults are applied
         # by the presentation schema, never by substituting arbitrary zeroes.
         **{k: r(p[k]) for k in ("aim_time", "show_time", "hide_time", "aim_zoom_factor",
-                                "movement_speed_modifier") if k in p},
+                                "movement_speed_modifier", "chamber_a_round_time") if k in p},
         **{section: {k: r(v) for k, v in cfg.get(section, {}).items()}
            for section in ("dispersion", "recoil", "breath_vibration")},
         "modifiers": nonzero_modifiers(p),
@@ -161,8 +161,8 @@ AMMO_DATA = (
     "k_min_damage_distance", "air_resistance", "muzzle_speed", "buck_shot",
     "buck_dispersion", "dispersion", "k_stamina_damage", "k_power", "mass",
     "distance", "type", "ricochet_chance", "ricochet_angle",
-    # A round's own wall penetration (exe patch 342): added to its weapon's; absent on most.
-    "srp_wall_pierce",
+    # A round's own wall penetration and chambering time factor (exe patch 342): absent on most.
+    "srp_wall_pierce", "srp_chamber_time_k",
 )
 ammo = {}
 for file in files("gameplay__items__weapons__ammo__"):
