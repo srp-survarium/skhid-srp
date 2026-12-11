@@ -1,0 +1,323 @@
+{
+ "_about": "The post-process vignette off on every map that has one (the owner, London v0.42 evening, 2026-12-10: \"those are shadows on top disappearing\", \"as I start looking down\"). complex_post_process_blend.ps darkens the picture by the environment's vignette_effect_power towards the screen's edges and corners (renderer-026g.md 10), a shade fixed to the screen: the same wall is darker at the top of the picture than at its centre, so it lightens as the view turns towards it. Captured at the owner's place (map 297, the same world points in looks 0 to 20 degrees down): their displayed light followed exp(-1.8 r^2), r their distance from the screen's centre in texture units: at the middle of the top edge about a third darker than at the centre; with the power at 0 the same within 1 %. Every stock 0.26g map has 0 (249 environments); the ports and London's weathers had 0.21 to 2.56. The lobby keeps its own. Visual only.",
+ "set": [
+  {
+   "file": "projects/level_09/evening_2/client_project",
+   "path": "client_objects[267]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/level_09/evening_3/client_project",
+   "path": "client_objects[279]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/level_09/evening_4/client_project",
+   "path": "client_objects[265]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/level_09/evening_ah/client_project",
+   "path": "client_objects[265]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_mp_bath/day_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_mp_bath/day_8/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_mp_firestation/day_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_mp_firestation/day_8/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_mp_military_1/day_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_mp_military_1/day_8/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_mp_rembasa/day_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_training_camp/day_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_training_camp/day_8/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_training_camp/day_tdm/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_cs_training_camp/day_teams/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_soc_ug_depository/day_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_soc_ug_station/day_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v010b_soc_ug_station/day_8/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011e_level_03/day_2/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011e_level_03/day_4/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011e_level_03/day_5/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011e_level_03/day_8/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011e_level_03/day_ah/client_project",
+   "path": "client_objects[0]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011e_level_04/day_2/client_project",
+   "path": "client_objects[98]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011e_level_04/day_4/client_project",
+   "path": "client_objects[96]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011e_level_04/day_8/client_project",
+   "path": "client_objects[96]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v011e_level_04/day_ah/client_project",
+   "path": "client_objects[96]/properties/vignette_effect_power",
+   "from": 1,
+   "to": 0
+  },
+  {
+   "file": "projects/v021d_level_01/evening_2/client_project",
+   "path": "client_objects[239]/properties/vignette_effect_power",
+   "from": 0.21,
+   "to": 0
+  },
+  {
+   "file": "projects/v021d_level_01/evening_4/client_project",
+   "path": "client_objects[233]/properties/vignette_effect_power",
+   "from": 0.21,
+   "to": 0
+  },
+  {
+   "file": "projects/v021d_level_01/evening_8/client_project",
+   "path": "client_objects[227]/properties/vignette_effect_power",
+   "from": 0.21,
+   "to": 0
+  },
+  {
+   "file": "projects/v021d_level_01/evening_ah/client_project",
+   "path": "client_objects[233]/properties/vignette_effect_power",
+   "from": 0.21,
+   "to": 0
+  },
+  {
+   "file": "projects/v021d_level_05/evening_2/client_project",
+   "path": "client_objects[163]/properties/vignette_effect_power",
+   "from": 0.21,
+   "to": 0
+  },
+  {
+   "file": "projects/v021d_level_05/evening_4/client_project",
+   "path": "client_objects[157]/properties/vignette_effect_power",
+   "from": 0.21,
+   "to": 0
+  },
+  {
+   "file": "projects/v021d_level_05/evening_ah/client_project",
+   "path": "client_objects[157]/properties/vignette_effect_power",
+   "from": 0.21,
+   "to": 0
+  },
+  {
+   "file": "projects/v032a_level_09/evening_2/client_project",
+   "path": "client_objects[79]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v032a_level_09/evening_3/client_project",
+   "path": "client_objects[110]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v032a_level_09/evening_4/client_project",
+   "path": "client_objects[76]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v032a_level_09/evening_ah/client_project",
+   "path": "client_objects[76]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/day_2/client_project",
+   "path": "client_objects[65]/properties/vignette_effect_power",
+   "from": 2.56,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/day_3/client_project",
+   "path": "client_objects[96]/properties/vignette_effect_power",
+   "from": 2.56,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/day_4/client_project",
+   "path": "client_objects[63]/properties/vignette_effect_power",
+   "from": 2.56,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/day_8/client_project",
+   "path": "client_objects[63]/properties/vignette_effect_power",
+   "from": 2.56,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/day_ah/client_project",
+   "path": "client_objects[63]/properties/vignette_effect_power",
+   "from": 2.56,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/evening_2/client_project",
+   "path": "client_objects[65]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/evening_3/client_project",
+   "path": "client_objects[96]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/evening_4/client_project",
+   "path": "client_objects[63]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/evening_8/client_project",
+   "path": "client_objects[63]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/evening_ah/client_project",
+   "path": "client_objects[63]/properties/vignette_effect_power",
+   "from": 2,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/rain_2/client_project",
+   "path": "client_objects[65]/properties/vignette_effect_power",
+   "from": 1.5,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/rain_3/client_project",
+   "path": "client_objects[96]/properties/vignette_effect_power",
+   "from": 1.5,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/rain_4/client_project",
+   "path": "client_objects[63]/properties/vignette_effect_power",
+   "from": 1.5,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/rain_8/client_project",
+   "path": "client_objects[63]/properties/vignette_effect_power",
+   "from": 1.5,
+   "to": 0
+  },
+  {
+   "file": "projects/v044a_level_09/rain_ah/client_project",
+   "path": "client_objects[63]/properties/vignette_effect_power",
+   "from": 1.5,
+   "to": 0
+  }
+ ]
+}
