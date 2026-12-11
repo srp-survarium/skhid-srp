@@ -3,6 +3,20 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-11 — Direct paths: the design under the per-target age
+
+`notes/direct_paths.md` says how a direct input (T2's peer path) is used when
+other players are shown with an age per target: a hint for display, replaced by
+the server's copy, a contradiction silencing its sender; what the server still
+decides; the bounds; late join, resync, bots, replays; failure modes; and the
+split and crash risks with the test for each. Read in the first implementation
+(`client-runtime::peer`, held in local snapshot commits, not on main): a pending
+hint is dropped at 150 ms, which is shorter than the server path of the pairs
+the feature is for; hints older than a later server input are dropped without a
+check. The note proposes the keeping rule, the passed-over rule, narrowed action
+bits and a frame budget. Design only: nothing implemented, tested, played or
+released by this entry.
+
 ## 2026-12-09 — The oxygen tank has no quick key
 
 Patch 254 now never counts the back slot in the inventory walk, so the tank has
