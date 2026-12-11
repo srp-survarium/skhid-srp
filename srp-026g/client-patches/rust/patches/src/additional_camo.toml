@@ -11,3 +11,4 @@ patch = 217
 [[hook]]
 site = "skin_cook.item_done"
 handler = "on_item_done"
+order = 1

@@ -1,0 +1,16 @@
+# Patch 349: the combined skin's name says each worn item's model, so a
+# piece drawn as another model (an armour piece's own camouflage: the looks
+# of the retired premium copies) is not given the model its plain piece
+# made, nor the plain piece its look's (docs/notes/premium_armour.md,
+# "Looks"). Only the decisions: which site, and the handler. The site is
+# sites_026g.tsv's; the logic is skin_models.rs and vostok/skin_cook.rs.
+# skin_cook.item_done after patch 217 (order 1).
+name = "skin_models"
+patch = 349
+uses = ["bake_cache"]
+
+# profile_skin_visual_cook::on_configs_loaded at the end of a kit slot.
+[[hook]]
+site = "skin_cook.item_done"
+handler = "on_item_done"
+order = 2
