@@ -33,7 +33,10 @@
 //! - It ends when he no longer carries (dropped, home, dead), gives up
 //!   when he is lost, gets into his base, or after a time drawn per run.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Input, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Score, Step, TargetRef, Vec3,
+    considerations,
+};
 use crate::v026g::bots::path::RouteHeight;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::view::BatteryState;
@@ -628,6 +631,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Go, default_tuning};
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{CheatKind, Source, Theft};

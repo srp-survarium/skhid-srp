@@ -50,6 +50,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 - `view.rs`: the `view` layer: `Tracker` keeps the match up; a `MatchView` is a copy of one moment that the layers above read.
 - `body.rs`: where a bot's body is between two worlds: reckoned from its inputs, put right by each world.
+- `body/`: `body/tests.rs`, the unit tests of `body.rs`.
 - `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft.
 - `objective.rs`: what a match is won by, asked as questions (`Mode`, `ModeRules`, `ObjectiveMap`, `TeamObjectiveView`): the one mode seam.
 - `maps.rs`: the maps the bots path on: one `mapdata::World` and `TacticsBase` per project, built off the match loop.
@@ -68,11 +69,12 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 ### Ground and ways: paths, searches, spots
 
 - `path.rs`: walkable routes: the walk grid's A* path pulled straight (`Route`, `goal_floor`).
-- `path/`: parts split out of `path.rs`: `path/wall_clear.rs` keeps a route's corners where the capsule fits.
+- `path/`: parts split out of `path.rs`: `path/wall_clear.rs` keeps a route's corners where the capsule fits; `path/tests.rs` holds the unit tests of `path.rs`.
 - `route_filter.rs`: what a route search keeps out besides the tactics' own tests, one owned value per search.
 - `tactics.rs`: the `tactics` layer: where to stand and how to get there. Plays ask it; they never walk the grid.
-- `tactics/`: parts split out of `tactics.rs`: `tactics/progress.rs` says how far forward a place is between the spawns.
+- `tactics/`: parts split out of `tactics.rs`: `tactics/progress.rs` says how far forward a place is between the spawns; `tactics/tests.rs` holds the unit tests of `tactics.rs`.
 - `crossing.rs`: crossing zones that are on all match, where they are the only way.
+- `crossing/`: `crossing/tests.rs`, the unit tests of `crossing.rs`.
 - `zone_search.rs`: the cheapest way over the floors of zones that never switch off.
 - `escape.rs`: getting out of pockets (floors no walk gets back from).
 - `switch_take.rs`: the forecast of a battery take inside an energy core's switching zones.
@@ -99,6 +101,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 ### Hands and legs: motor, reflex, unstick
 
 - `motor.rs`: how a bot moves its body: the keys and the view's turn each tick, smooth as a player's hands (`Motor`, `Feel`).
+- `motor/`: `motor/tests.rs`, the unit tests of `motor.rs`.
 - `press_plan.rs`: when a route jump is pressed, by the body model's own forecast.
 - `jump_carry.rs`: a route jump once pressed is carried through the client's jump clip.
 - `walk_off.rs`: the walk-off at release for a shallow drop link.
@@ -109,16 +112,18 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `apart.rs`: a teammate inside the body: the side to step to.
 - `stuck.rs`: a stuck bot (walk keys held, body not moving) and the steps that free it.
 - `reflex.rs`: the combat reflex: target, aim, fire, turn to a sound; it may take the legs for a moment to survive.
+- `reflex/`: `reflex/tests.rs`, the unit tests of `reflex.rs`.
 - `aimpoint.rs`: where on a seen enemy a bot aims, and whether its shot would go clear.
 - `aim_settle.rs`: the aim settling with time on target, and the deliberate shot.
 - `friends.rs`: holding fire while a teammate is in the line of fire.
 - `stock.rs`: what a bot has to use: its kits' drugs as the HUD shows them (`Pantry`).
 - `traps.rs`: the bear-trap habit: when and where a bot puts a trap down.
+- `traps/`: the unit tests of `traps.rs`: `traps/tests.rs` and `traps/item_eye_tests.rs`.
 - `trap_react.rs`: a bot and an enemy trap: the chance to notice it, and shooting it.
 
 ### Plays and team jobs
 
-- `plays/`: one file per play, with `plays/mod.rs` (`PlayKind`, `Running`, `Ctx`, `Intent`, `candidates()`, the dispatch), `plays/memo.rs` (the plays' map caches), `plays/goals.rs` (shared goal rules) and `plays/tests.rs` (the scenario builder).
+- `plays/`: one file per play, with `plays/mod.rs` (`PlayKind`, `Running`, `Ctx`, `Intent`, `candidates()`, the dispatch), `plays/memo.rs` (the plays' map caches), `plays/goals.rs` (shared goal rules), `plays/tests.rs` (the scenario builder) and `plays/collect/tests.rs` (the unit tests of `plays/collect.rs`).
 - `push.rs`: a team behind on points pushes as one, with one target and one group.
 - `breach.rs`: the Breach job on a held spot: two crossers and a pinner.
 - `group.rs`: grouping up and trading in Team Deathmatch.
@@ -137,6 +142,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `think.rs`: `impl Bots`: a bot's think when due (`think`), its ticks (`ticks`) and its smoke uses.
 - `search.rs`: the poll's route-search queue (`Searching`): a bounded number of searches and floors a poll.
 - `drive.rs`: a bot's tick (`drive_tick`): the play's intent and the reflex's override through ordered stages into keys.
+- `drive/`: the unit tests of `drive.rs`: `drive/tests.rs`, `drive/held_tests.rs` and `drive/carrier_tests.rs`.
 - `tuning/`: every number the bots go by: one section per area file, `all_off.json` and `report_golden.txt`.
 
 ### Logs, counters and test tools (they decide nothing)

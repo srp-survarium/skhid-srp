@@ -95,7 +95,7 @@ def lex(src: str) -> list[Tok]:
             advance_to(j)
         elif (c == "r" or c == "b") and (m := _RAW.match(src, i)) is not None:
             hashes = m.group(1)
-            end = src.find('"' + hashes, i + m.end())
+            end = src.find('"' + hashes, m.end())
             j = n if end < 0 else end + 1 + len(hashes)
             toks.append(Tok("lit", "<str>", line))
             advance_to(j)

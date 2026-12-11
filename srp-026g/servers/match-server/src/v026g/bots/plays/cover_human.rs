@@ -13,7 +13,10 @@
 //! What the bot reads of him is what a teammate knows: his place, his
 //! facing and his stance (the HUD and plain sight of a friend).
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Look, Pace, Place, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::kin;
 
@@ -538,6 +541,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Go, SlotKey};
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::view::Mode;

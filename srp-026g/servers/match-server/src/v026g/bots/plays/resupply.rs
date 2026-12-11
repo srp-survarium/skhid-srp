@@ -34,7 +34,9 @@
 //! - **Not again:** `again_s` after a run; a stand it stood at for
 //!   `stand_still_s` with no press possible is left out.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Look, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect, considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::drive::key;
 use mapdata::{UseStand, ZoneKind};
@@ -334,6 +336,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use std::sync::Arc;
 
     use super::*;

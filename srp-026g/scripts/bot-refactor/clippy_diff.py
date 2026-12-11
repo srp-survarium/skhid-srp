@@ -3,7 +3,9 @@
 
   clippy_diff.py <log> [--base <base log>] [--failed --crate <name>]
 prints each finding as `<message> | <file>` (line numbers left out: a move shifts them), then a verdict line:
-  NEW <n>        findings not in the base log (counted: two of a kind where the base had one is one new),
+  NEW <n>        findings not in the base log (counted: two of a kind where the base had one is one new); a finding in
+                 `<dir>/<stem>/<name>.rs` that the base had in `<dir>/<stem>.rs` (and the change no longer has there)
+                 is the base's, moved with its module into its own file (`move_tests.py`),
   ERROR <n>      compiler errors (error[E...]) and errors with no source location (a cargo or toolchain failure,
                  a crate that did not build): never excused by the base,
 and exits 1 when either is above 0 (without --base every finding is new). Exit 0 otherwise.
@@ -56,6 +58,21 @@ def findings(text: str) -> tuple[collections.Counter, int, list[str]]:
     return found, errors, unlocated
 
 
+def moved_from_parent(new: collections.Counter, left: collections.Counter) -> collections.Counter:
+    """The new findings in `<dir>/<stem>/<name>.rs` that `left` (the base's findings the change no longer has) had in
+    `<dir>/<stem>.rs`: a module moved out of its parent file into its own carries its findings along."""
+    moved: collections.Counter = collections.Counter()
+    for item, n in sorted(new.items()):
+        message, _, file = item.rpartition(" | ")
+        parent = file.rpartition("/")[0] + ".rs"
+        if "/" not in file or not left[f"{message} | {parent}"]:
+            continue
+        k = min(n, left[f"{message} | {parent}"])
+        moved[item] += k
+        left[f"{message} | {parent}"] -= k
+    return moved
+
+
 def main(argv: list[str]) -> int:
     if not argv:
         print(__doc__, file=sys.stderr)
@@ -83,9 +100,11 @@ def main(argv: list[str]) -> int:
             print(f"ERROR `{other}` did not build")
             errors += 1
     new = now - base
+    moved = moved_from_parent(new, base - now)
+    new = new - moved
     for item in sorted(now.elements()):
-        print(("NEW  " if new[item] else "base ") + item)
-    print(f"NEW {sum(new.values())} ERROR {errors} (findings {sum(now.values())}, in the base {sum((now & base).values())})")
+        print(("NEW  " if new[item] else "moved " if moved[item] else "base ") + item)
+    print(f"NEW {sum(new.values())} ERROR {errors} (findings {sum(now.values())}, in the base {sum((now & base).values())}, moved with their module {sum(moved.values())})")
     return 1 if new or errors else 0
 
 
