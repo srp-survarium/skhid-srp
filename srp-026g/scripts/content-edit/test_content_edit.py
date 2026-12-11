@@ -445,87 +445,6 @@ class MapEditorEdits(unittest.TestCase):
         with self.assertRaises(ValueError):  # an indexed table takes a list
             ce.set_entry(config({'skills': [skill(1)]}), 'skills', {'id': 1}, {}, {'modifiers': 3})
 
-    def test_cli_puts_each_rounds_pierce_line_for_each_of_its_weapons(self):
-        """Material penetration (pierce-line-1): on each round the dictionary pairs with a weapon, for
-        each such weapon by dictionary id, the hardest tier its bullet gets through (P > A, as
-        try_pierce) and the damage kept there (k = 1 - q^3 (2 - q), q = A / P, exe patch 175); P = A does
-        not get through; the weapons themselves get no line."""
-        def card(params, data=None):
-            out = {'parameters': params, 'ui_desc': {'props_list': [{'prop_id': 15, 'prop_value': '1'}]}}
-            if data:
-                out['data'] = data
-            return config(out)
-        W = 'gameplay/items/weapons/'
-        live = {
-            'game_materials/game.materials': config({'materials': [
-                {'name': 'glass', 'physic': {'armor': 0}}, {'name': 'brick', 'physic': {'armor': 0.2}},
-                {'name': 'concrete', 'physic': {'armor': 0.23}}, {'name': 'stone', 'physic': {'armor': 0.7}}]}),
-            'gameplay/db_static_dictionaries': config({
-                'items_dict': [{'dict_id': i, 'cfg_name': W + n} for i, n in
-                               enumerate(['wpn_rifle.options', 'wpn_pistol.options', 'wpn_lonely.options',
-                                          'ammo/ap.options', 'ammo/fmj.options', 'ammo/spare.options',
-                                          'wpn_even.options', 'ammo/even.options', 'wpn_vssk.options',
-                                          'ammo/vps.options', 'ammo/pt.options', 'wpn_walls.options'], 1)],
-                'items_compatibility': {'a': {'first_item': 1, 'second_item': 4},
-                                        'b': {'first_item': 5, 'second_item': 1},
-                                        'c': {'first_item': 2, 'second_item': 5},
-                                        'd': {'first_item': 7, 'second_item': 8},
-                                        'e': {'first_item': 9, 'second_item': 10},
-                                        'f': {'first_item': 11, 'second_item': 9},
-                                        'g': {'first_item': 12, 'second_item': 8}}}),
-            # P = 0.25 x 1.2 = 0.3 through concrete (0.23), keeping 44 %; x 1.1 = 0.275, 32 %.
-            W + 'wpn_rifle.options': card({'bullet_pierce': 0.25}),
-            # P = 0.1 x 1.1: through glass only, all of its damage.
-            W + 'wpn_pistol.options': card({'bullet_pierce': 0.1}),
-            W + 'wpn_lonely.options': card({'bullet_pierce': 0.5}),
-            # P = 0.2 x 1.0 = brick's 0.2: stopped there (try_pierce stops at P <= A).
-            W + 'wpn_even.options': card({'bullet_pierce': 0.2}),
-            # The same with wall penetration 0.1 (exe patch 317): brick weighs 0.2 / 1.1, through, 18 %.
-            W + 'wpn_walls.options': card({'bullet_pierce': 0.2, 'srp_wall_pierce': 0.1}),
-            # The VSSK (0.7): VPS (x 1.2 = 0.84) gets through stone keeping 32 %; PT (x 1.0) would meet
-            # stone's 0.7 and stop there, but its own wall penetration 0.3 (exe patch 342) weighs stone
-            # 0.7 / 1.3: through, keeping 44 %.
-            W + 'wpn_vssk.options': card({'bullet_pierce': 0.7}),
-            W + 'ammo/vps.options': card({}, {'k_arp': 1.2}),
-            W + 'ammo/pt.options': card({}, {'k_arp': 1.0, 'srp_wall_pierce': 0.3}),
-            W + 'ammo/ap.options': card({}, {'k_arp': 1.2}),
-            W + 'ammo/fmj.options': card({}, {'k_arp': 1.1}),
-            W + 'ammo/spare.options': card({}, {'k_arp': 1.0}),
-            W + 'ammo/even.options': card({}, {'k_arp': 1.0}),
-        }
-        tiers = [['glass', 'st_glass'], ['brick', 'st_brick'], ['concrete', 'st_concrete'], ['stone', 'st_stone']]
-        edits = {'add_entry': [{'files': W + 'ammo/*.options', 'list': 'ui_desc/props_list', 'after': {'prop_id': 15},
-                                'like': {'prop_id': 15}, 'values': {'prop_id': 174},
-                                'pierce_line': {'tiers': tiers}}]}
-        with tempfile.TemporaryDirectory() as folder:
-            root = Path(folder)
-            for path, data in live.items():
-                (root / 'live' / path).parent.mkdir(parents=True, exist_ok=True)
-                (root / 'live' / path).write_bytes(bytes(data))
-            (root / 'edits.json').write_text(json.dumps(edits))
-            result = subprocess.run([sys.executable, str(Path(ce.__file__).resolve()),
-                                     str(root / 'edits.json'), str(root / 'live'), str(root / 'out')],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('0 unexpected differences', result.stdout)
-            got = {p: ce.prop_text(bytearray((root / 'out' / W / p).read_bytes()), 174)
-                   for p in ('ammo/ap.options', 'ammo/fmj.options', 'ammo/even.options', 'ammo/vps.options',
-                             'ammo/pt.options')}
-            # <weapon dict id>:<tier rank>:<text>:<percent>
-            self.assertEqual(got, {'ammo/ap.options': '1:2:st_concrete:44',
-                                   'ammo/fmj.options': '1:2:st_concrete:32 2:0:st_glass:100',
-                                   'ammo/even.options': '7:0:st_glass:100 12:1:st_brick:18',
-                                   'ammo/vps.options': '9:3:st_stone:32', 'ammo/pt.options': '9:3:st_stone:44'})
-            # No weapon grows; a round no weapon fires gets no line.
-            for p in ('wpn_rifle.options', 'wpn_pistol.options', 'wpn_lonely.options', 'wpn_even.options',
-                      'wpn_walls.options', 'ammo/spare.options'):
-                self.assertFalse((root / 'out' / W / p).exists(), p)
-        # Tiers whose armour does not rise are refused (a material retuned out of order).
-        files = {p: bytearray(b) for p, b in live.items()}
-        with self.assertRaises(ValueError):
-            ce.pierce_lines(files.__getitem__, set(files), {'tiers': [tiers[0], tiers[2], tiers[1]]})
-
-
 
 def weapon(damage, card_damage, rpm=600, chamber=None):
     """A weapon config with a card of three lines: damage x100, rate of fire, weight."""
@@ -804,10 +723,27 @@ class OtherTables(unittest.TestCase):
 
     def test_an_ammo_card_counts_every_pellet(self):
         ammo = config({'data': {'k_damage': 0.2, 'buck_shot': 10, 'k_arp': 0.2, 'muzzle_speed': 250.0,
-                                'k_max_damage_distance': 1.1},
-                       'parameters': {'clip_size': 15, 'clip_weight': 0.45}})
+                                'k_max_damage_distance': 1.1, 'k_min_damage_distance': 1.1,
+                                'k_min_damage_amount': 1.0},
+                       'parameters': {'clip_size': 15, 'clip_weight': 0.45},
+                       'ui_desc': {'props_list': [{'prop_id': 164, 'prop_value': '110'}]}})
         self.assertEqual(ce.ammo_card(ammo), {21: '200', 22: '20', 16: '15', 15: '0.5', 163: '250', 164: '110',
-                                              165: '10'})
+                                              165: '10', 176: '100'})
+
+    def test_an_ammo_card_shows_the_rounds_own_bonuses(self):
+        lines = [{'prop_id': 191, 'prop_value': '0'}, {'prop_id': 192, 'prop_value': '0'}]
+        ammo = config({'data': {'k_damage': 1.0, 'buck_shot': 1, 'k_arp': 1.0, 'muzzle_speed': 480.0,
+                                'k_max_damage_distance': 1.0, 'k_min_damage_distance': 1.0, 'k_min_damage_amount': 1.0,
+                                'srp_wall_pierce': 0.4, 'srp_chamber_time_k': 0.75},
+                       'parameters': {'clip_size': 10, 'clip_weight': 0.3}, 'ui_desc': {'props_list': lines}})
+        card = ce.ammo_card(ammo)
+        self.assertEqual((card[192], card[191]), ('0.4', '0.333333'))
+        without = config({'data': {'k_damage': 1.0, 'buck_shot': 1, 'k_arp': 1.0, 'muzzle_speed': 480.0,
+                                   'k_max_damage_distance': 1.0, 'k_min_damage_distance': 1.0, 'k_min_damage_amount': 1.0,
+                                   'srp_wall_pierce': 0.4},
+                          'parameters': {'clip_size': 10, 'clip_weight': 0.3}})
+        with self.assertRaisesRegex(ValueError, 'card line 192'):
+            ce.ammo_card(without)
 
     def test_a_throwable_card_shows_the_damage_on_one_body(self):
         grenade = config({'data': {'splash_max_damage': 1.3, 'splash_radius': 10, 'splash_affected_bodies': [6, 0, 1],

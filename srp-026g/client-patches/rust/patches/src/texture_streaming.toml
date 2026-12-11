@@ -8,6 +8,8 @@ patch = 137
 [[hook]]
 site = "streaming.update"
 handler = "on_update"
+# after patch 176's look at the frame's turn (order 1), which leaves the function to this
+order = 2
 
 # resource_manager::get_texture_video_memory_size (0x3BE280): the registry's texture memory
 # without the "$user$" textures, for the renderer's statistics.

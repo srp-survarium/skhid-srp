@@ -92,6 +92,8 @@ mod walk_gait;
 pub mod narrow;
 mod run_ins;
 mod wall_give_back;
+#[cfg(test)]
+mod tie_fixture;
 /// [CPU hot paths] The route search's lookups made at load time, for the bots ([`hot::HotIndex`]): outside the grid key.
 mod hot;
 pub use hot::{HotIndex, HotOpen, LinkBias};
@@ -108,6 +110,7 @@ mod gap_flown;
 pub mod held_floors;
 mod line_tops;
 pub mod memo;
+pub mod readset;
 mod rest_floors;
 pub mod profile;
 pub mod timing;
@@ -1525,16 +1528,17 @@ pub struct WalkGrid {
     nx: usize,
     nz: usize,
     body: Body,
-    /// Per cell, its first node; `nx * nz + 1` entries.
-    start: Vec<u32>,
+    /// Per cell, its first node; `nx * nz + 1` entries. [read-set keys] This table and the four per node below are
+    /// [`readset::Recorded`]: a memo job's reads of them are noted ([`readset`]).
+    start: readset::Recorded<u32, true>,
     /// Per node.
-    cell_of: Vec<u32>,
-    height: Vec<f32>,
-    ceiling: Vec<f32>,
+    cell_of: readset::Recorded<u32, false>,
+    height: readset::Recorded<f32, false>,
+    ceiling: readset::Recorded<f32, false>,
     /// [A389] While the grid is built, per node: the lowest point of the `walk` faces under a floor that is on them in its cell
     /// (the client takes UP as the ground's normal on a `walk` face whatever its slope, its down sweep 0x84420 / 0x845ED: a body
     /// stands anywhere on it, not only at the cell's top); the floor's own height for any other. Empty in a grid read back.
-    walk_low: Vec<f32>,
+    walk_low: readset::Recorded<f32, false>,
     /// Per node and direction ([`DIRS`]), the floor it links to: that
     /// floor's index among the floors of its cell, [`NO_LINK`] for none.
     to: Vec<[u8; 8]>,
@@ -1793,6 +1797,11 @@ impl OffFinalizeStats {
 /// Counts of a build, for logs and the docs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BuildStats {
+    /// [tie-safe] For each kind of play the build settles ([`crate::controller::ties::Site::name`]): how many it played, how
+    /// many of them met a tie turning on the order of its contacts and were played again in another order, and of those how
+    /// many answered otherwise there and took the answer that claims less. Jobs the memo served are not played, and not
+    /// counted.
+    pub ties: Vec<(&'static str, u64, u64, u64)>,
     pub triangles_used: usize,
     pub spans: usize,
     pub floors: usize,
@@ -1993,6 +2002,8 @@ impl WalkGrid {
         let nx = (((area[2] - x0) / cell).max(0.0) as usize) + 1;
         let nz = (((area[3] - z0) / cell).max(0.0) as usize) + 1;
         let mut stats = BuildStats::default();
+        // [tie-safe] The build's counts start here (its thread's, and its workers' as they end).
+        let _ = crate::controller::ties::take_counts();
         let _ = rim::press_choice::take();
         let _ = rim::press_choice::take_rests();
         let mut clock = timing::Clock::start();
@@ -2124,11 +2135,11 @@ impl WalkGrid {
             nx,
             nz,
             body,
-            start,
-            cell_of,
-            height,
-            ceiling,
-            walk_low,
+            start: start.into(),
+            cell_of: cell_of.into(),
+            height: height.into(),
+            ceiling: ceiling.into(),
+            walk_low: walk_low.into(),
             to: Vec::new(),
             how: Vec::new(),
             piece: Vec::new(),
@@ -2445,7 +2456,7 @@ impl WalkGrid {
         clock.lap("ramp faces");
         stats.floors_kept = grid.len();
         // [A389] The walk faces' low points are the build's only (a grid read back has none).
-        grid.walk_low = Vec::new();
+        grid.walk_low = Vec::new().into();
         grid.warm();
         clock.lap("warm");
         stats.timing = clock.finish();
@@ -2463,6 +2474,7 @@ impl WalkGrid {
             }
             profile::finish();
         }
+        stats.ties = crate::controller::ties::named(crate::controller::ties::take_counts());
         (grid, stats)
     }
 
@@ -3412,10 +3424,10 @@ impl WalkGrid {
             remap(&mut p, &mut tables.drop_speeds);
             (*a, *b) = p;
         }
-        self.cell_of = cell_of;
-        self.height = height;
-        self.ceiling = ceiling;
-        self.walk_low = walk_low;
+        self.cell_of = cell_of.into();
+        self.height = height.into();
+        self.ceiling = ceiling.into();
+        self.walk_low = walk_low.into();
         let mut start = Vec::with_capacity(self.start.len());
         let mut node = 0usize;
         for c in 0..self.nx * self.nz {
@@ -3425,7 +3437,7 @@ impl WalkGrid {
             }
         }
         start.push(node as u32);
-        self.start = start;
+        self.start = start.into();
         // The walks of each given-back floor: in each direction the nearest floor in height a step away with the room to crouch.
         for a in (0..total).filter(|&a| given[a]) {
             let (i, k) = self.cell_xz(self.cell_of[a] as usize);
@@ -3642,13 +3654,13 @@ impl WalkGrid {
                 alive[k - 1]
             });
         };
-        keep(&mut self.height);
-        keep(&mut self.ceiling);
+        keep(self.height.raw_mut());
+        keep(self.ceiling.raw_mut());
         if !self.walk_low.is_empty() {
-            keep(&mut self.walk_low);
+            keep(self.walk_low.raw_mut());
         }
         let mut k = 0;
-        self.cell_of.retain(|_| {
+        self.cell_of.raw_mut().retain(|_| {
             k += 1;
             alive[k - 1]
         });
@@ -3735,7 +3747,7 @@ impl WalkGrid {
             }
         }
         start.push(node as u32);
-        self.start = start;
+        self.start = start.into();
     }
 
     pub fn len(&self) -> usize {
@@ -3845,7 +3857,7 @@ impl WalkGrid {
             digest.f32(value);
         }
         digest.len(self.start.len());
-        self.start.iter().for_each(|&first| digest.u32(first));
+        self.start.raw().iter().for_each(|&first| digest.u32(first));
         digest.len(self.len());
         for node in 0..self.len() {
             digest.u32(self.cell_of[node]);
@@ -4010,10 +4022,10 @@ impl WalkGrid {
             for value in self.body.values() {
                 out.f32(value)?;
             }
-            out.plain(&self.start, |v| v.to_le_bytes())?;
-            out.plain(&self.cell_of, |v| v.to_le_bytes())?;
-            out.plain(&self.height, |v| v.to_bits().to_le_bytes())?;
-            out.plain(&self.ceiling, |v| v.to_bits().to_le_bytes())?;
+            out.plain(self.start.raw(), |v| v.to_le_bytes())?;
+            out.plain(self.cell_of.raw(), |v| v.to_le_bytes())?;
+            out.plain(self.height.raw(), |v| v.to_bits().to_le_bytes())?;
+            out.plain(self.ceiling.raw(), |v| v.to_bits().to_le_bytes())?;
             out.plain(&self.to, |v| *v)?;
             out.plain(&self.how, |v| v.to_le_bytes())?;
             out.plain(&self.piece, |v| v.to_le_bytes())?;
@@ -4171,11 +4183,11 @@ impl WalkGrid {
                     nx: usize::try_from(nx).map_err(|_| "too many cells")?,
                     nz: usize::try_from(nz).map_err(|_| "too many cells")?,
                     body: Body::from_values(body),
-                    start: input.plain(u32::from_le_bytes)?,
-                    cell_of: input.plain(u32::from_le_bytes)?,
-                    height: input.plain(float)?,
-                    ceiling: input.plain(float)?,
-                    walk_low: Vec::new(),
+                    start: input.plain(u32::from_le_bytes)?.into(),
+                    cell_of: input.plain(u32::from_le_bytes)?.into(),
+                    height: input.plain(float)?.into(),
+                    ceiling: input.plain(float)?.into(),
+                    walk_low: Vec::new().into(),
                     to: input.plain(|bytes: [u8; 8]| bytes)?,
                     how: input.plain(u32::from_le_bytes)?,
                     piece: input.plain(u32::from_le_bytes)?,
@@ -4497,7 +4509,7 @@ impl WalkGrid {
         if self.start.len() != cells + 1
             || self.start[0] != 0
             || self.start[cells] as usize != n
-            || self.start.windows(2).any(|w| w[0] > w[1])
+            || self.start.raw().windows(2).any(|w| w[0] > w[1])
         {
             return Err("bad cell starts".into());
         }
@@ -4553,7 +4565,7 @@ impl WalkGrid {
             }
         }
         // A cell's floors fit the way back's index ([`WAY_OFF`]).
-        if self.start.windows(2).any(|w| w[1] - w[0] >= u32::from(WAY_OFF)) {
+        if self.start.raw().windows(2).any(|w| w[1] - w[0] >= u32::from(WAY_OFF)) {
             return Err("a cell of too many floors".into());
         }
         // The off-mesh links: in order, in range, of an off-mesh kind, the
@@ -5744,7 +5756,7 @@ impl WalkGrid {
     /// band.
     pub(super) fn stand_gap(&self, f: NodeId, y: f32) -> f32 {
         let h = self.height[f as usize];
-        let low = self.walk_low.get(f as usize).copied().unwrap_or(h);
+        let low = self.walk_low.get_or(f as usize, h);
         if y > h {
             y - h
         } else if y < low {
@@ -5809,17 +5821,14 @@ impl WalkGrid {
             index(area[1], self.z0, self.nz).max(0),
             index(area[3], self.z0, self.nz).min(self.nz as i64 - 1),
         );
+        // [read-set keys] Cell by cell: each cell's floors by its own two `start` entries, so a memo job that reads them notes
+        // every cell of the area (`readset`), an empty one between two others too.
         (k0..=k1).flat_map(move |k| {
             let row = k as usize * self.nx;
-            let (a, b) = if i0 <= i1 {
-                (
-                    self.start[row + i0 as usize],
-                    self.start[row + i1 as usize + 1],
-                )
-            } else {
-                (0, 0)
-            };
-            a..b
+            (i0..=i1).flat_map(move |i| {
+                let c = row + i as usize;
+                self.start[c]..self.start[c + 1]
+            })
         })
     }
 

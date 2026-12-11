@@ -56,6 +56,9 @@ const EXAMPLE_WEAPON: &str = "vssk";
 const EXAMPLE_ROUND: &str = "ammo_12.7x54_vps";
 const EXAMPLE_ARMOUR: &str = "ren_torso_6";
 const EXAMPLE_DISTANCE: f32 = 60.0;
+/// The gun the slowdown card starts from: an assault rifle of 0.15, whose stopping power roll moves
+/// its hits to the cap.
+const SLOW_WEAPON: &str = "ak_74m";
 /// The grenade the blast card shows.
 const GRENADE: &str = "rgd-5";
 /// The kit modifiers whose sources (items, rolls, sets, skills) the live cards toggle.
@@ -102,6 +105,9 @@ const POTENT_PAINKILLER_MS: [f32; 4] = [0.0, 5000.0, 6000.0, 7000.0];
 /// The stamina's regeneration starts this long after its last spending (0x3297C6): the exe's own
 /// constant, in no data, no patch and no crate.
 const STAMINA_PAUSE_S: f32 = 1.0;
+/// A gait under its speed cap takes a new slow over this ramp of its clip's rate (the time-scale
+/// transition `new_time_scale` 0x3A28D0, `stagger_and_legs.md`): the exe's own.
+const SLOW_RAMP_S: f32 = 0.3;
 
 /// A respawn's time goes up to the match's next tick (the respawn rule, 0x316AA0:
 /// `docs/notes/rules_and_score.md`).
@@ -158,6 +164,11 @@ struct Player {
     weight_spend: f32,
     max_stagger: f32,
     stagger_s: f32,
+    /// The forward run's speed, m/s (`movement_speed/desired/walk_fwd`): the cap of a body's
+    /// speed while it does not sprint (`base_player::max_speed` 0x2DC010).
+    run: f32,
+    /// The sideways run's speed, m/s (`movement_speed/desired/walk_side`): under that cap.
+    strafe: f32,
     safe_fall: f32,
     fatal_fall: f32,
     fall_damage: f32,
@@ -174,6 +185,10 @@ impl Player {
         let stamina = player.req("stamina_params").expect("its stamina_params");
         let stagger = player.req("stagger_params").expect("its stagger_params");
         let fall = player.req("fall_params").expect("its fall_params");
+        let desired = player
+            .req("movement_speed")
+            .and_then(|speeds| speeds.req("desired"))
+            .expect("its movement_speed.desired");
         let breath = player
             .req("character_breath_vibration_params")
             .expect("its character_breath_vibration_params");
@@ -193,6 +208,8 @@ impl Player {
             weight_spend: f(stamina, "max_carried_weight_spending_speed_modifier"),
             max_stagger: f(stagger, "max_stagger"),
             stagger_s: f(stagger, "stagger_duration"),
+            run: f(desired, "walk_fwd"),
+            strafe: f(desired, "walk_side"),
             safe_fall: f(fall, "harmless_height"),
             fatal_fall: f(fall, "fatal_height"),
             fall_damage: f(fall, "fatal_damage"),
@@ -1624,6 +1641,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
                 "srp_wall_pierce": 0.0,
             },
             "stopping_power": w.stopping_power,
+            "rpm": w.rounds_per_minute,
             "stamina_damage": w.stamina_damage,
             "aim_time": w.aim_time,
             "chamber": if w.has_chamber { w.chamber_a_round_time } else { 0.0 },
@@ -1676,6 +1694,14 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
                 first["rounds"][0].as_str().unwrap_or_default().to_owned(),
             )
         });
+    // The slowdown card's gun, if the data has it.
+    let slow_gun = weapons
+        .iter()
+        .find(|w| w["key"] == SLOW_WEAPON)
+        .map_or_else(
+            || json!({ "weapon": example_gun.0, "round": example_gun.1 }),
+            |w| json!({ "weapon": w["key"], "round": w["rounds"][0] }),
+        );
     let example_armour = damage::armour_named(EXAMPLE_ARMOUR).map_or(0.3, |a| a.of("front"));
     let rolls = |path: &str| -> Vec<f32> {
         let mut values: Vec<f32> = Modifications::shared()
@@ -1751,6 +1777,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "round": example_gun.1,
             "distance": EXAMPLE_DISTANCE,
             "armour": example_armour,
+            "slow": slow_gun,
         },
         "rolls": {
             "stopping": rolls("parameters/stopping_power"),
@@ -1769,7 +1796,7 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
             "reload": roll_glyph("parameters/reload_time"),
             "aim": roll_glyph("parameters/aim_time"),
         },
-        "stagger": { "cap": player.max_stagger, "window": player.stagger_s },
+        "stagger": { "cap": player.max_stagger, "window": player.stagger_s, "ramp": SLOW_RAMP_S },
         "spring": {
             "mod": spring.map_or(0.0, |s| s.1),
             "aim": spring.map_or([0.0, 0.0], |s| s.2),
@@ -1786,6 +1813,8 @@ fn data(lang: Lang, player: &Player, players: &[Shown]) -> String {
         "strong_bones": STRONG_BONES_STEP,
         "player": {
             "sprint": player.sprint,
+            "run": player.run,
+            "strafe": player.strafe,
             "breath_hold": player.breath_hold,
             "min_weight": player.min_weight,
             "max_weight": player.max_weight,
@@ -1955,10 +1984,27 @@ pub(crate) fn body(lang: Lang, players: &[Shown]) -> String {
     let movement_cards = [
         card(
             &lang.t("Slowdown from hits"),
-            &[lang.tf(
-                "Slow = stopping power of the hits in the last {window}, added; at most {cap}",
-                &[("window", &secs(player.stagger_s)), ("cap", &percent(player.max_stagger))],
-            )],
+            &[
+                lang.tf(
+                    "Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}",
+                    &[("window", &secs(player.stagger_s)), ("cap", &percent(player.max_stagger))],
+                ),
+                lang.tf(
+                    "Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}",
+                    &[("ramp", &secs(SLOW_RAMP_S))],
+                ),
+                // Counted on one replayed match (stagger_and_legs.md, "Counted"): single hits
+                // of any size, the other gaits' a median.
+                lang.tf(
+                    "Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}",
+                    &[
+                        ("forward", &percent(0.664)),
+                        ("under", &percent(0.815)),
+                        ("slide", &secs(0.35)),
+                        ("back", &secs(0.85)),
+                    ],
+                ),
+            ],
             "",
             Some("slow"),
         ),

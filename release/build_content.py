@@ -760,7 +760,7 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
 def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache, derive_bin):
     """A movie whose movie.json derives tables from the game data (`derived`: the lobby's, what each
     item can roll and the weapons' second sights) built again with them, made by srp-lobby-tables of
-    the base with every gameplay/ and localization/ file built over it (the packs, the edit lists): what players' game
+    the base with every gameplay/, localization/ and game_materials/ file built over it (the packs, the edit lists): what players' game
     will read. Its code then goes into
     the movie as it is in `world` (with what the packs drew: flash_tree.py recoded). So whatever the
     manifest makes is what the movie shows, and nothing of it is kept by hand. Cached by the movie,
@@ -784,7 +784,7 @@ def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache,
         spec = flash_tree.load(movie_dir)
         over, out = work / 'derived' / name / 'files', work / 'derived' / name / 'tables'
         over.mkdir(parents=True)
-        for path in (p for p in world if p.startswith(('gameplay/', 'localization/'))):
+        for path in (p for p in world if p.startswith(('gameplay/', 'localization/', 'game_materials/'))):
             (over / path).parent.mkdir(parents=True, exist_ok=True)
             (over / path).write_bytes(world.data(path))
         patches = [arg for archive in base[1:] for arg in ('--patch', archive)]
@@ -1935,64 +1935,6 @@ def memory_check(base, world, cache):
           f'{len(over)} known ({", ".join(over) if len(over) < 6 else f"{over[0]}, ..."})')
 
 
-def pierce_check(rows, tree, base, world, cache):
-    """Every pierce line (an add_entry with `pierce_line`, content_edit.pierce_lines) is what the final
-    files make: a row after the list's that retunes a weapon's or a round's piercing, a material's
-    armour or what fires what, or adds a gun or a round, leaves a line stale or missing (and a
-    weapon the list's _inputs does not declare, a line computed without it), and is a Problem. Its
-    findings are cached by the lines and the bytes of every file it reads."""
-    ce = own_content_edit()
-    lines = [(name, entry) for kind, name, source, _, _ in rows
-             if kind == 'edit' and source == '-' and name.endswith('.json')
-             for entry in json.loads((edits_dir(tree) / name).read_text(encoding='utf-8')).get('add_entry', [])
-             if 'pierce_line' in entry]
-    if not lines:
-        print('pierce lines: none listed')
-        return
-    known = set(base.of) | set(world)
-    # Every item config the dictionary can pair, read once.
-    needed = sorted(p for p in known if p.startswith('gameplay/items/') and p.endswith('.options'))
-    needed += [ce.GAME_MATERIALS, ce.DICTIONARY]
-    digests, _ = base.digests([p for p in needed if p not in world], keep=False)
-    modules = sorted(p for p in Path(ce.__file__).parent.glob('*.py') if not p.name.startswith('test_'))
-    key = Cache.key('pierce lines', code_digest(pierce_check), files_digest(modules), sys.version, lines,
-                    [(p, world.sha256(p) if p in world else digests[p]) for p in needed])
-    found = cache.get(key)
-    if found:
-        problems, checked = found[1]
-        report_pierce(problems, checked)
-        return
-    files = base.game.get(base.archives, [p for p in needed if p not in world])
-    files.update({p: world.data(p) for p in needed if p in world})
-    files = {p: bytearray(b) for p, b in files.items()}
-    problems, checked = [], 0
-    for name, entry in lines:
-        try:
-            want = ce.pierce_lines(files.__getitem__, set(files), entry['pierce_line'])
-        except ValueError as why:
-            raise Problem(f'{name}: {why}') from None
-        prop_id = entry['values']['prop_id']
-        paths = set(fnmatch.filter(files, entry['files']))
-        problems += [f'{path}: a pierce line, but not one of {entry["files"]} ({name})'
-                     for path in sorted(set(want) - paths)]
-        for path in sorted(paths):
-            have = ce.prop_text(files[path], prop_id)
-            if have != want.get(path):
-                problems.append(f'{path}: line {prop_id} says {have!r}, its data makes {want.get(path)!r} '
-                                f'({name}: a row after it changes what it is computed from)')
-        checked += len(want)
-    cache.put(key, {}, [problems, checked])
-    report_pierce(problems, checked)
-
-
-def report_pierce(problems, checked):
-    if problems:
-        for problem in problems:
-            print(f'PIERCE: {problem}')
-        raise Problem(f'{len(problems)} pierce line(s) the final data does not make: no patch made')
-    print(f'pierce lines: each of {checked} round(s) what its final data makes')
-
-
 def clothing_check(base, world):
     """Reject low boot shafts selecting the variants for medium/tall boots.
     Measure the stock classes, then check the final composed meshes/configs,
@@ -2147,8 +2089,6 @@ def main():
                 type_check(rows, args.tree, base_layers, world, cache, whole=not args.quick)
             with timed('the lamps'):
                 lamp_check(world, cache)
-            with timed('the pierce lines'):
-                pierce_check(rows, args.tree, base_layers, world, cache)
             with timed('the Keeper pool'):
                 keeper_check(rows, base_layers, world)
             with timed('the grass'):

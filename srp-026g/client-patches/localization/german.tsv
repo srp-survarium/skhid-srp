@@ -2342,6 +2342,7 @@ st_confirm	Bestätigen
 st_conflict_message	Diese Bindung wird folgender verändern:
 st_convert_weapon_slot_to_pocket_description	Sie bekommen zusätzlich platz für die spez.Mittel, aber Sie können die zweiten Waffen nicht ausrüsten.
 st_convert_weapon_slot_to_pocket_name	Habarschik
+st_cop_close_combat_name	Nahkampf
 st_cost	Wert
 st_count	Anzahl
 st_craft	Verbesserung
@@ -3239,7 +3240,7 @@ st_online_store	Gold einkaufen
 st_onyx_activation_hint	Onyx aktiviert! Treffer verursachen %s Sekunden lang weniger Schaden und durchdringen weniger Panzerung.
 st_onyx_pickup_hint	Das Artefakt der Onyx. Verringert den Verlust und Penetration der in den Spieler fliegenden Geschosse um {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%} %.
 st_open	Öffnen 
-st_options_2taa	2xTAA
+st_options_2taa	TAA
 st_options_adjust_gamma	Gamma:
 st_options_apply	Verwenden
 st_options_cancel	Aufhebung 
@@ -3865,7 +3866,7 @@ st_srp_ammo_slug	Flintenkugel
 st_srp_ammo_socom16_desc	Panzerbrechende Patronen 7,62x51 M59 für das SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Munitionswerte
-st_srp_antialiasing_hint	Glättet gezackte Kanten.\n+ 2xTAA: ein ruhiges Bild in Bewegung, scharf im Stand; FXAA: fast kostenlos\n- 2xTAA: in Bewegung etwas weicher, etwas Bildrate; FXAA macht das Bild weicher\n- Aus: Geländer, Drähte und Gras flimmern in Bewegung
+st_srp_antialiasing_hint	Glättet gezackte Kanten.\n+ TAA: ein ruhiges Bild in Bewegung, scharf im Stand; FXAA: fast kostenlos\n- TAA: in Bewegung etwas weicher, etwas Bildrate; FXAA macht das Bild weicher\n- Aus: Geländer, Drähte und Gras flimmern in Bewegung
 st_srp_ao_quality_hint	Weiche Schatten in Ecken und wo Dinge sich berühren.\n+ HDAO ist ruhiger als SSAO; SSDO dämpft auch Lampen- und Sonnenlicht\n- Jede Stufe kostet Bildrate, SSDO am meisten\n- SSAO kann schwache Streifen auf schrägen Wänden zeigen
 st_srp_armor_zone_arms	Arme
 st_srp_armor_zone_back	Rücken
@@ -4381,6 +4382,7 @@ st_srp_map_chemical_plant_v011	Chemiebetrieb (v0.11)
 st_srp_map_chemical_plant_v021	Chemiebetrieb (v0.21)
 st_srp_map_cologne	Köln
 st_srp_map_cologne_v069	Köln (v0.69)
+st_srp_map_cop_close_combat	Nahkampf
 st_srp_map_cs_mp_atp	Parkplatz
 st_srp_map_cs_mp_bath	Versuchsbecken
 st_srp_map_cs_mp_darkvalley	Dunkles Tal
@@ -4520,7 +4522,7 @@ st_srp_players_favourite_weapon	Lieblingswaffe
 st_srp_players_title	Spieler
 st_srp_points_spent	Vergebene Punkte
 st_srp_possible_modifiers	Mögliche Modifikatoren
-st_srp_post_process_quality_hint	Sonnenstrahlen, Bewegungsunschärfe und ruhige Schattierung.\n+ Hoch: feinste Sonnenstrahlen, Umgebungsverdeckung ohne Flimmern\n- Kostet etwas Bildrate\n- Minimal: keine Bewegungsunschärfe, 2xTAA verschmiert Bewegtes
+st_srp_post_process_quality_hint	Sonnenstrahlen, Bewegungsunschärfe und ruhige Schattierung.\n+ Hoch: feinste Sonnenstrahlen, Umgebungsverdeckung ohne Flimmern\n- Kostet etwas Bildrate\n- Minimal: keine Bewegungsunschärfe, TAA verschmiert Bewegtes
 st_srp_pvb_at_limit	Die Höchstzahl an Bot-Matches läuft bereits, versuche es in einer Minute erneut
 st_srp_pvb_at_limit_count	Die Höchstzahl an Bot-Matches läuft bereits (%1$s/%2$s), versuche es in einer Minute erneut
 st_srp_pvb_busy	%1$s (belegt)
@@ -4554,6 +4556,7 @@ st_srp_regeneration_delay	Heilung nach
 st_srp_regeneration_label	Heilung
 st_srp_regeneration_stamina	Energie Wiederherstellung
 st_srp_regeneration_to	Heilung auf %1$s dauert
+st_srp_render_scale	3D-Renderauflösung
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Wie das Spiel die Grafikkarte ansteuert. Gilt nach einem Neustart.\n+ Vulkan: auf manchen PCs flüssiger\n- Vulkan braucht mehr Speicher und kann auf mancher AMD-Grafik abstürzen
@@ -4816,7 +4819,7 @@ st_srp_vulkan_dedicated_gpu_hint	Wählt auf Laptops die stärkere Grafikkarte.\n
 st_srp_vulkan_frame_limit	Bildratenlimit
 st_srp_vulkan_frame_limit_hint	Begrenzt, wie viele Bilder pro Sekunde das Spiel zeichnet.
 st_srp_vulkan_low_latency	Eingabeverzögerung senken
-st_srp_vulkan_low_latency_hint	Das Spiel reagiert schneller auf die Maus.\n+ Zielen reagiert schneller\n- Kann auf manchen PCs weniger flüssig wirken
+st_srp_vulkan_low_latency_hint	Jedes Bild entsteht aus deiner neuesten Eingabe.\n+ Zielen reagiert bis zu ein Bild früher\n- Weniger Bilder pro Sekunde, wenn der Prozessor bremst\nMit Vulkan wirkt ein Teil erst nach dem Neustart.
 st_srp_vulkan_off	Aus
 st_srp_vulkan_options	Vulkan-Optionen
 st_srp_vulkan_overlay	Leistungsanzeige

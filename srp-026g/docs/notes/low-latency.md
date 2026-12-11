@@ -1,7 +1,7 @@
 # Reduce input lag with DirectX 11 (patch 349)
 
 The owner, 2026-12-10: "0.69 had option to reduce input delay in the engine, we only have this for
-dxvk". Our "Reduce input lag" (`srp_dxvk_low_latency`, the Vulkan options' panel) gave DXVK its
+dxvk". Our "Reduce input lag" (`srp_dxvk_low_latency`, then in the Vulkan options' panel) gave DXVK its
 `dxvk.latencySleep` and nothing else; players on the default DirectX 11 renderer had no such option.
 This note says what retail 0.69d0's option does, what 0.26g does in the same place, and what patch
 349 changes.
@@ -90,7 +90,8 @@ thread where Sleep(1) was.
 ## Patch 349
 
 - **One setting, both renderers:** `srp_dxvk_low_latency on|off` in user.cfg (patch 83's console
-  variable, the Vulkan options' "Reduce input lag"; the name kept, as `srp_dxvk_frame_limit` kept its
+  variable, "Reduce input lag", a checkbox row of the Graphics tab's right column under "Performance
+  readout" with either renderer since 2026-12-11, dxvk-option.md; the name kept, as `srp_dxvk_frame_limit` kept its
   name when the frame rate limit went to both renderers). Read at every logic frame: Apply takes
   effect at the next frame. With DXVK it also still gives DXVK `dxvk.latencySleep` at the next start,
   as before; the two add up, as DXVK's latency sleep assumes the game reads its input after Present

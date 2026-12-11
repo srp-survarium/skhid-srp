@@ -94,7 +94,7 @@ The srp-021d option-B patch borrowed the ignored 0x59 as its "upload request"; i
 | event horizon | server 250, client `max_ping_time_in_ms`+250 (0x1DC92D) | same choice at 0x2D5691..0x2D56A4; stored at `game_world_core`+0x18FB4 by the ctor (0x2D00C7) | same. PROVEN |
 | `max_ping_time_in_ms` | option 0x56D8C20, default 250, max 1000 | option object 0xAA1DF8 (name 0xA0F0D8), value at 0xA71148 = 250, min 250 (0xAA1E3C), max 1000 (0xAA1E40); initialiser 0x854900 | same values. PROVEN |
 | tick | 50 ms (C7F0) | 50 ms (`game_world_core`+0x18FBC := 0x32 at 0x2D00CD) | same. PROVEN |
-| history items | server 1, client 11 (0x1DC8C1) | server 1, client (max_ping+250)/50+1 = 11, 128 with `-debug_hash_mismatch` (0x2CBFDC) | same. PROVEN |
+| history items | server 1, client 11 (0x1DC8C1) | server 1, client (max_ping+250)/50+1 = 11, 128 with `-debug_hash_mismatch` (0x2CBFDC); 21 from patch 353 on, the horizon unchanged (`resync_line_loss.md`) | same. PROVEN |
 | frozen until first snapshot | C80E, `move` 0x1CCCB4 | +0x18FDF; set by ctor 0x2D0130 (unless server or the second ctor flag); `move` 0x2D2E40 returns at once (0x2D2E4A); cleared only at 0x2D0FE7 in `deserialize` | same. PROVEN |
 | roster | fixed for the match; `match_options` holds `player_profile[20]` (0.21d match.md §2) | `game_world_core`+0x18FDC := 20 (0x2D00DD); `change_input` names a player index < 20 from the player table at +0x18FAC (stride 0x45FC) and calls anything else `<server>`/`<invalid>` (0x1FAC58..0x1FAC80); match options always carry 20 profiles (sibling static_info.md) | LIKELY same model, max 20 |
 | no client state upload | no C→S state message | no C→S message carries state (§1.1) | same. PROVEN |
@@ -120,7 +120,7 @@ Same shape as 0.21d (match.md §2), with the new ids and the sync generation:
 ### 2.3 Client send loop (`try_send_all` equivalent 0x27CBF0, called from 0x27CFB0)
 
 - Game time is quantised to 50 ms (`/50*50`, 0x27CC21..0x27CC2E). PROVEN.
-- Inputs: `synchronize<packet_sender>` 0x27E6D0 → per-player senders 0x27E9F0 / 0x27EB90: a node is sent when a history item has exactly its time and the player's changed bit (as 0.21d 0x1A34ED). An input whose time is off the 50 ms grid is only sent if its node is flagged "precise" (+0x24), as 0xDD; otherwise its changed bit is cleared and it is not sent (0x27EAB5..0x27EACC). PROVEN.
+- Inputs: `synchronize<packet_sender>` 0x27E6D0 → per-player senders 0x27E9F0 / 0x27EB90: a node is sent when a history item has exactly its time and the player's changed bit (as 0.21d 0x1A34ED). It starts at the first input event newer than the newest simulated time less the horizon (0x27E70C..0x27E75E, EAX from 0x27CD11): an older event is never sent. An input whose time is off the 50 ms grid is only sent if its node is flagged "precise" (+0x24), as 0xDD; otherwise its changed bit is cleared and it is not sent (0x27EAB5..0x27EACC). PROVEN.
 - Hash 0xDF: every 100 ms (static 0xA2B393C, lazily initialised from the object at 0xAA19F8 with default 0x64; LIKELY a command-line override exists, name not found), when `has_event_horizon_item` (0x2D1070) is true. That function returns false if the event-horizon item **was loaded from a snapshot** (item+0xC0BB9, set by the snapshot reader at 0x325134) or is newer than now − horizon. So no 0xDF is sent for a snapshot's own time. Same as 0.21d `pvp_match_core::is_there_event_horizon_item` 0x1DCBE6 (item+0xB9941). PROVEN, unchanged.
 - 0xE1 every 1000 ms (0x27CE02). PROVEN.
 - 0xDB after a 0xE6, on the next pass (flag +0x1F1C69, 0x27CE51). PROVEN.
@@ -193,7 +193,7 @@ Same shape as 0.21d (match.md §2), with the new ids and the sync generation:
 - Local `change_input` (the `from network` argument 0; path 0x1FB216..0x1FB416; 0.21d 0x1CB3AD): `g` = the grid point below the input's time (0x1FDCC0). It walks the player's local list (`[game_world_core+0x2FCC] + player*0x480`, newest first) for the newest node older than the input. PROVEN:
   - The input is **precise** if its `actions_mask` **bit 5** differs from that node's bit 5 and its time is off the 50 ms grid (0x1FB2AE..0x1FB2E6). Precise inputs become their own node with flag +0x24 and go out as 0xDD; the node before them is flagged precise too.
   - Otherwise, if that node is later than `g` and not precise, it is **pulled to the input's time and the input merged into it** (0x1FB2F2..0x1FB367: node time := T, contents combined by 0x2C5B60). This is 0.21d's "pulled back" behaviour (match.md §6), unchanged.
-  - Else a new node is appended. An off-grid input time is remembered in `+0x18FCC` (keeps the minimum; reset to −1 when a precise node is made). PROVEN; its use: not traced.
+  - Else a new node is appended. An off-grid input time is remembered in `+0x18FCC` (keeps the minimum; reset to −1 when a precise node is made in the waiting node's tick). PROVEN. Its use: `snap_input` 0x2D4E40 starts there and moves the waiting input onto its next grid tick once a frame has reached it; the sender takes it from that tick (client_patch.md 3.143, which also has what a frame 500 ms late does to it).
   - Which action bit 5 is: open (LIKELY fire or another action whose exact moment matters).
 
 ## 6. Static info (0xE4), match options and player profiles

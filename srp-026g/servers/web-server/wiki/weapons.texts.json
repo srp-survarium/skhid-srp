@@ -2040,6 +2040,9 @@
 "word": "Stamina damage"
 },
 {
+"word": "Wall penetration"
+},
+{
 "word": "Firing & handling"
 },
 {
@@ -2054,6 +2057,9 @@
 },
 {
 "word": "Reload time"
+},
+{
+"word": "Chambering time"
 },
 {
 "word": "Aim time"

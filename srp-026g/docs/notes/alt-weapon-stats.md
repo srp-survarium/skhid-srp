@@ -233,7 +233,8 @@ other than the aiming booster's sway (1210).
 | Throw speed (169); damage, stopping power, stamina damage (1, 132, 167); radius (23) | S27 Grenadier; S11; S12 | yes; the technical skills as lines |
 | Oxygen tank | the tank skills | yes, as its bonus lines |
 | Damage (1, a gun's) | S59 `melee_damage`: no source | nothing to show |
-| Dispersion (2), spread recovery (154), growth (155), max (159), sway cycle (158), distances and min damage (139..141), zoom (144), stamina damage (145), armour piercing (3), rate (4), stopping power (132), magazine (134), range, pellets, bullet speed | the weapon's own rolls and modules only (S1 `aiming_speed`, 154's, has no source) | nothing to add |
+| Dispersion (2), spread recovery (154), growth (155), max (159), sway cycle (158), zoom (144), rate (4), stopping power (132), magazine (134) | the weapon's own rolls and modules only (S1 `aiming_speed`, 154's, has no source) | nothing to add |
+| Damage, armour piercing (1, 3), bullet speed, Pierces (174), distances and min damage (139..141), chambering (160) | the round the kit loads (below, "The kit's round") | yes, since 2026-12-11 |
 | Armour (6), zones (194..201), back armour (186), weight (15), oxygen (11), anaesthetic after healing (187), fuse (168), defuse (170), a round's lines (16, 21, 22, 163, 174) | nothing of a kit (a piece's own rolls) | nothing to add |
 | Bonus lines (101..131, the srp kinds 171..191) on armour, boosters, weapons | each is the item's own share of a kit sum; nothing in a match changes a share (Bear Arms aside) | as shown |
 
@@ -248,6 +249,49 @@ Left out, and why:
   never on the base amplitudes the card shows: no one number of the row is true. Concentration
   and Steady Breath are a match's state (a drug, the tank on).
 - **Artefacts, drugs, injuries, the stance:** as above (a match's state).
+
+## The kit's round (2026-12-11)
+
+The owner, 2026-12-11: "when you press alt on weapon and you only have PT, I would expect it to show
+chambering time to change, penetration to change, etc." Held Alt, a weapon's card is the weapon
+with the round a match loads it with in the selected kit.
+
+- **Which round (PROVEN, read in the exe):** the inventory cook (`inventory_cook::on_subresources_loaded`,
+  0x2C7855..0x2C79E5) gives each weapon slot (7, 10) the kit's ammunition slots of the table
+  0x928780, in its order 8, 9, 11, 12, 19, 20, 21, 22, whose round pairs with the weapon (the
+  dictionary's `items_compatibility`, either order); `set_ammo_slots` (0x2E41D0) keeps them at +5ACh
+  and sets the current one (+5B1h) to 0; `weapon_core::initialize` binds +538h, the round its
+  bullets and its chambering take their data from, to slot +5ACh[+5B1h] (0x2E2A99..0x2E2B0A). So a
+  spawn loads the first of those slots, and the ammunition switch goes on to the next in a match.
+  Alt takes that first round (`MatchEffects.roundOf`), wherever the weapon's card is (shop,
+  inventory, the kit), as for the kit's other effects. Two kinds in the kit: the first slot's; the
+  other is a switch away. None: no round is loaded, and the rows a round changes read as the card
+  without Alt (the bars and the round rows the weapon's best round, the distances and chambering
+  the weapon's own).
+- **What it changes,** each as the match multiplies it (ammo_data::load 0x332440's keys), "the
+  card's -> with the kit's round" where they differ:
+
+| card row | the round's key | its card line | Alt |
+|---|---|---|---|
+| Damage (bar 1) | `k_damage` x `buck_shot` | 21 | x the round's (`WeaponDetails.roundFactor`); the card's is its best round's |
+| Armour piercing (bar 3) | `k_arp` | 22 | the same |
+| Bullet speed | `muzzle_speed` | 163 | the round's; the card's is the fastest |
+| Pierces (row 174) | `k_arp`, `srp_wall_pierce` | none (the lobby computes it, `PierceLine`) | the round's, with the weapon's own wall penetration roll; the card's the best round's, with the roll too |
+| Full damage up to, minimum damage from (139, 140) | `k_max_damage_distance`, `k_min_damage_distance` | 164 (both: ammo.tsv's cards refuse a round whose two differ) | x it |
+| Minimum damage (141) | `k_min_damage_amount` | 176 (since 2026-12-11) | x it, at most 100 % |
+| Chambering time (160) | `srp_chamber_time_k` (exe patch 342) | 191, the speed 1 / k - 1 | x k, then / max(0, 1 + S21) |
+| Stopping power (132) | `k_power` | none | 1 on every round: ammo.tsv's cards refuse another |
+| Stamina damage (145) | `k_stamina_damage` | none | the same |
+| Dispersion (bar 2) | `dispersion` | none | the same |
+
+  A round without a line changes nothing there: ammo.tsv's cards refuse a round whose factor
+  differs from none without its line (`content_edit.ammo_card`), so a retune that needs a line
+  stops the build instead of leaving Alt wrong.
+- **Left as before:** the rate of fire (4) of a bolt or pump weapon counts its chambering (the
+  stock card's rule, `weapon_card`), and no chambering speed (S21, the gloves, the round) moves it
+  under Alt: the card has one number for both, and the time it adds cannot be taken back out of it.
+- **The weapon's own wall penetration roll** (2112-2114) is in the Pierces row, with Alt and without,
+  since 2026-12-11 (`pierce_line.md`, "How it reaches the card").
 
 ## How
 

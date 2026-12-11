@@ -120,7 +120,7 @@ enum Lies {
 }
 
 /// How long an untaken drop's copy outlives its drop's end: past any
-/// rollback (a client's history is 550 ms; 128 items with
+/// rollback (a client's history is a second, patch 353; 128 items with
 /// -debug_hash_mismatch, 6.4 s), so that a pickup replayed by a rollback
 /// across the end finds it on every client and never cooks or waits in a
 /// tick.
@@ -191,7 +191,7 @@ struct Taken {
 }
 
 /// The picks a copy went to, the latest first. Within a rollback's reach
-/// (550 ms) a copy goes to a second pick when a respawn takes the copy its
+/// (550 ms for a relayed input, a second for an answer on an own one) a copy goes to a second pick when a respawn takes the copy its
 /// removal let go 50 ms before (Arms Race: its new pick at the spawn's
 /// time), or another place takes a copy let go; a rollback to before then
 /// names the first.

@@ -29,3 +29,11 @@ order = 2
 [[hook]]
 site = "postprocess.view_kept"
 handler = "on_drawn"
+
+# scene::update_streaming_data's start, before patch 137's (order 2), which
+# leaves by its `ret`: whether texture streaming has anything in flight or
+# loaded this frame, for "settled"
+[[hook]]
+site = "streaming.update"
+handler = "on_streaming"
+order = 1

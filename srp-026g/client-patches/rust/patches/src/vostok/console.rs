@@ -126,6 +126,16 @@ impl<'t> ConsoleArguments<'t> {
 /// The level of a line: info (as the console's own echo of a line, 0x1D67F).
 const INFO: u32 = 4;
 
+/// Runs `line` as the console runs a typed line (on_text_commit 0x1D6DB:
+/// `console_commands::execute(line, 2, 2)`), on the game's thread: the
+/// command its first word names, the rest its arguments; a render option's
+/// change is applied as one from the menu or user.cfg is.
+pub fn execute(_: &Thread, line: &CStr) {
+    // SAFETY: a NUL-ended line the function only reads (strchr, then a copy
+    // on its own stack), on the game's thread as the console's own call.
+    unsafe { raw::engine_console_execute(line.as_ptr().cast(), 2, CONSOLE) }
+}
+
 /// Writes `text` as a line of the game's log, channel "game", info, as
 /// log_message (0x111ED0) writes its callers' with the format "%s": only when
 /// the filters pass it (has_passed_filters, asked only while the log is
