@@ -99,6 +99,7 @@ pub fn free_search_memory() {
     grid::free_scratches();
     grid::controlled::free_pull_walks();
     regions::free_marks();
+    controller::free_query_buffers();
     trim_freed_memory();
 }
 
@@ -121,7 +122,7 @@ pub fn trim_freed_memory() {
 /// The bytes of the arrays this thread keeps between its searches
 /// ([`free_search_memory`]).
 pub fn search_memory_bytes() -> usize {
-    grid::scratch_bytes() + grid::controlled::pull_walks_bytes() + regions::marks_bytes()
+    grid::scratch_bytes() + grid::controlled::pull_walks_bytes() + regions::marks_bytes() + controller::query_buffers_bytes()
 }
 pub use math::{PhysicsPoint, Rotation, Transform, Vec3};
 pub use project::{
@@ -143,8 +144,16 @@ pub const CELL: f32 = 0.25;
 /// The version of what [`WalkGrid::build`] gives, in [`grid_key`]: raised
 /// with any change to the build that changes a grid (the pinned digest
 /// test in `grid.rs` fails until then), so a stored or shared grid of the
-/// old build is never taken for the new.
-pub const GRID_ALGO: u32 = 15;
+/// old build is never taken for the new. 18: [tie-safe] a tie may take away, never promote: a link's press is not chosen over
+/// the content order's own where the settling made another come out priced higher (`grid::rim`, `pinned`), and a floor
+/// the orders differ on is taken only where a body falls off it in one of them, not where it is only kept still where it was
+/// put (`grid::held_floors`); a sprint link's walking press is pinned as its own press is, and a link the settling took away
+/// opens no sweep the content order's own play never flew (`RimPress::own`). 17: [tie-safe] a play of the builder whose queries meet a tie that turns on the
+/// order of its contacts is played again in the content order turned round, and where the two answers differ the one that
+/// claims less is taken (`controller::ties`: no link, a floor not held, a drop refused): some floors and links of every map
+/// change. 16: [content order] the walker faces of a box are offered in the order of their content, not the faces' tree's
+/// (`controller::Collision::faces_in`): the nearest-face questions and the rays keep the first face at an equal measure.
+pub const GRID_ALGO: u32 = 18;
 /// The same for the gap links' pass ([`grid::gap`]), in [`grid_key_with_links`]
 /// only when a build makes them ([`OffMeshLinks::Gaps`]): a grid without
 /// them keys, builds and writes as before they were made. 5: [A385] the off-link record carries the share and a sprint link's
@@ -410,8 +419,12 @@ pub const MAP_GRID_KEY_ALGO: u32 = 3;
 /// (from a version 8 map data file). 0003: the ray looks offer a compound's children in its child tree's order too. 0004: and only
 /// the children whose box in the tree the ray crosses (the exe's `btRayAabb2`). 0005: and a sweep, only the children whose box
 /// in the tree meets the cast's volume in the compound's frame (`objectQuerySingle`'s compound branch, `collideTV`). 0006: that
-/// volume from the end's origin as the caller gives it, not rebuilt as the start plus the way.
-pub const SHAPES_TIE_ORDER_ALGO: u32 = 0x5388_0006;
+/// volume from the end's origin as the caller gives it, not rebuilt as the start plus the way. 0007: [content order] a sweep's
+/// parts are offered in the order of their content, not the world's tree's: across objects, and between children with no
+/// place in their compound, the first part offered keeps a tie, and by content that part is a matter of the parts the sweep
+/// meets alone; and a compound's child is offered only where its own world box meets the swept box. With the faces' order
+/// ([`GRID_ALGO`] 16), 2,078 of 1,438,927 job results of level_05's build change.
+pub const SHAPES_TIE_ORDER_ALGO: u32 = 0x5388_0007;
 
 /// One map ready for bots: its data, walk grid and sight tree.
 pub struct World {
@@ -614,7 +627,7 @@ impl World {
     }
 
     /// [incremental grids PR 5] The job memo's global inputs of [`Self::map_grid_memo`]'s build: what every site's jobs read
-    /// whole. The world (the walker triangles, the play area, the cell, the seeds, the spawns, the links' kind; for a build on
+    /// whole. The world (the play area, the cell, the links' kind; for a build on
     /// the game's shapes, `map_file`, the digest of the map file's bytes, with [`SHAPES_TIE_ORDER_ALGO`] and the source of
     /// [`controller::Collision::build_exe`] that makes them), and of the body what every job reads (the tick's settings, the
     /// caster, the walks' start: [`Body::controller`]); each site's key holds the body fields its jobs name ([`source::site_body`]).
@@ -622,26 +635,18 @@ impl World {
     /// rule change misses only the sites that reach it.
     pub fn memo_global(map: &MapData, walker: &[Triangle], map_file: u64, cell: f32, body: Body, links: OffMeshLinks) -> u128 {
         use grid::memo::MemoInput;
-        // [incremental grids] Not the walker triangles nor the map file whole: each job's window holds the world's faces and
-        // parts in its box ([`controller::Collision::window_digest`]), the floors there too, so a change elsewhere in the map
-        // leaves its results alone.
+        // [incremental grids] Not the walker triangles nor the map file whole: [read-set keys] each job's read set holds the
+        // floors it read and the world's faces and parts in the box its queries covered (`grid::memo::ReadSet`), so a change
+        // elsewhere in the map leaves its results alone.
         let _ = (walker, map_file);
         let mut d = digest::Digest128::default();
         d.str(b"area");
         map.play_area(AREA_MARGIN).iter().for_each(|v| v.feed(&mut d));
         d.str(b"cell");
         cell.feed(&mut d);
-        d.str(b"seeds");
-        let seeds = map.grid_seeds();
-        d.u64(seeds.len() as u64);
-        for v in &seeds {
-            [v.x, v.y, v.z].iter().for_each(|c| c.feed(&mut d));
-        }
-        d.str(b"spawns");
-        d.u64(map.spawns.len() as u64);
-        for spawn in &map.spawns {
-            [spawn.position.x, spawn.position.y, spawn.position.z].iter().for_each(|c| c.feed(&mut d));
-        }
+        // [read-set keys] Not the seeds and spawns, which a mode has its own of: no memo job reads them (no site's context holds
+        // them). The passes that read them (the reach cuts, the pockets) are the build's own, between the sites: what they keep is
+        // in the floors a job reads or the items its key holds. So a second mode's build opens the first one's memo.
         d.str(b"links");
         d.u32(match links {
             OffMeshLinks::None => 0,
