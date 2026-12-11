@@ -125,7 +125,7 @@ research = ah.research
 FT_EDITS, AH_EDITS = 'freeze-tag-maps-1.json', 'artefact-hunt-maps-1.json'
 CTB_EDITS = 'catch-the-battery-maps-1.json'
 AR_EDITS = 'arms-race-maps-1.json'
-PACK_ID, VERSION = 'artefact-hunt-maps', '5'
+PACK_ID, VERSION = 'artefact-hunt-maps', '6'
 FT_MODE, AH_MODE, TDM, FFA, CTB_MODE = 12, 13, 4, 8, 19
 AR_MODE = 20
 # Arms Race (docs/notes/arms-race.md): its loading-screen icon (SrvGameModeIcons frame 13); its gather
@@ -167,8 +167,9 @@ EDITS_DIR = HERE.parent / 'content-edit'
 # The stock Artifact Hunt config the new ones take the mode's values of.
 AH_TEMPLATE = 'artefact_hunt/level_01_day_ah.options'
 # A ported map's project names the level it is a version of: the donor's own level number, the same place
-# in every build (v021d_level_03 and v011e_level_03 are Vostok, v069d_level_01 Rudnya, v044a_level_09 London).
-PORTED = re.compile(r'^v[0-9]{3}[a-z]_(level_[0-9]{2})/')
+# in every build (v021d_level_03 and v011e_level_03 are Vostok, v069d_level_01 Rudnya, v044a_level_09 London;
+# an early build's weather has a folder of its own: v011w_level_03_evn).
+PORTED = re.compile(r'^v[0-9]{3}[a-z]_(level_[0-9]{2})(?:_evn|_rain)?/')
 # frame_offset: the share of the stock map's models that must stand at one offset in the ported map
 # (the fewest of the maps, Fort v0.21: 40 %), and the size of the cells the offsets are counted in (m).
 FRAME_SHARE, FRAME_CELL = 0.3, 0.05
@@ -739,14 +740,37 @@ def hunt_project_edits(edits, source, target, tdm, data, where):
     name = 'visual_name' if all('visual_name' in e for e in tdm['render_visuals']) else 'lib_name'
     last_visual, _ = ah.last(tdm['render_visuals'], (name, 'position', 'rotation', 'scale'), where)
     last_solid, _ = ah.last(tdm['collision_objects'], ('lib_name', 'position', 'rotation', 'cgroup', 'cmask'), where)
+    appended = {}
+
+    def append(section, entry):
+        # A project whose every entry carries keys the new one has not (0.11e's own projects, pack
+        # v011e-radar-weather: each render visual its `sectors`) has no entry to make it like: the
+        # new one is appended as it is, without the portal sectors a copy of another would bind it to.
+        values = {k: (ah.vector(v) if isinstance(v, tuple) else v) for k, v in entry.items()}
+        count = len(tdm[section]) + sum(1 for e in edits['add_entry'] if e['files'] == file and e['list'] == section)
+        edits.setdefault('append_entry', []).append({'file': file, 'list': section, 'expected_count': count
+                                                     + appended.get(section, 0), 'unique_key': None,
+                                                     'vectors': True, 'value': values})
+        appended[section] = appended.get(section, 0) + 1
+
+    def keyed(entries, entry):
+        return any(set(e) == set(entry) or (entry.get('visual_name') == entry.get('lib_name')
+                                            and set(e) == set(entry) - {'visual_name'}) for e in entries)
+
     for base in data['bases']:
         for entry in base['props']:
+            if not keyed(tdm['render_visuals'], entry):
+                append('render_visuals', entry)
+                continue
             like, values = like_of(tdm['render_visuals'], entry, ('visual_name', 'lib_name', 'position'), where)
             edits['add_entry'].append({'files': file, 'list': 'render_visuals', 'after': last_visual,
                                        'expected_files': 1, 'like': like, 'values': values})
         for entry in base['solids']:
-            like, values = like_of([e for e in tdm['collision_objects'] if '#' not in e['lib_name']], entry,
-                                   ('lib_name', 'position', 'cgroup', 'cmask'), where)
+            solids = [e for e in tdm['collision_objects'] if '#' not in e['lib_name']]
+            if not keyed(solids, entry):
+                append('collision_objects', entry)
+                continue
+            like, values = like_of(solids, entry, ('lib_name', 'position', 'cgroup', 'cmask'), where)
             edits['add_entry'].append({'files': file, 'list': 'collision_objects', 'after': last_solid,
                                        'expected_files': 1, 'like': like, 'values': values})
 

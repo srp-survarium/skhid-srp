@@ -2913,7 +2913,7 @@ st_level_09_name	London (v0.32)
 st_level_10_name	Radarska stanica Vostok (v0.21)
 st_level_11_name	Mamajev kurgan (v0.21)
 st_level_12_name	Hemijska fabrika (v0.11)
-st_level_13_name	Radarska stanica Vostok (v0.11)
+st_level_13_name	Radarska stanica Vostok (v0.11-skhid)
 st_level_14_name	Rudnja (v0.69)
 st_level_25_name	Škola (v0.21)
 st_level_26_name	Tarakanovski fort (v0.21)
@@ -2923,6 +2923,7 @@ st_level_29_name	Rudnja (v0.21)
 st_level_30_name	Keln (v0.69)
 st_level_31_name	Hemijska fabrika (v0.21)
 st_level_32_name	London (v0.42)
+st_level_33_name	Radarska stanica Vostok (v0.11)
 st_lifebone_activation_hint	Živokost je aktivirana! Sve kritične povrede su izlečene! Zdravlje je obnovljeno!
 st_lifebone_pickup_hint	Artefakt Živokost. Ubrzava obnovu zdravlja.
 st_lightning_quality_option	Kvalitet osvetljenja
@@ -4406,7 +4407,8 @@ st_srp_map_tarakanovsky_fort	Tarakanovski fort
 st_srp_map_tarakanovsky_fort_v021	Tarakanovski fort (v0.21)
 st_srp_map_vector	Laboratorija Vektor
 st_srp_map_vostok	Radarska stanica Vostok
-st_srp_map_vostok_v011	Radarska stanica Vostok (v0.11)
+st_srp_map_vostok_v011	Radarska stanica Vostok (v0.11-skhid)
+st_srp_map_vostok_v011e	Radarska stanica Vostok (v0.11)
 st_srp_map_vostok_v021	Radarska stanica Vostok (v0.21)
 st_srp_map_vostok_v069	Radarska stanica Vostok (v0.69)
 st_srp_matches_another_joining	Drugi igrač se pridružuje

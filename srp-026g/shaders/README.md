@@ -13,6 +13,7 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `fxc.sh` | the compiler, fxc under Wine |
 | `fxc.nix` | fetches and unpacks that compiler from Microsoft's installer |
 | `lights.sh` | `check`: rebuild and compare with the shipped blobs; `build`: blobs for a resources patch |
+| `v011w/`, `v011w.sh` | 0.11e's atmosphere programs from source, for the 0.11 weathers (below) |
 | `sm_4_0/ssao_contact.ps` | exe patch 240's ambient occlusion: 0.69d's contact occlusion (ssao_generate.ps) in 0.26g's SSAO pass, `/D SAMPLES=8` or `16`; written new, not rebuilt from a 0.26g blob |
 | `ao.sh` | `pack`: the content pack `ao-contact` (`ssao_contact.ps` and `ssao_contact_hq.ps`, new families) for `release/content.tsv` |
 | `sm_4_0/aberration.ps`, `overdose_pack.py` | the last post-process pass (aberration, sharpen, grain) as 0.26g draws it, and exe patch 94's overdose while `aberration_parameters.w` carries it; `overdose_pack.py <stock resources.db> <new pack folder>` builds the pack `overdose-view` (the four permutations with the aberration). |
@@ -71,3 +72,21 @@ the new DXBC. That folder is what `release/build-patch` packs into a resources p
 
 The release manifest lists the ambient occlusion, temporal AA and sun shadow packs. The point and spot
 light variants above are local builds.
+
+## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
+
+The 0.11 weathers' programs (`../docs/notes/v011-weather.md`). `v011w/` is vostok's 0.10b shader
+sources (`resources/sources/shaders/sm_4_0`, vostok commit 2abd75e36, GPL-3.0 as this repository): the
+four atmosphere programs, the post blend and the headers they include, with 0.11e's changes (the additive
+fog's near fade, the scattering tables' atmosphere; the post's exposure key, shoulder add-back, dark
+desaturation after the tone curve, light scattering in the bloom's place, grading at every quality,
+vignette from quality 2, bokeh at quality 3 only) and a switch `TARGET_026G` for 0.26g's constant layout.
+
+```
+v011w.sh check <0.11e resources.db>               # the four and all 24 post permutations byte-identical
+v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0.26g (pack v011e-radar-fog)
+```
+
+For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
+drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
+the engine finds every other constant and texture by name.

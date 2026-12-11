@@ -22,8 +22,11 @@ elevation grid for every map.
 | v021d_level_05 | Tarakanovsky Fort (v0.21) | 0.1172 | 177, 178 (ported, pack maps-021d-school-fort@4) |
 | v021d_level_04 | Chemical Plant (v0.21) | 0.1497 | 266, 267 (ported, pack maps-021d-chemical@1) |
 | level_09 | London | 0.1823 | 181-183 (skhid patch 14) |
-| v011e_level_03 | Vostok Radar Station (v0.11) | 0.1302 | 208, 209 (ported, patch 22) |
+| v011e_level_03 | Vostok Radar Station (v0.11-skhid) | 0.1302 | 208, 209 (ported, patch 22) |
 | v011e_level_04 | Chemical Plant (v0.11) | 0.1823 | 206, 207 (ported, patch 22) |
+| v011w_level_03 | Vostok Radar Station (v0.11), day | 0.1302 | 286, 287 (pack v011e-radar-weather@7, 0.11e's own day; v011e_level_03's image) |
+| v011w_level_03_evn | Vostok Radar Station (v0.11), evening | 0.1302 | 272, 273 (pack v011e-radar-weather@7; v011e_level_03's image) |
+| v011w_level_03_rain | Vostok Radar Station (v0.11), rain | 0.1302 | 274, 275 (pack v011e-radar-weather@7; v011e_level_03's image) |
 | v069d_level_01 | Rudnya (v0.69) | 0.1693 | 204, 216, 217 (ported, patch 40) |
 | v069d_level_03 | Vostok Radar Station (v0.69) | 0.1302 | 258, 259 (ported, pack vostok-069d@6, patch 75) |
 | v069d_level_02 | School (v0.69) | 0.1432 | 256, 299, 257 (ported, pack school-069d@9) |

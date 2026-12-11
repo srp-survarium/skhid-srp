@@ -524,6 +524,9 @@ impl Place {
             Some((prefix, rest)) if reads_as_a_build(prefix) => rest,
             _ => folder,
         };
+        // an early build's weather has a folder of its own, `level_MM_evn` or `level_MM_rain`
+        // (0.11e's `level_03_evn`; `v011w_level_03_evn` ported)
+        let level = level.strip_suffix("_evn").or_else(|| level.strip_suffix("_rain")).unwrap_or(level);
         level
             .strip_prefix("level_")
             .filter(|number| number.len() == 2 && number.bytes().all(|b| b.is_ascii_digit()))
@@ -1566,6 +1569,9 @@ mod tests {
             ("v021d_level_01/evn_2", 29, Place::Level(1)),
             ("level_03/day_2", 3, Place::Level(3)),
             ("v011e_level_03/day_4", 13, Place::Level(3)),
+            ("v011w_level_03/day_2", 33, Place::Level(3)),
+            ("v011w_level_03_evn/evening_4", 33, Place::Level(3)),
+            ("v011w_level_03_rain/rain_2", 33, Place::Level(3)),
             ("v021d_level_03/rain_4", 10, Place::Level(3)),
             ("v011e_level_04/day_2", 12, Place::Level(4)),
             ("v021d_level_04/day_2", 31, Place::Level(4)),

@@ -2913,7 +2913,7 @@ st_level_09_name	London (v0.32)
 st_level_10_name	Vosztok radarállomás (v0.21)
 st_level_11_name	Mamajev-kurgán (v0.21)
 st_level_12_name	Vegyi üzem (v0.11)
-st_level_13_name	Vosztok radarállomás (v0.11)
+st_level_13_name	Vosztok radarállomás (v0.11-skhid)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	Iskola (v0.21)
 st_level_26_name	Tarakanovi erőd (v0.21)
@@ -2923,6 +2923,7 @@ st_level_29_name	Rudnya (v0.21)
 st_level_30_name	Köln (v0.69)
 st_level_31_name	Vegyi üzem (v0.21)
 st_level_32_name	London (v0.42)
+st_level_33_name	Vosztok radarállomás (v0.11)
 st_lifebone_activation_hint	Szarkaláb aktiválva! Minden súlyos seb begyógyult! Életerő helyreállítva!
 st_lifebone_pickup_hint	Szarkaláb artefaktum. Gyorsítja az életerő regenerálódását. 
 st_lightning_quality_option	Megvilágítás minősége
@@ -4406,7 +4407,8 @@ st_srp_map_tarakanovsky_fort	Tarakanovi erőd
 st_srp_map_tarakanovsky_fort_v021	Tarakanovi erőd (v0.21)
 st_srp_map_vector	Vektor laboratórium
 st_srp_map_vostok	Vosztok radarállomás
-st_srp_map_vostok_v011	Vosztok radarállomás (v0.11)
+st_srp_map_vostok_v011	Vosztok radarállomás (v0.11-skhid)
+st_srp_map_vostok_v011e	Vosztok radarállomás (v0.11)
 st_srp_map_vostok_v021	Vosztok radarállomás (v0.21)
 st_srp_map_vostok_v069	Vosztok radarállomás (v0.69)
 st_srp_matches_another_joining	Másik játékos csatlakozik

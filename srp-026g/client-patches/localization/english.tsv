@@ -2913,7 +2913,7 @@ st_level_09_name	London (v0.32)
 st_level_10_name	Vostok Radar Station (v0.21)
 st_level_11_name	Mamayev Kurgan (v0.21)
 st_level_12_name	Chemical Plant (v0.11)
-st_level_13_name	Vostok Radar Station (v0.11)
+st_level_13_name	Vostok Radar Station (v0.11-skhid)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	School (v0.21)
 st_level_26_name	Tarakanovsky Fort (v0.21)
@@ -2923,6 +2923,7 @@ st_level_29_name	Rudnya (v0.21)
 st_level_30_name	Cologne (v0.69)
 st_level_31_name	Chemical Plant (v0.21)
 st_level_32_name	London (v0.42)
+st_level_33_name	Vostok Radar Station (v0.11)
 st_lifebone_activation_hint	Larkspur activated! All the critical wounds cured! Health restored!
 st_lifebone_pickup_hint	Larkspur artifact. Increases health regeneration. 
 st_lightning_quality_option	Lighting quality
@@ -4406,7 +4407,8 @@ st_srp_map_tarakanovsky_fort	Tarakanovsky Fort
 st_srp_map_tarakanovsky_fort_v021	Tarakanovsky Fort (v0.21)
 st_srp_map_vector	Vector Laboratory
 st_srp_map_vostok	Vostok Radar Station
-st_srp_map_vostok_v011	Vostok Radar Station (v0.11)
+st_srp_map_vostok_v011	Vostok Radar Station (v0.11-skhid)
+st_srp_map_vostok_v011e	Vostok Radar Station (v0.11)
 st_srp_map_vostok_v021	Vostok Radar Station (v0.21)
 st_srp_map_vostok_v069	Vostok Radar Station (v0.69)
 st_srp_matches_another_joining	Another player is joining
