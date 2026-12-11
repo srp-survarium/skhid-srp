@@ -3291,10 +3291,6 @@ va	name	source	ret_cleanup	result
 0x002668a0	survarium::gather_victory_items_rule_core::release_containers [descriptive]	manual	0	void; from the end down to the begin, each container's count (+110h) lowered and the container released (0xE0210) at 0; the rule's destruction at 0x26677B (+130h..+134h)
 0x00317da0	survarium::timelimit_rule_core::timelimit_rule_core	manual	4	EAX: this (ESI); the vtable 0xA06E2C stored at 0x317DB4
 0x00317ee0	survarium::timelimit_rule_core::on_match_ready	manual	4	none
-<<<<<<< HEAD
-0x002d7c50	survarium::base_player::animation_resolver	manual	0	EAX: the out resource_ptr, the id's entry's first resource (the ids' vector indexed unchecked): the clip a player's own animation player plays, a set's first-person (<group>_hud) entry
-0x00296f60	survarium::animations_pair::animations_pair [descriptive]	manual	4	EAX: the pair at ESI, +0 the resource of EAX's pointer, +4 the resource of the stack pointer's (each handle's count +DCh taken)
-=======
 0x003b9230	vostok::input::platform::keyboard::translate_text's keypad move	manual	0	none (the key at [ESI] rewritten in place)
 0x001fdd70	survarium::swf_input_translator::process_keyboard	manual	20	AL: 0 when the key has no bind (or its text was asked for and none came), else 1
 0x001fded0	survarium::swf_input_translator::get_bind	manual	4	EAX: the key's dik_to_swf_bind (+4 Flash's key code, +8 a character bind), 0 none
@@ -3347,4 +3343,5 @@ va	name	source	ret_cleanup	result
 0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	manual	8	
 0x0027a2c0	survarium::match_client::send_queued_packets	manual	4	none
 0x0001b810	vostok::timing::timer::get_elapsed_msec	manual	0	EAX: the timer's elapsed ms (elapsed_ticks x 1000 / the frequency, 0x424C00 and 0x4294D0)
->>>>>>> origin/main
+0x002d7c50	survarium::base_player::animation_resolver	manual	0	EAX: the out resource_ptr, the id's entry's first resource (the ids' vector indexed unchecked): the clip a player's own animation player plays, a set's first-person (<group>_hud) entry
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	manual	4	EAX: the pair at ESI, +0 the resource of EAX's pointer, +4 the resource of the stack pointer's (each handle's count +DCh taken)
