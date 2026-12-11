@@ -19,7 +19,9 @@
 //!   for the place's shots fired after its tick.
 //! - Both are the place's record, a block of his player's state
 //!   (`carry.save` / `carry.load`, first of ours): in every history item,
-//!   the hash and an uploaded world.
+//!   the hash and an uploaded world. A record is the world's: after a load
+//!   (a frame's, a rollback's, a server's world) a place that world does not
+//!   hold has none, and neither has a place nobody is in.
 //! - **The hit** is patch 103's test (`subtick_hits`), which asks
 //!   [`tested`] where a target is tested.
 //! - **What this game draws** (display only): every other living player
@@ -43,7 +45,7 @@ use crate::vostok::log::{self, Piece::{Dec, Text}};
 use crate::vostok::ray_test::Shot;
 use crate::vostok::types::{GameTime, Place};
 use crate::vostok::world::{GameWorld, PlayerId};
-use crate::vostok::{Context, Flow, InputChange, Lock, NoExit, OptionsRead, Thread, gun_cook, srp_entries};
+use crate::vostok::{Context, Flow, InputChange, Lock, NoExit, OptionsRead, Thread, gun_cook, side, srp_entries};
 
 const PLACES: usize = Place::COUNT;
 /// A place's lateness samples kept: the estimate is the second latest of
@@ -152,11 +154,22 @@ struct Drawn {
     offset: Vec3,
 }
 
+/// A place's record and the world load it is of (`side::Generation::loads`).
+#[derive(Clone, Copy)]
+struct Kept {
+    load: u32,
+    record: Record,
+}
+
 /// A match that plays the trial.
 struct Trial {
     rule: Rule,
-    /// World state: each place's record.
-    places: [Record; PLACES],
+    /// The latest world load seen begun.
+    load: u32,
+    /// World state: each place's record, as the latest load gave it or a step wrote it since. One
+    /// of an earlier load is gone (a place that load's world did not hold has an empty record, as
+    /// in a game that began with that world): [`Trial::record`].
+    places: [Option<Kept>; PLACES],
     /// Client only.
     late: [Lateness; PLACES],
     sender: Sender,
@@ -167,7 +180,8 @@ impl Trial {
     const fn new(rule: Rule) -> Trial {
         Trial {
             rule,
-            places: [Record::EMPTY; PLACES],
+            load: 0,
+            places: [None; PLACES],
             late: [Lateness::Unheard; PLACES],
             sender: Sender::Quiet,
             drawn: [None; PLACES],
@@ -176,6 +190,37 @@ impl Trial {
 
     fn view(&self) -> View {
         View::Confirmed(self.rule)
+    }
+
+    /// The place's record in the world as it is now.
+    fn record(&self, place: usize) -> Record {
+        match self.places[place] {
+            Some(kept) if kept.load == self.load => kept.record,
+            _ => Record::EMPTY,
+        }
+    }
+
+    /// A player's state of the world load `load` holds `record` for its place.
+    fn loaded(&mut self, load: u32, place: Place, record: Record) {
+        self.load = load;
+        self.places[place.index()] = Some(Kept { load, record });
+    }
+
+    /// A grid step's end at `now`, `load` the latest load begun: each place in the world (`steps`)
+    /// takes its player's feet into its ring and its newest kit choice into its declared age; a
+    /// place not in the world keeps nothing (who enters it next starts with an empty record).
+    fn stepped(&mut self, load: u32, now: Time, steps: [Option<PlaceStep>; PLACES]) {
+        let records: [Option<Record>; PLACES] = core::array::from_fn(|place| {
+            let PlaceStep { feet, choice } = steps[place]?;
+            let mut record = if load == self.load { self.record(place) } else { Record::EMPTY };
+            if let Some(feet) = feet {
+                record.ring.record(now, feet);
+            }
+            record.declared = record.declared.step(choice);
+            Some(record)
+        });
+        self.load = load;
+        self.places = records.map(|record| record.map(|record| Kept { load, record }));
     }
 }
 
@@ -253,14 +298,10 @@ pub fn on_ticked(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let choice = tick.newest_kit_choice(place, now).map(|(at, value)| (time(at), value));
         steps[place.index()] = Some(PlaceStep { feet, choice });
     });
+    let load = side::now(ctx.thread()).loads();
     STATE.with(ctx.thread(), |state| {
-        let Some(trial) = state else { return };
-        for (record, step) in trial.places.iter_mut().zip(steps) {
-            let Some(PlaceStep { feet, choice }) = step else { continue };
-            if let Some(feet) = feet {
-                record.ring.record(time(now), feet);
-            }
-            record.declared = record.declared.step(choice);
+        if let Some(trial) = state {
+            trial.stepped(load, time(now), steps);
         }
     });
     Flow::Continue
@@ -270,7 +311,7 @@ pub fn on_ticked(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// that plays the trial.
 pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(place) = native::saved_place(ctx) else { return Flow::Continue };
-    let bytes = STATE.with(ctx.thread(), |state| state.as_ref().map(|trial| trial.places[place.index()].encode()));
+    let bytes = STATE.with(ctx.thread(), |state| state.as_ref().map(|trial| trial.record(place.index()).encode()));
     if let Some(bytes) = bytes {
         native::write_record(ctx, &bytes);
     }
@@ -287,9 +328,10 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Loaded::Absent | Loaded::Cut => None,
         Loaded::Block(bytes) => Record::decode_checked(&bytes).ok(),
     };
+    let load = side::now(ctx.thread()).loads();
     let lost = STATE.with(ctx.thread(), |state| {
         let Some(trial) = state else { return false };
-        trial.places[place.index()] = record.unwrap_or(Record::EMPTY);
+        trial.loaded(load, place, record.unwrap_or(Record::EMPTY));
         record.is_none()
     });
     if lost {
@@ -330,10 +372,10 @@ pub fn tested(thread: &Thread, shot: Option<Shot>, target: Place) -> Option<Test
     STATE.with(thread, |state| {
         let trial = state.as_ref()?;
         let age = shot.map_or(Age::ZERO, |shot| {
-            let declared = trial.places[shot.shooter.index()].declared.age_for(time(shot.fired), place_of(target));
+            let declared = trial.record(shot.shooter.index()).declared.age_for(time(shot.fired), place_of(target));
             trial.view().age(declared)
         });
-        Some(Tested { age, on: trial.rule.forward.of(age), ring: trial.places[target.index()].ring })
+        Some(Tested { age, on: trial.rule.forward.of(age), ring: trial.record(target.index()).ring })
     })
 }
 
@@ -377,7 +419,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let trial = state.as_mut()?;
         let (rule, look) = (trial.rule, trial.view());
         let age_of = |trial: &Trial, place: Place| {
-            look.age(trial.places[place.index()].declared.age_for(time(now), place_of(place)))
+            look.age(trial.record(place.index()).declared.age_for(time(now), place_of(place)))
         };
         // shown at the age the view's player has in force (the one his next
         // shot is tested at)
@@ -385,7 +427,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         let on = rule.forward.of(shown_age);
         for (place, player) in players.iter().enumerate() {
             trial.drawn[place] = player.and_then(|(player, feet, life)| {
-                let path = Path::new(&trial.places[place].ring, time(now), feet, Knot::NOW, time(life));
+                let path = Path::new(&trial.record(place).ring, time(now), feet, Knot::NOW, time(life));
                 let back = path.shown_back(shown_age.ms() as f32, on);
                 (back != [0.0; 3]).then_some(Drawn { player, offset: back.map(|v| -v) })
             });
@@ -517,6 +559,50 @@ mod tests {
         assert_eq!(asked.step(at(2000), true, Some(level(75)), level(90)), (asked, None));
         assert_eq!(asked.step(at(2000), true, Some(level(60)), level(90)).1, Some(level(60)));
         assert_eq!(asked.step(at(2000), true, Some(level(90)), level(90)), (asked, None));
+    }
+
+    fn step(feet: Vec3) -> Option<PlaceStep> {
+        Some(PlaceStep { feet: Some(feet), choice: None })
+    }
+
+    fn trial() -> Trial {
+        let View::Confirmed(rule) = view(150, 100) else { unreachable!() };
+        Trial::new(rule)
+    }
+
+    #[test]
+    fn a_record_is_the_loaded_worlds_or_a_step_since() {
+        let p = Place::new(2).unwrap();
+        let mut steps = [None; PLACES];
+        steps[2] = step([1.0, 0.0, 0.0]);
+        steps[5] = step([2.0, 0.0, 0.0]);
+        let mut trial = trial();
+        trial.stepped(7, Time(1000), steps);
+        trial.stepped(7, Time(1050), steps);
+        assert_eq!(trial.record(2).ring.roots().count(), 2);
+        // a rollback to a world that holds place 2 alone (place 5 entered after it): its record,
+        // and nothing of place 5's later steps
+        let mut world = Record::EMPTY;
+        world.ring.record(Time(950), [0.5, 0.0, 0.0]);
+        trial.loaded(8, p, world);
+        assert_eq!(trial.record(2), world);
+        assert_eq!(trial.record(5), Record::EMPTY, "not in the loaded world: as a game that began with it");
+        // the step in which place 5 enters: its ring starts there, in every game alike
+        trial.stepped(8, Time(1000), steps);
+        assert_eq!(trial.record(5).ring.roots().map(|r| r.at).collect::<std::vec::Vec<_>>(), [Time(1000)]);
+        assert_eq!(trial.record(2).ring.roots().count(), 2, "the world's root and the step's");
+        // a load that gave no player a state (seen first at the step after it): nothing kept
+        trial.stepped(9, Time(1050), steps);
+        assert_eq!(trial.record(2).ring.roots().map(|r| r.at).collect::<std::vec::Vec<_>>(), [Time(1050)]);
+        // a place nobody is in keeps nothing: who enters it next starts empty
+        trial.stepped(9, Time(1100), steps);
+        steps[5] = None;
+        trial.stepped(9, Time(1150), steps);
+        assert_eq!(trial.record(5), Record::EMPTY);
+        steps[5] = step([9.0, 0.0, 0.0]);
+        trial.stepped(9, Time(1200), steps);
+        assert_eq!(trial.record(5).ring.roots().count(), 1);
+        assert_eq!(trial.record(2).ring.roots().count(), 4);
     }
 
     #[test]
