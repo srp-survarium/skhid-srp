@@ -24,10 +24,19 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
 - **0.11e's own layout** (spawns, zones, objects) in all three: the live day's 0.26g layout came from the
   owner's request of 2026-11-04 (`vostok-v011-spawns.md`), not from a fault of 0.11e's, whose 43 points were
   live here until revision 46.
-- **Modes by the rule of the other weather ports** (Vostok v0.21's): Protective device and Team Deathmatch
-  from the pack; Freeze Tag and Artifact Hunt from `scripts/mode-maps/make.py` for every team map. Blackout,
-  Free for All (and with it Catch the Artifact and Arms Race) and Research are made per map from the owner's
-  picks; ports have them on the live day only.
+- **Every mode of the live day** (the owner, 2026-12-11: "we already have all spawns from ported v0.11 radar",
+  "so all comes"): Protective device and Team Deathmatch from the pack (0.11e's own points); Research 250-252,
+  Free for All 512-514 and Blackout 515-517 by `scripts/v011-weather/make_modes.py` (`v011w-modes-config-1.json`
+  before modes.tsv, `v011w-modes-1.json` after the live day's mode lists): each version's own Team Deathmatch
+  project, copied, with the live day_5's 55 station visuals, 88 collisions and 12 station objects and its config's
+  capture zones, or the live day_8's solo points (the owner's picks) and its two roofs' walker collision, or the
+  Protective device config again for Blackout; Freeze Tag 454-456 and Artifact Hunt 354-356 by
+  `scripts/mode-maps/make.py` (pack `artefact-hunt-maps@6`); Catch the Artifact and Arms Race from the Free for
+  All maps by the same tool. `check_modes.py` stands each taken place on the version's walker floors beside the
+  live day's: 69 of the 73 solo points fit as on the live day, 3 fit on neither, and one, `ffa_cover_65`, stands
+  on the antenna tree at 18 m, which the live day walks on by 0.26g's own walker collision while 0.11e's antenna
+  tree has none (its walker node is empty): it is not taken. The station props rest as on the live day. The
+  versions have no anomaly: 0.11e's projects have none (the live day's are 0.26g's and 0.21d's, restored for it).
 - **The picture.** Each of the six projects carries a profile from 0.11e's own post-process material of its
   weather (`v011w-renderer-1.json`), so exe patch 350 draws 0.11e's geometry fog, scattering tables, sky,
   clouds, skylight, post (each weather's filmic curve) and gamma copy, the probes at 0.11e's scale

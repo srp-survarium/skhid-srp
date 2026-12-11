@@ -25405,6 +25405,14 @@
  "add_value": [
   {
    "files": [
+    "gameplay/game_modes/ffa/v011w_level_03_day_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_build",
+   "value": "v011e"
+  },
+  {
+   "files": [
     "gameplay/game_modes/blackout/v011w_level_03_day_2.options"
    ],
    "table": "mode",
@@ -25413,11 +25421,27 @@
   },
   {
    "files": [
+    "gameplay/game_modes/ffa/v011w_level_03_evn_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_build",
+   "value": "v011e"
+  },
+  {
+   "files": [
     "gameplay/game_modes/blackout/v011w_level_03_evn_2.options"
    ],
    "table": "mode",
    "key": "srp_variant",
    "value": "blackout"
+  },
+  {
+   "files": [
+    "gameplay/game_modes/ffa/v011w_level_03_rain_8.options"
+   ],
+   "table": "mode",
+   "key": "srp_build",
+   "value": "v011e"
   },
   {
    "files": [

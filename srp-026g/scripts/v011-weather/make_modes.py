@@ -159,6 +159,9 @@ def build(live, bundle):
         edits['replace_string'].append({'files': f'gameplay/game_modes/ffa/{prefix}_8.options',
                                         'from': 'v011e_level_03_8', 'to': 'v011w_level_03_8'})
         edits['set'].append({'file': f'gameplay/game_modes/ffa/{prefix}_8.options', 'path': 'mode/ui/icon', 'from': 2, 'to': 5})
+        # the build its name shows (modes.tsv's `build` for the others): v011w_ is none of srp's builds' prefixes
+        edits['add_value'].append({'files': [f'gameplay/game_modes/ffa/{prefix}_8.options'], 'table': 'mode',
+                                   'key': 'srp_build', 'value': 'v011e'})
         # Blackout: the Protective device config again
         blackout = f'gameplay/game_modes/blackout/{prefix}_2.options'
         edits['copy'].append({'files': f'gameplay/game_modes/{prefix}_2.options', 'from': 'gameplay/game_modes/',
