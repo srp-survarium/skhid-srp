@@ -97,7 +97,7 @@ pub(crate) fn soak_volume(
             .collect();
         let drawn = mapdata::stations::draw(&stations, 0x8000_50AC ^ seed as u32, 2, 3).expect("the soak's draw");
         let places: Vec<Vec3> = world.map.battery_spawners.iter().map(|s| s.item).collect();
-        super::standin_timed::TimedSpawns::new(drawn, &places, every_s * 1000, every_s * 250)
+        super::standin_timed::TimedRule::Drawn(super::standin_timed::TimedSpawns::new(drawn, &places, every_s * 1000, every_s * 250))
     });
     let mut game = Game::new(world, &teams, seed, tickets, timed);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;

@@ -59,7 +59,8 @@ pub fn draw(stations: &[Station], match_id: u32, count: u32, batteries: usize) -
     let draws: Vec<_> = stations.iter().map(|station| station.draw.as_ref()).collect::<Option<_>>()?;
     let mut generator = Generator::new(match_id);
     let mut in_play = vec![false; stations.len()];
-    let mut total: u32 = draws.iter().map(|d| d.weight).sum();
+    // The game sums and takes away in 32 bits; no map's weights come near the wrap.
+    let mut total: u32 = draws.iter().fold(0u32, |total, d| total.wrapping_add(d.weight));
     for _ in 0..count {
         let mut r = generator.below(total);
         for (index, draw) in draws.iter().enumerate() {
@@ -68,7 +69,7 @@ pub fn draw(stations: &[Station], match_id: u32, count: u32, batteries: usize) -
             }
             if r <= draw.weight {
                 in_play[index] = true;
-                total -= draw.weight;
+                total = total.wrapping_sub(draw.weight);
                 break;
             }
             r -= draw.weight;

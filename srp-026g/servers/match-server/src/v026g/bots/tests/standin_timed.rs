@@ -15,6 +15,57 @@
 use mapdata::math::Vec3;
 use mapdata::stations::{Drawn, Generator};
 
+/// How the stand-in places a match's timed batteries.
+#[derive(Clone, Debug)]
+pub(crate) enum TimedRule {
+    /// The game's rule, from the stations' draw (map data of version 9 or later).
+    Drawn(TimedSpawns),
+    /// Map data before version 9 has no draw: the stand-in's rule before it learned the game's, so a Timed cell on that
+    /// data runs as it did (and two arms of one bench compare).
+    InTurn(InTurn),
+}
+
+impl TimedRule {
+    /// The batteries placed so far: `placed` of them; at `now`, where the next comes, if it comes now.
+    pub(crate) fn tick(&mut self, now: u32, placed: usize) -> Option<Vec3> {
+        match self {
+            Self::Drawn(rule) => rule.tick(now, placed),
+            Self::InTurn(rule) => rule.tick(now, placed),
+        }
+    }
+
+    /// When the next battery is due (what the live server reads of the worlds for the bots today, `game/driven.rs`).
+    pub(crate) fn due(&self, placed: usize) -> Option<u32> {
+        match self {
+            Self::Drawn(rule) => rule.due(placed),
+            Self::InTurn(rule) => Some(rule.next),
+        }
+    }
+}
+
+/// The stand-in's old rule: one battery every `every` ms from `every` on, by the stations in turn, 1.5 m off each, with
+/// no end.
+#[derive(Clone, Debug)]
+pub(crate) struct InTurn {
+    stations: Vec<Vec3>,
+    next: u32,
+    every: u32,
+}
+
+impl InTurn {
+    pub(crate) fn new(stations: Vec<Vec3>, every: u32) -> Self {
+        Self { stations, next: every, every }
+    }
+
+    fn tick(&mut self, now: u32, placed: usize) -> Option<Vec3> {
+        if now < self.next || self.stations.is_empty() {
+            return None;
+        }
+        self.next += self.every;
+        Some(self.stations[placed % self.stations.len()] + Vec3::new(1.5, 0.3, 0.0))
+    }
+}
+
 /// A match's timed batteries.
 #[derive(Clone, Debug)]
 pub(crate) struct TimedSpawns {
@@ -63,7 +114,7 @@ impl TimedSpawns {
             return None;
         }
         if (self.give_ms.wrapping_sub(start).wrapping_add(now)) % self.every_ms == 0 {
-            due = now + self.generator.below(self.give_ms * 2);
+            due = now + self.generator.below(self.give_ms.saturating_mul(2));
         }
         let came = (now >= due).then(|| {
             due += self.every_ms;
@@ -130,6 +181,28 @@ mod tests {
                 let station = (at.x / 30.0) as usize;
                 assert!(rule.in_play[station], "battery {k} by a station not in play");
             }
+        }
+    }
+
+    /// With no draw (map data before version 9): a battery every 20 s by the stations in turn, the next due known
+    /// throughout, with no end.
+    #[test]
+    fn with_no_draw_a_battery_comes_every_period_by_the_stations_in_turn() {
+        let (stations, _) = map();
+        let mut rule = TimedRule::InTurn(InTurn::new(stations.iter().map(|s| s.position).collect(), 20_000));
+        let mut came = Vec::new();
+        let mut now = 0;
+        while now <= 240_000 {
+            assert_eq!(rule.due(came.len()), Some(20_000 * (came.len() as u32 + 1)));
+            if let Some(at) = rule.tick(now, came.len()) {
+                came.push((now, at));
+            }
+            now += 50;
+        }
+        assert_eq!(came.len(), 12);
+        for (k, &(at_ms, at)) in came.iter().enumerate() {
+            assert_eq!(at_ms, 20_000 * (k as u32 + 1));
+            assert_eq!(at, stations[k % 4].position + Vec3::new(1.5, 0.3, 0.0));
         }
     }
 }

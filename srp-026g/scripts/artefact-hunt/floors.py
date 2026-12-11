@@ -17,8 +17,10 @@ import struct
 MAGIC, END, VERSION = b'SRPMAPD\0', b'END\0', 2
 # The versions load() reads (crates/mapdata format.rs: 3 the artefact cores, 4 the zones' part names,
 # 5 an armor a library face, 6 the Bullet shapes after the placements, 7 the zones' protection and a
-# byte before the shapes, 8 the compounds' placement byte): what follows the placements is not read.
-VERSIONS = range(VERSION, 9)
+# byte before the shapes, 8 the compounds' placement byte, 9 each station's part in the Timed draw):
+# what follows the placements is not read.
+VERSIONS = range(VERSION, 10)
+FIRST_WITH_STATION_DRAW = 9
 BY_SLOPE, WALK, DONT_WALK = 0, 1, 2
 MIN_GROUND_NORMAL_Y = 0.5
 HEIGHT, RADIUS, STEP = 1.8, 0.38, 0.6
@@ -84,7 +86,11 @@ def load(path):
     for _ in range(r.u32()):            # battery spawners: the spawner's position, its item's
         values = r.take('6f')
         out['battery_spawners'].append((values[0:3], values[3:6], r.text()))
-    r.skip(12 * r.u32())                # stations
+    for _ in range(r.u32()):            # stations: the position; (9) a flag, then the weight and the spawners
+        r.skip(12)
+        if version >= FIRST_WITH_STATION_DRAW and r.take('B')[0]:
+            r.skip(4)
+            r.skip(4 * r.u32())
     out['zones'] = []
     for _ in range(r.u32()):            # zones: (kind, name, damage (max_hit, interval_ms) or None, shapes)
         kind = r.take('B')[0]
