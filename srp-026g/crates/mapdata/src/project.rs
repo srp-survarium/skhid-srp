@@ -932,7 +932,25 @@ impl MapData {
     /// their positions on each axis), widened by a further
     /// [`NO_LEVELMAP_MARGIN`]: the objectives alone leave out ground
     /// between the bases (level_06 mode 3).
+    ///
+    /// [one lattice per level] Without a box the area's low corner depends
+    /// on the mode's own points and objects, so it is moved down onto the
+    /// world's lattice of cells ([`on_lattice`]): every mode of a level then
+    /// has its grid's cells in the same places, whatever its own corner. The
+    /// far corner stays (the area only grows, by less than a cell). With a
+    /// box the area is left as it is: the box is the level's own, the same
+    /// in every mode (a point outside it widens it, in that mode only).
     pub fn play_area(&self, margin: f32) -> [f32; 4] {
+        let (area, levelmap) = self.play_area_as_found(margin);
+        match levelmap {
+            Levelmap::Box => area,
+            Levelmap::None => [on_lattice(area[0]), on_lattice(area[1]), area[2], area[3]],
+        }
+    }
+
+    /// [`Self::play_area`] before its low corner is put on the lattice, and
+    /// whether the project's `levelmap` box gave it.
+    fn play_area_as_found(&self, margin: f32) -> ([f32; 4], Levelmap) {
         let mut lo = self.levelmap_min;
         let mut hi = self.levelmap_max;
         let mut points: Vec<Vec3> = self.spawns.iter().map(|s| s.position).collect();
@@ -941,7 +959,9 @@ impl MapData {
         points.extend(self.stations.iter().copied());
         points.extend(self.zones.iter().map(|z| z.position));
         let mut margin = margin;
+        let mut levelmap = Levelmap::Box;
         if ((hi.x - lo.x) < 20.0 || (hi.z - lo.z) < 20.0) && !points.is_empty() {
+            levelmap = Levelmap::None;
             lo = points[0];
             hi = points[0];
             margin += NO_LEVELMAP_MARGIN;
@@ -959,8 +979,26 @@ impl MapData {
             lo = lo.min(p);
             hi = hi.max(p);
         }
-        [lo.x - margin, lo.z - margin, hi.x + margin, hi.z + margin]
+        ([lo.x - margin, lo.z - margin, hi.x + margin, hi.z + margin], levelmap)
     }
+}
+
+/// What gave a project's play area its corner ([`MapData::play_area`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Levelmap {
+    /// The project's `levelmap` box: the level's own, the same in every mode.
+    Box,
+    /// No box to speak of: the mode's own points and objects.
+    None,
+}
+
+/// [one lattice per level] `v` moved down onto the world's lattice of grid
+/// cells: the nearest multiple of [`crate::CELL`] at or under it. Exact: the
+/// cell is a power of two, so the division, the floor and the product lose
+/// no bit, and a cell's position from such a corner (`corner + (i + 0.5) *
+/// cell`) has the same bits whatever whole number of cells the corner is at.
+fn on_lattice(v: f32) -> f32 {
+    (v / crate::CELL).floor() * crate::CELL
 }
 
 fn geometry_shapes(geometry: &ConfigValue) -> Vec<Shape> {
@@ -1568,5 +1606,100 @@ mod tests {
         assert_eq!(walker.len(), 1, "the trunk, once");
         assert!((walker[0].v[1] - Vec3::new(5.0, 2.0, 5.0)).length() < 1e-5);
         assert_eq!(map.bullet_triangles().len(), 1);
+    }
+
+    /// [one lattice per level] The corner on the lattice is the multiple of the cell at or under it, bit for bit what exact
+    /// arithmetic gives: negative values, values a hair under and on a multiple, and both zeros.
+    #[test]
+    fn a_corner_on_the_lattice_is_the_cell_multiple_at_or_under_it() {
+        let cases = [
+            -0.000_000_1_f32,
+            -105.75,
+            -110.364,
+            -148.135,
+            -65.275,
+            -98.882,
+            -20.0,
+            -0.25,
+            -0.249_999_99,
+            0.0,
+            -0.0,
+            0.249_999_99,
+            0.25,
+            99.999,
+            12_345.678,
+            -12_345.678,
+            1.0e6,
+            -1.0e6,
+        ];
+        for v in cases {
+            let got = on_lattice(v);
+            let exact = ((f64::from(v) * 4.0).floor() / 4.0) as f32;
+            assert_eq!(got.to_bits(), exact.to_bits(), "{v}: {got} against {exact}");
+            assert!(got <= v && v - got < crate::CELL, "{v}: {got}");
+            assert_eq!((got * 4.0).fract(), 0.0, "{v}: {got} is a whole number of cells");
+        }
+        assert_eq!(on_lattice(-0.000_000_1), -0.25);
+        assert_eq!(on_lattice(-105.75), -105.75);
+        assert_eq!(on_lattice(-110.364), -110.5);
+        // A cell's position is the same bits from two corners a whole number of cells apart.
+        let (a, b) = (on_lattice(-99.309), on_lattice(-98.882));
+        assert_eq!(((b - a) / crate::CELL).fract(), 0.0);
+        let apart = ((b - a) / crate::CELL) as usize;
+        for i in 0..2_000usize {
+            let from_a = a + ((i + apart) as f32 + 0.5) * crate::CELL;
+            let from_b = b + (i as f32 + 0.5) * crate::CELL;
+            assert_eq!(from_a.to_bits(), from_b.to_bits(), "cell {i}");
+        }
+    }
+
+    /// [one lattice per level] A project with a levelmap box keeps its area bit for bit; one without has its low corner on
+    /// the lattice, at most a cell under where its points put it, and its far corner where they put it: the area holds
+    /// every point it held. Two modes of such a level (other points) have corners a whole number of cells apart.
+    #[test]
+    fn a_play_area_without_a_levelmap_box_starts_on_the_lattice() {
+        let boxed = MapData {
+            levelmap_min: Vec3::new(-117.442, 49.0, -155.774),
+            levelmap_max: Vec3::new(142.558, 51.0, 104.226),
+            stations: vec![Vec3::new(3.3, 50.0, -7.7)],
+            ..MapData::default()
+        };
+        let (found, levelmap) = boxed.play_area_as_found(5.0);
+        assert_eq!(levelmap, Levelmap::Box);
+        assert_eq!(boxed.play_area(5.0).map(f32::to_bits), found.map(f32::to_bits));
+        assert_eq!(found, [-117.442 - 5.0, -155.774 - 5.0, 142.558 + 5.0, 104.226 + 5.0]);
+
+        let mode = |points: &[(f32, f32)]| MapData {
+            stations: points.iter().map(|&(x, z)| Vec3::new(x, 10.0, z)).collect(),
+            ..MapData::default()
+        };
+        let tdm = mode(&[(-64.309, 15.0), (106.274, 43.575), (10.0, -5.0)]);
+        let batteries = mode(&[(-63.882, 15.0), (101.741, 45.06), (10.0, -5.0), (-20.118, 44.9)]);
+        let mut corners = Vec::new();
+        for map in [&tdm, &batteries] {
+            let (found, levelmap) = map.play_area_as_found(5.0);
+            assert_eq!(levelmap, Levelmap::None);
+            let area = map.play_area(5.0);
+            // The far corner is where the points put it; the low corner on the lattice, under it by less than a cell.
+            assert_eq!([area[2], area[3]].map(f32::to_bits), [found[2], found[3]].map(f32::to_bits));
+            for (low, was) in area.iter().zip(&found).take(2) {
+                assert!(low <= was && was - low < crate::CELL, "{area:?} {found:?}");
+                assert_eq!((low / crate::CELL).fract(), 0.0, "{area:?}");
+            }
+            // The grid's cells (`WalkGrid::build`: the count is the whole cells to the far corner, and one) reach past the
+            // far corner, so past every point and its margin.
+            for (low, far) in [(area[0], area[2]), (area[1], area[3])] {
+                let cells = (((far - low) / crate::CELL).max(0.0) as usize) + 1;
+                assert!(low + cells as f32 * crate::CELL > far, "{low} {far} {cells}");
+            }
+            for p in &map.stations {
+                assert!(area[0] <= p.x && p.x <= area[2] && area[1] <= p.z && p.z <= area[3], "{p:?} in {area:?}");
+            }
+            corners.push((area[0], area[1]));
+        }
+        assert_ne!(corners[0], corners[1], "the two modes' own corners differ");
+        for (a, b) in [(corners[0].0, corners[1].0), (corners[0].1, corners[1].1)] {
+            assert_eq!(((a - b) / crate::CELL).fract(), 0.0, "{a} and {b} are whole cells apart");
+        }
     }
 }
