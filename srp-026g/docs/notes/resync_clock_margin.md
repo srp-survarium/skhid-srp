@@ -99,9 +99,18 @@ old margin.
 **The 1.3 % more put back.** In the recordings a resync is followed by
 another within 6 s in 17 % of all cases, in 1 of the 11 that were put back
 with the 100 ms margin, and in 8 of the 47 that needed more than 20 ms: no
-sign that a clock put back by some ms fails its resync. Not proven: the
-guard the game stores at a 0xE5 (no own input at or before its newest) was
-not read in the exe for a clock put back by less than a tick.
+sign that a clock put back by some ms fails its resync.
+
+**Open.** The guard the game stores at a 0xE5 (no own input at or before its
+newest one, `match.md` section 30; the handler is
+`network_client::process_set_time_request` 0x27B570) was not read in the
+executable: neither its address nor what it does when the clock is put back
+by less than a tick is established. By the note's description it covers
+exactly that case (the game makes no input until its clock has passed its
+newest own one, and a put-back of some ms crosses one own input at most);
+the live failure it did not cover was a put-back of 250 ms and more, before
+the server stopped doing that. So the 2.3 % are safe by the note's reading
+and by the recordings, not by a reading of the code.
 
 **Tests.** `a_resync_margin_is_the_spread_of_the_lines_round_trips`,
 `a_resync_puts_a_steady_lines_clock_its_margin_ahead_once` (units);
@@ -112,9 +121,9 @@ matches: the clock is never put back, the 0xE7s after the resync walk back
 
 **Not changed.** A resync of a game that got no 0xE7 since its last 0xE5
 goes by that 0xE5's bound (`AssignedClock`) and its measured clock, with no
-margin, as before: 136 of the 1,257 recorded resyncs were put 12 ms or more
-under what the margin rule gives. The scripted tests force a correction
-first for that reason.
+margin, as before: in 49 of the 1,257 recorded resyncs the 0xE5 was within
+15 ms of the measured clock, and 10 of those put the clock back (2 by more
+than 10 ms). The scripted tests force a correction first for that reason.
 
 A game that enters a running match starts its clock at its
 snapshot and 350 ms (`SYNC_LEAD_MS`), behind the match clock by the
