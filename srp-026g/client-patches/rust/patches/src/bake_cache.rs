@@ -587,12 +587,25 @@ struct Kept {
 enum Unsaved {
     /// Its save not destroyed yet: the texture the bake made, one reference
     /// held, is what a query of its path gets.
-    Writing { path: [u8; RECORD_TEXT], texture: Texture, streamed: Streamed, save: SaveId },
+    Writing { path: PathKey, texture: Texture, streamed: Streamed, save: SaveId },
     /// Its save destroyed (`save.freed`: the file written and mounted, the
     /// path's queries load it again); the streamer's flag given back and the
     /// reference let go on the list's thread, at its next look-up or listing
     /// (`sweep`), not on the thread that destroyed the save.
     Written(Texture, Streamed),
+}
+
+/// A path as the unsaved bakes keep it: its 64-bit FNV-1a, not its 260
+/// bytes (288 entries of the text were 78 KB of the arena's last 82 KB).
+/// Two paths of one hash would share a texture: with at most 288 paths at
+/// once, about 2^-47.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PathKey(u64);
+
+impl PathKey {
+    fn of(path: &[u8]) -> PathKey {
+        PathKey(Fnv::new().bytes(path).get())
+    }
 }
 
 /// What happens to the unsaved bakes.
@@ -610,7 +623,7 @@ enum UnsavedEvent<'p> {
 enum Listing {
     /// Held until written: the record stays.
     Held,
-    /// No room, or a path too long for a record: the record goes.
+    /// No room: the record goes.
     Unlisted,
 }
 
@@ -621,10 +634,8 @@ enum Listing {
 fn unsaved(table: &mut [Option<Unsaved>], event: UnsavedEvent) -> Option<Listing> {
     match event {
         UnsavedEvent::Listed { path, texture, streamed, save } => {
-            let mut held = [0u8; RECORD_TEXT];
-            let free = table.iter().position(Option::is_none);
-            let Some(free) = free.filter(|_| join(&mut held, path, b"")) else { return Some(Listing::Unlisted) };
-            table[free] = Some(Unsaved::Writing { path: held, texture, streamed, save });
+            let Some(free) = table.iter().position(Option::is_none) else { return Some(Listing::Unlisted) };
+            table[free] = Some(Unsaved::Writing { path: PathKey::of(path), texture, streamed, save });
             Some(Listing::Held)
         }
         UnsavedEvent::SaveFreed(freed) => {
@@ -668,8 +679,9 @@ fn written(gone: &[Option<(Texture, Streamed)>]) {
 
 /// The texture of an unsaved bake of `path` (one Writing).
 fn writing(table: &[Option<Unsaved>], path: &[u8]) -> Option<Texture> {
+    let key = PathKey::of(path);
     table.iter().flatten().find_map(|entry| match entry {
-        Unsaved::Writing { path: of, texture, .. } if text(of) == path => Some(*texture),
+        Unsaved::Writing { path: of, texture, .. } if *of == key => Some(*texture),
         _ => None,
     })
 }
