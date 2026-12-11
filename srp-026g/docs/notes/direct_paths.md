@@ -278,6 +278,6 @@ recovery, and the frame rate against a match without the option.
 ## 9. What is not decided here
 
 - Who may be introduced to whom. An introduction tells each game the other's public address;
-  the options and their costs are a separate note for the owner.
+  the options and their costs are in [direct_paths_addresses.md](direct_paths_addresses.md).
 - Whether precise-time inputs (shots) ever travel directly.
 - The provisional-entry form of section 3.2.
