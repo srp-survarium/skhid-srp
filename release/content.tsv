@@ -421,3 +421,4 @@ edit	missing-textures-1.json	-	missing textures (the owner, 2026-10-25: "we shou
 edit	no-vignette-1.json	-	the post-process vignette off on every match map that has one (the owner, London v0.42 evening, 2026-12-10: "those are shadows on top disappearing", "as I start looking down"): vignette_effect_power 0.21-2.56 -> 0 in the 53 environments of the ported maps and London's weathers, as every stock map has; a darkening fixed to the screen made the top of a wall lighten as the view turned towards it; the lobby keeps its own
 edit	close-combat-ffa-1.json	-	Close Combat in Free for All (map 250), on the twelve original deathmatch starts, with Fire Station’s FFA rules and its own loading picture, HUD minimap and room tile.
 edit	close-combat-acoustics-1.json	-	Close Combat sound zones for both projects, using the retail 0.69d rooms and ambience.
+edit	close-combat-spawns-1.json	-	Close Combat Free for All: 24 reachable starts with cover, checked on the mounted project.

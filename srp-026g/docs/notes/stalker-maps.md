@@ -17,16 +17,20 @@ and run resource-porter's `scripts/stalker-tdm/port-map.sh cop-mp_close_combat`
 with the same build environment as the other STALKER packs.
 
 Map 250 offers Free for All on level 34, `v010b_cop_close_combat/day_8`.
-The edit copies Fire Station's mode rules and uses the level's 12 team-zero
-Deathmatch starts with their source facing. The room tile and loading picture
+The edit copies Fire Station's mode rules and seeds the project with its
+12 original Deathmatch starts. The final spawn edit applies the other
+STALKER maps' cover rule (`to_cover --times 2`): one source start passed,
+seven were in the perimeter band and four lacked cover. The fit moved those
+eleven and added twelve, selecting from 691 candidates. Of the 24 final
+starts, 16 have side cover, six have overhead cover and two have corner
+cover. They keep the 20 m enemy exclusion and 500 ms spawn protection. The room tile and loading picture
 44 use the level's own intro art. The HUD uses the walkable-area minimap.
 The porter's source project retains 26 and 19 team starts. Source rpoint 47
 has no standing floor in the converted collision and was omitted.
 
 The porter emitted 117,225 render triangles and 72,730 solid collision
 triangles, added the bush collision and seven interior light probes. Its
-reachability check found 4,010 m² accessible on foot and all 57 retained
-starts on walked floors. It also reported nine drop-in pockets of 4.9–20.2 m²
+initial reachability check found 4,010 m² accessible on foot. It also reported nine drop-in pockets of 4.9–20.2 m²
 without a return route under its movement model. No solo start is in one.
 
 Both Close Combat projects use the 0.69d sound profiles. The same
