@@ -1,7 +1,7 @@
 //! The sample step: a stand-in camper at a spawn exit, the owner as the camper. It shows the API; the runner's own
 //! tests use their own steps.
 
-use super::*;
+use super::{BATTERIES, Cond, End, Group, Measure, Spot, Step, Test};
 
 /// School's way from the raiders' spawn to the container of the owner's team (`an-anticamper.md` §6.1, the owner's own
 /// hold of 2026-10-27).

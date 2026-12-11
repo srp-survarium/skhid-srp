@@ -3,6 +3,7 @@ const FIXTURE: Spend = Spend { share: 0.5, left: 0.4 };
 use mapdata::{Rotation, Shape, ShapeKind, Vec3, Zone, ZoneKind};
 
 use super::*;
+use super::super::Go;
 
 /// [owner-5] `Crossing::refusal` is the fits' own tests: none exactly when the crossing fits (plain, and by
 /// `take.zone_take` ahead or behind), and a routed crossing under the start health names that first.

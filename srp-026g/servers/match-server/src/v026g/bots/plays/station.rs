@@ -13,7 +13,7 @@
 //! commander picks again (the new battery makes `collect` the best play
 //! for the nearest bot). Two bots a station at most (two slots).
 
-use super::*;
+use super::{Candidate, Ctx, Intent, Look, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::objective::ObjectiveClock;
 use crate::v026g::bots::tactics::SpotQuery;
@@ -129,6 +129,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::view::Mode;

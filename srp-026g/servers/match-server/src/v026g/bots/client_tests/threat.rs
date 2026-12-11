@@ -10,7 +10,10 @@
 //! CT-P1-5 (a camper outside a spawn exit on Tarakanovsky Fort) starts when the owner stands within 5 m of one of team 1's exits, which the frame
 //! carries (`Frame::exits`, from `Tactics::exits`): the owner finds the way out of the enemy spawn and holds it.
 
-use super::*;
+use super::{
+    At, BATTERIES, Cond, CustomMeter, End, EndWhen, Frame, Group, Mark, Measure, Progress, Side, Span, Spot, Step,
+    Test, TryStart, WaitFor,
+};
 use crate::v026g::bots::view::{BatteryState, Place};
 use mapdata::Vec3;
 
@@ -629,6 +632,7 @@ fn died_twice() -> End {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Body, BotView, Heard, Mind, Owner};
     use super::*;
     use crate::v026g::bots::pools::Pools;
     use crate::v026g::bots::reflex::Gates;

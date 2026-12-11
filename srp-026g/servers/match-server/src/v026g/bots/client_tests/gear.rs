@@ -10,7 +10,9 @@
 //! `in_hand`/`stored` per life), and T1 (the trap's landing against the placer's feet: the `trap_promise` records are trace lines, not
 //! notes or counters).
 
-use super::*;
+use super::{
+    BATTERIES, Cond, Counters, CustomMeter, End, Frame, Group, Measure, Span, Step, TEAM_DEATHMATCH, Test, TryStart,
+};
 use crate::v026g::bots::grenade_threat::AvoidStats;
 use crate::v026g::bots::live_grenades::Whose;
 
@@ -177,6 +179,7 @@ pub fn steps() -> Vec<Step> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::At;
     use super::super::dry;
     use super::*;
 

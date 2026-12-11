@@ -15,7 +15,10 @@
 //! bots do not run to each other. A hunter squad that goes for the top
 //! players on purpose is not built.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Look, Pace, Place, PlaceView, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS, Step,
+    TargetRef, Vec3, considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::tactics::SpotQuery;
 
@@ -342,6 +345,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;

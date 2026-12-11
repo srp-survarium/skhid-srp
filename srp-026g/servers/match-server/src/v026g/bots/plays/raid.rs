@@ -19,7 +19,7 @@
 //! carrier's `Collect` (the alarm band) brings it home, and the partner
 //! (play 25) and escorts (play 3) come along.
 
-use super::*;
+use super::{Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::view;
@@ -1004,6 +1004,7 @@ pub(super) fn container_steal_intent(
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;
