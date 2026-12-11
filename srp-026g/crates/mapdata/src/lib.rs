@@ -147,7 +147,8 @@ pub const CELL: f32 = 0.25;
 /// old build is never taken for the new. 18: [tie-safe] a tie may take away, never promote: a link's press is not chosen over
 /// the content order's own where the settling made another come out priced higher (`grid::rim`, `pinned`), and a floor
 /// the orders differ on is taken only where a body falls off it in one of them, not where it is only kept still where it was
-/// put (`grid::held_floors`). 17: [tie-safe] a play of the builder whose queries meet a tie that turns on the
+/// put (`grid::held_floors`); a sprint link's walking press is pinned as its own press is, and a link the settling took away
+/// opens no sweep the content order's own play never flew (`RimPress::own`). 17: [tie-safe] a play of the builder whose queries meet a tie that turns on the
 /// order of its contacts is played again in the content order turned round, and where the two answers differ the one that
 /// claims less is taken (`controller::ties`: no link, a floor not held, a drop refused): some floors and links of every map
 /// change. 16: [content order] the walker faces of a box are offered in the order of their content, not the faces' tree's

@@ -987,17 +987,23 @@ fn gap_flown_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapScanOut {
 /// in order over the line's presses until one makes the group in every variant ([`lands_whole`], with its other tops); else the
 /// aimed sweep from the first end a flight came near or, with only partial line presses, the first such end, the better share
 /// kept ([`better`]). The reach is the caller's.
+///
+/// [tie-safe] The flow is the content order's own ([`RimPress::own`]): an end its play makes whole ends the flow, with what
+/// is left of that end's link settled (or none); the partial end and the sweep's end are the ones its play has. A link the
+/// settling took away sends the flow to no end and no sweep the content order's play never came to.
 fn gap_flown_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapFlownOut {
     let mut out = GapFlownOut::default();
     let mut near: Option<u8> = None;
     // [body physics S5a fix] The first end whose line presses landed only partly (no press in every variant), and those presses.
+    // [tie-safe] The first such end of the content order's own play, with what its presses are settled.
     let mut partial: Option<(u8, Vec<Made>)> = None;
+    let mut own_partial: Option<u8> = None;
     // [body physics S5b] L1: each end's links to its other tops ([`super::rim::RimPress::others`]), linked with the end that makes
     // the group, after the whole-press test and [`better`] judged step 2's floors.
     let mut others_of: Vec<Vec<Made>> = Vec::new();
     for i in 0..item.ends.len() {
         out.tried += 1;
-        let RimPress { mut made, others, flights, near: close, .. } = c.line(i);
+        let RimPress { mut made, others, flights, near: close, own, .. } = c.line(i);
         out.flights += flights;
         let i = u8::try_from(i).expect("a group's ends fit a byte");
         if made.iter().any(lands_whole) {
@@ -1005,9 +1011,18 @@ fn gap_flown_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapFlownOut {
             out.made = Some((i, made));
             return out;
         }
+        // [tie-safe] The content order's own play makes the group here: no later end, no sweep.
+        if own.iter().any(lands_whole) {
+            if !made.is_empty() {
+                made.extend(others);
+                out.made = Some((i, made));
+            }
+            return out;
+        }
         others_of.push(others);
-        if !made.is_empty() && partial.is_none() {
-            partial = Some((i, made));
+        if !own.is_empty() && own_partial.is_none() {
+            own_partial = Some(i);
+            partial = (!made.is_empty()).then_some((i, made));
         }
         if close && near.is_none() {
             near = Some(i);
@@ -1015,7 +1030,7 @@ fn gap_flown_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapFlownOut {
     }
     // [R83] The aimed presses from the first end a flight came near; [body physics S5a fix] or, with only partial line presses,
     // from the first such end; the better share kept ([`better`]).
-    if let Some(i) = near.or(partial.as_ref().map(|&(i, _)| i)) {
+    if let Some(i) = near.or(own_partial) {
         let sweep = c.aimed(usize::from(i));
         out.flights += sweep.flights;
         out.aimed = Some(sweep.flights);
@@ -1153,11 +1168,17 @@ fn gap_clip_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapClipOut {
         // [body physics S5a fix] As the flown gaps ([`gap_flown_flow`]): the line's presses make the end only when one lands in
         // every variant ([`lands_whole`]); else, where a flight came near or a line press landed partly, the aimed presses too,
         // the better share kept ([`better`]).
+        // [tie-safe] The flow is the content order's own ([`RimPress::own`], as [`gap_flown_flow`]): an end its play makes
+        // whole flies no sweep, and an end its play makes at all (on the line or by the sweep) is the last one tried.
+        let mut own_made = !p.own.is_empty();
         let made = if p.made.iter().any(lands_whole) {
             Some((end, p.made))
-        } else if p.near || !p.made.is_empty() {
+        } else if p.own.iter().any(lands_whole) {
+            (!p.made.is_empty()).then_some((end, p.made))
+        } else if p.near || own_made {
             let sweep = c.aimed(i);
             out.flights += sweep.flights;
+            own_made |= sweep.own.is_some();
             better((!p.made.is_empty()).then_some((end, p.made)), sweep.made.map(|m| (end, vec![m])))
         } else {
             None
@@ -1165,6 +1186,9 @@ fn gap_clip_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapClipOut {
         if let Some((end, mut made)) = made {
             made.extend(others);
             out.made = Some((end, made));
+            break;
+        }
+        if own_made {
             break;
         }
     }
@@ -1239,6 +1263,67 @@ impl MemoCodec for GapFlownOut {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [tie-safe] A link the settling took away sends a gap group's flow to no sweep and no end the content order's own play
+    /// never came to ([`gap_flown_flow`], [`gap_clip_flow`], [`RimPress::own`]). The calls are scripted: each end's line
+    /// result and aimed sweep, and the calls asked are recorded.
+    #[test]
+    fn a_link_the_settling_took_away_opens_no_sweep_and_no_later_end() {
+        struct Script {
+            lines: Vec<RimPress>,
+            sweeps: Vec<AimedSweep>,
+            asked: Vec<(char, usize)>,
+        }
+        impl GapCalls for Script {
+            fn line(&mut self, end: usize) -> RimPress {
+                self.asked.push(('l', end));
+                self.lines[end].clone()
+            }
+            fn aimed(&mut self, end: usize) -> AimedSweep {
+                self.asked.push(('a', end));
+                self.sweeps[end]
+            }
+        }
+        let end = GapEnd { a: 0, b: 1, d: 0, over: 0.0, past: 0, linked: Vec::new(), window: 0 };
+        let item = GapFlownItem { ends: vec![end.clone(), end], window: Default::default() };
+        let link = |to: NodeId, share: Share| Made { to, press: Takeoff::Press(PressLead::from_metres(0.6)), share, walk: None, aim: Aim::STRAIGHT, walker_lands: true };
+        let whole = link(1, Share::FULL);
+        let part = link(1, Share::landed(2).with_bits(0b0100_0100).expect("two bits"));
+        assert!(lands_whole(&whole) && !lands_whole(&part));
+        let line = |made: &[Made], own: &[Made], near: bool| RimPress { made: made.to_vec(), own: own.to_vec(), near, ..RimPress::default() };
+        let no_sweep = AimedSweep::default();
+        let run = |lines: Vec<RimPress>, sweeps: Vec<AimedSweep>| {
+            let mut flown = Script { lines: lines.clone(), sweeps: sweeps.clone(), asked: Vec::new() };
+            let f = gap_flown_flow(&item, &mut flown);
+            let mut clip = Script { lines, sweeps, asked: Vec::new() };
+            let c = gap_clip_flow(&item, &mut clip);
+            ((f.made, flown.asked), (c.made, clip.asked))
+        };
+        let tops = |made: &Option<(u8, Vec<Made>)>| made.as_ref().map(|(e, m)| (*e, m.iter().map(|m| m.share).collect::<Vec<_>>()));
+        // The content order's play makes the group whole at the first end; settled, that link is gone, and a flight came near.
+        // The second end would make it whole: never asked, and no sweep.
+        let (flown, clip) = run(vec![line(&[], &[whole], true), line(&[whole], &[whole], false)], vec![no_sweep; 2]);
+        assert_eq!((tops(&flown.0), flown.1), (None, vec![('l', 0)]));
+        assert_eq!((tops(&clip.0), clip.1), (None, vec![('l', 0)]));
+        // The same with the link thinned, not gone: the end keeps what is left of it, with no sweep.
+        let (flown, clip) = run(vec![line(&[part], &[whole], true), line(&[whole], &[whole], false)], vec![no_sweep; 2]);
+        assert_eq!((tops(&flown.0), flown.1), (Some((0, vec![part.share])), vec![('l', 0)]));
+        assert_eq!((tops(&clip.0), clip.1), (Some((0, vec![part.share])), vec![('l', 0)]));
+        // The content order's play has only a partial press at the first end, gone settled; the second end's partial press is
+        // not the group's: the sweep is the first end's, as that play flew it, and it makes nothing.
+        let (flown, clip) = run(vec![line(&[], &[part], false), line(&[part], &[part], false)], vec![no_sweep; 2]);
+        assert_eq!((tops(&flown.0), flown.1), (None, vec![('l', 0), ('l', 1), ('a', 0)]));
+        assert_eq!((tops(&clip.0), clip.1), (None, vec![('l', 0), ('a', 0)]));
+        // The clip's first end makes nothing on the line in either play, a flight came near, and the content order's aimed
+        // sweep makes it (the settled sweep does not): the end is the last one tried.
+        let own_sweep = AimedSweep { own: Some(part), ..AimedSweep::default() };
+        let (_, clip) = run(vec![line(&[], &[], true), line(&[whole], &[whole], false)], vec![own_sweep, no_sweep]);
+        assert_eq!((tops(&clip.0), clip.1), (None, vec![('l', 0), ('a', 0)]));
+        // Nothing in either play at the first end: the flows go on as before.
+        let (flown, clip) = run(vec![line(&[], &[], false), line(&[whole], &[whole], false)], vec![no_sweep; 2]);
+        assert_eq!((tops(&flown.0), flown.1), (Some((1, vec![whole.share])), vec![('l', 0), ('l', 1)]));
+        assert_eq!((tops(&clip.0), clip.1), (Some((1, vec![whole.share])), vec![('l', 0), ('l', 1)]));
+    }
     use crate::grid::gap::Takeoff;
     use crate::grid::{OffMeshLinks, STANDING_JUMP_M};
     use crate::WalkerBehaviour;

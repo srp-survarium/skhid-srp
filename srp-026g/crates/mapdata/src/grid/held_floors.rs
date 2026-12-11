@@ -417,26 +417,32 @@ impl WalkGrid {
             Hold::Jammed => HeldPlay::Jammed,
             Hold::Fell => HeldPlay::Fell,
         };
+        let ring_start = |k: usize| {
+            let t = k as f32 * std::f32::consts::TAU / RING_WAYS as f32;
+            p + Vec3::new(RING_M * t.cos(), 0.0, RING_M * t.sin())
+        };
         // A start that stays inside steep faces is kept in its pose by both ticks and reads as a rest; from 0.6 m over the
         // floor such a rest is refused by the name's height, but under a low roof the start is that close (the exe review of
         // #1914, Mamayev Kurgan F1/F2: 10 and 15 of 16 ring starts inside the rock). No ring there.
-        if room < NAME_HEIGHT_M {
-            return not_held;
+        let ring = room >= NAME_HEIGHT_M
+            && (0..RING_WAYS).any(|k| {
+                rest_spot(world, s, ring_start(k), room).is_some_and(|rest| {
+                    let named = self
+                        .floors_near(rest, self.body.radius)
+                        .filter(|&f| self.stand_gap(f, rest.y) <= NAME_HEIGHT_M)
+                        .min_by(|&f, &g| self.position(f).distance_xz(rest).total_cmp(&self.position(g).distance_xz(rest)));
+                    named == Some(a as NodeId)
+                })
+            });
+        if ring {
+            return HeldPlay::Held { by_ring: true };
         }
-        let ring = (0..RING_WAYS).any(|k| {
-            let t = k as f32 * std::f32::consts::TAU / RING_WAYS as f32;
-            let start = p + Vec3::new(RING_M * t.cos(), 0.0, RING_M * t.sin());
-            rest_spot(world, s, start, room).is_some_and(|rest| {
-                let named = self
-                    .floors_near(rest, self.body.radius)
-                    .filter(|&f| self.stand_gap(f, rest.y) <= NAME_HEIGHT_M)
-                    .min_by(|&f, &g| self.position(f).distance_xz(rest).total_cmp(&self.position(g).distance_xz(rest)));
-                named == Some(a as NodeId)
-            })
-        });
-        match ring {
-            true => HeldPlay::Held { by_ring: true },
-            false => not_held,
+        // [tie-safe] A jam at the centre is the floor's only where no start a little off it falls: a body come down beside
+        // the wedge that drops off is a fall of this order's, under a low roof too (where the ring above is not asked). No
+        // order plays otherwise where this matters not: a jam and a fall alike are not held ([`HeldPlay::settled`]).
+        match not_held {
+            HeldPlay::Jammed if (0..RING_WAYS).any(|k| held(world, s, ring_start(k), room, step) == Hold::Fell) => HeldPlay::Fell,
+            other => other,
         }
     }
 
