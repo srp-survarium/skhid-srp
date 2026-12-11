@@ -113,6 +113,32 @@ as they know the server's.
 server; registration and the route header in the game (the pair keys, the packet, the bounds
 and everything of [direct_paths.md](direct_paths.md) stay as they are).
 
+### The route relay we already run, as the first hint relay
+
+Players whose provider cuts the direct route reach the servers through our route relay. Every
+input of such a player already passes it twice on the server path:
+
+```text
+server path, both relayed:   A -> relay -> server -> relay -> B
+a hint turned at the relay:  A -> relay -----------------> B
+```
+
+- **Gain.** For a pair of relayed players the hint skips both trips between the relay and the
+  server and the server's gather: twice the relay-to-server one-way time plus about 10 ms, the
+  same for every such pair wherever the two players are. It is less than a relay in the pair's
+  own region gives, and it costs no new machine.
+- **Who.** Only pairs in which both players use the relay route. A relayed player with a direct
+  one gains nothing from it (the direct player's inputs do not pass the relay).
+- **What it needs.** The relay today forwards every datagram to the server and holds no key
+  and no account data. It would get a pair table `(match, place) <-> (match, place)` that the
+  match server sends it over the authenticated tunnel between them (so still no key on the
+  relay), and one rule: a hint packet from one registered flow of a pair is sent to the other
+  flow instead of to the server. The game's side is the registration and route header of (c).
+- **Degradation.** As (c): no hints. The game traffic the relay carries is not touched by the
+  rule; the pair table is bounded by the flows the relay already holds.
+- **Route.** By the rule of "One route per pair" below, the server decides it at the
+  introduction: both players came by the same relay.
+
 ## (d) A mix
 
 - **Relays for everyone, direct by consent.** Every player can get a relay route with no
