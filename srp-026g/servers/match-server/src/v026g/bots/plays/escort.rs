@@ -24,7 +24,10 @@
 //! - None for a carrier near home (`near_home_m`): it ends there, when he
 //!   no longer carries, or after a time drawn per run.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Input, Intent, Look, Pace, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, Tactics, TargetRef,
+    Vec3, considerations,
+};
 
 /// An enemy the team knows this near the carrier is where the escort
 /// behind him looks.
@@ -317,6 +320,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Go, Place};
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::team::{Asking, Commit, assign};

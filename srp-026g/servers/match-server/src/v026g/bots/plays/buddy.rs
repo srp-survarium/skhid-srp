@@ -34,7 +34,7 @@
 //! against 47 % looking only and 36 % before) but its moves churned the
 //! plays (A->B->A flips +8 %, beyond the noise).
 
-use super::*;
+use super::{Candidate, Ctx, Intent, Look, Pace, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::kin;
 
@@ -321,6 +321,7 @@ const ROUND_HOLD_MS: u32 = 3_000;
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;

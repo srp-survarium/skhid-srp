@@ -19,7 +19,7 @@
 //!   health is back at `safe_at` with no enemy seen within `safe_seen_s`
 //!   and none seen or heard within `under_fire_s` ([`safe_again`]).
 
-use super::*;
+use super::{Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::know::Source;
 use crate::v026g::bots::tactics::SPAWN_AREA_M;
@@ -456,6 +456,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use std::sync::Arc;
 
     use super::*;

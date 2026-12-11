@@ -14,7 +14,10 @@
 //! The runner cannot place a battery or a bot, so a step that needs a battery asks the owner to do the walk the match offers.
 //! The owner's pools are as the last world showed them: **full is 1.0** (a loss is start minus now).
 
-use super::*;
+use super::{
+    At, BATTERIES, Cond, CustomMeter, End, EndWhen, Frame, Group, Mark, Measure, Progress, Span, Spot, Step, Test,
+    TryStart, WaitFor,
+};
 use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::view::BatteryState;
 
@@ -261,6 +264,7 @@ fn far_from_26(frame: &Frame, progress: &Progress) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Body, Owner};
     use mapdata::Vec3;
 
     use super::*;

@@ -22,7 +22,10 @@
 //! enemy carrier the team knew of died, the team looks first
 //! (`LookSpot`, `TargetRef::Point`).
 
-use super::*;
+use super::{
+    Candidate, Ctx, ENEMIES_NEAR_M, Explain, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, SEEN_NOW_MS,
+    Score, SlotKey, Step, Tactics, TakeThreat, TargetRef, TeamKnowledge, ThreatBy, Vec3, considerations, memo,
+};
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneSpend, ZoneTake};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};

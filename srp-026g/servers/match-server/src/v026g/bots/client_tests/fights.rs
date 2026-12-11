@@ -10,7 +10,10 @@
 //! A step cannot place a bot, so F2's two holders and F3's "one bot at a time" are the bots the match gives; the numbers say how many
 //! came.
 
-use super::*;
+use super::{
+    At, BATTERIES, BotView, Cond, CustomMeter, End, EndWhen, Frame, Group, Measure, Progress, Side, Span, Step,
+    TEAM_DEATHMATCH, Test, TryStart, WaitFor,
+};
 use mapdata::Vec3;
 
 use crate::v026g::bots::reflex::LegsWhy;
@@ -387,6 +390,7 @@ pub fn steps() -> Vec<Step> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Body, Heard, Mind, Owner};
     use super::*;
     use crate::v026g::bots::pools::Pools;
     use crate::v026g::bots::reflex::Gates;

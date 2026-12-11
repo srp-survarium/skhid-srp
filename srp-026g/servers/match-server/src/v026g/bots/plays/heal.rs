@@ -2,7 +2,7 @@
 //! §8.8): the medkit, the bandages and the antitoxin of the bot's own kit,
 //! by one rule, run as a reflex habit ([`wish`], asked by `drive.rs` every tick).
 
-use super::*;
+use super::{Candidate, Ctx, PlayTuning, Rank, Rng, Step, TargetRef, considerations};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::pools::{Pool, Pools};
 use crate::v026g::bots::stock::{Course, Drug, DrugFactors, Held, Pantry, Press};
@@ -371,6 +371,7 @@ pub fn step(_state: &mut State, _target: TargetRef, _cx: &Ctx, _rng: &mut Rng) -
 
 #[cfg(test)]
 mod tests {
+    use super::super::{PlayKind, Vec3};
     use super::*;
 
     /// Patch 84 since revision 69: a hit stops the medkits and the bandages, never the antitoxin (it heals the
