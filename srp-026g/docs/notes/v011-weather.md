@@ -44,8 +44,9 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
 - **Main's renderer since.** The view depth in 32 bits (patch 343): 0.11e's programs sample the depth and
   position targets as floats, which an R32_FLOAT target serves as an R16_FLOAT one did. The sun's shadow
   (patch 341, `sun-shadow@1`): untouched (no stage of patch 350 draws the sun). The temporal anti-aliasing
-  (patch 347, `temporal-aa@8`): it resolves after the post blend and the gamma copy, so it takes 0.11e's
-  post's picture as it took 0.26g's.
+  (patch 347, `temporal-aa@8`): its sites in stage_postprocess::execute (0x1B2F19, 0x1B2F4A) come after the
+  blend (0x1B2A35) and the gamma copy (0x1B2DAB), so it works on 0.11e's post's picture as on 0.26g's (not
+  captured with it on: the pairs are shot with anti-aliasing off).
 
 ## Where this stood (2026-11-18, taken up again after release 66)
 

@@ -7011,7 +7011,11 @@ cones for a material with `srp_cone_v011w`: Vostok (v0.11)'s ported/v011w one; t
   one has no key and keeps 0.26g's cones: forward_volume_cone_base_v011w_<vertex input 1-6>; after patch 130's grass),
 `project.insert`, `project.removed`, `project.destroy` (the map).
 Nothing a match computes. Checked with `check_v011w_render_026g.py` (Unicorn, original and patched exe) and
-the patch crate's tests. Needs the pack and the edit list in the same release.
+the patch crate's tests. Needs the pack and the edit list in the same release. Its code is 12,502 bytes of the arena
+(2026-12-11: 45,220 bytes of 0x380000 left after it). With main's later renderer: the view depth in 32 bits (patch
+343) is read as a float by 0.11e's programs, as R16_FLOAT was; the sun's shadow (341) is no stage of this patch;
+the temporal anti-aliasing (347): its sites in stage_postprocess::execute (0x1B2F19, 0x1B2F4A) come after the
+blend (0x1B2A35) and the gamma copy (0x1B2DAB), so it works on 0.11e's post's picture (the pairs were shot with it off).
 ## Face choice (patch 123, unreleased)
 
 0.26g draws every character with one head, `gameplay/bodyparts/default`'s `body_parts.head`. With
