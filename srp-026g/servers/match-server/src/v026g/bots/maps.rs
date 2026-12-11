@@ -230,8 +230,6 @@ pub struct MemoRun {
     pub verified: usize,
     /// Stored results that did not read back: run as misses (a key that misses an input?).
     pub errors: usize,
-    /// Jobs that queried their world out of their window: not stored, so run (as misses) by every build.
-    pub escaped: usize,
     /// Its table, one line a site ([`Memo::table`]).
     pub table: String,
 }
@@ -246,7 +244,6 @@ impl MemoRun {
             misses: sum(|s| s.misses),
             verified: sum(|s| s.verified),
             errors: sum(|s| s.errors),
-            escaped: sum(|s| s.escaped),
             table: memo.table(),
         }
     }
@@ -2329,10 +2326,10 @@ pub(crate) mod tests {
         same(&written_files, "write-only");
         let (used, used_files) = prebuilt("built-use", GridMemo::new(Mode::Use, memo_dir.clone()));
         let u = used.memo.clone().expect("the memo's counts");
-        // Every job a hit but the escaped ones, which no build stores (marked by write-only, run again here).
+        // Every job a hit: a job's read set holds whatever it queried, so write-only stored every result.
         assert!(
-            u.items == w.items && u.misses == u.escaped && u.hits + u.misses == u.items && u.errors == 0,
-            "use: every job a hit but the escaped: {u:?}"
+            u.items == w.items && u.misses == 0 && u.hits == u.items && u.errors == 0,
+            "use: every job a hit: {u:?}"
         );
         assert_eq!(u.folder, w.folder, "the world's folder");
         assert_eq!(used.digests, full.digests, "use");

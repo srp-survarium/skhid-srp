@@ -364,7 +364,6 @@ impl WalkGrid {
                         past: 2,
                         // As the flown groups: the floors `a` has a link to already make no landing.
                         linked: wide.links[l.from as usize].iter().copied().filter(|&f| f != NONE).collect(),
-                        window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[l.from as usize] as usize, window_cells)),
                     })
                     .collect())
             .collect();
@@ -521,7 +520,7 @@ impl WalkGrid {
 
 /// [incremental grids PR 7] One take-off of a flown gap group's job: the gap (take-off `a`, the far floor `b`, way `d`, the
 /// height a landing must be over, the first cell on a landing may be in), the floors `a` has a link to already (its sides: a
-/// landing there makes no link) and the digest of the floors in its window ([`Windows::of_floors`]).
+/// landing there makes no link).
 #[derive(Clone, Debug)]
 pub(super) struct GapEnd {
     a: NodeId,
@@ -530,7 +529,6 @@ pub(super) struct GapEnd {
     over: f32,
     past: i32,
     linked: Vec<NodeId>,
-    window: u128,
 }
 
 impl GapFlownItem {
@@ -775,7 +773,6 @@ pub(super) struct GapFastOut {
 /// and each scan's end, aim and fastest kit's flights (gait, lead, top).
 fn gap_fast_key(_: &GapFastCtx<'_>, ids: &StableIds, item: &GapFastItem) -> u128 {
     let mut d = Digest128::default();
-    d.u128(item.window.digest);
     d.u64(item.ends.len() as u64);
     for end in &item.ends {
         ids.id(end.a).feed(&mut d);
@@ -787,7 +784,6 @@ fn gap_fast_key(_: &GapFastCtx<'_>, ids: &StableIds, item: &GapFastItem) -> u128
         for &n in &end.linked {
             ids.id(n).feed(&mut d);
         }
-        d.u128(end.window);
     }
     d.u64(item.scans.len() as u64);
     for (e, aim, reqs) in &item.scans {
@@ -872,11 +868,7 @@ impl WalkGrid {
             .zip(&scans)
             .zip(fast_wins)
             .map(|((i, o), window)| GapFastItem {
-                ends: i
-                    .ends
-                    .iter()
-                    .map(|e| GapEnd { window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[e.a as usize] as usize, fast_cells)), ..e.clone() })
-                    .collect(),
+                ends: i.ends.to_vec(),
                 scans: gap_fast_scans(o),
                 window,
             })
@@ -958,7 +950,6 @@ pub(super) struct GapFlownOut {
 /// over and the first cell, the floors it has links to, and its window.
 fn gap_flown_key(_: &GapFlownCtx<'_>, ids: &StableIds, item: &GapFlownItem) -> u128 {
     let mut d = Digest128::default();
-    d.u128(item.window.digest);
     d.u64(item.ends.len() as u64);
     for end in &item.ends {
         ids.id(end.a).feed(&mut d);
@@ -970,7 +961,6 @@ fn gap_flown_key(_: &GapFlownCtx<'_>, ids: &StableIds, item: &GapFlownItem) -> u
         for &n in &end.linked {
             ids.id(n).feed(&mut d);
         }
-        d.u128(end.window);
     }
     d.finish()
 }
@@ -1097,7 +1087,6 @@ impl WalkGrid {
                         past: g.past,
                         // The floors `a` has a link to already (its sides): a landing there makes no link.
                         linked: wide.links[g.a as usize].iter().copied().filter(|&f| f != NONE).collect(),
-                        window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[g.a as usize] as usize, window_cells)),
                     })
                     .collect())
             .collect();
@@ -1284,7 +1273,7 @@ mod tests {
                 self.sweeps[end]
             }
         }
-        let end = GapEnd { a: 0, b: 1, d: 0, over: 0.0, past: 0, linked: Vec::new(), window: 0 };
+        let end = GapEnd { a: 0, b: 1, d: 0, over: 0.0, past: 0, linked: Vec::new() };
         let item = GapFlownItem { ends: vec![end.clone(), end], window: Default::default() };
         let link = |to: NodeId, share: Share| Made { to, press: Takeoff::Press(PressLead::from_metres(0.6)), share, walk: None, aim: Aim::STRAIGHT, walker_lands: true };
         let whole = link(1, Share::FULL);
@@ -1452,6 +1441,15 @@ mod tests {
         assert_eq!(g(body), g(Body { keep_last_resorts: !body.keep_last_resorts, ..body }));
         assert_ne!(g(body), g(Body { exe_collision: !body.exe_collision, ..body }));
         assert_ne!(g(body), g(Body { walk_start_clear: !body.walk_start_clear, ..body }));
+        // [read-set keys] Not a mode's seeds and spawns: a second mode's build opens the first one's memo.
+        let walled = crate::MapData { levelmap_min: Vec3::new(-100.0, 0.0, -100.0), levelmap_max: Vec3::new(100.0, 10.0, 100.0), ..map.clone() };
+        let spawned = crate::MapData {
+            spawns: vec![crate::Spawn { position: Vec3::new(1.0, 2.0, 3.0), rotation: Vec3::ZERO, team: 0, priority: 0, point_id: 0, layer: String::new() }],
+            ..walled.clone()
+        };
+        let in_map = |m: &crate::MapData| crate::World::memo_global(m, &[], 7, 0.25, body, OffMeshLinks::Gaps);
+        assert_eq!(walled.play_area(crate::AREA_MARGIN), spawned.play_area(crate::AREA_MARGIN), "one play area");
+        assert_eq!(in_map(&walled), in_map(&spawned), "a spawn (and seed) added");
     }
 
     /// [incremental grids PR 8] The clip presses' proof through the memo builds the full build's grid, over the worlds of

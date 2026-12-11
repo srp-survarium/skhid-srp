@@ -239,7 +239,6 @@ fn walk_gait_key(_: &WalkGaitCtx<'_>, ids: &StableIds, item: &WalkGaitItem) -> u
     ids.id(item.a).feed(&mut d);
     ids.id(item.b).feed(&mut d);
     d.u64(item.d as u64);
-    d.u128(item.window.digest);
     d.finish()
 }
 
