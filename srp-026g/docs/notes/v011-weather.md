@@ -214,8 +214,8 @@ The original weather projects differ from the later daytime layout. Their
 The maps have no authored resupply/artefact objects corresponding to the day
 map's table overrides; their map rows therefore leave those overrides empty.
 Adding four map rows also advances Blackout's strict append counts by four.
-Each new project gets the existing Keeper pool, and the new maps' match
-settings are recorded in `simulation_changes.tsv` as `next`.
+Each new project gets the existing Keeper pool. New maps under new ids change
+nothing an older replay plays, so `simulation_changes.tsv` has no row for them.
 
 The current pack is `v011e-radar-weather@5`. Version 1 is the private native
 baseline; version 2 selects existing 2048 mips for the three vehicle atlases,
