@@ -99,15 +99,16 @@ impl Drop for DepthTarget {
 
 /// `render_window.targets_size`: render_output_window::set_size about to
 /// make the frame's targets (create_targets' arguments pushed).
-pub struct TargetsSize {
+pub struct TargetsSize<'hook> {
+    _hook: PhantomData<&'hook Context<'hook>>,
     frame: raw::SetSizeTargetsFrame,
 }
 
-impl TargetsSize {
-    pub fn at(ctx: &Context<'_>) -> Option<TargetsSize> {
+impl<'hook> TargetsSize<'hook> {
+    pub fn at(ctx: &'hook Context<'_>) -> Option<Self> {
         // SAFETY: the context is this site's: its ESP is the arguments.
         let frame = unsafe { raw::site::render_window_targets_size::frame(ctx) }?;
-        Some(TargetsSize { frame })
+        Some(Self { frame, _hook: PhantomData })
     }
 
     /// The size the targets are about to be made at: the window's.
@@ -231,4 +232,3 @@ pub fn remake_targets(ctx: &Context<'_>) -> bool {
     }
     true
 }
-

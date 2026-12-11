@@ -81,3 +81,9 @@ The final shader resolves back to the window size before Scaleform.
 On Rudnya at 150%, the renderer reported a 1920×1080 scene for a
 1280×720 output and completed all four poses. The capture tool records
 the image before the interface. HUD placement requires a separate check.
+
+At 125% the game reported 1600×900 for the same 1280×720 output.
+The cultural-centre wall also differs from a simple bilinear enlargement
+of its old diffuse texture by 6.52 luma levels on average (0–255).
+The higher-resolution image warrants a material test, including the
+normal and gloss maps.
