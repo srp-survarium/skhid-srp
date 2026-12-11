@@ -99,6 +99,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 ### Hands and legs: motor, reflex, unstick
 
 - `motor.rs`: how a bot moves its body: the keys and the view's turn each tick, smooth as a player's hands (`Motor`, `Feel`).
+- `motor/`: `motor/tests.rs`, the unit tests of `motor.rs`.
 - `press_plan.rs`: when a route jump is pressed, by the body model's own forecast.
 - `jump_carry.rs`: a route jump once pressed is carried through the client's jump clip.
 - `walk_off.rs`: the walk-off at release for a shallow drop link.
