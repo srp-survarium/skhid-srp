@@ -94,7 +94,7 @@ The srp-021d option-B patch borrowed the ignored 0x59 as its "upload request"; i
 | event horizon | server 250, client `max_ping_time_in_ms`+250 (0x1DC92D) | same choice at 0x2D5691..0x2D56A4; stored at `game_world_core`+0x18FB4 by the ctor (0x2D00C7) | same. PROVEN |
 | `max_ping_time_in_ms` | option 0x56D8C20, default 250, max 1000 | option object 0xAA1DF8 (name 0xA0F0D8), value at 0xA71148 = 250, min 250 (0xAA1E3C), max 1000 (0xAA1E40); initialiser 0x854900 | same values. PROVEN |
 | tick | 50 ms (C7F0) | 50 ms (`game_world_core`+0x18FBC := 0x32 at 0x2D00CD) | same. PROVEN |
-| history items | server 1, client 11 (0x1DC8C1) | server 1, client (max_ping+250)/50+1 = 11, 128 with `-debug_hash_mismatch` (0x2CBFDC) | same. PROVEN |
+| history items | server 1, client 11 (0x1DC8C1) | server 1, client (max_ping+250)/50+1 = 11, 128 with `-debug_hash_mismatch` (0x2CBFDC); 21 from patch 353 on, the horizon unchanged (`resync_line_loss.md`) | same. PROVEN |
 | frozen until first snapshot | C80E, `move` 0x1CCCB4 | +0x18FDF; set by ctor 0x2D0130 (unless server or the second ctor flag); `move` 0x2D2E40 returns at once (0x2D2E4A); cleared only at 0x2D0FE7 in `deserialize` | same. PROVEN |
 | roster | fixed for the match; `match_options` holds `player_profile[20]` (0.21d match.md §2) | `game_world_core`+0x18FDC := 20 (0x2D00DD); `change_input` names a player index < 20 from the player table at +0x18FAC (stride 0x45FC) and calls anything else `<server>`/`<invalid>` (0x1FAC58..0x1FAC80); match options always carry 20 profiles (sibling static_info.md) | LIKELY same model, max 20 |
 | no client state upload | no C→S state message | no C→S message carries state (§1.1) | same. PROVEN |

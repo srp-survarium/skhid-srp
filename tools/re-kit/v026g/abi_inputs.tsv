@@ -7808,3 +7808,13 @@ va	name	location	role	basis
 0x002d3c20	survarium::game_state_history::newest_at_or_before [descriptive]	ECX	the time	observed
 0x0027e870	survarium::input_event_list::first_after [descriptive]	EAX	the input events (the world core)	observed
 0x0027e870	survarium::input_event_list::first_after [descriptive]	ECX	the time	observed
+0x002d3ea0	survarium::game_state_history::construct_pool [descriptive]	EAX	bytes: the states' room in bytes	verified
+0x002d3ea0	survarium::game_state_history::construct_pool [descriptive]	ESP+4	pool: the history's pool to construct	verified
+0x002d3ea0	survarium::game_state_history::construct_pool [descriptive]	ESP+8	buffer: the states' room	verified
+0x002d3ea0	survarium::game_state_history::construct_pool [descriptive]	ECX	source: the allocator callback copied into the pool (0x28F040)	verified
+0x002d3f90	survarium::game_state_history::allocate_item [descriptive]	EAX	list: the history (game_world_core +2FB8h: count, oldest, newest, +10h its pool)	verified
+0x002d4c30	survarium::game_state_history::unlink_oldest [descriptive]	ECX	list: the history	verified
+0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	EAX	list: the history	verified
+0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	ECX	time: a match time in ms	verified
+0x0027e6b0	survarium::game_state_history::item_before [descriptive]	EAX	list: the history	verified
+0x0027e6b0	survarium::game_state_history::item_before [descriptive]	ECX	time: a match time in ms	verified

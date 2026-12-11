@@ -324,3 +324,5 @@ pub mod task_join;
 pub mod input_list_room;
 // patch 351: an own input the frame comes 150 ms or more late for goes on the current tick, not on one nobody is sent
 pub mod own_input;
+// patch 353: a game keeps 21 states of its world, a second, not 11 (the server's word on a late own input lands inside it)
+pub mod history_depth;

@@ -358,7 +358,7 @@ See MATCH-SYNC-026G.md. In short (match.md §0, §2.1; all PROVEN):
   0x2D0FE7);
 - the client never sends its world, which is why the patch uploads it;
 - tick 50 ms; event horizon `max_ping_time_in_ms` + 250 = 500 ms; 11
-  history items;
+  history items (21 with client patch 353);
 - message ids: client → server 0xD8..0xE1, server → client 0xE3..0xF6
   (0xE2 does not exist: never send it);
 - every time on the wire except 0xE5's is **one byte**: tick mod 256,

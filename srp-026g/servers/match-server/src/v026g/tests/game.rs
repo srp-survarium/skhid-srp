@@ -469,6 +469,61 @@ fn a_late_input_a_far_game_could_not_take_is_dropped() {
     bench.assert_no_faults();
 }
 
+/// A dropped input's owner hears of it for as long as its game can still
+/// take the order: it keeps the last second of its world (client patch
+/// 353), so an order whose first copies a dead line took lands all the
+/// same. (With the 450 ms an order had, the line's silence that made the
+/// input late also outlasted the order: live, 2026-12-10, 79 resyncs of
+/// 250.)
+#[test]
+fn a_drop_order_outlasts_a_line_that_carries_nothing_for_half_a_second() {
+    let settings = Settings {
+        late_inputs: LateInputs::Discard,
+        ..Settings::default()
+    };
+    let mut bench = Bench::new(2, MAP_BATTERIES, settings);
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[0].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    let late = bench.clients[0].input(-300, 0x1);
+    // Nothing reaches the game for 500 ms: the input is 800 ms old then.
+    bench.run(500);
+    assert!(discards(&bench.clients[0]).is_empty());
+    dead.store(false, Ordering::Relaxed);
+    bench.run(100);
+    assert_eq!(discards(&bench.clients[0]), [late.time]);
+    assert!(bench.clients[1].relays_of(0).is_empty());
+    // Acked: nothing of it stands against the game.
+    bench.run(3_000);
+    assert_eq!(bench.game().resyncs(0), 0);
+    assert_eq!(bench.stages(), "LL");
+    bench.assert_no_faults();
+}
+
+/// ... and no longer than that: past its history the game refuses the
+/// order, and the server stops sending it.
+#[test]
+fn a_drop_order_stops_once_its_owners_history_has_passed_the_tick() {
+    let settings = Settings {
+        late_inputs: LateInputs::Discard,
+        ..Settings::default()
+    };
+    let mut bench = Bench::new(2, MAP_BATTERIES, settings);
+    bench.join_all();
+    settle(&mut bench);
+    let dead = Arc::new(AtomicBool::new(true));
+    let line = dead.clone();
+    bench.clients[0].lose = Some(Box::new(move |_| line.load(Ordering::Relaxed)));
+    bench.clients[0].input(-300, 0x1);
+    // 1 000 ms after its tick the game has no state before it.
+    bench.run(750);
+    dead.store(false, Ordering::Relaxed);
+    bench.run(200);
+    assert!(discards(&bench.clients[0]).is_empty());
+}
+
 #[test]
 fn a_profile_input_is_relayed_once() {
     let mut bench = Bench::new(2, MAP_BATTERIES, Settings::default());
