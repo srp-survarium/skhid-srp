@@ -1,7 +1,7 @@
 //! The damage zones (`hazards`): how far a bot keeps from one, and the drift scale used to price band stands.
 
 use super::limits::Metres;
-use super::*;
+use super::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

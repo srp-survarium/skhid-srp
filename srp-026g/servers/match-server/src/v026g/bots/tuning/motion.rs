@@ -2,7 +2,7 @@
 //! names them (`Tuning::kin`, `Tuning::feel`). `Feel`'s hop numbers and its lip look-ahead are parsed (`limits`);
 //! its ranges left to check are below.
 
-use super::*;
+use super::{Check, Feel, check};
 
 impl Check for Feel {
     /// How far under a walked leg's floor a body is still on the route.

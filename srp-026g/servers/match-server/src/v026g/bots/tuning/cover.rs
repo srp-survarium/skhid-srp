@@ -1,6 +1,6 @@
 //! What counts as cover from a bullet (`mapdata::RayTree::damage_share`).
 
-use super::*;
+use super::{Deserialize, Serialize};
 
 /// A share of a bullet's damage, 0 up to but not including 1: the share over which a line is open to fire. (At 1 no
 /// line would be open, a clear one included.)

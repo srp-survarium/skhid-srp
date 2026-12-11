@@ -1,7 +1,7 @@
 //! Smoke grenades (`bots/smoke.rs`): what a cloud hides from a bot's eyes. The cloud's own size and times are the
 //! game's (`smoke::CloudShape`), not tuned here.
 
-use super::*;
+use super::{Deserialize, Metres, Positive, Serialize, check};
 
 /// A cloud hides what lies behind it from a bot's eyes, as it does from a player's: a sight line that runs through
 /// a live cloud for more than [`Self::thin_m`] sees nothing past it. Bullets go through as before.

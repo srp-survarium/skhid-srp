@@ -1,4 +1,4 @@
-use super::*;
+use super::{Check, Deserialize, Metres, Serialize, check};
 
 /// What the owner decided the delay to be, ms (2026-10-26): a train turns the default to it.
 pub const SUICIDE_AFTER_OWNER_MS: u32 = 60_000;
@@ -166,6 +166,7 @@ impl Check for UnstickTuning {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Tuning;
     use super::*;
 
     /// Off is no number at all: `null` is none, a number is on (the defaults have the owner's 60 s), and a patch

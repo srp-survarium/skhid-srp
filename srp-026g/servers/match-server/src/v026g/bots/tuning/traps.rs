@@ -1,7 +1,7 @@
 //! The bear-trap habit's numbers (`bots/traps.rs`). Each is a GUESS marked so
 //! unless it is the game's (`docs/notes/bear_traps.md`); the bench decides.
 
-use super::*;
+use super::{Check, Deserialize, Serialize, check};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
