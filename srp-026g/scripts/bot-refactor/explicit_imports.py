@@ -27,7 +27,9 @@ import cfg_boundary as cb  # noqa: E402
 GLOB = 'use super::*;\n'
 WIDTH = 120
 NAME_RES = [
-    re.compile(r'cannot find (?:[a-z ,]+) `(\w+)` in this scope'),
+    # Not `cannot find attribute`: a derive's helper (`#[serde(..)]`) fails while the derive is out of scope, and
+    # resolves once it is back; one still missing then stops the script as an error it cannot place.
+    re.compile(r'cannot find (?!attribute)(?:[a-z ,]+) `(\w+)` in this scope'),
     re.compile(r'use of undeclared (?:type|crate or module|type or module) `(\w+)`'),
     re.compile(r'cannot find macro `(\w+)` in this scope'),
 ]
