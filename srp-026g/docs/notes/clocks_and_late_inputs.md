@@ -258,11 +258,34 @@ owner's clock.
   (`[node+0x20]`), and writes only the combined input (0x2C5B60) to +0x08 and +0x0C: no own
   part, no flags. A precise input never merges (0x1FB2EE). So a moved input's node that were
   chosen would be pulled to a new time in its owner's game alone. Which node is chosen
-  (0x1FB216..0x1FB2A0: by the notes the newest node later than the grid point under the new
-  input, and not precise) was not read again. If that holds, a moved input on the grid at or
-  before the owner's clock is never chosen, a moved precise one never, and `place`'s whole tick
-  of distance is more than the game needs: the floor could come down to about 70 ms without
-  touching the executable. That reading is the first thing the bound's pull request does.
+  (0x1FB216..0x1FB265): the newest node of the player's list with a time under the new
+  input's (0x1FB240..0x1FB24A), and only if it is not precise (+0x24, 0x1FB256) and its time
+  is over the grid point under the new input (0x1FDCC0's result, 0x1FB260..0x1FB263). So a
+  moved input on the grid before the owner's clock is never chosen (no grid time lies
+  between the grid point under a later input and that input), and a precise one never.
+  What a move needs of the game is a tick before the owner's clock when the 0xEF is taken,
+  not a whole tick of distance. `place` keeps its tick of distance all the same in the first
+  build: the server knows the owner's clock only within the clock's tolerance, the snap of
+  the tick's own node onto the next grid point (`snap_input` 0x2D4E40) was not read again,
+  and no move has run live. With that distance made a clock-error margin of 20 to 25 ms the
+  floors could be 75 ms on the grid and 125 ms for a shot; that is one constant, after a
+  local match has shown moves to work.
+- **Also read in the executable for this** (the network path of `change_input` 0x1FAB50):
+  an input at or past the horizon (`T + [core+0x18FB4] <= [core+0x18FC4]`, 0x1FAD37..0x1FAD47)
+  is stamped by the receiving game onto a time made of its own newest time and its own
+  +0x18FC8 (0x1FAD4D..0x1FAD99), which differs from game to game: the bound keeps every
+  relay 150 ms and a way behind at most, far inside. An input ahead of the world is moved
+  only past `5 x horizon` ahead, 2.5 s (0x1FAFA3..0x1FB00C), and only when it came from the
+  network and the history is not empty; under that it goes in at its time. `enter_match`
+  0x2D1470 takes a roster change whose tick is behind the game's newest time by less than
+  the horizon at its own tick (0x2D15C2..0x2D15E0, on to 0x2D171B); only one a horizon and
+  more behind is refused by a game (0x2D15E8 to 0x2D1744), and the "CORRECTED" stamping
+  (0x2D15EE..0x2D1606) is the server's branch alone. So the 300 ms a roster change is
+  stamped ahead spares a rollback; it is not what keeps the games in step.
+- **An answer that comes before its game has simulated the input's tick is refused too**
+  ("cannot discard local player input: too new", the newest history item older than the
+  input: seen in a local match after a frame of over two seconds). The copies of an answer
+  that come in a later frame are taken; after a long frame the first ones are not.
 - **Under 100 ms** (a near game's own allowance is 70 to 80 ms) the executable needs this:
   the local input path must keep an own part beside a network part in one node (fill +0x10
   and +0x25 as the relay path does), so that a moved input may sit on the owner's present
