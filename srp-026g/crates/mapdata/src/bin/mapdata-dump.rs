@@ -117,6 +117,12 @@ fn run(cli: &Cli) -> Result<(), Box<dyn std::error::Error>> {
             map.placements.len(),
             size as f64 / 1e6,
         );
+        // A station that names a spawner the project lacks has no part in a draw (`project::Station::draw`): said, so a
+        // mode 3 project with one shows.
+        let undrawn = map.stations.iter().filter(|s| s.draw.is_none()).count();
+        if undrawn > 0 {
+            eprintln!("{project}: warning: {undrawn} of {} stations name battery spawners the project lacks: no draw data", map.stations.len());
+        }
         if let Some(cell) = cli.stats {
             stats(map, cell);
         }
