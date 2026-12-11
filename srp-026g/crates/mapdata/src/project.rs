@@ -824,18 +824,18 @@ impl MapData {
         for source in [server, root] {
             for station in children(source, "victory_item_spawn_points") {
                 let attached = station.get("attached_objects").unwrap_or(&empty);
-                let spawners = children(attached, "spawners")
+                // A station whose spawners the project lacks (level_05's projects of other modes keep a station that
+                // names mode 3's spawners) has no part in a draw there: no mode 3 match plays that project.
+                let spawners: Option<Vec<u32>> = children(attached, "spawners")
                     .into_iter()
-                    .map(|named| {
-                        let name = str_or(named, "name");
-                        spawner_names.get(name).copied().ok_or_else(|| {
-                            Error(format!("{project}: a station names the battery spawner {name:?}, which the project lacks"))
-                        })
-                    })
-                    .collect::<Result<Vec<u32>, Error>>()?;
+                    .map(|named| spawner_names.get(str_or(named, "name")).copied())
+                    .collect();
                 map.stations.push(Station {
                     position: point_at(station, "position"),
-                    draw: Some(StationDraw { weight: i32_or(station, "spawners_weight", 0).max(0) as u32, spawners }),
+                    draw: spawners.map(|spawners| StationDraw {
+                        weight: i32_or(station, "spawners_weight", 0).max(0) as u32,
+                        spawners,
+                    }),
                 });
             }
         }

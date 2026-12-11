@@ -1,5 +1,5 @@
 //! The map files dumped by this build (format 9) against the ones dumped before (format 8): the same map but for the
-//! stations' part in the draw, which every station of a format 9 file has, and the same grid inputs. Needs both folders:
+//! stations' part in the draw (each mode 3 project's stations have it), and the same grid inputs. Needs both folders:
 //! `F9_OLD=<dir> F9_NEW=<dir> cargo test -p mapdata --test format9_files -- --ignored --nocapture` (the files of the old
 //! folder that the new one has too are compared).
 
@@ -36,14 +36,13 @@ fn the_new_files_are_the_old_ones_and_the_stations_draw() {
             ("libraries", before.libraries == after.libraries),
             ("placements", before.placements == after.placements),
             ("bullet", before.bullet == after.bullet),
-            ("every station has its draw", after.stations.iter().all(|s| s.draw.is_some())),
             ("grid inputs", after.grid_inputs_digest() == before.grid_inputs_digest()),
         ]
         .into_iter()
         .filter(|&(_, same)| !same)
         .map(|(what, _)| what)
         .collect();
-        let draws: Vec<_> = after.stations.iter().filter_map(|s| s.draw.as_ref()).map(|d| (d.weight, d.spawners.len())).collect();
+        let draws: Vec<_> = after.stations.iter().map(|s| s.draw.as_ref().map(|d| (d.weight, d.spawners.len()))).collect();
         if differ.is_empty() {
             eprintln!("{name:?}: same map; stations (weight, spawners) {draws:?}");
         } else {
