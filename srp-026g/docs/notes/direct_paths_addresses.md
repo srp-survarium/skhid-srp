@@ -115,26 +115,38 @@ and everything of [direct_paths.md](direct_paths.md) stay as they are).
 
 ## (d) A mix
 
-- **Relays for everyone, direct by consent.** Every player gets the relay path with no address
-  given out; two players who both opted in (or a squad) also try the direct path and use
-  whichever delivers first. The best path for friends, the safe one for strangers. It costs
-  both (b)'s and (c)'s work.
+- **Relays for everyone, direct by consent.** Every player can get a relay route with no
+  address given out; a pair that both opted in (or a squad) gets the direct route instead when
+  its probes open. The best path for friends, the safe one for strangers. It costs both (b)'s
+  and (c)'s work.
 - **Direct by consent now, relays later.** (b) needs no hosting and can be field-tested by two
   players at once; (c) is added where the numbers show enough players in a region.
 - **Relays only.** (c) alone: the simplest promise to players ("nobody learns your address").
+
+## One route per pair, decided once
+
+Whatever is chosen, a pair's hint route is one value (`none`, `direct`, or one named relay) that
+the match server decides once, when it introduces the pair, from measurements taken before the
+decision (each game's round trip to each relay; whether the pair's probes opened in the
+rendezvous window). Every hint of the pair uses that route for the match. There is no trying one
+route and then another, no switch on errors, no sending by two routes. If the route stops
+delivering, the pair has no hints until the match ends or a resync introduces it again.
+
+The server path is not one of the routes and not a fallback: it carries every input in every
+case and decides the match. "Back to the server path" in these notes means "no hints".
 
 ## Side by side
 
 | | (a) all direct | (b) consent / squad | (c) relays | (d) relays + consent |
 |---|---|---|---|---|
-| Who gets a short path | every pair whose routers allow | pairs that both opted in | every pair near a relay | (c), and the best path for opted-in pairs |
+| Who gets a short path | every pair whose routers allow | pairs that both opted in | every pair near a relay | (c), and the direct path for opted-in pairs whose probes open |
 | Same-region gain | full | full, for those pairs | nearly full | full or nearly |
 | Cross-region gain | where the direct route is shorter | the same, for those pairs | only between neighbouring regions with a relay | as (b) and (c) |
 | A rival learns the address | yes, everyone's | only of those who opted in | no | only of those who opted in |
 | Depends on players' routers | yes | yes | no | no for the relay path |
 | We run | nothing new | nothing new | a machine per region | a machine per region |
 | Extra work | none | setting, lobby text, server rule | relay, token, choice, game registration | both |
-| If it fails | server path | server path | server path | relay path, then server path |
+| If the pair's route fails | no hints (the server path, as today) | the same | the same | the same: the route is not changed mid-match |
 
 In every option the server's copy of an input stays the truth and the match computes the same;
 the option changes only which pairs see each other sooner.
