@@ -455,6 +455,8 @@ pub struct Tactics {
     refusals_kept: std::sync::Mutex<std::collections::HashMap<RefusalKey, bool>>,
     /// [goal check] [`Self::dry_parts`]' labels, by side and objective.
     dry_parts: std::sync::Mutex<Vec<(DryPartsKey, DryParts)>>,
+    /// [commander cost] [`Self::dry_reach`]'s sets, with the marks and the zones' switching they were made for.
+    dry_reach: std::sync::Mutex<DryReach>,
     /// The teams' escapes from pockets that worked, and their trapped bots
     /// (`escape.rs`), for the match.
     pub escapes: super::escape::Board,
@@ -716,6 +718,18 @@ type DryPartsKey = (Option<i32>, bool);
 
 /// [goal check] [`Tactics::dry_parts`]' labels: per region its part, none for a region no part holds.
 type DryParts = Arc<Vec<Option<u32>>>;
+
+/// [commander cost] [`Tactics::dry_reach`]'s sets: by start region, side and objective, made for the zones' marks (their
+/// address) and for which zones switch, in the zones' order. Others are dropped when either differs.
+#[derive(Default)]
+struct DryReach {
+    marks: usize,
+    switches: Vec<bool>,
+    sets: std::collections::HashMap<(u32, Option<i32>, bool), Arc<Vec<u64>>>,
+}
+
+/// [commander cost] [`Tactics::dry_reach`]'s sets kept at most.
+const DRY_REACH_KEPT: usize = 4_096;
 
 /// [goal check] [`Tactics::refusal_kept`]'s answers kept at most (all clocks).
 const REFUSALS_KEPT: usize = 4_096;
@@ -1950,6 +1964,7 @@ impl Tactics {
             open_from: Default::default(),
             refusals_kept: Default::default(),
             dry_parts: Default::default(),
+            dry_reach: Default::default(),
             escapes: Default::default(),
             foliage: Default::default(),
             grass: Default::default(),
@@ -2228,7 +2243,8 @@ impl Tactics {
     /// side's spawn area: a crossing of such zones is then the only way
     /// (`crossing::wanted`). Not when it gets there with them shut too (the
     /// plain search failed for something else), nor when it does not with
-    /// them open. A few thousand regions at most, twice.
+    /// them open. A few thousand regions at most; the walk with them shut is the start region's kept set
+    /// ([`Self::dry_reach`]), the walk with them open is made each time (it reads the body's `open`).
     ///
     /// A goal whose own floor such a zone marks is not reached with them shut, however near: the plain search refuses that
     /// floor as any other, while the walk over the regions lets the goal's region in whatever its floors (Chemical Plant's
@@ -2269,7 +2285,70 @@ impl Tactics {
         if self.hazards.fixed_at(to) {
             return open(to) && reach(&opened);
         }
-        !reach(&|middle| !self.hazards.fixed_at(middle)) && reach(&opened)
+        let dry = self.dry_reach(start, side, objective);
+        dry[goal as usize / 64] >> (goal % 64) & 1 == 0 && reach(&opened)
+    }
+
+    /// [commander cost] The regions [`Self::only_across_fixed`]'s walk with the zones on all match shut gets to from region
+    /// `start`, for a body of map side `side` (bound for their base if `objective`), a bit a region: `start`, the regions it
+    /// passes through (off another side's spawn area, [`Self::spawn_ok`], and no zone on all match marking the middle,
+    /// [`Hazards::fixed_at`]), and every region a link out of those leads to (the walk lets a goal in whatever its floors).
+    /// The walk got to region `goal` exactly when its bit is set: it pops `start` and each region it passes, and pushes a
+    /// region a link out of one leads to when that region is the goal or one it passes.
+    ///
+    /// Kept for the match by start, side and objective: the set reads the regions and the spawn areas (the base's, made
+    /// once), the zones' baked marks (an `Arc` only [`Hazards::with_marks`] sets) and which zones switch
+    /// ([`Hazard::switches`]: each zone's control, which only [`Hazards::attach`] sets), and no clock. The kept sets are
+    /// dropped when the marks or the zones' switching differ from those they were made with (a test's attach after its
+    /// first asks). Why: the plays' goal check (`Ctx::search_refuses`) asks `crossing::wanted` twice a refused goal, and
+    /// each made this walk again; the bench's level_03 Batteries spent 22 ms a second of play in them (2026-12-11).
+    ///
+    /// [`Hazard::switches`]: super::hazards::Hazard::switches
+    fn dry_reach(&self, start: u32, side: Option<i32>, objective: bool) -> Arc<Vec<u64>> {
+        let marks = std::ptr::from_ref(self.hazards.marks()) as usize;
+        let made_for = |kept: &DryReach| {
+            kept.marks == marks && kept.switches.iter().copied().eq(self.hazards.zones.iter().map(|z| z.switches()))
+        };
+        let key = (start, side, objective);
+        {
+            let kept = self.dry_reach.lock().unwrap_or_else(|e| e.into_inner());
+            if made_for(&kept)
+                && let Some(set) = kept.sets.get(&key)
+            {
+                return set.clone();
+            }
+        }
+        let regions = &self.base.regions;
+        let n = regions.len();
+        let mut set = vec![0u64; n.div_ceil(64)];
+        let mut passed = vec![false; n];
+        let mut mark = |r: u32| set[r as usize / 64] |= 1 << (r % 64);
+        mark(start);
+        passed[start as usize] = true;
+        let mut queue = vec![start];
+        while let Some(a) = queue.pop() {
+            for &(b, _) in regions.out(a) {
+                mark(b);
+                let middle = regions.middle(b);
+                if !passed[b as usize] && self.spawn_ok(middle, side, objective) && !self.hazards.fixed_at(middle) {
+                    passed[b as usize] = true;
+                    queue.push(b);
+                }
+            }
+        }
+        let set = Arc::new(set);
+        let mut kept = self.dry_reach.lock().unwrap_or_else(|e| e.into_inner());
+        if !made_for(&kept) {
+            kept.marks = marks;
+            kept.switches = self.hazards.zones.iter().map(|z| z.switches()).collect();
+            kept.sets.clear();
+        }
+        // A match's bots stand in a few hundred regions; a bound all the same.
+        if kept.sets.len() >= DRY_REACH_KEPT {
+            kept.sets.clear();
+        }
+        kept.sets.insert(key, set.clone());
+        set
     }
 
     /// Whether `point` is in a spawn area of `side` (any side if `None`).

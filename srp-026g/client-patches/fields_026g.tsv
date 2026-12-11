@@ -938,6 +938,7 @@ vostok::render::save_site_frame	bytes	0x0	ptr<vostok::resources::save_bytes>	ESP
 vostok::render::save_site_frame	separator	0x5F8	u8	the '/' the site's instruction writes ([esp+5F8h])
 vostok::resources::save_bytes	data	0x0	ptr<u8>	the bytes (the DDS buffer, EBX, stored at 0x12F2E0)
 vostok::resources::save_bytes	size	0x4	u32	their count (0x12F2C5)
+vostok::resources::query_result_for_cook	save	0xE0	ptr<vostok::resources::save_descriptor>	the save of a generated resource the query carries (process_compression 0x12F2FA writes make_save_descriptor's result; 0: none); finish_translated_query 0x109BD0 puts a query with one on the save list, and ~query_result 0xF1135 destroys it (0x10A050)
 vostok::resources::save_descriptor	data	0x0	ptr<u8>	the bytes the save writes (the writer reads data and size alone)
 vostok::resources::save_descriptor	size	0x4	u32	their count
 vostok::resources::save_descriptor	owns	0x8	u8	1: its destructor 0x10A050 frees the data (mt_free's 0x106FC0), as make_save_descriptor sets it; 0: the data is not its
@@ -1107,6 +1108,7 @@ survarium::skill_spring	active_reload	0x3F4	f32	Spring II's active reload node's
 survarium::image	engine_world	0x1F1D310	obj<vostok::engine::engine_world_slot>	the engine world's global: set by the engine's run at 0x1881A (mov [1F1D310h],ebp), 0 again at 0x1898F; message_processor reads its game at 0x18359
 vostok::engine::engine_world_slot	world	0x0	ptr<vostok::engine::engine_world>	the engine world (0 before the engine runs and after)
 vostok::engine::engine_world	game	0x2D0	ptr<survarium::game>	the game: 0 from the constructor (0x138D6), the game module's factory's result at 0x19E58; message_processor calls its slot 44h (game::is_text_input_focused 0x1EE7C0, ECX the game, its +586Ch) through it at 0x1835F
+vostok::engine::engine_world	logic_frame_id	0x2EC	u32	the logic thread's frames ticked (0.10b m_logic_frame_id): 0 at initialize_logic (0x19EE6), one more after each tick (logic_tick 0x1A030 and 0x1A140), one less when the game is enabled again in the wait (0x1A4EB); engine_world::logic waits while it is past the render's frames ended plus one (0x1A405, 0x1A594)
 survarium::medical_pool	name	0x80	ptr<u8>	the part's name, a C string (find_pool 0x2E58C0 compares it; body_part::regenerate hands it to each regeneration modifier at 0x32A505)
 survarium::artefact	spring	0x0	obj<survarium::skill_spring>	itself as a Spring: only after its vtable's enable_active is Spring's (0x3118D0)
 survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Lifebone: only after its vtable's enable_active is Lifebone's (0x312250)
@@ -1354,6 +1356,7 @@ vostok::render::texture_registry_node	left	0x8	ptr<vostok::render::texture_regis
 vostok::render::texture_registry_node	right	0xC	ptr<vostok::render::texture_registry_node>	the right child, 0 for none (0x405494)
 vostok::render::texture_registry_node	name	0x10	ptr<u8>	the key's characters, NUL-terminated (a buffer string's begin; get_texture_video_memory_size's strstr 0x3BE295)
 vostok::render::texture_registry_node	texture	0x124	ptr<vostok::render::res_texture>	the value, the registered texture (0x3BE2AA)
+vostok::render::res_texture	streamed	0x2D	u8	1: the texture streamer manages it (gather_streamable_textures 0x154FA0 takes only a texture with it set, 0x155032, and 5 mips or more, 0x15503C): process_streaming then drops and loads its mips from its file by its name (0x154875, class 5 of the name, e.g. user_data/streamed_textures/<bake>.dds); create_texture_from_memory sets it from the streaming option (0x3BD0EB), load_texture from its argument (0x3BE38E)
 vostok::render::res_texture	memory	0x30	u32	m_mem_usage: the texture's video memory, bytes (get_texture_video_memory_size 0x3BE2B0 sums it)
 vostok::render::resource_manager	unpooled_vertex_bytes	0x881A0	u32	the bytes of the vertex buffers that are their own D3D11 buffer, not a range of the vertex pool: the dynamic ones, and those the pool had no room for (untyped_buffer::untyped_buffer adds the size at 0x3D14E7, its release 0x3D16D8 takes it off)
 vostok::render::resource_manager	unpooled_index_bytes	0x881A4	u32	the same of the index buffers (0x3D14D2, 0x3D16CD)
@@ -1628,7 +1631,7 @@ survarium::player_profile	name	0x8	u8	the player's name, 64 bytes with its zero 
 survarium::lobby_client	own_profile	0x1E6344	obj<survarium::player_profile>	the account's profile, 0x87's account body (process_own_account 0x270277: deserialize_static's EDI)
 survarium::skin_cook_frame	cook_data	0x1C	ptr<vostok::render::skeleton_combined_cook_data>	profile_skin_visual_cook::on_configs_loaded's new combined cook data by its body's ESP (stored 0x2045B4; read at the head 0x205659 and at 0x205703)
 survarium::skin_cook_frame	body_parts	0xA8	obj<vostok::engine_cfg>	its copy of gameplay/bodyparts/default's body_parts node (24 bytes copied 0x2046E2..0x20472C; the head read from it at 0x205662)
-survarium::skin_cook_frame	skin_name	0x348	obj<vostok::buffer_string>	the combined skin's name {begin, end, capacity end} over [esp+354h]..[esp+458h] (made 0x204646..0x20465D; per slot its dict id `%d_` 0x2051AC, `0_` none 0x204A7A; queried by its begin at 0x205766)
+survarium::skin_cook_frame	skin_name	0x348	obj<vostok::buffer_string>	the combined skin's name {begin, end, capacity end} over [esp+354h]..[esp+458h] (made 0x204646..0x20465D; per slot its dict id `%d_` 0x2051AC, `0_` none 0x204A7A, then patch 349's `M<hash>_` of the slot's base_model at skin_cook.item_done; queried by its begin at 0x205766)
 survarium::skin_cook_frame	item	0x10	ptr<vostok::binary_config>	the worn item's config, its kit slot's (taken at 0x204ACD..0x204B02 from the cook's configs, [ebp+8] + 50h + n x 2E0h, +0DCh; held +0D0h): its root read at 0x204B3A for the entry `data` (or the torso's and the pants' data_<model_type>)
 survarium::skin_cook_frame	slot	0x60	u32	the profile slot of the slot table's entry being made (0xA79870's first column, 0x204A4A/0x204A60): 0 helmet, 1 mask, 2 torso, 4 pants (keyed by model_type at 0x204B1D), 5 gloves and 6 boots (their model_type kept at 0x20546D)
 survarium::skin_cook_frame	entry	0x20	obj<vostok::engine_cfg>	the worn item's entry, the 24-byte node cfg_child gave (`data`, or the key skin_cook.item_data chose), copied at 0x204B45..0x204B7F: the records' models, part, material, remove_head_model, model_type and additional_models are read from it (0x2051C0..0x20561C); still it at 0x20563D (skin_cook.item_done, patch 217), when the item made a record
@@ -2545,3 +2548,4 @@ survarium::world_event	bullet	0x4	u32	a hit event's bullet's id (the bullet's +4
 survarium::world_event	time	0x24	u32	the event's time (hit_impl 0x2DA063; process_world_events' sealing compares it, 0x1FB692)
 survarium::core_world	event_horizon	0x18FB4	u32	how far back the world is still played again (500 ms on a client): process_world_events seals what is older than the newest time less it (0x1FB678), move's deepest rollback (0x2D2E97)
 survarium::game	timer	0x5308	obj<vostok::timer>	the game's timer: its ms (0x1B810) are the time close_current_match hands the match link's send (0x27A846..0x27A865) and try_send_all its frame's (0x27CFB1)
+vostok::apc::thread_calls	pending	0x28	u32	not 0 while a call is queued for the thread (engine_world::logic's wait runs it, 0x1A525, and clears this, 0x1A538; 0 polls with Sleep(1), 0x1A507)

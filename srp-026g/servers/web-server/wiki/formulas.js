@@ -25,6 +25,10 @@ function el(tag, attrs = {}, ...kids) {
   return node;
 }
 
+// `node`'s children replaced by `kids`, a null one left out (the browser's own replaceChildren
+// writes "null" for it).
+const fill = (node, ...kids) => node.replaceChildren(...kids.filter(kid => kid != null));
+
 // A row of controls: a label (a text, or [icon, text]) and its control(s).
 const row = (label, ...kids) => el("div", { class: "fx-row" }, el("span", { class: "fx-label" }, ...[label].flat()), ...kids);
 
@@ -189,7 +193,7 @@ const CARDS = {
       for (let d = 0; d <= end; d += end / 60) curve.push([d, bulletAt(w.w, a, d).D]);
       const b = bulletAt(w.w, a, state.distance);
       const after = b.D * armourFactor(state.armour, b.P);
-      out.replaceChildren(
+      fill(out,
         chart(curve, end, b.Dmax * 1.1, { mark: [Math.min(state.distance, end), b.D], xLabel: `${end} ${M}`, yLabels: [[b.Dmax, hp(b.Dmax)], [b.Dmin, hp(b.Dmin)]] }),
         el("p", { class: "fx-result", text: Tf("Damage {damage}, penetration {pierce}: after armour {after}", { damage: hp(b.D), pierce: hp(b.P), after: hp(after) }) }));
     };
@@ -211,7 +215,7 @@ const CARDS = {
       for (let i = 0; i <= 70; i++) { const b = bulletAt(rolled, a, 0, i / 100); curve.push([i / 100, Math.max(0, b.wall.k)]); }
       const b = bulletAt(rolled, a, 0, state.wall);
       const k = Math.max(0, b.wall.k);
-      out.replaceChildren(
+      fill(out,
         chart(curve, 0.7, 1, { mark: [state.wall, k], xLabel: "70", yLabels: [[1, "100%"], [0, "0"]] }),
         el("p", { class: "fx-result", text: k > 0 ? Tf("Keeps {kept}: damage {before} → {after}", { kept: pct(k), before: hp(b.wall.D), after: hp(b.D) }) : T("Stopped") }));
     };
@@ -238,7 +242,7 @@ const CARDS = {
       const curve = [];
       for (let t = 0; t <= end; t += 0.005) curve.push([t, at(t)]);
       const most = Math.max(...curve.map(([, s]) => s));
-      out.replaceChildren(
+      fill(out,
         chart(curve, end, cap, { cap, xLabel: `${num(end)} ${S}`, yLabels: [[cap, pct(cap)], [0, "0"]] }),
         el("p", { class: "fx-result", text: Tf("A hit {each} × {k}; the most {most}", { each: pct(each), k: num(k, 2), most: pct(most) }) }));
     };
@@ -312,7 +316,7 @@ const CARDS = {
         return el("tr", {}, el("th", { text: pool.name }), el("td", { text: `${num(delay)} ${S}` }),
           el("td", { text: `${hp(pool.health * limit)}` }), el("td", { text: `${num(pool.health * limit / rate)} ${S}` }));
       });
-      out.replaceChildren(el("div", { class: "table-scroll" }, el("table", { class: "protection" },
+      fill(out, el("div", { class: "table-scroll" }, el("table", { class: "protection" },
         el("thead", {}, el("tr", {}, el("th"), el("th", { text: T("Starts") }), el("th", { text: T("Up to") }), el("th", { text: T("From 0") }))),
         el("tbody", {}, ...lines))));
     };
@@ -350,7 +354,7 @@ const CARDS = {
     const out = el("p", { class: "fx-result" });
     const paint = s => {
       const lost = DATA.drugs.overdose * s;
-      out.replaceChildren(Tf("Infection −{lost}", { lost: hp(Math.min(1, lost)) }), outcome("infection", lost, 1));
+      fill(out, Tf("Infection −{lost}", { lost: hp(Math.min(1, lost)) }), outcome("infection", lost, 1));
     };
     box.append(row(T("Both at once"), slider(0, 10, 0.5, 2, v => `${v} ${S}`, paint)), out);
     paint(2);
@@ -452,7 +456,7 @@ CARDS.grenade = box => {
     const taken = at * Math.max(0, 1 + state.sum);
     const emptied = g.pools.filter((p, i, all) => all.findIndex(q => q.name === p.name) === i)
       .map(p => [p, outcome(p.key, taken, p.health)]).filter(([, tag]) => tag);
-    out.replaceChildren(Tf("A body part takes {damage}", { damage: hp(taken) }),
+    fill(out, Tf("A body part takes {damage}", { damage: hp(taken) }),
       ...emptied.map(([p, tag]) => el("span", { class: "fx-emptied" }, ` · ${p.name} `, tag)));
   };
   box.append(
@@ -480,7 +484,7 @@ CARDS.parts = box => {
     if (state.relief) { pain *= d.relief; steps.push(Tf("{name} takes it to {damage}", { name: d.relief_name, damage: hp(pain) })); }
     const pool = after * p.share, poolMax = p.health * (p.limb ? 1 + state.bones * DATA.strong_bones : 1);
     const painMax = p.pain_health * Math.max(0, 1 + state.painMax);
-    out.replaceChildren(
+    fill(out,
       stepList(steps),
       el("p", { class: "fx-tags" }, ...[[p.pool, outcome(p.key, pool, poolMax)], [T("Pain"), outcome("pain", pain, painMax)]]
         .filter(([, tag]) => tag).map(([name, tag]) => el("span", { class: "fx-emptied" }, `${name} `, tag))),
@@ -529,7 +533,7 @@ CARDS.fall = box => {
     const foot = f.damage * Math.max(0, 1 + state.sum) * share;
     const pain = 2 * foot * f.pain_share, leg = foot * f.leg_share;
     const painTag = outcome("pain", pain, f.pain), legTag = outcome("right_leg", leg, f.leg);
-    out.replaceChildren(Tf("Each foot {foot}, pain −{pain}", { foot: hp(foot), pain: hp(pain) }),
+    fill(out, Tf("Each foot {foot}, pain −{pain}", { foot: hp(foot), pain: hp(pain) }),
       painTag ? el("span", { class: "fx-emptied" }, ` · ${T("Pain")} `, painTag) : null,
       legTag ? el("span", { class: "fx-emptied" }, ` · ${T("Legs")} `, legTag) : null);
   };
@@ -612,7 +616,7 @@ CARDS.teams = box => {
       const a = el("a", { href: `/stats?id=${p.id}&lang=${document.documentElement.lang}`, text: p.name });
       return el("li", {}, a, el("b", { text: ` ${num(p.kd, 2)}${p.strong ? " ★" : ""}` }));
     });
-    out.replaceChildren(el("div", { class: "fx-sides" },
+    fill(out, el("div", { class: "fx-sides" },
       el("div", {}, el("span", { class: "fx-label", text: Tf("Side {n}", { n: 1 }) }), el("ul", {}, ...side(0))),
       el("div", {}, el("span", { class: "fx-label", text: Tf("Side {n}", { n: 2 }) }), el("ul", {}, ...side(1)))),
       el("p", { class: "fx-chain", text: Tf("★: strong, K/D {kd} or more", { kd: num(DATA.strong_kd, 2) }) }));
@@ -715,7 +719,7 @@ CARDS.through = box => {
     const both = r => r.by[0] != null && r.by[1] != null;
     const fig = doll(parts);
     const hit = i => Tf("Hits {part}: {damage} after its armour", { part: parts[i].name, damage: hp(hits[i].after) });
-    out.replaceChildren(
+    fill(out,
       el("div", { class: "fx-through" }, fig, el("div", { class: "fx-bars" }, ...rows.map(r => el("div", {},
         el("span", {}, `${r.name} −${hp(most(r))} / ${hp(r.health)} `, outcome(r.key, most(r), r.health)),
         poolBar(r, most(r), both(r) ? Math.min(...r.by) : null))))),
@@ -796,7 +800,7 @@ CARDS.zones = box => {
   const fillVariants = () => {
     const vs = H.kinds[state.kind].variants, texts = vs.map(dose);
     const shown = texts.map((t, i) => (texts.indexOf(t) !== texts.lastIndexOf(t) ? `${t} · ${vs[i].parts}` : t));
-    variants.replaceChildren(...(vs.length > 1 ? [chips(vs.map((_, i) => i), shown, state.variant, i => { state.variant = i; fillSlots(); paint(); })] : []));
+    fill(variants, ...(vs.length > 1 ? [chips(vs.map((_, i) => i), shown, state.variant, i => { state.variant = i; fillSlots(); paint(); })] : []));
   };
   // What protects against the zone: the worn items' isolation and Resistance against an anomalous
   // type, the drugs' and the tank's filters that match its type and boxes.
@@ -804,7 +808,7 @@ CARDS.zones = box => {
     const v = H.kinds[state.kind].variants[state.variant];
     const antitoxin = H.antitoxin?.protections.find(p => p.hit === v.hit);
     const tank = H.tank?.filters.some(f => f.hit === v.hit && v.boxes.includes(f.box));
-    slots.replaceChildren(isolationSlots(v, f => { state.armour = f; paint(); }),
+    fill(slots, isolationSlots(v, f => { state.armour = f; paint(); }),
       v.anomalous ? row([icon(H.resistance.icon), Tf("{name} (skill): isolation +{p} a rank", { name: H.resistance.name, p: hp(H.resistance.step) })],
         chips(Array.from({ length: H.resistance.ranks + 1 }, (_, i) => i), Array.from({ length: H.resistance.ranks + 1 }, (_, i) => String(i)), state.rank, r => { state.rank = r; paint(); })) : "",
       antitoxin ? row([icon(H.antitoxin.icon), Tf("{name}: infection from toxins × {k}", { name: H.antitoxin.name, k: num(antitoxin.k, 2) })],
@@ -813,7 +817,7 @@ CARDS.zones = box => {
   };
   const paint = () => {
     const v = H.kinds[state.kind].variants[state.variant];
-    about.replaceChildren(`${v.hit_name} → ${v.parts}: ${dose(v)}${v.pierce > 0 ? `, ${T("piercing")} ${hp(v.pierce)}` : ""}`, el("br"), el("small", { text: v.maps }));
+    fill(about, `${v.hit_name} → ${v.parts}: ${dose(v)}${v.pierce > 0 ? `, ${T("piercing")} ${hp(v.pierce)}` : ""}`, el("br"), el("small", { text: v.maps }));
     const loss = {}, steps = new Map();
     for (const b of v.boxes) {
       let D = v.dose;
@@ -838,7 +842,7 @@ CARDS.zones = box => {
       rows.set(pool.name, { pool, key, l, s });
     }
     const dead = Math.min(...[...rows.values()].filter(r => r.pool.lethal).map(r => r.s));
-    out.replaceChildren(
+    fill(out,
       stepList([...steps.values()]),
       rows.size ? table([T("Pool"), v.every ? T("A hit") : T("A second"), T("Empty in")],
         [...rows.values()].map(r => [el("span", {}, `${r.pool.name} `, outcome(r.key, r.pool.health, r.pool.health)), `−${hp(r.l)} / ${hp(r.pool.health)}`, `${num(r.s)} ${S}`])) : null,
@@ -897,7 +901,7 @@ CARDS.doll = box => {
   const paint = () => {
     const pool = D.pools[state.pool], value = state.share / 100;
     const on = e => (e.at === 0 ? value <= 0 : value < e.at);
-    out.replaceChildren(el("div", { class: "fx-through" }, draw(pool, value), el("ul", { class: "fx-states" },
+    fill(out, el("div", { class: "fx-through" }, draw(pool, value), el("ul", { class: "fx-states" },
       ...pool.effects.map(e => el("li", { class: on(e) ? "fx-on" : "", text: e.text })),
       el("li", { text: Tf("Regenerates up to {limit}", { limit: pct(pool.limit) }) }),
       pool.full > pool.limit ? el("li", {}, icon(D.full_recovery_icon), Tf("{name} (skill): up to {limit}", { name: D.full_recovery, limit: pct(pool.full) })) : null)));

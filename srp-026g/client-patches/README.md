@@ -180,6 +180,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_match_objects_026g.py` | Runs the original's and patch 311's pvp_match_core project step (the respawn, gather and vi_spawn rules' own steps through their vtables), its unload's entry and on_inserted on made-up matches sharing one project (a rejoin): the original's on_inserted reaches the old match's destroyed respawn point or freed victory-items container, the build's inserts each object once (needs Unicorn) |
 | `rust/patches/src/weapon_view_options.rs`, `src/weapon_view_options.toml`, `src/attachments/view.rs`, `src/vostok/weapon_view.rs`, `check_weapon_view_options_026g.py`, `check_attachments_026g.py` | Patch 219: the player's weapon view kept in user.cfg (`srp_weapon_fov`, `srp_weapon_fov_aimed`, `srp_weapon_fov_scope`, `srp_weapon_fov_world`, `srp_sight_distance`): patch 161's lens scaled by them or off (the world's projection), and the hands' aim alignment moved along the eye's line toward revision 73's eye (`hands_ik.aim_alignment` after patch 172, `hands_ik.aim_aligned` at the call's return); the Settings' Gameplay "Weapon view" window (`../flash/main_menu/src/SrpWeaponView.as`); its checks run the registration and the Settings' call, the lens and the alignment beside the original's with the aim offset moved (needs Unicorn; `tools/check hud-options`, `tools/check attachments`; `../docs/notes/weapon-view-settings.md`) |
 | `rust/patches/src/additional_camo.rs`, `src/additional_camo.toml`, `src/vostok/skin_cook.rs`, `check_additional_camo_026g.py` | Patch 217: an additional model whose `additional_models` entry has `camo_available: true` takes its item's camouflage (the exoskeleton bodies' legs, exo-camo@2): one lohook at the end of a kit slot of the character's cook (`skin_cook.item_done`, 0x20563D) gives its record the item's camouflage layer, the bake flag and a name of its own, and bake_decals bakes it; its check runs the cook's additional models, the slot's end and bake_decals' loop in the original and the build, and a broken build (needs Unicorn; `tools/check additional-camo`) |
+| `rust/patches/src/skin_models.rs`, `src/skin_models.toml`, `src/vostok/skin_cook.rs` | Patch 349: the character's combined model is asked for by a name of the worn items' dict ids, and every request of one name gets the model made first; an armour piece's own camouflage (the looks of the retired premium copies, 3400-3459) draws its piece as another model under the piece's dict id, so the piece with it and without it were one model, whichever a game made first. One lohook at the end of a kit slot (`skin_cook.item_done`, 0x20563D, after patch 217's) adds the item's model to the name (`M` and eight hex digits of its `base_model`'s hash) |
 | `rust/patches/src/scaleform_temp_target.rs`, `src/scaleform_temp_target.toml`, `src/vostok/scaleform_filter.rs`, `check_scaleform_temp_target_026g.py` | Patch 216: a Scaleform filter whose temporary render target Direct3D did not make is drawn without its filter (HAL::PushFilters) or, cached one pass from its target, not drawn that frame and its cache let go (drawCachedFilter), never pushed as a null target (revision 73's crash at 0x2B3777): two lohooks at CreateTempRenderTarget's returns; its check runs PushFilters, PopFilters, PushRenderTarget, PopRenderTarget and drawCachedFilter on a made-up HAL, the original and two broken builds beside (needs Unicorn; `tools/check scaleform-temp-target`) |
 | `rust/patches/src/scaleform_capture.rs`, `src/scaleform_capture.toml`, `src/vostok/drawable_image.rs`, `check_scaleform_capture_026g.py` | Patch 93: the render thread's walk of a Scaleform DrawableImageContext's command queues (OnNextCapture 0x572660) never reaches a queue being destroyed (the rev-40 crash at a match's end): two lohooks; its check runs OnNextCapture and the queue's destructor on made-up contexts, the original beside (needs Unicorn) |
 | `rust/patches/src/use_scan.rs`, `src/use_scan/rule.rs`, `src/use_scan.toml`, `src/vostok/use_scan.rs`, `check_use_scan_026g.py` | Patch 23 and the use scan it lives in: `base_player::detect_usable_object` (0x2D84C0) whole in Rust, a lohook at its start leaving by its `ret 8` (section 23); the rule (`rule.rs`) is pure, the game's calls `vostok`'s; patch 85 asks it whether Use is the game's |
@@ -4031,6 +4032,24 @@ and `.toml`, over `vostok::baker`, `::files` and `::crc32`; seven lohooks):
   eax,108h`; `on_baked` / `on_loaded`). Each waiting query gets the texture in
   its surface's slot, a resource as on_baked_texture_loaded makes one, and finish_query with
   success. This happens only if the texture is in the owner's slot.
+- A bake's texture and its file (2026-12-10; `baked-textures.md`, "A bake's texture streamed with
+  no file behind it"). create_texture_from_memory (0x3BD030) puts a baked texture on the texture
+  streamer (+2Dh), which drops its mips when it is far or the pools are full and loads them again
+  from the file by its name (process_streaming 0x154875); a failed load is dropped (0x154C30). A
+  bake patch 121 used and did not save (its saves at their bound) has no file, ever: its texture,
+  once dropped, stayed blurred ("cook of 'user_data/streamed_textures/<name>.dds' [class 5]
+  failed", the owner's logs: 1105 since 2026-10-20). A saved bake is listed (push_back 0x12F3F2)
+  before its file is written and mounted, and its save destroyed (~save_descriptor 0x10A050) only
+  after. Now, right after the push_back (`bake.free` 0x12F3F7, after patch 121's hook there,
+  `on_listed`), the texture comes off the streamer (+2Dh 0: it keeps the mips it was made with).
+  With a save and a texture, it is held (one reference) and every query of its path gets it in
+  `on_lookup`, as a held texture, until its save is destroyed (`save.freed` 0x10A050, after patch
+  121's, `on_written`); then, at the list's next look-up or listing, on the list's thread, it goes
+  back on the streamer as it was and the reference is let go. A bake with no save, with no
+  texture, or with the 288 entries taken, is not listed (its record goes with its bytes; patch
+  121's `bake.free` did this until then), its texture stays off the streamer, and the next query
+  bakes it. So the streamer reads only files that are there, and the list names only files
+  written, or bakes held.
 - finish_query's entry (0xF0D00, `on_finish`; its exit is the function's own `ret 10h` at
   0xF0E6C). An owner that ends any other way
   (an error, a requery, a texture not in its slot) has its waiting queries made again
@@ -4054,7 +4073,8 @@ and `.toml`, over `vostok::baker`, `::files` and `::crc32`; seven lohooks):
   is not deleted): otherwise the next start deletes the folder again.
 
 Textures only; games with and without it play together. Sites (lohooks, JUMP): 0x1E944E,
-0x131C90, 0x12D4C5, 0x12F194, 0x12DDB9, 0xF0D00, 0x131F90, 0x42050; no base relocation under them, no branch
+0x131C90, 0x12D4C5, 0x12F194, 0x12DDB9, 0xF0D00, 0x131F90, 0x42050, and patch 121's 0x12F3F7 and
+0x10A050 (shared, after its hooks); no base relocation under them, no branch
 into them (each span branch-free: main's lohooks replay it).
 
 **Checked:** `selftest_026g.py` check 70 (the sites' original code, the generated lohooks at
@@ -4132,7 +4152,7 @@ so a burst's last bakes stayed on the GPU until the next burst, up to ~65 s (202
   through 0). At most 256 saves, 128 MB, wait to be written (`save.freed` 0x10A050, the descriptor's
   destructor, takes each off; 2026-11-09: MT at 99.3% after 458 bakes in 11 s, a crash); past
   either, the texture is used and not saved, its DDS freed at once (logged). `bake.free` 0x12F3F7
-  keeps the DDS from the render allocator's free. Done bakes
+  keeps the DDS from the render allocator's free (whether the bake stays listed is patch 70's). Done bakes
   complete while the frame's 1.5 ms last (one at least; a bake completed for its place counts too);
   the rest in the next frames, oldest first. A bake the GPU has had 1 s is read back waiting
   (logged); one whose levels cannot be mapped, or that finds no MT memory for its DDS, fails its
@@ -7263,8 +7283,8 @@ or loaded; after 6 frames from the pose and 4 such launches in a row the eye ada
 settle time are upper bounds, `settle time` restores fixed rests. New states `Entering`,
 `Steadying`, `Listening`; the step returns an action (console lines, a look for the next script, a
 rest's log line and the adaptation's reset, the exit). Without `SKHID_CAPTURE` each of the five
-hooks returns at its first look (`STARTED` is `OFF`), as before. The arena grows by 8 KiB of code
-and 2.5 KiB of data (`link_026g.py --sizes`: 3 596 060 bytes, 98.0 % of 0x380000; main 3 587 868).
+hooks returns at its first look (`STARTED` is `OFF`), as before. The arena grows by 12 352 bytes
+(`link_026g.py --sizes`: 3 608 412 bytes, 98.3 % of 0x380000, 61 604 left; main 3 596 060).
 
 Patch 97's connection (`vostok::packet_recovery::Connection`) no longer reads a replay's network
 client as a live one: `replay_network_client` is 0x5AB18 bytes and the live client's options
@@ -7756,6 +7776,31 @@ srp: additional_camo: an item's camouflage not given to its additional models: i
 
 The look only: nothing a match computes. Checked with `check_additional_camo_026g.py` (Unicorn;
 `tools/check additional-camo`); not run in a game. The addresses: `../docs/notes/client_patch.md` 3.114.
+
+## The combined skin's name says each item's model (patch 349, unreleased)
+
+The owner, 2026-12-11 (revisions 91 and 92): a Keeper vest without the Keeper of the Sun camouflage
+drawn red, as with it; then, after a release, the camouflage put on and the vest not red.
+
+The character's cook asks for a kit's combined model by a name of the worn items' dict ids (`%d_` a
+slot, 0x2051AC; `0_` an empty one; `skin_cook_frame.skin_name`, asked for at 0x20579F), and the
+resource manager gives every request of one name the model it made first. An armour piece's own
+camouflage (`../docs/notes/premium_armour.md`, "Looks") sets the piece's `base_model` to the retired
+copy's: the same dict id, another model. Until the copies were retired (2026-12-07) a look was an
+item of its own, with its own dict id, so the name told them apart.
+
+Patch 349 hooks the end of each kit slot (`skin_cook.item_done`, 0x20563D, after patch 217's handler):
+a slot that made a record adds its entry's `base_model` to the name, as `M`, eight upper-case hex
+digits of the path's hash, and `_` (upper case: patch 123 looks for a face's `f<n>_` in the name).
+The entry is the cooked config's, with the item's modifications and its upgrades', so the name says
+the model that is drawn. A name with no room left (104h bytes) stays as it is, with one log line:
+
+```
+srp: skin_models: the skin's name has no room for a model; refusal 1
+```
+
+The look only: nothing a match computes. Built (the exe links, the site's chain is patch 217's
+handler then this one); not run in a game.
 
 ## The player's weapon view (patch 219, unreleased)
 
@@ -9241,3 +9286,26 @@ byte; the rest go the game's way, and the movie is invoked only on a frame with 
 `markersById` gets every row the game's way. **Ships with the player icons movie of the same tree.**
 Nothing a match computes. `tools/check hud-icons-on-change` (Ruffle) compares the two ways marker by
 marker; docs/notes/hud-icons-on-change.md has the measurements. Not played.
+
+## Reduce input lag with either renderer (patch 349, unreleased)
+
+The owner, 2026-12-10: "0.69 had option to reduce input delay in the engine, we only have this for
+dxvk". Retail 0.69d0's "Minimize input lag" (`minimaze_input_lag`) lets the logic thread run no frame
+ahead of the render device's last ended frame instead of one; nothing else reads it
+(`../docs/notes/low-latency.md`). This patch does the same in 0.26g's engine_world::logic
+(`low_latency`, `vostok::logic_pace`), switched by the existing `srp_dxvk_low_latency` (the Vulkan
+options' "Reduce input lag", which DXVK is still given at the start), read at every logic frame, with
+either renderer:
+
+- `engine.logic_lead` (0x1A404) and `engine.logic_lead_again` (0x1A593): the test of the logic's lead
+  (`inc` / `cmp [ebp+2ECh]`) allows no frame: the render's frames ended one lower before the game's
+  `inc`.
+- `engine.logic_wait_poll` (0x1A4FF, the wait's try of an apc call): with none queued, a wait of at most
+  1 ms on an
+  auto-reset event (CreateEventA, new library row 0x8700EC), made at the first such wait;
+  `render.frame_ended` (0x1F1B6, end_frame_logic after its count went up, the render thread) sets it
+  once it exists. Windows refusing it: one log line, the Sleep.
+- Off: the game's tests and Sleep. Log: `low latency: on/off`; `SKHID_LOW_LATENCY_STATS=1` a line every
+  1000 logic frames of the logic's lead after its tick.
+- Nothing a match computes (no simulation_changes row). `tools/check low-latency` (Unicorn) and
+  `cargo test -p patches low_latency`. Not run on Windows; not played.

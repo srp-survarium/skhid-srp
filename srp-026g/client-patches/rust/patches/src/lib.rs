@@ -259,6 +259,8 @@ pub mod ao_contact;
 pub mod faces;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;
+// patch 349: the combined skin's name says each worn item's model (a piece's own camouflage draws another)
+pub mod skin_models;
 // patch 219: the player's weapon view (the held gun's own angles, the world's projection, the sight distance)
 pub mod weapon_view_options;
 pub mod geometry_share;
@@ -270,6 +272,8 @@ pub mod grass_culling;
 pub mod tank_autostart;
 // patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
 pub mod frame_limit;
+// patch 349: "Reduce input lag" with either renderer: the logic ticks no frame ahead of the render (0.69d0's option)
+pub mod low_latency;
 // patch 256: any quick place on any quick key, the kit's order (the lobby's, kept by srp)
 pub mod quick_keys;
 // patch 257: a replay's controls advanced only while they are shown
