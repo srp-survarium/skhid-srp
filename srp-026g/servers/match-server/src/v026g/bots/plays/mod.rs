@@ -645,6 +645,14 @@ pub struct Ctx<'a> {
 /// [bot traps] The nav lines' key of [`Ctx::never_a_way`]'s refusals, with the goal's region in the low bits.
 const REACH_LINE_KEY: u64 = 0x7265_6163_0000_0000;
 
+/// [goal check] The nav lines' key of [`Ctx::search_refuses`]' refusals, with the goal's region in the low bits.
+const SEARCH_LINE_KEY: u64 = 0x7365_6172_0000_0000;
+
+/// [goal check] A body's feet more than this over the floor under them are off the ground ([`Ctx::search_refuses`]), metres: the
+/// drive's own test of a body over its floor (`path::OFF_ROUTE_HEIGHT_M`'s order) is for a route; a stand is within a step's
+/// rounding of its floor.
+const FEET_OVER_FLOOR_M: f32 = 0.3;
+
 impl Ctx<'_> {
     /// This bot in a pocket with its goal out of it, escaping or given up
     /// (`escape.rs`).
@@ -865,6 +873,72 @@ impl Ctx<'_> {
                     || self.tactics.allowed(b, self.now, self.bot.side, objective)
                     || way_in.as_ref().is_some_and(|way| way.contains(&b))
             })
+            && !self.search_refuses(at, walk_objective)
+    }
+
+    /// [goal check] Whether the drive's plain route search from where this bot stands to a goal at `at` (bound for their base if
+    /// `objective`) would end at once with "the regions rule it out" ([`Tactics::search_rules_out`]: the same floor and region
+    /// tests, at this clock) and no crossing of zones would be asked for it (`crossing::wanted`): a goal the plays then pick is
+    /// stood at with no way, searched every 0.5 s (the bench's "no way" ticks: an island inside a zone's ring, a goal no floor the
+    /// search lets through leads into). Not asked:
+    /// - of a bot on a floor it may not stay on (in a zone, on a dry island): the drive walks it out first and plans the goal
+    ///   from there (`Tactics::escape`);
+    /// - of a bot on a pocket's floor with the goal out of the pocket: no link of the grid leads out of a pocket, so the regions
+    ///   refuse every such goal, and the drive takes the pocket's ways out for it (`escape::tick`);
+    /// - of a body not on the ground ([`FEET_OVER_FLOOR_M`] over the floor under it: a jump, a drop, a prop's top): the floor
+    ///   under it is not where its search will start.
+    pub fn search_refuses(&self, at: Vec3, objective: bool) -> bool {
+        use super::path;
+        let tactics = self.tactics;
+        let grid = &tactics.world.grid;
+        let Some(start) = grid.locate(self.me.feet, 1.5).or_else(|| path::stranded_floor(grid, self.me.feet)) else {
+            return false;
+        };
+        let Some(goal) = path::goal_floor(grid, at) else {
+            return false;
+        };
+        let side = self.bot.side;
+        if start == goal
+            || self.me.feet.y - grid.position(start).y > FEET_OVER_FLOOR_M
+            || !tactics.allowed(start, self.now, side, objective)
+            || tactics.on_island(start)
+            || grid.pocket_of(start).is_some_and(|pocket| grid.pocket_of(goal) != Some(pocket))
+        {
+            return false;
+        }
+        let Some(why) = tactics.search_rules_out(start, goal, self.now, side, objective) else {
+            return false;
+        };
+        #[cfg(test)]
+        super::tactics::goal_check_counts::count(why);
+        // A crossing of zones on all match may get there where the plain search does not: the drive asks one for such a goal.
+        // Kept for the goal's region at this clock (`Tactics::refusal_kept`).
+        let (refused, fresh) = tactics.refusal_kept((start, goal, self.me.place), (self.now, side, objective), || {
+            let body = super::crossing::CrossBody::of(self.tuning, self.view, self.me, self.bot.pools, self.bot.zone_armour);
+            let hurt = super::hazards::HurtTest::of(&self.tuning.hazard, grid.body().radius);
+            !(super::crossing::wanted(tactics, None, start, goal, side, objective, &body)
+                || super::crossing::wanted(tactics, None, start, goal, side, objective, &body.clone().with_battery_hurt(hurt)))
+        });
+        if !refused {
+            #[cfg(test)]
+            super::tactics::goal_check_counts::crossing();
+            return false;
+        }
+        if !fresh {
+            return true;
+        }
+        use super::nav_log;
+        self.lines.push(
+            nav_log::Kind::Route,
+            Some(SEARCH_LINE_KEY | u64::from(tactics.regions().of(goal))),
+            format!(
+                "{}goal refused: the drive's search would end at once, the regions rule it out ({}; goal at {})",
+                nav_log::PREFIX,
+                why.word(),
+                nav_log::at(grid.position(goal))
+            ),
+        );
+        true
     }
 
     /// Whether `at` has a floor node reachable from this bot's current floor (or side spawn when

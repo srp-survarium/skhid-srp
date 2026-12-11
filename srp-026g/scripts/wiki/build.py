@@ -302,7 +302,7 @@ def render(data, script_url):
     classes = sorted({CLASSES[w["category"]] for w in data["weapons"].values()})
     out = [f'<p class="breadcrumb"><a href="/wiki?lang={LANG}">{t("Wiki")}</a> / {t("Weapons")}</p>',
            f'<div class="wiki-heading"><div><h1>{t("Weapons")}</h1></div>',
-           f'<span class="catalogue-count" role="status" aria-live="polite" data-count data-label="{t("weapons", "count")}">{len(data["weapons"])} {t("weapons", "count")}</span></div>',
+           '</div>',
            f'<p class="wiki-intro">{t("Values with the chosen round, without upgrades or character bonuses.")}</p>',
            '<div class="catalogue-tools" hidden>',
            f'<label>{t("Find a weapon")}<input type="search" id="weapon-search" placeholder="{t("Search by name…")}" autocomplete="off"></label>',

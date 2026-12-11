@@ -645,7 +645,7 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
     format!(
         "<p class=breadcrumb><a href=\"/wiki?lang={code}\">{wiki}</a> / {title}</p>\
          <div class=wiki-heading><div><h1>{title}</h1></div>\
-         <span class=catalogue-count role=status aria-live=polite data-count data-label=\"{pieces}\">{count} {pieces}</span></div>\
+         </div>\
          {slots}{tools}<ul id=gear-sets hidden>{set_list}</ul>\
          {head}<div id=gear-list>{list}</div><p id=gear-empty hidden>{empty}</p>{sets}<script src=\"{script}\"></script>",
         wiki = lang.t("Wiki"),
@@ -655,8 +655,6 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
             &lang.t("Item"),
             &[lang.t("Armour"), lang.t("Isolation"), lang.t("Weight")]
         ),
-        pieces = lang.t("pieces"),
-        count = rows.len(),
         empty = lang.t("Nothing matches."),
         sets = sets_html(lang, &rows),
         script = script_url(),

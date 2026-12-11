@@ -5,7 +5,6 @@
   const search = document.querySelector('#weapon-search');
   const category = document.querySelector('#weapon-class');
   const order = document.querySelector('#weapon-sort');
-  const count = document.querySelector('[data-count]');
   const empty = document.querySelector('#weapons-empty');
   const collator = new Intl.Collator(document.documentElement.lang, {numeric: true, sensitivity: 'base'});
   // The classes in the reader's order (the page is one for every language).
@@ -150,7 +149,6 @@
       direction * (Number(a.dataset[key]) - Number(b.dataset[key]))) ||
       collator.compare(a.dataset.name, b.dataset.name));
     list.append(...weapons);
-    count.textContent = `${visible} / ${weapons.length} ${count.dataset.label}`;
     empty.hidden = visible !== 0;
   }
   search.addEventListener('input', update);

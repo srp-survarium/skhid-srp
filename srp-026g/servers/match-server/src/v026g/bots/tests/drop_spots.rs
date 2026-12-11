@@ -86,6 +86,7 @@ fn run(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Vec3, until: u3
     let mut bots = Bots::new(0x1005, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;
     game.bodies[1].alive = false;

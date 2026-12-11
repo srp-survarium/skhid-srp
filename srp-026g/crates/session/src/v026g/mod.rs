@@ -379,6 +379,24 @@ impl GameAccounts {
                         recount.left
                     );
                 }
+                let retired = persist::history::CopyToPlain::of(survarium::v026g::dictionary::Dictionary::shared());
+                if let Some(made) = repository.history_retired_to_plain_once(&retired)? {
+                    for (pair, rows) in &made {
+                        log::info!(
+                            "Match history: item {} made {}, once: {} matches, {} weapon rows ({} \
+                             added to the plain item's), {} kit items, {} weapon and {} item totals",
+                            pair.copy,
+                            pair.plain,
+                            rows.matches,
+                            rows.weapon_rows,
+                            rows.weapon_rows_added,
+                            rows.kit_items,
+                            rows.weapon_totals,
+                            rows.item_totals
+                        );
+                    }
+                    log::info!("Match history: the rows of {} retired copies made plain, once", made.len());
+                }
                 let store = Self::with_repository(Box::new(repository))?;
                 store.give_look_once(&looks_once::MP7_LEGEND)?;
                 Ok(store)
@@ -681,6 +699,23 @@ impl GameAccounts {
             }
         }
         SkillTakers(takers)
+    }
+
+    /// Every player's kills and deaths by match level, test bots ([`bots`]) and accounts that
+    /// never played left out: (account id, name, the stats the team split reads), for the wiki's
+    /// team-balance example. Locks each account in turn: call it with none locked.
+    pub fn level_stats(&self) -> Vec<(u32, String, level_stats::LevelStats)> {
+        let accounts: Vec<(u32, Arc<Mutex<Account>>)> =
+            self.accounts.locked().iter().map(|(id, account)| (*id, account.clone())).collect();
+        let bots = self.bots.locked().clone();
+        accounts
+            .into_iter()
+            .filter_map(|(id, account)| {
+                let account = account.locked();
+                (!bots.contains(&account.name.to_ascii_lowercase()) && !account.level_stats.rows().is_empty())
+                    .then(|| (id, account.name.clone(), account.level_stats.clone()))
+            })
+            .collect()
     }
 
     /// How many times each item is in the kits of the players' active presets

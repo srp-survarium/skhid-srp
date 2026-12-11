@@ -1,0 +1,10 @@
+# Patch 326: a sun cascade's cached casters found in the frame before's casters
+# by a table, not by a walk of that list for each one (shadow_caster_find.rs;
+# client_patch.md section 3.142, renderer-026g.md 4.5).
+name = "shadow_caster_find"
+patch = 326
+
+# stage_shadow_direct::execute's split of one cascade's casters, whole
+[[hook]]
+site = "shadow_direct.split"
+handler = "on_split"

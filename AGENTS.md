@@ -131,6 +131,8 @@ receiving game itself (patch 87), with the same code (`srp-validate`'s typed vie
 
 Releases that break or regress Player vs Bots are **BLOCKED**.
 
+- Before changing the bot code, read `srp-026g/servers/match-server/src/v026g/bots/ARCHITECTURE.md`
+  (codemap, layers, rules, recipes).
 - **Bot-impacting change surface**: any change touching:
   - movement, speeds, stance or physics (`srp-026g/crates/client-body/`, `srp-026g/crates/mapdata/`,
     speed/crouch/backpedal/aim-move/jump modifiers);

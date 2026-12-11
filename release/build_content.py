@@ -193,6 +193,11 @@ TYPE_ALLOWLIST = {
     ('gameplay/items/weapons/wpn_m4a1.options', '/dispersion/from_the_hip_multiplier'):
         'weapon_dispersion_parameters::load 0x330FD0 takes a float (type 2) as it is and an int '
         'through cvtsi2ss; absent, the 1.0 at 0xA70884',
+    # The SOCOM 16's hip-fire spread 4 (#3517, weapon-stats.tsv hip_spread): the table writes the
+    # new key as a float, where 0.26g's configs with the key have an int.
+    ('gameplay/items/weapons/wpn_socom16.options', '/dispersion/from_the_hip_multiplier'):
+        'weapon_dispersion_parameters::load 0x330FD0 takes a float (type 2) as it is and an int '
+        'through cvtsi2ss; absent, the 1.0 at 0xA70884',
 }
 
 SIMULATION_CHANGES = 'srp-026g/crates/session/src/v026g/simulation_changes.tsv'
@@ -1218,6 +1223,14 @@ def text_number_configs(known):
     return [p for p in known if p.startswith('gameplay/') and p.endswith('.options')]
 
 
+def table_paths(name, known):
+    """The game paths a table (<name>.tsv) reads: its configs, and what its own edits (the weapon
+    card's properties) write and read."""
+    category = own_content_edit().stats_category(name)
+    return sorted(set(own_content_edit().stats_paths(category, known)) |
+                  set(edit_paths(category.get('edits', {}), known)))
+
+
 def edit_paths(edits, known):
     """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match
     (a rotate_clip's `files` are globs also as a list, each clip with its `.bones_names`)."""
@@ -1282,7 +1295,7 @@ def apply_edits(rows, tree, base, work, world, cache):
         count = len(world)
         edits = {} if name.endswith('.tsv') else json.loads((edits_dir(tree) / name).read_text(encoding='utf-8'))
         if name.endswith('.tsv'):
-            paths = own_content_edit().stats_paths(own_content_edit().stats_category(name), known)
+            paths = table_paths(name, known)
         else:
             paths = edit_paths(edits, known)
         movies = [p for p in paths if p.startswith('flash_movies/')]
@@ -1553,8 +1566,10 @@ def stats_checks(rows, base, players, world, tree, compared, cache):
             if category.get('cards'):
                 found['problems'] += [problem for p in paths for problem in part(
                     Cache.key('cards', p, digest_of[p]),
-                    lambda: [f'{p}: card line {prop_id} says {text!r}, its config {want!r}'
-                             for prop_id, text, want in ce.card_differences(configs[p], category['cards'])])]
+                    lambda: [f'{p}: card line {prop_id} ' + ('missing' if text is None else f'says {text!r}')
+                             + (', its config has no such key' if want is None else f', its config {want!r}')
+                             for prop_id, text, want in ce.card_differences(configs[p], category['cards'],
+                                                                            category.get('card_order'))])]
             if fresh:
                 cache.put(parts_key, {}, stored | fresh)
             # A config players lack (a new key/value table's) has no values: each of its match values moved.

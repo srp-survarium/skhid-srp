@@ -1208,7 +1208,7 @@ pub enum AfterLanding {
 
 /// [press forecast] A press to forecast from a body: the walk keys `walk` held on the ground (constant, no turn) for `press_in`
 /// ticks, then held with the jump key on the next; forward through the flight (the bots' air key, `jump::Keys::BOT`); after the
-/// landing step [`AfterLanding`]. The link from `take_off` to `landing` says where "up" is (`motor::is_up`).
+/// landing step [`AfterLanding`]. The link from `take_off` to `landing` says where "up" is ([`is_up`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PressPlan {
     pub walk: u32,
@@ -1221,7 +1221,7 @@ pub struct PressPlan {
 /// [press forecast] What a forecast press does ([`press_forecast`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PressOutcome {
-    /// Up on the link's landing (`motor::is_up`), on the ground on every stay step: where it rests.
+    /// Up on the link's landing ([`is_up`]), on the ground on every stay step: where it rests.
     Lands { rest: Vec3 },
     /// Down on the ground, not up, short of the landing along the link.
     Short { rest: Vec3 },
@@ -1497,15 +1497,20 @@ fn fly_pressed(mut at: Estimate, plan: &PressPlan, world: &PressWorld) -> PressO
         (None, None) => at.feet,
     };
     let touched_up = match plan.after {
-        AfterLanding::WalkOn => touchdown.is_none_or(|feet| super::motor::is_up(feet, plan.take_off, plan.landing)),
+        AfterLanding::WalkOn => touchdown.is_none_or(|feet| is_up(feet, plan.take_off, plan.landing)),
         AfterLanding::Hold | AfterLanding::Held { .. } => true,
     };
-    if grounded && touched_up && super::motor::is_up(rest, plan.take_off, plan.landing) {
+    if grounded && touched_up && is_up(rest, plan.take_off, plan.landing) {
         return PressOutcome::Lands { rest };
     }
     let (dx, dz) = (plan.landing.x - plan.take_off.x, plan.landing.z - plan.take_off.z);
     let along = |p: Vec3| (p.x - plan.take_off.x) * dx + (p.z - plan.take_off.z) * dz;
     if along(rest) < along(plan.landing) { PressOutcome::Short { rest } } else { PressOutcome::Over { rest } }
+}
+
+pub(super) fn is_up(feet: Vec3, take_off: Vec3, landing: Vec3) -> bool {
+    // [body physics S4] The one verdict: the shared model's (`UP_NEAR_M` and `UP_M` are its `LANDS_FLAT_M` and `UP_UNDER_M`).
+    client_body::verdict::up(feet, take_off, landing)
 }
 
 /// A decided tick: the keys held, the turn made to the base pitch, and the
@@ -4810,7 +4815,7 @@ pub(super) mod tests {
         assert!(token.take(), "the next poll");
     }
 
-    /// [press forecast] On the gap, from the walking body: some press lands on the far floor and stays (`motor::is_up`), and every
+    /// [press forecast] On the gap, from the walking body: some press lands on the far floor and stays (`body::is_up`), and every
     /// press called a landing rests on the far floor; every press that ends in the pit or on the near floor is neither a landing
     /// nor `Over`. A press with a side key starts no flight of the client's.
     #[test]

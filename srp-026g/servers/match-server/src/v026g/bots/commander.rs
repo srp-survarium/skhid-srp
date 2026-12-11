@@ -97,7 +97,7 @@ fn breach_tick(
                         threat::JobEvent::Ended { spot: job.spot, shooter: job.shooter, end: threat::JobEnd::Breached, life_ms: now.saturating_sub(job.since) };
                     threat::job_tally(team, threat::JobTally::EndBreached);
                     threat::job_life(team, now.saturating_sub(job.since));
-                    notes.push(Note { place: usize::MAX, time: now, text: format!("team {team}: {ended}") });
+                    notes.push(Note::decision(usize::MAX, now, format!("team {team}: {ended}")));
                 }
             }
             breach::Event::Stepped { spot, step: breach::Step::Ended(_), .. } => {
@@ -106,7 +106,7 @@ fn breach_tick(
             }
             _ => {}
         }
-        notes.push(Note { place: usize::MAX, time: now, text: format!("team {team}: {}", event.note()) });
+        notes.push(Note::decision(usize::MAX, now, format!("team {team}: {}", event.note())));
     }
     went
 }
@@ -233,11 +233,7 @@ fn threat_tick(
         bot.lanes = lanes.clone();
     }
     for event in threat.spots.take_events() {
-        notes.push(Note {
-            place: usize::MAX,
-            time: event.time,
-            text: format!("team {team}: {event}"),
-        });
+        notes.push(Note::decision(usize::MAX, event.time, format!("team {team}: {event}")));
     }
     // The jobs (K2) and the picture the plays read, every tick (the bots
     // move).
@@ -452,11 +448,7 @@ fn threat_tick(
                     breach::tally::due(team);
                 }
             }
-            notes.push(Note {
-                place: usize::MAX,
-                time: now,
-                text,
-            });
+            notes.push(Note::decision(usize::MAX, now, text));
         }
         // [traps.camper_job] The camper trap jobs on the held spots its K2 jobs run on and on the men it holds off from at a
         // loose battery (`take.clear_first`).
@@ -642,15 +634,15 @@ fn threat_tick(
         kept.tell(bots, team, threat);
         return;
     }
-    notes.push(Note {
-        place: usize::MAX,
-        time: now,
-        text: format!(
+    notes.push(Note::decision(
+        usize::MAX,
+        now,
+        format!(
             "team {team}: threat spots keep {} regions out of the routes ({} held)",
             regions.len(),
             threat.spots.held(now).count()
         ),
-    });
+    ));
     threat.covered = build(regions);
     kept.tell(bots, team, threat);
 }
@@ -824,133 +816,15 @@ impl Bots {
         for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
             bot.stuck.share(spots.clone());
         }
-        // [unstick.dead_links] The links its bots failed, for the match: one failed `after` times, whichever bots, is shut
-        // to every search of the team's bots for the rest of the match, and the map's list goes to the log.
-        let dead_tuning = tuning.unstick.dead_links.unwrap_or_default();
-        let dead = &mut self.features.dead_links;
-        let mut newly_shut: Vec<super::dead_links::FailedLink> = Vec::new();
-        for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
-            // [unstick.link_made] The links a world showed its bots up: a link known failed is made for the match (a shut
-            // one opened), before the failures of this tick are heard.
-            for made in bot.stuck.tell_made_links() {
-                let Some(newly) = dead.made(now, bot.place, &made) else {
-                    continue;
-                };
-                let (from, to) = (newly.link.take_off, newly.link.landing);
-                let text = format!(
-                    "link made on map {} ({:?}): {:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}): a world showed player {} up it after {} failures by players {:?}{}{}; the map's dead links: {}",
-                    self.level,
-                    self.mode,
-                    newly.link.kind,
-                    from.x,
-                    from.y,
-                    from.z,
-                    to.x,
-                    to.y,
-                    to.z,
-                    bot.place,
-                    newly.failed_by.len(),
-                    newly.failed_by,
-                    newly.was_shut.map_or(String::new(), |at| format!(", shut at {at} ms: opened")),
-                    if newly.ledge_opened.is_empty() {
-                        String::new()
-                    } else {
-                        let opened: Vec<String> = newly.ledge_opened.iter().map(super::dead_links::ends).collect();
-                        format!("; its ledge's links opened with it: {}", opened.join(", "))
-                    },
-                    dead.list()
-                );
-                log::debug!("{text}");
-                notes.push(Note { place: usize::MAX, time: now, text });
-            }
-            for newly in dead.learn(now, bot.place, &bot.stuck.tell_failed_links(), &dead_tuning) {
-                // [ledge siblings] Its ledge's parallel links die with it, each with its line naming the link that shut it.
-                let siblings = dead.shut_siblings(now, &newly.link, &tactics.world.grid);
-                if tuning.unstick.dead_links.is_some() {
-                    newly_shut.push(newly.link);
-                    newly_shut.extend(siblings.iter().copied());
-                }
-                let (from, to) = (newly.link.take_off, newly.link.landing);
-                notes.push(Note {
-                    place: usize::MAX,
-                    time: now,
-                    text: format!(
-                        "{}{} ({:?}): {:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}) failed {} times, by players {:?}{}; the map's dead links: {}",
-                        super::dead_links::PREFIX,
-                        self.level,
-                        self.mode,
-                        newly.link.kind,
-                        from.x,
-                        from.y,
-                        from.z,
-                        to.x,
-                        to.y,
-                        to.z,
-                        newly.by.len(),
-                        newly.by,
-                        if tuning.unstick.dead_links.is_some() { "" } else { " (logged only: the team's switch is off)" },
-                        dead.list()
-                    ),
-                });
-                for sibling in siblings {
-                    notes.push(Note {
-                        place: usize::MAX,
-                        time: now,
-                        text: format!(
-                            "{}{} ({:?}): {} shut with {}, its ledge's (same take-off edge, rise and landing floor){}",
-                            super::dead_links::PREFIX,
-                            self.level,
-                            self.mode,
-                            super::dead_links::ends(&sibling),
-                            super::dead_links::ends(&newly.link),
-                            if tuning.unstick.dead_links.is_some() { "" } else { " (logged only: the team's switch is off)" },
-                        ),
-                    });
-                }
-            }
-        }
-        let dead_shut = if tuning.unstick.dead_links.is_some() { dead.shut() } else { Vec::new() };
-        // [held fail-fast] The match's dead walks, as steps shut one way.
-        let dead_walks = if tuning.unstick.dead_links.is_some() { dead.shut_walks(&tactics.world.grid) } else { Vec::new() };
-        let dead_failing: std::sync::Arc<[(f32, f32, f32)]> = if tuning.unstick.dead_links.is_some() {
-            dead.failing_landings().into()
-        } else {
-            std::sync::Arc::from([])
-        };
-        const MAX_INVALIDATED_PER_TICK: usize = 2;
-        let mut invalidated = 0usize;
-        for bot in self.bots.iter_mut().flatten().filter(|b| b.team == team) {
-            bot.stuck.share_dead(dead_shut.clone());
-            bot.stuck.share_dead_walks(dead_walks.clone());
-            bot.stuck.share_failing_landings(std::sync::Arc::clone(&dead_failing));
-            if !newly_shut.is_empty()
-                && invalidated < MAX_INVALIDATED_PER_TICK
-                && bot.control.reacts()
-                && !bot.motor.letting_go()
-                && bot.motor.jumped().is_none()
-                && bot.features.crossing.goal.is_none()
-                && bot.zone_walk.is_none()
-                && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
-                && bot.route.as_ref().is_some_and(|(route, _)| {
-                    let points = route.points();
-                    let start = route.segment();
-                    points.get(start..).is_some_and(|rem| {
-                        rem.windows(2).any(|leg| {
-                            let (a, b) = (leg[0].at, leg[1].at);
-                            newly_shut.iter().any(|link| {
-                                a.distance_xz(link.take_off) <= 0.35
-                                    && (a.y - link.take_off.y).abs() <= 0.5
-                                    && b.distance_xz(link.landing) <= 0.35
-                                    && (b.y - link.landing.y).abs() <= 0.5
-                            })
-                        })
-                    })
-                })
-            {
-                bot.end_route(super::route_end::RouteEnd::LegUnwalked, now);
-                invalidated += 1;
-            }
-        }
+        // [held link] The living humans' bodies as their last worlds showed them (the world's feet at its time, not the reckoning),
+        // for the walks they cross.
+        let humans: Vec<(usize, u32, u32, Vec3)> = view
+            .places
+            .iter()
+            .filter(|p| p.present && p.alive && !p.bot)
+            .filter_map(|p| Some((p.place, p.spawned, p.seen_at, p.fix_feet?)))
+            .collect();
+        dead_links_poll(&mut self.features.dead_links, &mut self.bots, team, &tactics.world.grid, &tuning, self.level, self.mode, now, &humans, notes);
         let since_theft = state
             .knowledge
             .thefts
@@ -969,24 +843,24 @@ impl Bots {
         }
         match state.skill.balance(now, &tuning.skill) {
             Some(super::signals::Balance::Stepped { before, after, kd, new_duels }) => {
-                notes.push(Note {
-                    place: usize::MAX,
-                    time: now,
-                    text: format!(
+                notes.push(Note::decision(
+                    usize::MAX,
+                    now,
+                    format!(
                         "team {team}'s skill {before:.2} -> {after:.2} (K/D against humans {kd:.2}) (new duels since the last step: {new_duels})"
                     ),
-                });
+                ));
                 // [A392 `skill.step_reset`] The other way's step count set back by this step.
                 if let Some((way, count)) = state.skill.take_reset() {
                     log::debug!("team {team} at {now} ms: skill step {:?} count {count} reset by a step the other way", way);
                 }
             }
             // [RL1] Outside the band on old duels only: no step.
-            Some(super::signals::Balance::Held { skill, kd }) => notes.push(Note {
-                place: usize::MAX,
-                time: now,
-                text: format!("team {team}'s skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
-            }),
+            Some(super::signals::Balance::Held { skill, kd }) => notes.push(Note::decision(
+                usize::MAX,
+                now,
+                format!("team {team}'s skill held at {skill:.2}: no duel since the last step (K/D against humans {kd:.2})"),
+            )),
             None => {}
         }
         // Partners for play 21: the team's bots two by two (pairs, play
@@ -1266,11 +1140,7 @@ impl Bots {
         if traps.faces_humans != Some(faces_humans) {
             let source = super::tuning::LaneSource::facing(faces_humans);
             let why = if faces_humans { "an enemy human in the match" } else { "enemy bots only" };
-            notes.push(Note {
-                place: usize::MAX,
-                time: now,
-                text: format!("team {team}: trap lanes {source:?} ({why})"),
-            });
+            notes.push(Note::decision(usize::MAX, now, format!("team {team}: trap lanes {source:?} ({why})")));
             traps.faces_humans = Some(faces_humans);
         }
         // [A292 S1] The trap habit's own lanes of every sensed enemy.
@@ -1443,7 +1313,7 @@ impl Bots {
             // [fix-team push, item 3] One line a push event: target, group, defenders known, net count, outcome; a second
             // taker's pick, with its net count, its escape and why.
             for event in events {
-                notes.push(Note { place: usize::MAX, time: now, text: format!("team {team}: {}", event.line(&before, &next, &picture)) });
+                notes.push(Note::decision(usize::MAX, now, format!("team {team}: {}", event.line(&before, &next, &picture))));
             }
             let committed_now = match (&before, &next) {
                 (super::push::Push::Gather { .. }, super::push::Push::Commit { taker, target, escorts, .. }) => {
@@ -2154,11 +2024,7 @@ impl Bots {
         let knowledge = &mut self.teams[usize::from(team)].knowledge;
         for (place, blocks) in blocks {
             for text in plays::collect::note_take_blocks(knowledge, place, &blocks) {
-                notes.push(Note {
-                    place,
-                    time: now,
-                    text,
-                });
+                notes.push(Note::decision(place, now, text));
             }
         }
     }
@@ -2946,6 +2812,169 @@ fn trigger_strike_commit_frag(
     Some(pick)
 }
 
+/// [unstick.dead_links] A commander tick's dead links for `team` (`Bots::commander`): the links its bots failed, for the match
+/// (one failed `after` times, whichever bots, is shut to every search of the team's bots for the rest of the match, and the map's
+/// list goes to the log), the links a world showed them up made again, and the match's shut links shared back to each of them.
+/// [held link] Its own function so a walk test can poll it as the commander does, without the commander's plays.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn dead_links_poll(
+    dead: &mut super::dead_links::DeadLinks,
+    bots: &mut [Option<Bot>],
+    team: u8,
+    grid: &mapdata::WalkGrid,
+    tuning: &Tuning,
+    level: u8,
+    mode: Mode,
+    now: u32,
+    humans: &[(usize, u32, u32, Vec3)],
+    notes: &mut Vec<Note>,
+) {
+    // [unstick.dead_links] The links its bots failed, for the match: one failed `after` times, whichever bots ([held link] a
+    // walk by `after` different bots), is shut to every search of the team's bots for the rest of the match, and the map's list
+    // goes to the log.
+    let dead_tuning = tuning.unstick.dead_links.unwrap_or_default();
+    // [held link] A walk the match failed or shut that a human's body crossed between two worlds is made again, and one crossed
+    // before is never shut (`DeadLinks::humans_seen`): a walk humans take is never kept shut.
+    for (place, newly) in dead.humans_seen(humans) {
+        let text = format!(
+            "link made on map {level} ({mode:?}): {} by human player {place} after {} failures by players {:?}{}; the map's dead links: {}",
+            super::dead_links::ends(&newly.link),
+            newly.failed_by.len(),
+            newly.failed_by,
+            newly.was_shut.map_or(String::new(), |at| format!(", shut at {at} ms: opened")),
+            dead.list()
+        );
+        log::debug!("{text}");
+        notes.push(Note::decision(usize::MAX, now, text));
+    }
+    let mut newly_shut: Vec<super::dead_links::FailedLink> = Vec::new();
+    for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
+        // [unstick.link_made] The links a world showed its bots up: a link known failed is made for the match (a shut
+        // one opened), before the failures of this tick are heard.
+        for made in bot.stuck.tell_made_links() {
+            let Some(newly) = dead.made(now, bot.place, &made) else {
+                continue;
+            };
+            let (from, to) = (newly.link.take_off, newly.link.landing);
+            let text = format!(
+                "link made on map {} ({:?}): {:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}): a world showed player {} up it after {} failures by players {:?}{}{}; the map's dead links: {}",
+                level,
+                mode,
+                newly.link.kind,
+                from.x,
+                from.y,
+                from.z,
+                to.x,
+                to.y,
+                to.z,
+                bot.place,
+                newly.failed_by.len(),
+                newly.failed_by,
+                newly.was_shut.map_or(String::new(), |at| format!(", shut at {at} ms: opened")),
+                if newly.ledge_opened.is_empty() {
+                    String::new()
+                } else {
+                    let opened: Vec<String> = newly.ledge_opened.iter().map(super::dead_links::ends).collect();
+                    format!("; its ledge's links opened with it: {}", opened.join(", "))
+                },
+                dead.list()
+            );
+            log::debug!("{text}");
+            notes.push(Note::decision(usize::MAX, now, text));
+        }
+        for newly in dead.learn(now, bot.place, &bot.stuck.tell_failed_links(), &dead_tuning) {
+            // [ledge siblings] Its ledge's parallel links die with it, each with its line naming the link that shut it.
+            let siblings = dead.shut_siblings(now, &newly.link, grid);
+            if tuning.unstick.dead_links.is_some() {
+                newly_shut.push(newly.link);
+                newly_shut.extend(siblings.iter().copied());
+            }
+            let (from, to) = (newly.link.take_off, newly.link.landing);
+            notes.push(super::dead_links::note(
+                usize::MAX,
+                now,
+                format!(
+                    "{}{} ({:?}): {:?} ({:.1}, {:.1}, {:.1}) -> ({:.1}, {:.1}, {:.1}) failed {} times, by players {:?}{}; the map's dead links: {}",
+                    super::dead_links::PREFIX,
+                    level,
+                    mode,
+                    newly.link.kind,
+                    from.x,
+                    from.y,
+                    from.z,
+                    to.x,
+                    to.y,
+                    to.z,
+                    newly.by.len(),
+                    newly.by,
+                    if tuning.unstick.dead_links.is_some() { "" } else { " (logged only: the team's switch is off)" },
+                    dead.list()
+                ),
+            ));
+            for sibling in siblings {
+                notes.push(super::dead_links::note(
+                    usize::MAX,
+                    now,
+                    format!(
+                        "{}{} ({:?}): {} shut with {}, its ledge's (same take-off edge, rise and landing floor){}",
+                        super::dead_links::PREFIX,
+                        level,
+                        mode,
+                        super::dead_links::ends(&sibling),
+                        super::dead_links::ends(&newly.link),
+                        if tuning.unstick.dead_links.is_some() { "" } else { " (logged only: the team's switch is off)" },
+                    ),
+                ));
+            }
+        }
+    }
+    let dead_shut = if tuning.unstick.dead_links.is_some() { dead.shut() } else { Vec::new() };
+    // [held fail-fast] The match's dead walks, as steps shut one way.
+    let dead_walks = if tuning.unstick.dead_links.is_some() { dead.shut_walks(grid) } else { Vec::new() };
+    // [held link] The walks a body was seen across: no bot keeps one shut for itself.
+    let made_walks = dead.made_walks(grid);
+    let dead_failing: std::sync::Arc<[(f32, f32, f32)]> = if tuning.unstick.dead_links.is_some() {
+        dead.failing_landings().into()
+    } else {
+        std::sync::Arc::from([])
+    };
+    const MAX_INVALIDATED_PER_TICK: usize = 2;
+    let mut invalidated = 0usize;
+    for bot in bots.iter_mut().flatten().filter(|b| b.team == team) {
+        bot.stuck.share_dead(dead_shut.clone());
+        bot.stuck.share_dead_walks(dead_walks.clone(), now);
+        bot.stuck.share_made_walks(made_walks.clone());
+        bot.stuck.share_failing_landings(std::sync::Arc::clone(&dead_failing));
+        if !newly_shut.is_empty()
+            && invalidated < MAX_INVALIDATED_PER_TICK
+            && bot.control.reacts()
+            && !bot.motor.letting_go()
+            && bot.motor.jumped().is_none()
+            && bot.features.crossing.goal.is_none()
+            && bot.zone_walk.is_none()
+            && !bot.stuck.escape.as_ref().is_some_and(super::escape::Escape::trying)
+            && bot.route.as_ref().is_some_and(|(route, _)| {
+                let points = route.points();
+                let start = route.segment();
+                points.get(start..).is_some_and(|rem| {
+                    rem.windows(2).any(|leg| {
+                        let (a, b) = (leg[0].at, leg[1].at);
+                        newly_shut.iter().any(|link| {
+                            a.distance_xz(link.take_off) <= 0.35
+                                && (a.y - link.take_off.y).abs() <= 0.5
+                                && b.distance_xz(link.landing) <= 0.35
+                                && (b.y - link.landing.y).abs() <= 0.5
+                        })
+                    })
+                })
+            })
+        {
+            bot.end_route(super::route_end::RouteEnd::LegUnwalked, now);
+            invalidated += 1;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3045,22 +3074,12 @@ mod tests {
 
     fn match_view(clock: u32, places: Vec<super::super::view::PlaceView>) -> MatchView {
         MatchView {
-            clock,
             world_time: clock,
             mode: super::super::view::Mode::Batteries,
             time_left_s: 300.0,
             total_s: 600.0,
             points: [0, 1],
-            places,
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
+            ..MatchView::for_test(clock, places)
         }
     }
 

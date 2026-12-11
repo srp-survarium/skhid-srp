@@ -1142,6 +1142,12 @@ pub(crate) fn preview(dir: &std::path::Path, now: u64, crowd: u32) -> GameAccoun
         if name != "Nova" {
             account.exp_total = 1_234_567 - 90_000 * u32::from(index);
         }
+        // Kills and deaths by match level, for the formulas page's team card: made up, from
+        // 0.5 to over 3 per death.
+        account.level_stats = session::v026g::level_stats::LevelStats::from_rows((5..=15u8).map(|level| {
+            let i = u32::from(index) + u32::from(level);
+            (level, session::v026g::level_stats::KillsDeaths { kills: 20 + (i * 37) % 90, deaths: 20 + (i * 23) % 40 })
+        }));
         // Sheep's build, for its Skills tab.
         if name == "Sheep" {
             *account.skills_mut() = vec![
@@ -1984,11 +1990,13 @@ pub(crate) struct Dressed {
     /// The gun's two rolled bonuses: one kind's strongest, another's weakest.
     best: u32,
     gain: u32,
+    /// The jacket's rolled armour bonus (its card's armour line, property 6).
+    armour: u32,
 }
 
 /// A kit as players make them, in the account's first place: a gun of the
 /// game data with a scope it fits and a camouflage, two rolled bonuses, its
-/// ammunition, a helmet and a jacket, a booster in a pocket.
+/// ammunition, a helmet and a jacket with an armour roll, a booster in a pocket.
 pub(crate) fn dress(account: &mut Account) -> Dressed {
     use session::v026g::account::{KIT_SLOTS, KitSlot, Upgrade};
     use survarium::v026g::dictionary::Dictionary;
@@ -2057,12 +2065,22 @@ pub(crate) fn dress(account: &mut Account) -> Dressed {
     let ammo_id = give(ammo, 300);
     let booster_id = give(booster, 2);
     let helmet_id = give(dict_id("bm_helmet_1"), 1);
-    let torso_id = give(dict_id("bm_torso_4"), 1);
+    let torso_id = give(dict_id("scav_torso_4"), 1);
     // The third kit wears the whole Zubr UM-4 of the tests' sets (`game_data::TEST_SETS`): its bonus.
     let mut zubr = [None; KIT_SLOTS];
     for (slot, name) in [(0, "ren_helmet_6"), (2, "ren_torso_6"), (4, "ren_legs_6"), (5, "ren_gloves_6"), (6, "ren_boots_6")] {
         zubr[slot] = Some(KitSlot { item_id: give(dict_id(name), 1), count: 1 });
     }
+    // The jacket's strongest armour roll (a vest whose lobby card has a line a zone of the body in the
+    // released data, armour-zones-1: the roll is in each).
+    let armour = Modifications::shared()
+        .candidates(dict_id("scav_torso_4"), &[])
+        .into_iter()
+        .filter(|row| row.shown.property == 6)
+        .max_by(|a, b| a.shown.value.total_cmp(&b.shown.value))
+        .unwrap()
+        .id;
+    account.item_mut(torso_id).unwrap().modifications = vec![(armour, false)];
     let item = account.item_mut(gun_id).unwrap();
     item.modifications = vec![(best, false), (gain, false)];
     item.upgrades = vec![
@@ -2098,6 +2116,7 @@ pub(crate) fn dress(account: &mut Account) -> Dressed {
         booster,
         best,
         gain,
+        armour,
     }
 }
 
@@ -2164,6 +2183,23 @@ fn a_players_kits_are_what_the_games_information_window_shows() {
             modifiers::text(Lang::En, "st_filter_body_armor")
         ]
     );
+    // The jacket's card has its lobby card's lines, the weight last, its armour (each zone's) with its roll.
+    let jacket = &kit["armour"][1]["item"];
+    let cfg = &survarium::v026g::dictionary::Dictionary::shared().item(dict_id("scav_torso_4")).unwrap().cfg_name;
+    let lines = crate::supplies::card_lines(cfg);
+    let stats = jacket["stats"].as_array().unwrap();
+    let names: Vec<&str> = stats.iter().map(|line| line["name"].as_str().unwrap()).collect();
+    let expected: Vec<String> = lines.iter().map(|line| modifiers::property_name(Lang::En, line.property)).collect();
+    assert_eq!(names, expected);
+    assert_eq!(lines.last().unwrap().property.id, 15, "the weight last");
+    let roll = table.modification(dressed.armour).unwrap().shown.value;
+    for (line, shown) in lines.iter().zip(stats) {
+        let armour = line.property.id == 6 || (194..=201).contains(&line.property.id);
+        let (value, tone) = if armour { (line.value + roll, json!("gain")) } else { (line.value, Value::Null) };
+        assert_eq!(shown["value"], crate::supplies::value(Lang::En, &crate::supplies::CardLine { property: line.property, value }), "{}", shown["name"]);
+        assert_eq!(shown["tone"], tone, "{}", shown["name"]);
+    }
+    assert!(lines.iter().any(|line| line.property.id == 6 || line.property.id == 194), "an armour line");
     let booster = &kit["pockets"][0]["item"];
     assert_eq!(booster["id"], dressed.booster);
     let built_in = booster["bonuses"]["built_in"].as_array().unwrap();

@@ -504,6 +504,11 @@ package
          _cards = new Sprite();
          itemHintRenderer.addEventListener(Event.RESIZE,onWeaponDetailsResize);
          itemHintRendererSec.addEventListener(Event.RESIZE,onWeaponDetailsResize);
+         for each(var card:ItemInfoRenderer in [itemHintRenderer,itemHintRendererSec])
+         {
+            card.addEventListener(ItemInfoRenderer.LINES_POINTED,onCardLinesPointed);
+            card.addEventListener(ItemInfoRenderer.LINES_LEFT,leaveItemHint);
+         }
          this._stageLayer.addChild(this._layers);
          this._stageLayer.addChild(this._transients);
          this._stageLayer.addChild(this._overlay);
@@ -1050,10 +1055,10 @@ package
          inventory_list = new SrvInventoryReskin();
          this.inventory_list.name = "inventory_list";
          this.inventory_list.itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OVER,this.showItemHint);
-         this.inventory_list.itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OUT,this.hideItemHint);
+         this.inventory_list.itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OUT,this.leaveItemHint);
          this.inventory_list.addEventListener(InventoryList.HIDE_ITEM_HINT,this.hideItemHint);
          this.inventory_list.bundleList.list.addEventListener(ListEvent.ITEM_ROLL_OVER,this.showItemHint);
-         this.inventory_list.bundleList.list.addEventListener(ListEvent.ITEM_ROLL_OUT,this.hideItemHint);
+         this.inventory_list.bundleList.list.addEventListener(ListEvent.ITEM_ROLL_OUT,this.leaveItemHint);
          this.inventory_list.addEventListener(Event.CLOSE,this.hideItemHint);
          this.inventory_list.addEventListener(Events.OPEN_MODIFIERS,this.openModifierWindow);
          this.inventory_list.addEventListener(MouseEvent.MOUSE_DOWN,this.onInventoryPress);
@@ -1062,7 +1067,7 @@ package
          trace("ROOT:player_profile",this.player_profile);
          this.player_profile.profileItems.addEventListener(Events.OPEN_MODIFIERS,this.openModifierWindow);
          this.player_profile.profileItems.addEventListener(ListEvent.ITEM_ROLL_OVER,this.showPdItemHint);
-         this.player_profile.profileItems.addEventListener(ListEvent.ITEM_ROLL_OUT,this.hideItemHint);
+         this.player_profile.profileItems.addEventListener(ListEvent.ITEM_ROLL_OUT,this.leaveItemHint);
          // The kit's ammo list: a round's card, the inventory's.
          this.player_profile.addEventListener(AmmoShareElement.SHOW_CARD,this.showAmmoItemHint);
          this.player_profile.addEventListener(AmmoShareElement.HIDE_CARD,this.hideItemHint);
@@ -1388,10 +1393,9 @@ package
       // kept on the stage and faded in.
       private function showKitCard(item:Object, x:Number, y:Number) : void
       {
+         this.dropCardLeave();
          this.itemHintRenderer.displayOrange(true);
          this.itemHintRenderer.displaylabel(false);
-         this.itemHintRenderer.mouseEnabled = this.itemHintRenderer.mouseChildren = false;
-         this.itemHintRendererSec.mouseEnabled = this.itemHintRendererSec.mouseChildren = false;
          this.itemHintRenderer.x = x;
          this.itemHintRenderer.y = y;
          this._cards.addChild(this.itemHintRenderer);
@@ -1478,6 +1482,55 @@ package
          this._cardRest = TweenLite.delayedCall(CARD_REST,this.buildItemHint,[e]);
       }
 
+      // How long a card stays after the pointer left its row or slot, for the pointer to reach
+      // the card's bonus lines (their explanations on hover).
+      private static const CARD_LEAVE:Number = 0.4;
+
+      // The card shown waiting to go (null: it stays).
+      private var _cardLeave:TweenLite;
+
+      // The pointer left the row or slot whose card shows, or the card's bonus lines: the card
+      // goes, unless the pointer is on its lines (or the compared card's) by CARD_LEAVE; a card
+      // waiting to be built for the row left is dropped at once, as before.
+      private function leaveItemHint(e:Event) : void
+      {
+         this.dropCardRest();
+         this.dropCardLeave();
+         if(this.itemHintRenderer.parent == null)
+         {
+            this.hideItemHint(e);
+            return;
+         }
+         this._cardLeave = TweenLite.delayedCall(CARD_LEAVE,this.hideUnlessLinesPointed);
+      }
+
+      private function hideUnlessLinesPointed() : void
+      {
+         this._cardLeave = null;
+         for each(var card:ItemInfoRenderer in [this.itemHintRenderer,this.itemHintRendererSec])
+         {
+            if(card.parent != null && card.linesAt(stage.mouseX,stage.mouseY))
+            {
+               return;
+            }
+         }
+         this.removeCards();
+      }
+
+      private function onCardLinesPointed(e:Event) : void
+      {
+         this.dropCardLeave();
+      }
+
+      private function dropCardLeave() : void
+      {
+         if(this._cardLeave != null)
+         {
+            this._cardLeave.kill();
+            this._cardLeave = null;
+         }
+      }
+
       private function dropCardRest() : void
       {
          if(this._cardRest != null)
@@ -1490,10 +1543,9 @@ package
       private function buildItemHint(e:ListEvent) : void
       {
          this._cardRest = null;
+         this.dropCardLeave();
          var secondData:Object;
          trace("showItemHint::",e.itemData,e.target,e.currentTarget);
-         this.itemHintRenderer.mouseEnabled = this.itemHintRenderer.mouseChildren = false;
-         this.itemHintRendererSec.mouseEnabled = this.itemHintRendererSec.mouseChildren = false;
          this.itemHintRenderer.displayOrange(true);
          if((this._pdTarget))
          {
@@ -1575,8 +1627,6 @@ package
          }
          this.hideItemHint(null);
          var secondData:Object = InventoryList.AllOW_COMPARE ? this.craftWindow.slotCompareWith(e.itemRenderer) : null;
-         this.itemHintRenderer.mouseEnabled = this.itemHintRenderer.mouseChildren = false;
-         this.itemHintRendererSec.mouseEnabled = this.itemHintRendererSec.mouseChildren = false;
          this.itemHintRenderer.displayOrange(true);
          this.itemHintRenderer.displaylabel(secondData != null);
          this.itemHintRenderer.itemCompare.setSecondaryWeapon(secondData);
@@ -1659,6 +1709,13 @@ package
       private function hideItemHint(e:Event) : void
       {
          this.dropCardRest();
+         this.removeCards();
+      }
+
+      // The cards shown go (one waiting to be built stays: its row is pointed at).
+      private function removeCards() : void
+      {
+         this.dropCardLeave();
          if((this._pdTarget))
          {
             this._pdTarget.removeEventListener(Event.RENDER,this.onHintTargetRender);
@@ -2103,7 +2160,7 @@ package
          this.craftWindow.btnClose.addEventListener(ButtonEvent.CLICK,this.onCloseCraft);
          this.craftWindow.addEventListener("closeCraft",this.closeCraftWindow);
          this.craftWindow.addEventListener(ListEvent.ITEM_ROLL_OVER,this.showCraftSlotHint);
-         this.craftWindow.addEventListener(ListEvent.ITEM_ROLL_OUT,this.hideItemHint);
+         this.craftWindow.addEventListener(ListEvent.ITEM_ROLL_OUT,this.leaveItemHint);
          this.craftWindow.dragItemSlot1.dragEnabled = false;
          this.craftWindow.dragItemSlot1.setData(itemData);
          addChild(this.backBlack);

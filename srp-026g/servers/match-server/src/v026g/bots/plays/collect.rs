@@ -26,7 +26,8 @@ use super::*;
 use crate::v026g::bots::hazards::HurtTest;
 use crate::v026g::bots::tuning::{Spend, ZoneErrand, ZoneSpend, ZoneTake};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
-use crate::v026g::bots::crossing::START_HEALTH;
+use crate::v026g::bots::crossing::{CROSS_STEP_M, START_HEALTH};
+use crate::v026g::bots::tactics::{CROSS_MAX_M, CROSS_MPS};
 use crate::v026g::bots::view;
 use crate::v026g::bots::zone_cost::{Budget, Cost, ZoneArmour};
 use mapdata::{UsePose, UseStand};
@@ -170,7 +171,7 @@ fn use_ray_miss(cx: &Ctx, point: Vec3) -> f32 {
     let [fx, fz] = crate::v026g::bots::kin::forward(cx.me.yaw);
     let (sin, cos) = cx.me.pitch.sin_cos();
     let dir = Vec3::new(fx * cos, sin, fz * cos);
-    let along = (point - eye).dot(dir).clamp(0.0, crate::v026g::bots::view::use_ray_m());
+    let along = (point - eye).dot(dir).clamp(0.0, cx.tactics.use_ray_m);
     (eye + dir * along - point).length()
 }
 
@@ -989,7 +990,8 @@ fn forecast_line(cx: &Ctx, at: Vec3, stand: Vec3, forecast: &crate::v026g::bots:
     };
     let key = crate::v026g::bots::nav_log::key(("carrier home", (at.x * 4.0) as i32, (at.z * 4.0) as i32, kind, when, cx.now / 10_000));
     let line = crate::v026g::bots::carrier_home::line(&what, at, stand, forecast, cx.now);
-    cx.lines.push(crate::v026g::bots::nav_log::Kind::CarrierHome, Some(key), line);
+    // [S3] No `nav: ` on this line: the decision digest hashes it.
+    cx.lines.push_as(crate::v026g::bots::nav_log::Kind::CarrierHome, Some(key), line, crate::v026g::bots::NoteKind::Decision);
 }
 
 /// [take.press_on_meet] The line of a take that ended carrying the battery: the drive's presses since the take last asked
@@ -1014,7 +1016,8 @@ fn taken_line(cx: &Ctx, target: TargetRef) {
         f64::from(cx.now) / 1_000.0,
         f64::from(cx.now.saturating_sub(started)) / 1_000.0
     );
-    cx.lines.push(crate::v026g::bots::nav_log::Kind::Take, Some(key), line);
+    // [S3] No `nav: ` on this line: the decision digest hashes it.
+    cx.lines.push_as(crate::v026g::bots::nav_log::Kind::Take, Some(key), line, crate::v026g::bots::NoteKind::Decision);
 }
 
 /// [bot traps] A battery its carrier would have no way home from (`carrier_home.rs`): left as long as a goal no way leads to.
@@ -1425,18 +1428,8 @@ fn battery_candidate_given(
     }
 }
 
-/// A crossing's walk across a zone's floor, m/s: the walk is 3.5 m/s
-/// forward (`kin`, PROVEN); less for side steps, the 0.3 s blend and a
-/// carrier's load. GUESS.
-pub const CROSS_MPS: f32 = 2.5;
-/// A crossing's dry edge is looked for this far off what it crosses to at
-/// most, metres, along [`CROSS_WAYS`] ways; the line's damage is summed
-/// every [`CROSS_STEP_M`]. GUESS: of the real maps' batteries in zones on
-/// all match, those any dry floor sees in a walkable line lie within
-/// about 20 m of one (the survey in `docs/notes/player_bots_batteries.md`).
-pub(crate) const CROSS_MAX_M: f32 = 25.0;
+/// A crossing's dry edge is looked for along this many ways ([`CROSS_MAX_M`]).
 const CROSS_WAYS: usize = 16;
-pub const CROSS_STEP_M: f32 = 0.5;
 /// A take's walk in stops this short of a battery on the floor, metres:
 /// it stops where the look down is [`TAKE_PITCH_RAD`], about 1.2 m off
 /// (`take_flat_m`), and uses from there; a little less, to be safe. GUESS.
@@ -2081,14 +2074,14 @@ impl Ctx<'_> {
         self.memo.zone_look(self.tactics, item, rule.within_m.get()).filter(|&spot| self.can_go(spot))
     }
 
-    /// [row 9] Whether a battery lying at `at` is within the client's use ray of the bot's eye ([`view::use_ray_m`], 1.80 m,
+    /// [row 9] Whether a battery lying at `at` is within the client's use ray of the bot's eye ([`Tactics::use_ray_m`], 1.80 m,
     /// `detect_usable_object` 0x2D84C0, cvar 0xA710D8) with nothing of the bullet mesh between (as [`view_ray_meets_at`]
     /// reads the line): a take from where it stands, whatever the routes say.
     pub fn in_use_reach(&self, at: Vec3) -> bool {
         let eye = self.me.eye();
         let to = at - eye;
         let len = to.length();
-        len <= view::use_ray_m()
+        len <= self.tactics.use_ray_m
             && (len <= USE_LINE_SLACK_M
                 || crate::v026g::bots::rays::ray_cast(&self.tactics.world.sight, eye, to * (1.0 / len), len - USE_LINE_SLACK_M).is_none())
     }
@@ -3290,7 +3283,13 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
                     }
                 };
                 let line = format!("carrier home: carrier at {} {words} at {:.1} s", crate::v026g::bots::nav_log::at(cx.me.feet), f64::from(cx.now) / 1_000.0);
-                cx.lines.push(crate::v026g::bots::nav_log::Kind::CarrierHome, Some(crate::v026g::bots::nav_log::key(("carrier hold", key))), line);
+                // [S3] No `nav: ` on this line: the decision digest hashes it.
+                cx.lines.push_as(
+                    crate::v026g::bots::nav_log::Kind::CarrierHome,
+                    Some(crate::v026g::bots::nav_log::key(("carrier hold", key))),
+                    line,
+                    crate::v026g::bots::NoteKind::Decision,
+                );
                 *state = State::Stranded(strand);
                 return step(state, target, cx, rng);
             }
@@ -4481,12 +4480,13 @@ fn back_off(cx: &Ctx, at: Vec3, aim: Vec3, from: Option<Vec3>) -> Intent {
 }
 
 /// [take.on_the_move] Whether the ray of the bot's view (from its eye along its yaw and pitch, the view it sent) meets the
-/// box of the battery whose position is `at` within the client's use ray ([`view::use_ray_m`], 1.80 m): it passes within
+/// box of the battery whose position is `at` within the client's use ray ([`Tactics::use_ray_m`], 1.80 m): it passes within
 /// [`BATTERY_INNER_M`] of the position, enters that ball within the ray's length, and the bullet mesh has nothing in the
 /// way short of it (as [`use_from`]). A battery whose centre is under the feet is the patched client's take through the
 /// floor (patch 23, [`sunk_take`]): not this test.
 fn view_ray_meets(cx: &Ctx, at: Vec3) -> bool {
-    view_ray_meets_at(&cx.tactics.world.sight, cx.me.feet, cx.me.eye(), cx.me.yaw, cx.me.pitch, at) == RayMeets::Meets
+    view_ray_meets_at(&cx.tactics.world.sight, cx.me.feet, cx.me.eye(), cx.me.yaw, cx.me.pitch, at, cx.tactics.use_ray_m)
+        == RayMeets::Meets
 }
 
 /// [take.press_on_meet] The USE presses the drive made for a play's [`Intent::use_on_meet`] (`drive::press_on_meet`) since the
@@ -4530,8 +4530,9 @@ pub(in crate::v026g::bots) enum RayMeets {
     Out,
 }
 
-/// [take.on_the_move] [`view_ray_meets`] for a view given as the eye, the yaw and the pitch (an elevation, radians): the
-/// play step's test and the drive's on each tick (`drive::press_on_meet`).
+/// [take.on_the_move] [`view_ray_meets`] for a view given as the eye, the yaw and the pitch (an elevation, radians), with
+/// the use ray `ray_m` long ([`Tactics::use_ray_m`]): the play step's test and the drive's on each tick
+/// (`drive::press_on_meet`).
 pub(in crate::v026g::bots) fn view_ray_meets_at(
     sight: &mapdata::RayTree,
     feet: Vec3,
@@ -4539,13 +4540,14 @@ pub(in crate::v026g::bots) fn view_ray_meets_at(
     yaw: f32,
     pitch: f32,
     at: Vec3,
+    ray_m: f32,
 ) -> RayMeets {
     if at.y < feet.y {
         return RayMeets::Out;
     }
     let to = at - eye;
     let r2 = BATTERY_INNER_M * BATTERY_INNER_M;
-    if to.length() - BATTERY_INNER_M > view::use_ray_m() {
+    if to.length() - BATTERY_INNER_M > ray_m {
         return RayMeets::Out;
     }
     let [fx, fz] = crate::v026g::bots::kin::forward(yaw);
@@ -4557,7 +4559,7 @@ pub(in crate::v026g::bots) fn view_ray_meets_at(
         return RayMeets::Missed;
     }
     let enter = along - (r2 - off2).sqrt();
-    if enter <= view::use_ray_m()
+    if enter <= ray_m
         && (enter <= USE_LINE_SLACK_M
             || crate::v026g::bots::rays::ray_cast(sight, eye, dir, enter - USE_LINE_SLACK_M).is_none())
     {
@@ -4589,7 +4591,8 @@ fn upright_nearest_m(cx: &Ctx, feet: Vec3, at: Vec3) -> f32 {
 
 /// [take.on_the_move, F7] Where the view looks, on this tick, for a take's press on the move at a battery whose position
 /// is `at`, from `eye`: along the bearing to it, down at the elevation from which the ray from the eye passes through the
-/// position just as the eye comes within the use's reach of the box ([`view::use_ray_m`] less [`BATTERY_INNER_M`]); within
+/// position just as the eye comes within the use's reach of the box (the use ray, `ray_m` long, [`Tactics::use_ray_m`],
+/// less [`BATTERY_INNER_M`]); within
 /// that, the position itself. The point lies at the battery's height on that bearing. Why not the battery itself all the
 /// way: walking in at `v` across, the look down at it steepens at `dy v / (x² + dy²)` rad/s (about 1.5 rad/s at the reach's
 /// edge, 1.14 m across, at the walk's 3.5 m/s, `Kinematics::walk`, the standing eye 1.23 m over the box's centre), and the
@@ -4598,8 +4601,8 @@ fn upright_nearest_m(cx: &Ctx, feet: Vec3, at: Vec3) -> f32 {
 /// centre from 1.68 m: the ray passed over the box until the body stopped. A fixed look
 /// down, computed again on each tick from the eye (the drive's aim for [`Intent::use_on_meet`]), asks the view no turn
 /// while the body walks straight in.
-pub(in crate::v026g::bots) fn meet_aim(eye: Vec3, at: Vec3) -> Vec3 {
-    let reach = view::use_ray_m() - BATTERY_INNER_M;
+pub(in crate::v026g::bots) fn meet_aim(eye: Vec3, at: Vec3, ray_m: f32) -> Vec3 {
+    let reach = ray_m - BATTERY_INNER_M;
     let dy = eye.y - at.y;
     let across = eye.distance_xz(at);
     if dy <= 0.0 || dy >= reach || across < 1e-3 {
@@ -4630,7 +4633,7 @@ fn meets_from_fetch(cx: &Ctx, at: Vec3, stand: Vec3) -> bool {
         return false;
     }
     let eye = cx.me.eye();
-    let lead = meet_aim(eye, at);
+    let lead = meet_aim(eye, at, cx.tactics.use_ray_m);
     let across = eye.distance_xz(at);
     let meet = eye.distance_xz(lead).min(across);
     // At least the walk's forward speed (`Kinematics::walk`): a body slowing from a sprint to this stretch's walk would
@@ -4649,7 +4652,7 @@ fn meets_from_fetch(cx: &Ctx, at: Vec3, stand: Vec3) -> bool {
 fn look_turn_s(cx: &Ctx, eye: Vec3, p: Vec3) -> f32 {
     let to = p - eye;
     let angle = to.y.atan2(to.x.hypot(to.z)).abs();
-    let tolerance = BATTERY_INNER_M / (view::use_ray_m() - BATTERY_INNER_M);
+    let tolerance = BATTERY_INNER_M / (cx.tactics.use_ray_m - BATTERY_INNER_M);
     cx.tuning.feel.turn_time_s * (angle.max(tolerance) / tolerance).ln()
 }
 
@@ -4678,7 +4681,7 @@ fn approach(cx: &Ctx, at: Vec3, crossing: bool) -> Option<Intent> {
         return Some(straight_if_clear(cx, intent, to, false).looking(Look::Use(at)));
     }
     let here = TakeStand { feet: me, crouch: false };
-    match use_from(cx, here, at, at, view::use_ray_m(), take_pitch_limits(cx).1) {
+    match use_from(cx, here, at, at, cx.tactics.use_ray_m, take_pitch_limits(cx).1) {
         UseFrom::Clear(_) if !aimed_at(cx, at) => Some(Intent::stay().looking(Look::Use(at))),
         _ => None,
     }
@@ -5689,8 +5692,11 @@ mod tests {
             step(&mut state, target, &s.cx(0), &mut rng),
             Step::Failed("no way to it")
         );
-        // A switching ring: the filter leaves it to the search.
-        assert_eq!(collects(&ring(true)), vec![TargetRef::Battery(0)]);
+        // A switching ring: not shut all match, but on now and when the body would come to it (no schedule here): the drive's
+        // search refuses the battery at once, "the regions rule it out" (`Ctx::search_refuses`), so it is no candidate now.
+        let switching = ring(true);
+        assert!(switching.cx(0).search_refuses(at, false));
+        assert!(collects(&switching).is_empty());
     }
 
     /// The field's floor with a walled pit at x 30-34, z 18-22, `depth` m
@@ -6710,8 +6716,8 @@ mod tests {
                 .lines
                 .take()
                 .into_iter()
-                .filter(|(kind, _, _)| matches!(kind, Kind::CarrierHome | Kind::Zone))
-                .map(|(kind, _, text)| (kind, text))
+                .filter(|(kind, _, _, _)| matches!(kind, Kind::CarrierHome | Kind::Zone))
+                .map(|(kind, _, text, _)| (kind, text))
                 .collect();
             (stepped, lines)
         };
@@ -6783,7 +6789,7 @@ mod tests {
         let cx = s.cx(1);
         let mut state = start(target, &cx, &mut rng);
         let stepped = step(&mut state, target, &cx, &mut rng);
-        let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+        let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
         assert!(matches!(stepped, Step::Continue(_)), "{stepped:?} {lines:?}");
         assert!(lines.iter().any(|l| l.contains(" taken at the fetch ")), "{lines:?}");
     }
@@ -6837,7 +6843,7 @@ mod tests {
             let cx = s.cx(0);
             let stand = cx.stand_to_take(at).unwrap();
             let (forecast, _) = carry_forecast(&cx, stand, true, &mut None).expect("a forecast");
-            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
             (forecast, lines)
         };
         let (begun, lines) = fetch(dry, 0.72);
@@ -6935,7 +6941,7 @@ mod tests {
             let s = pit_with_a_dry_gap(feet, level);
             let cx = s.cx(0);
             let got = carry_forecast(&cx, stand, true, walk_in).expect("a forecast");
-            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
             (got, lines)
         };
         let mut walk_in: WalkIn = None;
@@ -6993,7 +6999,7 @@ mod tests {
             let cx = s.cx(0);
             let mut state = start(target, &cx, &mut rng);
             let stepped = step(&mut state, target, &cx, &mut rng);
-            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text)| text).collect();
+            let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, text, _)| text).collect();
             let stand = cx.stand_to_take(at).unwrap();
             let home = s.view.container_of(0).unwrap().at;
             let way = s.tactics.carrier_static_way(stand, home, cx.bot.side, false).flatten();
@@ -7037,8 +7043,8 @@ mod tests {
                 .lines
                 .take()
                 .into_iter()
-                .filter(|(kind, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
-                .map(|(_, _, text)| text)
+                .filter(|(kind, _, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
+                .map(|(_, _, text, _)| text)
                 .collect();
             (stepped, cx.take_block(at), lines)
         };
@@ -7216,8 +7222,8 @@ mod tests {
                 .lines
                 .take()
                 .into_iter()
-                .filter(|(kind, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
-                .map(|(_, _, text)| text)
+                .filter(|(kind, _, _, _)| *kind == crate::v026g::bots::nav_log::Kind::CarrierHome)
+                .map(|(_, _, text, _)| text)
                 .collect();
             eprintln!("team {team}: {stepped:?} {lines:?}");
             assert_ne!(stepped, Step::Failed(NO_WAY_HOME_FROM_IT), "team {team}");
@@ -7241,8 +7247,8 @@ mod tests {
                 .lines
                 .take()
                 .into_iter()
-                .filter(|(kind, _, _)| *kind == crate::v026g::bots::nav_log::Kind::Zone)
-                .map(|(_, _, text)| text)
+                .filter(|(kind, _, _, _)| *kind == crate::v026g::bots::nav_log::Kind::Zone)
+                .map(|(_, _, text, _)| text)
                 .collect();
             eprintln!("team {team}, low pools: {stepped:?} {zone:?}");
             assert_eq!(stepped, Step::Failed(ZONE_HURTS_TOO_MUCH), "team {team}");
@@ -7338,7 +7344,7 @@ mod tests {
         // The view ray: away, or beyond the use ray, meets nothing; looking over it within reach is a miss the drive counts.
         let meets = |s: &Scenario| {
             let me = s.cx(0).me.clone();
-            view_ray_meets_at(&s.cx(0).tactics.world.sight, me.feet, me.eye(), me.yaw, me.pitch, TAKE_AT)
+            view_ray_meets_at(&s.cx(0).tactics.world.sight, me.feet, me.eye(), me.yaw, me.pitch, TAKE_AT, s.tactics.use_ray_m)
         };
         stand_at_as(&mut s, feet, TAKE_AT + Vec3::new(0.0, 1.0, 0.0), false);
         assert!(!view_ray_meets(&s.cx(0), TAKE_AT), "looking over it");
@@ -9451,7 +9457,7 @@ mod tests {
         );
         let me = s.cx(0).me.clone();
         assert_eq!(
-            view_ray_meets_at(&s.cx(0).tactics.world.sight, me.feet, me.eye(), me.yaw, me.pitch, at),
+            view_ray_meets_at(&s.cx(0).tactics.world.sight, me.feet, me.eye(), me.yaw, me.pitch, at, s.tactics.use_ray_m),
             RayMeets::Meets,
             "its view ray meets the box from there"
         );
