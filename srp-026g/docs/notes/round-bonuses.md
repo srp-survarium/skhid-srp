@@ -14,7 +14,7 @@ so build-content wants the `next` row):
 |---|---|---|---|
 | `stamina` | `data/k_stamina_damage` | 1 (the stock 1, kept as a column) | 1 |
 | `wall_pierce` | `data/srp_wall_pierce` (srp's) | 0.4 | none |
-| `chamber_k` | `data/srp_chamber_time_k` (srp's) | 0.75 | none |
+| `chamber_k` | `data/srp_chamber_time_k` (srp's) | 0.6667 (0.75 until 2026-12-11) | none |
 
 - **Stamina damage** is the game's own key: a bullet that hits drains the weapon's `stamina_damage`
   x the round's `k_stamina_damage` (ammo data +10h) x max(0, 1 + S66) (`base_player::hit_impl`
