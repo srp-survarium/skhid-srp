@@ -105,7 +105,9 @@ FORMAT_2 = b'capture script 2: console, png, next'
 LIVE = frozenset()
 # The replay's length: longer than a session game lives (the supervisor ends it before).
 REPLAY_MINUTES = 24 * 60
-# How long a session game with nothing to do keeps its slot while another game waits in the runner.
+# How long a session game with nothing to do keeps its slot while another capture waits for one (a
+# run of another exe, content, map or setting), and while another headless game waits in the runner.
+CAPTURE_YIELD_S = 10
 YIELD_S = 120
 
 
@@ -761,17 +763,17 @@ def start_session(plan, number):
     finish(plan, lines, pictures, outcome, f'{slot / "game/logs"}, {slot / "run"}')
 
 
-def game_waiters():
-    """Whether another headless game waits in the runner (its capture or gpu class): a session game
-    with nothing to do then gives its video memory and slot up."""
-    queues = [Path.home() / f'.cache/skhid-heavy/queue/{c}' for c in ('capture', 'gpu')]
-    return any(alive(t.name.rsplit('-', 1)[-1]) for q in queues for t in q.glob('*-*'))
+def waiters(kind):
+    """Whether a job of the runner's class `kind` waits (a live ticket in its queue)."""
+    queue = Path.home() / f'.cache/skhid-heavy/queue/{kind}'
+    return any(alive(t.name.rsplit('-', 1)[-1]) for t in queue.glob('*-*'))
 
 
 def supervise(slot):
     """A session's keeper (detached; holds the runner's capture slot): the display and the game,
     stopped when the game ends, when asked, after its idle time, when the owner's game starts, or
-    when another headless game waits in the runner and this one has had nothing to do for YIELD_S."""
+    when another capture waits for a slot (another game in the runner) and this one has had nothing
+    to do for CAPTURE_YIELD_S (YIELD_S)."""
     args = read_json(slot / 'run/supervise.json')
     plan = argparse.Namespace(a=argparse.Namespace(exe=Path(args['exe']), game=Path(args['game']),
                                                    content=[Path(c) for c in args['content']], map=args['map']),
@@ -809,10 +811,12 @@ def supervise(slot):
                 reason = "the owner's game started"
                 break
             idle = time.time() - read_json(slot / 'use.json', {}).get('done', time.time())
-            if idle >= args['idle'] or (idle >= YIELD_S and game_waiters()) or time.time() > until:
+            waiting = ('another capture waits for a slot' if idle >= CAPTURE_YIELD_S and waiters('capture') else
+                       'another game waits in the runner' if idle >= YIELD_S and waiters('gpu') else None)
+            if idle >= args['idle'] or waiting or time.time() > until:
                 held = lock(slot / 'request.lock', wait=False)
                 if held:
-                    reason = f'nothing to do for {idle:.0f} s' + ('' if idle >= args['idle'] else ', and another game waits in the runner')
+                    reason = f'nothing to do for {idle:.0f} s' + (f', and {waiting}' if waiting else '')
                     break
             time.sleep(.5)
     finally:
