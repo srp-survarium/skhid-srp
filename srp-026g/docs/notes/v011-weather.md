@@ -47,6 +47,21 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   (patch 347, `temporal-aa@8`): its sites in stage_postprocess::execute (0x1B2F19, 0x1B2F4A) come after the
   blend (0x1B2A35) and the gamma copy (0x1B2DAB), so it works on 0.11e's post's picture as on 0.26g's (not
   captured with it on: the pairs are shot with anti-aliasing off).
+- **Against 0.11e** (ten views a weather, 1280x720, anti-aliasing off; `private/renders/v011-radar-weathers/`):
+
+  | Version | Mean abs diff | RMSE | Luma (0.11e's) |
+  | --- | --- | --- | --- |
+  | Day (0.11) | 18.6 | 24.6 | 67.4 (72.0) |
+  | Evening (0.11) | 21.1 | 26.9 | 65.6 (79.3) |
+  | Rain (0.11) | 11.8 | 15.7 | 51.9 (58.2) |
+  | v0.11-skhid (the live day) | 24.7 | 31.6 | 52.0 (72.0) |
+
+  Of the evening's 21.1, the sunlit surfaces (9 % of the pixels) carry 4.0 (46 darker, much cooler), the distant
+  haze (9 %) 3.7 (35 darker), the shade (78 %) 12.4 (7 darker). The sun's colour, intensity and direction, the
+  exposure and the skylight are 0.11e's; what is left is how the light is summed (0.11e adds each light as
+  sqrt(L/8) and decodes 8 x sum^2: a sunlit pixel gains 2 x sqrt(sun x ambient)) and 0.11e's own sun program and
+  shadow. Their twins (the sun, point and spot lights, probes and the resolve, from vostok's 0.10b sources;
+  resource-porter `docs/investigation/encoded-rain-lighting.md`) are the next step.
 
 ## Where this stood (2026-11-18, taken up again after release 66)
 
