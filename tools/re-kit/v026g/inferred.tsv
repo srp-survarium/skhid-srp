@@ -843,6 +843,7 @@ va	status	ref_021d	name
 0x00131f90	inferred-medium		vostok::render::camouflage_decal_texture_type_baker_cook::remove_unwanted_files
 0x00133fb0	inferred-high		vostok::render::camouflage_decal_baker_cook::camouflage_decal_baker_cook
 0x00134020	inferred-medium		vostok::render::camouflage_decal_baker_cook::translate_query
+0x00134850	inferred-high		vostok::render::render_texture_cook::`dynamic initializer'
 0x001348c0	inferred-medium	0x000e45b1	vostok::render::render_texture_cook::translate_query
 0x00134b10	inferred-medium	0x000e46ed	vostok::render::render_texture_cook::on_texture_loaded
 0x00135440	inferred-medium	0x000e49b6	vostok::render::material_cook::translate_query
