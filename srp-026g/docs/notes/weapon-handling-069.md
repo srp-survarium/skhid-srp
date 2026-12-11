@@ -2,7 +2,7 @@
 
 The owner, 2026-12-07: "port (not movement) but weapon handling animations from 0.69: the idle one when
 the game starts, the ones when running with a weapon". Content only: pack `weapon-handling-069@2`
-(`scripts/weapon-handling-069/make_pack.py`), its check `weapon-handling-069-1.json`, no exe patch.
+(`scripts/weapon-handling/make_pack.py 069`), its check `weapon-handling-1.json`, no exe patch.
 Built and drawn offline; not played.
 
 ## What the two builds have
@@ -108,8 +108,8 @@ still clips under a shot, a reload, a grenade and an aimed gun (`stand_hud[1]`, 
 
 ## Kept right by the build
 
-`weapon-handling-069-1.json` (`clips_follow`, the last edit list) reads every set's `_hud` entry under
-`srp_handling_069/` and its body entry on every content build and stops unless the first is the second
+`weapon-handling-1.json` (`clips_follow`, the last edit list) reads every set's `_hud` entry under
+`srp_handling_*/` and its body entry on every content build and stops unless the first is the second
 but for the handling bones (a made clip of another length: the body clip at that length). A list that
 later rotates a run, moves a step event or retimes a sprint therefore cannot leave the tick on the old
 clip: the pack is built again from the new clips (a new version) and the build passes.
