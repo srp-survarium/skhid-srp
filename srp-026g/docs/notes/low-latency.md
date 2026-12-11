@@ -1,10 +1,10 @@
-# Reduce input lag with DirectX 11 (patch 347)
+# Reduce input lag with DirectX 11 (patch 349)
 
 The owner, 2026-12-10: "0.69 had option to reduce input delay in the engine, we only have this for
 dxvk". Our "Reduce input lag" (`srp_dxvk_low_latency`, the Vulkan options' panel) gave DXVK its
 `dxvk.latencySleep` and nothing else; players on the default DirectX 11 renderer had no such option.
 This note says what retail 0.69d0's option does, what 0.26g does in the same place, and what patch
-347 changes.
+349 changes.
 
 ## Retail 0.69d0: "Minimize input lag"
 
@@ -70,7 +70,7 @@ addresses are that exe's (`tools/re-kit/v069d/functions.tsv`).
 From the moment the logic reads the input for frame N to the moment that frame's Present returns,
 then to the screen. T is a frame's time (16.7 ms at 60 fps, 6.9 ms at 144 fps).
 
-| Step | Stock 0.26g | With patch 347 |
+| Step | Stock 0.26g | With patch 349 |
 |---|---|---|
 | The logic's lead: frame N's commands wait for the render to end frame N-1 | up to 1 frame (16.7 ms at 60, 6.9 ms at 144), less the tick's own time | none: the tick starts when the render ended N-1 |
 | The render draws N and calls Present | its CPU time | the same |
@@ -87,7 +87,7 @@ two; when the GPU limits it (Present blocking on a full queue) the logic's tick 
 works and costs little. Plus one SetEvent a frame on the render thread and a wait on the logic
 thread where Sleep(1) was.
 
-## Patch 347
+## Patch 349
 
 - **One setting, both renderers:** `srp_dxvk_low_latency on|off` in user.cfg (patch 83's console
   variable, the Vulkan options' "Reduce input lag"; the name kept, as `srp_dxvk_frame_limit` kept its
@@ -120,7 +120,7 @@ thread where Sleep(1) was.
 ## Checked, measured, not done
 
 - `tools/check low-latency` (`check_low_latency_026g.py`, Unicorn): the two tests, the poll and the
-  render's end of a frame run in the built exe beside the original (README, patch 347).
+  render's end of a frame run in the built exe beside the original (README, patch 349).
 - The headless runs: below.
 - Not run on Windows: under Wine the DirectX 11 path is DXVK, so DXGI's own queue and the native
   driver were not seen. The Windows path was made correct by reading: the patch makes no D3D11 or

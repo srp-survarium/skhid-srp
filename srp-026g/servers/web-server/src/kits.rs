@@ -9,6 +9,8 @@
 //! ([`ArmourSets`]). Nothing else of the account: no inventory beyond the
 //! kits, no money, no item ids.
 
+use std::cmp::Ordering;
+
 use serde_json::{Value, json};
 use session::v026g::account::{Account, Item};
 use session::v026g::{items_rules, matchmaking, wire};
@@ -18,13 +20,14 @@ use survarium::v026g::lobby::{ItemDescr, Upgrade};
 use survarium::v026g::match_msgs::static_info::MatchItem;
 use survarium::v026g::modifications::{self, Modification, Modifications};
 use survarium::v026g::skills::{MODIFIERS, slot_modifier};
-use survarium::v026g::ui_properties::{UiProperties, UiProperty};
+use survarium::v026g::ui_properties::{Change, UiProperties, UiProperty};
 use survarium::v026g::{bot_skills, damage, golden, item_params, scopes, weapon_kit};
 
 use crate::Lang;
 use crate::cosmetics::{self, Page};
 use crate::icons::{self, IconSet};
 use crate::modifiers::{self, Group, Origin, Tone};
+use crate::supplies::{self, CardLine};
 
 /// The armour slots (profile slots 0..=6), the lobby's name of each
 /// (`PaperDollBase._slotLabels`) and its place on the page's paper doll.
@@ -156,11 +159,13 @@ pub(crate) fn kits(account: &Account, lang: Lang) -> Value {
                         Some((descr, _)) => (descr, false),
                         None => (covering(slot)?, true),
                     };
+                    let mut piece = item(account, descr, lang);
+                    piece["stats"] = json!(card_stats(descr, lang));
                     Some(json!({
                         "place": place,
                         "label": modifiers::text(lang, key),
                         "covered": covered,
-                        "item": item(account, descr, lang),
+                        "item": piece,
                     }))
                 })
                 .collect();
@@ -477,26 +482,75 @@ fn modules(dict_id: u16, upgrades: &[Upgrade], lang: Lang) -> Vec<Value> {
 /// (gold for a roll or a booster's, never a piece's built-in line: [`modifiers::tone`]).
 /// srp rolls no defect (`items.md` §5): a defect record would have no line here.
 fn bonuses(descr: &ItemDescr, lang: Lang) -> Value {
-    let table = Modifications::shared();
-    let rolled = descr
-        .modifications
-        .iter()
-        .filter(|held| !held.state)
-        .filter_map(|held| table.modification(held.id))
-        .filter_map(|modification| {
-            Some((
-                modification,
-                UiProperties::shared().get(modification.shown.property)?,
-            ))
-        });
     let line = |origin, (modification, property)| bonus(descr.dict_id, origin, modification, property, lang);
     json!({
         "built_in": modifiers::built_in(descr.dict_id)
             .into_iter()
             .map(|held| line(Origin::BuiltIn, held))
             .collect::<Vec<_>>(),
-        "rolled": rolled.map(|held| line(Origin::Rolled, held)).collect::<Vec<_>>(),
+        "rolled": rolled(descr).map(|held| line(Origin::Rolled, held)).collect::<Vec<_>>(),
     })
+}
+
+/// The modifications the item rolled, each with the property its card line shows.
+fn rolled(descr: &ItemDescr) -> impl Iterator<Item = (&'static Modification, &'static UiProperty)> + '_ {
+    let table = Modifications::shared();
+    descr
+        .modifications
+        .iter()
+        .filter(|held| !held.state)
+        .filter_map(|held| table.modification(held.id))
+        .filter_map(|modification| Some((modification, UiProperties::shared().get(modification.shown.property)?)))
+}
+
+/// The card properties a modification of another property changes too (the lobby's
+/// `ItemCompare.MODIFIED_BY`): the armour roll (6) every zone of a piece whose card has a line a
+/// zone (194 chest & neck .. 201 face, armour-zones-1), and a backpack's back-armour roll (186) the
+/// back (195).
+const MODIFIED_BY: [(u32, &[u32]); 8] =
+    [(194, &[6]), (195, &[6, 186]), (196, &[6]), (197, &[6]), (198, &[6]), (199, &[6]), (200, &[6]), (201, &[6])];
+
+/// Whether a modification shown as `modifier` changes the card line of `line`.
+fn modifies(modifier: u32, line: u32) -> bool {
+    modifier == line || MODIFIED_BY.iter().any(|&(id, by)| id == line && by.contains(&modifier))
+}
+
+/// An armour piece's stat lines as its lobby card shows them ([`supplies::card_lines`]: armour,
+/// by zone where the zones differ, isolation, an oxygen tank's time, the weight last), each with
+/// what the piece comes with and what it rolled, as the card adds them (`ItemCompare.initPropValues`):
+/// the lines' sum, added to the value, or for a change that multiplies, the value times
+/// `max(0, 1 + sum)`. A line they change is green where it is better, red where worse.
+fn card_stats(descr: &ItemDescr, lang: Lang) -> Vec<Value> {
+    let Some(known) = Dictionary::shared().item(descr.dict_id) else {
+        return Vec::new();
+    };
+    let held: Vec<_> = modifiers::built_in(descr.dict_id).into_iter().chain(rolled(descr)).collect();
+    supplies::card_lines(&known.cfg_name)
+        .into_iter()
+        .map(|line| {
+            let mut change = None;
+            let mut sum = 0.0;
+            for (modification, property) in held.iter().filter(|(modification, _)| modifies(modification.shown.property, line.property.id)) {
+                sum += modification.shown.value;
+                change = Some(property.change);
+            }
+            let base = line.value;
+            let value = match change {
+                Some(Change::Adds) => base + sum,
+                Some(Change::Multiplies) => base * (1.0 + sum).max(0.0),
+                None => base,
+            };
+            let tone = match value.total_cmp(&base) {
+                Ordering::Equal => None,
+                more => Some(if (more == Ordering::Greater) == line.property.more_is_better { Tone::Gain } else { Tone::Loss }),
+            };
+            json!({
+                "name": modifiers::property_name(lang, line.property),
+                "value": supplies::value(lang, &CardLine { value, ..line }),
+                "tone": tone.map(Tone::word),
+            })
+        })
+        .collect()
 }
 
 /// A bonus line on the card of the item `dict_id`: its glyph, the property's

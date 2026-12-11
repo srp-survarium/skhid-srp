@@ -106,10 +106,12 @@ pub(crate) fn dry_run(map_dir: &std::path::Path, level: u8, per_team: usize, tri
     bots.map_ready(world.clone());
     // The stand-in moves a body only from a floor of the grid: a seed whose spawns are all on one.
     let mut game = Game::new(world.clone(), &teams, u64::from(seed), Some(100_000), None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     let mut drawn = seed;
     while game.bodies.iter().any(|b| b.node.is_none()) && drawn < seed + 40 {
         drawn += 1;
         game = Game::new(world.clone(), &teams, u64::from(drawn), Some(100_000), None);
+        game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     }
     report.seed = drawn;
     report.off_grid = game.bodies.iter().filter(|b| b.node.is_none()).count() as u32;

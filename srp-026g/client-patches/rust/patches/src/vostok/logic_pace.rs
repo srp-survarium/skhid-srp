@@ -1,4 +1,4 @@
-//! The logic thread's pace against the render (patch 347,
+//! The logic thread's pace against the render (patch 349,
 //! docs/notes/low-latency.md): engine_world::logic (0x1A390) ticks a frame
 //! (the input read at its start), then tests how far it is ahead of the
 //! render: the render's frames ended (render world +160h's engine world

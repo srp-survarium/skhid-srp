@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 347 (low_latency): "Reduce input lag" with either renderer, the logic
+"""Patch 349 (low_latency): "Reduce input lag" with either renderer, the logic
 ticking no frame ahead of the render (rust/patches/src/low_latency.rs,
 docs/notes/low-latency.md), in the default build on a made-up engine world,
 beside the original exe.
@@ -249,7 +249,7 @@ def main():
 
     if failed:
         sys.exit(f"FAIL: {failed}")
-    print("PASS: patch 347, the logic's lead over the render, the wait's event and the render's end of a frame")
+    print("PASS: patch 349, the logic's lead over the render, the wait's event and the render's end of a frame")
 
 
 if __name__ == "__main__":

@@ -710,8 +710,8 @@ event reapplies screen-edge placement. Verified in the real lobby at 21.90/30 kg
 coral weight, movement -3.8%, sprint stamina use +28.5%, and both native icons.
 
 Weapons also carry their own `parameters/movement_speed_modifier` (e.g. the
-PKP has -0.05 independently of its 7 kg weight). `weapon-movement-ui-1.json`
-copies that parameter into native card property 105 at content-build time.
+PKP has -0.05 independently of its 7 kg weight). `weapon-stats.tsv` writes
+that parameter into native card property 105 at content-build time.
 `WeaponMovement` moves it from the main stat table to a built-in modifier row,
 using icon 11 and the usual signed percentage/color formatting. Zero has no
 row; penalties stay in built-in bonuses, not critical damage. Shared item

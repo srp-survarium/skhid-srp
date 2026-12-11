@@ -1010,7 +1010,7 @@ mod tests {
         let mut out = Vec::new();
         candidates(&cx, &mut out);
         assert!(!out.iter().any(|c| c.kind == PlayKind::Trade && c.target == TargetRef::Place(2)), "no cover offered: {out:#?}");
-        let lines: Vec<(nav_log::Kind, String)> = cx.lines.take().into_iter().map(|(kind, _, text)| (kind, text)).collect();
+        let lines: Vec<(nav_log::Kind, String)> = cx.lines.take().into_iter().map(|(kind, _, text, _)| (kind, text)).collect();
         assert_eq!(lines, [(nav_log::Kind::Cover, "nav: no cover Trade for mate 2 on enemy 1: no spot round him sees the enemy".to_string())]);
         let no_sight = |c: [u64; group::COUNTS.len()]| c[group::Count::NoSightSpot as usize];
         assert_eq!(no_sight(group::counted()) - no_sight(before), 1);

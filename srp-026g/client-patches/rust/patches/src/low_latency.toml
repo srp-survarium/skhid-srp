@@ -1,8 +1,8 @@
-# Patch 347: "Reduce input lag" with either renderer (low_latency.rs;
+# Patch 349: "Reduce input lag" with either renderer (low_latency.rs;
 # docs/notes/low-latency.md): the logic ticks no frame ahead of the render,
 # as retail 0.69d0's "Minimize input lag".
 name = "low_latency"
-patch = 347
+patch = 349
 
 # engine_world::logic's test of its lead over the render, after the tick
 [[hook]]

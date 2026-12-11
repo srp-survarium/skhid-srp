@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Patch 347: "Reduce input lag" with either renderer, the logic no frame ahead of the render (Unicorn).
+# Patch 349: "Reduce input lag" with either renderer, the logic no frame ahead of the render (Unicorn).
 set -euo pipefail
 main=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
 exe=${SKHID_ORIGINAL_EXE:-$main/private/function-map/inputs/026g/survarium.exe}

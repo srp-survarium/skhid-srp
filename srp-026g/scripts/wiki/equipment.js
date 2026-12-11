@@ -10,7 +10,7 @@
   const search = document.getElementById('gear-search'), faction = document.getElementById('gear-faction');
   const from = document.getElementById('gear-level-from'), to = document.getElementById('gear-level-to');
   const order = document.getElementById('gear-sort'), grouping = document.getElementById('gear-group');
-  const count = document.querySelector('[data-count]'), empty = document.getElementById('gear-empty');
+  const empty = document.getElementById('gear-empty');
   const lang = document.documentElement.lang;
   const collator = new Intl.Collator(lang, {numeric: true, sensitivity: 'base'});
   const normalize = text => text.normalize('NFKC').toLocaleLowerCase();
@@ -78,7 +78,6 @@
       children.push(...members);
     }
     list.replaceChildren(...children);
-    count.textContent = `${visible} / ${pieces.length} ${count.dataset.label}`;
     empty.hidden = visible !== 0;
     keepInAddress();
   }

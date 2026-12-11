@@ -1,19 +1,29 @@
 {
- "_about": "Missing textures 1 (the owner, 2026-10-25: \"we should fix those\"; docs/notes/missing-textures.md): material references to textures no archive of the game data has, which each draw logged as \"Texture ... not found\". Pointed at the texture of the same set the data has, at the source build's own texture (pack missing-textures@2), or the switch that samples them turned off where no build ever had one. (1) The debris-stone trim (tiled/trash/debrisstone_s, stock, and its v0.21 port; levels 5, 6, 7) has parallax on with a height map terrain/debrisstone_bump that no build from 0.11 to 0.69 has: parallax off. (2) The v0.11 and v0.21 maps' ported metal_column_05 (pipes, factories) sample a fresnel map tiled/metal/metal_column_05_fmap that no build up to 0.26 has: the texture fresnel off, as stock 0.26g's metal_column_05 has it (their fresnel's min and max are both 0.04, so the map could change nothing). (3) Level 5's uranium crystals (fx/level_5_anomaly/uran_crystals) sample a roughness map uran_smap that 0.26's art pass named and never shipped: the roughness map off, the material's constant roughness (0.8); their v0.21 port's copy points at 0.21d's own map of its diffuse_small (diffuse_small_smap, pack missing-textures@2). (4) The supply boxes' alpha material (item/main_for_boxes_alpha) names item/main_for_boxes_fresnel, 0.23h's name of the fresnel map that 0.26 renamed main_for_boxes_fmap (the boxes' other material uses _fmap). (5) The v0.21 level 5 base building's dirty green wall (ported/v021d/tiled/concrete/concrete_greenwall_dirt_vc) samples a roughness map concrete_greenwall_spec that no build has; its set's roughness map is concrete_greenwall_smap, which its sibling materials use. (6) The v0.11 maps' tyre covers (ported/v011e/vehicle/common) sample a roughness map vehicle/common/vehicles_spec that no build has (0.11's vehicles set is the diffuse, _fmap and _nmap): the roughness map off, the material's constant roughness (0.5). (7) The Vepr-12 magazine's material (weapons/vepr12_attach) names a normal map weapons/vepr12/vepr_attach_nmap; the set base patch 19 shipped is vepr12_attach{,_fmap,_nmap,_smap}.",
+ "_about": "Missing textures 1 (the owner, 2026-10-25: \"we should fix those\"; docs/notes/missing-textures.md): material references to textures no archive of the game data has, which each draw logged as \"Texture ... not found\", pointed at the texture of the same set the data has or at the source build's own texture (pack missing-textures@2). (1) Level 5's uranium crystals' v0.21 port (ported/v021d/fx/level_5_anomaly/uran_crystals) points at 0.21d's own roughness map of its diffuse_small (diffuse_small_smap, pack missing-textures@2). (2) The supply boxes' alpha material (item/main_for_boxes_alpha) names item/main_for_boxes_fresnel, 0.23h's name of the fresnel map that 0.26 renamed main_for_boxes_fmap (the boxes' other material uses _fmap). (3) The v0.21 level 5 base building's dirty green wall (ported/v021d/tiled/concrete/concrete_greenwall_dirt_vc) samples a roughness map concrete_greenwall_spec that no build has; its set's roughness map is concrete_greenwall_smap, which its sibling materials use. (4) The Vepr-12 magazine's material (weapons/vepr12_attach) names a normal map weapons/vepr12/vepr_attach_nmap; the set base patch 19 shipped is vepr12_attach{,_fmap,_nmap,_smap}. No switch of a material is changed here: a material with a switch turned off asks for another gbuffer_pass.ps program, and the game data does not have every one (2026-12-10: with use_troughness, use_tfresnel and use_parallax turned off on six materials, Tarakanovsky Fort in rain asked for a program that does not exist and the game crashed in shader_binary_source_cook::converted_shader_loaded). The four textures those materials name stay missing: debrisstone_bump, metal_column_05_fmap, uran_smap, vehicles_spec.",
  "replace_string": [
-  {"files": "material_instances/item/main_for_boxes_alpha.material", "from": "item/main_for_boxes_fresnel", "to": "item/main_for_boxes_fmap"},
-  {"files": "material_instances/weapons/vepr12_attach.material", "from": "weapons/vepr12/vepr_attach_nmap", "to": "weapons/vepr12/vepr12_attach_nmap"}
+  {
+   "files": "material_instances/item/main_for_boxes_alpha.material",
+   "from": "item/main_for_boxes_fresnel",
+   "to": "item/main_for_boxes_fmap"
+  },
+  {
+   "files": "material_instances/weapons/vepr12_attach.material",
+   "from": "weapons/vepr12/vepr_attach_nmap",
+   "to": "weapons/vepr12/vepr12_attach_nmap"
+  }
  ],
  "set_string": [
-  {"file": "material_instances/ported/v021d/fx/level_5_anomaly/uran_crystals.material", "path": "material/g_stage/effect/texture_roughness/value", "from": "fx/level_05_anomaly/uran_crystals/uran_smap", "to": "ported/v021d/fx/level_05_anomaly/uran_crystals/diffuse_small_smap"},
-  {"file": "material_instances/ported/v021d/tiled/concrete/concrete_greenwall_dirt_vc.material", "path": "material/g_stage/effect/texture_roughness/value", "from": "tiled/concrete/concrete_greenwall_spec", "to": "tiled/concrete/concrete_greenwall_smap"}
- ],
- "set_bool": [
-  {"file": "material_instances/tiled/trash/debrisstone_s.material", "path": "material/g_stage/effect/use_parallax/value", "from": true, "to": false},
-  {"file": "material_instances/ported/v021d/tiled/trash/debrisstone_s.material", "path": "material/g_stage/effect/use_parallax/value", "from": true, "to": false},
-  {"file": "material_instances/ported/v011e/tiled/metal/metal_column_05.material", "path": "material/g_stage/effect/use_tfresnel/value", "from": true, "to": false},
-  {"file": "material_instances/ported/v021d/tiled/metal/metal_column_05.material", "path": "material/g_stage/effect/use_tfresnel/value", "from": true, "to": false},
-  {"file": "material_instances/fx/level_5_anomaly/uran_crystals.material", "path": "material/g_stage/effect/use_troughness/value", "from": true, "to": false},
-  {"file": "material_instances/ported/v011e/vehicle/common.material", "path": "material/g_stage/effect/use_troughness/value", "from": true, "to": false}
+  {
+   "file": "material_instances/ported/v021d/fx/level_5_anomaly/uran_crystals.material",
+   "path": "material/g_stage/effect/texture_roughness/value",
+   "from": "fx/level_05_anomaly/uran_crystals/uran_smap",
+   "to": "ported/v021d/fx/level_05_anomaly/uran_crystals/diffuse_small_smap"
+  },
+  {
+   "file": "material_instances/ported/v021d/tiled/concrete/concrete_greenwall_dirt_vc.material",
+   "path": "material/g_stage/effect/texture_roughness/value",
+   "from": "tiled/concrete/concrete_greenwall_spec",
+   "to": "tiled/concrete/concrete_greenwall_smap"
+  }
  ]
 }

@@ -137,7 +137,7 @@ TEXTS = {"st_srp_options_hud": "HUD:", "st_srp_hide_quests_option": "Hide quests
          "st_srp_vsync_hint": "Shows each new frame when your screen refreshes.\n+ Stops the picture from splitting when you turn\n- Your aim may follow the mouse a little later",
          "st_srp_resolution_hint": "How many pixels the game draws.\n+ Higher: a sharper picture\n- Higher: lower frame rate",
          "st_srp_fullscreen_hint": "The game takes over the whole screen.\n+ Often steadier frames and less input delay\n- Alt+Tab to other programs is slower",
-         "st_srp_antialiasing_hint": "Smooths jagged edges.\n+ 2xTAA: the steadiest edges; FXAA: almost free\n- 2xTAA costs a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move",
+         "st_srp_antialiasing_hint": "Smooths jagged edges.\n+ 2xTAA: a steady picture as you move, sharp standing still; FXAA: almost free\n- 2xTAA: a little softer while moving, a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move",
          "st_srp_graphics_preset_hint": "Sets all the quality settings below at once.\n+ Higher: more detail, softer shadows, richer light\n- Higher: lower frame rate\nAntialiasing and resolution stay as they are.",
          "st_srp_shadow_quality_hint": "How sharp shadows are and how far they reach.\n+ Higher: soft, steady edges; Ultra is sharpest far away\n- Higher: lower frame rate; Ultra uses more video memory\n- Low: short, jagged shadows that flicker, no grass shadows",
          "st_srp_lighting_quality_hint": "Sunlight and reflections.\n+ High: reflections in water and wet floors\n- High: lower frame rate",
@@ -147,6 +147,7 @@ TEXTS = {"st_srp_options_hud": "HUD:", "st_srp_hide_quests_option": "Hide quests
          "st_srp_particles_quality_hint": "Lighting of smoke, fire and sparks.\n+ Higher: more lamps light the smoke\n- Almost no frame rate cost",
          "st_srp_motion_blur_quality_hint": "Blurs the picture while you turn.\n+ Motion looks smoother at a low frame rate\n- Harder to see while turning; every level costs the same\nNeeds Postprocessing above Minimal.",
          "st_srp_distance_detail_hint": "How far objects, grass and shadows keep full detail.\n+ Maximum: nothing changes shape as you walk\n- Higher: lower frame rate, more processor load",
+         "st_srp_texture_filtering_hint": "How sharp floors and walls stay when seen at a shallow angle.\n+ 16x: floors, roads and walls a little sharper along your view\n- 16x: a little more work for the graphics card",
          "st_srp_renderer_hint": "How the game drives your graphics card. Applies after restart.\n+ Vulkan: smoother on some PCs\n- Vulkan uses more memory and may crash on some AMD graphics",
          "st_srp_perf_readout_hint": "Shows the frame rate and what limits it during a match.\n+ Tells you which setting to lower\n- Takes a little room on the screen"}
 language.ENGLISH.update({key: text.encode() for key, text in TEXTS.items()})

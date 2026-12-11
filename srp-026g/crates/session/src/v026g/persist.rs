@@ -566,6 +566,16 @@ impl SqliteGameRepository {
     pub fn recount_few_players_once(&mut self) -> Result<Option<history::Recount>, PersistError> {
         history::recount_few_players(&mut self.connection)
     }
+
+    /// Makes the history's rows of `retired` copies their plain items',
+    /// once in the database's life ([`history::retired_to_plain`]); `None`
+    /// when it was done before.
+    pub fn history_retired_to_plain_once(
+        &mut self,
+        retired: &[history::CopyToPlain],
+    ) -> Result<Option<Vec<(history::CopyToPlain, history::PlainRows)>>, PersistError> {
+        history::retired_to_plain(&mut self.connection, retired)
+    }
 }
 
 /// The `g26_meta` key the one-off pay-back of the silver-only release

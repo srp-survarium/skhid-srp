@@ -3,7 +3,7 @@
 //! A match has one tuning, and the bench's one-sided runs (`SRP_BENCH_ONE_SIDE`, head to head) give team 1 another. A decision
 //! of a bot or a team that read team 0's tuning would then mix the rules of the two sides without a sound, so the per-team
 //! tunings are fields of this type alone: a decision reaches its team's with [`TeamTunings::of`], and what exists once for
-//! both teams (the map's tactics, the bodies' reckoning, the process-wide view settings) is read with
+//! both teams (the map's tactics, the bodies' reckoning, the use ray of the tactics and the tracker) is read with
 //! [`TeamTunings::match_wide`], whose name says it is nobody's decision.
 
 use std::sync::Arc;
@@ -40,7 +40,7 @@ impl TeamTunings {
     }
 
     /// The tuning of what exists once for both teams: the map's tactics, the bodies' reckoning (`kin`), the ray budget of a
-    /// poll, the board of live zones and the view settings that are process-wide statics. These cannot differ by team (a
+    /// poll, the board of live zones and the use ray the tactics and the tracker count with. These cannot differ by team (a
     /// one-sided run has team 0's for them), so no decision of a bot or a team reads this: that is [`Self::of`].
     pub fn match_wide(&self) -> &Tuning {
         &self.team0

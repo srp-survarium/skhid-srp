@@ -126,6 +126,7 @@ pub mod occlusion;
 pub mod motion_vectors;
 pub mod sun_cascades;
 pub mod shadow_cache;
+pub mod shadow_casters;
 pub mod sun_shadow_mask;
 pub mod movement;
 pub mod srp_modifiers;

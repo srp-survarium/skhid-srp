@@ -176,6 +176,51 @@ fn sprint_block(bot: &Bot, me: &PlaceView, time: u32, stamina_on: bool) -> Optio
     }
 }
 
+/// [sprint link] A play's walk, sneak or crouch is its choice of gait, not the client's: with the route's next jump one only a
+/// sprint gets up within the sprint's line-up and the goal on its landing (`sprint_ahead`: `path::Route::sprint_link_within`,
+/// [`goal_is_on_landing`]), it gives way to a run, so that the run-up and the jump are the sprint's. Kept, [`tick_sprint_block`]
+/// read it as a blocked sprint and the motor refused the link at its take-off every tick (`Walked::JumpRefused`); with the goal
+/// on the landing the drive held "no way" and planned the same route again (the lattice bench's level_03 TDM seed 7: a Cut bot
+/// sneaking the last metres to its spot on a ledge, 129 refusals in a row, 52 s stood). Elsewhere on a route a refused link's
+/// landing is shut and the route planned round it, so the play's pace stands there. Only the play's own pace gives way (the
+/// caller asks it with no reflex legs, no trap reaction, no aim, fire or use): the client's own blocks (aiming, firing, a reload,
+/// a stagger, the bar, a battery) and the tight walk by an own trap are not the play's and stay.
+fn sprint_link_pace(intent: Intent, sprint_ahead: bool) -> Intent {
+    if sprint_ahead && slow_pace(&intent) {
+        Intent { pace: Pace::Run, crouch: false, ..intent }
+    } else {
+        intent
+    }
+}
+
+/// [sprint link] A play's slow pace: a walk, a sneak or a crouch ([`sprint_link_pace`]).
+fn slow_pace(intent: &Intent) -> bool {
+    matches!(intent.pace, Pace::Walk | Pace::Sneak) || intent.crouch
+}
+
+/// [sprint link] The bench's counts of the route-walking ticks at a play's slow pace ([`slow_pace`]) and of those it gave way to
+/// a sprint link ([`sprint_link_pace`]), all plays and Cut's (test builds; logging only).
+#[cfg(test)]
+pub(crate) mod sprint_link_counts {
+    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+    /// Slow ticks, of them given way; the same for Cut.
+    static COUNTS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    pub fn count(intent: &super::Intent, ahead: bool, play: Option<super::plays::PlayKind>) {
+        if !super::slow_pace(intent) {
+            return;
+        }
+        let cut = play == Some(super::plays::PlayKind::Cut);
+        COUNTS[0].fetch_add(1, Relaxed);
+        COUNTS[1].fetch_add(u64::from(ahead), Relaxed);
+        COUNTS[2].fetch_add(u64::from(cut), Relaxed);
+        COUNTS[3].fetch_add(u64::from(cut && ahead), Relaxed);
+    }
+    /// Slow ticks, given way; Cut's slow ticks, given way.
+    pub fn counts() -> [u64; 4] {
+        std::array::from_fn(|k| COUNTS[k].load(Relaxed))
+    }
+}
+
 /// Sprint-stripping conditions decided on this tick before the motor runs and applied to
 /// `decision.keys` after it: feeding them into [`motor::Pose::sprint_block`] prevents the
 /// motor from emitting a sprint jump (`key::JUMP | key::SPRINT`) whose `SPRINT` is stripped
@@ -272,11 +317,19 @@ fn apply_own_trap_checked(
         }
         traps::OwnTrapRoute::NoRoute => {
             bot.no_way = Some((goal, time + NO_WAY_RETRY_MS));
+            #[cfg(test)]
+            {
+                bot.bench_no_way_why = path::end_since_mark().map_or("no route", |end| end.short());
+            }
             (None, false)
         }
         traps::OwnTrapRoute::Refused { keeps_contact } => {
             let retry_ms = if keeps_contact { traps::REFUSED_HOLD_MS } else { traps::OWN_TRAP_NO_WAY_MS };
             bot.no_way = Some((goal, time + retry_ms));
+            #[cfg(test)]
+            {
+                bot.bench_no_way_why = "own trap";
+            }
             let is_objective = objective
                 || me.carrying.is_some()
                 || bot.assignment.as_ref().is_some_and(|a| {
@@ -512,8 +565,8 @@ pub(super) fn zone_way_out(
     let hard = traps::filter(bot, landings, Some(from));
     // [A390] By any way when its pool falls (`crossing::escape_borne`): the landings it gave up open again.
     let (out, line) = crossing::escape_borne(tactics, from, None, time, bot.side, objective, &hard, body, &bot.stuck.spent_landings());
-    if let Some(line) = line {
-        bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+    if let Some((line, note)) = line {
+        bot.nav_log.push_as(super::nav_log::Kind::Route, time, line, note);
     }
     let out = out?;
     let to = out.point_at(out.length());
@@ -954,7 +1007,7 @@ fn held_leg_text(grid: &mapdata::WalkGrid, from: &super::path::Waypoint, next: &
     }
 }
 
-/// [held fail-fast] A route's end this near up or down, m (and within `motor::ARRIVE_M` across, the motor's own arrival) is the
+/// [held fail-fast] A route's end this near up or down, m (and within `tactics::ARRIVE_M` across, the motor's own arrival) is the
 /// one the body is at: a hold there is an arrival against a face, not a walk the face stops. The f3 table's dead walk links lie
 /// 0.15-0.35 m across but 0.2-0.6 m up or down of the feet, so they are not arrivals. A waypoint before the end is not arrived at
 /// this near: the route goes on from it only once the body is past it (`Route::progress`), and a body held 0.39 m short of one
@@ -965,10 +1018,17 @@ pub(super) const HELD_ARRIVED_UP_M: f32 = 0.15;
 /// deg): one that pushes into the face, not one along it.
 pub(super) const CROSSING_COS: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
+/// [held link] A crossing step's landing lies more than this ahead of the held feet along the way to the leg's next point, m: half
+/// the lattice's 0.25 m cell, past the floor under the feet. A step landing on that floor, or behind the feet, was crossed already
+/// ([`crossing_steps`]): on the held link's small world (`tests/held_link_walk.rs`) feet held at x 9.607 by the doorway's post were
+/// told failed on the step landing at x 9.625 (2 cm ahead) where the step into the post was the next one, and the body's next
+/// walk onto that floor made it again.
+pub(super) const CROSSING_AHEAD_M: f32 = 0.125;
+
 /// [held fail-fast] A hold of [`HELD_FAIL_TICKS`]+ ticks on a route's walk leg (its next point reached by no jump, no lip's drop under
 /// the feet), the body free to walk (no pocket escape's try, legs not held, no carried jump, the motor not letting go at a walk-off)
 /// and on no jump's straight line or take-off rest (`Motor::on_jump_line`, `Motor::at_takeoff_rest`: the cast's taps at a take-off
-/// move a held body centimetres by design; early `Motor::lining_up` on an earlier walk leg is not exempted), and not at its route's end (`motor::ARRIVE_M` across, [`HELD_ARRIVED_UP_M`] up or down):
+/// move a held body centimetres by design; early `Motor::lining_up` on an earlier walk leg is not exempted), and not at its route's end (`tactics::ARRIVE_M` across, [`HELD_ARRIVED_UP_M`] up or down):
 /// the leg is failed at once, where the world's watch took 3 s and more to its first back-off (owner-20261128 REPORT 8f). The walk
 /// steps that cross the face ([`crossing_steps`]) are shut to this body one way (`Stuck::held_walk`), the leg's step is told to the
 /// match as failed, the keys are let go for a tick and the route dropped: the next search goes round them, the way back stays open,
@@ -998,28 +1058,26 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
         && bot.hurt.leg_damage.at(time) != super::legs::LegGate::Stand
         && !bot.motor.letting_go()
         && !bot.carry.holds(time);
-    let arrived = at_end && hold.at.distance_xz(next.at) < motor::ARRIVE_M && (next.at.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
+    let arrived = at_end && hold.at.distance_xz(next.at) < tactics::ARRIVE_M && (next.at.y - hold.at.y).abs() < HELD_ARRIVED_UP_M;
     if !walk_leg || jump_approach || !free || arrived {
         return;
     }
     let mut steps = crossing_steps(grid, hold.at, next.at);
-    let from_crossing = !steps.is_empty();
-    if !from_crossing
+    // [held link] The leg's own step first when it is one of them: the walk the planner hands back.
+    if let Some(i) = steps.iter().position(|&step| step == (from.node, next.node)) {
+        steps[..=i].rotate_right(1);
+    }
+    if steps.is_empty()
         && hold.at.distance_xz(from.at) <= 1.0
         && (hold.at.y - from.at.y).abs() <= 0.8
         && grid.links(from.node).any(|(to, k)| to == next.node && k == mapdata::LinkKind::Walk)
     {
         steps.push((from.node, next.node));
     }
-    let Some(&(a, b)) = steps.first() else {
+    if steps.is_empty() {
         return;
-    };
-    let told = from_crossing.then(|| super::dead_links::FailedLink {
-        kind: super::dead_links::FailedKind::Walk,
-        take_off: grid.position(a),
-        landing: grid.position(b),
-    });
-    let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps, told) else {
+    }
+    let Some(try_k) = bot.stuck.held_walk(time, hold.at, &steps) else {
         return;
     };
     bot.held = Held::Holding(Hold { failed: Some((time, try_k, steps.len())), ..hold });
@@ -1030,7 +1088,14 @@ fn held_fail_fast(bot: &mut Bot, grid: &mapdata::WalkGrid, time: u32) {
 
 /// [held fail-fast] The walk steps a body held at `feet` pushes across on its way to `next`: the grid's Walk links out of the floors
 /// under its capsule (within the grid body's radius across and [`super::stuck::LANDING_SHUT_UP_M`] up or down of the feet), each
-/// heading within [`CROSSING_COS`] of the way to `next`; the most aligned with that way first. None when the way has no length.
+/// heading within [`CROSSING_COS`] of the way to `next` and landing ahead of the feet along it (more than [`CROSSING_AHEAD_M`]);
+/// the most aligned with that way first. None when the way has no length.
+///
+/// [held link] A step that lands behind the feet, or under them, is one the body already crossed: the face does not hold it there.
+/// Level_03 day_2's gap on the 0.25 m lattice shift (the throwaway gap walk, 2026-12-07): a body held at (-22.07, 6.31, -2.16) on
+/// its leg (-22.1, -2.1) -> (-21.9, -2.1) was told failed on the step (-22.4, -2.1) -> (-22.1, -2.1) behind it (the most aligned);
+/// 3.5 s later its back-off and return crossed that step, which made it for the match (`Stuck::walk_passed`,
+/// `DeadLinks::made`), and the step that held it was never told.
 pub(super) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -> Vec<(NodeId, NodeId)> {
     let (wx, wz) = (next.x - feet.x, next.z - feet.z);
     let wl = wx.hypot(wz);
@@ -1050,7 +1115,8 @@ pub(super) fn crossing_steps(grid: &mapdata::WalkGrid, feet: Vec3, next: Vec3) -
             let (dx, dz) = (q.x - p.x, q.z - p.z);
             let dl = dx.hypot(dz);
             let cos = (dx * wx + dz * wz) / (dl * wl);
-            (dl > 1e-3 && cos >= CROSSING_COS).then_some((cos, a, b))
+            let ahead = ((q.x - feet.x) * wx + (q.z - feet.z) * wz) / wl;
+            (dl > 1e-3 && cos >= CROSSING_COS && ahead > CROSSING_AHEAD_M).then_some((cos, a, b))
         })
         .collect();
     steps.sort_by(|x, y| y.0.total_cmp(&x.0));
@@ -1128,6 +1194,10 @@ mod held_tests {
         let (p, q) = (grid.position(first.0), grid.position(first.1));
         assert!((q.z - p.z).abs() < 1e-3, "the most aligned first: straight across");
         assert!(crossing_steps(&grid, feet, feet).is_empty(), "no way, no step");
+        // [held link] None lands under the feet or behind them: the steps the body crossed to get there.
+        assert!(steps.iter().all(|&(_, b)| grid.position(b).x > feet.x + CROSSING_AHEAD_M), "{steps:?}");
+        let past = Vec3::new(9.95, 0.0, 5.125);
+        assert!(crossing_steps(&grid, past, next).iter().all(|&(_, b)| grid.position(b).x > past.x), "a body past a floor's centre");
         // The same body heading back west crosses none of them.
         let back = crossing_steps(&grid, feet, Vec3::new(8.0, 0.0, 5.125));
         assert!(back.iter().all(|&(a, b)| grid.position(b).x < grid.position(a).x));
@@ -1141,17 +1211,14 @@ mod held_tests {
         let feet = Vec3::new(9.875, 0.0, 5.125);
         let steps = crossing_steps(&grid, feet, Vec3::new(10.375, 0.3, 5.125));
         let (a, b) = steps[0];
-        let told = super::super::dead_links::FailedLink {
-            kind: super::super::dead_links::FailedKind::Walk,
-            take_off: grid.position(a),
-            landing: grid.position(b),
-        };
         let mut stuck = super::super::stuck::Stuck::default();
-        stuck.held_walk(1_000, feet, &[(a, b)], Some(told));
-        assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
-        assert_eq!(stuck.walk_passed(&grid, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
+        stuck.held_walk(1_000, feet, &[(a, b)]);
+        assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 5.125), Vec3::new(9.5, 0.0, 5.125)), 0, "still below");
+        assert_eq!(stuck.walk_passed(&grid, u32::MAX, Vec3::new(8.0, 0.0, 1.0), Vec3::new(12.0, 0.3, 1.0)), 0, "up elsewhere");
         let (p, q) = (grid.position(a), grid.position(b));
-        assert_eq!(stuck.walk_passed(&grid, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 1, "across it");
+        // [held link] From a world before the shut (1,000 ms): the walk up to the hold, not a way past the shut step.
+        assert_eq!(stuck.walk_passed(&grid, 900, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 0, "seen before the shut");
+        assert_eq!(stuck.walk_passed(&grid, 1_000, p - Vec3::new(1.0, 0.0, 0.0), q + Vec3::new(1.0, 0.0, 0.0)), 1, "across it");
         assert!(stuck.shut_walks(1_500).is_none(), "its shut lifted");
         assert_eq!(stuck.tell_made_links().len(), 1);
     }
@@ -1290,10 +1357,10 @@ const CROUCH_CLIMB_WATCH_MS: u32 = 5_000;
 
 /// [S7] The log line of a crouched climb of the route ([`path::Route::crouch_climb_ahead`]; [`super::nav_log::crouch_climb_line`]):
 /// watched from the tick the bot holds the crouch key within [`CROUCH_CLIMB_AT_M`] of its take-off, written when a world shows
-/// the body up it ([`motor::is_up`]) or after [`CROUCH_CLIMB_WATCH_MS`]. Decides nothing.
+/// the body up it ([`body::is_up`]) or after [`CROUCH_CLIMB_WATCH_MS`]. Decides nothing.
 pub(super) fn crouch_climb_watch(bot: &mut Bot, me: &PlaceView, keys: u32, time: u32) {
     if let Some((take_off, top, at)) = bot.crouch_climb {
-        let up = motor::is_up(me.feet, take_off, top);
+        let up = body::is_up(me.feet, take_off, top);
         if up || time >= at + CROUCH_CLIMB_WATCH_MS {
             let line = super::nav_log::crouch_climb_line(up, take_off, top, time.saturating_sub(at), me.feet);
             bot.nav_log.push(super::nav_log::Kind::CrouchClimb, time, line);
@@ -1708,7 +1775,7 @@ fn drive_tick_inner(
         .or(match intent.look {
             Look::At(p) => Some(aim_at(p + Vec3::new(0.0, 1.0, 0.0))),
             // [take.on_the_move, F7] A take's press on the move looks at its battery by the lead of this tick's eye.
-            Look::Use(p) if intent.use_on_meet == Some(p) => Some(aim_at(plays::collect::meet_aim(eye, p))),
+            Look::Use(p) if intent.use_on_meet == Some(p) => Some(aim_at(plays::collect::meet_aim(eye, p, tactics.use_ray_m))),
             Look::Use(p) => Some(aim_at(p)),
             _ => None,
         });
@@ -1774,6 +1841,8 @@ fn drive_tick_inner(
     // [trap_react] A noticed trap, shot: the view at its centre, the aim
     // held and the fire key pressed a tick per shot, the legs still.
     let react = if reacts { trap_react::drive(bot, me, view, time, calm, &tuning.traps.react) } else { None };
+    // [sprint link] The legs are the trap reaction's, not the play's (`sprint_link_pace`).
+    let trap_reacting = react.is_some();
     // The legs: the reflex's when it takes them (a push, breaking sight,
     // a re-peek, the weapon's range, in after a grenade), else the play's.
     let mut intent = intent;
@@ -1812,6 +1881,8 @@ fn drive_tick_inner(
     let play = bot.assignment.as_ref().map(|a| a.kind);
     let legs = over.legs.filter(|legs| !using && !held && !Gates::stand_yields(legs, &intent, play));
     let keeps_route = Gates::keeps_route(legs) || trap_legs == traps::TrapLegs::Halt;
+    // [sprint link] The legs are the reflex's, not the play's (`sprint_link_pace`).
+    let reflex_legs = legs.is_some();
     if let Some(legs) = legs {
         intent.go = Go::To {
             at: legs.at,
@@ -2617,8 +2688,8 @@ fn drive_tick_inner(
                     let (route, line) = ends.map_or((None, None), |(from, _)| {
                         crossing::escape_borne(tactics, from, Some(at), time, side, objective, &hard, &body, &spent)
                     });
-                    if let Some(line) = line {
-                        bot.nav_log.push(super::nav_log::Kind::Route, time, line);
+                    if let Some((line, note)) = line {
+                        bot.nav_log.push_as(super::nav_log::Kind::Route, time, line, note);
                     }
                     // [bot traps] No way out from a floor it may not stand on: no goal is reached from there, the drive's proof of its
                     // no-way (`unreachable::after_drive`).
@@ -3169,6 +3240,24 @@ fn drive_tick_inner(
                     why::NONE
                 };
             }
+            // [sprint link] The route's next jump one only a sprint gets up, within the sprint's line-up, with the goal on its landing:
+            // the play's slow pace or crouch gives way to it (`sprint_link_pace`).
+            // The play's own pace only: not the reflex's legs nor the trap reaction's, nor while it aims, fires or uses. Read
+            // only and uncounted: the motor advances the route's segment itself, after its own settings (`Route::progress`).
+            if slow_pace(&intent)
+                && !reflex_legs
+                && !trap_reacting
+                && !over.fire
+                && !using
+                && over.keys & key::AIM == 0
+                && let Some((route, goal)) = bot.route.as_ref()
+            {
+                let (s, _) = route.progress_peek(me.feet);
+                let ahead = route.sprint_link_within(s, motor::SPRINT_LINE_UP_FROM_M).is_some_and(|landing| goal_is_on_landing(landing, *goal));
+                #[cfg(test)]
+                sprint_link_counts::count(&intent, ahead, bot.assignment.as_ref().map(|a| a.kind));
+                intent = sprint_link_pace(intent, ahead);
+            }
             // The legs are final: a fight or a rush for the sprint lift (`Feel::fight_lift`),
             // and this tick's sprint-stripping keys/stance synced into `pose.sprint_block` before the motor runs.
             pose.urgent = urgent(bot, &intent, me, time);
@@ -3489,6 +3578,10 @@ fn drive_tick_inner(
                             bot.nav_log.push_once(super::nav_log::Kind::Jump, key, time, line);
                             if goal_on_landing {
                                 bot.no_way = Some((at, time + super::stuck::JUMP_SHUT_MS));
+                                #[cfg(test)]
+                                {
+                                    bot.bench_no_way_why = "jump failed";
+                                }
                                 bot.no_way_to.retain(|&(old, until)| time < until && old.distance_xz(at) > REPLAN_MOVED_M);
                                 bot.no_way_to.push((at, time + NO_WAY_KEEP_MS));
                                 let verdict = format!(
@@ -3516,6 +3609,10 @@ fn drive_tick_inner(
                             bot.stuck.refused_jump(time, landing, hold_ms);
                             if goal_is_on_landing(landing, at) {
                                 bot.no_way = Some((at, time + hold_ms));
+                                #[cfg(test)]
+                                {
+                                    bot.bench_no_way_why = "jump refused";
+                                }
                                 log::debug!(
                                     "player {} at {} ms: JumpRefused with goal {:?} on landing {:?}: holding no_way for {} ms",
                                     me.place,
@@ -3531,6 +3628,10 @@ fn drive_tick_inner(
                         {
                             let hold_ms = tuning.think.think_ms.1;
                             bot.no_way = Some((at, time + hold_ms));
+                            #[cfg(test)]
+                            {
+                                bot.bench_no_way_why = "off spin";
+                            }
                             log::debug!(
                                 "player {} at {} ms: repeated immediate RouteEnd::Off at {:?} for goal {:?}: holding no_way for {} ms",
                                 me.place,
@@ -3556,10 +3657,12 @@ fn drive_tick_inner(
                     if let Some(up) = bot.motor.take_held_up()
                         && walked == Walked::OnTheWay
                     {
-                        bot.nav_log.push(
+                        // [S3] No `nav: ` on this line: the decision digest hashes it.
+                        bot.nav_log.push_as(
                             super::nav_log::Kind::Press,
                             time,
                             format!("press forecast: a world showed the held body up on the landing at ({:.2}, {:.2}, {:.2}): plans again", up.x, up.y, up.z),
+                            super::NoteKind::Decision,
                         );
                         bot.end_route(RouteEnd::ReckoningError, time);
                     }
@@ -3947,6 +4050,10 @@ fn drive_tick_inner(
                 && goal_is_on_landing(top, at)
             {
                 bot.no_way = Some((at, time + hold_ms));
+                #[cfg(test)]
+                {
+                    bot.bench_no_way_why = "riser refused";
+                }
                 log::debug!(
                     "player {} at {} ms: RiserStep::Refused with goal {:?} on riser top {:?}: holding no_way for {} ms",
                     me.place,
@@ -4080,7 +4187,7 @@ impl Bot {
     }
 
     /// [body physics] The bot's own reckoned body at `feet` at `time`, on the ground or not: up the route jump watched, if it stands
-    /// up it on the ground ([`motor::is_up`]). The log's word only.
+    /// up it on the ground ([`body::is_up`]). The log's word only.
     pub(super) fn jump_reckoned(&mut self, time: u32, feet: Vec3, on_ground: bool) {
         // [jump start] The reckoned feet of the last ticks, for the press's start speed (decision-neutral).
         self.reckoned_recent.rotate_right(1);
@@ -4100,7 +4207,7 @@ impl Bot {
             && time > watch.at
             && on_ground
         {
-            if watch.up_reckoned.is_none() && motor::is_up(feet, route.take_off, route.landing) {
+            if watch.up_reckoned.is_none() && body::is_up(feet, route.take_off, route.landing) {
                 watch.up_reckoned = Some(time);
             }
             if route.landing.y < route.take_off.y
@@ -4113,14 +4220,14 @@ impl Bot {
     }
 
     /// A world of `time` showed the body at `feet`: up the route jump
-    /// watched, if it is ([`motor::is_up`]), and on its landing, if it is
+    /// watched, if it is ([`body::is_up`]), and on its landing, if it is
     /// ([`motor::on_landing`], for the log only).
     pub(super) fn jump_seen(&mut self, time: u32, feet: Vec3) {
         if let Some(watch) = self.jump_watch.as_mut()
             && let Some(route) = watch.route
             && time > watch.at
         {
-            if watch.up.is_none() && motor::is_up(feet, route.take_off, route.landing) {
+            if watch.up.is_none() && body::is_up(feet, route.take_off, route.landing) {
                 watch.up = Some(time);
             }
             if matches!(watch.landed, None | Some((_, Landed::Reckoned)))
@@ -4163,7 +4270,7 @@ fn press_on_meet(bot: &mut Bot, me: &PlaceView, eye: Vec3, intent: &Intent, usin
         take_counts::count(take_counts::Count::MeetLetGo);
         return None;
     }
-    match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at) {
+    match plays::collect::view_ray_meets_at(&tactics.world.sight, me.feet, eye, me.yaw, me.pitch, at, tactics.use_ray_m) {
         // The view held for a grenade between its press and its launch: no use then (`Gates::using`).
         RayMeets::Meets if !using => {
             take_counts::count(take_counts::Count::MeetTick);
@@ -7638,7 +7745,7 @@ mod tests {
     #[test]
     fn tighter_within_m_syncs_exact_end_with_arrival_of() {
         let at = Vec3::new(5.0, 0.0, 0.0);
-        let arrive_m = motor::ARRIVE_M;
+        let arrive_m = tactics::ARRIVE_M;
         let go = |within_m, exact_arrive_m| Intent { go: Go::To { at, within_m }, exact_arrive_m, ..Intent::stay() };
         assert_eq!(exact_end_radius(&go(0.25, None), at, arrive_m), Some(0.25));
         assert_eq!(exact_end_radius(&go(0.3, None), at, arrive_m), Some(0.3));
@@ -7678,22 +7785,10 @@ mod tests {
         bot.intent = Intent { go: Go::To { at: goal, within_m: 0.20 }, pace: Pace::Walk, fire: false, ..Intent::stay() };
         let me = PlaceView { feet, yaw: kin::yaw_of([1.0, 0.0]), velocity: [0.0, 0.0], ..on_the_slab(feet.x, kin::yaw_of([1.0, 0.0]), 0.0) };
         let view = MatchView {
-            clock: 1_000,
             mode: super::view::Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone()],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 1_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: super::smoke::Clouds::default(),
+            ..MatchView::for_test(1_000, vec![me.clone()])
         };
         let mut searching = Searching::default();
         searching.new_poll(10_000, [1, 0]);
@@ -7719,7 +7814,7 @@ mod tests {
         // Off-grid goal (no floor under goal): must NOT micro-step.
         let off_grid = Vec3::new(-5.0, center.y, -5.0);
         let off_intent = Intent { go: Go::To { at: off_grid, within_m: 0.20 }, ..Intent::stay() };
-        assert_eq!(can_there_step(&off_intent, off_grid, feet, motor::ARRIVE_M, &tactics, 1_000, None), None);
+        assert_eq!(can_there_step(&off_intent, off_grid, feet, tactics::ARRIVE_M, &tactics, 1_000, None), None);
     }
 
     /// [NAV-7] A `Flown(Cap)` riser pinned at its face after `RISER_LIFT_WAIT_MS` (or non-sprinting with
@@ -7862,6 +7957,43 @@ mod tests {
         assert!(goal_is_on_landing(landing, Vec3::new(10.2, 2.1, 10.0)));
         assert!(!goal_is_on_landing(landing, Vec3::new(15.0, 2.0, 10.0)));
         assert!(!goal_is_on_landing(landing, Vec3::new(10.0, 5.0, 10.0)));
+    }
+
+    /// [sprint link] The bug: a play sneaking (or walking, or crouched) toward a goal whose last leg is a sprint ledge had its own
+    /// pace read as a blocked sprint, and the motor refused the link at its take-off on every tick (the lattice bench's level_03
+    /// TDM seed 7, a Cut bot 52 s at its spot's foot). Within the sprint's line-up of such a link the play's slow pace and
+    /// crouch give way to a run, and nothing blocks the sprint; out of it, or for a link a walk gets up, the play's pace stands.
+    #[test]
+    fn a_plays_slow_pace_gives_way_to_a_sprint_link_ahead() {
+        use super::path::{Leap, Route, Waypoint};
+        let route = |leap: Leap| {
+            let p = |x: f32, y: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump, low: false };
+            Route::new(vec![p(0.0, 0.0, None), p(6.0, 0.0, None), p(7.0, 1.6, Some(leap))])
+        };
+        let ledge = route(Leap::SprintLedge);
+        // A plain ledge 1.6 m up is over the standing jump too: only a sprint gets up it.
+        assert!(route(Leap::Ledge).sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M).is_some());
+        let walked = {
+            let p = |x: f32, y: f32, jump: Option<Leap>| Waypoint { at: Vec3::new(x, y, 0.0), node: 0, jump, low: false };
+            Route::new(vec![p(0.0, 0.0, None), p(6.0, 0.0, None), p(7.0, 0.9, Some(Leap::Ledge))])
+        };
+        let sneak = Intent { pace: Pace::Sneak, ..Intent::stay() };
+        let walk = Intent { pace: Pace::Walk, crouch: true, ..Intent::stay() };
+        // The take-off is 6 m along: out of the line-up from the start, in it 2 m on.
+        assert_eq!(ledge.sprint_link_within(0.0, motor::SPRINT_LINE_UP_FROM_M), None);
+        assert_eq!(ledge.sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M), Some(Vec3::new(7.0, 1.6, 0.0)), "its landing");
+        assert_eq!(walked.sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M), None);
+        for intent in [sneak, walk] {
+            assert_eq!(tick_sprint_block(false, false, 0, &intent, false), Some(motor::SprintBlock::Busy), "the bug: the play's pace blocks");
+            let paced = sprint_link_pace(intent, ledge.sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M).is_some());
+            assert!(paced.pace == Pace::Run && !paced.crouch);
+            assert_eq!(tick_sprint_block(false, false, 0, &paced, false), None);
+            // The client's blocks and the tight walk stay.
+            assert_eq!(tick_sprint_block(false, false, key::AIM, &paced, false), Some(motor::SprintBlock::Aiming));
+            assert_eq!(tick_sprint_block(false, false, 0, &paced, true), Some(motor::SprintBlock::Busy));
+            // No sprint link ahead: the play's pace stands.
+            assert_eq!(sprint_link_pace(intent, walked.sprint_link_within(2.0, motor::SPRINT_LINE_UP_FROM_M).is_some()), intent);
+        }
     }
 
     #[test]
@@ -8330,7 +8462,7 @@ mod carrier_tests {
 
         let tuning = Tuning::default();
         let mut bot = Bot::new(1, 0, 0, None, &tuning);
-        assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None));
+        assert!(bot.stuck.shut_walk_on_give_up(10_000, &grid, from.at, from, next, true, None, None, None));
         let hard = RouteFilter::open().shutting_walks(bot.stuck.shut_walks(10_000));
         assert!(hard.walks().is_some_and(|w| w.shut_walk_is(a, b)));
 
@@ -8380,22 +8512,10 @@ mod carrier_tests {
             ..super::tests::on_the_slab(landing.x, kin::yaw_of([1.0, 0.0]), 0.0)
         };
         let view = MatchView {
-            clock: 10_000,
             mode: super::view::Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone()],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 10_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: super::smoke::Clouds::default(),
+            ..MatchView::for_test(10_000, vec![me.clone()])
         };
         let mut searching = Searching::default();
         let mut press = body::PressMatch::default();
@@ -8419,7 +8539,7 @@ mod carrier_tests {
             .nav_log
             .take()
             .into_iter()
-            .filter(|(_, line)| line.contains("walk-off") && line.contains("landed"))
+            .filter(|(_, line, _)| line.contains("walk-off") && line.contains("landed"))
             .collect();
         assert!(!walk_off_logs.is_empty(), "off-route walk-off completion must drain WalkOff log line");
     }
@@ -8460,22 +8580,10 @@ mod carrier_tests {
             ..me.clone()
         };
         let view = MatchView {
-            clock: 2_050,
             mode: super::view::Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone(), close_mate],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 2_050,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: super::smoke::Clouds::default(),
+            ..MatchView::for_test(2_050, vec![me.clone(), close_mate])
         };
         let mut searching = Searching::default();
         let mut press = body::PressMatch::default();

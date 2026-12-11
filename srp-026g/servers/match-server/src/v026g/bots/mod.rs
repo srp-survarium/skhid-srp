@@ -242,12 +242,35 @@ pub struct Made {
     pub input: PlayerInput,
 }
 
+/// [S3] What a [`Note`] is to the bench's decision digest (`tests/tallies/decisions.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoteKind {
+    /// A note that records what a bot decided: hashed into the decision digest.
+    Decision,
+    /// A line for the log only, made from what was already decided: never hashed.
+    Log,
+}
+
 /// Something worth a line in the log.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Note {
     pub place: usize,
     pub time: u32,
     pub text: String,
+    /// [S3] Whether the decision digest hashes it.
+    pub kind: NoteKind,
+}
+
+impl Note {
+    /// A note of what a bot decided ([`NoteKind::Decision`]).
+    pub fn decision(place: usize, time: u32, text: String) -> Self {
+        Self { place, time, text, kind: NoteKind::Decision }
+    }
+
+    /// A line for the log only ([`NoteKind::Log`]).
+    pub fn log(place: usize, time: u32, text: String) -> Self {
+        Self { place, time, text, kind: NoteKind::Log }
+    }
 }
 
 /// [Gap 5] The line for a body's world gates as they change: its keys' SPRINT and AIM and what the world saves.
@@ -525,6 +548,9 @@ pub struct Bot {
     bench_route: u16,
     #[cfg(test)]
     bench_found_ring: bool,
+    /// [goal check] What set [`Self::no_way`] last (the bench's "no way by cause" row).
+    #[cfg(test)]
+    pub(crate) bench_no_way_why: &'static str,
     /// Keys to press for one tick.
     press: u32,
     /// Keys held for a few ticks to get unstuck.
@@ -823,6 +849,8 @@ impl Bot {
             bench_route: 0,
             #[cfg(test)]
             bench_found_ring: false,
+            #[cfg(test)]
+            bench_no_way_why: "",
             press: 0,
             unstick: None,
             held_short_m: 0.0,
@@ -1077,11 +1105,7 @@ impl Bot {
     }
 
     fn note(&self, notes: &mut Vec<Note>, time: u32, text: String) {
-        notes.push(Note {
-            place: self.place,
-            time,
-            text,
-        });
+        notes.push(Note::decision(self.place, time, text));
     }
 
     fn personality<'t>(&self, tuning: &'t Tuning) -> &'t tuning::Personality {
@@ -1456,7 +1480,7 @@ impl Bots {
             mode,
             container_teams: None,
             static_seed: crate::v026g::registry::static_id(match_id),
-            tracker: Tracker::new(mode, teams, driven, Vec::new()),
+            tracker: Tracker::new(mode, teams, driven, Vec::new()).with_use_ray_m(tunings.match_wide().sense.use_ray_m),
             #[cfg(feature = "jump-test")]
             jump_test: jump_test::JumpTest::from_env(match_id),
             #[cfg(feature = "client-test")]
@@ -1794,13 +1818,12 @@ impl Bots {
         self.memo = Default::default();
         // [sliced load] The load's work for the memo (the energy cores' ways in, both sides, before any live field; the use
         // stands; the routed crossings' entries), run by the polls before the bots enter. The use stands are made at the
-        // match-wide tuning's eye and ray, which every poll sets before the bots run (the tunings are fixed from `Bots::new`),
-        // so they are those of the first ask; the flags are set here too, as the load did.
+        // game's eyes and the match-wide tuning's use ray, which the tactics carry for every later ask (the tunings are fixed
+        // from `Bots::new`), so they are those of the first ask.
         let ray_m = self.tunings.match_wide().sense.use_ray_m;
-        view::set_live_eye(true);
-        view::set_use_ray_m(ray_m);
+        tactics.use_ray_m = ray_m;
         let asks = self.crossing_asks(&tactics);
-        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(true), ray_m);
+        let work = plays::memo::MapLoad::begin(&tactics, asks, plays::memo::stand_eyes(), ray_m);
         self.loading = Some(Box::new(Loading { tactics, work }));
         format!("{summary}; the map's load runs in the polls before the bots enter")
     }
@@ -1823,8 +1846,6 @@ impl Bots {
         if self.loading.is_none() {
             return Vec::new();
         }
-        view::set_live_eye(true);
-        view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         let mut notes = Vec::new();
         self.load_poll(now, &mut notes);
         self.load_stepped = true;
@@ -1847,7 +1868,7 @@ impl Bots {
         };
         let text = loading.work.done_line(&loading.tactics);
         self.tactics = Some(loading.tactics);
-        notes.push(Note { place: usize::MAX, time: now, text });
+        notes.push(Note::decision(usize::MAX, now, text));
     }
 
     /// [carrier ahead] The queue of the carriers' ways home made ahead (`carrier_ahead.rs`), begun on the bots' tactics: the
@@ -2036,9 +2057,6 @@ impl Bots {
         if self.is_bot(place) {
             return;
         }
-        view::set_live_eye(true);
-        arc::set_rest_flown(true);
-        view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         self.tracker.lateness(place, late_ms);
         let r = input.rotation;
         let turn = (
@@ -2577,9 +2595,6 @@ impl Bots {
 
     /// A trusted world's word on one place's body.
     pub fn fixed(&mut self, place: Place, fix: Fix, health: Option<f32>) -> Vec<Note> {
-        view::set_live_eye(true);
-        arc::set_rest_flown(true);
-        view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         let mut notes = Vec::new();
         let (time, feet, keys) = (fix.time, fix.feet, fix.keys);
         let world = self.tactics.as_ref().map(|t| t.world.clone());
@@ -2593,14 +2608,14 @@ impl Bots {
         if let Some(gates) = fix.gates
             && self.tracker.body(place).and_then(|body| body.fix()).map(|last| last.gates) != Some(Some(gates))
         {
-            notes.push(Note { place, time, text: gates_line(keys, gates) });
+            notes.push(Note::decision(place, time, gates_line(keys, gates)));
         }
         // [Gap 10] The world's jump, when it changes (decision-neutral): the JUMP key beside it.
         if let Some(jump) = fix.jump
             && self.tracker.body(place).and_then(|body| body.fix()).map(|last| last.jump) != Some(Some(jump))
         {
             let held = if keys & crate::v026g::drive::key::JUMP != 0 { "held" } else { "up" };
-            notes.push(Note { place, time, text: format!("world jump: keys JUMP {held}, selector {jump:?}") });
+            notes.push(Note::decision(place, time, format!("world jump: keys JUMP {held}, selector {jump:?}")));
         }
         let new_life = self
             .tracker
@@ -2675,9 +2690,9 @@ impl Bots {
             // crossed: a walk the client makes, opened (`Stuck::walk_passed`; the match hears it made, `DeadLinks::made`).
             if !new_life
                 && let Some(world) = world.as_deref()
-                && let Some((_, from)) = before
+                && let Some((from_time, from)) = before
             {
-                let passed = bot.stuck.walk_passed(&world.grid, from, feet);
+                let passed = bot.stuck.walk_passed(&world.grid, from_time, from, feet);
                 if passed > 0 {
                     let text = format!(
                         "{}walk passed: the way from {} to {} crossed {passed} walk step(s) shut to it: opened",
@@ -3157,6 +3172,7 @@ impl Bots {
                             by_keys,
                             beside,
                             bot.hurt.last_hit_ms,
+                            self.tracker.body(place).and_then(|body| body.estimate()).map(|at| at.yaw),
                         )
                     {
                         bot.note(
@@ -3169,6 +3185,11 @@ impl Bots {
                                 stuck::WALK_SHUT_MS / 1_000
                             ),
                         );
+                    }
+                    // [held link] Steps it gave up at twice, alone: shut to its searches for the match.
+                    let own = bot.stuck.take_own_failed();
+                    if !own.is_empty() {
+                        bot.note(&mut notes, time, format!("gave up twice at walk steps {own:?}: shut to its own searches for the match"));
                     }
                     let hold = ticks(&mut bot.rng, (0.8, 1.3));
                     bot.arm_step(keys, hop_turn, hold, start, kind);
@@ -3499,8 +3520,12 @@ impl Bots {
     /// bench's own poll.
     pub(crate) fn nav_notes(&mut self, index: usize, notes: &mut Vec<Note>) {
         if let Some(bot) = self.bots[index].as_mut() {
-            for (time, text) in bot.nav_log.take() {
-                bot.note(notes, time, text);
+            for (time, text, kind) in bot.nav_log.take() {
+                notes.push(match kind {
+                    NoteKind::Log => nav_log::note(bot.place, time, text),
+                    // [S3] The few nav lines without `nav: ` (`NavLog::push_as`): hashed as before.
+                    NoteKind::Decision => Note::decision(bot.place, time, text),
+                });
             }
         }
     }
@@ -4006,9 +4031,6 @@ impl Bots {
     pub fn poll(&mut self, clock: Clock) -> (Vec<Made>, Vec<Note>) {
         #[cfg(test)]
         bench_work::set(bench_work::Who::Shared);
-        view::set_live_eye(true);
-        arc::set_rest_flown(true);
-        view::set_use_ray_m(self.tunings.match_wide().sense.use_ray_m);
         self.poll_budgets();
         let (mut made, mut notes) = (Vec::new(), Vec::new());
         let now = clock.clock;

@@ -1,4 +1,4 @@
-//! Patch 347: "Reduce input lag" with either renderer (docs/notes/low-latency.md):
+//! Patch 349: "Reduce input lag" with either renderer (docs/notes/low-latency.md):
 //! retail 0.69d0's "Minimize input lag" (its console variable
 //! `minimaze_input_lag`), which lets the engine's logic thread run no frame
 //! ahead of the render instead of one.

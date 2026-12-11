@@ -165,7 +165,7 @@ pub static BORDERLESS: Setting = Setting::new(c"srp_borderless", c"st_srp_border
 
 // The Vulkan options under it (docs/notes/dxvk-option.md, "Vulkan options"):
 // the next start with DXVK gives them to it ([`VulkanOptions`]).
-/// "Reduce input lag": DXVK's latency sleep at the next start with DXVK, and patch 347's logic pace
+/// "Reduce input lag": DXVK's latency sleep at the next start with DXVK, and patch 349's logic pace
 /// (low_latency.rs) with either renderer, at once.
 pub static LOW_LATENCY: Setting = Setting::new(c"srp_dxvk_low_latency", c"st_srp_vulkan_low_latency");
 pub static TEAR_FREE: Setting = Setting::new(c"srp_dxvk_tear_free", c"st_srp_vulkan_tear_free");
@@ -1130,7 +1130,7 @@ pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
 /// then the Renderer list's and the Performance readout's).
-pub const TEXTS: [&CStr; 37] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+pub const TEXTS: [&CStr; 38] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
@@ -1144,7 +1144,8 @@ pub const TEXTS: [&CStr; 37] = [c"st_srp_options_hud", c"st_srp_hide_quests_opti
                                 c"st_srp_post_process_quality_hint", c"st_srp_ao_quality_hint",
                                 c"st_srp_particles_quality_hint",
                                 c"st_srp_motion_blur_quality_hint", c"st_srp_distance_detail_hint",
-                                c"st_srp_renderer_hint", c"st_srp_perf_readout_hint"];
+                                c"st_srp_texture_filtering_hint", c"st_srp_renderer_hint",
+                                c"st_srp_perf_readout_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {

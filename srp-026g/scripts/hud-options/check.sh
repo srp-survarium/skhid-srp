@@ -79,7 +79,8 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_shadow_quality_hint',
         'st_srp_lighting_quality_hint', 'st_srp_shading_quality_hint',
         'st_srp_post_process_quality_hint', 'st_srp_ao_quality_hint', 'st_srp_particles_quality_hint',
-        'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint', 'st_srp_renderer_hint',
+        'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint',
+        'st_srp_texture_filtering_hint', 'st_srp_renderer_hint',
         'st_srp_perf_readout_hint')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
 print(json.dumps([[catalog[k] for k in keys] for catalog in catalogs],

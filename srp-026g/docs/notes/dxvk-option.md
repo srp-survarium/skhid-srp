@@ -103,7 +103,7 @@ window keeping its size.
     either renderer ("Frame rate limit" below); the panel holds the other four.
   - Performance overlay: Off, FPS, FPS+graph, Full (`srp_dxvk_overlay off|fps|frametimes|full`) ->
     `dxvk.hud = fps`, `fps,frametimes`, `fps,frametimes,gpuload,compiler,memory`.
-  - Reduce input lag, off by default (`srp_dxvk_low_latency`) -> `dxvk.latencySleep = True`. Since patch 347
+  - Reduce input lag, off by default (`srp_dxvk_low_latency`) -> `dxvk.latencySleep = True`. Since patch 349
     the same setting also keeps the engine's logic from running a frame ahead of the render, with either
     renderer and at once (low-latency.md).
   - Tear-free with vsync off, off by default (`srp_dxvk_tear_free`) -> `dxvk.tearFree = True`.

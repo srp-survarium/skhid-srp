@@ -502,17 +502,17 @@ st_buy_profile_confirmation_text	Create new character?
 st_buy_profile_price_text	Profile available for: 
 st_buy_treasure_maps	Buy map
 st_camo_atlas_ahegao_brushstrokes	Ahegao Brushstrokes
-st_camo_atlas_all_terrain	All Terrain
+st_camo_atlas_all_terrain	BME
 st_camo_atlas_amber_circuit	Amber Circuit
 st_camo_atlas_amethyst_wash	Amethyst Wash
-st_camo_atlas_arid_lizard	Arid Lizard
-st_camo_atlas_ash_rain	Ash Rain
+st_camo_atlas_arid_lizard	Greek Lizard
+st_camo_atlas_ash_rain	Strichtarn
 st_camo_atlas_aubergine_broadbrush	Aubergine Broadbrush
 st_camo_atlas_aubergine_crackle	Aubergine Crackle
 st_camo_atlas_aubergine_watercolor	Aubergine Watercolor
 st_camo_atlas_autumn_flecktarn	Autumn Flecktarn
-st_camo_atlas_balkan_dpm	Balkan DPM
-st_camo_atlas_balkan_splinter	Balkan Splinter
+st_camo_atlas_balkan_dpm	Bulgarian DPM
+st_camo_atlas_balkan_splinter	Bulgarian Splinter 1979
 st_camo_atlas_basalt_shard	Basalt Shard
 st_camo_atlas_belarusian_band	Belarusian Band
 st_camo_atlas_bilibin_firebird	Bilibin's Firebird
@@ -521,18 +521,18 @@ st_camo_atlas_black_ice	Black Ice
 st_camo_atlas_black_thicket	Black Thicket
 st_camo_atlas_blue_brush	Blue Brush
 st_camo_atlas_blue_shingle	Blue Shingle
-st_camo_atlas_blue_tiger_stripe	Blue Tiger Stripe
+st_camo_atlas_blue_tiger_stripe	USAF Tigerstripe 2002
 st_camo_atlas_bracken	Bracken
 st_camo_atlas_bruise	Bruise
-st_camo_atlas_brushstroke	Brushstroke
-st_camo_atlas_buntfarben_1918	Buntfarben 1918
-st_camo_atlas_butan	Butan
+st_camo_atlas_brushstroke	Rhodesian Brushstroke
+st_camo_atlas_buntfarben_1918	Buntfarbenanstrich 1918
+st_camo_atlas_butan	Transnistrian Butan
 st_camo_atlas_carmine_crosscheck	Carmine Crosscheck
 st_camo_atlas_carmine_pebble	Carmine Pebble
 st_camo_atlas_carmine_screenprint	Carmine Screenprint
 st_camo_atlas_carmine_soundings	Carmine Soundings
 st_camo_atlas_carmine_wave_fan	Carmine Wave Fan
-st_camo_atlas_centre_europe	Centre Europe
+st_camo_atlas_centre_europe	BTE
 st_camo_atlas_centre_europe_vehicle	Centre Europe Vehicle
 st_camo_atlas_cerise_broadbrush	Cerise Broadbrush
 st_camo_atlas_cerise_crackle	Cerise Crackle
@@ -548,7 +548,7 @@ st_camo_atlas_copper_mesh	Copper Mesh
 st_camo_atlas_copper_rain	Copper Rain
 st_camo_atlas_coral_reeds	Coral Reeds
 st_camo_atlas_daguet	Daguet
-st_camo_atlas_danube_leaf	Danube Leaf
+st_camo_atlas_danube_leaf	HUNCAM 2015M
 st_camo_atlas_desert_broadbrush	Desert Broadbrush
 st_camo_atlas_desert_broken_grid	Desert Broken Grid
 st_camo_atlas_desert_cloud	Desert Cloud
@@ -573,18 +573,18 @@ st_camo_atlas_desert_stone_chip	Desert Stone Chip
 st_camo_atlas_desert_tiger_stripe	Desert Tiger Stripe
 st_camo_atlas_desert_watercolor	Desert Watercolor
 st_camo_atlas_desert_woodgrain	Desert Woodgrain
-st_camo_atlas_dg3	DG3
-st_camo_atlas_dubok	Dubok
+st_camo_atlas_dg3	DG-3-1
+st_camo_atlas_dubok	Butan-U
 st_camo_atlas_duck_hunter	Duck Hunter
-st_camo_atlas_dune_chip	Dune Chip
+st_camo_atlas_dune_chip	Six-Color Desert
 st_camo_atlas_ember_leaf	Ember Leaf
 st_camo_atlas_erdl_highland	ERDL Highland
 st_camo_atlas_erdl_lowland	ERDL Lowland
-st_camo_atlas_fab_lizard	FAB Lizard
+st_camo_atlas_fab_lizard	Brazilian Air Force Lizard
 st_camo_atlas_firebird	Firebird
 st_camo_atlas_fired_clay	Fired Clay
 st_camo_atlas_folk_cut	Folk Cut
-st_camo_atlas_frogskin	Frogskin
+st_camo_atlas_frogskin	M1942 Frogskin
 st_camo_atlas_frost_splinter	Frost Splinter
 st_camo_atlas_garnet_broken_grid	Garnet Broken Grid
 st_camo_atlas_garnet_rosette	Garnet Rosette
@@ -610,9 +610,9 @@ st_camo_atlas_iris_mosaic	Iris Mosaic
 st_camo_atlas_iznik_carnation	Carnation Garden
 st_camo_atlas_iznik_medallion	Iznik Ogee
 st_camo_atlas_iznik_peony	Cobalt Peony
-st_camo_atlas_jgsdf_desert	JGSDF Desert
-st_camo_atlas_jgsdf_type_ii	JGSDF Type II
-st_camo_atlas_jgsdf_winter	JGSDF Winter
+st_camo_atlas_jgsdf_desert	Desert Jietai Dots
+st_camo_atlas_jgsdf_type_ii	Jietai Dots
+st_camo_atlas_jgsdf_winter	Jietai Dots Winter
 st_camo_atlas_juniper_pixel	Juniper Pixel
 st_camo_atlas_k07	K07
 st_camo_atlas_k07_dark	K07 Dark
@@ -636,11 +636,11 @@ st_camo_atlas_letov_collage	Letov Collage
 st_camo_atlas_lichen_pixel	Lichen Pixel
 st_camo_atlas_lime_spots	Lime Spots
 st_camo_atlas_linocut_pines	Linocut Pines
-st_camo_atlas_lizard	Lizard
+st_camo_atlas_lizard	French Lizard
 st_camo_atlas_lozenge	Lozenge
 st_camo_atlas_lozenge_night	Lozenge Night
-st_camo_atlas_m05_snow	M05 Snow
-st_camo_atlas_m05_woodland	M05 Woodland
+st_camo_atlas_m05_snow	M05 Lumikuvio
+st_camo_atlas_m05_woodland	M05 Maastokuvio
 st_camo_atlas_m81_woodland	M81 Woodland
 st_camo_atlas_m90	M90
 st_camo_atlas_m90k	M90K
@@ -671,12 +671,12 @@ st_camo_atlas_moth_hour	Moth Hour
 st_camo_atlas_mulberry_cloud	Mulberry Cloud
 st_camo_atlas_mutagen	Mutagen
 st_camo_atlas_nfp_blue	NFP Blue
-st_camo_atlas_nfp_cloth	NFP Cloth
+st_camo_atlas_nfp_cloth	NFP Green Fabric
 st_camo_atlas_nfp_green	NFP Green
-st_camo_atlas_nfp_multitone	NFP Multitone
+st_camo_atlas_nfp_multitone	NFP Tan
 st_camo_atlas_night_silk	Night Silk
 st_camo_atlas_nile_spiral	Nile Spiral
-st_camo_atlas_obh	OBH
+st_camo_atlas_obh	Tarndruck Neu 2019
 st_camo_atlas_ochre_cut	Ochre Cut
 st_camo_atlas_olive_tide	Olive Tide
 st_camo_atlas_opal_fault	Opal Fault
@@ -690,8 +690,8 @@ st_camo_atlas_oxblood_stone_chip	Oxblood Stone Chip
 st_camo_atlas_oxblood_terrazzo	Oxblood Terrazzo
 st_camo_atlas_oxblood_tiger_stripe	Oxblood Tiger Stripe
 st_camo_atlas_oxblood_woodgrain	Oxblood Woodgrain
-st_camo_atlas_pantera	Pantera
-st_camo_atlas_pantera_desert	Pantera Desert
+st_camo_atlas_pantera	wz. 93 Pantera
+st_camo_atlas_pantera_desert	wz. 2000 Desert Pantera
 st_camo_atlas_peche_goldfish	Goldfish Star
 st_camo_atlas_persimmon_ink	Persimmon Ink
 st_camo_atlas_perun_oak	Perun's Oak
@@ -724,7 +724,7 @@ st_camo_atlas_saffron_soundings	Saffron Soundings
 st_camo_atlas_saffron_wave_fan	Saffron Wave Fan
 st_camo_atlas_salt_crater	Salt Crater
 st_camo_atlas_salt_tiger	Salt Tiger
-st_camo_atlas_sandstone	Sandstone
+st_camo_atlas_sandstone	M81 Afghan NDS
 st_camo_atlas_satsuma_stone_chip	Satsuma Stone Chip
 st_camo_atlas_satsuma_tiger_stripe	Satsuma Tiger Stripe
 st_camo_atlas_satsuma_watercolor	Satsuma Watercolor
@@ -754,14 +754,14 @@ st_camo_atlas_sunflowers_red	Sunflowers: Red
 st_camo_atlas_sunflowers_stipple	Sunflowers: Stipple
 st_camo_atlas_sunflowers_woodcut	Sunflowers: Woodcut
 st_camo_atlas_t_99_winter	T/99 Winter
-st_camo_atlas_taz_07	TAZ 07
+st_camo_atlas_taz_07	Südtarn
 st_camo_atlas_taz_83	TAZ 83
 st_camo_atlas_taz_83_ii	TAZ 83 II
 st_camo_atlas_teal_pixel	Teal Pixel
 st_camo_atlas_three_color_desert	Three-Color Desert
 st_camo_atlas_tidal_pixel	Tidal Pixel
-st_camo_atlas_tropentarn	Tropentarn
-st_camo_atlas_tropentarn_ii	Tropentarn II
+st_camo_atlas_tropentarn	Wüstentarn
+st_camo_atlas_tropentarn_ii	Wüstentarn II
 st_camo_atlas_type_07_arid	Type 07 Arid
 st_camo_atlas_type_07_universal	Type 07 Universal
 st_camo_atlas_type_07_urban	Type 07 Urban
@@ -774,12 +774,12 @@ st_camo_atlas_ultraviolet_grid	Ultraviolet Grid
 st_camo_atlas_urban_blots	Urban Blots
 st_camo_atlas_urban_broadbrush	Urban Broadbrush
 st_camo_atlas_urban_broken_grid	Urban Broken Grid
-st_camo_atlas_urban_brush	Urban Brush
+st_camo_atlas_urban_brush	All-Over Brush Urban
 st_camo_atlas_urban_cloud	Urban Cloud
 st_camo_atlas_urban_crackle	Urban Crackle
 st_camo_atlas_urban_cut_paper	Urban Cut Paper
 st_camo_atlas_urban_drybrush	Urban Drybrush
-st_camo_atlas_urban_flecktarn	Urban Flecktarn
+st_camo_atlas_urban_flecktarn	wz. AT-1 Plamiak
 st_camo_atlas_urban_fracture	Urban Fracture
 st_camo_atlas_urban_knit	Urban Knit
 st_camo_atlas_urban_mosaic	Urban Mosaic
@@ -801,7 +801,7 @@ st_camo_atlas_urban_watercolor	Urban Watercolor
 st_camo_atlas_urban_wave_fan	Urban Wave Fan
 st_camo_atlas_urban_woodgrain	Urban Woodgrain
 st_camo_atlas_urban_woodland	Urban Woodland
-st_camo_atlas_vegetato_desert	Vegetato Desert
+st_camo_atlas_vegetato_desert	Vegetato Deserto
 st_camo_atlas_vehicle_pixel_2015	Vehicle Pixel 2015
 st_camo_atlas_vehicle_pixel_2016	Vehicle Pixel 2016
 st_camo_atlas_vehicle_pixel_2021	Vehicle Pixel 2021
@@ -3862,8 +3862,10 @@ st_srp_ammo_buckshot	Buckshot
 st_srp_ammo_scar_ap_desc	Armour-piercing 7.62x51 cartridges for the FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 AP SCAR-H
 st_srp_ammo_slug	Slug
+st_srp_ammo_socom16_desc	Armour-piercing 7.62x51 M59 cartridges for the SOCOM 16.
+st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammo stats
-st_srp_antialiasing_hint	Smooths jagged edges.\n+ 2xTAA: the steadiest edges; FXAA: almost free\n- 2xTAA costs a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move
+st_srp_antialiasing_hint	Smooths jagged edges.\n+ 2xTAA: a steady picture as you move, sharp standing still; FXAA: almost free\n- 2xTAA: a little softer while moving, a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move
 st_srp_ao_quality_hint	Soft shadows in corners and where objects touch.\n+ HDAO is steadier than SSAO; SSDO also dims lamp and sun light\n- Each step costs frame rate, SSDO the most\n- SSAO can show faint stripes on slanted walls
 st_srp_armor_zone_arms	Arms
 st_srp_armor_zone_back	Back
@@ -3923,6 +3925,64 @@ st_srp_ban_reason_racism	Racism or Nazism.
 st_srp_ban_reason_teamkilling	Killing teammates.
 st_srp_ban_reason_threats	Real-life threats.
 st_srp_blast_protection	Explosion damage
+st_srp_bonus_tip_activation	Time before it starts working
+st_srp_bonus_tip_aim_movement	How fast you move while aiming
+st_srp_bonus_tip_aiming_speed	Time to raise the sights
+st_srp_bonus_tip_ammo_bags	Spare ammunition you can carry
+st_srp_bonus_tip_anomaly_damage	Damage anomalies do to you
+st_srp_bonus_tip_armor	Protection against bullets and blows
+st_srp_bonus_tip_artifact_container	Artifacts you can carry
+st_srp_bonus_tip_artifact_recharge	Wait before an artifact works again
+st_srp_bonus_tip_artifact_restore	Artifact power that comes back by itself
+st_srp_bonus_tip_artifact_wear	Artifact power each use takes
+st_srp_bonus_tip_back_armor	Armor of your back against bullets
+st_srp_bonus_tip_backpedal	How fast you walk backwards
+st_srp_bonus_tip_blast	Grenade and blast damage to you
+st_srp_bonus_tip_blast_radius	How far its blast reaches
+st_srp_bonus_tip_chamber_speed	How fast you chamber a round
+st_srp_bonus_tip_chambering_time	Time to chamber a round
+st_srp_bonus_tip_collection	Time to pick up an artifact
+st_srp_bonus_tip_crate_refill	Time to refill at an ammo crate
+st_srp_bonus_tip_crouch_speed	How fast you move crouched
+st_srp_bonus_tip_damage	Damage of each bullet
+st_srp_bonus_tip_device_damage	Damage of your devices
+st_srp_bonus_tip_device_success	Chance that a device works
+st_srp_bonus_tip_device_use	How fast you use devices
+st_srp_bonus_tip_disinfection	Poisoning it removes
+st_srp_bonus_tip_dispersion	Spread of your shots
+st_srp_bonus_tip_distance	Range before damage drops
+st_srp_bonus_tip_duration	How long it works
+st_srp_bonus_tip_energy_costs	Stamina that sprinting and jumping take
+st_srp_bonus_tip_experience	Experience you earn in matches
+st_srp_bonus_tip_grenade_throw	Time a grenade throw takes
+st_srp_bonus_tip_healing	Health it restores
+st_srp_bonus_tip_hip_dispersion	Spread when firing from the hip
+st_srp_bonus_tip_hit_slow	How much hits slow you down
+st_srp_bonus_tip_isolation	Protection against anomalies
+st_srp_bonus_tip_item_slots	Pockets for items in a match
+st_srp_bonus_tip_knockback	How far your melee hits push
+st_srp_bonus_tip_movement	How fast you move
+st_srp_bonus_tip_oxygen	Air in toxic areas
+st_srp_bonus_tip_pain	How much pain you can take
+st_srp_bonus_tip_penetration	How well bullets get through armor
+st_srp_bonus_tip_pocket_capacity	How much each pocket holds
+st_srp_bonus_tip_quiet_steps	Your steps are heard less far away
+st_srp_bonus_tip_rate_of_fire	Shots per minute
+st_srp_bonus_tip_recoil	How much your weapon kicks
+st_srp_bonus_tip_regen_delay	Wait before health starts to regenerate
+st_srp_bonus_tip_regen_limit	How far health regenerates
+st_srp_bonus_tip_regeneration	How fast health regenerates
+st_srp_bonus_tip_reload	How fast you reload
+st_srp_bonus_tip_reputation	Reputation you earn with this faction
+st_srp_bonus_tip_respawn	Wait before you respawn
+st_srp_bonus_tip_silver	Silver you earn in matches
+st_srp_bonus_tip_stamina_hit_loss	Stamina a hit takes from you
+st_srp_bonus_tip_stamina_regen	How fast stamina comes back
+st_srp_bonus_tip_stopping_power	How much your hits slow the target
+st_srp_bonus_tip_sway	Sway of your sights while aiming
+st_srp_bonus_tip_wall_pierce	How well bullets get through walls
+st_srp_bonus_tip_weight	How heavy the item is
+st_srp_bonus_tip_weight_limit	Weight you carry before slowing down
 st_srp_borderless_hint	Fills the screen with a borderless window.\n+ Alt+Tab switches apps without minimizing the game\n- Turn on Fullscreen and restart the game to use it
 st_srp_borderless_option	Borderless
 st_srp_chamber_speed	Chambering speed
@@ -4737,6 +4797,7 @@ st_srp_technical_pockets	 pockets
 st_srp_technical_rearm	Opens again after a shot
 st_srp_technical_smoke_duration	Smoke duration
 st_srp_technical_toxic_damage	Toxic damage
+st_srp_texture_filtering_hint	How sharp floors and walls stay when seen at a shallow angle.\n+ 16x: floors, roads and walls a little sharper along your view\n- 16x: a little more work for the graphics card
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s d
 st_srp_unit_hours	%1$s h

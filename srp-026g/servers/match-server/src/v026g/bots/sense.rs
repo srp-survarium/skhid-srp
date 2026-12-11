@@ -800,24 +800,7 @@ mod tests {
     }
 
     fn view(places: Vec<PlaceView>, sounds: Vec<Sound>) -> MatchView {
-        MatchView {
-            clock: 1_000,
-            mode: Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: vec![],
-            marks: vec![],
-            containers: vec![],
-            sounds,
-            deaths: vec![],
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
-        }
+        MatchView { sounds, ..MatchView::for_test(1_000, places) }
     }
 
     #[test]
