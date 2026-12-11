@@ -104,6 +104,25 @@ build)
     done
     exit 0
   fi
+  if [ "${1:-}" = --composition ]; then
+    # composition_v011w_026g.ps for every key of 0.26g's composition.ps (digits: [3] GLOBAL_LIGHTING_QUALITY,
+    # [5] TDIFFUSE = the sun, [6] TNORMAL = SSR, [13] TFRESNEL = SSDO) as the family <family> (default
+    # composition_v011w_026g), each after its stock blob's include records; further arguments are fxc's.
+    family=${2:-composition_v011w_026g}; shift; [ $# -gt 0 ] && shift
+    rm -rf "$tmp/comp"; "$dbgrab" "$db" get composition.ps/ "$tmp/comp" > /dev/null
+    for stock in "$tmp/comp"/*; do
+      key=${stock##*.ps__}
+      "$here/fxc.sh" /nologo /Zpr /O3 /T ps_4_0 /E main /D LIGHTING_QUALITY=${key:3:1} /D SUN=${key:5:1} /D SSR=${key:6:1} \
+        /D SSDO=${key:13:1} "$@" /Fo "$(winpath "$tmp/out.dxbc")" "$(winpath "$here/v011w/composition_v011w_026g.ps")" \
+        > "$tmp/log" 2>&1 || { cat "$tmp/log" >&2; exit 1; }
+      dest="$out/shaders/sm_4_0/$family.ps/$key"
+      mkdir -p "$(dirname "$dest")"
+      python3 -c 'import sys,struct; d=open(sys.argv[1],"rb").read(); n=struct.unpack_from("<I",d)[0]; open(sys.argv[3],"wb").write(d[:4+264*n]+open(sys.argv[2],"rb").read())' \
+        "$stock" "$tmp/out.dxbc" "$dest"
+      echo "$dest"
+    done
+    exit 0
+  fi
   if [ "${1:-}" = --copy ]; then
     compile copy_image "$tmp/out.dxbc" /D TARGET_026G=1
     stock=$(shipped copy_image)

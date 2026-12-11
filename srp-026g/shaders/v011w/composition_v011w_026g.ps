@@ -1,0 +1,230 @@
+// composition_v011w.ps: 0.26g's deferred composition (composition.ps, read from its blobs: renderer-026g.md 6.1)
+// with 0.11e's light accumulation (exe patch 350, v011w_render: a scene whose project names the profile).
+// 0.11e adds every light as sqrt(L/8) into its accumulators and decodes 8*saturate(sum)^2 at the resolve
+// (vostok 0.10b light_ps_helper.h, sun.ps, resolve_lighting.ps). On such a scene the accumulators hold the
+// encoded sums of the skylight, the probes and the local lights; the sun, lit here as in 0.26g, is encoded
+// with its shadow applied to the encoded value as 0.11e's sun.ps does (result *= shadow), the translucency
+// as its own light, and the sums decoded. V011W 0: 0.26g's own program (for comparing with the blobs).
+// Macros: SUN (CONFIG_TDIFFUSE), SSR (CONFIG_TNORMAL: a second target, the specular apart), SSDO
+// (CONFIG_TFRESNEL), LIGHTING_QUALITY (GLOBAL_LIGHTING_QUALITY 0 or 3).
+#ifndef SUN
+#define SUN 1
+#endif
+#ifndef SSR
+#define SSR 0
+#endif
+#ifndef SSDO
+#define SSDO 0
+#endif
+#ifndef LIGHTING_QUALITY
+#define LIGHTING_QUALITY 3
+#endif
+#ifndef V011W
+#define V011W 1
+#endif
+// ACCUM_LINEAR 1: the accumulators hold 0.26g's linear sums (no writer encodes), taken as one light each
+// (a measurement of the sun's part alone; the patch's scenes have every writer encoded, ACCUM_LINEAR 0).
+#ifndef ACCUM_LINEAR
+#define ACCUM_LINEAR 0
+#endif
+
+// $Globals, in 0.26g's order (its RDEF)
+	float3		light_direction;			// c0
+	float3		light_color;				// c1
+	float		light_intensity;
+	int			lighting_model;				// c2
+	float		light_diffuse_influence_factor;
+	float		light_specular_influence_factor;
+	row_major float4x4	m_shadow0;			// c3
+	row_major float4x4	m_shadow1;			// c7
+	row_major float4x4	m_shadow2;			// c11
+	row_major float4x4	m_shadow3;			// c15
+	row_major float4x4	inverted_view_projection_matrix;	// c19
+	float		shadow_transparency;		// c23
+	float4		debug_multipliers;			// c24
+	float3		s_eye_ray_corner;			// c25
+	float		roughness_multiplier;		// c25.w
+	row_major float4x4	view_to_shadow;		// c26
+	float		use_rain;					// c30
+	float		rain_density;
+
+cbuffer static_globals
+{
+	row_major float4x4	m_P;
+	row_major float4x4	m_VP;
+	row_major float3x4	m_V;
+	row_major float3x4	m_V2W;
+	float4		screen_res;
+	float4		atmosphere_parameters0;
+	float4		atmosphere_parameters1;
+	float4		atmosphere_parameters2;
+	float4		atmosphere_parameters3;
+	float4		near_far_invn_invf;
+	float3		eye_position;
+	float3		eye_direction;
+	float3		to_sun_direction;
+	float3		to_sun_direction_view_space;
+	float3		sun_color;
+	float		cascaded_shadow_map_pixel_size;
+	float		scene_time;
+}
+
+sampler				s_position;
+sampler				s_normal;
+sampler				s_accumulator;
+#if SSDO
+sampler				s_material1;
+#endif
+SamplerComparisonState	s_shmap;
+Texture2D			t_normal;
+Texture2D			t_diffuse;
+Texture2D			t_parameters;
+Texture2D			t_position;
+Texture2D			t_diffuse_accumulation;
+Texture2D			t_specular_accumulation;
+Texture2D			t_sun_shadow_and_scattering;
+#if SSDO
+Texture2D			t_ssdo_result;
+#endif
+Texture2D			t_rain_shadow_map;
+
+struct composition_output
+{
+	float4	color		: SV_Target0;
+#if SSR
+	float4	specular	: SV_Target1;
+#endif
+};
+
+float square( float x )	{ return x*x; }
+float pow5( float x )		{ return x*square( square( x ) ); }
+
+// 0.11e's encoding of one light into its accumulator, and its resolve's decoding of the sum.
+float3 encode( float3 light )	{ return sqrt( saturate( light*0.125f ) ); }
+float3 decode( float3 sum )		{ sum = saturate( sum ); return sum*sum*8.f; }
+
+composition_output main( float4 hpos : SV_POSITION, float2 tc : TEXCOORD0 )
+{
+	float3	eye_ray		= float3( (1.f - tc*2.f)*s_eye_ray_corner.xy/s_eye_ray_corner.z, 1.f );
+	float3	position	= t_position.SampleLevel( s_position, tc, 0 ).x*eye_ray;
+	float2	encoded		= t_normal.SampleLevel( s_normal, tc, 0 ).xy*4.f - 2.f;
+	float	f			= dot( encoded, encoded );
+	float3	normal		= float3( encoded*sqrt( abs( 1.f - f*0.25f ) ), -(1.f - f*0.5f) );
+	normal				= clamp( normalize( normal ), -1.f, 1.f );
+	float3	albedo		= exp( log( (abs( t_diffuse.SampleLevel( s_accumulator, tc, 0 ).xyz ) + 0.055f)*0.947867f )*2.4f );
+	float4	parameters	= t_parameters.SampleLevel( s_accumulator, tc, 0 );
+
+	float3	sun_diffuse		= 0.f;
+	float3	sun_specular	= 0.f;
+	float3	translucency	= 0.f;
+#if SUN
+	float4	sun_shadow	= t_sun_shadow_and_scattering.SampleLevel( s_accumulator, tc, 0 );
+	float3	to_light	= -light_direction;
+	if ( 0.f < sun_shadow.x )
+	{
+		float3	to_eye		= -position/max( length( position ), 0.00001f );
+		float	alpha		= saturate( parameters.y*roughness_multiplier );
+		float3	halfway		= normalize( to_eye + to_light );
+		float	v_dot_h		= dot( to_eye, halfway );
+		float	n_dot_v		= saturate( dot( normal, to_eye ) );
+		float	n_dot_l		= saturate( dot( to_light, normal ) );
+		float	n_dot_h		= dot( normal, halfway );
+		float	f0			= parameters.x;
+		float	fresnel_h	= f0 + (1.f - f0)*pow5( 1.f - v_dot_h );
+		float	fresnel_l	= f0 + (1.f - f0)*pow5( 1.f - n_dot_l );
+		float	visibility	= min( 1.f/(max( n_dot_v*n_dot_l, 0.000001f )*4.f), 1.f );
+		float	a6			= alpha*alpha*alpha*alpha*alpha*alpha;
+		float	alpha2		= square( a6*0.5f + alpha*0.1f );
+		float	d			= n_dot_h*(n_dot_h*alpha2 - n_dot_h) + 1.f;
+		d					= min( alpha2/(d*d*3.141593f), 1000.f );
+		float	k			= 1.f - alpha*0.5f;
+		float	g			= (n_dot_v/(n_dot_v*k + alpha*0.5f))*(n_dot_l/(n_dot_l*k + alpha*0.5f));
+		g					= min( visibility*g, 1.f );
+		float	diffuse		= saturate( (1.f - fresnel_l)*n_dot_l );
+		float	specular	= n_dot_l*g*fresnel_h*d;
+		float	occlusion	= 1.f;
+#if SSDO
+		float4	ssdo		= t_ssdo_result.SampleLevel( s_material1, tc, 0 )*float4( 2.f, 2.f, 2.f, 1.f ) - float4( 1.f, 1.f, 1.f, 0.f );
+		float	a			= saturate( 1.f - (dot( float4( to_light, 1.f ), ssdo )*0.5f + 0.5f) ) + 0.5f;
+		occlusion			= square( a )*square( square( a ) );
+#endif
+#if V011W
+		// 0.11e's sun: each term encoded, then the shadow on the encoded value (sun.ps: result *= shadow)
+		sun_diffuse			= encode( light_color*diffuse*occlusion )*sun_shadow.x;
+		sun_specular		= encode( light_color*specular )*sun_shadow.x;
+#else
+		sun_diffuse			= sun_shadow.x*light_color*diffuse*occlusion;
+		sun_specular		= sun_shadow.x*light_color*specular;
+#endif
+	}
+	if ( 0.001f < parameters.z )
+	{
+		float3	light		= max( dot( normal, light_direction ), 0.f )*light_color*sun_shadow.y*parameters.z
+							+ parameters.z*0.02f*light_color;
+		float3	world_normal	= mul( (float3x3)m_V2W, normal );
+		float	up			= world_normal.y*rsqrt( dot( world_normal, world_normal ) );
+		light				+= saturate( -up )*parameters.z*(-up*eye_direction.y);
+#if V011W
+		translucency		= encode( light );
+#else
+		translucency		= light;
+#endif
+	}
+#endif // SUN
+
+	float3	specular_color	= parameters.w;
+#if LIGHTING_QUALITY == 3
+	{
+		float3	to_eye		= normalize( position );
+		float	x			= 1.f - saturate( dot( normal, -to_eye ) );
+		float	edge		= saturate( x*square( square( x ) ) - square( parameters.x )*4.f + 1.04f );
+		float3	tint		= albedo*albedo;
+		tint				= sqrt( tint/max( length( tint ), 0.0001f ) )*parameters.w;
+		specular_color		= lerp( tint*1.3f, parameters.w, edge );
+	}
+#endif
+
+#if V011W
+	float3	diffuse_sum		= max( t_diffuse_accumulation.SampleLevel( s_accumulator, tc, 0 ).xyz, 0.f );
+	float3	specular_sum	= max( t_specular_accumulation.SampleLevel( s_accumulator, tc, 0 ).xyz, 0.f );
+#if ACCUM_LINEAR
+	diffuse_sum				= encode( diffuse_sum );
+	specular_sum			= encode( specular_sum );
+#endif
+	float3	diffuse_light	= decode( sun_diffuse + translucency + diffuse_sum );
+	float3	specular_light	= decode( sun_specular + specular_sum );
+#else
+	float3	diffuse_light	= sun_diffuse + translucency + max( t_diffuse_accumulation.SampleLevel( s_accumulator, tc, 0 ).xyz, 0.f );
+	float3	specular_light	= sun_specular + max( t_specular_accumulation.SampleLevel( s_accumulator, tc, 0 ).xyz, 0.f );
+#endif
+	float3	diffuse		= albedo*debug_multipliers.x*diffuse_light;
+	specular_color		*= debug_multipliers.y;
+
+	if ( 0.5f < use_rain )
+	{
+		float4	world		= float4( position + normal*1.3f, 1.f );
+		float4	shadow_tc	= mul( view_to_shadow, world );
+		shadow_tc.xyz		/= shadow_tc.w;
+		float	rain		= 1.f;
+		if ( !any( shadow_tc.xy < 0.f ) && !any( 1.f < shadow_tc.xy ) )
+		{
+			float	offset	= 0.003906f;
+			rain			= ( t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_tc.xy + float2( offset, offset ), shadow_tc.z )
+							+ t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_tc.xy - float2( offset, offset ), shadow_tc.z )
+							+ t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_tc.xy + float2( offset, -offset ), shadow_tc.z )
+							+ t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_tc.xy + float2( -offset, offset ), shadow_tc.z ) )*0.25f;
+		}
+		float	wet		= saturate( parameters.x*330.f - 500.f )*saturate( (parameters.y - 0.5f)*10.f );
+		wet				= (wet*0.9f + 0.1f)*5.f - 0.85f;
+		diffuse			*= rain*wet + 0.85f;
+	}
+
+	composition_output result;
+#if SSR
+	result.color	= float4( diffuse, 0.f );
+	result.specular	= float4( specular_color*specular_light, 0.f );
+#else
+	result.color	= float4( specular_color*specular_light + diffuse, 0.f );
+#endif
+	return result;
+}
