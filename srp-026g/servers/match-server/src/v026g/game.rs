@@ -1612,6 +1612,28 @@ impl Game {
             .collect()
     }
 
+    /// The session's member for direct paths (`prediction`): only a client
+    /// that simulates now, on IPv4, as its roster place, sync generation and
+    /// connection are now.
+    pub(super) fn prediction_member(&self, session: u32) -> Option<super::prediction::Member> {
+        let (place, peer) = self.peers.iter().enumerate().find_map(|(place, peer)| {
+            peer.as_ref()
+                .filter(|p| p.session_id == session && p.stage == Stage::Live)
+                .map(|peer| (place, peer))
+        })?;
+        let std::net::IpAddr::V4(ip) = peer.addr.ip() else {
+            return None;
+        };
+        Some(super::prediction::Member {
+            match_id: self.id,
+            session,
+            place: u8::try_from(place).ok()?,
+            generation: peer.generation.0,
+            ip,
+            route: peer.addr.route(),
+        })
+    }
+
     /// A client connected (0xD8) for roster place `index`. A client
     /// already there is replaced: it left. `revision` is the patch
     /// revision its game signed in with (0 when that is not known): how
