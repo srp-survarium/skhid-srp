@@ -885,7 +885,7 @@ pub struct Planning {
     /// [CPU] Its floor test's answers so far ([`FloorTests`]).
     tested: FloorTests,
     /// [CPU hot paths] Its open list, a radix heap ([`mapdata::grid::HotOpen`]), kept across slices.
-    queue: mapdata::grid::HotOpen,
+    queue: PooledOpen,
     /// [bot CPU] Ended over the whole grid with no way, every floor it may walk tried: its floor tests ([`Exhausted`]), for
     /// [`Self::take_exhausted`].
     exhausted: Option<Exhausted>,
@@ -962,7 +962,7 @@ pub fn plan_start_keeping(
                 search,
                 weighted: weight.is_some(),
                 tested: FloorTests::new(grid.len()),
-                queue: mapdata::grid::HotOpen::hot_open_empty(),
+                queue: PooledOpen::take(),
                 exhausted: None,
                 shut,
                 failing,
@@ -1149,10 +1149,10 @@ pub fn way_exists(
             Ok(mut search) => {
                 let tested = FloorTests::new(grid.len());
                 let allowed = tested.kept(&allowed);
-                let mut queue = mapdata::grid::HotOpen::hot_open_empty();
+                let mut queue = PooledOpen::take();
                 let mut iters = usize::MAX;
                 let (found, stage) = search
-                    .step_hot(regions, grid, hot, &mut queue, &allowed, region_ok, |_| 1.0, shut, None, &mut iters)
+                    .step_hot(regions, grid, hot, &mut queue.0, &allowed, region_ok, |_| 1.0, shut, None, &mut iters)
                     .expect("an unbounded search ends");
                 (found, stage, search.expanded() as u64)
             }
@@ -1259,6 +1259,47 @@ impl FloorTests {
     }
 }
 
+/// [CPU] A search's open list ([`mapdata::grid::HotOpen`]) from a thread-local pool, given back when the search ends: a
+/// search's radix heap grows its 65 buckets afresh otherwise (an allocation each time a bucket outgrows its room, the most
+/// a search held freed at its end). Taken out cleared ([`mapdata::grid::HotOpen::hot_clear`]): no key, no side key, the
+/// last key 0, the state [`mapdata::grid::HotOpen::hot_open_empty`] makes, only the buckets' memory kept. The order of the
+/// keys popped is the keys' own (they are unique, [`mapdata::grid::HotOpen`]), so a pooled list pops what a new one pops.
+struct PooledOpen(mapdata::grid::HotOpen);
+
+/// The open lists kept for the next searches, a thread.
+const HOT_OPEN_POOL_MAX: usize = 2;
+
+thread_local! {
+    static HOT_OPEN_POOL: std::cell::RefCell<Vec<mapdata::grid::HotOpen>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+impl PooledOpen {
+    /// An empty open list: a pooled one cleared, else a new one.
+    fn take() -> Self {
+        let pooled = HOT_OPEN_POOL.try_with(|pool| pool.try_borrow_mut().ok().and_then(|mut p| p.pop())).ok().flatten();
+        Self(match pooled {
+            Some(mut open) => {
+                open.hot_clear();
+                open
+            }
+            None => mapdata::grid::HotOpen::hot_open_empty(),
+        })
+    }
+}
+
+impl Drop for PooledOpen {
+    fn drop(&mut self) {
+        let open = std::mem::replace(&mut self.0, mapdata::grid::HotOpen::hot_open_empty());
+        let _ = HOT_OPEN_POOL.try_with(|pool| {
+            if let Ok(mut pool) = pool.try_borrow_mut()
+                && pool.len() < HOT_OPEN_POOL_MAX
+            {
+                pool.push(open);
+            }
+        });
+    }
+}
+
 impl Drop for FloorTests {
     fn drop(&mut self) {
         if self.words.is_empty() {
@@ -1303,8 +1344,8 @@ impl Planning {
         // The plain search keeps its own loop (no call through the weight).
         let bias = mapdata::grid::LinkBias::link_bias_with_failing(self.failing.as_deref().unwrap_or(&[]));
         let ended = match weight {
-            Some(w) => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, w, self.shut.as_deref(), Some(&bias), iters),
-            None => self.search.step_hot(regions, grid, hot, &mut self.queue, &allowed, region_ok, |_| 1.0, self.shut.as_deref(), Some(&bias), iters),
+            Some(w) => self.search.step_hot(regions, grid, hot, &mut self.queue.0, &allowed, region_ok, w, self.shut.as_deref(), Some(&bias), iters),
+            None => self.search.step_hot(regions, grid, hot, &mut self.queue.0, &allowed, region_ok, |_| 1.0, self.shut.as_deref(), Some(&bias), iters),
         };
         #[cfg(test)]
         {
