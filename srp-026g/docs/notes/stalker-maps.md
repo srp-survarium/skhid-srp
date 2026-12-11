@@ -6,6 +6,29 @@ Where the work stands and how to continue: `stalker-maps-handoff.md`.
 FFA points and mode-8 configs for Pool, Military Warehouses and Training Camp:
 `stalker-ffa.md` (depends on the current FFA runtime; not released).
 
+## Close Combat (Call of Pripyat)
+
+`close-combat@1` imports the original PC multiplayer level `mp_close_combat`.
+The GOG 2.1.0.17 installation includes the level, shared resources and patch.
+Its `mp/mp_close_combat.db` has SHA-256
+`ff61cb563f151d0140ca903be77006a456b4beddc47aa5c92e6c24aaffb79200`,
+identical to the standalone multiplayer patch. Set `COP` to the installation
+and run resource-porter's `scripts/stalker-tdm/port-map.sh cop-mp_close_combat`
+with the same build environment as the other STALKER packs.
+
+Map 250 offers Free for All on level 34, `v010b_cop_close_combat/day_8`.
+The edit copies Fire Station's mode rules and uses the level's 12 team-zero
+Deathmatch starts with their source facing. The room tile and loading picture
+44 use the level's own intro art. The HUD uses the walkable-area minimap.
+The porter's source project retains 26 and 19 team starts. Source rpoint 47
+has no standing floor in the converted collision and was omitted.
+
+The porter emitted 117,225 render triangles and 72,730 solid collision
+triangles, added the bush collision and seven interior light probes. Its
+reachability check found 4,010 m² accessible on foot and all 57 retained
+starts on walked floors. It also reported nine drop-in pockets of 4.9–20.2 m²
+without a return route under its movement model. No solo start is in one.
+
 ## Free for All only, for now (the owner, 2026-11-12)
 
 "New stalker maps should only have FFA", "no TDM yet": players get Free for All

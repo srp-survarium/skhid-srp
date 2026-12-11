@@ -2342,6 +2342,7 @@ st_confirm	Confirmar
 st_conflict_message	Está tecla ira mudar o seguinte:
 st_convert_weapon_slot_to_pocket_description	Você ganha um espaço para equipamentos, mas não pode equipar uma arma secundária.
 st_convert_weapon_slot_to_pocket_name	Bolsos profundos
+st_cop_close_combat_name	Combate próximo
 st_cost	Custo
 st_count	Contagem
 st_craft	Melhora
@@ -4381,6 +4382,7 @@ st_srp_map_chemical_plant_v011	Planta Química (v0.11)
 st_srp_map_chemical_plant_v021	Planta Química (v0.21)
 st_srp_map_cologne	Colônia
 st_srp_map_cologne_v069	Colônia (v0.69)
+st_srp_map_cop_close_combat	Combate próximo
 st_srp_map_cs_mp_atp	Estação de Veículos
 st_srp_map_cs_mp_bath	Piscina Experimental
 st_srp_map_cs_mp_darkvalley	Vale Sombrio

@@ -2342,6 +2342,7 @@ st_confirm	Подтвердить
 st_conflict_message	Данное назначение изменит следующее:
 st_convert_weapon_slot_to_pocket_description	Вы получаете дополнительный слот для спецсредств, но не можете экипировать второе оружие.
 st_convert_weapon_slot_to_pocket_name	Хабарщик
+st_cop_close_combat_name	Ближний бой
 st_cost	Стоимость
 st_count	Количество
 st_craft	Улучшение
@@ -4381,6 +4382,7 @@ st_srp_map_chemical_plant_v011	Химзавод (v0.11)
 st_srp_map_chemical_plant_v021	Химзавод (v0.21)
 st_srp_map_cologne	Кельн
 st_srp_map_cologne_v069	Кельн (v0.69)
+st_srp_map_cop_close_combat	Ближний бой
 st_srp_map_cs_mp_atp	АТП
 st_srp_map_cs_mp_bath	Бассейн
 st_srp_map_cs_mp_darkvalley	Тёмная долина

@@ -2342,6 +2342,7 @@ st_confirm	Підтвердити
 st_conflict_message	Це призначення змінить таке:
 st_convert_weapon_slot_to_pocket_description	Ви отримуєте додатковий слот для спецзасобів замість додаткової зброї.
 st_convert_weapon_slot_to_pocket_name	Хабарщик
+st_cop_close_combat_name	Ближній бій
 st_cost	Вартість
 st_count	Кількість
 st_craft	Покращення
@@ -4381,6 +4382,7 @@ st_srp_map_chemical_plant_v011	Хімзавод (v0.11)
 st_srp_map_chemical_plant_v021	Хімзавод (v0.21)
 st_srp_map_cologne	Кельн
 st_srp_map_cologne_v069	Кельн (v0.69)
+st_srp_map_cop_close_combat	Ближній бій
 st_srp_map_cs_mp_atp	АТП
 st_srp_map_cs_mp_bath	Басейн
 st_srp_map_cs_mp_darkvalley	Темна долина
