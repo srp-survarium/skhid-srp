@@ -22,8 +22,9 @@ The edit copies Fire Station's mode rules and seeds the project with its
 STALKER maps' cover rule: one source start passed,
 seven were in the perimeter band and four lacked cover. The fit moved those
 eleven and added 38, selecting from 691 candidates. The 50-point layout
-uses IDs 0–49 from `to_cover --times 5` on the original project. Of the 50 final
-starts, 35 have side cover, nine have overhead cover and six have corner
+uses IDs 0–49 from `to_cover --times 5` on the original project, with
+candidate 50 replacing point 34 after the independent walker check. Of the 50 final
+starts, 36 have side cover, eight have overhead cover and six have corner
 cover. They keep the 20 m enemy exclusion and 500 ms spawn protection. The room tile and loading picture
 44 use the level's own intro art. The HUD uses the walkable-area minimap.
 The porter's source project retains 26 and 19 team starts. Source rpoint 47
