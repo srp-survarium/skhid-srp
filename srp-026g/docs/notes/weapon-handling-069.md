@@ -1,7 +1,7 @@
 # 0.69d's first-person weapon handling (pack weapon-handling-069)
 
 The owner, 2026-12-07: "port (not movement) but weapon handling animations from 0.69: the idle one when
-the game starts, the ones when running with a weapon". Content only: pack `weapon-handling-069@1`
+the game starts, the ones when running with a weapon". Content only: pack `weapon-handling-069@2`
 (`scripts/weapon-handling-069/make_pack.py`), its check `weapon-handling-069-1.json`, no exe patch.
 Built and drawn offline; not played.
 
@@ -75,6 +75,12 @@ first-person clip of the slot has them **in the view**, each as a move from 0.69
 - the hands: their places on the gun as 0.69d moves them from its stance, the arms bent onto them from
   the shoulders (two-bone IK, the elbow where 0.69d's is); the clavicles, fingers and roll bones take
   0.69d's local turns from its stance;
+- a hand 0.69d takes off the gun (a pistol's left hand in a sprint, up to 69 cm from its hold) is the
+  body's there, not the gun's: within 4 cm of its stance hold it is placed on the gun, from 15 cm on
+  where 0.69d has it in the view (from its stance's place there, on 0.26g's), between them both. On
+  the gun the pistols' sprints asked the left arm for 1.06 to 1.09 of its length (@1, never
+  released); now 0.89 to 0.92. No rifle clip and no other pistol clip takes a hand off the gun: their
+  bytes are @1's;
 - time: 0.69d's loop is laid on 0.26g's by the feet (both builds' first-person legs run): the turn of
   the donor's loop under which its foot cycle is most like the body clip's (`phase_shift`), so the gun
   sways with 0.26g's steps whatever the lists above did to the loop (the left strafe starts 19 frames

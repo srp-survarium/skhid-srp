@@ -43,6 +43,9 @@ SIDES = ('Left', 'Right')
 GRIP = 'Right'  # the hand whose hold the gun turns about
 FINGERS = ('Thumb', 'Index', 'Middle', 'Ring', 'Pinky')
 STEP = 0.5  # frames between two samples of a made track
+# A hand the donor takes off the gun (a pistol's left hand in a sprint) is the body's, not the gun's:
+# within HELD of its stance hold it is placed on the gun, from FREE on in the view, between them both.
+HELD, FREE = 0.04, 0.15  # metres from its stance place on the gun
 
 
 def solved(side):
@@ -157,6 +160,7 @@ class Stance:
         self.chest = relative(world, SPINE[2], EYE)
         self.gun = relative(world, GUN, EYE)
         self.hand = {s: relative(world, s + 'Hand', GUN) for s in SIDES}
+        self.seen = {s: relative(world, s + 'Hand', EYE) for s in SIDES}
         self.turn = {b: relative(world, b, EYE)[:3, :3] for chain in chains for b in chain[:2]}
         self.bend = {chain: bend_in_view(world, chain) for chain in chains}
         self.local = {b: local[b][0] for s in SIDES for b in carried(s)}
@@ -177,6 +181,16 @@ def aim(local, rig, bone, old_tip, new_tip, old_hint, new_hint):
     n0, n1 = unit(np.cross(a0, old_hint - origin)), unit(np.cross(a1, new_hint - origin))
     f0, f1 = np.array([a0, n0, np.cross(a0, n0)]), np.array([a1, n1, np.cross(a1, n1)])
     set_world_turn(local, rig, bone, r @ (f0.T @ f1))
+
+
+def mixed(a, b, share):
+    """A place and turn `share` of the way from `a` to `b` (4x4s), eased in and out."""
+    w = share * share * (3.0 - 2.0 * share)
+    out = np.eye(4)
+    u, _, vt = np.linalg.svd((1.0 - w) * a[:3, :3] + w * b[:3, :3])
+    out[:3, :3] = u @ vt
+    out[3, :3] = (1.0 - w) * a[3, :3] + w * b[3, :3]
+    return out
 
 
 def solve_chain(local, rig, chain, place, turn, hint):
@@ -256,6 +270,7 @@ class Retarget:
         self.reach = 0.0   # the longest reach of an arm over the samples, a share of its length
         self.short = 0.0   # the farthest the chest stays from 0.69d's place (0.26g's hips too far), m
         self.error = 0.0   # the made tracks' largest turn from the motion between two samples, radians
+        self.away = 0.0    # the farthest the donor takes the other hand from its stance hold on the gun, m
 
     def final(self, local):
         """A pose with the reference hands clip added: a bone's turn after the base's, places added
@@ -310,7 +325,17 @@ class Retarget:
                 local[bone] = (d_local[bone][0] @ s1.local[bone].T @ s0.local[bone], local[bone][1])
             chain = solved(side)
             # the hand's place on the gun: the donor's move from its stance's, on ours
-            hand = s0.hand[side] @ inv(s1.hand[side]) @ relative(theirs, chain[2], GUN) @ gun
+            on_gun = relative(theirs, chain[2], GUN)
+            hand = s0.hand[side] @ inv(s1.hand[side]) @ on_gun @ gun
+            away = float(np.linalg.norm(on_gun[3, :3] - s1.hand[side][3, :3]))
+            if side != GRIP and away > HELD:
+                # off the gun: where the donor has it in the view, from its stance's place there, on ours
+                seen = relative(theirs, chain[2], EYE)
+                free = np.eye(4)
+                free[:3, :3] = seen[:3, :3] @ s1.seen[side][:3, :3].T @ s0.seen[side][:3, :3] @ turn
+                free[3, :3] = (seen[3, :3] - s1.seen[side][3, :3] + s0.seen[side][3, :3]) @ turn + eye[3, :3]
+                hand = mixed(hand, free, min((away - HELD) / (FREE - HELD), 1.0))
+            self.away = max(self.away, away if side != GRIP else 0.0)
             start(chain)
             self.reach = max(self.reach, solve_chain(local, rig, chain, hand[3, :3], hand[:3, :3],
                                                      bend(chain, hand[3, :3])))

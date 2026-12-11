@@ -31,7 +31,7 @@ sys.path.insert(0, str(HERE))
 import handling  # noqa: E402
 from handling import ce, clips  # noqa: E402
 
-ID, VERSION = 'weapon-handling-069', '1'
+ID, VERSION = 'weapon-handling-069', '2'
 CLIPS = 'animations/single/weapons/'
 DONOR = CLIPS + 'base/player/1st_view/'
 DEST = CLIPS + 'srp_handling_069/'
