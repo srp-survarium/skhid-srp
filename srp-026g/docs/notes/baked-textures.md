@@ -214,7 +214,58 @@ asynchronous, the cost is the GPU work the game waited for.
   16-player match: 115 bakes at once, "56 saves not written yet hold 127 MB"): 210 such misses of
   three textures in 13 minutes. Now the record of a bake with no save goes right after the tail
   lists it (`bake.free`), with its bytes; the next query of its path finds none and bakes it, and
-  saves it if the saves have room by then.
+  saves it if the saves have room by then. (Patch 121's `bake.free` did this until 2026-12-10;
+  since then patch 70's `on_listed` does, for every tail: "A bake's texture streamed with no
+  file behind it" below.)
+- **A bake's texture streamed with no file behind it** (2026-12-10). The owner's logs since
+  2026-10-20 hold 1105 lines "cook of 'user_data/streamed_textures/<name>.dds' [quid N][class 5]
+  failed"; since 2026-12-04, 11 of the 13 games with such lines also logged "used, not saved".
+  - **Who asks.** A diagnostic hook on query_resources (0xE5B60) in a headless replay of the live
+    match rec026g_20261208-195849 (rev90 exe and content, a copy of the owner's kept 3 GiB folder):
+    of the requests for those paths, 2113 came from the texture streamer (scene::process_streaming
+    0x154020, its query at 0x154875, called from renderer::render each frame) and 446 from the
+    baker's own translate_query (0x12D58B). Every one of the failed loads (337 in one run, 95 and
+    105 in two more: the run times vary) was the streamer's, of a path whose bake had been "used,
+    not saved" (traced: its tail made no save, so patch 121 had not listed it; no baker look-up of
+    it near the failure). The baker's list was right; the texture was not.
+  - **Why the streamer reads it.** A baked texture is made by create_texture_from_memory
+    (0x3BD030), which puts it on the texture streamer (+2Dh set from the streaming option,
+    0x3BD0EB), with the path it was named after. gather_streamable_textures (0x154FA0) takes every
+    texture of a drawn model with +2Dh set and 5 mips or more (0x155032, 0x15503C); the streamer
+    drops its mips when it is far or the pools are full and loads them again from the file by its
+    name when it is near (client_patch.md 3.99). A failed load is dropped (on_textures_loaded
+    0x154C30 queues a ready entry with no data) and asked again next batch.
+  - **What a player sees** (from the code; not seen headless, the replay has no input): an item
+    whose bake was used and not saved (patch 121's saves at their 128 MB bound: 52 to 93 saves not
+    written yet in the owner's games, during a match's load) is drawn sharp at first; once the
+    streamer has dropped its mips it cannot load them again, and the camouflage and decals stay
+    blurred, near or far, until that item is baked again and saved (a new model of it: a respawn, a
+    kit change, another player in the same item), or for the rest of the match. The owner's game of
+    2026-12-09 20:49: `srpw1_e75a2595984c21d8` d, n and s failed 11 times from 20:53:08 to
+    20:54:10.111, its bake was completed (and written) at 20:54:10.256; its f, baked with them at
+    the match's load, had been written at 20:50:30. In the same game 4 armour parts failed for ten
+    minutes (55 to 104 times each), to the match's end. Names the patch log gives ("used, not
+    saved", the first a second) failed after it in 9 of 23 cases, e.g. `srpw1_fda4efc6f0d0a641n`
+    (2026-12-07 12:15:12) and `srpw1_6443249c57795355n` (2026-12-08 19:25:19).
+  - **Also** a saved bake is listed before its file is written (the tail's push_back, then the
+    resources manager writes the file and mounts it, then the query ends and its save is
+    destroyed): in the replay 1.9 s from the listing to the save's end (median; 3 s p90, 4 s at
+    most, 223 saves). A look-up of the path then loads a file that is not there yet; none was seen
+    failing, but the state is the same.
+  - **The fix** (patch 70's `on_listed` at `bake.free`, after patch 121's hook, and `on_written` at
+    `save.freed`): a baked texture comes off the streamer (+2Dh 0) at its listing, so it keeps the
+    mips it was made with. A saved bake is held (one reference) and given to every query of its
+    path until its save is destroyed; then, on the list's thread (the save is destroyed on another,
+    measured: the resources manager's), it goes back on the streamer as it was and the reference is
+    let go. A bake with no save is not listed (as before) and its texture is never streamed: no
+    file will be behind it. So the streamer reads only files that are there, and the list names
+    only files written or bakes held.
+  - **Memory.** Nothing more is kept in the address space: a held texture is one reference to a
+    texture its model holds anyway, for the save's life (1.9 s median), at most 288 of them; the
+    DDS bytes are the save's, as before (128 MB at most). A texture off the streamer keeps the mips
+    it was made with: video memory a streamed one could have given back while far; each is 0.7 to
+    5.6 MB (2048x2048: 2.7 MB BC1, 5.3 MB BC3), a bake not saved for the rest of its life, a saved
+    one for about 2 s. No bake or cache format change (the bytes a bake makes are the same).
 - The managed resources: a bake on the GPU holds its model instance and its levels' stagings (up to
   5.6 MB) until it completes; at most 8 bakes. Level 0 and the mips are let go at the issue, the bake
   targets by on_textures_loaded as stock, and the textures made are the game's. So the patch keeps no

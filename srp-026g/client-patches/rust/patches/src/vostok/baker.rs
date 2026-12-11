@@ -175,7 +175,34 @@ impl Texture {
             }
         }
     }
+
+    /// Taken off the texture streamer (+2Dh 0: gather_streamable_textures
+    /// 0x155032 leaves it out, so process_streaming never drops its mips nor
+    /// loads them again from its file): it keeps the mips it was made with.
+    /// What it had, to give back ([`Texture::restream`]). The caller holds a
+    /// reference.
+    pub fn unstream(self) -> Streamed {
+        // SAFETY: a texture alive (a reference held); one byte the render
+        // thread only reads, the game's own writes plain stores.
+        unsafe {
+            let flag = self.0.streamed();
+            let was = read(flag);
+            flag.write_volatile(0);
+            Streamed(was)
+        }
+    }
+
+    /// The streamer's flag given back as [`Texture::unstream`] found it. The
+    /// caller holds a reference.
+    pub fn restream(self, was: Streamed) {
+        // SAFETY: as unstream.
+        unsafe { self.0.streamed().write_volatile(was.0) }
+    }
 }
+
+/// A texture's texture-streamer flag as it was before [`Texture::unstream`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Streamed(u8);
 
 /// A query that waits for another's texture: what giving it the texture, or
 /// making it again, needs.
@@ -461,6 +488,50 @@ impl Made {
             })
         }
     }
+}
+
+/// The save of a bake's file: its descriptor's address, an id never read
+/// through. The tail makes it (make_save_descriptor, or patch 121's
+/// `bake.save`) and its query carries it (+0E0h); ~query_result destroys it
+/// (`save.freed`) once the resources manager has written the file and
+/// mounted it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SaveId(u32);
+
+/// `bake.free`, process_compression's tail right after its record's
+/// push_back (0x12F3F2): the record listed is the list's last
+/// ([`List::newest`]); the texture the tail made (in the surface's slot, a
+/// reference the frame's until the epilogue); the save its query carries
+/// for its file, none when the tail made none (no file will be written).
+#[derive(Clone, Copy, Debug)]
+pub struct Listed {
+    pub texture: Option<Texture>,
+    pub save: Option<SaveId>,
+}
+
+impl Listed {
+    pub fn at(ctx: &Context<'_>) -> Option<Listed> {
+        // SAFETY: process_compression's frame at the site (ESP as at
+        // `bake.baked`), its locals: the texture and the query, alive while
+        // the tail runs; the query's save as the tail wrote it (0x12F2FA).
+        unsafe {
+            let frame = raw::site::bake_free::frame(ctx)?;
+            let query = frame.query()?;
+            Some(Listed {
+                texture: frame.texture().map(Texture),
+                save: query.save().map(|save| SaveId(save.address())),
+            })
+        }
+    }
+}
+
+/// `save.freed`, ~save_descriptor's start: the save destroyed. Its query is
+/// done with it, after the resources manager wrote the file and mounted it
+/// (0.10b `device_manager::on_query_processed`, then the query's end).
+pub fn save_freed(ctx: &Context<'_>) -> Option<SaveId> {
+    // SAFETY: the site's ESI: the descriptor, alive at its destructor's
+    // start; only its address is taken.
+    unsafe { raw::site::save_freed::descriptor(ctx) }.map(|descriptor| SaveId(descriptor.address()))
 }
 
 /// `bake.finish`, finish_query's start (stdcall: the query, the result,

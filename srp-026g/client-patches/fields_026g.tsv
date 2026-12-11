@@ -936,6 +936,7 @@ vostok::render::save_site_frame	bytes	0x0	ptr<vostok::resources::save_bytes>	ESP
 vostok::render::save_site_frame	separator	0x5F8	u8	the '/' the site's instruction writes ([esp+5F8h])
 vostok::resources::save_bytes	data	0x0	ptr<u8>	the bytes (the DDS buffer, EBX, stored at 0x12F2E0)
 vostok::resources::save_bytes	size	0x4	u32	their count (0x12F2C5)
+vostok::resources::query_result_for_cook	save	0xE0	ptr<vostok::resources::save_descriptor>	the save of a generated resource the query carries (process_compression 0x12F2FA writes make_save_descriptor's result; 0: none); finish_translated_query 0x109BD0 puts a query with one on the save list, and ~query_result 0xF1135 destroys it (0x10A050)
 vostok::resources::save_descriptor	data	0x0	ptr<u8>	the bytes the save writes (the writer reads data and size alone)
 vostok::resources::save_descriptor	size	0x4	u32	their count
 vostok::resources::save_descriptor	owns	0x8	u8	1: its destructor 0x10A050 frees the data (mt_free's 0x106FC0), as make_save_descriptor sets it; 0: the data is not its
@@ -1348,6 +1349,7 @@ vostok::render::texture_registry_node	left	0x8	ptr<vostok::render::texture_regis
 vostok::render::texture_registry_node	right	0xC	ptr<vostok::render::texture_registry_node>	the right child, 0 for none (0x405494)
 vostok::render::texture_registry_node	name	0x10	ptr<u8>	the key's characters, NUL-terminated (a buffer string's begin; get_texture_video_memory_size's strstr 0x3BE295)
 vostok::render::texture_registry_node	texture	0x124	ptr<vostok::render::res_texture>	the value, the registered texture (0x3BE2AA)
+vostok::render::res_texture	streamed	0x2D	u8	1: the texture streamer manages it (gather_streamable_textures 0x154FA0 takes only a texture with it set, 0x155032, and 5 mips or more, 0x15503C): process_streaming then drops and loads its mips from its file by its name (0x154875, class 5 of the name, e.g. user_data/streamed_textures/<bake>.dds); create_texture_from_memory sets it from the streaming option (0x3BD0EB), load_texture from its argument (0x3BE38E)
 vostok::render::res_texture	memory	0x30	u32	m_mem_usage: the texture's video memory, bytes (get_texture_video_memory_size 0x3BE2B0 sums it)
 vostok::render::resource_manager	unpooled_vertex_bytes	0x881A0	u32	the bytes of the vertex buffers that are their own D3D11 buffer, not a range of the vertex pool: the dynamic ones, and those the pool had no room for (untyped_buffer::untyped_buffer adds the size at 0x3D14E7, its release 0x3D16D8 takes it off)
 vostok::render::resource_manager	unpooled_index_bytes	0x881A4	u32	the same of the index buffers (0x3D14D2, 0x3D16CD)
