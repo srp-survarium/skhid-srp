@@ -4554,6 +4554,7 @@ st_srp_regeneration_delay	Regeneracija posle
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova izdržljivosti
 st_srp_regeneration_to	Regeneracija do %1$s traje
+st_srp_render_scale	Razmera 3D iscrtavanja
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Kako igra upravlja grafičkom karticom. Važi posle ponovnog pokretanja.\n+ Vulkan: glađe na nekim računarima\n- Vulkan troši više memorije i može da se sruši na nekim AMD karticama
