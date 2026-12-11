@@ -109,6 +109,32 @@ pub struct BatterySpawner {
     pub layer: String,
 }
 
+/// Mode 3's charging station (`server_objects.victory_item_spawn_points[]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Station {
+    pub position: Vec3,
+    /// What the match's draw of the stations in play reads of it ([`crate::stations`]); `None` from a map data file older
+    /// than version 9.
+    pub draw: Option<StationDraw>,
+}
+
+impl Station {
+    /// A station with no draw data (a test's, or one of an older file).
+    pub fn at(position: Vec3) -> Self {
+        Self { position, draw: None }
+    }
+}
+
+/// A station's part in the draw.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StationDraw {
+    /// `spawners_weight`.
+    pub weight: u32,
+    /// Its battery spawners (`attached_objects.spawners[].name`, each a spawner's `full_name`), as indexes into
+    /// [`MapData::battery_spawners`], in the project's order.
+    pub spawners: Vec<u32>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum ZoneKind {
@@ -661,8 +687,8 @@ pub struct MapData {
     pub spawns: Vec<Spawn>,
     pub containers: Vec<Container>,
     pub battery_spawners: Vec<BatterySpawner>,
-    /// Mode 3's charging stations.
-    pub stations: Vec<Vec3>,
+    /// Mode 3's charging stations, in the project's order (the draw's).
+    pub stations: Vec<Station>,
     pub zones: Vec<Zone>,
     pub anomalies: Vec<Anomaly>,
     /// What the anomaly cores name of their artefacts, for the cores that name any (none in a
@@ -780,7 +806,9 @@ impl MapData {
                 use_shapes: shapes_of(container),
             });
         }
+        let mut spawner_names: HashMap<&str, u32> = HashMap::new();
         for spawner in children(server, "victory_item_spawners") {
+            spawner_names.insert(str_or(spawner, "full_name"), map.battery_spawners.len() as u32);
             let position = point_at(spawner, "position");
             map.battery_spawners.push(BatterySpawner {
                 position,
@@ -795,7 +823,20 @@ impl MapData {
         // (empty) copy at the top too.
         for source in [server, root] {
             for station in children(source, "victory_item_spawn_points") {
-                map.stations.push(point_at(station, "position"));
+                let attached = station.get("attached_objects").unwrap_or(&empty);
+                let spawners = children(attached, "spawners")
+                    .into_iter()
+                    .map(|named| {
+                        let name = str_or(named, "name");
+                        spawner_names.get(name).copied().ok_or_else(|| {
+                            Error(format!("{project}: a station names the battery spawner {name:?}, which the project lacks"))
+                        })
+                    })
+                    .collect::<Result<Vec<u32>, Error>>()?;
+                map.stations.push(Station {
+                    position: point_at(station, "position"),
+                    draw: Some(StationDraw { weight: i32_or(station, "spawners_weight", 0).max(0) as u32, spawners }),
+                });
             }
         }
         let container_objects: HashMap<&str, &ConfigValue> = children(root, "client_objects")
@@ -900,7 +941,7 @@ impl MapData {
         let mut seeds: Vec<Vec3> = self.spawns.iter().map(|s| s.position).collect();
         seeds.extend(self.battery_spawners.iter().map(|b| b.item));
         seeds.extend(self.containers.iter().map(|c| c.position));
-        seeds.extend(self.stations.iter().copied());
+        seeds.extend(self.stations.iter().map(|s| s.position));
         seeds
     }
 
@@ -938,7 +979,7 @@ impl MapData {
         let mut points: Vec<Vec3> = self.spawns.iter().map(|s| s.position).collect();
         points.extend(self.containers.iter().map(|c| c.position));
         points.extend(self.battery_spawners.iter().map(|s| s.item));
-        points.extend(self.stations.iter().copied());
+        points.extend(self.stations.iter().map(|s| s.position));
         points.extend(self.zones.iter().map(|z| z.position));
         let mut margin = margin;
         if ((hi.x - lo.x) < 20.0 || (hi.z - lo.z) < 20.0) && !points.is_empty() {

@@ -81,7 +81,25 @@ pub(crate) fn soak_volume(
     );
     bots.map_ready(world.clone());
     let tickets = (win == 0).then_some(tdm_tickets);
-    let mut game = Game::new(world, &teams, seed, tickets, timed_s.map(|s| s * 1000));
+    // Timed batteries by the game's rule (`standin_timed.rs`) on the soak's field: its two stations, both in play, the
+    // first with the spawner at it and the second with the other two, so three batteries, one every `timed_s` give or
+    // take a quarter of it.
+    let timed = timed_s.map(|every_s| {
+        let stations: Vec<mapdata::project::Station> = world
+            .map
+            .stations
+            .iter()
+            .zip([vec![0], vec![1, 2]])
+            .map(|(station, spawners)| mapdata::project::Station {
+                position: station.position,
+                draw: Some(mapdata::project::StationDraw { weight: 1, spawners }),
+            })
+            .collect();
+        let drawn = mapdata::stations::draw(&stations, 0x8000_50AC ^ seed as u32, 2, 3).expect("the soak's draw");
+        let places: Vec<Vec3> = world.map.battery_spawners.iter().map(|s| s.item).collect();
+        super::standin_timed::TimedSpawns::new(drawn, &places, every_s * 1000, every_s * 250)
+    });
+    let mut game = Game::new(world, &teams, seed, tickets, timed);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.volume = volume;
     for place in 0..teams.len() {
