@@ -322,3 +322,5 @@ pub mod input_timeline;
 pub mod task_join;
 // patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
 pub mod input_list_room;
+// patch 353: a game keeps 21 states of its world, a second, not 11 (the server's word on a late own input lands inside it)
+pub mod history_depth;

@@ -34,7 +34,9 @@ load (`vostok::desync::LoadKind` tells them apart by caller):
 
 Facts about the history and the rest of the lifecycle:
 - **History depth.** (`max_ping_time_in_ms` + 250) / 50 + 1 items (0x2CBFDC), so 11 items at the
-  default 250 ms. A rollback reaches about 550 ms back. `max_ping_time_in_ms` goes up to 1000, which
+  default 250 ms, and 21 at least from patch 353 on (`resync_line_loss.md`). A rollback reaches
+  about 550 ms back for a relayed input (the event horizon, which patch 353 leaves) and up to a
+  second back for the server's answer on an own input. `max_ping_time_in_ms` goes up to 1000, which
   is 26 items. `-debug_hash_mismatch` keeps 128 items (6.4 s).
 - **Places.** A place is never given to another player: the late join appends places.
 - **Players.** A place's three kit players live as long as the place.
@@ -399,8 +401,8 @@ because it only grows. Patches that rebind ids give up that property without say
    - At a load of T, `at(T)` gives T's value. A tick older than the oldest held, or a tick of another
      timeline (after a server world), is `Missing { tick, held }`: an error with its facts, never a
      neighbour's value.
-   - `N` must cover the history: (`max_ping_time_in_ms` + 250) / 50 + 1 items, 11 by default and 26
-     at most. `-debug_hash_mismatch`'s 128 items need a bigger `N`, or a refusal.
+   - `N` must cover the history: 21 items (patch 353), 26 with the largest `max_ping_time_in_ms`.
+     `-debug_hash_mismatch`'s 128 items need a bigger `N`, or a refusal.
 
    This is the home for weapon_pickup's binding of reserved ids to copies.
 4. **`Present<T>` (classes d and f; proposed)**, for drawing, sound and interface. It is a check, not

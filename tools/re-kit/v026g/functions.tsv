@@ -2931,3 +2931,8 @@ va	status	ref_021d	name
 0x00322830	observed	0x001fed48	survarium::bullet_manager::emit_bullet
 0x0001a390	reviewed	0x00016621	vostok::engine::engine_world::logic
 0x0001f190	reviewed	0x000198a5	vostok::render::world::end_frame_logic
+0x002d3ea0	verified		survarium::game_state_history::construct_pool [descriptive]
+0x002d3f90	verified		survarium::game_state_history::allocate_item [descriptive]
+0x002d4c30	verified		survarium::game_state_history::unlink_oldest [descriptive]
+0x002d3c20	verified		survarium::game_state_history::item_at_or_before [descriptive]
+0x0027e6b0	verified		survarium::game_state_history::item_before [descriptive]
