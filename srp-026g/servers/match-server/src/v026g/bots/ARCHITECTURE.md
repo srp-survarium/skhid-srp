@@ -116,6 +116,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `friends.rs`: holding fire while a teammate is in the line of fire.
 - `stock.rs`: what a bot has to use: its kits' drugs as the HUD shows them (`Pantry`).
 - `traps.rs`: the bear-trap habit: when and where a bot puts a trap down.
+- `traps/`: the unit tests of `traps.rs`: `traps/tests.rs` and `traps/item_eye_tests.rs`.
 - `trap_react.rs`: a bot and an enemy trap: the chance to notice it, and shooting it.
 
 ### Plays and team jobs
