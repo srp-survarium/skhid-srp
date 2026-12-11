@@ -127,13 +127,30 @@ pub(crate) fn settle_near(world: &Collision, s: &Settings, feet: Vec3, takes: im
     }
 }
 
-/// [A389] Whether the client's walk tick holds a standing body come down onto `feet` (as [`rests_at`] brings it, `room` the
-/// floor's room over a standing body) on the ground there: in [`REST_STEPS_MAX`] steps with no keys, once it has landed it never
-/// drops more than `step` under the ground it last stood on while off the ground (it falls off). A body sliding down a slope
-/// steeper than standing still holds (`need_slide` 0x7BC20, from 40 deg) stays on the ground: held, the slope is walked
-/// (Chemical Plant (33.18, 12.28, -14.32), a ramp 3 players stood on: it slides at 1 m/s, on the ground every step). Chemical
-/// Plant's broken slab drops it 4-5 m to the ground: not held.
-pub(crate) fn holds(world: &Collision, s: &Settings, feet: Vec3, room: f32, step: f32) -> bool {
+/// What the hold test saw of a standing body come down onto a floor ([`held`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hold {
+    /// It landed, and never dropped more than a step under the ground it last stood on.
+    Held,
+    /// It never came onto the ground and never dropped more than a step under the floor, and stood still at the end
+    /// ([`STILL_STEPS`] steps): wedged in the faces where it was put. Not a floor's hold, and not a fall.
+    Jammed,
+    /// It dropped more than a step under the ground it last stood on (it falls off), or it never came onto the ground and
+    /// was still moving at the end.
+    Fell,
+}
+
+/// [A389] What the client's walk tick does with a standing body come down onto `feet` (as [`rests_at`] brings it, `room` the
+/// floor's room over a standing body): in [`REST_STEPS_MAX`] steps with no keys, [`Hold::Held`] when it has landed and never
+/// drops more than `step` under the ground it last stood on while off the ground (it falls off: [`Hold::Fell`]). A body
+/// sliding down a slope steeper than standing still holds (`need_slide` 0x7BC20, from 40 deg) stays on the ground: held, the
+/// slope is walked (Chemical Plant (33.18, 12.28, -14.32), a ramp 3 players stood on: it slides at 1 m/s, on the ground every
+/// step). Chemical Plant's broken slab drops it 4-5 m to the ground: not held.
+///
+/// A body that never lands is told apart ([`Hold::Jammed`], [`Hold::Fell`]) for the tied floors' rule
+/// (`grid::held_floors`): level_05 (-15.62, 4.61, 2.41), a floor under a ceiling 5 cm over a standing body, holds it in seven
+/// orders of a tie's contacts and in the eighth keeps it still 3 cm over the floor with no step finding ground.
+pub(crate) fn held(world: &Collision, s: &Settings, feet: Vec3, room: f32, step: f32) -> Hold {
     let over = PUT_OVER_M.min(room).max(0.005);
     let start = out_of_walls(world, feet + Vec3::new(0.0, over, 0.0));
     let mut body = Controller::standing_at(start);
@@ -143,24 +160,37 @@ pub(crate) fn holds(world: &Collision, s: &Settings, feet: Vec3, room: f32, step
     // held (the exe review of #1914, Mamayev Kurgan (-22.851, 121.875): 1.73 m under the floor, counted held).
     let mut ground = feet.y;
     let mut landed = false;
+    let mut stood = 0;
     for _ in 0..REST_STEPS_MAX {
+        let before = body.feet();
         body.velocity.y = body.velocity.y.min(-FALL_MPS);
         let notes = body.tick(world, DT, s, still);
         let y = body.feet().y;
+        stood = if (body.feet() - before).length() < 1e-3 { stood + 1 } else { 0 };
         // On the ground only where the step's own down sweep found it (`step_down` 0x7E1B0): `on_ground` 0x7EF90 is the jump's
         // gate and stays true while a body walked off an edge falls its first 0.69 m (the exe's tick, a 2 m ledge).
         if !notes.airborne && !body.jumping && body.on_ground(s) {
             if ground - y > step {
-                return false;
+                return Hold::Fell;
             }
             ground = y;
             landed = true;
         } else if ground - y > step {
-            return false;
+            return Hold::Fell;
         }
     }
-    // Never landed: it fell the whole time.
-    landed
+    match landed {
+        true => Hold::Held,
+        // Never landed: wedged where it was put, or falling the whole time.
+        false if stood >= STILL_STEPS => Hold::Jammed,
+        false => Hold::Fell,
+    }
+}
+
+/// [A389] Whether the client's walk tick holds a standing body come down onto `feet` ([`held`]: [`Hold::Held`]).
+#[cfg(test)]
+pub(crate) fn holds(world: &Collision, s: &Settings, feet: Vec3, room: f32, step: f32) -> bool {
+    held(world, s, feet, room, step) == Hold::Held
 }
 
 /// [body physics S6b] Where the client's walk tick rests a standing body come down onto `feet` ([`rests_at`]).

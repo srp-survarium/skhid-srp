@@ -144,12 +144,15 @@ pub const CELL: f32 = 0.25;
 /// The version of what [`WalkGrid::build`] gives, in [`grid_key`]: raised
 /// with any change to the build that changes a grid (the pinned digest
 /// test in `grid.rs` fails until then), so a stored or shared grid of the
-/// old build is never taken for the new. 17: [tie-safe] a play of the builder whose queries meet a tie that turns on the
+/// old build is never taken for the new. 18: [tie-safe] a tie may take away, never promote: a link's press is not chosen over
+/// the content order's own where the settling made another come out priced higher (`grid::rim`, `pinned`), and a floor
+/// the orders differ on is taken only where a body falls off it in one of them, not where it is only kept still where it was
+/// put (`grid::held_floors`). 17: [tie-safe] a play of the builder whose queries meet a tie that turns on the
 /// order of its contacts is played again in the content order turned round, and where the two answers differ the one that
 /// claims less is taken (`controller::ties`: no link, a floor not held, a drop refused): some floors and links of every map
 /// change. 16: [content order] the walker faces of a box are offered in the order of their content, not the faces' tree's
 /// (`controller::Collision::faces_in`): the nearest-face questions and the rays keep the first face at an equal measure.
-pub const GRID_ALGO: u32 = 17;
+pub const GRID_ALGO: u32 = 18;
 /// The same for the gap links' pass ([`grid::gap`]), in [`grid_key_with_links`]
 /// only when a build makes them ([`OffMeshLinks::Gaps`]): a grid without
 /// them keys, builds and writes as before they were made. 5: [A385] the off-link record carries the share and a sprint link's

@@ -471,14 +471,16 @@ impl WalkGrid {
         kits: Kits,
         ground: jump::Ground,
     ) -> FastOut {
-        // [tie-safe] Settled: a flight that lands in one order of a tie's contacts and not in the other does not land.
-        ties::settled_by(
+        // [tie-safe] Settled: a flight that lands in one order of a tie's contacts and not in the other does not land. The
+        // content order's own landing goes beside it ([`FastOut::content`]).
+        let (settled, content) = ties::settled_with_content(
             ties::Site::Fast,
             2,
             || self.fly_fast_played(world, s, a, way, aim, r, lands, kits, ground),
             |x, y| x.lands == y.lands,
-            |x, _| FastOut { lands: false, flights: x.flights },
-        )
+            |x, _| FastOut { lands: false, ..x },
+        );
+        FastOut { content: content.lands, ..settled }
     }
 
     /// [`Self::fly_fast`]'s flight as played once, in the thread's order.
@@ -512,7 +514,7 @@ impl WalkGrid {
                 if began.is_some() {
                     super::profile::add(super::profile::FAST_AFTER_FAIL, l.after_fail as u64, 0);
                 }
-                FastOut { lands: l.all, flights: l.flights }
+                FastOut { lands: l.all, flights: l.flights, content: l.all }
             }
         };
         if let Some(began) = began {
@@ -573,16 +575,27 @@ impl WalkGrid {
             let n = Neighbour { side: n.side + aim.side_m(), turn: n.turn + aim.turn_rad(), ..n };
             let at = jump::press_point(takeoff, way, lead, n);
             if self.floor_under(at).is_some_and(|f| !self.can_stand(f)) {
-                return None;
+                return (None, false);
             }
-            // [tie-safe] Settled: a neighbour that lands in one order of a tie's contacts and not in the other does not land.
-            ties::settled_by(
+            // [tie-safe] Settled: a neighbour that lands in one order of a tie's contacts and not in the other does not land. With
+            // it, whether it lands in the content order's own play.
+            let (settled, content) = ties::settled_with_content(
                 ties::Site::Neighbour,
                 2,
                 || crate::motion::flights::press_flights_land(world, s, takeoff, way, kind, lead, n, kits, ground, ok),
                 |x, y| x.map(|l| l.all) == y.map(|l| l.all),
                 |x, _| x.map(|l| crate::motion::flights::Landed { all: false, ..l }),
-            )
+            );
+            (settled, content.is_some_and(|l| l.all))
+        };
+        // [tie-safe] A neighbour of a press only the content order lands ([`Lost`]): its play in the content order alone.
+        let fly_content = |kind: Kind, lead: f32, n: Neighbour, ok: &dyn Fn(&[FlightStep]) -> bool| {
+            let n = Neighbour { side: n.side + aim.side_m(), turn: n.turn + aim.turn_rad(), ..n };
+            let at = jump::press_point(takeoff, way, lead, n);
+            if self.floor_under(at).is_some_and(|f| !self.can_stand(f)) {
+                return false;
+            }
+            ties::plain(|| crate::motion::flights::press_flights_land(world, s, takeoff, way, kind, lead, n, kits, ground, ok)).is_some_and(|l| l.all)
         };
         // Step 1: every press at the press itself: the floors its flights land on (one, or one per sprint variant).
         let mut flown: Vec<(Kind, f32, Vec<Option<NodeId>>)> = Vec::new();
@@ -598,10 +611,12 @@ impl WalkGrid {
                 floors: fl.iter().map(|st| lands(st)).collect(),
             })
         };
+        // [tie-safe] The floors each press's own flights land on in the content order's own play, in `flown`'s order.
+        let mut content: Vec<Vec<Option<NodeId>>> = Vec::new();
         for (kind, leads) in presses {
             for &lead in leads {
                 // [tie-safe] Settled ([`OwnFlown::unsettled`]).
-                let own = ties::settled(ties::Site::Scan, 2, || own_flown(*kind, lead), OwnFlown::unsettled);
+                let (own, own_content) = ties::settled_with_content(ties::Site::Scan, 2, || own_flown(*kind, lead), |x, y| x == y, OwnFlown::unsettled);
                 let floors = own.map_or_else(Vec::new, |own| {
                     flights += own.floors.len();
                     near |= own.near;
@@ -609,20 +624,22 @@ impl WalkGrid {
                     own.floors
                 });
                 flown.push((*kind, lead, floors));
+                content.push(own_content.map_or_else(Vec::new, |own| own.floors));
             }
         }
         let step1 = prof.map(|(began, _)| (super::profile::nanos(began), flights));
         // A press is a candidate when some flight of it lands: a sprint press some of whose variants land is a way a client
         // makes (the owner's rule, 2026-11-13: teach, do not cut), onto the floor the most of its variants land on; its share
         // counts only neighbours where every variant lands (A385-FORMAT §2, rule (b)), so it may be 0 (the largest price).
-        let landings: Vec<Landing> = flown
-            .iter()
-            .filter_map(|(kind, lead, floors)| {
-                let on = |f: NodeId| floors.iter().filter(|&&g| g == Some(f)).count();
-                let to = floors.iter().flatten().copied().max_by_key(|&f| (on(f), std::cmp::Reverse(f)))?;
-                Some(Landing { kind: *kind, lead: *lead, to })
-            })
-            .collect();
+        let landing = |kind: Kind, lead: f32, floors: &[Option<NodeId>]| {
+            let on = |f: NodeId| floors.iter().filter(|&&g| g == Some(f)).count();
+            let to = floors.iter().flatten().copied().max_by_key(|&f| (on(f), std::cmp::Reverse(f)))?;
+            Some(Landing { kind, lead, to })
+        };
+        let landings: Vec<Landing> = flown.iter().filter_map(|(kind, lead, floors)| landing(*kind, *lead, floors)).collect();
+        // [tie-safe] The presses that land in the content order's own play: with those that land settled, the presses the
+        // content order chooses among ([`press_onto`], [`pinned`]).
+        let content_landings: Vec<Landing> = flown.iter().zip(&content).filter_map(|((kind, lead, _), floors)| landing(*kind, *lead, floors)).collect();
         // Step 2: the floors. The jumps' floor is chosen among the jumps' landings alone ([S1]: the sprint climbs, flown at
         // every lead, would outnumber them and move a jump's link off its floor; Vector Laboratory, 6 floors whose only way in
         // was such a jump), and the climb competes there when it lands there too. A climb landing on another floor makes a
@@ -640,12 +657,23 @@ impl WalkGrid {
         // [press rest] Whether a press's run-up rest is on the take-off's own floor ([`WalkGrid::rest_on_takeoff`]); every press
         // rests there with the switch off.
         let backs = self.body.press_rest_centre.then(|| slow_backs(s, body_cap));
+        let rest_of = |on: bool| if on { Rest::On } else { Rest::Off };
+        // The settled rest, and the content order's own.
         let rest_on = |kind: Kind, lead: f32| match &backs {
-            None => Rest::Unjudged,
+            None => (Rest::Unjudged, Rest::Unjudged),
             // [tie-safe] Settled: a rest on the take-off's floor in one order of a tie's contacts alone is off it.
-            Some(b) if ties::settled(ties::Site::PressRest, 2, || self.rest_on_takeoff(world, s, takeoff, way, aim, kind, lead, b), |_, _| false) => Rest::On,
-            Some(_) => Rest::Off,
+            Some(b) => {
+                let (settled, content) =
+                    ties::settled_with_content(ties::Site::PressRest, 2, || self.rest_on_takeoff(world, s, takeoff, way, aim, kind, lead, b), |x, y| x == y, |_, _| false);
+                (rest_of(settled), rest_of(content))
+            }
         };
+        // [tie-safe] The rest of a press only the content order lands ([`Lost`]): its play in the content order alone.
+        let rest_content = |kind: Kind, lead: f32| match &backs {
+            None => Rest::Unjudged,
+            Some(b) => rest_of(ties::plain(|| self.rest_on_takeoff(world, s, takeoff, way, aim, kind, lead, b))),
+        };
+        let own_plays = OwnPlays { flown: &flown, content: &content };
         // [builder cuts 3] The bound of step 3 ([`press_onto`]), off where the centre rule orders the presses; and a sweep's
         // bar ([`SweepBar`]): its first top alone, its presses not over the earlier aims beaten.
         let bound = score_bound() && backs.is_none();
@@ -657,7 +685,8 @@ impl WalkGrid {
             .iter()
             .map(|&to| {
                 let over = bar.and_then(|b| b.0.get());
-                let (onto, place) = press_onto(&flown, &landings, to, &|g| self.own_top(to, g), lands, &fly_land, &rest_on, bound, over, &mut flights, &mut fast);
+                let flies = Flies { land: &fly_land, content: &fly_content, rest: &rest_on, rest_content: &rest_content };
+                let (onto, place) = press_onto(own_plays, &landings, &content_landings, to, &|g| self.own_top(to, g), lands, &flies, bound, over, &mut flights, &mut fast);
                 if let (Some(bar), Some(place)) = (bar, place)
                     && bar.0.get().is_none_or(|b| place > b)
                 {
@@ -690,7 +719,9 @@ impl WalkGrid {
             let one = [*l];
             // Kept whether or not it makes a link: that is its best press's bit 0 ([`finish_press`]), and which press is best
             // turns on the fastest kit's bits.
-            other_made.push(press_onto(&flown, &one, l.to, &|g| self.own_top(l.to, g), lands, &fly_land, &rest_on, bound, None, &mut flights, &mut fast).0);
+            // An other top's link is its one press's: no other press to choose, in any order.
+            let flies = Flies { land: &fly_land, content: &fly_content, rest: &rest_on, rest_content: &rest_content };
+            other_made.push(press_onto(own_plays, &one, &[], l.to, &|g| self.own_top(l.to, g), lands, &flies, bound, None, &mut flights, &mut fast).0);
         }
         let scan = PressScan { aim, made, others: other_made, flights, near, under, fast };
         if let (Some((began, before)), Some((step1_ns, step1_flights))) = (prof, step1) {
@@ -771,7 +802,7 @@ impl WalkGrid {
 ///
 /// [builder cuts 3] Only the best press's bits (and the best walking press's) are whole: a press beaten before it was scored
 /// in full ([`score_bound`]) keeps the bits known when it was beaten, the rest 0. Nothing but the choice of the best reads
-/// them ([`finish_scored`]).
+/// them ([`chosen`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Scored {
     pub(super) kind: Kind,
@@ -782,6 +813,23 @@ pub(super) struct Scored {
     pub(super) fast: Option<u32>,
     /// [press rest] Where its run-up rests ([`WalkGrid::rest_on_takeoff`]).
     pub(super) rest: Rest,
+    /// [tie-safe] [`Self::bits`] in the content order's own play (the same where no flight of the press met a tie that
+    /// turns on the order; with [`score_bound`], as far as the press was scored).
+    pub(super) content: u16,
+    /// [tie-safe] [`Self::rest`] in the content order's own play.
+    pub(super) content_rest: Rest,
+}
+
+/// [tie-safe] A press whose own flights land on a top in the content order's own play and not settled (they land otherwise
+/// in the order turned round): no press of the link, but one the content order may have chosen ([`pinned`]). Its bits and its
+/// rest are the content order's; its fastest kit's flight is one of its scan's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Lost {
+    pub(super) kind: Kind,
+    pub(super) lead: f32,
+    pub(super) bits: u16,
+    pub(super) fast: u32,
+    pub(super) rest: Rest,
 }
 
 /// [incremental grids (a)] A top's presses scored ([`press_onto`]), before the best is chosen ([`finish_onto`]).
@@ -789,6 +837,8 @@ pub(super) struct Scored {
 pub(super) struct OntoScan {
     pub(super) to: NodeId,
     pub(super) scored: Vec<Scored>,
+    /// [tie-safe] The presses only the content order lands on the top ([`Lost`]).
+    pub(super) lost: Vec<Lost>,
 }
 
 /// [incremental grids (a)] The fastest kit's flight of a scored press not flown yet: the press, and the top it must rest on.
@@ -804,6 +854,9 @@ pub(super) struct FastReq {
 pub(super) struct FastOut {
     pub(super) lands: bool,
     pub(super) flights: usize,
+    /// [tie-safe] Whether it lands in the content order's own play ([`WalkGrid::fly_fast`]): the same where the flight met no
+    /// tie that turns on the order.
+    pub(super) content: bool,
 }
 
 /// [incremental grids (a)] What [`WalkGrid::scan_press_with`] flew: step 2's floors and the other tops with their presses
@@ -868,11 +921,13 @@ fn fastest_neighbour() -> Neighbour {
 pub(super) fn finish_press(scan: &PressScan, fast: &[FastOut]) -> RimPress {
     assert_eq!(fast.len(), scan.fast.len(), "a fastest kit's flight for each of the scan's");
     let aim = scan.aim;
-    let made = scan.made.iter().map(|o| Made { aim, ..finish_onto(o, fast) }).collect();
+    // [tie-safe] A top whose press the settling promoted and whose content order's press did not survive makes no link
+    // ([`pinned`]).
+    let made = scan.made.iter().filter_map(|o| finish_onto(o, fast)).map(|m| Made { aim, ..m }).collect();
     let others = scan
         .others
         .iter()
-        .map(|o| finish_onto(o, fast))
+        .filter_map(|o| finish_onto(o, fast))
         .filter(|m| m.share.mask().is_some_and(|k| k.lands(0)))
         .map(|m| Made { aim, ..m })
         .collect();
@@ -1022,68 +1077,125 @@ pub(super) struct SweepBar(std::cell::Cell<Option<(u8, u8)>>);
 /// every one of its flights rests on that top, not on any top.
 ///
 /// [builder cuts 3] With `bound`, a press that cannot be the top's best is not scored further. A link carries its top's best
-/// press and its best walking press alone ([`finish_scored`]), by [`cand_order`]; a press's own bit and its lead neighbours that
+/// press and its best walking press alone ([`chosen`], [`made_of`]), by [`cand_order`]; a press's own bit and its lead neighbours that
 /// are step 1's presses are known before any neighbour is flown. The presses are scored in the order of their known landings,
 /// and before each neighbour of a press its highest place is taken (every neighbour not yet flown landing, and the fastest
 /// kit's): where a press scored in full is over that even with its own fastest kit's flight not landing, the press is beaten
 /// whatever its other neighbours and the fastest kit's flights do, and its neighbours are flown no more. A walking press goes on
 /// while it may be the best walking press. A beaten press stays in the scan with the bits known (the others 0: under its
 /// highest place, so the choice does not change) and with no fastest kit's flight ([`Scored::fast`]). The choice is
-/// [`finish_scored`]'s over every outcome of the fastest kit's flights, bit for bit. Not with the centre rule
+/// [`chosen`]'s over every outcome of the fastest kit's flights, bit for bit. Not with the centre rule
 /// ([`super::Body::press_rest_centre`]: its order reads more than a press's own bits), where every press is scored as before.
 /// With `bar` (a sweep's, [`SweepBar`]) a press not over it is beaten too; the second answer is the best place of the presses
 /// scored in full, each with its fastest kit's flight not landing.
+///
+/// [tie-safe] Beside each press's settled bits and rest go the content order's own ([`Scored::content`],
+/// [`Scored::content_rest`]: the first play's of each flight), and the presses only the content order lands on the top are
+/// scored in the content order alone ([`Lost`], from `content_landings`): what [`pinned`] chooses the content order's press
+/// from. With `bound`, a press beaten before it was scored in full has the content order's bits as far as it was scored: a
+/// top one of whose flights differed between the orders (or with a lost press) is scored again in full, with no bound and no
+/// bar.
 #[allow(clippy::too_many_arguments)]
 fn press_onto(
-    flown: &[(Kind, f32, Vec<Option<NodeId>>)],
+    own_plays: OwnPlays<'_>,
     landings: &[Landing],
+    content_landings: &[Landing],
     to: NodeId,
     same: &impl Fn(NodeId) -> bool,
     lands: &impl Fn(&[FlightStep]) -> Option<NodeId>,
-    fly_land: &impl Fn(Kind, f32, Neighbour, &dyn Fn(&[FlightStep]) -> bool) -> Option<crate::motion::flights::Landed>,
-    rest_on: &impl Fn(Kind, f32) -> Rest,
+    flies: &Flies<'_>,
     bound: bool,
     bar: Option<(u8, u8)>,
     flights: &mut usize,
     fast: &mut Vec<FastReq>,
 ) -> (OntoScan, Option<(u8, u8)>) {
+    let kept = fast.len();
+    let (onto, place, differed) = press_onto_once(own_plays, landings, content_landings, to, same, lands, flies, bound, bar, flights, fast);
+    if bound && differed {
+        fast.truncate(kept);
+        let (onto, place, _) = press_onto_once(own_plays, landings, content_landings, to, same, lands, flies, false, None, flights, fast);
+        return (onto, place);
+    }
+    (onto, place)
+}
+
+/// [tie-safe] Step 1's own flights as [`press_onto`] reads them: the floors each press's flights land on settled (`flown`),
+/// and in the content order's own play (`content`, in `flown`'s order).
+#[derive(Clone, Copy)]
+struct OwnPlays<'a> {
+    flown: &'a [(Kind, f32, Vec<Option<NodeId>>)],
+    content: &'a [Vec<Option<NodeId>>],
+}
+
+/// What [`press_onto`] flies of a press and one of its neighbours, `ok` saying whether a flight rests on the top.
+type Flight<'a, R> = &'a dyn Fn(Kind, f32, Neighbour, &dyn Fn(&[FlightStep]) -> bool) -> R;
+
+/// [`press_onto`]'s flights: a neighbour's, settled, with whether every one of its flights lands in the content order's own
+/// play (`land`); a neighbour's in the content order alone (`content`); a press's run-up's rest, settled and the content
+/// order's own (`rest`), and in the content order alone (`rest_content`).
+struct Flies<'a> {
+    land: Flight<'a, (Option<crate::motion::flights::Landed>, bool)>,
+    content: Flight<'a, bool>,
+    rest: &'a dyn Fn(Kind, f32) -> (Rest, Rest),
+    rest_content: &'a dyn Fn(Kind, f32) -> Rest,
+}
+
+/// [`press_onto`] played once, `bound` and `bar` as given: the top's scan, the bar's place, and whether a flight it read
+/// differed between the settled play and the content order's own (or a press is lost).
+#[allow(clippy::too_many_arguments)]
+fn press_onto_once(
+    own_plays: OwnPlays<'_>,
+    landings: &[Landing],
+    content_landings: &[Landing],
+    to: NodeId,
+    same: &impl Fn(NodeId) -> bool,
+    lands: &impl Fn(&[FlightStep]) -> Option<NodeId>,
+    flies: &Flies<'_>,
+    bound: bool,
+    bar: Option<(u8, u8)>,
+    flights: &mut usize,
+    fast: &mut Vec<FastReq>,
+) -> (OntoScan, Option<(u8, u8)>, bool) {
+    let OwnPlays { flown, content } = own_plays;
     let own = jump::neighbourhood()[0];
     let hood = jump::neighbourhood();
     let fast_bit = fastest_bit();
     let profiled = super::profile::on();
     let on_top = |f: Option<NodeId>| f.is_some_and(same);
-    let reused = |kind: Kind, lead: f32| {
-        flown
-            .iter()
-            .find(|(k, l, _)| *k == kind && (l - lead).abs() < 1e-3)
-            .map(|(.., floors)| !floors.is_empty() && floors.iter().all(|&f| on_top(f)))
-    };
+    let all_on = |floors: &[Option<NodeId>]| !floors.is_empty() && floors.iter().all(|&f| on_top(f));
+    // A press of step 1: whether its own flights all rest on the top, settled and in the content order's own play.
+    let reused = |kind: Kind, lead: f32| flown.iter().position(|(k, l, _)| *k == kind && (l - lead).abs() < 1e-3).map(|i| (all_on(&flown[i].2), all_on(&content[i])));
     // [F1] A press resting on another floor of the same top lands this link too (teach, do not cut).
     let presses: Vec<&Landing> = landings.iter().filter(|l| same(l.to)).collect();
-    // Each press's bits known from step 1 (its own flights, its lead neighbours that are presses of step 1), and the neighbours
-    // to fly.
-    let mut known: Vec<(u16, u16)> = presses
+    let lost: Vec<&Landing> =
+        content_landings.iter().filter(|l| same(l.to) && !presses.iter().any(|p| p.kind == l.kind && p.lead.to_bits() == l.lead.to_bits())).collect();
+    let mut differed = !lost.is_empty();
+    // Each press's bits known from step 1 (its own flights, its lead neighbours that are presses of step 1), settled and the
+    // content order's, and the neighbours to fly.
+    let mut known: Vec<(u16, u16, u16)> = presses
         .iter()
         .map(|l| {
-            let (mut bits, mut unknown) = (0u16, 0u16);
+            let (mut bits, mut content_bits, mut unknown) = (0u16, 0u16, 0u16);
             for (i, n) in hood.iter().enumerate() {
                 if n.fastest {
                     continue;
                 }
                 let lead_only = *n == Neighbour { lead: n.lead, ..own };
                 match lead_only.then(|| reused(l.kind, l.lead + n.lead)).flatten() {
-                    Some(lands) => {
+                    Some((lands, content_lands)) => {
                         if profiled {
                             super::profile::add(super::profile::SCAN_STEP3_REUSED, 1, 0);
                         }
                         bits |= u16::from(lands) << i;
+                        content_bits |= u16::from(content_lands) << i;
                     }
                     None => unknown |= 1 << i,
                 }
             }
-            (bits, unknown)
+            (bits, content_bits, unknown)
         })
         .collect();
+    differed |= known.iter().any(|k| k.0 != k.1);
     let cand = |j: usize, bits: u16| -> Cand { (presses[j].kind, presses[j].lead, bits.count_ones() as u8, bits, Rest::Unjudged) };
     let all: Vec<Cand> = (0..presses.len()).map(|j| cand(j, 0)).collect();
     let order = cand_order(&all, false);
@@ -1098,7 +1210,7 @@ fn press_onto(
     let mut full = vec![false; presses.len()];
     for j in turn {
         let l = presses[j];
-        let (mut bits, unknown) = known[j];
+        let (mut bits, mut content_bits, unknown) = known[j];
         let mut left = unknown;
         let mut beaten = false;
         for (i, n) in hood.iter().enumerate() {
@@ -1117,7 +1229,8 @@ fn press_onto(
             }
             // [builder cuts] Only "every flight rests on the top" is read: a sprint's variants after the first that does not are
             // not flown.
-            let landed = fly_land(l.kind, l.lead, *n, &|st| on_top(lands(st))).is_some_and(|landed| {
+            let (settled, content_landed) = (flies.land)(l.kind, l.lead, *n, &|st| on_top(lands(st)));
+            let landed = settled.is_some_and(|landed| {
                 *flights += landed.flights;
                 if profiled {
                     super::profile::add(super::profile::SCAN_STEP3, 1, 0);
@@ -1126,9 +1239,11 @@ fn press_onto(
                 landed.all
             });
             bits |= u16::from(landed) << i;
+            content_bits |= u16::from(content_landed) << i;
+            differed |= landed != content_landed;
             left &= !(1 << i);
         }
-        known[j].0 = bits;
+        known[j] = (bits, content_bits, unknown);
         if !beaten {
             full[j] = true;
             let lowest = cand(j, bits);
@@ -1141,7 +1256,7 @@ fn press_onto(
         }
     }
     // The fastest kit's flights: one for each press scored in full, in the presses' order; none for a beaten press.
-    let scored = presses
+    let scored: Vec<Scored> = presses
         .iter()
         .enumerate()
         .map(|(j, l)| {
@@ -1149,29 +1264,80 @@ fn press_onto(
                 fast.push(FastReq { kind: l.kind, lead: l.lead, to });
                 u32::try_from(fast.len() - 1).expect("a scan's fastest flights fit a u32")
             });
-            Scored { kind: l.kind, lead: l.lead, bits: known[j].0, fast, rest: rest_on(l.kind, l.lead) }
+            let (rest, content_rest) = (flies.rest)(l.kind, l.lead);
+            Scored { kind: l.kind, lead: l.lead, bits: known[j].0, fast, rest, content: known[j].1, content_rest }
         })
         .collect();
-    (OntoScan { to, scored }, best.as_ref().map(place))
+    differed |= scored.iter().any(|s| s.rest != s.content_rest);
+    // [tie-safe] The presses only the content order lands, scored in the content order alone, each in full.
+    let lost = lost
+        .iter()
+        .map(|l| {
+            let mut bits = 0u16;
+            for (i, n) in hood.iter().enumerate() {
+                if n.fastest {
+                    continue;
+                }
+                let lead_only = *n == Neighbour { lead: n.lead, ..own };
+                let landed = match lead_only.then(|| reused(l.kind, l.lead + n.lead)).flatten() {
+                    Some((_, content_lands)) => content_lands,
+                    None => (flies.content)(l.kind, l.lead, *n, &|st| on_top(lands(st))),
+                };
+                bits |= u16::from(landed) << i;
+            }
+            fast.push(FastReq { kind: l.kind, lead: l.lead, to });
+            let fast = u32::try_from(fast.len() - 1).expect("a scan's fastest flights fit a u32");
+            Lost { kind: l.kind, lead: l.lead, bits, fast, rest: (flies.rest_content)(l.kind, l.lead) }
+        })
+        .collect();
+    (OntoScan { to, scored, lost }, best.as_ref().map(place), differed)
 }
 
 /// [incremental grids (a)] [`press_onto`]'s choice: each scored press with its fastest kit's bit from `fast`, the best of them
 /// (the priced count, the count, the gait, the lead nearest its gait's middle; the last on a tie), with a sprint's best walking
-/// press.
-fn finish_onto(o: &OntoScan, fast: &[FastOut]) -> Made {
+/// press; [tie-safe] none where the settling promoted a press and the content order's own did not survive it ([`pinned`]).
+fn finish_onto(o: &OntoScan, fast: &[FastOut]) -> Option<Made> {
     let bit = fastest_bit();
-    let to = o.to;
+    let fast_bit = |f: Option<u32>, lands: fn(&FastOut) -> bool| u16::from(f.is_some_and(|f| lands(&fast[f as usize]))) << bit;
+    let cand = |kind: Kind, lead: f32, bits: u16, rest: Rest| -> Cand { (kind, lead, bits.count_ones() as u8, bits, rest) };
     // [F1b] Each press with its landing neighbours' count and bits (the bits in `jump::neighbourhood`'s order), [press rest] and
     // whether its rest is on the take-off's floor.
-    let scored: Vec<Cand> = o
+    let scored: Vec<Cand> = o.scored.iter().map(|s| cand(s.kind, s.lead, s.bits | fast_bit(s.fast, |f| f.lands), s.rest)).collect();
+    // [tie-safe] The same in the content order's own play, with the presses only it lands.
+    let content: Vec<Cand> = o
         .scored
         .iter()
-        .map(|s| {
-            let bits = s.bits | (u16::from(s.fast.is_some_and(|f| fast[f as usize].lands)) << bit);
-            (s.kind, s.lead, bits.count_ones() as u8, bits, s.rest)
-        })
+        .map(|s| cand(s.kind, s.lead, s.content | fast_bit(s.fast, |f| f.content), s.content_rest))
+        .chain(o.lost.iter().map(|l| cand(l.kind, l.lead, l.bits | fast_bit(Some(l.fast), |f| f.content), l.rest)))
         .collect();
-    finish_scored(to, &scored)
+    Some(made_of(o.to, &scored, pinned(&scored, &content)?))
+}
+
+/// [tie-safe] A tie may take away, never promote: the press of a top, of its presses as they are settled (`scored`) and as
+/// the content order's own play has them (`content`: the same presses, and those only the content order lands).
+///
+/// The settling thins the presses one flight at a time: a press's own flight, a neighbour's, a run-up's rest that differs
+/// between the orders claims the less. The choice over what is left ([`chosen`]) can then end on another press than the
+/// content order's own choice, and on one priced higher: the width the centre rule reads is cut where a lead's flight was
+/// unsettled, and a press at the end of its run wins with every bit of its own. level_05 TDM (40.38, 8.43, 13.16) ->
+/// (39.88, 9.29, 13.16): the content order's press (the slow press of 4 steps at lead 0.3, 7 of 14 neighbours) gave way to the
+/// slow press of 2 steps at lead 0 with 11, the link came out cheaper than the one beside it that both orders agree on, the
+/// routes moved onto it, and the bots' jump failed before its press (17 of 29 tries).
+///
+/// So: the settled choice stands where it is the content order's press, or is priced no higher than it
+/// ([`gap::Mask::priced`]). Where it is priced higher, the link is the content order's press with its settled bits; and
+/// where that press did not survive the settling (its own flights land otherwise in the other order, or its rest is off the
+/// take-off's floor there while another press rests on it), no link: an order refuses the press the content order makes
+/// the link with, and no order chose the other.
+fn pinned(scored: &[Cand], content: &[Cand]) -> Option<Cand> {
+    let settled = chosen(scored, true)?;
+    let own = chosen(content, false)?;
+    let same = |a: &Cand, b: &Cand| a.0 == b.0 && a.1.to_bits() == b.1.to_bits();
+    let priced = |c: &Cand| gap::Mask::of_bits(c.3).map_or(0, gap::Mask::priced);
+    if same(&settled, &own) || priced(&settled) <= priced(&own) {
+        return Some(settled);
+    }
+    pool(scored).iter().copied().find(|c| same(c, &own))
 }
 
 /// [press rest] A scored press as the choice reads it: its gait, lead, landing count, landing bits, and where its run-up's rest
@@ -1198,20 +1364,40 @@ pub(super) enum Rest {
 /// out, at the end of its run of 0.0-0.2 (the exe lands it at 0.0-0.1; at 0.2 a take-off 3 mm over tips it either way), and
 /// its rest lay 0.29 m under the take-off, where the bots' rests ended (rig_real_v3, nav-pocket `l03-A-exe-v1.tsv`). With
 /// [`super::Body::press_rest_centre`] off every press rests on the floor and no press is centred: the choice before.
+#[cfg(test)]
 fn finish_scored(to: NodeId, scored: &[Cand]) -> Made {
+    made_of(to, scored, chosen(scored, true).expect("a scored press"))
+}
+
+/// [press rest] The presses a choice is made among: those whose rest is not off the take-off's floor, or all where none
+/// rests on it.
+fn pool(scored: &[Cand]) -> Vec<Cand> {
     let on: Vec<Cand> = scored.iter().copied().filter(|s| s.4 != Rest::Off).collect();
-    let pool: &[Cand] = if on.is_empty() { scored } else { &on };
+    if on.is_empty() { scored.to_vec() } else { on }
+}
+
+/// A top's choice: the best of `scored`'s [`pool`], by the centre rule where a press's rest was judged; None
+/// with no press. `note`: counted for the build log ([`press_choice`]).
+fn chosen(scored: &[Cand], note: bool) -> Option<Cand> {
     let centred = scored.iter().any(|s| s.4 != Rest::Unjudged);
-    let (kind, lead, _, bits, _) = best_scored(pool, None, centred).expect("a scored press");
-    if centred {
+    let best = best_scored(&pool(scored), None, centred)?;
+    if note && centred {
         let old = best_scored(scored, None, false).expect("a scored press");
-        if (old.0, old.1.to_bits()) != (kind, lead.to_bits()) {
+        if (old.0, old.1.to_bits()) != (best.0, best.1.to_bits()) {
             press_choice::note(if old.4 == Rest::Off { press_choice::REST } else { press_choice::CENTRE });
         }
     }
+    Some(best)
+}
+
+/// The link onto `to` by the press `pick` of `scored`: its press and share, a sprint's best walking press, and whether a
+/// walker's press lands.
+fn made_of(to: NodeId, scored: &[Cand], pick: Cand) -> Made {
+    let (kind, lead, _, bits, _) = pick;
+    let centred = scored.iter().any(|s| s.4 != Rest::Unjudged);
     // [S2] A sprint climb carries one too: a body with no sprint takes the link by it (S6's reach).
     let walk = matches!(kind, Kind::Sprint | Kind::SprintHeld | Kind::Climb)
-        .then(|| best_scored(pool, Some(Kind::Walk), centred))
+        .then(|| best_scored(&pool(scored), Some(Kind::Walk), centred))
         .flatten()
         .map(|(_, l, _, b, _)| (PressLead::from_metres(l), share_of(b)));
     let press = match kind {
@@ -2542,18 +2728,16 @@ impl MemoCodec for Kind {
 
 /// [incremental grids (a)] The scans' results: every field, the floors by their stable ids.
 impl MemoCodec for Scored {
-    const TAG: u32 = 0x5343_4f03;
+    const TAG: u32 = 0x5343_4f04;
     fn encode(&self, out: &mut Codec<'_>) {
         self.kind.encode(out);
         out.put_f32(self.lead);
         out.put_u32(u32::from(self.bits));
         // 0: no fastest kit's flight; else its index and one.
         out.put_u32(self.fast.map_or(0, |f| f + 1));
-        out.put_u32(match self.rest {
-            Rest::Unjudged => 0,
-            Rest::On => 1,
-            Rest::Off => 2,
-        });
+        self.rest.encode(out);
+        out.put_u32(u32::from(self.content));
+        self.content_rest.encode(out);
     }
     fn decode(input: &mut Codec<'_>) -> Option<Self> {
         Some(Scored {
@@ -2561,24 +2745,55 @@ impl MemoCodec for Scored {
             lead: input.f32()?,
             bits: u16::try_from(input.u32()?).ok()?,
             fast: input.u32()?.checked_sub(1),
-            rest: match input.u32()? {
-                0 => Rest::Unjudged,
-                1 => Rest::On,
-                2 => Rest::Off,
-                _ => return None,
-            },
+            rest: Rest::decode(input)?,
+            content: u16::try_from(input.u32()?).ok()?,
+            content_rest: Rest::decode(input)?,
         })
     }
 }
 
+impl MemoCodec for Rest {
+    const TAG: u32 = 0x5253_5401;
+    fn encode(&self, out: &mut Codec<'_>) {
+        out.put_u32(match self {
+            Rest::Unjudged => 0,
+            Rest::On => 1,
+            Rest::Off => 2,
+        });
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        match input.u32()? {
+            0 => Some(Rest::Unjudged),
+            1 => Some(Rest::On),
+            2 => Some(Rest::Off),
+            _ => None,
+        }
+    }
+}
+
+impl MemoCodec for Lost {
+    const TAG: u32 = 0x4c4f_5301;
+    fn encode(&self, out: &mut Codec<'_>) {
+        self.kind.encode(out);
+        out.put_f32(self.lead);
+        out.put_u32(u32::from(self.bits));
+        out.put_u32(self.fast);
+        self.rest.encode(out);
+    }
+    fn decode(input: &mut Codec<'_>) -> Option<Self> {
+        Some(Lost { kind: Kind::decode(input)?, lead: input.f32()?, bits: u16::try_from(input.u32()?).ok()?, fast: input.u32()?, rest: Rest::decode(input)? })
+    }
+}
+
 impl MemoCodec for OntoScan {
-    const TAG: u32 = 0x4f4e_5401;
+    const TAG: u32 = 0x4f4e_5402;
     fn encode(&self, out: &mut Codec<'_>) {
         out.put_node(self.to);
         self.scored.encode(out);
+        self.lost.encode(out);
     }
     fn decode(input: &mut Codec<'_>) -> Option<Self> {
-        Some(OntoScan { to: input.node()?, scored: Vec::<Scored>::decode(input)? })
+        Some(OntoScan { to: input.node()?, scored: Vec::<Scored>::decode(input)?, lost: Vec::<Lost>::decode(input)? })
     }
 }
 
@@ -2617,19 +2832,21 @@ impl MemoCodec for PressScan {
         };
         // Every scored press's fastest kit's flight is one of its scan's.
         let n = scan.fast.len();
-        scan.made.iter().chain(&scan.others).flat_map(|o| &o.scored).all(|s| s.fast.is_none_or(|f| (f as usize) < n)).then_some(scan)
+        let tops = || scan.made.iter().chain(&scan.others);
+        (tops().flat_map(|o| &o.scored).all(|s| s.fast.is_none_or(|f| (f as usize) < n)) && tops().flat_map(|o| &o.lost).all(|l| (l.fast as usize) < n)).then_some(scan)
     }
 }
 
 /// [incremental grids (a)] The fast sites' results: every field.
 impl MemoCodec for FastOut {
-    const TAG: u32 = 0x464f_5501;
+    const TAG: u32 = 0x464f_5502;
     fn encode(&self, out: &mut Codec<'_>) {
         self.lands.encode(out);
         out.put_u32(u32::try_from(self.flights).expect("a press's flights fit 32 bits"));
+        self.content.encode(out);
     }
     fn decode(input: &mut Codec<'_>) -> Option<Self> {
-        Some(FastOut { lands: bool::decode(input)?, flights: input.u32()? as usize })
+        Some(FastOut { lands: bool::decode(input)?, flights: input.u32()? as usize, content: bool::decode(input)? })
     }
 }
 
@@ -2698,6 +2915,47 @@ mod tests {
         assert_eq!(finish_scored(0, &behind).press, slow(1, 0.3), "the rest behind the step is passed over");
         let only = vec![cand(Kind::Slow(4), 0.2, 0b110_0111, Rest::Off)];
         assert_eq!(finish_scored(0, &only).press, slow(4, 0.2), "no other press: the link keeps it");
+    }
+
+    /// [tie-safe] A tie may take away, never promote ([`pinned`]). Slow presses of 4 steps at leads 0.0 to 0.4, each usable,
+    /// the one at 0.3 with two more neighbours: the content order takes the middle of the run, 0.2. With the press at 0.1
+    /// lost to the settling the run is cut, the settled choice is 0.3 and it is priced higher: the link is the content
+    /// order's press, with the bits it has settled. With 0.2 lost too, no link. A settled choice that is another press but
+    /// priced no higher stands, and so does the content order's own.
+    #[test]
+    fn a_press_the_settling_promoted_gives_way_to_the_content_orders_own() {
+        let cand = |lead: f32, bits: u16| -> Cand { (Kind::Slow(4), lead, bits.count_ones() as u8, bits, Rest::On) };
+        let (five, seven) = (0b110_0111, 0b1_1110_0111);
+        let leads = [0.0, 0.1, 0.2, 0.3, 0.4];
+        let content: Vec<Cand> = leads.iter().map(|&l| cand(l, if l == 0.3 { seven } else { five })).collect();
+        let without = |lost: &[f32]| content.iter().copied().filter(|c| !lost.contains(&c.1)).collect::<Vec<Cand>>();
+        let lead = |c: Option<Cand>| c.map(|c| c.1);
+        assert_eq!(lead(pinned(&content, &content)), Some(0.2), "nothing unsettled: the middle of the run");
+        assert_eq!(lead(chosen(&without(&[0.1]), false)), Some(0.3), "the run cut at 0.1: the settled choice moves");
+        assert_eq!(lead(pinned(&without(&[0.1]), &content)), Some(0.2), "promoted: the content order's press");
+        assert_eq!(lead(pinned(&without(&[0.1, 0.2]), &content)), None, "promoted, and the content order's press lost: no link");
+        // The content order's press survives with fewer bits: the link carries those.
+        let thinned: Vec<Cand> = without(&[0.1]).into_iter().map(|c| if c.1 == 0.2 { cand(0.2, 0b100_0111) } else { c }).collect();
+        assert_eq!(pinned(&thinned, &content).map(|c| (c.1, c.3)), Some((0.2, 0b100_0111)));
+        // Another press, priced no higher: the settled choice stands.
+        let level: Vec<Cand> = leads.iter().map(|&l| cand(l, five)).collect();
+        let cut: Vec<Cand> = level.iter().copied().filter(|c| c.1 != 0.1).collect();
+        assert_eq!(lead(pinned(&cut, &level)), Some(0.3));
+        // The content order's press resting off the take-off's floor in the other order is no press of the link.
+        let off: Vec<Cand> = without(&[0.1]).into_iter().map(|c| if c.1 == 0.2 { (c.0, c.1, c.2, c.3, Rest::Off) } else { c }).collect();
+        assert_eq!(lead(pinned(&off, &content)), None);
+        // A top's scan with a lost press ([`finish_onto`]): the fastest kit's flight lands in the content order alone.
+        let scored = |lead: f32, bits: u16, fast: u32| Scored { kind: Kind::Slow(4), lead, bits, fast: Some(fast), rest: Rest::On, content: bits, content_rest: Rest::On };
+        let onto = OntoScan {
+            to: 3,
+            scored: vec![scored(0.0, five, 0), scored(0.2, five, 1), scored(0.3, seven, 2), scored(0.4, five, 3)],
+            lost: vec![Lost { kind: Kind::Slow(4), lead: 0.1, bits: five, fast: 4, rest: Rest::On }],
+        };
+        let fast = vec![FastOut { lands: false, flights: 1, content: true }; 5];
+        let made = finish_onto(&onto, &fast).expect("the content order's press survives");
+        assert_eq!((made.to, made.press, made.share), (3, Takeoff::Slow { lead: PressLead::from_metres(0.2), steps: 4 }, share_of(five)));
+        let gone = OntoScan { scored: onto.scored.iter().copied().filter(|s| s.lead != 0.2).collect(), lost: vec![onto.lost[0], Lost { lead: 0.2, fast: 1, ..onto.lost[0] }], ..onto };
+        assert_eq!(finish_onto(&gone, &fast), None);
     }
 
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
@@ -3463,14 +3721,17 @@ mod tests {
             let fly_land = |kind: Kind, lead: f32, n: Neighbour, _: &dyn Fn(&[FlightStep]) -> bool| {
                 calls.set(calls.get() + 1);
                 let i = hood.iter().position(|h| *h == n).expect("a neighbour of the neighbourhood");
-                Some(crate::motion::flights::Landed { all: truth(kind, lead, i), flights: 1, after_fail: 0, flown: 1 })
+                // No tie: the content order's play is the settled one.
+                (Some(crate::motion::flights::Landed { all: truth(kind, lead, i), flights: 1, after_fail: 0, flown: 1 }), truth(kind, lead, i))
             };
             let lands = |_: &[FlightStep]| None;
-            let rest_on = |_: Kind, _: f32| Rest::Unjudged;
+            let flies = Flies { land: &fly_land, content: &|_, _, _, _| unreachable!("no press is lost"), rest: &|_, _| (Rest::Unjudged, Rest::Unjudged), rest_content: &|_, _| Rest::Unjudged };
+            let content: Vec<Vec<Option<NodeId>>> = flown.iter().map(|f| f.2.clone()).collect();
             let scan = |bound: bool| {
                 calls.set(0);
                 let (mut flights, mut fast) = (0, Vec::new());
-                let (onto, _) = press_onto(&flown, &landings, to, &|g| g == to, &lands, &fly_land, &rest_on, bound, None, &mut flights, &mut fast);
+                let own_plays = OwnPlays { flown: &flown, content: &content };
+                let (onto, _) = press_onto(own_plays, &landings, &landings, to, &|g| g == to, &lands, &flies, bound, None, &mut flights, &mut fast);
                 assert_eq!(flights, calls.get());
                 (onto, fast, calls.get())
             };
@@ -3490,7 +3751,7 @@ mod tests {
                     1 => true,
                     _ => truth(r.kind, r.lead, fast_bit + outcome),
                 };
-                let outs = |reqs: &[FastReq]| reqs.iter().map(|r| FastOut { lands: lands_fast(r), flights: 1 }).collect::<Vec<_>>();
+                let outs = |reqs: &[FastReq]| reqs.iter().map(|r| FastOut { lands: lands_fast(r), flights: 1, content: lands_fast(r) }).collect::<Vec<_>>();
                 assert_eq!(finish_onto(&whole, &outs(&whole_fast)), finish_onto(&cut, &outs(&cut_fast)), "trial {trial} outcome {outcome}");
             }
         }
@@ -3546,7 +3807,7 @@ mod tests {
             };
             let calls = std::cell::Cell::new(0usize);
             let lands = |_: &[FlightStep]| None;
-            let rest_on = |_: Kind, _: f32| Rest::Unjudged;
+            let rest_on = |_: Kind, _: f32| (Rest::Unjudged, Rest::Unjudged);
             let sweep = |with_bar: bool| -> Vec<PressScan> {
                 let mut bar: Option<(u8, u8)> = None;
                 (0..n_aims)
@@ -3554,12 +3815,15 @@ mod tests {
                         let fly_land = |kind: Kind, lead: f32, n: Neighbour, _: &dyn Fn(&[FlightStep]) -> bool| {
                             calls.set(calls.get() + 1);
                             let i = hood.iter().position(|h| *h == n).expect("a neighbour of the neighbourhood");
-                            Some(crate::motion::flights::Landed { all: truth(a, kind, lead, i), flights: 1, after_fail: 0, flown: 1 })
+                            (Some(crate::motion::flights::Landed { all: truth(a, kind, lead, i), flights: 1, after_fail: 0, flown: 1 }), truth(a, kind, lead, i))
                         };
                         let (flown, landings) = &step1[a];
+                        let content: Vec<Vec<Option<NodeId>>> = flown.iter().map(|f| f.2.clone()).collect();
+                        let flies = Flies { land: &fly_land, content: &|_, _, _, _| unreachable!("no press is lost"), rest: &rest_on, rest_content: &|_, _| Rest::Unjudged };
                         let (mut flights, mut fast) = (0, Vec::new());
                         let over = if with_bar { bar } else { None };
-                        let (onto, place) = press_onto(flown, landings, to, &|g| g == to, &lands, &fly_land, &rest_on, with_bar, over, &mut flights, &mut fast);
+                        let own_plays = OwnPlays { flown, content: &content };
+                        let (onto, place) = press_onto(own_plays, landings, landings, to, &|g| g == to, &lands, &flies, with_bar, over, &mut flights, &mut fast);
                         if with_bar && place.is_some_and(|p| bar.is_none_or(|b| p > b)) {
                             bar = place;
                         }
@@ -3584,13 +3848,13 @@ mod tests {
                             let outs: Vec<FastOut> = scan
                                 .fast
                                 .iter()
-                                .map(|r| FastOut {
-                                    lands: match outcome {
+                                .map(|r| {
+                                    let lands = match outcome {
                                         0 => false,
                                         1 => true,
                                         _ => truth(a, r.kind, r.lead, fast_bit + outcome),
-                                    },
-                                    flights: 1,
+                                    };
+                                    FastOut { lands, flights: 1, content: lands }
                                 })
                                 .collect();
                             finish_press(scan, &outs)
@@ -3654,8 +3918,17 @@ mod tests {
             scored: kinds
                 .iter()
                 .enumerate()
-                .map(|(k, &kind)| Scored { kind, lead: 0.1 * k as f32, bits: 0b1_0101_0011_0001 >> k, fast: (k != 1).then_some(((i + k) % kinds.len()) as u32), rest: [Rest::Unjudged, Rest::On, Rest::Off][k % 3] })
+                .map(|(k, &kind)| Scored {
+                    kind,
+                    lead: 0.1 * k as f32,
+                    bits: 0b1_0101_0011_0001 >> k,
+                    fast: (k != 1).then_some(((i + k) % kinds.len()) as u32),
+                    rest: [Rest::Unjudged, Rest::On, Rest::Off][k % 3],
+                    content: 0b1_0111_0011_0101 >> k,
+                    content_rest: [Rest::On, Rest::Off, Rest::Unjudged][k % 3],
+                })
                 .collect(),
+            lost: vec![Lost { kind: kinds[i % kinds.len()], lead: 0.7, bits: 0b11_0001 << i, fast: (i % kinds.len()) as u32, rest: [Rest::On, Rest::Off, Rest::Unjudged][i % 3] }],
         };
         let scan = PressScan { aim: Aim::new(2, -1).expect("an aim in range"), made: vec![onto(0), onto(1)], others: vec![onto(2)], flights: 4321, near: false, under: true, fast };
         let out = RimLineOut { scan, reach_m: 6.25 };
@@ -3666,7 +3939,7 @@ mod tests {
         let back = RimLineOut::decode(&mut r).expect("reads back");
         assert!(r.done());
         assert_eq!(format!("{back:?}"), format!("{out:?}"));
-        let out = RimFastOut { fast: vec![vec![FastOut { lands: true, flights: 6 }, FastOut::default()], vec![]], reach_m: 3.5 };
+        let out = RimFastOut { fast: vec![vec![FastOut { lands: true, flights: 6, content: false }, FastOut::default()], vec![]], reach_m: 3.5 };
         let mut w = Codec::writer(&ids);
         out.encode(&mut w);
         let bytes = w.into_bytes();
@@ -3710,7 +3983,7 @@ mod tests {
         // [incremental grids (a)] The scans: an aim each, the held ones scanned or not.
         let scan = |i: usize| PressScan {
             aim: aimed_aims()[i % aimed_aims().len()],
-            made: vec![OntoScan { to: (i * 3 % grid.len()) as NodeId, scored: vec![Scored { kind: Kind::Sprint, lead: 1.2, bits: 0b11 << (i % 12), fast: Some(0), rest: Rest::On }] }],
+            made: vec![OntoScan { to: (i * 3 % grid.len()) as NodeId, scored: vec![Scored { kind: Kind::Sprint, lead: 1.2, bits: 0b11 << (i % 12), fast: Some(0), rest: Rest::On, content: 0b111 << (i % 12), content_rest: Rest::Off }], lost: Vec::new() }],
             others: Vec::new(),
             flights: i * 11,
             near: i.is_multiple_of(2),

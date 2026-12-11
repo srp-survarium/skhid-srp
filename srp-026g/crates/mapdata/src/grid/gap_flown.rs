@@ -617,7 +617,7 @@ impl GapScanCalls<'_> {
     }
 
     fn assumed(&self, s: &PressScan) -> RimPress {
-        finish_press(s, &vec![FastOut { lands: self.assume, flights: 0 }; s.fast.len()])
+        finish_press(s, &vec![FastOut { lands: self.assume, flights: 0, content: self.assume }; s.fast.len()])
     }
 }
 

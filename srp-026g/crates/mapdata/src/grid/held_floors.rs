@@ -26,7 +26,7 @@ use super::controlled::Stance;
 use super::drop_check::{walk_drop, walk_drop_as, DropWalk};
 use super::gap::{OffLink, Share, Takeoff};
 use super::rest_floors::NAME_HEIGHT_M;
-use crate::motion::rest::{holds, rest_spot};
+use crate::motion::rest::{held, rest_spot, Hold};
 use super::*;
 use crate::controller::tick::{LandingGround, Settings};
 use crate::controller::ties;
@@ -348,28 +348,80 @@ pub struct HeldStats {
     pub steep_closed: usize,
 }
 
+/// One play of an edge floor's test ([`WalkGrid::held_floor`]) in one order of the world's parts and faces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HeldPlay {
+    /// A body stays on the floor: come down on its centre, or (`by_ring`) only come down a little off it.
+    Held { by_ring: bool },
+    /// The body is kept still where it was put, on no ground ([`Hold::Jammed`]), and no ring start rests on the floor.
+    Jammed,
+    /// The body falls off ([`Hold::Fell`]), and no ring start rests on the floor.
+    Fell,
+}
+
+impl HeldPlay {
+    fn holds(self) -> bool {
+        matches!(self, HeldPlay::Held { .. })
+    }
+
+    /// Whether the orders differ on the floor: one holds a body and another does not.
+    fn differ(plays: &ties::Plays<HeldPlay>) -> bool {
+        plays.others.iter().any(|o| o.holds() != plays.first.holds())
+    }
+
+    /// The floor's answer over its plays (held, and whether by the ring alone), and for a floor the orders differ on
+    /// whether it is kept. Where no order plays otherwise the answer is the play's: held, or not (a jam with no order
+    /// holding the body is no floor's hold). Where they differ, a floor is taken only for a fall: not held where a body
+    /// falls off it in any order, held where the orders that do not hold it only keep the body still where it was put
+    /// (by the ring alone where every order that holds it does so).
+    fn settled(plays: &ties::Plays<HeldPlay>) -> ((bool, bool), Option<bool>) {
+        if !Self::differ(plays) {
+            return match plays.first {
+                HeldPlay::Held { by_ring } => ((true, by_ring), None),
+                HeldPlay::Jammed | HeldPlay::Fell => ((false, false), None),
+            };
+        }
+        let all = || std::iter::once(&plays.first).chain(&plays.others);
+        match all().any(|p| *p == HeldPlay::Fell) {
+            true => ((false, false), Some(false)),
+            false => ((true, all().all(|p| *p != HeldPlay::Held { by_ring: false })), Some(true)),
+        }
+    }
+}
+
 impl WalkGrid {
     /// Whether the edge floor `a` holds a body, and whether only by the ring ([`Self::drop_unheld`]'s rule 1).
     ///
-    /// [tie-safe] Settled over [`HELD_ORDERS`] orders ([`ties::settled_by`]): a floor that holds a body in one order of a
-    /// tie's contacts and drops it in another is not held.
+    /// [tie-safe] Played in [`HELD_ORDERS`] orders where the test meets a tie that turns on the order ([`ties::played_all`]): a
+    /// tied floor is taken only for a fall. One a body falls off in any order ([`HeldPlay::Fell`]) is not held; one it falls
+    /// off in none is held where any order holds it, an order that only keeps the body wedged where it was put
+    /// ([`HeldPlay::Jammed`]) claiming nothing against it (a jam is no fall, as at the centre: [`Self::drop_unheld`]).
+    /// level_05 TDM, the 282 floors the orders differ on: some order falls on 258; on 24 every other order only jams, two of
+    /// them the floors of a squeeze at (-15.5, 4.55, 2.5) that 6 % of the map's routes cross.
     fn held_floor(&self, world: &Collision, s: &Settings, a: usize) -> (bool, bool) {
-        ties::settled_by(ties::Site::Held, HELD_ORDERS, || self.held_floor_played(world, s, a), |x, y| x.0 == y.0, |_, _| (false, false))
+        let plays = ties::played_all(ties::Site::Held, HELD_ORDERS, || self.held_floor_played(world, s, a), HeldPlay::differ);
+        let (answer, tied) = HeldPlay::settled(&plays);
+        if let Some(kept) = tied {
+            ties::note_kept(ties::Site::HeldKept, kept);
+        }
+        answer
     }
 
     /// [`Self::held_floor`]'s test as played once, in the thread's order.
-    fn held_floor_played(&self, world: &Collision, s: &Settings, a: usize) -> (bool, bool) {
+    fn held_floor_played(&self, world: &Collision, s: &Settings, a: usize) -> HeldPlay {
         let step = self.body.step;
         let p = self.position(a as NodeId);
         let room = self.ceiling[a] - self.height[a] - self.body.stand_height;
-        if holds(world, s, p, room, step) {
-            return (true, false);
-        }
+        let not_held = match held(world, s, p, room, step) {
+            Hold::Held => return HeldPlay::Held { by_ring: false },
+            Hold::Jammed => HeldPlay::Jammed,
+            Hold::Fell => HeldPlay::Fell,
+        };
         // A start that stays inside steep faces is kept in its pose by both ticks and reads as a rest; from 0.6 m over the
         // floor such a rest is refused by the name's height, but under a low roof the start is that close (the exe review of
         // #1914, Mamayev Kurgan F1/F2: 10 and 15 of 16 ring starts inside the rock). No ring there.
         if room < NAME_HEIGHT_M {
-            return (false, false);
+            return not_held;
         }
         let ring = (0..RING_WAYS).any(|k| {
             let t = k as f32 * std::f32::consts::TAU / RING_WAYS as f32;
@@ -382,7 +434,10 @@ impl WalkGrid {
                 named == Some(a as NodeId)
             })
         });
-        (ring, ring)
+        match ring {
+            true => HeldPlay::Held { by_ring: true },
+            false => not_held,
+        }
     }
 
     /// [`super::Body::held_floors`] (module documentation): takes the edge floors no body stays on and returns the drops from
@@ -620,6 +675,26 @@ mod tie_tests {
     use crate::grid::tie_fixture::{ground_y, twin_ground, AREA};
 
     const TILT: f32 = 0.1;
+
+    /// [tie-safe] A tied floor is taken only for a fall ([`HeldPlay::settled`]): held where the orders that do not hold it only
+    /// jam the body, by the ring alone where no order holds it at its centre; not held where any order drops it; and a play
+    /// no order answers otherwise is its own answer (a jam alone is no hold).
+    #[test]
+    fn a_tied_floor_is_taken_only_for_a_fall() {
+        use HeldPlay::{Fell, Held, Jammed};
+        let plays = |first: HeldPlay, others: &[HeldPlay]| ties::Plays { first, others: others.to_vec() };
+        let centre = Held { by_ring: false };
+        let ring = Held { by_ring: true };
+        assert_eq!(HeldPlay::settled(&plays(centre, &[centre, Jammed, centre])), ((true, false), Some(true)));
+        assert_eq!(HeldPlay::settled(&plays(Jammed, &[centre, ring])), ((true, false), Some(true)), "the first play is one order of them");
+        assert_eq!(HeldPlay::settled(&plays(ring, &[Jammed, ring])), ((true, true), Some(true)));
+        assert_eq!(HeldPlay::settled(&plays(centre, &[Jammed, Fell, centre])), ((false, false), Some(false)));
+        assert_eq!(HeldPlay::settled(&plays(Fell, &[centre])), ((false, false), Some(false)));
+        assert_eq!(HeldPlay::settled(&plays(centre, &[])), ((true, false), None));
+        assert_eq!(HeldPlay::settled(&plays(ring, &[ring, ring])), ((true, true), None));
+        assert_eq!(HeldPlay::settled(&plays(Jammed, &[Jammed, Fell])), ((false, false), None), "no order holds it");
+        assert_eq!(HeldPlay::settled(&plays(Jammed, &[])), ((false, false), None));
+    }
 
     /// [tie-safe] A floor on a ground laid twice (`tie_fixture`): the client's tick holds a body on the face it walks on and
     /// slides it off the one it does not, by which of the two its sweep down met first. Each order alone answers its own way;

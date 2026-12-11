@@ -69,6 +69,8 @@ pub enum Site {
     Gait,
     /// An edge floor's hold (`held_floors`).
     Held,
+    /// The edge floors the orders differ on, and those of them kept: no order drops the body (`held_floors`).
+    HeldKept,
     /// A held floor's way down (`walk_drop`).
     HeldDrop,
     /// A floor that comes back (`rest_floors`).
@@ -85,7 +87,7 @@ pub enum Site {
     Other,
 }
 
-const SITES: usize = 16;
+const SITES: usize = 17;
 
 /// For each [`Site`] (in [`Site::ALL`]'s order): the plays played again, the answers the rule made, and the plays in all.
 pub(crate) type Counts = [[u64; 3]; SITES];
@@ -101,6 +103,7 @@ impl Site {
         Site::Bridge,
         Site::Gait,
         Site::Held,
+        Site::HeldKept,
         Site::HeldDrop,
         Site::Rest,
         Site::GiveBack,
@@ -122,6 +125,7 @@ impl Site {
             Site::Bridge => "bridges",
             Site::Gait => "riser gaits",
             Site::Held => "held floors",
+            Site::HeldKept => "tied floors kept",
             Site::HeldDrop => "held floors' drops",
             Site::Rest => "rest floors",
             Site::GiveBack => "floors given back",
@@ -280,6 +284,94 @@ pub(crate) fn settled_by<R>(site: Site, orders: u8, run: impl Fn() -> R, same: i
         }
     }
     first
+}
+
+/// [`settled_by`]'s answer beside the content order's own (what `run` answers in the content order, whether or not it met a
+/// tie): for a caller whose choice among settled answers must not come out over the content order's own choice (a press is
+/// chosen among presses; the rim scan's pick, `grid::rim`). The plays, the counts and the settled answer are
+/// [`settled_by`]'s; the content order's answer is the first play's where that was the content order's, else the content
+/// order's own play (the first of the further ones).
+pub(crate) fn settled_with_content<R: Clone>(site: Site, orders: u8, run: impl Fn() -> R, same: impl Fn(&R, &R) -> bool, safer: impl FnOnce(R, R) -> R) -> (R, R) {
+    debug_assert!(orders >= 2);
+    #[cfg(test)]
+    if RAW.get() {
+        let out = run();
+        return (out.clone(), out);
+    }
+    let _back = Back(STATE.get());
+    let watched = first_order().min(orders - 1);
+    STATE.set(State { order: watched, watching: true, seen: false });
+    count(site, 2);
+    let first = run();
+    if !STATE.get().seen {
+        return (first.clone(), first);
+    }
+    count(site, 0);
+    let mut content = (watched == 0).then(|| first.clone());
+    for order in (0..orders).filter(|&order| order != watched) {
+        STATE.set(State { order, watching: false, seen: false });
+        let other = run();
+        if order == 0 {
+            content = Some(other.clone());
+        }
+        if !same(&first, &other) {
+            count(site, 1);
+            let content = content.unwrap_or_else(|| first.clone());
+            return (safer(first, other), content);
+        }
+    }
+    let content = content.unwrap_or_else(|| first.clone());
+    (first, content)
+}
+
+/// Every order's answer of a play that met a tie ([`played_all`]): the first play's, and the further orders' in their order
+/// (empty where the first play met no tie that turns on the order: its answer is every order's).
+pub(crate) struct Plays<R> {
+    pub(crate) first: R,
+    pub(crate) others: Vec<R>,
+}
+
+/// `run` played watched in the content order and, where it met a tie that turns on the order, in each of the further
+/// `orders - 1` orders: every answer ([`Plays`]), for a caller whose rule reads more than whether two answers differ (the
+/// held floors', `grid::held_floors`: how far a body falls in an order that drops it). `decided` says whether the answers
+/// differ, for the site's count. The thread's own flag is left as it was.
+pub(crate) fn played_all<R>(site: Site, orders: u8, run: impl Fn() -> R, decided: impl FnOnce(&Plays<R>) -> bool) -> Plays<R> {
+    debug_assert!(orders >= 2);
+    #[cfg(test)]
+    if RAW.get() {
+        return Plays { first: run(), others: Vec::new() };
+    }
+    let _back = Back(STATE.get());
+    let watched = first_order().min(orders - 1);
+    STATE.set(State { order: watched, watching: true, seen: false });
+    count(site, 2);
+    let first = run();
+    if !STATE.get().seen {
+        return Plays { first, others: Vec::new() };
+    }
+    count(site, 0);
+    let others = (0..orders)
+        .filter(|&order| order != watched)
+        .map(|order| {
+            STATE.set(State { order, watching: false, seen: false });
+            run()
+        })
+        .collect();
+    let plays = Plays { first, others };
+    if decided(&plays) {
+        count(site, 1);
+    }
+    plays
+}
+
+/// One answer of a rule that reads a settled play's orders itself, for its site's counts: an answer the orders differed on
+/// (the site's plays and those played again), and whether the rule made another of it than the plain rule's (decided).
+pub(crate) fn note_kept(site: Site, changed: bool) {
+    count(site, 2);
+    count(site, 0);
+    if changed {
+        count(site, 1);
+    }
 }
 
 fn count(site: Site, which: usize) {
@@ -463,6 +555,34 @@ mod tests {
         assert!(!third);
         let counts = named(take_counts());
         assert_eq!(counts, vec![("presses' own flights", 2, 2, 1), ("held floors", 1, 1, 1)]);
+    }
+
+    /// The content order's own answer goes beside the settled one whichever order is played first, and a play that met a
+    /// tie can be had in every order.
+    #[test]
+    fn the_content_orders_answer_and_every_orders() {
+        let play = || {
+            mark();
+            u32::from(order()) + 5
+        };
+        assert_eq!(settled_with_content(Site::Other, 2, play, |a, b| a == b, |a, b| a.min(b)), (5, 5));
+        assert_eq!(settled_with_content(Site::Other, 2, play, |a, b| a == b, |a, b| a.max(b)), (6, 5));
+        let before = set_first_order(1);
+        let turned = settled_with_content(Site::Other, 2, play, |a, b| a == b, |a, b| a.max(b));
+        set_first_order(before);
+        assert_eq!(turned, (6, 5), "the first play was the turned order's");
+        assert_eq!(settled_with_content(Site::Other, 2, || u32::from(order()), |_, _| unreachable!("one play"), |_, _| unreachable!("one play")), (0, 0));
+        let _ = take_counts();
+        let all = played_all(Site::Held, 8, || {
+            mark();
+            order()
+        }, |p| p.others.iter().any(|o| *o != p.first));
+        assert_eq!((all.first, all.others), (0, vec![1, 2, 3, 4, 5, 6, 7]));
+        let once = played_all(Site::Held, 8, order, |_| unreachable!("one play"));
+        assert!(once.others.is_empty() && once.first == 0);
+        note_kept(Site::HeldKept, true);
+        note_kept(Site::HeldKept, false);
+        assert_eq!(named(take_counts()), vec![("held floors", 2, 1, 1), ("tied floors kept", 2, 2, 1)]);
     }
 
     #[test]
