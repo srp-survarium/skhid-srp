@@ -555,7 +555,8 @@ struct SetTimeSent {
 /// An upper bound on the clocks already assigned, including unanswered
 /// generations. Queue time deliberately bounds delivery time from below:
 /// a delayed or reordered copy cannot put the game past this projection.
-/// A clock correction invalidates it; an acknowledgement does not lower it.
+/// A clock correction invalidates it, and so does a clock measured to need
+/// none (`Game::correct_clock`); an acknowledgement does not lower it.
 #[derive(Default)]
 enum AssignedClock {
     #[default]
@@ -5564,6 +5565,15 @@ impl Game {
         }
         let usual = peer.round_trips.iter().min().copied();
         let Some(offset) = correction_for(peer.lags.iter(), corrected_at(peer), usual) else {
+            // Measured twice since its last sync or correction and no
+            // correction called for: its clock is the match clock, and the
+            // 0xE5s of a sync before say nothing more of it. Its next
+            // resync is a first assignment again, with its margin
+            // (`sync_start`): with the old bound kept it got none, and its
+            // clock was put back in a fifth of such resyncs.
+            if fresh(peer.lags.iter(), corrected_at(peer)).count() >= 2 {
+                peer.assigned_clock.forget();
+            }
             return;
         };
         let lag = i64::from(offset);
@@ -7764,6 +7774,43 @@ mod tests {
             game.redo_sync(2, false, "test: world not loaded", later);
         }
         assert_eq!(leads, [347; 5]);
+    }
+
+    #[test]
+    fn a_clock_measured_right_makes_the_next_resync_a_first_assignment() {
+        use crate::v026g::tests::{Bench, MAP_BATTERIES};
+
+        let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+        bench.join_all();
+        let now = bench.now();
+        let game = bench.server.games.get_mut(&bench.match_id).unwrap();
+        let snapshot = game.newest_snapshot().unwrap();
+        let clock = game.clock(now);
+        // A sync before left its bound: where that 0xE5 put the clock.
+        let peer = game.peers[2].as_mut().unwrap();
+        peer.stage = Stage::Live;
+        peer.assigned_clock.forget();
+        peer.assigned_clock.record(clock + 3, now);
+        peer.round_trip = 60;
+        peer.round_trips = [60; 10].into();
+        peer.correction = None;
+        peer.correcting_until = None;
+        peer.clock_offset_pending = None;
+        peer.inputs_seen.clear();
+        peer.profiles_seen.clear();
+        // One ping since says nothing yet: the bound stands, and a resync
+        // goes by it and the measured clock, with no margin.
+        peer.lag_ms = Some(2);
+        peer.lags = [LagSample { lag: 2, round_trip: 60, at: now }].into();
+        game.correct_clock(2, now);
+        assert_eq!(game.sync_start(2, snapshot.time, false, clock, now), clock + 28);
+        // A second one, and no correction called for: the clock is the
+        // match clock, and the next resync gets its margin (20 ms).
+        let peer = game.peers[2].as_mut().unwrap();
+        peer.lags.push_back(LagSample { lag: 2, round_trip: 60, at: now });
+        game.correct_clock(2, now);
+        assert_eq!(game.peers[2].as_ref().unwrap().assigned_clock.project(now), None);
+        assert_eq!(game.sync_start(2, snapshot.time, false, clock, now), clock + 48);
     }
 
     #[test]

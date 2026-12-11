@@ -3455,11 +3455,8 @@ fn resync_lead(one_way: impl Fn(u64) -> u64) -> ((i64, i64), Vec<i16>) {
     bench.join_all();
     settle(&mut bench);
     let line = |bench: &mut Bench| bench.one_way = vec![0, 0, one_way(bench.ms)];
-    // Its clock has been corrected since it entered, as every game's that
-    // enters a running match is: its resync's 0xE5 is then a first
-    // assignment, with the margin (one after a 0xE5 with no 0xE7 since
-    // goes by that 0xE5's bound, `AssignedClock`).
-    bench.clients[2].model.advance(40);
+    // Its clock was never corrected since it entered: measured right, its
+    // resync's 0xE5 is a first assignment all the same, with the margin.
     // Its round trips are measured, all 32 of them on this line, and its
     // clock put right.
     for _ in 0..7_200 {

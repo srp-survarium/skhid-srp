@@ -133,13 +133,24 @@ with put-backs of 250 ms.
 matches: the clock is never put back, the 0xE7s after the resync walk back
 35 ms at most on a steady line). Not played in a game.
 
-**Not changed.** A resync of a game that got no 0xE7 since its last 0xE5
-goes by that 0xE5's bound (`AssignedClock`) and its measured clock, with no
-margin, as before: in 49 of the 1,257 recorded resyncs the 0xE5 was within
-15 ms of the measured clock, and 10 of those put the clock back (2 by more
-than 10 ms). The scripted tests force a correction first for that reason.
+**A resync after a clock that needed no correction.** The bound of the
+0xE5s before (`AssignedClock`) stood until the next non-zero 0xE7. A game
+whose clock was right after its entry or its last resync got none, so its
+next resync went by the old bound and the measured clock with no margin at
+all: in 49 of the 1,257 recorded resyncs the 0xE5 was within 15 ms of the
+measured clock, 10 of those put the clock back (20 %, against 1 % with the
+margin), and 13 were followed by another resync within 6 s (27 %, against
+17 % of all). The bound is for the copies and retries of one sync. Now a
+clock measured twice since its last sync or correction, with no correction
+called for, drops it (`correct_clock`): the next resync is a first
+assignment, with the line's margin. A resync done again before that (within
+about two seconds) still goes by the bound, so margins do not add up. By
+the margin's own model those 4 % of resyncs go from 20 % put back to about
+2 %, for a clock left 25 ms ahead at the median. Tests:
+`a_clock_measured_right_makes_the_next_resync_a_first_assignment`, and the
+two scripted resyncs above no longer force a correction first.
 
-A game that enters a running match starts its clock at its
+**Not changed.** A game that enters a running match starts its clock at its
 snapshot and 350 ms (`SYNC_LEAD_MS`), behind the match clock by the
 snapshot's age less that: in the same recordings 5.3 entries a game-hour
 are followed by a 0xE7 of +277 ms at the median (393 at 90 %), 0.9 to 1.3 s
