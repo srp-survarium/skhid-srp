@@ -324,3 +324,5 @@ pub mod task_join;
 pub mod input_list_room;
 // patch 353: a game keeps 21 states of its world, a second, not 11 (the server's word on a late own input lands inside it)
 pub mod history_depth;
+// patch 354: a relayed input past the event horizon is played at its tick while the world keeps a state from before it
+pub mod late_relay;

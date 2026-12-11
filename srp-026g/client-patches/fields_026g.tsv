@@ -2549,3 +2549,7 @@ survarium::world_event	time	0x24	u32	the event's time (hit_impl 0x2DA063; proces
 survarium::core_world	event_horizon	0x18FB4	u32	how far back the world is still played again (500 ms on a client): process_world_events seals what is older than the newest time less it (0x1FB678), move's deepest rollback (0x2D2E97)
 survarium::game	timer	0x5308	obj<vostok::timer>	the game's timer: its ms (0x1B810) are the time close_current_match hands the match link's send (0x27A846..0x27A865) and try_send_all its frame's (0x27CFB1)
 vostok::apc::thread_calls	pending	0x28	u32	not 0 while a call is queued for the thread (engine_world::logic's wait runs it, 0x1A525, and clears this, 0x1A538; 0 polls with Sleep(1), 0x1A507)
+survarium::core_world	newest_state	0x2FC0	ptr<survarium::history_item>	the newest kept state of the world (the history at +2FB8h: its count, +2FBCh the oldest, +2FC0h the newest; move 0x2D3367, event_horizon_history_item 0x2D0B4C)
+survarium::history_item	older	0xC0BA8	ptr<survarium::history_item>	the state a tick older, 0 for the oldest (the searches 0x2D3C2F and 0x27E6BF follow it from the newest)
+survarium::change_input_body	from_network	0x1C	u8	change_input<player_input> (0x1FAB50) by its frame: its sixth argument, 1 for a relayed or moved input, 0 for a local one and a replay's (0x1FAB94, 0x1FAFB6)
+survarium::change_profile_input_body	from_network	0x14	u8	change_input<profile_input> (0x1FB730) by its frame: 1 for a relayed or moved input, 0 for a local one (0x1FB773, 0x1FBB93)

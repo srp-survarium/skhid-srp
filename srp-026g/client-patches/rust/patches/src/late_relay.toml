@@ -1,0 +1,13 @@
+# A relayed input that comes after the event horizon is played at its tick
+# while the world keeps a state from before it (README "A late relay at its
+# tick").
+name = "late_relay"
+patch = 354
+
+[[hook]]
+site = "change_input.player_age"
+handler = "on_player_age"
+
+[[hook]]
+site = "change_input.profile_age"
+handler = "on_profile_age"

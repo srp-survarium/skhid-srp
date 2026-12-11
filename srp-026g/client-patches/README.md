@@ -286,6 +286,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/task_join.rs`, `src/task_join.toml`, `src/vostok/tasks.rs`, `check_task_join_026g.py` | Patch 319: a join of the engine's tasks returns only when every direct child of the list has ended (`../docs/notes/client_patch.md` 3.140): a lohook over thread_pool::wait_for_task_list (`tasks.wait`, 0x10D530, out by its `ret 4`) runs the list's children here (execute_children 0x10D450), then waits on the thread's event through the engine's wait (0xED210) and reads the count again after every wake (the game waited once, and a set left by an earlier join returned it with children running: #2899); it gives the thread its current task back (tls +10Ch, which a child run by the joiner leaves 0) and returns at once for a null list; the list must outlive the join (a child finishes its bookkeeping on it after its decrement) and a join covers direct children only; patches join with `vostok::tasks::join_own_tasks` (no list to name); the bullet manager's and the texture streaming's joins, and `mt_player_draw`'s; nothing a match computes; `tools/check task-join` (Unicorn), `cargo test -p patches task_join` |
 | `rust/patches/src/input_list_room.rs`, `src/input_list_room.toml`, `src/vostok/input_lists.rs`, `check_input_list_room_026g.py` | Patch 318: a match's world keeps 512 input events and 128 inputs of each place, not 27, from rooms of the process heap freed with the lists (README "Room for a match's inputs"; `tools/check input-list-room`) |
 | `rust/patches/src/history_depth.rs`, `src/history_depth.toml`, `sites_026g.tsv` (`match_core.history_sized`), `check_history_depth_026g.py` | Patch 353: a game keeps 21 states of its world, a second, where it kept 11 (README "A second of kept worlds"; `../docs/notes/resync_line_loss.md`; `tools/check history-depth`): the server's answer on an own input that came late is taken up to 950 ms after the input's tick, not 450. The event horizon stays 500 ms; nothing a match computes |
+| `rust/patches/src/late_relay.rs`, `src/late_relay.toml`, `src/vostok/input_age.rs`, `sites_026g.tsv` (`change_input.player_age`, `change_input.profile_age`), `fields_026g.tsv` (`core_world.newest_state`, `history_item.older`, `change_input_body`, `change_profile_input_body`), `check_late_relay_026g.py` | Patch 354: an input from the server that comes after the event horizon is played at its tick while the world keeps a state from before it, not moved to a tick of this game's own (README "A late relay at its tick"; `../docs/notes/resync_line_loss.md`; `tools/check late-relay`). With patch 353's 21 states: up to 950 ms after the tick. The server's rule on how late an input may be relayed at its tick is not changed; nothing a match computes |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -9339,3 +9340,42 @@ after it. A server's 1, the debug option's 128 and a count above 21 are the game
 and the build at every `max_ping_time_in_ms` a game may have, with the debug option and on a
 server, to the room's test; the pool over the counted bytes; and the search an answer makes over a
 full history (a state found up to 450 ms back in the original, 950 in the build). Not played.
+
+## A late relay at its tick (patch 354, unreleased)
+
+The server relays each input at one tick to every game. A game that gets a relay more than its
+event horizon (500 ms) after the tick does not play it there: `change_input` moves it to a tick of
+this game's own (0x1FAD4D, "input is moved"; `match.md` section 5.1), its world differs from the
+others' from then on, and it is resynced. While a game kept the horizon's 11 states it could do no
+better. Live, 2026-12-07 to 12-11: 72 of 250 resyncs were relays that a downlink's silence of 400 to
+900 ms, or a stretch of heavy loss, kept from a game for longer
+(`../docs/notes/resync_line_loss.md`).
+
+The patch (`late_relay`, two lohooks): at the test of an input's age in `change_input<player_input>`
+(`change_input.player_age`, 0x1FAD37: `mov eax,[ebx+18FB4h]`, then the input's time added and
+compared with the world's present) and its twin in `change_input<profile_input>`
+(`change_input.profile_age`, 0x1FB916), an input **from the network** that is older than the horizon
+stays at its tick when the world keeps a state from before it (the search `discard_input` makes,
+0x27E6B0, here `vostok::input_age::InputAge::has_state_before`): EAX is the input's age and one, and
+the game's own compare keeps it. With patch 353's 21 states that is up to 950 ms after the tick.
+
+- **Not changed:** an input inside the horizon; this game's own input (not from the network: after
+  a long frame it is still moved, the server has not seen it at that tick); an input older than the
+  oldest kept state (moved, as before); a server; the input too far ahead; `-reject_inputs`.
+- **It is not a longer reach for late inputs.** Which input is relayed at its tick, and until when,
+  is the server's rule (the other games' event horizon and, with the bound of
+  `clocks_and_late_inputs.md`, the sender's own line). This game only plays what the server relays
+  where every other game already has it.
+- The world then plays again from the state before the tick (`move`, 0x2D2ECD), up to 20 ticks.
+  The states between the relay's tick and the horizon were hashed and reported before it came;
+  the game is wrong in the server's eyes for those reports and right from the next, which the
+  server takes for what it is ("disagreed ... and agrees again; not resynced").
+- **The server** sends a relay until its last copy can reach the game inside its history
+  (`RELAY_TAKEN_MS`, 950 ms after the tick less the way; 450 before) and counts one as missed
+  only past that. **It needs every game of the match to have this patch**: a game without it
+  moves a relay that comes after its horizon, which the new server counts as delivered in time.
+  The executable's part is safe under an older server.
+
+`check_late_relay_026g.py` (`tools/check late-relay`) runs both tests' blocks of the game's code in
+the original and the build over histories of 21, 11, one and no state, for every age, from the
+network and local, on a game and on a server. Not played.
