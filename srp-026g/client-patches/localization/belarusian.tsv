@@ -2342,6 +2342,7 @@ st_confirm	Пацвердзіць
 st_conflict_message	Гэта прызначэнне зменіць наступнае:
 st_convert_weapon_slot_to_pocket_description	Вы атрымліваеце дадатковы слот для спецсродкаў, але не можаце экіпіраваць другую зброю.
 st_convert_weapon_slot_to_pocket_name	Збіральнік
+st_cop_close_combat_name	Блізкі бой
 st_cost	Кошт
 st_count	Колькасць
 st_craft	Паляпшэнне
@@ -4381,6 +4382,7 @@ st_srp_map_chemical_plant_v011	Хімзавод (v0.11)
 st_srp_map_chemical_plant_v021	Хімзавод (v0.21)
 st_srp_map_cologne	Кёльн
 st_srp_map_cologne_v069	Кёльн (v0.69)
+st_srp_map_cop_close_combat	Блізкі бой
 st_srp_map_cs_mp_atp	Vehicle Station
 st_srp_map_cs_mp_bath	Experimental Pool
 st_srp_map_cs_mp_darkvalley	Dark Valley
