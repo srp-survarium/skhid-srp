@@ -282,10 +282,31 @@ fn float_check_reads_the_whole_value_at_each_bit_alignment() {
             } else {
                 Err(AnimFault::FloatNotNumber)
             };
-            assert_eq!(finite_float(&mut b), expected);
+            assert_eq!(finite_floats(&mut b, 1), expected);
             assert_eq!(b.at, start + 32);
+            let mut missing_next = Bits { bytes, at: start };
+            assert_eq!(finite_floats(&mut missing_next, 2), expected.and(Err(AnimFault::Short)));
             let mut short = Bits { bytes: &bytes[..bytes.len() - 1], at: start };
-            assert_eq!(finite_float(&mut short), Err(AnimFault::Short));
+            assert_eq!(finite_floats(&mut short, 1), Err(AnimFault::Short));
+        }
+    }
+}
+
+#[test]
+fn float_scan_checks_each_lane_and_stops_before_the_next_field() {
+    for start in 0..8 {
+        for invalid_at in 0..=17 {
+            let mut w = BitW::new();
+            w.put(0, start);
+            for i in 0..18 {
+                w.put(if i == invalid_at { f32::NAN.to_bits() } else { 0xff7f_ffff }, 32);
+            }
+            let mut b = Bits { bytes: w.bytes(), at: start };
+            assert_eq!(finite_floats(&mut b, 0), Ok(()));
+            assert_eq!(b.at, start);
+            let expected = if invalid_at < 17 { Err(AnimFault::FloatNotNumber) } else { Ok(()) };
+            assert_eq!(finite_floats(&mut b, 17), expected);
+            assert_eq!(b.at, start + 17 * 32);
         }
     }
 }
