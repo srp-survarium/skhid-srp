@@ -4,6 +4,12 @@ Implemented as an **experimental, opt-in** client path: start a newly patched
 client with `-peer_prediction`. Both peers need this option and the updated
 login/match servers. No release revision is reserved by this change.
 
+Since 2026-12-11 the servers' part is on a branch for today's main behind the server switch
+`SRP_DIRECT_PATHS` (off by default). Two things differ from the text below: the 47-byte
+sign-in reply is one sealed record of the sign-in channel (`sign-in-cipher.md`), not a TLS
+write; and a member is known by its own address and its route, so a game behind the route relay
+is introduced at its own endpoint and its hello must come by the same route as its game.
+
 How a direct input is used once other players are shown with an age per target, and the
 stability risks with their tests, are in [direct_paths.md](direct_paths.md).
 
