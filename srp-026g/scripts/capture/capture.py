@@ -836,7 +836,12 @@ def list_sessions():
         state = read_json(slot / 'state.json', {})
         use = read_json(slot / 'use.json', {})
         if live(state):
-            print(f'{slot.name}: {state.get("describe")}; nothing to do for {time.time() - use.get("done", time.time()):.0f} s')
+            busy = lock(slot / 'request.lock', wait=False)
+            doing = (f'nothing to do for {time.time() - use.get("done", time.time()):.0f} s' if busy else
+                     'taking a run\'s poses' if state.get('log') else 'starting')
+            if busy:
+                busy.close()
+            print(f'{slot.name}: {state.get("describe")}; {doing}')
         else:
             print(f'{slot.name}: no game ({state.get("ended", "none started")})')
 
