@@ -134,6 +134,23 @@ hours behind compiles in the runner's four general slots. Four changes:
    and keeps the slot's lock (fd 9) for whatever it leaves running (the session's supervisor). The
    other classes are as they were.
 
+**Timings** (2026-12-11, map 500, the owner's settings at 2560x1440, on the busy machine: load 40 to
+60, swap in use, four other workers' headless games holding most of the 8 GB of video memory, the
+game drawing 3 to 10 frames a second; "in the game" is from the game's start, or the script's send,
+to its last picture):
+
+| job | before (main's capture.py and exe, `run --gpu`) | after |
+|---|---|---|
+| one pose | 36 to 47 s in the game (20 s wait + 4 s settle), after 13.5 min in the gpu queue | a new game 37 to 62 s (its first streaming ran into the 20 s bound: loads in flight all along); in the game already up 6.7 to 7.5 s, 8 to 10 s in all |
+| five settings at one place | five new games (5 x the line above) | five new games (`LIVE` is empty): 56, 38, 62, 139, 53 s in the game, 28 min with the queue |
+| a 96-frame burst | 89 s in the game, 32 min with the queue | a new game 86 to 129 s; in the game already up 45.8 s |
+
+Once a tree: `srp-map-sur` and `srp-game-data` built in 5 min (four cores, sccache); once a game
+folder (and content): its game data built in 5 min. Each rest that ended by events took 0.6 to 2.3
+s (6 to 14 frames) instead of its 4 to 8 s; the steady frames are 0.5 s at 60 frames a second. The
+old tool's picture at spot 1 against the new tool's in a new game: 1.83 % of pixels off by more
+than 8, mean brightness 49.29 against 49.31; two pictures of one game differ by 1.4 to 3.9 %.
+
 **Settings in a running game: not yet** (`LIVE` in capture.py is empty, so any `user_cfg`
 difference is a new game). A render option typed into the console is not the menu's Apply: the
 menu calls scene_renderer::begin_render_options_changing (0x25940, game_options::scaleform_callback
