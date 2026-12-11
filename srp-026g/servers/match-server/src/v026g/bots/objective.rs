@@ -387,11 +387,10 @@ impl ModeRules {
 pub enum ObjectiveClock {
     /// The objective does not run on a clock.
     Never,
-    /// It does (timed batteries), and the world has not said when the next
-    /// comes.
+    /// It does (timed batteries), and the rule has not started.
     Awaited,
-    /// The next battery appears at this match time, ms.
-    Next { at_ms: u32 },
+    /// The next battery comes within `give_ms` of this match time (the rule's mark), ms.
+    Next { at_ms: u32, give_ms: u32 },
 }
 
 /// The mode's objective, world-true and fair to everyone: where it is and
@@ -468,12 +467,15 @@ impl ObjectiveMap {
         self.shape.items == Some(SpawnKind::Clock)
     }
 
-    /// What the HUD shows of the objective's clock.
+    /// What a player knows of the objective's clock: the match clock, the mode's period and the messages so far
+    /// ([`super::view::BatteryClock`]), never the rule's own due time.
     pub fn clock(self, view: &MatchView) -> ObjectiveClock {
-        match (self.refills_on_a_clock(), view.next_battery) {
+        match (self.refills_on_a_clock(), view.battery_clock) {
             (false, _) => ObjectiveClock::Never,
             (true, None) => ObjectiveClock::Awaited,
-            (true, Some(at_ms)) => ObjectiveClock::Next { at_ms },
+            (true, Some(clock)) => clock
+                .next_mark()
+                .map_or(ObjectiveClock::Never, |at_ms| ObjectiveClock::Next { at_ms, give_ms: clock.give_ms }),
         }
     }
 
@@ -774,12 +776,12 @@ mod tests {
             assert_eq!(objective.refills_on_a_clock(), timed, "{mode:?}");
             let mut s = Scenario::field(mode);
             s.view.points = [30, 10];
-            s.view.next_battery = Some(12_000);
+            s.view.battery_clock = Some(clock_at_12s());
             assert_eq!(objective.tickets(&s.view, 1), tdm.then_some(10), "{mode:?}");
             assert_eq!(objective.score_gap(&s.view, 0), if tdm { 2.0 } else { 20.0 }, "{mode:?}");
             let at_five = objective.score_gap_full_at(&s.view, 1, Some(5.0));
             assert_eq!(at_five, if tdm { -20.0 * full / 5.0 } else { -20.0 }, "{mode:?}");
-            let clock = if timed { ObjectiveClock::Next { at_ms: 12_000 } } else { ObjectiveClock::Never };
+            let clock = if timed { ObjectiveClock::Next { at_ms: 12_000, give_ms: 1_000 } } else { ObjectiveClock::Never };
             assert_eq!(objective.clock(&s.view), clock, "{mode:?}");
             for can in [true, false] {
                 s.view.can_respawn = [can, can];
@@ -844,18 +846,28 @@ mod tests {
         assert_eq!(Mode::TeamDeathmatch.objective().for_team(&s.view, &s.team, 0).enemy_actors().count(), 0);
     }
 
+    /// A rule started at 2 s with a 10 s period, no battery come: the first is due at 12 s, give or take 1 s.
+    fn clock_at_12s() -> super::super::view::BatteryClock {
+        super::super::view::BatteryClock { start: 2_000, every_ms: 10_000, give_ms: 1_000, placed: 0, total: 10 }
+    }
+
     #[test]
     fn the_clock_is_the_timed_modes_alone() {
         let mut s = Scenario::field(Mode::Batteries);
-        s.view.next_battery = Some(12_000);
+        s.view.battery_clock = Some(clock_at_12s());
         for (mode, want) in [
             (Mode::Batteries, ObjectiveClock::Never),
             (Mode::TeamDeathmatch, ObjectiveClock::Never),
-            (Mode::TimedBatteries, ObjectiveClock::Next { at_ms: 12_000 }),
+            (Mode::TimedBatteries, ObjectiveClock::Next { at_ms: 12_000, give_ms: 1_000 }),
         ] {
             assert_eq!(mode.objective().clock(&s.view), want, "{mode:?}");
         }
-        s.view.next_battery = None;
+        // The marks go by the batteries come, not by when the last came; none after the last.
+        s.view.battery_clock = Some(super::super::view::BatteryClock { placed: 3, ..clock_at_12s() });
+        assert_eq!(Mode::TimedBatteries.objective().clock(&s.view), ObjectiveClock::Next { at_ms: 42_000, give_ms: 1_000 });
+        s.view.battery_clock = Some(super::super::view::BatteryClock { placed: 10, ..clock_at_12s() });
+        assert_eq!(Mode::TimedBatteries.objective().clock(&s.view), ObjectiveClock::Never);
+        s.view.battery_clock = None;
         assert_eq!(Mode::TimedBatteries.objective().clock(&s.view), ObjectiveClock::Awaited);
     }
 

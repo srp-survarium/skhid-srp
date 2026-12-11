@@ -288,6 +288,44 @@ impl PlaceView {
     }
 }
 
+/// Timed batteries: what a player sees of the rule (`HUD-LEDGER.md`, `NextBattery`): the match's start (the clock), the
+/// period and its give (the mode's config: `vi_spawn_time`, `vi_spawn_variation`), the batteries the mode has, and how many
+/// came so far (a message to everyone at each). Not the rule's due time, which no HUD shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BatteryClock {
+    /// The rule's start (`m_match_start_time_ms`), match ms.
+    pub start: u32,
+    pub every_ms: u32,
+    pub give_ms: u32,
+    /// The batteries announced so far (`m_available_victory_items_count`), and all the mode has.
+    pub placed: u32,
+    pub total: u32,
+}
+
+impl BatteryClock {
+    /// The next battery's mark: it comes within `give_ms` of `placed + 1` periods after the start (the rule's tick:
+    /// `docs/notes/rules_and_score.md`, the stations); `None` once all came.
+    pub fn next_mark(self) -> Option<u32> {
+        (self.placed < self.total).then(|| self.start.saturating_add(self.every_ms.saturating_mul(self.placed + 1)))
+    }
+}
+
+/// Timed batteries: the charging stations in play, by station in the map's order (`MapData::stations`): the minimap's
+/// station icons, which every player sees from the match's start (`HUD-LEDGER.md`, `Minimap`). The game shows at most 5.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StationsInPlay(u8);
+
+impl StationsInPlay {
+    /// `in_play` by station; a station past the eighth is never in play (no map has more than 5).
+    pub fn of(in_play: &[bool]) -> Self {
+        Self(in_play.iter().take(8).enumerate().filter(|&(_, &on)| on).fold(0, |mask, (i, _)| mask | 1 << i))
+    }
+
+    pub fn has(self, station: usize) -> bool {
+        station < 8 && self.0 & (1 << station) != 0
+    }
+}
+
 /// A container and its count.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContainerView {
@@ -322,8 +360,11 @@ pub struct MatchView {
     pub world_time: u32,
     /// Whether each team may still respawn.
     pub can_respawn: [bool; 2],
-    /// Timed batteries: when the next battery appears (match ms).
-    pub next_battery: Option<u32>,
+    /// Timed batteries: what the HUD and the messages show of the rule; `None` before the rule started.
+    pub battery_clock: Option<BatteryClock>,
+    /// Timed batteries: the stations in play (the minimap); `None` when the server could not draw them (map data older
+    /// than version 9), so every station may be.
+    pub stations_in_play: Option<StationsInPlay>,
     /// The fragmentation grenades thrown and not yet gone off, from the
     /// throw keys the server saw ([`super::live_grenades`]).
     pub grenades: Vec<LiveGrenade>,
@@ -391,8 +432,8 @@ pub struct WorldFacts {
     /// Whether each team may still respawn (Team Deathmatch clears a
     /// team's when its tickets are out).
     pub can_respawn: Option<[bool; 2]>,
-    /// Timed batteries: when the next battery appears (match ms).
-    pub next_battery: Option<u32>,
+    /// Timed batteries: what the world says a player sees of the rule, once it started.
+    pub battery_clock: Option<BatteryClock>,
     /// [Gap 13] The respawn rule's waiting places and when each respawns (`m_player_respawn_times`, absolute match ms);
     /// `None` when the world has no respawn rule.
     pub respawns: Option<Vec<(Place, u32)>>,
@@ -629,7 +670,8 @@ pub struct Tracker {
     container_counts: Vec<usize>,
     points: [u32; 2],
     can_respawn: [bool; 2],
-    next_battery: Option<u32>,
+    battery_clock: Option<BatteryClock>,
+    stations_in_play: Option<StationsInPlay>,
     grenades: Vec<LiveGrenade>,
     throws: ThrowCounts,
     /// Smoke grenades in the hand, and the clouds they made ([`super::smoke`]): the clouds' one owner.
@@ -737,7 +779,8 @@ impl Tracker {
             notes: Vec::new(),
             points: [0, 0],
             can_respawn: [true, true],
-            next_battery: None,
+            battery_clock: None,
+            stations_in_play: None,
             grenades: Vec::new(),
             throws: ThrowCounts::default(),
             smoke_throws: Vec::new(),
@@ -2154,8 +2197,8 @@ impl Tracker {
         if let Some(can_respawn) = facts.can_respawn {
             self.can_respawn = can_respawn;
         }
-        if facts.next_battery.is_some() {
-            self.next_battery = facts.next_battery;
+        if facts.battery_clock.is_some() {
+            self.battery_clock = facts.battery_clock;
         }
         if let Some(respawns) = &facts.respawns {
             self.respawn_at.iter_mut().for_each(|at| *at = None);
@@ -2196,6 +2239,11 @@ impl Tracker {
     /// [Gap 8] The map's spawn protection by team, ms.
     pub fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
         self.spawn_protection_ms = by_team;
+    }
+
+    /// Timed batteries: the stations in play, what the minimap shows from the match's start.
+    pub fn set_stations_in_play(&mut self, in_play: StationsInPlay) {
+        self.stations_in_play = Some(in_play);
     }
 
     /// [item 4] The team of a living place; `None` for a dead or unknown one.
@@ -2756,7 +2804,8 @@ impl Tracker {
             deaths: self.deaths.iter().copied().collect(),
             world_time: self.world_time,
             can_respawn: self.can_respawn,
-            next_battery: self.next_battery,
+            battery_clock: self.battery_clock,
+            stations_in_play: self.stations_in_play,
             grenades: self.grenades.clone(),
             smoke: Clouds::new(self.clouds.clone()),
         }

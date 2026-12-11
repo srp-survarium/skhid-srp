@@ -164,6 +164,9 @@ pub(super) struct Walkers {
     weapon_by_data: bool,
     maps: Arc<Maps>,
     project: &'static str,
+    /// Timed batteries: what the game's draw of the stations in play reads (`mapdata::stations::draw`): the match id the
+    /// games are given (`registry::static_id`), the stations in play and the batteries; drawn once the map is loaded.
+    station_draw: Option<StationDrawInputs>,
     /// Held once built, so the store may drop it while the match runs.
     world: Option<Arc<World>>,
     /// The bots' tactics being built on a thread of their own (0.4-0.8 s
@@ -182,6 +185,14 @@ pub(super) struct Walkers {
     /// TEST ONLY: how the map is handed to the bots ([`Handover`]).
     #[cfg(test)]
     handover: Handover,
+}
+
+/// Timed batteries: the inputs of the stations' draw ([`Walkers::station_draw`]).
+#[derive(Clone, Copy, Debug)]
+struct StationDrawInputs {
+    match_id: u32,
+    count: u32,
+    batteries: usize,
 }
 
 /// TEST ONLY: how the bots' map is handed to them in [`Walkers::world`].
@@ -325,6 +336,14 @@ impl Walkers {
             .with_tiers(&equipments),
             maps,
             project,
+            station_draw: rules.items.and_then(|items| match items {
+                crate::v026g::bots::objective::Spawns::Clock { stations, .. } => Some(StationDrawInputs {
+                    match_id: crate::v026g::registry::static_id(id),
+                    count: stations,
+                    batteries: formed.played.map().victory_items_count as usize,
+                }),
+                crate::v026g::bots::objective::Spawns::AtStart => None,
+            }),
             world: None,
             tactics: None,
             absent: false,
@@ -462,6 +481,19 @@ impl Walkers {
                                 );
                                 self.absent = true;
                             }
+                        }
+                    }
+                    // Timed batteries: the stations the minimap shows, by the games' own draw.
+                    if let Some(inputs) = self.station_draw.take() {
+                        match mapdata::stations::draw(&world.map.stations, inputs.match_id, inputs.count, inputs.batteries) {
+                            Some(drawn) => {
+                                log::info!("Match {id:#x}: the stations in play {:?}", drawn.in_play);
+                                self.bots.set_stations_in_play(crate::v026g::bots::view::StationsInPlay::of(&drawn.in_play));
+                            }
+                            None => log::warn!(
+                                "Match {id:#x}: no stations' draw on {} (map data before version 9): the bots take every station as in play",
+                                self.project
+                            ),
                         }
                     }
                     self.world = Some(world);
@@ -777,10 +809,20 @@ fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked
         marks,
         container_counts,
         can_respawn: rules.map(|rules| rules.team_respawn),
-        next_battery: gather
+        // Timed batteries: what a player sees of the rule (the clock, the config, a message at each battery), never its
+        // due time (`m_next_spawn_time_ms`, on no HUD). All the mode has: the statistics' battery records (one for each,
+        // placed or not: `snapshot_rules.md` §3.2).
+        battery_clock: gather
             .and_then(|gather| gather.timed.as_ref())
             .filter(|timed| timed.started)
-            .map(|timed| timed.next_spawn),
+            .zip(decoded.statistics.as_ref().map(|statistics| statistics.victory_items.len() as u32))
+            .map(|(timed, total)| crate::v026g::bots::view::BatteryClock {
+                start: timed.match_start,
+                every_ms: timed.spawn_time,
+                give_ms: timed.spawn_variation,
+                placed: timed.available,
+                total,
+            }),
         // [Gap 2] Each place's carried battery (`m_carried_item`), where its state was read.
         holders: checked
             .places

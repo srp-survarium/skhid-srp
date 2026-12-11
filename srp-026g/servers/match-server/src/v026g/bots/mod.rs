@@ -2120,6 +2120,12 @@ impl Bots {
         self.tracker.set_spawn_protection_ms(by_team);
     }
 
+    /// Timed batteries: the stations in play, as the minimap shows them from the match's start (the game's own draw from
+    /// the match id: `mapdata::stations::draw`).
+    pub fn set_stations_in_play(&mut self, in_play: view::StationsInPlay) {
+        self.tracker.set_stations_in_play(in_play);
+    }
+
     /// [Gap 8] Each bot's enemies that cannot be hurt and until when, by its team's rule (`combat.spawn_protection`,
     /// `cheats.enemy_protection_exact`): after a world.
     /// Returns each base entry that added an enemy to a bot's list or moved his end later (bot, enemy, his base's team,
