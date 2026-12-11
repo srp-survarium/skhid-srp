@@ -45,7 +45,7 @@ copies alone.
 - Not inputs with a precise time (the fire button's exact millisecond): those go by the server
   only (NOTE). So a nearby player's movement and turn are seen early; his shots, tracers and
   their sound are seen as today.
-- Not health, inventory, kit choices, declared ages, deaths, score or anything of the rules.
+- Not health, inventory, kit choices, ages, deaths, score or anything of the rules.
 - PROPOSED for the first played version: the receiving game takes from a hint only the movement
   keys, posture (jump, crouch, sprint, lean) and the rotation, and takes every other action bit
   from the server's copy. The first implementation accepts most action bits (NOTE). The review
@@ -110,32 +110,35 @@ A contradiction (CODE, except the last line):
 - PROPOSED: is counted in the game's end-of-match summary to the server, so a sender whose hints
   are contradicted in many receivers shows up without anyone reading logs.
 
-### 3.4 The age per target
+### 3.4 The age per pair
 
 The confirmed view (draft PRs #3473, #3482, #3508, #3484) shows another player from the newest
-place the world has confirmed for him, moved forward by an age, and tests a shot with the age
-the shooter declared. The age is to be kept per target: the lateness of that target's inputs as
-this game received them, a high percentile plus a margin.
+place the world has confirmed for him, moved forward by an age, and tests a shot with the age of
+the shooter for that target. As decided on 2026-12-11 the age belongs to the **pair** and is
+**assigned by the server** from its own measurements of the two connections, the same in both
+directions; no game declares an age into the lockstep. A game may report, outside the lockstep,
+how late a peer's inputs reached it, and such a report may only **lower** the pair's age below
+the server's baseline.
 
-PROPOSED: for the lateness of a target's input a game counts the **first arrival by either
-path**:
+A direct path is the case for that report. PROPOSED:
 
-- A hint's arrival is the sample for its time; the server's copy of the same time adds none.
-- The adapter's own putting-in and taking-out of hints each frame is not an arrival and makes no
-  sample.
-- A silenced or unreachable sender has no hints, so his samples are the server path's again and
-  his age rises by the estimator's own rule (it rises at once).
-- A sample is in the receiving game's clock, as today. The clocks stay synchronous in this
-  design; if the clocks are ever steered apart, section 5's bounds have to be derived again.
+- The game measures, per peer, the lateness of the inputs that arrived by the direct path (in
+  its own clock, the world's newest time less the input's time), counted only for hints whose
+  server copy then confirmed them.
+- It reports that figure for the peer; the server lowers the pair's age toward
+  `direct lateness + margin`, never below what both games of the pair reported, and never
+  raises an age on a report.
+- The adapter's own putting-in and taking-out of hints each frame is not an arrival.
+- When a sender is silenced, paused or unreachable the game stops reporting for him and the
+  pair's age returns to the server's baseline.
+- A report cannot be used against the other player: a lower age tests a shot nearer to where
+  the target really was, so understating the lateness only costs the reporter what he sees
+  (bodies that step), and the server takes the larger of the pair's two reports.
+- The clocks stay synchronous in this design; if they are ever steered apart, section 5's
+  bounds have to be derived again.
 
 The effect for a pair with a working direct path: each sees the other with an age near
-`direct + margin` instead of `uplink + server + downlink + margin`, in both directions, because
-the direct delay is the same both ways.
-
-The declared age is world state and travels by the server like a kit choice. Lowering it is
-never to the shooter's advantage (his shot is tested nearer to where the target really was), so
-a check of declared ages against what the server measures stays an upper bound and needs no
-knowledge of direct paths.
+`direct + margin` instead of the server's baseline for the pair.
 
 ## 4. What "without waiting for the server" means
 
@@ -150,7 +153,7 @@ For his **shots**: nothing is decided by a direct packet.
 - Whether the shot hits is computed by every game from the shared world, once the server's
   copies of the inputs are in. Every game computes the same answer; the server's finality, the
   hashes and the kill are as today.
-- With the confirmed view's hit rule the shot is tested with his declared age for that target. A
+- With the confirmed view's hit rule the shot is tested with the pair's age. A
   smaller age puts the tested place nearer to the target's real place: a nearby target's dodge
   counts sooner, and what the shooter saw is what is tested, as for every other target.
 - In the rare contradiction what he saw of that sender was a guess for at most one server-path
@@ -253,7 +256,7 @@ it came by).
 | A router refuses (no mapping, symmetric NAT) | the probes are never answered; the link never opens | the same |
 | One direction works, the other does not | each direction is its own link; one side gets hints | better for one side |
 | A direct packet is lost | no hint for that input; the server's copy arrives as today | the same for that input |
-| The peer stops answering, or its address changes | packets from another endpoint are refused; hints stop; the age rises again | the same from then on |
+| The peer stops answering, or its address changes | packets from another endpoint are refused; hints stop; the reports stop and the pair's age returns to the server's baseline | the same from then on |
 | The server's copy never comes | sections 3.3 and 5: off the display at `K`, counted, the sender paused, then silenced | one step of the body, as a late input today |
 | The peer lies in a hint | section 3.3: one wrong picture, then silenced | as one late input, once per match |
 | Rendezvous unavailable mid-match | existing links go on; no new ones | the same |
@@ -280,7 +283,7 @@ games with an artificial delay on the server path.
 | S3 | A recomputation that is still owed reaches the hashed tick | a hint is at most `K` old, the hashed item 500 ms; restore before the game's own move | Unicorn: a long frame; match: a game stalled for half a second, hashes compared |
 | S4 | A world is uploaded while hints are in | restore before the send pass; the upload is the 500 ms item | match: a third game joins late and passes the world check; a resync with the option on |
 | S5 | A replayed tick does something a rollback does not take back (a count sent to the server, a rule's event) | narrowed action bits (section 3.1); the projection sends nothing | read: everything the send pass and the rules emit from a tick newer than the final one; match: the server's results equal with the option on and off |
-| S6 | The age estimator counts the adapter's own inserts as arrivals | section 3.4: one sample per input, at its first arrival | unit test of the estimator; Unicorn: the arrival hook is not run for the adapter's inserts |
+| S6 | The lateness a game reports counts the adapter's own inserts as arrivals, or hints that were never confirmed | section 3.4: one sample per confirmed hint, at its arrival; the report is outside the lockstep and can only lower an age | unit test of the measurement; Unicorn: the arrival hook is not run for the adapter's inserts |
 | S7 | Another patch on the input path takes a hint for a server input (validation, logging, the timeline) | the adapter's inserts are marked; each such hook skips them | one Unicorn case per hook on that path |
 | S8 | A clock correction moves a hint across a bound | only acceptance changes; no hint is in the world | unit test at the bounds, with wrap-around |
 | S9 | Two builds disagree on the packet | the capability names the protocol version; the key binds both sessions | session and login-server tests |
