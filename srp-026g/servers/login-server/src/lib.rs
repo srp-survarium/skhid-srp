@@ -72,6 +72,14 @@ fn sign_in_length(buffer: &[u8]) -> Option<usize> {
     )
 }
 
+/// A protocol of direct paths between players (peer prediction) a game
+/// offers: byte 9 of a 0.26g version field (`docs/notes/peer_prediction.md`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PredictionProtocol {
+    /// 1: signed inputs over the match server's rendezvous.
+    InputsV1,
+}
+
 /// What a sign-in says besides the password.
 #[derive(Debug, PartialEq)]
 struct SignIn {
@@ -89,6 +97,9 @@ struct SignIn {
     /// cheat; 0 from any older exe. Bit 0 (1): a stale shell_32.dll in the
     /// temporary folder. Bit 7 (0x80): the check ran. Only logged.
     cheat_flags: u8,
+    /// 0.26g: byte 9 of the version field, the direct paths it offers; any
+    /// other value than a known protocol's offers none.
+    prediction: Option<PredictionProtocol>,
     /// 0.21d: 1 when the player signs in from the EULA window.
     from_eula_window: bool,
     /// 0.21d: the place in the online queue it rejoins, `u32::MAX` for none.
@@ -116,6 +127,8 @@ fn parse_sign_in(message: &[u8]) -> SignIn {
         version: String::from_utf8_lossy(version).into_owned(),
         patch_revision,
         cheat_flags,
+        prediction: (field.len() == 12 && version == b"0.26g0" && field[9] == 1)
+            .then_some(PredictionProtocol::InputsV1),
         from_eula_window,
         queue_order_id,
     }
@@ -174,6 +187,7 @@ mod tests {
                 version: "0.21d".into(),
                 patch_revision: 0,
                 cheat_flags: 0,
+                prediction: None,
                 from_eula_window: true,
                 queue_order_id: 7,
             }
@@ -187,6 +201,7 @@ mod tests {
                 version: "0.100b".into(),
                 patch_revision: 0,
                 cheat_flags: 0,
+                prediction: None,
                 from_eula_window: false,
                 queue_order_id: u32::MAX,
             }

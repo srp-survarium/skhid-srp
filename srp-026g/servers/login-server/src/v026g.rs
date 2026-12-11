@@ -13,7 +13,7 @@ use std::time::Instant;
 
 use ban_reason::{BanEnd, BanReason, BanTold};
 use session::client_text::Escaped;
-use session::{SESSION_IDLE_LIMIT, SessionStore, SignInError, UserName};
+use session::{DirectPaths, SESSION_IDLE_LIMIT, SessionStore, SignInError, UserName};
 use vostok::config::{self, ServerConfig};
 
 use super::admission::{AddressPlace, Admission, Admitted, Refusals, Slot};
@@ -270,7 +270,15 @@ pub fn run(store: Arc<SessionStore>) -> io::Result<()> {
     let config = config::get();
     let lobby = Lobby::new(&config.login_server, &config.lobby_server)?;
     let listener = TcpListener::bind(config.login_server.bind_addr())?;
-    accept(&listener, store, key, lobby, RevisionGate::default(), Relays::from_env()?)
+    accept(
+        &listener,
+        store,
+        key,
+        lobby,
+        RevisionGate::default(),
+        Relays::from_env()?,
+        DirectPaths::from_env(),
+    )
 }
 
 /// Where a login server started with [`serve`] sends its clients, and the
@@ -294,6 +302,9 @@ pub struct Endpoint {
     /// The relays whose tunnel addresses may say a sign-in's own address
     /// (`SRP_RELAYS`, parsed once by the caller).
     pub relays: Relays,
+    /// Whether a game that offers direct paths gets their secret
+    /// (`SRP_DIRECT_PATHS`, [`DirectPaths`]).
+    pub direct_paths: DirectPaths,
 }
 
 /// [`run`] on a listener already bound (a caller that picks the address
@@ -327,6 +338,7 @@ pub fn serve(
         lobby,
         endpoint.revision_gate.clone(),
         endpoint.relays.clone(),
+        endpoint.direct_paths,
     )
 }
 
@@ -338,12 +350,14 @@ fn accept(
     lobby: Lobby,
     gate: RevisionGate,
     relays: Relays,
+    direct_paths: DirectPaths,
 ) -> io::Result<()> {
     log::info!(
-        "0.26g sign-ins on TCP {}; the lobby is at UDP {}:{}",
+        "0.26g sign-ins on TCP {}; the lobby is at UDP {}:{}; direct paths: {}",
         listener.local_addr()?,
         lobby.public_ip,
-        lobby.lobby.port
+        lobby.lobby.port,
+        direct_paths.word()
     );
     if gate.min > 0 {
         log::info!(
@@ -392,7 +406,17 @@ fn accept(
                     arrival,
                     accepted,
                 };
-                handle_client(&store, &key, lobby, &gate, &relays, &admission, entry, stream);
+                handle_client(
+                    &store,
+                    &key,
+                    lobby,
+                    &gate,
+                    direct_paths,
+                    &relays,
+                    &admission,
+                    entry,
+                    stream,
+                );
             });
             if handled.is_err() {
                 log::error!("Connection handler panicked; dropped the connection");
@@ -468,6 +492,7 @@ fn handle_client(
     key: &ServerKey,
     lobby: Lobby,
     gate: &RevisionGate,
+    direct_paths: DirectPaths,
     relays: &Relays,
     admission: &Admission,
     entry: Entry,
@@ -507,7 +532,7 @@ fn handle_client(
     // The 0.26g client connects only to sign in: it signs out without a word
     // (`login_client_impl::sign_out` 0x385860 just closes).
     if request_type[0] == SIGN_IN {
-        handle_sign_in(store, key, lobby, gate, peer, stream);
+        handle_sign_in(store, key, lobby, gate, direct_paths, peer, stream);
     } else {
         log::warn!(
             "Unknown login request type {} from {peer}; dropped the connection",
@@ -716,6 +741,7 @@ fn handle_sign_in(
     key: &ServerKey,
     lobby: Lobby,
     gate: &RevisionGate,
+    direct_paths: DirectPaths,
     peer: Peer,
     mut stream: Timed,
 ) {
@@ -864,7 +890,17 @@ fn handle_sign_in(
     );
 
     // The client reads the reply with one read of at most 82 bytes.
-    let reply = connection_info(session_id, lobby_ip, lobby_port);
+    let mut reply = connection_info(session_id, lobby_ip, lobby_port).to_vec();
+    // A game that offered direct paths gets their secret after it, in the
+    // same encrypted record (47 bytes, within that read): only here, never
+    // from the public session id. Any other game gets the 11 bytes.
+    if direct_paths == DirectPaths::On
+        && sign_in.prediction == Some(super::PredictionProtocol::InputsV1)
+        && let Some(secret) = store.issue_prediction_credentials(session_id)
+    {
+        reply.extend_from_slice(b"SPK1");
+        reply.extend_from_slice(&secret);
+    }
     if let Err(error) = sealed.write_all(&reply) {
         log::warn!("Sign-in for session {session_id:#x} dropped before the reply: {error}");
     }
@@ -988,10 +1024,30 @@ mod tests {
     /// [`start`], refusing the games `gate` refuses. The server's own
     /// accept: its threads and their stacks.
     fn start_gated(store: Arc<SessionStore>, lobby: Lobby, gate: RevisionGate) -> SocketAddr {
+        start_with(store, lobby, gate, DirectPaths::Off)
+    }
+
+    /// [`start_gated`] with direct paths switched as `direct_paths` says.
+    fn start_with(
+        store: Arc<SessionStore>,
+        lobby: Lobby,
+        gate: RevisionGate,
+        direct_paths: DirectPaths,
+    ) -> SocketAddr {
         let key = Arc::new(sealed::test_key());
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        std::thread::spawn(move || accept(&listener, store, key, lobby, gate, Relays::default()));
+        std::thread::spawn(move || {
+            accept(
+                &listener,
+                store,
+                key,
+                lobby,
+                gate,
+                Relays::default(),
+                direct_paths,
+            )
+        });
         addr
     }
 
@@ -1039,6 +1095,54 @@ mod tests {
         assert_eq!(reply.len(), 11, "{reply:02X?}");
         assert_eq!(reply[0], 0x08);
         u32::from_le_bytes(reply[1..5].try_into().unwrap())
+    }
+
+    #[test]
+    fn peer_credentials_are_sealed_only_and_explicitly_negotiated() {
+        let store = Arc::new(SessionStore::new());
+        let on = start_with(
+            store.clone(),
+            local_lobby(),
+            RevisionGate::default(),
+            DirectPaths::On,
+        );
+        let (_, reply) = sign_in_as(
+            on,
+            b"0.26g0\0\0\0\x01",
+            b"peer-user",
+            &typed(b"test-password-1"),
+        );
+        assert_eq!(reply.len(), 47);
+        let session = session_of(&reply[..11]);
+        assert_eq!(&reply[11..15], b"SPK1");
+        assert_eq!(
+            Some(reply[15..].try_into().unwrap()),
+            store.prediction_key(session)
+        );
+        // A game that does not offer them, or offers an unknown protocol,
+        // gets the 11 bytes and no secret.
+        let (_, legacy) = sign_in(on, b"legacy-peer-user", &typed(b"test-password-1"));
+        assert_eq!(store.prediction_key(session_of(&legacy)), None);
+        let (_, unknown) = sign_in_as(
+            on,
+            b"0.26g0\0\0\0\x02",
+            b"unknown-peer-user",
+            &typed(b"test-password-1"),
+        );
+        assert_eq!(store.prediction_key(session_of(&unknown)), None);
+    }
+
+    #[test]
+    fn direct_paths_switched_off_give_no_secret_to_a_game_that_offers_them() {
+        let store = Arc::new(SessionStore::new());
+        let off = start(store.clone(), local_lobby());
+        let (_, reply) = sign_in_as(
+            off,
+            b"0.26g0\0\0\0\x01",
+            b"peer-user",
+            &typed(b"test-password-1"),
+        );
+        assert_eq!(store.prediction_key(session_of(&reply)), None);
     }
 
     #[test]
