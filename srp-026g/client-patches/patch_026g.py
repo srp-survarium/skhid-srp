@@ -3446,6 +3446,13 @@ for _va, _old, _symbol, _opcode in DETAIL_HOOKS:
 # is under a hook site.
 ANISOTROPY_LIST = ((0x26289F, bytes.fromhex("6a05"), bytes.fromhex("6a02")),
                    (0x2628A1, bytes.fromhex("68f442a700"), bytes.fromhex("680043a700")))
+# Patch 357, the streaming factor's ratio by selection, not a full sort (README "The streaming factor's
+# ratio found without sorting them all"; streaming_factor_rank_026g.asm and .c).
+STREAMING_FACTOR_RANK_HOOKS = (
+    (0x1C85AD, bytes.fromhex("8bc633ff83f801"), "streaming_factor_rank", 0xE9),
+)
+INSTALLS[0x1C85AD] = (JUMP, "calculate_streaming_texture_factor: select the ascending triangle ratio at floor(3*n/4)", None, None)
+
 ANISOTROPY_HOOKS = (
     (0x1577BA, bytes.fromhex("c744243008000000"), "anisotropy_sampler", 0xE9),
     (0x261130, bytes.fromhex("8b410885c0740e8b40408a108ac288511e88411dc3" "c6411e008a511e88511dc3"),
@@ -3715,6 +3722,7 @@ ARENA = (
     ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
+    ArenaBlock("streaming_factor_rank.code", "code", 0x10, ("streaming_factor_rank_026g.asm", "streaming_factor_rank_026g.c")),  # patch 357
     ArenaBlock("anisotropy.code", "code", 0x10, ("anisotropy_026g.asm",)),       # patch 348
 )
 
@@ -4932,7 +4940,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
                         + STARTUP_CLOCK_HOOKS + OVERLAP_PAIRS_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
-                        + ANISOTROPY_HOOKS + rust_hooks(original):
+                        + ANISOTROPY_HOOKS + STREAMING_FACTOR_RANK_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.

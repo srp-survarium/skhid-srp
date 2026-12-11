@@ -245,6 +245,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve `temporal-aa@5`; rendering only |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
+| `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240: the ambient occlusion draws 0.69d's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`, pack `ao-contact`) instead of 0.26g's screen-space programs and their 8-pixel grid (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) applies 2 or 3 on a map whose ao_radius is 0 or more, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch); rendering only; its check runs both pass steps in both exes (Unicorn; `tools/check ao-contact`) |
@@ -8493,6 +8494,31 @@ Nothing is sent unless the call has an item id (an item of the account's invento
 log). Nothing a match computes. The weapons' rename shipped in revision 88; the armour's and the
 loadouts' (`46 0D`, 2026-12-07) are built, crate tests; not played. The addresses:
 `../docs/notes/client_patch.md` 3.136.
+
+## The streaming factor's ratio found without sorting them all (patch 357, unreleased)
+
+calculate_streaming_texture_factor (0x1C83B0), for every static surface (0x16EC6E) and several
+skinned model loaders, computes one ratio a triangle, sorts them all ascending (std::sort: the
+introsort 0x1C8F60, then the insertion sort 0x1C9040) and returns the one at floor(3n/4) (the rank
+as the x87 makes it, n * -0.75f truncated, 0x1C85E4..0x1C861B). The original Rudnya and School day_4
+projects' distinct LOD0 static surfaces have 681,515 and 720,351 triangles.
+
+The patch (`streaming_factor_rank_026g.asm` and `.c`, an arena block of patch_026g.py) checks every
+ratio first: when each is +0 or a positive normal float, whose ascending order is their 32-bit
+words' order and equal ones are equal words, `select_streaming_factor` puts the ratio of rank
+floor(3n/4) in its place by quickselect (median-of-three, a bounded number of rounds, insertion sort
+below 17) and the game goes on at its own rank and load. NaNs, negatives, -0, subnormals and
+infinities, fewer than 24 ratios or more than 2^22 (where n * 0.75 might not be exact in a float),
+and a selection that runs out of rounds, take the game's sort. The rank is the game's in every case.
+
+Loading only, the same ratio: no `simulation_changes.tsv` row. `check_streaming_factor_rank_026g.py`
+(Unicorn, both exes): ordered, reversed, equal, random and three-valued ratios, each with a NaN,
+infinity, negative, -0 or subnormal in the middle, counts around 16, 24 and 32, the 2^22 limit, two
+MXCSR modes, the saved registers, the FPU control word and the stack. Natively, the whole function
+with its original seven bytes and with the hook in the same mapped exe, on the distinct LOD0 static
+surfaces of the stock Rudnya and School projects (every result equal, bit for bit; 17,424 degenerate
+geometries in every x87 and MXCSR mode too), 12 alternating pairs on a reserved core: 40.84 -> 19.31
+ms a map on Rudnya, 42.15 -> 20.55 ms on School.
 
 ## A buffer's bytes into the geometry pool (patch 277, unreleased)
 
