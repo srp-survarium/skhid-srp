@@ -26,6 +26,9 @@ sent to a home address.
 
 ### The default (the owner's to decide)
 
+Open. The owner, 2026-12-11: to be decided later, most likely on by default. The switch is not
+built until it is.
+
 Proposed: **sharing on by default, with the switch**, and a notice the first time.
 
 - On by default is what makes the feature exist: a pair needs both players, so with an opt-in
