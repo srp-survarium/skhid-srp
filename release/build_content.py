@@ -195,7 +195,7 @@ TYPE_ALLOWLIST = {
        '0x291362 reads density_offset, branches on config type 2 (float) at '
        '0x29137b, otherwise converts int, and stores float at object+0x178. '
        'Keep the authored fractional density; see docs/notes/v011-weather.md.'
-       for mode in (2, 4)},
+       for mode in (2, 4, 5, 8, 'ah')},
     # The M4A1's hip-fire spread 0.75 (#3434, weapon-stats.tsv hip_spread): the only config that adds
     # the key, a fraction where 0.26g's configs have whole numbers.
     ('gameplay/items/weapons/wpn_m4a1.options', '/dispersion/from_the_hip_multiplier'):
