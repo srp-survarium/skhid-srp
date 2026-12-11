@@ -58,7 +58,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || (!running && due > cx.num(PlayKind::Station, "ahead_s")) {
         return;
     }
-    for (index, &at) in cx.tactics.world.map.stations.iter().enumerate() {
+    for (index, at) in cx.tactics.world.map.stations.iter().map(|s| s.position).enumerate() {
         if !cx.tactics.fine_goal(at, cx.now, None) && !cx.tactics.fine_goal(at, cx.now, cx.bot.side)
         {
             continue;
@@ -135,7 +135,7 @@ mod tests {
 
     fn with_station(s: &mut Scenario) {
         let world = crate::v026g::bots::tactics::tests::field_with(|map| {
-            map.stations = vec![Vec3::new(40.0, 0.0, 35.0)];
+            map.stations = vec![mapdata::project::Station::at(Vec3::new(40.0, 0.0, 35.0))];
         });
         s.tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
     }

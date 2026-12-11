@@ -268,7 +268,7 @@ fn table_row(map: &MapData, grid: &WalkGrid) -> Row {
         .iter()
         .map(|b| ("battery", b.item))
         .chain(map.containers.iter().map(|c| ("container", c.position)))
-        .chain(map.stations.iter().map(|&s| ("station", s)))
+        .chain(map.stations.iter().map(|s| ("station", s.position)))
         .collect();
     row.objectives = objectives.len();
     for (kind, at) in objectives {
