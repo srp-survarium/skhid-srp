@@ -324,10 +324,13 @@ package survarium.controls
             // a number before any sum, where "175" + 0 would be "1750". A weapon's damage and armour
             // piercing with its best round (WeaponDetails.bestRoundFactor), whole as the card shows
             // them (Util.getNumberString cuts a fraction's float tail: 34 x 1.2 read 40.79).
-            var base:Number = ModificationRolls.value(baseProperty);
-            var roundFactor:Number = WeaponDetails.bestRoundFactor(owner,propDescription.prop_id);
-            if(roundFactor != 1) base = Math.round(base * roundFactor);
-            base_value = base;
+            // Held Alt, with the round the kit loads it with (WeaponDetails.roundFactor): "the best
+            // round's -> the kit's".
+            var own:Number = ModificationRolls.value(baseProperty);
+            var bestFactor:Number = WeaponDetails.bestRoundFactor(owner,propDescription.prop_id);
+            var loadedFactor:Number = WeaponDetails.roundFactor(owner,propDescription.prop_id,effects);
+            base_value = bestFactor != 1 ? Math.round(own * bestFactor) : own;
+            var base:Number = loadedFactor != 1 ? Math.round(own * loadedFactor) : own;
             if(modifierType == ModifierType.ADD)
             {
                total = base + modifier_value;

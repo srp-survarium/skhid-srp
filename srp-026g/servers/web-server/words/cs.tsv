@@ -600,6 +600,7 @@ rpm	ran/min	unit
 Fire rate	Kadence
 Magazine capacity	Kapacita zásobníku
 Reload time	Doba přebíjení
+Chambering time	Nabití do komory
 Aim time	Doba míření
 Draw time	Doba tasení
 Holster time	Doba schování
@@ -1150,7 +1151,9 @@ Reroll {reroll}, upgrade {upgrade} silver	Přehození {reroll}, vylepšení {upg
 Respawn	Oživení
 Rolls	Náhodné bonusy
 Selling pays {share} of the price	Prodej vynese {share} ceny
-Slow = stopping power of the hits in the last {window}, added; at most {cap}	Zpomalení = zastavovací účinek zásahů za posledních {window}, sečtený; nejvýše {cap}
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Každý zásah, který projde ochranou, přičte zastavovací účinek zbraně × faktor náboje; zásahy za posledních {window} se sčítají, nejvýše {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Každé zpomalení ukončí sprint; běh vpřed se zpomalí hned, úkrok stranou, pohyb vzad, s mířením nebo v podřepu během {ramp}
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Naměřeno: běh vpřed klesne hned na {forward} rychlosti; ostatní pohyby sklouznou na {under} do +{slide}; vše zpět naplno do +{back}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Rozptyl = zbraně + postoje + výstřelů; při plném míření jen zbraně
 Spread and recoil	Rozptyl a zpětný ráz
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} za sekundu, skok −{jump}; obnova +{regen} za sekundu, {pause} po posledním výdeji
@@ -1182,7 +1185,15 @@ Chambering × the round's factor	Natažení náboje × koeficient náboje
 Reload {time}, chambering {chamber}	Přebití {time}, natažení {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Zastaví se, když průbojnost není vyšší než ochrana zdi ÷ (1 + průraznost zdí zbraně a náboje)
 +{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + součet níže), od {delay} po posledním zásahu
-A hit {each} × {k}; the most {most}	Zásah {each} × {k}; nejvýše {most}
+No slow	Bez zpomalení
+Slow, %	Zpomalení, %
+Forward, cm	Vpřed, cm
+Strafe, cm	Stranou, cm
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bez bonusu → {roll}; cíl běží {run} vpřed, {strafe} stranou; kulka každých {gap} ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Jeden zásah dosáhne maxima: bonus této zbrani nic nepřidá
+Never at the cap at its rate of fire	Při její kadenci nikdy na maximu
+Hits to the cap: {without}, with {roll}: {with}	Zásahů do maxima: {without}, s {roll}: {with}
+At {rpm}, hits within {window}: at most {n}	Při {rpm} zásahů během {window}: nejvýše {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Zásah: poškození po ochraně × podíl části těla jde do její zásoby a × její podíl bolesti do bolesti; léky proti bolesti snižují podíl bolesti
 A hit: stamina −{base} × {k} = −{drain}	Zásah: energie −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Doba míření = zbraně × (1 + její bonus) × (1 + součet níže)

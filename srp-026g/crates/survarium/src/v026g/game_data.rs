@@ -1216,10 +1216,10 @@ impl GameFiles for GameData {
     }
 }
 
-/// The `gameplay/` files and the localizations as the players' game sees them
+/// The `gameplay/` files, the localizations and the walls' materials as the players' game sees them
 /// through archives laid over one another (`resources.db`, then its patches in
 /// ascending n), and last the files of a folder (`<folder>/gameplay/...`,
-/// `<folder>/localization/...`: what a content build makes before it packs them). What the lobby's tables are derived
+/// `<folder>/localization/...`, `<folder>/game_materials/...`: what a content build makes before it packs them). What the lobby's tables are derived
 /// from when the lobby is built ([`super::modifications::lobby_rolls`]); no
 /// server data, so no provenance.
 pub struct LaidFiles {
@@ -1253,8 +1253,9 @@ impl LaidFiles {
                 .ok_or_else(|| error(format!("{path}: not read")))?;
             files.insert(path, bytes);
         }
-        // the shown names (an armour set's name is a text: `super::armour_sets`)
-        for path in LOCALIZATIONS {
+        // the shown names (an armour set's name is a text: `super::armour_sets`) and the walls'
+        // materials (`super::damage::lobby_pierce`)
+        for path in LOCALIZATIONS.into_iter().chain([super::damage::GAME_MATERIALS]) {
             if let Some(bytes) = overlay
                 .read(path)
                 .map_err(|cause| error(format!("{path}: {cause}")))?
@@ -1265,6 +1266,7 @@ impl LaidFiles {
         if let Some(folder) = folder {
             add_folder(&mut files, folder, &folder.join(GAMEPLAY.trim_end_matches('/')))?;
             add_folder(&mut files, folder, &folder.join("localization"))?;
+            add_folder(&mut files, folder, &folder.join("game_materials"))?;
         }
         Ok(Self { files })
     }

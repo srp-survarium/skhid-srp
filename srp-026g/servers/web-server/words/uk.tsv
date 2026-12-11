@@ -600,6 +600,7 @@ rpm	постр./хв	unit
 Fire rate	Темп стрільби
 Magazine capacity	Місткість магазину
 Reload time	Час перезаряджання
+Chambering time	Досилання набою
 Aim time	Час прицілювання
 Draw time	Час діставання
 Holster time	Час прибирання
@@ -1150,7 +1151,9 @@ Reroll {reroll}, upgrade {upgrade} silver	Перекидання {reroll}, по�
 Respawn	Відродження
 Rolls	Випадкові модифікатори
 Selling pays {share} of the price	Продаж дає {share} ціни
-Slow = stopping power of the hits in the last {window}, added; at most {cap}	Сповільнення = зупиняюча дія влучань за останні {window}, разом; не більше {cap}
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Кожне влучання, що пройшло крізь броню, додає зупиняючу дію зброї × множник набою; влучання за останні {window} складаються, не більше {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Будь-яке сповільнення перериває спринт; біг уперед сповільнюється одразу, стрейф, біг назад, із прицілом або присівши — за {ramp}
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Виміряно: біг уперед одразу падає до {forward} швидкості; інші рухи плавно доходять до {under} на +{slide}; усе знову на повну на +{back}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Розкид = зброї + від положення + від пострілів; при повному прицілюванні — лише зброї
 Spread and recoil	Розкид і відбій
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Біг −{sprint} за секунду, стрибок −{jump}; відновлення +{regen} за секунду, через {pause} після останньої витрати
@@ -1182,7 +1185,15 @@ Chambering × the round's factor	Досилання × коефіцієнт на
 Reload {time}, chambering {chamber}	Перезаряджання {time}, досилання {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Зупиняється, коли бронебійність не вища за броню стіни ÷ (1 + пробиття стін зброї і набою)
 +{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} ОЗ/с × (1 + сума нижче), через {delay} після останнього влучання
-A hit {each} × {k}; the most {most}	Влучання {each} × {k}; найбільше {most}
+No slow	Без сповільнення
+Slow, %	Сповільнення, %
+Forward, cm	Уперед, см
+Strafe, cm	Стрейф, см
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Без модифікатора → {roll}; ціль біжить {run} уперед, {strafe} убік; куля кожні {gap} ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Одне влучання дає максимум: модифікатор цій зброї нічого не дає
+Never at the cap at its rate of fire	З таким темпом стрільби максимуму не досягти
+Hits to the cap: {without}, with {roll}: {with}	Влучань до максимуму: {without}, з {roll}: {with}
+At {rpm}, hits within {window}: at most {n}	При {rpm} влучань за {window}: не більше {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Влучання: ушкодження після броні × частка частини тіла йде в її пул, а × її частка болю — в біль; знеболювальні зменшують частку болю
 A hit: stamina −{base} × {k} = −{drain}	Влучання: енергія −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Час прицілювання = зброї × (1 + її модифікатор) × (1 + сума нижче)

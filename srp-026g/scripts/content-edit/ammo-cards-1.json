@@ -1,5 +1,5 @@
 {
-  "_about": "Ammo card lines for what the round itself changes (UI property IDs 163..165; their names in client-patches/localization/*.tsv; the lobby shows a round's card lines as detail rows, AmmoDetails): 163 the bullet's muzzle speed (data/muzzle_speed, m/s) on every round; 164 its range (data/k_max_damage_distance x100, %: the weapon's full- and low-damage distances times it) on the four rounds that change it; 165 its pellets a shot (data/buck_shot) on the three smallshot rounds. ammo.tsv (after this list) writes their values from its cells, so a retune follows; a round given a range or pellets later needs its line here. Presentation only; no simulation fields changed.",
+  "_about": "Ammo card lines for what the round itself changes (UI property IDs 163..165 and 176 srp's, 191 and 192 the rolls'; their names in client-patches/localization/*.tsv; the lobby shows a round's card lines as detail rows, AmmoDetails, and its Alt takes a weapon's stats with the kit's round from them, alt-weapon-stats.md): 163 the bullet's muzzle speed (data/muzzle_speed, m/s) on every round; 164 its range (data/k_max_damage_distance x100, %: the weapon's full- and low-damage distances times it) on the four rounds that change it; 165 its pellets a shot (data/buck_shot) on the three smallshot rounds; 176 its minimum damage (data/k_min_damage_amount x100, %: the weapon's least damage times it, st_srp_weapon_minimum_damage) on the two rounds that change it; exe patch 342's bonuses (round-bonuses.md) on the 12.7x54 PT, worded and signed as the rolls of the same kind: 192 wall penetration (data/srp_wall_pierce, the weapons' roll's property: +40 %) and 191 chambering speed (1 / data/srp_chamber_time_k - 1, the gloves' roll's property: the time / (1 + it), +33.3 %), \"0\" here: ammo.tsv adds their keys. ammo.tsv (after this list) writes their values from its cells, so a retune follows; it refuses a round that changes a factor without its line here, or has a line without its key. Presentation only; no simulation fields changed.",
   "add_entry": [
     {
       "files": "gameplay/static_game_parameters.options",
@@ -43,6 +43,20 @@
         "prop_id": 165,
         "prop_name": "st_srp_inv_pellets",
         "max_value": "10"
+      }
+    },
+    {
+      "files": "gameplay/static_game_parameters.options",
+      "list": "ui_properties",
+      "after": {
+        "prop_id": 165
+      },
+      "like": {
+        "prop_id": 21
+      },
+      "values": {
+        "prop_id": 176,
+        "prop_name": "st_srp_weapon_minimum_damage"
       }
     },
     {
@@ -155,6 +169,62 @@
       "values": {
         "prop_id": 165,
         "prop_value": "{data/buck_shot}"
+      }
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_12mm_slug.options",
+      "list": "ui_desc/props_list",
+      "after": {
+        "prop_id": 164
+      },
+      "like": {
+        "prop_id": 22
+      },
+      "values": {
+        "prop_id": 176,
+        "prop_value": "{data/k_min_damage_amount}"
+      }
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_7.62x54_7n1.options",
+      "list": "ui_desc/props_list",
+      "after": {
+        "prop_id": 164
+      },
+      "like": {
+        "prop_id": 22
+      },
+      "values": {
+        "prop_id": 176,
+        "prop_value": "{data/k_min_damage_amount}"
+      }
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_12.7x54_pt.options",
+      "list": "ui_desc/props_list",
+      "after": {
+        "prop_id": 163
+      },
+      "like": {
+        "prop_id": 22
+      },
+      "values": {
+        "prop_id": 192,
+        "prop_value": "0"
+      }
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_12.7x54_pt.options",
+      "list": "ui_desc/props_list",
+      "after": {
+        "prop_id": 192
+      },
+      "like": {
+        "prop_id": 22
+      },
+      "values": {
+        "prop_id": 191,
+        "prop_value": "0"
       }
     }
   ]
