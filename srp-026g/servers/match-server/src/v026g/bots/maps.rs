@@ -1119,22 +1119,6 @@ fn build(
                             ids(t.lips),
                             ids(t.drop_speeds)
                         );
-                        // [tie-safe] A log's only: the settled plays by kind: played / of them met a tie turning on the order of
-                        // its contacts and played again in another order / of those answered otherwise there (the answer that
-                        // claims less was taken). The map builder has no logger: there the line goes to its standard error, as
-                        // the memo's lines do.
-                        let ties: Vec<String> = stats.ties.iter().map(|(site, plays, again, decided)| format!("{site} {plays}/{again}/{decided}")).collect();
-                        let line = format!(
-                            "Bot map {} ties settled (played/played again/decided): {}; walked links both orders walk on other lines (marked): {}",
-                            path.display(),
-                            if ties.is_empty() { "none".to_owned() } else { ties.join(", ") },
-                            stats.controlled.checks_unsure_line
-                        );
-                        if log::log_enabled!(log::Level::Info) {
-                            log::info!("{line}");
-                        } else {
-                            eprintln!("{line}");
-                        }
                         // [item 2] Each held floor's drop a steep landing closes for a full pool: its take-off, the point the
                         // walk aimed at and its landing (what re-walks it from data), and its landings' speeds, all of them and
                         // on walkable ground alone. A log's only.

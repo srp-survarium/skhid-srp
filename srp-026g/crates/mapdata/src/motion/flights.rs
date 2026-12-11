@@ -587,8 +587,6 @@ struct PrefixKey {
     moving: u32,
     speed: u32,
     stage: Stage,
-    /// [tie-safe] The order the play's queries hand their parts over in, and whether it is watched (`ties::kept_key`).
-    ties: u8,
 }
 
 /// [builder cuts 2] A flight at the end of a kept prefix: the body, the last step's travel, the steps flown, and the box
@@ -601,8 +599,6 @@ struct Prefix {
     steps: [FlightStep; SPRINT_TAKEOFF_N as usize],
     n: u32,
     covered: Option<[f32; 4]>,
-    /// [tie-safe] Whether its steps met a tie that turns on the order (`ties::kept`), given back on every hit.
-    tied: bool,
 }
 
 /// [builder cuts 2] The most prefixes [`PREFIXES`] keeps on a thread before it starts again.
@@ -647,12 +643,11 @@ fn jump_steps(
             moving: start.moving,
             speed: press.speed().to_bits(),
             stage,
-            ties: crate::controller::ties::kept_key(),
         };
         let kept = |key: &PrefixKey| PREFIXES.with(|p| p.borrow().get(key).copied());
-        let keep = |key: PrefixKey, c: &Controller, flying: &Flying, steps: &[FlightStep], covered: Option<[f32; 4]>, tied: bool| {
+        let keep = |key: PrefixKey, c: &Controller, flying: &Flying, steps: &[FlightStep], covered: Option<[f32; 4]>| {
             let mut prefix =
-                Prefix { body: *c, last_travel: flying.last_travel, steps: [steps[0]; SPRINT_TAKEOFF_N as usize], n: flying.n, covered, tied };
+                Prefix { body: *c, last_travel: flying.last_travel, steps: [steps[0]; SPRINT_TAKEOFF_N as usize], n: flying.n, covered };
             prefix.steps[..steps.len()].copy_from_slice(steps);
             PREFIXES.with(|p| {
                 let mut p = p.borrow_mut();
@@ -665,7 +660,6 @@ fn jump_steps(
         let take = |prefix: Prefix, c: &mut Controller, flying: &mut Flying, steps: &mut Vec<FlightStep>| {
             // Its steps' queries, for the memo job's box (`query_bound::within`): a job that takes it is marked as one that flies it.
             crate::controller::query_bound::replay(world.id(), prefix.covered);
-            crate::controller::ties::replay(prefix.tied);
             *c = prefix.body;
             flying.n = prefix.n;
             flying.last_travel = prefix.last_travel;
@@ -687,31 +681,24 @@ fn jump_steps(
                 (a, b) => a.or(b),
             };
             let mut covered = None;
-            // [tie-safe] The ties its steps met, kept beside it: the press step's are the take-off prefix's too.
-            let mut tied = false;
             if matches!(press, Press::Sprint { .. }) {
                 let pressed = key(Stage::SprintPress);
                 if let Some(prefix) = kept(&pressed) {
                     covered = prefix.covered;
-                    tied = prefix.tied;
                     take(prefix, c, &mut flying, steps);
                 } else {
-                    let ((step, seen), met) =
-                        crate::controller::ties::kept(|| crate::controller::query_bound::recorded(world.id(), || flying.step(world, s, c, heading, air)));
+                    let (step, seen) = crate::controller::query_bound::recorded(world.id(), || flying.step(world, s, c, heading, air));
                     steps.push(step);
                     covered = seen;
-                    tied = met;
-                    keep(pressed, c, &flying, &steps[base..], covered, tied);
+                    keep(pressed, c, &flying, &steps[base..], covered);
                 }
             }
-            let (((), seen), met) = crate::controller::ties::kept(|| {
-                crate::controller::query_bound::recorded(world.id(), || {
-                    while flying.n < press.takeoff_n() {
-                        steps.push(flying.step(world, s, c, heading, air));
-                    }
-                })
+            let ((), seen) = crate::controller::query_bound::recorded(world.id(), || {
+                while flying.n < press.takeoff_n() {
+                    steps.push(flying.step(world, s, c, heading, air));
+                }
             });
-            keep(to_takeoff, c, &flying, &steps[base..], both(covered, seen), tied || met);
+            keep(to_takeoff, c, &flying, &steps[base..], both(covered, seen));
         }
     }
     while !flying.landed() {
@@ -782,22 +769,18 @@ fn walk_up_length_played(s: &Settings, keys: u32, moving: u32, cap: f32) -> Opti
         let tris = [crate::project::Triangle { v: [a, b, c], walker }, crate::project::Triangle { v: [a, c, d], walker }];
         Collision::build(&tris).with_caster(crate::controller::Caster::Bullet(crate::controller::StartOverlap::FaceWitness))
     });
-    // [tie-safe] The flat floor is the builder's own world: its play is in the content order and unwatched whatever play asks,
-    // so the length kept ([`WALK_UPS`]) is one for every order.
-    crate::controller::ties::plain(|| {
-        let pass = Pass { world, settings: s };
-        let yaw = motion::yaw_of((1.0, 0.0));
-        let kin = Kin { level: cap / WALK_CAP_MS, legs_broken: false };
-        let mut body = ClientBody::at_rest(&pass, Vec3::ZERO, yaw)?;
-        let start = body.feet();
-        if moving > 0 {
-            for _ in 0..=moving {
-                body.tick(&pass, kin, Input { keys, yaw });
-            }
+    let pass = Pass { world, settings: s };
+    let yaw = motion::yaw_of((1.0, 0.0));
+    let kin = Kin { level: cap / WALK_CAP_MS, legs_broken: false };
+    let mut body = ClientBody::at_rest(&pass, Vec3::ZERO, yaw)?;
+    let start = body.feet();
+    if moving > 0 {
+        for _ in 0..=moving {
+            body.tick(&pass, kin, Input { keys, yaw });
         }
-        let f = body.feet();
-        Some(Vec3::new(f.x - start.x, 0.0, f.z - start.z).length())
-    })
+    }
+    let f = body.feet();
+    Some(Vec3::new(f.x - start.x, 0.0, f.z - start.z).length())
 }
 
 /// [body physics S5a] A run-up played by the client's body ([`crate::motion::ClientBody`]) to the press point `press_at` along
@@ -824,24 +807,22 @@ fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32,
         cap: cap.to_bits(),
         keys,
         moving,
-        ties: crate::controller::ties::kept_key(),
     });
     if let Some(key) = &key
-        && let Some((kept, covered, tied)) = RUN_UPS.with(|r| r.borrow().get(key).copied())
+        && let Some((kept, covered)) = RUN_UPS.with(|r| r.borrow().get(key).copied())
     {
         if profiled {
             profile::add(profile::RUN_UP_KEPT, 1, 0);
         }
         // Its play's queries, for the memo job's box (`query_bound::within`): a job that takes it is marked as one that plays it.
         crate::controller::query_bound::replay(world.id(), covered);
-        crate::controller::ties::replay(tied);
         return kept;
     }
     let began = profiled.then(std::time::Instant::now);
-    let ((r, covered), tied) = crate::controller::ties::kept(|| match key {
+    let (r, covered) = match key {
         Some(_) => crate::controller::query_bound::recorded(world.id(), || played_run_up_at(world, s, press_at, heading, cap, keys, moving)),
         None => (played_run_up_at(world, s, press_at, heading, cap, keys, moving), None),
-    });
+    };
     if let Some(began) = began {
         let ns = profile::nanos(began);
         profile::add(profile::RUN_UP, 1, ns);
@@ -855,7 +836,7 @@ fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32,
             if kept.len() >= RUN_UPS_MAX {
                 kept.clear();
             }
-            kept.insert(key, (r, covered, tied));
+            kept.insert(key, (r, covered));
         });
     }
     r
@@ -900,13 +881,10 @@ struct RunKey {
     cap: u32,
     keys: u32,
     moving: u32,
-    /// [tie-safe] `ties::kept_key`, as [`PrefixKey::ties`].
-    ties: u8,
 }
 
-/// [builder cuts] A kept answer and the box its working out's queries of the world covered (`query_bound::recorded`);
-/// [tie-safe] and whether it met a tie that turns on the order (`ties::kept`).
-type Kept<T> = (T, Option<[f32; 4]>, bool);
+/// [builder cuts] A kept answer and the box its working out's queries of the world covered (`query_bound::recorded`).
+type Kept<T> = (T, Option<[f32; 4]>);
 
 /// [builder cuts] The most run-ups [`RUN_UPS`] keeps on a thread before it starts again (a press scan plays a few hundred).
 const RUN_UPS_MAX: usize = 1 << 13;
@@ -1249,26 +1227,23 @@ fn climb_flight(world: &Collision, s: &Settings, takeoff: Vec3, way: (f32, f32),
             s.bits(),
             b(takeoff),
             [way.0.to_bits(), way.1.to_bits(), lead.to_bits(), n.lead.to_bits(), n.side.to_bits(), n.turn.to_bits(), cap.to_bits()],
-            // [tie-safe] `ties::kept_key`, as [`PrefixKey::ties`].
-            crate::controller::ties::kept_key(),
         )
     });
     if let Some(key) = &key
-        && let Some((kept, covered, tied)) = CLIMBS.with(|c| c.borrow().get(key).cloned())
+        && let Some((kept, covered)) = CLIMBS.with(|c| c.borrow().get(key).cloned())
     {
         if profiled {
             profile::add(profile::CLIMB_KEPT, 1, 0);
         }
         // Its flight's queries (its run-up's among them), for the memo job's box, as [`played_run_up`]'s.
         crate::controller::query_bound::replay(world.id(), covered);
-        crate::controller::ties::replay(tied);
         return kept;
     }
     let began = profiled.then(std::time::Instant::now);
-    let ((r, covered), tied) = crate::controller::ties::kept(|| match key {
+    let (r, covered) = match key {
         Some(_) => crate::controller::query_bound::recorded(world.id(), || climb_flown(world, s, takeoff, way, lead, n, kits)),
         None => (climb_flown(world, s, takeoff, way, lead, n, kits), None),
-    });
+    };
     if let Some(began) = began {
         let ns = profile::nanos(began);
         profile::add(profile::CLIMB, 1, ns);
@@ -1282,7 +1257,7 @@ fn climb_flight(world: &Collision, s: &Settings, takeoff: Vec3, way: (f32, f32),
             if c.len() >= CLIMBS_MAX {
                 c.clear();
             }
-            c.insert(key, (r.clone(), covered, tied));
+            c.insert(key, (r.clone(), covered));
         });
     }
     r
@@ -1290,7 +1265,7 @@ fn climb_flight(world: &Collision, s: &Settings, takeoff: Vec3, way: (f32, f32),
 
 /// [builder cuts] What a climb is flown from ([`climb_flight`]): the world's number, the settings' bits, the take-off's bits, and
 /// the way, lead, the neighbour's lead, side and turn, and the cap's bits.
-type ClimbKey = (u64, [u32; 24], [u32; 3], [u32; 7], u8);
+type ClimbKey = (u64, [u32; 24], [u32; 3], [u32; 7]);
 
 /// [builder cuts] The most climbs [`CLIMBS`] keeps on a thread before it starts again.
 const CLIMBS_MAX: usize = 1 << 12;
@@ -1781,12 +1756,12 @@ mod tests {
         // The climb's run-up asked as `climb_flown` asks it, so it is kept before the climb is worked out.
         let flight = Flight { cap: kits.body, dy: 0.0 };
         within(all, || run_up(&world, &s, press, (1.0, 0.0), flight.sprint_ms(), true)).0.expect("a run-up to the ledge");
-        let run_up_box = RUN_UPS.with(|k| k.borrow().values().filter_map(|(_, b, _)| *b).reduce(union)).expect("its queries' box");
+        let run_up_box = RUN_UPS.with(|k| k.borrow().values().filter_map(|(_, b)| *b).reduce(union)).expect("its queries' box");
         let kept_run_ups = RUN_UPS.with(|k| k.borrow().len());
         // The climb: worked out now, its run-up a hit.
         let (played, _) = within(all, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits));
         assert_eq!(RUN_UPS.with(|k| k.borrow().len()), kept_run_ups, "the climb took its run-up from the table");
-        let climb_box = CLIMBS.with(|k| k.borrow().values().find_map(|(_, b, _)| *b)).expect("the climb's box");
+        let climb_box = CLIMBS.with(|k| k.borrow().values().find_map(|(_, b)| *b)).expect("the climb's box");
         assert_eq!(union(climb_box, run_up_box), climb_box, "the climb's box holds its kept run-up's");
         // A box from just ahead of where the run-up starts: it holds the climb's steps (from the press point on) and not the run-up.
         assert!(run_up_box[0] + 0.05 < press.x - 1.0, "the run-up starts behind the press point");

@@ -62,12 +62,10 @@ impl WalkGrid {
             let takes = |_put: Vec3, rest: Vec3| {
                 rest.distance_xz(centre) <= r && (rest.y - centre.y).abs() <= NAME_HEIGHT_M && !self.named(alive, rest)
             };
-            // [tie-safe] Settled: a floor a body rests on in one order of a tie's contacts and not in the other does not come back.
-            let rests = || match settle_near(world, s, centre, takes) {
+            match settle_near(world, s, centre, takes) {
                 Settle::Rests { put, at } => takes(put, at),
                 Settle::Jammed | Settle::Moving => false,
-            };
-            crate::controller::ties::settled(crate::controller::ties::Site::Rest, 2, rests, |_, _| false)
+            }
         });
         candidates.into_iter().zip(back).filter(|&(_, b)| b).map(|(a, _)| a).collect()
     }

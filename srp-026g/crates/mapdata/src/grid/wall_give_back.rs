@@ -164,13 +164,9 @@ impl WalkGrid {
             return 0;
         }
         let half = self.cell / 2.0;
-        // [tie-safe] Settled: a floor a body stands on in one order of a tie's contacts and not in the other is not given back.
-        let ok = parallel(&candidates, |&(a, judge)| {
-            let stood = || match judge {
-                Judge::Centre => stands(world, s, centre(a)),
-                Judge::InCell => stands_in_cell(world, s, centre(a), half),
-            };
-            crate::controller::ties::settled(crate::controller::ties::Site::GiveBack, 2, stood, |_, _| false)
+        let ok = parallel(&candidates, |&(a, judge)| match judge {
+            Judge::Centre => stands(world, s, centre(a)),
+            Judge::InCell => stands_in_cell(world, s, centre(a), half),
         });
         let mut back = 0;
         for (&(a, _), keep) in candidates.iter().zip(ok) {

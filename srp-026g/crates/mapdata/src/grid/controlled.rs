@@ -197,9 +197,6 @@ pub struct ControlledStats {
     pub checks_failed_crouched: usize,
     /// [2c] Risers cut by the walk but kept, marked, for no walking way round them ([`ROUND_HOPS`]).
     pub checks_no_way_round: usize,
-    /// [tie-safe] The walked links (the walk check's and the given-back ones) that pass in both orders of a tie's contacts on
-    /// another line in each: kept, marked, with no lane.
-    pub checks_unsure_line: usize,
     /// [given-back walks] The wall give-back's Walk links the walk check walked ([`WalkGrid::walk_given_back`]).
     pub given_back_checks: usize,
     /// [given-back walks] Of those, the failing ones taken away.
@@ -221,7 +218,7 @@ type Lanes = Vec<(u32, u32, WalkLane)>;
 type WalkEveryLink = (ControlledStats, Vec<(u32, usize, f32)>, Held, Crouched, Lanes);
 
 /// [2c] One walk check's answer ([`WalkGrid::walk_link`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default)]
 struct LinkWalk {
     passes: bool,
     /// The best share of the way the body got from the floor.
@@ -236,37 +233,11 @@ struct LinkWalk {
     /// [walk lane] The first side line that arrived when the centre line did not ([`WalkLane`]); None when the centre arrived
     /// or no line did.
     lane: Option<WalkLane>,
-    /// [tie-safe] The link passes in both orders of a tie's contacts, on another line in each ([`Self::unsettled`]): no lane
-    /// is stored for it and it is marked, as a link a body may be held on.
-    unsure: bool,
 }
 
-impl LinkWalk {
-    /// [tie-safe] The answer of two walks of one check that differ by the order of a tie's contacts. The link passes where
-    /// both pass; the share of the way is the lower, the lines refused the more. Where both pass:
-    /// - crossed crouched in either, it is crossed crouched (the more lines that arrived only crouched);
-    /// - on the same line in both (the centre, or one side line), that line stands;
-    /// - on another line in each, no line is the surer: no lane is stored and the link is marked ([`Self::unsure`]). It stays
-    ///   a link: both orders walk it.
-    fn unsettled(self, other: Self) -> Self {
-        let passes = self.passes && other.passes;
-        let lines_part = passes && self.lane != other.lane;
-        LinkWalk {
-            passes,
-            share: self.share.min(other.share),
-            chain_failed: !passes && (self.chain_failed || other.chain_failed),
-            refused: self.refused.max(other.refused),
-            crouched: self.crouched.max(other.crouched),
-            lane: self.lane.filter(|_| passes && !lines_part),
-            unsure: passes && (lines_part || self.unsure || other.unsure),
-        }
-    }
-}
-
-/// [body physics S6c] The walk check's results as the memo stores them: every field. 02: [walk lane] the lane. 03: [tie-safe]
-/// whether the two orders walk it on other lines.
+/// [body physics S6c] The walk check's results as the memo stores them: every field. 02: [walk lane] the lane.
 impl MemoCodec for LinkWalk {
-    const TAG: u32 = 0x574c_4b03;
+    const TAG: u32 = 0x574c_4b02;
     fn encode(&self, out: &mut Codec<'_>) {
         self.passes.encode(out);
         out.put_f32(self.share);
@@ -274,7 +245,6 @@ impl MemoCodec for LinkWalk {
         out.put_u32(u32::try_from(self.refused).expect("a link's lines fit 32 bits"));
         out.put_u32(u32::try_from(self.crouched).expect("a link's lines fit 32 bits"));
         out.put_u32(u32::from(self.lane.map_or(0, WalkLane::byte)));
-        self.unsure.encode(out);
     }
     fn decode(input: &mut Codec<'_>) -> Option<Self> {
         Some(LinkWalk {
@@ -287,7 +257,6 @@ impl MemoCodec for LinkWalk {
                 0 => None,
                 b => Some(WalkLane::from_byte(u8::try_from(b).ok()?)?),
             },
-            unsure: bool::decode(input)?,
         })
     }
 }
@@ -487,15 +456,6 @@ impl BridgeWalk {
 /// bridges arrives in the walk's own ticks (up to 0.9 m past `to`, where the body comes down into the at band); the false ones
 /// (b476, b321, b325) were all taken by the walk on, 1.2-1.76 m past `to` or 0.35-0.42 m across its line.
 fn bridge_lines(world: &Collision, s: &Settings, start: WalkStart, from: Vec3, to: Vec3) -> BridgeWalk {
-    use crate::controller::ties;
-    // [tie-safe] Settled: a bridge a line of which arrives in one order of a tie's contacts and not in the other is not walked.
-    ties::settled(ties::Site::Bridge, 2, || bridge_lines_played(world, s, start, from, to), |x, y| {
-        if x == BridgeWalk::Not || y == BridgeWalk::Not { BridgeWalk::Not } else { BridgeWalk::InSpare }
-    })
-}
-
-/// [`bridge_lines`]' walks as walked once, in the thread's order.
-fn bridge_lines_played(world: &Collision, s: &Settings, start: WalkStart, from: Vec3, to: Vec3) -> BridgeWalk {
     let side = link_side(from, to);
     let mut in_spare = false;
     for off in STARTS {
@@ -948,10 +908,6 @@ pub(super) fn walked_bridge(l: OffLink) -> OffLink {
 #[track_caller]
 pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: impl Fn(&T) -> R + Sync) -> Vec<R> {
     let site = std::panic::Location::caller();
-    // [tie-safe] A worker plays in the content order, unwatched: so must its caller (no play is settled across a call).
-    debug_assert!(crate::controller::ties::play() == (0, false), "a parallel call inside a settled play");
-    #[cfg(test)]
-    let first_order = crate::controller::ties::first_order();
     let timed = super::timing::running();
     let started = std::time::Instant::now();
     // [builder profile] The call's number and its jobs' counts, rows and nanoseconds (`SRP_GRID_PROFILE`; reads clocks only).
@@ -968,8 +924,6 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
         let workers: Vec<_> = (0..workers_used)
             .map(|_| {
                 scope.spawn(|| {
-                    #[cfg(test)]
-                    crate::controller::ties::set_first_order(first_order);
                     let mut taken = Vec::new();
                     let mut times = super::timing::JobTimes::default();
                     if profiled {
@@ -988,8 +942,7 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
                             } else {
                                 super::profile::Counts::default()
                             };
-                            // [tie-safe] The worker's counts of plays played again go to the caller's thread (the build's).
-                            break (taken, times, counts, crate::controller::ties::take_counts());
+                            break (taken, times, counts);
                         }
                         let end = (first + block).min(items.len());
                         let results = if profiled {
@@ -1031,10 +984,9 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
     let mut counts = super::profile::Counts::default();
     let done: Vec<Vec<(usize, Vec<R>)>> = done
         .into_iter()
-        .map(|(taken, worker, c, ties)| {
+        .map(|(taken, worker, c)| {
             times.merge(worker);
             counts.merge(&c);
-            crate::controller::ties::add_counts(ties);
             taken
         })
         .collect();
@@ -1063,7 +1015,7 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
 }
 
 /// A [`parallel`] worker's results (each block's first item and its results) and its jobs' times.
-type WorkerDone<R> = (Vec<(usize, Vec<R>)>, super::timing::JobTimes, super::profile::Counts, crate::controller::ties::Counts);
+type WorkerDone<R> = (Vec<(usize, Vec<R>)>, super::timing::JobTimes, super::profile::Counts);
 
 /// How many blocks a thread's even share of [`parallel`]'s items is cut into: fine enough that the last blocks even the threads
 /// out (a block of the rim jumps' flights is about 15 items, ~3 s on Rudnya), coarse enough that the counter is not contended.
@@ -1317,13 +1269,7 @@ impl WalkGrid {
         stats.checks = checks.len();
         let shares = parallel(&checks, |&(a, d)| {
             let b = wide.links[a][d];
-            // [tie-safe] Settled: the lower share of the two orders of a tie's contacts.
-            crate::controller::ties::settled(
-                crate::controller::ties::Site::Walk,
-                2,
-                || walk_lines(world, s, start, self.position(a as NodeId), self.position(b)).0,
-                f32::min,
-            )
+            walk_lines(world, s, start, self.position(a as NodeId), self.position(b)).0
         });
         let failing = checks
             .iter()
@@ -1380,9 +1326,6 @@ impl WalkGrid {
         };
         // [walk lane] The links whose centre line the client's tick does not walk and a side line it does.
         let lanes: Lanes = checks.iter().zip(&walked).filter_map(|(&(a, d), w)| Some((a as u32, wide.links[a][d], w.lane?))).collect();
-        // [tie-safe] The links both orders of a tie's contacts walk, each on another line: marked, with the risers kept.
-        let unsure: Vec<(u32, u32)> = checks.iter().zip(&walked).filter(|(_, w)| w.unsure).map(|(&(a, d), _)| (a as u32, wide.links[a][d])).collect();
-        stats.checks_unsure_line = unsure.len();
         stats.checks_chain_failed = walked.iter().filter(|w| w.chain_failed).count();
         stats.checks_failed_crouched = checks
             .iter()
@@ -1409,10 +1352,7 @@ impl WalkGrid {
         let other_way = parallel(&failing, |&(a, d, _)| self.walk_way_round(wide, a, wide.links[a as usize][d], &cut));
         let (round, held): (Vec<_>, Vec<_>) = failing.into_iter().zip(other_way).partition(|&(_, round)| round);
         stats.checks_no_way_round = held.len();
-        let mut held: Held = held.into_iter().map(|((a, d, _), _)| (a, wide.links[a as usize][d])).collect();
-        held.extend(unsure);
-        held.sort_unstable();
-        held.dedup();
+        let held = held.into_iter().map(|((a, d, _), _)| (a, wide.links[a as usize][d])).collect();
         (stats, round.into_iter().map(|(f, _)| f).collect(), held, crouch, lanes)
     }
 
@@ -1465,16 +1405,12 @@ impl WalkGrid {
         // [walk lane] Their side-line walks too, as the walk check's.
         wide.lanes.extend(checks.iter().zip(&walked).filter_map(|(&(a, d), w)| Some((a as u32, wide.links[a][d], w.lane?))));
         wide.lanes.sort_unstable();
-        // [tie-safe] And the ones both orders of a tie's contacts walk on other lines: marked.
-        let unsure: Vec<(u32, u32)> = checks.iter().zip(&walked).filter(|(_, w)| w.unsure).map(|(&(a, d), _)| (a as u32, wide.links[a][d])).collect();
-        stats.checks_unsure_line += unsure.len();
         let failing: Vec<(u32, usize, f32)> = checks.iter().zip(walked).filter(|(_, w)| !w.passes).map(|(&(a, d), w)| (a as u32, d, w.share)).collect();
         let cut: std::collections::HashSet<(u32, u32)> = failing.iter().map(|&(a, d, _)| (a, wide.links[a as usize][d])).collect();
         let other_way = parallel(&failing, |&(a, d, _)| self.walk_way_round(wide, a, wide.links[a as usize][d], &cut));
         let (round, held): (Vec<_>, Vec<_>) = failing.into_iter().zip(other_way).partition(|&(_, round)| round);
         stats.given_back_no_way_round = held.len();
         let mut marked: Vec<(u32, u32)> = held.into_iter().map(|((a, d, _), _)| (a, wide.links[a as usize][d])).collect();
-        marked.extend(unsure);
         let round: Vec<(u32, usize, f32)> = round.into_iter().map(|(f, _)| f).collect();
         let tried: Vec<(u32, u32)> = round.iter().map(|&(a, d, _)| (a, wide.links[a as usize][d])).collect();
         (stats.given_back_dropped, stats.given_back_kept) = self.cut_keeping_reach(wide, round, seeds, spawns, true, self.body.walk_every_link, true);
@@ -1614,16 +1550,7 @@ impl WalkGrid {
 
     /// [body physics S6c] [`Self::walk_link`] of the link from `a` to `b`, `before` the chained walk's start: it reads the grid
     /// only through these floors' places and rooms (the memo site `walk.link`'s window).
-    ///
-    /// [tie-safe] The check is settled ([`crate::controller::ties`]): where its walks met a tie that turns on the order it is
-    /// walked again in the order turned round, and two answers that differ make [`LinkWalk::unsettled`].
     fn walk_link_floors(&self, world: &Collision, s: &Settings, start: WalkStart, a: usize, b: usize, before: Option<usize>) -> LinkWalk {
-        use crate::controller::ties;
-        ties::settled(ties::Site::Walk, 2, || self.walk_link_floors_played(world, s, start, a, b, before), LinkWalk::unsettled)
-    }
-
-    /// [`Self::walk_link_floors`]'s check as walked once, in the thread's order.
-    fn walk_link_floors_played(&self, world: &Collision, s: &Settings, start: WalkStart, a: usize, b: usize, before: Option<usize>) -> LinkWalk {
         let stance = match before {
             Some(q) if self.stance(q, a) == Stance::Crouched => Stance::Crouched,
             _ => self.stance(a, b),
@@ -1705,7 +1632,6 @@ impl WalkGrid {
             refused,
             crouched,
             lane: lane.filter(|_| !centre_arrived),
-            unsure: false,
         }
     }
 
@@ -2408,12 +2334,12 @@ mod tests {
         let g = WalkGrid::build(&tris, [0.0, 0.0, 4.0, 4.0], 0.25, Body::default());
         let ids = StableIds::of(&g).expect("stable floor names");
         for lane in [None, Some(WalkLane::Minus), Some(WalkLane::Plus)] {
-            let w = LinkWalk { passes: false, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane, unsure: lane.is_some() };
+            let w = LinkWalk { passes: false, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane };
             let mut out = Codec::writer(&ids);
             w.encode(&mut out);
             let bytes = out.into_bytes();
             let mut input = Codec::reader(&ids, &bytes);
-            assert_eq!(LinkWalk::decode(&mut input).expect("decodes"), w);
+            assert_eq!(LinkWalk::decode(&mut input).expect("decodes").lane, lane);
             assert!(input.done());
         }
     }
@@ -2488,85 +2414,5 @@ mod tests {
         assert_eq!(len, 0);
         assert_eq!(cap, 0);
         assert_eq!(pull_walks_bytes(), 0);
-    }
-}
-
-#[cfg(test)]
-mod tie_tests {
-    use super::*;
-    use crate::controller::ties;
-    use crate::grid::tie_fixture::{twin_step, AREA};
-    use crate::grid::Body;
-
-    /// The step's rise and its top's tilt: the client's walk climbs it on the face it walks on and stops short on the one it
-    /// does not (`tie_fixture`'s walks).
-    const RISE: f32 = 0.3;
-    const TILT: f32 = 0.1;
-
-    /// [tie-safe] A walk check up a step whose top is laid twice (`tie_fixture`): the body climbs it in the order that meets
-    /// the face a body walks on first and stops short in the other. Each order alone answers its own way; the settled check
-    /// does not pass, one play played again and decided. On the top laid once it passes and the rule decides nothing (a play
-    /// may still be played again there: two faces of one plane tie at other contact points).
-    #[test]
-    fn a_link_walked_in_one_order_of_a_tie_does_not_pass() {
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
-        let grid = WalkGrid::build(&twin_step(TILT, RISE, false), AREA, 0.25, body);
-        let (caster, s) = body.controller();
-        let start = body.walk_start();
-        let world = Collision::build(&twin_step(TILT, RISE, true)).with_caster(caster);
-        let a = grid.locate(Vec3::new(4.5, 0.0, 3.1), 0.3).expect("a floor under the step") as usize;
-        let b = grid.locate(Vec3::new(5.4, RISE, 3.1), 0.3).expect("a floor on the step") as usize;
-        assert!(grid.position(a as NodeId).y < 0.1 && grid.position(b as NodeId).y > 0.2);
-        let plays = [0u8, 1].map(|order| ties::raw(order, || grid.walk_link_floors(&world, &s, start, a, b, None)));
-        assert_ne!(plays[0].passes, plays[1].passes, "the orders part: {plays:?}");
-        let (walk, again, decided) = ties::counted(ties::Site::Walk, || grid.walk_link_floors(&world, &s, start, a, b, None));
-        assert!(!walk.passes && walk.lane.is_none() && (again, decided) == (1, 1), "{walk:?} {again} {decided}");
-        let once = Collision::build(&twin_step(TILT, RISE, false)).with_caster(caster);
-        let (walk, again, decided) = ties::counted(ties::Site::Walk, || grid.walk_link_floors(&once, &s, start, a, b, None));
-        assert!(walk.passes && decided == 0, "{walk:?} {again} {decided}");
-    }
-
-    /// [tie-safe] A bridge's lines up the same step: walked in one order alone; settled, not walked.
-    #[test]
-    fn a_bridge_walked_in_one_order_of_a_tie_is_not_walked() {
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
-        let (caster, s) = body.controller();
-        let start = body.walk_start();
-        let world = Collision::build(&twin_step(TILT, RISE, true)).with_caster(caster);
-        let (from, to) = (Vec3::new(4.5, 0.0, 3.0), Vec3::new(5.5, RISE, 3.0));
-        let plays = [0u8, 1].map(|order| ties::raw(order, || bridge_lines(&world, &s, start, from, to)));
-        assert!(plays.contains(&BridgeWalk::Not) && plays.iter().any(|p| *p != BridgeWalk::Not), "the orders part: {plays:?}");
-        assert_eq!(ties::counted(ties::Site::Bridge, || bridge_lines(&world, &s, start, from, to)), (BridgeWalk::Not, 1, 1));
-        let once = Collision::build(&twin_step(TILT, RISE, false)).with_caster(caster);
-        let (walked, again, decided) = ties::counted(ties::Site::Bridge, || bridge_lines(&once, &s, start, from, to));
-        assert!(walked != BridgeWalk::Not && decided == 0, "{walked:?} {again} {decided}");
-    }
-
-    /// [tie-safe] Two walks of one check that differ ([`LinkWalk::unsettled`]): the link passes only where both pass the same
-    /// way.
-    #[test]
-    fn two_walks_of_a_link_that_differ_pass_only_the_same_way() {
-        let pass = LinkWalk { passes: true, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane: None, unsure: false };
-        let fail = LinkWalk { passes: false, share: 0.4, chain_failed: true, refused: 2, crouched: 0, lane: None, unsure: false };
-        for (a, b) in [(pass, fail), (fail, pass)] {
-            let got = a.unsettled(b);
-            assert_eq!(got, LinkWalk { passes: false, share: 0.4, chain_failed: true, refused: 2, crouched: 0, lane: None, unsure: false });
-        }
-        // Both pass, one on the centre line and one on a side line, or on the two side lines: walked, no lane, marked.
-        let (left, right) = (LinkWalk { lane: WalkLane::of_offset(STARTS[1]), ..pass }, LinkWalk { lane: WalkLane::of_offset(STARTS[2]), ..pass });
-        assert!(left.lane.is_some() && right.lane.is_some() && left.lane != right.lane, "the side lines");
-        for (a, b) in [(pass, left), (left, pass), (left, right), (right, left)] {
-            let got = a.unsettled(b);
-            assert_eq!(got, LinkWalk { unsure: true, ..pass }, "{a:?} {b:?}");
-        }
-        // Both on the same side line: that lane, not marked.
-        assert_eq!(left.unsettled(left), left);
-        // Crossed crouched in one alone: crossed crouched, whichever came first; with other lines too, marked as well.
-        let crouched = LinkWalk { crouched: 2, ..pass };
-        assert_eq!(pass.unsettled(crouched), crouched);
-        assert_eq!(crouched.unsettled(pass), crouched);
-        assert_eq!(LinkWalk { crouched: 3, ..left }.unsettled(pass), LinkWalk { crouched: 3, unsure: true, ..pass });
-        // A failing play takes the mark away: the link does not pass.
-        assert!(!LinkWalk { unsure: true, ..pass }.unsettled(fail).unsure);
     }
 }

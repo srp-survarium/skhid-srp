@@ -92,8 +92,6 @@ mod walk_gait;
 pub mod narrow;
 mod run_ins;
 mod wall_give_back;
-#[cfg(test)]
-mod tie_fixture;
 /// [CPU hot paths] The route search's lookups made at load time, for the bots ([`hot::HotIndex`]): outside the grid key.
 mod hot;
 pub use hot::{HotIndex, HotOpen, LinkBias};
@@ -1795,11 +1793,6 @@ impl OffFinalizeStats {
 /// Counts of a build, for logs and the docs.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BuildStats {
-    /// [tie-safe] For each kind of play the build settles ([`crate::controller::ties::Site::name`]): how many it played, how
-    /// many of them met a tie turning on the order of its contacts and were played again in another order, and of those how
-    /// many answered otherwise there and took the answer that claims less. Jobs the memo served are not played, and not
-    /// counted.
-    pub ties: Vec<(&'static str, u64, u64, u64)>,
     pub triangles_used: usize,
     pub spans: usize,
     pub floors: usize,
@@ -2000,8 +1993,6 @@ impl WalkGrid {
         let nx = (((area[2] - x0) / cell).max(0.0) as usize) + 1;
         let nz = (((area[3] - z0) / cell).max(0.0) as usize) + 1;
         let mut stats = BuildStats::default();
-        // [tie-safe] The build's counts start here (its thread's, and its workers' as they end).
-        let _ = crate::controller::ties::take_counts();
         let _ = rim::press_choice::take();
         let _ = rim::press_choice::take_rests();
         let mut clock = timing::Clock::start();
@@ -2472,7 +2463,6 @@ impl WalkGrid {
             }
             profile::finish();
         }
-        stats.ties = crate::controller::ties::named(crate::controller::ties::take_counts());
         (grid, stats)
     }
 

@@ -127,119 +127,40 @@ pub(crate) fn settle_near(world: &Collision, s: &Settings, feet: Vec3, takes: im
     }
 }
 
-/// [tie-safe] How far from where it was put a body the faces keep still may end, across and in height, m ([`Wedge`]):
-/// level_05's passage floors keep it 3-4 cm over the floor, put 5-12 cm over it. Our choice: a bound of the test.
-const JAM_M: f32 = 0.15;
-/// [tie-safe] ... and how far its feet may move over the test's last [`JAM_STEPS`] steps in all, m: a body creeping down a
-/// face under the millimetre a step [`STILL_STEPS`] reads as still (2 cm/s) is on its way down, not kept.
-const JAM_CREEP_M: f32 = 1e-3;
-/// [tie-safe] The steps [`JAM_CREEP_M`] is read over (1 s).
-const JAM_STEPS: usize = 20;
-
-/// What the hold test saw of a standing body come down onto a floor ([`held`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Hold {
-    /// It landed, and never dropped more than a step under the ground it last stood on.
-    Held,
-    /// It never came onto the ground and the faces kept it where it was put ([`Wedge::jammed`]). Not a floor's hold, and not
-    /// a fall.
-    Jammed,
-    /// It dropped more than a step under the ground it last stood on (it falls off), or it never came onto the ground and
-    /// was not kept where it was put: it ended away from there, across or in height, or was still moving at the end.
-    Fell,
-}
-
-/// [tie-safe] What [`held`] saw of a body that never came onto the ground: how far from where it was put (over the floor's
-/// point, out of the walls: the test's start) it ended, across and in height, how far its feet moved over the last
-/// [`JAM_STEPS`] steps in all, and whether it stood still at the end ([`STILL_STEPS`] steps).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Wedge {
-    pub(crate) across: f32,
-    pub(crate) height: f32,
-    pub(crate) crept: f32,
-    pub(crate) still: bool,
-}
-
-impl Wedge {
-    /// Whether the faces kept the body where it was put: still at the end, no more than [`JAM_M`] from there across or in
-    /// height, and not creeping ([`JAM_CREEP_M`]). A body that slid down a slot and stuck 0.6-0.79 m lower (under the
-    /// step the fall is measured by), one that came down the 0.6 m it is put over a floor with room and stuck short of
-    /// the ground, one that ended aside, or one inching down a face, went somewhere: a fall for the tied floors' rule
-    /// (`grid::held_floors`), which keeps a floor only where no order's body leaves where it was put.
-    pub(crate) fn jammed(&self) -> bool {
-        self.still && self.across <= JAM_M && self.height <= JAM_M && self.crept <= JAM_CREEP_M
-    }
-}
-
-/// [A389] What the client's walk tick does with a standing body come down onto `feet` (as [`rests_at`] brings it, `room` the
-/// floor's room over a standing body): in [`REST_STEPS_MAX`] steps with no keys, [`Hold::Held`] when it has landed and never
-/// drops more than `step` under the ground it last stood on while off the ground (it falls off: [`Hold::Fell`]). A body
-/// sliding down a slope steeper than standing still holds (`need_slide` 0x7BC20, from 40 deg) stays on the ground: held, the
-/// slope is walked (Chemical Plant (33.18, 12.28, -14.32), a ramp 3 players stood on: it slides at 1 m/s, on the ground every
-/// step). Chemical Plant's broken slab drops it 4-5 m to the ground: not held.
-///
-/// A body that never lands is told apart ([`Hold::Jammed`], [`Hold::Fell`]) for the tied floors' rule
-/// (`grid::held_floors`): level_05 (-15.62, 4.61, 2.41), a floor under a ceiling 5 cm over a standing body, holds it in seven
-/// orders of a tie's contacts and in the eighth keeps it still 3 cm over the floor with no step finding ground. Where no
-/// order plays otherwise the two read alike (not held).
-pub(crate) fn held(world: &Collision, s: &Settings, feet: Vec3, room: f32, step: f32) -> Hold {
-    held_seen(world, s, feet, room, step).0
-}
-
-/// [`held`], with what the body did from where it was put ([`Wedge`]: read where it never landed).
-fn held_seen(world: &Collision, s: &Settings, feet: Vec3, room: f32, step: f32) -> (Hold, Wedge) {
+/// [A389] Whether the client's walk tick holds a standing body come down onto `feet` (as [`rests_at`] brings it, `room` the
+/// floor's room over a standing body) on the ground there: in [`REST_STEPS_MAX`] steps with no keys, once it has landed it never
+/// drops more than `step` under the ground it last stood on while off the ground (it falls off). A body sliding down a slope
+/// steeper than standing still holds (`need_slide` 0x7BC20, from 40 deg) stays on the ground: held, the slope is walked
+/// (Chemical Plant (33.18, 12.28, -14.32), a ramp 3 players stood on: it slides at 1 m/s, on the ground every step). Chemical
+/// Plant's broken slab drops it 4-5 m to the ground: not held.
+pub(crate) fn holds(world: &Collision, s: &Settings, feet: Vec3, room: f32, step: f32) -> bool {
     let over = PUT_OVER_M.min(room).max(0.005);
     let start = out_of_walls(world, feet + Vec3::new(0.0, over, 0.0));
     let mut body = Controller::standing_at(start);
-    // [tie-safe] Where it was put, and what a body that never lands did from there ([`Wedge`]).
-    let put = body.feet();
-    let mut wedge = Wedge { across: 0.0, height: 0.0, crept: 0.0, still: false };
-    let mut late = put;
     let still = TickInput { walk: Vec3::ZERO, air_control: Vec3::ZERO, crouch: CrouchInput::Tested { key: false, legs_broken: false }, sprinting: false };
     // The fall is measured from the floor's own height until a step finds ground: a body that slides off on a steep way down with
     // no step finding ground on it (`step_down` 0x7E1B0 finds none there) lands 1.7-2.0 m lower and would set the ground there,
     // held (the exe review of #1914, Mamayev Kurgan (-22.851, 121.875): 1.73 m under the floor, counted held).
     let mut ground = feet.y;
     let mut landed = false;
-    let mut stood = 0;
-    for i in 0..REST_STEPS_MAX {
-        let before = body.feet();
-        if i + JAM_STEPS == REST_STEPS_MAX {
-            late = before;
-        }
+    for _ in 0..REST_STEPS_MAX {
         body.velocity.y = body.velocity.y.min(-FALL_MPS);
         let notes = body.tick(world, DT, s, still);
         let y = body.feet().y;
-        stood = if (body.feet() - before).length() < 1e-3 { stood + 1 } else { 0 };
-        wedge.across = body.feet().distance_xz(put);
-        wedge.height = (y - put.y).abs();
         // On the ground only where the step's own down sweep found it (`step_down` 0x7E1B0): `on_ground` 0x7EF90 is the jump's
         // gate and stays true while a body walked off an edge falls its first 0.69 m (the exe's tick, a 2 m ledge).
         if !notes.airborne && !body.jumping && body.on_ground(s) {
             if ground - y > step {
-                return (Hold::Fell, wedge);
+                return false;
             }
             ground = y;
             landed = true;
         } else if ground - y > step {
-            return (Hold::Fell, wedge);
+            return false;
         }
     }
-    wedge.crept = (body.feet() - late).length();
-    wedge.still = stood >= STILL_STEPS;
-    let hold = match landed {
-        true => Hold::Held,
-        // Never landed: kept where it was put, or gone from there.
-        false if wedge.jammed() => Hold::Jammed,
-        false => Hold::Fell,
-    };
-    (hold, wedge)
-}
-
-/// [A389] Whether the client's walk tick holds a standing body come down onto `feet` ([`held`]: [`Hold::Held`]).
-#[cfg(test)]
-pub(crate) fn holds(world: &Collision, s: &Settings, feet: Vec3, room: f32, step: f32) -> bool {
-    held(world, s, feet, room, step) == Hold::Held
+    // Never landed: it fell the whole time.
+    landed
 }
 
 /// [body physics S6b] Where the client's walk tick rests a standing body come down onto `feet` ([`rests_at`]).
@@ -250,65 +171,4 @@ pub(crate) fn rest_spot(world: &Collision, s: &Settings, feet: Vec3, room: f32) 
 /// [body physics S6b] The own-point stand test at `feet` ([`settle`]).
 pub(crate) fn settled_at(world: &Collision, s: &Settings, feet: Vec3) -> Settle {
     settle(world, s, feet)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::{Triangle, WalkerBehaviour};
-
-    /// [tie-safe] What counts as a jam for the tied floors' rule ([`Wedge::jammed`]). level_05's passage floor under its low
-    /// ceiling: put 5-12 cm over the floor, the body is kept still 3-4 cm over it. A body that slid 0.6-0.79 m down a slot and stuck
-    /// there (under the step the fall is measured by, so no fall by that), one that came 0.2 m aside, one inching down
-    /// under the millimetre a step that reads as still, and one still moving at the end all went somewhere: falls.
-    #[test]
-    fn a_jam_is_a_body_kept_where_it_was_put() {
-        let kept = Wedge { across: 0.0, height: 0.09, crept: 0.0, still: true };
-        assert!(kept.jammed(), "the passage's low ceiling");
-        assert!(Wedge { height: 0.02, across: 0.01, ..kept }.jammed());
-        for height in [0.6, 0.79] {
-            assert!(!Wedge { height, ..kept }.jammed(), "a wedge {height} m under where it was put");
-        }
-        assert!(!Wedge { across: 0.2, ..kept }.jammed(), "aside");
-        assert!(!Wedge { crept: 20.0 * 0.000_75, ..kept }.jammed(), "a slow slide: 1.5 cm/s for the last second");
-        assert!(!Wedge { still: false, ..kept }.jammed(), "moving at the end");
-    }
-
-    /// A slot between two faces no body walks on, 75 degrees steep, along z; its bottom line at the origin's height.
-    fn slot() -> Vec<Triangle> {
-        let (rise, half) = (4.0f32, 4.0 / 75f32.to_radians().tan());
-        let mut tris = Vec::new();
-        for side in [-1.0f32, 1.0] {
-            let (a, b, c, d) = (Vec3::new(0.0, 0.0, -3.0), Vec3::new(0.0, 0.0, 3.0), Vec3::new(side * half, rise, 3.0), Vec3::new(side * half, rise, -3.0));
-            tris.push(Triangle { v: [a, b, c], walker: WalkerBehaviour::DontWalk });
-            tris.push(Triangle { v: [a, c, d], walker: WalkerBehaviour::DontWalk });
-        }
-        tris
-    }
-
-    /// [tie-safe] The tick's own body in the slot: the faces take it 1.09 m over the bottom line with no ground under it. A
-    /// floor's point 6 cm over that under a low ceiling (5 cm of room): put 11 cm over where the faces take it, the body
-    /// is kept there, a jam. The same point with room to be put 0.6 m over it: the body comes down 0.66 m before it
-    /// sticks: a fall. A floor's point 0.71 m up the slot: the body slides down, sticks as still, and has dropped less
-    /// than the step a fall is measured by: no jam, a fall; so with one 0.21 m up. A point lower than the faces take the
-    /// body: it lands on them as the tick reads them, held.
-    #[test]
-    fn a_body_the_slot_keeps_is_a_jam_and_one_that_slides_down_it_is_a_fall() {
-        let world = Collision::build(&slot());
-        let s = Settings::LIVE;
-        let step = 0.8;
-        let seen = |y: f32, room: f32| held_seen(&world, &s, Vec3::new(0.0, y, 0.0), room, step);
-        let (hold, wedge) = seen(1.15, 0.05);
-        assert_eq!(hold, Hold::Jammed, "{wedge:?}");
-        assert!(wedge.still && (0.09..0.13).contains(&wedge.height) && wedge.across < 0.01 && wedge.crept == 0.0, "{wedge:?}");
-        let (hold, wedge) = seen(1.15, 0.6);
-        assert_eq!(hold, Hold::Fell, "put 0.6 m over the point: {wedge:?}");
-        assert!(wedge.still && (0.6..0.7).contains(&wedge.height), "{wedge:?}");
-        let (hold, wedge) = seen(1.8, 0.05);
-        assert_eq!(hold, Hold::Fell, "{wedge:?}");
-        assert!(wedge.still && (0.6..0.79).contains(&wedge.height), "wedged under the step, away from where it was put: {wedge:?}");
-        assert!(!wedge.jammed());
-        assert_eq!(seen(1.3, 0.05).0, Hold::Fell, "0.26 m down from where it was put: past the bound");
-        assert_eq!(seen(1.0, 0.05).0, Hold::Held);
-    }
 }
