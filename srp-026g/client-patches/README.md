@@ -180,6 +180,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `check_match_objects_026g.py` | Runs the original's and patch 311's pvp_match_core project step (the respawn, gather and vi_spawn rules' own steps through their vtables), its unload's entry and on_inserted on made-up matches sharing one project (a rejoin): the original's on_inserted reaches the old match's destroyed respawn point or freed victory-items container, the build's inserts each object once (needs Unicorn) |
 | `rust/patches/src/weapon_view_options.rs`, `src/weapon_view_options.toml`, `src/attachments/view.rs`, `src/vostok/weapon_view.rs`, `check_weapon_view_options_026g.py`, `check_attachments_026g.py` | Patch 219: the player's weapon view kept in user.cfg (`srp_weapon_fov`, `srp_weapon_fov_aimed`, `srp_weapon_fov_scope`, `srp_weapon_fov_world`, `srp_sight_distance`): patch 161's lens scaled by them or off (the world's projection), and the hands' aim alignment moved along the eye's line toward revision 73's eye (`hands_ik.aim_alignment` after patch 172, `hands_ik.aim_aligned` at the call's return); the Settings' Gameplay "Weapon view" window (`../flash/main_menu/src/SrpWeaponView.as`); its checks run the registration and the Settings' call, the lens and the alignment beside the original's with the aim offset moved (needs Unicorn; `tools/check hud-options`, `tools/check attachments`; `../docs/notes/weapon-view-settings.md`) |
 | `rust/patches/src/additional_camo.rs`, `src/additional_camo.toml`, `src/vostok/skin_cook.rs`, `check_additional_camo_026g.py` | Patch 217: an additional model whose `additional_models` entry has `camo_available: true` takes its item's camouflage (the exoskeleton bodies' legs, exo-camo@2): one lohook at the end of a kit slot of the character's cook (`skin_cook.item_done`, 0x20563D) gives its record the item's camouflage layer, the bake flag and a name of its own, and bake_decals bakes it; its check runs the cook's additional models, the slot's end and bake_decals' loop in the original and the build, and a broken build (needs Unicorn; `tools/check additional-camo`) |
+| `rust/patches/src/skin_models.rs`, `src/skin_models.toml`, `src/vostok/skin_cook.rs` | Patch 349: the character's combined model is asked for by a name of the worn items' dict ids, and every request of one name gets the model made first; an armour piece's own camouflage (the looks of the retired premium copies, 3400-3459) draws its piece as another model under the piece's dict id, so the piece with it and without it were one model, whichever a game made first. One lohook at the end of a kit slot (`skin_cook.item_done`, 0x20563D, after patch 217's) adds the item's model to the name (`M` and eight hex digits of its `base_model`'s hash) |
 | `rust/patches/src/scaleform_temp_target.rs`, `src/scaleform_temp_target.toml`, `src/vostok/scaleform_filter.rs`, `check_scaleform_temp_target_026g.py` | Patch 216: a Scaleform filter whose temporary render target Direct3D did not make is drawn without its filter (HAL::PushFilters) or, cached one pass from its target, not drawn that frame and its cache let go (drawCachedFilter), never pushed as a null target (revision 73's crash at 0x2B3777): two lohooks at CreateTempRenderTarget's returns; its check runs PushFilters, PopFilters, PushRenderTarget, PopRenderTarget and drawCachedFilter on a made-up HAL, the original and two broken builds beside (needs Unicorn; `tools/check scaleform-temp-target`) |
 | `rust/patches/src/scaleform_capture.rs`, `src/scaleform_capture.toml`, `src/vostok/drawable_image.rs`, `check_scaleform_capture_026g.py` | Patch 93: the render thread's walk of a Scaleform DrawableImageContext's command queues (OnNextCapture 0x572660) never reaches a queue being destroyed (the rev-40 crash at a match's end): two lohooks; its check runs OnNextCapture and the queue's destructor on made-up contexts, the original beside (needs Unicorn) |
 | `rust/patches/src/use_scan.rs`, `src/use_scan/rule.rs`, `src/use_scan.toml`, `src/vostok/use_scan.rs`, `check_use_scan_026g.py` | Patch 23 and the use scan it lives in: `base_player::detect_usable_object` (0x2D84C0) whole in Rust, a lohook at its start leaving by its `ret 8` (section 23); the rule (`rule.rs`) is pure, the game's calls `vostok`'s; patch 85 asks it whether Use is the game's |
@@ -7740,6 +7741,31 @@ srp: additional_camo: an item's camouflage not given to its additional models: i
 
 The look only: nothing a match computes. Checked with `check_additional_camo_026g.py` (Unicorn;
 `tools/check additional-camo`); not run in a game. The addresses: `../docs/notes/client_patch.md` 3.114.
+
+## The combined skin's name says each item's model (patch 349, unreleased)
+
+The owner, 2026-12-11 (revisions 91 and 92): a Keeper vest without the Keeper of the Sun camouflage
+drawn red, as with it; then, after a release, the camouflage put on and the vest not red.
+
+The character's cook asks for a kit's combined model by a name of the worn items' dict ids (`%d_` a
+slot, 0x2051AC; `0_` an empty one; `skin_cook_frame.skin_name`, asked for at 0x20579F), and the
+resource manager gives every request of one name the model it made first. An armour piece's own
+camouflage (`../docs/notes/premium_armour.md`, "Looks") sets the piece's `base_model` to the retired
+copy's: the same dict id, another model. Until the copies were retired (2026-12-07) a look was an
+item of its own, with its own dict id, so the name told them apart.
+
+Patch 349 hooks the end of each kit slot (`skin_cook.item_done`, 0x20563D, after patch 217's handler):
+a slot that made a record adds its entry's `base_model` to the name, as `M`, eight upper-case hex
+digits of the path's hash, and `_` (upper case: patch 123 looks for a face's `f<n>_` in the name).
+The entry is the cooked config's, with the item's modifications and its upgrades', so the name says
+the model that is drawn. A name with no room left (104h bytes) stays as it is, with one log line:
+
+```
+srp: skin_models: the skin's name has no room for a model; refusal 1
+```
+
+The look only: nothing a match computes. Built (the exe links, the site's chain is patch 217's
+handler then this one); not run in a game.
 
 ## The player's weapon view (patch 219, unreleased)
 
