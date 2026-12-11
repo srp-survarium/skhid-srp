@@ -314,9 +314,8 @@ impl super::memo::Placed for WalkLinkItem {
 
 /// [body physics S6c] The cells about the take-off's cell a walk check's window holds: the link's floors are its own and its
 /// neighbours' ([`DIRS`] is one cell over), checked as the items are made. [memo floor] One cell more than they need: a walk's
-/// sweeps reach a few centimetres past its floors' cells and the 1 m margin ([`super::memo::WORLD_MARGIN_M`]), and a job that queries
-/// out of its window is not stored but run by every build (escaped). On level_08/day_4, 89.5 % of walk.link's 43,424 escaped jobs
-/// queried within 0.25 m (a cell) of the one-cell window's box.
+/// sweeps reach a few centimetres past its floors' cells and the 1 m margin ([`super::memo::WORLD_MARGIN_M`]). [read-set keys]
+/// The window is the item's place only: its key holds what the job read (`ReadSet`), wherever it queried.
 const WALK_LINK_WINDOW_CELLS: i64 = 2;
 
 crate::memo_ctx! {
@@ -338,7 +337,6 @@ fn walk_link_key(_: &WalkLinkCtx<'_>, ids: &StableIds, item: &WalkLinkItem) -> u
     ids.id(item.a).feed(&mut d);
     ids.id(item.b).feed(&mut d);
     item.before.map(|q| ids.id(q)).feed(&mut d);
-    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -386,8 +384,8 @@ impl super::memo::Placed for BridgeItem {
 }
 
 /// [memo floor] The cells about each end of a bridge its window holds: the lines run [`STARTS`]' 0.1 m to each side of the
-/// floors' line and arrive up to 0.9 m past `to` ([`bridge_lines`]), inside a cell and [`super::memo::WORLD_MARGIN_M`]; a walk that
-/// queries past it is escaped (run by every build).
+/// floors' line and arrive up to 0.9 m past `to` ([`bridge_lines`]), inside a cell and [`super::memo::WORLD_MARGIN_M`].
+/// [read-set keys] The window is the item's place only: its key holds what the job read.
 const BRIDGE_WINDOW_CELLS: i64 = 1;
 
 crate::memo_ctx! {
@@ -410,7 +408,6 @@ fn bridge_walk_key(_: &BridgeWalkCtx<'_>, _: &StableIds, item: &BridgeItem) -> u
         d.u32(v.y.to_bits());
         d.u32(v.z.to_bits());
     }
-    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -947,6 +944,8 @@ pub(super) fn walked_bridge(l: OffLink) -> OffLink {
 /// place whatever thread ran it, and whenever).
 #[track_caller]
 pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    // [read-set keys] A memo job's reads are recorded on its own thread (`readset`, `query_bound`): its workers' would not be.
+    assert!(!super::readset::recording(), "parallel inside a memo job: its workers' reads of the grid would not be recorded");
     let site = std::panic::Location::caller();
     // [tie-safe] A worker plays in the content order, unwatched: so must its caller (no play is settled across a call).
     debug_assert!(crate::controller::ties::play() == (0, false), "a parallel call inside a settled play");
@@ -1924,7 +1923,7 @@ mod tests {
     }
 
     /// [memo floor] The 1.0 m level gap's build through the memo is the full build: its bridges walked in the site `walk.bridge`,
-    /// written, used (every job taken but the escaped ones) and verified.
+    /// written, used (every job taken) and verified.
     #[test]
     fn a_bridged_gap_built_through_the_memo_is_the_full_build() {
         use crate::grid::memo::{Memo, Mode, SiteStats};
@@ -1958,7 +1957,7 @@ mod tests {
         check(&written, g, "write-only", &|s| s.hits == 0 && s.written == s.items);
         let mut used = Memo::new(Mode::Use, dir.clone(), 41);
         let g = build(&mut used);
-        check(&used, g, "use", &|s| s.misses == s.escaped && s.hits + s.misses == s.items && s.errors == 0);
+        check(&used, g, "use", &|s| s.misses == 0 && s.hits == s.items && s.errors == 0);
         let mut verified = Memo::new(Mode::Verify { per_million: 1_000_000 }, dir.clone(), 41);
         let g = build(&mut verified);
         check(&verified, g, "verify=1", &|s| s.verified == s.hits && s.errors == 0);

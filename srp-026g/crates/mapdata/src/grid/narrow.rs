@@ -1039,7 +1039,6 @@ impl super::memo::MemoCodec for PressScanOut {
 fn press_scan_key(_: &PressScanCtx<'_>, ids: &super::memo::StableIds, item: &PressScanItem) -> u128 {
     let mut d = crate::digest::Digest128::default();
     press_req_feed(&item.req, ids, &mut d);
-    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1114,7 +1113,6 @@ impl super::memo::MemoCodec for PressFastOut {
 fn press_fast_key(_: &PressFastCtx<'_>, ids: &super::memo::StableIds, item: &PressFastItem) -> u128 {
     let mut d = crate::digest::Digest128::default();
     press_req_feed(&item.req, ids, &mut d);
-    d.u128(item.window.digest);
     d.u64(item.reqs.len() as u64);
     for q in &item.reqs {
         super::rim::fast_req_feed(q, ids, &mut d);
@@ -1418,7 +1416,6 @@ fn window_leads_key(_: &WindowLeadsCtx<'_>, ids: &super::memo::StableIds, item: 
     super::rim::kind_feed(w.kind, &mut d);
     d.u32(w.lead.to_bits());
     d.u32(u32::from(item.bits));
-    d.u128(item.window.digest);
     d.finish()
 }
 

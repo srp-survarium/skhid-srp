@@ -266,6 +266,10 @@ pub(super) struct Solids {
     object_digests: std::sync::OnceLock<Vec<u128>>,
     /// [content order] Each leaf's place among the leaves sorted by content ([`Self::content_ranks`]), made with the digests.
     content_ranks: std::sync::OnceLock<Vec<u32>>,
+    /// [read-set keys] Each leaf's reach box and the most any reaches past its tree box ([`Self::reach_boxes`]).
+    reach: std::sync::OnceLock<(Vec<Box3>, f32)>,
+    /// [read-set keys] Each leaf's digest as a read set's world holds it ([`Self::part_digests`]).
+    part_digests: std::sync::OnceLock<Vec<u128>>,
 }
 
 thread_local! {
@@ -1037,6 +1041,122 @@ impl Solids {
 }
 
 impl Solids {
+    /// [read-set keys] Each leaf's digest as a read set's world holds it: its digest ([`Self::leaf_digests`]), its place in its
+    /// object (`look_ray` walks an unordered compound's leaf range in it), and whether every part of its object has a child order
+    /// (`look_ray`'s sort reads the whole object's). Made once.
+    fn part_digests(&self) -> &[u128] {
+        use crate::digest::Digest128;
+        self.part_digests.get_or_init(|| {
+            let leaves = self.leaf_digests();
+            self.leaves
+                .iter()
+                .enumerate()
+                .map(|(i, l)| {
+                    let range = self.objects[l.object as usize].clone();
+                    let mut d = Digest128::default();
+                    d.u128(leaves[i]);
+                    d.u64(u64::from(i as u32 - range.start));
+                    d.u32(u32::from(range.clone().all(|j| self.leaves[j as usize].child.is_some())));
+                    d.finish()
+                })
+                .collect()
+        })
+    }
+
+    /// [read-set keys] The digest of the parts a query inside the box `b` (x0, z0, x1, z1 of the map frame, every height) can
+    /// meet, in no order: every leaf whose reach box meets it ([`Self::each_reaching`]), each with the sorted digests of its
+    /// object's parts there ([`Self::part_digests`]: which parts are one object's, the keep rules read whether two parts are of
+    /// one object, never its index), sorted. Sound because a sweep offers its parts in their content's order, not the tree's
+    /// ([`Self::content_ranks`]): by leaf digest, then by object digest. So a part whose leaf digest a part of another object in
+    /// the box has too is offered before or after it by the two objects' digests, which read the objects' parts out of the box:
+    /// such a part has its object's digest ([`Self::object_digests`]) in this one (none on the 16 offered maps: `census`).
+    pub(super) fn window_digest_set(&self, b: [f32; 4]) -> u128 {
+        use crate::digest::Digest128;
+        let (parts, leaves, objects_of) = (self.part_digests(), self.leaf_digests(), self.object_digests());
+        let query: Box3 = ([b[0], f32::MIN, -b[3]], [b[2], f32::MAX, -b[1]]);
+        let mut in_box: Vec<usize> = Vec::new();
+        self.each_reaching(&query, |i| in_box.push(i));
+        // Each leaf digest in the box and the first object it was seen in, and whether a second object has it.
+        let mut shared: std::collections::HashMap<u128, (u32, bool)> = std::collections::HashMap::new();
+        for &i in &in_box {
+            let object = self.leaves[i].object;
+            let seen = shared.entry(leaves[i]).or_insert((object, false));
+            seen.1 |= seen.0 != object;
+        }
+        let mut by_object: std::collections::HashMap<u32, Vec<u128>> = std::collections::HashMap::new();
+        for &i in &in_box {
+            let object = self.leaves[i].object;
+            let part = if shared[&leaves[i]].1 {
+                let mut d = Digest128::default();
+                d.u128(parts[i]);
+                d.u128(objects_of[object as usize]);
+                d.finish()
+            } else {
+                parts[i]
+            };
+            by_object.entry(object).or_default().push(part);
+        }
+        let mut objects: Vec<u128> = by_object
+            .into_values()
+            .map(|mut v| {
+                v.sort_unstable();
+                let mut d = Digest128::default();
+                v.iter().for_each(|&l| d.u128(l));
+                d.finish()
+            })
+            .collect();
+        objects.sort_unstable();
+        let mut d = Digest128::default();
+        objects.iter().for_each(|&o| d.u128(o));
+        d.finish()
+    }
+
+    /// [read-set keys] Each leaf's reach box: its box in the tree with the world box of its box in its compound's child tree
+    /// (`tree_box`, which `look_ray` gates a child by) and 1 mm; and the most any reaches past its tree box.
+    fn reach_boxes(&self) -> &(Vec<Box3>, f32) {
+        self.reach.get_or_init(|| {
+            let mut most = 0.0f32;
+            let boxes: Vec<Box3> = self
+                .leaves
+                .iter()
+                .enumerate()
+                .map(|(i, l)| {
+                    let own = self.boxes[i];
+                    let out = match l.tree_box {
+                        None => own,
+                        Some((lo, hi)) => {
+                            let t = &self.object_transforms[l.object as usize];
+                            let m = &t.basis;
+                            let mut b: Box3 = ([f32::MAX; 3], [f32::MIN; 3]);
+                            for corner in 0..8 {
+                                let c = [0, 1, 2].map(|k| if corner >> k & 1 == 1 { hi[k] } else { lo[k] });
+                                let w = [0, 1, 2].map(|r| t.origin[r] + m[r][0] * c[0] + m[r][1] * c[1] + m[r][2] * c[2]);
+                                b = ([0, 1, 2].map(|k| b.0[k].min(w[k])), [0, 1, 2].map(|k| b.1[k].max(w[k])));
+                            }
+                            union(&own, &grown(&b, 1e-3))
+                        }
+                    };
+                    for k in 0..3 {
+                        most = most.max(own.0[k] - out.0[k]).max(out.1[k] - own.1[k]);
+                    }
+                    out
+                })
+                .collect();
+            (boxes, most)
+        })
+    }
+
+    /// [read-set keys] The leaves whose reach box meets `query`, in the tree's order: the tree's walk of the query grown by the most
+    /// any leaf reaches past its tree box, and 1 mm against that most's rounding (C3).
+    fn each_reaching(&self, query: &Box3, mut each: impl FnMut(usize)) {
+        let (reach, most) = self.reach_boxes();
+        self.tree.each_in(&grown(query, *most + 1e-3), |i| {
+            if overlaps(&reach[i], query) {
+                each(i);
+            }
+        });
+    }
+
     /// `btCollisionWorld::rayTestSingle` 0xA02D0 on one object, as the walk tick's second looks call it: a ray from `a`
     /// to `b` (the map frame; identity bases) against the object's whole shape under its transform, into a fresh
     /// closest-ray callback (0x83FD0, its flags 0). The normal the callback holds after, in the map frame.
@@ -1044,33 +1164,6 @@ impl Solids {
     /// A compound's children and a mesh's triangles are offered where their boxes meet the ray's box: a hit needs the ray
     /// through the box, so the hits are the exe's. [L36] A mesh's triangles in its tree's leaf order (0xC39B0) and a
     /// compound's children in its child tree's order (0xA54A0), so of two at exactly one distance the exe's first is kept.
-    /// [incremental grids] The digest of the parts whose box meets the box `b` (x0, z0, x1, z1 of the map frame, every height), in
-    /// the order this world's tree gives them ([`Tree::each_in`]): each part's digest ([`Self::leaf_digests`]), and its object
-    /// by the order the objects first come in the box (the keep rules read only whether two parts are of one object, never its
-    /// index). [content order] A sweep's parts are a subset, offered in their content's order: the tree's order is in this
-    /// digest still, though no sweep reads it any more (it tells more worlds apart than it needs to). And each part's object's
-    /// digest ([`Self::object_digests`]): the sweeps' order reads it between two parts of one digest
-    /// ([`Self::content_ranks`]), and it holds every part of the object, those outside the box too. Without it a change to a
-    /// part far from the box could turn two such parts' order over, and with it the kept contact's object, under one digest.
-    pub(super) fn window_digest(&self, b: [f32; 4]) -> u128 {
-        use crate::digest::Digest128;
-        let (leaves, of_objects) = (self.leaf_digests(), self.object_digests());
-        let query: Box3 = ([b[0], f32::MIN, -b[3]], [b[2], f32::MAX, -b[1]]);
-        let mut objects: Vec<u32> = Vec::new();
-        let mut d = Digest128::default();
-        self.tree.each_in(&query, |i| {
-            let object = self.leaves[i].object;
-            let local = objects.iter().position(|&o| o == object).unwrap_or_else(|| {
-                objects.push(object);
-                objects.len() - 1
-            });
-            d.u128(leaves[i]);
-            d.u128(of_objects[object as usize]);
-            d.u64(local as u64);
-        });
-        d.finish()
-    }
-
     pub(super) fn look_ray(&self, object: u32, a: Vec3, b: Vec3) -> Option<Vec3> {
         let end = |p: Vec3| Transform { basis: exe_cast::IDENTITY.basis, origin: flip(p.to_array()) };
         let (from, to) = (end(a), end(b));
@@ -1820,36 +1913,6 @@ mod tests {
         assert!(picks[0] > 10, "{picks:?} sweeps keep another contact in another order");
     }
 
-    /// [content order] A window's digest holds each of its parts' objects whole: a part of an object far outside the box,
-    /// moved, changes the digest of a box that holds another part of that object (the sweeps' order reads the object's
-    /// digest between two parts of one digest, and that digest holds the far part); an object with no part in the box,
-    /// moved, does not.
-    #[test]
-    fn a_windows_digest_holds_its_parts_objects_whole() {
-        let build = |far_part: f32, far_object: f32| {
-            let mut builder = Builder::default();
-            let on = Surface::Primitive { walker: WalkerBehaviour::BySlope, round: None };
-            let tile = builder.primitive(&block());
-            builder.object();
-            for x in [0.0, far_part] {
-                builder.place_primitive(at(x, 0.5, 0.0), at(x, 0.5, 0.0), tile, on, None);
-            }
-            builder.object();
-            builder.place_primitive(at(far_object, 0.5, 0.0), at(far_object, 0.5, 0.0), tile, on, None);
-            // Three more objects by the box and ten far off: the box's leaf of the tree is then the four parts by the box, with
-            // neither the far object nor the far part in it (a window's digest takes a leaf's parts whole).
-            let near = [2.0, 4.0, 6.0].into_iter();
-            for x in near.chain((0..10).map(|k| 1000.0 + 10.0 * k as f32)) {
-                builder.object();
-                builder.place_primitive(at(x, 0.5, 0.0), at(x, 0.5, 0.0), tile, on, None);
-            }
-            builder.finish()
-        };
-        let digest = |far_part: f32, far_object: f32| build(far_part, far_object).window_digest([-5.0, -5.0, 5.0, 5.0]);
-        assert_eq!(digest(5000.0, 300.0), digest(5000.0, 400.0), "an object clear of the box moved");
-        assert_ne!(digest(5000.0, 300.0), digest(6000.0, 300.0), "a far part of an object in the box moved");
-    }
-
     /// [content order] The real maps' parts counted (`Solids::census`): how many parts have the digest of a part of another
     /// object while the two objects differ, so that their place in the sweeps' order is their object's digest's to decide.
     /// Where the count is 0, the order by part digest and index alone is the same order. `SRP_MAPDATA_DIR`: every
@@ -1880,6 +1943,106 @@ mod tests {
                 file.file_name().unwrap().to_string_lossy()
             );
             assert!(moved <= told_by_object, "only parts of one digest in differing objects can move");
+        }
+    }
+
+    /// [read-set keys] A read box's world digest (`Collision::window_digest_set`) holds its parts as a set: the same parts put
+    /// together in another order, with other objects far away, give it; a tile moved in the box changes it; one moved past the
+    /// box and every reach does not.
+    #[test]
+    fn a_read_box_s_world_digest_is_its_parts_in_no_order() {
+        let on = Surface::Primitive { walker: WalkerBehaviour::BySlope, round: None };
+        // Tiles at (x, z) of the map (Bullet's z is the map's negated), each its own object, after `far` objects far away.
+        let build = |tiles: &[(f32, f32)], far: usize| {
+            let mut builder = Builder::default();
+            for n in 0..far {
+                let id = builder.primitive(&block());
+                builder.object();
+                let t = at(300.0 + 7.0 * n as f32, 0.5, 40.0);
+                builder.place_primitive(t, t, id, on, None);
+            }
+            let tile = builder.primitive(&block());
+            for &(x, z) in tiles {
+                builder.object();
+                builder.place_primitive(at(x, 0.5, -z), at(x, 0.5, -z), tile, on, None);
+            }
+            world(builder.finish())
+        };
+        let tiles = [(0.0, 0.0), (2.0, 0.0), (4.0, 0.0), (0.0, 2.0), (2.0, 2.0), (40.0, 0.0)];
+        let area = [-1.5, -1.5, 3.5, 3.5];
+        let base = build(&tiles, 0).window_digest_set(area);
+        let mut other_order = tiles.to_vec();
+        other_order.reverse();
+        assert_eq!(build(&other_order, 5).window_digest_set(area), base, "another order, other objects far away");
+        let mut moved = tiles.to_vec();
+        moved[4].0 += 0.1;
+        assert_ne!(build(&moved, 0).window_digest_set(area), base, "a tile in the box moved");
+        let mut far = tiles.to_vec();
+        far[5].0 += 0.1;
+        assert_eq!(build(&far, 0).window_digest_set(area), base, "a tile past the box and its reach moved");
+    }
+
+    /// [read-set keys] Twins in a read box (two objects' parts of one leaf digest, offered by their objects' digests) carry their
+    /// objects' digests in its world digest, so a part of one of them far out of the box, moved, changes it; with no twin it
+    /// does not (the order of the box's parts does not read it then).
+    #[test]
+    fn a_read_box_s_twins_carry_their_objects_digests() {
+        let on = Surface::Primitive { walker: WalkerBehaviour::BySlope, round: None };
+        let build = |far: f32, twin: bool| {
+            let mut builder = Builder::default();
+            let tile = builder.primitive(&block());
+            builder.object();
+            for x in [0.0, far] {
+                builder.place_primitive(at(x, 0.5, 0.0), at(x, 0.5, 0.0), tile, on, None);
+            }
+            if twin {
+                builder.object();
+                builder.place_primitive(at(0.0, 0.5, 0.0), at(0.0, 0.5, 0.0), tile, on, None);
+            }
+            for k in 0..10 {
+                builder.object();
+                let x = 1000.0 + 10.0 * k as f32;
+                builder.place_primitive(at(x, 0.5, 0.0), at(x, 0.5, 0.0), tile, on, None);
+            }
+            world(builder.finish())
+        };
+        let digest = |far: f32, twin: bool| build(far, twin).window_digest_set([-5.0, -5.0, 5.0, 5.0]);
+        assert_ne!(digest(5000.0, true), digest(6000.0, true), "twins: a far part of one moved");
+        assert_eq!(digest(5000.0, false), digest(6000.0, false), "no twin: a far part moved");
+    }
+
+    /// [read-set keys] A compound child whose own box is out of a read box but whose box in its compound's tree reaches into it is
+    /// in the box's world digest (`look_ray` gates a child by that box): moving it changes the digest; without the tree box it
+    /// does not.
+    #[test]
+    fn a_child_reaching_a_read_box_by_its_tree_box_is_in_its_digest() {
+        let on = Surface::Primitive { walker: WalkerBehaviour::BySlope, round: None };
+        // One object at the origin: one child at map x `x`, its box in the compound's tree (when `tree`) from x -1 to 12.
+        let build = |x: f32, tree: bool| {
+            let mut builder = Builder::default();
+            let id = builder.primitive(&block());
+            builder.object();
+            let before = builder.solids.leaves.len();
+            builder.place_primitive(at(x, 0.5, 0.0), at(x, 0.5, 0.0), id, on, Some(0));
+            builder.tree_box(before, tree.then_some(([-1.0, 0.0, -1.0], [12.0, 1.0, 1.0])));
+            world(builder.finish())
+        };
+        // The box x 1 to 2: the child's own box (x 9 to 11) is out of it, its tree box in.
+        let area = [1.0, -0.5, 2.0, 0.5];
+        assert_ne!(build(10.0, true).window_digest_set(area), build(10.2, true).window_digest_set(area), "by its tree box");
+        assert_eq!(build(10.0, false).window_digest_set(area), build(10.2, false).window_digest_set(area), "no tree box");
+    }
+
+    /// [read-set keys] (C1) A look covers its ray's box grown by a centimetre (`query_bound::recorded`): every part its gate can
+    /// offer is in the box a memo job's read set holds.
+    #[test]
+    fn a_look_covers_its_ray_s_box_grown_by_a_centimetre() {
+        let world = Collision::build(&[]);
+        let (a, b) = (Vec3::new(1.0, 2.0, 3.0), Vec3::new(1.5, 0.0, 2.0));
+        let (_, covered) = crate::controller::query_bound::recorded(world.id(), || world.look_ray(None, a, b));
+        let got = covered.expect("the look queried");
+        for (got, want) in got.iter().zip([1.0 - 0.01, 2.0 - 0.01, 1.5 + 0.01, 3.0 + 0.01]) {
+            assert!((got - want).abs() < 1e-6, "{covered:?}");
         }
     }
 }

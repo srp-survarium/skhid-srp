@@ -60,11 +60,11 @@ fn a_site_opens_its_own_segments_and_not_a_longer_named_site_s() {
     let mut stats = SiteStats::default();
     let entries = memo.load("s", 5, &mut stats);
     assert_eq!((entries.len(), stats.loaded, stats.segments_refused), (1, 1, 0));
-    assert_eq!(entries.get(&1), Some(&vec![1]));
+    assert_eq!(entries.get(&1), Some(&vec![vec![1]]));
     let mut fast = SiteStats::default();
     let entries = memo.load("s.fast", 5, &mut fast);
     assert_eq!((entries.len(), fast.loaded, fast.segments_refused), (1, 1, 0));
-    assert_eq!(entries.get(&2), Some(&vec![2, 2]));
+    assert_eq!(entries.get(&2), Some(&vec![vec![2, 2]]));
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -76,45 +76,6 @@ fn stable_ids_name_each_floor_both_ways() {
         assert_eq!(ids.node(ids.id(a)), Some(a));
     }
     assert_eq!(ids.node(StableId { cell: u32::MAX, height: 0 }), None);
-}
-
-#[test]
-fn a_window_is_the_sum_of_its_cells_and_sees_only_them() {
-    let (nx, nz) = (9, 7);
-    let state = |changed: Option<usize>| move |cell: usize| if Some(cell) == changed { 99 } else { (cell as u128 * 31) % 5 };
-    let base = Windows::new(nx, nz, state(None));
-    let moved = Windows::new(nx, nz, state(Some(3 * nx + 4)));
-    // A box over the changed cell sees it; one beside it does not.
-    assert_ne!(base.of_box(3, 2, 5, 4), moved.of_box(3, 2, 5, 4));
-    assert_eq!(base.of_box(5, 0, 8, 6), moved.of_box(5, 0, 8, 6));
-    assert_eq!(base.around(0, 2), moved.around(0, 2));
-    // The prefix sums give a box's sum of the cells' digests.
-    let cell_digest = |cell: usize| {
-        let s = state(None)(cell);
-        if s == 0 {
-            0u128
-        } else {
-            let mut d = Digest128::default();
-            d.u64(cell as u64);
-            d.u128(s);
-            d.finish()
-        }
-    };
-    let mut sum = 0u128;
-    for k in 1..=4 {
-        for i in 2..=6 {
-            sum = sum.wrapping_add(cell_digest(k * nx + i));
-        }
-    }
-    let mut d = Digest128::default();
-    for v in [2u64, 1, 6, 4] {
-        d.u64(v);
-    }
-    d.u128(sum);
-    assert_eq!(base.of_box(2, 1, 6, 4), d.finish());
-    // Clamped to the grid; outside it, nothing.
-    assert_eq!(base.of_box(-5, -5, 100, 100), base.of_box(0, 0, 8, 6));
-    assert_eq!(base.of_box(20, 20, 30, 30), 0);
 }
 
 /// The test job's result: the floor `step` floors on, if the grid has it.
@@ -226,7 +187,7 @@ fn a_stored_floor_the_grid_does_not_have_is_an_error_and_a_miss() {
     memo.run(SITE, &grid, &ctx, &items, by_index, job);
     // The same indices on a grid whose floors are elsewhere (moved up by a centimetre).
     let mut moved = two_rooms().memo_unpacked();
-    moved.height.iter_mut().for_each(|h| *h += 0.01);
+    moved.height.raw_mut().iter_mut().for_each(|h| *h += 0.01);
     let mut memo = Memo::new(Mode::Use, dir.clone(), 1);
     let out = memo.run(SITE, &moved, &ctx, &items, by_index, job);
     assert_eq!(out, items.iter().map(|&a| Next(Some(a))).collect::<Vec<_>>(), "the misses ran");
@@ -285,53 +246,100 @@ fn every_body_field_is_in_a_memo_key() {
     assert_eq!(digest(&base), digest(&crate::Body::default()));
 }
 
-/// [incremental grids] A floor whose job queries world 7 at `x` (its window: x 0 to 1 there) and world 8 far away (not its world).
-#[derive(Clone, Copy, Debug)]
-struct Boxed {
-    a: NodeId,
-    x: f32,
+crate::memo_ctx! {
+    struct FloorCtx<'a> { step: u32, floors: u32 } through { grid: &'a WalkGrid }
 }
 
-impl super::Placed for Boxed {
-    fn bound(&self) -> Option<crate::controller::query_bound::WorldBox> {
-        Some(crate::controller::query_bound::WorldBox { world: 7, area: [0.0, 0.0, 1.0, 1.0] })
-    }
+/// [read-set keys] A job that reads two floors' heights: its item's and the one `step` floors on (when the grid has it), and
+/// answers that one when it is not lower.
+fn floor_job(ctx: &FloorCtx<'_>, &a: &NodeId) -> Next {
+    let b = a + ctx.step;
+    Next((b < ctx.floors && ctx.grid.height[b as usize] >= ctx.grid.height[a as usize]).then_some(b))
 }
 
-fn boxed_job(ctx: &Ctx, item: &Boxed) -> Next {
-    let at = crate::math::Vec3::new(item.x, 0.0, 0.5);
-    crate::controller::query_bound::check(7, at, at);
-    let far = crate::math::Vec3::new(50.0, 0.0, 50.0);
-    crate::controller::query_bound::check(8, far, far);
-    job(ctx, &item.a)
-}
-
-fn boxed_key(_: &Ctx, ids: &StableIds, item: &Boxed) -> u128 {
+fn floor_key(_: &FloorCtx<'_>, ids: &StableIds, &a: &NodeId) -> u128 {
     let mut d = Digest128::default();
-    ids.id(item.a).feed(&mut d);
-    d.u32(item.x.to_bits());
+    ids.id(a).feed(&mut d);
     d.finish()
 }
 
-#[test]
-fn a_job_that_queries_its_world_out_of_its_window_is_not_stored_and_runs_every_build() {
-    let grid = two_rooms().memo_unpacked();
-    let dir = scratch("escaped");
-    let ctx = Ctx { step: 3, floors: grid.len() as u32 };
-    let items: Vec<Boxed> = (0..grid.len() as NodeId).map(|a| Boxed { a, x: if a % 3 == 0 { 2.0 } else { 0.5 } }).collect();
-    let reference: Vec<Next> = items.iter().map(|i| job(&ctx, &i.a)).collect();
-    let (n, out) = (items.len(), items.iter().filter(|i| i.x > 1.0).count());
-    let mut cold = Memo::new(Mode::Use, dir.clone(), 5);
-    assert_eq!(cold.run(SITE, &grid, &ctx, &items, boxed_key, boxed_job), reference);
-    let s = &cold.stats[0];
-    assert_eq!((s.misses, s.escaped, s.written), (n, out, n), "the results and the escaped jobs' marks written: {s:?}");
-    for _ in 0..2 {
-        let mut warm = Memo::new(Mode::Use, dir.clone(), 5);
-        assert_eq!(warm.run(SITE, &grid, &ctx, &items, boxed_key, boxed_job), reference);
-        let s = &warm.stats[0];
-        assert_eq!((s.hits, s.misses, s.escaped, s.written, s.errors), (n - out, out, out, 0, 0), "{s:?}");
+/// [read-set keys] The cells a [`floor_job`] reads on `grid`.
+fn floor_job_cells(grid: &WalkGrid, step: u32, a: NodeId) -> Vec<u32> {
+    let cell_of = grid.cell_of.raw();
+    let mut cells = vec![cell_of[a as usize]];
+    if let Some(&c) = cell_of.get((a + step) as usize) {
+        cells.push(c);
     }
+    cells
+}
+
+#[test]
+fn a_job_misses_only_where_a_cell_it_read_changed() {
+    let grid = two_rooms().memo_unpacked();
+    let n = grid.len();
+    let dir = scratch("read-cells");
+    let step = 7;
+    let items: Vec<NodeId> = (0..n as NodeId).collect();
+    let ctx = FloorCtx { step, floors: n as u32, grid: &grid };
+    let reference: Vec<Next> = items.iter().map(|a| floor_job(&ctx, a)).collect();
+    let mut fill = Memo::new(Mode::Use, dir.clone(), 9);
+    assert_eq!(fill.run(SITE, &grid, &ctx, &items, floor_key, floor_job), reference);
+    assert_eq!((fill.stats[0].misses, fill.stats[0].written), (n, n));
+    // One floor raised: only the jobs that read a floor of its cell miss, and every answer is the full build's.
+    let changed = n / 3;
+    let mut moved = two_rooms().memo_unpacked();
+    moved.height.raw_mut()[changed] += 0.25;
+    let cell = moved.cell_of.raw()[changed];
+    let ctx_moved = FloorCtx { step, floors: n as u32, grid: &moved };
+    let full: Vec<Next> = items.iter().map(|a| floor_job(&ctx_moved, a)).collect();
+    let mut warm = Memo::new(Mode::Verify { per_million: 1_000_000 }, dir.clone(), 9);
+    assert_eq!(warm.run(SITE, &moved, &ctx_moved, &items, floor_key, floor_job), full);
+    let read_it = items.iter().filter(|&&a| floor_job_cells(&moved, step, a).contains(&cell)).count();
+    let s = &warm.stats[0];
+    assert!(read_it > 1, "the changed floor is read by more than its own job");
+    assert_eq!((s.misses, s.hits, s.verified, s.errors), (read_it, n - read_it, n - read_it, 0), "{s:?}");
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// [read-set keys] A job that reads a floor table whole.
+fn whole_table_job(ctx: &FloorCtx<'_>, _: &NodeId) -> Next {
+    Next(Some(ctx.grid.len() as NodeId))
+}
+
+#[test]
+#[should_panic]
+fn a_job_reading_a_floor_table_whole_is_refused() {
+    let grid = two_rooms().memo_unpacked();
+    let ctx = FloorCtx { step: 1, floors: 1, grid: &grid };
+    Memo::new(Mode::WriteOnly, scratch("whole"), 9).run(SITE, &grid, &ctx, &[0], floor_key, whole_table_job);
+}
+
+#[test]
+fn a_read_set_reads_back_and_holds_only_on_its_floors() {
+    let grid = two_rooms().memo_unpacked();
+    let states: Vec<u128> = (0..grid.nx * grid.nz).map(|c| cell_state(&grid, c)).collect();
+    let cell_of = grid.cell_of.raw().to_vec();
+    // Floors of three cells, two of them next to each other, read in any order and more than once.
+    let (a, b) = (0usize, grid.len() - 1);
+    let next = (0..grid.len()).find(|&f| cell_of[f] == cell_of[a] + 1).expect("a floor in the next cell");
+    let reads = super::super::readset::Reads { nodes: vec![b as u32, a as u32, next as u32, a as u32], cells: vec![] };
+    let read = ReadSet::of(&grid, &states, None, &reads, None);
+    assert_eq!(read.runs.len(), 2, "{:?}", read.runs);
+    assert_eq!(read.runs[0], (cell_of[a], 2));
+    let ids = StableIds::of(&grid).unwrap();
+    let mut w = Codec::writer(&ids);
+    read.encode(&mut w);
+    let mut input = Codec::reader(&ids, &w.bytes);
+    assert_eq!(ReadSet::decode(&mut input), Some(read.clone()));
+    assert!(input.done());
+    assert!(read.holds(&states, None));
+    let mut changed = states.clone();
+    changed[cell_of[b] as usize] ^= 1;
+    assert!(!read.holds(&changed, None), "a floor of a cell read changed");
+    let mut elsewhere = states.clone();
+    let far = (0..states.len()).find(|&c| !read.runs.iter().any(|&(f, n)| (f..f + n).contains(&(c as u32)))).unwrap();
+    elsewhere[far] ^= 1;
+    assert!(read.holds(&elsewhere, None), "a cell not read changed");
 }
 
 /// [incremental grids] A site run on a grid whose packed tables hold something (a built grid) reads and stores nothing: such a

@@ -2251,7 +2251,6 @@ fn rim_fast_key(_: &RimFastCtx<'_>, ids: &StableIds, item: &RimFastItem) -> u128
     for &n in &item.linked {
         ids.id(n).feed(&mut d);
     }
-    d.u128(item.window.digest);
     d.u64(item.scans.len() as u64);
     for (aim, reqs) in &item.scans {
         d.u32(aim.side_m().to_bits());
@@ -2352,7 +2351,6 @@ fn rim_line_key(_: &RimLineCtx<'_>, ids: &StableIds, item: &RimLineItem) -> u128
     for &n in &item.linked {
         ids.id(n).feed(&mut d);
     }
-    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -2566,7 +2564,6 @@ fn rim_aimed_key(_: &RimAimedCtx<'_>, ids: &StableIds, item: &RimAimedItem) -> u
     for &n in &item.linked {
         ids.id(n).feed(&mut d);
     }
-    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -3377,7 +3374,7 @@ mod tests {
         check(&written, g, "write-only", &|s| s.hits == 0 && s.written == s.items);
         let mut used = Memo::new(Mode::Use, dir.clone(), 37);
         let g = build(&mut used);
-        check(&used, g, "use", &|s| s.misses == s.escaped && s.hits + s.misses == s.items && s.errors == 0);
+        check(&used, g, "use", &|s| s.misses == 0 && s.hits == s.items && s.errors == 0);
         let mut verified = Memo::new(Mode::Verify { per_million: 1_000_000 }, dir.clone(), 37);
         let g = build(&mut verified);
         check(&verified, g, "verify=1", &|s| s.verified == s.hits && s.errors == 0);
@@ -3774,9 +3771,10 @@ mod tests {
         let build = |tris: &[Triangle], b: Body, memo: &mut Memo| {
             WalkGrid::build_kept_memo(tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
         };
+        // [read-set keys] At verify=1: every job taken from the memo is run again and must give the stored result.
         let same = |tris: &[Triangle], b: Body, what: &str| {
             let full = build(tris, b, &mut Memo::off());
-            let mut used = Memo::new(Mode::Use, dir.clone(), 23);
+            let mut used = Memo::new(Mode::Verify { per_million: 1_000_000 }, dir.clone(), 23);
             let g = build(tris, b, &mut used);
             assert_eq!(g.digest_full(), full.digest_full(), "{what}: the full build");
             assert_eq!(g.off_links(), full.off_links(), "{what}: the off links in memory, every field");
@@ -3804,6 +3802,27 @@ mod tests {
         quad(&mut near, Vec3::new(4.4, 0.0, 2.0), Vec3::new(4.4, 2.0, 2.0), Vec3::new(4.4, 2.0, 2.3), Vec3::new(4.4, 0.0, 2.3));
         let st = same(&near, b, "a face by the jump");
         assert!(misses(&st) > 0, "a face by the jump: jobs flown again: {st:?}");
+        // [read-set keys] The upper floor in two pieces (z 0 to 4.5 and 4.5 to 6), and then its far piece raised 2 cm: the jobs
+        // that read its floors (or meet its faces) fly again, the rest are taken and run again, every one equal, and the build is
+        // the full build's.
+        let split = |far: f32| {
+            let mut tris: Vec<Triangle> = tris.iter().enumerate().filter(|&(i, _)| i != 2 && i != 3).map(|(_, t)| *t).collect();
+            quad(&mut tris, Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 4.5), Vec3::new(12.0, top, 4.5), Vec3::new(12.0, top, 0.0));
+            quad(&mut tris, Vec3::new(5.0, far, 4.5), Vec3::new(5.0, far, 6.0), Vec3::new(12.0, far, 6.0), Vec3::new(12.0, far, 4.5));
+            tris
+        };
+        same(&split(top), b, "the upper floor in two pieces");
+        let st = same(&split(top + 0.02), b, "the upper floor's far piece raised");
+        let taken: usize = st.iter().map(|s| s.hits).sum();
+        assert!(misses(&st) > 0 && taken > 0, "the far piece raised: some jobs flown again, some taken: {st:?}");
+        assert!(st.iter().all(|s| s.errors == 0 && s.verified == s.hits), "every taken job run again and equal: {st:?}");
+        // [read-set keys] The post by the take-off moved 0.3 m: the same over a world changed in place.
+        let mut moved = tris.clone();
+        quad(&mut moved, Vec3::new(4.7, 0.0, 2.0), Vec3::new(4.7, 2.0, 2.0), Vec3::new(4.7, 2.0, 2.3), Vec3::new(4.7, 0.0, 2.3));
+        let st = same(&moved, b, "the post moved");
+        let taken: usize = st.iter().map(|s| s.hits).sum();
+        assert!(taken > 0, "the post moved: some jobs taken: {st:?}");
+        assert!(st.iter().all(|s| s.errors == 0 && s.verified == s.hits), "the post moved: every taken job equal: {st:?}");
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -4148,12 +4167,12 @@ mod tests {
         }
     }
 
-    /// [press rest] A rest kept on the thread ([`REST_CACHE`]) asks its settling's queries again on a hit
-    /// (`query_bound::replay`): a memo job that takes a kept rest whose settling queried out of the job's box is marked as the
-    /// one that settled it, and a box holding the settling marks neither.
+    /// [press rest] A rest kept on the thread ([`REST_CACHE`]) gives its settling's box again on a hit (`query_bound::replay`): a
+    /// memo job that takes a kept rest covers the box of the one that settled it ([read-set keys]: its read set holds the world
+    /// there), inside another kept answer too.
     #[test]
-    fn a_kept_rest_marks_a_job_out_of_its_box_as_its_settling_does() {
-        use crate::controller::query_bound::{within, WorldBox};
+    fn a_kept_rest_covers_its_settling_s_box() {
+        use crate::controller::query_bound::recorded;
         let mut tris = Vec::new();
         quad(&mut tris, Vec3::new(-8.0, 0.0, -4.0), Vec3::new(-8.0, 0.0, 4.0), Vec3::new(8.0, 0.0, 4.0), Vec3::new(8.0, 0.0, -4.0));
         let b = body(false);
@@ -4164,27 +4183,23 @@ mod tests {
         // A slow press whose rest is 3 m back from its press point, about x 1.
         let backs = [3.0f32; jump::SLOW_STEPS_MAX as usize + 1];
         let rest = || grid.rest_on_takeoff(&world, &s, takeoff, (1.0, 0.0), Aim::STRAIGHT, Kind::Slow(1), 0.0, &backs);
-        // A box round the take-off alone, and one round the whole floor.
-        let tight = Some(WorldBox { world: world.id(), area: [3.5, -0.5, 4.5, 0.5] });
-        let wide = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
         REST_CACHE.with(|c| c.borrow_mut().clear());
-        let (settled, settled_out) = within(tight, rest);
+        let (settled, settled_box) = recorded(world.id(), rest);
         assert!(settled, "the body rests on the take-off's floor");
-        assert!(settled_out.is_some(), "its settling queries out of the box");
+        assert!(settled_box.is_some_and(|b| b[0] < 3.5), "its settling queries behind the take-off: {settled_box:?}");
         // The kept verdict turned over in the table, so the second answer tells that it was taken from there.
         REST_CACHE.with(|c| {
             let mut c = c.borrow_mut();
             assert_eq!(c.len(), 1, "the first job keeps its rest");
             c.values_mut().for_each(|kept| kept.0 = !kept.0);
         });
-        let (taken, taken_out) = within(tight, rest);
+        let (taken, taken_box) = recorded(world.id(), rest);
         assert!(!taken, "the second job takes the kept rest");
-        assert!(taken_out.is_some(), "a job that takes the kept rest is marked as the one that settled it");
-        assert_eq!(within(wide, rest).1, None, "the wide box holds the settling, kept or not");
+        assert_eq!(taken_box, settled_box, "a job that takes the kept rest covers its settling's box");
         // A kept rest taken while another kept answer is worked out (`query_bound::recorded`) gives that answer its box too.
         let kept_box = REST_CACHE.with(|c| c.borrow().values().next().and_then(|kept| kept.1));
         assert!(kept_box.is_some(), "the kept rest holds its settling's box");
-        let (_, outer) = crate::controller::query_bound::recorded(world.id(), rest);
+        let (_, outer) = recorded(world.id(), || recorded(world.id(), rest));
         assert_eq!(outer, kept_box, "the outer answer's box takes in the kept rest's");
     }
 }
