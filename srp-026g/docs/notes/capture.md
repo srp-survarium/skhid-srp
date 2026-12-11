@@ -133,6 +133,26 @@ hours behind compiles in the runner's four general slots. Four changes:
    and keeps the slot's lock (fd 9) for whatever it leaves running (the session's supervisor). The
    other classes are as they were.
 
+**Settings in a running game: not yet** (`LIVE` in capture.py is empty, so any `user_cfg`
+difference is a new game). A render option typed into the console is not the menu's Apply: the
+menu calls scene_renderer::begin_render_options_changing (0x25940, game_options::scaleform_callback
+0x1FF969) when the graphics tab opens and end_render_options_changing (0x25A70, options_tab::apply
+0x263063: the scene renderer [[game+5360h]+200064h], the game scene's render scene
+&[game+539Ch]+4, the output window [game+53B0h] passed owned) after setting the values, and the
+renderer applies the changed commands' reasons in options::end_render_options_changing (0x3CF310)
+on its thread. Measured in one game at spot 1 (2026-12-11), `console` lines alone: anti-aliasing,
+ambient occlusion and shadows changed the picture, `r_post_process_quality 1` raised the mean
+brightness 49.3 to 54.6 and setting it back to 3 did not bring it down (every later picture of
+that game stayed at 54.6). So a live change needs the menu's two calls around the console lines,
+and each option a check against a game started with it, before its key goes into `LIVE`.
+
+**Same pictures.** In one game at spot 1 (the owner's settings, 2560x1440, the machine at load 40
+to 60), two poses rested 8 s by time and two rested by events (each after a pose 4 m away):
+time against time 3.85 % of pixels off by more than 8 (mean difference 1.73), events against
+events 2.84 % (1.41), time against events 4.44 % and 3.56 % (1.91, 1.67): the events' pictures
+differ from the timed ones no more than the timed ones from each other (the fire, the sky). Spot 3
+(outdoors) is no place for this: the wind moves 27 to 35 % of its pixels between any two pictures.
+
 Before it waits for anything, `capture.py` checks the exe (patch 176 in it, and whether it has the
 session lines: an older one is run the old way), the game folder, the content, the Wine prefix
 template, Wine (`SKHID_CAPTURE_WINE`, else the newest wine-wow64-staging-11 in the Nix store), builds
