@@ -6927,7 +6927,9 @@ release.
 
 ## The 0.11 weathers render their atmosphere the 0.11 way (patch 350, unreleased)
 
-The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered as 0.11e renders them,
+The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered as 0.11e renders them; (2026-12-11)
+"let's also port v0.11 radar 3 weather variants", "to keep them as close to reality as possible": Vostok Radar
+Station (v0.11), level 33, is 0.11e's own day, evening and rain (pack `v011e-radar-weather@7`), each drawn so,
 compared with 0.11e itself (`../docs/notes/v011-weather.md`): the geometry's fog, the scattering tables, the
 sky, the skylight and the post (`../docs/notes/client_patch.md` section 3.87). Everything keys on the project's
 profile, so
@@ -6939,7 +6941,7 @@ another map's project takes a 0.11 weather by giving it one:
   0.26g still compiles both (techniques 3 and 4) but draws only technique 5, one pass of another equation.
 - On the scene of a project whose config root has the table `srp_renderer_v011w` (its profile: 0.11e's post
   material values of the weather, `inscatter_distance` and the filmic curve's eight; edit list
-  `v011w-renderer-1.json`: Vostok's evening, 200 m, and rain, 300 m) the geometry stage draws 3 in
+  `v011w-renderer-1.json`: Vostok (v0.11)'s day, 300 m, evening, 200 m, and rain, 300 m) the geometry stage draws 3 in
   5's place and, at its god rays' entry, 4: the constants 0.11e sets for it (to_sun_direction_parameter as
   minus the sun's direction with .w 1, inscatter_parameters, s_eye_ray_corner), target 37h
   and fill_surfaces as stage_atmosphere::execute's own pass. Once a frame; the sky stage never.
@@ -6960,8 +6962,8 @@ another map's project takes a 0.11 weather by giving it one:
   another vignette, and never sets the filmic constants it still registers. Each of its three blend effects
   compiles a twin of its one technique (1: `complex_post_process_blend_v011w_026g`, 0.11e's equations on 0.26g's
   inputs, from source); on the marked scene whose profile names the curve the post stage applies it and
-  sets filmic_tonemap_packed_parameters_0/1 from the profile, packed as 0.11e. No profile names it yet: on the
-  port's too-dark shade 0.11e's curve measures worse (`../docs/notes/v011-weather.md`). Its program is the
+  sets filmic_tonemap_packed_parameters_0/1 from the profile, packed as 0.11e: all three of Vostok (v0.11)'s
+  profiles name it (each weather's own curve). Its program is the
   pack's under the family's plain key (`shaders/masks` lists no define of the new family).
 - The clouds: 0.26g draws them with its own program (fogged by its scattering tables). Each of its four cloud
   effects compiles twins of its two cloud techniques with 0.11e's programs (`atmosphere_clouds_alpha_blend_v011w`,
@@ -6984,8 +6986,9 @@ constant, set once its program is bound), `atmosphere.god_rays` (the additive pa
 and `.pass` (the post's twins), `postprocess.blend_apply`, `postprocess.blend_constants` (the post),
 `skylight.compiled`, `skylight.pass_0/1`, `ambient.skylight_gate`, `ambient.skylight_apply`,
 `ambient.skylight_constants` (the skylight), `clouds_<ab>.compiled`, `clouds_<ab>.pass_0/1` (ab 00, 10, 01, 11),
-`atmosphere.clouds_apply`, `atmosphere.clouds_constants` (the clouds), `copy.compiled`, `copy.pass_0`, `screen.copy_apply` (0.11e's gamma copy with its post), `material.begin_pass` (0.11e's lamp
-cones for a material with `srp_cone_v011w`: forward_volume_cone_base_v011w_<vertex input 1-6>; after patch 130's grass),
+`atmosphere.clouds_apply`, `atmosphere.clouds_constants` (the clouds), `copy.compiled`, `copy.pass_0`, `postprocess.copy_apply` (0.11e's gamma copy with its post), `material.begin_pass` (0.11e's lamp
+cones for a material with `srp_cone_v011w`: Vostok (v0.11)'s ported/v011w one; the live v0.11-skhid day's ported/v011e
+  one has no key and keeps 0.26g's cones: forward_volume_cone_base_v011w_<vertex input 1-6>; after patch 130's grass),
 `project.insert`, `project.removed`, `project.destroy` (the map).
 Nothing a match computes. Checked with `check_v011w_render_026g.py` (Unicorn, original and patched exe) and
 the patch crate's tests. Needs the pack and the edit list in the same release.
