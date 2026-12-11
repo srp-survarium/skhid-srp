@@ -140,6 +140,7 @@ pub(crate) use driven::world_period;
 #[cfg(test)]
 pub(crate) use driven::Handover;
 mod late_join;
+mod late_watch;
 mod live;
 mod rejoin_window;
 mod start;
@@ -1155,6 +1156,9 @@ struct Peer {
     discard_run: Option<DiscardRun>,
     lag_ms: Option<i64>,
     correction: Option<(Instant, i64, Duration)>,
+    /// Its inputs against the bound proposed for late inputs: counted,
+    /// never acted on.
+    late: late_watch::Watch,
     /// Clocks assigned by 0xE5, retained across retries even without an
     /// answer. Invalidated when 0xE7 starts moving the clock.
     assigned_clock: AssignedClock,
@@ -1783,6 +1787,7 @@ impl Game {
             agreed_at: None,
             discard_run: None,
             lag_ms: None,
+            late: late_watch::Watch::default(),
             correction: None,
             clock_offset_pending: None,
             assigned_clock: AssignedClock::default(),
@@ -4145,7 +4150,26 @@ impl Game {
             &peer.placed,
             clock.saturating_sub(behind),
             reach,
+            HORIZON_MS,
         );
+        // Measured, not applied: this input against the bound proposed for
+        // late inputs (`late_watch`).
+        let allowance = late_watch::allowance(&peer.round_trips, peer.round_trip);
+        forget_placed(&mut peer.late.would_be, clock);
+        let would = match place(
+            LateInputs::Move,
+            clock,
+            time,
+            &peer.late.would_be,
+            clock.saturating_sub(behind),
+            0,
+            allowance,
+        ) {
+            Placing::Keep => late_watch::Would::Keep,
+            Placing::Move(to) => late_watch::Would::Move(to),
+            Placing::Discard => late_watch::Would::Refuse,
+        };
+        peer.late.input(time, late, allowance, would, behind > CLOCK_TOLERANCE_MS as u32);
         if time + HORIZON_MS <= clock {
             if placing == Placing::Keep {
                 // Past the horizon, but every other game can still take it
@@ -4250,6 +4274,7 @@ impl Game {
             &peer.placed_profiles,
             clock.saturating_sub(behind),
             reach,
+            HORIZON_MS,
         ) {
             Placing::Keep => {}
             Placing::Discard => {
@@ -5533,6 +5558,7 @@ impl Game {
             self.id,
             input_summary(peer)
         );
+        log::info!("Match {:#x}: player {index} {}", self.id, peer.late.tally.summary());
         was_in
     }
 
@@ -6141,9 +6167,27 @@ impl Game {
                     self.id,
                     input_summary(peer)
                 );
+                log::info!("Match {:#x}: player {index} {}", self.id, peer.late.tally.summary());
                 peer.stage = Stage::Gone;
             }
         }
+        // For the recording: every place's inputs against the late-input
+        // bound, those of the games that left before the end too.
+        let late: Vec<serde_json::Value> = self
+            .peers
+            .iter()
+            .enumerate()
+            .filter_map(|(index, peer)| Some(peer.as_ref()?.late.tally.note(index)))
+            .collect();
+        self.record_note(
+            serde_json::json!({
+                "note": "late_inputs_measured",
+                "floor_ms": late_watch::FLOOR_MS,
+                "most_ms": late_watch::MOST_MS,
+                "places": late,
+            }),
+            now,
+        );
         self.finished_at = Some(now);
     }
 
@@ -6863,6 +6907,9 @@ enum Placing {
 /// `LateInputs::Relay` it stays at its tick while it is less than `reach`
 /// ms behind the match clock (every other game can still take it:
 /// `Game::late_relay_reach`), and is dropped past that.
+///
+/// `horizon`: how far behind the match clock a tick is final for this
+/// placing, [`HORIZON_MS`] for the three settings.
 fn place(
     late_inputs: LateInputs,
     clock: u32,
@@ -6870,8 +6917,9 @@ fn place(
     placed: &VecDeque<(u32, u32)>,
     owner_clock: u32,
     reach: u32,
+    horizon: u32,
 ) -> Placing {
-    let late = time + HORIZON_MS <= clock;
+    let late = time + horizon <= clock;
     if late_inputs != LateInputs::Move {
         let relayed = late_inputs == LateInputs::Relay && clock < time + reach;
         return if late && !relayed {
@@ -6896,7 +6944,7 @@ fn place(
     if !late && !collides && before.is_none_or(|at| at < time) {
         return Placing::Keep;
     }
-    let first = (clock.saturating_sub(HORIZON_MS) / TICK_MS + 1) * TICK_MS + time % TICK_MS;
+    let first = (clock.saturating_sub(horizon) / TICK_MS + 1) * TICK_MS + time % TICK_MS;
     let mut to = first;
     while to <= time || taken(to) || before.is_some_and(|at| to <= at) {
         to += TICK_MS;
@@ -7563,6 +7611,15 @@ impl Game {
     /// (`reload`).
     pub fn reloads(&self, index: usize) -> u32 {
         self.peers[index].as_ref().map_or(0, |peer| peer.reloads)
+    }
+
+    /// Its inputs against the bound proposed for late inputs: looked at,
+    /// past it, would be moved, would be refused (`late_watch`).
+    pub fn late_measured(&self, index: usize) -> (u32, u32, u32, u32) {
+        self.peers[index].as_ref().map_or((0, 0, 0, 0), |peer| {
+            let tally = &peer.late.tally;
+            (tally.inputs, tally.past, tally.would_move, tally.would_refuse)
+        })
     }
 
     /// How many of its inputs were not relayed for their rotation.
@@ -8243,17 +8300,17 @@ mod tests {
     fn a_late_input_is_dropped_or_moved_to_the_first_open_tick() {
         let none = VecDeque::new();
         let at = |clock: u32, time: u32, placed: &VecDeque<(u32, u32)>| {
-            place(LateInputs::Move, clock, time, placed, clock, 0)
+            place(LateInputs::Move, clock, time, placed, clock, 0, HORIZON_MS)
         };
         // In time: stays, with either setting.
         assert_eq!(at(1_000, 800, &none), Placing::Keep);
         assert_eq!(
-            place(LateInputs::Discard, 1_000, 800, &none, 1_000, 0),
+            place(LateInputs::Discard, 1_000, 800, &none, 1_000, 0, HORIZON_MS),
             Placing::Keep
         );
         // At 1000 ms the ticks up to 750 are final: 800 is the first open.
         assert_eq!(
-            place(LateInputs::Discard, 1_000, 750, &none, 1_000, 0),
+            place(LateInputs::Discard, 1_000, 750, &none, 1_000, 0, HORIZON_MS),
             Placing::Discard
         );
         assert_eq!(at(1_000, 600, &none), Placing::Move(800));
@@ -8272,11 +8329,11 @@ mod tests {
         // The owner's clock runs behind (just resynced): the open tick is
         // not in its past, where it could still make an input.
         assert_eq!(
-            place(LateInputs::Move, 1_000, 600, &none, 820, 0),
+            place(LateInputs::Move, 1_000, 600, &none, 820, 0, HORIZON_MS),
             Placing::Discard
         );
         assert_eq!(
-            place(LateInputs::Move, 1_000, 600, &none, 850, 0),
+            place(LateInputs::Move, 1_000, 600, &none, 850, 0, HORIZON_MS),
             Placing::Move(800)
         );
         // Too many of its ticks taken: dropped.
@@ -8290,23 +8347,23 @@ mod tests {
         // time, and must not stay there, nor be dropped.
         let moved = VecDeque::from([(600, 800)]);
         assert_eq!(
-            place(LateInputs::Move, 1_000, 800, &moved, 1_000, 0),
+            place(LateInputs::Move, 1_000, 800, &moved, 1_000, 0, HORIZON_MS),
             Placing::Move(850)
         );
         // Also when the owner's clock is behind, or a later one is in.
         assert_eq!(
-            place(LateInputs::Move, 1_000, 800, &moved, 700, 0),
+            place(LateInputs::Move, 1_000, 800, &moved, 700, 0, HORIZON_MS),
             Placing::Move(850)
         );
         let chain = VecDeque::from([(600, 800), (850, 850)]);
         assert_eq!(
-            place(LateInputs::Move, 1_000, 800, &chain, 1_000, 0),
+            place(LateInputs::Move, 1_000, 800, &chain, 1_000, 0, HORIZON_MS),
             Placing::Move(900)
         );
         // An input in time that an earlier, moved one went past follows it.
         let past = VecDeque::from([(600, 850)]);
         assert_eq!(
-            place(LateInputs::Move, 1_050, 830, &past, 1_050, 0),
+            place(LateInputs::Move, 1_050, 830, &past, 1_050, 0, HORIZON_MS),
             Placing::Move(880)
         );
     }

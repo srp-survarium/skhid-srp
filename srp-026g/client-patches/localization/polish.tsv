@@ -3239,7 +3239,7 @@ st_online_store	Kup złoto
 st_onyx_activation_hint	Onyks aktywowany! Przez %s s pociski zadają ci mniej obrażeń i mają mniejszą penetrację pancerza.
 st_onyx_pickup_hint	Artefakt Onyks. Zmniejsza obrażenia i penetrację pocisków trafiających gracza o {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%.
 st_open	Otwórz
-st_options_2taa	2xTAA
+st_options_2taa	TAA
 st_options_adjust_gamma	Gamma:
 st_options_apply	Zastosuj
 st_options_cancel	Anuluj
@@ -3865,7 +3865,7 @@ st_srp_ammo_slug	Breneka
 st_srp_ammo_socom16_desc	Przeciwpancerne naboje 7,62x51 M59 do SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Statystyki amunicji
-st_srp_antialiasing_hint	Wygładza postrzępione krawędzie.\n+ 2xTAA: stabilny obraz w ruchu, ostry w miejscu; FXAA: prawie za darmo\n- 2xTAA: nieco miększy w ruchu, trochę klatek; FXAA zmiękcza obraz\n- Wyłączone: barierki, druty i trawa migoczą w ruchu
+st_srp_antialiasing_hint	Wygładza postrzępione krawędzie.\n+ TAA: stabilny obraz w ruchu, ostry w miejscu; FXAA: prawie za darmo\n- TAA: nieco miększy w ruchu, trochę klatek; FXAA zmiękcza obraz\n- Wyłączone: barierki, druty i trawa migoczą w ruchu
 st_srp_ao_quality_hint	Miękkie cienie w kątach i tam, gdzie obiekty się stykają.\n+ HDAO stabilniejsze niż SSAO; SSDO przyciemnia też światło lamp i słońca\n- Każdy stopień kosztuje klatki, SSDO najwięcej\n- SSAO może pokazywać słabe pasy na skośnych ścianach
 st_srp_armor_zone_arms	Ręce
 st_srp_armor_zone_back	Plecy
@@ -4520,7 +4520,7 @@ st_srp_players_favourite_weapon	Ulubiona broń
 st_srp_players_title	Gracze
 st_srp_points_spent	Wydane punkty
 st_srp_possible_modifiers	Możliwe modyfikatory
-st_srp_post_process_quality_hint	Promienie słońca, rozmycie ruchu i gładkie cieniowanie.\n+ Wysokie: najdrobniejsze promienie, okluzja (AO) bez migotania\n- Niewielki koszt klatek\n- Minimalne: bez rozmycia ruchu, 2xTAA rozmazuje ruchome obiekty
+st_srp_post_process_quality_hint	Promienie słońca, rozmycie ruchu i gładkie cieniowanie.\n+ Wysokie: najdrobniejsze promienie, okluzja (AO) bez migotania\n- Niewielki koszt klatek\n- Minimalne: bez rozmycia ruchu, TAA rozmazuje ruchome obiekty
 st_srp_pvb_at_limit	Trwa już maksymalna liczba rozgrywek z botami, spróbuj ponownie za minutę
 st_srp_pvb_at_limit_count	Trwa już maksymalna liczba rozgrywek z botami (%1$s/%2$s), spróbuj ponownie za minutę
 st_srp_pvb_busy	%1$s (zajęte)
@@ -4816,7 +4816,7 @@ st_srp_vulkan_dedicated_gpu_hint	Na laptopach wybiera mocniejszą kartę graficz
 st_srp_vulkan_frame_limit	Limit klatek
 st_srp_vulkan_frame_limit_hint	Ogranicza, ile klatek na sekundę rysuje gra.
 st_srp_vulkan_low_latency	Zmniejsz opóźnienie sterowania
-st_srp_vulkan_low_latency_hint	Gra szybciej reaguje na mysz.\n+ Celowanie reaguje szybciej\n- Na niektórych PC może działać mniej płynnie
+st_srp_vulkan_low_latency_hint	Każda klatka powstaje z najnowszego ruchu myszy i klawiszy.\n+ Celowanie reaguje do klatki szybciej\n- Mniej klatek, gdy ogranicza procesor\nZ Vulkanem część działa po restarcie.
 st_srp_vulkan_off	Wył.
 st_srp_vulkan_options	Opcje Vulkan
 st_srp_vulkan_overlay	Nakładka wydajności

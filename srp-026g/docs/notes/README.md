@@ -196,6 +196,7 @@ given), LIKELY or GUESS.
 | [tab-list-left-places.md](tab-list-left-places.md) | The Tab list shows the places in the match (patches 39, 43) |
 | [vegetation-runtime.md](vegetation-runtime.md) | Runtime vegetation |
 | [remote-player-snaps.md](remote-player-snaps.md) | Why other players' bodies jump (the owner, 2026-12-10): the animation is evaluated every frame; the jumps are the rollback corrections of late inputs; the numbers and the options |
+| [resync_line_loss.md](resync_line_loss.md) | Why games are resynced (250 recorded resyncs by cause: line loss is 60 %), why half a second of history was not enough, and the steps that let a late correction still be applied |
 | [../DEPLOY.md](../DEPLOY.md) | The Docker files for the 0.26g server beside the live 0.21d one (ports table), certificates, the players' overlay |
 
 The client patch is in `srp-026g/client-patches/`. The data dumps
