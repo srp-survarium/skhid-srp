@@ -69,7 +69,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 ### Ground and ways: paths, searches, spots
 
 - `path.rs`: walkable routes: the walk grid's A* path pulled straight (`Route`, `goal_floor`).
-- `path/`: parts split out of `path.rs`: `path/wall_clear.rs` keeps a route's corners where the capsule fits.
+- `path/`: parts split out of `path.rs`: `path/wall_clear.rs` keeps a route's corners where the capsule fits; `path/tests.rs` holds the unit tests of `path.rs`.
 - `route_filter.rs`: what a route search keeps out besides the tactics' own tests, one owned value per search.
 - `tactics.rs`: the `tactics` layer: where to stand and how to get there. Plays ask it; they never walk the grid.
 - `tactics/`: parts split out of `tactics.rs`: `tactics/progress.rs` says how far forward a place is between the spawns.
