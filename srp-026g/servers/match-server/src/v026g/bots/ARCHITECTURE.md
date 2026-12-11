@@ -119,7 +119,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 ### Plays and team jobs
 
-- `plays/`: one file per play, with `plays/mod.rs` (`PlayKind`, `Running`, `Ctx`, `Intent`, `candidates()`, the dispatch), `plays/memo.rs` (the plays' map caches), `plays/goals.rs` (shared goal rules) and `plays/tests.rs` (the scenario builder).
+- `plays/`: one file per play, with `plays/mod.rs` (`PlayKind`, `Running`, `Ctx`, `Intent`, `candidates()`, the dispatch), `plays/memo.rs` (the plays' map caches), `plays/goals.rs` (shared goal rules), `plays/tests.rs` (the scenario builder) and `plays/collect/tests.rs` (the unit tests of `plays/collect.rs`).
 - `push.rs`: a team behind on points pushes as one, with one target and one group.
 - `breach.rs`: the Breach job on a held spot: two crossers and a pinner.
 - `group.rs`: grouping up and trading in Team Deathmatch.
