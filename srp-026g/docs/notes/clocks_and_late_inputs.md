@@ -185,9 +185,9 @@ the server and still land at its own tick.
 - The round trips' spread is the same measure the resync's clock margin uses
   (`resync_clock_margin.md`).
 - An input within the allowance is relayed at its tick, as today.
-- An input past it **does not land at its tick**. It is moved to the newest tick the sender's
-  game can take it at (4.2), or refused where it cannot be moved. Either way the others never
-  see it at the old tick.
+- An input past it **does not land at its tick**. It is moved to the first tick inside the
+  allowance, where the sender's game can take it there (4.2, 4.3), and refused where it
+  cannot. Either way the others never see it at the old tick.
 - The most a game may have, 150 ms, is the longest way an input may take at all: it serves a
   round trip of about 180 ms with nothing moved, and a longer one with its slow inputs moved.
   It replaces today's `425 - round trip` and the 250 ms of the other two settings.
@@ -216,6 +216,15 @@ Both exist in the executable, as answers the server gives a game about its own i
 - Both are refused by the game when it no longer has the tick's state: A at or before its
   last loaded world, or older than its history (500 ms). Then its input stays and the game is
   out of step. The server already holds such answers back while a game loads a world.
+- **So an input 500 ms and more behind its owner's clock ends in a resync whatever the
+  server answers.** After a frame gap of that length a game can neither take its input back
+  nor move it ("cannot discard local player input: cannot find game state"; seen in a local
+  match with an input 692 ms late), and an own input that fell behind the history before it
+  was sent is never sent at all (the sender starts from the first history item newer than
+  500 ms, 0x27CD11, 0x27E70C..0x27E75E), so the game keeps a key nobody else has. The bound
+  does not change this class; it needs the executable (a game's unsent own inputs stamped
+  again at the current tick after a long frame), which is a separate piece of work. The
+  measure of step 3 counts these inputs apart.
 
 So: **moved where it can be, refused where it cannot.** A refusal is safe but loses the
 input; with one to two late inputs a minute in an ordinary game it would be felt. A move
@@ -235,10 +244,14 @@ the relay path at 0x1FB568), and the server can no longer move the new one on [e
 `match.md` section 16]. `place` therefore moves only to a tick at least 50 ms behind the
 owner's clock.
 
-- **With the executable as it is**, the newest tick a late input can be moved to is 50 to
-  100 ms behind the match clock. An input less than 100 ms late is already there. So the
-  floor of the allowance is **100 ms**: the bound becomes `max(100 ms, the line's own)`, 150
-  ms at most, in place of 325 to 400 ms. This part is the server's alone.
+- **With the executable as it is**, the first tick inside the allowance must itself be 50 ms
+  behind the owner's clock. For an input on the 50 ms grid that holds from an allowance of
+  **100 ms**; for one that keeps its ms into the tick (a shot) only from 150 ms, and under
+  that such an input is refused. So the floor of the allowance is 100 ms: the bound becomes
+  `max(100 ms, the line's own)`, 150 ms at most, in place of 325 to 400 ms. This part is the
+  server's alone. (Whether the whole tick of distance is needed, or less for a moved input
+  that is precise, is for the reading of 0x1FB2F2..0x1FB367 that the bound's own pull request
+  starts with.)
 - **Under 100 ms** (a near game's own allowance is 70 to 80 ms) the executable needs this:
   the local input path must keep an own part beside a network part in one node (fill +0x10
   and +0x25 as the relay path does), so that a moved input may sit on the owner's present
@@ -345,11 +358,13 @@ for any game with a round trip under about 250 ms.
    (`SRP_LATE_INPUTS=bound`): moved where it can be, refused where not. Server only. First in
    scripted matches, then a local match of several games with one line held and released,
    then a private room.
-5. The executable: an own part kept beside a moved one (4.3), and an input made again after
-   a refusal. Then the floor goes for games that have it.
-6. With the age per target and the pair limit (the confirmed view's own pull requests), a
-   check on the server that the ages a game declares fit the lateness the server measures
-   for it.
+5. The executable, later and on its own word: an own part kept beside a moved one (4.3), an
+   input made again after a refusal, and (the separate work of 4.2) a game's unsent own
+   inputs stamped again after a long frame. Then the floor goes for games that have it.
+6. The ages assigned by the server, per pair, from its own pings (half of each game's usual
+   round trip, a spread term and a margin, the same both ways), in the confirmed view's own
+   pull requests: no game declares an age, so there is none to check. The allowance here and
+   that age are made of the same round trips.
 7. Only if still wanted: "closed up to T" on the datagrams.
 
 Steering is not in this list.
@@ -358,8 +373,8 @@ Steering is not in this list.
 
 - `enter_match` 0x2D1470 and `leave_match` 0x2D18A0 for a roster change that arrives after
   its tick but inside the history.
-- The guard a game keeps after a 0xE5 against making an input at or before its newest own
-  one: its address, and what it does when the clock was put back by less than a tick.
+- (Read since: the guard a game keeps after a 0xE5 against making an input at or before its
+  newest own one, `resync_clock_margin.md`.)
 - The merge of an own and a network part (0x2C5B60), and the local path's record of what it
   last sent.
 - Moves live: `SRP_LATE_INPUTS=move` has run in tests only.
