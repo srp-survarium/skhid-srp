@@ -9270,3 +9270,26 @@ byte; the rest go the game's way, and the movie is invoked only on a frame with 
 `markersById` gets every row the game's way. **Ships with the player icons movie of the same tree.**
 Nothing a match computes. `tools/check hud-icons-on-change` (Ruffle) compares the two ways marker by
 marker; docs/notes/hud-icons-on-change.md has the measurements. Not played.
+
+## Reduce input lag with either renderer (patch 349, unreleased)
+
+The owner, 2026-12-10: "0.69 had option to reduce input delay in the engine, we only have this for
+dxvk". Retail 0.69d0's "Minimize input lag" (`minimaze_input_lag`) lets the logic thread run no frame
+ahead of the render device's last ended frame instead of one; nothing else reads it
+(`../docs/notes/low-latency.md`). This patch does the same in 0.26g's engine_world::logic
+(`low_latency`, `vostok::logic_pace`), switched by the existing `srp_dxvk_low_latency` (the Vulkan
+options' "Reduce input lag", which DXVK is still given at the start), read at every logic frame, with
+either renderer:
+
+- `engine.logic_lead` (0x1A404) and `engine.logic_lead_again` (0x1A593): the test of the logic's lead
+  (`inc` / `cmp [ebp+2ECh]`) allows no frame: the render's frames ended one lower before the game's
+  `inc`.
+- `engine.logic_wait_poll` (0x1A4FF, the wait's try of an apc call): with none queued, a wait of at most
+  1 ms on an
+  auto-reset event (CreateEventA, new library row 0x8700EC), made at the first such wait;
+  `render.frame_ended` (0x1F1B6, end_frame_logic after its count went up, the render thread) sets it
+  once it exists. Windows refusing it: one log line, the Sleep.
+- Off: the game's tests and Sleep. Log: `low latency: on/off`; `SKHID_LOW_LATENCY_STATS=1` a line every
+  1000 logic frames of the logic's lead after its tick.
+- Nothing a match computes (no simulation_changes row). `tools/check low-latency` (Unicorn) and
+  `cargo test -p patches low_latency`. Not run on Windows; not played.
