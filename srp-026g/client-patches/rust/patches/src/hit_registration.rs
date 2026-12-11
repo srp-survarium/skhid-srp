@@ -14,6 +14,10 @@
 //!   and time;
 //! - a confirmed hit: the world's hit event (type 2) of the player on another
 //!   handed sealed (`hud.world_event_hit`), past the event horizon;
+//! - a kill or a death: the world's kill event (type 0) of the player on
+//!   another, or of another on the player, handed sealed (`kill_feed.line`);
+//!   both died when the two are of the same two players within
+//!   [`TRADE_MS`] of each other;
 //! - a marker settles once the world sealed past its time (each frame's
 //!   `game_world.after_move`, against the sealed time the walker of the frame
 //!   before had reached): confirmed when one of its hits was, else counted as
@@ -27,7 +31,7 @@
 use crate::vostok::Lock;
 use crate::vostok::Thread;
 use crate::vostok::types::Place;
-use srp_validate::hit_report::{Counts, MAX_COUNT};
+use srp_validate::hit_report::{Counts, MAX_COUNT, MAX_KILLS, TRADE_MS};
 
 /// The recent shots, hits and markers kept to tell a re-simulation's copy
 /// and to settle: a re-simulation goes back at most the 500 ms horizon, and
@@ -35,6 +39,16 @@ use srp_validate::hit_report::{Counts, MAX_COUNT};
 const SHOTS: usize = 64;
 const HITS: usize = 64;
 const MARKERS: usize = 32;
+/// The player's last kills and deaths kept to pair them: a trade's two are
+/// 100 ms apart.
+const FALLS: usize = 8;
+
+/// A kept kill of the player's, or a death of his: the other player, when.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Fall {
+    other: Place,
+    time: u32,
+}
 
 /// A hit as the collector holds it: whom, when.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +118,8 @@ struct Registration {
     shots: Ring<u32, SHOTS>,
     hits: Ring<Hit, HITS>,
     markers: Ring<Marker, MARKERS>,
+    kills: Ring<Fall, FALLS>,
+    deaths: Ring<Fall, FALLS>,
     /// The sealed time the walker had reached as of the last frame's start.
     sealed: Option<u32>,
 }
@@ -122,19 +138,37 @@ pub enum Event {
     Marker { victim: u8, time: u32 },
     /// A hit event handed sealed.
     Sealed { shooter: Place, victim: Place, time: u32 },
+    /// A kill event handed sealed (no killer: a zone's, a fall's).
+    Killed { killer: Option<Place>, victim: Place, time: u32 },
 }
 
 fn add(count: &mut u32) {
     *count = count.saturating_add(1).min(MAX_COUNT);
 }
 
+fn add_fall(count: &mut u16) {
+    *count = count.saturating_add(1).min(MAX_KILLS);
+}
+
 impl Registration {
     const EMPTY: Registration = Registration {
         player: None,
-        counts: Counts { shots: 0, markers: 0, confirmed: 0, markers_unconfirmed: 0, confirmed_unmarked: 0, markers_unsettled: 0 },
+        counts: Counts {
+            shots: 0,
+            markers: 0,
+            confirmed: 0,
+            markers_unconfirmed: 0,
+            confirmed_unmarked: 0,
+            markers_unsettled: 0,
+            kills: 0,
+            deaths: 0,
+            both_died: 0,
+        },
         shots: Ring::EMPTY,
         hits: Ring::EMPTY,
         markers: Ring::EMPTY,
+        kills: Ring::EMPTY,
+        deaths: Ring::EMPTY,
         sealed: None,
     };
 
@@ -190,6 +224,26 @@ impl Registration {
                     add(&mut self.counts.confirmed_unmarked);
                 }
             }
+            Event::Killed { killer, victim, time } => {
+                let Some(killer) = killer.filter(|&killer| killer != victim) else { return };
+                let (mine, theirs, other, count) = if self.mine(killer) {
+                    (&mut self.kills, &self.deaths, victim, &mut self.counts.kills)
+                } else if self.mine(victim) {
+                    (&mut self.deaths, &self.kills, killer, &mut self.counts.deaths)
+                } else {
+                    return;
+                };
+                // handed again (the hud's walk begun anew): the same kill
+                let fall = Fall { other, time };
+                if mine.any(|kept| *kept == fall) {
+                    return;
+                }
+                mine.push(fall);
+                add_fall(count);
+                if theirs.any(|kept| kept.other == other && kept.time.abs_diff(time) <= TRADE_MS) {
+                    add_fall(&mut self.counts.both_died);
+                }
+            }
         }
     }
 
@@ -227,6 +281,11 @@ static REGISTRATION: Lock<Option<Registration>> = Lock::new(None);
 /// A recording starts (None: none is kept, nothing counted).
 pub fn start(thread: &Thread, recording: bool) {
     REGISTRATION.with(thread, |r| *r = recording.then_some(Registration::EMPTY));
+}
+
+/// Whether a recording is kept.
+pub fn kept(thread: &Thread) -> bool {
+    REGISTRATION.with(thread, |r| r.is_some())
 }
 
 /// An event of the recording, if one is kept.
@@ -282,7 +341,37 @@ mod tests {
         // next frame: both markers settled against 1400, 7's with no confirmed hit
         r.step(Event::Frame { player: Some(me), sealed: Some(1450) });
         let c = r.counts();
-        assert_eq!(c, Counts { shots: 2, markers: 2, confirmed: 2, markers_unconfirmed: 1, confirmed_unmarked: 1, markers_unsettled: 0 });
+        let none = Counts::default();
+        assert_eq!(c, Counts { shots: 2, markers: 2, confirmed: 2, markers_unconfirmed: 1, confirmed_unmarked: 1, ..none });
+        assert!(srp_validate::hit_report::Summary::new(
+            srp_validate::hit_report::When::Ended, c, srp_validate::hit_report::Trial::None).is_some());
+    }
+
+    #[test]
+    fn a_death_near_the_players_kill_of_his_killer_is_a_trade() {
+        let mut r = Registration::EMPTY;
+        let (me, a, b) = (place(3), place(5), place(6));
+        r.step(Event::Frame { player: Some(me), sealed: None });
+        let killed = |killer, victim, time| Event::Killed { killer: Some(killer), victim, time };
+        // I kill 5 at 1000 and he kills me at 1050: both died; handed again, the same two
+        for _ in 0..2 {
+            r.step(killed(me, a, 1000));
+            r.step(killed(a, me, 1050));
+        }
+        // 6 kills me at 9000 and I kill him at 9100, the death first: both died
+        r.step(killed(b, me, 9000));
+        r.step(killed(me, b, 9100));
+        // a kill 101 ms from the death, a death by another than the one killed, others' kills: none
+        r.step(killed(me, a, 20_000));
+        r.step(killed(a, me, 20_101));
+        r.step(killed(me, a, 30_000));
+        r.step(killed(b, me, 30_010));
+        r.step(killed(a, b, 30_020));
+        // no killer (a zone), a kill of oneself: neither a kill nor a death by a player
+        r.step(Event::Killed { killer: None, victim: me, time: 40_000 });
+        r.step(killed(me, me, 41_000));
+        let c = r.counts();
+        assert_eq!((c.kills, c.deaths, c.both_died), (4, 4, 2));
         assert!(srp_validate::hit_report::Summary::new(
             srp_validate::hit_report::When::Ended, c, srp_validate::hit_report::Trial::None).is_some());
     }

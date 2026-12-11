@@ -11,7 +11,10 @@ the accounts and hardware in it stay where that file is.
   --compare OLD NEW       revisions side by side, by players present: only the accounts with
                           summaries in both (the same PCs), seconds-weighted
   --rows                  also one row a summary
-  --hits <hits.log>       the hit registration lines of the same matches beside them
+  --hits <hits.log>       the hit registration lines of the same matches beside them, and their own
+                          tables: matches that play the confirmed-view trial against ordinary ones
+                          (markers, kills and trades), and the trial's counters by match and by
+                          player, the player shooting and the player hit apart
   --json                  one JSON object a summary instead of tables
 
 A line is a connection's newest summary (`ended`: the match's close reached the server; `minute
@@ -72,6 +75,54 @@ def parse_perf(line):
     return row
 
 
+CLASSES = ["jump", "reversal", "stop", "crouch", "rest"]
+FRAMES = ["late", "age", "knot", "other"]
+SIDES = ["shooting", "hit"]
+# the bins' upper edges, mm (the last bin is over the last edge), and the age levels, ms
+EDGES_MM = [50, 100, 200, 400]
+LEVELS_MS = list(range(0, 151, 15))
+
+
+def slashed(text):
+    return [int(n) for n in text.split("/")]
+
+
+def parse_trial(text):
+    """The confirmed view's counters of a hit registration line (the server's `trial_words`);
+    None for `none` or words this tool does not know."""
+    if not text.startswith("confirmed-view"):
+        return None
+    t = {"shown": {}, "steps": {}}
+    seconds = re.search(r"seconds by age ([\d/]+)", text)
+    under = re.search(r"under ([\d/]+)", text)
+    moved = re.search(r"moved (\d+) ticks (\d+) cm", text)
+    if not (seconds and under and moved):
+        return None
+    t["seconds"] = slashed(seconds.group(1))
+    for name in CLASSES:
+        m = re.search(r"shown " + name + r" ([\d/]+) sum (\d+)", text)
+        if not m:
+            return None
+        t["shown"][name] = {"bins": slashed(m.group(1)), "sum_mm": int(m.group(2))}
+    t["greatest_mm"] = number(text, r"greatest (\d+)")
+    t["under"] = slashed(under.group(1))
+    t["moved"] = {"ticks": int(moved.group(1)), "sum_cm": int(moved.group(2))}
+    for name in FRAMES:
+        m = re.search(r"\b" + name + r" (\d+)/(\d+)/(\d+)", text[text.index("steps "):])
+        if not m:
+            return None
+        t["steps"][name] = [int(g) for g in m.groups()]
+    for side in SIDES:
+        m = re.search(side + r" levels ([\d/]+) declared (\d+) mm ([\d/]+) sum (\d+) cover (\d+) lower (\d+) sum (\d+) "
+                      r"cover (\d+)", text)
+        if not m:
+            return None
+        t[side] = {"levels": slashed(m.group(1)), "declared_ms": int(m.group(2)), "bins": slashed(m.group(3)),
+                   "sum_mm": int(m.group(4)), "cover": int(m.group(5)), "lower": int(m.group(6)),
+                   "lower_sum_mm": int(m.group(7)), "lower_cover": int(m.group(8))}
+    return t
+
+
 def parse_hits(line):
     m = HEAD.match(line.strip())
     if not m:
@@ -79,10 +130,161 @@ def parse_hits(line):
     rest = m.group("rest")
     keys = {"shots": r"shots (\d+)", "markers": r"markers (\d+)", "confirmed": r"confirmed (\d+)",
             "markers_unconfirmed": r"markers without a confirmed hit (\d+)",
-            "confirmed_unmarked": r"confirmed without a marker (\d+)", "markers_unsettled": r"markers unsettled (\d+)"}
-    out = {"account": int(m.group("account")), "match": m.group("match")}
+            "confirmed_unmarked": r"confirmed without a marker (\d+)", "markers_unsettled": r"markers unsettled (\d+)",
+            "kills": r"kills (\d+)", "deaths": r"deaths (\d+)", "both_died": r"both died (\d+)"}
+    out = {"name": m.group("name"), "account": int(m.group("account")), "match": m.group("match")}
     out.update({k: number(rest, p) for k, p in keys.items()})
+    trial = re.search(r", trial (.*)$", rest)
+    out["trial"] = parse_trial(trial.group(1)) if trial else None
     return out
+
+
+def add(total, part):
+    """`part` added into `total`: numbers summed, lists by position, dicts by key."""
+    if isinstance(part, dict):
+        total = total or {}
+        return {k: add(total.get(k), v) for k, v in part.items()}
+    if isinstance(part, list):
+        total = total or [0] * len(part)
+        return [a + b for a, b in zip(total, part)]
+    return (total or 0) + (part or 0)
+
+
+def per(n, of, scale=100, digits=1):
+    """`n` a `scale` of `of`, rounded (no digits: a whole number); None of nothing."""
+    return round(scale * n / of, digits or None) if of else None
+
+
+def lines(path):
+    with open(path, encoding="utf-8", errors="replace") as log:
+        return log.readlines()
+
+
+def cells_line(cells):
+    print("| " + " | ".join("-" if c is None else str(c) for c in cells) + " |")
+
+
+def head_line(cols):
+    print("| " + " | ".join(cols) + " |")
+    print("|" + "---|" * len(cols))
+
+
+def hits_against(title, groups, perf):
+    """Matches that play the trial against those that do not, by the counts every match tells."""
+    print(f"\n## {title}\n")
+    head_line(["group", "reports", "accts", "matches", "shots", "markers", "confirmed", "markers no hit /1000",
+               "hits no marker /1000", "kills", "deaths", "both died", "both died /100 deaths", "rollbacks/s",
+               "re-runs/s", "fps med"])
+    for name, rows in groups:
+        s = {k: sum(r[k] or 0 for r in rows) for k in ("shots", "markers", "confirmed", "markers_unconfirmed",
+                                                         "confirmed_unmarked", "kills", "deaths", "both_died")}
+        mine = [perf[key] for key in ((r["account"], r["match"]) for r in rows) if key in perf]
+        played = [(p["played_s"] or 0, p) for p in mine]
+        cells_line([name, len(rows), len({r["account"] for r in rows}), len({r["match"] for r in rows}), s["shots"],
+                    s["markers"], s["confirmed"], per(s["markers_unconfirmed"], s["markers"], 1000),
+                    per(s["confirmed_unmarked"], s["confirmed"], 1000), s["kills"], s["deaths"], s["both_died"],
+                    per(s["both_died"], s["deaths"]), mean([(sec, p["rollbacks_s"]) for sec, p in played]),
+                    mean([(sec, p["reruns_s"]) for sec, p in played]),
+                    weighted_median([(sec, p["fps_median"]) for sec, p in played])])
+
+
+def over(bins, edge_mm):
+    """The count of a distance bin row's samples over `edge_mm` (one of the edges)."""
+    return sum(bins[EDGES_MM.index(edge_mm) + 1:])
+
+
+def shown_tables(title, groups):
+    """What the games showed against what the players finally did: a row a group of reports."""
+    print(f"\n## {title}: shown against final\n")
+    print("A tick is one other living player at one grid tick (50 ms of him on screen): his place in the tick's first "
+          "frame against his final place then, over the level; `under`: shown over 10 cm under it. `moved`: shown "
+          "from a root a late input moved afterwards. Steps: a drawn place's jumps beyond smooth motion a minute of a "
+          "drawn player, over 3 / 5 / 10 cm, by what happened in the frame.\n")
+    head_line(["group", "reports", "age 0 %", "mean age ms", "ticks", "mean mm", ">5 cm %", ">10 cm %", ">20 cm %",
+               ">40 cm %", "greatest mm", "under >10 cm /1000", "under >40 cm /1000", "moved %", "moved mean cm",
+               "steps/min late", "age", "knot", "other"])
+    for name, rows in groups:
+        t = None
+        for r in rows:
+            t = add(t, {k: v for k, v in r["trial"].items() if k != "greatest_mm"})
+        bins = [sum(t["shown"][c]["bins"][i] for c in CLASSES) for i in range(len(EDGES_MM) + 1)]
+        ticks, total_mm = sum(bins), sum(t["shown"][c]["sum_mm"] for c in CLASSES)
+        seconds = sum(t["seconds"])
+        minutes = ticks * 0.05 / 60
+        steps = []
+        for frame in FRAMES:
+            a, b, c = t["steps"][frame]
+            steps.append("-" if not minutes else "/".join(str(round(n / minutes, 1)) for n in (a + b + c, b + c, c)))
+        cells_line([name, len(rows), per(t["seconds"][0], seconds),
+                    per(sum(ms * s for ms, s in zip(LEVELS_MS, t["seconds"])), seconds, 1, 0), ticks,
+                    per(total_mm, ticks, 1), per(over(bins, 50), ticks), per(over(bins, 100), ticks),
+                    per(over(bins, 200), ticks), per(over(bins, 400), ticks), max(r["trial"]["greatest_mm"] for r in rows),
+                    per(sum(t["under"]), ticks, 1000), per(t["under"][2], ticks, 1000), per(t["moved"]["ticks"], ticks),
+                    per(t["moved"]["sum_cm"], t["moved"]["ticks"], 1)] + steps)
+
+
+def class_table(rows):
+    print("\n## The confirmed view: shown against final by what the player did\n")
+    head_line(["class", "ticks", "% of ticks", "mean mm", "to 5 cm %", "5-10 %", "10-20 %", "20-40 %", "over 40 %"])
+    t = None
+    for r in rows:
+        t = add(t, r["trial"]["shown"])
+    all_ticks = sum(sum(t[c]["bins"]) for c in CLASSES)
+    for c in CLASSES:
+        ticks = sum(t[c]["bins"])
+        cells_line([c, ticks, per(ticks, all_ticks), per(t[c]["sum_mm"], ticks, 1)] + [per(n, ticks) for n in t[c]["bins"]])
+
+
+def rewound_table(title, side, groups):
+    print(f"\n## {title}: rewound hits, the player {'shooting' if side == 'shooting' else 'hit'}\n")
+    print("A kept hit tested at an age over 0. `off`: from the place tested to where the target was when the bullet "
+          "crossed him. `cover`: the level stood before the struck point of his body there. `lower`: the target's own "
+          "age 30 ms or more under the one his shooter declared.\n")
+    head_line(["group", "reports", "hits", "mean age applied ms", "mean age declared ms", "hits by level 15..150",
+               "mean off mm", "to 5 cm %", ">10 cm %", ">20 cm %", "cover", "cover %", "lower hits", "lower mean off mm",
+               "lower cover %"])
+    for name, rows in groups:
+        t = None
+        for r in rows:
+            t = add(t, r["trial"][side])
+        hits = sum(t["bins"])
+        applied = sum(ms * n for ms, n in zip(LEVELS_MS[1:], t["levels"]))
+        cells_line([name, len(rows), hits, per(applied, hits, 1, 0), per(t["declared_ms"], hits, 1, 0),
+                    "/".join(str(n) for n in t["levels"]), per(t["sum_mm"], hits, 1), per(t["bins"][0], hits),
+                    per(over(t["bins"], 100), hits), per(over(t["bins"], 200), hits), t["cover"], per(t["cover"], hits),
+                    t["lower"], per(t["lower_sum_mm"], t["lower"], 1), per(t["lower_cover"], t["lower"])])
+
+
+def by(rows, key):
+    groups = defaultdict(list)
+    for r in rows:
+        groups[key(r)].append(r)
+    return sorted(groups.items())
+
+
+def hits_tables(hits, perf):
+    """The hit registration's own tables: the trial against ordinary matches, then the trial's counters."""
+    rows = list(hits.values())
+    trial = [r for r in rows if r["trial"]]
+    plain = [r for r in rows if not r["trial"]]
+    print(f"\n{len(rows)} hit registrations, {len(trial)} of matches that play the confirmed-view trial")
+    hits_against("Hit registration: the confirmed-view trial against ordinary matches", [("ordinary", plain), ("trial", trial)],
+                 perf)
+    both = {r["account"] for r in trial} & {r["account"] for r in plain}
+    if both:
+        hits_against("The same, only the accounts with both kinds of match",
+                     [("ordinary", [r for r in plain if r["account"] in both]),
+                      ("trial", [r for r in trial if r["account"] in both])], perf)
+    if not trial:
+        return
+    matches = by(trial, lambda r: r["match"])
+    players = [(f"{account} {rows[0]['name']}", rows) for account, rows in by(trial, lambda r: r["account"])]
+    shown_tables("The confirmed view by match", [("all", trial)] + matches)
+    shown_tables("The confirmed view by player", players)
+    class_table(trial)
+    for side in SIDES:
+        rewound_table("By match", side, [("all", trial)] + matches)
+        rewound_table("By player", side, players)
 
 
 def weighted_median(pairs):
@@ -159,16 +361,18 @@ def main():
     p.add_argument("--rows", action="store_true")
     p.add_argument("--json", action="store_true")
     a = p.parse_args()
-    rows = [r for r in map(parse_perf, open(a.perf_log, encoding="utf-8", errors="replace")) if r]
+    rows = [r for r in map(parse_perf, lines(a.perf_log)) if r]
     if a.revision:
         rows = [r for r in rows if r["revision"] in a.revision or (a.compare and r["revision"] in a.compare)]
     if a.account:
         rows = [r for r in rows if r["account"] in a.account]
     hits = {}
     if a.hits:
-        for h in map(parse_hits, open(a.hits, encoding="utf-8", errors="replace")):
+        for h in map(parse_hits, lines(a.hits)):
             if h:
                 hits[(h["account"], h["match"])] = h
+    if a.account:
+        hits = {key: h for key, h in hits.items() if h["account"] in a.account}
     if a.json:
         for r in rows:
             r["hits"] = hits.get((r["account"], r["match"]))
@@ -194,10 +398,13 @@ def main():
         top = max((b for b in BUCKETS if r["buckets"].get(b, (0,))[0]), key=lambda b: r["buckets"][b][0], default="unknown")
         by[top].append(r)
     table("By the players present most of the match", sorted(by.items(), key=lambda kv: (kv[0] == "unknown", kv[0])))
+    if a.hits:
+        hits_tables(hits, {(r["account"], r["match"]): r for r in rows})
     if a.rows:
         print("\n## Every summary\n")
         cols = ["account", "match", "rev", "moment", "join s", "played s", "fps med", "1% low", "worst ms", "game ms",
-                "waits %", "rollbacks/s", "re-runs/s", "shots", "markers", "confirmed", "marker no hit", "hit no marker"]
+                "waits %", "rollbacks/s", "re-runs/s", "shots", "markers", "confirmed", "marker no hit", "hit no marker",
+                "kills", "deaths", "both died", "trial"]
         print("| " + " | ".join(cols) + " |")
         print("|" + "---|" * len(cols))
         for r in rows:
@@ -205,7 +412,8 @@ def main():
             cells = [r["account"], r["match"], r["revision"], r["moment"], r["join_s"], r["played_s"], r["fps_median"],
                      r["fps_low"], r["worst_ms"], r["game_ms_median"], r["waits_for_game_mean"], r["rollbacks_s"],
                      r["reruns_s"], h.get("shots"), h.get("markers"), h.get("confirmed"), h.get("markers_unconfirmed"),
-                     h.get("confirmed_unmarked")]
+                     h.get("confirmed_unmarked"), h.get("kills"), h.get("deaths"), h.get("both_died"),
+                     ("yes" if h.get("trial") else "no") if h else None]
             print("| " + " | ".join("-" if c is None else str(c) for c in cells) + " |")
 
 

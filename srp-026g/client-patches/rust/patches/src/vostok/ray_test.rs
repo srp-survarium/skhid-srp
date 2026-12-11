@@ -22,8 +22,9 @@ use super::carry_runtime::Key;
 use super::context::Context;
 use super::hook::Thread;
 use super::roster::Roster;
+use super::step::GroundMaterial;
 use super::types::{GameTime, Place, Tick};
-use super::world::{BodyId, floats, read, write_floats};
+use super::world::{BodyId, PhysicsWorld, floats, read, write_floats};
 use crate::raw;
 
 /// check_collision's filter (0x32D5F1, 0x32D5F3): a bullet's ray is group
@@ -344,6 +345,31 @@ impl<'t> RayTest<'t> {
         unsafe {
             let Some(object) = self.result.object() else { return Struck::Nothing };
             if living_body(object) { Struck::Body(BodyId(object.address())) } else { Struck::Level }
+        }
+    }
+
+    /// The hook's thread.
+    pub fn thread(&self) -> &'t Thread {
+        self.thread
+    }
+
+    /// Where the ray met what the result names, game frame.
+    pub fn struck_point(&self) -> [f32; 3] {
+        // SAFETY: the result, check_collision's local: three f32.
+        unsafe { floats(self.result.point()) }
+    }
+
+    /// Whether the level that stops a bullet stands between `from` and `to`
+    /// (game frame): patch 158's ray, the game's own ray test against the
+    /// level's shot collision alone, leaves let through, into a result of
+    /// its own. The bullet's result is not touched.
+    pub fn level_between(&self, from: [f32; 3], to: [f32; 3]) -> bool {
+        let way = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+        let length = core::f32::math::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+        // no way (or no number): nothing between
+        length > 0.0 && {
+            let world = PhysicsWorld::of(self.physics, self.thread);
+            world.shot_ray_test_past(from, way.map(|v| v / length), length, GroundMaterial::is_leaves).is_some()
         }
     }
 

@@ -11,10 +11,12 @@ site = "kill_feed.weapon_icon"
 handler = "on_kill_event"
 order = 1
 
-# on_player_killed's start: a death the feed shows already adds no line
+# on_player_killed's start: a death the feed shows already adds no line (after patch 286's
+# count of the kill, order 0: this one may leave the site)
 [[hook]]
 site = "kill_feed.line"
 handler = "on_line"
+order = 1
 
 # initialize_match's start, once a match: nothing shown yet
 [[hook]]

@@ -6,7 +6,9 @@
 //! (`srp_validate::perf_report`) and its hit registration
 //! (`srp_validate::hit_report`, `hit_registration`), both cumulative, once a
 //! minute while the match's link is up and once more at its close, which the
-//! server keeps the newest of and logs.
+//! server keeps the newest of and logs. A match that plays the confirmed-view
+//! trial has patch 324's counters in its hit registration's trial block
+//! (`confirmed_view::counts`); any other match's block is "none".
 //!
 //! - A match's options read (`static_info.options_read`, the logic thread; a
 //!   replay's `replay.options_read`): with the setting on, a match is
@@ -43,6 +45,7 @@
 
 #![forbid(unsafe_code)]
 
+use crate::confirmed_view::counts as trial_counts;
 use crate::hit_registration::{self, Event};
 use crate::hud_options::PERF_COLLECT;
 use crate::perf_readout::{self, Judged, Limit, Readout, Run};
@@ -56,8 +59,9 @@ use crate::vostok::perf::Presenter;
 use crate::vostok::render_stage::{GraphicsOptions, graphics_options};
 use crate::vostok::run_log::{Kind, Stamp};
 use crate::vostok::world::GameWorld;
-use crate::vostok::world_event::sealed_hit;
+use crate::vostok::world_event::{sealed_hit, sealed_kill};
 use crate::vostok::{Context, Flow, GameWorldUi, Lock, NoExit, OptionsRead, Thread};
+use srp_validate::hit_report::confirmed::{Class, Counters, Frame, Side};
 use srp_validate::hit_report::{Summary as HitSummary, Trial};
 use srp_validate::modules::Minute;
 use srp_validate::perf_report::{
@@ -633,7 +637,8 @@ pub fn on_update_icons(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The summaries of the recording at `moment`, if it has a second.
 fn summaries(rec: &Recording, thread: &Thread, moment: When) -> Option<(Summary, Option<HitSummary>)> {
     let perf = rec.measured.summary(moment)?;
-    let hits = hit_registration::counts(thread).and_then(|counts| HitSummary::new(moment, counts, Trial::None));
+    let hits =
+        hit_registration::counts(thread).and_then(|counts| HitSummary::new(moment, counts, trial_counts::block(thread)));
     Some((perf, hits))
 }
 
@@ -706,16 +711,73 @@ fn log_end(match_id: u32, perf: &Summary, hits: Option<&HitSummary>, told: bool)
         line(&[Text("hit registration: shots "), Dec(c.shots), Text(", markers "), Dec(c.markers), Text(", confirmed "),
                Dec(c.confirmed), Text(", markers without a confirmed hit "), Dec(c.markers_unconfirmed),
                Text(", confirmed without a marker "), Dec(c.confirmed_unmarked), Text(", unsettled "),
-               Dec(u32::from(c.markers_unsettled))]);
+               Dec(u32::from(c.markers_unsettled)), Text(", kills "), Dec(u32::from(c.kills)), Text(", deaths "),
+               Dec(u32::from(c.deaths)), Text(", both died "), Dec(u32::from(c.both_died))]);
+        if let Trial::ConfirmedView(counters) = h.trial() {
+            log_trial(&counters);
+        }
     }
     if !told {
         for report in [Some(Report::Perf(*perf)), hits.map(|h| Report::Hits(*h))].into_iter().flatten() {
             if let Some((bytes, len)) = report.part(match_id, 0) {
-                let mut hex = Buffer::new();
-                hex.push(b"carrier ").hex_bytes(&bytes[..len]);
-                line(&[Text("perf collect: "), Text(hex.text())]);
+                // a carrier with the trial's counters is longer than a line: in pieces, in order
+                for (piece, part) in bytes[..len].chunks(CARRIER_PIECE).enumerate() {
+                    let mut hex = Buffer::new();
+                    hex.push(if piece == 0 { &b"carrier "[..] } else { &b"carrier, on "[..] }).hex_bytes(part);
+                    line(&[Text("perf collect: "), Text(hex.text())]);
+                }
             }
         }
+    }
+}
+
+/// A carrier's bytes a log line: every report but a hit registration with the trial's counters is one.
+const CARRIER_PIECE: usize = 144;
+
+/// The confirmed view's counters, a line a part (`srp_validate::hit_report::confirmed`).
+fn log_trial(counters: &Counters) {
+    let slashed = |t: &mut Buffer, numbers: &[u32]| {
+        for (index, &n) in numbers.iter().enumerate() {
+            if index > 0 {
+                t.push(b"/");
+            }
+            t.dec(n);
+        }
+    };
+    let said = |t: &Buffer| line(&[Text("confirmed view: "), Text(t.text())]);
+    let mut t = Buffer::new();
+    t.push(b"seconds by age ");
+    slashed(&mut t, &counters.seconds().map(u32::from));
+    said(&t);
+    for class in Class::ALL {
+        let spread = counters.shown_of(class);
+        let mut t = Buffer::new();
+        t.push(b"shown ").push(class.word().as_bytes()).push(b" ");
+        slashed(&mut t, &spread.bins());
+        t.push(b" sum ").dec(spread.sum_mm()).push(b" mm");
+        said(&t);
+    }
+    let moved = counters.moved();
+    let mut t = Buffer::new();
+    t.push(b"greatest ").dec(u32::from(counters.greatest_mm())).push(b" mm, under ");
+    slashed(&mut t, &counters.under());
+    t.push(b", moved ").dec(moved.ticks).push(b" ticks ").dec(moved.sum_cm).push(b" cm, steps");
+    for frame in Frame::ALL {
+        t.push(b" ").push(frame.word().as_bytes()).push(b" ");
+        slashed(&mut t, &counters.steps().of(frame));
+    }
+    said(&t);
+    for side in Side::ALL {
+        let r = counters.rewound_of(side);
+        let mut t = Buffer::new();
+        t.push(side.word().as_bytes()).push(b" levels ");
+        slashed(&mut t, &r.by_level().map(u32::from));
+        t.push(b" declared ").dec(r.declared_ms()).push(b" ms, mm ");
+        slashed(&mut t, &r.bins().map(u32::from));
+        let lower = r.lower();
+        t.push(b" sum ").dec(r.sum_mm()).push(b" cover ").dec(u32::from(r.behind_cover())).push(b", lower ");
+        t.dec(u32::from(lower.hits)).push(b" sum ").dec(lower.sum_mm).push(b" cover ").dec(u32::from(lower.behind_cover));
+        said(&t);
     }
 }
 
@@ -724,10 +786,10 @@ pub fn on_close(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(rec) = RECORDING.with(thread, Option::take) else { return Flow::Continue };
     let Some((perf, hits)) = summaries(&rec, thread, When::Ended) else {
         line(&[Text("perf collect: the match closed with no second measured")]);
-        hit_registration::start(thread, false);
+        end_hits(thread);
         return Flow::Continue;
     };
-    hit_registration::start(thread, false);
+    end_hits(thread);
     let connection = Connection::at_close(ctx);
     let told = connection.as_ref().is_some_and(|c| c.tell(&Report::Perf(perf)));
     if let (Some(c), Some(hits)) = (&connection, hits) {
@@ -745,8 +807,14 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some((perf, hits)) = summaries(&rec, thread, When::Ended) {
         log_end(rec.measured.head.match_id, &perf, hits.as_ref(), false);
     }
-    hit_registration::start(thread, false);
+    end_hits(thread);
     Flow::Continue
+}
+
+/// A recording ended: its hit registration and the trial's counters with it.
+fn end_hits(thread: &Thread) {
+    hit_registration::start(thread, false);
+    trial_counts::stop(thread);
 }
 
 /// The match's end (`game_world.finish`): as its scene's leaving.
@@ -767,6 +835,7 @@ pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(hit) = hit_marker::collector_hit(ctx) {
         let (victim, time) = (hit.collected.victim(), hit.collected.time());
         hit_registration::step(ctx.thread(), Event::Hit { shooter: hit.shooter, victim, time });
+        trial_counts::collected(ctx.thread(), hit.shooter, victim, time);
     }
     Flow::Continue
 }
@@ -775,6 +844,15 @@ pub fn on_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_world_hit(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(hit) = sealed_hit(ctx) {
         hit_registration::step(ctx.thread(), Event::Sealed { shooter: hit.shooter, victim: hit.victim, time: hit.time });
+        trial_counts::sealed(ctx.thread(), hit.shooter, hit.victim, hit.time);
+    }
+    Flow::Continue
+}
+
+/// A kill event the hud's walker handed (`kill_feed.line`): sealed.
+pub fn on_kill(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(kill) = sealed_kill(ctx) {
+        hit_registration::step(ctx.thread(), Event::Killed { killer: kill.killer, victim: kill.victim, time: kill.time });
     }
     Flow::Continue
 }

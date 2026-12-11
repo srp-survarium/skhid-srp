@@ -3,6 +3,47 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-11 — Confirmed-view trial: the counters
+
+What a game counts in a trial match, so that the first played matches are
+judged by numbers (`notes/confirmed-view-trial.md`, "What the trial counts").
+They ride on patch 286's hit registration (client report kind 8, the
+launcher's "Measure performance"):
+
+- the hit report is version 2: its counts gain the player's kept kills and
+  deaths and the deaths within 100 ms of his own kill of his killer
+  (`kill_feed.line`, order 0), in every recorded match, so trial matches are
+  compared with the others on trades; the server refuses version 1, so server
+  and exe ship together;
+- its trial block has a second tag: patch 324's counters
+  (`srp_validate::hit_report::confirmed`, 254 bytes, every part bounded and a
+  block no counting makes refused with the whole report). A match without the
+  trial counts none of them and sends the block "none";
+- the exe counts them in `confirmed_view/counts.rs` (fixed storage: 16 roots,
+  12 draws and a trail a place, 32 hits): a step's end, a frame, and a hit at
+  patch 103's test (the level ray of a hit behind cover is patch 158's);
+- the server logs them in the player's line of `logs/hits.log`, and
+  `release/perf-table <perf.log> --hits <hits.log>` makes the tables.
+
+State on 2026-12-11:
+- implemented;
+- host-tested: the patches crate's tests, 898 passed, 0 failed, 5 ignored
+  (i686; with main's `capture.rs:726`, which does not compile since bda9c69025,
+  changed locally for the run only); `tools/check cargo:srp-validate`,
+  `perf-table`, `hit-marker-walls`, `subtick-hits` and `kill-feed-once` pass;
+  the match server's `client_report` tests pass (8);
+- `tools/check patches-crate` fails as on main (that test, and Clippy's 20
+  lints in files this change does not touch); the match server's Clippy fails
+  in `bots/` as on main;
+- native code in Unicorn, on the built exe: the three checks above run the
+  changed sites in a match that is not counted (`subtick-hits`: the hit test
+  with its trial cases, the same results; `kill-feed-once`: `kill_feed.line`
+  with the kill event's read before patch 281's handler; `hit-marker-walls`:
+  `damage_collector.hit`);
+- not run natively, in Unicorn or in a game: a counted match (the level ray of
+  a hit behind cover, the crouch read at a step's end, the frame's draws and
+  steps, the kills counted). Not played, not released.
+
 ## 2026-12-10 — Confirmed-view trial: exe patch 324
 
 The trial's exe part (`notes/confirmed-view-trial.md`), ported from patch 105

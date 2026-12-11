@@ -34,13 +34,19 @@
 //!   his ring of grid places, and on from there by the match's share of that
 //!   age at the speed he had there ([`tested_back`]). In any other match
 //!   nothing here differs from the lines above, bit for bit.
+//! - A trial match that counts (`confirmed_view::counts`) is told the hit
+//!   the test leaves on a player, of or on the game's player at an age over
+//!   0 ([`observe`]): how far the tested place was from where he stood when
+//!   the bullet crossed him (the lines above), and whether the level stood
+//!   before the struck point of his body there.
 
 #![forbid(unsafe_code)]
 
-use rewind::{Age, Knot, Path, Time};
+use rewind::{Age, Knot, Level, Path, Time};
+use srp_validate::hit_report::confirmed::{LOWER_MS, RewoundHit};
 
-use crate::confirmed_view::{self, Tested};
-use crate::vostok::ray_test::{Body, Flight, RayTest, Step, Struck};
+use crate::confirmed_view::{self, Tested, counts};
+use crate::vostok::ray_test::{Body, Flight, RayTest, Shot, Step, Struck};
 use crate::vostok::types::Place;
 use crate::vostok::{Context, Flow, NoExit};
 
@@ -53,6 +59,11 @@ const MIDDLE: f32 = 0.9;
 /// standing 1.9 m tall or lying about as long): a body whose middle is
 /// further from the ray is not tested.
 const REACH: f32 = 2.5;
+/// A target tested nearer than this to where he stood is not behind cover.
+const COVER_FROM: f32 = 0.01;
+/// The level this near before the struck point is no cover (a wall he leans
+/// on, a limb in it).
+const COVER_SHORT: f32 = 0.25;
 
 fn sub(a: Vec3, b: Vec3) -> Vec3 {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -140,6 +151,19 @@ pub fn near(origin: Vec3, direction: Vec3, length: f32, middle: Vec3) -> bool {
 struct Near<'t> {
     body: Body<'t>,
     back: Option<Vec3>,
+    rewound: Option<Rewound>,
+}
+
+/// A trial's target as the test placed him.
+#[derive(Clone, Copy)]
+struct Rewound {
+    /// The age applied, the one the shooter declared and the target's own.
+    age: Age,
+    declared: Age,
+    own: Age,
+    /// From where he stood when the bullet crossed him (patch 103's place)
+    /// to where he was tested.
+    off: Vec3,
 }
 
 /// check_collision after the game's ray test (`bullet.ray_traced`, first
@@ -164,17 +188,81 @@ fn test(ray: &mut RayTest<'_>) {
         let crossed = share(crossing, step);
         // none in a match that does not play the trial: the test as it was
         let trial = body.place().and_then(|target| confirmed_view::tested(body.thread(), shot, target));
-        let back = body.motion(step).and_then(|motion| match &trial {
-            None => back(motion, crossed),
-            Some(tested) => trial_back(&body, motion, step, crossing, now, tested),
-        });
+        let motion = body.motion(step);
+        let crossed_back = motion.and_then(|motion| back(motion, crossed));
+        let (back, rewound) = match &trial {
+            None => (crossed_back, None),
+            Some(tested) => {
+                let back = motion.and_then(|motion| trial_back(&body, motion, step, crossing, now, tested));
+                let off = sub(crossed_back.unwrap_or([0.0; 3]), back.unwrap_or([0.0; 3]));
+                (back, Some(Rewound { age: tested.age, declared: tested.declared, own: tested.own, off }))
+            }
+        };
         let stood = back.map_or(middle, |back| sub(middle, back));
         if count < near_ray.len() && near(origin, direction, length, stood) {
-            near_ray[count] = Some(Near { body, back });
+            near_ray[count] = Some(Near { body, back, rewound });
             count += 1;
         }
     });
     let near_ray = &near_ray[..count];
+    trace(ray, near_ray);
+    if near_ray.iter().flatten().any(|near| near.rewound.is_some()) {
+        observe(ray, shot, near_ray);
+    }
+}
+
+/// The hit the test left, for the trial's counters: of or on the game's
+/// player, on a target tested at an age over 0. Every test of a trial match
+/// with a body near tells one (none: no such hit), so a hit made after it
+/// (`damage_collector.hit`) is this test's.
+fn observe(ray: &RayTest<'_>, shot: Option<Shot>, near_ray: &[Option<Near<'_>>]) {
+    let thread = ray.thread();
+    let Some(player) = counts::watching(thread) else { return };
+    let tested = shot.and_then(|shot| {
+        let Struck::Body(id) = ray.struck() else { return None };
+        let near = near_ray.iter().flatten().find(|near| near.body.id() == id)?;
+        let target = near.body.place()?;
+        let rewound = near.rewound.filter(|rewound| rewound.age.ms() > 0)?;
+        if player != shot.shooter && player != target {
+            return None;
+        }
+        let hit = RewoundHit {
+            level: Level::at_least(rewound.age),
+            declared: rewound.declared,
+            off_mm: counts::mm(length_of(rewound.off)),
+            behind_cover: behind_cover(ray, rewound.off),
+            target_lower: rewound.declared.ms() >= rewound.own.ms() + LOWER_MS,
+        };
+        Some(counts::Tested { shooter: shot.shooter, target, hit })
+    });
+    counts::struck(thread, tested);
+}
+
+fn length_of(v: Vec3) -> f32 {
+    core::f32::math::sqrt(dot(v, v))
+}
+
+/// Whether the level stood before the struck point of the target's body
+/// where he was when the bullet crossed him: the point the test struck,
+/// moved back by `off`, seen from the ray's start (the bullet's place at the
+/// step's start, its muzzle, or where it left what it pierced).
+fn behind_cover(ray: &RayTest<'_>, off: Vec3) -> bool {
+    if length_of(off) < COVER_FROM {
+        return false;
+    }
+    let (from, point) = (ray.origin(), sub(ray.struck_point(), off));
+    let way = sub(point, from);
+    let length = length_of(way);
+    // nearer than that (or no number): nothing before it
+    length > COVER_SHORT && {
+        let short = (length - COVER_SHORT) / length;
+        ray.level_between(from, [from[0] + way[0] * short, from[1] + way[1] * short, from[2] + way[2] * short])
+    }
+}
+
+/// The bodies near the ray tested where they stood, when one stood elsewhere
+/// than it is.
+fn trace(ray: &mut RayTest<'_>, near_ray: &[Option<Near<'_>>]) {
     if !near_ray.iter().flatten().any(|near| near.back.is_some()) {
         return;
     }

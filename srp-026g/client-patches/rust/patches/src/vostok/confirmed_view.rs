@@ -43,6 +43,13 @@ impl<'t> CoreTick<'t> {
         self.time
     }
 
+    /// The world's event horizon, ms (500 on a client): a step this long before the newest one
+    /// played is never played again.
+    pub fn horizon(&self) -> u32 {
+        // SAFETY: the core is alive for the hook; a plain word.
+        unsafe { read(self.core.event_horizon()) }
+    }
+
     /// Each place in the world (its bit of the active mask, the world's own
     /// state) and its current player, if it has one, to `f`.
     pub fn each_place(&self, mut f: impl FnMut(Place, Option<Player<'_>>)) {

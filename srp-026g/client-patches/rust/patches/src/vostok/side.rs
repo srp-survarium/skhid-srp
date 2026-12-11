@@ -37,6 +37,12 @@ impl Generation {
         self.load
     }
 
+    /// The timelines begun so far (it wraps): two values written under one count are of one
+    /// world's ticks, with no server world or key frame loaded between them.
+    pub fn timeline(self) -> u32 {
+        self.timeline
+    }
+
     /// The generation once a load of `kind` begins (none: a caller the sync log does not know,
     /// taken as another timeline). This game's own history continues the timeline: a frame's
     /// load of the newest state, a rollback's of a kept one, and load_history_state's (0x325270,
