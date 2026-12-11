@@ -122,6 +122,8 @@ fn main() -> ExitCode {
             "file": path.file_name().map(|n| n.to_string_lossy().into_owned()),
             "match_id": options.match_id,
             "map_id": map_id,
+            "project": map.map().project,
+            "stations": map.map().spawn_points_count,
             "revisions": recording.revisions.iter().collect::<Vec<_>>(),
             "gens": gens,
             "first_seen": first_seen
