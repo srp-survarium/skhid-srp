@@ -9061,8 +9061,10 @@ samples were in it and its callees: three fractal noise sums of the particle's l
 
 Patch 297 gives each turbulence action a copy of its vtable whose update is Rust
 (`particle_turbulence.rs`): the two places that make one (construct_action 0x364F10 at 0x365776,
-create_action_by_index 0x372430 at 0x3728D8) put the copy in its vtable word. The update works the
-same steps in the same order: SSE floats where the game's are SSE, the floor's bit trick as integers,
+create_action_by_index 0x372430 at 0x3728D8) put the copy in its vtable word. The three noise axes
+share one coordinate and frequency per octave. The update computes the floor and the distances to
+the two lattice points once, then looks up each axis's gradients with its own seed. Each axis
+accumulates the octaves in the game's order. It uses SSE floats where the game's are SSE, the floor's bit trick as integers,
 the sine times its ratio as vostok::trig's `sin_times` (the double within 2^-49 of the true product,
 the x87's float when it is not within 2^-35 of a float midpoint, refused otherwise), the normalize's
 x87 inverse root and its y and z products as SSE floats. The render thread's x87 control word is
