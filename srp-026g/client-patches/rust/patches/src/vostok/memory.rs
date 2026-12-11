@@ -131,19 +131,27 @@ impl Record {
         Name::of_c(&bytes)
     }
 
+    /// Its usage: a heap's counted from its free lists ([`Mspace::usage`]).
     fn usage(&self) -> Usage {
-        self.usage_with(|_| ())
+        self.read(|mspace, word| mspace.usage(word))
     }
 
-    /// Its usage, a heap's free blocks told to `free` on the way.
-    fn usage_with(&self, free: impl FnMut(u32)) -> Usage {
+    /// Its usage, a heap's walked chunk by chunk ([`Mspace::walk`]) with
+    /// its free blocks told to `free` on the way.
+    fn usage_with(&self, mut free: impl FnMut(u32)) -> Usage {
+        self.read(|mspace, word| mspace.walk(|chunk| word(chunk.checked_add(4)?), &mut free))
+    }
+
+    /// Its usage by its allocator's kind: a heap's by `heap`, given its
+    /// state and a reader of its arena's words.
+    fn read(&self, heap: impl FnOnce(Mspace, &mut dyn FnMut(u32) -> Option<u32>) -> Option<Usage>) -> Usage {
         // SAFETY: an allocator the engine registered: a static object of
         // the image or one of engine_world's, alive while the game runs;
         // its vtable word tells which kind's fields it has.
         unsafe {
             let Some(allocator) = self.record.allocator() else { return Usage::Unknown };
             match read(allocator.vtable()) {
-                raw::image::DOUG_LEA_VTABLE => allocator.mspace().map_or(Usage::Unknown, |mspace| self.heap(mspace, free)),
+                raw::image::DOUG_LEA_VTABLE => allocator.mspace().map_or(Usage::Unknown, |mspace| self.heap(mspace, heap)),
                 raw::image::MANAGED_VTABLE => Usage::Counted {
                     used: read(allocator.managed_total()).saturating_sub(read(allocator.managed_free())),
                 },
@@ -156,8 +164,8 @@ impl Record {
         }
     }
 
-    /// A doug_lea arena's heap, walked inside the arena alone.
-    fn heap(&self, mspace: raw::Mspace, free: impl FnMut(u32)) -> Usage {
+    /// A doug_lea arena's heap, read inside the arena alone.
+    fn heap(&self, mspace: raw::Mspace, heap: impl FnOnce(Mspace, &mut dyn FnMut(u32) -> Option<u32>) -> Option<Usage>) -> Usage {
         let (start, end) = (self.start, self.end);
         let at = mspace.address() as usize;
         let state_end = at.saturating_add(raw::Mspace::SIZE);
@@ -169,6 +177,10 @@ impl Record {
         // words another thread may be writing (a stale one is no fault).
         let state = unsafe {
             Mspace {
+                state: at as u32,
+                small_map: read(mspace.small_map()),
+                tree_map: read(mspace.tree_map()),
+                dv_size: read(mspace.dv_size()),
                 top: read(mspace.top()),
                 top_size: read(mspace.top_size()),
                 footprint: read(mspace.footprint()),
@@ -177,15 +189,15 @@ impl Record {
                 next_segment: read(mspace.next_segment()),
             }
         };
-        let head = |chunk: u32| {
-            let word = (chunk as usize).checked_add(4)?;
-            (word >= start && word.checked_add(4)? <= end).then(|| {
-                // SAFETY: a word inside the arena, checked readable above;
-                // volatile, as another thread may write it.
+        let mut word = |address: u32| {
+            let word = address as usize;
+            (word >= start && word.checked_add(4)? <= end && word.is_multiple_of(4)).then(|| {
+                // SAFETY: an aligned word inside the arena, checked readable
+                // above; volatile, as another thread may write it.
                 unsafe { (word as *const u32).read_volatile() }
             })
         };
-        state.walk(head, free).unwrap_or(Usage::Unknown)
+        heap(state, &mut word).unwrap_or(Usage::Unknown)
     }
 }
 
@@ -683,6 +695,46 @@ impl PooledBuffer {
         // inside the hook.
         unsafe { content(self.pool, self.stride, self.data, self.bytes) }
     }
+}
+
+/// At `pool_upload.commit` (hw_buffer_pool_chunk::allocate_range's commit,
+/// its range taken and the pool's lock held): the bytes go into the range
+/// with one UpdateSubresource of the chunk's buffer, the chunk marked
+/// changed as the game marks it. The game instead copied the whole chunk
+/// (1 or 4 MiB) into the pool's staging buffer, mapped it, which waits for
+/// the GPU, wrote the bytes there and copied it all back. False (the game's
+/// copy to run) when the chunk's buffer or the device is not there.
+pub fn upload_range(ctx: &Context<'_>) -> bool {
+    // SAFETY: the context is this site's: EBP the range just pushed onto the
+    // chunk (EBX), allocate_range's frame (ESP) with the bytes to copy and
+    // their count, alive for the call; the range lies inside the chunk's
+    // buffer (allocate_range fitted it), last = first + bytes - 1. The
+    // immediate context is the one the game's copy uses here, on this
+    // thread, under the pool's lock. The box is the range's bytes; a
+    // buffer of usage DEFAULT (the chunk's, its constructor 0x3D3CD8) takes
+    // UpdateSubresource of part of it, which copies `data` before returning.
+    unsafe {
+        let (Some(range), Some(chunk), Some(frame)) = (
+            raw::site::pool_upload_commit::range(ctx),
+            raw::site::pool_upload_commit::chunk(ctx),
+            raw::site::pool_upload_commit::frame(ctx),
+        ) else {
+            return false;
+        };
+        let Some(buffer) = chunk.buffer() else { return false };
+        let Some(context) = raw::image::device_global().device().and_then(|device| device.context()) else {
+            return false;
+        };
+        let (first, bytes, data) = (read(range.first()), read(frame.bytes()), frame.data());
+        if data.is_null() || bytes == 0 {
+            return false;
+        }
+        // D3D11_BOX: left, top, front, right, bottom, back.
+        let region: [u32; 6] = [first, 0, 0, first + bytes, 1, 1];
+        raw::engine_context_update_subresource(Some(context), Some(buffer), 0, region.as_ptr().cast(), data.cast(), 0, 0);
+        chunk.changed().write_volatile(1);
+    }
+    true
 }
 
 /// A range a buffer gives back (`geometry_share.deallocate`).

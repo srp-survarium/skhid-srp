@@ -1,6 +1,7 @@
 package survarium.rooms
 {
     import flash.external.ExternalInterface;
+    import survarium.constants.RoomKind;
 
     // The rooms' wire (srp's own; lobby.md 2.16.3, contract S1). A request
     // is the game's ranking request (`request_players_range`) at a start in
@@ -34,7 +35,8 @@ package survarium.rooms
         // kick (answered with the state, whose `A;<sides>` row has the teams).
         public static const MOVE:int = FIRST + 20000;
         public static const QUEUE:int = FIRST + 200000;
-        public static const VOTE:int = FIRST + 3;
+        // A vote: VOTE + card, 0 to CARDS_MOST - 1 (FIRST + 3 to + 5 until the fourth card).
+        public static const VOTE:int = FIRST + 50;
         public static const POOL:int = FIRST + 10;
         public static const KICK:int = FIRST + 100;
         public static const PIN:int = FIRST + 10000;
@@ -56,22 +58,25 @@ package survarium.rooms
         public static const MEMBERS_MAX:int = 20;
         public static const LEVEL_ANY:int = 0;
         // The form's pool rows (`E;<chunk>;<bits>`) of BITS_PER_CHUNK entries; a create names
-        // POOL_BITS entries at most. 256: every playable map (219 in the live data).
+        // POOL_BITS entries at most (the server's POOL_BITS). 512: every playable map (333 on
+        // 2026-11-22; 256 cut off the maps after the 0.21 ones).
         public static const BITS_PER_CHUNK:int = 16;
-        public static const POOL_BITS:int = 256;
+        public static const POOL_BITS:int = 512;
         // A PIN's digits (PIN_MAX 9999).
         public static const PIN_DIGITS:int = 4;
-        // The vote's cards: 0 to LAST_CARD (the server's CARDS, 3).
-        public static const LAST_CARD:int = 2;
+        // The most cards a vote has (the server's CARDS_MOST): the lobby's own room's eight, every
+        // free-for-all version (the owner's of 2026-12-08); a room's pool draws four, three before.
+        public static const CARDS_MOST:int = 8;
         // A kick: KICK + place + MEMBERS_MAX * (the room's serial % KICK_CHECKS).
         public static const KICK_CHECKS:int = 495;
 
         // A private room's create in one request (the server's RoomCreate; the owner's of
-        // 2026-11-20: "a single very fast request"): `S1C;<P or B><PIN>;<pool>`, B with bots, the
+        // 2026-11-20: "a single very fast request"): `S1C;<P or B><PIN>;<pool>`, B with bots (then
+        // `;<size>`, each team's players and bots, `botSize`; its PIN may be empty: anyone joins), the
         // pool entries `picked` (their indexes) in hex, character k entries 4k to 4k + 3, entry
         // 4k + b by bit b. Until then a PIN, a bits request a 16 entries and the create, one after
         // another on the game's 500 ms lobby tick: 4 to 8 s.
-        public static function createText(pin:String, bots:Boolean, picked:Array):String
+        public static function createText(pin:String, bots:Boolean, botSize:int, picked:Array):String
         {
             var nibbles:Array = [];
             for each (var index:int in picked)
@@ -86,7 +91,7 @@ package survarium.rooms
             var pool:String = "";
             for (var n:int = 0; n < nibbles.length; n++)
                 pool += int(nibbles[n]).toString(16);
-            return "S1C;" + (bots ? "B" : "P") + pin + ";" + pool;
+            return "S1C;" + (bots ? "B" : "P") + pin + ";" + pool + (bots ? ";" + botSize : "");
         }
 
         // A create's text goes as the game's player search (`find_players`, sent as it is, the
@@ -126,6 +131,27 @@ package survarium.rooms
                 return false;
             var place:Number = Number(rows[0].place);
             return !(place < FIRST || place > LAST);
+        }
+
+        // A list row's `pin` field: RoomKind's bits as they are, 0 to 3 (bit 0 a PIN, bit 1 bots).
+        // Any other is a PIN room's (joining asks for its PIN, as the movie read anything but 0
+        // before).
+        public static function listKind(field:String):int
+        {
+            if (/^[0-3]$/.test(field))
+                return int(field);
+            return RoomKind.PIN;
+        }
+
+        // A room state's kind: its head's `pin` field (0: none, any other a PIN) and a `B` row
+        // (`S1;R`, rows after the head): bots.
+        public static function stateKind(pin:String, rows:Array):int
+        {
+            var kind:int = pin == "0" ? RoomKind.OPEN : RoomKind.PIN;
+            for (var k:int = 1; k < rows.length; k++)
+                if (fields(rows[k])[0] == "B")
+                    return kind | RoomKind.BOTS;
+            return kind;
         }
 
         public static function fields(row:Object):Array

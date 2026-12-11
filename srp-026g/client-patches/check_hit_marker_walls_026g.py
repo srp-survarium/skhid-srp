@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Patch 167 (hit_marker_walls): no white hit marker for a hit through a wall
-(docs/notes/hit-marker-walls.md), the default build beside the original.
+(docs/notes/hit-marker-walls.md), and patch 191 (kill_cross): a kill a
+re-simulation makes keeps its kill marker (docs/notes/kill-marker.md); the
+default build beside the original.
 
     python check_hit_marker_walls_026g.py <original survarium.exe>
 
@@ -20,18 +22,34 @@ run to run as a game keeps it:
   a stand-in that keeps what it is given; one hud for both shooters.
 
 What a game shows, for a shooter at place 2 on the victim at place 7:
-- a bullet that hit clear, through leaves (24, 44, 49), through a body (a
-  receiver), a gun-stock (blunt) through a wall: the marker, as the original;
-- a round through a wall (a level's surface of any other material, the
-  default's 11 too): none, and none on the next frames; the original shows it;
+- a bullet that hit clear, through a surface of armour 0 (glass, foliage,
+  cloth, paper; -0 too), through a body (a receiver), a gun-stock (blunt)
+  through a wall: the marker, as the original;
+- a round through a wall (a level's surface of armour above 0, glass_hard's
+  0.10 too): none, and none on the next frames; the original shows it;
 - the next clear hit: the marker again, with the collected fraction; one on
   the first victim again after a hidden one on another, the same damage as
   its first (the draw took the hidden one's copy);
 - a clear hit not drawn yet, then a walled one in a later step: the marker;
 - pellets of one step: one clear among walled ones shows it, in either order;
   only walled ones: none;
+- a world load's re-simulation making a clear hit again after its draw (the
+  hud's copy unchanged), then a round through a wall: none in the build (it
+  showed before the fix: the clear hit made again stayed pending); a walled
+  hit made again with other damage, the copy changed: none; both made again,
+  then a round through a wall: none;
 - another shooter's (place 5) collector: its own hits only;
-- a bullet try_pierce stopped is not noted.
+- a bullet try_pierce stopped is not noted;
+- a lethal round through a wall: no white marker, then its kill event, run
+  through the game world's walk of its events (0x1FB6C0, 0x233770 with
+  patch 191's hook, 0x23CF20 to the invoke): the kill marker (1.0, killed)
+  in both, once, and not again when a world load makes it again at its time;
+- a kill a world load's re-simulation makes at or before a hit (the same
+  shot's, not lethal before the load; another player's) or a battery's user
+  walked before the load: the kill marker in the build, none in the original;
+- a kill at a new time: one marker in both; undone by a load and made again
+  later: a second in both; made before another player's kill walked: none in
+  both (only kills move the last time).
 In every run the registers the game keeps are the original's. The kill's
 marker (0x23CF20) and draw_damage_collector but its hook's five bytes are the
 original's: a kill through a wall reaches the hud by the kill's call alone,
@@ -55,7 +73,8 @@ DRAW_FROM, DRAW_DONE = 0x24745B, 0x24746C
 INVOKE = 0x511600
 KILL_MARKER, DRAW_SITE = (0x23CF20, 0x23D100), 0x238272
 DRAW_BEFORE, DRAW_AFTER = (0x238230, DRAW_SITE), (DRAW_SITE + 5, 0x2383AA)
-SITES = {0x32D88A: "bullet.pierced", 0x1F3D76: "damage_collector.hit", DRAW_SITE: "damage_collector.draw"}
+SITES = {0x32D88A: "bullet.pierced", 0x1F3D76: "damage_collector.hit", DRAW_SITE: "damage_collector.draw",
+         0x2337FA: "kill_cross.walked"}
 THREAD_SLOT = 0x870118
 HEAP, STUBS, STACK = 0x30000000, 0x38000000, 0x39000000
 PLAYERS = {2: HEAP, 5: HEAP + 0x10000}
@@ -64,7 +83,11 @@ BULLETS, AMMO, MATERIALS = HEAP + 0x30000, HEAP + 0x40000, HEAP + 0x50000
 RETURN = STUBS + 0xF00
 COLLECTOR, PLACE, UI_OF = 0xF534, 0x114, 0xF480
 RANGED, BLUNT = 0, 1
+CONCRETE, GLASS_HARD = 0.23, 0.10    # game.materials' armor
 VICTIM = 7
+KILL_WALK, SHOW_KILL_MARKER = 0x1FB6C0, 0xA70EC6    # process_kill_cross_events, show_enemy_killed_marker
+KILL_EVENT, BATTERY_EVENT, HIT_EVENT = 0, 1, 2    # a world event's type (+18h): a kill, a victory item's user, a hit
+KILL_LIST, KILL_EVENTS, GAME_WORLD, GAME, CLIENT = HEAP + 0x23000, HEAP + 0x24000, HEAP + 0x27000, HEAP + 0x28000, HEAP + 0x2E000
 KEPT = (UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP)
 
 failed = 0
@@ -97,6 +120,7 @@ class Game:
         self.u32(MOVIE_HOLDER + 4, STUBS + 0x400)
         emu.hook_add(UC_HOOK_CODE, self.invoke, begin=INVOKE, end=INVOKE)
         self.bullets = 0
+        self.kept = {}
         self.markers = []
 
     def u32(self, at, value=None):
@@ -137,10 +161,11 @@ class Game:
         self.u32(ammo + 0x4C, kind)
         return bullet
 
-    def pierce(self, bullet, material, receiver=0, pierced=True):
-        """check_collision after try_pierce: the bullet struck `material`."""
-        at = MATERIALS + 0x100 * material
-        self.emu.mem_write(at + 0x64, struct.pack("<H", material))
+    def pierce(self, bullet, armor, receiver=0, pierced=True):
+        """check_collision after try_pierce: the bullet struck a material of
+        this armour (its +4Ch, try_pierce's A)."""
+        at = MATERIALS + 0x100 * self.bullets
+        self.emu.mem_write(at + 0x4C, struct.pack("<f", armor))
         self.u32(bullet + 0x4C, at)
         sp = STACK + 0x8000
         stop, kept = self.run(PIERCE_FROM, {PIERCE_ON, PIERCE_STOPPED},
@@ -169,6 +194,39 @@ class Game:
                            {UC_X86_REG_EBP: PLAYERS[player], UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_ESI: 0x05050505,
                             UC_X86_REG_ESP: STACK + 0x8000})
         return [m[2] for m in self.markers if m[0] == b"root.crosshair_enemy_hit" and m[1] == 4 and not m[3]], kept
+
+    def kill_walk(self, events, shooter=2):
+        """game_world's tick handing the world's events (each (type, victim,
+        killer, time), the list a world load and its re-simulation left) to
+        the kill marker (0x1FB6C0 as 0x1F7FF6 calls it: the bound the newest
+        ticked time, the original's delay 0; the last kill-cross time
+        game_world+564h kept from walk to walk): the kill markers the hud got,
+        and the registers the game keeps."""
+        node = KILL_EVENTS
+        self.u32(KILL_LIST, node if events else 0)
+        for n, (kind, victim, killer, time) in enumerate(events):
+            self.emu.mem_write(node, bytes([victim, killer]))
+            self.u32(node + 0x18, kind)
+            self.u32(node + 0x1C, node + 0x40 if n + 1 < len(events) else 0)
+            self.u32(node + 0x24, time)
+            self.emu.mem_write(node + 0x28, b"\x01" if kind == HIT_EVENT else b"\x00")
+            node += 0x40
+        self.u32(GAME_WORLD + 0x568, GAME_WORLD)    # the hud's +36Ch, its game world
+        self.u32(GAME_WORLD + 0x9C, GAME)
+        self.u32(GAME + 0x53AC, CLIENT)
+        self.u32(CLIENT + 4, PLAYERS[shooter])    # the drawn player
+        self.u32(PLAYERS[shooter] + 0xD0, 100)    # its reference count, never 0 here
+        self.u32(GAME_WORLD + 0x1FC + 8, HOLDER)    # the hud's movie
+        self.emu.mem_write(SHOW_KILL_MARKER, b"\x01")
+        sp = STACK + 0x8000
+        self.u32(sp, RETURN)
+        self.u32(sp + 4, self.u32(GAME_WORLD + 0x564))
+        self.u32(sp + 8, GAME_WORLD + 0x564)
+        self.markers = []
+        _, kept = self.run(KILL_WALK, {RETURN}, {UC_X86_REG_ECX: KILL_LIST - 0x12744, UC_X86_REG_EDX: max(e[3] for e in events),
+                                                 UC_X86_REG_EBX: 0x0B0B0B0B, UC_X86_REG_ESI: 0x05050505,
+                                                 UC_X86_REG_EDI: 0x0D0D0D0D, UC_X86_REG_EBP: 0x0E0E0E0E, UC_X86_REG_ESP: sp})
+        return [m[2] for m in self.markers if m[0] == b"root.crosshair_enemy_hit" and m[1] == 4 and m[3]], kept
 
 
 def main():
@@ -209,6 +267,7 @@ def main():
             bullet = game.bullet(kind)
             stop, ebp, _ = game.pierce(bullet, material, receiver)
             assert stop == PIERCE_ON and ebp == 2, "check_collision goes on, pierced"
+            game.u32(bullet + 0x5C, game.u32(bullet + 0x5C) + 7)    # change_trajectory's move of its +5Ch (0x32EE7E)
             return game.hit(shooter, bullet, time, fraction, victim)
         return steps
 
@@ -221,7 +280,7 @@ def main():
         return run
 
     for game in (stock, ours):
-        game_kept = [game.pierce(game.bullet(), 17, pierced=pierced) for pierced in (True, False)]
+        game_kept = [game.pierce(game.bullet(), CONCRETE, pierced=pierced) for pierced in (True, False)]
         if game is stock:
             pierce_regs = game_kept
     check([(s, e) for s, e, _ in pierce_regs] == [(PIERCE_ON, 2), (PIERCE_STOPPED, 0x0BADF00D)]
@@ -229,37 +288,132 @@ def main():
           "the registers the original's")
 
     both("a clear hit", clear(100, 0.2), [0.2], [0.2])
-    both("a round through a wall (metall_thin 17)", through(17, 150, 0.4), [0.4], [])
+    both("a round through a wall (concrete, armour 0.23)", through(CONCRETE, 150, 0.4), [0.4], [])
     both("the next frame", lambda game: None, [], [])
     both("the next clear hit", clear(200, 0.6), [0.6], [0.6])
     both("a clear hit on another victim (8)", clear(205, 0.2, victim=8), [0.2], [0.2])
-    both("through a wall on the first (7)", through(17, 210, 0.5), [0.5], [])
+    both("through a wall on the first (7)", through(CONCRETE, 210, 0.5), [0.5], [])
     both("a clear hit on 8 again, the damage of its first", clear(215, 0.2, victim=8), [0.2], [0.2])
     both("a clear hit not drawn, then a walled one a step later",
-         then(clear(217, 0.3), through(17, 218, 0.35)), [0.35], [0.35])
-    both("a round through the default material (11)", through(11, 220, 0.65), [0.65], [])
-    for n, leaves in enumerate((24, 44, 49)):
-        both(f"a round through leaves ({leaves})", through(leaves, 250 + n, 0.7 + n / 100), [0.7 + n / 100], [0.7 + n / 100])
-    both("a round through a body (a hit receiver)", through(10, 300, 0.75, receiver=0x5A5A0000), [0.75], [0.75])
-    both("a gun-stock (blunt) through a wall", through(17, 320, 0.8, kind=BLUNT), [0.8], [0.8])
-    both("a walled pellet, then a clear one, one step", then(through(17, 350, 0.82), clear(350, 0.84)), [0.84], [0.84])
-    both("a clear pellet, then a walled one, one step", then(clear(400, 0.86), through(17, 400, 0.88)), [0.88], [0.88])
-    both("two walled pellets, one step", then(through(17, 450, 0.9), through(17, 450, 0.92)), [0.92], [])
+         then(clear(217, 0.3), through(CONCRETE, 218, 0.35)), [0.35], [0.35])
+    both("a round through glass_hard (armour 0.10)", through(GLASS_HARD, 220, 0.65), [0.65], [])
+    for n, open_ in enumerate((0.0, -0.0)):
+        both(f"a round through glass, foliage, cloth, paper (armour {open_})", through(open_, 250 + n, 0.7 + n / 100),
+             [0.7 + n / 100], [0.7 + n / 100])
+    both("a round through a body (a hit receiver)", through(CONCRETE, 300, 0.75, receiver=0x5A5A0000), [0.75], [0.75])
+    both("a gun-stock (blunt) through a wall", through(CONCRETE, 320, 0.8, kind=BLUNT), [0.8], [0.8])
+    both("a walled pellet, then a clear one, one step", then(through(CONCRETE, 350, 0.82), clear(350, 0.84)), [0.84], [0.84])
+    both("a clear pellet, then a walled one, one step", then(clear(400, 0.86), through(CONCRETE, 400, 0.88)), [0.88], [0.88])
+    both("two walled pellets, one step", then(through(CONCRETE, 450, 0.9), through(CONCRETE, 450, 0.92)), [0.92], [])
+    def made(game, name, steps):
+        """Runs `steps`, keeping the bullet it fires as `name` (a re-simulation fires it again)."""
+        bullets = game.bullets
+        kept = steps(game)
+        game.kept[name] = BULLETS + 0x100 * (bullets + 1)
+        return kept
+
+    def again(name, time, fraction, victim=VICTIM):
+        """A world load's re-simulation making that bullet's hit again (its pierce was before the load)."""
+        return lambda game: game.hit(2, game.kept[name], time, fraction, victim)
+
+    both("a clear hit", lambda game: made(game, "clear", clear(470, 0.93)), [0.93], [0.93])
+    both("that clear hit again, a world load's re-simulation (the hud's copy unchanged)",
+         again("clear", 470, 0.93), [], [])
+    both("a round through a wall after the re-simulated clear hit",
+         lambda game: made(game, "walled", through(CONCRETE, 480, 0.95)), [0.95], [])
+    both("that walled hit again, the victim's late input changing its damage", again("walled", 480, 0.96), [0.96], [])
+    both("the clear hit and the walled one again, a longer re-simulation",
+         then(again("clear", 470, 0.93), again("walled", 480, 0.96)), [], [])
+    both("a round through a wall after them", through(CONCRETE, 490, 0.97), [0.97], [])
     both("a clear hit after them", clear(500, 1.0), [1.0], [1.0])
 
     def stopped(game):
         bullet = game.bullet()
-        stop, _, _ = game.pierce(bullet, 17, pierced=False)
+        stop, _, _ = game.pierce(bullet, CONCRETE, pierced=False)
         assert stop == PIERCE_STOPPED
         return game.hit(2, bullet, 550, 0.3)
     both("a bullet try_pierce stopped, then its hit", stopped, [0.3], [0.3])
 
     both("place 5's clear hit", clear(600, 0.4, shooter=5), [0.4], [0.4], shooter=5)
     both("place 2 through a wall, the same victim and step as place 5's next clear hit",
-         then(through(17, 650, 0.5), clear(650, 0.45, shooter=5)), [0.5], [])
+         then(through(CONCRETE, 650, 0.5), clear(650, 0.45, shooter=5)), [0.5], [])
     both("place 5's collector drawn", lambda game: None, [0.45], [0.45], shooter=5)
-    both("place 5 through a wall", through(17, 700, 0.55, shooter=5), [0.55], [], shooter=5)
+    both("place 5 through a wall", through(CONCRETE, 700, 0.55, shooter=5), [0.55], [], shooter=5)
     both("place 2's clear hit", clear(700, 0.6), [0.6], [0.6])
+
+    both("a lethal round through a wall", through(CONCRETE, 800, 1.0), [1.0], [])
+
+    def walks(what, events, stock_shows, ours_shows):
+        """The world's events walked in each (the list as the frame has it):
+        the kill markers (1.0, killed) shown."""
+        (stock_seen, stock_kept), (ours_seen, ours_kept) = (game.kill_walk(events) for game in (stock, ours))
+        check(ours_kept == stock_kept, f"{what}: the registers the game keeps are the original's")
+        check((stock_seen, ours_seen) == (stock_shows, ours_shows),
+              f"{what}: the original shows {stock_shows}, the build {ours_shows}")
+
+    H, K, B = HIT_EVENT, KILL_EVENT, BATTERY_EVENT
+    shown = [(H, VICTIM, 2, 800), (K, VICTIM, 2, 800)]
+    walks("its kill event", shown, [1.0], [1.0])
+    walks("the next frame", shown, [], [])
+    walks("a world load before it, the kill made again at its time", shown, [], [])
+    # patch 191: a kill a re-simulation makes after a hit or a battery's user of its time or later was walked
+    hit = shown + [(H, 8, 2, 900)]
+    walks("a hit on 8 at 900, not lethal", hit, [], [])
+    walks("a world load before 900: the same hit lethal, its kill", hit + [(K, 8, 2, 900)], [], [1.0])
+    hit += [(K, 8, 2, 900)]
+    walks("place 5's hit on 11 at 1010", hit + [(H, 11, 5, 1010)], [], [])
+    walks("a world load before 1000: a kill of 9 at 1000, then that hit", hit + [(K, 9, 2, 1000), (H, 11, 5, 1010)],
+          [], [1.0])
+    hit += [(K, 9, 2, 1000), (H, 11, 5, 1010)]
+    walks("a battery's user at 1110", hit + [(B, 3, 3, 1110)], [], [])
+    walks("a world load before 1100: a kill of 12 at 1100, then the battery's",
+          hit + [(K, 12, 2, 1100), (B, 3, 3, 1110)], [], [1.0])
+    hit += [(K, 12, 2, 1100), (B, 3, 3, 1110)]
+    walks("a kill of 13 at a new time (1200)", hit + [(K, 13, 2, 1200)], [1.0], [1.0])
+    walks("the next frame", hit + [(K, 13, 2, 1200)], [], [])
+    walks("a world load before 1200: that kill undone, 13 killed at 1250", hit + [(K, 13, 2, 1250)], [1.0], [1.0])
+    hit += [(K, 13, 2, 1250)]
+    walks("place 5's kill of 11 at 1310", hit + [(K, 11, 5, 1310)], [], [])
+    walks("a world load before 1300: a kill of 14 at 1300, then place 5's", hit + [(K, 14, 2, 1300), (K, 11, 5, 1310)],
+          [], [])
+
+    # The 128 distinct wall crossings fill the ring. A second crossing of
+    # the oldest bullet must neither evict a note nor refresh its position.
+    history = Game(built)
+    bullets = [history.bullet() for _ in range(129)]
+    for bullet in bullets[:128]:
+        history.pierce(bullet, CONCRETE)
+    history.pierce(bullets[0], CONCRETE)
+    history.hit(2, bullets[0], 50, 0.1)
+    check(history.draw(2)[0] == [], "128 wall notes include the oldest after a duplicate")
+    history.pierce(bullets[-1], CONCRETE)
+    history.hit(2, bullets[0], 100, 0.2)
+    check(history.draw(2)[0] == [0.2], "the next new wall note evicts the oldest")
+    history.hit(2, bullets[1], 150, 0.3)
+    check(history.draw(2)[0] == [], "the second oldest wall note survived")
+    history.hit(2, bullets[-1], 200, 0.4)
+    check(history.draw(2)[0] == [], "the newest wall note survived")
+
+    history.hit(2, bullets[0], 250, 0.5)  # clear hit pending when player::tick resets its collector
+    history.emu.mem_write(PLAYERS[2] + COLLECTOR, struct.pack("<BxxxIf", 0xFF, 0, 0.0))
+    check(history.draw(2)[0] == [], "the drawn collector reset consumes its pending clear mark")
+    history.hit(2, bullets[-1], 300, 0.6)
+    check(history.draw(2)[0] == [], "a walled hit after the collector reset stays quiet")
+
+    hits = Game(built)
+    clear_round, wall_round = hits.bullet(), hits.bullet()
+    hits.pierce(wall_round, CONCRETE)
+    hits.hit(2, clear_round, 1, 0.25)
+    check(hits.draw(2)[0] == [0.25], "the clear hit at the start of the made history draws")
+    for time in range(2, 129):
+        hits.hit(2, wall_round, time, 0.5)
+    hits.hit(2, clear_round, 1, 0.25)
+    hits.hit(2, wall_round, 128, 0.5)
+    check(hits.draw(2)[0] == [], "replaying hits at both ends of a full history keeps the walled mark")
+    hits.hit(2, wall_round, 129, 0.55)
+    hits.hit(2, clear_round, 1, 0.25)
+    hits.hit(2, wall_round, 130, 0.75)
+    check(hits.draw(2)[0] == [0.75], "the evicted clear hit can leave a new pending mark")
 
     if failed:
         sys.exit(f"{failed} check(s) failed")

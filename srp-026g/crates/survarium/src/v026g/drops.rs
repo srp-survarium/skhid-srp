@@ -276,6 +276,16 @@ impl DropTable {
         self.rarity_at(unit(rng) * top)
     }
 
+    /// The rarity level a new piece of gear `params` gets of this table (steps 5 and 6): a rarity
+    /// rolled, its level of the item's `rarity` list (its last if it has fewer): how many
+    /// modifications it comes with (`Modifications::roll_for_rarity`).
+    pub fn gear_rarity(&self, params: &ItemParams, rng: &mut Rng) -> u8 {
+        let rarity = usize::from(self.roll_rarity(rng));
+        let levels = params.gear_rarity;
+        let used = rarity.min(levels.len().saturating_sub(1));
+        levels.get(used).copied().unwrap_or(0)
+    }
+
     /// The items a roll of `category` at item level `level` picks among
     /// (steps 2 and 3): those that can drop, of that level unless the
     /// category goes by no level.
@@ -720,6 +730,66 @@ mod tests {
             let drop = roll(card, dictionary, &cosmetics, 20, 0, &mut rng).unwrap();
             assert!(!cosmetics.contains(&drop.dict_id), "{drop:?}");
         }
+    }
+
+    /// A match's drop as the live table rolls it (`camouflage-drop-rates-1.json` laid over the
+    /// drop card's): camouflages and decals 30 % of the drops together (the owner, 2026-12-07),
+    /// and still 30 %, all camouflages, for a player who owns every decal that drops.
+    #[test]
+    fn camouflages_and_decals_are_three_drops_in_ten() {
+        use serde_json::Value;
+        let edits: Value = serde_json::from_str(include_str!(
+            "../../../../scripts/content-edit/camouflage-drop-rates-1.json"
+        ))
+        .unwrap();
+        let edited: Vec<&String> = edits
+            .as_object()
+            .unwrap()
+            .keys()
+            .filter(|key| !key.starts_with('_'))
+            .collect();
+        assert_eq!(edited, ["set"], "edits this test does not lay");
+        let number = |value: &Value| u32::try_from(value.as_u64().unwrap()).unwrap();
+        let mut table = Drops::shared().drop_card.clone();
+        for set in edits["set"].as_array().unwrap() {
+            // `drop_card_drop/item_category_probabilities[<n>]/drop_weight`: group n's weight.
+            let path = set["path"].as_str().unwrap();
+            let group = path
+                .strip_prefix("drop_card_drop/item_category_probabilities[")
+                .and_then(|rest| rest.strip_suffix("]/drop_weight"))
+                .unwrap();
+            let held = &mut table.categories[group.parse::<usize>().unwrap()].weight;
+            assert_eq!(*held, number(&set["from"]), "a stale `from`");
+            *held = number(&set["to"]);
+        }
+
+        let dictionary = Dictionary::shared();
+        let mut rng = Rng::new(13);
+        let rolls = 20_000;
+        let mut shares = |owned: &[u16]| {
+            let mut counts = [0u32; 2];
+            for _ in 0..rolls {
+                let drop = roll(&table, dictionary, owned, 10, 0, &mut rng).unwrap();
+                let category = dictionary.item(drop.dict_id).unwrap().category;
+                if let Some(at) = COSMETIC_CATEGORIES.iter().position(|&c| c == category) {
+                    counts[at] += 1;
+                }
+            }
+            counts.map(|count| f64::from(count) / f64::from(rolls))
+        };
+        let [camouflages, decals] = shares(&[]);
+        assert!(
+            (camouflages + decals - 0.30).abs() < 0.015,
+            "{camouflages} {decals}"
+        );
+        let every_decal: Vec<u16> = table
+            .candidates(dictionary, COSMETIC_CATEGORIES[1], 0)
+            .iter()
+            .map(|params| params.dict_id)
+            .collect();
+        let [camouflages, none] = shares(&every_decal);
+        assert_eq!(none, 0.0);
+        assert!((camouflages - 0.30).abs() < 0.015, "{camouflages}");
     }
 
     #[test]

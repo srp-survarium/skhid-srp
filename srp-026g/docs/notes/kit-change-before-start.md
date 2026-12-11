@@ -38,8 +38,24 @@ README patch 31, `client_patch.md` section 3.29; the server: `TimelimitRule::bef
     the drag began (it is off the screen during the drag, so a drag that began on a kit picks
     nothing) and is back there at the release;
   - the wheel moves the camera nearer (forward) or further, 0.12 a notch as the lobby's;
+  - none of it while the main menu (Esc) is open over the kits: the menu gives its moves to
+    the game world's handler too (game_options::on_mouse_move 0x2017A0 -> the scene handler's
+    +0Ch), and its clicks are the mouse's buttons, so a click on the menu that moved more
+    than 8 units was a drag: the menu's pointer off the screen, its press let go outside what
+    it pressed, and the cursor put back where the drag began at the next move (the owner,
+    2026-12-02, Esc while a match waited: "it got reset to the center", the log's `the game
+    put the cursor at 1281,720` lines). With the menu shown (game +57F4h +44h) every move is
+    the original's, the menu's pointer's (patch 46's death_look tests it first, for both
+    patches; the same with stock DirectInput: the defect was patch 31's and 46's);
   - the camera keeps the lobby camera's limits: distance 1.5 to 4.6, pitch within 60 degrees
     up or down (so it starts at 1.5, the stock warmup's 1.0 being nearer than the lobby's);
+  - the camera stays on the player's side of the level (patch 132, the owner, 2026-11-09:
+    "quite often it is inside textures", "camera | thin wall | character"): the eye 0.2 m in
+    front of the first wall between the pivot and it, the distance the wheel set kept; it
+    is never shown behind that wall (2026-11-23: only eased in, "camera can briefly clip
+    outside still"), goes in smoothly from before the turn reaches a wall (a second ray 0.3 s
+    ahead of the turn: "start smoothing a bit earlier") and back out smoothly ("I wish the
+    transition was more smooth");
   - on the death screen: patch 46's free look (`death-camera.md`), the wheel nothing;
   - a button pressed while the cursor is shown (a drag, a pick on the death screen) and still
     held when the cursor goes (the start, the respawn) does nothing, held or let go: no

@@ -6,9 +6,14 @@
 
 use crate::vostok::{
     ArtefactSkillsOnLandingExit, ArtefactSkillsOnOwnLifeboneExit, ArtefactSkillsOnOwnModifierExit,
-    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, Context, Flow, GameCell, NoExit, artefact_skills,
-    types::{Place, Tick},
+    ArtefactSkillsOnOwnModifiersExit, ArtefactSkillsOnOwnOnyxExit, Context, Flow, NoExit, artefact_skills,
+    carry_runtime,
+    side::{PlayerRecords, Slot},
 };
+
+use srp_validate::world::{ArtefactWear, SharedSpringMovement, WearRate};
+
+use crate::vostok::types::GameTime;
 
 /// A hit's type (the hit +1Ch; 0.26g's seven, `blunt` gone): 4..7 are the anomalous ones
 /// (table 0x92075C), against which armour is the card's isolation.
@@ -303,6 +308,9 @@ impl Room {
 /// time 49, stamina regeneration 3 and spending 19, stopping power 42, reload 13. The getters'
 /// other indices have nothing shared.
 pub const SPRING_LISTS: [u32; 6] = [4, 49, 3, 19, 42, 13];
+/// The lists the getter sites call their handlers for: the Springs', and
+/// Artifact Hunt's carrier's (patch 171: 2 health regeneration, 4 movement).
+pub const HOOKED_LISTS: [u32; 7] = [4, 49, 3, 19, 42, 13, 2];
 
 /// What an Onyx does to a hit it protects against (its protect 0x312BF0), read once from a
 /// carried Onyx: its passive's or its active's numbers.
@@ -317,6 +325,11 @@ pub struct OnyxProtection {
 }
 
 impl OnyxProtection {
+    pub fn at_power(self, power: f32, damage: f32, piercing: f32) -> (f32, f32) {
+        let (d, p) = self.protect(damage, piercing);
+        if power == 1.0 { (d, p) } else { (damage + (d - damage) * power, piercing + (p - piercing) * power) }
+    }
+
     /// A hit's (damage, piercing) after it: the passive (D + a) x m; the active
     /// D - min(absorb, D - (D + a) x m); the piercing (P + a) x m either way.
     pub fn protect(self, damage: f32, piercing: f32) -> (f32, f32) {
@@ -355,6 +368,17 @@ pub struct LifeboneRegeneration {
 }
 
 impl LifeboneRegeneration {
+    pub fn at_power(self, tick: Regeneration, power: f32) -> Regeneration {
+        if power == 0.0 { return tick; }
+        let full = self.apply(tick);
+        if power == 1.0 { return full; }
+        Regeneration {
+            rate: tick.rate + (full.rate - tick.rate) * power,
+            limit: tick.limit + (full.limit - tick.limit) * power,
+            delay_ms: (tick.delay_ms as f32 + (full.delay_ms as f32 - tick.delay_ms as f32) * power) as u32,
+        }
+    }
+
     pub fn apply(self, tick: Regeneration) -> Regeneration {
         // As the callback: the delay as an unsigned float, each step a float, truncated to 64
         // bits (fistp, rounding toward 0) of which the low 32 are kept (a negative wraps).
@@ -367,93 +391,169 @@ impl LifeboneRegeneration {
     }
 }
 
+/// Worn power coming back (the Pilgrim container, `SrpModifier::ArtefactRestore`; the owner,
+/// 2026-12-06: "1% per 20 seconds?", then "every 15s"; 2026-12-07: 0.08 %/s): a resting copy's
+/// power, kept^uses of full (the quick slot's percent), climbs back at the kit's share of full power
+/// per second of game time, a whole use at a time. Its level is the time a line rising at that speed takes from no power to its power
+/// (`full_ms` x kept^uses), and a use comes back when the line reaches the next level up.
+///
+/// The world keeps only the count, so the instants are a function of game time: the use from `u`
+/// to `u - 1` comes back at the t with t mod P = level(u - 1) mod P, P the longest step (level(0) -
+/// level(1), the first use's). After one comes back, the next follows by the levels' difference
+/// exactly; only the first after a use or a pause (an active copy, no kit) waits 0 to P. A tick split
+/// anywhere, a rollback and re-simulation, a late join or a replay seek give back the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Restoration {
+    full_ms: core::num::NonZeroU32,
+}
+
+impl Restoration {
+    /// A kit's restoration of `share` of full power per second (its items' summed modifier); none
+    /// at or below 0.
+    pub fn per_second(share: f32) -> Option<Self> {
+        if share.is_nan() || share <= 0.0 {
+            return None;
+        }
+        // The time from no power to full in whole ms, to the nearest (no `round` in no_std; `as`
+        // saturates: a share too small for u32 ms takes the longest, one too large a ms). 0.0008
+        // is 1 250 000 ms exactly, so every level and step after it is whole ms.
+        let ms = (1_000.0 / share + 0.5) as u32;
+        Some(Self { full_ms: core::num::NonZeroU32::new(ms).unwrap_or(core::num::NonZeroU32::MIN) })
+    }
+
+    pub fn full_ms(self) -> u32 {
+        self.full_ms.get()
+    }
+
+    /// A copy's level at `uses`: full x kept^uses ms, each step rounded down, 0 once below a ms.
+    pub fn level(self, uses: u16, rate: WearRate) -> u32 {
+        let mut level = self.full_ms.get();
+        for _ in 0..uses {
+            if level == 0 {
+                break;
+            }
+            level = Self::kept(level, rate);
+        }
+        level
+    }
+
+    /// floor(level x kept), in u32 alone (the arena has no 64-bit division).
+    fn kept(level: u32, rate: WearRate) -> u32 {
+        let (kept, of) = rate.kept_ratio();
+        level / of * kept + level % of * kept / of
+    }
+
+    /// The fewest uses whose level is 0 (at most a few hundred).
+    fn empty(self, rate: WearRate) -> u16 {
+        let (mut level, mut uses) = (self.full_ms.get(), 0);
+        while level != 0 {
+            level = Self::kept(level, rate);
+            uses += 1;
+        }
+        uses
+    }
+
+    /// A resting copy's wear after the tick of `elapsed` ms that ends at `now`, at its holder's
+    /// `rate`: the uses that come back at the instants in (now - elapsed, now].
+    pub fn restored(self, wear: ArtefactWear, rate: WearRate, now: GameTime, elapsed: u32) -> ArtefactWear {
+        if elapsed == 0 {
+            return wear;
+        }
+        let first = now.0.wrapping_sub(elapsed).wrapping_add(1);
+        if first <= now.0 {
+            self.restored_in(wear, rate, first, now.0)
+        } else {
+            // The clock wrapped in the tick: up to its top, then from zero.
+            self.restored_in(self.restored_in(wear, rate, first, u32::MAX), rate, 0, now.0)
+        }
+    }
+
+    /// A resting copy's share of full power at `now` (its holder's time, every use up to it
+    /// given back): the line, its level plus what it has made up towards the use that comes back
+    /// next, reached at that use's instant. Shown in the quick slot only; the world keeps the count.
+    pub fn line(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> f32 {
+        let uses = wear.uses().min(self.empty(rate) + 1);
+        if uses == 0 {
+            return 1.0;
+        }
+        let next = now.0.wrapping_add(1);
+        let (above, level) = (self.level(uses - 1, rate), self.level(uses, rate));
+        let left = self.wait(uses, rate, next) + 1;
+        above.saturating_sub(left).max(level) as f32 / self.full_ms.get() as f32
+    }
+
+    /// The ms from `first` to the first instant at or after it at which a copy's `uses`-th use
+    /// comes back (`uses` above 0, at most one past `empty`).
+    fn wait(self, uses: u16, rate: WearRate, first: u32) -> u32 {
+        // In u32 alone (the arena has no 64-bit division).
+        let period = self.full_ms.get() - self.level(1, rate);
+        let (phase, past) = (self.level(uses - 1, rate) % period, first % period);
+        if phase >= past { phase - past } else { phase + (period - past) }
+    }
+
+    /// The uses that come back at the instants in first..=last.
+    fn restored_in(self, wear: ArtefactWear, rate: WearRate, first: u32, last: u32) -> ArtefactWear {
+        // Every count past the first at level 0 comes back at the same instant as that one.
+        let uses = wear.uses().min(self.empty(rate) + 1);
+        if uses == 0 {
+            return wear;
+        }
+        // Past the clock's top is past `last`.
+        let Some(mut at) = first.checked_add(self.wait(uses, rate, first)).filter(|&at| at <= last) else {
+            return wear;
+        };
+        let mut uses = uses - 1;
+        while uses != 0 {
+            match at.checked_add(self.level(uses - 1, rate) - self.level(uses, rate)) {
+                Some(next) if next <= last => at = next,
+                _ => break,
+            }
+            uses -= 1;
+        }
+        ArtefactWear::new(uses)
+    }
+}
+
 /// The kit list a Spring's movement nodes are in: movement_speed (0x2DBB50) reads it when the
 /// player's animations are selected (select_animations 0x2D9690), not every tick.
 pub const MOVEMENT_LIST: u32 = 4;
 
-/// The ticks of a place's shared movement kept (3.2 s): a re-simulated tick finds the tick
-/// before it.
-const HISTORY: usize = 64;
+/// One sample per place, owned by its active kit and player life. The native player snapshot saves and
+/// restores the sample for predictions, history rollbacks, replay seeks and joins; a sample the latest
+/// load did not give (a place it omits, a kit it switched) is gone (`vostok::side`).
+static MOVEMENTS: PlayerRecords<SharedSpringMovement, { srp_validate::MAX_PLAYERS }> = PlayerRecords::new(Slot::Place);
 
-/// One place's shared movement (what the shared Springs add to its list 4) at its recent ticks,
-/// each in the slot of its tick. Patch memory, not the world's: a game that loads a world (a late
-/// join, a resync) forgets it ([`MovementHistory::EMPTY`] at `world_load.loaded`), and a tick
-/// whose tick before is not kept is no change, so the loading game decides its first ticks as
-/// the games that went on.
-#[derive(Clone, Copy)]
-pub struct MovementHistory {
-    slots: [Option<(Tick, f32)>; HISTORY],
-}
-
-/// What a game knows of a place's shared movement at the tick before.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Before {
-    /// Not simulated here since this game's world was loaded (or the place's first tick, or one
-    /// past the history).
-    Unknown,
-    Known(f32),
-}
-
-impl MovementHistory {
-    pub const EMPTY: Self = Self { slots: [None; HISTORY] };
-
-    fn slot(tick: Tick) -> usize {
-        tick.0 as usize % HISTORY
-    }
-
-    fn before(&self, tick: Tick) -> Before {
-        let before = Tick(tick.0.wrapping_sub(1));
-        match self.slots[Self::slot(before)] {
-            Some((at, value)) if at == before => Before::Known(value),
-            _ => Before::Unknown,
-        }
-    }
-
-    /// Records `shared` at `tick`; whether it differs from the tick before's. A tick before that
-    /// is not kept is no change: every game answers so at a place's first tick, and a game that
-    /// just loaded the world answers so where the others compare with the tick they simulated
-    /// (the same answer unless the movement changed at exactly the load's tick). A function of
-    /// the two ticks' worlds otherwise: a re-simulated tick answers as its first simulation did.
-    pub fn changed(&mut self, tick: Tick, shared: f32) -> bool {
-        let before = self.before(tick);
-        self.slots[Self::slot(tick)] = Some((tick, shared));
-        match before {
-            Before::Unknown => false,
-            Before::Known(was) => was != shared,
-        }
-    }
-}
-
-/// Every place's shared movement history (the game's thread alone runs base_player::tick).
-static MOVEMENTS: [GameCell<MovementHistory>; Place::COUNT] =
-    [const { GameCell::new(MovementHistory::EMPTY) }; Place::COUNT];
-
-/// Resonance and Cascade at each player's tick before its animations (battery.carrier_tick
-/// 0x2DAAD3, right before tick_animations 0x2D8EE0): when the shared Springs' movement changed
-/// since the tick before (a carrier came into reach or left it, died, a Spring's state changed),
-/// the player's animations are selected again this tick, which takes the new movement speed
-/// in, as patch 94 does for Adrenalin. No change, no re-selection.
 pub fn on_movement_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let Some(tick) = artefact_skills::MovementTick::at(ctx) else {
-        return Flow::Continue;
-    };
-    let history = &MOVEMENTS[tick.place().index()];
-    let mut kept = history.get(ctx.thread());
-    let changed = kept.changed(tick.tick(), tick.shared());
-    history.set(ctx.thread(), kept);
-    if changed {
-        tick.reselect();
+    if let Some(tick) = artefact_skills::MovementTick::at(ctx) {
+        let key = tick.owner();
+        let value = tick.shared();
+        let previous = MOVEMENTS.get(ctx.thread(), key);
+        MOVEMENTS.set(ctx.thread(), key, value);
+        if previous.is_some_and(|previous| previous != value) {
+            tick.reselect();
+        }
     }
     Flow::Continue
 }
 
-/// A world loaded (`world_load.loaded`: a late join, a resync, a match's first world): every
-/// place's shared movement history forgotten, for the loaded world's ticks are not the ones it
-/// kept.
-pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    for history in &MOVEMENTS {
-        history.set(ctx.thread(), MovementHistory::EMPTY);
+pub fn on_movement_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(key) = artefact_skills::saving_player(ctx)
+        && let Some(value) = MOVEMENTS.get(ctx.thread(), key)
+    {
+        artefact_skills::write_movement(ctx, value);
     }
+    Flow::Continue
+}
+
+pub fn on_movement_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some((key, value)) = artefact_skills::loaded_movement(ctx) {
+        MOVEMENTS.loaded(ctx.thread(), key, value);
+    }
+    Flow::Continue
+}
+
+pub fn on_player_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    MOVEMENTS.constructed(ctx.thread(), carry_runtime::constructed(ctx));
     Flow::Continue
 }
 
@@ -461,12 +561,14 @@ pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// to which the shared Springs' nodes of that list are added.
 pub fn on_shared_modifier(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::shared_modifier(ctx);
+    crate::artefact_hunt::shared_modifier(ctx);
     Flow::Continue
 }
 
 /// The same in apply_modifiers' loop (0x2D5C18), for each of its indices.
 pub fn on_shared_modifiers(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::shared_modifiers(ctx);
+    crate::artefact_hunt::shared_modifiers(ctx);
     Flow::Continue
 }
 
@@ -554,41 +656,171 @@ pub fn on_spring_reload(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+pub fn on_wear_init(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::wear_init(ctx);
+    Flow::Continue
+}
+
+pub fn on_wear_spawn(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::wear_spawn(ctx);
+    Flow::Continue
+}
+
+pub fn on_wear_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::wear_save(ctx);
+    Flow::Continue
+}
+
+pub fn on_wear_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::wear_load(ctx);
+    Flow::Continue
+}
+
+pub fn on_wear_use(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::wear_use(ctx);
+    Flow::Continue
+}
+
+pub fn on_onyx_passive(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkillsOnOnyxPassiveExit> {
+    if artefact_skills::onyx_passive(ctx) { Flow::Exit(crate::vostok::ArtefactSkillsOnOnyxPassiveExit::Done) } else { Flow::Continue }
+}
+
+pub fn on_onyx_active(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkillsOnOnyxActiveExit> {
+    if artefact_skills::onyx_active(ctx) { Flow::Exit(crate::vostok::ArtefactSkillsOnOnyxActiveExit::Done) } else { Flow::Continue }
+}
+
+pub fn on_heal_amount(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::heal_amount(ctx);
+    Flow::Continue
+}
+
+pub fn on_wear_glow(ctx: &mut Context<'_>) -> Flow<crate::vostok::ArtefactSkillsOnWearGlowExit> {
+    if artefact_skills::wear_glow(ctx) { Flow::Exit(crate::vostok::ArtefactSkillsOnWearGlowExit::Selected) }
+    else { Flow::Continue }
+}
+
+pub fn on_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::fall(ctx);
+    Flow::Continue
+}
+
+pub fn on_fatal_fall(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::fatal_fall(ctx);
+    Flow::Continue
+}
+
+/// The Pilgrim container's restoration at each player's tick ([`Restoration`]).
+pub fn on_restore_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    artefact_skills::restore(ctx);
+    Flow::Continue
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_shared_movement_reselects_on_a_change_only() {
-        let mut history = MovementHistory::EMPTY;
-        // The first tick (nothing kept before it) is no change; then each against the one before.
-        assert!(!history.changed(Tick(19), 0.05), "a first tick: no change, whatever is shared");
-        let mut history = MovementHistory::EMPTY;
-        assert!(!history.changed(Tick(20), 0.0));
-        assert!(history.changed(Tick(21), 0.05), "a carrier came into reach");
-        assert!(!history.changed(Tick(22), 0.05), "no change");
-        assert!(history.changed(Tick(23), 0.0), "the carrier left or died");
-        assert!(!history.changed(Tick(24), 0.0));
-        // A re-simulation from tick 21: each tick against its own tick before, as at first.
-        assert!(history.changed(Tick(21), 0.05));
-        assert!(!history.changed(Tick(22), 0.05));
-        assert!(history.changed(Tick(23), 0.0));
-        // ...and a re-simulated world where the carrier stayed: tick 23 no longer changes.
-        assert!(!history.changed(Tick(23), 0.05));
-        assert!(history.changed(Tick(24), 0.0), "tick 24 now sees tick 23's 0.05");
-        // A gap (one past the history): no change.
-        assert!(!history.changed(Tick(24 + HISTORY as u32), 0.15));
-        assert!(!history.changed(Tick(1000), 0.0));
-        // A load forgets it: the loading game's first tick is no change, as for a game that went
-        // on through a steady 0.05; its next ticks compare as everyone's.
-        let mut went_on = MovementHistory::EMPTY;
-        for at in 30..40 {
-            went_on.changed(Tick(at), 0.05);
+    fn a_restoration_brings_power_back_at_its_share_per_second() {
+        use WearRate::{Master, Standard};
+        let one = Restoration::per_second(0.0008).unwrap();
+        assert_eq!(one.full_ms(), 1_250_000);
+        assert_eq!(Restoration::per_second(0.0016).unwrap().full_ms(), 625_000);
+        for none in [0.0, -1.0, f32::NAN, f32::NEG_INFINITY] {
+            assert_eq!(Restoration::per_second(none), None, "{none}");
         }
-        let mut loaded = MovementHistory::EMPTY;
-        assert_eq!(loaded.changed(Tick(40), 0.05), went_on.changed(Tick(40), 0.05));
-        assert_eq!(loaded.changed(Tick(41), 0.0), went_on.changed(Tick(41), 0.0));
-        assert!(loaded.changed(Tick(42), 0.05) && went_on.changed(Tick(42), 0.05));
+        assert_eq!(Restoration::per_second(f32::INFINITY).unwrap().full_ms(), 1);
+        assert_eq!(Restoration::per_second(1e-9).unwrap().full_ms(), u32::MAX);
+        // A level is the time from no power to the copy's: 1250 s x kept^uses.
+        let levels = |rate| (0..5).map(|uses| one.level(uses, rate)).collect::<std::vec::Vec<_>>();
+        assert_eq!(levels(Standard), [1_250_000, 1_000_000, 800_000, 640_000, 512_000]);
+        assert_eq!(levels(Master), [1_250_000, 1_125_000, 1_012_500, 911_250, 820_125]);
+        // Each tick's uses back, ending at `now`.
+        let tick = |rate, uses: u16, now: u32, elapsed| one.restored(ArtefactWear::new(uses), rate, GameTime(now), elapsed).uses();
+        // One use spent: back at the multiples of 250 s (the step from 80 % to full), 125 s at the
+        // Master's (90 %).
+        assert_eq!((tick(Standard, 1, 249_950, 50), tick(Standard, 1, 250_000, 50), tick(Standard, 1, 250_050, 50)), (1, 0, 1));
+        assert_eq!((tick(Master, 1, 124_999, 50), tick(Master, 1, 125_049, 50)), (1, 0));
+        assert_eq!(tick(Standard, 1, 250_000, 0), 1);
+        assert_eq!(tick(Standard, 0, 250_000, 50), 0);
+        // Three spent: the first back when the line reaches 64 % (50 s past a multiple of 250 s), the
+        // next 200 s later (64 % to 80 %), the last 250 s after that.
+        let mut uses = 3;
+        let mut changes = std::vec::Vec::new();
+        for now in (1_050..=1_000_000).step_by(50) {
+            let next = tick(Standard, uses, now, 50);
+            if next != uses {
+                changes.push((now, next));
+            }
+            uses = next;
+        }
+        assert_eq!(changes, [(50_000, 2), (250_000, 1), (500_000, 0)]);
+        // Any split of the same time gives back the same: 50 ms ticks, uneven ones, one long one.
+        let run = |rate, uses, steps: &[u32]| {
+            let mut now = 1_000u32;
+            steps.iter().fold(uses, |uses, &step| {
+                now += step;
+                tick(rate, uses, now, step)
+            })
+        };
+        for total in [49_000, 50_000, 250_000, 1_000_000, 1_700_000] {
+            let even = std::vec![50; total as usize / 50];
+            let mut uneven = std::vec::Vec::new();
+            let mut left = total;
+            for step in [33, 17, 50, 1, 49, 7, 4_000].iter().cycle() {
+                if left == 0 {
+                    break;
+                }
+                let step = (*step).min(left);
+                uneven.push(step);
+                left -= step;
+            }
+            for rate in [Standard, Master] {
+                for uses in [1, 2, 7, 40, 500] {
+                    let all = [run(rate, uses, &even), run(rate, uses, &uneven), run(rate, uses, &[total])];
+                    assert!(all.iter().all(|&left| left == all[0]), "{total} {rate:?} {uses}: {all:?}");
+                }
+            }
+        }
+        // However many are spent, it is full within 1250 s and the first step (P: 250 s).
+        for rate in [Standard, Master] {
+            for uses in [1, 5, 63, 64, 1_000, u16::MAX] {
+                assert_eq!(tick(rate, uses, 1_500_000, 1_500_000), 0, "{rate:?} {uses}");
+            }
+        }
+        // Spent without end: the uses below a ms of the line all come back at once, at the first
+        // multiple of 250 s; the next one by the step above them.
+        let empty = one.empty(Standard);
+        assert_eq!((one.level(empty - 1, Standard) > 0, one.level(empty, Standard)), (true, 0));
+        assert_eq!(tick(Standard, 1_000, 249_999, 249_999), 1_000);
+        assert_eq!(tick(Standard, 1_000, 250_000, 250_000), empty);
+        // The clock's wrap: a tick over it gives back what the two ticks either side do.
+        for (uses, now, elapsed) in [(1, 10, 20), (5, 300_000, 900_000), (60, 5, 2_000_000)] {
+            let first = elapsed - now - 1;
+            let split = tick(Standard, tick(Standard, uses, u32::MAX, first), now, now + 1);
+            assert_eq!(tick(Standard, uses, now, elapsed), split, "{uses} {now} {elapsed}");
+        }
+    }
+
+    #[test]
+    fn the_shown_line_climbs_to_each_use_as_it_comes_back() {
+        use WearRate::{Master, Standard};
+        let one = Restoration::per_second(0.0008).unwrap();
+        let line = |rate, uses, now| one.line(ArtefactWear::new(uses), rate, GameTime(now)) * 1_250_000.0;
+        // Three spent, back at 50 s, 250 s and 500 s: the line reaches each level a ms before.
+        assert_eq!([line(Standard, 3, 0), line(Standard, 3, 49_999)], [750_000.0, 799_999.0]);
+        assert_eq!([line(Standard, 2, 50_000), line(Standard, 2, 249_999)], [800_000.0, 999_999.0]);
+        assert_eq!([line(Standard, 1, 250_000), line(Standard, 0, 250_000)], [1_000_000.0, 1_250_000.0]);
+        // A first use whose instant is further than its step: its level until the line reaches it.
+        assert_eq!(line(Master, 5, 36_250), 820_125.0);
+        // Ticked and shown together, the line only climbs, and to full.
+        let (mut uses, mut shown) = (3, 0.0);
+        for now in (50..=500_000).step_by(50) {
+            uses = one.restored(ArtefactWear::new(uses), Standard, GameTime(now), 50).uses();
+            let at = line(Standard, uses, now);
+            assert!(at >= shown, "{now}: {at} < {shown}");
+            shown = at;
+        }
+        assert_eq!((uses, shown), (0, 1_250_000.0));
     }
 
     #[test]

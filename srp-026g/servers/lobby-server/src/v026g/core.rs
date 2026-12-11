@@ -25,7 +25,7 @@
 //!   its client to connect again, through the match of a player who was in
 //!   one: `away` has the rule.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -34,7 +34,7 @@ use session::v026g::replays::Replays;
 use session::v026g::rewards::Results;
 use session::v026g::wire::{self, SignInInfo};
 use session::v026g::{Account, GameAccounts, bonus, premium, quests, tutorial};
-use session::{LockExt, SessionHold, SessionStore};
+use session::{LockExt, SessionEnd, SessionHold, SessionStore};
 use survarium::v026g::drops::Rng;
 use survarium::v026g::lobby::requests::{self, ClientMessage, ParseError};
 use survarium::v026g::lobby::{self, LobbyPick, MINUTES_TO_MAINTENANCE, ServerMessage, WireError};
@@ -49,8 +49,8 @@ use super::{Inbox, Notice, Settings};
 /// refused or closed): datagrams from more addresses are dropped.
 const MAX_LINKS: usize = 4096;
 const MAX_CLOSING: usize = 256;
-/// The online counts go to each client again this often, changed or not,
-/// and once more on the first pass after its sign-in.
+/// The online counts go to each client in the lobby again this often,
+/// changed or not, and once more on the first pass after its sign-in.
 const ONLINE_STATS_EVERY: Duration = Duration::from_secs(5);
 /// How long a link being signed out waits for its `AA` to be acked.
 const SIGN_OUT_WAIT: Duration = Duration::from_secs(1);
@@ -109,6 +109,9 @@ pub(super) struct Player<'a> {
     pub squad_serial: Option<u64>,
     /// The silver the client has.
     pub money_sent: u32,
+    pub item_rolls: Option<std::collections::BTreeMap<u32, (u32, u32, bool)>>,
+    /// The weapons' names the client has (`item_names`), by item id.
+    pub item_names_sent: Vec<(u32, String)>,
     /// The count of ranked players the client's ranking page has.
     pub ranked_sent: u32,
     /// The ranking pages it was sent, newest last, as (the index of the
@@ -239,11 +242,13 @@ pub(super) struct Core<'a> {
     /// The choices of a match against bots held for the players' Play, by
     /// account, kept a while after they ran out (`pvb`).
     pub pvb_holds: HashMap<u32, super::pvb::Hold>,
+    /// Per-account PvB re-queue cooldown after an AFK/zero-activity kick from a
+    /// bot match: until this instant, solo PvB and private rooms with bots are
+    /// refused (`SRP_PVB_AFK_COOLDOWN_S`).
+    pub pvb_cooldowns: HashMap<u32, Instant>,
     /// The match against bots being made, by the queue's match id: what
     /// it was chosen with (`pvb`, `play::launch`).
     pub pvb_launching: HashMap<u32, super::pvb::Choice>,
-    /// The bots' kits and when they were gathered (`play::Core::bot_kits`).
-    pub bot_kits: Option<(Instant, std::sync::Arc<session::v026g::bot_kits::BotKits>)>,
     /// "Watch replay" (`replay`): the process's replays, if srp gave them.
     pub replays: Option<&'a Replays>,
     /// The rooms (`rooms`).
@@ -257,12 +262,12 @@ pub(super) struct Core<'a> {
     /// When a member who came while its room's match is played goes into
     /// it (`RoomRules::late_join_wait` after it came, or at once on its ask).
     pub room_join_at: HashMap<u32, Instant>,
-    /// Each member's room at the last tick: who came and went is said in
-    /// the room's chat (`room_chat`).
-    pub room_seen: HashMap<u32, u32>,
     /// A member (or one queued) whose game started anew, until its new
     /// game is told the room: by then, or it loses the place (`rooms`).
     pub room_unseen: HashMap<u32, Instant>,
+    /// The general chat's view: its last lines, the oldest first
+    /// (`room_chat::GENERAL_KEPT`).
+    pub general_chat: VecDeque<super::room_chat::Line>,
 }
 
 impl<'a> Core<'a> {
@@ -305,15 +310,15 @@ impl<'a> Core<'a> {
             // which a window still open may name: the keys start at the
             // time.
             pvb_holds: HashMap::new(),
+            pvb_cooldowns: HashMap::new(),
             pvb_launching: HashMap::new(),
-            bot_kits: None,
             replays: None,
             rooms: Default::default(),
             room_launching: HashMap::new(),
             room_codes: HashMap::new(),
             room_join_at: HashMap::new(),
-            room_seen: HashMap::new(),
             room_unseen: HashMap::new(),
+            general_chat: VecDeque::new(),
         }
     }
 
@@ -415,6 +420,8 @@ impl<'a> Core<'a> {
         match push {
             Ok(push) => {
                 self.send_all(who.addr, push);
+                self.sync_item_rolls(who, None);
+                self.sync_item_names(who, survarium::v026g::lobby::item_names::OwnNames::Push);
                 if let Some(player) = self.player_mut(who.addr) {
                     player.money_sent = balance;
                 }
@@ -466,7 +473,7 @@ impl<'a> Core<'a> {
                 Event::Disconnected => {
                     // The transport still owes the client its confirm: the
                     // link goes on the next pass.
-                    self.retire(from, "its client left", true);
+                    self.retire(from, "its client left", Some(SessionEnd::SignedOut));
                     break;
                 }
             }
@@ -556,7 +563,7 @@ impl<'a> Core<'a> {
                  server takes {} and later; refused, and its session ended",
                 self.settings.min_patch_revision
             );
-            self.store.end_session(session_id);
+            self.store.end_session(session_id, SessionEnd::Lapsed);
             self.refuse_sign_in(from, transport, now);
             return;
         }
@@ -586,14 +593,14 @@ impl<'a> Core<'a> {
             if same_session {
                 still_in_match = self.player(old).and_then(|player| player.in_match);
                 log::info!("{login_name} connected to the lobby again from {from}");
-                self.retire(old, "its client connected again", false);
+                self.retire(old, "its client connected again", None);
                 if let Some(link) = self.links.get_mut(&old) {
                     link.transport.kick(now);
                 }
             } else {
                 // Its game started anew (closed, crashed): a new session, but
                 // the same player, whose room keeps it.
-                self.sign_out(old, "its account signed in again", now, false);
+                self.sign_out(old, "its account signed in again", now, SessionEnd::Replaced);
             }
         }
 
@@ -634,11 +641,17 @@ impl<'a> Core<'a> {
         };
         self.accounts.mark_dirty(account_id);
         // With no account locked: the ranking locks each in turn.
-        let ranking = self.accounts.ranking();
-        let place = ranking
-            .iter()
-            .position(|row| row.0 == account_id)
-            .map_or(0, |index| index as u32 + 1);
+        let ranking = self.accounts.ranking(unix);
+        let own = match ranking.iter().position(|row| row.account_id == account_id) {
+            Some(index) => wire::OwnRow {
+                place: index as u32 + 1,
+                favourite: ranking[index].favourite,
+            },
+            None => wire::OwnRow {
+                place: 0,
+                favourite: None,
+            },
+        };
         let online = self.online_counts();
         let (push, balance) = {
             let game = game.locked();
@@ -646,7 +659,7 @@ impl<'a> Core<'a> {
                 now: unix,
                 need_shop_items,
                 ranked_players: ranking.len() as u32,
-                place,
+                own,
                 players_online: online.0,
                 games_online: online.1,
                 minutes_to_maintenance: online.2,
@@ -697,6 +710,8 @@ impl<'a> Core<'a> {
             squad_sent: None,
             squad_serial: None,
             money_sent: balance,
+            item_rolls: None,
+            item_names_sent: Vec::new(),
             ranked_sent: ranking.len() as u32,
             ranked_shown: Vec::new(),
             online_sent: online,
@@ -734,19 +749,23 @@ impl<'a> Core<'a> {
             .iter()
             .take(lobby::RANKING_PAGE_ROWS)
             .map(|row| lobby::Ranked {
-                name: row.1.clone(),
-                rating: row.2,
-                rating_before: row.3,
+                name: row.name.clone(),
+                favourite: row.favourite,
             })
             .collect();
         if let Some(flush) = lobby::ranking_flush(&top) {
             self.send_made(from, flush);
         }
+        // The movie's guesses wait on marks sent before this link: none
+        // will be answered (`lobby-prediction.md`).
+        self.send_made(from, lobby::action_answer(lobby::ActionAnswer::Reset));
         log::info!("{name} (account {account_id}) signed in to the lobby from {from}");
 
         // What needs other accounts: the friend and ignore lists, which the
         // client never asks for, friend requests that waited, the squad.
         if let Some(who) = self.who(from) {
+            // The items' and loadouts' names: the movie drops its renames not answered.
+            self.reset_names(&who);
             self.push_friends(&who);
             self.push_ignored(&who);
             self.waiting_requests(&who);
@@ -759,6 +778,10 @@ impl<'a> Core<'a> {
         // A match that ended while the account was away: its screen. The
         // sign-in's pushes carried the account as the match left it.
         self.show_results(from, true);
+        // A game started anew: the general chat's view (`social`).
+        if anew {
+            self.general_history(from, account_id, now);
+        }
         // The operator's text that stands (`Inbox::set_admin_text`).
         if let Some((first, second)) = self.inbox.admin_text() {
             self.send(from, lobby::admin_text(&first, &second));
@@ -781,15 +804,13 @@ impl<'a> Core<'a> {
     // ------------------------------------------------------------- the end
 
     /// The player of a link is no more: out of its clan team's wait, and
-    /// (unless its game goes on with another link) its session and its
-    /// room ended. The link itself stays for the transport to finish.
-    pub fn retire(&mut self, addr: Peer, why: &str, end_session: bool) {
-        self.retire_link(addr, why, end_session, end_session);
-    }
-
-    /// [`Self::retire`], its room ended or not apart from its session (an
-    /// account that signed in again from a game started anew keeps it).
-    fn retire_link(&mut self, addr: Peer, why: &str, end_session: bool, room_ends: bool) {
+    /// with `end` (none while its game may go on with another link) its
+    /// session ended, and its room unless a newer game of the account took
+    /// its place (it keeps it). The link itself stays for the transport to
+    /// finish.
+    pub fn retire(&mut self, addr: Peer, why: &str, end: Option<SessionEnd>) {
+        let end_session = end.is_some();
+        let room_ends = end.is_some_and(|end| end != SessionEnd::Replaced);
         let Some(link) = self.links.get_mut(&addr) else {
             return;
         };
@@ -808,10 +829,10 @@ impl<'a> Core<'a> {
         if room_ends {
             self.room_gone(player.account_id);
         }
-        if end_session {
-            // It leaves its squad with it; a seat in a match is kept by the
-            // store until the match is over.
-            self.store.end_session(player.session_id);
+        if let Some(end) = end {
+            // A seat in a match is kept by the store until the match is
+            // over; its squad, unless it signed out (`SessionEnd`).
+            self.store.end_session(player.session_id, end);
         }
         self.squads_dirty = true;
         log::info!(
@@ -823,11 +844,9 @@ impl<'a> Core<'a> {
 
     /// Sign a player out from this side: `AA` (the client goes to its login
     /// screen with `st_login_menu_status_sign_in_already_online`), then the
-    /// disconnect.
-    /// `room_ends`: its room ends with it (not for an account that signed in
-    /// again).
-    pub fn sign_out(&mut self, addr: Peer, why: &str, now: Instant, room_ends: bool) {
-        self.retire_link(addr, why, true, room_ends);
+    /// disconnect; its session ends for `end` ([`Self::retire`]).
+    pub fn sign_out(&mut self, addr: Peer, why: &str, now: Instant, end: SessionEnd) {
+        self.retire(addr, why, Some(end));
         if let Some(link) = self.links.get_mut(&addr) {
             let serial = link.push(lobby::signed_out());
             link.stage = Stage::Leaving {
@@ -843,7 +862,7 @@ impl<'a> Core<'a> {
     /// restart of srp).
     pub fn shutdown(&mut self) {
         for addr in self.players() {
-            self.retire(addr, "the lobby stopped", false);
+            self.retire(addr, "the lobby stopped", None);
         }
         self.links.clear();
     }
@@ -859,6 +878,7 @@ impl<'a> Core<'a> {
             self.next_tick = now + self.settings.tick;
             self.tick(now);
         }
+        self.squads_changed();
         if self.squads_dirty {
             self.refresh_squads();
         }
@@ -913,7 +933,7 @@ impl<'a> Core<'a> {
                     .map(|datagram| (*addr, datagram)),
             );
             if link.transport.state() == State::Closed {
-                gone.push((*addr, "its link closed", true));
+                gone.push((*addr, "its link closed", Some(SessionEnd::SignedOut)));
             } else {
                 // A player in a match that runs has longer: its client may
                 // be loading its level (`away`).
@@ -931,8 +951,8 @@ impl<'a> Core<'a> {
         for addr in silent {
             self.link_went_silent(addr, now);
         }
-        for (addr, why, end_session) in gone {
-            self.retire(addr, why, end_session);
+        for (addr, why, end) in gone {
+            self.retire(addr, why, end);
             self.links.remove(&addr);
         }
         datagrams
@@ -950,7 +970,7 @@ impl<'a> Core<'a> {
             })
             .collect();
         for addr in ended {
-            self.sign_out(addr, "its session ended", now, true);
+            self.sign_out(addr, "its session ended", now, SessionEnd::Kicked);
         }
 
         self.check_matches(now);
@@ -962,7 +982,7 @@ impl<'a> Core<'a> {
         let online = self.online_counts();
         let accounts = self.accounts.len();
         if accounts != self.ranked.0 {
-            self.ranked = (accounts, self.accounts.ranking().len() as u32);
+            self.ranked = (accounts, self.accounts.ranked() as u32);
         }
         let ranked = self.ranked.1;
         for addr in self.players() {
@@ -992,20 +1012,25 @@ impl<'a> Core<'a> {
             // 0x9F is the one message sent once and never again
             // (transport.md §4.1), and until the client has one its Play
             // is off (it takes the minutes to maintenance as 0,
-            // `social.md` §4): it is repeated.
-            let stats_due = player
-                .online_at
-                .is_none_or(|at| now.saturating_duration_since(at) >= ONLINE_STATS_EVERY);
+            // `social.md` §4): it is repeated. Not in a match: Play is off
+            // there, and each 0x9F has the client log why (`PlayBtn
+            // disabled reason is: state=2`, social.md §2.2); the counts go
+            // when it is back in the lobby.
+            let stats_due = player.in_match.is_none()
+                && (online != online_sent
+                    || player
+                        .online_at
+                        .is_none_or(|at| now.saturating_duration_since(at) >= ONLINE_STATS_EVERY));
             // The web page, or a match's rewards, changed the balance.
             if balance != money_sent {
                 self.send(addr, lobby::money(balance));
             }
-            if online != online_sent || stats_due {
+            if stats_due {
                 self.send(addr, lobby::online_stats(online.0, online.1, online.2));
             }
             if let Some(player) = self.player_mut(addr) {
                 player.money_sent = balance;
-                if online != online_sent || stats_due {
+                if stats_due {
                     player.online_sent = online;
                     player.online_at = Some(now);
                 }
@@ -1042,7 +1067,8 @@ impl<'a> Core<'a> {
                 match_id,
                 account_id,
                 name,
-            } => self.idle_removed(match_id, account_id, &name),
+                vs_bots,
+            } => self.idle_removed(match_id, account_id, &name, vs_bots, now),
             Notice::AccountChanged { account_id } => {
                 self.refresh_nickname(account_id);
                 let Some(who) = self.who_is(account_id) else {

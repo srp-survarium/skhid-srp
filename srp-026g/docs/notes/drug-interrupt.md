@@ -16,6 +16,9 @@ healing stops." Exe patch 84 (`client-patches/rust/patches/src/drug_interrupt.rs
 - **Hit in the active time:** it stops at once. What it healed so far stays, injuries it removed
   stay removed.
 - **The unit stays used.** It was taken at the press, as before. Another drug can be used at once.
+- **The Black Market Medkit is not stopped** (the owner, 2026-12-03): its heal ends at the hit and the
+  painkiller's effect, its relief, starts there (`medicines.md`, "The Black Market Medkit's painkiller
+  effect"); a bullet in its relief does nothing.
 - **A bullet** is a hit of type `ranged`: every round of every gun (no 0.26g ammo sets
   `damage_type`, so all are ranged). Melee hits (blunt), grenades and the trap (explosive,
   slash), falls (blunt) and anomalies (fire, radiation, toxic, shock) do not stop a drug.
@@ -56,7 +59,7 @@ healing stops." Exe patch 84 (`client-patches/rust/patches/src/drug_interrupt.rs
 - Site `player.hit_applied` (0x2D9CB1, a lohook of 6 bytes): `base_player::hit_impl` (0x2D9B90)
   after `damage_model::hit_body_part` (0x2E5080) said 1, which it says when the damage left by
   armour and protectors is above 0.0. EBX the victim, ESI the `hit_info` (+1Ch the hit type,
-  +3Ch the time).
+  +3Ch the time). Patch 177 (`breath-hit.md`) shares the site, after this one.
 - Hit type 0 (`ranged`, `survarium::hit_type` 0x304370: ranged, blunt, slash, explosive, toxic,
   radiation, fire, shock) only.
 - Each of the victim's 23 inventory slots holding a drug (vtable 0xA1C79C) in use (+2B0h) with
@@ -94,3 +97,5 @@ healing stops." Exe patch 84 (`client-patches/rust/patches/src/drug_interrupt.rs
   time, the active time, the last unit, a natural end, a death and the respawn after it, a
   rollback, another drug), `scripts/consumable-activity/check.sh` (the movie in Ruffle: red,
   not red, the last unit, the clean-up), the patch's unit tests.
+- Counted on 949 + 446 recorded matches: every early end of a bots' medkit course is a new hit record (828) or the
+  holder's death (853); none other. The painkiller is never stopped by a hit (0 of 465 early ends).

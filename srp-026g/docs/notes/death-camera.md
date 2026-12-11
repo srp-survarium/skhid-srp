@@ -16,7 +16,8 @@ mouse button? Scroll shouldn't work though".
   character view: the right button (and the 5th and 7th) turns at once; the left button
   turns once it has moved more than 8 units, so a click on a kit still picks it. During the
   drag the cursor is off the screen (a drag begun on a kit picks nothing) and it is back where
-  the drag began at the release.
+  the drag began at the release. Not while the main menu (Esc) is open over the kits: its
+  moves and clicks are its pointer's (kit-change-before-start.md).
 - **Effect (the owner, after the first test, 2026-10-21: "sometimes you can see inside of
   models"; "still orbit around eyes but take a pose into consideration"):** the camera stays
   at the corpse's eyes and the drag turns it as the head would turn, relative to the head's

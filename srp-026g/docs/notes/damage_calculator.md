@@ -24,9 +24,18 @@ number from the game data, the rules as the client's hit code applies them. Buil
   its four tiles are in the healing section, for the recovery it gives. Under the doll: the hit
   part's pool and pain only, after the stepper's shot, tagged when each kills or breaks.
   Armour bonuses always shown, for the item on the part being hit only, under its icon and its
-  armour on each part it covers (after the bonuses; the part being hit marked).
+  armour on each part it covers (after the bonuses; the part being hit marked). An item whose
+  bullet armour there is 0 counts as on it (a backpack's back: its Back armor bonus adds to the
+  jacket's back).
 - Armour slots pick as the weapons do: the lobby icons, by level, with search.
 - A closed helmet (or an exo suit) takes the slots its model covers: their cards are locked.
+- Shot sequence (players 2026-12-08, owner: "we already have a toggle ... just that it should extend to the
+  sequence"): shots one after another, each a body part and, if given, its own distance, at the target as
+  picked (armour, the Anesthetic, Onyx, skills, the pain already taken); after the last, the same part
+  again until the target falls. Five shots at most (a longer list saved before starts again). A row a
+  bullet (#1, #2, …), five at most (the line above says the shot that
+  kills): pain, body and head after it, the killing row marked.
+  Presets: head + body, body only, arms. No regeneration between shots.
 - Map: every map the Maps tab has (its names, its order), the game's minimap or the top-down render (a toggle, the minimap first), cropped to the play area (the native minimap's), at most 75% of the
   window's height; two clicks for the distance; the distance slider moves the target along the
   same line. On a wide screen (1700 px and up) it sits between shooter and target.
@@ -38,12 +47,14 @@ number from the game data, the rules as the client's hit code applies them. Buil
   "those should all be togglable", "I want this to be combinable"): everything that changes the
   healing section's numbers is picked there, each on or off in any mix, and both tables follow:
   - the Larkspurs carried, none to four (item tiles; each adds its own regeneration callback);
-  - a booster with a regeneration bonus (the Rations: speed +15 %, the delay −2 s, the limit
-    +100 %), an item tile; hovering it (or focusing it; on a phone, a tap) shows its card, the
+  - a booster with a regeneration bonus (the Rations: speed +30 %, the delay −1 s; the data's values),
+    an item tile; hovering it (or focusing it; on a phone, a tap) shows its card, the
     name and its built-in bonuses as the lobby lists them (the owner: "when I hover over rations,
     I want to see what they do", "helper window");
-  - the Regeneration bonus of each slot that takes one (jacket, trousers, backpack), a button per
-    grade as the armour bonuses have; a piece carries one bonus of a kind;
+  - the Regeneration bonus of each slot with pieces that roll it or have it built in, a button per
+    grade a piece there can carry, as the armour bonuses have (jacket and trousers roll it, some
+    jackets and backpacks have it built in; a slot where none rolls it is marked "built in"; the row's
+    card names the items with it built in); a piece carries one bonus of a kind;
   - the medical skills, a button per rank: Metabolism (the delay), Strong Bones (a leg's or
     hand's maximum), Medical Training and Take Cover (what a medicine heals; Take Cover's ranks
     count as crouched), Fast Bandaging (the wait before a medicine works). Each has its lobby
@@ -80,8 +91,8 @@ number from the game data, the rules as the client's hit code applies them. Buil
   Concrete). One wall. Each group is materials of `game_materials/game.materials` with one `armor`
   (read from the data; a group whose materials differ stops the build).
 - The wall's rule is the game's (`bullet::try_pierce` 0x32D960, `update_bullet_position`
-  0x32EE90): k = 1 − (1 − clamp((P − A) / A, 0, 1))², 1 for A = 0; k ≤ 0 stops the bullet ("does
-  not get through", one line). Else damage, penetration and speed × k, then damage and penetration
+  0x32EE90; exe patch 175): k = 1 − q³ (2 − q), q = A / P, 1 for A = 0; k ≤ 0 (P ≤ A) stops the bullet ("does
+  not get through", one line). Else damage, penetration and speed × k, then damage
   no higher than the falloff gives at the slower speed. Every result (doll, tables, chart) is
   behind the wall; the formula section has it as one step.
 - Not modelled: ricochets, the wall's deflection, explosions, anomalies.

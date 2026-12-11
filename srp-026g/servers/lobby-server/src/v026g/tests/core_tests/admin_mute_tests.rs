@@ -44,6 +44,7 @@ fn mute(world: &World, index: usize, until: Option<u64>) {
     let ban = Ban {
         until,
         reason: "spam".to_owned(),
+        told: None,
     };
     assert!(world.store.mute_chat(account_id, ban));
 }
@@ -65,8 +66,20 @@ fn a_muted_player_reaches_nobody_in_the_lobby_and_is_told_on_each_channel() {
         world.ask(client, request::ranking(ROOM_CHAT, 1));
     }
     let (alice_id, bob_id) = (world.ids[alice].0, world.ids[bob].0);
-    world.store.squads().invite_accepted(alice_id, bob_id);
-    world.store.squads().add(alice_id, bob_id).unwrap();
+    world
+        .store
+        .squad(session::SquadEvent::InviteAccepted {
+            inviter: alice_id,
+            invited: bob_id,
+        })
+        .unwrap();
+    world
+        .store
+        .squad(session::SquadEvent::Add {
+            commander: alice_id,
+            member: bob_id,
+        })
+        .unwrap();
     for client in [alice, bob, carol] {
         world.take(client);
     }
@@ -97,7 +110,7 @@ fn a_muted_player_reaches_nobody_in_the_lobby_and_is_told_on_each_channel() {
     // The room keeps none of them: Bob's tab, asked again, has no "hello"
     // past the ones before the mute.
     world.ask(bob, request::ranking(ROOM_CHAT, 1));
-    let kept = lines(world.take(bob));
+    let kept = kept_lines(&world.take(bob), KeptView::Room);
     assert_eq!(
         kept.iter()
             .filter(|(_, _, body)| body == "muted for spam")

@@ -14,8 +14,40 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- An Arms Race client's first snapshot can name a gun held by a prepared kit
+  before the world activates its place. The native load results for the
+  December 4 live match are in the [work log](RUST-CLIENT-WORK.md).
+
+- Arms Race now uses the match's animation registry for precooked ladder weapons. The
+  December 4 [work log](RUST-CLIENT-WORK.md) records the crash reproduction and local tests.
+
+- Freeze Tag now resumes a frozen animation at the thaw tick across rollback
+  and snapshot load. The native lifecycle regression and the recorded split
+  are documented in the December 2 [work log](RUST-CLIENT-WORK.md).
+
+- The 32-bit startup region filler now probes the upper reservation boundary.
+  Wine 11.23 played five complete server recordings across two maps with the
+  standard pools in a local client build. [Startup memory](notes/startup_memory.md) and the work
+  log record the test scope.
+
+- The standalone observer-turn change puts recent signed yaw in the player
+  snapshot. The 225 ms history covers eased turns and earlier bullet crossings.
+  The Rust client uses it for third-person draw, damage bones and
+  bullet crossings on the existing simulation clock. Build and play evidence
+  is in the December 1 [work log](RUST-CLIENT-WORK.md).
+
+- The owner accepted the standing turns on the 20 Hz match clock. Evaluate the
+  visible pose at draw time and test the hit pose at the bullet crossing time.
+  The extreme-turn trials exercise signed input through 360° and immediate
+  reversals. The local 0.26 client now evaluates planted feet, leg IK and hip
+  weight transfer on the same timeline. The December 1 work log records the
+  native replay measurements and the limits of between-tick hit reconstruction.
+
 - Preserve current wire formats, deterministic gameplay and replay behavior
   during ports. Make intentional behavior changes separately.
+- Retail movement audio follows its own authored cadence. Keep the 0.26g body
+  clock, visual foot contacts and damage-bone timing in the native simulation. The sprint sound
+  clock is listener-side presentation state.
 - Migrate P2P early, keeping it opt-in. Complete the match runtime before the
   broader login/lobby and UI integration.
 - Use the existing Rust arena and generated hooks, with raw bindings confined to
@@ -93,6 +125,10 @@ Establish capacity/overflow contracts from the supported native traffic before
 transport cutover. Do not silently discard confirmed inputs on exhaustion.
 Native snapshots initially remain opaque owned resources with paired
 construction/destruction. Their representation is a later replacement.
+
+The oxygen tank has no quick key (the walk skips the back; its press is the
+input snapshot's bit 29 command). Native and lobby harness evidence is recorded
+in the December 9 work log.
 
 ## Work packages and status
 

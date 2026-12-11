@@ -27,6 +27,7 @@ use updater_logic::manifest::parse_manifest;
 use updater_logic::pipe::state;
 use updater_logic::revision::{HEADERS_LEN, Revision, SITE_LEN, revision_of, site_offset};
 use updater_logic::sha256::to_hex;
+use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 
 use crate::http::{self, HttpError};
@@ -158,8 +159,9 @@ fn hex(sha256: &Option<[u8; 32]>) -> String {
 /// After the update's last message, until the launcher closes (PLAY starts
 /// the game and closes it too): the server asked every [`WATCH_MS`]; the
 /// launcher started anew when the update must run again (above). Ends also
-/// when "Allow torrent" changes: the pass runs again in this window.
-pub fn watch(session: &mut Session, layout: &Layout, product: &str, seen: &Seen) {
+/// when "Allow torrent" changes: the pass runs again in this window. `site`:
+/// the run's route to the server.
+pub fn watch(session: &mut Session, layout: &Layout, product: &str, seen: &Seen, site: &SiteRoute) {
     let server = seen.server();
     match seen {
         Seen::Site { archive, min_revision, .. } => log!(
@@ -179,7 +181,7 @@ pub fn watch(session: &mut Session, layout: &Layout, product: &str, seen: &Seen)
     share(session, layout);
     while session.pipe.is_some() && session.pause(WATCH_MS) {
         share(session, layout);
-        let result = http::get(server, "/api/client-files", 4096, &mut |_, _| {
+        let result = http::get(site, server, "/api/client-files", 4096, &mut |_, _| {
             session.pump()
         });
         let why = match result.as_ref().map(|body| parse_manifest(body)) {

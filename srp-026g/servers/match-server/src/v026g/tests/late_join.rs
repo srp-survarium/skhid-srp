@@ -7,6 +7,7 @@ use crate::v026g::JoinError;
 use session::matchmaking_policy::Closed;
 use survarium::v026g::match_msgs::late_join::{Prepare, Prepared, Status};
 use survarium::v026g::match_msgs::{ServerMessage, id, rules::state};
+use survarium::v026g::match_msgs::static_info::{Privacy, parse_options};
 
 fn running() -> Bench {
     let mut bench = Bench::growing(2, MAP_BATTERIES, Settings::default());
@@ -244,6 +245,49 @@ fn a_1_v_0_room_match_takes_a_late_joiner_on_its_empty_side() {
     bench.assert_no_faults();
 }
 
+/// A match made for one place plays from its first entry (`static_info::Start::AtOnce`): it has
+/// no countdown for anybody to come into. A newcomer in what was the countdown's time joins a
+/// match in play, as into any; so does its first player, back after it left. The games agree on
+/// the time rule (its state and the start of play: the first entry's time) and none is resynced.
+#[test]
+fn a_match_of_one_plays_at_once_and_its_late_joiners_join_it_in_play() {
+    let mut bench = Bench::room(&[0], MAP_BATTERIES, Settings::default(), 1);
+    bench.join_all();
+    assert!(bench.until(2_000, |b| b.game().rule_state() == state::IN_PROCESS));
+    let rule = |b: &Bench, place: usize| b.clients[place].sim.rule_at(b.clock());
+    let started = rule(&bench, 0).start;
+    assert_eq!(rule(&bench, 0).state, state::IN_PROCESS);
+    assert_eq!(started, bench.game().events().first().map(|(at, _, _)| *at), "play began with the entry");
+
+    // Three seconds in: the countdown would have 17 s to go.
+    bench.run(3_000);
+    assert!(bench.game().admitting());
+    let place = reserve(&mut bench);
+    bench.join(place);
+    assert!(bench.until(8_000, |b| b.clients.iter().all(|c| c.entered().contains(&(place as u8)))));
+    bench.run_long(5_000);
+    for game in [0, place] {
+        assert_eq!((rule(&bench, game).state, rule(&bench, game).start), (state::IN_PROCESS, started), "game {game}");
+    }
+
+    // The first player's game goes and is started anew: back into the same match in play.
+    bench.clients[0].drop_link();
+    assert!(bench.until(1_000, |b| b.clients[place].left() == [0]));
+    bench.run(2_000);
+    bench.restart(0);
+    bench.clients[0].connect();
+    assert!(bench.until(1_000, |b| b.clients[0].model.options.is_some()));
+    bench.clients[0].ready();
+    assert!(bench.until(10_000, |b| b.stages() == "LL"));
+    bench.run_long(5_000);
+    for game in [0, place] {
+        assert_eq!((rule(&bench, game).state, rule(&bench, game).start), (state::IN_PROCESS, started), "game {game}");
+    }
+    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+    assert_eq!((bench.game().resyncs(0), bench.game().resyncs(place)), (0, 0));
+    bench.assert_no_faults();
+}
+
 #[test]
 fn tdm_newcomer_reloads_its_reset_tickets_without_reloading_existing_players() {
     use survarium::v026g::match_msgs::snapshot::Tdm;
@@ -298,9 +342,15 @@ fn growing_dialect_requires_an_explicit_client_capability() {
 
 #[test]
 fn stock_debug_flag_is_not_a_growing_roster_capability() {
-    use survarium::v026g::match_msgs::late_join::has_connect_capability;
+    use survarium::v026g::match_msgs::late_join::{
+        has_carried_replay, has_connect_capability, has_exact_worlds, has_world_receipts,
+    };
     for flag in 0..=u8::MAX {
-        assert_eq!(has_connect_capability(flag), matches!(flag, 0x80..=0x83));
+        let dialect = matches!(flag, 0x80..=0x8F);
+        assert_eq!(has_connect_capability(flag), dialect);
+        assert_eq!(has_world_receipts(flag), dialect && flag & 0x02 != 0);
+        assert_eq!(has_exact_worlds(flag), dialect && flag & 0x04 != 0);
+        assert_eq!(has_carried_replay(flag), dialect && flag & 0x08 != 0);
     }
     for growing in [false, true] {
         let mut bench = if growing {
@@ -1693,13 +1743,22 @@ fn a_newcomer_that_loads_again_gives_the_games_their_install_grace_again() {
     bench.assert_no_faults();
 }
 
-/// A room with a PIN's match (`MatchSetup::private`): its result says so,
+/// What the static info the match server holds for the bench's match says
+/// of its room.
+fn privacy_of(bench: &Bench) -> Privacy {
+    let formed = bench.registry.formed(bench.match_id).unwrap();
+    parse_options(formed.info.options(), survarium::v026g::dictionary::Dictionary::shared()).unwrap().privacy
+}
+
+/// A room with a PIN's match (`MatchKind::PrivateRoom`): its result says so,
 /// a late joiner's place in it too, so the rewards pay none of them (the
-/// owner's of 2026-10-20).
+/// owner's of 2026-10-20); and its games are told so, the late
+/// joiner too (the static info's private room entry: the collision
+/// view).
 #[test]
 fn a_private_rooms_result_says_so_with_its_late_joiner() {
     let mut private = setup(2, MAP_BATTERIES);
-    private.private = true;
+    private.kind = session::v026g::match_kind::MatchKind::PrivateRoom;
     let mut bench = Bench::with_setup(private, Settings::default(), &[], &[], true);
     bench.join_all();
     bench.run_long(135_000);
@@ -1707,6 +1766,10 @@ fn a_private_rooms_result_says_so_with_its_late_joiner() {
     let place = reserve(&mut bench);
     bench.clients[place].connect();
     assert!(bench.until(1_000, |b| b.clients[place].model.options.is_some()));
+    assert_eq!(privacy_of(&bench), Privacy::PrivateRoom, "the static info the match holds");
+    let told = |client: &Client| client.model.options.as_ref().map(|options| options.privacy);
+    assert!(bench.clients.iter().all(|client| told(client) == Some(Privacy::PrivateRoom)),
+            "every game told, the late joiner's 0xE4 too");
     bench.clients[place].ready();
     let at = bench.clock() / 50 * 50 + 100;
     for client in &mut bench.clients {
@@ -1714,13 +1777,34 @@ fn a_private_rooms_result_says_so_with_its_late_joiner() {
     }
     assert!(bench.until(12_000, |b| b.clients[..place].iter().all(|c| c.closed)));
     let result = bench.results.try_recv().unwrap();
-    assert!(result.private);
+    assert_eq!(result.kind, session::v026g::match_kind::MatchKind::PrivateRoom);
     assert_eq!(result.players.len(), 3);
     assert_eq!(result.players[place].account_id, 100 + place as u32);
 
     // Any other match's does not.
     let bench = Bench::growing(2, MAP_BATTERIES, Settings::default());
-    assert!(!bench.registry.formed(bench.match_id).unwrap().private);
+    assert_eq!(privacy_of(&bench), Privacy::Public);
+    assert_eq!(
+        bench.registry.formed(bench.match_id).unwrap().kind,
+        session::v026g::match_kind::MatchKind::Normal
+    );
+}
+
+/// The upload check of `body` ([`crate::v026g::world_validation::check`]), asserting that the check that keeps the
+/// places' views (`check_kept`, the match's) gives the same verdict.
+fn same_verdict_kept(
+    body: &[u8],
+    time: u32,
+    formed: &crate::v026g::registry::Formed,
+) -> Result<(), crate::v026g::world_validation::Refused> {
+    use crate::v026g::world_validation::{Roster, check, check_kept};
+    let plain = check(body, time, srp_validate::MAX_PLAYERS, Roster::of(formed));
+    let kept = check_kept(body, time, srp_validate::MAX_PLAYERS, Roster::of(formed)).map(drop);
+    assert_eq!(
+        plain.as_ref().map_err(ToString::to_string),
+        kept.as_ref().map_err(ToString::to_string)
+    );
+    plain
 }
 
 #[test]
@@ -1730,14 +1814,7 @@ fn an_upload_is_one_of_a_game_that_has_installed_the_newcomers_or_not() {
     assert!(bench.until(1_000, |b| b.clients[0].sim.bound() == place + 1));
     assert_eq!(bench.clients[1].sim.bound(), place);
     let formed = bench.registry.formed(bench.match_id).unwrap();
-    let check = |body: &[u8], time| {
-        crate::v026g::world_validation::check(
-            body,
-            time,
-            srp_validate::MAX_PLAYERS,
-            crate::v026g::world_validation::Roster::of(&formed),
-        )
-    };
+    let check = |body: &[u8], time| same_verdict_kept(body, time, &formed);
     let time = bench.clients[0].clock();
     // A game with the newcomer's six grenades, and one without them yet.
     let installed = bench.clients[0].sim.world(time);
@@ -1800,15 +1877,21 @@ fn an_upload_whose_player_state_reads_otherwise_than_its_kit_is_refused() {
     let formed = bench.registry.formed(bench.match_id).unwrap();
     let time = bench.clients[0].clock();
     let world = bench.clients[0].sim.world(time);
-    let check = |body: &[u8]| {
-        crate::v026g::world_validation::check(
-            body,
-            time,
-            srp_validate::MAX_PLAYERS,
-            crate::v026g::world_validation::Roster::of(&formed),
-        )
-    };
+    let check = |body: &[u8]| same_verdict_kept(body, time, &formed);
     assert!(check(&world).is_ok());
+    // The bots read place 1 from the views the check kept: its pistol in slot 7 at condition 1.0, its body.
+    let kept = crate::v026g::world_validation::check_kept(
+        &world,
+        time,
+        srp_validate::MAX_PLAYERS,
+        crate::v026g::world_validation::Roster::of(&formed),
+    )
+    .unwrap();
+    let place = kept.places[1].as_ref().expect("place 1 is read");
+    assert!(place.supplies.inventory_read && place.supplies.alive);
+    let pistol = place.supplies.items.iter().find(|item| item.slot == Some(7)).expect("the pistol's slot");
+    assert_eq!(pistol.condition, Some(1.0));
+    assert!(place.motion.as_ref().is_some_and(|motion| motion.alive && motion.damage.is_some()));
     // Place 1's pistol (slot 7, condition 1.0) saved as owned by its kit 2,
     // which has no player; or as the item of another slot.
     let pistol = [0, 0, 0x80, 0x3F, 1, 0, 7];

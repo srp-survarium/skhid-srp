@@ -8,17 +8,28 @@ workspace = true
 
 [dependencies]
 log = { workspace = true }
+# An item's icon cell (`ui_desc.icon`) in its config, for the wiki's camouflages and decals.
+binary-config-parser = { workspace = true }
+# The pages and files sent gzipped to a browser that takes it (`encoding`).
+flate2 = { workspace = true }
 # SHA-1: the digest the 0.26g client gives for a password.
 openssl = { workspace = true }
 # The URLs the players' updater takes (`server::is_url`), for `mirrors.tsv`.
 resources-db = { workspace = true }
-# The stats API's answers (`history`).
+# The stats API's answers (`history`), the built pages' tables (`built`).
 serde_json = { workspace = true }
+# Freeze Tag's rule (`srp_validate::world::freeze`), for the wiki's modes.
+srp-validate = { workspace = true }
+# The maps' damage zones (`mapdata::project`), for the wiki's formulas.
+mapdata = { path = "../../crates/mapdata" }
+# The reasons a banned player can be told (`ban_reason::BanReason`), for the admin pages.
+ban-reason = { workspace = true }
 
 session = { workspace = true }
 survarium = { workspace = true }
-vostok = { workspace = true }
 
 [dev-dependencies]
 # Sessions without a sign-in, for the tests (`SessionStore::create_session`).
 session = { workspace = true, features = ["test-support"] }
+# Maps laid over the test data (ported versions of a level) for the stats' Maps board.
+survarium = { workspace = true, features = ["fixtures"] }

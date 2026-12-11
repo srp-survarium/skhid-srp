@@ -1,0 +1,28 @@
+# An armour piece's own camouflages (make_pack.py; docs/notes/premium_armour.md, "Looks"): id (3400..3459, never
+# given to another), the item's name, the live piece it goes on, and the retired premium copy whose look it
+# is (its models: the copy's own, which players have). The owner, 2026-12-07: "remove premium armour and
+# instead make it follow the same camo formula weapons do".
+id	name	piece	copy
+3400	camo_own_scav_torso_6_premium	scav_torso_6	scav_torso_6_premium
+3401	camo_own_scav_legs_6_premium	scav_legs_6	scav_legs_6_premium
+3402	camo_own_bm_torso_5_premium	bm_torso_5	bm_torso_5_premium
+3403	camo_own_bm_legs_5_premium	bm_legs_5	bm_legs_5_premium
+3404	camo_own_bm_torso_8_premium	bm_torso_8	bm_torso_8_premium
+3405	camo_own_bm_legs_8_premium	bm_legs_8	bm_legs_8_premium
+3406	camo_own_ren_torso_8_premium	ren_torso_8	ren_torso_8_premium
+3407	camo_own_ren_legs_8_premium	ren_legs_8	ren_legs_8_premium
+3408	camo_own_ren_torso_3_premium	ren_torso_3	ren_torso_3_premium
+3409	camo_own_ren_legs_3_premium	ren_legs_3	ren_legs_3_premium
+3410	camo_own_ren_torso_4_premium	ren_torso_4	ren_torso_4_premium
+3411	camo_own_ren_legs_4_premium	ren_legs_4	ren_legs_4_premium
+3412	camo_own_edge_torso_1_premium	edge_hunter_torso_1	edge_torso_1_premium
+3413	camo_own_edge_legs_1_premium	edge_hunter_legs_1	edge_legs_1_premium
+3414	camo_own_edge_torso_4_premium	edge_torso_4	edge_torso_4_premium
+3415	camo_own_edge_legs_4_premium	edge_legs_4	edge_legs_4_premium
+3416	camo_own_edge_torso_7_premium	edge_torso_7	edge_torso_7_premium
+3417	camo_own_edge_legs_7_premium	edge_legs_7	edge_legs_7_premium
+3418	camo_own_scav_toro_8_premium	scav_toro_8	scav_toro_8_premium
+3419	camo_own_scav_legs_8_premium	scav_legs_8	scav_legs_8_premium
+3420	camo_own_edge_torso_5_special	edge_torso_5	edge_torso_5_special
+3421	camo_own_edge_legs_5_special	edge_legs_5	edge_legs_5_special
+3422	camo_own_eq046_blackmarket_torso_2_premium	bm_torso_4	eq046_blackmarket_torso_2_premium

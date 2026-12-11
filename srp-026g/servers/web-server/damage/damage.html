@@ -2,7 +2,7 @@
 <html lang="{{LANG}}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Damage calculator</title>
+<title>⟦0⟧</title>
 <style>
 
 @font-face { font-family: "PT Sans"; font-weight: 400; font-style: normal; font-display: swap; src: url("/damage/fonts/pt-sans-regular.woff2?v=19379b36559b") format("woff2"); }
@@ -98,30 +98,27 @@ h3 { font-size: 1.05rem; text-transform: uppercase; letter-spacing: .07em; color
 .num, td.n, .mono { font-family: var(--font-data); font-variant-numeric: tabular-nums }
 header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between;
   border-bottom: 2px solid var(--ink); padding-bottom: 12px }
-.stamp { font-family: var(--font-data); font-size: .78rem; color: var(--ink-3); text-align: right }
 
-.duel { display: grid; grid-template-columns: minmax(0, 1fr) 46px minmax(0, 1fr); gap: 0;
-  grid-template-areas: "shooter vs target" "map map map" }
-#shooter { grid-area: shooter } .vs { grid-area: vs } #target { grid-area: target } .duel > .mapsec { grid-area: map; margin-top: 22px }
-.vs { display: flex; align-items: center; justify-content: center; position: relative }
-.vs::before { content: ""; position: absolute; inset: 0 50%; border-left: 1px dashed var(--rule) }
-.vs span { position: relative; background: var(--bg); font: 700 .8rem var(--font-display); letter-spacing: .12em;
-  color: var(--ink-3); padding: 6px 0; writing-mode: vertical-rl }
+/* The shot sequence under the shooter, beside the target (the target spans both rows: its extra
+   height goes to the second, so the sequence starts right under the shooter). */
+.duel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px;
+  grid-template-areas: "shooter target" "seq target" "map map"; grid-template-rows: auto 1fr auto }
+#shooter { grid-area: shooter } #target { grid-area: target } .duel > .mapsec { grid-area: map }
+.duel > .seqsec { grid-area: seq; align-self: start; display: grid; gap: 10px; min-width: 0 }
 /* A wide screen: the map between shooter and target */
 @media (min-width: 1700px) { .wrap { max-width: 1840px }
-  .duel { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "shooter map target"; column-gap: 22px }
-  .vs { display: none } .duel > .mapsec { margin-top: 0; align-content: start }
+  .duel { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "shooter map target" "seq map target"; grid-template-rows: auto 1fr; column-gap: 22px }
+  .duel > .mapsec { align-content: start }
   .duel > .mapsec .maphead { display: grid; justify-content: stretch } }
-@media (max-width: 900px) { .duel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "shooter" "vs" "target" "map" } .vs { height: 34px }
-  .vs::before { inset: 50% 0; border-left: 0; border-top: 1px dashed var(--rule) } .vs span { writing-mode: horizontal-tb; padding: 0 10px } }
+@media (max-width: 900px) { .duel { grid-template-columns: minmax(0, 1fr); grid-template-areas: "shooter" "target" "map" "seq"; grid-template-rows: none } }
 
-.side { background: var(--panel); border: 1px solid var(--rule); padding: 16px; display: grid; gap: 14px; align-content: start; min-width: 0 }
+/* Shooter and target: columns on the page, not panels; their slots the one panel level, the game's
+   dark panels in them as the lobby draws them. */
+.side { display: grid; gap: 14px; align-content: start; min-width: 0 }
 .side > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
   border-bottom: 1px solid var(--rule); padding-bottom: 8px }
-.side > header .role { font: 700 .72rem var(--font-display); letter-spacing: .14em; text-transform: uppercase;
-  background: var(--ink); color: var(--panel); padding: 2px 7px }
 .field { display: grid; gap: 4px; min-width: 0 }
-.field > label, .lbl { font: 700 .74rem var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3) }
+.field > label, .lbl { font: 700 .9rem var(--font-body); color: var(--ink-3) }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end }
 .row > .field { flex: 1 1 160px }
 select, input[type=number] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule);
@@ -131,12 +128,15 @@ input[type=range] { width: 100%; accent-color: var(--accent) }
 .statline { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .82rem; color: var(--ink-2) }
 .statline b { font-family: var(--font-data); font-weight: 400; color: var(--ink) }
 .chips { display: flex; flex-wrap: wrap; gap: 6px }
-.chip { font: .8rem var(--font-body); border: 1px solid var(--rule); background: var(--bg); color: var(--ink-2);
-  padding: 3px 9px; border-radius: 999px; cursor: pointer }
-.chip[aria-pressed=true] { background: var(--ink); color: var(--panel); border-color: var(--ink) }
-details.more > summary { cursor: pointer; font: 700 .78rem var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2) }
+/* The site's one tab style (its .slot-filter buttons, servers/web-server/wiki/style.css). */
+.chip { font: 700 .85rem var(--font-body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink-2);
+  padding: 4px 10px; border-radius: 2px; cursor: pointer }
+.chip:hover { color: var(--ink) }
+.chip[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+.chip:disabled { opacity: .45; cursor: default }
+details.more > summary { cursor: pointer; font: 700 1rem var(--font-display); color: var(--ink-2) }
 details.more[open] > summary { margin-bottom: 8px }
-h3.sub { margin: 0 0 8px; font: 700 .78rem var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2) }
+h3.sub { margin: 0 0 8px; font: 700 1rem var(--font-display); color: var(--ink-2) }
 .mods { display: grid; gap: 6px }
 .mods .modrow { display: grid; grid-template-columns: minmax(0, 1fr) 92px; gap: 6px }
 .note { font-size: .8rem; color: var(--ink-3) }
@@ -182,9 +182,10 @@ h3.sub { margin: 0 0 8px; font: 700 .78rem var(--font-display); letter-spacing: 
 .dollstep button:disabled { opacity: .35; cursor: default }
 .doll .cap { text-align: center; font: 700 .9rem var(--font-display); letter-spacing: .04em; margin-top: 6px }
 .armour { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px }
-.slot { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--rule); background: var(--bg); min-width: 0; position: relative }
+.slot { display: grid; gap: 4px; padding: 8px; border: 1px solid var(--rule); background: var(--panel); min-width: 0; position: relative }
 .slot.hit { border-color: var(--accent) }
-.slot.miss { opacity: .8 }
+/* Not while its list is open: the list would be see-through with it */
+.slot.miss:not(:has(.wpick-btn[aria-expanded=true])) { opacity: .8 }
 .slot.taken { opacity: .6; background: transparent; border-style: dashed }
 .slot .aim { display: grid; gap: 4px; cursor: pointer; margin: -8px -8px 0; padding: 8px 8px 0 }
 .slot .aim:hover .art img { transform: scale(1.06) }
@@ -195,7 +196,7 @@ h3.sub { margin: 0 0 8px; font: 700 .78rem var(--font-display); letter-spacing: 
 .slot > *, .slot .aim > * { min-width: 0 }
 .slot .head > *, .slot .wpick-btn .n { overflow: hidden; white-space: nowrap; text-overflow: clip; min-width: 0 }
 .slot .head .lbl { flex: none }
-.slot .lbl { font-size: .68rem }
+.slot .lbl { font-size: .8rem }
 .slot .v { font: .8rem var(--font-data); color: var(--ink-2) }
 .slot.hit .v { color: var(--accent) }
 .slot .art { height: 72px; display: flex; align-items: center; justify-content: center }
@@ -216,7 +217,7 @@ h3.sub { margin: 0 0 8px; font: 700 .78rem var(--font-display); letter-spacing: 
 /* Result */
 .result { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px }
 @media (max-width: 900px) { .result { grid-template-columns: minmax(0, 1fr) } }
-.verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--ink); background: var(--panel) }
+.verdict { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rule); background: var(--panel) }
 .verdict > div { padding: 12px 14px; border-right: 1px solid var(--rule); min-width: 0 }
 .verdict > div:last-child { border-right: 0 }
 .verdict .big { font: 2.3rem/1 var(--font-data); margin-top: 4px }
@@ -238,10 +239,10 @@ h3.sub { margin: 0 0 8px; font: 700 .78rem var(--font-display); letter-spacing: 
 .pool .bar span { position: absolute; inset: 0 auto 0 0; background: currentColor; opacity: .9 }
 .pool .bar em { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(135deg, currentColor 0 3px, transparent 3px 6px); opacity: .55 }
 .pool .t { font: .8rem var(--font-data); text-align: right }
-.pool .name { font: 700 .78rem var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2) }
+.pool .name { font: 700 .9rem var(--font-body); color: var(--ink-2) }
 .dollpools { display: grid; gap: 8px; margin-top: 10px }
 .dpool { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 6px; align-items: baseline }
-.dpool .name { font: 700 .78rem var(--font-display); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2) }
+.dpool .name { font: 700 .9rem var(--font-body); color: var(--ink-2) }
 .dpool .t { font: .8rem var(--font-data); color: var(--ink) }
 .dpool .t small { color: var(--ink-3) }
 .dpool .bar { grid-column: 1 / -1; height: 12px; background: var(--bg); border: 1px solid var(--rule); position: relative; overflow: hidden }
@@ -253,7 +254,7 @@ h3.sub { margin: 0 0 8px; font: 700 .78rem var(--font-display); letter-spacing: 
 .tablebox { overflow-x: auto; border: 1px solid var(--rule); background: var(--panel) }
 table { border-collapse: collapse; width: 100%; font-size: .86rem }
 th, td { padding: 6px 10px; border-bottom: 1px solid var(--rule); text-align: left; white-space: nowrap }
-th { font: 700 .72rem var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); background: var(--bg); position: sticky; top: 0 }
+th { font: 700 .85rem var(--font-body); color: var(--ink-3); background: var(--bg); position: sticky; top: 0 }
 th[data-k] { cursor: pointer } th[data-k]:hover { color: var(--ink) }
 td.n { text-align: right }
 .tablebox th + th, .tablebox td + td { border-left: 1px solid var(--rule) }
@@ -274,7 +275,7 @@ td.n { text-align: right }
 .wpick-search { display: block; width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 0; border-bottom: 1px solid var(--rule); padding: 7px 10px }
 .wpick-search:focus-visible { outline: none }
 .wpick-list { max-height: 440px; overflow-y: auto; padding-bottom: 4px }
-.wpick-group { font: 700 .72rem var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); padding: 9px 10px 3px }
+.wpick-group { font: 700 .85rem var(--font-body); color: var(--ink-3); padding: 9px 10px 3px }
 .wpick-opt { display: flex; align-items: center; gap: 10px; padding: 2px 10px; cursor: pointer }
 .wpick-opt .n { flex: 1; min-width: 0 }
 .wpick-opt small { font: .75rem var(--font-data); color: var(--ink-3) }
@@ -286,6 +287,18 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
 .tag { display: inline-block; font: 700 .66rem var(--font-display); letter-spacing: .08em; text-transform: uppercase;
   border: 1px solid currentColor; padding: 0 5px; border-radius: 2px }
 .tag.kill { color: var(--bad) } .tag.cripple { color: var(--warn) } .tag.ok { color: var(--good) }
+/* The shot sequence: a row a shot, its part and distance editable, the shots repeated after it greyed. */
+#seq td { padding-block: 3px }
+#seq select, #seq input { width: auto; padding: 2px 6px }
+#seq input { width: 4.5em }
+#seq select { max-width: 11em }
+@media (max-width: 600px) { #seq th, #seq td { padding-inline: 4px } #seq select { max-width: 7.5em } #seq input { width: 3.6em } }
+#seq tr.rep td { color: var(--ink-3) }
+#seq tr.kill td { background: color-mix(in srgb, var(--bad) 10%, transparent) }
+#seq .x { font: inherit; color: var(--ink-3); background: none; border: 0; cursor: pointer; padding: 0 4px }
+#seq .x:hover { color: var(--bad) }
+.seqverdict { font-size: 1rem; margin: 0 }
+.seqverdict b { font-family: var(--font-data) }
 
 .chart svg { width: 100%; height: auto; display: block; overflow: visible }
 .chart .grid line { stroke: var(--rule); stroke-width: 1 }
@@ -322,7 +335,9 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
 /* The rules: one grid for every row (number | label | rule | this shot: its
    input, then D and P after the step), the legend and the note in the rule's
    column. On a phone: label and rule over the row's input | D | P. */
-.rules { display: grid; grid-template-columns: auto auto minmax(0, 1fr) minmax(0, auto) auto auto; gap: 0 16px; background: var(--panel); border: 1px solid var(--rule);
+/* The stage's name capped and wrapping, the rule given room: a longer name in some language never
+   squeezes the rule to a sliver. */
+.rules { display: grid; grid-template-columns: auto minmax(auto, 12rem) minmax(9rem, 1fr) minmax(0, auto) auto auto; gap: 0 16px; background: var(--panel); border: 1px solid var(--rule);
   font-variant-numeric: tabular-nums }
 .rules ol { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; row-gap: 0; margin: 0; padding: 0; list-style: none;
   border-top: 1px dotted var(--rule); border-bottom: 1px dotted var(--rule) }
@@ -354,39 +369,36 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
 <div class="wrap">
   <header class="top">
     <div>
-      <h1 data-uk="Калькулятор шкоди">Damage calculator</h1>
+      <h1>⟦1⟧</h1>
     </div>
-    <div class="stamp"><span id="source">client 0.26g</span> · build 2777<br><span data-uk="здоров'я ×100 (тіло 100, голова 40)">health shown ×100 (body 100, head 40)</span></div>
   </header>
 
   <div class="duel">
     <section class="side" id="shooter" aria-labelledby="h-shooter">
-      <header><h2 id="h-shooter" data-uk="Стрілець">Shooter</h2><span class="role" data-uk="стріляє">fires</span></header>
+      <header><h2 id="h-shooter">⟦2⟧</h2></header>
       <div class="row">
-        <div class="field"><label for="wpick-btn" data-uk="Зброя">Weapon</label><select id="weapon" hidden></select><div class="wpick" id="wpick"></div></div>
-        <div class="field"><label for="apick-btn" data-uk="Набій">Ammo</label><select id="ammo" hidden></select><div class="wpick" id="apick"></div></div>
+        <div class="field"><label for="wpick-btn">⟦3⟧</label><select id="weapon" hidden></select><div class="wpick" id="wpick"></div></div>
+        <div class="field"><label for="apick-btn">⟦4⟧</label><select id="ammo" hidden></select><div class="wpick" id="apick"></div></div>
       </div>
       <div class="wcard"><img id="wicon" alt=""><img id="aicon" alt=""></div>
       <div class="statline" id="wstats"></div>
       <div class="ruler">
-        <div class="distline"><label class="lbl" for="dist" data-uk="Дистанція до цілі">Distance to target</label><output id="distout" class="num">20 m</output></div>
+        <div class="distline"><label class="lbl" for="dist">⟦5⟧</label><output id="distout" class="num">20 m</output></div>
         <input type="range" id="dist" min="0" max="150" step="1" value="20">
         <div class="scale" id="scale"></div>
         <div class="note" id="falloffnote"></div>
       </div>
-      <div class="field"><label for="wall" data-uk="Стіна перед ціллю">Wall in front of the target</label><select id="wall"></select><div class="note" id="wallnote"></div></div>
-      <div class="more" id="wmods-box"><h3 class="sub" data-uk="Бонуси зброї">Weapon bonuses</h3><div class="mods" id="wmods"></div></div>
+      <div class="field"><label for="wall">⟦6⟧</label><select id="wall"></select><div class="note" id="wallnote"></div></div>
+      <div class="more" id="wmods-box"><h3 class="sub">⟦7⟧</h3><div class="mods" id="wmods"></div></div>
     </section>
 
-    <div class="vs" aria-hidden="true"><span data-uk="— — ВЛУЧАННЯ — →">— — HIT — →</span></div>
-
     <section class="side" id="target" aria-labelledby="h-target">
-      <header><h2 id="h-target" data-uk="Ціль">Target</h2><span class="role" data-uk="отримує влучання">takes the hit</span></header>
+      <header><h2 id="h-target">⟦8⟧</h2></header>
       <div class="target-grid">
         <div class="doll">
           <div class="hudplate">
             <div id="dollsvg"></div>
-            <div class="dollstep"><button type="button" id="dollprev" aria-label="Previous shot" data-uk-label="Попередній постріл">‹</button><span id="dollshot"></span><button type="button" id="dollnext" aria-label="Next shot" data-uk-label="Наступний постріл">›</button></div>
+            <div class="dollstep"><button type="button" id="dollprev" aria-label="⟦26⟧">‹</button><span id="dollshot"></span><button type="button" id="dollnext" aria-label="⟦27⟧">›</button></div>
           </div>
           <div class="cap" id="partname">Chest</div>
           <div class="dollpools" id="pools"></div>
@@ -394,59 +406,70 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
         <div class="armour" id="armour"></div>
       </div>
       <div class="ruler">
-        <div class="distline"><label class="lbl" for="pain" data-uk="Поточний біль">Current pain</label><output id="painout" class="num">none</output></div>
+        <div class="distline"><label class="lbl" for="pain">⟦9⟧</label><output id="painout" class="num">none</output></div>
         <input type="range" id="pain" min="0" max="99" step="1" value="0">
-        <div class="note" data-uk="Біль, який ціль уже має від попередніх влучань. Спадає до нуля по 10 за секунду, коли 8 с немає влучань.">Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.</div>
+        <div class="note" id="painnote"></div>
       </div>
-      <div class="more" id="amods-box"><h3 class="sub" data-uk="Бонуси броні">Armour bonuses</h3><div class="mods" id="amods"></div></div>
-      <details class="more" id="tfx-box" open><summary data-uk="Артефакти, препарати й навички">Artefacts, drugs &amp; skills</summary><div class="mods" id="tfx"></div></details>
+      <div class="more" id="amods-box"><h3 class="sub">⟦10⟧</h3><div class="mods" id="amods"></div></div>
+      <details class="more" id="tfx-box" open><summary>⟦11⟧</summary><div class="mods" id="tfx"></div></details>
     </section>
 
     <section class="mapsec" aria-labelledby="h-map">
       <div class="maphead">
-        <h2 id="h-map" data-uk="Виміряти на мапі">Measure on a map</h2>
+        <h2 id="h-map">⟦12⟧</h2>
         <div class="row maptools">
-          <div class="field"><label for="mapsel" data-uk="Мапа">Map</label><select id="mapsel"></select></div>
+          <div class="field"><label for="mapsel">⟦13⟧</label><select id="mapsel"></select></div>
+          <span class="chips" id="mapvers" role="group"></span>
           <span class="chips" id="mapviews" role="group"></span>
-          <button type="button" class="chip" id="mapclear" data-uk="Очистити точки">Clear points</button>
+          <button type="button" class="chip" id="mapclear">⟦14⟧</button>
         </div>
       </div>
       <div class="mapview" id="mapview"></div>
       <p class="note mapread" id="mapread"></p>
+    </section>
+
+    <section class="seqsec" aria-labelledby="h-seq">
+      <div class="row" style="justify-content:space-between;align-items:baseline">
+        <h2 id="h-seq">⟦15⟧</h2>
+        <div class="chips" id="seqpresets"></div>
+      </div>
+      <p class="note" style="margin:0">⟦16⟧</p>
+      <p class="seqverdict" id="seqverdict"></p>
+      <div class="tablebox"><table id="seq"></table></div>
     </section>
   </div>
 
 
   <section class="result" aria-labelledby="h-result">
     <div style="display:grid;gap:14px;min-width:0">
-      <h2 id="h-result" data-uk="Результат">Result</h2>
+      <h2 id="h-result">⟦17⟧</h2>
       <div class="verdict" id="verdict"></div>
       <ol class="trace" id="trace"></ol>
       <ul class="events" id="events"></ul>
     </div>
     <div style="display:grid;gap:14px;align-content:start;min-width:0">
-      <h3 data-uk="Пошкодження за дистанцією">Damage over distance</h3>
-      <div class="legend"><span><i class="a"></i><b data-uk="куля до броні">bullet before armour</b></span><span><i></i><b data-uk="після цієї броні">after this armour</b></span></div>
+      <h3>⟦18⟧</h3>
+      <div class="legend"><span><i class="a"></i><b>⟦19⟧</b></span><span><i></i><b>⟦20⟧</b></span></div>
       <div class="chart" id="chart"></div>
     </div>
   </section>
 
   <section style="display:grid;gap:10px">
-    <h2 data-uk="Кожна частина тіла, цей постріл">Every body part, this shot</h2>
+    <h2>⟦21⟧</h2>
     <div class="tablebox"><table id="parts"></table></div>
   </section>
 
   <section style="display:grid;gap:10px">
     <div class="row" style="justify-content:space-between;align-items:baseline">
-      <h2 data-uk="Уся зброя проти цієї цілі">Every weapon against this target</h2>
+      <h2>⟦22⟧</h2>
       <div class="chips" id="cmpmode"></div>
     </div>
-    <p class="note" style="margin:0" data-uk="Та сама дистанція, стіна, частина тіла, броня й ефекти цілі. Кожна зброя бере свій найкращий набій для цієї цілі, якщо не вибрано «стандартний набій». Клікніть рядок, щоб узяти цю зброю.">Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.</p>
+    <p class="note" style="margin:0">⟦23⟧</p>
     <div class="tablebox" style="max-height:560px"><table id="cmp"></table></div>
   </section>
 
   <section style="display:grid;gap:12px">
-    <h2 data-uk="Формула">Formula</h2>
+    <h2>⟦24⟧</h2>
     <div class="rules">
       <p class="ruleslegend" id="explainlegend"></p>
       <ol id="explain"></ol>
@@ -455,10 +478,12 @@ tr.click { cursor: pointer } tr.click:hover td { background: color-mix(in srgb, 
   </section>
 
   <section style="display:grid;gap:10px">
-    <h2 data-uk="Лікування">Healing</h2>
+    <h2>⟦25⟧</h2>
     <div id="healpick"></div>
     <div class="tablebox"><table id="heal"></table></div>
     <div class="tablebox"><table id="fulltime"></table></div>
   </section>
 </div>
-<script src="/damage/calc.js?v=3f72e699d50a"></script>
+
+<script type="application/json" id="page-words">⟦words⟧</script>
+<script src="/damage/calc.js?v=82008f529192"></script>

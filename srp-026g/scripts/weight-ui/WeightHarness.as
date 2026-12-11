@@ -38,6 +38,9 @@ package {
     Icons=new Container("modifiers",38,38,bitmap.bitmapData,true,0,0,0,false);
     Tip=domain.getDefinition("survarium.player.WeightTipRenderer") as Class;
     Loc=domain.getDefinition("survarium.data.LocalizationData");Loc.setData(texts("english"));
+    // The body's regeneration as srp-lobby-tables derives it from the game data (5.5 s, 6.25 % a second, to 50 %):
+    // a check build has none (movie.json derived).
+    var Body:Object=domain.getDefinition("survarium.data.Regeneration");Body.delay.body="5.5";Body.speed.body="0.0625";Body.limit.body="0.5";
     checkWeaponMovement();
     checkShopMovement();
     var Tool:Object=domain.getDefinition("scaleform.clik.controls.ToolTip");Tool.tipContainer=overlay;
@@ -92,8 +95,8 @@ package {
    new Container("weapons",1,1,new BitmapData(1,1,true,0),false,1,0,0,false);
    var Descriptor:Class=domain.getDefinition("survarium.data.ItemDescriptor") as Class;
    var descriptor:Object=new Descriptor("weapon-shop-check");
-   var Ids:Object=domain.getDefinition("survarium.constants.ItemDictId");
-   var golden:int=Ids.GOLDEN_WEAPONS[0];
+   var Copies:Object=domain.getDefinition("survarium.data.ItemCopies");
+   var golden:int=Copies.copy[0].dict;
    var specs:Array=[[2229,-.05],[363,0],[9000,.05],[golden,.05]];
    var descriptors:Array=[],offers:Array=[];
    for each(var spec:Array in specs) {
@@ -200,6 +203,10 @@ package {
    var rows:Array=e.speedExplanation.rows();
    var at:int=-1;for(var i:int=0;i<rows.length;i++)if(rows[i].heading!=undefined)at=i;
    require(at>=0 && rows[at].heading=="Sprint stamina use: 164%" && rows[at].headingValue=="164%" && rows[at].headingStyle=="red","the section and its total, (1 + 75% - 8%) x (1 - 2%): "+(at>=0?rows[at].heading:"none"));
+   var exo:Object=kit([],null);
+   exo.stamina.push({name:"Freedom exoskeleton",value:-1,index:67});
+   var loaded:Array=Effects.parse(-.1,.75,0,.03,0,30,0,0,0,-.02).withItems(exo).speedExplanation.rows();
+   require(loaded.some(function(row:*,i:int,arr:Array):Boolean {return row.heading=="Sprint stamina use: 0%";}),"Freedom exoskeleton cancels the weighted cost");
    var st:Array=rows.slice(at+1);
    require(st.length==3,"the item, the skill and the weight: "+st.length);
    for each(var want:Array in [[0,"Freedom suit <green>-8%</green>"],[1,"Marathoner <green>-2%</green>"],[2,"Weight <red>+75%</red>"]])
@@ -207,6 +214,22 @@ package {
    require(st[0].group>=0 && st[1].icon==16,"the item's group icon, the skill's energy icon");
    require(Effects.parse(0,0,0,0,0,30,0,0,0,0).withItems(kit([],null,[],[])).speedExplanation.rows()[0].headingStyle=="white","no change: white");
    require(Effects.parse(-.1,.75,0,.03,0).speedExplanation.rows().length==1 || true,"an older exe: no stamina section");
+  }
+  // A computed number at one decimal, as the game's Scaleform printed it wrong: the speed tooltip's weight
+  // read "-8.1999999999999999%" (2026-12-07). Util.fixed builds the text from whole numbers; every row of
+  // these tooltips goes through it.
+  private function checkDecimals():void {
+   var Util:Object=domain.getDefinition("survarium.Util");
+   for each(var f:Array in [[-8.2,1,false,"-8.2"],[-.082*100,1,false,"-8.2"],[8.199999999999999,1,false,"8.2"],[5,1,false,"5"],[-.04,1,false,"0"],
+     [3,1,true,"3.0"],[40.8,2,false,"40.8"],[123.456,2,false,"123.46"],[12.5,2,true,"12.50"],[.05,2,false,"0.05"],[7,0,false,"7"]])
+    require(Util.fixed(f[0],f[1],f[2])==f[3],"fixed("+f[0]+","+f[1]+","+f[2]+"): "+Util.fixed(f[0],f[1],f[2])+" (want "+f[3]+")");
+   require(Util.signedPercent(-.082)=="-8.2%" && Util.signedPercent(.05)=="+5%" && Util.signedPercent(0)=="0%","signed percentages: "+Util.signedPercent(-.082));
+   var e:Object=Effects.parse(-.082,.727,0,0,0,30,2.5,0,0,0).withItems(kit([],null,[["Duty suit",2.5,3]],[]));
+   var rows:Array=e.speedExplanation.rows();
+   require(said(rows[0])=="Weight <red>-8.2%</red>","the speed's weight row: "+said(rows[0]));
+   require(said(rows[rows.length-1])=="Weight <red>+72.7%</red>","the stamina's weight row: "+said(rows[rows.length-1]));
+   var all:String="";for each(var r:Object in e.rows())all+=(r.heading||said(r))+"\n";
+   require(all.indexOf("-8.2%")>=0 && all.indexOf("+72.7%")>=0 && all.indexOf("Duty suit <green>+2.5 kg</green>")>=0 && all.indexOf("999")<0,"the weight's tooltip: "+all);
   }
   // The weight's tooltip: what raises the carry limit, by source, adding up to it; Packrat when the kit has it.
   private function checkLimit():void {
@@ -225,34 +248,52 @@ package {
   }
   private function speedWidget(i:int):Object {return speedBox(i).getChildAt(1);}
   private function speedTip(i:int):Object {return speedTipOf(speedBox(i));}
-  // The kit's regeneration (RegenerationParts, RegenerationExplanation): the health's rate is the box's value and the
-  // tooltip's first section, the stamina's the second; each base x max(0, 1 + S), S the kit's float (the skills) and its items.
-  private function modifiers(health:Number,stamina:Number):Object {
+  // The kit's regeneration (BodyRegeneration, RegenerationExplanation): the box says when the body starts to heal after a
+  // hit and how long it takes from empty to its limit; the tooltip the delay's parts, the heal's, then the stamina's rate.
+  // `metabolism` Metabolism's rank (float 43, bits 6..8), `limit` and `delay` the kit's own floats 9 and 10.
+  private function modifiers(health:Number,stamina:Number,metabolism:int=0,limit:Number=0,delay:Number=0):Object {
    var values:Array=[];for(var i:int=0;i<68;i++)values.push(0);values[2]=health;values[3]=stamina;
+   values[43]=metabolism<<6;values[9]=limit;values[10]=delay;
    return (domain.getDefinition("survarium.player.KitModifiers") as Object).parse(values);
+  }
+  // The regeneration build's items: +30 % on the vest, the trousers, the Pilgrim container (built in) and the Rations,
+  // whose -1 s is the delay's.
+  private function regenerationKit():Object {
+   var k:Object=kit([],null);
+   k.regeneration.push({name:"Bandit vest",value:.3,category:3},{name:"Bandit trousers",value:.3,category:5},{name:"Pilgrim container",value:.3,category:4},{name:"Rations",value:.3,category:null});
+   k.regenerationDelay.push({name:"Rations",value:-1,category:null});
+   return k;
   }
   private function checkRegeneration():void {
    var Regeneration:Object=domain.getDefinition("survarium.player.RegenerationExplanation");
-   var k:Object=kit([],null);
-   k.regeneration.push({name:"Duty suit",value:.15,category:3},{name:"Rations",value:.15,category:null});
-   k.staminaRegeneration.push({name:"Freedom boots",value:.08,category:6},{name:"Worn trousers",value:-.1,category:4});
-   var x:Object=Regeneration.of(modifiers(0,.12),k);
-   require(Math.abs(x.health-1.3)<1e-9 && Math.abs(x.stamina-1.1)<1e-9,"130% = 1 + 15% + 15%; 110% = 1 + 8% - 10% + 12%: "+x.health+" "+x.stamina);
-   require(x.label=="Regeneration" && x.value=="130%" && x.valueStyle=="green","the box: "+x.label+" "+x.value+" "+x.valueStyle);
-   require(x.title=="Health regeneration: 130%" && x.titleValue=="130%" && x.titleStyle=="green","the heading: "+x.title);
-   var rows:Array=x.rows();
-   require(rows.length==6,"two health rows, the stamina heading, three stamina rows: "+rows.length);
-   for each(var entry:Object in rows)require(!(entry is Array) && (entry.heading!=undefined || entry.label!=undefined),"every entry a heading or a named row");
-   for each(var want:Array in [[0,"Duty suit <green>+15%</green>"],[1,"Rations <green>+15%</green>"],[3,"Freedom boots <green>+8%</green>"],[4,"Worn trousers <red>-10%</red>"],[5,"Breath <green>+12%</green>"]])
-    require(said(rows[want[0]])==want[1],"regeneration row "+want[0]+": "+said(rows[want[0]])+" (want "+want[1]+")");
-   require(rows[2].heading=="Stamina regeneration: 110%" && rows[2].headingValue=="110%" && rows[2].headingStyle=="green","the second section: "+rows[2].heading);
-   require(rows[0].group>=0 && rows[1].group==undefined && rows[1].icon==9 && rows[5].icon==10,"an armour's group icon, the booster's and the skill's own icons");
+   // Nothing: the game data's 5.5 s, then 0.5 / 0.0625 = 8 s to half.
    var none:Object=Regeneration.of(modifiers(0,0),kit([],null));
-   require(none.value=="100%" && none.valueStyle=="highlight" && none.titleStyle=="white" && none.rows().length==1 && none.rows()[0].heading=="Stamina regeneration: 100%" && none.rows()[0].headingStyle=="white","nothing changes it: 100%, the stamina heading alone");
-   var skills:Object=Regeneration.of(modifiers(.05,0),kit([],null));
-   require(said(skills.rows()[0])=="Skills <green>+5%</green>","a skill of the health's float: "+said(skills.rows()[0]));
+   var nr:Array=none.rows();
+   require(none.label=="Regen" && none.value=="5.5s / 8.0s" && none.valueStyle=="highlight","nothing: "+none.value+" "+none.valueStyle);
+   require(none.title=="Heals after: 5.5s" && none.titleValue=="5.5s" && none.titleStyle=="white","nothing's title: "+none.title);
+   require(nr.length==2 && nr[0].heading=="Heals to 50% in: 8.0s" && nr[0].headingValue=="8.0s" && nr[0].headingStyle=="white" && nr[1].heading=="Stamina regeneration: 100%","nothing's sections: "+nr.length+" "+nr[0].heading);
+   // The whole build, Metabolism 3 and Full Recovery: 5.5 - 1.5 - 1 = 3 s, then 1 / (0.0625 x 2.2) = 7.27 s to full.
+   var full:Object=Regeneration.of(modifiers(0,.12,3,1),regenerationKit());
+   require(full.value=="3.0s / 7.3s" && full.valueStyle=="green" && full.title=="Heals after: 3.0s" && full.titleStyle=="green","the whole build: "+full.value+" "+full.title);
+   var rows:Array=full.rows();
+   for each(var entry:Object in rows)require(!(entry is Array) && (entry.heading!=undefined || entry.label!=undefined),"every entry a heading or a named row");
+   require(rows.length==10,"two delay rows, the heal's heading, four items, Full Recovery, the stamina's heading and Breath: "+rows.length);
+   for each(var want:Array in [[0,"Rations <green>-1s</green>"],[1,"Metabolism <green>-1.5s</green>"],[3,"Bandit vest <green>+30%</green>"],[6,"Rations <green>+30%</green>"],[7,"Full Recovery <green>+100%</green>"],[9,"Breath <green>+12%</green>"]])
+    require(said(rows[want[0]])==want[1],"regeneration row "+want[0]+": "+said(rows[want[0]])+" (want "+want[1]+")");
+   require(rows[2].heading=="Heals to 100% in: 7.3s" && rows[2].headingValue=="7.3s" && rows[2].headingStyle=="green","the heal's heading: "+rows[2].heading);
+   require(rows[8].heading=="Stamina regeneration: 112%","the stamina's heading: "+rows[8].heading);
+   require(rows[0].icon==31 && rows[1].icon==31 && rows[3].group>=0 && rows[6].icon==9 && rows[7].icon==9 && rows[9].icon==10,"the delay's icon, an armour's group icon, the heal's and the stamina's icons");
+   // Without Full Recovery the limit stays half: 0.5 / 0.1375 = 3.6 s.
+   var half:Object=Regeneration.of(modifiers(0,0,3),regenerationKit());
+   require(half.value=="3.0s / 3.6s" && half.rows()[2].heading=="Heals to 50% in: 3.6s","the build without Full Recovery: "+half.value+" "+half.rows()[2].heading);
+   // A kit's sooner seconds and raise apply only together and in range, as patch 94's Regeneration::parse: a raise below 0 drops both.
+   require(Regeneration.of(modifiers(0,0,0,-.5),regenerationKit()).value=="5.5s / 3.6s","a negative raise: neither the Rations' second nor a lower limit");
+   require(Regeneration.of(modifiers(0,0,3,0,-9),kit([],null)).value=="0.0s / 8.0s","never below 0 s");
    var worse:Object=Regeneration.of(modifiers(-.2,-2),kit([],null));
-   require(worse.value=="80%" && worse.valueStyle=="weight_warning" && worse.titleStyle=="red" && worse.stamina==0,"slower: coral, red; never below zero");
+   require(worse.value=="5.5s / 10.0s" && worse.valueStyle=="weight_warning" && worse.rows()[0].headingStyle=="red" && worse.stamina==0,"slower: coral, red; never below zero: "+worse.value);
+   require(Regeneration.of(modifiers(-3,0,3,1),regenerationKit()).value=="4.0s / -" && Regeneration.of(modifiers(-2,0,3,1),kit([],null)).value=="4.0s / -","no regeneration: no time, the kit's second unused");
+   var Body:Object=domain.getDefinition("survarium.data.Regeneration");var kept:String=Body.speed.body;delete Body.speed.body;
+   require(Regeneration.of(modifiers(0,0),kit([],null))==null,"without the game data's body: no box");Body.speed.body=kept;
   }
   // In the inventory's profile, in `language`: the regeneration's box, the speed's and the weight's side by side, the
   // regeneration's inside the panel and apart from the boots slot; each box's word apart from its value; no Autobuy box.
@@ -260,11 +301,12 @@ package {
    var p:DisplayObjectContainer=profile as DisplayObjectContainer;
    // The profile took the texts before this language (LocalizationData.addCallback calls it once then):
    // its next kit update puts the boxes' words in.
-   profile.setKitModifiers(modifiers(.15,.12));
+   // Full Recovery without a faster rate: the widest value a kit gives (16 s to full).
+   profile.setKitModifiers(modifiers(0,.12,0,1));
    profile.updateWeight(25,30,Effects.parse(-.1,.75,0,.03,0));
    require(!profile.checkbox_autobuy.visible && !profile.checkbox_autorepair.visible,"no Autobuy or auto-repair box");
    var areas:Array=[];
-   for each(var want:Array in [["regeneration","st_srp_regeneration_label","115%"],["speed","st_srp_speed_label","93%"]]) {
+   for each(var want:Array in [["regeneration","st_srp_regeneration_label",seconds(language,"5.5")+" / "+seconds(language,"16.0")],["speed","st_srp_speed_label","93%"]]) {
     var box:Sprite=p.getChildByName(want[0]) as Sprite;require(box!=null && box.visible,"the profile's "+want[0]+" box: "+language);
     var area:Rectangle=speedTipOf(box).getBounds(p);areas.push(area);
     require(!area.intersects(profile.profileItems.slotFoot.getBounds(p)),want[0]+" apart from the boots: "+language);
@@ -286,6 +328,8 @@ package {
    profile.setKitModifiers(null);profile.updateWeight(25,30,Effects.parse(-.1,.75,0,.03,0));
    require(!(p.getChildByName("regeneration") as Sprite).visible,"no kit modifiers from the exe: no regeneration box");
   }
+  // `value` seconds in `language` (st_srp_unit_seconds).
+  private function seconds(language:String,value:String):String {return HarnessText.DATA[language].st_srp_unit_seconds.split("%1$s").join(value);}
   private function speedTipOf(box:Sprite):DisplayObject {return (box.getChildAt(2) as Sprite).getChildAt(0);}
   // A filter icon's glyph (its frame's largest shape) in `space`.
   private function glyphOf(filter:Object,space:Object):Rectangle {
@@ -323,6 +367,8 @@ package {
   private function tick(e:Event):void {
    frame++;
    try {
+    if(shotAt>=0){shotStep();return;}
+    if(frame==21 && loaderInfo.parameters.shots=="1"){startShots();return;}
     if(frame==20) {
      require(Effects.parse(NaN,NaN,NaN)==null,"old callback remains unknown");
      require(Effects.parse(-.1,.75,99)==null,"invalid sprint state refused");
@@ -337,10 +383,13 @@ package {
      // The exe's root.fill_skills_properties gives each skill's name (CharWindow records them).
      var Names:Object=domain.getDefinition("survarium.char.SkillNames");
      Names.record(208,"Rapid");Names.record(209,"Athlete");Names.record(202,"Packrat");Names.record(201,"Marathoner");Names.record(204,"Breath");
+     Names.record(311,"Metabolism");Names.record(334,"Full Recovery");
      checkStamina();
      checkRegeneration();
      checkSpeed();
      checkLimit();
+     checkDecimals();
+     if(loaderInfo.parameters.calculations=="1"){finish(null);return;}
      indicators[1].update(25,30,Effects.parse(-.1,.75,0));
      indicators[2].update(30,30,Effects.parse(-.2,1.5,1));
      indicators[3].update(25,30,Effects.parse(0,.75,2));
@@ -474,6 +523,41 @@ package {
      speedTip(0).dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER));
     }
    }catch(e:Error){finish("frame "+frame+": "+e+" "+e.getStackTrace());}
+  }
+  // Pictures for the owner (check_ui.sh with SHOTS, -P shots=1: no checks past frame 20's): the regeneration box and its
+  // card (the game's renderer, given the box's tip data) for three kits, each traced "WEIGHT shot <name>" once drawn.
+  private static const SHOTS:Array=[["none","No kit, no skills"],["full","+30% vest, trousers, Pilgrim container and Rations; Metabolism 3; Full Recovery"],["half","The same without Full Recovery"]];
+  private var shotAt:int=-1, shotIndicator:Object, caption:TextField, card:Object;
+  private function startShots():void {
+   hide(1);
+   for(var i:int=0;i<numChildren;i++)getChildAt(i).visible=false;
+   overlay.visible=true;
+   var Widget:Class=domain.getDefinition("panel_fla.WeightContainer_44") as Class;
+   var Indicator:Class=domain.getDefinition("survarium.player.WeightIndicator") as Class;
+   var w:Object=new Widget();w.x=620;w.y=640;addChildAt(w as DisplayObject,getChildIndex(overlay));
+   shotIndicator=new Indicator(w,w.x-22.45+11-2*177);w.textFieldLabel.text="Weight";
+   caption=new TextField();caption.defaultTextFormat=new TextFormat("Arial",16,0xBCCBCB);caption.x=20;caption.y=20;caption.width=920;caption.height=30;addChild(caption);
+   shotAt=frame;
+  }
+  private function shotKit(s:int):Object {
+   var Regeneration:Object=domain.getDefinition("survarium.player.RegenerationExplanation");
+   return s==0?Regeneration.of(modifiers(0,0),kit([],null)):Regeneration.of(modifiers(0,.12,3,s==1?1:0),regenerationKit());
+  }
+  private function shotStep():void {
+   var t:int=frame-shotAt,s:int=t/150;
+   if(s>=SHOTS.length){finish(null);return;}
+   var box:Sprite=null;
+   for(var i:int=0;i<numChildren;i++)if(getChildAt(i).name=="regeneration")box=getChildAt(i) as Sprite;
+   if(t%150==0) {
+    var stat:Object=shotKit(s);
+    shotIndicator.update(20,30,Effects.parse(0,0,0,0,0).withItems(kit([],null)),stat);
+    caption.text=SHOTS[s][1];
+    if(card!=null)overlay.removeChild(card as DisplayObject);
+    card=new Tip();card.data={effects:stat};overlay.addChild(card as DisplayObject);
+   }
+   // Over the box, its left side on the box's.
+   if(card!=null && box!=null){card.x=box.x+11;card.y=box.y-card.height-8;}
+   if(t%150==90)trace("WEIGHT shot "+SHOTS[s][0]);
   }
   private function finish(error:String):void {
    removeEventListener(Event.ENTER_FRAME,tick);

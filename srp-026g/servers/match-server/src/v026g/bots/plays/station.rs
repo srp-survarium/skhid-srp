@@ -13,10 +13,10 @@
 //! commander picks again (the new battery makes `collect` the best play
 //! for the nearest bot). Two bots a station at most (two slots).
 
-use super::*;
+use super::{Candidate, Ctx, Intent, Look, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::objective::ObjectiveClock;
 use crate::v026g::bots::tactics::SpotQuery;
-use crate::v026g::bots::view::Mode;
 
 pub const NUMBERS: &[(&str, f32)] = &[
     ("spot_min_m", 6.0),
@@ -44,9 +44,10 @@ pub fn tuning() -> PlayTuning {
 /// Seconds until the next battery; `None` outside mode 3 or before the
 /// world says.
 fn due_in(cx: &Ctx) -> Option<f32> {
-    (cx.view.mode == Mode::TimedBatteries)
-        .then_some(cx.view.next_battery?)
-        .map(|at| at as f32 / 1000.0 - cx.now as f32 / 1000.0)
+    match cx.view.objective().clock(cx.view) {
+        ObjectiveClock::Next { at_ms } => Some(at_ms as f32 / 1000.0 - cx.now as f32 / 1000.0),
+        ObjectiveClock::Never | ObjectiveClock::Awaited => None,
+    }
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
@@ -128,8 +129,10 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::view::Mode;
 
     fn with_station(s: &mut Scenario) {
         let world = crate::v026g::bots::tactics::tests::field_with(|map| {

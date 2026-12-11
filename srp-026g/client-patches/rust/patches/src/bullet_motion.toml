@@ -1,0 +1,15 @@
+# Patch 263. Compute the three components of a projectile's motion together.
+name = "bullet_motion"
+patch = 263
+
+[[hook]]
+site = "bullet.parabolic_position"
+source = "bullet_motion_026g.asm"
+symbol = "bullet_motion_position"
+limit = 192
+
+[[hook]]
+site = "bullet.parabolic_velocity"
+source = "bullet_motion_026g.asm"
+symbol = "bullet_motion_velocity"
+limit = 160

@@ -90,6 +90,13 @@ impl<'t> GameWorld<'t> {
         Some(NetworkClient { this, thread: self.thread })
     }
 
+    /// The physics world its players are in (the ragdolls' level, patch 76):
+    /// the first place's player's; none without one.
+    pub fn physics_world(&self) -> Option<PhysicsWorld<'t>> {
+        let client = self.network_client()?;
+        (0..client.places()).find_map(|place| client.player(place)?.physics_world())
+    }
+
     /// The world of the player at `minimap.enemy_spotted` (update_minimap_players' spotted test).
     pub fn at_minimap_enemy(ctx: &'t Context<'_>) -> Option<GameWorld<'t>> {
         // SAFETY: the context is this site's: a place's player in the world and alive, which
@@ -129,6 +136,17 @@ impl<'t> GameWorld<'t> {
         unsafe { movie_of(self.this.ui().replay_movie()) }
     }
 
+    /// The newest time of the world that no input can change any more: the
+    /// core's newest time played less its event horizon (what
+    /// process_world_events seals by, 0x1FB672..0x1FB678); none without a match.
+    pub fn sealed_time(&self) -> Option<u32> {
+        // SAFETY: the world, its match and the core inside it, alive for the hook; plain words.
+        unsafe {
+            let core = self.this.pvp_match()?.core();
+            Some(read(core.maximum_time()).saturating_sub(read(core.event_horizon())))
+        }
+    }
+
     /// The places in the match now (the core's, core_active_player 0x2D0AD4);
     /// none without a match.
     pub fn places_in_match(&self) -> Option<Places> {
@@ -150,6 +168,11 @@ impl Places {
     pub fn each(self) -> [bool; Places::COUNT] {
         core::array::from_fn(|place| self.0 >> place & 1 != 0)
     }
+
+    /// How many places are in.
+    pub fn count(self) -> usize {
+        self.0.count_ones() as usize
+    }
 }
 
 /// What the game plays, from its network client's class (its vtable), read at each ask: there is
@@ -169,6 +192,17 @@ pub struct NetworkClient<'t> {
     pub(in crate::vostok) thread: &'t Thread,
 }
 
+/// What a network client plays, by its class (vtable +0): every field past
+/// it but the vtable's own calls is a live client's (a replay's client is
+/// 0x5AB18 bytes; the live one's options holder is at +1F1C48h).
+pub(in crate::vostok) fn playback_of(client: raw::NetworkClient) -> Playback {
+    // SAFETY: a client alive for the hook; its vtable is its first word.
+    match unsafe { read(client.vtable()) } {
+        raw::image::REPLAY_CLIENT_VTABLE => Playback::Replay,
+        _ => Playback::Match,
+    }
+}
+
 impl<'t> NetworkClient<'t> {
     /// The client a site's typed register holds, on its hook's thread.
     pub(in crate::vostok) fn of(this: raw::NetworkClient, thread: &'t Thread) -> NetworkClient<'t> {
@@ -177,11 +211,7 @@ impl<'t> NetworkClient<'t> {
 
     /// What it plays: its class (vtable +0), the one field both kinds of client share.
     pub fn playback(&self) -> Playback {
-        // SAFETY: the client, alive for the hook; its vtable is its first word.
-        match unsafe { read(self.this.vtable()) } {
-            raw::image::REPLAY_CLIENT_VTABLE => Playback::Replay,
-            _ => Playback::Match,
-        }
+        playback_of(self.this)
     }
 
     /// The match's places' count (0 without match options).
@@ -257,11 +287,12 @@ impl<'t> NetworkClient<'t> {
     /// is_local, set at 0x27BE5F), if any: the options' own bytes, read
     /// without the local player's object.
     pub fn local_profile(&self) -> Option<u8> {
-        // SAFETY: the client's options and their places live as long as the
-        // client, on the hook's thread; a place below the count (at most the
-        // 20 of the array) is one of them.
+        // SAFETY: the client's options (its own virtual, a live and a replay
+        // client alike) and their places live as long as the client, on the
+        // hook's thread; a place below the count (at most the 20 of the
+        // array) is one of them.
         unsafe {
-            let options = self.this.options_holder()?.options();
+            let options = raw::engine_match_options(Some(self.this))?;
             let places = read(options.places()).min(20);
             (0..places).find(|&p| read(options.first_place().at(usize::from(p)).is_local()) != 0)
         }
@@ -311,16 +342,28 @@ const BATTERIES: [u32; 2] = [raw::image::VICTORY_ITEM_VTABLE, raw::image::VICTOR
 /// # Safety
 /// `player` is alive, on this thread.
 pub(in crate::vostok) unsafe fn held_battery(player: raw::Player) -> Option<raw::VictoryItemCore> {
-    unsafe {
-        let item = player.held_item()?;
-        BATTERIES.contains(&read(item.vtable())).then(|| item.battery())
-    }
+    unsafe { battery_item(player.held_item()?) }
+}
+
+/// `item` as a battery, none when it is anything else.
+///
+/// # Safety
+/// `item` is a live item, on this thread.
+pub(in crate::vostok) unsafe fn battery_item(item: raw::Item) -> Option<raw::VictoryItemCore> {
+    unsafe { BATTERIES.contains(&read(item.vtable())).then(|| item.battery()) }
 }
 
 /// A player as a value kept between hooks: its address, compared, never
 /// read through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlayerId(u32);
+
+impl PlayerId {
+    /// Its address, for the log.
+    pub fn address(self) -> u32 {
+        self.0
+    }
+}
 
 #[cfg(test)]
 impl PlayerId {
@@ -339,6 +382,12 @@ pub struct ItemId(u32);
 impl ItemId {
     pub(in crate::vostok) fn of(item: raw::Item) -> ItemId {
         ItemId(item.address())
+    }
+
+    /// An object an engine field names by its address (an animation
+    /// tree's): compared, never read through.
+    pub(in crate::vostok) fn named(address: u32) -> ItemId {
+        ItemId(address)
     }
 
     /// Its address, for the log.
@@ -395,20 +444,6 @@ pub struct SkeletonId(u32);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BodyId(pub(in crate::vostok) u32);
 
-/// A player modifier's index in a kit's 68 (the exe's names at 0x928448).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ModifierIndex(u32);
-
-impl ModifierIndex {
-    /// `stamina_boost_interval` (29): no 0.26g code reads it (no
-    /// apply_modifier or apply_modifiers call names it) and nothing sets it
-    /// but skill 205's 0; additive (0x927E08's list). srp's: the Force
-    /// Protein's built-in modification 1330 gives 15: its carrier's
-    /// gun-stock kills push the ragdoll 1 + 15 times, its battery strikes
-    /// 1 + 15 + 7.5 (shot::knocked_back).
-    pub const MELEE_KNOCKBACK: ModifierIndex = ModifierIndex(29);
-}
-
 /// A player of the match.
 #[derive(Clone, Copy)]
 pub struct Player<'t> {
@@ -444,21 +479,9 @@ impl<'t> Player<'t> {
         PlayerId(self.this.address())
     }
 
-    /// The sum of the player modifier `index` in its current kit (the
-    /// skills, the armour's and the carried boosters' entries:
-    /// apply_modifier 0x2D5AE0 of 0, weight 1, an additive index's sum);
-    /// None without a profile or a kit past the three.
-    pub fn kit_modifier(&self, index: ModifierIndex) -> Option<f32> {
-        // SAFETY: the live player's profile and current kit (+115h, below 3
-        // for a match player: checked), the kit's modifiers container.
-        unsafe {
-            let kit = usize::from(read(self.this.kit()));
-            if kit >= 3 {
-                return None;
-            }
-            let modifiers = self.this.profile()?.kits().at(kit).modifiers();
-            Some(raw::engine_apply_modifier(Some(modifiers), index.0, 0.0, 1.0))
-        }
+    /// Its current kit's srp modifier `kind` (patch 229: what the kit's items carry).
+    pub fn srp_modifier(&self, kind: crate::srp_modifiers::SrpModifier) -> f32 {
+        super::srp_modifiers::of(self.thread, self.this, kind)
     }
 
     /// The player's place in the match roster.
@@ -900,20 +923,51 @@ impl<'t> DamageZone<'t> {
 
     /// Each of its geometries' shapes where its ghost stands (in the world or
     /// not), Bullet's frame.
-    pub fn for_each_shape(&self, mut visit: impl FnMut(Pose, Shape<'t>)) {
+    pub fn for_each_shape(&self, visit: impl FnMut(Pose, Shape<'t>)) {
         // SAFETY: the zone's geometries, their ghosts and Bullet objects,
         // made with the project and kept until it is let go.
         unsafe {
-            let Some(first) = self.this.geometries() else { return };
-            for i in 0..read(self.this.geometry_count()) as usize {
-                let Some(object) = first.at(i).geometry().and_then(|g| g.ghost()).and_then(|g| g.object()) else {
-                    continue;
-                };
-                if let Some(shape) = object.shape() {
-                    visit(super::shape::pose(object.transform()), Shape::of(shape, self.thread));
-                }
+            let count = read(self.this.geometry_count()) as usize;
+            for_each_geometry_shape(self.this.geometries(), count, self.thread, visit);
+        }
+    }
+}
+
+/// Each of `count` collision geometries' shapes where its ghost stands (in
+/// the world or not), Bullet's frame.
+///
+/// # Safety
+/// `first` starts `count` geometry slots of a live object of the loaded
+/// project, on the thread that steps the world.
+unsafe fn for_each_geometry_shape<'t>(first: Option<raw::CollisionGeometrySlot>, count: usize, thread: &'t Thread,
+                                      mut visit: impl FnMut(Pose, Shape<'t>)) {
+    let Some(first) = first else { return };
+    for i in 0..count {
+        // SAFETY: the caller's: a slot of the run, its geometry's ghost and
+        // Bullet object, made with the project and kept until it is let go.
+        unsafe {
+            let Some(object) = first.at(i).geometry().and_then(|g| g.ghost()).and_then(|g| g.object()) else {
+                continue;
+            };
+            if let Some(shape) = object.shape() {
+                visit(super::shape::pose(object.transform()), Shape::of(shape, thread));
             }
         }
+    }
+}
+
+/// The project the engine world's game has loaded, none in the lobby (no
+/// match in its world).
+///
+/// # Safety
+/// On the thread that steps the world, outside its step.
+unsafe fn loaded_project() -> Option<raw::SimpleGameProject> {
+    // SAFETY: as loaded_map: the engine world's game and its world, and the
+    // project it holds a reference to.
+    unsafe {
+        let world = raw::image::engine_world().world()?.game()?.world();
+        world.pvp_match()?;
+        world.project()
     }
 }
 
@@ -921,20 +975,82 @@ impl<'t> DamageZone<'t> {
 /// in the lobby (no match in its world). Read on the thread that steps the
 /// world, outside its step (as for_each_object).
 pub fn for_each_damage_zone<'t>(thread: &'t Thread, mut visit: impl FnMut(DamageZone<'t>)) {
-    // SAFETY: as loaded_map: the engine world's game and its world; the
-    // project it holds a reference to and its zones' vector, each zone held.
+    // SAFETY: the loaded project and its zones' vector, each zone held.
     unsafe {
-        let Some(game) = raw::image::engine_world().world().and_then(|w| w.game()) else { return };
-        let world = game.world();
-        if world.pvp_match().is_none() {
-            return;
-        }
-        let Some(project) = world.project() else { return };
+        let Some(project) = loaded_project() else { return };
         let (Some(first), Some(end)) = (project.damage_zones(), project.damage_zones_end()) else { return };
         let Some(count) = end.index_from(first) else { return };
         for i in 0..count {
             if let Some(this) = first.at(i).zone() {
                 visit(DamageZone { this, thread });
+            }
+        }
+    }
+}
+
+/// What one of an anomaly's artefact places holds, as a use sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlaceState {
+    /// No artefact.
+    Empty,
+    /// An artefact still appearing: its state 1 (artefact_base::on_spawned
+    /// 0x313522) while its spawn time runs out (tick 0x313238); no use
+    /// takes it yet.
+    Appearing,
+    /// An artefact a use takes: its state 2 (artefact_container_core::
+    /// can_use 0x31C6EC).
+    Ready,
+}
+
+/// One of the loaded project's anomalies' artefact containers: a place an
+/// artefact spawns at and is taken from (an artefact has no body of its
+/// own: a use's ray meets the container's shapes).
+#[derive(Clone, Copy)]
+pub struct ArtefactPlace<'t> {
+    this: raw::ArtefactContainerCore,
+    thread: &'t Thread,
+}
+
+impl<'t> ArtefactPlace<'t> {
+    pub fn state(&self) -> PlaceState {
+        // SAFETY: the container, alive with its anomaly (the project's); the
+        // artefact it holds, a reference of the container's (0x31C94A).
+        match unsafe { self.this.artefact().map(|artefact| read(artefact.state())) } {
+            Some(1) => PlaceState::Appearing,
+            Some(2) => PlaceState::Ready,
+            _ => PlaceState::Empty,
+        }
+    }
+
+    /// Each of its use geometries' shapes where its ghost stands, Bullet's frame.
+    pub fn for_each_shape(&self, visit: impl FnMut(Pose, Shape<'t>)) {
+        // SAFETY: the container's geometries (usable_object::load's array),
+        // their ghosts and Bullet objects, made with the project.
+        unsafe {
+            let count = read(self.this.geometry_count()) as usize;
+            for_each_geometry_shape(self.this.geometries(), count, self.thread, visit);
+        }
+    }
+}
+
+/// Each artefact container the loaded project's anomalies have in the world
+/// (an anomaly that spawns no artefacts keeps its containers out of it, and
+/// no use reaches them), none in the lobby. Read on the thread that steps
+/// the world, outside its step (as for_each_object).
+pub fn for_each_artefact_place<'t>(thread: &'t Thread, mut visit: impl FnMut(ArtefactPlace<'t>)) {
+    // SAFETY: the loaded project, its anomalies' vector (each anomaly held)
+    // and each anomaly's containers' vector, made by its load.
+    unsafe {
+        let Some(project) = loaded_project() else { return };
+        let (Some(first), Some(end)) = (project.anomalies(), project.anomalies_end()) else { return };
+        for i in 0..end.index_from(first).unwrap_or(0) {
+            let Some(anomaly) = first.at(i).anomaly() else { continue };
+            let (Some(first), Some(end)) = (anomaly.containers_begin(), anomaly.containers_end()) else { continue };
+            for k in 0..end.index_from(first).unwrap_or(0) {
+                match first.at(k).container() {
+                    Some(this) if read(this.inserted()) != 0 => visit(ArtefactPlace { this, thread }),
+                    _ => {}
+                }
             }
         }
     }

@@ -8,17 +8,17 @@ workspace = true
 
 [features]
 default = []
+# TEST ONLY (`match-server`'s `bots/client_tests`): a hook that lets a client test choose the roles of a Player vs Bots match's server
+# bots (`client_test.rs`). Not compiled without it: the lobby forms a match exactly as before.
+client-test = []
 
 [dependencies]
-bytemuck = { workspace = true }
-openssl = { workspace = true }
-thiserror = { workspace = true }
-env_logger = { workspace = true }
 log = { workspace = true }
 
 session = { workspace = true }
 vostok = { workspace = true }
 survarium = { workspace = true }
+quick-order = { path = "../../crates/quick-order" }
 udp-transport = { workspace = true }
 # The names of the bots' map files (`pvb::bot_maps`).
 mapdata = { path = "../../crates/mapdata" }

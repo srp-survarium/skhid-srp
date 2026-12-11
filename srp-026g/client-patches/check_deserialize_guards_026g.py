@@ -83,13 +83,25 @@ NO_GRENADE_SLOT = 0x17
 CAN_THROW, CAN_ITEM = 0x2E4090, 0x2E40C6
 ATTACH_DONE = 0x33A851
 INVENTORY, WEAPON_ITEM = WORLD + 0xE000, WORLD + 0x12000
+# weapon_core::deserialize 0x2E3490: from its read of m_current_ammo_id to the
+# reference it takes on that ammo slot's stack (0x2E3557), and from the ammo
+# switch's time to the store of m_next_ammo_id (0x2E35F3). The ammo slots
+# (+5ACh) hold +5B0h inventory slot indices; the inventory's slots are at
+# +10Ch, each stack's reference count at +0D0h.
+AMMO_CURRENT, AMMO_CURRENT_END = 0x2E350A, 0x2E3557
+AMMO_NEXT, AMMO_NEXT_END = 0x2E35C4, 0x2E35F3
+# The magazine and fire-queue stores (mov [weapon+5E5h/5E6h],cl): the byte CL as
+# read from the world, clamped by the guard, then stored. Run the store alone.
+MAGAZINE, MAGAZINE_END = 0x2E34F5, 0x2E34FB
+FIRE_QUEUE, FIRE_QUEUE_END = 0x2E3504, 0x2E350A
 
 class GuardRun(Run):
     def __init__(self, data):
         super().__init__(data)
         for at in (FSM_END, ANOMALY_END, ARTEFACT_END, DEATH_RETURN, GRENADE_RETURN, SET_THROW_TAKEN,
                    *set(FIRE_VTABLES.values()),
-                   PULL_STORED, PULL_TAKEN, SERIALIZE_WRITE, CAN_ITEM, ATTACH_DONE):
+                   PULL_STORED, PULL_TAKEN, SERIALIZE_WRITE, CAN_ITEM, ATTACH_DONE,
+                   AMMO_CURRENT_END, AMMO_NEXT_END):
             self.emu.hook_add(UC_HOOK_CODE, self.stop, begin=at, end=at)
         for at in STUBBED:
             self.emu.hook_add(UC_HOOK_CODE, self.stubbed, begin=at, end=at)
@@ -223,6 +235,61 @@ class GuardRun(Run):
         regs[UC_X86_REG_ECX] = state
         self.start(self.read(vtable + 0x14), regs, sp)
         return self.stopped, tuple(self.emu.reg_read(r) for r in REGS), self.emu.mem_read(state + 0x16C, 1)[0]
+
+    def clamp_store(self, start, end, field, bound_at, byte, align, bound):
+        """The magazine or fire-queue store (CL -> [weapon+field]): a weapon
+        with its bound (capacity or fire-queue count) at +bound_at, CL the
+        world's byte. Returns the byte stored."""
+        regs, sp = self.fresh(align)
+        weapon, reader = WORLD, WORLD + 0x13000
+        self.emu.mem_write(weapon + bound_at, bytes([bound]))
+        self.emu.mem_write(weapon + field, b'\xAA')
+        self.word(reader + 4, reader + 0x20)      # a mapped cursor: [ebx+4] at END is safe
+        regs[UC_X86_REG_EBX] = reader
+        regs[UC_X86_REG_EDI] = weapon
+        regs[UC_X86_REG_ECX] = (regs[UC_X86_REG_ECX] & ~0xff) | byte
+        self.calls, self.lines, self.stopped, self.receipts = [], [], None, []
+        for reg, value in regs.items():
+            self.emu.reg_write(reg, value)
+        self.emu.reg_write(UC_X86_REG_ESP, sp)
+        h = self.emu.hook_add(UC_HOOK_CODE, lambda u, a, s, _: u.emu_stop(), begin=end, end=end)
+        try:
+            self.emu.emu_start(start, 0, count=20_000)
+        finally:
+            self.emu.hook_del(h)
+        return self.emu.mem_read(weapon + field, 1)[0]
+
+    def ammo(self, start, index, align, count):
+        """A weapon of `count` ammo slots read from `start` with the stream's
+        byte `index` (after a switch time of 0 for the next ammo id): where it
+        stops, the registers, the bytes stored at +5B1h and +5B2h, and every
+        listed stack's reference count. Each listed slot holds a stack of its
+        own; the list ends at the page's end, so a read past it faults."""
+        regs, sp = self.fresh(align)
+        weapon, reader, stacks = WORLD, WORLD + 0x13000, WORLD + 0x14000
+        listed = EDGE + 0x1000 - 4*count
+        self.emu.mem_write(EDGE, bytes(0x1000))
+        for n in range(count):
+            self.word(listed + 4*n, 8 + n)
+            self.word(INVENTORY + 0x10C + 4*(8 + n), stacks + 0x100*n)
+            self.word(stacks + 0x100*n + 0xD0, REFS)
+        self.word(weapon + 0x5AC, listed if count else 0)
+        self.emu.mem_write(weapon + 0x5B0, bytes([count, 0xEE, 0xEE]))
+        self.word(weapon + 0x260, INVENTORY)
+        self.word(reader + 4, reader + 0x20)
+        self.emu.mem_write(reader + 0x20, (bytes([index]) if start == AMMO_CURRENT else
+                                           struct.pack("<I", 0) + bytes([index])))
+        regs.update({UC_X86_REG_EBX: reader, UC_X86_REG_EDI: weapon})
+        try:
+            self.start(start, regs, sp)
+        except RuntimeError:
+            return None
+        # After the next id's store CL still holds the byte as read; the
+        # native's next instruction but one overwrites ECX (0x2E35F9).
+        kept = [r for r in REGS if start == AMMO_CURRENT or r != UC_X86_REG_ECX]
+        return (self.stopped, tuple(self.emu.reg_read(r) for r in kept),
+                bytes(self.emu.mem_read(weapon + 0x5B1, 2)),
+                tuple(self.read(stacks + 0x100*n + 0xD0) for n in range(count)))
 
     def throw_state(self, index, grenades, vtable=GRENADE_SETS[1]):
         """A throw grenade state at WORLD: its set (of `vtable`) holds
@@ -534,6 +601,42 @@ def main():
                 assert stock.fire(index, align, vtable)[2] == index  # the live store
                 assert ours.fire(index, align, vtable) == stock.fire(0, align, vtable), (hex(vtable), index, align)
                 checks += 1
+        # A weapon's current and next ammo ids: in its ammo slots they run as
+        # the stock (the current one takes a reference on its slot's stack);
+        # past them the stock reads past the list (the current one at once,
+        # 0x2E3528; the next one is stored as read and indexes the list at
+        # the switch's end, 0x2E0A91), ours stores 0, the first.
+        for count in (0, 1, 3):
+            for start, end, at in ((AMMO_CURRENT, AMMO_CURRENT_END, 0), (AMMO_NEXT, AMMO_NEXT_END, 1)):
+                for index in sorted({0, *range(count)}):
+                    expected = stock.ammo(start, index, align, count)
+                    if count or start == AMMO_NEXT:
+                        assert expected is not None and expected[0] == end and expected[2][at] == index, expected
+                    assert ours.ammo(start, index, align, count) == expected, (hex(start), index, count, align)
+                    checks += 1
+                for index in (count, count + 1, 7, 255):
+                    if index == 0:
+                        continue
+                    if start == AMMO_CURRENT and count:
+                        assert stock.ammo(start, index, align, count) is None, (index, count)  # the live read
+                    elif start == AMMO_NEXT:
+                        assert stock.ammo(start, index, align, count)[2][at] == index  # the live store
+                    assert ours.ammo(start, index, align, count) == stock.ammo(start, 0, align, count), \
+                        (hex(start), index, count, align)
+                    checks += 1
+        # The magazine: at most the capacity (+5E4h) stored as read, more as
+        # the capacity (the double-barrel's idle lexeme indexes its three
+        # handles by it); the fire-queue type: under the count (+5E7h) as
+        # read, more as 0 (the draw and fire states index the array).
+        for bound in (0, 2, 8):
+            for byte in sorted({0, 1, bound, bound + 1 if bound < 255 else 255, 7, 255}):
+                mag = ours.clamp_store(MAGAZINE, MAGAZINE_END, 0x5E5, 0x5E4, byte, align, bound)
+                assert mag == min(byte, bound), (byte, bound, mag)
+                assert stock.clamp_store(MAGAZINE, MAGAZINE_END, 0x5E5, 0x5E4, byte, align, bound) == byte
+                fq = ours.clamp_store(FIRE_QUEUE, FIRE_QUEUE_END, 0x5E6, 0x5E7, byte, align, bound)
+                assert fq == (byte if byte == 0 or byte < bound else 0), (byte, bound, fq)
+                assert stock.clamp_store(FIRE_QUEUE, FIRE_QUEUE_END, 0x5E6, 0x5E7, byte, align, bound) == byte
+                checks += 2
         # A throw's grenade: one of the set's runs as the stock; none (0FFh)
         # is not ready and, at the throw, throws nothing; past the set (or
         # with no set) the stock reads (is_ready) or writes (throw_grenade's

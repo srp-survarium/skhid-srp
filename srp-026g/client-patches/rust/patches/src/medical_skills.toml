@@ -24,6 +24,19 @@ handler = "on_initialize"
 [[hook]]
 site = "medical.movement"
 handler = "on_movement"
+# Before Oxygen Rush (patch 180, order 2) multiplies the result.
+order = 1
+
+# Fleet Foot: movement speed while an antitoxin is active, in the clips' speed
+# (before movement_speed's floor) and in the step's cap (max_speed).
+[[hook]]
+site = "medical.speed"
+handler = "on_speed"
+
+[[hook]]
+site = "movement.cap"
+handler = "on_movement_cap"
+order = 1
 
 [[hook]]
 site = "medical.hit"
@@ -37,6 +50,8 @@ handler = "on_heal"
 [[hook]]
 site = "medical.wound"
 handler = "on_wound"
+# Before Bear Trap (patch 180, order 2) breaks the leg.
+order = 1
 
 [[hook]]
 site = "medical.artefact"
@@ -50,6 +65,8 @@ handler = "on_protection"
 [[hook]]
 site = "medical.pocket_count"
 handler = "on_pocket_count"
+# After Tank Pocket or Tank Depth (patch 180, order 1) adds to it: the clamp to the six pockets of five.
+order = 2
 
 # The game effect cook's instances and the default clock: the shared
 # activation glows' (order 1), then Forest Protection's glow (patch 111, order 2).
@@ -66,6 +83,7 @@ order = 1
 [[hook]]
 site = "medical.sprint"
 handler = "on_sprint"
+order = 1
 
 [[hook]]
 site = "medical.medicine_heal"
@@ -112,3 +130,46 @@ handler = "on_drug_begin"
 site = "medical.regenerate"
 handler = "on_regenerate"
 order = 2
+
+# The overdose (the painkiller's relief and the Black Market Medkit's at once): its toxic dose at
+# each player's tick, as a damage zone's, after the artefacts' glows and the technical skills
+# (orders 1-7).
+[[hook]]
+site = "battery.carrier_tick"
+handler = "on_overdose_tick"
+order = 8
+
+# Its hit is taken whole: each part it reaches passes over everything that takes from a hit.
+[[hook]]
+site = "medical.unreduced"
+handler = "on_unreduced"
+
+# The overdose's look on the player the hud shows (every frame of a match):
+# its heartbeat fed to the picture and heard, after the other patches'
+# handlers there (orders 1 to 10).
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_overdose_view"
+order = 11
+
+# the heartbeat's query
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# the match's scene left: the beats stopped
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 9
+
+# The overdose's picture (the render thread): the last post-process pass with
+# its aberration, aberration.ps's overdose in aberration_parameters.w
+# (content pack overdose-view).
+[[hook]]
+site = "postprocess.last_pass"
+handler = "on_last_pass"
+
+[[hook]]
+site = "postprocess.aberration_constant"
+handler = "on_aberration_constant"

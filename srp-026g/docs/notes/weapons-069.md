@@ -8,10 +8,9 @@ The balance figures below describe the initial import.
 Six guns only retail 0.69d0 has, and the KS-23M's ammo, for release 41 (batch 4 of the
 owner's weapon batches, 2026-11-01). Built by `scripts/weapons-069/make_pack.sh` with
 resource-porter's shared weapon core, 0.69d0 as its donor (`port-weapons-069d`,
-`ports/weapons-069d.json` and its sidecar; `docs/weapons-069d-026.md`). The camouflage masks are
-pack weapons-069-camo (`camo.tsv`; `parts.tsv` leaves the cartridges and the KS-23M's loose shell
-plain, and `--bare-masks` still gives each a mask, so no surface of a camouflaged gun fails to load
-its `_aoac`), the configs take the camouflage and decal by the edit list `weapon-camo-069-1.json`.
+`ports/weapons-069d.json` and its sidecar; `docs/weapons-069d-026.md`). The camouflage masks of its textures are
+pack weapons-069-camo, made of the bodies every gun draws now (`scripts/weapon-camo/make_packs.sh`,
+`weapon-camo.md`); the configs take the camouflage and decal by the edit list `weapon-camo-069-1.json`.
 Built over weapons-031 and weapons-046 (`make_pack.sh ... 7 2 weapons-031@5 weapons-046@5`): what
 they add is reused, not added again (the MP5's bolt sounds the G3SG/1 plays are weapons-046's, the
 G3SG/1's 7.62x51 in clips of 20 weapons-031's), so their rows come before this one's.
@@ -192,5 +191,4 @@ as the core writes every ported gun's.
 ## Not in this pack
 
 - Scope fit variants (`fitn_*`): no scope takes these guns yet.
-- The weapon kit's records (#893, not merged). The camouflage masks paint each texture's large
-  parts (weapon_camo.py's suggestion, no premium to read them from), not yet picked by the owner.
+- The weapon kit's records (#893, not merged).

@@ -6,6 +6,7 @@
 use binary_config_parser::tree::ConfigValue;
 
 use super::armour;
+use super::artefacts;
 use super::awards::Awards;
 use super::dictionary::{self, Dictionary};
 use super::drops::{self, Drops};
@@ -19,7 +20,8 @@ use super::modifications::{self, Modifications};
 use super::new_account::{self, NewAccount};
 use super::prices::{SHOP_PATH, ShopRules};
 use super::quests::{self, Quests};
-use super::scopes::{SCOPE_CATEGORY, ScopeFits};
+use super::scopes::{self, SCOPE_CATEGORY};
+use super::armour_sets::{self, ArmourSets, SetsTable};
 use super::skills::{self, SkillsTree};
 use super::ui_properties::{self, UiProperties};
 
@@ -39,14 +41,23 @@ fn parsed<T>(
 
 /// The most entries (named values and list elements, at any depth) an item
 /// config may have. The client rebuilds an item's config with its upgrades
-/// (camouflage, decals, scope) in a 16 KB stack arena of 24-byte items that
-/// it never bounds (`create_binary_config_buffer`, exe 0x358AA0); past it the
-/// items overwrite the arena's allocator and `vostok::configs::free_memory`
-/// (0x358A10) calls through it. The KS-23M of weapons-069@9 had 587 and,
-/// camouflaged and with decals, crashed every match at load (2026-11-01).
-/// 565 is the largest stock weapon config's (the premium Remington 700's),
-/// which players run with camouflage and decals.
-pub const MAX_CONFIG_ENTRIES: usize = 565;
+/// (camouflage, decals, the fitted modules) in a stack arena of 24-byte
+/// items that it never bounds (`create_binary_config_buffer`, exe 0x358AA0);
+/// past it the items overwrite the arena's allocator and
+/// `vostok::configs::free_memory` (0x358A10) calls through it. The arena was
+/// 16 KB: the KS-23M of weapons-069@9 had 587 and, camouflaged and with
+/// decals, crashed every match at load (2026-11-01). 565 was the largest
+/// stock weapon config's (the premium Remington 700's), which players ran
+/// with camouflage and decals in those 16 KB.
+///
+/// Client patch 161 makes the arena 64 KB (`ITEM_CONFIG_ARENAS`): the bound
+/// on the plain config stays, and what a weapon's kit adds on top (one
+/// entry a fitted scope, muzzle device and grip, each a type 3 add to
+/// `data`) has the 48 KB beyond it, 2,000 entries. 566 since every weapon
+/// config holds `parameters/srp_wall_pierce` (wall-pierce-rolls-1.json, the
+/// wall penetration rolls' key): one entry, 24 bytes, inside the arena every
+/// supported client has.
+pub const MAX_CONFIG_ENTRIES: usize = 566;
 
 /// The entries of a config: each named value and each list element.
 pub fn config_entries(value: &ConfigValue) -> usize {
@@ -159,10 +170,9 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
     }
     modifications::derive_item_mods(data, &dictionary)?;
     armour::derive(data, &dictionary)?;
-    // A variant left out is logged when the table is first used
-    // ([`ScopeFits::shared`]); only a scope config that does not read stops
-    // srp.
-    ScopeFits::derive(data, &dictionary)?;
+    artefacts::derive(data, &dictionary)?;
+    // The modules table parses, and what it fits as a scope is a scope item.
+    scopes::check(data, &dictionary)?;
     maps::derive(data, &dictionary)?;
     for language in localization::Language::ALL {
         localization::of(data, language)?;
@@ -191,6 +201,9 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
     RoomRules::parse(needed(data, RULES_PATH)?).map_err(GameDataError)?;
     ShopRules::parse(needed(data, SHOP_PATH)?, &dictionary).map_err(GameDataError)?;
     NewAccount::parse(needed(data, new_account::PATH)?).map_err(GameDataError)?;
+    let english = localization::of(data, localization::Language::English)?.unwrap_or_default();
+    let sets = SetsTable::parse(needed(data, armour_sets::PATH)?).map_err(GameDataError)?;
+    ArmourSets::resolve(&sets, &dictionary, &params, &modifications, &english).map_err(armour_sets::refused)?;
     if let Some(pair) = dictionary
         .items
         .windows(2)
@@ -210,8 +223,7 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
 /// `name`, as [`Dictionary::item_named`] finds it).
 pub type Named = (&'static str, &'static str);
 
-/// Every item this crate's code names: the starter kit and stash, the
-/// bundles' contents. Each is
+/// Every item this crate's code names: the starter kit and stash. Each is
 /// looked up by name when used, and one the dictionary lacks would be
 /// skipped there, or panic: [`check`] refuses data that lacks any.
 pub fn named_items() -> Vec<Named> {
@@ -226,23 +238,21 @@ pub fn named_items() -> Vec<Named> {
             .iter()
             .map(|&name| ("loadouts::STARTER_STASH", name)),
     );
-    for bundle in &super::shop_offers::BUNDLES {
-        named.extend(
-            bundle
-                .items
-                .iter()
-                .map(|&(name, _)| ("shop_offers::BUNDLES", name)),
-        );
-    }
     named
 }
 
-/// Of `named`, those `dictionary` lacks, each as `<where> <name>`, once.
+/// Of `named`, those `dictionary` lacks or has retired ([`super::dictionary::Item::retired_for`]:
+/// what the code gives must be in the game), each as `<where> <name>`, once.
 pub fn lacking(dictionary: &Dictionary, named: &[Named]) -> Vec<String> {
     let mut lacking: Vec<String> = named
         .iter()
-        .filter(|(_, name)| dictionary.item_named(name).is_none())
-        .map(|(place, name)| format!("{place} {name}"))
+        .filter_map(|&(place, name)| match dictionary.item_named(name) {
+            None => Some(format!("{place} {name}")),
+            Some(item) if item.retired_for.is_some() => {
+                Some(format!("{place} {name} (retired: srp_retired)"))
+            }
+            Some(_) => None,
+        })
         .collect();
     lacking.dedup();
     lacking
@@ -349,7 +359,7 @@ mod tests {
     fn the_items_the_code_names_are_in_the_data() {
         let named = named_items();
         assert!(named.contains(&("loadouts::STARTER", "tt_33")));
-        assert!(named.contains(&("shop_offers::BUNDLES", "vss_premium")));
+        assert!(named.contains(&("loadouts::STARTER_STASH", "ppsh")));
         assert_eq!(lacking(Dictionary::shared(), &named), Vec::<String>::new());
         assert_eq!(check(super::super::game_data::shared()), Ok(()));
     }
@@ -361,24 +371,35 @@ mod tests {
         let mut dictionary = Dictionary::shared().clone();
         dictionary
             .items
-            .retain(|item| !matches!(item.name.as_str(), "tt_33" | "vss_premium"));
+            .retain(|item| !matches!(item.name.as_str(), "tt_33" | "ppsh"));
         let missing = lacking(&dictionary, &named_items());
         assert_eq!(
             missing,
             [
                 "loadouts::STARTER tt_33",
-                "shop_offers::BUNDLES vss_premium"
+                "loadouts::STARTER_STASH ppsh"
             ]
         );
         let error = lacking_error("server-game-data.db", &missing).to_string();
         assert!(
             error.contains(
                 "server-game-data.db lacks what srp's code names: loadouts::STARTER tt_33, \
-                 shop_offers::BUNDLES vss_premium."
+                 loadouts::STARTER_STASH ppsh."
             ),
             "{error}"
         );
         assert!(error.contains("srp-game-data build"), "{error}");
+    }
+
+    /// An item the code names that the data has retired refuses the start too: nothing gives
+    /// one.
+    #[test]
+    fn an_item_the_code_names_that_is_retired_is_refused() {
+        let named = [("loadouts::STARTER", "vss_premium"), ("loadouts::STARTER", "vss")];
+        assert_eq!(
+            lacking(Dictionary::shared(), &named),
+            ["loadouts::STARTER vss_premium (retired: srp_retired)"]
+        );
     }
 
     /// A shop camouflage in a folder no faction sells from refuses the

@@ -9,14 +9,13 @@
 //!   each player's K/D at the match's equipment level
 //!   (`super::level_stats`; the owner's of 2026-11-01). A room makes its
 //!   two sides count alike (`crate::v026g::rooms::sides`).
-//! - **The balance rating** ([`Balance`]) is not the ranking's
-//!   (`Account::rating`), which the client shows and which every player of
-//!   a side moves by alike whatever the sides' sizes. It starts at 0 (the
+//! - **The balance rating** ([`Balance`]) is shown to nobody (the visible
+//!   rating, an Elo, was removed on 2026-12-08). It starts at 0 (the
 //!   average), a win raises it and a loss lowers it ([`changes`]), by more
 //!   the less the result was to be expected: the side with a player more
 //!   is expected to win ([`PLAYER`]), so winning with it moves little.
 //!   The sides counted it until 2026-11-01; it is still kept and written
-//!   in the log's "sides" lines (`scripts/balance-refit`), and the matches
+//!   in the log's "sides" lines, and the matches
 //!   that move it are the ones that count kills and deaths.
 //! - **A match of few players moves none** ([`RATED_PLAYERS`],
 //!   [`players_in`]): one against one and two against one say nothing of

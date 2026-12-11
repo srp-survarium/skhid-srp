@@ -6,8 +6,9 @@ use std::time::Instant;
 
 use survarium::v026g::match_msgs::ServerMessage;
 use survarium::v026g::match_msgs::rules;
+use survarium::v026g::match_msgs::snapshot::{self, event};
 
-use super::afk::{Action, Presence};
+use super::afk::{Deeds, Presence, RemoveReason, WatchAction};
 use super::{Game, IdleRemoved, Stage, afk, farewell_tick, send};
 
 /// A player's alive or dead is read from the newest trusted world while
@@ -16,14 +17,16 @@ use super::{Game, IdleRemoved, Stage, afk, farewell_tick, send};
 const ALIVE_FRESH_MS: u32 = 10_000;
 
 impl Game {
-    /// Each player's time without input goes on or pauses; a player idle
-    /// too long is removed.
+    /// Each player's idle and zero-activity timers go on or pause; a player
+    /// over a limit is removed.
     pub(super) fn check_idle(&mut self, now: Instant) {
         if self.afk.is_exempt() {
             return;
         }
+        let vs_bots = self.formed.kind.vs_bots();
         // Count connected human places, including dead/loading/resyncing
-        // players. A departed player and a bot do not keep enforcement on.
+        // players. A departed player and a bot do not keep enforcement on in
+        // normal PvP; bot matches always enforce on every human place (1..=N).
         let mut humans = self
             .peers
             .iter()
@@ -37,16 +40,69 @@ impl Game {
             if self.is_bot(index) {
                 continue;
             }
-            let presence = if humans <= 4 {
+            let presence = if !vs_bots && humans <= 4 {
                 Presence::Away
             } else {
                 self.presence(index, now)
             };
-            if self.afk.poll(index, presence, now) == Action::Remove {
-                self.remove_idle(index, now);
-                humans -= 1;
+            let deeds = if vs_bots { self.deeds(index) } else { Deeds::default() };
+            if let WatchAction::Remove(reason) =
+                self.afk.poll_with_activity(index, presence, deeds, now)
+            {
+                self.remove_idle(index, reason, now);
+                humans = humans.saturating_sub(1);
             }
         }
+    }
+
+    /// [RL2] The player at `index`'s own deeds so far in the latest trusted world snapshot: kills (the kd rule's or the
+    /// statistics', the larger), assists, bullet hits dealt, batteries put into the container, and score. Its deaths are
+    /// no deed ([`Self::deaths`] is only for the removal line).
+    fn deeds(&self, index: usize) -> Deeds {
+        let Some(state) = self.state.as_ref() else {
+            return Deeds::default();
+        };
+        let rule_kills = state
+            .rules
+            .as_ref()
+            .and_then(|rules| rules.kills_deaths.get(index))
+            .map_or(0, |kd| u32::from(kd.kills));
+        let Some(player) = state
+            .statistics
+            .as_ref()
+            .and_then(|statistics| statistics.players.get(index))
+        else {
+            return Deeds {
+                kills: rule_kills,
+                ..Deeds::default()
+            };
+        };
+        Deeds {
+            kills: rule_kills.max(player.total(event::KILL)),
+            assists: player.total(event::ASSIST),
+            hits: player.total(event::BULLET_HIT),
+            batteries: player.total(event::PUT_VICTORY_ITEM_IN_CONTAINER),
+            score: snapshot::score(player, &self.formed.score_weights),
+        }
+    }
+
+    /// The player at `index`'s deaths so far in the latest trusted world snapshot (the kd rule's or the statistics', the
+    /// larger): for the zero-activity removal line only, never a deed.
+    fn deaths(&self, index: usize) -> u32 {
+        let Some(state) = self.state.as_ref() else {
+            return 0;
+        };
+        let rule = state
+            .rules
+            .as_ref()
+            .and_then(|rules| rules.kills_deaths.get(index))
+            .map_or(0, |kd| u32::from(kd.deaths));
+        let statistics = state
+            .statistics
+            .as_ref()
+            .and_then(|statistics| statistics.players.get(index))
+            .map_or(0, |player| player.total(event::DEATH));
+        rule.max(statistics)
     }
 
     /// Whether the player at `index` plays now: alive in a match in play
@@ -86,13 +142,35 @@ impl Game {
     /// (`take_quits`), and its game told it left (0xEA with its own index,
     /// as at the end), which closes the match on it. The chat is told once
     /// (`take_idle_removed`).
-    fn remove_idle(&mut self, index: usize, now: Instant) {
+    fn remove_idle(&mut self, index: usize, reason: RemoveReason, now: Instant) {
         let clock = self.clock(now);
+        let vs_bots = self.formed.kind.vs_bots();
         let place = self
             .formed
             .places
             .get(index)
             .map(|place| (place.account_id, place.name.clone()));
+        let why = match reason {
+            // [RL2] Against bots, the input rule and its limit; other matches keep their line.
+            RemoveReason::NoInput { limit } if vs_bots => format!(
+                "gave no input (a move key, a view turn or another key going down or up; FIRE, JUMP, CROUCH and SPRINT \
+                 alone do not count) in its last {} s of play: the PvB anti-AFK rule",
+                limit.as_secs()
+            ),
+            RemoveReason::NoInput { .. } => "gave no input in its play for the anti-AFK limit".to_owned(),
+            // [RL2] The rule and the window's numbers: the deeds counted (match totals), and the deaths, which never count.
+            RemoveReason::ZeroActivity { window, deeds } => format!(
+                "did no deed of its own in its last {} s of alive play (kills {}, assists {}, hits dealt {}, batteries {}, \
+                 score {} in the match; deaths {}, never counted): the PvB zero-activity rule",
+                window.as_secs(),
+                deeds.kills,
+                deeds.assists,
+                deeds.hits,
+                deeds.batteries,
+                deeds.score,
+                self.deaths(index)
+            ),
+        };
         let Some(peer) = self.peers[index].as_mut() else {
             return;
         };
@@ -100,8 +178,7 @@ impl Game {
             return;
         }
         log::info!(
-            "Match {:#x}: player {index} gave no input in its play for the anti-AFK limit; \
-             removed as a player who leaves",
+            "Match {:#x}: player {index} {why}; removed as a player who leaves",
             self.id
         );
         let message = ServerMessage::PlayerLeft {
@@ -115,6 +192,7 @@ impl Game {
                 match_id: self.id,
                 account_id,
                 name,
+                vs_bots,
             });
         }
         self.give_up(index);

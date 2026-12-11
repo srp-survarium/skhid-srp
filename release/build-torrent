@@ -10,8 +10,10 @@
 # bootstrap's pinned files the ZIP has other bytes of, fetched by their rows'
 # URLs, in game/torrent/bootstrap/: the updaters seed the bootstrap from there.
 # The folder: the original game's files (from $SKHID_GAME and
-# $SKHID_STOCK_DB, each against build 2777's sha256), the ZIP's files over
-# them, and the offered patches (lib.sh cache_patches). Signed with
+# $SKHID_STOCK_DB, each against build 2777's sha256; with a base named,
+# release/base.tsv, the base as game/resources.db in the stock db's place,
+# from the patch cache), the ZIP's files over them, and the offered patches
+# (lib.sh cache_patches). Signed with
 # lib.sh signing_key, which must verify with --public-key (default this
 # checkout's; release.sh passes the built commit's). The same inputs make the
 # same bytes. Prints the info hashes (`btih`, `btmh 1220...`).
@@ -63,10 +65,13 @@ use_patches "$which"
 if [[ -n $patches ]]; then PATCH_LIST=$patches; fi
 read_patch_list
 cache_patches
+cache_base
+db=$(players_db) db_sha=${SKHID_TEST_STOCK_SHA256:-$STOCK_DB_SHA256}
+if [[ -n $BASE_ROW ]]; then read -r _ db_sha _ <<<"$BASE_ROW"; fi
 
 args=(--zip "$zip" --out "$out" --zip-out "$zip_out" --revision "$revision"
     --key "$key" --public-key "$public" --openssl "$openssl"
-    --file game/resources.db "$SKHID_STOCK_DB" "${SKHID_TEST_STOCK_SHA256:-$STOCK_DB_SHA256}")
+    --file game/resources.db "$db" "$db_sha")
 for row in "${GAME_FILES[@]}"; do
     read -r path sha <<<"$row"
     args+=(--file "game/$path" "$game/$path" "$sha")
@@ -74,7 +79,7 @@ done
 while read -r name sha _; do
     if [[ -n $name ]]; then args+=(--file "game/$name" "$PATCH_CACHE/$name" "$sha"); fi
 done <<<"$LIST"
-say "building $out: the original game's files, $(grep -c . <<<"$LIST") patch(es) of $PATCH_LIST, the files of $zip"
+say "building $out: the original game's files${BASE_ROW:+ (resources.db: the base of revision $BASE_REV)}, $(grep -c . <<<"$LIST" || true) patch(es) of $PATCH_LIST, the files of $zip"
 # The bootstrap torrent rides in the ZIP too, for the updaters to seed it, with
 # the pinned files no longer live.
 if [[ -n $bootstrap ]]; then args+=(--bootstrap "$bootstrap"); fi

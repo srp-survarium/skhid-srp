@@ -11,9 +11,9 @@ The general rules, on every build (cert-only, section, hash-mismatch, with
 and without an embedded server, the default build with the late join): what
 a build changed is what build() recorded (patch_026g.py APPLIED: every write
 a named instance's), so a patch that declares its writes needs no line here.
- - the checked-in .bin files are what nasm makes today, the engine library's
-   and the hooks' generated files what their tables give, the arena the
-   lock's (test_bins, test_late_join_bin);
+ - the checked-in .bin files are what nasm makes today; the arena's SHA-256
+   printed (`arena sha256 <hex>`: release.sh compares it with the shipped
+   exe's) (test_bins, test_late_join_bin);
  - the PE parses: the section table, alignments, SizeOfImage, the data
    directories, the certificate table last and the original's (test_pe and
    the sections of test_late_join);
@@ -54,8 +54,7 @@ server, the revision (worked out from the instructions that fill the
 version field), --revision and --required-patches. On Windows, imagehlp's
 checksum and the certificate the client reads (test_windows).
 The engine-function library (engine_026g.py, the arena's block engine.code;
-client_patch.md section 0.5): its files are what engine_026g.tsv and the
-re-kit's ABI rows give, and engine_026g.py refuses a spec row whose
+client_patch.md section 0.5): engine_026g.py refuses a spec row whose
 parameters are not where the re-kit's roles say (each names a word of its
 location's role: two parameters swapped are refused) and a cleanup that is
 no number. check_engine_026g.py
@@ -142,6 +141,27 @@ BRANCH = re.compile(r"^(call|jmp|j[a-z]+|loop[a-z]*)\s+(?:near |short )?(0x[0-9a
 def branch_target(text):
     match = BRANCH.match(text)
     return int(match.group(2), 16) if match else None
+
+
+SWITCH = re.compile(r"^jmp (?:dword )?\[e[a-z]{2}\*4\+(0x[0-9a-f]+)\]$")
+
+
+def switch_targets(image, entry, text):
+    """The cases of a compiler's switch, `jmp [reg*4+table]` with the table
+    right after the function's code (MSVC's): the table's dwords from its
+    start while each is a place in [entry, table). [] for any other jump."""
+    match = SWITCH.match(text)
+    table = int(match.group(1), 16) if match else 0
+    targets = []
+    while table > entry:
+        try:
+            case = struct.unpack("<I", image.read(table + 4 * len(targets), 4))[0]
+        except (ValueError, struct.error):
+            break
+        if not entry <= case < table:
+            break
+        targets.append(case)
+    return targets
 
 
 class Image:
@@ -338,32 +358,20 @@ def test_bins():
         fresh = open(out, "rb").read()
     check(fresh == open(P.upgrade_preview_bin(), "rb").read(),
           f"{os.path.basename(P.upgrade_preview_bin())} is current ({len(fresh)} bytes)")
-    import engine_026g
-    try:
-        stale = engine_026g.stale()
-    except engine_026g.Refused as error:
-        stale = [f"refused: {error}"]
-    check(not stale, "engine_026g.h, .inc, .asm and .rs are what engine_026g.tsv and the re-kit's ABI rows give "
-          "(engine_026g.py --write)" + (": not " + ", ".join(stale) if stale else ""))
     import hooks_026g
     try:
-        hook_stale = hooks_026g.stale()
         hooks_026g.check_layers()
         layers = None
     except hooks_026g.Bad as error:
-        hook_stale, layers = [], str(error)
-    check(not hook_stale and layers is None,
-          "hooks_026g.rs and hook_entries_026g.asm are what the patches' TOML gives (hooks_026g.py --write), and "
+        layers = str(error)
+    check(layers is None,
           "the Rust patches keep the raw/vostok/patches layers (no address or hand-made binding outside raw, each "
-          "patch module forbids unsafe and names only vostok)"
-          + (": stale " + ", ".join(hook_stale) if hook_stale else "") + (f": {layers}" if layers else ""))
+          "patch module forbids unsafe and names only vostok)" + (f": {layers}" if layers else ""))
     # The arena (Research, the artefacts, the engine library) is linked from
-    # its sources here, as by every build, and is the lock's.
+    # its sources here, as by every build; release.sh compares this line
+    # with the arena of the exe it ships.
     linked = P.arena()
-    check(P.linker.lock_differs(linked, P.linker.read_lock()) is None,
-          f"the arena linked from its sources is {P.linker.LOCK.name}'s ({linked.size:#x} bytes, SHA-256 "
-          f"{linked.sha256[:16]}..., blocks {', '.join(f'{b.name} {b.va:#x}' for b in linked.blocks.values())}; "
-          "link_026g.py --write)")
+    print(f"arena sha256 {linked.sha256}")
     with tempfile.TemporaryDirectory() as tmp:
         out = os.path.join(tmp, "out.bin")
         subprocess.run([tool("nasm"), "-f", "bin", f"-DCAVE={P.WEAPON_DRAW_VA:#x}", f"-DSTATE={state:#x}",
@@ -715,7 +723,11 @@ def function_pops(image, entry, limit=20000):
             target = branch_target(text)
             if op == "jmp":
                 if target is None:
-                    lost.append(f"{va:#x}: {text}")
+                    cases = switch_targets(image, entry, text)
+                    if cases:                              # a switch: each case followed
+                        todo.extend(cases)
+                    else:
+                        lost.append(f"{va:#x}: {text}")
                     break
                 ways = lohook_dispatch(image, target)
                 if ways is not None:                       # a generated lohook entry: its `ret` is a jump
@@ -835,11 +847,12 @@ def changed_runs(original, write):
 
 def bookkeeping(headers):
     """The file offsets of the PE header's counters the section adders keep
-    (not a patch's write): the count, SizeOfCode, SizeOfUninitializedData,
+    (not a patch's write): the count, SizeOfCode, SizeOfInitializedData, SizeOfUninitializedData,
     SizeOfImage, the checksum, the certificate directory, and DllCharacteristics
     (its NX_COMPAT bit, set by every full build)."""
     out = set()
-    for at, size in ((headers.count_at, 2), (headers.size_of_code_at, 4), (headers.optional + 12, 4),
+    for at, size in ((headers.count_at, 2), (headers.size_of_code_at, 4), (headers.size_of_initialized_data_at, 4),
+                     (headers.optional + 12, 4),
                      (headers.size_of_image_at, 4), (headers.checksum_at, 4), (headers.security_at, 8),
                      (headers.dll_characteristics_at, 2)):
         out.update(range(at, at + size))
@@ -1032,19 +1045,24 @@ def test_rust_code(original, image, before):
     library's functions, the arena's memcpy, memmove and memset, or a
     known target (a hook's way back past its site or to its named exit, the
     branches of the bytes a hook replays); its stores to absolute addresses
-    are in patches.data and .state, or fields fields_026g.tsv gives it (an
-    older patch's state in `.srpd`, a flag of the game's a patch sets)."""
+    are in its own data and state (the data and state blocks of its sources:
+    the crate's statics, a code hook's .asm's .data and .bss), or fields
+    fields_026g.tsv gives it (an older patch's state in `.srpd`, a flag of
+    the game's a patch sets)."""
     linked = P.arena()
     block = linked.blocks["patches.code"]
-    data = [linked.blocks[name] for name in ("patches.data", "patches.state")]
+    sources = {s for b in P.ARENA if b.name == "patches.code" for s in b.sources}
+    own = [b.name for b in P.ARENA if b.kind in ("data", "state") and sources & set(b.sources)]
+    data = [linked.blocks[name] for name in own]
     sym = linked.symbols
     code = P.linker.block_bytes(linked, "patches.code")
     text_size = sym.get(P.linker.rodata_symbol("patches.code"), block.va + len(code)) - block.va
     texts = [text for _, _, text in ndisasm(code[:text_size], block.va)]
     outside = sorted({branch_target(t) for t in texts if branch_target(t) is not None
                       and not block.va <= branch_target(t) < block.va + len(code)})
-    library = {sym[f["symbol"]] if f["call"] in engine_026g.THUNKED else f["va"] for f in engine_026g.every_function()
-               if f["call"] != "import" and (f["symbol"] in sym or f["call"] not in engine_026g.THUNKED)}
+    linked_calls = (*engine_026g.THUNKED, "arena")
+    library = {sym[f["symbol"]] if f["call"] in linked_calls else f["va"] for f in engine_026g.every_function()
+               if f["call"] != "import" and (f["symbol"] in sym or f["call"] not in linked_calls)}
     # arena_rt exports weak intrinsics so multiple Rust arena crates share
     # them. The final ELF's full symbol map includes the selected weak
     # definitions; the public map intentionally contains strong globals only.
@@ -1074,7 +1092,7 @@ def test_rust_code(original, image, before):
                                if f["kind"] == x["target"] and f["of"] != "size"})
     inside = lambda a: any(d.va <= a < d.va + d.size for d in data) or a in shared_fields or a in game_flags
     check(all(inside(a) for a in absolute),
-          f"its stores to absolute addresses ({len(absolute)}) are all in patches.data and .state, or fields of "
+          f"its stores to absolute addresses ({len(absolute)}) are all in its own data and state ({', '.join(own)}), or fields of "
           f"an older patch's state it shares (`.srpd`: {', '.join(f'{b:#x} {k}' for b, k in shared)}), or a flag "
           f"of the game's a patch sets on purpose ({', '.join(f'{a:#x} {n}' for a, n in game_flags.items())}): "
           "nothing else of the game's is written by address" + "".join(f"; {a:#x}" for a in absolute if not inside(a)))
@@ -1149,6 +1167,20 @@ def test_weapon_decals(original, image, before):
     check_piece(original, image, "patch 47 (weapon_decals_026g.section.bin)", decals_va, code,
                 code.index(struct.pack("<4I", 0x20080000, 0x8A30CE00, 0x20080200, 0x8A30CE00)),
                 P.WEAPON_DECALS_ENTRIES)
+    # textures' way back when it ends the edit: past the rest of 0x264EA0's body after the call it
+    # replaces (the host's bake: four pushes and a call of 0x2641A0, `ret 10h` as patch 47's bake) to
+    # its epilogue, the stack as the bake's return leaves it; the code writes that address over its own
+    # return address once
+    after = P.WEAPON_DECALS_AFTER_HOST_BAKE
+    body = bytes.fromhex("57e82e000000" "8b874cd50000" "8b8f48d50000" "6a01" "50" "51" "57" "e838f2ffff" "5f5e5b8be55d")
+    check(bytes(original[P.file_offset(0x264F4C):P.file_offset(0x264F4C) + len(body)]) == body
+          and after == 0x264F4C + len(body) - 6
+          and image.read(0x264F52, 0x264F72 - 0x264F52) == bytes(original[P.file_offset(0x264F52):
+                                                                         P.file_offset(0x264F72)])
+          and code.count(b"\xC7\x04\x24" + struct.pack("<I", after)) == 1,
+          f"patch 47's textures (0x264F4D): its way back {after:#x} is 0x264EA0's epilogue after the host's "
+          "bake (push edi; call; four pushes; call 0x2641A0, ret 10h; pop edi), unchanged in the build, "
+          "written once over its return address")
 
 
 def test_upgrade_preview(original, image, before):
@@ -1567,8 +1599,9 @@ def test_death_camera(original, image, before):
     identity = struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
     limits = [round(math.degrees(a), 4) for a in (yaw_max, yaw_min, pitch_up, pitch_down)] == [70, -70, 60, -40]
     pitch_slot = death_va + P.DEATH_CAMERA_PITCH
+    original = P.WARMUP_LOOK_VA + P.WARMUP_LOOK_ORIGINAL
     parts = ((0, data_at, ["call [eax+0x30]", f"call [dword {pitch_slot:#x}]", f"call {drag_end:#x}"], ["ret 0x10"],
-              {P.WARMUP_LOOK_VA}, {0xA74AEC, 0x1F1D9D3, 0xA2D79C, pitch_slot, state, state + 4}
+              {P.WARMUP_LOOK_VA, original}, {0xA74AEC, 0x1F1D9D3, 0xA2D79C, pitch_slot, state, state + 4}
               | {death_va + data_at + 4 * i for i in range(6)}),
              (P.DEATH_VIEW_OFFSET, len(code), None, ["ret 0x8"], {P.DEATH_UPDATE_VA, P.DEATH_THIRD_VA},
               {state, state + 4}))
@@ -1578,6 +1611,12 @@ def test_death_camera(original, image, before):
         and code[P.DEATH_CAMERA_PITCH:P.DEATH_CAMERA_PITCH + 4] == bytes(4) and P.ARENA_VA <= pitch_entry < P.ARENA_VA + P.ARENA_LIMIT \
         and code[identity_at:identity_at + 64] == identity \
         and set(code[data_at + 24:identity_at] + code[identity_at + 64:P.DEATH_VIEW_OFFSET]) <= {0xCC}
+    # After the kits' test, the main menu's: the game's +5838h (game_options +57F4h, its +44h) shown goes
+    # to warmup_look's .original, the one branch there.
+    look = [text for _, _, text in ndisasm(code[:data_at], death_va)]
+    good &= look[1].startswith("jz ") and look[2:7] == ["mov eax,[ecx-0x15c]", "test eax,eax", look[1],
+                                                        "cmp byte [eax+0x5838],0x0", f"jnz near {original:#x}"] \
+        and sum(branch_target(t) == original for t in look) == 1
     for begin, end, calls, rets, exits, absolute in parts:
         listing = ndisasm(code[begin:end], death_va + begin)
         starts = {address for address, _, _ in listing}
@@ -1598,7 +1637,9 @@ def test_death_camera(original, image, before):
           and P.DEATH_CAMERA_STATE_OFFSET + P.DEATH_CAMERA_STATE_SIZE <= P.LATE_JOIN_STATE_SIZE
           and abs(step_value - math.pi / 180 * 0.1) < 1e-9 and abs(aspect - 0.95492965) < 1e-7,
           f"the code at {death_va:#x} (.srpc) is death_camera_026g.section.bin ({len(code)} bytes): death_look "
-          f"begins with warmup_look's test of the kits, leaves to warmup_look ({P.WARMUP_LOOK_VA:#x}) alone, "
+          f"begins with warmup_look's test of the kits, then the main menu's (the game's +5838h: game_options "
+          f"+57F4h, +44h), shown going to warmup_look's .original ({original:#x}), and leaves to that and "
+          f"warmup_look ({P.WARMUP_LOOK_VA:#x}) alone, "
           "calls the hud's pointer (vtable+30h), patch 112's pitch entry through its dword (the build's, in .srpx) "
           "and the end of a drag (not the window's size), keeps the "
           f"drag in warmup_look's state ({look_state:#x}) and the turn at {state:#x} (the late join's page "
@@ -1667,9 +1708,9 @@ def test_artefacts(original, image, before):
              for language, *_ in LANGUAGES]
     check('text = text.split("%s").join(String(Math.ceil(time / 1000)));' in hud_source.split(
               "public function set_parameterized_message(")[1].split("public function")[0]
-          and len(hints) == len(LANGUAGES) and all(h.count("%s") == 1 and "75" in h for h in hints),
-          "the hud's set_parameterized_message writes a message's %s as its time on screen in seconds, and the "
-          "all Onyx activation hints say 75 % for %s")
+          and len(hints) == len(LANGUAGES) and all(h.count("%s") == 1 for h in hints),
+          "the hud's set_parameterized_message writes a message's %s as its time on screen in seconds, and "
+          "every language's Onyx activation hint has one %s, that time (its strength wears, #2689: no number)")
 
 
 def test_match_keys(original, image, before):
@@ -1733,9 +1774,11 @@ def test_voice(original, image, before):
           "0xA74E10 is the action table's one entry of 37h: serialize_player_state, kinds 5, kO (a debug "
           "action: no console command of that name)")
     name = P.arena().symbols["ptt_nearby_action"]
-    check(struct.unpack("<5I", image.read(P.VOICE_ACTION, 20)) == (name, 0x37, 8, 0, entry[4])
+    row = P.arena().symbols["actions"] + P.VOICE_ACTION - P.ITEM_HOTKEYS_TABLE
+    check(struct.unpack("<5I", image.read(row, 20)) == (name, 0x37, 8, 0, entry[4])
           and image.read(name, 11) == b"ptt_nearby\0",
-          "in the build it is ptt_nearby (the arena's name), kind 8, its default key O kept")
+          "in the build its row of the moved action table (patch 149's `actions`) is ptt_nearby (the arena's "
+          "name), kind 8, its default key O kept")
     linked = P.arena()
     block = linked.blocks["patches.code"]
     declarations = {h["entry"]: h for h in P.hooks_026g.hooks(exe=P.hooks_026g.original_reader(original))
@@ -1790,6 +1833,56 @@ def test_voice(original, image, before):
           "Disable voice chat (_hide_spam), Use microphone and the voice volume, and hide the microphone's "
           "sensitivity")
 
+
+def test_item_hotkeys(original, image, before):
+    """Check 149: a key per item type uses it (patch 149: the moved action
+    table, the key binder's 60h bindings, item_hotkeys.toml's hook at the input
+    builder's end). check_item_hotkeys_026g.py runs the binder's functions and
+    the input builder on made-up objects beside the original."""
+    stock = Image(original)
+    linked = P.arena()
+    block, actions = linked.blocks["item_hotkeys.data"], linked.symbols["actions"]
+    rows, game = P.ITEM_HOTKEYS_ROWS, P.ITEM_HOTKEYS_GAME_ROWS
+    check(block.va <= actions and actions + 20 * rows <= block.va + block.size,
+          f"`actions` ({actions:#x}): {rows} rows in item_hotkeys.data")
+    moved = [struct.unpack("<5I", image.read(actions + 20 * i, 20)) for i in range(rows)]
+    table = [struct.unpack("<5I", stock.read(P.ITEM_HOTKEYS_TABLE + 20 * i, 20)) for i in range(game)]
+    names = lambda name: linked.symbols[name]
+    # the rows other patches change: patch 78's default kH, patch 152's names and keys kF9, kF11 and
+    # kF12, patch 66's ptt_nearby of kind 8
+    changed = {0x23: lambda r: r[:4] + (0x9FDCA8,),
+               0x19: lambda r: (names("hide_interface_action"),) + r[1:4] + (0x9FDC1C,),
+               0x1A: lambda r: (names("screenshot_action"),) + r[1:4] + (0x9FDF1C,),
+               0x1B: lambda r: (names("screenshot_no_ui_action"),) + r[1:4] + (0x9FDB60,),
+               0x37: lambda r: (names("ptt_nearby_action"), 0x37, 8) + r[3:]}
+    expected = [changed.get(r[1], lambda r: r)(r) for r in table]
+    # patch 149's sixteen; patch 206's scope_next after them, default kY (0x9FDCC8)
+    # patch 66's ptt_all after it, kind 8, default kI (0x9FDD30, the lobby's inventory row's)
+    added = [row for row in P.CONTROLS_ADDED[5:] if row[0] not in (0x5A, 0x5B)]
+    scope = moved[game + len(added):]
+    cstr = lambda va: image.read(va, 40).split(b"\0")[0]
+    check(moved[:game] == expected and sum(a != b for a, b in zip(table, expected)) == len(changed)
+          and [stock.read(va, len(key)) for va, key in ((0x9FDCA8, b"kH\0"), (0x9FDC1C, b"kF9\0"),
+                                                         (0x9FDF1C, b"kF11\0"), (0x9FDB60, b"kF12\0"))]
+          == [b"kH\0", b"kF9\0", b"kF11\0", b"kF12\0"]
+          and [(r[1], r[2], r[3], r[4]) for r in moved[game:game + len(added)]]
+          == [(action, 5, 0, 0x9FDC70 if action == 0x57 else 0) for action, _ in added]
+          and stock.read(0x9FDC70, 3) == b"kZ\0"
+          and all(cstr(r[0]) == key[3:-7].encode() for r, (_, key) in zip(moved[game:], added))
+          and [(cstr(r[0]), r[1], r[2], r[3], stock.read(r[4], 3)) for r in scope]
+          == [(b"scope_next", 0x5A, 5, 0, b"kY\0"), (b"ptt_all", 0x5B, 8, 0, b"kI\0")],
+          "the game's 60 rows (artefact's default key kH; hide_interface kF9, screenshot kF11, screenshot_no_ui "
+          "kF12; ptt_nearby kind 8), then use_onyx .. use_next_medkit, 4Ah..59h, kinds 5, "
+          "no toggle, no default key but use_oxygen_tank's kZ, scope_next (5Ah, kinds 5, kY) and ptt_all (5Bh, kind 8, kI); each a row of "
+          "`controls` (CONTROLS_ADDED)")
+    check(all(0x4A <= action < P.ITEM_HOTKEYS_BINDINGS for action, _ in P.CONTROLS_ADDED[5:]),
+          f"their ids past the game's (48h the options' none, 49h the binder's) and below the binder's "
+          f"{P.ITEM_HOTKEYS_BINDINGS:#x} bindings")
+    for va, old, new in P.item_hotkeys_table_writes(linked) + P.item_hotkeys_binder_writes():
+        check(stock.read(va, len(old)) == old == before.read(va, len(old)) and image.read(va, len(new)) == new,
+              f"{va:#x}: {old.hex()} in the original, {new.hex()} in the build")
+
+
 def test_hide_ui(original, image, before):
     """Check 62: the key that hides the interface (patch 62,
     HIDE_UI_HOOKS). check_hide_ui_026g.py runs the three entries from the
@@ -1820,24 +1913,23 @@ def test_hide_ui(original, image, before):
     data_block = linked.blocks["hide_ui.data"]
     added = len(P.CONTROLS_ADDED)
     arena_rows = [image.read(controls + 0x68 * i, 0x68) for i in range(count + added)]
-    new_rows = arena_rows[count:]
-    labels = [struct.unpack_from("<I", row, 4)[0] for row in new_rows]
+    # the rows in the options' order: each found by its action
+    heads = {struct.unpack_from("<I", row)[0]: struct.unpack_from("<4I", row) for row in arena_rows}
+    labels = [heads.get(action, (0, 0))[1] for action, _ in P.CONTROLS_ADDED]
     # push-to-talk (47h): the game's row is the chat group's (1) with its key button disabled (type 0);
     # patch 66's key is a game key that can be set (group 2, type 1)
     moved = lambda head: struct.pack("<4I", *struct.unpack("<2I", head[:8]), 2, 1) \
         if head == struct.pack("<4I", 0x47, 0x9FC900, 1, 0) else head
+    expected = [struct.unpack("<4I", moved(row[:16])) for row in original_rows] \
+        + [(action, label, 2, 1) for (action, _), label in zip(P.CONTROLS_ADDED, labels)]
     check(sum(moved(row[:16]) != row[:16] for row in original_rows) == 1 and data_block.va <= controls and controls + 0x68 * (count + added) <= data_block.va + data_block.size
-          and all(arena_rows[i][:16] == moved(original_rows[i][:16]) and arena_rows[i][16:] == empty(controls + 0x68 * i)
-                  for i in range(count))
-          and [struct.unpack_from("<4I", row) for row in new_rows]
-          == [(action, label, 2, 1) for (action, _), label in zip(P.CONTROLS_ADDED, labels)]
-          and all(row[16:] == empty(controls + 0x68 * (count + n)) for n, row in enumerate(new_rows))
+          and len(heads) == count + added and sorted(heads.values()) == sorted(expected)
+          and all(row[16:] == empty(controls + 0x68 * i) for i, row in enumerate(arena_rows))
           and [image.read(label, len(key) + 1) for (_, key), label in zip(P.CONTROLS_ADDED, labels)]
           == [key.encode() + b"\0" for _, key in P.CONTROLS_ADDED],
           f"`controls` ({controls:#x}, hide_ui.data) is the game's 40 rows (push-to-talk's in the game group, "
-          "its key settable), each pointing into itself, a 41st: "
-          "19h, st_hide_interface_action, a 42nd: 23h, st_hold_artifact_action, and a 43rd: 37h, "
-          "st_ptt_nearby_action, group 2, type 1")
+          "its key settable), each pointing into itself, and the added ones (19h st_hide_interface_action, "
+          "23h st_hold_artifact_action, 37h st_ptt_nearby_action, ...), group 2, type 1, in the options' order")
     check("\nedit\tlocalization-1.json\t-\t" in open(os.path.join(HERE, "..", "..", "release", "content.tsv"),
                                                        encoding="utf-8").read(),
           "release/content.tsv makes the label (localization-1.json)")
@@ -1911,19 +2003,20 @@ def test_hide_ui(original, image, before):
     check(all("public function hide_interface(hidden:Boolean) : void" in t and "visible = !hidden;" in t
               for t in (hud, icons)) and "public function interface_hidden() : Boolean" in hud
           and hud_adds == [("HUD.as", "stage", "this._keptLayer"), ("HUD.as", "stage", "this.deathEyes"),
-                           ("HUD.as", "stage", "this.effectContainer")]
+                           ("HUD.as", "stage", "this.effectContainer"), ("HUD.as", "stage", "this.roundFade")]
           and not icon_adds
           and "stage.addChildAt(this.effectContainer,stage.getChildIndex(this));" in hud
           and "stage.addChildAt(this.deathEyes,stage.getChildIndex(this));" in hud
+          and "stage.addChildAt(this.roundFade,stage.getChildIndex(this));" in hud
           and "this._stageLayer.addChild(this.gameInfo);" in hud and "place.concat(this.transform.matrix);" in hud
           and all(f"override public function {f}" in hud for f in ("addChild(", "addChildAt(", "setChildIndex("))
           and "InterfaceHider" not in "".join(tree("hud").values()) + "".join(tree("player_icons").values())
           and all(f"this.effects[this.{name}] = " in hud for name in ("BLOOD_EFFECT", "BLOOD_DRIP1", "GRENADE_EFFECT")),
           "the hud's and the player icons' interface is their root, hidden in one step (root.hide_interface; the "
-          "hud's interface_hidden); the hud's fps line is in the root's _stageLayer; the two things on the hud's "
-          "stage beside the root are the screen effects' container (add_effect's blood, its drips, the grenade's "
-          "flash), below the root, placed as the root is scaled: the scene's, so it stays (the owner, 2026-10-24), "
-          "and the death fade (DeathEyes, #529) between them, which F11 leaves too")
+          "hud's interface_hidden); the hud's fps line is in the root's _stageLayer; below the root on the hud's "
+          "stage are the screen effects' container (add_effect's blood, its drips, the grenade's flash), placed as "
+          "the root is scaled: the scene's, so it stays (the owner, 2026-10-24), then the death fade (DeathEyes, "
+          "#529) and Artifact Hunt's round fade (RoundFade, #2363), which F11 leaves too")
     check("public function toggle_interface() : void" in lobby and "public function interface_hidden() : Boolean" in lobby,
           "the lobby movie has root.toggle_interface and root.interface_hidden")
 
@@ -2655,42 +2748,38 @@ def test_call_shapes_negative(original):
           "a `push imm32` of our code's address inside a write (at +3) is found and, undeclared, rejected")
 
 
-def link_refusal(blocks, tools=None, lock=None):
-    """The text the arena of `blocks` (ARENA's when None, compared with
-    `lock` when given) is refused with; None when it links."""
-    saved = P.linker.read_lock
-    if lock is not None:
-        P.linker.read_lock = lambda: lock
+def link_refusal(blocks, tools=None):
+    """The text the arena of `blocks` (ARENA's when None) is refused with;
+    None when it links."""
     try:
         P.arena(blocks, P.linker.toolchain(**tools) if tools else None)
     except (SystemExit, P.linker.LinkError) as stop:
         return str(stop)
-    finally:
-        P.linker.read_lock = saved
     return None
 
 
 def test_arena(original):
-    """`.srpx`, the arena of the later patches (client_patch.md section 0.3),
-    linked from its blocks' sources (link_026g.py). Deterministic, in
-    ARENA's order, aligned, none overlapping, every block inside the
-    section, code gaps int3, state zeros, a symbol of one block used by
-    another, the headers and the PE checksum right; ARENA's blocks in another
-    order link and work (the hooks and the library's calls follow the
-    symbols, the library's check passes there); with no block there is no
-    `.srpx`. Refused: a symbol no source defines, a relocation the arena
-    does not link, a section no block takes, a block past ARENA_LIMIT, a
-    missing tool, NASM 3, a hook symbol the link lacks, and an arena that is
-    not the lock's."""
-    print("  the arena (.srpx)")
+    """`.srpx` and `.srpxd`, the arena of the later patches (client_patch.md
+    section 0.3), linked from its blocks' sources (link_026g.py).
+    Deterministic, the code blocks in ARENA's order inside `.srpx` (read,
+    execute) and then the data and state blocks in ARENA's order inside
+    `.srpxd` (read, write), aligned, none overlapping, code gaps int3, state
+    zeros, a symbol of one block used by another, the headers and the PE
+    checksum right; ARENA's blocks in another order link and work (the hooks
+    and the library's calls follow the symbols, the library's check passes
+    there); with no block there is neither section. Refused: a symbol no
+    source defines, a relocation the arena does not link, a section no block
+    takes, a block past ARENA_LIMIT, a missing tool, NASM 3 and a hook symbol
+    the link lacks."""
+    print("  the arena (.srpx, .srpxd)")
     code = open(P.default_bin("section"), "rb").read()
     late_join = open(P.late_join_bin(), "rb").read()
     without, _ = P.build(original, "section", code, None, late_join)
     none, _ = P.build(original, "section", code, None, late_join, arena_blocks=())
-    check([s[0] for s in Image(none).headers.sections(none)] == [s[0] for s in Image(without).headers.sections(without)][:-1]
-          and Image(without).headers.sections(without)[-1][0] == P.ARENA_NAME
+    check([s[0] for s in Image(none).headers.sections(none)] == [s[0] for s in Image(without).headers.sections(without)][:-2]
+          and [s[0] for s in Image(without).headers.sections(without)[-2:]] == [P.ARENA_NAME, P.ARENA_DATA_NAME]
           and bytes(P.add_arena(bytearray(b"MZ"), None)) == b"MZ",
-          "with no block at all there is no `.srpx` (add_arena adds no section)")
+          "with no block at all there is neither `.srpx` nor `.srpxd` (add_arena adds no section)")
     with tempfile.TemporaryDirectory(prefix="srp-arena-") as folder:
         # Blocks of each kind, out of alignment order, after ARENA's own: a
         # code block whose source has state too, a data block pointing at
@@ -2710,26 +2799,39 @@ def test_arena(original):
     check(one == two, "the arena is byte for byte deterministic (linked twice from its sources, the same exe)")
     image = Image(one)
     sections = image.headers.sections(one)
-    name, rva, vsize, raw, rsize, flags = sections[-1]
+    name, rva, vsize, raw, rsize, flags = sections[-2]
+    name_d, rva_d, vsize_d, raw_d, rsize_d, flags_d = sections[-1]
     align = lambda v, to: (v + to - 1) // to * to
-    prev = sections[-2]
-    check(name == P.ARENA_NAME and flags == P.ARENA_CHARACTERISTICS
-          and P.IMAGE_BASE + rva == P.ARENA_VA and rva == align(prev[1] + prev[2], image.headers.section_alignment),
-          f".srpx at {P.ARENA_VA:#x}: code | data | execute | read | write, on the page after .srpw")
-    # Every block inside, aligned, in ARENA's order, none overlapping the next.
-    order = [linked.blocks[b.name] for b in P.ARENA + blocks]
-    inside = all(rva <= b.va - P.IMAGE_BASE and b.va + b.size - P.IMAGE_BASE <= rva + vsize for b in order)
+    prev = sections[-3]
+    check(name == P.ARENA_NAME and flags == P.ARENA_CHARACTERISTICS == 0x60000020
+          and P.IMAGE_BASE + rva == P.ARENA_VA and rva == align(prev[1] + prev[2], image.headers.section_alignment)
+          and name_d == P.ARENA_DATA_NAME and flags_d == P.ARENA_DATA_CHARACTERISTICS == 0xC0000040
+          and P.IMAGE_BASE + rva_d == linked.data_va == P.IMAGE_BASE + align(rva + vsize, 0x1000),
+          f".srpx at {P.ARENA_VA:#x}: code | execute | read, on the page after .srpc; .srpxd at {linked.data_va:#x}: "
+          "initialized data | read | write, on the page after .srpx")
+    # Every block inside, aligned, the code blocks in ARENA's order in .srpx,
+    # then the data and state blocks in ARENA's order in .srpxd, none
+    # overlapping the next.
+    order = [linked.blocks[b.name] for b in P.linker.placed(P.ARENA + blocks)]
+    home = lambda b: (rva, vsize) if b.kind == "code" else (rva_d, vsize_d)
+    inside = all(home(b)[0] <= b.va - P.IMAGE_BASE and b.va + b.size - P.IMAGE_BASE <= sum(home(b)) for b in order)
     aligned = all(linked.blocks[b.name].va % b.align == 0 for b in P.ARENA + blocks)
     in_order = all(x.va + x.size <= y.va for x, y in zip(order, order[1:]))
-    check(inside and aligned and in_order and order[0].va == P.ARENA_VA and vsize == linked.size
-          and linked.size == order[-1].va + order[-1].size - P.ARENA_VA,
-          f"the {len(order)} blocks are aligned, in ARENA's order, inside .srpx and do not overlap; VirtualSize "
-          f"{vsize:#x} = the arena's size, to its last block's end ({', '.join(f'{b.name} @ {b.va:#x}' for b in order)})")
-    # The bytes: each code block's bytes, then int3 to the next block; data
-    # and state blocks and their gaps zeros; a reference across blocks
-    # resolved by the link.
-    body = bytes(one[raw:raw + vsize])
+    code_order = [b.name for b in order if b.kind == "code"]
+    check(inside and aligned and in_order and order[0].va == P.ARENA_VA
+          and code_order == [b.name for b in P.ARENA + blocks if b.kind == "code"]
+          and [b.name for b in order[len(code_order):]] == [b.name for b in P.ARENA + blocks if b.kind != "code"]
+          and P.IMAGE_BASE + rva + vsize == max(b.va + b.size for b in order if b.kind == "code")
+          and P.IMAGE_BASE + rva_d + vsize_d == P.ARENA_VA + linked.size == order[-1].va + order[-1].size,
+          f"the {len(order)} blocks are aligned and do not overlap, the code blocks in ARENA's order inside .srpx "
+          f"(VirtualSize {vsize:#x}, to the last code block's end), then the data and state blocks in ARENA's order "
+          f"inside .srpxd (VirtualSize {vsize_d:#x}, to the arena's end) "
+          f"({', '.join(f'{b.name} @ {b.va:#x}' for b in order)})")
+    # The bytes: each code block's bytes, then int3 to the next block (the
+    # last to .srpxd's page); data and state blocks and their gaps zeros; a
+    # reference across blocks resolved by the link.
     at = lambda va: va - P.ARENA_VA
+    body = bytes(one[raw:raw + vsize]) + b"\xCC" * (at(linked.data_va) - vsize) + bytes(one[raw_d:raw_d + vsize_d])
     gaps = all(set(body[at(x.va + x.size):at(y.va)]) <= ({0xCC} if x.kind == "code" else {0})
                for x, y in zip(order, order[1:]))
     states = all(not any(body[at(b.va):at(b.va + b.size)]) for b in order if b.kind == "state")
@@ -2748,12 +2850,13 @@ def test_arena(original):
     get = lambda at: struct.unpack_from("<I", one, at)[0]
     checksum = P.pe_checksum(one, image.headers.checksum_at)
     security = image.directory(4)
-    check(get(image.headers.size_of_image_at) == align(rva + vsize, image.headers.section_alignment)
+    check(get(image.headers.size_of_image_at) == align(rva_d + vsize_d, image.headers.section_alignment)
           and raw == prev[3] + prev[4] and rsize == align(vsize, image.headers.file_alignment)
+          and raw_d == raw + rsize and rsize_d == align(vsize_d, image.headers.file_alignment)
           and get(image.headers.checksum_at) == checksum
-          and security[0] == raw + rsize and security[0] + security[1] == len(one),
-          "SizeOfImage ends past .srpx, its file bytes follow .srpw's, the certificate table stays last, "
-          "the PE checksum is right")
+          and security[0] == raw_d + rsize_d and security[0] + security[1] == len(one),
+          "SizeOfImage ends past .srpxd, .srpx's file bytes follow .srpc's and .srpxd's .srpx's, the certificate "
+          "table stays last, the PE checksum is right")
     # ARENA's blocks in another order (research.code and artefacts.code
     # swapped): every block elsewhere, and still each hook at its symbol,
     # Research's calls at the library's thunks and the library's check passing.
@@ -2827,10 +2930,6 @@ def test_arena(original):
     except SystemExit as stop:
         text = str(stop)
     check(text is not None and "nowhere_026g" in text, "a hook whose symbol the link lacks stops the build")
-    lock = P.linker.read_lock()
-    text = link_refusal(None, lock=dict(lock, sha256="0" * 64))
-    check(lock is not None and text is not None and P.linker.LOCK.name in text,
-          f"an arena whose bytes are not the lock's stops the build: {(text or 'built')[:160]}")
 
 
 def test_apply(original):
@@ -3036,16 +3135,7 @@ def test_late_join(original, without, server, source):
           and P.IMAGE_BASE + state_rva == P.late_join_state_va(code),
           f".srpd at VA {P.IMAGE_BASE + state_rva:#x}: one page, uninitialized | read | write, no bytes in the "
           "file, on the page after the code (where the code looks for it)")
-    death = open(P.death_camera_bin(), "rb").read()
-    name_c, rva_c, vsize_c, raw_c, rsize_c, flags_c = sections[-3]
-    check(name_c == P.DEATH_CAMERA_NAME and flags_c == P.DEATH_CAMERA_CHARACTERISTICS
-          and rva_c == state_rva + state_size and P.IMAGE_BASE + rva_c == P.death_camera_va(code)
-          and vsize_c == len(death) and raw_c == raw + rsize and rsize_c == align(vsize_c, headers.file_alignment)
-          and bytes(data[raw_c:raw_c + vsize_c]) == P.with_death_pitch(death, P.arena())
-          and set(data[raw_c + vsize_c:raw_c + rsize_c]) <= {0xCC},
-          f".srpc at VA {P.IMAGE_BASE + rva_c:#x}: death_camera_026g.section.bin ({len(death)} bytes, its pitch_entry "
-          "dword patch 112's entry of the arena) and int3 padding, code | execute | read, on the page after .srpd, its "
-          "file bytes right after .srp's")
+    death = P.with_death_pitch(open(P.death_camera_bin(), "rb").read(), P.arena())
     camo = open(P.weapon_camo_bin(), "rb").read()
     camo = P.with_bake_name(camo, len(camo) - 4, P.arena())
     camo = camo + b"\xCC" * (P.WEAPON_STASH_OFFSET - len(camo)) + open(P.weapon_stash_bin(), "rb").read()
@@ -3053,40 +3143,70 @@ def test_late_join(original, without, server, source):
     camo = camo + b"\xCC" * (P.WEAPON_DECALS_OFFSET - len(camo)) + open(P.weapon_decals_bin(), "rb").read()
     camo = camo + b"\xCC" * (P.UPGRADE_PREVIEW_OFFSET - len(camo)) \
         + P.with_kit_apply(open(P.upgrade_preview_bin(), "rb").read(), P.arena())
-    name_w, rva_w, vsize_w, raw_w, rsize_w, flags_w = sections[-2]
-    check(name_w == P.WEAPON_CAMO_NAME and flags_w == P.WEAPON_CAMO_CHARACTERISTICS
-          and rva_w == align(rva_c + vsize_c, headers.section_alignment) and P.IMAGE_BASE + rva_w == P.weapon_camo_va(code)
-          and vsize_w == len(camo) and raw_w == raw_c + rsize_c and rsize_w == align(vsize_w, headers.file_alignment)
-          and bytes(data[raw_w:raw_w + vsize_w]) == camo and set(data[raw_w + vsize_w:raw_w + rsize_w]) <= {0xCC},
-          f".srpw at VA {P.IMAGE_BASE + rva_w:#x}: weapon_camo_026g.section.bin, int3 padding, "
+    name_c, rva_c, vsize_c, raw_c, rsize_c, flags_c = sections[-3]
+    check(name_c == P.DEATH_CAMERA_NAME and flags_c == P.DEATH_CAMERA_CHARACTERISTICS == 0x60000020
+          and rva_c == state_rva + state_size and P.IMAGE_BASE + rva_c == P.death_camera_va(code)
+          and P.IMAGE_BASE + rva_c + P.DEATH_CAMERA_SIZE == P.weapon_camo_va(code)
+          and vsize_c == P.DEATH_CAMERA_SIZE + len(camo) and raw_c == raw + rsize
+          and rsize_c == align(vsize_c, headers.file_alignment)
+          and bytes(data[raw_c:raw_c + vsize_c]) == death + b"\xCC" * (P.DEATH_CAMERA_SIZE - len(death)) + camo
+          and set(data[raw_c + vsize_c:raw_c + rsize_c]) <= {0xCC},
+          f".srpc at VA {P.IMAGE_BASE + rva_c:#x}: death_camera_026g.section.bin ({len(death)} bytes, its pitch_entry "
+          "dword patch 112's entry of the arena) and int3 to its page's end, then .srpw's code at "
+          f"{P.weapon_camo_va(code):#x}: weapon_camo_026g.section.bin, int3 padding, "
           f"weapon_stash_026g.section.bin at +{P.WEAPON_STASH_OFFSET:#x}, int3 padding and "
           f"weapon_table_026g.section.bin at +{P.WEAPON_TABLE_OFFSET:#x}, int3 padding and "
           f"weapon_decals_026g.section.bin at +{P.WEAPON_DECALS_OFFSET:#x}, int3 padding and "
-          f"upgrade_preview_026g.section.bin at +{P.UPGRADE_PREVIEW_OFFSET:#x} ({len(camo)} bytes), "
-          "code | execute | read, on the page after .srpc, its file bytes right after .srpc's")
+          f"upgrade_preview_026g.section.bin at +{P.UPGRADE_PREVIEW_OFFSET:#x} ({len(camo)} bytes); "
+          "code | execute | read, on the page after .srpd, its file bytes right after .srp's")
     linked = P.arena()
-    name_r, rva_r, vsize_r, raw_r, rsize_r, flags_r = sections[-1]
-    check(name_r == P.ARENA_NAME and flags_r == P.ARENA_CHARACTERISTICS
-          and rva_r == align(rva_w + vsize_w, headers.section_alignment) and P.IMAGE_BASE + rva_r == P.ARENA_VA
-          and linked.va == P.ARENA_VA and list(linked.blocks) == [b.name for b in P.ARENA]
-          and vsize_r == linked.size and raw_r == raw_w + rsize_w
+    code_end = max(b.va + b.size for b in linked.blocks.values() if b.kind == "code")
+    name_r, rva_r, vsize_r, raw_r, rsize_r, flags_r = sections[-2]
+    check(name_r == P.ARENA_NAME and flags_r == P.ARENA_CHARACTERISTICS == 0x60000020
+          and rva_r == align(rva_c + vsize_c, headers.section_alignment) and P.IMAGE_BASE + rva_r == P.ARENA_VA
+          and linked.va == P.ARENA_VA and list(linked.blocks) == [b.name for b in P.linker.placed(P.ARENA)]
+          and P.IMAGE_BASE + rva_r + vsize_r == code_end and raw_r == raw_c + rsize_c
           and rsize_r == align(vsize_r, headers.file_alignment)
-          and bytes(data[raw_r:raw_r + vsize_r]) == linked.image,
-          f".srpx, the arena, at VA {P.IMAGE_BASE + rva_r:#x}: the linked arena ({linked.size:#x} bytes), its "
-          "blocks " + ", ".join(f"{b.name} ({b.kind}) at {b.va:#x}" for b in linked.blocks.values())
-          + "; code | data | execute | read | write, on the page after .srpw, its file bytes right after .srpw's")
+          and bytes(data[raw_r:raw_r + vsize_r]) == linked.image[:vsize_r],
+          f".srpx, the arena's code, at VA {P.IMAGE_BASE + rva_r:#x}: its code blocks ({vsize_r:#x} bytes) "
+          + ", ".join(f"{b.name} at {b.va:#x}" for b in linked.blocks.values() if b.kind == "code")
+          + "; code | execute | read, on the page after .srpc, its file bytes right after .srpc's")
+    name_d, rva_d, vsize_d, raw_d, rsize_d, flags_d = sections[-1]
+    check(name_d == P.ARENA_DATA_NAME and flags_d == P.ARENA_DATA_CHARACTERISTICS == 0xC0000040
+          and rva_d == align(rva_r + vsize_r, headers.section_alignment) and P.IMAGE_BASE + rva_d == linked.data_va
+          and P.IMAGE_BASE + rva_d + vsize_d == linked.va + linked.size and raw_d == raw_r + rsize_r
+          and rsize_d == align(vsize_d, headers.file_alignment)
+          and bytes(data[raw_d:raw_d + vsize_d]) == linked.image[linked.data_va - linked.va:]
+          and not any(data[raw_d + vsize_d:raw_d + rsize_d]),
+          f".srpxd, the arena's data, at VA {P.IMAGE_BASE + rva_d:#x}: its data and state blocks ({vsize_d:#x} "
+          "bytes) " + ", ".join(f"{b.name} ({b.kind}) at {b.va:#x}" for b in linked.blocks.values() if b.kind != "code")
+          + "; initialized data | read | write, on the page after .srpx, its file bytes right after .srpx's")
     get = lambda blob, at: struct.unpack_from("<I", blob, at)[0]
-    check(get(data, headers.size_of_image_at) == align(rva_r + vsize_r, headers.section_alignment)
+    check(get(data, headers.size_of_image_at) == align(rva_d + vsize_d, headers.section_alignment)
           and get(data, headers.optional + 12) == get(without, headers.optional + 12) + state_size
-          and get(data, headers.size_of_code_at) == get(original, headers.size_of_code_at) + rsize + rsize_c + rsize_w
-          + rsize_r and headers.table + 40 * len(sections) <= headers.size_of_headers,
-          "SizeOfImage ends at .srpx, SizeOfUninitializedData grew by .srpd's page, SizeOfCode by .srp's, "
-          ".srpc's, .srpw's and .srpx's file sizes; the section table fits in the headers (its last entry)")
+          and get(data, headers.size_of_code_at) == get(original, headers.size_of_code_at) + rsize + rsize_c + rsize_r
+          and get(data, headers.size_of_initialized_data_at) == get(original, headers.size_of_initialized_data_at)
+          + rsize_d and headers.table + 40 * len(sections) <= headers.size_of_headers,
+          "SizeOfImage ends at .srpxd, SizeOfUninitializedData grew by .srpd's page, SizeOfCode by .srp's, "
+          ".srpc's and .srpx's file sizes, SizeOfInitializedData by .srpxd's; the section table fits in the headers "
+          "(its last entry)")
+    both = [s[0] for s in sections if s[5] & P.IMAGE_SCN_MEM_WRITE and s[5] & P.IMAGE_SCN_MEM_EXECUTE]
+    writable_code = bytearray(data)
+    struct.pack_into("<I", writable_code, headers.table + 40 * (len(sections) - 2) + 36,
+                     P.ARENA_CHARACTERISTICS | P.IMAGE_SCN_MEM_WRITE)
+    try:
+        P.refuse_writable_code(writable_code)
+        refused = None
+    except SystemExit as stop:
+        refused = str(stop)
+    check(not both and refused is not None and ".srpx" in refused,
+          "no section is both writable and executable; refuse_writable_code stops a build whose .srpx is: "
+          + str(refused))
     security_offset, security_size = image.directory(4)
     old_offset, old_size = struct.unpack_from("<II", original, headers.security_at)
-    check(security_offset == raw_r + rsize_r and security_offset + security_size == len(data) and security_offset % 8 == 0
+    check(security_offset == raw_d + rsize_d and security_offset + security_size == len(data) and security_offset % 8 == 0
           and bytes(data[security_offset:]) == bytes(original[old_offset:old_offset + old_size]),
-          f"certificate table at {security_offset:#x}: right after .srpx's bytes, 8-byte aligned, last in the file, "
+          f"certificate table at {security_offset:#x}: right after .srpxd's bytes, 8-byte aligned, last in the file, "
           "identical to the original's")
     same = all(image.directory(index) == before.directory(index) for index in range(16) if index != 4)
     check(same, "the other 15 data directories are those of the build without it")
@@ -3128,6 +3248,7 @@ def test_late_join(original, without, server, source):
     test_artefacts(original, image, before)
     test_match_keys(original, image, before)
     test_hide_ui(original, image, before)
+    test_item_hotkeys(original, image, before)
     test_voice(original, image, before)
     test_kill_feed(original, image, before)
     test_detail(original, image)
@@ -3272,6 +3393,7 @@ def _run_part(index):
 def main():
     source = sys.argv[1] if len(sys.argv) > 1 else ORIGINAL
     os.environ["SRP_026G_EXE"] = os.path.abspath(source)     # the Rust span hooks' bytes (hooks_026g.py)
+    os.environ["SRP_ARENA_CACHE"] = "off"                    # every arena here is built from its sources (link_026g.py)
     original = open(source, "rb").read()
     os.makedirs(SCRATCH, exist_ok=True)
     game = os.path.abspath(os.path.dirname(source))

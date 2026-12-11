@@ -16,6 +16,14 @@ package survarium.constants
       // the stamina's regeneration rate (player_stamina::regenerate 0x3298C0)
       public static const STAMINA_REGENERATION_SPEED:int = 3;
 
+      // engineer_use_time, unused by 0.26g, multiplicative: max(0, 1 + S) - 1 of a pool's maximum
+      // added to the limit its regeneration stops at (exe patch 94; Full Recovery)
+      public static const REGENERATION_LIMIT:int = 9;
+
+      // engineer_success_chance, unused by 0.26g, additive: seconds added to the delay after a hit
+      // before a pool regenerates (exe patch 94; the Rations)
+      public static const REGENERATION_DELAY:int = 10;
+
       // a grenade's splash damage, stopping power and stamina damage, a trap's hit
       public static const DEVICE_DAMAGE:int = 11;
 
@@ -45,6 +53,9 @@ package survarium.constants
       // (docs/notes/medical-skills.md)
       public static const MEDICAL_RANKS:int = 43;
 
+      // The technical tree's packed ranks (docs/notes/technical-skills.md).
+      public static const TECHNICAL_RANKS:int = 47;
+
       // can_defuse_traps, unused by 0.26g: the medical combo skills' ranks, one packed integer
       // (docs/notes/medical-skills.md)
       public static const COMBO_RANKS:int = 45;
@@ -69,7 +80,8 @@ package survarium.constants
          101:DISPERSION,
          102:AIM_TIME,
          114:RELOAD_SPEED,
-         115:RECOIL
+         115:RECOIL,
+         191:CHAMBER_A_ROUND
       };
 
       public function PlayerModifier()

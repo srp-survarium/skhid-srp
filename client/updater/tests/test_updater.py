@@ -115,12 +115,10 @@ class Site:
         self.download_statuses = []     # statuses for the next downloads, then 200
         self.cut_downloads = 0          # the next N downloads end half way
         self.slow = 0.0                 # seconds between pieces of a download
-        self.blobs = {}                 # /resources/<sha256>: sha256 -> bytes (stock bytes, for the restore)
-        self.blob_statuses = {}         # sha256 -> another status than 200
-        self.blob_bodies = {}           # sha256 -> other bytes than the blob's
         self.patches = {}               # n -> bytes: listed at /patches, served at /store/patch_<n>
         self.patch_list = None          # bytes to answer /patches with instead of the true list
         self.patch_list_status = 200
+        self.patch_sizes = None         # /patch-sizes: None a 404 (a server before it), "true" the true sizes, else these bytes
         self.patch_base = None          # where the list says the files are (default: this site)
         self.patch_statuses = {}        # n -> another status than 200 for its file
         self.patch_bodies = {}          # n -> other bytes than the listed ones
@@ -129,8 +127,12 @@ class Site:
         self.patch_html = set()         # n: a web page (text/html) answered in the place of the file
         self.patch_urls = {}            # n -> the addresses the list gives it (default: one, on patch_base)
         self.old_list = False           # the list in the form before updater 0.3.0: one "url"
-        self.patch_cut = {}             # n -> bytes sent of the file, its whole length announced
+        self.patch_cut = {}             # n -> the file's byte its connection ends at, its whole length announced
+        self.patch_ranges = True        # `Range: bytes=<n>-` answered with a 206 (else the whole file, 200)
+        self.patch_ranges_asked = []    # (n, its Range header or None), each request of a patch file
         self.patch_slow = 0.0           # seconds between pieces of a patch file
+        self.base = None                # the revision of the base the list goes over: /patches answers only to ?base=<n>
+        self.files = {}                 # name -> bytes: other files at /store/<name> (a base, a patch no list has)
         self.replays = {}               # /replays/<token>: token -> bytes
         self.replay_answers = {}        # token -> (status, headers, body) instead
         self.requests = []
@@ -178,8 +180,17 @@ class Site:
                                 time.sleep(site.slow)
                     except OSError:
                         pass
-                elif self.path == "/patches":
-                    if site.patch_list_status != 200:
+                elif self.path == "/patch-sizes":
+                    if site.patch_sizes is None:
+                        self.answer(404, b"not found\n")
+                    else:
+                        body = site.true_patch_sizes() if site.patch_sizes == "true" else site.patch_sizes
+                        self.answer(200, body, "application/json")
+                elif self.path == "/patches" or self.path.startswith("/patches?"):
+                    # Over a base, as srp: the list only to who names it.
+                    if site.base is not None and self.path != f"/patches?base={site.base}":
+                        self.answer(404, b"not found\n")
+                    elif site.patch_list_status != 200:
                         self.answer(site.patch_list_status, b"")
                     else:
                         body = site.patch_list if site.patch_list is not None else site.true_patch_list()
@@ -204,6 +215,18 @@ class Site:
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
+                elif self.path.startswith("/store/") and self.path[len("/store/"):] in site.files:
+                    # Whole, or its bytes from n (`Range: bytes=<n>-`).
+                    body = site.files[self.path[len("/store/"):]]
+                    asked = self.headers.get("Range") or ""
+                    start = int(asked[len("bytes="):-1]) if asked.startswith("bytes=") and asked.endswith("-") else 0
+                    self.send_response(206 if start else 200)
+                    if start:
+                        self.send_header("Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}")
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(body) - start))
+                    self.end_headers()
+                    self.wfile.write(body[start:])
                 elif self.path.startswith("/store/patch_"):
                     name = self.path[len("/store/patch_"):]
                     number = int(name) if name.isdigit() else None
@@ -219,17 +242,6 @@ class Site:
                         # Google Drive's "cannot scan this file for viruses".
                         self.answer(200, b"<!DOCTYPE html><html><title>Google Drive - Virus scan warning"
                                          b"</title></html>", "text/html; charset=utf-8")
-                    elif number in site.patch_cut:
-                        # The connection ends before the file does.
-                        body = site.patch_bodies.get(number, site.patches[number])
-                        self.send_response(200)
-                        self.send_header("Content-Length", str(len(body)))
-                        self.end_headers()
-                        try:
-                            self.wfile.write(body[:site.patch_cut[number]])
-                        except OSError:
-                            pass
-                        self.close_connection = True
                     elif number in site.patch_lengths:
                         # A file larger than the disk: its length, a few bytes.
                         self.send_response(200)
@@ -240,28 +252,40 @@ class Site:
                         except OSError:
                             pass
                         self.close_connection = True
-                    elif site.patch_slow:
+                    else:
+                        # The file, or with `Range: bytes=<n>-` (when the
+                        # site gives parts) its bytes from n: a 206, or a
+                        # 416 when it has no byte n. A cut ends the
+                        # connection at that byte of the file.
                         body = site.patch_bodies.get(number, site.patches[number])
-                        self.send_response(200)
-                        self.send_header("Content-Length", str(len(body)))
+                        asked = self.headers.get("Range")
+                        site.patch_ranges_asked.append((number, asked))
+                        start = 0
+                        if site.patch_ranges and asked and asked.startswith("bytes=") and asked.endswith("-"):
+                            start = int(asked[len("bytes="):-1])
+                        if start >= len(body) and start > 0:
+                            self.send_response(416)
+                            self.send_header("Content-Range", f"bytes */{len(body)}")
+                            self.send_header("Content-Length", "0")
+                            self.end_headers()
+                            return
+                        self.send_response(206 if start else 200)
+                        if start:
+                            self.send_header("Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}")
+                        self.send_header("Content-Type", "application/octet-stream")
+                        self.send_header("Content-Length", str(len(body) - start))
                         self.end_headers()
+                        end = min(site.patch_cut.get(number, len(body)), len(body))
                         try:
-                            for at in range(0, len(body), 65536):
-                                self.wfile.write(body[at:at + 65536])
+                            for at in range(start, end, 65536):
+                                self.wfile.write(body[at:min(at + 65536, end)])
                                 self.wfile.flush()
-                                time.sleep(site.patch_slow)
+                                if site.patch_slow:
+                                    time.sleep(site.patch_slow)
                         except OSError:
                             pass
-                    else:
-                        self.answer(200, site.patch_bodies.get(number, site.patches[number]),
-                                    "application/octet-stream")
-                elif self.path.startswith("/resources/"):
-                    name = self.path[len("/resources/"):]
-                    status = site.blob_statuses.get(name, 200 if name in site.blobs else 404)
-                    if status != 200:
-                        self.answer(status, b"")
-                    else:
-                        self.answer(200, site.blob_bodies.get(name, site.blobs[name]), "application/octet-stream")
+                        if number in site.patch_cut:
+                            self.close_connection = True
                 elif self.path.startswith("/replays/"):
                     token = self.path[len("/replays/"):]
                     if token in site.replay_answers:
@@ -297,6 +321,10 @@ class Site:
             else:
                 listed[f"patch_{n}"] = {"sha256": sha256(data), "urls": urls}
         return json.dumps(listed).encode()
+
+    def true_patch_sizes(self):
+        return json.dumps({f"patch_{n}": {"sha256": sha256(data), "size": len(data)}
+                           for n, data in self.patches.items()}).encode()
 
     def close(self):
         self.server.shutdown()

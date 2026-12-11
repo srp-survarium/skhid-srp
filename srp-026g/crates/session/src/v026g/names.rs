@@ -26,7 +26,8 @@
 use super::account::{Account, cap_name};
 use super::premium::Settings;
 
-/// A nickname that fits the client's buffers and contains no blank/control characters.
+/// A nickname that fits the client's buffers and holds no blank or unprintable
+/// character ([`crate::client_text::is_unprintable`]).
 pub struct Nickname(String);
 
 impl Nickname {
@@ -40,7 +41,7 @@ impl Nickname {
         }
         if name
             .chars()
-            .any(|c| c.is_control() || c == char::REPLACEMENT_CHARACTER)
+            .any(|c| crate::client_text::is_unprintable(c) || c == char::REPLACEMENT_CHARACTER)
         {
             return Err(NameRefusal::WrongSymbol);
         }
@@ -101,6 +102,7 @@ mod tests {
             ("a b", NameRefusal::Space),
             ("ab\u{0001}", NameRefusal::WrongSymbol),
             ("ab\u{fffd}", NameRefusal::WrongSymbol),
+            ("ab\u{200b}", NameRefusal::WrongSymbol),
         ] {
             assert_eq!(Nickname::parse(name).err(), Some(refusal));
         }

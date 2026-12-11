@@ -81,6 +81,7 @@ class Hooks(unittest.TestCase):
 struct Thread;
 impl Thread { unsafe fn new() -> Self { Self } }
 mod raw { pub unsafe fn engine_test() -> u32 { 100 } }
+mod cpu { pub struct Variant; } // simd_variants() names it (patch 293), with no variant here
 mod generated {
     use super::{Thread, raw};
     include!("generated.rs");

@@ -15,17 +15,23 @@
 //!   may still be changing their equipment (the owner's of 2026-10-17). The
 //!   vote stays open until the match starts, and its winner then is the
 //!   match's map (the owner's of 2026-10-19: no time between the vote and
-//!   the start in which the map is fixed). The vote is always there: three
-//!   cards drawn from the pool when the room is made, and the next three as
-//!   soon as a match starts (its players vote during it); a member may
-//!   change its vote. Each card is a map with its weather and mode
-//!   (a `maps_dict` id), drawn mode first, then map, then weather, from
-//!   pools without putting back: no mode and no map on two cards while the
-//!   pool has others (the owner's of 2026-11-15, [`Left`]); the card with
+//!   the start in which the map is fixed). The vote is always there: four
+//!   cards ([`CARDS`]; three until the owner's of 2026-11-26: "Change the
+//!   number of vote options to 4") drawn from the pool when the room is
+//!   made, and the next four as soon as a match starts (its players vote
+//!   during it); a member may change its vote. Each card is a map with its
+//!   weather and mode (a `maps_dict` id), drawn mode first, then map, then
+//!   weather, from pools without putting back: no mode and no map on two
+//!   cards while the pool has others (the owner's of 2026-11-15, [`Left`]),
+//!   every version of a map one map (the owner's of 2026-11-26: "Rudnya
+//!   maps of different versions all count like a single Rudnya",
+//!   [`maps::Place`]); the card with
 //!   the most votes is played, a tie and no vote at all are drawn at
-//!   random. The third card is a free-for-all while the pool has one (the
-//!   owner's of 2026-11-12, [`THIRD_CARD`]), and Blackout is on one card
-//!   at the most ([`ONE_CARD_AT_MOST`]).
+//!   random. Free for All is one mode of the pool like any other, on any
+//!   card, its twist drawn after it (the owner's of 2026-11-22: "all
+//!   columns should draw from a general pool", "first choose ffa, then its
+//!   version"); Free for All and Blackout are each on one card at the most
+//!   ([`ONE_CARD_AT_MOST`]).
 //! - There are no teams in the room: the sides are drawn when the match
 //!   starts (squads together, the sides as even as they can be).
 //! - A squad (two at most) comes together, by its commander alone: a join
@@ -42,7 +48,7 @@
 //!   rooms, and opens another room when three ready players wait for public
 //!   rooms, by Play or a room's Queue alike. [`QueueChoice`] keeps Play's
 //!   waiters distinct: only they are routed again.
-//! - A private room (a PIN; the owner's of 2026-10-26) has no team size
+//! - A private room (a PIN, or bots; the owner's of 2026-10-26) has no team size
 //!   and no players to start: it takes the most a match has (10 v 10), and
 //!   nothing counts down in it. Its owner starts its match when it wants,
 //!   with whoever is in, 1 v 0 too ([`Rooms::start`]): on the vote's
@@ -52,11 +58,21 @@
 //!   its match plays them as they are ([`Room::arranged`]). It has no max
 //!   level either (the owner's of 2026-10-26: "private room shouldn't have
 //!   max level too"): whoever has its PIN comes in with any equipment, and
-//!   nothing takes a member out of it for its equipment ([`Door::Pin`]).
+//!   nothing takes a member out of it for its equipment ([`Door::Private`]).
 //! - A private room may be made with bots (the owner's of 2026-11-05): its
 //!   pool holds only maps the server's bots play, the room shows no bots,
-//!   and its match fills each team with them, its members on a team in
-//!   bots' places ([`Room::bots_for`]).
+//!   and its match fills each team with them up to the size its maker chose
+//!   (one of Play vs Bots' sizes), its members on a team in
+//!   bots' places ([`Room::bots_for`]). It has a PIN or none (the owner's
+//!   of 2026-12-07: "allow with bots rooms without pins"): without one,
+//!   anyone joins it from the list; it is still its owner's to start.
+//!
+//! - One room is the lobby's own ([`Host::Lobby`]; the owner's of
+//!   2026-12-01: "one always open room on lvl 15 which is just ffa
+//!   everywhere", "named FFA-only", "join only"): there with nobody in it,
+//!   entered by Join or its Queue alone ([`Room::is_public`]). Its vote is
+//!   every free-for-all version once, in the wiki's order (the owner's of
+//!   2026-12-08: "so all FFA modes are always there"; [`twist::deal_each`]).
 //!
 //! This module keeps the rooms and their rules. The lobby asks it, does
 //! what it says (sends players to a match, tells the clients) and tells it
@@ -66,9 +82,8 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use survarium::v026g::drops::Rng;
-use survarium::v026g::lobby::rooms::rules;
+use survarium::v026g::lobby::rooms::{Entry, Players, RoomKind, rules};
 use survarium::v026g::maps::{self, MapId};
-use survarium::v026g::racket;
 use survarium::v026g::twist::{self, Played};
 
 use super::level_stats;
@@ -81,23 +96,22 @@ pub const PIN_LIFE: Duration = Duration::from_secs(60);
 /// A private room's team size: the most a match has, 10 v 10 (the owner's
 /// of 2026-10-26: no size to choose).
 pub const PRIVATE_SIZE: u8 = (crate::MAX_PLAYERS_PER_MATCH / 2) as u8;
-/// The cards of a vote.
-pub const CARDS: usize = 3;
-/// The mode every vote's third card is of, while the room's pool has a map
-/// of it and a map of another mode (the owner's of 2026-11-12: "ffa should
-/// be a third pane always, blackout should be in general pool"; Blackout
-/// had the card from 2026-11-02 until then). Its maps are kept for that
-/// card and never drawn for the first two; every other mode's are the rest
-/// of the pool ([`Rooms::draw`]). The one place that names the mode.
-pub const THIRD_CARD: maps::GameMode = maps::GameMode::FreeForAll;
-/// The mode a vote shows on one of its cards at the most, while the room's
-/// pool has maps of other modes to show in its place (the owner's of
+/// The cards of a vote drawn from a room's pool (the owner's of 2026-11-26: "Change the number of
+/// vote options to 4"). The lobby's own room deals every free-for-all version instead
+/// ([`twist::deal_each`]), as many as the wire's most.
+pub const CARDS: usize = 4;
+const _: () = assert!(
+    CARDS <= survarium::v026g::lobby::rooms::CARDS_MOST
+        && twist::SHARES.len() <= survarium::v026g::lobby::rooms::CARDS_MOST
+);
+/// The modes a vote shows on one of its cards at the most, while the room's
+/// pool has maps of other modes to show in their place (the owner's of
 /// 2026-11-12: "Make it so blackout cannot be on two cards at the same
-/// time"). Every vote, one whose third card is not [`THIRD_CARD`]'s too. No
-/// mode is on two cards while the pool has another (the owner's of
-/// 2026-11-15, [`Left::take`]); when a mode must come again, this one comes
-/// last. The one place that names the mode.
-pub const ONE_CARD_AT_MOST: maps::GameMode = maps::GameMode::Blackout;
+/// time"; of 2026-11-22: "there can only be one ffa (or none)", a
+/// free-for-all of any twist). No mode is on two cards while the pool has
+/// another (the owner's of 2026-11-15, [`Left::take`]); when a mode must
+/// come again, these come last. The one place that names them.
+pub const ONE_CARD_AT_MOST: [maps::GameMode; 2] = [maps::GameMode::Blackout, maps::GameMode::FreeForAll];
 /// The pool entries one piece of a draft carries (the wire's).
 pub const DRAFT_CHUNK: usize = survarium::v026g::lobby::rooms::BITS_PER_CHUNK as usize;
 /// The pieces a draft has at most (the wire's).
@@ -106,9 +120,11 @@ const DRAFT_CHUNKS: usize = survarium::v026g::lobby::rooms::CHUNKS as usize;
 const SHORT_KEYS: std::ops::RangeInclusive<u32> = 1000..=9999;
 /// The largest key.
 const KEY_MAX: u32 = 99_999;
-/// The lines a room's chat keeps: what a member's "Room Chat" tab is
-/// given when it comes, and again after its match (`social.md` §9.8).
-pub const CHAT_KEPT: usize = 20;
+/// The lines a room's chat keeps, at most, said in the room and in its
+/// matches together (the owner's of 2026-12-05: "100 msgs in room (room +
+/// matches)"): what a member's "Room Chat" tab is given when it comes, and
+/// again after its match (`social.md` §9.8).
+pub const CHAT_KEPT: usize = 100;
 
 /// What a room is made with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,10 +144,13 @@ pub enum Door {
     /// An open room: anyone whose equipment level is within `max_level`
     /// (0: any).
     Open { max_level: u8 },
-    /// A private room: whoever gives its PIN, with any equipment (the
-    /// owner's of 2026-10-26: no max level). `bots`: its matches are
-    /// filled with the server's bots ([`Room::bots_for`]).
-    Pin { pin: u16, bots: bool },
+    /// A private room, its owner's to start and arrange: anyone with any
+    /// equipment (the owner's of 2026-10-26: no max level) who gives its
+    /// PIN, if it has one, and its matches filled with the server's bots
+    /// or not ([`Room::bots_for`]). Two facts apart (the owner's of
+    /// 2026-12-07: "allow with bots rooms without pins"); a room of players
+    /// alone has a PIN (none is refused at its create, as a public one).
+    Private { pin: Option<u16>, players: Players },
 }
 
 impl Door {
@@ -139,7 +158,7 @@ impl Door {
     pub fn lets_in(self, gear: u8) -> bool {
         match self {
             Door::Open { max_level } => max_level == 0 || gear <= max_level,
-            Door::Pin { .. } => true,
+            Door::Private { .. } => true,
         }
     }
 
@@ -149,17 +168,53 @@ impl Door {
     pub fn max_level(self) -> u8 {
         match self {
             Door::Open { max_level } => max_level,
-            Door::Pin { .. } => 0,
+            Door::Private { .. } => 0,
         }
     }
 
     /// Whether the PIN given last (`given`) opens it: an open room's always.
     fn opens(self, given: Option<u16>) -> bool {
+        self.pin().is_none_or(|pin| given == Some(pin))
+    }
+
+    /// What the movie is told the room is.
+    pub fn kind(self) -> RoomKind {
         match self {
-            Door::Open { .. } => true,
-            Door::Pin { pin, .. } => given == Some(pin),
+            Door::Open { .. } => RoomKind::OPEN,
+            Door::Private { pin, players } => RoomKind {
+                entry: pin.map_or(Entry::Open, |_| Entry::Pin),
+                players,
+            },
         }
     }
+
+    /// Its PIN: a private room's, if it has one; none for an open room.
+    pub fn pin(self) -> Option<u16> {
+        match self {
+            Door::Open { .. } => None,
+            Door::Private { pin, .. } => pin,
+        }
+    }
+
+    /// Who plays its matches.
+    pub fn players(self) -> Players {
+        match self {
+            Door::Open { .. } => Players::Humans,
+            Door::Private { players, .. } => players,
+        }
+    }
+}
+
+/// Whose a room is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Host {
+    /// A player's, made by hand, by Play or for a queue: named after that
+    /// player, whoever owns it now, and gone once nobody is in it (an open
+    /// one: nor waits for it).
+    Player(u32),
+    /// The lobby's own ([`Rooms::stand`]): there with nobody in it, and
+    /// never Play's ([`Room::is_public`]).
+    Lobby,
 }
 
 /// Where a room is.
@@ -172,8 +227,15 @@ pub enum Stage {
     /// of 2026-10-19: the vote goes on until the match starts, its time
     /// added to the wait).
     Vote { until: Instant },
-    /// Its match (the queue's id) is being played since `since`.
-    InMatch { match_id: u32, since: Instant },
+    /// Its match (the queue's id) is being played since `since`. `roster`:
+    /// the roster places its players have taken, never given twice
+    /// ([`crate::MAX_PLAYERS_PER_MATCH`] at most): one more with each late
+    /// joiner, none back when one leaves.
+    InMatch {
+        match_id: u32,
+        since: Instant,
+        roster: usize,
+    },
 }
 
 /// Why a request about rooms was not done.
@@ -193,13 +255,12 @@ pub enum Refused {
 #[derive(Clone, Debug)]
 pub struct Room {
     pub key: u32,
-    pub owner: u32,
-    /// Who made it: the room is named after it, whoever owns it now.
-    pub maker: u32,
+    pub host: Host,
     pub spec: Spec,
     /// The `maps_dict` ids the vote's cards are drawn from.
     pub pool: Vec<MapId>,
-    /// Its members' accounts, in the order they came.
+    /// Its members' accounts, in the order they came (a squad mate right
+    /// after its mate): the first is its owner.
     pub members: Vec<u32>,
     pub stage: Stage,
     /// The cards of the vote now; empty while it waits. An open room's
@@ -218,8 +279,8 @@ pub struct Room {
     pub serial: u32,
     /// Who its owner took out: they may not come back.
     pub kicked: HashSet<u32>,
-    /// Its chat's last lines, the oldest first, [`CHAT_KEPT`] at most:
-    /// gone with the room.
+    /// Its chat's last lines, the oldest first, [`CHAT_KEPT`] at most
+    /// ([`Rooms::say`]): gone with the room.
     pub chat: VecDeque<ChatLine>,
     /// A private room's teams as its owner arranged them: each member's
     /// side, 0 or 1 (the owner's of 2026-10-26: "the owner should be able
@@ -234,10 +295,22 @@ pub struct Room {
     pub came_in_match: HashSet<u32>,
 }
 
-/// A line of a room's chat: a member's, or the room's own (a member came
-/// or went), whose sender is account 0 with no name.
+/// Where a line of a room's chat was said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Said {
+    /// In the room's own chat (its "Room Chat" tab).
+    InRoom,
+    /// In the all-chat of its match, the one of this id.
+    InMatch(u32),
+}
+
+/// A line of a room's chat: a member's, said in the room or in its match's
+/// all-chat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatLine {
+    pub said: Said,
+    /// When it was said.
+    pub at: Instant,
     pub from: u32,
     pub name: String,
     pub tag: String,
@@ -245,6 +318,34 @@ pub struct ChatLine {
 }
 
 impl Room {
+    /// A room with nobody in it yet, its vote's `cards` there.
+    fn new(key: u32, host: Host, spec: Spec, pool: Vec<MapId>, cards: Vec<Played>, serial: u32) -> Self {
+        Self {
+            key,
+            host,
+            spec,
+            pool,
+            members: Vec::new(),
+            stage: Stage::Waiting,
+            cards,
+            votes: HashMap::new(),
+            last: None,
+            after_match: false,
+            in_match: HashSet::new(),
+            serial,
+            kicked: HashSet::new(),
+            chat: VecDeque::new(),
+            sides: HashMap::new(),
+            came_in_match: HashSet::new(),
+        }
+    }
+
+    /// Its owner: its maker, or the member who came first after it left;
+    /// nobody while nobody is in it.
+    pub fn owner(&self) -> Option<u32> {
+        self.members.first().copied()
+    }
+
     /// Each side's players times two.
     pub fn capacity(&self) -> usize {
         2 * usize::from(self.spec.size)
@@ -279,9 +380,24 @@ impl Room {
         [on(0), on(1)]
     }
 
-    /// The places not taken.
+    /// The places not taken. An open room whose match is played has no
+    /// more than its match has left (the owner's of 2026-11-22: a room whose
+    /// match takes nobody is not entered; its newcomers queue, and a room is
+    /// opened for them): each member not in the match holds one of them, so
+    /// who is let in has a place in the match.
     pub fn free_places(&self) -> usize {
-        self.capacity().saturating_sub(self.members.len())
+        let seats = self.capacity().saturating_sub(self.members.len());
+        match self.stage {
+            Stage::InMatch { roster, .. } if self.is_open() => {
+                let held = self
+                    .members
+                    .iter()
+                    .filter(|member| !self.in_match.contains(member))
+                    .count();
+                seats.min(crate::MAX_PLAYERS_PER_MATCH.saturating_sub(roster + held))
+            }
+            _ => seats,
+        }
     }
 
     /// Whether `comers` (one, or a squad of two) find places on one side:
@@ -310,9 +426,6 @@ impl Room {
     /// while that has a place, else on the side with fewer (side 0 of two
     /// alike).
     fn add_member(&mut self, account_id: u32, beside: Option<u32>) {
-        if self.members.is_empty() {
-            self.owner = account_id;
-        }
         let at = beside
             .and_then(|mate| self.members.iter().position(|member| *member == mate))
             .map_or(self.members.len(), |at| at + 1);
@@ -344,21 +457,34 @@ impl Room {
     }
 
     pub fn is_full(&self) -> bool {
-        self.members.len() >= self.capacity()
+        self.free_places() == 0
     }
 
     pub fn is_open(&self) -> bool {
         matches!(self.spec.door, Door::Open { .. })
     }
 
-    /// A private room made with bots ([`Door::Pin`]).
+    /// Whether Play fills it and its queue counts for another room: an
+    /// open room of a player's. The lobby's own is entered by Join or its
+    /// Queue alone.
+    pub fn is_public(&self) -> bool {
+        self.is_open() && matches!(self.host, Host::Player(_))
+    }
+
+    /// Whether it is there with nobody in it and nobody waiting for it:
+    /// the lobby's own.
+    pub fn stays(&self) -> bool {
+        self.host == Host::Lobby
+    }
+
+    /// A private room made with bots, with a PIN or without.
     pub fn with_bots(&self) -> bool {
-        matches!(self.spec.door, Door::Pin { bots: true, .. })
+        self.spec.door.players() == Players::WithBots
     }
 
     /// The server's bots each team of its match takes when `seated` play on
-    /// it: a room with bots fills each team up to its size (`pvb/default_size`,
-    /// always 8 v 8), its players in bots' places (the owner's of 2026-11-05);
+    /// it: a room with bots fills each team up to its size (its maker's, one
+    /// of `pvb/sizes`), its players in bots' places (the owner's of 2026-11-05);
     /// none in any other room.
     pub fn bots_for(&self, seated: [usize; 2]) -> [usize; 2] {
         if !self.with_bots() {
@@ -549,14 +675,16 @@ impl Rooms {
         self.of_account.get(&account_id).copied()
     }
 
-    /// A line in room `key`'s chat, kept with its last [`CHAT_KEPT`]; none
-    /// for a room that is gone.
+    /// A line in room `key`'s chat, kept with its last [`CHAT_KEPT`] (the
+    /// oldest goes); none for a room that is gone or has nobody in it.
     pub fn say(&mut self, key: u32, line: ChatLine) {
-        if let Some(room) = self.rooms.get_mut(&key) {
-            if room.chat.len() >= CHAT_KEPT {
+        if let Some(room) = self.rooms.get_mut(&key)
+            && !room.members.is_empty()
+        {
+            room.chat.push_back(line);
+            if room.chat.len() > CHAT_KEPT {
                 room.chat.pop_front();
             }
-            room.chat.push_back(line);
         }
     }
 
@@ -640,7 +768,9 @@ impl Rooms {
     /// the account's draft of them, or the `default` pool with none. The
     /// owner's equipment level `gear` must be within an open room's max
     /// level. A private one (a PIN) is [`PRIVATE_SIZE`] a side, whatever `spec`
-    /// says; one with bots `pvb/default_size` (8: always 8 v 8), and it keeps
+    /// says (its pool may hold a map played with a twist only, `MapMode::open_play`, played
+    /// plain there: [`Self::deal`]); one with bots its `spec`'s size, one of `pvb/sizes` (refused
+    /// otherwise), and it keeps
     /// only the maps of its pool in `bot_maps` (those the server's bots play).
     #[allow(clippy::too_many_arguments)]
     pub fn create(
@@ -674,14 +804,24 @@ impl Rooms {
         most_rooms: usize,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Result<u32, Refused> {
-        if let Door::Pin { bots, .. } = spec.door {
-            spec.size = PRIVATE_SIZE;
-            if bots {
-                // Always 8 v 8 (the owner's of 2026-11-05): bots fill each
-                // team to its size, a team takes no more.
-                spec.size = rules().pvb.default_size;
+        match spec.door {
+            Door::Private {
+                players: Players::WithBots,
+                ..
+            } => {
+                // Its maker's size, one Play vs Bots offers (the owner's of
+                // 2026-11-29: "they cannot choose to play 10vs10"): bots fill
+                // each team to it, a team takes no more.
+                if !rules().pvb.sizes.contains(&spec.size) {
+                    return Err(Refused::Bad);
+                }
                 pool.retain(|id| bot_maps.contains(id));
             }
+            Door::Private {
+                players: Players::Humans,
+                ..
+            } => spec.size = PRIVATE_SIZE,
+            Door::Open { .. } => {}
         }
         if pool.is_empty() || spec.size == 0 {
             return Err(Refused::Bad);
@@ -689,9 +829,13 @@ impl Rooms {
         if !spec.door.lets_in(gear) {
             return Err(Refused::GearTooHigh);
         }
+        // At the most: only a maker whose leaving frees its room's place
+        // makes another (not the lobby's own, which stays).
         if self.rooms.len() >= most_rooms
             && self.of(owner).is_none_or(|room| {
-                room.members.len() > 1 || (room.is_open() && self.queue_len(room.key) > 0)
+                room.members.len() > 1
+                    || room.stays()
+                    || (room.is_open() && self.queue_len(room.key) > 0)
             })
         {
             return Err(Refused::TooMany);
@@ -700,30 +844,40 @@ impl Rooms {
         let key = self.new_key(below).ok_or(Refused::TooMany)?;
         let serial = self.next_serial();
         // The vote is always there: its cards from the start.
-        let cards = Self::deal(&pool, spec.door, below);
-        let mut room = Room {
-            key,
-            owner,
-            maker: owner,
-            spec,
-            pool,
-            members: Vec::new(),
-            stage: Stage::Waiting,
-            cards,
-            votes: HashMap::new(),
-            last: None,
-            after_match: false,
-            in_match: HashSet::new(),
-            serial,
-            kicked: HashSet::new(),
-            chat: VecDeque::new(),
-            sides: HashMap::new(),
-            came_in_match: HashSet::new(),
-        };
+        let cards = Self::deal(Host::Player(owner), &pool, spec.door, below);
+        let mut room = Room::new(key, Host::Player(owner), spec, pool, cards, serial);
         room.add_member(owner, None);
         self.rooms.insert(key, room);
         self.of_account.insert(owner, key);
         self.dequeue(owner);
+        Ok(key)
+    }
+
+    /// The lobby's own room ([`Host::Lobby`]), if it is there.
+    pub fn standing(&self) -> Option<&Room> {
+        self.rooms.values().find(|room| room.stays())
+    }
+
+    /// The lobby's own room is there: made now with nobody in it, unless
+    /// it is already, behind `spec`'s open door on `pool`. Its key;
+    /// refused with no map to play or behind a PIN (nobody would start it).
+    pub fn stand(
+        &mut self,
+        spec: Spec,
+        pool: Vec<MapId>,
+        below: &mut impl FnMut(usize) -> usize,
+    ) -> Result<u32, Refused> {
+        if let Some(room) = self.standing() {
+            return Ok(room.key);
+        }
+        if pool.is_empty() || spec.size == 0 || !matches!(spec.door, Door::Open { .. }) {
+            return Err(Refused::Bad);
+        }
+        let key = self.new_key(below).ok_or(Refused::TooMany)?;
+        let serial = self.next_serial();
+        let cards = Self::deal(Host::Lobby, &pool, spec.door, below);
+        self.rooms
+            .insert(key, Room::new(key, Host::Lobby, spec, pool, cards, serial));
         Ok(key)
     }
 
@@ -859,9 +1013,9 @@ impl Rooms {
         })
     }
 
-    /// The account leaves its room. An empty public room keeps its queue; an
-    /// otherwise empty room is gone. An owner hands it to the next member. The
-    /// room it left, if any.
+    /// The account leaves its room. An empty public room keeps its queue, and
+    /// the lobby's own stays; an otherwise empty room is gone. An owner hands
+    /// it to the next member. The room it left, if any.
     pub fn leave(&mut self, account_id: u32) -> Option<u32> {
         let key = self.of_account.remove(&account_id)?;
         let serial = self.next_serial();
@@ -872,7 +1026,12 @@ impl Rooms {
         room.sides.remove(&account_id);
         room.came_in_match.remove(&account_id);
         room.serial = serial;
-        if room.members.is_empty() && !(room.is_open() && self.queues.contains_key(&key)) {
+        let kept = room.stays() || (room.is_open() && self.queues.contains_key(&key));
+        if room.members.is_empty() {
+            // Its chat was theirs: who comes into it next starts with none.
+            room.chat.clear();
+        }
+        if room.members.is_empty() && !kept {
             self.rooms.remove(&key);
             // Its queue goes with it: nobody waits for a room that is gone.
             for waiting in self.queues.remove(&key).unwrap_or_default() {
@@ -880,10 +1039,6 @@ impl Rooms {
                     self.queued.remove(&account_id);
                 }
             }
-        } else if room.owner == account_id
-            && let Some(&owner) = room.members.first()
-        {
-            room.owner = owner;
         }
         Some(key)
     }
@@ -956,7 +1111,7 @@ impl Rooms {
             return Err(Refused::Bad);
         }
         let room = self.rooms.get(&key).ok_or(Refused::Unknown)?;
-        if choice == QueueChoice::Play && !room.is_open() {
+        if choice == QueueChoice::Play && !room.is_public() {
             return Err(Refused::Bad);
         }
         if room.kicked.contains(&account_id) {
@@ -1057,7 +1212,7 @@ impl Rooms {
                 if self
                     .rooms
                     .get(&key)
-                    .is_some_and(|room| room.members.is_empty())
+                    .is_some_and(|room| room.members.is_empty() && !room.stays())
                 {
                     self.rooms.remove(&key);
                 }
@@ -1135,7 +1290,7 @@ impl Rooms {
     /// Everyone waiting for a public room, by Play or its Queue alike,
     /// oldest first, an entry each (a pair's one): those a new room takes.
     pub fn public_queue(&self) -> Vec<(Waiting, u32)> {
-        self.queue_where(|_, room| room.is_open())
+        self.queue_where(|_, room| room.is_public())
     }
 
     fn queue_where(&self, keep: impl Fn(&Queued, &Room) -> bool) -> Vec<(Waiting, u32)> {
@@ -1262,7 +1417,7 @@ impl Rooms {
         let room = self.rooms.get(&key)?;
         // Only a private room (with a PIN) turns anyone out: an open one is
         // everybody's (the owner's of 2026-10-19).
-        if room.owner != owner || room.is_open() {
+        if room.owner() != Some(owner) || room.is_open() {
             return None;
         }
         let member = *room.members.get(place)?;
@@ -1303,7 +1458,7 @@ impl Rooms {
         below: &mut impl FnMut(usize) -> usize,
     ) -> Result<Due, StartRefused> {
         let room = self.of(account_id).ok_or(StartRefused::NoRoom)?;
-        if room.owner != account_id {
+        if room.owner() != Some(account_id) {
             return Err(StartRefused::NotOwner);
         }
         if room.is_open() {
@@ -1322,55 +1477,58 @@ impl Rooms {
     /// The vote's cards from the pool ([`Self::draw`]), each a map a match
     /// can be played on, and then, in a room behind `door`, each
     /// free-for-all's twist or none: an open room's (the server's) drawn by
-    /// its share ([`twist::draw`]; the owner, 2026-11-15: "let's make saloon
-    /// 20%"), Racket with the gun of the room's max level
-    /// ([`racket::Gun::of_room`]: "racket on lvl10 room should not give
-    /// AK-12 and instead AK74N"), a private room's none (the owner,
+    /// its share after its map, armed for the room ([`twist::deal`]; the
+    /// owner, 2026-11-15: "let's make saloon 20%"; a map played with a twist
+    /// only draws a twist; no two free-for-all cards of a vote the same, the
+    /// owner, 2026-12-01: "same "twist" should never repeat"), Racket with
+    /// the gun of the room's max level
+    /// ("racket on lvl10 room should not give AK-12 and instead AK74N"),
+    /// Roulette with a band it allows and a hand of it
+    /// (`docs/notes/ffa-roulette.md`), Pistols with such a band and a pair of
+    /// it (`docs/notes/ffa-pistols.md`), a private room's none (the owner,
     /// 2026-11-15: "we can also remove from private lobbies FFA: Saloon and
-    /// FFA: Racket"). A pool's id no match can play is no card.
-    fn deal(pool: &[MapId], door: Door, below: &mut impl FnMut(usize) -> usize) -> Vec<Played> {
+    /// FFA: Racket"), a map played with a twist only too (the owner, 2026-11-27:
+    /// "we removed FFA from them, which is fine for pub lobbies, not for private
+    /// ones"). A pool's id no match can play is no card.
+    /// The lobby's own room's ([`Host::Lobby`]) are every free-for-all version once, in the wiki's
+    /// order, each on a map of its pool ([`twist::deal_each`]; the owner, 2026-12-08: "so all FFA
+    /// modes are always there"): [`twist::SHARES`]' eight, as many as the wire's most.
+    fn deal(host: Host, pool: &[MapId], door: Door, below: &mut impl FnMut(usize) -> usize) -> Vec<Played> {
+        if let (Host::Lobby, Door::Open { max_level }) = (host, door) {
+            let maps: Vec<maps::MatchMap> = pool.iter().copied().filter_map(maps::MatchMap::of).collect();
+            return twist::deal_each(&maps, max_level, below);
+        }
         let maps: Vec<maps::MatchMap> = Self::draw(pool, below)
             .into_iter()
             .filter_map(maps::MatchMap::of)
             .collect();
-        maps.into_iter()
-            .map(|map| match door {
-                Door::Open { max_level } if map.mode() == maps::GameMode::FreeForAll => {
-                    let roll = below(twist::SHARE_TOTAL as usize) as u32;
-                    twist::draw(roll, racket::Gun::of_room(max_level))
-                        .and_then(|twist| Played::twisted(map, twist))
-                        .unwrap_or(Played::plain(map))
-                }
-                Door::Open { .. } | Door::Pin { .. } => Played::plain(map),
-            })
-            .collect()
+        match door {
+            Door::Open { max_level } => twist::deal(&maps, max_level, below),
+            Door::Private { .. } => maps.into_iter().map(Played::plain).collect(),
+        }
     }
 
     /// The vote's maps from the pool, each drawn from pools without putting
     /// back, its mode, then its map, then its weather ([`Left::take`]): no
-    /// mode and no map on two cards while the pool has others, all
-    /// different while it has as many ids. The third a map of
-    /// [`THIRD_CARD`]'s mode, on a map the first two are not while the pool
-    /// has such a one; the first two of the rest of the pool. A pool
-    /// without that mode (a private room's maker left it out) or of it
-    /// alone: three of it.
+    /// mode and no map (every version of a map one, [`maps::Place`]) on two
+    /// cards while the pool has others, all different while it has as many
+    /// ids; every card of the whole pool, Free for All one mode of it (the
+    /// owner's of 2026-11-22: "all columns should draw from a general
+    /// pool"). Fewer only when it has fewer ids.
     fn draw(pool: &[MapId], below: &mut impl FnMut(usize) -> usize) -> Vec<MapId> {
-        let (kept, rest): (Vec<MapId>, Vec<MapId>) = pool.iter().partition(|&&id| is_for_third_card(id));
-        if kept.is_empty() || rest.is_empty() {
-            return Self::pick(Left::of(pool.iter().copied()), CARDS, below);
-        }
-        let mut cards = Self::pick(Left::of(rest), CARDS - 1, below);
-        let mut third = Left::of(kept);
-        third.show(&cards);
-        cards.extend(Self::pick(third, 1, below));
-        cards
+        Self::draw_of(pool, maps::map_mode, below)
     }
 
-    /// `count` of `left` at random ([`Left::take`]); fewer only when it has
-    /// fewer ids.
-    fn pick(mut left: Left, count: usize, below: &mut impl FnMut(usize) -> usize) -> Vec<MapId> {
+    /// [`Self::draw`], each id's map as `map_of` has it (the game data's,
+    /// [`maps::map_mode`]; a test's table).
+    fn draw_of<'a>(
+        pool: &[MapId],
+        map_of: impl Fn(MapId) -> Option<&'a maps::MapMode>,
+        below: &mut impl FnMut(usize) -> usize,
+    ) -> Vec<MapId> {
+        let mut left = Left::of(pool.iter().copied(), map_of);
         let mut cards = Vec::new();
-        while cards.len() < count {
+        while cards.len() < CARDS {
             let Some(id) = left.take(below) else {
                 break;
             };
@@ -1395,9 +1553,11 @@ impl Rooms {
         counts: impl Fn(u32) -> bool,
     ) -> Vec<Due> {
         // Admission can discard the final ineligible waiter of an empty
-        // room. An empty public room with a queue survives for admission.
-        self.rooms
-            .retain(|key, room| !room.members.is_empty() || self.queues.contains_key(key));
+        // room. An empty public room with a queue survives for admission,
+        // the lobby's own always.
+        self.rooms.retain(|key, room| {
+            !room.members.is_empty() || room.stays() || self.queues.contains_key(key)
+        });
         let mut due = Vec::new();
         for room in self.rooms.values_mut() {
             let enough = room
@@ -1407,9 +1567,9 @@ impl Rooms {
                 .count()
                 >= room.needs();
             // The vote is always there: a match that started took its cards,
-            // and the next three are drawn at once, for the match after it.
+            // and the next four are drawn at once, for the match after it.
             if room.cards.is_empty() {
-                room.cards = Self::deal(&room.pool, room.spec.door, below);
+                room.cards = Self::deal(room.host, &room.pool, room.spec.door, below);
                 room.votes.clear();
             }
             let present = room.members.len() >= room.needs();
@@ -1452,6 +1612,7 @@ impl Rooms {
             room.stage = Stage::InMatch {
                 match_id,
                 since: now,
+                roster: seated.len(),
             };
             room.last = Some(played);
             room.in_match = seated.iter().copied().collect();
@@ -1492,6 +1653,9 @@ impl Rooms {
     pub fn seated_late(&mut self, key: u32, account_id: u32, team: u8) {
         if let Some(room) = self.rooms.get_mut(&key) {
             room.in_match.insert(account_id);
+            if let Stage::InMatch { roster, .. } = &mut room.stage {
+                *roster += 1;
+            }
             let team = team.min(1);
             if room
                 .sides
@@ -1511,7 +1675,7 @@ impl Rooms {
     pub fn move_member(&mut self, owner: u32, place: usize) -> Result<u8, MoveRefused> {
         let key = *self.of_account.get(&owner).ok_or(MoveRefused::NoRoom)?;
         let room = self.rooms.get_mut(&key).ok_or(MoveRefused::NoRoom)?;
-        if room.owner != owner {
+        if room.owner() != Some(owner) {
             return Err(MoveRefused::NotOwner);
         }
         if room.is_open() {
@@ -1761,17 +1925,6 @@ fn fill(mut parties: Vec<(Vec<u32>, Strength)>, size: usize) -> [Vec<u32>; 2] {
     [a, b]
 }
 
-/// The map (`maps::MapMode::level`) a card is played on, whatever its
-/// weather and mode.
-fn location(id: MapId) -> Option<u8> {
-    maps::map_mode(id).map(|map| map.level)
-}
-
-/// The mode a card is played in, whatever its map and weather.
-fn mode_of(id: MapId) -> Option<maps::GameMode> {
-    maps::map_mode(id).map(|map| map.mode)
-}
-
 /// What a vote's draw has still to give, and what its cards show. Each
 /// card is drawn from pools without putting back, its mode, then its map,
 /// then its weather (the owner's of 2026-11-15: "the mode/map picks should
@@ -1780,22 +1933,44 @@ fn mode_of(id: MapId) -> Option<maps::GameMode> {
 /// "make 3 new stalker maps 3 times as likely in FFA", "the pick should be
 /// first map, then weather"): every mode alike, then every map of it, so a
 /// map of one weather (the STALKER maps', London's, a port's) comes as
-/// often as one of three.
+/// often as one of three. A map is its place ([`maps::Place`]): every
+/// version of it one (the owner's of 2026-11-26: "Rudnya maps of different
+/// versions all count like a single Rudnya"; three Rudnyas on the cards
+/// annoyed the players).
 struct Left {
     /// The pool's ids not drawn, once each, by id.
-    ids: Vec<MapId>,
+    ids: Vec<Pick>,
     /// The modes the cards show.
     modes: Vec<Option<maps::GameMode>>,
-    /// The maps ([`location`]) the cards show.
-    maps: Vec<Option<u8>>,
+    /// The maps the cards show.
+    maps: Vec<Option<maps::Place>>,
+}
+
+/// An id of a pool, its mode and its map read once.
+#[derive(Clone, Copy)]
+struct Pick {
+    id: MapId,
+    mode: Option<maps::GameMode>,
+    place: Option<maps::Place>,
 }
 
 impl Left {
-    /// `ids`, nothing shown.
-    fn of(ids: impl IntoIterator<Item = MapId>) -> Self {
+    /// `ids`, each map as `map_of` has it, nothing shown.
+    fn of<'a>(ids: impl IntoIterator<Item = MapId>, map_of: impl Fn(MapId) -> Option<&'a maps::MapMode>) -> Self {
         let mut ids: Vec<MapId> = ids.into_iter().collect();
         ids.sort_unstable();
         ids.dedup();
+        let ids = ids
+            .into_iter()
+            .map(|id| {
+                let map = map_of(id);
+                Pick {
+                    id,
+                    mode: map.map(|map| map.mode),
+                    place: map.map(maps::MapMode::place),
+                }
+            })
+            .collect();
         Self {
             ids,
             modes: Vec::new(),
@@ -1803,45 +1978,38 @@ impl Left {
         }
     }
 
-    /// The modes and maps of `cards` (drawn elsewhere) shown.
-    fn show(&mut self, cards: &[MapId]) {
-        self.modes.extend(cards.iter().map(|&id| mode_of(id)));
-        self.maps.extend(cards.iter().map(|&id| location(id)));
-    }
-
     /// One id at random, None when none is left. Its mode alike among the
-    /// modes of the ids left no card shows (of those, the ones with a map no
-    /// card shows while there are such), or, none left, among the modes
-    /// shown, [`ONE_CARD_AT_MOST`]'s last; then its map alike among that
-    /// mode's maps no card shows, or, none, among those shown; then its id
-    /// alike among that map's of that mode (its weathers). Its mode and map
-    /// are shown from then on.
+    /// modes of the ids left with a map no card shows, of those the modes no
+    /// card shows; none such, [`ONE_CARD_AT_MOST`]'s last; then its map alike
+    /// among that mode's maps no card shows, or, none, among those shown; then
+    /// its id alike among that map's of that mode (its weathers). Its mode
+    /// and map are shown from then on. A map comes again before a mode does
+    /// only when no mode has a map no card shows (the owner's of 2026-11-26:
+    /// one Rudnya while the pool has other maps), and Free for All or
+    /// Blackout again only when nothing else is left.
     fn take(&mut self, below: &mut impl FnMut(usize) -> usize) -> Option<MapId> {
-        let new_map = |id: MapId| !self.maps.contains(&location(id));
+        let new_map = |pick: &Pick| !self.maps.contains(&pick.place);
         let rank = |mode: Option<maps::GameMode>| {
-            let again = match (self.modes.contains(&mode), mode == Some(ONE_CARD_AT_MOST)) {
-                (false, _) => 0,
-                (true, false) => 1,
-                (true, true) => 2,
-            };
-            let no_new_map = !self.ids.iter().any(|&id| mode_of(id) == mode && new_map(id));
-            (again, no_new_map)
+            let shown = self.modes.contains(&mode);
+            let once = mode.is_some_and(|mode| ONE_CARD_AT_MOST.contains(&mode));
+            let no_new_map = !self.ids.iter().any(|pick| pick.mode == mode && new_map(pick));
+            (shown && once, no_new_map, shown)
         };
-        let modes = distinct(self.ids.iter().map(|&id| mode_of(id)));
+        let modes = distinct(self.ids.iter().map(|pick| pick.mode));
         let best = modes.iter().map(|&mode| rank(mode)).min()?;
         let modes: Vec<_> = modes.into_iter().filter(|&mode| rank(mode) == best).collect();
         let mode = alike(&modes, below);
-        let of_mode: Vec<MapId> = self.ids.iter().copied().filter(|&id| mode_of(id) == mode).collect();
-        let on_new: Vec<MapId> = of_mode.iter().copied().filter(|&id| new_map(id)).collect();
+        let of_mode: Vec<Pick> = self.ids.iter().copied().filter(|pick| pick.mode == mode).collect();
+        let on_new: Vec<Pick> = of_mode.iter().copied().filter(|pick| new_map(pick)).collect();
         let maps = distinct(
             (if on_new.is_empty() { &of_mode } else { &on_new })
                 .iter()
-                .map(|&id| location(id)),
+                .map(|pick| pick.place),
         );
         let map = alike(&maps, below);
-        let weathers: Vec<MapId> = of_mode.into_iter().filter(|&id| location(id) == map).collect();
+        let weathers: Vec<MapId> = of_mode.into_iter().filter(|pick| pick.place == map).map(|pick| pick.id).collect();
         let id = alike(&weathers, below);
-        self.ids.retain(|&other| other != id);
+        self.ids.retain(|other| other.id != id);
         self.modes.push(mode);
         self.maps.push(map);
         Some(id)
@@ -1864,15 +2032,19 @@ fn distinct<T: PartialEq>(items: impl IntoIterator<Item = T>) -> Vec<T> {
     once
 }
 
-/// Whether a map of a pool is kept for the vote's third card: one of
-/// [`THIRD_CARD`]'s mode.
-fn is_for_third_card(id: MapId) -> bool {
-    mode_of(id) == Some(THIRD_CARD)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The map a card is played on, whatever its weather, mode and version.
+    fn location(id: MapId) -> Option<maps::Place> {
+        maps::map_mode(id).map(maps::MapMode::place)
+    }
+
+    /// The mode a card is played in, whatever its map and weather.
+    fn mode_of(id: MapId) -> Option<maps::GameMode> {
+        maps::map_mode(id).map(|map| map.mode)
+    }
 
     /// A map id's card with no twist.
     fn plain_map(id: MapId) -> Played {
@@ -1883,9 +2055,9 @@ mod tests {
         Spec {
             size,
             wait: 30,
-            door: pin.map_or(Door::Open { max_level: 0 }, |pin| Door::Pin {
-                pin,
-                bots: false,
+            door: pin.map_or(Door::Open { max_level: 0 }, |pin| Door::Private {
+                pin: Some(pin),
+                players: Players::Humans,
             }),
             min_players: 2,
         }
@@ -1934,13 +2106,13 @@ mod tests {
                 until: now + rules().vote + wait
             }
         );
-        assert_eq!(room.cards.len(), 3);
+        assert_eq!(room.cards.len(), CARDS);
         let cards = room.cards.clone();
         assert!(rooms.vote(1, 0));
         // A vote may change.
         assert!(rooms.vote(1, 2));
         assert!(rooms.vote(2, 2));
-        assert!(!rooms.vote(2, 3));
+        assert!(!rooms.vote(2, CARDS as u8));
         // Past its 15 s the vote is still open (the owner's of 2026-10-19):
         // both change to card 0.
         let voted = now + rules().vote;
@@ -2208,7 +2380,7 @@ mod tests {
         // The maker names it, whoever owns it later.
         rooms.leave(1);
         let room = rooms.get(key).unwrap();
-        assert_eq!((room.owner, room.maker), (2, 1));
+        assert_eq!((room.owner(), room.host), (Some(2), Host::Player(1)));
     }
 
     #[test]
@@ -2311,6 +2483,44 @@ mod tests {
     }
 
     #[test]
+    fn an_open_room_has_no_more_places_than_its_match_has_left() {
+        let now = Instant::now();
+        let mut rooms = Rooms::default();
+        let key = room_of(&mut rooms, 1, 10, None, now);
+        for account in 2..=16 {
+            rooms.join(account, 0, key, now).unwrap();
+        }
+        let seated: Vec<u32> = (1..=16).collect();
+        rooms.started(key, 7, plain_map(POOL[0]), &seated, now);
+        let free = |rooms: &Rooms| rooms.get(key).unwrap().free_places();
+        assert_eq!(free(&rooms), 4);
+        // Two leave: their seats in the room are free, their places in the
+        // match are not.
+        rooms.leave(15);
+        rooms.leave(16);
+        assert_eq!(free(&rooms), 4);
+        // A newcomer holds a place from the door on; going in changes
+        // nothing, a join that failed costs the place it had.
+        rooms.join(20, 0, key, now).unwrap();
+        assert_eq!(free(&rooms), 3);
+        rooms.seated_late(key, 20, 0);
+        assert_eq!(free(&rooms), 3);
+        rooms.join_failed(key, 20);
+        assert_eq!(free(&rooms), 2);
+        // The last two places: the next one queues, 17 of 20 in the room.
+        rooms.join(21, 0, key, now).unwrap();
+        rooms.join(22, 0, key, now).unwrap();
+        assert!(rooms.get(key).unwrap().is_full());
+        assert_eq!(rooms.join(23, 0, key, now), Err(Refused::Full));
+        assert_eq!(rooms.enqueue(23, 0, key, now), Ok(1));
+        assert_eq!(rooms.next_in_queue(key), None);
+        // The match over: the room's size again.
+        rooms.match_over(7);
+        assert_eq!(free(&rooms), 3);
+        assert_eq!(rooms.next_in_queue(key), Some(23));
+    }
+
+    #[test]
     fn a_room_of_one_squad_plays_it_on_both_sides() {
         let [a, b] = sides(&[party(&[1, 2, 3, 4], 1000)], 6, KD, 0);
         assert_eq!((a.len(), b.len()), (2, 2));
@@ -2403,6 +2613,67 @@ mod tests {
         assert!(rooms.play_queue().is_empty());
     }
 
+    /// The lobby's own room is one, there with nobody in it and after its
+    /// last member left, and neither Play's queue nor a new room's waiters
+    /// are its own.
+    #[test]
+    fn the_lobbys_own_room_stays_empty_and_is_not_plays() {
+        let now = Instant::now();
+        let mut rooms = Rooms::default();
+        let open = spec(1, None);
+        assert_eq!(rooms.stand(spec(1, Some(42)), POOL.to_vec(), &mut first), Err(Refused::Bad));
+        assert_eq!(rooms.stand(open, Vec::new(), &mut first), Err(Refused::Bad));
+        // Its pool the free-for-alls: a card each version, more than another room's four.
+        let free_for_alls: Vec<MapId> = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
+        let key = rooms.stand(open, free_for_alls.clone(), &mut first).unwrap();
+        assert_eq!(rooms.stand(open, free_for_alls, &mut first), Ok(key), "one, not another");
+        assert_eq!(rooms.len(), 1);
+        let room = rooms.get(key).unwrap();
+        assert_eq!((room.host, room.owner()), (Host::Lobby, None));
+        assert!(room.cards.len() > CARDS, "{:?}", room.cards);
+        assert!(room.is_open() && !room.is_public());
+
+        rooms.join(1, 0, key, now).unwrap();
+        rooms.join(2, 0, key, now).unwrap();
+        assert_eq!(rooms.get(key).unwrap().owner(), Some(1));
+        // Full: its Queue takes a waiter, Play's does not, and the waiter
+        // is none of those a new public room takes.
+        assert_eq!(rooms.enqueue_play(3, 0, key, now), Err(Refused::Bad));
+        assert_eq!(rooms.enqueue(3, 0, key, now), Ok(1));
+        assert!(rooms.public_queue().is_empty());
+        let line = ChatLine {
+            said: Said::InRoom,
+            at: now,
+            from: 1,
+            name: "Alice".to_owned(),
+            tag: String::new(),
+            body: "hi".to_owned(),
+        };
+        rooms.say(key, line.clone());
+
+        // Nobody in it, and its last waiter gone too: it stays, its chat
+        // gone with its members.
+        rooms.leave(2);
+        rooms.leave(1);
+        rooms.say(key, line);
+        rooms.dequeue(3);
+        assert!(rooms.tick(now, &mut first, |_| true).is_empty());
+        let room = rooms.standing().expect("still there");
+        assert_eq!((room.key, room.members.len(), room.stage), (key, 0, Stage::Waiting));
+        assert!(room.chat.is_empty());
+        // Alone in it, nobody waiting: leaving it frees no place, so its
+        // member makes no room past the most.
+        rooms.join(1, 0, key, now).unwrap();
+        let pool = [MapId::new(61)];
+        assert_eq!(
+            rooms.create(1, 0, spec(8, Some(42)), &pool, &pool, &[], 1, now, &mut first),
+            Err(Refused::TooMany)
+        );
+        rooms.leave(1);
+        assert_eq!(rooms.disband(key), Vec::<u32>::new());
+        assert!(rooms.standing().is_none());
+    }
+
     /// An open room (no PIN) is everybody's: its owner turns nobody out.
     #[test]
     fn an_open_room_has_no_kick() {
@@ -2440,7 +2711,7 @@ mod tests {
         assert_eq!(rooms.join(3, 0, key, now), Err(Refused::Kicked));
         // The owner leaves: the first to have come owns it.
         rooms.leave(1);
-        assert_eq!(rooms.get(key).unwrap().owner, 2);
+        assert_eq!(rooms.get(key).unwrap().owner(), Some(2));
         rooms.leave(2);
         assert!(rooms.get(key).is_none());
         assert!(rooms.is_empty());
@@ -2501,13 +2772,15 @@ mod tests {
         );
     }
 
-    /// A pool of every playable map (167 in the live data with the
-    /// free-for-alls) and more: each entry sent by its bit, each named back.
+    /// A pool as big as a room's (every piece but the last full, a few short of the
+    /// `DRAFT_CHUNKS` x `DRAFT_CHUNK` entries; the live data had 333 maps on 2026-11-22):
+    /// each entry sent by its bit, each named back.
     #[test]
     fn a_draft_of_a_big_pool_names_every_entry() {
         let now = Instant::now();
         let mut rooms = Rooms::default();
-        let entries: Vec<MapId> = (1..=250).map(MapId::new).collect();
+        let size = u16::try_from(DRAFT_CHUNKS * DRAFT_CHUNK - 6).unwrap();
+        let entries: Vec<MapId> = (1..=size).map(MapId::new).collect();
         let pieces = entries.len().div_ceil(DRAFT_CHUNK);
         assert_eq!(pieces, DRAFT_CHUNKS);
         for piece in 0..pieces {
@@ -2524,21 +2797,21 @@ mod tests {
             .map(|(_, &id)| id)
             .collect();
         assert_eq!(rooms.get(key).unwrap().pool, want);
-        assert!(want.contains(&MapId::new(250)) && !want.contains(&MapId::new(1)) && want.len() > 167);
+        assert!(want.contains(&MapId::new(size)) && !want.contains(&MapId::new(1)) && want.len() > 333);
     }
 
-    /// Three battery maps of three different places, by id, their Blackout
-    /// twins, and a free-for-all on each of the places.
-    fn three_places() -> ([MapId; 3], [MapId; 3], [MapId; 3]) {
+    /// A battery map on each of [`CARDS`] different places, by id, their
+    /// Blackout twins, and a free-for-all on each of the places.
+    fn card_places() -> ([MapId; CARDS], [MapId; CARDS], [MapId; CARDS]) {
         let mut places = Vec::new();
         let mut plain = Vec::new();
         for map in maps::playable_in(maps::GameMode::Batteries) {
-            if !places.contains(&map.level) && plain.len() < 3 {
-                places.push(map.level);
+            if !places.contains(&map.place()) && plain.len() < CARDS {
+                places.push(map.place());
                 plain.push(map.id);
             }
         }
-        let plain: [MapId; 3] = plain.try_into().expect("three battery places");
+        let plain: [MapId; CARDS] = plain.try_into().expect("a battery map on as many places as cards");
         let twin = |id| {
             let map = maps::map_mode(id).unwrap();
             maps::find(map.level, map.weather, maps::GameMode::Blackout).unwrap().id
@@ -2546,94 +2819,64 @@ mod tests {
         let free_for_all = |id| {
             let place = location(id);
             maps::playable_in(maps::GameMode::FreeForAll)
-                .find(|map| Some(map.level) == place)
+                .find(|map| Some(map.place()) == place)
                 .expect("a free-for-all of the place")
                 .id
         };
         (plain, plain.map(twin), plain.map(free_for_all))
     }
 
-    /// The owner's of 2026-11-12 ("ffa should be a third pane always,
-    /// blackout should be in general pool"): the first two cards of the
-    /// rest of the pool, Blackout's maps as any other's; the third a
-    /// free-for-all, on a map the first two are not while there is one.
+    /// The owner's of 2026-11-22 ("all columns should draw from a general
+    /// pool", "there can only be one ffa (or none)"): every card of the
+    /// whole pool, a free-for-all on any of them; Free for All and Blackout
+    /// (the owner's of 2026-11-12: "Make it so blackout cannot be on two
+    /// cards at the same time") each on one card at the most while the
+    /// pool has another mode, four maps on four cards. A pool of four modes
+    /// (Team Deathmatch the fourth), so that no card is the one a mode must
+    /// come again on.
     #[test]
-    fn the_third_card_is_a_free_for_all_on_another_map() {
-        let (plain, blackout, free_for_all) = three_places();
-        let pool: Vec<MapId> = plain.iter().chain(&free_for_all).copied().collect();
-        // The first choice each time: the first map not shown, its lowest
-        // id; the free-for-all of the third map only is elsewhere.
-        assert_eq!(
-            Rooms::draw(&pool, &mut first),
-            vec![plain[0], plain[1], free_for_all[2]]
-        );
-        // Whatever is drawn, Blackout in the pool too: three maps on three
-        // cards, Blackout on one card at the most (the owner's of
-        // 2026-11-12: "Make it so blackout cannot be on two cards at the
-        // same time"), the first as well as the second; in a pool without
-        // a free-for-all too.
-        let three_maps = |cards: &[MapId]| {
-            let mut maps: Vec<Option<u8>> = cards.iter().map(|&id| location(id)).collect();
-            maps.sort_unstable();
-            maps.dedup();
-            maps.len() == CARDS
-        };
-        let two_teams: Vec<MapId> = plain.iter().chain(&blackout).copied().collect();
-        let pool: Vec<MapId> = pool.iter().chain(&blackout).copied().collect();
-        let blackouts = |cards: &[MapId]| cards.iter().filter(|id| blackout.contains(id)).count();
-        let mut carried = [0, 0];
-        // A seeded draw: a linear counter's parity alternates, which ties
-        // every two-way choice to the first.
-        let mut rng = Rng::new(20_261_112);
+    fn any_card_may_be_the_one_free_for_all() {
+        let (plain, blackout, free_for_all) = card_places();
+        let deathmatch = plain.map(|id| {
+            let map = maps::map_mode(id).unwrap();
+            maps::find(map.level, map.weather, maps::GameMode::TeamDeathmatch).unwrap().id
+        });
+        let all_maps = |cards: &[MapId]| distinct(cards.iter().map(|&id| location(id))).len() == CARDS;
+        let count = |cards: &[MapId], of: &[MapId; CARDS]| cards.iter().filter(|id| of.contains(id)).count();
+        let pool: Vec<MapId> =
+            plain.iter().chain(&blackout).chain(&free_for_all).chain(&deathmatch).copied().collect();
+        let two_modes: Vec<MapId> = plain.iter().chain(&free_for_all).copied().collect();
+        let mut on_card = [[0; CARDS]; 2];
+        let mut rng = Rng::new(20_261_122);
         let mut below = |bound: usize| rng.below(bound as u32) as usize;
-        for _ in 0..32 {
+        for _ in 0..300 {
             let cards = Rooms::draw(&pool, &mut below);
             assert_eq!(cards.len(), CARDS);
-            assert!(three_maps(&cards), "{cards:?}");
-            assert!(
-                cards[..2]
-                    .iter()
-                    .all(|id| plain.contains(id) || blackout.contains(id)),
-                "{cards:?}"
-            );
-            assert!(blackouts(&cards) <= 1, "{cards:?}");
-            for place in 0..2 {
-                carried[place] += blackouts(&cards[place..=place]);
+            assert!(all_maps(&cards), "{cards:?}");
+            assert_eq!(count(&cards, &free_for_all), 1, "{cards:?}");
+            assert_eq!(count(&cards, &blackout), 1, "{cards:?}");
+            for (card, id) in cards.iter().enumerate() {
+                on_card[0][card] += usize::from(free_for_all.contains(id));
+                on_card[1][card] += usize::from(blackout.contains(id));
             }
-            assert!(free_for_all.contains(&cards[2]), "{cards:?}");
-            assert!(
-                !cards[..2]
-                    .iter()
-                    .any(|&id| location(id) == location(cards[2]))
-            );
-            let cards = Rooms::draw(&two_teams, &mut below);
-            assert_eq!(cards.len(), CARDS);
-            assert!(three_maps(&cards), "{cards:?}");
-            assert!(blackouts(&cards) <= 1, "{cards:?}");
+            // A mode must come again: the other one, not Free for All.
+            let cards = Rooms::draw(&two_modes, &mut below);
+            assert!(all_maps(&cards), "{cards:?}");
+            assert_eq!(count(&cards, &free_for_all), 1, "{cards:?}");
         }
-        assert!(carried[0] > 0 && carried[1] > 0, "{carried:?}");
-        // Nothing but Blackout for the first two: both, not a card fewer.
-        let pool = [blackout[0], blackout[1], free_for_all[0], free_for_all[2]];
-        let cards = Rooms::draw(&pool, &mut first);
-        assert!(cards[..2].iter().all(|id| blackout.contains(id)), "{cards:?}");
-        assert_eq!(cards[2], free_for_all[2]);
-        // No other map left: the free-for-all of one shown.
-        let pool = [plain[0], plain[1], free_for_all[0]];
-        assert_eq!(
-            Rooms::draw(&pool, &mut first),
-            vec![plain[0], plain[1], free_for_all[0]]
-        );
+        assert!(on_card.iter().flatten().all(|&times| times > 0), "{on_card:?}");
     }
 
     /// A pool without a free-for-all (a private room's maker left them out)
-    /// draws its three cards of it; so does one of free-for-alls alone.
+    /// draws its four cards of it; so does one of free-for-alls alone.
     /// The first choice each time: the first mode not shown, its first map
     /// not shown, its lowest id.
     #[test]
-    fn a_pool_without_a_free_for_all_or_of_them_alone_draws_three_of_it() {
-        // Two modes: 61's, then 117's, then 61's again on another map.
-        assert_eq!(Rooms::draw(&POOL, &mut first), [61, 117, 63].map(MapId::new).to_vec());
-        let (plain, _, free_for_all) = three_places();
+    fn a_pool_without_a_free_for_all_or_of_them_alone_draws_four_of_it() {
+        // Two modes on one map (Rudnya): 61's, then 117's, then 61's again
+        // in the other weathers.
+        assert_eq!(Rooms::draw(&POOL, &mut first), [61, 117, 63, 65].map(MapId::new).to_vec());
+        let (plain, _, free_for_all) = card_places();
         assert_eq!(Rooms::draw(&plain, &mut first), plain.to_vec());
         let mut alone = free_for_all.to_vec();
         alone.sort_unstable();
@@ -2654,7 +2897,7 @@ mod tests {
         let of = |mode, alone: u8| {
             let mut ids: Vec<MapId> = Vec::new();
             for map in maps::playable_in(mode) {
-                let kept = ids.iter().any(|&id| location(id) == Some(map.level));
+                let kept = ids.iter().any(|&id| location(id) == Some(map.place()));
                 if map.level % 2 != alone || !kept {
                     ids.push(map.id);
                 }
@@ -2663,26 +2906,25 @@ mod tests {
         };
         let batteries = of(maps::GameMode::Batteries, 1);
         let free_for_alls = of(maps::GameMode::FreeForAll, 0);
-        let pool: Vec<MapId> = batteries.iter().chain(&free_for_alls).copied().collect();
         const DRAWS: usize = 9000;
         let mut rng = Rng::new(20_261_115);
         let mut below = |bound: usize| rng.below(bound as u32) as usize;
-        let mut drawn: HashMap<MapId, usize> = HashMap::new();
-        for _ in 0..DRAWS {
-            for id in Rooms::draw(&pool, &mut below) {
-                *drawn.entry(id).or_default() += 1;
+        // A pool of one mode: its four cards each of its maps alike.
+        for ids in [&batteries, &free_for_alls] {
+            let mut drawn: HashMap<MapId, usize> = HashMap::new();
+            for _ in 0..DRAWS {
+                for id in Rooms::draw(ids, &mut below) {
+                    *drawn.entry(id).or_default() += 1;
+                }
             }
-        }
-        // Cards 1 and 2 of the battery maps, card 3 of the free-for-alls.
-        for (ids, cards) in [(&batteries, 2), (&free_for_alls, 1)] {
-            let mut by_map: BTreeMap<Option<u8>, Vec<usize>> = BTreeMap::new();
+            let mut by_map: BTreeMap<Option<maps::Place>, Vec<usize>> = BTreeMap::new();
             for &id in ids {
                 by_map
                     .entry(location(id))
                     .or_default()
                     .push(drawn.get(&id).copied().unwrap_or(0));
             }
-            let each = DRAWS * cards / by_map.len();
+            let each = DRAWS * CARDS / by_map.len();
             for (map, weathers) in &by_map {
                 let total: usize = weathers.iter().sum();
                 assert!(total.abs_diff(each) * 10 < each, "{map:?}: {total}, not {each}");
@@ -2692,52 +2934,129 @@ mod tests {
                 }
             }
         }
-        // Every playable map of the test data, as an open room's pool: cards
-        // 1 and 2 of two modes, each mode alike on each, card 3 a
-        // free-for-all, the three on three maps.
+        // Every playable map of the test data, as an open room's pool: four
+        // modes on four maps, the first card's mode alike among all of
+        // them, Free for All one of them.
         let pool: Vec<MapId> = maps::playable().map(|map| map.id).collect();
-        let modes = distinct(pool.iter().map(|&id| mode_of(id)).filter(|&mode| mode != Some(THIRD_CARD)));
-        assert!(modes.len() > 2, "{modes:?}");
-        let mut by_mode: HashMap<(usize, Option<maps::GameMode>), usize> = HashMap::new();
+        let modes = distinct(pool.iter().map(|&id| mode_of(id)));
+        assert!(modes.contains(&Some(maps::GameMode::FreeForAll)) && modes.len() > CARDS, "{modes:?}");
+        let mut by_mode: HashMap<Option<maps::GameMode>, usize> = HashMap::new();
         for _ in 0..DRAWS {
             let cards = Rooms::draw(&pool, &mut below);
             assert_eq!(distinct(cards.iter().map(|&id| location(id))).len(), CARDS, "{cards:?}");
             assert_eq!(distinct(cards.iter().map(|&id| mode_of(id))).len(), CARDS, "{cards:?}");
-            assert_eq!(mode_of(cards[2]), Some(THIRD_CARD));
-            for (place, &id) in cards[..2].iter().enumerate() {
-                *by_mode.entry((place, mode_of(id))).or_default() += 1;
-            }
+            *by_mode.entry(mode_of(cards[0])).or_default() += 1;
         }
         let each = DRAWS / modes.len();
-        for place in 0..2 {
-            for &mode in &modes {
-                let count = by_mode.get(&(place, mode)).copied().unwrap_or(0);
-                assert!(count.abs_diff(each) * 10 < each, "card {place} {mode:?}: {count}, not {each}");
-            }
+        for &mode in &modes {
+            let count = by_mode.get(&mode).copied().unwrap_or(0);
+            assert!(count.abs_diff(each) * 10 < each, "{mode:?}: {count}, not {each}");
         }
     }
 
-    /// A room's vote won by its third card starts its match on that
+    /// The owner's of 2026-11-26 ("Rudnya maps of different versions all
+    /// count like a single Rudnya"; players got three Rudnyas to choose
+    /// from): the stock, 0.69 and 0.21 Rudnyas (levels 1, 14 and 29, as the
+    /// live data has them) are one map on the cards, and so are the
+    /// versions of Vostok Radar Station (3, 13, 10) and Chemical Plant (4,
+    /// 12, 31): never two of one on the cards while the pool has other maps,
+    /// in a pool of exactly four maps too, each version still drawn.
+    #[test]
+    fn every_version_of_a_map_is_one_map_on_the_cards() {
+        use maps::fixtures::{AddedMap, table_of, with_maps};
+        let tdm = maps::RuleMode::TeamDeathmatch.number();
+        let batteries = maps::RuleMode::Batteries.number();
+        let added = |id: u16, level: u8, weather: u8, project: &'static str, mode: u8| AddedMap {
+            id: MapId::new(id),
+            config: Box::leak(format!("{}.options", project.replace('/', "_")).into_boxed_str()),
+            level,
+            weather,
+            project,
+            mode,
+            respawn_points: 20,
+            containers: if mode == batteries { vec![(0, 0), (1, 1)] } else { Vec::new() },
+            srp_build: None,
+        };
+        let ported = [
+            added(400, 14, maps::weather::DAY, "v069d_level_01/day_4", tdm),
+            added(401, 14, maps::weather::DAY, "v069d_level_01/day_2", batteries),
+            added(402, 29, maps::weather::DAY, "v021d_level_01/day_2", batteries),
+            added(403, 29, maps::weather::DAY, "v021d_level_01/day_4", tdm),
+            added(404, 29, maps::weather::RAIN, "v021d_level_01/rain_4", tdm),
+            added(405, 13, maps::weather::DAY, "v011e_level_03/day_4", tdm),
+            added(406, 10, maps::weather::DAY, "v021d_level_03/day_4", tdm),
+            added(407, 12, maps::weather::DAY, "v011e_level_04/day_2", batteries),
+            added(408, 31, maps::weather::DAY, "v021d_level_04/day_4", tdm),
+        ];
+        let table = table_of(&with_maps(&ported)).unwrap();
+        let map_of = |id: MapId| table.iter().find(|map| map.id == id);
+        let place = |id: MapId| map_of(id).map(maps::MapMode::place);
+        let (rudnya, vostok, chemical, school) =
+            (maps::Place::Level(1), maps::Place::Level(3), maps::Place::Level(4), maps::Place::Level(2));
+        for map in &ported {
+            let row = map_of(map.id).expect("the port's row");
+            assert!(row.is_playable() && row.level == map.level, "{}", map.project);
+            assert!([rudnya, vostok, chemical].contains(&row.place()), "{}", map.project);
+        }
+        let of = |places: &[maps::Place]| -> Vec<MapId> {
+            table
+                .iter()
+                .filter(|map| map.is_playable() && places.contains(&map.place()))
+                .map(|map| map.id)
+                .collect()
+        };
+        // Four maps, Rudnya's ids the most of them; then the whole pool.
+        let four = of(&[rudnya, vostok, chemical, school]);
+        let whole: Vec<MapId> = table.iter().filter(|map| map.is_playable()).map(|map| map.id).collect();
+        let ids_of = |at: maps::Place| four.iter().filter(|&&id| place(id) == Some(at)).count();
+        assert!([vostok, chemical, school].iter().all(|&other| ids_of(rudnya) > ids_of(other)), "{four:?}");
+        let mut rng = Rng::new(20_261_126);
+        let mut below = |bound: usize| rng.below(bound as u32) as usize;
+        let mut drawn: HashSet<MapId> = HashSet::new();
+        for (pool, of_four) in [(&four, true), (&whole, false)] {
+            for _ in 0..3000 {
+                let cards = Rooms::draw_of(pool, map_of, &mut below);
+                assert_eq!(cards.len(), CARDS);
+                let places = distinct(cards.iter().map(|&id| place(id)));
+                assert_eq!(places.len(), CARDS, "{cards:?}: {places:?}");
+                if of_four {
+                    for each in [rudnya, vostok, chemical, school] {
+                        assert!(places.contains(&Some(each)), "{cards:?}: {places:?}");
+                    }
+                }
+                drawn.extend(cards);
+            }
+        }
+        for map in &ported {
+            assert!(drawn.contains(&map.id), "{} never drawn", map.project);
+        }
+    }
+
+    /// A room's vote won by its free-for-all card starts its match on that
     /// free-for-all.
     #[test]
-    fn the_third_card_won_starts_the_free_for_all_match() {
+    fn the_free_for_all_card_won_starts_the_free_for_all_match() {
         let now = Instant::now();
         let mut rooms = Rooms::default();
-        let (plain, _, free_for_all) = three_places();
+        let (plain, _, free_for_all) = card_places();
         let pool: Vec<MapId> = plain.iter().chain(&free_for_all).copied().collect();
         let key = rooms
             .create(1, 0, spec(6, None), &pool, &pool, &[], 50, now, &mut first)
             .unwrap();
         rooms.join(2, 0, key, now).unwrap();
-        let third = rooms.get(key).unwrap().cards[2];
-        assert!(free_for_all.contains(&third.map().id));
-        rooms.vote(1, 2);
-        rooms.vote(2, 2);
+        let cards = &rooms.get(key).unwrap().cards;
+        let card = cards
+            .iter()
+            .position(|card| free_for_all.contains(&card.map().id))
+            .expect("a free-for-all card");
+        let won = cards[card];
+        rooms.vote(1, card as u8);
+        rooms.vote(2, card as u8);
         rooms.tick(now, &mut first, |_| true);
         let wait = Duration::from_secs(30);
         assert_eq!(
             rooms.tick(now + rules().vote + wait, &mut first, |_| true),
-            vec![Due::Start { key, played: third }]
+            vec![Due::Start { key, played: won }]
         );
     }
 
@@ -2825,7 +3144,7 @@ mod tests {
         rooms.tick(now, &mut first, |_| true);
         let cards = rooms.get(key).unwrap().cards.clone();
         let mut last = |bound: usize| bound - 1;
-        assert_eq!(rooms.get(key).unwrap().winner(&mut last), Some(cards[2]));
+        assert_eq!(rooms.get(key).unwrap().winner(&mut last), Some(cards[CARDS - 1]));
         rooms.vote(1, 0);
         rooms.vote(2, 1);
         assert_eq!(rooms.get(key).unwrap().winner(&mut last), Some(cards[1]));
@@ -3142,30 +3461,42 @@ mod tests {
         }
     }
 
-    /// A room's chat keeps its last [`CHAT_KEPT`] lines and goes with it:
-    /// a room made later under the same key starts with none.
+    /// A room's chat keeps the last lines said in it and in its matches,
+    /// together and in order, and goes with it: a room made later under the
+    /// same key starts with none.
     #[test]
     fn a_rooms_chat_keeps_its_last_lines_and_goes_with_the_room() {
         let now = Instant::now();
         let mut rooms = Rooms::default();
         let key = room_of(&mut rooms, 1, 6, None, now);
-        let line = |i: usize| ChatLine {
+        let line = |said: Said, i: usize| ChatLine {
+            said,
+            at: now,
             from: 1,
             name: "Alice".to_owned(),
             tag: String::new(),
             body: format!("line {i}"),
         };
-        for i in 0..CHAT_KEPT + 5 {
-            rooms.say(key, line(i));
+        rooms.say(key, line(Said::InRoom, 0));
+        rooms.say(key, line(Said::InMatch(7), 0));
+        rooms.say(key, line(Said::InRoom, 1));
+        let chat = &rooms.get(key).unwrap().chat;
+        assert_eq!(
+            chat.iter().cloned().collect::<Vec<_>>(),
+            [line(Said::InRoom, 0), line(Said::InMatch(7), 0), line(Said::InRoom, 1)]
+        );
+        // A busy match: the oldest lines go, whoever said them where.
+        for i in 0..CHAT_KEPT {
+            rooms.say(key, line(Said::InMatch(8), i));
         }
         let chat = &rooms.get(key).unwrap().chat;
         assert_eq!(chat.len(), CHAT_KEPT);
-        assert_eq!(chat.front(), Some(&line(5)));
-        assert_eq!(chat.back(), Some(&line(CHAT_KEPT + 4)));
+        assert_eq!(chat.front(), Some(&line(Said::InMatch(8), 0)));
+        assert_eq!(chat.back(), Some(&line(Said::InMatch(8), CHAT_KEPT - 1)));
         // Nobody left: the room and its chat are gone; a line for it is
         // dropped.
         rooms.leave(1);
-        rooms.say(key, line(0));
+        rooms.say(key, line(Said::InRoom, 0));
         assert!(rooms.get(key).is_none());
         let again = room_of(&mut rooms, 2, 6, None, now);
         assert!(rooms.get(again).unwrap().chat.is_empty());
@@ -3361,17 +3692,18 @@ mod tests {
     }
 
     /// A private room made with bots keeps only the bots' maps of its pool
-    /// and fills each team with them; no other room has any.
+    /// and fills each team with them to the size its maker chose, one Play vs
+    /// Bots offers (10 v 10 too); no other room has any.
     #[test]
     fn a_room_with_bots_keeps_their_maps_and_fills_its_teams() {
         let now = Instant::now();
         let mut rooms = Rooms::default();
         let with_bots = Spec {
-            door: Door::Pin {
-                pin: 42,
-                bots: true,
+            door: Door::Private {
+                pin: Some(42),
+                players: Players::WithBots,
             },
-            ..spec(8, None)
+            ..spec(10, None)
         };
         let key = rooms
             .create(
@@ -3389,9 +3721,18 @@ mod tests {
         let room = rooms.get(key).unwrap();
         assert!(room.with_bots());
         assert_eq!(room.pool, [MapId::new(61), MapId::new(117)]);
-        assert_eq!(room.spec.size, rules().pvb.default_size);
-        assert_eq!(room.bots_for([1, 0]), [7, 8]);
-        assert_eq!(room.bots_for([8, 3]), [0, 5]);
+        assert_eq!(room.spec.size, 10);
+        assert_eq!(room.bots_for([1, 0]), [9, 10]);
+        assert_eq!(room.bots_for([10, 3]), [0, 7]);
+        // 8 v 8 as before; a size Play vs Bots does not offer: no room.
+        let eight = Spec { size: 8, ..with_bots };
+        let key = rooms.create(4, 0, eight, &POOL, &POOL, &[MapId::new(61)], 50, now, &mut first).unwrap();
+        assert_eq!(rooms.get(key).unwrap().bots_for([1, 0]), [7, 8]);
+        let seven = Spec { size: 7, ..with_bots };
+        assert_eq!(
+            rooms.create(5, 0, seven, &POOL, &POOL, &[MapId::new(61)], 50, now, &mut first),
+            Err(Refused::Bad)
+        );
         // None of the bots' maps in its pool: no room.
         assert_eq!(
             rooms.create(2, 0, with_bots, &POOL, &[MapId::new(63)], &[MapId::new(61)], 50, now, &mut first),

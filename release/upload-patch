@@ -11,10 +11,19 @@
 #   3. uploads to <name>.tmp, checks its sha256 there, chmod 644, mv into
 #      place (mv -n: an existing file is never replaced);
 #   4. GET $SKHID_PATCHES_URL/<name> must answer 200 with the local file's
-#      sha256;
-#   5. adds `<name> <sha256> <size> <url>` to the list: commit it (the
-#      release's record PR). Mirrors go after <url> in the row:
-#      release/add-mirror.
+#      sha256; what it gave goes into the patch cache, and the URL into the
+#      URLs' cache (lib.sh remember_url): build-server-db and build-torrent
+#      download it no more;
+#   5. release/dropbox-upload puts the file on the owner's Dropbox too and
+#      checks its address (not with --test), at the same time as 3 and 4
+#      (its output in a log of its own; its address one line when it ends;
+#      a stop kills it). Without the account in
+#      release.env nothing is published at all, so that it cannot be
+#      forgotten; SKHID_DROPBOX=off there releases without, on purpose;
+#   6. adds `<name> <sha256> <size> <urls>` to the list, Dropbox's address
+#      before the patches server's (the owner's order: Google Drive's,
+#      Dropbox's, the patches server's, archive.org's): commit it (the
+#      release's record PR). More mirrors: release/add-mirror.
 # Each write asks y/N first, showing the command. --dry-run prints them only.
 # A published patch is never changed or deleted: a fix is the next revision.
 #
@@ -45,6 +54,11 @@ need_cmds ssh curl sha256sum
 load_env
 use_patches "$which"
 read_patch_list
+dropbox=off
+if [[ $which == live ]]; then
+    dropbox=$(dropbox_setting)
+    [[ -n $dropbox ]] || die "$DROPBOX_FORGOTTEN"
+fi
 
 sha=$(sha256_of "$file")
 size=$(size_of "$file")
@@ -53,7 +67,7 @@ url=$PATCHES_URL/$name
 say "$name: $size bytes, sha256 $sha"
 row=$(list_row "$name")
 if [[ -n $row ]]; then
-    [[ $row == "$name $sha $size $url" || $row == "$name $sha $size $url "* ]] ||
+    [[ $row == "$name $sha $size "* && " ${row#"$name $sha $size "} " == *" $url "* ]] ||
         die "$name is in $PATCH_LIST already, with OTHER bytes ($row); a published patch is never replaced: make the next revision"
     die "$name is in $PATCH_LIST already, with these same bytes: nothing to do"
 fi
@@ -64,6 +78,28 @@ there=$(on_patches "cd $dir && if test -e $(q "$name"); then sha256sum < $(q "$n
 if [[ $there != none ]]; then
     [[ ${there%% *} == "$sha" ]] ||
         die "$name is already published with OTHER bytes (sha256 ${there%% *}); a published patch is never replaced: make the next revision"
+fi
+work=$(mktemp -d)
+# Dropbox beside the patches server: the same file to both at once (its
+# output in its own log, its address one line when it ends). Its own process
+# group, so a stop kills all of it (curl's upload too) before the folder goes.
+dropbox_pid=''
+stop_dropbox() {
+    if [[ -n $dropbox_pid ]]; then
+        kill -- "-$dropbox_pid" 2>/dev/null || true
+        wait "$dropbox_pid" 2>/dev/null || true
+        dropbox_pid=''
+    fi
+}
+trap 'stop_dropbox; rm -rf "$work"' EXIT
+if [[ $dropbox == on ]] && ((!DRY_RUN)); then
+    set -m
+    "$(dirname "$0")/dropbox-upload" "$file" </dev/null >"$work/dropbox.out" 2>"$work/dropbox.log" &
+    dropbox_pid=$!
+    set +m
+    say "$name: going to Dropbox too, at the same time (release/dropbox-upload)"
+fi
+if [[ $there != none ]]; then
     say "$name is published already, with these same bytes (not in the list yet: an earlier run stopped?)"
 else
     write_on patches "cat > $dir/$(q "$name.tmp")" "$file"
@@ -77,17 +113,33 @@ else
 fi
 if ((DRY_RUN)); then
     say "[dry run] then: GET $url must answer 200 with sha256 $sha"
+    [[ $dropbox == off ]] || say "[dry run] then: release/dropbox-upload $file, its address before $url in the row"
     say "[dry run] and: $name $sha $size $url added to $PATCH_LIST"
     exit 0
 fi
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 status=$(http_get "$url" "$work/$name")
 [[ $status == 200 ]] || die "GET $url answered $status, not 200; not added to $PATCH_LIST"
 got=$(sha256_of "$work/$name")
 [[ $got == "$sha" ]] || die "GET $url gave sha256 $got, not $sha; not added to $PATCH_LIST"
 say "published: $url (200, sha256 $sha)"
+# What it gave, checked whole: the patch cache's copy and the URL's line in
+# the URLs' cache, so build-server-db and build-torrent download it no more.
+mkdir -p "$PATCH_CACHE" && mv "$work/$name" "$PATCH_CACHE/$name.part.$$" && mv "$PATCH_CACHE/$name.part.$$" "$PATCH_CACHE/$name"
+remember_url "$sha" "$size" "$url"
+if [[ $dropbox == on ]]; then
+    dropbox_status=0
+    wait "$dropbox_pid" || dropbox_status=$?
+    dropbox_pid=''
+    mirror=$(cut -f2 "$work/dropbox.out")
+    if ((dropbox_status)) || [[ -z $mirror ]]; then
+        die "$name is not on Dropbox ($(tail -n 3 "$work/dropbox.log" | tr '\n' ' ')), and not added to $PATCH_LIST: run this again (the patches server has it)"
+    fi
+    say "$(tail -n 1 "$work/dropbox.log")"
+    url="$mirror $url"
+elif [[ $which == live ]]; then
+    say "NOT on Dropbox: SKHID_DROPBOX=off in $RELEASE_ENV"
+fi
 if [[ -s $PATCH_LIST && -n $(tail -c 1 "$PATCH_LIST") ]]; then echo >>"$PATCH_LIST"; fi
 printf '%s\t%s\t%s\t%s\n' "$name" "$sha" "$size" "$url" >>"$PATCH_LIST"
 say "added to $PATCH_LIST: commit it with the release's record"

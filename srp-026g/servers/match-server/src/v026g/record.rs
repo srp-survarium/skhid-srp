@@ -82,13 +82,18 @@ const BLOCK_EVERY: Duration = Duration::from_secs(20);
 const QUEUE: usize = 200_000;
 const PART: &str = "part";
 const EXTENSION: &str = "srprec";
+/// The players a PvP recording is kept for unless `SRP_RECORD_MIN_PLAYERS`
+/// says otherwise: those a public match counts in the stats with, so each
+/// counted match has its replay.
+pub const MIN_PLAYERS: usize = session::v026g::persist::history::Eligibility::MIN_HUMANS;
 
 /// `SRP_RECORD_*`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RecordSettings {
     pub dir: PathBuf,
     /// A match is kept once this many players (test bots not counted) have
-    /// entered it, at its start or later. PvE needs only one human.
+    /// entered it, at its start or later ([`MIN_PLAYERS`] unless set). PvE
+    /// needs only one human.
     pub min_players: usize,
     /// Kept files over this many bytes together: the oldest go.
     pub max_bytes: u64,
@@ -180,7 +185,7 @@ impl RecordSettings {
             min_players: super::parse_number(
                 "SRP_RECORD_MIN_PLAYERS",
                 var("SRP_RECORD_MIN_PLAYERS").as_deref(),
-                6,
+                MIN_PLAYERS as u32,
             )
             .max(1) as usize,
             max_bytes: u64::from(super::parse_number(
@@ -204,6 +209,9 @@ enum Job {
     Record { match_id: u32, bytes: Vec<u8> },
     Keep { match_id: u32 },
     Close { match_id: u32 },
+    /// Tests: answers once every job before it has been handled.
+    #[cfg(test)]
+    Barrier(SyncSender<()>),
 }
 
 /// The writing thread's door: one for the match server, shared by its
@@ -237,6 +245,16 @@ impl Recorder {
             .name("srp-record".into())
             .spawn(move || Writer::new(settings).run(queue))?;
         Ok(Self { jobs, min_players })
+    }
+
+    /// Tests: waits until the writing thread has handled every job sent so far (the jobs are handled in order, so
+    /// a file kept, dropped or deleted by them, and the replays told of it, is done when this returns).
+    #[cfg(test)]
+    pub fn settled(&self) {
+        let (done, wait) = mpsc::sync_channel(1);
+        self.jobs.send(Job::Barrier(done)).unwrap();
+        wait.recv_timeout(Duration::from_secs(60))
+            .expect("the writing thread handles its jobs");
     }
 
     /// The recording of a new match, named by its replay id: its header
@@ -508,6 +526,10 @@ impl Writer {
                 }
             }
             Job::Close { match_id } => self.close(match_id),
+            #[cfg(test)]
+            Job::Barrier(done) => {
+                let _ = done.send(());
+            }
         }
     }
 
@@ -1036,19 +1058,20 @@ mod tests {
         let mut small = recorder.open(&id(0xCD), false, serde_json::json!({}), now);
         small.entered(0);
         drop(small);
-        // The writer works on its own thread: wait for both closes.
-        let mut waited = false;
-        for _ in 0..300 {
-            let names = files(&dir);
-            let parts = names.iter().any(|name| name.ends_with(".part"));
-            let kept = names.iter().any(|name| name.ends_with("_000000ab.srprec"));
-            if !old_replay.exists() && kept && !parts {
-                waited = true;
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert!(waited, "{:?}", files(&dir));
+        // The writer works on its own thread, in order: when it has reached the barrier, both closes are done
+        // and the replays have heard of every file (polling the files cannot tell when the last close told them:
+        // the .part is gone a moment before the replays are told).
+        recorder.settled();
+        let names = files(&dir);
+        assert!(!old_replay.exists(), "{names:?}");
+        assert!(
+            names.iter().any(|name| name.ends_with("_000000ab.srprec")),
+            "{names:?}"
+        );
+        assert!(
+            !names.iter().any(|name| name.ends_with(".part")),
+            "{names:?}"
+        );
         // Kept, but converted only when someone asks for it.
         assert!(replays.jobs().is_empty());
         let known = Some(Known {

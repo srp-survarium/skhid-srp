@@ -35,6 +35,12 @@ impl<T: Copy> GameCell<T> {
         unsafe { *self.value.get() = value }
     }
 
+    /// Its place, for the game to read in the same hook's call (a vostok
+    /// wrapper hands it over; never out of vostok).
+    pub(in crate::vostok) fn as_ptr(&self, _: &Thread) -> *const T {
+        self.value.get()
+    }
+
     /// Reads, maps and writes back in one step (no borrow kept).
     pub fn update(&self, thread: &Thread, f: impl FnOnce(T) -> T) {
         let next = f(self.get(thread));

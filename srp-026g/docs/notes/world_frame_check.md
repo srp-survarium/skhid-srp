@@ -26,6 +26,10 @@ own fixed limits, which no world a game made can fail. Written 2026-10-31.
   `decode_data` 0x3A9900), then six u16-prefixed sections (bullets, statistics, game objects,
   physics, rules, effects). No byte may be left over, and none may be missing. The server's
   older from-the-end reading (`Sections::candidates`) does not count.
+  A 0xE8 may carry a resync's replay after the effects (client patch 278,
+  `srp_validate::carried`, match.md section 30): the world is then what `Frame::parse_front`
+  walks, and the rest must be that replay, whole (`world::sent_frame`); the game's reader stops
+  after the effects (0x324D80 never reads the reader's end). An upload never carries one.
 - **Every mask bit is below the places:** the match's roster on the server (`snapshot_players`,
   20 in the growing-roster dialect), all 20 slots in the game (it does not know a late join's
   roster).
@@ -54,7 +58,8 @@ own fixed limits, which no world a game made can fail. Written 2026-10-31.
 
 - Two lohooks, `world_load.unpacked` (0x27C0D0, the world in the frame's mutable buffer at
   EBP-24h) and `world_load.raw` (0x27C0FF, the rest of the packet's reader in ESI), before each
-  load, run the same `Frame::parse` (`parse_state`: the time, then the body).
+  load, run the same frame parse (`world::sent_frame`: the time, then the body and the
+  replay a resync's world may carry). Patch 278 (order 2 at both sites) then feeds the replay.
 - A world that parses loads as before.
 - A refused one is never loaded. The packet's reader is read to its end (as the stale-world path,
   0x27C02E), `close_current_match(2)` (the leave button's: 0xE0 to the match server, `31 .. 01`

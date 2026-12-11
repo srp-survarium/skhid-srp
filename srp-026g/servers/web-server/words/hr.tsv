@@ -1,1 +1,1279 @@
-# The site's own words in this language (README.md here). No rows yet: every text is shown in English.
+# The site's own words in Croatian (README.md here): English as in the code, Croatian. A text without a row is shown in English.
+Head	Glava
+Face	Lice
+Chest	Prsa
+Back	Leđa
+Arms	Ruke
+Hands	Šake
+Legs	Noge
+Feet	Stopala
+Bullets	Meci
+Melee	Bliska borba
+Explosions	Eksplozije
+Fire	Vatra
+Radiation	Zračenje
+Electricity	Struja
+Toxins	Toksini
+Armour	Oklop
+Isolation	Izolacija
+Protection	Zaštita
+Level	Razina
+Faction	Frakcija
+Matchmaking level	Razina borbe
+Also takes	Zauzima i
+Oxygen	Kisik
+Gas filter	Plinski filtar
+{0}: hits up to {1} stopped, the rest ×{2}	{0}: pogotci do {1} zaustavljeni, ostatak ×{2}
+Fatal headshot	Smrtonosni pogodak u glavu
+flies off	odleti
+About it	O predmetu
+level	razina
+Weight	Težina
+Details	Pojedinosti
+Its modifiers	Njegovi modifikatori
+Slot	Mjesto
+All	Sve
+Find	Pronađi
+Search by name…	Traži po nazivu…
+All factions	Sve frakcije
+Level from	Razina od
+to	do
+Sort by	Poredaj po
+Name	Naziv
+Weight: low to high	Težina: od najmanje
+Armour: high to low	Oklop: od najvećeg
+Isolation: high to low	Izolacija: od najveće
+Group	Grupiraj
+No groups	Bez grupa
+By set	Po setu
+By slot	Po mjestu
+Wiki	Wiki
+Equipment	Oprema
+Nothing matches.	Ništa ne odgovara.
+Stats	Statistika
+The stats need JavaScript.	Statistika treba JavaScript.
+Skhid	Skhid
+mode {0}	način {0}
+No match is being played now.	Trenutačno se ne igra nijedna borba.
+waiting	čekanje
+starting	početak
+just now	upravo sada
+{minutes} min ago	prije {minutes} min
+&le; {minutes} min	&le; {minutes} min
+{0} v {1}	{0} na {1}
+and {more} more	i još {more}
+Match	Borba
+Players	Igrači
+Started	Početak
+Time left	Preostalo
+Score	Rezultat
+No battle has been fought yet. Be the first.	Još nije odigrana nijedna borba. Budite prvi.
+Player	Igrač
+Favourite weapon	Omiljeno oružje
+online	na mreži
+rooms	soba
+in rooms	u sobama
+matches now	borbi sada
+players	igrača
+battles fought	odigranih borbi
+clans	klanova
+Maintenance: the server is down	Održavanje: poslužitelj je isključen
+Maintenance in {minutes} min	Održavanje za {minutes} min
+On the server now	Sada na poslužitelju
+Since the server opened	Od otvaranja poslužitelja
+TEST SERVER	TESTNI POSLUŽITELJ
+Unofficial community server. Not affiliated with or endorsed by Vostok Games. Survarium is a trademark of its owners. An early test: accounts and progress can be reset at any time.	Neslužbeni poslužitelj zajednice. Nije povezan s tvrtkom Vostok Games niti ga ona podržava. Survarium je zaštitni znak svojih vlasnika. Rano testiranje: računi i napredak mogu se poništiti u bilo kojem trenutku.
+Top 10 players	10 najboljih igrača
+Matches now	Borbe sada
+Skhid &middot; Survarium <i>0.26g</i> community server	Skhid &middot; poslužitelj zajednice za Survarium <i>0.26g</i>
+Legal notice	Pravne napomene
+Not found.	Nije pronađeno.
+Too many wrong tokens; wait a minute.	Previše pogrešnih tokena; pričekajte minutu.
+Wrong token.	Pogrešan token.
+New accounts are taken again.	Novi računi ponovno se primaju.
+New accounts are refused; existing players sign in as before.	Novi računi se ne primaju; postojeći igrači prijavljuju se kao i prije.
+Maintenance cancelled.	Održavanje je otkazano.
+No maintenance was planned.	Održavanje nije bilo planirano.
+Minutes: a whole number from 1 to {MAX_MAINTENANCE_MINUTES}.	Minute: cijeli broj od 1 do {MAX_MAINTENANCE_MINUTES}.
+Maintenance starts in {minutes} min, at {0} UTC.	Održavanje počinje za {minutes} min, u {0} UTC.
+for {hours} h	na {hours} h
+for good	zauvijek
+Address {net} banned {how_long}; {kicked} session(s) ended.	Adresa {net} blokirana {how_long}; završene sesije: {kicked}.
+{target} banned {how_long}; {kicked} session(s) ended.	{target} blokiran {how_long}; završene sesije: {kicked}.
+ Its address {net} too ({more} more session(s) ended).	 I njegova adresa {net} (još završenih sesija: {more}).
+ Its address is not known, so no address was banned.	 Njegova adresa nije poznata, pa nijedna adresa nije blokirana.
+Address {net} unbanned.	Adresa {net} odblokirana.
+{net} was not banned (a range is lifted as it was banned).	{net} nije bila blokirana (raspon se skida onakav kakav je blokiran).
+{target} unbanned.	{target} odblokiran.
+{target} was not banned.	{target} nije bio blokiran.
+ Its address {ip} too.	 I njegova adresa {ip}.
+The players' server:	Poslužitelj za igrače:
+Test server.	Testni poslužitelj.
+Changes are tried here before they reach the players: it can restart at any moment, and accounts and progress here can be reset.	Ovdje se isprobavaju promjene prije nego što stignu do igrača: poslužitelj se može ponovno pokrenuti u bilo kojem trenutku, a računi i napredak ovdje se mogu poništiti.
+Damage calculator	Kalkulator štete
+Maps	Karte
+TEST	TEST
+Home	Početna
+Community server, unofficial. Not affiliated with or endorsed by Vostok Games. Survarium is a trademark of its owners.	Neslužbeni poslužitelj zajednice. Nije povezan s tvrtkom Vostok Games niti ga ona podržava. Survarium je zaštitni znak svojih vlasnika.
+“Game files removed by antivirus: …”	„Antivirus je uklonio datoteke igre: …”
+Run <code>Skhid-defender-setup.cmd</code>.	Pokrenite <code>Skhid-defender-setup.cmd</code>.
+“Download failed: …”	„Preuzimanje nije uspjelo: …”
+Start <code>Skhid.bat</code> again. Still failing? Run <code>Skhid-without-updater.bat</code>: it downloads the game and its updates without the launcher, then starts it.	Ponovno pokrenite <code>Skhid.bat</code>. I dalje ne radi? Pokrenite <code>Skhid-without-updater.bat</code>: preuzima igru i njezina ažuriranja bez pokretača, a zatim je pokreće.
+“No connection: …”	„Nema veze: …”
+Run <code>Skhid-network-setup.cmd</code>.	Pokrenite <code>Skhid-network-setup.cmd</code>.
+“Blocked on this network: …”	„Blokirano na ovoj mreži: …”
+Your provider blocks our server. The launcher has already switched to our relay, a way around the block (<b>Relay: auto</b>, bottom left). Just press <b>Retry</b>.	Vaš davatelj usluga blokira naš poslužitelj. Pokretač se već sam prebacio na naš relej, koji zaobilazi blokadu (<b>Relay: auto</b>, dolje lijevo). Samo pritisnite <b>Pokušaj ponovno</b>.
+Nothing works.	Ništa ne radi.
+Run <code>Skhid-collect-logs.cmd</code> and send the zip it makes to us on Discord: <a href="https://discord.gg/QUmJg3gBhg">discord.gg/QUmJg3gBhg</a>.	Pokrenite <code>Skhid-collect-logs.cmd</code> i pošaljite nam zip koji napravi na Discordu: <a href="https://discord.gg/QUmJg3gBhg">discord.gg/QUmJg3gBhg</a>.
+Q:	P:
+A:	O:
+If something goes wrong	Ako nešto pođe po zlu
+Download the files	Preuzmi datoteke
+The download link is coming soon.	Poveznica za preuzimanje uskoro stiže.
+Chrome or your antivirus refuses the download? Try this script: {script}. It downloads the whole game into a Survarium folder beside it.	Chrome ili antivirus ne dopušta preuzimanje? Isprobajte ovu skriptu: {script}. Preuzima cijelu igru u mapu Survarium pokraj sebe.
+Get the game	Nabavi igru
+The link is coming soon.	Poveznica uskoro stiže.
+Get the original Survarium 0.26g (build 2777) and unpack it.	Nabavite izvorni Survarium 0.26g (build 2777) i raspakirajte ga.
+Maintenance.	Održavanje.
+The server is down for maintenance.	Poslužitelj je isključen zbog održavanja.
+The game closes in {minutes} min; Play is locked in the last 30.	Igra se zatvara za {minutes} min; u zadnjih 30 min „Igraj” je zaključano.
+New registrations are closed for now. Existing players can sign in and play.	Nove registracije zasad su zatvorene. Postojeći igrači mogu se prijaviti i igrati.
+players online	igrača na mreži
+registered	registrirano
+Run <code>Skhid.bat</code> and press <b>PLAY</b>. The first start downloads the game.	Pokrenite <code>Skhid.bat</code> i pritisnite <b>PLAY</b>. Prvo pokretanje preuzima igru.
+Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Pokrenite <code>Skhid.bat</code> i pritisnite <b>PLAY</b>.
+Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows upozorava na nepoznatog izdavača? Dopustite pokretanje.<br>Linux: <code>bash Skhid.sh launcher</code>, vidi <code>LINUX.txt</code>.
+Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows upozorava na nepoznatog izdavača? Dopustite pokretanje.<br>Linux: <code>bash Skhid.sh</code>, vidi <code>LINUX.txt</code>.
+Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Pokrenite <code>play_skhid.bat</code> u mapi <code>game\\binaries\\x86</code>.
+Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord projekta: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
+Source code: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>	Izvorni kod: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>
+Early test server.	Rani testni poslužitelj.
+It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Ima pogrešaka i možda neće raditi u potpunosti. Vaš napredak, predmeti i računi mogu se izgubiti ili poništiti u bilo kojem trenutku, a poslužitelj se može zaustaviti u bilo kojem trenutku. Igranjem to prihvaćate.
+How to play	Kako igrati
+Download our files and unpack them into an empty folder (e.g. D:\\Survarium). <b>You do this only once.</b>	Preuzmite naše datoteke i raspakirajte ih u praznu mapu (npr. D:\\Survarium). <b>To radite samo jednom.</b>
+Download our files and unpack them into the game's folder, the one with the <code>game</code> folder, replacing files. <b>You do this only once.</b>	Preuzmite naše datoteke i raspakirajte ih u mapu igre, onu s mapom <code>game</code>, uz zamjenu datoteka. <b>To radite samo jednom.</b>
+Download our files and unpack them over the game's <code>game</code> folder.	Preuzmite naše datoteke i raspakirajte ih preko mape <code>game</code> igre.
+Sign in with any name and password: a new name registers itself. Remember the password.	Prijavite se bilo kojim imenom i lozinkom: novo ime samo se registrira. Zapamtite lozinku.
+New accounts are taken.	Novi računi se primaju.
+Stop new registrations	Zaustavi nove registracije
+New accounts are refused for now.	Novi računi zasad se ne primaju.
+Take new registrations	Primaj nove registracije
+Shown once the token is right.	Prikazuje se kad je token ispravan.
+Password	Lozinka
+Silver, + or -	Srebro, + ili -
+Change	Promijeni
+Admin	Administrator
+Token	Token
+Money	Novac
+Ban	Ban
+Unban	Skidanje bana
+Bans	Banovi
+Maintenance	Održavanje
+Signups	Registracije
+Hours (empty: for good)	Sati (prazno: zauvijek)
+Also ban the address it last signed in from	Blokiraj i adresu s koje se zadnji put prijavio
+Ban	Blokiraj	button
+Also lift the ban of its last address	Odblokiraj i njegovu zadnju adresu
+Unban	Odblokiraj	button
+Refresh	Osvježi
+Existing players keep signing in and playing either way. Registration is open by default; a restart goes back to that (or to SRP_REGISTRATION=closed).	Postojeći igrači u svakom se slučaju i dalje prijavljuju i igraju. Registracija je zadano otvorena; ponovno pokretanje vraća je na to (ili na SRP_REGISTRATION=closed).
+Starts in (minutes)	Počinje za (minuta)
+Players see the minutes left from 60 on, cannot press Play from 30, and the game closes at 0. Restarting srp cancels it.	Igrači vide preostale minute od 60, od 30 ne mogu pritisnuti „Igraj”, a na 0 igra se zatvara. Ponovno pokretanje srp-a to otkazuje.
+Plan	Planiraj
+Cancel	Otkaži
+Account	Račun
+Give item	Daj predmet
+Take items	Oduzmi predmete
+Text	Tekst
+Mute chat	Utišaj razgovor
+Rename	Preimenuj
+Shown now:	Sada se prikazuje:
+No text is shown.	Ne prikazuje se nikakav tekst.
+Set the level (0 to {0})	Postavi razinu (0 do {0})
+Experience, + or -	Iskustvo, + ili -
+Faction (1 to 4)	Frakcija (1 do 4)
+Reputation with it, + or -	Ugled kod nje, + ili -
+Empty fields change nothing. An open game is sent the account again.	Prazna polja ništa ne mijenjaju. Otvorena igra ponovno dobiva račun.
+Item: its id in the 0.26g dictionary, or its exact name	Predmet: njegov id u rječniku 0.26g ili točan naziv
+Count (rounds for ammo; up to 8 of anything else)	Količina (metci za streljivo; do 8 za sve ostalo)
+Give	Daj
+First line	Prvi redak
+Second line	Drugi redak
+Everyone in the lobby sees it, and whoever signs in, until it is cleared or srp restarts.	Vide ga svi u predvorju i svatko tko se prijavi, dok se ne ukloni ili se srp ponovno ne pokrene.
+Show	Prikaži
+Clear	Ukloni
+No maintenance is planned.	Održavanje nije planirano.
+Maintenance has started: the game closes for everyone who signs in.	Održavanje je počelo: igra se zatvara svakome tko se prijavi.
+Hours: a whole number up to {MAX_BAN_HOURS}, or empty for good.	Sati: cijeli broj do {MAX_BAN_HOURS} ili prazno za zauvijek.
+until {at} UTC	do {at} UTC
+None.	Nema.
+Accounts	Računi
+Until	Do
+Reason	Razlog
+Last address	Zadnja adresa
+Addresses	Adrese
+Address	Adresa
+Chat mutes	Utišani razgovori
+ The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 Baza podataka bila je zauzeta: srp će to zapisati za nekoliko sekundi (povijest ispod prikazat će se sljedeći put).
+ Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Pogreška: promjena je samo u memoriji: baza podataka ju je odbila ({error}). srp ponavlja zapis; provjerite njegov zapisnik.
+Silver is a whole number, + or -, or empty.	Srebro je cijeli broj, + ili -, ili prazno.
+{0}: silver {1} → {2} ({3}).	{0}: srebro {1} → {2} ({3}).
+Type the silver to add (+) or take (-). The balance is below.	Unesite srebro za dodavanje (+) ili oduzimanje (-). Stanje je ispod.
+Nothing would change: the account has none of it left to take.	Ništa se ne bi promijenilo: račun nema više ništa za oduzeti.
+A reason is required: nothing was changed.	Razlog je obavezan: ništa nije promijenjeno.
+The account changed since the preview, or the fields did: nothing was changed. Check the new preview below and apply again.	Račun ili polja promijenili su se od pregleda: ništa nije promijenjeno. Provjerite novi pregled ispod i primijenite ponovno.
+Check the change below; type a reason to apply it.	Provjerite promjenu ispod; unesite razlog da biste je primijenili.
+Check the change below, then press Apply. Nothing is changed until then.	Provjerite promjenu ispod, zatim pritisnite „Primijeni”. Do tada se ništa ne mijenja.
+Type the account: its user name, its character name, or #id.	Unesite račun: korisničko ime, ime lika ili #id.
+Units are a whole number above 0, or empty for all of it.	Jedinice su cijeli broj veći od 0 ili prazno za sve.
+Tick the items to take (and the units of a stack, or all of it), type a reason, then press Preview.	Označite predmete za oduzimanje (i broj jedinica hrpe ili cijelu), unesite razlog, zatim pritisnite „Pregledaj”.
+{0}: {1} item(s) taken.	{0}: oduzeti predmeti: {1}.
+The items or the choice changed since the preview: nothing was changed. Check the new preview below and apply again.	Predmeti ili odabir promijenili su se od pregleda: ništa nije promijenjeno. Provjerite novi pregled ispod i primijenite ponovno.
+Check what would be taken below; type a reason to apply it.	Provjerite ispod što bi se oduzelo; unesite razlog da biste primijenili.
+Check what would be taken below, then press Apply. Nothing is changed until then.	Provjerite ispod što bi se oduzelo, zatim pritisnite „Primijeni”. Do tada se ništa ne mijenja.
+A reason is required: the player is told it.	Razlog je obavezan: igrač će ga vidjeti.
+{name}'s chat muted {0}.	Razgovor igrača {name} utišan {0}.
+{name}'s chat was not muted.	Razgovor igrača {name} nije bio utišan.
+{name}'s chat unmuted.	Razgovor igrača {name} ponovno je uključen.
+Reason (the player is told it)	Razlog (igrač će ga vidjeti)
+Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Nitko ne prima njegove poruke, ni na jednom kanalu; umjesto toga dobiva natrag "muted for &lt;razlog&gt;" (ili "muted until &lt;vrijeme&gt; UTC: &lt;razlog&gt;"). Za uklanjanje utišavanja dovoljan je račun.
+Mute	Utišaj
+Unmute	Ukloni utišavanje
+This preview was used already or is older than 10 minutes: nothing was changed. Check the new preview below and apply again.	Ovaj pregled već je iskorišten ili je stariji od 10 minuta: ništa nije promijenjeno. Provjerite novi pregled ispod i primijenite ponovno.
+No item was ticked.	Nijedan predmet nije označen.
+At most {0} items at once.	Najviše {0} predmeta odjednom.
+The account has no item {item_id} now (sold or taken meanwhile): nothing was changed. Check the list again.	Račun sada nema predmet {item_id} (u međuvremenu prodan ili oduzet): ništa nije promijenjeno. Ponovno provjerite popis.
+Item {item_id} is named twice.	Predmet {item_id} naveden je dvaput.
+0 units of item {item_id}: leave it empty for all of it.	0 jedinica predmeta {item_id}: ostavite prazno za sve.
+yes: its game is sent the change at once	da: igra odmah dobiva promjenu
+no: it sees the change at its next sign-in	ne: promjenu će vidjeti pri sljedećoj prijavi
+User name	Ime za prijavu	sign-in
+Character	Lik
+Account id	Id računa
+Earlier names	Prijašnja imena
+until {}	do {}
+In the game now	Sada u igri
+Earlier moderation of this account	Prijašnja moderacija ovog računa
+not shown ({error})	nije prikazano ({error})
+none	nema
+What	Što
+Change	Promjena	what
+; {0} asked, never below 0	; traženo {0}, nikad ispod 0
+Apply to {0}	Primijeni na {0}
+Done	Gotovo
+Preview	Pregled
+Silver	Srebro
+Reason (required; only admins see it)	Razlog (obavezan; vide ga samo administratori)
+Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Pregled prikazuje stanje prije i poslije; ništa se ne mijenja do „Primijeni”. Stanje nikad ne pada ispod 0. Otvorena igra odmah prikazuje promjenu.
+Preview	Pregledaj	button
+the item	predmet
+all {0} units	svih {0} kom.
+{0} of {1} units ({2} left)	{0} od {1} kom. (ostaje {2})
+taken off its kits	skinuto s kompleta
+Apply: take them from {0}	Primijeni: oduzmi ih računu {0}
+Taken	Oduzeto
+Would be taken	Bit će oduzeto
+Item	Predmet
+Item id	Id predmeta
+Kits	Kompleti
+{0} units	{0} kom.
+all	sve
+cosmetic {id}	kozmetika {id}
+Items	Predmeti
+Tick what to take. A stack takes the units typed, or all of it when empty. Kit * is the one it plays.	Označite što oduzeti. Iz hrpe se oduzima uneseni broj jedinica ili cijela hrpa ako je prazno. Komplet * je onaj kojim igra.
+Dict id	Id u rječniku
+Units / condition	Jedinice / stanje
+Worn	Nošeno
+Modifications	Modifikacije
+First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Najprije popis, zatim pregled onoga što se oduzima; ništa se ne mijenja do „Primijeni”. Nošeni predmet skida se sa svih kompleta, kao pri prodaji. Otvorena igra odmah prikazuje promjenu.
+List / preview	Popis / pregled
+{0} of {1}	{0} od {1}
+Choose an item…	Odaberite predmet…
+By item	Po predmetu
+level {0}	razina {0}
+Can roll	Može dobiti
+Comes with	Ugrađeno
+Modifiers	Modifikatori
+Weapons	Oružje
+Built into some items	Ugrađeni u neke predmete
+Check the account below, then press the reset button.	Provjerite račun ispod, zatim pritisnite gumb za poništavanje.
+That user name now means another account: nothing was changed. Check it below.	To korisničko ime sada označava drugi račun: ništa nije promijenjeno. Provjerite ga ispod.
+The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	Lozinka računa {login} je obrisana; završene sesije: {ended}. Sljedeća prijava, s bilo kojom lozinkom, postavlja novu.
+The password of {login} is cleared; {ended} session(s) ended. The database was busy: srp's saver writes it within seconds. Their next sign-in, with any password, sets the new one.	Lozinka računa {login} je obrisana; završene sesije: {ended}. Baza podataka bila je zauzeta: srp će to zapisati za nekoliko sekundi. Sljedeća prijava, s bilo kojom lozinkom, postavlja novu.
+Error: the password of {login} is cleared and {ended} session(s) ended, but only in memory: the database was not written ({error}). srp retries the write; check its log before the player signs in.	Pogreška: lozinka računa {login} je obrisana i završene sesije: {ended}, ali samo u memoriji: baza podataka nije zapisana ({error}). srp ponavlja zapis; provjerite njegov zapisnik prije nego što se igrač prijavi.
+not since srp started	ne od pokretanja srp-a
+unknown	nepoznato
+yes: its game is signed out	da: igra se odjavljuje
+no	ne
+Last sign-in	Zadnja prijava
+Signed in now	Sada prijavljen
+Reset the password of {0}	Poništi lozinku računa {0}
+Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Briše lozinku: sljedeća prijava igrača, s bilo kojom lozinkom, postavlja je kao novu (odluka vlasnika, 2026-10-18). Tko se prvi prijavi, taj je postavlja, pa poništite kad je igrač spreman za prijavu. Igra prijavljena tim računom se odjavljuje. Velika i mala slova nisu bitna.
+Quests	Zadatci
+Pay by match level	Plaća po razini borbe
+Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Neispravan nadimak: najmanje 3 znaka, najviše 63 bajta UTF-8, bez razmaka i kontrolnih znakova.
+A reason is required.	Razlog je obavezan.
+That nickname or a Cyrillic/Latin lookalike is already taken.	Taj nadimak ili njegov ćirilični/latinični dvojnik već je zauzet.
+No such account ID.	Nema računa s tim ID-om.
+Account #{account_id} renamed: {0} → {1}.	Račun #{account_id} preimenovan: {0} → {1}.
+New nickname	Novi nadimak
+Reason (admin history only)	Razlog (samo u administratorskoj povijesti)
+Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Mijenja nadimak odmah i besplatno. Prijava i napredak ostaju isti. Duplikati i ćirilični/latinični dvojnici se odbijaju.
+Levels	Razine
+This level	Ova razina
+Total	Ukupno
+Matches	Borbe
+Hours	Sati
+Total experience by level	Ukupno iskustvo po razini
+That account has not signed in to the 0.26g lobby yet: it has nothing to change.	Taj se račun još nije prijavio u predvorje 0.26g: nema se što mijenjati.
+Experience and reputation are whole numbers, + or -; the level is 0 to {MAX_LEVEL}; the faction is 1 to 4.	Iskustvo i ugled su cijeli brojevi, + ili -; razina je od 0 do {MAX_LEVEL}; frakcija od 1 do 4.
+That level is under the skill points the account has spent; reset its skills in the game first.	Ta je razina ispod potrošenih bodova vještina; najprije poništite vještine u igri.
+{user}: level {level_now} ({exp_now} experience).	{user}: razina {level_now} ({exp_now} iskustva).
+ Reputation with faction {faction}: {points}.	 Ugled kod frakcije {faction}: {points}.
+No such item in the 0.26g dictionary (give its id or its exact name).	Nema takvog predmeta u rječniku 0.26g (navedite id ili točan naziv).
+The count for this item is 1 to {most}.	Količina za ovaj predmet je od 1 do {most}.
+That stack would overflow.	Ta bi se hrpa prepunila.
+{user}: given {count} of {0} (id {1}).	{user}: dano {count} × {0} (id {1}).
+The text is cleared.	Tekst je uklonjen.
+Each line is at most {MAX_TEXT_LEN} bytes (a Cyrillic letter is 2) with no control characters.	Svaki redak ima najviše {MAX_TEXT_LEN} bajtova (ćirilično slovo su 2), bez kontrolnih znakova.
+The text is shown to everyone in the lobby, and to who signs in, until cleared.	Tekst vide svi u predvorju i oni koji se prijave, dok se ne ukloni.
+Simulators	Simulatori
+Skills	Vještine
+Browse weapons, compare base stats and explore their damage and handling.	Pregledajte oružje, usporedite osnovna svojstva te istražite štetu i rukovanje.
+Recoil and spread of any weapon: aim, stance, skills, gear and injuries.	Trzaj i rasipanje bilo kojeg oružja: ciljanje, stav, vještine, oprema i ozljede.
+Every armour piece: protection, weight, built-in bonuses and what it can roll.	Svaki komad opreme: zaštita, težina, ugrađeni bonusi i što može dobiti.
+Every modifier, its strengths and the items that can get it.	Svaki modifikator, njegove jačine i predmeti koji ga mogu dobiti.
+Levels and the experience they take; every skill tree: thresholds, ranks and what each rank gives.	Razine i iskustvo koje traže; svako stablo vještina: pragovi, rangovi i što daje svaki rang.
+Every faction quest: its goal at each reputation level and what it pays.	Svaki zadatak frakcije: cilj na svakoj razini ugleda i nagrada.
+Shots to kill a target in any armour, at any distance.	Koliko pogodaka treba za ubojstvo mete u bilo kojem oklopu, na bilo kojoj udaljenosti.
+Spawns, batteries, chargers, containers and artefacts on every map.	Mjesta pojavljivanja, baterije, punjači, spremnici i artefakti na svakoj karti.
+Skhid wiki	Skhid wiki
+Skhid · Survarium {version} community server	Skhid · poslužitelj zajednice za Survarium {version}
+Skhid · Survarium {version} TEST server	Skhid · TESTNI poslužitelj za Survarium {version}
+{text} is not an item id: nothing was changed.	{text} nije id predmeta: ništa nije promijenjeno.
+Clan	Klan
+Matches	Borbe	stats
+Player name	Ime igrača
+Clan tag	Oznaka klana
+Match number	Broj borbe
+Clans	Klanovi
+Best matches	Najbolje borbe
+Latest matches	Zadnje borbe
+Hour	Sat
+Day	Dan
+Experience	Iskustvo
+Wins	Pobjede
+Losses	Porazi
+Win rate	Postotak pobjeda
+Kills	Ubojstva
+Deaths	Smrti
+K/D	K/D
+Kills/min	Ubojstva/min
+Experience/min	Iskustvo/min
+Assists	Asistencije
+Score	Rezultat	stats
+Avg score	Prosj. rezultat
+Headshots	U glavu
+Grenade kills	Granatom
+Melee kills	Bliska borba
+Batteries	Baterije
+Captures	Zauzimanja
+Artefacts	Artefakti
+Members	Članovi
+Commander	Zapovjednik
+Overall	Ukupno
+In matches	U borbama
+Last 30 days	Zadnjih 30 dana
+Ended	Završeno
+Duration	Trajanje
+Map	Karta
+Mode	Način
+Result	Ishod
+Place	Mjesto
+Team	Ekipa
+Points	Bodovi
+Win	Pobjeda
+Loss	Poraz
+Draw	Neriješeno
+Left	Izašao
+won	je pobijedila
+More players	Još igrača
+More matches	Još borbi
+Older matches	Starije borbe
+Hours played	Odigrani sati
+Replay	Snimka
+Preparing…	Priprema…
+Download	Preuzmi
+Recorded by an older game version	Snimljeno starijom verzijom igre
+Busy, try again in a minute	Zauzeto, pokušajte za minutu
+No replay	Nema snimke
+Daily leaders	Najbolji dana
+All time	Svih vremena
+Shots fired	Ispaljeni hici
+Accuracy	Preciznost
+Weapon	Oružje
+Kit	Komplet
+Favourite equipment	Omiljena oprema
+Nothing in this kit.	U ovom kompletu nema ničega.
+1000+ shots	1000+ hitaca
+5+ matches	5+ borbi
+HS %	U glavu %
+Avg distance	Prosj. udaljenost
+Through walls	Kroz zidove
+Walls %	Zidovi %
+Ricochets	Rikošetom
+No weapons counted yet.	Još nije prebrojano nijedno oružje.
+No public matches yet.	Još nema javnih borbi.
+No player with public matches named “{}”.	Nema igrača s javnim borbama imena „{}”.
+No player with the id {} has public matches.	Nema igrača s ID-om {} koji ima javne borbe.
+No clan tagged [{}].	Nema klana s oznakom [{}].
+No public match {}.	Nema javne borbe {}.
+This server keeps no match history.	Ovaj poslužitelj ne čuva povijest borbi.
+Could not load the stats. Reload the page.	Statistika se nije mogla učitati. Ponovno učitajte stranicu.
+Nobody yet.	Još nitko.
+
+# The wiki's modes (src/modes.rs).
+Modes	Načini
+Every mode: its rules, numbers and maps.	Svaki način: pravila, brojevi i karte.
+Versions	Inačice
+Private rooms only	Samo privatne sobe
+Not offered now	Trenutačno se ne nudi
+Respawn after {0} s.	Ponovno oživljavanje nakon {0} s.
+Batteries lie on the map.	Baterije leže na karti.
+Carry them to your team's container.	Nosite ih do spremnika svoje ekipe.
+First to {0} batteries wins.	Pobjeđuje prva ekipa s {0} baterija.
+Time limit {0}: more batteries wins.	Vremensko ograničenje {0}: pobjeđuje više baterija.
+Batteries come out of {0} active chargers.	Baterije izlaze iz {0} aktivnih punjača.
+A new battery every {0} s, give or take {1} s.	Nova baterija svakih {0} s, plus-minus {1} s.
+Protective device rules: batteries, no chargers.	Pravila zaštitnog uređaja: baterije, bez punjača.
+No interface: no ammo, health, crosshair or minimap.	Bez sučelja: bez streljiva, zdravlja, nišana i mini-karte.
+Teammates' markers stay; enemies have none.	Oznake suigrača ostaju; neprijatelji ih nemaju.
+Hold Tab for ammo, body state, the clock and the team list.	Držite Tab: streljivo, stanje tijela, vrijeme i popis ekipe.
+Each team has {0} tickets.	Svaka ekipa ima {0} karata.
+A death costs one ticket; a teamkill costs none.	Smrt stoji jednu kartu; ubojstvo suigrača nijednu.
+Out of tickets, a team stops respawning and loses when its last player dies.	Bez karata ekipa više ne oživljava i gubi kada padne njezin posljednji igrač.
+Time limit {0}: more tickets wins.	Vremensko ograničenje {0}: pobjeđuje više karata.
+Capture research units: be inside with no enemy there.	Zauzimajte istraživačke jedinice: budite unutra bez neprijatelja.
+Owned units earn points; more units, faster.	Zauzete jedinice donose bodove; više jedinica, brže.
+First to {0} points wins.	Pobjeđuje prva ekipa s {0} bodova.
+Time limit {0}: more points wins.	Vremensko ograničenje {0}: pobjeđuje više bodova.
+Every player for himself.	Svatko za sebe.
+First to {0} kills wins.	Pobjeđuje prvi s {0} ubojstava.
+Time limit {0}: most kills wins.	Vremensko ograničenje {0}: pobjeđuje najviše ubojstava.
+Carry an artifact: your held time counts, through deaths and drops.	Nosite artefakt: vrijeme držanja se broji i ostaje nakon smrti i gubitka artefakta.
+First to hold an artifact for {0} in all wins.	Pobjeđuje prvi tko zadrži artefakt ukupno {0}.
+Time limit {0}: the longest held time wins.	Vremensko ograničenje {0}: pobjeđuje najdulje vrijeme s baterijom.
+Public rooms: each FFA card draws a version.	Javne sobe: svaka FFA karta izvlači inačicu.
+Private rooms: plain FFA only.	Privatne sobe: samo obični FFA.
+A lethal hit freezes you in place.	Smrtonosni pogodak zamrzava te na mjestu.
+A teammate within {0} m thaws you in {1} s.	Suigrač unutar {0} m odmrzava te za {1} s.
+A thaw counts as a kill.	Odmrzavanje se računa kao ubojstvo.
+A frozen player thaws by himself after {0}.	Zamrznuti igrač sam se odmrzne nakon {0}.
+A team's last fighter shows on the enemies' map.	Posljednji borac tima vidi se na karti protivnika.
+Freeze the whole enemy team to win the round.	Zamrznite cijelu protivničku ekipu da biste osvojili rundu.
+{0} s after a round ends, then everyone respawns and waits {1} s at the spawns.	{0} s nakon kraja runde, zatim svi oživljavaju i čekaju {1} s na mjestima pojavljivanja.
+First to {0} rounds wins.	Pobjeđuje prva ekipa s {0} osvojenih rundi.
+Time limit {0}: an unfinished series is a draw.	Vremensko ograničenje {0}: nedovršena serija je neriješena.
+One artefact at a time, {0}–{1} s into a round.	Jedan artefakt odjednom, {0}–{1} s od početka runde.
+Bring it to your own base: 1 point, and the round ends.	Donesite ga u svoju bazu: 1 bod, i runda završava.
+The carrier is slower and seen by everyone.	Nositelj je sporiji i svi ga vide.
+Respawn in waves every {0} s.	Oživljavanje u valovima svakih {0} s.
+Time limit {0}: the higher score wins; a tie plays {1} of sudden death without respawns.	Vremensko ograničenje {0}: pobjeđuje veći rezultat; kod neriješenog {1} iznenadne smrti bez oživljavanja.
+Everyone fights with an assault rifle: sniper rifles, silenced guns and guns without automatic fire are swapped for an {0} (rooms up to level {1}) or an {2} (higher rooms).	Svi se bore jurišnim puškama: snajperske puške, oružje s prigušivačem i oružje bez automatske paljbe zamjenjuju se s {0} (sobe do razine {1}) ili {2} (više sobe).
+Each comes with an {0}.	Svaka ima {0}.
+a revolver	revolver
+a lever-action rifle	puška s polužnim zatvaračem
+Every kit: {0} only.	Svaki komplet: samo {0}.
+Every kit: {0} and {1}.	Svaki komplet: {0} i {1}.
+Everyone plays the same {0} random kits.	Svi igraju iste {0} nasumične komplete.
+Level bands: {0}.	Rasponi razina: {0}.
+A room draws bands up to its level.	Soba izvlači raspone do svoje razine.
+Each kit a gun of another class, with random bonuses and attachments.	U svakom kompletu oružje druge klase, s nasumičnim bonusima i dodacima.
+{0} % of deals: pistols only.	{0} % dijeljenja: samo pištolji.
+Everyone plays his own kits.	Svatko igra svojim kompletima.
+Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Svi igraju iste {0} nasumična kompleta, svaki s jednim pištoljem; treći komplet ostaje prazan.
+Pistols of levels {0}: {1}.	Pištolji razina {0}: {1}.
+A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Soba izvlači raspone do svoje razine; soba iznad razine 10 igra 0–5 ili 6–10.
+Two different pistols of the band, armour of levels {0}, with random bonuses and attachments.	Dva različita pištolja raspona, oklop razina {0}, s nasumičnim bonusima i dodacima.
+{0} % of FFA cards.	{0} % FFA karata.
+FFA: Roulette	Svatko za sebe: Rulet
+FFA: Pistols	Svatko za sebe: Pištolji
+
+# The wiki's weapons and simulators (pages built at a release: scripts/site-texts)
+Search weapons	Traži oružje
+No weapons match.	Nema odgovarajućeg oružja.
+lvl {n}	raz. {n}
+Search…	Traži…
+Search items	Traži predmete
+No items match.	Nema odgovarajućih predmeta.
+s	s	unit
+Search rounds	Traži metke
+No rounds match.	Nema odgovarajućih metaka.
+shots	hitci
+up	gore
+side	bočno
+spread	rasipanje
+Play	Reproduciraj
+Pause	Pauza
+Recoil and spread	Trzaj i rasipanje
+Weapon {side}	Oružje {side}
+Choose a weapon…	Odaberite oružje…
+Round	Metak
+Clear	Očisti	list
+Choose a weapon; a second one to compare.	Odaberite oružje; drugo za usporedbu.
+Aim	Ciljanje
+From the hip	S boka
+Aiming in	Ulazak u ciljanje
+Fully aimed	Potpuno ciljanje
+Stance	Stav
+Standing	Stojeći
+Walking	Hodanje
+Crouching	Čučanj
+Crouch-walking	Hodanje u čučnju
+Sprinting	Sprint
+Jumping	Skok
+Broken arms	Slomljene ruke
+Spread from the hip {v} per rank, sprinting and jumping included. Not while aiming.	Rasipanje s boka {v} po rangu, uključujući sprint i skok. Ne pri ciljanju.
+No effect fully aimed.	Ne djeluje pri potpunom ciljanju.
+Spread while walking {v} per rank, from the hip or aiming in. Not crouch-walking.	Rasipanje pri hodanju {v} po rangu, s boka ili pri ulasku u ciljanje. Ne pri hodanju u čučnju.
+Spread from broken arms {v} per rank.	Rasipanje zbog slomljenih ruku {v} po rangu.
+This weapon's kick ranges, up and sideways. Not the camera shake.	Rasponi trzaja ovog oružja, gore i u stranu. Ne podrhtavanje kamere.
+This weapon's base spread, in every shot: all of the spread fully aimed, little of it from the hip. Not the stance's spread or a shot's.	Osnovno rasipanje ovog oružja, u svakom hicu: cijelo rasipanje pri potpunom ciljanju, mali njegov dio s boka. Ne rasipanje od stava ni od hica.
+The stance's spread and each shot's. No effect sprinting, jumping or fully aimed.	Rasipanje od stava i od svakog hica. Ne djeluje pri sprintu, skoku ni potpunom ciljanju.
+Each shot's kick with any weapon: up, sideways and the camera shake.	Trzaj svakog hica iz bilo kojeg oružja: gore, u stranu i podrhtavanje kamere.
+Base	Osnovno
+A shot	Po hitcu
+At most	Najviše
+Vertical kick	Okomiti trzaj
+game units	jedinice igre
+Horizontal kick	Vodoravni trzaj
+Trigger	Okidač
+Hold	Držati
+Click, {n} a second	Klikati, {n} u sekundi
+Sample seed	Sjeme uzorka
+Spread	Rasipanje
+degrees	stupnjevi
+Last shot	Zadnji hitac
+Reset	Poništi
+Timeline	Vremenska crta
+Crosshair	Nišan
+degrees of view	stupnjevi vidnog polja
+Target	Meta
+None	Nema
+Enemy at {m} m	Neprijatelj na {m} m
+Recoil parameters are unavailable for this selection.	Parametri trzaja nisu dostupni za ovaj odabir.
+Rounds	Metci
+Sniper rifle	Snajperska puška
+Submachine gun	Kratka strojnica
+Pistol	Pištolj
+Shotgun	Sačmarica
+Assault rifle	Jurišna puška
+Machine gun	Strojnica
+Stat	Svojstvo
+Better	Bolje
+Worse	Lošije
+weapons	kom. oružja	count
+Find a weapon	Pronađite oružje
+Values with the chosen round, without upgrades or character bonuses.	Vrijednosti s odabranim metkom, bez nadogradnji i bonusa lika.
+Weapon class	Klasa oružja
+All classes	Sve klase
+Damage: high to low	Šteta: od najveće
+Fire rate: high to low	Brzina paljbe: od najveće
+Compare weapons	Usporedba oružja
+Only differences	Samo razlike
+Color better / worse values	Oboji bolje / lošije vrijednosti
+Recoil and spread →	Trzaj i rasipanje →
+No differences in the displayed stats.	Nema razlika u prikazanim svojstvima.
+m	m	unit
+kg	kg	unit
+Single shot	Pojedinačno
+Damage & range	Šteta i domet
+Damage	Šteta
+Armor penetration	Probojnost oklopa
+Full damage up to	Puna šteta do
+Minimum damage from	Najmanja šteta od
+Minimum damage retained	Zadržana najmanja šteta
+Stopping power	Zaustavna moć
+Stamina damage	Šteta izdržljivosti
+Firing & handling	Paljba i rukovanje
+rpm	met./min	unit
+Fire rate	Brzina paljbe
+Magazine capacity	Kapacitet spremnika
+Reload time	Vrijeme punjenja
+Chambering time	Vrijeme repetiranja
+Aim time	Vrijeme ciljanja
+Draw time	Vrijeme izvlačenja
+Holster time	Vrijeme spremanja
+Movement speed modifier	Modifikator brzine kretanja
+Base aim zoom	Osnovno povećanje pri ciljanju
+Fire modes	Načini paljbe
+Accuracy & spread	Preciznost i rasipanje
+Base dispersion	Osnovno rasipanje
+Hip-fire spread multiplier	Množitelj rasipanja s boka
+Spread added per shot	Rasipanje po hitcu
+Spread limit	Granica rasipanja
+Spread growth parameter	Parametar rasta rasipanja
+Spread recovery parameter	Parametar oporavka rasipanja
+Recoil	Trzaj
+Base kick in game units, not degrees. Horizontal kick is right minus left; variability is its standard deviation. These do not describe an entire burst.	Osnovni trzaj u jedinicama igre, ne u stupnjevima. Vodoravni trzaj je desno minus lijevo; odstupanje je njegova standardna devijacija. Ovo ne opisuje cijeli rafal.
+Base vertical kick range	Raspon osnovnog okomitog trzaja
+Horizontal kick range	Raspon vodoravnog trzaja
+Horizontal kick variability	Odstupanje vodoravnog trzaja
+Horizontal bias (− left / + right)	Vodoravni pomak (− lijevo / + desno)
+Recoil accumulation exponent	Eksponent nakupljanja trzaja
+Recovery response (P)	Odziv oporavka (P)
+Recovery accumulation (I)	Nakupljanje oporavka (I)
+Recovery damping (D)	Prigušenje oporavka (D)
+Aim sway	Njihanje pri ciljanju
+Horizontal sway	Vodoravno njihanje
+Vertical sway	Okomito njihanje
+Aim sway period	Period njihanja pri ciljanju
+Magazine	Spremnik
+Set as weapon A	Postavi kao oružje A
+Set as weapon B	Postavi kao oružje B
+Automatic	Automatski
+{m}-round burst	Rafal od {m} metaka
+pellets	zrna
+No weapons match. Try another name or class.	Nema odgovarajućeg oružja. Pokušajte s drugim nazivom ili klasom.
+
+# The wiki's simulators: the shot's motions and the custom gun (pages built at a release: scripts/site-texts)
+Left	Lijevo	direction
+Right	Desno	direction
+Back	Natrag	direction
+where it aims as the shot moves it	kamo cilja pod djelovanjem hica
+from the side, the bullet from the eye along the view	sa strane: metak od oka duž pogleda
+custom	vlastito
+Up	Gore
+Side	U stranu
+Camera wobble	Njihanje kamere
+Gun kick	Trzaj oružja
+Custom gun	Vlastito oružje
+Speed	Brzina
+bullet	metak
+sight	nišan
+hit	pogodak
+
+# The wiki's skills (a page built at a release: scripts/site-texts)
+Points	Bodovi	skills
+matches	borbi	skills
+h	h	unit
+Tap a skill, then + or −.	Dodirnite vještinu, zatim + ili −.
+Click a skill to add a rank, right-click to take one back.	Klik dodaje rang, desni klik ga oduzima.
+{n} point	{n} bod	one
+{n} points	{n} boda	few
+{n} points	{n} bodova	many
+Maximum:	Maksimum:
+or	ili	skill
+
+# The Maps tab (a page built at a release: scripts/site-texts)
+Player spawns	Mjesta pojavljivanja
+Battery spawns	Pojavljivanje baterija
+Chargers	Punjači
+Containers	Spremnici
+Research units	Istraživačke jedinice
+Ammo stashes	Nadopuna streljiva
+Survarium maps	Karte Survarium
+chargers	punjači
+Minimap	Minikarta
+From above	Odozgo
+{n} active	aktivnih: {n}
+{n} batteries to win.	Baterija za pobjedu: {n}.
+team {n}	ekipa {n}
+any team	bilo koja ekipa
+Ammo stash	Nadopuna streljiva
+Container	Spremnik
+Battery spawn	Pojavljivanje baterije
+Charger	Punjač
+Research unit	Istraživačka jedinica
+Spawn	Pojavljivanje
+Glow of the Forest	Sjaj Šume
+Bases	Baze
+Base	Baza	hunt
+
+# The damage calculator (a page built at a release: scripts/site-texts)
+Feet	Stopala	parts
+m/s	m/s	unit
+HP/s	HP/s	unit
+built in	ugrađena	regeneration
+active	aktivan
+passive	pasivan
+Damage ×{damage}, penetration ×{pierce}, before armour: lower penetration makes the armour stop more.	Šteta ×{damage}, probojnost ×{pierce}, prije oklopa: uz manju probojnost oklop zaustavlja više.
+{drug}: {pool} takes ×{k} for {s} s after use ({delay} s to kick in).	{drug}: {pool} prima ×{k} tijekom {s} s nakon uporabe (djeluje nakon {delay} s).
+Inside an anomaly: damage ×{k}, before armour.	U anomaliji: šteta ×{k}, prije oklopa.
+This weapon takes no damage bonuses.	Ovo oružje ne prima bonuse štete.
+Comes with the weapon; cannot be changed.	Dolazi s oružjem; ne može se mijenjati.
+An item holds at most 3 modifications. Bonuses on one stat add up before they apply.	Predmet ima najviše 3 modifikacije. Bonusi istog svojstva zbrajaju se prije primjene.
+This item takes no armour bonuses.	Ovaj predmet ne prima bonuse oklopa.
+Nothing worn covers the {part}.	Ništa od opreme ne štiti: {part}.
+Drugs	Lijekovi
+Assault rifles	Jurišne puške
+Submachine guns	Kratke strojnice
+Shotguns	Sačmarice
+Bolt-action & sniper rifles	Repetirke i snajperske puške
+Pistols & revolvers	Pištolji i revolveri
+Helmet	Kaciga
+Mask	Maska
+Jacket	Jakna
+Gloves	Rukavice
+Trousers	Hlače
+Boots	Čizme
+Backpack	Ruksak
+Chest & neck	Prsa i vrat
+Right arm	Desna ruka
+Left arm	Lijeva ruka
+Right hand	Desna šaka
+Left hand	Lijeva šaka
+Right leg	Desna noga
+Left leg	Lijeva noga
+Right foot	Desno stopalo
+Left foot	Lijevo stopalo
+Body	Trup
+Pain	Bol
+Infection	Zaraza
+death	smrt
+bleeding	krvarenje
+concussion	potres mozga
+hand injury	ozljeda šake
+leg injury	ozljeda noge
+infection	zaraza
+blindness	sljepoća
+Search	Traži
+— none —	— ništa —
+nothing worn	bez opreme
+back	straga
+front	sprijeda
+after shot	nakon hica
+of	od
+dead	mrtav
+Glass	Staklo
+Car	Automobil
+Plywood	Šperploča
+Tinplate	Lim
+Brick, steel	Opeka, čelik
+Concrete	Beton
+Stone	Kamen
+<none>	<nema>
+armour	oklop
+{n} left	preostalo {n}
+damage	šteta
+penetration	probojnost
+full damage to	puna šteta do
+minimum from	minimum od
+minimum	minimum
+muzzle	početna brzina
+rate	brzina paljbe
+magazine	spremnik
+Gets through: k {k}, D {D} · P {P}.	Probija: k {k}, D {D} · P {P}.
+Does not get through: penetration {P}, armour {A}.	Ne probija: probojnost {P}, oklop {A}.
+here	ovdje
+not here	ne ovdje
+taken by {item}	zauzima: {item}
+Covers the {part}.	Štiti: {part}.
+Does not cover the {part}.	Ne štiti: {part}.
+Click to aim at the {part}.	Kliknite za ciljanje: {part}.
+aim at the {part}	ciljanje: {part}
+Full damage at this range.	Na ovoj udaljenosti šteta je puna.
+Fully fallen off: minimum damage.	Potpuno opala: najmanja šteta.
+Falling off: {share} of the way from minimum to full.	Opada: {share} puta od najmanje do pune.
+Orange band: damage falls from {from} m to {to} m.	Narančasta traka: šteta opada od {from} m do {to} m.
+per shot (all pellets)	po hicu (sva zrna)
+per hit	po pogotku
+{pool} damage {per}	{pool}: šteta {per}
+of {n} {pool} left	od preostalih {n} ({pool})
+of {n} {pool}	od {n} ({pool})
+Hits to kill	Pogodaka za ubojstvo
+dies when {pool} reaches 0	umire kad {pool} padne na 0
+this shot cannot kill	ovaj hitac ne može ubiti
+Time to kill	Vrijeme do ubojstva
+every shot lands, no reload	svi hici pogađaju, bez punjenja
+Leaves the barrel	Izlazi iz cijevi
+Weapon damage × ammo <code>k_damage</code>, weapon pierce × ammo <code>k_arp</code>.	Šteta oružja × <code>k_damage</code> metka, probojnost oružja × <code>k_arp</code> metka.
+Each of the {n} pellets carries this.	Toliko nosi svako od {n} zrna.
+Flies {m} m	Leti {m} m
+Speed {v0} → {v} m/s. Damage slides from full ({full}) to minimum ({min}) by speed between {from} and {to} m: here {share}. Penetration stays.	Brzina {v0} → {v} m/s. Šteta prema brzini opada od pune ({full}) do najmanje ({min}) između {from} i {to} m: ovdje {share}. Probojnost ostaje.
+Through {wall}	Kroz: {wall}
+stopped	zaustavljeno
+Penetration {P}, armour {A}. Damage, penetration and speed × k; then damage no higher than at {v} m/s.	Probojnost {P}, oklop {A}. Šteta, probojnost i brzina × k; zatim šteta ne veća nego pri {v} m/s.
+Penetration {P} is not above armour {A}: the bullet stops.	Probojnost {P} nije veća od oklopa {A}: metak se zaustavlja.
+No armour here, the full amount goes in.	Ovdje nema oklopa: prolazi sve.
+Armour {A} is not above penetration {P}: nothing is stopped.	Oklop {A} nije veći od probojnosti {P}: ništa nije zaustavljeno.
+Armour exceeds penetration by a full 100: the bullet does nothing.	Oklop nadmašuje probojnost za punih 100: metak ne čini ništa.
+Armour {A} − penetration {P} = {gap}% of the damage is stopped.	Oklop {A} − probojnost {P} = zaustavljeno je {gap}% štete.
+Hits {part}	Pogađa: {part}
+Every hit anywhere also drains the shared pain pool. Pain at 0 kills.	Svaki pogodak bilo gdje troši i zajedničku zalihu boli. Bol na 0 ubija.
+Body at 0 kills.	Trup na 0 ubija.
+Head holds only 40: at 0 it kills, below 20 it concusses.	Glava ima samo 40: na 0 ubija, ispod 20 izaziva potres mozga.
+Limbs do not kill by themselves: an empty limb injures, the pain it carries can kill.	Udovi sami ne ubijaju: prazan ud donosi ozljedu, a bol koju nosi može ubiti.
+Second chance	Druga prilika
+The skill leaves the target alive once.	Vještina jednom ostavlja metu na životu.
+× {n} pellets	× {n} zrna
+Each pellet is its own bullet: when several land, their damage adds up.	Svako zrno je zaseban metak: kad ih pogodi nekoliko, šteta se zbraja.
+kills	ubija
+breaks	lomi
+below	ispod
+empty	prazno
+movement	kretanje
+shot	hitac
+Damage over distance	Šteta po udaljenosti
+after armour	nakon oklopa
+Body part	Dio tijela
+Stopped	Zaustavljeno
+Limb	Ud
+Also	Također
+injury	ozljeda
+best ammo	najbolji metak
+default ammo	standardni metak
+Ammo	Metak
+Pen. here	Prob. ovdje
+Damage / hit	Šteta / pog.
+RPM	Brz. paljbe
+Bullet	Metak
+D, P = weapon × ammo, D falling with distance	D, P = oružje × metak, D opada s udaljenošću
+{n} pellets	{n} zrna
+Wall	Zid
+P ≤ A: the bullet stays in the wall · else D, P × (1 − q³ (2 − q)), q = A / P	P ≤ A: metak ostaje u zidu · inače D, P × (1 − q³ (2 − q)), q = A / P
+stays in the wall	ostaje u zidu
+each	svaki
+rank	rang
+inside an anomaly	u anomaliji
+D × (1 − (armour − P) / 100)	D × (1 − (oklop − P) / 100)
+{part}, armour {A} − P {P}	{part}, oklop {A} − P {P}
+Pools	Zalihe
+chest, back → body · head, face → head · leg, foot → leg · arm, hand → hand	prsa, leđa → trup · glava, lice → glava · noga, stopalo → noga · ruka, šaka → šaka
+× 1 chest, head, arms · 0.9 legs · 0.8 hands, feet	× 1 prsa, glava, ruke · 0.9 noge · 0.8 šake, stopala
+Death	Smrt
+body, head or pain at 0	trup, glava ili bol na 0
+{n} hits	pogodaka: {n}
+at 0	na 0
+does not kill	ne ubija
+wall armour	oklop zida
+One bullet through several parts: each pool loses only its biggest hit, not the sum (hands 40 + 40, chest 35 → pain −40, not −115).	Jedan metak kroz više dijelova: svaka zaliha gubi samo svoj najveći pogodak, ne zbroj (šake 40 + 40, prsa 35 → bol −40, ne −115).
+full	potpuno
+fixed	liječi
+{s} s without hits	{s} s bez pogodaka
+By itself	Samo od sebe
+ends after {s} s without hits	prestaje nakon {s} s bez pogodaka
+carried	nošen
+activated	aktiviran
+at once, every {s} s	odmah, svakih {s} s
+{delay} s after use, for {s} s	{delay} s nakon uporabe, tijekom {s} s
+stops at {n}	do {n}
+From empty to full	Od nule do punog
+Leg or hand	Noga ili šaka
+No Larkspur	Bez Kokotića
+Starts	Počinje
+Legs, hands	Noge, šake
+Broken leg, hand	Slomljena noga, šaka
+Top-down view of	Pogled odozgo:
+<b>{m} m</b> ({across} across, {sign}{height} height). Click again to start over.	<b>{m} m</b> ({across} vodoravno, {sign}{height} okomito). Kliknite ponovno da počnete iznova.
+Now click the target.	Sada kliknite metu.
+Click the shooter, then the target.	Kliknite strijelca, zatim metu.
+Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Narančasti krug: puna šteta do {from} m; isprekidani: najmanja od {to} m.
+Shooter	Strijelac
+Distance to target	Udaljenost do mete
+Wall in front of the target	Zid ispred mete
+Weapon bonuses	Bonusi oružja
+Current pain	Trenutačna bol
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ista udaljenost, zid, dio tijela, oklop i učinci na meti. Svako oružje koristi svoj najbolji metak za ovu metu, osim ako odaberete „standardni metak”. Kliknite redak da učitate to oružje.
+Spread values use the game's own units.	Vrijednosti rasipanja iskazane su u jedinicama same igre.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	Bol opada do nule za {rate} u sekundi kad prođe {s} s bez pogotka.
+Armour bonuses	Bonusi oklopa
+Artefacts, drugs & skills	Artefakti, lijekovi i vještine
+Measure on a map	Izmjeri na karti
+Clear points	Očisti točke
+bullet before armour	metak prije oklopa
+after this armour	nakon ovog oklopa
+Every body part, this shot	Svi dijelovi tijela, ovaj hitac
+Every weapon against this target	Sva oružja protiv ove mete
+Formula	Formula
+Healing	Liječenje
+Previous shot	Prethodni hitac
+Next shot	Sljedeći hitac
+Damage calculator	Kalkulator štete Survarium	title
+# The wiki's artefacts (src/artefacts.rs)
+Every artefact: what it gives carried and fired, how copies stack, where it is found.	Svaki artefakt: što daje kad se nosi i kad se aktivira, kako se kopije zbrajaju, gdje se nalazi.
+Artefact	Artefakt
+Passive	Pasivni
+Active	Aktivni
+Active time	Trajanje
+Cooldown	Hlađenje
+Skill	Vještina
+Rules	Pravila
+Movement speed	Brzina kretanja
+Stamina regeneration	Obnova energije
+Stamina use	Potrošnja energije
+Slowdown from hits	Usporavanje od pogodaka
+Against	Protiv
+Body parts	Dijelovi tijela
+Penetration	Probojnost
+Health	Zdravlje
+Cures injuries	Liječi ozljede
+Regeneration	Regeneracija
+Regeneration delay	Kašnjenje regeneracije
+Regenerates up to	Obnavlja se do
+HP	HP	unit
+Carried in a container: passive. A death leaves them in that kit.	U spremniku: pasiv. Nakon smrti ostaju u tom kompletu.
+A key fires every ready copy of its kind and restarts the cooldown of the ones still cooling.	Tipka aktivira svaku spremnu kopiju svoje vrste i ponovno pokreće hlađenje onih koje se još hlade.
+Copies of a kind add up (Onyx's passive multiplies); at most 4 count.	Kopije iste vrste se zbrajaju (pasiv Oniksa se množi); računaju se najviše 4.
+Spring's and Larkspur's actives add to the passive; Onyx's replaces it.	Aktivacija Opruge i Kokotića dodaje se pasivu; Oniksova ga zamjenjuje.
+Onyx fired together: one reduction, 1 s longer per extra copy.	Oniksi aktivirani zajedno: jedno smanjenje, 1 s dulje za svaku dodatnu kopiju.
+Power per activation	Snaga po aktivacijama
+Activations	Aktivacije
+Power	Snaga	artefact
+Next activation	Sljedeća aktivacija
+Regeneration limit	Granica regeneracije
+Missing health restored	Vraćeno izgubljeno zdravlje
+Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Svaka aktivacija ostavlja artefaktu 80% snage: 100 → 80 → 64 → 51%…, a 90% dok njegov nositelj ima {booster} u džepu: 100 → 90 → 81 → 73%… Nikad se ne istroši, a aktivacije ostaju uz tu kopiju dok ne dobiješ novu.
+It still cures injuries on every activation.	I dalje liječi ozljede pri svakoj aktivaciji.
+Its skills work at its power: {skills}.	Njegove vještine djeluju njegovom snagom: {skills}.
+Regeneration limit adds to each body part's own limit, never past full.	Granica regeneracije dodaje se vlastitoj granici svakog dijela tijela, nikad preko punog.
+Only the copies a press fires wear.	Slabe samo kopije koje tipka aktivira.
+
+# The maps' anomalies (scripts/maps-tab/ui.js)
+Anomalies	Anomalije
+Anomaly	Anomalija
+Artefacts come from the anomalies. Each anomaly puts one of its artefacts into one of its free containers, one per time window, until its maximum lies uncollected; a pickup starts the window again. It gives only those of its artefacts that no player is carrying. Point at an anomaly or an artefact (or tap it) for its numbers.	Artefakti dolaze iz anomalija. Svaka anomalija stavlja jedan od svojih artefakata u jedan od svojih slobodnih spremnika, jedan po vremenskom prozoru, dok ne leži njezin maksimum neskupljenih; podizanje artefakta pokreće prozor iznova. Daje samo one svoje artefakte koje ne nosi nijedan igrač. Pokažite na anomaliju ili artefakt (ili ga dodirnite) za njezine brojke.
+{s} s	{s} s
+{a}–{b} s	{a}–{b} s
+Holds	Sadrži
+First one	Prvi
+Then every	Zatim svakih
+Chance	Šansa
+Max uncollected	Najviše neskupljenih
+Search	Pretraga	artefact
+Zones switch every	Zone se izmjenjuju svakih
+After a pickup the next one comes {next} later; that container stays empty for {cooldown}.	Nakon podizanja sljedeći dolazi za {next}; taj spremnik ostaje prazan {cooldown}.
+Its own zone does no damage.	Njezina vlastita zona ne nanosi štetu.
+Searching a container takes {search}; after a pickup it stays empty for {cooldown}.	Pretraga spremnika traje {search}; nakon podizanja ostaje prazan {cooldown}.
+After a pickup the next one comes {next} later.	Nakon podizanja sljedeći dolazi za {next}.
+whole body	cijelo tijelo
+{n} % a hit, at most every {t}	{n} % po pogotku, najviše svakih {t}
+deadly	smrtonosno
+{n} % a second	{n} % u sekundi
+Damage is a share of each body part's health, before armour.	Šteta je udio zdravlja svakog dijela tijela, prije oklopa.
+It gives no artefacts.	Ne daje artefakte.
+
+# The stats' Maps and Modes boards.
+Last 7 days	Zadnjih 7 dana
+Last 24 hours	Zadnja 24 sata
+Avg length	Prosj. trajanje
+Sides	Strane
+No result	Bez rezultata
+Share	Udio
+Trend	Kretanje
+by hour	po satima
+by day	po danima
+by week	po tjednima
+Most played maps and modes	Najigranije karte i načini
+
+# The modes and weathers as the game names them (client-patches/localization: the stats' Maps and Modes boards, the match lists).
+Protective device	Zaštitni uređaj
+Protective device: chargers	Zaštitni uređaj: punjači
+Team Deathmatch	Ekipna borba
+Research	Istraživanje
+Protective device: blackout	Zaštitni uređaj: zamračenje
+Free for all	Svatko za sebe
+Freeze Tag	Zamrzavanje
+Artifact Hunt	Lov na artefakt
+FFA: Catch the Artifact	Svatko za sebe: Uhvati artefakt
+FFA: Racket	Svatko za sebe: Reket
+FFA: Saloon	Svatko za sebe: Saloon
+FFA: Saloon (Winchester)	Svatko za sebe: Saloon (Winchester)
+Mode {0}	Način {0}
+day	dan	weather
+rain	kiša	weather
+evening	večer	weather
+night	noć	weather
+before rain	prije kiše	weather
+Weathers	Vrijeme
+Variants	Varijante
+
+# The wiki's camouflages and decals (src/cosmetics.rs).
+Camouflages	Kamuflaže
+Decals	Oznake
+Every camouflage: how to get it.	Svaka kamuflaža: kako se dobiva.
+Every decal: how to get it.	Svaka oznaka: kako se dobiva.
+Given to account {0}	Dodjeljuje se računu {0}
+Sold by every trader	Prodaje svaki trgovac
+Pictures	Slike
+Flags	Zastave
+Coats of arms and emblems	Grbovi i amblemi
+{count} items, each given to the account of the same id	Komada: {count}; svaki se dodjeljuje računu s istim ID-om
+Sold by the factions	Prodaju frakcije
+Badges	Značke
+Drops	Dropovi
+Original drops	Originalni dropovi
+Weapon paints	Boje oružja
+Armour looks	Izgledi opreme
+Given	Dodjeljuju se
+Each faction sells its own for silver.	Svaka frakcija prodaje svoje za srebro.
+Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Prodaju se za srebro: značku frakcije prodaje ta frakcija od čina koji nosi u imenu, ostale svaki trgovac.
+Sold for silver by every trader.	Prodaju se za srebro kod svakog trgovca.
+Found in drops, never one you already have.	Ispadaju u dropu, nikad oni koje već imaš.
+Each is given to one account.	Svaki predmet dodjeljuje se jednom računu.
+In players' kits	U kompletima igrača
+A user name: 1 to 99 bytes, no control or invisible characters.	Ime za prijavu: od 1 do 99 bajtova, bez kontrolnih i nevidljivih znakova.
+Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Račun #{account_id} napravljen: ime za prijavu {login}, prikazuje se kao {name}. Prva prijava postavlja lozinku; ako se ne iskoristi, istječe {at} UTC.
+An account signs in with that user name already.	Račun s tim imenom za prijavu već postoji.
+Create	Napravi
+New account	Novi račun
+Not signed in yet	Još se nisu prijavili
+Shown name (empty: from the user name)	Prikazano ime (prazno: iz imena za prijavu)
+User name the player will sign in with	Ime za prijavu kojim će se igrač prijavljivati
+expired {0} UTC	isteklo {0} UTC
+until {0} UTC	do {0} UTC
+Kick time	Trajanje trzaja
+Climb limit	Granica dizanja
+First shot	Prvi hitac
+First shot after	Prvi hitac nakon
+Aimed	Pri ciljanju
+Crouched	U čučnju
+Way back	Povratak
+Taper	Slabljenje
+Delay	Odgoda
+Pull	Povlačenje
+Build-up	Nakupljanje
+Brake	Kočnica
+shot interval	razmak hitaca
+offset	odmak
+speed back	brzina povratka
+kick	trzaj
+climb	dizanje
+default	zadano
+Shots the gun fires in a minute.	Koliko hitaca oružje ispali u minuti.
+How far one shot pushes your view up. Each shot picks a random amount between min and max.	Koliko jedan hitac podigne pogled. Svaki hitac uzme nasumičnu vrijednost između min i max.
+Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.	Svaki hitac gurne pogled i ulijevo i udesno za nasumičan iznos, a pogled se pomakne za razliku. Jednaki rasponi: trese se bez zanošenja; veće desno: zanosi udesno.
+How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.	Koliko svaki hitac nagne kameru gore, u stupnjevima; meci idu s njom. Negativno: dolje.
+How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.	Koliko svaki hitac nagne kameru udesno, u stupnjevima; meci idu s njom. Negativno: ulijevo.
+How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Koliko dugo hici zadržavaju puni trzaj dok se pogled diže; u stranu isto. Više: oružje se i dalje jako diže; manje: trzaj rano slabi.
+Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Na pola puta do granice dizanja: Slabljenje 1 ostavlja pola trzaja, Slabljenje 2 tri četvrtine, Slabljenje 0,5 manje od trećine.
+Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Kad se pogled digne ovoliko, hici ga više ne podižu, a blizu te granice jedva trzaju (vidi Slabljenje). Manje: oružje se ranije prestaje dizati.
+How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Koliko treba da jedan trzaj dođe do pune visine. 0: trenutni trzaj; dulje: mekši potisak.
+Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Trzaj prvog hica: nakon stanke, punjenja ili vađenja oružja. 2 = dvostruki trzaj, 0,5 = pola.
+Stop firing this long and the next shot counts as a first shot again.	Prestani pucati ovoliko dugo i sljedeći hitac opet se računa kao prvi.
+Kick while aiming down the sights. 0.5 = half the kick.	Trzaj kad ciljaš kroz nišan. 0,5 = pola trzaja.
+Kick while crouching, still or moving. 0.5 = half the kick.	Trzaj u čučnju, na mjestu ili u hodu. 0,5 = pola trzaja.
+How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Koliko pogled ostaje gore nakon što prestaneš pucati, prije nego se počne vraćati; broji se od trenutka kad bi oružje već moglo opet opaliti.
+How fast the view comes back down. Higher: faster, but far too high and it shakes.	Koliko se brzo pogled vraća dolje. Više: brže, ali previše i počne se tresti.
+Extra pull that grows the longer the view stays up. Higher: it snaps back harder and can dip below where you aimed.	Dodatno povlačenje koje raste što dulje pogled stoji gore. Više: jače ga vrati i može pasti ispod mjesta na koje si ciljao.
+Leave at 0, as every stock gun has it. Higher makes the view jerk back at once and swing.	Ostavi 0, kao kod svakog oružja u igri. Više: pogled odmah trzne natrag i ljulja se.
+How far the gun jumps back toward you on a shot while aiming. Only what you see: the bullets do not move.	Koliko oružje pri hicu odskoči prema tebi dok ciljaš. Samo slika: meci se ne pomiču.
+How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu poskoči gore dok ciljaš, u stupnjevima (negativno: dolje). Samo slika: meci se ne pomiču.
+How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.	Koliko nišan oružja pri hicu skoči udesno dok ciljaš, u stupnjevima (negativno: ulijevo). Samo slika: meci se ne pomiču.
+FFA: Arms Race	Svatko za sebe: Utrka u naoružanju
+Everyone climbs the same ladder of {0} random guns, strongest first: two kills with each move you on.	Svi se penju istim ljestvama od {0} nasumičnih oružja, od najjačeg: dva ubojstva svakim vode dalje.
+Then the battery, which you cannot put away or drop: one kill with its strike wins.	Zatim baterija koju ne možeš spremiti ni baciti: jedno ubojstvo njenim udarcem pobjeđuje.
+Time limit {0}: the highest on the ladder wins.	Vremensko ograničenje {0}: pobjeđuje najviši na ljestvama.
+Supplies	Zalihe
+Every medicine, booster, grenade and trap: what it does and how many kits carry it.	Svaki lijek, stimulans, granata i zamka: što radi i koliko ga kompleta nosi.
+Medicine	Lijekovi
+Boosters	Stimulansi
+Grenades and traps	Granate i zamke
+Other	Ostalo
+# The stats' Bot runs board.
+Solo	Solo
+Fastest win	Najbrža pobjeda
+Most kills	Najviše ubojstava
+Time	Vrijeme
+Side	Strana	team
+Team size	Veličina ekipe
+Revision	Revizija
+All revisions	Sve revizije
+Party	Skupina
+All sizes	Sve veličine
+Equipment level	Razina opreme
+Date	Datum
+No runs yet.	Još nema utrka.
+held {}	drži {}
+new	nov	record
+Speedruns	Speedrunovi
+Speedruns · Bot matches	Speedrunovi · Mečevi protiv botova
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (ukrajinski „istok”) vraća Survarium {version} u život: prijava, odredi i borbe.
+Set	Set
+Sets	Setovi
+Pieces	Dijelovi
+Bonus	Bonus
+A kit that wears every piece of a set gets its bonus.	Komplet koji nosi svaki dio seta dobiva njegov bonus.
+Set bonus (total)	Bonus seta (ukupno)
+Shot sequence	Niz hitaca
+Head + body	Glava + tijelo
+Body only	Samo tijelo
+Add shot	Dodaj hitac
+Remove shot	Ukloni hitac
+Distance	Udaljenost
+Falls at shot {n}	Pada na {n}. hicu
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Hici jedan za drugim u metu gore (njezin oklop, lijekovi i bol). Nakon zadnjeg isti dio ponovno, dok meta ne padne.
+
+# The wiki's formulas (src/formulas.rs)
+A body part takes {damage}	Dio tijela prima {damage}
+A bullet that takes health ends the heal; not {0}'s	Metak koji oduzme zdravlje prekida liječenje; {0} ne
+A kill: silver × the match level's factor; staying to the end: +{finish}	Ubojstvo: srebro × faktor razine borbe; ostanak do kraja: +{finish}
+A kill: {silver} silver, {xp} experience	Ubojstvo: {silver} srebra, {xp} iskustva
+A weapon's own rolls first, then gear, skills and artefacts	Prvo vlastiti modifikatori oružja, zatim oprema, vještine i artefakti
+After	Nakon
+After armour = damage × (1 − (armour − penetration))	Nakon oklopa = šteta × (1 − (oklop − probojnost))
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Oklop: svaki noseni predmet na pogođenom dijelu, zbrojeno; probojnost: ista na svakoj udaljenosti
+At most {n} an item, one of a kind	Najviše {n} po predmetu, svaki druge vrste
+Both at once	Oba odjednom
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Šteta ravnomjerno pada od {max} u središtu do {min} na {radius}; oklop je ne zaustavlja
+Damage {damage}, penetration {pierce}: after armour {after}	Šteta {damage}, probojnost {pierce}: nakon oklopa {after}
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Svaki hitac trza pogled; pri neprekidnoj paljbi trzaji se zbrajaju prije nego što se oružje vrati
+Every piece of a set worn: the set's bonus, on top of the rolls	Cijeli set na sebi: bonus seta, povrh modifikatora
+Falls	Padovi
+Formulas	Formule
+From 0	Od 0
+From {safe}: damage to both feet, up to {most} each from {fatal}	Od {safe}: šteta objema stopalima, do {most} svakom od {fatal}
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Puna šteta do dometa oružja, zatim pada s brzinom metka do minimuma
+Grenade	Granata
+Grenades and zones	Granate i zone
+Hit	Pogodak
+Hit box	Zona pogotka
+Hits	Pogoci
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Kako meč računa štetu, oklop, zidove, usporavanje, energiju i liječenje.
+Infection −{lost}	Zaraza −{lost}
+Item level	Razina predmeta
+Its total over its active time, after its use time	Cijela količina tijekom trajanja djelovanja, nakon vremena uporabe
+Keeps {kept}: damage {before} → {after}	Zadržava {kept}: šteta {before} → {after}
+Leg 0	Noga 0
+Match level	Razina borbe
+Movement	Kretanje
+No sprint	Bez sprinta
+Overdose	Predoziranje
+Pain protection	Zaštita od boli
+Pain taken × each drug's factor	Primljena bol × faktor svakog lijeka
+Pain taken ×{k}	Primljena bol ×{k}
+Pay	Nagrada
+Pool	Zaliha
+Prices	Cijene
+Reload	Punjenje
+Reload {time}	Punjenje {time}
+Reroll {reroll}, upgrade {upgrade} silver	Ponovno izvlačenje {reroll}, nadogradnja {upgrade} srebra
+Respawn	Oživljavanje
+Rolls	Nasumični modifikatori
+Selling pays {share} of the price	Prodaja donosi {share} cijene
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Svaki pogodak koji prođe kroz oklop dodaje zaustavnu moć oružja × faktor metka; pogoci u posljednjih {window} se zbrajaju, najviše {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Svako usporavanje prekida sprint; trčanje naprijed uspori odmah, bočno, unatrag, s nišanjenjem ili čučeći tijekom {ramp}
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Izmjereno: trčanje naprijed odmah padne na {forward} brzine; ostali pokreti klize do {under} do +{slide}; sve ponovno punom brzinom do +{back}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Rasipanje = oružja + stava + hitaca; pri punom ciljanju samo oružja
+Spread and recoil	Rasipanje i trzaj
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} u sekundi, skok −{jump}; povrat +{regen} u sekundi, {pause} nakon posljednje potrošnje
+Stacking	Zbrajanje
+Stamina	Energija
+Stamina 0	Energija 0
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Snaga = ubojstva ÷ smrti na razini borbe; jaki igrači ({kd} i više) dijele se ravnomjerno
+Teams	Ekipe
+{n} grades a kind, weakest first: {chances}	{n} stupnja po vrsti, od najslabijeg: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Kroz zid: šteta, probojnost i brzina × udio koji ostaje
+Up to	Do
+Wall armour	Oklop zida
+Wall penetration	Probojnost zidova
+Walls	Zidovi
+Wounds	Rane
+after the last hit that hurt	nakon posljednjeg pogotka koji je ranio
+no jump	bez skoka
+no jump, no breath hold	bez skoka, bez zadržavanja daha
+no sprint	sprint nije moguć
+sprint	sprint moguć
+{0} at 0: death	{0} na 0: smrt
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} na 0: brzina {1}; bez sprinta i skoka {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} na 0: veće rasipanje; obje: bez ciljanja, granata i dvoručnog oružja
+{0} under {1}: speed {2}	{0} ispod {1}: brzina {2}
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} i ublažavanje boli ({relief}) odjednom: −{rate} zaraze u sekundi
+†: lethal at 0	†: smrtonosno na 0
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Pogodak: šteta izdržljivosti oružja × koeficijent streljiva × (1 − vaša zaštita), jednom po metku
+Chambering × the round's factor	Repetiranje × koeficijent streljiva
+Reload {time}, chambering {chamber}	Punjenje {time}, repetiranje {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Zaustavlja se kada probojnost nije veća od oklopa zida ÷ (1 + probijanje zidova oružja i streljiva)
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + zbroj ispod), od {delay} nakon posljednjeg pogotka
+No slow	Bez usporavanja
+Slow, %	Usporavanje, %
+Forward, cm	Naprijed, cm
+Strafe, cm	Bočno, cm
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bez modifikacije → {roll}; meta trči {run} naprijed, {strafe} bočno; metak svakih {gap} ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Jedan pogodak doseže maksimum: modifikacija ovom oružju ništa ne donosi
+Never at the cap at its rate of fire	Uz njegovu brzinu paljbe nikad na maksimumu
+Hits to the cap: {without}, with {roll}: {with}	Pogodaka do maksimuma: {without}, uz {roll}: {with}
+At {rpm}, hits within {window}: at most {n}	Pri {rpm} pogodaka unutar {window}: najviše {n}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Pogodak: šteta nakon oklopa × udio dijela tijela ide u njegovu zalihu, a × njegov udio boli u bol; analgetici smanjuju udio boli
+A hit: stamina −{base} × {k} = −{drain}	Pogodak: energija −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Vrijeme ciljanja = oružja × (1 + njegov modifikator) × (1 + zbroj ispod)
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Zadržavanje daha {hold} × (1 + zbroj ispod); do kraja ili kad ste ranjeni: zadihanost, novo zadržavanje tek nakon {wait}
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Nosivost {most}: brzina {speed}, energija za sprint ×{spend}, {sprint}
+Carried	Teret
+Each foot {foot}, pain −{pain}	Svako stopalo {foot}, bol −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Sve na jednom svojstvu prvo se zbraja, pa djeluje jednom: vrijednost × (1 + zbroj)
+Height	Visina
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Punjenje = vrijeme punjenja × (1 + modifikator oružja) ÷ (1 + zbroj ispod)
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Oživljavanje = vrijeme načina × (1 + zbroj ispod), zaokruženo naviše na {step}
+Respawn {base} × {k} = {time}	Oživljavanje {base} × {k} = {time}
+Spawn protection {time}; firing ends it	Zaštita nakon pojave {time}; pucanje je prekida
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} u sekundi: puna traka traje {time}
+Weapon's aim time roll	Modifikator vremena ciljanja oružja
+Weapon's reload roll	Modifikator punjenja oružja
+Weapon's stopping power roll	Modifikator zaustavne moći oružja
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): vrijeme ciljanja {passive} nošen, još {active} dok je aktivan
+{name} (artefact, while active): slow × {k}	{name} (artefakt, dok je aktivan): usporavanje × {k}
+{name} (skill)	{name} (vještina)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (vještina): zdravlje ruku i nogu +{p} po rangu
+{name} (skill): starts {s} sooner a rank	{name} (vještina): počinje {s} ranije po rangu
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (vještina): {painkiller} traje {base} → {ranks}
+{name} lasts {time}	{name} traje {time}
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (vještina, dok djeluje {painkiller}): usporavanje × {list} po rangu
+{name}, after its heal: pain × {k}	{name}, nakon liječenja: bol × {k}
+{name}: pain × {k}	{name}: bol × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} od {max}: pogodaka do nule — {n}; boli — {m}
+No players yet	Još nema igrača
+Side {n}	Strana {n}
+★: strong, K/D {kd} or more	★: jak, K/D {kd} i više
+A hit	Po pogotku
+A second	U sekundi
+Acid	Kiselina
+Armour on {part}	Oklop: {part}
+Blunt	Udarac
+Burner	Plamenik
+Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Šteta u sekundi × (1 − (izolacija − probojnost zone)), na svaki dio koji pogađa
+Dead in {time}	Smrt za {time}
+Electra	Elektra
+Empty in	Prazno za
+Frogs	Žabe
+Fruit	Plodovi
+Gas	Plin
+No damage	Bez štete
+Not lethal	Nije smrtonosno
+One bullet, two parts	Jedan metak, dva dijela
+Parts	Dijelovi
+Rust	Hrđa
+Stalactites	Stalaktiti
+Swamp	Močvara
+Toxic moss	Otrovna mahovina
+Toxins and radiation go to infection; the rest to the part's pools and pain	Toksini i radijacija idu u zarazu; ostalo u zalihe dijela i bol
+Under the bridge	Ispod mosta
+Windmill	Vjetrenjača
+Zone	Zona
+piercing	probojnost
+roll	modifikacija
+{name} (skill): isolation +{p} a rank	{name} (vještina): izolacija +{p} po rangu
+{name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (vještina): samo meci i krhotine u zoni, ne sama zona
+{name}, while on: no toxins through the face	{name}, dok je uključen: nema toksina kroz lice
+{name}: infection from toxins × {k}	{name}: zaraza od toksina × {k}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Težina = težina svakog predmeta × (1 + njegove modifikacije težine) × broj; metak teži koliko spremnik ÷ njegov kapacitet, i u oružju
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Granica = {max} kg + odabir ispod; t = (težina − {min}) ÷ (granica − {min}), od 0 do 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Brzina {speed} × (1 + smanjenja ispod) × t; izdržljivost za sprint × (1 + {spend} × t); na granici bez sprinta
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Također: na granici nosivosti, s baterijom ili artefaktom lova u rukama, pri ciljanju, pucanju, čučanju ili hodu unatrag
+Aim time {time}	Vrijeme ciljanja {time}
+Breath hold	Zadržavanje daha
+Breath hold {time}	Zadržavanje daha {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Leti dalje sa štetom na velikoj udaljenosti: {damage} (probojnost pada s njom: {from} → {to})
+Hits {part}: {damage} after its armour	Pogađa {part}: {damage} nakon oklopa
+Pain takes {share} of it: {damage}	Bol uzima {share} od toga: {damage}
+Sway	Njihanje
+Sway × (1 + the sum below)	Njihanje × (1 + zbroj ispod)
+Sway × {k}	Njihanje × {k}
+{name} takes it to {damage}	{name} smanjuje na {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — računa se samo veći pogodak, ne {a} + {b}
+Body doll colours	Boje figure tijela
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD boja dio prema zdravlju njegove zalihe: bez boje kad je puna, narančasto do granice regeneracije, zatim do crvene na 0
+Regenerates up to {limit}	Regenerira se do {limit}
+{name} (skill): up to {limit}	{name} (vještina): do {limit}
+no sprint, no jump for {time}	bez sprinta i skoka {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	veće rasipanje; obje: bez ciljanja, granata i dvoručnog oružja

@@ -9,6 +9,7 @@
 
 use session::LockExt;
 use session::v026g::wire;
+use survarium::v026g::lobby;
 
 use super::core::{Core, Who};
 
@@ -50,7 +51,7 @@ impl Core<'_> {
                 .rev()
                 .find_map(|(from, rows)| rows.get(index.checked_sub(*from as usize)?).copied())
         });
-        let account_id = shown.or_else(|| self.accounts.ranking().get(index?).map(|row| row.0));
+        let account_id = shown.or_else(|| self.accounts.ranking(session::v026g::quests::now()).get(index?).map(|row| row.account_id));
         match account_id {
             Some(account_id) => self.send_gear(who, account_id, place),
             None => log::info!(
@@ -60,9 +61,9 @@ impl Core<'_> {
         }
     }
 
-    /// `93` with the kits of that account as it is now; nothing for an
-    /// account there is not (the client has no "nothing to show" answer: no
-    /// window opens).
+    /// `93` with the kits of that account as it is now, after its skills
+    /// ([`Self::send_skills_of`]); nothing for an account there is not (the
+    /// client has no "nothing to show" answer: no window opens).
     pub(super) fn send_gear(&mut self, who: &Who, account_id: u32, id: u32) {
         let Some(account) = self.accounts.get(account_id) else {
             log::info!(
@@ -71,7 +72,28 @@ impl Core<'_> {
             );
             return;
         };
-        let gear = wire::player_gear(&account.locked(), id);
+        let (names, gear) = {
+            let account = account.locked();
+            let body = wire::account_body(&account);
+            let names = super::item_names::viewed(&body, &account.item_names);
+            (names, wire::player_gear(&body, id))
+        };
+        // Its weapons' names first: the movie shows the `93` with them.
+        self.send_viewed_names(who, &names);
+        self.send_skills_of(who, account_id);
         self.send_made(who.addr, gear);
+    }
+
+    /// The skill ranks of that account as it is now (`lobby::player_skills`),
+    /// sent right before a `93` of its kits: the window's Skills tab. The
+    /// build in effect, as its own skills window and the site's Skills tab
+    /// show it. Nothing for no such account (a bot of a results screen): its
+    /// window has no Skills tab.
+    pub(super) fn send_skills_of(&mut self, who: &Who, account_id: u32) {
+        let Some(account) = self.accounts.get(account_id) else {
+            return;
+        };
+        let skills = lobby::player_skills(account.locked().skills());
+        self.send_made(who.addr, skills);
     }
 }

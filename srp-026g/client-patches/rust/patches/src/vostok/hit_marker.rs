@@ -15,18 +15,18 @@
 
 use super::context::Context;
 use super::drug::HitType;
-use super::step::GroundMaterial;
 use super::types::Place;
 use super::world::read;
 use crate::raw;
 
-/// A bullet as a value kept between hooks: its id (the manager's count) and
-/// the time it was fired. A world reloaded under a rollback gives the bullet
-/// both again, so the key outlives the object.
+/// A bullet as a value kept between hooks: its id, the manager's count of
+/// bullets fired (emit_bullet 0x322872), which a world reloaded under a
+/// rollback gives it again, so the key outlives the object. Not its +5Ch:
+/// change_trajectory moves that on at every pierce (0x32EE7E), between the
+/// wall and the body behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BulletKey {
     id: u32,
-    born: u32,
 }
 
 impl BulletKey {
@@ -34,12 +34,12 @@ impl BulletKey {
     /// `bullet` is alive on this hook's thread.
     unsafe fn of(bullet: raw::Bullet) -> BulletKey {
         // SAFETY: the caller's.
-        unsafe { BulletKey { id: read(bullet.id()), born: read(bullet.born()) } }
+        unsafe { BulletKey { id: read(bullet.id()) } }
     }
 
     #[cfg(test)]
-    pub fn for_test(id: u32, born: u32) -> BulletKey {
-        BulletKey { id, born }
+    pub fn for_test(id: u32) -> BulletKey {
+        BulletKey { id }
     }
 }
 
@@ -48,9 +48,20 @@ impl BulletKey {
 pub enum Through {
     /// A hit receiver: a player's body (its own shooter's too), a trap, a lamp.
     Receiver,
-    /// The level's collision, a prop's with no receiver: a triangle of this
-    /// game material.
-    Surface(GroundMaterial),
+    /// The level's collision or a prop's with no receiver, of a material with
+    /// armour 0 (glass, foliage, cloth, paper): try_pierce lets every bullet
+    /// through it for nothing (k = 1, 0x32D99E).
+    Open,
+    /// Any other surface: a wall.
+    Wall,
+}
+
+impl Through {
+    /// A surface by its material's armour (try_pierce's A, its test
+    /// `ucomiss A, 0`: -0 is 0, NaN is not).
+    pub fn surface(armor: f32) -> Through {
+        if armor == 0.0 { Through::Open } else { Through::Wall }
+    }
 }
 
 /// A bullet that just went through something (`bullet.pierced`).
@@ -71,7 +82,7 @@ pub fn pierce(ctx: &Context<'_>) -> Option<Pierce> {
     unsafe {
         let bullet = site::bullet(ctx)?;
         let through = match site::receiver(ctx) {
-            0 => Through::Surface(GroundMaterial::of(read(bullet.surface()?.id()))),
+            0 => Through::surface(read(bullet.surface()?.armor())),
             _ => Through::Receiver,
         };
         let kind = bullet.ammo().and_then(|ammo| HitType::parse(read(ammo.damage_type())));
@@ -97,6 +108,16 @@ pub struct Collected {
 impl Collected {
     pub fn collector(self) -> CollectorId {
         self.collector
+    }
+
+    /// Whom its last hits went into (the game's place byte, 0FFh none).
+    pub fn victim(self) -> u8 {
+        self.victim
+    }
+
+    /// When the last of them was.
+    pub fn time(self) -> u32 {
+        self.time
     }
 
     #[cfg(test)]
@@ -142,4 +163,27 @@ pub fn drawn(ctx: &Context<'_>) -> Option<Collected> {
     // SAFETY: the context is this site's: the drawn player's collector,
     // alive while it draws, on its thread.
     unsafe { Some(collected(raw::site::damage_collector_draw::collector(ctx)?)) }
+}
+
+/// A bullet just emitted (`bullet.emitted`): its shooter's place, and its
+/// fire time (its +5Ch, m_born_time_in_ms, as the constructor wrote it: no
+/// pierce has moved it on yet). A shot's pellets share the time; a
+/// re-simulation emits the same shot at the same time, though maybe with
+/// another id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Emitted {
+    pub shooter: Place,
+    pub fired: u32,
+}
+
+/// The bullet at `bullet.emitted`, when it has a shooter.
+pub fn emitted(ctx: &Context<'_>) -> Option<Emitted> {
+    // SAFETY: the context is this site's: EAX the bullet emit_bullet just
+    // made (0 without one), alive while it runs, on its thread; its shooter
+    // (a player's +110h, or 0) as long as the bullet.
+    unsafe {
+        let bullet = raw::site::bullet_emitted::bullet(ctx)?;
+        let shooter = Place::new(u32::from(read(bullet.shooter()?.place())))?;
+        Some(Emitted { shooter, fired: read(bullet.born()) })
+    }
 }

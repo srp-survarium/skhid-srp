@@ -8,10 +8,10 @@ use alloc::vec::Vec;
 use core::ffi::c_void;
 use core::ptr::{null, null_mut};
 
-use updater_logic::download::{self, PAGE_HEAD, Speed};
-use updater_logic::diagnosis::{Reach, Via};
+use updater_logic::download::{self, Failure, PAGE_HEAD, Refused};
+use updater_logic::diagnosis::Reach;
 use updater_logic::problem::{Fault, Miss, Stage};
-use updater_logic::route::Choice;
+use updater_logic::route::SiteRoute;
 use updater_logic::url::{self, MAX_REDIRECTS, Url};
 use windows_sys::Win32::Networking::WinHttp::{
     WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_NAMED_PROXY,
@@ -51,11 +51,11 @@ pub enum HttpError {
     /// A patch's file was redirected to an address a list may not name
     /// (its `Location`, at most 200 characters of it).
     BadRedirect(String),
-    /// Slower than `download::MIN_SPEED` over a stretch of
-    /// `download::SLOW_WINDOW_MS`: its bytes a second.
-    Slow(u64),
     /// A `206 Partial Content` of another range than the one asked for.
     BadRange,
+    /// A `416` to a request from a byte on: the file has no byte past those
+    /// kept. Its size, when the answer says it.
+    PastEnd(Option<u64>),
 }
 
 /// The step of a network error while the body came, after the answer's
@@ -63,6 +63,16 @@ pub enum HttpError {
 const READ_STEP: &str = "read";
 
 impl HttpError {
+    /// How an address failed, for the choice of the next one
+    /// (`download::Mirrors`): the network (a next pass may do better), or an
+    /// answer that is not the file.
+    pub fn failure(&self) -> Failure {
+        match self {
+            Self::Network(..) | Self::Cut { .. } | Self::Status(500..=599) => Failure::Network,
+            _ => Failure::Refused,
+        }
+    }
+
     /// How an address failed, for the player's box (`updater_logic::problem`):
     /// not reached, or an answer that is not the file (one that broke off
     /// while the file came is cut short).
@@ -79,54 +89,36 @@ impl HttpError {
             Self::Status(status) => Miss::Answered(Fault::Status(*status)),
             Self::Cut { .. } => Miss::Answered(Fault::CutShort),
             Self::Html(..) => Miss::Answered(Fault::WebPage),
-            Self::Slow(_) => Miss::Answered(Fault::TooSlow),
             Self::TooLarge
             | Self::Stopped
             | Self::Redirects
             | Self::BadRedirect(_)
-            | Self::BadRange => Miss::Answered(Fault::Other),
+            | Self::BadRange
+            | Self::PastEnd(_) => Miss::Answered(Fault::Other),
         }
     }
 }
 
-/// After a failure: whether the server's site answers by `via`
+/// After a failure: whether the server's site answers by `route`
 /// (`updater_logic::diagnosis`), within a few seconds: its public counts,
 /// which the game server behind it gives; a 502, 503 or 504 is its proxy
-/// saying that server is down. `None` by the relay without one for `url`.
-pub fn reach(url: &Url, via: Via) -> Option<Reach> {
-    let proxy = match via {
-        Via::Direct => None,
-        Via::Relay => Some(relay_proxy(url)?),
-    };
+/// saying that server is down. `None`: a relay's route that does not carry
+/// `url` (not its site).
+pub fn reach(url: &Url, route: &SiteRoute) -> Option<Reach> {
+    let proxy = route.proxy(url);
+    if proxy.is_none() && matches!(route, SiteRoute::Relay { .. }) {
+        return None;
+    }
     let Ok(session) = open_session(Patience::Question) else {
         return Some(Reach::Silent);
     };
     let mut path = String::from(&*url.prefix);
     path.push_str("/api/stats");
-    Some(match ask_via(&session, url, &path, 0, proxy.as_deref()) {
+    Some(match ask(&session, route, url, &path, 0) {
         Ok(answer) if matches!(answer.status, 502..=504) => Reach::Restarting,
         Ok(_) => Reach::Up,
         Err(_) => Reach::Silent,
     })
-}
-
-/// The relay's CONNECT service, for this installation's HTTPS site only.
-fn relay_proxy(url: &Url) -> Option<String> {
-    crate::play::config().ok().flatten().filter(|config| {
-        url.secure && url.port == 443
-            && config.direct.host().eq_ignore_ascii_case(&url.host)
-    }).map(|config| alloc::format!("{}:8080", config.relay.host()))
-}
-
-/// What a download slower than `download::MIN_SPEED` over a stretch of
-/// `download::SLOW_WINDOW_MS` does.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Slow {
-    /// Goes on: no other address would give the file (the last of a list's,
-    /// and every download of one address).
-    Wait,
-    /// Ends with `HttpError::Slow`: another address may do better.
-    Leave,
 }
 
 /// Where a file's body goes: `sink(at, chunk)`, `chunk` the file's bytes
@@ -200,18 +192,44 @@ fn content_length(request: &Internet) -> Option<u64> {
     )
 }
 
-/// GET `path` from the server: the body, if the status is 200 and the body
-/// at most `limit` bytes. `progress(done, total)` is called as the bytes
-/// come (the total when the server names it); `false` from it stops the
-/// download.
+/// GET `path` from the server, by the run's `route`: the body, if the
+/// status is 200 and the body at most `limit` bytes. `progress(done,
+/// total)` is called as the bytes come (the total when the server names
+/// it); `false` from it stops the download.
 pub fn get(
+    route: &SiteRoute,
+    url: &Url,
+    path: &str,
+    limit: usize,
+    progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+) -> Result<Vec<u8>, HttpError> {
+    get_patiently(Patience::Download, route, url, path, limit, progress)
+}
+
+/// [`get`] of what the update does without (the patches' sizes): a few
+/// seconds a step at most, not the download's patience.
+pub fn get_briefly(
+    route: &SiteRoute,
+    url: &Url,
+    path: &str,
+    limit: usize,
+    progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+) -> Result<Vec<u8>, HttpError> {
+    get_patiently(Patience::Question, route, url, path, limit, progress)
+}
+
+fn get_patiently(
+    patience: Patience,
+    route: &SiteRoute,
     url: &Url,
     path: &str,
     limit: usize,
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<Vec<u8>, HttpError> {
     let mut body = Vec::new();
-    get_stream(
+    stream(
+        patience,
+        route,
         url,
         path,
         limit as u64,
@@ -227,16 +245,29 @@ pub fn get(
 /// A bounded download to a sink; even multi-gigabyte files use one 64 KiB buffer.
 /// Redirects and cookies remain disabled, including for the game mirror.
 pub fn get_stream(
+    route: &SiteRoute,
     url: &Url,
     path: &str,
     limit: u64,
     sink: &mut dyn FnMut(&[u8]) -> Result<(), HttpError>,
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<(), HttpError> {
-    let session = open_session(Patience::Download)?;
+    stream(Patience::Download, route, url, path, limit, sink, progress)
+}
+
+fn stream(
+    patience: Patience,
+    route: &SiteRoute,
+    url: &Url,
+    path: &str,
+    limit: u64,
+    sink: &mut dyn FnMut(&[u8]) -> Result<(), HttpError>,
+    progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+) -> Result<(), HttpError> {
+    let session = open_session(patience)?;
     let mut full_path = String::from(&*url.prefix);
     full_path.push_str(path);
-    let answer = ask(&session, url, &full_path, 0)?;
+    let answer = ask(&session, route, url, &full_path, 0)?;
     if answer.status != 200 {
         return Err(HttpError::Status(answer.status));
     }
@@ -244,7 +275,6 @@ pub fn get_stream(
         &answer.request,
         0,
         limit,
-        Slow::Wait,
         &mut |_, chunk| sink(chunk),
         progress,
     )
@@ -263,12 +293,12 @@ pub fn get_stream(
 /// part) is the whole file again, from byte 0. `sink(at, chunk)`: `chunk`
 /// is the file's from byte `at`. `progress(done, total)`: the file's bytes
 /// up to here, of its size when the answer says it. `limit`: the most bytes
-/// the file may have; `slow`: whether a slow download ends.
+/// the file may have. `route`: the run's, which a file on the site goes by.
 pub fn get_file(
+    route: &SiteRoute,
     url: &Url,
     from: u64,
     limit: u64,
-    slow: Slow,
     hop: &mut dyn FnMut(&str),
     sink: &mut Sink,
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
@@ -277,7 +307,7 @@ pub fn get_file(
     let mut url = url.clone();
     let mut redirects = 0;
     let answer = loop {
-        let answer = ask(&session, &url, &url.prefix, from)?;
+        let answer = ask(&session, route, &url, &url.prefix, from)?;
         if !matches!(answer.status, 301 | 302 | 303 | 307 | 308) {
             break answer;
         }
@@ -298,17 +328,16 @@ pub fn get_file(
         hop(&text);
         url = next;
     };
-    let at = match answer.status {
-        200 => 0,
-        206 if from > 0 => {
-            text_header(&answer.request, WINHTTP_QUERY_CONTENT_RANGE, 128)
-                .and_then(|range| download::range_start(&range))
-                .filter(|&start| start == from)
-                .ok_or(HttpError::BadRange)?;
-            from
+    let range = matches!(answer.status, 206 | 416)
+        .then(|| text_header(&answer.request, WINHTTP_QUERY_CONTENT_RANGE, 128))
+        .flatten();
+    let at = download::body_start(from, answer.status, range.as_deref()).map_err(|refused| {
+        match refused {
+            Refused::Status(status) => HttpError::Status(status),
+            Refused::BadRange => HttpError::BadRange,
+            Refused::PastEnd(size) => HttpError::PastEnd(size),
         }
-        status => return Err(HttpError::Status(status)),
-    };
+    })?;
     if text_header(&answer.request, WINHTTP_QUERY_CONTENT_TYPE, 256).is_some_and(|kind| {
         kind.trim_start()
             .get(..9)
@@ -320,7 +349,6 @@ pub fn get_file(
             &answer.request,
             0,
             u64::MAX,
-            Slow::Wait,
             &mut |_, chunk| {
                 page.extend_from_slice(chunk);
                 if page.len() >= PAGE_HEAD {
@@ -334,7 +362,78 @@ pub fn get_file(
         let read = page.len() as u64;
         return Err(HttpError::Html(download::title(&page), read));
     }
-    receive(&answer.request, at, limit, slow, sink, progress)
+    receive(&answer.request, at, limit, sink, progress)
+}
+
+/// What a download into a file did ([`get_file_into`]).
+pub struct Saved {
+    /// The address's answer: `Ok` once its body came whole.
+    pub result: Result<(), HttpError>,
+    /// The bytes of it received (of a web page, those read for its title).
+    pub received: u64,
+    /// Where the file's bytes end now.
+    pub end: u64,
+}
+
+/// The file of a download could not be written or flushed.
+pub enum DiskError {
+    Write(Code),
+    Flush(Code),
+}
+
+/// What [`get_file_into`]'s sink calls a write that failed, to tell it
+/// from the network's.
+const WRITE_STEP: &str = "write the download";
+
+/// [`get_file`] into `file`, opened with `from` bytes of the file in it
+/// and at their end (`win::File::download`): a `206` from byte `from` is
+/// appended, a `200` is the whole file again from byte 0 (what was there is
+/// cut first). The file is flushed at the end, unless told to stop. The
+/// game's archive and the patches download so: what one address gave, the
+/// next goes on from, this run or the next.
+pub fn get_file_into(
+    file: &win::File,
+    route: &SiteRoute,
+    url: &Url,
+    from: u64,
+    limit: u64,
+    hop: &mut dyn FnMut(&str),
+    progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
+) -> Result<Saved, DiskError> {
+    let mut end = from;
+    let mut received = 0_u64;
+    let result = get_file(
+        route,
+        url,
+        from,
+        limit,
+        hop,
+        &mut |at, chunk| {
+            if at != end {
+                file.cut(at).map_err(|code| HttpError::Network(WRITE_STEP, code))?;
+                end = at;
+            }
+            file.write(chunk)
+                .map_err(|code| HttpError::Network(WRITE_STEP, code))?;
+            end += chunk.len() as u64;
+            received += chunk.len() as u64;
+            Ok(())
+        },
+        progress,
+    );
+    match result {
+        Err(HttpError::Network(WRITE_STEP, code)) => return Err(DiskError::Write(code)),
+        Err(HttpError::Stopped) => {}
+        _ => file.flush().map_err(DiskError::Flush)?,
+    }
+    if let Err(HttpError::Html(_, read)) = &result {
+        received = *read;
+    }
+    Ok(Saved {
+        result,
+        received,
+        end,
+    })
 }
 
 /// How long a step of a request may take: name lookup, connect, send,
@@ -420,39 +519,12 @@ struct Answer {
 }
 
 /// GET `full_path` of `url`'s host, from byte `from` on when it is not 0
-/// (`Range`): the answer's status and headers.
-fn ask(session: &Session, url: &Url, full_path: &str, from: u64) -> Result<Answer, HttpError> {
-    // Only this installation's HTTPS site can use the fixed-origin CONNECT
-    // service. TLS still authenticates the original hostname end to end.
-    // The player's route says which way: the relay or direct alone, or
-    // (Automatic) the one that answered last, then the other.
-    #[derive(Clone, Copy)]
-    enum Preferred { Direct, Relay }
-    static PREFERRED: std::sync::Mutex<Preferred> = std::sync::Mutex::new(Preferred::Direct);
-    let Some(proxy) = relay_proxy(url) else { return ask_via(session, url, full_path, from, None); };
-    match crate::route::choice() {
-        Choice::Direct => return ask_via(session, url, full_path, from, None),
-        Choice::Relay => return ask_via(session, url, full_path, from, Some(&proxy)),
-        Choice::Automatic => {}
-    }
-    let preferred = *PREFERRED.lock().unwrap_or_else(|e| e.into_inner());
-    let (first, second) = match preferred {
-        Preferred::Direct => (None, Some(proxy.as_str())),
-        Preferred::Relay => (Some(proxy.as_str()), None),
-    };
-    match ask_via(session, url, full_path, from, first) {
-        Err(HttpError::Network(_, code)) if updater_logic::network::Failure::of(code).is_some() => {
-            let result = ask_via(session, url, full_path, from, second);
-            if result.is_ok() {
-                *PREFERRED.lock().unwrap_or_else(|e| e.into_inner()) = match preferred {
-                    Preferred::Direct => Preferred::Relay,
-                    Preferred::Relay => Preferred::Direct,
-                };
-            }
-            result
-        }
-        result => result,
-    }
+/// (`Range`), by the run's `route`: through the relay's fixed-origin
+/// CONNECT service when it carries `url` (the site; TLS still
+/// authenticates the site's name end to end), else straight. Never the
+/// other way after a failure: the route was decided for the whole run.
+fn ask(session: &Session, route: &SiteRoute, url: &Url, full_path: &str, from: u64) -> Result<Answer, HttpError> {
+    ask_via(session, url, full_path, from, route.proxy(url))
 }
 
 fn ask_via(session: &Session, url: &Url, full_path: &str, from: u64, proxy: Option<&str>) -> Result<Answer, HttpError> {
@@ -534,13 +606,11 @@ fn text_header(request: &Internet, which: u32, limit: usize) -> Option<String> {
     (ok != 0).then(|| from_wide(&text[..(size as usize / 2).min(text.len())]))
 }
 
-/// The body of the answer, the file's from byte `at`, into `sink`; with
-/// [`Slow::Leave`] a stretch slower than `download::MIN_SPEED` ends it.
+/// The body of the answer, the file's from byte `at`, into `sink`.
 fn receive(
     request: &Internet,
     at: u64,
     limit: u64,
-    slow: Slow,
     sink: &mut Sink,
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<(), HttpError> {
@@ -550,16 +620,10 @@ fn receive(
         return Err(HttpError::TooLarge);
     }
     let mut received = 0_u64;
-    let mut speed = Speed::new(win::ticks(), 0);
     let mut buffer = alloc::vec![0_u8; 64 * 1024];
     loop {
         if !progress(at + received, total) {
             return Err(HttpError::Stopped);
-        }
-        if slow == Slow::Leave
-            && let Some(speed) = speed.slow(win::ticks(), received)
-        {
-            return Err(HttpError::Slow(speed));
         }
         let mut read = 0_u32;
         let ok = unsafe {

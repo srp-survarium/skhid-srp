@@ -24,6 +24,14 @@
 //!   waits, and gets the owner's texture when it is made (`on_baked`,
 //!   `on_loaded`); if the owner ends otherwise, the waiting queries are made
 //!   again (`on_finish`);
+//! - a bake is listed (the tail's push_back) before its file is written
+//!   (the resources manager saves it later, then mounts it): from its
+//!   listing until its save is destroyed (`save.freed`, after the write) the
+//!   texture the bake made is held, a query of its path gets it at once and
+//!   the texture streamer leaves it alone (`Unsaved`); a bake with no save,
+//!   or none of these held, is not listed and its texture never streamed
+//!   (`on_listed`): the list names only files that are written or textures
+//!   held, and the streamer reads only files that are there;
 //! - a texture loaded from the folder is held for the game (KEPT,
 //!   KEPT_BYTES, the least used let go), and a later query of its path (a
 //!   respawn builds the player's model again) gets it at once;
@@ -50,12 +58,13 @@
 
 mod inputs;
 pub use inputs::Fnv;
-use inputs::Patch;
+use inputs::{OwnLayers, Patch};
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use crate::vostok::baker::{CheckCrc, Finish, Folder, Held, List, Lookup, Made, Query, Surface, Texture, TextureKind,
-                           Waiter, RECORD_BYTES, RECORD_TEXT};
+use crate::vostok::bake_gpu::SAVES;
+use crate::vostok::baker::{self, CheckCrc, Finish, Folder, Held, List, Listed, Lookup, Made, Query, SaveId, Streamed,
+                           Surface, Texture, TextureKind, Waiter, RECORD_BYTES, RECORD_TEXT};
 use crate::vostok::crc32::{self as crc_step, CrcCall};
 use crate::vostok::files::{self, File, Find, FindData, Path};
 use crate::vostok::log::{self, Piece::Dec, Piece::Text};
@@ -83,7 +92,10 @@ const PATCH_NAME: &[u8] = b"resources.db.patch_";
 /// change is weighed. Format 1: revision 54's bakes (patch 121's are the
 /// same bytes). Format 2: a weapon's bake without the camouflage's `_nmap`
 /// (its `n` texture not baked, or of its decals alone) and without the
-/// surface's own `_camo` textures (weapon_camo).
+/// surface's own `_camo` textures (weapon_camo). A character's bake that no
+/// longer asks for an own texture the game data does not have (weapon_camo,
+/// 2026-12-10) makes the same bytes: the request failed and its result was
+/// skipped (0x12E632).
 const BAKE_FORMAT: u32 = 2;
 
 /// The bytes of baked files the folder holds at most; past them the oldest
@@ -108,6 +120,12 @@ const STALE_MS: u32 = 10_000;
 const KEPT: usize = 256;
 /// ... and at most this many bytes of their files.
 const KEPT_BYTES: u32 = 256 << 20;
+
+/// Bakes listed whose files are not written yet, at most: patch 121's
+/// saves pending (SAVES) and room for the stock bakes' (another thread's,
+/// or after game::exit), whose saves the game copies. Past it a bake is not
+/// listed (`on_listed`).
+const UNSAVED: usize = SAVES + 32;
 
 /// A path buffer: the folder's path, a separator, a name.
 const PATH: usize = 300;
@@ -288,37 +306,66 @@ fn patch_number(name: &[u8]) -> Option<u8> {
     u8::try_from(n).ok().filter(|&n| n != 0)
 }
 
-/// What the patch `n` gives: its file table read whole (pages of our own,
-/// given back after).
-fn read_patch(thread: &Thread, n: u8) -> Patch {
-    let mut name = [0u8; 48];
-    let at = GAME_DATA.len() + PATCH_NAME.len();
-    name[..GAME_DATA.len()].copy_from_slice(GAME_DATA);
-    name[GAME_DATA.len()..at].copy_from_slice(PATCH_NAME);
-    decimal(&mut name[at..], u32::from(n));
-    let Some(mut file) = File::open(path(&name)) else { return Patch::Unreadable };
+/// An archive's file table (the bytes after its header) read whole into
+/// pages of our own, given to `f`, then given back; none when it could not
+/// be read. `name` a C string's buffer.
+fn read_table<R>(thread: &Thread, name: &[u8], f: impl FnOnce(&[u8]) -> R) -> Option<R> {
+    let mut file = File::open(path(name))?;
     let mut header = [0u8; inputs::HEADER];
     let size = (file.read(&mut header) == Some(inputs::HEADER as u32)).then(|| inputs::table_size(&header)).flatten();
-    let Some(mut table) = size.and_then(|size| memory_profile::reserve::<u8>(thread, size as usize)) else {
-        return Patch::Unreadable;
-    };
+    let mut table = size.and_then(|size| memory_profile::reserve::<u8>(thread, size as usize))?;
     let bytes = table.items();
     let mut got = 0;
     while got < bytes.len() {
         match file.read(&mut bytes[got..]) {
             Some(more) if more > 0 => got += more as usize,
-            _ => return Patch::Unreadable,
+            _ => return None,
         }
     }
-    inputs::patch(bytes)
+    Some(f(bytes))
 }
 
-/// The game data's patches, each read; none when resources.db is not where
-/// the game mounts it from (the walk would see no patch: nothing is known).
-fn game_data(thread: &Thread) -> Option<GameData> {
+/// What the patch `n` gives the fingerprint; its own camouflage layers go
+/// into `own` (an error kept there when it could not be read or walked).
+fn read_patch(thread: &Thread, n: u8, own: &mut Result<OwnLayers, ()>) -> Patch {
+    let mut name = [0u8; 48];
+    let at = GAME_DATA.len() + PATCH_NAME.len();
+    name[..GAME_DATA.len()].copy_from_slice(GAME_DATA);
+    name[GAME_DATA.len()..at].copy_from_slice(PATCH_NAME);
+    decimal(&mut name[at..], u32::from(n));
+    let read = read_table(thread, &name, |table| {
+        add_own_layers(own, table);
+        inputs::patch(table)
+    });
+    if read.is_none() {
+        *own = Err(());
+    }
+    read.unwrap_or(Patch::Unreadable)
+}
+
+fn add_own_layers(own: &mut Result<OwnLayers, ()>, table: &[u8]) {
+    if let Ok(layers) = own
+        && layers.add(table).is_err()
+    {
+        *own = Err(());
+    }
+}
+
+/// The game data's patches, each read, and the own camouflage layers of
+/// every archive (resources.db's too) into `own`; none when resources.db is
+/// not where the game mounts it from (the walk would see no patch: nothing
+/// is known).
+fn game_data(thread: &Thread, own: &mut Result<OwnLayers, ()>) -> Option<GameData> {
     let (mut at, mut found) = ([0u8; 64], FindData::new());
     join(&mut at, GAME_DATA, b"resources.db");
-    drop(Find::first(path(&at), &mut found)?);
+    let Some(stock) = Find::first(path(&at), &mut found) else {
+        *own = Err(());
+        return None;
+    };
+    drop(stock);
+    if read_table(thread, &at, |table| add_own_layers(own, table)).is_none() {
+        *own = Err(());
+    }
     let mut data = GameData([Patch::Nothing; 256]);
     join(&mut at, GAME_DATA, PATCHES);
     let Some(mut find) = Find::first(path(&at), &mut found) else { return Some(data) };
@@ -326,13 +373,41 @@ fn game_data(thread: &Thread) -> Option<GameData> {
         if !found.is_folder()
             && let Some(n) = patch_number(found.name())
         {
-            data.0[usize::from(n)] = read_patch(thread, n);
+            data.0[usize::from(n)] = read_patch(thread, n, own);
         }
         if !find.next(&mut found) {
             break;
         }
     }
     Some(data)
+}
+
+// ---- the surfaces' own camouflage layers -----------------------------------------
+
+/// The own camouflage layers the game data has, read at the game's start
+/// (before any bake); none while not read or when an archive could not be.
+static OWN_LAYERS: Lock<Option<OwnLayers>> = Lock::new(None);
+
+/// Whether the game data has a surface's own camouflage texture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnLayer {
+    InGameData,
+    NotInGameData,
+    /// The game data's own layers were not read (as the game: ask for it).
+    NotKnown,
+}
+
+/// The own camouflage texture of `kind` of the surface whose diffuse is
+/// `diffuse` (`<diffuse>_camo`, `_camo_nmap`, `_camo_smap`: the default the
+/// baker asks for when the camouflage layer has no name): whether the game
+/// data has it.
+pub fn own_layer(thread: &Thread, diffuse: &[u8], kind: TextureKind) -> OwnLayer {
+    let key = inputs::own_layer_key(&[diffuse, kind.own_camouflage()]);
+    OWN_LAYERS.with(thread, |layers| match layers {
+        Some(layers) if layers.has(key) => OwnLayer::InGameData,
+        Some(_) => OwnLayer::NotInGameData,
+        None => OwnLayer::NotKnown,
+    })
 }
 
 /// What the folder may hold: FOLDER_BYTES, or FOLDER_BYTES_DISK_LOW when
@@ -505,6 +580,112 @@ struct Kept {
     path: [u8; RECORD_TEXT],
 }
 
+/// A bake listed whose file was not on disk when it was listed (the tail
+/// lists it, the resources manager writes the file and mounts it later).
+/// Its texture is off the texture streamer meanwhile (`Streamed`, what the
+/// flag was): the streamer reads mips from the file only.
+enum Unsaved {
+    /// Its save not destroyed yet: the texture the bake made, one reference
+    /// held, is what a query of its path gets.
+    Writing { path: PathKey, texture: Texture, streamed: Streamed, save: SaveId },
+    /// Its save destroyed (`save.freed`: the file written and mounted, the
+    /// path's queries load it again); the streamer's flag given back and the
+    /// reference let go on the list's thread, at its next look-up or listing
+    /// (`sweep`), not on the thread that destroyed the save.
+    Written(Texture, Streamed),
+}
+
+/// A path as the unsaved bakes keep it: its 64-bit FNV-1a, not its 260
+/// bytes (288 entries of the text were 78 KB of the arena's last 82 KB).
+/// Two paths of one hash would share a texture: with at most 288 paths at
+/// once, about 2^-47.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PathKey(u64);
+
+impl PathKey {
+    fn of(path: &[u8]) -> PathKey {
+        PathKey(Fnv::new().bytes(path).get())
+    }
+}
+
+/// What happens to the unsaved bakes.
+#[derive(Clone, Copy)]
+enum UnsavedEvent<'p> {
+    /// The tail listed `path`, its texture (off the streamer, what its flag
+    /// was) and its save.
+    Listed { path: &'p [u8], texture: Texture, streamed: Streamed, save: SaveId },
+    /// A save destroyed.
+    SaveFreed(SaveId),
+}
+
+/// What a listing came to (`on_listed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Listing {
+    /// Held until written: the record stays.
+    Held,
+    /// No room: the record goes.
+    Unlisted,
+}
+
+/// The unsaved bakes' one transition: a listing takes a free entry
+/// (Writing; the caller holds its texture, under the same lock), a save
+/// destroyed turns its entry Written.
+/// Nothing else changes them; `sweep` empties the Written ones.
+fn unsaved(table: &mut [Option<Unsaved>], event: UnsavedEvent) -> Option<Listing> {
+    match event {
+        UnsavedEvent::Listed { path, texture, streamed, save } => {
+            let Some(free) = table.iter().position(Option::is_none) else { return Some(Listing::Unlisted) };
+            table[free] = Some(Unsaved::Writing { path: PathKey::of(path), texture, streamed, save });
+            Some(Listing::Held)
+        }
+        UnsavedEvent::SaveFreed(freed) => {
+            for slot in table.iter_mut() {
+                if let Some(Unsaved::Writing { texture, streamed, save, .. }) = *slot
+                    && save == freed
+                {
+                    *slot = Some(Unsaved::Written(texture, streamed));
+                }
+            }
+            None
+        }
+    }
+}
+
+/// The Written entries emptied, their textures into `gone` (given back to
+/// the streamer and released by the caller with the lock let go, [`written`]):
+/// how many.
+fn sweep(table: &mut [Option<Unsaved>], gone: &mut [Option<(Texture, Streamed)>]) -> usize {
+    let mut count = 0;
+    for slot in table.iter_mut() {
+        if let Some(Unsaved::Written(texture, streamed)) = *slot
+            && count < gone.len()
+        {
+            gone[count] = Some((texture, streamed));
+            count += 1;
+            *slot = None;
+        }
+    }
+    count
+}
+
+/// Swept textures whose files are written: back on the streamer as they
+/// were, and their references let go.
+fn written(gone: &[Option<(Texture, Streamed)>]) {
+    for (texture, streamed) in gone.iter().flatten() {
+        texture.restream(*streamed);
+        texture.release();
+    }
+}
+
+/// The texture of an unsaved bake of `path` (one Writing).
+fn writing(table: &[Option<Unsaved>], path: &[u8]) -> Option<Texture> {
+    let key = PathKey::of(path);
+    table.iter().flatten().find_map(|entry| match entry {
+        Unsaved::Writing { path: of, texture, .. } if *of == key => Some(*texture),
+        _ => None,
+    })
+}
+
 struct Tables {
     owners: [Option<Owner>; OWNERS],
     kept: [Option<Kept>; KEPT],
@@ -512,6 +693,7 @@ struct Tables {
     kept_clock: u32,
     /// A waiting query and its owner's index.
     waiters: [Option<(Waiter, u8)>; WAITERS],
+    unsaved: [Option<Unsaved>; UNSAVED],
     /// The folder's physical path with its separator, NUL-ended, as the
     /// game's start had it (the trim's files are under it); empty before
     /// that, or when it did not fit.
@@ -524,6 +706,7 @@ static TABLES: Lock<Tables> = Lock::new(Tables {
     kept_bytes: 0,
     kept_clock: 0,
     waiters: [const { None }; WAITERS],
+    unsaved: [const { None }; UNSAVED],
     folder: [0; FOLDER],
 });
 /// The owners in the table: finish_query's quick test, read without the lock.
@@ -536,7 +719,8 @@ enum Looked {
     /// A query of the same path is under way: it waits (a reference to its
     /// model instance kept).
     Waits,
-    /// A texture of the path is held: the query gets it at once.
+    /// A texture of the path is held (loaded, or baked and not written
+    /// yet): the query gets it at once.
     Held(Texture),
 }
 
@@ -545,8 +729,13 @@ enum Looked {
 fn lookup(thread: &Thread, at: &Lookup) -> Looked {
     let (Some(path), Some(query), Some(parameters)) = (at.path, at.query, at.parameters) else { return Looked::Go };
     let (kind, now) = (parameters.kind(), files::tick_count());
-    TABLES.with(thread, |t| {
+    let (mut gone, mut went) = ([None; UNSAVED], 0);
+    let looked = TABLES.with(thread, |t| {
+        went = sweep(&mut t.unsaved, &mut gone);
         if kind.is_some() {
+            if let Some(texture) = writing(&t.unsaved, path) {
+                return Looked::Held(texture);
+            }
             for kept in t.kept.iter_mut().flatten() {
                 if text(&kept.path) == path {
                     t.kept_clock = t.kept_clock.wrapping_add(1);
@@ -593,7 +782,9 @@ fn lookup(thread: &Thread, at: &Lookup) -> Looked {
                 Looked::Go
             }
         }
-    })
+    });
+    written(&gone[..went]);
+    looked
 }
 
 /// How a texture was made: a bake (its texture not held), or a load (held
@@ -714,7 +905,11 @@ pub fn on_game_start(ctx: &mut Context<'_>) -> Flow<BakeCacheOnGameStartExit> {
     TABLES.with(ctx.thread(), |t| {
         self::folder(&mut t.folder, folder.path());
     });
-    let data = game_data(ctx.thread());
+    let mut own = Ok(OwnLayers::new());
+    let data = game_data(ctx.thread(), &mut own);
+    let own = own.ok();
+    let layers = own.as_ref().map(OwnLayers::count);
+    OWN_LAYERS.with(ctx.thread(), |known| *known = own);
     let keep = decide(read_stamp(folder.path()), data.as_ref());
     match keep {
         Keep::Kept => seed_folder(ctx.thread(), folder.path()),
@@ -735,6 +930,10 @@ pub fn on_game_start(ctx: &mut Context<'_>) -> Flow<BakeCacheOnGameStartExit> {
     let made = core::str::from_utf8(&text[..n]).unwrap_or("");
     log::line(&[Text("bake_cache: the baked textures "), Text(what),
                 Text(if inputs.is_some() { made } else { "the game data not found, not stamped" })]);
+    match layers {
+        Some(count) => log::line(&[Text("bake_cache: the game data's own camouflage textures: "), Dec(count as u32)]),
+        None => log::line(&[Text("bake_cache: the game data's own camouflage textures not read: each asked for")]),
+    }
     Flow::Exit(BakeCacheOnGameStartExit::Kept)
 }
 
@@ -783,6 +982,61 @@ pub fn on_trim(ctx: &mut Context<'_>) -> Flow<BakeCacheOnTrimExit> {
                                      Dec(held.records), Text(" files, at most "), Dec(limit >> 20), Text(" MB")]);
     }
     Flow::Exit(BakeCacheOnTrimExit::Returned)
+}
+
+/// `bake.free` (after patch 121's, order 1): the tail has listed its bake
+/// (push_back 0x12F3F2, the list's last record) and goes on to count its
+/// bytes, trim the list and finish its query, whose save the resources
+/// manager writes and mounts later. Its file is not there until then, and
+/// two readers ask for it by its path: a query of the path that finds the
+/// record (on_baked_texture_loaded 0x12DB66 fails it: its surface keeps the
+/// item's own texture for as long as its model lives), and the texture
+/// streamer, which drops a texture's mips when it is far or the pools are
+/// full and loads them again from its file (process_streaming 0x154875;
+/// a failed load is dropped, 0x154C30: the texture stays at the mips it
+/// has, blurred). So the bake's texture comes off the streamer (it keeps
+/// the mips it was made with) and, with a save, is held and given to every
+/// query of its path until the save is destroyed (`on_written`), then
+/// goes back on the streamer. A bake with no save (patch 121's saves at
+/// their bound, no memory for a descriptor), none of its texture, or no
+/// entry free, is not listed: its record goes (with its bytes, which the
+/// tail then counts back), its texture stays off the streamer for good (no
+/// file will be there), and the next query of its path bakes it again.
+pub fn on_listed(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some(listed) = Listed::at(ctx) else { return Flow::Continue };
+    let Some(record) = List::newest() else { return Flow::Continue };
+    let mut path = [0u8; RECORD_TEXT];
+    let named = record.path().is_some_and(|p| join(&mut path, p, b""));
+    // the tail's frame holds a reference to it until its epilogue
+    let streamed = listed.texture.map(Texture::unstream);
+    let (mut gone, mut went) = ([None; UNSAVED], 0);
+    let listing = match (listed.texture, streamed, listed.save) {
+        (Some(texture), Some(streamed), Some(save)) if named => TABLES.with(ctx.thread(), |t| {
+            went = sweep(&mut t.unsaved, &mut gone);
+            let listing = unsaved(&mut t.unsaved, UnsavedEvent::Listed { path: text(&path), texture, streamed, save });
+            if listing == Some(Listing::Held) {
+                texture.hold();
+            }
+            listing
+        }),
+        _ => Some(Listing::Unlisted),
+    };
+    if listing == Some(Listing::Unlisted) {
+        record.remove();
+    }
+    written(&gone[..went]);
+    Flow::Continue
+}
+
+/// `save.freed` (after patch 121's, order 1): a save destroyed, its file
+/// written and mounted; its unsaved bake's texture goes back on the
+/// streamer and is let go at the list's next look-up or listing, and the
+/// path's queries load the file again.
+pub fn on_written(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(save) = baker::save_freed(ctx) {
+        TABLES.with(ctx.thread(), |t| unsaved(&mut t.unsaved, UnsavedEvent::SaveFreed(save)));
+    }
+    Flow::Continue
 }
 
 /// `bake.check_crc`: a record of CRC 0 (one the start made of a kept file)
@@ -965,7 +1219,7 @@ mod tests {
     }
 
     /// BAKE_CODE's hash (its bytes but '\r') as BAKE_FORMAT was set.
-    const BAKE_CODE_HASH: u64 = 0x1fef_ffb8_a426_58aa;
+    const BAKE_CODE_HASH: u64 = 0x4199_20be_f294_ef1f;
 
     #[test]
     fn the_bake_code_is_this_format() {

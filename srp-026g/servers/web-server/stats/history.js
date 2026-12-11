@@ -1,8 +1,11 @@
 // The stats page (servers/web-server/src/history.rs): public matches from the
 // match history's JSON (/api/history/..., docs/notes/match_history.md), asked
-// for as the page is viewed. The address says what it shows: ?player=<name>
-// (its matches, or with ?tab=weapons its weapons), ?match=<number>,
-// ?clan=<tag>, else the leaderboards (?board=, ?by=).
+// for as the page is viewed. The address says what it shows: ?id=<account>
+// (a player: its matches, or with ?tab=weapons its weapons, ?tab=equipment its
+// kits, ?tab=skills its skills; every link to a player is by the id, as a name can change;
+// ?player=<name>, the search's, finds one and becomes its id's address),
+// ?match=<number>, ?clan=<tag>, else the leaderboards (?board=, ?by=). The
+// Speedruns page (/speedruns, `data-view=speedruns`) is drawn by the same script.
 // Each view is drawn once empty, in its final shape, then with its data, so
 // nothing moves while it loads; long lists grow by "Older matches".
 (() => {
@@ -18,14 +21,19 @@
   // An empty cell's text, so it has a line's height.
   const BLANK = '\u00a0';
   const BOARDS = {
-    players: ['rating', 'matches', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate', 'accuracy'],
-    clans: ['matches', 'wins', 'kills'],
+    players: ['matches', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate', 'wall_kill_rate', 'accuracy'],
+    clans: ['matches', 'level', 'members', 'wins', 'win_rate', 'kills', 'kd', 'score_avg', 'headshot_rate'],
     best: ['day', 'hour'],
     latest: [],
+    // Their periods (`&period=`, PERIODS), all time first.
+    maps: ['all', 'month', 'week', 'day'],
+    modes: ['all', 'month', 'week', 'day'],
   };
+  // The boards whose keys are periods of the matches, said by `&period=` (all time: none).
+  const BY_PERIOD = ['maps', 'modes'];
   // What a list by a key leaves out, said beside the boards.
   const KEY_NOTE = {accuracy: 'accuracyNote', score_avg: 'averageNote', win_rate: 'averageNote', kd: 'averageNote',
-    headshot_rate: 'averageNote'};
+    headshot_rate: 'averageNote', wall_kill_rate: 'averageNote'};
   const numbers = new Intl.NumberFormat(written, {maximumFractionDigits: 2});
   const pair = new Intl.NumberFormat(written, {minimumFractionDigits: 2, maximumFractionDigits: 2});
   const percent = new Intl.NumberFormat(written, {style: 'percent', maximumFractionDigits: 1});
@@ -37,8 +45,8 @@
   const day = new Intl.DateTimeFormat(written, {dateStyle: 'medium'});
   const dayThisYear = new Intl.DateTimeFormat(written, {month: 'short', day: 'numeric'});
   const time = new Intl.DateTimeFormat(written, {timeStyle: 'short'});
-  const query = new URLSearchParams(location.search);
-  const asked = name => (query.get(name) || '').trim();
+  // What the address asks for now.
+  const asked = name => (new URL(location.href).searchParams.get(name) || '').trim();
 
   // DOM pieces: text only, never markup from the data.
   function el(tag, props = {}, ...children) {
@@ -53,8 +61,8 @@
   const rate = value => value === null || value === undefined ? '—' : percent.format(value);
   // Hits by shots of totals, a match line or a kit; none without a shot.
   const aim = counts => counts.shots ? whole.format(counts.accuracy) : '—';
-  // How many of its kills were headshots; none without a kill.
-  const headshotRate = counts => counts.kills ? whole.format(counts.headshots / counts.kills) : '—';
+  const killShare = (part, kills) => kills ? whole.format(part / kills) : '—';
+  const headshotRate = counts => killShare(counts.headshots, counts.kills);
   // A map's, a mode's or an item's name: null for one the game data no longer has.
   const name = value => value ?? '—';
   const when = seconds => dates.format(new Date(seconds * 1000));
@@ -69,13 +77,12 @@
   const say = (template, value) => template.replace('{}', value);
   function playerLink(player) {
     return el('span', {}, player.clan ? [link({clan: player.clan.tag}, `[${player.clan.tag}]`), ' '] : [],
-      link({player: player.name}, player.name));
+      link({id: player.id}, player.name));
   }
 
-  // A heading's look: the page's title, the line over it, the breadcrumb's last part.
-  function heading(title, eyebrow, crumb) {
+  // A heading's look: the page's title and the breadcrumb's last part.
+  function heading(title, crumb) {
     document.getElementById('stats-title').textContent = title;
-    document.getElementById('stats-eyebrow').textContent = eyebrow;
     document.getElementById('stats-crumb').textContent = crumb ? ` / ${crumb}` : '';
     // The way back to the leaderboards, where there is one to go.
     document.querySelector('.breadcrumb').hidden = !crumb;
@@ -218,81 +225,304 @@
     item && item.icon ? el('img', {className: 'stats-item', src: item.icon, alt: '', width: 54, height: 26, loading: 'lazy'})
       : el('span', {className: 'stats-item'}),
     item ? (href ? el('a', {href}, name(item.name)) : name(item.name)) : BLANK);
+  // A player's most worn items: as many rows as it has (empty ones while they load).
   function favourites(data) {
-    const list = (label, items, where) => {
-      const box = table([[label, item => itemCell(item, where(item)), 'l', '', () => itemCell(null)],
-        [TEXT.matches, item => n(item.matches)]], items, FAVOURITES, '', where);
-      if (items) box.blank(FAVOURITES - items.length);
-      return box;
-    };
+    const list = (label, items, where) => table([[label, item => itemCell(item, where(item)), 'l', '', () => itemCell(null)],
+      [TEXT.matches, item => n(item.matches)]], items, FAVOURITES, '', where);
     return [el('h2', {className: 'stats-heading'}, TEXT.favourites),
       el('div', {className: 'stats-favourites'}, list(TEXT.weapon, data && data.weapons, wikiWeapon), list(TEXT.armour, data && data.armour, wiki('equipment', '')))];
   }
-  // A player's weapons (player/weapons): what its games counted of each in
-  // its counted matches, sorted by the column whose heading was clicked
-  // (`?by=`; most kills first at first); K/D by the deaths with it in the
-  // hands. WEAPONS empty rows while loading, and without an `id` yet; a
-  // list sorted anew stays until the new one is here.
-  const WEAPONS = 5;
-  const WEAPON_KEYS = ['kills', 'kd', 'headshot_rate', 'accuracy', 'kill_distance', 'wall_kills', 'ricochet_kills', 'held'];
-  function weaponList(id) {
-    const columns = [[TEXT.weapon, item => itemCell(item, wikiWeapon(item)), 'l', '', () => itemCell(null)],
-      [TEXT.kills, item => n(item.kills), '', 'kills'], [TEXT.kd, item => kd(item.kd), '', 'kd'], [TEXT.headshotRate, headshotRate, '', 'headshot_rate'],
-      [TEXT.accuracy, aim, '', 'accuracy'],
-      [TEXT.avgDistance, item => item.kill_distance_m === null ? '—' : metres.format(item.kill_distance_m), '', 'kill_distance'],
-      [TEXT.wallKills, item => n(item.wall_kills), '', 'wall_kills'], [TEXT.ricochetKills, item => n(item.ricochet_kills), '', 'ricochet_kills'],
-      [TEXT.hours, item => hours.format(item.held_s / 3600), '', 'held']];
-    let by = WEAPON_KEYS.includes(asked('by')) ? asked('by') : WEAPON_KEYS[0], up = asked('order') === 'asc', asking = 0;
-    const box = el('div', {className: 'stats-weapons'});
-    // A second click on the sorted heading: the smallest first, and back.
-    const sort = () => ({up, ask: key => {
-      up = key === by && !up;
-      by = key;
+  // How a player's list is sorted: by the column whose heading was clicked
+  // (`?by=`; `keys[0]` without one), the largest first, or with
+  // `?order=asc` the smallest; a second click on the sorted heading turns
+  // it round, and back. A click puts it in the address and asks `load()`
+  // for the list anew.
+  function sorting(keys, load) {
+    const state = {by: keys.includes(asked('by')) ? asked('by') : keys[0], up: asked('order') === 'asc'};
+    state.sort = () => ({up: state.up, ask: key => {
+      state.up = key === state.by && !state.up;
+      state.by = key;
       const url = new URL(location.href);
-      url.searchParams.set('by', by);
-      if (up) url.searchParams.set('order', 'asc'); else url.searchParams.delete('order');
+      url.searchParams.set('by', state.by);
+      if (state.up) url.searchParams.set('order', 'asc'); else url.searchParams.delete('order');
       history.replaceState(null, '', url);
       keepLanguage();
       load();
     }});
+    state.params = () => ({by: state.by, ...(state.up ? {order: 'asc'} : {})});
+    return state;
+  }
+  // A player's weapons (player/weapons): what its games counted of each in
+  // its counted matches, sorted (most kills first at first); K/D by the
+  // deaths with it in the hands. WEAPONS empty rows while loading, and
+  // without an `id` yet; a list sorted anew stays until the new one is here.
+  const WEAPONS = 5;
+  const WEAPON_KEYS = ['kills', 'kd', 'kills_per_minute', 'headshot_rate', 'accuracy', 'kill_distance', 'wall_kills', 'wall_kill_rate', 'ricochet_kills', 'held'];
+  function weaponList(id) {
+    const columns = [[TEXT.weapon, item => itemCell(item, wikiWeapon(item)), 'l', '', () => itemCell(null)],
+      [TEXT.kills, item => n(item.kills), '', 'kills'], [TEXT.kd, item => kd(item.kd), '', 'kd'],
+      [TEXT.killsPerMinute, item => kd(item.kills_per_minute), '', 'kills_per_minute'], [TEXT.headshotRate, headshotRate, '', 'headshot_rate'],
+      [TEXT.accuracy, aim, '', 'accuracy'],
+      [TEXT.avgDistance, item => item.kill_distance_m === null ? '—' : metres.format(item.kill_distance_m), '', 'kill_distance'],
+      [TEXT.wallKills, item => n(item.wall_kills), '', 'wall_kills'],
+      [TEXT.wallKillRate, item => killShare(item.wall_kills, item.kills), '', 'wall_kill_rate'],
+      [TEXT.ricochetKills, item => n(item.ricochet_kills), '', 'ricochet_kills'],
+      [TEXT.hours, item => hours.format(item.held_s / 3600), '', 'held']];
+    const box = el('div', {className: 'stats-weapons'});
+    const order = sorting(WEAPON_KEYS, load);
+    let asking = 0;
     function load() {
       const mine = ++asking;
-      if (!box.firstChild || id === null) box.replaceChildren(table(columns, null, WEAPONS, by, null, sort()));
-      if (id !== null) api('player/weapons', {id, by, limit: TOP, ...(up ? {order: 'asc'} : {})}).then(data => {
+      if (!box.firstChild || id === null) box.replaceChildren(table(columns, null, WEAPONS, order.by, null, order.sort()));
+      if (id !== null) api('player/weapons', {id, ...order.params(), limit: TOP}).then(data => {
         if (mine !== asking) return;
         const rows = data ? data.weapons : [];
-        box.replaceChildren(rows.length ? table(columns, rows, 0, by, wikiWeapon, sort()) : notice(TEXT.noWeapons));
+        box.replaceChildren(rows.length ? table(columns, rows, 0, order.by, wikiWeapon, order.sort()) : notice(TEXT.noWeapons));
       }, error => { if (mine === asking) box.replaceChildren(notice(String(error))); });
     }
     load();
     return box;
   }
+  // A kit's numbers (kit.totals): the lobby's boxes under its paper doll, each its word and its
+  // value as the game prints them, green or red as the game colours it, and on hover what it says
+  // more (the regeneration's delay and limit).
+  function kitTotals(totals) {
+    return el('dl', {className: 'kit-totals'}, totals.map(row =>
+      el('div', {className: row.tone ? `tone-${row.tone}` : '', title: row.detail ?? ''}, el('dt', {}, row.label), el('dd', {}, row.value))));
+  }
+  // One kit of player/kits as the lobby's information window lays it out, at the game's sizes and
+  // places (style.css): the paper doll (the weapons, each with its ammunition beside it; the helmet
+  // and the mask; the backpack, the body armour and the gloves; the trousers and the boots, the six
+  // quick places left and right of them: open pockets, artefact containers, the tank's place) with
+  // the kit's numbers under the boots (kitTotals), then the further ammunition. A cell shows the
+  // item's picture and name, a piece in a slot it covers dimmed; a quick place its picture and its
+  // cells as the game draws them; an ammunition slot its count. Its card, on hover, focus or a tap:
+  // its name (one its owner gave it over the game's), modules and bonuses in the lobby card's
+  // colours (gold the best, green, red a loss), its built-in ones first, the rolled ones under a
+  // line, as the lobby's card has its two lists; placed where it fits the window
+  // (placeCard). Left of the helmet, for a kit in a whole armour set with a bonus, the lobby's mark
+  // of it (a helmet over a vest), its card the bonus's lines as an item's card
+  // has them (in the numbers already). Null for a kit that holds nothing.
+  function kitView(kit) {
+    const glyph = url => url ? el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${url}')`}) : null;
+    const picture = item => item.icon
+      ? el('img', {className: 'kit-picture', src: item.icon, alt: '', loading: 'lazy'}) : el('span', {className: 'kit-picture'});
+    const title = item => item.custom_name ?? name(item.name);
+    const card = item => {
+      const href = item.wiki ? wiki(item.wiki, item.wiki === 'weapons' ? 'wpn_' : '')(item) : null;
+      return el('div', {className: 'kit-card', role: 'tooltip'},
+        el('strong', {}, href ? el('a', {href}, title(item)) : title(item)),
+        item.custom_name ? el('small', {className: 'stats-under'}, name(item.name)) : null,
+        item.stats?.length ? el('dl', {className: 'kit-stats'}, item.stats.map(line =>
+          el('div', {className: line.tone ? `tone-${line.tone}` : ''}, el('dt', {}, line.name), el('dd', {}, line.value)))) : null,
+        item.modules.length ? el('ul', {className: 'kit-modules'}, item.modules.map(module =>
+          el('li', {}, module.icon ? el('img', {src: module.icon, alt: '', loading: 'lazy'}) : el('span', {className: 'kit-module-none'}),
+            el('span', {}, el('span', {className: 'stats-under'}, module.label), module.name)))) : null,
+        ['built_in', 'rolled'].map(kind => item.bonuses[kind].length ? el('ul', {className: `kit-bonuses kit-${kind.replace('_', '-')}`}, item.bonuses[kind].map(bonus =>
+          el('li', {className: `tone-${bonus.tone}`}, glyph(bonus.icon), el('span', {}, bonus.name), el('b', {}, bonus.value)))) : null));
+    };
+    const count = value => el('b', {className: 'kit-count'}, `×${n(value)}`);
+    // A pocket's cells (the lobby's ItemRendererQSlot): one a unit, at least five; filled for what it
+    // holds, red past what the item's share leaves of it, the last green with Additional Medicine's.
+    const segments = (held, cells) => el('span', {className: 'kit-cells', ariaLabel: `×${n(held)}`},
+      Array.from({length: Math.max(5, cells.units)}, (_, i) => el('i', {className:
+        cells.bonus && i === cells.units - 1 ? (i < held ? 'bonus' : 'bonus-empty')
+          : i < held ? 'held' : i >= cells.capacity && i < cells.units ? 'blocked' : ''})));
+    // A cell of the doll at `place`: an item, or the slot empty with its word.
+    const cell = (place, item, ...more) => item
+      ? el('div', {className: `kit-cell kit-at-${place}${item.rarity ? ` rarity-${item.rarity}` : ''}`, tabIndex: 0}, picture(item), ...more, card(item))
+      : el('div', {className: `kit-cell kit-empty kit-at-${place}`}, ...more);
+    // An ammunition slot (at `place`, beside its weapon, or none: in the row under the doll).
+    const ammo = (row, place) => {
+      const slot = cell(place ?? 'more', row.item, count(row.count));
+      slot.classList.add('kit-ammo');
+      return slot;
+    };
+    const named = item => el('span', {className: 'kit-name'}, title(item));
+    const weapons = ['wpn1', 'wpn2'].flatMap(place => {
+      const row = kit.weapons.find(weapon => weapon.place === place);
+      return row ? [cell(place, row.item, named(row.item)), ...row.ammo.map((rounds, index) => ammo(rounds, `${place}-${index}`))]
+        : [cell(place, null)];
+    });
+    const armour = ['head', 'mask', 'back', 'body', 'arms', 'legs', 'feet'].map(place => {
+      const row = kit.armour.find(piece => piece.place === place);
+      if (!row) return cell(place, null);
+      const piece = cell(place, row.item, named(row.item));
+      if (row.covered) piece.classList.add('kit-covered');
+      return piece;
+    });
+    const quick = kit.pockets.map(place => place.item
+      ? cell(`q${place.at}`, place.item, place.cells ? segments(place.count, place.cells) : null)
+      : cell(`q${place.at}`, null, el('span', {className: 'stats-under'}, place.label ?? '')));
+    const bonus = kit.set_bonus.length ? el('div', {className: 'kit-cell kit-set-mark', tabIndex: 0},
+      el('span', {className: 'glyph', ariaHidden: 'true', style: `--icon:url('${TEXT.setMark}')`}),
+      el('div', {className: 'kit-card', role: 'tooltip'}, el('strong', {}, TEXT.setBonusTotal),
+        el('ul', {className: 'kit-bonuses'}, kit.set_bonus.map(line =>
+          el('li', {className: `tone-${line.tone}`}, glyph(line.icon), el('span', {}, line.name), el('b', {}, line.value)))))) : null;
+    if (!kit.weapons.length && !kit.armour.length && !kit.pockets.some(place => place.item) && !kit.ammo.length) return null;
+    return el('div', {className: 'kit-view'},
+      el('div', {className: 'kit-doll'}, weapons, armour, bonus, quick, kitTotals(kit.totals)),
+      kit.ammo.length ? [el('h3', {className: 'kit-heading'}, TEXT.ammo), el('div', {className: 'kit-more'}, kit.ammo.map(row => ammo(row, null)))] : null);
+  }
+  // An item's card, as it opens (its cell hovered, focused or tapped), placed in the window: under
+  // its cell where it fits, else over it (else on the side with more room, scrolled into view), and
+  // moved in from the window's left or right edge.
+  function placeCard(cell) {
+    const card = cell.querySelector(':scope > .kit-card');
+    if (!card) return;
+    card.classList.remove('kit-card-up');
+    card.style.translate = '';
+    const margin = 8, gap = 4;
+    const at = cell.getBoundingClientRect(), height = card.getBoundingClientRect().height;
+    const below = innerHeight - margin - at.bottom - gap, above = at.top - margin - gap;
+    if (height > below && (height <= above || above > below)) card.classList.add('kit-card-up');
+    const box = card.getBoundingClientRect(), width = document.documentElement.clientWidth;
+    const shift = box.left < margin ? margin - box.left : box.right > width - margin ? width - margin - box.right : 0;
+    if (shift) card.style.translate = `${shift}px 0`;
+    if (height > Math.max(below, above)) card.scrollIntoView({block: 'nearest'});
+  }
+  // The item card pinned open (pinCard), as the site's other cards: a mouse shows a cell's card
+  // while over it and the keyboard while the cell has its focus (style.css); a click or a tap pins
+  // it, and a click or a tap anywhere else, on the cell again or Escape closes it; one on another
+  // cell pins that one instead. Over the pinned card (its link) it stays.
+  let pinned = null;
+  function pinCard(cell) {
+    pinned?.classList.remove('kit-pinned');
+    pinned = cell;
+    if (cell) {
+      cell.classList.add('kit-pinned');
+      placeCard(cell);
+    }
+  }
+  document.addEventListener('pointerdown', event => { if (pinned && !pinned.contains(event.target)) pinCard(null); });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    pinCard(null);
+    if (document.activeElement?.matches('.kit-cell[tabindex]')) document.activeElement.blur();
+  });
+  // A player's kits (player/kits): what the game's "Information about the player" window
+  // shows of anyone, a kit at a time (its buttons, «name» and level, as the game's tabs; kitView).
+  // A card opening is placed (placeCard); a click pins it (pinCard).
+  function kitList(id) {
+    const box = el('div', {className: 'stats-kits'});
+    // A mouse over a cell (kit-hover; a touch's would stay after its tap), the keyboard's focus.
+    const entered = (event, over) => {
+      const cell = event.target.closest('.kit-cell[tabindex]');
+      if (!cell || cell.contains(event.relatedTarget)) return;
+      if (over !== undefined) {
+        if (event.pointerType !== 'mouse') return;
+        cell.classList.toggle('kit-hover', over);
+      }
+      if (over !== false) placeCard(cell);
+    };
+    box.addEventListener('pointerover', event => entered(event, true));
+    box.addEventListener('pointerout', event => entered(event, false));
+    box.addEventListener('focusin', event => entered(event));
+    box.addEventListener('click', event => {
+      const cell = event.target.closest('.kit-cell[tabindex]');
+      if (cell && !event.target.closest('.kit-card')) pinCard(cell === pinned ? null : cell);
+    });
+    function draw(kits, chosen) {
+      pinCard(null);
+      const buttons = el('div', {className: 'slot-filter', role: 'group'}, kits.map((kit, index) => {
+        const button = el('button', {type: 'button', ariaPressed: String(index === chosen)},
+          kit.name ? `«${kit.name}»` : `${TEXT.kit} ${index + 1}`, el('small', {}, ` · ${TEXT.level} ${n(kit.level)}`));
+        button.addEventListener('click', () => draw(kits, index));
+        return button;
+      }));
+      box.replaceChildren(buttons, kitView(kits[chosen]) ?? notice(TEXT.emptyKit));
+    }
+    if (id === null) return box;
+    api('player/kits', {id}).then(data => {
+      if (!data || !data.kits.length) return box.replaceChildren(notice(TEXT.emptyKit));
+      draw(data.kits, 0);
+    }, error => box.replaceChildren(notice(String(error))));
+    return box;
+  }
   const matchLink = row => link({match: row.id}, `${row.id}`);
   // A map's name, leading to it in the wiki's Maps page in the match's mode;
   // plain for a map the game data no longer has.
-  const mapAddress = row => `/wiki/maps?${new URLSearchParams({lang})}#${row.map_key}/${row.rules}`;
+  // (A mode srp no longer knows has no rules: the map in its first mode.)
+  const mapAddress = row => `/wiki/maps?${new URLSearchParams({lang})}#${row.map_key}${row.rules === null || row.rules === undefined ? '' : `/${row.rules}`}`;
   const mapLink = row => row.map_key ? el('a', {href: mapAddress(row)}, row.map) : name(row.map);
+  // A mode's name, linked to its section on the wiki's Modes page.
+  const modeLink = row => row.mode_url ? el('a', {href: row.mode_url}, name(row.mode)) : name(row.mode);
   // A map's picture as the rooms draw it, beside its name and mode; an
   // empty frame of its size while loading, and for a map without one.
   // The picture leads where the name does.
-  const mapPicture = row => {
-    if (!row || !row.map_icon) return el('span', {className: 'stats-map'});
-    const picture = el('img', {className: 'stats-map', src: row.map_icon, alt: '', width: 64, height: 36, loading: 'lazy'});
+  // `big`: the Maps board's, a map's own heading. Either is a box of the
+  // picture's 16:9 that it covers, never stretched.
+  const mapPicture = (row, big = false) => {
+    const kind = `stats-map${big ? ' stats-map-big' : ''}`;
+    if (!row || !row.map_icon) return el('span', {className: kind});
+    const picture = el('img', {className: kind, src: row.map_icon, alt: '', width: big ? 112 : 64, height: big ? 63 : 36, loading: 'lazy'});
     return row.map_key ? el('a', {className: 'stats-map-link', href: mapAddress(row), ariaLabel: row.map, tabIndex: -1}, picture) : picture;
   };
   const mapCell = row => el('span', {className: 'stats-map-cell'}, mapPicture(row),
     el('span', {}, row ? [mapLink(row), el('small', {className: 'stats-under'}, name(row.mode))] : twoLines()));
   // Where a click on a match's row goes, and on a player's.
   const openMatch = row => ({match: row.id});
-  const openPlayer = row => ({player: row.player.name});
+  const openPlayer = row => ({id: row.player.id});
   // The two teams' points; a free-for-all has none.
   const points = row => row.winner === 'free_for_all' ? '—' : row.team_points.map(n).join(' : ');
   // Two lines a match: the time under the day, the mode under the map.
+  // The keys: a player's list sorts by them.
   const MATCH_COLUMNS = [
-    [TEXT.ended, row => ended(row.ended_at), 'l', '', twoLines], [TEXT.match, matchLink],
+    [TEXT.ended, row => ended(row.ended_at), 'l', 'ended', twoLines], [TEXT.match, matchLink],
     [TEXT.map, mapCell, 'l', '', () => mapCell(null)],
-    [TEXT.level, row => n(row.level)],
+    [TEXT.level, row => n(row.level), '', 'level'],
   ];
+  // A player's matches (player/matches), PAGE more by a button: the newest
+  // first at first, else sorted as its weapons. A sort shows as many pages
+  // again; a list sorted anew stays until the new one is here. PAGE empty
+  // rows while loading, and without an `id` yet.
+  const MATCH_KEYS = ['ended', 'level', 'place', 'score', 'kills', 'deaths', 'kd', 'accuracy', 'assists', 'headshot_rate'];
+  function matchList(id, columns) {
+    const box = el('div', {className: 'stats-paged'});
+    const order = sorting(MATCH_KEYS, load);
+    let pages = 1, asking = 0;
+    const ask = after => api('player/matches', {id, ...order.params(), limit: PAGE, ...(after ? {after} : {})});
+    async function load() {
+      const mine = ++asking;
+      if (!box.firstChild || id === null) box.replaceChildren(table(columns, null, PAGE, order.by, null, order.sort()));
+      if (id === null) return;
+      const rows = [];
+      let next = 0;
+      try {
+        for (let page = 0; page < pages && next !== null; page++) {
+          const data = await ask(next);
+          if (mine !== asking) return;
+          rows.push(...(data ? data.matches : []));
+          next = data ? data.next : null;
+        }
+      } catch (error) {
+        if (mine === asking) box.replaceChildren(notice(String(error)));
+        return;
+      }
+      if (!rows.length) return box.replaceChildren(notice(TEXT.noMatches));
+      const drawn = table(columns, rows, 0, order.by, openMatch, order.sort());
+      const more = el('button', {type: 'button', className: 'quiet', hidden: next === null}, TEXT.moreMatches);
+      more.addEventListener('click', async () => {
+        more.disabled = true;
+        let data;
+        try {
+          data = await ask(next);
+        } catch (error) {
+          if (mine === asking) more.replaceWith(notice(String(error)));
+          return;
+        }
+        if (mine !== asking) return;
+        drawn.add(data ? data.matches : []);
+        pages += 1;
+        next = data ? data.next : null;
+        more.hidden = next === null;
+        more.disabled = false;
+      });
+      box.replaceChildren(drawn, more);
+    }
+    load();
+    return box;
+  }
 
   // The day totals of the last 30 days, added up.
   function lastDays(days) {
@@ -305,7 +535,12 @@
   const blank = labels => labels.map(label => [label, null]);
   function combat(totals) {
     const v = key => totals ? n(totals[key]) : null;
+    // A minute is the player's own time in its matches (played_s), as the
+    // weapons' Kills/min is a weapon's time in the hands; experience's is
+    // that of the matches that kept their experience. '—' without one.
     return [[TEXT.kills, v('kills')], [TEXT.deaths, v('deaths')], [TEXT.kd, totals ? kd(totals.kd) : null],
+      [TEXT.killsPerMinute, totals ? kd(totals.kills_per_minute) : null],
+      [TEXT.experiencePerMinute, totals ? n(totals.experience_per_minute) : null],
       [TEXT.accuracy, totals ? aim(totals) : null], [TEXT.assists, v('assists')],
       [TEXT.headshotRate, totals ? headshotRate(totals) : null], [TEXT.grenadeKills, v('grenade_kills')], [TEXT.meleeKills, v('melee_kills')],
       [TEXT.batteries, v('batteries')], [TEXT.captures, v('captures')], [TEXT.artefacts, v('artefacts')]];
@@ -334,49 +569,80 @@
     }
     return box;
   }
-  async function playerView(name) {
-    heading(name, TEXT.player, TEXT.player);
+  // A player, by its account's id or by a name (`key`: {id} or {name}).
+  async function playerView(key) {
+    heading(key.name ?? TEXT.player, TEXT.player);
     const head = (card, days) => panels(
-      [TEXT.overall, [[TEXT.id, card ? String(card.player.id) : null], [TEXT.formerNames, card ? formerNames(card.names) : null], [TEXT.level, card ? n(card.level) : null], [TEXT.experience, card ? n(card.experience) : null],
-        [TEXT.rating, card ? n(card.rating) : null],
+      [TEXT.overall, [[TEXT.formerNames, card ? formerNames(card.names) : null], [TEXT.level, card ? n(card.level) : null], [TEXT.experience, card ? n(card.experience) : null],
         [TEXT.clan, card ? (card.player.clan ? link({clan: card.player.clan.tag}, `[${card.player.clan.tag}]`) : '—') : null], ...record(card && card.totals)]],
       [TEXT.inMatches, combat(card && card.totals)],
       [TEXT.last30, days ? lastDays(days) : blank([TEXT.matches, TEXT.winRate, TEXT.kd, TEXT.scoreAvg])]);
-    const columns = [...MATCH_COLUMNS, [TEXT.weapons, row => kitWeapons(row), 'l kits'], [TEXT.result, result, 'l'], [TEXT.place, row => n(row.place)],
-      [TEXT.score, row => n(row.score)], [TEXT.kills, row => n(row.kills)], [TEXT.deaths, row => n(row.deaths)],
-      [TEXT.kd, row => kd(row.kd)], [TEXT.accuracy, aim], [TEXT.assists, row => n(row.assists)], [TEXT.headshotRate, headshotRate],
-      [TEXT.rating, row => n(row.rating)]];
-    // Its matches or its weapons, as ?tab= says; empty until the player's
-    // id is known.
-    let tab = asked('tab') === 'weapons' ? 'weapons' : 'matches', id = null;
+    const columns = [...MATCH_COLUMNS, [TEXT.weapons, row => kitWeapons(row), 'l kits'], [TEXT.result, result, 'l'], [TEXT.place, row => n(row.place), '', 'place'],
+      [TEXT.score, row => n(row.score), '', 'score'], [TEXT.kills, row => n(row.kills), '', 'kills'], [TEXT.deaths, row => n(row.deaths), '', 'deaths'],
+      [TEXT.kd, row => kd(row.kd), '', 'kd'], [TEXT.accuracy, aim, '', 'accuracy'], [TEXT.assists, row => n(row.assists), '', 'assists'],
+      [TEXT.headshotRate, headshotRate, '', 'headshot_rate']];
+    // Its matches, its weapons, its kits or its skills, as ?tab= says; empty until
+    // the player's card is here.
+    const trees = document.getElementById('stats-skills');
+    const TABS = [['matches', TEXT.matches], ['weapons', TEXT.weapons], ['equipment', TEXT.equipment], ...(trees ? [['skills', TEXT.skills]] : [])];
+    let tab = TABS.some(([value]) => value === asked('tab')) ? asked('tab') : 'matches', id = null, card = null;
     const tabs = el('div', {className: 'slot-filter stats-tabs', role: 'group'});
     const body = el('div');
-    function show() {
+    // The skills: the wiki's trees (the page's template, src/skills.rs)
+    // under the wiki's own script, which draws the build the trees carry
+    // (the card's) and takes no change to it. The script looks for the
+    // trees once, as it starts: they stay in the page, hidden under
+    // another tab, and it starts when the card is here.
+    const skills = el('div', {className: 'stats-skills', hidden: true});
+    let script = null;
+    function drawSkills() {
+      if (!skills.firstChild) {
+        const made = trees.content.cloneNode(true);
+        script = made.querySelector('script');
+        script.remove();
+        skills.append(made);
+      }
+      if (card && script) {
+        skills.querySelector('.skill-trees').dataset.build = card.skills.map(([skill, points]) => `${skill}.${points}`).join(',');
+        skills.append(script);
+        script = null;
+      }
+    }
+    // `anew`: another tab asked, whose list starts in its own order.
+    function show(anew = false) {
       for (const button of tabs.children) button.setAttribute('aria-pressed', String(button.dataset.tab === tab));
       const url = new URL(location.href);
-      if (tab === 'weapons') url.searchParams.set('tab', tab);
-      else for (const gone of ['tab', 'by', 'order']) url.searchParams.delete(gone);
+      if (tab === 'matches') url.searchParams.delete('tab');
+      else url.searchParams.set('tab', tab);
+      if (anew) for (const gone of ['by', 'order']) url.searchParams.delete(gone);
       history.replaceState(null, '', url);
       keepLanguage();
-      body.replaceChildren(tab === 'weapons' ? weaponList(id) : id === null ? table(columns, null)
-        : paged(columns, before => api('player/matches', {id, limit: PAGE, ...(before ? {before} : {})}), TEXT.noMatches, openMatch));
+      body.hidden = tab === 'skills';
+      skills.hidden = !body.hidden;
+      if (tab === 'skills') return drawSkills();
+      body.replaceChildren(tab === 'weapons' ? weaponList(id) : tab === 'equipment' ? kitList(id) : matchList(id, columns));
     }
-    for (const [value, label] of [['matches', TEXT.matches], ['weapons', TEXT.weapons]]) {
+    for (const [value, label] of TABS) {
       const button = el('button', {type: 'button'}, label);
       button.dataset.tab = value;
-      button.addEventListener('click', () => { tab = value; show(); });
+      button.addEventListener('click', () => { tab = value; show(true); });
       tabs.append(button);
     }
-    root.replaceChildren(head(null, null), ...favourites(null), tabs, body);
+    root.replaceChildren(head(null, null), ...favourites(null), tabs, body, skills);
     show();
     // A player without a public match is not found, as an unknown name.
-    const card = await api('player', {name});
-    if (!card) return root.replaceChildren(notice(say(TEXT.noPlayer, name)), finder());
-    heading(card.player.name, TEXT.player, TEXT.player);
+    card = await api('player', key);
+    if (!card) return root.replaceChildren(notice(key.name === undefined ? say(TEXT.noPlayerId, key.id) : say(TEXT.noPlayer, key.name)), finder());
+    heading(card.player.name, TEXT.player);
+    // The address is the id's from here: the name can change.
+    const url = new URL(location.href);
+    url.searchParams.delete('player');
+    url.searchParams.set('id', card.player.id);
+    history.replaceState(null, '', url);
     const [days, equipment] = await Promise.all([api('player/days', {id: card.player.id, days: 30}).catch(() => null),
       api('player/equipment', {id: card.player.id, limit: FAVOURITES}).catch(() => null)]);
     id = card.player.id;
-    root.replaceChildren(head(card, days ? days.days : []), ...favourites(equipment || {weapons: [], armour: []}), tabs, body);
+    root.replaceChildren(head(card, days ? days.days : []), ...favourites(equipment || {weapons: [], armour: []}), tabs, body, skills);
     show();
   }
 
@@ -434,13 +700,13 @@
     return box;
   }
   async function matchView(id) {
-    heading(`${TEXT.match} ${id}`, TEXT.match, `${TEXT.match} ${id}`);
+    heading(`${TEXT.match} ${id}`, `${TEXT.match} ${id}`);
     const of = (label, key, cell = row => n(row[key]), value = row => row[key]) => [label, cell, '', key, null, value];
     const columns = [of(TEXT.place, 'place'), [TEXT.player, playerKit, 'l', '', twoLines],
       of(TEXT.score, 'score'), of(TEXT.kills, 'kills'), of(TEXT.deaths, 'deaths'), of(TEXT.kd, 'kd', row => kd(row.kd)),
       of(TEXT.accuracy, 'accuracy', aim, row => row.shots ? row.accuracy : -1), of(TEXT.assists, 'assists'),
       of(TEXT.headshotRate, 'headshots', headshotRate, row => row.kills ? row.headshots / row.kills : -1),
-      of(TEXT.grenadeKills, 'grenade_kills'), of(TEXT.meleeKills, 'melee_kills'), of(TEXT.rating, 'rating')];
+      of(TEXT.grenadeKills, 'grenade_kills'), of(TEXT.meleeKills, 'melee_kills')];
     const view = data => {
       const m = data && data.match;
       // A free-for-all: everyone its own side, one list by place.
@@ -457,7 +723,7 @@
         });
       return [panels([TEXT.match, [[TEXT.ended, m ? when(m.ended_at) : null], [TEXT.duration, m ? duration(m.duration_s) : null],
         [TEXT.map, el('span', {className: 'stats-map-cell'}, m ? mapLink(m) : BLANK, mapPicture(m))],
-        [TEXT.mode, m ? name(m.mode) : null]]],
+        [TEXT.mode, m ? modeLink(m) : null]]],
       [TEXT.result, [[TEXT.result, winner], [TEXT.points, m ? (free ? '—' : sidePoints(m)) : null],
         [TEXT.level, m ? n(m.level) : null], [TEXT.players, m ? n(m.players) : null],
         // Always there, so that nothing moves when the answer comes; a match without one has none.
@@ -470,22 +736,22 @@
   }
 
   async function clanView(tag) {
-    heading(`[${tag}]`, TEXT.clan, TEXT.clan);
+    heading(`[${tag}]`, TEXT.clan);
     const memberColumns = [[TEXT.player, row => [playerLink(row.player), row.commander ? el('small', {}, ` · ${TEXT.commander}`) : null], 'l'],
-      [TEXT.level, row => n(row.level)], [TEXT.rating, row => n(row.rating)], [TEXT.matches, row => n(row.totals.matches)],
+      [TEXT.level, row => n(row.level)], [TEXT.matches, row => n(row.totals.matches)],
       [TEXT.winRate, row => row.totals.matches ? rate(row.totals.win_rate) : '—'], [TEXT.kd, row => kd(row.totals.kd)],
       [TEXT.scoreAvg, row => row.totals.matches ? n(row.totals.score_avg) : '—'], [TEXT.kills, row => n(row.totals.kills)],
       [TEXT.headshotRate, row => headshotRate(row.totals)]];
     const matchColumns = [...MATCH_COLUMNS, [TEXT.points, points], [TEXT.players, row => n(row.players)]];
     const head = data => panels(
       [TEXT.clan, [[TEXT.level, data ? n(data.clan.level) : null], [TEXT.members, data ? n(data.clan.members) : null],
-        [TEXT.commander, data ? (data.clan.leader ? link({player: data.clan.leader.name}, data.clan.leader.name) : '—') : null],
+        [TEXT.commander, data ? (data.clan.leader ? link({id: data.clan.leader.id}, data.clan.leader.name) : '—') : null],
         ...record(data && data.totals)]],
       [TEXT.inMatches, combat(data && data.totals)]);
     root.replaceChildren(head(null), el('h2', {className: 'stats-heading'}, TEXT.members), table(memberColumns, null, 8));
     const data = await api('clan', {tag});
     if (!data) return root.replaceChildren(notice(say(TEXT.noClan, tag)), finder());
-    heading(`[${data.clan.tag}] ${data.clan.name}`, TEXT.clan, TEXT.clan);
+    heading(`[${data.clan.tag}] ${data.clan.name}`, TEXT.clan);
     root.replaceChildren(head(data), el('h2', {className: 'stats-heading'}, TEXT.members), table(memberColumns, data.members, 0, '', openPlayer),
       el('h2', {className: 'stats-heading'}, TEXT.matches),
       paged(matchColumns, before => api('matches', {clan: data.clan.id, limit: PAGE, ...(before ? {before} : {})}), TEXT.noMatches, openMatch));
@@ -518,13 +784,15 @@
     const sizes = el('div', {className: 'slot-filter stats-sizes', role: 'group', ariaLabel: TEXT.today});
     const lists = el('div', {className: 'stats-leaders'});
     const box = el('div', {}, el('div', {className: 'stats-heading-row'}, el('h2', {className: 'stats-heading'}, TEXT.today), sizes), lists);
+    // A name too long for its list is cut short: whole in its title.
+    const named = player => { const name = playerLink(player); name.title = name.textContent; return name; };
     const draw = data => {
       const of = key => data && (data.leaders[key] || []).map((row, rank) => ({...row, rank}));
       const longest = Math.max(LEADER_SIZES[0], ...LEADERS.map(([key]) => (of(key) || []).length));
       lists.replaceChildren(...LEADERS.map(([key, label]) => {
         const rows = of(key);
-        const list = table([[TEXT.rank, row => n(row.rank + 1)], [TEXT.player, row => playerLink(row.player), 'l'],
-          [TEXT[label], row => value(key, row.value)]], rows, longest, '', openPlayer);
+        const list = table([[TEXT.rank, row => n(row.rank + 1)], [TEXT.player, row => named(row.player), 'l'],
+          [el('span', {className: 'stats-over'}, TEXT[label]), row => value(key, row.value)]], rows, longest, '', openPlayer);
         if (rows) list.blank(longest - rows.length);
         return list;
       }));
@@ -561,10 +829,288 @@
     return [el('h2', {className: 'stats-heading'}, TEXT.allTime), box];
   }
 
+  // The Maps and Modes boards (maps, modes): the counted public matches of a period (`&period=`,
+  // all time first), every version and weather of a map one map.
+  const PERIODS = {all: 'allTime', month: 'last30', week: 'last7', day: 'last24'};
+  const STEP_NOTE = {hour: 'perHour', day: 'perDay', week: 'perWeek'};
+  // A bar of shares, each part ([share 0..1, className, title]) as wide as its share; the rest is
+  // the track's. Its numbers are beside it, the parts' own on a hover.
+  function bar(parts) {
+    return el('span', {className: 'stats-bar'}, parts.filter(([share]) => share > 0).map(([share, kind, title]) => {
+      const part = el('span', {className: `stats-bar-part ${kind}`, title});
+      part.style.width = `${Math.min(share, 1) * 100}%`;
+      return part;
+    }));
+  }
+  // How the team matches of a map and mode ended: a bar (team 1's wins from the left, team 2's
+  // from the right, the draws and those of no known end between) over each side's share and
+  // count, in the teams' colours. A free-for-all has no sides.
+  function sides(row) {
+    const s = row.sides;
+    if (!s) return '—';
+    const teams = s.wins[0] + s.wins[1] + s.draws + s.unknown;
+    const said = (label, share, count) => `${label} ${rate(share)} (${n(count)})`;
+    const items = [[`${TEXT.team} 1`, s.win_rates[0], s.wins[0], 'stats-team0'], [TEXT.draw, s.draw_rate, s.draws, 'stats-draw'],
+      ...(s.unknown ? [[TEXT.noResult, s.unknown / teams, s.unknown, 'stats-unknown']] : []),
+      [`${TEXT.team} 2`, s.win_rates[1], s.wins[1], 'stats-team1']];
+    return el('span', {className: 'stats-sides'},
+      bar(items.map(([label, share, count, kind]) => [share, kind, said(label, share, count)])),
+      el('span', {className: 'stats-legend'}, items.map(([label, share, count, kind]) =>
+        el('span', {className: `stats-legend-item ${kind}`}, el('b', {}, `${label} ${rate(share)}`), ` (${n(count)})`))));
+  }
+  // A share of all the period's matches: its number over its bar.
+  const shareCell = row => el('span', {className: 'stats-share'}, rate(row.share), bar([[row.share, 'stats-fill', rate(row.share)]]));
+  const blankSides = () => el('span', {className: 'stats-sides'}, el('span', {className: 'stats-bar'}), el('span', {className: 'stats-legend'}, BLANK));
+  // A step of a trend as its hover says it: the hour's day and time, or the day (a week's Monday).
+  const stepName = (step, seconds) => step === 'hour' ? when(seconds) : day.format(new Date(seconds * 1000));
+  // A mode's matches in each step of the period, oldest first: columns as tall as their share of
+  // the mode's busiest step, each saying its own on a hover.
+  function trend(row, data) {
+    const most = Math.max(1, ...row.trend);
+    return el('span', {className: 'stats-trend', role: 'img',
+      ariaLabel: `${TEXT.trend}: ${row.trend.map(n).join(', ')}`}, row.trend.map((count, i) => {
+      const column = el('span', {className: `stats-trend-bar${count ? '' : ' zero'}`, title: `${stepName(data.step, data.steps[i])}: ${n(count)}`});
+      if (count) column.style.height = `${Math.max(8, 100 * count / most)}%`;
+      return column;
+    }));
+  }
+  // A map as the Maps page shows it: in its most played mode.
+  const placeRow = place => place && {...place, rules: place.modes.length ? place.modes[0].rules : 0, mode: null};
+  // The Maps board: one table, its columns fixed (what opens moves none). A map's row: its picture
+  // and name, its team matches (the free-for-alls left out: no side wins one), their average length
+  // and how its sides fared; the maps in the order of the rooms' create window (every ported
+  // version its own map). Under it, closed until its "Modes (n)" opens them, each mode played on
+  // it in the window's order with its own (a free-for-all's: no bar); under a mode, closed until
+  // its "Weathers (n)" opens them, its weathers (each its map id).
+  const MAP_COLUMNS = () => [[TEXT.map, 'l stats-mode-cell stats-col-map'], [TEXT.matches, 'stats-col-n'], [TEXT.avgLength, 'stats-col-n'],
+    [TEXT.sides, 'l stats-sides-cell stats-col-sides']];
+  // A button that opens and closes `rows` (each closing what it opened under it).
+  function opener(label, rows) {
+    const button = el('button', {type: 'button', className: 'stats-opener', ariaExpanded: 'false'}, label);
+    button.addEventListener('click', event => {
+      // Not the row's own click (a mode's row leads to its wiki section).
+      event.stopPropagation();
+      const open = button.getAttribute('aria-expanded') !== 'true';
+      button.setAttribute('aria-expanded', String(open));
+      for (const row of rows) {
+        row.hidden = !open;
+        if (!open) for (const inner of row.closes || []) inner();
+      }
+    });
+    button.close = () => { if (button.getAttribute('aria-expanded') === 'true') button.click(); };
+    return button;
+  }
+  function mapsTable(data) {
+    const head = el('thead', {}, el('tr', {}, MAP_COLUMNS().map(([label, kind]) => el('th', {className: kind, scope: 'col'}, label))));
+    const body = el('tbody');
+    const line = (kind, cells) => el('tr', {className: kind}, cells.map((cell, i) => el('td', {className: MAP_COLUMNS()[i][1]}, cell)));
+    if (!data) {
+      for (let i = 0; i < 5; i++) body.append(line('stats-map-row', [el('span', {className: 'stats-map-cell'}, mapPicture(null, true), twoLines()), BLANK, BLANK, blankSides()]));
+    } else {
+      for (const place of data.maps) {
+        const row = placeRow(place);
+        // A mode's (or a free-for-all version's) row, closed, with its weathers under it behind its button.
+        const withWeathers = (mode, kind) => {
+          const weathers = mode.weathers.map(weather => line('stats-weather', [
+            el('span', {className: 'stats-map-cell'}, mapPicture({...weather, map: place.map, rules: mode.rules}), weather.weather ?? '—'),
+            n(weather.matches), duration(weather.duration_s), sides(weather)]));
+          const button = opener(`${TEXT.weathers} (${n(mode.weathers.length)})`, weathers);
+          const row = line(kind, [[modeLink(mode), el('span', {className: 'stats-under'}, button)],
+            n(mode.matches), duration(mode.duration_s), sides(mode)]);
+          row.closes = [() => button.close()];
+          for (const each of [row, ...weathers]) each.hidden = true;
+          return [row, weathers];
+        };
+        // Every free-for-all is one mode: its versions under it (each with its weathers), not its weathers.
+        const modeRows = place.modes.map(mode => {
+          if (!mode.versions) return withWeathers(mode, 'stats-mode-row');
+          const versions = mode.versions.map(version => withWeathers(version, 'stats-version-row'));
+          const button = opener(`${TEXT.variants} (${n(mode.versions.length)})`, versions.map(([row]) => row));
+          const modeRow = line('stats-mode-row', [[modeLink(mode), el('span', {className: 'stats-under'}, button)],
+            n(mode.matches), duration(mode.duration_s), sides(mode)]);
+          modeRow.closes = [() => button.close()];
+          modeRow.hidden = true;
+          return [modeRow, versions];
+        });
+        const button = opener(`${TEXT.modes} (${n(place.modes.length)})`, modeRows.map(([modeRow]) => modeRow));
+        body.append(line('stats-map-row', [el('span', {className: 'stats-map-cell'}, mapPicture(row, true),
+          el('span', {}, el('b', {className: 'stats-place-name'}, mapLink(row)), el('span', {className: 'stats-under'}, button))),
+          n(place.matches), place.matches ? duration(place.duration_s) : '—', sides(place)]), ...modeRows.flat(Infinity));
+      }
+    }
+    return el('div', {className: 'table-scroll'}, el('table', {className: 'stats-table stats-maps-table'}, head, body));
+  }
+  function mapsBoard(data) {
+    if (data && !data.maps.length) return [notice(TEXT.noMatches)];
+    return [mapsTable(data)];
+  }
+  // The Modes board: each mode's matches, its share of them all and its trend, the most played
+  // first (the popularity's rank), the trend's steps said under it; then the most played map +
+  // mode pairs, each leading to its map in the Maps page.
+  const PAIRS = 10;
+  function modesBoard(data) {
+    if (data && !data.modes.length) return [notice(TEXT.noMatches)];
+    const ranked = list => list && list.map((row, rank) => ({...row, rank}));
+    // The modes in the create window's order; # is a mode's popularity (1: the most played).
+    const modeColumns = [[TEXT.rank, row => n(row.rank)], [TEXT.mode, modeLink, 'l stats-mode-cell'], [TEXT.matches, row => n(row.matches)],
+      [TEXT.share, shareCell, 'stats-share-cell'], [TEXT.trend, row => trend(row, data), 'stats-trend-cell']];
+    const pairColumns = [[TEXT.rank, row => n(row.rank + 1)], [TEXT.map, mapCell, 'l stats-mode-cell', '', () => mapCell(null)],
+      [TEXT.matches, row => n(row.matches)], [TEXT.share, shareCell, 'stats-share-cell']];
+    const steps = data && data.steps;
+    const note = el('p', {className: 'stats-note stats-trend-note'}, data
+      ? `${TEXT.trend}: ${TEXT[STEP_NOTE[data.step]]}, ${stepName(data.step, steps[0])} – ${stepName(data.step, steps[steps.length - 1])}` : BLANK);
+    const modes = table(modeColumns, data && data.modes, 8, '', row => row.mode_url || null);
+    // Every free-for-all is one mode: its versions under it (the Racket, the Saloon, the Roulette, the Pistols),
+    // each with its own numbers, closed until its button opens them.
+    if (data) data.modes.forEach((mode, i) => {
+      if (!mode.versions) return;
+      const versionColumns = modeColumns.map(([label, cell, kind], at) => [label, at === 0 ? () => '' : cell, kind]);
+      const rows = mode.versions.map(version => el('tr', {className: 'stats-version-row', hidden: true},
+        versionColumns.map(([, cell, kind]) => el('td', {className: kind || ''}, cell(version)))));
+      const line = modes.querySelectorAll('tbody tr')[i];
+      line.querySelector('.stats-mode-cell').append(el('span', {className: 'stats-under'}, opener(`${TEXT.variants} (${n(mode.versions.length)})`, rows)));
+      line.after(...rows);
+    });
+    const pairs = table(pairColumns, ranked(data && data.pairs), PAIRS, '', row => row.map_key ? mapAddress(row) : null);
+    return [modes, note, el('h2', {className: 'stats-heading'}, TEXT.mostPlayed), pairs];
+  }
+
+  // The Speedruns page (/speedruns, its own tab; bot-runs): matches against the server's bots that
+  // came to their own end with their humans on one side and there all along. On top the records:
+  // one row of choices (the mode, Solo / Team, the team size and the revision, both all by
+  // default), then every map of the mode with its two records (a click opens the map's list). Under
+  // them the chosen map's list, by its own choices (the fastest wins or the most kills of any run,
+  // and the map): each player's (a group's) best run once, the record first. The address keeps the
+  // choices (`by`, `map`, `runners`, `size`, `revision`).
+  const RUN_LISTS = {fastest: 'fastest', kills: 'mostKills'};
+  const runTime = ms => {
+    const tenths = Math.floor(ms / 100);
+    return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths % 600 / 10)).padStart(2, '0')}${numbers.format(0.5).charAt(1)}${tenths % 10}`;
+  };
+  const runPlayers = run => el('span', {}, run.players.flatMap((player, i) => [i ? ', ' : '', playerLink(player)]));
+  const runSide = run => el('span', {className: `stats-side stats-team${run.side}`}, `${TEXT.team} ${run.side + 1}`);
+  const teamSize = size => `${size}v${size}`;
+  const runValue = list => list === 'fastest' ? run => runTime(run.time_ms) : run => n(run.kills);
+  // How long a record's holder holds it (since they took it from another): new in its first hour,
+  // then whole hours, then whole days; the day they took it on a hover.
+  const heldFor = Object.fromEntries(['hour', 'day'].map(unit => [unit, new Intl.NumberFormat(written, {style: 'unit', unit, unitDisplay: 'long'})]));
+  const held = since => {
+    const hours = Math.floor(Math.max(0, Date.now() / 1000 - since) / 3600);
+    const text = hours < 1 ? TEXT.newRecord : say(TEXT.held, hours < 24 ? heldFor.hour.format(hours) : heldFor.day.format(Math.floor(hours / 24)));
+    return el('small', {className: 'stats-held', title: dates.format(new Date(since * 1000))}, text);
+  };
+  function speedrunsView() {
+    heading(TEXT.speedruns, '');
+    const state = {
+      list: RUN_LISTS[asked('by')] ? asked('by') : 'fastest', map: Number(asked('map')) || null,
+      runners: asked('runners') === 'team' ? 'team' : 'solo', size: Number(asked('size')) || null, revision: Number(asked('revision')) || null,
+    };
+    const cache = new Map();
+    const remember = () => {
+      const url = new URL(location.href);
+      for (const [name, value] of [['by', state.list === 'fastest' ? null : state.list], ['map', state.map],
+        ['runners', state.runners === 'team' ? 'team' : null], ['size', state.size], ['revision', state.revision]]) {
+        if (value) url.searchParams.set(name, value); else url.searchParams.delete(name);
+      }
+      history.replaceState(null, '', url);
+      keepLanguage();
+    };
+    // Each column its class (its width, style.css); Team's party beside the players, the room it
+    // takes theirs, so that no other column moves.
+    const columns = () => [[TEXT.rank, run => n(run.rank + 1), 'stats-runs-rank'],
+      [state.runners === 'team' ? TEXT.players : TEXT.player, runPlayers, 'l'],
+      ...(state.runners === 'team' ? [[TEXT.party, run => n(run.party), 'stats-runs-party']] : []),
+      [state.list === 'fastest' ? TEXT.time : TEXT.kills, runValue(state.list), 'sorted stats-runs-value'], [TEXT.side, runSide, 'stats-runs-side'],
+      [TEXT.teamSize, run => teamSize(run.team_size), 'stats-runs-size'], [TEXT.revision, run => n(run.revision), 'stats-runs-revision'],
+      [TEXT.equipment, run => n(run.gear_level), 'stats-runs-gear'], [TEXT.date, run => ended(run.ended_at), 'l stats-runs-date']];
+    // A record's cell: its number and how long its holder holds it, over who made it (their pages
+    // and clans, as in the list).
+    const record = (map, of) => {
+      const run = map[of][0];
+      return run ? el('span', {}, el('b', {}, runValue(of)(run)), held(map.held_since[of]),
+        el('small', {className: 'stats-under'}, runPlayers(run))) : '—';
+    };
+    const button = (label, pressed, choose) => {
+      const node = el('button', {type: 'button'}, label);
+      node.setAttribute('aria-pressed', String(pressed));
+      node.addEventListener('click', choose);
+      return node;
+    };
+    const select = (label, options, value, choose) => {
+      const node = el('select', {ariaLabel: label, title: label}, options.map(([key, text]) => el('option', {value: key ?? '', selected: (key ?? null) === value}, text)));
+      node.addEventListener('change', () => choose(node.value === '' ? null : Number(node.value)));
+      return node;
+    };
+    function draw(data) {
+      const modes = data ? [...new Set(data.maps.map(map => map.mode))] : [];
+      // The map asked for stays asked for when a filter's answer lacks it (the first map shown).
+      const chosen = data && (data.maps.find(map => map.map_id === state.map) || data.maps[0]);
+      remember();
+      const mode = chosen && chosen.mode;
+      const ofMode = data ? data.maps.filter(map => map.mode === mode) : [];
+      // Another mode: the same map in it, else its first.
+      const inMode = each => {
+        const maps = data.maps.filter(map => map.mode === each);
+        return (chosen.map_key && maps.find(map => map.map_key === chosen.map_key)) || maps[0];
+      };
+      const choices = el('div', {className: 'slot-filter stats-runs-choices'},
+        modes.map(each => button(each, each === mode, () => { state.map = inMode(each).map_id; draw(data); })),
+        el('span', {className: 'stats-runs-gap'}),
+        [['solo', TEXT.solo], ['team', TEXT.team]].map(([value, label]) => button(label, state.runners === value, () => { state.runners = value; load(); })),
+        el('span', {className: 'stats-runs-gap'}),
+        select(TEXT.teamSize, [[null, TEXT.allSizes], ...(data ? data.team_sizes : []).map(size => [size, teamSize(size)])], state.size, value => { state.size = value; load(); }),
+        select(TEXT.revision, [[null, TEXT.allRevisions], ...(data ? data.revisions : []).map(revision => [revision, `${TEXT.revision} ${n(revision)}`])], state.revision, value => { state.revision = value; load(); }));
+      const runs = chosen ? chosen[state.list].map((run, rank) => ({...run, rank})) : null;
+      const board = table(columns(), runs, 10);
+      board.classList.add('stats-runs-board');
+      if (runs && runs.length) board.querySelector('tbody tr').classList.add('stats-record');
+      const records = table([[TEXT.map, mapCell, 'l stats-runs-map', '', () => mapCell(null)],
+        [TEXT.fastest, map => record(map, 'fastest'), 'l stats-runs-record'], [TEXT.mostKills, map => record(map, 'kills'), 'l stats-runs-record']], data && ofMode, 8);
+      records.classList.add('stats-runs-records');
+      const list = el('div', {className: 'stats-heading-row'}, mapCell(chosen || null),
+        el('div', {className: 'slot-filter stats-runs-list'},
+          Object.entries(RUN_LISTS).map(([value, word]) => button(TEXT[word], state.list === value, () => { state.list = value; draw(data); })),
+          el('span', {className: 'stats-runs-gap'}),
+          select(TEXT.map, ofMode.map(map => [map.map_id, name(map.map)]), chosen && chosen.map_id, value => { state.map = value; draw(data); })));
+      records.querySelectorAll('tbody tr').forEach((row, i) => {
+        const map = ofMode[i];
+        if (!map) return;
+        row.classList.add('stats-open');
+        if (map === chosen) row.setAttribute('aria-current', 'true');
+        row.addEventListener('click', event => {
+          if (event.target.closest('a')) return;
+          state.map = map.map_id;
+          draw(data);
+          root.querySelector('.stats-runs-list').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+        });
+      });
+      root.replaceChildren(choices, records, list, ...(runs && !runs.length ? [notice(TEXT.noRuns)] : [board]));
+    }
+    let asking = 0;
+    async function load() {
+      const mine = ++asking;
+      const params = {runners: state.runners, ...(state.size ? {team_size: state.size} : {}), ...(state.revision ? {revision: state.revision} : {})};
+      const id = new URLSearchParams(params).toString();
+      if (cache.has(id)) return draw(cache.get(id));
+      draw(null);
+      let data;
+      try {
+        data = await api('bot-runs', params);
+      } catch (error) {
+        if (mine === asking) root.replaceChildren(notice(String(error)));
+        return;
+      }
+      if (!data) data = {maps: [], revisions: [], team_sizes: []};
+      cache.set(id, data);
+      if (mine === asking) draw(data);
+    }
+    load();
+  }
+
   function boardsView() {
-    heading(TEXT.stats, document.getElementById('stats-eyebrow').textContent, '');
+    heading(TEXT.stats, '');
     let board = BOARDS[asked('board')] ? asked('board') : 'players';
-    let key = BOARDS[board].includes(asked('by')) ? asked('by') : BOARDS[board][0];
+    let key = BOARDS[board].includes(asked(BY_PERIOD.includes(board) ? 'period' : 'by')) ? asked(BY_PERIOD.includes(board) ? 'period' : 'by') : BOARDS[board][0];
     // Smallest first: a second click on the sorted heading, and back.
     let up = asked('order') === 'asc' && (board === 'players' || board === 'clans');
     // How many pages of the players are open ("More players"): a sort
@@ -575,17 +1121,18 @@
     const note = el('small', {className: 'stats-note'});
     const body = el('div', {className: 'stats-board'});
     const playerColumns = [[TEXT.rank, (row, i) => n(i + 1)], [TEXT.player, row => playerLink(row.player), 'l'],
-      [TEXT.rating, row => n(row.rating), '', 'rating'],
       [TEXT.matches, row => n(row.totals.matches), '', 'matches'], [TEXT.wins, row => n(row.totals.wins), '', 'wins'],
       [TEXT.winRate, row => rate(row.totals.win_rate), '', 'win_rate'], [TEXT.kills, row => n(row.totals.kills), '', 'kills'],
       [TEXT.kd, row => kd(row.totals.kd), '', 'kd'], [TEXT.scoreAvg, row => n(row.totals.score_avg), '', 'score_avg'],
-      [TEXT.headshotRate, row => headshotRate(row.totals), '', 'headshot_rate'], [TEXT.accuracy, row => aim(row.totals), '', 'accuracy']];
+      [TEXT.headshotRate, row => headshotRate(row.totals), '', 'headshot_rate'],
+      [TEXT.wallKillRate, row => row.wall_kill_rate === null ? '—' : whole.format(row.wall_kill_rate), '', 'wall_kill_rate'],
+      [TEXT.accuracy, row => aim(row.totals), '', 'accuracy']];
     const clanColumns = [[TEXT.rank, (row, i) => n(i + 1)], [TEXT.clan, row => link({clan: row.tag}, `[${row.tag}] ${row.name}`), 'l'],
-      [TEXT.level, row => n(row.level)], [TEXT.members, row => n(row.members)],
+      [TEXT.level, row => n(row.level), '', 'level'], [TEXT.members, row => n(row.members), '', 'members'],
       [TEXT.matches, row => n(row.totals.matches), '', 'matches'], [TEXT.wins, row => n(row.totals.wins), '', 'wins'],
-      [TEXT.winRate, row => rate(row.totals.win_rate)], [TEXT.kills, row => n(row.totals.kills), '', 'kills'],
-      [TEXT.kd, row => kd(row.totals.kd)], [TEXT.scoreAvg, row => n(row.totals.score_avg)],
-      [TEXT.headshotRate, row => headshotRate(row.totals)]];
+      [TEXT.winRate, row => rate(row.totals.win_rate), '', 'win_rate'], [TEXT.kills, row => n(row.totals.kills), '', 'kills'],
+      [TEXT.kd, row => kd(row.totals.kd), '', 'kd'], [TEXT.scoreAvg, row => n(row.totals.score_avg), '', 'score_avg'],
+      [TEXT.headshotRate, row => headshotRate(row.totals), '', 'headshot_rate']];
     const bestColumns = [[TEXT.rank, (row, i) => n(i + 1)], [TEXT.player, row => playerLink(row.player), 'l'],
       [TEXT.score, row => n(row.score), 'sorted'], [TEXT.kills, row => n(row.kills)], [TEXT.deaths, row => n(row.deaths)],
       [TEXT.match, row => link({match: row.match}, `${row.match}`)], [TEXT.ended, row => when(row.ended_at), 'l'],
@@ -597,22 +1144,40 @@
     async function draw() {
       const drawing = ++shown;
       for (const button of tabs.querySelectorAll('button')) button.setAttribute('aria-pressed', String(button.dataset.board === board));
-      // The best scores' periods are buttons of a row of their own; a list
-      // of players or clans sorts by its columns' headings.
+      // The best scores' periods, and the maps' and modes', are buttons of a
+      // row of their own; a list of players or clans sorts by its columns' headings.
+      const periodic = BY_PERIOD.includes(board);
       note.textContent = KEY_NOTE[key] ? TEXT[KEY_NOTE[key]] : '';
-      keys.hidden = board !== 'best';
-      keys.replaceChildren(...(board === 'best' ? BOARDS.best : []).map(value => {
-        const button = el('button', {type: 'button'}, TEXT[value]);
+      keys.hidden = board !== 'best' && !periodic;
+      keys.replaceChildren(...(board === 'best' || periodic ? BOARDS[board] : []).map(value => {
+        const button = el('button', {type: 'button'}, TEXT[periodic ? PERIODS[value] : value]);
         button.setAttribute('aria-pressed', String(value === key));
         button.addEventListener('click', () => { key = value; draw(); });
         return button;
       }));
       const url = new URL(location.href);
       url.searchParams.set('board', board);
-      if (key) url.searchParams.set('by', key); else url.searchParams.delete('by');
+      if (key && !periodic) url.searchParams.set('by', key); else url.searchParams.delete('by');
+      if (periodic && key !== BOARDS[board][0]) url.searchParams.set('period', key); else url.searchParams.delete('period');
       if (up) url.searchParams.set('order', 'asc'); else url.searchParams.delete('order');
       history.replaceState(null, '', url);
       keepLanguage();
+      if (periodic) {
+        const view = board === 'maps' ? mapsBoard : modesBoard;
+        // A period asked anew: the board as it was until the new one is here.
+        if (!body.firstChild || body.dataset.board !== board) body.replaceChildren(el('div', {className: 'stats-plays'}, ...view(null)));
+        body.dataset.board = board;
+        let data;
+        try {
+          data = await api(board, {period: key});
+        } catch (error) {
+          if (drawing === shown) body.replaceChildren(notice(String(error)));
+          return;
+        }
+        if (drawing === shown) body.replaceChildren(el('div', {className: `stats-plays stats-${board}`}, ...view(data || {maps: [], modes: [], pairs: []})));
+        return;
+      }
+      body.dataset.board = board;
       if (board === 'latest') return body.replaceChildren(paged(latestColumns, before => api('matches', {limit: PAGE, ...(before ? {before} : {})}), TEXT.noMatches, openMatch));
       const [path, params, columns, list, size] = {
         players: ['top', {by: key, limit: TOP, ...(up ? {order: 'asc'} : {})}, playerColumns, data => data.players, TOP],
@@ -685,7 +1250,9 @@
     }
   }
   keepLanguage();
-  const view = asked('player') ? playerView(asked('player'))
+  const view = root.dataset.view === 'speedruns' ? speedrunsView()
+    : asked('id') ? playerView({id: asked('id')})
+    : asked('player') ? playerView({name: asked('player')})
     : asked('match') ? matchView(asked('match'))
     : asked('clan') ? clanView(asked('clan'))
     : boardsView();

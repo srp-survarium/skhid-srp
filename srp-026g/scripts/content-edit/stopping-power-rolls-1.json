@@ -1,0 +1,88 @@
+{
+ "_about": "The weapons' damage roll becomes stopping power (the owner, 2026-12-09: \"damage should be replaced w/stopping force 6/7/8\"): 2002-2004 keep their ids, type 1 and drop weights 10, 8, 6.4, so an owned +3/+4/+5 % damage roll is +12/+15/+18 % stopping power (+6/+7/+8 % until the owner, 2026-12-11: \"sure we can go for 12/15/18\"). parameters/stopping_power, type 2: every weapon has the key; weapon_damage_params 0x332330 reads it from the cooked config and base_player::hit_impl queues stopping_power x the round's k_power per bullet (the hit's slow, patch 54's stagger). Card property 132 (st_inv_stopingpower, the weapon card's own stopping power row, mod_type 2), icon 22 (srp's stopping cell). Edited in place (the rows are the list's first three); the values are modifications.tsv's. After the lists that append rows, before modifications.tsv.",
+ "set_entry": [
+  {
+   "file": "gameplay/items/modifications/modifications.options",
+   "list": "modifications",
+   "where": {
+    "id": 2002
+   },
+   "from": {
+    "ui_desc/name": "st_modify_barrel_quality",
+    "ui_desc/icon": 32,
+    "ui_desc/props_list[0]/prop_id": 1
+   },
+   "to": {
+    "ui_desc/name": "st_inv_stopingpower",
+    "ui_desc/icon": 22,
+    "ui_desc/props_list[0]/prop_id": 132,
+    "modifiers[0]/path": [
+     "parameters",
+     "stopping_power"
+    ]
+   }
+  },
+  {
+   "file": "gameplay/items/modifications/modifications.options",
+   "list": "modifications",
+   "where": {
+    "id": 2003
+   },
+   "from": {
+    "ui_desc/name": "st_modify_barrel_quality",
+    "ui_desc/icon": 32,
+    "ui_desc/props_list[0]/prop_id": 1
+   },
+   "to": {
+    "ui_desc/name": "st_inv_stopingpower",
+    "ui_desc/icon": 22,
+    "ui_desc/props_list[0]/prop_id": 132,
+    "modifiers[0]/path": [
+     "parameters",
+     "stopping_power"
+    ]
+   }
+  },
+  {
+   "file": "gameplay/items/modifications/modifications.options",
+   "list": "modifications",
+   "where": {
+    "id": 2004
+   },
+   "from": {
+    "ui_desc/name": "st_modify_barrel_quality",
+    "ui_desc/icon": 32,
+    "ui_desc/props_list[0]/prop_id": 1
+   },
+   "to": {
+    "ui_desc/name": "st_inv_stopingpower",
+    "ui_desc/icon": 22,
+    "ui_desc/props_list[0]/prop_id": 132,
+    "modifiers[0]/path": [
+     "parameters",
+     "stopping_power"
+    ]
+   }
+  }
+ ],
+ "rename_key": [
+  {
+   "files": "gameplay/items/modifications/modifications.options",
+   "table": "modifications[0]/lobby_info",
+   "from": "bullet_damage",
+   "to": "stopping_power"
+  },
+  {
+   "files": "gameplay/items/modifications/modifications.options",
+   "table": "modifications[1]/lobby_info",
+   "from": "bullet_damage",
+   "to": "stopping_power"
+  },
+  {
+   "files": "gameplay/items/modifications/modifications.options",
+   "table": "modifications[2]/lobby_info",
+   "from": "bullet_damage",
+   "to": "stopping_power"
+  }
+ ]
+}

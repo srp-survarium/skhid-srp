@@ -67,3 +67,4 @@ proof = "a dead carrier's swing put away through victory_item_core::deactivate"
 [[hook]]
 site = "kill_feed.weapon_icon"
 handler = "on_kill_feed_icon"
+order = 0

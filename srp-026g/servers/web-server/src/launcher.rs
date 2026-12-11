@@ -5,13 +5,9 @@
 //!   SHA-256 and size, and the least game revision the login server lets in
 //!   (`SRP_MIN_PATCH_REVISION`). The updater compares the archive with what
 //!   it installed last, and the revision with what the game exe says.
-//! - `GET /resources/<sha256>`: the original bytes of a `resources.db`
-//!   region an earlier updater wrote (the resource step, gone with the
-//!   patches), for the updater's one-time restore of the stock db when it
-//!   has no copy of its own; served as `/download` is (`resource_file` in
-//!   `lib.rs`).
 //! - `GET /launcher/…`: the page the launcher shows in its window, in the
-//!   place of the original game's news page: the best players and the
+//!   place of the original game's news page: the Players page's first (by
+//!   their favourite weapon's matches, `GameAccounts::board`) and the
 //!   matches being played, as two tabs, what the server counts, and the
 //!   legal notice. It is made for the launcher's embedded browser (Internet
 //!   Explorer's engine, 899 by 335 pixels): fixed sizes, old CSS only, and
@@ -20,8 +16,6 @@
 //!   while the window is open.
 //! - `GET /launcher/places/<language>`: what changes on that page, each part
 //!   behind the name of its place, which that script asks for.
-//! - `GET /launcher/fresh/<language>`: the same for a page opened before the
-//!   matches' tab was there, in that page's own form.
 
 use std::fs::File;
 use std::io::Read;
@@ -83,16 +77,9 @@ struct Checked {
 /// holds, so a page that is open while the server gets another one takes
 /// the places it has and passes over the rest.
 pub(super) const FRESH: &str = "/launcher/places/";
-/// Where the script of a page from before the matches' tab asks. A launcher
-/// can stay open for hours, and that script takes nothing but its three
-/// places in its own order ([`BEFORE`]), with no names: answered here, such
-/// a page still learns of a planned maintenance.
-pub(super) const FRESH_BEFORE: &str = "/launcher/fresh/";
 /// The places on the page that are filled again, by their `id`: the two
 /// tabs of the left side, then the two tiles of numbers.
 const PLACES: [&str; 4] = ["board", "live", "now", "totals"];
-/// The places of [`FRESH_BEFORE`], as that page's script has them.
-const BEFORE: [usize; 3] = [0, 2, 3];
 /// What stands between a place's name and what it holds, and between two
 /// places, in those answers. No place holds it: their markup has no such
 /// tag, and a name is text ([`escape`]).
@@ -313,8 +300,7 @@ pub(super) struct Counts {
     pub maintenance: Option<u32>,
 }
 
-/// Whether the path is the launcher's: its page, [`FRESH`] or
-/// [`FRESH_BEFORE`].
+/// Whether the path is the launcher's: its page or [`FRESH`].
 pub(super) fn serves(path: &str) -> bool {
     path == "/launcher" || path.starts_with("/launcher/")
 }
@@ -341,7 +327,7 @@ fn current(store: &SessionStore, game: &Game) -> (Board, Vec<LiveMatch>, Counts)
         match kept.as_ref() {
             Some((at, board)) if at.elapsed() < BOARD_AGE => board.clone(),
             _ => {
-                let board = game.accounts.board(TOP_PLAYERS);
+                let board = game.accounts.board(TOP_PLAYERS, session::v026g::quests::now());
                 *kept = Some((Instant::now(), board.clone()));
                 board
             }
@@ -389,18 +375,6 @@ fn named(parts: &[String; 4]) -> String {
     answer.join(BETWEEN)
 }
 
-/// `GET /launcher/fresh/<language>`: what the [`BEFORE`] places hold now,
-/// with [`BETWEEN`] between them.
-pub(super) fn fresh_before(lang: Lang, store: &SessionStore, game: &Game) -> Response {
-    let (board, live, counts) = current(store, game);
-    let parts = places(lang, &board, &live, counts);
-    Response {
-        status: "200 OK",
-        content_type: ContentType::Html,
-        body: BEFORE.map(|place| parts[place].as_str()).join(BETWEEN),
-    }
-}
-
 /// A number with its thousands apart: 12 345.
 fn grouped(value: u64) -> String {
     let digits = value.to_string();
@@ -440,13 +414,35 @@ pub(crate) fn mode_name(lang: Lang, map: &maps::MapMode) -> String {
     }
 }
 
-/// A mode as the lobby calls it, a free-for-all's twist too: the text the
-/// rooms name it by ([`LobbyMode::name_key`]). Without one, its number.
+/// A mode as the lobby calls it, a free-for-all's twist too, in the site's own
+/// words: the game's texts the rooms name it by ([`LobbyMode::name_key`],
+/// `client-patches/localization`), so that it never hangs on the game data
+/// having them (the owner, 2026-11-26: the stats said "mode 2").
 pub(crate) fn lobby_mode_name(lang: Lang, mode: LobbyMode) -> String {
-    match localization::text(game_language(lang), mode.name_key()) {
-        Some(name) => name.to_owned(),
-        None => lang.tf("mode {0}", &[("0", &mode.number())]),
+    use survarium::v026g::cowboy::Variation;
+    use survarium::v026g::maps::GameMode;
+    match mode {
+        LobbyMode::Plain(GameMode::Batteries) => lang.t("Protective device"),
+        LobbyMode::Plain(GameMode::TimedBatteries) => lang.t("Protective device: chargers"),
+        LobbyMode::Plain(GameMode::TeamDeathmatch) => lang.t("Team Deathmatch"),
+        LobbyMode::Plain(GameMode::Research) => lang.t("Research"),
+        LobbyMode::Plain(GameMode::Blackout) => lang.t("Protective device: blackout"),
+        LobbyMode::Plain(GameMode::FreeForAll) => lang.t("Free for all"),
+        LobbyMode::Plain(GameMode::FreezeTag) => lang.t("Freeze Tag"),
+        LobbyMode::Plain(GameMode::ArtefactHunt) => lang.t("Artifact Hunt"),
+        LobbyMode::Plain(GameMode::CatchTheBattery) => lang.t("FFA: Catch the Artifact"),
+        LobbyMode::Plain(GameMode::ArmsRace) => lang.t("FFA: Arms Race"),
+        LobbyMode::Racket => lang.t("FFA: Racket"),
+        LobbyMode::Cowboy(Variation::Colt) => lang.t("FFA: Saloon"),
+        LobbyMode::Cowboy(Variation::WinchesterAndColt) => lang.t("FFA: Saloon (Winchester)"),
+        LobbyMode::Roulette(_) => lang.t("FFA: Roulette"),
+        LobbyMode::Pistols => lang.t("FFA: Pistols"),
     }
+}
+
+/// A mode the history keeps by a lobby number srp no longer knows.
+pub(crate) fn unknown_mode_name(lang: Lang, number: u8) -> String {
+    lang.tf("Mode {0}", &[("0", &number)])
 }
 
 /// The matches' tab: a line for each match that is not over, the oldest
@@ -456,9 +452,11 @@ pub(crate) fn lobby_mode_name(lang: Lang, mode: LobbyMode) -> String {
 /// - Started: how long ago play began; before that, what the match waits for.
 /// - Time left: to the time limit, in whole minutes rounded up. A match can
 ///   end sooner (the tickets, the batteries, Research's points, or everyone
-///   leaving), so it is "at most".
-/// - Score: tickets left in a Team Deathmatch, points in Research, batteries
-///   brought otherwise, the leader's in bold; only of a match in play, and
+///   leaving), so it is "at most"; Artifact Hunt's sudden death and last
+///   round's restart can run past it.
+/// - Score: tickets left in a Team Deathmatch, points in Research, artefacts
+///   delivered in Artifact Hunt, batteries brought otherwise, the leader's in
+///   bold; only of a match in play, and
 ///   only as fresh as [`session::v026g::matches_now::SCORE_AGE`].
 ///
 /// Which match is listed and which score is told are the rules the lobby's
@@ -513,9 +511,9 @@ fn matches(lang: Lang, live: &[LiveMatch]) -> String {
             escape(&format!("{map} · {mode}")),
             escape(&map),
             escape(&mode),
-            // A free-for-all has no two sides: its players in all.
+            // A mode of each for himself has no two sides: its players in all.
             if maps::map_mode(each.map_id)
-                .is_some_and(|map| map.mode == maps::GameMode::FreeForAll)
+                .is_some_and(|map| map.mode.sides() == maps::Sides::Own)
             {
                 (each.players[0] + each.players[1]).to_string()
             } else {
@@ -553,12 +551,13 @@ fn places(lang: Lang, board: &Board, live: &[LiveMatch], counts: Counts) -> [Str
             format!("<i>[{}]</i> ", escape(&row.clan_tag))
         };
         rows += &format!(
-            "<tr{}><td class=n>{}</td><td class=p>{clan}{}</td><td class=l>{}</td><td class=r>{}</td></tr>",
+            "<tr{}><td class=n>{}</td><td class=p>{clan}{}</td><td class=l>{}</td><td class=w>{} <b>{}</b></td></tr>",
             if index % 2 == 1 { " class=o" } else { "" },
             index + 1,
             escape(&row.name),
             row.level,
-            row.rating,
+            escape(&crate::modifiers::item_name(lang, row.favourite.weapon)),
+            row.favourite.games,
         );
     }
     let table = if board.top.is_empty() {
@@ -569,10 +568,10 @@ fn places(lang: Lang, board: &Board, live: &[LiveMatch], counts: Counts) -> [Str
     } else {
         format!(
             "<table cellspacing=0 cellpadding=0><tr><th class=n>#</th><th class=p>{}</th>\
-             <th class=l>{}</th><th class=r>{}</th></tr>{rows}</table>",
+             <th class=l>{}</th><th class=w>{}</th></tr>{rows}</table>",
             lang.t("Player"),
             lang.t("Level"),
-            lang.t("Rating"),
+            lang.t("Favourite weapon"),
         )
     };
     let cell = |value: u64, label: String| {
@@ -677,8 +676,9 @@ fn style() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::LiveStanding;
+    use crate::{LiveKind, LiveStanding};
     use session::v026g::BoardRow;
+    use survarium::v026g::lobby::FavouriteWeapon;
     use session::v026g::matches_now::SCORE_AGE;
 
     /// Team Deathmatch and batteries on Rudnya, Team Deathmatch on School.
@@ -688,6 +688,7 @@ mod tests {
     fn playing(map_id: maps::MapId, points: [u16; 2], leader: Option<usize>) -> LiveMatch {
         LiveMatch {
             map_id,
+            kind: LiveKind::Normal,
             phase: LivePhase::Playing,
             players: [4, 3],
             played: Some(Duration::from_secs(6 * 60 + 20)),
@@ -706,6 +707,7 @@ mod tests {
             playing(RUDNYA_TDM, [88, 78], Some(0)),
             LiveMatch {
                 map_id: RUDNYA_BATTERIES,
+                kind: LiveKind::Normal,
                 phase: LivePhase::Countdown,
                 players: [2, 2],
                 played: None,
@@ -719,6 +721,7 @@ mod tests {
             },
             LiveMatch {
                 map_id: RUDNYA_TDM,
+                kind: LiveKind::Normal,
                 phase: LivePhase::Gathering,
                 players: [5, 5],
                 played: None,
@@ -740,20 +743,27 @@ mod tests {
         }
     }
 
+    fn ak_74m() -> u16 {
+        survarium::v026g::dictionary::Dictionary::shared()
+            .item_named("ak_74m")
+            .unwrap()
+            .dict_id
+    }
+
     fn board() -> Board {
         Board {
             top: vec![
                 BoardRow {
                     name: "Sasha".into(),
                     clan_tag: "TAG".into(),
-                    rating: 1420,
                     level: 31,
+                    favourite: FavouriteWeapon { weapon: ak_74m(), games: 42 },
                 },
                 BoardRow {
                     name: "<b>x</b>".into(),
                     clan_tag: String::new(),
-                    rating: 1300,
                     level: 4,
+                    favourite: FavouriteWeapon { weapon: ak_74m(), games: 7 },
                 },
             ],
             battles: 1_234_567,
@@ -773,8 +783,8 @@ mod tests {
                 .map(|i| BoardRow {
                     name: format!("ДужеДовгеІм'яГравця_ABCDEFGHIJKLMNOPQRSTUVWXYZ_{i}"),
                     clan_tag: "ДОВГИЙТЕГ".into(),
-                    rating: 12345 - i,
                     level: 100,
+                    favourite: FavouriteWeapon { weapon: ak_74m(), games: 9999 - i as u16 },
                 })
                 .collect(),
             battles: 1_234_567,
@@ -825,7 +835,10 @@ mod tests {
     #[test]
     fn the_page_lists_the_board_and_the_counts() {
         let page = render(Lang::En, &board(), &live(), counts(), false);
-        assert!(page.contains("<td class=n>1</td><td class=p><i>[TAG]</i> Sasha</td><td class=l>31</td><td class=r>1420</td>"));
+        let weapon = crate::modifiers::item_name(Lang::En, ak_74m());
+        assert!(page.contains(&format!(
+            "<td class=n>1</td><td class=p><i>[TAG]</i> Sasha</td><td class=l>31</td><td class=w>{weapon} <b>42</b></td>"
+        )));
         // A name is text, never markup.
         assert!(page.contains("&lt;b&gt;x&lt;/b&gt;"));
         assert!(!page.contains("<b>x</b>"));
@@ -935,11 +948,15 @@ mod tests {
         assert_eq!(map_name(Lang::En, &twelve), "level_12");
         assert_eq!(map_name(Lang::Uk, &twelve), "level_12");
         assert_eq!(mode_name(Lang::Uk, &twelve), "режим 5");
-        // Every playable map and mode has a name of the game's (Blackout's and
-        // the free-for-all's are srp's own, `client-patches/localization`,
-        // which the test data's stock localizations lack).
+        // Every playable map and mode has a name of the game's (Blackout's, the
+        // free-for-all's and Artifact Hunt's are srp's own,
+        // `client-patches/localization`, which the test data's stock
+        // localizations lack).
         for map in maps::playable().filter(|map| {
-            !matches!(map.mode, maps::GameMode::Blackout | maps::GameMode::FreeForAll)
+            !matches!(
+                map.mode,
+                maps::GameMode::Blackout | maps::GameMode::FreeForAll | maps::GameMode::ArtefactHunt
+            )
         }) {
             for lang in [Lang::En, Lang::Uk] {
                 let game = |key| localization::text(game_language(lang), key).map(str::to_owned);
@@ -1118,11 +1135,6 @@ mod tests {
         forged.top[0].clan_tag = BETWEEN.into();
         let answer = named(&places(Lang::En, &forged, &live(), counts()));
         assert_eq!(answer.split(BETWEEN).count(), 2 * PLACES.len());
-        // The page from before the tabs has the first, third and fourth.
-        assert_eq!(
-            BEFORE.map(|place| PLACES[place]),
-            ["board", "now", "totals"]
-        );
     }
 
     #[test]
@@ -1136,7 +1148,6 @@ mod tests {
         assert!(!policy.contains("unsafe-inline' 'sha256") && !policy.contains("unsafe-eval"));
         assert!(!crate::POLICY.contains("script-src"));
         assert!(serves("/launcher") && serves("/launcher/v2/survarium/") && serves(FRESH));
-        assert!(serves(FRESH_BEFORE));
         assert!(!serves("/launchers") && !serves("/") && !serves("/api/stats"));
     }
 

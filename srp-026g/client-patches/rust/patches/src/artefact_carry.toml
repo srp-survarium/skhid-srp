@@ -1,13 +1,16 @@
 name = "artefact_carry"
 patch = 78
 
+# before patch 309 (order 1), which reads what is in the scene after the models are back
 [[hook]]
 site = "carry.weapon_hide"
 handler = "on_weapon_hide"
+order = 0
 
 [[hook]]
 site = "carry.input"
 handler = "on_input"
+order = 1
 
 [[hook]]
 site = "carry.filter"
@@ -17,26 +20,39 @@ handler = "on_filter"
 site = "carry.tick"
 handler = "on_tick"
 
+# Rollback can initialize the same kit object at the very same spawn time.
+[[hook]]
+site = "srp.spawn_emptied"
+handler = "on_spawn"
+order = 1
+
 [[hook]]
 site = "carry.construct"
 handler = "on_construct"
+order = 0
 
+# The state's end: the carry snapshot first, then patch 206's second sights
+# (order 1), then the last sampled shared Spring movement (order 2).
 [[hook]]
 site = "carry.save"
 handler = "on_save"
+order = 0
 
 [[hook]]
 site = "carry.load"
 handler = "on_load"
+order = 0
 
 # Shared sites compose explicitly in ragdoll's on_bones/on_cull; there is one
-# installed detour at each address. The input builder's end is this patch's
-# own (patch 65 no longer filters the input, 2026-11-11); its handler goes on
-# to patch 85's pickup.
+# installed detour at each address. The input builder's end: patch 149's item
+# keys put their quick-use bits in first (item_hotkeys.toml, order 0), then
+# this patch's chord (patch 65 no longer filters the input, 2026-11-11); its
+# handler goes on to patch 85's pickup.
 
 [[hook]]
 site = "input_builder.end"
 handler = "on_input_end"
+order = 1
 
 [[hook]]
 site = "carry.weapon"
@@ -61,6 +77,7 @@ handler = "on_rattle"
 [[hook]]
 site = "carry.damage_bones"
 handler = "on_damage_bones"
+order = 0
 
 [[hook]]
 site = "carry.flower_query"
@@ -95,3 +112,10 @@ handler = "on_client_death"
 [[hook]]
 site = "carry.key"
 handler = "on_key"
+
+# initialize_match's start: the hud's root.reset empties the offer (after the
+# other patches' handlers there, orders 0 to 3).
+[[hook]]
+site = "hud.initialize_match"
+handler = "on_initialize_match"
+order = 4

@@ -7,6 +7,9 @@ small noise", so the same players do not always end up on the same side. Of 2026
 people being split always evenly", "strong players should wait usually for free space". Picks
 marked *(pick)* are the worker's, for the owner to change.
 
+The visible rating (an Elo of wins and losses) never counted in the sides; it was removed on
+2026-12-08 (`match_history.md`, "The rating"). What the sides are made with is below, unchanged.
+
 Code: `session::v026g::level_stats` (the record, the formula), `session::v026g::rooms` (`Party`,
 `sides`, `NOISE_MILLI`), `session::v026g::rewards` (`Results::raise_match_gear`, what `settle`
 counts), `session::Strength`, the lobby's `rooms.rs` (`room_start`, `late_placement`) and
@@ -92,7 +95,8 @@ strength = (kills at L + 10 * overall) / (deaths at L + 10)
   sides; nothing is balanced there), one with no trusted result, one a whole side left, one
   called off, and one the server does not know the level of (made before a restart).
 - The overall balance rating (`Account::balance`) is still moved and written in the log's "sides"
-  lines, for `scripts/balance-refit`; it no longer counts for the sides.
+  lines; it no longer counts for the sides. (`scripts/balance-refit`, which fitted the old weights
+  from those lines, was retired: K/D balancing superseded it.)
 
 ## Kept
 

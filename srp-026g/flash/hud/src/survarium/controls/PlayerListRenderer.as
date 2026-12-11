@@ -11,6 +11,8 @@ package survarium.controls
    import survarium.constants.Colors;
    import survarium.constants.SquadState;
    import survarium.constants.TeamSide;
+   import survarium.modes.CatchBatteryState;
+   import survarium.modes.FrozenPlaces;
    
    public class PlayerListRenderer extends Button implements IListItemRenderer
    {
@@ -103,7 +105,11 @@ package survarium.controls
             }
             this.ui_kills.text = _data.kills;
             this.ui_deaths.text = _data.deaths;
-            this.ui_rank.text = _data.rank;
+            // The Tab row's points column is ui_rank (the hud's row has no ui_score). Catch the Battery
+            // (PlayerList.held): the held time, m:ss, in its place; Arms Race (PlayerList.ladder) the kills
+            // that count for the ladder.
+            this.ui_rank.text = _data.held != undefined ? CatchBatteryState.clock(int(_data.held))
+               : _data.ladder != undefined ? String(int(_data.ladder)) : _data.rank;
             if(this.ui_score)
             {
                this.ui_score.text = _data.score;
@@ -168,6 +174,10 @@ package survarium.controls
             if(_data.color != undefined)
             {
                this.ui_name.textColor = _data.color;
+            }
+            if(this.board != null && _data.id != undefined && this.board.isFrozen(int(_data.id)))
+            {
+               this.ui_name.textColor = FrozenPlaces.COLOR;
             }
          }
          else

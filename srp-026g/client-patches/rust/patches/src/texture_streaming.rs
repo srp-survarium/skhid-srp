@@ -17,23 +17,41 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::streaming::{self, Aabb, Needle, Proxy, Record, Surface};
-use crate::vostok::{Context, Flow, TextureStreamingOnTextureMemoryExit, TextureStreamingOnUpdateExit};
+use crate::vostok::{
+    Context, Flow, TextureStreamingOnPendingRemoveExit, TextureStreamingOnTextureMemoryExit, TextureStreamingOnUpdateExit,
+};
 
-/// update_streaming_data's start: the whole function.
+/// update_streaming_data's start: the whole function on a frame that launches the streaming
+/// worker, the records' one reader; on another frame nothing (the next launch's update rewrites
+/// every record from its proxy first).
 pub fn on_update(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnUpdateExit> {
-    streaming::update_streaming_data(ctx, record);
+    if let streaming::Turn::Launch = streaming::turn(ctx) {
+        streaming::update_streaming_data(ctx, record);
+    }
     Flow::Exit(TextureStreamingOnUpdateExit::Returned)
+}
+
+/// process_pending_remove_texture_instances after its wait: its walk of the records (the native's
+/// second loop, the proxies' freeing, as it is).
+pub fn on_pending_remove(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnPendingRemoveExit> {
+    streaming::remove_pending(ctx);
+    Flow::Exit(TextureStreamingOnPendingRemoveExit::Walked)
 }
 
 /// The names get_texture_video_memory_size leaves out (the image's "$user$", 0xA25DA4): the
 /// render targets and textures the game makes itself.
 const USER: Needle = Needle::new(b"$user$");
 
-/// get_texture_video_memory_size's start: the whole function.
+/// get_texture_video_memory_size's start: the whole function while the render statistics are
+/// drawn, else 0 (its one caller puts it in the statistics, which nothing else reads).
 pub fn on_texture_memory(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnTextureMemoryExit> {
-    let bytes = streaming::texture_registry(ctx)
-        .filter(|texture| !texture.name_contains(&USER))
-        .fold(0u32, |sum, texture| sum.wrapping_add(texture.memory()));
+    let bytes = if streaming::statistics_shown() {
+        streaming::texture_registry(ctx)
+            .filter(|texture| !texture.name_contains(&USER))
+            .fold(0u32, |sum, texture| sum.wrapping_add(texture.memory()))
+    } else {
+        0
+    };
     streaming::texture_memory_result(ctx, bytes);
     Flow::Exit(TextureStreamingOnTextureMemoryExit::Returned)
 }

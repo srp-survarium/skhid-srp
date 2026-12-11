@@ -58,16 +58,16 @@ impl Web {
             written,
         } = &reset;
         match written {
-            ResetWrite::Written => log::warn!(
-                "Admin from {peer}: reset the password of {login} (account {account_id:#x}); \
+            ResetWrite::Written => log::warn!(target: "admin",
+                "Admin {peer}: reset the password of {login} (account {account_id:#x}); \
                  {sessions_ended} session(s) ended; its next sign-in sets the new one"
             ),
-            ResetWrite::Pending => log::warn!(
-                "Admin from {peer}: reset the password of {login} (account {account_id:#x}); \
+            ResetWrite::Pending => log::warn!(target: "admin",
+                "Admin {peer}: reset the password of {login} (account {account_id:#x}); \
                  {sessions_ended} session(s) ended; the saver writes it (the database was busy)"
             ),
-            ResetWrite::Failed(error) => log::error!(
-                "Admin from {peer}: reset the password of {login} (account {account_id:#x}) \
+            ResetWrite::Failed(error) => log::error!(target: "admin",
+                "Admin {peer}: reset the password of {login} (account {account_id:#x}) \
                  in memory, {sessions_ended} session(s) ended, but it was not written: \
                  {error}; the saver retries"
             ),
@@ -87,11 +87,11 @@ impl Web {
                 account.last_sign_in,
             )
         };
-        // On the 0.26g page, the name its character has there.
+        // The name its character has in the game.
         let name = self
             .game
-            .as_ref()
-            .and_then(|game| game.accounts.get(account_id))
+            .accounts
+            .get(account_id)
             .map_or(name, |account| account.locked().name.clone());
         Some(Found {
             id: account_id,
@@ -117,22 +117,19 @@ impl Web {
             typed: typed.to_owned(),
             found: None,
         };
-        let no_such = || {
-            lang.t("No account signs in with that user name (character names are not looked up).")
-        };
         if typed.is_empty() {
-            let message = lang.t("Type the user name the player signs in with.");
+            let message = "Type the account.".to_owned();
             return (message, view);
         }
-        // By the user name only, in any case (`persist::user_name_key`, as
-        // the `accounts` table's `NOCASE`).
-        let Some(account_id) = self.store.account_id_by_name(typed) else {
-            return (no_such(), view);
+        let named = match self.resolve_account(typed) {
+            Ok(named) => named,
+            Err(unresolved) => return (unresolved.to_string(), view),
         };
+        let account_id = named.id;
         let confirmed = request.field("reset_id");
         if confirmed.is_empty() {
             view.found = self.found(account_id);
-            let message = lang.t("Check the account below, then press the reset button.");
+            let message = format!("{named}: {}", lang.t("Check the account below, then press the reset button."));
             return (message, view);
         }
         if confirmed.parse::<u32>().ok() != Some(account_id) {
@@ -141,18 +138,18 @@ impl Web {
             return (message, view);
         }
         let Some(reset) = self.reset(account_id, peer) else {
-            return (no_such(), view);
+            return (crate::Unresolved::NoMatch.to_string(), view);
         };
         let PasswordReset {
-            login,
+            login: _,
             sessions_ended: ended,
             written,
         } = reset;
         view.typed.clear();
         let message = match written {
-            ResetWrite::Written => lang.tf("The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.", &[("login", &login), ("ended", &ended)]),
-            ResetWrite::Pending => lang.tf("The password of {login} is cleared; {ended} session(s) ended. The database was busy: srp's saver writes it within seconds. Their next sign-in, with any password, sets the new one.", &[("login", &login), ("ended", &ended)]),
-            ResetWrite::Failed(error) => lang.tf("Error: the password of {login} is cleared and {ended} session(s) ended, but only in memory: the database was not written ({error}). srp retries the write; check its log before the player signs in.", &[("login", &login), ("ended", &ended), ("error", &error)]),
+            ResetWrite::Written => lang.tf("The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.", &[("login", &named), ("ended", &ended)]),
+            ResetWrite::Pending => lang.tf("The password of {login} is cleared; {ended} session(s) ended. The database was busy: srp's saver writes it within seconds. Their next sign-in, with any password, sets the new one.", &[("login", &named), ("ended", &ended)]),
+            ResetWrite::Failed(error) => lang.tf("Error: the password of {login} is cleared and {ended} session(s) ended, but only in memory: the database was not written ({error}). srp retries the write; check its log before the player signs in.", &[("login", &named), ("ended", &ended), ("error", &error)]),
         };
         (message, view)
     }
@@ -178,11 +175,12 @@ impl Web {
         if typed.is_empty() {
             return answer("400 Bad Request", "no login".into());
         }
-        let Some((account_id, reset)) = self
-            .store
-            .account_id_by_name(typed)
-            .and_then(|account_id| Some((account_id, self.reset(account_id, peer)?)))
-        else {
+        let account_id = match self.resolve_account(typed) {
+            Ok(named) => named.id,
+            Err(crate::Unresolved::NoMatch) => return answer("404 Not Found", "no such login".into()),
+            Err(several) => return answer("409 Conflict", several.to_string()),
+        };
+        let Some(reset) = self.reset(account_id, peer) else {
             return answer("404 Not Found", "no such login".into());
         };
         match reset.written {
@@ -206,14 +204,14 @@ impl Web {
 pub(crate) fn panel(lang: Lang, view: &super::AdminView) -> String {
     let reset = &view.reset;
     let confirm = match &reset.found {
-        Some(found) if !view.token.is_empty() => {
+        Some(found) if view.signed() => {
             let last_sign_in = match found.last_sign_in {
                 Some(at) => format!("{} {} UTC", date_utc(at), clock_utc(at)),
                 None => lang.t("not since srp started"),
             };
             let last_ip = found
                 .last_ip
-                .map_or_else(|| lang.t("unknown"), |ip| ip.to_string());
+                .map_or_else(|| escape(&lang.t("unknown")), crate::networks::address_html);
             let online = if found.online {
                 lang.t("yes: its game is signed out")
             } else {
@@ -239,7 +237,7 @@ pub(crate) fn panel(lang: Lang, view: &super::AdminView) -> String {
                 lang.t("Last sign-in"),
                 escape(&last_sign_in),
                 lang.t("Last address"),
-                escape(&last_ip),
+                last_ip,
                 lang.t("Signed in now"),
                 escape(&online),
                 found.id,
@@ -252,7 +250,7 @@ pub(crate) fn panel(lang: Lang, view: &super::AdminView) -> String {
         "<div class=\"panel p-password\">\
          <label for=pu>{}</label><input id=pu name=reset_user maxlength=99 value=\"{}\">\
          <small>{}</small><br><button>{}</button>{confirm}</div>",
-        lang.t("User name the player signs in with (not the character name)"),
+        crate::ACCOUNT_FIELD,
         escape(&reset.typed),
         lang.t("Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter."),
         lang.t("Find"),

@@ -14,6 +14,8 @@ package survarium.interfaces
       function dropSlot(manual:Boolean = true) : void;
       
       function reset() : void;
+
+      function isTemponary() : Boolean;
       
       function get highlighted() : Boolean;
       
@@ -28,6 +30,8 @@ package survarium.interfaces
       function get visible() : Boolean;
       
       function set label(value:String) : void;
+      
+      function set keyLabel(value:String) : void;
       
       function invalidateData() : void;
    }

@@ -136,13 +136,32 @@ impl Core<'_> {
                 player_id,
                 match_id,
             } => {
-                let details = self
+                let report = self
                     .results
                     .find(match_id)
-                    .filter(|report| report.player(who.account_id).is_some())
-                    .and_then(|report| report.player_details(player_id));
+                    .filter(|report| report.player(who.account_id).is_some());
+                let details = report.and_then(|report| {
+                    let player = report.player_of_row(player_id)?;
+                    Some((report.player_details(player_id)?, player.account_id, player.body.clone()))
+                });
                 match details {
-                    Some(details) => self.send_made(addr, details),
+                    Some((details, account_id, body)) => {
+                        // The weapons' names of its kits of the match, as
+                        // its account has them now (`item_names`), first.
+                        let names = self
+                            .accounts
+                            .get(account_id)
+                            .map(|account| super::item_names::viewed(&body, &account.locked().item_names))
+                            .unwrap_or_default();
+                        self.send_viewed_names(who, &names);
+                        // Its skills as they are now, before its kits as the
+                        // match left them (`gear::send_skills_of`); none for
+                        // a bot (no account).
+                        if account_id != 0 {
+                            self.send_skills_of(who, account_id);
+                        }
+                        self.send_made(addr, details);
+                    }
                     // Not from an open results screen: the report of a
                     // screen a client may have open is kept
                     // (`Results`, `SHOWN_FOR_SECONDS`), and the client has
@@ -236,6 +255,9 @@ impl Core<'_> {
             } => self.choose_modifier(who, item_id, old_modification_id, new_modification_id),
             // The item and its donor.
             M::Craft { a0, a1 } => self.craft(who, a0, a1),
+            M::SwitchForm { item_id } => self.switch_form(who, item_id),
+            M::RenameItem { item_id, name } => self.rename_item(who, item_id, &name),
+            M::RenameLoadout { loadout, name } => self.rename_loadout(who, loadout, &name),
             // No client runs the tutorial (`session::v026g::tutorial`): its
             // steps are not answered.
             M::TutorialWeaponChosen | M::TutorialStep { .. } | M::SkipTutorial => {
@@ -543,13 +565,14 @@ impl Core<'_> {
         }
     }
 
-    /// `3B 00 <start> <count>`: the ranking rows the page asks for. The
-    /// page opens with `start` 0: the count and the account's own row were
+    /// `3B 00 <start> <count>`: the rows of the Players page (the stock
+    /// ranking page) it asks for, each with its favourite weapon
+    /// (`GameAccounts::ranking`). The page opens with `start` 0: the count and the account's own row were
     /// sent at sign-in, and players who signed up or moved since have
     /// changed them.
     fn ranking(&mut self, who: &Who, start: u32, count: u8) {
         // With no account locked: the ranking locks each in turn.
-        let ranking = self.accounts.ranking();
+        let ranking = self.accounts.ranking(quests::now());
         let from = (start as usize).min(ranking.len());
         let to = (from + usize::from(count)).min(ranking.len());
         if start == 0 {
@@ -565,9 +588,12 @@ impl Core<'_> {
             if let Some(player) = self.player_mut(who.addr) {
                 player.ranked_sent = ranking.len() as u32;
             }
-            if let Some(place) = ranking.iter().position(|row| row.0 == who.account_id) {
-                let row = &ranking[place];
-                self.send(who.addr, lobby::player_elo(place as u32 + 1, row.2, row.3));
+            if let Some(place) = ranking.iter().position(|row| row.account_id == who.account_id) {
+                let own = wire::OwnRow {
+                    place: place as u32 + 1,
+                    favourite: ranking[place].favourite,
+                };
+                self.send(who.addr, wire::player_row(own));
                 // The own place under the list: a right-click on it is the
                 // asker, however the ranking moves.
                 self.ranked_shown(who, place as u32, vec![who.account_id]);
@@ -576,16 +602,15 @@ impl Core<'_> {
         let rows: Vec<Ranked> = ranking[from..to]
             .iter()
             .map(|row| Ranked {
-                name: row.1.clone(),
-                rating: row.2,
-                rating_before: row.3,
+                name: row.name.clone(),
+                favourite: row.favourite,
             })
             .collect();
         // Who each row of the page is: a right-click on it asks for that
         // account's kits by its place (`gear`), whatever moved since.
-        let shown = ranking[from..to].iter().map(|row| row.0).collect();
+        let shown = ranking[from..to].iter().map(|row| row.account_id).collect();
         self.ranked_shown(who, from as u32, shown);
-        self.send_made(who.addr, lobby::elo_list(from as u32, &rows));
+        self.send_made(who.addr, lobby::ranking_list(from as u32, &rows));
     }
 
     /// `3B 00 <start> <count>` with a start of [`lobby::RESERVED_START`] or
@@ -603,10 +628,28 @@ impl Core<'_> {
     /// and its id: kept, shown back in `0xA1`), the shop's "Hide owned" box
     /// (`lobby::shop_filter::SHOP_FILTER_FIRST` and the next two: `shop`),
     /// a faces start (`lobby::faces::FACES_FIRST` to `FACES_LAST`) with the
-    /// face (`faces`);
+    /// face (`faces`), and the action mark with its acknowledgement;
     /// any other gets no answer.
     /// Nothing of the ranking is read, sent or kept for them.
     fn reserved_ranking(&mut self, who: &Who, start: u32, count: u8, now: Instant) {
+        // Every request the client sent before the mark is handled by now,
+        // its pushes or refusal queued first (`lobby-prediction.md`).
+        if start == lobby::REROLL_PREVIEW {
+            if let Some(player) = self.player_mut(who.addr) {
+                player.item_rolls.get_or_insert_with(Default::default);
+            }
+            self.sync_item_rolls(who, None);
+            return;
+        }
+        if start == lobby::ACTION_MARK_START {
+            self.send_made(who.addr, lobby::action_answer(lobby::ActionAnswer::Done));
+            return;
+        }
+        // The movie, started anew, asks for the items' and loadouts' names.
+        if start == lobby::item_names::OWN_NAMES {
+            self.reset_names(who);
+            return;
+        }
         if let Some(pick) = lobby::lobby_pick::LobbyPick::of_start(start) {
             self.lobby_pick(who, pick);
             return;

@@ -44,14 +44,17 @@ use crate::vostok::log::{line, parts, Limited, Piece};
 use crate::vostok::{BakeAsyncOnIssueExit, BakeAsyncOnReadbackExit, BakeAsyncOnResumeExit, BakeAsyncOnSaveExit,
                     Context, Flow, Lock, NoExit, Thread, ThreadBound, ThreadId};
 
-/// Bakes on the GPU at once (their stagings, up to 5.6 MB each).
-const IN_FLIGHT: usize = 8;
+/// Bakes on the GPU at once (their stagings, up to 5.6 MB each, 1.5 MB on
+/// average). 8 made a burst of a player's kit wait for the GPU while
+/// playing (the oldest completed for its place, 13-21 ms, 2026-11-29).
+const IN_FLIGHT: usize = 16;
 /// A bake on the GPU this long is read back waiting.
 const LATE: Ms = Ms::new(1000.0);
 /// A frame's time for completing bakes (each makes its texture from its
 /// DDS, runs its CRC and saves it); the rest complete in the next frames,
-/// oldest first. A frame's first pass always completes one done bake.
-const BUDGET: Ms = Ms::new(6.0);
+/// oldest first. A frame's first pass always completes one done bake (a
+/// completion is 0.4-1.2 ms: one or two a frame).
+const BUDGET: Ms = Ms::new(1.5);
 /// A frame engine_world::tick has not ended in this long counts as ended
 /// (apc's wait loops dispatch with no tick): its budget starts again.
 const FRAME: Ms = Ms::new(100.0);

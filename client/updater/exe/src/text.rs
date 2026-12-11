@@ -10,7 +10,6 @@
 use alloc::format;
 use alloc::string::String;
 
-use updater_logic::download;
 use updater_logic::network;
 use updater_logic::problem::{Fault, Miss};
 use updater_logic::url::Url;
@@ -200,21 +199,19 @@ pub fn http(server: &Url, path: &str, error: &HttpError) -> String {
         HttpError::BadRedirect(location) => {
             format!("{host} redirected {path} to an address the updater does not take: {location}")
         }
-        HttpError::Slow(speed) => format!(
-            "The download from {host} was too slow ({} KB/s over {} minutes). Try again later.",
-            speed / 1024,
-            download::SLOW_WINDOW_MS / 60_000
-        ),
         HttpError::BadRange => {
             format!("{host} answered {path} with another part of the file than was asked for.")
         }
+        HttpError::PastEnd(size) => format!(
+            "{host} has no byte of the file past those downloaded before{}: they are deleted. Try again.",
+            size.map_or_else(String::new, |size| format!(" (it says the file is {size} bytes)"))
+        ),
     }
 }
 
 /// Why one address of a file did not give it, in a few words, for the log
 /// and the list of every address's failure: which timeout, the host not
-/// found or not reached, the status, a web page and its title, too slow,
-/// cut short.
+/// found or not reached, the status, a web page and its title, cut short.
 pub fn reason(error: &HttpError) -> String {
     match error {
         HttpError::Network(step, code) => match (*step, *code) {
@@ -246,13 +243,9 @@ pub fn reason(error: &HttpError) -> String {
         HttpError::BadRedirect(location) => {
             format!("redirect to an address the updater does not take: {location}")
         }
-        HttpError::Slow(speed) => format!(
-            "too slow: {} KB/s over {} minutes (under {} KB/s)",
-            speed / 1024,
-            download::SLOW_WINDOW_MS / 60_000,
-            download::MIN_SPEED / 1024
-        ),
         HttpError::BadRange => "answered another part of the file than was asked for".into(),
+        HttpError::PastEnd(Some(size)) => format!("no byte past those kept (HTTP 416, the file is {size} bytes)"),
+        HttpError::PastEnd(None) => "no byte past those kept (HTTP 416)".into(),
     }
 }
 
@@ -444,6 +437,40 @@ pub fn patches_not_ready() -> String {
      game is not started. Start Skhid.bat (the launcher): it finishes the update, or says \
      what is in the way. Details: the newest game\\logs\\updater_skhid.<date>.log."
         .into()
+}
+
+/// The base step (game\\resources.db made one file, `crate::base`) could
+/// not finish. PLAY stays off.
+pub fn base_failed() -> String {
+    format!(
+        "Skhid could not finish preparing the game's resources (game\\resources.db); the reason \
+         is in the newest game\\logs\\updater_skhid.<date>.log. Start the launcher again, or send \
+         that file to the server's operator.{PLAY_OFF}"
+    )
+}
+
+pub fn base_game_running() -> String {
+    format!(
+        "The game is running, so Skhid could not replace the game's resources \
+         (game\\resources.db). Close the game, then start the launcher again.{PLAY_OFF}"
+    )
+}
+
+/// `updater_skhid.base` beside the updater is not the file the Skhid
+/// archive brings.
+pub fn base_unreadable() -> String {
+    format!(
+        "updater_skhid.base beside the updater cannot be used. It comes with the Skhid archive: \
+         unpack that archive again.{PLAY_OFF}"
+    )
+}
+
+/// None of the base's addresses gave it: each one's host and why.
+pub fn base_download_failed(failures: &str) -> String {
+    format!(
+        "The game's resources (game\\resources.db) could not be downloaded: {failures}. Start \
+         the launcher again: it goes on from where it stopped."
+    )
 }
 
 /// The server lets in only games of revision `need` and up, and the game

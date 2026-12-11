@@ -494,13 +494,27 @@ nothing in hands.
   this client gets no weapon call of ours; the game's reader set_users and
   activates it once the animation player is loaded (0x2DB662..0x2DB67B,
   0x2DB7F3..0x2DB80D), as for any of its own guns, and never initializes
-  it. Only a fresh cook (a late join's) is set_user'd and initialized.
+  it. A fresh cook (a late join's) gets none either (below).
   83Lb41 set_user'd and initialized the used gun too: initialize resets its
   logic to the initial state and enters it (0x2E2A88, 0x2E2A97) outside any
   switch. Not proven the crash's cause (the dumps had no heap); the fallback
   is a fresh cook on re-install. Logged for the next crash (D): every picked
   gun's object address at its cook, registration, install, put-away, let-go,
   re-install and free, with its registry id and slot (`gun 0x...:` lines).
+- **A fresh cook set_user'd by a load** (the 2026-11-28 rev75 crash, and
+  likely the 11-07/11-08 rev50/53 ones at the same assert): a late joiner's
+  record install set_user'd and initialized the gun it cooked. weapon_core::
+  deserialize reads a gun's hands' block (ammo switch, recoil, dispersion,
+  aim, its logic's state, the portable object) only when the reader's own
+  gun has a user (+8h, 0x2E35B1); where the state was written a gun not in
+  hands has none (a switch away deactivate(1)s it, 0x2E2EE0). Place 6 held
+  its own slot 7 (active objects 39/39, active slot 7) with a pick holstered
+  in slot 10: the writer saved that gun in 12 bytes, the joiner read 238
+  (patch 115 skipping the state id 153 it found), slots 13 to 15 and the
+  damage model from 226 bytes past their place, the fifth body part's
+  health -4.06e31, affects 67 at state byte 0x31B. A load now makes no
+  weapon call for any gun: the reader set_users the held one, as for a
+  stock gun never in hands, and binds every gun's retained stack (0x2E3513).
 - **The switch** (`pickup.switch` 0x2D76D0, reached once the held gun is
   ready to be deactivated): every check first, the gun in hands put away
   (above), then the install (the stage 2a moves; the gun under
@@ -620,10 +634,10 @@ cooked gun).
   in its body's drop (a rollback undoing the pickup); a pick the record
   names and the slot lacks is installed without the switch (its gun the
   one let go, else an untaken drop's of the same recipe, else cooked from
-  the recipe's profile kit slot and waited for; set_user and
-  initialize only, held left: 0x2DB62B deactivates the old held object and
-  set_users the new one when they differ, and the inventory reader then
-  finds the slots as the snapshot has them).
+  the recipe's profile kit slot and waited for; no weapon call, held left:
+  0x2DB62B deactivates the old held object and set_users the new one when
+  they differ, and the inventory reader then finds the slots and the users
+  as the snapshot has them).
 - **The crate**: `pickup.can_use` 0x2F809C and `pickup.use_hint` 0x2F80E4
   (before check_resupply's `mov ecx,[eax+10Ch]`): a borrowed stack below its
   refill exits to "available" (0x2F80B3, 0x2F8116); else ECX is a 188h
@@ -824,6 +838,71 @@ over `vostok/pickup.rs` (`drawn_gun`, `gun_name`) and `vostok/ui.rs`
   `check_localization_026g.py`, the carry Ruffle harness
   (`scripts/artefact-carry/check.sh`) on the rebuilt hud movie.
 
+## The hands' animation tree (2026-12-05)
+
+The engine's animation needs, after every load, the object in a player's hands to be one of the
+objects its mixing tree animates. set_object_transform (0x39F690) and get_object_transform (0x39F360)
+find an object's holder with a plain search (find_object_holder 0x392530) that returns the end when
+there is none: tick_animations' write of the hands' transform each tick (0x2D902A, an identity from
+0x33390) then lands 64 bytes past the holders, over the tree's first animation state and node, and a
+read copies 64 bytes from there (the live 0x648efcd0, read of 0 at 0x3B19B2, `arms-race.md`).
+
+- **A world's tree** is bound by the game: base_player::deserialize calls resolve_links (0x395690,
+  at 0x2DB882) when its fifth argument is set, which is the history item's +C0BB9h, set by
+  game_state_history_item::deserialize (0x325134) and cleared by clear_buffers (0x324BCB): an item
+  read from a world. resolve_links binds every holder (+80h, by its role +84h), every node's posed
+  object (+30h, by +5Dh) and its weight and time drivers (+8h/+0Ch by +5Eh, +10h/+14h by +5Fh)
+  through base_player's resolvers: role 0 the player, else the held object (0x2D7D90), the drivers
+  from the held object's vtable +8Ch and +90h (0x2D7D00, 0x2D7D40). It also re-resolves the clips,
+  thresholds and clip times, which a local tree does not need.
+- **A rollback's tree** (an item of this game's own) is not bound: capture_state (0x395AF0) cloned
+  it with the objects' addresses, deserialize_state (0x395B50) restores the clone. Stock never needs
+  more: a registry id names one object for the match. Patch 85 makes the reserved ids name copies,
+  and a load installs the copy its rules give: the one its pick had ([`Served`], the latest two
+  picks), else the first idle copy of the recipe, else a fresh cook. So the held copy can differ
+  from the one the history's tree names: a respawn retaking its own copy (the live crash), a copy
+  another place took within the history's reach and whose player state is read after (places are
+  read in order), a copy's third pick, a stray copy, no idle copy. In each the tree animated a copy
+  nobody holds (no user), and the hands' transform went past its holders.
+- **The bind** (`pickup.animation_restored`, 0x2DB7F3: after deserialize_state and the held
+  object's read 0x2DB654, before its activate 0x2DB80D), for a tree of this game's own, by what it
+  has of the hands against the held object:
+  - the held object is one of its holders (or nothing is held and it names nothing): untouched;
+  - another object, or 0, in its holders of the hands' role: bound as resolve_links binds a world's,
+    by role: every holder of the hands' role and every node posing the hands (+30h) set to the held
+    object, every weight and time driver (+8h/+0Ch, +10h/+14h; FFh none) to what the held object's
+    vtable +8Ch and +90h give for its role ({0, 0} for role 0), as base_player's resolvers call them
+    (the weapon's 0x2E4300: role 1 its core's user, 2 and 3 the gun's recoil drivers, 4 and up a part
+    of its core, +278h + 18h x role, 0x340BC0; 0x2E4380: the gun's shake). No clip, threshold or
+    time is touched. Pointers only, never in a world: every game computes the same;
+  - nothing in hands while the tree names an object for them: a reinstall refused
+    (LoadedNotInstalled: no copy had or made in time, an install refused, a record that does not
+    decode), whose reserved registry entry the restore emptied. Left as restored and logged: the
+    per-tick write of the hands' transform skips an empty hand (0x2D9030), the game is out of step as
+    the log of the refusal says, and a resync's world (bound by resolve_links) repairs it;
+  - a held object of a class without a gun's drivers: left as restored and logged. Only the client
+    weapon (0xA04174) and the weapon core (0xA11094) have the getters 0x2E4300 / 0x2E4380 at +8Ch /
+    +90h (the exe's only two vtables holding them); another class's slots are other functions (the
+    battery's +90h is an int3), and only guns' copies change under a registry id;
+  - a held gun and no holder of the hands' role at all: while it is animated (+0Dh, tested at
+    0x2D9034) its transform would be written past the holders. A load of this game's own never makes
+    it (the held id it reads was saved with that tree: no hands in the tree, no held object), so the
+    game stops with a log line rather than write there; not animated, nothing is written: logged.
+- **Pick history** (`Served`) no longer keeps the engine safe; it keeps the copy every client
+  that did not roll back has (rev47's 0x5bfde2e7: another copy split the clients).
+- 83Lb41's three crashes (2026-11-01, 0x298252: a weapon sound event read a cleared user's +116h,
+  each after a rollback re-installed a replacement pickup's old gun, before any pick history): a
+  re-installed copy that was not the history tree's left the tree animating a copy with no user,
+  which fits; the route from the tree's events to that copy's sound handler is not traced and the
+  dumps had no heap: likely the same class, not proven.
+- Checked in `check_arms_race_026g.py` (Unicorn, the reconcile and the hook run whole over
+  made-up trees): after each load the held gun is the tree's (the game's own find_object_holder
+  finds it, every driver is what the held gun's own vtable gives) for a copy's third pick, a handover
+  read in place order, a hands holder of 0, a fresh cook; a refused reinstall (empty hands) goes on
+  with the tree untouched; a world's tree is left to resolve_links; a held battery is left alone (no
+  driver called); a held gun with no hands holder stops the game when animated and goes on when not. The held object is read through the registry as the reader does. Without the hook
+  the binding cases fail. Not run in a game.
+
 ## The facts the install was built from (read in the exe)
 
 - **Snapshot record.** A 12-byte record (`weapon_pickup::Record`) after the
@@ -979,7 +1058,9 @@ policy, the cache, the log) over `vostok/gun_cook.rs` (the cook).
   `death hook: place P life L at T ms` and `its body left the world: ...` are
   said once for each death and removal: a rollback runs both hooks again at
   each tick it simulates again (the owner's log of 2026-11-09: 13 064 and
-  7 977 such lines in its last 3 MB).
+  7 977 such lines in its last 3 MB). Once a life (2026-11-21): keyed by the
+  time as well, a rollback that replays the removal at other ticks said it
+  again at each (a local match of 2026-11-21: 106 lines for one respawn).
 - **Checked:** `check_weapon_pickup_026g.py` (Unicorn) runs the death, the
   frame's step and the destruction of the built exe with the game's own
   profile code, match_options, boost binder and invoker: the query and its
@@ -1079,9 +1160,9 @@ match client's packet pool, `match_client_impl` 0x385910, filling while the game
 symptom.)
 
 A frozen game's backtrace (winedbg) shows arena addresses (the `.srpx` arena at 0xA42D000). The
-block is the one of `arena_026g.lock.json` whose `va`/`size` hold it; the lock keeps only global
-symbols, so for the function link the arena again (the same sources give the same bytes, which
-`--check` proves) and take the nearest symbol below, locals too:
+block is the one `python link_026g.py` prints whose VA and size hold it; it prints only global
+symbols (`--symbols`), so for the function link the arena again (the same sources give the same
+bytes: compare its SHA-256 with the release's record) and take the nearest symbol below, locals too:
 
     cd srp-026g/client-patches && nix develop .. --command python -c "import sys, link_026g as l, \
     patch_026g as b; x = l.link(b.ARENA, b.ARENA_VA, b.ARENA_LIMIT); a = int(sys.argv[1], 16); \

@@ -48,6 +48,7 @@ impl DailyKicks {
         let ban = seconds.map(|seconds| Ban {
             until: Some(now.saturating_add(seconds)),
             reason: format!("AFK: {count} kicks in one UTC day"),
+            told: None,
         });
         (Self { day, count }, ban)
     }
@@ -148,6 +149,7 @@ mod tests {
             let existing = Ban {
                 until,
                 reason: "admin".into(),
+                told: None,
             };
             store.ban_account(id, existing.clone());
             assert!(store.record_afk_kick_at(id, 1).is_none());
@@ -163,7 +165,7 @@ mod tests {
             let store = std::sync::Arc::new(SessionStore::new());
             let signed_in = store
                 .sign_in_from(
-                    "idle",
+                    &"idle".parse().unwrap(),
                     b"pw",
                     "127.0.0.1".parse().unwrap(),
                     std::time::Instant::now(),

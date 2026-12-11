@@ -6,9 +6,15 @@ package survarium.constants
       public static const NEW_ITEMS_COUNT_CHANGED:String = "newItemsCountChanged";
       
       public static const RENAME:String = "rename";
+
+      // an inventory tile's rename icon clicked (item-names.md)
+      public static const ITEM_RENAME:String = "itemRename";
       
       public static const SKILL_UPDATE:String = "skillUpdate";
       
+      // A right click on a skill with points: CharWindow takes one back or refuses.
+      public static const SKILL_TAKE_BACK:String = "skillTakeBack";
+
       public static const SHOW_ANTISKILLS:String = "showAntiskills";
       
       public static const HIDE_ANTISKILLS:String = "hideAntiskills";

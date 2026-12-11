@@ -1,0 +1,4 @@
+# font	style	from	# glyphs.TEXT a font lacks, from the same font in that tree's original (tools/actionscript/README.md, "Fonts")
+Tahoma	regular	hud	# toggle buttons, the profile's tips and the settings window (InventoryToggleButton, SrvProfileTipRenderer)
+Arial	regular	hud	# the settings' check boxes (CheckBoxSkinnedGraphic)
+Calibri	regular	login_menu	# the name warning (enter_name_warning: 2 glyphs) and TextFormat texts

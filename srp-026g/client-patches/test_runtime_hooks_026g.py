@@ -77,6 +77,7 @@ struct Frame { value: u32 }
 struct Context<'a>(&'a mut Frame);
 impl<'a> Context<'a> { unsafe fn new(f: &'a mut Frame) -> Self { Self(f) } }
 enum NoExit {}
+mod cpu { pub struct Variant; } // simd_variants() names it (patch 293), with no variant here
 enum Flow<E> { Continue, Skip, Exit(E) }
 mod generated { use super::*; include!("generated.rs"); }
 mod first {

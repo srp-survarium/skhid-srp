@@ -54,8 +54,8 @@ pub const INVENTORY_SLOT: u8 = 100;
 pub const SHOP_SLOT: u8 = 200;
 
 /// The place of `46 08` that srp's reroll window sends for "keep the old
-/// one" (`MessageRerollItem`, `RerollChoice.KEEP_OLD`): none of the three
-/// offered is taken (`docs/notes/reroll-keep-old.md`). The exe sends the
+/// one" (`MessageRerollItem`, `RerollChoice.KEEP_OLD`): the place after the
+/// three a reroll offers at most, none of them taken (`docs/notes/reroll-keep-old.md`). The exe sends the
 /// place as Flash gives it (0x29FF7A).
 pub const KEEP_OLD_MODIFICATION: u32 = 3;
 
@@ -243,8 +243,8 @@ pub enum ClientMessage {
     /// `46 07`: change a modification. Its last byte, the stock window's
     /// "paid in gold", is read and not kept: srp has one payment, silver.
     RerollModifier { item_id: u32, modification_id: u32 },
-    /// `46 08`: take one of the three offered. `new_modification_id` is
-    /// its place among them (0..=2), not an id (`items.md` §3), or
+    /// `46 08`: take one of those offered. `new_modification_id` is
+    /// its place among them (0..=2, fewer places with fewer offered), not an id (`items.md` §3), or
     /// [`KEEP_OLD_MODIFICATION`]: none of them.
     ChooseModifier {
         item_id: u32,
@@ -259,6 +259,22 @@ pub enum ClientMessage {
     /// (0x2A4678) and waits for the inventory (`89`): `tutorial_model`.
     /// (No weapon is chosen yet, whatever the name says.)
     TutorialWeaponChosen,
+    /// `46 0B <item>`: srp's own, from the lobby movie's
+    /// `srp_switch_form(item)` (a client patch): switch the item to its other
+    /// form (`docs/notes/visor-switch.md`). No stock client sends it.
+    SwitchForm { item_id: u32 },
+    /// `46 0C <item> <str name>`: srp's own, from the lobby movie's
+    /// `srp_rename_item(item, name)` (a client patch): name a weapon or a
+    /// piece of armour (`docs/notes/item-names.md`); an empty name is its
+    /// stock name again. No stock client sends it.
+    RenameItem { item_id: u32, name: String },
+    /// `46 0D <u32 loadout> <str name>`: srp's own, from the lobby movie's
+    /// `srp_rename_loadout(loadout, name)` (the same client patch): name a
+    /// loadout; an empty name is "Loadout N" again.
+    RenameLoadout {
+        loadout: super::presets::Loadout,
+        name: String,
+    },
 
     /// `47 00`: buy `count` steps of an item (a clip of ammo, else one
     /// item) from `faction`.
@@ -410,6 +426,8 @@ pub enum ParseError {
     UnknownSubType { id: u8, sub: u8 },
     /// Neither a report reason nor a compliment from the menu.
     InvalidComment { kind: u8, reason: u8 },
+    /// A loadout rename (`46 0D`) of a number that is no loadout.
+    NoSuchLoadout(u32),
     /// The body ends inside a field.
     Truncated { id: u8 },
     /// The message was read whole and bytes are left. Nothing in the notes
@@ -431,6 +449,7 @@ impl fmt::Display for ParseError {
             Self::InvalidComment { kind, reason } => {
                 write!(f, "invalid player comment {kind}/{reason}")
             }
+            Self::NoSuchLoadout(number) => write!(f, "loadout {number} does not exist"),
             Self::Truncated { id } => write!(f, "lobby message {id:#04X} is cut short"),
             Self::Trailing { extra, .. } => write!(f, "{extra} bytes after a lobby message"),
         }
@@ -742,6 +761,18 @@ fn parse_inventory(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
             M::Craft { a0, a1 }
         }
         0x0A => M::TutorialWeaponChosen,
+        0x0B => M::SwitchForm { item_id: r.u32()? },
+        0x0C => M::RenameItem {
+            item_id: r.u32()?,
+            name: r.str()?,
+        },
+        0x0D => {
+            let number = r.u32()?;
+            M::RenameLoadout {
+                loadout: super::presets::Loadout::from_number(number).ok_or(ParseError::NoSuchLoadout(number))?,
+                name: r.str()?,
+            }
+        }
         sub => return Err(r.unknown_sub(sub)),
     })
 }

@@ -1,0 +1,27 @@
+# Patch 240: the ambient occlusion draws 0.69d's contact occlusion
+# (srp-026g/shaders/sm_4_0/ssao_contact.ps) instead of 0.26g's screen-space
+# programs, on every map whose environment's ao_radius is 0 or more; a map with
+# it below 0 keeps 0.26g's (ao_contact.rs; renderer-026g.md 5.6). The sites
+# are sites_026g.tsv's.
+name = "ao_contact"
+patch = 240
+
+[[hook]]
+site = "ssao_accumulation.begin_pass0"
+handler = "on_pass0"
+
+[[hook]]
+site = "ssao_accumulation.begin_pass1"
+handler = "on_pass1"
+
+[[hook]]
+site = "ssao_accumulation.compiled"
+handler = "on_compiled"
+
+[[hook]]
+site = "ssao.technique"
+handler = "on_technique"
+
+[[hook]]
+site = "ssao.parameters"
+handler = "on_parameters"

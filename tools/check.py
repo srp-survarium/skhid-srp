@@ -4,9 +4,14 @@
                                 (committed, staged, unstaged and untracked changes)
     tools/check <name|glob>...  those checks, affected or not ('cargo:*' every crate)
     tools/check --list          the manifest, and what the current change selects
+    tools/check --exe-inputs    the repo globs the patched exe is built from (`{exe_inputs}`), one a line
     --no-cache                  run even when a pass on the same inputs is recorded
     --base <rev>                compare with <rev> instead of the merge-base with origin/main
     -v                          stream each check's output (default: a log, its tail on failure)
+
+Four checks run at once (one with -v), the longest first (by its last pass), and the checks that
+build the content (tools/checks/build_content.sh among their inputs) one at a time; each prints
+`ran ...` as it ends.
 
 The checks are tools/checks.tsv (its header says the format). A check's key is a sha256 of its row
 (name, inputs, command) and of the content of every file its inputs match in the working tree, so a
@@ -15,6 +20,7 @@ is shared by every worktree, and its entries are safe to delete. Failures are ne
 Exit status: 0 every check passed, 1 a check failed, 2 a usage or manifest error.
 """
 import argparse
+import concurrent.futures
 import fnmatch
 import hashlib
 import json
@@ -30,6 +36,8 @@ import tomllib
 
 TAIL_LINES = 40
 LINE_WIDTH = 240  # a failure's tail: its last lines, each cut to this
+JOBS = 4          # checks at once: most are one Python or one test binary (release 82: 99 checks, 72 min one by one)
+CONTENT_BUILD = 'tools/checks/build_content.sh'   # an input of the checks that build the content: one at a time
 
 
 def git(root, *args):
@@ -82,8 +90,9 @@ class Check:
 
 
 class Manifest:
-    def __init__(self, checks, ignore):
+    def __init__(self, checks, ignore, exe):
         self.checks, self.ignore = checks, ignore
+        self.exe = [w for w in exe if not w.startswith(('{main}/', '~/', '/', '!'))]  # the repo's own
 
 
 def workspace_crates(root):
@@ -154,6 +163,28 @@ def included_files(root, crate_dir):
     return words
 
 
+def arena_crates(root):
+    """The crates outside client-patches the exe's arena is built from: every one its manifests name
+    by `path`, transitively (as link_026g.py follows them), and the files their sources include."""
+    patches = root / 'srp-026g' / 'client-patches'
+    todo = [m for m in patches.rglob('Cargo.toml') if 'target' not in m.relative_to(patches).parts]
+    seen = set()
+    while todo:
+        manifest = todo.pop().resolve()
+        if manifest in seen:
+            continue
+        seen.add(manifest)
+        for dep in re.findall(r'path\s*=\s*"([^"]+)"', manifest.read_text()):
+            if (manifest.parent / dep / 'Cargo.toml').is_file():
+                todo.append(manifest.parent / dep / 'Cargo.toml')
+    words = set()
+    for manifest in seen:
+        if not manifest.parent.is_relative_to(patches):
+            words.add(manifest.parent.relative_to(root).as_posix() + '/**')
+        words |= included_files(root, manifest.parent)
+    return sorted(words)
+
+
 def read_manifest(root, main):
     path = root / 'tools' / 'checks.tsv'
     rows = []
@@ -168,8 +199,13 @@ def read_manifest(root, main):
         rows.append((number, *[f.strip() for f in fields], *([''] * (4 - len(fields)))))
     crates = None
     checks, extras, ignore = {}, {}, []
+    exe = [w for _, name, inputs, _, _ in rows if name == 'exe' for w in inputs.split()]
+    if exe:
+        exe += arena_crates(root)
     for number, name, inputs, command, notes in rows:
-        words = inputs.split()
+        words = [x for w in inputs.split() for x in (exe if w == '{exe_inputs}' else [w])]
+        if name == 'exe':
+            continue
         if name == 'ignore':
             ignore += [glob_regex(w) for w in words]
             continue
@@ -194,7 +230,7 @@ def read_manifest(root, main):
         for _, words in rows_of:
             checks[name][0] = checks[name][0] + words
     return Manifest([Check(name, Inputs(words, main), command, notes)
-                     for name, (words, command, notes) in checks.items()], ignore)
+                     for name, (words, command, notes) in checks.items()], ignore, exe)
 
 
 def blob_id(path):
@@ -270,13 +306,38 @@ def cache_dir():
     return Path(os.environ.get('XDG_CACHE_HOME') or Path.home() / '.cache') / 'skhid-checks'
 
 
+def prune_work(slug, keep):
+    """Removes this check's earlier work folders that no live run owns: a failed run's folder stays
+    until the check runs again, so each check keeps at most its newest failure's."""
+    for folder in Path(tempfile.gettempdir()).glob(f'check-{slug}-*'):
+        if folder == keep or not folder.is_dir():
+            continue
+        try:
+            pid = int((folder / '.check-pid').read_text())
+        except (OSError, ValueError):
+            pid = None
+        if pid is None and time.time() - folder.stat().st_mtime < 6 * 3600:
+            continue  # a folder of a tools/check before this rule: removed once it is 6 h old
+        if pid is not None:
+            try:
+                os.kill(pid, 0)
+                continue
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                continue
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def run_check(check, key, root, verbose):
-    """Runs the command from the repo root; $CHECK_WORK is a new folder, removed after a pass."""
+    """Runs the command from the repo root; $CHECK_WORK is a new folder, removed after a pass. A
+    failure's folder is kept for its log's reader until the same check runs again."""
     logs = cache_dir() / 'logs'
     logs.mkdir(parents=True, exist_ok=True)
     slug = re.sub(r'[^A-Za-z0-9_.-]', '_', check.name)
     log = logs / f'{slug}-{key[:12]}.log'
     work = Path(tempfile.mkdtemp(prefix=f'check-{slug}-'))
+    (work / '.check-pid').write_text(str(os.getpid()))
     env = dict(os.environ, CHECK_WORK=str(work), PYTHON=sys.executable,
                PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''))
     start = time.monotonic()
@@ -294,6 +355,7 @@ def run_check(check, key, root, verbose):
                                     stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL).returncode
     if status == 0:
         shutil.rmtree(work, ignore_errors=True)
+    prune_work(slug, work)
     return status, time.monotonic() - start, log, work
 
 
@@ -302,6 +364,7 @@ def main(argv=None):
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('names', nargs='*', help='checks to run (globs), affected or not')
     parser.add_argument('--list', action='store_true')
+    parser.add_argument('--exe-inputs', action='store_true')
     parser.add_argument('--no-cache', action='store_true')
     parser.add_argument('--base')
     parser.add_argument('-v', '--verbose', action='store_true')
@@ -314,6 +377,9 @@ def main(argv=None):
     except (OSError, ValueError, KeyError, tomllib.TOMLDecodeError) as error:
         print(f'tools/check: {error}', file=sys.stderr)
         return 2
+    if args.exe_inputs:
+        print('\n'.join(manifest.exe))
+        return 0
     tree = Tree(root)
 
     base = args.base
@@ -351,25 +417,27 @@ def main(argv=None):
             print(f'not covered: {path}')
 
     passes = cache_dir() / 'pass'
-    failed = False
+    todo = []
     for check in manifest.checks:
         if check not in selected:
             if not args.names:
                 print(f'not affected {check.name}')
             continue
         key = check_key(check, tree)
-        record = passes / key
-        if record.exists() and not args.no_cache:
+        if (passes / key).exists() and not args.no_cache:
             print(f'cached pass {check.name} ({key[:12]})')
             continue
-        print(f'running {check.name} ...', flush=True)
-        status, seconds, log, work = run_check(check, key, root, args.verbose)
+        todo.append((check, key))
+
+    failed = False
+    for check, key, (status, seconds, log, work) in run_all(todo, root, args.verbose, passes):
         if status == 0 and check_key(check, Tree(root)) != key:
             print(f'ran pass {check.name} ({seconds:.1f} s; its inputs changed while it ran: not recorded)')
         elif status == 0:
             passes.mkdir(parents=True, exist_ok=True)
-            record.write_text(json.dumps({'check': check.name, 'command': check.command, 'seconds': round(seconds, 1),
-                                          'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'tree': str(root)}) + '\n')
+            (passes / key).write_text(json.dumps({'check': check.name, 'command': check.command,
+                                                  'seconds': round(seconds, 1), 'at': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
+                                                  'tree': str(root)}) + '\n')
             print(f'ran pass {check.name} ({seconds:.1f} s, {key[:12]})')
         else:
             failed = True
@@ -377,8 +445,53 @@ def main(argv=None):
                 lines = log.read_text(errors='replace').splitlines()
                 for line in lines[-TAIL_LINES:]:
                     print(f'  | {line[:LINE_WIDTH]}' + (' ...' if len(line) > LINE_WIDTH else ''))
-            print(f'ran FAIL {check.name} (exit {status}, {seconds:.1f} s; log {log}, work {work})')
+            print(f'ran FAIL {check.name} (exit {status}, {seconds:.1f} s; log {log}, work {work})', flush=True)
     return 1 if failed else 0
+
+
+def last_seconds(passes):
+    """{check name: how long its newest recorded pass took}."""
+    newest = {}
+    for record in passes.glob('*') if passes.is_dir() else ():
+        try:
+            entry = json.loads(record.read_text())
+            at = record.stat().st_mtime
+        except (OSError, ValueError):
+            continue
+        if entry.get('check') and at > newest.get(entry['check'], (0, 0))[0]:
+            newest[entry['check']] = (at, entry.get('seconds', 0))
+    return {name: seconds for name, (_, seconds) in newest.items()}
+
+
+def run_all(todo, root, verbose, passes):
+    """Runs the checks, JOBS at once (one at a time with -v, whose output streams), the longest
+    first by their last pass (a check never passed counts as the longest), and a content build's
+    checks (CONTENT_BUILD among their inputs: each ~8 GB and every core) one at a time; yields
+    (check, key, run_check's result) as each ends."""
+    seconds = last_seconds(passes)
+    queue = sorted(todo, key=lambda item: -seconds.get(item[0].name, float('inf')))
+    jobs = 1 if verbose else JOBS
+    running = {}
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        while queue or running:
+            content_busy = any(content_build(check) for check, _ in running.values())
+            for item in list(queue):
+                if len(running) >= jobs:
+                    break
+                if content_build(item[0]) and content_busy:
+                    continue
+                queue.remove(item)
+                content_busy = content_busy or content_build(item[0])
+                print(f'running {item[0].name} ...', flush=True)
+                running[pool.submit(run_check, item[0], item[1], root, verbose)] = item
+            done, _ = concurrent.futures.wait(running, return_when=concurrent.futures.FIRST_COMPLETED)
+            for future in done:
+                check, key = running.pop(future)
+                yield check, key, future.result()
+
+
+def content_build(check):
+    return CONTENT_BUILD in check.inputs.words
 
 
 if __name__ == '__main__':

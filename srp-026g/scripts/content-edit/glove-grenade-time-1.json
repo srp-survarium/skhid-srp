@@ -1,0 +1,52 @@
+{
+  "_about": "Glove grenade throw time from 0.69, five ranks (1420-1424). Type 51 enables the roll on gloves. Card property 185 uses the stock hand icon. The item cook needs the parameter present before applying the roll.",
+  "add_entry": [
+    {"files": "gameplay/static_game_parameters.options", "list": "ui_properties", "after": {"prop_id": 184}, "like": {"prop_id": 179}, "values": {"prop_id": 185, "prop_name": "st_srp_grenade_throw_time"}}
+  ],
+  "add_value": [
+    {"table": "parameters", "key": "srp_grenade_throw_time_modifier", "value": 0.0, "files": [
+      "gameplay/items/armour/gloves/blackmarket_gloves_1.options",
+      "gameplay/items/armour/gloves/blackmarket_gloves_2.options",
+      "gameplay/items/armour/gloves/blackmarket_gloves_6.options",
+      "gameplay/items/armour/gloves/blackmarket_gloves_8.options",
+      "gameplay/items/armour/gloves/blackmarket_gloves_9.options",
+      "gameplay/items/armour/gloves/duty_exo_026.options",
+      "gameplay/items/armour/gloves/edge_gloves_2.options",
+      "gameplay/items/armour/gloves/edge_gloves_3.options",
+      "gameplay/items/armour/gloves/edge_gloves_4.options",
+      "gameplay/items/armour/gloves/edge_gloves_5.options",
+      "gameplay/items/armour/gloves/edge_gloves_6.options",
+      "gameplay/items/armour/gloves/eq046_blackmarket_gloves_10.options",
+      "gameplay/items/armour/gloves/eq046_blackmarket_gloves_5.options",
+      "gameplay/items/armour/gloves/eq046_edge_gloves_5.options",
+      "gameplay/items/armour/gloves/eq046_edge_gloves_7.options",
+      "gameplay/items/armour/gloves/eq046_renesanse_gloves_3.options",
+      "gameplay/items/armour/gloves/eq046_renesanse_gloves_5.options",
+      "gameplay/items/armour/gloves/eq046_renesanse_gloves_6.options",
+      "gameplay/items/armour/gloves/eq046_renesanse_gloves_7.options",
+      "gameplay/items/armour/gloves/eq069_snow_20_gloves_7.options",
+      "gameplay/items/armour/gloves/freedom_exo_026.options",
+      "gameplay/items/armour/gloves/renesanse_gloves_1.options",
+      "gameplay/items/armour/gloves/renesanse_gloves_4.options",
+      "gameplay/items/armour/gloves/renesanse_gloves_5.options",
+      "gameplay/items/armour/gloves/renesanse_gloves_6.options",
+      "gameplay/items/armour/gloves/scavenger_gloves_1.options",
+      "gameplay/items/armour/gloves/scavenger_gloves_10.options",
+      "gameplay/items/armour/gloves/scavenger_gloves_2.options",
+      "gameplay/items/armour/gloves/scavenger_gloves_5.options",
+      "gameplay/items/armour/gloves/scavenger_gloves_6.options",
+      "gameplay/items/armour/gloves/scavenger_gloves_7.options",
+      "gameplay/items/armour/gloves/scavenger_gloves_8.options",
+      "gameplay/items/armour/gloves/scavenger_gloves_9.options",
+      "gameplay/items/armour/gloves/stk2_loner_026_hand.options",
+      "gameplay/items/armour/gloves/stk2_novice_026_hand.options"
+    ]}
+  ],
+  "append_entry": [
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 195, "unique_key": "id", "value": {"drop_weight": 10, "lobby_info": {"srp_grenade_throw_time_modifier": -0.02}, "ui_desc": {"name": "st_srp_grenade_throw_time", "icon": 13, "props_list": [{"prop_value": "-0.02", "prop_id": 185}]}, "type_mask": "0000000000000000000000000000000000000000000000000001", "type_requirements_mask": "0000000000000000000000000000000000000000000000000001", "id": 1420, "modifiers": [{"path": ["parameters", "srp_grenade_throw_time_modifier"], "value": -0.02, "type": 1}]}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 196, "unique_key": "id", "value": {"drop_weight": 8, "lobby_info": {"srp_grenade_throw_time_modifier": -0.04}, "ui_desc": {"name": "st_srp_grenade_throw_time", "icon": 13, "props_list": [{"prop_value": "-0.04", "prop_id": 185}]}, "type_mask": "0000000000000000000000000000000000000000000000000001", "type_requirements_mask": "0000000000000000000000000000000000000000000000000001", "id": 1421, "modifiers": [{"path": ["parameters", "srp_grenade_throw_time_modifier"], "value": -0.04, "type": 1}]}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 197, "unique_key": "id", "value": {"drop_weight": 6.4, "lobby_info": {"srp_grenade_throw_time_modifier": -0.06}, "ui_desc": {"name": "st_srp_grenade_throw_time", "icon": 13, "props_list": [{"prop_value": "-0.06", "prop_id": 185}]}, "type_mask": "0000000000000000000000000000000000000000000000000001", "type_requirements_mask": "0000000000000000000000000000000000000000000000000001", "id": 1422, "modifiers": [{"path": ["parameters", "srp_grenade_throw_time_modifier"], "value": -0.06, "type": 1}]}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 198, "unique_key": "id", "value": {"drop_weight": 5.12, "lobby_info": {"srp_grenade_throw_time_modifier": -0.08}, "ui_desc": {"name": "st_srp_grenade_throw_time", "icon": 13, "props_list": [{"prop_value": "-0.08", "prop_id": 185}]}, "type_mask": "0000000000000000000000000000000000000000000000000001", "type_requirements_mask": "0000000000000000000000000000000000000000000000000001", "id": 1423, "modifiers": [{"path": ["parameters", "srp_grenade_throw_time_modifier"], "value": -0.08, "type": 1}]}},
+    {"file": "gameplay/items/modifications/modifications.options", "list": "modifications", "expected_count": 199, "unique_key": "id", "value": {"drop_weight": 4.096, "lobby_info": {"srp_grenade_throw_time_modifier": -0.1}, "ui_desc": {"name": "st_srp_grenade_throw_time", "icon": 13, "props_list": [{"prop_value": "-0.10", "prop_id": 185}]}, "type_mask": "0000000000000000000000000000000000000000000000000001", "type_requirements_mask": "0000000000000000000000000000000000000000000000000001", "id": 1424, "modifiers": [{"path": ["parameters", "srp_grenade_throw_time_modifier"], "value": -0.1, "type": 1}]}}
+  ]
+}

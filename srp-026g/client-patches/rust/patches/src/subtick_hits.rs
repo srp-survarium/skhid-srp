@@ -19,15 +19,15 @@
 //!   resynced one's too, puts him back alike. A step the world took in parts
 //!   (an off-grid input splits it) is the last part's: a crossing before
 //!   it puts him back by that part's whole move, no further.
-//! - Translation only: his bones keep the step's pose about his root.
+//! - The pose is the step's end one (the native lazy pose at the bullet's
+//!   query), with the character's signed turn of that time.
 //! - Nothing of the physics world is moved: he is tested at a copy of his
 //!   transform (vostok::ray_test). The level is tested at the step's end as
 //!   before; a ray whose closest hit the game gave is a hit model is traced
 //!   again for the level alone, and every player near it is tested, each
 //!   where he stood, the closest hit winning (ties to the level, then to
 //!   the lower place).
-//! - Nobody moved (or nobody near the ray did): the game's own result,
-//!   untouched.
+//! - With no movement near the ray, keep the game's result.
 
 #![forbid(unsafe_code)]
 

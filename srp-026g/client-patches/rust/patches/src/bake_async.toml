@@ -25,6 +25,8 @@ handler = "on_save"
 [[hook]]
 site = "bake.free"
 handler = "on_free"
+# before patch 70's look at what the tail listed (bake_cache.toml, order 1)
+order = 0
 
 # compress_mip, a level copied to its staging: kept, not mapped
 [[hook]]
@@ -51,3 +53,5 @@ handler = "on_exit"
 [[hook]]
 site = "save.freed"
 handler = "on_save_freed"
+# before patch 70's (bake_cache.toml, order 1)
+order = 0

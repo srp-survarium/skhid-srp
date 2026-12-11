@@ -23,20 +23,33 @@
 //!
 //! It grows with what the patches need, and no further.
 
+pub mod attachments;
+pub mod reload;
+pub mod weapon_view;
+pub mod weapon_animations;
 pub mod back_buffer;
 pub mod baker;
+pub mod aim;
 pub mod breadcrumbs;
 pub mod bullet;
 pub mod explosion;
 pub mod files;
 pub mod footstep;
+pub mod zone_guard;
+pub mod material;
+pub mod freeze;
+pub mod desync;
 pub mod camera;
 pub mod carry_runtime;
+pub mod weapon_hide;
+pub mod match_objects;
+pub mod observer_turn;
 pub mod carry_ground;
 pub mod carry_flower;
 mod cell;
 pub mod clipboard;
 pub mod clock;
+pub mod logic_pace;
 pub mod console;
 pub mod text_edit;
 pub mod debug_lines;
@@ -44,49 +57,91 @@ pub mod shape;
 pub mod contact;
 pub mod console_view;
 pub mod controller;
+pub mod cpu;
 pub mod crc32;
 mod context;
 pub mod draw;
 pub mod headwear;
+pub mod grenade_icons;
 pub mod hit_marker;
+pub mod world_event;
 mod hook;
 mod hud_input;
 mod input;
 pub mod inventory;
+pub mod quick_keys;
 mod keyboard;
 pub mod keyboard_layout;
+pub mod key_text;
 pub mod language;
 pub mod lobby;
 pub mod lobby_camera;
 pub mod lobby_menu;
+mod lobby_call;
+pub use lobby_call::{LobbyCall, LobbyInventory, LobbyItem, Loadout, NotGiven, NotSent, WireName};
 pub mod login;
 pub mod openssl;
 pub mod mouse;
+pub mod mouse_device;
+pub mod raw_mouse;
+pub mod match_input;
+pub mod game_log;
 pub mod log;
 pub mod run_log;
 pub mod melee;
 pub mod battery;
+pub mod artefact_hunt;
+pub mod arms_race;
+pub mod catch_battery;
+pub mod round_countdown;
 pub mod memory;
 pub mod memory_profile;
+pub mod models_tree;
+pub mod grass_tree;
+pub mod particle;
 mod options;
 pub mod parse;
 pub mod resources;
 pub mod skin_cook;
 pub mod renderer;
+pub mod display;
 pub mod render_stage;
+pub mod probe_tiers;
+pub mod perf;
+pub mod ssao;
 pub mod effect_compile;
+pub mod scaleform_staging;
+pub mod material_effects;
+pub mod names;
 pub mod gun_cook;
 pub mod pickup;
+pub mod player_kit;
+pub mod profile_kit;
+pub mod use_prompt;
 pub mod use_scan;
 pub mod streaming;
+pub mod tasks;
+pub mod texture_pool;
+pub mod occlusion;
+pub mod motion_vectors;
+pub mod sun_cascades;
+pub mod shadow_cache;
+pub mod shadow_casters;
+pub mod sun_shadow_mask;
+pub mod movement;
+pub mod srp_modifiers;
 pub mod ray_test;
 mod rt;
 pub mod sound;
+pub mod room_sound;
 pub mod step;
 pub mod system;
 pub mod modules;
 pub mod executable;
+pub mod file_check;
 pub mod module_watch;
+pub(crate) mod input_report;
+pub(crate) mod system_report;
 pub mod voices;
 pub mod voice;
 pub mod settings;
@@ -97,6 +152,7 @@ pub mod trig;
 pub mod types;
 mod upgrades;
 pub mod world;
+mod roster;
 mod world_load;
 mod ui;
 pub mod match_rules;
@@ -116,7 +172,7 @@ mod generated {
     #[allow(unused_imports)]
     use crate::raw;
     #[allow(unused_imports)]
-    use super::{RenderVisual, ObjectLight, ObjectAmbientLight, ObjectParticleVisual, GameScene};
+    use super::{RenderVisual, ObjectLight, ObjectAmbientLight, ObjectParticleVisual, ObjectEnvironmentProbe, GameScene};
     #[allow(unused_imports)]
     use super::resources::{QueryResults, QueryTag};
     #[allow(unused_imports)]
@@ -125,6 +181,19 @@ mod generated {
     use super::battery::{BatteryState, PredicateBuffer};
     #[allow(unused_imports)]
     use super::shape::{Triangle, TriangleSink};
+    #[allow(unused_imports)]
+    use super::artefact_hunt::{HudState, HuntCook, HuntRule, RuleCore, RuleEvent, RuleQuery, RuleReader, RuleWriter, TickRule};
+    #[allow(unused_imports)]
+    use super::catch_battery::{CtbCook, CtbRule, CtbTickRule};
+    use super::attachments::FingerCorrector;
+    #[allow(unused_imports)]
+    use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
+    #[allow(unused_imports)]
+    use super::reload::{AnimationEvent, ReloadEventState};
+    #[allow(unused_imports)]
+    use super::footstep::MovementEffect;
+    #[allow(unused_imports)]
+    use super::particle::{EmitterInstance, Particle, Turbulence};
     #[allow(unused_imports)]
     use core::ffi::c_void;
     include!("../../../../hooks_026g.rs");
@@ -135,19 +204,20 @@ pub use sync::{Lock, ThreadBound, ThreadId, YieldingLock};
 pub use context::{Context, Exit, Flag, Flow, NoExit, Reg, Ret};
 pub use generated::*;
 pub use hook::{CallbackEntry, Handle, InstallRefused, OnDemand, Out, Regs, Thread};
-pub use input::{Action, ActionMask, ActionState, InputChange, InputHandler, KeyboardAction, Rotation, UnknownActionState};
+pub use input::{Action, ActionMask, ActionState, InputChange, InputHandler, KeyAction, KeyboardAction, Rotation, UnknownActionState};
 pub use keyboard::{Dik, GameWorldButton, GameWorldKey, GameWorldKeys, KeyEvents, KeyKind, KeyMoves, KeyName, TabTest};
 pub use hud_input::{CursorMovie, Hud, HudCall, HudView, MenuChange, MenuClose};
 pub use lobby::{Lobby, MuteChoice, Muted, NotConnected};
 pub use options::{MapId, OptionsRead, PLACES, Places};
-pub use world_load::WorldLoad;
+pub use world_load::{SetTime, WorldLoad};
 pub use upgrades::{AttachedPairs, CookQuery, FlashUpgrade, PreviewApply, PreviewChange, Records};
 pub use rt::c_u32;
-pub use ui::{GameWorldUi, Movie, NameVisibility, DetachedTextInput};
+pub use ui::{DetachedTextInput, DisplayObject, Element, GameWorldUi, GfxArray, IconChanges, IconRow, IconRowState, Movie, NameVisibility};
 pub use match_rules::MatchClock;
 
 pub mod consumable;
 pub mod drawable_image;
+pub mod scaleform_filter;
 pub use consumable::QuickSlotActivity;
 
 pub mod config;
@@ -157,18 +227,30 @@ pub mod geometry;
 pub mod presentation;
 
 pub mod project;
-pub use project::{RenderVisual, ObjectLight, ObjectAmbientLight, ObjectParticleVisual, GameScene};
+pub use project::{RenderVisual, ObjectLight, ObjectAmbientLight, ObjectParticleVisual, ObjectEnvironmentProbe, GameScene};
 
 pub mod history;
 pub mod drug;
+pub mod breath;
+pub mod protection;
 mod artefact;
 pub use artefact::{ArtefactPickup, Slots};
 pub mod statistics;
 pub mod weapon_stats;
+pub mod second_sight;
+pub mod recoil;
+pub mod wall_pierce;
+pub mod rounds;
+pub mod sight_view;
 pub use statistics::{Band, Batteries, Battery, BatteryCarry, Cell, Delivery, Held, Life, Progress, Saving, ScoreEvent, Team, BATTERIES};
 
 pub mod medical;
 pub mod artefact_skills;
+pub mod technical;
+pub mod technical_sharp_ears;
+pub mod technical_return_to_sender;
+pub mod technical_dead_man;
+pub mod technical_smoke;
 pub mod keeper;
 pub mod courier;
 pub mod effect;
@@ -176,14 +258,28 @@ pub mod animation_id;
 pub mod bake_gpu;
 pub mod deserialize;
 pub mod effect_presenter;
+pub mod input_lists;
+pub mod own_input;
+// An input at change_input's test of its age, against the states a world keeps (patch 354).
+pub mod input_age;
 
 pub mod match_message;
 pub mod packet_recovery;
+pub mod exact_world;
 pub mod match_close;
 pub mod seeding;
 
 mod world_context;
 
 pub mod replay_file;
+pub mod replay_read;
+pub mod side;
 pub mod respawn;
 pub use respawn::{Due, Point, PointIndex, RespawnSelect, Side, TwoTeams};
+pub(crate) mod startup_arenas;
+pub mod item_roll;
+pub mod lobby_inventory;
+pub mod lobby_dress;
+pub mod lobby_idle;
+
+pub mod render_size;

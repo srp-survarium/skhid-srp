@@ -1,6 +1,6 @@
 # Buy and Sell in the craft window
 
-The rules the code follows. Code: `InventoryList` (`showCraftMenu`, `findCraftWindow`,
+The rules the code follows. Code: `InventoryList` (`showWindowMenu`, `findCraftWindow`,
 `buyFromCraftMenu`) and `MessageCraftItem` (`offerContinue`, `onContinue`, `holds`) in
 `flash/lobby_menu/src/survarium` ([lobby-source.md](lobby-source.md)); README "The craft window: Buy
 and Sell, Continue and Exit". The owner's rule:
@@ -85,10 +85,13 @@ what isn't").
 
 ## A failed upgrade
 
+Replaced on 2026-11-08 by "Always a success; the window" below: an upgrade no longer fails, and
+the window's `removeFailureRow` became `removeChancePanel`. As it was:
+
 The owner's rule: 2026-10-23 ("remove chance for bonus removal during combination"; players called
 the silver upgrade's 67.5 % chance to lose a modification too harsh).
 
-- **An upgrade never takes a modification away**, whatever the item holds (reliability, a golden
+- **An upgrade never takes a modification away**, whatever the item holds (a golden
   weapon's silver bonus, premium armour's bonuses too).
 - **Success:** as before: one more modification, at the chances of `craft.options`.
 - **Otherwise** (the data's "-1 mod." chance as well as its "nothing"): the price and the donor are

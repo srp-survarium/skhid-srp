@@ -21,7 +21,7 @@ use core::ffi::{CStr, c_void};
 use core::ptr::null_mut;
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use super::context::Context;
+use super::context::{Context, Reg};
 use super::ui::c_string;
 use super::world::read;
 use crate::raw;
@@ -59,6 +59,17 @@ impl TextureKind {
     /// The game's value.
     pub(super) fn raw(self) -> u32 {
         self as u32
+    }
+
+    /// The suffix of a surface's own camouflage texture of this type, its
+    /// default (0x9EDD60..0x9EDD80, which 0x12E124 joins to the diffuse).
+    pub const fn own_camouflage(self) -> &'static [u8] {
+        match self {
+            TextureKind::D => b"_camo",
+            TextureKind::N => b"_camo_nmap",
+            TextureKind::F => b"_camo_fmap",
+            TextureKind::S => b"_camo_smap",
+        }
     }
 }
 
@@ -175,7 +186,34 @@ impl Texture {
             }
         }
     }
+
+    /// Taken off the texture streamer (+2Dh 0: gather_streamable_textures
+    /// 0x155032 leaves it out, so process_streaming never drops its mips nor
+    /// loads them again from its file): it keeps the mips it was made with.
+    /// What it had, to give back ([`Texture::restream`]). The caller holds a
+    /// reference.
+    pub fn unstream(self) -> Streamed {
+        // SAFETY: a texture alive (a reference held); one byte the render
+        // thread only reads, the game's own writes plain stores.
+        unsafe {
+            let flag = self.0.streamed();
+            let was = read(flag);
+            flag.write_volatile(0);
+            Streamed(was)
+        }
+    }
+
+    /// The streamer's flag given back as [`Texture::unstream`] found it. The
+    /// caller holds a reference.
+    pub fn restream(self, was: Streamed) {
+        // SAFETY: as unstream.
+        unsafe { self.0.streamed().write_volatile(was.0) }
+    }
 }
+
+/// A texture's texture-streamer flag as it was before [`Texture::unstream`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Streamed(u8);
 
 /// A query that waits for another's texture: what giving it the texture, or
 /// making it again, needs.
@@ -275,14 +313,50 @@ impl Parameters {
         let name = unsafe { c_string(self.0.name(), RECORD_TEXT) };
         Asker::of_name(name.map_or(&[], |name| name.to_bytes()))
     }
+}
 
-    /// `bake.own_camouflage`'s: on_base_texture_loaded where the camouflage
-    /// layer's texture of the bake's type has no name, before the game names
-    /// the surface's own (`<diffuse>_camo`, `_camo_nmap`, `_camo_smap`).
-    pub fn at_own_camouflage(ctx: &Context<'_>) -> Option<Parameters> {
+/// `bake.own_camouflage`'s view: on_base_texture_loaded where the
+/// camouflage layer's texture of the bake's type has no name, before the
+/// game names the surface's own (`<diffuse>` and the type's
+/// [`TextureKind::own_camouflage`] suffix, 0x12E124), read once.
+pub struct OwnCamouflage<'c> {
+    pub asker: Asker,
+    pub kind: Option<TextureKind>,
+    /// The surface's diffuse texture's name (a material's, as
+    /// `character/human/x/x_torso`); none when the game has none.
+    pub diffuse: Option<&'c CStr>,
+}
+
+impl<'c> OwnCamouflage<'c> {
+    pub fn at(ctx: &'c Context<'_>) -> Option<OwnCamouflage<'c>> {
         // SAFETY: the site's ESI: the bake's parameters, on_base_texture_
         // loaded's second argument (0x12E0DB mov esi,[ebp+0Ch]).
-        unsafe { raw::site::bake_own_camouflage::parameters(ctx) }.map(Parameters)
+        let parameters = unsafe { raw::site::bake_own_camouflage::parameters(ctx) }.map(Parameters)?;
+        // SAFETY: the site's EBP: on_base_texture_loaded's frame; its third
+        // argument a C string of the material's (a texture path) or 0, alive
+        // while the bake's query is.
+        let diffuse = unsafe {
+            raw::site::bake_own_camouflage::frame(ctx).and_then(|frame| c_string(frame.diffuse(), RECORD_TEXT))
+        };
+        Some(OwnCamouflage { asker: parameters.asker(), kind: parameters.kind(), diffuse })
+    }
+
+    /// For the exit `mask_only` (0x12E1C8, past the camouflage layer's
+    /// request): EDI the diffuse's name, as the game's own request leaves it
+    /// there, so its `_aoac` alone is asked for. False (nothing changed) when
+    /// the frame is not there.
+    pub fn mask_only(ctx: &mut Context<'_>) -> bool {
+        // SAFETY: as `at`: the frame's third argument, a value (the name's
+        // address) put back in the register the game reads it from.
+        let Some(name) = (unsafe { raw::site::bake_own_camouflage::frame(ctx) }).map(|frame| unsafe { frame.diffuse() })
+        else {
+            return false;
+        };
+        if name.is_null() {
+            return false;
+        }
+        ctx.set_reg(Reg::Edi, name as usize as u32);
+        true
     }
 }
 
@@ -461,6 +535,50 @@ impl Made {
             })
         }
     }
+}
+
+/// The save of a bake's file: its descriptor's address, an id never read
+/// through. The tail makes it (make_save_descriptor, or patch 121's
+/// `bake.save`) and its query carries it (+0E0h); ~query_result destroys it
+/// (`save.freed`) once the resources manager has written the file and
+/// mounted it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SaveId(u32);
+
+/// `bake.free`, process_compression's tail right after its record's
+/// push_back (0x12F3F2): the record listed is the list's last
+/// ([`List::newest`]); the texture the tail made (in the surface's slot, a
+/// reference the frame's until the epilogue); the save its query carries
+/// for its file, none when the tail made none (no file will be written).
+#[derive(Clone, Copy, Debug)]
+pub struct Listed {
+    pub texture: Option<Texture>,
+    pub save: Option<SaveId>,
+}
+
+impl Listed {
+    pub fn at(ctx: &Context<'_>) -> Option<Listed> {
+        // SAFETY: process_compression's frame at the site (ESP as at
+        // `bake.baked`), its locals: the texture and the query, alive while
+        // the tail runs; the query's save as the tail wrote it (0x12F2FA).
+        unsafe {
+            let frame = raw::site::bake_free::frame(ctx)?;
+            let query = frame.query()?;
+            Some(Listed {
+                texture: frame.texture().map(Texture),
+                save: query.save().map(|save| SaveId(save.address())),
+            })
+        }
+    }
+}
+
+/// `save.freed`, ~save_descriptor's start: the save destroyed. Its query is
+/// done with it, after the resources manager wrote the file and mounted it
+/// (0.10b `device_manager::on_query_processed`, then the query's end).
+pub fn save_freed(ctx: &Context<'_>) -> Option<SaveId> {
+    // SAFETY: the site's ESI: the descriptor, alive at its destructor's
+    // start; only its address is taken.
+    unsafe { raw::site::save_freed::descriptor(ctx) }.map(|descriptor| SaveId(descriptor.address()))
 }
 
 /// `bake.finish`, finish_query's start (stdcall: the query, the result,
