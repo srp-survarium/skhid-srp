@@ -80,8 +80,20 @@ fn main() -> ExitCode {
         let map_id = header["map_id"].as_u64().unwrap_or(0) as u16;
         let Some(map) = MatchMap::of(MapId::new(map_id)) else { continue };
         let Ok(recording) = world_check::read_recording(&path) else { continue };
-        let Some(options) = recording.options.as_ref() else { continue };
+        // The options the games were given carry the match id (`registry::static_id` of the file's); an old recording's
+        // options may not read with today's game data (its items), so the id is taken from the file's name.
+        // (`registry::static_id`: the file's id with its top bit set).
+        let Some(match_id) = recording.match_id.map(|id| id | 0x8000_0000) else { continue };
+        if let Some(options) = recording.options.as_ref()
+            && options.match_id != match_id
+        {
+            eprintln!("{}: the options' match id {:#x} is not the file's {match_id:#x}", path.display(), options.match_id);
+            continue;
+        }
         let batteries = map.map().victory_items_count as usize;
+        // The roster: the options' when they read, else the header's first players, else any size the world reads with.
+        let known = recording.options.as_ref().map(|_| recording.places()).or(recording.initial_players);
+        let sizes: Vec<usize> = known.into_iter().chain(1..=survarium::v026g::match_msgs::MAX_PLAYERS).collect();
         let mut uploads: Vec<&world_check::Upload> = recording.uploads.iter().collect();
         uploads.sort_by_key(|upload| upload.time);
         let mut gens: Vec<(u32, u32, u32)> = Vec::new();
@@ -91,20 +103,13 @@ fn main() -> ExitCode {
             if last_time == Some(upload.time) {
                 continue;
             }
-            let decoded = [BatteryRecords::Patch92, BatteryRecords::BeforePatch92]
-                .into_iter()
-                .find_map(|layout| {
-                    snapshot::decode_as(
-                        upload.time,
-                        &upload.body,
-                        recording.places(),
-                        RuleMode::TimedBatteries,
-                        batteries,
-                        layout,
-                    )
-                    .and_then(|decoded| decoded.rules)
-                    .and_then(|rules| rules.gather)
-                });
+            let decoded = sizes.iter().find_map(|&players| {
+                [BatteryRecords::Patch92, BatteryRecords::BeforePatch92].into_iter().find_map(|layout| {
+                    snapshot::decode_as(upload.time, &upload.body, players, RuleMode::TimedBatteries, batteries, layout)
+                        .and_then(|decoded| decoded.rules)
+                        .and_then(|rules| rules.gather)
+                })
+            });
             let Some(gather) = decoded else { continue };
             last_time = Some(upload.time);
             let placed = gather.timed.map_or(0, |timed| timed.available);
@@ -120,7 +125,7 @@ fn main() -> ExitCode {
         timed += 1;
         let line = serde_json::json!({
             "file": path.file_name().map(|n| n.to_string_lossy().into_owned()),
-            "match_id": options.match_id,
+            "match_id": match_id,
             "map_id": map_id,
             "project": map.map().project,
             "stations": map.map().spawn_points_count,
