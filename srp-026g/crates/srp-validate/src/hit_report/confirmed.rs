@@ -33,7 +33,7 @@
 //! a block no such counting makes: a count over its most, a part's counts
 //! that disagree (a sum its bins cannot make, the greatest outside the
 //! highest bin, more ticks under or moved than ticks, hits by level and by
-//! distance that differ, declared ages under the applied, more behind cover
+//! distance that differ, declared ages over the greatest, more behind cover
 //! than hits).
 //!
 //! Not in the block, for its room: the 2 cm bin, a greatest for each class,
@@ -284,9 +284,10 @@ impl Steps {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RewoundHit {
     /// The level of the age the target was tested at, over 0: the one his
-    /// shooter declared, or less where the match's rule limits it.
+    /// shooter declared as the match's rule applies it (its cap, a limit by
+    /// the target's own age, a floor).
     pub level: Level,
-    /// The age the shooter had declared: the applied one or more.
+    /// The age the shooter had declared.
     pub declared: Age,
     /// From the place the target was tested at to where he was when the
     /// bullet crossed him, mm.
@@ -329,12 +330,11 @@ impl Rewound {
     };
 
     fn add(&mut self, hit: RewoundHit) {
-        // an age of 0 is no rewound hit; a declared age under the applied one is no game's
-        let applied = hit.level.age().ms();
-        let Some(by_level) = level_index(hit.level).checked_sub(1).and_then(|index| self.by_level.get_mut(index)) else { return };
-        if hit.declared.ms() < applied || self.bins.iter().fold(0u32, |sum, &n| sum.saturating_add(u32::from(n))) >= u32::from(MAX_HITS) {
+        if self.hits() >= u32::from(MAX_HITS) {
             return;
         }
+        // an age of 0 is no rewound hit
+        let Some(by_level) = level_index(hit.level).checked_sub(1).and_then(|index| self.by_level.get_mut(index)) else { return };
         let mm = hit.off_mm.min(MAX_MM);
         *by_level = by_level.saturating_add(1);
         self.declared_ms = self.declared_ms.saturating_add(hit.declared.ms());
@@ -384,14 +384,9 @@ impl Rewound {
     fn fits(&self) -> bool {
         let hits = self.hits();
         let by_level = self.by_level.iter().fold(0u32, |sum, &n| sum.saturating_add(u32::from(n)));
-        // each hit's applied level's ms: the least its shooter declared
-        let applied_ms = (1u32..).zip(&self.by_level).fold(0u32, |sum, (level, &n)| {
-            sum.saturating_add(u32::from(n).saturating_mul(level.saturating_mul(Level::STEP_MS)))
-        });
         let lower = self.lower;
         hits <= u32::from(MAX_HITS)
             && by_level == hits
-            && applied_ms <= self.declared_ms
             && self.declared_ms <= hits.saturating_mul(Age::MAX.ms())
             && u32::from(self.behind_cover) <= hits
             && sum_fits(self.bins.iter().map(|&n| u32::from(n)), self.sum_mm, MAX_MM, MAX_U24)
@@ -727,12 +722,15 @@ pub(crate) mod tests {
         let hit = c.rewound_of(Side::Hit);
         assert_eq!((hit.hits(), hit.by_level()[9], hit.bins()[3], hit.behind_cover()), (1, 1, 1, 1));
         assert_eq!(hit.lower(), Lower { hits: 1, sum_mm: 260, behind_cover: 1 });
-        // an age of 0 is no rewound hit, nor one declared under the age applied
+        // an age of 0 is no rewound hit
         let mut c = counted();
         let none = RewoundHit { level: Level::ZERO, declared: age(0), off_mm: 5, behind_cover: false, target_lower: false };
         c.rewound(Side::Hit, none);
-        c.rewound(Side::Hit, RewoundHit { level: level(90), declared: age(75), ..none });
         assert_eq!(c, counted());
+        // an age applied over the declared one (a match's floor) is counted as any
+        c.rewound(Side::Hit, RewoundHit { level: level(75), ..none });
+        assert_eq!((c.rewound_of(Side::Hit).by_level()[4], c.rewound_of(Side::Hit).declared_ms()), (1, 150));
+        assert_eq!(Counters::parse(&bytes(&c)), Some(c));
     }
 
     #[test]
@@ -855,9 +853,9 @@ pub(crate) mod tests {
         refused("seconds over their most", &|b| b[SECONDS + 2..SECONDS + 4].copy_from_slice(&MAX_SECONDS.to_le_bytes()));
         // shooting: levels 15 and 90, declared 135 ms, bins 1 and 1, sum 55, no cover, lower 1 hit of 55 mm
         refused("hits by level and by distance that differ", &|b| b[SHOOTING] = 2);
-        refused("declared ages under the applied", &|b| b[SHOOTING + 20] = 104);
-        read("declared ages the applied", &|b| b[SHOOTING + 20] = 105);
-        refused("declared ages over the most", &|b| b[SHOOTING + 20..SHOOTING + 23].copy_from_slice(&u24(301)));
+        read("nothing declared (a floor's ages)", &|b| b[SHOOTING + 20] = 0);
+        read("the greatest age declared for each", &|b| b[SHOOTING + 20..SHOOTING + 23].copy_from_slice(&u24(300)));
+        refused("declared ages over the greatest", &|b| b[SHOOTING + 20..SHOOTING + 23].copy_from_slice(&u24(301)));
         refused("a sum its bins cannot make", &|b| b[SHOOTING + 33] = 151);
         refused("more behind cover than hits", &|b| b[SHOOTING + 36] = 3);
         refused("more lower hits than hits", &|b| b[SHOOTING + 38] = 3);
@@ -867,13 +865,11 @@ pub(crate) mod tests {
         refused("hits over their most", &|b| {
             b[HIT..HIT + 45].fill(0);
             b[HIT..HIT + 2].copy_from_slice(&(MAX_HITS + 1).to_le_bytes());
-            b[HIT + 20..HIT + 23].copy_from_slice(&u24(u32::from(MAX_HITS + 1) * 15));
             b[HIT + 23..HIT + 25].copy_from_slice(&(MAX_HITS + 1).to_le_bytes());
         });
         read("hits at their most", &|b| {
             b[HIT..HIT + 45].fill(0);
             b[HIT..HIT + 2].copy_from_slice(&MAX_HITS.to_le_bytes());
-            b[HIT + 20..HIT + 23].copy_from_slice(&u24(u32::from(MAX_HITS) * 15));
             b[HIT + 23..HIT + 25].copy_from_slice(&MAX_HITS.to_le_bytes());
         });
         assert_eq!(Counters::parse(&good), Some(counted()));

@@ -221,8 +221,8 @@ took. In any other match nothing here is counted and the block is "none".
 - **Rewound hits.** Each kept hit of a bullet on a player tested at an age over 0, where this
   game's player is the shooter or the target, each side counted apart, once the world past the
   horizon has it (a shotgun's pellets of one ms are one): by the level of the age applied (the
-  declared one, or less where the match's rule limits it), with the sum of the ages the shooters
-  had declared; by the mm from the place tested to where the target stood when the bullet crossed
+  declared one as the match's rule applies it: its cap, a limit, a floor), with the sum of the
+  ages the shooters had declared; by the mm from the place tested to where the target stood when the bullet crossed
   him (patch 103's place: the same bins, the sum); how many were behind cover (the level, its
   leaves let through, stood between the bullet's ray's start and the struck point of his body
   there, a quarter metre before it); and the same three for the hits whose target's own declared
