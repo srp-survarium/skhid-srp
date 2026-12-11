@@ -2554,3 +2554,7 @@ survarium::player_input_node	precise	0x24	u8	1 for an input sent with its ms ins
 survarium::player_input_node	network_part	0x26	u8	1 when the node holds a part that came from the network beside its own (the relay path 0x1FB568; the sender then sends the own part at +10h, 0x27EADE; move_input 0x27D768)
 survarium::snap_input_frame	now	0x1C	u32	snap_input's second argument at its test of the tick (cmp [esp+1Ch],esi, 0x2D4F00 and 0x2D5040): the time the world is moved to (snap_inputs 0x2D2E26, EDI of move 0x2D2E40) or the frame's time the inputs are sent at (synchronize 0x27E6FE)
 vostok::apc::thread_calls	pending	0x28	u32	not 0 while a call is queued for the thread (engine_world::logic's wait runs it, 0x1A525, and clears this, 0x1A538; 0 polls with Sleep(1), 0x1A507)
+survarium::core_world	newest_state	0x2FC0	ptr<survarium::history_item>	the newest kept state of the world (the history at +2FB8h: its count, +2FBCh the oldest, +2FC0h the newest; move 0x2D3367, event_horizon_history_item 0x2D0B4C)
+survarium::history_item	older	0xC0BA8	ptr<survarium::history_item>	the state a tick older, 0 for the oldest (the searches 0x2D3C2F and 0x27E6BF follow it from the newest)
+survarium::change_input_body	from_network	0x1C	u8	change_input<player_input> (0x1FAB50) by its frame: its sixth argument, 1 for a relayed or moved input, 0 for a local one and a replay's (0x1FAB94, 0x1FAFB6)
+survarium::change_profile_input_body	from_network	0x14	u8	change_input<profile_input> (0x1FB730) by its frame: 1 for a relayed or moved input, 0 for a local one (0x1FB773, 0x1FBB93)
