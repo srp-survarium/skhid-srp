@@ -1353,6 +1353,30 @@ mod tests {
         assert!(map.zones.iter().filter(|z| z.kind != ZoneKind::Effect).all(|z| z.protection.is_none()));
     }
 
+    /// A station keeps its `spawners_weight` and its spawners (`attached_objects.spawners`, each a spawner's
+    /// `full_name`) as indexes in the project's spawners, in its own order; a station that names a spawner the project
+    /// lacks (level_05's projects of other modes) has no draw.
+    #[test]
+    fn a_station_keeps_its_weight_and_its_spawners() {
+        let mut json = project_json();
+        json["server_objects"]["victory_item_spawners"] = serde_json::json!([
+            { "position": [0.0, 0.0, 0.0], "spawned_item": { "position": [0.5, 0.2, 0.5] }, "layer": "mode_3", "full_name": "vip/spawner(1)" },
+            { "position": [9.0, 0.0, 0.0], "spawned_item": { "position": [9.5, 0.2, 0.5] }, "layer": "mode_3", "full_name": "vip/spawner(2)" },
+        ]);
+        let named = |names: &[&str]| serde_json::Value::Array(names.iter().map(|n| serde_json::json!({ "name": n })).collect());
+        json["server_objects"]["victory_item_spawn_points"] = serde_json::json!([
+            { "position": [1.0, 0.0, 1.0], "spawners_weight": 5, "attached_objects": { "spawners": named(&["vip/spawner(2)", "vip/spawner(1)"]) } },
+            { "position": [8.0, 0.0, 1.0], "spawners_weight": 10, "attached_objects": { "spawners": named(&["vip/spawner(3)"]) } },
+        ]);
+        let config = binary_config_parser::BinaryConfig::parse_json(&json);
+        let root = ConfigValue::parse(config.as_bytes()).unwrap();
+        let map = MapData::from_config("test/day_3", &root).unwrap();
+        assert_eq!(map.stations.len(), 2);
+        assert_eq!(map.stations[0].position, Vec3::new(1.0, 0.0, 1.0));
+        assert_eq!(map.stations[0].draw, Some(StationDraw { weight: 5, spawners: vec![1, 0] }));
+        assert_eq!(map.stations[1].draw, None, "a spawner the project lacks");
+    }
+
     /// A battery goes in at the use box (as on level_06, where the
     /// position lies 46-56 m off it in the fire): a metre under its centre,
     /// as a body's feet; the position only for a container with no box.
