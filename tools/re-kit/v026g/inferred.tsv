@@ -451,7 +451,6 @@ va	status	ref_021d	name
 0x000e4ec0	inferred-medium	0x000b0710	out_of_memory_silent
 0x000e53b0	inferred-medium	0x000b0a62	vostok::memory::base_allocator::initialize
 0x000e53f0	inferred-medium	0x000b0abf	vostok::memory::base_allocator::dump_statistics
-0x000e57a0	inferred-medium		vostok::timing::initialize
 0x000e5aa0	inferred-medium	0x000b139f	vostok::resources::finalize_thread_usage
 0x000e5ab0	inferred-medium	0x000b13ab	vostok::resources::dispatch_callbacks
 0x000e5b10	inferred-medium	0x000b13dd	vostok::resources::query_resource
