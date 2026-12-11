@@ -9,11 +9,15 @@ xdotool, imported resource-porter's camera hook DLL into a copied exe and presse
 command does it with no server and no input:
 
 ```sh
-~/.cache/skhid-heavy/run --gpu nix shell nixpkgs#python3 -c python3 srp-026g/scripts/capture/capture.py \
-  --map 39 --poses srp-026g/scripts/capture/fire-station.json --out <dir> \
-  --game "$HOME/games/Survarium-0.26g-srp-files(2)/game" --exe <exe with patch 176> \
-  [--content <build>/resources.db.patch_<n>] [--game-data <server-game-data.db>]
+nix shell nixpkgs#python3 -c python3 srp-026g/scripts/capture/capture.py \
+  --map 39 --poses srp-026g/scripts/capture/fire-station.json --out <dir> --exe <exe with patch 176> \
+  [--content <build>/resources.db.patch_<n>] [--game-data <server-game-data.db>] [--game <game folder>]
 ```
+
+Run it as it is (not through `~/.cache/skhid-heavy/run`): it checks what it needs first and asks
+the heavy-job runner's capture class for a slot itself, only when it has to start a game. A game it
+starts stays up in the map (a session, below), so the next run of the same exe, content and map is
+pictures only.
 
 ## How
 
@@ -28,9 +32,10 @@ command does it with no server and no input:
    no sign-in, no lobby (Fire Station, two poses: 38 s from the start to the exit on this machine).
 3. **Exe patch 176 (`SKHID_CAPTURE=<script>`)** does the rest in the game, and nothing without
    the variable (read once, at the world's first tick): the camera at the first pose from the
-   world's first tick (so it streams in), `wait` ms, then each pose held its settle time and the
-   next frame's scene saved as `<folder>\<name>.png` before the interface is drawn over it (F12's
-   picture, patch 152's encoder), then `ExitProcess(0)`. A script it cannot read ends the game
+   world's first tick (so it streams in), its wait, then each pose rested until settled (below) and
+   the next frame's scene saved as `<folder>\<name>.png` before the interface is drawn over it (F12's
+   picture, patch 152's encoder, or stored: below), then `ExitProcess(0)`, or with a `next` line
+   the next script (sessions, below). A script it cannot read ends the game
    with 2, a picture not saved with 1; the reason is in `srp_patches.<date>.log`.
 4. **`capture.py`** does the rest outside the game: the replay, a game folder of its own (the
    given folder's `resources.db*` linked, never written; `--content` patches linked over them),
@@ -72,12 +77,84 @@ drawn before the first step. A still burst (no motion) shows what changes in a s
 `SRP_MAP_SUR=<srp-map-sur>` takes a built one instead of building this tree's (for game data older
 than the tree reads: the replay needs the map alone).
 
+## Fast captures (2026-12-11)
+
+The owner, 2026-12-11: "I really don't like how long it takes to render those screenshots, maybe
+something can be done about that". A run of 96 pictures at 2560x1440 on map 500 took 74 s on a quiet
+machine and 148 s on a busy one, of which about 110 s were not pictures (the game's start, the map's
+load, a fixed 15 to 20 s wait for the first streaming); every pose rested its `settle_ms` (4 s, up to
+22 s "to be safe"); a picture took 0.28 s of the drawing thread to encode; and captures queued for
+hours behind compiles in the runner's four general slots. Four changes:
+
+1. **Sessions: the game stays up.** A script's `next <idle ms> <path>` line keeps the game in the map
+   after its last picture, the camera at the last pose, looking for the file `<path>` every 100 ms
+   (`LOOK_MS`): a script there is read, the file deleted, and the run goes on with it as with the
+   first (its folder, its wait from its start, its poses); none in `idle ms`, the game exits 0; one
+   it cannot read is skipped and logged (`capture: a next script is refused`). After each script the
+   game logs `capture: script <n> done, waiting for the next`. `capture.py` keeps such a game in a
+   slot of the runner's capture class (`~/.cache/skhid-capture/sessions/slot-<n>`: the game folder,
+   the Wine prefix made once a slot, `state.json`, `use.json`, `request.lock`, `inbox/`): a run whose
+   exe (its SHA-256), game folder, content, map, window size, start-only settings and replay are a
+   session's sends its poses there (one run at a time a game, by `request.lock`, no runner slot held
+   while it waits) and gets its pictures in seconds; any other starts a game in a free slot. A
+   detached supervisor per session keeps the slot's lock and stops the game when it exits, when
+   asked (`capture.py --stop`), after `--idle` s with nothing to do (600), after a minute with nothing
+   to do while another headless game waits in the runner (capture or gpu class), or at once when the
+   owner's own game starts. `capture.py --sessions` lists them. A changed exe or content is a new
+   game: the one reload nobody avoids.
+2. **Events, not timers.** A rest ends when the view is settled: from the pose, at least
+   `MIN_FRAMES` (6) frames drawn, so texture streaming's worker has asked for the view (its batch
+   launched at the first frame is given slots at the next launch and is in flight at the third), and
+   then `QUIET_LAUNCHES` (4) launches in a row with nothing in flight and nothing loaded (patch 176's
+   look at `streaming.update`, scene::update_streaming_data's start, before patch 137's own hook
+   there, which leaves the function: the two share the site, ordered). Then the eye adaptation is
+   reset (stage_postprocess's byte, 0x1B14A6: the next frame takes its own luminance as the last
+   one's, where a still view's adaptation converges) and `STEADY_FRAMES` (30) are drawn for the
+   temporal filters (anti-aliasing's history, the ambient occlusion's) before the picture. The
+   script's `wait` and each pose's settle time are only upper bounds; the log says what ended each
+   rest (`capture: s3 settled (texture streaming quiet) in 380 ms, 23 frames`, or `... not settled
+   (texture streaming busy) at its bound`). `settle time` (`"settle": "time"` in the poses file's
+   `capture`) makes the rests their times, as before. A camera cut redraws the sun's cached shadow
+   cascades whole already (patch 222), so a pose's shadows do not depend on the poses before it.
+3. **Bursts stored.** `png stored` writes each picture unfiltered in stored deflate blocks: the
+   same pixels (a unit test decodes both encodings of the same picture), 11 MB a 2560x1440 frame
+   instead of about 7. `capture.py` asks for it in a script with a burst (`"png": "deflate"` or
+   `"stored"` in `capture` chooses), and leaves the files as they are: a burst is measured and
+   deleted. Stills stay compressed in the game, the same files as before. Measured on the busy
+   machine (2026-12-11, load 40, the game at nice 19): a 2560x1440 save 550 ms stored against 700
+   ms compressed, the back buffer's read about 120 ms of either (each still's line says `saved in N
+   ms (read in R ms)`); compressing a stored frame again outside costs 0.24 s (zlib level 1, 9 MB)
+   to 1 to 2.5 s (oxipng) of a processor, more than the game saved. A picture encoded on a thread
+   of its own is not done (the arena has no 11 MB to copy a frame into).
+4. **The runner's capture class.** `~/.cache/skhid-heavy/run --capture` (backup
+   `run.bak-20261211-capture` beside it): two slots of its own (`capture.<n>`), its own queue and
+   gate (10 s between starts), admitted only while the owner's game does not run, with 2000 MB of
+   video memory and 6 GB of memory free and nothing swapping; the command gets `SKHID_CAPTURE_SLOT`
+   and keeps the slot's lock (fd 9) for whatever it leaves running (the session's supervisor). The
+   other classes are as they were.
+
+Before it waits for anything, `capture.py` checks the exe (patch 176 in it, and whether it has the
+session lines: an older one is run the old way), the game folder, the content, the Wine prefix
+template, Wine (`SKHID_CAPTURE_WINE`, else the newest wine-wow64-staging-11 in the Nix store), builds
+this tree's `srp-map-sur` and `srp-game-data` (release, once a tree) and writes the map's replay
+(kept in `~/.cache/skhid-capture/replays` by map, game data and tool). Game data: `--game-data`, a
+`--content`'s folder's `server-game-data.db`, `SRP_GAME_DATA`, or built once from the game folder and
+the content by this tree's `srp-game-data` (kept in `~/.cache/skhid-capture/game-data`): main's
+`srp-map-sur` refuses game data built by an older tree (`new_account.options: no camouflages`), so a
+worker no longer needs a replay tool of another tree. `--game` is the owner's install's `game` unless
+given. The older command line (`run --gpu ... capture.py ...`) still works: it uses a session game
+when one matches and otherwise runs the old way in the slot it was given (`--runtime`); `--fresh`
+always runs the old way.
+
 ## The poses file
 
 A list of poses or `{"capture": {defaults}, "poses": [...]}`. A pose: `name`, `position`, and
 `forward` or `yaw`/`pitch` (degrees; yaw 0 along +z, 90 along +x, pitch up positive; the
 previews' convention), `hfov` (horizontal, default 90) or `fov` (vertical), `near` (0.1), `far`
-(1500), `settle_ms` (4000). Defaults also: `wait_ms` (15000), `size` (`1920x1080`), `user_cfg`.
+(1500), `settle_ms` (4000: the most a pose rests). Defaults also: `settle` (`events` or `time`),
+`wait_ms` (15000: the most the first pose of a new game waits for its first streaming; a game already
+up waits 0), `size` (`1920x1080`; the owner's 2560x1440 for his own views and anything about
+aliasing, mips or sharpness), `user_cfg`.
 The console command `where` (patch 133) prints a place and look to copy from a game.
 
 ## Not covered
