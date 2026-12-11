@@ -584,12 +584,12 @@ impl MatchRegistry {
         let played = setup.played;
         let map = played.map();
         // The server's bots play only on the 16 offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
-        // the eight day levels in batteries and Team Deathmatch, verified by `Mode::of_match`): none in
+        // the eight day levels in batteries and Team Deathmatch, verified by `ModeRules::for_match`): none in
         // other modes (timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt, Blackout) and
         // none on other maps or weathers (evening, rain, London, 0.21, STALKER).
         if setup.players.iter().any(|player| player.driven)
             && (!session::v026g::pvb::MAPS.contains(&map.id)
-                || crate::v026g::bots::objective::Mode::of_match(map.mode.rules()).is_err())
+                || crate::v026g::bots::objective::ModeRules::for_match(map).is_err())
         {
             return Err(CreateError::Map(map.id));
         }

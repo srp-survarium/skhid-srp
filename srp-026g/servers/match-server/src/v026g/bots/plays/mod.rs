@@ -1349,7 +1349,7 @@ impl Ctx<'_> {
         // (designed for Batteries) must not zero out hold plays before `tdm.behind_holds`
         // runs, and with `tdm.behind_holds` active it owns behind-on-tickets hold scaling
         // without `holding()`'s aggression penalty.
-        if !self.view.objective().has_homes() {
+        if self.view.objective().score() == crate::v026g::bots::objective::ScoreKind::Tickets {
             if input == Input::BehindLate {
                 return 0.0;
             }
@@ -1940,7 +1940,7 @@ fn behind_holds(cx: &Ctx, out: &mut [Candidate]) {
     let Some(rule) = cx.tuning.tdm.behind_holds else {
         return;
     };
-    if cx.view.objective().has_homes() {
+    if cx.view.objective().score() != crate::v026g::bots::objective::ScoreKind::Tickets {
         return;
     }
     let team = usize::from(cx.me.team & 1);

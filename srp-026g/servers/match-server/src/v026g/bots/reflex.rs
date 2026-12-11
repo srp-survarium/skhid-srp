@@ -6340,7 +6340,7 @@ impl Reflex {
         let can_rush_off_duel = !in_duel
             && !self.dry()
             && me.health >= PUNISH_HEALTH_MIN
-            && !super::objective_actor::is_actor(me)
+            && !sit.view.objective().is_actor(me)
             && self.push.is_none_or(|p| now >= p.until);
         let dangerous_held = |who: Place, at: Vec3| {
             sit.team.is_some_and(|team| {
@@ -6494,13 +6494,12 @@ impl Reflex {
         if self.push.is_some_and(|p| now < p.until)
             || self.target.is_some()
             || !matches!(self.cover, Cover::Open)
-            || super::objective_actor::is_actor(me)
+            || sit.view.objective().is_actor(me)
             || self.dry()
         {
             return;
         }
-        let can_respawn = sit.view.objective().has_homes()
-            || sit.view.can_respawn[usize::from(me.team & 1)];
+        let can_respawn = sit.view.objective().may_respawn(sit.view, me.team);
         let urgent = sit.tempo.behind_late >= PAIRED_FINISH_BEHIND_LATE || sit.tempo.in_push_commit;
         let mate_near = sit
             .view

@@ -49,6 +49,7 @@ pub mod carry_flower;
 mod cell;
 pub mod clipboard;
 pub mod clock;
+pub mod logic_pace;
 pub mod console;
 pub mod text_edit;
 pub mod debug_lines;

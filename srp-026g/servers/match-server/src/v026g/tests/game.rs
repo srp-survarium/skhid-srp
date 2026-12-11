@@ -3004,7 +3004,8 @@ fn a_resynced_clients_inputs_are_relayed_throughout_and_their_answers_wait_for_i
         .map(|input| input.time.resolve(match_time).unwrap())
         .max()
         .unwrap();
-    assert!(match_time >= newest_own + 50, "{match_time} {newest_own}");
+    // By its line's margin: the least, 20 ms, on a steady one.
+    assert!(match_time >= newest_own + 20, "{match_time} {newest_own}");
     // Nothing that answers an input of its own while it stood still ...
     assert!(answers(&client.taken[time..world]).is_empty());
     // ... and right after its world, the drop of the late one, past the
@@ -3442,6 +3443,80 @@ fn a_resync_on_a_line_of_300_ms_takes_one_generation() {
 fn a_resync_on_a_line_of_500_ms_takes_one_generation() {
     let generations = far_resync(500);
     assert_eq!(generations.len(), 1, "{generations:?}");
+}
+
+/// The third client, on a line whose way is `one_way(ms)` at the bench's
+/// `ms`, goes its own way and is resynced once its line is measured.
+/// Returns how far its 0xE5s put its clock past the match clock as they
+/// reached it, the least of them and the most, and the 0xE7s it got from
+/// its resync on. Its clock is never put back.
+fn resync_lead(one_way: impl Fn(u64) -> u64) -> ((i64, i64), Vec<i16>) {
+    let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+    bench.join_all();
+    settle(&mut bench);
+    let line = |bench: &mut Bench| bench.one_way = vec![0, 0, one_way(bench.ms)];
+    // Its clock has been corrected since it entered, as every game's that
+    // enters a running match is: its resync's 0xE5 is then a first
+    // assignment, with the margin (one after a 0xE5 with no 0xE7 since
+    // goes by that 0xE5's bound, `AssignedClock`).
+    bench.clients[2].model.advance(40);
+    // Its round trips are measured, all 32 of them on this line, and its
+    // clock put right.
+    for _ in 0..7_200 {
+        line(&mut bench);
+        step_playing(&mut bench);
+    }
+    let offsets = |bench: &Bench| {
+        bench.clients[2].got(|message| match message {
+            ServerMessage::ClockOffset(offset) => Some(*offset),
+            _ => None,
+        })
+    };
+    let (before, sets) = (offsets(&bench).len(), set_times(&bench.clients[2]).len());
+    let from = bench.clients[2].clock();
+    bench.clients[2].sim.salt_from = Some((from, 7));
+    let (mut least, mut most) = (i64::MAX, i64::MIN);
+    let mut taken = sets;
+    for _ in 0..6_000 {
+        let had = bench.clients[2].clock();
+        line(&mut bench);
+        step_playing(&mut bench);
+        let has = bench.clients[2].clock();
+        assert!(has >= had, "its clock was put back from {had} to {has} ms");
+        let now = set_times(&bench.clients[2]).len();
+        if now > taken {
+            taken = now;
+            let lead = i64::from(has) - i64::from(bench.clock());
+            (least, most) = (least.min(lead), most.max(lead));
+        }
+        if bench.game().resyncs(2) == 1 && bench.stages() == "LLL" && bench.clients[2].model.syncs == 2 {
+            break;
+        }
+    }
+    assert_eq!(bench.clients[2].model.syncs, 2, "{}", bench.stages());
+    until_playing(&mut bench, 5_000, |_| false);
+    assert_eq!(bench.game().resyncs(2), 1);
+    bench.assert_no_faults();
+    ((least, most), offsets(&bench)[before..].to_vec())
+}
+
+#[test]
+fn a_resync_on_a_steady_line_puts_its_clock_a_little_ahead() {
+    // A round trip of 60 ms, every one the same: the least margin, 20 ms,
+    // and the steps of the bench (5 ms). With 100 ms for every line the
+    // 0xE7 after was of 100, a third of a second of slow motion.
+    let ((least, most), after) = resync_lead(|_| 30);
+    assert!((15..=35).contains(&least) && most <= 35, "{least} to {most} ms ahead");
+    let walked: i32 = after.iter().map(|offset| i32::from(*offset)).sum();
+    assert!((-35..=0).contains(&walked), "{after:?}");
+}
+
+#[test]
+fn a_resync_on_an_uneven_line_puts_its_clock_further_ahead() {
+    // Its way is 30 ms, and 80 ms for a second in every four: a slow round
+    // trip takes 100 ms longer than the shortest, which gives 70 ms.
+    let ((least, most), _) = resync_lead(|ms| if ms / 1_000 % 4 == 0 { 80 } else { 30 });
+    assert!(least >= 15 && (55..=100).contains(&most), "{least} to {most} ms ahead");
 }
 
 #[test]
