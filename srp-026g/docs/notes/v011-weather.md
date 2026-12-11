@@ -1,6 +1,44 @@
 # Original Vostok 0.11e evening and rain
 
-## Where this stands (2026-11-18, taken up again after release 66)
+## Four versions of Vostok v0.11 (2026-12-11)
+
+The owner, 2026-12-11: "let's also port v0.11 radar 3 weather variants", "to keep them as close to reality
+as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which is the current v)".
+
+| Version | Level | Projects | maps_dict | Picture |
+| --- | --- | --- | --- | --- |
+| Vostok Radar Station (v0.11), day | 33 | `v011w_level_03/day_2`, `_4` | 286, 287 | 0.11e's own day project, drawn as 0.11e draws it |
+| Vostok Radar Station (v0.11), evening | 33 | `v011w_level_03_evn/evening_2`, `_4` | 272, 273 | 0.11e's own evening, so |
+| Vostok Radar Station (v0.11), rain | 33 | `v011w_level_03_rain/rain_2`, `_4` | 274, 275 | 0.11e's own rain, so |
+| Vostok Radar Station (v0.11-skhid) | 13 | `v011e_level_03/day_*` (every mode it had) | 208, 209, 249, 247, 168, 433, 334, 628, 678 | the live day, unchanged |
+
+- **A version is a level.** Names, room tiles and play counts key on `match_making_params.map_id`, as London
+  (v0.42) is level 32 beside London's 9: the three faithful weathers are level 33 (`st_level_33_name`,
+  `st_srp_map_vostok_v011e`, "Vostok Radar Station (v0.11)"); level 13 keeps every id and only its name
+  changes ("(v0.11-skhid)"). No id moves: stats, match history, rooms, drafts and recordings name a map by it.
+- **The faithful day is 0.11e's own `level_03`**, converted in the same bundle as the evening and rain
+  (resource-porter `port/v011-weathers`, pack `v011e-radar-weather@7`, `ported/v011w` assets), not a copy of
+  the live day's projects: it shares no material, model or cone with the live day, so nothing drawn for it
+  can change the live day. Its server project is 0.11a's (`a8c6ca4f`), whose respawns, collectors and zones
+  match 0.11e's client exactly.
+- **0.11e's own layout** (spawns, zones, objects) in all three: the live day's 0.26g layout came from the
+  owner's request of 2026-11-04 (`vostok-v011-spawns.md`), not from a fault of 0.11e's, whose 43 points were
+  live here until revision 46.
+- **Modes by the rule of the other weather ports** (Vostok v0.21's): Protective device and Team Deathmatch
+  from the pack; Freeze Tag and Artifact Hunt from `scripts/mode-maps/make.py` for every team map. Blackout,
+  Free for All (and with it Catch the Artifact and Arms Race) and Research are made per map from the owner's
+  picks; ports have them on the live day only.
+- **The picture.** Each of the six projects carries a profile from 0.11e's own post-process material of its
+  weather (`v011w-renderer-1.json`), so exe patch 350 draws 0.11e's geometry fog, scattering tables, sky,
+  clouds, skylight, post (each weather's filmic curve) and gamma copy, the probes at 0.11e's scale
+  (`v011e-radar-weather-light-1.json`) and 0.11e's lamp cones (`v011-cones-1.json`, `ported/v011w` only).
+- **Main's renderer since.** The view depth in 32 bits (patch 343): 0.11e's programs sample the depth and
+  position targets as floats, which an R32_FLOAT target serves as an R16_FLOAT one did. The sun's shadow
+  (patch 341, `sun-shadow@1`): untouched (no stage of patch 350 draws the sun). The temporal anti-aliasing
+  (patch 347, `temporal-aa@8`): it resolves after the post blend and the gamma copy, so it takes 0.11e's
+  post's picture as it took 0.26g's.
+
+## Where this stood (2026-11-18, taken up again after release 66)
 
 The owner asked for "0.11 weathers too for 2 maps that we have". What the builds ship:
 
@@ -70,7 +108,7 @@ port for it. This work is Vostok's two weathers only.
   (`v011w.sh check`). 0.11e's define registry is 4 globals and the 64 configuration defines of
   `fill_shader_configuration_macros` (0.11e 0x00732E30), 68 characters (0.10b's: 82).
 - **The post, the 0.11 way** (patch 350; pack `v011e-radar-fog@4`): 0.26g's post blend is another
-  program on other inputs (client_patch.md 3.87), so the twin is 0.11e's equations on 0.26g's inputs
+  program on other inputs (client_patch.md 3.143), so the twin is 0.11e's equations on 0.26g's inputs
   (`complex_post_process_blend_v011w_026g.ps`), with each weather's filmic curve from the project's profile.
 - **The profile** (`srp_renderer_v011w`, a table): `inscatter_distance` and, optionally (all eight or
   none), the filmic values named as in 0.11e's post materials (evening: 200, .05, 7, .3, 6.2, 2, .02, 10000,

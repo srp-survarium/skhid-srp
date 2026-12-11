@@ -6931,7 +6931,7 @@ The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered a
 "let's also port v0.11 radar 3 weather variants", "to keep them as close to reality as possible": Vostok Radar
 Station (v0.11), level 33, is 0.11e's own day, evening and rain (pack `v011e-radar-weather@7`), each drawn so,
 compared with 0.11e itself (`../docs/notes/v011-weather.md`): the geometry's fog, the scattering tables, the
-sky, the skylight and the post (`../docs/notes/client_patch.md` section 3.87). Everything keys on the project's
+sky, the skylight and the post (`../docs/notes/client_patch.md` section 3.143). Everything keys on the project's
 profile, so
 another map's project takes a 0.11 weather by giving it one:
 
