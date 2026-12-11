@@ -245,7 +245,7 @@ unsafe fn shade_scene(menu: raw::LobbyMenu, shade: Shade) {
 /// Resets the eye adaptation: the next frame takes its own luminance as the
 /// last one's (stage_postprocess 0x1B14A6: the byte set, `t_previous_luminance`
 /// the frame's own, then cleared), as the game's first frame does.
-fn reset_eye_adaptation(_: &Thread) {
+pub fn reset_eye_adaptation(_: &Thread) {
     // SAFETY: the image's byte (the render thread reads and clears it, a
     // byte written whole).
     unsafe { *raw::image::postprocess().reset_eye_adaptation() = 1 };

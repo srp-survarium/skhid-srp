@@ -1235,6 +1235,16 @@ at 0x1B2D20, motion blur `r_motion_blur_quality` opt+E4h, lens flares, radial bl
 `effect_aberration_and_sharpen<a,b,c>`) depends on the user options and was not traced branch by
 branch. There is no separate gamma pass: the encode is in the sharpen / copy shaders.
 
+**The vignette is a shade fixed to the screen.** Its `w` is the environment's
+`vignette_effect_power`: 0 in all 249 stock environments, 0.21 to 2.56 in the 53 of the ported maps
+and London's weathers (the lobby 3). A world point is darker the further it is from the screen's
+centre, so the same wall lightens or darkens as the view turns. London (v0.42) evening (2, map
+297), the owner's corridor, the same points seen level and 12 degrees down: their displayed light
+followed exp(-1.8 r^2), r the distance from the screen's centre in texture units, 0.78 to 1.31
+between the looks; with the power at 0, 0.99 throughout (the owner, 2026-12-10: "those are shadows
+on top disappearing", "as I start looking down"). The edit list `no-vignette-1.json` sets it to 0 on
+every match map. OBSERVED (headless captures, `private/renders/image-stability/shade/`).
+
 ### 10.1 Motion vectors and TAA
 
 **The surfaces.** `accumulate_motion_vectors` (0x1B1B50) draws into `$user$object_motion_vectors`
