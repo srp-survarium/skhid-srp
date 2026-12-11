@@ -28,10 +28,10 @@ fn header(path: &Path) -> Option<serde_json::Value> {
         if record.kind != NOTE || header.is_some() {
             return;
         }
-        if let Ok(note) = serde_json::from_slice::<serde_json::Value>(record.bytes) {
-            if note["note"] == "header" {
-                header = Some(note);
-            }
+        if let Ok(note) = serde_json::from_slice::<serde_json::Value>(record.bytes)
+            && note["note"] == "header"
+        {
+            header = Some(note);
         }
     })
     .ok()?;
