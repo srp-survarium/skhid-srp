@@ -107,9 +107,9 @@ weights: an owned armour penetration roll is the wall penetration roll of its gr
   A / (1 + w), w its cooked key: they get through when P > A / (1 + w), and keep patch 175's k of that
   A. The bullet's piercing (armour on a body) is its own: the roll no longer raises it.
 - **The card:** the roll's own line, "Wall penetration: +8%". The armour penetration bar no longer
-  takes it (its property is no longer 3). The Pierces row is computed from the weapon's config
-  (`content_edit.py` `pierce_lines` weighs A / (1 + the config's key), 0 today), not from an item's
-  rolls: it shows the weapon without its roll, as it did before.
+  takes it (its property is no longer 3). The Pierces row counts it (since 2026-12-11: the lobby's
+  `PierceLine` weighs A / (1 + the config's key + the item's rolls), `pierce_line.md`), with Alt and
+  without; a weapon without the roll reads as before.
 - **The damage calculator** (`scripts/damage-calc`, the site's `calc.js`): a wall's A / (1 + the
   weapon's srp_wall_pierce, after its chosen rolls); the site's data takes the key at its next build.
 - A simulation change (`next` row). The match server's bots decide a shot through cover from the

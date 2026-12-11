@@ -276,7 +276,7 @@ with the round a match loads it with in the selected kit.
 | Damage (bar 1) | `k_damage` x `buck_shot` | 21 | x the round's (`WeaponDetails.roundFactor`); the card's is its best round's |
 | Armour piercing (bar 3) | `k_arp` | 22 | the same |
 | Bullet speed | `muzzle_speed` | 163 | the round's; the card's is the fastest |
-| Pierces (174) | `k_arp`, `srp_wall_pierce` | 174 (per weapon) | the round's entry; the card's the best |
+| Pierces (row 174) | `k_arp`, `srp_wall_pierce` | none (the lobby computes it, `PierceLine`) | the round's, with the weapon's own wall penetration roll; the card's the best round's, with the roll too |
 | Full damage up to, minimum damage from (139, 140) | `k_max_damage_distance`, `k_min_damage_distance` | 164 (both: ammo.tsv's cards refuse a round whose two differ) | x it |
 | Minimum damage (141) | `k_min_damage_amount` | 176 (since 2026-12-11) | x it, at most 100 % |
 | Chambering time (160) | `srp_chamber_time_k` (exe patch 342) | 191, the speed 1 / k - 1 | x k, then / max(0, 1 + S21) |
@@ -290,9 +290,8 @@ with the round a match loads it with in the selected kit.
 - **Left as before:** the rate of fire (4) of a bolt or pump weapon counts its chambering (the
   stock card's rule, `weapon_card`), and no chambering speed (S21, the gloves, the round) moves it
   under Alt: the card has one number for both, and the time it adds cannot be taken back out of it.
-  The weapon's own wall penetration roll (2112-2114) is not in the Pierces row, with Alt or without
-  (`pierce_line.md`: the line is computed by the content build for the weapon's config, whose share
-  is 0; the lobby has no tier armour to weigh it again).
+- **The weapon's own wall penetration roll** (2112-2114) is in the Pierces row, with Alt and without,
+  since 2026-12-11 (`pierce_line.md`, "How it reaches the card").
 
 ## How
 

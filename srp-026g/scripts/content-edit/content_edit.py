@@ -55,12 +55,6 @@ Edits (edits.json):
   "_inputs":        [{"files" (glob)}]               read-only dependencies supplied by build-content.
                     add_entry with reload_clip_ratio:true copies the empty/tactical hands-clip
                     duration ratio into prop_value, only for state 314. Declare its clips here.
-                    add_entry with "pierce_line": {"tiers": [[material, text], ...]} puts in a
-                    round's prop_value, for each weapon the dictionary pairs it with, the hardest
-                    material their bullet gets through and the damage it keeps there (pierce_lines:
-                    "<weapon dict_id>:<rank>:<text>:<percent> ..."), only on the rounds of its
-                    `files`. Declare the weapons, game_materials/game.materials and
-                    gameplay/db_static_dictionaries here.
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
                     weapon-stats.tsv. Private hands/item clips and event times follow the pair;
                     declare source .b-spline and .bones_names dependencies in _inputs.
@@ -808,90 +802,6 @@ def promoted_defaults(read, categories, from_top):
             if mid not in ranked or ranked.index(mid) < at:
                 edits.append((cfg, 'default_modifications[%d]' % j, mid, ranked[at]))
     return edits
-
-
-GAME_MATERIALS = 'game_materials/game.materials'
-
-
-def single(v):
-    """`v` in single precision, as the game computes."""
-    return struct.unpack('<f', struct.pack('<f', v))[0]
-
-
-def pierce_kept(pierce, armor):
-    """What a wall of material `armor` leaves of a bullet of piercing `pierce` (its damage, speed and
-    piercing are all multiplied by it; 0 or less stops it), as survarium::bullet::try_pierce 0x32D960
-    computes it with exe patch 175, in single precision: 1 - q^3 (2 - q), q = A / P, 1 when A is 0. No thickness
-    and no angle: every wall of the material alike. Asked only of a bullet the wall lets through."""
-    if armor == 0:
-        return 1.0
-    q = single(armor / pierce)
-    if q >= 1:
-        return single(1 - q)
-    t = single(single(1 - q) + 1)
-    return single(1 - single(single(single(t * q) * q) * q))
-
-
-def pierce_lines(read, paths, spec):
-    """{round config: its pierce line} (add_entry's `pierce_line`), for each round config of `paths`
-    the item dictionary pairs (items_compatibility) with a weapon config of `paths`: for each such
-    weapon, by its dictionary id ascending, "<dict_id>:<rank>:<text>:<percent>", space-separated.
-    The text is the hardest tier the pair's bullet gets through, as try_pierce has it: piercing P
-    above the material's armor A (it stops at P <= A; A = 0 lets every bullet through); the rank the
-    tier's place, 0 the softest (the lobby compares cards by it); the percent what of its damage it
-    keeps there, round(100 x pierce_kept). P is the weapon's parameters/bullet_pierce x the round's
-    data/k_arp (bullet::bullet 0x32BA60: +74h = ammo +24h x weapon +520h); a wall's A is weighed as
-    A / (1 + w + r), w the weapon's parameters/srp_wall_pierce (exe patch 317; 0 without the key, and
-    its rolls are an item's own, not the config's), r the round's data/srp_wall_pierce (exe patch
-    342; 0 without the key). spec["tiers"]:
-    [material, text], softest first, their game_materials/game.materials `armor` rising from 0.
-    The round carries its weapons' texts, the weapon none: no weapon config grows (several are
-    within 3 entries of the client's arena, tables.rs MAX_CONFIG_ENTRIES); the lobby takes a
-    weapon's from its rounds."""
-    mats = read(GAME_MATERIALS)
-    armor = {}
-    for i, _ in enumerate(children(mats, find(mats, 'materials'))):
-        at = 'materials[%d]' % i
-        armor[value_of(mats, find(mats, at + '/name'))] = value_of(mats, find(mats, at + '/physic/armor'))
-    missing = [m for m, _ in spec['tiers'] if m not in armor]
-    if missing:
-        raise ValueError('pierce_line: no material %s in %s' % (missing[0], GAME_MATERIALS))
-    tiers = [(armor[m], text) for m, text in spec['tiers']]
-    if tiers[0][0] != 0 or any(a >= b for (a, _), (b, _) in zip(tiers, tiers[1:])):
-        raise ValueError('pierce_line: the tiers\' armor is not 0 and rising: %s' %
-                         ', '.join('%s %g' % (m, armor[m]) for m, _ in spec['tiers']))
-    cache = {}
-
-    def number(cfg, path):
-        if cfg not in paths:
-            return None
-        if cfg not in cache:
-            cache[cfg] = read(cfg)
-        try:
-            return value_of(cache[cfg], find(cache[cfg], path))
-        except KeyError:
-            return None
-    dictionary = read(DICTIONARY)
-    cfg_of = {}
-    for i, _ in enumerate(children(dictionary, find(dictionary, 'items_dict'))):
-        at = 'items_dict[%d]' % i
-        cfg_of[value_of(dictionary, find(dictionary, at + '/dict_id'))] = value_of(dictionary, find(dictionary, at + '/cfg_name'))
-    lines = {}  # round config -> {weapon dict id: "<rank>:<text>:<percent>"}
-    for pair in children(dictionary, find(dictionary, 'items_compatibility')):
-        ids = [value_of(dictionary, find(dictionary, k, pair)) for k in ('first_item', 'second_item')]
-        for wid, mid in (ids, ids[::-1]):
-            w, m = cfg_of.get(wid), cfg_of.get(mid)
-            pierce, k_arp = number(w, 'parameters/bullet_pierce'), number(m, 'data/k_arp')
-            if pierce is None or k_arp is None:
-                continue
-            bullet = single(pierce * k_arp)
-            factor = single(single(1 + (number(w, 'parameters/srp_wall_pierce') or 0))
-                            + (number(m, 'data/srp_wall_pierce') or 0))
-            weighed = [(rank, single(a / factor), text) for rank, (a, text) in enumerate(tiers)]
-            rank, wall, text = [(rank, a, text) for rank, a, text in weighed if a == 0 or bullet > a][-1]
-            percent = math.floor(100 * pierce_kept(bullet, wall) + 0.5)
-            lines.setdefault(m, {})[wid] = '%d:%s:%d' % (rank, text, percent)
-    return {m: ' '.join('%d:%s' % (wid, line) for wid, line in sorted(texts.items())) for m, texts in lines.items()}
 
 
 def prop_text(buf, prop_id):
@@ -3193,10 +3103,6 @@ def main():
     for e in edits.get('add_entry', []):
         n = 0
         paths = sorted(fnmatch.filter(list(files) + list(copies), e['files']))
-        # Computed from the live files (the weapons, materials and dictionary declared in _inputs):
-        # each round's pierce line.
-        pierced = pierce_lines(lambda path: bufs[path] if path in bufs else bytearray(open(files[path], 'rb').read()),
-                               set(files) | set(copies), e['pierce_line']) if e.get('pierce_line') else None
         for p in paths:
             b = bytearray(open(files[p], 'rb').read()) if p not in bufs else bufs[p]
             if e.get('only_if'):
@@ -3212,10 +3118,6 @@ def main():
                 if ratio is None:
                     continue
                 values = dict(values, prop_value=format(ratio, '.9g'))
-            if pierced is not None:
-                if p not in pierced:
-                    continue
-                values = dict(values, prop_value=pierced[p])
             if ('after' in e) == bool(e.get('at_end')):
                 raise ValueError('add_entry %s of %s: "after" or "at_end", one of them' % (e['list'], e['files']))
             at = add_entry(b, e['list'], None if e.get('at_end') else e['after'], e['like'], values)

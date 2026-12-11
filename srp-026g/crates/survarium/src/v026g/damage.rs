@@ -757,6 +757,122 @@ pub fn lobby_regeneration<F: super::game_data::GameFiles + ?Sized>(
     Ok(("Regeneration.tsv", text))
 }
 
+/// The materials of the game whose armour a bullet meets in walls.
+pub const GAME_MATERIALS: &str = "game_materials/game.materials";
+
+/// The wall tiers of a weapon card's Pierces row (`docs/notes/pierce_line.md`), softest first: the
+/// material of [`GAME_MATERIALS`] whose `physic/armor` the tier weighs, and the tier's text. Their
+/// armour rises from 0 ([`lobby_pierce`] refuses the files otherwise).
+const WALL_TIERS: [(&str, &str); 7] = [
+    ("glass", "st_srp_pierce_glass"),
+    ("metal_car", "st_srp_pierce_car"),
+    ("wood_thin", "st_srp_pierce_plywood"),
+    ("metall_thin", "st_srp_pierce_tinplate"),
+    ("brick", "st_srp_pierce_brick"),
+    ("concrete", "st_srp_pierce_concrete"),
+    ("stone", "st_srp_pierce_stone"),
+];
+
+/// What an item gives a bullet's wall piercing: a weapon its `parameters/bullet_pierce` and its
+/// share of a wall's weight `parameters/srp_wall_pierce` (exe patch 317), a round its `data/k_arp`
+/// and its share `data/srp_wall_pierce` (exe patch 342); a share is 0 without its key.
+enum Piercing {
+    Weapon { bullet_pierce: f32, wall: f32 },
+    Round { k_arp: f32, wall: f32 },
+}
+
+impl Piercing {
+    /// Of an item's config; `None` for an item that is neither (no `parameters/bullet_pierce`, no
+    /// `data/k_arp`).
+    fn of(config: &ConfigValue) -> Result<Option<Self>, ConfigError> {
+        let number = |table: &str, key: &str| -> Result<Option<f32>, ConfigError> {
+            match config.get(table).and_then(|t| t.get(key)) {
+                None => Ok(None),
+                Some(value) => value
+                    .as_f32()
+                    .map(Some)
+                    .ok_or_else(|| ConfigError(format!("`{table}.{key}` is not a number"))),
+            }
+        };
+        let weapon = number("parameters", "bullet_pierce")?;
+        let round = number("data", "k_arp")?;
+        Ok(match (weapon, round) {
+            (None, None) => None,
+            (Some(bullet_pierce), None) => Some(Self::Weapon {
+                bullet_pierce,
+                wall: number("parameters", "srp_wall_pierce")?.unwrap_or(0.0),
+            }),
+            (None, Some(k_arp)) => Some(Self::Round {
+                k_arp,
+                wall: number("data", "srp_wall_pierce")?.unwrap_or(0.0),
+            }),
+            (Some(_), Some(_)) => {
+                return Err(ConfigError(
+                    "both a weapon's `parameters.bullet_pierce` and a round's `data.k_arp`".into(),
+                ))
+            }
+        })
+    }
+}
+
+/// The lobby's tables of a weapon card's Pierces row (`flash/lobby_menu/movie.json`, `derived`;
+/// `srp-lobby-tables`; `docs/notes/pierce_line.md`), of the game's files: `WallTiers.tsv`, each wall
+/// tier's rank (0 the softest), text and armour ([`WALL_TIERS`]), and `BulletPierce.tsv`, for every
+/// item of the dictionary that is a weapon or a round ([`Piercing`]) its factor of the bullet's
+/// piercing and its share of a wall's weight. The lobby (`PierceLine`) weighs the tiers for a weapon
+/// and a round with them as `try_pierce` 0x32D960 does, the weapon's own rolls added to its share.
+pub fn lobby_pierce<F: super::game_data::GameFiles + ?Sized>(
+    files: &F,
+) -> Result<[(&'static str, String); 2], GameDataError> {
+    let materials = super::game_data::config(files, GAME_MATERIALS)?
+        .ok_or_else(|| GameDataError(format!("no {GAME_MATERIALS}")))?;
+    let list = materials
+        .req("materials")
+        .map_err(|cause| GameDataError(format!("{GAME_MATERIALS}: {}", cause.0)))?
+        .children();
+    let armour = |name: &str| -> Result<f32, GameDataError> {
+        list.iter()
+            .find(|material| material.get("name").and_then(ConfigValue::as_str) == Some(name))
+            .ok_or_else(|| GameDataError(format!("{GAME_MATERIALS}: no material {name}")))?
+            .get("physic")
+            .and_then(|physic| physic.get("armor"))
+            .and_then(ConfigValue::as_f32)
+            .ok_or_else(|| GameDataError(format!("{GAME_MATERIALS}: {name} has no physic/armor")))
+    };
+    let mut tiers = String::from("rank\tkey\tarmour\n");
+    let mut softer: Option<f32> = None;
+    for (rank, (material, key)) in WALL_TIERS.iter().enumerate() {
+        let armour = armour(material)?;
+        if softer.map_or(armour != 0.0, |softer| armour <= softer) {
+            return Err(GameDataError(format!(
+                "{GAME_MATERIALS}: the wall tiers' armour is not 0 and rising at {material} ({armour})"
+            )));
+        }
+        softer = Some(armour);
+        tiers.push_str(&format!("{rank}\t{key}\t{armour}\n"));
+    }
+    let dictionary = files
+        .file(super::dictionary::PATH)
+        .ok_or_else(|| GameDataError(format!("no {}", super::dictionary::PATH)))?;
+    let dictionary = Dictionary::parse(dictionary)
+        .map_err(|cause| GameDataError(format!("{}: {}", super::dictionary::PATH, cause.0)))?;
+    let mut items = String::from("dict_id\titem\tpierce\twall\n");
+    for item in &dictionary.items {
+        let path = item.cfg_name.as_str();
+        let Some(config) = super::game_data::config(files, path)? else {
+            continue;
+        };
+        let piercing = Piercing::of(&config).map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
+        let (kind, pierce, wall) = match piercing {
+            None => continue,
+            Some(Piercing::Weapon { bullet_pierce, wall }) => ("weapon", bullet_pierce, wall),
+            Some(Piercing::Round { k_arp, wall }) => ("round", k_arp, wall),
+        };
+        items.push_str(&format!("{}\t{kind}\t{pierce}\t{wall}\n", item.dict_id));
+    }
+    Ok([("WallTiers.tsv", tiers), ("BulletPierce.tsv", items)])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
