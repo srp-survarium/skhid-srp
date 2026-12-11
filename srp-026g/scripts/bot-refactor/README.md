@@ -26,6 +26,10 @@ leave every bot decision as it was. A behaviour change (a fix, a new mode) has i
 - `RECORD=1` makes the base's own run, which records its findings and failing tests for `BASE_RUN`.
 - `test_counts.py`: passed/failed counts of a libtest log; a filter that matched nothing reports 0 passed and
   exits 0, so gates read the count.
+- `move_tests.py`: moves a bot file's inline `#[cfg(test)]` modules out to `<stem>/<module>.rs`, and `--check` shows
+  a move is one (string literals byte-equal, the rest equal up to whitespace width).
+- `explicit_imports.py`: replaces a bot file's `use super::*;` with the names it uses from there, found by `cargo check`
+  (its header says how test modules and child files get theirs).
 - `test_*.py`: unit tests (`tools/check bot-refactor`).
 
 ## Moves
