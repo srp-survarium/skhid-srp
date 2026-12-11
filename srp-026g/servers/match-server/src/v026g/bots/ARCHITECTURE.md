@@ -50,6 +50,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 
 - `view.rs`: the `view` layer: `Tracker` keeps the match up; a `MatchView` is a copy of one moment that the layers above read.
 - `body.rs`: where a bot's body is between two worlds: reckoned from its inputs, put right by each world.
+- `body/`: `body/tests.rs`, the unit tests of `body.rs`.
 - `facts.rs`: `impl Bots` for the rest of a trusted world: deaths become danger spots and duels, a lost battery a theft.
 - `objective.rs`: what a match is won by, asked as questions (`Mode`, `ModeRules`, `ObjectiveMap`, `TeamObjectiveView`): the one mode seam.
 - `maps.rs`: the maps the bots path on: one `mapdata::World` and `TacticsBase` per project, built off the match loop.
