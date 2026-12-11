@@ -1293,6 +1293,10 @@ pub(crate) fn real_bot_cost() {
                     }
                 }
             });
+            // The stations the minimap shows from the start, as the live server hands them (`game/driven.rs`).
+            if let Some(in_play) = timed.as_ref().and_then(|timed| timed.in_play()) {
+                bots.set_stations_in_play(crate::v026g::bots::view::StationsInPlay::of(in_play));
+            }
             let tickets = (mode == RuleMode::TeamDeathmatch).then_some(60);
             let mut game = Game::new(
                 world.clone(),
