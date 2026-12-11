@@ -240,10 +240,8 @@ it came by).
   the server. Whether a provider that cuts flows to the server also cuts flows to another
   player's home address is not known; between two players of one country it is not expected. A
   path that is cut looks like a peer that stopped answering (section 7).
-- **The relay as the turning point of hints** is an option of its own, in
-  [direct_paths_addresses.md](direct_paths_addresses.md): two relayed players' inputs already
-  pass the relay on the way to the server and back, so a hint that turns at the relay skips
-  both trips between relay and server, with no address given to anyone.
+- The relay itself carries no direct packets and gets no new logic: it exists for players who
+  cannot reach the server directly, and only for that.
 
 ## 7. Failure modes: always back to the server path
 
@@ -251,6 +249,7 @@ it came by).
 |---|---|---|
 | One side lacks the option or the capability | no credentials, no introduction | the same |
 | The server's switch is off | no credentials are issued, rendezvous datagrams are dropped | the same |
+| Either player has switched address sharing off | the server does not introduce the pair | the same |
 | A router refuses (no mapping, symmetric NAT) | the probes are never answered; the link never opens | the same |
 | One direction works, the other does not | each direction is its own link; one side gets hints | better for one side |
 | A direct packet is lost | no hint for that input; the server's copy arrives as today | the same for that input |
@@ -313,11 +312,14 @@ connection's loss and jitter, and a full match's load. The first field test is t
 two home connections with the option on, and it has to show: the link opening (or the refusal
 and an undisturbed match), the lateness by the direct path against the server path, no more
 resyncs than a match without the option, a cut of one side's connection mid-match and its
-recovery, and the frame rate against a match without the option.
+recovery, and the frame rate against a match without the option. With a player who reaches the
+server through the route relay it also has to show whether his provider, which cuts flows to
+the server, lets packets between two players' home connections through (section 6a).
 
 ## 9. What is not decided here
 
-- Who may be introduced to whom. An introduction tells each game the other's public address;
-  the options and their costs are in [direct_paths_addresses.md](direct_paths_addresses.md).
+- The default of the player's switch "do not share my address". An introduction tells each
+  game the other's public address; the switch and what was considered are in
+  [direct_paths_addresses.md](direct_paths_addresses.md).
 - Whether precise-time inputs (shots) ever travel directly.
 - The provisional-entry form of section 3.2.
