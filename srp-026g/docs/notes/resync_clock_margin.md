@@ -101,16 +101,30 @@ another within 6 s in 17 % of all cases, in 1 of the 11 that were put back
 with the 100 ms margin, and in 8 of the 47 that needed more than 20 ms: no
 sign that a clock put back by some ms fails its resync.
 
-**Open.** The guard the game stores at a 0xE5 (no own input at or before its
-newest one, `match.md` section 30; the handler is
-`network_client::process_set_time_request` 0x27B570) was not read in the
-executable: neither its address nor what it does when the clock is put back
-by less than a tick is established. By the note's description it covers
-exactly that case (the game makes no input until its clock has passed its
-newest own one, and a put-back of some ms crosses one own input at most);
-the live failure it did not cover was a put-back of 250 ms and more, before
-the server stopped doing that. So the 2.3 % are safe by the note's reading
-and by the recordings, not by a reading of the code.
+**The game's guard, read in the executable.** The 0xE5 handler
+(`process_set_time_request` 0x27B570) ends by storing, in the network
+client at +0x18, one more than the time of the newest event that holds an
+input of the local player (0x27B75B..0x27B761; the time comes from
+0x2D3780, which walks the core's event list from its newest end, +8, by
++0x1B8 to the first event whose record of the local place, 20 bytes a
+place, has the input bits 0xC, and returns that event's time, +0x1BC; the
+list's order is `insert_impl`'s, 0x2D122D..0x2D1248). `game_world::tick`
+makes no local input while the frame's time is under that value
+(0x1F78B5..0x1F78C1: `cmp [client+0x18], time; ja` past the call of
+`change_local_input` 0x1EEDE0).
+
+So a clock put back by some ms makes no input at or before the game's
+newest own one, as long as that input's event is still in the list. The
+list holds the latest events of all places together (27, `client_patch.md`
+3.138; not read again here): in a full match about 120 ms of them, in a
+small one a second. An own input of the last 80 ms is in it, and one that
+has left it is older than the put-back and cannot be crossed. The margin
+is 20 ms at least and the resyncs this rule puts back more than before
+needed under 100 ms, so they are put back by under 80 ms: covered. The
+put-backs of 100 ms and more (a 0xE5 that arrived that late, 1 % of
+resyncs) are not covered by the guard in a full match, with this margin
+or with the 100 ms before it; that is the failure seen live on 2026-10-14
+with put-backs of 250 ms.
 
 **Tests.** `a_resync_margin_is_the_spread_of_the_lines_round_trips`,
 `a_resync_puts_a_steady_lines_clock_its_margin_ahead_once` (units);
