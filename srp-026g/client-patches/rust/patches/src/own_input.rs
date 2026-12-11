@@ -31,7 +31,7 @@ use crate::vostok::{Context, Flow, NoExit};
 
 /// How far behind the frame an input's own tick may be and the input still
 /// go out at it, ms. The longest way an input may take to the server and
-/// land at its tick is the same number (clocks_and_late_inputs.md): what is
+/// land at its tick is the same number in the bound draft #3547 proposes: what is
 /// later than this the others would not be given at its tick anyway.
 pub const REACH_MS: u32 = 150;
 

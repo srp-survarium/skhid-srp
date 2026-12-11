@@ -3344,3 +3344,8 @@ va	name	source	ret_cleanup	result
 0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	manual	8	
 0x0027a2c0	survarium::match_client::send_queued_packets	manual	4	none
 0x0001b810	vostok::timing::timer::get_elapsed_msec	manual	0	EAX: the timer's elapsed ms (elapsed_ticks x 1000 / the frequency, 0x424C00 and 0x4294D0)
+0x0027e6d0	survarium::game_world_core::synchronize<class survarium::packet_sender> [descriptive]	manual	12	AL: 1 when an own input was handed to the sender. Snaps the local place's inputs (0x2D4E40, 0x2D4F80 at 0x27E700/0x27E707, not for local place 20), then from the first input event newer than EAX (0x27E70C..0x27E75E) to the last at or before the frame's time sends each event's places whose changed mask differs from its sent mask (0x27E9F0 player inputs, 0x27EB90 kit choices): an event at or before EAX is never sent
+0x0027eb90	survarium::send_changed_profile_inputs [descriptive]	manual	4	the kit choices' twin of send_changed_player_inputs 0x27E9F0: message 0xDE through the sender's vtable +18h, the update written by 0x3185A0, ended by vtable +1Ch; an off-grid node not flagged precise is not sent (0x27EC59)
+0x0027e6b0	survarium::game_state_history::newest_before [descriptive]	manual	0	EAX: the newest history state whose time (+0C0BB0h) is before ECX, 0 none (discard_input's and move_input's "cannot find game state" test, 0x27DB99)
+0x002d3c20	survarium::game_state_history::newest_at_or_before [descriptive]	manual	0	EAX: the newest history state whose time is at or before ECX, 0 none (move's rollback point, 0x2D2ED9)
+0x0027e870	survarium::input_event_list::first_after [descriptive]	manual	0	EAX: the first input event whose time (+1BCh) is after ECX, 0 none (move hands it to tick_events, 0x2D300C)

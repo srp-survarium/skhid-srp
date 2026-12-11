@@ -285,6 +285,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/input_timeline.rs`, `src/input_timeline.toml`, `src/vostok/match_input.rs`, `src/vostok/input.rs` (`InputHandler::turn`, `Rotation::values`), `../crates/srp-validate/src/timeline.rs`, `../servers/match-server/src/v026g/client_report.rs` (`Timeline`) | Patch 316: a match's input timeline, for diagnostics (`../docs/notes/match-input-timeline.md`): from the connection's first world (`world_load.loaded`, order 10) to the match's end (`game_world.finish`, order 2) or close (`match_recovery.close`, order 9), each key the game world is given pressed or let go (`tab_cursor.key`, order -1: bound or not, by its DirectInput code; none reaches it while the chat, the console or the menu has the keyboard), each mouse button pressed or let go and the mouse's movement while the view follows it (`mouse.read`, order 1; patch 202's line order 0), and the turn of each frame's input (`input_builder.end`, order 4), timed by the match's clock (the world core's time); nothing while the game counts a text input open (game +586Ch). A second at a time (mouse summed, turn summed, its events with their milliseconds) into pieces of one carrier (client report kind 7, at most 255 a match), each sent as soon as it is full (`game.tick`, order 11) and the last at the end or close; the server gathers a connection's pieces and logs one line in `logs/timeline.log`. Nothing a match computes. Unit tests (`cargo test -p patches input_timeline`, `cargo test -p srp-validate timeline`, the match server's `client_report`); not played, not run on Windows |
 | `rust/patches/src/task_join.rs`, `src/task_join.toml`, `src/vostok/tasks.rs`, `check_task_join_026g.py` | Patch 319: a join of the engine's tasks returns only when every direct child of the list has ended (`../docs/notes/client_patch.md` 3.140): a lohook over thread_pool::wait_for_task_list (`tasks.wait`, 0x10D530, out by its `ret 4`) runs the list's children here (execute_children 0x10D450), then waits on the thread's event through the engine's wait (0xED210) and reads the count again after every wake (the game waited once, and a set left by an earlier join returned it with children running: #2899); it gives the thread its current task back (tls +10Ch, which a child run by the joiner leaves 0) and returns at once for a null list; the list must outlive the join (a child finishes its bookkeeping on it after its decrement) and a join covers direct children only; patches join with `vostok::tasks::join_own_tasks` (no list to name); the bullet manager's and the texture streaming's joins, and `mt_player_draw`'s; nothing a match computes; `tools/check task-join` (Unicorn), `cargo test -p patches task_join` |
 | `rust/patches/src/input_list_room.rs`, `src/input_list_room.toml`, `src/vostok/input_lists.rs`, `check_input_list_room_026g.py` | Patch 318: a match's world keeps 512 input events and 128 inputs of each place, not 27, from rooms of the process heap freed with the lists (README "Room for a match's inputs"; `tools/check input-list-room`) |
+| `rust/patches/src/own_input.rs`, `src/own_input.toml`, `src/vostok/own_input.rs`, `check_own_input_026g.py` | Patch 351: an own input whose tick is 150 ms or more behind the frame that would send it goes on the last tick before that frame, where the game sends it; under that the game's own tick (README "An own input after a long frame", `../docs/notes/client_patch.md` 3.143). Sites `own_input.snap_tick` (0x2D4EFB) and `own_input.kit_snap_tick` (0x2D503B) |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -9293,3 +9294,43 @@ either renderer:
   1000 logic frames of the logic's lead after its tick.
 - Nothing a match computes (no simulation_changes row). `tools/check low-latency` (Unicorn) and
   `cargo test -p patches low_latency`. Not run on Windows; not played.
+
+## An own input after a long frame (patch 351, unreleased)
+
+A game makes its player's input at its frame's time. Unless the input is a precise one (a change of
+the fire key off the grid, sent with its ms in the frame that makes it), it is sent from the next
+50 ms tick: the first frame at or after that tick moves the input onto it (`snap_input` 0x2D4E40 a
+player input, 0x2D4F80 a kit choice: `erase_impl` at the input's time, `insert_impl` at the tick, the
+node's time), replays its world from the state before the input and sends it. The sender
+(`synchronize` 0x27E6D0) takes only the input events newer than the newest simulated time less the
+event horizon, 500 ms (0x27E70C..0x27E75E).
+
+- **The fault** (the original's). When the frame after an input comes 500 ms or more after the
+  input's tick, the input is moved into the game's own world at that tick and skipped by the sender
+  in the same frame; nothing sends it later. The game plays a key or a turn no other game has, its
+  hashes differ from that tick on, and the server resyncs it. Seen in a local match of three games
+  (an input at 57.731, the next frame at 58.492: the game's log has the replay from 57.700, its
+  datagrams carry no input). A frame less late sends the input late by the gap: every other game
+  replays that far back, or the server refuses it and the game must take it back, which it can only
+  while its history still holds the tick.
+- **The patch.** At the moment an own input is put on a tick nobody has been sent it, so the tick is
+  still the game's to choose. Once the frame is 150 ms or more past the input's own tick (`REACH_MS`:
+  the longest way an input may take to the server and still land at its tick in the
+  bound on late inputs draft #3547 proposes), the input goes on the last tick before the frame
+  instead. The two sites are where `snap_input` makes the tick; the handler changes only that
+  number, and the game's own code after it moves the input, marks the world valid up to the state
+  before the input's old time (every state before the gap is still held: the snap runs before the
+  frame moves the world) and sends it in that frame.
+- **What the player gets.** A key pressed or let go, or a turn, just before a hitch of 150 ms or
+  more acts after the hitch, not during it: at most the hitch later. His own screen and the others'
+  agree; nobody replays the hitch's length for it. Under 150 ms nothing changes.
+- **What it leaves alone.** An input on its tick, a precise one, one that holds a part from the
+  network, one with a newer input of the list at or before the tick it would go to (the frame's own
+  new input is at the frame's time, after it), a world at its grid's origin: the game's own tick.
+  A replay has no local place and never runs the snaps (0x2D2E16). Nothing a match computes changes
+  (no `simulation_changes.tsv` row): only which tick an input the game has not sent yet carries.
+- **Not this patch.** An input sent in time and refused by the server after the game's history has
+  lost its tick (a line that drops datagrams for a few hundred ms) still ends in a resync: the
+  oldest state the game holds already has what the input did.
+- `tools/check own-input` (`check_own_input_026g.py`, Unicorn: the game's change_input, snap_inputs,
+  synchronize and discard_input over frames of 16 to 1500 ms) and `cargo test -p patches own_input`.
