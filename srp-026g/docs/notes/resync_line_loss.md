@@ -34,6 +34,76 @@ Related notes: `transport.md` (acks, lifetimes, the server's resend), `match.md`
 - Step 3 is the server's resync itself: 93 syncs were done again inside the 250, most of them by
   rules written for the 27-node input stores that revision 91 replaced (section 6).
 
+## 0.1 In plain words: why half a second of history was not enough
+
+The game was built to keep 11 states of its world, one per 50 ms tick: half a second. That is
+also where it treats the world as final. The history was sized to cover that window and no more.
+
+There are two clocks, and the original design gave both the same half second:
+
+1. **Is a late input still accepted?** Decided when the input reaches the server.
+2. **Can the game still undo an input that was refused?** Decided when the server's answer
+   reaches the game, which is always later than the first, by at least the trip back.
+
+On a clean line the answer is back in 30 to 50 ms and the two clocks never part. After a burst of
+lost packets they do, because the line that made the input late also delays the answer. One key
+press on such a line, in ms after the press:
+
+```text
+   0   The key is pressed. The game applies it in its own world and sends it.
+       The datagram is lost; the game sends it again every 50 ms.
+ 400   A copy reaches the server, 400 ms late. The server refuses it:
+       for every other game that key press never happened.
+ 400   The server tells the game to take the key press back.
+       This answer has to cross the same line, and may need several copies too.
+ 600   The answer reaches the game.
+```
+
+To undo the key press the game goes back to its state from just before 0, drops the input and
+plays forward again.
+
+- **With 11 states** the oldest one is from about 100 ms. It already holds what the key press
+  did, so there is nothing to go back to. The game keeps a world nobody else has and is resynced.
+- **With 21 states** the state from before 0 is still held. The game drops the input, replays
+  600 ms in one step and plays on.
+
+On the recordings the answer came later than 450 ms in every case of this class, and within a
+second in 93 % of them (section 1).
+
+### What a player notices
+
+| | Today: a resync | With a second of history: a correction |
+|---|---|---|
+| The line's gap itself | Other players run straight on for a few tenths of a second | The same; the history does not change the line |
+| Then | He plays in a world nobody else has, 2.6 s at the median and up to about 10 s. His shots may not count. | The game takes the one input back within a second and replays; a stall of about 40 ms |
+| What jumps | Everything at once, when the server sends a new world: he, the other players, the fight | His own view, by the turn that was refused, or his own place, by what a refused key had moved him: up to about a metre |
+| Afterwards | About half a second until the world is right, a moment of slow motion, and in over a third of the cases another resync | Nothing: no new world, no slow motion, the other players do not jump |
+
+The refused input is lost in both cases: that turn or key press happened for nobody.
+
+### Who is affected
+
+- **A player on a steady line: not at all.** His answers arrive in tens of ms, long before either
+  window closes. The patched game takes the same decisions at the same ticks as before.
+- **A player on a line that loses packets in bursts:** a small snap of his own view or place
+  where he gets a resync today. On revision 91 ten players' lines held 77 % of the resyncs.
+- **Everyone else in his match:** one player fewer who drops out of step for seconds.
+
+### What it costs
+
+- About 8 MB more memory for the ten extra states, inside the 112 MiB room the game already
+  reserves when a match is made.
+- When a correction for something up to a second old is applied, the game replays up to 19 ticks
+  in one frame.
+- The server repeats its answer for up to 950 ms instead of 450 ms: a few more small datagrams
+  to a line that is losing them.
+
+### What it does not change
+
+How far in the past an input may land. That is the first clock, and it stays where it is: an
+input that is refused today is refused after this change too. The deeper history only lets the
+game obey the refusal.
+
 ## 1. The classes [rec]
 
 **How.** A resync is a new 0xE5 generation sent to a game that was playing. Its first wrong tick is
