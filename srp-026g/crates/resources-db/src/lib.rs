@@ -487,10 +487,14 @@ fn index(table: &Table<'_>) -> Result<Index, Error> {
                 }
             } else if flags & ARCHIVE != 0 {
                 let entry = file_entry(table, base, &path)?;
-                if files.contains_key(&path) {
-                    return Err(format(format!("{path} is in the table twice")));
+                match files.entry(path) {
+                    std::collections::btree_map::Entry::Vacant(slot) => {
+                        slot.insert(entry);
+                    }
+                    std::collections::btree_map::Entry::Occupied(slot) => {
+                        return Err(format(format!("{} is in the table twice", slot.key())));
+                    }
                 }
-                files.insert(path, entry);
             } else {
                 return Err(format(format!("{path}: a node of flags {flags:#06x}")));
             }
