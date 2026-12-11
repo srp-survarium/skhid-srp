@@ -5446,7 +5446,7 @@ fails when the last compare's `jbe` is made a `jb`, and on each of four mutants 
 (aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
 passed for the signs).
 
-### 3.122 A key's tap and its hold are two bindings (written 2026-11-29, README patch 258) — PROVEN in the code; built; no check run on the final code, not played
+### 3.122 A key's tap and its hold are two bindings (written 2026-11-29, README patch 258) — PROVEN in the code and under Unicorn; built, not played
 
 The owner, 2026-11-29: "another way to bind a key, which is holding the pressed button like in new
 stk2", "this allows a single button to be reused for multiple things" (`quick-slots.md`, "Tap and
@@ -5538,10 +5538,13 @@ by default.
   key on the death screen) see the key itself, at once.
 - **Checked:** the exe and the two movies build. `hold_keys::tests` passed once on an early state
   and were edited since (the hold time's parameter and its own test) without being compiled;
-  `check_hold_keys_026g.py` (Unicorn, the `hold-keys` row) is written and was never run (the
-  owner, 2026-11-29: checks at the release). **Not run:** a game, by this work.
+  `check_hold_keys_026g.py` (Unicorn, the `hold-keys` row) first passed 2026-12-11, after two
+  faults of its harness were fixed (F6 bound to use_medkit and to next_player at once, which
+  bind_key 0x207DC0 never leaves: the bindings are now bind_key's; the hud's movie, game world
+  +1FCh+8, written over the made-up network client's local player, which hid the kit from patches
+  149 and 256). **Not run:** a game, by this work.
 
-### 3.121 Any quick place on any quick key (written 2026-11-29, README patch 256; the rules: `quick-slots.md`, "Any place on any key") — read in the code; built, not run (no Unicorn check yet), not played
+### 3.121 Any quick place on any quick key (written 2026-11-29, README patch 256; the rules: `quick-slots.md`, "Any place on any key") — read in the code; built, its hud cell run under Unicorn (2026-12-11), not played
 
 The owner, 2026-11-29: "the idea is to move them all around somehow". Each kit keeps an order of its
 six quick places (`quick_order::Order`, srp's); the local game maps its player's keys by it.
@@ -5571,8 +5574,10 @@ six quick places (`quick_order::Order`, srp's); the local game maps its player's
   its place and kit (+115h).
 - **What changes:** nothing a match computes (the input's bits are the walk's ordinals). The
   options carry a new entry (srp-validate's options check takes it; the game's own 0xE4 check bounds only the LZMA2, and other patches step over an unknown tag).
-- **Not run:** Unicorn (a check is to be written: the builder's end, the hud's loop with gaps and its
-  end, patch 77 after it), a game.
+- **Checked (2026-12-11):** `check_consumable_activity_026g.py` (the `quick-slot-activity` row) runs
+  the cell hook with patch 77 after it in the game's order (no order: each cell the game's walk's
+  ordinal, EAX the walk's slot, registers kept). **Not run:** Unicorn for the builder's end with an
+  order, and the loop with gaps; a game.
 
 ### 3.120 The oxygen tank's quick key (written 2026-11-29, README patch 254; since 2026-12-09 it has none) — PROVEN in the code and under Unicorn; not played
 
