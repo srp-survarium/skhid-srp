@@ -4816,7 +4816,7 @@ st_srp_vulkan_dedicated_gpu_hint	Выбирает более мощную вид
 st_srp_vulkan_frame_limit	Ограничение FPS
 st_srp_vulkan_frame_limit_hint	Ограничивает, сколько кадров в секунду рисует игра.
 st_srp_vulkan_low_latency	Снизить задержку ввода
-st_srp_vulkan_low_latency_hint	Игра быстрее отзывается на мышь.\n+ Прицел реагирует быстрее\n- На некоторых ПК может идти менее плавно
+st_srp_vulkan_low_latency_hint	Каждый кадр рисуется по вашему последнему вводу.\n+ Прицел реагирует до кадра раньше\n- Ниже частота кадров, когда упор в процессор\nС Vulkan часть применится после перезапуска.
 st_srp_vulkan_off	Выкл.
 st_srp_vulkan_options	Настройки Vulkan
 st_srp_vulkan_overlay	Оверлей

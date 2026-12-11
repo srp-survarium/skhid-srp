@@ -4816,7 +4816,7 @@ st_srp_vulkan_dedicated_gpu_hint	Na prijenosnicima bira snažniju grafičku kart
 st_srp_vulkan_frame_limit	Ograničenje broja sličica
 st_srp_vulkan_frame_limit_hint	Ograničava koliko sličica u sekundi igra prikazuje.
 st_srp_vulkan_low_latency	Smanji kašnjenje ulaza
-st_srp_vulkan_low_latency_hint	Igra brže reagira na miš.\n+ Brža reakcija pri ciljanju\n- Na nekim računalima prikaz može biti manje gladak
+st_srp_vulkan_low_latency_hint	Svaka slika crta se iz tvog najnovijeg unosa.\n+ Ciljanje reagira do jedne slike ranije\n- Manje slika u sekundi kad procesor koči\nS Vulkanom dio vrijedi tek nakon ponovnog pokretanja.
 st_srp_vulkan_off	Isključeno
 st_srp_vulkan_options	Opcije Vulkana
 st_srp_vulkan_overlay	Prikaz performansi

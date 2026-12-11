@@ -102,6 +102,12 @@ package
             box.selected = saved == "1";
         }
 
+        // The exe has answered.
+        public function get ready():Boolean
+        {
+            return saved != "";
+        }
+
         // The saved state is checked ("1"), once the exe has answered.
         public function get savedOn():Boolean
         {

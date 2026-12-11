@@ -4816,7 +4816,7 @@ st_srp_vulkan_dedicated_gpu_hint	Laptopokon az erősebb videokártyát választj
 st_srp_vulkan_frame_limit	FPS-korlát
 st_srp_vulkan_frame_limit_hint	Korlátozza, hány képkockát rajzol a játék másodpercenként.
 st_srp_vulkan_low_latency	Kisebb beviteli késés
-st_srp_vulkan_low_latency_hint	A játék gyorsabban reagál az egérre.\n+ Gyorsabban reagál a célzás\n- Egyes gépeken kevésbé lehet gördülékeny
+st_srp_vulkan_low_latency_hint	Minden képkocka a legfrissebb bevitelből készül.\n+ A célzás akár egy képkockával hamarabb reagál\n- Kevesebb képkocka, ha a processzor a szűk keresztmetszet\nVulkannal egy része újraindítás után lép életbe.
 st_srp_vulkan_off	Ki
 st_srp_vulkan_options	Vulkan-beállítások
 st_srp_vulkan_overlay	Teljesítményjelző
