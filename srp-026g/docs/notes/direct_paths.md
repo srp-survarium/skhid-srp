@@ -213,6 +213,38 @@ later than the server's timeline says.
   and the same inputs played with it off; this is one of the tests.
 - **Spectators and the dead.** As any other receiver: hints are display only.
 
+## 6a. Players who reach the server through the route relay
+
+Some players reach the servers only through our route relay (`udp_transport::relay`,
+`srp-relay`; the route is chosen once per run by the updater's check). Their datagrams arrive at
+the match server from the relay, with a header in which the relay names the player's own
+address and port as it saw them (CODE: `relay::Peer` is the client's own address and the route
+it came by).
+
+- **The rendezvous goes by the same route.** The game's direct-path socket talks to the host
+  the game itself was given, which for such a player is the relay; the relay forwards any
+  datagram of the match port, the hello included, and the server answers a peer by the route it
+  came by (CODE, relay and server).
+- **The server does know such a player's own endpoint**: the one the relay observed for the
+  direct-path socket. It is the player's router's mapping toward the relay, where a direct
+  player's is the mapping toward the server. Both are mappings toward a third host, so the same
+  condition decides whether the pair's probes open: a router that keeps one mapping for all
+  destinations. Nothing in the introduction is wrong for a relayed player.
+- **What the port must do** (the first implementation predates the relay and takes a plain
+  socket address): take the member's endpoint from the peer's own address, compare the hello's
+  source with the member's game connection as peers (address and route), and send challenge and
+  introduction by the peer's route. And keep the direct-path socket's flow at the relay alive:
+  the relay forgets a flow that is silent for two minutes, so the hello has to be repeated
+  inside that time or a later introduction cannot reach the game.
+- **The direct packets themselves** go from player to player and touch neither the relay nor
+  the server. Whether a provider that cuts flows to the server also cuts flows to another
+  player's home address is not known; between two players of one country it is not expected. A
+  path that is cut looks like a peer that stopped answering (section 7).
+- **The relay as the turning point of hints** is an option of its own, in
+  [direct_paths_addresses.md](direct_paths_addresses.md): two relayed players' inputs already
+  pass the relay on the way to the server and back, so a hint that turns at the relay skips
+  both trips between relay and server, with no address given to anyone.
+
 ## 7. Failure modes: always back to the server path
 
 | What fails | What happens | Compared with today |
