@@ -19,7 +19,7 @@
 //!
 //! Storage: under the memo's folder, one segment file per site and build that had misses, `<site>.<stamp>.seg`: the header
 //! (magic `SRPMEMO` and a zero byte, version, the site's id, the result's tag), records (a 1 byte, key u128, length u32,
-//! bytes: the job's read set, then its result; a key may have several), the end (a 0 byte, magic `END` and a zero byte, the count, the digest of the records). Written to a name of its own and renamed in; a segment whose end does not check is
+//! bytes: the job's read set, the tie rule's counts of its plays, then its result; a key may have several), the end (a 0 byte, magic `END` and a zero byte, the count, the digest of the records). Written to a name of its own and renamed in; a segment whose end does not check is
 //! left out whole, never half read. Nothing here deletes a file.
 
 use std::collections::HashMap;
@@ -33,8 +33,9 @@ use crate::digest::Digest128;
 const MAGIC: &[u8; 8] = b"SRPMEMO\0";
 const END: &[u8; 4] = b"END\0";
 /// The segment format's version: a reader leaves out a segment of another. [read-set keys] 2: a record's bytes are its job's
-/// read set ([`ReadSet`]) and then its result, and a key may have several records.
-pub const VERSION: u32 = 2;
+/// read set ([`ReadSet`]) and then its result, and a key may have several records. 3: the tie rule's counts of the job's plays
+/// ([`put_tally`]) between the two.
+pub const VERSION: u32 = 3;
 
 /// [read-set keys] The most stored results a key keeps, newest first ([`Memo::load`]): one a read set (a mode, a weather, an
 /// edit of the map that changed what the job read).
@@ -901,6 +902,48 @@ impl ReadSet {
     }
 }
 
+/// [tie-safe] The tie rule's counts of a job's plays (`controller::ties::grown_since`), stored beside its result: a build that
+/// takes the result adds them to its own, as the job's run would have. The sites with a count only: how many, then each
+/// site's number and its three counts.
+fn put_tally(out: &mut Codec<'_>, tally: &crate::controller::ties::Counts) {
+    let tally_rows: Vec<(usize, &[u64; 3])> = tally.iter().enumerate().filter(|(_, c)| **c != [0; 3]).collect();
+    out.put_u8(tally_rows.len() as u8);
+    for (site_at, c) in tally_rows {
+        out.put_u8(site_at as u8);
+        c.iter().for_each(|&v| put_count(out, v));
+    }
+}
+
+fn get_tally(input: &mut Codec<'_>) -> Option<crate::controller::ties::Counts> {
+    let mut tally: crate::controller::ties::Counts = Default::default();
+    for _ in 0..input.u8()? {
+        let tally_row = tally.get_mut(input.u8()? as usize)?;
+        *tally_row = [get_count(input)?, get_count(input)?, get_count(input)?];
+    }
+    Some(tally)
+}
+
+/// A count in 7-bit groups, the low ones first, the last with its top bit clear.
+fn put_count(out: &mut Codec<'_>, mut v: u64) {
+    while v >= 0x80 {
+        out.put_u8(v as u8 | 0x80);
+        v >>= 7;
+    }
+    out.put_u8(v as u8);
+}
+
+fn get_count(input: &mut Codec<'_>) -> Option<u64> {
+    let mut v = 0u64;
+    for shift in (0..64).step_by(7) {
+        let b = input.u8()?;
+        v |= u64::from(b & 0x7f) << shift;
+        if b < 0x80 {
+            return Some(v);
+        }
+    }
+    None
+}
+
 fn put_u128(out: &mut Codec<'_>, v: u128) {
     for k in 0..4 {
         out.put_u32((v >> (32 * k)) as u32);
@@ -1091,13 +1134,16 @@ impl Memo {
         // Each cell's floors digested once ([`cell_state`]): the read sets' floors are checked and made against them.
         let states: Vec<u128> = super::controlled::parallel(&(0..grid.nx * grid.nz).collect::<Vec<_>>(), |&cell| cell_state(grid, cell));
         // Each item: the newest stored result whose read set this grid and world still give, or none (a miss); and whether that
-        // result failed to read back (an error: it names a floor this grid does not have).
-        let found: Vec<(Option<R>, bool)> = super::controlled::parallel(&(0..items.len()).collect::<Vec<_>>(), |&at| {
+        // result failed to read back (an error: it names a floor this grid does not have). [tie-safe] With the tie rule's counts of
+        // the job that made it.
+        type Taken<R> = (Option<(R, crate::controller::ties::Counts)>, bool);
+        let found: Vec<Taken<R>> = super::controlled::parallel(&(0..items.len()).collect::<Vec<_>>(), |&at| {
             for bytes in stored.get(&keys[at]).into_iter().flatten() {
                 let mut input = Codec::reader(&ids, bytes);
                 let Some(read_set) = ReadSet::decode(&mut input) else { continue };
                 if ReadSet::holds(&read_set, &states, world) {
-                    let result = R::decode(&mut input).filter(|_| input.done());
+                    let tally = get_tally(&mut input);
+                    let result = tally.and_then(|t| Some((R::decode(&mut input)?, t))).filter(|_| input.done());
                     let failed = result.is_none();
                     return (result, failed);
                 }
@@ -1112,20 +1158,24 @@ impl Memo {
         let todo: Vec<usize> = (0..items.len()).filter(|&at| found[at].0.is_none() || verify(keys[at])).collect();
         // [read-set keys] Each job run with what it reads recorded: the floors by index (`readset::Recording`) and the world by
         // the box its queries covered (`query_bound::recorded`; a kept answer it takes replays its own box there).
-        let ran: Vec<(R, ReadSet)> = super::controlled::parallel(&todo, |&at| {
+        // [tie-safe] And with the tie rule's counts of its plays: what the thread's counts grow by while it runs.
+        let ran: Vec<(R, ReadSet, crate::controller::ties::Counts)> = super::controlled::parallel(&todo, |&at| {
+            let tally_before = crate::controller::ties::standing();
             let recording = super::readset::Recording::begin();
             let (run, area) = match world {
                 Some(w) => crate::controller::query_bound::recorded(crate::controller::Collision::id(w), || job(ctx, &items[at])),
                 None => (job(ctx, &items[at]), None),
             };
             let noted = super::readset::Recording::end(recording);
-            (run, ReadSet::of(grid, &states, world, &noted, area))
+            (run, ReadSet::of(grid, &states, world, &noted, area), crate::controller::ties::grown_since(tally_before))
         });
         // [builder profile] The `parallel` call that ran the jobs, for `memo.tsv`.
         let ran_call = super::profile::last_call();
         let mut out: Vec<R> = Vec::with_capacity(items.len());
         let mut fresh: Vec<(u128, Vec<u8>)> = Vec::new();
         let mut ran = todo.iter().copied().zip(ran).peekable();
+        // [tie-safe] The counts of the jobs taken and not run, for this thread's (the build's: its workers' reach it as they end).
+        let mut taken_tally: crate::controller::ties::Counts = Default::default();
         for (at, (hit, failed)) in found.into_iter().enumerate() {
             let run = ran.next_if(|(r, _)| *r == at).map(|(_, run)| run);
             let encode = |r: &R| {
@@ -1134,8 +1184,14 @@ impl Memo {
                 w.bytes
             };
             match (hit, run) {
-                (Some(hit), Some((run, _))) => {
+                (Some((hit, hit_tally)), Some((run, _, run_tally))) => {
                     let (a, b) = (encode(&hit), encode(&run));
+                    assert!(
+                        hit_tally == run_tally,
+                        "memo: VERIFY FAILED at site {}: item {at}, key {:032x}: the stored tie counts are not the job's",
+                        site.id,
+                        keys[at]
+                    );
                     assert!(
                         a == b,
                         "memo: VERIFY FAILED at site {}: item {at}, key {:032x}: the stored result is not the job's (stored {} bytes, \
@@ -1149,15 +1205,19 @@ impl Memo {
                     stats.verified += 1;
                     out.push(run);
                 }
-                (Some(hit), None) => {
+                (Some((hit, hit_tally)), None) => {
                     stats.hits += 1;
+                    for (t, c) in taken_tally.iter_mut().zip(hit_tally) {
+                        t.iter_mut().zip(c).for_each(|(t, c)| *t += c);
+                    }
                     out.push(hit);
                 }
-                (None, Some((run, read_set))) => {
+                (None, Some((run, read_set, run_tally))) => {
                     stats.misses += 1;
                     stats.errors += usize::from(failed);
                     let mut w = Codec::writer(&ids);
                     ReadSet::encode(&read_set, &mut w);
+                    put_tally(&mut w, &run_tally);
                     run.encode(&mut w);
                     fresh.push((keys[at], w.bytes));
                     out.push(run);
@@ -1165,6 +1225,7 @@ impl Memo {
                 (None, None) => unreachable!("a miss is run"),
             }
         }
+        crate::controller::ties::add_counts(taken_tally);
         if super::profile::on() {
             Self::profile_rows(site, ctx, &ids, items, key, &out, &todo, ran_call);
         }

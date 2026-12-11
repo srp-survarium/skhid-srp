@@ -366,3 +366,37 @@ fn a_site_on_a_grid_with_a_packed_table_filled_runs_with_the_memo_off() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// [tie-safe] A job's counts of the tie rule's plays come back with its stored result: a build that takes the result counts
+/// what the build that ran the job counted, and a build that runs it again to verify counts it once.
+#[test]
+fn a_taken_job_gives_its_tie_counts_again() {
+    use crate::controller::ties;
+    fn tied_job(ctx: &Ctx, &a: &NodeId) -> Next {
+        // Every third floor's job settles a play the orders differ on; the rule makes another answer of every other one.
+        if a % 3 == 0 {
+            ties::note_kept(ties::Site::HeldKept, a % 2 == 0);
+        }
+        job(ctx, &a)
+    }
+    let grid = two_rooms().memo_unpacked();
+    let dir = scratch("tally");
+    let ctx = Ctx { step: 3, floors: grid.len() as u32 };
+    let items: Vec<NodeId> = (0..grid.len() as NodeId).collect();
+    let built = |mode: Mode| {
+        let _ = ties::take_counts();
+        let mut memo = Memo::new(mode, dir.clone(), 42);
+        memo.run(SITE, &grid, &ctx, &items, key, tied_job);
+        (ties::take_counts(), memo.stats[0].hits)
+    };
+    let (cold, _) = built(Mode::Use);
+    let rows = ties::named(cold);
+    assert!(rows.iter().any(|&(_, plays, again, decided)| plays > 0 && again > 0 && decided > 0), "the jobs count plays: {rows:?}");
+    let (warm, hits) = built(Mode::Use);
+    assert_eq!(hits, items.len(), "every job taken");
+    assert_eq!(warm, cold, "a build that takes every job counts as the build that ran them");
+    let (verified, hits) = built(Mode::Verify { per_million: 1_000_000 });
+    assert_eq!(hits, items.len());
+    assert_eq!(verified, cold, "a job taken and run again is counted once");
+    let _ = std::fs::remove_dir_all(dir);
+}

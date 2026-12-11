@@ -386,6 +386,25 @@ pub(crate) fn take_counts() -> Counts {
     COUNTS.replace([[0; 3]; SITES])
 }
 
+/// This thread's counts as they stand, left as they are: a memo job's own counts are what they grow by while it runs
+/// ([`grown_since`]).
+pub(crate) fn standing() -> Counts {
+    COUNTS.get()
+}
+
+/// What this thread's counts grew by since they stood at `before` ([`standing`]): the counts of the plays in between, which
+/// the memo stores beside a job's result and adds again where the result is taken and the job is not run
+/// ([`add_counts`]), so a build's counts are the same whatever it took from the memo.
+pub(crate) fn grown_since(before: Counts) -> Counts {
+    let mut grown = COUNTS.get();
+    for (g, b) in grown.iter_mut().zip(before) {
+        g[0] -= b[0];
+        g[1] -= b[1];
+        g[2] -= b[2];
+    }
+    grown
+}
+
 /// Counts of another thread added to this thread's (a worker's, at its end: `grid::controlled::parallel`).
 pub(crate) fn add_counts(counts: Counts) {
     let mut mine = COUNTS.get();
