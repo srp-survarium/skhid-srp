@@ -19,10 +19,11 @@ with the same build environment as the other STALKER packs.
 Map 250 offers Free for All on level 34, `v010b_cop_close_combat/day_8`.
 The edit copies Fire Station's mode rules and seeds the project with its
 12 original Deathmatch starts. The final spawn edit applies the other
-STALKER maps' cover rule (`to_cover --times 2`): one source start passed,
+STALKER maps' cover rule: one source start passed,
 seven were in the perimeter band and four lacked cover. The fit moved those
-eleven and added twelve, selecting from 691 candidates. Of the 24 final
-starts, 16 have side cover, six have overhead cover and two have corner
+eleven and added 38, selecting from 691 candidates. The 50-point layout
+uses IDs 0–49 from `to_cover --times 5` on the original project. Of the 50 final
+starts, 35 have side cover, nine have overhead cover and six have corner
 cover. They keep the 20 m enemy exclusion and 500 ms spawn protection. The room tile and loading picture
 44 use the level's own intro art. The HUD uses the walkable-area minimap.
 The porter's source project retains 26 and 19 team starts. Source rpoint 47
