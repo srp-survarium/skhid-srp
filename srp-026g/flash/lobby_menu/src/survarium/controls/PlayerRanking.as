@@ -6,6 +6,7 @@ package survarium.controls
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
    import flash.text.TextField;
+   import flash.text.TextFormat;
    import flash.utils.Dictionary;
    import scaleform.clik.constants.InvalidationType;
    import scaleform.clik.controls.Button;
@@ -14,11 +15,16 @@ package survarium.controls
    import scaleform.clik.data.DataProvider;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.gfx.MouseEventEx;
+   import survarium.char.PlayerSkills;
    import survarium.data.LocalizationData;
+   import survarium.face.FaceChoice;
    import survarium.gsearch.MatchMakingSettings;
    import survarium.player.LocalPlayerProfile;
    import survarium.rooms.RoomsWindow;
    
+   import survarium.item.ItemNames;
+   import survarium.item.RerollPreview;
+
    public class PlayerRanking extends UIWindow
    {
       
@@ -54,6 +60,15 @@ package survarium.controls
       
       public var txLabel:TextField;
       
+      // The count of players (totalPlayers), in the second box.
+      public var txPlayers:TextField;
+      
+      private var _thirdRight:Number;
+      
+      private static const PLAYERS_TITLE:String = "st_srp_players_title";
+      
+      private static const PLAYERS_FAVOURITE:String = "st_srp_players_favourite_weapon";
+      
       protected var _player_data:Object;
       
       protected var _playersCache:Dictionary = new Dictionary();
@@ -84,24 +99,50 @@ package survarium.controls
       public function PlayerRanking()
       {
          super();
+         // The third box's text ends where its stock label's field does (before a text: the field may size to it).
+         this._thirdRight = this.txClan2.x + this.txClan2.width;
+         // Its label as the second's (the clan ranking's was greyed): in its format, which the game's
+         // Scaleform gives each new text (the language's), not only in the text it has now.
+         var label:TextFormat = this.txClan2.defaultTextFormat;
+         label.color = this.txRanking2.defaultTextFormat.color;
+         this.txClan2.defaultTextFormat = label;
+         this.txClan2.textColor = uint(label.color);
+         // The Players page (the owner, 2026-12-08: no rating): the list's last column and the third box
+         // over it are each player's favourite weapon (FavouriteWeapon); the second box, which had the
+         // rating, the count of players; the clan ranking (never made) is gone.
          LocalizationData.addTextField(this.txPlace,"place");
          LocalizationData.addTextField(this.txNickname,"nickname");
-         LocalizationData.addTextField(this.txRanking,"ranking");
-         LocalizationData.addTextField(this.txLabel,"ranking");
+         LocalizationData.addTextField(this.txRanking,PLAYERS_FAVOURITE);
+         LocalizationData.addTextField(this.txLabel,PLAYERS_TITLE);
          LocalizationData.addTextField(this.txPlace2,"place");
-         LocalizationData.addTextField(this.txRanking2,"ranking");
-         LocalizationData.addTextField(this.txClan2,"clan_rank");
-         LocalizationData.addCallback(this.onLocal,"ranking");
-         LocalizationData.addButton(this.btnClanRank,"clan_rank");
-         this.btnClanRank.enabled = false;
-         this.btnClanRank.x += 20;
-         this.btnClanRank.alpha = 0.5;
+         LocalizationData.addTextField(this.txRanking2,PLAYERS_TITLE);
+         LocalizationData.addTextField(this.txClan2,PLAYERS_FAVOURITE);
+         LocalizationData.addCallback(this.onLocal,PLAYERS_TITLE);
+         this.btnClanRank.visible = false;
          this.playerPlace.background.gotoAndStop(1);
+         // The second box's count ends as far before the next box's label as the place (the own place's
+         // field) before the second's.
+         var place:TextField = this.playerPlace.txPlace;
+         var inset:Number = this.txRanking2.x - (this.playerPlace.x + place.x + place.width);
+         this.txPlayers = new TextField();
+         this.txPlayers.defaultTextFormat = place.defaultTextFormat;
+         this.txPlayers.embedFonts = place.embedFonts;
+         this.txPlayers.antiAliasType = place.antiAliasType;
+         this.txPlayers.selectable = false;
+         this.txPlayers.mouseEnabled = false;
+         this.txPlayers.width = place.width;
+         this.txPlayers.height = place.height;
+         this.txPlayers.textColor = place.textColor;
+         this.txPlayers.x = this.txClan2.x - inset - place.width;
+         this.txPlayers.y = this.playerPlace.y + place.y;
+         addChild(this.txPlayers);
+         this.placeOwn();
       }
       
       public function set totalPlayers(value:int) : void
       {
          _totalPlayers = value;
+         this.txPlayers.text = String(value);
          this._topLeague.length = Math.min(LEAGUE_SIZE,this._totalPlayers);
          var scrollIndex:int = this._start_index + this.list.scrollPosition;
          this.show_players_list(this._request_index,this._total_renderers,scrollIndex,false);
@@ -120,6 +161,21 @@ package survarium.controls
       
       public function fillPlayers(players:Array) : void
       {
+         // The items' and loadouts' names (item-names.md).
+         if(ItemNames.take(players))
+         {
+            return;
+         }
+         // The answer to a mark of a move shown at once (lobby-prediction.md).
+         if(LocalPlayerProfile.answerTake(players) || RerollPreview.take(players))
+         {
+            return;
+         }
+         // Another player's skills, before its kits (`93`, LobbyMenu.fill_victory_screen_player).
+         if(PlayerSkills.take(players))
+         {
+            return;
+         }
          // The rooms' answers come as ranking rows of their own range.
          if(RoomsWindow.take(players))
          {
@@ -140,6 +196,11 @@ package survarium.controls
          }
          // The shop's "Hide owned" box as the account last set it (shop-owned-mark.md).
          if(InventoryList.ownedTake(players))
+         {
+            return;
+         }
+         // The account's face (face-choice.md): srp's answer to the Face button's asks.
+         if(FaceChoice.take(players))
          {
             return;
          }
@@ -207,8 +268,17 @@ package survarium.controls
          }
       }
 
+      // The own favourite in the third box: after its label (as long as the language makes it), its number at
+      // the box's end.
+      private function placeOwn() : void
+      {
+         var left:Number = this.txClan2.x + 2 + (this.txClan2.text.length > 0 ? this.txClan2.textWidth + 8 : 0);
+         this.playerPlace.placeOwn(left - this.playerPlace.x,this._thirdRight - 8 - this.playerPlace.x);
+      }
+      
       protected function onLocal(value:String) : void
       {
+         this.placeOwn();
          this.tabBar.dataProvider = new DataProvider([{
             label:LocalizationData.getName("top100"),
             id:TOP_TAB

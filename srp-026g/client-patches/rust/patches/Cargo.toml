@@ -26,6 +26,22 @@ world-frame = { path = "../../../crates/world-frame" }
 weapon-pickup = { path = "../../../crates/weapon-pickup" }
 # patch 68's weapon kit: srp's servers pack it, the client reads the same crate
 weapon-kit = { path = "../../../crates/weapon-kit" }
+# patch 161: the modules table and resolve, the porter's and srp's servers' own
+weapon-modules = { path = "../../../crates/weapon-modules" }
 # patch 66: the voice DLL's C ABI, shared with srp-026g/client-voice
 voice-abi = { path = "../../../crates/voice-abi" }
 srp-validate = { path = "../../../crates/srp-validate" }
+# patch 180: the technical tree's packed skills, which srp parses too
+technical-skills = { path = "../../../crates/technical-skills" }
+# patch 256: the kits' quick keys, the order srp keeps and the rule the lobby draws by
+quick-order = { path = "../../../crates/quick-order" }
+# patch 171: Artifact Hunt's rules, the state the world carries (srp-validate reads the same)
+artefact-hunt-rule = { path = "../../../crates/artefact-hunt-rule" }
+# patch 270: Catch the Battery's rule, the state the world carries (srp-validate reads the same)
+catch-battery-rule = { path = "../../../crates/catch-battery-rule" }
+# patch 274: the recoil's rule, which the match server's bots run too
+recoil = { path = "../../../crates/recoil" }
+# patch 206: the second sight's switch, the machine and the world's record srp-validate reads too
+second-sight = { path = "../../../crates/second-sight" }
+# patch 229: srp's own player modifiers and a whole set's lines of them, which srp packs
+srp-modifier-kinds = { path = "../../../crates/srp-modifier-kinds" }

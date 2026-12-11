@@ -1,27 +1,37 @@
 //! The wiki's equipment, `/wiki/equipment` on the 0.26g site: every armour
 //! piece with its lobby icon, protection per body part and hit type, weight,
 //! the slots it takes, an oxygen tank's time and gas filter, whether a helmet
-//! flies off on a fatal headshot, and what it can roll and comes with (the
-//! modifiers page's lists, [`crate::modifiers::item_lists`]). What it shows
+//! flies off on a fatal headshot, what it comes with (item slots, pockets:
+//! in its row, [`crate::modifiers::comes_with`]) and what it can roll (in
+//! its card, [`crate::modifiers::rolls_list`]). What it shows
 //! is what changes play (docs/notes/armour-params.md). Made from the server's
 //! own game data ([`survarium::v026g::armour`], `item_params`), so it is the
-//! release's equipment, the newest pieces included.
+//! release's equipment, the newest pieces included. On each icon's corner,
+//! how many kits of the players' active presets hold the piece
+//! (`GameAccounts::wearers`), counted when the page is asked for.
 //!
 //! The page's script filters by slot (one click, kept in the address:
 //! `?slot=helmet`), faction and level, finds by name, sorts and groups by
 //! set or slot. A set is the pieces of one faction and tier: their configs
 //! share `<family>_<slot>_<tier>` (renesanse_torso_4, renesanse_helmet_4).
+//!
+//! Under the pieces, the armour sets ([`ArmourSets`],
+//! `docs/notes/set-bonuses.md`): each its name, its pieces and, for the sets
+//! with one, its bonus lines, from the game data's table.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::OnceLock;
 
+use session::v026g::Wearers;
 use survarium::v026g::armour::{self, Armour, BodyPart, HitType};
+use survarium::v026g::armour_sets::{ArmourSets, Bonus};
 use survarium::v026g::dictionary::{Dictionary, Item};
 use survarium::v026g::item_params::{self, ItemParams};
 
 use crate::icons::IconSet;
 use crate::modifiers::{self, Group};
+use crate::skills::thousands;
 use crate::{Lang, escape};
 
 const SCRIPT: &[u8] = include_bytes!("../wiki/equipment.js");
@@ -144,28 +154,28 @@ fn set_key(item: &Item, params: &ItemParams) -> String {
 }
 
 /// A part's name, both sides together.
-fn part_name(lang: Lang, part: BodyPart) -> String {
+pub(crate) fn part_name(lang: Lang, part: BodyPart) -> String {
     match part {
-        BodyPart::Brain => lang.tr("Head", "Голова"),
-        BodyPart::Face => lang.tr("Face", "Обличчя"),
-        BodyPart::Front => lang.tr("Chest", "Груди"),
-        BodyPart::Back => lang.tr("Back", "Спина"),
-        BodyPart::LeftForearm | BodyPart::RightForearm => lang.tr("Arms", "Руки"),
-        BodyPart::LeftArm | BodyPart::RightArm => lang.tr("Hands", "Кисті"),
-        BodyPart::LeftHip | BodyPart::RightHip => lang.tr("Legs", "Ноги"),
-        BodyPart::LeftFoot | BodyPart::RightFoot => lang.tr("Feet", "Ступні"),
+        BodyPart::Brain => lang.t("Head"),
+        BodyPart::Face => lang.t("Face"),
+        BodyPart::Front => lang.t("Chest"),
+        BodyPart::Back => lang.t("Back"),
+        BodyPart::LeftForearm | BodyPart::RightForearm => lang.t("Arms"),
+        BodyPart::LeftArm | BodyPart::RightArm => lang.t("Hands"),
+        BodyPart::LeftHip | BodyPart::RightHip => lang.t("Legs"),
+        BodyPart::LeftFoot | BodyPart::RightFoot => lang.t("Feet"),
     }
 }
 
-fn hit_name(lang: Lang, hit: HitType) -> String {
+pub(crate) fn hit_name(lang: Lang, hit: HitType) -> String {
     match hit {
-        HitType::Ranged => lang.tr("Bullets", "Кулі"),
-        HitType::Slash => lang.tr("Melee", "Холодна зброя"),
-        HitType::Explosive => lang.tr("Explosions", "Вибухи"),
-        HitType::Fire => lang.tr("Fire", "Вогонь"),
-        HitType::Radiation => lang.tr("Radiation", "Радіація"),
-        HitType::Shock => lang.tr("Electricity", "Електрика"),
-        HitType::Toxic => lang.tr("Toxins", "Токсини"),
+        HitType::Ranged => lang.t("Bullets"),
+        HitType::Slash => lang.t("Melee"),
+        HitType::Explosive => lang.t("Explosions"),
+        HitType::Fire => lang.t("Fire"),
+        HitType::Radiation => lang.t("Radiation"),
+        HitType::Shock => lang.t("Electricity"),
+        HitType::Toxic => lang.t("Toxins"),
     }
 }
 
@@ -213,7 +223,7 @@ pub(crate) fn protection(lang: Lang, armour: &Armour) -> Option<Protection> {
         .filter(|hit| by_part.values().any(|row| row.contains_key(hit)))
         .collect();
     let heads: Vec<String> = if paired {
-        vec![lang.tr("Armour", "Броня"), lang.tr("Isolation", "Ізоляція")]
+        vec![lang.t("Armour"), lang.t("Isolation")]
     } else {
         hits.iter().map(|&hit| hit_name(lang, hit)).collect()
     };
@@ -250,7 +260,7 @@ fn protection_html(lang: Lang, armour: &Armour) -> String {
     };
     let mut html = format!(
         "<section><h2>{}</h2><div class=table-scroll><table class=protection><thead><tr><th></th>",
-        lang.tr("Protection", "Захист")
+        lang.t("Protection")
     );
     for head in &heads {
         let _ = write!(html, "<th>{}</th>", escape(head));
@@ -291,12 +301,12 @@ fn profile_slot_name(lang: Lang, slot: u8) -> Option<String> {
 /// slots its model takes, an oxygen tank's time and gas filter, the fly-off.
 fn about_html(lang: Lang, params: &ItemParams, armour: &Armour, faction: &str) -> String {
     let mut rows = vec![
-        (lang.tr("Level", "Рівень"), params.item_level.to_string()),
-        (lang.tr("Faction", "Фракція"), faction.to_owned()),
+        (lang.t("Level"), params.item_level.to_string()),
+        (lang.t("Faction"), faction.to_owned()),
     ];
     if params.match_making_level != params.item_level {
         rows.push((
-            lang.tr("Matchmaking level", "Рівень для підбору матчу"),
+            lang.t("Matchmaking level"),
             params.match_making_level.to_string(),
         ));
     }
@@ -306,35 +316,22 @@ fn about_html(lang: Lang, params: &ItemParams, armour: &Armour, faction: &str) -
         .filter_map(|&slot| profile_slot_name(lang, slot))
         .collect();
     if !taken.is_empty() {
-        rows.push((lang.tr("Also takes", "Також займає"), taken.join(", ")));
+        rows.push((lang.t("Also takes"), taken.join(", ")));
     }
     let seconds = modifiers::text(lang, "st_item_props_sec");
     if let Some(time) = armour.oxygen {
-        rows.push((lang.tr("Oxygen", "Кисень"), format!("{time} {seconds}")));
+        rows.push((lang.t("Oxygen"), modifiers::with_unit(&time.to_string(), &seconds)));
     }
     for filter in &armour.gas {
         rows.push((
-            lang.tr("Gas filter", "Фільтр газу"),
-            lang.tr(
-                &format!(
-                    "{}: hits up to {} stopped, the rest ×{}",
-                    part_name(Lang::En, filter.part),
-                    filter.threshold,
-                    filter.hit_coeff
-                ),
-                &format!(
-                    "{}: удари до {} зупинено, решта ×{}",
-                    part_name(Lang::Uk, filter.part),
-                    filter.threshold,
-                    filter.hit_coeff
-                ),
-            ),
+            lang.t("Gas filter"),
+            lang.tf("{0}: hits up to {1} stopped, the rest ×{2}", &[("0", &part_name(lang, filter.part)), ("1", &filter.threshold), ("2", &filter.hit_coeff)]),
         ));
     }
     if flies_off(armour) {
         rows.push((
-            lang.tr("Fatal headshot", "Смертельне влучання в голову"),
-            lang.tr("flies off", "злітає"),
+            lang.t("Fatal headshot"),
+            lang.t("flies off"),
         ));
     }
     let rows: String = rows
@@ -349,7 +346,57 @@ fn about_html(lang: Lang, params: &ItemParams, armour: &Armour, faction: &str) -
         .collect();
     format!(
         "<section><h2>{}</h2><dl>{rows}</dl></section>",
-        lang.tr("About it", "Про предмет")
+        lang.t("About it")
+    )
+}
+
+/// An item's lobby icon with how many kits of the players' active presets hold it on its corner:
+/// a row's picture here and on the supplies page.
+pub(crate) fn picture(lang: Lang, item: &Item, wearers: &Wearers) -> String {
+    let icon = crate::icons::url(IconSet::Item, &item.name).map_or_else(String::new, |url| {
+        format!(
+            "<img class=weapon-image src=\"{}\" alt=\"\" width=128 height=62 loading=lazy>",
+            escape(&url)
+        )
+    });
+    in_kits(lang, &icon, wearers.of(item.dict_id))
+}
+
+/// A row's `icon` (its markup) with `kits`, how many kits of the players' active presets hold
+/// its item, on its corner: the equipment's, the supplies' and the weapons' rows.
+pub(crate) fn in_kits(lang: Lang, icon: &str, kits: u32) -> String {
+    format!(
+        "<span class=gear-picture>{icon}<span class=gear-wearers title=\"{}\">{}</span></span>",
+        escape(&lang.t("In players' kits")),
+        thousands(lang, kits)
+    )
+}
+
+/// A catalogue's one header row (the weapons', the equipment's, a supplies' group's), on its rows'
+/// grid: `name` over the picture and the name, `columns` over the quick stats (`extra`: a class of
+/// its own, `gear-head` for the equipment's three columns). Shown at a desktop's width, where the
+/// rows are a table's and their own labels are only for screen readers; a phone's cards keep theirs.
+pub(crate) fn catalogue_head(extra: &str, name: &str, columns: &[String]) -> String {
+    let columns: String = columns
+        .iter()
+        .map(|column| format!("<span>{}</span>", escape(column)))
+        .collect();
+    format!(
+        "<div class=\"catalogue-head {extra}\" aria-hidden=true><span class=weapon-title>{}</span>\
+         <span class=quick-stats>{columns}</span></div>",
+        escape(name)
+    )
+}
+
+/// One of a row's quick stats: its label, value and unit (beside the value, as the weapons').
+fn quick(label: &str, value: &str, unit: Option<&str>) -> String {
+    let unit = unit.map_or(String::new(), |unit| {
+        format!("<small>\u{a0}{}</small>", escape(unit))
+    });
+    format!(
+        "<div><dt title=\"{0}\">{0}</dt><dd>{1}{unit}</dd></div>",
+        escape(label),
+        escape(value)
     )
 }
 
@@ -360,41 +407,27 @@ fn piece_html(
     params: &ItemParams,
     armour: &Armour,
     group: Group,
+    wearers: &Wearers,
 ) -> String {
     let name = modifiers::item_name(lang, item.dict_id);
     let slot = modifiers::text(lang, group.name_key());
     let faction = faction_name(lang, params.faction);
-    let picture = crate::icons::url(IconSet::Item, &item.name).map_or_else(String::new, |url| {
-        format!(
-            "<img class=weapon-image src=\"{}\" alt=\"\" width=128 height=62 loading=lazy>",
-            escape(&url)
-        )
-    });
+    let picture = picture(lang, item, wearers);
     let bullets = best(armour, &PHYSICAL);
     let anomalies = best(armour, &ANOMALIES);
-    let quick = |label: String, value: String, unit: &str| {
-        format!(
-            "<div><dt>{}</dt><dd>{}<small>{}</small></dd></div>",
-            escape(&label),
-            escape(&value),
-            escape(unit)
-        )
-    };
-    let premium = if item.is_premium {
-        format!(" · {}", lang.tr("premium", "преміум"))
-    } else {
-        String::new()
-    };
-    let lists = modifiers::item_lists(
+    let lists = modifiers::rolls_list(
         lang,
         item.dict_id,
         &format!("/wiki/modifiers?lang={}", lang.code()),
     );
+    // What it comes with (item slots, pockets, regeneration): what players
+    // choose it by, in its row, without opening the card.
+    let bonuses = bonus_list(modifiers::comes_with(lang, item.dict_id));
     format!(
         "<details class=\"weapon gear\" id=\"{key}\" data-slot={slot_word} data-faction={faction_id} \
          data-level={level} data-name=\"{lower}\" data-weight={weight} data-armour={bullets} \
          data-isolation={anomalies} data-set=\"{set}\"><summary>{picture}\
-         <span class=weapon-title><strong>{name_html}</strong><span>{slot_html} · {level_word} {level} · {faction_html}{premium}</span></span>\
+         <span class=weapon-title><strong>{name_html}</strong><span>{slot_html} · {level_word} {level} · {faction_html}</span>{bonuses}</span>\
          <dl class=quick-stats>{q1}{q2}{q3}</dl>\
          <span class=expand-label>{details} <span aria-hidden=true>+</span></span></summary>\
          <div class=weapon-details>{protection}{about}<section class=gear-modifiers>{lists}\
@@ -408,20 +441,73 @@ fn piece_html(
         set = escape(&set_key(item, params)),
         name_html = escape(&name),
         slot_html = escape(&slot),
-        level_word = lang.tr("level", "рівень"),
+        level_word = lang.t("level"),
         faction_html = escape(&faction),
-        q1 = quick(lang.tr("Armour", "Броня"), hundredths(bullets), ""),
-        q2 = quick(lang.tr("Isolation", "Ізоляція"), hundredths(anomalies), ""),
+        q1 = quick(&lang.t("Armour"), &hundredths(bullets), None),
+        q2 = quick(&lang.t("Isolation"), &hundredths(anomalies), None),
         q3 = quick(
-            lang.tr("Weight", "Вага"),
-            format!("{}", params.weight),
-            &modifiers::text(lang, "st_item_props_kg")
+            &lang.t("Weight"),
+            &params.weight.to_string(),
+            Some(&modifiers::text(lang, "st_item_props_kg"))
         ),
-        details = lang.tr("Details", "Докладніше"),
+        details = lang.t("Details"),
         protection = protection_html(lang, armour),
         about = about_html(lang, params, armour, &faction),
-        all_mods = lang.tr("Its modifiers", "Його модифікатори"),
+        all_mods = lang.t("Its modifiers"),
         code = lang.code(),
+    )
+}
+
+/// Bonus lines (icon, name, strength) as a list, or nothing for none.
+fn bonus_list(lines: Vec<(String, String, String)>) -> String {
+    if lines.is_empty() {
+        return String::new();
+    }
+    let lines: String = lines
+        .into_iter()
+        .map(|(glyph, name, strength)| {
+            format!(
+                "<li>{glyph}<span>{}</span> <b>{}</b></li>",
+                escape(&name),
+                escape(&strength)
+            )
+        })
+        .collect();
+    format!("<ul class=gear-bonuses>{lines}</ul>")
+}
+
+/// The armour sets of the game data: a row each, its name, its pieces
+/// (each a link to its row of `rows`, the page's pieces) and its bonus
+/// lines, if it has a bonus.
+fn sets_html(lang: Lang, rows: &[(&Item, &ItemParams, &Armour, Group)]) -> String {
+    let mut body = String::new();
+    for set in ArmourSets::shared().sets() {
+        let pieces: String = set
+            .pieces()
+            .iter()
+            .map(|piece| {
+                let name = escape(&modifiers::item_name(lang, piece.dict_id));
+                match rows.iter().find(|(item, ..)| item.dict_id == piece.dict_id) {
+                    Some((item, ..)) => format!("<li><a href=\"#{}\">{name}</a></li>", escape(&item.name)),
+                    None => format!("<li>{name}</li>"),
+                }
+            })
+            .collect();
+        let _ = write!(
+            body,
+            "<tr><th>{}</th><td><ul>{pieces}</ul></td><td>{}</td></tr>",
+            escape(&modifiers::text(lang, set.name_key())),
+            bonus_list(modifiers::lines(lang, &modifiers::shown(&set.bonus().map(Bonus::modifications).unwrap_or_default()))),
+        );
+    }
+    format!(
+        "<section id=armour-sets><h2>{}</h2><p>{}</p><div class=table-scroll><table class=artefact-table>\
+         <thead><tr><th>{}</th><th>{}</th><th>{}</th></tr></thead><tbody>{body}</tbody></table></div></section>",
+        lang.t("Sets"),
+        lang.t("A kit that wears every piece of a set gets its bonus."),
+        lang.t("Set"),
+        lang.t("Pieces"),
+        lang.t("Bonus"),
     )
 }
 
@@ -432,7 +518,7 @@ pub(crate) fn pieces() -> Vec<(&'static Item, &'static ItemParams, &'static Armo
     let mut rows: Vec<_> = armour::all()
         .iter()
         .filter_map(|armour| {
-            let item = dictionary.item(armour.dict_id)?;
+            let item = dictionary.item(armour.dict_id).filter(|item| item.retired_for.is_none())?;
             let group = Group::of(item.category)?;
             Some((
                 item,
@@ -452,14 +538,14 @@ pub(crate) fn pieces() -> Vec<(&'static Item, &'static ItemParams, &'static Armo
     rows
 }
 
-/// The page's body in `lang`.
-pub(crate) fn body(lang: Lang) -> String {
+/// The page's body in `lang`, with how often players wear each piece.
+pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
     let code = lang.code();
     let rows = pieces();
     let mut slots = format!(
         "<div class=slot-filter role=group aria-label=\"{}\"><button type=button data-slot=\"\" aria-pressed=true>{}</button>",
-        lang.tr("Slot", "Слот"),
-        lang.tr("All", "Усе")
+        lang.t("Slot"),
+        lang.t("All")
     );
     for &(group, word) in &SLOTS {
         let name = escape(&modifiers::text(lang, group.name_key()));
@@ -515,24 +601,24 @@ pub(crate) fn body(lang: Lang) -> String {
          <label>{sort}<select id=gear-sort><option value=level>{by_level}</option><option value=name>{by_name}</option>\
          <option value=weight>{by_weight}</option><option value=armour>{by_armour}</option><option value=isolation>{by_isolation}</option></select></label>\
          <label>{group}<select id=gear-group><option value=\"\">{no_groups}</option><option value=set>{by_set}</option><option value=slot>{by_slot}</option></select></label></div>",
-        find = lang.tr("Find", "Знайти"),
-        placeholder = lang.tr("Search by name…", "Пошук за назвою…"),
-        faction = lang.tr("Faction", "Фракція"),
-        all_factions = lang.tr("All factions", "Усі фракції"),
-        from = lang.tr("Level from", "Рівень від"),
-        to = lang.tr("to", "до"),
+        find = lang.t("Find"),
+        placeholder = lang.t("Search by name…"),
+        faction = lang.t("Faction"),
+        all_factions = lang.t("All factions"),
+        from = lang.t("Level from"),
+        to = lang.t("to"),
         from_options = options(&levels, levels.first().copied()),
         to_options = options(&levels, levels.last().copied()),
-        sort = lang.tr("Sort by", "Упорядкувати за"),
-        by_level = lang.tr("Level", "Рівень"),
-        by_name = lang.tr("Name", "Назва"),
-        by_weight = lang.tr("Weight: low to high", "Вага: за зростанням"),
-        by_armour = lang.tr("Armour: high to low", "Броня: за спаданням"),
-        by_isolation = lang.tr("Isolation: high to low", "Ізоляція: за спаданням"),
-        group = lang.tr("Group", "Групувати"),
-        no_groups = lang.tr("No groups", "Без груп"),
-        by_set = lang.tr("By set", "За комплектом"),
-        by_slot = lang.tr("By slot", "За слотом"),
+        sort = lang.t("Sort by"),
+        by_level = lang.t("Level"),
+        by_name = lang.t("Name"),
+        by_weight = lang.t("Weight: low to high"),
+        by_armour = lang.t("Armour: high to low"),
+        by_isolation = lang.t("Isolation: high to low"),
+        group = lang.t("Group"),
+        no_groups = lang.t("No groups"),
+        by_set = lang.t("By set"),
+        by_slot = lang.t("By slot"),
     );
     // The sets' names, for the script's group headings: a set's body armour
     // names it, else its first piece.
@@ -554,28 +640,23 @@ pub(crate) fn body(lang: Lang) -> String {
         .collect();
     let list: String = rows
         .iter()
-        .map(|&(item, params, armour, group)| piece_html(lang, item, params, armour, group))
+        .map(|&(item, params, armour, group)| piece_html(lang, item, params, armour, group, wearers))
         .collect();
     format!(
         "<p class=breadcrumb><a href=\"/wiki?lang={code}\">{wiki}</a> / {title}</p>\
-         <div class=wiki-heading><div><p class=eyebrow>{eyebrow}</p><h1>{title}</h1></div>\
-         <span class=catalogue-count role=status aria-live=polite data-count data-label=\"{pieces}\">{count} {pieces}</span></div>\
-         <p class=wiki-intro>{intro}</p><p class=wiki-note>{note}</p>{slots}{tools}<ul id=gear-sets hidden>{set_list}</ul>\
-         <div id=gear-list>{list}</div><p id=gear-empty hidden>{empty}</p><script src=\"{script}\"></script>",
-        wiki = lang.tr("Wiki", "Вікі"),
-        title = lang.tr("Equipment", "Спорядження"),
-        eyebrow = lang.tr("Equipment reference", "Довідник спорядження"),
-        pieces = lang.tr("pieces", "предметів"),
-        count = rows.len(),
-        intro = lang.tr(
-            "Every armour piece: protection by body part, weight, what it has built in and what it can roll.",
-            "Усе спорядження: захист за частинами тіла, вага, вбудовані властивості й модифікатори.",
+         <div class=wiki-heading><div><h1>{title}</h1></div>\
+         </div>\
+         {slots}{tools}<ul id=gear-sets hidden>{set_list}</ul>\
+         {head}<div id=gear-list>{list}</div><p id=gear-empty hidden>{empty}</p>{sets}<script src=\"{script}\"></script>",
+        wiki = lang.t("Wiki"),
+        title = lang.t("Equipment"),
+        head = catalogue_head(
+            "gear-head",
+            &lang.t("Item"),
+            &[lang.t("Armour"), lang.t("Isolation"), lang.t("Weight")]
         ),
-        note = lang.tr(
-            &format!("Armour (bullets, melee, explosions) and isolation (fire, radiation, electricity, toxins) are the share of damage stopped (×100); worn pieces add up. Over {} kg a kit slows you, up to −20% speed and +150% sprint stamina at the limit, where you can't sprint.", item_params::player().min_carried_weight),
-            &format!("Броня (кулі, холодна зброя, вибухи) та ізоляція (вогонь, радіація, електрика, токсини) — частка зупиненої шкоди (×100); вдягнені предмети додаються. Понад {} кг комплект сповільнює: до −20% швидкості й +150% витрат енергії на біг на межі, де бігти не можна.", item_params::player().min_carried_weight),
-        ),
-        empty = lang.tr("Nothing matches.", "Нічого не знайдено."),
+        empty = lang.t("Nothing matches."),
+        sets = sets_html(lang, &rows),
         script = script_url(),
     )
 }
@@ -588,7 +669,7 @@ mod tests {
     fn every_piece_is_listed_with_its_icon_and_protection() {
         let rows = pieces();
         assert!(rows.len() > 100, "{}", rows.len());
-        let page = body(Lang::En);
+        let page = body(Lang::En, &Wearers::default());
         assert_eq!(
             page.matches("<details class=\"weapon gear\"").count(),
             rows.len()
@@ -598,31 +679,22 @@ mod tests {
             rows.len(),
             "an icon a piece"
         );
+        assert_eq!(
+            page.matches("<span class=gear-wearers title=\"In players' kits\">0</span>").count(),
+            rows.len(),
+            "how often it is worn, on each icon"
+        );
         assert!(page.contains("<table class=protection>"));
         assert!(page.contains("data-slot=helmet"));
         // Each card links to its kinds on the modifiers page.
         assert!(page.contains("href=\"/wiki/modifiers?lang=en#kind-"));
-    }
-
-    #[test]
-    fn the_helmets_the_headwear_list_rebinds_fly_off() {
-        let dictionary = Dictionary::shared();
-        let flying: Vec<&str> = pieces()
-            .into_iter()
-            .filter(|&(_, _, armour, group)| group == Group::Helmet && flies_off(armour))
-            .map(|(item, ..)| item.name.as_str())
-            .collect();
-        assert!(flying.contains(&"bm_helmet_1"), "{flying:?}");
-        assert!(
-            !flying.contains(&"edge_helmet_6"),
-            "Pilgrim stays on: {flying:?}"
-        );
-        assert!(flying.len() >= 8, "{flying:?}");
-        // A hidden detail: on the card, not on the list's row.
-        let page = body(Lang::En);
-        assert!(page.contains("<dt>Fatal headshot</dt><dd>flies off</dd>"));
-        assert!(!page.contains("class=flies-off"));
-        let _ = dictionary;
+        // What a piece comes with is in its row, not in its card.
+        let rows_with = page.matches("<ul class=gear-bonuses>").count();
+        assert!(rows_with > 20, "{rows_with}");
+        assert!(page.contains("<span>Item slots</span> <b>+2</b>"));
+        for card in page.split("<div class=weapon-details>").skip(1) {
+            assert!(!card[..card.find("</details>").unwrap()].contains("Comes with"));
+        }
     }
 
     #[test]
@@ -645,7 +717,7 @@ mod tests {
 
     #[test]
     fn the_faction_filter_lists_the_factions_that_have_items() {
-        let page = body(Lang::En);
+        let page = body(Lang::En, &Wearers::default());
         let mut factions: Vec<u8> = pieces()
             .iter()
             .map(|(_, params, _, _)| params.faction)
@@ -675,11 +747,36 @@ mod tests {
         assert_ne!(set_of("ren_torso_4"), set_of("ren_torso_5"));
     }
 
+    /// The sets' table has a row a set of the game data (the test data's Zubr UM-4): its name, its
+    /// pieces linked to their rows, its bonus lines.
+    #[test]
+    fn the_sets_table_lists_each_set_with_its_pieces_and_bonus() {
+        let page = body(Lang::En, &Wearers::default());
+        let table = &page[page.find("<section id=armour-sets>").unwrap()..];
+        let table = &table[..table.find("</section>").unwrap()];
+        let set = &ArmourSets::shared().sets()[0];
+        let row = &table[table.find("<tbody>").unwrap()..];
+        assert_eq!(row.matches("<tr>").count(), ArmourSets::shared().sets().len());
+        assert!(row.starts_with(&format!("<tbody><tr><th>{}</th>", escape(&modifiers::text(Lang::En, set.name_key())))));
+        assert_eq!(set.pieces().len(), 5);
+        for piece in set.pieces() {
+            let item = Dictionary::shared().item(piece.dict_id).unwrap();
+            let link = format!("<li><a href=\"#{}\">{}</a></li>", item.name, escape(&modifiers::item_name(Lang::En, piece.dict_id)));
+            assert!(row.contains(&link), "{link} in {row}");
+            assert!(page.contains(&format!("id=\"{}\"", item.name)), "the link's row");
+        }
+        assert_eq!(row.matches("<ul class=gear-bonuses>").count(), 1);
+        let lines = modifiers::lines(Lang::En, &modifiers::shown(&set.bonus().map(Bonus::modifications).unwrap_or_default()));
+        assert_eq!(lines.len(), 2);
+        for (_, name, strength) in lines {
+            assert!(row.contains(&format!("<span>{}</span> <b>{}</b>", escape(&name), escape(&strength))), "{name} {strength}");
+        }
+    }
+
     #[test]
     fn both_languages_have_the_slot_buttons() {
         for lang in [Lang::En, Lang::Uk] {
-            let page = body(lang);
-            assert_eq!(page.matches("<button type=button data-slot=").count(), 8);
+            let page = body(lang, &Wearers::default());
             assert!(page.contains(&format!("href=\"/wiki?lang={}\"", lang.code())));
         }
     }

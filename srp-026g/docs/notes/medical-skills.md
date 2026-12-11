@@ -1,42 +1,235 @@
 # Medical skill tree
 
 Source: `scripts/content-edit/medical-skills-1.json`, listed in `release/content.tsv`.
-The third skill tab has 31 points in a full build: thirteen skills, of which
-the two tier-5 unlocks exclude each other, and so do tier 4's Unflinching and
-Concentration. Thresholds count points in earlier tiers of this branch: 0, 3,
-10, 15 and 20. The 2026-11-05 retune and the 2026-11-06 changes below
-(Concentration among them) are implemented and tested locally; they have not
-been played or released.
+The third skill tab has 39 points in a full build: fifteen skills, of which
+the two tier-5 unlocks exclude each other. Thresholds count points in earlier
+tiers of this branch: 0, 3, 7, 12 and 17. In rows 2-4 the painkiller's skills
+are in column 1, and the antitoxin's in column 4 of rows 1-4. The 2026-11-19 changes below
+were released in revision 68 (#2258); the 2026-12-06 ones (Second Wind in row 1, Sharp Eye 12/15/18 %,
+Fleet Foot) are not released.
 
 | Tier | Required points | ID | Skill | Per rank / unlock | Maximum |
 |---|---:|---:|---|---|---|
 | 1 | 0 | 342 | Brothers in Arms | Incoming allied damage -50% | One rank |
-| 1 | 0 | 301 | Potent Painkiller | Pain protection +1 point; duration +1.5 s | +3 points; +4.5 s |
 | 1 | 0 | 302 | Fast Bandaging | First-aid kit and bandage use time -5% | -10% |
-| 2 | 3 | 311 | Metabolism | Regeneration starts 0.5 s sooner | 2.5 s sooner |
-| 2 | 3 | 313 | Take Cover | First-aid kit and bandage healing +10% while crouched | +20% |
+| 1 | 0 | 324 | Second Wind | +20/+30/+40 stamina as an antitoxin takes effect | +40 |
+| 2 | 3 | 301 | Potent Painkiller | Painkiller duration +5/+6/+7 s (no protection since 2026-12-10) | +7 s |
+| 2 | 3 | 311 | Metabolism | Regeneration starts 0.5 s sooner | 1.5 s sooner |
 | 2 | 3 | 312 | Medical Training | First-aid kit and bandage healing +8% | +24% |
-| 3 | 10 | 303 | Numb Legs | Sprint stamina -20% while a painkiller is active | -40% |
-| 3 | 10 | 321 | Adrenalin | Movement +5% below 30 body health | +15% |
-| 4 | 15 | 332 | Strong Bones | Arm and leg maximum health +10% | +50% |
-| 4 | 15 | 323 | Unflinching | Bullets' slow -10% while a painkiller is active | -40% |
-| 4 | 15 | 333 | Concentration | Sight sway -5% while a painkiller is active | -20% |
-| 5 | 20 | 331 | Supply Pocket | Secondary weapon replaced with supply pocket | One rank |
-| 5 | 20 | 322 | Additional Medicine | One extra medicine per medicine pocket | One rank |
+| 2 | 3 | 314 | Sharp Eye | Aim time -12/-15/-18% while an antitoxin is active | -18% |
+| 3 | 7 | 303 | Numb Legs | Sprint stamina -20% while a painkiller is active | -40% |
+| 3 | 7 | 321 | Adrenalin | Movement +5% below 30 body health | +15% |
+| 3 | 7 | 325 | Fleet Foot | Movement speed +3/+4/+5% while an antitoxin is active | +5% |
+| 4 | 12 | 323 | Unflinching | Bullets' slow -10% while a painkiller is active | -40% |
+| 4 | 12 | 332 | Strong Bones | Arm and leg maximum health +10% | +50% |
+| 4 | 12 | 333 | Concentration | Reload speed +10/+15/+20% while an antitoxin is active | +20% |
+| 5 | 17 | 334 | Full Recovery | Health regenerates to full | One rank |
+| 5 | 17 | 322 | Additional Medicine | One extra medicine per medicine pocket | One rank |
 
-The four-column layout, from tier 1 down to tier 5 (`S` Supply Pocket and `M`
+Fast Bandaging's factor comes after the stock one (`medkit::set_active` 0x33D481, then the patch's hook) and only for an
+item that heals: the painkiller's delay is never shortened. Before revision 50 a rank took 2 % (counted on recorded
+matches: the largest delays left at rank 5 are 1,750 ms of a 2 s medkit); from 50, 5 %: no recorded delay exceeds it.
+
+The four-column layout, from tier 1 down to tier 5 (`R` Full Recovery and `M`
 Additional Medicine, one or the other):
 
 ```text
-| x x x - |    Brothers in Arms, Potent Painkiller, Fast Bandaging
-| x - x x |    Metabolism, Take Cover, Medical Training
-| - x - x |    Numb Legs, Adrenalin
-| - x U C |    Strong Bones, Unflinching XOR Concentration
-| - S M - |    Supply Pocket XOR Additional Medicine
+| - B F W |    Brothers in Arms, Fast Bandaging, Second Wind
+| P M T E |    Potent Painkiller, Metabolism, Medical Training, Sharp Eye
+| N A - L |    Numb Legs, Adrenalin, Fleet Foot
+| U S - C |    Unflinching, Strong Bones, Concentration
+| - R M - |    Full Recovery XOR Additional Medicine
 ```
 
-Points held: tier 1 = 6, tiers 1-2 = 16, tiers 1-3 = 21, tiers 1-4 = 30 (with
-Unflinching or Concentration); a full build 31.
+Points held: tier 1 = 6, tiers 1-2 = 18, tiers 1-3 = 26, tiers 1-4 = 38; a full build 39.
+
+## Potent Painkiller: time only (the owner, 2026-12-10)
+
+The owner: "the painkiller's factor −0.01 a rank skill should change to not increase pain protection and
+only increase time (it can be a bit more to cover for the nerf)"; then the time: "10 -> 15/16/17".
+
+- **Potent Painkiller** (301): the painkiller's active time +5, +6 and +7 s at ranks 1, 2 and 3 (was
+  +1.5 s a rank): 15, 16 and 17 s instead of 10 (11.5, 13 and 14.5 before); its pain protection is the
+  painkiller's own at every rank, the hit's coefficient 0.9 (was 0.9 - 0.01 a rank, 0.87 at rank 3).
+  Ranks, place and transport (modifier 43, bits 0..2) unchanged.
+- Where: `medical_skills.rs` `PAIN_DURATION_MS` (one table, by rank), read by
+  `Skills::pain_duration_ms` (start, tick, restore, HUD, overdose's `Running`); `medical::protect` no
+  longer reads the skill (`pain_coefficient` is gone); the lobby's Alt medicine card (`MatchEffects.as`
+  `PAIN_DURATION`, the same seconds: Duration 10 -> 17 s at rank 3, pain protection as the card's); the
+  skill's tooltip (`medical-skills-1.json`: +5, then +1 and +1, +7 at the full rank) and its description
+  in the twelve languages ("Adds to the painkiller's duration:"). The server and the bots do not model it.
+- The overdose (medicines.md): with one Black Market Medkit the overlap is at most its relief's 10 s at
+  every rank, as before (the painkiller's relief, its 1 s use and its active time, is 11 s or more); at
+  rank 3 the painkiller pressed up to 5 s before the medkit (2.5 s before) still covers all of it. Only
+  back to back medkits (the second's relief 3 s after the first's ends: its use and heal; 2.8 s with
+  Fast Bandaging 2) can share a longer painkiller: at most its relief - 3 s, 13, 14 and 15 s at ranks
+  1 to 3 (10, 11 and 12.5 s before; rank 3 +2.5 s, 50 of the infection pool's 100; an overlap of 5 s
+  already kills from a full pool).
+
+## The antitoxin column of 2026-12-06 (owner decisions)
+
+The owner: "let's move antitoxin second wind to lvl1, sharp eye should get +7% per pop and let's make
+another lvl3 antitoxin skill, which is 3 points +3/+4/+5 speed bonus"; then Sharp Eye "12 / 15 / 18 %".
+
+- **Second Wind** (324) moves to row 1, column 4 (0 points needed); its effect, ranks and transport are
+  unchanged.
+- **Sharp Eye** (314): the aim time -0.12/-0.15/-0.18 added to modifier 49's sum while an antitoxin is
+  active (was -0.05/-0.10/-0.15); three ranks as before. The Alt antitoxin card's "Aim time" line follows.
+- **Fleet Foot** (325, new, row 3 column 4, Second Wind's old place): while an antitoxin is active
+  (set_active's flag, as Sharp Eye and Concentration: from the press, its use time and its 15 s), the
+  movement speed +0.03/+0.04/+0.05 (the value at each rank, as the column's others: rank 2 is +4 %, not
+  +7 %) added to modifier 4's sum S4, as the gear's speed: v x (1 + S4 + bonus). Icon: the antitoxin and a
+  badge of two chevrons (`make_icons.py` `chevrons`). Texts st_srp_medical_325_* in the twelve languages
+  (English "Fleet Foot", Russian "Лёгкий шаг"); the Alt antitoxin card gets a "Movement speed" line
+  (st_srp_medicine_movement_speed). Transport: modifier 45 bits 14-15 (16384.0 a rank).
+- Where the speed is taken (`sprint_state.md`, "Speed"): the clips' rate is `movement_speed` 0x2DBB50's
+  value when the animations are selected, the step's length is capped every step by `max_speed` 0x2DC010
+  at desired x max(0, 1 + S4). Fleet Foot is in both: `medical.speed` (0x2DBC84, where movement_speed's
+  walked and aimed branches join, before the floor of the minimal ratio) adds ratio x bonus, and
+  `movement.cap` (0x2DC068, the site #3316's step-cap commit declares, with the same row) scales the
+  desired speed by (f + bonus) / f, f the kit's max(0, 1 + S4) read through the getter. A speed the kit
+  stopped (S4 at -1 or below) stays stopped. Adrenalin's and Oxygen Rush's factors still multiply the
+  result at the function's end.
+- Its start and end: medkit::set_active runs `medical.duration_start` (0x33D41B) both ways after storing
+  m_active; for an antitoxin of a Fleet Foot holder it now asks for a selection (+33Eh), as patch 94 does
+  at a heal or a wound for Adrenalin, so a state held with the same keys (Shift held) takes the new speed
+  at once, on and off. The natural end is set_active(0) too (medkit::tick 0x33DA3E). With #3316 merged its
+  per-tick comparison sees the same change and finds it in the game's own selection (no second one); without
+  it, these two selections are what make the clips follow, and the cap follows at every step either way.
+- Saved builds: moving a skill up only adds to the points above every row, so every build the tree before
+  allowed stays valid as it is (no refund, nothing for `SkillsTree::settle` to take back; the server test
+  `second_wind_in_row_one_keeps_every_build_saved_before`). Nobody holds Fleet Foot. The kits' modifier
+  blocks are unchanged (Sharp Eye's ranks travel as before). The new account's grant stays valid.
+- A simulation change: the `next` row of `simulation_changes.tsv`.
+- Checked (implemented and tested, not played, not released): patch-crate tests (806; `medical`'s ranks with Fleet
+  Foot's field and its refusal of 65536, Sharp Eye 12/15/18, Fleet Foot's clip and cap rules); i686 Clippy gives no
+  warning in the files changed (its errors on main are in other files); `check_medical_skills_026g.py` `check_fleet_foot`
+  (Unicorn, the exe built here): movement_speed whole from its entry to 0x2DBC91 for walk, aimed, sideways, back,
+  crouch and sprint, and max_speed whole, the real getter of modifier 4 at S4 0, +0.15, -0.1 and -1.5, ranks 0..3,
+  an antitoxin made with the real record layout (the pool's name inline at +0, the amount at +10h, beside the
+  template's six at 0) on and off beside an active painkiller and science medkit: v x (1 + S4 + bonus) and desired
+  x (1 + S4 + bonus) floored as the game's, a stopped speed stopped; set_active's site with an antitoxin, a science
+  medkit and a painkiller, on and off: +33Eh set only for the antitoxin of a holder with a rank; the same outcomes for
+  kits 0 and 2. Sharp Eye's, Second Wind's and the file's other checks pass; its first, `check_pressed_entry`
+  (Medic's Lifebone entry), fails on main too (0.82, want 1.0). `check_movement_bonuses_026g.py`,
+  `check_hooks_026g.py` (28 ok), `check_engine_026g.py` pass. `survarium` skills tests (11) with the new one;
+  CPU Ruffle on the lobby movie built from source: the medical harness passes (every skill at its edit list's
+  position and pips, the icons' pixels, 325 included) once its stale `pocketUnits` call with three arguments
+  (failing on main) is left out; the weapon-details harness passes its medicine lines (Aim time 88/82 %, Movement
+  speed 103/104/105 %, green, fitting in every language) and stops later at the reroll window's check, as on main.
+  Not run: a match in the game (the owner's live game ran through the work, his rel85 test setup was up at the end).
+
+## Full Recovery and Metabolism (owner decisions, 2026-12-02)
+
+The owner: "remove supply pocket survival skill and replace it with a skill which let's you
+passively heal fully", "similar to what rations already give", "it needs a new icon also",
+"three stacked rations", "new perk should exclude additional medicine"; then "we need to nerf
+metabolism a bit", "each metabolism skill should give +0.5s up to 1.5s and other 2.5 s should
+become built in", "is 3 points", "skill stays where it is"; "speed up regen default values a
+bit", "so that if people put everything into regen it starts to feel", "regen build should start
+healing 2s and heal in like 5 seconds, no? otherwise medkits are always better"; the 2.5 s in the
+data, not in code; Rations keep their -2 s (-1 s since 2026-12-03).
+
+- **Full Recovery** (334, tier 5 column 2, one rank, in Supply Pocket's place): passive
+  regeneration goes to full health (the only source since 2026-12-03; the Rations did too before): modifier 9 (`engineer_use_time`) +1, which
+  srp sums into the kit's block and exe patch 94 reads as the regeneration limit's raise
+  (`regeneration-booster.md`). It and Additional Medicine
+  exclude each other. Icon: three Rations stacked (the booster's lobby render, cell [10, 3];
+  `make_icons.py`, `icons-069.tsv`). Texts st_srp_medical_334_* in the twelve languages.
+- **Supply Pocket** (331) leaves: saved points come back (`SkillsTree::settle`, no new rule: a
+  skill the tree no longer has), and the kits are sent again, reshaped as for any change of it.
+  Its bit 16 of modifier 43 is no longer read.
+  Additional Medicine saved beside it stays. Deep Pockets is the one weapon perk left.
+- **Metabolism**: 3 ranks of 0.5 s (was 4 of 1 s); a saved fourth rank comes back.
+- **Every player** regenerates sooner and faster, in the data (`regeneration-1.json`):
+  `regeneration_timeout` 5.5 s (was 8; a float now, which the game's reader 0x320458 takes as it
+  takes the int), body, head, arms and legs 6.25 % of their maximum a second (were 3 %; pain keeps
+  10 %).
+- **The regeneration bonuses** (`modifications.tsv` 1090-1094, the gear's three slots and the
+  Rations' built-in 1094): +10/+15/+20/+25/+30 % (the owner, 2026-12-03, "a tiny bit" less, whole
+  numbers; +12.5..+37.5 % in revision 81, +5..+15 % before); since 2026-12-04 three, 1092-1094
+  +20/+25/+30 % (`three-grades-1.json`). One bonus drives every pool's speed,
+  pain's too (body_part::regenerate's modifier 2, 0x32A4E2). Since 2026-12-03 only body armour and
+  trousers roll it; backpacks no longer do (they roll backpedal speed and explosion damage instead,
+  `built-in-bonuses.md`), and a backpack's built-in one stays (bm_back_8 +25 %, edge_back_6 +30 %).
+- **What it gives** (the owner, later: pain "no bonuses should be 10s, bonuses 4s", "body parts
+  from 16s to 8s", one shared bonus): no bonuses, the body back to its 50 % in 8 s (16.7 s before)
+  and pain 0 to 100 % in 10 s, 5.5 s after a hit; Metabolism 3, three +37.5 % pieces and the
+  Rations (speed x2.5) and Full Recovery: the body 0 to 100 % in 6.4 s and pain in 4 s, 2 s after a
+  hit. Since 2026-12-03 the most is a rolled +30 % vest and trousers, edge_back_6's built-in +30 %
+  and the Rations' +30 % (speed x2.2) with Full Recovery (the Rations no longer heal to full): the body 0 to 100 % in 7.3 s and pain in 4.5 s, 3 s after a
+  hit with Metabolism 3.
+- A simulation change: the `next` row of `simulation_changes.tsv`.
+
+## Icons (owner decision, 2026-11-22)
+
+The owner: "let's change icon for additional medicine skill, it should have many medkits/bandages,
+right now it conflicts with sharp eye, second wind, concentration"; "I would also make painkiller and
+antitoxin icons have small icon bottom right, just like we did for technical skills". Each drug
+skill has its own icon, made as the technical tree's item skills are
+(`scripts/medical-skills/make_icons.py`, using `scripts/technical-skills/make_icons.py`): the drug's
+lobby render (its config's `ui_desc/icon` cell of `LobbyMenu_AmmoIcons`) filling the square, a
+white badge in the bottom-right corner.
+
+| Skill | Render | Badge |
+|---|---|---|
+| 301 Potent Painkiller | painkiller [10, 1], the ampoule | plus (a longer painkiller) |
+| 303 Numb Legs | painkiller | 0.69d0 `modifiers/11.png`, a runner (sprint stamina) |
+| 323 Unflinching | painkiller | `modifiers/0.png`, a shield (hits' stopping power) |
+| 314 Sharp Eye | antitoxin [16, 1], the syringe, on the diagonal | `modifiers/7.png`, a crosshair (aim time) |
+| 324 Second Wind | antitoxin | `modifiers/10.png`, lungs (stamina) |
+| 333 Concentration | antitoxin | stopwatch (reload speed) |
+
+Additional Medicine (322) shows the military medkit and the Medikit fanned with a field dressing in
+front (the owner's pick of eight); its `survival/11.png` is no longer used. Each skill has its
+own class (`MedicalSkill069<id>`) in `SkillIcon069.as`; `icons-069.tsv` names every icon's sources.
+
+## The antitoxin's skills and the 2026-11-19 retune (owner decisions)
+
+- New column 4 of rows 2-4, the antitoxin's, three ranks each (the owner's
+  values); painkiller skills in column 1 (Potent Painkiller moved to row 2
+  for it), and every painkiller skill shows the painkiller's icon, every
+  antitoxin skill the antitoxin's (Additional Medicine's, the owner: "we
+  already have it in Add. Medicine"; since 2026-11-22 each its own, "Icons" above). Row 1 is Brothers in Arms (column 2)
+  and Fast Bandaging: its 3 points open row 2; Metabolism row 2 column 2,
+  Medical Training column 3.
+- "An antitoxin" is a drug whose data/influences heal the infection pool and
+  nothing else (`drug::Effect::Antitoxin`; the science medkit heals infection and
+  the body: a medkit). "Active" is native set_active's flag, as for the
+  painkiller (its use delay included): from the press, the antitoxin's 1 s of
+  use and its 15 s of active time (the owner, 2026-11-20: "it should last 15
+  seconds"; 10 s before), whatever hits its holder (a bullet no longer stops
+  an antitoxin, drug-interrupt.md); his death ends it.
+- Sharp Eye (314, new, row 2): while an antitoxin is active, the sight's aim
+  time (modifier 49, as it comes up and as it goes down) takes -0.05/-0.10/
+  -0.15 added to the kit's sum: B x max(0, 1 + S - bonus). Icon: retail
+  0.69d0 `survival/11.png` (Additional Medicine's; since 2026-11-22 its own, "Icons" above).
+- Second Wind (324, new, row 3): when an antitoxin's active time begins (its
+  use delay over, the first tick of medkit::tick's active time, right after
+  its remove_affects), its holder's stamina +20/+30/+40, never past its
+  maximum. Once a use.
+- Concentration (333, row 4, the name kept; the owner: "it is still
+  concentration"): its sight sway while a painkiller is active is gone; now
+  reload speed +0.10/+0.15/+0.20 added to modifier 13's sum while an
+  antitoxin is active, at every reload state (the clip speed B x (max(0, 1 +
+  S) + bonus)). Three ranks (was four); no longer exclusive with Unflinching.
+  Unflinching and Numb Legs show Potent Painkiller's ampoule (`survival/1.png`; since 2026-11-22
+  each its own, "Icons" above).
+- Take Cover (313) leaves the tree ("useless, we will rethink it"): its
+  native code and transport field stay, nothing sets them.
+- Metabolism: four ranks of 1 s (was five of 0.5 s), row 2.
+- Thresholds 0/3/7/12/17 (were 0/3/10/15/20; the owner: "the jump from lvl 2
+  to lvl 3 is too big").
+- Saved skills (`SkillsTree::settle`, no new rule): Take Cover's points come
+  back; Metabolism's fifth rank and Concentration's fourth come back; a
+  skill whose row the saved points no longer reach comes back, with the rows
+  it opened (Potent Painkiller in row 2 now needs 3 points in row 1). The
+  kits are sent again.
+- Held Alt, the antitoxin's card shows Concentration ("Reload speed") and
+  Sharp Eye ("Aim time") lines (srp's texts, st_srp_medicine_*);
+  Second Wind's is a flat amount and has none.
+- It changes what a match computes: words in `simulation_changes.tsv`'s
+  row 68.
 
 ## Brothers in Arms in tier 1 (owner decision, 2026-11-14)
 
@@ -75,7 +268,9 @@ point to give +50".
 - It changes what a match computes (a teammate's hit at one rank): it has its
   `simulation_changes.tsv` row.
 
-## Concentration (owner decisions, 2026-11-06 and 2026-11-09)
+## Concentration until 2026-11-19 (owner decisions, 2026-11-06 and 2026-11-09)
+
+Replaced on 2026-11-19 (above): this is what it was.
 
 - New skill 333, tier 4 column 4, 4 ranks; Strong Bones column 2, Unflinching
   column 3. Unflinching and Concentration exclude each other (antiskills both
@@ -120,7 +315,7 @@ point to give +50".
 - Saved skills: `SkillsTree::settle` refunds a saved Numb Legs only when rows 1
   and 2 no longer hold its 10 points (ids unchanged); a full build saved before
   stays as it is.
-- Potent Painkiller is additive: +1 percentage point of pain protection a rank
+- Potent Painkiller is additive (until 2026-12-10, "time only" above): +1 percentage point of pain protection a rank
   (the hit's coefficient minus 0.01 a rank, never below 0: 0.9 -> 0.89, 0.88,
   0.87, so 10% -> 13%) and +1.5 s, replacing the relative +8% a rank. The
   descriptions say it adds to the painkiller's protection; the lobby's Alt
@@ -147,6 +342,8 @@ point to give +50".
 - "A painkiller is active" is native set_active's flag on a painkiller in the
   player's inventory: the whole time its pain protection is linked, from the use
   (0x33D638) to its end (0x33DA3E).
+  The Black Market Medkit's painkiller effect after its heal (since 2026-12-03,
+  medicines.md) is none: no painkiller skill acts on it (`Relief`, `Relieved`).
 - Fewer ranks, the same or a near maximum: Potent Painkiller 3 x (+8%, +1.5 s; additive +1 point since 2026-11-06);
   Fast Bandaging 2 x -5%; Medical Training 3 x +8%; Adrenalin 3 x +5% below
   30 health (was 20); Brothers in Arms 2 x -25% (one rank of -50% in tier 1
@@ -178,7 +375,7 @@ four supply pockets leave at most two artifact slots. Each supply pocket holds
 **at most five items after all bonuses**, including Additional Medicine. Storage
 stacks and ammunition quantities are not restricted to five.
 
-Painkiller protection adds percentage points (since 2026-11-06). The stock
+Painkiller protection added percentage points (2026-11-06 to 2026-12-10). The stock
 coefficient 0.9 means 10% protection: at rank 3 it becomes 0.87, or 13%
 protection, for 14.5 instead of 10 seconds.
 The English Medic description ended exactly: `"They glow, you shine"`; its texts
@@ -192,8 +389,9 @@ fills and account repair without deleting inventory stock. The menu uses committ
 validation obtains available branches from the loaded tree instead of assuming
 two tabs. The stock movie contains only two icon sets; `SkillIcon069.as`
 displays original 0.69d survival PNGs for branch 3 within the existing
-skill renderer. Their bytes are unchanged in `flash/lobby_menu/bitmaps/`;
-`scripts/medical-skills/icons-069.tsv` records the donor paths, mapping and SHA-256.
+skill renderer, their bytes unchanged in `flash/lobby_menu/bitmaps/`, and the drug skills' and
+Additional Medicine's made by `scripts/medical-skills/make_icons.py` ("Icons" above);
+`scripts/medical-skills/icons-069.tsv` records the sources, mapping and SHA-256.
 
 ## Native implementation
 
@@ -212,14 +410,16 @@ leaves the player with no medical skill at all.
   16 (Supply Pocket), 17 (Strong Bones, 0..5), 20 (Medic, retained: set by the artefact tree's Cascade) and
   21 (Brothers in Arms, three bits: 0..1 since 2026-11-14, 0..2 before). Ranked
   fields keep three bits; unlocks use one.
-- Slot 45 `can_defuse_traps`, 10 bits: Numb Legs at 0 (2 bits, 1.0 a rank,
-  0..2), Take Cover at 2 (2 bits, 4.0, 0..2), Unflinching at 4 (3 bits, 16.0,
-  0..4; two bits and 0..2 before 2026-11-06), Concentration at 7 (3 bits,
-  128.0, 0..4). A full set is 74 with Unflinching, 522 with Concentration.
-- The parser refuses fractional, nonfinite, negative or too-large values, any
-  rank past its skill's levels, and Unflinching beside Concentration (the
-  tree's exclusive pair: `Focus` holds one or neither). The lobby's
-  `KitModifiers.as` parses the same. Only the base profile value is decoded.
+- Slot 45 `can_defuse_traps`, 16 bits (14 before 2026-12-06): Numb Legs at 0 (2 bits, 1.0 a rank,
+  0..2), Take Cover at 2 (2 bits, 4.0, 0..2; out of the tree since
+  2026-11-19), Unflinching at 4 (3 bits, 16.0, 0..4), Concentration at 7 (3
+  bits, 128.0, 0..3 since 2026-11-19, 0..4 before), Second Wind at 10 (2 bits,
+  1024.0, 0..3), Sharp Eye at 12 (2 bits, 4096.0, 0..3), Fleet Foot at 14 (2 bits, 16384.0, 0..3).
+  The tree's full set is 64962 (15810 before Fleet Foot).
+- Metabolism's field (bit 6) takes 0..4 since 2026-11-19 (0..5 before).
+- The parser refuses fractional, nonfinite, negative or too-large values and
+  any rank past its skill's levels. The lobby's `KitModifiers.as` parses the
+  same. Only the base profile value is decoded.
 - Do not repurpose either slot for gear or a trap feature.
 - Slot 45 evidence (2026-11-05, the exact 0.26g exe): all 94 calls of the
   modifier getter 0x2D5AE0 and its rounding wrapper 0x2D5B80 resolve to an index
@@ -283,26 +483,33 @@ The source's normal activation and cooldown continue unchanged. Brothers in Arms
 uses the same core lookup and team rule, after spawn invulnerability and before
 native body-part damage processing. Environmental and self damage are unchanged.
 
-Concentration (`on_sway` in medical_skills.rs, `vostok::medical::sway`; the
-site `medical.sway`, sites_026g.tsv):
+The antitoxin's skills (2026-11-19; `medical_skills.rs` `reload_speed`,
+`aim_time`, `second_wind`; `vostok::medical::{reload, aim_start, aim_end,
+drug_begin}`; sites_026g.tsv `medical.reload*`, `medical.aim_*`,
+`medical.drug_begin`). Concentration's 2026-11-09 sway site (`medical.sway`,
+0x31D727) is gone with it.
 
-- breath_vibration_calculator::tick (0x31D6E0; the calculator at weapon+288h,
-  EDI) runs from weapon_core::tick (0x2E0A40) only while the weapon is aimed
-  (+5E8h), with the weapon's dispersion now as its first argument: the
-  dispersion calculator's m_weapon_dispersion (+418h) plus
-  m_character_dispersion (+404h), 0x2E0A23. At 0x31D722 it calls
-  apply_modifier with index 61 (`breath_vibration`) on the holder's kit
-  (calculator +3Ch, the player set by set_user 0x2E29F3): B x max(0, 1 + S).
-  That value feeds the breath state's tick (vtable +1Ch), the amplitude it
-  eases to (1 + params+18h x it, 0x31D898) and the phase's speed (params+1Ch
-  x it, 0x31D7E9): the sight's sway. It is the only read of modifier 61 in
-  the exe (the 93 apply_modifier calls' indices; 0x2D5B80's one call reads
-  29, apply_modifiers 0x2D5BC0's two {4, 20} (0x2DBC1D) and {24, 56} (0x331715)).
-- The site: 0x31D727, after that call, before `movss [esp+10h],xmm0`
-  (0x31D72D); the hook replays `mov eax,[ebp+0Ch]` / `fild dword [ebp+0Ch]`.
-  XMM0 becomes max(0, M - 0.05 x rank x B) = B x max(0, 1 + S - 0.05 x rank),
-  with B the tick's argument ([ebp+8], never written) and the painkiller test
-  of Numb Legs. A B or M not above 0 is left as it is.
+- Modifier 13 (`reload_speed`) has four reads, one in each reload state's
+  get_weapon_lexeme: 0x30E25A (weapon_core_reload_state), 0x30F61D (double
+  barrel), 0x30FF07 (pistol, state 314) and 0x3110D5 (the shotgun's
+  substate), each the clip speed (+138h, the shotgun's +14Ch) x max(0, 1 +
+  S13) with EDI the state, [[EDI+120h]+8] the player. The 93 apply_modifier
+  calls resolve to an index (ESI); no other is 13. A lohook after each call
+  (6 bytes replayed: push / mov edx,[esp+14h] / mov ecx,[edi+154h]) turns M =
+  B x f into M / f x (f + bonus), f the kit's max(0, 1 + S13) read again
+  through the getter.
+- Modifier 49 (`aim_time`) has two reads: weapon_core::instant_aim_start
+  (0x2E1B9A) and instant_aim_end (0x2E1C3B), +5F8h x max(0, 1 + S49) into
+  the sight's time (+608h). The lohooks at 0x2E1B9F / 0x2E1C40 (replaying
+  `movss xmm2,[edi+604h]`) make M / f x max(0, f - bonus).
+- Second Wind: medkit::tick (0x33D790) runs remove_affects (0x33D86D) and
+  links the drug_activity node once, on the tick whose remaining time is
+  the whole active time (0x33D860). The lohook at 0x33D872 (EDI the drug,
+  EBP its holder; `movzx edx,byte [ebp+115h]` replayed) gives an antitoxin's
+  holder its stamina (player+6C0h: +0 the most, +6Ch now).
+- The antitoxin test (`vostok::drug::effect`, patch 84's too) reads the drug's influences: +280h the records (14h
+  each, the pool's name inline at +0, the amount at +10h: a drug is one when, of its records, only infection's amount is above 0; the live config has that one record, a config made from the medkit template would keep its seven at 0), +288h their
+  count (medkit::tick's loop, 0x33D8F5 / 0x33DA1B).
 
 ## Effect ownership, capacity and duration
 

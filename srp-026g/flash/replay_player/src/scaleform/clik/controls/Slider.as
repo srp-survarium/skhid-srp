@@ -101,6 +101,21 @@ package scaleform.clik.controls
          this.draw();
       }
       
+      // A reported playhead is immediately readable by seeks. Draw its latest
+      // position on the next validation without sending a user seek event.
+      public function setPlaybackValue(value:Number) : void
+      {
+         value = this.lockValue(value);
+         if(value != this._value)
+         {
+            this._value = value;
+            if(!this._invalid)
+            {
+               this.invalidateData();
+            }
+         }
+      }
+
       public function get maximum() : Number
       {
          return this._maximum;

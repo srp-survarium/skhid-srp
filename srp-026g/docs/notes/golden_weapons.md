@@ -1,8 +1,28 @@
 # Golden weapons
 
+> **Retired copies (the owner, 2026-12-04):** the MP-27M Lancaster, Kiparis, Uzi, Vityaz, AK-74N and
+> VSS golden copies (`*_premium`, the ones the lists name "(premium)") and the MP7A1 "Legend"
+> (`wpn_mp7_silencer_special`) are no longer in the game: `items.tsv` `retired` (`srp_retired`).
+> At every start srp makes an owned one its plain item (`items_rules::retired_items_to_plain`,
+> before the other load steps): the item keeps its id, modifications (the silver bonus too),
+> upgrades, reroll and kit places; a preset's slot takes the plain dict id. No shop, bundle, drop,
+> reward, Roulette or Arms Race hand gives one; the admin's give gives the plain item; the wiki and
+> the item tables list none. Their dictionary entries and configs stay, for old replays and worlds
+> (a match computes nothing new: no `next` row). Dry run:
+> `cargo run -p session --example retired-items -- <srp.db> <server-game-data.db>`.
+> What differed from the plain gun (they go anyway, the owner's word): since the 0.69d remodel each
+> of the six `*_premium` has its own camouflage texture (`*_camo` materials of weapons-069/weapon-modules);
+> Kiparis zoom 1.2 (plain 1.1) and a first-view hide clip; Uzi top recoil 0.8-1.0, power 0.5 (plain
+> 1.0-1.2, 0.6); AK-74N aim time 0.35 (plain 0.3); Lancaster's third-view shot clip is its idle one.
+> The Legend has the plain silenced MP7's model and numbers. The other golden copies stay.
+>
+> **And the rest (the owner, 2026-12-06):** the 15 copies kept on 2026-12-04, paint twins of their
+> plain guns, are retired too, each with its look as the plain gun's own camouflage, given once to
+> an owner ([weapon-camo.md](weapon-camo.md), "Twins"). No golden weapon is left in the game.
+
 The owner's rules of 2026-10-21. Code: `survarium::v026g::golden`,
 `session::v026g::items_rules` (`craft`), `Account::add_item`; the
-data: `scripts/content-edit/weapon-stats.tsv` (`rarity`, the bonus columns), `items.tsv` (`like`, `start`); the lobby: `ItemDictId` (the lists), `ItemFactory`,
+data: `scripts/content-edit/weapon-stats.tsv` (`rarity`, the bonus columns), `items.tsv` (`like`, `start`); the lobby: `ItemCopies` (made of `items.tsv` at its build: movie.json `made`), `ItemFactory`,
 `InventoryList` (gold background, craft donors), `MessageCraftItem`, `LobbyMenu.fill_crafted_item`.
 
 - **The rule:** "remove extra bonuses from all golden weapons and make them upgradable just
@@ -39,11 +59,13 @@ data: `scripts/content-edit/weapon-stats.tsv` (`rarity`, the bonus columns), `it
 - **Gold name** (owner 2026-10-22): a golden weapon's name is gold (`Colors.GOLD`) in the shop,
   the inventory and the item card, whatever its rank. A shop entry keeps rank 0 although it shows
   the silver bonus: the shop's buy options are off for an item with a rank.
-- **Weapons owned before:** at the first start of the srp with this rule each golden weapon gets
+- **Weapons owned before:** at the first start of the srp with this rule each golden weapon got
   the silver bonus as its first modification, once (`g26_meta` `golden_silver_given`, written
-  only after the changed accounts are; an account not written stops srp, and the next start
-  gives it to the golden weapons still without it). One that already had three of its own keeps
-  them (logged; none can have: the lobby showed rank 3).
+  only after the changed accounts were; an account not written stopped srp, and the next start
+  gave it to the golden weapons still without it). One that already had three of its own kept
+  them (logged; none could have: the lobby showed rank 3). That one-time grant ran live in
+  2026-10 and its code is gone since 2026-11-08 (`give_golden_silver`, with the other grants that
+  ran); the mark stays in the database.
 - **New ones** (shop, bundles, the admin) come with it.
 - **Data:** the 22 rows of `weapon-stats.tsv` have no bonus cell and `rarity` 0 (stock: 3; the
   lobby's rank is `min(3, base + modifications)`: 3 forbade every craft and a default is never

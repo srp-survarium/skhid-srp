@@ -263,6 +263,44 @@ def check_constructor(stock, built):
     return failed
 
 
+def check_scalar_copy(stock, built):
+    # Each possible first difference, plus coincident and partially overlapping sources.
+    for offset in range(-4, 5):
+        for i in range(4):
+            initial = bytearray(32)
+            initial[12 + i] = 0xA5
+            results = []
+            for m in (stock, built):
+                data = HEAP + 0x40000
+                m.emu.mem_write(data, bytes(initial))
+                m.word(BUFFERS + DATA, data)
+                m.word(BUFFERS + SIZE, len(initial))
+                m.call(SET_MEMORY, {UC_X86_REG_EAX: data + 12 + offset, UC_X86_REG_ESI: 12,
+                                    UC_X86_REG_ECX: 4, UC_X86_REG_EDX: 0xABCDEF00}, (BUFFERS,))
+                results.append((bytes(m.emu.mem_read(data, 32)), m.emu.reg_read(UC_X86_REG_EDX)))
+            assert results[0] == results[1], (offset, i)
+    print("  ok  scalar constants: four first-difference positions and all overlap directions")
+
+
+def check_upload_boundaries(built):
+    # Exercise the byte tail as well as a difference at either end of a SIMD chunk.
+    for size in (1, 15, 16, 17, 33):
+        obj = construct(built, size)
+        expected = bytearray(size)
+        for index in (None, size - 1, None, 0, None):
+            first = built.gpu[built.read(obj + HARDWARE)] is None
+            if index is not None:
+                expected[index] ^= 0x80
+            built.emu.mem_write(built.read(obj + DATA), bytes(expected))
+            built.emu.mem_write(obj + CHANGED, b"\x01")
+            maps = built.maps
+            built.call(UPDATE, {UC_X86_REG_ESI: obj})
+            assert built.gpu[built.read(obj + HARDWARE)] == bytes(expected)
+            assert built.maps - maps == int(first or index is not None)
+            assert built.emu.mem_read(obj + CHANGED, 1) == b"\x00"
+    print("  ok  first upload, unchanged bytes and changes at the ends of 1, 15, 16, 17 and 33 byte shadows")
+
+
 def check_frames(stock, built, rng):
     """Draws over four buffers: (size, constants [(offset, bytes, how often new)])."""
     layout = [(64, [(0, 64, 0.0)]),                                   # the view-projection: one a frame
@@ -327,6 +365,8 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     failed = check_set_memory(stock, patched, random.Random(1))
     failed += check_constructor(stock, patched)
+    check_scalar_copy(stock, patched)
+    check_upload_boundaries(patched)
     failed += check_frames(stock, patched, random.Random(2))
     if failed:
         sys.exit(f"{failed} check(s) failed")

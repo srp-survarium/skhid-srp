@@ -161,7 +161,7 @@ Its texts are data: `scripts/content-edit/weapon-attachments-1.json` (a manifest
 
 Ctrl+F over an item list ([item-search.md](item-search.md)), written in the classes that own it:
 
-- the box, its keys and the matching: `InventoryList` (`makeSearch`, `onSearchKey`, `closeSearch`,
+- the box, its keys and the matching: `InventoryList` (`makeSearch`, `onSearchKey`, `clearSearch`,
   `applySearch`, `searchItems`); the search narrows what `ApplyInventoryFilter` lists, after the
   list's own filters and its order (`LIST_ORDER`); the grid's height while the box shows: `onFilterShowed`;
 - Esc in the box: `LobbyMenu.close_active_window`; the exe's window keys while Ctrl is held over the
@@ -171,8 +171,8 @@ Ctrl+F over an item list ([item-search.md](item-search.md)), written in the clas
   `st_srp_inventory_search_examples` (`SrvTextInput.defaultTextMore`), its tip's cells
   `st_srp_inventory_search_tip_*` (`client-patches/localization`; the tip's rows:
   `ReasonsTip`'s `tipData.rows`, `anchor`); the item-kind words of every
-  language and the bonuses' English words are the code's own (`InventoryList.SEARCH_KINDS`,
-  `SEARCH_BONUSES`: search words, any language matches);
+  language and the bonuses' English words are the code's own (`InventoryList.SEARCH_KINDS`;
+  `BonusOrder.tsv`'s `words`: search words, any language matches);
 - the "+" words (2026-11-06): the text read once into a `SearchQuery` (a class of
   `InventoryList.as`'s own); checked in Ruffle by `scripts/item-search/check.sh`.
 
@@ -195,6 +195,18 @@ What the game's Scaleform did differently from Flash, found building the rooms w
 - `drawCircle` after `lineStyle` draws a stray line from the pen: draw two filled circles.
 - `BitmapData.draw` from a BitmapData that was itself drawn into shows red; repeated
   alpha-blended draws wash out to white. Draw once, from the library bitmap.
+- **A lobby icon's pixels cannot be read back.** A sheet's cell (`IconContainer.iconData`, drawn from
+  the sheet's Bitmap) shows, but `getColorBoundsRect` and `copyPixels` on it gave nothing: #3443's
+  favourite weapon icons, cut to their picture so, were null in every row of the live game (each
+  number stood where its icon begins; revision 90, the owner's screenshot of 2026-12-08) while Ruffle
+  drew them. Show the cell itself in a Bitmap, as the inventory does; size or crop it by its known
+  geometry, never by its pixels.
+- **The items' dictionary has no `icon`.** The exe gives each entry its config's `ui_desc.icon` as
+  `icon_row` and `icon_column`, from 1 (0x286680); the cell is `(icon_column - 1) * rows + icon_row - 1`
+  on the item's sheet (`ItemFactory.createBaseItem`). A harness gives entries so too.
+- A field's colour set by `textColor` before its text is replaced (LocalizationData) did not stay in
+  the game: #3443's "Favourite weapon" box label came out greyed (Ruffle kept it). Set the colour in its
+  `defaultTextFormat` too, which a new text takes.
 - `trace()` reaches no log: debug with an on-screen TextField. Input sent by a helper inside the
   Wine prefix (SendInput) does not reach the game (DirectInput).
 - The game's Calibri has no ★ (U+2605) or ■: use words.

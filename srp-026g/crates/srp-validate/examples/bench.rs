@@ -492,6 +492,9 @@ fn context(state: &[u8], m: Match) -> Context<'static> {
         artefacts: None,
         objects: None,
         inventory: None,
+        dict_ids: None,
+        artefact_hunt: None,
+        catch_the_battery: None,
     }
 }
 

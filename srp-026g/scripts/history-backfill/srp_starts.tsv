@@ -1,0 +1,24 @@
+# When the live srp of each release started (Unix seconds), for `srp-history-backfill plays`: the
+# revision of a match it makes again from its recording is that of the srp that made it, the last
+# start here at or before the match was made (its recording's `began_unix_ms`).
+#
+# Each time is that of srp's start copy of srp.db (`backups/srp-<unix>.db`, which srp makes before it
+# opens the file, so before any match of that revision), as the live host's release folder names it
+# (`release-rev<n>-*/srp-db.name`). srp's restarts between releases keep the revision and are not
+# listed. Revisions 68 to 72 have no folder left: a match made before revision 73's start gets none.
+# revision	started
+73	1795456571
+74	1795725469
+75	1795822410
+76	1795983311
+77	1796044443
+78	1796048277
+79	1796124210
+80	1796204643
+81	1796256561
+82	1796286553
+83	1796391505
+84	1796410807
+85	1796478214
+86	1796494271
+87	1796536964

@@ -104,8 +104,9 @@ def analyzer():
 
 
 class Run:
-    def __init__(self, data, variable=None):
+    def __init__(self, data, variable=None, others=None):
         self.variable = variable
+        self.others = others or {}
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
@@ -129,6 +130,7 @@ class Run:
             self.dynamic[name] = at
             emu.hook_add(UC_HOOK_CODE, self.stub, begin=at, end=at)
         self.protects, self.flushes, self.scroll, self.tick = [], [], False, 123456
+        self.pages = {}                             # VirtualProtect's: page -> protection (unset: the code's PAGE_EXECUTE_READ)
         self.freed, self.rooms_left = [], None      # VirtualFree's; how many VirtualAllocs succeed (None: all)
         for stop in (RETURN, CALLER_A, CALLER_B, CALLER_C, CALLER_D, OUT_OF_MEMORY_ON, ALLOCATE_REGION_RETURN):
             emu.hook_add(UC_HOOK_CODE, self.done, begin=stop, end=stop)
@@ -230,10 +232,13 @@ class Run:
         args = [self.read(sp + 4 + 4 * i) for i in range(count)]
         result = 0
         if name == "GetEnvironmentVariableA":
-            assert self.string(args[0]) == "SKHID_MEMORY_PROFILE", self.string(args[0])
-            if self.variable is not None and len(self.variable) < args[2]:
-                emu.mem_write(args[1], self.variable.encode() + b"\0")
-                result = len(self.variable)
+            # patch 127's variable; another patch's read at the same start (patch 294's
+            # SKHID_LOBBY_TIMING) gets `others`' value, unset by default
+            asked = self.string(args[0])
+            value = self.variable if asked == "SKHID_MEMORY_PROFILE" else self.others.get(asked)
+            if value is not None and len(value) < args[2]:
+                emu.mem_write(args[1], value.encode() + b"\0")
+                result = len(value)
         elif name == "VirtualAlloc" and self.rooms_left == 0:
             result = 0
         elif name == "VirtualAlloc":
@@ -263,7 +268,9 @@ class Run:
         elif name == "VirtualProtect":
             address_, length, protect, old = args
             self.protects.append((address_, length, protect))
-            self.word(old, 0x20)                     # PAGE_EXECUTE_READ, what the exe's code has
+            pages = range(address_ & ~0xFFF, address_ + length, 0x1000)
+            self.word(old, self.pages.get(pages[0], 0x20))   # the first page's, as Windows tells it
+            self.pages.update(dict.fromkeys(pages, protect))
             result = 1
         elif name == "FlushInstructionCache":
             self.flushes.append(tuple(args))
@@ -408,6 +415,23 @@ def play(run, flags=True):
     return out, memory
 
 
+def unlocked_and_restored(run):
+    """Each site's span made PAGE_EXECUTE_READWRITE once, then each given a
+    protection back, and every page ends as the code's PAGE_EXECUTE_READ.
+    Two sites share a page (0x101330 and 0x1015E0), so the later one is told
+    the writable protection as its old one: given back in the order they were
+    made writable, that page would stay writable and executable."""
+    made = len(ON_DEMAND)
+    shared = len({va >> 12 for va in ON_DEMAND}) < made
+    return shared and sorted(run.protects[:made]) == sorted((va, n, 0x40) for va, n in ON_DEMAND.items()) \
+        and sorted((va, n) for va, n, _ in run.protects[made:]) == sorted(ON_DEMAND.items()) \
+        and set(run.pages.values()) == {0x20}
+
+
+def log_of(run):
+    return bytes(run.written[run.files["srp_patches.log"]]).decode() if "srp_patches.log" in run.files else ""
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -422,17 +446,16 @@ def main():
     new = Run(bytes(built))
     assert new.sites() == stock, "the built exe keeps the game's bytes where the gates go"
     new.start()
-    assert (new.reserved, new.files, new.protects, new.sites()) == ([], {}, [], stock)
+    # (the start's other patches may log: patch 293's line of the processor's instructions)
+    assert (new.reserved, new.protects, new.sites()) == ([], [], stock)
+    assert set(new.files) <= {"srp_patches.log"} and "memory profile" not in log_of(new), new.files
     new.steps = new.gates = 0
     got, _ = play(new)
     assert got == expected
     assert (new.steps, new.gates) == (old.steps, old.gates), (old.steps, new.steps)
     print(f"ok the built exe and an unset game: the original's bytes at the {len(ON_DEMAND)} sites, nothing "
-          f"reserved, written or logged; every call the original's (registers, flags, the heap) and its "
+          f"reserved or written, no line of the profile logged; every call the original's (registers, flags, the heap) and its "
           f"instructions, as many ({old.steps} over {old.gates} allocator entries)")
-
-    def log_of(run):
-        return bytes(run.written[run.files["srp_patches.log"]]).decode() if "srp_patches.log" in run.files else ""
 
     # refusals leave the game as it was: no gate, no page left writable, no room kept
     elsewhere = Run(bytes(built), "on")
@@ -449,8 +472,7 @@ def main():
     roomless.start()
     assert roomless.sites() == stock and len(roomless.reserved) == 1
     assert roomless.freed == [roomless.reserved[0][0]], (roomless.freed, roomless.reserved)
-    assert sorted(roomless.protects) == sorted([(va, n, 0x40) for va, n in ON_DEMAND.items()]
-                                               + [(va, n, 0x20) for va, n in ON_DEMAND.items()]), roomless.protects
+    assert unlocked_and_restored(roomless), (roomless.protects, roomless.pages)
     assert "no room for its tables; off, nothing written" in log_of(roomless), log_of(roomless)
     got, _ = play(roomless)
     assert got == expected
@@ -470,8 +492,7 @@ def main():
              OUT_OF_MEMORY: "memory_profile_on_out_of_memory"}
     for va, n in ON_DEMAND.items():
         assert written[va] == base.hook_bytes(linked[gates[va]], va, stock[va], 0, 0xE9), (hex(va), written[va])
-    assert sorted(on.protects) == sorted([(va, n, 0x40) for va, n in ON_DEMAND.items()]
-                                         + [(va, n, 0x20) for va, n in ON_DEMAND.items()]), on.protects
+    assert unlocked_and_restored(on), (on.protects, on.pages)
     assert sorted(on.flushes) == sorted((0xFFFFFFFF, va, n) for va, n in ON_DEMAND.items()), on.flushes
     assert list(on.files) == ["srp_patches.log"], on.files
     log = bytes(on.written[on.files["srp_patches.log"]]).decode()
@@ -481,7 +502,7 @@ def main():
     got, live = play(on, flags=False)
     assert got == [(regs[:-1], heap) for regs, heap in expected]
     print(f"ok on: the tables reserved, the {len(ON_DEMAND)} jumps written (each page writable for it, its "
-          "protection given back, the cache flushed), one line logged; every call the original's (registers, "
+          "protection given back, a page two sites share too, the cache flushed), one line logged; every call the original's (registers, "
           "the heap)")
 
     profile = "C:\\Users\\test\\Documents\\Survarium\\srp_memory_profile.txt"

@@ -9,23 +9,34 @@
 //! (its effect keeps each foot's newest step time and plays a newer one at
 //! the next frame, 0x29AFA0).
 //!
-//! The rule here: a step past the played time plays, as before. A
+//! The body and HUD clips can both report the same foot at the same time,
+//! and a blend between two clips (into or out of a sprint, a change of
+//! direction) plays both for 0.3 s, each reporting its own contacts at its
+//! own phase. Data from the retail 0.69d foot effects (0x2002B5F05,
+//! 0x2002B5F43) starts the sound once. Track each foot separately: on the
+//! first pass a step less than `SAME_STEP` ms after its foot's last one is
+//! that contact again (an earlier one is a match clock started again). A
 //! re-simulated step plays when it is within `SAME_STEP` ms of the newest
 //! played time and its foot played nothing in the `SAME_STEP` ms before it:
 //! the same step again (its time moved by the correction) stays single, a
 //! new one is heard, and a long re-simulated window (a resync) plays only
 //! each foot's newest step, not a burst of them in one frame. Nothing of the
 //! simulation: the step is a sound, a decal and particles.
+//!
+//! And a foot step in a logic state with no foot material (movement 0: on
+//! site, dead) is dropped where `on_foot_step` would read the material
+//! before the boots' table (a crash in step_manager::on_step, rev71).
 
 #![forbid(unsafe_code)]
 
-use crate::vostok::footstep::{EventLine, Pass, SimTime, Step, StepSource};
-use crate::vostok::log::{parts, Piece::*};
-use crate::vostok::{Context, Flow, FootstepsOnStepGuardExit, GameCell, Thread};
+use crate::vostok::footstep::{EventLine, Foot, Movement, MovementCue, MovementEffect, MovementSubscription, Pass, SimTime, Step, StepSource};
+use crate::vostok::log::{is_power_of_ten, line, parts, Piece::*};
+use crate::vostok::{Context, Flow, FootstepsOnFootMaterialExit, FootstepsOnStepGuardExit, GameCell, Lock, NoExit, Thread};
 
 /// Two steps of one foot closer than this are one step played twice: a foot
-/// steps once a cycle, 600 ms at the quickest (the sprint clips, 18 frames),
-/// and a correction moves a step by the input's lateness, under that.
+/// steps once a cycle, about 515 ms at the quickest measured (the sprint
+/// clips' 18 frames, played faster than 30 a second), and a correction moves
+/// a step by the input's lateness, under that.
 const SAME_STEP: i32 = 250;
 /// Sound effects remembered: three player objects a player (#148), 20 to
 /// 32 players a match.
@@ -38,7 +49,6 @@ struct Played {
     last: [Option<SimTime>; 2],
 }
 
-#[derive(Clone, Copy)]
 struct Steps {
     played: [Option<Played>; SOURCES],
     /// The slot a new source takes when every one is in use.
@@ -59,7 +69,7 @@ impl Steps {
         let slot = self.slot(step.source);
         let last = &mut slot.last[step.foot.index()];
         let play = match step.pass {
-            Pass::First => true,
+            Pass::First => last.is_none_or(|played| !(0..SAME_STEP).contains(&step.time.since(played))),
             Pass::Again { newest } => {
                 newest.since(step.time) < SAME_STEP
                     && last.is_none_or(|played| step.time.since(played) >= SAME_STEP)
@@ -76,18 +86,51 @@ impl Steps {
     /// The source's record; a source not seen takes a free slot, or the
     /// oldest taken (a player object gone).
     fn slot(&mut self, source: StepSource) -> &mut Played {
-        let known = self.played.iter().position(|p| p.is_some_and(|p| p.source == source));
-        let at = known.unwrap_or_else(|| {
-            let at = self.played.iter().position(Option::is_none).unwrap_or(self.next);
+        // Entries fill in order and are only ever replaced once the table is full.
+        let at = self.played.iter().position(|p| p.is_none_or(|p| p.source == source)).unwrap_or(self.next);
+        if self.played[at].is_none_or(|p| p.source != source) {
             self.next = (at + 1) % SOURCES;
-            self.played[at] = None;
-            at
-        });
-        self.played[at].get_or_insert(Played { source, last: [None; 2] })
+            self.played[at] = Some(Played { source, last: [None; 2] });
+        }
+        self.played[at].as_mut().expect("the slot holds this source")
     }
 }
 
-static STEPS: GameCell<Steps> = GameCell::new(Steps::EMPTY);
+static STEPS: Lock<Steps> = Lock::new(Steps::EMPTY);
+static BODY_STEPS: Lock<Steps> = Lock::new(Steps::EMPTY);
+
+/// Native contacts on an unedited animation still emit both kinds of effect.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Contact { Combined, Audio, Body }
+
+static CONTACT: GameCell<Contact> = GameCell::new(Contact::Combined);
+
+impl Contact {
+    fn deliver(self, pulse: &crate::vostok::footstep::MovementPulse<'_>, foot: Foot) {
+        let previous = CONTACT.get(pulse.thread);
+        CONTACT.set(pulse.thread, self);
+        pulse.contact(foot);
+        CONTACT.set(pulse.thread, previous);
+    }
+}
+
+/// A visual-only event skips acquiring the material sound reference.
+pub fn on_contact_sound(ctx: &mut Context<'_>) -> Flow<crate::vostok::FootstepsOnContactSoundExit> {
+    if CONTACT.get(ctx.thread()) == Contact::Body {
+        Flow::Exit(crate::vostok::FootstepsOnContactSoundExit::Visuals)
+    } else {
+        Flow::Continue
+    }
+}
+
+/// A retail audio event goes straight to the native sound-reference cleanup.
+pub fn on_contact_visuals(ctx: &mut Context<'_>) -> Flow<crate::vostok::FootstepsOnContactVisualsExit> {
+    if CONTACT.get(ctx.thread()) == Contact::Audio {
+        Flow::Exit(crate::vostok::FootstepsOnContactVisualsExit::Cleanup)
+    } else {
+        Flow::Continue
+    }
+}
 
 /// Whether `step` plays, by the rule above, and the step kept when it does:
 /// the feet's steps here, and a patch's own steps of a player (a ladder's,
@@ -95,10 +138,35 @@ static STEPS: GameCell<Steps> = GameCell::new(Steps::EMPTY);
 /// re-simulated tick makes again as it makes the feet's. Its own steps'
 /// source is the player, so they never meet the feet's (the effects').
 pub fn decide(thread: &Thread, step: Step) -> Decision {
-    let mut steps = STEPS.get(thread);
-    let decision = steps.decide(step);
-    STEPS.set(thread, steps);
-    decision
+    STEPS.with(thread, |steps| steps.decide(step))
+}
+
+pub fn on_movement_listen(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(sub) = MovementSubscription::listening(ctx) {
+        sub.listen(crate::vostok::footsteps_on_movement_contact_entry());
+    }
+    Flow::Continue
+}
+
+pub fn on_movement_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(sub) = MovementSubscription::removing(ctx) {
+        sub.remove();
+    }
+    Flow::Continue
+}
+
+/// The movement channels' contacts of the run and crouch clips that #3019
+/// retimed (`movement-sounds-069d.json`); the sprint clips keep their native
+/// ones (room-acoustics.md).
+pub fn on_movement_contact(effect: &MovementEffect<'_>, event: &crate::vostok::reload::AnimationEvent<'_>) -> u32 {
+    if let Some(pulse) = effect.pulse(event) {
+        match pulse.cue {
+            MovementCue::LeftStrafe => Contact::Audio.deliver(&pulse, Foot::Left),
+            MovementCue::Audio(foot) => Contact::Audio.deliver(&pulse, foot),
+            MovementCue::Body(foot) => Contact::Body.deliver(&pulse, foot),
+        }
+    }
+    0 // keep the native subscription
 }
 
 /// on_player_sound_event's time test (`player_sound.step_guard`).
@@ -106,15 +174,19 @@ pub fn on_step_guard(ctx: &mut Context<'_>) -> Flow<FootstepsOnStepGuardExit> {
     let event = if crate::step_ground::log_on(ctx.thread()) { EventLine::at_guard(ctx) } else { None };
     let Some(step) = Step::at_guard(ctx) else {
         if let Some(event) = event {
-            log_event(event, "the game's test");
+            log_event(event, event.or_dropped("the game's test"));
         }
         return Flow::Continue;
     };
-    let decision = decide(ctx.thread(), step);
+    let decision = if CONTACT.get(ctx.thread()) == Contact::Body {
+        BODY_STEPS.with(ctx.thread(), |steps| steps.decide(step))
+    } else {
+        decide(ctx.thread(), step)
+    };
     if let Some(event) = event {
         log_event(event, match decision {
-            Decision::Play => "plays",
-            Decision::Skip => "skipped (a re-simulated copy)",
+            Decision::Play => event.or_dropped("plays"),
+            Decision::Skip => "skipped (duplicate or old footstep)",
         });
     }
     match decision {
@@ -123,11 +195,38 @@ pub fn on_step_guard(ctx: &mut Context<'_>) -> Flow<FootstepsOnStepGuardExit> {
     }
 }
 
+/// Foot steps dropped for a state with no foot material, this run.
+static NO_FOOT_MATERIAL: GameCell<u32> = GameCell::new(0);
+
+/// on_foot_step's read of the foot material (`player_sound.foot_material`),
+/// which every foot step reaches (also one of a player with no world core,
+/// which the guard never sees). A state with none ends the step there: no
+/// sound, decal or particles. The log says so at the 1st, 10th, 100th, ..
+/// of a run.
+pub fn on_foot_material(ctx: &mut Context<'_>) -> Flow<FootstepsOnFootMaterialExit> {
+    let movement = Movement::at_foot_material(ctx);
+    if movement.has_foot_material() {
+        return Flow::Continue;
+    }
+    let count = NO_FOOT_MATERIAL.get(ctx.thread()).saturating_add(1);
+    NO_FOOT_MATERIAL.set(ctx.thread(), count);
+    if is_power_of_ten(count) {
+        line(&[
+            Text("footsteps: a foot step in a state with no foot material (movement "),
+            Dec(movement.id()),
+            Text(") dropped, "),
+            Dec(count),
+            Text(" this run"),
+        ]);
+    }
+    Flow::Exit(FootstepsOnFootMaterialExit::Skip)
+}
+
 /// The step log's event line (SKHID_STEP_LOG): `step event: <whose>, domain <n> (<foot or rustle>), time <t>
 /// (max <m>), movement <id>, feet <read|not read>[, not its player's]: <what>`.
 fn log_event(event: EventLine, what: &'static str) {
     let movement = match event.movement {
-        Some(id) => [Text(", movement "), Dec(id)],
+        Some(movement) => [Text(", movement "), Dec(movement.id())],
         None => [Text(", no logic state"), Text("")],
     };
     parts(&[
@@ -174,11 +273,27 @@ mod tests {
     }
 
     #[test]
-    fn first_pass_always_plays() {
+    fn first_pass_plays_each_foot_once_at_its_time() {
         let mut s = Steps::EMPTY;
-        for t in [1000, 1010, 900] {
-            assert_eq!(s.decide(step(1, Foot::Left, t, Pass::First)), Decision::Play);
+        // 900: the effect's address in a new match, its clock started again
+        for t in [1000, 1300, 900] {
+            for (source, foot) in [(1, Foot::Left), (1, Foot::Right), (2, Foot::Left)] {
+                assert_eq!(s.decide(step(source, foot, t, Pass::First)), Decision::Play);
+                assert_eq!(s.decide(step(source, foot, t, Pass::First)), Decision::Skip);
+            }
         }
+    }
+
+    #[test]
+    fn a_blend_plays_one_contact_a_foot() {
+        let mut s = Steps::EMPTY;
+        // the outgoing clip's contact, then the incoming clip's of the same foot
+        assert_eq!(s.decide(step(1, Foot::Left, 1000, Pass::First)), Decision::Play);
+        assert_eq!(s.decide(step(1, Foot::Left, 1060, Pass::First)), Decision::Skip);
+        assert_eq!(s.decide(step(1, Foot::Right, 1100, Pass::First)), Decision::Play);
+        assert_eq!(s.decide(step(1, Foot::Left, 1249, Pass::First)), Decision::Skip);
+        // the next stride is heard
+        assert_eq!(s.decide(step(1, Foot::Left, 1515, Pass::First)), Decision::Play);
     }
 
     #[test]

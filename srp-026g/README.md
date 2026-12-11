@@ -17,6 +17,8 @@ survarium.exe -server=<host>:1234
       |                     queue, results
       3. match   UDP 1236   lockstep: the server relays inputs and compares world
                             hashes; the world itself comes from a patched client
+      voice      UDP 1237   the voice chat relay, the match port + 1 (`SRP_VOICE`,
+                            on by default)
       web page   HTTP 8088  home, download, the launcher's page, the admin page
 ```
 
@@ -26,14 +28,16 @@ send its world, which the client patch adds (`client-patches/`). An unpatched
 0.26g client does not even start: its code-signing certificate ran out in
 2015.
 
-This folder began as a copy of `srp-021d`. Its unused browser-server crate
-has been removed; the remaining 0.21d server code still compiles and is
-tested (the shared crates and several tests use it). `srp` here starts only
-the 0.26g servers. The hosted 0.21d server is built from `srp-021d`.
+This folder began as a copy of `srp-021d`. Its 0.21d servers have been
+removed (they are in `srp-021d`); the shared crates keep the 0.21d account
+and rules the 0.26g code still builds on. `srp` here starts only the 0.26g
+servers. No 0.21d server is hosted now.
 
 ## Build, run, test
 
-A recent Rust toolchain and OpenSSL (`flake.nix` gives a dev shell with both).
+A pinned Rust nightly (`rust-toolchain.toml` pins `nightly-2026-08-15` for rustup, matching
+`flake.nix`: nightly is needed for `crates/ragdoll` and pinned for the LLVM enum-tag fix
+`rust-lang/rust#159035`) and OpenSSL (`nix develop ./srp-026g` gives a dev shell with both).
 
 ```bash
 cargo run -p srp
@@ -68,6 +72,7 @@ test bot stands in for the second (`docs/SRP-026G.md`, "A match alone").
 | `docs/MATCH-SYNC-026G.md` | How a match stays in step: uploads, hash phases, resync |
 | `docs/CLIENT-FACTS-026G.md` | Proven facts about the 0.26g client, with addresses |
 | `docs/DEPLOY.md` | Hosting in Docker: the files, the ports, the settings, updating |
+| `docs/BOT-MAPS-AND-BENCH.md` | End-to-end local bot map build, foliage/grass/routes generation, A/B benching and release gate |
 | `docs/notes/` | The protocol and client research, message by message (`README.md` first) |
 | `client-patches/` | The patch tools for the original exe, the login certificate, and what each patch does |
 | `Dockerfile`, `docker-compose.yml`, `deploy/env-026g.example` | The Docker files |
@@ -75,4 +80,3 @@ test bot stands in for the second (`docs/SRP-026G.md`, "A match alone").
 | `crates/survarium/src/v026g/`, `crates/session/src/v026g/` | Game data and wire formats; the account, the rules, the rewards |
 | `servers/*/src/v026g*` | The 0.26g login server, lobby, match server and web page; `servers/srp` joins them |
 | `crates/resources-db`, `resources/game-026g/` | The players' `resources.db` and the server's game data of a release (`srp-game-data`), read at start; the test copy of it |
-| `certs/` | The certificate and key of the game's own TLS (0.21d's login server; the certificate still ships to players) |

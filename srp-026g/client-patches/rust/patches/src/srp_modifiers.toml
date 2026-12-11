@@ -1,0 +1,67 @@
+# Patch 229: srp's own player modifiers beside the game's 68 (docs/notes/srp-modifiers.md): an
+# armour piece's or a booster's read from its config when it is made, counted for the kit the game
+# links its nodes into, until the game empties that kit's lists. The logic is srp_modifiers.rs.
+name = "srp_modifiers"
+patch = 229
+
+[[hook]]
+site = "srp.armour_made"
+handler = "on_armour_made"
+
+[[hook]]
+site = "srp.booster_made"
+handler = "on_booster_made"
+
+[[hook]]
+site = "srp.armour_unmade"
+handler = "on_armour_unmade"
+
+[[hook]]
+site = "srp.booster_unmade"
+handler = "on_booster_unmade"
+
+[[hook]]
+site = "srp.armour_linked"
+handler = "on_armour_linked"
+
+[[hook]]
+site = "srp.booster_linked"
+handler = "on_booster_linked"
+
+[[hook]]
+site = "srp.spawn_emptied"
+handler = "on_spawn_emptied"
+order = 0
+
+[[hook]]
+site = "srp.load_emptied"
+handler = "on_load_emptied"
+
+[[hook]]
+site = "srp.reset_emptied"
+handler = "on_reset_emptied"
+
+[[hook]]
+site = "srp.kit_made"
+handler = "on_kit_made"
+
+[[hook]]
+site = "srp.kit_copied"
+handler = "on_kit_copied"
+
+# Blast protection: an explosive hit's damage times 1 + the victim's kit's value; after Blast Drill
+# (order 2).
+[[hook]]
+site = "medical.hit"
+handler = "on_hit"
+order = 3
+
+[[hook]]
+site = "grenade.throw_scale"
+handler = "on_grenade_throw"
+
+# Ammo crate refill time: the ms passed at a crate count faster; after Dexterous Hands (order 0).
+[[hook]]
+site = "technical.resupply_time"
+handler = "on_crate_refill"
+order = 1

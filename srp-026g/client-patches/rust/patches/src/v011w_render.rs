@@ -268,7 +268,8 @@ impl Profile {
             },
             |key| match value(key) {
                 None => None,
-                Some(ConfigValue::Vector(v)) => Some(v.xyz().expect("a colour of three or four")),
+                Some(ConfigValue::Vector(v)) => Some(v),
+                Some(ConfigValue::Quad([x, y, z, _])) => Some([x, y, z]),
                 Some(_) => panic!("srp_renderer_v011w: {key:?} is a vector"),
             },
         )

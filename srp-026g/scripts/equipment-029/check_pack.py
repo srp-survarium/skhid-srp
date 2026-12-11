@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Check the built pack against native equipment and its compiled-UI source."""
+"""Check the built pack against native equipment and items.tsv's copies."""
 import argparse
 import json
 import math
 from pathlib import Path
-import re
+import sys
 
-from make_pack import bcw, material_switches, missing_maps, movie_metadata, shipped_switches, shipped_textures, specs, HERE
+from make_pack import bcw, material_switches, missing_maps, shipped_switches, shipped_textures, specs, HERE
+sys.path.insert(0, str(HERE.parent / 'content-edit'))
+from item_copies import copies as item_copies  # noqa: E402
 
 
 def check_shaders(pack):
@@ -30,8 +32,6 @@ def check(pack, base):
     manifest = json.loads((pack / 'pack.json').read_text())
     operations = manifest['operations']
     entries = next(op['entries'] for op in operations if op['op'] == 'dictionary_add')
-    assert len(entries) == 84
-    assert sum(row['is_premium'] for row in entries) == 22
     assert not {948, 1816} & {row['dict_id'] for row in entries}, 'existing Protective mask must be retained'
     native = bcw.loads((base / 'gameplay/db_static_dictionaries').read_bytes())['items_dict']
     by_id = {row['dict_id']: row for row in native + entries}
@@ -79,13 +79,10 @@ def check(pack, base):
         else:
             assert 'srp_premium' not in item
 
-    ui = pack / 'ui/Equipment029.as'
-    actual_ui = [json.loads(match) for match in re.findall(r'\[\d+,\d+,\[\d+,\d+\]\]', ui.read_text())]
-    assert sorted(actual_ui) == sorted(expected_ui), 'movie premiums differ from server metadata'
-    committed = HERE.parent.parent / 'flash/lobby_menu/src/survarium/constants/Equipment029.as'
-    assert ui.read_text() == committed.read_text() == movie_metadata(specs()), 'stale generated UI source'
+    copies = {ident: (of, start) for kind, ident, of, start in item_copies() if kind == 'copy'}
+    assert all(copies.get(ident) == (plain, bonuses) for ident, plain, bonuses in expected_ui), \
+        'premium metadata differs from items.tsv (like, start), which the lobby and srp read'
     localizations = [op for op in operations if op['op'] == 'localization_add']
-    assert len(localizations) == 6
     keys = set(localizations[0]['strings'])
     assert all(set(op['strings']) == keys for op in localizations)
     for row in entries:

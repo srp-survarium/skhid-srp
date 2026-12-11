@@ -7,8 +7,8 @@
 //! simulation, so what is decided there is decided alike everywhere.
 //!
 //! A drug is a `survarium::medkit` (the one vtable MEDKIT_VTABLE, whatever
-//! folder its item's options are in); it heals when its data/influences
-//! names a pool. Its use is set_active's flag (+2B0h): set at
+//! folder its item's options are in); its data/influences are the pools it
+//! heals (`Effect`). Its use is set_active's flag (+2B0h): set at
 //! the press (medkit::action 0x33D700, which takes the unit then), through
 //! its use time (+2ACh counting down) and its active time (+2A8h counting
 //! down, healing each tick); medkit::tick ends it with set_active(0) when
@@ -18,8 +18,10 @@
 
 use super::context::Context;
 use super::hook::Thread;
+use super::medical::{self, name_equal};
 use super::sync::Lock;
 use super::world::read;
+use crate::medical_skills::Cut;
 use crate::raw;
 
 /// hit_type_enum: survarium::hit_type (0x304370) gives a name's index in the
@@ -86,6 +88,10 @@ impl<'t> AppliedHit<'t> {
         }
     }
 
+    pub(super) fn victim(&self) -> raw::Player {
+        self.victim
+    }
+
     pub fn kind(&self) -> HitType {
         self.kind
     }
@@ -103,6 +109,7 @@ impl<'t> AppliedHit<'t> {
 
 /// A player's drugs in use, one slot after another.
 pub struct DrugsInUse<'h> {
+    holder: raw::Player,
     first: Option<raw::InventorySlot>,
     count: usize,
     next: usize,
@@ -127,7 +134,7 @@ impl<'h> DrugsInUse<'h> {
             Some((first, count)) => (Some(first), count),
             None => (None, 0),
         };
-        DrugsInUse { first, count, next: 0, thread }
+        DrugsInUse { holder: player, first, count, next: 0, thread }
     }
 }
 
@@ -149,34 +156,78 @@ impl<'h> Iterator for DrugsInUse<'h> {
             };
             let Some(medkit) = drug else { continue };
             // SAFETY: as above.
-            let (active, influences) = unsafe { (read(medkit.active()), read(medkit.influences())) };
-            if active != 0 {
-                return Some(DrugInUse { medkit, effect: Effect::of(influences), thread: self.thread });
+            let in_use = unsafe { read(medkit.active()) != 0 };
+            if in_use {
+                return Some(DrugInUse { medkit, holder: self.holder, thread: self.thread });
             }
         }
         None
     }
 }
 
-/// What a drug does while active, from its data/influences.
+/// What a drug does while active, from its data/influences: the records
+/// (+280h, 14h each, the pool's name inline, what it heals a second at
+/// +10h) and their count (+288h; medkit::tick's loop, 0x33D8F5 / 0x33DA1B).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Effect {
-    /// It names pools it heals each tick (medkit, bandages, antitoxin).
+    /// It heals the body: the medkits and the bandages (the science medkit
+    /// the infection pool too).
     Heals,
+    /// Of its records, those that heal (an amount above 0) heal the
+    /// infection pool and nothing else: the antitoxin, one record or the
+    /// medkit template's seven kept at 0 beside it.
+    Antitoxin,
     /// It names none: its damage_protection is all it does (the painkiller).
     ProtectsOnly,
 }
 
+/// The pool of a record that heals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pool {
+    Infection,
+    Body,
+}
+
 impl Effect {
-    fn of(influences: u8) -> Effect {
-        if influences == 0 { Effect::ProtectsOnly } else { Effect::Heals }
+    /// Of `records` data/influences, `healing` the pools of those whose
+    /// amount is above 0.
+    fn of(records: u8, healing: impl Iterator<Item = Pool>) -> Effect {
+        let mut healing = healing.peekable();
+        if records == 0 {
+            Effect::ProtectsOnly
+        } else if healing.peek().is_some() && healing.all(|pool| pool == Pool::Infection) {
+            Effect::Antitoxin
+        } else {
+            Effect::Heals
+        }
+    }
+}
+
+/// A drug's effect, read from its records.
+///
+/// # Safety
+/// `medkit` is a live medkit (its vtable checked): it owns its declared
+/// array of healing records, each with its pool's name inline.
+pub(super) unsafe fn effect(medkit: raw::Medkit) -> Effect {
+    // SAFETY: the caller's.
+    unsafe {
+        let records = read(medkit.influences());
+        let healing = medkit.heals().into_iter().flat_map(|first| {
+            (0..usize::from(records))
+                .map(move |i| first.at(i))
+                .filter(|record| read(record.amount()) > 0.0)
+                .map(|record| {
+                    if name_equal(record.name(), c"infection".as_ptr().cast()) { Pool::Infection } else { Pool::Body }
+                })
+        });
+        Effect::of(records, healing)
     }
 }
 
 /// A drug its holder is using: in its use time or its active time.
 pub struct DrugInUse<'h> {
     medkit: raw::Medkit,
-    effect: Effect,
+    holder: raw::Player,
     thread: &'h Thread,
 }
 
@@ -188,34 +239,54 @@ static STOPPING: Lock<()> = Lock::new(());
 
 impl DrugInUse<'_> {
     pub fn effect(&self) -> Effect {
-        self.effect
+        // SAFETY: a medkit of its holder's slot, which owns its records.
+        unsafe { effect(self.medkit) }
     }
 
-    /// The drug's item, for reading its records; `stop` is the one way to
-    /// end it.
+    /// The drug's item, for reading its records; `interrupt` is the one way
+    /// to cut it.
     pub(super) fn medkit(&self) -> raw::Medkit {
         self.medkit
     }
 
-    /// Ends it as medkit::tick does once the active time is spent:
-    /// set_active(0). In its use time it never starts healing; in its
-    /// active time it heals no more, and what it healed stays. Its own
-    /// state says how far it got (+2ACh, +2A8h), so set_active undoes only
-    /// what was done (the drug_activity node once the active time began).
-    /// The unit was taken at the press. Once only: set_active(0) twice
-    /// unlinks its tick node and drug_activity node again (the tick lists
-    /// at world+19830h, the kit's modifier list emptied), so the flag
-    /// `DrugsInUse` saw is read again under the lock: a bullet of another
-    /// task that hit the same holder in this tick may have stopped it since.
-    pub fn stop(self, at: HitTime) {
+    /// What a bullet that took health does to it (`Relief::cut`): a drug
+    /// that heals the body ends as medkit::tick ends one whose active time is
+    /// spent, set_active(0) (in its use time it never starts healing; in its
+    /// active time it heals no more, and what it healed stays); a medkit that
+    /// relieves after its heal starts its relief now instead, its course set
+    /// to the relief's length (its drug_activity node linked first, as the
+    /// first active tick would, when its active time had not begun: its
+    /// set_active(0) and deserialize take a course past its start as one with
+    /// the node linked). Its own state says how far it got (+2ACh, +2A8h), so
+    /// set_active undoes only what was done. The unit was taken at the press.
+    /// Once only: set_active(0) twice unlinks its tick node and drug_activity
+    /// node again (the tick lists at world+19830h, the kit's modifier list
+    /// emptied), so the drug is read again under the lock: a bullet of
+    /// another task that hit the same holder in this tick may have cut it
+    /// since (then it is ended, or in its relief, which a bullet keeps).
+    pub fn interrupt(self, at: HitTime) {
+        let heals = self.effect() == Effect::Heals;
         STOPPING.with(self.thread, |_| {
-            // SAFETY: a drug in the victim's slot, on the thread of the hit,
-            // under the lock every stop takes; set_active is what the game's
-            // own tick calls on it in the simulation, and what it touches is
-            // the drug's, its holder's and the world's tick list.
+            // SAFETY: a drug in the victim's slot and the victim, on the
+            // thread of the hit, under the lock every cut takes; set_active
+            // and the node's link are what the game's own tick does to it in
+            // the simulation, and what they touch is the drug's, its holder's
+            // kit's and the world's tick list.
             unsafe {
-                if read(self.medkit.active()) != 0 {
-                    raw::engine_medkit_set_active(Some(self.medkit), 0, at.0);
+                if read(self.medkit.active()) == 0 {
+                    return;
+                }
+                let course = medical::course(self.thread, self.holder, self.medkit);
+                match medical::relief(self.medkit).cut(heals, course) {
+                    Cut::Keep => {}
+                    Cut::Stop => raw::engine_medkit_set_active(Some(self.medkit), 0, at.0),
+                    Cut::Relieve { ms, link } => {
+                        if link {
+                            raw::engine_drug_activity_link(Some(self.medkit.drug_activity()), medical::kit_modifiers(self.holder));
+                        }
+                        *self.medkit.delay_remaining() = 0;
+                        *self.medkit.remaining() = ms;
+                    }
                 }
             }
         });
@@ -238,8 +309,20 @@ mod tests {
 
     #[test]
     fn a_drug_without_influences_only_protects() {
-        assert_eq!(Effect::of(0), Effect::ProtectsOnly);
-        assert_eq!(Effect::of(1), Effect::Heals);
-        assert_eq!(Effect::of(7), Effect::Heals);
+        assert_eq!(Effect::of(0, [].into_iter()), Effect::ProtectsOnly);
+    }
+
+    #[test]
+    fn a_drug_that_heals_the_infection_pool_alone_is_the_antitoxin() {
+        use Pool::{Body, Infection};
+        // The live config's one record; the medkit template's seven at 0 beside it.
+        assert_eq!(Effect::of(1, [Infection].into_iter()), Effect::Antitoxin);
+        assert_eq!(Effect::of(8, [Infection].into_iter()), Effect::Antitoxin);
+        // The medkits and the bandages; the science medkit heals both.
+        assert_eq!(Effect::of(7, [Body; 7].into_iter()), Effect::Heals);
+        assert_eq!(Effect::of(8, [Body, Infection].into_iter()), Effect::Heals);
+        assert_eq!(Effect::of(8, [Infection, Body].into_iter()), Effect::Heals);
+        // Records that heal nothing: no antitoxin.
+        assert_eq!(Effect::of(7, [].into_iter()), Effect::Heals);
     }
 }

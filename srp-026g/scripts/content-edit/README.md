@@ -104,11 +104,6 @@ every vector (float2/3/4) as an indexed table through a `json.loads(json.dumps(.
 the game, which reads vectors raw, loaded scrambled levels. A vector rewritten as a list is exactly
 what it refuses (`release/test.sh` has the negative test; today's content passes it unchanged).
 
-Then run `weapon_balance_1_changes_only_its_values`
-(`crates/survarium/src/v026g/maps.rs`, ignored: it needs `SRP_TEST_RESOURCES_DB`,
-`SRP_TEST_SKHID_PATCHES` and `SRP_TEST_PATCH_WEAPON_BALANCE_1`) when a change touches its files. The
-server game data carries no localization tables: the test reads the texts in the patches themselves.
-
 ### Map edit lists
 
 The map editor (`~/Projects/survarium/map-editor`) saves one edit list per map: moves and turns
@@ -136,7 +131,10 @@ row are refused there (a cell unifies them).
 A key/value table is read by srp's server from its game data; the client is told what it shows in
 srp's messages, so no copy is kept in code. `rooms.tsv` (`gameplay/srp/rooms.options`): the rooms'
 and Player vs Bots' settings (`RoomRules`); `new-account.tsv` (`gameplay/srp/new_account.options`):
-what a new account is given (`survarium::v026g::new_account`). Each header says each key.
+what a new account is given (`survarium::v026g::new_account`); `sets.tsv`
+(`gameplay/srp/sets.options`): the armour sets, each its name, its pieces and maybe the modifications a
+kit wearing them all carries (`survarium::v026g::armour_sets`, `docs/notes/set-bonuses.md`). Each
+header says each key.
 
 ## weapon-balance-1.json (2026-10-18)
 
@@ -176,7 +174,7 @@ Removed: its text is in `client-patches/localization/*.tsv`.
 
 | change | why |
 |---|---|
-| all 83 weapon configs (every weapon one of whose surfaces has an `_aoac` from `../weapon-camo/guns.tsv`, premium copies included): `parameters/camo_available` true, and a new `data` table holding `camo_scale` 4.0 (the `add_value` edit: a new key in its place by name CRC) | the owner's: armour camouflages on weapons (`docs/notes/weapon-camo.md`). The lobby, the server (a camouflage into slot 2 of a weapon) and exe patch 44 key on `camo_available`; a camouflage's modification writes `data/camouflage` into a `data` table the host config has (none had one); patch 44 bakes with `data/camo_scale` |
+| all 83 weapon configs (every weapon one of whose surfaces has an `_aoac` of pack `weapon-camo@1`, premium copies included): `parameters/camo_available` true, and a new `data` table holding `camo_scale` 4.0 (the `add_value` edit: a new key in its place by name CRC) | the owner's: armour camouflages on weapons (`docs/notes/weapon-camo.md`). The lobby, the server (a camouflage into slot 2 of a weapon) and exe patch 44 key on `camo_available`; a camouflage's modification writes `data/camouflage` into a `data` table the host config has (none had one); patch 44 bakes with `data/camo_scale` |
 
 The patch carries the `_aoac` textures of `../weapon-camo/weapon_camo.py` beside these configs (the
 content pack `weapon-camo@1`, `release/content.tsv`). Applied to revision 24's live configs (server
@@ -401,7 +399,8 @@ batteries, batteries with chargers, Team Deathmatch and Research). Each of the s
 loses its core, artefact container, damage zone and the two collision geometries: 35 entries per
 project. The damage zones own their idle sound and particles. The decorative rock piles stay.
 The battery modes also lose the two old outdoor spawn-protection zones and their boxes; each
-spawn point keeps its own 6 seconds of invulnerability.
+spawn point keeps its original invulnerability: 6 seconds in batteries, batteries with chargers
+and Research, and 3 seconds in Team Deathmatch.
 
 The 20 spawn points come from the owner's map-editor placement. `set_entry` changes only their
 positions and rotations, retaining their names, order, teams and other properties. All four
@@ -432,26 +431,19 @@ same content by `release/build-site`.
 PR #369's `sponge/spots.tsv` selects their containers. Both must drop their London entries
 before they can ship on top of this list.
 
-## rifle-scopes-1.json (2026-10-26)
-
-Made by `../rifle-scopes/make_pack.py` with the pack rifle-scopes (`fit.tsv` there); make it again,
-not this file.
+## rifle-scopes-1.json (2026-10-26; the variants' part retired 2026-11-21)
 
 | change | why |
 |---|---|
-| 184 `items_compatibility` rows of `gameplay/db_static_dictionaries` (`compatibility_<scope><weapon>`), a weapon and a new scope it fits | the lobby movie's scope pairs (greys the scopes that do not fit, lists a scope's weapons); the server takes the pairs from the variants' `srp_scope_fit` (`../../docs/notes/weapon_scopes.md`, section 6) |
 | `data/fov_factor` 0.8 -> 0.5 in the Aimpoint CompM4's item and its 25 variants (its name with x2 is in `../../client-patches/localization/*.tsv`) | the owner (2026-10-26): the CompM4 at x2, as 0.46c2 and 0.69d0 have it (the coordinator's pick: the item itself, so its owners get x2) |
 
-## scope-fits-1.json (2026-11-01)
-
-Made by `../scope-fits/make_pack.py` with the pack scope-fits (`fit.tsv` there); make it again, not
-this file. It names the release-41 guns' configs, so it comes after the weapons-031, weapons-046 and
-weapons-069 packs.
-
-| change | why |
-|---|---|
-| `addons { mount: 1 }` in each release-41 gun that takes a scope and has no `addons` | a variant's type-3 modifier adds the scope only to a table with a child (`../../docs/notes/weapon_scopes.md`, section 2) |
-| an `items_compatibility` row for each gun and scope it fits (`compatibility_<scope><gun>`) | the lobby movie's scope pairs; the server takes the pairs from the variants' `srp_scope_fit` (section 7) |
+Its 184 `items_compatibility` rows are `scope-modules-1.json`'s now. The 25 variants are retired
+with every scope variant (`../../docs/notes/attachments-scopes.md`, "The variants retired"); their
+rows stay here, and `scope-centering-1.json` stays whole, because `release/build-content` cannot
+take an edit off a file: a file no row makes is never packed again. `scope-fits-1.json` and
+`scope-coverage-1.json` are gone: their compatibility rows are `scope-modules-1.json`'s, and their
+`addons { mount: 1 }` placeholders (a variant's type-3 modifier needed a table with a child) are
+not needed by a scope item's modification, which adds to `data`.
 
 ## weapon-camo-031-1.json (2026-11-01)
 
@@ -463,7 +455,7 @@ weapons-069 packs.
 
 | change | why |
 |---|---|
-| The ten configs of pack weapons-046 (the 0.46c2 guns, `../../docs/notes/weapons-046.md`): `parameters/camo_available` true, a `data` table with `camo_scale` 4.0, `parameters/decal_available` true and an empty `data/decals` | they wear a camouflage and a decal as the live weapons do (weapon-camo-1 and weapon-decals-1 for these configs); their `_aoac` masks are the pack weapons-046-camo, made by `../weapon-camo/weapon_camo.py` from `../weapons-046/camo.tsv` (the parts it suggests: no premium copy to learn from; the picker chooses others) |
+| The ten configs of pack weapons-046 (the 0.46c2 guns, `../../docs/notes/weapons-046.md`): `parameters/camo_available` true, a `data` table with `camo_scale` 4.0, `parameters/decal_available` true and an empty `data/decals` | they wear a camouflage and a decal as the live weapons do (weapon-camo-1 and weapon-decals-1 for these configs); their `_aoac` masks are the pack weapons-046-camo (of these models' textures; the 0.69d0 bodies every gun draws now have their own, `../weapon-camo/README.md`) |
 
 ## weapon-camo-069-1.json (2026-11-01)
 
@@ -522,3 +514,20 @@ and stops when one differs. On the players' files (the stock db and the patches 
 release/patches.tsv up to 49): 40 files edited (39 rounds), 0 unexpected differences; each weapon's
 best round: 82 Concrete, 11 Plywood, 7 Brick, 2 Stone (the VSSKs' VPS), 1 Tinplate. Presentation
 only: no simulation change.
+
+## scope-modules-1.json (2026-11-21)
+
+Made by `../scope-fits/modules_edit.py` from the record of the weapon-modules pack's build
+(resource-porter's `port-modules`, its `modules-069d.json`); make it again with every version of the
+pack, not this file (`modules_edit.py --check`, `tools/check scope-modules`, says when it is not the
+listed pack's). It names
+the pack's models, so it comes after the pack
+(`../../docs/notes/attachments-scopes.md`).
+
+| change | why |
+|---|---|
+| each shop scope item's `data/idle_model` and `data/aimed_model` (the optics of the record) | one pair of models an optic, 0.69d0's own, their origin the optic's slot: the modules table places them on every gun; the items showed one variant's pair before |
+| each shop scope item's modification, now 994000 + its dict id (it was 991000 + it): its `[srp_scope_noop]` set 0 stays first (no key changes its type) and two modifiers follow: a type 3 add of `[srp_scope, <its dict id>]` to the weapon's `data` and a type 0 set of the weapon's `parameters/aim_offset` to 0 | an upgrade record of a scope now holds the scope item's own dict id; the game fits the scope from `data/srp_scope` (patch 161) and the eye is the table's alone |
+| an `items_compatibility` row (`compatibility_<scope><weapon>`) for each pair of the table, but the 169 whose row a base patch's dictionary has (`../scope-fits/released-pairs.tsv` less `retired-variants.tsv`) | the lobby movie greys a scope by these rows |
+
+A view-only change: no simulation row.

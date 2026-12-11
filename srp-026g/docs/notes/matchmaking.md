@@ -22,8 +22,9 @@ schema step 5).
 > JOIN), the server's PvP bots and their giving way, and `JOIN_CUTOFF` (a room's match takes a
 > member who comes from its countdown until 30 s are left, `LOAD_MARGIN`, on the side with fewer
 > players in the match, then the side it played on in that match before, then the one that
-> counts for less: `matchmaking_policy::place_joiner`). Those sections are kept for the record. §1, §4, §8 (the
-> sides now made by `rooms::sides` with the same count) and §9.8 still hold.
+> counts for less: `matchmaking_policy::place_joiner`). Those sections are kept for the record.
+> §1, §4 and §9.8 still hold; §8's count of a player was replaced on 2026-11-01 by the K/D one
+> (`kd-balance.md`, the sides made by `rooms::sides`).
 
 Sources of the time: `progression_sources.md` §9.
 
@@ -38,7 +39,8 @@ search screen lies.
 `0x228E60` (lobby UI) calls `0x2CA9B0(account, dictionary, u16 rating, &min, &max)`, stores the
 two results at ui+0x312C / +0x3130 and calls `root.set_equipment_level(min)` (string 0xA02150).
 The rating is the u16 at ui+0x3128, written by the setter at 0x2274B0 (LIKELY from the account's
-own ranking row, `90`).
+own ranking row, `90`). srp keeps no rating since 2026-12-08: that u16 is the Players page's
+number of games with the favourite weapon, held to 10 000 (`lobby.md` §2.16), so step 2 adds 0.
 
 `0x2CA9B0`:
 
@@ -63,8 +65,8 @@ The data (`gameplay/db_static_dictionaries`):
   which no slot holds).
 - `slots_weight`: 23 × 1. So a kit's level is its highest item's, **ammo, grenades and drugs
   included** (patch notes 0.23g: the ammo's level counts).
-- `elo_modifiers`: 100..10000 → 0, 10001..11000 → 1, … 14001..15000 → 5. A rating under 10001
-  changes nothing; srp's ratings start at 100.
+- `elo_modifiers`: 100..10000 → 0, 10001..11000 → 1, … 14001..15000 → 5. A number under 10001
+  changes nothing; srp's level (`matchmaking::level`) has no such step.
 - `items_levels_modifiers`: row *n* for *n* ≤ 14 is `min n, max n + 1`; rows 15..20 are all
   `min 15, max 15`. So the level is 0..=15, and a player starts its search at its own level and
   the next ("Reduced starting level range in matchmaking", 0.25b, fits a start of one level).
@@ -336,8 +338,8 @@ as large as it was for most of its time. With fewer than
 `SRP_BALANCE_RATED_PLAYERS` (4: one against one, two against one) nobody's
 rating moves, and it is nobody's match more: the trust does not grow. The
 log says so: `Match 0x… moves no balance rating: N players were in it for
-half of it or more, and it takes 4`. The ranking's rating, the pay and the
-quests are as in any match. 1: every match moves the ratings, as before.
+half of it or more, and it takes 4`. The pay and the quests are as in any
+match. 1: every match moves the ratings, as before.
 
 Why:
 
@@ -525,9 +527,8 @@ with fewer than four it moves no rating (§8.3).
   are in (since 2026-10-14). The parts are there so that the numbers can
   be fitted again from these lines and the results; the line changes
   nothing.
-- `scripts/balance-refit/refit.py` reads these lines and the "settled"
-  one: the weights of §8 fitted on who was in each match, minute by
-  minute. It does not fit the numbers of the lead.
+- `scripts/balance-refit`, which fitted §8's weights from these lines, was retired: K/D
+  balancing (`kd-balance.md`) superseded it.
 - `<name>: JOIN match 0x… (key k): ok|full|gone|busy (…); sides …` and
   `<name>: Play with a place held in match 0x… …`: the JOIN button (§9.7).
   A JOIN that puts a player in writes the "late join" line too.
@@ -557,9 +558,10 @@ at a time. A player who waits in the queue does not see JOIN on.
 
 ### 9.8 A match against the server's bots ("Player vs Bots", 2026-10-16)
 
-The owner's decisions of 2026-10-16 (and of 2026-10-26: every equipment
+The owner's decisions of 2026-10-16 (and of 2026-10-23: every equipment
 level). A player of any equipment level (at most `pvb/max_gear` of `rooms.tsv`, 15;
-5 until 2026-10-26), alone (no squad), not searching, not in a
+5 until 2026-10-23; the bots wear the equipment of the player's tier, `pvb-tiers.md`),
+alone (no squad), not searching, not in a
 match, chooses a size (6, 8 or 10 a side) and a map in the changed lobby
 movie (`lobby.md` §2.16.2); its Play then makes the match at once:
 
@@ -567,21 +569,21 @@ movie (`lobby.md` §2.16.2); its Play then makes the match at once:
   `Matchmaking::seat_solo` seats it alone on team 0, the teams fixed;
 - the lobby adds 2N − 1 of the server's bots after it
   (`play::server_bot_teams`, each to the side with fewer places: N − 1 on
-  the player's side, N on the other), wearing kits of the player's
-  equipment level (`player_bots.md` §8), on the map chosen (not
+  the player's side, N on the other), on the map chosen (not
   `choose_map`); the play is no map play of the player's (the rotation
   of §5 is the PvP queue's);
-- the match's level is the player's own (§4, a match of one level); in
-  the sides' counts (§9.2's predictions) a bot counts for its gear
-  level, as a player of level 0 with no rating;
+- the match's level is the player's own (§4, a match of one level);
 - fixed teams: it takes no late joiner (§9.2's `late_admission` is
   `None`, the list says code 7), and nobody of the queue goes into it;
 - at most `SRP_PVB_MAX_MATCHES` (5) run at once, counting the choices held
   for players who have not pressed Play yet: the sixth is refused (code
   7), and each map's `free` in the status says how many more may start;
-- its rewards: half the silver and experience (`SRP_PVB_PAY`), no quest,
-  no daily bonus, no rating and no balance rating (`results.md`;
-  `session::v026g::rewards`).
+- its rewards: a share of the silver and experience (`SRP_PVB_PAY`), the drop every time but for a score of 0,
+  no quest, no daily bonus, no rating and no balance rating, and only for
+  a match that came to its own end (the mode's rule or the time limit)
+  with its player in it: one left, lost or stalled pays nothing, not even
+  a drop or a drop card (`results.md`; `session::v026g::rewards`,
+  `Reward::forfeited`).
 
 The log: one line for the choice (`<name>: vs bots, 8 v 8 on map 61: ok,
 held for 10 s`, or `no, code n (why)` with the numbers), one for the Play
@@ -688,5 +690,5 @@ before choosing a running match or forming a new one. Refreshing a party
 invalidates older batch observations without extending the gathering timer.
 Team level sums use these refreshed levels (the `min` field) for newcomers
 and launch-time levels for the initial roster. They stay fixed after admission
-if equipment or rating later changes. The original reward `match_level` remains fixed at
+if equipment later changes. The original reward `match_level` remains fixed at
 creation; admissions do not change reward multipliers.

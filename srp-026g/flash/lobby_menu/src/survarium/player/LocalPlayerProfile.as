@@ -1,6 +1,7 @@
 package survarium.player
 {
    import survarium.constants.QuickSlotSize;
+   import survarium.item.ItemNames;
    import fl.transitions.easing.Strong;
    import flash.display.DisplayObject;
    import flash.display.DisplayObjectContainer;
@@ -12,11 +13,13 @@ package survarium.player
    import flash.events.MouseEvent;
    import flash.events.TimerEvent;
    import flash.external.*;
+   import flash.geom.Rectangle;
    import flash.text.TextField;
    import flash.text.TextFormat;
    import flash.utils.Timer;
    import flash.utils.getTimer;
    import scaleform.clik.controls.Button;
+   import scaleform.clik.core.UIComponent;
    import scaleform.clik.data.DataProvider;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.ComponentEvent;
@@ -29,17 +32,25 @@ package survarium.player
    import survarium.controls.PlayerProfileBase;
    import survarium.controls.PlayerInfo;
    import survarium.data.ItemData;
+   import survarium.data.Guesses;
+   import survarium.item.RerollPreview;
+   import survarium.item.ArmourSet;
+   import survarium.data.Relocation;
    import survarium.data.LocalizationData;
    import survarium.interfaces.IAmmoShare;
    import survarium.interfaces.IInventoryItemFactory;
    import survarium.interfaces.IItemFactory;
    import survarium.interfaces.ILocalPaperDoll;
+   import survarium.paperdoll.PaperDollBase;
+   import survarium.paperdoll.QuickOrder;
    import survarium.interfaces.ILocalPlayerProfile;
    import survarium.constants.AmmoView;
+   import survarium.constants.ItemPlace;
    import survarium.constants.ProfileSlot;
    import survarium.item.ModificationRolls;
    import survarium.constants.SuperCategory;
    import survarium.constants.UiSound;
+   import survarium.char.SkillBuilds;
    import survarium.rooms.RoomsLook;
    import survarium.rooms.RoomsWindow;
    
@@ -67,6 +78,8 @@ package survarium.player
       public var ammoContainer:MovieClip;
       
       private var _weightIndicator:WeightIndicator;
+      // The mark of the armour set the kit wears whole, left of the helmet, its bonus on hover.
+      private var _setBonus:KitSetBonus;
 
       private var _weightC:Number = 0;
       
@@ -107,6 +120,34 @@ package survarium.player
       private static const PRESETS_LAST:int = PRESETS_FIRST + 99;
       
       private static const PRESET_CHOOSE:int = PRESETS_FIRST + 10;
+
+      // A kit's perk slot taken or declined (+ kit x 10 + perk x 2 + state), and the list's row
+      // of them.
+      private static const PERK_BASE:int = PRESETS_FIRST + 20;
+
+      private static const PERKS_ROW:String = "K;";
+
+      // A kit's quick keys set (+ kit x QUICK_KEYS_KIT + QuickOrder.code; quick-slots.md), and the
+      // list's row of them, `Q;<kit id>:<code>,...`.
+      private static const QUICK_KEYS_BASE:int = 2098000000;
+
+      private static const QUICK_KEYS_KIT:int = 7529536;
+
+      private static const QUICK_KEYS_ROW:String = "Q;";
+
+      // The active loadout's skill build chosen (+ build, 1 to 5; skill-loadouts.md), and the list's
+      // rows of each build's icon and ranks, `S;<build>;<icon>;<skill>.<points>,...` (SkillBuilds).
+      private static const SKILL_BUILD_BASE:int = PRESETS_FIRST + 50;
+
+      private static const SKILL_BUILD_ROW:String = "S;";
+
+      // A build named by a skill's icon (+ build x 1000 + skill, build 1 to 5; skill 0: none).
+      private static const SKILL_ICON_BASE:int = 2090100000;
+
+      // What the list's header says of a perk switch it answers: set, refused.
+      private static const PERK_SET:int = 3;
+
+      private static const PERK_REFUSED:int = 4;
       
       private static const PRESET_COUNT:int = 5;
       
@@ -114,7 +155,155 @@ package survarium.player
       private static const PRESET_CHOSEN:int = 1;
       
       private static const PRESET_REFUSED:int = 2;
-      
+
+      // The lobby's actions shown at once (lobby-prediction.md): a move of an item that is no
+      // stack, a buy, a sale. What is shown is the server's state with every guess not yet
+      // answered made again on it (Guesses). Right after a guessed request the panel asks at
+      // ACTION_MARK; the server takes requests in the order sent, so its answer, `K1;1`, comes
+      // after what it pushed for the request (or its refusal), and the oldest guess goes. `K1;0`,
+      // after every sign-in: marks of an earlier link are never answered, all guesses go.
+      private static const ACTION_MARK:int = 2097500000;
+
+      // The kit, the inventory and the silver: the server's and the guesses.
+      private var _guesses:Guesses = new Guesses();
+
+      // The kit drawn last (kitContent): the same kit again, a guess's or the server's, draws
+      // nothing (lobby-prediction.md, "A kit change draws what differs").
+      private var _kitDrawn:String = "";
+
+      // Each slot's item as the paper doll was given it, by the kit's slot. An item given again
+      // is the same object while it shows the same (its stamp, its count, its lock), and the paper
+      // doll draws a cell again only for another object. `_slotItemsBefore`: the drawn kit's,
+      // while the next one is made.
+      private var _slotItems:Object = {};
+
+      private var _slotItemsBefore:Object = {};
+
+      // The inventory drawn last (its entries as the exe gave them, with the guesses made on them):
+      // the same again is not drawn again (lobby-prediction.md, "One item, one item's work").
+      private var _inventoryShown:Array = null;
+
+      // Set by the root: a panel's lock undone (set_ui_element_lock_state(element, false)), and the
+      // silver drawn (LobbyMenu.showMoney). The exe locks the panel a request comes from until the
+      // server's answer; a guessed request is shown already, so its panel stays usable.
+      public var unlockElement:Function;
+
+      public var showMoney:Function;
+
+      public var showSync:Function;
+
+      public var inventoryDrawn:Function;
+
+      public var resetRerollWindow:Function;
+
+      // A reroll or donor upgrade sent (through itemCall, just before): shown at once, held with
+      // its call when that names an item bought by guess.
+      public static function rerollSent(cost:uint,item:uint,donor:uint,modifier:Object) : void
+      {
+         if(me != null)
+         {
+            var roll:Object = {kind:Guesses.REROLL,cost:cost,rollItem:item,donor:donor,modifier:modifier};
+            var step:int = me._guesses.guess(roll);
+            if(step == Guesses.ASK)
+            {
+               me.asked(roll);
+            }
+            else if(step == Guesses.HOLD)
+            {
+               me.drawParts(Guesses.parts(roll),false);
+            }
+            else
+            {
+               RerollPreview.confirmed(item);
+            }
+         }
+      }
+
+      // The exe's calls (the checks' harness gives its own: outside the game they throw).
+      public static var exe:Function = ExternalInterface.call;
+
+      // The exe's calls that name the account's items, and which of their arguments are item ids.
+      // Each goes out through itemCall only (scripts/lobby-prediction/check.sh fails on one made
+      // elsewhere), so no id the movie guessed reaches the server (lobby-prediction.md). The
+      // others that name items are this class's own: relocate_item (the panel's relocate
+      // function, predictMove) and the sale (sell); the ammo panel's apply_profile_items names a
+      // stack bought by guess as item 0 (AmmoShareLite).
+      private static const ITEM_ARGS:Object = {
+         use_drop_card:[1],
+         sell_ok_clicked:[0],
+         start_item_upgrade:[0],
+         exit_item_upgrade:[0],
+         item_reroll_opened:[0],
+         reroll_item_modifier:[0],
+         modifier_choosed:[0],
+         craft_item:[0,1],
+         drop_upgrade_item:[0,1],
+         relocate_upgrade_item:[0,1],
+         srp_set_upgrade_value:[0,1],
+         srp_switch_form:[0],
+         srp_rename_item:[0],
+         start_decal_edit:[0,1],
+         accept_decal_edit:[0,1],
+         cancel_decal_edit:[0,1]
+      };
+
+      // The exe's call `name` (one of ITEM_ARGS) with `args`: sent now with the server's ids,
+      // held until the buy of an item it names (bought by guess) is answered and then sent with
+      // the server's id, or never sent when that buy made no item or a reset dropped it.
+      public static function itemCall(name:String, ... args) : void
+      {
+         sendItemCall(name,args,null);
+      }
+
+      // itemCall for a caller that waits for its call: `told(step)` says what became of it,
+      // Guesses.ASK just before it goes out (now, or at its buy's answer), Guesses.DROP when it
+      // never will (now, or at that answer or a reset). Nothing is told while it is held.
+      public static function itemCallTold(told:Function, name:String, ... args) : void
+      {
+         sendItemCall(name,args,told);
+      }
+
+      private static function sendItemCall(name:String, args:Array, told:Function) : void
+      {
+         var at:Array = ITEM_ARGS[name];
+         if(at == null)
+         {
+            throw new Error("itemCall: " + name + " is not in ITEM_ARGS");
+         }
+         var made:Object = {kind:Guesses.CALL,name:name,args:args,at:at,told:told};
+         var step:int = me == null ? Guesses.ASK : me._guesses.guess(made);
+         if(step == Guesses.ASK)
+         {
+            sendCall(made);
+         }
+         else if(step == Guesses.HOLD)
+         {
+            me.drawParts(0,false);
+         }
+         else
+         {
+            dropCall(made);
+         }
+      }
+
+      private static function sendCall(made:Object) : void
+      {
+         if(made.told != null)
+         {
+            made.told(Guesses.ASK);
+         }
+         exe.apply(null,[made.name].concat(made.args));
+      }
+
+      private static function dropCall(made:Object) : void
+      {
+         trace("itemCall: dropped",made.name,made.args);
+         if(made.told != null)
+         {
+            made.told(Guesses.DROP);
+         }
+      }
+
       // The title bar (the timeline's header, 570 x 31 at 5, 5) and the
       // caret drawn after the title's text.
       private static const TITLE_X:Number = 5;
@@ -149,17 +338,31 @@ package survarium.player
       // lobby's lists: the game's dropdown backdrop (near black, a faint
       // frame), a line between rows, the active row as the rooms list's
       // selected room (gold-tinted, a gold bar at its left), the name left
-      // and the level or state right. Hover and press lighten a row, and the
-      // title, alike.
+      // and the level or state right, then the icon of its skill build at
+      // ROW_ICON px in a column of its own (the skills window's build tab's,
+      // SkillBuilds.buildIcon; empty for a build with no ranks). Hover and
+      // press lighten a row, and the title, alike.
       private static const ROW_H:Number = 36;
       
       private static const ROW_SIZE:int = 19;
       
       private static const ROW_PAD:Number = 16;
       
+      private static const ROW_ICON:Number = 28;
+      
+      private static const ROW_ICON_GAP:Number = 8;
+      
       private static const HOVER_ALPHA:Number = 0.06;
       
       private static const PRESS_ALPHA:Number = 0.11;
+
+      // A row's rename icon (item-names.md): the profiles' own (BtnRenameProfile), as an owned
+      // weapon's tile has it, RENAME_GAP after the name, at most RENAME_H high; half seen, whole
+      // while its row is pointed at. A click on it renames the loadout, one elsewhere on the row
+      // chooses it.
+      private static const RENAME_GAP:Number = 10;
+
+      private static const RENAME_H:Number = 21;
       
       // A choice shown before the server's answer, at most this long (ms).
       private static const PRESET_PENDING_MS:int = 5000;
@@ -208,12 +411,30 @@ package survarium.player
       
       private var _presetsAskedAt:int = -100000;
       
-      // Item id -> the presets that use it (bit n - 1: preset n), as the
-      // server last said.
+      // Item id -> the presets that use it (bit n - 1: preset n), as shown: the server's, with
+      // the kit shown as it is shown now (showUses).
       private var _presetUses:Object = {};
-      
-      // The U rows the uses came from, to tell a change.
-      private var _presetUsesRows:String = "";
+
+      // Item id -> the list's number of it, as the server last said (its U rows): the presets
+      // that use it (bits 0 to 4) and the kits that hold it (bit USES_KITS + k: the account's
+      // k-th kit, the K row's order).
+      private var _usesServer:Object = {};
+
+      private static const USES_KITS:int = 5;
+
+      private static const USES_PRESETS:int = (1 << USES_KITS) - 1;
+
+      // The `K` row: [kit id, [PerkSlotMark state a perk]] a kit, the account's kits in order.
+      private var _perks:Array = [];
+
+      // srp's `Q` row: [kit id, QuickOrder] the account's kits in order.
+      private var _quickKeys:Array = [];
+
+      // A perk switch of the kit shown, while srp answers it: the kit's account held until its
+      // answer, both drawn at once (PerkSwitch).
+      private var _perkSwitch:PerkSwitch;
+
+      private var _perkWait:Timer;
       
       // Asks again every 2 s until the first list comes: the first asks go
       // out while the movie loads, before the game takes them
@@ -254,6 +475,7 @@ package survarium.player
          super();
          me = this;
          _playerPaperDoll = profileItems as ILocalPaperDoll;
+         ItemNames.loadoutListener = this.onLoadoutNames;
       }
       
       override public function get height() : Number
@@ -272,10 +494,224 @@ package survarium.player
          _relocateFunctionRef = value;
       }
       
+      // Every move of the kit (the paper doll's, the inventory's, the dialogs') goes through it.
       public function get _relocateFunction() : Function
       {
          trace("LocalPlayerProfile::get",this._relocateFunctionRef);
-         return this._relocateFunctionRef;
+         return this._relocateFunctionRef == null ? null : this.predictMove;
+      }
+
+      // The exe's relocate_item, then the guess and its mark when the moves are ones the panel
+      // shows at once. An exe that sends nothing (no move while a match is found) still has the
+      // mark answered, and the guess goes. The exe sets the relocate function once it takes the
+      // movie's calls, so a mark is not lost the way an ask made while the movie loads is. Moves
+      // of an item bought by guess are held: sent at the buy's answer, with the server's id.
+      private function predictMove(moves:Array) : *
+      {
+         var made:Object = this.movesGuess(moves);
+         var step:int = made == null ? Guesses.ASK : this._guesses.guess(made);
+         if(step == Guesses.DROP)
+         {
+            return false;
+         }
+         if(step == Guesses.HOLD)
+         {
+            this.drawParts(Guesses.parts(made),false);
+            return true;
+         }
+         var send:Function = this._relocateFunctionRef;
+         var result:* = send(moves);
+         if(made != null)
+         {
+            this.asked(made);
+         }
+         return result;
+      }
+
+      // The guess of a relocate list: MOVES when every move is of a shown kit's item that is no
+      // stack (a stack's count is the server's: it buys rounds and fits them to the slot), SEND
+      // when it names an item bought by guess otherwise, null when it is no guess.
+      private function movesGuess(moves:Array) : Object
+      {
+         if(moves == null || moves.length == 0)
+         {
+            return null;
+         }
+         var kit:Object = this._guesses.shown(Guesses.KIT);
+         var shown:Boolean = kit != null;
+         var held:Boolean = false;
+         for each(var move:Object in moves)
+         {
+            var item:ItemData = this._playerInventory.getInventoryItem(uint(move.id));
+            held = held || Guesses.guessedId(uint(move.id));
+            if(item == null || item.isStack || !shown || Relocation.placed(kit,move) == null)
+            {
+               shown = false;
+            }
+         }
+         if(shown)
+         {
+            return {kind:Guesses.MOVES,moves:moves};
+         }
+         return held ? {kind:Guesses.SEND,moves:moves} : null;
+      }
+
+      // A guessed request went out: its mark after it, its panel unlocked, the guess shown.
+      private function asked(made:Object) : void
+      {
+         this.askServer(ACTION_MARK);
+         if(this.unlockElement != null)
+         {
+            if(made.kind == Guesses.SELL)
+            {
+               this.unlockElement(LobbyMenu.INVENTORY_ELEMNENT_ID);
+            }
+            else if(made.kind == Guesses.BUY)
+            {
+               this.unlockElement(LobbyMenu.SHOP_ELEMNENT_ID);
+            }
+            if(made.kind == Guesses.MOVES || made.kind == Guesses.SEND || made.kind == Guesses.BUY && made.slot != ItemPlace.INVENTORY)
+            {
+               this.unlockElement(LobbyMenu.PAPERDOLL_ELEMNENT_ID);
+            }
+         }
+         this.drawParts(Guesses.parts(made),false);
+      }
+
+      // A guess held for its ids, sent now with the server's (Guesses.answer).
+      private function sendHeld(made:Object) : void
+      {
+         if(made.kind == Guesses.CALL)
+         {
+            sendCall(made);
+            return;
+         }
+         if(made.kind == Guesses.SELL)
+         {
+            exe("sell_ok_clicked",made.id,made.steps);
+         }
+         else if(made.kind != Guesses.REROLL)
+         {
+            var send:Function = this._relocateFunctionRef;
+            send(made.moves);
+         }
+         this.asked(made);
+      }
+
+      // MessageAsk's OK, after it sent the buy (buy_ok_clicked; into a slot relocate_item with
+      // item id 0 from the shop): shown at once. Not a bundle, nor a stack dropped on a slot (the
+      // ammo window's request, not guessed). `data`: the dialog's (uid, count in steps, price a
+      // step, seller, clip_size, is_stack, targetSlot, sourceSlot). The guessed ids of the items it
+      // made (one for a stack), null when it guessed none.
+      public static function bought(data:Object) : Array
+      {
+         var slot:uint = uint(data.targetSlot);
+         var steps:uint = uint(data.count);
+         if(me == null || steps == 0 || data.price == undefined || data.sell != undefined || uint(data.sourceSlot) == ItemPlace.BUNDLE || slot != ItemPlace.INVENTORY && data.is_stack)
+         {
+            return null;
+         }
+         var ids:Array = [];
+         for(var i:uint = 0; i < (data.is_stack ? 1 : steps); i++)
+         {
+            ids.push(Guesses.newId());
+         }
+         var made:Object = {
+            kind:Guesses.BUY,
+            dictId:uint(data.uid),
+            steps:steps,
+            units:(data.is_stack ? steps * Math.max(1,uint(data.clip_size)) : 0),
+            cost:uint(Math.ceil(steps * Number(data.price))),
+            seller:int(data.seller),
+            slot:slot,
+            kit:me.profileId,
+            ids:ids
+         };
+         me._guesses.guess(made);
+         me.asked(made);
+         return ids;
+      }
+
+      // A sale (MessageAskSell, the inventory's Sell all): `steps` of the item (clips of a stack),
+      // `price` a step's pay. Shown at once; an item bought by guess is sold at its buy's answer.
+      public static function sell(id:uint, steps:uint, price:Number, isStack:Boolean, clip:uint) : void
+      {
+         if(me == null)
+         {
+            exe("sell_ok_clicked",id,steps);
+            return;
+         }
+         var made:Object = {
+            kind:Guesses.SELL,
+            id:id,
+            steps:steps,
+            units:(isStack ? steps * Math.max(1,clip) : 0),
+            pay:uint(Math.ceil(steps * price))
+         };
+         var step:int = me._guesses.guess(made);
+         if(step == Guesses.HOLD)
+         {
+            me.drawParts(Guesses.parts(made),false);
+         }
+         if(step != Guesses.ASK)
+         {
+            return;
+         }
+         exe("sell_ok_clicked",made.id,steps);
+         me.asked(made);
+      }
+
+      // The server's last inventory entry of `id` (null: none), whatever is shown.
+      public function serverItem(id:uint) : Object
+      {
+         for each(var entry:Object in this._guesses.latest(Guesses.INVENTORY))
+         {
+            if(uint(entry.id) == id)
+            {
+               return entry;
+            }
+         }
+         return null;
+      }
+
+      // The parts drawn again: the inventory first (the kit's items are its items), the kit, the
+      // silver. `fromServer`: the server's own state is new in them.
+      private function drawParts(parts:int, fromServer:Boolean) : void
+      {
+         if(this.showSync != null)
+         {
+            this.showSync(this._guesses.made > 0);
+         }
+         if((parts & Guesses.INVENTORY) != 0)
+         {
+            var items:Array = this._guesses.shown(Guesses.INVENTORY);
+            if(items != null)
+            {
+               if(!Guesses.same(items,this._inventoryShown))
+               {
+                  this._inventoryShown = items;
+                  this._playerInventory.setupInventoryData(items.concat());
+               }
+               // the root's windows take every inventory that comes, the same one too: an open
+               // upgrade window puts back what it showed before a refused attach (itemUpdated)
+               if(this.inventoryDrawn != null)
+               {
+                  this.inventoryDrawn();
+               }
+            }
+         }
+         if((parts & Guesses.KIT) != 0)
+         {
+            this.showKit(fromServer);
+         }
+         if((parts & Guesses.MONEY) != 0 && this.showMoney != null)
+         {
+            var silver:* = this._guesses.shown(Guesses.MONEY);
+            if(silver != null)
+            {
+               this.showMoney(uint(silver));
+            }
+         }
       }
       
       // Asks the game for `moves` (each made by Relocation.move). The way to ask: Scaleform throws
@@ -283,8 +719,7 @@ package survarium.player
       // this class, and a drop handler that throws leaves its drag on the cursor.
       public function relocate(moves:Array) : void
       {
-         var ask:Function = this._relocateFunctionRef;
-         ask(moves);
+         this.predictMove(moves);
       }
 
       public function get paperDoll() : ILocalPaperDoll
@@ -392,6 +827,12 @@ package survarium.player
          _kitModifiers = kit;
       }
 
+      // A technical skill's rank in the selected kit (0 before the exe sends the kit's modifiers).
+      public static function technicalRank(skill:int) : int
+      {
+         return me == null || me._kitModifiers == null ? 0 : me._kitModifiers.technicalRank(skill);
+      }
+
       // What a match adds to a weapon's stats in the selected kit: its skills and its armour.
       public function matchEffects() : MatchEffects
       {
@@ -454,6 +895,7 @@ package survarium.player
       public function fillEquippedItems() : void
       {
          var equippedItems:DataProvider = profileItems.dataProvider as DataProvider;
+         var changed:Boolean = false;
          trace("fillEquippedItems",equippedItems);
          if(equippedItems)
          {
@@ -469,28 +911,21 @@ package survarium.player
                else
                {
                   trace("fillItem");
-                  itemData.name = itemData.name;
                   var new_value:int = item.isStack ? (itemData.value) : (item.value);
-                  var itemUpdated:Boolean = false;
-                  if(itemData.value != new_value)
+                  // The inventory's item changed (its entry: another stamp; a modifier written to
+                  // it): the kit's copy is made again, and its cell alone drawn again.
+                  if(itemData.stamp != item.stamp || itemData.value != new_value || itemData.modifiers != item.modifiers || itemData.rank != item.rank)
                   {
-                     itemData.value = new_value;
-                     itemUpdated = true;
-                  }
-                  if(itemData.modifiers != item.modifiers)
-                  {
-                     itemData.modifiers = item.modifiers;
-                     itemData.modifiersDescription = item.modifiersDescription;
-                     itemUpdated = true;
-                  }
-                  if(itemData.rank != item.rank)
-                  {
-                     itemData.rank = item.rank;
-                     itemUpdated = true;
-                  }
-                  if(itemUpdated)
-                  {
-                     this._playerPaperDoll.onItemUpdated(itemData.slotId);
+                     var fresh:ItemData = item.clone();
+                     fresh.value = new_value;
+                     fresh.count = itemData.count;
+                     fresh.enabled = itemData.enabled;
+                     fresh.slotId = itemData.slotId;
+                     fresh.descriptor = itemData.descriptor;
+                     equippedItems[j] = fresh;
+                     this._slotItems[itemData.descriptor] = fresh;
+                     changed = true;
+                     this._playerPaperDoll.onItemUpdated(fresh.slotId);
                   }
                   if(item && !item.isStack)
                   {
@@ -498,27 +933,50 @@ package survarium.player
                   }
                }
             }
-            trace("invalidateOnEquipped");
-            equippedItems.invalidate();
+            if(changed)
+            {
+               trace("invalidateOnEquipped");
+               equippedItems.invalidate();
+            }
          }
          // A bonus rerolled changes the speed and the regeneration without a weight callback.
          if(_weightIndicator != null) showWeight();
       }
       
       // The weight row with the kit as it is: the weight, the speed and the regeneration, each
-      // with what the kit's items add. The regeneration needs the kit's own modifiers (the skills).
+      // with what the kit's items add, and the bonus of the whole armour set the kit wears, if any.
+      // The regeneration needs the kit's own modifiers (the skills).
       private function showWeight() : void
       {
          var kit:KitItems = kitItems();
          _weightIndicator.update(_weightC,_weightM,_weightEffects == null ? null : _weightEffects.withItems(kit),
             _kitModifiers == null ? null : RegenerationExplanation.of(_kitModifiers,kit));
+         // Left of the helmet, from the cells' left side (the backpack's): the room the cells leave in the helmet's row.
+         if(_setBonus == null) _setBonus = new KitSetBonus(this,profileItems.slotHead,profileItems.slotBack.getBounds(this).left);
+         _setBonus.show(ArmourSet.whole(this.wornDicts()));
+      }
+      
+      // The dictionary ids of what the kit wears, slot by slot as the kit lists them.
+      private function wornDicts() : Array
+      {
+         var items:DataProvider = profileItems.dataProvider as DataProvider;
+         var dicts:Array = [];
+         for(var i:uint = 0; items != null && i < items.length; i++)
+         {
+            if(items[i] != null) dicts.push(uint(items[i].dictId));
+         }
+         return dicts;
       }
       
       // What each of the kit's items adds (KitItems): the armour's and the pockets'
-      // movement (prop 105), carry limit (prop 106), energy costs (prop 116) and health and
-      // stamina regeneration (props 103, 104) from their modifications (built-in, rolled,
+      // movement (prop 105), carry limit (prop 106), energy costs (props 116 and 189), health and
+      // stamina regeneration (props 103, 104) and health regeneration's delay and limit (props 171,
+      // 172) from their modifications (built-in, rolled,
       // defects), one entry an item by its displayed name, and the first weapon's own
       // movement parameter (the weapon in hand).
+      // A whole set's place among a total's sources: after every slot's item.
+      private static const SET_SOURCE:int = 1000;
+
       private function kitItems() : KitItems
       {
          var items:DataProvider = profileItems.dataProvider as DataProvider;
@@ -537,11 +995,27 @@ package survarium.player
                if(propOf(item,105) != 0) kit.speed.push({name:item.name,value:propOf(item,105),category:group,slot:item.slotId});
                if(propOf(item,106) != 0) kit.limit.push({name:item.name,value:propOf(item,106),category:group,slot:item.slotId});
                if(propOf(item,116) != 0) kit.stamina.push({name:item.name,value:propOf(item,116),category:group,slot:item.slotId});
+               var energyFactor:Number = propOf(item,189);
+               if(energyFactor != 0) kit.stamina.push({name:item.name,value:energyFactor,category:group,slot:item.slotId,index:67});
                if(propOf(item,103) != 0) kit.regeneration.push({name:item.name,value:propOf(item,103),category:group,slot:item.slotId});
                if(propOf(item,104) != 0) kit.staminaRegeneration.push({name:item.name,value:propOf(item,104),category:group,slot:item.slotId});
+               if(propOf(item,171) != 0) kit.regenerationDelay.push({name:item.name,value:propOf(item,171),category:group,slot:item.slotId});
+               if(propOf(item,172) != 0) kit.regenerationLimit.push({name:item.name,value:propOf(item,172),category:group,slot:item.slotId});
             }
             else if(item.slotId == ProfileSlot.WEAPON_1 && propOf(item,105) != 0)
                kit.weapon = {name:item.name,value:propOf(item,105),category:item.category,killIcon:killIconOf(item)};
+         }
+         // A whole armour set's bonus: a source of its own in each total it changes, after the
+         // items, "Set bonus". The kit's own floats hold it (the server's sum), so each
+         // total takes it out of its float's row (KitItems.fromBlock).
+         var set:ArmourSet = ArmourSet.whole(this.wornDicts());
+         for each(var line:Object in set != null ? set.lines : [])
+         {
+            var list:Array = kit.listOf(line.index);
+            if(list == null) continue;
+            var source:Object = {name:LocalizationData.getName("st_srp_armour_set_bonus"),value:line.add,category:null,slot:SET_SOURCE,inBlock:true};
+            if(line.index == 67) source.index = 67;
+            list.push(source);
          }
          // Armour head to boots, then the pockets: the tooltips list them so.
          kit.speed.sortOn("slot",Array.NUMERIC);
@@ -549,11 +1023,14 @@ package survarium.player
          kit.stamina.sortOn("slot",Array.NUMERIC);
          kit.regeneration.sortOn("slot",Array.NUMERIC);
          kit.staminaRegeneration.sortOn("slot",Array.NUMERIC);
+         kit.regenerationDelay.sortOn("slot",Array.NUMERIC);
+         kit.regenerationLimit.sortOn("slot",Array.NUMERIC);
          return kit;
       }
       
       // The sum of a property over the item's modifications (built-in, rolled, defects):
-      // 105 movement speed, 106 carry limit (kg), 103 health and 104 stamina regeneration.
+      // 105 movement speed, 106 carry limit (kg), 103 health and 104 stamina regeneration, 171
+      // regeneration delay (s), 172 regeneration limit.
       // A weapon's kill feed icon (ui_desc/combat_log_icon, property 161: weapon-kill-icon-ui-1), or -1.
       private static function killIconOf(item:ItemData) : int
       {
@@ -585,7 +1062,10 @@ package survarium.player
                var newItem:ItemData = currentItemDescr.clone();
                newItem.value = newItem.isStack ? item.value : currentItemDescr.value;
                newItem.slotId = item.slotId;
+               newItem.descriptor = item.descriptor;
+               newItem.enabled = item.enabled;
                currentItems[i] = newItem;
+               this._slotItems[item.descriptor] = newItem;
                currentItems.invalidate();
                this._playerPaperDoll.onItemUpdated(item.slotId);
                currentItemDescr.equipped = true;
@@ -636,37 +1116,287 @@ package survarium.player
          return this._playerInventory.getInventoryItem(value.itemId);
       }
       
+      // The exe's account of the kit shown: drawn now, or held while a perk switch of that kit is
+      // asked (PerkSwitch), to be drawn with its answer.
       override public function fillProfileItems(data:Object) : void
       {
-         trace("fillProfileItems",data.items.length);
+         this.perkStep(PerkSwitch.FILL,data);
+      }
+
+      // The server's inventory (setup_inventory_data), the same.
+      public function fillInventory(items:Array) : void
+      {
+         this.drawParts(this._guesses.server(Guesses.INVENTORY,items),true);
+      }
+
+      // The server's silver (set_account_money, the account's), the same.
+      public function fillMoney(silver:uint) : void
+      {
+         this.drawParts(this._guesses.server(Guesses.MONEY,silver),true);
+      }
+
+      // One item of the server's inventory again (update_inventory_item; the exe sends it for a
+      // modification chosen, lobby-prediction.md): the server's state updated and the guesses laid
+      // over it, as for a whole inventory. The entry the root is to draw alone when what is shown
+      // differs from what was drawn in that item only (with a guess on it, the guess on top) and the
+      // list has it; else the whole inventory is drawn here and null returned.
+      public function fillInventoryItem(value:Object) : Object
+      {
+         this._guesses.serverItem(value);
+         var items:Array = this._guesses.shown(Guesses.INVENTORY);
+         var alone:Object = items == null ? null : onlyChanged(items,this._inventoryShown,uint(value.id));
+         if(alone != null && this._playerInventory.getInventoryItem(uint(value.id)) != null)
+         {
+            this._inventoryShown = items;
+            return alone;
+         }
+         this.drawParts(Guesses.INVENTORY,true);
+         return null;
+      }
+
+      // The entry of item `id` in `items` when `items` are `drawn` but for it (the same entries,
+      // in order, all others the same), else null.
+      private static function onlyChanged(items:Array, drawn:Array, id:uint) : Object
+      {
+         if(drawn == null || items.length != drawn.length)
+         {
+            return null;
+         }
+         var found:Object = null;
+         for(var i:int = 0; i < items.length; i++)
+         {
+            if(uint(items[i].id) == id && uint(drawn[i].id) == id)
+            {
+               found = items[i];
+            }
+            else if(items[i] !== drawn[i] && !Guesses.same(items[i],drawn[i]))
+            {
+               return null;
+            }
+         }
+         return found;
+      }
+
+      // The kit shown: drawn only when it differs from the kit drawn (a guess made or forgotten, a
+      // kit of the server's that no guess showed). The server's kit as a guess showed it draws
+      // nothing.
+      private function showKit(fromServer:Boolean) : void
+      {
+         var data:Object = this._guesses.shown(Guesses.KIT);
+         if(data == null)
+         {
+            return;
+         }
+         var content:String = this.kitContent(data);
+         if(content != this._kitDrawn)
+         {
+            this._kitDrawn = content;
+            this.drawKit(data);
+         }
+         // The presets' levels follow the inventory: asked again, for the server's.
+         if(fromServer)
+         {
+            this.askPresets();
+         }
+      }
+
+      // Everything a kit's drawing depends on, the same text for the same kit whatever its items'
+      // order: its own fields, the pockets' rules (a pocket's units are drawn from them), and each
+      // item's slot, with a stack's count and a lock. An item that is no stack has no count of its
+      // own (a guess's entry and the server's differ in it).
+      private function kitContent(kit:Object) : String
+      {
+         var fields:Array = [];
+         for(var key:String in kit)
+         {
+            if(key != "items")
+            {
+               fields.push(key + "=" + kit[key]);
+            }
+         }
+         fields.sort();
+         var worn:Array = [];
+         for each(var entry:Object in kit.items)
+         {
+            var item:ItemData = this._playerInventory.getInventoryItem(uint(entry.itemId));
+            // an item the inventory lacks is not drawn, until the inventory has it: another kit then
+            worn.push(uint(entry.itemId) + "@" + uint(entry.slotId) + (item == null ? "?" : (item.isStack ? "x" + uint(entry.condition_or_stack) : ""))
+               + (entry.enabled != undefined && !entry.enabled ? "!" : ""));
+         }
+         worn.sort();
+         return fields.join(",") + ":" + PlayerInfo.pockets().key + ":" + worn.join(",");
+      }
+
+      // The presets' uses as shown: the server's last, with the kit shown as it is shown now, a
+      // guess on it too (the panels show the server's state with the waiting clicks made on it,
+      // and the loadout marks are part of it). The rule is the server's (session's
+      // presets::uses): the active preset uses what a kit of the account holds. So the shown
+      // kit's bit of an item is whether that kit, as shown, holds it, and the active preset's bit
+      // whether any kit does; the other kits and the other presets are the server's. The item
+      // ids whose presets differ from those shown before (their tiles' marks).
+      private function showUses() : Array
+      {
+         var id:String;
+         var at:int = this.perkKit();
+         var kit:Object = this._guesses.shown(Guesses.KIT);
+         // The server says the kits when any item has one. A list without them (a server
+         // before them), or before the kits' K row or the kit itself: shown as the server said.
+         var kits:Boolean = false;
+         for(id in this._usesServer)
+         {
+            kits = kits || int(this._usesServer[id]) >> USES_KITS != 0;
+         }
+         var known:Boolean = kits && at >= 0 && kit != null && uint(kit.profileId) == uint(_profileId);
+         var held:Object = {};
+         var codes:Object = {};
+         for(id in this._usesServer)
+         {
+            codes[id] = int(this._usesServer[id]);
+         }
+         if(known)
+         {
+            for each(var entry:Object in kit.items)
+            {
+               held[String(uint(entry.itemId))] = true;
+               if(codes[String(uint(entry.itemId))] == undefined)
+               {
+                  codes[String(uint(entry.itemId))] = 0;
+               }
+            }
+         }
+         var kitBit:int = 1 << USES_KITS + at;
+         var active:int = 1 << this._presetAt;
+         var uses:Object = {};
+         var changed:Array = [];
+         for(id in codes)
+         {
+            var code:int = codes[id];
+            if(known)
+            {
+               code = held[id] ? code | kitBit : code & ~kitBit;
+               code = code >> USES_KITS != 0 ? code | active : code & ~active;
+            }
+            if((code & USES_PRESETS) != 0)
+            {
+               uses[id] = code & USES_PRESETS;
+            }
+            if(int(uses[id]) != int(this._presetUses[id]))
+            {
+               changed.push(uint(id));
+            }
+         }
+         for(id in this._presetUses)
+         {
+            if(codes[id] == undefined)
+            {
+               changed.push(uint(id));
+            }
+         }
+         this._presetUses = uses;
+         return changed;
+      }
+
+      // The kit drawn: the paper doll given its items, and the inventory's tiles of the items put
+      // on or taken off drawn again (their worn mark, their loadout mark), no other tile.
+      private function drawKit(data:Object) : void
+      {
+         this.tellCharacter(data);
+         trace("fillProfileItems",data.items.length,"guesses",this._guesses.made);
+         var item:ItemData;
+         var wornBefore:Object = {};
          var oldData:DataProvider = profileItems.dataProvider as DataProvider;
          if(oldData)
          {
             for(var j:uint = 0; j < oldData.length; j++)
             {
-               var item:ItemData = this._playerInventory.getInventoryItem(oldData[j].itemId);
+               item = this._playerInventory.getInventoryItem(oldData[j].itemId);
                if(item && !item.isStack)
                {
+                  wornBefore[item.itemId] = true;
                   item.equipped = false;
                }
             }
          }
          this._unresolvedItems.length = 0;
+         this.tellQuickKeys(uint(data.profileId));
+         this._slotItemsBefore = this._slotItems;
+         this._slotItems = {};
          super.fillProfileItems(data);
-         // The presets' levels follow the inventory: asked again.
-         this.askPresets();
+         // The cells drawn now, in the call that told the exe's character: a new data provider is
+         // drawn at the movie's next frame, a frame or two after the character changed.
+         (profileItems as UIComponent).validateNow();
+         this._slotItemsBefore = {};
+         var changed:Array = [];
+         var newData:DataProvider = profileItems.dataProvider as DataProvider;
+         for(var i:uint = 0; newData != null && i < newData.length; i++)
+         {
+            item = this._playerInventory.getInventoryItem(newData[i].itemId);
+            if(item && !item.isStack)
+            {
+               if(wornBefore[item.itemId])
+               {
+                  delete wornBefore[item.itemId];
+               }
+               else
+               {
+                  changed.push(item.itemId);
+               }
+            }
+         }
+         for(var id:String in wornBefore)
+         {
+            changed.push(uint(id));
+         }
+         // the loadout marks follow the kit shown: a stack's tile too, which has no worn mark
+         for each(var marked:uint in this.showUses())
+         {
+            if(changed.indexOf(marked) == -1)
+            {
+               changed.push(marked);
+            }
+         }
          trace("PP:invalidateItems");
-         this._playerInventory.invalidateList();
+         this._playerInventory.redrawItems(changed,true);
       }
       
+      // The kit shown, for the exe's lobby character (patch 300, lobby-dress.md): the kit's id,
+      // then a slot and its item's id for every item worn. The character draws this kit and no
+      // other: the server's with every guess laid over it, as the paper doll shows it. An item
+      // bought by guess has no id for the exe yet (a guessed id never leaves the movie): 0, and
+      // the character waits for its answer.
+      private function tellCharacter(kit:Object) : void
+      {
+         var call:Array = ["srp_shown_kit",uint(kit.profileId)];
+         for each(var item:Object in kit.items)
+         {
+            call.push(uint(item.slotId),Guesses.guessedId(uint(item.itemId)) ? 0 : uint(item.itemId));
+         }
+         exe.apply(null,call);
+      }
+
+      // A slot's item for the paper doll: the one given it before while it shows the same, else a
+      // new copy of the inventory's.
       override protected function createItem(profileItem:Object, inventoryData:ItemData) : ItemData
       {
          if(!inventoryData.isStack)
          {
             inventoryData.equipped = true;
          }
-         var itemData:ItemData = super.createItem(profileItem,inventoryData);
-         itemData.descriptor = itemData.slotId;
+         var slot:uint = uint(profileItem.slotId);
+         var enabled:Boolean = profileItem.enabled != undefined ? profileItem.enabled : true;
+         var value:uint = inventoryData.isStack ? profileItem.condition_or_stack : inventoryData.value;
+         var itemData:ItemData = this._slotItemsBefore[slot];
+         if(itemData != null && itemData.itemId == inventoryData.itemId && itemData.stamp == inventoryData.stamp && itemData.value == value && itemData.enabled == enabled)
+         {
+            // the paper doll moves an ammo item to its weapon's slot (sortAmmo): the kit's again
+            itemData.slotId = slot;
+         }
+         else
+         {
+            itemData = super.createItem(profileItem,inventoryData);
+            itemData.descriptor = itemData.slotId;
+         }
+         this._slotItems[slot] = itemData;
          return itemData;
       }
       
@@ -679,6 +1409,7 @@ package survarium.player
       {
          this.playerWeight.textFieldLabel.text = LocalizationData.getName("equipment_weight");
          if(_weightIndicator != null) _weightIndicator.refresh();
+         if(_setBonus != null) _setBonus.show(ArmourSet.whole(this.wornDicts()));
          this.ammoContainer.tx_total_label.text = LocalizationData.getName("equipment_cost");
          this.btnShowAmmo.label = LocalizationData.getName("show_ammo");
          this.showPresetTitle();
@@ -726,6 +1457,7 @@ package survarium.player
          if(this.btnShowAmmo.selected)
          {
             ExternalInterface.call("sound_play",UiSound.MENU_SLIDE_OUT);
+            this._ammo_share.shown = true;
             this.btnShowAmmo.label = LocalizationData.getName("hide_ammo");
             if(this._tween)
             {
@@ -751,6 +1483,7 @@ package survarium.player
             {
                this._ammo_share.setAmmo();
             }
+            this._ammo_share.shown = false;
             _tween = new Tween(250,this.ammoContainer,{shift:-575},{ease:Strong.easeOut});
          }
       }
@@ -773,6 +1506,49 @@ package survarium.player
          }
       }
       
+      // PlayerRanking.fillPlayers: the row at ACTION_MARK is the answer to a mark (true: taken).
+      public static function answerTake(rows:Array) : Boolean
+      {
+         if(rows == null || rows.length == 0 || rows[0] == null || Number(rows[0].place) != ACTION_MARK)
+         {
+            return false;
+         }
+         var head:Array = String(rows[0].nickname).split(";");
+         if(me != null && head[0] == "K1")
+         {
+            me.takeAnswer(int(head[1]));
+         }
+         return true;
+      }
+
+      // `K1;1`: the oldest guess is answered; `K1;0` (any other too): none will be. The guesses
+      // held for the items a buy made go out now, with the server's ids.
+      private function takeAnswer(answer:int) : void
+      {
+         if(answer == 0)
+         {
+            RerollPreview.clear();
+            this.askServer(RerollPreview.START);
+            if(this.resetRerollWindow != null)
+            {
+               this.resetRerollWindow();
+            }
+         }
+         var answered:Object = this._guesses.answer(answer);
+         if(answered.rollItem) RerollPreview.confirmed(answered.rollItem);
+         for each(var dropped:Object in answered.dropped)
+         {
+            if(dropped.kind == Guesses.REROLL) RerollPreview.confirmed(dropped.rollItem);
+            else if(dropped.kind == Guesses.CALL) dropCall(dropped);
+         }
+         this.drawParts(answered.adopted,true);
+         this.drawParts(answered.redraw & ~answered.adopted,false);
+         for each(var made:Object in answered.released)
+         {
+            this.sendHeld(made);
+         }
+      }
+
       // PlayerRanking.fillPlayers, first: rows of the presets' range are
       // the list (true: taken).
       public static function presetsTake(rows:Array) : Boolean
@@ -941,31 +1717,23 @@ package survarium.player
             return "";
          }
          var mask:int = int(me._presetUses[String(itemId)]);
-         var numbers:Array = [];
+         var items:Array = [];
          var n:int = 1;
          while(n <= PRESET_COUNT)
          {
             if((mask & 1 << n - 1) != 0)
             {
-               numbers.push(n);
+               items.push(loadoutName(n));
             }
             n++;
          }
-         if(numbers.length == 0)
+         if(items.length == 0)
          {
             return "";
          }
-         if(numbers.length == 1)
-         {
-            return LocalizationData.format("st_srp_loadout_sell_one",numbers[0]);
-         }
-         var items:Array = [];
-         for each(var number:int in numbers)
-         {
-            items.push(LocalizationData.format("st_srp_loadout_sell_item",number));
-         }
          var last:String = String(items.pop());
-         return LocalizationData.format("st_srp_loadout_sell_many",items.join(", ") + LocalizationData.getName("st_srp_loadout_sell_and") + last);
+         var used:String = items.length == 0 ? last : items.join(", ") + LocalizationData.getName("st_srp_loadout_sell_and") + last;
+         return LocalizationData.format("st_srp_loadout_sell_used",used);
       }
       
       // The roman numerals of the five loadouts (ItemRendererInv's badge).
@@ -1024,7 +1792,8 @@ package survarium.player
             this._presets.push({
                "known":false,
                "saved":false,
-               "level":-1
+               "level":-1,
+               "build":0
             });
             i++;
          }
@@ -1062,6 +1831,8 @@ package survarium.player
          addEventListener(MouseEvent.MOUSE_DOWN,this.onPanelPress);
          addEventListener(Event.REMOVED_FROM_STAGE,this.onPresetsGone);
          addEventListener(ComponentEvent.HIDE,this.onPresetsGone);
+         SkillBuilds.ask = this.askSkillBuild;
+         SkillBuilds.askIcon = this.askSkillIcon;
          this.showPresetTitle();
          this._presetsRetry = new Timer(2000,0);
          this._presetsRetry.addEventListener(TimerEvent.TIMER,this.onPresetsRetry);
@@ -1082,6 +1853,9 @@ package survarium.player
          me._reasonsFallback.addEventListener(TimerEvent.TIMER_COMPLETE,me.onReasonsFallback);
          me._reasonsFallback.start();
          me.askPresets();
+         // the items' and loadouts' names (item-names.md): srp sends them at the sign-in, which a
+         // movie started since did not see
+         me.askServer(ItemNames.OWN);
       }
       
       // StatusPanel: Play greyed from its start until the reasons are known.
@@ -1113,25 +1887,122 @@ package survarium.player
             return;
          }
          this._presetsAskedAt = getTimer();
-         this.sendPresets(PRESETS_FIRST);
+         this.askServer(PRESETS_FIRST);
       }
       
-      // "Loadout 2 · Lvl. 15": the name, then the detail.
+      // "Loadout 2 · Lvl. 15": the name, then the level (the list's rows name the skill build too).
       private function presetLabel(i:int) : String
       {
-         var detail:String = this.presetDetail(i);
+         var detail:String = this.presetGear(i);
          return this.presetName(i) + (detail != "" ? " · " + detail : "");
       }
       
-      // Players see "Loadout", never "preset" (the owner's of 2026-10-23;
-      // presets.md has the table).
       private function presetName(i:int) : String
       {
-         return LocalizationData.getName("st_srp_loadout_title") + " " + (i + 1);
+         return loadoutName(i + 1);
+      }
+
+      // A loadout's name (1 to 5) wherever the lobby names one: the player's own
+      // (ItemNames.loadoutName, item-names.md), else its stock name.
+      public static function loadoutName(number:int) : String
+      {
+         var own:String = ItemNames.loadoutName(number);
+         return own != null ? own : stockLoadoutName(number);
+      }
+
+      // "Loadout 3": players see "Loadout", never "preset" (the owner's of 2026-10-23;
+      // presets.md has the table).
+      private static function stockLoadoutName(number:int) : String
+      {
+         return LocalizationData.getName("st_srp_loadout_title") + " " + number;
+      }
+
+      // ItemNames.loadoutListener: the title and the open list show the names as they are now.
+      private function onLoadoutNames(loadouts:Array) : void
+      {
+         this.showPresetTitle();
+         if(this._presetList != null)
+         {
+            this.fillPresetRows();
+         }
+      }
+
+      // The profiles' rename window for the loadout at `i`, its name shown at Accept
+      // (ItemNames.renameLoadout). Empty is its stock name again, once it has one of its own.
+      private function renamePreset(i:int) : void
+      {
+         this.closePresetList();
+         var number:int = i + 1;
+         var custom:String = ItemNames.loadoutName(number);
+         Message.showMessage("rename",{
+            windowLabel:LocalizationData.getName("change"),
+            acceptLabel:LocalizationData.getName("ok"),
+            cancelLabel:LocalizationData.getName("cancel"),
+            defaultText:stockLoadoutName(number),
+            currentName:custom == null ? "" : custom,
+            allowEmpty:custom != null,
+            accept:function(text:String):void
+            {
+               ItemNames.renameLoadout(number,text);
+            }
+         });
+      }
+
+      // A row's rename icon, at its left end and middle (fillPresetRows moves it after the name).
+      private function rowRenameIcon() : Sprite
+      {
+         var button:DisplayObject = new BtnRenameProfile();
+         var icon:Sprite = new Sprite();
+         icon.addChild(button);
+         icon.mouseEnabled = false;
+         icon.mouseChildren = false;
+         var bounds:Rectangle = button.getBounds(icon);
+         if(bounds.height > RENAME_H)
+         {
+            button.scaleX = button.scaleY = RENAME_H / bounds.height;
+            bounds = button.getBounds(icon);
+         }
+         button.x -= bounds.left;
+         button.y -= bounds.top + bounds.height / 2;
+         icon.y = ROW_H / 2;
+         icon.alpha = 0.5;
+         return icon;
+      }
+
+      // The rename icon of the row at `i` (the harness's too).
+      public function presetRenameIcon(i:int) : Sprite
+      {
+         var row:Sprite = i >= 0 && i < this._presetRows.length ? this._presetRows[i] as Sprite : null;
+         return row == null ? null : row.getChildAt(3) as Sprite;
+      }
+
+      // Whether a stage point is on the rename icon of the row at `i`.
+      private function onPresetRename(i:int, stageX:Number, stageY:Number) : Boolean
+      {
+         var icon:Sprite = this.presetRenameIcon(i);
+         return icon != null && icon.hitTestPoint(stageX,stageY,false);
       }
       
-      // The level, or why there is none ("": not known yet).
+      // The level (or why there is none), then the loadout's skill build ("": not known yet).
       private function presetDetail(i:int) : String
+      {
+         var detail:String = this.presetGear(i);
+         if(detail == "")
+         {
+            return "";
+         }
+         return detail + " · " + LocalizationData.getName("st_srp_skill_build") + " " + (this.presetBuild(i) + 1);
+      }
+
+      // The loadout's skill build; the active loadout's as the skills window shows it (a build tab
+      // clicked shows at once, SkillBuilds.shown).
+      private function presetBuild(i:int) : int
+      {
+         return i == this._presetAt && SkillBuilds.known ? SkillBuilds.shown() : int(this._presets[i].build);
+      }
+
+      // The level, or why there is none ("": not known yet).
+      private function presetGear(i:int) : String
       {
          var preset:Object = this._presets[i];
          if(!preset.known)
@@ -1267,7 +2138,14 @@ package survarium.player
             var row:DisplayObject = this._presetRows[i] as DisplayObject;
             if(row.hitTestPoint(stageX,stageY,false))
             {
-               this.choosePreset(i);
+               if(this.onPresetRename(i,stageX,stageY))
+               {
+                  this.renamePreset(i);
+               }
+               else
+               {
+                  this.choosePreset(i);
+               }
                return;
             }
             i++;
@@ -1306,6 +2184,11 @@ package survarium.player
             row.mouseChildren = false;
             row.addChild(this.rowText());
             row.addChild(this.rowText());
+            var cell:Sprite = new Sprite();
+            cell.x = TITLE_W - 2 - ROW_PAD - ROW_ICON / 2;
+            cell.y = ROW_H / 2;
+            row.addChild(cell);
+            row.addChild(this.rowRenameIcon());
             row.addEventListener(MouseEvent.ROLL_OVER,this.onPresetRowOver);
             row.addEventListener(MouseEvent.ROLL_OUT,this.onPresetRowOut);
             row.addEventListener(MouseEvent.MOUSE_DOWN,this.onPresetRowDown);
@@ -1353,10 +2236,22 @@ package survarium.player
             nameField.textColor = active ? 16777215 : RoomsLook.LIGHT;
             nameField.x = ROW_PAD;
             nameField.width = nameField.textWidth + 8;
+            this.presetRenameIcon(i).x = ROW_PAD + nameField.textWidth + 4 + RENAME_GAP;
             detailField.text = this.presetDetail(i);
             detailField.textColor = active ? RoomsLook.LIGHT : RoomsLook.GREY;
             detailField.width = detailField.textWidth + 8;
-            detailField.x = TITLE_W - 2 - ROW_PAD - detailField.textWidth - 4;
+            detailField.x = TITLE_W - 2 - ROW_PAD - ROW_ICON - ROW_ICON_GAP - detailField.textWidth - 4;
+            var cell:Sprite = row.getChildAt(2) as Sprite;
+            while(cell.numChildren > 0)
+            {
+               cell.removeChildAt(0);
+            }
+            var icon:DisplayObject = this._presets[i].known ? SkillBuilds.buildIcon(this.presetBuild(i),ROW_ICON) : null;
+            if(icon != null)
+            {
+               icon.alpha = active ? 1 : 0.7;
+               cell.addChild(icon);
+            }
             this.drawPresetRow(i);
             i++;
          }
@@ -1381,6 +2276,7 @@ package survarium.player
             g.drawRect(0,0,3,ROW_H);
             g.endFill();
          }
+         this.presetRenameIcon(i).alpha = i == this._presetRowOver ? 1 : 0.5;
          if(i == this._presetRowDown || i == this._presetRowOver)
          {
             g.beginFill(16777215,i == this._presetRowDown ? PRESS_ALPHA : HOVER_ALPHA);
@@ -1490,7 +2386,13 @@ package survarium.player
       private function onPresetRow(e:MouseEvent) : void
       {
          e.stopPropagation();
-         this.choosePreset(this.presetRowOf(e));
+         var at:int = this.presetRowOf(e);
+         if(this.onPresetRename(at,e.stageX,e.stageY))
+         {
+            this.renamePreset(at);
+            return;
+         }
+         this.choosePreset(at);
       }
       
       // A preset picked: it becomes the active one (its kits put on). The
@@ -1505,7 +2407,7 @@ package survarium.player
          this._presetPending = at;
          this._presetPendingAt = getTimer();
          this.showPresetTitle();
-         this.sendPresets(PRESET_CHOOSE + at + 1);
+         this.askServer(PRESET_CHOOSE + at + 1);
       }
       
       private function lockPresets(locked:Boolean) : void
@@ -1538,7 +2440,7 @@ package survarium.player
             return;
          }
          this._presetsAskedAt = getTimer();
-         this.sendPresets(PRESETS_FIRST);
+         this.askServer(PRESETS_FIRST);
       }
       
       // A maintenance planned: the list again every minute (its minutes, and
@@ -1576,19 +2478,208 @@ package survarium.player
          this.askPresets();
       }
       
-      private function sendPresets(start:int) : void
+      // The skills window's build tab (SkillBuilds.choose): the active loadout carries build n.
+      private function askSkillBuild(build:int) : void
+      {
+         this.askServer(SKILL_BUILD_BASE + build + 1);
+      }
+
+      // The skills window's icon picker (SkillBuilds.pickIcon): build n named by skill s's icon.
+      private function askSkillIcon(build:int, skill:int) : void
+      {
+         this.askServer(SKILL_ICON_BASE + (build + 1) * 1000 + skill);
+      }
+
+      // srp's own request at a reserved start of the ranking's (the presets', a mark). Outside the
+      // game (Ruffle) the call throws: nothing is sent.
+      private function askServer(start:int) : void
       {
          try
          {
-            ExternalInterface.call("request_players_range",start,1);
+            exe("request_players_range",start,1);
          }
          catch(e:Error)
          {
          }
       }
       
+      // `K;<kit id>:<container>:<weapon>,...`, the account's kits in order: each kit's perk slots
+      // (PerkSlotMark's states, a perk each; 0 without the skill), told to the paper doll for the
+      // kit shown.
+      // The perk switch's transition (PerkSwitch.step) and what it says to do, in one go: the
+      // accounts held drawn, then srp's perk states told, so the kit is drawn old or new, never
+      // half of each.
+      private function perkStep(event:int, value:*) : Object
+      {
+         if(this._perkSwitch == null)
+         {
+            this._perkSwitch = new PerkSwitch(this.sendPerk);
+         }
+         var out:Object = this._perkSwitch.step(event,value);
+         // srp's accounts, then its states (of the kit they show), then the paper doll drawn now:
+         // one pass, so no frame shows the new counts with the old states or the other way round.
+         for each(var fill:Object in out.fills)
+         {
+            this.drawParts(this._guesses.server(Guesses.KIT,fill),true);
+         }
+         if(out.tell)
+         {
+            this.tellPerkSlots();
+         }
+         if((out.tell || out.fills.length > 0) && profileItems is UIComponent)
+         {
+            (profileItems as UIComponent).validateNow();
+         }
+         return out;
+      }
+
+      // The perk switch's own sender, the harness's to replace.
+      public function get perkSwitch() : PerkSwitch
+      {
+         if(this._perkSwitch == null)
+         {
+            this._perkSwitch = new PerkSwitch(this.sendPerk);
+         }
+         return this._perkSwitch;
+      }
+
+      private function sendPerk(request:int) : void
+      {
+         this.askServer(PERK_BASE + request);
+      }
+
+      private function takePerks(row:String, answer:int) : void
+      {
+         var kits:Array = [];
+         for each(var entry:String in row.split(","))
+         {
+            var fields:Array = entry.split(":");
+            if(fields.length == 3)
+            {
+               kits.push([uint(fields[0]),[int(fields[1]),int(fields[2])]]);
+            }
+         }
+         this._perks = kits;
+         this.perkStep(PerkSwitch.LIST,answer);
+      }
+
+      private function takeQuickKeys(row:String) : void
+      {
+         var kits:Array = [];
+         for each(var entry:String in row.split(","))
+         {
+            var fields:Array = entry.split(":");
+            var order:Array = fields.length == 2 ? QuickOrder.ofCode(Number(fields[1])) : null;
+            if(order != null)
+            {
+               kits.push([uint(fields[0]),order]);
+            }
+         }
+         this._quickKeys = kits;
+         this.tellQuickKeys(uint(_profileId));
+      }
+
+      // Kit `kit`'s quick keys to the paper doll, with how to set others (srp's place of the kit
+      // among the account's: its `Q` row's order).
+      private function tellQuickKeys(kit:uint) : void
+      {
+         var doll:PaperDollBase = profileItems as PaperDollBase;
+         if(doll == null)
+         {
+            return;
+         }
+         for(var at:int = 0; at < this._quickKeys.length; at++)
+         {
+            if(this._quickKeys[at][0] == kit)
+            {
+               doll.quickKeys(this._quickKeys[at][1],this.quickKeysAsker(at,kit));
+               return;
+            }
+         }
+         doll.quickKeys(null,null);
+      }
+
+      // Asks srp to keep `code` as the kit's quick keys (answered with the list, its `Q` row), and
+      // holds it as the kit's meanwhile.
+      private function quickKeysAsker(at:int, kit:uint) : Function
+      {
+         var self:LocalPlayerProfile = this;
+         return function(code:Number):void
+         {
+            var order:Array = QuickOrder.ofCode(code);
+            if(order == null)
+            {
+               return;
+            }
+            for each(var held:Array in self._quickKeys)
+            {
+               if(held[0] == kit)
+               {
+                  held[1] = order;
+               }
+            }
+            self.askServer(QUICK_KEYS_BASE + at * QUICK_KEYS_KIT + int(code));
+         };
+      }
+
+      // The kit shown's perk slots to its paper doll, with how to ask for others.
+      private function tellPerkSlots() : void
+      {
+         var doll:LocalPaperDoll = profileItems as LocalPaperDoll;
+         if(doll == null)
+         {
+            return;
+         }
+         var at:int = this.perkKit();
+         doll.perkSlots(uint(_profileId),at >= 0 ? this._perks[at][1] : [PerkSlotMark.NONE,PerkSlotMark.NONE],this.askPerkSlot);
+      }
+
+      // The kit shown's place among the account's kits (the `K` row's order); -1: not listed.
+      private function perkKit() : int
+      {
+         var i:int = 0;
+         while(i < this._perks.length)
+         {
+            if(this._perks[i][0] == uint(_profileId))
+            {
+               return i;
+            }
+            i++;
+         }
+         return -1;
+      }
+
+      // A click on a perk's slot: the kit shown's made `state` (PERK_BASE + kit x 10 + perk x 2 +
+      // state), answered with the account and the list.
+      // Whether it was asked: one switch at a time (PerkSwitch); none for a kit not listed.
+      private function askPerkSlot(perk:int, state:int) : Boolean
+      {
+         var at:int = this.perkKit();
+         if(at < 0 || !this.perkStep(PerkSwitch.ASK,{
+            "request":at * 10 + perk * 2 + state,
+            "kit":uint(_profileId)
+         }).accepted)
+         {
+            return false;
+         }
+         // No answer in time: what is held is drawn.
+         if(this._perkWait == null)
+         {
+            this._perkWait = new Timer(PerkSwitch.WAIT_MS,1);
+            this._perkWait.addEventListener(TimerEvent.TIMER_COMPLETE,this.onPerkWait);
+         }
+         this._perkWait.reset();
+         this._perkWait.start();
+         return true;
+      }
+
+      private function onPerkWait(e:TimerEvent) : void
+      {
+         this.perkStep(PerkSwitch.TIMEOUT,null);
+      }
+
       // `P2;L;<done>;<preset>;<active>;<blocks>;<minutes>`, then `<preset>;<saved>;<level>`
-      // each, then `U;<item id>:<presets>,...` rows.
+      // each, then the `K;` row (takePerks), then `U;<item id>:<presets>,...` rows.
       private function takePresets(rows:Array) : void
       {
          var head:Array = String(rows[0].nickname).split(";");
@@ -1606,14 +2697,13 @@ package survarium.player
             this._presetAt = active;
          }
          var uses:Object = {};
-         var usesRows:String = "";
+         var buildRows:Array = [];
          var i:int = 1;
          while(i < rows.length)
          {
             var name:String = String(rows[i].nickname);
             if(name.indexOf("U;") == 0)
             {
-               usesRows += name + "\n";
                var entries:Array = name.substr(2).split(",");
                var k:int = 0;
                while(k < entries.length)
@@ -1628,6 +2718,26 @@ package survarium.player
                i++;
                continue;
             }
+            if(name.indexOf(SKILL_BUILD_ROW) == 0)
+            {
+               buildRows.push(name);
+               i++;
+               continue;
+            }
+            if(name.indexOf(QUICK_KEYS_ROW) == 0)
+            {
+               this.takeQuickKeys(name.substr(QUICK_KEYS_ROW.length));
+               i++;
+               continue;
+            }
+            if(name.indexOf(PERKS_ROW) == 0)
+            {
+               // A perk switch's answer (`done` 3 set, 4 refused) names its request in `preset`.
+               var perkDone:int = int(head[2]);
+               this.takePerks(name.substr(PERKS_ROW.length),perkDone == PERK_SET || perkDone == PERK_REFUSED ? int(head[3]) : -1);
+               i++;
+               continue;
+            }
             var f:Array = name.split(";");
             var at:int = int(f[0]) - 1;
             if(at >= 0 && at < PRESET_COUNT && f.length >= 3)
@@ -1635,21 +2745,22 @@ package survarium.player
                this._presets[at] = {
                   "known":true,
                   "saved":f[1] == "1",
-                  "level":int(f[2])
+                  "level":int(f[2]),
+                  "build":(f.length > 3 ? int(f[3]) - 1 : 0)
                };
             }
             i++;
          }
-         this._presetUses = uses;
-         // The inventory's loadout badges follow (ItemRendererInv): drawn
-         // again when the uses changed.
-         if(usesRows != this._presetUsesRows)
+         // The skills window's builds: the active loadout's, each build's ranks, the answer to a tab.
+         var answered:int = int(head[2]);
+         SkillBuilds.take(SkillBuilds.parseRows(buildRows),int(this._presets[this._presetAt].build),answered,int(head[3]) - 1);
+         // The inventory's loadout badges follow (ItemRendererInv): the tiles of the items whose
+         // uses, as shown, changed drawn again.
+         this._usesServer = uses;
+         var badges:Array = this.showUses();
+         if(this._playerInventory != null)
          {
-            this._presetUsesRows = usesRows;
-            if(this._playerInventory != null)
-            {
-               this._playerInventory.invalidateList();
-            }
+            this._playerInventory.redrawItems(badges,false);
          }
          this._presetsSeen = true;
          if(this._presetsRetry != null)

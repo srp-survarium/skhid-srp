@@ -19,7 +19,7 @@ set STARTED=
 if not defined STARTED goto locked
 if errorlevel 1 exit /b 1
 
-rem 4. Play, as the launcher starts the game (the language is the game's own).
+rem 5. Play, as the launcher starts the game (the language is the game's own).
 rem It must start in game\binaries\x86: the game finds its certificate from there.
 cd /d "game\binaries\x86"
 start "" survarium_skhid.exe -minimum_resources_memory_size=768
@@ -70,7 +70,13 @@ echo Cannot reach %URL%: the addresses written into this file are used.
 
 rem 2. The original game, when it is missing: 2.9 GB download, about 10 GB
 rem free needed. Its addresses are tried in their order; a download that
-rem broke off goes on at the next one from the bytes it has.
+rem broke off goes on at the next one from the bytes it has. With a base
+rem written into this file (a `#skhid-file resources.db.base_<n>` line: the
+rem one resources.db this release's game mounts, step 3), the game's own
+rem resources.db is not unpacked.
+set BASE=
+findstr /b /c:"#skhid-file resources.db.base_" "%SKHID_BAT%" >nul && set BASE=1
+if defined BASE if exist "game\binaries\x86\survarium.exe" goto game_done
 if exist "game\resources.db" if exist "game\binaries\x86\survarium.exe" goto game_done
 set ARCHIVE=game\.skhid-game.7z
 echo Downloading Survarium 0.26g (2.9 GB)...
@@ -79,16 +85,28 @@ call :ps || goto failed
 echo Unpacking Survarium 0.26g...
 set STAGE=game\.skhid-extract
 if exist "%STAGE%" rmdir /s /q "%STAGE%"
-"game\binaries\x86\7zr.exe" x "%ARCHIVE%" -o"%STAGE%" -y "Survarium/game/resources.db" "Survarium/game/binaries/x86/survarium.exe" "Survarium/game/resources/sources/splash_screens/development_engine.bmp" || goto failed
+set OWN_DB="Survarium/game/resources.db"
+if defined BASE set OWN_DB=
+"game\binaries\x86\7zr.exe" x "%ARCHIVE%" -o"%STAGE%" -y %OWN_DB% "Survarium/game/binaries/x86/survarium.exe" "Survarium/game/resources/sources/splash_screens/development_engine.bmp" || goto failed
 if not exist "game\resources\sources\splash_screens" mkdir "game\resources\sources\splash_screens"
-move /y "%STAGE%\Survarium\game\resources.db" "game\resources.db" >nul || goto failed
+if not defined BASE move /y "%STAGE%\Survarium\game\resources.db" "game\resources.db" >nul || goto failed
 move /y "%STAGE%\Survarium\game\binaries\x86\survarium.exe" "game\binaries\x86\survarium.exe" >nul || goto failed
 move /y "%STAGE%\Survarium\game\resources\sources\splash_screens\development_engine.bmp" "game\resources\sources\splash_screens\" >nul || goto failed
 rmdir /s /q "%STAGE%"
 del "%ARCHIVE%"
 :game_done
 
-rem 3. resources.db's patches: exactly the ones the server lists (or, when it
+rem 3. The base, when this file names one: game\resources.db is that one file
+rem (told by its size; downloaded whole and checked by its SHA-256 otherwise,
+rem then put in place). The launcher's updater makes it of the files a game
+rem has instead of downloading it: with an older game here, Skhid.bat is the
+rem shorter way.
+if not defined BASE goto base_done
+set SKHID_STEP=base
+call :ps || goto failed
+:base_done
+
+rem 4. resources.db's patches: exactly the ones the server lists (or, when it
 rem cannot be reached, the ones written into this file).
 echo Checking the game's patches...
 set SKHID_STEP=patches
@@ -309,7 +327,36 @@ function Show-Failed([string]$what) {
     foreach ($failure in $script:failures) { Write-Host "  $failure" }
 }
 
+# The base written into this file (`resources.db.base_<n>`): its name and
+# row, or $null.
+function Get-Base {
+    $own = Get-BuiltIn
+    $name = @($own.Keys | Where-Object { $_ -like 'resources.db.base_*' })[0]
+    if ($name) { [pscustomobject]@{ Name = $name; Revision = ($name -replace '^resources\.db\.base_', ''); File = $own[$name] } }
+}
+
 function Invoke-Step {
+    if ($env:SKHID_STEP -eq 'base') {
+        $base = Get-Base
+        $place = Join-Path $here 'game\resources.db'
+        if ((Test-Path -LiteralPath $place) -and (Get-Item -LiteralPath $place).Length -eq $base.File.Size) {
+            $global:skhidStatus = 0
+            return
+        }
+        Write-Host ("Downloading the game's resources ({0:N1} GB)..." -f ($base.File.Size / 1GB))
+        $part = 'game\.skhid-base.' + $base.File.Sha + '.part'
+        if (-not (Get-File 'skhid-base' $part $base.File.Sha $base.File.Size $base.File.Urls)) {
+            Show-Failed "The game's resources"
+            return
+        }
+        Move-Item -LiteralPath (Join-Path $here $part) -Destination $place -Force
+        # The patches the base holds.
+        Get-ChildItem (Join-Path $here 'game\resources.db.patch_*') |
+            Where-Object { [int]($_.Name -replace '\D', '') -le [int]$base.Revision } |
+            Sort-Object { [int]($_.Name -replace '\D', '') } | Remove-Item
+        $global:skhidStatus = 0
+        return
+    }
     if ($env:SKHID_STEP -eq 'game') {
         $urls = $null
         $offered = Get-ServerJson '/game'
@@ -332,7 +379,9 @@ function Invoke-Step {
     # updated, and the game may need newer patches than it names.
     $files = @()
     if ($env:SKHID_ONLINE) {
-        $list = Get-ServerJson '/patches'
+        # Over a base the server gives its list only to who names the base.
+        $base = Get-Base
+        $list = Get-ServerJson ('/patches' + $(if ($base) { '?base=' + $base.Revision } else { '' }))
         if ($null -eq $list) {
             Write-Host "The list of the game's patches cannot be had from $($env:URL)."
             return
@@ -350,10 +399,16 @@ function Invoke-Step {
             return
         }
     }
-    foreach ($file in $files) {
+    # What is missing or damaged first, so that each download says which of how many.
+    $missing = @($files | Where-Object {
+        $place = Join-Path $here ('game\' + $_.Name)
+        -not ((Test-Path -LiteralPath $place) -and (Get-Sha $place) -eq $_.Sha)
+    })
+    $number = 0
+    foreach ($file in $missing) {
         $place = Join-Path $here ('game\' + $file.Name)
-        if ((Test-Path -LiteralPath $place) -and (Get-Sha $place) -eq $file.Sha) { continue }
-        Write-Host ('Downloading ' + $file.Name + '...')
+        $number++
+        Write-Host ('Downloading ' + $file.Name + ' (' + $number + '/' + $missing.Count + ')...')
         if (-not (Get-File $file.Name ('game\' + $file.Name + '.part') $file.Sha $file.Size $file.Urls)) {
             Show-Failed $file.Name
             return

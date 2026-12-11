@@ -20,6 +20,7 @@ package survarium.controls
    import survarium.constants.ItemCategory;
    import survarium.constants.QuickSlotSize;
    import survarium.data.LocalizationData;
+   import survarium.upgrade.UpgradeWindow;
    
    public class ItemCompare extends MovieClip
    {
@@ -93,14 +94,44 @@ package survarium.controls
          }
       }
       
-      // A card property a modifier of another property changes: a weapon's aim-time roll (102,
-      // 2070..2074) scales its aim time (133, parameters/aim_time) since weapon-rolls-1.
-      private static const MODIFIED_BY:Object = {133:102};
+      // The card properties modifiers of other properties change: a weapon's aim-time roll (102,
+      // 2070..2074) scales its aim time (133, parameters/aim_time) since weapon-rolls-1; the armour
+      // roll (6) adds to every zone of an armour piece (armour-zones-1), and a backpack's back-armour
+      // roll (186) to the back.
+      private static const MODIFIED_BY:Object = {133:[102],194:[6],195:[6,186],196:[6],197:[6],198:[6],199:[6],200:[6],201:[6]};
 
       // Whether a modifier of `modifierProp` changes the card property `prop`.
       private static function modifies(modifierProp:int, prop:int) : Boolean
       {
-         return modifierProp == prop || MODIFIED_BY[prop] === modifierProp;
+         return modifierProp == prop || MODIFIED_BY[prop] != null && MODIFIED_BY[prop].indexOf(modifierProp) != -1;
+      }
+
+      // An armour piece's bullet armour (armour-zones-1): one line (6) where its zones are alike,
+      // else a line a zone it covers (194 chest & neck .. 201 face).
+      private static const ARMOUR:int = 6, FIRST_ZONE:int = 194, LAST_ZONE:int = 201;
+
+      // `item`'s properties beside `other`'s (of its category): where `other` has a line a zone and
+      // `item` one armour line, that line as those zones, each with its armour, so the two cards
+      // compare zone by zone (a piece of a category covers the zones another of it does).
+      private static function byZone(item:Object, other:Object) : Array
+      {
+         var zones:Array = [];
+         var prop:Object;
+         for each(prop in other.properties)
+         {
+            if(prop.prop_id >= FIRST_ZONE && prop.prop_id <= LAST_ZONE) zones.push(prop.prop_id);
+         }
+         var rows:Array = [];
+         for each(prop in item.properties)
+         {
+            if(prop.prop_id != ARMOUR || zones.length == 0)
+            {
+               rows.push(prop);
+               continue;
+            }
+            for each(var zone:int in zones) rows.push({prop_id:zone,prop_value:prop.prop_value});
+         }
+         return rows;
       }
 
       public static function setPropsDescriptor(descriptor:PropertiesDescriptor) : void
@@ -267,7 +298,8 @@ package survarium.controls
             var modifierProp:Object;
             var propValue:Number;
             var modifierDescription:Object;
-            var modifierList:Object = owner.modifiers;
+            // held Alt, a weapon's fitted device and grip count as its rolls (UpgradeWindow.withFitted)
+            var modifierList:Object = effects != null && owner.isWeapon ? UpgradeWindow.withFitted(owner) : owner.modifiers;
             if(modifierList)
             {
                for each(modifierEntry in modifierList)
@@ -336,8 +368,9 @@ package survarium.controls
             _diff.indicator.setChange(null,null);
          }
          // What one unit takes of a pocket (docs/notes/one-pocket-a-type.md, "The pocket's units
-         // shown"): 1, the RGD-5's 2, a booster's whole pocket; less is better. The first row.
-         var depth:int = pocketDepth(this._primary);
+         // shown"): 1, the RGD-5's 2, a Bear Trap trap's 1.5, a booster's whole pocket; less is
+         // better. The first row.
+         var depth:Number = pocketDepth(this._primary);
          if(depth > 0 && index < indicators)
          {
             modifier_value = 0;
@@ -353,7 +386,7 @@ package survarium.controls
          // Held Alt over a medicine: under its own lines, what the medical skills do while it is
          // active or as it heals (MatchEffects.medicineSkillLines). They keep their rows: with
          // more to show than the card's rows, it is the stat rows before the weight that go.
-         var skillLines:Array = effects != null && medical ? effects.medicineSkillLines(this._primary) : [];
+         var skillLines:Array = effects == null ? [] : medical ? effects.medicineSkillLines(this._primary) : effects.technicalSkillLines(this._primary);
          for each(var s:Object in fitted(cardRows(ownOnly),ammoDetails,weaponDetails,indicators - index - skillLines.length))
          {
             if(ammoDetails || weaponDetails && s.prop_id == 24) continue;
@@ -371,8 +404,8 @@ package survarium.controls
                {
                   initPropValues(_valueObject,this._primary);
                   // A stat only the compared item has (cardRows): the item has none of it, so it
-                  // is 0 held Alt too. The skills change what an item has (Potent Painkiller
-                  // gave a medkit beside a painkiller "Pain protection 0 -> 3%").
+                  // is 0 held Alt too. The skills change what an item has (Potent Painkiller,
+                  // when it added protection, gave a medkit beside a painkiller "Pain protection 0 -> 3%").
                   if(_valueObject.absent)
                   {
                      _value = base_value = 0;
@@ -392,19 +425,17 @@ package survarium.controls
                }
             }
          }
-         // Held Alt over a medicine: below its own lines, what the medical skills do while it is
-         // active or as it heals (MatchEffects.medicineSkillLines), "100 -> in a match" in %.
-         if(effects != null && medical)
+         // Held Alt: below its own lines, what the skills do with it (MatchEffects.medicineSkillLines,
+         // technicalSkillLines), "100 -> in a match" in %, or a value with its own postfix.
+         for each(var line:Object in skillLines)
          {
-            for each(var line:Object in skillLines)
-            {
-               if(index == indicators) break;
-               modifier_value = 0;
-               initIndicatorValues(this._indicator[index],{prop_id:-1,prop_name:line.name,postfix:"%",min_value:0,max_value:200,
-                  direction:line.higherIsBetter ? PropertyDirection.HIGHER_IS_BETTER : PropertyDirection.LOWER_IS_BETTER},line.after,line.after);
-               _diff.indicator.setChange(MatchEffects.change(line.before,line.after,2) + "%",MatchEffects.verdict(line.before,line.after,line.higherIsBetter));
-               index++;
-            }
+            if(index == indicators) break;
+            var linePostfix:String = line.postfix != null ? line.postfix : "%";
+            modifier_value = 0;
+            initIndicatorValues(this._indicator[index],{prop_id:-1,prop_name:line.name,postfix:linePostfix,min_value:0,max_value:200,
+               direction:line.higherIsBetter ? PropertyDirection.HIGHER_IS_BETTER : PropertyDirection.LOWER_IS_BETTER},line.after,line.after);
+            _diff.indicator.setChange(MatchEffects.change(line.before,line.after,2) + linePostfix,MatchEffects.verdict(line.before,line.after,line.higherIsBetter));
+            index++;
          }
          while(index < indicators)
          {
@@ -430,7 +461,7 @@ package survarium.controls
             }
             index++;
          }
-         for each(s in weightLast(this._secondary.properties))
+         for each(s in weightLast(byZone(this._secondary,this._primary)))
          {
             if(ammoDetails || weaponDetails && s.prop_id == 24) continue;
             _valueObject = s;
@@ -462,7 +493,7 @@ package survarium.controls
                }
             }
          }
-         var theirs:int = pocketDepth(this._secondary);
+         var theirs:Number = pocketDepth(this._secondary);
          index = 0;
          while(theirs > 0 && index < indicators)
          {
@@ -497,12 +528,12 @@ package survarium.controls
          var theirs:Array = [];
          var prop:Object;
          var mine:Object = {};
-         for each(prop in this._primary.properties)
+         for each(prop in byZone(this._primary,other))
          {
             own.push(prop);
             if(mine[prop.prop_id] == undefined) mine[prop.prop_id] = prop;
          }
-         for each(prop in other.properties) theirs.push(prop);
+         for each(prop in byZone(other,this._primary)) theirs.push(prop);
          var otherLeads:Boolean = theirs.length > own.length || theirs.length == own.length && int(other.dictId) < int(this._primary.dictId);
          var rows:Array = [];
          var seen:Object = {};
@@ -561,12 +592,12 @@ package survarium.controls
 
       // The pocket units one of `item` takes: all of them (MAX_POCKET_UNITS) for an item that
       // fills a pocket; 0 for an item that goes in no pocket.
-      private static function pocketDepth(item:Object) : int
+      private static function pocketDepth(item:Object) : Number
       {
          if(item == null || item.category != ItemCategory.MEDKITS && item.category != ItemCategory.BOOBY_TRAPS && item.category != ItemCategory.GRENADES)
             return 0;
          if(item.quickSlotItemSize == QuickSlotSize.WHOLE) return PlayerInfo.MAX_POCKET_UNITS;
-         return item.quickSlotItemSize == QuickSlotSize.PAIR ? 2 : 1;
+         return PlayerInfo.itemUnits(item.category,item.quickSlotItemSize);
       }
    }
 }

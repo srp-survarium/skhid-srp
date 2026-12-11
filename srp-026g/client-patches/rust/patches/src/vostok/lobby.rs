@@ -104,6 +104,19 @@ impl MuteChoice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotConnected;
 
+/// `client`'s lobby connection is up: a lobby sender would send now.
+///
+/// # Safety
+/// `client` is a live lobby client, read on its thread.
+pub(super) unsafe fn sending(client: raw::LobbyClient) -> bool {
+    // SAFETY: the lobby client's connection slot and connection, read as
+    // every messaging sender reads them first (0x28C1B6..0x28C1D6).
+    unsafe {
+        client.link().and_then(|link| link.connection())
+            .is_some_and(|connection| SENDING.contains(&*connection.state()))
+    }
+}
+
 /// The lobby of a match's network client.
 pub struct Lobby<'t> {
     client: raw::NetworkClient,
@@ -117,11 +130,12 @@ impl<'t> Lobby<'t> {
 
     /// The name of the player at `place`, when the match has that place.
     pub fn place_name(&self, place: Place) -> Option<&CStr> {
-        // SAFETY: the network client's options and their places live as long
-        // as the client, on the hook's thread; a place below the count is one
-        // of the array, its name a C string in its 64 bytes.
+        // SAFETY: the network client's options (its own virtual, a live and a
+        // replay client alike) and their places live as long as the client,
+        // on the hook's thread; a place below the count is one of the array,
+        // its name a C string in its 64 bytes.
         unsafe {
-            let options = self.client.options_holder()?.options();
+            let options = raw::engine_match_options(Some(self.client))?;
             if place.get() >= *options.places() {
                 return None;
             }
@@ -138,12 +152,9 @@ impl<'t> Lobby<'t> {
 
     /// The lobby connection is up: a messaging sender would send now.
     fn connected(&self) -> bool {
-        // SAFETY: the lobby client's connection slot and connection, read as
-        // every messaging sender reads them first (0x28C1B6..0x28C1D6).
-        unsafe {
-            self.client.lobby().link().and_then(|link| link.connection())
-                .is_some_and(|connection| SENDING.contains(&*connection.state()))
-        }
+        // SAFETY: the lobby client inside the network client (0x219960),
+        // alive on the hook's thread.
+        unsafe { sending(self.client.lobby()) }
     }
 
     /// `name` is on the friend list the lobby pushed (by the name, ignoring

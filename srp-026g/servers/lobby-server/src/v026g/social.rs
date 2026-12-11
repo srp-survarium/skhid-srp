@@ -68,13 +68,15 @@ use udp_transport::relay::Peer;
 use std::time::{Duration, Instant};
 
 use session::v026g::{Account, quests, wire};
-use session::{LockExt, Squad, SquadError};
+use session::client_text::Escaped;
+use session::{LockExt, Squad, SquadError, SquadEvent};
 use survarium::v026g::lobby::requests::{ClientMessage, FriendshipAction, id};
 use survarium::v026g::lobby::{
     self, Friend, KIT_READY, LobbyPick, ServerMessage, SquadMember, SquadPicks, WireError, channel, important, sender,
 };
 
 use super::core::{Core, Who};
+use super::room_chat::{HistoryAsk, Place};
 
 /// Chat lines a player may send at once, and how many more a second.
 ///
@@ -114,6 +116,50 @@ pub(super) fn idle_removed_text(name: &str, language: Option<u8>) -> String {
         Some(3) => format!("{name} wurde wegen AFK aus dem Match entfernt"),
         Some(4) => format!("{name} został wyrzucony z meczu za AFK"),
         _ => format!("{name} was kicked for being AFK"),
+    }
+}
+
+/// System chat notice when a player is kicked from a bot match and placed on
+/// PvB re-queue cooldown.
+pub(super) fn pvb_kicked_cooldown_text(cooldown_s: u64, language: Option<u8>) -> String {
+    match language {
+        Some(1) => format!(
+            "Вы исключены из матча с ботами за бездействие. Повторный вход в PvB доступен через {cooldown_s} с."
+        ),
+        Some(2) => format!(
+            "Вас виключено з матчу з ботами за бездіяльність. Повторний вхід у PvB доступний через {cooldown_s} с."
+        ),
+        Some(3) => format!(
+            "Du wurdest wegen Inaktivität aus dem Bot-Match entfernt. PvB-Abklingzeit: {cooldown_s} s."
+        ),
+        Some(4) => format!(
+            "Zostałeś wyrzucony z meczu z botami za brak aktywności. Ponowne wejście do PvB za {cooldown_s} s."
+        ),
+        _ => format!(
+            "You were kicked from the bot match for inactivity. PvB re-queue cooldown: {cooldown_s}s."
+        ),
+    }
+}
+
+/// System chat notice when a player tries to start a solo PvB match or a
+/// private room with bots while on PvB AFK cooldown.
+pub(super) fn pvb_cooldown_text(remaining_s: u64, language: Option<u8>) -> String {
+    match language {
+        Some(1) => format!(
+            "Бои с ботами временно недоступны после кика за бездействие (осталось {remaining_s} с)."
+        ),
+        Some(2) => format!(
+            "Бої з ботами тимчасово недоступні після кіку за бездіяльність (залишилось {remaining_s} с)."
+        ),
+        Some(3) => format!(
+            "Bot-Matches sind nach einem Inaktivitäts-Kick noch {remaining_s} s gesperrt."
+        ),
+        Some(4) => format!(
+            "Mecze z botami są tymczasowo zablokowane po wyrzuceniu za brak aktywności (pozostało {remaining_s} s)."
+        ),
+        _ => format!(
+            "Bot matches are on cooldown after an inactivity kick ({remaining_s}s remaining)."
+        ),
     }
 }
 
@@ -331,6 +377,32 @@ impl Core<'_> {
         let Some(player) = self.player_mut(who.addr) else {
             return;
         };
+        // The room's channel from a match is its hud's (no tab of a match's
+        // chat sends on it), and a hud's ask is never a chat line: also for
+        // a muted player, and not charged to the allowance (a retry is
+        // answered only with "done").
+        if channel == channel::ROOM {
+            match (player.in_match, HistoryAsk::parse(body)) {
+                (Some(match_id), Some(ask)) => {
+                    log::info!("{}: hud asks {ask:?} in match {match_id:#x}", who.name);
+                    self.match_history(who, match_id, ask);
+                    return;
+                }
+                (Some(match_id), None) => {
+                    log::info!(
+                        "{}: no hud ask on channel 10 in match {match_id:#x}",
+                        who.name
+                    );
+                    return;
+                }
+                // A hud's retry come after its match: nothing to answer.
+                (None, Some(ask)) => {
+                    log::info!("{}: hud asks {ask:?} after its match", who.name);
+                    return;
+                }
+                (None, None) => {}
+            }
+        }
         let earned = now.saturating_duration_since(player.chat_at).as_secs_f32() * CHAT_PER_SECOND;
         player.chat_allowance = (player.chat_allowance + earned).min(CHAT_BURST);
         player.chat_at = now;
@@ -340,11 +412,6 @@ impl Core<'_> {
         }
         player.chat_allowance -= 1.0;
         let (in_match, session_id) = (player.in_match, player.session_id);
-        // Private HUD control over the existing room channel, never a room chat line.
-        if channel == channel::ROOM && body.starts_with("#mode-intro:") {
-            self.mode_introduction(who, body);
-            return;
-        }
         // The admin's chat mute: on every channel, nobody gets the line; the
         // sender gets the mute's notice instead, said by itself.
         if let Some(ban) = self.store.chat_ban(who.account_id) {
@@ -368,7 +435,7 @@ impl Core<'_> {
         }
         // A room's own channel: its members (`room_chat`).
         if channel == channel::ROOM {
-            self.room_say(who, body);
+            self.room_say(who, body, now);
             return;
         }
 
@@ -399,7 +466,7 @@ impl Core<'_> {
                     }
                     channel::SQUAD => squad
                         .as_ref()
-                        .is_some_and(|squad| squad.members.contains(&other.account_id)),
+                        .is_some_and(|squad| squad.members().contains(&other.account_id)),
                     // The clan (3) and the clan team (9).
                     channel::CLAN | channel::CLAN_TEAM => clan_mates
                         .as_ref()
@@ -417,44 +484,125 @@ impl Core<'_> {
             self.player_not_found(who, receiver, now);
             return;
         }
-        let tag = self.clan_tag_of(who.account_id);
+        let line = self.line_of(who, body, now);
         let mut reached = 0;
         for (addr, account_id) in recipients {
             let Some(body) = self.chat_body(account_id, who.account_id, body) else {
                 continue;
             };
-            self.send(
-                addr,
-                lobby::chat_text(
-                    sender::ACCOUNT,
-                    who.account_id,
-                    &who.name,
-                    &tag,
-                    channel,
-                    body,
-                ),
-            );
+            self.send(addr, line.message(channel, body));
             reached += 1;
         }
         log::info!(
             "Chat from {} on channel {channel} reached {reached} player(s)",
             who.name
         );
+        // The general channel and a match's all-chat are kept where they
+        // were said (`room_chat::Place`).
+        let place = match (channel, in_match) {
+            (channel::GENERAL, _) => Some(Place::General),
+            (channel::MATCH, Some(match_id)) => Some(self.match_place(who.account_id, match_id)),
+            _ => None,
+        };
+        if let Some(place) = place {
+            self.keep_line(place, who, line);
+        }
+    }
+
+    /// A game that signed in anew is given the general chat's view (but an
+    /// ignored sender's lines), the oldest first, as players' lines, each
+    /// with the time it was said ([`lobby::kept_chat_text`]); one that
+    /// connected again has them already. They come while the game shows its
+    /// lobby: the sign-in's answer is what they follow.
+    pub(super) fn general_history(&mut self, addr: Peer, account_id: u32, now: Instant) {
+        let lines: Vec<ServerMessage> = self
+            .general_chat
+            .iter()
+            .filter_map(|line| {
+                self.chat_body(account_id, line.from, &line.body)
+                    .map(|body| line.general_kept(body, now))
+            })
+            .collect();
+        for line in lines {
+            self.send(addr, line);
+        }
+    }
+
+    /// Sends a personal System chat line on `channel::GENERAL` explaining the
+    /// remaining PvB AFK cooldown.
+    pub(super) fn pvb_send_cooldown_notice(&mut self, addr: Peer, remaining: Duration) {
+        let Some(language) = self.player(addr).map(|player| player.language) else {
+            return;
+        };
+        let seconds = remaining.as_secs().max(1);
+        let text = pvb_cooldown_text(seconds, language);
+        let line = lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::GENERAL, &text);
+        self.send(addr, line);
     }
 
     /// The player of `account_id`, `name` in the match, was removed from
-    /// the match server's match `match_id` for being idle (anti-AFK,
-    /// `docs/notes/anti-afk.md`; the owner's of 2026-11-02: "both in general
-    /// chat and in a match"). One line on the match's channel to everyone
-    /// the lobby sent to that match but the removed player, and one on the
-    /// general channel to everyone who subscribed to it, the removed player
-    /// too (its lobby has it when it is back). A server's line: an account
-    /// line of id 0 named "System" (the owner's of 2026-11-02: "it can be
-    /// System name"; [`SYSTEM_NAME`], the same in every language), its
-    /// text in each receiver's language ([`idle_removed_text`]).
-    pub(super) fn idle_removed(&mut self, match_id: u32, account_id: u32, name: &str) {
+    /// the match server's match `match_id` for being idle (anti-AFK or PvB
+    /// zero-activity).
+    ///
+    /// For normal PvP (`!vs_bots`), sends one line on the match's channel to
+    /// everyone in that match except the removed player, and one on general
+    /// chat to everyone subscribed.
+    ///
+    /// For bot matches (`vs_bots`), applies the per-account PvB re-queue
+    /// cooldown (`SRP_PVB_AFK_COOLDOWN_S`), tells other humans in the same
+    /// bot room on the match channel, and notifies the removed player on
+    /// general chat without broadcasting to unrelated players.
+    pub(super) fn idle_removed(
+        &mut self,
+        match_id: u32,
+        account_id: u32,
+        name: &str,
+        vs_bots: bool,
+        now: Instant,
+    ) {
         let running = self.running_id(match_id);
         let subscribed = |id: u32| id != 0 && id != u32::MAX;
+        if vs_bots {
+            let cooldown = self.settings.pvb.afk_cooldown;
+            if !cooldown.is_zero() {
+                self.pvb_cooldowns.insert(account_id, now + cooldown);
+            }
+            let mut match_lines = Vec::new();
+            let mut self_notice = None;
+            for addr in self.players() {
+                let Some(player) = self.player(addr) else {
+                    continue;
+                };
+                let language = player.language;
+                if player.account_id == account_id {
+                    self_notice = Some((addr, language));
+                } else if running.is_some() && player.in_match == running {
+                    match_lines.push((addr, language));
+                }
+            }
+            log::info!(
+                "{name} (account {account_id}) was removed from bot match {match_id:#x} for inactivity; \
+                 PvB cooldown {} s",
+                cooldown.as_secs()
+            );
+            for (addr, language) in match_lines {
+                let text = idle_removed_text(name, language);
+                let line =
+                    lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::MATCH, &text);
+                self.send(addr, line);
+            }
+            if let Some((addr, language)) = self_notice {
+                let text = if cooldown.is_zero() {
+                    idle_removed_text(name, language)
+                } else {
+                    pvb_kicked_cooldown_text(cooldown.as_secs(), language)
+                };
+                let line =
+                    lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::GENERAL, &text);
+                self.send(addr, line);
+            }
+            return;
+        }
         let mut lines = Vec::new();
         for addr in self.players() {
             let Some(player) = self.player(addr) else {
@@ -575,6 +723,8 @@ impl Core<'_> {
         text: &str,
         now: Instant,
     ) {
+        // The name as the client sent it, for the log.
+        let named = Escaped(target_name);
         let request = |to| Request {
             from: who.account_id,
             from_name: who.name.clone(),
@@ -589,12 +739,12 @@ impl Core<'_> {
                     return;
                 };
                 if !player.friend_requests.take(now) {
-                    log::info!("{}: too many friend requests; one to {target_name} dropped", who.name);
+                    log::info!("{}: too many friend requests; one to {named} dropped", who.name);
                     return;
                 }
                 let in_match = player.in_match.is_some();
                 let Some(target) = self.account_named(target_name, who.account_id) else {
-                    log::info!("{}: no player {target_name} to befriend", who.name);
+                    log::info!("{}: no player {named} to befriend", who.name);
                     // From a match (the Tab list's menu: a bot's place has no
                     // account) the lobby's message box would come up only
                     // back in the lobby, for a player long gone: none.
@@ -615,7 +765,7 @@ impl Core<'_> {
             important::SQUAD_INVITE | important::SQUAD_INVITE_ACCEPTED => {
                 let Some(target) = self.squad_player_named(target_name, who.account_id) else {
                     log::info!(
-                        "{}: squad message {kind} not sent: {target_name} is not a unique player in the lobby",
+                        "{}: squad message {kind} not sent: {named} is not a unique player in the lobby",
                         who.name
                     );
                     // The invite is the player's own act; the acceptance
@@ -627,7 +777,7 @@ impl Core<'_> {
                 };
                 if self.ignores(target, who.account_id) {
                     log::info!(
-                        "{}: squad message {kind} not sent: {target_name} ignores it",
+                        "{}: squad message {kind} not sent: {named} ignores it",
                         who.name
                     );
                     return;
@@ -637,7 +787,7 @@ impl Core<'_> {
                 // none then; the game has no text for it (§9.2).
                 if kind == important::SQUAD_INVITE && self.store.squads().is_full(who.account_id) {
                     log::info!(
-                        "{}: squad invite to {target_name} not sent: its squad is full",
+                        "{}: squad invite to {named} not sent: its squad is full",
                         who.name
                     );
                 } else if kind == important::SQUAD_INVITE {
@@ -659,7 +809,7 @@ impl Core<'_> {
                     invite.accepted_text = Some(text.to_owned());
                 } else {
                     log::info!(
-                        "{} said it joined {target_name}'s squad without an invite; not passed on",
+                        "{} said it joined {named}'s squad without an invite; not passed on",
                         who.name
                     );
                 }
@@ -689,9 +839,11 @@ impl Core<'_> {
         }
         if request.kind == important::SQUAD_INVITE {
             log::info!("{} accepted {}'s squad invite", who.name, request.from_name);
-            self.store
-                .squads()
-                .invite_accepted(request.from, who.account_id);
+            let invite = SquadEvent::InviteAccepted {
+                inviter: request.from,
+                invited: who.account_id,
+            };
+            let _ = self.store.squad(invite);
             // Its "membership accepted" came first, as a client sends it:
             // the inviter gets it now, and its client adds the player.
             if let Some(text) = request.accepted_text {
@@ -914,20 +1066,31 @@ impl Core<'_> {
     /// refusal means the client's picture of the squad was old: it is sent
     /// the squad as it is.
     pub(super) fn squad_action(&mut self, who: &Who, message: &ClientMessage) {
-        let squads = self.store.squads();
         let me = who.account_id;
-        let result = match message {
-            ClientMessage::DisbandSquad => squads.disband(me),
-            ClientMessage::AddSquadMember { name } => match self.squad_player_named(name, me) {
-                Some(member) => squads.add(me, member).map(drop),
-                None => Err(SquadError::NotInvited),
-            },
-            ClientMessage::DropSquadMember { account_id } => squads.drop_member(me, *account_id),
-            ClientMessage::LeaveSquad => squads.leave(me),
+        let event = match message {
+            ClientMessage::DisbandSquad => Ok(SquadEvent::Disband { commander: me }),
+            ClientMessage::AddSquadMember { name } => self
+                .squad_player_named(name, me)
+                .map(|member| SquadEvent::Add {
+                    commander: me,
+                    member,
+                })
+                .ok_or(SquadError::NotInvited),
+            ClientMessage::DropSquadMember { account_id } => Ok(SquadEvent::Drop {
+                commander: me,
+                member: *account_id,
+            }),
+            ClientMessage::LeaveSquad => Ok(SquadEvent::Leave { account_id: me }),
             _ => return,
         };
+        let result = event.and_then(|event| self.store.squad(event));
         match result {
-            Ok(()) => log::info!("{}: squad change {message:?}", who.name),
+            Ok(()) => {
+                log::info!("{}: squad change {message:?}", who.name);
+                if matches!(message, ClientMessage::AddSquadMember { .. }) {
+                    self.room_squad_made(who);
+                }
+            }
             Err(error) => {
                 log::info!("{}: squad change {message:?} refused: {error:?}", who.name);
                 // Its client asked for a change to a squad the server does
@@ -946,7 +1109,7 @@ impl Core<'_> {
             .store
             .squads()
             .of(who.account_id)
-            .is_some_and(|squad| mate != who.account_id && squad.members.contains(&mate));
+            .is_some_and(|squad| mate != who.account_id && squad.members().contains(&mate));
         let Some(account) = self.accounts.get(mate).filter(|_| mates) else {
             return;
         };
@@ -965,7 +1128,7 @@ impl Core<'_> {
                 })
                 .into_iter()
                 .collect();
-            lobby::squad_member_account(&body, mate_revision(&account))
+            lobby::squad_member_account(&body, mate_revision(&account), account.face)
         };
         self.send_made(who.addr, message);
     }
@@ -993,9 +1156,9 @@ impl Core<'_> {
             return lobby::squad_info(0, &[], 0, false, 0, SquadPicks { own, commander: None });
         };
         let members: Vec<SquadMember> = squad
-            .members
-            .iter()
-            .map(|&member| {
+            .members()
+            .into_iter()
+            .map(|member| {
                 let shown = self.accounts.get(member).map(|account| {
                     let account = account.locked();
                     let kit = if member == me {
@@ -1034,6 +1197,20 @@ impl Core<'_> {
             squad.revision,
             SquadPicks { own, commander },
         )
+    }
+
+    /// The squads' changes (`SquadAction::Tell`): each game that shows a
+    /// squad that changed, in the lobby now, is sent it again, whatever
+    /// changed it (a member's word, a game gone, a match's end). A game
+    /// not in the lobby gets its squad when it signs in.
+    pub(super) fn squads_changed(&mut self) {
+        for account_id in self.store.squads().take_to_tell() {
+            let addr = self.by_account.get(&account_id).copied();
+            if let Some(player) = addr.and_then(|addr| self.player_mut(addr)) {
+                player.squad_sent = None;
+                self.squads_dirty = true;
+            }
+        }
     }
 
     /// Send each client its squad when it differs from what it has.
@@ -1077,71 +1254,5 @@ impl Core<'_> {
                 }
             }
         }
-    }
-}
-
-impl Core<'_> {
-    fn mode_introduction(&mut self, who: &Who, body: &str) {
-        let Some((key, nonce)) = body
-            .strip_prefix("#mode-intro:")
-            .and_then(|rest| rest.split_once(':'))
-        else {
-            return;
-        };
-        let Some(mode) = session::v026g::mode_intro::Mode::parse(key) else {
-            return;
-        };
-        if nonce.is_empty() || nonce.len() > 32 || !nonce.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return;
-        }
-        let Some(match_id) = self.player_mut(who.addr).and_then(|player| player.in_match) else {
-            return;
-        };
-        let Some(running) = self.matches.get_mut(&match_id) else {
-            return;
-        };
-        let eligible = match mode {
-            session::v026g::mode_intro::Mode::Blackout => {
-                running.map.mode() == survarium::v026g::maps::GameMode::Blackout
-            }
-        };
-        if !eligible
-            || !running
-                .seats
-                .iter()
-                .any(|(session, _)| *session == who.session_id)
-        {
-            return;
-        }
-        let show =
-            if let Some((first_nonce, show)) = running.mode_introductions.get(&who.account_id) {
-                first_nonce == nonce && *show
-            } else {
-                let Some(account) = self.accounts.get(who.account_id) else {
-                    return;
-                };
-                let show = account.locked().mode_introductions.take(mode);
-                if show {
-                    self.accounts.mark_dirty(who.account_id);
-                }
-                running
-                    .mode_introductions
-                    .insert(who.account_id, (nonce.to_owned(), show));
-                show
-            };
-        self.send(
-            who.addr,
-            lobby::chat_text(
-                sender::ACCOUNT,
-                0,
-                "System",
-                "",
-                channel::ROOM,
-                &format!(
-                    "#mode-intro:{key}:{nonce}:{}",
-                    if show { "show" } else { "done" }
-                ),
-            ),
-        );
     }
 }

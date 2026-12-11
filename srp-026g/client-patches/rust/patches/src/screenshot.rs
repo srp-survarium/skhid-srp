@@ -17,6 +17,8 @@
 
 mod png;
 
+pub use png::Refusal;
+
 use crate::vostok::back_buffer::{Call, Channels, Output, Picture, ReadError};
 use crate::vostok::clock::{self, FileTime};
 use crate::vostok::files::{self, File, Path};
@@ -60,6 +62,15 @@ fn step(wanted: Option<Shot>, event: Event) -> (Option<Shot>, Option<Shot>) {
 }
 
 static WANTED: GameCell<Option<Shot>> = GameCell::new(None);
+
+/// The pictures this process began to save (each a pause of the render
+/// thread: patch 285's readout leaves that frame out).
+static SAVES: GameCell<u32> = GameCell::new(0);
+
+/// How many pictures this process began to save, on the render thread.
+pub fn saves(thread: &Thread) -> u32 {
+    SAVES.get(thread)
+}
 
 /// The PNG's working memory (zeros: the arena's state, no file bytes).
 static WORK: Lock<png::Work> = Lock::new(png::Work::new());
@@ -191,7 +202,14 @@ impl Name {
     }
 }
 
+/// Writes `picture` into `file` as a PNG (the capture's pictures too,
+/// `capture.rs`).
+pub fn write_png(thread: &Thread, picture: &Picture<'_>, file: &mut File) -> Result<(), Refusal> {
+    WORK.with(thread, |work| png::write(&Frame(picture), work, file))
+}
+
 fn save(thread: &Thread, output: &Output<'_>) {
+    SAVES.set(thread, SAVES.get(thread).wrapping_add(1));
     let started = clock::milliseconds(thread);
     let picture = match output.read() {
         Ok(picture) => picture,
@@ -206,7 +224,7 @@ fn save(thread: &Thread, output: &Output<'_>) {
     let Some((name, mut file)) = Name::create(stamp) else {
         return log::line(&[Piece::Text("screenshot: not saved, no file could be made in screenshots")]);
     };
-    let written = WORK.with(thread, |work| png::write(&Frame(&picture), work, &mut file));
+    let written = write_png(thread, &picture, &mut file);
     drop(file);
     match written {
         Ok(()) => log::line(&[
@@ -226,10 +244,7 @@ fn save(thread: &Thread, output: &Output<'_>) {
             }
             log::line(&[
                 Piece::Text("screenshot: not saved, the picture is "),
-                Piece::Text(match refusal {
-                    png::Refusal::Empty => "empty",
-                    png::Refusal::TooWide => "wider than 8192",
-                }),
+                Piece::Text(refusal.text()),
             ]);
         }
     }

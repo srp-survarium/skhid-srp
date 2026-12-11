@@ -11,10 +11,20 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
 §2.16.4.
 
 - **Five presets an account, one active,** kept with it in srp.db (`g26_preset_slots`,
-  `g26_preset_active`).
+  `g26_preset_active`, `g26_preset_declined`, `g26_preset_names`).
 - **A preset** is the contents of the three kits (Profile 1, 2, 3: every slot, weapons, ammo,
-  armour, pockets): the owned item in each slot, and for a stack its units. Not the kits' names,
-  nor which kit is played [choice].
+  armour, pockets): the owned item in each slot, and for a stack its units, what each kit made
+  of its perks' slots (Artifact Container, Deep Pockets or Supply Pocket; `artefact-skills.md`;
+  the owner's pick of 2026-11-22: each preset's kit keeps its own), and each kit's name (the
+  owner's report of 2026-11-27: "I had equip3 kit1 renamed to 'bot farmer 8000k', then in the
+  same session I switched to equip1 and there kit1 name stayed"; a rename, `49 00`, names the kit
+  of the active preset only). A preset that holds only perk choices or names is kept too. Not
+  which kit is played [choice].
+  - Until 2026-11-27 a kit had one name in every preset. The schema step that keeps the names
+    (`persist/presets.rs`, `NAMES_MIGRATION`) gave every saved preset the kits' names as they
+    were then, so nothing players saw changed at that release (the owner's choice); an empty
+    preset stays unnamed.
+- **Each preset carries a skill build** (since 2026-12-06, `skill-loadouts.md`): one of the account's five, build 1 until it picks another in the skills window; choosing a preset puts its build in effect before its kits are put on.
 - **The active preset is the kits.** It is kept nowhere else, so every change of a kit (a move,
   the ammo window, a purchase dropped onto a slot, a sale or craft that takes an item, a match's
   ammo, a repair of the kits at load) is the active preset's, with nothing to save and no path
@@ -45,7 +55,8 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
     item or money, never takes anything the account does not own.
   - Refused (nothing changes) while the player is in a match or on its way to one.
   - **An empty preset chosen starts empty** (the owner's, 2026-10-23: "empty presets should start
-    empty and not copy items from previous preset"): the three kits are emptied. A kit names
+    empty and not copy items from previous preset"): the three kits are emptied and unnamed (the
+    client shows its own names for them). A kit names
     owned items, it holds none, so every item stays in the inventory as it was (stacks whole):
     nothing is made, sold or lost; the preset left keeps its kits as its snapshot, and choosing
     it again puts them back exactly. The empty one chosen again changes nothing.
@@ -95,7 +106,7 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
     max level the movie does not know) is greyed by any reason, not lit for a loadout the popup
     could offer. "Switch room" is not offered while a reason holds (`room_switch`
     asks the door's `room_enter_fit`). A queued player whose kit can not play when a place
-    frees keeps its place, passed over, and the next goes in (`next_ready_in_queue`).
+    frees keeps its place, passed over, and the next goes in (`Rooms::take_from_queue`).
   - Until the first list the reasons are not known: Play, Join, Queue and New room start greyed,
     with no tip (the owner's, 2026-10-23: "the game starts with Play red, and you can quickly
     click on it before it is blocked"). The list comes within about 2 s (it is asked again every
@@ -105,7 +116,7 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
     rooms window and is refused for the kit (code 15) within 6 s closes it again; a poll's plain
     answer before Play's own does not end that, a room, another code, the window closed, or a
     Join or New room in it do. The empty list's hint says "press Play" only while Play is really
-    lit (`noneNoPlay`, `noneQuiet` when New room is greyed too).
+    lit (`st_srp_rooms_none_no_play`, `st_srp_rooms_none_quiet` when New room is greyed too).
   - N, the minutes, come with the list (`<minutes>`); while a maintenance is planned the movie asks
     for the list every minute, so N and the rule's start follow.
   - **A new reason** gets a bit (`PlayBlock` or a lobby bit next to `BLOCK_MAINTENANCE`), a row
@@ -126,16 +137,18 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   | empty | empty | порожній | пустой | leer | pusty |
   | can't play | can't play | не для бою | не для боя | nicht spielbar | nie do gry |
   | refused | The loadout could not be chosen. | Не вдалося обрати комплект. | Не удалось выбрать комплект. | Das Loadout ließ sich nicht wählen. | Nie udało się wybrać zestawu. |
-  | sale, one | Used in Loadout 2. Sell anyway? | Використовується в комплекті 2. Продати? | Используется в комплекте 2. Продать? | Wird in Loadout 2 genutzt. Trotzdem verkaufen? | Używany w zestawie 2. Sprzedać? |
-  | sale, more | Used in Loadout 2 and Loadout 4. Sell anyway? | Використовується в комплектах 2 і 4. Продати? | Используется в комплектах 2 и 4. Продать? | Wird in Loadout 2 und 4 genutzt. Trotzdem verkaufen? | Używany w zestawach 2 i 4. Sprzedać? |
+  | sale | Used in Loadout 2 and Snipers. Sell anyway? | Використовується: Комплект 2 і Snipers. Продати? | Используется: Комплект 2 и Snipers. Продать? | Genutzt in: Loadout 2 und Snipers. Trotzdem verkaufen? | Używany w: Zestaw 2 i Snipers. Sprzedać? |
 
-  The level's word is the kit tabs' own (`clan_players_level_label`, "Lvl."). The join popup's
-  lines (`st_srp_rooms_offer_higher`, `_offer_fits`, `_code_14`) say "Loadout" too. The movie's fonts
+  A loadout renamed (since 2026-12-07, `item-names.md`) is called by its own name wherever the
+  lobby names it: the title, the list, the sale's question, the join popup's lines
+  (`st_srp_rooms_offer_higher`, `_offer_fits`, `_offer_unfit`, which take the name whole). The
+  level's word is the kit tabs' own (`clan_players_level_label`, "Lvl."). `_code_14` says
+  "Loadout" too. The movie's fonts
   (CalibriBold, Calibri Bold) have every glyph of them.
 - **A sale asks first** (the owner's, 2026-10-23: "when selling an item which is equipped in any
   kit of any preset I should get a warning"): selling an item a preset uses, the active one's
   kits or another's (an item it would put on now), the game's own sell dialog shows one more line
-  under the item's name, "Used in Loadout 2 and Loadout 4. Sell anyway?"; Sell sells, Cancel
+  under the item's name, "Used in Loadout 2 and Loadout 4. Sell anyway?" (`st_srp_loadout_sell_used`); Sell sells, Cancel
   sells nothing. An item in no preset sells as before. The list (`lobby.md` 2.16.4) carries the
   items the presets use; the server sells as ever (the question is the client's).
 - **The inventory marks what the loadouts use** (the owner's, 2026-10-23): an owned item (stacks
@@ -143,8 +156,9 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
   bottom-left corner, above its name: "II", "I IV", a run of three or more joined ("I-V",
   "II-IV V"). Every loadout that uses it, the active one too [choice: the badge says where an
   item is, as the sale's question does; the game's own equipped mark still tells the kits worn].
-  The data is the sale's (the list's U rows); the inventory is drawn again when they change (a
-  list after a move, a choice, a sale). The badge: the stack count's font and size (CalibriBold
+  The data is the sale's (the list's U rows), shown with the kit as the panel shows it: a kit
+  change moves the marks at the click (`lobby-prediction.md`, "The loadout marks follow the kit
+  shown"); the tiles whose mark changed are drawn again. The badge: the stack count's font and size (CalibriBold
   14), the equipped green, on a dark backing so it reads over any icon; it covers neither the
   level (top-left) nor the count (bottom-right) (`ItemRendererBase.updateLoadoutBadge`,
   `LocalPlayerProfile.loadoutMark`). The Upgrade window's item and donor slots show it too, at the

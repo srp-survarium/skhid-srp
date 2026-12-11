@@ -27,18 +27,21 @@
 
 extern crate alloc;
 
+mod base;
 mod game;
 mod play;
 mod gate;
 mod http;
 mod install;
+mod leftover;
 mod libtorrent;
 mod log;
+mod old_restore;
 mod patches;
 mod pipe;
 mod replay;
 mod replay_association;
-mod resources;
+mod route;
 mod seed;
 mod signed;
 mod text;
@@ -57,15 +60,20 @@ use updater_logic::manifest::{
     damage, parse_installed, parse_manifest, verdict, write_installed,
 };
 use updater_logic::pipe::{FromLauncher, ToLauncher, Torrenting, state, step};
+use updater_logic::diagnosis::{Diagnosis, next_try};
 use updater_logic::problem::{Failed, Fault, Miss, Problem, Removal, Where};
+use updater_logic::progress::{Meter, seconds_left};
+use updater_logic::route::{self as routing, Event, Probed, Shown, SiteRoute};
 use updater_logic::sha256::{digest, to_hex};
 use updater_logic::url::{self, Url};
 use updater_logic::zip;
 use windows_sys::Win32::System::Environment::GetCommandLineW;
-use windows_sys::Win32::System::Threading::ExitProcess;
+use windows_sys::Win32::System::Threading::{ExitProcess, GetCurrentThreadId};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    IDRETRY, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_RETRYCANCEL, MB_SETFOREGROUND, MB_TOPMOST,
-    MESSAGEBOX_RESULT, MESSAGEBOX_STYLE, MessageBoxW,
+    FindWindowW, GetWindowThreadProcessId, IDCANCEL, IDCONTINUE, IDRETRY, IDTRYAGAIN, MB_CANCELTRYCONTINUE,
+    MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_RETRYCANCEL, MB_SETFOREGROUND, MB_TOPMOST, MESSAGEBOX_RESULT,
+    MESSAGEBOX_STYLE, MessageBoxW, PostMessageW,
+    SetDlgItemTextW, WM_COMMAND,
 };
 
 use crate::http::HttpError;
@@ -125,7 +133,8 @@ struct Session {
     quiet: bool,
     run: Run,
     last_progress: u64,
-    started: u64,
+    /// The speed of the request downloading now, for the progress messages.
+    meter: Meter,
     /// The launcher's line names a file ("Extracting file <name>") that the
     /// next state message must clear.
     named_file: bool,
@@ -138,6 +147,16 @@ struct Session {
     trouble: Option<Failed>,
     /// The launcher's torrent settings, and the torrent engine (`torrent.rs`).
     torrents: torrent::Torrents,
+    /// The launcher's "Relay" row, in a download with a relay.
+    route: Option<RouteBox>,
+}
+
+/// What the "Relay" row shows (launcher patch 16), and the probe that
+/// runs for it in Automatic.
+struct RouteBox {
+    config: &'static relay_client::Config,
+    shown: Shown,
+    probing: Option<mpsc::Receiver<Probed>>,
 }
 
 /// Whether the update pass goes on.
@@ -176,6 +195,10 @@ impl Session {
                 failure,
             }),
             Err(miss @ Miss::Answered(Fault::Insecure)) => Failed::of_file(&server.host, &[miss]),
+            // The site's proxy: the game server behind it is down.
+            Err(Miss::Answered(Fault::Status(502..=504))) => Some(Failed::Behind {
+                what: Where::Server(server.host.clone()),
+            }),
             _ => None,
         };
     }
@@ -191,6 +214,66 @@ impl Session {
         }
     }
 
+    /// The row's transition: shown, saved, probed.
+    fn route(&mut self, event: Option<Event>) {
+        let Some(route) = &mut self.route else { return };
+        let step = match event {
+            None => Shown::start(route::choice()),
+            Some(event) => route.shown.on(event),
+        };
+        let routing::Step { shown, save, probe } = step;
+        if shown != route.shown || event.is_none() {
+            log!("route: the row shows {shown:?}");
+        }
+        route.shown = shown;
+        if let Some(choice) = save {
+            route::set(choice);
+        }
+        if probe {
+            route.probing = Some(route::probe(route.config));
+        }
+        self.send(ToLauncher::Route(shown));
+    }
+
+    /// The direct route is blocked while the relay answers: the row turns
+    /// to auto by itself (saved also with no launcher to show it).
+    fn blocked(&mut self) {
+        if self.route.is_some() {
+            self.route(Some(Event::Blocked));
+        } else {
+            route::blocked();
+        }
+    }
+
+    /// The run's route to the site, decided once by the "Relay" row: the
+    /// pick, or in Automatic the route check's outcome, waited for (a few
+    /// seconds) before the first request to the site. Direct in a download
+    /// without a relay. `None`: told to stop (or to run again, another
+    /// route picked).
+    fn site_route(&mut self) -> Option<SiteRoute> {
+        let mut waiting = false;
+        loop {
+            let Some(route) = &mut self.route else {
+                return Some(SiteRoute::Direct);
+            };
+            if let Some(via) = route.shown.route() {
+                return Some(route::site_route(Some(route.config), via));
+            }
+            // Automatic(None) runs a probe; one dropped is started again.
+            if route.probing.is_none() {
+                route.probing = Some(route::probe(route.config));
+            }
+            if !waiting {
+                log!("route: the site is asked once the route check has decided the route");
+                waiting = true;
+            }
+            if !self.pump() {
+                return None;
+            }
+            win::sleep(50);
+        }
+    }
+
     fn state(&mut self, state: u8) {
         log!("state {state:#04x}");
         self.send(ToLauncher::State(state));
@@ -199,6 +282,7 @@ impl Session {
     /// Reads what the launcher wrote. `false` once it asked to stop or
     /// closed the pipe.
     fn pump(&mut self) -> bool {
+        let mut chosen = None;
         if let Some(pipe) = &mut self.pipe {
             for message in pipe.receive() {
                 match message {
@@ -218,6 +302,7 @@ impl Session {
                             self.run = Run::Again;
                         }
                     }
+                    FromLauncher::RouteChosen(choice) => chosen = Some(choice),
                     other => log!("launcher message ignored: {other:?}"),
                 }
             }
@@ -226,6 +311,34 @@ impl Session {
                 self.run = Run::Stopped;
             }
         }
+        // The menu's pick (the last, of several): saved; the update runs
+        // again by it (its HTTPS goes the new way).
+        if let Some(choice) = chosen
+            && self.route.as_ref().is_some_and(|route| route.shown.choice() != choice)
+        {
+            self.route(Some(Event::Chosen(choice)));
+            if self.run == Run::Going {
+                log!("route changed: the update runs again");
+                self.run = Run::Again;
+            }
+        }
+        let probed = self.route.as_mut().and_then(|route| {
+            let answer = route.probing.as_ref()?.try_recv();
+            match answer {
+                Ok(probed) => {
+                    route.probing = None;
+                    Some(probed)
+                }
+                Err(mpsc::TryRecvError::Empty) => None,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    route.probing = None;
+                    Some(Probed::Neither)
+                }
+            }
+        });
+        if let Some(probed) = probed {
+            self.route(Some(Event::Probed(probed)));
+        }
         // A port asked for is answered once the session listens on it.
         if let Some(answer) = self.torrents.service()
             && let Some(pipe) = &mut self.pipe
@@ -233,6 +346,28 @@ impl Session {
             pipe.send(answer);
         }
         !self.stopped()
+    }
+
+    /// The server restarts: after "Server maintenance..." the launcher's
+    /// line counts the seconds to the next try (launcher patch 16), until
+    /// the site answers by the run's route. `false` when told to stop.
+    fn await_server(&mut self, server: Option<&Url>) -> bool {
+        let Some(site) = self.site_route() else {
+            return false;
+        };
+        let answered = 'asked: loop {
+            for left in (1..=RESTART_WAIT_S).rev() {
+                self.send(ToLauncher::NextTry(left));
+                if !self.pause(1000) {
+                    break 'asked false;
+                }
+            }
+            if server.is_none_or(|server| route::site_answers(server, &site)) {
+                break true;
+            }
+        };
+        self.send(ToLauncher::NextTry(0));
+        answered
     }
 
     /// Sleeps, looking at the pipe meanwhile. `false` when told to stop.
@@ -247,8 +382,22 @@ impl Session {
         self.pump()
     }
 
+    /// Another kind of progress (checking, a download, an install): the bar
+    /// from 0, its speed measured from nothing.
     fn begin_progress(&mut self) {
-        self.started = win::ticks();
+        self.meter.reset();
+        self.empty_bar();
+    }
+
+    /// The next file of a download whose bar is each file's (the patches,
+    /// their sizes not known): the bar from 0, the speed measured of the
+    /// file before shown until this one's is (`progress::Meter`).
+    fn begin_file(&mut self) {
+        self.meter.restart();
+        self.empty_bar();
+    }
+
+    fn empty_bar(&mut self) {
         self.last_progress = 0;
         self.send(ToLauncher::Progress {
             done: 0,
@@ -258,21 +407,29 @@ impl Session {
         });
     }
 
+    /// A new request of the same download (another address, a new try, the
+    /// next patch of a bar over them all): its speed is measured anew from
+    /// its first report, the one before shown meanwhile, the bar kept as it
+    /// is.
+    fn restart_speed(&mut self) {
+        self.meter.restart();
+    }
+
     /// Reports bytes done of a total, four times a second at most (always
-    /// at the end). `false` when told to stop.
+    /// at the end). `false` when told to stop. The launcher shows the time
+    /// left of a download as `(total - done) / speed` (and the message's
+    /// own while it installs): a download of several patches reports over
+    /// them all for it to be their time (`patches.rs`, `progress::Step`).
     fn progress(&mut self, done: u64, total: u64) -> bool {
         let now = win::ticks();
+        // Every report counts: the first one starts the measure (a file
+        // started again from byte 0 starts it anew).
+        let speed = self.meter.speed(now, done);
         if done < total && now < self.last_progress + 250 {
             return !self.stopped();
         }
         self.last_progress = now;
-        let elapsed = now.saturating_sub(self.started).max(1);
-        let speed = done.saturating_mul(1000) / elapsed;
-        let eta = if speed == 0 || total < done {
-            u64::MAX
-        } else {
-            (total - done) / speed
-        };
+        let eta = seconds_left(done, total, speed);
         self.send(ToLauncher::Progress {
             done,
             total,
@@ -323,8 +480,31 @@ impl Session {
     }
 }
 
+/// The answers of the boxes under test, in turn: `SKHID_TEST_BOXES`, words
+/// of Windows' buttons (`retry`, `tryagain`, `continue`, `cancel`, `ok`)
+/// with commas between, for the Wine tests (`tests/test_db_patches.py`),
+/// where no one can press one. Past the last, Cancel. `None`: not set, the
+/// boxes are shown.
+fn test_answer() -> Option<MESSAGEBOX_RESULT> {
+    use core::sync::atomic::{AtomicUsize, Ordering};
+    static ANSWERED: AtomicUsize = AtomicUsize::new(0);
+    let answers = std::env::var("SKHID_TEST_BOXES").ok()?;
+    let at = ANSWERED.fetch_add(1, Ordering::Relaxed);
+    Some(match answers.split(',').nth(at) {
+        Some("retry") => IDRETRY,
+        Some("tryagain") => IDTRYAGAIN,
+        Some("continue") => IDCONTINUE,
+        Some("ok") => windows_sys::Win32::UI::WindowsAndMessaging::IDOK,
+        _ => IDCANCEL,
+    })
+}
+
 /// One of the updater's own boxes, on top: Windows' answer (the button).
 fn show_box(caption: &str, message: &str, style: MESSAGEBOX_STYLE) -> MESSAGEBOX_RESULT {
+    if let Some(answer) = test_answer() {
+        log!("box, answered {answer} by SKHID_TEST_BOXES: {message}");
+        return answer;
+    }
     let title = win::wide(caption);
     let body = win::wide(message);
     unsafe {
@@ -350,6 +530,87 @@ fn warning_box(caption: &str, message: &str) {
 /// Windows' Retry and Cancel. `true`: Retry.
 fn retry_box(caption: &str, message: &str) -> bool {
     show_box(caption, message, MB_RETRYCANCEL | MB_ICONWARNING) == IDRETRY
+}
+
+/// What the player chose in the box of too little room for the base
+/// (`base.rs`).
+pub(crate) enum RoomAnswer {
+    /// Space was freed: look again.
+    TryAgain,
+    /// Delete the old resources and download the base.
+    Download,
+    Cancel,
+}
+
+/// The box of too little room for the base, in the game's language: with
+/// `download`, Windows' Cancel, Try Again and Continue (the download);
+/// else Retry and Cancel. `check quiet`: no box, Cancel.
+pub(crate) fn room_box(session: &Session, message: &str, download: bool) -> RoomAnswer {
+    if session.quiet || session.stopped() {
+        return RoomAnswer::Cancel;
+    }
+    let style = if download { MB_CANCELTRYCONTINUE } else { MB_RETRYCANCEL };
+    match show_box(text::TITLE, message, style | MB_ICONWARNING) {
+        IDTRYAGAIN | IDRETRY => RoomAnswer::TryAgain,
+        IDCONTINUE if download => RoomAnswer::Download,
+        _ => RoomAnswer::Cancel,
+    }
+}
+
+/// Between tries while the server restarts.
+const RESTART_WAIT_S: u8 = 5;
+
+/// The box of a server that restarts (`Diagnosis::Restarting`): Retry and
+/// Cancel as [`retry_box`]'s, and under `message` a line that counts the
+/// seconds to the next try. While it is open `back` is asked every
+/// [`RESTART_WAIT_S`] seconds, and once it says yes the box presses its own
+/// Retry. `true`: Retry, the player's or its own.
+fn waiting_box(caption: &str, message: &str, language: Option<u32>, back: impl Fn() -> bool + Sync) -> bool {
+    use core::sync::atomic::{AtomicBool, Ordering};
+    /// A message box's window class, and its text's control.
+    const DIALOG: &str = "#32770";
+    const TEXT: i32 = 0xFFFF;
+    let language = language.unwrap_or(0);
+    let text = |seconds: u8| format!("{message}\n{}", next_try(language, seconds.into()));
+    let title = win::wide(caption);
+    let owner = unsafe { GetCurrentThreadId() };
+    // This thread's box with that title, once it is shown.
+    let shown = || {
+        let window = unsafe { FindWindowW(win::wide(DIALOG).as_ptr(), title.as_ptr()) };
+        let ours = !window.is_null() && unsafe { GetWindowThreadProcessId(window, core::ptr::null_mut()) } == owner;
+        ours.then_some(window)
+    };
+    let closed = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            let mut left = RESTART_WAIT_S;
+            loop {
+                for _ in 0..10 {
+                    if closed.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    win::sleep(100);
+                }
+                left -= 1;
+                if left == 0 {
+                    if back() {
+                        log!("the server answers: the box's Retry");
+                        if let Some(window) = shown() {
+                            unsafe { PostMessageW(window, WM_COMMAND, IDRETRY as usize, 0) };
+                        }
+                        return;
+                    }
+                    left = RESTART_WAIT_S;
+                }
+                if let Some(window) = shown() {
+                    unsafe { SetDlgItemTextW(window, TEXT, win::wide(&text(left)).as_ptr()) };
+                }
+            }
+        });
+        let answer = show_box(caption, &text(RESTART_WAIT_S), MB_RETRYCANCEL | MB_ICONWARNING);
+        closed.store(true, Ordering::Relaxed);
+        answer == IDRETRY
+    })
 }
 
 /// The server to ask: the one named in `updater_skhid.url`, else the one of
@@ -407,6 +668,7 @@ fn read_installed(layout: &Layout) -> Option<Installed> {
 /// the DHT ([`check`]) go on while it waits.
 struct Asking {
     server: Url,
+    site: SiteRoute,
     tries: u32,
     now: Ask,
 }
@@ -419,9 +681,10 @@ enum Ask {
 }
 
 impl Asking {
-    fn start(session: &mut Session, server: &Url) -> Self {
+    fn start(session: &mut Session, server: &Url, site: &SiteRoute) -> Self {
         let mut asking = Self {
             server: server.clone(),
+            site: site.clone(),
             tries: 0,
             now: Ask::Pausing(0),
         };
@@ -451,9 +714,9 @@ impl Asking {
         self.tries += 1;
         session.state(state::CHECKING);
         let (sender, answer) = mpsc::channel();
-        let server = self.server.clone();
+        let (server, site) = (self.server.clone(), self.site.clone());
         std::thread::spawn(move || {
-            let _ = sender.send(http::get(&server, "/api/client-files", 4096, &mut |_, _| true));
+            let _ = sender.send(http::get(&site, &server, "/api/client-files", 4096, &mut |_, _| true));
         });
         self.now = Ask::Waiting(answer);
     }
@@ -532,8 +795,8 @@ enum Answer {
 /// The update check: the site and, with torrent on, the DHT at once
 /// (`torrent::discover`), so a site that does not answer never holds up
 /// the DHT's answer. `None`: told to stop.
-fn check(session: &mut Session, layout: &Layout, server: &Url) -> Option<Answer> {
-    let mut asking = Asking::start(session, server);
+fn check(session: &mut Session, layout: &Layout, server: &Url, site: &SiteRoute) -> Option<Answer> {
+    let mut asking = Asking::start(session, server, site);
     let signed = torrent::discover(session, layout, &mut |session| !asking.answered(session));
     if session.stopped() {
         return None;
@@ -553,6 +816,7 @@ fn check(session: &mut Session, layout: &Layout, server: &Url) -> Option<Answer>
 fn download(
     session: &mut Session,
     server: &Url,
+    site: &SiteRoute,
     manifest: &mut Manifest,
 ) -> Result<Vec<u8>, Option<String>> {
     let mut last = String::new();
@@ -563,6 +827,7 @@ fn download(
         session.state(state::DOWNLOADING);
         let size = manifest.size;
         let result = http::get(
+            site,
             server,
             "/download",
             MAX_ARCHIVE_SIZE as usize,
@@ -580,7 +845,7 @@ fn download(
                 // been given another one between the two requests.
                 last = text::checksum_mismatch(server);
                 miss = Miss::Answered(Fault::Damaged);
-                if let Ok(body) = http::get(server, "/api/client-files", 4096, &mut |_, _| true)
+                if let Ok(body) = http::get(site, server, "/api/client-files", 4096, &mut |_, _| true)
                     && let Ok(now) = parse_manifest(&body)
                 {
                     *manifest = now;
@@ -661,11 +926,13 @@ enum Done {
     /// Security or held by another program: PLAY stays off, the player is
     /// told what to do, and Retry runs the update again.
     Stop(Stop, String),
+    /// The player was asked in a box of the updater's own and declined
+    /// (too little room for the base): PLAY stays off; the words, said.
+    Declined(String),
 }
 
-/// The update: the overlay, then the revision gate (`gate::behind`), the
-/// restore of resources.db and the patch step, all under the installation
-/// lock.
+/// The update: the overlay, then the revision gate (`gate::behind`) and the
+/// patch step, all under the installation lock.
 fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> Done {
     session.trouble = None;
     let _lock = match win::install_lock(&layout.exe_dir) {
@@ -681,7 +948,14 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
         Ok(server) => server,
         Err(message) => return Done::Failed(message),
     };
-    let done = overlay(session, layout, &server);
+    let Some(site) = session.site_route() else {
+        return Done::Stopped;
+    };
+    match &site {
+        SiteRoute::Direct => log!("route: the site is asked directly"),
+        SiteRoute::Relay { proxy, .. } => log!("route: the site is asked through the relay ({proxy})"),
+    }
+    let done = overlay(session, layout, &server, &site);
     // The overlay may have brought another torrent.
     session.torrents.forget();
     // New Skhid files may need other patches than those checked so far: until
@@ -690,10 +964,9 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
     if let Done::Installed { .. } = done {
         patches::overlay_changed(layout);
     }
-    // The restore and the patch step run at every start the game may be
-    // played after, with the server only when the server answered. When this
-    // updater or the launcher was replaced, the new ones start at once and
-    // do them.
+    // The patch step runs at every start the game may be played after, with
+    // the server only when the server answered. When this updater or the
+    // launcher was replaced, the new ones start at once and do it.
     match &done {
         Done::UpToDate | Done::Installed { restart: false, .. } | Done::Offline(_) => {}
         Done::Installed { restart: true, .. } => {
@@ -702,7 +975,7 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
             );
             return done;
         }
-        Done::Stopped | Done::Failed(_) | Done::Behind(_) | Done::Stop(..) => return done,
+        Done::Stopped | Done::Failed(_) | Done::Behind(_) | Done::Stop(..) | Done::Declined(_) => return done,
     }
     // A game older than the server lets in (or, the site not asked, than
     // the newest release signed) is not played, whatever its patches.
@@ -719,11 +992,22 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
         None => Ok(&server),
         Some(why) => Err(why.as_str()),
     };
-    // Best effort: what an earlier updater wrote into resources.db in place
-    // gets its stock bytes back, once.
-    match resources::run(session, layout, server.ok()) {
-        resources::Outcome::Done => {}
-        resources::Outcome::Stopped => return Done::Stopped,
+    // What the updaters of before the patches left beside this one goes;
+    // the game's resources.db is never changed.
+    old_restore::sweep(layout);
+    // With a base named (`updater_skhid.base`): resources.db is made that
+    // one file first, of the folder's own files or downloaded; the patches
+    // it replaced go with the patch step, which runs only over the base.
+    match base::named(layout) {
+        Ok(None) => {}
+        Ok(Some(named)) => match base::run(session, layout, &site, &named, patch_look) {
+            base::Outcome::InPlace => {}
+            base::Outcome::Stopped => return Done::Stopped,
+            base::Outcome::Blocked(message) => return Done::Failed(message),
+            base::Outcome::Declined(message) => return Done::Declined(message),
+            base::Outcome::Stop(stop, name) => return Done::Stop(stop, name),
+        },
+        Err(message) => return Done::Failed(message),
     }
     // The patches of resources.db the server lists: required, every one of
     // them checked before the game is played.
@@ -732,7 +1016,7 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
         .iter()
         .flat_map(|installed| installed.files.iter().map(|file| file.name.as_str()))
         .collect();
-    match patches::run(session, layout, server, &overlay, patch_look) {
+    match patches::run(session, layout, server, &site, &overlay, patch_look) {
         patches::Outcome::Ready => done,
         patches::Outcome::Stopped => Done::Stopped,
         patches::Outcome::Blocked(message) => Done::Failed(message),
@@ -742,7 +1026,7 @@ fn update(session: &mut Session, layout: &Layout, patch_look: patches::Look) -> 
 
 /// The overlay: the Skhid files of the server's archive (and the original
 /// game first, when it is missing).
-fn overlay(session: &mut Session, layout: &Layout, server: &Url) -> Done {
+fn overlay(session: &mut Session, layout: &Layout, server: &Url, site: &SiteRoute) -> Done {
     game::sweep(layout);
     let installed = read_installed(layout);
     install::clean_up(
@@ -751,7 +1035,7 @@ fn overlay(session: &mut Session, layout: &Layout, server: &Url) -> Done {
             .iter()
             .flat_map(|installed| installed.files.iter().map(|file| file.name.as_str())),
     );
-    let site = match check(session, layout, server) {
+    let answer = match check(session, layout, server, site) {
         None => return Done::Stopped,
         Some(Answer::Site(manifest)) => Ok(manifest),
         Some(Answer::Neither(why)) => Err((why, None)),
@@ -762,7 +1046,7 @@ fn overlay(session: &mut Session, layout: &Layout, server: &Url) -> Done {
                 signed: Some(revision),
                 why: text::signed_first(server, revision),
             });
-            if let Some(done) = signed_overlay(session, layout, installed.as_ref(), revision) {
+            if let Some(done) = signed_overlay(session, layout, site, installed.as_ref(), revision) {
                 return done;
             }
             log!("revision {revision} cannot be had without the site: its answer is waited for");
@@ -773,7 +1057,7 @@ fn overlay(session: &mut Session, layout: &Layout, server: &Url) -> Done {
             }
         }
     };
-    let mut manifest = match site {
+    let mut manifest = match answer {
         Ok(manifest) => {
             torrent::remove_skhid_parts(layout);
             session.seen = Some(gate::Seen::Site {
@@ -784,7 +1068,7 @@ fn overlay(session: &mut Session, layout: &Layout, server: &Url) -> Done {
             manifest
         }
         Err((message, signed)) => {
-            return unasked(session, layout, server, installed.as_ref(), message, signed);
+            return unasked(session, layout, server, site, installed.as_ref(), message, signed);
         }
     };
     // The original game is unpacked with 7zr.exe, a file of the Skhid
@@ -797,7 +1081,7 @@ fn overlay(session: &mut Session, layout: &Layout, server: &Url) -> Done {
         log!("the original game is missing: the Skhid files first (its extractor, its torrent)");
         false
     } else {
-        match game::ensure(session, layout, Some(server)) {
+        match game::ensure(session, layout, Some(server), site) {
             Ok(added) => added,
             Err(None) => return Done::Stopped,
             Err(Some(message)) => return Done::Failed(message),
@@ -817,7 +1101,7 @@ fn overlay(session: &mut Session, layout: &Layout, server: &Url) -> Done {
         if game_after {
             // The Skhid files are the server's and the extractor is not
             // among them: this says so.
-            return match game::ensure(session, layout, Some(server)) {
+            return match game::ensure(session, layout, Some(server), site) {
                 Ok(_) => Done::Installed {
                     restart: false,
                     put_back: None,
@@ -840,7 +1124,7 @@ fn overlay(session: &mut Session, layout: &Layout, server: &Url) -> Done {
         _ => None,
     };
 
-    let archive = match download(session, server, &mut manifest) {
+    let archive = match download(session, server, site, &mut manifest) {
         Ok(archive) => archive,
         Err(None) => return Done::Stopped,
         Err(Some(message)) => return Done::Failed(message),
@@ -870,7 +1154,7 @@ fn overlay(session: &mut Session, layout: &Layout, server: &Url) -> Done {
     // The game that waited for its extractor. When the launcher or this
     // program was replaced, the start that follows goes on with it.
     if game_after && !outcome.restart {
-        match game::ensure(session, layout, Some(server)) {
+        match game::ensure(session, layout, Some(server), site) {
             Ok(_) => {}
             Err(None) => return Done::Stopped,
             Err(Some(message)) => return Done::Failed(message),
@@ -985,7 +1269,13 @@ fn put_in_place(
 /// The DHT named the newest release, `revision`, before the site answered:
 /// the folder found whole at it, or brought to it from its signed torrent,
 /// without the site. `None`: not without the site.
-fn signed_overlay(session: &mut Session, layout: &Layout, installed: Option<&Installed>, revision: u64) -> Option<Done> {
+fn signed_overlay(
+    session: &mut Session,
+    layout: &Layout,
+    site: &SiteRoute,
+    installed: Option<&Installed>,
+    revision: u64,
+) -> Option<Done> {
     if crate::signed::game_number(layout) >= revision {
         if !game::present(layout) {
             return None;
@@ -1002,7 +1292,7 @@ fn signed_overlay(session: &mut Session, layout: &Layout, installed: Option<&Ins
     if torrent::offered(session, layout).is_none_or(|signed| signed.revision < revision) {
         return None;
     }
-    by_torrent(session, layout, installed)
+    by_torrent(session, layout, site, installed)
 }
 
 /// The site could not be asked (`message`): the folder from the run's
@@ -1012,6 +1302,7 @@ fn unasked(
     session: &mut Session,
     layout: &Layout,
     server: &Url,
+    site: &SiteRoute,
     installed: Option<&Installed>,
     message: String,
     signed: Option<u64>,
@@ -1022,7 +1313,7 @@ fn unasked(
         signed,
         why: message.clone(),
     });
-    if let Some(done) = by_torrent(session, layout, installed) {
+    if let Some(done) = by_torrent(session, layout, site, installed) {
         return match done {
             // Still without the server: the rest of the run is offline.
             Done::Installed { restart: false, .. } => {
@@ -1039,7 +1330,7 @@ fn unasked(
             "the original game is missing and the update server cannot be reached: the \
              addresses built in"
         );
-        match game::ensure(session, layout, None) {
+        match game::ensure(session, layout, None, site) {
             Ok(_) => {}
             Err(None) => return Done::Stopped,
             Err(Some(why)) => {
@@ -1071,13 +1362,13 @@ fn unasked(
 
 /// The Skhid files from the run's signed torrent ([`torrent_overlay`]),
 /// then the original game when it is missing. `None`: not by torrent.
-fn by_torrent(session: &mut Session, layout: &Layout, installed: Option<&Installed>) -> Option<Done> {
+fn by_torrent(session: &mut Session, layout: &Layout, site: &SiteRoute, installed: Option<&Installed>) -> Option<Done> {
     let done = torrent_overlay(session, layout, installed)?;
     // Nothing installed (stopped, failed): no game download either.
     if let Done::Installed { .. } = done
         && !game::present(layout)
     {
-        match game::ensure(session, layout, None) {
+        match game::ensure(session, layout, None, site) {
             Ok(_) => {}
             Err(None) => return Some(Done::Stopped),
             Err(Some(why)) => return Some(Done::Failed(why)),
@@ -1362,12 +1653,25 @@ fn run() -> u32 {
         quiet: options.quiet,
         run: Run::Going,
         last_progress: 0,
-        started: 0,
+        meter: Meter::new(),
         named_file: false,
         seen: None,
         trouble: None,
         torrents: torrent::Torrents::new(options.torrenting, &layout),
+        route: None,
     };
+    // The "Relay" row, in a download with a relay: shown to a launcher (one
+    // that knows it, patch 16); the run's route either way.
+    if !options.copy {
+        match play::config() {
+            Ok(Some(config)) => {
+                session.route = Some(RouteBox { config, shown: Shown::Direct, probing: None });
+                session.route(None);
+            }
+            Ok(None) => {}
+            Err(message) => log!("route: {message}"),
+        }
+    }
 
     if options.copy {
         // The original copied the launcher and itself to a temp folder to
@@ -1417,8 +1721,15 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
             removal,
         }
     };
+    /// Who presses Retry in the pass's box.
+    enum Retry {
+        Player,
+        /// The player, or the box once this server answers (it restarts)
+        /// by the run's route.
+        Server(Url, SiteRoute),
+    }
     loop {
-        let (caption, message) = match (&done, session.trouble.clone()) {
+        let (caption, message, retry) = match (&done, session.trouble.clone()) {
             // A file blocked by Windows Security or held by another program:
             // PLAY stays off; the box says what to do, and Retry runs the
             // update again.
@@ -1435,9 +1746,9 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
                 match stop {
                     Stop::Virus => {
                         let problem = antivirus(name, Removal::Blocked);
-                        (problem.caption(), problem.message(language, &log_path))
+                        (problem.caption(), problem.message(language, &log_path), Retry::Player)
                     }
-                    Stop::InUse => (text::TITLE.into(), file_error::in_use(language, file)),
+                    Stop::InUse => (text::TITLE.into(), file_error::in_use(language, file), Retry::Player),
                 }
             }
             // Every address of the server, or of a file, failed: the box
@@ -1453,20 +1764,60 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
                 if session.quiet || session.stopped() {
                     break;
                 }
-                let problem = Problem::of(failed, || {
-                    let probe = http::probe();
-                    log!("a site that is always up, asked: {probe:?}");
-                    probe
+                let diagnose = || match server(layout) {
+                    Ok(server) => route::diagnose_site(&server),
+                    Err(_) => Some(Diagnosis::Unclear),
+                };
+                // `None`: it answers now, as after a restart.
+                let problem = Problem::of(failed.clone(), diagnose).unwrap_or_else(|| {
+                    Problem::of(failed, || Some(Diagnosis::Restarting)).expect("unreached")
                 });
+                let retry = match problem {
+                    Problem::Unreached { diagnosis: Diagnosis::Restarting, .. } if session.pipe.is_some() => {
+                        // Back in a minute: the launcher's line says so
+                        // and counts to each next try (PLAY off), and the
+                        // update runs again once the server answers, or
+                        // the launcher is closed.
+                        log!("the server is restarting: asked again every {RESTART_WAIT_S} s");
+                        session.state(state::MAINTENANCE);
+                        if !session.await_server(server(layout).ok().as_ref()) {
+                            // Stopped, or to run again (another route picked):
+                            // nothing is told of a wait that was cut.
+                            done = Done::Stopped;
+                            break;
+                        }
+                        log!("the server answers: the update runs again");
+                        done = update(session, layout, look);
+                        continue;
+                    }
+                    // By hand: the box waits for it.
+                    Problem::Unreached { diagnosis: Diagnosis::Restarting, .. } => {
+                        match (server(layout), session.site_route()) {
+                            (Ok(server), Some(site)) => Retry::Server(server, site),
+                            _ => Retry::Player,
+                        }
+                    }
+                    Problem::Unreached { diagnosis: Diagnosis::Blocked, .. } => {
+                        session.blocked();
+                        Retry::Player
+                    }
+                    _ => Retry::Player,
+                };
                 log!("the player is told: {}", problem.title(None));
-                (problem.caption(), problem.message(language, &log_path))
+                (problem.caption(), problem.message(language, &log_path), retry)
             }
             _ => break,
         };
         if session.quiet || session.stopped() {
             break;
         }
-        if !retry_box(&caption, &message) || !session.pump() {
+        let again = match retry {
+            Retry::Player => retry_box(&caption, &message),
+            Retry::Server(server, site) => {
+                waiting_box(&caption, &message, language, || route::site_answers(&server, &site))
+            }
+        };
+        if !again || !session.pump() {
             said = true;
             break;
         }
@@ -1514,8 +1865,8 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
     }
     let (code, watch) = match done {
         Done::UpToDate => {
-            // "Checking" clears a file name the restore or the patch step
-            // left in the launcher's line.
+            // "Checking" clears a file name the patch step left in the
+            // launcher's line.
             if session.named_file {
                 session.state(state::CHECKING);
             }
@@ -1525,8 +1876,7 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
         Done::Installed { restart: true, .. } => match product {
             // The launcher or this updater was replaced: the launcher
             // closes, and its new file is started, which starts the new
-            // updater: that one restores resources.db and does the patch
-            // step.
+            // updater: that one does the patch step.
             Some(product) if session.pipe.is_some() => {
                 restart_launcher(session, layout, product);
                 return exit::OK;
@@ -1557,6 +1907,11 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
             log!("stopped");
             (exit::OK, false)
         }
+        Done::Declined(message) => {
+            log!("FAILED: {message} (told in the box)");
+            session.state(state::ERROR);
+            (exit::FAILED, false)
+        }
         Done::Failed(message) if said => {
             log!("FAILED: {message}");
             (exit::FAILED, false)
@@ -1585,9 +1940,10 @@ fn pass(session: &mut Session, layout: &Layout, look: patches::Look, product: Op
         log!("replay: file registration failed: {} (error {code})", win::error_text(code));
     }
     match (product, session.seen.take()) {
-        (Some(product), Some(seen)) if watch && session.pipe.is_some() => {
-            gate::watch(session, layout, product, &seen);
-        }
+        (Some(product), Some(seen)) if watch && session.pipe.is_some() => match session.site_route() {
+            Some(site) => gate::watch(session, layout, product, &seen, &site),
+            None => session.linger(),
+        },
         _ => session.linger(),
     }
     code
@@ -1613,8 +1969,8 @@ fn register_replays(arguments: &[String]) -> u32 {
 }
 
 /// `check` by hand (no launcher) replaced this updater: the new one is run,
-/// as it was started, to finish the update (the restore and the patch step,
-/// which this one leaves to it); its exit code is this one's.
+/// as it was started, to finish the update (the patch step, which this one
+/// leaves to it); its exit code is this one's.
 fn finish_by_new(session: &mut Session, layout: &Layout) -> u32 {
     let exe = format!("{}\\{}", layout.exe_dir, layout.exe_name);
     let command = format!(

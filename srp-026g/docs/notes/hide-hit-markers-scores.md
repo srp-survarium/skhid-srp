@@ -16,7 +16,7 @@ better names too"). Exe patch 83
   Static crosshair, Hidden crosshair), the hit marker list (All hit markers, Kill marker only,
   Hidden hit markers), "Hide player scores", "Hide quests",
   then the map's rows: "Names on map" (the Tab map's names without Alt, Alt hiding them:
-  `tab-map-names.md`), "Static minimap", the minimap position list. The tab's own look: the heading as "Friends:" is,
+  `tab-map-names.md`), "Names on minimap" (the corner minimap's names), "Static minimap", the minimap position list. The tab's own look: the heading as "Friends:" is,
   plain checkboxes and the stock list, the same spacing.
 - **The tab's groups** (the owner, 2026-10-31: "quest progress I think is part of the HUD too",
   "and map"; the crosshair a list in HUD; "Language:" under Friends): left "Friends:", then
@@ -45,7 +45,7 @@ better names too"). Exe patch 83
     choice named as the crosshair list's "Hidden crosshair" (the owner, 2026-10-31: "minimap off
     and hidden crosshair are inconsistent"; `../images/hide-options-minimap.png`). Russian,
     Ukrainian and Belarusian say only up or down ("Миникарта вверху"): with "left" they do not fit
-    the list. With "Names on map" these are the game's only map settings (no other tab has any).
+    the list. With the two names options these are the game's only map settings (no other tab has any).
 - **The crosshair list:** Dynamic and Static are the stock static crosshair setting
   (`_setter_static_cross`: unchecked Dynamic, checked Static), so the stock values carry over; a
   pick of either sets it, which reaches the exe as the tab's own change. Hidden is patch 83's
@@ -59,7 +59,7 @@ better names too"). Exe patch 83
   `st_srp_hit_markers_kill`, `st_srp_hit_markers_hidden` (the hit marker list's choices, which the
   exe gives with its answer; shortened where a language's did not fit the list: Russian "Только
   при убийстве", Polish "Znaczniki trafień", "Tylko zabójstwa", "Znaczniki ukryte"),
-  `st_srp_hide_scores_option`, `st_srp_map_names_option`, `st_srp_hide_quests_option`, `st_srp_static_minimap_option` (each
+  `st_srp_hide_scores_option`, `st_srp_map_names_option`, `st_srp_minimap_names_option`, `st_srp_hide_quests_option`, `st_srp_static_minimap_option` (each
   language's word for "static" from its "Static crosshair"), `st_srp_crosshair_dynamic`,
   `st_srp_crosshair_static` (the stock "Static crosshair" texts), `st_srp_crosshair_hidden`. The
   exe gives the checkboxes' labels with their answers and the group's other texts with
@@ -72,7 +72,7 @@ better names too"). Exe patch 83
 - **Stored in user.cfg** (`Documents\survarium\user.cfg`): `srp_hide_hit_markers off|hits|on` (the
   hit marker list: All, Kill marker only, Hidden; a saved string, so the checkbox's `on` and `off`
   carry over as Hidden and All; no line or another word is All),
-  `srp_hide_scores on|off`, `srp_map_names on|off`, `srp_hide_crosshair on|off` (saved bools, as the game's own options;
+  `srp_hide_scores on|off`, `srp_map_names on|off`, `srp_minimap_names on|off`, `srp_hide_crosshair on|off` (saved bools, as the game's own options;
   the file is written at Apply). An older game ignores the lines.
 - **Per player, on this computer:** nothing is sent; other players see what they chose.
 
@@ -82,7 +82,7 @@ better names too"). Exe patch 83
   markers" is checked separately. The existing saved `srp_hide_crosshair` choice applies.
 - Weapon/spread updates and respawning keep the cross hidden. Changing back to Dynamic or
   Static respects the game's current aiming/death visibility; it cannot reveal a cross that
-  the game currently suppresses. F11 and Blackout still hide the complete HUD.
+  the game currently suppresses. F9 (hide interface) and Blackout still hide the complete HUD.
 
 ## The hit marker list
 
@@ -95,6 +95,8 @@ better names too"). Exe patch 83
   `../images/kill-marker-only.png`; the list
   `../images/hit-marker-list.png`).
 - **Hidden hit markers:** none.
+- **Through a wall** (exe patch 167, `hit-marker-walls.md`): with All a hit through a surface
+  other than leaves shows nothing and a kill there what Kill marker only shows.
 - A marker on screen when the choice changes is cleared.
 - Unchanged: the marks of where the player is hit from, the kill feed, every sound.
 - The marker is the hud movie's: the exe only invokes `root.crosshair_enemy_hit` (at 0x238387 in
@@ -120,7 +122,7 @@ better names too"). Exe patch 83
 - **Separate settings**, not part of the Interface level selector (Full / Minimal / Disabled,
   branch `feat/interface-level`, not merged): the selector decides which parts of the hud show;
   these change what the crosshair and the Tab list show when they do. Disabled hides both anyway.
-- **F11 (hide interface):** unchanged; both options apply again when the interface shows.
+- **F9 (hide interface):** unchanged; both options apply again when the interface shows.
 - **Blackout:** its interface is forced hidden (no crosshair); its Tab view has the list (since
   2026-11-09, `blackout.md`) always by names only, as "Hide player scores" shows it, whatever the
   option says. The saved choice is kept for the next match.
@@ -134,13 +136,15 @@ better names too"). Exe patch 83
     bools (cc_value<bool>::cc_value 0x1DDB0, then cc_bool's vtable 0x9E7C4C) and the hit marker
     list's saved cc_string (0xEC860) before user.cfg runs (and `srp_dxvk`, `dxvk-option.md`, the same way);
   - `options.callback` (game_options::scaleform_callback's start, after patch 79): a call named
-    `srp_hide_scores`, `srp_map_names` or `srp_hide_crosshair` answers
+    `srp_hide_scores`, `srp_map_names`, `srp_minimap_names` or `srp_hide_crosshair` answers
     `root.srp_check_option(name, label, "1"|"0")`; with "1" or "0" it saves that first (user.cfg at
     once); `srp_hide_hit_markers` answers `root.srp_check_option(name, "", saved index, saved
     index, three texts)`, with "0", "1" or "2" saving that choice's word first; `srp_hud_texts` answers `root.srp_hud_texts(heading, Hide quests, Dynamic, Static,
-    Hidden, Static minimap)`;
+    Hidden, Static minimap, ...)`: `hud_options::TEXTS` in order, the Renderer's and the Vulkan
+    options' texts after them, then the Controls tab's Key bindings button and window and its five
+    kinds of action (the main menu's SrpKeysWindow);
   - `player_icons.update_start` (update_player_icons' start, every frame of a match, after patch
-    65): `root.srp_hud_options(hit markers, hide scores, hide crosshair, map names)` to the hud movie,
+    65): `root.srp_hud_options(hit markers, hide scores, hide crosshair, map names, minimap names)` to the hud movie,
     once for each new hud movie or change;
   - `static_info.options_read`, `replay.options_read` (a match's or a replay's options read,
     after patch 65): the hud is told again, since a new match can make its hud movie at the last
@@ -151,7 +155,7 @@ better names too"). Exe patch 83
   shared with patch 79's Language choice.
 - **Hud:** `HUD.srp_hud_options` (numbers: the hit markers 0 all, 1 the kill's only, 2 none; 1 or
   0 each other) sets `Crosshair.hitMarkers`, the Tab list's
-  `PlayerList.namesOnly`, `Crosshair.crosshairHidden` and the Tab map's names (with patch 82's Alt). `Crosshair` combines the saved choice
+  `PlayerList.namesOnly`, `Crosshair.crosshairHidden`, the Tab map's names (with patch 82's Alt) and the corner minimap's. `Crosshair` combines the saved choice
   with `HUD.show_crosshair`'s game visibility request; only `crosshair_mc` is hidden, leaving
   the sibling hit/kill feedback under its independent setting.
 - **Main menu:** `SrpCheckOption` (one checkbox the exe keeps by its name), two in an

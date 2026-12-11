@@ -7,7 +7,15 @@ name = "artefact-carry"
 version = "0.1.0"
 
 [[package]]
+name = "artefact-hunt-rule"
+version = "0.1.0"
+
+[[package]]
 name = "ban-reason"
+version = "0.1.0"
+
+[[package]]
+name = "catch-battery-rule"
 version = "0.1.0"
 
 [[package]]
@@ -15,22 +23,49 @@ name = "patches"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
+ "artefact-hunt-rule",
  "ban-reason",
+ "catch-battery-rule",
+ "quick-order",
  "ragdoll",
+ "recoil",
+ "second-sight",
  "sign-in-cipher",
+ "srp-modifier-kinds",
  "srp-validate",
+ "technical-skills",
  "voice-abi",
  "weapon-kit",
+ "weapon-modules",
  "weapon-pickup",
  "world-frame",
 ]
+
+[[package]]
+name = "quick-order"
+version = "0.1.0"
 
 [[package]]
 name = "ragdoll"
 version = "0.1.0"
 
 [[package]]
+name = "recoil"
+version = "0.1.0"
+
+[[package]]
+name = "second-sight"
+version = "0.1.0"
+dependencies = [
+ "weapon-pickup",
+]
+
+[[package]]
 name = "sign-in-cipher"
+version = "0.1.0"
+
+[[package]]
+name = "srp-modifier-kinds"
 version = "0.1.0"
 
 [[package]]
@@ -38,8 +73,20 @@ name = "srp-validate"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
+ "artefact-hunt-rule",
+ "catch-battery-rule",
+ "quick-order",
+ "second-sight",
+ "technical-skills",
  "weapon-pickup",
  "world-frame",
+]
+
+[[package]]
+name = "technical-skills"
+version = "0.1.0"
+dependencies = [
+ "weapon-pickup",
 ]
 
 [[package]]
@@ -48,6 +95,10 @@ version = "0.1.0"
 
 [[package]]
 name = "weapon-kit"
+version = "0.1.0"
+
+[[package]]
+name = "weapon-modules"
 version = "0.1.0"
 
 [[package]]

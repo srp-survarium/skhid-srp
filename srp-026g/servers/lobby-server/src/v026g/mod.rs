@@ -1,5 +1,5 @@
-//! The 0.26g lobby (`resources/notes/v026g/lobby.md`, `lobby_requests.md`,
-//! `social.md`), beside the 0.21d one.
+//! The 0.26g lobby (`srp-026g/docs/notes/lobby.md`, `lobby_requests.md`,
+//! `social.md`).
 //!
 //! What 0.26g changed: the lobby is one UDP link on the match transport
 //! (`udp-transport`, `Table::Lobby`), whose connect payload is the sign-in
@@ -87,18 +87,24 @@
 //!   (0: it ends with the link);
 //! - `SRP_PACKET_LOG=<dir>`: the transport's raw datagram log (the sign-in's
 //!   session id is left out of it);
-//! - `SRP_PVB` (default off), `SRP_PVB_MAX_MATCHES` (5), `SRP_PVB_PAY` (0.5),
-//!   `SRP_PVB_STALL_S` (60): "Player vs Bots" (`pvb`, whose module says what
-//!   each does and which server reads it).
+//! - `SRP_PVB` (default on), `SRP_PVB_MAX_MATCHES` (5), `SRP_PVB_PAY` (0.35),
+//!   `SRP_PVB_STALL_S` (60), `SRP_PVB_RUSHER_KIT` (the owner's kits),
+//!   `SRP_PVB_MASKS` (top): "Player vs Bots" (`pvb`, whose module says what
+//!   each does and which server reads it); its highest equipment level and
+//!   team sizes are game data (`rooms.tsv`, `RoomRules::pvb`).
 //! - `SRP_ROOMS_EXTRA_MAPS` (none): rooms, the players' "servers" (`rooms`,
 //!   whose module says what each does). Their numbers are game data:
 //!   `gameplay/srp/rooms.options` (`RoomRules`).
 
 mod away;
+#[cfg(feature = "client-test")]
+pub mod client_test;
 mod clans;
 mod core;
 mod dispatch;
+mod faces;
 mod gear;
+mod item_names;
 mod items;
 mod patch_check;
 mod play;
@@ -138,8 +144,22 @@ use udp_transport::PacketLog;
 pub use patch_check::{check_min_patch_revision, min_patch_revision_from_env};
 pub use play::{LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
 
-/// The modes played when `SRP_MATCH_MODES` is unset: all the client has.
-const DEFAULT_MODES: [maps::GameMode; maps::GameMode::ALL.len()] = maps::GameMode::ALL;
+/// The modes played when `SRP_MATCH_MODES` is unset: all the client has but Catch the Battery and
+/// Arms Race (20, the same way),
+/// which a free-for-all card draws as it draws a twist, on its map of the free-for-all's level and
+/// weather (the owner, 2026-12-02: "it should be ffa: catch the battery"; `twist::SHARES`). Named
+/// in `SRP_MATCH_MODES` (19), its maps are a pool's as a mode of their own: a local test's way to
+/// play one at will.
+const DEFAULT_MODES: [maps::GameMode; 8] = [
+    maps::GameMode::Batteries,
+    maps::GameMode::TimedBatteries,
+    maps::GameMode::TeamDeathmatch,
+    maps::GameMode::Research,
+    maps::GameMode::FreeForAll,
+    maps::GameMode::FreezeTag,
+    maps::GameMode::Blackout,
+    maps::GameMode::ArtefactHunt,
+];
 /// A silent client keeps its link this long: what the store calls a game
 /// that is gone (`session::GONE_AFTER`). The client itself gives up after
 /// 5 s without a datagram (0x26F0ED).
@@ -208,8 +228,9 @@ impl Settings {
         let modes = match var("SRP_MATCH_MODES") {
             Some(value) => parse_modes(&value).unwrap_or_else(|| {
                 log::error!(
-                    "SRP_MATCH_MODES is `{value}`; it must list modes of 2 to 8 (6 Blackout, 8 free for all). Using \
-                     2,3,4,5,6"
+                    "SRP_MATCH_MODES is `{value}`; it must list modes of 2 to 8, 12, 13 or 19 (6 Blackout, 8 free \
+                     for all, 12 Freeze Tag, 13 Artifact Hunt, 19 Catch the Battery's maps as a mode of their \
+                     own, for a test). Using the default modes"
                 );
                 DEFAULT_MODES.to_vec()
             }),
@@ -341,7 +362,9 @@ fn parse_weight(value: &str) -> Option<f64> {
         .filter(|weight| weight.is_finite() && (0.0..=1000.0).contains(weight))
 }
 
-/// `SRP_MATCH_MODES`: modes by their lobby numbers, 2 to 8 (6 Blackout, 8 free for all;
+/// `SRP_MATCH_MODES`: modes by their lobby numbers, 2 to 8, 12, 13 and 19 (6 Blackout, 8 free for
+/// all, 12 Freeze Tag, 13 Artifact Hunt, 19 Catch the Battery's maps as a mode of their own, which
+/// no default pool has: [`DEFAULT_MODES`];
 /// `maps::GameMode::lobby_number`), at least one.
 fn parse_modes(value: &str) -> Option<Vec<maps::GameMode>> {
     let modes: Option<Vec<maps::GameMode>> = value
@@ -409,6 +432,7 @@ pub(crate) enum Notice {
         match_id: u32,
         account_id: u32,
         name: String,
+        vs_bots: bool,
     },
 }
 
@@ -453,13 +477,15 @@ impl Inbox {
 
     /// The match server removed the player of `account_id` (`name` in the
     /// match) from its match `match_id` (the id the clients were told) for
-    /// being idle (anti-AFK): the match's chat and the general chat say so,
-    /// once.
-    pub fn idle_removed(&self, match_id: u32, account_id: u32, name: &str) {
+    /// being idle (anti-AFK or PvB zero-activity): for normal PvP, the match's
+    /// chat and general chat say so; for bot matches (`vs_bots`), a per-account
+    /// PvB re-queue cooldown is applied and the player is notified.
+    pub fn idle_removed(&self, match_id: u32, account_id: u32, name: &str, vs_bots: bool) {
         self.notices.locked().push(Notice::IdleRemoved {
             match_id,
             account_id,
             name: name.to_owned(),
+            vs_bots,
         });
     }
 

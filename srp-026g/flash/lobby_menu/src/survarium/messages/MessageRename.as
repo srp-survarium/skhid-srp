@@ -100,7 +100,15 @@ package survarium.messages
          this.btnAccept.enabled = false;
          this.textInput.enabled = false;
          trace("requestRenameValidation",_data.externalInterface,_data.externalData,this.textInput.text);
-         ExternalInterface.call(_data.externalInterface,_data.externalData,this.textInput.text);
+         // an item's or a loadout's rename (item-names.md) goes through its own function: shown at once, sent
+         if(_data.accept is Function)
+         {
+            _data.accept(this.textInput.text);
+         }
+         else
+         {
+            ExternalInterface.call(_data.externalInterface,_data.externalData,this.textInput.text);
+         }
          Message.onClick(_id,"yes");
       }
       
@@ -114,6 +122,11 @@ package survarium.messages
       {
          var newName:String = this.textInput.text;
          trace("checkLocalNicknameValidation",newName);
+         // empty: an item's or a loadout's stock name again, when it has one of its own (item-names.md)
+         if(newName.length == 0)
+         {
+            return _data.allowEmpty === true;
+         }
          return newName.length >= this.MIN_CHARS && newName.length <= this.MAX_CHARS;
       }
       

@@ -8,15 +8,20 @@
 //! - `rain.drop_scales`, `rain.drops_apply`: stage_rain::execute (0x1ADB00),
 //!   EBP the stage;
 //! - `atmosphere.god_rays`: the god-rays pass's entry (0x1A5520), its stack
-//!   argument the stage_atmosphere.
+//!   argument the stage_atmosphere;
+//! - `composition.technique`, `composition.constants`:
+//!   stage_composition::execute (0x1A8170), EBP the stage (patch 178).
 //!
 //! A stage's renderer context (+4) names the frame's scene (+416Ch, which
 //! renderer::render 0x13D010 stores each frame before the stages run) and its
 //! scene view (+4170h); both stay alive for the frame.
 
 use core::num::NonZeroU32;
+use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::context::{Context, Reg};
+use super::log::{self, Piece::Text};
+use super::sync::Lock;
 use crate::raw;
 
 /// A render scene (vostok::render::scene) as an id: compared, never read
@@ -82,6 +87,10 @@ pub enum StageSite {
     CopyApply,
     /// `atmosphere.clouds_constants`.
     CloudsConstants,
+    /// `composition.technique`.
+    CompositionTechnique,
+    /// `composition.constants`.
+    CompositionConstants,
 }
 
 /// The renderer context of the stage at `site`.
@@ -110,6 +119,8 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::CloudsApply => raw::site::atmosphere_clouds_apply::stage(ctx)?.context(),
             StageSite::CopyApply => raw::site::postprocess_copy_apply::stage(ctx)?.context(),
             StageSite::CloudsConstants => raw::site::atmosphere_clouds_constants::stage(ctx)?.context(),
+            StageSite::CompositionTechnique => raw::site::composition_technique::stage(ctx)?.context(),
+            StageSite::CompositionConstants => raw::site::composition_constants::stage(ctx)?.context(),
         }
     }
 }
@@ -143,6 +154,73 @@ pub fn god_rays_stage(ctx: &Context<'_>) -> Option<AtmosphereStage> {
         1 => Some(AtmosphereStage::Geometry),
         _ => None,
     }
+}
+
+/// A scene view (vostok::render::scene_view) as an id: compared, never read
+/// through.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SceneViewId(NonZeroU32);
+
+impl SceneViewId {
+    #[cfg(test)]
+    pub fn test(id: u32) -> SceneViewId {
+        SceneViewId(NonZeroU32::new(id).expect("a test id is not 0"))
+    }
+}
+
+/// The god-rays pass at `atmosphere.god_rays_mask`, past its gates: the
+/// stage it draws for and the frame's scene view (None for a mode neither
+/// stage has).
+pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneViewId)> {
+    // SAFETY: the site's EBX is the stage executing (the pass's argument,
+    // alive for its call); +ACh a field its constructor wrote, +4 its
+    // renderer context, whose scene view renderer::render stored for this
+    // frame; only the view's address is kept.
+    let (mode, view) = unsafe {
+        let stage = raw::site::atmosphere_god_rays_mask::stage(ctx)?;
+        (stage.mode().read(), stage.context()?.scene_view()?)
+    };
+    let stage = match mode {
+        0 => AtmosphereStage::Sky,
+        1 => AtmosphereStage::Geometry,
+        _ => return None,
+    };
+    Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
+}
+
+/// Which of the renderer's two forward stages runs (stage_forward +94h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForwardStage {
+    /// 0: the opaque forward models' (slot 15).
+    Opaque,
+    /// 1: the sky's (slot 13).
+    Sky,
+}
+
+/// The forward stage at `forward.copy`, before its copy of generic0 into
+/// generic1: which stage it is and whether it lists no model to draw (None
+/// for a mode neither stage has).
+pub fn forward_copy(ctx: &Context<'_>) -> Option<(ForwardStage, bool)> {
+    // SAFETY: the site's EBX is the stage executing (the renderer's, alive
+    // with it), +94h a field its constructor wrote; EBP its execute's frame,
+    // whose two list words it wrote before the site (0x1ABA0E, 0x1ABA15).
+    let (mode, begin, end) = unsafe {
+        let stage = raw::site::forward_copy::stage(ctx)?;
+        let frame = raw::site::forward_copy::frame(ctx)?;
+        (stage.mode().read(), frame.models_begin().read(), frame.models_end().read())
+    };
+    let stage = match mode {
+        0 => ForwardStage::Opaque,
+        1 => ForwardStage::Sky,
+        _ => return None,
+    };
+    Some((stage, begin == end))
+}
+
+/// What `forward.copy`'s skip leaves: ESI 0, as the skipped span does
+/// (0x1ABAC9), for the sky's draw that pushes it (0x1ABB04).
+pub fn skip_forward_copy(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Esi, 0);
 }
 
 /// The apply sites: `pre_rain.wet_apply` (the wet pass, technique 0) and
@@ -186,6 +264,20 @@ pub fn apply_technique(ctx: &mut Context<'_>, site: ApplySite, technique: Techni
     .expect("the stage executing");
     ctx.set_reg(Reg::Eax, effect);
     ctx.set_reg(Reg::Ecx, technique.0);
+}
+
+/// Makes `technique` the one apply_pass applies of the composition effect
+/// stage_composition::execute chose (`composition.technique`: EAX, its
+/// res_effect), in the place of the game's 0. The caller takes the site's
+/// `apply` exit, past the game's write.
+pub fn set_composition_technique(ctx: &Context<'_>, technique: Technique) {
+    // SAFETY: the site's EAX is the effect the stage holds (one of its
+    // +10h..+2Ch, made by its constructor, alive with the stage); +5620h is
+    // the technique the next apply_pass reads, written here as the game does.
+    unsafe {
+        let effect = raw::site::composition_technique::effect(ctx).expect("the composition effect");
+        effect.technique().write(technique.0);
+    }
 }
 
 /// The environment's rain_u_scale and rain_v_scale of the frame's scene view
@@ -270,8 +362,8 @@ pub fn set_filmic(ctx: &Context<'_>, packed_0: [f32; 4], packed_1: [f32; 4]) {
     unsafe {
         let stage = raw::site::postprocess_blend_constants::stage(ctx).expect("the post stage executing");
         let backend = backend();
-        raw::engine_set_ps_constant(Some(backend), stage.filmic_0_constant(), packed_0.as_ptr());
-        raw::engine_set_ps_constant(Some(backend), stage.filmic_1_constant(), packed_1.as_ptr());
+        raw::engine_set_ps_constant(stage.filmic_0_constant(), Some(backend), packed_0.as_ptr());
+        raw::engine_set_ps_constant(stage.filmic_1_constant(), Some(backend), packed_1.as_ptr());
     }
 }
 
@@ -357,11 +449,11 @@ pub fn set_skylight(ctx: &Context<'_>, parameters: &[[f32; 4]; 8]) {
             stage.skylight_constant_7(),
         ];
         for (host, values) in hosts.into_iter().zip(parameters) {
-            raw::engine_set_ps_constant(Some(backend), host, values.as_ptr());
+            raw::engine_set_ps_constant(host, Some(backend), values.as_ptr());
         }
         raw::engine_set_vs_constant(Some(backend), stage.skylight_constant_6(), parameters[6].as_ptr());
         let eye_ray = [context.eye_ray_x().read(), context.eye_ray_y().read(), context.eye_ray_z().read(), 0.0];
-        raw::engine_set_ps_constant(Some(backend), stage.eye_ray_constant(), eye_ray.as_ptr());
+        raw::engine_set_ps_constant(stage.eye_ray_constant(), Some(backend), eye_ray.as_ptr());
         let fill = raw::site::ambient_skylight_constants::frame(ctx).expect("the site's ESP");
         fill.default_depth().write(0);
     }
@@ -406,7 +498,7 @@ pub fn set_multiply_constants(ctx: &Context<'_>, distance: f32) {
     // reads `value` during the call only.
     unsafe {
         let stage = raw::site::atmosphere_geometry_fog_applied::stage(ctx).expect("the stage executing");
-        raw::engine_set_ps_constant(Some(backend()), stage.inscatter_constant(), value.as_ptr());
+        raw::engine_set_ps_constant(stage.inscatter_constant(), Some(backend()), value.as_ptr());
     }
 }
 
@@ -439,14 +531,79 @@ pub fn draw_fog_add(ctx: &Context<'_>, distance: f32) {
         // 0.11e's geometry passes give .w 1 (0x60E1C2), not the sun's intensity (the sky's, 0x60D68D).
         let to_sun = [-direction[0], -direction[1], -direction[2], 1.0];
         let backend = backend();
-        raw::engine_set_ps_constant(Some(backend), stage.to_sun_constant(), to_sun.as_ptr());
+        raw::engine_set_ps_constant(stage.to_sun_constant(), Some(backend), to_sun.as_ptr());
         let scattering = inscatter(distance);
-        raw::engine_set_ps_constant(Some(backend), stage.inscatter_constant(), scattering.as_ptr());
+        raw::engine_set_ps_constant(stage.inscatter_constant(), Some(backend), scattering.as_ptr());
         let eye_ray = [context.eye_ray_x().read(), context.eye_ray_y().read(), context.eye_ray_z().read(), 0.0];
-        raw::engine_set_ps_constant(Some(backend), stage.eye_ray_constant(), eye_ray.as_ptr());
+        raw::engine_set_ps_constant(stage.eye_ray_constant(), Some(backend), eye_ray.as_ptr());
         let mut target: *mut core::ffi::c_void = core::ptr::null_mut();
         raw::engine_render_target(Some(context), FOG_TARGET, &mut target);
         raw::engine_fill_atmosphere(Some(stage), target, core::ptr::null_mut(), 1);
+    }
+}
+
+/// probe_diffuse_mult's constant host (patch 169): 0.44a5's particle
+/// lighting multiplies a probe's diffuse light by it, which 0.26g's stage
+/// registers no host for.
+struct ProbeMultiplier(raw::ConstantHost);
+
+// SAFETY: a constant host lives as long as the backend that made it, the
+// process; only its address crosses from the constructor's thread to the
+// render thread, which alone writes through it (set_ps_constant).
+unsafe impl Send for ProbeMultiplier {}
+
+static PROBE_MULTIPLIER: Lock<Option<ProbeMultiplier>> = Lock::new(None);
+
+const PROBE_MULTIPLIER_NAME: &core::ffi::CStr = c"probe_diffuse_mult";
+
+/// Registers probe_diffuse_mult's host at `stage_lights.constructed`, with
+/// the game's own sequence for its other hosts (0x18FF3C..0x18FF6B): the
+/// name's shared string in a holder, register_constant_host, the holder let
+/// go. The backend returns the host already made for a name, so a second
+/// stage_lights gets the same.
+pub fn register_probe_multiplier(ctx: &Context<'_>) {
+    // SAFETY: stage_lights' constructor runs where the game registers its
+    // own hosts, the backend made ([2260490h]); the string's count is the
+    // game's own reference counting (lock xadd, destroy at 0, 0x190140).
+    let host = unsafe {
+        let Some(backend) = raw::image::backend_global().backend() else { return };
+        let string = raw::engine_shared_string_create(PROBE_MULTIPLIER_NAME.as_ptr().cast());
+        let mut holder = None;
+        raw::engine_shared_string_assign(&mut holder, string);
+        let host = raw::engine_register_constant_host(Some(backend), &mut holder, 0);
+        if let Some(held) = holder
+            && AtomicU32::from_ptr(held.references()).fetch_sub(1, Ordering::AcqRel) == 1
+        {
+            raw::engine_shared_string_destroy(Some(held));
+        }
+        host
+    };
+    if let Some(host) = host {
+        PROBE_MULTIPLIER.with(ctx.thread(), |slot| *slot = Some(ProbeMultiplier(host)));
+    }
+}
+
+/// Sets probe_diffuse_mult at `stage_lights.particle_probe` as 0.44a5's
+/// particle pass does (0x47BF20..0x47BF36): the batch's probe's diffuse
+/// multiplier times the environment's probes diffuse intensity, 0 without
+/// a probe. Nothing until the constructor registered its host.
+pub fn set_probe_multiplier(ctx: &Context<'_>) {
+    let Some(host) = PROBE_MULTIPLIER.with(ctx.thread(), |slot| slot.as_ref().map(|m| m.0)) else { return };
+    use raw::site::stage_lights_particle_probe as site;
+    // SAFETY: the site's registers: ESI the stage, its context's scene
+    // view the frame's (alive for the frame), EBX the backend, [EBP-24h]
+    // the batch's probe or 0 (alive for the pass); set_ps_constant on the
+    // render thread with the pass's program bound, as the game's own sets
+    // before and after this site.
+    unsafe {
+        let (Some(stage), Some(backend), Some(frame)) = (site::stage(ctx), site::backend(ctx), site::frame(ctx)) else { return };
+        let Some(view) = stage.context().and_then(|context| context.scene_view()) else { return };
+        let value = match frame.probe() {
+            Some(probe) => probe.diffuse_multiplier().read() * view.probes_diffuse_intensity().read(),
+            None => 0.0,
+        };
+        let buffer = [value, 0.0, 0.0, 0.0];
+        raw::engine_set_ps_constant(Some(host), Some(backend), buffer.as_ptr());
     }
 }
 
@@ -498,8 +655,8 @@ pub fn set_clouds(ctx: &Context<'_>, parameters_0: [f32; 4], parameters_1: [f32;
     unsafe {
         let stage = raw::site::atmosphere_clouds_constants::stage(ctx).expect("the atmosphere stage executing");
         let backend = backend();
-        raw::engine_set_ps_constant(Some(backend), stage.clouds_constant_0(), parameters_0.as_ptr());
-        raw::engine_set_ps_constant(Some(backend), stage.clouds_constant_1(), parameters_1.as_ptr());
+        raw::engine_set_ps_constant(stage.clouds_constant_0(), Some(backend), parameters_0.as_ptr());
+        raw::engine_set_ps_constant(stage.clouds_constant_1(), Some(backend), parameters_1.as_ptr());
     }
 }
 
@@ -520,7 +677,255 @@ pub fn set_scattering_multipliers(ctx: &Context<'_>) {
             environment.rayleigh_pi().read(),
             environment.mie_pi().read(),
         ];
-        raw::engine_set_ps_constant(Some(backend()), stage.scattering_constant(), values.as_ptr());
+        raw::engine_set_ps_constant(stage.scattering_constant(), Some(backend()), values.as_ptr());
     }
 }
 
+
+/// The four constants 0.44a5's composition programs read that 0.26g's
+/// stage_composition registers no host for (patch 178): 0.44a5's own
+/// stage_composition registers them (0x48DF10: +54h, +58h, +5Ch, +78h).
+pub struct CompositionLighting {
+    /// direct_translucency_color times direct_translucency_intensity, w 1
+    /// (0.44a5's execute 0x48F883..0x48F8CB).
+    pub direct_translucency_color: [f32; 3],
+    pub sun_dir_vs_normal_factor: f32,
+    pub translucency_power: f32,
+    /// The diffuse factor of a surface sheltered from the rain (0.26g's
+    /// programs: the constant 0.85).
+    pub rain_shadow_diffuse_multiplier: f32,
+}
+
+struct CompositionHosts([raw::ConstantHost; 4]);
+
+// SAFETY: as ProbeMultiplier's: hosts live as long as the backend, the
+// process; only the render thread writes through them.
+unsafe impl Send for CompositionHosts {}
+
+static COMPOSITION_HOSTS: Lock<Option<CompositionHosts>> = Lock::new(None);
+
+const COMPOSITION_HOST_NAMES: [&core::ffi::CStr; 4] =
+    [c"direct_translucency_color", c"sun_dir_vs_normal_factor", c"translucency_power", c"rain_shadow_diffuse_multiplier"];
+
+/// Registers a constant host by name with the game's own sequence (see
+/// `register_probe_multiplier`); the backend returns the host already made
+/// for a name.
+pub(super) fn register_host(name: &core::ffi::CStr) -> Option<raw::ConstantHost> {
+    // SAFETY: called where a stage's constructor registers its own hosts, the
+    // backend made ([2260490h]); the string's count is the game's own
+    // reference counting (lock xadd, destroy at 0).
+    unsafe {
+        let backend = raw::image::backend_global().backend()?;
+        let string = raw::engine_shared_string_create(name.as_ptr().cast());
+        let mut holder = None;
+        raw::engine_shared_string_assign(&mut holder, string);
+        let host = raw::engine_register_constant_host(Some(backend), &mut holder, 0);
+        if let Some(held) = holder
+            && AtomicU32::from_ptr(held.references()).fetch_sub(1, Ordering::AcqRel) == 1
+        {
+            raw::engine_shared_string_destroy(Some(held));
+        }
+        host
+    }
+}
+
+struct BakeCoordinates(raw::ConstantHost);
+
+// SAFETY: the backend owns the host for its lifetime. Only the render thread
+// writes its value, after applying the material for the current surface.
+unsafe impl Send for BakeCoordinates {}
+
+static BAKE_COORDINATES: Lock<Option<BakeCoordinates>> = Lock::new(None);
+
+/// Registers `srp_weapon_bake_channels` at `gbuffer.bake_host`. With no host,
+/// every surface draws with its material coordinates (a baked weapon's decal
+/// and camouflage in the wrong place), so the stage says so once.
+pub fn register_bake_coordinates(ctx: &Context<'_>) {
+    let host = register_host(c"srp_weapon_bake_channels").map(BakeCoordinates);
+    if host.is_none() {
+        log::line(&[Text("weapon decals: no host srp_weapon_bake_channels: baked weapons drawn in material UVs")]);
+    }
+    BAKE_COORDINATES.with(ctx.thread(), |slot| *slot = host);
+}
+
+/// At `gbuffer.bake_coordinates`: one flag a channel (diffuse, normal,
+/// fresnel, smoothness), 1 where the surface's override slot holds a bake.
+pub fn set_bake_coordinates(ctx: &Context<'_>) {
+    use raw::site::gbuffer_bake_coordinates as site;
+    let Some(host) = BAKE_COORDINATES.with(ctx.thread(), |slot| slot.as_ref().map(|h| h.0)) else { return };
+    // SAFETY: render_models has a live instance (EDX) and backend (EDI)
+    // across this draw. Its four override slots, in D/N/F/S order, are the
+    // ones it just used for t_base, t_normal, t_fresnel and t_roughness; the
+    // value is the 16 bytes a host's binding reads.
+    unsafe {
+        let (Some(surface), Some(backend)) = (site::surface(ctx), site::backend(ctx)) else { return };
+        let channels: [f32; 4] =
+            core::array::from_fn(|i| if surface.textures().at(i).texture().is_some() { 1.0 } else { 0.0 });
+        raw::engine_set_ps_constant(Some(host), Some(backend), channels.as_ptr());
+    }
+}
+
+/// Registers the four hosts at `composition.constructed`.
+pub fn register_composition_lighting(ctx: &Context<'_>) {
+    let [a, b, c, d] = COMPOSITION_HOST_NAMES.map(register_host);
+    if let (Some(a), Some(b), Some(c), Some(d)) = (a, b, c, d) {
+        COMPOSITION_HOSTS.with(ctx.thread(), |slot| *slot = Some(CompositionHosts([a, b, c, d])));
+    }
+}
+
+/// Sets the four at `composition.constants`, the composition's program
+/// bound: set_ps_constant with the site's backend, as the game sets its own
+/// after it. Nothing until the constructor registered the hosts.
+pub fn set_composition_lighting(ctx: &Context<'_>, lighting: &CompositionLighting) {
+    let Some(hosts) = COMPOSITION_HOSTS.with(ctx.thread(), |slot| slot.as_ref().map(|hosts| hosts.0)) else { return };
+    let [r, g, b] = lighting.direct_translucency_color;
+    let values = [
+        [r, g, b, 1.0],
+        [lighting.sun_dir_vs_normal_factor, 0.0, 0.0, 0.0],
+        [lighting.translucency_power, 0.0, 0.0, 0.0],
+        [lighting.rain_shadow_diffuse_multiplier, 0.0, 0.0, 0.0],
+    ];
+    // SAFETY: the site's EDI is the backend execute set its own constants
+    // with ([2260490h], 0x1A85C7), on the render thread, the composition's
+    // program bound by the apply_pass before it; each value is 16 bytes, at
+    // least what a host's binding reads.
+    unsafe {
+        let Some(backend) = raw::site::composition_constants::backend(ctx) else { return };
+        for (host, value) in hosts.into_iter().zip(values.iter()) {
+            raw::engine_set_ps_constant(Some(host), Some(backend), value.as_ptr());
+        }
+    }
+}
+
+/// stage_postprocess::execute's frame where it picks the TAA's input
+/// (`postprocess.rewrite_target`, `postprocess.taa_input_copy`; renderer-026g.md
+/// 10): whether temporal anti-aliasing is on, and whether the frame's last pass
+/// (an aberration effect drawn into $user$albedo, then copied whole into
+/// $user$present, 0x1B33D4..0x1B34E1) runs, by the test at 0x1B333F..0x1B3390.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Postprocess {
+    pub taa: bool,
+    pub last_pass: bool,
+}
+
+/// The last pass's test: its byte `c` alone, or `a` or `b` from post-process
+/// quality 1 (the environment copy's bytes +208h, +214h, +224h).
+fn last_pass(quality: u32, a: u8, b: u8, c: u8) -> bool {
+    c != 0 || (quality >= 1 && (a != 0 || b != 0))
+}
+
+/// The render options the options menu sets, as the game runs with them
+/// (each a render_cc_u32's value: menu Apply, the console and user.cfg all
+/// write it; fields_026g.tsv names each's registration).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GraphicsOptions {
+    pub antialiasing: u32,
+    pub ambient_occlusion: u32,
+    pub shadows: u32,
+    pub textures: u32,
+    pub geometry: u32,
+    pub decorations: u32,
+    pub preset: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// The render options now; None before the game made them.
+pub fn graphics_options() -> Option<GraphicsOptions> {
+    // SAFETY: the render options' global, a pointer the game sets at its
+    // start and keeps; each field a u32 the game reads (fields_026g.tsv), a
+    // whole word written at once by the console's execute.
+    unsafe {
+        let options = raw::image::render_options_global().options()?;
+        Some(GraphicsOptions {
+            antialiasing: options.antialiasing_method().read(),
+            ambient_occlusion: options.ambient_occlusion_quality().read(),
+            shadows: options.shadow_quality().read(),
+            textures: options.texture_quality().read(),
+            geometry: options.geometry_quality().read(),
+            decorations: options.decorations_quality().read(),
+            preset: options.graphics_quality().read(),
+            width: options.resolution_x().read(),
+            height: options.resolution_y().read(),
+        })
+    }
+}
+
+fn post_process_quality() -> Option<u32> {
+    // SAFETY: the render options' global, a pointer the game sets at its
+    // start and keeps; the quality a u32 it reads at 0x1B3344.
+    unsafe { Some(raw::image::render_options_global().options()?.post_process_quality().read()) }
+}
+
+/// The frame at `postprocess.rewrite_target` (the function's frame 8 bytes up).
+pub fn postprocess_at_rewrite(ctx: &Context<'_>) -> Option<Postprocess> {
+    // SAFETY: the site's ESP is stage_postprocess::execute's frame under the
+    // two words pushed for get_rt; the bytes were written before the site
+    // (0x1B2304, the environment copy at 0x1B23B6).
+    let (taa, a, b, c) = unsafe {
+        let frame = raw::site::postprocess_rewrite_target::frame(ctx)?;
+        (frame.taa().read(), frame.final_a().read(), frame.final_b().read(), frame.final_c().read())
+    };
+    Some(Postprocess { taa: taa != 0, last_pass: last_pass(post_process_quality()?, a, b, c) })
+}
+
+/// The frame at `postprocess.taa_input_copy` (the function's own frame).
+pub fn postprocess_at_taa_copy(ctx: &Context<'_>) -> Option<Postprocess> {
+    // SAFETY: the site's ESP is stage_postprocess::execute's frame, its bytes
+    // written before the site as above.
+    let (taa, a, b, c) = unsafe {
+        let frame = raw::site::postprocess_taa_input_copy::frame(ctx)?;
+        (frame.taa().read(), frame.final_a().read(), frame.final_b().read(), frame.final_c().read())
+    };
+    Some(Postprocess { taa: taa != 0, last_pass: last_pass(post_process_quality()?, a, b, c) })
+}
+
+/// `postprocess.rewrite_target`'s `chosen` exit with the pass drawn into
+/// $user$albedo (render target 0Dh), the target the TAA reads its input from,
+/// instead of $user$present (34h): ECX the index get_rt takes.
+pub fn rewrite_into_taa_input(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Ecx, 0x0D);
+}
+
+#[cfg(test)]
+mod postprocess_tests {
+    use super::last_pass;
+
+    #[test]
+    fn the_last_pass_test_is_the_games() {
+        assert!(last_pass(0, 0, 0, 1));
+        assert!(!last_pass(0, 1, 1, 0));
+        assert!(last_pass(1, 1, 0, 0));
+        assert!(last_pass(2, 0, 1, 0));
+        assert!(!last_pass(3, 0, 0, 0));
+    }
+}
+
+/// `taa.jitter_offsets`: the frame's jitter, in pixels, whichever of the two
+/// stock places (+-0.25) push_jittering picked: both pairs on its frame
+/// ([esp+18h] and [esp+20h], EAX the one it reads next) are written.
+pub fn set_jitter(ctx: &mut Context<'_>, offset: [f32; 2]) {
+    // SAFETY: the site's ESP is push_jittering's frame, whose four floats at
+    // +18h..+24h it wrote just before (0x1BE53E..0x1BE550) and reads through
+    // EAX after the site, on this thread.
+    unsafe {
+        let Some(frame) = raw::site::taa_jitter_offsets::frame(ctx) else { return };
+        for (x, y) in [(frame.even_x(), frame.even_y()), (frame.odd_x(), frame.odd_y())] {
+            x.write(offset[0]);
+            y.write(offset[1]);
+        }
+    }
+}
+
+/// `postprocess.taa_frame_index`: the TAA's `frame_index` constant (stock:
+/// the scene view's frame parity), ECX the int the replayed span stores.
+pub fn set_taa_frame_index(ctx: &mut Context<'_>, index: u32) {
+    ctx.set_reg(Reg::Ecx, index);
+}
+
+/// `postprocess.history_source`'s `chosen` exit with the history's copy
+/// taken from $user$present (render target 34h), the resolve's picture,
+/// instead of $user$albedo (0Dh), its input: ECX the index get_t takes.
+pub fn history_from_resolve(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Ecx, 0x34);
+}

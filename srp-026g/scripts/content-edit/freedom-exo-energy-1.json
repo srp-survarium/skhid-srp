@@ -1,0 +1,41 @@
+{
+  "_about": "Freedom suit built-in 1165. The second energy-cost factor multiplies the whole sprint and jump cost after carried weight. Property 189 uses the Energy costs text and identifies that factor in the lobby breakdown. armor.tsv equips the bonus and modifications.tsv sets its strength and zero roll weight.",
+  "add_value": [
+    {
+      "files": ["gameplay/items/armour/torso/freedom_exo_026.options"],
+      "table": "parameters",
+      "key": "stamina_spending_speed_skill_modifier",
+      "value": 0.0
+    }
+  ],
+  "add_entry": [
+    {
+      "files": "gameplay/static_game_parameters.options",
+      "list": "ui_properties",
+      "after": {"prop_id": 116},
+      "like": {"prop_id": 116},
+      "values": {"prop_id": 189}
+    }
+  ],
+  "append_entry": [
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 133,
+      "unique_key": "id",
+      "value": {
+        "id": 1165,
+        "type_mask": "00000000000000000000000000001000000000000",
+        "type_requirements_mask": "00000000000000000000000000001000000000000",
+        "drop_weight": 0.0,
+        "lobby_info": {"stamina_spending_speed_skill_modifier": -1.0},
+        "ui_desc": {
+          "name": "st_multiplicative_stamina_spending_modifier",
+          "icon": 16,
+          "props_list": [{"prop_id": 189, "prop_value": "-1.00"}]
+        },
+        "modifiers": [{"path": ["parameters", "stamina_spending_speed_skill_modifier"], "type": 1, "value": -1.0}]
+      }
+    }
+  ]
+}

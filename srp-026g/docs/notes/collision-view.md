@@ -6,6 +6,11 @@ right?". After playing the first build (boxes): "i am not sure showing bbs like 
 since this doesn't give people idea on what is collision and where": draw the collision itself.
 2026-11-17, after playing revision 63: "can we make variation which fills in collision? so it is
 easier to find holes", and "just slightly bigger buffers for all meshes".
+2026-11-28: "start work so that collision fill only works in private lobbies" (in public matches the
+fill showed anyone the collision), then the line view too: the whole command only in private rooms'
+matches and replays.
+2026-12-06: "add two more collision commands, one for players and another one for artefact spawns
+and artefacts".
 
 ## The command
 
@@ -17,6 +22,8 @@ easier to find holes", and "just slightly bigger buffers for all meshes".
     collision shot    - what stops bullets and the camera (magenta + white)
     collision solid   - what stops both (white)
     collision anomaly - anomaly damage zones (red, dim when off)
+    collision players - players' bodies: movement capsule (cyan), hit shapes (yellow)
+    collision artefacts - artefact places (yellow with an artefact, dim when empty)
     ... fill          - after any of these (or alone): surfaces filled, to find holes
     collision         - again to turn off
   ```
@@ -25,14 +32,50 @@ easier to find holes", and "just slightly bigger buffers for all meshes".
 - **`collision walk`** shows what stops walking: the walk and solid groups. **`collision shot`**
   what stops bullets and the camera: shot and solid. **`collision solid`** the solid group alone.
   **`collision anomaly`** the anomalies' damage zones alone.
+  **`collision players`** the players' bodies alone, **`collision artefacts`** the artefact places
+  alone ("Players and artefact places", below): `collision` by itself shows neither.
   **`fill`** after any of them (`collision fill`, `collision walk fill`, ...) shows the same with
   the surfaces filled (`collision: on, walk (green + white), filled`).
   Typing what is shown turns the view off; anything else of these switches to it. Anything else
-  prints `collision: collision [walk | shot | solid | anomaly] [fill]` and the options, and changes
-  nothing.
-- It works in a match, a replay and while spectating: the lines are those of the camera's player's
-  physics world, around the camera. In the lobby it draws nothing.
+  prints `collision: collision [walk | shot | solid | anomaly | players | artefacts] [fill]` and the
+  options, and changes nothing.
+- **Only in a private room's match or a replay** ("Where it works", below). Elsewhere it prints
+  `collision: only in private rooms and replays` and turns nothing on.
+- The lines are those of the camera's player's physics world, around the camera, in a match, a
+  replay or while spectating, where it works. In the lobby it draws nothing.
 - Never saved: a new game starts with it off.
+
+## Where it works
+
+- **The whole view, lines and fill alike** (every filter: walk, shot, solid, anomaly, players,
+  artefacts; the owner, 2026-11-28, after the fill: the line view must not work everywhere either).
+  The players' bodies and the artefact places are what gives the most away in a public match (where
+  the enemies are, where an artefact waits): were the level's groups ever opened to public matches,
+  these two stay behind the rule (`Shown::allows`, the one place that decides).
+- **A private room's match**: a room with a PIN (`rooms.md`), with bots or without. **Any replay**,
+  of whatever match, since a replay is not live. **Nowhere else**: an open room's match (Play's), a
+  clan match, Player vs Bots, a match of an older server, or before the game has had any match.
+- **The server says it**: the lobby knows a room's PIN when it makes the match
+  (`MatchKind::PrivateRoom`, `MatchKind::WithBots(BotsFrom::Room)`), and the match server writes it into the
+  match's options as srp's block's entry 8 (one byte, 1: `static_info::SRPX_PRIVATE_ROOM`;
+  `static_info.md`), for its first players and for every late joiner. A game reads it where it reads
+  the options (`static_info.options_read`). A replay's options (`replay.options_read`) allow the
+  view whatever they say. The options last read decide until the next are read, as for Blackout's
+  and Free for All's entries. Every patch steps over a tag it does not know, so an older game
+  ignores the entry; an older server sends none, so the view is refused.
+- **Spectating** a live match (a dead player's camera on another player, a spectator) is that
+  match: the view only if it is a private room's.
+- **Elsewhere** `collision` with any filter prints `collision: only in private rooms and replays`
+  and turns nothing on (no room is made for it). A wrong argument still prints the usage; turning a
+  view off works anywhere.
+- **A view carried** into a match that does not allow it (turned on in a private room's match or a
+  replay, then a public match) draws nothing there and reads nothing. The console says once
+  `collision: only in private rooms and replays: nothing drawn in this match`. It comes back by
+  itself, with its legend, in the next match that allows it. Typing what is shown still turns it
+  off there; another filter is refused. In the lobby the last match read decides: `collision` typed
+  there after a public match is refused.
+- **The gate is the client's.** The game draws the view, so a changed exe could draw it anywhere.
+  The server decides which matches are private, and the released exe draws only in those.
 
 ## What is drawn
 
@@ -44,11 +87,13 @@ easier to find holes", and "just slightly bigger buffers for all meshes".
   - a sphere: three circles; a cylinder: its two rims and four sides; a capsule: its rims, four sides
     and its caps' half circles (12 segments a circle);
   - a compound (a model's primitives, with or without a mesh): each part where it sits.
-- **Filled** (with `fill`): a mesh's triangles and a box's six faces are filled too, under their
-  lines, in the group's colour, translucent (alpha 77 of 255, about 30 %), brighter the more a
+- **Filled** (with `fill`): a mesh's triangles and every primitive's surface (a box's six faces; a
+  sphere, cylinder or capsule in 12 steps a turn, a cap in 3 a quarter circle) are filled too, under
+  their lines, in the group's colour, translucent (alpha 77 of 255, about 30 %), brighter the more a
   surface faces up or down (full colour on a floor or a ceiling, 40 % on a wall), so a gap between
   two pieces shows as a hole in the colour. Both faces of a triangle are filled (it is seen from
-  either side). Spheres, cylinders and capsules keep their outlines only.
+  either side). A hit target's fill is lifted toward the eye with its lines. A player's movement
+  capsule stays an outline: filled, it would hide the hit targets inside it (a fill writes depth).
 - **The level's collision only:** the static objects of the map's `collision_objects`, by their
   filter group (`cgroup`), each its own colour:
 
@@ -95,9 +140,67 @@ easier to find holes", and "just slightly bigger buffers for all meshes".
   surface, under its lines. The fill is the game's own translucent debug triangles, depth-tested
   and writing depth, drawn before the lines: a filled surface hides the fill and lines behind it
   (the scene, drawn before, shows through).
-- **Never drawn**: a player's bodies (the hit model, group 40h, and the character controller, 824h),
-  and anything that moves (a battery 0A18h, a grenade 818h). The view shows nothing the map does
-  not, so it is no help through walls.
+- **Never drawn by `collision` alone or a level filter**: a player's bodies (the hit model, group
+  40h, and the character controller, 824h), and anything that moves (a battery 0A18h, a grenade
+  818h). Those views show nothing the map does not.
+
+## Players and artefact places
+
+Asked for by name, each alone, drawn as everything else (lines, depth-tested, within 20 m, `fill`
+for the boxes' faces), and **read again every frame**, so they follow what moves.
+
+- **`collision players`**: every player and bot in the camera's player's physics world, both of
+  its bodies there (`collision_world.md`, section 3):
+
+  | colour | what | what meets it |
+  |---|---|---|
+  | cyan | the character controller's capsule (radius 0.38 m, 1.8 m tall), upright at his place | his walking: the shape his steps sweep through the level's walk and solid groups |
+  | yellow | the hit model's 19 hit targets (capsules on the limbs, boxes on the trunk, hands and face, a sphere on the head, a cylinder on the neck), each on its bone | bullets' rays |
+
+  - **The hit targets are drawn 8 cm nearer the eye** than they are: they lie under the model's
+    surface, where the depth test would hide all but their corners. So they show over the clothes
+    (and look about 3 % larger at 3 m, less farther off); a backpack or a wall still hides them.
+  - **Not drawn: the hit model's bound**, a sphere of 1 m about the body's middle (0.9 m up) that
+    the game adds to the compound after the targets (it keeps the body's box in the broadphase
+    large enough for every pose). No shot hits it.
+  - **The camera's own player in the first person is not drawn** (his lines would be all around
+    the eye): neither body of the player whose capsule's box the eye is in. From outside (a
+    replay's third person, the warm-up's orbit camera) he is drawn as anyone.
+  - **While a player moves, his lines and his drawn model stand apart** by a frame or two of his
+    movement (up to about 0.3 m at a sprint): the lines are the bodies as the game's thread has
+    them when the camera is updated, the model what the render thread is drawing. Standing still,
+    or with a replay paused, they are on each other (seen 2026-12-06).
+  - A dead player has no body in the world (a corpse is the ragdoll's, not Bullet's): nothing.
+  - Not drawn: the short capsule two **enemies** are kept apart by (their feet, 0.76 m; the
+    physics world's tick makes it for the test and keeps none), and teams (both drawn alike).
+- **`collision artefacts`**: the anomalies' artefact containers, the places an artefact spawns at
+  and is taken from. An artefact has no body of its own in 0.26g: the use key's ray meets the
+  container's shapes, so these are the pick-up shapes, coloured by what the place holds:
+
+  | colour | the place |
+  |---|---|
+  | yellow | holds an artefact a use takes |
+  | orange | holds one still appearing (its spawn time runs; no use takes it yet) |
+  | dim yellow | empty |
+
+  - On Vector Laboratory each of the eleven places is one sphere of 0.59 m, and the artefact's
+    model stands in its middle (the only map looked at).
+  - Only containers their anomaly has in the world: an anomaly that spawns no artefacts keeps its
+    containers out of it, and nothing is drawn for them.
+  - Not drawn: Artifact Hunt's own artefact, its spawners and the bases (the mode's own objects,
+    not containers), and an artefact a player carries.
+- **The legend**: `collision: players' bodies within 20 m, read every frame:` and `collision:
+  players (cyan + yellow) 16 in the world: movement capsules cyan, hit shapes yellow` (the count
+  the controllers'); `collision: artefact places within 20 m, read every frame:` and `collision:
+  artefacts (yellow) 9 in the world: artefact places: yellow with an artefact, orange while it
+  appears, dim when empty`.
+- **Cost while on**: a walk of the world's objects (750 to 2500) or of the anomalies' containers
+  every frame, and the two rooms' swap.
+- **Seen in a game** (2026-12-06, headless, the branch's exe on the live content, a replay of a
+  live Vector Laboratory match): the players' capsules and hit targets on the followed player and
+  the others, in the first person without his own; the eleven artefact places dim at the match's
+  start, bright yellow with an artefact later, its model in the sphere. Not seen: a place while
+  its artefact appears (orange), a private room's match (the rule is the command's, unchanged).
 
 ## The legend
 
@@ -119,11 +222,13 @@ easier to find holes", and "just slightly bigger buffers for all meshes".
 
 ## Not done
 
-- No lines of moving things; no other radius or cap; no merging of shared edges; round
-  primitives are not filled.
+- No lines of batteries, grenades, traps or dropped guns; no other radius or cap; no merging of
+  shared edges. The players' and the artefacts' views are not
+  shown together with the level's.
 - Nothing in the lobby's own world.
 
 ## How
 
 - Exe patch 156 (`client-patches/rust/patches/src/collision_view.rs`, `client_patch.md`
-  section 3.82, `check_collision_view_026g.py`). Nothing a match computes changes.
+  section 3.112, `check_collision_view_026g.py`, the `collision-view` check). Nothing a match
+  computes changes.

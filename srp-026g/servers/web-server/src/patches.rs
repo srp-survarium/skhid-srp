@@ -1,11 +1,12 @@
-//! `GET /patches` and `GET /game` (the 0.26g page only): the files the
-//! players' updater downloads (`client/updater/README.md`, "Patches" and
-//! "Mirrors"), as JSON:
+//! `GET /patches`, `GET /patch-sizes` and `GET /game` (the 0.26g page
+//! only): the files the players' updater downloads
+//! (`client/updater/README.md`, "Patches" and "Mirrors"), as JSON:
 //!
 //! ```text
-//! /patches  {"patch_14":{"sha256":"<64 hex>","urls":["http://203.0.113.5/patches/resources.db.patch_14",
-//!                                                   "https://mirror.example/resources.db.patch_14"]},...}
-//! /game     {"sha256":"<64 hex>","size":2906544103,"urls":["http://203.0.113.5:8090/survarium-026g.7z",...]}
+//! /patches      {"patch_14":{"sha256":"<64 hex>","urls":["http://203.0.113.5/patches/resources.db.patch_14",
+//!                                                       "https://mirror.example/resources.db.patch_14"]},...}
+//! /patch-sizes  {"patch_14":{"sha256":"<64 hex>","size":848021018},...}
+//! /game         {"sha256":"<64 hex>","size":2906544103,"urls":["http://203.0.113.5:8090/survarium-026g.7z",...]}
 //! ```
 //!
 //! Each file's URLs are the updater's to try in their order: the release's
@@ -15,9 +16,15 @@
 //! too; those never read this one: a release that brings 0.3.0 has them
 //! install it first (the overlay comes before the patch step), and it does
 //! the patches. A patch has no `size` there: the updaters take an entry of
-//! exactly `sha256` and `urls`. The game's archive is apart, at `/game`:
-//! `Skhid-without-updater.bat` takes every member of `/patches` for a
-//! patch.
+//! exactly `sha256` and `urls`, and one with any other member keeps PLAY
+//! off. Its size is at `/patch-sizes` instead, the same patches by name
+//! with their SHA-256 (a size is that file's): the updaters that ask it
+//! (after the list, briefly, only when they download two patches or more)
+//! show the launcher's bar, and so its time left, over every patch they
+//! download; one that gets no answer, or another form, shows each file's,
+//! and the updaters before it never ask. The game's archive is apart, at
+//! `/game`: `Skhid-without-updater.bat` takes every member of `/patches`
+//! for a patch.
 //!
 //! They are the files the server's game data names (`survarium::v026g::
 //! game_data`, `Provenance`), the patches in the game's order, so the
@@ -27,6 +34,17 @@
 //! everyone, so it is answered whenever the 0.26g page is, whatever
 //! `mirrors.tsv` holds; `/game` is 404 when the data names no archive (the
 //! updater then uses the addresses built into it).
+//!
+//! **Over a base.** When the server's data was made of a base (one archive
+//! in the place of the game's own `resources.db` and the patches up to a
+//! revision: `release/build-base`, `resources.db.base_<n>`), the patches
+//! listed go over that base and no other db. So the list is given only to
+//! who names the base, `GET /patches?base=<n>`, as an updater does whose
+//! ZIP brought it (`updater_skhid.base`); to anyone else it is a 404, "no
+//! list". A program from before the base (an old `Skhid-without-updater.
+//! bat`, which is never replaced) would lay these patches over the game's
+//! own db and start a game without most of its content: it stops at its
+//! list instead.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -42,7 +60,8 @@ pub struct OfferedPatch {
     pub name: String,
     /// The sha256 of the file, lowercase hex.
     pub sha256: String,
-    /// Its size in bytes (said at `/game` only).
+    /// Its size in bytes (said at `/game`, and a patch's at
+    /// `/patch-sizes`, never at `/patches`).
     pub size: u64,
     /// Where the updater downloads it: 1 to 8 URLs, tried in this order.
     pub urls: Vec<String>,
@@ -77,6 +96,9 @@ const MAX_URLS: usize = resources_db::server::MAX_URLS;
 pub struct Downloads {
     patches: Vec<OfferedPatch>,
     game: Option<OfferedPatch>,
+    /// The revision of the base the patches go over; `None`: the game's
+    /// own `resources.db`.
+    base: Option<u32>,
     mirrors: Option<PathBuf>,
     now: Mutex<Now>,
 }
@@ -97,6 +119,17 @@ impl Downloads {
         game: Option<OfferedPatch>,
         mirrors: Option<PathBuf>,
     ) -> Self {
+        Self::over(None, patches, game, mirrors)
+    }
+
+    /// [`Downloads::new`] of patches that go over the base of revision
+    /// `base` (`None`: over the game's own `resources.db`).
+    pub fn over(
+        base: Option<u32>,
+        patches: Vec<OfferedPatch>,
+        game: Option<OfferedPatch>,
+        mirrors: Option<PathBuf>,
+    ) -> Self {
         let now = Now {
             stamp: None,
             patches: patches.clone(),
@@ -105,6 +138,7 @@ impl Downloads {
         let downloads = Self {
             patches,
             game,
+            base,
             mirrors,
             now: Mutex::new(now),
         };
@@ -267,6 +301,22 @@ pub(crate) fn json(patches: &[OfferedPatch]) -> String {
     format!("{{{}}}", entries.join(","))
 }
 
+/// The patches' sizes, each with its SHA-256, in the order given.
+pub(crate) fn sizes_json(patches: &[OfferedPatch]) -> String {
+    let entries: Vec<String> = patches
+        .iter()
+        .map(|patch| {
+            format!(
+                "{}:{{\"sha256\":{},\"size\":{}}}",
+                string(&patch.name),
+                string(&patch.sha256),
+                patch.size
+            )
+        })
+        .collect();
+    format!("{{{}}}", entries.join(","))
+}
+
 /// The game's archive.
 pub(crate) fn game_json(game: &OfferedPatch) -> String {
     format!(
@@ -277,11 +327,29 @@ pub(crate) fn game_json(game: &OfferedPatch) -> String {
     )
 }
 
-pub(crate) fn response(downloads: &Downloads) -> Response {
-    Response {
+/// `GET /patches`, with the request's query: `None` (a 404) when the
+/// patches go over a base and the query does not name it (`base=<n>`).
+pub(crate) fn response(downloads: &Downloads, query: &str) -> Option<Response> {
+    let named = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("base="))
+        .and_then(|digits| digits.parse::<u32>().ok().filter(|n| n.to_string() == digits));
+    if downloads.base.is_some() && named != downloads.base {
+        return None;
+    }
+    Some(Response {
         status: "200 OK",
         content_type: ContentType::Json,
         body: json(&downloads.patches()),
+    })
+}
+
+/// `GET /patch-sizes`: answered wherever `/patches` is, `{}` with it.
+pub(crate) fn sizes_response(downloads: &Downloads) -> Response {
+    Response {
+        status: "200 OK",
+        content_type: ContentType::Json,
+        body: sizes_json(&downloads.patches()),
     }
 }
 
@@ -420,5 +488,20 @@ mod tests {
         let bare = Downloads::new(vec![], None, None);
         assert_eq!(json(&bare.patches()), "{}");
         assert!(game_response(&bare).is_none());
+    }
+
+    #[test]
+    fn a_list_over_a_base_is_given_only_to_who_names_the_base() {
+        let patch = || vec![offered("patch_89", &["http://p/89"])];
+        let stock = Downloads::new(patch(), None, None);
+        // Over the game's own db: to anyone, whatever the query.
+        assert!(response(&stock, "").is_some());
+        assert!(response(&stock, "base=88").is_some());
+        let based = Downloads::over(Some(88), patch(), None, None);
+        assert_eq!(response(&based, "base=88").unwrap().body, json(&patch()));
+        assert_eq!(response(&based, "x=1&base=88").unwrap().body, json(&patch()));
+        for query in ["", "base=", "base=87", "base=088", "base=88x", "based=88"] {
+            assert!(response(&based, query).is_none(), "{query:?}");
+        }
     }
 }

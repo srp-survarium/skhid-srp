@@ -1,0 +1,27 @@
+# Patch 264. Start Bullet's compound ray walk with a traversal stack in its own frame.
+name = "compound_ray_stack"
+patch = 264
+
+[[hook]]
+site = "compound_ray.frame"
+source = "compound_ray_stack_026g.asm"
+symbol = "compound_ray_frame"
+limit = 32
+
+[[hook]]
+site = "compound_ray.local"
+source = "compound_ray_stack_026g.asm"
+symbol = "compound_ray_local"
+limit = 80
+
+[[hook]]
+site = "compound_ray.grown"
+source = "compound_ray_stack_026g.asm"
+symbol = "compound_ray_grown"
+limit = 64
+
+[[hook]]
+site = "compound_ray.done"
+source = "compound_ray_stack_026g.asm"
+symbol = "compound_ray_done"
+limit = 32

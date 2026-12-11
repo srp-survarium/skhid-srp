@@ -1,5 +1,5 @@
 {
-  "_about": "SCAR-H uses only AP in 20-round packs (owner, 2026-11-03). New ammo 2266 copies shared AP 52 ballistics; ammo.tsv sets 20 rounds and 0.5 kg. Remove SCAR compatibility with 51, 52 and 2254. Shared ammo, G3 and inventory rounds remain unchanged. Id 2266 was used only by an unreleased weapons-031 pack, then freed in @5.",
+  "_about": "SCAR-H uses only AP in its own packs (owner, 2026-11-03; 20 rounds then, 30 since 2026-11-29). New ammo 2266 copies shared AP 52 ballistics; ammo.tsv sets its rounds and weight. Remove SCAR compatibility with 51, 52 and 2254. Shared ammo, G3 and inventory rounds remain unchanged. Id 2266 was used only by an unreleased weapons-031 pack, then freed in @5.",
   "copy": [
     {
       "files": "gameplay/items/weapons/ammo/ammo_7.62x51_ap.options",

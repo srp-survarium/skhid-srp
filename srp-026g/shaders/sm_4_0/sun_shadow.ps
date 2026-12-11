@@ -1,0 +1,234 @@
+// sun_shadow.ps for Survarium 0.26g: the sun's shadow on the screen, one full-screen pass a cascade
+// (stage_shadow_mask::execute 0x1A1910; renderer-026g.md 4.6). Written over the game's program, rebuilt
+// from its blobs: the same inputs, the same place in the map and the same output, a different filter.
+// Permutation string ____AB_________________________C : A = shadow quality (0..3), B = sky (cloud)
+// shadows, C = the cascade the pass draws (0 nearest .. 3). Build: sun_pack.py.
+//
+// What differs from the game's:
+//  - The filter is a tent of whole texels (3, 5 or 7 wide) from bilinear compare taps, as 0.69d's
+//    shadow_mask.ps, in place of a Poisson disc turned by a hash of the pixel's place in the map (quality
+//    2, 3) or four taps a fraction of a texel apart (0, 1). The disc's turn changed with any change of the
+//    place, so its 8, 2 and 1 taps past 10 m drew a dither that changed wholly at every step of the eye.
+//  - A cascade's rim is drawn from it and the next cascade, mixed (exe patch 341 gives the pass the next
+//    cascade's map, matrix and bias); the last cascade's rim fades into the light past it. The game
+//    changed texel and filter at a line that moves with every step and turn.
+//
+// /D SRP_SHOW=1 the cascades as steps of light, =2 the rim's weight dark (to look at them; never shipped).
+#ifndef SRP_SHOW
+#define SRP_SHOW 0
+#endif
+#ifndef SHADOW_QUALITY
+#define SHADOW_QUALITY 2
+#endif
+#ifndef USE_SKY_SHADOWS
+#define USE_SKY_SHADOWS 0
+#endif
+#ifndef CASCADE
+#define CASCADE 0
+#endif
+
+cbuffer static_globals
+{
+	float4x4	m_P;
+	float4x4	m_VP;
+	float3x4	m_V;
+	float3x4	m_V2W;
+	float4		screen_res;
+	float4		atmosphere_parameters0;
+	float4		atmosphere_parameters1;
+	float4		atmosphere_parameters2;
+	float4		atmosphere_parameters3;
+	float4		near_far_invn_invf;
+	float3		eye_position;
+	float3		eye_direction;
+	float3		to_sun_direction;
+	float3		to_sun_direction_view_space;
+	float3		sun_color;
+	float		cascaded_shadow_map_pixel_size;
+	float		scene_time;
+}
+
+uniform float4x4	view_to_shadow;
+uniform float		z_bias;
+uniform float4		sky_shadow_parameters;
+uniform float3		eye_ray_corner;
+uniform float3		sun_direction_parameter;
+uniform float4x4	view_to_shadow_next;
+uniform float		z_bias_next;
+
+uniform sampler		s_rtlinear;
+uniform sampler		s_linear;
+uniform sampler		s_position;
+uniform sampler		s_normal;
+SamplerComparisonState	s_shmap;
+
+Texture2D			t_normal;
+Texture2D			t_position;
+Texture2D			t_cascaded_shadow_map;
+Texture2D			t_cascaded_shadow_map_next;
+Texture2D			sky_shadows_texture;
+
+// The sun cascade map's side by quality (sun_shadow_map_size 0x3CF260); quality 0 has three cascades.
+#if SHADOW_QUALITY == 0
+#define MAP_SIZE 512.0f
+#define LAST_CASCADE 2
+#elif SHADOW_QUALITY == 3
+#define MAP_SIZE 2048.0f
+#define LAST_CASCADE 3
+#else
+#define MAP_SIZE 1024.0f
+#define LAST_CASCADE 3
+#endif
+
+// The part of the way from the eye to a cascade's far edge where the next cascade takes over.
+#define RIM 0.2f
+// The next cascade's own edge, a part of its map, where this cascade keeps the place.
+#define NEXT_EDGE 0.05f
+
+// A place in a cascade's map (xy its texture, z its depth) for the surface at P (view space), moved off
+// the surface along N as the game does; cascades 0 and 1 lean the normal to the sun first.
+float3 place( float4x4 to_shadow, float3 P, float3 N, float depth, const int cascade )
+{
+	if ( cascade < 2 )
+		N			= normalize( N * 0.75f - sun_direction_parameter );
+	float	slope	= ( 1.5f - abs( dot( N, -sun_direction_parameter ) ) ) * 6.0f + 2.0f;
+	float3	offset	= N * ( slope * max( depth * 0.02f, 0.25f ) ) * cascaded_shadow_map_pixel_size;
+	float4	shadow	= mul( to_shadow, float4( offset * 16.0f + P, 1.0f ) );
+	return shadow.xyz / shadow.w;
+}
+
+// A tent of `size` x `size` texels (3, 5 or 7) from bilinear compare taps: 4, 9 or 16 reads. The weights are
+// the texel sums of a tent centred on the place itself, so the result moves evenly with it.
+float tent( Texture2D map, float3 at, float bias, const int size )
+{
+	float2	texel	= at.xy * MAP_SIZE;
+	float2	base	= floor( texel + 0.5f );
+	float	s		= texel.x + 0.5f - base.x;
+	float	t		= texel.y + 0.5f - base.y;
+	base			= ( base - 0.5f ) / MAP_SIZE;
+	float	z		= at.z - bias;
+	float	sum		= 0.0f;
+#define TAP( u, v ) map.SampleCmpLevelZero( s_shmap, base + float2( u, v ) / MAP_SIZE, z )
+	if ( size == 3 ) {
+		float2	uw	= float2( 3.0f - 2.0f * s, 1.0f + 2.0f * s );
+		float2	vw	= float2( 3.0f - 2.0f * t, 1.0f + 2.0f * t );
+		float2	u	= float2( ( 2.0f - s ) / uw.x - 1.0f, s / uw.y + 1.0f );
+		float2	v	= float2( ( 2.0f - t ) / vw.x - 1.0f, t / vw.y + 1.0f );
+		[unroll] for ( int j = 0; j < 2; ++j )
+			[unroll] for ( int i = 0; i < 2; ++i )
+				sum	+= uw[i] * vw[j] * TAP( u[i], v[j] );
+		return sum / 16.0f;
+	} else if ( size == 5 ) {
+		float3	uw	= float3( 4.0f - 3.0f * s, 7.0f, 1.0f + 3.0f * s );
+		float3	vw	= float3( 4.0f - 3.0f * t, 7.0f, 1.0f + 3.0f * t );
+		float3	u	= float3( ( 3.0f - 2.0f * s ) / uw.x - 2.0f, ( 3.0f + s ) / uw.y, s / uw.z + 2.0f );
+		float3	v	= float3( ( 3.0f - 2.0f * t ) / vw.x - 2.0f, ( 3.0f + t ) / vw.y, t / vw.z + 2.0f );
+		[unroll] for ( int j = 0; j < 3; ++j )
+			[unroll] for ( int i = 0; i < 3; ++i )
+				sum	+= uw[i] * vw[j] * TAP( u[i], v[j] );
+		return sum / 144.0f;
+	} else {
+		float4	uw	= float4( 5.0f * s - 6.0f, 11.0f * s - 28.0f, -( 11.0f * s + 17.0f ), -( 5.0f * s + 1.0f ) );
+		float4	vw	= float4( 5.0f * t - 6.0f, 11.0f * t - 28.0f, -( 11.0f * t + 17.0f ), -( 5.0f * t + 1.0f ) );
+		float4	u	= float4( ( 4.0f * s - 5.0f ) / uw.x - 3.0f, ( 4.0f * s - 16.0f ) / uw.y - 1.0f,
+							  -( 7.0f * s + 5.0f ) / uw.z + 1.0f, -s / uw.w + 3.0f );
+		float4	v	= float4( ( 4.0f * t - 5.0f ) / vw.x - 3.0f, ( 4.0f * t - 16.0f ) / vw.y - 1.0f,
+							  -( 7.0f * t + 5.0f ) / vw.z + 1.0f, -t / vw.w + 3.0f );
+		[unroll] for ( int j = 0; j < 4; ++j )
+			[unroll] for ( int i = 0; i < 4; ++i )
+				sum	+= uw[i] * vw[j] * TAP( u[i], v[j] );
+		return sum / 2704.0f;
+	}
+#undef TAP
+}
+
+// The filter of `cascade`: x the lit part, y the mean depth in the map over the kernel (four reads). A kernel
+// of about the game's size in the world: 7, 5, 3 and 3 texels at quality 2 and 3, 3 at 0 and 1.
+float2 filter( Texture2D map, float3 at, float bias, const int cascade )
+{
+#if SHADOW_QUALITY >= 2
+	const int	size	= cascade == 0 ? 7 : cascade == 1 ? 5 : 3;
+#else
+	const int	size	= 3;
+#endif
+	static const float2 corners[4] = { float2( -1, -1 ), float2( 1, -1 ), float2( -1, 1 ), float2( 1, 1 ) };
+	float	blocker	= 0.0f;
+	[unroll] for ( int i = 0; i < 4; ++i )
+		blocker		+= map.SampleLevel( s_rtlinear, at.xy + corners[i] * ( size * 0.25f / MAP_SIZE ), 0 ).x;
+	return float2( tent( map, at, bias, size ), blocker * 0.25f );
+}
+
+// How deep in the shade the surface is, for the light through thin things (composition's translucency):
+// the game's formula.
+float thin_of( float4x4 to_shadow, float3 P, float blocker )
+{
+	float4	plain	= mul( to_shadow, float4( P, 1.0f ) );
+	return 1.0f - pow( saturate( ( plain.z / plain.w - blocker - 0.001f ) * 666.666687f ), 0.11f );
+}
+
+// 0 inside the cascade, 1 at its far edges: how far the place is on the way from the eye's own place in the
+// map to the edge beyond it, the last RIM of that way. The eye is at the map's near edge or outside it (the
+// cascades are pushed ahead of the view), so the rim is where the view leaves the cascade.
+float rim( float2 uv, float4x4 to_shadow )
+{
+	float2	eye		= float2( to_shadow[0][3], to_shadow[1][3] ) / to_shadow[3][3];
+	float2	way		= uv - eye;
+	float2	room	= max( way > 0.0f ? 1.0f - eye : eye, 0.001f );
+	float2	part	= abs( way ) / room;
+	return smoothstep( 1.0f - RIM, 1.0f, max( part.x, part.y ) );
+}
+
+struct v2p
+{
+	float4	hpos	: SV_Position;
+	float2	tc		: TEXCOORD0;
+};
+
+float4 main( v2p I ) : SV_Target
+{
+	float4	packed	= t_normal.SampleLevel( s_normal, I.tc, 0 );
+	float2	e		= packed.xy * 4.0f - 2.0f;
+	float	f		= dot( e, e );
+	float3	N;
+	N.xy			= e * sqrt( abs( 1.0f - f * 0.25f ) );
+	N.z				= -( 1.0f - f * 0.5f );
+	N				= clamp( normalize( N ), -1.0f, 1.0f );
+	float	depth	= t_position.SampleLevel( s_position, I.tc, 0 ).x;
+	float3	P		= depth * float3( ( 1.0f - I.tc * 2.0f ) * eye_ray_corner.xy / eye_ray_corner.z, 1.0f );
+
+	float3	at		= place( view_to_shadow, P, N, depth, CASCADE );
+	float2	own		= filter( t_cascaded_shadow_map, at, z_bias, CASCADE );
+	float	lit		= own.x;
+	float	thin	= thin_of( view_to_shadow, P, own.y );
+	float	weight	= rim( at.xy, view_to_shadow );
+
+#if CASCADE < LAST_CASCADE
+	float3	far		= place( view_to_shadow_next, P, N, depth, CASCADE + 1 );
+	// the next cascade starts where the view leaves this one, not at the eye: near its own edge this cascade
+	// keeps the place
+	float2	inside	= abs( far.xy - 0.5f );
+	weight			*= saturate( ( 0.5f - max( inside.x, inside.y ) ) / NEXT_EDGE );
+	[branch] if ( weight > 0.0f ) {
+		float2	next	= filter( t_cascaded_shadow_map_next, far, z_bias_next, CASCADE + 1 );
+		lit			= lerp( lit, next.x, weight );
+		thin		= lerp( thin, thin_of( view_to_shadow_next, P, next.y ), weight );
+	}
+#else
+	// past the last cascade the target keeps its clear: lit, nothing through thin things (clear_surfaces 0x1A1850)
+	lit				= lerp( lit, 1.0f, weight );
+	thin			= lerp( thin, 0.0f, weight );
+#endif
+
+#if SRP_SHOW == 1
+	lit				*= 1.0f - 0.22f * CASCADE;
+#elif SRP_SHOW == 2
+	lit				*= 1.0f - 0.8f * weight;
+#endif
+
+#if USE_SKY_SHADOWS
+	float2	world	= float2( dot( m_V2W[0], float4( P, 1.0f ) ), dot( m_V2W[2], float4( P, 1.0f ) ) );
+	float2	cloud	= ( scene_time * 0.2f * sky_shadow_parameters.xy + world * 0.01f ) * sky_shadow_parameters.z;
+	lit				= min( lit, sky_shadows_texture.Sample( s_linear, cloud ).x );
+#endif
+	return float4( lit, thin, 0.0f, 0.0f );
+}

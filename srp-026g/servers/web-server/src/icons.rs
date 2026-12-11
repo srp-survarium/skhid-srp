@@ -1,12 +1,19 @@
 //! The wiki's icons, from the game's lobby (`lobby_menu.swf`): each item's,
 //! each modification's (`ui_desc.icon`), each item group's (the shop's
 //! filter buttons), each quest's (`ui.icon`, the quest list's) and each
-//! faction's (the quest window's faction tab). Built per release with the calculator
+//! faction's (the quest window's faction tab), and each map's picture as the
+//! rooms draw it (the lobby's table `MapRenders.tsv` names it: the rooms and
+//! the site read the one table), each mode's loading-screen icon, and the
+//! wiki index's tile pictures the other sets have too small, and each cell of
+//! the camouflage and decal atlases an item names, and each weapon's own camouflage drawn on its
+//! weapon (`render_paints.py`, from the paint's content: kept as they are by the release's
+//! build). Built per release with the calculator
 //! (`srp-026g/scripts/damage-calc/build_site.py`, through
 //! `srp-026g/scripts/wiki/build_icons.py`) into `../wiki/icons/`; every file
 //! is part of the binary, `../wiki/icons/files.rs` lists them. The
 //! modification, group and quest icons are white glyphs on transparent, for
-//! the page to tint (CSS masks); a faction's emblem is in its colours.
+//! the page to tint (CSS masks); a faction's emblem and a mode's icon are in
+//! their colours.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -24,6 +31,24 @@ pub(crate) enum IconSet {
     Quest,
     /// By the faction's id.
     Faction,
+    /// By the map's level and weather, `<level>_<weather>`: the rooms'
+    /// picture of it.
+    Map,
+    /// By the loading screen's mode icon frame (`ui.icon` + 1), or
+    /// `twist-<lobby mode>` for a free-for-all's twist: `SrvGameModeIcons`.
+    Mode,
+    /// By the wiki index's section, a tile's picture where the sets above
+    /// have none big enough for a tile; `<section>@2x` its copy for screens
+    /// of twice the density.
+    Tile,
+    /// By the cell of the camouflage atlas a camouflage's config names
+    /// (`ui_desc.icon`), `<row>_<column>` from 1: items that share a cell share it.
+    Camouflage,
+    /// By the cell of the decal atlas, as [`Self::Camouflage`].
+    Decal,
+    /// By a weapon's own camouflage's `items_dict` name: the weapon in that paint, drawn as the
+    /// site's weapon pictures (`srp-026g/scripts/wiki/render_paints.py`, not the lobby's).
+    Paint,
 }
 
 impl IconSet {
@@ -34,6 +59,12 @@ impl IconSet {
             Self::Group => "groups",
             Self::Quest => "quests",
             Self::Faction => "factions",
+            Self::Map => "maps",
+            Self::Mode => "modes",
+            Self::Tile => "tiles",
+            Self::Camouflage => "camos",
+            Self::Decal => "decals",
+            Self::Paint => "paints",
         }
     }
 }

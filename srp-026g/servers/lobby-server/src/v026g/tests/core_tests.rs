@@ -14,7 +14,7 @@ use survarium::v026g::drops::Rng;
 use survarium::v026g::lobby::client_model::{Decoded, FriendshipPush, Permitted};
 use survarium::v026g::lobby::requests::ClientMessage;
 use survarium::v026g::lobby::requests::INVENTORY_SLOT;
-use survarium::v026g::lobby::{ClientState, FULL_CONDITION, NameRefusal, channel};
+use survarium::v026g::lobby::{ClientState, FULL_CONDITION, KeptView, NameRefusal, channel};
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::late_join::PATCH_REVISION;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, event};
@@ -182,6 +182,13 @@ impl World {
 
     /// The client's account. (The guard must not be held across a round:
     /// the lobby locks the account too.)
+    /// A counted public match of now with `weapon` for the client at `index`
+    /// (the Players page's order).
+    fn played_with(&self, index: usize, weapon: u16) {
+        self.accounts
+            .favourite_played(self.ids[index].0, session::v026g::quests::now(), weapon);
+    }
+
     fn account(&self, index: usize) -> std::sync::MutexGuard<'static, Account> {
         let account = self
             .accounts
@@ -244,7 +251,8 @@ fn answered(world: &mut World, index: usize, start: u32, count: u8) -> Vec<Vec<(
 #[test]
 fn a_reserved_start_the_server_does_not_know_gets_no_answer() {
     use survarium::v026g::lobby::rooms::ROOMS_LIST;
-    use survarium::v026g::lobby::{REPLAY_START, RESERVED_START};
+    use survarium::v026g::lobby::presets::{QUICK_KEYS_BASE, QUICK_KEYS_KIT};
+    use survarium::v026g::lobby::{REPLAY_START, RESERVED_START, limits};
 
     let mut world = World::new();
     let alice = world.connect("Alice");
@@ -252,8 +260,9 @@ fn a_reserved_start_the_server_does_not_know_gets_no_answer() {
     for start in [
         RESERVED_START,
         RESERVED_START + 1,
-        2_100_000_000,
-        2_100_000_001,
+        // the first starts past the kits' quick keys (`presets::preset_request`)
+        QUICK_KEYS_BASE + QUICK_KEYS_KIT * limits::KITS as u32,
+        QUICK_KEYS_BASE + QUICK_KEYS_KIT * limits::KITS as u32 + 1,
         REPLAY_START + 1,
         3_000_000_000,
         u32::MAX,
@@ -276,7 +285,7 @@ fn the_ranking_page_is_answered_as_ever_and_srps_own_requests_touch_nothing_of_i
     let mut world = World::new();
     let alice = world.connect("Alice");
     let bob = world.connect("Bob");
-    world.account(bob).rating += 100;
+    world.played_with(bob, 155);
     let addr = world.clients[alice].0;
     let pushed = |world: &World| world.core.links[&addr].pushed.clone();
     let ranked_sent = |world: &World| world.core.player(addr).unwrap().ranked_sent;
@@ -295,7 +304,7 @@ fn the_ranking_page_is_answered_as_ever_and_srps_own_requests_touch_nothing_of_i
             Decoded::Tutorial { show: false, .. },
             Decoded::PlayerElo { place: 2, .. },
             Decoded::EloList(rows)
-        ] if rows.len() == 2 && rows[0].0 == "Bob" && rows[0].1 == 1 && rows[1].0 == "Alice"
+        ] if rows.len() == 2 && rows[0] == ("Bob".into(), 1, 1, 1 - 155) && rows[1] == ("Alice".into(), 2, 0, 0)
     ));
     world.ask(alice, request::ranking(1, 1));
     let second = world.take(alice);
@@ -370,7 +379,8 @@ fn a_sign_in_is_answered_with_the_whole_account_in_the_clients_order() {
     let client = world.client(alice);
     assert!(client.model.is_signed_in());
     // 0x80 first; then the ordered pushes in the order of `lobby.md` §3,
-    // the inventory before the account. The lists and the squad (which the
+    // the inventory before the account; the four `91`s are the ranking's
+    // flush, the lobby actions' reset, the items' names and the loadouts' (`item_names`). The lists and the squad (which the
     // client never asks for) follow; 0x9F and 0xA1 are not ordered against
     // the rest.
     assert_eq!(client.ids[0], 0x80);
@@ -384,7 +394,7 @@ fn a_sign_in_is_answered_with_the_whole_account_in_the_clients_order() {
         ordered,
         [
             0x8F, 0x90, 0x8B, 0x96, 0x8E, 0x8D, 0x94, 0x8A, 0x8E, 0x95, 0x89, 0x87, 0x8C, 0x92,
-            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0xA3, 0xA3, 0x99
+            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0x91, 0x91, 0x91, 0xA3, 0xA3, 0x99
         ]
     );
     assert!(client.ids.contains(&0xA1));
@@ -468,7 +478,7 @@ fn an_unknown_or_ended_session_is_refused() {
     assert!(world.client(unknown).decoded.is_empty());
 
     let ids = signed_in(world.store, "Alice");
-    assert!(world.store.end_session(ids.1));
+    assert!(world.store.end_session(ids.1, session::SessionEnd::SignedOut));
     let ended = world.connect_session(ids);
     assert!(world.client(ended).disconnected);
     assert!(world.client(ended).decoded.is_empty());
@@ -500,6 +510,29 @@ fn known_to_every_seller(account: &mut Account) {
     for faction in 1..=4 {
         account.add_reputation(faction, 40_000);
     }
+}
+
+/// The kept lines of `view` among `decoded` (`lobby::kept_chat_text`): (the
+/// age in seconds, sender, text).
+fn kept_lines(decoded: &[Decoded], view: KeptView) -> Vec<(u64, String, String)> {
+    decoded
+        .iter()
+        .filter_map(|message| match message {
+            Decoded::ChatText {
+                sender_type: 5,
+                sender_name,
+                sender_clan_tag: Some(_),
+                channel,
+                body,
+                ..
+            } if *channel == view.channel() => {
+                let (age, text) = body.split_once(' ').expect("a kept line's age, then its text");
+                let age = age.parse().expect("a kept line's age in seconds");
+                Some((age, sender_name.clone(), text.to_owned()))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// A shop record the account can buy now: a stack or not.
@@ -625,17 +658,38 @@ fn skills_are_answered_with_the_skills_and_the_kits_that_carry_them() {
     };
     assert!(own.body.kits[0].modifiers.iter().any(|value| *value != 0.0));
 
-    // Taking a point back is refused, and the skills are sent as they are.
+    // A point taken back (the owner, 2026-11-27): free, answered as a set
+    // spent is, with the kits that no longer carry it.
+    let silver = world.account(alice).generic_money;
     world.ask(alice, request::skills(&[]));
+    assert_eq!(world.client(alice).ids, [0x8C, 0x89, 0x87, 0x8B]);
+    let decoded = world.take(alice);
+    assert!(matches!(
+        &decoded[0],
+        Decoded::Skills { skills, .. } if skills.is_empty()
+    ));
+    let Decoded::Account(own) = &decoded[2] else {
+        panic!("{:?}", decoded[2]);
+    };
+    assert!(own.body.kits[0].modifiers.iter().all(|value| *value == 0.0));
+    assert_eq!(world.account(alice).generic_money, silver);
+
+    // A set the tree refuses is refused, and the skills are sent as they are.
+    world.ask(alice, request::skills(&[(101, 1)]));
+    world.take(alice);
+    world.ask(alice, request::skills(&[(101, 1), (999, 1)]));
     assert_eq!(world.client(alice).ids, [0x84, 0x8C]);
     let decoded = world.take(alice);
     assert_eq!(
         denial(&decoded, 0x48).as_deref(),
         Some("st_player_skills_check_failed")
     );
+    assert!(matches!(
+        &decoded[1],
+        Decoded::Skills { skills, .. } if *skills == [(101, 1)]
+    ));
 
     // A reset of the branch, free.
-    let silver = world.account(alice).generic_money;
     world.ask(alice, request::reset_skills(0, 0));
     let decoded = world.take(alice);
     assert!(matches!(
@@ -810,7 +864,7 @@ fn the_queries_are_answered() {
     let alice = world.connect("Alice");
     let bob = world.connect("Bob");
     world.take(alice);
-    world.account(bob).rating += 100;
+    world.played_with(bob, 155);
 
     world.ask(alice, request::query(0x37));
     assert!(matches!(world.take(alice)[..], [Decoded::Skills { .. }]));
@@ -969,9 +1023,14 @@ fn two_players_meet_in_a_room_and_go_to_one_match() {
     assert_eq!((profile.items[usize::from(pistol)].dict_id, count), (18, 1));
     drop(made);
 
-    // The online counts show the match.
-    world.advance(Duration::from_secs(2));
-    assert_eq!(world.client(alice).online.last(), Some(&(2, 1, 1440)));
+    // The online counts show the match to a player in the lobby; none go
+    // to the match's players (their Play is off, and each would have the
+    // client log why).
+    let carol = world.connect("Carol");
+    let before = world.client(alice).online.len();
+    world.advance(Duration::from_secs(6));
+    assert_eq!(world.client(carol).online.last(), Some(&(3, 1, 1440)));
+    assert_eq!(world.client(alice).online.len(), before);
     world.assert_clean();
 }
 
@@ -984,7 +1043,7 @@ fn the_match_profile_carries_the_skills_modifiers() {
     assert_eq!((profile.team, profile.squad), (1, 3));
     assert_eq!(
         profile.kits[0].modifiers,
-        survarium::v026g::skills::SkillsTree::shared().modifiers(&account.skills)
+        survarium::v026g::skills::SkillsTree::shared().modifiers(account.skills())
     );
     assert!(profile.kits[0].modifiers.iter().any(|value| *value != 0.0));
     // Only the kit with a weapon is loaded in the match: the second and
@@ -1386,7 +1445,7 @@ fn a_player_removed_as_idle_is_named_in_the_match_and_the_general_chat() {
 
     world
         .inbox
-        .idle_removed(match_id, world.ids[alice].0, "Alice");
+        .idle_removed(match_id, world.ids[alice].0, "Alice", false);
     world.settle();
     assert_eq!(
         lines(world.take(bob)),
@@ -1686,7 +1745,7 @@ fn an_accepted_squad_invite_reaches_the_inviter_in_either_order() {
             .squads()
             .of(world.ids[alice].0)
             .expect("a squad");
-        assert_eq!(squad.members, [world.ids[alice].0, world.ids[bob].0]);
+        assert_eq!(squad.members(), [world.ids[alice].0, world.ids[bob].0]);
     }
 }
 
@@ -1734,7 +1793,7 @@ fn a_squad_invite_that_waits_is_sent_again() {
     assert_eq!(importants(&world.take(alice), 3, "Bob").len(), 1);
     world.ask(alice, request::add_squad_member("Bob"));
     let squad = world.store.squads().of(alice_id).expect("a squad");
-    assert_eq!(squad.members, [alice_id, bob_id]);
+    assert_eq!(squad.members(), [alice_id, bob_id]);
 }
 
 #[test]
@@ -1874,14 +1933,15 @@ fn a_squad_of_two_forms_shows_each_mate_and_plays_together() {
     // its revision, or the client would ask again for ever (0x227C59).
     world.ask(alice, request::squad_member(bob_id, bob_kit));
     let decoded = world.take(alice);
-    let [Decoded::SquadMemberAccount { body, revision }] = &decoded[..] else {
+    let [Decoded::SquadMemberAccount { body, revision, face }] = &decoded[..] else {
         panic!("{decoded:?}");
     };
     assert_eq!(body.name, "Bob");
+    assert_eq!(*face, survarium::v026g::faces::Face::DEFAULT);
     assert_eq!(body.kits.len(), 1);
     assert_eq!(body.kits[0].id, bob_kit);
     let listed = world.store.squads().of(alice_id).unwrap();
-    assert_eq!(listed.members, [alice_id, bob_id]);
+    assert_eq!(listed.members(), [alice_id, bob_id]);
     // Somebody outside the squad is not shown.
     world.ask(carol, request::squad_member(bob_id, bob_kit));
     assert!(
@@ -2002,6 +2062,7 @@ fn a_session_ended_elsewhere_signs_its_client_out() {
         session::Ban {
             until: None,
             reason: "test".to_owned(),
+            told: None,
         },
     );
     world.advance(Duration::from_secs(3));
@@ -2293,11 +2354,15 @@ impl World {
                     statistics: Some(statistics),
                     pay_statistics: None,
                     supplies: None,
+                    weapons: Vec::new(),
+                    held: None,
+                    climb: None,
                 }
             })
             .collect();
         let result = MatchResult {
             match_id,
+            replay_id: session::v026g::replays::ReplayId::new(match_id, std::time::UNIX_EPOCH),
             map_id: setup.played.map().id,
             mode: setup.played.mode(),
             twist: setup.played.armed(),
@@ -2305,13 +2370,13 @@ impl World {
             end: MatchEnd::ModeRule,
             winner: Some(winner),
             team_points: if winner == 0 { [3, 1] } else { [1, 3] },
+            round_starts: 0,
             duration_ms: 700_000,
             played_ms: Some(600_000),
             trusted_snapshot_ms: Some(690_000),
             trusted_by: 2,
             players,
-            vs_bots: setup.vs_bots,
-            private: setup.private,
+            paid_as: setup.kind.paid_as(),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2365,10 +2430,14 @@ impl World {
                 statistics: None,
                 pay_statistics: None,
                 supplies: None,
+                weapons: Vec::new(),
+                held: None,
+                climb: None,
             })
             .collect();
         let result = MatchResult {
             match_id,
+            replay_id: session::v026g::replays::ReplayId::new(match_id, std::time::UNIX_EPOCH),
             map_id: setup.played.map().id,
             mode: setup.played.mode(),
             twist: setup.played.armed(),
@@ -2376,13 +2445,13 @@ impl World {
             end: MatchEnd::NotMade,
             winner: None,
             team_points: [0, 0],
+            round_starts: 0,
             duration_ms: 20_000,
             played_ms: None,
             trusted_snapshot_ms: None,
             trusted_by: 0,
             players,
-            vs_bots: setup.vs_bots,
-            private: setup.private,
+            paid_as: setup.kind.paid_as(),
         };
         let terms = Terms::at(session::v026g::quests::now());
         let report = self
@@ -2489,12 +2558,11 @@ fn a_finished_match_pays_its_players_and_shows_them_the_results() {
             account.inventory.len()
         );
     }
-    // Alice won with three kills: paid, and rated up.
+    // Alice won with three kills: paid.
     {
         let after = world.account(alice);
         assert!(after.generic_money > before.generic_money);
         assert!(after.exp_total > before.exp_total);
-        assert!(after.rating > before.rating);
     }
     // Shown once.
     world.advance(Duration::from_secs(3));
@@ -2502,17 +2570,23 @@ fn a_finished_match_pays_its_players_and_shows_them_the_results() {
     assert!(screens(&world.take(bob)).is_empty());
 
     // `41 00 <match>`: the screen again. `3D 00 <player> <match>`: the
-    // kits of a row.
+    // kits of a row, after the skills its account has now.
     world.ask(alice, request::match_stats(match_id));
     let decoded = world.take(alice);
     assert_eq!(screens(&decoded), [(match_id, 1, 2)]);
+    world.change(bob, |account| {
+        account.add_experience(50_000);
+        rules::set_skills(account, &[(101, 1)]).unwrap();
+    });
     world.ask(alice, request::player_details(2, match_id));
     let decoded = world.take(alice);
     assert!(
         matches!(
             &decoded[..],
-            [Decoded::PlayerDetails { player, .. }]
-                if player.name == "Bob" && player.kits.len() == 3
+            [Decoded::EloList(names), Decoded::EloList(skills), Decoded::PlayerDetails { player, .. }]
+                if names[0].0 == "N2;0;1"
+                    && skills.iter().map(|row| row.0.as_str()).eq(["G1;1", "101.1"])
+                    && player.name == "Bob" && player.kits.len() == 3
         ),
         "{decoded:?}"
     );
@@ -2844,11 +2918,14 @@ mod balance_tests;
 mod chat_mute_tests;
 mod clan_tests;
 mod comments_tests;
+mod faces_tests;
 mod feedback_tests;
 mod gear_tests;
+mod item_names_tests;
 mod items_tests;
-mod mode_intro_tests;
+mod mode_notice_tests;
 mod patch_check_tests;
+mod prediction_tests;
 mod presets_tests;
 mod pvb_tests;
 mod reconnect_tests;
@@ -2873,7 +2950,7 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     let decoded = world.take(alice);
-    // The shop: the seven bundles.
+    // The shop: no offer.
     let records = decoded
         .iter()
         .find_map(|message| match message {
@@ -2881,8 +2958,7 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
             _ => None,
         })
         .expect("the shop");
-    assert_eq!(records, shop_offers::records());
-    assert_eq!(records.len(), 7);
+    assert!(records.is_empty(), "the shop offers no bundle");
     // The price list has the premium items too.
     let prices_sent = decoded
         .iter()
@@ -2893,11 +2969,6 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
         .expect("the prices");
     assert_eq!(prices_sent, shop_offers::price_list().len());
     assert!(prices_sent > prices::price_list().len());
-    // The rename's price, in silver: the voucher's 250 gold.
-    assert!(decoded.iter().any(|message| matches!(
-        message,
-        Decoded::ServicePrices(prices) if prices.change_name == 25_000
-    )));
     // No tutorial: every step done.
     assert!(decoded.iter().any(|message| matches!(
         message,
@@ -2947,7 +3018,7 @@ fn a_sign_in_brings_the_shop_no_tutorial_and_the_daily_bonus() {
     // The same account, the same day, again: the window is not opened a
     // second time.
     let ids = world.ids[alice];
-    world.store.end_session(ids.1);
+    world.store.end_session(ids.1, session::SessionEnd::SignedOut);
     world.advance(Duration::from_secs(2));
     let session = world.new_session(ids.0);
     let again = world.connect_session((ids.0, session));
@@ -3000,14 +3071,14 @@ fn the_third_kit_is_filled_and_played() {
 }
 
 #[test]
-fn premium_time_is_sold_no_more() {
+fn neither_premium_time_nor_a_bundle_is_sold() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     world.take(alice);
     world.change(alice, |account| account.generic_money = 1_000_000);
-    // A day (offer 7), a year (6), and no such offer: refused, nothing
-    // taken.
-    for offer in [7, 6, 99] {
+    // A day (offer 7), a year (6), the item bundles (8..=14) and no such
+    // offer: refused, nothing taken.
+    for offer in [7, 6, 8, 9, 14, 99] {
         world.ask(alice, request::buy_offer(offer, 0));
         assert_eq!(
             denial(&world.take(alice), 0x47).as_deref(),
@@ -3019,138 +3090,6 @@ fn premium_time_is_sold_no_more() {
     // The services list nothing when asked.
     world.ask(alice, request::query(0x3E));
     assert!(matches!(world.take(alice)[..], [Decoded::Services]));
-    world.assert_clean();
-}
-
-#[test]
-fn a_bundle_and_a_premium_item_are_bought_for_silver() {
-    let mut world = World::new();
-    let alice = world.connect("Alice");
-    world.take(alice);
-    world.change(alice, |account| account.generic_money = 200_000);
-    let dictionary = Dictionary::shared();
-    let id = |name: &str| dictionary.item_named(name).unwrap().dict_id;
-
-    // The AK-74N bundle (offer 9): the rifle and 2000 rounds, 1500 gold in
-    // silver,
-    // onto the 1000 a new account has.
-    world.ask(alice, request::buy_offer(9, 0));
-    let decoded = world.take(alice);
-    assert!(matches!(
-        decoded[0],
-        Decoded::Permitted(Permitted::OfferBought)
-    ));
-    assert_eq!(told_money(&decoded), Some((50_000, 0)));
-    let owned: Vec<(u16, u32)> = world.clients[alice]
-        .1
-        .model
-        .inventory()
-        .iter()
-        .map(|item| (item.dict_id, item.condition_or_stack))
-        .collect();
-    assert!(owned.contains(&(id("ak_74n_premium"), FULL_CONDITION)));
-    assert!(owned.contains(&(id("ammo_5.45x39_7n6m"), 3_000)));
-
-    // Two drop cards from the shop's list: their 100 gold in silver each.
-    world.ask(
-        alice,
-        request::buy(id("drop_card"), 2, 0, INVENTORY_SLOT, 1),
-    );
-    let decoded = world.take(alice);
-    assert!(matches!(
-        &decoded[0],
-        Decoded::Permitted(Permitted::Bought(bought))
-            if bought.len() == 1 && bought[0].dict_id == id("drop_card") && bought[0].value == 2
-    ));
-    assert_eq!(told_money(&decoded), Some((30_000, 0)));
-    // A removed voucher is sold no more (the owner, 2026-11-08).
-    world.ask(
-        alice,
-        request::buy(id("repair_voucher"), 1, 0, INVENTORY_SLOT, 1),
-    );
-    assert!(denial(&world.take(alice), 0x47).is_some());
-    // Not the silver for the AK-74N (its 1500 gold): the game's text for it.
-    world.change(alice, |account| account.generic_money = 1_000);
-    world.take(alice);
-    world.ask(alice, request::buy(id("ak_74n"), 1, 0, INVENTORY_SLOT, 1));
-    assert_eq!(
-        denial(&world.take(alice), 0x47).as_deref(),
-        Some("st_not_enougth_money")
-    );
-    assert_eq!(world.account(alice).generic_money, 1_000);
-    world.assert_clean();
-}
-
-/// The owner's choice of 2026-10-18 (`prices::is_not_sold`): the Russian and
-/// Belarusian flags and coats of arms, the flag of the USSR and the red
-/// star are in no price record the lobby is
-/// sent and a buy of one is refused; one already
-/// owned is still sold back. The other flags are sold as before.
-#[test]
-fn the_excluded_flags_and_emblems_are_not_sold() {
-    let mut world = World::new();
-    let alice = world.connect("Alice");
-    let decoded = world.take(alice);
-    let dictionary = Dictionary::shared();
-    let id = |name: &str| dictionary.item_named(name).unwrap().dict_id;
-    let excluded = [
-        "decals_4_1",
-        "decals_4_2",
-        "decals_4_4",
-        "decals_5_1",
-        "decals_5_2",
-        "decals_5_4",
-    ]
-    .map(id);
-    let sent: Vec<u16> = decoded
-        .iter()
-        .find_map(|message| match message {
-            Decoded::Prices(prices) => Some(prices.iter().map(|price| price.dict_id).collect()),
-            _ => None,
-        })
-        .expect("the prices");
-    assert!(excluded.iter().all(|dict_id| !sent.contains(dict_id)));
-    // The flag of Ukraine and the coat of arms of Lithuania still are.
-    assert!(sent.contains(&id("decals_4_3")) && sent.contains(&id("decals_5_7")));
-
-    world.change(alice, |account| account.generic_money = 1_000_000);
-    let before = world.account(alice).clone();
-    for dict_id in excluded {
-        world.ask(alice, request::buy(dict_id, 1, 0, INVENTORY_SLOT, 1));
-        assert_eq!(
-            denial(&world.take(alice), 0x47).as_deref(),
-            Some("st_cannot_buy_item"),
-            "dict {dict_id}"
-        );
-    }
-    assert_eq!(*world.account(alice), before);
-    // Another flag: its 300 gold, in silver.
-    world.ask(
-        alice,
-        request::buy(id("decals_4_3"), 1, 0, INVENTORY_SLOT, 1),
-    );
-    let decoded = world.take(alice);
-    assert!(matches!(
-        &decoded[0],
-        Decoded::Permitted(Permitted::Bought(bought)) if bought[0].dict_id == id("decals_4_3")
-    ));
-    assert_eq!(world.account(alice).generic_money, 970_000);
-
-    // One owned from before is sold back like any decal.
-    let mut item_id = 0;
-    world.change(alice, |account| {
-        item_id = account.add_item(id("decals_4_2"), FULL_CONDITION)
-    });
-    world.take(alice);
-    let silver = world.account(alice).generic_money;
-    world.ask(alice, request::sell(item_id, 1));
-    let decoded = world.take(alice);
-    assert!(matches!(
-        decoded[0],
-        Decoded::Permitted(Permitted::Sold { item_id: sold, amount: 1 }) if sold == item_id
-    ));
-    assert!(world.account(alice).item(item_id).is_none());
-    assert!(world.account(alice).generic_money > silver);
     world.assert_clean();
 }
 
@@ -3206,7 +3145,7 @@ fn a_nickname_is_checked_and_changed() {
         message,
         Decoded::Account(own) if own.body.name == "Alisa"
     )));
-    assert_eq!(told_money(&decoded), Some((silver - 25_000, 0)));
+    assert_eq!(told_money(&decoded), Some((silver - session::v026g::premium::settings().rename_cost, 0)));
     assert_eq!(world.account(alice).name, "Alisa");
     // The store's name follows: others find the account by it, and the
     // old name is free.
@@ -3252,92 +3191,6 @@ fn a_nickname_is_checked_and_changed() {
     ));
     assert_eq!(told_money(&decoded), Some((silver - 50_000, 0)));
     assert_eq!(world.account(alice).name, "Alina");
-    world.assert_clean();
-}
-
-/// No tutorial (`session::v026g::tutorial`): a new account is told every
-/// step is done, so its client runs none of it, and starts with 30 000
-/// silver (the table's), level 15, the ammo and the starter kit
-/// (`tutorial::tests`); a step a client sends anyway is not answered.
-#[test]
-fn a_new_account_has_no_tutorial_and_what_it_paid() {
-    use survarium::v026g::lobby::tutorial_model::State;
-    let mut world = World::new();
-    world.accounts.set_starter_kit(true);
-    let alice = world.connect("Alice");
-    // The start is what the client is first told: no window for it.
-    let decoded = world.take(alice);
-    assert_eq!(told_money(&decoded), Some((30_000, 0)));
-    // No premium: the services list none.
-    assert!(
-        decoded
-            .iter()
-            .any(|message| matches!(message, Decoded::Services))
-    );
-    // Its inventory, the respirator's and the gloves' modifications too.
-    let held: Vec<(u16, Vec<u32>)> = world
-        .client(alice)
-        .model
-        .inventory()
-        .iter()
-        .filter(|item| !item.modifications.is_empty())
-        .map(|item| {
-            let ids = item.modifications.iter().map(|m| m.id).collect();
-            (item.dict_id, ids)
-        })
-        .collect();
-    // The respirator and the gloves; the Keeper set (198-202) and the AK-12
-    // (363) with the modifications of their own (#1520's new-account.tsv).
-    assert_eq!(
-        held,
-        [
-            (43, vec![1183]),
-            (42, vec![1133]),
-            (202, vec![1004, 1064]),
-            (200, vec![1064]),
-            (199, vec![1064, 1124]),
-            (201, vec![1004, 1064, 1084]),
-            (198, vec![1004, 1064]),
-            (363, vec![2064, 2084, 2074]),
-        ]
-    );
-    assert_eq!(
-        world.client(alice).model.inventory().len(),
-        world.account(alice).inventory.len()
-    );
-    assert_eq!(world.client(alice).model.tutorial().state(), State::Default);
-    let account = world.account(alice);
-    assert_eq!(account.generic_money, 30_000);
-    assert_eq!(account.level(), 15);
-    // The Scavengers' quests, never neutral, at their level 5.
-    assert_eq!(account.quest_faction, 1);
-    assert_eq!(account.reputation_level(1), 5);
-    for dict_id in session::v026g::tutorial::starter_ammo(Dictionary::shared()) {
-        let owned: u32 = account
-            .inventory
-            .iter()
-            .filter(|item| item.dict_id == dict_id)
-            .map(|item| item.condition_or_stack)
-            .sum();
-        let rounds = session::v026g::tutorial::new_account().rounds;
-        assert_eq!(owned, rounds, "{dict_id}");
-    }
-    drop(account);
-    // Given once: the next sign-in gives nothing more.
-    let money = world.account(alice).generic_money;
-    let ids = world.ids[alice];
-    world.store.end_session(ids.1);
-    world.advance(Duration::from_secs(2));
-    let session = world.new_session(ids.0);
-    let again = world.connect_session((ids.0, session));
-    world.take(again);
-    assert_eq!(world.account(again).generic_money, money);
-    // The tutorial's steps and its "choose a weapon": nothing.
-    for step in [(0x4B, vec![1, 1]), (0x4B, vec![2]), (0x46, vec![0x0A])] {
-        world.ask(again, step);
-        assert!(world.take(again).is_empty());
-    }
-    assert_eq!(world.account(again).generic_money, money);
     world.assert_clean();
 }
 

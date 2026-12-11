@@ -16,10 +16,11 @@ Training Camp's is framed on its crater wall, with Free for All's gateway trucks
 
 PICTURE is cut to the lobby's 1920 x 798 (its middle band, scaled to cover).
 
-Writes hud/bitmaps/minimap_<KEY>.png (the render as it is, a lossless bitmap)
-and lobby_menu/bitmaps/Level_<KEY>.jpg (a baseline JPEG), the bitmaps the
-build adds bound to the classes of the same name in each movie's src/
-(tools/actionscript/flash_tree.py).
+Writes hud/bitmaps/minimap_<KEY>.png (the render as it is, a lossless bitmap), which
+the build adds bound to the class of the same name in the hud's src/, and
+lobby_menu/pictures/Level_<KEY>.jpg (a baseline JPEG), the loading screen's picture, whose class
+the build makes (tools/actionscript/flash_tree.py); then lobby_menu/map_tiles.py makes its tile,
+the rooms' cards.
 """
 import argparse
 import json
@@ -59,7 +60,7 @@ def main():
     shutil.copyfile(a.minimap, out)
     print(f'hud: {out.name}')
     if a.loading:
-        out = bitmap('lobby_menu', f'Level_{a.key}', '.jpg')
+        out = FLASH / 'lobby_menu' / 'pictures' / f'Level_{a.key}.jpg'
         cover(Image.open(a.loading).convert('RGB'), LOADING).save(out, 'JPEG', quality=92, subsampling=0)
         print(f'lobby_menu: {out.name}')
     props = json.loads(a.minimap.with_suffix('.json').read_text())

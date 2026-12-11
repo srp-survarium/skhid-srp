@@ -1,22 +1,22 @@
-# Patch 162: the ported 0.11 weathers render their atmosphere the 0.11 way (README "The 0.11
+# Patch 350: the ported 0.11 weathers render their atmosphere the 0.11 way (README "The 0.11
 # weathers' fog", srp-026g/docs/notes/v011-weather.md). Only the decisions; the logic is
 # v011w_render.rs, the stage's side vostok/render_stage.rs.
 name = "v011w_render"
-patch = 162
+patch = 350
 
 # The map: a project whose config root names its inscatter distance (after patch 130's).
 [[hook]]
 site = "project.insert"
 handler = "on_project_insert"
-order = 3
+order = 5
 [[hook]]
 site = "project.removed"
 handler = "on_project_removed"
-order = 3
+order = 5
 [[hook]]
 site = "project.destroy"
 handler = "on_project_destroy"
-order = 3
+order = 5
 
 # The geometry's fog: 0.11e's multiplicative pass in technique 5's place, its constant once its
 # program is bound, and the additive pass before the god rays.
@@ -155,7 +155,7 @@ handler = "on_tables_constants"
 [[hook]]
 site = "material.begin_pass"
 handler = "on_material_pass"
-order = 2
+order = 3
 
 # The gamma copy: effect_copy_image's twins (2, 3: technique 0's with 0.11e's copy_image), the post stage's
 # technique 2 on frames of the marked scene whose profile names 0.11e's post.

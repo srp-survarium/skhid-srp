@@ -20,7 +20,8 @@
 //!   ours holding nothing (a battery carrier's once the battery drops: the
 //!   game then updates no bone) is posed from its ragdoll alone.
 //! - `on_post_bones`: the content's extra render bone follows Head while
-//!   worn, and the cosmetic headwear body after death;
+//!   worn, and the cosmetic headwear body once off (the killing headshot,
+//!   or a later shot into the corpse's head);
 //! - `on_render_bones`: ordinary 69-bone commands initialize the extra
 //!   render bone for the lobby, baking and other renderer callers.
 //!
@@ -36,16 +37,18 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use ::ragdoll::corpse::{Corpse, CorpseHit, Corpses, Death, DeathKey, Drawn, Frame, MAX_PLACES, Seen, SlotId};
 use ::ragdoll::math::{Pose, Quat, Vec3, abs};
-use ::ragdoll::ragdoll::{Cause, GunShape, HeadwearShape, Knock, Level, Skeleton, StartReport, Sweep};
+use ::ragdoll::ragdoll::{Cause, GunShape, HeadwearShape, Knock, Level, Off, Skeleton, StartReport, Sweep};
 use ::ragdoll::shot::{Hit, Recent, Shot, ShotKey, ShotLog, impulse, knocked_back};
 use ::ragdoll::skeleton::{BONE_COUNT, BONES, PARTS, Part};
 
+use crate::srp_modifiers::SrpModifier;
 use crate::vostok::bullet::BulletRay;
 use crate::vostok::draw::{self, DrawnBones};
 use crate::vostok::trace::{self, TraceFile};
-use crate::vostok::world::{BodyId, GameWorld, Held, ModifierIndex, NetworkClient, PhysicsWorld, Player, PlayerId, SkeletonId,
+use crate::vostok::world::{BodyId, GameWorld, Held, NetworkClient, PhysicsWorld, Player, PlayerId, SkeletonId,
                            WorldKey};
-use crate::vostok::{Context, Flow, Lock, NoExit, RagdollOnCullExit, RagdollOnHeldItemExit, RagdollOnPostBonesExit, Thread, camera, clock, headwear};
+use crate::vostok::clock::FrameClock;
+use crate::vostok::{Context, Flow, Lock, NoExit, RagdollOnCullExit, RagdollOnHeldItemExit, RagdollOnPostBonesExit, Thread, camera, headwear};
 
 /// ray_test's filter (an object is hit when its mask has a bit of the
 /// group and its group a bit of the mask): the walker collision (group 4,
@@ -71,7 +74,8 @@ const LEVEL_MASK: u32 = 0x02 | 0x08 | 0x200;
 // ray_test takes them as u16
 const _: () = assert!(LEVEL_GROUP <= 0xFFFF && LEVEL_MASK <= 0xFFFF);
 /// The level's rays a frame, for all ragdolls (a ray is a few microseconds).
-const RAYS_A_FRAME: u32 = 160;
+/// (two an end of a moving body: under it and beside it.)
+const RAYS_A_FRAME: u32 = 320;
 const UP: Vec3 = Vec3::Y;
 /// The living hits kept between a frame's bullets and its step.
 const LIVING_HITS: usize = 32;
@@ -138,7 +142,7 @@ fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
 
 /// Where each of our bones is in a skeleton's matrix array (the game's bone
 /// index - 1: object_movement, the root, has no matrix).
-type BoneIndex = [u8; BONE_COUNT];
+pub(crate) type BoneIndex = [u8; BONE_COUNT];
 
 /// What a skeleton was found to be: the one human skeleton (ours, by name
 /// and parent), or another (no ragdoll for it).
@@ -201,13 +205,6 @@ enum EyeView {
     On { player: PlayerId, matrix: [f32; 16] },
 }
 
-/// The frame clock (QueryPerformanceCounter).
-#[derive(Clone, Copy)]
-enum Clock {
-    Unstarted,
-    Running { ticks: u32, frequency: u32 },
-}
-
 /// A bullet's round as the trace says it: the ammo's mass and muzzle speed
 /// (its identity), its speed at the hit, its segment, its id and shooter.
 #[derive(Clone, Copy)]
@@ -218,6 +215,24 @@ struct Round {
     segment: u32,
     bullet: u32,
     shooter: u8,
+}
+
+impl Round {
+    fn at(ray: &BulletRay<'_>) -> Self {
+        Self {
+            mass: ray.ammo_mass(),
+            muzzle: ray.muzzle_speed(),
+            speed: vec3(ray.velocity()).length(),
+            segment: ray.segment(),
+            bullet: ray.id(),
+            shooter: ray.shooter_place().unwrap_or(u8::MAX),
+        }
+    }
+
+    // One push a bullet a victim, whatever its segment (shot.rs ShotKey).
+    fn key(self, place: u8, death: u32) -> ShotKey {
+        ShotKey { shooter: self.shooter, bullet: self.bullet, place, death }
+    }
 }
 
 /// A shot's push on a corpse, for the next step.
@@ -272,8 +287,7 @@ struct State {
     corpses: Corpses,
     draws: [Draw; MAX_PLACES],
     eye: EyeView,
-    mappings: [Mapping; 4],
-    clock: Clock,
+    clock: FrameClock,
     /// The step's time, s (the frames' real times summed).
     time: f32,
     /// Each place's hits lately (the next death's push).
@@ -296,8 +310,7 @@ static STATE: Lock<State> = Lock::new(State {
     corpses: Corpses::new(),
     draws: [Draw::Off; MAX_PLACES],
     eye: EyeView::Off,
-    mappings: [Mapping::Empty; 4],
-    clock: Clock::Unstarted,
+    clock: FrameClock::UNSTARTED,
     time: 0.0,
     recent: [Recent::new(); MAX_PLACES],
     moving: [Moving { at: Vec3::ZERO, velocity: Vec3::ZERO, known: false }; MAX_PLACES],
@@ -311,29 +324,19 @@ static STATE: Lock<State> = Lock::new(State {
 /// bullets' hook returns at once otherwise, the lock not taken.
 static ANY_BODIES: AtomicBool = AtomicBool::new(false);
 
-/// The real time since the last frame, s (1/60 the first time).
-fn frame_time(clock: &mut Clock, thread: &Thread) -> f32 {
-    let ticks = clock::counter(thread) as u32;
-    match *clock {
-        Clock::Running { ticks: last, frequency } => {
-            *clock = Clock::Running { ticks, frequency };
-            ticks.wrapping_sub(last) as f32 / frequency as f32
-        }
-        Clock::Unstarted => {
-            let frequency = clock::frequency(thread);
-            if frequency > 0 && frequency <= u64::from(u32::MAX) {
-                *clock = Clock::Running { ticks, frequency: frequency as u32 };
-            }
-            1.0 / 60.0
-        }
-    }
-}
-
 /// The level as the ragdolls read it: ray_test on the simulation's physics
-/// world, the level's group alone, a budget of rays a frame.
-struct GameLevel<'t> {
+/// world, the level's group alone, a budget of rays a frame. A lamp's loose
+/// piece meets it the same way (patch 81).
+pub(crate) struct GameLevel<'t> {
     world: Option<PhysicsWorld<'t>>,
     rays: u32,
+}
+
+impl<'t> GameLevel<'t> {
+    /// The level of `world` for a frame of at most `rays` rays.
+    pub(crate) fn new(world: Option<PhysicsWorld<'t>>, rays: u32) -> GameLevel<'t> {
+        GameLevel { world, rays }
+    }
 }
 
 impl Level for GameLevel<'_> {
@@ -355,6 +358,11 @@ impl Level for GameLevel<'_> {
 }
 
 /// The bones of ours of a skeleton, from the cache or read now.
+pub(crate) fn human_bones(thread: &Thread, skeleton: &crate::vostok::world::Skeleton<'_>) -> Option<BoneIndex> {
+    static MAPPINGS: Lock<[Mapping; 4]> = Lock::new([Mapping::Empty; 4]);
+    MAPPINGS.with(thread, |cache| mapping(cache, skeleton))
+}
+
 fn mapping(mappings: &mut [Mapping; 4], skeleton: &crate::vostok::world::Skeleton<'_>) -> Option<BoneIndex> {
     let id = skeleton.id();
     for m in mappings.iter() {
@@ -410,7 +418,6 @@ fn load_of(player: &Player<'_>) -> [f32; PARTS] {
 fn seen(
     player: &Player<'_>,
     thread: &Thread,
-    mappings: &mut [Mapping; 4],
     recent: &Recent,
     moving: &Moving,
     fatal: Option<(DeathKey, headwear::FatalHit)>,
@@ -420,7 +427,7 @@ fn seen(
         return (Seen::Alive, None);
     }
     let Some(skeleton) = player.skeleton() else { return (Seen::Alive, None) };
-    let Some(index) = mapping(mappings, &skeleton) else { return (Seen::Alive, None) };
+    let Some(index) = human_bones(thread, &skeleton) else { return (Seen::Alive, None) };
     let stood_on = pose_of(&player.transform()).map(|p| (p.position, UP));
     // a gun drops only from the hands that held it: not a battery (the
     // simulation drops the battery itself, 0x300E50), nor a carrier's
@@ -428,9 +435,10 @@ fn seen(
     let gun = (player.held() == Held::Item && crate::artefact_carry::gun_in_hands_at_death(player, thread))
         .then_some(GunShape::RIFLE);
     let mut death = Death::new(DeathKey(player.spawned()), Cause::Unknown, gun, stood_on);
-    if fatal == Some((death.key, headwear::FatalHit::Headshot)) {
-        death.headwear = headwear::of_player(player).map(|_| HeadwearShape);
-    }
+    // off with a fatal headshot; else on the head until a shot into the corpse's head
+    let headshot = fatal == Some((death.key, headwear::FatalHit::Headshot));
+    death.headwear = headwear::of_player(player)
+        .map(|_| if headshot { HeadwearShape::ShotOff } else { HeadwearShape::Worn });
     (death.hits, death.hit_count) = recent.of_death(now);
     death.load = load_of(player);
     death.velocity = if moving.known { moving.velocity } else { Vec3::ZERO };
@@ -438,15 +446,15 @@ fn seen(
 }
 
 /// A living hit as its death takes it: a melee hit is knocked back by its
-/// shooter's kit (MELEE_KNOCKBACK: the Anomalous Force Protein in a pocket,
-/// its built-in modification 1330, +15) and, a battery strike, by its own
+/// shooter's kit (srp's melee knockback: the Anomalous Force Protein in a
+/// pocket, its built-in modification 1330, +15) and, a battery strike, by its own
 /// half of the protein's on top; every other hit as it came. Every client
 /// knows every kit and every carried battery, so each draws the same.
 fn pushed(living: &Living, client: &NetworkClient<'_>) -> Hit {
     let Living { hit, round, .. } = *living;
     let Some(blow) = hit.blow else { return hit };
     let shooter = (round.shooter != u8::MAX).then(|| client.player(u32::from(round.shooter))).flatten();
-    let kit = shooter.and_then(|p| p.kit_modifier(ModifierIndex::MELEE_KNOCKBACK)).unwrap_or(0.0);
+    let kit = shooter.map_or(0.0, |p| p.srp_modifier(SrpModifier::MeleeKnockback));
     Hit { impulse: knocked_back(hit.impulse, blow, kit), ..hit }
 }
 
@@ -469,13 +477,23 @@ pub fn on_step(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let world = GameWorld::at_after_move(ctx);
     let key = world.as_ref().and_then(crate::vostok::gun_cook::world_key);
-    let client = world.and_then(|world| world.network_client());
+    let client = world.as_ref().and_then(|world| world.network_client());
     let guns = STATE.with(thread, |state| {
         if state.world != key {
             state.world = key;
             state.corpses.reset();
         }
         step(state, client.as_ref(), thread);
+        // patch 196: the corpse shots told, played at the corpses as drawn here
+        if let Some(world) = &world {
+            let own = client.as_ref().map_or(crate::corpse_shot_dark::Own::Living, crate::corpse_shot_dark::Own::of);
+            crate::corpse_shot_dark::after_step(thread, world, state.time, own, |place, death| {
+                match state.corpses.place(usize::from(place.get())) {
+                    Corpse::Body { death: d, slot } if d == death => state.corpses.slot(slot).body().map(|b| b.skull()),
+                    Corpse::Alive | Corpse::Body { .. } | Corpse::Canned { .. } => None,
+                }
+            });
+        }
         // each place's dropped gun, for patch 85's drops drawn as their copies
         core::array::from_fn(|place| state.corpses.gun(place)
             .map(|(death, pose)| crate::weapon_pickup::DroppedGun { life: death.0, transform: matrix_of(pose) }))
@@ -485,16 +503,22 @@ pub fn on_step(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 fn step(state: &mut State, client: Option<&NetworkClient<'_>>, thread: &Thread) {
-    let dt = frame_time(&mut state.clock, thread);
+    let dt = state.clock.tick(thread);
     state.time += dt;
     let living = core::mem::replace(&mut state.shots.living, [None; LIVING_HITS]);
     // the pushes of the shots since the last step (the bullets' threads
     // are done: the simulation's move has returned)
+    let own_place = client.and_then(|client| client.local_place());
     for push in state.shots.pushes.iter_mut() {
-        if let Some(p) = push.take()
-            && let Some(knock) = state.corpses.push(p.place, p.death, p.part, p.point, p.impulse)
-            && (knock.push > SPIKE_PUSH || knock.speed > SPIKE_SPEED)
+        let Some(p) = push.take() else { continue };
+        let Some(knock) = state.corpses.push(p.place, p.death, p.part, p.point, p.impulse) else { continue };
+        // patch 196: the local player's own bullet in a corpse
+        if let Some(client) = client
+            && own_place == Some(p.round.shooter)
         {
+            crate::corpse_shot_dark::hit(thread, p.place, p.death, knock.age, client.places());
+        }
+        if knock.push > SPIKE_PUSH || knock.speed > SPIKE_SPEED {
             spike_of_push(&mut state.trace, thread, state.time, p.place, &p.round, &knock);
         }
     }
@@ -545,7 +569,7 @@ fn step(state: &mut State, client: Option<&NetworkClient<'_>>, thread: &Thread) 
                 m.at = at;
                 m.known = at.is_finite();
             }
-            let (s, index) = seen(&player, thread, &mut state.mappings, &state.recent[place], &state.moving[place],
+            let (s, index) = seen(&player, thread, &state.recent[place], &state.moving[place],
                                   state.deaths[place], state.time);
             seen_places[place] = s;
             players[place] = Some((player, index));
@@ -762,45 +786,37 @@ pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 fn bullet(ray: &BulletRay<'_>, thread: &Thread) {
-    let from = vec3(ray.origin());
-    let direction = vec3(ray.direction());
-    let shooter = ray.shooter_place();
-    // one push a bullet a victim, whatever its segment (shot.rs ShotKey)
-    let key = |place: u8, death: u32| ShotKey { shooter: shooter.unwrap_or(u8::MAX), bullet: ray.id(), place, death };
-    // the bullet's round: its ammo's mass (kg) and its speed now (m/s, its
-    // segment's)
-    let round = Round {
-        mass: ray.ammo_mass(),
-        muzzle: ray.muzzle_speed(),
-        speed: vec3(ray.velocity()).length(),
-        segment: ray.segment(),
-        bullet: ray.id(),
-        shooter: shooter.unwrap_or(u8::MAX),
-    };
-    let push = |direction: Vec3| impulse(direction, round.mass, round.speed);
-    // a living player hit: kept for its death's push, once a bullet
-    if let Some(body) = ray.struck_body()
+    // Keep a living player's hit for its death, even with no corpses in the world.
+    let living_round = if let Some(body) = ray.struck_body()
         && let Some(point) = ray.struck()
-        && let Some(unit) = direction.direction()
+        && let Some(unit) = vec3(ray.direction()).direction()
     {
-        let living = Living { body, hit: Hit { point: vec3(point), impulse: push(unit), blow: ray.melee() }, round };
-        STATE.with(thread, |state| take_living(&mut state.shots, key(LIVING, body.key()), living));
-    }
+        let round = Round::at(ray);
+        let hit = Hit { point: vec3(point), impulse: impulse(unit, round.mass, round.speed), blow: ray.melee() };
+        let living = Living { body, hit, round };
+        STATE.with(thread, |state| take_living(&mut state.shots, round.key(LIVING, body.key()), living));
+        Some(round)
+    } else {
+        None
+    };
     if !ANY_BODIES.load(Ordering::Acquire) {
         return;
     }
     // the game's ray stops at what it hit: the living, a wall
+    let from = vec3(ray.origin());
     let reach = match ray.struck() {
         None => ray.length(),
         Some(point) => (vec3(point) - from).length(),
     };
-    let Some(shot) = Shot::new(from, direction, reach) else { return };
+    let Some(shot) = Shot::new(from, vec3(ray.direction()), reach) else { return };
     let taken = STATE.with(thread, |state| {
         let hit = state.corpses.trace(&shot)?;
-        take_shot(&mut state.shots, key(hit.place as u8, hit.death.0), &hit, push(shot.direction), round).then_some(hit)
+        let round = living_round.unwrap_or_else(|| Round::at(ray));
+        let push = impulse(shot.direction, round.mass, round.speed);
+        take_shot(&mut state.shots, round.key(hit.place as u8, hit.death.0), &hit, push, round).then_some(hit)
     });
     if let Some(hit) = taken
-        && shooter.is_some()
+        && ray.shooter_place().is_some()
     {
         let v = |v: Vec3| [v.x, v.y, v.z];
         ray.play_body_hit(v(hit.hit.point), v(shot.direction), v(hit.hit.normal));
@@ -895,18 +911,23 @@ enum Cull {
 pub fn on_bones(ctx: &mut Context<'_>) -> Flow<NoExit> {
     crate::artefact_carry::on_bones(ctx);
     if let Some(bones) = DrawnBones::at(ctx) {
+        crate::observer_turn::draw(&bones);
         STATE.with(ctx.thread(), |state| apply(state, &bones));
     }
     Flow::Continue
 }
 
-/// The rendered accessory pose of the same death, in the player's model space.
+/// The rendered accessory pose of the same death, in the player's model space:
+/// off by a shot into the corpse, or by the killing headshot while the death
+/// is still one (a corrected event puts it back on the head).
 fn headwear_pose(state: &State, player: &Player<'_>) -> Option<[f32; 16]> {
     let (key, slot, _) = draw_of(state, player)?;
-    if *state.deaths.get(usize::from(player.place()))? != Some((key, headwear::FatalHit::Headshot)) {
+    let (pose, by) = state.corpses.slot(slot).body()?.headwear_pose()?;
+    if by == Off::Headshot
+        && *state.deaths.get(usize::from(player.place()))? != Some((key, headwear::FatalHit::Headshot))
+    {
         return None;
     }
-    let pose = state.corpses.slot(slot).body()?.headwear_pose()?;
     Some(matrix_of(pose_of(&player.transform())?.inverse().then(pose)))
 }
 
@@ -914,8 +935,11 @@ fn headwear_pose(state: &State, player: &Player<'_>) -> Option<[f32; 16]> {
 /// have been pushed. Alive/canned bodies use Head; a ragdoll uses its own pose.
 pub fn on_post_bones(ctx: &mut Context<'_>) -> Flow<RagdollOnPostBonesExit> {
     let posted = DrawnBones::at_post_bones(ctx).is_some_and(|bones| {
-        let extra = STATE.with(ctx.thread(), |state| headwear_pose(state, &bones.player()));
-        bones.post_headwear(extra)
+        bones.post_headwear(|| {
+            let player = bones.player();
+            if player.alive() { return None }
+            STATE.with(ctx.thread(), |state| headwear_pose(state, &player))
+        })
     });
     if posted { Flow::Exit(RagdollOnPostBonesExit::Posted) } else { Flow::Continue }
 }

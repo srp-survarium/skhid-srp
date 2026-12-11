@@ -138,8 +138,8 @@ mod tests {
         let loaded = repository.load_all().unwrap();
         let (id, mut account) = loaded.into_iter().next().unwrap();
         assert_eq!(
-            (id, account.rating, account.balance),
-            (5, 118, Balance::default())
+            (id, account.exp_total, account.balance),
+            (5, 900, Balance::default())
         );
         // And it is kept from then on.
         account.balance = account.balance.moved(-250);

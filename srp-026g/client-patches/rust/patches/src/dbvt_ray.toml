@@ -1,0 +1,12 @@
+# Patch 225: btDbvt's ray walk with its stack on the stack and its boxes in
+# registers, the same leaves in the same order (dbvt_ray_026g.asm). Only the
+# decisions: the site and the code.
+name = "dbvt_ray"
+patch = 225
+
+# btDbvt::rayTestInternal 0xB5CA0, whole: every ray test's and convex sweep's broadphase walk
+[[hook]]
+site = "dbvt.ray_test_internal"
+source = "dbvt_ray_026g.asm"
+symbol = "dbvt_ray_test_internal"
+limit = 640

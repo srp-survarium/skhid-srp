@@ -31,7 +31,7 @@ struct Pool {
 static POOL: GameCell<Option<Pool>> = GameCell::new(None);
 
 /// The core world's registered artefacts (+18940h), each with its id.
-fn registered(world: raw::CoreWorld) -> impl Iterator<Item = (ArtefactId, raw::Artefact)> + Clone {
+pub(super) fn registered(world: raw::CoreWorld) -> impl Iterator<Item = (ArtefactId, raw::Artefact)> + Clone {
     // SAFETY: the live core world's vector of registered artefacts (inventory::deserialize
     // 0x2FE655 indexes it by id); its bounded length is checked before indexing.
     let (first, count) = unsafe {
@@ -94,7 +94,7 @@ pub fn register(ctx: &Context<'_>) {
     // and pool count, set by its load.
     let (start, hidden, count) = unsafe {
         let start = world.artefacts_begin().zip(world.artefacts_end()).and_then(|(b, e)| e.index_from(b));
-        (start, read(anomaly.containers_begin()) == read(anomaly.containers_end()), read(anomaly.pool_count()))
+        (start, anomaly.containers_begin() == anomaly.containers_end(), read(anomaly.pool_count()))
     };
     let Some(start) = start else { return };
     POOL.update(ctx.thread(), |pool| {

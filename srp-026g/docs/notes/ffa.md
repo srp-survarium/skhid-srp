@@ -62,14 +62,16 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
     kill feed, kills, assists, spotting.
   - **Voice for all** (the owner, 2026-11-13: "in FFA I would enable voice chat for all"; until
     then nobody heard anyone): every player hears every other of the match, by the team modes'
-    rule of near and far (plain in the world under 10 m, the radio from it or dead;
-    voice-chat.md). The game decides it from the options' free-for-all entry (patch 66's
+    rule of near and far (until 2026-11-16 plain in the world under 10 m, the radio from it
+    or dead; voice-chat.md). The game decides it from the options' free-for-all entry (patch 66's
     `channel`, by patch 142's `free_for_all::running`): everyone a mate. The relay sends every
     match whole since 2026-11-15, when opponents near became heard in the team modes too (it
     decided by the mode until then, `registry::VoiceChannel::of`). The Tab menu's voice mute and the
     talking list take every player (in Blackout the list still only on Tab). Since 2026-11-16
     there are two keys (voice-chat.md, "Two keys"): the radio's reaches every player of a
     free-for-all at any distance (`registry::RadioChannel::Match`), the nearby voice's those near (12 m since 2026-11-16).
+    Since 2026-12-07 a third, "Talk to all" (voice-chat.md, "A key to all"), does here what the
+    radio's does: the whole match at any distance.
   - **No team chat** (the owner, 2026-11-12: "i'd rather it didn't have team chat"); the chat
     goes by these sides, never by the seating:
     - The HUD offers no team tab ("The player's screens", below).
@@ -96,11 +98,9 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
   - The results screen and the Tab list rank by kills, then score, then fewer deaths, then place.
   - The score itself is the game's, as in every mode: 10 a kill, 5 an assist. Team Deathmatch's
     three times a kill is mode 4's alone.
-- **Pay:** as TDM: the score's pay and win bonus. Each finished FFA winner
-  earns the normal Elo victory gain against the other participants' average
-  rating (+2 with equal ratings). Tied leaders each earn a win; everyone else
-  gets zero rating change, including leavers. No team-balance rating change.
-  Solo, untrusted, private and bot matches retain their no-rating rules.
+- **Pay:** as TDM: the score's pay and win bonus. Tied leaders each earn a win.
+  No team-balance rating change. (Its Elo gain for the winners went with the
+  rating, 2026-12-08.)
 - **Players:** as many as a match of two teams of the same room: its members who can play (an open
   room's 8 a side, 16; a private room's 10 a side, 20), late joiners while a side has room
   (`play::late_rule`), and never more than a match's 20 places (`match_msgs::MAX_PLAYERS`, the
@@ -118,8 +118,9 @@ A match's first spawn and every respawn go through the same respawn tick, so bot
   - every point that passes the game's clear test (no other player within its
     enemy radius: 20 m on every map), and has no point already assigned
     at this tick inside that radius, enters the pool in map order;
-  - choose from the whole safe pool, without favouring greater distance;
-    safe central points are as eligible as safe edge points;
+  - closer when few ("Closer when few", below): the pool, nearest to a living player first (from
+    30 m), is cut to its nearest max(3, ceil(pool x players / 10)); a match of 10 players or more, or one
+    with nobody living, keeps the whole pool in map order, without favouring greater distance;
   - a wrapping u32 integer mix of match milliseconds and player place picks
     the pool index. Mixing before modulo avoids locking regular respawns
     to a subset of points. It needs no persistent random state;
@@ -127,6 +128,40 @@ A match's first spawn and every respawn go through the same respawn tick, so bot
     nearest living player or spawn already assigned at this tick, using the
     same mix. Equal ranks keep map order; smaller maps use all their points;
   - neither offers the player's last two points ("Never the last two", below).
+- **Closer when few** (the owner, 2026-11-15: "I want when there are not many people for spawns to
+  be closer"): with 2-4 players on a map of 50-70 points the whole pool put them far apart, running
+  round an empty map.
+  - What stays: the clear test (20 m), the tick's separation, the last two, the crowded fallback,
+    the turn (no unsynchronized randomness).
+  - Order: the pool's points by the squared distance to the nearest living player (any other: in a
+    free-for-all every one is an enemy), nearest first, equal ones by the point's index; the
+    points 30 m away or more before the nearer ones (the owner, 2026-11-23, of "still 20 m away":
+    "change it to 30m"), these the farthest first, so a 20-30 m point only when too few are 30 m
+    away. The clear test and the maps' radius stay 20 m, and a full match is as before.
+  - How many: the nearest max(3, ceil(pool x players / 10)), at most the pool; players are the
+    places in the match (the world core's active places, `[rule+134h]+18FD8h`: the core the
+    respawn tick asks each place's player of, world state, so every game, late joiner and replay
+    counts alike). 2 players on a pool of 50: the nearest 10; 4: 20; 8: 40; 10 or more: all.
+  - All of them (10 players or more), or nobody living (the match's start, or everyone dead at
+    once): the whole pool in map order, the very point of before.
+  - Tuned offline (mine; a sketch, not in the repo) on the team-2 points of a rev-61 content
+    build: the others alive, each within 15 m of a random spawn; the median distance from a
+    respawn to the nearest living enemy, before -> now (of the 20 m order, before the 30 m one):
+
+    | Map (points) | 2 players | 4 | 8 | 16 |
+    |---|---|---|---|---|
+    | Rudnya (60) | 81 -> 36 m | 49 -> 32 | 35 -> 32 | 28 (same) |
+    | Training Camp (47) | 36 -> 24 | 27 -> 23 | 23 -> 22.5 | 21 (same) |
+    | Vostok (75) | 58 -> 29 | 40 -> 27 | 31.5 -> 29 | 28 (same) |
+    | Experimental Pool (28) | 40 -> 25 | 28 -> 23.5 | 23 -> 22.7 | 15 (same) |
+
+    Divisor 12 (the first try): two players at 23-34 m; 8: 24-39 m, but no change from 8 players
+    on. 10, chosen: two players at 24-36 m (the small dense maps at the 20 m radius's edge), a
+    little closer up to 9, no change from 10 on. The minimum of 3 does not bind on these maps
+    (their pools are larger); it keeps a choice when few points are clear.
+  - Release impact: a simulation change of patch 142, Free for All only (simulation_changes.tsv
+    `next`); no world-format change. Offline only (Rust tests, the Unicorn check); not played. To
+    try in a game: a Free for All of two players, respawns near the other one (just past 30 m).
 - **Never the last two** (the owner, 2026-11-15: "players never repeat their last 2 spawns"): a
   player's respawn point is never one of the two points he last spawned at.
   - When: every spawn of a free-for-all, the first included; the clear pool and the crowded
@@ -291,6 +326,31 @@ A match's first spawn and every respawn go through the same respawn tick, so bot
     13, 99, with no way down within 5 m drops as native Vostok's (`--stranded-ok 13`; before the
     roofs' list the check found only the border box's top, 140 m up: of roofs as near, the lower
     is taken first); the checkpoint's roof spawn, 100, where native Vostok's is. 44 -> 73 points.
+- **Rudnya's picks on Rudnya (v0.69)** (the owner, 2026-11-27: "can rudnya 69 use the same ffa
+  spots as 26?", "note that geometry might have changed a bit"). Content edit
+  `ffa-rudnya-v069-picks-1`, from `scripts/ffa-mode/rudnya-v069-picks.tsv` (`picks --shift 1.5
+  --roofs 49,8,10,42 --harmful-ok 45 --roof-place ...` on `v069d_level_01/day_8`, map 169) and
+  `make_picks_edits.py rudnya-v069`, in its own project only; after `ffa-cover-maps-1`, whose 44
+  points it replaces.
+  - The frame is native Rudnya's, with no offset or rotation: the 84 collision models placed once in
+    both Team Deathmatch projects stand at the same place (0.000 m), the first collision under a
+    4 m grid over native's play area is within 10 cm at 3,386 of 3,458 samples (the rest are props
+    and roofs that 0.69d changed), and 32 of native's 43 Team Deathmatch spawns have a 0.69d spawn
+    within 10 cm (the 43 stand within 13 cm of 0.69d's ground).
+  - All 56 picks pass the checks there, none moved in plan (`--shift` found nothing to do): 51 at
+    native's height, 1, 6, 23 and 38 up 5, 3, 19 and 8 cm, 13 down 1 cm; 45 1.49 m from the swamp
+    anomaly as on native (`--harmful-ok 45`). The first 44 take point_ids 405-448 (position and
+    rotation only), 12 new 449-460. 53 hold the cover rule (native 52: 25 is past the band here).
+  - The four roof spawns, 461-464, stay at native Rudnya's places (`--roof-place <pick>=<x,y,z>`:
+    the place on its ground, body clear, 2 m from harmful zones, a way down, the roof search's flat
+    floor not asked): 49 on its roof 10 cm under native's stored height (native's is the walk
+    grid's cell, 9.7 cm over its collision), 8, 10 and 42 at native's height within 6 cm, down by
+    drops of 2.6, 1.8 and 2.7 m. The roof search alone (`--roofs` without `--roof-place`) keeps 49
+    and 42 but puts 8 0.56 m in from its roof's edge, and 10 on the rock outcrop west of its
+    building: 0.69d's roof there is a broken one sloping over 20 degrees with a 1.8 m step 1.5 m
+    off (a hole or its edge), where native's lower part was a walk away.
+  - Pictures of the moved picks and both places of roofs 8 and 10 (capture.py, map 169):
+    `/mnt/toshiba/skhid-captures/rudnya-v069-ffa-2026-11-27/`.
 - **Vostok's roofs** (the owner, 2026-11-15: "note that roof doesn't have collision so we want to
   add it", "we also added one spawn on top of another roof which doesn't have good collision too",
   "to all vostok maps"). Content edit `ffa-vostok-roofs-1` (`scripts/ffa-mode/
@@ -376,6 +436,29 @@ A match's first spawn and every respawn go through the same respawn tick, so bot
   - Every one on its ground (0 to 22 cm: 6, 9 and 24 lowered), body clear and 2 m from harmful
     zones; 39 hold the spawn rule, 18, 31 and 34 have no cover, kept as his. 16 and 28 stand
     0.35 m apart, both kept.
+  - 2026-11-27, nine more (43-51;
+    `private/spawn-examples/fire-station-2026-11-27.tsv`: the 42 and the 9, as the list is made
+    again from the projects the rows above it leave): the list retuned, 42-47 his 43-48 in the
+    points the list removed before, 49-51 new points 48-50 (copies of point 0: 20 m exclusion,
+    500 ms protection; named `ffa_fire_station_<id>`, the team named with the id: the STALKER
+    maps count point ids anew in each team). 48 -> 51 points. All nine on their ground where he
+    stood, body clear, 2 m from harmful zones; 44, 46 and 48 have no cover, kept as his. 43 stands
+    2.2 m from 6 (0.8 m lower, facing within 3 degrees of it) and 45 2.4 m from 30 (facing within
+    1 degree): near, both kept as every pick; the others 4.5 m or more from any spawn.
+- **London (v0.32) at the owner's picks more** (2026-11-27: 26 `where` places on
+  `v032a_level_09/day_8`, `private/spawn-examples/london-v032-2026-11-27.tsv`). Content edit
+  `ffa-london-v032-picks-1`, from `scripts/ffa-mode/london-v032-picks.tsv` (`picks --add --shift
+  1.5 --project v032a_level_09/day_8`, on the project as players have it) and `make_picks_edits.py
+  london-v032` (its `Map` `adds`), after `ffa-london-v032-1`, which makes the project; Free for
+  All has only that weather (map 163):
+  - All 26 facing as he faced, as new points 70-95 after the 50 there (`--add`: those stay as
+    they are), copies of point 20 (20 m exclusion, 500 ms protection, its int ally radius 1, as
+    the 50). 50 -> 76 points, within the respawn's 128 (exe patch 142).
+  - Every one on its ground (0 to 12 cm: 13 lowered), body clear, 2 m from harmful zones; 24
+    0.75 m off his place (his has no floor the walk grid reaches from the other spawns; `--shift`
+    found the nearest that does, at his height). 19 of them hold the spawn rule; 6, 10, 16, 17, 22
+    and 24 stand in the perimeter band and 19 has no cover, kept as his. Each 4.1 m or more from
+    any other spawn and 14.7 m or more from the 50 there: places the 50 left empty.
 - **Chemical Plant at the owner's picks** (2026-11-16: 97 `where` places on day_8,
   `private/spawn-examples/chemical-plant-2026-11-16.txt`). Content edit
   `ffa-chemical-plant-picks-1`, from `scripts/ffa-mode/chemical-plant-picks.tsv` (`picks --project
@@ -505,13 +588,65 @@ team-2 points: a mode-8 config without them stops the server (`maps::MapMode::fr
 | v021d_level_06 Mamayev Kurgan | day | 22 authored |
 | v011e_level_04 Chemical Plant | day | 22 authored |
 | v011e_level_03 Vostok Radar Station | day | 22 authored |
-| v069d_level_01 Rudnya | day | 22 authored |
+| v069d_level_01 Rudnya | day | 22 authored (60 of native Rudnya's since ffa-rudnya-v069-picks-1) |
+| v044a_level_09 London (v0.42) | day, rain, evening | the owner's 20 picks (ffa-london-v042-1) |
+| v021d_level_01 Rudnya (v0.21) | day, rain, evening | the owner's 40 picks (ffa-rudnya-v021-1) |
+| v021d_level_04 Chemical Plant (v0.21) | day, rain, evening | the owner's 41 picks (ffa-chemical-plant-v021-1) |
+| v069d_level_02 School (v0.69) | day | the owner's 49 native School picks (v069d-school-cologne-modes-1) |
+| v069d_level_08 Cologne (v0.69) | day | native Cologne's 46 (v069d-school-cologne-modes-1) |
+| v069d_level_03 Vostok Radar Station (v0.69) | day | 73 of native Vostok's 75 (v069d-school-cologne-modes-1) |
 
 - `maps_dict` ids 46-60 and 154-163 retain their meanings; the five ports use
   164, 165, 167, 168 and 169 in table order. IDs 166/175 already belong to ports.
 - `ffa-ported-1.json` follows `ffa-1.json`, cloning each port's final day TDM config
   and adding only team-2 points. These ports have no other TDM weather variant.
 - The FFA projects are new files (33, one per FFA config's map); TDM's are unchanged.
+- London (v0.42) (2026-11-27, `ffa-london-v042-1`, `make_port_ffa_edits.py london-v042`; `london-v042.md`,
+  "Free for All"): maps_dict 503-505 (day, rain, evening), its configs and `<weather>_8` copies made
+  by its own list as `ffa-stalker-3` makes Station's (mode 8, rules 93, 91, 94, 30 kills, icon 5, no
+  ammo crates), the manifest's last row on its files; the owner's 20 picks as its points.
+- Rudnya (v0.21) and Chemical Plant (v0.21) (2026-11-27, `ffa-rudnya-v021-1`, `ffa-chemical-plant-v021-1`,
+  `make_port_ffa_edits.py rudnya-v021` and `chemical-plant-v021`), as London (v0.42): maps_dict 506-508
+  and 509-511 (day, rain, evening), the next past London's, in no dictionary, list or `ids.tsv`.
+  - His places: 40 on Rudnya's `evening_4` (map 265), 41 on Chemical Plant's `evening_2` (map 270).
+    `picks --add --shift 1` on the three `<weather>_4` projects each gives the same rows in every
+    weather, and Chemical Plant's `evening_2` the same as its `_4`s: one ground, one frame.
+  - The new points copy the first team point without its base zones (the v0.21 ports' team points
+    have them; each zone shape is taken out of the copy, as `ffa-ported-1` does).
+  - Rudnya: each on its ground (0 to 49 cm: 1 0.49 m, where he stood over the floor; 16, 19, 30, 36
+    lowered less), 17 and 29 0.25 m off his places (17: the walk grid does not reach it; 29: the
+    ground 1.62 m under it), body clear, 2 m from harmful zones; 28 hold the spawn rule, 10, 26 and 40
+    have no cover, 9 stand in the perimeter band, all kept. 5 and 6 are 1.42 m apart, both kept.
+  - Chemical Plant: each on its ground (28 lowered 9 cm), body clear, 2 m from harmful zones; 19 hold
+    the spawn rule, 2, 12 and 38 have no cover, 19 stand in the perimeter band, all kept; the nearest
+    two 3.7 m apart.
+- School (v0.69) and Cologne (v0.69) (2026-11-29, `v069d-school-cologne-modes-1`, `make_v069_modes.py`,
+  with their Blackout), as London (v0.42) and by Rudnya (v0.69)'s rule (the owner, 2026-11-27: "can
+  rudnya 69 use the same ffa spots as 26?"; each port is in its native map's world frame): maps_dict
+  548 (School) and 550 (Cologne), the next past Cologne (v0.69)'s 543-546 with the two Blackouts 547
+  and 549, in no dictionary, list, branch or open PR; their own projects `v069d_level_0{2,8}/day_8`,
+  copies of the Team Deathmatch projects without their two base crates (Cologne's
+  `logic/resupply/ammo_decal`, on team 0's crate but outside its folder, goes with it), the configs
+  as London (v0.42)'s; the native map's Free for All spawns as team-2 points after the teams' (0.69d's
+  own: School 377, Cologne 133 with ids 2-134), `picks --add --shift 1.5` on the Team Deathmatch
+  project (`school-v069-ffa-picks.tsv`, `cologne-v069-ffa-picks.tsv`):
+  - School: the owner's 49 picks of native School (`school-2026-11-14.tsv`, its `--harmful-ok` as
+    native School's); all 49 kept on school-069d@13, 12 nudged onto the port's floor, 17 0.25 m off his
+    place, 48 holding the spawn rule. (On school-069d@9, 3, 7, 28 and 29, in the building at x -5 to
+    -13, z 78-82, had no floor the port's walk grid reached; on @13 they have.)
+  - Cologne: native Cologne has no picks of the owner's; its live Free for All points (level_08/day_8's
+    46 team-2 points as every row leaves them, `make_v069_modes.py --native-points`) all kept, 4
+    nudged, all 46 holding the spawn rule.
+  - The team points stay: the free-for-all's choice is of the team-2 group alone (patch 142, the first
+    128).
+- Vostok Radar Station (v0.69) (2026-11-29, the owner's yes the same day) by the same list and rule:
+  maps_dict 552 (Free for All, `v069d_level_03/day_8`) with its Blackout 551; native Vostok's live
+  Free for All points (level_03/day_8's 75 team-2 points: the owner's Vostok picks and its roof
+  spawns), `picks --add` with no `--shift` (the owner: a point with no floor is dropped, not moved;
+  `vostok-v069-ffa-picks.tsv`): 73 kept, 11 nudged onto the port's floor, 56 holding the spawn rule.
+  Dropped: 37 at (-18.46, 23.46, -16.83) (the ground 0.58 m below it on the port) and 75 at
+  (21.94, 5.64, 28.66) (4.41 m below: the checkpoint's roof slab, to which `ffa-vostok-roofs-1`
+  gives native Vostok a walker collision, has none on the port: no list adds one there).
 
 London also has six additional central spawns requested on 2026-11-12, recorded
 in `scripts/ffa-mode/london-center.tsv`. The `central` authoring binary checks
@@ -577,28 +712,28 @@ and spatial review; they still need multiplayer playtesting for balance.
 
 - **Rooms:** a mode of the pool, as Research is: in every room's default pool, a mode tick of the
   create window.
-  - **Always the vote's third card** (the owner, 2026-11-12: "ffa should be a third pane always,
-    blackout should be in general pool"; before, each free-for-all was one more entry the three
-    cards were drawn from alike, and Blackout had the third card, 2026-11-02): every vote, public
-    or private, of a room whose pool has a free-for-all.
-    - Cards 1 and 2: drawn from the rest of the pool, of two modes while it has them (the owner,
-      2026-11-15: "no mode repeats", `rooms.md`, "Each card is drawn from pools"); never a
-      free-for-all.
-    - Card 3: one of the pool's free-for-alls at random, on a map cards 1 and 2 are not while
-      there is one; won, its match is a free-for-all (as below). Drawn map first, then weather
-      (the owner, 2026-11-15: "make 3 new stalker maps 3 times as likely in FFA", "the pick
-      should be first map, then weather"; Training Camp had been played twice in about 35
-      free-for-alls): every free-for-all map alike, so Experimental Pool, Military Warehouses
-      and Training Camp (one weather each) come as often as a levels 1-8 map (three); before,
-      every id alike, a third as often (`rooms.md`, "Each card is drawn from pools").
-    - No switch. A pool without one (a private room's maker unticked the mode, or the server's
-      `SRP_MATCH_MODES` leaves 8 out) or of free-for-alls alone: its three cards drawn as before.
-      A public room's pool has them (the default pool is every playable map).
+  - **The "FFA-only" room** (the owner, 2026-12-01): the lobby's own open room, always there,
+    max level 15, whose pool is the free-for-all maps alone; entered by Join, never by Play
+    (`rooms.md`, "The lobby's own room").
+  - **A mode of the general pool, on one card at the most** (the owner, 2026-11-22: "all columns
+    should draw from a general pool", "there can only be one ffa (or none)", "first choose ffa,
+    then its version"): every vote, public or private, draws each card's mode alike among the
+    pool's modes no card shows, Free for All one of them, on any card; then its map, then its
+    weather (`rooms.md`, "Each card is drawn from pools"), and on a free-for-all card of an open
+    room its twist (below). From 2026-11-12 to then it was always the third card ("ffa should be
+    a third pane always"); before, each free-for-all was one more entry the cards were drawn
+    from alike, and Blackout had the third card, 2026-11-02.
+    - One free-for-all card or none, plain or of any twist: Free for All comes on a second card
+      only when the pool has no other mode left (a private pool of free-for-alls alone).
+    - Its map alike among the pool's free-for-all maps (the owner, 2026-11-15: "make 3 new
+      stalker maps 3 times as likely in FFA", "the pick should be first map, then weather"):
+      Experimental Pool, Military Warehouses and Training Camp (one weather each) come as often
+      as a levels 1-8 map (three).
     - A room with bots keeps only maps with a bots' map file in its pool: no free-for-all for now
-      (below), so its three cards are drawn as for a pool without one.
-    - The card is there whatever the room's size and members: the match seats every member who
-      can play, as below. Nothing is offered that a room cannot start.
-    - The mode is named in one place, `session::v026g::rooms::THIRD_CARD` (`Rooms::draw`).
+      (below).
+    - The card can be there whatever the room's size and members: the match seats every member
+      who can play, as below. Nothing is offered that a room cannot start.
+    - Named in one place with Blackout, `session::v026g::rooms::ONE_CARD_AT_MOST` (`Rooms::draw`).
   - A room's free-for-all seats every member who can play, as a match of two teams: a room holds
     20 at the most, the most a match has, so nobody waits for the next match (until 2026-11-13 it
     seated 10, the others first next time). A late joiner comes in as into a match of two teams.
@@ -640,13 +775,30 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   is what a match plays: a map, and on a free-for-all's a twist or none (no other mode's map can
   hold one).
 - **Where:** in the server's rooms (Play's, the open ones) alone, each free-for-all card of a
-  vote (the third card; all three in a pool of free-for-alls alone) draws its twist with the card,
-  by its share (`twist::shares`, `twist::draw`):
-  - plain Free for all 40 %, **Racket** 40 % (my pick: as often as each other);
-  - **Cowboy**, "Saloon" in the lobby, 20 % (the owner, 2026-11-15: "let's make saloon 20% with
+  vote (any card; all three in a pool of free-for-alls alone) draws its twist after its map,
+  by its share (`twist::SHARES`, `twist::draw`, armed for the room). Since 2026-12-02 (the owner,
+  of Catch the Battery: "it should be ffa: catch the battery", "it has more or less the same %
+  other common ffa modes have"; the numbers mine) plain 20, Racket 20, Roulette 20, Catch the
+  Battery 20, Pistols 10, the Saloons 5 and 5; since Arms Race (`arms-race.md`, 2026-12-03, the owner's
+  numbers) plain 15, Racket 15, Roulette 15, Catch the Battery 20, Arms Race 20, Pistols 5 ("we can
+  make pistols 5%"), the Saloons 5 and 5:
+  - plain Free for all 20 % (25 from 2026-11-27, the owner, of Pistols: "take 5% from roulette and
+    5% from FFA normal"; 30 from 2026-11-22, 50 and 40 before Roulette), **Racket** 20 % (30
+    before 2026-12-02);
+  - **Roulette** 20 % (`ffa-roulette.md`; 25 from 2026-11-27, 30 from 2026-11-22): a level band
+    the room allows and one hand of three kits of it, every player's;
+  - **Catch the Battery** 20 % since 2026-12-02 (`catch-the-battery.md`), "FFA: Catch the Battery":
+    no twist of the kits but its own mode, map and rules: the card plays the Catch the Battery map
+    of its level and weather (mode 19, `twist::Played::catch_the_battery`), found in the game data;
+    a Free for All map without one never draws it;
+  - **Pistols** 10 % since 2026-11-27 (`ffa-pistols.md`; the owner: "it should be 10% of FFA
+    cards"): a band of 0-5 or 6-10 (an 11-15 room plays one of them), two kits of it, a pistol each, every player's, the third
+    kit not loaded;
+  - **Cowboy**, "Saloon" in the lobby, 10 % since 2026-11-22 (20 % from 2026-11-15, the owner: "let's make saloon 20% with
     two variations (no need to name them)"; 10 % before, 2026-11-14: "cowboy version should be
     rare with only 10% chance"), in two variations (the owner, 2026-11-14: "saloon should have
-    two variations with winchesters and colts or just with colts"), the Winchester and Colt 15 %
+    two variations with winchesters and colts or just with colts"), the Winchester and Colt 5 %
+    (the owner, 2026-11-22: "winchester should become 5% again on FFA"; 15 from 2026-11-15)
     and the Colt alone 5 % (the owner, 2026-11-15, once each had its own name: "and now since
     those are two modes, simple saloon can stay at 5, and new one get 15"; half and half before,
     my pick, `twist::Armed`): every kit a Winchester 1894 and a Colt Python, or a Colt Python alone
@@ -656,12 +808,51 @@ rules, spawns, pay and results, every kit's guns changed by the server.
     based on this"): "FFA: Saloon (Winchester)" and "FFA: Saloon" (the Colt alone).
 
   Won, the card's match plays its twist.
+- **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist" should
+  never repeat, every single FFA should be different"; `twist::deal`, `rooms.md`, "A free-for-all
+  card's twist"): the plain mode, each twist and Catch the Battery once a vote (`twist::Version`),
+  Saloon of either variation one, Roulette of any band one. The lobby's own room ("FFA-only")
+  has every version once instead, the two Saloons each, in the wiki's order (the owner, 2026-12-08;
+  `twist::deal_each`, `rooms.md`, "The lobby's own room").
+- **Military Warehouses: a twist only** (the owner, 2026-11-22: "military warehouses should not be
+  playable on general ffa, only ffa: racket and other variants"). A property of the map's data, not
+  of the code: srp's key `mode.srp_twists_only = true` in its Free for All config
+  (`ffa/v010b_cs_mp_military_1_day_8.options`, maps_dict 43; `content-edit/ffa-twists-only-1.json`),
+  which the server reads as `maps::MapMode::twists_only` (refused on a config of another mode); the
+  game does not read it. Another map takes it by the same key.
+  - A card draws its map first, as any (`rooms.md`, "Each card is drawn from pools"), then its
+    twist: on such a map the plain share is taken out and the others keep theirs, Catch the
+    Battery's too (my pick: "other variants"; it has its own map of Military Warehouses), so
+    Racket, Roulette and Catch the Battery 25 % each, Pistols 12.5 % (their band one the room
+    allows), each Saloon 6.25 % (`twist::draw`; Racket 40 %, Roulette 33.3 %, Pistols 13.3 %, each
+    Saloon 6.7 % before Catch the Battery; Racket 42.9 %, Roulette 42.9 %, each Saloon 7.1 % before
+    Pistols; Racket 80 % and each Saloon 10 % before Roulette). My pick of the two orders: the map
+    comes as often as any free-for-all map, always twisted; drawing the twist first would have left
+    it out of half the free-for-all cards (the plain ones), and every other map's twist shares stay
+    as they are. Of all free-for-all cards, plain falls from 20 % to about 19.4 % (one map in 33).
+  - A private room's free-for-all is plain (below), and it holds such a map as any other and plays
+    it plain (the owner, 2026-11-27: "this is because we removed FFA from them, which is fine for
+    pub lobbies, not for private ones"; from 2026-11-22 to then the create window did not list it
+    and a private room's pool left it out). Plain Play and clan matches play no free-for-all; Player vs Bots none either.
+- **Station: Racket only** (the owner, 2026-11-27: "make it racket only"). The same key with a twist's
+  name: `mode.srp_twists_only = "racket"` in its Free for All config (`ffa/v010b_soc_ug_station_day_8.options`,
+  maps_dict 31; `content-edit/ffa-station-racket-1.json`). The server reads the key as
+  `twist::OpenPlay` (`maps::MapMode::open_play`): absent or `false` `Any` (plain or any twist, by the
+  shares), `true` `Twisted` (any twist or Catch the Battery: Military Warehouses), a name `Only`
+  that twist (`"racket"`, `"saloon"`; not `"roulette"` nor `"pistols"`, which a room that allows no
+  band could not deal; no name for Catch the Battery).
+  - An open room's card on it is always FFA: Racket (its gun the room's, `racket::Gun::of_room`): the
+    draw keeps Racket's share alone. A private room plays it plain, as every free-for-all there.
+  - The vote shows it as any card: the pool the movie is sent lists every entry (#2756), and its
+    picture is Station's (`MapRenders.tsv` ONE 19, `Level_soc_ug_station`).
 - **Not in private rooms** (the owner, 2026-11-15: "we can also remove from private lobbies FFA:
   Saloon and FFA: Racket"; they were ticks of the create window from 2026-11-14, "they are not
   present in private room creations"): a private room's free-for-all card is always plain Free for
   all (`rooms::Rooms::deal` by the room's door), and the create window has no twist tick: the pool
   offered (`room_pool`) has each free-for-all map once, mode 8. A create window saved with the
-  twist ticks loads as before: modes no longer offered are left out (`room_settings`).
+  twist ticks loads as before: modes no longer offered are left out (`room_settings`). Catch the
+  Battery too: its maps are in the pool the movie is sent only as entries a card shows (`offered`
+  0), in no create window.
 - **Names** (the owner, 2026-11-14: "they shoud be FFA: Saloon — and FFA: Racket"): "FFA: " and one
   word, in every language (the owner's: Racket, Движ; mine for the others):
   `st_srp_mode_racket` FFA: Racket, Движ, Двіж (uk, be), Raban, Radau, Rambajz, Galama, Zsivaj,
@@ -672,11 +863,33 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   (Винчестер), Салун (Вінчестер) (uk), Салун (Вінчэстар) (be), Saloon (Winchester) (pl, de, cs,
   hu), Salun (Winchester), Saluuna (Winchester) (the game's own words for the Winchester: its
   item's and its ammunition's).
-  The lobby's mode numbers 9 Racket, 10 Saloon (the Colt alone) and 11 Saloon (Winchester)
+  `st_srp_mode_roulette_low`, `_mid`, `_high` FFA: Roulette, the band not shown (Рулетка in ru, uk,
+  be; `ffa-roulette.md` has every language). `st_srp_mode_pistols` FFA: Pistols, the game's own word
+  of the shop's pistols filter (`st_filter_pistol`) in each language (`ffa-pistols.md`).
+  `st_srp_mode_catch_the_battery` FFA: Catch the Battery (`catch-the-battery.md`, "Names", every
+  language), its loading screen's `st_mode_19_name` the same, its config's own.
+  The lobby's mode numbers 9 Racket, 10 Saloon (the Colt alone), 11 Saloon (Winchester), 14,
+  15, 16 Roulette by its band, 18 Pistols (17 is the unmerged Instagib branch's) and 19 Catch the
+  Battery (its own maps' mode)
   (`Armed::lobby_number`: the twist as it arms; 7 is Scarcity's; the two Saloons' tags one
   colour): a card's tag and colour, the room's banner of its match (`lobby.md`, rooms' `C` and `L`
   rows), the log's "mode". The game's own screens (loading, results, the HUD) say Free for all:
   they read the map's config.
+- **Mode icons** (the owner's picks, 2026-11-22; until then all four showed Team Deathmatch's skull):
+  the loading screen shows the lobby movie's `SrvGameModeIcons` frame `ui.icon` + 1. Free for
+  All's configs have `ui.icon` 5, frame 6 (a bone skull with a bullet hole; content edit
+  `ffa-icon-1`, after every list that makes a Free for All config). A twist has no config: while
+  the room's match plays one (the room state's `L` row in the match's phase, its lobby mode), the
+  loading screen shows its own frame for Free for All's (`SrvGameModeIcons.forTwist`): 7 Racket
+  (crossed AK-12s), 8 Saloon (a cowboy hat), 9 Saloon (Winchester) (the hat over a Winchester), 10
+  Roulette (two dice), 11 Pistols (two TT-33s crossed, `ffa-pistols.md`). The bitmaps are
+  `flash/lobby_menu/bitmaps/GameModeIcon*.png`, 61 x 56.
+  - From the loading screen's first frame (the owner, 2026-11-22: never the skull first): when a
+    room's match is made the lobby server marks the room in it and sends each of its players the
+    room's state, its `L` row this match's mode, before it sends them to the match
+    (`room_send_to_match`), so the movie knows the twist (`LobbyGameLoad.twist`) before the game
+    opens the loading screen and calls `set_mm_level`. Later states (the 2 s poll) keep it; out of
+    a room, or a room not in its match, it is none.
 - **The kits:** the server owns what spawns: the static info's profiles, which every game cooks
   each life from. The match server arms every profile it gives (the first players', each late
   joiner's) before the Keeper's draw; the clients, late joiners and replays get the armed ones.
@@ -688,6 +901,12 @@ rules, spawns, pay and results, every kit's guns changed by the server.
     shot the others hear as the AS Val's muffled `weapons/val_m` (`states.fire.sounds.third_view`):
     the Val, the MP7 with its silencer and its Legend, the ported Kriss Vector. Loud: the SR-3M,
     the 9A-91, the MSBS (shots of their own).
+  - And every assault rifle, SMG and machine gun that fires no automatic mode (the owner,
+    2026-11-22: Racket's guns "should just be proper automatic weapons"; "remove g3sg from it and
+    replace with ak12", "check that socom is not available too"): its `parameters.fire_queue_types`
+    has no -1 (`item_params::ItemParams::automatic`, `racket::AUTOMATIC_CLASSES`), the G3SG/1 and
+    the SOCOM 16 among them. Shotguns and pistols stay as they are. Racket's own two guns must fire
+    automatic, or srp refuses to start (`racket::check`).
   - The gun, by the room's level (`racket::Gun::of_room`, the room's max level when its card is
     dealt, carried in the match's `twist::Armed::Racket`; the owner, 2026-11-15: "also racket on
     lvl10 room should not give AK-12 and instead AK74N with 7N10 ammo and eotech collimator"): a
@@ -696,11 +915,11 @@ rules, spawns, pay and results, every kit's guns changed by the server.
     every kit and slot that held it (the second slot takes it: assault rifles fit slot 10), with
     the EOTech 552 sight on it and no other modification or upgrade (the owner, 2026-11-14: "also
     for ak-12, people should have eotech collimator set on replaced weapons"). The sight is the
-    shop's `shop_scope_eotech_552`, on the gun by the variant the game data makes for it
-    (`fit_ak_12_eotech_552`, `fit_ak_74n_eotech_552`, `ScopeFits::variant`): the gun's one scope
+    shop's `shop_scope_eotech_552`, on the gun when the game data's modules table fits it to the gun
+    (`Modules::kind`, in `racket::Arms::of`): the gun's one scope
     record in slot 3, packed as an owned scope's (`weapon_scopes.md`, `weapon-kit.md`), its item
     id none of the profile's (an owned scope is in no kit either). Nobody needs to own one.
-    Without that variant in the data the gun goes bare; nothing refuses such data (the owner,
+    Without that fit in the data the gun goes bare; nothing refuses such data (the owner,
     2026-11-14: "since it is just enforced the behvaiour", "not correctness").
   - Its ammo, the simplest way (the owner, 2026-11-14: "make it the simplest way"): in each kit
     that held a replaced gun, every ammo slot whose ammo none of the kit's guns fires now is
@@ -815,7 +1034,7 @@ rules, spawns, pay and results, every kit's guns changed by the server.
 
 - Kills, not score, decide the end, the winner and the ranking, so the top row is the winner.
 - No player minimum (0.31's mode had 3).
-- No FFA-only card filter: the third card is a free-for-all in a room of any size.
+- No FFA-only card filter: a free-for-all card is offered in a room of any size.
 - Player vs Bots offers the day free-for-alls only.
 
 
@@ -1020,7 +1239,7 @@ now follows the same plain-name, left-first, kill-sorted behavior. Its Ruffle
 regressions cover 1/3/4/10/11/20 players, ties, unordered incoming rows, updates
 across columns, selection, offline state and unchanged TDM layout.
 
-The owner selected winner-only rating gains with no losses. FFA's previous
+The rating (and with it this rule) was removed on 2026-12-08. The owner selected winner-only rating gains with no losses. FFA's previous
 team-only rating gate returned zero for everyone. A finished winner now gets
 the normal Elo win calculation using their own rating against the average
 of the other participants who actually entered. Other players get zero.

@@ -36,12 +36,21 @@ pub fn post_bones(player: &Player<'_>, bones: &[[f32; 16]]) -> bool {
 /// A command owning copies of all 69 animation matrices and the separate
 /// render bone. update_skeleton copies both arrays before returning.
 pub fn post_headwear(player: &Player<'_>, bones: &[[f32; 16]], extra: Option<[f32; 16]>) -> bool {
-    if bones.len() != super::headwear::BONE || super::headwear::of_player(player).is_none() {
+    bones.len() == super::headwear::BONE
+        && post_with_headwear(player, |animation| animation.copy_from_slice(bones), || extra)
+}
+
+fn post_with_headwear(
+    player: &Player<'_>,
+    copy_animation: impl FnOnce(&mut [[f32; 16]]),
+    extra: impl FnOnce() -> Option<[f32; 16]>,
+) -> bool {
+    if super::headwear::of_player(player).is_none() {
         return false;
     }
     let mut extended = [[0.0; 16]; super::headwear::COUNT];
-    extended[..bones.len()].copy_from_slice(bones);
-    extended[super::headwear::BONE] = extra.unwrap_or(bones[super::headwear::HEAD]);
+    copy_animation(&mut extended[..super::headwear::BONE]);
+    extended[super::headwear::BONE] = extra().unwrap_or(extended[super::headwear::HEAD]);
     post_bones(player, &extended)
 }
 
@@ -129,6 +138,9 @@ impl<'t> DrawnBones<'t> {
             player, bones: unsafe { bones.value() }.cast(), count })
     }
     pub fn computed(&self, index: u32) -> bool { self.skeleton.bone_computed(index + 1, self.pass.layer()) }
+    pub fn renders_world_clips(&self) -> bool {
+        matches!(self.pass, BonePass::Render) && super::observer_turn::draws_world_clips(&self.player)
+    }
     pub fn skeleton(&self) -> &Skeleton<'t> { &self.skeleton }
 
     pub fn player(&self) -> Player<'t> {
@@ -153,15 +165,61 @@ impl<'t> DrawnBones<'t> {
         }
     }
 
-    pub fn post_headwear(&self, extra: Option<[f32; 16]>) -> bool {
+    pub fn post_headwear(&self, extra: impl FnOnce() -> Option<[f32; 16]>) -> bool {
         if self.count as usize != super::headwear::BONE {
             return false;
         }
-        let mut matrices = [[0.0; 16]; super::headwear::BONE];
-        for (i, matrix) in matrices.iter_mut().enumerate() {
-            let Some(value) = self.get(i as u32) else { return false };
-            *matrix = value;
+        post_with_headwear(&self.player, |animation| {
+            // SAFETY: the frame owns count initialized matrices for this draw;
+            // the equally long destination is a separate stack array. Copy as
+            // bytes to allow the same unaligned input as DrawnBones::get.
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    self.bones.cast::<u8>(), animation.as_mut_ptr().cast::<u8>(), core::mem::size_of_val(animation),
+                );
+            }
+        }, extra)
+    }
+}
+
+/// A not alive player mt_draw is about to tick (at `player_draw.dead_tick`): its animation player
+/// has a tree, or none (a place's player never spawned: the constructor's time -1, so the tick's
+/// time test passes, and animation_player::tick reads the tree it does not have).
+pub enum DeadTick {
+    Animated,
+    NoTree(Unanimated),
+}
+
+/// A not alive player with no animation tree, as the log line says it.
+#[derive(Clone, Copy)]
+pub struct Unanimated {
+    pub id: super::world::PlayerId,
+    pub place: u8,
+    pub kit: u8,
+    /// Its simulation time (+324h): -1 when it never spawned nor was loaded.
+    pub time: u32,
+    /// Its life's spawn time (+328h).
+    pub spawned: u32,
+    pub inserted: bool,
+}
+
+impl DeadTick {
+    pub fn at(ctx: &Context<'_>) -> DeadTick {
+        // SAFETY: the context is this site's: the player mt_draw draws (EBX), alive while it
+        // does, on its thread; its tree pointer, kit and time are its own fields.
+        let player = Player::of(ctx, unsafe { raw::site::player_draw_dead_tick::player(ctx) })
+            .expect("mt_draw's player (EBX)");
+        if unsafe { player.this.animation_tree() }.is_some() {
+            return DeadTick::Animated;
         }
-        post_headwear(&self.player, &matrices, extra)
+        DeadTick::NoTree(Unanimated {
+            id: player.id(),
+            place: player.place(),
+            // SAFETY: as above.
+            kit: unsafe { read(player.this.kit()) },
+            time: unsafe { read(player.this.time()) },
+            spawned: player.spawned(),
+            inserted: player.inserted(),
+        })
     }
 }

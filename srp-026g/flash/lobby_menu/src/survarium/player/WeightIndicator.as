@@ -48,7 +48,7 @@ package survarium.player
          var style:String = _current >= _maximum ? "red" :
             _effects != null && _effects.slowsMovement ? WeightEffects.WARNING_STYLE : "highlight";
          _widget.textFieldValue.styleSheet = MainScene.textStyleSheet;
-         _widget.textFieldValue.text = Util.styledChar(_current.toFixed(2),style) + " / " + Util.getNumberString(_maximum);
+         _widget.textFieldValue.text = Util.styledChar(Util.fixed(_current,2,true),style) + " / " + Util.getNumberString(_maximum);
          _widget.progress_indicator.maximum = _maximum;
          _widget.progress_indicator.value = _current;
          _tip.updateEffects(_effects);

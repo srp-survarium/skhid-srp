@@ -1,0 +1,8 @@
+{
+ "_about": "Match and drop-card rewards (drop_card_drop): camouflages and decals 30% together (the owner, 2026-12-07), armour 35% and weapons 35%. Camouflages and decals are one group: the server picks one of its categories that still has an item the player does not own, so a player who owns every droppable decal gets camouflages at the whole 30%; only when both are exhausted does the group's share go to armour and weapons. generic_drop is left as it is: the server rolls no item from it (it reads only its rarity_points).",
+ "set": [
+  {"file": "gameplay/drops/drops.options", "path": "drop_card_drop/item_category_probabilities[0]/drop_weight", "from": 40, "to": 60},
+  {"file": "gameplay/drops/drops.options", "path": "drop_card_drop/item_category_probabilities[1]/drop_weight", "from": 30, "to": 70},
+  {"file": "gameplay/drops/drops.options", "path": "drop_card_drop/item_category_probabilities[2]/drop_weight", "from": 30, "to": 70}
+ ]
+}

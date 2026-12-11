@@ -231,8 +231,8 @@ distance's: "Two keys", below. The rest of this section is as it was designed an
     transport.md section 4). A new id means patching those tables and the dispatcher.
   - It would also share the 8-bit sequence window and the 128-unacked limit with the
     simulation's inputs.
-  - So voice goes on its own socket: the client's DLL to a new srp port, `SRP_VOICE_PORT`
-    (default: the match port + 1).
+  - So voice goes on its own socket: the client's DLL to a new srp port, always the match
+    port + 1 (no setting of its own; `SRP_VOICE=off` turns the relay off).
   - 0.69 kept voice apart too (`voice_chat_client`).
 - **Who a datagram is from.** The `u32 session` of the client's 0xD8 connect (match.md),
   checked two ways: the session holds a seat in a running match, and the datagram's IP is of
@@ -244,9 +244,10 @@ distance's: "Two keys", below. The rest of this section is as it was designed an
 
 ## The wire (voice port)
 
-Little-endian. Every datagram starts with `56 02 <type>`: the magic, the version (2 since
-2026-11-16: an utterance has a channel; 1 had none), then the type. `ch` is the utterance's
-channel: 0 the 10 m voice, 1 the radio; another byte is malformed.
+Little-endian. Every datagram starts with `56 03 <type>`: the magic, the version (3 since
+2026-12-07: the radio to all; 2 since 2026-11-16: an utterance has a channel; 1 had none), then
+the type. `ch` is the utterance's channel: 0 the 10 m voice, 1 the radio, 2 the radio to all
+("A key to all"); another byte is malformed.
 **A receiver ignores a type it does not know.** That is the rule that lets later types
 (subtitles, translated audio) come without breaking older games.
 
@@ -670,6 +671,60 @@ and the listener's distance chose: plain under 10 m, the radio from it.
   The Controls list shows "Talk nearby" at its end, after "Hold artifact", not under "Talk on
   radio" (the rows the patches add come after the game's 40).
 
+## A key to all (the owner, 2026-12-07; built, not played)
+
+The owner: "we have team radio voice button, let's add all radio voice button"; of the talking
+list: "usually you just see enemies talking w/red color".
+
+- **The key.** "Talk to all" (`ptt_all`, default I), push-to-talk as the other two: hold to talk,
+  a key or a mouse button, set in Controls.
+- **The three keys together** (the owner, of the merge: "make sure it is properly sorted in
+  bindings ui"): side by side by their reach, "Talk nearby" (O), "Talk on team radio" (P), "Talk to
+  all" (I), after the spot and the chat, in the Controls rows (`controls`' order) and so in the
+  Bindings window's communication list, which keeps that order; `st_ptt_action` reads "Talk on team
+  radio" in the 12 dictionaries (it read "Talk on radio"), so the three read as a set. I is the lobby's inventory key and no key of a match's (as O is the
+  lobby's options and "Talk nearby"'s); the default changes nothing for a player whose `user.cfg`
+  binds I to a match action (both then act).
+- **Who hears it.** Every other player of the match, of both teams, at any distance, alive or
+  dead, spectators too: through the radio (its filter, its static, its squelch at both ends), as
+  the team radio is heard. The speaker may be dead. The nearby voice and the team radio are as
+  they were: the nearby voice for everyone alive within 12 m, the team radio for the team.
+  - **Every mode.** No mode keeps the teams' voices apart: the nearby voice has reached opponents
+    in all of them since 2026-11-15, Blackout included (its only voice rule is the talking list's,
+    shown only while Tab is held, which holds for a call to all too). So the key works in every
+    mode; no mode makes it do nothing.
+  - **A free-for-all** (and Catch the Battery, Arms Race: each place a side of its own): everyone
+    is a mate and the radio already reaches the whole match, so "Talk to all" and "Talk on team radio"
+    do the same: the same listeners, heard the same way, drawn the same in the list.
+- **The talking list.** As it was (the owner: "usually you just see enemies talking w/red
+  color"; the opponent's pale red speaker of 2026-11-15 is that colour): a teammate on any key
+  blue, an opponent pale red, whether it is near or calls all; the player's own name, blue, while
+  its microphone is sent, whichever key. No mark of the key.
+- **Mutes.** The Tab menu's voice mute is by voice id, for every channel: a muted player's calls to
+  all are neither sent by the relay (its HELLO's mask) nor played.
+- **The wire.** Version 3: the channel byte of START and AUDIO may be 2, the radio to all (3 and
+  up malformed). A game of version 2 is dropped by the relay as another version, whole (its HELLO
+  is not welcomed, it is sent nothing): it has no voice, as before the release that brings this;
+  a game of version 3 drops the relay's datagrams of version 2. The exe, the DLL and the server
+  ship together.
+- **The relay** (`voice::Audience::All`): a call to all to every listener of the speaker's match,
+  both teams, with a HELLO in the last 6 s, that hears and does not mute the speaker (as the 10 m
+  voice's audience; the game plays it otherwise). The utterance keeps the channel of its START. So
+  the other team's games are sent a call to all as they are sent the 10 m voice: what a team says
+  on the team radio still never leaves the team.
+- **The game** (patch 66): `ptt_all` is a row of the moved action table (5Bh, kind 8, default I,
+  `item_hotkeys_026g.asm`; the binder holds 60h bindings since patch 149, so the id needs no room)
+  and a Controls row (`hide_ui_026g.asm`, `CONTROLS_ADDED`); `Channel::All` is held by it. The
+  radio of each place is now one of three (`voice_abi::OnRadio`): `Silent` (the local player's own
+  place, a place of nobody, everyone before the match's first frame), `ToAll` (an opponent: its
+  calls to all) and `TeamAndAll` (a mate: its team radio and its calls to all), told in the same
+  `sv_hear` (its last word 0, 1 or 2). The talking list asks nothing new: `sv_talking` is the places
+  heard talking on any channel, and each is drawn by its side.
+- **The DLL**: an utterance on the radio to all plays as the team radio's (`Channel::on_radio`),
+  when the place's radio says it is heard; the squelch that ends a radio utterance is by the
+  channel of the utterance that ended, heard as that channel is.
+- **Versions.** Voice ABI 9 (`sv_ptt`'s word 3, `sv_hear`'s last word), wire version 3.
+
 ## Steadier sound (the owner, 2026-11-16; built, not heard in a game)
 
 The owner, of the live game: "we need a way to stabilize the sound, some people sound good, some
@@ -814,7 +869,7 @@ decide". The cut was a step: from 0.66 of the voice at 9.99 m to nothing.
   |---|---|---|---|---|---|---|---|---|
   | of the voice | 1 | 0.82 (-1.7 dB) | 0.64 (-4 dB) | 0.5 (-6 dB) | 0.36 (-9 dB) | 0.18 (-15 dB) | 0.09 (-21 dB) | 0 |
 
-- The walls are asked of everyone in the 12 m (`Walled::now` reads the same constant). Nothing
+- The walls are asked within the 12 m (`Walled::now` reads the same constant). Nothing
   else has a distance: the relay sends a nearby utterance to the whole match, the DLL plays what
   the ears' gains say. "The 10 m voice" is "the nearby voice" in the code's words from here on;
   the sections above keep the 10 m they were written with.
@@ -831,8 +886,12 @@ sounded as 5 m away in the open.
   an octave (`MUFFLE_HZ`), a wall letting a voice's body through and taking its consonants.
   Never silent. The radio is not touched (it is not sound in the air).
 - **The test** (patch 66, each frame, for each player in the 10 m and in the world, as the
-  listener is, talking or not: a voice is behind its wall from its first sound, and one who
-  walks into the 10 m talking is too): three lines from the listener's head (its eye matrix's
+  listener is, that the DLL hears talking, and once for one who comes into the 10 m; the others
+  keep the part they were told, and one of them is asked again each frame in turn, so what one
+  keeps is never older than a frame for each of them: a voice is behind its wall from its first
+  sound, and one who walks into the 10 m talking is too. The DLL hears an utterance from its start message, sent as
+  the key goes down, before its first sound is captured: its playback waits for two packets of
+  40 ms. Until 2026-11-28 everyone in the 10 m was asked each frame, talking or not): three lines from the listener's head (its eye matrix's
   place) to the speaker's head and 0.15 m to either side of it, level with the ground
   (`WALL_SIDE_M`: inside a player's own width, so a speaker against a wall has no line's end
   in it), each asked of the simulation's physics world with the level's own filter (group 24h,
@@ -844,8 +903,8 @@ sounded as 5 m away in the open.
   there in its own time: 0.3 s for all of it (`WALL_FRAMES` 15 of 20 ms), by the sound's clock,
   so the game's frames a second do not change it; the loudness the same number of dB for each
   part of the way (`through_a_wall`: 0.316 to the power of the part). An utterance that begins
-  behind a wall is there from its first frame (the patch has asked the level of everyone in
-  the 10 m all along), its filter at rest. (The first build stepped in the patch, 0.15 a
+  behind a wall is there from its first frame (the patch has asked the level since its start
+  message, or kept it at most a frame for each other player in the 10 m old), its filter at rest. (The first build stepped in the patch, 0.15 a
   frame of the game, about a tenth of a second at 60 frames; the owner, of its sample: "the
   transition from 4s to 5s sounds not smooth".)
 - **The interface** (voice ABI 8): `sv_hear(place, left, right, muffle, radio)`; `voice_abi::Heard`

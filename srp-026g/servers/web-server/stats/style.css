@@ -1,0 +1,287 @@
+/* The stats page (src/history.rs, history.js), over the wiki's look. */
+#stats { min-width:0 }
+.stats-find { grid-template-columns:2fr 1fr 1fr auto; align-items:end; margin-top:20px }
+.stats-find button { margin:0; padding:10px 22px }
+.stats-keys[hidden] { display:none }
+.stats-panels { grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); border:1px solid var(--rule); background:var(--panel); margin-top:20px }
+.stats-heading { margin:26px 0 10px; font-size:1.1rem }
+/* A player's lists (matches, weapons): the buttons where a heading would be. */
+.stats-tabs { margin:26px 0 10px }
+.stats-weapons .stats-table td.l { width:100% }
+.stats-skills .skill:not(.locked) { cursor:default }
+.stats-table { border-collapse:collapse; width:100%; font:.82rem var(--data); background:var(--panel); border:1px solid var(--rule) }
+.stats-table th,.stats-table td { padding:6px; border-bottom:1px solid var(--rule); text-align:right; white-space:nowrap; vertical-align:middle }
+.stats-table thead th { font:700 .82rem var(--body); color:var(--ink-3) }
+.stats-table .l { text-align:left; font-family:var(--body) }
+.stats-table .sorted { color:var(--accent) }
+/* A heading that sorts: the heading's own look, the sorted one marked. */
+.stats-table th button { all:unset; cursor:pointer }
+.stats-table th button:hover { color:var(--ink) }
+.stats-table th button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+.stats-table th.sorted button { color:inherit }
+.stats-table th.sorted button::after { content:' \25BE' }
+.stats-table th.sorted.up button::after { content:' \25B4' }
+.stats-table tbody tr:hover { background:color-mix(in srgb,var(--accent) 4%,transparent) }
+.stats-table .stats-open { cursor:pointer }
+.stats-table a { text-decoration:none }
+.stats-table a:hover { text-decoration:underline }
+.stats-paged button,.stats-board>button { margin-top:12px }
+.stats-empty { margin:20px 0 0; padding:18px; border:1px solid var(--rule); background:var(--panel); color:var(--ink-2) }
+.stats-note { margin:-4px 0 10px; color:var(--ink-3); font-size:.8rem }
+.slot-filter .stats-note { align-self:center; margin:0 0 0 4px }
+.stats-kit { display:block; overflow:hidden; text-overflow:ellipsis; color:var(--ink-2) }
+/* The weapons column takes the width the others leave, cut short if need be. */
+.stats-table .kits { width:100%; max-width:0 }
+.stats-under { display:block; font:.72rem var(--body); color:var(--ink-3) }
+.stats-kit.stats-under { max-width:22em }
+.stats-favourites { display:grid; grid-template-columns:1fr 1fr; gap:16px }
+.stats-favourites .stats-table td.l { width:100% }
+@media(max-width:700px) {
+ .stats-favourites { grid-template-columns:1fr }
+ .stats-table .kits { width:auto; max-width:none }
+ .stats-table .kits .stats-kit { max-width:10em }
+ .stats-find { grid-template-columns:1fr 1fr }
+ .stats-find label:first-child,.stats-find button { grid-column:1 / -1 }
+}
+/* A match's two teams, in the Maps page's colours (maps-tab/template.html; a test holds them together). */
+#stats { --team0: #3b82f6; --team1: #e5484d }
+.stats-team { padding-left:10px; border-left:4px solid var(--team) }
+.stats-team + .table-scroll .stats-table { border-top:2px solid var(--team) }
+.stats-team0 { --team:var(--team0) }
+.stats-team1 { --team:var(--team1) }
+/* The names a player left: the button that opens the rest, a word among them. */
+.stats-names button { margin:0; padding:0 6px; font:inherit }
+/* A heading with its choice at the other end of its line. */
+.stats-heading-row { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:26px 0 10px }
+.stats-heading-row .stats-heading,.stats-heading-row .slot-filter { margin:0 }
+.stats-sizes button { padding:4px 10px }
+/* The day's leaders: five lists, three a row on a desktop, wide enough for the players' names whole;
+   the rank and the number narrow, every list's columns alike, one line a row. The number's heading
+   reaches over the name's; a name longer than its list is cut short (whole in its title). */
+.stats-leaders { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:12px }
+.stats-leaders .stats-table { table-layout:fixed }
+.stats-leaders .stats-table th:first-child { width:1.75rem }
+.stats-leaders .stats-table th:last-child { width:3.75rem }
+.stats-leaders .stats-table td.l { overflow:hidden; text-overflow:ellipsis }
+.stats-leaders .stats-over { display:inline-block; margin-left:-10rem }
+/* Everything added up: one row, each number as wide as the next; a heading wraps in its column
+   (a phone's are narrow) rather than run into the next. */
+.stats-all { margin-bottom:22px }
+.stats-all .stats-table { table-layout:fixed }
+.stats-all .stats-table thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; white-space:normal; overflow-wrap:anywhere; vertical-align:bottom }
+.stats-all .stats-table td { font-size:1rem; padding:10px 6px }
+@media(max-width:700px) { .stats-all .stats-table th,.stats-all .stats-table td { padding:6px 3px } .stats-all .stats-table td { font-size:.9rem } }
+/* A match's map: the rooms' picture of it beside its name and mode. */
+.stats-map-cell { display:flex; align-items:center; gap:10px }
+.stats-item-cell { display:flex; align-items:center; gap:10px }
+.stats-item { flex:none; display:block; width:54px; height:26px; object-fit:contain }
+.stats-map { flex:none; display:block; width:64px; height:36px; background:var(--rule); object-fit:cover }
+.stats-panels .stats-map-cell { justify-content:flex-end }
+.stats-panels dl>div:has(.stats-map) { align-items:center }
+/* A match's replay: Download, a link in look (a line's height, so its row is as tall loading or not). */
+.stats-replay button { all:unset; cursor:pointer; color:var(--accent); text-decoration:underline }
+.stats-replay button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+/* A team's word or number in its colour (the result, the points). */
+.stats-side { color:var(--team); font-weight:700 }
+.stats-map-link { flex:none; display:block }
+/* The Maps and Modes boards. The Maps table: its columns fixed, so that rows opening move none; a
+   map's row (its picture, a 16:9 box it covers, never stretched, by its name), its modes' rows and
+   a mode's weathers' under it, closed until their buttons open them. */
+.stats-map.stats-map-big { width:112px; height:63px }
+.stats-plays .stats-table th { white-space:normal; overflow-wrap:normal; word-break:normal; hyphens:auto }
+.stats-plays .stats-table td.stats-mode-cell { white-space:normal; min-width:6.5em }
+.stats-maps-table { table-layout:fixed }
+.stats-maps-table .stats-col-map { width:38% }
+.stats-maps-table .stats-col-n { width:11% }
+.stats-maps-table .stats-col-sides { width:40% }
+.stats-maps-table tr.stats-map-row td { border-top:2px solid var(--rule) }
+.stats-place-name { font-size:.95rem }
+.stats-maps-table tr.stats-mode-row td { background:color-mix(in srgb,var(--rule) 25%,transparent) }
+.stats-maps-table tr.stats-mode-row td:first-child { padding-left:18px }
+/* A free-for-all's versions (the Racket, the Saloon, the Roulette, the Pistols), under it on both boards. */
+.stats-table tr.stats-version-row td { background:color-mix(in srgb,var(--rule) 18%,transparent) }
+.stats-table tr.stats-version-row td.stats-mode-cell { padding-left:26px }
+.stats-maps-table tr.stats-weather td { background:color-mix(in srgb,var(--rule) 12%,transparent) }
+.stats-maps-table tr.stats-weather td:first-child { padding-left:34px }
+/* Their openers (`.stats-opener`, "Modes (n) ▾") are the site's (src/lib.rs STYLE), the wiki's folded tables' too. */
+/* A bar of shares on its track, soft (the owner, 2026-11-26: "blue and red lines are a bit too
+   strong"): a side's wins in its team's colour at 60%, the draws a neutral grey; a share of all the
+   matches. Its numbers are under it at full strength. */
+.stats-bar { display:flex; width:100%; min-width:64px; height:6px; background:color-mix(in srgb,var(--rule) 60%,transparent); overflow:hidden; border-radius:3px }
+.stats-bar-part { display:block; height:100%; background:var(--team, var(--accent)); opacity:.6 }
+.stats-bar-part.stats-draw { background:var(--ink-3); opacity:.45 }
+.stats-bar-part.stats-unknown { background:var(--ink-3); opacity:.2 }
+.stats-sides { display:flex; flex-direction:column; gap:4px }
+.stats-table td.stats-sides-cell { white-space:normal; min-width:120px }
+.stats-legend { display:flex; flex-wrap:wrap; gap:0 10px; font:.72rem var(--body); color:var(--ink-2) }
+.stats-legend-item b { color:var(--team, var(--ink-2)) }
+.stats-share { display:flex; flex-direction:column; align-items:flex-end; gap:3px; min-width:56px }
+.stats-table td.stats-share-cell { width:22% }
+/* A mode's trend: a column a step, as tall as its share of the busiest. */
+.stats-trend { display:flex; align-items:flex-end; gap:1px; height:26px; min-width:72px }
+.stats-trend-bar { flex:1; min-width:1px; height:1px; background:var(--rule) }
+.stats-trend-bar:not(.zero) { background:var(--accent) }
+.stats-table td.stats-trend-cell { width:34% }
+.stats-trend-note { margin:6px 0 0 }
+@media(max-width:700px) {
+ .stats-map.stats-map-big { width:80px; height:45px }
+ .stats-table td.stats-sides-cell { min-width:0 }
+ .stats-maps-table .stats-col-map { width:36% }
+ .stats-maps-table .stats-col-n { width:13% }
+ .stats-maps-table .stats-col-sides { width:38% }
+ .stats-plays .stats-table th,.stats-plays .stats-table td { padding:6px 4px }
+ /* A weather: its name, without its picture (its map's is over it). */
+ .stats-maps-table tr.stats-weather .stats-map { display:none }
+ /* A map: its picture over its name, so that the name has the column's width. */
+ .stats-maps-table tr.stats-map-row .stats-map-cell { flex-direction:column; align-items:flex-start; gap:4px }
+ .stats-maps-table .stats-place-name { overflow-wrap:normal; word-break:normal }
+ .stats-maps-table tr.stats-mode-row td:first-child { padding-left:8px }
+ .stats-maps-table tr.stats-weather td:first-child { padding-left:14px }
+ .stats-table tr.stats-version-row td.stats-mode-cell { padding-left:12px }
+}
+/* The Speedruns page (/speedruns): the records' choices on one row (the mode, Solo / Team, then the
+   team size and the revision as selects of the buttons' height), the map's list's beside its name
+   (the lists, the map), the record the first row in the accent, the map shown marked among the records. */
+.stats-runs-choices { align-items:center; margin:20px 0 4px }
+.stats-runs-gap { width:8px }
+.stats-runs-list { align-items:center }
+.stats-runs-choices select,.stats-runs-list select { width:auto; padding:6px 8px; background:var(--panel); color:var(--ink); border:1px solid var(--rule); border-radius:2px; font:400 .85rem var(--body) }
+.stats-table tr.stats-record td { font-weight:700; background:color-mix(in srgb,var(--accent) 7%,transparent) }
+.stats-table tr.stats-record td:first-child { box-shadow:inset 3px 0 var(--accent) }
+.stats-table tr[aria-current] td { background:color-mix(in srgb,var(--accent) 5%,transparent) }
+/* Their tables' columns fixed (the owner, 2026-12-07: a switch of mode moved them): each a share of
+   the table, the players' what the others leave (Team's party takes from it), numbers of one width;
+   a long name or heading wraps in its column. A phone scrolls them, as wide as their content was. */
+.stats-runs-records .stats-table,.stats-runs-board .stats-table { table-layout:fixed; font-variant-numeric:tabular-nums }
+.stats-runs-records .stats-table th,.stats-runs-records .stats-table td,.stats-runs-board .stats-table th,
+.stats-runs-board .stats-table td:not(.stats-runs-value) { white-space:normal; overflow-wrap:break-word }
+.stats-runs-records .stats-table { min-width:36rem }
+.stats-runs-records .stats-runs-map { width:40% }
+.stats-runs-records .stats-runs-record { width:30% }
+/* How long the holder holds it, quiet beside the number. */
+.stats-held { margin-left:.6em; font:.72rem var(--body); color:var(--ink-3); white-space:nowrap }
+.stats-runs-board .stats-table { min-width:40rem }
+.stats-runs-board .stats-runs-rank { width:2.75rem }
+.stats-runs-board .stats-runs-party { width:7.5% }
+.stats-runs-board .stats-runs-value,.stats-runs-board .stats-runs-side,.stats-runs-board .stats-runs-date { width:9.5% }
+.stats-runs-board .stats-runs-size { width:10% }
+.stats-runs-board .stats-runs-revision { width:9% }
+.stats-runs-board .stats-runs-gear { width:12.5% }
+/* A player's kits (the Equipment tab): the lobby's information window's paper doll (lobby_menu.swf)
+   at its own sizes and places, in game pixels times one factor, --u: one game pixel, 1px where the
+   page is wide enough for the doll's 550, less on a phone (the same for everything). A slot 179x129,
+   its picture 154x75 at 13,13 (IconRenderer's 156x84 box at 12,9, the 171x83 icon at 0.9), its name
+   at 100; a quick place 113x79, its picture 103x50 at 5,7, its cells at 4,65; an ammunition slot
+   80x41 (the inventory doll's), its picture 51x25 at 2,8, its count at 56; beside its weapon (13
+   apart), the first's left of it, the second's right; the kit's numbers the lobby's three 155x43
+   boxes under the boots, evenly across. In the site's look: its borders, panel and fonts; an item's
+   card on hover, focus or a tap; a bonus's value in the lobby card's colours: gold the best its
+   property gets, green, red a loss (docs/notes/max-bonus.md). */
+.stats-kits { --tone-gain:#4f7a3a; --tone-best:#a8740a }
+@media(prefers-color-scheme:dark) { .stats-kits { --tone-gain:#8bc779; --tone-best:#e6b84a } }
+.stats-kits .slot-filter small { color:inherit; opacity:.75 }
+.stats-kits li { margin:0 }
+.kit-heading { margin:16px 0 8px; font-size:.9rem }
+.kit-view { container-type:inline-size; margin-top:14px }
+.kit-doll,.kit-more { --u:min(1px,calc(100cqw / 550)) }
+.kit-doll { position:relative; width:calc(550 * var(--u)); height:calc(709 * var(--u)) }
+.kit-doll > .kit-cell,.kit-doll > .kit-totals { position:absolute; margin:0 }
+.kit-at-wpn1 { left:calc(93 * var(--u)); top:0 } .kit-at-wpn2 { left:calc(278 * var(--u)); top:0 }
+.kit-at-head { left:calc(93 * var(--u)); top:calc(132 * var(--u)) } .kit-at-mask { left:calc(278 * var(--u)); top:calc(132 * var(--u)) }
+.kit-at-back { left:calc(3 * var(--u)); top:calc(265 * var(--u)) } .kit-at-body { left:calc(188 * var(--u)); top:calc(265 * var(--u)) }
+.kit-at-arms { left:calc(371 * var(--u)); top:calc(265 * var(--u)) }
+.kit-at-legs { left:calc(188 * var(--u)); top:calc(399 * var(--u)) } .kit-at-feet { left:calc(188 * var(--u)); top:calc(531 * var(--u)) }
+.kit-at-q0 { left:calc(63 * var(--u)); top:calc(404 * var(--u)) } .kit-at-q1 { left:calc(380 * var(--u)); top:calc(404 * var(--u)) }
+.kit-at-q2 { left:calc(63 * var(--u)); top:calc(487 * var(--u)) } .kit-at-q3 { left:calc(380 * var(--u)); top:calc(487 * var(--u)) }
+.kit-at-q4 { left:calc(63 * var(--u)); top:calc(570 * var(--u)) } .kit-at-q5 { left:calc(380 * var(--u)); top:calc(570 * var(--u)) }
+.kit-at-wpn1-0 { left:0; top:calc(3 * var(--u)) } .kit-at-wpn1-1 { left:0; top:calc(49 * var(--u)) }
+.kit-at-wpn2-0 { left:calc(470 * var(--u)); top:calc(3 * var(--u)) } .kit-at-wpn2-1 { left:calc(470 * var(--u)); top:calc(49 * var(--u)) }
+.kit-doll .kit-totals { left:calc(3 * var(--u)); top:calc(666 * var(--u)) }
+/* A cell: the item's picture and name, or a pocket's cells; an empty slot dashed with its word. */
+.kit-cell { position:relative; box-sizing:border-box; width:calc(179 * var(--u)); height:calc(129 * var(--u)); border:1px solid var(--rule);
+  background:var(--panel); outline:none }
+.kit-cell[tabindex] { cursor:help }
+.kit-hover,.kit-cell:focus-visible,.kit-pinned { border-color:var(--accent); z-index:6 }
+.kit-cell > .kit-picture { position:absolute; left:calc(13 * var(--u)); top:calc(13 * var(--u)); width:calc(154 * var(--u)); height:calc(75 * var(--u)) }
+.kit-picture { display:block; object-fit:contain }
+.kit-name { position:absolute; left:calc(4 * var(--u)); right:calc(4 * var(--u)); top:calc(100 * var(--u)); text-align:center;
+  font:600 calc(12 * var(--u))/1.2 var(--display); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.kit-covered > .kit-picture,.kit-covered > .kit-name { opacity:.4 }
+/* An item's colour as the lobby gives its name, on its slot and its card: its rank (min(3, base
+   rarity + the modifications it rolled): Colors.RANK_1..3) or a kept premium copy's violet; the
+   name alone, as in the game. Each mixed toward the ink to read at AA (4.5:1) on the panel: on the
+   light one 45 %, on the dark one 90 % (the gold 5.0 and the blue-grey 5.0 the lowest). */
+.rarity-rank-1 { --rarity:#5d8fa3 } .rarity-rank-2 { --rarity:#7eaa63 } .rarity-rank-3 { --rarity:#efb503 } .rarity-premium { --rarity:#b48ce0 }
+.kit-cell[class*="rarity-"] > .kit-name,.kit-cell[class*="rarity-"] > .kit-card > strong,.kit-cell[class*="rarity-"] > .kit-card > strong a {
+  color:color-mix(in srgb,var(--rarity) 45%,var(--ink)) }
+@media(prefers-color-scheme:dark) { .kit-cell[class*="rarity-"] > .kit-name,.kit-cell[class*="rarity-"] > .kit-card > strong,
+  .kit-cell[class*="rarity-"] > .kit-card > strong a { color:color-mix(in srgb,var(--rarity) 90%,var(--ink)) } }
+.kit-empty { border-style:dashed; background:none; display:flex; align-items:center; justify-content:center; text-align:center;
+  font-size:calc(12 * var(--u)); line-height:1.15; color:var(--ink-2) }
+.kit-empty .stats-under { font-size:inherit }
+.kit-at-q0,.kit-at-q1,.kit-at-q2,.kit-at-q3,.kit-at-q4,.kit-at-q5 { width:calc(113 * var(--u)); height:calc(79 * var(--u)) }
+.kit-at-q0 > .kit-picture,.kit-at-q1 > .kit-picture,.kit-at-q2 > .kit-picture,.kit-at-q3 > .kit-picture,.kit-at-q4 > .kit-picture,
+.kit-at-q5 > .kit-picture { left:calc(5 * var(--u)); top:calc(7 * var(--u)); width:calc(103 * var(--u)); height:calc(50 * var(--u)) }
+.kit-cells { position:absolute; left:calc(4 * var(--u)); right:calc(4 * var(--u)); top:calc(65 * var(--u)); display:flex; gap:calc(2 * var(--u)) }
+.kit-cells i { flex:1; height:calc(5 * var(--u)); background:color-mix(in srgb,var(--ink) 18%,transparent) }
+.kit-cells i.held { background:var(--ink-2) }
+.kit-cells i.blocked { background:#f18a78 }
+.kit-cells i.bonus { background:var(--tone-gain) }
+.kit-cells i.bonus-empty { background:color-mix(in srgb,var(--tone-gain) 45%,transparent) }
+/* An ammunition slot: its picture and its count. */
+.kit-ammo { width:calc(80 * var(--u)); height:calc(41 * var(--u)) }
+.kit-cell.kit-ammo > .kit-picture { left:calc(2 * var(--u)); top:calc(8 * var(--u)); width:calc(51 * var(--u)); height:calc(25 * var(--u)) }
+.kit-count { position:absolute; left:calc(50 * var(--u)); right:calc(3 * var(--u)); top:calc(13 * var(--u)); text-align:right;
+  font:700 calc(11 * var(--u))/1 var(--data) }
+.kit-more { display:flex; flex-wrap:wrap; gap:calc(5 * var(--u)) }
+/* The card: the item's name, modules and bonuses, opened over the page. */
+.kit-card { display:none; position:absolute; z-index:5; top:calc(100% + 4px); left:50%; transform:translateX(-50%);
+  width:min(280px,88vw); padding:10px 12px; border:1px solid var(--accent); background:var(--panel); text-align:left;
+  box-shadow:0 4px 14px rgb(0 0 0 / .18); cursor:auto; font-size:.84rem }
+.kit-card > strong { display:block; font:700 .95rem/1.2 var(--display) }
+.kit-card a { color:var(--accent); text-decoration:none }
+.kit-card a:hover { text-decoration:underline }
+.kit-at-back .kit-card,.kit-at-q0 .kit-card,.kit-at-q2 .kit-card,.kit-at-q4 .kit-card,.kit-at-wpn1 .kit-card,.kit-at-wpn1-0 .kit-card,
+.kit-at-wpn1-1 .kit-card,.kit-more .kit-card { left:0; transform:none }
+.kit-at-arms .kit-card,.kit-at-q1 .kit-card,.kit-at-q3 .kit-card,.kit-at-q5 .kit-card,.kit-at-wpn2 .kit-card,.kit-at-mask .kit-card,
+.kit-at-wpn2-0 .kit-card,.kit-at-wpn2-1 .kit-card { left:auto; right:0; transform:none }
+/* Open while a mouse is over its cell (kit-hover; none while one is pinned), its cell has the keyboard's focus, or pinned by a click or
+   a tap (history.js, pinCard). */
+.stats-kits:not(:has(.kit-pinned)) .kit-hover > .kit-card { display:block }
+.kit-cell:focus-visible > .kit-card,.kit-pinned > .kit-card { display:block }
+.kit-card.kit-card-up { top:auto; bottom:calc(100% + 4px) }
+/* Its stat lines as the lobby card's, with what it comes with and rolled: green a line they make better, red worse. */
+.kit-stats { margin:8px 0 0; display:grid; gap:3px }
+.kit-stats div { display:flex; gap:8px; align-items:baseline }
+.kit-stats dt { flex:1; min-width:0; color:var(--ink-2) }
+.kit-stats dd { margin:0; font:700 .84rem var(--data); white-space:nowrap }
+.kit-stats .tone-gain dd { color:var(--tone-gain) }
+.kit-stats .tone-loss dd { color:var(--bad) }
+.kit-modules,.kit-bonuses { list-style:none; margin:8px 0 0; padding:0; display:grid; gap:5px }
+.kit-modules li { display:flex; align-items:center; gap:8px }
+/* A module's picture: a fitted item's wide lobby icon (171x83), a camouflage's or decal's square cell. */
+.kit-modules img,.kit-module-none { flex:none; width:58px; height:28px; object-fit:contain }
+.kit-bonuses li { display:flex; align-items:center; gap:7px }
+/* The rolled bonuses under the built-in ones, a line between, as the lobby card's two lists. */
+.kit-built-in + .kit-rolled { padding-top:8px; border-top:1px solid var(--rule) }
+.kit-bonuses li > span:not(.glyph) { flex:1; min-width:0; color:var(--ink-2) }
+.kit-bonuses .glyph { width:18px; height:18px }
+.kit-bonuses b { font:700 .84rem var(--data); white-space:nowrap }
+.kit-bonuses .tone-gain { color:var(--tone-gain) }
+.kit-bonuses .tone-best { color:var(--tone-best) }
+.kit-bonuses .tone-loss { color:var(--bad) }
+/* The kit's numbers: the lobby's three boxes under the boots. */
+.kit-totals { display:flex; justify-content:space-evenly; width:calc(547 * var(--u)) }
+.kit-totals div { box-sizing:border-box; width:calc(155 * var(--u)); height:calc(43 * var(--u)); padding:calc(4 * var(--u)) calc(8 * var(--u));
+  border:1px solid var(--rule); background:var(--panel) }
+.kit-totals dt { font-size:calc(10 * var(--u)); letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2) }
+.kit-totals dd { margin:calc(2 * var(--u)) 0 0; font:700 calc(14 * var(--u)) var(--data); white-space:nowrap }
+.kit-totals .tone-gain dd { color:var(--tone-gain) }
+.kit-totals .tone-loss dd { color:var(--bad) }
+/* The mark of the armour set the kit wears whole, left of the helmet, as the lobby has it: a helmet over a vest;
+   its card the bonus's lines. */
+.kit-doll > .kit-set-mark { left:calc(7 * var(--u)); top:calc(132 * var(--u)); width:calc(82 * var(--u)); border:0; background:none;
+  display:flex; align-items:center; justify-content:center }
+.kit-set-mark.kit-hover,.kit-set-mark:focus-visible,.kit-set-mark.kit-pinned { outline:1px solid var(--accent) }
+.kit-set-mark > .glyph { width:calc(56 * var(--u)); height:calc(56 * var(--u)); color:var(--ink-2) }
+.kit-set-mark .kit-card { left:0; transform:none }

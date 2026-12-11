@@ -20,13 +20,22 @@
 //! letter, under Wine's Wayland driver `c` for every Cyrillic key). While
 //! the console is shown, the window procedure takes a layout request as in
 //! the chat, so Alt+Shift there switches the desktop's layout too.
+//!
+//! With NumLock on, the engine types a keypad digit as the digit row's key
+//! in the layout, so a layout whose digit row types letters without Shift
+//! (Slovak, Czech, French) typed letters from the keypad, which the lobby's
+//! number fields drop. A keypad digit types its digit, as in every Windows
+//! layout.
 
 #![forbid(unsafe_code)]
 
 use crate::vostok::keyboard_layout::{
-    activated_layout, requested_layout, ActiveLayout, ConsoleKey, ConsoleShown, Hkl, TextLayout,
+    activated_layout, requested_layout, ActiveLayout, ConsoleKey, ConsoleShown, Hkl, NumpadDigitKey, TextLayout,
 };
-use crate::vostok::{Context, Flow, KeyboardLayoutOnConsoleCharExit, KeyboardLayoutOnRequestFocusExit, NoExit};
+use crate::vostok::{
+    Context, Flow, KeyboardLayoutOnConsoleCharExit, KeyboardLayoutOnNumpadTextExit, KeyboardLayoutOnRequestFocusExit,
+    NoExit,
+};
 
 /// The layout the window procedure was last told of: written on the
 /// window's thread, read on the logic thread.
@@ -60,6 +69,13 @@ pub fn on_text(ctx: &mut Context) -> Flow<NoExit> {
         TextLayout::at(ctx).type_with(hkl);
     }
     Flow::Continue
+}
+
+/// A keypad digit with NumLock on types its digit, not the digit row's text.
+pub fn on_numpad_text(ctx: &mut Context) -> Flow<KeyboardLayoutOnNumpadTextExit> {
+    let Some(key) = NumpadDigitKey::at(ctx) else { return Flow::Continue };
+    key.type_digit();
+    Flow::Exit(KeyboardLayoutOnNumpadTextExit::Typed)
 }
 
 /// The game's text-focus check of a layout request: the console is a text input.

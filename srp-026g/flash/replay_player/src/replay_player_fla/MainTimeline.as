@@ -105,6 +105,9 @@ package replay_player_fla
       // The places in the match, as the game last told (srp_places).
       public var placesIn:Array = [];
       
+      // Indices that can win the reverse scan of the original list, in time order.
+      private var markerStarts:Vector.<int> = new Vector.<int>();
+
       public function MainTimeline()
       {
          super();
@@ -317,7 +320,7 @@ package replay_player_fla
          this.slider.snapInterval = 1;
          if(value.match_time != undefined)
          {
-            this.slider.maximum = value.match_time;
+            this.set_match_time(value.match_time);
          }
          this.setPosition(0);
          this.stepper.stepSize = 0.1;
@@ -351,37 +354,36 @@ package replay_player_fla
       
       public function setPosition(value:int) : void
       {
-         this.slider.removeEventListener(SliderEvent.VALUE_CHANGE,this.onSliderUpdate);
-         this.slider.value = value;
-         this.slider.addEventListener(SliderEvent.VALUE_CHANGE,this.onSliderUpdate);
+         this.slider.setPlaybackValue(value);
          this.selectActiveLabel();
          this.checkFrameButtons();
       }
-      
-      public function selectActiveLabel() : void
+
+      public function selectActiveLabel(refresh:Boolean = false) : void
       {
-         if(this.labelsBar.dataProvider == null)
-         {
-            return;
-         }
          var labels:DataProvider = this.labelsBar.dataProvider as DataProvider;
-         var l:int = labels.length - 1;
-         for(var i:int = l; i >= 0; i--)
+         var position:Number = this.slider.position;
+         var low:int = 0;
+         var high:int = this.markerStarts.length;
+         while(low < high)
          {
-            if(this.slider.position >= labels[i].time)
+            var middle:int = (low + high) >>> 1;
+            if(labels[this.markerStarts[middle]].time <= position)
             {
-               if(this.labelsBar.selectedIndex != i)
-               {
-                  this.labelsBar.removeEventListener(IndexEvent.INDEX_CHANGE,this.updateActiveLabel);
-                  this.setActiveLabel(i);
-                  this.labelsBar.addEventListener(IndexEvent.INDEX_CHANGE,this.updateActiveLabel);
-               }
-               return;
+               low = middle + 1;
+            }
+            else
+            {
+               high = middle;
             }
          }
-         this.setActiveLabel(-1);
+         var selected:int = low == 0 ? -1 : this.markerStarts[low - 1];
+         if(refresh || this.labelsBar.selectedIndex != selected)
+         {
+            this.setActiveLabel(selected);
+         }
       }
-      
+
       public function updateActiveLabel(e:Event) : void
       {
          var activeLabel:uint = (this.labelsBar.selectedIndex);
@@ -392,16 +394,29 @@ package replay_player_fla
       
       public function checkFrameButtons() : void
       {
-         this.btn_start.enabled = this.btn_previous_frame.enabled = this.slider.position != 0;
-         this.btn_end.enabled = this.btn_next_frame.enabled = this.slider.position != this.slider.maximum;
+         var position:Number = this.slider.position;
+         this.setButtonEnabled(this.btn_start,position != 0);
+         this.setButtonEnabled(this.btn_previous_frame,position != 0);
+         this.setButtonEnabled(this.btn_end,position != this.slider.maximum);
+         this.setButtonEnabled(this.btn_next_frame,position != this.slider.maximum);
       }
-      
+
+      // Button.enabled restarts its up or disabled state even on an equal write.
+      private function setButtonEnabled(button:Button, value:Boolean) : void
+      {
+         if(button.enabled != value)
+         {
+            button.enabled = value;
+         }
+      }
+
       public function checkLabelButtons() : void
       {
-         this.btn_previous_label.enabled = this.labelsBar.dataProvider != null && this.labelsBar.selectedIndex != -1 && this.labelsBar.selectedIndex != 0 && this.labelsBar.dataProvider.length != 0;
-         this.btn_next_label.enabled = this.labelsBar.dataProvider != null && this.labelsBar.dataProvider.length - 1 != this.labelsBar.selectedIndex;
+         var count:int = this.labelsBar.dataProvider == null ? 0 : this.labelsBar.dataProvider.length;
+         this.setButtonEnabled(this.btn_previous_label,count > 0 && this.labelsBar.selectedIndex > 0);
+         this.setButtonEnabled(this.btn_next_label,count > 0 && this.labelsBar.selectedIndex != count - 1);
       }
-      
+
       public function setActiveLabel(value:int) : void
       {
          this.labelsBar.removeEventListener(IndexEvent.INDEX_CHANGE,this.updateActiveLabel);
@@ -448,6 +463,7 @@ package replay_player_fla
       public function set_match_time(value:uint) : void
       {
          this.slider.maximum = value;
+         this.slider.invalidateData();
       }
       
       public function set_play_state(value:Boolean) : void
@@ -467,7 +483,6 @@ package replay_player_fla
       
       public function set_position(value:uint) : void
       {
-         trace("setPos::",this.inDrag);
          if(this.inDrag)
          {
             return;
@@ -487,11 +502,25 @@ package replay_player_fla
       public function set_markers_list(value:Array) : void
       {
          var labels:Array = value;
+         this.markerStarts.length = 0;
+         var earliest:Number = Number.POSITIVE_INFINITY;
+         // A later row at the same or an earlier time always wins. Keep the
+         // original row indices for the buttons, even for an unsorted list.
+         for(var i:int = labels.length - 1; i >= 0; i--)
+         {
+            var time:Number = Number(labels[i].time);
+            if(time < earliest)
+            {
+               this.markerStarts.push(i);
+               earliest = time;
+            }
+         }
+         this.markerStarts.reverse();
          this.labelsBar.height = 25 * labels.length + 2;
          this.labelsBar.dataProvider = new DataProvider(labels);
          this.labelsBar.visible = labels.length > 0;
          this.layout.reflow();
-         this.selectActiveLabel();
+         this.selectActiveLabel(true);
       }
       
       public function set_players_list(value:Array) : void
@@ -720,6 +749,7 @@ package replay_player_fla
          this.slider.addEventListener(SliderEvent.VALUE_CHANGE,this.onSliderUpdate);
          this.labelsBar.visible = false;
          this.labelsBar.addEventListener(IndexEvent.INDEX_CHANGE,this.updateActiveLabel);
+         this.checkLabelButtons();
          temp_data = {
             "min_replay_speed":0.20111111,
             "max_replay_speed":1.999995,

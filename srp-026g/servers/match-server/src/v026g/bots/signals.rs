@@ -16,12 +16,13 @@
 use std::collections::VecDeque;
 
 use super::curve::Input;
-use super::tuning::{ModTuning, SkillTuning};
-use super::view::{MatchView, Mode, Side};
+use super::tuning::{BotTier, ModTuning, SkillTuning};
+use super::view::{MatchView, Mode, PlaceView};
 
 /// What the commander of `team` reads of the match.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MatchSignals {
+    pub team: u8,
     pub mode: Option<Mode>,
     pub score_gap: f32,
     pub time_left_s: f32,
@@ -37,17 +38,25 @@ pub struct MatchSignals {
 }
 
 impl MatchSignals {
-    pub fn read(view: &MatchView, team: Side, since_theft_s: f32) -> Self {
+    /// `back`: a dead place counted as alive ([Gap 13] its respawn time has come, `think.respawn_times`).
+    pub fn read(view: &MatchView, team: u8, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool) -> Self {
+        Self::read_full_at(view, team, since_theft_s, back, None)
+    }
+
+    /// [`Self::read`] with Team Deathmatch's gap fully behind at `full_tickets` ([fix-team 4] `tdm.gap_full_tickets`,
+    /// `ObjectiveMap::score_gap_full_at`; `None`: a tenth a ticket).
+    pub fn read_full_at(view: &MatchView, team: u8, since_theft_s: f32, back: impl Fn(&PlaceView) -> bool, full_tickets: Option<f32>) -> Self {
         let count = |ours: bool, alive: bool| {
             view.places
                 .iter()
-                .filter(|p| p.present && (p.team == team) == ours && (!alive || p.alive))
+                .filter(|p| p.present && (p.team == team) == ours && (!alive || p.alive || back(p)))
                 .count()
         };
         let theirs_all = count(false, false).max(1);
         Self {
+            team,
             mode: Some(view.mode),
-            score_gap: view.score_gap(team),
+            score_gap: view.objective().score_gap_full_at(view, team, full_tickets),
             time_left_s: view.time_left_s,
             progress: if view.total_s > 0.0 {
                 (1.0 - view.time_left_s / view.total_s).clamp(0.0, 1.0)
@@ -89,12 +98,32 @@ impl MatchSignals {
         self.behind() * (self.progress / LATE_FULL).clamp(0.0, 1.0)
     }
 
+    /// Where the team stands on points (`dead_band`: a gap this small or smaller is level). The one score state every team-level
+    /// rule reads (A296's team plan, A297's TDM tactics), from the HUD's points like the rest of the signals.
+    pub fn standing(&self, dead_band: f32) -> Standing {
+        if self.score_gap > dead_band {
+            Standing::Ahead(self.score_gap)
+        } else if self.score_gap < -dead_band {
+            Standing::Behind(-self.score_gap)
+        } else {
+            Standing::Level
+        }
+    }
+
     /// Seconds left, fewer the farther behind: down to half at
     /// [`BEHIND_FULL`] points behind, so a team far behind starts the
     /// endgame (play 16, late denial) earlier.
     pub fn time_left_behind(&self) -> f32 {
         self.time_left_s * (1.0 - 0.5 * self.behind())
     }
+}
+
+/// A team's standing on points ([`MatchSignals::standing`]): ahead or behind by how many points (positive), or level.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Standing {
+    Ahead(f32),
+    Level,
+    Behind(f32),
 }
 
 /// [`MatchSignals::behind`] is full this many points behind.
@@ -141,12 +170,20 @@ impl Mods {
             .urgency_time
             .eval(value(tuning.urgency_time.input))
             .get();
-        let step = |m: &mut f32, target: f32| {
-            *m += (target.clamp(tuning.min, tuning.max) - *m) * tuning.smoothing;
+        let step = |m: &mut f32, target: f32, min: f32| {
+            *m += (target.clamp(min, tuning.max) - *m) * tuning.smoothing;
         };
-        step(&mut self.aggression, aggression);
-        step(&mut self.risk, risk);
-        step(&mut self.objective_urgency, urgency);
+        let aggression_min = if signals.score_gap >= 2.0 {
+            tuning.min.max(0.25).min(tuning.max)
+        } else {
+            tuning.min
+        };
+        step(&mut self.aggression, aggression, aggression_min);
+        if signals.score_gap >= 2.0 {
+            self.aggression = self.aggression.max(aggression_min);
+        }
+        step(&mut self.risk, risk, tuning.min);
+        step(&mut self.objective_urgency, urgency, tuning.min);
     }
 
     pub fn input(&self, input: Input) -> Option<f32> {
@@ -167,6 +204,23 @@ pub struct Duel {
     pub bot_won: bool,
 }
 
+/// [A392] Which way a self-balancing step went.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StepWay {
+    Down,
+    Up,
+}
+
+/// What a look of the self-balancing did ([`Skill::balance`]), for the commander's log.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Balance {
+    /// A step: the skill before and after it, the K/D against humans over the window, and the duels booked since the last
+    /// step (all of the match's before the first).
+    Stepped { before: f32, after: f32, kd: f32, new_duels: u32 },
+    /// [RL1] The K/D is outside the band, but no duel was booked since the last step: the skill is held where it is.
+    Held { skill: f32, kd: f32 },
+}
+
 /// A team's skill and its self-balancing (play 23).
 #[derive(Clone, Debug)]
 pub struct Skill {
@@ -174,22 +228,41 @@ pub struct Skill {
     steps_down: u32,
     steps_up: u32,
     duels: VecDeque<Duel>,
+    /// [RL1] Duels booked since the last step.
+    new_duels: u32,
     last_look: u32,
+    /// [A392 `step_reset`] The other way's step count the last step set back to 0, for the commander's log line.
+    reset: Option<(StepWay, u32)>,
+    /// The floor and the ceiling of its tier's bracket ([`SkillTuning::of_tier`], A244).
+    floor: f32,
+    ceiling: f32,
 }
 
 impl Skill {
-    pub fn new(tuning: &SkillTuning) -> Self {
+    /// A team of bots of `tier`: its tier's start, floor and ceiling.
+    pub fn new(tuning: &SkillTuning, tier: BotTier) -> Self {
+        let row = tuning.of_tier(tier);
         Self {
-            skill: tuning.start,
+            skill: row.start,
+            floor: row.min,
+            ceiling: row.max,
             steps_down: 0,
             steps_up: 0,
             duels: VecDeque::new(),
+            new_duels: 0,
             last_look: 0,
+            reset: None,
         }
+    }
+
+    /// [A392] The step count the last step set back to 0 (the way it counted, and its count), once.
+    pub fn take_reset(&mut self) -> Option<(StepWay, u32)> {
+        self.reset.take()
     }
 
     pub fn duel(&mut self, duel: Duel) {
         self.duels.push_back(duel);
+        self.new_duels += 1;
     }
 
     /// The bots' K/D against humans over the window, and how many duels.
@@ -201,9 +274,11 @@ impl Skill {
         (won as f32 / lost.max(1) as f32, won + lost)
     }
 
-    /// Every `every_s`: a step outside the dead band. Returns the change
-    /// made, if one was (for the log).
-    pub fn balance(&mut self, now: u32, tuning: &SkillTuning) -> Option<(f32, f32, f32)> {
+    /// Every `every_s`: a step outside the dead band, kept inside the tier's
+    /// bracket. [RL1] Only when a duel was booked since the last step: one
+    /// bad minute no longer steps on for the whole window. Returns what it
+    /// did, if anything (for the log).
+    pub fn balance(&mut self, now: u32, tuning: &SkillTuning) -> Option<Balance> {
         if now < self.last_look + tuning.every_s * 1000 {
             return None;
         }
@@ -214,18 +289,56 @@ impl Skill {
         if events < tuning.min_events {
             return None;
         }
-        let before = self.skill;
-        if kd > tuning.kd_high {
-            self.steps_down += 1;
-            self.skill -= tuning.step / self.steps_down.min(10) as f32;
+        let way = if kd > tuning.kd_high {
+            StepWay::Down
         } else if kd < tuning.kd_low {
-            self.steps_up += 1;
-            self.skill += tuning.step / self.steps_up.min(10) as f32;
+            StepWay::Up
         } else {
             return None;
+        };
+        if self.new_duels == 0 {
+            return Some(Balance::Held { skill: self.skill, kd });
         }
-        self.skill = self.skill.clamp(tuning.min, tuning.max);
-        Some((before, self.skill, kd))
+        let new_duels = std::mem::take(&mut self.new_duels);
+        let before = self.skill;
+        self.step(way, tuning);
+        Some(Balance::Stepped { before, after: self.skill, kd, new_duels })
+    }
+
+    /// One damped step `way` (`step / min(steps that way, 10)`), the other way's count set back to 0, kept inside the tier's
+    /// bracket.
+    fn step(&mut self, way: StepWay, tuning: &SkillTuning) {
+        match way {
+            StepWay::Down => {
+                if self.steps_up > 0 {
+                    self.reset = Some((StepWay::Up, self.steps_up));
+                    self.steps_up = 0;
+                }
+                self.steps_down += 1;
+                self.skill -= tuning.step / self.steps_down.min(10) as f32;
+            }
+            StepWay::Up => {
+                if self.steps_down > 0 {
+                    self.reset = Some((StepWay::Down, self.steps_down));
+                    self.steps_down = 0;
+                }
+                self.steps_up += 1;
+                self.skill += tuning.step / self.steps_up.min(10) as f32;
+            }
+        }
+        self.skill = self.skill.clamp(self.floor, self.ceiling);
+    }
+}
+
+/// Smooth `[0, 1]` high-skill readiness ramp across `skill` `0.60 -> 0.75`: exact `0.0` at
+/// `skill <= 0.60` (preserving Tier 3 `0.60` baseline identity) and `1.0` from `skill >= 0.75`.
+pub fn high_skill_readiness(skill: f32) -> f32 {
+    if skill.is_nan() || skill <= 0.60 {
+        0.0
+    } else if skill >= 0.75 {
+        1.0
+    } else {
+        ((skill - 0.60) / 0.15).clamp(0.0, 1.0)
     }
 }
 
@@ -234,9 +347,74 @@ pub fn mix(range: (f32, f32), t: f32) -> f32 {
     range.0 + (range.1 - range.0) * t.clamp(0.0, 1.0)
 }
 
+/// [fix-team 5] A life's key for the advanced tactics split by lives (T6 smoke, T8 traps): a hash of the match's static seed,
+/// the place and the life's spawn time. Never a draw of the bot's own RNG, so paired bench runs keep every other draw.
+pub fn life_key(seed: u32, place: usize, spawned: u32) -> u64 {
+    splitmix((u64::from(seed) << 32 | u64::from(spawned)) ^ (place as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15))
+}
+
+/// [fix-team 5] Whether the life of `key` uses `tactic` at `share`: its own draw for the tactic, under the share (a share of 1
+/// or more: every life).
+pub fn life_uses(key: u64, tactic: crate::v026g::bots::tuning::Tactic, share: f32) -> bool {
+    if share >= 1.0 {
+        return true;
+    }
+    let draw = splitmix(key ^ (tactic as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
+    ((draw >> 40) as f32 / (1u64 << 24) as f32) < share
+}
+
+/// SplitMix64's finaliser: a well-mixed 64-bit hash of `z`.
+fn splitmix(mut z: u64) -> u64 {
+    z = z.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// [fix-team 5] How often a bot of `skill` uses an advanced tactic of `row` (`LOSING-TEAM-ROOT-CAUSE.md` §6.3): a smoothstep
+/// from `row.floor` at skill 0 to exactly 1 at `today`, and from 1 there to `row.top` at `top_at` and over. At `today`
+/// the share is 1.0 exactly, so a score times it is the same float: a team at `today` plays as before.
+pub fn tactic_share(skill: f32, today: f32, top_at: f32, row: crate::v026g::bots::tuning::TacticRow) -> f32 {
+    let smooth = |t: f32| t * t * (3.0 - 2.0 * t);
+    if skill < today {
+        let x = (skill / today).clamp(0.0, 1.0);
+        row.floor + (1.0 - row.floor) * smooth(x)
+    } else {
+        let y = ((skill - today) / (top_at - today)).clamp(0.0, 1.0);
+        1.0 + (row.top - 1.0) * smooth(y)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [fix-team 5] The share at its anchors: the floor at 0, exactly 1 at today, the top at top_at and over; rising.
+    #[test]
+    fn a_tactic_share_is_its_floor_at_0_one_at_today_and_its_top_at_the_ceiling() {
+        use crate::v026g::bots::tuning::TacticRow;
+        let row = TacticRow { floor: 0.3, top: 1.3 };
+        assert_eq!(tactic_share(0.0, 0.6, 0.9, row), 0.3);
+        assert_eq!(tactic_share(0.6, 0.6, 0.9, row), 1.0);
+        assert!((tactic_share(0.9, 0.6, 0.9, row) - 1.3).abs() < 1e-6 && tactic_share(1.0, 0.6, 0.9, row) == tactic_share(0.9, 0.6, 0.9, row));
+        let steps: Vec<f32> = (0..=10).map(|i| tactic_share(i as f32 / 10.0, 0.6, 0.9, row)).collect();
+        assert!(steps.windows(2).all(|w| w[0] <= w[1]), "{steps:?}");
+        // The tier starts: Low 0.3 and Mid 0.5 below 1, High 0.6 at 1.
+        assert!((tactic_share(0.3, 0.6, 0.9, row) - 0.65).abs() < 1e-6);
+        assert!(tactic_share(0.5, 0.6, 0.9, row) > 0.9 && tactic_share(0.5, 0.6, 0.9, row) < 1.0);
+    }
+
+    /// [fix-team 5] Lives split by their own draw: every life at a share of 1, about the share of lives below it.
+    #[test]
+    fn lives_use_a_tactic_by_its_share() {
+        use crate::v026g::bots::tuning::Tactic;
+        let keys: Vec<u64> = (0..2_000u32).map(|i| life_key(7, (i % 16) as usize, i * 8_000)).collect();
+        assert!(keys.iter().all(|&k| life_uses(k, Tactic::Smoke, 1.0)));
+        let used = keys.iter().filter(|&&k| life_uses(k, Tactic::Smoke, 0.3)).count();
+        assert!((500..700).contains(&used), "{used} of 2000 at 0.3");
+        let both = keys.iter().filter(|&&k| life_uses(k, Tactic::Smoke, 0.3) && life_uses(k, Tactic::Traps, 0.3)).count();
+        assert!(both < used, "the tactics draw apart");
+    }
 
     #[test]
     fn a_team_behind_late_grows_aggressive_by_degrees() {
@@ -255,6 +433,18 @@ mod tests {
             mods.update(&behind, &tuning);
         }
         assert!(mods.aggression > 0.7, "{}", mods.aggression);
+        let mut slight = Mods::default();
+        for _ in 0..30 {
+            slight.update(
+                &MatchSignals {
+                    score_gap: 1.0,
+                    time_left_s: 800.0,
+                    ..MatchSignals::default()
+                },
+                &tuning,
+            );
+        }
+        assert!(slight.aggression < 0.2, "{}", slight.aggression);
         let mut ahead = Mods::default();
         for _ in 0..30 {
             ahead.update(
@@ -266,13 +456,93 @@ mod tests {
                 &tuning,
             );
         }
-        assert!(ahead.aggression < 0.2, "{}", ahead.aggression);
+        assert!(ahead.aggression >= 0.25 && ahead.aggression < 0.30, "{}", ahead.aggression);
+    }
+
+    #[test]
+    fn high_skill_readiness_is_zero_up_to_060_and_one_from_075() {
+        assert_eq!(high_skill_readiness(0.0), 0.0);
+        assert_eq!(high_skill_readiness(0.3), 0.0);
+        assert_eq!(high_skill_readiness(0.6), 0.0);
+        assert_eq!(high_skill_readiness(f32::NAN), 0.0);
+        assert!((high_skill_readiness(0.675) - 0.5).abs() < 1e-5);
+        assert_eq!(high_skill_readiness(0.75), 1.0);
+        assert_eq!(high_skill_readiness(0.90), 1.0);
+        assert_eq!(high_skill_readiness(1.0), 1.0);
+    }
+
+    #[test]
+    fn behind_scales_linearly_from_zero_to_three_points_down() {
+        let at = |gap| MatchSignals { score_gap: gap, ..MatchSignals::default() }.behind();
+        assert_eq!(at(2.0), 0.0);
+        assert_eq!(at(0.0), 0.0);
+        assert!((at(-1.0) - 1.0 / 3.0).abs() < 1e-6);
+        assert!((at(-2.0) - 2.0 / 3.0).abs() < 1e-6);
+        assert_eq!(at(-3.0), 1.0);
+        assert_eq!(at(-6.0), 1.0);
+    }
+
+    #[test]
+    fn comfortable_lead_deturtles_aggression_without_touching_risk_or_urgency() {
+        let tuning = ModTuning::default();
+        for gap in [2.0_f32, 3.0_f32, 5.0_f32] {
+            let mut mods = Mods::default();
+            for _ in 0..60 {
+                mods.update(
+                    &MatchSignals {
+                        score_gap: gap,
+                        time_left_s: 800.0,
+                        enemies_dead: 0.0,
+                        ..MatchSignals::default()
+                    },
+                    &tuning,
+                );
+            }
+            assert!(mods.aggression >= 0.25 && mods.aggression < 0.26, "gap={gap}: {}", mods.aggression);
+            assert!((mods.risk - tuning.min).abs() < 1e-4, "risk stays at min: {}", mods.risk);
+            assert!(
+                (mods.objective_urgency - tuning.min).abs() < 1e-4,
+                "urgency stays at min: {}",
+                mods.objective_urgency
+            );
+        }
+        // Jumping straight into >= 2.0 lead from an earlier low aggression lifts immediately to >= 0.25.
+        let mut from_low = Mods { aggression: 0.10, risk: 0.10, objective_urgency: 0.10 };
+        from_low.update(
+            &MatchSignals { score_gap: 2.0, time_left_s: 800.0, ..MatchSignals::default() },
+            &tuning,
+        );
+        assert!(from_low.aggression >= 0.25, "immediate floor: {}", from_low.aggression);
+        assert_eq!(from_low.risk, 0.10);
+        assert_eq!(from_low.objective_urgency, 0.10);
+
+        // Symmetric: holds identically for team 0 or team 1 leading by 2+ batteries.
+        let view_t0 = MatchView {
+            world_time: 1_000,
+            mode: Mode::Batteries,
+            time_left_s: 800.0,
+            points: [4, 2],
+            ..MatchView::for_test(1_000, Vec::new())
+        };
+        let mut view_t1 = view_t0.clone();
+        view_t1.points = [2, 4];
+        let sig_t0 = MatchSignals::read(&view_t0, 0, 1e6, |_| false);
+        let sig_t1 = MatchSignals::read(&view_t1, 1, 1e6, |_| false);
+        assert_eq!(sig_t0.score_gap, 2.0);
+        assert_eq!(sig_t1.score_gap, 2.0);
+        let (mut m0, mut m1) = (Mods::default(), Mods::default());
+        for _ in 0..40 {
+            m0.update(&sig_t0, &tuning);
+            m1.update(&sig_t1, &tuning);
+        }
+        assert_eq!(m0, m1);
+        assert!(m0.aggression >= 0.25);
     }
 
     #[test]
     fn skill_steps_outside_the_dead_band_in_damped_steps() {
         let tuning = SkillTuning::default();
-        let mut skill = Skill::new(&tuning);
+        let mut skill = Skill::new(&tuning, BotTier::default());
         // Bots win 8 of 10: too strong, a step down.
         for k in 0..10 {
             skill.duel(Duel {
@@ -280,11 +550,11 @@ mod tests {
                 bot_won: k < 8,
             });
         }
-        let (before, after, kd) = skill.balance(60_000, &tuning).unwrap();
+        let (before, after, kd) = stepped(skill.balance(60_000, &tuning));
         assert!(after < before && kd > tuning.kd_high);
         // Not again before `every_s` (30 s); in the band nothing changes.
         assert!(skill.balance(75_000, &tuning).is_none());
-        let mut even = Skill::new(&tuning);
+        let mut even = Skill::new(&tuning, BotTier::default());
         for k in 0..10 {
             even.duel(Duel {
                 time: k * 1_000,
@@ -300,7 +570,132 @@ mod tests {
                 bot_won: true,
             });
         }
-        let (b2, a2, _) = skill.balance(120_000, &tuning).unwrap();
+        let (b2, a2, _) = stepped(skill.balance(120_000, &tuning));
         assert!(((b2 - a2) - first / 2.0).abs() < 1e-4);
+    }
+
+    /// A look's step: before, after, K/D (a panic for anything else).
+    fn stepped(look: Option<Balance>) -> (f32, f32, f32) {
+        match look {
+            Some(Balance::Stepped { before, after, kd, .. }) => (before, after, kd),
+            other => panic!("no step: {other:?}"),
+        }
+    }
+
+    /// [RL1] No second step without a duel booked since the first; a new duel allows one, and the log hears how many.
+    #[test]
+    fn skill_steps_only_after_a_new_duel() {
+        let tuning = SkillTuning::default();
+        let mut skill = Skill::new(&tuning, BotTier::default());
+        for k in 0..5 {
+            skill.duel(Duel { time: 1_000 + k * 1_000, bot_won: true });
+        }
+        let look = skill.balance(30_000, &tuning);
+        assert!(matches!(look, Some(Balance::Stepped { new_duels: 5, .. })), "{look:?}");
+        let held_at = skill.skill;
+        // The same five duels, still in the window: held, every look.
+        for at in [60_000, 90_000, 120_000] {
+            assert_eq!(skill.balance(at, &tuning), Some(Balance::Held { skill: held_at, kd: 5.0 }));
+        }
+        assert_eq!(skill.skill, held_at);
+        // One new duel: one step, then held again.
+        skill.duel(Duel { time: 125_000, bot_won: true });
+        let look = skill.balance(150_000, &tuning);
+        assert!(matches!(look, Some(Balance::Stepped { new_duels: 1, .. })), "{look:?}");
+        assert!(skill.skill < held_at);
+        assert!(matches!(skill.balance(180_000, &tuning), Some(Balance::Held { .. })));
+    }
+
+    /// [RL1] The replay of 0e44747b (Fort, TDM, `skill-dial-and-rules.md` RL1): the human lost duels at 57.6, 149.9, 174.0,
+    /// 229.2 and 447.9 s and won one at 173.0 s. Before RL1 the dial stepped down every look from 180 s to 450 s on those
+    /// six duels; with a new duel needed it steps at 180 s, at 240 s (the duel of 229.2 s) and at 450 s (447.9 s), and none
+    /// between 241 and 426 s.
+    #[test]
+    fn the_replay_of_0e44747b_takes_no_step_without_a_new_duel() {
+        let duels = [(57_600, true), (149_900, true), (173_000, false), (174_000, true), (229_200, true), (447_900, true)];
+        let steps = |tuning: &SkillTuning| {
+            let mut skill = Skill::new(tuning, BotTier::High);
+            let mut booked = duels.iter().peekable();
+            let mut steps = Vec::new();
+            // The commander's tick, every 100 ms; each duel booked at its world.
+            for now in (0..=460_000u32).step_by(100) {
+                while let Some(&&(time, bot_won)) = booked.peek().filter(|d| d.0 <= now) {
+                    skill.duel(Duel { time, bot_won });
+                    booked.next();
+                }
+                if let Some(Balance::Stepped { .. }) = skill.balance(now, tuning) {
+                    steps.push(now / 1000);
+                }
+            }
+            steps
+        };
+        let new = steps(&SkillTuning::default());
+        assert_eq!(new, [180, 240, 450]);
+        assert!(new.iter().all(|&s| !(241..=426).contains(&s)));
+    }
+
+    #[test]
+    fn each_tier_starts_at_its_skill_and_stays_in_its_bracket() {
+        let tuning = SkillTuning::default();
+        // The owner's brackets (A244, 2026-11-01): 0-5 0.0-0.6 from 0.3, 6-10 0.2-0.8 from 0.5, 11-15 0.3-0.9 from 0.6.
+        for (tier, start, floor, ceiling) in [
+            (BotTier::Low, 0.3, 0.0, 0.6),
+            (BotTier::Mid, 0.5, 0.2, 0.8),
+            (BotTier::High, 0.6, 0.3, 0.9),
+        ] {
+            let mut skill = Skill::new(&tuning, tier);
+            assert_eq!(skill.skill, start, "{tier:?}");
+            // The bots win every duel for ten minutes: down to the floor,
+            // never under it.
+            for minute in 0..10u32 {
+                for k in 0..10 {
+                    skill.duel(Duel {
+                        time: minute * 60_000 + k * 1_000,
+                        bot_won: true,
+                    });
+                }
+                skill.balance(minute * 60_000 + 30_000, &tuning);
+            }
+            assert!(
+                skill.skill >= floor - 1e-6 && skill.skill < start,
+                "{tier:?} {}",
+                skill.skill
+            );
+            // They lose every duel for an hour: up to the tier's ceiling, never over it.
+            for minute in 10..70u32 {
+                for k in 0..10 {
+                    skill.duel(Duel {
+                        time: minute * 60_000 + k * 1_000,
+                        bot_won: false,
+                    });
+                }
+                skill.balance(minute * 60_000 + 30_000, &tuning);
+            }
+            assert!(
+                (skill.skill - ceiling).abs() < 1e-6,
+                "{tier:?} {}",
+                skill.skill
+            );
+        }
+        // A tier with no row: the old `start`, `min` and `max`.
+        let old = SkillTuning {
+            tiers: Default::default(),
+            ..SkillTuning::default()
+        };
+        assert_eq!(Skill::new(&old, BotTier::High).skill, old.start);
+        assert_eq!(old.of_tier(BotTier::High).max, old.max);
+        // The JSON names a tier by its band.
+        let json = r#"{"tiers":{"9-10":{"start":0.8,"min":0.4,"max":0.9}}}"#;
+        let file: SkillTuning = serde_json::from_str(json).unwrap();
+        assert_eq!(file.of_tier(BotTier::Mid).start, 0.8);
+        assert_eq!(file.of_tier(BotTier::Low).start, file.start);
+        // A ceiling over the scale's top is held to it, a start over its ceiling to the ceiling.
+        use super::super::tuning::TierSkill;
+        let wide = SkillTuning {
+            max: 0.7,
+            tiers: [(BotTier::High, TierSkill { start: 0.85, min: 0.3, max: 0.9 })].into_iter().collect(),
+            ..SkillTuning::default()
+        };
+        assert_eq!(wide.of_tier(BotTier::High), TierSkill { start: 0.7, min: 0.3, max: 0.7 });
     }
 }

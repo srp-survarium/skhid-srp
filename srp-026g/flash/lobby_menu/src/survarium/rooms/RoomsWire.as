@@ -1,6 +1,7 @@
 package survarium.rooms
 {
     import flash.external.ExternalInterface;
+    import survarium.constants.RoomKind;
 
     // The rooms' wire (srp's own; lobby.md 2.16.3, contract S1). A request
     // is the game's ranking request (`request_players_range`) at a start in
@@ -29,16 +30,13 @@ package survarium.rooms
         // A private room's owner starts its match now (answered with the
         // state; the owner's of 2026-10-26: no countdown in a private room).
         public static const START:int = FIRST + 41;
-        // Make a private room with bots, its PIN and pool sent first as for
-        // CREATE + CREATE_PIN (answered with the state; the owner's of
-        // 2026-11-05).
-        public static const CREATE_BOTS:int = FIRST + 42;
         // The owner of a private room moves a member to the other team:
         // MOVE + place + MEMBERS_MAX * (the room's serial % KICK_CHECKS), as a
         // kick (answered with the state, whose `A;<sides>` row has the teams).
         public static const MOVE:int = FIRST + 20000;
         public static const QUEUE:int = FIRST + 200000;
-        public static const VOTE:int = FIRST + 3;
+        // A vote: VOTE + card, 0 to CARDS_MOST - 1 (FIRST + 3 to + 5 until the fourth card).
+        public static const VOTE:int = FIRST + 50;
         public static const POOL:int = FIRST + 10;
         public static const KICK:int = FIRST + 100;
         public static const PIN:int = FIRST + 10000;
@@ -51,8 +49,6 @@ package survarium.rooms
         // "Switch and enter": PRESET + (preset - 1) * PRESET_STEP + key (0: Play).
         public static const PRESET:int = FIRST + 500000;
         public static const PRESET_STEP:int = 100000;
-        public static const BITS:int = FIRST + 1000000;
-        public static const CREATE:int = FIRST + 10000000;
         public static const LAST:int = FIRST + 19999999;
         // The rows asked of the list (the server's LIST_ROWS, 31 rooms, and
         // the header) and of a pool page (POOL_PAGE_ROWS, 30, and the header).
@@ -61,43 +57,54 @@ package survarium.rooms
         // A room's most members (two sides of 10) and a max level of "any".
         public static const MEMBERS_MAX:int = 20;
         public static const LEVEL_ANY:int = 0;
-        // A private room's create code (CREATE + it): the server's create_start of its
-        // defaults (8 v 8, any level, 30 s, from 1 v 1) and a PIN. A private room has no
-        // size, level, wait or minimum of its own: the window sends none.
-        public static const CREATE_PIN:int = 1941;
-        // The pool in CHUNKS pieces of BITS_PER_CHUNK entries (POOL_BITS in
-        // all), each sent at BITS + chunk * CHUNK_STEP + its bits. 256 entries: every playable
-        // map (167 in the live data with the free-for-alls, 142 before them; 160 until then).
+        // The form's pool rows (`E;<chunk>;<bits>`) of BITS_PER_CHUNK entries; a create names
+        // POOL_BITS entries at most (the server's POOL_BITS). 512: every playable map (333 on
+        // 2026-11-22; 256 cut off the maps after the 0.21 ones).
         public static const BITS_PER_CHUNK:int = 16;
-        public static const CHUNKS:int = 16;
-        public static const POOL_BITS:int = 256;
-        public static const CHUNK_STEP:int = 65536;
+        public static const POOL_BITS:int = 512;
         // A PIN's digits (PIN_MAX 9999).
         public static const PIN_DIGITS:int = 4;
-        // The vote's cards: 0 to LAST_CARD (the server's CARDS, 3).
-        public static const LAST_CARD:int = 2;
+        // The most cards a vote has (the server's CARDS_MOST): the lobby's own room's eight, every
+        // free-for-all version (the owner's of 2026-12-08); a room's pool draws four, three before.
+        public static const CARDS_MOST:int = 8;
         // A kick: KICK + place + MEMBERS_MAX * (the room's serial % KICK_CHECKS).
         public static const KICK_CHECKS:int = 495;
 
-        // A create's bits requests for the pool entries `picked` (their indexes) of a pool of
-        // `count`: one a chunk of BITS_PER_CHUNK entries the pool has (one at least, CHUNKS at
-        // most), each BITS + chunk * CHUNK_STEP + its bits (entry chunk * BITS_PER_CHUNK + b by bit b).
-        public static function poolSteps(picked:Array, count:int):Array
+        // A private room's create in one request (the server's RoomCreate; the owner's of
+        // 2026-11-20: "a single very fast request"): `S1C;<P or B><PIN>;<pool>`, B with bots (then
+        // `;<size>`, each team's players and bots, `botSize`; its PIN may be empty: anyone joins), the
+        // pool entries `picked` (their indexes) in hex, character k entries 4k to 4k + 3, entry
+        // 4k + b by bit b. Until then a PIN, a bits request a 16 entries and the create, one after
+        // another on the game's 500 ms lobby tick: 4 to 8 s.
+        public static function createText(pin:String, bots:Boolean, botSize:int, picked:Array):String
         {
-            var used:int = Math.max(1, Math.min(CHUNKS, int((count + BITS_PER_CHUNK - 1) / BITS_PER_CHUNK)));
-            var chunks:Array = [];
-            var c:int;
-            for (c = 0; c < used; c++)
-                chunks.push(0);
+            var nibbles:Array = [];
             for each (var index:int in picked)
             {
-                if (index >= 0 && index < used * BITS_PER_CHUNK)
-                    chunks[int(index / BITS_PER_CHUNK)] |= 1 << (index % BITS_PER_CHUNK);
+                if (index < 0 || index >= POOL_BITS)
+                    continue;
+                var k:int = index >> 2;
+                while (nibbles.length <= k)
+                    nibbles.push(0);
+                nibbles[k] |= 1 << (index & 3);
             }
-            var steps:Array = [];
-            for (c = 0; c < used; c++)
-                steps.push(BITS + c * CHUNK_STEP + chunks[c]);
-            return steps;
+            var pool:String = "";
+            for (var n:int = 0; n < nibbles.length; n++)
+                pool += int(nibbles[n]).toString(16);
+            return "S1C;" + (bots ? "B" : "P") + pin + ";" + pool + (bots ? ";" + botSize : "");
+        }
+
+        // A create's text goes as the game's player search (`find_players`, sent as it is, the
+        // lobby.md 2.16.3 create in one request): the server answers it with the state.
+        public static function sendCreate(text:String):void
+        {
+            try
+            {
+                ExternalInterface.call("find_players", text);
+            }
+            catch (e:Error)
+            {
+            }
         }
 
         // Whether pool entry `index` is in by a form's `bits` (chunk n's bits at bits[n]).
@@ -124,6 +131,27 @@ package survarium.rooms
                 return false;
             var place:Number = Number(rows[0].place);
             return !(place < FIRST || place > LAST);
+        }
+
+        // A list row's `pin` field: RoomKind's bits as they are, 0 to 3 (bit 0 a PIN, bit 1 bots).
+        // Any other is a PIN room's (joining asks for its PIN, as the movie read anything but 0
+        // before).
+        public static function listKind(field:String):int
+        {
+            if (/^[0-3]$/.test(field))
+                return int(field);
+            return RoomKind.PIN;
+        }
+
+        // A room state's kind: its head's `pin` field (0: none, any other a PIN) and a `B` row
+        // (`S1;R`, rows after the head): bots.
+        public static function stateKind(pin:String, rows:Array):int
+        {
+            var kind:int = pin == "0" ? RoomKind.OPEN : RoomKind.PIN;
+            for (var k:int = 1; k < rows.length; k++)
+                if (fields(rows[k])[0] == "B")
+                    return kind | RoomKind.BOTS;
+            return kind;
         }
 
         public static function fields(row:Object):Array

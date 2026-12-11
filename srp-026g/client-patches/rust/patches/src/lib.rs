@@ -42,8 +42,14 @@ pub mod vostok;
 
 pub mod ragdoll;
 pub mod blackout;
+pub mod artefact_hunt;
+pub mod arms_race;
+pub mod catch_battery;
+pub mod round_countdown;
 mod artefact_carry;
 pub mod suicide_key;
+pub mod camera_walls;
+pub mod item_hotkeys;
 pub mod bake_async;
 
 pub mod text_input;
@@ -58,29 +64,77 @@ pub mod camera_sweep;
 pub mod lamps;
 pub mod artefact_score;
 pub mod battery_progress;
+pub mod weapon_stats;
+pub mod second_sights;
+pub mod key_prompts;
 
 pub mod hud_options;
+pub mod key_bindings;
+// patch 258: a key's tap and its hold are two bindings
+pub mod hold_keys;
+// patch 167: no white hit marker through walls
+pub mod hit_marker_walls;
+// patch 191: a kill made in a re-simulation keeps its kill marker
+pub mod kill_cross;
+// patch 281: one kill feed line a death
+pub mod kill_feed_once;
+// patch 169: the forward effects draw as 0.44a5's
+pub mod forward_effects;
+// patch 183: the g-buffer's parallax constants as 0.44a5 sets them
+pub mod parallax_uv;
 // patch 147: every run's logs in files of their own
 pub mod run_logs;
 pub mod tab_cursor;
 pub mod scaleform_capture;
+// patch 216: a filter whose temporary target was not made, never a null target pushed
+pub mod scaleform_temp_target;
+// patch 176: SKHID_CAPTURE's run, poses to pictures
+pub mod capture;
 pub mod map_names;
 pub mod world_check;
+// patch 278: a resync's world carries its replay
+pub mod world_replay;
 pub mod weapon_kit;
 pub mod music;
+pub mod room_acoustics;
 // patch 144: the Settings' Game slider
 pub mod game_volume;
 pub mod sound_voices;
 pub mod drug_interrupt;
+pub mod reload_commit;
+// patch 177: a hit breaks the victim's breath hold
+pub mod breath_hit;
+// patch 196: a shot into a corpse, 0.21's death sound and the dead player in the dark
+pub mod corpse_shot_dark;
+// patch 179: a shot ends the shooter's protection
+pub mod shot_protection;
+// patch 194: the grenade markers tell a smoke and a toxic smoke apart
+pub mod grenade_icons;
 pub mod footsteps;
+pub mod zone_guards;
+// patch 261: a player drawn before his first spawn is not ticked with no animation tree
+pub mod draw_no_tree;
 // patch 153: a step on a walker-only floor finds its ground
 pub mod step_ground;
+// patch 210: the sync log (SKHID_SYNC_LOG)
+pub mod sync_log;
+pub mod exact_world;
+// patch 292: forced rollbacks in a replay (SKHID_FORCED_ROLLBACK)
+pub mod forced_rollback;
+// patch 295: the count of world loads the homes of side state read (vostok::side)
+pub mod side_state;
 
 pub mod weapon_pickup;
 
 pub mod medical_skills;
 pub mod artefact_skills;
 pub mod artefact_keeper;
+pub mod artefact_courier;
+pub mod technical_skills;
+pub mod technical_sharp_ears;
+pub mod technical_return_to_sender;
+pub mod technical_dead_man;
+pub mod technical_smoke;
 
 pub mod hand_kill;
 pub mod trap_stock_hit;
@@ -89,19 +143,31 @@ pub mod forest_glow;
 pub mod animation_id_log;
 pub mod input_check;
 pub mod subtick_hits;
+pub mod observer_turn;
 pub mod keyboard_layout;
 pub mod mouse_pitch;
+// patch 202: a line in the patches' log when the game cannot take the mouse
+pub mod mouse_acquire;
+pub mod raw_mouse;
+// patch 207: the lobby movie's srp_set_upgrade_value is the decal editor's 46 05
+pub mod upgrade_value;
 pub mod bake_cache;
 pub mod weapon_camo;
 pub mod key_remap;
 pub mod deserialize_guards;
 pub mod effect_presenters;
+pub mod scaleform_staging;
+pub mod effect_ready;
+pub mod pool_upload;
 pub mod particle_room;
 
 pub mod message_check;
 pub mod packet_recovery;
 pub mod module_report;
+mod input_report;
+mod system_report;
 pub mod executable_report;
+pub mod file_check;
 pub mod memory_report;
 pub mod memory_profile;
 pub mod hud_cursor;
@@ -109,9 +175,48 @@ pub mod voice;
 pub mod ban_time;
 pub mod sign_in_cipher;
 pub mod controller_position;
+pub mod tick_parts;
+pub mod player_kit;
+pub mod start_at_once;
+pub mod profile_kit;
+pub mod use_prompt;
 pub mod use_scan;
 pub mod unplayed_match;
 pub mod texture_streaming;
+// patch 182: a streamed texture with no free slot of its size takes a smaller one
+pub mod texture_pool;
+// patch 190: the hi-Z occlusion no longer drops probes and ambient lights, nor lights for a frame
+pub mod light_occlusion;
+// patch 213: the hi-Z occlusion never leaves a first-person surface out (a collimator's dot)
+pub mod first_person_occlusion;
+// patch 215: everything held in first person moves with the view in TAA (optics, parts)
+pub mod first_person_motion;
+// patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
+pub mod sun_shadow_cut;
+// patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)
+pub mod shadow_cache_kept;
+// patch 341: a sun cascade's shadow pass is given the next cascade's map, matrix and bias
+pub mod sun_shadow_blend;
+// patch 326: a sun cascade's cached casters found in the frame before's by a table, not a walk of the list each
+pub mod shadow_caster_find;
+// patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
+pub mod god_rays_once;
+// patch 224: the sky's forward stage copies the scene only when it draws something
+pub mod forward_sky_copy;
+// patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
+pub mod taa_input_direct;
+// patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
+pub mod taa_accumulate;
+// patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
+pub mod simd_dispatch;
+// patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)
+pub mod particle_turbulence;
+// patch 228: the crouch states' speeds by the kit's crouch-walk speed; movement while aiming counted
+pub mod movement_bonuses;
+// patch 229: srp's own player modifiers beside the game's 68, counted for a kit as its items' are
+pub mod srp_modifiers;
+// patch 193: material_pair takes an id past its table as the default material
+pub mod material_bounds;
 pub mod animation_math;
 pub mod replay_keys;
 // patch 152: two keys save the game's picture as a PNG
@@ -126,15 +231,94 @@ pub mod collision_view;
 pub mod console_paste;
 // patch 158: the first-person eye stays out of the level's surfaces
 pub mod head_clearance;
+// patch 172: the aimed view is aligned to the gun's idle pose
+pub mod aim_pose;
+// patch 174: the engine's log without the lines that tell nothing
+pub mod quiet_log;
 
 pub mod replay_file;
 pub mod free_for_all;
+// patches 142, 171 and 270: the start line of srp's modes
+pub mod mode_welcome;
+pub mod freeze_tag;
+// patch 214: a mode's notice only in each account's first three matches of it
+pub mod mode_notice;
 // patch 143: the battery carrier's hit
 pub mod battery_hit;
 // patch 150: the game shares by BitTorrent in the login screen and the lobby
 pub mod lobby_seeding;
 // patch 159: the console's output scrolls
 pub mod console_scroll;
+// patch 221: a material draws with the shaders, textures and constants its own config names
+pub mod material_shaders;
 pub mod v021d_render;
+// patch 178: the ported Londons' deferred composition is 0.44a5's
+pub mod composition_v044a;
+pub mod probe_tiers;
+pub mod ao_contact;
+pub mod faces;
+// patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
+pub mod additional_camo;
+// patch 349: the combined skin's name says each worn item's model (a piece's own camouflage draws another)
+pub mod skin_models;
+// patch 219: the player's weapon view (the held gun's own angles, the world's projection, the sight distance)
+pub mod weapon_view_options;
+pub mod geometry_share;
+// patch 161: a weapon's scope, eye, left hand and shells where its fitted modules put them
+pub mod attachments;
+pub mod model_culling;
+pub mod grass_culling;
+// patch 252: the oxygen tank's key pressed for the player at a spawn (Settings, "Start oxygen tank on respawn")
+pub mod tank_autostart;
+// patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
+pub mod frame_limit;
+// patch 256: any quick place on any quick key, the kit's order (the lobby's, kept by srp)
+pub mod quick_keys;
+// patch 257: a replay's controls advanced only while they are shown
+pub mod replay_controls;
+// patch 259: quiet steps, the boots' roll: a walker's step sounds farther from each listener
+pub mod quiet_steps;
+pub mod startup_memory;
+// patch 272: an aim held since a round-by-round reload began does not end it
+pub mod shell_reload_aim;
+// patch 273: the recoil animations stay on in a sprint and a jump (no one-frame eye jump)
+pub mod sprint_recoil;
+// patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
+pub mod recoil;
+// patch 321: the players' icons' moves set on the movie's markers, the movie invoked only for other changes
+pub mod icons_on_change;
+// patch 317: a weapon's wall penetration, a wall's armour weighed as A / (1 + its srp_wall_pierce)
+pub mod wall_pierce;
+// patch 342: a round's own bonuses, its share of a wall's weighing and its chambering's time
+pub mod rounds;
+// patch 309: a weapon hidden while aimed leaves nothing in the scene
+pub mod weapon_hide;
+// patch 311: what a match's rules put in its project leaves it with the match
+pub mod match_objects;
+// patch 275: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
+pub mod borderless;
+// patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched
+pub mod switch_form;
+// patch 312: the lobby movie's srp_rename_item and srp_rename_loadout are srp's 46 0C
+// and 46 0D, an item or a loadout named
+pub mod rename_item;
+pub mod item_roll;
+pub mod lobby_inventory;
+// patch 300: an armour piece put on in the lobby shows at once on the character already there
+pub mod lobby_dress;
+// patch 282: the lobby's idle goes on over a swap of the character's player when the new weapon has the clip
+pub mod lobby_idle;
+// patch 285: the performance readout: what limits the frame rate, on the match hud (Settings, "Performance readout")
+pub mod perf_readout;
+// patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server
+pub mod perf_collect;
+// patch 286: the hit registration perf_collect's hooks count and its reports tell
+pub mod hit_registration;
+// patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
+pub mod input_timeline;
+// patch 319: a join of the engine's tasks that cannot return while a task of the list still runs
+pub mod task_join;
+// patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
+pub mod input_list_room;
 // patch 162: the 0.11 weathers fog their geometry the 0.11 way
 pub mod v011w_render;

@@ -1,5 +1,5 @@
 {
-  "_about": "Medical tree agreed with the owner. Thresholds 0/3/10/15/20. Packed integer ranks travel in the unused native modifiers armored_trap (43) and can_defuse_traps (45: Numb Legs, Take Cover, Unflinching, Concentration); client medical_skills decodes them. Supply Pocket excludes the existing equivalent, Terminator and Additional Medicine; Unflinching and Concentration exclude each other. Native gameplay hooks must ship with this content.",
+  "_about": "Medical tree agreed with the owner. Thresholds 0/3/7/12/17; rows II-IV: painkiller skills in column 1, antitoxin skills in column 4 of rows I-IV (Second Wind in row I since 2026-12-06). Packed integer ranks travel in the unused native modifiers armored_trap (43) and can_defuse_traps (45: Numb Legs, Take Cover (left the tree), Unflinching, Concentration, Second Wind, Sharp Eye, Fleet Foot); client medical_skills decodes them. Full Recovery (334, in Supply Pocket's place since 2026-12-02) excludes Additional Medicine; its engineer_use_time (9) +1 is the Rations' regeneration limit, read by exe patch 94: health regenerates to full. Native gameplay hooks must ship with this content.",
   "append_entry": [
     {
       "file": "gameplay/skills/skills_tree.options",
@@ -10,12 +10,12 @@
         "id": 301,
         "levels_amount": 3,
         "preconditions": {
-          "branch_points": 0
+          "branch_points": 3
         },
         "ui": {
           "position": [
-            2,
-            1
+            1,
+            2
           ],
           "name": "st_srp_medical_301_name",
           "description": "st_srp_medical_301_description",
@@ -24,25 +24,25 @@
           "postfix": "st_srp_medical_seconds",
           "skill_descriptions": [
             [
-              " <green>+1% / +1.5",
-              " 0% / 0",
+              " <green>+5",
+              " 0",
               "</green>",
               ""
             ],
             [
-              " <green>+1% / +1.5",
-              " +1% / +1.5",
+              " <green>+1",
+              " +5",
               "</green>",
               ""
             ],
             [
-              " <green>+1% / +1.5",
-              " +2% / +3",
+              " <green>+1",
+              " +6",
               "</green>",
               ""
             ],
             [
-              "<green> +3% / +4.5",
+              "<green> +7",
               0,
               "</green>",
               ""
@@ -123,16 +123,16 @@
         "id": 303,
         "levels_amount": 2,
         "preconditions": {
-          "branch_points": 10
+          "branch_points": 7
         },
         "ui": {
           "position": [
-            2,
+            1,
             3
           ],
           "name": "st_srp_medical_303_name",
           "description": "st_srp_medical_303_description",
-          "icon": 9,
+          "icon": 1,
           "invert_sign": 1,
           "postfix": "st_percent_postfix",
           "skill_descriptions": [
@@ -173,13 +173,13 @@
       "unique_key": "id",
       "value": {
         "id": 311,
-        "levels_amount": 5,
+        "levels_amount": 3,
         "preconditions": {
           "branch_points": 3
         },
         "ui": {
           "position": [
-            1,
+            2,
             2
           ],
           "name": "st_srp_medical_311_name",
@@ -207,19 +207,7 @@
               ""
             ],
             [
-              " <green>+0.5",
-              " +1.5",
-              "</green>",
-              ""
-            ],
-            [
-              " <green>+0.5",
-              " +2",
-              "</green>",
-              ""
-            ],
-            [
-              "<green> +2.5",
+              "<green> +1.5",
               0,
               "</green>",
               ""
@@ -227,12 +215,6 @@
           ]
         },
         "modifiers": [
-          {
-            "armored_trap_modifier": 64.0
-          },
-          {
-            "armored_trap_modifier": 64.0
-          },
           {
             "armored_trap_modifier": 64.0
           },
@@ -258,7 +240,7 @@
         },
         "ui": {
           "position": [
-            4,
+            3,
             2
           ],
           "name": "st_srp_medical_312_name",
@@ -315,36 +297,42 @@
       "expected_count": 31,
       "unique_key": "id",
       "value": {
-        "id": 313,
-        "levels_amount": 2,
+        "id": 314,
+        "levels_amount": 3,
         "preconditions": {
           "branch_points": 3
         },
         "ui": {
           "position": [
-            3,
+            4,
             2
           ],
-          "name": "st_srp_medical_313_name",
-          "description": "st_srp_medical_313_description",
-          "icon": 14,
+          "name": "st_srp_medical_314_name",
+          "description": "st_srp_medical_314_description",
+          "icon": 11,
           "invert_sign": 1,
           "postfix": "st_percent_postfix",
           "skill_descriptions": [
             [
-              " <green>+10",
+              " <green>+12",
               " 0",
               "</green>",
               ""
             ],
             [
-              " <green>+10",
-              " +10",
+              " <green>+3",
+              " +12",
               "</green>",
               ""
             ],
             [
-              "<green> +20",
+              " <green>+3",
+              " +15",
+              "</green>",
+              ""
+            ],
+            [
+              "<green> +18",
               0,
               "</green>",
               ""
@@ -353,10 +341,13 @@
         },
         "modifiers": [
           {
-            "can_defuse_traps_modifier": 4.0
+            "can_defuse_traps_modifier": 4096.0
           },
           {
-            "can_defuse_traps_modifier": 4.0
+            "can_defuse_traps_modifier": 4096.0
+          },
+          {
+            "can_defuse_traps_modifier": 4096.0
           }
         ]
       }
@@ -370,11 +361,11 @@
         "id": 321,
         "levels_amount": 3,
         "preconditions": {
-          "branch_points": 10
+          "branch_points": 7
         },
         "ui": {
           "position": [
-            4,
+            2,
             3
           ],
           "name": "st_srp_medical_321_name",
@@ -431,9 +422,9 @@
         "id": 322,
         "levels_amount": 1,
         "preconditions": {
-          "branch_points": 20,
+          "branch_points": 17,
           "antiskills": [
-            331
+            334
           ]
         },
         "ui": {
@@ -461,19 +452,16 @@
         "id": 323,
         "levels_amount": 4,
         "preconditions": {
-          "branch_points": 15,
-          "antiskills": [
-            333
-          ]
+          "branch_points": 12
         },
         "ui": {
           "position": [
-            3,
+            1,
             4
           ],
           "name": "st_srp_medical_323_name",
           "description": "st_srp_medical_323_description",
-          "icon": 7,
+          "icon": 1,
           "invert_sign": 1,
           "postfix": "st_percent_postfix",
           "skill_descriptions": [
@@ -531,30 +519,57 @@
       "expected_count": 35,
       "unique_key": "id",
       "value": {
-        "id": 331,
-        "levels_amount": 1,
+        "id": 324,
+        "levels_amount": 3,
         "preconditions": {
-          "branch_points": 20,
-          "antiskills": [
-            111,
-            113,
-            322
-          ]
+          "branch_points": 0
         },
         "ui": {
           "position": [
-            2,
-            5
+            4,
+            1
           ],
-          "name": "st_srp_medical_331_name",
-          "description": "st_srp_medical_331_description",
-          "icon": 12
+          "name": "st_srp_medical_324_name",
+          "description": "st_srp_medical_324_description",
+          "icon": 11,
+          "invert_sign": 1,
+          "postfix": "st_srp_artefact_points",
+          "skill_descriptions": [
+            [
+              " <green>+20",
+              " 0",
+              "</green>",
+              ""
+            ],
+            [
+              " <green>+10",
+              " +20",
+              "</green>",
+              ""
+            ],
+            [
+              " <green>+10",
+              " +30",
+              "</green>",
+              ""
+            ],
+            [
+              "<green> +40",
+              0,
+              "</green>",
+              ""
+            ]
+          ]
         },
         "modifiers": [
           {
-            "armored_trap_modifier": 65536.0,
-            "disable_second_weapon_modifier": 1,
-            "pocket_slots_modifier": 1
+            "can_defuse_traps_modifier": 1024.0
+          },
+          {
+            "can_defuse_traps_modifier": 1024.0
+          },
+          {
+            "can_defuse_traps_modifier": 1024.0
           }
         ]
       }
@@ -565,10 +580,40 @@
       "expected_count": 36,
       "unique_key": "id",
       "value": {
+        "id": 334,
+        "levels_amount": 1,
+        "preconditions": {
+          "branch_points": 17,
+          "antiskills": [
+            322
+          ]
+        },
+        "ui": {
+          "position": [
+            2,
+            5
+          ],
+          "name": "st_srp_medical_334_name",
+          "description": "st_srp_medical_334_description",
+          "icon": 12
+        },
+        "modifiers": [
+          {
+            "engineer_use_time_modifier": 1.0
+          }
+        ]
+      }
+    },
+    {
+      "file": "gameplay/skills/skills_tree.options",
+      "list": "skills_tree",
+      "expected_count": 37,
+      "unique_key": "id",
+      "value": {
         "id": 332,
         "levels_amount": 5,
         "preconditions": {
-          "branch_points": 15
+          "branch_points": 12
         },
         "ui": {
           "position": [
@@ -641,16 +686,13 @@
     {
       "file": "gameplay/skills/skills_tree.options",
       "list": "skills_tree",
-      "expected_count": 37,
+      "expected_count": 38,
       "unique_key": "id",
       "value": {
         "id": 333,
-        "levels_amount": 4,
+        "levels_amount": 3,
         "preconditions": {
-          "branch_points": 15,
-          "antiskills": [
-            323
-          ]
+          "branch_points": 12
         },
         "ui": {
           "position": [
@@ -659,19 +701,13 @@
           ],
           "name": "st_srp_medical_333_name",
           "description": "st_srp_medical_333_description",
-          "icon": 15,
+          "icon": 11,
           "invert_sign": 1,
           "postfix": "st_percent_postfix",
           "skill_descriptions": [
             [
-              " <green>+5",
+              " <green>+10",
               " 0",
-              "</green>",
-              ""
-            ],
-            [
-              " <green>+5",
-              " +5",
               "</green>",
               ""
             ],
@@ -704,9 +740,6 @@
           },
           {
             "can_defuse_traps_modifier": 128.0
-          },
-          {
-            "can_defuse_traps_modifier": 128.0
           }
         ]
       }
@@ -714,7 +747,7 @@
     {
       "file": "gameplay/skills/skills_tree.options",
       "list": "skills_tree",
-      "expected_count": 38,
+      "expected_count": 39,
       "unique_key": "id",
       "value": {
         "id": 342,
@@ -724,7 +757,7 @@
         },
         "ui": {
           "position": [
-            1,
+            2,
             1
           ],
           "name": "st_srp_medical_342_name",
@@ -753,26 +786,67 @@
           }
         ]
       }
-    }
-  ],
-  "add_item": [
-    {
-      "file": "gameplay/skills/skills_tree.options",
-      "list": "skills_tree",
-      "where": {
-        "id": 111
-      },
-      "key": "preconditions/antiskills",
-      "value": 331
     },
     {
       "file": "gameplay/skills/skills_tree.options",
       "list": "skills_tree",
-      "where": {
-        "id": 113
-      },
-      "key": "preconditions/antiskills",
-      "value": 331
+      "expected_count": 40,
+      "unique_key": "id",
+      "value": {
+        "id": 325,
+        "levels_amount": 3,
+        "preconditions": {
+          "branch_points": 7
+        },
+        "ui": {
+          "position": [
+            4,
+            3
+          ],
+          "name": "st_srp_medical_325_name",
+          "description": "st_srp_medical_325_description",
+          "icon": 11,
+          "invert_sign": 1,
+          "postfix": "st_percent_postfix",
+          "skill_descriptions": [
+            [
+              " <green>+3",
+              " 0",
+              "</green>",
+              ""
+            ],
+            [
+              " <green>+1",
+              " +3",
+              "</green>",
+              ""
+            ],
+            [
+              " <green>+1",
+              " +4",
+              "</green>",
+              ""
+            ],
+            [
+              "<green> +5",
+              0,
+              "</green>",
+              ""
+            ]
+          ]
+        },
+        "modifiers": [
+          {
+            "can_defuse_traps_modifier": 16384.0
+          },
+          {
+            "can_defuse_traps_modifier": 16384.0
+          },
+          {
+            "can_defuse_traps_modifier": 16384.0
+          }
+        ]
+      }
     }
   ]
 }

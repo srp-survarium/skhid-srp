@@ -6,7 +6,7 @@
 //! each client through the handshake, keeps the match clock, relays the
 //! inputs, compares the clients' world hashes, gets world snapshots from
 //! patched clients and starts or resyncs clients from them, and ends the
-//! match. The 0.21d server (`crate::game`, `crate::server`) is the model;
+//! match. The 0.21d server (`srp-021d/servers/match-server`) is the model;
 //! `game.rs` here says what was carried over and what was not.
 //!
 //! - [`MatchRegistry`]: the lobby makes a match ([`MatchSetup`]) and gets
@@ -35,16 +35,14 @@
 //!   the address, as for 0.21d (`vostok::config`);
 //! - `SRP_SNAPSHOT_DIR`: where uploaded worlds are saved (default
 //!   `logs/snapshots`; `off` or empty for none), as for 0.21d;
+//! - `SRP_CAPTURE_MAX_MB` (default 200): the desync captures kept in
+//!   `<SRP_SNAPSHOT_DIR>/captures` together at most, the oldest deleted
+//!   first (`game/desync_capture.rs`);
 //! - `SRP_PACKET_LOG=<dir>`: the transport's raw datagram log;
-//! - `SRP_LATE_INPUTS=discard|move` (default `discard`, what 0.21d does):
-//!   what becomes of an input that comes after its tick is final: dropped
-//!   (0xF1 / 0xF2), or moved to an open tick (0xEF / 0xF0, new in 0.26g);
-//! - `SRP_RESYNC_WORLD_ONLY=on|off` (default `off`): resync a playing
-//!   client with the world alone (0xE8 of the next generation, its clock
-//!   left as it is) instead of the time and the world (0xE5, 0xE8);
-//! - `SRP_RESTORE_LIMIT=<n>` (default 0, no limit): disconnect a client
-//!   that is out of sync again after `n` resyncs in a row with no report
-//!   of its that agreed in between;
+//! - `SRP_LATE_INPUTS=relay|discard|move` (default `relay`): what becomes
+//!   of an input that comes after its tick is final: relayed at its own
+//!   tick, dropped (0xF1 / 0xF2, what 0.21d does), or moved to an open tick
+//!   (0xEF / 0xF0, new in 0.26g); [`LateInputs`];
 //! - `SRP_RESYNC_AFTER_AGREED_SECONDS` (default 5, 3 to 15; 15 = the old
 //!   rule): the least time between two resyncs of a client when its last
 //!   one was agreed with; after one that was not, it stays 15 s, and a
@@ -91,19 +89,39 @@
 //!   at most are in memory, and a match on another map waits for room
 //!   with its bots on their script. Without it, or without the map's
 //!   file, bots keep their script. `SRP_MAPDATA_BUILT=<dir>` (default
-//!   `<SRP_MAPDATA_DIR>/built`; `off`: build at each load): where the
+//!   `<SRP_MAPDATA_DIR>/built`; `off`: none): where the
 //!   built grids, sight trees and tactics are kept and read back
-//!   (`mapdata::built`). With `SRP_PVB=on` ("Player vs Bots", the lobby's
+//!   (`mapdata::built`). A map whose built files are not there is not
+//!   built at load: its bots run the stage 0 script, with an ERROR line
+//!   (`release/build-bot-maps` pre-builds them).
+//!   `SRP_BOT_MAPS_BUILD_AT_LOAD=on` (local servers only) builds it at load
+//!   and writes it there. With `SRP_PVB=on` ("Player vs Bots", the lobby's
 //!   `pvb`) at least `SRP_PVB_MAX_MATCHES` (default 5) maps may be in
 //!   memory at once, one for each match against bots that may run;
 //! - `SRP_PVB_STALL_S` (default 60, 10 to 3600): a match against the
 //!   server's bots whose only player has been asked for its world this
 //!   long and uploaded none is over (as deserted): its bots see the world
 //!   only through that player's uploads;
+//! - `SRP_PVB_REJOIN_S` (default 30, 0 to 300; 0 is off): a match against
+//!   the server's bots whose last player times out (its link went silent:
+//!   not its own Leave, 0xE0, nor a removal as idle) goes on this long with
+//!   that player's place held, so that its game, started anew, comes back
+//!   to it (the lobby sends a player with a place back to it on Play);
+//!   nobody back by then, it is over as before (deserted);
+//! - `SRP_PVB_WORLD_MS` (default 2000, 250 to 2000): while the server's
+//!   bots play, a world is asked for this often (a client-test play sets
+//!   it lower so its recording carries denser worlds for the drift lab).
 //! - `SRP_ANTI_AFK` (default 180, at least 60; `off` or `0`): a player who gives
-//!   no input for that many seconds of play is removed from the match, as
-//!   one who leaves; never in a private room's match nor one against
-//!   bots ([`afk`], `docs/notes/anti-afk.md`);
+//!   no input for that many seconds of play is removed from a normal PvP match,
+//!   as one who leaves; never in a non-bot private room's match ([`afk`],
+//!   `docs/notes/anti-afk.md`);
+//! - `SRP_PVB_ANTI_AFK` (default 130, at least 30; `off` or `0`): input
+//!   anti-AFK timeout for matches against the server's bots (both solo PvB and
+//!   private rooms with bots);
+//! - `SRP_PVB_ZERO_ACTIVITY_S` (default 300, at least 60; `off` or `0`):
+//!   mid-match kick in bot matches (both solo PvB and private rooms with bots)
+//!   when a player spends that many seconds alive in play with zero kills,
+//!   deaths, assists, batteries, and score;
 //! - `SRP_RELEASED_EXE_SHA256` (default none; the release sets it): the
 //!   SHA-256 of the game executable in the players' download. A game that
 //!   reports it is not asked for its file; every other executable the
@@ -112,10 +130,15 @@
 
 /// Anti-AFK: a player without input for three minutes of play is removed.
 mod afk;
+/// A player's Artifact Hunt deliveries pay within a match's own and a
+/// combat-adjusted allowance (`artefact_hunt.md`, "srp").
+mod artefact_hunt_cap;
 /// A player's battery events pay at most N times per kind, N the map's
 /// batteries (the owner's rule against farming them).
 mod battery_cap;
+mod catch_battery_cap;
 mod client_report;
+mod resource_checks;
 mod executable;
 /// The server's own bots (`MatchPlayer::driven`): their maps.
 pub mod bots;
@@ -130,8 +153,14 @@ mod game;
 pub mod world_validation;
 /// Recorded and dumped worlds checked as uploads are (`srp-world-check`).
 pub mod world_check;
+/// What differs between two worlds of one tick (`world_diff::diff`): the
+/// desync capture's summary and `srp-world-diff`.
+pub mod world_diff;
 /// A player's kills of one enemy pay at most 10 times a match.
 mod kill_cap;
+/// Matches of before the history made again from their recordings
+/// (`srp-history-backfill`).
+pub mod backfill;
 /// Match recordings (`SRP_RECORD_DIR`) and their reader.
 pub mod record;
 mod registry;
@@ -165,11 +194,13 @@ use udp_transport::{Config, Table};
 
 pub use registry::{
     CreateError, DRAW, IdleRemoved, JoinError, LiveMatch, LivePhase, LiveStanding, MatchEnd,
-    MatchPlayer, MatchRegistry, MatchResult, MatchSetup, MatchTicket, PlayerResult, ResultsSink,
-    Seat, VoiceSeat, static_id,
+    MatchPlayer, MatchRegistry, MatchResult, MatchSetup, MatchTicket, PlayerResult, RejoinHold,
+    ResultsSink, Seat, VoiceSeat, pool_race_tier, static_id,
 };
 pub use replay::{replays_from_env, replays_of};
-pub use server::{run, run_on, run_on_with_replays};
+pub use bots::tuning::LiveTuning;
+pub use bots::tuning::LoadedTuning;
+pub use server::{bot_tuning_from_env, run, run_on, run_on_with_replays};
 pub use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 /// What becomes of an input that comes after its tick is final for the
@@ -236,11 +267,18 @@ pub(crate) struct Timing {
     /// way before the sync starts over (`SRP_ENTRY_STATE_SECONDS`). A game
     /// that plays is resynced within the 1.75 s of the client's own table.
     pub entry_state: Duration,
-    /// A match against the server's bots ([`MatchSetup::vs_bots`]) whose
+    /// A match against the server's bots ([`MatchSetup::kind`]) whose
     /// only player has been asked for its world this long and sent none
     /// is over (`SRP_PVB_STALL_S`): its bots see the world through that
     /// player's uploads alone.
     pub pvb_stall: Duration,
+    /// A match against the server's bots whose last player timed out goes
+    /// on this long with that place held for it (`SRP_PVB_REJOIN_S`;
+    /// zero: over at once, as before). `game/rejoin_window.rs`.
+    pub pvb_rejoin: Duration,
+    /// While the server's bots play, a world is asked for this often (`SRP_PVB_WORLD_MS`, 250 to 2000 ms;
+    /// `game/driven.rs`). A client-test play sets it lower so its recording carries denser worlds for the drift lab.
+    pub pvb_world: Duration,
 }
 
 impl Default for Timing {
@@ -260,39 +298,53 @@ impl Default for Timing {
             final_wait: Duration::from_secs(7),
             entry_state: Duration::from_secs(4),
             pvb_stall: Duration::from_secs(DEFAULT_PVB_STALL_S),
+            pvb_rejoin: Duration::from_secs(DEFAULT_PVB_REJOIN_S),
+            pvb_world: Duration::from_millis(u64::from(DEFAULT_PVB_WORLD_MS)),
         }
     }
 }
 
 /// `SRP_PVB_STALL_S` when unset.
 pub(crate) const DEFAULT_PVB_STALL_S: u64 = 60;
+/// `SRP_PVB_REJOIN_S` when unset: 30 s, as decided on 2026-12-05.
+pub(crate) const DEFAULT_PVB_REJOIN_S: u64 = 30;
+/// `SRP_PVB_WORLD_MS` when unset: the bots' world every 2 s, as before the setting.
+pub(crate) const DEFAULT_PVB_WORLD_MS: u32 = 2_000;
 
 /// How the match server behaves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Settings {
     pub late_inputs: LateInputs,
-    /// Resync a playing client with 0xE8 alone.
-    pub resync_world_only: bool,
-    /// Resyncs in a row without agreement after which a client is
-    /// disconnected; 0 for no limit.
-    pub restore_limit: u32,
     pub clock_correction: bool,
     pub check_initial_world: bool,
     /// The world goes to the clients as LZMA2 where that is smaller
     /// (`SRP_COMPRESS_STATE`).
     pub compress_state: bool,
     pub snapshot_dir: Option<PathBuf>,
+    /// `SRP_CAPTURE_MAX_MB`: the desync captures kept under the snapshot
+    /// folder (`game/desync_capture.rs`) together at most; the oldest go.
+    pub capture_max_bytes: u64,
     /// `SRP_RECORD_DIR`: the match recordings, if any.
     pub record: Option<record::RecordSettings>,
     /// `SRP_RELAY_PACK_MS`: the match link's `Config::gather`.
     pub pack: Duration,
     /// `SRP_MAPDATA_DIR`: the bots' maps, shared by every match.
     pub maps: Option<Arc<bots::maps::Maps>>,
-    /// `SRP_ANTI_AFK`: when an idle player is removed, if ever.
+    /// `SRP_BOT_TUNING` and the admin page's changes: what each match's bots run on, taken when the match starts
+    /// ([`bots::tuning::LiveTuning::for_match`]); the maps are made with the tuning the server started on.
+    pub bot_tuning: Arc<bots::tuning::LiveTuning>,
+    /// `SRP_ANTI_AFK`: when an idle player is removed in normal PvP, if ever.
     pub anti_afk: afk::Setting,
+    /// `SRP_PVB_ANTI_AFK`: input anti-AFK timeout in bot matches (solo PvB and private rooms with bots).
+    pub pvb_anti_afk: afk::Setting,
+    /// `SRP_PVB_ZERO_ACTIVITY_S`: mid-match zero-activity kick timeout in bot matches.
+    pub pvb_zero_activity: afk::Setting,
     /// `SRP_RELEASED_EXE_SHA256`: the release's own game executable, which
     /// no game is asked for; `None`: every unknown one is collected.
     pub released_executable: Option<executable::Released>,
+    /// `SRP_MATCH_THREADS`: threads used to poll concurrent bot matches (`1..=8`;
+    /// unset defaults to `available_parallelism().clamp(1, 4)` in [`Settings::from_env`]).
+    pub match_threads: usize,
     pub timing: Timing,
 }
 
@@ -300,41 +352,56 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             late_inputs: LateInputs::Relay,
-            resync_world_only: false,
-            restore_limit: 0,
             clock_correction: true,
             check_initial_world: true,
             compress_state: true,
             snapshot_dir: None,
+            capture_max_bytes: DEFAULT_CAPTURE_MAX_MB << 20,
             record: None,
             pack: Config::for_table(Table::Match).gather,
             maps: None,
+            bot_tuning: Arc::default(),
             anti_afk: afk::Setting::default(),
+            pvb_anti_afk: afk::Setting::pvb_default(),
+            pvb_zero_activity: afk::Setting::pvb_zero_activity_default(),
             released_executable: None,
+            match_threads: 1,
             timing: Timing::default(),
         }
     }
 }
+
+/// Default `SRP_MATCH_THREADS` when unset: available CPUs (respecting container cgroup quotas), capped at 4.
+fn default_match_threads() -> u32 {
+    std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1)
+        .clamp(1, 4) as u32
+}
+
+/// `SRP_CAPTURE_MAX_MB` when unset: some 1000 captures of 0.1 to 0.2 MB.
+const DEFAULT_CAPTURE_MAX_MB: u64 = 200;
 
 /// Where accepted snapshots are kept unless `SRP_SNAPSHOT_DIR` says
 /// otherwise: the 0.21d server's place.
 const SNAPSHOT_DIR: &str = "logs/snapshots";
 
 impl Settings {
-    pub fn from_env() -> Self {
+    /// The environment's settings, with the bots' tuning parsed by the caller at the start
+    /// ([`bots::tuning::LiveTuning::from_env`]).
+    pub fn from_env(bot_tuning: Arc<bots::tuning::LiveTuning>) -> Self {
         let var = |name: &str| std::env::var(name).ok();
         Self {
             late_inputs: parse_late_inputs(var("SRP_LATE_INPUTS").as_deref()),
-            resync_world_only: session::switch("SRP_RESYNC_WORLD_ONLY", false),
-            restore_limit: parse_number(
-                "SRP_RESTORE_LIMIT",
-                var("SRP_RESTORE_LIMIT").as_deref(),
-                0,
-            ),
             clock_correction: session::switch("SRP_CLOCK_CORRECTION", true),
             check_initial_world: session::switch("SRP_CHECK_INITIAL_WORLD", true),
             compress_state: session::switch("SRP_COMPRESS_STATE", true),
             snapshot_dir: parse_snapshot_dir(var("SRP_SNAPSHOT_DIR").as_deref()),
+            capture_max_bytes: u64::from(parse_number(
+                "SRP_CAPTURE_MAX_MB",
+                var("SRP_CAPTURE_MAX_MB").as_deref(),
+                DEFAULT_CAPTURE_MAX_MB as u32,
+            )) << 20,
             record: record::RecordSettings::from_env(),
             pack: match var("SRP_RELAY_PACK_MS") {
                 Some(value) => Duration::from_millis(u64::from(
@@ -361,8 +428,20 @@ impl Settings {
                     session::v026g::pvb::max_matches(),
                 ) as u32,
                 var("SRP_MAPDATA_BUILT").as_deref(),
+                bot_tuning.at_start(),
+                // [A197] A map with no built file is built at load only when asked (a local server); the server's default
+                // builds nothing at load.
+                bots::maps::AtLoad::parse(var(bots::maps::AtLoad::ENV).as_deref()).unwrap_or_else(|why| {
+                    log::error!("{why}; no map is built at load");
+                    bots::maps::AtLoad::Refuse
+                }),
             ),
+            bot_tuning,
             anti_afk: afk::Setting::parse(var("SRP_ANTI_AFK").as_deref()),
+            pvb_anti_afk: afk::Setting::parse_pvb_anti_afk(var("SRP_PVB_ANTI_AFK").as_deref()),
+            pvb_zero_activity: afk::Setting::parse_pvb_zero_activity(
+                var("SRP_PVB_ZERO_ACTIVITY_S").as_deref(),
+            ),
             released_executable: executable::Released::parse(
                 var("SRP_RELEASED_EXE_SHA256").as_deref(),
             ),
@@ -412,9 +491,33 @@ impl Settings {
                         )
                         .clamp(10, 3600),
                     )),
+                    // 0 turns it off; never past 5 minutes.
+                    pvb_rejoin: Duration::from_secs(u64::from(
+                        parse_number(
+                            "SRP_PVB_REJOIN_S",
+                            var("SRP_PVB_REJOIN_S").as_deref(),
+                            DEFAULT_PVB_REJOIN_S as u32,
+                        )
+                        .min(300),
+                    )),
+                    // Never under 250 ms (a world is 30 to 60 KB from the client) nor over the 2 s it was.
+                    pvb_world: Duration::from_millis(u64::from(
+                        parse_number(
+                            "SRP_PVB_WORLD_MS",
+                            var("SRP_PVB_WORLD_MS").as_deref(),
+                            DEFAULT_PVB_WORLD_MS,
+                        )
+                        .clamp(250, DEFAULT_PVB_WORLD_MS),
+                    )),
                     ..Timing::default()
                 }
             },
+            match_threads: parse_number(
+                "SRP_MATCH_THREADS",
+                var("SRP_MATCH_THREADS").as_deref(),
+                default_match_threads(),
+            )
+            .clamp(1, 8) as usize,
         }
     }
 }
@@ -458,13 +561,43 @@ fn parse_snapshot_dir(value: Option<&str>) -> Option<PathBuf> {
 /// `SRP_MAPDATA_DIR`: unset, empty or `off` for none; `keep` built worlds
 /// kept (`SRP_MAPDATA_KEEP`), `at_once` in memory at most
 /// (`SRP_MAPDATA_AT_ONCE`); the built files in `built`
-/// (`SRP_MAPDATA_BUILT`: unset or empty for `<dir>/built`, `off` for none).
-fn parse_mapdata_dir(
+/// (`SRP_MAPDATA_BUILT`: unset or empty for `<dir>/built`, `off` for none); the grids as the server's `tuning` says
+/// ([`bot_maps`]).
+pub(crate) fn parse_mapdata_dir(
     value: Option<&str>,
     keep: u32,
     at_once: u32,
     built: Option<&str>,
+    tuning: &bots::tuning::Tuning,
+    at_load: bots::maps::AtLoad,
 ) -> Option<Arc<bots::maps::Maps>> {
+    let (dir, built) = mapdata_folders(value, built)?;
+    if std::path::Path::new(dir).is_dir() {
+        let files = match (&built, at_load) {
+            (Some(built), _) => built.display().to_string(),
+            (None, bots::maps::AtLoad::Build) => "none (built at each load)".into(),
+            (None, bots::maps::AtLoad::Refuse) => "none (no map is built at load: every map's bots run the stage 0 script)".into(),
+        };
+        let at_load_word = match at_load {
+            bots::maps::AtLoad::Build => "a map with no built file is built at load",
+            bots::maps::AtLoad::Refuse => "a map with no built file is not built: its bots run the stage 0 script",
+        };
+        log::info!(
+            "Bot maps from {dir}, {} kept built, {} in memory at most; built files in {files}; {at_load_word} ({}={})",
+            keep.max(1),
+            at_once.max(1),
+            bots::maps::AtLoad::ENV,
+            if at_load == bots::maps::AtLoad::Build { "on" } else { "off" }
+        );
+    } else {
+        log::warn!("SRP_MAPDATA_DIR is `{dir}`, which is no directory; bots will have no maps");
+    }
+    Some(bot_maps(dir.into(), keep as usize, at_once as usize, built, tuning, at_load))
+}
+
+/// The bots' maps folder (`SRP_MAPDATA_DIR`: none when unset, empty or `off`) and their built folder
+/// (`SRP_MAPDATA_BUILT`: unset or empty for `<dir>/built`, `off` for none).
+fn mapdata_folders<'a>(value: Option<&'a str>, built: Option<&str>) -> Option<(&'a str, Option<std::path::PathBuf>)> {
     let dir = value
         .map(str::trim)
         .filter(|value| !value.is_empty() && !value.eq_ignore_ascii_case("off"))?;
@@ -473,23 +606,72 @@ fn parse_mapdata_dir(
         Some(value) => Some(std::path::PathBuf::from(value)),
         None => Some(std::path::Path::new(dir).join(bots::maps::BUILT_DIR)),
     };
-    if std::path::Path::new(dir).is_dir() {
-        let files = match &built {
-            Some(built) => built.display().to_string(),
-            None => "none (built at each load)".into(),
-        };
-        log::info!(
-            "Bot maps from {dir}, {} kept built, {} in memory at most; built files in {files}",
-            keep.max(1),
-            at_once.max(1)
-        );
-    } else {
-        log::warn!("SRP_MAPDATA_DIR is `{dir}`, which is no directory; bots will have no maps");
-    }
-    Some(bots::maps::Maps::configured(
-        Some(dir.into()),
-        keep as usize,
-        at_once as usize,
+    Some((dir, built))
+}
+
+/// [A197] Each map's project and the names of its grid, sight tree and tactics files, or why they could not be named.
+pub type MapFileNames = Vec<(String, Result<[String; 3], String>)>;
+
+/// [A197] The built folder and, for each of `projects`, the names of its grid, sight tree and tactics files at the keys
+/// this server's store computes (its tuning at the start, `tuning`; the folders of `SRP_MAPDATA_DIR`, `SRP_MAPDATA_BUILT`),
+/// or why they could not be named (no map file). Reads each map file once and builds nothing: what the lobby offers
+/// against bots by (`lobby_server::v026g::pvb::BuiltMaps`), as `srp-build-maps --files` names them for a release.
+pub fn bot_map_files(projects: &[&str], tuning: &bots::tuning::Tuning) -> (Option<std::path::PathBuf>, MapFileNames) {
+    let var = |name: &str| std::env::var(name).ok();
+    let (dir_var, built_var) = (var("SRP_MAPDATA_DIR"), var("SRP_MAPDATA_BUILT"));
+    let Some((dir, built)) = mapdata_folders(dir_var.as_deref(), built_var.as_deref()) else {
+        return (None, projects.iter().map(|&p| (p.to_owned(), Err("SRP_MAPDATA_DIR is not set".to_owned()))).collect());
+    };
+    bot_map_files_in(dir.into(), built, projects, tuning)
+}
+
+/// [`bot_map_files`] in the folders given.
+pub fn bot_map_files_in(
+    dir: std::path::PathBuf,
+    built: Option<std::path::PathBuf>,
+    projects: &[&str],
+    tuning: &bots::tuning::Tuning,
+) -> (Option<std::path::PathBuf>, MapFileNames) {
+    let store = bot_maps(dir, bots::maps::KEEP, bots::maps::AT_ONCE, built.clone(), tuning, bots::maps::AtLoad::Refuse);
+    let files = projects.iter().map(|&p| (p.to_owned(), store.built_file_names(p))).collect();
+    (built, files)
+}
+
+/// The bots' map store of a server whose tuning is `tuning` (`SRP_BOT_TUNING`, loaded once at its start): its grids'
+/// body and off-mesh links, and their table of wall clearances when the tuning needs it. The one way a store is made for
+/// the server ([`parse_mapdata_dir`]) and for the maps built ahead of a release (`srp-build-maps`), so the files the one
+/// writes have the keys the other looks for.
+pub fn bot_maps(
+    dir: std::path::PathBuf,
+    keep: usize,
+    at_once: usize,
+    built: Option<std::path::PathBuf>,
+    tuning: &bots::tuning::Tuning,
+    at_load: bots::maps::AtLoad,
+) -> Arc<bots::maps::Maps> {
+    bot_maps_with_memo(dir, keep, at_once, built, tuning, at_load, None)
+}
+
+/// [`bot_maps`] whose grid builds take their jobs from the job memo `grid_memo` where it has them
+/// ([`bots::maps::GridMemo`]): the pre-build's store (`srp-build-maps`). The keys and the files are [`bot_maps`]'s.
+pub fn bot_maps_with_memo(
+    dir: std::path::PathBuf,
+    keep: usize,
+    at_once: usize,
+    built: Option<std::path::PathBuf>,
+    tuning: &bots::tuning::Tuning,
+    at_load: bots::maps::AtLoad,
+    grid_memo: Option<bots::maps::GridMemo>,
+) -> Arc<bots::maps::Maps> {
+    bots::maps::Maps::configured_with_memo(
+        Some(dir),
+        keep,
+        at_once,
         built,
-    ))
+        tuning.grid.clone(),
+        tuning.needs_wall_clearance(),
+        tuning.needs_open_sides(),
+        at_load,
+        grid_memo,
+    )
 }

@@ -5,6 +5,22 @@ were loaded since its first instruction, and which other programs' always-on-top
 (overlays) are over it. The server writes it to a log; `release/moderate modules` reads the
 log across all games.
 
+## Injected input
+
+The match client also sends client-report kind 3. A dedicated Win32 thread installs
+`WH_KEYBOARD_LL` and `WH_MOUSE_LL` after the first world loads. It counts injected
+key-downs (including repeats and system keys), button-downs and mouse moves while
+the top-level window the game presents to is in the foreground. The report contains
+three cumulative u32 counters. The client keeps no key codes, text, button identities,
+coordinates, per-event times or process names from the input hooks.
+
+A changed total is sent at the next minute check, independently of overlay changes.
+Closing a match sends the final totals if both hooks were installed and the connection
+can still send. A missing report means no observation is available. The match server
+deduplicates retries by connection and moment and writes `logs/input.log` with the
+account and match. The flag identifies injected input, which accessibility and
+remapping software can also generate. Reports are for review only.
+
 ## The rules
 
 - **Only logged.** No automatic action, nothing in the db, nothing a player sees. Discord,
@@ -155,9 +171,12 @@ can lie: this is a client report, not remote attestation.
 After the first world, hashing reads at most 8 KiB per frame. An offer carries
 only size and SHA-256, logged in `modules.log` as `executable sha256 <hex> size
 <bytes>` and included by `release/moderate modules` (also `--account` and
-`--json`). Files over 16 MiB, empty files, or read/open failures produce no offer;
-the size is asked right after the open, so a file over 16 MiB or one whose size
-cannot be told is not read at all.
+`--json`). The executable is hashed and offered whatever its size. Empty files
+or read/open failures produce no offer; the size is asked right after the open,
+so a file whose size cannot be told is not read at all. Only a file of at most
+16 MiB is ever sent (`srp_validate::executable::Sent`): the offer of a larger
+one is logged like any other and answered `Refused`, or `Stored` when it is the
+release's own.
 
 The match server replies with `Stored`, `Refused`, or the next window offset.
 Only `Need` starts an upload. E0 carriers have the separate impossible prefix
@@ -221,8 +240,8 @@ FNV-1a of the 256 bytes at the block's first executable region, so a kept file i
 found from a report's entry by its size and that fingerprint at one of its page
 offsets. Nothing of another process is read.
 
-Implementation and validation are recorded below; this source change is not a
-release and has not collected a live player's executable.
+Implementation and validation before its release are recorded below; it shipped in revision 57
+(#1685, #1718).
 
 2026-11-12, branch `feat/executable-hash`, based on `6952d835e`:
 

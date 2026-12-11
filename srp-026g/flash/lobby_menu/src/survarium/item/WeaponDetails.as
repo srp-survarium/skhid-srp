@@ -1,9 +1,11 @@
 package survarium.item
 {
    import survarium.data.ItemDescriptor;
+   import survarium.Util;
    import survarium.data.LocalizationData;
    import survarium.data.PropertiesDescriptor;
    import survarium.player.MatchEffects;
+   import survarium.upgrade.UpgradeWindow;
 
    // Read-only weapon stats from weapon-details-ui-1.json. These are not item
    // modifications and must never be added to an item's bonus/modifier sums.
@@ -37,7 +39,8 @@ package survarium.item
          details.damage = line(item.properties,DAMAGE);
          details.arp = line(item.properties,ARP);
          if(effects != null) details.base = copy(details.values);
-         details.applyWeaponModifiers(item.modifiers);
+         // held Alt, the fitted device and grip count as the weapon's rolls (UpgradeWindow.withFitted)
+         details.applyWeaponModifiers(effects == null ? item.modifiers : UpgradeWindow.withFitted(item));
          if(effects != null) for(var id:String in details.values) details.values[id] = effects.stat(item,int(id),details.values[id]);
          return details;
       }
@@ -144,11 +147,11 @@ package survarium.item
       }
       private function has(id:int) : Boolean { return values[id] !== undefined; }
       private static function decimals(n:Number) : int { return n > 0 && n < 0.1 ? 3 : 2; }
-      private static function number(n:Number) : String { return MatchEffects.fixed(n,decimals(n)); }
+      private static function number(n:Number) : String { return Util.fixed(n,decimals(n)); }
       // A row's value text: the value, or in a match's view "base -> in a match" where it changed.
       private function shown(before:Number, after:Number, digits:int) : String
       {
-         return base != null && MatchEffects.changed(before,after) ? MatchEffects.change(before,after,digits) : MatchEffects.fixed(after,digits);
+         return base != null && MatchEffects.changed(before,after) ? MatchEffects.change(before,after,digits) : Util.fixed(after,digits);
       }
       // In a match's view, a changed value's verdict for the player (MatchEffects.BETTER or WORSE,
       // by the row's direction: "lower", "higher"); null where it did not change or the row has
@@ -192,7 +195,7 @@ package survarium.item
       private function roundStats() : Array
       {
          var names:PropertiesDescriptor = PropertiesDescriptor.getPropertiesDescriptor("properties");
-         var whole:Function = function(n:Number):String { return MatchEffects.fixed(Math.round(n),0); };
+         var whole:Function = function(n:Number):String { return Util.fixed(Math.round(n),0); };
          return [
             [DAMAGE,names.getPropertyDescription(DAMAGE).prop_name,
                function(round:Object):Boolean { return !isNaN(damage * round.damage); },
@@ -204,7 +207,7 @@ package survarium.item
                function(round:Object):Number { return arp * round.arp; }],
             [SPEED,LocalizationData.getName("st_srp_inv_bullet_speed"),
                function(round:Object):Boolean { return !isNaN(round.speed); },
-               function(round:Object):String { return LocalizationData.format("st_srp_unit_mps",MatchEffects.fixed(round.speed,0)); },
+               function(round:Object):String { return LocalizationData.format("st_srp_unit_mps",Util.fixed(round.speed,0)); },
                function(round:Object):Number { return round.speed; }],
             [PierceLine.ID,LocalizationData.getName("st_srp_inv_material_pierce"),
                function(round:Object):Boolean { return round.pierce != null; },
@@ -273,7 +276,7 @@ package survarium.item
       }
       private static function recoilNumber(n:Number) : String
       {
-         return MatchEffects.fixed(n,3);
+         return Util.fixed(n,3);
       }
       // A kick range "low…high"; in a match's view "base -> in a match" where it changed, each
       // end to the decimals at which it differs; a smaller kick (both ends nearer 0) is better.
@@ -284,8 +287,8 @@ package survarium.item
          if(base != null && (MatchEffects.changed(low[0],low[1]) || MatchEffects.changed(high[0],high[1])))
          {
             var lowDigits:int = MatchEffects.decimalsFor(low[0],low[1],2), highDigits:int = MatchEffects.decimalsFor(high[0],high[1],2);
-            value = MatchEffects.fixed(low[0],lowDigits) + "…" + MatchEffects.fixed(high[0],highDigits) + MatchEffects.ARROW +
-               MatchEffects.fixed(low[1],lowDigits) + "…" + MatchEffects.fixed(high[1],highDigits);
+            value = Util.fixed(low[0],lowDigits) + "…" + Util.fixed(high[0],highDigits) + MatchEffects.ARROW +
+               Util.fixed(low[1],lowDigits) + "…" + Util.fixed(high[1],highDigits);
             verdict = MatchEffects.verdict(Math.abs(low[0]) + Math.abs(high[0]),Math.abs(low[1]) + Math.abs(high[1]),false);
          }
          result.push({kind:"stat",id:id,label:LocalizationData.getName(key),value:value,verdict:verdict,comparison:comparison});

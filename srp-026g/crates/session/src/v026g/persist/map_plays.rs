@@ -173,8 +173,8 @@ mod tests {
             (7, "Alice", "TAG")
         );
         assert_eq!(
-            (account.generic_money, account.exp_total, account.rating),
-            (4321, 900, 118)
+            (account.generic_money, account.exp_total),
+            (4321, 900)
         );
         assert_eq!(account.inventory.len(), 1);
         assert_eq!(account.inventory[0].dict_id, 18);

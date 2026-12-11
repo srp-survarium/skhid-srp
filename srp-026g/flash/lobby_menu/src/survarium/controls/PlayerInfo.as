@@ -9,8 +9,6 @@ package survarium.controls
    import flash.utils.Timer;
    import scaleform.clik.layout.LayoutData;
    import scaleform.clik.motion.Tween;
-   import survarium.constants.ItemCategory;
-   import survarium.constants.QuickSlotSize;
    import survarium.constants.ClanState;
    import survarium.constants.Faction;
    
@@ -39,39 +37,63 @@ package survarium.controls
 
       private static var additionalMedicine:Boolean = false;
 
-      // Supply Pocket (331) taken: the skill that closes the second weapon slot, where Deep
-      // Pockets does not.
-      public static var supplyPocket:Boolean = false;
+      // Toxic Smoke (441): a grenade of one unit takes one and a half of a pocket's units; Bear Trap
+      // (444): a trap does (the server's KitLayout, PocketShare).
+      private static var heavyGrenades:Boolean = false;
+
+      private static var heavyTraps:Boolean = false;
+
+      // Tank Container (445) taken: a kit that wears an oxygen tank has one more artefact
+      // container (srp's kit block; the tank's card lists it).
+      public static var tankContainer:Boolean = false;
 
       // Only committed skill values affect equipment, never unspent previews.
-      public static function medicalSkills(value:Array) : void
+      public static function committedSkills(value:Array) : void
       {
          additionalMedicine = false;
-         supplyPocket = false;
+         tankContainer = false;
+         heavyGrenades = false;
+         heavyTraps = false;
          for each(var skill:Object in value)
          {
-            if(skill != null && skill.id == 331 && skill.value > 0)
+            if(skill == null || skill.value <= 0)
             {
-               supplyPocket = true;
+               continue;
             }
-            if(skill != null && skill.id == 322 && skill.value > 0)
+            if(skill.id == 322)
             {
                additionalMedicine = true;
+            }
+            if(skill.id == 441)
+            {
+               heavyGrenades = true;
+            }
+            if(skill.id == 444)
+            {
+               heavyTraps = true;
+            }
+            if(skill.id == 445)
+            {
+               tankContainer = true;
             }
          }
       }
 
-      public static function pocketUnits(category:uint, size:Number, base:int = -1) : int
+      // The player's own kit's pockets: the exe's set_quick_slot_size for the kit shown and the
+      // account's committed skills.
+      public static function pockets() : PocketRules
       {
-         // Boosters share category 10 with drugs, but fill a whole pocket.
-         if(size == QuickSlotSize.WHOLE)
-            return 1;
-         var units:int = base < 0 ? pocketSize : base;
-         var total:int = Math.max(0,Math.min(MAX_POCKET_UNITS,units + (additionalMedicine && category == ItemCategory.MEDKITS ? 1 : 0)));
-         // An item of two units (the RGD-5): half the pocket, at least one (the server's PocketShare).
-         if(size == QuickSlotSize.PAIR)
-            return Math.min(total,Math.max(1,int(total / 2)));
-         return total;
+         return new PocketRules(pocketSize,additionalMedicine,heavyGrenades,heavyTraps);
+      }
+
+      public static function pocketUnits(category:uint, size:Number) : int
+      {
+         return pockets().units(category,size);
+      }
+
+      public static function itemUnits(category:uint, size:Number) : Number
+      {
+         return pockets().itemUnits(category,size);
       }
       
       public static var currentLevel:int = 0;

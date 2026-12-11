@@ -43,7 +43,7 @@ function target() {
     if (!row) throw new Error(`Missing Zubr piece: ${key}`);
     for (const [part, types] of Object.entries(item.hit_params)) {
       const effect = REF.mods['1004'].effects.find(e => e.path === `hit_params/${part}/hit_types/ranged/armor`);
-      if (!effect || effect.op !== 'add') throw new Error(`Missing +8 armour modifier: ${part}`);
+      if (!effect || effect.op !== 'add') throw new Error(`Missing the strongest armour modifier (1004): ${part}`);
       const base = part === 'back' && row.back !== null ? row.back
         : part.endsWith('_forearm') && row.arms !== null ? row.arms : row.armor;
       armour[part] = {ranged: base + modification.value};

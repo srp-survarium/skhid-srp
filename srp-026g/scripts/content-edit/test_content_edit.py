@@ -64,6 +64,24 @@ def value(data, path):
 
 
 class MapEditorEdits(unittest.TestCase):
+    def test_set_string_changes_one_key_not_its_twin(self):
+        # a gun whose skeleton names the same path as its model (the HK416's, 52 guns)
+        data = config({'object': {'model': 'weapons/hk416/hk416', 'skeleton': 'weapons/hk416/hk416'}})
+        ce.set_string(data, 'object/model', 'weapons/hk416/hk416', 'weapons/remodel_069/hk416/hk416')
+        self.assertEqual(value(data, 'object/model'), 'weapons/remodel_069/hk416/hk416')
+        self.assertEqual(value(data, 'object/skeleton'), 'weapons/hk416/hk416')
+        before = bytes(data)
+        with self.assertRaises(ValueError):
+            ce.set_string(data, 'object/skeleton', 'weapons/other', 'x')
+        self.assertEqual(data, before)
+
+    def test_the_remodel_list_sets_each_guns_model_alone(self):
+        # replace_string would also rename the skeleton of every gun that names it with its model's
+        # path, to an animation skeleton no pack makes (the game fails the cook and crashes)
+        edits = json.loads((Path(__file__).parent / 'remodel-069-1.json').read_text())
+        self.assertEqual(set(edits) - {'_about'}, {'set_string'})
+        self.assertEqual({row['path'] for row in edits['set_string']}, {'object/model'})
+
     def test_hud_string_rows_append_without_changing_neighbors(self):
         data = config({'hud_strings': [['existing', 'st_existing']], 'other': ['unchanged']})
         self.assertEqual(ce.append_rows(data, 'hud_strings', [['carry', 'st_carry']]), 1)
@@ -187,6 +205,17 @@ class MapEditorEdits(unittest.TestCase):
             with self.assertRaises(ValueError):
                 ce.add_value(fixture(), '', 'v', bad)
 
+    def test_a_copied_value_keeps_its_tables_and_types(self):
+        """add_value's copy_of (medkit-painkiller-1): a list of tables, an int, a float, a text."""
+        source = config({'data': {'damage_protection': [{'body_part': 'pain', 'hit_coeff': 0.9, 'threshold': 0}],
+                                  'activity_time_sec': 10}})
+        data = fixture()
+        for key in ('damage_protection', 'activity_time_sec'):
+            ce.add_value(data, '', key, ce.subtree(source, ce.find(source, 'data/' + key)))
+        was = {p[len('/data'):]: (t, v) for p, t, v in ce.walk(source) if p.startswith('/data/')}
+        now = {p: (t, v) for p, t, v in ce.walk(data) if p.startswith(('/damage_protection', '/activity_time_sec'))}
+        self.assertEqual(now, was)
+
     def test_modifier_retarget_by_its_path(self):
         """A modification's modifiers differ only in their `path`: `where` takes a path in the entry."""
         def modifier(key):
@@ -257,10 +286,28 @@ class MapEditorEdits(unittest.TestCase):
             self.assertEqual(value(data, 'parameters/item_level'), 4)
             self.assertNotEqual(run(['parameters/buckshot'], 'out2').returncode, 0)
 
+    def test_cli_replaces_a_key_removed_and_added_again(self):
+        # A table a pack carried from another file (the lamps' srp_lamps), made anew.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'live').mkdir()
+            (root / 'live/p').write_bytes(bytes(config({'t': {'a': 1, 'b': 2.0}, 'keep': 3})))
+            (root / 'edits.json').write_text(json.dumps({
+                'remove_key': [{'files': 'p', 'keys': ['t']}],
+                'add_value': [{'files': ['p'], 'table': '', 'key': 't', 'value': {'a': 5, 'c': 'x'}}]}))
+            result = subprocess.run([sys.executable, str(Path(ce.__file__).resolve()),
+                                     str(root / 'edits.json'), str(root / 'live'), str(root / 'out')],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn('0 unexpected differences', result.stdout)
+            data = bytearray((root / 'out/p').read_bytes())
+            self.assertEqual((value(data, 't/a'), value(data, 'keep')), (5, 3))
+            self.assertEqual({q for q, _, _ in ce.walk(data)}, {'', '/t', '/t/a', '/t/c', '/keep'})
+
     def test_cli_promotes_rolled_defaults_of_equipment_only(self):
         """Built-in bonuses of a kind that rolls are raised to its second-strongest row, on equipment
-        only; a stronger one, a kind that never rolls and a wear-only one stay; the check afterwards
-        expects exactly that."""
+        only; a stronger one and a kind that never rolls stay; the check afterwards expects exactly
+        that."""
         def mask(kind):
             return '0' * kind + '1' + '0' * (40 - kind)
         def row(mid, kind, weight, path):
@@ -268,15 +315,14 @@ class MapEditorEdits(unittest.TestCase):
                     'modifiers': [{'path': path, 'value': 0.01, 'type': 2}]}
         speed = [row(1110 + i, 23, w, ['parameters', 'movement_speed_modifier'])
                  for i, w in enumerate([10.0, 8.0, 6.4, 5.12, 4.096])]
-        wear = [row(1200 + i, 32, w, ['parameters', 'degrade_per_match']) for i, w in enumerate([10.0, 8.0])]
         slot = [row(1030, 15, 0.0, ['parameters', 'pocket_slots_modifier'])]
         live = {
-            'gameplay/items/modifications/modifications.options': config({'modifications': speed + wear + slot}),
+            'gameplay/items/modifications/modifications.options': config({'modifications': speed + slot}),
             'gameplay/db_static_dictionaries': config({'items_dict': [
                 {'cfg_name': 'gameplay/items/armour/torso/suit.options', 'item_category': 3},
                 {'cfg_name': 'gameplay/items/armour/legs/fast.options', 'item_category': 5},
                 {'cfg_name': 'gameplay/items/weapons/gun.options', 'item_category': 8}]}),
-            'gameplay/items/armour/torso/suit.options': config({'default_modifications': [1030, 1110, 1200]}),
+            'gameplay/items/armour/torso/suit.options': config({'default_modifications': [1030, 1110]}),
             'gameplay/items/armour/legs/fast.options': config({'default_modifications': [1114]}),
             'gameplay/items/weapons/gun.options': config({'default_modifications': [1112]}),
         }
@@ -293,8 +339,8 @@ class MapEditorEdits(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('0 unexpected differences', result.stdout)
             suit = bytearray((root / 'out/gameplay/items/armour/torso/suit.options').read_bytes())
-            # +1 % -> the second strongest (1113); the item slot and the wear-only bonus stay.
-            self.assertEqual(ce.items_of(suit, 'default_modifications'), [1030, 1113, 1200])
+            # +1 % -> the second strongest (1113); the item slot stays.
+            self.assertEqual(ce.items_of(suit, 'default_modifications'), [1030, 1113])
             # It only raises: the top strength (+5 %, 1114) stays.
             fast = bytearray((root / 'out/gameplay/items/armour/legs/fast.options').read_bytes())
             self.assertEqual(ce.items_of(fast, 'default_modifications'), [1114])
@@ -324,6 +370,26 @@ class MapEditorEdits(unittest.TestCase):
             data = bytearray((root / 'out/project').read_bytes())
             self.assertEqual(ce.items_of(data, 'objects[0]/containers'), ['b', 'c'])
             self.assertEqual(value(data, 'objects[1]/full_name'), 'second')
+
+    def test_cli_sorts_a_list_by_its_key(self):
+        """The items dictionary in ascending ids, ties in their order; the read-back follows each entry."""
+        rows = [{'dict_id': 7, 'name': 'c', 'ids': [1]}, {'dict_id': 2, 'name': 'a'},
+                {'dict_id': 7, 'name': 'd'}, {'dict_id': 5, 'name': 'b'}]
+        edits = {'sort_entries': [{'file': 'dictionary', 'list': 'items_dict', 'key': 'dict_id'}]}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'live').mkdir()
+            (root / 'live/dictionary').write_bytes(config({'items_dict': rows}))
+            (root / 'edits.json').write_text(json.dumps(edits))
+            result = subprocess.run([sys.executable, str(Path(ce.__file__).resolve()),
+                                     str(root / 'edits.json'), str(root / 'live'), str(root / 'out')],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            data = bytearray((root / 'out/dictionary').read_bytes())
+            self.assertEqual([value(data, 'items_dict[%d]/name' % i) for i in range(4)], ['a', 'b', 'c', 'd'])
+            self.assertEqual(ce.items_of(data, 'items_dict[2]/ids'), [1])
+        with self.assertRaises(ValueError):    # an entry without the key
+            ce.sort_entries(config({'items_dict': [{'dict_id': 1}, {'name': 'x'}]}), 'items_dict', 'dict_id')
 
     def test_cli_add_entry_refuses_another_number_of_files_than_expected(self):
         """An entry a file must take (a project's object): a missing anchor is refused, not passed over."""
@@ -382,7 +448,7 @@ class MapEditorEdits(unittest.TestCase):
     def test_cli_puts_each_rounds_pierce_line_for_each_of_its_weapons(self):
         """Material penetration (pierce-line-1): on each round the dictionary pairs with a weapon, for
         each such weapon by dictionary id, the hardest tier its bullet gets through (P > A, as
-        try_pierce) and the damage kept there (k = 1 - (1 - clamp((P - A) / A, 0, 1))^2); P = A does
+        try_pierce) and the damage kept there (k = 1 - q^3 (2 - q), q = A / P, exe patch 175); P = A does
         not get through; the weapons themselves get no line."""
         def card(params, data=None):
             out = {'parameters': params, 'ui_desc': {'props_list': [{'prop_id': 15, 'prop_value': '1'}]}}
@@ -399,25 +465,29 @@ class MapEditorEdits(unittest.TestCase):
                                enumerate(['wpn_rifle.options', 'wpn_pistol.options', 'wpn_lonely.options',
                                           'ammo/ap.options', 'ammo/fmj.options', 'ammo/spare.options',
                                           'wpn_even.options', 'ammo/even.options', 'wpn_vssk.options',
-                                          'ammo/vps.options', 'ammo/pt.options'], 1)],
+                                          'ammo/vps.options', 'ammo/pt.options', 'wpn_walls.options'], 1)],
                 'items_compatibility': {'a': {'first_item': 1, 'second_item': 4},
                                         'b': {'first_item': 5, 'second_item': 1},
                                         'c': {'first_item': 2, 'second_item': 5},
                                         'd': {'first_item': 7, 'second_item': 8},
                                         'e': {'first_item': 9, 'second_item': 10},
-                                        'f': {'first_item': 11, 'second_item': 9}}}),
-            # P = 0.25 x 1.2 = 0.3 through concrete (0.23), keeping 52 %; x 1.1 = 0.275, 35 %.
+                                        'f': {'first_item': 11, 'second_item': 9},
+                                        'g': {'first_item': 12, 'second_item': 8}}}),
+            # P = 0.25 x 1.2 = 0.3 through concrete (0.23), keeping 44 %; x 1.1 = 0.275, 32 %.
             W + 'wpn_rifle.options': card({'bullet_pierce': 0.25}),
             # P = 0.1 x 1.1: through glass only, all of its damage.
             W + 'wpn_pistol.options': card({'bullet_pierce': 0.1}),
             W + 'wpn_lonely.options': card({'bullet_pierce': 0.5}),
             # P = 0.2 x 1.0 = brick's 0.2: stopped there (try_pierce stops at P <= A).
             W + 'wpn_even.options': card({'bullet_pierce': 0.2}),
-            # The VSSK (0.7): VPS (x 1.2 = 0.84) gets through stone keeping 36 %; PT (x 1.0) meets
-            # stone's 0.7 and stops there: concrete, all of it.
+            # The same with wall penetration 0.1 (exe patch 317): brick weighs 0.2 / 1.1, through, 18 %.
+            W + 'wpn_walls.options': card({'bullet_pierce': 0.2, 'srp_wall_pierce': 0.1}),
+            # The VSSK (0.7): VPS (x 1.2 = 0.84) gets through stone keeping 32 %; PT (x 1.0) would meet
+            # stone's 0.7 and stop there, but its own wall penetration 0.3 (exe patch 342) weighs stone
+            # 0.7 / 1.3: through, keeping 44 %.
             W + 'wpn_vssk.options': card({'bullet_pierce': 0.7}),
             W + 'ammo/vps.options': card({}, {'k_arp': 1.2}),
-            W + 'ammo/pt.options': card({}, {'k_arp': 1.0}),
+            W + 'ammo/pt.options': card({}, {'k_arp': 1.0, 'srp_wall_pierce': 0.3}),
             W + 'ammo/ap.options': card({}, {'k_arp': 1.2}),
             W + 'ammo/fmj.options': card({}, {'k_arp': 1.1}),
             W + 'ammo/spare.options': card({}, {'k_arp': 1.0}),
@@ -442,13 +512,13 @@ class MapEditorEdits(unittest.TestCase):
                    for p in ('ammo/ap.options', 'ammo/fmj.options', 'ammo/even.options', 'ammo/vps.options',
                              'ammo/pt.options')}
             # <weapon dict id>:<tier rank>:<text>:<percent>
-            self.assertEqual(got, {'ammo/ap.options': '1:2:st_concrete:52',
-                                   'ammo/fmj.options': '1:2:st_concrete:35 2:0:st_glass:100',
-                                   'ammo/even.options': '7:0:st_glass:100',
-                                   'ammo/vps.options': '9:3:st_stone:36', 'ammo/pt.options': '9:2:st_concrete:100'})
+            self.assertEqual(got, {'ammo/ap.options': '1:2:st_concrete:44',
+                                   'ammo/fmj.options': '1:2:st_concrete:32 2:0:st_glass:100',
+                                   'ammo/even.options': '7:0:st_glass:100 12:1:st_brick:18',
+                                   'ammo/vps.options': '9:3:st_stone:32', 'ammo/pt.options': '9:3:st_stone:44'})
             # No weapon grows; a round no weapon fires gets no line.
             for p in ('wpn_rifle.options', 'wpn_pistol.options', 'wpn_lonely.options', 'wpn_even.options',
-                      'ammo/spare.options'):
+                      'wpn_walls.options', 'ammo/spare.options'):
                 self.assertFalse((root / 'out' / W / p).exists(), p)
         # Tiers whose armour does not rise are refused (a material retuned out of order).
         files = {p: bytearray(b) for p, b in live.items()}
@@ -512,6 +582,10 @@ class WeaponTable(unittest.TestCase):
             path = root / 'live' / ce.stats_config(WEAPON, name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(bytes(data))
+        # the card properties' places: the medicines' last (137), the regeneration booster's (172, 171)
+        path = root / 'live' / 'gameplay' / 'static_game_parameters.options'
+        path.write_bytes(bytes(config({'ui_properties': [{'prop_id': p, 'comparable': True}
+                                                         for p in (133, 137, 172, 171)]})))
         (root / 'weapon-stats.tsv').write_text(text)
         result = subprocess.run([sys.executable, str(Path(ce.__file__).resolve()), str(root / 'weapon-stats.tsv'),
                                  str(root / 'live'), str(root / 'out')], capture_output=True, text=True)
@@ -562,6 +636,48 @@ class WeaponTable(unittest.TestCase):
                                    folder], capture_output=True, text=True, check=True).stdout
         for name, data in weapons.items():
             self.assertEqual(ce.stats_differences(data, 0, WEAPON['columns'], row_of(text, name), name), [])
+
+    def card(self, data):
+        return [tuple(value(data, 'ui_desc/props_list[%d]/%s' % (i, k)) for k in ('prop_id', 'prop_value'))
+                for i in range(ce.rec(data, ce.find(data, 'ui_desc/props_list'))[4])]
+
+    def test_the_card_is_the_tables_every_line_its_config_makes_in_its_order(self):
+        # the M4A1's hip_spread, a key the table adds: its line 152 too
+        gun = config({'parameters': {'bullet_damage': 0.5, 'rounds_per_minute': 600, 'weight': 3.0},
+                      'melee': {'data': {'k_damage': 2}},
+                      'dispersion': {'one_shoot_dispersion_amount': 0.5}, 'recoil': {'max_right_recoil': 1.5},
+                      'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': v} for p, v in
+                                                 ((1, '50'), (4, '600'), (15, '3.0'), (153, '0.5'), (151, '1.2'))]}})
+        # a line out of its place, one of no key (160, chambering) and the tactical ratio of no state-314 reload
+        other = config({'parameters': {'bullet_damage': 0.5, 'rounds_per_minute': 600, 'weight': 3.0,
+                                       'reload_time': 2.5},
+                        'melee': {'data': {'k_damage': 2}},
+                        'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': v} for p, v in
+                                                   ((1, '50'), (138, '2.5'), (4, '600'), (15, '3.0'), (160, '1'),
+                                                    (162, '1.2'))]}})
+        rows = {'wpn_a': {**cells_of('0.5'), 'shot_spread': '0.5', 'right_max': '1.5', 'hip_spread': '0.75'},
+                'wpn_b': {**cells_of('0.5'), 'reload': '2.5'}}
+        result, out = self.run_table(table(rows), {'wpn_a': gun, 'wpn_b': other})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('0 unexpected differences', result.stdout)
+        a, b = self.out(out, 'wpn_a'), self.out(out, 'wpn_b')
+        self.assertEqual(self.card(a), [(1, '50'), (4, '600'), (15, '3.0'), (153, '0.5'), (152, '0.75'), (151, '1.5')])
+        self.assertEqual(self.card(b), [(1, '50'), (4, '600'), (15, '3.0'), (138, '2.5')])
+        for data in (a, b):
+            self.assertEqual(ce.card_differences(data, ce.weapon_card, ce.WEAPON_CARD_ORDER), [])
+        self.assertEqual(ce.card_differences(gun, ce.weapon_card, ce.WEAPON_CARD_ORDER),
+                         [(151, '1.2', '1.5')])
+        gun_now = config({'parameters': {'bullet_damage': 0.5, 'rounds_per_minute': 600, 'weight': 3.0},
+                          'dispersion': {'from_the_hip_multiplier': 0.75},
+                          'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': v} for p, v in
+                                                     ((1, '50'), (4, '600'), (15, '3.0'), (160, '1'))]}})
+        self.assertEqual(ce.card_differences(gun_now, ce.weapon_card, ce.WEAPON_CARD_ORDER),
+                         [(152, None, '0.75'), (160, '1', None)])
+        # the detail properties, each once, after the medicines' and around the regeneration booster's
+        params = bytearray((out / 'gameplay' / 'static_game_parameters.options').read_bytes())
+        self.assertEqual([value(params, 'ui_properties[%d]/prop_id' % i) for i in range(29)],
+                         [133, 137, *range(138, 162), 172, 171, 162])
+        self.assertEqual(value(params, 'ui_properties[2]/comparable'), False)
 
     def test_a_bolt_guns_rate_of_fire_counts_its_chambering(self):
         self.assertEqual(ce.weapon_card(weapon(1.1, '110', rpm=160, chamber=1.8))[4], '27')
@@ -747,8 +863,8 @@ class OtherTables(unittest.TestCase):
         category = ce.STATS['modifications']
         self.assertEqual([ce.modifier_kind(mods, m) for _, m in ce.resolve(mods, 'modifications[*]/modifiers')],
                          ['parameters/aim_time_modifier', '(3 keys of no kind)'])
-        columns, rows = read_table(category, 'id\tkind\tvalue\top\tdrop_weight\n2070\tparameters/aim_time\t-0.02\t2\t\n'
-                                             '2010\tdamage_distance\t0.1\t2\t\n')
+        columns, rows = read_table(category, 'id\tkind\tvalue\top\tdrop_weight\tstacks\n2070\tparameters/aim_time\t-0.02\t2\t\t\n'
+                                             '2010\tdamage_distance\t0.1\t2\t\t\n')
         category = {**category, 'configs': 'mods.options#modifications[id]'}
         written, _, gone = ce.stats_write(category, columns, rows, files, 't')
         self.assertEqual(gone, {'mods.options': {'/modifications[0]/modifiers', '/modifications[1]/modifiers'}})
@@ -794,7 +910,20 @@ class OtherTables(unittest.TestCase):
         self.assertEqual(ce.stats_cells(torso, 0, columns, 'torso/t'),
                          {'armor': '0.55', 'back': '0.4', 'arms': '0.3', 'ano': '0.25', 'movement': '1113',
                           'experience': '', 'regen': '1094'})
-        self.assertEqual(ce.armour_card(torso)[6], '55')
+        self.assertEqual({p: t for p, t in ce.armour_card(torso).items() if p != 15}, {194: '55', 195: '40', 196: '30', 8: '25'})
+
+    def test_an_armour_card_shows_its_zones_where_they_differ(self):
+        def torso(arms, lines):
+            boxes = {'front': 0.6, 'back': 0.6, 'left_forearm': arms, 'right_forearm': arms}
+            return config({'hit_params': {b: {'hit_types': {'ranged': {'armor': v}}} for b, v in boxes.items()},
+                           'parameters': {'weight': 6.5},
+                           'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': '0'} for p in lines]}})
+        self.assertEqual(ce.armour_card(torso(0.5, [194, 195, 196, 15])),
+                         {194: '60', 195: '60', 196: '50', 15: '6.5'})
+        self.assertEqual(ce.armour_card(torso(0.6, [6, 15])), {6: '60', 15: '6.5'})
+        for arms, lines in ((0.5, [6, 15]), (0.6, [194, 195, 196, 15]), (0.5, [194, 196, 15])):
+            with self.assertRaises(ValueError):
+                ce.armour_card(torso(arms, lines))
 
 
     def test_an_armour_rows_built_ins_are_kept_in_the_columns_order(self):
@@ -859,15 +988,25 @@ class OtherTables(unittest.TestCase):
             out = bytearray((root / 'out/gameplay/items/armour/torso/t.options').read_bytes())
             self.assertEqual(ce.items_of(out, 'default_modifications'), [1103, 1240])
 
+    def test_masks_one_character_apart_differ(self):
+        """A mask cell is text: a helmet's 40 characters with leading zeros fit a float, whose
+        precision would call masks one character apart the same (and the table would not write it)."""
+        old = '0000000000001111010000000001000110000000'
+        new = old[:31] + '0' + old[32:]
+        self.assertFalse(ce.same_cell(new, old))
+        self.assertTrue(ce.same_cell(old, old))
+        self.assertTrue(ce.same_cell('0.5', '0.50'))
+
     def test_each_built_in_bonus_that_rolls_is_one_of_its_kinds_two_strongest(self):
         """docs/notes/built-in-bonuses.md: a built-in bonus of a kind that rolls is that kind's second-
-        strongest row or its strongest (the strength: the drop weight, rarer is stronger)."""
+        strongest row or its strongest (the strength: the drop weight, rarer is stronger), or a row
+        that does not roll and gives as much or more (two ammo bags, where a roll gives one)."""
         here = Path(ce.__file__).resolve().parent
         _, _, mods = ce.read_stats(str(here / 'modifications.tsv'))
         _, columns, armour = ce.read_stats(str(here / 'armor.tsv'))
         ranked = {}
         for mid, row in mods.items():
-            if float(row['drop_weight'] or 0) > 0 and row['kind'] != 'reliability':
+            if float(row['drop_weight'] or 0) > 0:
                 ranked.setdefault(row['kind'], []).append((-float(row['drop_weight']), int(mid)))
         strongest = {kind: [mid for _, mid in sorted(rows)][-2:] for kind, rows in ranked.items()}
         bonuses = [column for column, key in columns.items() if key == 'default_modifications']
@@ -876,7 +1015,9 @@ class OtherTables(unittest.TestCase):
             for column in bonuses:
                 kind = cells[column] and mods[cells[column]]['kind']
                 if kind in strongest:
-                    self.assertIn(int(cells[column]), strongest[kind], '%s %s' % (piece, column))
+                    value, least = (float(mods[str(mid)]['value']) for mid in (cells[column], strongest[kind][0]))
+                    if float(mods[cells[column]]['drop_weight'] or 0) > 0 or abs(value) < abs(least):
+                        self.assertIn(int(cells[column]), strongest[kind], '%s %s' % (piece, column))
                     checked += 1
         self.assertGreater(checked, 50)
 
@@ -885,18 +1026,19 @@ class OtherTables(unittest.TestCase):
                                   'influences': [{'body_part': p, 'amount': a} for p, a in
                                                  (('left_hand', 0.25), ('right_leg', 0.25), ('body', 0.6),
                                                   ('head', 0.24), ('pain', 0.4))]},
-                         'parameters': {'weight': 0.2}})
+                         'parameters': {'weight': 0.15}})
         self.assertEqual([ce.cell_text(medkit, o) for _, o in
                           ce.resolve(medkit, ce.STATS['medicines']['columns']['limbs'])], ['0.25', '0.25'])
-        expected = {18: '3.0', 19: '2.0', 15: '0.2', 135: '50', 136: '60', 137: '40'}
+        expected = {18: '3.0', 19: '2.0', 15: '0.15', 135: '50', 136: '60', 137: '40'}
         self.assertEqual(ce.medicine_card(medkit), expected)
         ce.set_number(medkit, 'data/activity_time_sec', 3, 6)
         self.assertEqual(ce.medicine_card(medkit), {**expected, 18: '6.0'})
 
-    def test_an_items_row_gives_a_copy_its_plain_item_and_starting_ids(self):
+    def test_an_items_row_gives_a_copy_its_plain_item_starting_ids_and_retirement(self):
         dictionary = config({'items_dict': [{'dict_id': 1, 'name': 'jacket', 'base_cost': 900, 'is_premium': 0},
                                             {'dict_id': 2, 'name': 'jacket_premium', 'base_cost': 500, 'is_premium': 1}]})
-        text = 'items\tname\tbase_cost\tpremium\tlike\tstart\n1\tjacket\t900\t0\t\t\n2\tjacket_premium\t500\t1\tjacket\t1240 1250\n'
+        text = ('items\tname\tbase_cost\tpremium\tlike\tstart\tform\tretired\n1\tjacket\t900\t0\t\t\t\t\n'
+                '2\tjacket_premium\t500\t1\tjacket\t1240 1250\t\ttrue\n')
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / 'live/gameplay').mkdir(parents=True)
@@ -910,6 +1052,8 @@ class OtherTables(unittest.TestCase):
         self.assertEqual((value(out, 'items_dict[1]/srp_like'), ce.items_of(out, 'items_dict[1]/srp_start')),
                          ('jacket', [1240, 1250]))
         self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_like'), [])
+        self.assertEqual(ce.rec(out, ce.find(out, 'items_dict[1]/srp_retired'))[3], ce.T_BOOL)
+        self.assertEqual(ce.resolve(out, 'items_dict[0]/srp_retired'), [])
         category = ce.STATS['items']
         columns, rows = read_table(category, text)
         files = {ce.DICTIONARY: out}
