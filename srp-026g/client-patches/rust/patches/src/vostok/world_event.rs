@@ -89,6 +89,31 @@ pub fn line_death(ctx: &Context<'_>) -> Option<Death> {
     Some(Death { place: Place::new(u32::from(place))?, life: Life(life) })
 }
 
+/// A kill event the hud's walker handed (`kill_feed.line`): the world past
+/// the event horizon has it. A kill without a killer (a zone, a fall) has
+/// none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SealedKill {
+    pub killer: Option<Place>,
+    pub victim: Place,
+    pub time: u32,
+}
+
+/// The kill event at the kill feed's line (`kill_feed.line`: on_world_event
+/// hands a kill only once it is sealed); None for an event that is not a
+/// kill or a victim past the roster.
+pub fn sealed_kill(ctx: &Context<'_>) -> Option<SealedKill> {
+    // SAFETY: the site's EDI, the kill event on_world_event hands the line, a
+    // node of the world's list, alive while the walker walks it.
+    let event = unsafe { raw::site::kill_feed_line::event(ctx) }?;
+    // SAFETY: as above: its type, its two places and its time.
+    let (kind, killer, victim, time) = unsafe { (read(event.kind()), read(event.killer()), read(event.victim()), read(event.time())) };
+    if Kind::parse(kind) != Some(Kind::Kill) {
+        return None;
+    }
+    Some(SealedKill { killer: Place::new(u32::from(killer)), victim: Place::new(u32::from(victim))?, time })
+}
+
 /// A hit event the hud's walker handed sealed (`hud.world_event_hit`): the
 /// world past the event horizon has it, so no late input can take it back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

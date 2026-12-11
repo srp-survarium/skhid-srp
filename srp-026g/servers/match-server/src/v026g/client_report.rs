@@ -441,18 +441,68 @@ fn perf_line(summary: &PerfSummary, name: &str, account: u32, match_id: u32) -> 
     line
 }
 
+/// The confirmed view's counters of a hit registration (`srp_validate::
+/// hit_report::confirmed`): `confirmed-view, seconds by age <n>/.. (eleven:
+/// 0 to 150 ms)`, then `shown <class> <n>/<n>/<n>/<n>/<n> sum <mm>` for jump,
+/// reversal, stop, crouch and rest (ticks by mm over the level to 50, 100,
+/// 200, 400 and over), `greatest <mm>`, `under <n>/<n>/<n>` (ticks over 10 to
+/// 20, to 40, over 40 cm under the final place), `moved <ticks> ticks <cm>
+/// cm`, `steps late <n>/<n>/<n> age ... knot ... other ...` (over 3 to 5,
+/// over 5 to 10, over 10 cm), and for `shooting` and `hit`: `levels <n>/..
+/// (ten: 15 to 150 ms) declared <ms> mm <n>/../<n> sum <mm> cover <n> lower
+/// <n> sum <mm> cover <n>`.
+fn trial_words(counters: &srp_validate::hit_report::confirmed::Counters) -> String {
+    use srp_validate::hit_report::confirmed::{Class, Frame, Side};
+    fn slashed<T: ToString>(numbers: &[T]) -> String {
+        numbers.iter().map(T::to_string).collect::<Vec<_>>().join("/")
+    }
+    let mut parts = vec![format!("confirmed-view, seconds by age {}", slashed(&counters.seconds()))];
+    for class in Class::ALL {
+        let spread = counters.shown_of(class);
+        parts.push(format!("shown {} {} sum {}", class.word(), slashed(&spread.bins()), spread.sum_mm()));
+    }
+    let (moved, steps) = (counters.moved(), counters.steps());
+    parts.push(format!("greatest {}", counters.greatest_mm()));
+    parts.push(format!("under {}", slashed(&counters.under())));
+    parts.push(format!("moved {} ticks {} cm", moved.ticks, moved.sum_cm));
+    let by_frame: Vec<String> = Frame::ALL.iter().map(|&frame| format!("{} {}", frame.word(), slashed(&steps.of(frame)))).collect();
+    parts.push(format!("steps {}", by_frame.join(" ")));
+    for side in Side::ALL {
+        let r = counters.rewound_of(side);
+        let lower = r.lower();
+        parts.push(format!(
+            "{} levels {} declared {} mm {} sum {} cover {} lower {} sum {} cover {}",
+            side.word(),
+            slashed(&r.by_level()),
+            r.declared_ms(),
+            slashed(&r.bins()),
+            r.sum_mm(),
+            r.behind_cover(),
+            lower.hits,
+            lower.sum_mm,
+            lower.behind_cover
+        ));
+    }
+    parts.join(", ")
+}
+
 /// A connection's newest hit registration: `<name> (account <id>), match
 /// <id>, <ended|minute n>, shots <n>, markers <n>, confirmed <n>, markers
 /// without a confirmed hit <n>, confirmed without a marker <n>, markers
-/// unsettled <n>, trial none`.
+/// unsettled <n>, kills <n>, deaths <n>, both died <n>, trial none` or, of a
+/// match that plays the confirmed view,
+/// `trial ` and its counters ([`trial_words`]). `release/perf-table --hits`
+/// reads it.
 fn hits_line(summary: &HitSummary, name: &str, account: u32, match_id: u32) -> String {
     let c = summary.counts();
     let trial = match summary.trial() {
-        srp_validate::hit_report::Trial::None => "none",
+        srp_validate::hit_report::Trial::None => "none".to_string(),
+        srp_validate::hit_report::Trial::ConfirmedView(counters) => trial_words(&counters),
     };
     format!(
         "{name} (account {account}), match {match_id:#x}, {}, shots {}, markers {}, confirmed {}, markers without a \
-         confirmed hit {}, confirmed without a marker {}, markers unsettled {}, trial {trial}",
+         confirmed hit {}, confirmed without a marker {}, markers unsettled {}, kills {}, deaths {}, both died {}, \
+         trial {trial}",
         summary.moment().wire(),
         c.shots,
         c.markers,
@@ -460,6 +510,9 @@ fn hits_line(summary: &HitSummary, name: &str, account: u32, match_id: u32) -> S
         c.markers_unconfirmed,
         c.confirmed_unmarked,
         c.markers_unsettled,
+        c.kills,
+        c.deaths,
+        c.both_died,
     )
 }
 
@@ -705,7 +758,17 @@ mod tests {
         assert_eq!(kept.perf.as_ref().map(|(_, s)| s.moment()), Some(When::Ended));
         let hits = srp_validate::hit_report::Summary::new(
             When::Minute(Minute::FIRST),
-            srp_validate::hit_report::Counts { shots: 900, markers: 120, confirmed: 118, markers_unconfirmed: 6, confirmed_unmarked: 4, markers_unsettled: 1 },
+            srp_validate::hit_report::Counts {
+                shots: 900,
+                markers: 120,
+                confirmed: 118,
+                markers_unconfirmed: 6,
+                confirmed_unmarked: 4,
+                markers_unsettled: 1,
+                kills: 9,
+                deaths: 7,
+                both_died: 1,
+            },
             srp_validate::hit_report::Trial::None,
         )
         .unwrap();
@@ -713,8 +776,51 @@ mod tests {
         assert_eq!(
             hits_line(&hits, "Ivan", 7, 1),
             "Ivan (account 7), match 0x1, minute 1, shots 900, markers 120, confirmed 118, markers without a confirmed \
-             hit 6, confirmed without a marker 4, markers unsettled 1, trial none"
+             hit 6, confirmed without a marker 4, markers unsettled 1, kills 9, deaths 7, both died 1, trial none"
         );
+    }
+
+    #[test]
+    fn a_trial_matchs_hit_registration_tells_its_counters() {
+        use srp_validate::hit_report::confirmed::{Age, Class, Counters, Frame, Level, Off, RewoundHit, Side};
+        use srp_validate::hit_report::{Counts, Summary, Trial};
+        let mut counters = Counters::EMPTY;
+        for (class, level_mm, under_mm, moved_mm) in
+            [(Class::Rest, 3, 0, 0), (Class::Rest, 51, 0, 0), (Class::JumpOrFall, 450, 230, 0), (Class::Stop, 130, 0, 0), (Class::Reversal, 90, 0, 35)]
+        {
+            counters.shown(class, Off { level_mm, under_mm, moved_mm });
+        }
+        for (frame, mm) in [(Frame::Knot, 31), (Frame::Late, 120), (Frame::Age, 75), (Frame::Other, 0)] {
+            counters.step(frame, mm);
+        }
+        let level = |ms| Level::of_ms(ms).unwrap();
+        for ms in [0, 90, 90] {
+            counters.second(level(ms));
+        }
+        let hit = RewoundHit { level: level(90), declared: Age::new(120).unwrap(), off_mm: 55, behind_cover: false, target_lower: true };
+        counters.rewound(Side::Shooting, hit);
+        counters.rewound(Side::Hit, RewoundHit { level: level(150), declared: Age::MAX, off_mm: 260, behind_cover: true, ..hit });
+        let counts = Counts { shots: 900, markers: 120, confirmed: 118, markers_unconfirmed: 6, confirmed_unmarked: 4, ..Counts::default() };
+        let summary = Summary::new(When::Ended, counts, Trial::ConfirmedView(counters)).unwrap();
+        // as the game sends it and the server reads it
+        let (bytes, len) = srp_validate::report::Report::Hits(summary).part(0x8000_0001, 0).unwrap();
+        let Body::Hits(read) = Carrier::parse(&bytes[..len]).unwrap().body else { panic!() };
+        let mut kept = Kept::default();
+        assert!(kept.keep(&Body::Hits(read), "Ivan", 7, 0x8000_0001));
+        assert_eq!(
+            hits_line(&read, "Ivan", 7, 0x8000_0001),
+            "Ivan (account 7), match 0x80000001, ended, shots 900, markers 120, confirmed 118, markers without a \
+             confirmed hit 6, confirmed without a marker 4, markers unsettled 0, kills 0, deaths 0, both died 0, trial \
+             confirmed-view, seconds by age 1/0/0/0/0/0/2/0/0/0/0, shown jump 0/0/0/0/1 sum 450, shown reversal \
+             0/1/0/0/0 sum 90, shown stop 0/0/1/0/0 sum 130, shown crouch 0/0/0/0/0 sum 0, shown rest 1/1/0/0/0 sum \
+             54, greatest 450, under 0/1/0, moved 1 ticks 3 cm, steps late 0/0/1 age 0/1/0 knot 1/0/0 other 0/0/0, \
+             shooting levels 0/0/0/0/0/1/0/0/0/0 declared 120 mm 0/1/0/0/0 sum 55 cover 0 lower 1 sum 55 cover 0, hit \
+             levels 0/0/0/0/0/0/0/0/0/1 declared 150 mm 0/0/0/1/0 sum 260 cover 1 lower 1 sum 260 cover 1"
+        );
+        // a block a game's counting does not make refuses the whole report: more ticks under than ticks
+        let mut broken = bytes[..len].to_vec();
+        broken[len - 254 + 97] = 9;
+        assert_eq!(Carrier::parse(&broken), None);
     }
 
     /// The pieces a recorder makes of `seconds` seconds, each with a key's

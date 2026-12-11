@@ -71,6 +71,13 @@ order = 1
 site = "hud.world_event_hit"
 handler = "on_world_hit"
 
+# a kill event the hud's walker handed sealed, before patch 281's (order 1, which may leave the
+# site): the player's kills and deaths
+[[hook]]
+site = "kill_feed.line"
+handler = "on_kill"
+order = 0
+
 # game_world::tick after its move, after the other patches' (orders 0 to 10): the player and the
 # sealed time, before the frame's walker
 [[hook]]

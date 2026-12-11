@@ -34,10 +34,18 @@
 //!   its last samples and a margin; the most of the places', capped, rounded
 //!   up to a level. Sent through this game's one queue of profile inputs
 //!   (`technical_dead_man`): alone in its wire tick, at a grid time.
+//! - **What this game counts** (client only, [`counts`]): in a match whose
+//!   hit registration is recorded, what it showed against what the players
+//!   finally did, the steps of a drawn place and the rewound hits of its
+//!   player, told in the hit report's trial block.
 
 #![forbid(unsafe_code)]
 
+pub mod counts;
+
 use rewind::{Age, Choice, Knot, Level, Path, Record, Ring, Rule, Time, View};
+
+use self::counts::{Shown, Stood};
 
 use crate::vostok::confirmed_view::{self as native, CoreTick, Loaded};
 use crate::vostok::draw::{self, DrawnBones};
@@ -248,13 +256,15 @@ fn view_of(read: Option<&OptionsRead<'_>>) -> View {
 }
 
 /// A match's (or a replay's) options read: nothing of the last match is
-/// kept.
+/// kept. Counted when it plays the trial and patch 286 records its hit
+/// registration (its handler of the site runs before this one).
 fn options_read(thread: &Thread, read: Option<OptionsRead<'_>>) -> Flow<NoExit> {
-    let trial = match view_of(read.as_ref()) {
+    let rule = match view_of(read.as_ref()) {
         View::Present => None,
-        View::Confirmed(rule) => Some(Trial::new(rule)),
+        View::Confirmed(rule) => Some(rule),
     };
-    STATE.with(thread, |state| *state = trial);
+    STATE.with(thread, |state| *state = rule.map(Trial::new));
+    counts::start(thread, rule.is_some() && crate::hit_registration::kept(thread));
     Flow::Continue
 }
 
@@ -293,17 +303,21 @@ pub fn on_ticked(ctx: &mut Context<'_>) -> Flow<NoExit> {
         return Flow::Continue;
     }
     let mut steps: [Option<PlaceStep>; PLACES] = [None; PLACES];
+    let mut stood: [Option<Stood>; PLACES] = [None; PLACES];
     tick.each_place(|place, player| {
-        let feet = player.filter(|p| p.alive() && p.inserted()).map(|p| p.feet());
+        let living = player.filter(|p| p.alive() && p.inserted());
+        let feet = living.as_ref().map(|p| p.feet());
+        stood[place.index()] = living.as_ref().map(|p| Stood { feet: p.feet(), crouched: p.crouched() });
         let choice = tick.newest_kit_choice(place, now).map(|(at, value)| (time(at), value));
         steps[place.index()] = Some(PlaceStep { feet, choice });
     });
-    let load = side::now(ctx.thread()).loads();
+    let generation = side::now(ctx.thread());
     STATE.with(ctx.thread(), |state| {
         if let Some(trial) = state {
-            trial.stepped(load, time(now), steps);
+            trial.stepped(generation.loads(), time(now), steps);
         }
     });
+    counts::ticked(ctx.thread(), now, tick.horizon(), generation.timeline(), &stood);
     Flow::Continue
 }
 
@@ -358,11 +372,16 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// Where the hit test puts a target: how old the place is he is tested
 /// from, how far on from it, and his ring.
 pub struct Tested {
-    /// The age the shooter had in force for the shot, no more than the cap.
+    /// The age the shooter's game had declared for the shot.
+    pub declared: Age,
+    /// The age applied: the declared one, no more than the cap.
     pub age: Age,
     /// The ms he is moved on from his place of that age.
     pub on: f32,
     pub ring: Ring,
+    /// The age the target's own game had declared then (what it shows the
+    /// others at).
+    pub own: Age,
 }
 
 /// The hit test's placing of `target` for `shot`; none in a match that does
@@ -371,11 +390,14 @@ pub struct Tested {
 pub fn tested(thread: &Thread, shot: Option<Shot>, target: Place) -> Option<Tested> {
     STATE.with(thread, |state| {
         let trial = state.as_ref()?;
-        let age = shot.map_or(Age::ZERO, |shot| {
-            let declared = trial.record(shot.shooter.index()).declared.age_for(time(shot.fired), place_of(target));
-            trial.view().age(declared)
+        let declared = |of: Place, seen: Place, fired: GameTime| {
+            trial.record(of.index()).declared.age_for(time(fired), place_of(seen))
+        };
+        let (declared, own) = shot.map_or((Age::ZERO, Age::ZERO), |shot| {
+            (declared(shot.shooter, target, shot.fired), declared(target, shot.shooter, shot.fired))
         });
-        Some(Tested { age, on: trial.rule.forward.of(age), ring: trial.record(target.index()).ring })
+        let age = trial.view().age(declared);
+        Some(Tested { declared, age, on: trial.rule.forward.of(age), ring: trial.record(target.index()).ring, own })
     })
 }
 
@@ -415,7 +437,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let local_place = local.as_ref().and_then(|l| Place::new(u32::from(l.place())));
     // the camera's player: the local one, or the one a spectator watches
     let view = view.or(local_place);
-    let declare = STATE.with(thread, |state| {
+    let frame = STATE.with(thread, |state| {
         let trial = state.as_mut()?;
         let (rule, look) = (trial.rule, trial.view());
         let age_of = |trial: &Trial, place: Place| {
@@ -425,21 +447,27 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         // shot is tested at)
         let shown_age = view.map_or(Age::ZERO, |place| age_of(trial, place));
         let on = rule.forward.of(shown_age);
+        let mut shown: [Option<Shown>; PLACES] = [None; PLACES];
         for (place, player) in players.iter().enumerate() {
             trial.drawn[place] = player.and_then(|(player, feet, life)| {
                 let path = Path::new(&trial.record(place).ring, time(now), feet, Knot::NOW, time(life));
                 let back = path.shown_back(shown_age.ms() as f32, on);
+                shown[place] = Some(Shown { at: [feet[0] - back[0], feet[1] - back[1], feet[2] - back[2]], life });
                 (back != [0.0; 3]).then_some(Drawn { player, offset: back.map(|v| -v) })
             });
         }
-        let local_place = local_place?;
-        let estimates = trial.late.iter().enumerate().filter(|(p, _)| *p != local_place.index());
-        let wanted = wanted(estimates.filter_map(|(_, late)| late.estimate(now)), look);
-        let in_force = Level::at_least(age_of(trial, local_place));
-        let (sender, declare) = trial.sender.step(now, alive, wanted, in_force);
-        trial.sender = sender;
-        declare
+        let declare = local_place.and_then(|local_place| {
+            let estimates = trial.late.iter().enumerate().filter(|(p, _)| *p != local_place.index());
+            let wanted = wanted(estimates.filter_map(|(_, late)| late.estimate(now)), look);
+            let in_force = Level::at_least(age_of(trial, local_place));
+            let (sender, declare) = trial.sender.step(now, alive, wanted, in_force);
+            trial.sender = sender;
+            declare
+        });
+        Some((shown_age, shown, declare))
     });
+    let Some((shown_age, shown, declare)) = frame else { return Flow::Continue };
+    counts::frame(thread, now, shown_age, local_place, &shown);
     if let Some(level) = declare {
         crate::technical_dead_man::declare_age(thread, Some(Choice::age_byte(level)));
     }

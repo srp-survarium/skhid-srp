@@ -496,6 +496,13 @@ impl<'t> Player<'t> {
         unsafe { floats(self.this.feet()) }
     }
 
+    /// Crouched: its controller's effective crouch (+201h), which stays set under a low ceiling
+    /// after the key is released. A player without a controller stands.
+    pub fn crouched(&self) -> bool {
+        // SAFETY: the live player owns its controller's holder and the controller.
+        unsafe { self.this.controller().and_then(|holder| holder.controller()).is_some_and(|c| read(c.effective_crouch()) != 0) }
+    }
+
     /// In the match's world (m_has_been_inserted).
     pub fn inserted(&self) -> bool {
         // SAFETY: the player is alive for the hook.
@@ -707,6 +714,11 @@ pub struct RayHit {
 }
 
 impl<'t> PhysicsWorld<'t> {
+    /// A physics world a site holds, on its hook's thread.
+    pub(in crate::vostok) fn of(this: raw::BulletPhysicsWorld, thread: &'t Thread) -> PhysicsWorld<'t> {
+        PhysicsWorld { this, thread }
+    }
+
     /// The world as a value (another match's world is another).
     pub fn id(&self) -> super::project::PhysicsId {
         super::project::PhysicsId::of(self.this)
